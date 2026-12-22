@@ -1,0 +1,160 @@
+import Contracts
+import CoreGraphics
+import Foundation
+
+/// 预设颜色。都不透明：遮挡因此不可能选到半透明的颜色，荧光笔的透明度由绘制时统一加。
+enum Ink: String, CaseIterable, Sendable {
+    case red, orange, yellow, green, blue, purple, black, white
+    var title: String {
+        switch self {
+        case .red: "红色"; case .orange: "橙色"; case .yellow: "黄色"; case .green: "绿色"
+        case .blue: "蓝色"; case .purple: "紫色"; case .black: "黑色"; case .white: "白色"
+        }
+    }
+    private var rgb: (CGFloat, CGFloat, CGFloat) {
+        switch self {
+        case .red: (0.92, 0.18, 0.16); case .orange: (0.96, 0.53, 0.08); case .yellow: (1, 0.84, 0.04); case .green: (0.16, 0.68, 0.30)
+        case .blue: (0.08, 0.46, 0.94); case .purple: (0.60, 0.28, 0.86); case .black: (0, 0, 0); case .white: (1, 1, 1)
+        }
+    }
+    var cgColor: CGColor { CGColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1) }
+    /// 压在这个颜色上的字用黑还是用白。
+    var isLight: Bool { 0.2126 * rgb.0 + 0.7152 * rgb.1 + 0.0722 * rgb.2 > 0.55 }
+}
+
+/// 画布上的一个对象。坐标与尺寸一律为原图像素、左上原点。
+struct Mark: Identifiable, Equatable, Sendable {
+    enum Shape: Equatable, Sendable {
+        case pen([CGPoint]), highlight([CGPoint])
+        case line(CGPoint, CGPoint), arrow(CGPoint, CGPoint)
+        case rectangle(CGRect), ellipse(CGRect)
+        case text(TextBlock)
+        case number(Int, at: CGPoint)
+        case mosaicBox(CGRect, block: Int), mosaicBrush([CGPoint], block: Int)
+        case redaction(CGRect)
+    }
+    var id = UUID()
+    var shape: Shape
+    var ink = Ink.red
+    /// 线宽；文字为字号，编号为直径，涂抹马赛克为笔刷宽度。框选马赛克与遮挡不用它。
+    var size: CGFloat = 1
+
+    var title: String {
+        switch shape {
+        case .pen: Tool.pen.title; case .highlight: Tool.highlight.title
+        case .line: Tool.line.title; case .arrow: Tool.arrow.title
+        case .rectangle: Tool.rectangle.title; case .ellipse: Tool.ellipse.title
+        case .text: Tool.text.title; case .number(let number, _): "编号 \(number)"
+        case .mosaicBox, .mosaicBrush: Tool.mosaic.title; case .redaction: Tool.redact.title
+        }
+    }
+    /// 画它的那个工具，决定样式栏给出哪些选项。
+    var tool: Tool {
+        switch shape {
+        case .pen: .pen; case .highlight: .highlight; case .line: .line; case .arrow: .arrow
+        case .rectangle: .rectangle; case .ellipse: .ellipse; case .text: .text; case .number: .number
+        case .mosaicBox, .mosaicBrush: .mosaic; case .redaction: .redact
+        }
+    }
+    /// 绘制层次固定：马赛克只处理底图，遮挡永远盖在最上面，与添加先后无关。
+    enum Layer: CaseIterable { case mosaic, ink, redaction }
+    var layer: Layer {
+        switch shape { case .mosaicBox, .mosaicBrush: .mosaic; case .redaction: .redaction; default: .ink }
+    }
+    var block: Int? {
+        switch shape { case .mosaicBox(_, let block), .mosaicBrush(_, let block): block; default: nil }
+    }
+}
+
+struct TextBlock: Equatable, Sendable {
+    var origin: CGPoint
+    var string = ""
+    /// 换行宽度。新建时到图像右边为止，拖动侧边把手后改成指定的宽度。
+    var wrap: CGFloat
+}
+
+/// 整个文档是一个值：撤销、重做、判断有没有未保存的修改都只是比较和存取这个值。
+struct Document: Equatable, Sendable {
+    var marks: [Mark] = []
+    /// 已取整。nil 即整张图。
+    var crop: CGRect?
+
+    subscript(id: Mark.ID) -> Mark? { marks.first { $0.id == id } }
+    mutating func replace(_ mark: Mark) { if let index = marks.firstIndex(where: { $0.id == mark.id }) { marks[index] = mark } }
+    /// 由现有编号推出来，撤销后重放因此仍然接得上。
+    var nextNumber: Int { (marks.compactMap { if case .number(let number, _) = $0.shape { number } else { nil } }.max() ?? 0) + 1 }
+    /// 两份文档之间变了的对象，新旧都算，用来圈出要重画的范围。
+    func changes(from old: Document) -> [Mark] {
+        let before = Dictionary(uniqueKeysWithValues: old.marks.map { ($0.id, $0) }), after = Dictionary(uniqueKeysWithValues: marks.map { ($0.id, $0) })
+        return old.marks.filter { after[$0.id] != $0 } + marks.filter { before[$0.id] != $0 }
+    }
+}
+
+enum Tool: String, CaseIterable, Sendable {
+    case select, pen, highlight, mosaic, redact, line, arrow, rectangle, ellipse, text, number, crop
+
+    var title: String {
+        switch self {
+        case .select: "选择"; case .pen: "画笔"; case .highlight: "荧光笔"; case .mosaic: "马赛克"; case .redact: "实色遮挡"
+        case .line: "直线"; case .arrow: "箭头"; case .rectangle: "矩形"; case .ellipse: "椭圆"; case .text: "文字"
+        case .number: "编号"; case .crop: "裁剪"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .select: "cursorarrow"; case .pen: "scribble"; case .highlight: "highlighter"; case .mosaic: "checkerboard.rectangle"
+        case .redact: "rectangle.fill"; case .line: "line.diagonal"; case .arrow: "arrow.up.right"; case .rectangle: "rectangle"
+        case .ellipse: "circle"; case .text: "t.square"; case .number: "1.circle"; case .crop: "crop"
+        }
+    }
+    /// 画布有键盘焦点时按一下即选用，这样不用鼠标也能换工具。`code` 是它在标准键盘上的键码，供快捷键设置列出。
+    var key: (name: String, code: UInt16) {
+        switch self {
+        case .select: ("V", 9); case .pen: ("P", 35); case .highlight: ("H", 4); case .mosaic: ("M", 46); case .redact: ("X", 7); case .line: ("L", 37)
+        case .arrow: ("A", 0); case .rectangle: ("R", 15); case .ellipse: ("O", 31); case .text: ("T", 17); case .number: ("N", 45); case .crop: ("C", 8)
+        }
+    }
+    /// 首层只放最常用的，其余进「更多」（spec 第 4 节）。
+    static let primary: [Tool] = [.select, .pen, .highlight, .mosaic, .redact]
+    static let more: [Tool] = [.line, .arrow, .rectangle, .ellipse, .text, .number, .crop]
+}
+
+/// 工具的当前样式。尺寸以「单位」计，画到图上时乘以画布的单位换成像素：同一支笔在大图、小图上看起来差不多粗。
+struct Style: Equatable, Sendable {
+    var ink: Ink
+    var size: CGFloat
+    /// 马赛克：涂抹还是框选。
+    var isBrush = false
+    var block: CGFloat = 10
+
+    static let blocks: ClosedRange<CGFloat> = 4...40
+    static func initial(_ tool: Tool) -> Style {
+        switch tool {
+        case .highlight: Style(ink: .yellow, size: 16)
+        case .mosaic: Style(ink: .black, size: 32)
+        case .redact: Style(ink: .black, size: 1)
+        case .text: Style(ink: .red, size: 20)
+        case .number: Style(ink: .red, size: 26)
+        default: Style(ink: .red, size: 3)
+        }
+    }
+    /// 粗细、字号或大小的可调范围；nil 即这个工具没有尺寸。
+    static func sizes(_ tool: Tool) -> (title: String, range: ClosedRange<CGFloat>)? {
+        switch tool {
+        case .select, .redact, .crop: nil
+        case .highlight: ("粗细", 6...48)
+        case .mosaic: ("笔刷", 10...96)
+        case .text: ("字号", 10...96)
+        case .number: ("大小", 14...80)
+        default: ("粗细", 1...24)
+        }
+    }
+}
+/// 各工具上次用的样式。同一次启用期间，几张画布共用。
+@MainActor @Observable final class StyleBook {
+    private var styles: [Tool: Style] = [:]
+    subscript(tool: Tool) -> Style {
+        get { styles[tool] ?? .initial(tool) }
+        set { styles[tool] = newValue }
+    }
+}

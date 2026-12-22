@@ -4,6 +4,7 @@ import Contracts
 extension Composition {
     static let registrations: [Registration] = [
         .selection,
+        .editor,
         .pin,
     ]
     /// 插件本身的名称、图标与顺序；组件由上面的登记归入。
