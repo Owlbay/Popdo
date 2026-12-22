@@ -9,6 +9,8 @@ import Contracts
     /// 没有自己界面的入口（按键、菜单、搜索）发起的失败，由宿主统一提示；取消不提示。
     /// 用户刚在授权说明窗里答过的也不再提示：原因和下一步都在那一个窗里。
     public var onFailure: (ActionID, ActionError) -> Void = { _, _ in }
+    /// 业务动作真正执行完并交出结果，不论由谁发起。插件中心据此撤下同一动作先前的失败记录；停止、回到界面这类不建会话的调用不算。
+    public var onSuccess: (ActionID) -> Void = { _ in }
 
     private let capabilities: CapabilityRegistry
     /// 强持有：会话任务会比发起它的界面活得久。反方向的 `PluginRuntime.drain` 用 weak 接回来。
@@ -159,7 +161,10 @@ import Contracts
                 result = .success(try self.deliver(output, of: accepted, from: owner, to: self.hasStarted(id) ? nil : requester))
             } catch { result = .failure(error) }
             // 持续动作开始后发起方就走了，结果与失败都归宿主。
-            if case .failure(let error) = result { self.settle(error, of: id, action.id, for: self.hasStarted(id) ? nil : requester) }
+            switch result {
+            case .success: self.onSuccess(action.id)
+            case .failure(let error): self.settle(error, of: id, action.id, for: self.hasStarted(id) ? nil : requester)
+            }
             self.close(id)
             return result
         }

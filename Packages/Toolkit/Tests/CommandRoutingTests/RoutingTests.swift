@@ -83,6 +83,23 @@ final class Engine: ScriptedComponent {
         #expect(runs == 1)
     }
 
+    @Test func 只有真正执行完并交出结果才算成功() async throws {
+        var succeeded: [ActionID] = []
+        bench.router.onSuccess = { succeeded.append($0) }
+        for error in [ActionError.failed(.file, "写不进去"), .cancelled] {
+            Alpha.script.perform = { _, _ throws(ActionError) in throw error }
+            await #expect(throws: error) { try await bench.run("alpha.go") }
+        }
+        Alpha.script.perform = { [gate] _, _ in await gate.wait(); return .empty }
+        let late = try bench.router.start(Invocation(action: "alpha.go", source: .menu))
+        #expect(await eventually { gate.arrivals == 1 })
+        bench.host.disable("test.alpha"); gate.open()
+        #expect(await late.value == .failure(.disabled("test.alpha")) && succeeded.isEmpty)   // 停用后才返回的不算
+        bench.host.enable("test.alpha")
+        try await bench.run("alpha.go")
+        #expect(succeeded == ["alpha.go"])
+    }
+
     @Test func 授权期间被停用则不执行() async throws {
         bench.permissions.granted = []
         var runs = 0
