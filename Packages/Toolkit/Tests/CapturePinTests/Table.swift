@@ -1,0 +1,118 @@
+import AppKit
+@testable import CapturePin
+import Contracts
+import Testing
+import ToolkitTestSupport
+
+/// 扮演编辑器或识字：可以从贴图菜单接手，也可以把图钉过去。
+@MainActor final class Peer: ScriptedComponent {
+    static var script = Script()
+    nonisolated static let manifest = ComponentManifest(id: "test.peer", title: "编辑", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "peer.edit", title: "再次编辑", symbol: "pencil", accepts: [.image], entries: [.pinMenu, .intake]),
+        ActionDescriptor(id: "peer.go", title: "处理"),
+    ], optional: [Capability.handoff.id])
+    let runner: ScriptRunner, handoff: any ActionHandoff
+    init(context: ComponentContext) throws(ActionError) { runner = ScriptRunner(context, Self.script); handoff = try context.service(.handoff) }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { try await runner.perform(call) }
+    func shutdown() async throws(ActionError) { try await runner.shutdown() }
+}
+/// 剪贴板替身：读到什么、什么时候读到都由测试决定。
+@MainActor final class Board: Clipboard {
+    var content: (Owner) throws(ActionError) -> Content = { _ throws(ActionError) in throw .failed(.clipboard, "剪贴板里没有可用的图片或文字，请重新拷贝") }
+    var gate: Gate?, owner: Owner!
+    /// 写入时停在这里。
+    var writing: () async -> Void = {}
+    private(set) var reads: [Set<Content.Kind>] = [], writes: [Content] = []
+    func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content {
+        reads.append(kinds)
+        await gate?.wait()
+        return try content(owner)
+    }
+    /// 与正式实现一样：先在后台编码，编码完才看是否已停用或取消。
+    func write(_ content: Content) async throws(ActionError) {
+        let hold = owner.ledger.hold(label: "编码图像", for: owner)
+        defer { hold.release() }
+        await writing()
+        try owner.checkActive()
+        if Task.isCancelled { throw .cancelled }
+        if case .image(let image) = content { _ = try image.cgImage() }
+        writes.append(content)
+    }
+}
+/// 触控板捏合。系统没有公开的构造方法。
+final class Pinch: NSEvent {
+    private var amount: CGFloat = 0
+    convenience init(_ amount: CGFloat) { self.init(); self.amount = amount }
+    override var magnification: CGFloat { amount }
+}
+
+/// 真实的路由、运行时与浮窗，屏幕和指针是假的。窗口很小，只出现一瞬间。
+@MainActor final class Table {
+    let bench = Bench(plugin: "capture", PinComponent.self, Peer.self)
+    let left = PinScreen(id: 1, scale: 2, frame: CGRect(x: 60, y: 60, width: 600, height: 400), visible: CGRect(x: 60, y: 80, width: 600, height: 360))
+    let right = PinScreen(id: 2, scale: 1, frame: CGRect(x: 660, y: 60, width: 500, height: 300), visible: CGRect(x: 660, y: 60, width: 500, height: 280))
+    var screens: [PinScreen], pointer = CGPoint(x: 100, y: 100)
+    let component: PinComponent
+
+    init(clipboard: Board? = nil) throws {
+        if let clipboard { bench.capabilities.register(.clipboard) { clipboard.owner = $0; return clipboard } }
+        _ = NSApplication.shared
+        NSApp.windows.filter { $0 is PinPanel }.forEach { $0.close() }   // 上一个用例留下的，正式运行时由停用关掉
+        Peer.script = Script()
+        screens = [left, right]
+        _ = try bench.runtime.activate("capture.pin")
+        component = try #require(bench.instance(PinComponent.self))
+        component.environment = PinEnvironment(screens: { [unowned self] in screens }, pointer: { [unowned self] in pointer })
+    }
+    var pins: [PinComponent.Pin] { component.pins }
+    var windows: [NSWindow] { NSApp.windows.filter { $0 is PinPanel && $0.isVisible } }
+    /// 没有窗口、没有占用、没有监听。
+    var isClean: Bool { pins.isEmpty && windows.isEmpty && bench.ledger.entries().isEmpty && bench.events.observerCount == 0 }
+
+    @discardableResult func pin(_ content: Content, at target: ScreenTarget? = nil) async throws -> PinComponent.Pin {
+        try await bench.run("capture.pin.pin", from: .intake, input: content, target: target)
+        content.release()
+        return try #require(pins.last)
+    }
+    /// 200×100 像素，2 倍，即 100×50 点。
+    @discardableResult func image(width: Int = 200, height: Int = 100, scale: CGFloat = 2, at target: ScreenTarget? = nil) async throws -> PinComponent.Pin {
+        try await pin(.image(ImageRef(copying: TestImage.make(width: width, height: height), scale: scale, owner: bench.ledger.host)), at: target)
+    }
+    func display(_ screen: PinScreen) -> ScreenTarget.Display {
+        .init(id: screen.id, uuid: "屏", pixelWidth: Int(screen.frame.width * screen.scale), pixelHeight: Int(screen.frame.height * screen.scale), scale: screen.scale)
+    }
+}
+@MainActor extension PinComponent.Pin {
+    func titles() -> [String] { panel.fill().filter { !$0.isSeparatorItem && !$0.isSectionHeader && !$0.isHidden }.map(\.title) }
+    var board: PinBoard { panel.contentView as! PinBoard }
+    /// 图片视图与窗口一致，没有被裁掉。
+    var showsWholeImage: Bool {
+        board.layoutSubtreeIfNeeded()
+        guard case .image(let view) = board.body else { return false }
+        return abs(view.frame.width - panel.frame.width) < 1 && abs(view.frame.height - panel.frame.height) < 1
+    }
+    /// 按住 ⌘ 的触控板滚动。
+    func scroll(_ delta: Int32) {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
+        event.flags = .maskCommand
+        board.scrollWheel(with: NSEvent(cgEvent: event)!)
+    }
+    /// 点菜单里的一项。
+    func choose(_ title: String, in items: [NSMenuItem]? = nil) throws {
+        let all = items ?? panel.fill(), item = try #require(all.first { $0.title == title } ?? all.compactMap(\.submenu).flatMap(\.items).first { $0.title == title })
+        #expect(item.isEnabled)
+        _ = try #require(item.target).perform(item.action, with: item)
+    }
+    /// 真实按键，经窗口分发。
+    @discardableResult func press(_ code: UInt16, _ characters: String = "", _ modifiers: NSEvent.ModifierFlags = []) -> Bool {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                     context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        if modifiers.contains(.command) { return panel.performKeyEquivalent(with: event) }
+        panel.sendEvent(event)
+        return true
+    }
+    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) {
+        panel.sendEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+    }
+}

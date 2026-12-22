@@ -22,7 +22,7 @@ import Testing
 
     @Test func 没有插件时仍能搜索_打开设置_退出_且不请求授权() async throws {
         let center = make().center
-        #expect(Composition.plugins.isEmpty && center.catalog.conflicts.isEmpty)
+        #expect(center.catalog.plugins.isEmpty && center.catalog.conflicts.isEmpty)
         #expect(center.actions(for: .empty, target: nil, from: .menu).map(\.id) == ["host.search", "host.settings", "host.plugins", "host.quit"])
         #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.quit"])   // 不含再开搜索
         for (action, entry) in [("host.search", EntryID.menu), ("host.settings", .search), ("host.plugins", .search), ("host.quit", .menu)] as [(ActionID, EntryID)] {

@@ -1,0 +1,251 @@
+import AppKit
+import Contracts
+
+/// 一张贴图的浮窗。显示时不抢键盘；用户点它、或用「用键盘操作贴图」后才接收按键，原应用始终是前台。
+package final class PinPanel: NSPanel {
+    package private(set) var zoom: CGFloat = 1
+    /// 内容自己的尺寸。
+    let natural: CGSize
+    /// 100% 时的窗口尺寸，以及刚钉上时的值。图片恒为自己的尺寸；文字随拖角变化，「原尺寸」回到刚钉上时。
+    private var base: CGSize, first: CGSize
+    private var limits: ClosedRange<CGFloat>
+    private let board: PinBoard, actions = NSMenu()
+    private let toast = PinToast()
+    /// 指针在全局坐标里的位置。
+    let pointer: () -> CGPoint
+    var areas: () -> [CGRect] = { [] }
+    /// 贴图不能盖住的那扇窗口的编号。
+    var ceiling: () -> Int? = { nil }
+    /// 每次打开菜单或按下快捷键时重新列出，编辑器停用后「再次编辑」因此自然消失（PIN-03）。
+    var fill: () -> [NSMenuItem] = { [] }
+    var onClose: () -> Void = {}, onFocus: () -> Void = {}, onCycle: (_ forward: Bool) -> Void = { _ in }
+
+    init(body: PinBoard.Body, title: String, pointer: @escaping () -> CGPoint) {
+        self.pointer = pointer
+        switch body {
+        case .image(let view):
+            natural = view.natural
+            let long = max(natural.width, natural.height)
+            limits = min(1, max(0.1, 40 / long))...8
+        case .text(let view): natural = view.page.size; limits = 0.5...4
+        }
+        base = natural; first = natural
+        board = PinBoard(body: body, label: title, menu: actions)
+        super.init(contentRect: CGRect(origin: .zero, size: natural), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        self.title = title
+        contentView = board
+        initialFirstResponder = board
+        level = .floating
+        // 换桌面、进全屏后参考图仍在眼前。
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        canHide = false
+        isOpaque = false; backgroundColor = .clear
+        hasShadow = true
+        animationBehavior = .none
+        setAccessibilitySubrole(.floatingWindow)
+        actions.delegate = self
+        actions.autoenablesItems = false
+    }
+    override package var canBecomeKey: Bool { !Self.isYielding }
+    private static var isYielding = false
+    override package var canBecomeMain: Bool { false }
+    /// 系统默认会把窗口推离菜单栏，长图因此看不到顶。
+    override package func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    // MARK: 尺寸与位置
+
+    var page: TextPage? { if case .text(let view) = board.body { view.page } else { nil } }
+    private var isImage: Bool { if case .image = board.body { true } else { false } }
+    /// 刚钉上时摆到某处。图片按宽度换算缩放，文字按新宽度重新折行。
+    func place(_ frame: CGRect) {
+        if isImage { adopt(frame.width / natural.width) } else { base = frame.size; first = base }
+        apply(frame)
+    }
+    /// 为放进屏幕而缩小。很长的图会低于平时的下限，下限跟着降，否则再点「缩小」反而变大。
+    private func adopt(_ zoom: CGFloat) {
+        self.zoom = zoom
+        limits = min(limits.lowerBound, zoom)...limits.upperBound
+    }
+    private func apply(_ frame: CGRect) {
+        // 窗口只有整点尺寸：左边与顶边不动，宽高向上取整。
+        let top = frame.maxY.rounded(), size = Self.whole(frame.size)
+        setFrame(CGRect(x: frame.minX.rounded(), y: top - size.height, width: size.width, height: size.height), display: true)
+        board.needsLayout = true
+        invalidateShadow()
+    }
+    private static func whole(_ size: CGSize) -> CGSize {
+        CGSize(width: (size.width - 0.001).rounded(.up), height: (size.height - 0.001).rounded(.up))
+    }
+    package func setZoom(_ wanted: CGFloat, around anchor: CGPoint? = nil) {
+        resize(to: abs(wanted - 1) < 0.02 ? 1 : wanted, around: anchor)   // 缩放一圈能回到原尺寸
+    }
+    /// 捏合与滚轮，每次只变一点。只在朝 100% 靠近时吸住：离开时也吸，慢慢捏就永远停在 100%。
+    func zoom(by factor: CGFloat, around anchor: CGPoint) {
+        let new = zoom * factor, isCrossing = (zoom - 1) * (new - 1) < 0
+        resize(to: isCrossing || abs(new - 1) < min(0.02, abs(zoom - 1)) ? 1 : new, around: anchor)
+    }
+    var isOriginal: Bool { zoom == 1 && base == first }
+    func restoreSize() { base = first; resize(to: 1) }
+
+    private func resize(to wanted: CGFloat, around anchor: CGPoint? = nil) {
+        let new = max(limits.lowerBound, min(limits.upperBound, wanted)), size = base.scaled(new)
+        guard new != zoom || Self.whole(size) != frame.size else { return }
+        zoom = new
+        let anchor = anchor.flatMap { frame.insetBy(dx: -2, dy: -2).contains($0) ? $0 : nil } ?? CGPoint(x: frame.midX, y: frame.midY)
+        // 够不着时只移动不缩小：窗口要与倍数一致，否则图片只露出一角。
+        apply(PinLayout.rescued(PinLayout.scaled(frame, to: size, around: anchor), in: areas(), shrinking: false))
+    }
+    /// 拖角。图片等比缩放，文字改变折行宽度。
+    func stretch(to size: CGSize, around anchor: CGPoint) {
+        if isImage { return setZoom(max(size.width / natural.width, size.height / natural.height), around: anchor) }
+        let size = CGSize(width: max(size.width, 80), height: max(size.height, 40))
+        base = size.scaled(1 / zoom)
+        apply(PinLayout.scaled(frame, to: size, around: anchor))
+    }
+    /// 够不着时收回来，见 `PinLayout.rescued`。
+    func rescue(share: CGFloat = 0) {
+        let safe = PinLayout.rescued(frame, in: areas(), share: share)
+        guard safe != frame else { return }
+        // 按比例换算而不从窗口宽度倒推：窗口取过整，倒推会让原尺寸变成 101%。
+        let ratio = safe.width / frame.width
+        if isImage { adopt(zoom * ratio) } else { base = base.scaled(ratio) }
+        apply(safe)
+    }
+    private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
+        let next = frame.offsetBy(dx: dx, dy: dy), areas = areas(), seen = PinLayout.seen(frame, in: areas)
+        if seen == 0 { return rescue() }
+        // 推到只剩一点边就停住，不弹回屏幕中间。鼠标能放得更靠外，那时只拦住越推越少的方向。
+        if PinLayout.isReachable(next, in: areas) || PinLayout.seen(next, in: areas) >= seen { setFrameOrigin(next.origin) }
+    }
+
+    // MARK: 显示
+
+    /// 有询问或保存面板时排在它后面，否则到最前。只降层级不够：同一层里后显示的仍会压在上面。
+    func show() { if let ceiling = ceiling() { order(.below, relativeTo: ceiling) } else { orderFrontRegardless() } }
+    func hide() { board.isHovered = false; orderOut(nil) }   // 藏起来的窗口收不到指针移出
+    package func focus() { makeKeyAndOrderFront(nil); show() }
+    /// 把键盘还给原应用。系统没有「放弃键盘」的调用，收起再显示即可；收起时系统会把键盘交给下一张贴图，所以这一刻都不接。
+    private func yieldKey() {
+        Self.isYielding = true
+        orderOut(nil)
+        Self.isYielding = false
+        show()
+    }
+    func dismiss() {
+        fill = { [] }; onClose = {}; onFocus = {}; onCycle = { _ in }; areas = { [] }; ceiling = { nil }
+        toast.dismiss()
+        board.clear()
+        close()
+    }
+    /// 贴图没有自己的工具栏，操作结果在旁边短暂显示，并读给旁白。
+    func notify(_ text: String, isError: Bool = false) {
+        if isVisible { toast.show(text, over: frame, in: screen?.visibleFrame ?? frame, on: self, isError: isError) }
+    }
+    package var notice: String? { toast.text }
+
+    override package func becomeKey() { super.becomeKey(); board.isFocused = true; onFocus() }
+    override package func resignKey() { super.resignKey(); board.isFocused = false }
+
+    // MARK: 按键
+
+    override package func performClose(_ sender: Any?) { onClose() }
+    /// 菜单里的快捷键就是贴图的快捷键，只写一处。
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "k" {
+            openMenu()
+            return true
+        }
+        menuNeedsUpdate(actions)
+        return actions.performKeyEquivalent(with: event)
+    }
+    override package func keyDown(with event: NSEvent) {
+        let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
+        switch event.keyCode {
+        case 123: nudge(-step, 0)
+        case 124: nudge(step, 0)
+        case 125: nudge(0, -step)
+        case 126: nudge(0, step)
+        case 48: onCycle(!event.modifierFlags.contains(.shift))
+        case 53: yieldKey()
+        case 36, 76: openMenu()
+        case 116, 121, 115, 119:
+            guard case .text(let text) = board.body else { return super.keyDown(with: event) }
+            switch event.keyCode {
+            case 116: text.pageUp(nil)
+            case 121: text.pageDown(nil)
+            case 115: text.documentView?.scroll(.zero)
+            default: text.documentView?.scroll(CGPoint(x: 0, y: text.documentView?.frame.height ?? 0))
+            }
+        default: super.keyDown(with: event)
+        }
+    }
+    private func openMenu() { actions.popUp(positioning: nil, at: CGPoint(x: 8, y: board.bounds.height - 8), in: board) }
+}
+
+extension PinPanel: NSMenuDelegate {
+    package func menuNeedsUpdate(_ menu: NSMenu) { menu.items = fill() }
+}
+
+/// 带闭包的菜单项。
+final class PinMenuItem: NSMenuItem {
+    private let run: () -> Void
+    init(_ title: String, symbol: String? = nil, key: String = "", isOn: Bool = false, isEnabled: Bool = true, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(choose), keyEquivalent: key)
+        target = self
+        self.isEnabled = isEnabled
+        state = isOn ? .on : .off
+        if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+    @objc private func choose() { run() }
+}
+
+/// 贴图下沿的一行提示，几秒后自己消失。作为子窗口跟着贴图移动和隐藏；再小的贴图也放得下。
+/// 贴图已经关掉时单独显示在原处。
+@MainActor final class PinToast {
+    private var panel: NSPanel?, timer: Task<Void, Never>?
+    private(set) var text: String?
+
+    func show(_ text: String, over place: CGRect, in area: CGRect, on pin: NSPanel? = nil, isError: Bool) {
+        dismiss()
+        self.text = text
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 12); label.isSelectable = false
+        label.preferredMaxLayoutWidth = 260
+        let icon = NSImageView(image: NSImage(systemSymbolName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill", accessibilityDescription: isError ? "失败" : "完成") ?? NSImage())
+        icon.contentTintColor = isError ? .systemOrange : .systemGreen
+        let row = NSStackView(views: [icon, label])
+        row.spacing = 6; row.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        let back = NSVisualEffectView()
+        back.material = .popover; back.state = .active
+        back.wantsLayer = true; back.layer?.cornerRadius = 8; back.layer?.masksToBounds = true
+        row.translatesAutoresizingMaskIntoConstraints = false
+        back.addSubview(row)
+        NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: back.leadingAnchor), row.trailingAnchor.constraint(equalTo: back.trailingAnchor),
+                                     row.topAnchor.constraint(equalTo: back.topAnchor), row.bottomAnchor.constraint(equalTo: back.bottomAnchor)])
+        let size = back.fittingSize
+        let frame = PinLayout.clamp(CGRect(x: place.midX - size.width / 2, y: place.minY + 8, width: size.width, height: size.height), in: area)
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false; panel.canHide = false
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.ignoresMouseEvents = true
+        panel.animationBehavior = .none
+        panel.contentView = back
+        if let pin { pin.addChildWindow(panel, ordered: .above) } else { panel.level = .floating; panel.orderFrontRegardless() }
+        self.panel = panel
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(isError ? 6 : 1.5))
+            if !Task.isCancelled { self?.dismiss() }
+        }
+    }
+    func dismiss() {
+        timer?.cancel(); timer = nil; text = nil
+        if let panel { panel.parent?.removeChildWindow(panel); panel.close() }
+        panel = nil
+    }
+}

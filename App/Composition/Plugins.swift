@@ -4,9 +4,11 @@ import Contracts
 extension Composition {
     static let registrations: [Registration] = [
         .selection,
+        .pin,
     ]
     /// 插件本身的名称、图标与顺序；组件由上面的登记归入。
     static let pluginHeaders: [PluginManifest] = [
+        PluginManifest(id: "capture", title: "截图", symbol: "camera.viewfinder", order: 10, components: []),
     ]
     static var plugins: [PluginManifest] { plugins(from: pluginHeaders, registrations) }
 
