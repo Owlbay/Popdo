@@ -58,6 +58,8 @@ let package = Package(
         tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
         tests("CapturePinTests", ["CapturePin"]),
+        // 三个真实组件放在一起只有这一处。去掉任一组件时连同这一行删掉。
+        tests("CaptureFlowTests", ["CaptureShot", "CaptureEditor", "CapturePin", "Hotkeys"]),
     ],
     swiftLanguageModes: [.v6]
 )
