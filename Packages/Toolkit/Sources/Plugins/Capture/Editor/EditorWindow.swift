@@ -98,7 +98,7 @@ final class EditorWindow: NSWindow {
         let image = CGSize(width: canvas.area.width / canvas.backdrop.base.scale, height: canvas.area.height / canvas.backdrop.base.scale)
         window.setFrame(Placement.frame(image: image, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
                                         screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) { [window] in window.frameRect(forContentRect: $0) }, display: false)
-        NSApp.activate()
+        NSApp.comeForward()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(view)
         update()

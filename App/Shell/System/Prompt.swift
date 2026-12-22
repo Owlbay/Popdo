@@ -1,4 +1,5 @@
 import AppKit
+import Contracts
 
 /// 全应用提示窗与文件面板的唯一开法。都不阻塞：在主线程任务里开嵌套模态循环会冻结全部 `@MainActor` 任务。
 /// Task 被取消时收起窗口并按「取消」返回，停用因此不会被一个没人理的弹窗拖住。
@@ -10,9 +11,9 @@ import AppKit
         defer { hold.end() }   // 先登记的后执行，此时借用的窗口已关掉
         let parent = window ?? makeAnchor()
         defer { if window == nil { parent.close() } }
-        NSApp.activate()
         return await withTaskCancellationHandler {
             if Task.isCancelled { return .cancel }
+            NSApp.comeForward()
             return await withCheckedContinuation { done in alert.beginSheetModal(for: parent) { done.resume(returning: $0) } }
         } onCancel: {
             Task { @MainActor in if alert.window.sheetParent === parent { parent.endSheet(alert.window, returnCode: .cancel) } }
@@ -22,9 +23,9 @@ import AppKit
     static func show(_ panel: NSSavePanel, focus: FocusKeeper = .shared) async -> URL? {
         let hold = focus.hold()
         defer { hold.end() }
-        NSApp.activate()
         let response = await withTaskCancellationHandler {
             if Task.isCancelled { return NSApplication.ModalResponse.cancel }
+            NSApp.comeForward()
             return await withCheckedContinuation { done in panel.begin { done.resume(returning: $0) } }
         } onCancel: { Task { @MainActor in panel.cancel(nil) } }
         return response == .OK ? panel.url : nil

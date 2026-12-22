@@ -59,4 +59,13 @@ import Testing
             #expect(!file.text.contains(".runModal("), "\(file.name)：改用 Prompt")
         }
     }
+
+    /// 礼貌版激活常被系统忽略，还会作废尚未生效的强制激活，混进一处就可能让窗口拿不到键盘。
+    @Test func 激活本应用只走一处() {
+        let files = Self.swiftFiles(in: Self.sources) + Self.swiftFiles(in: Self.app)
+        #expect(files.contains { $0.name == "Foreground.swift" && $0.text.contains("activate(ignoringOtherApps: true)") })
+        for file in files where file.name != "Foreground.swift" {
+            #expect(!file.text.contains("NSApp.activate(") && !file.text.contains("activate(ignoringOtherApps"), "\(file.name)：改用 NSApp.comeForward()")
+        }
+    }
 }

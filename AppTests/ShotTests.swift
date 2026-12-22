@@ -23,6 +23,20 @@ private struct TwoTone: StillCapture {
     }
 }
 
+/// 真实存盘，只是写得很慢：位置选定、文件写好之后再等 `hold` 才算完。
+@MainActor private final class SlowFiles: ImageFiles {
+    private let real: SystemImageFiles, hold: () async -> Void
+    init(_ real: SystemImageFiles, hold: @escaping () async -> Void) { self.real = real; self.hold = hold }
+    func pick() async throws(ActionError) -> ImageRef { try await real.pick() }
+    func load(_ file: FileRef) async throws(ActionError) -> ImageRef { try await real.load(file) }
+    func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef { try await save(image, suggestedName: suggestedName) {} }
+    func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef {
+        let file = try await real.save(image, suggestedName: suggestedName, onChosen: onChosen)
+        await hold()
+        return file
+    }
+}
+
 /// 在跑着的应用里走完整条链路：真实的装配、路由、选区界面、剪贴板编码与存盘。只有屏幕内容、授权与剪贴板的名字是假的。
 @MainActor @Suite(.serialized, .ownsScreen) final class 截图接入 {
     private let name = "MacToolkitTests-\(UUID().uuidString)", folder = temporaryFolder()
@@ -30,6 +44,8 @@ private struct TwoTone: StillCapture {
     private let shell = RecordingShell(), permissions = NoPermissions()
     /// 保存面板的替身；nil 即弹出真的面板。
     private var choose: ((NSSavePanel) async -> URL?)?
+    /// 位置选定之后、保存完成之前要等的事。
+    private var writing: () async -> Void = {}
     private var app: Composition!
 
     init() {
@@ -43,7 +59,7 @@ private struct TwoTone: StillCapture {
             app.capabilities.register(.selection) { center.service(for: $0) }
             app.capabilities.register(.clipboard) { [pasteboard] in SystemClipboard(owner: $0, pasteboard: pasteboard) }
             app.capabilities.register(.imageFiles) { [weak self] in
-                SystemImageFiles(owner: $0) { [weak self] in if let choose = self?.choose { await choose($0) } else { await Prompt.show($0) } }
+                SlowFiles(SystemImageFiles(owner: $0) { [weak self] in if let choose = self?.choose { await choose($0) } else { await Prompt.show($0) } }) { [weak self] in await self?.writing() }
             }
         })
         app = Composition(shell: shell, defaults: .fresh, dataFolder: folder, permissions: permissions, registrations: [fakes, .shot],
@@ -165,6 +181,34 @@ private struct TwoTone: StillCapture {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".partial") }.isEmpty)
     }
 
+    /// 面板已关、文件还在写的时候，本应用一扇窗口都没有，激活只会让用户的按键没有去处。
+    @Test func 位置选定后还在写文件时再按截图键_不抢前台() async throws {
+        // 应用显示过普通窗口之后，激活才会当场生效；没有这一步，抢了前台也看不出来。
+        let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        NSApp.comeForward(); window.makeKeyAndOrderFront(nil)
+        #expect(await eventually { isInFront })
+        window.close()
+        await OwnsScreen.stepBack()
+
+        let task = try await open()
+        var isWriting = false, mayFinish = false, said: [String] = []
+        writing = { isWriting = true; _ = await eventually { mayFinish } }
+        choose = { [folder] _ in folder.appending(path: "图.png") }
+        try #require(app.runtime.liveInstance(of: "capture.shot") as? ShotComponent).remind = { said.append($0) }
+        try #require(button("more")?.menu).performActionForItem(at: 0)
+        try #require(await eventually { isWriting })
+        #expect(!isInFront && panel == nil)
+        _ = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        let other = try app.center.start(Invocation(action: "capture.shot.window", source: .hotkey))
+        #expect(await isCancelled(other) && said == ["这次截图还没结束，请先完成或取消"])
+        try await Task.sleep(for: .milliseconds(500))                                          // 激活要等系统转一圈才看得出来
+        #expect(!isInFront && panel == nil && !mayFinish)
+        mayFinish = true
+        try await finish(task)
+        try check(try Data(contentsOf: folder.appending(path: "图.png")))
+    }
+
     /// 弹出真的保存面板。它的层级低于选区层，不让开就会被压住。
     @Test func 真的保存面板出现时选区层已让开_取消后带着键盘回来() async throws {
         let task = try await open()
@@ -174,6 +218,10 @@ private struct TwoTone: StillCapture {
         #expect(panel == nil)
         _ = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))   // 再按截图键，选区也不盖上来
         #expect(panel == nil && app.center.sessions.count == 1)
+        await OwnsScreen.stepBack()                                                            // 用户去别的应用看了一眼
+        #expect(!isInFront)
+        _ = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        #expect(await eventually { isInFront && saving()?.isKeyWindow == true })          // 面板回到最前
         saving()?.cancel(nil)
         #expect(await eventually { panel?.isKeyWindow == true && toolbar?.isBusy == false } && toolbar?.status == nil)   // 忙的时候按回车不算数
         press(36, "\r", in: panel!)

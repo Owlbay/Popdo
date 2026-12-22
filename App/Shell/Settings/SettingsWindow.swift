@@ -1,4 +1,5 @@
 import AppKit
+import Contracts
 import SwiftUI
 
 /// 设置里的一页。各卡只交出这个值，框架不认识具体内容。
@@ -35,7 +36,7 @@ struct SettingsPage: Identifiable {
         let window = self.window ?? make()
         self.window = window
         if hold == nil { hold = focus.hold(window) }
-        NSApp.activate()
+        NSApp.comeForward()
         window.makeKeyAndOrderFront(nil)
     }
     private func make() -> NSWindow {

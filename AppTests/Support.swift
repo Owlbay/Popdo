@@ -64,6 +64,8 @@ import Testing
     for _ in 0..<3000 { if condition() { return true }; try? await Task.sleep(for: .milliseconds(1)) }
     return condition()
 }
+/// 用户眼里的前台。不看 `NSApp.isActive`：不激活的面板拿到键盘时它也为真（已实测），那时前台仍是别的应用。
+@MainActor var isInFront: Bool { NSWorkspace.shared.frontmostApplication == .current }
 /// 真实按键事件，走 NSApplication 的分发，与用户按键同一条路径。
 @MainActor func press(_ keyCode: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) {
     for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -142,27 +144,63 @@ extension CommandRouter {
     try #require(sheets(text).first?.contentView.flatMap(find)).performClick(nil)
     #expect(await eventually { sheets(text).isEmpty })
 }
-/// 测试进程由 xcodebuild 在后台启动，不强制激活就拿不到键盘焦点，按键也就到不了提示窗。
+/// 用按键回答提示窗。它要自己拿到键盘，这里不替它激活应用。
 @MainActor func answer(_ text: String, _ keyCode: UInt16, _ characters: String) async throws {
-    NSApp.activate(ignoringOtherApps: true)
     #expect(await eventually { sheets(text).first?.isKeyWindow == true })
     press(keyCode, characters, in: try #require(sheets(text).first))
     #expect(await eventually { sheets(text).isEmpty })
 }
 /// 会开窗口的套件逐个跑。它们共用同一个 NSApp：别的套件开着的窗口会让「还有没有窗口在用」的判断出错，也会抢走键盘焦点。
-struct OwnsScreen: SuiteTrait, TestScoping {
+/// 每个用例前后再各收拾一次：开始时本应用都在后台，与用户从别的应用里触发时一样；结束时还开着的窗口算这个用例的错，并替它关掉。
+/// 中途抛错的用例执行不到自己的收尾，不在这里统一关，后面核对焦点的用例会跟着失败。
+struct OwnsScreen: SuiteTrait, TestTrait, TestScoping {
     @MainActor private static var isBusy = false, waiting: [CheckedContinuation<Void, Never>] = []
+    /// 用户原来在用的应用。
+    @MainActor private static var other: NSRunningApplication?
+    /// 让套件里的每个用例也经过这里，因此还要是 `TestTrait`，否则测试框架一启动就崩溃（已实测）。
+    var isRecursive: Bool { true }
+    func scopeProvider(for test: Test, testCase: Test.Case?) -> Self? { test.isSuite || testCase != nil ? self : nil }
+
     @MainActor private static func enter() async {
         if isBusy { await withCheckedContinuation { waiting.append($0) } } else { isBusy = true }
     }
     @MainActor private static func leave() { if waiting.isEmpty { isBusy = false } else { waiting.removeFirst().resume() } }
     func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
-        await Self.enter()
+        if testCase == nil { await Self.enter() } else { await Self.stepBack() }
         let result: Result<Void, any Error>
         do { result = .success(try await function()) } catch { result = .failure(error) }
-        try? FileManager.default.removeItem(at: UserDefaults.testFolder)
-        await Self.leave()
+        if testCase != nil {
+            let left = await Self.sweep()
+            if !left.isEmpty { Issue.record("用例结束后窗口还开着，已代为关闭：\(left.joined(separator: "、"))") }
+        } else {
+            await Self.stepBack()
+            try? FileManager.default.removeItem(at: UserDefaults.testFolder)
+            await Self.leave()
+        }
         try result.get()
     }
+
+    /// 回到后台，把前台还给用户原来的应用。`NSApp.deactivate()` 不起作用（实测），只能请对方到前台来。
+    @MainActor static func stepBack() async {
+        if let front = NSWorkspace.shared.frontmostApplication, front != .current { other = front }
+        guard NSApp.isActive || isInFront else { return }
+        let app = other.flatMap { $0.isTerminated ? nil : $0 } ?? NSWorkspace.shared.runningApplications.first { $0 != .current && $0.activationPolicy == .regular }
+        guard let app else { return }
+        NSApp.yieldActivation(to: app); app.activate()
+        _ = await eventually { !NSApp.isActive && !isInFront }
+    }
+    /// 关掉留下的窗口，返回它们的名字。菜单栏图标、输入法等系统替应用建的窗口不算。
+    @MainActor private static func sweep() async -> [String] {
+        func left() -> [NSWindow] { NSApp.windows.filter { $0.isVisible && !$0.className.hasPrefix("NSStatusBar") } }
+        // 收起有动画，或要等一轮主循环。
+        if await eventually({ left().isEmpty }) { return [] }
+        let windows = left(), names = windows.map { "\($0.className)「\($0.title)」" }
+        for window in windows {
+            if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) } else if let panel = window as? NSSavePanel { panel.cancel(nil) }
+            window.close()
+        }
+        _ = await eventually { left().isEmpty }
+        return names
+    }
 }
-extension Trait where Self == OwnsScreen { static var ownsScreen: Self { Self() } }
+extension SuiteTrait where Self == OwnsScreen { static var ownsScreen: Self { Self() } }

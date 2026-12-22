@@ -14,7 +14,8 @@ import Selection
     private var session: (any SelectionSession)?, toolbar: ShotToolbar?
     /// 下一次确认要做的事。按回车不经过工具栏，所以平时总是「复制」。
     private var choice = Tool.Choice.copy
-    private var isSaving = false
+    /// 保存面板开着。选好位置之后的编码与写盘不算：那时本应用没有窗口，激活只会抢走用户正在用的键盘。
+    private var isChoosingPlace = false
     /// 半秒后显示「正在处理」。
     private var progress: Task<Void, Never>?
     /// 留意失败原因所说的窗口是否已被换掉。
@@ -35,7 +36,7 @@ import Selection
     /// - Returns: `note` 是否显示出来了。没选定、倒计时或正在交付时工具栏不在，或正忙，写了也看不见。
     @discardableResult func reveal(note: String? = nil) -> Bool {
         // 保存面板开着时选区是让开的，要带回来的是面板。
-        if isSaving { NSApp.activate(); return false }
+        if isChoosingPlace { NSApp.comeForward(); return false }
         session?.stepAside()()
         guard let note, let toolbar, !toolbar.isBusy, session?.target != nil else { return false }
         toolbar.status = .failed(note)
@@ -152,9 +153,11 @@ import Selection
             switch choice {
             case .save:
                 guard let files = services.files else { throw .notAccepted }
-                isSaving = true
-                defer { isSaving = false }
-                _ = try await aside(session) { () async throws(ActionError) in try await files.save(image, suggestedName: Self.fileName()) }
+                isChoosingPlace = true
+                defer { isChoosingPlace = false }
+                _ = try await aside(session) { () async throws(ActionError) in
+                    try await files.save(image, suggestedName: Self.fileName()) { self.isChoosingPlace = false }
+                }
             case .handoff(let action, let mayAsk):
                 guard let handoff else { throw .notAccepted }
                 // 位置只是摆放提示：编辑器在原位打开画布，图钉贴在原处。

@@ -89,7 +89,6 @@ import Testing
         let settings = SettingsWindow(pages: app.settingsPages(open: { [weak self] in self?.settings?.present($0) }) {}, focus: desk.focus)
         self.settings = settings
         settings.present(page)
-        NSApp.activate(ignoringOtherApps: true)
         let window = try #require(settings.window)
         #expect(await eventually { window.isKeyWindow && app.shortcuts.isWatching })
         return window

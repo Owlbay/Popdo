@@ -303,7 +303,6 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
 
     // MARK: 搜索面板正在用时
 
-    /// 测试进程在后台，不强制激活时面板不一定拿得到键盘。
     func makePanel() -> SearchPanel { SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: { _ in nil })]) }
     func isTyping(in panel: SearchPanel) async -> Bool { await eventually { panel.isVisible && NSApp.keyWindow === panel } }
 
@@ -311,7 +310,6 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
         let panel = makePanel(), gate = AsyncStream<Void>.makeStream(); defer { panel.dismiss() }
         Opener.work = { _ throws(ActionError) in for await _ in gate.stream {} }
         let task = try center.start(Invocation(action: "opener.once", source: .menu))
-        NSApp.activate(ignoringOtherApps: true)
         panel.present(); try #require(await isTyping(in: panel))
         gate.continuation.finish(); _ = await task.value
         #expect(desk.given.isEmpty && panel.isVisible && NSApp.keyWindow === panel)
@@ -321,7 +319,6 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
 
     @Test func 从面板执行动作_动作打开的窗口关掉才交还() async throws {
         let panel = makePanel(), window = makeWindow(); defer { panel.dismiss(); window.close() }
-        NSApp.activate(ignoringOtherApps: true)
         Opener.work = { _ throws(ActionError) in panel.present() }
         try await run("opener.once"); try #require(await isTyping(in: panel))
         Opener.work = { _ throws(ActionError) in try? await Task.sleep(for: .milliseconds(20)); window.orderFront(nil) }
@@ -333,7 +330,6 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
 
     @Test func 面板开着时用户点了别的应用_不再切回原应用() async throws {
         let panel = makePanel(); defer { panel.dismiss() }
-        NSApp.activate(ignoringOtherApps: true)
         Opener.work = { _ throws(ActionError) in panel.present() }
         try await run("opener.once"); try #require(await isTyping(in: panel))
         panel.resignKey(); desk.activate(desk.b)                          // 先失去键盘，前台随后才变
@@ -346,7 +342,6 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
         let panel = SearchPanel(center: app.center, sources: []); defer { panel.dismiss(); settings.window?.close() }
         settings.present()
         let window = try #require(settings.window)
-        NSApp.activate(ignoringOtherApps: true)
         window.miniaturize(nil); try #require(await eventually { window.isMiniaturized && !window.isVisible })
         shell.onCall = { panel.present() }
         _ = try await app.center.start(Invocation(action: "host.search", source: .menu)).value.get()

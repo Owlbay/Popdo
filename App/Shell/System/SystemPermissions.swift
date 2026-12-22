@@ -31,7 +31,7 @@ import Contracts
     func request(_ permission: Permission, reason: String) async -> Bool {
         // 不叠第二个说明窗，把开着的带到前面。它说的就是这一项，便算说明过了；是别的权限则等它关掉再说明。
         while let current {
-            NSApp.activate(); current.alert.window.makeKeyAndOrderFront(nil)
+            NSApp.comeForward(); current.alert.window.makeKeyAndOrderFront(nil)
             if current.permission == permission { return false }
             await untilClosed()
             if Task.isCancelled { return false }

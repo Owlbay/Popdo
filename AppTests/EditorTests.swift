@@ -23,7 +23,6 @@ import UniformTypeIdentifiers
             }),
         ], plugins: Composition.plugins(from: Composition.pluginHeaders, [.editor]))
         NSApp.mainMenu = MainMenu.make()
-        NSApp.activate(ignoringOtherApps: true)
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -102,6 +101,13 @@ import UniformTypeIdentifiers
         return out
     }
 
+    /// 从别的应用里触发时本应用在后台，`.ownsScreen` 保证每个用例都从这里开始。
+    @Test func 应用在后台时打开_画布到前台并拿到键盘() async throws {
+        #expect(!isInFront)
+        let editor = try await open()
+        #expect(await eventually { isInFront } && NSApp.keyWindow === editor.window)
+        try await finish()
+    }
     @Test func 主菜单的撤销_重做_拷贝在画布_输入框里都到位() async throws {
         let editor = try await open(), window = editor.window
         redact(editor)

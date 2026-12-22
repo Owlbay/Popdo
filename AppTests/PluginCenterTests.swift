@@ -506,12 +506,14 @@ import Testing
 
     @Test func 只用键盘能选中_开关_看详情_返回() async throws {
         let app = launch(), center = app.pluginCenter, window = try present(app); defer { window.close() }
-        NSApp.activate(ignoringOtherApps: true)
         try #require(await eventually { window.isKeyWindow })
         /// 按一次就等到生效，不靠固定时长。
         func hit(_ code: UInt16, _ characters: String, until condition: () -> Bool) async {
             press(code, characters, in: window); #expect(await eventually(condition), "键 \(code)：\(String(describing: center.selection)) \(center.path) \(enabled(app))")
         }
+        // 窗口拿到键盘时 AppKit 就把焦点放进搜索框，SwiftUI 约 25 毫秒后才知道。抢在这之前按 ⌘F，
+        // 它的焦点状态有时会一直对不上，直到按 Tab 为止（已实测）。人按不了这么快，这里也没有可等的信号。
+        try await Task.sleep(for: .milliseconds(300))
         press(3, "f", .command, in: window)
         try #require(await eventually { window.firstResponder is NSTextView })
         press(125, "\u{F701}", in: window)
