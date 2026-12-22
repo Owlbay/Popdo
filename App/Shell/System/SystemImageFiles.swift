@@ -29,12 +29,16 @@ import UniformTypeIdentifiers
     }
 
     func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef {
+        try await save(image, suggestedName: suggestedName) {}
+    }
+    func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef {
         try owner.checkActive()
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = suggestedName
         panel.canCreateDirectories = true
         guard let url = await choose(panel) else { throw .cancelled }
+        onChosen()
 
         let partial = url.deletingLastPathComponent().appending(path: ".MacToolkit-\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: partial) }   // 替换成功后它已不在，这里只清失败与取消留下的

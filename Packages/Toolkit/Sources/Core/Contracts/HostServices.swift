@@ -32,6 +32,9 @@ import Foundation
     func load(_ file: FileRef) async throws(ActionError) -> ImageRef
     /// PNG。重名由系统面板确认；先写临时文件再替换，取消或失败都不留半成品、不破坏已有文件。
     func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef
+    /// 同上，另在用户选定位置、开始写文件前通知一次。发起方要关掉来源时据此区分：
+    /// 面板还开着就取消；已经选定就让它写完，否则用户明确要存的内容会不声不响地丢掉。
+    func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef
 }
 
 /// 已按组件隔离的偏好。每个组件一个 Codable 值，版本号取清单的 settingsVersion。

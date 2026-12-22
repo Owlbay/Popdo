@@ -21,10 +21,14 @@ import Foundation
 
 @MainActor public final class FakeImageFiles: ImageFiles {
     public private(set) var saved: [CGImage] = []
+    /// 每次给保存面板的默认文件名。
+    public private(set) var names: [String] = []
     /// 保存面板弹出时调用，可在里面查看或改变别的状态。
     public var onSave: () -> Void = {}
     /// 设了就停在「面板开着」；与正式实现一样，Task 取消时收起面板并抛 `.cancelled`。
     public var panel: Gate?
+    /// 设了就停在「位置已选定、正在写」；与正式实现一样，写完才看 Task 是否已取消。
+    public var writing: Gate?
     public var error: ActionError?
     public var owner: Owner?
     public init() {}
@@ -34,6 +38,10 @@ import Foundation
         return try ImageRef(copying: TestImage.make(), scale: 1, owner: owner)
     }
     public func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef {
+        try await save(image, suggestedName: suggestedName) {}
+    }
+    public func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef {
+        names.append(suggestedName)
         onSave()
         if let panel {
             let (closed, close) = AsyncStream<Void>.makeStream()
@@ -41,6 +49,8 @@ import Foundation
             for await _ in closed { break }
             if Task.isCancelled { throw .cancelled }
         }
+        onChosen()
+        if let writing { await writing.wait(); if Task.isCancelled { throw .cancelled } }
         if let error { throw error }
         saved.append(try image.cgImage())
         return FileRef(URL(filePath: "/dev/null"), grant: .ownExport)
