@@ -24,7 +24,9 @@ import Contracts
         self.composition = composition
         statusMenu = StatusMenu(center: center, shortcut: composition.shortcut, notice: isRecovering ? "恢复模式：功能已暂停" : nil)
         searchPanel = SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: composition.shortcut)])
-        settings = SettingsWindow(pages: composition.settingsPages(restart: { [weak self] in self?.restart() }) { [weak self] in self?.settings?.window?.close() })
+        settings = SettingsWindow(pages: composition.settingsPages(restart: { [weak self] in self?.restart() }, open: { [weak self] in self?.settings?.present($0) }) {
+            [weak self] in self?.settings?.window?.close()
+        })
         composition.attachDialogs { [weak self] in self?.settings?.window }
 
         if isRecovering { settings?.present("plugins") } else if !UserDefaults.standard.bool(forKey: "host.welcomed") {

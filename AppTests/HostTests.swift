@@ -119,7 +119,7 @@ import Testing
         let settings = SettingsWindow(pages: make().settingsPages { closed += 1 })
         settings.present()
         let window = try #require(settings.window)
-        #expect(window.isVisible && window.title == "开始使用" && settings.model.pages.map(\.id) == ["welcome", "plugins"])
+        #expect(window.isVisible && window.title == "开始使用" && settings.model.pages.map(\.id) == ["welcome", "plugins", "shortcuts"])
         window.close(); #expect(!window.isVisible)
         settings.present("plugins")
         #expect(settings.window === window && window.isVisible && settings.model.page?.title == "插件中心")

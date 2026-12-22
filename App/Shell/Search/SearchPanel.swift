@@ -74,6 +74,8 @@ import SwiftUI
 
     override func resignKey() { super.resignKey(); dismiss() }
     override func performClose(_ sender: Any?) { dismiss() }
+    /// 组词时输入法没用掉的 Esc 会一路传到窗口，默认做法是关窗。
+    override func cancelOperation(_ sender: Any?) { if (firstResponder as? NSTextView)?.hasMarkedText() != true { dismiss() } }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let isComposing = (firstResponder as? NSTextView)?.hasMarkedText() == true
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])

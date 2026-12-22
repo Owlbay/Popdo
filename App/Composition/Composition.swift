@@ -2,6 +2,7 @@ import AppKit
 import CapabilityAccess
 import CommandRouting
 import Contracts
+import Hotkeys
 import PluginRuntime
 import StillCapture
 
@@ -10,9 +11,10 @@ import StillCapture
     let ledger = Ledger(), capabilities = CapabilityRegistry(), curtain = Curtain(), systemEvents = SystemEventMonitor()
     let permissions: any PermissionAccess, vault: PreferenceVault, data: DataVault
     let runtime: PluginRuntime, center: CommandRouter, pluginCenter: PluginCenterModel
+    let hotkeys: HotkeyCenter, shortcuts: ShortcutModel
     private let actionFocus: ActionFocus, dialogs: DialogHost
-    /// 动作当前绑定的全局键，供菜单、搜索与设置显示。T04 接上热键中心后改为读它的绑定。
-    let shortcut: (ActionID) -> KeyCombo? = { _ in nil }
+    /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、停用或有冲突时为 nil。
+    let shortcut: (ActionID) -> KeyCombo?
 
     static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.mactoolkit.app/Data")
 
@@ -20,6 +22,7 @@ import StillCapture
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults = .standard, dataFolder: URL = Composition.dataFolder,
          permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
+         registrar: any HotkeyRegistrar = CarbonHotkeys(),
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
@@ -35,11 +38,24 @@ import StillCapture
         let center = CommandRouter(catalog: catalog, capabilities: capabilities, host: runtime, permissions: permissions,
                                    isTargetCurrent: ScreenTargets.isCurrent)
         self.center = center
+        // 读不出来时从空白开始，不注册任何键；提示与重置和开关走同一条路。
+        let keys = vault.preferences("host.hotkeys", version: 1)
+        let hotkeys = HotkeyCenter(center: center, registrar: registrar,
+                                   bindings: (try? keys.load([ActionID: HotkeyBinding].self) { _, _ in throw ActionError.stale }) ?? [:], events: systemEvents)
+        hotkeys.persist = { try? keys.save($0) }
+        self.hotkeys = hotkeys
+        shortcut = { [hotkeys] in hotkeys.shortcut(for: $0) }
+        let shortcuts = ShortcutModel(hotkeys: hotkeys, center: center, isRecovering: recovering) { [vault] in
+            vault.damaged.contains("host.hotkeys") || vault.hasBackup("host.hotkeys")
+        }
+        self.shortcuts = shortcuts
         actionFocus = ActionFocus(center: center, focus: focus)
         let dialogs = DialogHost(focus: focus)
         self.dialogs = dialogs
         let pluginCenter = PluginCenterModel(runtime: runtime, center: center, ledger: ledger, vault: vault, data: data, permissions: permissions,
-                                             hostItems: [HostPreference(id: "host.switches", title: "插件开关设置") { [unowned runtime] in runtime.persist(runtime.switches) }],
+                                             hotkeys: hotkeys,
+                                             hostItems: [HostPreference(id: "host.switches", title: "插件开关设置") { [unowned runtime] in runtime.persist(runtime.switches) },
+                                                         HostPreference(id: "host.hotkeys", title: "快捷键设置") { [unowned hotkeys] in hotkeys.persist(hotkeys.bindings) }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
 
@@ -62,6 +78,8 @@ import StillCapture
             vault.preferences($0.component, version: catalog.component($0.component)?.settingsVersion ?? 1)
         }
         registrations.forEach { $0.services(self) }
+        // 必须是最后一行：能力没登记完时动作都算不可用，已保存的热键会一个也注册不上。
+        hotkeys.start()
     }
 
     /// 停用、清数据的询问贴在哪个窗口上；没有就居中显示。
@@ -76,13 +94,17 @@ import StillCapture
         }
     }
 
-    /// 设置窗口的页面与顺序。插件中心、快捷键等卡在这里换上或加入自己的一页。
-    func settingsPages(restart: @escaping () -> Void = {}, close: @escaping () -> Void) -> [SettingsPage] {
-        [
+    /// 设置窗口的页面与顺序。各卡在这里加入自己的一页。
+    /// - Parameter open: 换到另一页，参数是页的编号。
+    func settingsPages(restart: @escaping () -> Void = {}, open: @escaping (String) -> Void = { _ in }, close: @escaping () -> Void) -> [SettingsPage] {
+        pluginCenter.openShortcuts = { [weak shortcuts] component in shortcuts?.locate(component); open("shortcuts") }
+        shortcuts.openPlugins = { [weak pluginCenter] component in pluginCenter?.path = component.map { [$0] } ?? []; open("plugins") }
+        return [
             SettingsPage("welcome", "开始使用", symbol: "sparkles") { [center, shortcut] in
                 WelcomePage(center: center, shortcut: shortcut, close: close)
             },
             SettingsPage("plugins", "插件中心", symbol: "puzzlepiece") { [pluginCenter] in PluginCenterPage(model: pluginCenter, restart: restart) },
+            SettingsPage("shortcuts", "快捷键与入口", symbol: "keyboard") { [shortcuts] in ShortcutsPage(model: shortcuts) },
         ]
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Hotkeys
 import PluginRuntime
 
 /// 需要用户处理的事，一项一行。
@@ -91,6 +92,9 @@ struct HostPreference: Identifiable {
     var choosing: PluginRow?
 
     let catalog: Catalog, hostItems: [HostPreference]
+    let hotkeys: HotkeyCenter
+    /// 去快捷键设置并定位到某个组件。由设置窗口接上。
+    @ObservationIgnored var openShortcuts: (ComponentID) -> Void = { _ in }
     var isRecovering: Bool { runtime.recovering }
     private let runtime: PluginRuntime, center: any CommandCenter, ledger: Ledger
     private let vault: PreferenceVault, data: DataVault, permissions: any PermissionAccess
@@ -107,9 +111,9 @@ struct HostPreference: Identifiable {
     var isWatching: Bool { subscription != nil }
 
     init(runtime: PluginRuntime, center: any CommandCenter, ledger: Ledger, vault: PreferenceVault, data: DataVault,
-         permissions: any PermissionAccess, hostItems: [HostPreference], ask: @escaping PluginCenterDialogs.Ask) {
+         permissions: any PermissionAccess, hotkeys: HotkeyCenter, hostItems: [HostPreference], ask: @escaping PluginCenterDialogs.Ask) {
         self.runtime = runtime; self.center = center; self.ledger = ledger; self.vault = vault; self.data = data
-        self.permissions = permissions; self.hostItems = hostItems; self.ask = ask
+        self.permissions = permissions; self.hotkeys = hotkeys; self.hostItems = hostItems; self.ask = ask
         catalog = runtime.catalog
     }
 
@@ -236,6 +240,13 @@ struct HostPreference: Identifiable {
     func reason(for action: ActionDescriptor) -> ActionError? {
         guard let entry = action.entries.contains(.menu) ? .menu : action.entries.min() else { return nil }
         return center.availability(of: action.id, kind: nil, from: entry)
+    }
+    /// 动作的快捷键，与设置页同一份绑定。不能设快捷键的动作返回 nil。
+    func shortcut(of action: ActionDescriptor) -> (text: String, spoken: String)? {
+        guard hotkeys.isBindable(action) else { return nil }
+        guard let combo = hotkeys.bindings[action.id]?.combo else { return ("未设快捷键", "未设快捷键") }
+        return if case .conflicted = hotkeys.state(of: action.id) { ("\(combo.displayText) 未生效", "快捷键 \(combo.spokenText)，未生效") }
+            else { (combo.displayText, "快捷键 \(combo.spokenText)") }
     }
     /// 由别的组件提供的能力，以及现在有没有。宿主自带的服务总在，不列出。
     func partners(of component: ComponentManifest) -> [(title: String, isRequired: Bool, isOn: Bool)] {

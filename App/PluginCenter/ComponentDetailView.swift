@@ -91,8 +91,16 @@ struct ComponentDetailView: View {
         Section("命令") {
             ForEach(component.actions.filter { !$0.entries.isEmpty }) { action in
                 LabeledContent {
-                    if row.isOn, !model.isRecovering { Text(state(of: action)).foregroundStyle(.secondary) }
+                    HStack(spacing: 12) {
+                        if let shortcut = model.shortcut(of: action) { Text(shortcut.text).accessibilityLabel(shortcut.spoken) }
+                        if row.isOn, !model.isRecovering { Text(state(of: action)) }
+                    }.foregroundStyle(.secondary)
                 } label: { Label(action.title, systemImage: action.symbol) }
+            }
+            if component.actions.contains(where: model.hotkeys.isBindable) {
+                LabeledContent("快捷键") {
+                    Button("设置快捷键…") { model.openShortcuts(id) }.accessibilityLabel("设置「\(component.title)」的快捷键")
+                }
             }
         }
     }
