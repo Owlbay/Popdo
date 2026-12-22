@@ -1,0 +1,8 @@
+.DS_Store
+.backup/
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+specs/*/reports/

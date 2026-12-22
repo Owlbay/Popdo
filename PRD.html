@@ -1,0 +1,2878 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacToolkit · 功能需求文档</title><style>
+:root{--ink:#142a38;--blue:#135861;--faint:#61717b;--border:#dae4e7;--wash:#eef5f4;--sea:#006f69}
+*{box-sizing:border-box}html{scroll-padding-top:22px}body{margin:0;color:var(--ink);font:16px/1.8 -apple-system,"PingFang SC",sans-serif;background:white}
+.layout{display:grid;grid-template-columns:248px minmax(0,1fr);max-width:1490px;margin:auto}
+aside{position:sticky;top:0;overflow:auto;height:100vh;background:#f5f8f8;border-right:1px solid var(--border);padding:30px 19px;font-size:14px}
+.brand{font-weight:740;display:flex;align-items:center;color:var(--ink);font-size:19px;gap:10px;margin:0 9px 22px}
+.brand:before{content:"";width:19px;height:19px;border:3px solid var(--sea);border-radius:6px;box-shadow:inset 0 0 0 4px #f5f8f8,inset 0 0 0 9px var(--sea)}
+nav a{display:block;padding:6px 10px;border-radius:6px;color:#374d58}
+nav a:nth-child(4),nav a:nth-child(13){margin-top:12px;padding-top:14px;border-top:1px solid var(--border)}
+a{color:var(--sea);text-decoration:none}a:hover{text-decoration:underline}nav a:hover{background:#dfeeea;text-decoration:none}
+main{padding:50px clamp(24px,5vw,86px) 100px;min-width:0;max-width:1200px}h1,h2,h3,h4{line-height:1.36;text-wrap:balance}
+h1{font-size:clamp(32px,4vw,49px);margin:14px 0 18px;letter-spacing:-.035em}h2,h3{font-size:27px;letter-spacing:-.02em;border-top:1px solid var(--border);padding-top:35px;margin:52px 0 20px}
+h4{font-size:20px;margin:36px 0 12px;color:var(--blue)}
+.meta{color:var(--sea);font-size:14px;font-weight:600;letter-spacing:.05em}
+.meta span{margin-left:14px;color:#865214;background:#fff2d8;padding:4px 11px;border-radius:5px}
+.short{display:flex;flex-wrap:wrap;gap:14px 30px;border-bottom:1px solid var(--border);padding-bottom:20px}
+.short a{font-weight:550;font-size:14px}.short b{font-size:23px;font-variant-numeric:tabular-nums;margin-right:5px}
+.jump{display:flex;gap:6px 20px;flex-wrap:wrap;font-size:14px;margin:16px 0;padding:10px 16px;background:#eef5f4;border-radius:8px}.jump a{font-weight:520}.story{margin-top:18px;font-size:18px;line-height:1.85}p,li{overflow-wrap:anywhere}li{margin-bottom:10px}
+.grid{overflow:auto;border:1px solid var(--border);border-radius:10px;margin:14px 0 22px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.7}
+th,td{vertical-align:top;text-align:left;padding:13px 15px;overflow-wrap:anywhere}
+th{background:var(--wash);font-weight:650;color:var(--blue)}
+td{border-top:1px solid var(--border)}th:first-child{width:23%}td:first-child{font-weight:580}tr:nth-child(even){background:#fafcfc}
+.rules th:first-child{width:100px}.brief th:nth-child(2){width:23%}
+.route{background:#122f3b;color:#edf5f2;padding:22px;text-align:center;border-radius:12px;font-size:15px}.starts,.fork{display:grid;gap:8px}.starts{grid-template-columns:repeat(4,minmax(0,1fr))}.fork{grid-template-columns:1fr 1fr;margin:8px auto 0;max-width:640px}.starts span,.fork span{display:grid;place-items:center;background:#254958;border:1px solid #436371;padding:6px 8px;border-radius:7px}.phase:before{content:'↓';display:block;color:#8fceba;line-height:1.3}.core{color:#a2ebd4;font-weight:650}.phase{margin:2px auto}.route .phase:last-child{margin-bottom:0}
+@media(max-width:780px){.starts{grid-template-columns:1fr 1fr}.route{padding:14px;font-size:14px}.fork span,.starts span{font-size:13px;line-height:1.5}}.rules td:first-child{font:600 13px/2 ui-monospace,Menlo,monospace;color:var(--sea)}
+.numbered th:first-child{width:52px}.plugins th:nth-child(2){width:112px}.plugins th:first-child{width:25%}
+tr:target,li:target,summary:target,h4:target{background:#fff2c8}tr:hover{background:#f2f8f8}
+code{background:#edf3f5;padding:2px 4px;font-size:.9em;overflow-wrap:anywhere;border-radius:4px}pre{background:#122f3b;color:#dcf5ea;border-radius:10px;padding:22px;overflow:auto;font:14px/1.8 Menlo,"PingFang SC",monospace}
+pre code{background:none;padding:0;font:inherit}
+.testing{list-style:none;padding:0}.testing li{padding:13px 10px;border-bottom:1px solid var(--border);margin:0}.testing strong{color:var(--sea);margin-right:7px}
+details{border-bottom:1px solid var(--border);padding:4px 10px}summary{cursor:pointer;font-weight:620;padding:10px 0;color:var(--blue)}
+aside p{font-size:12px;color:var(--faint);padding:0 10px}footer{color:var(--faint);margin-top:58px;font-size:14px}
+@media(max-width:920px){.layout{display:block}aside{position:relative;height:auto;padding:12px 16px}nav{display:flex;overflow:auto;gap:10px}nav a{white-space:nowrap}nav a:nth-child(n){padding:6px 8px;margin:0;border:0}.brand{margin:0 6px 7px;font-size:16px}aside p{display:none}main{padding:27px 18px 70px}th,td{padding:10px}table{font-size:14px}.rules th:first-child{width:85px}}
+@media(max-width:620px){table,tbody,td,tr{display:block;width:100%}thead{display:none}tr{padding:12px;border-bottom:1px solid var(--border)}td{border:none;padding:3px 0}td:before{content:attr(data-heading);display:block;font-size:12px;font-weight:550;color:var(--faint)}td:first-child:before{display:none}td:first-child{color:var(--sea);font-size:16px}.short{gap:6px 18px}.short b{font-size:18px}h2,h3{font-size:23px}.story{font-size:16px}}
+@media print{aside,.short{display:none}.layout{display:block}main{padding:0}body,table{font-size:10pt}th,td{padding:6px}.grid,pre{overflow:visible}pre{white-space:pre-wrap;color:black;background:#eee;font-size:9pt}h2,h3,h4{break-after:avoid}tr,li,pre{break-inside:avoid}a{color:inherit}}
+.snaps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px;background:#122f3b;color:white;padding:22px;border-radius:12px;font-size:14px}.snaps section div{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;height:116px;gap:4px}.snaps span{display:grid;place-items:center;background:#25515d;border:1px solid #507984;border-radius:5px}.snaps span:first-child{background:#a2ebd4;color:#103344;font-weight:600}
+</style></head><body id="top"><div class="layout"><aside><a href="#top" class="brand">MacToolkit</a><nav><a href="#section-0">目标</a><a href="#section-1">非目标</a><a href="#section-2">约束</a><a href="#modules">1. 交付范围与默认状态</a><a href="#section-6">2. 菜单栏、快捷键与插件中心</a><a href="#section-12">3. 搜索与剪贴板</a><a href="#section-17">4. 截图、编辑与桌面图钉</a><a href="#section-22">5. 识字、翻译与语音输入</a><a href="#section-30">6. 长截图、视频与 GIF</a><a href="#windows">7. 窗口管理、吸附与快捷键</a><a href="#section-40">8. 跨插件流程、权限与数据</a><a href="#section-46">9. 接口、性能与可用性</a><a href="#section-52">已拍板决策</a><a href="#questions">开放问题</a><a href="#tests">验收标准</a><a href="#matrix">需求与任务对应表</a><a href="#cards">附录 · 开发任务卡</a></nav><p>按 ⌘F 查找功能名或编号。<br>选择任务编号后展开卡片。</p></aside>
+<main><div class="meta">macOS 原生桌面工具<span>已定稿</span></div>
+<h1>MacToolkit 功能需求文档</h1>
+<div class="short"><a href="#modules"><b>8</b> 个插件</a><a href="#modules"><b>15</b> 个组件</a><a href="#matrix"><b>141</b> 条需求</a><a href="#tests"><b>40</b> 项验收</a><a href="#cards"><b>41</b> 张任务卡</a><a href="#questions"><b>5</b> 项已确认</a></div><div class="jump"><strong>本轮重点</strong><a href="#modules">插件与组件划分</a><a href="#controls">外围控制与快捷键</a><a href="#priorities">首版取舍</a><a href="#quick">精简入口</a><a href="#lifecycle">插件依赖</a><a href="#budget">资源上限</a></div>
+
+
+<p class="story"><strong>一次取材，多处使用。</strong> 例如处理一张英文报错截图，用户可以先遮住账号，识别剩下的两行，修正型号，将译文钉在桌面，再回到同一张图画箭头并复制。只需框选一次，整个过程不用打开剪贴板历史。若选择在线翻译，用户能在发送前看到对方会收到的文字。</p>
+<p><a href="README.md">项目总览</a> · <a href="#cards">开发任务卡</a> · <a href="analysis/06-benchmarks.md">轻量与易用性测试方案</a></p>
+<p><strong>阅读顺序</strong>　先看交付范围与默认开关，再按场景查看第 1–7 节。第 8–9 节统一规定跨插件行为与资源限制。文末列出待定事项、验收标准和任务对应关系。本文是唯一需求依据，调研材料用于解释选择，任务卡用于划分实现工作。所有验收均待开发后执行。</p>
+<p><strong>模块划分</strong>　插件与组件见第 1 节，总开关规则见 PLG-06，代码边界见 MOD-06。</p>
+<p><strong>上轮复查</strong>　快捷键与公共能力的分工见第 9.5 节。第 1.1、2.5 节说明首版取舍与操作步数，第 9.3–9.4 节说明后台活动和资源上限。新增验收见 A28–A40。</p>
+<h2 id="section-0">目标</h2>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>使用情境</th>
+<th>用户想完成的事</th>
+<th>判断是否解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="使用情境">只记得文件名的一部分</td>
+<td data-heading="用户想完成的事">用拼音、目录和后缀找到文件，在访达定位</td>
+<td data-heading="判断是否解决">系统索引关闭时，已完成独立索引的目录仍能查名称；无结果时知道可以检查什么</td>
+</tr>
+<tr>
+<td data-heading="使用情境">整理资料或排查故障</td>
+<td data-heading="用户想完成的事">将截图、旧图片和已有文字用于标注、识别、翻译与对照</td>
+<td data-heading="判断是否解决">图像在工具间交接不用另存再导入；已遮挡内容不进入后续新结果</td>
+</tr>
+<tr>
+<td data-heading="使用情境">双手不便打字</td>
+<td data-heading="用户想完成的事">直接说一句话，改正识别错误，再复制、插入或翻译</td>
+<td data-heading="判断是否解决">有可见的收音状态和停止入口，焦点变化不误写，也不会自动发送</td>
+</tr>
+<tr>
+<td data-heading="使用情境">演示操作</td>
+<td data-heading="用户想完成的事">长页面输出一张图，短操作输出动图，带讲解时输出视频</td>
+<td data-heading="判断是否解决">每种输出都可独立启动、取消和保存，界面说明是否采集声音</td>
+</tr>
+<tr>
+<td data-heading="使用情境">对照资料与编辑窗口</td>
+<td data-heading="用户想完成的事">拖到屏幕边角或使用快捷键排窗，再移到外屏</td>
+<td data-heading="判断是否解决">调整前有清晰目标，能取消或还原，不抢其他应用的快捷键</td>
+</tr>
+<tr>
+<td data-heading="使用情境">只需要两三个工具</td>
+<td data-heading="用户想完成的事">自选启用项，减少菜单、权限请求与后台开销</td>
+<td data-heading="判断是否解决">关闭后快捷键和运行任务随之撤销，其他已启用操作仍可用</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="section-1">非目标</h2>
+<p>首个完整版本不覆盖第三方可执行插件商店、自动下载模型权重、聊天助手、账户云同步、全盘自建正文索引、后台常听、自动粘贴或发送、自动滚动、完整视频时间线和多屏拼成一张图。第三方软件中的其他功能仅供参考。待评估的接口或系统兼容范围不计入首版验收。</p>
+<h2 id="section-2">约束</h2>
+<ul>
+<li>采用原生菜单栏和浮动面板。建议 macOS 15 起、Apple 芯片优先。Swift、AppKit、SwiftUI 与本地 Swift 包按模块组织，无常驻网页运行时。</li>
+<li>默认本机处理。首次启动不读取历史、不录音、不捕获屏幕、不主动联网、不下载语言包或预热模型。已授权的索引和历史只能按用户上次明确设置恢复，录制及外发任务一律不重放。</li>
+<li>每次外接业务调用均须确认实际内容和目的地。录音、合成图和待译文本分别授权。预览或取消不触发计费调用。</li>
+<li>采集、识别、查询、翻译和导出可中止。失败不擅自改变目标、转投服务、覆盖原件或更改系统权限。项目文档不构成发布或付费调用授权。</li>
+<li>用户于 2026-12-22 同意定稿。标为「建议默认」的项按默认实现，后续要改由用户决定并更新本文。</li>
+</ul>
+<h3 id="modules">1. 交付范围与默认状态</h3>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>可独立走通的场景</th>
+<th>阶段完成条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="阶段">P0 · 搜索、图像与窗口</td>
+<td data-heading="可独立走通的场景">窗口吸附与分屏、找应用和文件、取回历史、截图绘画、钉住参考图、离线识字</td>
+<td data-heading="阶段完成条件">不配置任何厂商服务即可验收；验证系统索引关闭、历史关闭与屏幕权限拒绝三种环境</td>
+</tr>
+<tr>
+<td data-heading="阶段">P1 · 语言与语音</td>
+<td data-heading="可独立走通的场景">外接识字、系统翻译、模型翻译、专用翻译 API、按键听写与校对</td>
+<td data-heading="阶段完成条件">每项能独立选择服务；验证取消、仅设备端、换模型、拒绝授权和无可用模型</td>
+</tr>
+<tr>
+<td data-heading="阶段">P2 · 持续采集</td>
+<td data-heading="可独立走通的场景">手动滚动长图、视频录制、直接录 GIF、视频截取动图</td>
+<td data-heading="阶段完成条件">验证会话冲突、音源组合、锁屏、空间不足、异常中断与临时文件清理</td>
+</tr>
+</tbody>
+</table></div>
+<p>三个阶段都属于完整需求范围。默认开关表示安装了相应功能后的初始偏好，和开发先后无关。完整配置共 8 个插件、15 个可开关组件，推荐配置开 7 个组件、关 8 个。开启只使功能可用，历史记录和目录扫描另有明确的用户触发条件。</p>
+<p><strong>先看插件，再看组件。</strong> 例如「截图」是一个插件，里面有截图、编辑、图钉、长截图四个组件。只想钉参考图的人打开截图插件后，可以只留「图钉」。关掉整个插件时四个组件一起停，再打开时恢复原来的选择。</p>
+<pre><code class="language-text">底座（始终存在）  菜单栏 · 命令入口 · 快捷键 · 插件中心 · 选区与采集 · 外接请求
+   │
+   ├─ 搜索      应用 ● · 文件 ●
+   ├─ 截图      截图 ● · 编辑 ● · 图钉 ● · 长截图 ○
+   ├─ 剪贴板    历史 ○
+   ├─ 识字      识字 ●
+   ├─ 翻译      系统翻译 ● · 模型翻译 ○ · 翻译接口 ○
+   ├─ 语音输入  听写 ○
+   ├─ 录制      视频 ○ · 动图 ○
+   └─ 窗口      窗口管理 ○
+                                        ● 推荐配置开启   ○ 默认关闭
+</code></pre>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>层级</th>
+<th>是什么</th>
+<th>开关</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="层级">底座</td>
+<td data-heading="是什么">菜单栏、设置、快捷键，以及两个以上插件共用的能力</td>
+<td data-heading="开关">不可关闭，无调用时不工作</td>
+</tr>
+<tr>
+<td data-heading="层级">插件</td>
+<td data-heading="是什么">按用户要做的事划分，也是设置分组和交付单位</td>
+<td data-heading="开关">总开关，作用于其全部组件</td>
+</tr>
+<tr>
+<td data-heading="层级">组件</td>
+<td data-heading="是什么">能单独使用的最小功能，拥有自己的命令、数据和资源</td>
+<td data-heading="开关">单独开关，规则见 PLG-06</td>
+</tr>
+<tr>
+<td data-heading="层级">组件内部能力</td>
+<td data-heading="是什么">组件里的引擎、来源或可选步骤，如独立索引、外接识字</td>
+<td data-heading="开关">作为该组件的设置项，不出现在插件中心首层</td>
+</tr>
+</tbody>
+</table></div>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>插件</th>
+<th>用户想做的事</th>
+<th>可开关组件</th>
+<th>组件内部能力或共用部分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="插件">搜索 <code>search</code></td>
+<td data-heading="用户想做的事">找到应用或文件并打开</td>
+<td data-heading="可开关组件">应用、文件</td>
+<td data-heading="组件内部能力或共用部分">Spotlight 来源、指定目录独立索引</td>
+</tr>
+<tr>
+<td data-heading="插件">截图 <code>capture</code></td>
+<td data-heading="用户想做的事">截下、标注、遮挡、钉住或拼成长图</td>
+<td data-heading="可开关组件">截图、编辑、图钉、长截图</td>
+<td data-heading="组件内部能力或共用部分">无</td>
+</tr>
+<tr>
+<td data-heading="插件">剪贴板 <code>clipboard</code></td>
+<td data-heading="用户想做的事">找回复制过的内容</td>
+<td data-heading="可开关组件">历史</td>
+<td data-heading="组件内部能力或共用部分">无</td>
+</tr>
+<tr>
+<td data-heading="插件">识字 <code>ocr</code></td>
+<td data-heading="用户想做的事">把图片变成可校对的文字</td>
+<td data-heading="可开关组件">识字</td>
+<td data-heading="组件内部能力或共用部分">本机识字、框选取字并复制、外接识字</td>
+</tr>
+<tr>
+<td data-heading="插件">翻译 <code>translate</code></td>
+<td data-heading="用户想做的事">把文字译成另一种语言</td>
+<td data-heading="可开关组件">系统翻译、模型翻译、翻译接口</td>
+<td data-heading="组件内部能力或共用部分">双语面板（三个引擎共用）、DeepL 与有道适配器</td>
+</tr>
+<tr>
+<td data-heading="插件">语音输入 <code>speech</code></td>
+<td data-heading="用户想做的事">说话转成文字</td>
+<td data-heading="可开关组件">听写</td>
+<td data-heading="组件内部能力或共用部分">设备端听写、插入到其他应用、外接转写</td>
+</tr>
+<tr>
+<td data-heading="插件">录制 <code>record</code></td>
+<td data-heading="用户想做的事">录下操作，输出视频或动图</td>
+<td data-heading="可开关组件">视频、动图</td>
+<td data-heading="组件内部能力或共用部分">无</td>
+</tr>
+<tr>
+<td data-heading="插件">窗口 <code>windows</code></td>
+<td data-heading="用户想做的事">把窗口排到想要的位置</td>
+<td data-heading="可开关组件">窗口管理</td>
+<td data-heading="组件内部能力或共用部分">分区布局、拖动吸附、多屏移动</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>规则适用范围</strong>　第 2–9 节关于启用、停用、暂停、清数据、权限、代次与资源归属的规则都以组件为单位执行。插件总开关等于一次作用于它的全部组件。只有一个组件的插件只显示一个开关。组件 ID 只用于开关与数据归属，动作 ID 另行声明所属组件，不从名称推断。</p>
+<div class="grid"><table class="plugins">
+<thead>
+<tr>
+<th>组件</th>
+<th>阶段 / 默认</th>
+<th>可验证能力与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="组件">搜索 · 应用 <code>search.apps</code></td>
+<td data-heading="阶段 / 默认">P0 开</td>
+<td data-heading="可验证能力与限制">系统、公共、个人及用户添加的应用目录；本地化名称、英文、拼音、首字母、别名、启动与定位；同名按路径分开</td>
+</tr>
+<tr>
+<td data-heading="组件">搜索 · 文件 <code>search.files</code></td>
+<td data-heading="阶段 / 默认">P0 开</td>
+<td data-heading="可验证能力与限制">保留 Spotlight 文件与正文检索，补充独立目录索引。按名称、拼音、父路径、后缀及排除词过滤；预览、打开、定位、复制路径。正文受系统索引范围限制</td>
+</tr>
+<tr>
+<td data-heading="组件">截图 · 截图 <code>capture.shot</code></td>
+<td data-heading="阶段 / 默认">P0 开</td>
+<td data-heading="可验证能力与限制">区域、窗口、单屏全屏；冻结、像素微调、取消、复制、保存 PNG。历史已开启且过滤通过时可从历史复用</td>
+</tr>
+<tr>
+<td data-heading="组件">截图 · 编辑 <code>capture.editor</code></td>
+<td data-heading="阶段 / 默认">P0 开</td>
+<td data-heading="可验证能力与限制">直接读剪贴板图或文件；裁剪、画笔、直线、箭头、矩形、椭圆、文字、编号、荧光笔、马赛克、实色遮挡、撤销重做、导出</td>
+</tr>
+<tr>
+<td data-heading="组件">截图 · 图钉 <code>capture.pin</code></td>
+<td data-heading="阶段 / 默认">P0 开</td>
+<td data-heading="可验证能力与限制">文字、图片、双语结果多窗置顶；拖动、缩放、透明度、隐藏恢复、关闭、复制、可选再编辑。重启不自动展示</td>
+</tr>
+<tr>
+<td data-heading="组件">截图 · 长截图 <code>capture.scroll</code></td>
+<td data-heading="阶段 / 默认">P2 关</td>
+<td data-heading="可验证能力与限制">手动向下滚动、稳定帧匹配、固定栏处理、接缝预览、撤回末段、分段保存。重复内容无法判定时暂停</td>
+</tr>
+<tr>
+<td data-heading="组件">剪贴板 · 历史 <code>clipboard.history</code></td>
+<td data-heading="阶段 / 默认">P0 关</td>
+<td data-heading="可验证能力与限制">文本、网址、图片、文件引用；查找、筛选、复制、收藏、删除、清空、暂停、来源排除、机密标记过滤、去重。普通搜索不展示历史</td>
+</tr>
+<tr>
+<td data-heading="组件">识字 · 识字 <code>ocr.text</code></td>
+<td data-heading="阶段 / 默认">P0 开</td>
+<td data-heading="可验证能力与限制">独立框选、剪贴板及已有图片；默认 Vision 中英优先，逐行校对、低置信标记、复制选择或全部、长图分段、无字重选。P1 可选外接图文模型或 PaddleOCR</td>
+</tr>
+<tr>
+<td data-heading="组件">翻译 · 系统翻译 <code>translate.system</code></td>
+<td data-heading="阶段 / 默认">P1 开</td>
+<td data-heading="可验证能力与限制">输入、选词服务、主动粘贴、接收 OCR；语种切换、语言包检查、双语展示、复制及可选置顶。不可用时保留原文</td>
+</tr>
+<tr>
+<td data-heading="组件">翻译 · 模型翻译 <code>translate.model</code></td>
+<td data-heading="阶段 / 默认">P1 关</td>
+<td data-heading="可验证能力与限制">独立选用本机回环或远端 HTTPS 的 Chat Completions 文本服务；配置、预览、确认、流式或完整响应、取消和人工重试</td>
+</tr>
+<tr>
+<td data-heading="组件">翻译 · 翻译接口 <code>translate.api</code></td>
+<td data-heading="阶段 / 默认">P1 关</td>
+<td data-heading="可验证能力与限制">独立启用各家文字翻译服务，按需配置凭据、区域、源语和目标语，结果进入通用双语面板</td>
+</tr>
+<tr>
+<td data-heading="组件">语音输入 · 听写 <code>speech.dictation</code></td>
+<td data-heading="阶段 / 默认">P1 关</td>
+<td data-heading="可验证能力与限制">按住说话或按键开始与结束，设备端听写或外接转写，校对后复制、可选插入或主动送译</td>
+</tr>
+<tr>
+<td data-heading="组件">录制 · 视频 <code>record.video</code></td>
+<td data-heading="阶段 / 默认">P2 关</td>
+<td data-heading="可验证能力与限制">区域、窗口、单屏；倒计时、双音源独立开关、暂停继续、停止、预览、MP4 保存、异常片段恢复提示</td>
+</tr>
+<tr>
+<td data-heading="组件">录制 · 动图 <code>record.gif</code></td>
+<td data-heading="阶段 / 默认">P2 关</td>
+<td data-heading="可验证能力与限制">独立录 GIF 或导入片段，裁时长、尺寸、帧率、循环、预估大小、预览、保存。无声且不请求麦克风</td>
+</tr>
+<tr>
+<td data-heading="组件">窗口 · 窗口管理 <code>windows.layout</code></td>
+<td data-heading="阶段 / 默认">P0 关</td>
+<td data-heading="可验证能力与限制">窗口分区、拖拽吸附预览、快捷键、居中、最大化、还原、跨屏、窗口间距与按应用排除</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="priorities">1.1 首版取舍</h4>
+<p><strong>先让只需要一项工具的人也用得顺手。</strong> 例如只要截图的人可以选「截图与标注」，启动后只有截图、编辑和贴图入口。框选后按回车，回到原应用即可粘贴。整个过程不启动文件索引、不读剪贴板历史、不加载识别服务。临时需要识字时，可在插件中心另开 OCR。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>评审发现</th>
+<th>本轮取舍</th>
+<th>检查方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="评审发现">快捷键、菜单和拖动容易重复实现</td>
+<td data-heading="本轮取舍">宿主管理入口、绑定、权限和会话，插件只提供动作与业务规则</td>
+<td data-heading="检查方式">清除窗口靠左的快捷键后，菜单和吸附仍执行同一动作</td>
+</tr>
+<tr>
+<td data-heading="评审发现">简化配置需要逐个核对 15 个组件开关</td>
+<td data-heading="本轮取舍">可跳过的用途选择，保留原推荐默认值。常用区只留少数固定动作</td>
+<td data-heading="检查方式">从首次启动分别走推荐、只搜索、截图与标注、自选四条路径</td>
+</tr>
+<tr>
+<td data-heading="评审发现">功能多了，菜单太长，旧图要先找入口</td>
+<td data-heading="本轮取舍">限制首层常用项，支持把图片直接拖进面板，按内容显示动作</td>
+<td data-heading="检查方式">无需截图权限、历史或后台监听即可改旧图</td>
+</tr>
+<tr>
+<td data-heading="评审发现">关掉功能后，用户不知道哪些还在后台工作</td>
+<td data-heading="本轮取舍">显示任务归属、暂停原因与清理范围；只在查看时汇总</td>
+<td data-heading="检查方式">停用某插件后其他持有者继续使用共享资源，最后释放时可核对</td>
+</tr>
+<tr>
+<td data-heading="评审发现">首次索引、长图识别和录屏可能争抢资源</td>
+<td data-heading="本轮取舍">前台输入和实时采集优先，后台扫描可让行、可恢复，处理队列有上限</td>
+<td data-heading="检查方式">模拟慢磁盘、慢编码和内存压力，检查交互、积压与停止按钮</td>
+</tr>
+<tr>
+<td data-heading="评审发现">原任务卡要求先交付实时录制服务才能做听写，厂商之间也容易形成依赖</td>
+<td data-heading="本轮取舍">麦克风协调和翻译面板由共享模块提供。按实际可用能力组合，允许某个服务缺席</td>
+<td data-heading="检查方式">只构建听写、不带录屏；只启用有道或模型翻译、不配置其他引擎</td>
+</tr>
+<tr>
+<td data-heading="评审发现">阶段验收不够细，难定位哪个插件变重</td>
+<td data-heading="本轮取舍">每个阶段独立验收，只开单项、默认组合及关闭后的数据分列</td>
+<td data-heading="检查方式">第 9 节测量与 A28–A40 联合验收</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>交付顺序建议</strong>　P0 内先验证空宿主与单项启动，再打通「搜到文件并打开」与「截图标注后粘贴」，接着验证历史、OCR 和窗口管理。独立目录索引若采纳，与文件搜索一同验证。P1 和 P2 沿用同一套快捷键、输入交接、权限与取消规则。新功能先检查现有入口能否容纳，再决定是否新增常驻入口。</p>
+<p><strong>暂缓事项</strong>　常用短语自动展开、剪贴板跨设备同步、全盘常驻内存索引、整套工作区自动恢复、通用脚本市场和应用内模型下载均不进入本轮。取色、二维码、拼图和计算器先保留为候选，待核心路径验证后按使用反馈排序。不得把候选项计为已规划交付或默认加载的模块。</p>
+<h3 id="section-6">2. 菜单栏、快捷键与插件中心</h3>
+<p>首次打开时，用户可以跳过快捷键设置，从菜单栏点「截图」开始。只有此时才需要屏幕采集权限。若用户拒绝，仍可选择「编辑剪贴板图片」处理现有图片。</p>
+<pre><code class="language-text">菜单栏
+├─ 常用动作（最多 4 项）── 例如搜索面板、区域截图、截图识字、文字翻译
+├─ 全部工具 ── 搜索面板、已启用的命令与布局、管理插件
+├─ 活动任务 ── 停止收音或录制、恢复已隐藏贴图、暂停历史
+├─ 设置 ── 插件中心、快捷键与入口、文件范围、服务与模型、权限与数据
+└─ 退出 ── 检查未保存内容
+</code></pre>
+<p>快捷键、菜单和面板中的同名动作共享一套可用条件。示意中的条目只在相关插件或会话可用时出现。以下编号用于任务分配与验收追踪。</p>
+<h4 id="section-7">2.1 初次使用与面板</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="HST-01">
+<td data-heading="编号">HST-01</td>
+<td data-heading="操作">首次启动、跳过引导或重新打开</td>
+<td data-heading="产品行为与边界">展示菜单栏位置、候选热键与插件中心。跳过用途选择保留推荐组合，跳过热键设置仍能从菜单操作，重复启动不创建第二套监听。全部插件关闭时保留命令搜索、设置、插件中心与退出</td>
+</tr>
+<tr id="HST-02">
+<td data-heading="编号">HST-02</td>
+<td data-heading="操作">唤起搜索</td>
+<td data-heading="产品行为与边界">聚焦输入框，空输入优先列出已固定的可执行命令，隐藏再次打开搜索本身的动作。输入时左侧列候选，右侧按需预览，下方显示默认动作、来源与快捷键。普通搜索不混入剪贴板记录、翻译和听写内容</td>
+</tr>
+<tr id="HST-03">
+<td data-heading="编号">HST-03</td>
+<td data-heading="操作">导航和执行</td>
+<td data-heading="产品行为与边界">↑↓ 移动，回车执行当前项，⌘K 展开适用动作。Esc 先返回上一层，再收起面板；输入法组词时优先交给输入法。关闭面板不执行未确认操作，尽量恢复之前焦点</td>
+</tr>
+<tr id="HST-04">
+<td data-heading="编号">HST-04</td>
+<td data-heading="操作">快速改词或变更搜索范围</td>
+<td data-heading="产品行为与边界">只接受最新查询编号的结果。用户移动选择后，迟到结果不能改变回车目标。已选对象失效时禁用执行动作，不能用同一行的新对象代替</td>
+</tr>
+<tr id="HST-05">
+<td data-heading="编号">HST-05</td>
+<td data-heading="操作">处理加载、空结果与错误</td>
+<td data-heading="产品行为与边界">首次未配置显示可选范围；进行中显示来源状态；完成后零命中展示条件和清除筛选。单一来源失败只标记该来源，不能清空其他来源或把失败写成「没有文件」</td>
+</tr>
+<tr id="HST-06">
+<td data-heading="编号">HST-06</td>
+<td data-heading="操作">从其他应用选择文字或从剪贴板取材</td>
+<td data-heading="产品行为与边界">通用服务入口只在有处理者时接收选中文字。剪贴板内容按明确动作读取一次，空值或类型不符时提示重新选择，不取旧历史填补。外部来源不支持服务时可手动粘贴。拖入文件和主动粘贴的具体行为见 QCK-05。</td>
+</tr>
+<tr id="HST-07">
+<td data-heading="编号">HST-07</td>
+<td data-heading="操作">用键盘和辅助技术操作</td>
+<td data-heading="产品行为与边界">常用命令、设置与保存确认可用键盘到达；图标具备中文名称与可见焦点。授权、录制、错误、停用状态有文字说明，不能只靠颜色区分。深浅外观下文字与遮挡边界均可辨认</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-8">2.2 全局与局部快捷键</h4>
+<p>在「设置 → 快捷键与入口」集中修改。插件详情、首次启动和冲突提示均使用同一份绑定。全局键可改绑或清除，面板内的回车、Esc 等固定按键标为只读。插件不单独安装全局监听。入口与业务的分工、示例和验收见第 9.5 节及 A36–A39。</p>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="KEY-01">
+<td data-heading="编号">KEY-01</td>
+<td data-heading="操作">设置快捷键</td>
+<td data-heading="产品行为与边界">搜索候选 ⌃⌘J，区域截图候选 ⌃⌘S。首次允许跳过。其余动作默认未绑定。可查看已绑定、录入、清除或单项还原，不影响其他偏好</td>
+</tr>
+<tr id="KEY-02">
+<td data-heading="编号">KEY-02</td>
+<td data-heading="操作">改绑、冲突、重开插件</td>
+<td data-heading="产品行为与边界">先检查本应用冲突，再验证系统注册。失败保留原绑定；能确认占用者时展示名称，否则只提示组合不可用。停用释放按键，重开时再次验证，不抢占他人组合</td>
+</tr>
+<tr id="KEY-03">
+<td data-heading="编号">KEY-03</td>
+<td data-heading="操作">调用组合动作</td>
+<td data-heading="产品行为与边界">组合键仅在所需能力都开启时有效，配置可保留。如关闭 OCR，撤销「截图翻译」的调用入口，仍可绑定「文字翻译」。权限尚未授予时在实际调用后解释用途</td>
+</tr>
+<tr id="KEY-04">
+<td data-heading="编号">KEY-04</td>
+<td data-heading="操作">长按与重复触发</td>
+<td data-heading="产品行为与边界">一次按下只启动一次；听写按住模式以松开结束。重复调起正在进行的录制时回到控制条，不开第二条流。菜单栏保留独立停止入口，不记录其他按键内容</td>
+</tr>
+</tbody>
+</table></div>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>可单独配置的动作组</th>
+<th>主要动作</th>
+<th>依赖</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="可单独配置的动作组">窗口</td>
+<td data-heading="主要动作">分屏、居中、最大化、还原、移动到另一屏</td>
+<td data-heading="依赖">窗口插件、可操作目标和相应权限，见第 7 节</td>
+</tr>
+<tr>
+<td data-heading="可单独配置的动作组">查找</td>
+<td data-heading="主要动作">唤起搜索、剪贴板历史、暂停或恢复历史</td>
+<td data-heading="依赖">搜索属宿主；后两项需历史开启</td>
+</tr>
+<tr>
+<td data-heading="可单独配置的动作组">图片</td>
+<td data-heading="主要动作">区域、窗口、全屏、编辑剪贴板图、图钉、隐藏或恢复全部</td>
+<td data-heading="依赖">截图插件内对应的截图、编辑或图钉组件</td>
+</tr>
+<tr>
+<td data-heading="可单独配置的动作组">语言</td>
+<td data-heading="主要动作">截图识字或本机框选取字并复制、文字翻译、截图翻译、语音输入</td>
+<td data-heading="依赖">两个取字动作需要 OCR，文字翻译需一个引擎，截图翻译需两者，语音输入只需听写组件</td>
+</tr>
+<tr>
+<td data-heading="可单独配置的动作组">录制</td>
+<td data-heading="主要动作">长截图、录屏、录 GIF、暂停或继续、停止</td>
+<td data-heading="依赖">启动按插件区分，控制按当前会话可用动作区分</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-9">2.3 插件中心与维护</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="PLG-01">
+<td data-heading="编号">PLG-01</td>
+<td data-heading="操作">查看与筛选</td>
+<td data-heading="产品行为与边界">可按名称或动作搜索，按启用、运行中、需处理筛选。详情显示开关、当前状态、可用动作、可选搭配、热键、权限用途、数据占用、最近错误及处理入口</td>
+</tr>
+<tr id="PLG-02">
+<td data-heading="编号">PLG-02</td>
+<td data-heading="操作">启用与配置</td>
+<td data-heading="产品行为与边界">只登记当前插件命令与设置，不强制开启推荐搭配。需服务配置的引擎在尚未配置时显示「添加服务」，不会向任意预设地址发送数据</td>
+</tr>
+<tr id="PLG-03">
+<td data-heading="编号">PLG-03</td>
+<td data-heading="操作">运行中请求停用</td>
+<td data-heading="产品行为与边界">有未保存内容时提供「保存」「放弃」「取消停用」等适用选项。保存失败仍可重试。确认停用后拒绝新调用、撤销动态入口和热键，取消在途操作、释放监听及独占资源</td>
+</tr>
+<tr id="PLG-04">
+<td data-heading="编号">PLG-04</td>
+<td data-heading="操作">区分暂停、隐藏、停用、清数据</td>
+<td data-heading="产品行为与边界">暂停保留当前会话规则，隐藏只改变可见性。停用保留偏好并停止工作。清数据先列明范围与影响，不删除另存原件、别的插件数据或共用服务凭据；取消时不改变已有记录</td>
+</tr>
+<tr id="PLG-05">
+<td data-heading="编号">PLG-05</td>
+<td data-heading="操作">重启、错误与恢复</td>
+<td data-heading="产品行为与边界">恢复开关和偏好；旧调用不可在再次启用后写回。配置损坏或版本不兼容只隔离出错项。ID 冲突按 MOD-04 处理。启动按住 Shift 仅显示设置，允许停用故障模块，退出恢复模式后按最新配置启动</td>
+</tr>
+<tr id="PLG-06">
+<td data-heading="编号">PLG-06</td>
+<td data-heading="操作">打开或关闭整个插件</td>
+<td data-heading="产品行为与边界">总开关关闭时停止全部组件并记住各自状态，重新打开时恢复。首次打开启用本阶段已交付且默认开启的组件；只有一个组件时直接启用；有多个且默认都关闭（如录制）时先由用户勾选，不自行决定。任一组件有未保存内容时先逐项处理，有一项取消或保存失败，整个插件保持原状。关掉最后一个组件等同于关闭插件，下次打开按首次处理。未交付的组件不显示开关</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-text">停用 ──开启──→ 待命 ──调用──→ 工作中 ──结束──→ 待命
+                 └─ 需授权或配置 → 处理后由用户再次调用
+工作中 ──申请停用──→ 判断未保存内容
+                      ├─ 取消停用 → 保持可操作
+                      ├─ 保存失败 → 保留内容并允许另存
+                      └─ 无待处理内容或已处理 → 释放资源 → 停用
+</code></pre>
+<p>优先显示用户下一步能做的事。插件处于「开」时仍可能待命、暂停、需授权、待配置或出错。点击「停用」不等同于撤销系统权限；系统固定服务菜单可能保留通用入口，无处理者时只展示启用提示。</p>
+<h4 id="section-10">2.4 页面与操作位置</h4>
+<p>以「在合同目录里找一份非草稿的报价单」为例，搜索条件始终可见。切换选中项只更新右侧预览，回车执行的对象以左侧高亮行为准。</p>
+<pre><code class="language-text">┌  搜索  合同/报价 ext:pdf -草稿                           ┐
+│  范围  工作目录     类型  PDF     正文  关               │
+├───────────────────────────┬─────────────────────────────┤
+│  文件 · 2                 │ 报价单.pdf                  │
+│  › 报价单.pdf             │ 工作目录 / 合同 / 今年      │
+│    报价单.pdf             │ 文件预览                    │
+├───────────────────────────┴─────────────────────────────┤
+│  文件名命中        回车 打开     ⌘K 更多动作    Esc 返回 │
+└─────────────────────────────────────────────────────────┘
+</code></pre>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>页面</th>
+<th>默认看见什么</th>
+<th>次级操作与返回</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="页面">搜索与历史</td>
+<td data-heading="默认看见什么">搜索框、范围、当前结果、预览和默认动作。历史使用独立标题与筛选</td>
+<td data-heading="次级操作与返回">展开更多动作后 Esc 先回列表，再关闭窗口；预览失败仍显示名称与路径</td>
+</tr>
+<tr>
+<td data-heading="页面">截图与编辑</td>
+<td data-heading="默认看见什么">选区尺寸、图像及避开选区的工具栏；当前工具与样式突出显示</td>
+<td data-heading="次级操作与返回">形状、文字、裁剪与另存放入更多菜单；取消保存返回原画布。空间不足时优先保留复制和更多入口</td>
+</tr>
+<tr>
+<td data-heading="页面">识字与翻译</td>
+<td data-heading="默认看见什么">顶部显示输入来源、语向和引擎，中间为原图与识别行或可编辑原文与译文</td>
+<td data-heading="次级操作与返回">窄窗口上下排列，宽窗口并排。外接确认页明确显示目的地和本次内容；返回后仍可改字</td>
+</tr>
+<tr>
+<td data-heading="页面">听写</td>
+<td data-heading="默认看见什么">录音中显示麦克风状态、时长与停止；完成后显示可校对文本</td>
+<td data-heading="次级操作与返回">外接转写先显示录音预览；交付区域区分复制、插入和翻译，目标失效只保留可用动作</td>
+</tr>
+<tr>
+<td data-heading="页面">实时采集</td>
+<td data-heading="默认看见什么">预览目标、模式、声音来源与开始按钮；录制中菜单栏可直接停止</td>
+<td data-heading="次级操作与返回">长图侧边显示拼接预览；视频和 GIF 停止后进入预览与导出。无可保存帧时不显示成功</td>
+</tr>
+<tr>
+<td data-heading="页面">设置</td>
+<td data-heading="默认看见什么">插件清单及当前状态；常用设置可从插件详情直达</td>
+<td data-heading="次级操作与返回">目录权限与索引状态在文件范围页；每个任务的服务选择与凭据在服务页；清除数据前明确列出涉及的插件</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="quick">2.5 精简入口与常用操作</h4>
+<p><strong>拿到一张现成图片时</strong>，把它拖进搜索面板，直接选择「编辑」「贴图」或「识字」。即使只开启编辑，也先让用户确认「编辑」再进入画布。取消后不生成历史记录或临时相册。使用键盘时可选「打开图片」或「使用剪贴板图片」获得同一组动作。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>首次选择</th>
+<th>启用项</th>
+<th>不会顺便开启的能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="首次选择">推荐或跳过用途选择</td>
+<td data-heading="启用项">第 1 节中本阶段已交付且默认开启的项</td>
+<td data-heading="不会顺便开启的能力">历史、窗口吸附、录制、外接服务和登录启动均保持关闭</td>
+</tr>
+<tr>
+<td data-heading="首次选择">只用搜索</td>
+<td data-heading="启用项">搜索插件的应用、文件</td>
+<td data-heading="不会顺便开启的能力">首次未选目录不扫描；不注册截图键</td>
+</tr>
+<tr>
+<td data-heading="首次选择">截图与标注</td>
+<td data-heading="启用项">截图插件的截图、编辑、图钉</td>
+<td data-heading="不会顺便开启的能力">长截图保持关闭，不自动识字，不持续读取剪贴板</td>
+</tr>
+<tr>
+<td data-heading="首次选择">自选</td>
+<td data-heading="启用项">按插件展开，仅启用勾选的组件，允许全关</td>
+<td data-heading="不会顺便开启的能力">组合动作缺依赖时仅说明如何开启，不暗中补开</td>
+</tr>
+</tbody>
+</table></div>
+<p>这些选项只用于首次配置，没有第二套长期运行的模式。完成后插件中心是开关的唯一来源。后续更新不重新套用预设，用户停用过的项目保持停用。新增涉及监测、采集或外发的功能保持关闭。</p>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="QCK-01">
+<td data-heading="编号">QCK-01</td>
+<td data-heading="操作">跳过或按用途启用</td>
+<td data-heading="产品行为与边界">一页展示勾选结果和候选快捷键；选择后仍可细调。首次选择不直接索取目录、屏幕或麦克风权限。若勾选历史，需单独确认其收录策略。略过热键设置时不注册任何候选键。已有设置不被引导覆盖</td>
+</tr>
+<tr id="QCK-02">
+<td data-heading="编号">QCK-02</td>
+<td data-heading="操作">设置登录时启动</td>
+<td data-heading="产品行为与边界">默认关闭，可在通用设置切换。开启后登录只出现菜单栏入口，不弹主面板、不重放任务。显示实际注册状态；系统未允许时说明原因，不能反复申请。关闭后不保留其他自启动入口</td>
+</tr>
+<tr id="QCK-03">
+<td data-heading="编号">QCK-03</td>
+<td data-heading="操作">定制常用区</td>
+<td data-heading="产品行为与边界">建议菜单栏首页最多 4 个常用动作，可固定、取消和排序；其余通过「全部工具」或搜索找到。初始按已启用项依次选搜索、区域截图、截图识字、文字翻译，不根据私人内容推荐。停止收音或录制、恢复贴图、设置与退出不占名额，始终按需可达</td>
+</tr>
+<tr id="QCK-04">
+<td data-heading="编号">QCK-04</td>
+<td data-heading="操作">查找工具和失效动作</td>
+<td data-heading="产品行为与边界">支持名称、常用叫法和插件名，如「钉图」「置顶」「分屏」「听写」。组合失效时移除可执行项和全局键，保留绑定与固定偏好。再启用且仍有名额时恢复原位置，已满则留在全部工具中。未命中可从「管理插件」进入带筛选的设置，仅按插件名或动作匹配，不把完整查询写到日志或发给服务</td>
+</tr>
+<tr id="QCK-05">
+<td data-heading="编号">QCK-05</td>
+<td data-heading="操作">主动交入单份内容</td>
+<td data-heading="产品行为与边界">面板接收拖入的单张图片、本地视频、单个文件或主动粘贴的内容。按内容列出当前可用动作，文件不加入索引。多项或不支持的格式说明限制，禁止默认打开、上传、执行或覆盖剪贴板。只处理用户交入的项目，不遍历父目录或旁读其他文件。输入框普通文字粘贴默认用于本机查询，选「作为原文」后才进入翻译</td>
+</tr>
+<tr id="QCK-06">
+<td data-heading="编号">QCK-06</td>
+<td data-heading="操作">快速取字</td>
+<td data-heading="产品行为与边界">提供独立可绑定的「本机框选取字并复制」，默认无热键，需要 OCR 插件，复用公共选区服务，无须开启截图插件。识别成功且无需校对时复制一次，只要有一行低于建议置信度 0.9、缺评分或顺序不明就先校对；无字、失败、取消或设备端不可用时保留剪贴板。此命令不读取用户的外接识字首选，不触发翻译或外接调用</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>建议操作预算</strong>　首次授权和主动修改偏好另计。已配置后，区域截图到可粘贴最多三步（热键、拖选、回车），本机快速取字成功路径两步（热键、拖选），已有图片到编辑两步（面板已开时拖入、选择编辑）。菜单栏停止录制最多两步。不能通过省略外发确认或丢弃未保存内容来达标。</p>
+<h3 id="section-12">3. 搜索与剪贴板</h3>
+<p>例如，找昨天的报价单时，在「工作」目录输入 <code>合同/报价 ext:pdf -草稿</code>，只列出父路径含「合同」、文件名含「报价」且不含「草稿」的 PDF。若昨天只复制过一张报价截图，需主动进入历史按图片筛选。未开启历史时无法补回旧截图。</p>
+<h4 id="section-13">3.1 应用启动与普通搜索</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户行为与可验收结果</th>
+<th>异常与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="APP-01">
+<td data-heading="编号">APP-01</td>
+<td data-heading="用户行为与可验收结果">应用搜索默认开。首次查询先列已有结果，刷新系统、公共、个人及用户添加目录，支持手动刷新。</td>
+<td data-heading="异常与边界">只列可见应用包，不展开内部辅助程序。关闭后仍能查命令，文件结果不代列应用包。</td>
+</tr>
+<tr id="APP-02">
+<td data-heading="编号">APP-02</td>
+<td data-heading="用户行为与可验收结果">可用本地化名称、英文名、拼音、首字母或自定义别名查找。选中应用可改别名，如为微信设置 <code>wx</code>。</td>
+<td data-heading="异常与边界">同名或同一应用标识的不同路径分别列出，显示路径与可用版本。建议默认遇到重复别名时并列候选，不覆盖原绑定。</td>
+</tr>
+<tr id="APP-03">
+<td data-heading="编号">APP-03</td>
+<td data-heading="用户行为与可验收结果">普通搜索只列应用、命令和文件。建议默认空输入只列可用命令，固定项置前。按精确别名与全名、前缀、拼音首字母、一般包含、正文依次排序。</td>
+<td data-heading="异常与边界">同分顺序稳定。输入法组词时回车先选字。按方向键选定后，晚到结果不改变回车目标。</td>
+</tr>
+<tr id="APP-04">
+<td data-heading="编号">APP-04</td>
+<td data-heading="用户行为与可验收结果">回车打开或激活所选路径的应用，⌘K 可选在访达显示。删除字符、切换范围或收起面板即取消旧查询。</td>
+<td data-heading="异常与边界">旧结果不回写。目标移走或卸载时撤下失效项，保留别名供重新关联，不启动同名副本。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-14">3.2 文件与目录</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户行为与可验收结果</th>
+<th>异常与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="FIL-01">
+<td data-heading="编号">FIL-01</td>
+<td data-heading="用户行为与可验收结果">文件搜索默认开，保留 Spotlight 文件检索。建议默认只在用户确认根目录、排除项及范围提示后建立独立名称索引。</td>
+<td data-heading="异常与边界">提示独立索引可能覆盖 Spotlight 排除位置。不默认扫整盘，不改系统排除设置，不要求完全磁盘访问。</td>
+</tr>
+<tr id="FIL-02">
+<td data-heading="编号">FIL-02</td>
+<td data-heading="用户行为与可验收结果">用户可按目录路径、目录名、后缀排除，两路结果均生效。建议默认跳过隐藏目录、.git、node_modules、.build 和应用包内部。</td>
+<td data-heading="异常与边界">不跟随跨范围符号链接，不主动下载云端占位文件。撤销授权后停止访问、隐藏对应结果并提示重新选目录。</td>
+</tr>
+<tr id="FIL-03">
+<td data-heading="编号">FIL-03</td>
+<td data-heading="用户行为与可验收结果">默认按名称或拼音查文件和文件夹，可逐层限定目录。建议默认空格分词取交集，斜杠前限定父路径，后段匹配名称，<code>ext:pdf</code> 限后缀，<code>-草稿</code> 排除名称含该词的项。</td>
+<td data-heading="异常与边界">建议默认仅有目录线索时引导选择目录，空后缀、单独减号按普通文字处理。切换范围后不得残留上个目录的候选。</td>
+</tr>
+<tr id="FIL-04">
+<td data-heading="编号">FIL-04</td>
+<td data-heading="用户行为与可验收结果">显式开启正文搜索后，补充 Spotlight 正文命中并标明来源。两路结果按同一路径合并，不同目录同名项分列。</td>
+<td data-heading="异常与边界">正文不可用时保留按名结果。独立索引不建正文副本，不承诺搜到扫描件内文字，不虚构摘要。</td>
+</tr>
+<tr id="FIL-05">
+<td data-heading="编号">FIL-05</td>
+<td data-heading="用户行为与可验收结果">分批筛选后展示名称、父目录、日期和命中方式。回车打开，可预览、在访达定位或复制路径。</td>
+<td data-heading="异常与边界">第一批被过滤不立即报空。查询结束仍为空时显示范围、筛选条件和选择其他目录的入口。读取失败说明原因，不打开同名项。</td>
+</tr>
+<tr id="FIL-06">
+<td data-heading="编号">FIL-06</td>
+<td data-heading="用户行为与可验收结果">每个目录显示进度、条目数、占用、上次检查与错误，可暂停、刷新、重建或移除。新建、改名、移动和删除后更新结果。</td>
+<td data-heading="异常与边界">区分未完成、无权访问、磁盘离线与无结果。事件缺失时校验受影响范围，同名外盘重连不能沿用其他卷记录。用户暂停时保存进度并停止枚举和监听。已授权目录仍可查已有名称，标记可能过期，打开前复核权限和文件身份。恢复先对照变更记录补齐遗漏，无法确定范围时只重查相关授权根。</td>
+</tr>
+<tr id="FIL-07">
+<td data-heading="编号">FIL-07</td>
+<td data-heading="用户行为与可验收结果">停用文件搜索即结束扫描、监听、查询和预览。保留索引与删除索引分开，重新启用先校验离线变化。</td>
+<td data-heading="异常与边界">移除目录清理独有记录和对应授权，不删除原件，不影响其他仍获授权范围。</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>目录范围示例</strong>　已同时添加「工作」和「工作/合同」时，同一路径只出现一次。移除「工作」后，「工作/合同」若仍有独立授权则保留；若实际访问权来自已移除目录，要求重新选择。重建期间标记索引状态，未完成时不可用空结果宣称文件不存在。正文范围也遵守用户排除规则。详见<a href="analysis/07-file-index.md">文件索引对照与用例</a>。</p>
+<h4 id="section-15">3.3 剪贴板历史</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户行为与可验收结果</th>
+<th>异常与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="HIS-01">
+<td data-heading="编号">HIS-01</td>
+<td data-heading="用户行为与可验收结果">历史默认关，说明收录范围、期限和限制后由用户开启，只记录之后的新变化。可从菜单栏暂停、恢复。</td>
+<td data-heading="异常与边界">锁屏、拒绝读取或停用即停止采样。恢复时重置基线，不补录、不反复弹窗。快速连续复制可能漏项。</td>
+</tr>
+<tr id="HIS-02">
+<td data-heading="编号">HIS-02</td>
+<td data-heading="用户行为与可验收结果">用户可排除指定应用。记录前跳过机密、临时、自动生成及来源有歧义的内容。</td>
+<td data-heading="异常与边界">不凭当前前台应用认定来源。未标记的密码可能被收录，建议复制敏感内容前暂停。</td>
+</tr>
+<tr id="HIS-03">
+<td data-heading="编号">HIS-03</td>
+<td data-heading="用户行为与可验收结果">纯文本、网址显示首行，图片显示缩略图，多文件一次复制为一组，保留引用、名称和顺序。</td>
+<td data-heading="异常与边界">不抓取网址、不自动识别图片、不保证富文本样式。原件移动或失权时标明不可用，未知格式跳过。</td>
+</tr>
+<tr id="HIS-04">
+<td data-heading="编号">HIS-04</td>
+<td data-heading="用户行为与可验收结果">一次复制的多种图片格式只记一条。同类型同内容更新原项时间并保留收藏。复制历史项不新增副本。</td>
+<td data-heading="异常与边界">读取期间内容变化则放弃旧快照，不拼接不同批次。遮挡后复制的新图不会清除已保存的原图。</td>
+</tr>
+<tr id="HIS-05">
+<td data-heading="编号">HIS-05</td>
+<td data-heading="用户行为与可验收结果">专用入口可搜文字片段、网址和文件名，按类型或收藏筛选。回车复制后回到原应用，由用户自行粘贴。文字和网址另有「复制为纯文本」，只写纯文本表示。</td>
+<td data-heading="异常与边界">普通搜索不展示历史。无法还原时保留当前剪贴板，不以空文本替换。</td>
+</tr>
+<tr id="HIS-06">
+<td data-heading="编号">HIS-06</td>
+<td data-heading="用户行为与可验收结果">历史关闭时仍可主动读取当前图片。历史开启且过滤通过时，截图复制只记录最终合成图一次。</td>
+<td data-heading="异常与边界">取消、仅保存或仅贴图均不写入剪贴板。主动读取失败不回退到旧历史。</td>
+</tr>
+<tr id="HIS-07">
+<td data-heading="编号">HIS-07</td>
+<td data-heading="用户行为与可验收结果">建议默认保存 7 天，最多 500 条，含缩略图共 200 MiB。收藏免按天过期，仍计入两项配额。</td>
+<td data-heading="异常与边界">先清过期项。按去重后净增量及收藏占用预判能否容纳，不能容纳则跳过并提示，保留未过期普通记录。可容纳时按最旧非收藏顺序淘汰，写入失败一并回滚，不影响系统复制。</td>
+</tr>
+<tr id="HIS-08">
+<td data-heading="编号">HIS-08</td>
+<td data-heading="用户行为与可验收结果">可逐项删除、只清普通记录或连收藏一起清空，同步清理缩略图与搜索数据。停用默认保留未过期项。</td>
+<td data-heading="异常与边界">启动、维护和重新启用时清理到期记录。删除文件引用不删原件，清空普通记录不影响收藏。暂停、清空、停用和单项删除使范围内未完成的旧写入失效，迟到缩略图不得恢复已清记录。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-16">3.4 联合验收</h4>
+<ul>
+<li><strong>A03</strong> 给同名应用之一绑定 <code>wx</code>，用输入法选字后快速改查别名，确认启动正确路径。移走后不得启动另一份。仅正文含测试词的文档须在开启正文搜索后出现。</li>
+<li><strong>A14</strong> 关闭 Spotlight 的测试环境中，确认范围后查到 <code>PixPin.md</code>，再用开头的报价单样例检验过滤。停用期间跨目录改名，重开校验后只见新路径，撤销授权后不再出现。</li>
+<li><strong>A04</strong> 交替复制普通文本、机密内容、排除来源、暂停期间内容、重复图片与多文件组。核对过滤与去重，推进八天后仅保留收藏。填满收藏配额后新复制仍可手动粘贴。</li>
+</ul>
+<h3 id="section-17">4. 截图、编辑与桌面图钉</h3>
+<p>用户框选登录报错，用荧光笔突出错误行，用实色遮住账号，复制后把结果钉到桌面。整个过程只采集一次静态画面。即使不启用历史、识字或翻译，仍能完成以上操作。</p>
+<p>截图、编辑、图钉是截图插件里三个可单独开关的 P0 组件，默认开启。选区出现后，工具栏根据当前输入和组件开关显示可用操作。建议默认将画笔、荧光笔、马赛克、实色遮挡、识字、翻译、钉住和复制放在首层，其余工具放入更多菜单。</p>
+<h4 id="section-18">4.1 截图与剪贴板图片</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>预期行为与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr id="CAP-01">
+<td data-heading="编号">CAP-01</td>
+<td data-heading="操作">从快捷键或菜单发起截图</td>
+<td data-heading="预期行为与异常处理">按需检查屏幕采集授权，拒绝时提示系统设置入口。排除本工具的选区、控制条和贴图，无法排除时先隐藏再截。采集资源被占用时提示返回已有任务，不打断录制。临时隐藏的贴图在成功、取消、失败后按原可见性恢复。期间被用户隐藏、已关闭或因锁屏隐藏的贴图不得自行重现。</td>
+</tr>
+<tr id="CAP-02">
+<td data-heading="编号">CAP-02</td>
+<td data-heading="操作">拖选区域</td>
+<td data-heading="预期行为与异常处理">在冻结画面上显示选区像素尺寸，可拖动边缘并用方向键逐像素微调。一次选区限一块屏幕，拖过边界时停在边缘并提示。按 Esc 取消选区，不写剪贴板或历史。另提供一次性延时截图，默认无延时，可选 3 秒或 5 秒，先倒计时再冻结，方便展开菜单。倒计时中可取消，目标消失则终止。</td>
+</tr>
+<tr id="CAP-03">
+<td data-heading="编号">CAP-03</td>
+<td data-heading="操作">选择窗口或全屏</td>
+<td data-heading="预期行为与异常处理">窗口模式高亮目标边界，确认后只取该窗口。单屏全屏建议默认选择指针所在屏，可改选。窗口关闭时返回选择，显示器断开时终止本次捕获，均不得替换捕获目标。</td>
+</tr>
+<tr id="CAP-04">
+<td data-heading="编号">CAP-04</td>
+<td data-heading="操作">复制或保存</td>
+<td data-heading="预期行为与异常处理">不经编辑即可复制或保存 PNG。建议截图选区按回车即「复制并结束」，成功后尽量回到原应用，用户自行粘贴。编辑画布另有「复制并继续」，文字输入及输入法选字优先。取消保存或写入失败保留当前画面，重名需确认。成功复制仅写剪贴板一次，历史开启且符合收录条件时只产生一条记录。</td>
+</tr>
+<tr id="CAP-05">
+<td data-heading="编号">CAP-05</td>
+<td data-heading="操作">切换实时模式</td>
+<td data-heading="预期行为与异常处理">已有屏幕选区只能复用位置。先展示实时预览，提示「当前遮挡和标注不会应用到实时画面」，允许返回，确认后才能开始长截图、视频或 GIF。已有文件、剪贴板图不提供复用屏幕位置的入口。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-19">4.2 编辑、绘画与遮挡</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>预期行为与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr id="EDT-01">
+<td data-heading="编号">EDT-01</td>
+<td data-heading="操作">打开图片</td>
+<td data-heading="预期行为与异常处理">可接收截图、长图、历史图片、贴图，也可直接读取当前剪贴板图片或打开所选文件。无需启用历史或取得屏幕权限。无图、文件失效或不可读时提示重新选择，不改为截屏。</td>
+</tr>
+<tr id="EDT-02">
+<td data-heading="编号">EDT-02</td>
+<td data-heading="操作">画笔、直线、箭头、矩形与椭圆</td>
+<td data-heading="预期行为与异常处理">拖动时预览落点，松开完成一笔或一个对象。样式按工具调色与粗细。对象锚定图像像素，跨不同缩放的显示器查看时相对位置不变。</td>
+</tr>
+<tr id="EDT-03">
+<td data-heading="编号">EDT-03</td>
+<td data-heading="操作">添加文字和编号</td>
+<td data-heading="预期行为与异常处理">选中对象可移动、调整大小或修改文字。连续放置编号依次递增。撤销某次修改时恢复原位置或样式，其他对象不变。</td>
+</tr>
+<tr id="EDT-04">
+<td data-heading="编号">EDT-04</td>
+<td data-heading="操作">使用荧光笔或马赛克</td>
+<td data-heading="预期行为与异常处理">荧光笔半透明，同一笔回扫时文字仍可读。马赛克支持框选和涂抹，调整块大小可预览效果。说明马赛克仅弱化细节，敏感内容建议使用实色遮挡。</td>
+</tr>
+<tr id="EDT-05">
+<td data-heading="编号">EDT-05</td>
+<td data-heading="操作">实色遮挡</td>
+<td data-heading="预期行为与异常处理">用不透明色覆盖所选范围，边缘向外取整，遮挡始终最后合成。复制的所有表示和导出的 PNG 只含裁剪范围内的合成像素，不带原底图、图层、旧缩略图、识别文字或源元数据。</td>
+</tr>
+<tr id="EDT-06">
+<td data-heading="编号">EDT-06</td>
+<td data-heading="操作">裁剪、撤销、重做</td>
+<td data-heading="预期行为与异常处理">一笔对应一次撤销。撤销裁剪可恢复原范围，重做重新裁剪，新增操作清空重做记录。任一图像修改均废弃旧识别结果和待发预览，迟到结果不得覆盖新版。</td>
+</tr>
+<tr id="EDT-07">
+<td data-heading="编号">EDT-07</td>
+<td data-heading="操作">交接或退出</td>
+<td data-heading="预期行为与异常处理">贴图和 OCR 只获取当前合成图。未保存修改在停用前可保存、放弃或取消停用。编辑结束释放底图和撤销记录，不自动保存未遮挡原图。此前单独保存或复制的版本不追溯删除。Esc 优先退出正在进行的笔画、文字输入或裁剪操作，再次关闭有修改的画布需确认。连续按 Esc 不得等同放弃。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-20">4.3 桌面图钉</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>预期行为与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr id="PIN-01">
+<td data-heading="编号">PIN-01</td>
+<td data-heading="操作">钉住内容</td>
+<td data-heading="预期行为与异常处理">图片、文字与双语结果各自打开独立浮窗，可多张并排置于普通窗口上方。可主动钉住剪贴板图片。关闭来源或停用来源插件后，贴图仍可单独使用。</td>
+</tr>
+<tr id="PIN-02">
+<td data-heading="编号">PIN-02</td>
+<td data-heading="操作">移动和查看</td>
+<td data-heading="预期行为与异常处理">支持跨屏拖动、缩放、恢复原尺寸及调节透明度。外屏断开时收回可见区域。复制图片保持合成图原分辨率，不带浮窗透明度。</td>
+</tr>
+<tr id="PIN-03">
+<td data-heading="编号">PIN-03</td>
+<td data-heading="操作">再次编辑</td>
+<td data-heading="预期行为与异常处理">图片可交给已启用的编辑器，起点为当前合成图，无法恢复已遮挡的内容。编辑组件关闭时隐藏此操作，不影响复制和移动。</td>
+</tr>
+<tr id="PIN-04">
+<td data-heading="编号">PIN-04</td>
+<td data-heading="操作">隐藏、恢复及关闭</td>
+<td data-heading="预期行为与异常处理">可隐藏全部并从菜单栏恢复。关闭单张只释放该窗引用，最后一个持有者退出后清理资源。停用前告知未保存数量，允许保存、放弃或取消。重启不自动展示贴图。截图临时隐藏按 CAP-01 恢复，锁屏后保留隐藏状态，解锁需主动恢复。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-21">4.4 验收场景</h4>
+<p>按 A05–A07 在两种缩放的屏幕上分别走完三种截图模式，逐一绘制、撤销和重做。先识别测试账号，再遮挡并导出，重新识别并检查各复制格式均无旧账号。关闭来源后跨屏移动贴图，隐藏再恢复，关闭最后一张后核对引用释放。</p>
+<h3 id="section-22">5. 识字、翻译与语音输入</h3>
+<p>用户要翻译一张含账号的报错截图。用内置 Vision 识字时，可只选「Permission denied」送给翻译服务。若改用外接识字，应先裁掉或实色遮住账号，再确认发送图片。识字结束后取消翻译，翻译服务应收到零次请求。</p>
+<pre><code class="language-text">选区或已有图片 → 识字 → 校对并选行 ──┐
+短句录音 → 转写 → 校对文字 ─────────┼→ 系统翻译、模型翻译、翻译 API 三选一 → 双语结果
+手动输入、服务菜单选词、主动粘贴 ────┘
+</code></pre>
+<p>识字和转写均可在校对后直接复制。每次使用外接能力都需单独确认，即使前后两步使用同一服务。P0 提供内置识字，P1 增加外接识字、翻译和语音输入。</p>
+<h4 id="section-23">5.1 服务配置与发送确认</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作与预期结果</th>
+<th>异常与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr id="SVC-01">
+<td data-heading="编号">SVC-01</td>
+<td data-heading="用户操作与预期结果">在「服务与模型」分别设置识字、翻译、转写首选。任务面板支持「仅本次切换」，重开后恢复首选</td>
+<td data-heading="异常与限制">首选不可用时保留输入，提示重选，不自动换服务</td>
+</tr>
+<tr id="SVC-02">
+<td data-heading="编号">SVC-02</td>
+<td data-heading="用户操作与预期结果">每份配置保存名称、服务 ID、协议、地址、区域、凭据引用、可选模型及能力状态。专属密钥存入钥匙串</td>
+<td data-heading="异常与限制">仅回环地址允许 HTTP，提示本机服务可能转发。远端须 HTTPS，禁止自动重定向和跨地址复用凭据</td>
+</tr>
+<tr id="SVC-03">
+<td data-heading="编号">SVC-03</td>
+<td data-heading="用户操作与预期结果">主动获取模型时只发送必要鉴权信息，支持 <code>/v1/models</code> 和 Ollama <code>/api/tags</code>。可手填模型或部署名</td>
+<td data-heading="异常与限制">刷新失败保留旧列表并显示时间。启动、打开面板、保存设置均不探测服务，不下载权重或启动推理进程</td>
+</tr>
+<tr id="SVC-04">
+<td data-heading="编号">SVC-04</td>
+<td data-heading="用户操作与预期结果">按能力区分已验证、厂商声明、未知、不兼容。测试前展示合成样本、目的地和费用提示，确认后才测试</td>
+<td data-heading="异常与限制">名称不能证明兼容。未知能力先测试，不兼容项不可选。端点、凭据版本或模型改变后不得沿用旧验证</td>
+</tr>
+<tr id="SVC-05">
+<td data-heading="编号">SVC-05</td>
+<td data-heading="用户操作与预期结果">外接任务依次进入校验、待确认、处理中、完成。预览实际输入、主机、服务、模型、参数和可能费用。确认一次只发一次</td>
+<td data-heading="异常与限制">取消预览不发送。修改内容、语向、指令、地址、区域、账号、模型或重试均使旧确认失效。禁止并发试译、自动重发或降级</td>
+</tr>
+<tr id="SVC-06">
+<td data-heading="编号">SVC-06</td>
+<td data-heading="用户操作与预期结果">开启「仅使用系统设备端」后阻断外接业务、列表和测试，包括回环服务。停用插件或删除配置时取消相关任务</td>
+<td data-heading="异常与限制">已发内容无法撤回。丢弃迟到响应，恢复后不重放。删除配置同步清除专属凭据和缓存，日志不留正文、完整地址及密钥。切换为仅设备端时立即使待确认预览失效，取消列表、测试及进行中的业务请求。后续流式片段既不显示也不写入缓存。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-24">5.2 识字与校对</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作与预期结果</th>
+<th>异常与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr id="OCR-01">
+<td data-heading="编号">OCR-01</td>
+<td data-heading="用户操作与预期结果">识字默认开启，优先用 Vision 识别中英文。可独立框选，也可处理主动粘贴、编辑器或贴图中的图片</td>
+<td data-heading="异常与限制">拒绝屏幕采集仍可处理已有图片。空白图提示重选，不改剪贴板</td>
+</tr>
+<tr id="OCR-02">
+<td data-heading="编号">OCR-02</td>
+<td data-heading="用户操作与预期结果">按行校对、选行或全选复制，保留换行或合并段落。按实际位置高亮，标记低置信内容</td>
+<td data-heading="异常与限制">缺坐标或评分时隐藏对应提示。多栏顺序不明时允许缩小范围重识别</td>
+</tr>
+<tr id="OCR-03">
+<td data-heading="编号">OCR-03</td>
+<td data-heading="用户操作与预期结果">外接默认关闭。首批支持图文 Chat Completions 和 PaddleOCR <code>/ocr</code>，只提交已预览的当前合成图及必要参数</td>
+<td data-heading="异常与限制">排除底图、撤销层和元数据。裁剪或遮挡改变时废弃旧识别结果、待发预览和回调。纯文本模型不能接收图片</td>
+</tr>
+<tr id="OCR-04">
+<td data-heading="编号">OCR-04</td>
+<td data-heading="用户操作与预期结果">内置识字分块处理长图，按位置和文字去除交叠行，保留不同位置的同名行</td>
+<td data-heading="异常与限制">外接超限提示裁剪或改用内置识字，不自动缩图或拆单。取消后停止处理</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-25">5.3 通用与系统翻译</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作与预期结果</th>
+<th>异常与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr id="TRN-01">
+<td data-heading="编号">TRN-01</td>
+<td data-heading="用户操作与预期结果">接收输入、选词、主动粘贴、识字选行和转写修订稿。截图翻译需识字与至少一个翻译引擎</td>
+<td data-heading="异常与限制">关闭识字仍可翻译文字。没有可用处理者时系统服务不读取选区</td>
+</tr>
+<tr id="TRN-02">
+<td data-heading="编号">TRN-02</td>
+<td data-heading="用户操作与预期结果">系统翻译默认开启。检查源语、目标语及语言包。已安装时离线翻译，缺包时由用户决定是否下载</td>
+<td data-heading="异常与限制">语种不明允许手选。不支持、取消下载或资源缺失时保留原文，不转云端</td>
+</tr>
+<tr id="TRN-03">
+<td data-heading="编号">TRN-03</td>
+<td data-heading="用户操作与预期结果">双语面板支持互换语向、编辑原文、复制和钉住。外接翻译仅发送所选修订文字和必要参数</td>
+<td data-heading="异常与限制">不附图片、音频、历史或未选行。改字或换语向后旧译文失效。贴图关闭时隐藏钉住，关闭面板不留翻译历史</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-26">5.4 模型翻译</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作与预期结果</th>
+<th>异常与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr id="LLM-01">
+<td data-heading="编号">LLM-01</td>
+<td data-heading="用户操作与预期结果">默认关闭。选择本机或远端 Chat Completions 文本模型，核对指令和原文。如中译英时保留 <code>API_TOKEN</code> 和数字 3</td>
+<td data-heading="异常与限制">只把输入当作待译文字。输出按纯文本显示，禁止调用工具、执行命令、加载链接或自动写回</td>
+</tr>
+<tr id="LLM-02">
+<td data-heading="编号">LLM-02</td>
+<td data-heading="用户操作与预期结果">按服务能力展示流式增量或完整译文。用户可取消或重新确认后重试</td>
+<td data-heading="异常与限制">断流或取消后已收片段标为未完成。停用模型翻译不影响独立的视觉与语音服务</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-27">5.5 专用翻译 API</h4>
+<p>建议默认首批验证有道和 DeepL。Google Cloud、Azure、阿里云、火山引擎、AWS 列为后续候选。百度通用参数和腾讯云旧接口的替代方案待核实，未核实前不列为可用。</p>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作与预期结果</th>
+<th>异常与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr id="API-01">
+<td data-heading="编号">API-01</td>
+<td data-heading="用户操作与预期结果">组件默认关闭。按服务显示所需字段。有道配置应用 ID 和密钥，DeepL 区分 Free 与 Pro。固定接口无需模型名</td>
+<td data-heading="异常与限制">账户、套餐、区域、语种或凭据不匹配时提示具体配置项，不尝试其他区域</td>
+</tr>
+<tr id="API-02">
+<td data-heading="编号">API-02</td>
+<td data-heading="用户操作与预期结果">按厂商单位预检。有道单次最多 5,000 字符，DeepL 最多 50 段且请求体不超过 128 KiB</td>
+<td data-heading="异常与限制">超限指出原因，允许重选短段，不截断、不自动拆成多次收费请求</td>
+</tr>
+<tr id="API-03">
+<td data-heading="编号">API-03</td>
+<td data-heading="用户操作与预期结果">同时检查 HTTP 状态和业务错误码，成功后回到双语面板</td>
+<td data-heading="异常与限制">区分认证失败、权限不足、限流、余额不足、断网和服务错误。超时提醒可能已计费，保留原文</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>服务接入边界</strong>　以下列出不同服务的配置与测试差异。候选只用于规划，未验证前不显示「已支持」。厂商参数、支持语种和账户可用性在接入时复核，证据与源链接见<a href="analysis/08-translation-apis.md">九家文本翻译接口对照</a>。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>服务</th>
+<th>阶段</th>
+<th>按服务区别处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="服务">有道</td>
+<td data-heading="阶段">首批</td>
+<td data-heading="按服务区别处理">应用 ID 与密钥；检查字符边界、版本签名、时钟偏移与业务错误</td>
+</tr>
+<tr>
+<td data-heading="服务">DeepL</td>
+<td data-heading="阶段">首批</td>
+<td data-heading="按服务区别处理">套餐决定域名；区分语言变体、段数与编码后整个请求体大小</td>
+</tr>
+<tr>
+<td data-heading="服务">Google Cloud</td>
+<td data-heading="阶段">候选</td>
+<td data-heading="按服务区别处理">Basic 与 Advanced 使用不同身份配置，明确项目、版本和位置，不复用不适用的密钥</td>
+</tr>
+<tr>
+<td data-heading="服务">Azure Translator</td>
+<td data-heading="阶段">候选</td>
+<td data-heading="按服务区别处理">区分全局或区域资源，按端点要求提供区域，检查目标语计数</td>
+</tr>
+<tr>
+<td data-heading="服务">阿里云</td>
+<td data-heading="阶段">候选</td>
+<td data-heading="按服务区别处理">指定区域与凭据类型，区分临时令牌失效和产品无权限</td>
+</tr>
+<tr>
+<td data-heading="服务">火山引擎</td>
+<td data-heading="阶段">候选</td>
+<td data-heading="按服务区别处理">明确服务、区域和领域，检查多段顺序与总长度，不自动启用付费领域</td>
+</tr>
+<tr>
+<td data-heading="服务">Amazon Translate</td>
+<td data-heading="阶段">候选</td>
+<td data-heading="按服务区别处理">按 UTF-8 字节预检；采用自动判语时先明确区域和所需服务</td>
+</tr>
+<tr>
+<td data-heading="服务">百度</td>
+<td data-heading="阶段">待核</td>
+<td data-heading="按服务区别处理">确认通用文本接口的参数和长度单位，避免混用领域翻译规则</td>
+</tr>
+<tr>
+<td data-heading="服务">腾讯云</td>
+<td data-heading="阶段">待核</td>
+<td data-heading="按服务区别处理">核实旧版 TextTranslate 的替代入口。未核实前不展示可用入口，不改发图片</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-28">5.6 语音输入</h4>
+<div class="grid"><table class="rules">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作与预期结果</th>
+<th>异常与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr id="MIC-01">
+<td data-heading="编号">MIC-01</td>
+<td data-heading="用户操作与预期结果">默认关闭。启用后待命不收音。可选按住说话、松开停止，或按键开始、再按结束。界面显示正在听和停止入口</td>
+<td data-heading="异常与限制">忽略按键连发。授权期间已松键不补录。麦克风拒绝或被有麦录屏占用时提示，暂停中的有麦录屏仍占用</td>
+</tr>
+<tr id="MIC-02">
+<td data-heading="编号">MIC-02</td>
+<td data-heading="用户操作与预期结果">首选 Apple Speech，检查识别授权、语种、服务和设备端能力，强制本机识别。中间文字为草稿，只交付最终结果</td>
+<td data-heading="异常与限制">不支持时提示换语言或手动改选服务，禁止自动联网。仅用外接转写时不申请系统语音识别权限</td>
+</tr>
+<tr id="MIC-03">
+<td data-heading="编号">MIC-03</td>
+<td data-heading="用户操作与预期结果">建议默认最长 45 秒，最后 5 秒倒计时。到限或主动停止立即释放麦克风，再等待转写</td>
+<td data-heading="异常与限制">锁屏、休眠、撤权或设备断开即停，不续录、上传或插入。取消时清空录音并忽略旧回调</td>
+</tr>
+<tr id="MIC-04">
+<td data-heading="编号">MIC-04</td>
+<td data-heading="用户操作与预期结果">外接使用本机 whisper.cpp <code>/inference</code> 或云端 <code>/v1/audio/transcriptions</code>。录音只存内存，停录后试听并核对时长、大小、主机和模型。仅发送确认片段及必要参数</td>
+<td data-heading="异常与限制">录制中零上传。无声提示重录。失败仅在当前面板保留供手动重试，成功、放弃或关窗释放音频</td>
+</tr>
+<tr id="MIC-05">
+<td data-heading="编号">MIC-05</td>
+<td data-heading="用户操作与预期结果">修正人名、时间后默认由用户确认复制，也可主动送译。复制无需剪贴板插件或辅助功能授权</td>
+<td data-heading="异常与限制">复制失败保留文字。取消送译不发送任何文本，不沿用转写授权</td>
+</tr>
+<tr id="MIC-06">
+<td data-heading="编号">MIC-06</td>
+<td data-heading="用户操作与预期结果">插入需单独启用，检查辅助功能与事件投递权限。开始时记录目标，写入前由用户确认并复核应用、窗口、普通可编辑控件和光标</td>
+<td data-heading="异常与限制">焦点变化、非空选区、密码框、终端、权限不足或目标不明时仅供复制。不替换剪贴板、不模拟粘贴、不按回车、不重复投递</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>交付示例</strong>　听写「周四下午三点交付」后，把「三点」改为「四点」。选择复制，只写入新文本；选择外接翻译，只把改后的句子交给确认过的服务。选择插入时，工具自己的校对面板不改变原目标的身份；若用户切到其他目标，原目标即失效。若无法核实写入结果，不再次尝试，保留文字供用户核对。</p>
+<h4 id="section-29">5.7 联合验收</h4>
+<p>使用虚构样本和可计数的测试服务，分别对照实际请求、界面结果与资源释放情况。</p>
+<ul>
+<li>□　外接识字仅收到已遮挡的图片。取消第二步后翻译端零请求，重新选择一行确认后只收到这一行及必要参数。</li>
+<li>□　仅设备端模式下，三类外接任务、列表与测试均为零请求。删除配置后迟到结果无法写回。</li>
+<li>□　对每个首批翻译接口测试上限前、等于和超过上限的输入，模拟业务错误和断流，无自动重发。</li>
+<li>□　两种听写模式各录一遍。校对后送译只包含修订文字。录音期间切换窗口或进入密码框均不发生插入。</li>
+</ul>
+<h3 id="section-30">6. 长截图、视频与 GIF</h3>
+<p>用户要展示一个菜单闪退问题，在录制插件里只启用动图，框选菜单，录五秒并裁掉等待时间。若需要口头解释，改用视频并单独开启麦克风。若只要保留整页错误日志，则手动滚动拼成长图。</p>
+<p>长截图是截图插件的组件，视频和动图是录制插件的组件，三者都在 P2 交付，默认关闭，可单独开关。均可通过菜单、全局命令或已有屏幕选区启动，不依赖截图组件。首次实际采集时检查屏幕权限，拒绝时不启动。录制和长截图共用一个实时会话，暂停仍占用。冲突时提示返回当前会话，不抢占或改录其他目标。</p>
+<h4 id="section-31">6.1 手动向下滚动长截图</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>预期行为与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr id="SCR-01">
+<td data-heading="编号">SCR-01</td>
+<td data-heading="操作">选择区域</td>
+<td data-heading="预期行为与异常处理">框选单屏内需要滚动的正文，预览后固定首帧。用户在原窗口向下滚动，边框和侧边预览不拦截滚轮、不进入成图。</td>
+</tr>
+<tr id="SCR-02">
+<td data-heading="编号">SCR-02</td>
+<td data-heading="操作">自动拼接</td>
+<td data-heading="预期行为与异常处理">画面稳定后比对相邻帧的重叠区域，仅追加确认的新行，实时更新缩略图和接缝。无变化或到达页尾时不追加重复内容，等待用户确认完成。</td>
+</tr>
+<tr id="SCR-03">
+<td data-heading="编号">SCR-03</td>
+<td data-heading="操作">处理固定栏</td>
+<td data-heading="预期行为与异常处理">识别多帧不动的顶栏和底栏，顶栏只保留一次，底栏取末帧。局部动画或闪烁不能决定整帧位移，无法判断时提示缩小选区。</td>
+</tr>
+<tr id="SCR-04">
+<td data-heading="编号">SCR-04</td>
+<td data-heading="操作">修正接缝</td>
+<td data-heading="预期行为与异常处理">重复列表、反向滚动或快速跳页导致重叠不明确时暂停。保留已确认部分，允许撤回末段、滚回上次位置后慢速重试，或直接完成已有部分。</td>
+</tr>
+<tr id="SCR-05">
+<td data-heading="编号">SCR-05</td>
+<td data-heading="操作">完成或取消</td>
+<td data-heading="预期行为与异常处理">分块暂存，完成前检查图像尺寸及可用空间。超限时提供分段保存，写入失败保留可重试内容。完成后可复制、保存或交给已启用的编辑、图钉及识字组件。取消并放弃后清理临时块。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-32">6.2 视频录制与共用控制</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>预期行为与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr id="VID-01">
+<td data-heading="编号">VID-01</td>
+<td data-heading="操作">选择目标</td>
+<td data-heading="预期行为与异常处理">支持区域、窗口、单屏。预览实际范围，排除贴图和控制条。窗口绑定目标身份，区域绑定屏幕位置并提示可能录入新出现的窗口或通知。预览不符时禁止开始。录制期间分辨率、缩放或窗口尺寸变化导致取景不再匹配时暂停采集及收音，拒收越界帧。仅在同一目标、输出尺寸可保持且用户重新确认预览后继续，否则结束并保留有效片段。</td>
+</tr>
+<tr id="VID-02">
+<td data-heading="编号">VID-02</td>
+<td data-heading="操作">选择声音</td>
+<td data-heading="预期行为与异常处理">系统音、麦克风初始均关闭，可分别开启，展示实际声音范围。只在开启麦克风时申请收音权限。所选音源不可用时可修改或明确确认继续，禁止静默丢弃音源。</td>
+</tr>
+<tr id="VID-03">
+<td data-heading="编号">VID-03</td>
+<td data-heading="操作">与听写同时使用</td>
+<td data-heading="预期行为与异常处理">有麦录屏与语音输入互斥，暂停有麦录屏仍保留麦克风使用权。后发请求提示占用，不中断原任务。可明确改选无麦录屏，停止后释放占用。</td>
+</tr>
+<tr id="VID-04">
+<td data-heading="编号">VID-04</td>
+<td data-heading="操作">倒计时与录制</td>
+<td data-heading="预期行为与异常处理">建议默认倒计时三秒，可跳过或取消。录制期间菜单栏持续显示类型、有效时长、暂停和停止。重复触发返回控制条。建议默认使用 H.264、每秒 30 帧、SDR，有声时混合输出一路 AAC，持续写盘，容量不足时预警。</td>
+</tr>
+<tr id="VID-05">
+<td data-heading="编号">VID-05</td>
+<td data-heading="操作">暂停和继续</td>
+<td data-heading="预期行为与异常处理">暂停立即停止采集与收音，计时冻结。继续前核对目标、权限与音源。成片剔除暂停间隔及其声音。锁屏、目标消失或撤权立即停止，解锁后不得静默续录。</td>
+</tr>
+<tr id="VID-06">
+<td data-heading="编号">VID-06</td>
+<td data-heading="操作">停止和保存</td>
+<td data-heading="预期行为与异常处理">停止先释放采集及音源，再完成文件封装。重复停止只收尾一次，零有效帧时说明原因，不生成空文件。可预览、另存 MP4，保存后在访达定位。重名须确认，写入失败保留片段供另存。</td>
+</tr>
+<tr id="VID-07">
+<td data-heading="编号">VID-07</td>
+<td data-heading="操作">处理中断</td>
+<td data-heading="预期行为与异常处理">磁盘不足或编码无法继续时停止采集，尽力保留有效片段。异常退出后再次启动提供恢复或删除，无法恢复的部分明确告知，不承诺找回未写完的尾段。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-33">6.3 GIF 直接录制与视频转动图</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>操作</th>
+<th>预期行为与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr id="GIF-01">
+<td data-heading="编号">GIF-01</td>
+<td data-heading="操作">直接录制</td>
+<td data-heading="预期行为与异常处理">独立使用目标预览、倒计时、菜单栏控制及中断处理。无声，不显示音源选项，不申请麦克风权限。建议默认最长 30 秒，允许提前停止，到限自动进入预览。目标尺寸或屏幕缩放变化时沿用 VID-01 的重新确认规则，不计入暂停时长。</td>
+</tr>
+<tr id="GIF-02">
+<td data-heading="编号">GIF-02</td>
+<td data-heading="操作">导入视频</td>
+<td data-heading="预期行为与异常处理">从用户选择的本地视频或主动交接的已录视频截取片段，忽略声音。无需屏幕权限，不占用实时会话。文件不可读时提示重新选择，不影响原视频。</td>
+</tr>
+<tr id="GIF-03">
+<td data-heading="编号">GIF-03</td>
+<td data-heading="操作">调整输出</td>
+<td data-heading="预期行为与异常处理">可裁剪时长、调整尺寸和帧率、选择循环或单次播放。建议默认每秒 10 帧，长边上限 960 像素，小图不放大。预览显示预估体积，保存完成显示实际大小。</td>
+</tr>
+<tr id="GIF-04">
+<td data-heading="编号">GIF-04</td>
+<td data-heading="操作">保存或取消</td>
+<td data-heading="预期行为与异常处理">编码期间可取消，清理不完整输出，不删除源视频。导出失败保留可重试片段，不把未完成文件标记为成功。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-34">6.4 停用与验收</h4>
+<p>持有未保存内容时，停用插件或退出应用须提供完成并保存、放弃、取消操作。取消停用维持当前会话，保存失败保持插件可用并保留可重试内容。确认导出或放弃后清理暂存。</p>
+<p>按 A10–A12 验证固定页头下 001 至 200 行各出现一次。四种音源组合分别录五秒、暂停三秒、再录五秒，成片约十秒，无暂停内容。关闭截图和视频组件，直接录五秒 GIF 并从本地视频转一份，核对尺寸、帧率、无声与循环。</p>
+<h3 id="windows">7. 窗口管理、吸附与快捷键</h3>
+<p><strong>并排对照</strong>　把浏览器拖到左边缘，看到左半屏预览后松手。再切到编辑器，用「右半屏」把它放在右侧。若需要给编辑器更多空间，可分别改成左侧三分之一和右侧三分之二。单窗口动作只调整目标窗口，不推挤其他窗口。随时可以还原最近一次调整。</p>
+<div class="snaps"><section>左右对半<div><span>浏览器</span><span>编辑器</span></div></section><section>四角分区<div><span>左上</span><span>右上</span><span>左下</span><span>右下</span></div></section><section>阅读与编辑<div style="grid-template-columns:1fr 2fr"><span>资料 ⅓</span><span>编辑器 ⅔</span></div></section></div>
+<h4 id="section-36">7.1 插件入口与窗口选择</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="WIN-01">
+<td data-heading="编号">WIN-01</td>
+<td data-heading="用户操作">开启「窗口管理」</td>
+<td data-heading="产品行为与边界">默认关闭。开启后可从菜单栏「窗口布局」和命令搜索选择动作，快捷键与拖拽吸附各有独立开关。默认不占用任何窗口组合键，不启动吸附监听；开启前提示可能与 Rectangle 和系统平铺冲突</td>
+</tr>
+<tr id="WIN-02">
+<td data-heading="编号">WIN-02</td>
+<td data-heading="用户操作">首次控制其他应用窗口</td>
+<td data-heading="产品行为与边界">执行动作或主动启用吸附时检查辅助功能权限。拒绝时提供设置入口，热键和吸附不保持活动；撤权即取消预览与待执行动作。授权恢复后由用户重新调用，不重放。单纯排窗不读取屏幕像素</td>
+</tr>
+<tr id="WIN-03">
+<td data-heading="编号">WIN-03</td>
+<td data-heading="用户操作">选择目标</td>
+<td data-heading="产品行为与边界">快捷键作用于当前聚焦窗口。唤起菜单或搜索前记住原窗口，执行前核对其身份，避免移动本工具面板。拖动只作用于正被移动的窗口。目标退出或切换到另一业务窗口时取消，不改动替代窗口</td>
+</tr>
+<tr id="WIN-04">
+<td data-heading="编号">WIN-04</td>
+<td data-heading="用户操作">窗口不可控或被忽略</td>
+<td data-heading="产品行为与边界">跳过最小化、隐藏、原生全屏、模态对话框、悬浮工具及本应用浮窗。按应用设置排除名单；排除应用在前台时释放窗口快捷键并停用其吸附，离开再检查冲突。可移动但大小固定时只允许不改变大小的可行动作</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-37">7.2 布局与可选键位</h4>
+<p>以下为建议预设。⌃ 代表 Control，⌥ 代表 Option，⇧ 代表 Shift，⌘ 代表 Command。任何一项都可单独修改、清空或恢复候选值。相同动作经热键、菜单和搜索执行时应得到相同布局。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>动作</th>
+<th>建议组合键</th>
+<th>执行结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="动作">左、右、上、下半屏</td>
+<td data-heading="建议组合键">⌃⌥ 加对应方向键</td>
+<td data-heading="执行结果">贴紧指定一侧，另一方向占满工作区</td>
+</tr>
+<tr>
+<td data-heading="动作">左上、右上、左下、右下</td>
+<td data-heading="建议组合键">⌃⌥1、⌃⌥2、⌃⌥3、⌃⌥4</td>
+<td data-heading="执行结果">四分之一布局，数字按从左到右、从上到下排列</td>
+</tr>
+<tr>
+<td data-heading="动作">首、中、末三分之一</td>
+<td data-heading="建议组合键">⌃⌥D、⌃⌥F、⌃⌥G</td>
+<td data-heading="执行结果">横屏从左向右，竖屏从上往下</td>
+</tr>
+<tr>
+<td data-heading="动作">首、末三分之二</td>
+<td data-heading="建议组合键">⌃⌥E、⌃⌥T</td>
+<td data-heading="执行结果">横屏靠左或右，竖屏靠上或下</td>
+</tr>
+<tr>
+<td data-heading="动作">居中、最大化、还原</td>
+<td data-heading="建议组合键">⌃⌥C、⌃⌥回车、⌃⌥退格</td>
+<td data-heading="执行结果">居中保持尺寸；最大化占满可用区，保留菜单栏与程序坞，不进入独立全屏空间</td>
+</tr>
+<tr>
+<td data-heading="动作">移至上一屏、下一屏</td>
+<td data-heading="建议组合键">⌃⌥⇧←、⌃⌥⇧→</td>
+<td data-heading="执行结果">移至相邻显示器，保留相对布局；单屏时不可用</td>
+</tr>
+<tr>
+<td data-heading="动作">放大、缩小、仅最大化高度</td>
+<td data-heading="建议组合键">初始留空</td>
+<td data-heading="执行结果">建议每次按工作区宽高各 5% 调整，以中心为基准；只改高度时保留宽度与横坐标</td>
+</tr>
+</tbody>
+</table></div>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="WIN-05">
+<td data-heading="编号">WIN-05</td>
+<td data-heading="用户操作">选择布局或预设组合键</td>
+<td data-heading="产品行为与边界">每个动作在菜单中标明当前实际键位，设置页有分区示意。应用预设前逐项预检，冲突项保持旧键或未绑定，成功和失败分别列出。重点提醒 ⌘回车 可能与发送等操作冲突，不将其设为默认</td>
+</tr>
+<tr id="WIN-06">
+<td data-heading="编号">WIN-06</td>
+<td data-heading="用户操作">连续触发同一半屏动作</td>
+<td data-heading="产品行为与边界">建议可选循环，默认关闭。同一窗口在同一屏连续触发同侧命令时，宽度或高度按 1/2 → 2/3 → 1/3 → 1/2 循环，始终贴原侧。换窗口、换命令、手动移动或更换屏幕后重置；长按不连跳</td>
+</tr>
+<tr id="WIN-07">
+<td data-heading="编号">WIN-07</td>
+<td data-heading="用户操作">调整间距与窗口尺寸</td>
+<td data-heading="产品行为与边界">外侧边距和窗口间距分开设置，建议默认均为 0 点。按目标显示器可用区分割，扣除边距与相邻间隙，奇数余量归末段。例如可用宽 1440 点、左右外边距与中缝各 8 点，左右各 708 点。边距过大无法容纳布局时拒绝应用并保留原设置</td>
+</tr>
+<tr id="WIN-08">
+<td data-heading="编号">WIN-08</td>
+<td data-heading="用户操作">还原上一次布局</td>
+<td data-heading="产品行为与边界">每个窗口在本次运行中仅保留最近一次实际改变布局前的屏幕、位置和大小。拖动吸附记录拖动前的矩形。还原成功后清除此记录，不变成来回切换。取消、无变化或完全失败不覆盖记录；手动重新摆放、窗口关闭或插件停用后清理。若应用只接受位置或部分尺寸调整，只要实际矩形已改变就保留操作前矩形供还原，提示受限。还原未完整成功时保留记录供重试。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-38">7.3 拖动吸附</h4>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>触发位置（建议默认）</th>
+<th>预览目标</th>
+<th>判定优先级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="触发位置（建议默认）">屏幕四角</td>
+<td data-heading="预览目标">对应四分之一</td>
+<td data-heading="判定优先级">四角先于边缘</td>
+</tr>
+<tr>
+<td data-heading="触发位置（建议默认）">左右边缘，排除四角</td>
+<td data-heading="预览目标">对应半屏</td>
+<td data-heading="判定优先级">跨屏接缝默认允许直接穿过</td>
+</tr>
+<tr>
+<td data-heading="触发位置（建议默认）">顶部，排除四角</td>
+<td data-heading="预览目标">最大化到当前工作区</td>
+<td data-heading="判定优先级">与原生全屏分开</td>
+</tr>
+<tr>
+<td data-heading="触发位置（建议默认）">底边，排除四角后等分为三段</td>
+<td data-heading="预览目标">首、中、末三分之一</td>
+<td data-heading="判定优先级">可改为下半屏，或关闭整条底边</td>
+</tr>
+</tbody>
+</table></div>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="WIN-09">
+<td data-heading="编号">WIN-09</td>
+<td data-heading="用户操作">拖动窗口进入热区</td>
+<td data-heading="产品行为与边界">仅响应已确认的窗口移动。建议以指针距离屏幕边缘 8 点、角区沿相邻边各延伸 48 点为起始值；进入后出现不抢焦点的半透明布局预览。移动文件、选文字、拖动图钉和拉伸窗口边缘都不触发</td>
+</tr>
+<tr id="WIN-10">
+<td data-heading="编号">WIN-10</td>
+<td data-heading="用户操作">移出、切换热区、松手或取消</td>
+<td data-heading="产品行为与边界">移出即撤预览，换区只显示新目标，松手时仍命中且目标有效才调整一次。Esc 取消本次吸附直至松手，保留用户正常拖动结果。停用、失焦、锁屏、断屏或撤权立即撤销预览</td>
+</tr>
+<tr id="WIN-11">
+<td data-heading="编号">WIN-11</td>
+<td data-heading="用户操作">自定义热区与多屏接缝</td>
+<td data-heading="产品行为与边界">每个角和边可禁用或改为另一布局。建议共享边默认不吸附；开启接缝吸附后需在同侧停留 300 毫秒再预览，越界重新判定目标屏。吸附可选「关闭」「直接拖动」「按住修饰键拖动」，不影响独立热键开关</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-39">7.4 多屏、应用限制与停用</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>用户操作</th>
+<th>产品行为与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr id="WIN-12">
+<td data-heading="编号">WIN-12</td>
+<td data-heading="用户操作">将窗口移至另一显示器</td>
+<td data-heading="产品行为与边界">当前屏按窗口与屏幕相交面积最大者确定，平局取指针所在候选屏。屏幕按系统布局从左向右、同列从上向下循环。按目标可用区换算相对位置与尺寸；已知分区按目标方向重新计算，不跨桌面空间搬运其他窗口</td>
+</tr>
+<tr id="WIN-13">
+<td data-heading="编号">WIN-13</td>
+<td data-heading="用户操作">遇到最小尺寸、固定比例、不同缩放或断屏</td>
+<td data-heading="产品行为与边界">以逻辑点计算，避开程序坞和菜单栏。执行后复核实际矩形，受限时保留可触达标题栏，提示「已达到窗口尺寸限制」或不支持操作，不反复强改。原显示器已断开时，先提示再按用户选择在当前屏可见范围内还原</td>
+</tr>
+<tr id="WIN-14">
+<td data-heading="编号">WIN-14</td>
+<td data-heading="用户操作">暂停吸附、停用插件或同时运行其他工具</td>
+<td data-heading="产品行为与边界">提示同类工具可能重复响应，提供只用菜单或热键的选择，不修改系统或其他应用设置。截图选区、滚动截图和实时采集期间暂停吸附判定且不绘制预览。停用释放窗口热键、拖动监听、悬浮预览和还原记录，不主动改变现有窗口位置</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>范围说明</strong>　首版处理当前单个目标窗口。上下半屏、三分之二等动作即使未绑定热区，也可通过菜单、命令或热键使用。批量平铺所有窗口、保存整套工作区、窗口堆叠切换和跨桌面自动编排留待后续评估。<a href="analysis/11-window-management.md">Rectangle 调研与本机键位</a></p>
+<h3 id="section-40">8. 跨插件流程、权限与数据</h3>
+<p><strong>例子</strong>　同一张图先做外接识字，再做外接翻译。识字服务只收到当时确认的合成图。用户选两行、更正一处编号后，翻译服务只收到修订后的两行。若第二步取消，第一步的结果仍可复制。两次请求不能共用一次授权。</p>
+<h4 id="section-41">8.1 内容交接</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>场景</th>
+<th>唯一可用输入与结果</th>
+</tr>
+</thead>
+<tbody>
+<tr id="XFR-01">
+<td data-heading="编号">XFR-01</td>
+<td data-heading="场景">截图、导入图片或从历史选图 → 编辑 → 复制、贴图、识字</td>
+<td data-heading="唯一可用输入与结果">下游只接收当前已裁剪及合成的版本。交接不自动覆盖系统剪贴板。只有明确复制才写入；旧的独立文件、贴图和历史不会被追溯修改</td>
+</tr>
+<tr id="XFR-02">
+<td data-heading="编号">XFR-02</td>
+<td data-heading="场景">识字或听写 → 校对 → 翻译 → 双语贴图</td>
+<td data-heading="唯一可用输入与结果">识字或转写失败时不调用翻译。选择与校对优先于原始结果。不选择翻译仍能复制；未启用图钉仍可查看双语结果</td>
+</tr>
+<tr id="XFR-03">
+<td data-heading="编号">XFR-03</td>
+<td data-heading="场景">已标注的静态选区 → 实时预览</td>
+<td data-heading="唯一可用输入与结果">屏幕位置与图片分开。只复用仍有效的屏幕位置，明确显示「录制画面不含刚才的遮挡」。取消回到原画布，目标失效要求重选</td>
+</tr>
+<tr id="XFR-04">
+<td data-heading="编号">XFR-04</td>
+<td data-heading="场景">已保存视频 → GIF</td>
+<td data-heading="唯一可用输入与结果">导入时选择不超过 30 秒的片段后进行转换；停用视频组件不妨碍从文件导入。取消动图导出不删除原视频</td>
+</tr>
+<tr id="XFR-05">
+<td data-heading="编号">XFR-05</td>
+<td data-heading="场景">源窗口关闭、内容变化或插件停用</td>
+<td data-heading="唯一可用输入与结果">完成交接的独立副本保持可用；仍跟随原画布的识别、译文、确认预览在源版本变化后即失效。旧请求即使成功返回也不得改写新内容。同一合成版本可由多个接收者持有。各自释放引用，最后一个接收者退出后才清理该版本的暂存。</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-42">8.2 操作需要的权限</h4>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>首次触发</th>
+<th>何时访问</th>
+<th>拒绝、撤销或资源不足时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="首次触发">操作窗口或启用吸附</td>
+<td data-heading="何时访问">仅在用户明确使用时检查辅助功能权限，不为此申请录屏权限</td>
+<td data-heading="拒绝、撤销或资源不足时">禁用实际排窗和监听，仍能查看布局和配置，无需停用其他插件</td>
+</tr>
+<tr>
+<td data-heading="首次触发">指定文件目录</td>
+<td data-heading="何时访问">用户选择目录并确认范围后访问；启用文件组件本身不扫描全盘</td>
+<td data-heading="拒绝、撤销或资源不足时">隐藏不可访问结果，允许改选目录。应用和命令搜索继续工作</td>
+</tr>
+<tr>
+<td data-heading="首次触发">读取剪贴板</td>
+<td data-heading="何时访问">主动取材一次，或用户开启历史后按变化取样</td>
+<td data-heading="拒绝、撤销或资源不足时">停止失败读取，提供手动输入或选文件；历史拒绝时不循环请求</td>
+</tr>
+<tr>
+<td data-heading="首次触发">框选截图、识字、滚动截图、录屏、直接录 GIF</td>
+<td data-heading="何时访问">真正采集前检查屏幕权限；系统音另按实际音源检查</td>
+<td data-heading="拒绝、撤销或资源不足时">不切换目标。可使用已有图片、已有视频或无系统音模式；改变音源需明确确认</td>
+</tr>
+<tr>
+<td data-heading="首次触发">语音输入、带麦录屏</td>
+<td data-heading="何时访问">使用麦克风前检查；只有设备端听写另检查系统语音识别资格</td>
+<td data-heading="拒绝、撤销或资源不足时">不录空白声音冒充成功。可键入文字或主动选择无麦录制</td>
+</tr>
+<tr>
+<td data-heading="首次触发">将听写结果插到其他应用</td>
+<td data-heading="何时访问">用户开启插入并实际使用时复核辅助功能、事件投递与目标身份</td>
+<td data-heading="拒绝、撤销或资源不足时">保留校对文本和复制入口，不更改系统授权、不自动粘贴</td>
+</tr>
+<tr>
+<td data-heading="首次触发">外接服务、系统语言包</td>
+<td data-heading="何时访问">外接业务请求先确认目的地及输入，获取列表由用户主动触发；系统资源下载由用户决定</td>
+<td data-heading="拒绝、撤销或资源不足时">取消保留原文，受限时不切换另一家。仅设备端模式不自动下载缺失资源</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-43">8.3 同时运行、中断与退出</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>已有任务 → 新动作</th>
+<th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr id="SES-01">
+<td data-heading="编号">SES-01</td>
+<td data-heading="已有任务 → 新动作">长截图、视频或直接录 GIF → 再次请求实时采集</td>
+<td data-heading="处理方式">一次仅有一个实时会话，包含暂停阶段。相同命令显示原控制条，其他模式提示冲突。建议默认实时会话期间也暂缓新的静态屏幕采集，已取得的图片仍可处理</td>
+</tr>
+<tr id="SES-02">
+<td data-heading="编号">SES-02</td>
+<td data-heading="已有任务 → 新动作">带麦视频与语音听写互相争用</td>
+<td data-heading="处理方式">后发动作不抢占。暂停录屏不收音但仍保留麦克风使用权。仅系统音或无声录屏不占用麦克风，结束采集后释放占用，失败也须释放</td>
+</tr>
+<tr id="SES-03">
+<td data-heading="编号">SES-03</td>
+<td data-heading="已有任务 → 新动作">锁屏、休眠、权限被撤销或设备移除</td>
+<td data-heading="处理方式">受影响的采集停止，不改用另一个目标。语音不自动提交，录制保留可用片段。锁屏时暂停历史，解除锁定后重设基线，不恢复用户主动暂停的记录</td>
+</tr>
+<tr id="SES-04">
+<td data-heading="编号">SES-04</td>
+<td data-heading="已有任务 → 新动作">关闭窗口、退出应用或停用插件</td>
+<td data-heading="处理方式">收起普通面板结束对应查询。关闭设置不结束录制。退出时逐项处理未保存结果，取消退出不能丢弃尚未处理的内容；已确认完成的操作不重复执行</td>
+</tr>
+<tr id="SES-05">
+<td data-heading="编号">SES-05</td>
+<td data-heading="已有任务 → 新动作">写盘失败、同名文件、取消导出或下次恢复</td>
+<td data-heading="处理方式">写入前检查目标，重名需确认。只在文件可用后显示成功，失败提供另存，取消清理本次半成品。异常恢复只展示确实存在的片段及可恢复范围，绝不自动续录</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-44">8.4 保存什么、何时删除</h4>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>数据</th>
+<th>保存范围</th>
+<th>清除与例外</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="数据">插件偏好、热键、应用别名</td>
+<td data-heading="保存范围">本机，按插件隔离版本</td>
+<td data-heading="清除与例外">重置热键不改历史。配置迁移失败保留旧数据，不影响其他项</td>
+</tr>
+<tr>
+<td data-heading="数据">窗口布局</td>
+<td data-heading="保存范围">保存热键、间距、热区和排除偏好；只在内存保留每个受控窗口的一次还原记录</td>
+<td data-heading="清除与例外">不保存窗口标题、内容或截图，关闭窗口、退出或停用后清理记录</td>
+</tr>
+<tr>
+<td data-heading="数据">目录索引</td>
+<td data-heading="保存范围">授权范围、卷标识、名称、父子关系及必要时间、大小、类型与更新进度</td>
+<td data-heading="清除与例外">不保存正文。移除范围时删除独有记录；全量清除需说明重建成本</td>
+</tr>
+<tr>
+<td data-heading="数据">剪贴板历史</td>
+<td data-heading="保存范围">本机 SQLite 元数据与文本，私有目录内的图片和缩略图，文件仅存引用</td>
+<td data-heading="清除与例外">按 HIS-07、HIS-08 淘汰。停用后由宿主在启动与维护时清理到期项，不为此保留后台采样器</td>
+</tr>
+<tr>
+<td data-heading="数据">原图、撤销记录、贴图、识别与翻译</td>
+<td data-heading="保存范围">会话内。每个接收者持有自己的内容引用</td>
+<td data-heading="清除与例外">关闭最后一个持有者后释放。跨插件只传当前合成结果；明确复制或另存后的版本由用户管理</td>
+</tr>
+<tr>
+<td data-heading="数据">短句音频、临时转写</td>
+<td data-heading="保存范围">仅本次输入的内存缓冲</td>
+<td data-heading="清除与例外">按 MIC-03、MIC-04 释放，不写语音历史。转写成功后只留可校对文本</td>
+</tr>
+<tr>
+<td data-heading="数据">长图分块与录制暂存</td>
+<td data-heading="保存范围">本机临时区域，限制在途帧和并发编码，超过可用空间时停止增长</td>
+<td data-heading="清除与例外">完成保存或明确放弃后清理；崩溃中断的视频只提供恢复或删除。不得清理用户已保存的成品</td>
+</tr>
+<tr>
+<td data-heading="数据">凭据、服务清单、诊断</td>
+<td data-heading="保存范围">凭据按服务存钥匙串，偏好仅引用。诊断只记录状态、时长、计数与错误类别</td>
+<td data-heading="清除与例外">删除配置清掉专属凭据、能力验证和缓存。日志不含原文、译文、图片、录音、完整 URL、文件路径、请求体或密钥</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-45">8.5 面向用户的失败提示</h4>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>情况</th>
+<th>建议文案</th>
+<th>用户可选动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="情况">系统正文不可用</td>
+<td data-heading="建议文案">「文件名仍可搜索。当前无法查询正文。」</td>
+<td data-heading="用户可选动作">查看范围、继续按名称查找</td>
+</tr>
+<tr>
+<td data-heading="情况">历史空间被收藏占满</td>
+<td data-heading="建议文案">「这次复制已完成，历史没有新增记录。」</td>
+<td data-heading="用户可选动作">管理收藏、关闭提示</td>
+</tr>
+<tr>
+<td data-heading="情况">选区接缝不可靠</td>
+<td data-heading="建议文案">「滚动过快，已保留上一次拼接。」</td>
+<td data-heading="用户可选动作">撤回末段、慢速重试、保存现有部分</td>
+</tr>
+<tr>
+<td data-heading="情况">外接请求超时</td>
+<td data-heading="建议文案">「未收到完整结果。服务可能已处理这次请求。」</td>
+<td data-heading="用户可选动作">保留已收内容、重新确认后重试</td>
+</tr>
+<tr>
+<td data-heading="情况">听写焦点变化</td>
+<td data-heading="建议文案">「输入位置已改变，文字还在这里。」</td>
+<td data-heading="用户可选动作">复制、返回校对</td>
+</tr>
+<tr>
+<td data-heading="情况">无法保存录制</td>
+<td data-heading="建议文案">「录制已停止，临时片段尚未导出。」</td>
+<td data-heading="用户可选动作">更换位置、重试、明确放弃</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="section-46">9. 接口、性能与可用性</h3>
+<h4 id="section-47">9.1 宿主与插件约定</h4>
+<p>首版插件随应用发布，每个组件是独立的 Swift 构建目标。应用装配层登记组件，组件只依赖公共契约、所需系统服务和本插件的公共部分，不直接导入其他组件。组件开关控制入口和活动资源，不承诺卸载已映射的代码页、缩小安装包或隔离同进程崩溃。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>输入与输出</th>
+<th>不变量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="接口">插件清单</td>
+<td data-heading="输入与输出">ID、版本、默认开关、动作及关键词、输入输出类型、权限用途、设置版本 → 可用动作描述</td>
+<td data-heading="不变量">启动只注册描述。登记前整批校验，冲突按 MOD-04 处理，拒绝不兼容版本并说明原因。内置插件不能直接导入其他插件</td>
+</tr>
+<tr>
+<td data-heading="接口">命令与搜索</td>
+<td data-heading="输入与输出">命令 ID 或查询、范围、请求编号 → 稳定结果 ID、标题、来源、默认及附加动作</td>
+<td data-heading="不变量">精确别名和全名优先，再按前缀、拼音首字母、包含、正文排序。分批结果不抢选中项，旧请求不回写</td>
+</tr>
+<tr>
+<td data-heading="接口">内容交接</td>
+<td data-heading="输入与输出">空、文本、文件引用、图像引用、识别行、视频引用 → 受支持动作及结果</td>
+<td data-heading="不变量">携带请求编号、插件启用代次和内容版本。接收方独立持有只读引用，最后释放时清理临时资源</td>
+</tr>
+<tr>
+<td data-heading="接口">基础服务</td>
+<td data-heading="输入与输出">选区、屏幕采集、显式剪贴板读写、文件访问、权限状态、存储 → 可取消会话或明确错误</td>
+<td data-heading="不变量">所有业务插件关闭后仍能进入设置。服务仅在有调用时工作。历史监听独立于显式读写</td>
+</tr>
+<tr>
+<td data-heading="接口">翻译</td>
+<td data-heading="输入与输出">文字、源与目标语言、引擎、确认过的配置 → 增量文本或终态</td>
+<td data-heading="不变量">同时只调用选定引擎。截图翻译要求 OCR 和任一引擎。服务、输入、指令或模型变化使上次确认失效</td>
+</tr>
+<tr>
+<td data-heading="接口">停用</td>
+<td data-heading="输入与输出">插件 ID → 已停用、取消停用或需要处理的错误</td>
+<td data-heading="不变量">先解决未保存内容，保存失败或取消则保持可用。确认后拒绝新调用，撤销动态入口、取消任务、丢弃迟到结果、释放资源</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="section-48">9.2 怎样验收轻量与易用</h4>
+<p>以下为建议目标，尚无产品实测。采用 M1、8 GB、macOS 15、arm64 Release，固定显示器与供电。默认配置完成引导后，独立启动三轮，分开记录默认、全部关闭、仅搜索、建立独立索引、开启历史、采集与外接服务。不能用全关数据代替默认数据。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>建议目标</th>
+<th>可复现测法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="项目">安装体积</td>
+<td data-heading="建议目标">≤ 35 MiB</td>
+<td data-heading="可复现测法">统计单架构签名后 .app 内文件逻辑字节，单列运行后缓存及外部模型</td>
+</tr>
+<tr>
+<td data-heading="项目">常驻内存</td>
+<td data-heading="建议目标">中位数 ≤ 80 MiB</td>
+<td data-heading="可复现测法">稳定两分钟后每秒合计应用进程树的 physical footprint，连续十分钟取中位数。外部推理服务单列</td>
+</tr>
+<tr>
+<td data-heading="项目">空闲 CPU</td>
+<td data-heading="建议目标">单核平均 ≤ 0.5%</td>
+<td data-heading="可复现测法">同一窗口累计进程树 CPU 时间不超过 3 个单核秒。单列初扫、历史采样与编码</td>
+</tr>
+<tr>
+<td data-heading="项目">面板唤起</td>
+<td data-heading="建议目标">P95 ≤ 120 ms</td>
+<td data-heading="可复现测法">预热后重复 100 次，从热键发出到搜索框首帧可见且可输入；超时单列</td>
+</tr>
+<tr>
+<td data-heading="项目">文件名称检索</td>
+<td data-heading="建议目标">10 万项暖查询 P95 ≤ 100 ms，普通改名 2 秒内可见</td>
+<td data-heading="可复现测法">作为专项试验目标，另测 1 万及 100 万项，记录查全性、扫描时长、磁盘与内存。先区分实际索引范围再比较</td>
+</tr>
+<tr>
+<td data-heading="项目">资源回收</td>
+<td data-heading="建议目标">活动任务、采集会话及无主临时文件回到基线</td>
+<td data-heading="可复现测法">同一重任务连续执行五轮，每轮结束检查状态，120 秒后记录内存，核对有无持续增长</td>
+</tr>
+<tr>
+<td data-heading="项目">易用性</td>
+<td data-heading="建议目标">建议每项至少 4/5 人独立完成，隐私误发为零</td>
+<td data-heading="可复现测法">预配权限后每项限 90 秒。依次测定位文件、旧图标注、截图翻译置顶、长图、视频与 GIF、停用历史。首次授权另记</td>
+</tr>
+</tbody>
+</table></div>
+<p>原始测试环境、失败样本和未测项必须可追溯。设备差异或缺少计数器时记录限制，不把代理指标当作达标证据。<a href="analysis/06-benchmarks.md">查看分组与测量方法</a>。</p>
+<h4 id="lifecycle">9.3 插件依赖与后台活动</h4>
+<p><strong>同一张图片被贴图和识字使用时</strong>，关闭截图只释放截图自己的引用。取消识字后贴图仍可复制，最后关闭贴图才释放这份图片。设置页可看到当前哪项功能还在使用资源。</p>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>维护规则</th>
+<th>可观察结果</th>
+</tr>
+</thead>
+<tbody>
+<tr id="MOD-01">
+<td data-heading="编号">MOD-01</td>
+<td data-heading="维护规则">清单与执行分开</td>
+<td data-heading="可观察结果">每项声明稳定 ID、动作、支持的输入和输出、必需的系统服务、可选搭配、权限理由、后台活动、数据归属与配置版本。展示设置和查找命令只读描述；业务实例延迟至首次调用或已确认的后台工作恢复时创建。未启用插件无执行实例、监听、常驻数据库连接或网络请求。宿主维护到期记录时仅按第 8.4 节短暂访问存储</td>
+</tr>
+<tr id="MOD-02">
+<td data-heading="编号">MOD-02</td>
+<td data-heading="维护规则">可用性由当前能力决定</td>
+<td data-heading="可观察结果">文件来源、OCR 引擎、翻译服务和转写服务各自登记支持的能力。命令、菜单、工具栏和热键共用同一判断。必需条件缺失则不执行；可选能力缺失只移除相关动作。缺少某一服务、凭据或设备不影响其他已配置服务</td>
+</tr>
+<tr id="MOD-03">
+<td data-heading="编号">MOD-03</td>
+<td data-heading="维护规则">资源按使用者管理</td>
+<td data-heading="可观察结果">记录任务归属、共享持有数、启用代次与内容版本。停止时先拒绝新调用，再取消当前工作并核对清理结果。未释放的资源显示「正在停止」或「释放失败」，提供重试，禁止用新实例掩盖旧实例。配置页刷新不能反复启动插件</td>
+</tr>
+<tr id="MOD-04">
+<td data-heading="编号">MOD-04</td>
+<td data-heading="维护规则">更新、冲突与恢复</td>
+<td data-heading="可观察结果">发布前发现重复模块或命令 ID 即阻止交付。运行中模块 ID 冲突则隔离同名双方，动作 ID 冲突只隔离所有同名动作并提示来源，不覆盖原配置、数据或热键，交换登记顺序结果一致。单插件升级失败保留旧版本数据，允许仅重置该插件偏好，清除内容仍需单独确认</td>
+</tr>
+<tr id="MOD-05">
+<td data-heading="编号">MOD-05</td>
+<td data-heading="维护规则">独立交付与回退</td>
+<td data-heading="可观察结果">公共能力由宿主或共享库提供。语音和视频仅通过麦克风协调服务互斥；翻译面板与具体引擎解耦；不同厂商适配器互不导入。新增或移除一个适配器时，其他模块无需修改业务逻辑，也不要求开启另一家服务</td>
+</tr>
+<tr id="MOD-06">
+<td data-heading="编号">MOD-06</td>
+<td data-heading="维护规则">按功能划分代码</td>
+<td data-heading="可观察结果">每个插件一个目录，每个组件一个构建目标。同一插件内共用的代码放在该插件的公共部分，如双语面板和翻译厂商协议；两个以上插件都用的能力放在底座。跨插件只经公共契约交接内容。移除任一组件的构建目标后，其余组件无须改代码即可构建并通过测试</td>
+</tr>
+</tbody>
+</table></div>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>运行方式</th>
+<th>允许发生的工作</th>
+<th>何时停止</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="运行方式">默认待命</td>
+<td data-heading="允许发生的工作">菜单与已绑定热键。应用目录在按需查询时更新，图标与预览只加载可见候选</td>
+<td data-heading="何时停止">面板关闭取消查询，过期结果不写回；设备端模型不预热</td>
+</tr>
+<tr>
+<td data-heading="运行方式">用户另行开启的持续活动</td>
+<td data-heading="允许发生的工作">历史检查变化计数、已确认目录监听变化、已开启的拖动吸附。设置分别显示用途、当前状态和暂停或停止入口</td>
+<td data-heading="何时停止">关闭对应能力即释放；仅开窗口菜单或按键无拖动监听；未变更剪贴板不解码</td>
+</tr>
+<tr>
+<td data-heading="运行方式">有内容的会话</td>
+<td data-heading="允许发生的工作">贴图、未保存画布、未完成导出与恢复片段</td>
+<td data-heading="何时停止">持有内容不代表可以持续采集。隐藏与暂停遵循原规则，关闭最后引用或明确放弃后清理</td>
+</tr>
+<tr>
+<td data-heading="运行方式">主动调用的重任务</td>
+<td data-heading="允许发生的工作">识别、翻译、录音、录制、拼接和转码</td>
+<td data-heading="何时停止">完成、取消、权限丢失或停用时按任务释放；不终止用户另行启动的本机模型服务</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="budget">9.4 资源上限、退让与可见性</h4>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>触发条件</th>
+<th>产品行为与验收</th>
+</tr>
+</thead>
+<tbody>
+<tr id="LIT-01">
+<td data-heading="编号">LIT-01</td>
+<td data-heading="触发条件">查看「正在运行」与「占用空间」</td>
+<td data-heading="产品行为与验收">插件中心按需展示活动类别、归属、原因、可用控制、索引及缓存大小。共享文件只计一次。区分可再生成缓存、用户保留内容与待恢复片段，不虚报同进程插件的独立内存。关闭详情后停止诊断采样</td>
+</tr>
+<tr id="LIT-02">
+<td data-heading="编号">LIT-02</td>
+<td data-heading="触发条件">重负载中继续前台操作</td>
+<td data-heading="产品行为与验收">用户输入、停止采集与音画写入优先。初扫、重建、批量缩略图在录制或资源紧张时暂停派发新批次，说明暂停原因。条件解除仅恢复系统暂缓的工作，不能恢复手动暂停、已停用或已撤权任务；不为检测状态新增轮询</td>
+</tr>
+<tr id="LIT-03">
+<td data-heading="编号">LIT-03</td>
+<td data-heading="触发条件">解码、编码或拼接速度跟不上</td>
+<td data-heading="产品行为与验收">建议视频等待编码的帧最多 3 张且不超过 96 MiB，GIF 转码一次 1 项，长图和 OCR 各自最多 2 个处理中分块且各自合计不超过 64 MiB。按解码后实际字节计，先触及的限制优先。单帧或单块超限则尝试分块，仍无法处理时提示缩小范围，禁止静默降低导出分辨率。持续过载先丢弃过时预览或视频帧并保留时间戳，不能丢弃已确认长图行或静默漏音；无法继续时提示并保留有效部分</td>
+</tr>
+<tr id="LIT-04">
+<td data-heading="编号">LIT-04</td>
+<td data-heading="触发条件">内存或磁盘紧张</td>
+<td data-heading="产品行为与验收">优先丢弃不可见预览、过期查询和可重建缓存。用户主动清理前展示预计释放量。自动回收仅限无持有者的可重建缓存。不得丢弃未保存画布、活动导出、收藏、可恢复片段和用户文件。空间仍不足时停止相应写入并提供另存或重试</td>
+</tr>
+<tr id="LIT-05">
+<td data-heading="编号">LIT-05</td>
+<td data-heading="触发条件">版本或插件变更</td>
+<td data-heading="产品行为与验收">使用相同设备、数据集与构建方式对比改动前后安装包、首开时间、空闲 CPU、唤醒次数、内存及暖唤起。记录每项增量来源，默认配置不得以关闭新增项代替测量。只开单项时核验其余 14 个组件无执行实例和后台任务</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>建议判定方法</strong>　默认配置逐轮核对第 9.2 节的体积、内存、CPU 与唤起预算，三轮均通过才达标。每轮 100 次暖唤起按耗时升序取第 95 项，超过 2 秒未就绪的尝试记超时并判该轮失败，不删样重算。除默认配置外，各档单独报告，外部模型和系统共享服务不混入宿主数值。重任务完成后 120 秒内，相关活动任务、独占监听和无主临时文件应回到任务前基线；已保留的用户内容另计。</p>
+<p><strong>轻量的边界</strong>　开关减少运行时工作，包体积仍按全部内置模块统计。先使用系统能力和按需外接服务；新增运行库需附体积和空闲成本对照。若实测显示单个编码或推理任务造成持续占用，再单独评估进程隔离。本轮不为每个插件常驻一个进程。</p>
+<h4 id="controls">9.5 外围控制与可复用能力</h4>
+<p><strong>把「窗口靠左」从快捷键改成菜单操作。</strong> 用户在「设置 → 快捷键与入口」清除绑定，菜单、搜索和拖动吸附仍可执行同一个 <code>windows.leftHalf</code> 动作。按键和菜单需要当前窗口，拖动松手使用已经确认的那一扇窗口。若目标已被关闭，命令结束，不改动刚好获得焦点的其他窗口。更改按键无需改窗口布局、申请新的监听权限或重启应用。</p>
+<p>图中沿箭头看一次触发如何完成。只有发起、暂停、取消、停止等控制操作经过公共入口。绘画点、音频样本和录屏帧由持有会话的模块直接处理。</p>
+<div class="route"><div class="starts"><span>全局键、面板按键</span><span>菜单、搜索、工具栏</span><span>系统服务、拖入</span><span>吸附松手</span></div><div class="phase">入口适配器 · 识别意图与目标</div><div class="phase core">宿主命令中心 · 检查条件，创建或定位会话</div><div class="phase">插件执行动作，按需使用共享服务</div><div class="fork"><span>本机处理<br/>例如分屏或绘画</span><span>外接处理<br/>确认目的地与内容后调用适配器</span></div><div class="phase">结果、失败或取消 · 返回界面并释放资源</div></div>
+<div class="grid"><table class="rules brief">
+<thead>
+<tr>
+<th>编号</th>
+<th>控制边界</th>
+<th>必须满足的行为</th>
+</tr>
+</thead>
+<tbody>
+<tr id="CTL-01">
+<td data-heading="编号">CTL-01</td>
+<td data-heading="控制边界">插件声明，宿主登记</td>
+<td data-heading="必须满足的行为">每个动作有稳定 ID、归属插件、中文名与别名、接受的输入与结果、允许入口、作用域、触发方式、必需能力、并发规则和副作用。插件只能建议默认键位，不得自行注册全局键、另存绑定或管理其他插件开关。改名与本地化不改变 ID</td>
+</tr>
+<tr id="CTL-02">
+<td data-heading="编号">CTL-02</td>
+<td data-heading="控制边界">一处管理入口</td>
+<td data-heading="必须满足的行为">设置可按名称、插件或按键查找，可编辑项和仅供查看的固定按键分列。每行显示绑定、作用范围、可用入口、冲突与失效原因，支持改绑、清除、还原单项和按插件恢复默认。批量修改先预览再确认，逐项列出成功和冲突，失败项留原值。插件详情直达同一设置，菜单提示实时更新，无须重启</td>
+</tr>
+<tr id="CTL-03">
+<td data-heading="编号">CTL-03</td>
+<td data-heading="控制边界">分离全局键、局部键和按住操作</td>
+<td data-heading="必须满足的行为">区分系统级快捷键、当前面板按键及会话控制。输入法选字和文字编辑先处理本地键，录入新组合时不得执行已有业务。固定的局部按键在对应场景优先，不允许全局绑定覆盖系统保留键或单独的常规文字键。一次事件只由一个入口消费。按住听写从按下到松开绑定同一会话，切换焦点不丢失停止动作。使用中改绑、停用、锁屏或丢失按键状态时先安全结束本次收音，禁止自动提交</td>
+</tr>
+<tr id="CTL-04">
+<td data-heading="编号">CTL-04</td>
+<td data-heading="控制边界">统一判断，再次核对</td>
+<td data-heading="必须满足的行为">所有可见入口查询同一动作目录。先判断插件、输入类型、允许入口、当前会话和资源占用，再按需请求权限。执行前重新核对目标身份、当前权限、内容版本及启用代次。失效时给出原因和可行动选项，不能改用最近一次内容、其他目标或相邻服务</td>
+</tr>
+<tr id="CTL-05">
+<td data-heading="编号">CTL-05</td>
+<td data-heading="控制边界">控制与任务分离</td>
+<td data-heading="必须满足的行为">一次触发产生一个调用编号。相同调用重复到达只能执行一次，独立的新按键按各动作规则处理。一次性动作返回结果；持续动作返回会话编号，菜单、热键、控制条均可用它定位同一任务。暂停、继续、停止或取消须匹配会话及所属动作，旧停止请求不能结束新会话。停止和取消优先于新工作，不依赖启动入口仍存在</td>
+</tr>
+<tr id="CTL-06">
+<td data-heading="编号">CTL-06</td>
+<td data-heading="控制边界">共享服务按需提供</td>
+<td data-heading="必须满足的行为">选区、屏幕流、麦克风占用、主动读写剪贴板、目标窗口、文件授权、偏好存储、任务取消和资源限额按能力分别提供。每个插件只接收声明所需的接口，允许在测试中单独替换。业务插件不得直接调用其他插件实现。热键监听、共用授权和服务连接不重复创建，最后一个使用者退出后释放相应资源</td>
+</tr>
+<tr id="CTL-07">
+<td data-heading="编号">CTL-07</td>
+<td data-heading="控制边界">外接请求只走一个出口</td>
+<td data-heading="必须满足的行为">OCR、翻译、听写与模型列表共用端点校验、凭据引用、仅设备端限制、取消、超时、日志脱敏与错误分类。厂商适配器只处理能力、字段、语言、格式、鉴权签名和响应差异。业务请求由公共出口对照最终输入与目的地消费单次确认，获取列表和测试分别遵循 SVC-03、SVC-04。适配器不得自行联网、重试、改目的地或把正文交给日志</td>
+</tr>
+<tr id="CTL-08">
+<td data-heading="编号">CTL-08</td>
+<td data-heading="控制边界">新的外部入口只接入已允许动作</td>
+<td data-heading="必须满足的行为">首版覆盖系统选词服务和主动拖入。外部入口只交付本次显式选择，不会把字符串解释为命令名或已授权文件路径，不接受按键注入或外部传来的授权标记。系统选词只能进入文字处理，拖入只列兼容动作。不得借此直接读历史、启动录音、发网、插入文字或静默写盘。将来接入 macOS 快捷指令只需新增入口适配与明确允许的动作，首版不开放通用远程控制</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>设置示例</strong>　用户按「分屏」查找动作，能区分「没有绑定」与「插件未启用」。同一动作改键后所有入口展示新提示。点插件详情里的快捷键也会定位到这里。</p>
+<pre><code class="language-text">设置 / 快捷键与入口      查找动作、插件或组合键
+动作                    作用范围     当前绑定      状态与可用入口
+窗口靠左                 全局         未绑定        菜单、搜索、拖动吸附
+本机框选取字并复制        全局         未绑定        菜单、搜索
+按住说话                 全局         未绑定        听写已关闭 · 前往启用
+复制并结束               截图选区     回车          仅当前选区 · 固定
+</code></pre>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>交接对象</th>
+<th>传递什么</th>
+<th>不允许发生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="交接对象">动作描述</td>
+<td data-heading="传递什么">稳定 ID、版本、支持范围、输入输出与约束。按键偏好由宿主按动作 ID 和作用域单独保存。旧 ID 只有显式声明可兼容时才迁移，否则保留失效记录供用户清理</td>
+<td data-heading="不允许发生什么">仅查看列表就实例化业务、读取剪贴板或探测网络</td>
+</tr>
+<tr>
+<td data-heading="交接对象">单次调用</td>
+<td data-heading="传递什么">宿主生成调用编号、来源、动作、触发阶段、目标引用、内容版本及会话引用。入口只传最少字段</td>
+<td data-heading="不允许发生什么">外部自行指定任意权限或会话。输入、文件名、图像、语音与密钥写入绑定配置或诊断</td>
+</tr>
+<tr>
+<td data-heading="交接对象">处理结果</td>
+<td data-heading="传递什么">成功、需配置、需授权、占用、取消、失败。长任务额外返回进度与一个终态，发起端按当前状态展示</td>
+<td data-heading="不允许发生什么">取消后迟到结果更改内容。菜单关闭导致正在录制的任务丢失，或重复结束导致重复导出</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>抽象范围</strong>　入口负责把操作变成意图，宿主负责是否可执行及资源协调，业务规则留在对应插件。例如热区距离由窗口插件判断，OCR 置信度由识字插件判断。只在多处复用、需要统一权限或系统独占时抽出共享接口。首版沿用进程内按需调用，不引入通用脚本解释器、后台事件轮询或远程命令服务器。</p>
+<p><strong>新增动作怎样接入</strong>　先声明动作、可用入口、所需服务和默认键位建议，再提供处理与取消逻辑。宿主自动生成可用的搜索项、菜单项和绑定设置。首次集成需验证无绑定、冲突、停用、权限丢失和取消五种情形。若复用现有入口与能力，不需要扩展公共接口或修改其他插件。</p>
+<h2 id="section-52">已拍板决策</h2>
+<p>第 1、15 项及第 2 项的按功能划分是用户明确要求。其他标注「默认，可改」的项随 2026-12-22 定稿生效，实现时不得自行推翻，要改由用户决定。</p>
+<div class="grid"><table class="numbered">
+<thead>
+<tr>
+<th>#</th>
+<th>决策</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="#">1</td>
+<td data-heading="决策">用户明确要求原生、轻量、易用，优先支持按功能启用和维护</td>
+<td data-heading="理由">让只需几项功能的人可控制后台开销</td>
+</tr>
+<tr>
+<td data-heading="#">2</td>
+<td data-heading="决策">用户明确要求按功能划分插件与组件。具体分为 8 个插件、15 个可开关组件（默认，可改），先随应用发布，宿主统一注册</td>
+<td data-heading="理由">首层只看 8 项，常用配置一眼看完；组件仍能独立测试和开关，减少运行时与签名维护</td>
+</tr>
+<tr>
+<td data-heading="#">3</td>
+<td data-heading="决策">默认，可改。macOS 15 起，先验证 Apple 芯片，按独立签名分发评估</td>
+<td data-heading="理由">系统翻译、屏幕与麦克风能力可以采用同一代 API；发行渠道会影响文件访问范围</td>
+</tr>
+<tr>
+<td data-heading="#">4</td>
+<td data-heading="决策">默认，可改。应用轻量目录加 Spotlight 文件检索，另为明确选择的目录补充独立名称索引</td>
+<td data-heading="理由">避免重复全盘扫描、权限要求和常驻索引负担</td>
+</tr>
+<tr>
+<td data-heading="#">5</td>
+<td data-heading="决策">默认，可改。历史和模型默认关，按第 5、8 节保留与确认</td>
+<td data-heading="理由">减少意外存储、外发和费用</td>
+</tr>
+<tr>
+<td data-heading="#">6</td>
+<td data-heading="决策">默认，可改。视频 H.264、30 fps，音源初始关闭；GIF 默认 10 fps、长边上限 960 像素、最长 30 秒</td>
+<td data-heading="理由">先验证兼容性和峰值占用，避免动图无限缓存</td>
+</tr>
+<tr>
+<td data-heading="#">7</td>
+<td data-heading="决策">默认，可改。先手动纵向滚动，单屏单选区，实时采集互斥</td>
+<td data-heading="理由">先解决漏行、重行、误录和异常恢复</td>
+</tr>
+<tr>
+<td data-heading="#">8</td>
+<td data-heading="决策">默认，可改。首批以 DeepL 和有道验证专用翻译接口，仅按需获取模型列表</td>
+<td data-heading="理由">用两套不同配置验证服务切换，避免把下载与常驻推理成本加给所有用户</td>
+</tr>
+<tr>
+<td data-heading="#">9</td>
+<td data-heading="决策">默认，可改。语音最长 45 秒，默认确认复制；外接音频在停止后逐次确认</td>
+<td data-heading="理由">限制在途音频，保留用户校正错误与阻止误发的机会</td>
+</tr>
+<tr>
+<td data-heading="#">10</td>
+<td data-heading="决策">默认，可改。区域截图和搜索预设两个候选热键，其余用户自选。活动实时会话期间不新开静态采集</td>
+<td data-heading="理由">减少系统冲突，降低重复采集与误录风险</td>
+</tr>
+<tr>
+<td data-heading="#">11</td>
+<td data-heading="决策">默认，可改。窗口管理独立开关，默认关闭；拖动和按键分开选择，实际启用前核对冲突</td>
+<td data-heading="理由">已有 Rectangle 或系统平铺的用户可分项迁移，不影响其他工具</td>
+</tr>
+<tr>
+<td data-heading="#">12</td>
+<td data-heading="决策">默认，可改。首次设置保留推荐组合，也提供只用搜索、截图与标注和自选。常用动作最多 4 个。登录启动关闭</td>
+<td data-heading="理由">让单用途用户免去逐项关闭，同一功能只有一处长期偏好</td>
+</tr>
+<tr>
+<td data-heading="#">13</td>
+<td data-heading="决策">默认，可改。只在显式选择「本机框选取字并复制」后才允许识别结果免校对复制，首轮置信度门槛 0.9</td>
+<td data-heading="理由">降低高频取字步骤。用中英混排、代码和多栏样本校准，宁可退回校对也不猜顺序或外发</td>
+</tr>
+<tr>
+<td data-heading="#">14</td>
+<td data-heading="决策">默认，可改。持续活动单独显示。重任务按第 9.4 节限制，前台输入、停止和实时录制优先</td>
+<td data-heading="理由">在 8 GB 设备上给日常操作留空间，先用真实数据校准队列和内存上限</td>
+</tr>
+<tr>
+<td data-heading="#">15</td>
+<td data-heading="决策">用户明确要求将快捷键和外部可复用的控制能力抽离到外围统一管理</td>
+<td data-heading="理由">入口变化时只改绑定或适配器，插件只维护自己的业务动作</td>
+</tr>
+<tr>
+<td data-heading="#">16</td>
+<td data-heading="决策">默认，可改。通过进程内命令与按需共享服务实现。外部入口首批只接入系统选词和主动拖入</td>
+<td data-heading="理由">覆盖已提出的调用场景，减少常驻服务和跨进程维护成本</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="questions">开放问题</h2>
+<p>以下 5 项已于 2026-12-22 由用户确认，全部采用右列默认。</p>
+<div class="grid"><table class="numbered">
+<thead>
+<tr>
+<th>#</th>
+<th>问题</th>
+<th>不决定时的默认</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="#">1</td>
+<td data-heading="问题">是否首版就需要用户安装、卸载和单独更新第三方插件？</td>
+<td data-heading="不决定时的默认">仅内置开关；若需要外部插件，需先明确签名、权限和进程隔离边界</td>
+</tr>
+<tr>
+<td data-heading="#">2</td>
+<td data-heading="问题">是否必须兼容 macOS 14、Intel 或首发 Mac App Store？</td>
+<td data-heading="不决定时的默认">macOS 15 起，先验 Apple 芯片，评估独立分发；没有实际发布授权</td>
+</tr>
+<tr>
+<td data-heading="#">3</td>
+<td data-heading="问题">文件搜索是否必须覆盖系统没有索引的目录或外盘？</td>
+<td data-heading="不决定时的默认">建议在文件组件内按用户明确选择建立名称索引，正文仍用 Spotlight，不默认扫描整盘</td>
+</tr>
+<tr>
+<td data-heading="#">4</td>
+<td data-heading="问题">「获取模型」是否需要在本应用直接下载权重？</td>
+<td data-heading="不决定时的默认">先按任务获取服务可用列表、手动指定及调用模型，权重由外部服务管理</td>
+</tr>
+<tr>
+<td data-heading="#">5</td>
+<td data-heading="问题">翻译 API 的第一批优先哪些服务？</td>
+<td data-heading="不决定时的默认">先验证有道与 DeepL，其余按第 5.5 节分期，未核实接口先不开放</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="tests">验收标准</h2>
+<p>所有项目等待实现后实测。数据使用合成样本；失败时保留可复现条件，不能用推测代替结果。</p>
+<ul class="testing">
+<li id="A01">□　<strong>A01</strong> 连续开关每个插件和组件十次后重启，开关持久且每个命令只触发一次。全关时仍能进入设置，后台无剪贴板读取、采集流或模型请求。</li>
+<li id="A02">□　<strong>A02</strong> 尝试将两个命令绑定同一热键，后者失败且旧键有效。输入法选字不误执行，禁用插件后其热键释放。</li>
+<li id="A03">□　<strong>A03</strong> 同名应用靠路径辨认，拼音和别名可启动正确副本。已索引测试文件可按名称、目录、类型及正文找到；撤销目录授权后不再显示候选。</li>
+<li id="A04">□　<strong>A04</strong> 测试普通、机密、排除来源、暂停、重复图片与多文件复制。仅符合条件内容入库，截图复制一次仅有一条。推进时钟八天及填满收藏后验证淘汰和提示。</li>
+<li id="A05">□　<strong>A05</strong> 在两块不同缩放的屏上逐一测试区域、窗口和全屏。取消不改剪贴板，关闭历史和拒绝屏幕权限仍可手动编辑剪贴板图片。</li>
+<li id="A06">□　<strong>A06</strong> 每种画具绘制、撤销、重做并裁剪，测试账号实色遮挡后重新识别、检查输出像素及所有复制格式，均无旧账号或原底图。</li>
+<li id="A07">□　<strong>A07</strong> 图文置顶、拖动跨屏、缩放、隐藏恢复；关闭来源后贴图继续使用，关闭最后贴图后无剩余引用。</li>
+<li id="A08">□　<strong>A08</strong> 关闭截图插件后，独立框选中英混排样本，校对并复制指定行。修改图片后旧识别结果失效。关闭 OCR 后仍能输入文字翻译。</li>
+<li id="A09">□　<strong>A09</strong> 已安装语言包时断网翻译并钉住双语，缺包取消后保留原文。用模拟服务验证文本翻译模型发送前零请求，确认后仅一次，无原图或未选行；断流、改地址和取消均不触发自动重发。</li>
+<li id="A10">□　<strong>A10</strong> 对固定页头、001–200 行网页手动长截，每行出现一次；快速跳页暂停并能撤回重试，退出清除暂存。</li>
+<li id="A11">□　<strong>A11</strong> 系统音与麦克风四种组合各录一份。录 5 秒、暂停 3 秒、再录 5 秒，成片约 10 秒，暂停内容不出现。目标关闭、空间不足、锁屏时不改录其他窗口。</li>
+<li id="A12">□　<strong>A12</strong> 关闭普通截图及视频，直接录 5 秒 GIF 并从本地视频转 GIF，验证无声、帧率、尺寸和循环。录到 30 秒进入预览。停用时保存、放弃、取消分别符合预期。</li>
+<li id="A13">□　<strong>A13</strong> 按性能预算复测并记录原始结果，逐轮列出默认、全关、单插件、仅搜索、历史、索引、持续录制及外接服务状态。未满足项标记为未通过。</li>
+<li id="A14">□　<strong>A14</strong> 在系统索引不可用的测试环境，选定目录后独立查到 PixPin.md，验证拼音、路径、扩展名、排除、跨目录改名、离线补漏和权限撤销。正文不可用不影响按名查询。</li>
+<li id="A15">□　<strong>A15</strong> 分别获取和手动指定文本、视觉与转写模型，切换一次临时选择后默认值仍在。仅设备端模式下三类外接请求、列表刷新和测试调用均为零。</li>
+<li id="A16">□　<strong>A16</strong> 外接 OCR 只收到用户确认的合成图，纯文本返回不显示虚构的坐标。改图使原预览失效。第二步取消翻译时翻译端收到零请求。</li>
+<li id="A17">□　<strong>A17</strong> 各接入的翻译 API 单独验证语言代码、长度边界、凭据隔离、限流及业务错误。换服务时再次确认，模拟服务仅收到所选文字与必要参数。</li>
+<li id="A18">□　<strong>A18</strong> 用两种热键模式各录短句，取消后麦克风释放。设备端不支持时不自动联网。外接在确认前零音频上传；45 秒停止，转写后改字再翻译只发修改文本。切换焦点和密码框均不插入。</li>
+<li id="A19">□　<strong>A19</strong> 新用户跳过引导，不出现采集或网络请求。全关后仅用键盘打开设置、筛选与恢复插件；验证浅色、深色、焦点标记、辅助名称和中文输入法。</li>
+<li id="A20">□　<strong>A20</strong> 让测试插件配置损坏并模拟重复 ID，其余插件可用。按 Shift 恢复启动，不重放查询、采集或外发；分别测试未保存时取消停用、保存失败与明确放弃。</li>
+<li id="A21">□　<strong>A21</strong> 两个引擎使用不同的测试标记，核对换端点、改账号、选择仅设备端及删除配置的行为。核对请求仅含本次允许的内容与必要认证字段；密钥只留在钥匙串，诊断与列表缓存均无正文、明文密钥或原图。</li>
+<li id="A22">□　<strong>A22</strong> 先暂停有麦录屏再触发听写，应提示占用；反向再试一次。停止后可正常交接。锁屏后无录音、续录和自动提交。保存失败可另存且旧文件完整。</li>
+<li id="A23">□　<strong>A23</strong> 跑通前述六项易用性任务，分别记录独立完成人数、用时、误操作与未测原因。不同采集模式各测五轮资源回收，记录残留任务、临时文件及基线差异。</li>
+<li id="A24">□　<strong>A24</strong> 历史关闭时，从剪贴板导入一张图，遮挡后识字、改字、翻译并钉住。关闭来源，贴图仍可复制。停用 OCR 后截图翻译与相应快捷键撤销，文字翻译继续可用。</li>
+<li id="A25">□　<strong>A25</strong> 分别从搜索、菜单和快捷键调整两扇窗口，覆盖四个半屏、四角、三等分与三分之二、居中、最大化、调整尺寸和单步还原。验证同侧比例循环开关、冲突改绑、无目标和固定窗口限制。</li>
+<li id="A26">□　<strong>A26</strong> 拖至四角和各边，对照预览与落位。移出、Esc、松手前撤权、排除应用、拖文件和采集期间均不触发吸附。关闭拖动后，已绑定快捷键仍可用。</li>
+<li id="A27">□　<strong>A27</strong> 在横竖、不同缩放的双屏间移动与还原，核对共享边直穿与停留吸附、边距、程序坞、断屏回退。关闭插件后预览、热键、还原记录与拖动监听均释放，已有窗口位置保持。</li>
+<li id="A28">□　<strong>A28</strong> 四个全新配置分别跳过、只选搜索、选截图与标注、自选全关。核对插件与热键，重启和升级后开关不被覆盖。尝试固定第 5 项，能调整已有 4 项且始终可停止采集。用「钉图」「分屏」找到动作或对应设置。登录启动关闭、成功、被系统拒绝三种状态与实况一致。</li>
+<li id="A29">□　<strong>A29</strong> 关闭历史和截图，拖入旧图两步进入编辑。多文件、损坏图和取消均不改剪贴板。授权后分别走三步截图与两步本机取字，核对前台焦点、一次写入与外发为零。低置信、多栏、空图不自动复制。倒计时取消、保存失败、连续 Esc、已隐藏贴图均不丢内容或改变原可见性。</li>
+<li id="A30">□　<strong>A30</strong> 打乱登记顺序并注入相同模块和动作 ID，验证隔离范围不变。设置开关十次不激活无关插件。让贴图和识字共用一图，依次停用来源、识字、贴图，最后才回收。模拟释放失败，能定位持有者并重试，禁止创建第二份实例。关闭详情不再采样。</li>
+<li id="A31">□　<strong>A31</strong> 暂停目录索引后改名、删除并新增文件，旧结果提示可能过期，执行前复核，恢复后与完整扫描对照一致。200 MiB 配额中放入 190 MiB 收藏和 5 MiB 有效普通记录，再复制 15 MiB 不可去重的图片，应跳过新项并保留原记录。暂停或清空后放行旧缩略图写入，确认不补录、不复活。</li>
+<li id="A32">□　<strong>A32</strong> 省去录屏模块后单独构建并运行设备端听写。省去系统翻译与 DeepL，分别用有道和模型完成模拟翻译。外接服务在待确认、刷新列表、测试与流式返回时分别切到仅设备端，旧确认不能发送，已发请求不再写回，关闭限制后不重放。</li>
+<li id="A33">□　<strong>A33</strong> 录屏和直接录 GIF 时各改变一次缩放或窗口尺寸，检查不匹配帧未写入、暂停时无采音、无法继续时已有片段可保存。模拟窗口只接受移动，验证受限提示、还原操作及还原失败后的重试。</li>
+<li id="A34">□　<strong>A34</strong> P0、P1、P2 每阶段按第 9.2–9.4 节运行现有功能的默认组合、全关及逐项独立启用测试。首份报告记录基线，之后附版本差值。每轮保存 100 次唤起计时与超时、空闲 600 个样本、安装包与各项活动归属。未交付插件标为未测，最终覆盖全部 8 个插件和 15 个组件。</li>
+<li id="A35">□　<strong>A35</strong> 先启动目录初扫和本地视频转 GIF，再录屏并唤起搜索。注入慢编码、低内存和低磁盘，验证后台退让、队列上限、可停止、有效片段保留及缓存清理范围。重复五轮，结束 120 秒后核对任务、监听和无主文件。仅系统暂停且仍获授权的工作自动恢复，手动暂停项保持暂停。</li>
+<li id="A36">□　<strong>A36</strong> 对同一目标从全局键、菜单、搜索和吸附分别执行窗口靠左，核对同一动作和相同目标矩形。改绑后旧键释放，提示同步；批量还原遇到一个冲突时保留该项原键。停用、重启、改显示名后配置不串项，不出现重复执行。</li>
+<li id="A37">□　<strong>A37</strong> 输入法选字、录入组合键与面板快捷键并存时一次只消费一次。按住听写后切换焦点并松键，另测改绑、锁屏和异常丢键。收音结束且不提交。用旧会话的停止请求尝试停止新录制，确认新会话不受影响，当前停止键始终可用。</li>
+<li id="A38">□　<strong>A38</strong> 用测试入口执行已登记的取字动作，将选区服务换成测试替身，业务模块无须改动。模拟窗口消失、撤权、插件刚停用及重复调用编号，分别确保零误操作。模拟系统选词携带命令文本、拖入路径字符串，均只作内容处理，不能激活录音、读取历史或直接外发。</li>
+<li id="A39">□　<strong>A39</strong> 对视觉、文本、转写和厂商接口替换模拟适配器。仅设备端时连列表和测试均无请求；普通模式下改目的地、换内容或重放旧确认均被拒绝。一次合法业务确认恰好产生一次请求。核查各适配器无独立网络发送路径，诊断只含必要状态。</li>
+<li id="A40">□　<strong>A40</strong> 只开截图插件里的图钉，关闭再打开总开关，恢复后仍只有图钉可用。首次打开录制插件须先勾选组件。编辑中有未保存内容时关闭截图插件并取消，四个组件均保持原状。关掉插件的最后一个组件后，其菜单、搜索与热键入口全部消失。</li>
+</ul>
+<h2 id="matrix">需求与任务对应表</h2>
+<p>例如，查「文件索引」先看 FIL-01 至 FIL-07，再核对 T20 的系统来源和 T21 的独立来源，最后执行 A03、A14、A31。表中列主责卡。跨模块验证由 T07、T38 与三张阶段验收卡 T39–T41 分工汇总。每条需求表格中的可观察结果和异常分支也必须逐行验证，不能只测正常路径。</p>
+<div class="grid"><table>
+<thead>
+<tr>
+<th>功能</th>
+<th>需求编号</th>
+<th>主责任务</th>
+<th>主要验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-heading="功能">菜单栏、面板与服务入口</td>
+<td data-heading="需求编号"><a href="#HST-01">HST-01</a> 至 <a href="#HST-07">HST-07</a></td>
+<td data-heading="主责任务"><a href="#T01">T01</a></td>
+<td data-heading="主要验收"><a href="#A01">A01</a> <a href="#A19">A19</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">热键与快捷操作</td>
+<td data-heading="需求编号"><a href="#KEY-01">KEY-01</a> 至 <a href="#KEY-04">KEY-04</a></td>
+<td data-heading="主责任务"><a href="#T04">T04</a></td>
+<td data-heading="主要验收"><a href="#A02">A02</a> <a href="#A19">A19</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">插件、组件状态和生命周期</td>
+<td data-heading="需求编号"><a href="#PLG-01">PLG-01</a> 至 <a href="#PLG-06">PLG-06</a></td>
+<td data-heading="主责任务"><a href="#T03">T03</a></td>
+<td data-heading="主要验收"><a href="#A01">A01</a> <a href="#A20">A20</a> <a href="#A40">A40</a></td>
+</tr>
+<tr>
+<td data-heading="功能">应用发现与启动</td>
+<td data-heading="需求编号"><a href="#APP-01">APP-01</a> 至 <a href="#APP-04">APP-04</a></td>
+<td data-heading="主责任务"><a href="#T19">T19</a></td>
+<td data-heading="主要验收"><a href="#A03">A03</a></td>
+</tr>
+<tr>
+<td data-heading="功能">文件名称、正文与索引</td>
+<td data-heading="需求编号"><a href="#FIL-01">FIL-01</a> 至 <a href="#FIL-07">FIL-07</a></td>
+<td data-heading="主责任务"><a href="#T20">T20</a>、<a href="#T21">T21</a></td>
+<td data-heading="主要验收"><a href="#A03">A03</a> <a href="#A14">A14</a> <a href="#A31">A31</a></td>
+</tr>
+<tr>
+<td data-heading="功能">剪贴板与历史</td>
+<td data-heading="需求编号"><a href="#HIS-01">HIS-01</a> 至 <a href="#HIS-08">HIS-08</a></td>
+<td data-heading="主责任务"><a href="#T22">T22</a></td>
+<td data-heading="主要验收"><a href="#A04">A04</a> <a href="#A24">A24</a> <a href="#A31">A31</a></td>
+</tr>
+<tr>
+<td data-heading="功能">静态捕获和选区</td>
+<td data-heading="需求编号"><a href="#CAP-01">CAP-01</a> 至 <a href="#CAP-05">CAP-05</a></td>
+<td data-heading="主责任务"><a href="#T10">T10</a>、<a href="#T15">T15</a></td>
+<td data-heading="主要验收"><a href="#A05">A05</a></td>
+</tr>
+<tr>
+<td data-heading="功能">图像编辑与导出</td>
+<td data-heading="需求编号"><a href="#EDT-01">EDT-01</a> 至 <a href="#EDT-07">EDT-07</a></td>
+<td data-heading="主责任务"><a href="#T16">T16</a></td>
+<td data-heading="主要验收"><a href="#A06">A06</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">置顶与复用</td>
+<td data-heading="需求编号"><a href="#PIN-01">PIN-01</a> 至 <a href="#PIN-04">PIN-04</a></td>
+<td data-heading="主责任务"><a href="#T17">T17</a></td>
+<td data-heading="主要验收"><a href="#A07">A07</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">滚动长图</td>
+<td data-heading="需求编号"><a href="#SCR-01">SCR-01</a> 至 <a href="#SCR-05">SCR-05</a></td>
+<td data-heading="主责任务"><a href="#T18">T18</a></td>
+<td data-heading="主要验收"><a href="#A10">A10</a></td>
+</tr>
+<tr>
+<td data-heading="功能">本机与外接识字</td>
+<td data-heading="需求编号"><a href="#OCR-01">OCR-01</a> 至 <a href="#OCR-04">OCR-04</a></td>
+<td data-heading="主责任务"><a href="#T23">T23</a>、<a href="#T24">T24</a>、<a href="#T25">T25</a></td>
+<td data-heading="主要验收"><a href="#A08">A08</a> <a href="#A16">A16</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">双语面板与系统翻译</td>
+<td data-heading="需求编号"><a href="#TRN-01">TRN-01</a> 至 <a href="#TRN-03">TRN-03</a></td>
+<td data-heading="主责任务"><a href="#T26">T26</a>、<a href="#T27">T27</a>、<a href="#T29">T29</a></td>
+<td data-heading="主要验收"><a href="#A08">A08</a> <a href="#A09">A09</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">模型翻译</td>
+<td data-heading="需求编号"><a href="#LLM-01">LLM-01</a> 至 <a href="#LLM-02">LLM-02</a></td>
+<td data-heading="主责任务"><a href="#T28">T28</a></td>
+<td data-heading="主要验收"><a href="#A09">A09</a> <a href="#A15">A15</a> <a href="#A21">A21</a></td>
+</tr>
+<tr>
+<td data-heading="功能">专用翻译接口</td>
+<td data-heading="需求编号"><a href="#API-01">API-01</a> 至 <a href="#API-03">API-03</a></td>
+<td data-heading="主责任务"><a href="#T29">T29</a>、<a href="#T30">T30</a></td>
+<td data-heading="主要验收"><a href="#A17">A17</a> <a href="#A21">A21</a></td>
+</tr>
+<tr>
+<td data-heading="功能">服务配置与许可</td>
+<td data-heading="需求编号"><a href="#SVC-01">SVC-01</a> 至 <a href="#SVC-06">SVC-06</a></td>
+<td data-heading="主责任务"><a href="#T14">T14</a>、<a href="#T25">T25</a>、<a href="#T28">T28</a>、<a href="#T29">T29</a>、<a href="#T33">T33</a></td>
+<td data-heading="主要验收"><a href="#A15">A15</a> <a href="#A21">A21</a> <a href="#A32">A32</a></td>
+</tr>
+<tr>
+<td data-heading="功能">语音输入与转写</td>
+<td data-heading="需求编号"><a href="#MIC-01">MIC-01</a> 至 <a href="#MIC-06">MIC-06</a></td>
+<td data-heading="主责任务"><a href="#T11">T11</a>、<a href="#T31">T31</a>、<a href="#T32">T32</a>、<a href="#T33">T33</a></td>
+<td data-heading="主要验收"><a href="#A18">A18</a> <a href="#A22">A22</a> <a href="#A32">A32</a></td>
+</tr>
+<tr>
+<td data-heading="功能">视频、音源与恢复</td>
+<td data-heading="需求编号"><a href="#VID-01">VID-01</a> 至 <a href="#VID-07">VID-07</a></td>
+<td data-heading="主责任务"><a href="#T11">T11</a>、<a href="#T12">T12</a>、<a href="#T34">T34</a></td>
+<td data-heading="主要验收"><a href="#A11">A11</a> <a href="#A22">A22</a></td>
+</tr>
+<tr>
+<td data-heading="功能">动图录制与转换</td>
+<td data-heading="需求编号"><a href="#GIF-01">GIF-01</a> 至 <a href="#GIF-04">GIF-04</a></td>
+<td data-heading="主责任务"><a href="#T35">T35</a></td>
+<td data-heading="主要验收"><a href="#A12">A12</a> <a href="#A22">A22</a></td>
+</tr>
+<tr>
+<td data-heading="功能">窗口布局、吸附与跨屏</td>
+<td data-heading="需求编号"><a href="#WIN-01">WIN-01</a> 至 <a href="#WIN-14">WIN-14</a></td>
+<td data-heading="主责任务"><a href="#T36">T36</a>、<a href="#T37">T37</a>、<a href="#T38">T38</a></td>
+<td data-heading="主要验收"><a href="#A25">A25</a> <a href="#A26">A26</a> <a href="#A27">A27</a> <a href="#A33">A33</a></td>
+</tr>
+<tr>
+<td data-heading="功能">跨插件内容交接</td>
+<td data-heading="需求编号"><a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a></td>
+<td data-heading="主责任务"><a href="#T01">T01</a>、<a href="#T15">T15</a>、<a href="#T16">T16</a>、<a href="#T17">T17</a>、<a href="#T23">T23</a>、<a href="#T25">T25</a>、<a href="#T26">T26</a>、<a href="#T33">T33</a>、<a href="#T35">T35</a></td>
+<td data-heading="主要验收"><a href="#A16">A16</a> <a href="#A24">A24</a></td>
+</tr>
+<tr>
+<td data-heading="功能">活动会话与退出</td>
+<td data-heading="需求编号"><a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a></td>
+<td data-heading="主责任务"><a href="#T03">T03</a>、<a href="#T10">T10</a>、<a href="#T12">T12</a>、<a href="#T18">T18</a>、<a href="#T31">T31</a>、<a href="#T34">T34</a></td>
+<td data-heading="主要验收"><a href="#A20">A20</a> <a href="#A22">A22</a></td>
+</tr>
+<tr>
+<td data-heading="功能">入口、键位、命令与会话</td>
+<td data-heading="需求编号"><a href="#CTL-01">CTL-01</a> 至 <a href="#CTL-05">CTL-05</a></td>
+<td data-heading="主责任务"><a href="#T01">T01</a>、<a href="#T02">T02</a>、<a href="#T04">T04</a></td>
+<td data-heading="主要验收"><a href="#A02">A02</a> <a href="#A36">A36</a> <a href="#A37">A37</a> <a href="#A38">A38</a></td>
+</tr>
+<tr>
+<td data-heading="功能">按需共享能力</td>
+<td data-heading="需求编号"><a href="#CTL-06">CTL-06</a></td>
+<td data-heading="主责任务"><a href="#T02">T02</a>、<a href="#T06">T06</a>、<a href="#T11">T11</a></td>
+<td data-heading="主要验收"><a href="#A30">A30</a> <a href="#A32">A32</a> <a href="#A38">A38</a></td>
+</tr>
+<tr>
+<td data-heading="功能">外接调用统一管理</td>
+<td data-heading="需求编号"><a href="#CTL-07">CTL-07</a></td>
+<td data-heading="主责任务"><a href="#T13">T13</a>、<a href="#T14">T14</a></td>
+<td data-heading="主要验收"><a href="#A21">A21</a> <a href="#A32">A32</a> <a href="#A39">A39</a></td>
+</tr>
+<tr>
+<td data-heading="功能">系统与外部入口</td>
+<td data-heading="需求编号"><a href="#CTL-08">CTL-08</a></td>
+<td data-heading="主责任务"><a href="#T02">T02</a>、<a href="#T09">T09</a>、<a href="#T26">T26</a></td>
+<td data-heading="主要验收"><a href="#A29">A29</a> <a href="#A38">A38</a></td>
+</tr>
+<tr>
+<td data-heading="功能">用途选择与常用动作</td>
+<td data-heading="需求编号"><a href="#QCK-01">QCK-01</a> 至 <a href="#QCK-04">QCK-04</a></td>
+<td data-heading="主责任务"><a href="#T08">T08</a></td>
+<td data-heading="主要验收"><a href="#A19">A19</a> <a href="#A28">A28</a></td>
+</tr>
+<tr>
+<td data-heading="功能">主动拖入与快速取字</td>
+<td data-heading="需求编号"><a href="#QCK-05">QCK-05</a> 至 <a href="#QCK-06">QCK-06</a></td>
+<td data-heading="主责任务"><a href="#T09">T09</a>、<a href="#T24">T24</a></td>
+<td data-heading="主要验收"><a href="#A05">A05</a> <a href="#A08">A08</a> <a href="#A29">A29</a></td>
+</tr>
+<tr>
+<td data-heading="功能">组件隔离与共享资源</td>
+<td data-heading="需求编号"><a href="#MOD-01">MOD-01</a> 至 <a href="#MOD-06">MOD-06</a></td>
+<td data-heading="主责任务"><a href="#T01">T01</a>、<a href="#T03">T03</a>、<a href="#T06">T06</a>、<a href="#T11">T11</a>、<a href="#T26">T26</a></td>
+<td data-heading="主要验收"><a href="#A01">A01</a> <a href="#A20">A20</a> <a href="#A30">A30</a> <a href="#A32">A32</a> <a href="#A40">A40</a></td>
+</tr>
+<tr>
+<td data-heading="功能">活动与空间明细</td>
+<td data-heading="需求编号"><a href="#LIT-01">LIT-01</a></td>
+<td data-heading="主责任务"><a href="#T06">T06</a></td>
+<td data-heading="主要验收"><a href="#A30">A30</a> <a href="#A35">A35</a></td>
+</tr>
+<tr>
+<td data-heading="功能">重任务、缓存与压力</td>
+<td data-heading="需求编号"><a href="#LIT-02">LIT-02</a> 至 <a href="#LIT-04">LIT-04</a></td>
+<td data-heading="主责任务"><a href="#T05">T05</a></td>
+<td data-heading="主要验收"><a href="#A23">A23</a> <a href="#A33">A33</a> <a href="#A35">A35</a></td>
+</tr>
+<tr>
+<td data-heading="功能">轻量与可用性</td>
+<td data-heading="需求编号">第 9.2 节、<a href="#LIT-05">LIT-05</a></td>
+<td data-heading="主责任务"><a href="#T07">T07</a>、<a href="#T39">T39</a>、<a href="#T40">T40</a>、<a href="#T41">T41</a></td>
+<td data-heading="主要验收"><a href="#A13">A13</a> <a href="#A23">A23</a> <a href="#A28">A28</a> 至 <a href="#A35">A35</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>验收记录须包含构建、设备与系统版本、开关和权限、输入样本、预期、实际结果与证据。外部服务分别标为「模拟通过」「真实联调通过」「未验证」。服务未配置、硬件不足或样本缺失不能填为通过。</p><h2 id="cards">附录 · 开发任务卡</h2><p>展开标题查看职责、依赖和验证方式。编号跳转到相应标题。按里程碑实施，进度以仓库提交为准。</p><h4>底座</h4><details><summary id="T01">T01 菜单栏宿主与公共契约</summary>
+<p>归属：底座　　指派：opus　　依赖：无</p>
+<p>背景：统一菜单栏、命令搜索、输入输出、显式剪贴板读写、权限与资源归属。保留后续模块独立登记位置。</p>
+<p>范围：MacToolkit.xcodeproj、App/Shell、App/Composition、Packages/Toolkit/Package.swift、Core/Contracts 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-01">CTL-01</a>、<a href="#MOD-01">MOD-01</a> 至 <a href="#MOD-04">MOD-04</a>、<a href="#HST-01">HST-01</a> 至 <a href="#HST-07">HST-07</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A01">A01</a> <a href="#A02">A02</a> <a href="#A19">A19</a> <a href="#A24">A24</a> <a href="#A30">A30</a> <a href="#A36">A36</a>）</p>
+<ul>
+<li>□　无插件时仍可搜索设置、打开设置、退出，首次启动无业务授权弹窗。</li>
+<li>□　模拟相同 ID、乱序返回和引用交接，冲突不影响其他命令，最后引用释放后清临时资源。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　跳过引导后仅用键盘操作和退出，验证焦点与图标可访问名称。</li>
+<li>□　只读描述即可发现动作。交换声明次序复测同名冲突，保留无关动作，验证同一图像由三方依次释放。</li>
+<li>□　定义动作描述、调用来源、输入输出、会话和能力接口。未接入 T02 时可构建空宿主并用测试动作验证。</li>
+<li>□　清单支持「插件包含组件」两级结构，单组件插件与多组件插件使用同一格式。</li>
+</ul></details><details><summary id="T02">T02 统一命令入口与会话控制</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T01">T01</a></p>
+<p>背景：菜单、按键、搜索和系统入口共用动作与可用状态，插件只实现业务规则。</p>
+<p>范围：Core/CommandRouting、Core/CapabilityAccess、App/CommandAdapters及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-01">CTL-01</a> 至 <a href="#CTL-06">CTL-06</a>、<a href="#CTL-08">CTL-08</a>、<a href="#KEY-03">KEY-03</a> 至 <a href="#KEY-04">KEY-04</a>、<a href="#MOD-02">MOD-02</a>。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A02">A02</a> <a href="#A30">A30</a> <a href="#A36">A36</a>–<a href="#A38">A38</a>）</p>
+<ul>
+<li>□　以 T01 的描述和输入输出约定接入两个不同测试入口，替换选区服务，原业务动作不改且只接收声明过的能力。注册和空闲不启动业务监听。</li>
+<li>□　相同调用重复到达只执行一次，旧会话不能停止新任务。改变目标、权限、版本或开关后，确认不会执行旧动作。关闭菜单仍能从其他入口停止采集。</li>
+<li>□　新增入口仅能访问允许的动作类型，未经授权的命令或参数不产生副作用。不得在控制层传递逐帧数据、录入布局算法或重复实现业务权限界面。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T03">T03 插件中心、组件开关与生命周期</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T02">T02</a></p>
+<p>背景：开关与运行状态分离，统一设置版本、清数据、停用确认和恢复启动，展示热键、权限和错误。</p>
+<p>范围：Core/PluginRuntime、App/PluginCenter 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-01">CTL-01</a>、<a href="#CTL-04">CTL-04</a>、<a href="#MOD-01">MOD-01</a> 至 <a href="#MOD-04">MOD-04</a>、<a href="#MOD-06">MOD-06</a>、<a href="#PLG-01">PLG-01</a> 至 <a href="#PLG-06">PLG-06</a>、<a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A01">A01</a> <a href="#A20">A20</a> <a href="#A30">A30</a> <a href="#A38">A38</a> <a href="#A40">A40</a>）</p>
+<ul>
+<li>□　测试插件循环开关十次不重复注册，重启后开关保留，单项配置损坏不影响其他模块。</li>
+<li>□　未保存时取消停用不丢内容，停用再启用后忽略旧回调，Shift 恢复启动仅显示设置。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　检查恢复启动、插件隔离与清数据取消分支，用户另存的文件不受影响。</li>
+<li>□　禁用时不创建实例。升级失败或清理失败时保留旧数据，分别验证仅重置偏好、重新释放和禁止并存实例。</li>
+<li>□　插件状态发布给 T02。设置页、菜单和快捷键共用可用条件，停用后所有入口同时失效。</li>
+<li>□　用含两个组件的测试插件验证总开关：关闭后两者都停，重开恢复各自原状态。任一组件取消停用或保存失败，整个插件保持原状。</li>
+</ul></details><details><summary id="T04">T04 全局快捷键与冲突回退</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：宿主统一管理全局键、局部键、按住与松开，允许按动作改绑、清除、还原。始终保留菜单入口。</p>
+<p>范围：Core/Hotkeys、App/ShortcutSettings 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-01">CTL-01</a> 至 <a href="#CTL-05">CTL-05</a>、<a href="#KEY-01">KEY-01</a> 至 <a href="#KEY-04">KEY-04</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A02">A02</a> <a href="#A19">A19</a> <a href="#A24">A24</a> <a href="#A28">A28</a> <a href="#A36">A36</a> <a href="#A37">A37</a>）</p>
+<ul>
+<li>□　重复组合和系统拒绝均保留旧键，停用后组合可被其他程序注册，重新启用遇冲突有提示。</li>
+<li>□　中文输入法确认候选不触发搜索动作，面板内方向键、回车、⌘K、Esc 逐项验证。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　停用 OCR 时释放截图翻译组合键，文字翻译仍可用。</li>
+<li>□　跳过绑定后零注册。能力恢复时只尝试原绑定一次，冲突不影响常用菜单。</li>
+<li>□　短按、长按、松开、按键冲突与固定局部键统一测试。搜索和批量重置后提示同步更新，改绑中不会触发业务或留下收音会话。</li>
+</ul></details><details><summary id="T05">T05 后台退让与处理上限</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T01">T01</a></p>
+<p>背景：共享资源调度规则供索引、图片和媒体按需调用，压力解除后只恢复仍获授权的工作。</p>
+<p>范围：Core/WorkBudget、Services/ResourcePressure及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#LIT-02">LIT-02</a> 至 <a href="#LIT-04">LIT-04</a>、<a href="#SES-03">SES-03</a> 至 <a href="#SES-05">SES-05</a>。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A23">A23</a> <a href="#A33">A33</a> <a href="#A35">A35</a>）</p>
+<ul>
+<li>□　用测试任务模拟前台输入、重建索引、编码及磁盘压力，核对暂停原因、优先级、用户暂停与系统暂缓，停止请求无需等队列排空。</li>
+<li>□　以帧数、分块数和实际解码字节分别越界，验证限流、拒收与可恢复路径。暂停、取消时回收对应资源，不引入常驻忙轮询。</li>
+<li>□　低内存或磁盘紧张时不清除仍在使用的内容、收藏与恢复片段，空间不足可安全停止。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T06">T06 活动归属与占用明细</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：将插件待命、用户开启的监听与真实处理区分开，用户可以找到占用者并停止对应活动。</p>
+<p>范围：Core/ActivityLedger、App/ActivityInspector及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#MOD-01">MOD-01</a> 至 <a href="#MOD-05">MOD-05</a>、<a href="#LIT-01">LIT-01</a>、<a href="#PLG-03">PLG-03</a> 至 <a href="#PLG-05">PLG-05</a>。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A01">A01</a> <a href="#A20">A20</a> <a href="#A30">A30</a> <a href="#A35">A35</a>）</p>
+<ul>
+<li>□　只有查看详情时汇总活动和按类别统计磁盘占用，共享内容只计一次，不虚报同进程各插件内存。退出后无诊断计时器。</li>
+<li>□　用多个持有者、过期调用与清理失败模拟停用。清理失败能定位、重试，不能并存实例。未使用的其他插件无实例或数据库连接。</li>
+<li>□　重置偏好、清理缓存和删除内容三类操作分开，验证受保护项目不会被批量清理。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T07">T07 分阶段构建与性能检查</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T01">T01</a></p>
+<p>背景：让空宿主与最早交付的单项插件就能开始测量。后续各阶段沿用相同样本与统计方法。</p>
+<p>范围：Tests/ReleaseMatrix、Verification/StageReports及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#MOD-05">MOD-05</a>、<a href="#LIT-05">LIT-05</a>、第 9.2 至 9.4 节。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A13">A13</a> <a href="#A23">A23</a> <a href="#A28">A28</a>–<a href="#A35">A35</a>）</p>
+<ul>
+<li>□　空宿主可执行基线测量。按当前交付清单生成推荐、全关和逐项启用报告，未交付项显示未测。注册缺失依赖、错误导入和重复 ID 不能通过。</li>
+<li>□　以合成计时序列验证三轮、每轮 100 次、第 95 项、超时失败及进程去重。列出首次打开、包体积、唤醒、内存、CPU、动作步数和版本增量。</li>
+<li>□　为单独听写、单独翻译适配器和压力测试列出构建组合及可复现输入。P0、P1、P2 实测由阶段交付者执行，最终交给 T41 汇总，测试替身不计为真机通过。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T08">T08 首次配置与常用动作</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T04">T04</a></p>
+<p>背景：首次按用途选择，之后所有开关归插件中心管理，避免配置被覆盖。</p>
+<p>范围：App/Onboarding、App/FavoriteCommands、Services/LoginItem及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#QCK-01">QCK-01</a> 至 <a href="#QCK-04">QCK-04</a>、<a href="#HST-01">HST-01</a> 至 <a href="#HST-03">HST-03</a>、<a href="#KEY-01">KEY-01</a> 至 <a href="#KEY-03">KEY-03</a>。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A02">A02</a> <a href="#A19">A19</a> <a href="#A28">A28</a>）</p>
+<ul>
+<li>□　四种首启选择均可用键盘完成。跳过热键不抢按键，升级不强制恢复默认值。登录启动默认为关，成功、拒绝与关闭时能核对系统状态。</li>
+<li>□　固定、移除、排序和第五项上限有明确反馈，停止录制与设置始终可达。失效动作不再执行，重新启用时遵守原排序和容量。</li>
+<li>□　使用中文常见叫法定位命令或进入对应插件设置，关闭命令不会导致查询文本外发。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T09">T09 主动拖入与粘贴内容</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T04">T04</a></p>
+<p>背景：主动拖入、打开或粘贴单份内容后，只列出当前已启用且相符的动作。</p>
+<p>范围：App/ContentIntake 及相应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-08">CTL-08</a>、<a href="#QCK-05">QCK-05</a>、<a href="#HST-06">HST-06</a>、<a href="#XFR-01">XFR-01</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A05">A05</a> <a href="#A29">A29</a> <a href="#A38">A38</a>）</p>
+<ul>
+<li>□　模拟图片、普通文件、视频和纯文本的交入。验证无处理者、多项、不可读、取消与键盘替代入口，均不擅自读取邻近内容。</li>
+<li>□　关闭截图与历史组件，单开编辑组件时拖入旧图两步进入编辑，不请求屏幕权限，不加载识字。</li>
+<li>□　只把显式拖入的项目作为输入，不能将命令文字或路径字符串解释为已授权调用。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T10">T10 单屏选区与静态采集服务</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T01">T01</a></p>
+<p>背景：向截图、识字及后续实时模式提供按需选区，统一单屏、窗口身份、缩放、权限和工具浮窗排除。</p>
+<p>范围：Services/Selection、Services/StillCapture 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CAP-01">CAP-01</a> 至 <a href="#CAP-05">CAP-05</a>、<a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A05">A05</a> <a href="#A29">A29</a>）</p>
+<ul>
+<li>□　两种缩放下分别框选同一像素样本，导出测试位图边缘符合预期，取消不写剪贴板。</li>
+<li>□　关闭目标窗口、断开外屏或拒绝授权，服务不回退其他目标，不留悬浮窗。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　倒计时期间取消和目标消失均不采集，强制隐藏浮窗时在成功、失败、取消三条路径恢复正确的可见状态。</li>
+</ul></details><details><summary id="T11">T11 麦克风占用协调</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T01">T01</a></p>
+<p>背景：为独立听写和有麦视频提供同一套排他使用规则，协调服务不主动采音。</p>
+<p>范围：Services/MicrophoneAccess、App/Info.plist 的麦克风用途声明及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#MOD-05">MOD-05</a>、<a href="#MIC-01">MIC-01</a> 至 <a href="#MIC-03">MIC-03</a>、<a href="#VID-02">VID-02</a> 至 <a href="#VID-03">VID-03</a>、<a href="#SES-02">SES-02</a> 至 <a href="#SES-03">SES-03</a>。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A18">A18</a> <a href="#A22">A22</a> <a href="#A32">A32</a>）</p>
+<ul>
+<li>□　仅引入公共协调服务即可构建。注册、查询和待命均不触发音频授权或占用设备。</li>
+<li>□　同时申请只允许一个使用者。有麦录屏暂停保留占用，无麦录屏不争用，后发动作不抢占，错误、锁屏与停用均可释放。</li>
+<li>□　重复结束和迟到释放不能影响新的使用者。通过模拟客户端验证两种请求顺序。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T12">T12 实时采集与互斥管理</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T05">T05</a>、<a href="#T10">T10</a>、<a href="#T11">T11</a></p>
+<p>背景：长截图、视频、GIF 共用 ScreenCaptureKit 会话。预览、目标校验、独立音源、暂停、锁屏和撤权由服务管理。</p>
+<p>范围：Services/LiveCapture 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-05">CTL-05</a>、<a href="#LIT-02">LIT-02</a>、<a href="#MOD-05">MOD-05</a>、<a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a>、<a href="#VID-01">VID-01</a> 至 <a href="#VID-07">VID-07</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A10">A10</a>–<a href="#A12">A12</a> <a href="#A22">A22</a> <a href="#A33">A33</a> <a href="#A37">A37</a>）</p>
+<ul>
+<li>□　会话运行或暂停时第二个实时请求被拒绝，结束后可再次采集；无麦克风需求不触发授权。</li>
+<li>□　移除目标和锁屏时停止采集并通知调用者，重复停止只收尾一次，解锁后不自动启动。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　仅有麦会话向公共服务申请占用。切换缩放或改变目标尺寸后先阻止不匹配帧，再提示重新确认或结束。</li>
+<li>□　操控来自不同入口时只定位同一会话。停止、取消与重复事件不影响新会话。</li>
+</ul></details><details><summary id="T13">T13 外接请求与确认控制</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：让所有厂商适配器复用同一发送边界，保护用户的仅设备端选择和每次发送确认。</p>
+<p>范围：Services/ExternalRequests、Shared/RequestReview及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#SVC-02">SVC-02</a> 至 <a href="#SVC-06">SVC-06</a>。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A15">A15</a> <a href="#A21">A21</a> <a href="#A32">A32</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　外接业务、列表和合成测试的规则分开验证。适配器只准备厂商请求与解析响应，不自行创建网络客户端。测试替身可核对最终目的地与有效载荷。</li>
+<li>□　模拟确认后更改主机、账号、输入或参数，验证拒绝过期授权、重复确认、重定向与自动重试。仅设备端时回环也不可调用。</li>
+<li>□　取消、断流和限制切换只产生一次终态，旧片段不回写。验证日志无正文、图片、音频和凭据。</li>
+<li>□　本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。</li>
+</ul></details><details><summary id="T14">T14 按任务配置服务与获取模型</summary>
+<p>归属：底座　　指派：opus　　依赖：<a href="#T13">T13</a></p>
+<p>背景：保存端点和能力、获取列表或手动录入模型，管理专属钥匙串引用与仅设备端偏好，确认及发送统一委托 <a href="#T13">T13</a>。</p>
+<p>范围：Services/Providers、App/ProviderSettings 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#SVC-01">SVC-01</a> 至 <a href="#SVC-06">SVC-06</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A15">A15</a> <a href="#A21">A21</a> <a href="#A32">A32</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　测试列表成功、无列表、失效与超时。未验证的模型不能靠名字推定能力，临时切换不改任务默认。</li>
+<li>□　修改地址或删除配置使旧授权失效，开启仅设备端后各类外接调用、列表和测试请求均被阻止。</li>
+<li>□　本卡测试和宿主构建通过，测试不使用私人数据或真实密钥。</li>
+<li>□　检查钥匙串引用、缓存清理和日志脱敏。更换凭据后原验证与确认失效。</li>
+<li>□　在待确认、测试、获取列表和流式响应各步骤切入仅设备端，所有旧确认失效、迟到响应丢弃且关闭限制后不重放。</li>
+<li>□　取列表、测试、业务调用逐一经过 T13，凭据不出现在插件描述或快捷键设置中。</li>
+</ul></details><h4>截图</h4><details><summary id="T15">T15 截图命令与选区工具栏</summary>
+<p>归属：截图 capture / 截图 capture.shot　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T10">T10</a></p>
+<p>背景：区域、窗口、全屏截图。工具栏按当前输入及已启用动作显示，支持复制、PNG 保存和转交选区位置。</p>
+<p>范围：Plugins/Capture/Shot 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CAP-01">CAP-01</a> 至 <a href="#CAP-05">CAP-05</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A05">A05</a> <a href="#A24">A24</a> <a href="#A29">A29</a>）</p>
+<ul>
+<li>□　仅开截图组件时三种模式都能复制或保存，Esc 取消保持旧剪贴板，保存失败可重试。</li>
+<li>□　使用模拟动作验证动态入口出现与撤销。转入实时采集先预览并告知已有遮挡不生效。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　验证一次性 3 秒、5 秒延时与三步复制，复制失败不关画布，成功后不代用户粘贴。</li>
+</ul></details><details><summary id="T16">T16 图像标注与扁平导出</summary>
+<p>归属：截图 capture / 编辑 capture.editor　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：接收文件或剪贴板图片，支持规格中全部绘画工具与对象编辑、裁剪、撤销、重做及合成输出。</p>
+<p>范围：Plugins/Capture/Editor 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#EDT-01">EDT-01</a> 至 <a href="#EDT-07">EDT-07</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A05">A05</a> <a href="#A06">A06</a> <a href="#A24">A24</a> <a href="#A29">A29</a>）</p>
+<ul>
+<li>□　逐工具绘制、调整和撤销，验证同笔荧光不反复加深、马赛克范围及缩放后落点。</li>
+<li>□　遮挡合成图各复制格式、元数据和像素不含原账号，编辑后旧识别失效，保存取消保留编辑状态。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　复制并继续保留画布。编辑中连续 Esc 不丢未保存修改，拖入旧图无需屏幕权限。</li>
+</ul></details><details><summary id="T17">T17 桌面图钉</summary>
+<p>归属：截图 capture / 图钉 capture.pin　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：持有独立合成图或文字引用，支持双语、并排、移动、缩放、透明度、隐藏、恢复、复制与可选再编辑。</p>
+<p>范围：Plugins/Capture/Pin 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#PIN-01">PIN-01</a> 至 <a href="#PIN-04">PIN-04</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A07">A07</a> <a href="#A24">A24</a> <a href="#A29">A29</a> <a href="#A30">A30</a>）</p>
+<ul>
+<li>□　仅开图钉手动贴出图片和文字，多屏移动后断开外屏仍可见，关闭来源不丢贴图。</li>
+<li>□　隐藏和恢复全部贴图，停用时处理未保存内容，关闭最后一张后资源释放。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　临时隐藏期间手动隐藏、关闭或锁屏均不会被截屏收尾覆盖。多方使用同一图片时仅回收自己的引用。</li>
+</ul></details><details><summary id="T18">T18 手动滚动长截图</summary>
+<p>归属：截图 capture / 长截图 capture.scroll　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T12">T12</a></p>
+<p>背景：向下滚动时核对固定栏、重叠与重复行，提供接缝预览、暂停回退、分块暂存和导出。</p>
+<p>范围：Plugins/Capture/Scroll 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#LIT-03">LIT-03</a> 至 <a href="#LIT-04">LIT-04</a>、<a href="#SCR-01">SCR-01</a> 至 <a href="#SCR-05">SCR-05</a>、<a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A10">A10</a> <a href="#A22">A22</a> <a href="#A35">A35</a>）</p>
+<ul>
+<li>□　固定页头和 200 行测试网页无重漏，反向滚动、跳页、重复内容歧义时暂停，撤回后可继续。</li>
+<li>□　不启用普通截图或编辑也能保存，超限可分段，放弃后临时块和采集会话清零。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　长图拼接按分块数量与字节两种上限检查，慢处理时暂停接收并提示，已确认行不缺失。</li>
+</ul></details><h4>搜索</h4><details><summary id="T19">T19 应用搜索与启动</summary>
+<p>归属：搜索 search / 应用 search.apps　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：小目录支持本地化名称、英文、拼音、首字母和别名，按实际路径区分副本。</p>
+<p>范围：Plugins/Search/Apps 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#APP-01">APP-01</a> 至 <a href="#APP-04">APP-04</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A03">A03</a> <a href="#A34">A34</a>）</p>
+<ul>
+<li>□　用别名和拼音找到同名应用中指定副本，打开与定位路径一致。</li>
+<li>□　移动或删除副本后刷新，失效路径不自动指向同名应用，关闭插件只剩其他可用来源。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　不开应用查询时无目录遍历。首次查询后只为可见候选加载图标或预览，收起面板后旧结果不回写。</li>
+</ul></details><details><summary id="T20">T20 文件检索与范围筛选</summary>
+<p>归属：搜索 search / 文件 search.files　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：本卡负责有权访问的 Spotlight 来源与通用结果面板，<a href="#T21">T21</a> 负责独立名称来源，分批回传名称、路径筛选、类型和可选正文命中，提供预览、定位和复制路径。</p>
+<p>范围：Plugins/Search/Files 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#FIL-01">FIL-01</a> 至 <a href="#FIL-07">FIL-07</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A03">A03</a>）</p>
+<ul>
+<li>□　两个目录放同名文档，缩小范围后只找到目标，正文独有词仅在开启正文搜索时命中。</li>
+<li>□　撤权、外盘断开和查询乱序时，无过期结果覆盖或误打开；Spotlight 来源不遍历目录，无法查询时提示正文不可用且不阻塞其他来源。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T21">T21 指定目录独立索引</summary>
+<p>归属：搜索 search / 文件 search.files　　指派：opus　　依赖：<a href="#T05">T05</a>、<a href="#T20">T20</a></p>
+<p>背景：按明确选择的根目录保存名称索引和事件进度，支持拼音、路径、后缀、排除和按目录诊断。</p>
+<p>范围：Plugins/Search/Index 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#LIT-02">LIT-02</a>、<a href="#FIL-01">FIL-01</a> 至 <a href="#FIL-07">FIL-07</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A14">A14</a> <a href="#A31">A31</a> <a href="#A35">A35</a>）</p>
+<ul>
+<li>□　禁用系统检索的测试环境能找到目标，排除项与撤权路径不可查，目录移动、重启、丢事件后与全量对照一致。</li>
+<li>□　验证停用、恢复、清除与同名卷，按专项文档记录三个规模的查询和资源指标。</li>
+<li>□　本卡测试和宿主构建通过，测试不使用私人数据或真实密钥。</li>
+<li>□　手动暂停可查已有结果且无监听，恢复校验增量。系统暂缓期间不派发下一批任务，解除压力不覆盖用户暂停或撤权状态。</li>
+</ul></details><h4>剪贴板</h4><details><summary id="T22">T22 剪贴板历史与保留策略</summary>
+<p>归属：剪贴板 clipboard / 历史 clipboard.history　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：可选的历史采样、过滤、SQLite 与图片存储、检索、收藏、暂停、复制和清除。不接管宿主显式读写。</p>
+<p>范围：Plugins/Clipboard/History 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#HIS-01">HIS-01</a> 至 <a href="#HIS-08">HIS-08</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A04">A04</a> <a href="#A24">A24</a> <a href="#A31">A31</a>）</p>
+<ul>
+<li>□　混合复制文本、链接、文件和多格式图片，按来源与标记过滤，重复项只留一条，恢复不补采。</li>
+<li>□　用模拟时间和容量验证过期与满额，删除后缩略图不可查，原文件仍在，停用时采样归零。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　用 190 MiB 收藏、5 MiB 普通、15 MiB 新图复现不可容纳场景，验证原记录未误删。模拟写入失败、清空或暂停后的迟到写入，检查纯文本复制只含文字。</li>
+</ul></details><h4>识字</h4><details><summary id="T23">T23 本机识字与逐行校对</summary>
+<p>归属：识字 ocr / 识字 ocr.text　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T05">T05</a>、<a href="#T10">T10</a></p>
+<p>背景：用 Vision 识别屏幕、图片和剪贴板，保留坐标、置信度与版本，支持长图分段和选行复制。</p>
+<p>范围：Plugins/OCR/Vision 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#LIT-03">LIT-03</a>、<a href="#OCR-01">OCR-01</a> 至 <a href="#OCR-04">OCR-04</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A08">A08</a> <a href="#A24">A24</a> <a href="#A29">A29</a>）</p>
+<ul>
+<li>□　不开截图或历史也能框选及粘贴识字，双栏样本同文不同位置不被错误合并。</li>
+<li>□　旧图回调失效，空图不覆盖剪贴板，停止识别后无迟到写入，离线能复制校订文本。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　可明确指定仅系统设备端识别，返回行评分与顺序信息，缺失时不可伪造。模拟慢速识别验证分块上限。</li>
+</ul></details><details><summary id="T24">T24 本机框选取字并复制</summary>
+<p>归属：识字 ocr / 识字 ocr.text　　指派：opus　　依赖：<a href="#T04">T04</a>、<a href="#T23">T23</a></p>
+<p>背景：为清晰的单栏文本缩短本机取字路径，只用设备端识别。</p>
+<p>范围：Plugins/OCR/QuickCopy 及相应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#QCK-06">QCK-06</a>、<a href="#OCR-01">OCR-01</a> 至 <a href="#OCR-02">OCR-02</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A08">A08</a> <a href="#A29">A29</a>）</p>
+<ul>
+<li>□　为快速取字绑定热键，模拟高置信单栏、临界评分、缺评分、顺序不明、无字和失败。仅可信单栏成功时一次复制，外接请求为零。</li>
+<li>□　关闭截图插件与历史后仍可框选取字，取消与失败均保留原剪贴板。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T25">T25 外接视觉模型与 OCR</summary>
+<p>归属：识字 ocr / 识字 ocr.text　　指派：opus　　依赖：<a href="#T14">T14</a>、<a href="#T23">T23</a></p>
+<p>背景：接入支持图片的 Chat Completions 和 PaddleOCR。仅传当前合成图，识字与翻译各自确认。</p>
+<p>范围：Plugins/OCR/External 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#OCR-01">OCR-01</a> 至 <a href="#OCR-04">OCR-04</a>、<a href="#SVC-01">SVC-01</a> 至 <a href="#SVC-06">SVC-06</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A16">A16</a> <a href="#A21">A21</a> <a href="#A24">A24</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　用合成图验证遮挡、裁剪和版本变化，纯文本结果不显示置信度和定位框。</li>
+<li>□　取消第二步时翻译端无请求，关外接后 Vision 可独立工作。</li>
+<li>□　本卡测试和宿主构建通过，测试不使用私人数据或真实密钥。</li>
+<li>□　只提供本适配器的协议、鉴权与响应处理。通过公共外接服务执行模拟请求，禁止独立发送、自动重试或更换目的地。</li>
+</ul></details><h4>翻译</h4><details><summary id="T26">T26 双语面板与系统选词入口</summary>
+<p>归属：翻译 translate / 三个引擎共用　　指派：opus　　依赖：<a href="#T03">T03</a></p>
+<p>背景：输入、选词、识字与听写结果共用一个双语面板。面板不依赖任何具体引擎，三个翻译组件都通过它展示结果。</p>
+<p>范围：Plugins/Translate/Panel、App/SelectedTextService、App/Info.plist 的 NSServices 及对应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-08">CTL-08</a>、<a href="#MOD-05">MOD-05</a>、<a href="#MOD-06">MOD-06</a>、<a href="#TRN-01">TRN-01</a>、<a href="#TRN-03">TRN-03</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A08">A08</a> <a href="#A24">A24</a> <a href="#A32">A32</a> <a href="#A38">A38</a>）</p>
+<ul>
+<li>□　用测试引擎单独完成输入、校对、互换语向、复制与钉住。改字或换语向后旧译文失效。</li>
+<li>□　无可用引擎时系统服务不读选区，图钉组件关闭时隐藏钉住但仍能复制。</li>
+<li>□　系统服务入口只传本次选中文字，类似命令的原文不会触发其他动作。</li>
+<li>□　面板与引擎分属不同构建目标，移除全部真实引擎后仍能构建并通过测试。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T27">T27 系统翻译引擎</summary>
+<p>归属：翻译 translate / 系统翻译 translate.system　　指派：opus　　依赖：<a href="#T26">T26</a></p>
+<p>背景：用系统框架完成设备端翻译，可单独停用。</p>
+<p>范围：Plugins/Translate/System 及对应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#MOD-05">MOD-05</a>、<a href="#TRN-01">TRN-01</a> 至 <a href="#TRN-03">TRN-03</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A08">A08</a> <a href="#A09">A09</a> <a href="#A24">A24</a> <a href="#A32">A32</a>）</p>
+<ul>
+<li>□　已装语言包时断网翻译成功，缺包取消后保留原文，不转云端。</li>
+<li>□　停用系统翻译组件后，面板与其他引擎不受影响，在途任务取消且不回写。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T28">T28 本机与云端模型翻译</summary>
+<p>归属：翻译 translate / 模型翻译 translate.model　　指派：opus　　依赖：<a href="#T14">T14</a>、<a href="#T26">T26</a></p>
+<p>背景：复用 <a href="#T14">T14</a> 服务目录、凭据和选择设置，兼容文本接口、回环地址与远端 HTTPS、Keychain、请求确认、流式取消、纯文本展示。</p>
+<p>范围：Plugins/Translate/Model 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#MOD-05">MOD-05</a>、<a href="#LLM-01">LLM-01</a> 至 <a href="#LLM-02">LLM-02</a>、<a href="#SVC-01">SVC-01</a> 至 <a href="#SVC-06">SVC-06</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A09">A09</a> <a href="#A15">A15</a> <a href="#A21">A21</a> <a href="#A32">A32</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　模拟服务记录取消时零请求，确认后仅一次且无原图、其他行、旧对话或文件信息，更换地址不复用密钥。</li>
+<li>□　重定向、断流、限流与停用后无自动重发。输入输出包含链接和命令时不执行，日志无敏感字段。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　省去系统引擎后仍能使用模型。仅设备端开关生效后丢弃流式响应，不再更新界面。</li>
+<li>□　只提供本适配器的协议、鉴权与响应处理。通过公共外接服务执行模拟请求，禁止独立发送、自动重试或更换目的地。</li>
+</ul></details><details><summary id="T29">T29 专用翻译接口与 DeepL</summary>
+<p>归属：翻译 translate / 翻译接口 translate.api　　指派：opus　　依赖：<a href="#T14">T14</a>、<a href="#T26">T26</a></p>
+<p>背景：独立翻译插件，共用双语面板，定义厂商语种、认证、体积检查与错误反馈，接入 DeepL。</p>
+<p>范围：Plugins/Translate/API/Core、Plugins/Translate/API/DeepL 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#MOD-05">MOD-05</a>、<a href="#API-01">API-01</a> 至 <a href="#API-03">API-03</a>、<a href="#TRN-01">TRN-01</a> 至 <a href="#TRN-03">TRN-03</a>、<a href="#SVC-01">SVC-01</a> 至 <a href="#SVC-06">SVC-06</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A17">A17</a> <a href="#A21">A21</a> <a href="#A32">A32</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　验证套餐域名、请求体边界和可选源语言，不要求模型名，未确认时零外发。</li>
+<li>□　关闭 API 插件不影响其他引擎，重定向和错误不触发额外请求。</li>
+<li>□　本卡测试和宿主构建通过，测试不使用私人数据或真实密钥。</li>
+<li>□　厂商接口和 DeepL 适配器分属不同目标。移除适配器后测试厂商仍可在通用面板使用。</li>
+<li>□　只提供本适配器的协议、鉴权与响应处理。通过公共外接服务执行模拟请求，禁止独立发送、自动重试或更换目的地。</li>
+</ul></details><details><summary id="T30">T30 有道文本翻译</summary>
+<p>归属：翻译 translate / 翻译接口 translate.api　　指派：opus　　依赖：<a href="#T29">T29</a></p>
+<p>背景：在专用翻译插件下增加有道协议和配置，使用官方鉴权规范。</p>
+<p>范围：Plugins/Translate/API/Youdao 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#MOD-05">MOD-05</a>、<a href="#API-01">API-01</a> 至 <a href="#API-03">API-03</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A17">A17</a> <a href="#A32">A32</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　核对短句、长句、组合字符、时钟偏差和业务错误，测试请求只含确认过的原文与必要参数。</li>
+<li>□　切换 DeepL 与有道无密钥混用，重试重新确认。</li>
+<li>□　本卡测试和宿主构建通过，测试不使用私人数据或真实密钥。</li>
+<li>□　仅引用 T29 公开的厂商接口，省去 DeepL 目标与配置后单独运行，通过模拟服务翻译。</li>
+<li>□　只提供本适配器的协议、鉴权与响应处理。通过公共外接服务执行模拟请求，禁止独立发送、自动重试或更换目的地。</li>
+</ul></details><h4>语音输入</h4><details><summary id="T31">T31 设备端听写与校对</summary>
+<p>归属：语音输入 speech / 听写 speech.dictation　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T04">T04</a>、<a href="#T11">T11</a></p>
+<p>背景：按住说话或切换录音，设备端识别、校对、确认复制。不含插入其他应用，不含外接转写。</p>
+<p>范围：Plugins/Speech/Dictation、App/Info.plist 的语音识别用途声明及相应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-03">CTL-03</a>、<a href="#CTL-05">CTL-05</a>、<a href="#MOD-05">MOD-05</a>、<a href="#MIC-01">MIC-01</a> 至 <a href="#MIC-03">MIC-03</a>、<a href="#MIC-05">MIC-05</a>、<a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A18">A18</a> <a href="#A22">A22</a> <a href="#A32">A32</a> <a href="#A37">A37</a>）</p>
+<ul>
+<li>□　两种模式、45 秒上限、权限拒绝、锁屏、麦克风占用冲突、设备端不支持均可安全停止，取消后无音频落盘。</li>
+<li>□　不引入 T12 或录制插件的构建中单独验证听写。模拟占用冲突、权限拒绝和按键提前释放，确认无遗留麦克风占用。</li>
+<li>□　宿主统一处理按下、松开、改绑和丢键，听写只响应有效会话。焦点变化不自动提交或重录。</li>
+<li>□　校对后复制只写入修订文字，不依赖翻译与剪贴板插件。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T32">T32 插入到其他应用</summary>
+<p>归属：语音输入 speech / 听写 speech.dictation　　指派：opus　　依赖：<a href="#T31">T31</a></p>
+<p>背景：把校对后的文字写入开始听写时所在的输入框。需单独启用，涉及辅助功能与事件投递权限，因此与听写分卡交付。</p>
+<p>范围：Plugins/Speech/Insert 及相应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-04">CTL-04</a>、<a href="#MIC-06">MIC-06</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A18">A18</a> <a href="#A37">A37</a>）</p>
+<ul>
+<li>□　默认关闭，启用前不请求辅助功能权限。写入前由用户确认，并复核应用、窗口、控件和光标。</li>
+<li>□　密码框、终端、焦点变化、非空选区和目标不明时均不插入，保留可复制文字。</li>
+<li>□　不替换剪贴板、不模拟粘贴、不按回车、不重复投递。移除本目标后听写仍可构建和使用。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+</ul></details><details><summary id="T33">T33 本机与云端外接转写</summary>
+<p>归属：语音输入 speech / 听写 speech.dictation　　指派：opus　　依赖：<a href="#T14">T14</a>、<a href="#T31">T31</a></p>
+<p>背景：对接 whisper.cpp 和云端音频文件转写，先停录再预览确认，结果可校对和选送翻译。</p>
+<p>范围：Plugins/Speech/External 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#CTL-07">CTL-07</a>、<a href="#MIC-01">MIC-01</a> 至 <a href="#MIC-06">MIC-06</a>、<a href="#SVC-01">SVC-01</a> 至 <a href="#SVC-06">SVC-06</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A18">A18</a> <a href="#A21">A21</a> <a href="#A39">A39</a>）</p>
+<ul>
+<li>□　模拟服务验明采集中和取消后均零上传，确认后仅一次且无用户路径，失败保留可重试片段。</li>
+<li>□　第二步翻译只收到校对文本，切换模型后旧请求不得回写，关闭插件后释放缓冲。</li>
+<li>□　本卡测试和宿主构建通过，测试不使用私人数据或真实密钥。</li>
+<li>□　只提供本适配器的协议、鉴权与响应处理。通过公共外接服务执行模拟请求，禁止独立发送、自动重试或更换目的地。</li>
+</ul></details><h4>录制</h4><details><summary id="T34">T34 视频录制与异常收尾</summary>
+<p>归属：录制 record / 视频 record.video　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T12">T12</a></p>
+<p>背景：视频预览、倒计时、控制条、暂停续录、音画同步、MP4 输出与可恢复片段管理。</p>
+<p>范围：Plugins/Record/Video 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#LIT-02">LIT-02</a> 至 <a href="#LIT-04">LIT-04</a>、<a href="#VID-01">VID-01</a> 至 <a href="#VID-07">VID-07</a>、<a href="#SES-01">SES-01</a> 至 <a href="#SES-05">SES-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A11">A11</a> <a href="#A22">A22</a> <a href="#A33">A33</a> <a href="#A35">A35</a>）</p>
+<ul>
+<li>□　四种音频组合各核验成片，5 秒录制加 3 秒暂停加 5 秒录制导出约 10 秒，检查十分钟音画偏移。</li>
+<li>□　空间不足能另存或提示可恢复部分，不覆盖旧文件，停用时可保存、放弃或取消。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　模拟慢编码、尺寸变化和磁盘耗尽，核对帧数和字节峰值、时间戳、停止响应与片段保留。</li>
+</ul></details><details><summary id="T35">T35 GIF 录制和视频片段转换</summary>
+<p>归属：录制 record / 动图 record.gif　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T12">T12</a></p>
+<p>背景：直接录制短片和本地视频截取，支持帧率、裁时长、尺寸、循环、体积估计及取消。</p>
+<p>范围：Plugins/Record/GIF 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：<a href="#LIT-03">LIT-03</a> 至 <a href="#LIT-04">LIT-04</a>、<a href="#GIF-01">GIF-01</a> 至 <a href="#GIF-04">GIF-04</a>、<a href="#XFR-01">XFR-01</a> 至 <a href="#XFR-05">XFR-05</a>。以本卡职责为界，协作插件的实现由对应卡负责。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A12">A12</a> <a href="#A22">A22</a> <a href="#A33">A33</a> <a href="#A35">A35</a>）</p>
+<ul>
+<li>□　关闭视频组件直接录 5 秒及录至上限，预览无声且无麦克风请求，验证帧率、时长和循环。</li>
+<li>□　拒绝屏幕采集后仍可从文件转换。取消不破坏原视频，不残留半成品，队列有界。</li>
+<li>□　本卡测试与宿主构建通过，记录验证环境与结果，未交付的协作模块用测试替身验证。</li>
+<li>□　转换并发上限 1，直接录制沿用目标检查规则。转换期间停止其他采集不会使有效源片段失效。</li>
+</ul></details><h4>窗口</h4><details><summary id="T36">T36 窗口目标与分区快捷键</summary>
+<p>归属：窗口 windows / 窗口管理 windows.layout　　指派：opus　　依赖：<a href="#T03">T03</a>、<a href="#T04">T04</a></p>
+<p>背景：定位原窗口，按权限和排除名单执行单窗布局、间距、大小、比例循环和还原。</p>
+<p>范围：Plugins/Windows/Layouts、Plugins/Windows/Commands 与宿主窗口命令登记及对应测试。不改其他插件或组件的内部实现及系统设置。参照<a href="#cards">任务索引</a>与<a href="analysis/11-window-management.md">窗口专项</a>。</p>
+<p>需求范围：<a href="#CTL-01">CTL-01</a>、<a href="#CTL-04">CTL-04</a>、<a href="#WIN-01">WIN-01</a> 至 <a href="#WIN-08">WIN-08</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A25">A25</a> <a href="#A33">A33</a> <a href="#A36">A36</a>）</p>
+<ul>
+<li>□　菜单、搜索和热键命中同一目标。冲突不覆盖旧键。覆盖窗口切换、权限撤销和最小尺寸约束。</li>
+<li>□　验证 1440 点示例和连续调整仅还原上一步，关闭插件不改变现有位置。</li>
+<li>□　本卡测试与宿主构建通过，记录实际环境与验证缺口。</li>
+<li>□　应用只接受移动时记录原矩形并提示，完整失败不覆盖还原点，部分还原后可重试。</li>
+<li>□　窗口布局只声明动作，由 T04 绑定。清除按键不影响其他入口，改名不丢原配置。</li>
+</ul></details><details><summary id="T37">T37 拖动吸附与热区预览</summary>
+<p>归属：窗口 windows / 窗口管理 windows.layout　　指派：opus　　依赖：<a href="#T36">T36</a></p>
+<p>背景：拖动跟踪、边缘与四角优先级、吸附开关、修饰键模式及取消。</p>
+<p>范围：Plugins/Windows/Snapping 与预览，复用 <a href="#T36">T36</a> 窗口动作及对应测试。不改其他插件或组件的内部实现及系统设置。参照<a href="#cards">任务索引</a>与<a href="analysis/11-window-management.md">窗口专项</a>。</p>
+<p>需求范围：<a href="#CTL-04">CTL-04</a>、<a href="#WIN-09">WIN-09</a> 至 <a href="#WIN-11">WIN-11</a>、<a href="#WIN-14">WIN-14</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A26">A26</a> <a href="#A36">A36</a>）</p>
+<ul>
+<li>□　松手前不提交窗口布局，切区、移出、Esc、停用及撤权均清除预览。</li>
+<li>□　验证拖动文件或图钉不误触、截图和录屏时不吸附，吸附关时热键可独立使用。</li>
+<li>□　本卡测试与宿主构建通过，记录实际环境与验证缺口。</li>
+<li>□　确认松手后由 T02 分发同一布局动作，目标变化不改动新窗口，指针移动过程只由本插件计算预览。</li>
+</ul></details><details><summary id="T38">T38 多屏移动与窗口联测</summary>
+<p>归属：窗口 windows / 窗口管理 windows.layout　　指派：opus　　依赖：<a href="#T36">T36</a>、<a href="#T37">T37</a></p>
+<p>背景：处理不同方向、缩放、相邻接缝与显示器断开，验证插件资源回收。</p>
+<p>范围：Plugins/Windows/Displays、Tests/Integration/Windows 及多屏协调及对应测试。不改其他插件或组件的内部实现及系统设置。参照<a href="#cards">任务索引</a>与<a href="analysis/11-window-management.md">窗口专项</a>。</p>
+<p>需求范围：<a href="#WIN-01">WIN-01</a> 至 <a href="#WIN-14">WIN-14</a>，重点 <a href="#WIN-11">WIN-11</a> 至 <a href="#WIN-14">WIN-14</a>。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A25">A25</a>–<a href="#A27">A27</a> <a href="#A33">A33</a>）</p>
+<ul>
+<li>□　单屏跨屏动作禁用。双屏测试共享边停留、循环移动、边距换算、断屏还原和可见标题栏。</li>
+<li>□　复测排除应用、权限变化及热键冲突；启停十轮后无监听残留，不改系统或 Rectangle 配置。</li>
+<li>□　本卡测试与宿主构建通过，记录实际环境与验证缺口。</li>
+<li>□　对照多屏下部分成功、还原失败与断屏恢复三种情形，保证可触达标题栏和有效还原记录。</li>
+</ul></details><h4>验收</h4><details><summary id="T39">T39 P0 联合验收</summary>
+<p>归属：验收　　指派：opus　　依赖：<a href="#T06">T06</a>、<a href="#T07">T07</a>、<a href="#T08">T08</a>、<a href="#T09">T09</a>、<a href="#T15">T15</a>、<a href="#T16">T16</a>、<a href="#T17">T17</a>、<a href="#T19">T19</a>、<a href="#T21">T21</a>、<a href="#T22">T22</a>、<a href="#T24">T24</a>、<a href="#T38">T38</a></p>
+<p>背景：首个完整阶段的真机联测，覆盖底座与搜索、截图、剪贴板、识字、窗口五个插件。只验证，不改业务逻辑或降低目标。</p>
+<p>范围：Tests/Integration/P0、Tests/Performance、Verification/P0。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：HST、KEY、PLG、APP、FIL、HIS、CAP、EDT、PIN、OCR、WIN、XFR、SES、CTL、QCK、MOD、LIT 中属于 P0 的条目及第 9.2 节。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A01">A01</a>–<a href="#A08">A08</a> <a href="#A13">A13</a> <a href="#A14">A14</a> <a href="#A19">A19</a> <a href="#A20">A20</a> <a href="#A23">A23</a>–<a href="#A31">A31</a> <a href="#A34">A34</a> <a href="#A36">A36</a> <a href="#A38">A38</a> <a href="#A40">A40</a>）</p>
+<ul>
+<li>□　在独立测试账号下执行上列验收中属于 P0 的部分，附版本、权限、开关组合与失败条件，未测项明确标注。</li>
+<li>□　用 T07 的检查方法保存 P0 基线，包括三轮原始计数与统计。设备不符时只记录数值，不判达标。</li>
+<li>□　分别只开一个插件、只开一个组件走通独立动作，再验证插件总开关的恢复与取消。</li>
+<li>□　暂缓 T21 时把 A14、A31 的索引部分标为未测，不能用系统检索结果替代。</li>
+</ul></details><details><summary id="T40">T40 P1 联合验收</summary>
+<p>归属：验收　　指派：opus　　依赖：<a href="#T25">T25</a>、<a href="#T27">T27</a>、<a href="#T28">T28</a>、<a href="#T30">T30</a>、<a href="#T32">T32</a>、<a href="#T33">T33</a>、<a href="#T39">T39</a></p>
+<p>背景：语言与语音阶段的联测，重点核对外发边界。</p>
+<p>范围：Tests/Integration/P1、Verification/P1。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：SVC、OCR、TRN、LLM、API、MIC、XFR、SES、<a href="#CTL-07">CTL-07</a> 至 <a href="#CTL-08">CTL-08</a> 各组联测及第 9 节。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A08">A08</a> <a href="#A09">A09</a> <a href="#A13">A13</a> <a href="#A15">A15</a>–<a href="#A18">A18</a> <a href="#A21">A21</a> <a href="#A23">A23</a> <a href="#A24">A24</a> <a href="#A32">A32</a> <a href="#A34">A34</a> <a href="#A37">A37</a>–<a href="#A39">A39</a>）</p>
+<ul>
+<li>□　用模拟服务核对每次确认恰好一次请求，取消与仅设备端时为零，载荷只含确认过的内容。</li>
+<li>□　区分本地模拟与已获授权的实际联调，无凭据时不能把厂商标注为已验证。</li>
+<li>□　分别省去录制插件、系统翻译、DeepL 后构建，听写与其余翻译引擎仍可用。</li>
+<li>□　复跑 T39 的 P0 回归和性能基线，列出差值。</li>
+</ul></details><details><summary id="T41">T41 P2 与完整版本联合验收</summary>
+<p>归属：验收　　指派：opus　　依赖：<a href="#T18">T18</a>、<a href="#T34">T34</a>、<a href="#T35">T35</a>、<a href="#T40">T40</a></p>
+<p>背景：持续采集阶段的联测，并汇总三个阶段的全部验收。</p>
+<p>范围：Tests/Integration/P2、Verification/P2、Verification/Final。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见<a href="#cards">任务索引</a>。</p>
+<p>需求范围：SCR、VID、GIF、SES、XFR、LIT 各组联测及第 9 节性能与可用性验收。以本卡职责为界。</p>
+<p>完成标准（<a href="#tests">功能需求文档</a> <a href="#A01">A01</a> <a href="#A09">A09</a>–<a href="#A13">A13</a> <a href="#A20">A20</a>–<a href="#A24">A24</a> <a href="#A30">A30</a> <a href="#A33">A33</a>–<a href="#A35">A35</a> <a href="#A37">A37</a> <a href="#A40">A40</a>）</p>
+<ul>
+<li>□　在真机上核对滚动拼接、四种音源组合、GIF、缩放变化、停止动作、压力退让及五轮资源回收。</li>
+<li>□　验证麦克风互斥、实时会话互斥、锁屏与异常恢复，自动续录与自动提交均为零。</li>
+<li>□　汇总 A01 至 A40 的最终结论与证据，8 个插件和 15 个组件各有一份独立运行记录，缺测项不得宣称通过。</li>
+</ul></details><footer>阅读版由 <a href="specs/native-toolkit/spec.md">需求原稿</a> 与任务卡生成。请在原稿中定稿。　<a href="#top">回到开头 ↑</a></footer></main></div></body></html>
