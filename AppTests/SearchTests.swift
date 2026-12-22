@@ -104,7 +104,7 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) struct 搜索面板 {
     let shell = RecordingShell()
     func make() -> SearchPanel {
-        let center = Composition(shell: shell, permissions: NoPermissions()).center
+        let center = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions()).center
         return SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: { _ in nil })])
     }
     func editor(_ panel: SearchPanel) throws -> NSTextView { try #require(panel.field.currentEditor() as? NSTextView) }
@@ -139,7 +139,7 @@ import Testing
     }
 
     @Test func 打开期间可用性变化就重查_收起后不再查() {
-        let center = Composition(shell: shell, permissions: NoPermissions()).center, source = ManualSource("a")
+        let center = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions()).center, source = ManualSource("a")
         let panel = SearchPanel(center: center, sources: [source]); defer { panel.dismiss() }
         center.changes.send(); #expect(source.asked.isEmpty)
         panel.present(); #expect(source.asked.count == 1)

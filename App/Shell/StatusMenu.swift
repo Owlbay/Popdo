@@ -9,8 +9,11 @@ import Contracts
     /// 动作当前绑定的全局键，只用于显示。
     private let shortcut: (ActionID) -> KeyCombo?
 
-    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?) {
-        self.center = center; self.shortcut = shortcut
+    /// 放在最上面的一行说明，如恢复模式；没有就不显示。
+    private let notice: String?
+
+    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, notice: String? = nil) {
+        self.center = center; self.shortcut = shortcut; self.notice = notice
         super.init()
         item.button?.image = NSImage(systemSymbolName: Self.symbol, accessibilityDescription: "MacToolkit")
         item.button?.setAccessibilityLabel("MacToolkit 菜单")
@@ -27,6 +30,7 @@ import Contracts
         let host = actions.filter { center.catalog.owner(of: $0.id) == .host }
         let active = center.sessions.filter { !$0.action.controls.isEmpty }
         let sections = [
+            notice.map { [.sectionHeader(title: $0)] } ?? [],
             active.isEmpty ? [] : [.sectionHeader(title: "正在进行")] + active.flatMap(entries(for:)),
             actions.filter { center.catalog.owner(of: $0.id) != .host }.map(entry(for:)),
             host.filter { $0.id != "host.quit" }.map(entry(for:)), host.filter { $0.id == "host.quit" }.map(entry(for:)),

@@ -15,7 +15,9 @@ import Testing
 }
 @MainActor final class NoPermissions: PermissionAccess {
     private(set) var asked = 0, opened: [Permission] = []
-    func isGranted(_ permission: Permission) -> Bool { false }
+    /// 用户在系统设置里打开的；默认一项都没有。
+    var granted: Set<Permission> = []
+    func isGranted(_ permission: Permission) -> Bool { granted.contains(permission) }
     func request(_ permission: Permission, reason: String) async -> Bool { asked += 1; return false }
     func openSettings(_ permission: Permission) { opened.append(permission) }
 }
@@ -68,6 +70,15 @@ import Testing
         NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                          windowNumber: window.windowNumber, context: nil, characters: characters,
                                          charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)!)
+    }
+}
+extension UserDefaults {
+    fileprivate static let testFolder = temporaryFolder()
+    /// 每次都是一份全新的偏好，绝不碰用户自己的。存成临时目录里独有的文件：固定的域名会被同时跑测试的另一个工作区清空；
+    /// 域名带进程号则删不干净，cfprefsd 会把空文件写回用户的偏好目录。用它的套件都带 `.ownsScreen`，由那里在每个用例后删除。
+    static var fresh: UserDefaults {
+        try? FileManager.default.createDirectory(at: testFolder, withIntermediateDirectories: true)
+        return UserDefaults(suiteName: testFolder.appending(path: UUID().uuidString).path)!
     }
 }
 func temporaryFolder() -> URL {
@@ -149,6 +160,7 @@ struct OwnsScreen: SuiteTrait, TestScoping {
         await Self.enter()
         let result: Result<Void, any Error>
         do { result = .success(try await function()) } catch { result = .failure(error) }
+        try? FileManager.default.removeItem(at: UserDefaults.testFolder)
         await Self.leave()
         try result.get()
     }

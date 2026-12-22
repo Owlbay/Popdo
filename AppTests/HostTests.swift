@@ -17,7 +17,7 @@ import Testing
 
 @MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
-    func make(_ plugins: [PluginManifest] = []) -> Composition { Composition(shell: shell, permissions: permissions, plugins: plugins) }
+    func make(_ plugins: [PluginManifest] = []) -> Composition { Composition(shell: shell, defaults: .fresh, permissions: permissions, plugins: plugins) }
     func title(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
 
     @Test func 没有插件时仍能搜索_打开设置_退出_且不请求授权() async throws {
@@ -44,7 +44,7 @@ import Testing
     @Test func 列出和搜索动作不创建业务实例() {
         let app = make([PluginManifest(id: "test", title: "测试", components: [Counted.manifest])])
         #expect(app.center.catalog.action("counted.go")?.title == "测试动作")
-        #expect(app.center.availability(of: "counted.go", kind: .empty, from: .menu) == .disabled("test.counted"))   // T03 之前插件一律未启用
+        #expect(app.center.availability(of: "counted.go", kind: .empty, from: .menu) == .disabled("test.counted"))   // 只有清单、没有登记组件类型
         #expect(app.center.actions(for: .empty, target: nil, from: .menu).allSatisfy { $0.id != "counted.go" })
         #expect(Counted.created == 0 && permissions.asked == 0)
     }

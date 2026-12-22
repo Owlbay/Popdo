@@ -139,8 +139,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     /// 向系统请求的那一刻要做的事；一律当作没有允许。
     var onSystemRequest: (Permission) -> Void = { _ in }
     init() {
-        let name = "local.mactoolkit.tests.permissions"
-        defaults = UserDefaults(suiteName: name)!; defaults.removePersistentDomain(forName: name)
+        defaults = .fresh
         @MainActor final class Box { weak var suite: 授权提示? }
         let box = Box()
         let permissions = SystemPermissions(system: .init(isGranted: { box.suite?.granted.contains($0) == true },
@@ -242,7 +241,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         }
     }
 }
-extension Result { fileprivate var failure: Failure? { if case .failure(let error) = self { error } else { nil } } }
+extension Result { var failure: Failure? { if case .failure(let error) = self { error } else { nil } } }
 
 /// 选完文件接着做事，做什么由测试决定。
 @MainActor private final class Opener: Component {
@@ -342,7 +341,7 @@ extension Result { fileprivate var failure: Failure? { if case .failure(let erro
     }
 
     @Test func 设置最小化后打开搜索_面板留着_收起后才还() async throws {
-        let shell = RecordingShell(), app = Composition(shell: shell, permissions: NoPermissions(), focus: desk.focus)
+        let shell = RecordingShell(), app = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions(), focus: desk.focus)
         let settings = SettingsWindow(pages: app.settingsPages {}, focus: desk.focus)
         let panel = SearchPanel(center: app.center, sources: []); defer { panel.dismiss(); settings.window?.close() }
         settings.present()
@@ -373,7 +372,7 @@ extension Result { fileprivate var failure: Failure? { if case .failure(let erro
     }
 
     @Test func 装配后宿主动作同样占用() async throws {
-        let shell = RecordingShell(), app = Composition(shell: shell, permissions: NoPermissions(), focus: desk.focus)
+        let shell = RecordingShell(), app = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions(), focus: desk.focus)
         shell.onCall = { [desk] in #expect(desk.focus.isListening) }
         _ = try await app.center.start(Invocation(action: "host.settings", source: .menu)).value.get()
         #expect(shell.calls == ["settings"] && !desk.focus.isListening && desk.given == [desk.a])

@@ -14,6 +14,8 @@ struct SettingsPage: Identifiable {
 @MainActor @Observable final class SettingsModel {
     let pages: [SettingsPage]
     var selection: String?
+    /// 窗口关掉后只是藏起来，页面要自己拆掉：否则它会一直跟着状态变化刷新、读占用（A30）。
+    var isPresented = false
     init(pages: [SettingsPage]) { self.pages = pages; selection = pages.first?.id }
     var page: SettingsPage? { pages.first { $0.id == selection } }
 }
@@ -29,6 +31,7 @@ struct SettingsPage: Identifiable {
     /// - Parameter page: nil 保持上次停留的页。
     func present(_ page: String? = nil) {
         if let page { model.selection = page }
+        model.isPresented = true
         let window = self.window ?? make()
         self.window = window
         if hold == nil { hold = focus.hold(window) }
@@ -41,13 +44,12 @@ struct SettingsPage: Identifiable {
         window.title = model.page?.title ?? "设置"   // SwiftUI 要到换页时才写标题，首次显示前先给一个
         window.isReleasedWhenClosed = false
         window.setContentSize(CGSize(width: 780, height: 580))
-        window.contentMinSize = CGSize(width: 640, height: 420)
         window.center()
         window.setFrameAutosaveName("settings")
         window.delegate = self
         return window
     }
-    func windowWillClose(_ notification: Notification) { hold?.end(); hold = nil }
+    func windowWillClose(_ notification: Notification) { model.isPresented = false; hold?.end(); hold = nil }
 }
 
 struct SettingsView: View {
@@ -61,8 +63,9 @@ struct SettingsView: View {
                 .focused($isSidebarFocused)
                 .accessibilityLabel("设置分类")
         } detail: {
-            if let page = model.page { page.content().navigationTitle(page.title).id(page.id) }
+            if model.isPresented, let page = model.page { page.content().navigationTitle(page.title).id(page.id) }
         }
+        .frame(minWidth: 640, minHeight: 420)   // 窗口自己的最小尺寸会被 SwiftUI 按内容改掉，只能写在这里
         .onAppear { isSidebarFocused = true }   // 打开就能用方向键换页
     }
 }
