@@ -3,6 +3,7 @@ import Contracts
 /// 统一注册表。这是多张卡都要改的唯一一处装配代码：每卡加一行，由主会话串行集成。
 extension Composition {
     static let registrations: [Registration] = [
+        .selection,
     ]
     /// 插件本身的名称、图标与顺序；组件由上面的登记归入。
     static let pluginHeaders: [PluginManifest] = [

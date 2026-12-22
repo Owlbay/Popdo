@@ -1,0 +1,42 @@
+import AppKit
+import Contracts
+import StillCapture
+
+/// 一块屏幕：身份，加上它在 AppKit 全局坐标里的位置。
+struct SelectionScreen: Equatable {
+    var display: ScreenTarget.Display
+    var frame: CGRect
+    /// 该屏像素范围，选区不得超出。
+    var limit: CGRect { CGRect(x: 0, y: 0, width: display.pixelWidth, height: display.pixelHeight) }
+}
+
+/// 选区从系统读取的几样东西，测试换成假屏幕与手动的钟。
+@MainActor struct SelectionEnvironment {
+    var screens: () -> [SelectionScreen]
+    /// AppKit 全局坐标。
+    var pointer: () -> CGPoint
+    var isCurrent: (ScreenTarget) -> Bool
+    /// 倒计时用的钟。
+    var sleep: @MainActor (Duration) async -> Void
+    /// 选定窗口后多久看一次它是否还在。系统没有「别的应用关了窗口」的公开通知；只在选定期间才查。
+    var windowCheck: Duration
+
+    static let system = SelectionEnvironment(
+        screens: {
+            let displays = ScreenTargets.displays(), key = NSDeviceDescriptionKey("NSScreenNumber")
+            return NSScreen.screens.compactMap { screen in
+                let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value
+                return displays.first { $0.id == id }.map { SelectionScreen(display: $0, frame: screen.frame) }
+            }
+        },
+        pointer: { NSEvent.mouseLocation },
+        isCurrent: ScreenTargets.isCurrent,
+        sleep: wait,
+        windowCheck: .milliseconds(500))
+    private static func wait(_ duration: Duration) async { try? await Task.sleep(for: duration) }
+}
+
+/// typed throws 过不了 Task 与任务组，先装进 Result。
+nonisolated(nonsending) func result<Value>(_ body: nonisolated(nonsending) () async throws(ActionError) -> Value) async -> Result<Value, ActionError> {
+    do throws(ActionError) { return .success(try await body()) } catch { return .failure(error) }
+}

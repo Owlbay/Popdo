@@ -1,0 +1,117 @@
+import CoreGraphics
+
+/// 选区的全部几何计算，不碰任何窗口。选区一律是该屏**像素**、左上原点、整数；
+/// 只有摆放控件的函数用视图的点。
+enum Geometry {
+    struct Edges: OptionSet, Hashable {
+        let rawValue: Int
+        static let left = Edges(rawValue: 1), right = Edges(rawValue: 2), top = Edges(rawValue: 4), bottom = Edges(rawValue: 8)
+    }
+    enum Grip: Hashable { case edges(Edges), inside }
+    struct Adjusted: Equatable {
+        var rect: CGRect
+        /// 想去的位置超出屏幕，已停在边缘。
+        var isStopped: Bool
+    }
+
+    // MARK: 选区
+
+    /// 从一点拖到另一点。边落在像素之间，所以取整到最近的像素边界。没有面积时返回 nil。
+    static func span(from a: CGPoint, to b: CGPoint, in limit: CGRect) -> Adjusted? {
+        let x = clamp(b.x.rounded(), limit.minX, limit.maxX), y = clamp(b.y.rounded(), limit.minY, limit.maxY)
+        let ax = clamp(a.x.rounded(), limit.minX, limit.maxX), ay = clamp(a.y.rounded(), limit.minY, limit.maxY)
+        guard x != ax, y != ay else { return nil }
+        return Adjusted(rect: CGRect(x: min(x, ax), y: min(y, ay), width: abs(x - ax), height: abs(y - ay)),
+                        isStopped: x != b.x.rounded() || y != b.y.rounded())
+    }
+    /// 拖边、拖角或整体移动。`rect` 是按下时的选区，`delta` 从按下处算起，所以不会累积误差。
+    static func drag(_ rect: CGRect, _ grip: Grip, by delta: CGPoint, in limit: CGRect) -> Adjusted {
+        let dx = delta.x.rounded(), dy = delta.y.rounded()
+        guard case .edges(let edges) = grip else { return move(rect, dx, dy, in: limit) }
+        var (left, right, top, bottom) = (rect.minX, rect.maxX, rect.minY, rect.maxY), isStopped = false
+        func pull(_ moving: CGFloat, against fixed: CGFloat, _ low: CGFloat, _ high: CGFloat) -> (CGFloat, CGFloat) {
+            let stopped = clamp(moving, low, high)
+            if stopped != moving { isStopped = true }
+            // 可以拖过对边翻过去，但至少留一个像素。
+            if stopped == fixed { return fixed < high ? (fixed, fixed + 1) : (fixed - 1, fixed) }
+            return (min(stopped, fixed), max(stopped, fixed))
+        }
+        if edges.contains(.left) { (left, right) = pull(left + dx, against: right, limit.minX, limit.maxX) }
+        else if edges.contains(.right) { (left, right) = pull(right + dx, against: left, limit.minX, limit.maxX) }
+        if edges.contains(.top) { (top, bottom) = pull(top + dy, against: bottom, limit.minY, limit.maxY) }
+        else if edges.contains(.bottom) { (top, bottom) = pull(bottom + dy, against: top, limit.minY, limit.maxY) }
+        return Adjusted(rect: CGRect(x: left, y: top, width: right - left, height: bottom - top), isStopped: isStopped)
+    }
+    static func move(_ rect: CGRect, _ dx: CGFloat, _ dy: CGFloat, in limit: CGRect) -> Adjusted {
+        let x = clamp(rect.minX + dx, limit.minX, limit.maxX - rect.width)
+        let y = clamp(rect.minY + dy, limit.minY, limit.maxY - rect.height)
+        return Adjusted(rect: CGRect(x: x, y: y, width: rect.width, height: rect.height),
+                        isStopped: x != rect.minX + dx || y != rect.minY + dy)
+    }
+    /// 键盘调大小：左上角不动，右下角移动，最小一个像素。
+    static func resize(_ rect: CGRect, _ dx: CGFloat, _ dy: CGFloat, in limit: CGRect) -> Adjusted {
+        let right = clamp(rect.maxX + dx, rect.minX + 1, limit.maxX), bottom = clamp(rect.maxY + dy, rect.minY + 1, limit.maxY)
+        return Adjusted(rect: CGRect(x: rect.minX, y: rect.minY, width: right - rect.minX, height: bottom - rect.minY),
+                        isStopped: rect.maxX + dx > limit.maxX || rect.maxY + dy > limit.maxY)
+    }
+    /// 键盘新建选区的起点：正中，宽高各为屏幕的一半。
+    static func centered(in limit: CGRect) -> CGRect {
+        let width = (limit.width / 2).rounded(), height = (limit.height / 2).rounded()
+        return CGRect(x: ((limit.width - width) / 2).rounded(), y: ((limit.height - height) / 2).rounded(), width: width, height: height)
+    }
+    /// 指针抓住了哪里。选区很小时仍要能整体移动，所以向内的感应范围不超过边长的四分之一。
+    static func grip(at point: CGPoint, on rect: CGRect, reach: CGFloat) -> Grip? {
+        guard rect.insetBy(dx: -reach, dy: -reach).contains(point) else { return nil }
+        let inX = min(reach, rect.width / 4), inY = min(reach, rect.height / 4)
+        var edges: Edges = []
+        if point.x <= rect.minX + inX { edges.insert(.left) } else if point.x >= rect.maxX - inX { edges.insert(.right) }
+        if point.y <= rect.minY + inY { edges.insert(.top) } else if point.y >= rect.maxY - inY { edges.insert(.bottom) }
+        return edges.isEmpty ? .inside : .edges(edges)
+    }
+
+    // MARK: 摆放（点）
+
+    static let gap: CGFloat = 10
+
+    /// 工具栏依次试下、上、右、左；都放不下（选区几乎占满屏幕）才压在选区内侧底部。
+    static func toolbar(_ size: CGSize, beside selection: CGRect, in bounds: CGRect) -> CGRect {
+        let x = clamp(selection.maxX - size.width, bounds.minX + gap, bounds.maxX - gap - size.width)
+        let y = clamp(selection.maxY - size.height, bounds.minY + gap, bounds.maxY - gap - size.height)
+        // 每个方向只看那一侧够不够，工具栏比屏幕宽时仍摆在选区外，从左端露出。
+        let below = selection.maxY + gap, above = selection.minY - gap - size.height
+        let right = selection.maxX + gap, left = selection.minX - gap - size.width
+        if below + size.height <= bounds.maxY { return CGRect(origin: CGPoint(x: x, y: below), size: size) }
+        if above >= bounds.minY { return CGRect(origin: CGPoint(x: x, y: above), size: size) }
+        if right + size.width <= bounds.maxX { return CGRect(origin: CGPoint(x: right, y: y), size: size) }
+        if left >= bounds.minX { return CGRect(origin: CGPoint(x: left, y: y), size: size) }
+        return clamp(CGRect(origin: CGPoint(x: selection.midX - size.width / 2, y: min(selection.maxY, bounds.maxY) - gap - size.height), size: size), in: bounds)
+    }
+    /// 尺寸标签贴在选区左上角外侧，放不下或撞上工具栏就换到内侧、下方。
+    static func label(_ size: CGSize, beside selection: CGRect, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+        pick(size, [CGPoint(x: selection.minX, y: selection.minY - 6 - size.height), CGPoint(x: selection.minX + 6, y: selection.minY + 6),
+                    CGPoint(x: selection.minX, y: selection.maxY + 6)], avoiding: taken, in: bounds)
+    }
+    /// 放大镜在指针斜侧，依次试四个方向。
+    static func loupe(_ size: CGSize, at point: CGPoint, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+        let far: CGFloat = 20
+        return pick(size, [CGPoint(x: point.x + far, y: point.y + far), CGPoint(x: point.x - far - size.width, y: point.y + far),
+                           CGPoint(x: point.x + far, y: point.y - far - size.height), CGPoint(x: point.x - far - size.width, y: point.y - far - size.height)],
+                    avoiding: taken, in: bounds)
+    }
+    /// 提示放在顶部正中，被占住就放底部。
+    static func hint(_ size: CGSize, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+        let x = (bounds.midX - size.width / 2).rounded()
+        return pick(size, [CGPoint(x: x, y: bounds.minY + 3 * gap), CGPoint(x: x, y: bounds.maxY - 3 * gap - size.height)], avoiding: taken, in: bounds)
+    }
+    private static func pick(_ size: CGSize, _ origins: [CGPoint], avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+        let inside = origins.map { CGRect(origin: $0, size: size) }.filter(bounds.contains)
+        return inside.first { spot in !taken.contains(where: spot.intersects) } ?? inside.first
+            ?? clamp(CGRect(origin: origins[0], size: size), in: bounds)
+    }
+    private static func clamp(_ rect: CGRect, in bounds: CGRect) -> CGRect {
+        CGRect(origin: CGPoint(x: clamp(rect.minX, bounds.minX, bounds.maxX - rect.width),
+                               y: clamp(rect.minY, bounds.minY, bounds.maxY - rect.height)), size: rect.size)
+    }
+    /// 范围放不下时贴着低端。
+    private static func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { max(low, min(value, high)) }
+}
