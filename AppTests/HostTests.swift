@@ -15,7 +15,7 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
-@MainActor @Suite(.serialized) struct 空宿主 {
+@MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
     func make(_ plugins: [PluginManifest] = []) -> Composition { Composition(shell: shell, permissions: permissions, plugins: plugins) }
     func title(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
@@ -44,7 +44,7 @@ import Testing
     @Test func 列出和搜索动作不创建业务实例() {
         let app = make([PluginManifest(id: "test", title: "测试", components: [Counted.manifest])])
         #expect(app.center.catalog.action("counted.go")?.title == "测试动作")
-        #expect(app.center.availability(of: "counted.go", kind: .empty, from: .menu) == .disabled("test.counted"))   // T02 之前插件动作不可执行
+        #expect(app.center.availability(of: "counted.go", kind: .empty, from: .menu) == .disabled("test.counted"))   // T03 之前插件一律未启用
         #expect(app.center.actions(for: .empty, target: nil, from: .menu).allSatisfy { $0.id != "counted.go" })
         #expect(Counted.created == 0 && permissions.asked == 0)
     }
@@ -132,19 +132,6 @@ import Testing
         #expect(FailureNotice.text(for: .busy("test.counted", nil), in: catalog).contains("「计数」"))
         #expect(FailureNotice.text(for: .needsPermission(.screenCapture), in: catalog).contains(Permission.screenCapture.title))
         #expect(FailureNotice.text(for: .failed(.file, "原因"), in: catalog) == "原因")
-    }
-
-    /// 其他测试也会弹提示窗，按文字认出自己的那个。
-    func sheet(_ text: String) -> NSWindow? {
-        func contains(_ view: NSView) -> Bool { (view as? NSTextField)?.stringValue == text || view.subviews.contains(where: contains) }
-        return NSApp.windows.first { $0.isVisible && $0.sheetParent != nil && $0.contentView.map(contains) == true }
-    }
-    /// 测试进程由 xcodebuild 在后台启动，不强制激活就拿不到键盘焦点，按键也就到不了提示窗。
-    func answer(_ text: String, _ keyCode: UInt16, _ characters: String) async throws {
-        NSApp.activate(ignoringOtherApps: true)
-        #expect(await eventually { sheet(text)?.isKeyWindow == true })
-        press(keyCode, characters, in: try #require(sheet(text)))
-        #expect(await eventually { sheet(text) == nil })
     }
 
     @Test func 失败提示可用回车关闭_焦点交还_取消不提示() async throws {

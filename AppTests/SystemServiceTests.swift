@@ -76,7 +76,7 @@ import UniformTypeIdentifiers
     }
 }
 
-@MainActor @Suite(.serialized) struct 图片文件 {
+@MainActor @Suite(.serialized, .ownsScreen) struct 图片文件 {
     let ledger = Ledger(), folder = temporaryFolder()
     func files(_ url: URL?) -> SystemImageFiles { SystemImageFiles(owner: ledger.host, choose: { _ in url }) }
     func contents() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }

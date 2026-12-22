@@ -9,9 +9,10 @@ import AppKit
     @MainActor final class Hold {
         fileprivate weak var window: NSWindow?
         fileprivate let isWindowBound: Bool
+        fileprivate var closing: (any NSObjectProtocol)?
         private weak var keeper: FocusKeeper?
         fileprivate init(_ keeper: FocusKeeper, window: NSWindow?) { self.keeper = keeper; self.window = window; isWindowBound = window != nil }
-        /// - Parameter returning: 接着要去别的应用（如系统设置）时传 false，免得把焦点又抢回来。
+        /// - Parameter returning: 接着要去别的应用（如系统设置）时传 false，免得把焦点又抢回来。外层的占用随后结束时同样不抢。
         func end(returning: Bool = true) { keeper?.end(self, returning: returning); keeper = nil }
     }
 
@@ -48,15 +49,47 @@ import AppKit
     private func remember(_ app: NSRunningApplication?) { if let app, app != .current { previous = app } }
 
     private func end(_ hold: Hold, returning: Bool) {
-        holds.removeAll { $0 === hold }
+        hold.closing.map(NotificationCenter.default.removeObserver)
+        holds.removeAll { $0 === hold || $0.isWindowBound && $0.window == nil }
+        if !returning { previous = nil }
+        // 正在关闭的窗口此刻仍是可见的，要排除。浮动面板（搜索、贴图）不能成为主窗口，不算「还有窗口在用」。
+        let open = NSApp.windows.filter { $0 !== hold.window && $0.isVisible && $0.canBecomeMain }
+        if !hold.isWindowBound { open.forEach(follow) }
+        // 但正在里面打字的面板要等它用完：交还焦点会让它失去键盘，搜索面板还会当场收起。
+        let panel = isActive() ? typingPanel : nil
+        if let panel { follow(panel) }
         let app = previous
         if holds.isEmpty {
             observer.map(notifications.removeObserver)
             observer = nil; previous = nil
         }
-        // 浮动面板（搜索、贴图）不能成为主窗口，不算「还有窗口在用」。正在关闭的窗口此刻仍是可见的，要排除。
-        let isBusy = holds.contains { !$0.isWindowBound } || NSApp.windows.contains { $0 !== hold.window && $0.isVisible && $0.canBecomeMain }
-        guard returning, !isBusy, isActive(), let app, !app.isTerminated else { return }
+        guard open.isEmpty, panel == nil, !holds.contains(where: { !$0.isWindowBound }), isActive(), let app, !app.isTerminated else { return }
         give(app)
+    }
+    /// 占用还没结束就先交还，占用照旧。用于马上要出现别的程序的窗口时：事后再还会把那个窗口盖住。
+    /// 本应用还有窗口或面板在用时不还。
+    func giveBack() {
+        let isInUse = NSApp.windows.contains { $0.isVisible && ($0.canBecomeMain || $0.sheetParent != nil) } || typingPanel != nil
+        guard !isInUse, isActive(), let app = previous, !app.isTerminated else { return }
+        previous = nil   // 免得占用结束时再还一次；它真的到了前台会重新记上
+        give(app)
+    }
+    /// 有键盘焦点、但不能成为主窗口的面板。提示窗除外，它有自己的占用。
+    private var typingPanel: NSWindow? {
+        NSApp.keyWindow.flatMap { $0.isVisible && !$0.canBecomeMain && $0.sheetParent == nil ? $0 : nil }
+    }
+    /// 动作留下的窗口（如编辑器）由组件自己开关，组件碰不到这里，所以替它占用到关闭为止；面板则到失去键盘为止。
+    private func follow(_ window: NSWindow) {
+        guard !holds.contains(where: { $0.window === window }) else { return }
+        let hold = Hold(self, window: window)
+        let isPanel = !window.canBecomeMain
+        hold.closing = NotificationCenter.default.addObserver(forName: isPanel ? NSWindow.didResignKeyNotification : NSWindow.willCloseNotification,
+                                                              object: window, queue: nil) { [weak hold] _ in
+            MainActor.assumeIsolated {
+                // 面板失去键盘时还不知道是收起了，还是用户点了别的应用、面板里的动作正要开窗口，等这一段执行完再判断。
+                if isPanel { Task { hold?.end() } } else { hold?.end() }
+            }
+        }
+        holds.append(hold)
     }
 }

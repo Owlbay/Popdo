@@ -1,9 +1,13 @@
 import AppKit
+import CapabilityAccess
+import CommandRouting
 import Contracts
 @testable import MacToolkit
+import Testing
 
 @MainActor final class RecordingShell: Shell {
-    private(set) var calls: [String] = []
+    private(set) var calls: [String] = [] { didSet { onCall() } }
+    var onCall: () -> Void = {}
     func openSearch() { calls.append("search") }
     func openSettings() { calls.append("settings") }
     func openPlugins() { calls.append("plugins") }
@@ -36,8 +40,9 @@ import Contracts
     var front: NSRunningApplication?, isActive = true
     private(set) var given: [NSRunningApplication] = []
     private let center = NotificationCenter()
-    private(set) lazy var focus = FocusKeeper(front: { [unowned self] in front }, isActive: { [unowned self] in isActive },
-                                              give: { [unowned self] in given.append($0) }, notifications: center)
+    /// 取消后路由立即返回，说明窗随后才收起，因此替身可能先没了。
+    private(set) lazy var focus = FocusKeeper(front: { [weak self] in self?.front }, isActive: { [weak self] in self?.isActive ?? false },
+                                              give: { [weak self] in self?.given.append($0) }, notifications: center)
     init() {
         let others = NSWorkspace.shared.runningApplications.filter { $0 != .current && !$0.isTerminated }
         a = others[0]; b = others[1]; front = a
@@ -87,3 +92,65 @@ func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     }
     return out
 }
+/// 插件运行时的替身：给什么组件就启用什么。包外造不出组件身份，一律借用宿主的。
+@MainActor final class StubRuntime: ComponentHost {
+    let changes = ChangeSignal()
+    private let types: [ComponentID: any Component.Type], capabilities: CapabilityRegistry, ledger: Ledger
+    private var live: [ComponentID: any Component] = [:]
+    init(_ types: [any Component.Type], capabilities: CapabilityRegistry, ledger: Ledger) {
+        self.types = Dictionary(uniqueKeysWithValues: types.map { ($0.manifest.id, $0) }); self.capabilities = capabilities; self.ledger = ledger
+    }
+    func admission(of component: ComponentID) -> ActionError? { types[component] == nil ? .disabled(component) : nil }
+    func liveInstance(of component: ComponentID) -> (any Component)? { live[component] }
+    func activate(_ component: ComponentID) throws(ActionError) -> (any Component, Owner) {
+        if let reason = admission(of: component) { throw reason }
+        if let instance = live[component] { return (instance, ledger.host) }
+        let made = try types[component]!.init(context: capabilities.context(for: ledger.host, manifest: types[component]!.manifest))
+        live[component] = made
+        return (made, ledger.host)
+    }
+}
+extension CommandRouter {
+    /// 真实路由加替身运行时，只含给出的组件。
+    static func stub(_ types: any Component.Type..., permissions: any PermissionAccess = NoPermissions()) -> CommandRouter {
+        let capabilities = CapabilityRegistry()
+        return CommandRouter(catalog: Catalog(host: HostComponent.manifest, plugins: [PluginManifest(id: "test", title: "测试", components: types.map { $0.manifest })]),
+                             capabilities: capabilities, host: StubRuntime(types, capabilities: capabilities, ledger: Ledger()),
+                             permissions: permissions, isTargetCurrent: { _ in false })
+    }
+}
+/// 正挂在别的窗口上的提示窗，按文字认出自己的那个。
+@MainActor func sheets(_ text: String) -> [NSWindow] {
+    func contains(_ view: NSView) -> Bool { (view as? NSTextField)?.stringValue.contains(text) == true || view.subviews.contains(where: contains) }
+    return NSApp.windows.filter { $0.isVisible && $0.sheetParent != nil && $0.contentView.map(contains) == true }
+}
+/// 直接点提示窗里的按钮。不需要键盘焦点，用户正在用别的应用时也能跑完。
+@MainActor func click(_ button: String, in text: String) async throws {
+    func find(_ view: NSView) -> NSButton? { (view as? NSButton).flatMap { $0.title == button ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
+    #expect(await eventually { !sheets(text).isEmpty })
+    try #require(sheets(text).first?.contentView.flatMap(find)).performClick(nil)
+    #expect(await eventually { sheets(text).isEmpty })
+}
+/// 测试进程由 xcodebuild 在后台启动，不强制激活就拿不到键盘焦点，按键也就到不了提示窗。
+@MainActor func answer(_ text: String, _ keyCode: UInt16, _ characters: String) async throws {
+    NSApp.activate(ignoringOtherApps: true)
+    #expect(await eventually { sheets(text).first?.isKeyWindow == true })
+    press(keyCode, characters, in: try #require(sheets(text).first))
+    #expect(await eventually { sheets(text).isEmpty })
+}
+/// 会开窗口的套件逐个跑。它们共用同一个 NSApp：别的套件开着的窗口会让「还有没有窗口在用」的判断出错，也会抢走键盘焦点。
+struct OwnsScreen: SuiteTrait, TestScoping {
+    @MainActor private static var isBusy = false, waiting: [CheckedContinuation<Void, Never>] = []
+    @MainActor private static func enter() async {
+        if isBusy { await withCheckedContinuation { waiting.append($0) } } else { isBusy = true }
+    }
+    @MainActor private static func leave() { if waiting.isEmpty { isBusy = false } else { waiting.removeFirst().resume() } }
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        await Self.enter()
+        let result: Result<Void, any Error>
+        do { result = .success(try await function()) } catch { result = .failure(error) }
+        await Self.leave()
+        try result.get()
+    }
+}
+extension Trait where Self == OwnsScreen { static var ownsScreen: Self { Self() } }

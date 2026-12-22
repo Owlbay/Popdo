@@ -19,9 +19,6 @@ import Contracts
         NSApp.mainMenu = MainMenu.make()
         let composition = Composition(shell: self), center = composition.center
         self.composition = composition
-        center.onFailure = { [unowned center, permissions = composition.permissions] in
-            FailureNotice.show($0, $1, catalog: center.catalog, permissions: permissions)
-        }
         statusMenu = StatusMenu(center: center, shortcut: composition.shortcut)
         searchPanel = SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: composition.shortcut)])
         settings = SettingsWindow(pages: composition.settingsPages { [weak self] in self?.settings?.window?.close() })

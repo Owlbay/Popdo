@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 
 /// 没有自己界面的入口（菜单、搜索、快捷键）发起的失败，统一在这里说明原因与下一步。
+/// 用户刚在授权说明窗里拒绝的不会到这里，见 `CommandRouter.onFailure`。
 @MainActor enum FailureNotice {
     static func text(for error: ActionError, in catalog: Catalog) -> String {
         switch error {
@@ -21,16 +22,17 @@ import Contracts
         let alert = NSAlert()
         alert.messageText = "没有完成「\(catalog.action(action)?.title ?? action.rawValue)」"
         alert.informativeText = text(for: error, in: catalog)
-        guard case .needsPermission(let permission) = error else {
-            Task { _ = await Prompt.show(alert, focus: focus) }
-            return
-        }
-        alert.addButton(withTitle: "打开系统设置")
-        alert.addButton(withTitle: "取消")
+        var permission: Permission?
+        if case .needsPermission(let needed) = error {
+            permission = needed
+            alert.addButton(withTitle: "打开系统设置")
+            alert.addButton(withTitle: "取消")
+        } else { alert.addButton(withTitle: "好") }
+        // 当场占用，不等 Task 开始：失败的动作随后就结束，它那份占用一放开，焦点会先还回去再被抢过来。
+        let hold = focus.hold()
         Task {
-            let hold = focus.hold()
-            let isLeaving = await Prompt.show(alert, focus: focus) == .alertFirstButtonReturn
-            if isLeaving { permissions.openSettings(permission) }
+            let isLeaving = await Prompt.show(alert, focus: focus) == .alertFirstButtonReturn && permission != nil
+            if isLeaving, let permission { permissions.openSettings(permission) }
             hold.end(returning: !isLeaving)
         }
     }

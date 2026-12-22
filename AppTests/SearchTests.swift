@@ -101,7 +101,7 @@ import Testing
 }
 
 /// 真实面板加真实按键事件。
-@MainActor @Suite(.serialized) struct 搜索面板 {
+@MainActor @Suite(.serialized, .ownsScreen) struct 搜索面板 {
     let shell = RecordingShell()
     func make() -> SearchPanel {
         let center = Composition(shell: shell, permissions: NoPermissions()).center
