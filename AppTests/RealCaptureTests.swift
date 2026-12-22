@@ -11,7 +11,7 @@ import Testing
 ///         -derivedDataPath build/DerivedData test -only-testing:AppTests/真机采集
 ///
 /// 只拍自己开的几扇小窗，每块连着的屏幕各走一遍。要覆盖两种缩放，先接好一块 1 倍屏和一块 2 倍屏。
-@MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MACTOOLKIT_REAL_CAPTURE"] == "1"))
+@MainActor @Suite(.serialized, .ownsScreen, .enabled(if: ProcessInfo.processInfo.environment["MACTOOLKIT_REAL_CAPTURE"] == "1"))
 struct 真机采集 {
     /// 不排除任何应用，才能拿自己的窗口当目标。
     let any = SystemStillCapture(ownProcess: 0)

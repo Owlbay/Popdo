@@ -30,7 +30,7 @@ private struct Still: StillCapture {
         menu.cancelTracking()
     }
 }
-@MainActor @Suite(.serialized) struct 选区接入 {
+@MainActor @Suite(.serialized, .ownsScreen) struct 选区接入 {
     let ledger = Ledger()
     var overlays: [NSWindow] { NSApp.windows.filter { ($0 is OverlayPanel || $0 is CountdownPanel) && $0.isVisible } }
 
