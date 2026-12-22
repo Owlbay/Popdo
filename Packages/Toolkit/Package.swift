@@ -24,6 +24,7 @@ let package = Package(
         .library(name: "Toolkit", targets: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
+            "Hotkeys",
             "CaptureShot",
             "CaptureEditor",
             "CapturePin",
@@ -36,6 +37,7 @@ let package = Package(
         core("PluginRuntime", ["Contracts", "CapabilityAccess"]),
         service("StillCapture"),
         service("Selection", ["StillCapture"]),
+        core("Hotkeys"),
         component("CaptureShot", path: "Capture/Shot", services: ["Selection"]),
         component("CaptureEditor", path: "Capture/Editor"),
         component("CapturePin", path: "Capture/Pin"),
@@ -43,12 +45,16 @@ let package = Package(
         .target(name: "ToolkitTestSupport", dependencies: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
+            "Hotkeys",
         ], path: "Sources/TestSupport"),
         tests("ContractsTests", []),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
         tests("PluginRuntimeTests", ["PluginRuntime"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
+        tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
+        // 只供 HotkeysTests 启动的另一个进程，扮演占用组合键的别的应用。
+        .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
         tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
         tests("CapturePinTests", ["CapturePin"]),
