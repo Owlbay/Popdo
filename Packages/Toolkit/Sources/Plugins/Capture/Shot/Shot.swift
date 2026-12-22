@@ -1,0 +1,224 @@
+import AppKit
+import Contracts
+import Selection
+
+/// 一次截图：从选区出现，到复制、保存、交出去或取消。
+@MainActor final class Shot {
+    struct Services {
+        let owner: Owner, selection: any SelectionService, clipboard: any Clipboard
+        let files: (any ImageFiles)?, handoff: (any ActionHandoff)?
+    }
+    private enum Outcome { case done(Content), retake(SelectionOptions.Delay) }
+
+    private let services: Services
+    private var session: (any SelectionSession)?, toolbar: ShotToolbar?
+    /// 下一次确认要做的事。按回车不经过工具栏，所以平时总是「复制」。
+    private var choice = Tool.Choice.copy
+    private var isSaving = false
+    /// 半秒后显示「正在处理」。
+    private var progress: Task<Void, Never>?
+    /// 留意失败原因所说的窗口是否已被换掉。
+    private var staleness: Task<Void, Never>?
+
+    init(_ services: Services) { self.services = services }
+
+    func run(_ options: SelectionOptions) async throws(ActionError) -> Content {
+        var options = options
+        while true {
+            switch try await use(try await services.selection.begin(options)) {
+            case .done(let content): return content
+            case .retake(let delay): options.delay = delay
+            }
+        }
+    }
+    /// 选区层被别的窗口抢走键盘时带回最前。
+    /// - Returns: `note` 是否显示出来了。没选定、倒计时或正在交付时工具栏不在，或正忙，写了也看不见。
+    @discardableResult func reveal(note: String? = nil) -> Bool {
+        // 保存面板开着时选区是让开的，要带回来的是面板。
+        if isSaving { NSApp.activate(); return false }
+        session?.stepAside()()
+        guard let note, let toolbar, !toolbar.isBusy, session?.target != nil else { return false }
+        toolbar.status = .failed(note)
+        return true
+    }
+    func close() { session?.close() }
+
+    // MARK: 一次选区
+
+    private func use(_ session: any SelectionSession) async throws(ActionError) -> Outcome {
+        let toolbar = ShotToolbar(retakes: Self.retakes) { [weak self] in self?.choose($0) }
+        self.session = session; self.toolbar = toolbar; choice = .copy
+        // 前者是组件开关，后者是选定位置：录屏这类只认位置的按钮要等选定才出现。
+        let watches = [services.handoff?.changes, session.changes].compactMap { $0?.observe { [weak self] in self?.refresh() } }
+        defer {
+            watches.forEach { $0.cancel() }
+            staleness?.cancel()
+            session.close()
+            self.session = nil; self.toolbar = nil
+        }
+        refresh()
+        session.attach(toolbar)
+
+        while true {
+            let target = try await session.confirmed()
+            let choice = choice
+            self.choice = .copy
+            if case .retake(let delay) = choice { return .retake(delay) }
+
+            let title = toolbar.title(of: choice)
+            staleness?.cancel()
+            toolbar.status = nil
+            toolbar.isBusy = true
+            progress = Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { toolbar.status = .working("正在处理「\(title)」…") }
+            }
+            let (result, end) = await deliver(choice, session, target)
+            progress?.cancel()
+            toolbar.isBusy = false
+            toolbar.status = nil
+
+            switch result {
+            case .success(let content): return .done(content)
+            case .failure(let error):
+                if Task.isCancelled || !services.owner.isActive || end == .cancelled { throw .cancelled }
+                // 期间锁屏或断屏，选区已经没了，没有地方再显示原因，交给宿主。
+                if end != nil { throw error }
+                // 选区还在：重试、换一个动作或重新选（CAP-03、CAP-04）。
+                if let reason = Self.reason(error) { explain("没有完成「\(title)」：\(reason)", about: target, session, toolbar) }
+            }
+        }
+    }
+    /// 原因只对出错的那个目标有效：窗口没了由选区服务提示重选，换了一扇就撤下。
+    private func explain(_ words: String, about target: ScreenTarget, _ session: any SelectionSession, _ toolbar: ShotToolbar) {
+        // 区域挪动或缩放仍是同一次选择。
+        if case .region = target {
+            if session.target != nil { toolbar.status = .failed(words) }
+            return
+        }
+        guard session.target == target else { return }
+        toolbar.status = .failed(words)
+        // 同一块屏上改选另一扇窗口时选区服务不发 `changes`，只能自己看。
+        staleness = Task {
+            while session.target == target {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+            }
+            toolbar.status = nil
+        }
+    }
+    private func choose(_ new: Tool.Choice) {
+        guard let session else { return }
+        if new == .cancel { return session.close() }
+        guard toolbar?.isBusy == false, session.target != nil else { return }
+        choice = new
+        session.confirm()
+    }
+
+    // MARK: 交付
+
+    /// 交付期间继续听选区的动静：按 Esc 要拦下还没写出去的内容；多按的回车作废，不能在失败后又触发一次复制。
+    /// - Returns: `end` 是期间选区自行结束的原因，仍在时为 nil。
+    private func deliver(_ choice: Tool.Choice, _ session: any SelectionSession, _ target: ScreenTarget) async -> (Result<Content, ActionError>, end: ActionError?) {
+        let work = Task { () -> Result<Content, ActionError> in
+            do throws(ActionError) { return .success(try await self.send(choice, session, target)) } catch { return .failure(error) }
+        }
+        let watch = Task { () -> ActionError? in
+            while !Task.isCancelled {
+                do throws(ActionError) { _ = try await session.confirmed() } catch {
+                    if Task.isCancelled { return nil }
+                    // 锁屏、断屏不拦：图已经在手里，用户可能正选着保存位置。
+                    if error == .cancelled { work.cancel() }
+                    return error
+                }
+            }
+            return nil
+        }
+        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        watch.cancel()
+        return (result, await watch.value)
+    }
+    private func send(_ choice: Tool.Choice, _ session: any SelectionSession, _ target: ScreenTarget) async throws(ActionError) -> Content {
+        let handoff = services.handoff
+        // 只交位置，不交像素（XFR-03）。返回即采集已开始；用户在预览里返回会抛错，选区随即回来。
+        if case .live(let action) = choice {
+            guard let handoff else { throw .notAccepted }
+            return try await aside(session) { () async throws(ActionError) in
+                try await handoff.perform(action, at: .selectionToolbar, input: .empty, version: nil, target: target)
+            }
+        }
+        let image = try await session.image()
+        do throws(ActionError) {
+            switch choice {
+            case .save:
+                guard let files = services.files else { throw .notAccepted }
+                isSaving = true
+                defer { isSaving = false }
+                _ = try await aside(session) { () async throws(ActionError) in try await files.save(image, suggestedName: Self.fileName()) }
+            case .handoff(let action, let mayAsk):
+                guard let handoff else { throw .notAccepted }
+                // 位置只是摆放提示：编辑器在原位打开画布，图钉贴在原处。
+                let give = { () async throws(ActionError) in
+                    try await handoff.perform(action, at: .selectionToolbar, input: .image(image), version: nil, target: target)
+                }
+                let result = mayAsk ? try await aside(session, give) : try await give()
+                image.release()
+                return result
+            default: try await services.clipboard.write(.image(image))
+            }
+            return .image(image)
+        } catch { image.release(); throw error }
+    }
+    /// 会弹出面板、询问或预览的操作：选区先让开，没成再回来；成了就由 `use` 收场。
+    private func aside<Value>(_ session: any SelectionSession, _ body: () async throws(ActionError) -> Value) async throws(ActionError) -> Value {
+        // 从这里起是在等用户，不是在处理。进度不只是看不见，还会被旁白插播。
+        progress?.cancel()
+        toolbar?.status = nil
+        let back = session.stepAside()
+        do { return try await body() } catch { back(); throw error }
+    }
+
+    // MARK: 工具栏内容
+
+    private static let retakes = SelectionOptions.Delay.allCases.filter { $0 != .none }.map {
+        Tool(id: "retake\($0.rawValue)", title: "\($0.rawValue) 秒后重新截图", symbol: "timer", placement: .init(.more, 0), choice: .retake($0))
+    }
+    private func refresh() {
+        guard let session, let toolbar else { return }
+        // 目标没了，刚才点的按钮与原因也随之作废，不能算到下一个目标上。
+        if session.target == nil { choice = .copy; toolbar.status = nil }
+
+        var tools = [Tool(id: "copy", title: "复制", symbol: "doc.on.doc", placement: .init(.primary, 80), choice: .copy)]
+        if services.files != nil { tools.append(Tool(id: "save", title: "保存 PNG…", symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
+        let images = services.handoff?.actions(at: .selectionToolbar, for: .image, target: nil) ?? []
+        tools += images.map { Tool($0, .handoff($0.id, mayAsk: Self.mayAsk($0))) }
+        if let target = session.target {
+            let places = services.handoff?.actions(at: .selectionToolbar, for: .empty, target: target) ?? []
+            tools += places.filter { place in !images.contains { $0.id == place.id } }.map { Tool($0, .live($0.id)) }
+        }
+        toolbar.tools = tools.sorted { ($0.placement.order, $0.id) < ($1.placement.order, $1.id) }
+    }
+    /// 对方可能先要授权、确认内容或选保存位置，那些窗口会被选区层压住。
+    private static func mayAsk(_ action: ActionDescriptor) -> Bool {
+        !action.permissions.isEmpty || !action.effects.isDisjoint(with: [.sendsNetwork, .writesFile])
+    }
+    private static func fileName() -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")   // 不随系统历法变，文件名才能按时间排序
+        format.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return "截图 \(format.string(from: Date()))"
+    }
+    /// 取消是用户自己选的，不必说明。
+    private static func reason(_ error: ActionError) -> String? {
+        switch error {
+        case .cancelled: nil
+        case .disabled, .missing: "它没有启用，可在插件中心打开"
+        case .needsSetup(let what): what
+        case .needsPermission: "缺少系统授权，请在「系统设置 › 隐私与安全性」里允许"
+        case .busy: "它正在使用中，请先结束再试"
+        case .notAccepted: "现在不能这样做"
+        case .stale: "内容或目标已经变化，请重试"
+        case .failed(_, let message): message
+        }
+    }
+}

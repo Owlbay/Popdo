@@ -1,0 +1,183 @@
+import AppKit
+@testable import CaptureShot
+import Contracts
+@testable import MacToolkit
+@testable import Selection
+import StillCapture
+import Testing
+
+/// 左半红、右半蓝的固定画面，不碰真实屏幕。
+private struct TwoTone: StillCapture {
+    func checkAccess() throws(ActionError) {}
+    func canExcludeOwnWindows() async throws(ActionError) -> Bool { true }
+    func windows(on display: ScreenTarget.Display) async throws(ActionError) -> [WindowCandidate] { [] }
+    func capture(_ target: ScreenTarget) async throws(ActionError) -> CapturedFrame {
+        guard case .display(let display) = target,
+              let context = CGContext(data: nil, width: display.pixelWidth, height: display.pixelHeight, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw .stale }
+        let half = display.pixelWidth / 2
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: half, height: display.pixelHeight))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: half, y: 0, width: half, height: display.pixelHeight))
+        return CapturedFrame(image: context.makeImage()!, scale: display.scale)
+    }
+}
+
+/// 在跑着的应用里走完整条链路：真实的装配、路由、选区界面、剪贴板编码与存盘。只有屏幕内容、授权与剪贴板的名字是假的。
+@MainActor @Suite(.serialized, .ownsScreen) final class 截图接入 {
+    private let name = "MacToolkitTests-\(UUID().uuidString)", folder = temporaryFolder()
+    private lazy var pasteboard = NSPasteboard(name: .init(name))
+    private let shell = RecordingShell(), permissions = NoPermissions()
+    /// 保存面板的替身；nil 即弹出真的面板。
+    private var choose: ((NSSavePanel) async -> URL?)?
+    private var app: Composition!
+
+    init() {
+        permissions.granted = [.screenCapture]
+        pasteboard.clearContents()
+        pasteboard.setString("旧内容", forType: .string)
+        let fakes = Registration(services: { [unowned self] app in
+            let center = SelectionCenter(capture: TwoTone(), curtain: app.curtain, events: app.systemEvents, environment: SelectionEnvironment(
+                screens: { [SelectionScreen(display: .init(id: 1, uuid: "小", pixelWidth: 1200, pixelHeight: 800, scale: 2), frame: CGRect(x: 80, y: 80, width: 600, height: 400))] },
+                pointer: { .zero }, isCurrent: { _ in true }, sleep: { _ in }, windowCheck: .seconds(1)))
+            app.capabilities.register(.selection) { center.service(for: $0) }
+            app.capabilities.register(.clipboard) { [pasteboard] in SystemClipboard(owner: $0, pasteboard: pasteboard) }
+            app.capabilities.register(.imageFiles) { [weak self] in
+                SystemImageFiles(owner: $0) { [weak self] in if let choose = self?.choose { await choose($0) } else { await Prompt.show($0) } }
+            }
+        })
+        app = Composition(shell: shell, defaults: .fresh, dataFolder: folder, permissions: permissions, registrations: [fakes, .shot],
+                          plugins: Composition.plugins(from: Composition.pluginHeaders, [.shot]))
+    }
+    deinit {
+        NSPasteboard(name: .init(name)).releaseGlobally()
+        try? FileManager.default.removeItem(at: folder)
+    }
+    private var panel: OverlayPanel? { NSApp.windows.lazy.compactMap { $0 as? OverlayPanel }.first { $0.isVisible } }
+    private var toolbar: ShotToolbar? { panel?.overlay.toolbar?.subviews.lazy.compactMap { $0 as? ShotToolbar }.first }
+    private func button(_ id: String) -> ToolButton? {
+        func find(_ view: NSView) -> ToolButton? { (view as? ToolButton).flatMap { $0.identifier?.rawValue == id ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
+        return toolbar.flatMap(find)
+    }
+    /// 第一步：触发；第二步：选好（空格从中央开始，600×400 像素）。
+    private func open() async throws -> Task<Result<Content, ActionError>, Never> {
+        let task = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        try #require(await eventually { panel?.isKeyWindow == true })
+        press(49, " ", in: panel!)
+        try #require(await eventually { toolbar != nil })
+        panel!.contentView!.layoutSubtreeIfNeeded()
+        return task
+    }
+    private func tab(to id: String) {
+        for _ in 0..<12 where (panel?.firstResponder as? ToolButton)?.identifier?.rawValue != id { press(48, "\t", in: panel!) }
+    }
+    /// 等到终态；等不到就取消，免得选区层一直盖着屏幕、别的测试也跟着卡住。
+    private func finish(_ task: Task<Result<Content, ActionError>, Never>) async throws(ActionError) {
+        var result: Result<Content, ActionError>?
+        Task { result = await task.value }
+        if !(await eventually { result != nil }) { Issue.record("动作迟迟没有结束"); task.cancel() }
+        _ = try await task.value.get()
+    }
+    private func isCancelled(_ task: Task<Result<Content, ActionError>, Never>) async -> Bool {
+        do throws(ActionError) { try await finish(task); return false } catch { if error != .cancelled { Issue.record(error) }; return error == .cancelled }
+    }
+    private func check(_ data: Data?) throws {
+        let bytes = try #require(data), source = try #require(CGImageSourceCreateWithData(bytes as CFData, nil)), image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(image.width == 600 && image.height == 400)
+        #expect(pixel(image, 299, 200) == [255, 0, 0, 255] && pixel(image, 300, 200) == [0, 0, 255, 255])   // 正中分界不差一个像素
+    }
+
+    @Test func 登记后菜单里有五个截图动作_查看时不创建实例() {
+        #expect(app.center.catalog.conflicts.isEmpty)
+        let menu = NSMenu()
+        StatusMenu(center: app.center, shortcut: { _ in nil }).menuNeedsUpdate(menu)
+        #expect(menu.items.map(\.title).prefix(5) == ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图"])
+        #expect(menu.items.prefix(5).allSatisfy { $0.image != nil })
+        #expect(app.runtime.liveInstance(of: "capture.shot") == nil && permissions.asked == 0)
+        #expect(app.center.catalog.plugin("capture")?.title == "截图" && Composition.plugins.contains { $0.id == "capture" })
+    }
+
+    @Test func 三步复制_剪贴板只写一次_不抢前台_写入的就是选中的像素() async throws {
+        let front = NSWorkspace.shared.frontmostApplication, before = pasteboard.changeCount
+        let task = try await open()
+        #expect(NSWorkspace.shared.frontmostApplication == front)
+        press(36, "\r", in: panel!)   // 第三步
+        try await finish(task)
+        #expect(pasteboard.changeCount == before + 1 && pasteboard.pasteboardItems?.count == 1 && pasteboard.pasteboardItems?.first?.types == [.png])
+        try check(pasteboard.data(forType: .png))
+        #expect(panel == nil && NSWorkspace.shared.frontmostApplication == front)
+    }
+
+    @Test func 按Esc取消_旧剪贴板原样() async throws {
+        let before = pasteboard.changeCount, task = try await open()
+        press(53, "\u{1b}", in: panel!)
+        #expect(await isCancelled(task))
+        #expect(pasteboard.changeCount == before && pasteboard.string(forType: .string) == "旧内容" && panel == nil)
+    }
+
+    /// 真实的鼠标事件，按钮在自己的事件循环里收到松手；选区层在这当中关掉，不能崩溃。
+    @Test func 鼠标点取消与点复制都有效() async throws {
+        for id in ["cancel", "copy"] {
+            let task = try await open(), button = try #require(button(id)), number = panel!.windowNumber
+            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            }
+            if id == "cancel" { #expect(await isCancelled(task) && pasteboard.string(forType: .string) == "旧内容") } else { try await finish(task); try check(pasteboard.data(forType: .png)) }
+            #expect(panel == nil)
+        }
+    }
+
+    @Test func 键盘打开更多菜单_菜单在选区层之上_停用时一起收起() async throws {
+        let task = try await open()
+        tab(to: "more")
+        var level: NSWindow.Level?, titles: [String] = []
+        // 菜单开着时主线程在它自己的循环里，用定时器看一眼再停用。
+        RunLoop.main.add(Timer(timeInterval: 0.2, repeats: false) { [app, unowned self] _ in
+            MainActor.assumeIsolated {
+                level = NSApp.windows.filter { $0.isVisible && !($0 is OverlayPanel) && String(describing: type(of: $0)).contains("Menu") }.map(\.level).max()
+                titles = button("more")?.menu?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? []
+                Task { try? await app!.runtime.disable(["capture.shot"]) }
+            }
+        }, forMode: .eventTracking)
+        let overlay = panel!.level
+        // 在事件循环里按，不在测试的任务里按：菜单收起之前那个任务不返回，停用也就轮不到执行。真实按键走的也是事件循环。
+        RunLoop.main.perform { [unowned self] in MainActor.assumeIsolated { press(49, " ", in: panel!) } }
+        #expect(await isCancelled(task))
+        #expect(try #require(level) >= overlay && titles == ["保存 PNG…", "3 秒后重新截图", "5 秒后重新截图"])
+        #expect(await eventually { app.ledger.entries(of: "capture.shot").isEmpty } && panel == nil)
+    }
+
+    @Test func 保存到不能写的位置_说明原因_换个位置重试成功() async throws {
+        let task = try await open()
+        var isHidden: [Bool] = [], names: [String] = []
+        var places = [folder.appending(path: "没有这个文件夹/图.png"), folder.appending(path: "图.png")]
+        choose = { [unowned self] in isHidden.append(panel == nil); names.append($0.nameFieldStringValue); return places.removeFirst() }
+        let menu = try #require(button("more")?.menu)
+        menu.performActionForItem(at: 0)
+        #expect(await eventually { toolbar?.status == .failed("没有完成「保存 PNG」：无法保存到这个位置，请换一个文件夹重试") } && panel?.isKeyWindow == true)
+        menu.performActionForItem(at: 0)
+        try await finish(task)
+        try check(try Data(contentsOf: folder.appending(path: "图.png")))
+        #expect(isHidden == [true, true] && names.allSatisfy { $0.wholeMatch(of: /截图 \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d/) != nil })
+        #expect(pasteboard.string(forType: .string) == "旧内容" && panel == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".partial") }.isEmpty)
+    }
+
+    /// 弹出真的保存面板。它的层级低于选区层，不让开就会被压住。
+    @Test func 真的保存面板出现时选区层已让开_取消后带着键盘回来() async throws {
+        let task = try await open()
+        try #require(button("more")?.menu).performActionForItem(at: 0)
+        func saving() -> NSSavePanel? { NSApp.windows.lazy.compactMap { $0 as? NSSavePanel }.first { $0.isVisible } }
+        try #require(await eventually { saving() != nil })
+        #expect(panel == nil)
+        _ = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))   // 再按截图键，选区也不盖上来
+        #expect(panel == nil && app.center.sessions.count == 1)
+        saving()?.cancel(nil)
+        #expect(await eventually { panel?.isKeyWindow == true && toolbar?.isBusy == false } && toolbar?.status == nil)   // 忙的时候按回车不算数
+        press(36, "\r", in: panel!)
+        try await finish(task)
+        try check(pasteboard.data(forType: .png))
+    }
+}

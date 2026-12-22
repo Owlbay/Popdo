@@ -24,6 +24,7 @@ let package = Package(
         .library(name: "Toolkit", targets: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
+            "CaptureShot",
             "CaptureEditor",
             "CapturePin",
         ]),
@@ -35,6 +36,7 @@ let package = Package(
         core("PluginRuntime", ["Contracts", "CapabilityAccess"]),
         service("StillCapture"),
         service("Selection", ["StillCapture"]),
+        component("CaptureShot", path: "Capture/Shot", services: ["Selection"]),
         component("CaptureEditor", path: "Capture/Editor"),
         component("CapturePin", path: "Capture/Pin"),
         // 测试替身。不列入 products，App 链接不到。
@@ -47,6 +49,7 @@ let package = Package(
         tests("PluginRuntimeTests", ["PluginRuntime"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
+        tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
         tests("CapturePinTests", ["CapturePin"]),
     ],

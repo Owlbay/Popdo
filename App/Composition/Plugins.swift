@@ -4,6 +4,7 @@ import Contracts
 extension Composition {
     static let registrations: [Registration] = [
         .selection,
+        .shot,
         .editor,
         .pin,
     ]

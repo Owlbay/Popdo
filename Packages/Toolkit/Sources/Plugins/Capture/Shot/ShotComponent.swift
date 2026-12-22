@@ -1,0 +1,68 @@
+import AppKit
+import Contracts
+import Selection
+
+/// 区域、窗口、全屏截图。选区与采集归选区服务，这里决定选完之后做什么。
+public final class ShotComponent: Component {
+    public nonisolated static let manifest = ComponentManifest(
+        id: "capture.shot", title: "截图", summary: "截取区域、窗口或整块屏幕，复制、保存 PNG 或交给其他工具", enabledByDefault: true,
+        actions: [
+            shot("capture.shot.region", "区域截图", ["截图", "截屏"], order: 10, key: KeyCombo(1, [.control, .command])),   // ⌃⌘S
+            shot("capture.shot.window", "窗口截图", ["截取窗口"], order: 11),
+            shot("capture.shot.display", "全屏截图", ["截取整屏"], order: 12),
+            shot("capture.shot.region.after3", "3 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 13),
+            shot("capture.shot.region.after5", "5 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 14),
+            .fixedKey("capture.shot.copyAndFinish", "复制并结束", in: .selection, KeyCombo(36)),
+            .fixedKey("capture.shot.cancel", "取消截图", in: .selection, KeyCombo(53)),
+        ],
+        optional: [Capability.handoff.id, Capability.imageFiles.id],
+        permissions: [.screenCapture: "截取你选择的屏幕内容"])
+
+    private nonisolated static func shot(_ id: ActionID, _ title: String, _ aliases: [String], symbol: String = "camera.viewfinder",
+                                         order: Int, key: KeyCombo? = nil) -> ActionDescriptor {
+        ActionDescriptor(id: id, title: title, aliases: aliases, symbol: symbol, produces: [.image],
+                         requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,
+                         effects: [.capturesScreen, .writesClipboard, .writesFile], placement: .init(.more, order), suggestedKey: key)
+    }
+    private static func options(for action: ActionID) -> SelectionOptions? {
+        switch action {
+        case "capture.shot.region": SelectionOptions(mode: .region)
+        case "capture.shot.window": SelectionOptions(mode: .window)
+        case "capture.shot.display": SelectionOptions(mode: .display)
+        case "capture.shot.region.after3": SelectionOptions(mode: .region, delay: .three)
+        case "capture.shot.region.after5": SelectionOptions(mode: .region, delay: .five)
+        default: nil
+        }
+    }
+
+    private let tools: Shot.Services
+    private var running: (id: InvocationID, shot: Shot)?
+    /// 工具栏不在时的提醒：提示音加旁白。选区服务没有写提示的接口，屏幕上因此没有文字。
+    var remind: (String) -> Void = { NSSound.beep(); ShotToolbar.speak($0) }
+
+    public init(context: ComponentContext) throws(ActionError) {
+        tools = Shot.Services(owner: context.owner, selection: try context.service(.selection), clipboard: try context.service(.clipboard),
+                              files: try? context.service(.imageFiles), handoff: try? context.service(.handoff))
+    }
+
+    public func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        guard let options = Self.options(for: call.action) else { throw .notAccepted }
+        // 换一种模式再触发也回到已有的那次。不报占用：宿主的失败提示窗会被压在选区层下面。
+        if let running {
+            let note = "这次截图还没结束，请先完成或取消"
+            if !running.shot.reveal(note: note) { remind(note) }
+            throw .cancelled
+        }
+        let shot = Shot(tools)
+        running = (call.id, shot)
+        defer { running = nil }
+        do { return try await shot.run(options) } catch {
+            // 停用是用户刚做的决定，不能再弹一次「没有启用」。
+            throw tools.owner.isActive ? error : .cancelled
+        }
+    }
+    public func control(_ control: SessionControl, session: InvocationID) {
+        if control == .reveal, let running, running.id == session { running.shot.reveal() }
+    }
+    public func shutdown() async throws(ActionError) { running?.shot.close() }
+}
