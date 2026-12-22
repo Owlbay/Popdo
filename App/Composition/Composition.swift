@@ -3,6 +3,7 @@ import CapabilityAccess
 import CommandRouting
 import Contracts
 import PluginRuntime
+import StillCapture
 
 /// 唯一的装配处：只创建对象、接线，不含业务判断。
 @MainActor final class Composition {
@@ -32,7 +33,7 @@ import PluginRuntime
                                     recovering: recovering)
         self.runtime = runtime
         let center = CommandRouter(catalog: catalog, capabilities: capabilities, host: runtime, permissions: permissions,
-                                   isTargetCurrent: { _ in false })   // T10 之前没有使用位置的动作，之后换成 ScreenTargets.isCurrent
+                                   isTargetCurrent: ScreenTargets.isCurrent)
         self.center = center
         actionFocus = ActionFocus(center: center, focus: focus)
         let dialogs = DialogHost(focus: focus)
