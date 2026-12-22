@@ -37,7 +37,7 @@ public final class ShotComponent: Component {
 
     private let tools: Shot.Services
     private var running: (id: InvocationID, shot: Shot)?
-    /// 工具栏不在时的提醒：提示音加旁白。选区服务没有写提示的接口，屏幕上因此没有文字。
+    /// 选区层不在、写不出文字时的提醒：提示音加旁白。这时屏幕上是倒计时小窗、保存面板或对方的窗口。
     var remind: (String) -> Void = { NSSound.beep(); ShotToolbar.speak($0) }
 
     public init(context: ComponentContext) throws(ActionError) {

@@ -63,6 +63,9 @@ import StillCapture
     private var isKeyboardHover = false
     private var hint: (stage: Stage, hint: Hint)?
     private var loupe: CGPoint?
+    /// 使用方要说的话。跟着 `spot` 走，不记在哪块屏。
+    private var notice: String?
+    private var noticeEnd: Task<Void, Never>?
     private var toolbar: ToolbarContainer?
 
     private let waiting = Waiting()
@@ -154,6 +157,19 @@ import StillCapture
             show()
         }
     }
+    func notify(_ text: String) -> Bool {
+        guard phase == .open, asides.isEmpty else { return false }
+        notice = text
+        noticeEnd?.cancel()
+        noticeEnd = Task { [weak self, environment] in
+            try? await Task.sleep(for: environment.noticeTime)
+            if !Task.isCancelled { self?.dropNotice(); self?.render() }
+        }
+        render()
+        announce(text)
+        return true
+    }
+    private func dropNotice() { notice = nil; noticeEnd?.cancel(); noticeEnd = nil }
     func close() {
         if phase == .open { end(.closed) } else { phase = .closed }
     }
@@ -183,6 +199,7 @@ import StillCapture
         self.phase = phase
         watch?.cancel(); watch = nil
         dropShot(); windowWatch?.cancel(); windowWatch = nil
+        dropNotice()
         toolbar?.removeFromSuperview(); toolbar = nil
         for stage in stages { stage.panel.dismiss(); stage.frame?.release(); stage.frame = nil }
         stages = []
@@ -203,7 +220,7 @@ import StillCapture
                 if stage.frame == nil { stage.panel.dismiss() }
                 return stage.frame == nil
             }
-            if !stages.contains(where: { $0 === spot.stage }), let active { spot = (active, .zero) }
+            if !stages.contains(where: { $0 === spot.stage }), let active { spot = (active, .zero); render() }
         case .unlocked, .didWake: break
         }
     }
@@ -397,7 +414,9 @@ import StillCapture
         case .window: stepWindow(dx + dy)
         case .display:
             guard stages.count > 1, let active, let index = stages.firstIndex(where: { $0 === active }) else { return }
-            update(.display, on: stages[(index + dx + dy + stages.count) % stages.count])
+            let stage = stages[(index + dx + dy + stages.count) % stages.count]
+            spot = (stage, CGPoint(x: stage.screen.limit.midX, y: stage.screen.limit.midY))
+            update(.display, on: stage)
         }
     }
     private func settle(_ rect: CGRect, on stage: Stage) {
@@ -411,7 +430,7 @@ import StillCapture
         choice = new
         isConfirmed = false   // 先前的确认是对旧目标说的
         active = new == nil ? nil : stage
-        if new != nil { hovered = nil }
+        if new != nil { hovered = nil; dropNotice() }
         if new == .display { hint = hint.map { (stage, $0.hint) } }
         if new != nil, asides.isEmpty { stage.panel.makeKey() }
         if isNotable { changes.send() }
@@ -449,6 +468,7 @@ import StillCapture
         if let selection = scene.selection, scene.size == nil { scene.size = selection.size }
         if spot.stage === stage || active === stage { scene.loupe = loupe }
         if let hint, hint.stage === stage { scene.hint = hint.hint.text }
+        if spot.stage === stage { scene.notice = notice }
         scene.cursor = cursor(on: stage)
         scene.value = value(on: stage)
         return scene
@@ -476,10 +496,7 @@ import StillCapture
         if isNew { announceHint() }
     }
     private func announceHint() { if let hint { announce(hint.hint.text) } }
-    private func announce(_ text: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-    }
+    private func announce(_ text: String) { environment.announce(text) }
 }
 
 /// 点定窗口时采一次，之后复制失败重试也用这一帧。

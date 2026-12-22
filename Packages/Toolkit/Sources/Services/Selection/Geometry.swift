@@ -103,6 +103,13 @@ enum Geometry {
         let x = (bounds.midX - size.width / 2).rounded()
         return pick(size, [CGPoint(x: x, y: bounds.minY + 3 * gap), CGPoint(x: x, y: bounds.maxY - 3 * gap - size.height)], avoiding: taken, in: bounds)
     }
+    /// 使用方的一句话：紧挨着选区自己的提示，提示不为它挪位置。
+    static func notice(_ size: CGSize, beside hint: CGRect?, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+        guard let hint else { return self.hint(size, avoiding: taken, in: bounds) }
+        let x = (bounds.midX - size.width / 2).rounded()
+        return pick(size, [CGPoint(x: x, y: hint.maxY + 6), CGPoint(x: x, y: hint.minY - 6 - size.height),
+                           CGPoint(x: x, y: bounds.maxY - 3 * gap - size.height)], avoiding: taken, in: bounds)
+    }
     private static func pick(_ size: CGSize, _ origins: [CGPoint], avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
         let inside = origins.map { CGRect(origin: $0, size: size) }.filter(bounds.contains)
         return inside.first { spot in !taken.contains(where: spot.intersects) } ?? inside.first

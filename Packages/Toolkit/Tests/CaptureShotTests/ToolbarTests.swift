@@ -26,6 +26,8 @@ final class Crowd: ScriptedComponent {
 @MainActor final class Stand {
     let bench: Bench, capture = FakeStillCapture()
     private(set) var ticks: [Gate] = []
+    /// 选区服务让旁白念过的话。
+    private(set) var said: [String] = []
     private var center: SelectionCenter!
     init(width: Int = 1000, _ types: any Component.Type...) {
         _ = NSApplication.shared
@@ -34,7 +36,8 @@ final class Crowd: ScriptedComponent {
         let screen = SelectionScreen(display: .init(id: 1, uuid: "假屏", pixelWidth: width * 2, pixelHeight: 1000, scale: 2), frame: CGRect(x: 40, y: 80, width: width, height: 500))
         center = SelectionCenter(capture: capture, curtain: bench.curtain, events: bench.events, environment: SelectionEnvironment(
             screens: { [screen] }, pointer: { CGPoint(x: screen.frame.midX, y: screen.frame.midY) }, isCurrent: { _ in true },
-            sleep: { [weak self] _ in let gate = Gate(); self?.ticks.append(gate); await gate.wait() }, windowCheck: .seconds(1)))
+            sleep: { [weak self] _ in let gate = Gate(); self?.ticks.append(gate); await gate.wait() }, windowCheck: .seconds(1),
+            announce: { [weak self] in self?.said.append($0) }))
         bench.capabilities.register(.selection) { [center] in center!.service(for: $0) }
     }
     var panel: OverlayPanel? { NSApp.windows.lazy.compactMap { $0 as? OverlayPanel }.first { $0.isVisible } }
@@ -257,20 +260,22 @@ final class Crowd: ScriptedComponent {
         #expect(await task.value == .failure(.cancelled))
     }
 
-    /// 按错模式多半发生在还没选定时，工具栏不在，屏幕上写不出原因，至少要有提示音与旁白。
-    @Test func 还没选定时触发另一种模式_有提醒_选好后不留旧话() async throws {
+    /// 按错模式多半发生在还没选定时，工具栏不在，话要写在选区层上（CAP-01）。
+    @Test func 还没选定时触发另一种模式_屏幕上有文字_选好后不留旧话() async throws {
+        let note = "这次截图还没结束，请先完成或取消"
         let stand = Stand(), task = try stand.bench.router.start(Invocation(action: "capture.shot.region", source: .hotkey))
         try #require(await eventually { stand.panel != nil })
         var said: [String] = []
         try #require(stand.bench.instance(ShotComponent.self)).remind = { said.append($0) }
         _ = try await stand.bench.run("capture.shot.region", from: .hotkey)   // 同一种模式就是回到选区，不必提醒
-        #expect(said.isEmpty)
+        #expect(said.isEmpty && stand.panel?.overlay.scene.notice == nil)
         await #expect(throws: ActionError.cancelled) { try await stand.bench.run("capture.shot.window", from: .hotkey) }
-        #expect(said == ["这次截图还没结束，请先完成或取消"] && stand.panel?.isKeyWindow == true && stand.capture.now.captured.count == 1)
+        #expect(stand.panel?.overlay.scene.notice == note && stand.panel?.isKeyWindow == true && stand.capture.now.captured.count == 1)
+        #expect(stand.said.filter { $0 == note }.count == 1 && said.isEmpty)                      // 只念一次
         stand.press(49, " ")
-        #expect(await eventually { stand.bar != nil } && stand.bar?.status == nil)
+        #expect(await eventually { stand.bar != nil } && stand.bar?.status == nil && stand.panel?.overlay.scene.notice == nil)
         await #expect(throws: ActionError.cancelled) { try await stand.bench.run("capture.shot.window", from: .hotkey) }
-        #expect(said.count == 1 && stand.bar?.status == .failed("这次截图还没结束，请先完成或取消"))   // 工具栏在，就写在那里
+        #expect(stand.bar?.status == .failed(note) && stand.panel?.overlay.scene.notice == nil && said.isEmpty)   // 工具栏在，就写在那里
         await stand.finish(task)
     }
 
@@ -281,6 +286,10 @@ final class Crowd: ScriptedComponent {
         #expect(await eventually { stand.countdown != nil } && stand.panel == nil && stand.capture.now.captured.count == 1)
         _ = try await stand.bench.run("capture.shot.region", from: .hotkey)   // 倒计时中再按不另开、不打断
         #expect(stand.countdown != nil)
+        var said: [String] = []
+        try #require(stand.bench.instance(ShotComponent.self)).remind = { said.append($0) }
+        await #expect(throws: ActionError.cancelled) { try await stand.bench.run("capture.shot.window", from: .hotkey) }
+        #expect(said.count == 1 && stand.countdown != nil)                    // 屏幕上由倒计时小窗说明，另有提示音与旁白
         for index in 0..<4 {
             #expect(await eventually { stand.ticks.count == index + 1 } && stand.capture.now.captured.count == 1)
             stand.ticks[index].open()

@@ -33,12 +33,14 @@ import Selection
         }
     }
     /// 选区层被别的窗口抢走键盘时带回最前。
-    /// - Returns: `note` 是否显示出来了。没选定、倒计时或正在交付时工具栏不在，或正忙，写了也看不见。
+    /// - Returns: `note` 是否显示出来了（旁白也已念过）。倒计时、选保存位置与写文件、对方的窗口开着时选区层不在，写不出来。
     @discardableResult func reveal(note: String? = nil) -> Bool {
         // 保存面板开着时选区是让开的，要带回来的是面板。
         if isChoosingPlace { NSApp.comeForward(); return false }
         session?.stepAside()()
-        guard let note, let toolbar, !toolbar.isBusy, session?.target != nil else { return false }
+        guard let note, let session else { return false }
+        // 没选定时工具栏不在；正在交付时它要显示进度。这两种情形写在选区层上。
+        guard let toolbar, !toolbar.isBusy, session.target != nil else { return session.notify(note) }
         toolbar.status = .failed(note)
         return true
     }

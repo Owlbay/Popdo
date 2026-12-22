@@ -17,10 +17,12 @@ import ToolkitTestSupport
     var live: ActionError?
     /// 倒计时每睡一次停在一道闸上，由测试放行。
     private(set) var ticks: [(length: Duration, gate: Gate)] = []
+    /// 旁白念过的话。
+    private(set) var said: [String] = []
     private(set) var center: SelectionCenter!
 
     /// 默认一块 2 倍屏，200×100 像素，画面就是 `TestImage`。
-    init(_ screens: [SelectionScreen]? = nil) {
+    init(_ screens: [SelectionScreen]? = nil, noticeTime: Duration = .seconds(60)) {
         _ = NSApplication.shared
         owner = Owner(component: "test.shot", ledger: ledger)
         self.screens = screens ?? [Desk.screen()]
@@ -37,7 +39,7 @@ import ToolkitTestSupport
                 }
             },
             sleep: { [unowned self] in let gate = Gate(); ticks.append(($0, gate)); await gate.wait() },
-            windowCheck: .milliseconds(5)))
+            windowCheck: .milliseconds(5), noticeTime: noticeTime, announce: { [unowned self] in said.append($0) }))
     }
     static func screen(_ id: CGDirectDisplayID = 1, scale: CGFloat = 2, width: Int = 200, height: Int = 100, at origin: CGPoint = CGPoint(x: 60, y: 60)) -> SelectionScreen {
         SelectionScreen(display: .init(id: id, uuid: "屏\(id)", pixelWidth: width, pixelHeight: height, scale: scale),

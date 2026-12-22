@@ -708,6 +708,108 @@ import ToolkitTestSupport
         await #expect(throws: ActionError.stale) { _ = try await session.confirmed() }
     }
 
+    // MARK: 使用方的一句话
+
+    @Test func 一句话与选区的提示各占一行_念一次_到时撤下() async throws {
+        let desk = Desk([Desk.screen(width: 1200, height: 800)], noticeTime: .milliseconds(150)), session = try await desk.begin(), view = session.stage.view
+        defer { session.close() }
+        let before = desk.said.count
+        view.layoutSubtreeIfNeeded()
+        let hint = try #require(badge(ActiveSelection.Hint.region.text, in: view)).frame
+        #expect(session.notify("先完成这一次"))
+        view.layoutSubtreeIfNeeded()
+        let notice = try #require(badge("先完成这一次", in: view))
+        #expect(badge(ActiveSelection.Hint.region.text, in: view)?.frame == hint)               // 原来的提示不动
+        #expect(!notice.frame.intersects(hint) && view.bounds.contains(notice.frame))
+        #expect(desk.said.dropFirst(before) == ["先完成这一次"] && session.target == nil && session.stage.panel.isKeyWindow)
+        #expect(await eventually { view.scene.notice == nil })
+        view.layoutSubtreeIfNeeded()
+        #expect(badge("先完成这一次", in: view) == nil && badge(ActiveSelection.Hint.region.text, in: view) != nil && desk.said.count == before + 1)
+    }
+    /// 看得见的那块提示。
+    private func badge(_ text: String, in view: OverlayView) -> Badge? { view.subviews.lazy.compactMap { $0 as? Badge }.first { !$0.isHidden && $0.text == text } }
+
+    @Test func 连着写两句_只留后一句_从头计时() async throws {
+        let desk = Desk(noticeTime: .milliseconds(400)), session = try await desk.begin(), view = session.stage.view
+        defer { session.close() }
+        #expect(session.notify("第一句"))
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(session.notify("第二句"))
+        try await Task.sleep(for: .milliseconds(250))                                           // 第一句的时间已过
+        #expect(view.scene.notice == "第二句")
+        #expect(await eventually { view.scene.notice == nil })
+    }
+
+    @Test func 窗口已关闭的提示不会被盖住_先后都一样() async throws {
+        let desk = Desk([Desk.screen(width: 1200, height: 800)]), first = Desk.window(11, rect(60, 300, 800, 400)), second = Desk.window(12, rect(60, 320, 700, 300))
+        desk.capture.set { $0.windows = [first, second] }
+        let session = try await desk.begin(.window), stage = session.stage
+        defer { session.close() }
+        func check(_ line: Int = #line) {
+            stage.view.layoutSubtreeIfNeeded()
+            let lost = badge(ActiveSelection.Hint.windowClosed.text, in: stage.view), notice = badge("先完成这一次", in: stage.view)
+            #expect(lost != nil && notice != nil && lost?.frame.intersects(notice?.frame ?? .zero) == false, "第 \(line) 行")
+        }
+        stage.click(80, 340)
+        #expect(session.notify("先完成这一次"))                                                  // 先说话，窗口后关
+        desk.closed = [11]
+        #expect(await eventually { session.target == nil })
+        check()
+        stage.click(80, 340)
+        #expect(session.target != nil && stage.view.scene.notice == nil)                         // 选定目标即撤下
+        desk.closed = [11, 12]
+        #expect(await eventually { session.target == nil })
+        #expect(session.notify("先完成这一次"))                                                  // 窗口先关，再说话
+        check()
+    }
+
+    @Test func 一句话写在正在看的那块屏_换屏跟过去() async throws {
+        let desk = Desk([Desk.screen(1), Desk.screen(2, scale: 1, at: CGPoint(x: 200, y: 60))])
+        desk.pointer = CGPoint(x: 210, y: 70)                                                   // 指针在第二块屏
+        let session = try await desk.begin(), first = session.stages[0].view, second = session.stages[1].view
+        defer { session.close() }
+        #expect(session.notify("话") && first.scene.notice == nil && second.scene.notice == "话")
+        session.stages[1].press(.tab)
+        #expect(first.scene.notice == "话" && second.scene.notice == nil)
+        session.stages[1].hover(20, 20)
+        #expect(first.scene.notice == nil && second.scene.notice == "话" && desk.said.filter { $0 == "话" }.count == 1)
+    }
+
+    /// 指针没动，用户是用方向键走到另一块屏的。
+    @Test func 全屏模式用方向键换屏后_一句话写在新选的那块() async throws {
+        let desk = Desk([Desk.screen(1), Desk.screen(2, scale: 1, at: CGPoint(x: 200, y: 60))])
+        desk.pointer = CGPoint(x: 210, y: 70)                                                   // 指针在第二块屏
+        let session = try await desk.begin(.display), first = session.stages[0], second = session.stages[1]
+        defer { session.close() }
+        second.press(.right)
+        try #require(session.target == .display(first.screen.display) && first.panel.isKeyWindow)
+        #expect(session.notify("话") && first.view.scene.notice == "话" && second.view.scene.notice == nil && first.view.scene.hint != nil)
+        first.press(.left)
+        #expect(session.notify("又一句") && first.view.scene.notice == nil && second.view.scene.notice == "又一句")
+    }
+
+    @Test func 指针所在的屏断开后_一句话移到选区那块() async throws {
+        let desk = Desk([Desk.screen(1), Desk.screen(2, scale: 1, at: CGPoint(x: 200, y: 60))]), session = try await desk.begin()
+        defer { session.close() }
+        let first = session.stages[0], second = session.stages[1]
+        first.drag(20, 20, to: 120, 80)
+        second.hover(20, 20)
+        #expect(session.notify("话") && first.view.scene.notice == nil && second.view.scene.notice == "话")
+        desk.screens.removeLast()
+        desk.events.send(.displaysChanged)
+        #expect(session.target != nil && session.stages.count == 1 && first.view.scene.notice == "话")
+    }
+
+    @Test func 让开期间与收场之后不写也不念_恢复后不补() async throws {
+        let desk = Desk(), session = try await desk.begin(), back = session.stepAside()
+        #expect(!session.notify("话"))
+        back()
+        #expect(session.stage.view.scene.notice == nil && !desk.said.contains("话"))
+        #expect(session.notify("话"))
+        session.stage.press(.escape)
+        #expect(!session.notify("又一句") && desk.said.filter { $0.contains("话") }.count == 1 && !desk.said.contains("又一句") && desk.isClean)
+    }
+
     // MARK: 放大镜
 
     @Test func 放大镜正中就是指针所在像素() throws {

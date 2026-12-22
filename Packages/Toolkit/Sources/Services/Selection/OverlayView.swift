@@ -20,6 +20,8 @@ final class OverlayView: NSView {
         var size: CGSize?
         var loupe: CGPoint?
         var hint: String?
+        /// 使用方要说的话，与 `hint` 各占一行。
+        var notice: String?
         var showsToolbar = false
         var cursor = Cursor.arrow
         var value = ""
@@ -33,7 +35,7 @@ final class OverlayView: NSView {
     var toolbar: ToolbarContainer? { didSet { toolbarChanged(from: oldValue) } }
 
     private let screen: SelectionScreen
-    private let canvas = Canvas(), label = Badge(), hint = Badge(), loupe = Loupe()
+    private let canvas = Canvas(), label = Badge(), hint = Badge(), notice = Badge(), loupe = Loupe()
     private var toolbarX: NSLayoutConstraint?, toolbarY: NSLayoutConstraint?
 
     init(screen: SelectionScreen, picture: CGImage?) {
@@ -43,8 +45,8 @@ final class OverlayView: NSView {
         canvas.frame = bounds
         canvas.autoresizingMask = [.width, .height]
         canvas.picture = picture; loupe.picture = picture
-        for view in [canvas, label, hint, loupe] { addSubview(view) }
-        for view in [label, hint, loupe] { view.isHidden = true }
+        for view in [canvas, label, hint, notice, loupe] { addSubview(view) }
+        for view in [label, hint, notice, loupe] { view.isHidden = true }
         label.setAccessibilityElement(false)   // 尺寸已在选区自己的值里
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect], owner: self))
 
@@ -71,6 +73,7 @@ final class OverlayView: NSView {
     private func sceneChanged(from old: Scene) {
         label.text = scene.size.map(ActiveSelection.text) ?? ""
         hint.text = scene.hint ?? ""
+        notice.text = scene.notice ?? ""
         canvas.show(selection: scene.selection.map(points), isAdjustable: scene.isAdjustable, outline: scene.outline.map(points))
         loupe.point = scene.loupe
         if scene.cursor != old.cursor { setCursor() }
@@ -118,7 +121,9 @@ final class OverlayView: NSView {
             taken.append(loupe.frame)
         }
         hint.isHidden = hint.text.isEmpty
-        if !hint.isHidden { hint.frame = Geometry.hint(hint.fittingSize, avoiding: taken, in: room) }
+        if !hint.isHidden { hint.frame = Geometry.hint(hint.fittingSize, avoiding: taken, in: room); taken.append(hint.frame) }
+        notice.isHidden = notice.text.isEmpty
+        if !notice.isHidden { notice.frame = Geometry.notice(notice.fittingSize, beside: hint.isHidden ? nil : hint.frame, avoiding: taken, in: room) }
     }
     /// 键盘微调不移动焦点，旁白要靠这个通知才会读出新的尺寸。
     func announceValue() { NSAccessibility.post(element: self, notification: .valueChanged) }

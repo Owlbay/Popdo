@@ -18,6 +18,8 @@ import Selection
     public var isAside: Bool { asides > 0 }
     /// 让开之后重新显示过几次。
     public private(set) var reveals = 0
+    /// 选区层上写过的话，依次。让开期间与收场之后写不出来，与正式实现一致。
+    public private(set) var notices: [String] = []
     private var asides = 0
     public private(set) var target: ScreenTarget?
     public static let display = ScreenTarget.Display(id: 1, uuid: "TEST", pixelWidth: 200, pixelHeight: 100, scale: 2)
@@ -55,6 +57,11 @@ import Selection
             self.asides -= 1
             if !self.isAside { self.reveals += 1 }
         }
+    }
+    public func notify(_ text: String) -> Bool {
+        guard isOpen, !isAside, !isLost else { return false }
+        notices.append(text)
+        return true
     }
     public func close() { isOpen = false; asides = 0; toolbar = nil; target = nil; end(.failure(.cancelled)) }
     private func end(_ result: Result<ScreenTarget, ActionError>) {

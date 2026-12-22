@@ -20,6 +20,13 @@ struct SelectionScreen: Equatable {
     var sleep: @MainActor (Duration) async -> Void
     /// 选定窗口后多久看一次它是否还在。系统没有「别的应用关了窗口」的公开通知；只在选定期间才查。
     var windowCheck: Duration
+    /// `notify` 的话留多久：十几个字看清楚够用，又不会一直挡着画面。
+    var noticeTime = Duration.seconds(4)
+    /// 让旁白读出来。
+    var announce: (String) -> Void = { text in
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
 
     static let system = SelectionEnvironment(
         screens: {

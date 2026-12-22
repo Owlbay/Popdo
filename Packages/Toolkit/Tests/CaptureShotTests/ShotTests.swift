@@ -407,6 +407,43 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         #expect(bench.clipboard.writes == [.image])
     }
 
+    /// 工具栏要到选定之后才出现，正忙时又要显示进度，这两种情形由选区层来写。
+    @Test func 没选定或正忙时触发另一种模式_写在选区层上_不再另外提醒() async throws {
+        let slow = SlowClipboard(), note = "这次截图还没结束，请先完成或取消"
+        bench.capabilities.register(.clipboard) { _ in slow }
+        let task = try await open()
+        var said: [String] = []
+        try #require(bench.instance(ShotComponent.self)).remind = { said.append($0) }
+        _ = try await bench.run("capture.shot.region", from: .hotkey)                            // 同一种模式就是回到选区
+        #expect(selection.notices.isEmpty)
+        await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.window", from: .hotkey) }
+        #expect(selection.notices == [note] && line == nil)
+        selection.select()
+        await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.window", from: .hotkey) }
+        #expect(selection.notices == [note] && line == note)                                     // 工具栏在，仍写在它旁边
+        selection.pressReturn()
+        #expect(await eventually { slow.gate.arrivals == 1 })
+        await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.display", from: .hotkey) }
+        #expect(selection.notices == [note, note] && line == nil && said.isEmpty && bench.failures.isEmpty)
+        slow.gate.open()
+        _ = try await task.value.get()
+        #expect(slow.writes == 1)
+    }
+
+    @Test func 选区让开时触发另一种模式_写不出来就用提示音与旁白() async throws {
+        let task = try await open(), gate = Gate()
+        var said: [String] = []
+        try #require(bench.instance(ShotComponent.self)).remind = { said.append($0) }
+        selection.select()
+        bench.files.panel = gate
+        selection.click("save")
+        #expect(await eventually { gate.arrivals == 1 })
+        await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.window", from: .hotkey) }
+        #expect(said.count == 1 && selection.notices.isEmpty && selection.isAside)
+        gate.open()
+        _ = try await task.value.get()
+    }
+
     @Test func 保存面板开着时再次触发_选区不盖上来() async throws {
         let task = try await open(), gate = Gate()
         selection.select()
