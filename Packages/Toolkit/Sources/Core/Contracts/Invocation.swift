@@ -26,6 +26,8 @@ public struct Session: Sendable, Identifiable {
     public let component: ComponentID
     /// nil 表示还没报告过；对持续动作即「还在预览或请求权限」。
     public package(set) var status: SessionStatus?
+    /// 开始后已收到「结束」，正在保存、导出。此时暂停、继续、再次结束都不再送达，只能等它完成或取消。
+    public package(set) var isFinishing = false
     package init(id: InvocationID, action: ActionDescriptor, component: ComponentID) {
         self.id = id; self.action = action; self.component = component
     }
@@ -36,7 +38,8 @@ public enum SessionControl: Hashable, Sendable {
     /// 回到已有会话的界面。
     case reveal
     case pause, resume
-    /// 正常结束并进入后续（停止录制、松开按键）。
+    /// 正常结束并进入后续（停止录制、松开按键）。首次 `report` 之后只送达一次；
+    /// 之前（预览、准备设备时）也可能送达，可以不理会，也可以就此结束，后者须容许开始后再收到一次。
     case finish
 }
 

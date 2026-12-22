@@ -22,16 +22,19 @@ let package = Package(
     products: [
         // App 只链接这一个产品，工程文件以后不必再改。
         .library(name: "Toolkit", targets: [
-            "Contracts",
+            "Contracts", "CapabilityAccess", "CommandRouting",
         ]),
     ],
     targets: [
         core("Contracts", []),
+        core("CapabilityAccess"),
+        core("CommandRouting", ["Contracts", "CapabilityAccess"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
-            "Contracts",
+            "Contracts", "CapabilityAccess", "CommandRouting",
         ], path: "Sources/TestSupport"),
         tests("ContractsTests", []),
+        tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
     ],
     swiftLanguageModes: [.v6]
 )
