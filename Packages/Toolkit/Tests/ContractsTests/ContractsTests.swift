@@ -1,0 +1,180 @@
+import Contracts
+import CoreGraphics
+import Foundation
+import ImageIO
+import Synchronization
+import Testing
+import ToolkitTestSupport
+
+private struct CleanupFailure: Error {}
+
+@Suite struct 图像份额 {
+    let ledger = Ledger()
+    func owner(_ id: ComponentID) -> Owner { Owner(component: id, ledger: ledger) }
+
+    @Test func 最后持有者释放才清理_且只清理一次() throws {
+        let cleaned = Mutex(0)
+        let shot = try ImageRef(width: 4, height: 4, scale: 2, owner: owner("capture.shot"), cleanup: { cleaned.withLock { $0 += 1 } }) { _ in }
+        let pin = try shot.transferred(to: owner("capture.pin")), ocr = try shot.transferred(to: owner("ocr.text"))
+        #expect(ledger.entries().count == 1 && ledger.entries()[0].holders.count == 3)   // 共享内容只计一次
+
+        shot.release(); shot.release()                                                     // 重复释放只算一次
+        #expect(cleaned.withLock { $0 } == 0)
+        #expect(throws: ActionError.stale) { try shot.cgImage() }
+        #expect(throws: ActionError.stale) { try shot.transferred(to: owner("late")) }      // 归还后不能再转手
+        #expect(try ocr.cgImage().width == 4)
+        ocr.release()
+        #expect(cleaned.withLock { $0 } == 0 && ledger.entries()[0].holders.map(\.component) == ["capture.pin"])
+        pin.release()
+        #expect(cleaned.withLock { $0 } == 1 && ledger.entries().isEmpty)
+    }
+
+    @Test func 忘记释放时由析构兜底() throws {
+        var image: ImageRef? = try ImageRef(copying: TestImage.make(), scale: 1, owner: owner("a"))
+        #expect(ledger.entries(of: "a").count == 1)
+        _ = image; image = nil
+        #expect(ledger.entries().isEmpty)
+    }
+
+    @Test func 清理失败时留账_可定位可重试() throws {
+        let broken = Mutex(true)
+        let image = try ImageRef(width: 1, height: 1, scale: 1, owner: owner("a"),
+                                 cleanup: { if broken.withLock({ $0 }) { throw CleanupFailure() } }) { _ in }
+        let last = try image.transferred(to: owner("b"))
+        image.release(); last.release()
+        let entry = try #require(ledger.entries().first)
+        #expect(entry.stage == .cleanupFailed && entry.holders.map(\.component) == ["b"])
+        #expect(!ledger.retryCleanup(of: "b"))
+        broken.withLock { $0 = false }
+        #expect(ledger.retryCleanup(of: "b") && ledger.entries().isEmpty)
+    }
+
+    @Test func 清理进行中仍算在最后持有者名下() async throws {
+        let (entered, enter) = AsyncStream<Void>.makeStream(), go = DispatchSemaphore(value: 0)
+        let hold = ledger.hold(label: "临时文件", for: owner("a")) { enter.yield(); go.wait() }
+        Thread { hold.release() }.start()
+        for await _ in entered { break }
+        #expect(ledger.entries(of: "a").map(\.stage) == [.cleaning])
+        #expect(ledger.retryCleanup(of: "a") && ledger.entries(of: "a").count == 1)         // 重试不会插队再清一次
+        go.signal()
+        #expect(await eventually { ledger.entries().isEmpty })
+    }
+
+    @Test func 并发转手与释放后账本归零() async throws {
+        let image = try ImageRef(copying: TestImage.make(), scale: 1, owner: owner("a"))
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0..<200 {
+                group.addTask { try? image.transferred(to: Owner(component: ComponentID("c\(index % 7)"), ledger: self.ledger)).release() }
+            }
+        }
+        #expect(ledger.entries().first?.holders.count == 1)
+        image.release()
+        #expect(ledger.entries().isEmpty)
+    }
+
+    @Test func 导出只含裁剪后的像素_无源元数据() throws {
+        let image = try ImageRef(copying: TestImage.make(), crop: CGRect(x: 5, y: 5, width: 100, height: 20), scale: 2, owner: owner("a"))
+        let source = try #require(CGImageSourceCreateWithData(try image.pngData() as CFData, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+        #expect(CGImageSourceGetCount(source) == 1)
+        #expect(properties["PixelWidth"] as? Int == 100 && properties["PixelHeight"] as? Int == 20 && properties["DPIWidth"] as? Double == 144)
+        #expect(properties["{Exif}"].map { ($0 as? [String: Any])?["UserComment"] == nil } ?? true)
+        let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(TestImage.pixel(decoded, 4, 4) == [0, 255, 0, 255])     // 左上角的绿块还剩 5×5
+        #expect(TestImage.pixel(decoded, 5, 5) == [255, 0, 0, 255])     // 边缘不混色
+        #expect(TestImage.pixel(decoded, 95, 0) == [0, 0, 255, 255])
+    }
+}
+
+@Suite struct 目录 {
+    static let host = ComponentManifest(id: .host, title: "宿主", enabledByDefault: true, actions: [ActionDescriptor(id: "host.settings", title: "设置")])
+    static func component(_ id: ComponentID, _ actions: ActionID...) -> ComponentManifest {
+        ComponentManifest(id: id, title: "\(id)", enabledByDefault: true, actions: actions.map { ActionDescriptor(id: $0, title: "\($0)") })
+    }
+
+    @Test func 同名冲突与登记顺序无关() {
+        let plugins = [
+            PluginManifest(id: "p1", title: "甲", components: [Self.component("p1.a", "dup", "p1.only"), Self.component("same", "p1.same")]),
+            PluginManifest(id: "p2", title: "乙", components: [Self.component("p2.a", "dup"), Self.component("same", "p2.same")]),
+            PluginManifest(id: "twin", title: "丙", components: [Self.component("t.a", "t.a")]),
+            PluginManifest(id: "twin", title: "丁", components: [Self.component("t.b", "t.b")]),
+            PluginManifest(id: "old", title: "旧", contract: 0, components: [Self.component("old.a", "old.a")]),
+            PluginManifest(id: "bad", title: "冒名", components: [Self.component("bad.a", "host.settings", "bad.ok")]),
+        ]
+        let reference = Catalog(host: Self.host, plugins: plugins)
+        #expect(Set(reference.actions.map(\.id)) == ["host.settings", "p1.only", "bad.ok"])   // 无关动作与宿主动作保留
+        #expect(reference.owner(of: "host.settings") == .host)
+        #expect(reference.conflicts.count == 5)
+        #expect(reference.conflicts.first { $0.id == "dup" }?.sources == ["p1/p1.a", "p2/p2.a"])
+        #expect(Set(reference.components.map(\.id)) == ["p1.a", "p2.a", "bad.a"])
+
+        for _ in 0..<50 {
+            let shuffled = Catalog(host: Self.host, plugins: plugins.shuffled().map { plugin in
+                var plugin = plugin; plugin.components.shuffle(); return plugin
+            })
+            #expect(shuffled.conflicts == reference.conflicts)
+            #expect(shuffled.plugins.map(\.id) == reference.plugins.map(\.id))
+            #expect(Set(shuffled.actions.map(\.id)) == Set(reference.actions.map(\.id)))
+        }
+    }
+
+    @Test func 命令搜索按别名前缀首字母包含排序() {
+        func action(_ id: ActionID, _ title: String, _ aliases: String...) -> ActionDescriptor { .init(id: id, title: title, aliases: aliases) }
+        let all = [action("a", "全屏截图"), action("b", "区域截图", "截图"), action("c", "截图翻译"), action("d", "钉住", "钉图", "置顶")]
+        #expect(CommandSearch.rank(all, query: "截图").map(\.id) == ["b", "c", "a"])
+        #expect(CommandSearch.rank(all, query: "zd").map(\.id) == ["d"])
+        #expect(CommandSearch.rank(all, query: "quyu").map(\.id) == ["b"])
+        #expect(CommandSearch.rank(all, query: "").count == 4)
+        #expect(CommandSearch.rank(all, query: "录屏").isEmpty)
+    }
+}
+
+@MainActor @Suite struct 订阅 {
+    @Test func 结束回调恰好一次_取消与释放都算() {
+        var ended = 0
+        let first = Subscription { ended += 1 }
+        first.cancel(); first.cancel()
+        #expect(ended == 1 && !first.isActive)
+        var second: Subscription? = Subscription { ended += 1 }
+        #expect(second?.isActive == true)
+        second = nil
+        #expect(ended == 2)
+    }
+}
+
+@MainActor @Suite struct 迟到结果 {
+    @Test func 停用后到达的后台结果不提交() async throws {
+        let ledger = Ledger(), old = Owner(component: "a", epoch: 1, ledger: ledger)
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        var written: [Int] = []
+        let work = Task { () -> ActionError? in
+            do throws(ActionError) {
+                try await old.run("计算", work: { for await _ in gate { break }; return 42 }, commit: { written.append($0) })
+                return nil
+            } catch { return error }
+        }
+        #expect(await eventually { ledger.entries(of: "a").map(\.label) == ["计算"] })   // 执行期间账上可见
+        old.revoke()                                                                        // 停用
+        let new = Owner(component: "a", epoch: 2, ledger: ledger)                           // 又重新启用
+        open.yield(); open.finish()
+        #expect(await work.value == .disabled("a") && written.isEmpty)
+        try await new.run("计算", work: { 7 }, commit: { written.append($0) })
+        #expect(written == [7] && ledger.entries().isEmpty)
+    }
+
+    @Test func 画布改动后旧结果作废() async {
+        let owner = Owner(component: "a", ledger: Ledger()), canvas = ContentSource(), version = canvas.current
+        canvas.advance()
+        await #expect(throws: ActionError.stale) { try await owner.run("识别", following: version, work: { 1 }, commit: { $0 }) }
+        let closed = canvas.current; canvas.close()
+        #expect(!closed.isCurrent && !canvas.current.isCurrent)
+    }
+
+    @Test func 幕布收起不会恢复用户隐藏的浮窗() {
+        let curtain = Curtain(); var hiddenByUser = false
+        var visible: Bool { !hiddenByUser && !curtain.isDrawn }
+        let lift = curtain.draw(); #expect(!visible)
+        hiddenByUser = true; lift(); lift()
+        #expect(!visible && !curtain.isDrawn)
+    }
+}

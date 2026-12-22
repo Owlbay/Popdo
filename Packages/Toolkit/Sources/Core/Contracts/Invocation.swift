@@ -1,0 +1,70 @@
+/// 一次调用。入口适配器只填最少字段，`report` 由路由接管。
+public struct Invocation: Sendable, Identifiable {
+    public let id: InvocationID
+    public let action: ActionID
+    public let source: EntryID
+    /// 组件收到时，图像引用已经记在自己名下：存下来即持有，丢掉即释放。
+    public package(set) var input: Content
+    /// 输入来自可继续修改的画布时填写；路由只对 `followsSource` 的动作保留它。
+    public package(set) var version: ContentVersion?
+    public let target: ScreenTarget?
+    /// 报告阶段；停用后的报告会被丢弃。持续动作的**首次报告表示「已经开始」**：
+    /// 用户确认预览、采集已在进行时才能调用，发起方收到后就会收掉选区（CAP-05）。
+    public package(set) var report: @MainActor @Sendable (SessionStatus) -> Void = { _ in }
+
+    public init(id: InvocationID = InvocationID(), action: ActionID, source: EntryID,
+                input: Content = .empty, version: ContentVersion? = nil, target: ScreenTarget? = nil) {
+        self.id = id; self.action = action; self.source = source
+        self.input = input; self.version = version; self.target = target
+    }
+}
+
+/// 一次尚未返回的 `perform`。
+public struct Session: Sendable, Identifiable {
+    public let id: InvocationID
+    public let action: ActionDescriptor
+    public let component: ComponentID
+    /// nil 表示还没报告过；对持续动作即「还在预览或请求权限」。
+    public package(set) var status: SessionStatus?
+    package init(id: InvocationID, action: ActionDescriptor, component: ComponentID) {
+        self.id = id; self.action = action; self.component = component
+    }
+}
+
+/// 宿主可代发的会话控制。取消不在此列：取消统一走 Task 取消，对任何会话始终可用。
+public enum SessionControl: Hashable, Sendable {
+    /// 回到已有会话的界面。
+    case reveal
+    case pause, resume
+    /// 正常结束并进入后续（停止录制、松开按键）。
+    case finish
+}
+
+public struct SessionStatus: Sendable, Equatable {
+    public var text: String
+    public var fraction: Double?
+    public var paused: Bool
+    public init(_ text: String, fraction: Double? = nil, paused: Bool = false) {
+        self.text = text; self.fraction = fraction; self.paused = paused
+    }
+}
+
+/// 不能执行、没有执行完，都用这一个类型：执行前它是「不可用原因」，执行后它是「非成功终态」。
+public enum ActionError: Error, Sendable, Equatable {
+    case cancelled
+    /// 已停用、正在停止或被隔离。
+    case disabled(ComponentID)
+    case missing(CapabilityID)
+    case needsSetup(String)
+    case needsPermission(Permission)
+    case busy(ComponentID?, InvocationID?)
+    /// 入口、内容类型或作用域不被该动作接受，或动作不存在。
+    case notAccepted
+    /// 目标、内容版本、会话、图像引用或调用编号已失效；对 `whileLive` 动作表示此刻不适用。
+    case stale
+    /// 诊断只记录 code。文案面向用户，不得写入日志。
+    case failed(FailureCode, String)
+}
+public enum FailureCode: String, Sendable {
+    case capture, clipboard, file, diskFull, image, hotkey, release, internalError
+}

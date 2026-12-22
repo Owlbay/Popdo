@@ -1,0 +1,64 @@
+import Foundation
+
+/// 组件的执行部分。首次调用时才创建，停用后丢弃。
+@MainActor public protocol Component: AnyObject {
+    nonisolated static var manifest: ComponentManifest { get }
+    /// 只保存依赖，不做重活、不开监听、不请求权限。
+    init(context: ComponentContext) throws(ActionError)
+
+    /// 返回或抛出即唯一终态。持续动作（含等待用户框选）的 perform 在整个会话期间不返回；
+    /// 打开窗口类动作（编辑、贴图）窗口就绪即返回。必须响应 Task 取消。
+    func perform(_ call: Invocation) async throws(ActionError) -> Content
+    /// 实例存在时的额外条件，如「没有隐藏的贴图」。须立即返回、无副作用。
+    func availability(of action: ActionID) -> ActionError?
+    /// 同步送达，保证暂停、继续、结束的先后；耗时收尾留在 perform 里做。
+    func control(_ control: SessionControl, session: InvocationID)
+    /// 停用、退出前由宿主汇总数量，一次问用户。
+    var unsaved: [UnsavedItem] { get }
+    /// 此时用户已全部确认、入口已撤销、在途调用已取消（不响应取消的可能仍未返回）。关窗、撤监听、
+    /// 取消并等待自己的 Task、显式释放全部引用。返回后本组件在账本上必须为零。
+    /// 超过宽限、抛错或账上有余都显示「释放失败」，重试时会在同一实例上再次调用，因此必须可重入；
+    /// 宿主保证不会同时有两次在跑。
+    func shutdown() async throws(ActionError)
+}
+extension Component {
+    public func availability(of action: ActionID) -> ActionError? { nil }
+    public func control(_ control: SessionControl, session: InvocationID) {}
+    public var unsaved: [UnsavedItem] { [] }
+}
+
+public struct UnsavedItem: Identifiable, Sendable {
+    /// 以内容版本为标识：询问期间又有修改就是新的一项，会重新询问。
+    public let id: ContentVersion
+    public let title: String
+    /// 只标记为已保存，**不得关闭窗口或释放内容**：同批后面一项可能失败，那时整个插件要保持原状（PLG-06）。
+    /// 成功后该项从 `unsaved` 消失；用户取消保存面板抛 `.cancelled`，失败时内容保持原样。
+    public let save: @MainActor @Sendable () async throws(ActionError) -> Void
+    public init(id: ContentVersion, title: String,
+                save: @escaping @MainActor @Sendable () async throws(ActionError) -> Void) {
+        self.id = id; self.title = title; self.save = save
+    }
+}
+
+/// 带类型的能力钥匙。协议和钥匙由能力所在目标定义，新增服务不改 Contracts。
+public struct Capability<Service>: Sendable {
+    public let id: CapabilityID
+    public init(_ id: CapabilityID) { self.id = id }
+}
+
+/// 组件能接触到的全部外界。
+@MainActor public struct ComponentContext {
+    public let owner: Owner
+    private let resolve: (CapabilityID) -> Any?
+
+    /// 由 CapabilityAccess 构造并过滤未声明的能力；组件测试可直接传替身。
+    public init(owner: Owner, resolve: @escaping (CapabilityID) -> Any?) {
+        self.owner = owner; self.resolve = resolve
+    }
+    /// 清单没声明、或宿主没登记，都抛 `.missing`；停用后抛 `.disabled`。
+    public func service<S>(_ key: Capability<S>) throws(ActionError) -> S {
+        try owner.checkActive()
+        guard let service = resolve(key.id) as? S else { throw .missing(key.id) }
+        return service
+    }
+}
