@@ -1,0 +1,44 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		/* 工程 */
+		100000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1;}; buildConfigurationList = 100000000000000000000010; mainGroup = 100000000000000000000002; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = 100000000000000000000003; developmentRegion = "zh-Hans"; knownRegions = ("zh-Hans", Base); packageReferences = (100000000000000000000030); targets = (200000000000000000000001, 300000000000000000000001);};
+		100000000000000000000002 = {isa = PBXGroup; children = (200000000000000000000002, 300000000000000000000002, 100000000000000000000004, 100000000000000000000003); sourceTree = "<group>";};
+		100000000000000000000003 = {isa = PBXGroup; children = (200000000000000000000003, 300000000000000000000003); name = Products; sourceTree = "<group>";};
+		/* 同步文件夹：增删文件不改工程 */
+		200000000000000000000002 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>";};
+		300000000000000000000002 = {isa = PBXFileSystemSynchronizedRootGroup; path = AppTests; sourceTree = "<group>";};
+		100000000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = Config; sourceTree = "<group>";};
+		/* 本地包 */
+		100000000000000000000030 = {isa = XCLocalSwiftPackageReference; relativePath = Packages/Toolkit;};
+		200000000000000000000031 = {isa = XCSwiftPackageProductDependency; productName = Toolkit;};
+		200000000000000000000032 = {isa = PBXBuildFile; productRef = 200000000000000000000031;};
+		/* 应用 */
+		200000000000000000000001 = {isa = PBXNativeTarget; name = MacToolkit; productName = MacToolkit; productType = "com.apple.product-type.application"; productReference = 200000000000000000000003; buildConfigurationList = 200000000000000000000010; buildPhases = (200000000000000000000020, 200000000000000000000021, 200000000000000000000022); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (200000000000000000000002); packageProductDependencies = (200000000000000000000031);};
+		200000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacToolkit.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		200000000000000000000020 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		200000000000000000000021 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (200000000000000000000032); runOnlyForDeploymentPostprocessing = 0;};
+		200000000000000000000022 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		/* 应用测试，运行在应用进程里 */
+		300000000000000000000001 = {isa = PBXNativeTarget; name = AppTests; productName = AppTests; productType = "com.apple.product-type.bundle.unit-test"; productReference = 300000000000000000000003; buildConfigurationList = 300000000000000000000010; buildPhases = (300000000000000000000020, 300000000000000000000021); buildRules = (); dependencies = (300000000000000000000040); fileSystemSynchronizedGroups = (300000000000000000000002);};
+		300000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+		300000000000000000000020 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		300000000000000000000021 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		300000000000000000000040 = {isa = PBXTargetDependency; target = 200000000000000000000001; targetProxy = 300000000000000000000041;};
+		300000000000000000000041 = {isa = PBXContainerItemProxy; containerPortal = 100000000000000000000001; proxyType = 1; remoteGlobalIDString = 200000000000000000000001; remoteInfo = MacToolkit;};
+		/* 设置全部来自 Config/*.xcconfig */
+		100000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (100000000000000000000011, 100000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		100000000000000000000011 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = Base.xcconfig; buildSettings = {};};
+		100000000000000000000012 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = Base.xcconfig; buildSettings = {};};
+		200000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (200000000000000000000011, 200000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		200000000000000000000011 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = App.xcconfig; buildSettings = {};};
+		200000000000000000000012 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = App.xcconfig; buildSettings = {};};
+		300000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (300000000000000000000011, 300000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		300000000000000000000011 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = AppTests.xcconfig; buildSettings = {};};
+		300000000000000000000012 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = AppTests.xcconfig; buildSettings = {};};
+	};
+	rootObject = 100000000000000000000001;
+}

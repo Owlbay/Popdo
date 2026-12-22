@@ -1,0 +1,23 @@
+// 工程级设置，三个目标共用。设置只写在这里，不写进 project.pbxproj。
+SDKROOT = macosx
+MACOSX_DEPLOYMENT_TARGET = 15.0
+ARCHS = arm64
+SWIFT_VERSION = 6.0
+ALWAYS_SEARCH_USER_PATHS = NO
+CURRENT_PROJECT_VERSION = 1
+MARKETING_VERSION = 0.1.0
+GENERATE_INFOPLIST_FILE = YES
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+ONLY_ACTIVE_ARCH[config=Debug] = YES
+SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG
+ENABLE_TESTABILITY[config=Debug] = YES
+SWIFT_COMPILATION_MODE[config=Release] = wholemodule
+
+// 默认 ad hoc，任何人拉下来就能构建。
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+// 有个人开发证书时：把 Signing.local.xcconfig.example 复制成 Signing.local.xcconfig 并填 Team ID。
+// 该文件不入库；存在即覆盖上面三行，不存在则忽略。
+#include? "Signing.local.xcconfig"
