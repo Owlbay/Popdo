@@ -27,7 +27,7 @@ struct Painter {
         context.restoreGState()
     }
 
-    private func draw(_ mark: Mark, in context: CGContext) {
+    func draw(_ mark: Mark, in context: CGContext) {
         context.setStrokeColor(mark.ink.cgColor)
         context.setFillColor(mark.ink.cgColor)
         context.setLineWidth(mark.size)
@@ -53,7 +53,7 @@ struct Painter {
         case .number(let number, let center):
             context.fillEllipse(in: mark.frame)
             let digits = TextBlock(origin: .zero, string: "\(number)", wrap: mark.size * 4)
-            let layout = TextLayout(digits, size: mark.size * (number < 10 ? 0.62 : number < 100 ? 0.5 : 0.38), ink: mark.ink.isLight ? .black : .white), box = layout.used
+            let layout = TextLayout(digits, size: mark.size * (number < 10 ? 0.54 : number < 100 ? 0.5 : 0.38), ink: mark.ink.isLight ? .black : .white), box = layout.used
             layout.draw(at: CGPoint(x: center.x - box.width / 2, y: center.y - box.height / 2), in: context)
         case .mosaicBox(let rect, let block):
             context.clip(to: rect.integral)
@@ -81,15 +81,11 @@ struct Painter {
         context.drawTopLeft(image, in: CGRect(x: 0, y: 0, width: CGFloat(image.width) * block, height: CGFloat(image.height) * block))
     }
     private static func arrow(from a: CGPoint, to b: CGPoint, size: CGFloat, in context: CGContext) {
-        let along = b - a, length = along.length
-        guard length > 0 else { return }
-        // 很短的箭头连头带杆一起缩小，不会只剩一个比箭身还长的头。
-        let head = min(length, size * 5), half = head * 0.5, unit = CGVector(dx: along.dx / length, dy: along.dy / length)
-        func point(_ back: CGFloat, _ side: CGFloat) -> CGPoint { CGPoint(x: b.x - unit.dx * back - unit.dy * side, y: b.y - unit.dy * back + unit.dx * side) }
-        context.setLineWidth(min(size, head / 2))
-        context.move(to: a); context.addLine(to: point(head * 0.8, 0)); context.strokePath()
-        context.addLines(between: [b, point(head, half), point(head * 0.8, 0), point(head, -half)])
-        context.closePath(); context.fillPath()
+        guard let head = Mark.arrowHead(from: a, to: b, size: size) else { return }
+        context.setLineWidth(head.shaft)
+        context.move(to: a); context.addLine(to: head.neck); context.strokePath()
+        context.setLineWidth(head.outline)
+        context.addPath(head.path); context.drawPath(using: .fillStroke)
     }
 }
 

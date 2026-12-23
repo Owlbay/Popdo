@@ -33,6 +33,15 @@ extension CGRect {
         switch handle.anchor.y { case 0: y0 = point.y; case 1: y1 = point.y; default: break }
         return CGRect(from: CGPoint(x: x0, y: y0), to: CGPoint(x: x1, y: y1))
     }
+    /// 指针在哪条边上。与截图选区相同：范围很小时仍要能整体移动，所以向内的感应范围不超过边长的四分之一。
+    func edge(at point: CGPoint, reach: CGFloat) -> Handle? {
+        guard insetBy(dx: -reach, dy: -reach).contains(point) else { return nil }
+        let inX = min(reach, width / 4), inY = min(reach, height / 4)
+        if point.x <= minX + inX { return .left }
+        if point.x >= maxX - inX { return .right }
+        if point.y <= minY + inY { return .top }
+        return point.y >= maxY - inY ? .bottom : nil
+    }
 }
 extension Collection where Element == CGPoint {
     var box: CGRect {
@@ -58,7 +67,7 @@ extension Mark {
     var bounds: CGRect {
         switch shape {
         case .pen, .highlight, .mosaicBrush, .line, .rectangle, .ellipse: frame.insetBy(dx: -size / 2 - 1, dy: -size / 2 - 1)
-        case .arrow: frame.insetBy(dx: -size * 2.5 - 1, dy: -size * 2.5 - 1)
+        case .arrow: frame.insetBy(dx: -size * 4 - 1, dy: -size * 4 - 1)
         case .text: frame.insetBy(dx: -size / 4, dy: -size / 4)   // 个别字形会伸出行框
         case .number: frame.insetBy(dx: -1, dy: -1)
         case .redaction(let rect), .mosaicBox(let rect, _): rect.integral.insetBy(dx: -1, dy: -1)
@@ -73,13 +82,29 @@ extension Mark {
         case .text, .redaction, .mosaicBox: return true
         case .number(_, let center): return (point - center).length <= size / 2 + tolerance
         case .pen(let points), .highlight(let points), .mosaicBrush(let points, _): return Self.isNear(point, Self.smooth(points), size, tolerance)
-        case .line(let a, let b), .arrow(let a, let b): return Self.isNear(point, Self.smooth([a, b]), size, tolerance)
+        case .line(let a, let b): return Self.isNear(point, Self.smooth([a, b]), size, tolerance)
+        case .arrow(let a, let b):
+            if Self.isNear(point, Self.smooth([a, b]), size, tolerance) { return true }
+            guard let head = Self.arrowHead(from: a, to: b, size: size) else { return false }
+            return head.path.contains(point) || Self.isNear(point, head.path, head.outline, tolerance)
         case .rectangle(let rect): return Self.isNear(point, CGPath(rect: rect, transform: nil), size, tolerance)
         case .ellipse(let rect): return Self.isNear(point, CGPath(ellipseIn: rect, transform: nil), size, tolerance)
         }
     }
     private static func isNear(_ point: CGPoint, _ path: CGPath, _ size: CGFloat, _ tolerance: CGFloat) -> Bool {
         path.copy(strokingWithWidth: size + tolerance * 2, lineCap: .round, lineJoin: .round, miterLimit: 4).contains(point)
+    }
+    /// 箭头的头部，画和命中共用。`path` 是三个角的圆心连成的三角形，填满再描 `outline` 粗的边就是整个头；杆粗 `shaft`，画到 `neck` 为止。
+    static func arrowHead(from a: CGPoint, to b: CGPoint, size: CGFloat) -> (path: CGPath, outline: CGFloat, shaft: CGFloat, neck: CGPoint)? {
+        let along = b - a, length = along.length
+        guard length > 0 else { return nil }
+        // 很短的箭头连头带杆一起缩小，不会只剩一个头。`round` 是箭头三个角的圆角半径，整个头不超出 head 见方。
+        let head = min(length * 0.7, size * 8), width = min(size, head / 4), round = width * 0.375, unit = CGVector(dx: along.dx / length, dy: along.dy / length)
+        func point(_ back: CGFloat, _ side: CGFloat) -> CGPoint { CGPoint(x: b.x - unit.dx * back - unit.dy * side, y: b.y - unit.dy * back + unit.dx * side) }
+        let path = CGMutablePath()
+        path.addLines(between: [point(round, 0), point(head - round, head / 2 - round), point(head - round, round - head / 2)])
+        path.closeSubpath()
+        return (path, round * 2, width, point(head * 0.7, 0))
     }
     /// 过各段中点的曲线。只在末尾加点时，前面的部分不变，因此拖动中只需重画尾巴。
     static func smooth(_ points: [CGPoint]) -> CGPath {
@@ -100,6 +125,16 @@ extension Mark {
         default: Handle.box
         }
     }
+    /// 刚画完、工具没换时露出的把手。四边的不露；画笔、荧光笔与编号一个都不露，下一笔常常就从旁边起笔。
+    var quickHandles: [Handle] {
+        switch shape {
+        case .pen, .highlight, .number: []
+        case .line, .arrow, .text: handles
+        default: Handle.corners
+        }
+    }
+    /// 盖住它全部像素的矩形：涂抹的把整笔包住。
+    var cover: CGRect { if case .mosaicBrush = shape { frame.insetBy(dx: -size / 2, dy: -size / 2) } else { frame } }
     func position(of handle: Handle) -> CGPoint {
         switch (shape, handle) {
         case (.line(let a, _), .start), (.arrow(let a, _), .start): a

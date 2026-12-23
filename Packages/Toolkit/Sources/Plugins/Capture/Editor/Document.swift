@@ -13,10 +13,11 @@ enum Ink: String, CaseIterable, Sendable {
     }
     private var rgb: (CGFloat, CGFloat, CGFloat) {
         switch self {
-        case .red: (0.92, 0.18, 0.16); case .orange: (0.96, 0.53, 0.08); case .yellow: (1, 0.84, 0.04); case .green: (0.16, 0.68, 0.30)
-        case .blue: (0.08, 0.46, 0.94); case .purple: (0.60, 0.28, 0.86); case .black: (0, 0, 0); case .white: (1, 1, 1)
+        case .red: Self.hex(0xE5352B); case .orange: Self.hex(0xF28C18); case .yellow: Self.hex(0xF5C400); case .green: Self.hex(0x22A352)
+        case .blue: Self.hex(0x1F6FE5); case .purple: Self.hex(0x8A3FD1); case .black: (0, 0, 0); case .white: (1, 1, 1)
         }
     }
+    private static func hex(_ value: Int) -> (CGFloat, CGFloat, CGFloat) { (CGFloat(value >> 16) / 255, CGFloat(value >> 8 & 0xFF) / 255, CGFloat(value & 0xFF) / 255) }
     var cgColor: CGColor { CGColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1) }
     /// 压在这个颜色上的字用黑还是用白。
     var isLight: Bool { 0.2126 * rgb.0 + 0.7152 * rgb.1 + 0.0722 * rgb.2 > 0.55 }
@@ -64,6 +65,7 @@ struct Mark: Identifiable, Equatable, Sendable {
     var block: Int? {
         switch shape { case .mosaicBox(_, let block), .mosaicBrush(_, let block): block; default: nil }
     }
+    var usesSize: Bool { switch shape { case .mosaicBox, .redaction: false; default: true } }
 }
 
 struct TextBlock: Equatable, Sendable {
@@ -133,10 +135,23 @@ struct Style: Equatable, Sendable {
         case .highlight: Style(ink: .yellow, size: 16)
         case .mosaic: Style(ink: .black, size: 32)
         case .redact: Style(ink: .black, size: 1)
-        case .text: Style(ink: .red, size: 20)
-        case .number: Style(ink: .red, size: 26)
-        default: Style(ink: .red, size: 3)
+        case .text: Style(ink: .red, size: 24)
+        case .number: Style(ink: .red, size: 30)
+        default: Style(ink: .red, size: 4)
         }
+    }
+    struct Tier: Equatable, Sendable { let title: String, size: CGFloat }
+    /// 粗细、字号或大小的三档，从小到大，默认是中间那档；空即这个工具没有尺寸。`title` 供旁白念。
+    static func tiers(_ tool: Tool) -> [Tier] {
+        let (titles, sizes): ([String], [CGFloat]) = switch tool {
+        case .select, .redact, .crop: ([], [])
+        case .highlight: (["细", "中", "粗"], [10, 16, 28])
+        case .mosaic: (["小", "中", "大"], [16, 32, 56])
+        case .text: (["小字", "中字", "大字"], [16, 24, 36])
+        case .number: (["小", "中", "大"], [22, 30, 44])
+        default: (["细", "中", "粗"], [2, 4, 7])
+        }
+        return zip(titles, sizes).map(Tier.init)
     }
     /// 粗细、字号或大小的可调范围；nil 即这个工具没有尺寸。
     static func sizes(_ tool: Tool) -> (title: String, range: ClosedRange<CGFloat>)? {

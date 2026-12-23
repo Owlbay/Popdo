@@ -18,19 +18,21 @@ import Foundation
     @ObservationIgnored let backdrop: Backdrop
     private let owner: Owner
 
-    private(set) var document = Document()
+    private(set) var document = Document() { didSet { updateGhost() } }
     private var undoStack: [Document] = []
     private var redoStack: [Document] = []
     private var saved = Document()
     /// 正在合并成一步的修改开始之前的样子：拖动滑块、输入一段文字都只算一次撤销。
     private var group: Document?
 
-    private(set) var tool = Tool.pen
+    private(set) var tool = Tool.pen { didSet { updateGhost() } }
     private(set) var selection: Mark.ID?
     /// 正在输入的文字对象。内容随输入实时写进文档，因此停用、退出时不会漏掉它。
     private(set) var typing: Mark?
     /// 裁剪中的范围，确认后才写进文档。
     private(set) var cropping: CGRect?
+    /// 正在裁剪：导出类操作此时停用，画面还没定下来。
+    var isCropping: Bool { cropping != nil }
     /// 拖动中的对象，松开才写进文档。
     @ObservationIgnored private(set) var draft: Mark?
 
@@ -49,6 +51,7 @@ import Foundation
     @ObservationIgnored var relayout: () -> Void = {}
     @ObservationIgnored var endTyping: () -> Void = {}
     @ObservationIgnored var restyleTyping: () -> Void = {}
+    @ObservationIgnored var updateGhost: () -> Void = {}
 
     init(title: String, fileName: String, backdrop: Backdrop, tool: Tool, target: ScreenTarget?, styles: StyleBook, owner: Owner) {
         self.title = title; self.fileName = fileName; self.backdrop = backdrop; self.target = target; self.styles = styles; self.owner = owner
@@ -145,15 +148,21 @@ import Foundation
             guard let mark = styled else { return styles[tool] }
             var style = styles[mark.tool]
             style.ink = mark.ink
-            style.size = mark.size / unit
+            if mark.usesSize { style.size = mark.size / unit }
             if let block = mark.block { style.block = CGFloat(block) / unit }
             return style
         }
         set {
-            if styled == nil || tool == styled?.tool { styles[styledTool] = newValue }
-            if var mark = styled {
+            let old = style
+            if styled == nil || tool == styled?.tool {
+                var next = newValue
+                // 拖把手拉出来的大小只属于那一个对象，改它的颜色时不带给接下来要画的。
+                if newValue.size == old.size, tier == nil { next.size = styles[styledTool].size }
+                styles[styledTool] = next
+            }
+            if var mark = styled, newValue != old {
                 mark.ink = newValue.ink
-                if Style.sizes(mark.tool) != nil { mark.size = newValue.size * unit }
+                if mark.usesSize { mark.size = newValue.size * unit }
                 switch mark.shape {
                 case .mosaicBox(let rect, _): mark.shape = .mosaicBox(rect, block: pixels(newValue.block))
                 case .mosaicBrush(let points, _): mark.shape = .mosaicBrush(points, block: pixels(newValue.block))
@@ -164,7 +173,22 @@ import Foundation
                 if typing != nil { restyleTyping() }
             }
             refreshPixelations()
+            updateGhost()
         }
+    }
+    /// 样式栏给出的三档。空即没有尺寸可调：遮挡，以及框选的马赛克。
+    var tiers: [Style.Tier] {
+        if styledTool == .mosaic, !isBrushing { return [] }
+        return Style.tiers(styledTool)
+    }
+    /// 现在是第几档；nil 即不在档上（用把手拉过），哪一档都不高亮。
+    var tier: Int? {
+        get { let size = style.size; return tiers.firstIndex { abs($0.size - size) < 0.01 } }
+        set { if let newValue { style.size = tiers[newValue].size } }
+    }
+    private var isBrushing: Bool {
+        if case .mosaicBrush = styled?.shape { return true }
+        return tool == .mosaic && styles[.mosaic].isBrush
     }
     private func pixels(_ block: CGFloat) -> Int { max(2, Int((block * unit).rounded())) }
 
@@ -199,8 +223,17 @@ import Foundation
         redraw(mark.bounds)
         let isNew = document[mark.id] == nil
         change { if isNew { $0.marks.append(mark) } else { $0.replace(mark) } }
-        // 马赛克画完仍选中、工具不变：接着拖「格子」滑块就能看着效果调。
-        if isNew, tool == .mosaic { selection = mark.id }
+        // 画完仍选中、工具不变：接着改颜色、粗细就是改它，也能直接拖把手。
+        if isNew { selection = mark.id }
+    }
+    /// 改用遮挡：选中的马赛克原地换成盖住同一范围的遮挡，算一步；没选中时只换工具。
+    func switchToRedaction() {
+        settle()
+        let mark = selected
+        select(.redact)
+        guard let mark, mark.layer == .mosaic else { return }
+        change { $0.replace(Mark(id: mark.id, shape: .redaction(mark.cover.intersection(full)), ink: styles[.redact].ink, size: unit).visible(within: full)) }
+        selection = mark.id
     }
     func deleteSelection() {
         guard let selection else { return }
@@ -246,6 +279,7 @@ import Foundation
         guard let mark = typing else { return }
         typing = nil
         endGroup()
+        if document[mark.id] != nil { selection = mark.id }
         redraw(mark.bounds)
     }
 

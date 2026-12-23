@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Look
 
 /// 画布视图：视图坐标就是图像像素，缩放与滚动全交给外层滚动视图。只把鼠标、按键翻译成对 `Canvas` 的操作。
 final class CanvasView: NSView, NSTextViewDelegate {
@@ -12,7 +13,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case shape(Mark.ID, from: CGPoint, hit: Mark.ID?, isDragged: Bool)
         case number(Mark.ID)
         case move(Mark, from: CGPoint, isDragged: Bool)
-        case resize(Mark, Handle)
+        case resize(Mark, Handle, from: CGPoint)
         case newCrop(from: CGPoint), moveCrop(CGRect, from: CGPoint), resizeCrop(CGRect, Handle)
     }
     let canvas: Canvas
@@ -20,6 +21,10 @@ final class CanvasView: NSView, NSTextViewDelegate {
     var onEscape: () -> Void = {}
     private var gesture = Gesture.none
     private var typing: (view: NSTextView, layout: TextLayout, undo: UndoManager)?
+    /// 指针停在哪里，只用来放编号的预影；离开画布或按下后为空。
+    private var pointer: CGPoint? { didSet { updateGhost() } }
+    /// 下一个编号的预影。只画在屏幕上，不进文档。
+    private(set) var ghost: Mark?
 
     init(_ canvas: Canvas) {
         self.canvas = canvas
@@ -30,6 +35,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         canvas.relayout = { [weak self] in self?.relayout() }
         canvas.endTyping = { [weak self] in self?.endTyping() }
         canvas.restyleTyping = { [weak self] in self?.restyleTyping() }
+        canvas.updateGhost = { [weak self] in self?.updateGhost() }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("画布")
@@ -63,26 +69,65 @@ final class CanvasView: NSView, NSTextViewDelegate {
         let scale = (window?.backingScaleFactor ?? 2) / point
         // 底图已释放（窗口正在关闭）时什么也不画。
         guard let image = try? canvas.backdrop.level(for: scale) else { return }
-        Painter(size: canvas.backdrop.size, image: image, interpolation: scale > 1 ? .none : .medium, pixelated: canvas.pixelated)
-            .draw(canvas.shown, omitting: canvas.typing?.id, in: context)
+        let painter = Painter(size: canvas.backdrop.size, image: image, interpolation: scale > 1 ? .none : .medium, pixelated: canvas.pixelated)
+        painter.draw(canvas.shown, omitting: canvas.typing?.id, in: context)
+        if let ghost {
+            context.saveGState()
+            context.setAlpha(0.55)
+            context.beginTransparencyLayer(in: ghost.bounds, auxiliaryInfo: nil)   // 圆和数字合在一起变淡，不互相透出来
+            painter.draw(ghost, in: context)
+            context.endTransparencyLayer()
+            context.restoreGState()
+        }
         drawControls(in: context)
     }
     private func drawControls(in context: CGContext) {
         let point = point
-        if let rect = canvas.cropping {
-            context.setFillColor(CGColor(gray: 0, alpha: 0.5))
-            context.addRect(bounds); context.addRect(rect)
-            context.fillPath(using: .evenOdd)
-            outline(rect, in: context)
-            Handle.box.forEach { handle($0.position(in: rect), in: context) }
-        }
+        if let rect = canvas.cropping { drawCrop(rect, in: context) }
         if let mark = canvas.selected, canvas.typing == nil {
-            if !mark.handles.contains(.start) { outline(canvas.tool == .select ? mark.frame : mark.bounds, in: context) }
-            if canvas.tool == .select { mark.handles.forEach { handle(mark.position(of: $0), in: context) } }
+            let handles = handles(of: mark)
+            if case .number = mark.shape {
+                for (gap, color) in [(1, NSColor.white), (3, NSColor.controlAccentColor)] as [(CGFloat, NSColor)] {
+                    context.setStrokeColor(color.cgColor); context.setLineWidth(2 * point)
+                    context.strokeEllipse(in: mark.frame.insetBy(dx: -gap * point, dy: -gap * point))
+                }
+            // 有把手就看得出选中了谁；没有把手的才描一圈，离开笔迹一点，不盖住它。
+            } else if handles.isEmpty { outline(mark.bounds.insetBy(dx: -2 * point, dy: -2 * point), in: context) }
+            handles.forEach { handle(position(of: $0, on: mark), in: context) }
         }
         if let typing {
-            context.setLineDash(phase: 0, lengths: [4 * point, 3 * point])
-            outline(typing.view.frame.insetBy(dx: -3 * point, dy: -3 * point), in: context)
+            context.setLineDash(phase: 0, lengths: [5 * point, 4 * point])
+            outline(typing.view.frame.insetBy(dx: -8 * point, dy: -4 * point), in: context)
+        }
+    }
+    /// 与截图选区的框、角标同一画法：全在范围外侧，不盖要留下的像素；贴着图像边的那一侧收进来，不然看不见。
+    private func drawCrop(_ rect: CGRect, in context: CGContext) {
+        let point = point
+        func around(_ width: CGFloat) -> CGRect { rect.insetBy(dx: -width * point, dy: -width * point).intersection(bounds) }
+        func ring(_ outer: CGRect, _ width: CGFloat, _ color: NSColor) {
+            context.setStrokeColor(color.cgColor)
+            context.stroke(outer.insetBy(dx: width * point / 2, dy: width * point / 2), width: width * point)
+        }
+        context.setFillColor(CGColor(srgbRed: 12 / 255, green: 14 / 255, blue: 18 / 255, alpha: 0.5))
+        context.addRect(bounds); context.addRect(rect)
+        context.fillPath(using: .evenOdd)
+        context.setFillColor(CGColor(srgbRed: 110 / 255, green: 114 / 255, blue: 120 / 255, alpha: 0.5))
+        for part in [1, 2] as [CGFloat] {
+            context.fill(CGRect(x: rect.minX + rect.width * part / 3, y: rect.minY, width: point, height: rect.height))
+            context.fill(CGRect(x: rect.minX, y: rect.minY + rect.height * part / 3, width: rect.width, height: point))
+        }
+        ring(around(2.5), 1, .brandInk.withAlphaComponent(0.55))
+        ring(around(1.5), 1.5, .brandYellow)
+        // 描边居中，路径比外缘缩进半个线宽；范围很小时两臂各让一半。
+        let outer = around(4), arm = min(26 * point, outer.width / 2, outer.height / 2), middle = outer.insetBy(dx: 2 * point, dy: 2 * point)
+        context.setStrokeColor(NSColor.brandYellow.cgColor)
+        context.setLineWidth(4 * point)
+        for handle in Handle.corners {
+            let end = handle.position(in: outer), corner = handle.position(in: middle), right = end.x == outer.minX ? arm : -arm, down = end.y == outer.minY ? arm : -arm
+            context.move(to: CGPoint(x: corner.x, y: end.y + down))
+            context.addArc(tangent1End: corner, tangent2End: CGPoint(x: end.x + right, y: corner.y), radius: max(0, min(4 * point, arm - 2 * point)))
+            context.addLine(to: CGPoint(x: end.x + right, y: corner.y))
+            context.strokePath()
         }
     }
     /// 白底加强调色两层线，任何画面上都看得清。
@@ -94,12 +139,35 @@ final class CanvasView: NSView, NSTextViewDelegate {
         }
     }
     private func handle(_ position: CGPoint, in context: CGContext) {
-        let center = position.clamped(to: bounds.insetBy(dx: 5 * point, dy: 5 * point))
-        let dot = CGRect(x: center.x - 4.5 * point, y: center.y - 4.5 * point, width: 9 * point, height: 9 * point)
-        context.setLineDash(phase: 0, lengths: [])
-        context.setFillColor(NSColor.white.cgColor); context.fillEllipse(in: dot)
-        context.setFillColor(NSColor.controlAccentColor.cgColor); context.fillEllipse(in: dot.insetBy(dx: 1.5 * point, dy: 1.5 * point))
+        let dot = CGRect(x: position.x - 5 * point, y: position.y - 5 * point, width: 10 * point, height: 10 * point)
+        context.setFillColor(NSColor.controlAccentColor.cgColor); context.fillEllipse(in: dot)
+        context.setFillColor(NSColor.white.cgColor); context.fillEllipse(in: dot.insetBy(dx: 2 * point, dy: 2 * point))
     }
+    /// 露在外面、按得到的把手。
+    private func handles(of mark: Mark) -> [Handle] { canvas.tool == .select ? mark.handles : mark.quickHandles }
+    /// 把手画在哪里就在哪里按：伸到图像外面的收进来。
+    private func position(of handle: Handle, on mark: Mark) -> CGPoint { mark.position(of: handle).clamped(to: bounds.insetBy(dx: 5 * point, dy: 5 * point)) }
+
+    // MARK: 编号预影
+    private func updateGhost() {
+        var next: Mark?
+        if let pointer, canvas.tool == .number {
+            // 摆在指针左上，边缘挨着它，不挡住要点的地方。
+            let away = canvas.styles[.number].size * canvas.unit / 2 * 0.7 + 3 * point, center = CGPoint(x: pointer.x - away, y: pointer.y - away)
+            next = canvas.make([center, center])
+            if let ghost { next?.id = ghost.id }
+        }
+        guard next != ghost else { return }
+        [ghost, next].compactMap(\.self).forEach { setNeedsDisplay($0.bounds.insetBy(dx: -point, dy: -point)) }
+        ghost = next
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        if let window { NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey), name: NSWindow.didResignKeyNotification, object: window) }
+    }
+    /// 切到别的窗口后收不到指针移动，预影不留在原处。
+    @objc private func windowDidResignKey() { pointer = nil }
 
     // MARK: 鼠标
     private func location(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
@@ -107,22 +175,31 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private func nearest(_ handles: [Handle], to location: CGPoint, position: (Handle) -> CGPoint) -> Handle? {
         handles.map { ($0, (position($0) - location).length) }.filter { $0.1 <= 9 * point }.min { $0.1 < $1.1 }?.0
     }
+    /// 裁剪框的四角优先，其余整条边都能拖，感应范围与截图选区一样是 6 点。
+    private func cropHandle(at location: CGPoint, on rect: CGRect) -> Handle? {
+        nearest(Handle.corners, to: location, position: { $0.position(in: rect) }) ?? rect.edge(at: location, reach: 6 * point)
+    }
+    /// 文字工具点在文字上就是接着改它。
+    private func isText(_ mark: Mark, at location: CGPoint) -> Bool {
+        if canvas.tool == .text, case .text = mark.shape { mark.contains(location, tolerance: tolerance) } else { false }
+    }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        pointer = nil
         // 点在输入框外面只是结束这段文字，不顺手再建一个。
         if typing != nil { endTyping(); gesture = .ignored; return }
         let at = location(event), inside = at.clamped(to: canvas.area)
         if let rect = canvas.cropping {
-            if let handle = nearest(Handle.box, to: at, position: { $0.position(in: rect) }) { gesture = .resizeCrop(rect, handle) }
+            if let handle = cropHandle(at: at, on: rect) { gesture = .resizeCrop(rect, handle) }
             else if rect != canvas.full, rect.contains(at) { gesture = .moveCrop(rect, from: at) }
             else { gesture = .newCrop(from: inside) }
             return
         }
         if let mark = canvas.selected {
-            // 别的工具下选中的是刚画完的马赛克，只用来接着调格子；把手会挡住下一笔，不提供。
+            if let handle = nearest(handles(of: mark), to: at, position: { position(of: $0, on: mark) }) { gesture = .resize(mark, handle, from: at); return }
+            // 别的工具下选中的是刚画完的那个，没按在把手上就是接着画新的。
             if canvas.tool != .select { canvas.select(nil as Mark.ID?) }
-            else if let handle = nearest(mark.handles, to: at, position: mark.position) { gesture = .resize(mark, handle); return }
         }
         let hit = canvas.mark(at: at, tolerance: tolerance)
         switch canvas.tool {
@@ -174,7 +251,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
             guard isDragged || isFar(start) else { return }
             gesture = .move(mark, from: start, isDragged: true)
             canvas.preview(mark.moved(by: at - start, keepingWithin: canvas.area, margin: canvas.reach))
-        case .resize(let mark, let handle):
+        case .resize(let mark, let handle, let start):
+            // 按在字上手抖一点仍算点它，松手就去改字。
+            if canvas.draft == nil, isText(mark, at: start), !isFar(start) { return }
             canvas.preview(mark.dragging(handle, to: inside, smallest: canvas.reach))
         case .newCrop(let start): if isFar(start) { canvas.previewCrop(CGRect(from: start, to: inside)) }
         case .moveCrop(let rect, let start): canvas.previewCrop(Self.shifted(rect, by: at - start, within: canvas.full))
@@ -186,6 +265,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
         gesture = .none
         switch ended {
         case .shape(_, _, let hit, isDragged: false): if let hit { canvas.select(hit) }
+        // 很短的字整个落在把手的范围里：没拖动就松开，与点在字上一样。
+        case .resize(let mark, _, let start) where canvas.draft == nil && isText(mark, at: start): startTyping(mark)
         case .stroke, .shape, .number, .move, .resize: canvas.commitDraft()
         default: break
         }
@@ -200,9 +281,14 @@ final class CanvasView: NSView, NSTextViewDelegate {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
-    override func mouseMoved(with event: NSEvent) { updateCursor(at: location(event)) }
+    override func mouseMoved(with event: NSEvent) {
+        let at = location(event)
+        updateCursor(at: at)
+        pointer = !isDragging && visibleRect.contains(at) ? at : nil
+    }
+    override func mouseExited(with event: NSEvent) { pointer = nil }
     override func cursorUpdate(with event: NSEvent) { updateCursor(at: location(event)) }
     private func updateCursor(at location: CGPoint) {
         guard !isDragging, visibleRect.contains(location), typing?.view.frame.contains(location) != true else { return }
@@ -210,13 +296,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
     }
     private func cursor(at location: CGPoint) -> NSCursor {
         if let rect = canvas.cropping {
-            if let handle = nearest(Handle.box, to: location, position: { $0.position(in: rect) }) { return Self.cursor(for: handle) }
+            if let handle = cropHandle(at: location, on: rect) { return Self.cursor(for: handle) }
             return rect != canvas.full && rect.contains(location) ? .openHand : .crosshair
         }
+        if let mark = canvas.selected, let handle = nearest(handles(of: mark), to: location, position: { position(of: $0, on: mark) }) { return Self.cursor(for: handle) }
         switch canvas.tool {
-        case .select:
-            if let mark = canvas.selected, let handle = nearest(mark.handles, to: location, position: mark.position) { return Self.cursor(for: handle) }
-            return canvas.mark(at: location, tolerance: tolerance) == nil ? .arrow : .openHand
+        case .select: return canvas.mark(at: location, tolerance: tolerance) == nil ? .arrow : .openHand
         case .text: return .iBeam
         default: return .crosshair
         }
@@ -290,6 +375,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         view.isAutomaticQuoteSubstitutionEnabled = false; view.isAutomaticDashSubstitutionEnabled = false; view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false; view.isContinuousSpellCheckingEnabled = false
         view.inlinePredictionType = .no; view.writingToolsBehavior = .none
+        view.insertionPointColor = .controlAccentColor
         view.delegate = self
         view.setAccessibilityLabel("标注文字")
         typing = (view, layout, UndoManager())
@@ -305,7 +391,6 @@ final class CanvasView: NSView, NSTextViewDelegate {
         // 组字途中改样式会打断输入法，等上屏后由 `typedTextChanged` 统一。
         if !typing.view.hasMarkedText() { typing.layout.storage.setAttributes(attributes, range: NSRange(location: 0, length: typing.layout.storage.length)) }
         typing.view.typingAttributes = attributes
-        typing.view.insertionPointColor = attributes[.foregroundColor] as? NSColor ?? .red
         fitTyping()
     }
     /// 输入框只占文字实际的大小，点旁边即可结束输入。
