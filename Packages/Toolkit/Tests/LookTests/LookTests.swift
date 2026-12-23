@@ -140,6 +140,7 @@ import ToolkitTestSupport
         #expect(look(Flipped()).shadowOffset.height == 8)
     }
     @Test func 按钮的名称_提示与点按() {
+        _ = NSApplication.shared   // sendAction 要经过它；单独先跑到这条时还没有
         var count = 0
         let pen = FloatingBarButton("画笔", symbol: "pencil.tip", key: "P") { count += 1 }
         #expect(pen.toolTip == "画笔（P）")
