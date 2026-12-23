@@ -13,6 +13,7 @@ public final class ShotComponent: Component {
             shot("capture.shot.region.after3", "3 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 13),
             shot("capture.shot.region.after5", "5 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 14),
             .fixedKey("capture.shot.copyAndFinish", "复制", in: .selection, KeyCombo(36)),
+            .fixedKey("capture.shot.key.save", "保存", in: .selection, KeyCombo(1, .command)),
             .fixedKey("capture.shot.key.center", "从中央开始", in: .selection, KeyCombo(49)),
             .fixedKey("capture.shot.key.switchScreen", "换屏", in: .selection, KeyCombo(48)),
             .fixedKey("capture.shot.key.move.up", "移动 1 像素", in: .selection, KeyCombo(126)),
@@ -55,7 +56,7 @@ public final class ShotComponent: Component {
         guard let options = Self.options(for: call.action) else { throw .notAccepted }
         // 换一种模式再触发也回到已有的那次。不报占用：宿主的失败提示窗会被压在选区层下面。
         if let running {
-            let note = "这次截图还没结束，请先完成或取消"
+            let note = "先完成这次截图"
             if !running.shot.reveal(note: note) { remind(note) }
             throw .cancelled
         }
@@ -63,7 +64,7 @@ public final class ShotComponent: Component {
         running = (call.id, shot)
         defer { running = nil }
         do { return try await shot.run(options) } catch {
-            // 停用是用户刚做的决定，不能再弹一次「没有启用」。
+            // 关闭功能是用户刚做的决定，不能再弹一次「未开启」。
             throw tools.owner.isActive ? error : .cancelled
         }
     }

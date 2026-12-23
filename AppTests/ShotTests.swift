@@ -132,15 +132,20 @@ private struct TwoTone: StillCapture {
         #expect(pasteboard.changeCount == before && pasteboard.string(forType: .string) == "旧内容" && panel == nil)
     }
 
-    /// 真实的鼠标事件，按钮在自己的事件循环里收到松手；选区层在这当中关掉，不能崩溃。
+    /// 真实的鼠标事件，按钮在自己的事件循环里收到松手。
+    private func click(_ button: ToolButton) {
+        let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: button.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+        }
+    }
+
+    /// 选区层在按钮的事件循环当中关掉，不能崩溃。
     @Test func 鼠标点取消与点复制都有效() async throws {
         for id in ["cancel", "copy"] {
-            let task = try await open(), button = try #require(button(id)), number = panel!.windowNumber
-            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                   windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
-            }
+            let task = try await open()
+            try click(#require(button(id)))
             if id == "cancel" { #expect(await isCancelled(task) && pasteboard.string(forType: .string) == "旧内容") } else { try await finish(task); try check(pasteboard.data(forType: .png)) }
             #expect(panel == nil)
         }
@@ -162,24 +167,50 @@ private struct TwoTone: StillCapture {
         // 在事件循环里按，不在测试的任务里按：菜单收起之前那个任务不返回，停用也就轮不到执行。真实按键走的也是事件循环。
         RunLoop.main.perform { [unowned self] in MainActor.assumeIsolated { press(49, " ", in: panel!) } }
         #expect(await isCancelled(task))
-        #expect(try #require(level) >= overlay && titles == ["保存 PNG…", "3 秒后重新截图", "5 秒后重新截图"])
+        #expect(try #require(level) >= overlay && titles == ["保存…", "3 秒后重拍", "5 秒后重拍"])
         #expect(await eventually { app.ledger.entries(of: "capture.shot").isEmpty } && panel == nil)
     }
 
-    @Test func 保存到不能写的位置_说明原因_换个位置重试成功() async throws {
+    @Test func 保存到不能写的位置_说明原因_工具栏还在_点重试换个位置成功() async throws {
         let task = try await open()
         var isHidden: [Bool] = [], names: [String] = []
-        var places = [folder.appending(path: "没有这个文件夹/图.png"), folder.appending(path: "图.png")]
+        let wrong = folder.appending(path: "没有这个文件夹/图.png")
+        var places = [wrong, wrong, folder.appending(path: "图.png")]
         choose = { [unowned self] in isHidden.append(panel == nil); names.append($0.nameFieldStringValue); return places.removeFirst() }
         let menu = try #require(button("more")?.menu)
         menu.performActionForItem(at: 0)
-        #expect(await eventually { toolbar?.status == .failed("没有完成「保存 PNG」：无法保存到这个位置，请换一个文件夹重试") } && panel?.isKeyWindow == true)
+        #expect(await eventually { toolbar?.status != nil } && panel?.isKeyWindow == true)
+        panel!.contentView!.layoutSubtreeIfNeeded()
+        try click(#require(button("dismiss")))                           // 浮条在自己按钮的事件循环当中撤掉
+        #expect(await eventually { toolbar?.status == nil } && button("copy") != nil && panel?.isKeyWindow == true)
         menu.performActionForItem(at: 0)
+        #expect(await eventually { toolbar?.status == .failed("没有保存：无法保存到这个位置，请换一个文件夹重试", again: .save) } && panel?.isKeyWindow == true)
+        #expect(button("copy")?.isHiddenOrHasHiddenAncestor == false && button("more")?.isHiddenOrHasHiddenAncestor == false)
+        panel!.contentView!.layoutSubtreeIfNeeded()
+        try click(#require(button("again")))
         try await finish(task)
         try check(try Data(contentsOf: folder.appending(path: "图.png")))
-        #expect(isHidden == [true, true] && names.allSatisfy { $0.wholeMatch(of: /截图 \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d/) != nil })
+        #expect(isHidden == [true, true, true] && names.allSatisfy { $0.wholeMatch(of: /截图 \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d/) != nil })
         #expect(pasteboard.string(forType: .string) == "旧内容" && panel == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".partial") }.isEmpty)
+    }
+
+    /// 真实按键：先经主菜单与窗口，再到工具栏。
+    @Test func 菜单没打开时按保存键_选定前不起作用_选定后存成文件() async throws {
+        var asked = 0
+        choose = { [unowned self] _ in asked += 1; return folder.appending(path: "图.png") }
+        let task = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        try #require(await eventually { panel?.isKeyWindow == true })
+        press(1, "s", .command, in: panel!)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(asked == 0 && panel?.isKeyWindow == true)
+        press(49, " ", in: panel!)
+        try #require(await eventually { toolbar != nil })
+        panel!.contentView!.layoutSubtreeIfNeeded()
+        press(1, "s", .command, in: panel!)
+        try await finish(task)
+        #expect(asked == 1 && panel == nil && pasteboard.string(forType: .string) == "旧内容")
+        try check(try Data(contentsOf: folder.appending(path: "图.png")))
     }
 
     /// 面板已关、文件还在写的时候，本应用一扇窗口都没有，激活只会让用户的按键没有去处。
@@ -202,7 +233,7 @@ private struct TwoTone: StillCapture {
         #expect(!isInFront && panel == nil)
         _ = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
         let other = try app.center.start(Invocation(action: "capture.shot.window", source: .hotkey))
-        #expect(await isCancelled(other) && said == ["这次截图还没结束，请先完成或取消"])
+        #expect(await isCancelled(other) && said == ["先完成这次截图"])
         try await Task.sleep(for: .milliseconds(500))                                          // 激活要等系统转一圈才看得出来
         #expect(!isInFront && panel == nil && !mayFinish)
         mayFinish = true

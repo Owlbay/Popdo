@@ -25,9 +25,9 @@ import ToolkitTestSupport
         registrar.press(key); registrar.release(key)
         #expect(await eventually { selection.toolbar != nil })
         selection.select()
-        // 首层按约定的次序排：编辑的四个工具、钉住、复制；其余在「更多」里。
-        #expect(selection.buttons.prefix { $0 != "more" } == ["capture.editor.pen", "capture.editor.highlight", "capture.editor.mosaic", "capture.editor.redact", "capture.pin.pin", "copy"])
-        #expect(selection.buttons.contains("save") && selection.buttons.last == "cancel")
+        // 首层按约定的次序排：编辑的四个工具、钉住、更多、取消、复制；其余在「更多」里。
+        #expect(selection.buttons.prefix { $0 != "more" } == ["capture.editor.pen", "capture.editor.highlight", "capture.editor.mosaic", "capture.editor.redact", "capture.pin.pin"])
+        #expect(selection.buttons.contains("save") && selection.buttons.suffix(2) == ["cancel", "copy"])
         selection.click("capture.pin.pin")
         #expect(await eventually { bench.router.sessions.isEmpty })
         #expect(pins.pins.count == 1 && !selection.isOpen && bench.clipboard.writes.isEmpty && bench.failures.isEmpty)   // 交接不碰剪贴板

@@ -197,6 +197,8 @@ final class OverlayView: NSView {
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "." { send(.cancel); return true }
+        // 拖动中工具栏是藏着的，但视图还在，系统照样会把组合键问到它那里。
+        if !scene.showsToolbar { return false }
         return super.performKeyEquivalent(with: event)
     }
     /// 系统默认只让 Tab 停在文本框上，按钮要用户另开「键盘导航」。选区里必须只用键盘也能点到工具栏，所以自己轮转。

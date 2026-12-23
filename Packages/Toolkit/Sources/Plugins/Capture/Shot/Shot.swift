@@ -16,7 +16,9 @@ import Selection
     private var choice = Tool.Choice.copy
     /// 保存面板开着。选好位置之后的编码与写盘不算：那时本应用没有窗口，激活只会抢走用户正在用的键盘。
     private var isChoosingPlace = false
-    /// 半秒后显示「正在处理」。
+    /// 没截到点定的窗口，而不是截到了却没交出去：再试同一扇多半还是不行，要重新选。
+    private var isMissed = false
+    /// 半秒后显示「正在复制」这类进度。
     private var progress: Task<Void, Never>?
     /// 留意失败原因所说的窗口是否已被换掉。
     private var staleness: Task<Void, Never>?
@@ -41,7 +43,7 @@ import Selection
         guard let note, let session else { return false }
         // 没选定时工具栏不在；正在交付时它要显示进度。这两种情形写在选区层上。
         guard let toolbar, !toolbar.isBusy, session.target != nil else { return session.notify(note) }
-        toolbar.status = .failed(note)
+        toolbar.status = .notice(note)
         return true
     }
     func close() { session?.close() }
@@ -68,13 +70,14 @@ import Selection
             self.choice = .copy
             if case .retake(let delay) = choice { return .retake(delay) }
 
-            let title = toolbar.title(of: choice)
+            let words = Self.words(for: choice, in: toolbar.tools)
             staleness?.cancel()
             toolbar.status = nil
+            isMissed = false
             toolbar.isBusy = true
             progress = Task {
                 try? await Task.sleep(for: .milliseconds(500))
-                if !Task.isCancelled { toolbar.status = .working("正在处理「\(title)」…") }
+                if !Task.isCancelled { toolbar.status = .working(words.doing) }
             }
             let (result, end) = await deliver(choice, session, target)
             progress?.cancel()
@@ -88,19 +91,21 @@ import Selection
                 // 期间锁屏或断屏，选区已经没了，没有地方再显示原因，交给宿主。
                 if end != nil { throw error }
                 // 选区还在：重试、换一个动作或重新选（CAP-03、CAP-04）。
-                if let reason = Self.reason(error) { explain("没有完成「\(title)」：\(reason)", about: target, session, toolbar) }
+                if let reason = Self.reason(error) {
+                    explain(isMissed ? .failed("没截到这个窗口", again: .retake(.none)) : .failed("\(words.failed)：\(reason)", again: choice), about: target, session, toolbar)
+                }
             }
         }
     }
     /// 原因只对出错的那个目标有效：窗口没了由选区服务提示重选，换了一扇就撤下。
-    private func explain(_ words: String, about target: ScreenTarget, _ session: any SelectionSession, _ toolbar: ShotToolbar) {
+    private func explain(_ failure: ShotToolbar.Status, about target: ScreenTarget, _ session: any SelectionSession, _ toolbar: ShotToolbar) {
         // 区域挪动或缩放仍是同一次选择。
         if case .region = target {
-            if session.target != nil { toolbar.status = .failed(words) }
+            if session.target != nil { toolbar.status = failure }
             return
         }
         guard session.target == target else { return }
-        toolbar.status = .failed(words)
+        toolbar.status = failure
         // 同一块屏上改选另一扇窗口时选区服务不发 `changes`，只能自己看。
         staleness = Task {
             while session.target == target {
@@ -150,7 +155,11 @@ import Selection
                 try await handoff.perform(action, at: .selectionToolbar, input: .empty, version: nil, target: target)
             }
         }
-        let image = try await session.image()
+        let image: ImageRef
+        do throws(ActionError) { image = try await session.image() } catch {
+            if case .window = target { isMissed = true }
+            throw error
+        }
         do throws(ActionError) {
             switch choice {
             case .save:
@@ -162,7 +171,7 @@ import Selection
                 }
             case .handoff(let action, let mayAsk):
                 guard let handoff else { throw .notAccepted }
-                // 位置只是摆放提示：编辑器在原位打开画布，图钉贴在原处。
+                // 位置只是摆放提示：编辑器在原位打开画布，贴图放在原处。
                 let give = { () async throws(ActionError) in
                     try await handoff.perform(action, at: .selectionToolbar, input: .image(image), version: nil, target: target)
                 }
@@ -186,15 +195,15 @@ import Selection
     // MARK: 工具栏内容
 
     private static let retakes = SelectionOptions.Delay.allCases.filter { $0 != .none }.map {
-        Tool(id: "retake\($0.rawValue)", title: "\($0.rawValue) 秒后重新截图", symbol: "timer", placement: .init(.more, 0), choice: .retake($0))
+        Tool(id: "retake\($0.rawValue)", title: "\($0.rawValue) 秒后重拍", symbol: "timer", placement: .init(.more, 0), choice: .retake($0))
     }
     private func refresh() {
         guard let session, let toolbar else { return }
         // 目标没了，刚才点的按钮与原因也随之作废，不能算到下一个目标上。
         if session.target == nil { choice = .copy; toolbar.status = nil }
 
-        var tools = [Tool(id: "copy", title: "复制", symbol: "doc.on.doc", placement: .init(.primary, 80), choice: .copy)]
-        if services.files != nil { tools.append(Tool(id: "save", title: "保存 PNG…", symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
+        var tools: [Tool] = []
+        if services.files != nil { tools.append(Tool(id: "save", title: "保存…", symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
         let images = services.handoff?.actions(at: .selectionToolbar, for: .image, target: nil) ?? []
         tools += images.map { Tool($0, .handoff($0.id, mayAsk: Self.mayAsk($0))) }
         if let target = session.target {
@@ -213,16 +222,23 @@ import Selection
         format.dateFormat = "yyyy-MM-dd HH.mm.ss"
         return "截图 \(format.string(from: Date()))"
     }
+    private static func words(for choice: Tool.Choice, in tools: [Tool]) -> (doing: String, failed: String) {
+        switch choice {
+        case .copy: ("正在复制", "没有复制")
+        case .save: ("正在保存", "没有保存")
+        default: ("正在处理", "没有完成" + (tools.first { $0.choice == choice }.map { "「\($0.title.replacing("…", with: ""))」" } ?? ""))
+        }
+    }
     /// 取消是用户自己选的，不必说明。
     private static func reason(_ error: ActionError) -> String? {
         switch error {
         case .cancelled: nil
-        case .disabled, .missing: "它没有启用，可在插件中心打开"
+        case .disabled, .missing: "功能未开启"
         case .needsSetup(let what): what
-        case .needsPermission: "缺少系统授权，请在「系统设置 › 隐私与安全性」里允许"
-        case .busy: "它正在使用中，请先结束再试"
+        case .needsPermission: "缺少权限，在「系统设置 › 隐私与安全性」里允许"
+        case .busy: "先结束正在进行的任务"
         case .notAccepted: "现在不能这样做"
-        case .stale: "内容或目标已经变化，请重试"
+        case .stale: "内容或目标变了"
         case .failed(_, let message): message
         }
     }

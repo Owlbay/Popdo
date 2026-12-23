@@ -5,7 +5,7 @@ import Selection
 import Testing
 import ToolkitTestSupport
 
-/// 扮演图钉（收图）、录屏（只收位置、先预览）与要授权的识字。截图组件的测试不碰别的真实组件。
+/// 扮演贴图（收图）、录屏（只收位置、先预览）与要授权的识字。截图组件的测试不碰别的真实组件。
 final class Peer: ScriptedComponent {
     static var script = Script()
     nonisolated static let manifest = ComponentManifest(id: "test.peer", title: "对方", enabledByDefault: true, actions: [
@@ -31,7 +31,7 @@ final class Peer: ScriptedComponent {
     }
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .cancelled }
 }
-private let ownButtons = ["copy", "more", "save", "retake3", "retake5", "cancel"]
+private let ownButtons = ["more", "save", "retake3", "retake5", "cancel", "copy"]
 private func modes() -> [(ActionID, SelectionOptions)] {
     [("capture.shot.region", .init(mode: .region)), ("capture.shot.window", .init(mode: .window)), ("capture.shot.display", .init(mode: .display)),
      ("capture.shot.region.after3", .init(mode: .region, delay: .three)), ("capture.shot.region.after5", .init(mode: .region, delay: .five))]
@@ -51,9 +51,9 @@ private func modes() -> [(ActionID, SelectionOptions)] {
     var bar: ShotToolbar? { selection.toolbar as? ShotToolbar }
     /// 越过「处理得久了才显示进度」的那半秒。
     func passHalfSecond() async throws { try await Task.sleep(for: .milliseconds(650)) }
-    /// 工具栏下方显示的那行字。
+    /// 工具栏下方显示的失败原因。
     var line: String? {
-        guard case .failed(let words)? = bar?.status else { return nil }
+        guard case .failed(let words, _)? = bar?.status else { return nil }
         return words
     }
 
@@ -94,16 +94,16 @@ private func modes() -> [(ActionID, SelectionOptions)] {
 
     @Test func 选区的固定按键按页上的次序列出() {
         let keys = ShotComponent.manifest.actions.filter { $0.scope == .selection }
-        #expect(keys.allSatisfy(\.isListed) && keys.map(\.title) == ["复制", "从中央开始", "换屏", "移动 1 像素", "移动 1 像素", "移动 1 像素", "移动 1 像素", "取消"])
-        #expect(keys.map(\.suggestedKey) == [36, 49, 48, 126, 125, 123, 124, 53].map { KeyCombo($0) })
+        #expect(keys.allSatisfy(\.isListed) && keys.map(\.title) == ["复制", "保存", "从中央开始", "换屏", "移动 1 像素", "移动 1 像素", "移动 1 像素", "移动 1 像素", "取消"])
+        #expect(keys.map(\.suggestedKey) == [KeyCombo(36), KeyCombo(1, .command)] + [49, 48, 126, 125, 123, 124, 53].map { KeyCombo($0) })
         #expect(ShotComponent.manifest.symbol == "dot.viewfinder" && ShotComponent.manifest.actions.first { $0.id == "capture.shot.region" }?.symbol == "dot.viewfinder")
     }
 
     @Test func 工具栏随选定位置与组件开关增减() async throws {
         let task = try await open()
-        #expect(selection.buttons == ["peer.take", "copy", "more", "peer.ask", "peer.permit", "save", "retake3", "retake5", "cancel"])   // 还没选定，不能录
+        #expect(selection.buttons == ["peer.take", "more", "save", "peer.ask", "peer.permit", "retake3", "retake5", "cancel", "copy"])   // 还没选定，不能录
         selection.select()
-        #expect(selection.buttons == ["peer.take", "copy", "more", "peer.ask", "peer.permit", "save", "peer.live", "retake3", "retake5", "cancel"])
+        #expect(selection.buttons == ["peer.take", "more", "save", "peer.ask", "peer.permit", "peer.live", "retake3", "retake5", "cancel", "copy"])
         try await bench.runtime.disable(["test.peer"])
         #expect(selection.buttons == ownButtons)
         try bench.runtime.enable(["test.peer"])
@@ -114,6 +114,17 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         #expect(await task.value == .failure(.cancelled) && bench.clipboard.writes.isEmpty && bench.failures.isEmpty)
     }
 
+    @Test func 复制久了写明在做什么_点那里的取消即收场() async throws {
+        let slow = SlowClipboard()
+        bench.capabilities.register(.clipboard) { _ in slow }
+        let task = try await open()
+        selection.select(); selection.pressReturn()
+        #expect(await eventually { bar?.status == .working("正在复制") } && selection.buttons == ["cancel"])
+        selection.click("cancel")
+        slow.gate.open()
+        #expect(await task.value == .failure(.cancelled) && slow.writes == 0 && !selection.isOpen)
+    }
+
     // MARK: 失败与重试（A29）
 
     @Test func 复制失败选区仍在并说明原因_重试只写一次() async throws {
@@ -121,7 +132,7 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         selection.select()
         bench.clipboard.error = .failed(.clipboard, "模拟失败")
         selection.pressReturn()
-        #expect(await eventually { line == "没有完成「复制」：模拟失败" })
+        #expect(await eventually { line == "没有复制：模拟失败" })
         #expect(selection.isOpen && selection.target != nil && bench.clipboard.writes.isEmpty && bench.ledger.entries().isEmpty)
         bench.clipboard.error = nil
         selection.pressReturn()
@@ -136,7 +147,7 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         bench.files.onSave = { asides.append(selection.isAside) }
         bench.files.error = .failed(.diskFull, "磁盘空间不足，图片没有保存")
         selection.click("save")
-        #expect(await eventually { line == "没有完成「保存 PNG」：磁盘空间不足，图片没有保存" } && !selection.isAside && selection.isOpen)
+        #expect(await eventually { line == "没有保存：磁盘空间不足，图片没有保存" } && !selection.isAside && selection.isOpen)
         bench.files.error = .cancelled                                   // 用户在面板里点了取消
         selection.click("save")
         #expect(await eventually { asides.count == 2 && isReady } && !selection.isAside && selection.isOpen && selection.target != nil && line == nil)
@@ -151,9 +162,9 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         selection.select()
         bench.clipboard.error = .failed(.clipboard, "模拟失败")
         selection.pressReturn()
-        #expect(await eventually { line == "没有完成「复制」：模拟失败" })
+        #expect(await eventually { line == "没有复制：模拟失败" })
         try await passHalfSecond()
-        #expect(line == "没有完成「复制」：模拟失败")
+        #expect(line == "没有复制：模拟失败")
         bench.files.error = .cancelled
         selection.click("save")
         #expect(await eventually { line == nil && isReady })
@@ -181,23 +192,51 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         _ = await task.value
     }
 
-    @Test func 窗口采集失败时说明原因_仍可重试() async throws {
-        let task = try await open("capture.shot.window")
+    /// 主按钮再做一次刚才那件事，不是一律复制。
+    @Test func 点重试只重做刚才那一项_点收起只收浮条_工具栏一直在() async throws {
+        let task = try await open()
         selection.select()
-        selection.imageError = .failed(.capture, "没能截到这扇窗口")
-        selection.pressReturn()
-        #expect(await eventually { line == "没有完成「复制」：没能截到这扇窗口" })
-        selection.imageError = nil
-        selection.pressReturn()
+        let before = selection.buttons
+        bench.files.error = .failed(.diskFull, "磁盘空间不足，图片没有保存")
+        selection.click("save")
+        #expect(await eventually { line != nil && isReady })
+        #expect(selection.buttons == before + ["again", "dismiss"])
+        selection.click("dismiss")
+        #expect(bar?.status == nil && selection.buttons == before && selection.isOpen && selection.target != nil)
+        selection.click("save")
+        #expect(await eventually { line != nil && isReady })
+        bench.files.error = nil
+        selection.click("again")
         _ = try await task.value.get()
-        #expect(bench.clipboard.writes == [.image])
+        #expect(bench.files.saved.count == 1 && bench.clipboard.writes.isEmpty && !selection.isOpen)
+    }
+
+    /// 同一扇窗口再试多半还是不行，主按钮换成「重新选」，另开一次选择。
+    @Test func 窗口采集失败时主按钮是重新选_回车仍可重试() async throws {
+        let task = try await open("capture.shot.window"), window = ScreenTarget.window(.init(number: 7, processID: 1))
+        selection.select(window)
+        selection.imageError = .failed(.capture, "没能截到这扇窗口")
+        var said: [String] = []
+        bar?.announce = { said.append($0) }
+        for count in 1...2 {
+            selection.pressReturn()
+            #expect(await eventually { said.count == count && isReady } && selection.begun == 1)
+            #expect(bar?.status == .failed("没截到这个窗口", again: .retake(.none)))
+        }
+        selection.click("again")
+        #expect(await eventually { selection.begun == 2 && selection.toolbar != nil })
+        #expect(selection.options == SelectionOptions(mode: .window) && selection.target == nil && bar?.status == nil)
+        selection.imageError = nil
+        selection.select(); selection.pressReturn()
+        _ = try await task.value.get()
+        #expect(bench.clipboard.writes == [.image] && bench.failures.isEmpty)
     }
 
     @Test func 对方拒收时选区仍在_原因写明是哪一项() async throws {
         let task = try await open()
         selection.select()
-        for (error, words) in [(ActionError.needsSetup("还没有选择服务"), "还没有选择服务"), (.busy(nil, nil), "它正在使用中，请先结束再试"),
-                               (.needsPermission(.accessibility), "缺少系统授权，请在「系统设置 › 隐私与安全性」里允许")] {
+        for (error, words) in [(ActionError.needsSetup("还没有选择服务"), "还没有选择服务"), (.busy(nil, nil), "先结束正在进行的任务"),
+                               (.needsPermission(.accessibility), "缺少权限，在「系统设置 › 隐私与安全性」里允许")] {
             Peer.script.perform = { _, _ throws(ActionError) in throw error }
             selection.click("peer.take")
             #expect(await eventually { line == "没有完成「收图」：\(words)" } && selection.isOpen && !selection.isAside)
@@ -260,7 +299,7 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         Peer.script.perform = { _, _ throws(ActionError) in await gate.wait(); throw .cancelled }
         selection.click("peer.take")
         #expect(await eventually { gate.arrivals == 1 } && bar.status == nil)
-        #expect(await eventually { bar.status == .working("正在处理「收图」…") })
+        #expect(await eventually { bar.status == .working("正在处理") } && selection.buttons == ["cancel"])   // 替换工具栏，只留取消
         gate.open()
         #expect(await eventually { bar.status == nil } && selection.isOpen)
         selection.pressEscape()
@@ -405,10 +444,11 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         selection.select()
         let shown = selection.reveals
         _ = try await bench.run("capture.shot.region", from: .hotkey)
-        #expect(selection.reveals == shown + 1 && selection.begun == 1 && selection.target != nil && line == nil)
+        #expect(selection.reveals == shown + 1 && selection.begun == 1 && selection.target != nil && bar?.status == nil)
         // 换一种模式也一样，并说明原因。
         await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.window", from: .hotkey) }
-        #expect(selection.reveals == shown + 2 && selection.begun == 1 && line == "这次截图还没结束，请先完成或取消" && bench.failures.isEmpty)
+        #expect(selection.reveals == shown + 2 && selection.begun == 1 && bar?.status == .notice("先完成这次截图") && bench.failures.isEmpty)   // 不是失败样式
+        #expect(selection.buttons.last == "dismiss" && !selection.buttons.contains("again"))
         selection.pressReturn()
         _ = try await task.value.get()
         #expect(bench.clipboard.writes == [.image])
@@ -416,7 +456,7 @@ private func modes() -> [(ActionID, SelectionOptions)] {
 
     /// 工具栏要到选定之后才出现，正忙时又要显示进度，这两种情形由选区层来写。
     @Test func 没选定或正忙时触发另一种模式_写在选区层上_不再另外提醒() async throws {
-        let slow = SlowClipboard(), note = "这次截图还没结束，请先完成或取消"
+        let slow = SlowClipboard(), note = "先完成这次截图"
         bench.capabilities.register(.clipboard) { _ in slow }
         let task = try await open()
         var said: [String] = []
@@ -424,14 +464,14 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         _ = try await bench.run("capture.shot.region", from: .hotkey)                            // 同一种模式就是回到选区
         #expect(selection.notices.isEmpty)
         await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.window", from: .hotkey) }
-        #expect(selection.notices == [note] && line == nil)
+        #expect(selection.notices == [note] && bar?.status == nil)
         selection.select()
         await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.window", from: .hotkey) }
-        #expect(selection.notices == [note] && line == note)                                     // 工具栏在，仍写在它旁边
+        #expect(selection.notices == [note] && bar?.status == .notice(note))                                     // 工具栏在，仍写在它旁边
         selection.pressReturn()
         #expect(await eventually { slow.gate.arrivals == 1 })
         await #expect(throws: ActionError.cancelled) { try await bench.run("capture.shot.display", from: .hotkey) }
-        #expect(selection.notices == [note, note] && line == nil && said.isEmpty && bench.failures.isEmpty)
+        #expect(selection.notices == [note, note] && bar?.status == nil && said.isEmpty && bench.failures.isEmpty)
         slow.gate.open()
         _ = try await task.value.get()
         #expect(slow.writes == 1)
