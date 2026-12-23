@@ -129,6 +129,17 @@ private struct CleanupFailure: Error {}
     }
 }
 
+@Suite struct 清单默认值 {
+    @Test func 不写新字段就与原来一样() {
+        #expect(ComponentManifest(id: "a", title: "甲", enabledByDefault: true, actions: []).symbol.isEmpty)      // 空则用插件的图标
+        #expect(ActionDescriptor(id: "a.go", title: "执行").placement.group == .other)
+        #expect(ActionDescriptor.Placement(.primary, 10) == .init(.primary, 10, .other) && ActionDescriptor.Placement(.primary, 10) != .init(.primary, 10, .markup))
+        let shown = ActionDescriptor.fixedKey("a.close", "关闭", in: .pin, KeyCombo(13, .command)), quiet = ActionDescriptor.fixedKey("a.zoom", "放大", in: .pin, KeyCombo(24), isListed: false)
+        #expect(shown.isListed && !quiet.isListed)
+        #expect(quiet.scope == "pin" && quiet.suggestedKey == KeyCombo(24) && quiet.entries.isEmpty)               // 不列出也照样声明了按键，仍能查冲突
+    }
+}
+
 @MainActor @Suite struct 订阅 {
     @Test func 结束回调恰好一次_取消与释放都算() {
         var ended = 0

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// 组件的执行部分。首次调用时才创建，停用后丢弃。
@@ -15,6 +16,8 @@ import Foundation
     func control(_ control: SessionControl, session: InvocationID)
     /// 停用、退出前由宿主汇总数量，一次问用户。
     var unsaved: [UnsavedItem] { get }
+    /// 正在保持、要让用户知道的状态，如「隐藏着 3 张贴图」。须立即返回、无副作用；没有就不报，不报数量为 0 的。
+    var holdings: [Holding] { get }
     /// 此时用户已全部确认、入口已撤销、在途调用已取消（不响应取消的可能仍未返回）。关窗、撤监听、
     /// 取消并等待自己的 Task、显式释放全部引用。返回后本组件在账本上必须为零。
     /// 超过宽限、抛错或账上有余都显示「释放失败」，重试时会在同一实例上再次调用，因此必须可重入；
@@ -25,6 +28,18 @@ extension Component {
     public func availability(of action: ActionID) -> ActionError? { nil }
     public func control(_ control: SessionControl, session: InvocationID) {}
     public var unsaved: [UnsavedItem] { [] }
+    public var holdings: [Holding] { [] }
+}
+
+/// 组件正在保持的一种状态，菜单栏一行一个，点了就执行 `action`。
+public struct Holding: Equatable, Sendable {
+    public var title: String, symbol: String
+    public var count: Int
+    /// 本组件自己的动作，须能从菜单发起。
+    public var action: ActionID
+    public init(title: String, symbol: String, count: Int, action: ActionID) {
+        self.title = title; self.symbol = symbol; self.count = count; self.action = action
+    }
 }
 
 public struct UnsavedItem: Identifiable, Sendable {
@@ -34,9 +49,17 @@ public struct UnsavedItem: Identifiable, Sendable {
     /// 只标记为已保存，**不得关闭窗口或释放内容**：同批后面一项可能失败，那时整个插件要保持原状（PLG-06）。
     /// 成功后该项从 `unsaved` 消失；用户取消保存面板抛 `.cancelled`，失败时内容保持原样。
     public let save: @MainActor @Sendable () async throws(ActionError) -> Void
+    /// 一句现状，如「编辑中」。
+    public let detail: String?
+    public let thumbnail: CGImage?
+    /// 保存到了哪里。做成闭包，因为 `save` 不返回结果、这个值自己也不会变：`save` 成功之后再调用才有。
+    public let savedLocation: @MainActor @Sendable () -> URL?
     public init(id: ContentVersion, title: String,
-                save: @escaping @MainActor @Sendable () async throws(ActionError) -> Void) {
+                save: @escaping @MainActor @Sendable () async throws(ActionError) -> Void,
+                detail: String? = nil, thumbnail: CGImage? = nil,
+                savedLocation: @escaping @MainActor @Sendable () -> URL? = { nil }) {
         self.id = id; self.title = title; self.save = save
+        self.detail = detail; self.thumbnail = thumbnail; self.savedLocation = savedLocation
     }
 }
 

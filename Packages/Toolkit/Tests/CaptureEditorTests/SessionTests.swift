@@ -392,6 +392,13 @@ extension 画布窗口 {
             let expected = command.map { KeyCombo($0, .command) } + [KeyCombo(6, [.command, .shift])] + arrows.flatMap { [KeyCombo($0), KeyCombo($0, .option)] }
                 + [51, 36, 53].map { KeyCombo($0) } + Tool.allCases.map { KeyCombo($0.key.code) }
             #expect(Set(combos) == Set(expected))
+            #expect(keys.filter(\.isListed).map(\.title) == ["撤销", "重做", "复制", "保存"])          // 固定按键页只列这几个，按这个次序
+        }
+        @Test func 截图工具栏上的标注工具都归在标注一组_其他动作不在() {
+            let markup = EditorComponent.manifest.actions.filter { $0.placement.group == .markup }
+            #expect(markup.filter { $0.placement.tier == .primary }.map(\.title) == ["画笔", "荧光笔", "马赛克", "遮挡"])
+            #expect(Set(markup.filter { $0.placement.tier == .more }.map(\.title)) == ["直线", "箭头", "矩形", "椭圆", "文字", "编号", "裁剪"])
+            #expect(markup.allSatisfy { $0.entries == [.selectionToolbar] } && EditorComponent.manifest.symbol == "pencil")
         }
         @Test func 从剪贴板_文件_贴图打开都不碰屏幕权限_截图来源停用后仍能用() async throws {
             bench.permissions.granted = []

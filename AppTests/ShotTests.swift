@@ -111,6 +111,7 @@ private struct TwoTone: StillCapture {
         #expect(menu.items.prefix(5).allSatisfy { $0.image != nil })
         #expect(app.runtime.liveInstance(of: "capture.shot") == nil && permissions.asked == 0)
         #expect(app.center.catalog.plugin("capture")?.title == "截图" && Composition.plugins.contains { $0.id == "capture" })
+        #expect(app.center.catalog.plugin("capture")?.symbol == ShotComponent.manifest.symbol)   // 侧栏与组件行画的是同一个图标
     }
 
     @Test func 三步复制_剪贴板只写一次_不抢前台_写入的就是选中的像素() async throws {

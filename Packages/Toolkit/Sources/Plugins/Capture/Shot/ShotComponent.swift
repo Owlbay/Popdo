@@ -8,17 +8,23 @@ public final class ShotComponent: Component {
         id: "capture.shot", title: "截图", summary: "截取区域、窗口或整块屏幕，复制、保存 PNG 或交给其他工具", enabledByDefault: true,
         actions: [
             shot("capture.shot.region", "区域截图", ["截图", "截屏"], order: 10, key: KeyCombo(1, [.control, .command])),   // ⌃⌘S
-            shot("capture.shot.window", "窗口截图", ["截取窗口"], order: 11),
-            shot("capture.shot.display", "全屏截图", ["截取整屏"], order: 12),
+            shot("capture.shot.window", "窗口截图", ["截取窗口"], symbol: "macwindow", order: 11),
+            shot("capture.shot.display", "全屏截图", ["截取整屏"], symbol: "display", order: 12),
             shot("capture.shot.region.after3", "3 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 13),
             shot("capture.shot.region.after5", "5 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 14),
-            .fixedKey("capture.shot.copyAndFinish", "复制并结束", in: .selection, KeyCombo(36)),
-            .fixedKey("capture.shot.cancel", "取消截图", in: .selection, KeyCombo(53)),
+            .fixedKey("capture.shot.copyAndFinish", "复制", in: .selection, KeyCombo(36)),
+            .fixedKey("capture.shot.key.center", "从中央开始", in: .selection, KeyCombo(49)),
+            .fixedKey("capture.shot.key.switchScreen", "换屏", in: .selection, KeyCombo(48)),
+            .fixedKey("capture.shot.key.move.up", "移动 1 像素", in: .selection, KeyCombo(126)),
+            .fixedKey("capture.shot.key.move.down", "移动 1 像素", in: .selection, KeyCombo(125)),
+            .fixedKey("capture.shot.key.move.left", "移动 1 像素", in: .selection, KeyCombo(123)),
+            .fixedKey("capture.shot.key.move.right", "移动 1 像素", in: .selection, KeyCombo(124)),
+            .fixedKey("capture.shot.cancel", "取消", in: .selection, KeyCombo(53)),
         ],
         optional: [Capability.handoff.id, Capability.imageFiles.id],
-        permissions: [.screenCapture: "截取你选择的屏幕内容"])
+        permissions: [.screenCapture: "截取你选择的屏幕内容"], symbol: "dot.viewfinder")
 
-    private nonisolated static func shot(_ id: ActionID, _ title: String, _ aliases: [String], symbol: String = "camera.viewfinder",
+    private nonisolated static func shot(_ id: ActionID, _ title: String, _ aliases: [String], symbol: String = "dot.viewfinder",
                                          order: Int, key: KeyCombo? = nil) -> ActionDescriptor {
         ActionDescriptor(id: id, title: title, aliases: aliases, symbol: symbol, produces: [.image],
                          requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,

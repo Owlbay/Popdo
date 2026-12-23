@@ -20,6 +20,8 @@ import Contracts
     }
 
     func isGranted(_ permission: Permission) -> Bool { system.isGranted(permission) }
+    func wasAsked(_ permission: Permission) -> Bool { defaults.bool(forKey: Self.askedKey(permission)) }
+    private static func askedKey(_ permission: Permission) -> String { "host.askedPermission.\(permission.rawValue)" }
     private static func preflight(_ permission: Permission) -> Bool {
         switch permission {
         case .screenCapture: CGPreflightScreenCaptureAccess()
@@ -38,9 +40,8 @@ import Contracts
             if isGranted(permission) { return true }
         }
         // 系统只在第一次请求时弹自己的窗，窗里就有去系统设置的按钮；之后不再弹，才由我们打开系统设置。
-        let key = "host.askedPermission.\(permission.rawValue)"
         let opensSettings = switch permission {
-        case .screenCapture, .accessibility: defaults.bool(forKey: key)
+        case .screenCapture, .accessibility: wasAsked(permission)
         case .microphone, .speechRecognition: true
         }
         let alert = Self.explanation(permission, reason: reason, opensSettings: opensSettings)
@@ -51,7 +52,7 @@ import Contracts
         let hold = opensSettings ? focus.hold() : nil
         defer { hold?.end(returning: !isLeaving) }
         guard await Prompt.show(alert, focus: focus) == .alertFirstButtonReturn, !Task.isCancelled else { return false }
-        defaults.set(true, forKey: key)
+        defaults.set(true, forKey: Self.askedKey(permission))
         // 第一次由系统弹窗：先把焦点还给原应用，系统的窗再出现在它上面。动作自己的占用此时还在，不会替我们还。
         if !opensSettings { focus.giveBack() }
         if system.request(permission) { return true }

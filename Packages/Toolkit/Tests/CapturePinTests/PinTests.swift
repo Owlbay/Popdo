@@ -278,6 +278,28 @@ import ToolkitTestSupport
         try await bench.run("capture.pin.restoreAll")
         #expect(first.panel.isVisible && second.panel.isVisible && table.windows.count == 3)
     }
+    @Test func 藏着几张就报几张_锁屏藏起的也算_全部显示后不再报() async throws {
+        func held() -> [Holding] { bench.router.holdings }
+        _ = try await table.image(); _ = try await table.pin(.text("字"))
+        #expect(held().isEmpty)
+        try await bench.run("capture.pin.hideAll")
+        _ = try await table.image()                                  // 之后新钉的没有藏着
+        #expect(held() == [Holding(title: "显示隐藏的贴图", symbol: "eye.slash", count: 2, action: "capture.pin.restoreAll")])
+        bench.events.send(.locked)
+        #expect(held().map(\.count) == [3])
+        try await bench.run(try #require(held().first).action)
+        #expect(held().isEmpty && table.windows.count == 3)
+        // 截屏时的临时隐藏不是用户藏的。
+        let lift = bench.curtain.draw()
+        #expect(held().isEmpty); lift()
+    }
+    @Test func 固定按键与组件名称() {
+        let manifest = PinComponent.manifest, keys = manifest.actions.filter { $0.scope == .pin && $0.isListed }
+        #expect(manifest.title == "贴图" && manifest.symbol == "pin")
+        #expect(keys.map(\.title) == ["关闭", "复制"] && keys.map(\.suggestedKey) == [KeyCombo(13, .command), KeyCombo(8, .command)])
+        for old in ["图钉", "钉图"] { #expect(Set(CommandSearch.rank(manifest.actions.filter { $0.scope == .global }, query: old).map(\.id)).isSuperset(of: ["capture.pin.pin", "capture.pin.fromClipboard"])) }
+        #expect(CommandSearch.rank(manifest.actions, query: "恢复全部贴图").map(\.id) == ["capture.pin.restoreAll"])
+    }
     @Test func 截屏临时隐藏期间_手动隐藏_关闭_锁屏都不被收尾覆盖() async throws {
         let kept = try await table.image()
         // 什么都没发生：收尾后原样回来。

@@ -101,7 +101,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
                                                windowNumber: button.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
         }
     }
-    /// 截图后点「实色遮挡」，画布打开并拿到键盘。
+    /// 截图后点「遮挡」，画布打开并拿到键盘。
     private func shootAndEdit() async throws -> (EditorController, place: CGRect) {
         let place = try await shoot()
         try tap("capture.editor.redact")
@@ -172,7 +172,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         #expect(editor.canvas.tool == .redact)
 
         cover(editor)
-        #expect(editor.canvas.document.marks.map(\.title) == ["实色遮挡"])
+        #expect(editor.canvas.document.marks.map(\.title) == ["遮挡"])
         press(8, "c", .command, in: editor.window)
         #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
         #expect(board.changeCount == before + 1)

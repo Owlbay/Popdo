@@ -75,7 +75,7 @@ import UniformTypeIdentifiers
 
     @Test func 拖入旧图_遮住账号_剪贴板每种格式和另存文件都不含账号_原文件不动() async throws {
         let editor = try await open(), original = try Data(contentsOf: folder.appending(path: "旧截图.png"))
-        redact(editor); #expect(editor.canvas.document.marks.map(\.title) == ["实色遮挡"])
+        redact(editor); #expect(editor.canvas.document.marks.map(\.title) == ["遮挡"])
         press(8, "c", .command, in: editor.window)
         #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
         let types = Set((board.types ?? []) + (board.pasteboardItems ?? []).flatMap(\.types))

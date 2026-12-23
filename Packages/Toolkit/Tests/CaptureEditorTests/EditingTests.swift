@@ -57,7 +57,7 @@ extension 画布窗口 {
             let editor = try await studio.open(picture(300, 200), tool: .redact)
             editor.click(50, 50); #expect(editor.marks.isEmpty && !editor.canvas.isDirty)
             editor.drag((20, 20), (80, 80)); editor.click(50, 50)
-            #expect(editor.canvas.tool == .select && editor.canvas.selected?.title == "实色遮挡")
+            #expect(editor.canvas.tool == .select && editor.canvas.selected?.title == "遮挡")
             try await studio.close()
         }
 

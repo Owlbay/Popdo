@@ -6,42 +6,42 @@ public final class EditorComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
         id: "capture.editor", title: "编辑", summary: "标注、遮挡与裁剪图片", enabledByDefault: true,
         actions: toolActions + [
-            ActionDescriptor(id: "capture.editor.open", title: "编辑", aliases: ["标注", "裁剪", "打码"], symbol: "pencil.tip.crop.circle",
+            ActionDescriptor(id: "capture.editor.open", title: "编辑", aliases: ["标注", "裁剪", "打码"], symbol: "pencil",
                              accepts: [.image, .file], entries: [.pinMenu, .intake], placement: .init(.primary, 5)),
-            ActionDescriptor(id: "capture.editor.openClipboard", title: "编辑剪贴板图片", aliases: ["标注剪贴板", "打码", "遮挡", "裁剪"], symbol: "doc.on.clipboard",
+            ActionDescriptor(id: "capture.editor.openClipboard", title: "编辑剪贴板图片", aliases: ["标注剪贴板", "打码", "遮挡", "裁剪"], symbol: "pencil",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard]),
-            ActionDescriptor(id: "capture.editor.openFile", title: "打开图片编辑…", aliases: ["标注图片", "打码", "遮挡", "裁剪"], symbol: "photo.badge.plus",
+            ActionDescriptor(id: "capture.editor.openFile", title: "打开图片编辑…", aliases: ["标注图片", "打码", "遮挡", "裁剪"], symbol: "folder",
                              requires: [Capability.imageFiles.id]),
-            .fixedKey("capture.editor.key.copy", "复制并继续", in: .canvas, KeyCombo(8, .command)),
-            .fixedKey("capture.editor.key.copyAndClose", "复制并关闭", in: .canvas, KeyCombo(36, .command)),
-            .fixedKey("capture.editor.key.save", "另存为 PNG", in: .canvas, KeyCombo(1, .command)),
             .fixedKey("capture.editor.key.undo", "撤销", in: .canvas, KeyCombo(6, .command)),
             .fixedKey("capture.editor.key.redo", "重做", in: .canvas, KeyCombo(6, [.command, .shift])),
-            .fixedKey("capture.editor.key.delete", "删除选中的标注", in: .canvas, KeyCombo(51)),
-            .fixedKey("capture.editor.key.crop", "确认裁剪，或修改选中的文字", in: .canvas, KeyCombo(36)),
-            .fixedKey("capture.editor.key.escape", "退出当前一步，或关闭", in: .canvas, KeyCombo(53)),
-            .fixedKey("capture.editor.key.actualSize", "实际大小", in: .canvas, KeyCombo(29, .command)),
-            .fixedKey("capture.editor.key.fit", "适合窗口", in: .canvas, KeyCombo(25, .command)),
-            .fixedKey("capture.editor.key.zoomIn", "放大", in: .canvas, KeyCombo(24, .command)),
-            .fixedKey("capture.editor.key.zoomOut", "缩小", in: .canvas, KeyCombo(27, .command)),
+            .fixedKey("capture.editor.key.copy", "复制", in: .canvas, KeyCombo(8, .command)),
+            .fixedKey("capture.editor.key.save", "保存", in: .canvas, KeyCombo(1, .command)),
+            .fixedKey("capture.editor.key.copyAndClose", "复制并关闭", in: .canvas, KeyCombo(36, .command), isListed: false),
+            .fixedKey("capture.editor.key.delete", "删除选中的标注", in: .canvas, KeyCombo(51), isListed: false),
+            .fixedKey("capture.editor.key.crop", "确认裁剪，或修改选中的文字", in: .canvas, KeyCombo(36), isListed: false),
+            .fixedKey("capture.editor.key.escape", "退出当前一步，或关闭", in: .canvas, KeyCombo(53), isListed: false),
+            .fixedKey("capture.editor.key.actualSize", "实际大小", in: .canvas, KeyCombo(29, .command), isListed: false),
+            .fixedKey("capture.editor.key.fit", "适合窗口", in: .canvas, KeyCombo(25, .command), isListed: false),
+            .fixedKey("capture.editor.key.zoomIn", "放大", in: .canvas, KeyCombo(24, .command), isListed: false),
+            .fixedKey("capture.editor.key.zoomOut", "缩小", in: .canvas, KeyCombo(27, .command), isListed: false),
         ] + arrowKeys + toolKeys,
-        optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id])
+        optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id], symbol: "pencil")
 
     /// 截图选区上的入口：每个工具一个动作，在原位置打开画布并选好它。
     private nonisolated static let tools: [ActionID: Tool] = Dictionary(uniqueKeysWithValues: (Tool.primary + Tool.more).filter { $0 != .select }.map { ("capture.editor.\($0.rawValue)", $0) }.map { (ActionID($0.0), $0.1) })
     private nonisolated static let toolActions: [ActionDescriptor] = [Tool.primary, Tool.more].enumerated().flatMap { index, tools in
         tools.filter { $0 != .select }.enumerated().map { order, tool in
             ActionDescriptor(id: ActionID("capture.editor.\(tool.rawValue)"), title: tool.title, symbol: tool.symbol, accepts: [.image],
-                             entries: [.selectionToolbar], placement: .init(index == 0 ? .primary : .more, (order + 1) * 10))
+                             entries: [.selectionToolbar], placement: .init(index == 0 ? .primary : .more, (order + 1) * 10, .markup))
         }
     }
 
     private nonisolated static let arrowKeys: [ActionDescriptor] = [("left", "左", 123), ("right", "右", 124), ("down", "下", 125), ("up", "上", 126)].flatMap { id, name, code in [
-        .fixedKey(ActionID("capture.editor.key.move.\(id)"), "向\(name)移动标注或裁剪范围（加 ⇧ 移 10 像素）", in: .canvas, KeyCombo(code)),
-        .fixedKey(ActionID("capture.editor.key.resize.\(id)"), "裁剪时把右下角向\(name)移", in: .canvas, KeyCombo(code, .option)),
+        .fixedKey(ActionID("capture.editor.key.move.\(id)"), "向\(name)移动标注或裁剪范围（加 ⇧ 移 10 像素）", in: .canvas, KeyCombo(code), isListed: false),
+        .fixedKey(ActionID("capture.editor.key.resize.\(id)"), "裁剪时把右下角向\(name)移", in: .canvas, KeyCombo(code, .option), isListed: false),
     ] }
     private nonisolated static let toolKeys: [ActionDescriptor] = Tool.allCases.map {
-        .fixedKey(ActionID("capture.editor.key.tool.\($0.rawValue)"), "选用「\($0.title)」", in: .canvas, KeyCombo($0.key.code))
+        .fixedKey(ActionID("capture.editor.key.tool.\($0.rawValue)"), "选用「\($0.title)」", in: .canvas, KeyCombo($0.key.code), isListed: false)
     }
 
     private let services: EditorController.Services

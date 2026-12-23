@@ -92,6 +92,13 @@ private func modes() -> [(ActionID, SelectionOptions)] {
 
     // MARK: 工具栏内容
 
+    @Test func 选区的固定按键按页上的次序列出() {
+        let keys = ShotComponent.manifest.actions.filter { $0.scope == .selection }
+        #expect(keys.allSatisfy(\.isListed) && keys.map(\.title) == ["复制", "从中央开始", "换屏", "移动 1 像素", "移动 1 像素", "移动 1 像素", "移动 1 像素", "取消"])
+        #expect(keys.map(\.suggestedKey) == [36, 49, 48, 126, 125, 123, 124, 53].map { KeyCombo($0) })
+        #expect(ShotComponent.manifest.symbol == "dot.viewfinder" && ShotComponent.manifest.actions.first { $0.id == "capture.shot.region" }?.symbol == "dot.viewfinder")
+    }
+
     @Test func 工具栏随选定位置与组件开关增减() async throws {
         let task = try await open()
         #expect(selection.buttons == ["peer.take", "copy", "more", "peer.ask", "peer.permit", "save", "retake3", "retake5", "cancel"])   // 还没选定，不能录

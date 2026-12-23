@@ -80,6 +80,8 @@ import Contracts
         }
     }
 
+    public var holdings: [Holding] { catalog.components.flatMap { host.liveInstance(of: $0.id)?.holdings ?? [] } }
+
     /// 宿主服务，或任一已启用组件提供的记号，满足其一即可。
     private func status(of id: CapabilityID) -> ActionError? {
         if capabilities.contains(id) { return capabilities.status(id) }

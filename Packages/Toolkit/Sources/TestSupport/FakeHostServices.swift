@@ -62,6 +62,8 @@ import Foundation
     /// 用户在授权弹窗里的选择；闭包里可以顺便改变别的状态，模拟等待期间的变化。
     public var onRequest: (Permission) async -> Bool = { _ in false }
     public private(set) var asked: [Permission] = []
+    /// 以前就问过的，模拟上次运行留下的记录。
+    public var askedBefore: Set<Permission> = []
     public init() {}
     public func isGranted(_ permission: Permission) -> Bool { granted.contains(permission) }
     public func request(_ permission: Permission, reason: String) async -> Bool {
@@ -70,4 +72,5 @@ import Foundation
         return granted.contains(permission)
     }
     public func openSettings(_ permission: Permission) {}
+    public func wasAsked(_ permission: Permission) -> Bool { askedBefore.contains(permission) || asked.contains(permission) }
 }

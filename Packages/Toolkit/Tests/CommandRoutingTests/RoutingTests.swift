@@ -26,6 +26,7 @@ final class Alpha: ScriptedComponent {
     func availability(of action: ActionID) -> ActionError? { runner.availability(of: action) }
     func control(_ control: SessionControl, session: InvocationID) { runner.control(control) }
     var unsaved: [UnsavedItem] { runner.unsaved }
+    var holdings: [Holding] { [Holding(title: "藏着的", symbol: "eye.slash", count: 2, action: "alpha.hide")] }
     func shutdown() async throws(ActionError) { try await runner.shutdown() }
 }
 final class Engine: ScriptedComponent {
@@ -59,6 +60,15 @@ final class Engine: ScriptedComponent {
         gate.open()
         #expect(await late.value == .failure(.disabled("test.alpha")) && Alpha.script.created == 2)
         #expect(bench.ledger.entries().isEmpty)                         // 结果里的图像没有漏出去
+    }
+
+    @Test func 汇总正在保持的状态_只问活着的组件_不为此创建实例() async throws {
+        #expect(bench.router.holdings.isEmpty && Alpha.script.created == 0 && Engine.script.created == 0)
+        try await bench.run("alpha.go")
+        #expect(bench.router.holdings == [Holding(title: "藏着的", symbol: "eye.slash", count: 2, action: "alpha.hide")])
+        #expect(Alpha.script.created == 1 && Engine.script.created == 0)
+        bench.host.disable("test.alpha")
+        #expect(bench.router.holdings.isEmpty)
     }
 
     @Test func 源内容改动后跟随者的结果作废_独立副本不受影响() async throws {

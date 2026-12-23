@@ -86,6 +86,29 @@ import ToolkitTestSupport
         guard case .text("完成") = try await work.value else { Issue.record("应返回唯一终态"); return }
     }
 
+    @Test func 不报保持的状态_未保存项的说明与位置都可以不填() async throws {
+        #expect(try make(Owner(component: "sample.main", ledger: ledger)).holdings.isEmpty)
+        let source = ContentSource(), plain = UnsavedItem(id: source.current, title: "画布") { () async throws(ActionError) in }
+        #expect(plain.detail == nil && plain.thumbnail == nil && plain.savedLocation() == nil)
+        // 位置在保存之后才有，手里这份值不会变，要再问一次。
+        final class Place { var url: URL? }
+        let place = Place(), file = URL(filePath: "/tmp/画布.png")
+        let item = UnsavedItem(id: source.current, title: "画布", save: { () async throws(ActionError) in place.url = file },
+                               detail: "编辑中", thumbnail: TestImage.make(), savedLocation: { place.url })
+        #expect(item.detail == "编辑中" && item.thumbnail?.width == TestImage.make().width && item.savedLocation() == nil)
+        try await item.save()
+        #expect(item.savedLocation() == file)
+    }
+
+    @Test func 权限实现没报是否问过时当作没问过() {
+        final class Plain: PermissionAccess {
+            func isGranted(_ permission: Permission) -> Bool { false }
+            func request(_ permission: Permission, reason: String) async -> Bool { false }
+            func openSettings(_ permission: Permission) {}
+        }
+        #expect(Permission.allCases.allSatisfy { !Plain().wasAsked($0) })
+    }
+
     @Test func 缺少能力或已停用时领不到服务() throws {
         let owner = Owner(component: "sample.main", ledger: ledger)
         #expect(throws: ActionError.missing("host.clipboard")) { try make(owner, clipboard: false) }

@@ -44,6 +44,8 @@ extension Identifier where Tag == ScopeTag {
     public static var global: Self { "global" }
     public static var selection: Self { "selection" }
     public static var canvas: Self { "canvas" }
+    /// 有键盘焦点的贴图。
+    public static var pin: Self { "pin" }
 }
 
 /// 一次触发一个编号，由入口适配器生成。一次调用至多产生一个会话，因此它同时就是会话编号。

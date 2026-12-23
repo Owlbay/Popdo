@@ -54,6 +54,11 @@ import Foundation
     /// Task 取消时收起自己的说明窗并返回 false；系统自己的弹窗收不掉，路由不会等它。
     func request(_ permission: Permission, reason: String) async -> Bool
     func openSettings(_ permission: Permission)
+    /// 是否已向用户请求过。不弹窗；为真而 `isGranted` 为假，即问过仍没给。
+    func wasAsked(_ permission: Permission) -> Bool
+}
+extension PermissionAccess {
+    public func wasAsked(_ permission: Permission) -> Bool { false }
 }
 
 public enum SystemEvent: Sendable, Equatable { case locked, unlocked, willSleep, didWake, displaysChanged }

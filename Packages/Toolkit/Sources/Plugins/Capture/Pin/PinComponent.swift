@@ -1,24 +1,26 @@
 import AppKit
 import Contracts
 
-/// 桌面图钉：每张贴图一扇浮窗，各自持有自己的内容，来源关掉或停用都不受影响（PIN-01）。
+/// 贴图：每张一扇浮窗，各自持有自己的内容，来源关掉或停用都不受影响（PIN-01）。
 public final class PinComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "capture.pin", title: "图钉", summary: "把图片或文字钉在桌面最前面", enabledByDefault: true,
+        id: "capture.pin", title: "贴图", summary: "把图片或文字钉在最前", enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: "capture.pin.pin", title: "钉住", aliases: ["贴图", "钉图", "置顶"], symbol: "pin",
+            ActionDescriptor(id: "capture.pin.pin", title: "钉住", aliases: ["贴图", "图钉", "钉图", "置顶"], symbol: "pin",
                              accepts: [.image, .text, .lines],
                              entries: [.selectionToolbar, .editorToolbar, .intake], placement: .init(.primary, 70)),
-            ActionDescriptor(id: "capture.pin.fromClipboard", title: "从剪贴板钉住", aliases: ["贴图", "钉图", "置顶", "钉住剪贴板"], symbol: "pin.square",
+            ActionDescriptor(id: "capture.pin.fromClipboard", title: "从剪贴板钉住", aliases: ["贴图", "图钉", "钉图", "置顶", "钉住剪贴板"], symbol: "pin",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 70)),
             ActionDescriptor(id: "capture.pin.hideAll", title: "隐藏全部贴图", aliases: ["隐藏图钉"], symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
-            ActionDescriptor(id: "capture.pin.restoreAll", title: "恢复全部贴图", aliases: ["显示贴图", "显示图钉"], symbol: "eye", role: .whileLive, placement: .init(.more, 72)),
+            ActionDescriptor(id: "capture.pin.restoreAll", title: "显示隐藏的贴图", aliases: ["恢复全部贴图", "显示贴图", "显示图钉"], symbol: "eye", role: .whileLive, placement: .init(.more, 72)),
             // 贴图从不主动拿键盘，没有它，只用键盘或旁白的人够不到贴图（HST-07）。
             ActionDescriptor(id: "capture.pin.focus", title: "用键盘操作贴图", aliases: ["选中贴图", "切换贴图"], symbol: "keyboard", role: .whileLive, placement: .init(.more, 73)),
+            .fixedKey("capture.pin.key.close", "关闭", in: .pin, KeyCombo(13, .command)),
+            .fixedKey("capture.pin.key.copy", "复制", in: .pin, KeyCombo(8, .command)),
         ],
         optional: [Capability.curtain.id, Capability.clipboard.id, Capability.imageFiles.id,
                    Capability.handoff.id, Capability.systemEvents.id],
-        background: "有贴图时留意锁屏和显示器变化，关掉最后一张即停止")
+        background: "有贴图时留意锁屏和显示器变化，关掉最后一张即停止", symbol: "pin")
 
     @MainActor package final class Pin {
         package let content: Content, panel: PinPanel
@@ -27,7 +29,7 @@ public final class PinComponent: Component {
         /// 停用前的询问、旁白与菜单都靠它分清是哪一张，所以带编号。
         let title: String, fileName: String
         let source = ContentSource()
-        /// 用户隐藏与锁屏隐藏分开记，都只由「恢复全部」清除（PIN-04）。
+        /// 用户隐藏与锁屏隐藏分开记，都只由「显示隐藏的贴图」清除（PIN-04）。
         package fileprivate(set) var hidden = false, hiddenByLock = false
         package fileprivate(set) var isSaved = false
         init(_ content: Content, panel: PinPanel, number: Int, title: String, fileName: String) {
@@ -87,6 +89,11 @@ public final class PinComponent: Component {
         case "capture.pin.focus": pins.contains(where: isVisible) ? nil : .stale
         default: nil
         }
+    }
+
+    public var holdings: [Holding] {
+        let hidden = pins.count { $0.hidden || $0.hiddenByLock }
+        return hidden == 0 ? [] : [Holding(title: "显示隐藏的贴图", symbol: "eye.slash", count: hidden, action: "capture.pin.restoreAll")]
     }
 
     private func add(_ content: Content, at target: ScreenTarget?) throws(ActionError) {

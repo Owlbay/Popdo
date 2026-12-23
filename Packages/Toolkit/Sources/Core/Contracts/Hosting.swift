@@ -27,4 +27,9 @@
     /// 编号不匹配、会话已结束或动作不支持该控制时什么也不做。
     func control(_ control: SessionControl, session: InvocationID)
     func cancel(_ session: InvocationID)
+    /// 各组件正在保持的状态，按目录次序。只问已存在的实例，不创建。
+    var holdings: [Holding] { get }
+}
+extension CommandCenter {
+    public var holdings: [Holding] { [] }
 }

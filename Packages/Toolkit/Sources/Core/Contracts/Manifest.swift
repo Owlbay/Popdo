@@ -38,15 +38,17 @@ public struct ComponentManifest: Sendable, Identifiable {
     /// 本组件保存的数据说明，供「清数据」列明范围。
     public var storedData: [String]
     public var settingsVersion: Int
+    /// 组件自己的图标；空则用插件的图标。
+    public var symbol: String
 
     public init(id: ComponentID, title: String, summary: String = "", enabledByDefault: Bool,
                 actions: [ActionDescriptor], optional: Set<CapabilityID> = [],
                 provides: Set<CapabilityID> = [], permissions: [Permission: String] = [:],
-                background: String? = nil, storedData: [String] = [], settingsVersion: Int = 1) {
+                background: String? = nil, storedData: [String] = [], settingsVersion: Int = 1, symbol: String = "") {
         self.id = id; self.title = title; self.summary = summary; self.enabledByDefault = enabledByDefault
         self.actions = actions; self.optional = optional; self.provides = provides
         self.permissions = permissions; self.background = background
-        self.storedData = storedData; self.settingsVersion = settingsVersion
+        self.storedData = storedData; self.settingsVersion = settingsVersion; self.symbol = symbol
     }
 
     public var declaredCapabilities: Set<CapabilityID> {
@@ -64,7 +66,7 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public enum Role: Sendable, Equatable {
         /// 需要时创建实例。
         case start
-        /// 只在实例已存在时可用，如「恢复全部贴图」。不会为它创建实例。
+        /// 只在实例已存在时可用，如「显示隐藏的贴图」。不会为它创建实例。
         case whileLive
         /// 作用于本组件当前会话，如「停止录制」。由宿主按会话编号转交。
         case control(SessionControl)
@@ -81,8 +83,11 @@ public struct ActionDescriptor: Sendable, Identifiable {
     /// 在工具栏里的位置。首层还是「更多」、先后顺序都由动作自己声明，工具栏不认识具体动作。
     public struct Placement: Sendable, Equatable {
         public enum Tier: Int, Sendable { case primary, more }
+        /// 标注工具在工具栏里自成一段，工具栏据此画分隔线。
+        public enum Group: Sendable { case markup, other }
         public var tier: Tier, order: Int
-        public init(_ tier: Tier, _ order: Int) { self.tier = tier; self.order = order }
+        public var group: Group
+        public init(_ tier: Tier, _ order: Int, _ group: Group = .other) { self.tier = tier; self.order = order; self.group = group }
     }
 
     public var id: ActionID
@@ -117,6 +122,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public var placement: Placement
     /// 仅为建议，宿主不会自动注册。scope 非全局时它就是固定键本身。
     public var suggestedKey: KeyCombo?
+    /// 只对界面内固定键有意义：是否列在「固定按键」页。不列出的仍会拦住全局绑定。
+    public var isListed = true
 
     public init(id: ActionID, version: Int = 1, formerIDs: [ActionID] = [], title: String,
                 aliases: [String] = [], symbol: String = "bolt",
@@ -138,9 +145,11 @@ public struct ActionDescriptor: Sendable, Identifiable {
         self.effects = effects; self.placement = placement; self.suggestedKey = suggestedKey
     }
 
-    /// 界面内固定按键，例如「复制并结束 · 截图选区 · 回车」。只展示，不经路由执行。
-    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo) -> Self {
-        Self(id: id, title: title, entries: [], scope: scope, suggestedKey: key)
+    /// 界面内固定按键，例如「复制 · 截图选区 · 回车」。只展示，不经路由执行；声明的次序就是列出的次序。
+    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true) -> Self {
+        var action = Self(id: id, title: title, entries: [], scope: scope, suggestedKey: key)
+        action.isListed = isListed
+        return action
     }
 }
 

@@ -133,7 +133,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
 }
 
 @MainActor @Suite(.serialized, .ownsScreen) final class 授权提示 {
-    let desk = FakeDesk(), defaults: UserDefaults, center: CommandRouter, actionFocus: ActionFocus
+    let desk = FakeDesk(), defaults: UserDefaults, permissions: SystemPermissions, center: CommandRouter, actionFocus: ActionFocus
     private(set) var opened: [URL] = [], failures: [ActionError] = []
     var granted: Set<Permission> = []
     /// 向系统请求的那一刻要做的事；一律当作没有允许。
@@ -142,9 +142,9 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         defaults = .fresh
         @MainActor final class Box { weak var suite: 授权提示? }
         let box = Box()
-        let permissions = SystemPermissions(system: .init(isGranted: { box.suite?.granted.contains($0) == true },
-                                                          request: { box.suite?.onSystemRequest($0); return false }),
-                                            defaults: defaults, focus: desk.focus, open: { box.suite?.opened.append($0) })
+        permissions = SystemPermissions(system: .init(isGranted: { box.suite?.granted.contains($0) == true },
+                                                      request: { box.suite?.onSystemRequest($0); return false }),
+                                        defaults: defaults, focus: desk.focus, open: { box.suite?.opened.append($0) })
         center = .stub(Asking.self, permissions: permissions)
         actionFocus = ActionFocus(center: center, focus: desk.focus)
         Asking.performed = 0
@@ -221,6 +221,19 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         try await click("继续", in: Asking.reason)
         #expect(await task.value.failure == .needsPermission(.screenCapture) && failures.isEmpty && opened.isEmpty)
         #expect(givenWhenAsked == [desk.a] && desk.given == [desk.a] && !desk.focus.isListening)
+    }
+
+    @Test func 点过继续才算问过_查询不弹窗() async throws {
+        #expect(!permissions.wasAsked(.screenCapture))
+        var task = try run("asking.capture")
+        try await click("取消", in: Asking.reason)
+        _ = await task.value
+        #expect(!permissions.wasAsked(.screenCapture))                   // 只看了说明，还没向系统请求
+        task = try run("asking.capture")
+        try await click("继续", in: Asking.reason)
+        _ = await task.value
+        #expect(permissions.wasAsked(.screenCapture) && !permissions.isGranted(.screenCapture) && !permissions.wasAsked(.accessibility))
+        #expect(sheets("自动测试").isEmpty)
     }
 
     @Test func 首次授权时设置还开着_不交还() async throws {

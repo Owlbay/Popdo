@@ -95,7 +95,7 @@ enum Tool: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .select: "选择"; case .pen: "画笔"; case .highlight: "荧光笔"; case .mosaic: "马赛克"; case .redact: "实色遮挡"
+        case .select: "选择"; case .pen: "画笔"; case .highlight: "荧光笔"; case .mosaic: "马赛克"; case .redact: "遮挡"
         case .line: "直线"; case .arrow: "箭头"; case .rectangle: "矩形"; case .ellipse: "椭圆"; case .text: "文字"
         case .number: "编号"; case .crop: "裁剪"
         }

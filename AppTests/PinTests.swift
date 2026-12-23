@@ -237,8 +237,8 @@ import Testing
         #expect(titles() == ["从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图"])
         try choose("隐藏全部贴图")
         #expect(await eventually { !pin.panel.isVisible })
-        #expect(titles() == ["从剪贴板钉住", "恢复全部贴图"])
-        try choose("恢复全部贴图")
+        #expect(titles() == ["从剪贴板钉住", "显示隐藏的贴图"])
+        try choose("显示隐藏的贴图")
         #expect(await eventually { pin.panel.isVisible } && !pin.panel.isKeyWindow)
 
         let returned = desk.given.count
