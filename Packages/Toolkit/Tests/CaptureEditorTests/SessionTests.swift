@@ -3,8 +3,10 @@ import AppKit
 import Contracts
 import CoreGraphics
 import Foundation
+import Look
 import Testing
 import ToolkitTestSupport
+import UniformTypeIdentifiers
 import Vision
 
 extension 画布窗口 {
@@ -36,6 +38,7 @@ extension 画布窗口 {
             return editor
         }
         func idle(_ editor: EditorController) async -> Bool { await eventually { editor.canvas.busy == nil } }
+        func resize(_ editor: EditorController, _ width: CGFloat) { editor.window.setContentSize(CGSize(width: width, height: 500)); editor.window.contentView?.layoutSubtreeIfNeeded() }
 
         // MARK: 安全
         @Test func 复制_保存_交接出去的图都读不出账号_也不带底图引用() async throws {
@@ -75,7 +78,7 @@ extension 画布窗口 {
             #expect(editor.marks.isEmpty)
             #expect(bytes(try #require(try ref?.cgImage())) == before)
             gate.open(); #expect(await idle(editor))
-            #expect(editor.canvas.notice?.isFailure == false)
+            #expect(editor.canvas.notice == nil)                                                 // 交接成功不提示
             try await studio.close()
         }
         /// EDT-06：编辑之后，按旧图做的识别、译文作废，重新交接的是新图。
@@ -95,7 +98,7 @@ extension 画布窗口 {
                 }
                 #expect(version?.isCurrent == false, "\(step)")
                 gate.open(); #expect(await idle(editor))
-                if step != "关闭" { #expect(editor.canvas.notice == .init(text: "没有完成「识字」：图像刚才又有改动，请再试一次", isFailure: true)) }
+                if step != "关闭" { #expect(editor.canvas.notice == .init(text: "没有完成「识字」：内容或目标变了", isFailure: true)) }
             }
             try await studio.close()
         }
@@ -107,7 +110,7 @@ extension 画布窗口 {
             #expect(await idle(editor))
             if bench.clipboard.writes.isEmpty { editor.copyImage(); #expect(await idle(editor)) }   // 测试进程没有主菜单，⌘C 的分发由 AppTests 覆盖
             #expect(bench.clipboard.writes == [.image] && !editor.isClosed && editor.window.isVisible)
-            #expect(editor.canvas.notice == .init(text: "已复制，可以继续编辑") && editor.canvas.isDirty)
+            #expect(editor.canvas.notice == .init(text: "已复制") && editor.canvas.isDirty)
             editor.undo(); #expect(editor.marks.isEmpty)
             editor.redo(); editor.canvas.select(Tool.pen); editor.drag((10, 10), (50, 20)); editor.copyImage()
             #expect(await idle(editor)); #expect(bench.clipboard.writes.count == 2)
@@ -129,8 +132,7 @@ extension 画布窗口 {
             #expect(await eventually { editor.canvas.notice?.isFailure == true })
             #expect(editor.canvas.notice?.text == "没有复制：剪贴板正被占用，请重试" && !editor.isClosed && editor.marks.count == 1)
             bench.clipboard.error = nil
-            editor.copyAndClose()
-            #expect(await eventually { editor.isClosed })
+            #expect(await eventually { if !editor.isClosed { editor.copyAndClose() }; return editor.isClosed })   // 提示先出现，上一次「复制并关闭」随后才收尾，收尾前再按不算
             #expect(bench.clipboard.writes == [.image] && studio.editors.isEmpty)
             try await studio.close()
         }
@@ -154,8 +156,12 @@ extension 画布窗口 {
         @Test func 关闭时三种选择_取消保存面板也不关() async throws {
             let editor = try await masked()
             func ask() async { #expect(await eventually { if editor.window.attachedSheet == nil { editor.requestClose() }; return editor.window.attachedSheet != nil }) }
-            await ask(); try editor.answer("取消")
-            #expect(await eventually { editor.window.attachedSheet == nil }); #expect(!editor.isClosed)
+            await ask()
+            let sheet = try #require(editor.window.attachedSheet), buttons = try #require(sheet.contentView).all(NSButton.self)
+            func key(_ title: String) -> String? { buttons.first { $0.title == title }?.keyEquivalent }
+            #expect(sheet.defaultButtonCell?.title == "保存…" && key("取消") == "\u{1b}" && key("不保存") == "\u{8}")
+            try editor.answer("取消")
+            #expect(await eventually { editor.window.attachedSheet == nil }); #expect(!editor.isClosed && editor.marks.count == 1 && editor.canvas.isDirty)
             bench.files.error = .cancelled
             await ask(); try editor.answer("保存…")
             #expect(await eventually { editor.window.attachedSheet == nil }); try await Task.sleep(for: .milliseconds(100))
@@ -212,7 +218,7 @@ extension 画布窗口 {
             editor.handOff(editor.canvas.offers[0])
             #expect(await eventually { gate.arrivals == 1 })
             editor.copyImage()
-            #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
+            #expect(await eventually { editor.canvas.notice?.text == "已复制" })
             #expect(editor.canvas.delivering == "正在交给「收图」…" && editor.canvas.busy != nil)   // 进度还在，按钮也仍不可点
             editor.requestClose()
             #expect(await eventually { editor.isClosed })
@@ -238,7 +244,7 @@ extension 画布窗口 {
             try await bench.runtime.disable(["test.receiver"])
             editor.handOff(offer); editor.requestClose()
             #expect(await eventually { editor.canvas.notice?.isFailure == true }); try await Task.sleep(for: .milliseconds(20))
-            #expect(!editor.isClosed && editor.canvas.notice?.text == "没有完成「收图」：这项功能没有启用")
+            #expect(!editor.isClosed && editor.canvas.notice?.text == "没有完成「收图」：功能未开启")
             try bench.runtime.enable(["test.receiver"])
 
             let gate = Gate()
@@ -312,11 +318,167 @@ extension 画布窗口 {
             #expect(await eventually { panel.arrivals == 1 })
             editor.copyAndClose()
             #expect(await eventually { editor.canvas.notice?.isFailure == true })
-            #expect(!editor.isClosed && editor.canvas.notice?.text == "保存面板还开着，请先完成或取消它" && bench.clipboard.writes == [.image] && panel.arrivals == 1)
+            #expect(!editor.isClosed && editor.canvas.notice?.text == "保存面板还开着" && bench.clipboard.writes == [.image] && panel.arrivals == 1)
             await #expect(throws: ActionError.self) { try await editor.saveImage() }              // 停用时统一保存也不会叠出第二个
             #expect(panel.arrivals == 1)
             try await studio.close()
             panel.open()
+        }
+
+        // MARK: 顶栏与浮条
+        @Test func 顶栏排十个工具_更多里只有直线和椭圆_选中时摆到末尾() async throws {
+            let editor = try await studio.open(), ten = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "矩形", "文字", "编号", "裁剪"]
+            resize(editor, 760)
+            #expect(editor.topButtons == ten + ["撤销", "重做", "收图", "识字", "更多", "复制"])
+            #expect(editor.menu() == ["直线", "椭圆", "-", "保存…", "复制并关闭", "-", "选图片…", "打开剪贴板图片"])
+            editor.canvas.select(Tool.ellipse)
+            resize(editor, 900)
+            #expect(await eventually { editor.window.contentView?.layoutSubtreeIfNeeded(); return editor.topButtons.prefix(11) == (ten + ["椭圆"])[...] })
+            #expect(editor.window.title == "图片 1" && editor.window.titleVisibility == .hidden)
+            try await studio.close()
+        }
+        @Test func 变窄依次收起交接_撤销重做_工具_复制与更多始终在() async throws {
+            let editor = try await studio.open(tool: .crop)
+            #expect(editor.window.contentMinSize.width == 600)
+            resize(editor, 740); #expect(!editor.topButtons.contains("识字") && editor.topButtons.contains("收图"))
+            resize(editor, 700); #expect(!editor.topButtons.contains("收图") && editor.topButtons.contains("撤销"))
+            resize(editor, 600); #expect(!editor.topButtons.contains("撤销") && editor.topButtons.suffix(2) == ["更多", "复制"])
+            #expect(editor.menu() == ["直线", "椭圆", "-", "撤销", "重做", "-", "收图", "识字", "保存…", "复制并关闭", "-", "选图片…", "打开剪贴板图片"])
+            // 系统字号再大、红绿灯再宽也不会挤掉这两个；正在用的裁剪也留着。
+            editor.window.contentMinSize = .zero
+            resize(editor, 480)
+            #expect(editor.topButtons.suffix(3) == ["裁剪", "更多", "复制"] && !editor.topButtons.contains("编号") && editor.menu().prefix(2) != ["直线", "椭圆"])
+            try await studio.close()
+        }
+        @Test func 裁剪中复制_保存_交接与对应按键都不生效_浮条上只有取消和裁剪() async throws {
+            var handed = 0
+            Receiver.script.perform = { _, _ throws(ActionError) in handed += 1; return .empty }
+            let display = ScreenTarget.Display(id: 1, uuid: "屏", pixelWidth: 3000, pixelHeight: 2000, scale: 2)
+            let editor = try await studio.open(picture(400, 300), tool: .crop, target: .region(CGRect(x: 0, y: 0, width: 400, height: 300), on: display))
+            editor.drag((50, 60), (250, 160))
+            editor.window.copy(nil); editor.press("s", .command); editor.press("\r", .command); editor.save(); editor.copyAndClose()
+            editor.handOff(editor.canvas.offers[0]); editor.startLive(try #require(editor.canvas.liveOffers.first))
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(bench.clipboard.writes.isEmpty && bench.files.names.isEmpty && handed == 0 && editor.canvas.isCropping && !editor.isClosed)
+            #expect(editor.stage.buttons == ["取消", "裁剪", "缩小", "缩放", "放大"])
+            let off = editor.bar.menu().items.filter { !$0.isEnabled && !$0.isSeparatorItem && !$0.isSectionHeader }.map(\.title)
+            #expect(off == ["保存…", "复制并关闭", "录屏"] && editor.menu().contains("录制画面不含刚才的标注和遮挡") && !editor.enabled("复制") && !editor.enabled("收图"))
+            editor.press(.enter)
+            #expect(await eventually { editor.enabled("复制") && editor.enabled("收图") })
+            editor.window.copy(nil); #expect(await idle(editor)); #expect(bench.clipboard.writes == [.image])
+            try await studio.close()
+        }
+        @Test func 浮条以外的画布都点得到_选择工具没选中时样式条不出现() async throws {
+            let editor = try await studio.open(picture(2400, 1600), tool: .arrow), stage = editor.stage
+            resize(editor, 900); editor.zoom(to: 1)
+            func hit(_ x: CGFloat, _ y: CGFloat) -> Bool { stage.hitTest(stage.convert(CGPoint(x: x, y: stage.bounds.height - y), to: stage.superview))?.isDescendant(of: editor.view) == true }
+            #expect(!hit(450, 35) && !hit(stage.bounds.width - 60, stage.bounds.height - 30))        // 样式条、缩放条
+            for (x, y) in [(100, 35), (800, 35), (450, 5), (450, 70), (450, stage.bounds.height - 30), (stage.bounds.width - 150, stage.bounds.height - 30), (stage.bounds.width - 60, stage.bounds.height - 60)] as [(CGFloat, CGFloat)] { #expect(hit(x, y), "\(x),\(y)") }
+            editor.canvas.select(Tool.select)
+            #expect(await eventually { hit(450, 35) })
+            try await studio.close()
+        }
+
+        /// 焦点落到窗口上的话，单字母、方向键、⌫、回车都没人接。
+        @Test(arguments: ["裁剪", "取消", "取消时按 Esc", "改用遮挡"]) func 键盘用过样式条上的按钮_焦点回到画布(_ step: String) async throws {
+            let editor = try await studio.open(picture(400, 300), tool: step == "改用遮挡" ? .mosaic : .crop), name = step == "取消时按 Esc" ? "取消" : step
+            #expect(await eventually { editor.window.contentView?.layoutSubtreeIfNeeded(); return editor.button(name) != nil })
+            #expect(editor.window.makeFirstResponder(editor.button(name)) && editor.window.firstResponder === editor.button(name))
+            if step == name { try editor.tap(name) } else { editor.window.cancelOperation(nil) }
+            #expect(await eventually { editor.window.firstResponder === editor.view })
+            #expect(!editor.canvas.isCropping && !editor.isClosed)
+            editor.press("p"); #expect(editor.canvas.tool == .pen)
+            try await studio.close()
+        }
+        @Test func 全屏时收掉红绿灯的空位_退出后恢复() async throws {
+            let editor = try await studio.open(), note = Notification(name: .init("全屏"))
+            func left() throws -> CGFloat { editor.window.contentView?.layoutSubtreeIfNeeded(); return try #require(editor.button("选择")).frame.minX }
+            let usual = try left(), zoom = try #require(editor.window.standardWindowButton(.zoomButton))
+            #expect(editor.window.toolbar != nil && usual == editor.bar.convert(zoom.bounds, from: zoom).maxX + 18)
+            editor.windowWillEnterFullScreen(note)
+            #expect(try editor.window.toolbar == nil && left() == 12)                              // 留着工具栏，系统会拿它盖住顶栏
+            editor.windowDidExitFullScreen(note)
+            #expect(try editor.window.toolbar != nil && left() == usual)
+            try await studio.close()
+        }
+
+        // MARK: 结果提示
+        @Test func 成功提示自己撤下_失败提示留到下次修改() async throws {
+            let editor = try await masked()
+            editor.copyImage(); #expect(await eventually { editor.canvas.notice?.text == "已复制" })
+            #expect(await eventually { editor.canvas.notice == nil })
+            bench.clipboard.error = .failed(.clipboard, "被占用")
+            editor.copyImage(); #expect(await eventually { editor.canvas.notice?.isFailure == true })
+            try await Task.sleep(for: .seconds(1.8))
+            #expect(editor.canvas.notice?.text == "没有复制：被占用" && editor.notice?.buttons == [])
+            editor.undo(); #expect(editor.canvas.notice == nil)
+            try await studio.close()
+        }
+        @Test func 磁盘满时换个位置再存成功_别的失败不带按钮() async throws {
+            let editor = try await masked()
+            bench.files.error = .failed(.diskFull, "磁盘空间不足，图片没有保存")
+            editor.save(); #expect(await eventually { editor.notice?.buttons == ["换个位置…", "重试"] })
+            #expect(editor.canvas.notice?.text == "没有保存：磁盘已满" && editor.canvas.isDirty)
+            bench.files.error = nil
+            try editor.tap("换个位置…"); #expect(await eventually { !editor.canvas.isDirty })
+            #expect(bench.files.saved.count == 1 && editor.canvas.notice?.text == "已保存")
+            editor.undo()
+            bench.files.error = .failed(.release, "别的原因")
+            editor.save(); #expect(await eventually { editor.notice?.buttons == [] && editor.canvas.notice?.text == "没有保存：别的原因" })
+            try await studio.close()
+        }
+
+        // MARK: 打开另一张图
+        @Test func 选图片与剪贴板图片各开一扇窗_原来那扇不动() async throws {
+            let editor = try await masked()
+            editor.chooseFile = { URL(filePath: "/tmp/发票.png") }
+            editor.press("o", .command)
+            #expect(await eventually { studio.editors.count == 2 })
+            try await bench.clipboard.write(.image(ImageRef(copying: Self.form(), scale: 1, owner: bench.ledger.host)))
+            editor.openClipboard()
+            #expect(await eventually { studio.editors.count == 3 })
+            #expect(studio.editors.map(\.canvas.title) == ["图片 1", "发票", "图片 3"] && editor.marks.count == 1 && editor.canvas.notice == nil)
+            #expect(studio.editors[1].canvas.fileName == "发票 标注")
+            try await studio.close()
+        }
+        @Test func 打不开与剪贴板没有图片各有下一步_都能手动收起() async throws {
+            bench.capabilities.register(.imageFiles) { [files = bench.files] in files.owner = $0; return UnreadableFiles(files) }
+            let editor = try await studio.open()
+            editor.openClipboard(); #expect(await eventually { editor.notice?.buttons == ["选图片…", "收起"] })
+            #expect(editor.canvas.notice == .init(text: "剪贴板里没有图片", isFailure: true))
+            editor.chooseFile = { nil }                                                           // 又不选了：提示还在
+            try editor.tap("选图片…"); try await Task.sleep(for: .milliseconds(50))
+            #expect(editor.canvas.notice?.text == "剪贴板里没有图片")
+            editor.chooseFile = { URL(filePath: "/tmp/发票扫描件.heic") }
+            try editor.tap("选图片…"); #expect(await eventually { editor.notice?.buttons == ["换一张…", "收起"] })
+            #expect(editor.canvas.notice?.text == "打不开「发票扫描件.heic」" && studio.editors.count == 1)
+            try editor.tap("收起"); #expect(await eventually { editor.canvas.notice == nil && editor.notice == nil })
+            try await studio.close()
+        }
+        @Test func 剪贴板有图但打不开_说真正的原因() async throws {
+            let editor = try await studio.open()
+            try await bench.clipboard.write(.image(ImageRef(copying: Self.form(), scale: 1, owner: bench.ledger.host)))
+            editor.openAnother = { image, _ throws(ActionError) in image.release(); throw .failed(.image, "内存不够") }
+            editor.openClipboard(); #expect(await eventually { editor.notice?.buttons == ["选图片…", "收起"] })
+            #expect(editor.canvas.notice == .init(text: "没有打开：内存不够", isFailure: true))
+            try await studio.close()
+        }
+        @Test func 选图片只列系统能解码的格式() {
+            let types = EditorController.imageTypes
+            #expect(types.contains(.png) && types.contains(.jpeg) && types.contains(.heic) && !types.contains { UTType.svg.conforms(to: $0) })
+        }
+
+        // MARK: 未保存清单
+        @Test func 未保存项带说明与缩略图_存好后给出位置_再改又没有() async throws {
+            let editor = try await masked(), component = try #require(bench.instance(EditorComponent.self)), item = try #require(component.unsaved.first)
+            #expect(item.title == "图片 1" && item.detail == "编辑中" && item.savedLocation() == nil)
+            let small = try #require(item.thumbnail)
+            #expect(small.width == 112 && small.height == 72 && TestImage.pixel(small, 40, 27) == [0, 0, 0, 255] && TestImage.pixel(small, 40, 60) != [0, 0, 0, 255])   // 盖住的在缩略图里也盖住
+            #expect(component.unsaved.first?.thumbnail === small)                                 // 清单每半秒取一次，不重画
+            editor.save(); #expect(await eventually { !editor.canvas.isDirty })                   // 用户自己按 ⌘S
+            #expect(component.unsaved.isEmpty && item.id.isCurrent && item.savedLocation() == URL(filePath: "/dev/null"))
+            editor.undo(); #expect(item.savedLocation() == nil)
+            try await studio.close()
         }
 
         // MARK: 停用
@@ -359,7 +521,7 @@ extension 画布窗口 {
             #expect(editor.isClosed && other.isClosed)
             editor.close(); await editor.finishWork()                                           // 重入无害
             try bench.runtime.enable(["capture.editor"])
-            #expect(try await studio.open().canvas.title == "标注图片 1")
+            #expect(try await studio.open().canvas.title == "图片 1")
             try await studio.close()
         }
 
@@ -388,7 +550,7 @@ extension 画布窗口 {
         @Test func 画布里的固定按键都在清单里() {
             let keys = EditorComponent.manifest.actions.filter { $0.scope == .canvas }, combos = keys.compactMap(\.suggestedKey)
             #expect(Set(combos).count == keys.count && Set(keys.map(\.id)).count == keys.count)
-            let command: [UInt16] = [8, 36, 1, 6, 29, 25, 24, 27], arrows: [UInt16] = [123, 124, 125, 126]
+            let command: [UInt16] = [8, 36, 1, 31, 6, 29, 25, 24, 27], arrows: [UInt16] = [123, 124, 125, 126]
             let expected = command.map { KeyCombo($0, .command) } + [KeyCombo(6, [.command, .shift])] + arrows.flatMap { [KeyCombo($0), KeyCombo($0, .option)] }
                 + [51, 36, 53].map { KeyCombo($0) } + Tool.allCases.map { KeyCombo($0.key.code) }
             #expect(Set(combos) == Set(expected))
@@ -409,8 +571,9 @@ extension 画布窗口 {
             let ref = try ImageRef(copying: TestImage.make(), scale: 2, owner: bench.ledger.host)
             try await bench.run("capture.editor.open", from: .pinMenu, input: .image(ref), target: .region(CGRect(x: 1, y: 1, width: 10, height: 10), on: .init(id: 1, uuid: "屏", pixelWidth: 100, pixelHeight: 100, scale: 1)))
             ref.release()
-            #expect(studio.editors.map(\.canvas.title) == ["标注图片 1", "旧截图", "标注图片 3"])
-            #expect(studio.editors.map(\.canvas.fileName)[1] == "旧截图 标注")
+            #expect(studio.editors.map(\.canvas.title) == ["图片 1", "旧截图", "图片 3"])
+            #expect(studio.editors[1].canvas.fileName == "旧截图 标注" && studio.editors[1].window.title == "旧截图")
+            #expect(try studio.editors[0].canvas.fileName.wholeMatch(of: Regex(#"截图 \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d"#)) != nil)
             #expect(bench.permissions.asked.isEmpty)
             #expect(studio.editors[2].canvas.target == nil && studio.editors[2].canvas.liveOffers.isEmpty)
             for editor in studio.editors { editor.canvas.select(Tool.redact); editor.drag((20, 20), (60, 60)); #expect(editor.marks.count == 1) }
@@ -442,7 +605,7 @@ extension 画布窗口 {
             editor.startLive(live); #expect(await idle(editor))
             #expect(calls.count == 1 && calls[0].input == .empty && calls[0].target == target && calls[0].version == nil)
             editor.startLive(live); #expect(await idle(editor))
-            #expect(editor.canvas.notice?.text == "没有完成「录屏」：原来的屏幕位置已经不在，请重新框选" && editor.marks.count == 1)
+            #expect(editor.canvas.notice?.text == "没有完成「录屏」：原来的屏幕位置已经不在" && editor.marks.count == 1)
             try await studio.close()
         }
         @Test func 接收方停用后按钮随之消失() async throws {
@@ -466,4 +629,32 @@ extension 画布窗口 {
             try await studio.close()
         }
     }
+}
+
+/// 选得到、读不出来的文件。
+@MainActor final class UnreadableFiles: ImageFiles {
+    private let inner: FakeImageFiles
+    init(_ inner: FakeImageFiles) { self.inner = inner }
+    func pick() async throws(ActionError) -> ImageRef { try await inner.pick() }
+    func load(_ file: FileRef) async throws(ActionError) -> ImageRef { throw .failed(.file, "打不开这张图片，文件可能已损坏") }
+    func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef { try await inner.save(image, suggestedName: suggestedName) }
+    func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef { try await inner.save(image, suggestedName: suggestedName, onChosen: onChosen) }
+}
+extension NSView {
+    /// 看得见的这一类视图，从左到右。
+    fileprivate func all<View: NSView>(_ type: View.Type) -> [View] {
+        subviews.filter { !$0.isHidden }.flatMap { ($0 as? View).map { [$0] } ?? $0.all(type) }.sorted { $0.convert(CGPoint.zero, to: nil).x < $1.convert(CGPoint.zero, to: nil).x }
+    }
+    fileprivate var buttons: [String] { all(FloatingBarButton.self).compactMap { $0.cell?.accessibilityLabel() }.map { $0.hasPrefix("缩放") ? "缩放" : $0 } }
+}
+extension EditorController {
+    fileprivate var bar: TopBar { window.contentView!.all(TopBar.self)[0] }
+    fileprivate var stage: Stage { window.contentView!.all(Stage.self)[0] }
+    fileprivate var notice: NoticeBar? { stage.all(NoticeBar.self).first }
+    fileprivate var topButtons: [String] { bar.buttons }
+    fileprivate func menu() -> [String] { bar.menu().items.map { $0.isSeparatorItem ? "-" : $0.title } }
+    fileprivate func button(_ name: String) -> NSButton? { window.contentView!.all(FloatingBarButton.self).first { $0.cell?.accessibilityLabel() == name } }
+    fileprivate func enabled(_ name: String) -> Bool { button(name)?.isEnabled == true }
+    /// 不用 `performClick`：它要等一会儿才弹起，这里的按钮点完就随提示撤走，会让测试进程的主循环提前结束，后面的用例悄悄不跑。
+    fileprivate func tap(_ name: String) throws { let button = try #require(button(name)); button.sendAction(button.action, to: button.target) }
 }

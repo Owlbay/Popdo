@@ -126,8 +126,8 @@ extension 画布窗口 {
             let editor = try await studio.open(picture(size.0, size.1), scale: 2, tool: .text), canvas = editor.canvas
             #expect(canvas.unit == 2)
             #expect(canvas.newText(at: .zero).size == 48)
-            canvas.select(Tool.pen); canvas.style.size = Style.sizes(.pen)!.range.lowerBound
-            #expect(canvas.make([.zero, .zero])?.size == 2)
+            canvas.select(Tool.pen); canvas.tier = 0
+            #expect(canvas.make([.zero, .zero])?.size == 4)
             canvas.select(Tool.mosaic); canvas.style.block = Style.blocks.lowerBound
             #expect(canvas.make([.zero, CGPoint(x: 50, y: 50)])?.block == 8)
             try await studio.close()

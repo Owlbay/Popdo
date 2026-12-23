@@ -1,6 +1,8 @@
 import AppKit
 import Contracts
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 撤销、重做、复制走响应链：主菜单的 ⌘Z、⇧⌘Z、⌘C 不论焦点在画布、输入框还是工具栏，最终都到这里。
 final class EditorWindow: NSWindow {
@@ -14,7 +16,7 @@ final class EditorWindow: NSWindow {
         switch item.action {
         case #selector(undo): controller?.canUndo == true
         case #selector(redo): controller?.canRedo == true
-        case #selector(copy(_:)): true
+        case #selector(copy(_:)): controller?.canvas.isCropping == false
         default: super.validateMenuItem(item)
         }
     }
@@ -24,6 +26,7 @@ final class EditorWindow: NSWindow {
         guard let controller, attachedSheet == nil, event.modifierFlags.intersection([.command, .option, .control]) == .command else { return false }
         switch event.charactersIgnoringModifiers {
         case "s": controller.save()
+        case "o": controller.pickImage()
         case "\r", "\u{3}": controller.copyAndClose()
         case "=", "+": controller.zoomIn()
         case "-": controller.zoomOut()
@@ -32,6 +35,11 @@ final class EditorWindow: NSWindow {
         default: return false
         }
         return true
+    }
+    /// 画布的跟踪区不管上面有没有浮条，都会换成画图的指针。系统先通知跟踪区、再把移动交给窗口，所以在这里换回来。
+    override func sendEvent(_ event: NSEvent) {
+        super.sendEvent(event)
+        if event.type == .mouseMoved, let controller, let hit = contentView?.hitTest(event.locationInWindow), !hit.isDescendant(of: controller.scroll) { NSCursor.arrow.set() }
     }
 }
 
@@ -44,6 +52,10 @@ final class EditorWindow: NSWindow {
     private let services: Services
     /// 窗口已收起、底图已释放。
     var onClose: () -> Void = {}
+    /// 给这张图另开一扇窗。图像交出去就归对方管。
+    var openAnother: (ImageRef, _ name: String?) async throws(ActionError) -> Void = { image, _ in image.release() }
+    /// 选一个图片文件，nil 即取消。贴在窗口上打开；测试据此直接给出位置。
+    lazy var chooseFile: () async -> URL? = { [weak self] in await self?.showOpenPanel() }
     private var copying: (task: Task<Bool, Never>, document: Document)?
     /// 正在交接。`accepted` 在对方受理（或没有成功）时结束；整个任务则要等对方做完，可能很久。
     private var delivering: (task: Task<Void, Never>, accepted: AsyncStream<Never>)?
@@ -51,13 +63,22 @@ final class EditorWindow: NSWindow {
     private var isRefused = false
     private var saving: Task<Void, Never>?, closing: Task<Void, Never>?
     private var isSaving = false
+    /// 正在选图片、读剪贴板或开新窗。
+    private var opening: Task<Bool, Never>?
+    /// 失败提示上的下一步，只对那一条提示有效。
+    private var remedy: (notice: Canvas.Notice, value: Remedy)?
+    private var fading: Task<Void, Never>?
+    /// 上一次存到了哪里。
+    private(set) var savedURL: URL?
+    private var preview: (document: Document, image: CGImage)?
+    private lazy var topBar = TopBar(canvas: canvas, commands: self)
     private var offerChanges: Subscription?
     private(set) var isClosed = false
 
     init(_ canvas: Canvas, services: Services) {
         self.canvas = canvas; self.services = services
         view = CanvasView(canvas); scroll = CanvasScrollView(view)
-        window = EditorWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+        window = EditorWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         super.init()
         window.controller = self
         window.delegate = self
@@ -73,25 +94,32 @@ final class EditorWindow: NSWindow {
         refreshOffers()
     }
     private func layOut() {
-        let bars: [(NSView, CGFloat)] = [
-            (NSHostingView(rootView: ToolBar(canvas: canvas, commands: self)), ToolBar.height), (Hairline(), 1),
-            (NSHostingView(rootView: StyleBar(canvas: canvas)), StyleBar.height), (Hairline(), 1),
-        ], footer: [(NSView, CGFloat)] = [(Hairline(), 1), (NSHostingView(rootView: StatusBar(canvas: canvas, commands: self)), StatusBar.height)]
-        let root = NSView()
-        var top = root.topAnchor
-        for (view, height) in bars + [(scroll, 0)] + footer {
-            // 高度固定、宽度随窗口：不让 SwiftUI 的理想尺寸反过来撑大窗口。
-            (view as? any SizingHost)?.sizingOptions = []
+        // 空的统一工具栏把红绿灯放到 52 点顶栏的中线上，不必去挪它们。
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        window.toolbarStyle = .unified
+        window.toolbar = NSToolbar()
+        window.acceptsMouseMovedEvents = true
+        let root = NSView(), stage = Stage(scroll, canvas: canvas, commands: self)
+        for view in [topBar, stage] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
-            NSLayoutConstraint.activate([view.topAnchor.constraint(equalTo: top), view.leadingAnchor.constraint(equalTo: root.leadingAnchor), view.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
-            if height > 0 { view.heightAnchor.constraint(equalToConstant: height).isActive = true }
-            top = view.bottomAnchor
+            NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo: root.leadingAnchor), view.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         }
-        top.constraint(equalTo: root.bottomAnchor).isActive = true
+        NSLayoutConstraint.activate([topBar.topAnchor.constraint(equalTo: root.topAnchor), topBar.heightAnchor.constraint(equalToConstant: TopBar.height),
+                                     stage.topAnchor.constraint(equalTo: topBar.bottomAnchor), stage.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
         window.contentView = root
         window.contentMinSize = Placement.minimum
         window.initialFirstResponder = view
+    }
+    // 全屏时系统把带工具栏的标题栏做成单独一条盖在最上面，会挡住顶栏；这段时间先不要工具栏。
+    func windowWillEnterFullScreen(_ notification: Notification) { setFullScreen(true) }
+    func windowDidExitFullScreen(_ notification: Notification) { setFullScreen(false) }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { setFullScreen(false) }
+    private func setFullScreen(_ isOn: Bool) {
+        window.toolbar = isOn ? nil : NSToolbar()
+        topBar.hasLights = !isOn
     }
 
     func show(cascade: Int) {
@@ -125,7 +153,7 @@ final class EditorWindow: NSWindow {
         }, commit: { $0 })
     }
     /// 复制并继续：窗口与撤销记录都留着。
-    func copyImage() { _ = startCopy() }
+    func copyImage() { if !canvas.isCropping { _ = startCopy() } }
     private func startCopy() -> Task<Bool, Never> {
         canvas.settle()
         let document = canvas.document
@@ -149,14 +177,14 @@ final class EditorWindow: NSWindow {
             if Task.isCancelled { return false }
             copying = nil
             canvas.isCopying = false
-            report(error, done: "已复制，可以继续编辑", failed: "没有复制")
+            report(error, done: "已复制", failed: "没有复制")
             return error == nil
         }
         copying = (task, document)
         return task
     }
     func copyAndClose() {
-        guard closing == nil else { return }
+        guard closing == nil, !canvas.isCropping else { return }
         let copy = startCopy(), document = canvas.document
         closing = Task {
             // 复制失败，或等待期间又画了东西，就留在画布上。
@@ -165,29 +193,33 @@ final class EditorWindow: NSWindow {
         }
     }
     func save() {
-        guard saving == nil, !isSaving else { return }
+        guard saving == nil, !isSaving, !canvas.isCropping else { return }
         saving = Task {
-            do throws(ActionError) { try await saveImage() } catch { report(error, done: "", failed: "没有保存") }
+            do throws(ActionError) { try await saveImage() } catch { reportSaving(error) }
             saving = nil
         }
     }
     /// 窗口里另存，以及停用、退出时统一保存都走这里。只标记已保存，不关窗。
     func saveImage() async throws(ActionError) {
         guard let files = services.files else { throw .missing(Capability.imageFiles.id) }
-        guard !isSaving else { throw .failed(.file, "「\(canvas.title)」的保存面板还开着，请先完成它") }
+        guard !isSaving else { throw .failed(.file, "「\(canvas.title)」的保存面板还开着") }
         isSaving = true
         defer { isSaving = false }
         canvas.settle()
         let document = canvas.document, image = try await compose(document)
         defer { image.release() }
-        _ = try await files.save(image, suggestedName: canvas.fileName)
+        savedURL = try await files.save(image, suggestedName: canvas.fileName).url
         canvas.markSaved(document)
         report(nil, done: "已保存", failed: "")
         update()
     }
-    func handOff(_ action: ActionDescriptor) { canvas.settle(); deliver(action, canvas.document) }
+    func handOff(_ action: ActionDescriptor) {
+        guard !canvas.isCropping else { return }
+        canvas.settle()
+        deliver(action, canvas.document)
+    }
     /// 只交出屏幕位置。预览、说明与确认由接收方显示；取消或失败都留在原画布（XFR-03）。
-    func startLive(_ action: ActionDescriptor) { if canvas.target != nil { deliver(action, nil) } }
+    func startLive(_ action: ActionDescriptor) { if canvas.target != nil, !canvas.isCropping { deliver(action, nil) } }
     /// - Parameter document: 要合成后交出去的内容；nil 即只交屏幕位置。
     private func deliver(_ action: ActionDescriptor, _ document: Document?) {
         guard delivering == nil, let handoff = services.handoff else { return }
@@ -206,27 +238,43 @@ final class EditorWindow: NSWindow {
                 try await handoff.perform(action.id, at: .editorToolbar, input: input, version: version, target: target).release()
             } catch let failure { error = failure }
             accept.finish()
-            if document == nil, error == .stale { error = .failed(.capture, "原来的屏幕位置已经不在，请重新框选") }
+            if document == nil, error == .stale { error = .failed(.capture, "原来的屏幕位置已经不在") }
             delivering = nil
             canvas.delivering = nil
             isRefused = error != nil && error != .cancelled
-            if !Task.isCancelled { report(error, done: "已交给「\(action.title)」", failed: "没有完成「\(action.title)」") }
+            if let error, !Task.isCancelled { report(error, failed: "没有完成「\(action.title)」") }   // 办成了对方自己有动静，这里不再提示
         }, accepted)
     }
-    private func report(_ error: ActionError?, done: String, failed: String) {
+    private func report(_ error: ActionError?, done: String = "", failed: String = "", remedy: Remedy? = nil) {
         guard error != .cancelled else { return }
-        canvas.notice = .init(text: error.map { "\(failed)：\(Self.text(for: $0))" } ?? done, isFailure: error != nil)
-        // 状态栏在角落里，旁白用户看不到变化，主动念一遍。
-        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: canvas.notice!.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        show(.init(text: error.map { "\(failed)：\(Self.text(for: $0))" } ?? done, isFailure: error != nil), remedy)
     }
+    private func reportSaving(_ error: ActionError) {
+        // 换个地方存或再试一次能解决的才给按钮。
+        let isFixable = if case .failed(let code, _) = error { code == .diskFull || code == .file } else { false }
+        report(error, failed: "没有保存", remedy: isFixable ? .saveAgain : nil)
+    }
+    private func show(_ notice: Canvas.Notice, _ remedy: Remedy? = nil) {
+        self.remedy = remedy.map { (notice, $0) }
+        canvas.notice = notice
+        // 提示在画布底部，旁白用户看不到变化，主动念一遍。
+        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: notice.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        fading?.cancel()
+        fading = notice.isFailure ? nil : Task { [weak canvas] in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled, canvas?.notice == notice { canvas?.notice = nil }
+        }
+    }
+    func remedy(for notice: Canvas.Notice) -> Remedy? { remedy?.notice == notice ? remedy?.value : nil }
     private static func text(for error: ActionError) -> String {
         switch error {
+        case .failed(.diskFull, _): "磁盘已满"
         case .failed(_, let text), .needsSetup(let text): text
-        case .stale: "图像刚才又有改动，请再试一次"
-        case .busy: "它正在使用中，请稍后再试"
-        case .disabled, .missing: "这项功能没有启用"
-        case .needsPermission: "缺少它需要的系统授权"
-        case .cancelled, .notAccepted: "这张图不能这样处理"
+        case .stale: "内容或目标变了"
+        case .busy: "先结束正在进行的任务"
+        case .disabled, .missing: "功能未开启"
+        case .needsPermission: "缺少权限，在「系统设置 › 隐私与安全性」里允许"
+        case .cancelled, .notAccepted: "现在不能这样做"
         }
     }
     private func refreshOffers() {
@@ -236,6 +284,69 @@ final class EditorWindow: NSWindow {
         // 任何会话的动静都会通知到这里，没变就不刷新界面。
         if offers.map(\.id) != canvas.offers.map(\.id) { canvas.offers = offers }
         if live.map(\.id) != canvas.liveOffers.map(\.id) { canvas.liveOffers = live }
+    }
+
+    // MARK: 打开另一张图
+    func pickImage() {
+        guard opening == nil, let files = services.files else { return }
+        opening = Task {
+            defer { opening = nil }
+            guard let url = await chooseFile() else { return true }
+            return await open(url.deletingPathExtension().lastPathComponent, failed: { _ in "打不开「\(url.lastPathComponent)」" }, .pickAnother) { () async throws(ActionError) in
+                try await files.load(FileRef(url, grant: .openPanel))
+            }
+        }
+    }
+    func openClipboard() {
+        guard opening == nil, let clipboard = services.clipboard else { return }
+        opening = Task {
+            defer { opening = nil }
+            // `.clipboard` 即空或类型不符。图在、只是读不出或开不了窗的，要说真正的原因。
+            return await open(nil, failed: { if case .failed(.clipboard, _) = $0 { "剪贴板里没有图片" } else { "没有打开：\(Self.text(for: $0))" } }, .pickImage) { () async throws(ActionError) in
+                guard case .image(let image) = try await clipboard.read([.image]) else { throw .failed(.clipboard, "剪贴板里没有图片") }
+                return image
+            }
+        }
+    }
+    private func open(_ name: String?, failed: (ActionError) -> String, _ remedy: Remedy, _ read: () async throws(ActionError) -> ImageRef) async -> Bool {
+        canvas.notice = nil
+        do throws(ActionError) {
+            try await openAnother(read(), name)
+            return true
+        } catch {
+            if error != .cancelled { show(.init(text: failed(error), isFailure: true), remedy) }
+            return false
+        }
+    }
+    /// 系统能解码的图片格式，与 `ImageFiles.pick()` 列出的一致。只写 `.image` 会让 SVG 也选得中，选完才报打不开。
+    static let imageTypes = (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []).compactMap { UTType($0) }.filter { $0.conforms(to: .image) }
+    /// 自己开而不用 `ImageFiles.pick()`：打不开时要说出是哪个文件，它只给图像。Task 取消（停用、退出）时收起。
+    private func showOpenPanel() async -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Self.imageTypes
+        let response = await withTaskCancellationHandler {
+            if Task.isCancelled { return NSApplication.ModalResponse.cancel }
+            return await withCheckedContinuation { done in panel.beginSheetModal(for: window) { done.resume(returning: $0) } }
+        } onCancel: { Task { @MainActor in panel.cancel(nil) } }
+        return response == .OK ? panel.url : nil
+    }
+
+    // MARK: 未保存清单
+    /// 当前画面的缩略图，盖住的内容在这里也是盖住的。清单每半秒取一次，所以缩好存着；它自带像素，不借用底图。
+    func thumbnail() -> CGImage? {
+        let document = canvas.document, area = document.crop ?? canvas.full
+        if let preview, preview.document == document { return preview.image }
+        let size = CGSize(width: 112, height: 72), scale = max(size.width / area.width, size.height / area.height)
+        guard let image = try? canvas.backdrop.level(for: scale),
+              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.translateBy(x: size.width / 2, y: size.height / 2)
+        context.scaleBy(x: scale, y: -scale)
+        context.translateBy(x: -area.midX, y: -area.midY)
+        Painter(size: canvas.backdrop.size, image: image, interpolation: .medium, pixelated: canvas.pixelated).draw(document, in: context)
+        guard let small = context.makeImage() else { return nil }
+        if canvas.isPixelationCurrent { preview = (document, small) }   // 马赛克还没算好时先不存
+        return small
     }
 
     // MARK: 关闭
@@ -264,8 +375,9 @@ final class EditorWindow: NSWindow {
             }
             if Task.isCancelled { return false }
         } while copying != nil
+        if let opening, await !opening.value { return false }
         if isSaving || saving != nil {
-            canvas.notice = .init(text: "保存面板还开着，请先完成或取消它", isFailure: true)
+            show(.init(text: "保存面板还开着", isFailure: true))
             return false
         }
         return true
@@ -275,19 +387,18 @@ final class EditorWindow: NSWindow {
         guard await settleWork() else { return false }
         guard canvas.isDirty else { return true }
         let alert = NSAlert()
-        alert.messageText = "关闭前要保存「\(canvas.title)」的修改吗？"
-        alert.informativeText = "不保存的话，这次的标注无法恢复。"
-        alert.addButton(withTitle: "保存…")
-        let discard = alert.addButton(withTitle: "不保存")
+        alert.messageText = "保存这张图的修改？"
+        alert.informativeText = "不保存就会丢失。"
+        // 系统从右往左摆：最先加的是默认按钮。
+        let save = alert.addButton(withTitle: "保存…"), cancel = alert.addButton(withTitle: "取消"), discard = alert.addButton(withTitle: "不保存")
+        cancel.keyEquivalent = "\u{1b}"
         discard.hasDestructiveAction = true
         discard.keyEquivalent = "\u{8}"; discard.keyEquivalentModifierMask = .command   // 连按回车不会丢内容
-        alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
-        switch await ask(alert) {
-        case .alertFirstButtonReturn:
-            do throws(ActionError) { try await saveImage(); return !canvas.isDirty } catch { report(error, done: "", failed: "没有保存"); return false }
-        case .alertSecondButtonReturn: return true
-        default: return false
-        }
+        // 按是哪个按钮判断，不按第几个；窗口被别处收起时哪个都不是，当成取消。
+        let response = await ask(alert), chosen = alert.buttons.first { $0.tag == response.rawValue }
+        if chosen === discard { return true }
+        guard chosen === save else { return false }
+        do throws(ActionError) { try await saveImage(); return !canvas.isDirty } catch { reportSaving(error); return false }
     }
     /// 不阻塞主线程；Task 取消（停用、退出）时收起并按「取消」返回。
     private func ask(_ alert: NSAlert) async -> NSApplication.ModalResponse {
@@ -303,11 +414,13 @@ final class EditorWindow: NSWindow {
         offerChanges = nil
         [closing, saving, delivering?.task].forEach { $0?.cancel() }   // 已受理的交接由对方自己做完，这里只是不再等
         copying?.task.cancel()
+        opening?.cancel()
+        fading?.cancel()
         // 询问窗先于父窗口收掉，不让它在窗口关了之后还留在屏幕上。
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
         window.delegate = nil
         window.close()
-        window.contentView = nil   // 工具栏强引用着本对象，在这里断开
+        window.contentView = nil
         canvas.close()
         onClose()
     }
@@ -317,35 +430,26 @@ final class EditorWindow: NSWindow {
         await saving?.value
         await delivering?.task.value
         _ = await copying?.task.value
+        _ = await opening?.value
         await canvas.finishWork()
     }
 }
-/// `NSHostingView` 是泛型类，借一个协议统一设置。
-@MainActor private protocol SizingHost: AnyObject { var sizingOptions: NSHostingSizingOptions { get set } }
-extension NSHostingView: SizingHost {}
-
-/// 分隔线。不用 `NSBox`：它按布局前的尺寸猜横竖，猜成竖线会把整扇窗口压成 1 点宽。
-private final class Hairline: NSView {
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.separatorColor.cgColor }
-}
-
 /// 窗口放在哪里。从选区来的，图像中心对准原来的位置；放不下就缩小，始终留在一块屏幕的可用范围里。
 @MainActor enum Placement {
-    static let minimum = CGSize(width: 520, height: 320)
-    private static let bars = ToolBar.height + StyleBar.height + StatusBar.height + 3
+    static let minimum = CGSize(width: 600, height: 360)
+    private static let margins = CanvasScrollView.margins
 
     /// - Parameter target: 原位置，AppKit 全局坐标。
     static func frame(image: CGSize, target: CGRect?, cascade: Int, screens: [(frame: CGRect, visible: CGRect)], outer: (CGRect) -> CGRect) -> CGRect {
         let center = target.map { CGPoint(x: $0.midX, y: $0.midY) }
         let room = (screens.first { screen in center.map(screen.frame.contains) == true } ?? screens.first)?.visible ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
-        let content = CGSize(width: max(minimum.width, 640, image.width + CanvasScrollView.padding * 2), height: max(minimum.height, image.height + CanvasScrollView.padding * 2 + bars))
+        let content = CGSize(width: max(760, image.width + margins.left + margins.right), height: max(minimum.height, image.height + TopBar.height + margins.top + margins.bottom))
         var frame = outer(CGRect(origin: .zero, size: content))
         frame.size = CGSize(width: min(frame.width, room.width), height: min(frame.height, room.height))
         if let center {
-            // 画布区在内容里偏下：上面是两条工具栏，下面是状态栏。
-            let canvasMid = StatusBar.height + 1 + (content.height - bars) / 2
-            frame.origin = CGPoint(x: center.x - frame.width / 2, y: center.y - canvasMid)
+            // 图像在窗口里偏下：上面是顶栏和放样式条的留白。
+            let middle = margins.bottom + (content.height - TopBar.height - margins.top - margins.bottom) / 2
+            frame.origin = CGPoint(x: center.x - frame.width / 2, y: center.y - middle)
         } else {
             let step = CGFloat(cascade % 8) * 24
             frame.origin = CGPoint(x: room.midX - frame.width / 2 + step, y: room.midY - frame.height / 2 - step)

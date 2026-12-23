@@ -174,7 +174,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         cover(editor)
         #expect(editor.canvas.document.marks.map(\.title) == ["遮挡"])
         press(8, "c", .command, in: editor.window)
-        #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
+        #expect(await eventually { editor.canvas.notice?.text == "已复制" })
         #expect(board.changeCount == before + 1)
         try check(copied(), block: black)
         #expect(!editor.isClosed && editor.window.isKeyWindow && editor.canvas.document.marks.count == 1)
@@ -225,7 +225,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         #expect(!editor.isClosed && editor.window.isVisible && editor.canvas.document == document && editor.canvas.isDirty && editor.canvas.canUndo)
         #expect(pin.panel.isVisible && pins.count == 1 && !pin.isSaved)
         press(8, "c", .command, in: editor.window)                                                  // 不只是还在，也还能用
-        #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
+        #expect(await eventually { editor.canvas.notice?.text == "已复制" })
         try check(copied(), block: black)
         try await finish()
     }
@@ -253,7 +253,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         cover(editor)
         let offer = try #require(editor.canvas.offers.first { $0.id == "capture.pin.pin" })
         editor.handOff(offer)
-        #expect(await eventually { pins.count == 1 && editor.canvas.notice?.text == "已交给「钉住」" })
+        #expect(await eventually { pins.count == 1 && editor.canvas.delivering == nil && editor.canvas.notice == nil })
         guard case .image(let pinned) = pins[0].content else { Issue.record("应为图片"); return }
         try check(pinned.cgImage(), block: black)
         #expect(!editor.isClosed && editor.canvas.document.marks.count == 1 && board.string(forType: .string) == "旧内容")

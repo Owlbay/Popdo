@@ -172,7 +172,7 @@ import ToolkitTestSupport
         func frame(_ image: CGSize, _ target: CGRect?, _ cascade: Int = 0) -> CGRect { Placement.frame(image: image, target: target, cascade: cascade, screens: screens) { $0 } }
         let target = CGRect(x: 400, y: 300, width: 700, height: 400), window = frame(target.size, target)
         #expect(window.midX == target.midX)
-        #expect(window.minY + StatusBar.height + 1 + CanvasScrollView.padding == target.minY)      // 图像底边对准原底边
+        #expect(window.minY + CanvasScrollView.margins.bottom == target.minY)      // 图像底边对准原底边
         #expect(screens[1].visible.contains(frame(CGSize(width: 300, height: 100), CGRect(x: 2700, y: 210, width: 90, height: 60))))   // 外屏角落
         #expect(frame(CGSize(width: 9000, height: 9000), nil) == screens[0].visible)
         #expect(frame(CGSize(width: 300, height: 100), nil, 1).origin != frame(CGSize(width: 300, height: 100), nil).origin)

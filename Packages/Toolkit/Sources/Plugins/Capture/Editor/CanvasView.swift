@@ -43,6 +43,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }   // 新系统的标题栏区域比顶栏高一截，压着画布最上面，不能把画线当成拖窗口
     override func accessibilityValue() -> Any? {
         ["当前工具：\(canvas.tool.title)", "\(canvas.document.marks.count) 个标注", canvas.selected.map { "已选中\($0.title)" }].compactMap(\.self).joined(separator: "，")
     }
@@ -455,18 +456,20 @@ final class CanvasScrollView: NSScrollView {
     private let content: CanvasView
     /// 图像每点的像素数。放大率 1/scale 即实际大小。
     private let scale: CGFloat
-    static let padding: CGFloat = 20
+    /// 图像四周的留白：上面放得下样式条，下面放得下缩放条与提示。换工具时不变，图像不会跳。
+    static let margins = NSEdgeInsets(top: 70, left: 20, bottom: 60, right: 20)
+    var canvasView: CanvasView { content }
 
     init(_ content: CanvasView) {
         self.content = content
         scale = content.canvas.backdrop.base.scale
         super.init(frame: .zero)
         contentView = CenteringClipView()
-        drawsBackground = true
-        backgroundColor = .underPageBackgroundColor
+        drawsBackground = false   // 底色与图像的阴影在它后面，不跟着缩放
         hasVerticalScroller = true; hasHorizontalScroller = true; autohidesScrollers = true
         automaticallyAdjustsContentInsets = false
-        contentInsets = NSEdgeInsets(top: Self.padding, left: Self.padding, bottom: Self.padding, right: Self.padding)
+        contentInsets = Self.margins
+        scrollerInsets = NSEdgeInsets(top: -Self.margins.top, left: -Self.margins.left, bottom: -Self.margins.bottom, right: -Self.margins.right)   // 滚动条仍贴着窗口边
         allowsMagnification = true
         maxMagnification = 16 / scale
         minMagnification = 0.02 / scale
@@ -488,7 +491,7 @@ final class CanvasScrollView: NSScrollView {
     }
     /// 刚好放下整张图，最多到实际大小。
     private var fitted: CGFloat {
-        let room = CGSize(width: frame.width - Self.padding * 2, height: frame.height - Self.padding * 2), size = content.frame.size
+        let room = CGSize(width: frame.width - Self.margins.left - Self.margins.right, height: frame.height - Self.margins.top - Self.margins.bottom), size = content.frame.size
         return max(minMagnification, min(1 / scale, room.width / size.width, room.height / size.height))
     }
     override func layout() { super.layout(); if isFitting { apply(fitted) } }
@@ -508,9 +511,11 @@ final class CanvasScrollView: NSScrollView {
 private final class CenteringClipView: NSClipView {
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var rect = super.constrainBoundsRect(proposed)
-        guard let content = documentView?.frame else { return rect }
-        if rect.width > content.width { rect.origin.x = content.midX - rect.width / 2 }
-        if rect.height > content.height { rect.origin.y = content.midY - rect.height / 2 }
+        guard let content = documentView?.frame, frame.width > 0 else { return rect }
+        // 居中的是去掉留白之后的那一块，上下留白不一样宽。
+        let point = rect.width / frame.width, margins = CanvasScrollView.margins
+        if rect.width - (margins.left + margins.right) * point >= content.width { rect.origin.x = content.midX - (rect.width + (margins.left - margins.right) * point) / 2 }
+        if rect.height - (margins.top + margins.bottom) * point >= content.height { rect.origin.y = content.midY - (rect.height + (margins.top - margins.bottom) * point) / 2 }
         return rect
     }
 }

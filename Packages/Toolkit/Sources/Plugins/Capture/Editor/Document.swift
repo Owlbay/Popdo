@@ -119,6 +119,9 @@ enum Tool: String, CaseIterable, Sendable {
     /// 首层只放最常用的，其余进「更多」（spec 第 4 节）。
     static let primary: [Tool] = [.select, .pen, .highlight, .mosaic, .redact]
     static let more: [Tool] = [.line, .arrow, .rectangle, .ellipse, .text, .number, .crop]
+    /// 编辑窗口顶栏自己的次序，其余的在它的「更多」里。
+    static let bar: [Tool] = [.select, .pen, .highlight, .mosaic, .redact, .arrow, .rectangle, .text, .number, .crop]
+    static let rest: [Tool] = [.line, .ellipse]
 }
 
 /// 工具的当前样式。尺寸以「单位」计，画到图上时乘以画布的单位换成像素：同一支笔在大图、小图上看起来差不多粗。
@@ -152,17 +155,6 @@ struct Style: Equatable, Sendable {
         default: (["细", "中", "粗"], [2, 4, 7])
         }
         return zip(titles, sizes).map(Tier.init)
-    }
-    /// 粗细、字号或大小的可调范围；nil 即这个工具没有尺寸。
-    static func sizes(_ tool: Tool) -> (title: String, range: ClosedRange<CGFloat>)? {
-        switch tool {
-        case .select, .redact, .crop: nil
-        case .highlight: ("粗细", 6...48)
-        case .mosaic: ("笔刷", 10...96)
-        case .text: ("字号", 10...96)
-        case .number: ("大小", 14...80)
-        default: ("粗细", 1...24)
-        }
     }
 }
 /// 各工具上次用的样式。同一次启用期间，几张画布共用。

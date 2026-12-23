@@ -1,7 +1,9 @@
+import AppKit
 import Contracts
+import Look
 import SwiftUI
 
-/// 工具栏能发起的操作，由窗口控制器实现。
+/// 顶栏与浮条能发起的操作，由窗口控制器实现。
 @MainActor protocol EditorCommands: AnyObject {
     func undo()
     func redo()
@@ -10,234 +12,511 @@ import SwiftUI
     func save()
     func handOff(_ action: ActionDescriptor)
     func startLive(_ action: ActionDescriptor)
+    func pickImage()
+    func openClipboard()
     func fit()
     func zoom(to zoom: CGFloat)
     func zoomIn()
     func zoomOut()
+    /// 这条提示要给出的下一步。
+    func remedy(for notice: Canvas.Notice) -> Remedy?
+}
+/// 失败提示上的下一步。
+enum Remedy { case saveAgain, pickImage, pickAnother }
+
+/// 读到的可观察状态一变就再跑一遍，直到 `target` 没了。
+@MainActor private func follow<Target: AnyObject & Sendable>(_ target: Target, _ update: @escaping @MainActor (Target) -> Void) {
+    withObservationTracking { update(target) } onChange: { [weak target] in
+        Task { @MainActor in if let target { follow(target, update) } }
+    }
+}
+private func symbol(_ name: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight))
+}
+@MainActor private func menuItem(_ title: String, symbol: String? = nil, key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, isOn: Bool = false, isEnabled: Bool = true,
+                                 run: @escaping @MainActor () -> Void) -> NSMenuItem {
+    let item = ClosureItem(title, key, run)
+    item.keyEquivalentModifierMask = modifiers
+    item.state = isOn ? .on : .off
+    item.isEnabled = isEnabled
+    if let symbol {
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        if #available(macOS 27, *) { item.preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
+    }
+    return item
+}
+private final class ClosureItem: NSMenuItem {
+    private let run: @MainActor () -> Void
+    init(_ title: String, _ key: String, _ run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(choose), keyEquivalent: key)
+        target = self
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+    @MainActor @objc private func choose() { run() }
 }
 
-/// 首层：常用工具、交接、复制；其余在「更多」里。变窄时先收起交接与撤销，复制和更多始终在（spec 第 2.4 节）。
-struct ToolBar: View {
-    let canvas: Canvas
-    let commands: any EditorCommands
-    static let height: CGFloat = 44
+// MARK: 顶栏
 
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(hasTitles: true, hasOffers: true, hasHistory: true)
-            row(hasTitles: false, hasOffers: true, hasHistory: true)
-            row(hasTitles: false, hasOffers: false, hasHistory: true)
-            row(hasTitles: false, hasOffers: false, hasHistory: false)
+/// 与红绿灯同一行的工具栏。变窄时依次收进「更多」：交接、撤销重做、工具（从末尾往前）；正在用的工具、更多、复制始终在。
+final class TopBar: NSView {
+    static let height: CGFloat = 52
+    private static let gap: CGFloat = 2, margin: CGFloat = 12, beforeCopy: CGFloat = 8
+    private let canvas: Canvas
+    private unowned let commands: any EditorCommands
+    private var tools: [Tool: FloatingBarButton] = [:]
+    private let undo: FloatingBarButton, redo: FloatingBarButton, separator = FloatingBarSeparator(), copy: FloatingBarButton
+    private let more: FloatingBarButton
+    private var offers: [(action: ActionDescriptor, button: FloatingBarButton)] = []
+    private weak var openMenu: NSMenu?
+    /// 这个宽度下收进「更多」的。
+    private var folded: (tools: [Tool], hasHistory: Bool, offers: [ActionDescriptor]) = ([], false, [])
+    /// 全屏时红绿灯不在这一行，空位收掉。
+    var hasLights = true { didSet { needsLayout = true } }
+
+    init(canvas: Canvas, commands: any EditorCommands) {
+        self.canvas = canvas; self.commands = commands
+        undo = FloatingBarButton("撤销", symbol: "arrow.uturn.backward", key: "⌘Z") { [unowned commands] in commands.undo() }
+        redo = FloatingBarButton("重做", symbol: "arrow.uturn.forward", key: "⇧⌘Z") { [unowned commands] in commands.redo() }
+        copy = FloatingBarButton("复制", key: "⌘C") { [unowned commands] in commands.copyImage() }
+        var open: () -> Void = {}
+        more = FloatingBarButton("更多", symbol: "ellipsis") { open() }
+        super.init(frame: .zero)
+        open = { [weak self] in self?.showMenu() }
+        more.cell?.setAccessibilityRole(.menuButton)
+        for tool in Tool.bar + Tool.rest {
+            let button = FloatingBarButton(tool.title, symbol: tool.symbol, key: tool.key.name) { [unowned canvas] in canvas.select(tool) }
+            button.cell?.setAccessibilityHelp(tool.hint)
+            tools[tool] = button
+            addSubview(button)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("标注工具栏")
+        [undo, redo, separator, more, copy].forEach(addSubview)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.toolbar)
+        setAccessibilityLabel("标注工具栏")
+        follow(self) { $0.refresh() }
     }
-    private func row(hasTitles: Bool, hasOffers: Bool, hasHistory: Bool) -> some View {
-        let primary = canvas.offers.filter { $0.placement.tier == .primary }, more = canvas.offers.filter { $0.placement.tier == .more }
-        return HStack(spacing: 4) {
-            ForEach(Tool.primary, id: \.self, content: button)
-            // 正在用的工具若在「更多」里，就摆出来，当前工具始终看得见。
-            if Tool.more.contains(canvas.tool) { button(canvas.tool) }
-            MoreMenu(canvas: canvas, commands: commands, offers: (hasOffers ? [] : primary) + more, hasHistory: !hasHistory)
-            Spacer(minLength: 8)
-            if hasHistory {
-                BarButton("撤销", symbol: "arrow.uturn.backward", help: "撤销（⌘Z）") { commands.undo() }.disabled(!canvas.canUndo)
-                BarButton("重做", symbol: "arrow.uturn.forward", help: "重做（⇧⌘Z）") { commands.redo() }.disabled(!canvas.canRedo)
-                if hasOffers, !primary.isEmpty { Divider().frame(height: 20).padding(.horizontal, 4) }
-            }
-            if hasOffers {
-                ForEach(primary) { action in
-                    BarButton(action.title, symbol: action.symbol, hasTitle: hasTitles, help: action.title) { commands.handOff(action) }.disabled(canvas.delivering != nil)
-                }
-            }
-            Button { commands.copyImage() } label: { Text("复制").padding(.horizontal, 6) }
-                .buttonStyle(.borderedProminent)
-                .help("复制并继续（⌘C）")
-                .padding(.leading, 4)
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private func refresh() {
+        for (tool, button) in tools where button.isOn != (canvas.tool == tool) { button.isOn = canvas.tool == tool }
+        undo.isEnabled = canvas.canUndo
+        redo.isEnabled = canvas.canRedo
+        copy.isEnabled = !canvas.isCropping
+        // 按钮不跟着变宽，免得每复制一次整排都挪一下。
+        let caption = canvas.isCopying ? "复制中" : "复制"
+        if copy.title != caption { copy.attributedTitle = NSAttributedString(string: caption, attributes: copy.attributedTitle.attributes(at: 0, effectiveRange: nil)) }
+        let primary = canvas.offers.filter { $0.placement.tier == .primary }
+        if primary.map(\.id) != offers.map(\.action.id) {
+            offers.forEach { $0.button.removeFromSuperview() }
+            offers = primary.map { action in (action, FloatingBarButton(action.title, symbol: action.symbol) { [unowned commands] in commands.handOff(action) }) }
+            offers.forEach { addSubview($0.button) }
         }
-        .padding(.horizontal, 12)
-        .fixedSize(horizontal: false, vertical: true)
+        for (action, button) in offers {
+            button.isEnabled = canHandOff
+            button.toolTip = canvas.delivering ?? action.title   // 灰着的时候说明在等什么
+        }
+        needsLayout = true
     }
-    private func button(_ tool: Tool) -> some View {
-        BarButton(tool.title, symbol: tool.symbol, isOn: canvas.tool == tool, help: "\(tool.title)（\(tool.key.name)）") { canvas.select(tool) }
+    private var canHandOff: Bool { !canvas.isCropping && canvas.delivering == nil }
+
+    override func layout() {
+        super.layout()
+        let lights = hasLights ? window?.standardWindowButton(.zoomButton) : nil
+        let left = lights.map { convert($0.bounds, from: $0).maxX + 18 } ?? Self.margin
+        // 不在首层的工具选中时临时摆到末尾，当前工具始终看得见。
+        var shown = Tool.bar + Tool.rest.filter { $0 == canvas.tool }, handoffs = offers, hasHistory = true
+        func trailing() -> [NSView] {
+            (hasHistory ? [undo, redo] : []) + (hasHistory && !handoffs.isEmpty ? [separator] : []) + handoffs.map(\.button) + [more]
+        }
+        func width(_ views: [NSView]) -> CGFloat { views.reduce(0) { $0 + $1.intrinsicContentSize.width + Self.gap } }
+        while left + width(shown.map { tools[$0]! }) + width(trailing()) + Self.beforeCopy + copy.intrinsicContentSize.width + Self.margin > bounds.width {
+            if !handoffs.isEmpty { handoffs.removeLast() }
+            else if hasHistory { hasHistory = false }
+            else if let last = shown.lastIndex(where: { $0 != canvas.tool }) { shown.remove(at: last) }
+            else { break }
+        }
+        folded = (Tool.bar.filter { !shown.contains($0) }, !hasHistory, offers.map(\.action).filter { action in !handoffs.contains { $0.action.id == action.id } })
+
+        func place(_ view: NSView, _ x: CGFloat) {
+            let size = view.intrinsicContentSize
+            view.frame = CGRect(x: x, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+        }
+        var x = left
+        for tool in shown { place(tools[tool]!, x); x += tools[tool]!.frame.width + Self.gap }
+        x = bounds.width - Self.margin - copy.intrinsicContentSize.width
+        place(copy, x)
+        x -= Self.beforeCopy
+        for view in trailing().reversed() { x -= view.intrinsicContentSize.width; place(view, x); x -= Self.gap }
+        let visible = shown.map { tools[$0]! } + trailing() + [copy]
+        for view in subviews where view.isHidden != !visible.contains(view) { view.isHidden.toggle() }
+    }
+
+    // MARK: 更多
+    func menu() -> NSMenu {
+        let menu = NSMenu(), canExport = !canvas.isCropping
+        menu.autoenablesItems = false
+        func add(_ items: [NSMenuItem]) {
+            if menu.numberOfItems > 0, !items.isEmpty { menu.addItem(.separator()) }
+            items.forEach(menu.addItem)
+        }
+        func offer(_ action: ActionDescriptor) -> NSMenuItem { menuItem(action.title, symbol: action.symbol, isEnabled: canHandOff) { [commands] in commands.handOff(action) } }
+        add((folded.tools + Tool.rest).map { tool in
+            menuItem(tool.title, symbol: tool.symbol, key: tool.key.name.lowercased(), [], isOn: canvas.tool == tool) { [canvas] in canvas.select(tool) }
+        })
+        if folded.hasHistory {
+            add([menuItem("撤销", symbol: "arrow.uturn.backward", key: "z", isEnabled: canvas.canUndo) { [commands] in commands.undo() },
+                 menuItem("重做", symbol: "arrow.uturn.forward", key: "z", [.command, .shift], isEnabled: canvas.canRedo) { [commands] in commands.redo() }])
+        }
+        add((folded.offers + canvas.offers.filter { $0.placement.tier == .more }).map(offer) + [
+            menuItem("保存…", symbol: "square.and.arrow.down", key: "s", isEnabled: canExport) { [commands] in commands.save() },
+            menuItem("复制并关闭", symbol: "doc.on.doc", key: "\r", isEnabled: canExport) { [commands] in commands.copyAndClose() },
+        ])
+        add([menuItem("选图片…", symbol: "folder", key: "o") { [commands] in commands.pickImage() },
+             menuItem("打开剪贴板图片", symbol: "list.clipboard") { [commands] in commands.openClipboard() }])
+        if !canvas.liveOffers.isEmpty {
+            // 只交出屏幕位置，图上的标注带不过去（XFR-03）。
+            add([.sectionHeader(title: "录制画面不含刚才的标注和遮挡")] + canvas.liveOffers.map { action in
+                menuItem(action.title, symbol: action.symbol, isEnabled: canHandOff) { [commands] in commands.startLive(action) }
+            })
+        }
+        return menu
+    }
+    private func showMenu() {
+        let menu = menu()
+        openMenu = menu
+        more.highlight(true)
+        menu.popUp(positioning: nil, at: CGPoint(x: more.bounds.width + 8 - menu.size.width, y: more.bounds.maxY + 6 + 5), in: more)   // 菜单第一项上面自带 5 点
+        more.highlight(false)
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { openMenu?.cancelTracking() }   // 菜单开着时被关闭
+    }
+
+    // MARK: 当标题栏用
+    // 它盖在真正的标题栏上，拖动与双击要自己接。
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }   // 不在前台的窗口也能直接拖走
+    override func mouseDown(with event: NSEvent) {
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        guard event.clickCount == 2 else { return window.performDrag(with: event) }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {   // 「系统设置 › 桌面与程序坞」里的选择
+        case "Minimize": window.performMiniaturize(nil)
+        case "None": break
+        default: window.performZoom(nil)
+        }
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.topBar.setFill(); bounds.fill()
+        NSColor.separatorColor.setFill(); CGRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+    }
+}
+extension Tool {
+    /// 图标说不清的用法，旁白会念。
+    fileprivate var hint: String? {
+        switch self {
+        case .select: "点一下对象即可选中：拖动移动，拖把手调整大小，双击文字修改，⌫ 删除"
+        case .redact: "遮挡始终盖在最上层，复制和保存后无法还原"
+        case .crop: "拖出范围或拖动边框"
+        default: nil
+        }
     }
 }
 
-private struct MoreMenu: View {
-    let canvas: Canvas
-    let commands: any EditorCommands
-    let offers: [ActionDescriptor], hasHistory: Bool
-    var body: some View {
-        Menu {
-            Section {
-                ForEach(Tool.more, id: \.self) { tool in
-                    Toggle(isOn: Binding { canvas.tool == tool } set: { _ in canvas.select(tool) }) { Label("\(tool.title)（\(tool.key.name)）", systemImage: tool.symbol) }
-                }
+// MARK: 画布与浮条
+
+/// 整块画布，上面浮着样式条、缩放条与结果提示。浮条各占自己那一小块，其余地方都点得到画布。
+final class Stage: NSView {
+    private static let inset: CGFloat = 14
+    private let canvas: Canvas, scroll: CanvasScrollView
+    private weak var commands: (any EditorCommands)?   // 窗口收起之后还可能刷新一次
+    private let shade = Shade(), style = FloatingPlate(elevation: .canvas), styleBar: NSHostingView<StyleBar>, zoom: ZoomBar
+    private var notice: (value: Canvas.Notice, bar: NoticeBar)?
+
+    init(_ scroll: CanvasScrollView, canvas: Canvas, commands: any EditorCommands) {
+        self.canvas = canvas; self.commands = commands; self.scroll = scroll
+        styleBar = NSHostingView(rootView: StyleBar(canvas: canvas)); zoom = ZoomBar(commands)
+        super.init(frame: .zero)
+        wantsLayer = true
+        clipsToBounds = true   // 放大后图像的阴影不画到顶栏上
+        styleBar.safeAreaRegions = []
+        style.addSubview(styleBar)
+        [shade, scroll, style, zoom].forEach(addSubview)
+        style.setAccessibilityElement(true); style.setAccessibilityRole(.group); style.setAccessibilityLabel("样式")
+        for (name, view) in [(NSView.boundsDidChangeNotification, scroll.contentView), (NSView.frameDidChangeNotification, scroll.canvasView)] {
+            NotificationCenter.default.addObserver(self, selector: #selector(imageMoved), name: name, object: view)
+        }
+        follow(self) { $0.refresh() }
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = NSColor.stage.cgColor }
+
+    private func refresh() {
+        let isStyling = canvas.isCropping || canvas.styledTool != .select
+        if style.isHidden == isStyling { giveBackFocus(from: style); style.isHidden = !isStyling }
+        _ = (canvas.cropping, canvas.style.isBrush, canvas.tiers.count)   // 换了内容，条的宽度跟着变
+        // 样式条换内容时，SwiftUI 会撤掉正聚焦的按钮，焦点落到窗口上。先让它换完再看。
+        styleBar.layoutSubtreeIfNeeded()
+        if let window, window.firstResponder === window { window.makeFirstResponder(scroll.canvasView) }
+        zoom.percent = Int((canvas.zoom * 100).rounded())
+        if notice?.value != canvas.notice {
+            if let bar = notice?.bar { giveBackFocus(from: bar); bar.removeFromSuperview() }
+            notice = nil
+            if let value = canvas.notice, let commands {
+                let bar = NoticeBar(value, remedy: commands.remedy(for: value), commands) { [unowned canvas] in canvas.notice = nil }
+                notice = (value, bar)
+                addSubview(bar)
             }
-            if hasHistory {
-                Section {
-                    Button("撤销") { commands.undo() }.disabled(!canvas.canUndo)
-                    Button("重做") { commands.redo() }.disabled(!canvas.canRedo)
-                }
-            }
-            if !offers.isEmpty {
-                Section { ForEach(offers) { action in Button { commands.handOff(action) } label: { Label(action.title, systemImage: action.symbol) } } }
-                    .disabled(canvas.delivering != nil)
-            }
-            if !canvas.liveOffers.isEmpty {
-                // 只交出屏幕位置，图上的标注带不过去（XFR-03）。
-                Section("录制画面不含刚才的遮挡") {
-                    ForEach(canvas.liveOffers) { action in Button { commands.startLive(action) } label: { Label(action.title, systemImage: action.symbol) } }
-                }.disabled(canvas.delivering != nil)
-            }
-            Section {
-                Button("另存为 PNG…（⌘S）") { commands.save() }
-                Button("复制并关闭（⌘↩）") { commands.copyAndClose() }
-            }
-        } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 30, height: 28) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("更多").accessibilityLabel("更多")
+        }
+        needsLayout = true
+    }
+    /// 键盘焦点所在的浮条撤走时还给画布，否则按键没人接。
+    private func giveBackFocus(from bar: NSView) {
+        if let focused = window?.firstResponder as? NSView, focused.isDescendant(of: bar) { window?.makeFirstResponder(scroll.canvasView) }
+    }
+    override func layout() {
+        super.layout()
+        // 三条都按内容现算大小：靠约束的话，内容在布局途中变了要晚一拍才跟上。
+        if styleBar.rootView.isCompact != (bounds.width < 700) { styleBar.rootView.isCompact.toggle() }
+        func centered(_ size: CGSize, _ y: CGFloat) -> CGRect { CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height) }
+        style.frame = centered(CGSize(width: styleBar.fittingSize.width, height: StyleBar.height), bounds.height - Self.inset - StyleBar.height)
+        styleBar.frame = style.bounds
+        let size = zoom.fittingSize
+        zoom.frame = CGRect(x: bounds.width - Self.inset - size.width, y: Self.inset, width: size.width, height: size.height)
+        if let bar = notice?.bar {
+            bar.room = bounds.width - 2 * (Self.inset + size.width + 10)   // 居中的提示左右各让出一条缩放条的位置
+            bar.frame = centered(bar.fittingSize, Self.inset)
+        }
+        scroll.frame = bounds
+        scroll.layoutSubtreeIfNeeded()
+        imageMoved()
+    }
+    /// 垫在图像底下。不放进滚动视图：那里的一切都跟着放大，阴影会越放越粗。
+    @objc private func imageMoved() {
+        let image = convert(scroll.canvasView.bounds, from: scroll.canvasView)
+        if shade.frame != image { shade.frame = image }
+    }
+}
+private final class Shade: NSView {
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.stage.cgColor   // 图像透明处露出的仍是画布的颜色
+        layer?.shadowColor = .black
+        layer?.shadowOpacity = 0.2
+        layer?.shadowRadius = 7
+        layer?.shadowOffset = CGSize(width: 0, height: -2)
+    }
+    override func layout() { super.layout(); layer?.shadowPath = CGPath(rect: bounds, transform: nil) }
+}
+extension NSColor {
+    fileprivate static let stage = pair((233, 233, 231), (21, 21, 23)), topBar = pair((250, 250, 249), (38, 38, 40))
+    private static func pair(_ light: (CGFloat, CGFloat, CGFloat), _ dark: (CGFloat, CGFloat, CGFloat)) -> NSColor {
+        NSColor(name: nil) {
+            let (red, green, blue) = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
+        }
     }
 }
 
-/// 当前工具的样式，或裁剪的确认按钮。
+/// 当前工具或选中对象的样式；裁剪时是尺寸与确认按钮。
 struct StyleBar: View {
     @Bindable var canvas: Canvas
-    static let height: CGFloat = 36
+    /// 窗口窄时收紧间距，最长的马赛克条才放得下。
+    var isCompact = false
+    static let height: CGFloat = 42
+
     var body: some View {
-        HStack(spacing: 12) {
-            if let rect = canvas.cropping { crop(rect) }
-            else if canvas.styledTool == .select { hint("点一下对象即可选中：拖动移动，拖把手调整大小，双击文字修改，⌫ 删除"); Spacer(minLength: 0) }
-            else { style(canvas.styledTool); Spacer(minLength: 0) }
+        HStack(spacing: isCompact ? 7 : 18) {
+            if let rect = canvas.cropping {
+                let size = "\(Int(rect.integral.width)) × \(Int(rect.integral.height))"
+                Text(verbatim: size).font(.system(size: 13)).monospacedDigit().accessibilityLabel("\(size) 像素")
+                Rule()
+                HStack(spacing: 6) {
+                    PlateButton(name: "取消", isPrimary: false, key: "Esc") { [unowned canvas] in canvas.cancelCrop() }
+                    PlateButton(name: "裁剪", title: "裁剪 ⏎", key: "⏎") { [unowned canvas] in canvas.applyCrop() }
+                }.padding(.trailing, -8)
+            } else if canvas.styledTool == .mosaic { mosaic } else {
+                HStack(spacing: 9) { ForEach(Ink.allCases, id: \.self, content: swatch) }
+                    .accessibilityElement(children: .contain).accessibilityLabel("颜色")
+                if !canvas.tiers.isEmpty { Rule(); tiers }
+            }
         }
         .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .controlSize(.small)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("样式")
+        .frame(height: Self.height)
+        .fixedSize()
     }
-    private func hint(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(.secondary).lineLimit(1).help(text) }
-
-    @ViewBuilder private func crop(_ rect: CGRect) -> some View {
-        Text(verbatim: "\(Int(rect.integral.width)) × \(Int(rect.integral.height)) 像素").font(.callout).monospacedDigit()
-        hint("拖出范围或拖动边框")
-        Spacer(minLength: 0)
-        Button("还原整张图") { canvas.previewCrop(canvas.full) }.disabled(rect == canvas.full)
-        Button("取消") { canvas.cancelCrop() }
-        Button("裁剪") { canvas.applyCrop() }.buttonStyle(.borderedProminent)
-    }
-    @ViewBuilder private func style(_ tool: Tool) -> some View {
-        if canvas.isStylingMark, tool != canvas.tool { Text(tool.title).font(.callout).fontWeight(.medium) }
-        if tool == .mosaic {
-            if canvas.tool == .mosaic {
-                Picker("方式", selection: $canvas.style.isBrush) { Text("框选").tag(false); Text("涂抹").tag(true) }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-            slider("格子", $canvas.style.block, Style.blocks)
-            if canvas.style.isBrush || canvas.selected.map({ if case .mosaicBrush = $0.shape { true } else { false } }) == true { size(tool) }
-            hint("马赛克只弱化细节，敏感内容请用实色遮挡")
-        } else {
-            HStack(spacing: 5) { ForEach(Ink.allCases, id: \.self, content: swatch) }
-                .accessibilityElement(children: .contain).accessibilityLabel("颜色")
-            size(tool)
-            if tool == .redact { hint("遮挡始终盖在最上层，复制和保存后无法还原") }
+    @ViewBuilder private var mosaic: some View {
+        if canvas.tool == .mosaic {
+            Picker("方式", selection: $canvas.style.isBrush) { Text("框选").tag(false); Text("涂抹").tag(true) }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Rule()
         }
-    }
-    @ViewBuilder private func size(_ tool: Tool) -> some View {
-        if let (title, range) = Style.sizes(tool) { slider(title, $canvas.style.size, range) }
-    }
-    private func slider(_ title: String, _ value: Binding<CGFloat>, _ range: ClosedRange<CGFloat>) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(.callout).foregroundStyle(.secondary)
+        HStack(spacing: isCompact ? 5 : 10) {
+            Image(systemName: Tool.mosaic.symbol).font(.system(size: 10)).accessibilityHidden(true)
             // 拖动滑块从按下到松开只算一次撤销。
-            Slider(value: Binding { min(max(value.wrappedValue, range.lowerBound), range.upperBound) } set: { value.wrappedValue = $0 }, in: range) { isEditing in
+            Slider(value: Binding { min(max(canvas.style.block, Style.blocks.lowerBound), Style.blocks.upperBound) } set: { canvas.style.block = $0 }, in: Style.blocks) { isEditing in
                 if isEditing { canvas.beginGroup() } else if canvas.typing == nil { canvas.endGroup() }
             }
-            .frame(width: 110).accessibilityLabel(title)
+            .frame(width: 110).accessibilityLabel("块大小").help("块大小")
+            Image(systemName: Tool.mosaic.symbol).font(.system(size: 15)).accessibilityHidden(true)
         }
+        Rule()
+        if !canvas.tiers.isEmpty { tiers; Rule() }
+        HStack(spacing: isCompact ? 5 : 10) {
+            Text("可能被还原").font(.system(size: 12)).foregroundStyle(.secondary)
+            PlateButton(name: "改用遮挡", isPrimary: false) { [unowned canvas] in canvas.switchToRedaction() }
+        }.padding(.trailing, -6)
     }
     private func swatch(_ ink: Ink) -> some View {
         let isOn = canvas.style.ink == ink
         return Button { canvas.style.ink = ink } label: {
             Circle().fill(Color(cgColor: ink.cgColor))
-                .overlay { Circle().strokeBorder(.primary.opacity(0.25), lineWidth: 1) }
-                .frame(width: 16, height: 16)
-                .padding(3)
-                .overlay { if isOn { Circle().strokeBorder(Color.accentColor, lineWidth: 2) } }
-                .overlay { if isOn { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(ink.isLight ? .black : .white) } }
+                .overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }
+                .frame(width: 22, height: 22)
+                .overlay { if isOn { Circle().inset(by: -4).strokeBorder(Color.accentColor, lineWidth: 2) } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .help(ink.title).accessibilityLabel(ink.title).accessibilityAddTraits(isOn ? .isSelected : [])
     }
-}
-
-/// 结果与错误说明，以及缩放。
-struct StatusBar: View {
-    let canvas: Canvas
-    let commands: any EditorCommands
-    static let height: CGFloat = 28
-    var body: some View {
-        HStack(spacing: 8) {
-            if let busy = canvas.busy {
-                ProgressView().controlSize(.mini)
-                Text(busy).lineLimit(1)
+    private var tiers: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(canvas.tiers.enumerated()), id: \.offset) { index, tier in
+                Button { canvas.tier = index } label: { glyph(index) }
+                    .buttonStyle(TierStyle(isOn: canvas.tier == index))
+                    .help(tier.title).accessibilityLabel(tier.title).accessibilityAddTraits(canvas.tier == index ? .isSelected : [])
             }
-            // 交接可能要等很久，期间复制的结果照样要看得到。
-            if let notice = canvas.notice {
-                Image(systemName: notice.isFailure ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(notice.isFailure ? .orange : .green).accessibilityLabel(notice.isFailure ? "没有完成" : "已完成")
-                Text(notice.text).lineLimit(1).truncationMode(.tail).help(notice.text)
-            } else if canvas.busy == nil {
-                let area = canvas.document.crop ?? canvas.full
-                Text(verbatim: "\(Int(area.width)) × \(Int(area.height)) 像素").monospacedDigit().foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            BarButton("缩小", symbol: "minus.magnifyingglass", help: "缩小（⌘-）", isSmall: true) { commands.zoomOut() }
-            Menu {
-                Button("适合窗口（⌘9）") { commands.fit() }
-                Button("实际大小（⌘0）") { commands.zoom(to: 1) }
-                Divider()
-                ForEach([0.25, 0.5, 2, 4], id: \.self) { zoom in Button("\(Int(zoom * 100))%") { commands.zoom(to: zoom) } }
-            } label: { Text("\(Int((canvas.zoom * 100).rounded()))%").monospacedDigit() }
-                .menuStyle(.borderlessButton).fixedSize().help("缩放").accessibilityLabel("缩放 \(Int((canvas.zoom * 100).rounded()))%")
-            BarButton("放大", symbol: "plus.magnifyingglass", help: "放大（⌘+）", isSmall: true) { commands.zoomIn() }
         }
-        .font(.callout)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain).accessibilityLabel("大小")
     }
-}
-
-private struct BarButton: View {
-    let title: String, symbol: String, isOn: Bool, hasTitle: Bool, help: String, isSmall: Bool, action: () -> Void
-    init(_ title: String, symbol: String, isOn: Bool = false, hasTitle: Bool = false, help: String, isSmall: Bool = false, action: @escaping () -> Void) {
-        self.title = title; self.symbol = symbol; self.isOn = isOn; self.hasTitle = hasTitle; self.help = help; self.isSmall = isSmall; self.action = action
-    }
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: isSmall ? 12 : 14)).frame(minWidth: 18)
-                if hasTitle { Text(title).font(.callout) }
-            }
-            .padding(.horizontal, isSmall ? 2 : 6)
-            .frame(height: isSmall ? 20 : 28)
+    @ViewBuilder private func glyph(_ index: Int) -> some View {
+        switch canvas.styledTool {
+        case .text: Text(verbatim: "A").font(.system(size: [11, 15, 20][index], weight: .semibold))
+        case .number, .mosaic: Circle().frame(width: [7, 11, 16][index], height: [7, 11, 16][index])
+        default: RoundedRectangle(cornerRadius: 3).frame(width: 16, height: [2, 4, 7][index])
         }
-        .buttonStyle(BarButtonStyle(isOn: isOn))
-        .help(help).accessibilityLabel(title).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
-private struct BarButtonStyle: ButtonStyle {
+private struct Rule: View {
+    var body: some View { Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 20) }
+}
+private struct TierStyle: ButtonStyle {
     let isOn: Bool
-    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .opacity(isEnabled ? 1 : 0.35)
-            .background(isOn ? Color.accentColor : configuration.isPressed ? Color.primary.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .overlay { if isFocused { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-2) } }
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .frame(width: 30, height: 28)
+            .background(.primary.opacity(isOn ? 0.13 : configuration.isPressed ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
+            .overlay { if isFocused { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-2) } }
+            .contentShape(Rectangle())
+    }
+}
+/// 与结果提示上的同一种按钮。
+private struct PlateButton: NSViewRepresentable {
+    let name: String
+    var title: String?, isPrimary = true, key: String?
+    let run: () -> Void
+    func makeNSView(context: Context) -> FloatingBarButton { FloatingBarButton(name, title: title, isPrimary: isPrimary, height: 28, key: key, run: run) }
+    func updateNSView(_ view: FloatingBarButton, context: Context) {}
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FloatingBarButton, context: Context) -> CGSize? { nsView.intrinsicContentSize }
+}
+
+/// 右下角：缩小、百分比、放大。
+final class ZoomBar: FloatingPlate {
+    private final class Button: FloatingBarButton {
+        private let width: CGFloat
+        init(_ name: String, symbol: String = "", key: String? = nil, width: CGFloat = 30, run: @escaping () -> Void) {
+            self.width = width
+            super.init(name, symbol: symbol, key: key, run: run)
+            image = image?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+        }
+        override var intrinsicContentSize: NSSize { NSSize(width: width, height: 32) }
+    }
+    private unowned let commands: any EditorCommands
+    private let level: Button
+    private weak var openMenu: NSMenu?
+    var percent = 0 { didSet { if percent != oldValue { showPercent() } } }
+
+    init(_ commands: any EditorCommands) {
+        self.commands = commands
+        var open: () -> Void = {}
+        level = Button("缩放", width: 40) { open() }
+        super.init(radius: 9, elevation: .canvas)
+        open = { [weak self] in self?.showMenu() }
+        level.imagePosition = .noImage
+        level.cell?.setAccessibilityRole(.menuButton)
+        showPercent()
+        let row = NSStackView(views: [Button("缩小", symbol: "minus", key: "⌘-") { [unowned commands] in commands.zoomOut() }, level,
+                                      Button("放大", symbol: "plus", key: "⌘+") { [unowned commands] in commands.zoomIn() }])
+        row.spacing = 0
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor), row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor)])
+    }
+    private func showPercent() {
+        level.attributedTitle = NSAttributedString(string: "\(percent)%", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor])
+        level.cell?.setAccessibilityLabel("缩放 \(percent)%")
+    }
+    func menu() -> NSMenu {
+        let menu = NSMenu()
+        menu.items = [menuItem("适合窗口", key: "9") { [commands] in commands.fit() }, menuItem("实际大小", key: "0") { [commands] in commands.zoom(to: 1) }, .separator()]
+            + [25, 50, 200, 400].map { percent in menuItem("\(percent)%") { [commands] in commands.zoom(to: CGFloat(percent) / 100) } }
+        return menu
+    }
+    private func showMenu() {
+        let menu = menu()
+        openMenu = menu
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: -menu.size.height - 6), in: level)
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { openMenu?.cancelTracking() }
+    }
+}
+
+/// 画布底部居中的结果提示。长原因最多折两行，悬停看全文。
+final class NoticeBar: FloatingPlate {
+    private let text: NSTextField, row = NSStackView()
+    private var fixed: CGFloat = 0
+    /// 整条最多多宽。
+    var room: CGFloat = 0 { didSet { if room != oldValue { text.preferredMaxLayoutWidth = max(80, room - fixed) } } }
+
+    init(_ notice: Canvas.Notice, remedy: Remedy?, _ commands: any EditorCommands, dismiss: @escaping () -> Void) {
+        text = NSTextField(wrappingLabelWithString: notice.text)
+        let isPicking = remedy == .pickImage || remedy == .pickAnother
+        super.init(radius: isPicking ? 12 : notice.isFailure ? 10 : 7, elevation: .canvas)
+        text.font = .systemFont(ofSize: 13)
+        text.isSelectable = false   // 否则 Tab 会停在这行字上
+        text.maximumNumberOfLines = 2
+        text.cell?.truncatesLastVisibleLine = true
+        text.toolTip = notice.text
+        let icon = NSImageView(image: (notice.isFailure ? symbol("exclamationmark.triangle", 14, .medium) : symbol("checkmark", 12, .semibold)) ?? NSImage())
+        icon.contentTintColor = !notice.isFailure ? .success : remedy == .pickImage ? .warning : .failure
+        icon.setAccessibilityElement(false)
+        var buttons: [NSView] = switch remedy {
+        case .saveAgain: [FloatingBarButton("换个位置…", isPrimary: false, height: 28) { [unowned commands] in commands.save() }, FloatingBarButton("重试", isPrimary: false, height: 28) { [unowned commands] in commands.save() }]
+        case .pickImage: [FloatingBarButton("选图片…", height: 28) { [unowned commands] in commands.pickImage() }]
+        case .pickAnother: [FloatingBarButton("换一张…", height: 28) { [unowned commands] in commands.pickImage() }]
+        case nil: []
+        }
+        if isPicking { buttons.append(FloatingBarButton("收起", symbol: "xmark", run: dismiss)) }
+        let gap: CGFloat = isPicking ? 2 : 10, beforeText: CGFloat = notice.isFailure ? 10 : 6, side: (CGFloat, CGFloat) = isPicking ? (14, 6) : (notice.isFailure ? 12 : 10, buttons.isEmpty ? 10 : 6)
+        row.setViews([icon, text] + buttons, in: .leading)
+        row.spacing = gap
+        row.setCustomSpacing(beforeText, after: icon)
+        if isPicking { row.setCustomSpacing(12, after: text) }
+        row.alignment = .centerY
+        row.edgeInsets = NSEdgeInsets(top: 5, left: side.0, bottom: 5, right: side.1)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        fixed = side.0 + side.1 + icon.fittingSize.width + beforeText + buttons.reduce(0) { $0 + $1.intrinsicContentSize.width + gap } + (isPicking ? 10 : 0)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor), row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            heightAnchor.constraint(greaterThanOrEqualToConstant: isPicking ? FloatingBar.height : notice.isFailure ? 40 : 32),
+        ])
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(notice.text)
     }
 }

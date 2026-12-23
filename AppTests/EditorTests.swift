@@ -77,7 +77,7 @@ import UniformTypeIdentifiers
         let editor = try await open(), original = try Data(contentsOf: folder.appending(path: "旧截图.png"))
         redact(editor); #expect(editor.canvas.document.marks.map(\.title) == ["遮挡"])
         press(8, "c", .command, in: editor.window)
-        #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
+        #expect(await eventually { editor.canvas.notice?.text == "已复制" })
         let types = Set((board.types ?? []) + (board.pasteboardItems ?? []).flatMap(\.types))
         #expect(types.contains(.png) && board.pasteboardItems?.count == 1)
         for type in types { try check(#require(board.data(forType: type)), type.rawValue) }
@@ -123,7 +123,7 @@ import UniformTypeIdentifiers
         press(6, "Z", [.command, .shift], in: window); #expect(input.string == "看这里")
         input.setSelectedRange(NSRange(location: 3, length: 0))                                // 没选中文字：⌘C 复制整张图
         press(8, "c", .command, in: window)
-        #expect(await eventually { editor.canvas.notice?.text == "已复制，可以继续编辑" })
+        #expect(await eventually { editor.canvas.notice?.text == "已复制" })
         #expect(board.data(forType: .png) != nil && editor.canvas.document.marks.count == 2)
         try await finish()
     }
@@ -136,8 +136,18 @@ import UniformTypeIdentifiers
         #expect(await eventually { window.attachedSheet == nil })
         #expect(await eventually { if window.attachedSheet == nil { press(13, "w", .command, in: window) }; return window.attachedSheet != nil })
         #expect(!editor.isClosed && desk.given.isEmpty)
-        try await click("不保存", in: "关闭前要保存")
+        try await click("不保存", in: "保存这张图的修改？")
         #expect(await eventually { editor.isClosed && desk.given == [desk.a] })
+        try await finish()
+    }
+    /// 真实的打开面板：贴在窗口上，停用时跟着收起，不留下等它的任务。
+    @Test func 选图片的面板开着时停用_面板收起账上归零() async throws {
+        let editor = try await open()
+        press(31, "o", .command, in: editor.window)
+        try #require(await eventually { editor.window.attachedSheet is NSOpenPanel })
+        #expect((editor.window.attachedSheet as? NSOpenPanel)?.allowedContentTypes.contains(.image) == false)   // 不然 SVG 也选得中
+        try await app.runtime.disable(["capture.editor"])
+        #expect(editor.isClosed && !NSApp.windows.contains { $0 is NSOpenPanel && $0.isVisible })
         try await finish()
     }
     @Test func 退出时逐项询问_取消则留下继续编辑() async throws {
