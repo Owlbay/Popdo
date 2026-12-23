@@ -41,7 +41,7 @@ import Testing
             for used in used where used != module {
                 guard let target = Self.modules[used] else { continue }   // 系统框架
                 let allowed = if path.hasPrefix("Core/") { target.hasPrefix("Core/") && module != "Contracts" }
-                    else if path.hasPrefix("Services/") { used == "Contracts" || target.hasPrefix("Services/") }
+                    else if path.hasPrefix("Services/") { used == "Contracts" || used == "Look" || target.hasPrefix("Services/") }
                     else if path.hasPrefix("Shared/") { used == "Contracts" || target.hasPrefix("Services/") || target.hasPrefix("Shared/") }
                     // 组件：契约、同插件的 Common，以及在 Package.swift 里为它声明过的服务。原始帧只给选区服务。
                     else if used == "Contracts" { true }
@@ -51,6 +51,13 @@ import Testing
                 #expect(allowed, "\(path) 不得导入 \(used)")
             }
         }
+    }
+
+    /// 选区服务也用它，它一旦依赖别的目标就可能绕成环。
+    @Test func 外观目标不依赖本仓库() {
+        let files = Self.swiftFiles(in: Self.sources.appending(path: "Shared/Look"))
+        #expect(!files.isEmpty)
+        for file in files { #expect(Self.imports(of: file.text).isDisjoint(with: Self.modules.keys), "\(file.name)：Look 只用系统框架") }
     }
 
     /// 在主线程任务里开嵌套模态循环，所有 `@MainActor` 任务都会停住：停用、宽限计时、保存写回全部不动。

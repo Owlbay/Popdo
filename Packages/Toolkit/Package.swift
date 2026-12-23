@@ -8,7 +8,7 @@ func core(_ name: String, _ deps: [Target.Dependency] = ["Contracts"]) -> Target
 func service(_ name: String, _ deps: [Target.Dependency] = []) -> Target {
     .target(name: name, dependencies: ["Contracts"] + deps, path: "Sources/Services/\(name)")
 }
-/// 组件只准依赖契约、所需服务和本插件公共部分，不得出现别的组件。services 就是它可以导入的全部服务，由 DependencyTests 核对。
+/// 组件只准依赖契约、所需服务、共享外观和本插件公共部分，不得出现别的组件。services 就是它可以导入的全部服务与共享目标，由 DependencyTests 核对。
 func component(_ name: String, path: String, services: [Target.Dependency] = []) -> Target {
     .target(name: name, dependencies: ["Contracts"] + services, path: "Sources/Plugins/\(path)")
 }
@@ -24,6 +24,7 @@ let package = Package(
         .library(name: "Toolkit", targets: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
+            "Look",
             "Hotkeys",
             "CaptureShot",
             "CaptureEditor",
@@ -35,12 +36,14 @@ let package = Package(
         core("CapabilityAccess"),
         core("CommandRouting", ["Contracts", "CapabilityAccess"]),
         core("PluginRuntime", ["Contracts", "CapabilityAccess"]),
+        // 共享外观。只用系统框架，不依赖契约，所以不走上面几个写法。
+        .target(name: "Look", path: "Sources/Shared/Look"),
         service("StillCapture"),
-        service("Selection", ["StillCapture"]),
+        service("Selection", ["StillCapture", "Look"]),
         core("Hotkeys"),
-        component("CaptureShot", path: "Capture/Shot", services: ["Selection"]),
-        component("CaptureEditor", path: "Capture/Editor"),
-        component("CapturePin", path: "Capture/Pin"),
+        component("CaptureShot", path: "Capture/Shot", services: ["Selection", "Look"]),
+        component("CaptureEditor", path: "Capture/Editor", services: ["Look"]),
+        component("CapturePin", path: "Capture/Pin", services: ["Look"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
@@ -50,6 +53,7 @@ let package = Package(
         tests("ContractsTests", []),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
         tests("PluginRuntimeTests", ["PluginRuntime"]),
+        tests("LookTests", ["Look"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
         tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
