@@ -1,0 +1,110 @@
+import Contracts
+import Observation
+
+/// 侧栏里的一行。
+struct SidebarRow: Identifiable {
+    enum ID: Hashable { case page(String), hit(page: String, mark: AnyHashable) }
+    let id: ID, title: String, entry: SidebarEntry
+}
+
+/// 侧栏的状态：停在哪一页、查找词、筛选。页面由外面给，每次现取，取的时候读到的状态一变侧栏就跟着变。
+@MainActor @Observable final class SidebarModel {
+    enum Filter: String, CaseIterable {
+        case all = "全部", enabled = "已开启", running = "运行中", attention = "需要处理"
+        func matches(_ entry: SidebarEntry) -> Bool {
+            switch self { case .all: true; case .enabled: !entry.isDimmed; case .running: entry.isRunning; case .attention: entry.needsAttention }
+        }
+    }
+
+    var query = "" { didSet { dropMissingHit() } }
+    var filter = Filter.all { didSet { dropMissingHit() } }
+    /// 窗口关掉后只是藏起来，页面要自己拆掉：否则它会一直跟着状态变化刷新、读占用（A30）。
+    private(set) var isPresented = false
+    /// 变大一次，查找框就取得焦点。
+    private(set) var findRequests = 0
+    /// 同上，列表取得焦点。
+    private(set) var listRequests = 0
+    private var page: String?
+    /// 在查找结果里选中的组件或动作。
+    private var hit: AnyHashable?
+    /// 这次开窗后看过的页：不再常驻了也留到关窗，免得正看着的「功能」总页在恢复正常的那一刻消失。
+    private var visited: Set<String> = []
+    @ObservationIgnored private let source: () -> [SidebarEntry]
+
+    init(entries: @escaping () -> [SidebarEntry]) { source = entries }
+
+    /// 上段在前，下段在后，各段内按给的次序。
+    var entries: [SidebarEntry] {
+        let shown = source().filter { $0.isListed || visited.contains($0.id) }
+        return shown.filter { $0.section == .general } + shown.filter { $0.section == .feature }
+    }
+    /// 正显示的页。它可以不在侧栏里，例如筛选把它藏起来了。
+    var current: SidebarEntry? { let all = entries; return all.first { $0.id == page } ?? all.first }
+    var isSearching: Bool { query.contains { !$0.isWhitespace } }
+
+    /// 侧栏现在列出的行。查找时每一页下面接着它命中的组件、再是命中的动作。
+    var rows: [SidebarRow] {
+        entries.filter { filter == .all || $0.section == .feature && filter.matches($0) }.flatMap { entry -> [SidebarRow] in
+            let row = SidebarRow(id: .page(entry.id), title: entry.title, entry: entry)
+            guard isSearching else { return [row] }
+            let hits = hits(in: entry)
+            return hits.isEmpty && !matches([entry.title]) ? [] : [row] + hits
+        }
+    }
+    private func hits(in entry: SidebarEntry) -> [SidebarRow] {
+        func row(_ title: String, _ mark: AnyHashable) -> SidebarRow { SidebarRow(id: .hit(page: entry.id, mark: mark), title: title, entry: entry) }
+        // 组件没有自己的别名：旧叫法只记在动作上，命中时组件也要能找到。
+        return entry.components.filter { matches([$0.title] + $0.aliases + $0.actions.flatMap(\.aliases)) }.map { row($0.title, $0.mark) }
+            + entry.components.flatMap(\.actions).filter { matches([$0.title] + $0.aliases) }.map { row($0.title, $0.mark) }
+    }
+    private func matches(_ names: [String]) -> Bool {
+        !CommandSearch.rank([ActionDescriptor(id: "", title: names[0], aliases: Array(names.dropFirst()))], query: query).isEmpty
+    }
+
+    /// 筛选项旁边的数，按功能计。
+    func count(_ filter: Filter) -> Int { entries.count { $0.section == .feature && filter.matches($0) } }
+
+    var selection: SidebarRow.ID? {
+        guard let current else { return nil }
+        let id = hit.map { .hit(page: current.id, mark: $0) } ?? SidebarRow.ID.page(current.id)
+        return rows.contains { $0.id == id } ? id : nil
+    }
+    func select(_ id: SidebarRow.ID) {
+        switch id {
+        case .page(let page): go(to: page); hit = nil
+        case .hit(let page, let mark): go(to: page); hit = mark
+        }
+    }
+    private func go(to page: String) {
+        self.page = page
+        if isPresented { visited.insert(page) }
+    }
+    /// 要在当前页里标出的那一块。只因组件或动作命中才列出来的页，选中页本身时标第一个命中的（画板 BaseFilterFind）。
+    var mark: AnyHashable? {
+        guard isSearching, let current else { return nil }
+        if let hit { return hit }
+        guard case .hit(_, let first)? = hits(in: current).first?.id, !matches([current.title]) else { return nil }
+        return first
+    }
+    private func dropMissingHit() { if hit != nil, selection == nil { hit = nil } }
+
+    func find() { findRequests += 1 }
+    func focusList() { listRequests += 1 }
+    /// Esc：先清查找词，再清筛选。
+    /// - Returns: 没有可清的就是 false。
+    func clearStep() -> Bool {
+        if !query.isEmpty { query = "" } else if filter != .all { filter = .all } else { return false }
+        return true
+    }
+    func clear() { query = ""; filter = .all }
+
+    /// - Parameter page: nil 保持上次停留的页。
+    func open(_ page: String?) {
+        isPresented = true
+        if let current { go(to: current.id) }   // 没选过页时停在第一页；记下来，开着的时候前面多出一页也不会跳走
+        guard let page, source().contains(where: { $0.id == page }) else { return }
+        clear()   // 免得要去的那一页被筛掉，侧栏里看不见
+        select(.page(page))
+    }
+    func close() { isPresented = false; visited = []; clear() }
+}
