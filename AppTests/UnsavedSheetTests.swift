@@ -326,8 +326,9 @@ import Testing
 
     /// 系统的保存面板关掉后，键盘要回到这扇窗，否则接着按 Esc、回车都没有反应。
     @Test func 真实的保存面板收起后键盘回到窗里() async throws {
+        let focus = desk.focus   // 正式应用里两处用同一个；各用各的，面板一收就把前台还掉了
         let item = UnsavedItem(id: ContentSource().current, title: "稿") { () async throws(ActionError) in
-            if await Prompt.show(NSSavePanel()) == nil { throw .cancelled }
+            if await Prompt.show(NSSavePanel(), focus: focus) == nil { throw .cancelled }
         }
         let asking = Task { await UnsavedSheet.ask([("capture.pin", item)], for: .quitting, in: catalog, focus: desk.focus) { _ in [item] } }
         try #require(await opened())
@@ -336,9 +337,11 @@ import Testing
         #expect(await eventually { panel()?.isKeyWindow == true })
         panel()?.cancel(nil)
         #expect(await eventually { panel() == nil && UnsavedProbe.window?.isKeyWindow == true && UnsavedProbe.isEnabled("取消") == true })
+        #expect(desk.given.isEmpty)   // 窗还开着，不还给原应用
         try await settle()
         press(53, "\u{1b}", in: try #require(UnsavedProbe.window))
         #expect(await result(asking) == nil)
+        #expect(desk.given.count == 1)
     }
 
     @Test func 任务取消时收起并停下保存() async throws {
