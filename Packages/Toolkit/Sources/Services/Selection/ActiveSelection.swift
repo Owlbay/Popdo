@@ -10,9 +10,12 @@ import StillCapture
     fileprivate var candidates: [WindowCandidate]
     let panel: OverlayPanel
     var view: OverlayView { panel.overlay }
+    /// 系统设置里写的显示器名。
+    let name: String?
     init(screen: SelectionScreen, frame: HeldFrame, candidates: [WindowCandidate]) {
         self.screen = screen; self.frame = frame; self.candidates = candidates
         panel = OverlayPanel(screen: screen, picture: frame.image)
+        name = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == screen.display.id }?.localizedName
     }
 }
 
@@ -28,21 +31,19 @@ import StillCapture
         case click
     }
     enum Hint: Equatable {
-        case region, regions, window, noWindow, display, displays, keys, edge, windowClosed, otherDisplay
-        var text: String {
+        case region, window, noWindow, keys, edge, oneScreen, windowClosed
+        var text: Words {
             switch self {
-            case .region: "拖动选择区域，或按空格从中央开始 · Esc 取消"
-            case .regions: "拖动选择区域，或按空格从中央开始 · Tab 换屏幕 · Esc 取消"
-            case .window: "点选窗口，或用方向键切换、空格选定 · Esc 取消"
-            case .noWindow: "这里没有可选的窗口 · Esc 取消"
-            case .display: "回车确认 · Esc 取消"
-            case .displays: "点选屏幕，或用方向键切换 · 回车确认 · Esc 取消"
-            case .keys: "方向键移动 · ⌥ 方向键调整大小 · 加 ⇧ 每次 10 像素"
-            case .edge: "已到屏幕边缘，一次只能选一块屏幕"
-            case .windowClosed: "窗口已关闭，请重新选择"
-            case .otherDisplay: "选区已定在另一块屏幕，要换屏请按 Esc 后重新截图"
+            case .region: Words(main: "拖动框选", detail: "Esc 取消")
+            case .window: Words(main: "点按窗口", detail: "Esc 取消")
+            case .noWindow: Words(main: "没有可截的窗口", detail: "Esc 取消")
+            case .keys: Words(main: "方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素")
+            case .edge: Words(main: "已到屏幕边缘")
+            case .oneScreen: Words(main: "一次只能选一块屏幕")
+            case .windowClosed: Words(main: "窗口已关闭", detail: "点按窗口重选")
             }
         }
+        var isEdge: Bool { self == .edge || self == .oneScreen }
     }
 
     let changes = ChangeSignal()
@@ -86,13 +87,14 @@ import StillCapture
         watch = events.observe { [weak self] in self?.handle($0) }
 
         switch options.mode {
-        case .region: loupe = spot.point; hint = (stage, stages.count > 1 ? .regions : .region)
+        case .region: loupe = spot.point; hint = (stage, .region)
         case .window: hint = (stage, stages.contains { !$0.candidates.isEmpty } ? .window : .noWindow); hover()
-        case .display: choice = .display; active = stage; hint = (stage, stages.count > 1 ? .displays : .display)
+        case .display: choice = .display; active = stage
         }
         render()
         show()
         announceHint()
+        if options.mode == .display { announce(stages.count > 1 ? "方向键换屏，回车确认，Esc 取消" : "回车确认，Esc 取消") }   // 屏幕上不写
     }
 
     // MARK: SelectionSession
@@ -290,7 +292,7 @@ import StillCapture
         isKeyboardHover = true
         spot.stage = all[index].stage
         let size = all[index].window.frame.size, app = NSRunningApplication(processIdentifier: all[index].window.window.processID)?.localizedName
-        announce([app, Self.text(size), "第 \(index + 1) 扇，共 \(all.count) 扇"].compactMap(\.self).joined(separator: "，"))
+        announce([app, Self.spoken(size), "第 \(index + 1) 扇，共 \(all.count) 扇"].compactMap(\.self).joined(separator: "，"))
     }
 
     // MARK: 输入
@@ -327,7 +329,7 @@ import StillCapture
             guard let hovered else { return NSSound.beep() }
             if pick(hovered.window, on: hovered.stage) { drag = .click }
         case .region:
-            guard stage.frame != nil else { return set(.otherDisplay, on: stage) }
+            guard stage.frame != nil else { return set(.oneScreen, on: stage) }
             if case .region(let rect)? = choice, let grip = Geometry.grip(at: point, on: rect, reach: stage.view.pixels(OverlayView.reach)) {
                 drag = .adjust(grip, rect, from: point)
             } else { drag = .new(from: point, now: nil) }
@@ -350,14 +352,14 @@ import StillCapture
             choice = .region(moved.rect)
             isStopped = moved.isStopped
         }
-        if isStopped { set(.edge, on: stage) } else { hint = nil }
+        if isStopped { set(edge, on: stage) } else { hint = nil }
         loupe = CGPoint(x: min(max(point.x, 0), limit.maxX - 1), y: min(max(point.y, 0), limit.maxY - 1))
     }
     private func release(on stage: Stage) {
         guard let drag else { return }
         self.drag = nil
         loupe = nil
-        if hint?.hint == .edge { hint = nil }
+        if hint?.hint.isEdge == true { hint = nil }
         if case .new(_, let now) = drag {
             guard let now else { return }
             settle(now.rect, on: stage)
@@ -393,12 +395,12 @@ import StillCapture
         enter(stage)
         spot = (stage, CGPoint(x: stage.screen.limit.midX, y: stage.screen.limit.midY))
         loupe = nil
-        announce("第 \(next + 1) 块屏幕，共 \(stages.count) 块，\(Self.text(stage.screen.limit.size))")
+        announce("第 \(next + 1) 块屏幕，共 \(stages.count) 块，\(Self.spoken(stage.screen.limit.size))")
     }
     /// 键盘焦点与提示一起移过去，空格会在哪块屏新建选区因此看得见。
     private func enter(_ stage: Stage) {
         if asides.isEmpty { stage.panel.makeKey() }
-        hint = (stage, .regions)
+        hint = (stage, .region)
     }
     private func arrow(_ dx: Int, _ dy: Int, resizes: Bool, by step: CGFloat) {
         switch options.mode {
@@ -409,7 +411,7 @@ import StillCapture
             choice = .region(moved.rect)
             // 放大镜跟着正在动的那个角，不用鼠标也能对准像素。
             loupe = resizes ? CGPoint(x: moved.rect.maxX - 1, y: moved.rect.maxY - 1) : moved.rect.origin
-            if moved.isStopped { set(.edge, on: active) } else if hint?.hint == .edge { hint = nil }
+            if moved.isStopped { set(edge, on: active) } else if hint?.hint.isEdge == true { hint = nil }
             active.view.announceValue()
         case .window: stepWindow(dx + dy)
         case .display:
@@ -431,7 +433,6 @@ import StillCapture
         isConfirmed = false   // 先前的确认是对旧目标说的
         active = new == nil ? nil : stage
         if new != nil { hovered = nil; dropNotice() }
-        if new == .display { hint = hint.map { (stage, $0.hint) } }
         if new != nil, asides.isEmpty { stage.panel.makeKey() }
         if isNotable { changes.send() }
     }
@@ -455,17 +456,21 @@ import StillCapture
             scene.selection = now.rect
         } else if stage === active, let choice {
             switch choice {
-            case .region(let rect): scene.selection = rect; scene.isAdjustable = true
-            case .window(let candidate): scene.selection = candidate.frame.intersection(limit); scene.size = candidate.frame.size
+            case .region(let rect): scene.selection = rect
+            case .window(let candidate): scene.selection = candidate.frame.intersection(limit); scene.label = label(candidate)
             case .display: scene.selection = limit
             }
             scene.showsToolbar = drag == nil
         }
         if let hovered, hovered.stage === stage, choice != .window(hovered.window) {
             scene.outline = hovered.window.frame.intersection(limit)
-            if scene.selection == nil { scene.size = hovered.window.frame.size }
+            if scene.selection == nil { scene.label = label(hovered.window) }
         }
-        if let selection = scene.selection, scene.size == nil { scene.size = selection.size }
+        switch options.mode {
+        case .region: scene.label = scene.selection.map { Words(main: Self.text($0.size)) }
+        case .window: scene.kind = .window
+        case .display: scene.kind = .display; scene.label = Self.label(stage.name, limit.size)
+        }
         if spot.stage === stage || active === stage { scene.loupe = loupe }
         if let hint, hint.stage === stage { scene.hint = hint.hint.text }
         if spot.stage === stage { scene.notice = notice }
@@ -480,22 +485,30 @@ import StillCapture
            let grip = Geometry.grip(at: spot.point, on: rect, reach: stage.view.pixels(OverlayView.reach)) { return .grip(grip) }
         return .cross
     }
-    static func text(_ size: CGSize) -> String { "\(Int(size.width)) × \(Int(size.height)) 像素" }
+    static func text(_ size: CGSize) -> String { "\(Int(size.width)) × \(Int(size.height))" }
+    static func spoken(_ size: CGSize) -> String { "\(text(size)) 像素" }
+    private static func label(_ name: String?, _ size: CGSize) -> Words { name.map { Words(main: $0, detail: text(size)) } ?? Words(main: text(size)) }
+    /// 写窗口的完整尺寸，伸出屏幕的部分也算。
+    private func label(_ candidate: WindowCandidate) -> Words {
+        Self.label(NSRunningApplication(processIdentifier: candidate.window.processID)?.localizedName, candidate.frame.size)
+    }
     private func value(on stage: Stage) -> String {
         guard stage === active, let choice else { return "尚未选定" }
         return switch choice {
-        case .region(let rect): "\(Self.text(rect.size))，左 \(Int(rect.minX))，上 \(Int(rect.minY))"
-        case .window(let candidate): "已选定窗口，\(Self.text(candidate.frame.size))"
-        case .display: "已选定整块屏幕，\(Self.text(stage.screen.limit.size))"
+        case .region(let rect): "\(Self.spoken(rect.size))，左 \(Int(rect.minX))，上 \(Int(rect.minY))"
+        case .window(let candidate): "已选定窗口，\(Self.spoken(candidate.frame.size))"
+        case .display: "已选定整块屏幕，\(Self.spoken(stage.screen.limit.size))"
         }
     }
     private func set(_ new: Hint, on stage: Stage) {
         guard phase == .open else { return }
-        let isNew = hint?.hint != new
+        let isNew = hint?.hint != new || hint?.stage !== stage   // 同一句话换到另一块屏，也要再念一次
         hint = (stage, new)
         if isNew { announceHint() }
     }
-    private func announceHint() { if let hint { announce(hint.hint.text) } }
+    /// 单屏时说一次只能选一块屏幕没有意义。
+    private var edge: Hint { stages.count > 1 ? .oneScreen : .edge }
+    private func announceHint() { if let hint { announce(hint.hint.text.spoken) } }
     private func announce(_ text: String) { environment.announce(text) }
 }
 

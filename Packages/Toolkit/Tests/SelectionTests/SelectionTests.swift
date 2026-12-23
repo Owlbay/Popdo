@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import ImageIO
+import Look
 @testable import Selection
 import StillCapture
 import Testing
@@ -61,13 +62,21 @@ import ToolkitTestSupport
         let session = try await desk.begin(), first = session.stages[0], second = session.stages[1]
         #expect(desk.ledger.entries().count == 2)
         first.drag(100, 40, to: 260, 90, release: false)
-        #expect(first.view.scene.selection == rect(100, 40, 100, 50) && first.view.scene.hint == ActiveSelection.Hint.edge.text)
+        #expect(first.view.scene.selection == rect(100, 40, 100, 50) && first.view.scene.hint == ActiveSelection.Hint.oneScreen.text)
         first.mouse(.leftMouseUp, 260, 90)
         #expect(session.target == .region(rect(100, 40, 100, 50), on: desk.screens[0].display))
         #expect(first.view.scene.hint == nil)
         #expect(desk.ledger.entries().count == 1 && second.view.picture == nil)   // 另一块屏的画面已归还
         second.drag(10, 10, to: 60, 60)
-        #expect(session.region == rect(100, 40, 100, 50) && second.view.scene.hint == ActiveSelection.Hint.otherDisplay.text)
+        #expect(session.region == rect(100, 40, 100, 50) && second.view.scene.hint == ActiveSelection.Hint.oneScreen.text)
+        // 同一句话换到另一块屏要再念一次，留在原处则不重复。
+        for _ in 0..<10 { first.press(.left, .shift) }
+        second.drag(10, 10, to: 60, 60)
+        #expect(session.region == rect(0, 40, 100, 50) && second.view.scene.hint == ActiveSelection.Hint.oneScreen.text)
+        let before = desk.said.count
+        first.press(.left); first.press(.left)
+        #expect(second.view.scene.hint == nil && first.view.scene.hint == ActiveSelection.Hint.oneScreen.text)
+        #expect(desk.said.dropFirst(before) == [ActiveSelection.Hint.oneScreen.text.spoken])
         session.close()
         #expect(desk.isClean)
     }
@@ -94,9 +103,9 @@ import ToolkitTestSupport
         let desk = Desk([Desk.screen(1), Desk.screen(2, scale: 1, at: CGPoint(x: 200, y: 60))])
         let session = try await desk.begin(), first = session.stages[0], second = session.stages[1]
         defer { session.close() }
-        #expect(first.panel.isKeyWindow && first.view.scene.hint == ActiveSelection.Hint.regions.text)
+        #expect(first.panel.isKeyWindow && first.view.scene.hint == ActiveSelection.Hint.region.text)
         first.press(.tab)
-        #expect(second.panel.isKeyWindow && second.view.scene.hint == ActiveSelection.Hint.regions.text)
+        #expect(second.panel.isKeyWindow && second.view.scene.hint == ActiveSelection.Hint.region.text)
         #expect(first.view.scene.hint == nil && first.view.scene.loupe == nil && session.target == nil)
         second.press(.tab)
         #expect(first.panel.isKeyWindow)
@@ -113,7 +122,7 @@ import ToolkitTestSupport
         let session = try await desk.begin(), first = session.stages[0], second = session.stages[1]
         defer { session.close() }
         second.hover(20, 20)
-        #expect(second.panel.isKeyWindow && second.view.scene.hint == ActiveSelection.Hint.regions.text && first.view.scene.hint == nil)
+        #expect(second.panel.isKeyWindow && second.view.scene.hint == ActiveSelection.Hint.region.text && first.view.scene.hint == nil)
     }
 
     @Test func 松手即确认() async throws {
@@ -247,7 +256,7 @@ import ToolkitTestSupport
         case .button:
             // 不用 performClick：它要跑一段事件循环，测试进程没有在跑的应用，会直接退出。
             let button = panel.contentView!.descendants(NSButton.self)[0]
-            #expect(button.title == "取消" && button.sendAction(button.action, to: button.target))
+            #expect(button.cell?.accessibilityLabel() == "取消截图" && button.sendAction(button.action, to: button.target))
             expected = .cancelled
         case .escape: panel.press(.escape); expected = .cancelled
         case .task: task.cancel(); expected = .cancelled
@@ -274,10 +283,30 @@ import ToolkitTestSupport
             desk.ticks[index].gate.open()
         }
         let session = try await task.value
-        #expect(texts == (1...delay.rawValue).reversed().map(CountdownPanel.text) && visible == [0])
+        #expect(texts == (1...delay.rawValue).reversed().map(String.init) && visible == [0])
         #expect(desk.ticks.map(\.length).reduce(.zero, +) == .seconds(delay.rawValue))
         session.close()
         #expect(desk.isClean)
+    }
+
+    @Test func 倒计时的旁白首次念整句_之后只念数字_圆环随秒数变短() throws {
+        _ = NSApplication.shared
+        let panel = CountdownPanel(on: CGRect(x: 0, y: 0, width: 1200, height: 800)) {}
+        defer { panel.close() }
+        var said: [String] = []
+        panel.announce = { said.append($0) }
+        let number = try #require(panel.contentView?.descendants(NSTextField.self).first)
+        let ring = try #require(number.superview?.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { $0.strokeColor == NSColor.brandYellow.cgColor })
+        for left in [3, 2, 1] {
+            panel.show(left)
+            #expect(abs(ring.strokeEnd - CGFloat(left) / 3) < 0.001)
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                #expect(abs(try #require((ring.animation(forKey: "rest") as? CABasicAnimation)?.toValue as? CGFloat) - CGFloat(left - 1) / 3) < 0.001)
+            }
+        }
+        #expect(said == ["3 秒后截图", "2", "1"])
+        let plate = try #require(panel.contentView?.subviews.first)
+        #expect(plate.frame.size == CGSize(width: 102, height: 56) && abs(panel.frame.midX - 600) <= 0.5)
     }
 
     @Test func 系统采集卡住时仍能取消_迟到的画面丢弃() async throws {
@@ -529,6 +558,55 @@ import ToolkitTestSupport
         #expect(desk.isClean)
     }
 
+    @Test func 全屏模式每块屏都有名称牌_没选中的能用按钮改选() async throws {
+        let desk = Desk([Desk.screen(901, width: 1200, height: 800), Desk.screen(902, scale: 1, width: 600, height: 400, at: CGPoint(x: 700, y: 60))])
+        let session = try await desk.begin(.display), first = session.stages[0], second = session.stages[1]
+        defer { session.close() }
+        let bar = bar(["复制"])
+        session.attach(bar)
+        for stage in session.stages { stage.view.layoutSubtreeIfNeeded() }
+        func button(_ stage: Stage) -> SwitchButton? { stage.view.subviews.lazy.compactMap { $0 as? SwitchButton }.first { !$0.isHidden } }
+        let plate = try #require(bar.superview as? ToolbarContainer), name = try #require(badge(Words(main: "1200 × 800"), in: first.view))
+        #expect(name.frame.minY == 16 && abs(name.frame.midX - 300) <= 0.5)
+        #expect(plate.frame.maxY == 400 - 18 && abs(plate.frame.midX - 300) <= 0.5)
+        #expect(button(first) == nil && badge(Words(main: "600 × 400"), in: second.view) != nil)
+        #expect(session.stages.allSatisfy { $0.view.scene.hint == nil } && desk.said == ["方向键换屏，回车确认，Esc 取消"])
+        let other = try #require(button(second))
+        #expect(other.words.main == "改截这块" && other.accessibilityRole() == .button && other.accessibilityLabel() == "改截这块")
+        #expect(session.notify("话"))                // 顶部已有名称牌
+        first.view.layoutSubtreeIfNeeded()
+        #expect(badge(Words(main: "话"), in: first.view)?.frame.intersects(name.frame) == false)
+
+        second.click(other.frame.midX, other.frame.midY)
+        #expect(session.target == .display(second.screen.display))
+        for stage in session.stages { stage.view.layoutSubtreeIfNeeded() }
+        #expect(button(second) == nil && plate.superview === second.view)
+        #expect(try #require(button(first)).accessibilityPerformPress())   // 旁白按它
+        #expect(session.target == .display(first.screen.display))
+    }
+
+    @Test func 单屏没有改截这块() async throws {
+        let desk = Desk(), session = try await desk.begin(.display), view = session.stage.view
+        defer { session.close() }
+        view.layoutSubtreeIfNeeded()
+        #expect(session.target != nil && view.subviews.compactMap { $0 as? SwitchButton }.allSatisfy(\.isHidden))
+        #expect(desk.said == ["回车确认，Esc 取消"])
+    }
+
+    @Test func 窗口的名称牌写应用名与尺寸_点定后移到上方() async throws {
+        let desk = Desk([Desk.screen(width: 1200, height: 800)])
+        let mine = WindowCandidate(window: .init(number: 11, processID: ProcessInfo.processInfo.processIdentifier), frame: rect(200, 200, 600, 300))
+        desk.capture.set { $0.windows = [mine] }
+        let session = try await desk.begin(.window), stage = session.stage
+        defer { session.close() }
+        let words = NSRunningApplication.current.localizedName.map { Words(main: $0, detail: "600 × 300") } ?? Words(main: "600 × 300")
+        stage.hover(300, 300); stage.view.layoutSubtreeIfNeeded()
+        #expect(try #require(badge(words, in: stage.view)).frame.minY == 250 + 16)
+        stage.click(300, 300); stage.view.layoutSubtreeIfNeeded()
+        #expect(try #require(badge(words, in: stage.view)).frame.maxY == 100 - 16)
+        #expect(stage.view.accessibilityValue() as? String == "已选定窗口，600 × 300 像素")
+    }
+
     // MARK: 中断
 
     @Test func 断屏_锁屏_休眠结束本次选区_之后一直报失效() async throws {
@@ -653,6 +731,7 @@ import ToolkitTestSupport
         }
         #expect(plate.superview == nil)
         stage.drag(200, 200, to: 700, 500); check()
+        #expect(plate.frame.origin == CGPoint(x: 100, y: 250 + 14) && plate.frame.height == 44)
         stage.drag(700, 500, to: 900, 790, release: false)
         stage.view.layoutSubtreeIfNeeded()
         #expect(plate.isHidden)
@@ -663,6 +742,22 @@ import ToolkitTestSupport
         #expect(plate.frame.width > narrow)
         stage.click(plate.frame.midX * 2, (plate.frame.minY + 2) * 2)   // 点在工具栏空隙，不影响选区
         #expect(session.region == rect(200, 200, 700, 590))
+    }
+
+    @Test func 内容自带底板时不再垫一层_两条之间的空隙也不会重新框选() async throws {
+        let desk = Desk([Desk.screen(width: 1200, height: 800)]), session = try await desk.begin(), stage = session.stage
+        defer { session.close() }
+        let bars = NSStackView(views: ["复制", "重试"].map { FloatingBar(ClosureButton($0) {}) })
+        bars.orientation = .vertical
+        bars.spacing = 10
+        session.attach(bars)
+        stage.drag(200, 200, to: 700, 500)
+        stage.view.layoutSubtreeIfNeeded()
+        let plate = try #require(bars.superview as? ToolbarContainer)
+        #expect(plate.subviews == [bars] && plate.frame.origin == CGPoint(x: 100, y: 264) && plate.frame.height == 98)
+        stage.drag(plate.frame.midX * 2, 2 * (264 + 49), to: 900, 700)
+        #expect(session.region == rect(200, 200, 500, 300))
+        #expect(plate.controls.count == 2)
     }
 
     @Test func 键盘能走到工具栏按钮_回车与Esc仍有效() async throws {
@@ -718,16 +813,16 @@ import ToolkitTestSupport
         let hint = try #require(badge(ActiveSelection.Hint.region.text, in: view)).frame
         #expect(session.notify("先完成这一次"))
         view.layoutSubtreeIfNeeded()
-        let notice = try #require(badge("先完成这一次", in: view))
+        let notice = try #require(badge(Words(main: "先完成这一次"), in: view))
         #expect(badge(ActiveSelection.Hint.region.text, in: view)?.frame == hint)               // 原来的提示不动
         #expect(!notice.frame.intersects(hint) && view.bounds.contains(notice.frame))
         #expect(desk.said.dropFirst(before) == ["先完成这一次"] && session.target == nil && session.stage.panel.isKeyWindow)
         #expect(await eventually { view.scene.notice == nil })
         view.layoutSubtreeIfNeeded()
-        #expect(badge("先完成这一次", in: view) == nil && badge(ActiveSelection.Hint.region.text, in: view) != nil && desk.said.count == before + 1)
+        #expect(badge(Words(main: "先完成这一次"), in: view) == nil && badge(ActiveSelection.Hint.region.text, in: view) != nil && desk.said.count == before + 1)
     }
     /// 看得见的那块提示。
-    private func badge(_ text: String, in view: OverlayView) -> Badge? { view.subviews.lazy.compactMap { $0 as? Badge }.first { !$0.isHidden && $0.text == text } }
+    private func badge(_ words: Words, in view: OverlayView) -> Badge? { view.subviews.lazy.compactMap { $0 as? Badge }.first { !$0.isHidden && $0.words == words } }
 
     @Test func 连着写两句_只留后一句_从头计时() async throws {
         let desk = Desk(noticeTime: .milliseconds(400)), session = try await desk.begin(), view = session.stage.view
@@ -747,7 +842,7 @@ import ToolkitTestSupport
         defer { session.close() }
         func check(_ line: Int = #line) {
             stage.view.layoutSubtreeIfNeeded()
-            let lost = badge(ActiveSelection.Hint.windowClosed.text, in: stage.view), notice = badge("先完成这一次", in: stage.view)
+            let lost = badge(ActiveSelection.Hint.windowClosed.text, in: stage.view), notice = badge(Words(main: "先完成这一次"), in: stage.view)
             #expect(lost != nil && notice != nil && lost?.frame.intersects(notice?.frame ?? .zero) == false, "第 \(line) 行")
         }
         stage.click(80, 340)
@@ -783,7 +878,7 @@ import ToolkitTestSupport
         defer { session.close() }
         second.press(.right)
         try #require(session.target == .display(first.screen.display) && first.panel.isKeyWindow)
-        #expect(session.notify("话") && first.view.scene.notice == "话" && second.view.scene.notice == nil && first.view.scene.hint != nil)
+        #expect(session.notify("话") && first.view.scene.notice == "话" && second.view.scene.notice == nil)
         first.press(.left)
         #expect(session.notify("又一句") && first.view.scene.notice == nil && second.view.scene.notice == "又一句")
     }
@@ -822,7 +917,7 @@ import ToolkitTestSupport
             let rep = try #require(loupe.bitmapImageRepForCachingDisplay(in: loupe.bounds))
             loupe.cacheDisplay(in: loupe.bounds, to: rep)
             let scale = Double(rep.pixelsWide) / loupe.bounds.width
-            let color = try #require(rep.colorAt(x: Int((7.5 + Double(x)) * 8 * scale), y: Int((7.5 + Double(y)) * 8 * scale))?.usingColorSpace(.sRGB))
+            let color = try #require(rep.colorAt(x: Int((5.5 + Double(x)) * 12 * scale), y: Int((4.5 + Double(y)) * 12 * scale))?.usingColorSpace(.sRGB))
             let parts = [("红", color.redComponent), ("绿", color.greenComponent), ("蓝", color.blueComponent)].filter { $0.1 > 0.6 }.map(\.0)
             return parts.count == 1 ? parts[0] : "底色"
         }
@@ -838,13 +933,21 @@ import ToolkitTestSupport
 
     // MARK: 可访问
 
+    @Test func 提示的原文() {
+        let all: [ActiveSelection.Hint] = [.region, .window, .noWindow, .windowClosed, .oneScreen, .edge, .keys]
+        #expect(all.map(\.text) == [
+            Words(main: "拖动框选", detail: "Esc 取消"), Words(main: "点按窗口", detail: "Esc 取消"), Words(main: "没有可截的窗口", detail: "Esc 取消"),
+            Words(main: "窗口已关闭", detail: "点按窗口重选"), Words(main: "一次只能选一块屏幕"), Words(main: "已到屏幕边缘"),
+            Words(main: "方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素")])
+    }
+
     @Test func 选区有名称_说明与随选区更新的值() async throws {
         let desk = Desk(), session = try await desk.begin(), view = session.stage.view
         defer { session.close() }
         #expect(session.stage.panel.title == "截图选区" && view.accessibilityLabel()?.isEmpty == false && view.accessibilityHelp()?.contains("方向键") == true)
         #expect(view.accessibilityValue() as? String == "尚未选定")
         session.stage.drag(10, 20, to: 60, 60)
-        #expect(view.accessibilityValue() as? String == "50 × 40 像素，左 10，上 20")
+        #expect(view.accessibilityValue() as? String == "50 × 40 像素，左 10，上 20" && view.scene.label == Words(main: "50 × 40"))
         session.attach(bar(["复制"]))
         let toolbar = try #require(view.subviews.compactMap { $0 as? ToolbarContainer }.first)
         #expect(toolbar.accessibilityRole() == .toolbar && toolbar.accessibilityLabel() == "截图工具栏")

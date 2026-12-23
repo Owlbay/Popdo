@@ -1,10 +1,11 @@
 import AppKit
 import Contracts
+import Look
 
-/// 冻结画面、压暗、边框与把手。用图层而不用 `draw`，拖动时不必重画整屏位图。
+/// 冻结画面、压暗与各种框。用图层而不用 `draw`，拖动时不必重画整屏位图。
 final class Canvas: NSView {
-    private let image = CALayer(), dim = CAShapeLayer(), outline = CAShapeLayer(), halo = CAShapeLayer(), border = CAShapeLayer(), grips = CAShapeLayer()
-    private var shown: (selection: CGRect?, isAdjustable: Bool, outline: CGRect?) = (nil, false, nil)
+    private let image = CALayer(), dim = CAShapeLayer(), ink = CAShapeLayer(), gold = CAShapeLayer(), corners = CAShapeLayer()
+    private var shown: (selection: CGRect?, kind: OverlayView.Kind, outline: CGRect?) = (nil, .region, nil)
     var picture: CGImage? { didSet { withoutAnimation { image.contents = picture } } }
 
     init() {
@@ -14,62 +15,78 @@ final class Canvas: NSView {
         wantsLayer = true
         image.contentsGravity = .resize
         image.magnificationFilter = .nearest
-        dim.fillRule = .evenOdd
-        dim.fillColor = CGColor(gray: 0, alpha: 0.4)
-        for shape in [outline, halo, border] { shape.fillColor = nil }
-        for part in [image, dim, outline, halo, border, grips] { root.addSublayer(part) }
+        dim.fillColor = CGColor(srgbRed: 12 / 255, green: 14 / 255, blue: 18 / 255, alpha: 0.5)
+        ink.fillColor = NSColor.outline.cgColor
+        for part in [gold, corners] { part.fillColor = NSColor.brandYellow.cgColor }
+        for part in [image, dim, ink, gold, corners] { root.addSublayer(part) }
         setAccessibilityElement(false)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func layout() { super.layout(); redraw() }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); redraw() }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); redraw() }
 
-    func show(selection: CGRect?, isAdjustable: Bool, outline: CGRect?) { shown = (selection, isAdjustable, outline); redraw() }
+    func show(selection: CGRect?, kind: OverlayView.Kind, outline: CGRect?) { shown = (selection, kind, outline); redraw() }
 
     private func redraw() {
         withoutAnimation {
             let scale = window?.backingScaleFactor ?? 2
-            for part in [image, dim, outline, halo, border, grips] { part.frame = bounds; part.contentsScale = scale }
-            var accent = CGColor(gray: 1, alpha: 1)
-            effectiveAppearance.performAsCurrentDrawingAppearance { accent = NSColor.controlAccentColor.cgColor }
+            for part in [image, dim, ink, gold, corners] { part.frame = bounds; part.contentsScale = scale }
 
-            let shade = CGMutablePath()
-            shade.addRect(bounds)
-            if let selection = shown.selection { shade.addRect(selection) }
-            dim.path = shade
-            // 边框画在选区外侧，不盖住要截的像素；选区贴着屏幕边时才往里收。深色衬底加强调色，任何画面上都看得清。
-            let frame = { [shown, bounds] (width: CGFloat) -> CGRect? in
-                shown.selection.map { $0.insetBy(dx: -width / 2, dy: -width / 2).intersection(bounds.insetBy(dx: width / 2, dy: width / 2)) }
-            }
-            let edge = frame(2)
-            for (line, width, color) in [(halo, 3, CGColor(gray: 0, alpha: 0.5)), (border, 2, accent)] as [(CAShapeLayer, CGFloat, CGColor)] {
-                line.path = frame(width).map { CGPath(rect: $0, transform: nil) }
-                line.lineWidth = width
-                line.strokeColor = color
-            }
-            outline.path = shown.outline.map { CGPath(rect: $0.insetBy(dx: 1.5, dy: 1.5), transform: nil) }
-            outline.lineWidth = 3
-            outline.strokeColor = accent
-            outline.fillColor = accent.copy(alpha: 0.15)
-
-            let dots = CGMutablePath()
-            if shown.isAdjustable, let edge {
-                for x in [edge.minX, edge.midX, edge.maxX] {
-                    for y in [edge.minY, edge.midY, edge.maxY] where x != edge.midX || y != edge.midY {
-                        // 选区太窄时中间的把手会挤成一团，只留四角。
-                        if x == edge.midX && edge.width < 40 || y == edge.midY && edge.height < 40 { continue }
-                        dots.addEllipse(in: CGRect(x: x - 4, y: y - 4, width: 8, height: 8))
-                    }
+            var yellow: CGPath = CGMutablePath(), dark: CGPath = CGMutablePath(), shade = CGPath(rect: bounds, transform: nil)
+            // 指向的窗口与点定的窗口相交时，它的框让开点定的那扇，不横穿要截的像素。
+            let chosen = shown.selection.map { Self.rounded($0, 12) }
+            for (area, kind, spared) in [(shown.selection, shown.kind, nil), (shown.outline, .window, chosen)] as [(CGRect?, OverlayView.Kind, CGPath?)] {
+                guard let area else { continue }
+                func add(_ rect: CGRect, _ width: CGFloat, radius: CGFloat = 0, to path: inout CGPath) {
+                    let stroke = Self.rounded(rect, radius).copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+                    path = path.union(spared.map { stroke.subtracting($0) } ?? stroke)   // 只是拼在一起的话，两框交叉处会互相抵消成缺口
+                }
+                // 框画在选区外侧，不盖住要截的像素；贴着屏幕边、外侧没有地方时才往里收。
+                let line = { [bounds] (width: CGFloat) in area.insetBy(dx: -width / 2, dy: -width / 2).intersection(bounds.insetBy(dx: width / 2, dy: width / 2)) }
+                switch kind {
+                case .region:
+                    add(line(1.5), 1.5, to: &yellow)
+                    add(line(1.5).insetBy(dx: -1.25, dy: -1.25), 1, to: &dark)
+                    shade = shade.subtracting(Self.rounded(area))
+                case .window:
+                    add(line(4), 4, radius: 14, to: &yellow)
+                    add(line(4).insetBy(dx: -2.5, dy: -2.5), 1, radius: 16.5, to: &dark)
+                    shade = shade.subtracting(Self.rounded(area, 12))
+                case .display:
+                    add(line(4), 4, to: &yellow)
+                    add(line(4).insetBy(dx: 2.5, dy: 2.5), 1, to: &dark)
+                    shade = shade.subtracting(Self.rounded(area))
                 }
             }
-            grips.path = dots
-            grips.fillColor = accent
-            grips.strokeColor = CGColor(gray: 1, alpha: 1)
-            grips.lineWidth = 1.5
+            dim.path = shade
+            gold.path = yellow
+            ink.path = dark
+            corners.path = if shown.kind == .region, let selection = shown.selection { marks(selection.insetBy(dx: -2, dy: -2).intersection(bounds.insetBy(dx: 2, dy: 2)).insetBy(dx: -2, dy: -2)) } else { nil }
         }
+    }
+    private nonisolated static func rounded(_ rect: CGRect, _ radius: CGFloat = 0) -> CGPath {
+        let radius = min(radius, rect.width / 2, rect.height / 2)
+        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+    /// 四个角标，`outer` 是它们的外缘。内角是直角，圆了就会盖住选区角上的像素。
+    private func marks(_ outer: CGRect) -> CGPath {
+        let path = CGMutablePath(), thick: CGFloat = 4
+        // 选区小时缩短，同一条边上的两段不连成一片。
+        let across = min(26, max(thick, outer.width / 3)), down = min(26, max(thick, outer.height / 3))
+        for (x, dx) in [(outer.minX, 1), (outer.maxX, -1)] as [(CGFloat, CGFloat)] {
+            for (y, dy) in [(outer.minY, 1), (outer.maxY, -1)] as [(CGFloat, CGFloat)] {
+                path.move(to: CGPoint(x: x + dx * across, y: y))
+                path.addArc(tangent1End: CGPoint(x: x, y: y), tangent2End: CGPoint(x: x, y: y + dy * down), radius: min(6, across, down))
+                path.addLine(to: CGPoint(x: x, y: y + dy * down))
+                path.addLine(to: CGPoint(x: x + dx * thick, y: y + dy * down))
+                path.addLine(to: CGPoint(x: x + dx * thick, y: y + dy * thick))
+                path.addLine(to: CGPoint(x: x + dx * across, y: y + dy * thick))
+                path.closeSubpath()
+            }
+        }
+        return path
     }
     private func withoutAnimation(_ body: () -> Void) {
         CATransaction.begin()
@@ -78,50 +95,77 @@ final class Canvas: NSView {
         CATransaction.commit()
     }
 }
-
-/// 盖在画面上的小块底板，跟随浅色、深色与增强对比度。
-class Plate: NSView {
-    init(radius: CGFloat) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.masksToBounds = true
-    }
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
-    }
+extension NSColor {
+    /// 衬在品牌黄外面的一圈，浅色画面上也看得清。
+    fileprivate static var outline: NSColor { .brandInk.withAlphaComponent(0.55) }
 }
 
-/// 尺寸标签与提示。不挡鼠标，压在选区上也能照常拖动。
-final class Badge: Plate {
-    private let field = NSTextField(labelWithString: "")
-    init() {
-        super.init(radius: 6)
-        field.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        addSubview(field)
+/// 小牌子上的字：主文，后面跟次要色的次文。
+struct Words: Equatable {
+    var main: String, detail = ""
+    /// 旁白念的。
+    var spoken: String { detail.isEmpty ? main : "\(main)，\(detail)" }
+}
+
+/// 尺寸标签、名称牌与提示。不挡鼠标，压在选区上也能照常拖动。
+class Badge: FloatingPlate {
+    private let main = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
+    private let height: CGFloat, inset: CGFloat, limit: CGFloat
+    /// - Parameter limit: 主文最宽多少，再长就从中间截断。显示器与应用的名称可以很长。
+    init(height: CGFloat = 30, font: NSFont = .monospacedDigitSystemFont(ofSize: 13, weight: .regular), inset: CGFloat = 10, limit: CGFloat = .infinity) {
+        self.height = height; self.inset = inset; self.limit = limit
+        super.init(radius: 7, elevation: .label)
+        detail.textColor = .secondaryLabelColor
+        main.lineBreakMode = .byTruncatingMiddle
+        for field in [main, detail] { field.font = font; addSubview(field) }
     }
-    var text: String {
-        get { field.stringValue }
-        set { if newValue != text { field.stringValue = newValue; field.sizeToFit(); superview?.needsLayout = true } }
+    var words = Words(main: "") {
+        didSet {
+            guard words != oldValue else { return }
+            main.stringValue = words.main; detail.stringValue = words.detail
+            for field in [main, detail] { field.sizeToFit() }
+            main.frame.size.width = min(ceil(main.frame.width), limit)
+            needsLayout = true
+            superview?.needsLayout = true
+        }
     }
-    override var fittingSize: NSSize { NSSize(width: ceil(field.frame.width) + 16, height: ceil(field.frame.height) + 8) }
-    override func layout() { super.layout(); field.setFrameOrigin(CGPoint(x: 8, y: 4)) }
+    /// 系统的文字框左右各自带 2 点空。
+    private static let slack: CGFloat = 2
+    private var end: CGFloat { inset - Self.slack + main.frame.width }
+    override var fittingSize: NSSize {
+        NSSize(width: ceil(words.detail.isEmpty ? end : end + 8 - 2 * Self.slack + detail.frame.width) + inset - Self.slack, height: height)
+    }
+    override func layout() {
+        super.layout()
+        main.setFrameOrigin(CGPoint(x: inset - Self.slack, y: ((height - main.frame.height) / 2).rounded()))
+        detail.setFrameOrigin(CGPoint(x: end + 8 - 2 * Self.slack, y: main.frame.minY))
+    }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// 没选中的屏幕上的「改截这块」。点整块屏都能改选，所以它不接鼠标，只给旁白一个能按的东西。
+final class SwitchButton: Badge {
+    private let run: () -> Void
+    init(run: @escaping () -> Void) {
+        self.run = run
+        super.init(height: 28, font: .systemFont(ofSize: 13, weight: .medium), inset: 12)
+        words = Words(main: "改截这块")
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(words.main)
+        setAccessibilityChildren([])
+    }
+    override func accessibilityPerformPress() -> Bool { run(); return true }
+}
+
 /// 放大指针附近的像素，正中一格就是指针所在像素，下方是它的坐标。
-final class Loupe: Plate {
-    private static let cells = 15, cell: CGFloat = 8, caption: CGFloat = 22
-    static let size = CGSize(width: CGFloat(cells) * cell, height: CGFloat(cells) * cell + caption)
+final class Loupe: FloatingPlate {
+    static let columns = 11, rows = 9, cell: CGFloat = 12, caption: CGFloat = 26
+    static let size = CGSize(width: CGFloat(columns) * cell, height: CGFloat(rows) * cell + caption)
     var picture: CGImage?
     var point: CGPoint? { didSet { if point != oldValue { needsDisplay = true } } }
     var text: String { point.map { "\(Int($0.x)), \(Int($0.y))" } ?? "" }
-    init() { super.init(radius: 8); setAccessibilityElement(false) }
+    init() { super.init(); setAccessibilityElement(false) }
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { false }
@@ -129,40 +173,56 @@ final class Loupe: Plate {
     override func draw(_ dirtyRect: NSRect) {
         updateLayer()
         guard let context = NSGraphicsContext.current?.cgContext, let picture, let point else { return }
-        let x = Int(point.x), y = Int(point.y), cell = Self.cell, side = CGFloat(Self.cells) * cell
-        let wanted = CGRect(x: x - Self.cells / 2, y: y - Self.cells / 2, width: Self.cells, height: Self.cells)
+        NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).addClip()   // 底板为了露出阴影不裁内容
+        let cell = Self.cell, columns = Self.columns, rows = Self.rows
+        let grid = CGRect(x: 0, y: 0, width: CGFloat(columns) * cell, height: CGFloat(rows) * cell)
+        let wanted = CGRect(x: Int(point.x) - columns / 2, y: Int(point.y) - rows / 2, width: columns, height: rows)
         let area = wanted.intersection(CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
         NSColor.underPageBackgroundColor.setFill()   // 屏幕以外的部分
-        CGRect(x: 0, y: 0, width: side, height: side).fill()
+        grid.fill()
         if !area.isEmpty, let patch = picture.cropping(to: area) {
             context.interpolationQuality = .none
             context.drawTopLeft(patch, in: CGRect(x: (area.minX - wanted.minX) * cell, y: (area.minY - wanted.minY) * cell, width: area.width * cell, height: area.height * cell))
         }
-        let middle = CGRect(x: CGFloat(Self.cells / 2) * cell, y: CGFloat(Self.cells / 2) * cell, width: cell, height: cell)
-        NSColor.black.setStroke(); NSBezierPath(rect: middle.insetBy(dx: -1.5, dy: -1.5)).stroke()
-        NSColor.white.setStroke(); NSBezierPath(rect: middle.insetBy(dx: -0.5, dy: -0.5)).stroke()
+        NSColor(white: 0.5, alpha: 0.22).setFill()   // 深浅画面上都看得出格子
+        for x in 1..<columns { CGRect(x: CGFloat(x) * cell - 0.5, y: 0, width: 1, height: grid.height).fill(using: .sourceOver) }
+        for y in 1..<rows { CGRect(x: 0, y: CGFloat(y) * cell - 0.5, width: grid.width, height: 1).fill(using: .sourceOver) }
 
+        let middle = CGRect(x: CGFloat(columns / 2) * cell, y: CGFloat(rows / 2) * cell, width: cell, height: cell)
+        for (color, width, out) in [(NSColor.outline, 1, 2.5), (.brandYellow, 2, 1)] as [(NSColor, CGFloat, CGFloat)] {
+            let frame = NSBezierPath(rect: middle.insetBy(dx: -out, dy: -out))
+            frame.lineWidth = width
+            color.setStroke(); frame.stroke()
+        }
         let caption = NSAttributedString(string: text, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.labelColor])
-        caption.draw(at: CGPoint(x: (side - caption.size().width) / 2, y: side + (Self.caption - caption.size().height) / 2))
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor])
+        caption.draw(at: CGPoint(x: (grid.width - caption.size().width) / 2, y: grid.height + (Self.caption - caption.size().height) / 2))
     }
 }
 
 /// 工具栏的底板。里面放什么、点了做什么都归使用方；它只管边距、出现与消失。
-final class ToolbarContainer: Plate {
+final class ToolbarContainer: NSView {
     /// 用户没开「键盘导航」时系统不给按钮画焦点框，这里自己画（已实测）。
     private let ring = CAShapeLayer()
     weak var focused: NSView? { didSet { drawRing() } }
 
     init(_ content: NSView) {
-        super.init(radius: 10)
+        super.init(frame: .zero)
+        wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
         content.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(content)
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8), trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: 8),
-            content.topAnchor.constraint(equalTo: topAnchor, constant: 6), bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: 6),
-        ])
+        // 使用方要上下摆几条（工具栏下面再放一条失败提示）时，每条自带底板，这里就不再垫。
+        let isPlain = !content.subviews.contains { $0 is FloatingPlate }, inset = isPlain ? FloatingBar.inset : 0
+        for view in isPlain ? [FloatingPlate(), content] : [content] {
+            let inset = view === content ? inset : 0
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset), trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: inset),
+                view.topAnchor.constraint(equalTo: topAnchor, constant: inset), bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: inset),
+            ])
+        }
+        heightAnchor.constraint(greaterThanOrEqualToConstant: FloatingBar.height).isActive = true
         ring.fillColor = nil
         ring.lineWidth = 3
         ring.zPosition = 1
@@ -171,15 +231,16 @@ final class ToolbarContainer: Plate {
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel("截图工具栏")
     }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override func layout() { super.layout(); drawRing() }
-    override func updateLayer() { super.updateLayer(); drawRing() }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); drawRing() }
     private func drawRing() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         ring.frame = bounds
         effectiveAppearance.performAsCurrentDrawingAppearance { ring.strokeColor = NSColor.keyboardFocusIndicatorColor.withAlphaComponent(1).cgColor }
         ring.path = if let focused, focused.isDescendant(of: self), !NSApp.isFullKeyboardAccessEnabled {
-            CGPath(roundedRect: convert(focused.bounds, from: focused).insetBy(dx: -1.5, dy: -1.5), cornerWidth: 7, cornerHeight: 7, transform: nil)
+            CGPath(roundedRect: convert(focused.bounds, from: focused).insetBy(dx: -1.5, dy: -1.5), cornerWidth: 9, cornerHeight: 9, transform: nil)
         } else { nil }
         CATransaction.commit()
     }

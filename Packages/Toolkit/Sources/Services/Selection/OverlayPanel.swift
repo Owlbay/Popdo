@@ -19,6 +19,7 @@ final class OverlayPanel: NSPanel {
         backgroundColor = .clear
         animationBehavior = .none
         acceptsMouseMovedEvents = true
+        allowsToolTipsWhenApplicationIsInactive = true   // 选区出现时本应用不在前台
     }
     override var canBecomeKey: Bool { true }
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {

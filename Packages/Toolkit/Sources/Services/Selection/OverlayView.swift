@@ -11,15 +11,17 @@ final class OverlayView: NSView {
         case arrow(Int, Int, resizes: Bool, isCoarse: Bool)
     }
     enum Cursor: Equatable { case arrow, cross, grip(Geometry.Grip) }
+    /// 选中的是什么，框与牌子的样子、位置随它变。
+    enum Kind { case region, window, display }
     /// 矩形与坐标都是像素。
     struct Scene: Equatable {
-        var selection: CGRect?, isAdjustable = false
+        var selection: CGRect?, kind = Kind.region
         /// 指针或键盘所在、尚未选定的窗口。
         var outline: CGRect?
-        /// 标签上写的尺寸，窗口伸出屏幕时大于看得见的部分。
-        var size: CGSize?
+        /// 选区的尺寸，或窗口、屏幕的名称与尺寸。
+        var label: Words?
         var loupe: CGPoint?
-        var hint: String?
+        var hint: Words?
         /// 使用方要说的话，与 `hint` 各占一行。
         var notice: String?
         var showsToolbar = false
@@ -35,7 +37,9 @@ final class OverlayView: NSView {
     var toolbar: ToolbarContainer? { didSet { toolbarChanged(from: oldValue) } }
 
     private let screen: SelectionScreen
-    private let canvas = Canvas(), label = Badge(), hint = Badge(), notice = Badge(), loupe = Loupe()
+    private let canvas = Canvas(), hint = Badge(), notice = Badge(), loupe = Loupe()
+    private let size = Badge(height: 26, font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular)), name = Badge(limit: 240)
+    private lazy var other = SwitchButton { [unowned self] in send(.down(pixel(at: CGPoint(x: bounds.midX, y: bounds.midY)))); send(.up) }
     private var toolbarX: NSLayoutConstraint?, toolbarY: NSLayoutConstraint?
 
     init(screen: SelectionScreen, picture: CGImage?) {
@@ -45,9 +49,9 @@ final class OverlayView: NSView {
         canvas.frame = bounds
         canvas.autoresizingMask = [.width, .height]
         canvas.picture = picture; loupe.picture = picture
-        for view in [canvas, label, hint, notice, loupe] { addSubview(view) }
-        for view in [label, hint, notice, loupe] { view.isHidden = true }
-        label.setAccessibilityElement(false)   // 尺寸已在选区自己的值里
+        addSubview(canvas)
+        for view in [size, name, other, hint, notice, loupe] { view.isHidden = true; addSubview(view) }
+        size.setAccessibilityElement(false)   // 尺寸已在选区自己的值里
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect], owner: self))
 
         setAccessibilityElement(true)
@@ -71,10 +75,10 @@ final class OverlayView: NSView {
     // MARK: 呈现
 
     private func sceneChanged(from old: Scene) {
-        label.text = scene.size.map(ActiveSelection.text) ?? ""
-        hint.text = scene.hint ?? ""
-        notice.text = scene.notice ?? ""
-        canvas.show(selection: scene.selection.map(points), isAdjustable: scene.isAdjustable, outline: scene.outline.map(points))
+        (scene.kind == .region ? size : name).words = scene.label ?? Words(main: "")
+        hint.words = scene.hint ?? Words(main: "")
+        notice.words = Words(main: scene.notice ?? "")
+        canvas.show(selection: scene.selection.map(points), kind: scene.kind, outline: scene.outline.map(points))
         loupe.point = scene.loupe
         if scene.cursor != old.cursor { setCursor() }
         setAccessibilityValue(scene.value)
@@ -96,12 +100,12 @@ final class OverlayView: NSView {
     override func layout() {
         super.layout()
         var taken: [CGRect] = []
-        let anchor = (scene.selection ?? scene.outline).map(points)
+        let selection = scene.selection.map(points), anchor = selection ?? scene.outline.map(points)
         if let toolbar, toolbar.superview === self {
             let isShown = scene.showsToolbar && anchor != nil
             if let anchor, isShown {
                 // 内容由使用方增减，这里只读它排好后的尺寸。
-                let frame = Geometry.toolbar(toolbar.frame.size, beside: anchor, in: room)
+                let size = toolbar.frame.size, frame = scene.kind == .display ? Geometry.toolbar(size, in: room) : Geometry.toolbar(size, beside: anchor, in: room)
                 if toolbar.frame.origin != frame.origin {
                     toolbarX?.constant = frame.minX; toolbarY?.constant = frame.minY
                     super.layout()   // 当场到位，不让它在旧位置闪一帧
@@ -110,20 +114,33 @@ final class OverlayView: NSView {
             }
             if toolbar.isHidden == isShown { toolbar.setShown(isShown); if !isShown { window?.makeFirstResponder(self) } }
         }
-        label.isHidden = label.text.isEmpty || anchor == nil
-        if let anchor, !label.isHidden {
-            label.frame = Geometry.label(label.fittingSize, beside: anchor, avoiding: taken, in: room)
-            taken.append(label.frame)
+        size.isHidden = scene.kind != .region || scene.label == nil || anchor == nil
+        name.isHidden = scene.kind == .region || scene.label == nil
+        other.isHidden = scene.kind != .display || selection != nil
+        if let anchor, !size.isHidden {
+            size.frame = Geometry.label(size.fittingSize, beside: anchor, avoiding: taken, in: room)
+            taken.append(size.frame)
+        }
+        if !name.isHidden {
+            if !other.isHidden { (name.frame, other.frame) = Geometry.names(name.fittingSize, over: other.fittingSize, in: room); taken.append(other.frame) }
+            else if scene.kind == .window, let anchor { name.frame = Geometry.name(name.fittingSize, of: anchor, isPicked: selection != nil, avoiding: taken, in: room) }
+            else { name.frame = Geometry.name(name.fittingSize, in: room) }
+            taken.append(name.frame)
         }
         loupe.isHidden = scene.loupe == nil || picture == nil
         if let point = scene.loupe, !loupe.isHidden {
-            loupe.frame = Geometry.loupe(Loupe.size, at: CGPoint(x: point.x / scale, y: point.y / scale), avoiding: taken, in: room)
+            loupe.frame = Geometry.loupe(Loupe.size, at: CGPoint(x: point.x / scale, y: point.y / scale), avoiding: taken, selection: selection, in: room)
             taken.append(loupe.frame)
         }
-        hint.isHidden = hint.text.isEmpty
-        if !hint.isHidden { hint.frame = Geometry.hint(hint.fittingSize, avoiding: taken, in: room); taken.append(hint.frame) }
-        notice.isHidden = notice.text.isEmpty
-        if !notice.isHidden { notice.frame = Geometry.notice(notice.fittingSize, beside: hint.isHidden ? nil : hint.frame, avoiding: taken, in: room) }
+        // 全屏模式的顶部已放着名称牌，一句话就排在它下面。
+        var above = scene.kind == .display && selection != nil ? name.frame : nil
+        hint.isHidden = scene.hint == nil
+        if !hint.isHidden {
+            hint.frame = Geometry.hint(hint.fittingSize, avoiding: taken, selection: selection, in: room)
+            taken.append(hint.frame); above = hint.frame
+        }
+        notice.isHidden = scene.notice == nil
+        if !notice.isHidden { notice.frame = Geometry.notice(notice.fittingSize, beside: above, avoiding: taken, selection: selection, in: room) }
     }
     /// 键盘微调不移动焦点，旁白要靠这个通知才会读出新的尺寸。
     func announceValue() { NSAccessibility.post(element: self, notification: .valueChanged) }

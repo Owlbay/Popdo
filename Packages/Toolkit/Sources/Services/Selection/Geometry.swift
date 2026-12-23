@@ -71,48 +71,75 @@ enum Geometry {
 
     // MARK: 摆放（点）
 
-    static let gap: CGFloat = 10
+    /// 工具栏离选区多远。
+    static let gap: CGFloat = 14
+    /// 工具栏与小牌子离屏幕边至少多远。
+    static let margin: CGFloat = 10
 
-    /// 工具栏依次试下、上、右、左；都放不下（选区几乎占满屏幕）才压在选区内侧底部。
+    /// 工具栏左对齐选区，依次试下、上、右、左；都放不下（选区几乎占满屏幕）才压在选区内侧底部。
     static func toolbar(_ size: CGSize, beside selection: CGRect, in bounds: CGRect) -> CGRect {
-        let x = clamp(selection.maxX - size.width, bounds.minX + gap, bounds.maxX - gap - size.width)
-        let y = clamp(selection.maxY - size.height, bounds.minY + gap, bounds.maxY - gap - size.height)
+        let room = bounds.insetBy(dx: margin, dy: margin)
+        let x = clamp(selection.minX, room.minX, room.maxX - size.width)
+        let y = clamp(selection.maxY - size.height, room.minY, room.maxY - size.height)
         // 每个方向只看那一侧够不够，工具栏比屏幕宽时仍摆在选区外，从左端露出。
         let below = selection.maxY + gap, above = selection.minY - gap - size.height
         let right = selection.maxX + gap, left = selection.minX - gap - size.width
-        if below + size.height <= bounds.maxY { return CGRect(origin: CGPoint(x: x, y: below), size: size) }
-        if above >= bounds.minY { return CGRect(origin: CGPoint(x: x, y: above), size: size) }
-        if right + size.width <= bounds.maxX { return CGRect(origin: CGPoint(x: right, y: y), size: size) }
-        if left >= bounds.minX { return CGRect(origin: CGPoint(x: left, y: y), size: size) }
-        return clamp(CGRect(origin: CGPoint(x: selection.midX - size.width / 2, y: min(selection.maxY, bounds.maxY) - gap - size.height), size: size), in: bounds)
+        if below + size.height <= room.maxY { return CGRect(origin: CGPoint(x: x, y: below), size: size) }
+        if above >= room.minY { return CGRect(origin: CGPoint(x: x, y: above), size: size) }
+        if right + size.width <= room.maxX { return CGRect(origin: CGPoint(x: right, y: y), size: size) }
+        if left >= room.minX { return CGRect(origin: CGPoint(x: left, y: y), size: size) }
+        return CGRect(origin: CGPoint(x: x, y: clamp(min(selection.maxY, bounds.maxY) - gap - size.height, room.minY, room.maxY - size.height)), size: size)
     }
-    /// 尺寸标签贴在选区左上角外侧，放不下或撞上工具栏就换到内侧、下方。
+    /// 全屏模式没有选区可靠，放在屏幕底部正中。
+    static func toolbar(_ size: CGSize, in bounds: CGRect) -> CGRect {
+        CGRect(origin: CGPoint(x: clamp(center(size, in: bounds), bounds.minX + margin, .infinity), y: bounds.maxY - 18 - size.height), size: size)
+    }
+    /// 尺寸标签左对齐选区，在上方；放不下或撞上工具栏就换到下方、右侧、左侧，实在没有地方才压进选区。
     static func label(_ size: CGSize, beside selection: CGRect, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
-        pick(size, [CGPoint(x: selection.minX, y: selection.minY - 6 - size.height), CGPoint(x: selection.minX + 6, y: selection.minY + 6),
-                    CGPoint(x: selection.minX, y: selection.maxY + 6)], avoiding: taken, in: bounds)
+        let far: CGFloat = 12, x = clamp(selection.minX, bounds.minX, bounds.maxX - size.width)
+        return pick(size, [CGPoint(x: x, y: selection.minY - far - size.height), CGPoint(x: x, y: selection.maxY + far),
+                           CGPoint(x: selection.maxX + far, y: selection.minY), CGPoint(x: selection.minX - far - size.width, y: selection.minY),
+                           CGPoint(x: selection.minX + far, y: selection.minY + far)], avoiding: taken, in: bounds)
     }
-    /// 放大镜在指针斜侧，依次试四个方向。
-    static func loupe(_ size: CGSize, at point: CGPoint, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+    /// 窗口的名称牌在下方居中，放不下就放窗口内侧底部；点定后移到上方，下方让给工具栏。
+    static func name(_ size: CGSize, of window: CGRect, isPicked: Bool, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+        let far: CGFloat = 16, x = clamp((window.midX - size.width / 2).rounded(), bounds.minX + margin, bounds.maxX - margin - size.width)
+        let inside = [window.maxY - far - size.height, window.minY + far]
+        return pick(size, ([isPicked ? window.minY - far - size.height : window.maxY + far] + inside).map { CGPoint(x: x, y: $0) }, avoiding: taken, in: bounds)
+    }
+    /// 选中的屏幕，名称牌在顶部。
+    static func name(_ size: CGSize, in bounds: CGRect) -> CGRect { CGRect(origin: CGPoint(x: center(size, in: bounds), y: bounds.minY + 16), size: size) }
+    /// 没选中的屏幕，名称牌与按钮上下排在正中。
+    static func names(_ name: CGSize, over button: CGSize, in bounds: CGRect) -> (name: CGRect, button: CGRect) {
+        let y = (bounds.midY - (name.height + 12 + button.height) / 2).rounded()
+        return (CGRect(origin: CGPoint(x: center(name, in: bounds), y: y), size: name),
+                CGRect(origin: CGPoint(x: center(button, in: bounds), y: y + name.height + 12), size: button))
+    }
+    /// 放大镜在指针斜侧，依次试四个方向，尽量不盖住选区。
+    static func loupe(_ size: CGSize, at point: CGPoint, avoiding taken: [CGRect], selection: CGRect? = nil, in bounds: CGRect) -> CGRect {
         let far: CGFloat = 20
         return pick(size, [CGPoint(x: point.x + far, y: point.y + far), CGPoint(x: point.x - far - size.width, y: point.y + far),
                            CGPoint(x: point.x + far, y: point.y - far - size.height), CGPoint(x: point.x - far - size.width, y: point.y - far - size.height)],
-                    avoiding: taken, in: bounds)
+                    avoiding: taken, selection: selection, in: bounds)
     }
-    /// 提示放在顶部正中，被占住就放底部。
-    static func hint(_ size: CGSize, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
-        let x = (bounds.midX - size.width / 2).rounded()
-        return pick(size, [CGPoint(x: x, y: bounds.minY + 3 * gap), CGPoint(x: x, y: bounds.maxY - 3 * gap - size.height)], avoiding: taken, in: bounds)
+    /// 提示放在顶部正中，被占住或会盖住选区就放底部。
+    static func hint(_ size: CGSize, avoiding taken: [CGRect], selection: CGRect? = nil, in bounds: CGRect) -> CGRect {
+        let x = center(size, in: bounds)
+        return pick(size, [CGPoint(x: x, y: bounds.minY + 28), CGPoint(x: x, y: bounds.maxY - 28 - size.height)], avoiding: taken, selection: selection, in: bounds)
     }
     /// 使用方的一句话：紧挨着选区自己的提示，提示不为它挪位置。
-    static func notice(_ size: CGSize, beside hint: CGRect?, avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
-        guard let hint else { return self.hint(size, avoiding: taken, in: bounds) }
-        let x = (bounds.midX - size.width / 2).rounded()
+    static func notice(_ size: CGSize, beside hint: CGRect?, avoiding taken: [CGRect], selection: CGRect? = nil, in bounds: CGRect) -> CGRect {
+        guard let hint else { return self.hint(size, avoiding: taken, selection: selection, in: bounds) }
+        let x = center(size, in: bounds)
         return pick(size, [CGPoint(x: x, y: hint.maxY + 6), CGPoint(x: x, y: hint.minY - 6 - size.height),
-                           CGPoint(x: x, y: bounds.maxY - 3 * gap - size.height)], avoiding: taken, in: bounds)
+                           CGPoint(x: x, y: bounds.maxY - 28 - size.height)], avoiding: taken, selection: selection, in: bounds)
     }
-    private static func pick(_ size: CGSize, _ origins: [CGPoint], avoiding taken: [CGRect], in bounds: CGRect) -> CGRect {
+    private static func center(_ size: CGSize, in bounds: CGRect) -> CGFloat { (bounds.midX - size.width / 2).rounded() }
+    /// 控件之间互不遮挡在先，不盖住选区在后。
+    private static func pick(_ size: CGSize, _ origins: [CGPoint], avoiding taken: [CGRect], selection: CGRect? = nil, in bounds: CGRect) -> CGRect {
         let inside = origins.map { CGRect(origin: $0, size: size) }.filter(bounds.contains)
-        return inside.first { spot in !taken.contains(where: spot.intersects) } ?? inside.first
+        let free = inside.filter { spot in !taken.contains(where: spot.intersects) }
+        return free.first { spot in selection.map(spot.intersects) != true } ?? free.first ?? inside.first
             ?? clamp(CGRect(origin: origins[0], size: size), in: bounds)
     }
     private static func clamp(_ rect: CGRect, in bounds: CGRect) -> CGRect {
