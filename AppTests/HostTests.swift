@@ -141,28 +141,67 @@ extension NSMenu {
 
     @Test func 失败说明都有可读文字() {
         let catalog = make([PluginManifest(id: "test", title: "测试", components: [Counted.manifest])]).center.catalog
-        #expect(FailureNotice.text(for: .disabled("test.counted"), in: catalog).contains("「计数」"))
-        #expect(FailureNotice.text(for: .busy("test.counted", nil), in: catalog).contains("「计数」"))
-        #expect(FailureNotice.text(for: .needsPermission(.screenCapture), in: catalog).contains(Permission.screenCapture.title))
+        #expect(FailureNotice.text(for: .disabled("test.counted"), in: catalog) == "「计数」未开启")
+        #expect(FailureNotice.text(for: .busy("test.counted", nil), in: catalog) == "先结束正在进行的「计数」")
+        #expect(FailureNotice.text(for: .needsPermission(.screenCapture), in: catalog) == "需要「录屏」权限")
+        #expect(FailureNotice.text(for: .stale, in: catalog) == "内容或目标变了")
+        #expect(FailureNotice.text(for: .stale, in: catalog, action: "capture.shot.region.after5") == "显示器断开或屏幕已锁定")
+        #expect(FailureNotice.text(for: .stale, in: catalog, action: "capture.pin.fromClipboard") == "内容或目标变了")
         #expect(FailureNotice.text(for: .failed(.file, "原因"), in: catalog) == "原因")
+        #expect(FailureNotice.text(for: .busy(nil, nil), in: catalog) == "正在忙，稍后再试")
     }
 
-    @Test func 失败提示可用回车关闭_焦点交还_取消不提示() async throws {
+    @Test func 缺所需功能时点名由哪个功能提供() {
+        let catalog = make([PluginManifest(id: "test", title: "测试", components: [
+            ComponentManifest(id: "test.a", title: "甲", enabledByDefault: true, actions: [], provides: ["test.one", "test.both"]),
+            ComponentManifest(id: "test.b", title: "乙", enabledByDefault: true, actions: [], provides: ["test.both"]),
+        ])]).center.catalog
+        #expect(FailureNotice.text(for: .missing("test.one"), in: catalog) == "要先开启「甲」")
+        #expect(FailureNotice.text(for: .missing("test.both"), in: catalog) == "要先开启「甲」或「乙」")
+        #expect(FailureNotice.text(for: .missing("test.none"), in: catalog) == "缺少它需要的功能")
+    }
+
+    @Test func 失败标题按动作查表_表里没有的是没有完成() {
+        #expect(FailureNotice.title(for: "capture.shot.window") == "没截到图" && FailureNotice.title(for: "capture.editor.openClipboard") == "没有打开")
+        #expect(FailureNotice.title(for: "capture.pin.fromClipboard") == "没有钉住")
+        #expect(FailureNotice.title(for: "capture.editor.open") == "没有完成" && FailureNotice.title(for: "capture.pin.pin") == "没有完成")
+    }
+
+    @Test func 失败提示可用Esc和回车关闭_焦点交还_取消不提示() async throws {
         let catalog = make().center.catalog, desk = FakeDesk(), text = "自动测试，会立即消失"
-        FailureNotice.show("host.settings", .cancelled, catalog: catalog, permissions: permissions, focus: desk.focus)
+        FailureNotice.show("host.settings", .cancelled, catalog: catalog, permissions: permissions, openPlugins: {}, focus: desk.focus)
         #expect(!desk.focus.isListening)
-        FailureNotice.show("host.settings", .failed(.internalError, text), catalog: catalog, permissions: permissions, focus: desk.focus)
+        FailureNotice.show("host.settings", .failed(.internalError, text), catalog: catalog, permissions: permissions, openPlugins: {}, focus: desk.focus)
         try await answer(text, 36, "\r")
         #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
+        FailureNotice.show("host.settings", .failed(.internalError, text), catalog: catalog, permissions: permissions, openPlugins: {}, focus: desk.focus)
+        try await answer(text, 53, "\u{1B}")
+        #expect(await eventually { desk.given == [desk.a, desk.a] } && !desk.focus.isListening)
     }
+
+    @Test func 功能没开时是取消和去开启_只有去开启打开功能管理() async throws {
+        let catalog = make([PluginManifest(id: "test", title: "测试", components: [Counted.manifest])]).center.catalog, desk = FakeDesk()
+        var opens = 0
+        func show() { FailureNotice.show("counted.go", .disabled("test.counted"), catalog: catalog, permissions: permissions, openPlugins: { opens += 1 }, focus: desk.focus) }
+        show()
+        #expect(await eventually { !sheets("「计数」未开启").isEmpty })
+        let titles = sheets("「计数」未开启").first?.contentView.map(buttonTitles) ?? []
+        #expect(titles.contains("取消") && titles.contains("去开启") && !titles.contains("关闭"))
+        try await answer("「计数」未开启", 53, "\u{1B}")
+        #expect(await eventually { desk.given == [desk.a] } && opens == 0)
+        show()
+        try await click("去开启", in: "「计数」未开启")
+        #expect(await eventually { opens == 1 })
+    }
+    func buttonTitles(_ view: NSView) -> [String] { ((view as? NSButton).map { [$0.title] } ?? []) + view.subviews.flatMap(buttonTitles) }
 
     @Test func 去系统设置时不抢回焦点_选取消才交还() async throws {
         let catalog = make().center.catalog, desk = FakeDesk(), error = ActionError.needsPermission(.screenCapture)
         let text = FailureNotice.text(for: error, in: catalog)
-        FailureNotice.show("host.settings", error, catalog: catalog, permissions: permissions, focus: desk.focus)
+        FailureNotice.show("host.settings", error, catalog: catalog, permissions: permissions, openPlugins: {}, focus: desk.focus)
         try await answer(text, 36, "\r")
         #expect(await eventually { permissions.opened == [.screenCapture] && !desk.focus.isListening } && desk.given.isEmpty)
-        FailureNotice.show("host.settings", error, catalog: catalog, permissions: permissions, focus: desk.focus)
+        FailureNotice.show("host.settings", error, catalog: catalog, permissions: permissions, openPlugins: {}, focus: desk.focus)
         try await answer(text, 53, "\u{1B}")
         #expect(await eventually { desk.given == [desk.a] } && permissions.opened.count == 1)
     }

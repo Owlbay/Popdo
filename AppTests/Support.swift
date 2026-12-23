@@ -137,11 +137,14 @@ extension CommandRouter {
     func contains(_ view: NSView) -> Bool { (view as? NSTextField)?.stringValue.contains(text) == true || view.subviews.contains(where: contains) }
     return NSApp.windows.filter { $0.isVisible && $0.sheetParent != nil && $0.contentView.map(contains) == true }
 }
+@MainActor func findButton(_ title: String, in window: NSWindow) -> NSButton? {
+    func find(_ view: NSView) -> NSButton? { (view as? NSButton).flatMap { $0.title == title ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
+    return window.contentView.flatMap(find)
+}
 /// 直接点提示窗里的按钮。不需要键盘焦点，用户正在用别的应用时也能跑完。
 @MainActor func click(_ button: String, in text: String) async throws {
-    func find(_ view: NSView) -> NSButton? { (view as? NSButton).flatMap { $0.title == button ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
     #expect(await eventually { !sheets(text).isEmpty })
-    try #require(sheets(text).first?.contentView.flatMap(find)).performClick(nil)
+    try #require(sheets(text).first.flatMap { findButton(button, in: $0) }).performClick(nil)
     #expect(await eventually { sheets(text).isEmpty })
 }
 /// 用按键回答提示窗。它要自己拿到键盘，这里不替它激活应用。

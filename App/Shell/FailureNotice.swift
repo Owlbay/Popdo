@@ -4,48 +4,75 @@ import Contracts
 /// 没有自己界面的入口（菜单、搜索、快捷键）发起的失败，统一在这里说明原因与下一步。
 /// 用户刚在授权说明窗里拒绝的不会到这里，见 `CommandRouter.onFailure`。
 @MainActor enum FailureNotice {
-    static func text(for error: ActionError, in catalog: Catalog) -> String {
+    /// 只拿得到动作编号，拿不到动词，所以标题按编号查；表里没有的一律「没有完成」。
+    private static let titles: [ActionID: String] = [
+        "capture.shot.region": shotTitle, "capture.shot.window": shotTitle, "capture.shot.display": shotTitle,
+        "capture.shot.region.after3": shotTitle, "capture.shot.region.after5": shotTitle,
+        "capture.editor.openFile": "没有打开", "capture.editor.openClipboard": "没有打开",
+        "capture.pin.fromClipboard": "没有钉住",
+    ]
+    private static let shotTitle = "没截到图"
+    static func title(for action: ActionID) -> String { titles[action] ?? "没有完成" }
+
+    /// 一句原因，不带句号，调用方自己接。
+    /// - Parameter action: 失败的动作。同一个错误在截图上另有说法。
+    static func text(for error: ActionError, in catalog: Catalog, action: ActionID? = nil) -> String {
         switch error {
-        case .cancelled: "已取消"
-        case .disabled(let id): "「\(catalog.component(id)?.title ?? id.rawValue)」没有启用，可在插件中心打开"
-        case .missing: "缺少它需要的功能，可在插件中心查看"
-        case .needsSetup(let what): what
-        case .needsPermission(let permission): "需要在系统设置里允许「\(permission.title)」"
-        case .busy(let id, _): id.flatMap { catalog.component($0)?.title }.map { "「\($0)」正在使用中，请先结束它" } ?? "正在忙，请稍后再试"
-        case .notAccepted: "这里不能执行这个操作"
-        case .stale: "内容或目标已经变化，请重新选择"
-        case .failed(_, let message): message
+        case .cancelled: return "已取消"
+        case .disabled(let id): return "「\(catalog.component(id)?.title ?? id.rawValue)」未开启"
+        case .missing(let capability):
+            let providers = catalog.components.filter { $0.provides.contains(capability) }.map(\.title)
+            return providers.isEmpty ? "缺少它需要的功能" : "要先开启「\(providers.joined(separator: "」或「"))」"
+        case .needsSetup(let what): return what
+        case .needsPermission(let permission): return "需要「\(permission.title)」权限"
+        case .busy(let id, _): return id.flatMap { catalog.component($0)?.title }.map { "先结束正在进行的「\($0)」" } ?? "正在忙，稍后再试"
+        case .notAccepted: return "这里不能执行这个操作"
+        // 断屏、锁屏、休眠报的是同一个错误，分不出是哪一种。
+        case .stale: return action.map { titles[$0] == shotTitle } == true ? "显示器断开或屏幕已锁定" : "内容或目标变了"
+        case .failed(_, let message): return message
         }
     }
-    static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess, focus: FocusKeeper = .shared) {
+
+    private static let openSettings = NSApplication.ModalResponse(rawValue: 1), enable = NSApplication.ModalResponse(rawValue: 2)
+    /// - Parameter openPlugins: 打开功能管理，功能没开时用。
+    static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess,
+                     openPlugins: @escaping @MainActor () -> Void, focus: FocusKeeper = .shared) {
         guard error != .cancelled else { return }
-        let alert = NSAlert()
-        alert.messageText = "没有完成「\(catalog.action(action)?.title ?? action.rawValue)」"
-        alert.informativeText = text(for: error, in: catalog)
-        var permission: Permission?
-        if case .needsPermission(let needed) = error {
-            permission = needed
-            alert.addButton(withTitle: "打开系统设置")
-            alert.addButton(withTitle: "取消")
-        } else { alert.addButton(withTitle: "好") }
+        let alert = PluginCenterDialogs.warning(title(for: action), text(for: error, in: catalog, action: action))
+        // 结果按按钮自带的标记认，不按第几个。
+        switch error {
+        case .needsPermission:
+            alert.addButton(withTitle: "打开系统设置").tag = openSettings.rawValue
+            alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"
+        case .disabled:
+            alert.addButton(withTitle: "去开启").tag = enable.rawValue
+            alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"
+        default: PluginCenterDialogs.addClose(to: alert)
+        }
         // 当场占用，不等 Task 开始：失败的动作随后就结束，它那份占用一放开，焦点会先还回去再被抢过来。
         let hold = focus.hold()
         Task {
-            let isLeaving = await Prompt.show(alert, focus: focus) == .alertFirstButtonReturn && permission != nil
-            if isLeaving, let permission { permissions.openSettings(permission) }
+            let answer = await Prompt.show(alert, focus: focus)
+            var isLeaving = false
+            if answer == openSettings, case .needsPermission(let permission) = error {
+                permissions.openSettings(permission)
+                isLeaving = true
+            } else if answer == enable { openPlugins() }
             hold.end(returning: !isLeaving)
         }
     }
 }
 
 extension Permission {
-    /// 与「系统设置 › 隐私与安全性」里的名称一致，便于用户对照查找。
+    /// 界面里的叫法。
     var title: String {
         switch self {
-        case .screenCapture: "录屏与系统录音"
+        case .screenCapture: "录屏"
         case .microphone: "麦克风"
         case .speechRecognition: "语音识别"
         case .accessibility: "辅助功能"
         }
     }
+    /// 「系统设置 › 隐私与安全性」里的名称，只在指路时用，便于用户对照查找。
+    var systemTitle: String { self == .screenCapture ? "录屏与系统录音" : title }
 }

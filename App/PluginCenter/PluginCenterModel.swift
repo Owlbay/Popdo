@@ -306,12 +306,7 @@ struct HostPreference: Identifiable {
     func resetPreferences(_ id: ComponentID) async {
         guard !busy.contains(id) else { return }
         let name = title(of: id), title = "「\(name)」的偏好"
-        // 询问期间用户可能从别处用起了它，那时要按「会停下」重新说明。
-        var warned = false
-        repeat {
-            warned = runtime.liveInstance(of: id) != nil
-            guard await ask(PluginCenterDialogs.reset(title, stopping: warned ? name : nil)) == .alertFirstButtonReturn else { return }
-        } while !warned && runtime.liveInstance(of: id) != nil
+        guard await ask(PluginCenterDialogs.reset(name)) == .alertFirstButtonReturn else { return }
         await run([id], "没有重置\(title)", reportsRelease: true) { [runtime, vault] () throws(ActionError) in
             // 正在运行的实例手里还有旧值，不先停下，它下次保存就会写回来。
             let isLive = runtime.liveInstance(of: id) != nil, wasOn = runtime.switches.enabled.contains(id)

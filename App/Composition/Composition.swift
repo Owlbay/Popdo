@@ -62,9 +62,9 @@ import StillCapture
         runtime.persist = { try? switches.save($0) }
         runtime.drain = { [weak center] in await center?.drain($0) }
         runtime.askUnsaved = { await PluginCenterDialogs.askUnsaved($0, in: catalog, ask: dialogs.show) }
-        center.onFailure = { [weak pluginCenter] in
+        center.onFailure = { [weak pluginCenter, weak shell] in
             pluginCenter?.record($0, $1)
-            FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, focus: focus)
+            FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, openPlugins: { shell?.openPlugins() }, focus: focus)
         }
         center.onSuccess = { [weak pluginCenter] in pluginCenter?.recordSuccess($0) }
 

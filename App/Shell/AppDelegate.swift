@@ -50,15 +50,15 @@ import Contracts
             isQuitting = false
             sender.reply(toApplicationShouldTerminate: reason == nil)
             if let reason, reason != .cancelled {
-                _ = await Prompt.show(PluginCenterDialogs.failure("还没有退出 MacToolkit", Self.text(for: reason, in: composition.center.catalog)))
+                _ = await Prompt.show(PluginCenterDialogs.failure("没有退出", Self.text(for: reason, in: composition.center.catalog)))
             }
             hold.end()
         }
         return .terminateLater
     }
     private static func text(for reason: ActionError, in catalog: Catalog) -> String {
-        if case .busy = reason { return "正在停用功能，请等它结束后再退出。" }
-        return "\(FailureNotice.text(for: reason, in: catalog))。内容都还在，可以重试。"
+        if case .busy = reason { return "有功能正在关闭，结束后再退出" }
+        return FailureNotice.text(for: reason, in: catalog)
     }
     /// 退出恢复模式。先让出单实例锁，新的一份起来后自己再退出；恢复模式下没有组件在运行，短暂并存没有副作用。
     private func restart() {
@@ -70,7 +70,7 @@ import Contracts
             Task { @MainActor in
                 if isOpened { self.quit(); return }
                 self.lock = InstanceLock(at: InstanceLock.defaultURL)
-                _ = await Prompt.show(PluginCenterDialogs.failure("没有重新启动", "请先退出 MacToolkit，再手动打开。"))
+                _ = await Prompt.show(PluginCenterDialogs.failure("没有重新启动", "先退出，再手动打开。"))
             }
         }
     }

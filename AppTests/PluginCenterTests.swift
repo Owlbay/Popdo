@@ -172,7 +172,7 @@ import Testing
         let app = launch(), window = try present(app); defer { window.close() }
         try await run(app, "demo.take"); try await run(app, "demo.pin")
         shoot.unsaved = ["稿一"]; board.unsaved = ["稿二", "稿三"]
-        for steps in [[("取消", "有 3 项未保存")], [("逐项处理…", "有 3 项未保存"), ("放弃", "「稿二」"), ("取消", "「稿三」")]] {
+        for steps in [[("取消", "有 3 项未保存")], [("逐项处理…", "有 3 项未保存"), ("不保存", "「稿二」"), ("取消", "「稿三」")]] {
             let stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
             for (button, text) in steps { try await click(button, in: text) }
             await stop.value
@@ -187,7 +187,7 @@ import Testing
         shoot.unsaved = ["稿一"]; board.saveError = .failed(.diskFull, "磁盘空间不足"); board.unsaved = ["稿二"]
         var stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
         try await click("全部保存", in: "有 2 项未保存")
-        try await click("好", in: "磁盘空间不足")
+        try await click("关闭", in: "磁盘空间不足")
         await stop.value
         #expect(enabled(app) == ["demo.shoot", "demo.board"] && board.unsaved == ["稿二"] && app.pluginCenter.row("demo.board")?.isBusy == false)
         board.saveError = nil
@@ -198,11 +198,49 @@ import Testing
         #expect(enabled(app).isEmpty && shoot.saved == ["稿一"] && board.saved == ["稿二"])
     }
 
+    /// 三个按键各对应一个按钮：回车保存，Esc 取消，⌘⌫ 不保存。连按回车或 Esc 都丢不掉内容。
+    @Test func 单项询问的按键与答案() async throws {
+        let version = ContentSource().current
+        let item = UnsavedItem(id: version, title: "稿") {}
+        let catalog = launch().center.catalog
+        func ask() -> Task<[ContentVersion: UnsavedDecision]?, Never> {
+            Task { await PluginCenterDialogs.askUnsaved([("demo.board", item)], in: catalog) { await Prompt.show($0) } }
+        }
+        for (code, characters, modifiers, expected) in [(36, "\r", [], [version: .save]), (53, "\u{1B}", [], nil),
+                                                        (51, "\u{8}", .command, [version: .discard])] as [(UInt16, String, NSEvent.ModifierFlags, [ContentVersion: UnsavedDecision]?)] {
+            let answer = ask()
+            #expect(await eventually { sheets("保存「稿」？").first?.isKeyWindow == true })
+            let window = try #require(sheets("保存「稿」？").first)
+            #expect(sheets("不保存就会丢失。").count == 1)
+            press(code, characters, modifiers, in: window)
+            #expect(await answer.value == expected, "\(code)")
+        }
+        // 点按钮同样按按钮认。
+        for (button, expected) in [("保存…", [version: .save]), ("取消", nil), ("不保存", [version: .discard])] as [(String, [ContentVersion: UnsavedDecision]?)] {
+            let answer = ask()
+            try await click(button, in: "保存「稿」？")
+            #expect(await answer.value == expected, "\(button)")
+        }
+    }
+
+    @Test func 清除_重置与失败提示能用Esc() async throws {
+        let manifest = try #require(launch().center.catalog.component("demo.shoot"))
+        for (alert, text, expected) in [
+            (PluginCenterDialogs.erase(manifest, bytes: 0, isOn: true), "会先关闭取图。", NSApplication.ModalResponse.alertSecondButtonReturn),
+            (PluginCenterDialogs.reset("取图"), "设置回到默认，它的窗口会关闭。快捷键不变。", .alertSecondButtonReturn),
+            (PluginCenterDialogs.failure("没有退出", "自动测试原因"), "自动测试原因。", .alertFirstButtonReturn),
+        ] {
+            let reply = Task { await Prompt.show(alert) }
+            try await answer(text, 53, "\u{1B}")
+            #expect(await reply.value == expected, "\(text)")
+        }
+    }
+
     @Test func 明确放弃后停用_不保存() async throws {
         let app = launch()
         try await run(app, "demo.pin"); board.unsaved = ["稿"]
         let stop = Task { await app.pluginCenter.setComponent("demo.board", on: false) }
-        try await click("放弃", in: "要保存「稿」吗")
+        try await click("不保存", in: "保存「稿」？")
         await stop.value
         #expect(enabled(app) == ["demo.shoot"] && board.saved.isEmpty && board.unsaved.isEmpty)
     }
@@ -211,16 +249,16 @@ import Testing
         let app = launch()
         try await run(app, "demo.pin"); board.unsaved = ["稿"]
         var quit = Task { await app.prepareToQuit() }
-        try await click("取消", in: "要保存「稿」吗")
+        try await click("取消", in: "保存「稿」？")
         #expect(await quit.value == .cancelled && board.unsaved == ["稿"])
         try await run(app, "demo.pin")                                    // 取消后照常可用
         board.saveError = .failed(.file, "写不进去")
         quit = Task { await app.prepareToQuit() }
-        try await click("保存", in: "要保存「稿」吗")
+        try await click("保存…", in: "保存「稿」？")
         #expect(await quit.value == .failed(.file, "写不进去") && board.unsaved == ["稿"])
         board.keepsHold = true
         quit = Task { await app.prepareToQuit() }
-        try await click("放弃", in: "要保存「稿」吗")
+        try await click("不保存", in: "保存「稿」？")
         #expect(await quit.value == nil && enabled(launch()) == ["demo.shoot", "demo.board"])   // 退出不改开关
     }
 
@@ -237,10 +275,10 @@ import Testing
         #expect(defaults.data(forKey: "preferences.demo.shoot") == broken)   // 原数据没有被覆盖
 
         var reset = Task { await center.resetPreferences("demo.shoot") }
-        try await click("取消", in: "「取图」的偏好"); await reset.value
+        try await click("取消", in: "重置「取图」的设置"); await reset.value
         #expect(defaults.data(forKey: "preferences.demo.shoot") == broken && shoot.created == 1)
         reset = Task { await center.resetPreferences("demo.shoot") }
-        try await click("停下并重置", in: "会先停下正在运行的「取图」"); await reset.value
+        try await click("重置", in: "重置「取图」的设置"); await reset.value
         #expect(defaults.data(forKey: "preferences.demo.shoot") == nil && enabled(app) == ["demo.shoot", "demo.board"])
         #expect(center.row("demo.shoot")?.issues.contains(.preferences(backedUp: false)) == false && defaults.data(forKey: "preferences.demo.board") != nil)
         try await run(app, "demo.take")
@@ -283,7 +321,7 @@ import Testing
         center.filter = .attention
         #expect(center.visiblePlugins.flatMap(\.components).map(\.id).contains("demo.board"))
         let open = Task { await center.setComponent("demo.board", on: true) }
-        try await click("好", in: "上次还没有停干净"); await open.value
+        try await click("关闭", in: "上次还没有停干净"); await open.value
         #expect(board.created == 1 && enabled(app) == ["demo.shoot"])
         await center.retryRelease("demo.board"); #expect(center.row("demo.board")?.statusText == "释放失败")
         board.keepsHold = false
@@ -308,8 +346,8 @@ import Testing
 
         shoot.keepsHold = true
         erase = Task { await center.eraseData("demo.shoot") }
-        try await click("停用并清除", in: "清除「取图」")
-        try await click("好", in: "没有清除「取图」的数据"); await erase.value
+        try await click("清除", in: "清除「取图」")
+        try await click("关闭", in: "没有清除「取图」的数据"); await erase.value
         #expect(await center.bytes(of: "demo.shoot") == 10)
 
         shoot.keepsHold = false; await center.retryRelease("demo.shoot")
@@ -325,8 +363,8 @@ import Testing
         try Data(count: 10).write(to: app.data.directory(for: "demo.board").appending(path: "x"))
         try await run(app, "demo.pin"); board.unsaved = ["稿"]
         let erase = Task { await center.eraseData("demo.board") }
-        try await click("停用并清除", in: "清除「图板」")
-        try await click("取消", in: "要保存「稿」吗"); await erase.value
+        try await click("清除", in: "清除「图板」")
+        try await click("取消", in: "保存「稿」？"); await erase.value
         #expect(await center.bytes(of: "demo.board") == 10)
         #expect(board.unsaved == ["稿"] && center.row("demo.board")?.state == .live)
     }
@@ -336,25 +374,38 @@ import Testing
         try app.vault.preferences("demo.board", version: 1).save(7)
         try await run(app, "demo.pin"); board.keepsHold = true
         let reset = Task { await center.resetPreferences("demo.board") }
-        try await click("停下并重置", in: "「图板」的偏好")
-        try await click("好", in: "没有重置「图板」的偏好"); await reset.value
+        try await click("重置", in: "重置「图板」的设置")
+        try await click("关闭", in: "没有重置「图板」的偏好"); await reset.value
         #expect(app.vault.hasSaved("demo.board"))
     }
 
-    @Test func 重置偏好_没在运行就不提停下_询问期间用起来了则重新说明() async throws {
+    @Test func 重置设置_询问期间用起来了也只问一次() async throws {
         let app = launch(), center = app.pluginCenter
         try app.vault.preferences("demo.board", version: 1).save(7)
-        var reset = Task { await center.resetPreferences("demo.board") }
-        #expect(await eventually { !sheets("「图板」的偏好").isEmpty } && sheets("会先停下").isEmpty)
+        var isDone = false
+        var reset = Task { await center.resetPreferences("demo.board"); isDone = true }
+        #expect(await eventually { !sheets("重置「图板」的设置").isEmpty })
         try await run(app, "demo.pin")
-        try await click("重置", in: "「图板」的偏好")
-        try await click("取消", in: "会先停下正在运行的「图板」"); await reset.value
-        #expect(app.vault.hasSaved("demo.board") && center.row("demo.board")?.state == .live)
+        // 正文已经说了窗口会关闭，确认一次就停下、重置，不再弹一扇一样的。
+        let first = try #require(sheets("重置「图板」的设置").first)
+        try #require(findButton("重置", in: first)).performClick(nil)
+        try #require(await eventually { isDone } && sheets("重置「图板」的设置").isEmpty)   // 不过就停在这里，后面会一直等那扇窗
+        #expect(!app.vault.hasSaved("demo.board") && enabled(app).contains("demo.board") && board.hold?.isReleased == true)
 
         await center.setComponent("demo.board", on: false)
+        try app.vault.preferences("demo.board", version: 1).save(7)
         reset = Task { await center.resetPreferences("demo.board") }
-        try await click("重置", in: "「图板」的偏好"); await reset.value
+        try await click("重置", in: "重置「图板」的设置"); await reset.value
         #expect(!app.vault.hasSaved("demo.board") && board.created == 1)
+    }
+
+    /// 走真实装配的失败出口，接错外壳的方法会在这里露出来。
+    @Test func 功能没开时点去开启_打开功能管理() async throws {
+        let app = launch()
+        await app.pluginCenter.setComponent("demo.board", on: false)
+        #expect(throws: ActionError.disabled("demo.board")) { _ = try app.center.start(Invocation(action: "demo.pin", source: .menu)) }
+        try await click("去开启", in: "「图板」未开启")
+        #expect(await eventually { shell.calls == ["plugins"] })
     }
 
     // MARK: 装配
@@ -397,12 +448,12 @@ import Testing
         let app = launch(), center = app.pluginCenter
         try await run(app, "demo.pin"); board.unsaved = ["稿"]
         let stop = Task { await center.setComponent("demo.board", on: false) }
-        #expect(await eventually { !sheets("要保存「稿」吗").isEmpty })
+        #expect(await eventually { !sheets("保存「稿」？").isEmpty })
         var returned = 0
         Task { await center.setComponent("demo.board", on: false); returned += 1 }
         Task { await center.setPlugin("demo", on: false); returned += 1 }
         #expect(await eventually { returned == 2 } && center.row("demo.board")?.isBusy == true && sheets("没有停用").isEmpty)
-        try await click("取消", in: "要保存「稿」吗"); await stop.value
+        try await click("取消", in: "保存「稿」？"); await stop.value
         #expect(enabled(app) == ["demo.shoot", "demo.board"] && center.row("demo.board")?.isBusy == false)
     }
 
@@ -412,7 +463,7 @@ import Testing
         let app = launch(), center = app.pluginCenter
         shoot.error = .failed(.capture, "自动测试没有取到")
         await #expect(throws: ActionError.self) { try await run(app, "demo.take") }
-        try await click("好", in: "自动测试没有取到")
+        try await click("关闭", in: "自动测试没有取到")
         #expect(center.row("demo.shoot")?.issues.contains(.failure("demo.take", "自动测试没有取到")) == true && center.lastFailure(of: "demo.shoot")?.action == "拍一张")
         center.clearFailure(of: "demo.shoot"); #expect(center.lastFailure(of: "demo.shoot") == nil)
         center.record("demo.take", .stale); center.record("host.quit", .stale); center.record("demo.pin", .disabled("demo.board"))
@@ -425,7 +476,7 @@ import Testing
         let app = launch(), center = app.pluginCenter
         board.error = .failed(.file, "自动测试写不进去")
         await #expect(throws: ActionError.self) { try await run(app, "demo.pin") }
-        try await click("好", in: "自动测试写不进去")
+        try await click("关闭", in: "自动测试写不进去")
         center.filter = .attention
         #expect(center.row("demo.board")?.issues == [.failure("demo.pin", "自动测试写不进去")])
         board.error = nil

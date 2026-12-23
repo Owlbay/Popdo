@@ -51,7 +51,7 @@ import Contracts
         var isLeaving = false
         let hold = opensSettings ? focus.hold() : nil
         defer { hold?.end(returning: !isLeaving) }
-        guard await Prompt.show(alert, focus: focus) == .alertFirstButtonReturn, !Task.isCancelled else { return false }
+        guard await Prompt.show(alert, focus: focus) == Self.proceed, !Task.isCancelled else { return false }
         defaults.set(true, forKey: Self.askedKey(permission))
         // 第一次由系统弹窗：先把焦点还给原应用，系统的窗再出现在它上面。动作自己的占用此时还在，不会替我们还。
         if !opensSettings { focus.giveBack() }
@@ -74,14 +74,20 @@ import Contracts
         for await _ in turns { break }
         waiting.cancel()
     }
+    /// 「继续」或「打开系统设置」。
+    static let proceed = NSApplication.ModalResponse(rawValue: 1)
     /// 拒绝之后不会再有失败提示，所以用途和下一步都写在这一个窗里。
     static func explanation(_ permission: Permission, reason: String, opensSettings: Bool) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "需要允许「\(permission.title)」"
-        let next = opensSettings ? "请在系统设置里打开 MacToolkit 的开关，然后再执行一次。" : "点「继续」后按系统的提示允许。如果没有自动继续，请再执行一次。"
-        alert.informativeText = [reason, next].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        alert.addButton(withTitle: opensSettings ? "打开系统设置" : "继续")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = "允许\(permission.title)"
+        alert.icon = NSApp.applicationIconImage   // macOS 27 起默认的应用图标不显示，要明给
+        // 用途来自组件清单，没写句号的在这里补上，免得和下一句连成一片。
+        let purpose = reason.isEmpty || reason.hasSuffix("。") ? reason : reason + "。"
+        let next = opensSettings ? "在「\(permission.systemTitle)」里打开。" : ""
+        alert.informativeText = [purpose, next].filter { !$0.isEmpty }.joined(separator: "\n")
+        if opensSettings { alert.accessoryView = SwitchSample() }
+        alert.addButton(withTitle: opensSettings ? "打开系统设置" : "继续").tag = proceed.rawValue
+        alert.addButton(withTitle: "以后").keyEquivalent = "\u{1B}"
         return alert
     }
     func openSettings(_ permission: Permission) {
@@ -92,5 +98,30 @@ import Contracts
         case .speechRecognition: "Privacy_SpeechRecognition"
         }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { open(url) }
+    }
+}
+
+/// 示意系统设置里要打开的那一行：只是一张图，点不了。
+private final class SwitchSample: NSView {
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 228, height: 52))
+        let icon = NSImageView(image: NSApp.applicationIconImage), name = NSTextField(labelWithString: "一下"), toggle = NSSwitch()
+        name.font = .systemFont(ofSize: 13, weight: .medium)
+        toggle.state = .on; toggle.controlSize = .small; toggle.refusesFirstResponder = true
+        toggle.sizeToFit(); name.sizeToFit()
+        icon.frame = NSRect(x: 14, y: 12, width: 28, height: 28)
+        name.setFrameOrigin(NSPoint(x: 53, y: (52 - name.frame.height) / 2))
+        toggle.setFrameOrigin(NSPoint(x: bounds.width - 14 - toggle.frame.width, y: (52 - toggle.frame.height) / 2))
+        toggle.autoresizingMask = .minXMargin
+        [icon, name, toggle].forEach(addSubview)
+        setAccessibilityElement(true); setAccessibilityRole(.image)
+        setAccessibilityLabel("在系统设置里把「一下」的开关打开")
+        setAccessibilityChildren([])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.quaternarySystemFill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
     }
 }

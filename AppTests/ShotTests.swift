@@ -184,7 +184,7 @@ private struct TwoTone: StillCapture {
         try click(#require(button("dismiss")))                           // 浮条在自己按钮的事件循环当中撤掉
         #expect(await eventually { toolbar?.status == nil } && button("copy") != nil && panel?.isKeyWindow == true)
         menu.performActionForItem(at: 0)
-        #expect(await eventually { toolbar?.status == .failed("没有保存：无法保存到这个位置，请换一个文件夹重试", again: .save) } && panel?.isKeyWindow == true)
+        #expect(await eventually { toolbar?.status == .failed("没有保存：存不到这里，换个文件夹", again: .save) } && panel?.isKeyWindow == true)
         #expect(button("copy")?.isHiddenOrHasHiddenAncestor == false && button("more")?.isHiddenOrHasHiddenAncestor == false)
         panel!.contentView!.layoutSubtreeIfNeeded()
         try click(#require(button("again")))

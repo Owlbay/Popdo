@@ -15,7 +15,6 @@ import UniformTypeIdentifiers
         try owner.checkActive()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ImageDecoding.types
-        panel.message = "选择一张图片"
         guard let url = await choose(panel) else { throw .cancelled }
         return try await load(FileRef(url, grant: .openPanel))
     }
@@ -23,7 +22,7 @@ import UniformTypeIdentifiers
     func load(_ file: FileRef) async throws(ActionError) -> ImageRef {
         try await owner.run("读取图片", work: { [owner] in
             let data: Data
-            do { data = try Data(contentsOf: file.url) } catch { throw ActionError.failed(.file, "无法读取这个文件，它可能已被移动或没有访问权限") }
+            do { data = try Data(contentsOf: file.url) } catch { throw ActionError.failed(.file, "读不了这个文件，可能被移走或没有权限") }
             return try ImageDecoding.decode(data, owner: owner)
         }, commit: { $0 })
     }
@@ -53,6 +52,6 @@ import UniformTypeIdentifiers
     private nonisolated static func explain(_ error: any Error) -> ActionError {
         if let error = error as? ActionError { return error }
         let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as? POSIXError)?.code == .ENOSPC
-        return full ? .failed(.diskFull, "磁盘空间不足，图片没有保存") : .failed(.file, "无法保存到这个位置，请换一个文件夹重试")
+        return full ? .failed(.diskFull, "磁盘空间不足，图片没有保存") : .failed(.file, "存不到这里，换个文件夹")
     }
 }

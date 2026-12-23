@@ -23,7 +23,7 @@ public final class ShotComponent: Component {
             .fixedKey("capture.shot.cancel", "取消", in: .selection, KeyCombo(53)),
         ],
         optional: [Capability.handoff.id, Capability.imageFiles.id],
-        permissions: [.screenCapture: "截取你选择的屏幕内容"], symbol: "dot.viewfinder")
+        permissions: [.screenCapture: "截图时才读取屏幕"], symbol: "dot.viewfinder")
 
     private nonisolated static func shot(_ id: ActionID, _ title: String, _ aliases: [String], symbol: String = "dot.viewfinder",
                                          order: Int, key: KeyCombo? = nil) -> ActionDescriptor {

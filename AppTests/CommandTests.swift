@@ -195,14 +195,14 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         box.suite = self
         center.onFailure = { [unowned self] in
             failures.append($1)
-            FailureNotice.show($0, $1, catalog: center.catalog, permissions: permissions, focus: desk.focus)
+            FailureNotice.show($0, $1, catalog: center.catalog, permissions: permissions, openPlugins: {}, focus: desk.focus)
         }
     }
     func run(_ action: ActionID = "asking.go") throws -> Task<Result<Content, ActionError>, Never> { try center.start(Invocation(action: action, source: .menu)) }
 
     @Test func 拒绝后只有一个窗_焦点交还() async throws {
         let task = try run()
-        try await click("取消", in: Asking.reason)
+        try await click("以后", in: Asking.reason)
         #expect(await task.value.failure == .needsPermission(.microphone) && failures.isEmpty && opened.isEmpty && Asking.performed == 0)
         #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
         #expect(sheets("麦克风").isEmpty)
@@ -239,9 +239,9 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         #expect(sheets(Asking.speech).isEmpty && center.sessions.count == 3)   // 都在等，没有当成拒绝
         center.cancel(try #require(center.sessions.last).id)              // 排队时可以取消，窗不会再出来
         #expect(await third.value.failure == .cancelled)
-        try await click("取消", in: Asking.reason)
+        try await click("以后", in: Asking.reason)
         #expect(await first.value.failure == .needsPermission(.microphone))
-        try await click("取消", in: Asking.speech)
+        try await click("以后", in: Asking.speech)
         #expect(await second.value.failure == .needsPermission(.speechRecognition) && failures.isEmpty)
         #expect(await eventually { sheets("自动测试").isEmpty && desk.given == [desk.a] } && Asking.performed == 0)
     }
@@ -251,7 +251,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         let first = try run(), second = try run("asking.speech")
         #expect(await eventually { !sheets(Asking.reason).isEmpty })
         granted = [.speechRecognition]
-        try await click("取消", in: Asking.reason)
+        try await click("以后", in: Asking.reason)
         _ = await first.value
         try #require(await eventually { center.sessions.isEmpty })
         #expect(await second.value.failure == nil && Asking.performed == 1 && sheets(Asking.speech).isEmpty)
@@ -270,7 +270,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     @Test func 点过继续才算问过_查询不弹窗() async throws {
         #expect(!permissions.wasAsked(.screenCapture))
         var task = try run("asking.capture")
-        try await click("取消", in: Asking.reason)
+        try await click("以后", in: Asking.reason)
         _ = await task.value
         #expect(!permissions.wasAsked(.screenCapture))                   // 只看了说明，还没向系统请求
         task = try run("asking.capture")
@@ -288,14 +288,32 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         #expect(await task.value.failure == .needsPermission(.screenCapture) && desk.given.isEmpty)
     }
 
-    @Test func 说明里有权限名称_用途与下一步() {
+    @Test func 第一次只说用途_问过之后指路并带示意行() throws {
+        let first = SystemPermissions.explanation(.screenCapture, reason: "用途", opensSettings: false)
+        #expect(first.messageText == "允许录屏" && first.informativeText == "用途。" && first.accessoryView == nil)
+        #expect(first.buttons.map(\.title) == ["继续", "以后"] && first.buttons[1].keyEquivalent == "\u{1B}")
+        let again = SystemPermissions.explanation(.screenCapture, reason: "用途", opensSettings: true)
+        #expect(again.messageText == "允许录屏" && again.informativeText == "用途。\n在「录屏与系统录音」里打开。")
+        #expect(again.buttons.map(\.title) == ["打开系统设置", "以后"] && again.buttons[1].keyEquivalent == "\u{1B}")
+        let sample = try #require(again.accessoryView)
+        #expect(sample.accessibilityLabel() == "在系统设置里把「一下」的开关打开" && sample.hitTest(NSPoint(x: 200, y: 26)) == nil)
         for permission in Permission.allCases {
-            for opensSettings in [true, false] {
-                let alert = SystemPermissions.explanation(permission, reason: "用途", opensSettings: opensSettings)
-                #expect(alert.messageText.contains(permission.title) && alert.informativeText.hasPrefix("用途\n\n"))
-                #expect(alert.buttons.map(\.title) == [opensSettings ? "打开系统设置" : "继续", "取消"])
-            }
+            let alert = SystemPermissions.explanation(permission, reason: "", opensSettings: true)
+            #expect(alert.messageText == "允许\(permission.title)" && alert.informativeText == "在「\(permission.systemTitle)」里打开。")
         }
+    }
+
+    @Test func 截图的授权说明就是清单里的用途() throws {
+        let shot = try #require(Composition.plugins.flatMap(\.components).first { $0.id == "capture.shot" })
+        let alert = SystemPermissions.explanation(.screenCapture, reason: try #require(shot.permissions[.screenCapture]), opensSettings: false)
+        #expect(alert.informativeText == "截图时才读取屏幕。")
+    }
+
+    @Test func 说明窗按Esc等于以后() async throws {
+        defer { cancelAll() }
+        let task = try run("asking.capture")
+        try await answer(Asking.reason, 53, "\u{1B}")
+        #expect(await task.value.failure == .needsPermission(.screenCapture) && !permissions.wasAsked(.screenCapture) && opened.isEmpty)
     }
 }
 extension Result { var failure: Failure? { if case .failure(let error) = self { error } else { nil } } }
@@ -409,11 +427,11 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
 
     @Test func 失败时先提示再交还_中间不来回切() async throws {
         let text = "自动测试失败原因，会立即消失"
-        center.onFailure = { [unowned center, desk] in FailureNotice.show($0, $1, catalog: center.catalog, permissions: NoPermissions(), focus: desk.focus) }
+        center.onFailure = { [unowned center, desk] in FailureNotice.show($0, $1, catalog: center.catalog, permissions: NoPermissions(), openPlugins: {}, focus: desk.focus) }
         Opener.work = { _ throws(ActionError) in throw .failed(.internalError, text) }
         await #expect(throws: ActionError.self) { try await run("opener.once") }
         #expect(center.sessions.isEmpty && desk.focus.isListening && desk.given.isEmpty)
-        try await click("好", in: text)
+        try await click("关闭", in: text)
         #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
     }
 

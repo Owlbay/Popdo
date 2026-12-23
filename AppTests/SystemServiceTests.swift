@@ -5,6 +5,10 @@ import Foundation
 import Testing
 import UniformTypeIdentifiers
 
+private final class RefusingPasteboard: NSPasteboard {
+    override func writeObjects(_ objects: [any NSPasteboardWriting]) -> Bool { false }
+}
+
 @MainActor @Suite struct 剪贴板 {
     let ledger = Ledger()
     /// 自己命名的剪贴板，不碰用户的。
@@ -58,6 +62,16 @@ import UniformTypeIdentifiers
         }
     }
 
+    @Test func 系统拒收时说明没写进去() async throws {
+        try await withClipboard { clipboard, board in
+            // 系统没有办法让写入按需失败，临时换掉这一个剪贴板对象的类。
+            let original: AnyClass = try #require(object_getClass(board))
+            object_setClass(board, RefusingPasteboard.self)
+            defer { object_setClass(board, original) }
+            await #expect(throws: ActionError.failed(.clipboard, "没能写入剪贴板，再试一次")) { try await clipboard.write(.text("x")) }
+        }
+    }
+
     @Test func 拷贝的文件只按文件处理() async throws {
         let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
         let picture = folder.appending(path: "图.png"), note = folder.appending(path: "记录.txt")
@@ -71,7 +85,7 @@ import UniformTypeIdentifiers
             guard case .file(let file) = try await clipboard.read([.file]) else { Issue.record("应读到文件"); return }
             #expect(file.url.lastPathComponent == "记录.txt")
             board.clearContents(); board.writeObjects([picture as NSURL, note as NSURL])
-            await #expect(throws: ActionError.self) { try await clipboard.read([.file]) }
+            await #expect(throws: ActionError.failed(.clipboard, "剪贴板里有多个文件，一次只能用一个")) { try await clipboard.read([.file]) }
         }
     }
 }
