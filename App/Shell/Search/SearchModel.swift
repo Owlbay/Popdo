@@ -22,15 +22,33 @@ struct SearchItem: Identifiable {
         var id: String
         var title: String, symbol: String, run: @MainActor () -> Void
     }
+    /// 行尾附件，画在快捷键后面。
+    enum Accessory: Hashable {
+        /// 日期、版本这类短字。
+        case text(String)
+        /// 图标，`name` 供旁白念。
+        case symbol(String, name: String)
+        /// 按钮，点了与回车一样执行默认动作，如「去开启」。
+        case button(String)
+    }
     /// 来源内唯一且稳定。不同来源可以重名。
     var id: String
     var title: String, symbol: String
-    /// 归属，如插件名。
+    /// 第二行小字。非 nil 时这一行画成双行。
+    var subtitle: String?
+    /// 归属，如功能名。旁白总会念，行内只在重名时显示。
     var origin: String
     var shortcut: String?
-    /// 预览区逐行显示的说明。
+    var accessories: [Accessory] = []
+    /// 图标与名称画成灰色，仍可执行，如没有开启的功能。
+    var isDimmed = false
+    /// 非 nil 时选得中但不能执行，底栏显示这句原因。
+    var unavailable: String?
+    /// 选中时右侧是否有预览栏。
+    var hasPreview = false
+    /// 旁白逐条念的说明，有预览栏时也列在里面。
     var details: [(label: String, value: String)] = []
-    /// 第一个就是回车执行的默认动作，不能为空。
+    /// 第一个就是回车执行的默认动作。只有不能执行的条目才可以为空。
     var actions: [Action]
 }
 
@@ -41,6 +59,13 @@ struct SearchItem: Identifiable {
         let id: RowID, item: SearchItem
         /// 非 nil 时回车不执行，并显示这句原因。
         var unavailable: String?
+        /// 列表里有同名的，要写出归属才分得清。
+        var isAmbiguous = false
+        /// 图标和灰色都不会念，名称以外的都在这里。
+        var spokenDetail: String {
+            let accessories = item.accessories.map { switch $0 { case .text(let text), .symbol(_, let text), .button(let text): text } }
+            return ([unavailable, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories).joined(separator: "，")
+        }
     }
     enum Phase: Equatable { case loading, finished, failed(ActionError) }
 
@@ -51,6 +76,8 @@ struct SearchItem: Identifiable {
     private var action: (id: String, index: Int)?
     private(set) var phases: [String: Phase] = [:]
 
+    /// 结果、选中行或动作层变了。面板当场据此改高，等 SwiftUI 通知会慢一帧。
+    @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored let sources: [any SearchSource]
     @ObservationIgnored private var results: [String: [SearchItem]] = [:]
     /// 查询编号。每次换词、刷新、关闭都前进，旧编号的结果一律不收。
@@ -66,10 +93,19 @@ struct SearchItem: Identifiable {
     /// 回车不可用的原因，显示在底栏。
     var unavailable: String? { selected.flatMap { $0.unavailable ?? (isActionsOpen && actionIndex == nil ? "这个动作已失效，请重新选择" : nil) } }
     var isLoading: Bool { phases.values.contains(.loading) }
-    /// 全部来源都查完且没有失败，才能说「没有匹配」。
+    /// 第一批结果还没到，此时没有东西可显示。
+    var isWaiting: Bool { rows.isEmpty && failures.isEmpty && isLoading }
+    /// 底栏左侧：失效原因，或还在查的来源。
+    var status: String? {
+        if let unavailable { return unavailable }
+        let loading = sources.filter { phases[$0.id] == .loading }.map(\.title)
+        return isWaiting || loading.isEmpty ? nil : "正在查\(loading.joined(separator: "、"))"
+    }
+    var hasMoreActions: Bool { selected.map { $0.unavailable == nil && $0.item.actions.count > 1 } ?? false }
+    /// 全部来源都查完且没有失败，才能说「没有结果」。
     var isEmptyResult: Bool { rows.isEmpty && !phases.isEmpty && phases.values.allSatisfy { $0 == .finished } }
-    var failures: [(title: String, error: ActionError)] {
-        sources.compactMap { source in if case .failed(let error) = phases[source.id] { (source.title, error) } else { nil } }
+    var failures: [(id: String, title: String, error: ActionError)] {
+        sources.compactMap { source in if case .failed(let error) = phases[source.id] { (source.id, source.title, error) } else { nil } }
     }
 
     // MARK: 查询
@@ -93,14 +129,23 @@ struct SearchItem: Identifiable {
     }
     private func run() {
         stop()
-        let current = generation
         for source in sources { phases[source.id] = .loading }
-        for source in sources {
-            let task = source.search(query) { [weak self] outcome in
-                if let self, current == generation { accept(outcome, from: source.id) }
-            }
-            if let task { tasks.append(task) }
+        sources.forEach(ask)
+        onChange()   // 底栏可能多出「正在查」。放在后面，当场出结果的来源才不会先长高再缩回
+    }
+    private func ask(_ source: any SearchSource) {
+        let current = generation
+        let task = source.search(query) { [weak self] outcome in
+            if let self, current == generation { accept(outcome, from: source.id) }
         }
+        if let task { tasks.append(task) }
+    }
+    /// 只重查失败的那个来源，其他来源的结果不动。
+    func retry(_ id: String) {
+        guard case .failed = phases[id], let source = sources.first(where: { $0.id == id }) else { return }
+        phases[id] = .loading
+        onChange()
+        ask(source)
     }
     private func accept(_ outcome: SearchOutcome, from source: String) {
         switch outcome {
@@ -112,10 +157,15 @@ struct SearchItem: Identifiable {
     }
 
     private func rebuild() {
+        defer {
+            let counts = Dictionary(grouping: rows, by: \.item.title).mapValues(\.count)
+            for index in rows.indices { rows[index].isAmbiguous = counts[rows[index].item.title]! > 1 }
+            onChange()
+        }
         let previous = rows
         var seen: Set<RowID> = []
         rows = sources.flatMap { source in
-            (results[source.id] ?? []).map { Row(id: RowID(source: source.id, item: $0.id), item: $0) }
+            (results[source.id] ?? []).map { Row(id: RowID(source: source.id, item: $0.id), item: $0, unavailable: $0.unavailable) }
         }.filter { seen.insert($0.id).inserted }
 
         // 动作层保持展开：收起会让回车落到默认动作上，那不是用户选的那个（HST-04）。
@@ -138,17 +188,23 @@ struct SearchItem: Identifiable {
             let target = actionIndex.map { $0 + step } ?? (step > 0 ? action.index + step - 1 : action.index + step)
             let index = min(max(target, 0), actions.count - 1)
             self.action = (actions[index].id, index)
+            onChange()   // 离开失效的动作后，底栏的原因就没有了
         } else if let index = rows.firstIndex(where: { $0.id == selection }) {
             select(rows[min(max(index + step, 0), rows.count - 1)].id)
         }
     }
     func select(_ id: RowID) {
-        guard id != selection, rows.contains(where: { $0.id == id }) else { return }
+        guard rows.contains(where: { $0.id == id }) else { return }
+        guard id != selection else { _ = back(); return }   // 点已选中的那行也收起动作层
         selection = id; action = nil
         rebuild()   // 离开失效的那一行后，它就不必再留着
     }
-    func selectAction(_ id: String) { action = (id, selected?.item.actions.firstIndex { $0.id == id } ?? 0) }
+    func selectAction(_ id: String) {
+        action = (id, selected?.item.actions.firstIndex { $0.id == id } ?? 0)
+        onChange()
+    }
     func toggleActions() {
+        defer { onChange() }
         guard action == nil, let selected, selected.unavailable == nil, let first = selected.item.actions.first else { action = nil; return }
         action = (first.id, 0)
     }
@@ -156,6 +212,7 @@ struct SearchItem: Identifiable {
     func back() -> Bool {
         guard action != nil else { return false }
         action = nil
+        onChange()
         return true
     }
     /// 回车会执行的动作。没有选中，或对象、动作已失效时为 nil。

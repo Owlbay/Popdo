@@ -18,11 +18,12 @@ import Contracts
     }
     private func item(for action: ActionDescriptor) -> SearchItem {
         let origin = Self.plugin(of: action.id, in: center.catalog)?.title ?? center.catalog.host.title
-        let combo = shortcut(action.id)?.displayText
-        var details = [(label: "来源", value: origin), (label: "快捷键", value: combo ?? "未设置")]
+        let combo = shortcut(action.id)
+        var details: [(label: String, value: String)] = []
+        if let combo { details.append((label: "快捷键", value: combo.spokenText)) }
         if !action.aliases.isEmpty { details.append((label: "也叫", value: action.aliases.joined(separator: "、"))) }
-        return SearchItem(id: action.id.rawValue, title: action.title, symbol: action.symbol, origin: origin, shortcut: combo, details: details,
-                          actions: [.init(id: "run", title: "执行", symbol: "return") { [center] in
+        return SearchItem(id: action.id.rawValue, title: action.title, symbol: action.symbol, origin: origin, shortcut: combo?.displayText, details: details,
+                          actions: [.init(id: "run", title: "执行", symbol: action.symbol) { [center] in
                               _ = try? center.start(Invocation(action: action.id, source: .search))   // 失败由 onFailure 统一提示
                           }])
     }
