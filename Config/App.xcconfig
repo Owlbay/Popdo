@@ -1,7 +1,8 @@
 PRODUCT_NAME = MacToolkit
 PRODUCT_BUNDLE_IDENTIFIER = local.mactoolkit.app
 INFOPLIST_KEY_LSUIElement = YES
-INFOPLIST_KEY_CFBundleDisplayName = MacToolkit
+INFOPLIST_KEY_CFBundleDisplayName = 一下
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 INFOPLIST_KEY_NSHumanReadableCopyright =
 // 非沙盒：不设 CODE_SIGN_ENTITLEMENTS，也不开 App Sandbox。
 ENABLE_APP_SANDBOX = NO
