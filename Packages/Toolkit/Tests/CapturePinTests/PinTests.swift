@@ -4,7 +4,7 @@ import Contracts
 import Testing
 import ToolkitTestSupport
 
-@MainActor @Suite(.serialized) struct 图钉 {
+@MainActor @Suite(.serialized) struct 贴图 {
     let table: Table
     var bench: Bench { table.bench }
     init() throws { table = try Table() }
@@ -21,7 +21,6 @@ import ToolkitTestSupport
         }
         for (a, b) in [(image, text), (image, both), (text, both)] { #expect(!a.panel.frame.intersects(b.panel.frame)) }
         #expect(image.panel.frame.size == CGSize(width: 100, height: 50))                          // 原尺寸
-        #expect(both.panel.page?.isSideBySide == true && text.panel.page?.isSideBySide == false)
         #expect(NSWorkspace.shared.frontmostApplication != .current && !NSApp.isActive)
     }
     @Test func 空文字不开窗_说明原因() async throws {
@@ -93,7 +92,7 @@ import ToolkitTestSupport
 
     @Test func 缩放与透明度只影响显示_复制仍是原分辨率原像素() async throws {
         let pin = try await table.image()
-        try pin.choose("放大"); try pin.choose("40%")
+        pin.press(24, "+", .command); try pin.choose("不透明度"); try table.slide(to: 40)
         #expect(pin.panel.zoom == 1.25 && pin.panel.frame.size == CGSize(width: 125, height: 63) && abs(pin.panel.alphaValue - 0.4) < 0.001)
         try pin.choose("复制")
         #expect(await eventually { bench.clipboard.image != nil })
@@ -101,7 +100,7 @@ import ToolkitTestSupport
         #expect(copied.width == 200 && copied.height == 100)
         for (x, y) in [(0, 0), (9, 9), (10, 10), (99, 50), (100, 50), (199, 99)] { #expect(TestImage.pixel(copied, x, y) == TestImage.pixel(source, x, y)) }
         #expect(pin.panel.notice == "已复制")
-        try pin.choose("原尺寸"); try pin.choose("100%")
+        try pin.choose("原尺寸"); try pin.choose("不透明度"); try table.slide(to: 100); try table.press("完成")
         #expect(pin.panel.frame.size == CGSize(width: 100, height: 50) && pin.panel.alphaValue == 1)
         #expect(pin.panel.fill().first { $0.title == "原尺寸" }?.isEnabled == false)
     }
@@ -125,7 +124,7 @@ import ToolkitTestSupport
         let wide = try await table.image(width: 1600, height: 800)
         wide.panel.setZoom(2)
         wide.panel.setFrameOrigin(CGPoint(x: table.left.visible.minX - wide.panel.frame.width + 60, y: 100))
-        try wide.choose("缩小")
+        wide.press(27, "-", .command)
         #expect(wide.panel.zoom == 1.6 && wide.showsWholeImage && PinLayout.isReachable(wide.panel.frame, in: [table.left.visible]))
     }
     @Test func 慢慢捏合或滚动也能离开和穿过原尺寸_经过时停一下() async throws {
@@ -155,10 +154,10 @@ import ToolkitTestSupport
         let pin = try await table.image(width: 1200, height: 20000)
         let start = pin.panel.frame.size, zoom = pin.panel.zoom
         #expect(start.height <= 288)
-        for _ in 0..<3 { try pin.choose("缩小"); #expect(pin.panel.frame.width <= start.width && pin.panel.frame.height <= start.height) }
-        try pin.choose("放大")
+        for _ in 0..<3 { pin.press(27, "-", .command); #expect(pin.panel.frame.width <= start.width && pin.panel.frame.height <= start.height) }
+        pin.press(24, "+", .command)
         #expect(pin.panel.zoom > zoom && pin.panel.zoom < 0.05)
-        for _ in 0..<3 { try pin.choose("缩小") }
+        for _ in 0..<3 { pin.press(27, "-", .command) }
         #expect(pin.panel.zoom == zoom && pin.panel.frame.size == start)
     }
     @Test func 文字拖角后可恢复原尺寸_来回缩放不走样() async throws {
@@ -167,8 +166,8 @@ import ToolkitTestSupport
         #expect(reset()?.isEnabled == false && start.height == 216)                      // 高度有上限
         pin.panel.stretch(to: CGSize(width: 90, height: 45), around: pin.panel.frame.origin)
         #expect(pin.panel.zoom == 1 && pin.panel.frame.size == CGSize(width: 90, height: 45) && reset()?.isEnabled == true)
-        for _ in 0..<5 { try pin.choose("放大") }
-        for _ in 0..<5 { try pin.choose("缩小") }
+        for _ in 0..<5 { pin.press(24, "+", .command) }
+        for _ in 0..<5 { pin.press(27, "-", .command) }
         #expect(pin.panel.zoom == 1 && pin.panel.frame.size == CGSize(width: 90, height: 45))
         #expect(pin.press(29, "0", .command) && pin.panel.frame.size == start && reset()?.isEnabled == false)
         for _ in 0..<200 { pin.board.magnify(with: Pinch(-0.002)) }                       // 每次不足一点也跟着变
@@ -191,15 +190,17 @@ import ToolkitTestSupport
         image.mouse(.leftMouseDragged, 98, 2)                       // 已松手，不再跟着走
         #expect(image.panel.zoom == 2)
 
-        let text = try await table.pin(.lines(Self.pair)), frame = text.panel.frame
-        #expect(text.panel.page?.isSideBySide == true)
+        let text = try await table.pin(.lines(Self.pair)), frame = text.panel.frame, natural = try #require(text.panel.page).size
         table.pointer = CGPoint(x: frame.minX, y: frame.minY)
         text.mouse(.leftMouseDown, 2, 2)
         table.pointer.x += frame.width - 90; table.pointer.y -= 60
         text.mouse(.leftMouseDragged, 2, 2); text.mouse(.leftMouseUp, 2, 2)
         text.panel.contentView?.layoutSubtreeIfNeeded()
         #expect(text.panel.frame.maxX == frame.maxX && text.panel.frame.maxY == frame.maxY && text.panel.frame.width == 90)
-        #expect(text.panel.page?.isSideBySide == false && text.panel.zoom == 1)
+        guard case .text(let view) = text.board.body else { return #expect(Bool(false)) }
+        // 接了鼠标的机器滚动条占宽度，文字按剩下的宽度折行。
+        let taken = view.scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        #expect(view.page.size.width == 90 - taken && view.page.size.height > natural.height && text.panel.zoom == 1)
     }
     @Test func 移到外屏后断开_收回仍在线的屏_隐藏着的也收() async throws {
         let shown = try await table.image(), hidden = try await table.image(width: 201, height: 101)   // 半点尺寸收回后也仍是原尺寸
@@ -249,7 +250,7 @@ import ToolkitTestSupport
             return .empty
         }
         let pin = try await table.image(), text = try await table.pin(.text("字"))
-        #expect(pin.titles() == ["复制", "保存…", "再次编辑", "放大", "缩小", "原尺寸", "不透明度", "隐藏全部贴图", "关闭"])
+        #expect(pin.titles() == ["复制", "保存…", "再次编辑", "原尺寸", "不透明度", "鼠标穿透", "隐藏全部贴图", "关闭"])
         #expect(!text.titles().contains("再次编辑"))
         let stale = pin.panel.fill()                                  // 菜单打开后编辑器才停用
         try pin.choose("再次编辑")
@@ -446,8 +447,8 @@ import ToolkitTestSupport
 
     @Test func 同样大小的几张也分得清_默认文件名不重复() async throws {
         for _ in 0..<3 { try await table.image() }
-        #expect(table.component.unsaved.map(\.title) == (1...3).map { "图片贴图 \($0)（200 × 100）" })
-        #expect(table.pins[1].panel.fill().first?.title == "图片贴图 2（200 × 100）")        // 右键能对上是哪一张
+        #expect(table.component.unsaved.map(\.title) == (1...3).map { "贴图 \($0)（200 × 100）" })
+        #expect(table.pins.map(\.panel.title) == (1...3).map { "贴图 \($0)（200 × 100）" })
         bench.answer(.save)
         try await bench.runtime.disable(["capture.pin"])
         let names = bench.files.names
@@ -458,7 +459,7 @@ import ToolkitTestSupport
         var asked: [String] = []
         bench.runtime.askUnsaved = { asked = $0.map(\.item.title); return nil }
         await #expect(throws: ActionError.cancelled) { try await bench.runtime.disable(["capture.pin"]) }
-        #expect(asked == ["图片贴图 1（200 × 100）", "文字贴图 2（一段要留着的文字，后面还…）"])
+        #expect(asked == ["贴图 1（200 × 100）", "贴图 2（一段要留着的文字，后面还…）"])
         #expect(bench.runtime.state(of: "capture.pin") == .live && image.panel.isVisible && text.panel.isVisible && bench.events.observerCount == 1)
     }
     @Test func 第二张保存失败_两张都还在_重试只问剩下的() async throws {
@@ -572,18 +573,8 @@ import ToolkitTestSupport
     @Test func 旁白能读出内容并打开菜单() async throws {
         let image = try await table.image(), text = try await table.pin(.lines(Self.pair))
         let picture = try #require(image.panel.contentView), words = try #require(text.panel.contentView)
-        #expect(picture.isAccessibilityElement() && picture.accessibilityRole() == .image && picture.accessibilityLabel() == "图片贴图 1（200 × 100）")
+        #expect(picture.isAccessibilityElement() && picture.accessibilityRole() == .image && picture.accessibilityLabel() == "贴图 1（200 × 100）")
         #expect(words.accessibilityRole() == .staticText && words.accessibilityValue() as? String == "Token expired.\n令牌已过期。\nRetry later.\n请稍后重试。")
-        #expect(picture.menu?.delegate === image.panel && image.panel.accessibilityTitle() == "图片贴图 1（200 × 100）")
-        let button = try #require(picture.subviews.compactMap { $0 as? NSButton }.first)
-        #expect(button.isHidden && button.image?.accessibilityDescription == "关闭贴图")
-        image.panel.focus()
-        #expect(!button.isHidden)
-        button.performClick(nil)
-        #expect(table.pins.count == 1)
-        let hover = try #require(words as? PinBoard)
-        hover.isHovered = true
-        try await bench.run("capture.pin.hideAll"); try await bench.run("capture.pin.restoreAll")
-        #expect(!hover.isHovered)
+        #expect(picture.menu?.delegate === image.panel && image.panel.accessibilityTitle() == "贴图 1（200 × 100）")
     }
 }

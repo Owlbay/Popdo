@@ -19,7 +19,12 @@ package struct PinScreen: Equatable {
 @MainActor package struct PinEnvironment {
     package var screens: () -> [PinScreen]
     package var pointer: () -> CGPoint
-    package init(screens: @escaping () -> [PinScreen], pointer: @escaping () -> CGPoint) { self.screens = screens; self.pointer = pointer }
+    /// 鼠标左键按着。
+    package var isPressed: () -> Bool
+    package init(screens: @escaping () -> [PinScreen], pointer: @escaping () -> CGPoint,
+                 isPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }) {
+        self.screens = screens; self.pointer = pointer; self.isPressed = isPressed
+    }
 
     package static let system = PinEnvironment(screens: {
         NSScreen.screens.compactMap { screen in
@@ -33,6 +38,8 @@ package struct PinScreen: Equatable {
 /// 摆放与缩放的计算，不碰窗口。
 package enum PinLayout {
     static let gap: CGFloat = 12
+    /// 贴图的圆角。
+    static let radius: CGFloat = 8
     /// 露出这么多就还抓得到。
     static let reach: CGFloat = 40
 
@@ -67,6 +74,20 @@ package enum PinLayout {
         }
         let stacked = CGRect(x: front.minX + 24, y: front.maxY - 24 - size.height, width: size.width, height: size.height)
         return area.contains(stacked) ? stacked : CGRect(x: area.minX, y: area.maxY - size.height, width: size.width, height: size.height)
+    }
+
+    /// 贴图主要在哪块屏上；都不在时取第一块。
+    static func home(of frame: CGRect, in areas: [CGRect]) -> CGRect? { areas.max { seen(frame, in: [$0]) < seen(frame, in: [$1]) } }
+    /// 工具条的位置：贴图下方左对齐，隔 8 点；下面放不下改到上方，再放不下就收进屏内。
+    /// - Parameter isThrough: 上方的角上有「取消穿透」按钮，要再让开它。
+    static func bar(_ size: CGSize, beside pin: CGRect, in area: CGRect, isThrough: Bool = false) -> CGRect {
+        let below = pin.minY - 8 - size.height, above = pin.maxY + 8 + (isThrough ? 16 : 0)
+        let y = below >= area.minY || above + size.height > area.maxY ? below : above
+        return clamp(CGRect(x: pin.minX, y: y, width: size.width, height: size.height), in: area)
+    }
+    /// 「取消穿透」按钮压在左上角外侧，露出屏外时收回来。
+    static func exit(_ size: CGSize, beside pin: CGRect, in area: CGRect) -> CGRect {
+        clamp(CGRect(x: pin.minX - 14, y: pin.maxY + 16 - size.height, width: size.width, height: size.height), in: area)
     }
 
     static func isReachable(_ frame: CGRect, in areas: [CGRect], share: CGFloat = 0) -> Bool {

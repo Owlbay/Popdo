@@ -36,6 +36,19 @@ import ToolkitTestSupport
         let screen = PinScreen(id: 1, scale: 2, frame: rect(100, 50, 1000, 600), visible: rect(100, 50, 1000, 570))
         #expect(PinLayout.frame(of: rect(200, 100, 400, 300), on: screen) == rect(200, 450, 200, 150))
     }
+    @Test func 工具条在下方左对齐_放不下改到上方或收进屏内() {
+        let size = CGSize(width: 222, height: 44)
+        #expect(PinLayout.bar(size, beside: rect(100, 200, 300, 100), in: area) == rect(100, 148, 222, 44))
+        #expect(PinLayout.bar(size, beside: rect(100, 20, 300, 100), in: area) == rect(100, 128, 222, 44))
+        #expect(PinLayout.bar(size, beside: rect(100, 20, 300, 100), in: area, isThrough: true) == rect(100, 144, 222, 44))   // 让开角上的按钮
+        #expect(PinLayout.bar(size, beside: rect(-50, -20, 1100, 640), in: area) == rect(0, 0, 222, 44))
+        #expect(PinLayout.bar(size, beside: rect(900, 200, 300, 100), in: area).maxX == 1000)
+    }
+    @Test func 取消穿透按钮在左上角外侧_贴着屏幕边时收回来() {
+        let size = CGSize(width: 36, height: 32)
+        #expect(PinLayout.exit(size, beside: rect(100, 200, 300, 100), in: area) == rect(86, 284, 36, 32))
+        #expect(PinLayout.exit(size, beside: rect(0, 500, 300, 100), in: area) == rect(0, 568, 36, 32))
+    }
     @Test func 缩放时锚点不动() {
         let scaled = PinLayout.scaled(rect(100, 100, 200, 100), to: CGSize(width: 400, height: 200), around: CGPoint(x: 150, y: 125))
         #expect(scaled == rect(50, 75, 400, 200))
@@ -45,15 +58,30 @@ import ToolkitTestSupport
 @MainActor @Suite struct 文字排版 {
     let pair = [TextPage.Row(text: "The build failed because the token expired.", translation: "构建失败，因为令牌已过期。"), .init(text: "Retry later.", translation: "请稍后重试。")]
 
-    @Test func 双语宽时并排_窄时上下() {
-        let wide = TextPage(pair, width: TextPage.naturalWidth(pair)), narrow = TextPage(pair, width: 200)
-        #expect(wide.isSideBySide && !narrow.isSideBySide && narrow.size.height > wide.size.height)
-        #expect(!TextPage([.init(text: "只有原文")], width: 600).isSideBySide)
+    /// 一行高 24，原文与译文隔 6，两条之间一道 11 点的分隔，上下各留 18、左右各留 20。
+    @Test func 双语不论宽窄都上下排列() {
+        let natural = TextPage.naturalWidth(pair)
+        #expect(TextPage(pair, width: natural).size.height == 155 && TextPage(pair, width: 900).size.height == 155 && TextPage(pair, width: 200).size.height > 155)
+        #expect(natural == TextPage.naturalWidth([.init(text: pair[0].text)]) && natural < 360)
+    }
+    @Test func 单行文字的留白与行高() {
+        #expect(TextPage([.init(text: "好")], width: 80).size.height == 60 && TextPage([.init(text: "一\n二")], width: 80).size.height == 84)
+    }
+    /// 原文是正文色，译文淡一些；字在 24 点的行里上下居中。
+    @Test func 原文在上用正文色_译文在下用次要色() throws {
+        let ledger = Ledger(), page = TextPage([.init(text: "■■■■", translation: "■■■■")], width: 100)
+        let ref = try page.image(owner: ledger.host), image = try ref.cgImage()
+        func darkest(_ rows: Range<Int>) -> UInt8 { rows.flatMap { y in stride(from: 40, to: 160, by: 1).map { TestImage.pixel(image, $0, y)[0] } }.min()! }
+        let first = darkest(36..<84), second = darkest(96..<144)
+        #expect(first < 60 && second > first + 20 && second < 120)
+        let inked = (36..<84).filter { y in stride(from: 40, to: 160, by: 2).contains { TestImage.pixel(image, $0, y)[0] < 128 } }
+        #expect(abs((inked.first! - 36) - (83 - inked.last!)) <= 8)
+        ref.release()
     }
     @Test func 短文字窗口就小_长文字到上限折行() {
         let short = TextPage.naturalWidth([.init(text: "好")]), long = [TextPage.Row(text: String(repeating: "很长的一段文字。", count: 60))]
-        #expect(short < 80 && TextPage.naturalWidth(long) == 364)
-        #expect(TextPage(long, width: 364).size.height > 200)
+        #expect(short == 80 && TextPage.naturalWidth(long) == 380)
+        #expect(TextPage(long, width: 380).size.height > 200)
     }
     /// 不检查字形，只检查方向与留白：第一行有字、整页下半是空行，字应当在上面。
     @Test func 存成的图片_正立_浅色_两倍() throws {

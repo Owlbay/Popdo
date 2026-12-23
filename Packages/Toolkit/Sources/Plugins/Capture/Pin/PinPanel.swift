@@ -10,7 +10,9 @@ package final class PinPanel: NSPanel {
     private var base: CGSize, first: CGSize
     private var limits: ClosedRange<CGFloat>
     private let board: PinBoard, actions = NSMenu()
-    private let toast = PinToast()
+    private let toast = PinToast(), marks = PinMarks()
+    /// 鼠标穿透：点击、滚动都落到后面的窗口，键盘不受影响。
+    package private(set) var isThrough = false
     /// 指针在全局坐标里的位置。
     let pointer: () -> CGPoint
     var areas: () -> [CGRect] = { [] }
@@ -18,7 +20,9 @@ package final class PinPanel: NSPanel {
     var ceiling: () -> Int? = { nil }
     /// 每次打开菜单或按下快捷键时重新列出，编辑器停用后「再次编辑」因此自然消失（PIN-03）。
     var fill: () -> [NSMenuItem] = { [] }
-    var onClose: () -> Void = {}, onFocus: () -> Void = {}, onCycle: (_ forward: Bool) -> Void = { _ in }
+    var onClose: () -> Void = {}, onFocus: () -> Void = {}, onBlur: () -> Void = {}, onCycle: (_ forward: Bool) -> Void = { _ in }
+    /// 指针移入或离开；位置或大小变了；菜单开着或收起；点了「取消穿透」。
+    var onHover: (Bool) -> Void = { _ in }, onMove: () -> Void = {}, onResize: () -> Void = {}, onMenu: (_ isOpen: Bool) -> Void = { _ in }, onExitThrough: () -> Void = {}
 
     init(body: PinBoard.Body, title: String, pointer: @escaping () -> CGPoint) {
         self.pointer = pointer
@@ -47,15 +51,20 @@ package final class PinPanel: NSPanel {
         setAccessibilitySubrole(.floatingWindow)
         actions.delegate = self
         actions.autoenablesItems = false
+        delegate = self
     }
     override package var canBecomeKey: Bool { !Self.isYielding }
     private static var isYielding = false
+    /// 收起正拿着键盘的窗口时，系统会把键盘交给下一张贴图；这一刻都不接，键盘才回到原应用。
+    static func yielding(_ body: () -> Void) { isYielding = true; body(); isYielding = false }
     override package var canBecomeMain: Bool { false }
     /// 系统默认会把窗口推离菜单栏，长图因此看不到顶。
     override package func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     // MARK: 尺寸与位置
 
+    /// 所在屏幕的可见区域。
+    var area: CGRect { PinLayout.home(of: frame, in: areas()) ?? frame }
     var page: TextPage? { if case .text(let view) = board.body { view.page } else { nil } }
     private var isImage: Bool { if case .image = board.body { true } else { false } }
     /// 刚钉上时摆到某处。图片按宽度换算缩放，文字按新宽度重新折行。
@@ -74,6 +83,8 @@ package final class PinPanel: NSPanel {
         setFrame(CGRect(x: frame.minX.rounded(), y: top - size.height, width: size.width, height: size.height), display: true)
         board.needsLayout = true
         invalidateShadow()
+        updateMarks()
+        onResize()
     }
     private static func whole(_ size: CGSize) -> CGSize {
         CGSize(width: (size.width - 0.001).rounded(.up), height: (size.height - 0.001).rounded(.up))
@@ -126,18 +137,29 @@ package final class PinPanel: NSPanel {
     func show() { if let ceiling = ceiling() { order(.below, relativeTo: ceiling) } else { orderFrontRegardless() } }
     func hide() { board.isHovered = false; orderOut(nil) }   // 藏起来的窗口收不到指针移出
     package func focus() { makeKeyAndOrderFront(nil); show() }
-    /// 把键盘还给原应用。系统没有「放弃键盘」的调用，收起再显示即可；收起时系统会把键盘交给下一张贴图，所以这一刻都不接。
+    /// 把键盘还给原应用。系统没有「放弃键盘」的调用，收起再显示即可，子窗口会跟着收起、跟着回来。
     private func yieldKey() {
-        Self.isYielding = true
-        orderOut(nil)
-        Self.isYielding = false
+        Self.yielding { orderOut(nil) }
         show()
     }
+    /// 不改透明度；正拿着键盘就交还。
+    func setThrough(_ isOn: Bool) {
+        isThrough = isOn; ignoresMouseEvents = isOn
+        if isOn {
+            board.isHovered = false   // 收不到鼠标的窗口也收不到指针移出
+            if isKeyWindow { yieldKey() }
+        }
+        updateMarks()
+    }
+    /// 选中框与穿透的标记跟到现在的位置。
+    func updateMarks() { marks.update(on: self, isFocused: isKeyWindow, isThrough: isThrough, in: area) }
     func dismiss() {
-        fill = { [] }; onClose = {}; onFocus = {}; onCycle = { _ in }; areas = { [] }; ceiling = { nil }
+        fill = { [] }; onClose = {}; onFocus = {}; onBlur = {}; onCycle = { _ in }; areas = { [] }; ceiling = { nil }
+        onHover = { _ in }; onMove = {}; onResize = {}; onMenu = { _ in }; onExitThrough = {}
         toast.dismiss()
         board.clear()
         close()
+        marks.remove()   // 放在最后：关闭时交出键盘还会更新一次标记
     }
     /// 贴图没有自己的工具栏，操作结果在旁边短暂显示，并读给旁白。
     func notify(_ text: String, isError: Bool = false) {
@@ -145,8 +167,8 @@ package final class PinPanel: NSPanel {
     }
     package var notice: String? { toast.text }
 
-    override package func becomeKey() { super.becomeKey(); board.isFocused = true; onFocus() }
-    override package func resignKey() { super.resignKey(); board.isFocused = false }
+    override package func becomeKey() { super.becomeKey(); updateMarks(); onFocus() }
+    override package func resignKey() { super.resignKey(); updateMarks(); onBlur() }
 
     // MARK: 按键
 
@@ -155,7 +177,7 @@ package final class PinPanel: NSPanel {
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
         if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "k" {
-            openMenu()
+            openMenu(at: menuPoint, in: board)
             return true
         }
         menuNeedsUpdate(actions)
@@ -170,7 +192,7 @@ package final class PinPanel: NSPanel {
         case 126: nudge(0, step)
         case 48: onCycle(!event.modifierFlags.contains(.shift))
         case 53: yieldKey()
-        case 36, 76: openMenu()
+        case 36, 76: openMenu(at: menuPoint, in: board)
         case 116, 121, 115, 119:
             guard case .text(let text) = board.body else { return super.keyDown(with: event) }
             switch event.keyCode {
@@ -182,11 +204,16 @@ package final class PinPanel: NSPanel {
         default: super.keyDown(with: event)
         }
     }
-    private func openMenu() { actions.popUp(positioning: nil, at: CGPoint(x: 8, y: board.bounds.height - 8), in: board) }
+    private var menuPoint: CGPoint { CGPoint(x: 8, y: board.bounds.height - 8) }
+    /// 右键、键盘、工具条「更多」打开的都是这一份。
+    func openMenu(at point: CGPoint, in view: NSView) { actions.popUp(positioning: nil, at: point, in: view) }
 }
 
-extension PinPanel: NSMenuDelegate {
+extension PinPanel: NSMenuDelegate, NSWindowDelegate {
     package func menuNeedsUpdate(_ menu: NSMenu) { menu.items = fill() }
+    package func menuWillOpen(_ menu: NSMenu) { onMenu(true) }
+    package func menuDidClose(_ menu: NSMenu) { onMenu(false) }
+    package func windowDidMove(_ notification: Notification) { onMove() }
 }
 
 /// 带闭包的菜单项。
@@ -199,6 +226,7 @@ final class PinMenuItem: NSMenuItem {
         self.isEnabled = isEnabled
         state = isOn ? .on : .off
         if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        if #available(macOS 27, *) { preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
     }
     @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
     @objc private func choose() { run() }

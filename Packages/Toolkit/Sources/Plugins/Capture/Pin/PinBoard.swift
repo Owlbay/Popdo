@@ -1,13 +1,11 @@
 import AppKit
 import Contracts
 
-/// 贴图的画面与鼠标操作。拖动任意处移动，拖四角缩放，右键出菜单。
+/// 贴图的画面与鼠标操作。拖动任意处移动，拖四角缩放，右键出菜单。选中框、工具条都在子窗口里，不在这里。
 final class PinBoard: NSView {
     enum Body { case image(PinImageView), text(PinTextView) }
     let body: Body
-    private let ring = PinRing(), closeButton = NSButton()
-    var isHovered = false { didSet { updateChrome() } }
-    var isFocused = false { didSet { updateChrome() } }
+    var isHovered = false { didSet { if isHovered != oldValue { pinPanel?.onHover(isHovered) } } }
     private var corner: (start: CGRect, grabbed: CGPoint, anchor: CGPoint)?
     private var pinPanel: PinPanel? { window as? PinPanel }
     private var bodyView: NSView { switch body { case .image(let view): view; case .text(let view): view } }
@@ -17,16 +15,9 @@ final class PinBoard: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         self.menu = menu
-        if case .text = body { layer?.cornerRadius = 8; layer?.masksToBounds = true }
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "关闭贴图")?
-            .withSymbolConfiguration(.init(pointSize: 16, weight: .regular).applying(.init(paletteColors: [.white, .black.withAlphaComponent(0.65)])))
-        closeButton.isBordered = false; closeButton.imagePosition = .imageOnly
-        closeButton.toolTip = "关闭"
-        closeButton.refusesFirstResponder = true   // 按键操作的对象始终是贴图本身，Tab 用来换贴图
-        closeButton.target = self; closeButton.action = #selector(closePin)
-        [bodyView, ring, closeButton].forEach(addSubview)
+        layer?.cornerRadius = PinLayout.radius; layer?.masksToBounds = true   // 只裁显示，复制和保存仍是原图
+        addSubview(bodyView)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-        updateChrome()
 
         setAccessibilityElement(true)
         setAccessibilityLabel(label)
@@ -47,25 +38,17 @@ final class PinBoard: NSView {
             view.frame = CGRect(x: 0, y: bounds.height - size.height, width: size.width, height: size.height)
         case .text(let view): view.frame = bounds; view.tile()   // 只变了缩放、尺寸凑巧相同时也要重排
         }
-        ring.frame = bounds
-        closeButton.frame = CGRect(x: bounds.width - 24, y: bounds.height - 24, width: 20, height: 20)   // 放右上：左上会盖住第一个字
-        updateChrome()
     }
-    private func updateChrome() {
-        ring.isHidden = !isFocused
-        closeButton.isHidden = !(isHovered || isFocused) || bounds.width < 48 || bounds.height < 28
-    }
-    @objc private func closePin() { pinPanel?.onClose() }
     func clear() { if case .image(let view) = body { view.clear() } }
 
     // MARK: 鼠标
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    /// 除了关闭按钮和滚动条，都由这里处理。
+    /// 除了滚动条，都由这里处理。
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        return hit is NSButton || hit is NSScroller ? hit : self
+        return hit is NSScroller ? hit : self
     }
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
@@ -131,13 +114,6 @@ final class PinImageView: NSView {
         layer?.contents = try? image.cgImage()   // 已释放时为 nil
     }
     func clear() { layer?.contents = nil }
-}
-
-/// 键盘正在操作的那张。
-private final class PinRing: NSView {
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.borderWidth = 3; layer?.borderColor = NSColor.controlAccentColor.cgColor }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// 文字与双语。窗口多宽就按多宽折行，放不下的滚动查看。

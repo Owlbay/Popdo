@@ -1,10 +1,11 @@
 import AppKit
 @testable import CapturePin
 import Contracts
+import Look
 import Testing
 import ToolkitTestSupport
 
-/// 扮演编辑器或识字：可以从贴图菜单接手，也可以把图钉过去。
+/// 扮演编辑器或识字：可以从贴图菜单接手，也可以把图交过去钉住。
 @MainActor final class Peer: ScriptedComponent {
     static var script = Script()
     nonisolated static let manifest = ComponentManifest(id: "test.peer", title: "编辑", enabledByDefault: true, actions: [
@@ -51,23 +52,36 @@ final class Pinch: NSEvent {
     let bench = Bench(plugin: "capture", PinComponent.self, Peer.self)
     let left = PinScreen(id: 1, scale: 2, frame: CGRect(x: 60, y: 60, width: 600, height: 400), visible: CGRect(x: 60, y: 80, width: 600, height: 360))
     let right = PinScreen(id: 2, scale: 1, frame: CGRect(x: 660, y: 60, width: 500, height: 300), visible: CGRect(x: 660, y: 60, width: 500, height: 280))
-    var screens: [PinScreen], pointer = CGPoint(x: 100, y: 100)
+    var screens: [PinScreen], pointer = CGPoint(x: 100, y: 100), isPressed = false
     let component: PinComponent
 
     init(clipboard: Board? = nil) throws {
         if let clipboard { bench.capabilities.register(.clipboard) { clipboard.owner = $0; return clipboard } }
         _ = NSApplication.shared
-        NSApp.windows.filter { $0 is PinPanel }.forEach { $0.close() }   // 上一个用例留下的，正式运行时由停用关掉
+        NSApp.windows.filter { $0 is PinPanel || $0 is PinSidePanel }.forEach { $0.close() }   // 上一个用例留下的，正式运行时由停用关掉
         Peer.script = Script()
         screens = [left, right]
         _ = try bench.runtime.activate("capture.pin")
         component = try #require(bench.instance(PinComponent.self))
-        component.environment = PinEnvironment(screens: { [unowned self] in screens }, pointer: { [unowned self] in pointer })
+        component.environment = PinEnvironment(screens: { [unowned self] in screens }, pointer: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed })
     }
     var pins: [PinComponent.Pin] { component.pins }
     var windows: [NSWindow] { NSApp.windows.filter { $0 is PinPanel && $0.isVisible } }
+    var bar: PinBar { component.bar }
+    /// 工具条上各按钮的名称。
+    var tools: [String] { bar.isVisible ? Self.all(FloatingBarButton.self, in: bar.contentView!).compactMap { $0.cell?.accessibilityLabel() } : [] }
+    func press(_ name: String) throws {
+        try #require(Self.all(FloatingBarButton.self, in: bar.contentView!).first { $0.cell?.accessibilityLabel() == name }).press()
+    }
+    /// 开着的滑杆。
+    var slider: NSSlider? { bar.isTuning ? Self.all(NSSlider.self, in: bar.contentView!).first : nil }
+    /// 像用户那样把滑杆拖到某处。
+    func slide(to percent: Double) throws { let slider = try #require(slider); slider.doubleValue = percent; slider.sendAction(slider.action, to: slider.target) }
+    static func all<V: NSView>(_ type: V.Type, in view: NSView) -> [V] { (view as? V).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) } }
+    /// 贴图的子窗口里还看得见的。
+    var sides: [NSWindow] { NSApp.windows.filter { $0 is PinSidePanel && $0.isVisible } }
     /// 没有窗口、没有占用、没有监听。
-    var isClean: Bool { pins.isEmpty && windows.isEmpty && bench.ledger.entries().isEmpty && bench.events.observerCount == 0 }
+    var isClean: Bool { pins.isEmpty && windows.isEmpty && sides.isEmpty && bench.ledger.entries().isEmpty && bench.events.observerCount == 0 }
 
     @discardableResult func pin(_ content: Content, at target: ScreenTarget? = nil) async throws -> PinComponent.Pin {
         try await bench.run("capture.pin.pin", from: .intake, input: content, target: target)
@@ -82,8 +96,14 @@ final class Pinch: NSEvent {
         .init(id: screen.id, uuid: "屏", pixelWidth: Int(screen.frame.width * screen.scale), pixelHeight: Int(screen.frame.height * screen.scale), scale: screen.scale)
     }
 }
+extension NSButton {
+    /// 不用 `performClick`：它要跑一段事件循环，测试进程没有在跑的应用，会直接退出。
+    func press() { sendAction(action, to: target) }
+}
 @MainActor extension PinComponent.Pin {
     func titles() -> [String] { panel.fill().filter { !$0.isSeparatorItem && !$0.isSectionHeader && !$0.isHidden }.map(\.title) }
+    /// 角上的「取消穿透」按钮。
+    var exit: FloatingBarButton? { panel.childWindows?.lazy.compactMap { $0.contentView as? FloatingBarButton }.first }
     var board: PinBoard { panel.contentView as! PinBoard }
     /// 图片视图与窗口一致，没有被裁掉。
     var showsWholeImage: Bool {

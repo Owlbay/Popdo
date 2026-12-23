@@ -1,4 +1,5 @@
 import AppKit
+@testable import CaptureEditor
 @testable import CapturePin
 import Contracts
 @testable import MacToolkit
@@ -8,21 +9,25 @@ import Testing
 /// 菜单开着时主线程在它自己的循环里，用定时器看一眼再收起。
 @MainActor private final class MenuPeek: NSObject {
     let menu: NSMenu
-    private(set) var titles: [String] = [], level: NSWindow.Level?
-    init(_ menu: NSMenu) { self.menu = menu }
+    let bar: PinBar?
+    private(set) var titles: [String] = [], level: NSWindow.Level?, isBarVisible = false
+    init(_ menu: NSMenu, bar: PinBar? = nil) { self.menu = menu; self.bar = bar }
+    private var windows: [NSWindow] { NSApp.windows.filter { $0.isVisible && String(describing: type(of: $0)).contains("Menu") } }
+    var isOpen: Bool { !windows.isEmpty }
     @objc func look() {
         titles = menu.items.map(\.title)
-        level = NSApp.windows.filter { $0.isVisible && String(describing: type(of: $0)).contains("Menu") }.map(\.level).max()
+        level = windows.map(\.level).max()
+        isBarVisible = bar?.isVisible == true
         menu.cancelTracking()
     }
 }
 /// 装配后的真实应用里走一遍：真的屏幕、按键分发、提示窗与图片编码。剪贴板是自己命名的，不碰用户的。
-@MainActor @Suite(.serialized, .ownsScreen) struct 图钉接入 {
+@MainActor @Suite(.serialized, .ownsScreen) struct 贴图接入 {
     let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), folder = temporaryFolder()
     let front = NSWorkspace.shared.frontmostApplication
 
     init() {
-        NSApp.windows.filter { $0 is PinPanel }.forEach { $0.close() }
+        NSApp.windows.filter { $0 is PinPanel || $0 is PinSidePanel }.forEach { $0.close() }
         app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(),
                           registrations: [.pin], plugins: Composition.plugins(from: Composition.pluginHeaders, [.pin]))
         app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
@@ -49,7 +54,7 @@ import Testing
         return context.makeImage()!
     }
 
-    @Test func 只开图钉_从剪贴板贴出图片和文字_复制保存都是原图_关掉最后一张放干净() async throws {
+    @Test func 只开贴图_从剪贴板贴出图片和文字_复制保存都是原图_关掉最后一张放干净() async throws {
         defer { close() }
         #expect(app.center.catalog.components.map(\.id) == ["capture.pin"] && app.runtime.state(of: "capture.pin") == .idle && !app.systemEvents.isListening)
         copy(Self.sample(), dpi: 144)
@@ -101,11 +106,12 @@ import Testing
             ($0[kCGWindowNumber] as? Int ?? 0, CGRect(dictionaryRepresentation: $0[kCGWindowBounds] as! CFDictionary) ?? .zero)
         }
     }
-    /// 贴图都在这扇窗口后面。新系统把提示窗画在另一扇同位置的窗口里，所以按位置认。
+    /// 贴图和它们的子窗口都在这扇窗口后面。新系统把提示窗画在另一扇同位置的窗口里，所以按位置认。
     func isInFront(_ window: NSWindow) -> Bool {
-        let center = CGPoint(x: window.frame.midX, y: NSScreen.screens[0].frame.maxY - window.frame.midY), numbers = pins.map(\.panel.windowNumber), all = onScreen()
-        guard let above = all.firstIndex(where: { $0.frame.height > 100 && $0.frame.contains(center) && !numbers.contains($0.number) }) else { return false }
-        return pins.allSatisfy { pin in (all.firstIndex { $0.number == pin.panel.windowNumber } ?? -1) > above }
+        let center = CGPoint(x: window.frame.midX, y: NSScreen.screens[0].frame.maxY - window.frame.midY), numbers = pins.map(\.panel.windowNumber), sides = pins.flatMap { $0.panel.childWindows ?? [] }.map(\.windowNumber), all = onScreen()
+        guard let above = all.firstIndex(where: { $0.frame.height > 100 && $0.frame.contains(center) && !(numbers + sides).contains($0.number) }) else { return false }
+        return numbers.allSatisfy { number in (all.firstIndex { $0.number == number } ?? -1) > above }
+            && sides.allSatisfy { number in (all.firstIndex { $0.number == number } ?? .max) > above }   // 刚弹出的子窗口可能还没进系统的列表
     }
 
     @Test func 停用时弹出的询问不被贴图盖住_取消后回到最前() async throws {
@@ -149,6 +155,8 @@ import Testing
         #expect(isInFront(alert))
         press(48, "\t", in: try #require(pins.last?.panel))
         #expect(isInFront(alert))
+        let sides = pins.flatMap { $0.panel.childWindows ?? [] }.map(\.windowNumber)       // 选中框与工具条
+        #expect(await eventually { Set(onScreen().map(\.number)).isSuperset(of: sides) } && sides.count == 2 && isInFront(alert))
         press(53, "\u{1b}", in: try #require(pins.last?.panel))
         #expect(isInFront(alert))
         // 点贴图会被系统提到最前，这里照样提一次再送按下事件。落在角上，免得进入系统的拖动循环。
@@ -226,7 +234,7 @@ import Testing
         app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
         let menu = StatusMenu(center: app.center, shortcut: app.shortcut), list = NSMenu()
         defer { menu.remove() }
-        func titles() -> [String] { menu.menuNeedsUpdate(list); return list.entries.map(\.title).filter { $0.contains("贴图") || $0.contains("钉") } }
+        func titles() -> [String] { menu.menuNeedsUpdate(list); return list.entries.map(\.title).filter { $0.contains("贴图") || $0.contains("钉") || $0.contains("穿透") } }
         func choose(_ title: String) throws { menu.menuNeedsUpdate(list); try list.choose(title) }
         #expect(titles() == ["从剪贴板钉住"])
         board.clearContents(); board.setString("字", forType: .string)
@@ -243,6 +251,16 @@ import Testing
         try choose("显示隐藏的贴图")
         #expect(await eventually { component.pins.allSatisfy { $0.panel.isVisible && !$0.panel.isKeyWindow } })
         #expect(!titles().contains("显示隐藏的贴图"))
+        // 穿透的贴图鼠标点不到，活动行一次全部恢复。
+        for pin in component.pins.prefix(2) {
+            let through = try #require(pin.panel.fill().first { $0.title == "鼠标穿透" })
+            _ = try #require(through.target).perform(through.action, with: through)
+        }
+        #expect(titles() == ["取消穿透", "从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图"] && list.items[0].title == "取消穿透" && list.items[0].badge?.itemCount == 2)
+        #expect(component.pins.map(\.panel.ignoresMouseEvents) == [true, true, false])
+        try choose("取消穿透")
+        #expect(await eventually { component.pins.allSatisfy { !$0.panel.ignoresMouseEvents } })
+        #expect(!titles().contains { $0.contains("穿透") })
         component.pins.dropFirst().forEach(component.close)
 
         let returned = desk.given.count
@@ -282,11 +300,66 @@ import Testing
                 press(code, text, modifiers, in: pin.panel)
                 timer.invalidate()
             }
-            #expect(peek.titles.contains("复制") && peek.titles.contains("关闭"))
+            #expect(peek.titles == ["复制", "保存…", "", "放大", "放大", "缩小", "原尺寸", "不透明度", "鼠标穿透", "", "隐藏全部贴图", "关闭"])
             #expect(try #require(peek.level) > pin.panel.level)
         }
     }
 
+    /// 真实的鼠标点按，由应用的事件循环分发。
+    func tap(_ name: String, in bar: PinBar, count: Int = 1) throws {
+        func find(_ view: NSView) -> NSButton? { (view as? NSButton).flatMap { $0.cell?.accessibilityLabel() == name ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
+        bar.contentView?.layoutSubtreeIfNeeded()
+        let button = try #require(bar.contentView.flatMap(find)), point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: bar.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!, atStart: false)
+        }
+    }
+    @Test func 工具条的更多打开与右键相同的菜单_菜单开着时工具条不收() async throws {
+        defer { close() }
+        copy(Self.sample(), dpi: 144)
+        try await run("capture.pin.fromClipboard")
+        let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent), bar = component.bar
+        let pin = try #require(pins.first), pinBoard = try #require(pin.panel.contentView as? PinBoard)
+        component.environment = PinEnvironment(screens: component.environment.screens, pointer: { CGPoint(x: -9999, y: -9999) }, isPressed: { false })
+        let peek = MenuPeek(try #require(pin.panel.contentView?.menu), bar: bar)
+        for _ in 0..<5 where peek.titles.isEmpty {                     // 别的应用恰好拿走焦点时系统会立即收起菜单
+            // 只靠悬停出现。键盘选中的贴图，工具条本来就留着，看不出是不是菜单留住的。
+            pinBoard.isHovered = true
+            #expect(bar.isVisible && !pin.panel.isKeyWindow)
+            let timer = Timer(timeInterval: 1, target: peek, selector: #selector(MenuPeek.look), userInfo: nil, repeats: false)
+            RunLoop.main.add(timer, forMode: .eventTracking)
+            // 要由事件循环点开：在用例里直接 performClick，菜单开着时主队列停着，收起工具条的任务轮不到。
+            try tap("更多", in: bar)
+            #expect(await eventually { peek.isOpen })
+            pinBoard.isHovered = false
+            #expect(await eventually { !peek.isOpen })
+            timer.invalidate()
+        }
+        #expect(peek.titles.first == "复制" && peek.titles.last == "关闭" && peek.titles.contains("鼠标穿透"))
+        #expect(peek.isBarVisible)
+        #expect(await eventually { !bar.isVisible })                   // 菜单收起、指针也不在，工具条随后收起
+    }
+    /// 真实的编辑组件，每次交接都会开一扇新窗。
+    @Test func 连点工具条的编辑只开一扇窗_之后再点仍有效() async throws {
+        let app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
+                              registrations: [.pin, .editor], plugins: Composition.plugins(from: Composition.pluginHeaders, [.pin, .editor]))
+        app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
+        copy(Self.sample(), dpi: 144)
+        _ = try await app.center.start(Invocation(action: "capture.pin.fromClipboard", source: .menu)).value.get()
+        let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent), pin = try #require(component.pins.first)
+        var editors: [EditorController] { (app.runtime.liveInstance(of: "capture.editor") as? EditorComponent)?.editors ?? [] }
+        defer { editors.forEach { $0.close() }; component.close(pin); board.releaseGlobally() }
+        (pin.panel.contentView as? PinBoard)?.isHovered = true
+        try tap("编辑", in: component.bar)
+        try await Task.sleep(for: .milliseconds(150))
+        try tap("编辑", in: component.bar, count: 2)
+        #expect(await eventually { !editors.isEmpty })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(editors.count == 1)
+        try tap("编辑", in: component.bar)
+        #expect(await eventually { editors.count == 2 })
+    }
     @Test func 操作失败时在贴图旁说明() async throws {
         defer { close() }
         copy(Self.sample(), dpi: 144)
@@ -323,7 +396,7 @@ import Testing
         }
         pins.last!.panel.stretch(to: CGSize(width: 220, height: 200), around: CGPoint(x: narrow.minX, y: narrow.maxY))
         _ = try draw(pins.last!.panel, "\(name == .aqua ? "light" : "dark")-narrow")
-        #expect(pins.last!.panel.page?.isSideBySide == false)
+        #expect(try #require(pins.last?.panel.page).size.height > 155)   // 折行后更高，仍是上下排列
     }
     /// 设了 PIN_SHOTS 才落盘。
     func draw(_ window: NSWindow, _ name: String) throws -> CGImage {
