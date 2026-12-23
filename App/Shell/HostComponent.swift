@@ -13,15 +13,15 @@ extension Identifier where Tag == ScopeTag {
 /// 宿主自己的动作也走命令中心，因此菜单、搜索、快捷键对它们一视同仁。没有开关，恢复启动时也可用。
 /// 顺序写在 placement 里：命令中心按它排，不按清单次序。
 final class HostComponent: Component {
-    nonisolated static let manifest = ComponentManifest(id: .host, title: "MacToolkit", enabledByDefault: true, actions: [
-        ActionDescriptor(id: "host.search", title: "搜索命令", aliases: ["命令面板"], symbol: "magnifyingglass",
+    nonisolated static let manifest = ComponentManifest(id: .host, title: "一下", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "host.search", title: "搜索", aliases: ["搜索命令", "命令面板"], symbol: "magnifyingglass",
                          entries: [.menu, .hotkey], requires: [Capability.shell.id],
                          placement: .init(.more, 900), suggestedKey: KeyCombo(38, [.control, .command])),   // ⌃⌘J
-        ActionDescriptor(id: "host.settings", title: "打开设置", aliases: ["设置", "偏好设置"], symbol: "gearshape",
+        ActionDescriptor(id: "host.settings", title: "设置…", aliases: ["设置", "打开设置", "偏好设置"], symbol: "gearshape",
                          requires: [Capability.shell.id], placement: .init(.more, 901)),
-        ActionDescriptor(id: "host.plugins", title: "插件中心", symbol: "puzzlepiece",
+        ActionDescriptor(id: "host.plugins", title: "管理功能…", aliases: ["插件中心", "管理插件"], symbol: "switch.2",
                          requires: [Capability.shell.id], placement: .init(.more, 902)),
-        ActionDescriptor(id: "host.quit", title: "退出 MacToolkit", aliases: ["退出"], symbol: "power",
+        ActionDescriptor(id: "host.quit", title: "退出", symbol: "power",
                          entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 903)),
     ] + fixedKeys)
     /// 本应用界面里写死的按键。设置里只读列出，也因此不会被绑成全局键（CTL-03）。
@@ -34,7 +34,7 @@ final class HostComponent: Component {
         .fixedKey("host.window.undo", "撤销", in: .appWindow, KeyCombo(6, .command)),
         .fixedKey("host.window.redo", "重做", in: .appWindow, KeyCombo(6, [.shift, .command])),
         .fixedKey("host.window.cut", "剪切", in: .appWindow, KeyCombo(7, .command)),
-        .fixedKey("host.window.copy", "拷贝", in: .appWindow, KeyCombo(8, .command)),
+        .fixedKey("host.window.copy", "复制", in: .appWindow, KeyCombo(8, .command)),
         .fixedKey("host.window.paste", "粘贴", in: .appWindow, KeyCombo(9, .command)),
         .fixedKey("host.window.all", "全选", in: .appWindow, KeyCombo(0, .command)),
         .fixedKey("host.window.find", "查找", in: .appWindow, KeyCombo(3, .command)),

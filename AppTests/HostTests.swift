@@ -15,10 +15,24 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
+/// 读菜单用的写法，各套件共用。
+extension NSMenu {
+    /// 本层的标题，分隔线记作「-」。
+    var titles: [String] { items.map { $0.isSeparatorItem ? "-" : $0.title } }
+    /// 「全部工具」子菜单，没有这一项时为 nil。
+    var tools: NSMenu? { items.first { $0.title == "全部工具" }?.submenu }
+    /// 两层里的全部项目，不含分隔线与「全部工具」自己。
+    var entries: [NSMenuItem] { items.flatMap { $0.submenu?.items ?? [$0] }.filter { !$0.isSeparatorItem } }
+    /// 按标题点，先找首层。
+    @MainActor func choose(_ title: String) throws {
+        let item = try #require(entries.first { $0.title == title && $0.menu === self } ?? entries.first { $0.title == title }, "\(title)")
+        _ = try #require(item.target).perform(item.action, with: item)
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
     func make(_ plugins: [PluginManifest] = []) -> Composition { Composition(shell: shell, defaults: .fresh, permissions: permissions, plugins: plugins) }
-    func title(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
 
     @Test func 没有插件时仍能搜索_打开设置_退出_且不请求授权() async throws {
         let center = make().center
@@ -79,11 +93,11 @@ import Testing
         let menu = StatusMenu(center: make().center, shortcut: { $0 == "host.search" ? KeyCombo(38, [.control, .command]) : nil })
         defer { menu.remove() }
         let button = try #require(menu.item.button)
-        #expect(button.image?.isTemplate == true && button.accessibilityLabel() == "MacToolkit 菜单")   // 模板图随深浅外观变色
+        #expect(button.image?.isTemplate == true && button.accessibilityLabel() == "「一下」菜单")   // 模板图随深浅外观变色
         let items = try #require(menu.item.menu)
         menu.menuNeedsUpdate(items); menu.menuNeedsUpdate(items)
-        #expect(title(items) == ["搜索命令", "打开设置", "插件中心", "-", "退出 MacToolkit"])
-        #expect(items.items[0].badge?.stringValue == "⌃⌘J" && items.items[1].badge == nil)
+        #expect(items.titles == ["搜索", "管理功能…", "-", "设置…", "退出"])
+        #expect(items.items[0].badge?.stringValue == "⌃⌘J" && items.items[1].badge == nil && items.items[0].keyEquivalent.isEmpty)
         #expect(items.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.image != nil && $0.isEnabled })
     }
 
@@ -92,9 +106,8 @@ import Testing
         defer { menu.remove() }
         let items = try #require(menu.item.menu)
         menu.menuNeedsUpdate(items)
-        items.performActionForItem(at: 0)
-        items.performActionForItem(at: 4)
-        #expect(await eventually { shell.calls == ["search", "quit"] })
+        for title in ["搜索", "管理功能…", "设置…", "退出"] { try items.choose(title) }
+        #expect(await eventually { shell.calls == ["search", "plugins", "settings", "quit"] })
     }
 
     @Test func 只允许一份在运行() {

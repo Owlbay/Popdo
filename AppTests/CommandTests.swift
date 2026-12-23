@@ -35,29 +35,73 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
+/// 像贴图：藏着几样东西，点一下全部显示。
+@MainActor private final class Holder: Component {
+    static var count = 0, isStopping = false
+    nonisolated static let manifest = ComponentManifest(id: "demo.holder", title: "收纳", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "demo.hide", title: "隐藏"), ActionDescriptor(id: "demo.show", title: "显示隐藏的", role: .whileLive),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    var holdings: [Holding] { Self.count == 0 ? [] : [Holding(title: "显示隐藏的", symbol: "eye.slash", count: Self.count, action: "demo.show")] }
+    func availability(of action: ActionID) -> ActionError? { action == "demo.show" && (Self.isStopping || Self.count == 0) ? .stale : nil }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { if call.action == "demo.show" { Self.count = 0 }; return .empty }
+    func shutdown() async throws(ActionError) {}
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) struct 菜单里的活动任务 {
     let center = CommandRouter.stub(Recorder.self)
     init() { Recorder.log = []; Recorder.reportsStart = true; Recorder.stalls = false }
     /// 打开一次菜单，返回其中的项目。
     func open(_ menu: StatusMenu) throws -> NSMenu { let items = try #require(menu.item.menu); menu.menuNeedsUpdate(items); return items }
-    func titles(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
-    func choose(_ title: String, in menu: NSMenu) throws { menu.performActionForItem(at: try #require(titles(menu).firstIndex(of: title))) }
 
     @Test func 排在最前_带状态_可暂停可停止() async throws {
         let menu = StatusMenu(center: center, shortcut: { _ in nil }); defer { menu.remove() }
-        #expect(titles(try open(menu)) == ["听写", "录屏"])                // 没有活动任务就没有这一段，也没有可停的
+        var items = try open(menu)
+        #expect(items.titles == ["全部工具"] && items.tools?.titles == ["听写", "录屏"])   // 没有活动任务就没有这一段，也没有可停的
         let task = try center.start(Invocation(action: "demo.record", source: .hotkey))
         #expect(await eventually { center.sessions.first?.status != nil })
-        var items = try open(menu)
-        #expect(titles(items) == ["正在进行", "录屏", "暂停「录屏」", "停止「录屏」", "-", "听写", "录屏", "停止录屏"])
-        #expect(items.items[1].subtitle == "录制中 · 40%" && items.items.filter { !$0.isSeparatorItem }.dropFirst().allSatisfy { $0.image != nil })
-        try choose("暂停「录屏」", in: items)
         items = try open(menu)
-        #expect(items.items[1].subtitle == "已暂停" && titles(items).contains("继续「录屏」") && !titles(items).contains("暂停「录屏」"))
-        items.performActionForItem(at: 1)                                 // 点状态行回到它的界面
-        try choose("停止「录屏」", in: items)
+        #expect(items.titles == ["录屏 录制中 · 40%", "暂停录屏", "停止录屏", "-", "全部工具"])
+        #expect(items.tools?.titles == ["听写"])                           // 录屏和它的停止都在上面了，不重复
+        #expect(items.entries.allSatisfy { $0.image != nil && $0.subtitle == nil && $0.indentationLevel == 0 })
+        try items.choose("暂停录屏")
+        items = try open(menu)
+        #expect(items.titles == ["录屏 已暂停", "继续录屏", "停止录屏", "-", "全部工具"])
+        try items.choose("录屏 已暂停")                                   // 点状态行回到它的界面
+        try items.choose("停止录屏")
         #expect(await task.value.isSuccess && Recorder.log == ["pause", "reveal", "finish", "saved"])
-        #expect(titles(try open(menu)) == ["听写", "录屏"])
+        #expect(try open(menu).titles == ["全部工具"])
+    }
+
+    @Test func 两个任务同时进行_各成一段_标题分得清停的是哪个() async throws {
+        let menu = StatusMenu(center: center, shortcut: { _ in nil }); defer { menu.remove() }
+        let listen = try center.start(Invocation(action: "demo.listen", source: .menu))
+        #expect(await eventually { center.sessions.first?.status != nil })
+        #expect(try open(menu).tools?.titles == ["录屏"])                 // 听写能另开一个，但已是活动行，同样不重复
+        let record = try center.start(Invocation(action: "demo.record", source: .menu))
+        #expect(await eventually { center.sessions.count == 2 && center.sessions.allSatisfy { $0.status != nil } })
+        #expect(try open(menu).titles == ["听写 录制中 · 40%", "取消听写", "-", "录屏 录制中 · 40%", "暂停录屏", "停止录屏"])   // 都在上面了，没有剩下的可列
+        try open(menu).choose("取消听写")
+        #expect(await !listen.value.isSuccess && center.sessions.map(\.action.id) == ["demo.record"])
+        #expect(try open(menu).tools?.titles == ["听写"])
+        try open(menu).choose("停止录屏")
+        #expect(await record.value.isSuccess)
+    }
+
+    @Test func 正在保持的状态各占一行_带数量_组件正在停止时不列() async throws {
+        let center = CommandRouter.stub(Holder.self), menu = StatusMenu(center: center, shortcut: { _ in nil }); defer { menu.remove() }
+        Holder.count = 3
+        #expect(try open(menu).titles == ["全部工具"])                    // 没有实例就不问，也不为此创建
+        _ = try await center.start(Invocation(action: "demo.hide", source: .menu)).value.get()
+        let items = try open(menu)
+        #expect(items.titles == ["显示隐藏的", "-", "全部工具"] && items.items[0].badge?.itemCount == 3 && items.items[0].image != nil)
+        #expect(items.tools?.titles == ["隐藏"])
+        Holder.isStopping = true; defer { Holder.isStopping = false }
+        #expect(try open(menu).titles == ["全部工具"])
+        Holder.isStopping = false
+        try open(menu).choose("显示隐藏的")
+        #expect(await eventually { Holder.count == 0 })
+        #expect(try open(menu).titles == ["全部工具"])
     }
 
     @Test func 停止之后菜单给出取消_卡在收尾也能中止() async throws {
@@ -65,11 +109,11 @@ import Testing
         Recorder.stalls = true
         let task = try center.start(Invocation(action: "demo.record", source: .menu))
         #expect(await eventually { center.sessions.first?.status != nil })
-        try choose("停止「录屏」", in: try open(menu))
+        try open(menu).choose("停止录屏")
         let items = try open(menu)
-        #expect(titles(items).prefix(4) == ["正在进行", "录屏", "取消「录屏」", "-"] && items.items[1].subtitle == "正在收尾")
+        #expect(items.titles.prefix(3) == ["录屏 正在收尾", "取消录屏", "-"])
         #expect(center.sessions.count == 1 && Recorder.log == ["finish"])
-        try choose("取消「录屏」", in: items)
+        try items.choose("取消录屏")
         #expect(await !task.value.isSuccess && Recorder.log == ["finish", "cancelled"] && center.sessions.isEmpty)
     }
 
@@ -77,7 +121,7 @@ import Testing
         let menu = StatusMenu(center: center, shortcut: { _ in nil }); defer { menu.remove() }
         let old = try center.start(Invocation(action: "demo.record", source: .menu))
         #expect(await eventually { center.sessions.first?.status != nil })
-        let stale = try open(menu), stop = try #require(titles(stale).firstIndex(of: "停止「录屏」"))
+        let stale = try open(menu), stop = try #require(stale.titles.firstIndex(of: "停止录屏"))
         let item = stale.items[stop]
         center.cancel(try #require(center.sessions.first).id); _ = await old.value
         let new = try center.start(Invocation(action: "demo.record", source: .menu))
@@ -93,17 +137,17 @@ import Testing
         Recorder.reportsStart = false
         let preview = try center.start(Invocation(action: "demo.record", source: .menu))
         let items = try open(menu)
-        #expect(titles(items).prefix(3) == ["正在进行", "录屏", "取消「录屏」"] && items.items[1].subtitle == "尚未开始")
-        try choose("取消「录屏」", in: items); #expect(await !preview.value.isSuccess)
+        #expect(items.titles.prefix(3) == ["录屏 尚未开始", "取消录屏", "-"])
+        try items.choose("取消录屏"); #expect(await !preview.value.isSuccess)
         Recorder.reportsStart = true
         let listening = try center.start(Invocation(action: "demo.listen", source: .menu))
         #expect(await eventually { center.sessions.first?.status != nil })
-        try choose("取消「听写」", in: try open(menu)); #expect(await !listening.value.isSuccess && !Recorder.log.contains("finish"))
+        try open(menu).choose("取消听写"); #expect(await !listening.value.isSuccess && !Recorder.log.contains("finish"))
     }
 
     @Test func 菜单和发起它的面板都没了_仍能从搜索停止() async throws {
         let menu = StatusMenu(center: center, shortcut: { _ in nil })
-        try choose("录屏", in: try open(menu))
+        try open(menu).choose("录屏")
         #expect(await eventually { center.sessions.first?.status != nil })
         menu.remove()
         let panel = SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: { _ in nil })]); defer { panel.dismiss() }

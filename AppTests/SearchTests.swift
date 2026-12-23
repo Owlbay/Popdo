@@ -116,9 +116,9 @@ import Testing
         let editor = try editor(panel)
         #expect(panel.isKeyWindow && panel.firstResponder === editor)   // 唤起即可输入
         #expect(panel.field.accessibilityLabel() == "搜索命令")
-        #expect(panel.model.rows.map(\.item.title) == ["打开设置", "插件中心", "退出 MacToolkit"])
+        #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "退出"])
         try type("tc", in: panel)
-        #expect(panel.model.rows.map(\.item.title) == ["退出 MacToolkit"])            // 拼音首字母
+        #expect(panel.model.rows.map(\.item.title) == ["退出"])                       // 拼音首字母
         press(36, "\r", in: panel)
         #expect(!panel.isVisible)
         #expect(await eventually { shell.calls == ["quit"] })
@@ -128,12 +128,12 @@ import Testing
         let panel = make(); defer { panel.dismiss() }
         panel.present()
         press(125, "\u{F701}", in: panel); press(125, "\u{F701}", in: panel); press(126, "\u{F700}", in: panel)
-        #expect(panel.model.selected?.item.title == "插件中心")
+        #expect(panel.model.selected?.item.title == "管理功能…")
         press(40, "k", .command, in: panel); #expect(panel.model.actionIndex == 0)
         press(53, "\u{1B}", in: panel); #expect(panel.isVisible && panel.model.actionIndex == nil)
         press(53, "\u{1B}", in: panel); #expect(!panel.isVisible)
         #expect(shell.calls.isEmpty)                                      // 收起不执行任何操作
-        panel.present(); #expect(panel.field.stringValue.isEmpty && panel.model.selected?.item.title == "打开设置")
+        panel.present(); #expect(panel.field.stringValue.isEmpty && panel.model.selected?.item.title == "设置…")
         press(40, "k", .command, in: panel); press(36, "\r", in: panel)
         #expect(await eventually { shell.calls == ["settings"] })
     }

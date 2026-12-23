@@ -107,8 +107,8 @@ private struct TwoTone: StillCapture {
         #expect(app.center.catalog.conflicts.isEmpty)
         let menu = NSMenu()
         StatusMenu(center: app.center, shortcut: { _ in nil }).menuNeedsUpdate(menu)
-        #expect(menu.items.map(\.title).prefix(5) == ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图"])
-        #expect(menu.items.prefix(5).allSatisfy { $0.image != nil })
+        #expect(menu.tools?.titles.split(separator: "-").contains(["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图"]) == true)
+        #expect(menu.entries.allSatisfy { $0.image != nil })
         #expect(app.runtime.liveInstance(of: "capture.shot") == nil && permissions.asked == 0)
         #expect(app.center.catalog.plugin("capture")?.title == "截图" && Composition.plugins.contains { $0.id == "capture" })
         #expect(app.center.catalog.plugin("capture")?.symbol == ShotComponent.manifest.symbol)   // 侧栏与组件行画的是同一个图标

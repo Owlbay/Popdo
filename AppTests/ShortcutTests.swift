@@ -78,7 +78,7 @@ import Testing
     func badges(_ app: Composition) -> [String: String] {
         let menu = StatusMenu(center: app.center, shortcut: app.shortcut); defer { menu.remove() }
         menu.menuNeedsUpdate(menu.item.menu!)
-        return Dictionary(uniqueKeysWithValues: menu.item.menu!.items.compactMap { item in item.badge?.stringValue.map { (item.title, $0) } })
+        return Dictionary(menu.item.menu!.entries.compactMap { item in item.badge?.stringValue.map { (item.title, $0) } }, uniquingKeysWith: { first, _ in first })
     }
     func hints(_ app: Composition) -> [String: String] {
         var found: [String: String] = [:]
@@ -112,7 +112,7 @@ import Testing
 
     @Test func 改绑后菜单_搜索_开始使用_组件详情同步更新() async throws {
         let app = try launch(["host.search": j, "demo.read": r])
-        #expect(badges(app) == ["搜索命令": "⌃⌘J", "取字": "⌃⌘R"] && hints(app) == ["取字": "⌃⌘R"])
+        #expect(badges(app) == ["搜索": "⌃⌘J", "取字": "⌃⌘R"] && hints(app) == ["取字": "⌃⌘R"])
         // 开始使用页与详情页都在 body 里读这两处，变化时由系统通知它们重画。
         let action = try #require(app.center.catalog.action("demo.read"))
         var welcome = 0, detail = 0
@@ -120,9 +120,9 @@ import Testing
         withObservationTracking { _ = app.pluginCenter.shortcut(of: action) } onChange: { MainActor.assumeIsolated { detail += 1 } }
         try app.hotkeys.bind("demo.read", to: HotkeyBinding(free))
         #expect(welcome == 1 && detail == 1 && app.shortcut("demo.read") == free && app.pluginCenter.shortcut(of: action)?.text == "⌃⌥⌘G")
-        #expect(badges(app) == ["搜索命令": "⌃⌘J", "取字": "⌃⌥⌘G"] && hints(app) == ["取字": "⌃⌥⌘G"] && keys.combos == [j, free])
+        #expect(badges(app) == ["搜索": "⌃⌘J", "取字": "⌃⌥⌘G"] && hints(app) == ["取字": "⌃⌥⌘G"] && keys.combos == [j, free])
         app.shortcuts.clear("demo.read")
-        #expect(badges(app) == ["搜索命令": "⌃⌘J"] && hints(app).isEmpty && app.pluginCenter.shortcut(of: action)?.text == "未设快捷键")
+        #expect(badges(app) == ["搜索": "⌃⌘J"] && hints(app).isEmpty && app.pluginCenter.shortcut(of: action)?.text == "未设快捷键")
         #expect(app.center.availability(of: "demo.read", kind: .empty, from: .menu) == nil)            // 清除后菜单照常可用
         #expect(try launch().hotkeys.bindings.keys.sorted() == ["host.search"])                         // 重启后也是清除的
     }
@@ -165,7 +165,7 @@ import Testing
     @Test func 停用整个插件_全部入口与键一起消失_宿主的键还在() async throws {
         let app = try launch(["host.search": j, "demo.read": r, "demo.words": free])
         await app.pluginCenter.setPlugin("demo", on: false)
-        #expect(keys.combos == [j] && badges(app) == ["搜索命令": "⌃⌘J"])
+        #expect(keys.combos == [j] && badges(app) == ["搜索": "⌃⌘J"])
         await app.pluginCenter.setPlugin("demo", on: true)
         #expect(keys.combos == [j, r, free])
         for combo in keys.combos { keys.unregister(combo) }
@@ -222,7 +222,7 @@ import Testing
         press(13, "w", .command, in: window)
         #expect(window.isVisible && model.recording == "demo.read" && model.notice?.text.contains("固定按键") == true)
         press(38, "j", [.control, .command], in: window)
-        #expect(model.recording == "demo.read" && model.notice?.text.contains("「搜索命令」") == true && app.center.sessions.isEmpty && shell.calls.isEmpty)
+        #expect(model.recording == "demo.read" && model.notice?.text.contains("「搜索」") == true && app.center.sessions.isEmpty && shell.calls.isEmpty)
         press(0, "a", in: window); press(0, "A", .shift, in: window)
         #expect(model.recording != nil && model.notice?.text.contains("不能用作全局快捷键") == true && app.hotkeys.bindings["demo.read"] == nil)
         press(15, "r", [.control, .command], in: window)
@@ -358,7 +358,7 @@ import Testing
         let batch = try #require(model.batch)
         #expect(batch.isDone && batch.items.filter { $0.failure != nil }.map(\.id) == ["demo.shot"])
         #expect(app.hotkeys.bindings.mapValues(\.combo) == ["host.search": j, "demo.read": r, "demo.shot": KeyCombo(1, [.control, .option])])
-        #expect(keys.combos == [j, r, KeyCombo(1, [.control, .option])] && badges(app) == ["搜索命令": "⌃⌘J", "取字": "⌃⌘R", "截图翻译": "⌃⌥S"])
+        #expect(keys.combos == [j, r, KeyCombo(1, [.control, .option])] && badges(app) == ["搜索": "⌃⌘J", "取字": "⌃⌘R", "截图翻译": "⌃⌥S"])
         #expect(try launch().hotkeys.bindings == app.hotkeys.bindings)
         // 预览就能看出来的冲突，写在那一项上。
         try app.hotkeys.bind("host.search", to: HotkeyBinding(free)); try app.hotkeys.bind("demo.words", to: HotkeyBinding(j))

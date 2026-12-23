@@ -100,9 +100,9 @@ import Testing
     func run(_ app: Composition, _ action: ActionID) async throws { _ = try await app.center.start(Invocation(action: action, source: .menu)).value.get() }
     func enabled(_ app: Composition) -> Set<ComponentID> { app.runtime.switches.enabled }
     func menuTitles(_ app: Composition) -> [String] {
-        let menu = StatusMenu(center: app.center, shortcut: { _ in nil }); defer { menu.remove() }
+        let menu = StatusMenu(center: app.center, shortcut: { _ in nil }, runtime: app.runtime, vault: app.vault); defer { menu.remove() }
         menu.menuNeedsUpdate(menu.item.menu!)
-        return menu.item.menu!.items.filter { !$0.isSeparatorItem }.map(\.title)
+        return menu.item.menu!.entries.map(\.title)
     }
     func searchTitles(_ app: Composition) -> [String] {
         var titles: [String] = []
@@ -120,7 +120,7 @@ import Testing
     // MARK: 开关
 
     @Test func 开关十次再重启_状态保留_每个命令只出现一次_只执行一次() async throws {
-        let app = launch(), host = ["搜索命令", "打开设置", "插件中心", "退出 MacToolkit"]
+        let app = launch(), host = ["搜索", "管理功能…", "设置…", "退出"]
         for _ in 0..<10 {
             await app.pluginCenter.setPlugin("demo", on: false); #expect(menuTitles(app) == host)
             await app.pluginCenter.setPlugin("demo", on: true)
@@ -129,7 +129,7 @@ import Testing
         #expect(shoot.created == 0 && board.created == 0)                 // 只开关不创建实例
         await app.pluginCenter.setComponent("demo.shoot", on: false)
         let next = launch()
-        #expect(enabled(next) == ["demo.board"] && menuTitles(next) == ["钉住"] + host && searchTitles(next).filter { $0 == "钉住" }.count == 1)
+        #expect(enabled(next) == ["demo.board"] && menuTitles(next) == ["搜索", "搜索", "钉住", "管理功能…", "设置…", "退出"] && searchTitles(next).filter { $0 == "钉住" }.count == 1)
         try await run(next, "demo.pin")
         #expect(board.performed == 1 && board.created == 1 && shoot.created == 0)
     }
@@ -261,16 +261,13 @@ import Testing
 
     @Test func 恢复启动只剩宿主动作_可停用故障组件_之后按最新配置启动() async throws {
         let safe = launch(recovering: true), window = try present(safe); defer { window.close() }
-        #expect(menuTitles(safe) == ["搜索命令", "打开设置", "插件中心", "退出 MacToolkit"] && safe.pluginCenter.isRecovering)
+        #expect(menuTitles(safe) == ["恢复模式", "正常启动", "设置…", "退出"] && safe.pluginCenter.isRecovering)
         #expect(safe.pluginCenter.row("demo.board")?.statusText == "恢复模式中暂停")
         await safe.pluginCenter.setComponent("demo.shoot", on: false)
         #expect(shoot.created == 0 && board.created == 0 && permissions.asked == 0)
         #expect(await safe.prepareToQuit() == nil)
         let normal = launch()
         #expect(menuTitles(normal).contains("钉住") && !menuTitles(normal).contains("拍一张"))
-        let menu = StatusMenu(center: safe.center, shortcut: { _ in nil }, notice: "恢复模式"); defer { menu.remove() }
-        menu.menuNeedsUpdate(menu.item.menu!)
-        #expect(menu.item.menu?.items.first?.title == "恢复模式" && menu.item.menu?.items.first?.action == nil)
     }
 
     // MARK: 释放与清数据

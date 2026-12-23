@@ -226,20 +226,24 @@ import Testing
         app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
         let menu = StatusMenu(center: app.center, shortcut: app.shortcut), list = NSMenu()
         defer { menu.remove() }
-        func titles() -> [String] { menu.menuNeedsUpdate(list); return list.items.map(\.title).filter { $0.contains("贴图") || $0.contains("钉") } }
-        func choose(_ title: String) throws { menu.menuNeedsUpdate(list); let item = try #require(list.items.first { $0.title == title }); _ = try #require(item.target).perform(item.action, with: item) }
+        func titles() -> [String] { menu.menuNeedsUpdate(list); return list.entries.map(\.title).filter { $0.contains("贴图") || $0.contains("钉") } }
+        func choose(_ title: String) throws { menu.menuNeedsUpdate(list); try list.choose(title) }
         #expect(titles() == ["从剪贴板钉住"])
         board.clearContents(); board.setString("字", forType: .string)
-        try choose("从剪贴板钉住")
-        #expect(await eventually { app.runtime.liveInstance(of: "capture.pin") != nil && app.center.sessions.isEmpty })
+        for count in 1...3 {
+            try choose("从剪贴板钉住")
+            #expect(await eventually { (app.runtime.liveInstance(of: "capture.pin") as? PinComponent)?.pins.count == count && app.center.sessions.isEmpty })
+        }
         let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent), pin = try #require(component.pins.first)
         defer { component.pins.forEach(component.close) }
         #expect(titles() == ["从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图"])
         try choose("隐藏全部贴图")
-        #expect(await eventually { !pin.panel.isVisible })
-        #expect(titles() == ["从剪贴板钉住", "显示隐藏的贴图"])
+        #expect(await eventually { component.pins.allSatisfy { !$0.panel.isVisible } })
+        #expect(titles() == ["显示隐藏的贴图", "从剪贴板钉住"] && list.items[0].title == "显示隐藏的贴图" && list.items[0].badge?.itemCount == 3)   // 活动行在最上面，下面不重复
         try choose("显示隐藏的贴图")
-        #expect(await eventually { pin.panel.isVisible } && !pin.panel.isKeyWindow)
+        #expect(await eventually { component.pins.allSatisfy { $0.panel.isVisible && !$0.panel.isKeyWindow } })
+        #expect(!titles().contains("显示隐藏的贴图"))
+        component.pins.dropFirst().forEach(component.close)
 
         let returned = desk.given.count
         try choose("用键盘操作贴图")

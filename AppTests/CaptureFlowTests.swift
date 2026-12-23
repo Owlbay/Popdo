@@ -63,12 +63,12 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         func find(_ view: NSView) -> ToolButton? { (view as? ToolButton).flatMap { $0.identifier?.rawValue == id ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
         return overlay?.overlay.toolbar.flatMap(find)
     }
-    /// 此刻菜单里属于截图插件的动作。
+    /// 此刻菜单两层里属于截图插件的项目。
     private var menu: [String] {
         let list = NSMenu(), status = StatusMenu(center: app.center, shortcut: app.shortcut)
         defer { status.remove() }
         status.menuNeedsUpdate(list)
-        return list.items.prefix { !$0.isSeparatorItem }.map(\.title)
+        return list.entries.map(\.title).filter { !["搜索", "管理功能…", "设置…", "退出"].contains($0) }
     }
     private func titles(_ pin: PinComponent.Pin) -> [String] { pin.panel.fill().filter { !$0.isSeparatorItem && !$0.isSectionHeader && !$0.isHidden }.map(\.title) }
     private func holders() -> Set<ComponentID> { Set(app.ledger.entries().flatMap(\.holders).map(\.component)) }

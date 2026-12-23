@@ -22,7 +22,8 @@ import Contracts
         let isRecovering = NSEvent.modifierFlags.contains(.shift)
         let composition = Composition(shell: self, recovering: isRecovering), center = composition.center
         self.composition = composition
-        statusMenu = StatusMenu(center: center, shortcut: composition.shortcut, notice: isRecovering ? "恢复模式：功能已暂停" : nil)
+        statusMenu = StatusMenu(center: center, shortcut: composition.shortcut, runtime: composition.runtime, vault: composition.vault,
+                                restart: { [weak self] in self?.restart() })
         searchPanel = SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: composition.shortcut)])
         settings = SettingsWindow(pages: composition.settingsPages(restart: { [weak self] in self?.restart() }, open: { [weak self] in self?.settings?.present($0) }) {
             [weak self] in self?.settings?.window?.close()
