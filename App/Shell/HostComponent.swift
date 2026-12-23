@@ -24,22 +24,22 @@ final class HostComponent: Component {
         ActionDescriptor(id: "host.quit", title: "退出", symbol: "power",
                          entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 903)),
     ] + fixedKeys)
-    /// 本应用界面里写死的按键。设置里只读列出，也因此不会被绑成全局键（CTL-03）。
+    /// 本应用界面里写死的按键，因此不会被绑成全局键（CTL-03）。设置里只列搜索的，窗口里的是系统通用的按键。
     private nonisolated static let fixedKeys: [ActionDescriptor] = [
-        .fixedKey("host.search.up", "选择上一项", in: .searchPanel, KeyCombo(126)),
-        .fixedKey("host.search.down", "选择下一项", in: .searchPanel, KeyCombo(125)),
-        .fixedKey("host.search.run", "执行选中的项目", in: .searchPanel, KeyCombo(36)),
-        .fixedKey("host.search.actions", "展开适用动作", in: .searchPanel, KeyCombo(40, .command)),
-        .fixedKey("host.search.back", "返回上一层或收起", in: .searchPanel, KeyCombo(53)),
-        .fixedKey("host.window.undo", "撤销", in: .appWindow, KeyCombo(6, .command)),
-        .fixedKey("host.window.redo", "重做", in: .appWindow, KeyCombo(6, [.shift, .command])),
-        .fixedKey("host.window.cut", "剪切", in: .appWindow, KeyCombo(7, .command)),
-        .fixedKey("host.window.copy", "复制", in: .appWindow, KeyCombo(8, .command)),
-        .fixedKey("host.window.paste", "粘贴", in: .appWindow, KeyCombo(9, .command)),
-        .fixedKey("host.window.all", "全选", in: .appWindow, KeyCombo(0, .command)),
-        .fixedKey("host.window.find", "查找", in: .appWindow, KeyCombo(3, .command)),
-        .fixedKey("host.window.close", "关闭窗口", in: .appWindow, KeyCombo(13, .command)),
-        .fixedKey("host.window.quit", "退出", in: .appWindow, KeyCombo(12, .command)),
+        .fixedKey("host.search.up", "选择", in: .searchPanel, KeyCombo(126)),
+        .fixedKey("host.search.down", "选择", in: .searchPanel, KeyCombo(125)),
+        .fixedKey("host.search.run", "执行", in: .searchPanel, KeyCombo(36)),
+        .fixedKey("host.search.actions", "更多动作", in: .searchPanel, KeyCombo(40, .command)),
+        .fixedKey("host.search.back", "返回", in: .searchPanel, KeyCombo(53)),
+        .fixedKey("host.window.undo", "撤销", in: .appWindow, KeyCombo(6, .command), isListed: false),
+        .fixedKey("host.window.redo", "重做", in: .appWindow, KeyCombo(6, [.shift, .command]), isListed: false),
+        .fixedKey("host.window.cut", "剪切", in: .appWindow, KeyCombo(7, .command), isListed: false),
+        .fixedKey("host.window.copy", "复制", in: .appWindow, KeyCombo(8, .command), isListed: false),
+        .fixedKey("host.window.paste", "粘贴", in: .appWindow, KeyCombo(9, .command), isListed: false),
+        .fixedKey("host.window.all", "全选", in: .appWindow, KeyCombo(0, .command), isListed: false),
+        .fixedKey("host.window.find", "查找", in: .appWindow, KeyCombo(3, .command), isListed: false),
+        .fixedKey("host.window.close", "关闭窗口", in: .appWindow, KeyCombo(13, .command), isListed: false),
+        .fixedKey("host.window.quit", "退出", in: .appWindow, KeyCombo(12, .command), isListed: false),
     ]
     private let shell: any Shell
     init(context: ComponentContext) throws(ActionError) { shell = try context.service(.shell) }

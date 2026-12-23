@@ -25,7 +25,7 @@ extension KeyCombo {
 
     private static func isKeypad(_ keyCode: UInt16) -> Bool { (UInt16(kVK_ANSI_KeypadDecimal)...UInt16(kVK_ANSI_Keypad9)).contains(keyCode) }
     private static let named: [Int: String] = [
-        kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌤", kVK_Escape: "⎋", kVK_Tab: "⇥", kVK_Space: "空格", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦",
+        kVK_Return: "⏎", kVK_ANSI_KeypadEnter: "⌤", kVK_Escape: "Esc", kVK_Tab: "Tab", kVK_Space: "空格", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦",
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
         kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6", kVK_F7: "F7", kVK_F8: "F8",
@@ -33,12 +33,12 @@ extension KeyCombo {
         kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
     ]
     private static let spoken: [Int: String] = [
-        kVK_Return: "回车", kVK_ANSI_KeypadEnter: "小键盘回车", kVK_Escape: "Esc", kVK_Tab: "Tab", kVK_Delete: "删除", kVK_ForwardDelete: "向后删除",
+        kVK_Return: "回车", kVK_ANSI_KeypadEnter: "小键盘回车", kVK_Delete: "删除", kVK_ForwardDelete: "向后删除",
         kVK_LeftArrow: "左箭头", kVK_RightArrow: "右箭头", kVK_UpArrow: "上箭头", kVK_DownArrow: "下箭头",
         kVK_Home: "Home", kVK_End: "End", kVK_PageUp: "上翻页", kVK_PageDown: "下翻页",
     ]
     private static let aliases: [Int: [String]] = [
-        kVK_Return: ["return", "enter"], kVK_ANSI_KeypadEnter: ["enter"], kVK_Escape: ["escape"], kVK_Space: ["space"],
+        kVK_Return: ["↩", "return", "enter"], kVK_ANSI_KeypadEnter: ["enter"], kVK_Escape: ["⎋", "escape"], kVK_Tab: ["⇥"], kVK_Space: ["space"],
         kVK_Delete: ["退格", "delete", "backspace"], kVK_ForwardDelete: ["forward delete", "delete"],
         kVK_LeftArrow: ["方向键", "left"], kVK_RightArrow: ["方向键", "right"], kVK_UpArrow: ["方向键", "up"], kVK_DownArrow: ["方向键", "down"],
         kVK_PageUp: ["page up"], kVK_PageDown: ["page down"],

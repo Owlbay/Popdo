@@ -55,6 +55,16 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
+/// 记下打开的菜单并马上收起：它开着时测试停在那里不走。
+@MainActor private final class MenuCloser: NSObject {
+    private(set) var titles: [String] = []
+    @objc func began(_ note: Notification) {
+        let menu = note.object as? NSMenu
+        titles = menu?.items.map(\.title) ?? []
+        menu?.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0, inModes: [.eventTracking])
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 快捷键设置 {
     let shell = RecordingShell(), defaults = UserDefaults.fresh, folder = temporaryFolder(), desk = FakeDesk()
     private let keys = FakeKeys()
@@ -131,13 +141,13 @@ import Testing
         let app = try launch(["demo.shot": t, "demo.words": free]), model = app.shortcuts
         try await app.runtime.disable(["demo.reader"])
         #expect(keys.combos == [free] && badges(app) == ["文字翻译": "⌃⌥⌘G"] && app.shortcut("demo.shot") == nil)
-        #expect(model.row("demo.shot")?.status == .paused("需要「识字」", enable: "demo.reader") && model.row("demo.shot")?.binding?.combo == t)
-        #expect(model.row("demo.read")?.status == .paused("「识字」已关闭", enable: "demo.reader"))      // 与「没有绑定」分得开
+        #expect(model.row("demo.shot")?.status == .paused("需要识字", enable: "demo.reader") && model.row("demo.shot")?.binding?.combo == t)
+        #expect(model.row("demo.read")?.status == .paused("识字未开启", enable: "demo.reader"))      // 与「没有绑定」分得开
         keys.press(free); #expect(await eventually { Translator.performed == ["demo.words"] })
 
         keys.occupied = [t]                                                                             // 停用期间被别的应用拿走
         try app.runtime.enable(["demo.reader"])
-        #expect(model.row("demo.shot")?.status == .conflicted("不可用，可能已被其他应用占用") && keys.combos == [free])
+        #expect(model.row("demo.shot")?.status == .conflicted("已被占用") && keys.combos == [free])
         #expect(app.shortcut("demo.shot") == nil && app.center.availability(of: "demo.shot", kind: .empty, from: .menu) == nil)
         model.retry("demo.shot"); #expect(model.notice?.isFault == true && model.row("demo.shot")?.status != .active)
         keys.occupied = []
@@ -147,19 +157,34 @@ import Testing
 
     @Test func 改绑失败时如实说明原键现在怎样() async throws {
         let app = try launch(["demo.shot": t]), model = app.shortcuts, taken = KeyCombo(11, [.control, .option, .command])
-        func fail(_ combo: KeyCombo) -> String? { model.begin("demo.shot"); model.press(combo); model.release(); return model.notice?.text }
+        /// 界面上的短原因；旁白的整句在 `notice` 里。
+        func fail(_ combo: KeyCombo) -> String? { model.begin("demo.shot"); model.recorder.press(combo); model.recorder.release(); return model.recorder.failure?.reason }
         keys.occupied = [taken]
-        #expect(fail(taken) == "⌃⌥⌘B 不可用，可能已被其他应用占用。仍使用原来的 ⌃⌘T。" && keys.combos == [t])
-        #expect(fail(KeyCombo(13, .command))?.hasSuffix("仍使用原来的 ⌃⌘T。") == true && model.recording != nil)          // 还在录入，取消后就恢复
-        model.cancel()
+        #expect(fail(taken) == "组合键不可用" && model.recorder.failure?.combo == taken && model.row("demo.shot")?.binding?.combo == t)
+        #expect(model.notice?.text == "Control Option Command B 没有设成，组合键不可用。仍使用原来的 Control Command T" && model.notice?.isFault == true)
+        #expect(model.recording != nil && keys.combos.isEmpty)                                          // 还在录入，取消后就恢复
+        model.recorder.cancel(); #expect(keys.combos == [t] && model.recorder.failure == nil)
+        #expect(fail(KeyCombo(13, .command)) == "「设置与编辑窗口」的固定按键" && model.notice?.text.hasSuffix("仍使用原来的 Control Command T") == true)
+        model.recorder.cancel()
         try await app.runtime.disable(["demo.reader"])
-        #expect(fail(KeyCombo(13, .command))?.hasSuffix("保留原来的 ⌃⌘T。") == true); model.cancel()                       // 功能没开，键本来就不在
+        #expect(fail(KeyCombo(13, .command)) != nil && model.notice?.text.hasSuffix("保留原来的 Control Command T") == true)   // 功能没开，键本来就不在
+        model.recorder.cancel()
         keys.occupied = [taken, t]
         try app.runtime.enable(["demo.reader"])
-        #expect(fail(taken) == "⌃⌥⌘B 不可用，可能已被其他应用占用。原来的 ⌃⌘T 也没有生效。" && keys.combos.isEmpty)
-        #expect(model.row("demo.shot")?.status == .conflicted("不可用，可能已被其他应用占用"))
+        #expect(fail(taken) == "组合键不可用" && model.notice?.text.hasSuffix("原来的 Control Command T 也没有生效") == true)
+        model.recorder.cancel(); #expect(keys.combos.isEmpty && model.row("demo.shot")?.status == .conflicted("已被占用"))
         keys.occupied = [taken]                                                                         // 这次原键又能用了
-        #expect(fail(taken)?.hasSuffix("仍使用原来的 ⌃⌘T。") == true && keys.combos == [t])
+        #expect(fail(taken) != nil && model.notice?.text.hasSuffix("仍使用原来的 Control Command T") == true)
+        model.recorder.cancel(); #expect(keys.combos == [t])
+    }
+
+    @Test func 失效的键说清是谁占着() throws {
+        keys.reserved = [t]; keys.occupied = [j]
+        let app = try launch(["host.search": j, "demo.shot": t, "demo.read": KeyCombo(8, .command)]), model = app.shortcuts
+        #expect(model.row("host.search")?.status == .conflicted("已被占用") && model.row("demo.shot")?.status == .conflicted("系统快捷键在用"))
+        #expect(model.row("demo.read")?.status == .conflicted("「设置与编辑窗口」的固定按键"))               // 后来新增的固定按键，不能说成系统
+        model.retry("host.search"); #expect(model.recorder.failure == nil && model.notice?.isFault == true)  // 键帽照常，不描红
+        keys.occupied = []; model.retry("host.search"); #expect(model.row("host.search")?.status == .active)
     }
 
     @Test func 停用整个插件_全部入口与键一起消失_宿主的键还在() async throws {
@@ -170,7 +195,7 @@ import Testing
         #expect(keys.combos == [j, r, free])
         for combo in keys.combos { keys.unregister(combo) }
         let safe = try launch(recovering: true)
-        #expect(keys.combos == [j] && safe.shortcuts.row("demo.read")?.status == .paused("恢复模式中暂停", enable: nil) && safe.shortcuts.row("demo.read")?.binding != nil)
+        #expect(keys.combos == [j] && safe.shortcuts.row("demo.read")?.status == .paused(nil, enable: nil) && safe.shortcuts.row("demo.read")?.binding != nil)
     }
 
     @Test func 设置损坏_从空白开始并提示_重置后两处提示都消失() async throws {
@@ -220,14 +245,14 @@ import Testing
         #expect(keys.combos.isEmpty && model.recording == "demo.read")
         // ⌘W 在这个窗口里本来会关窗，⌃⌘J 本来会打开搜索。
         press(13, "w", .command, in: window)
-        #expect(window.isVisible && model.recording == "demo.read" && model.notice?.text.contains("固定按键") == true)
+        #expect(window.isVisible && model.recording == "demo.read" && model.recorder.failure?.reason == "「设置与编辑窗口」的固定按键")
         press(38, "j", [.control, .command], in: window)
-        #expect(model.recording == "demo.read" && model.notice?.text.contains("「搜索」") == true && app.center.sessions.isEmpty && shell.calls.isEmpty)
+        #expect(model.recording == "demo.read" && model.recorder.failure?.reason == "「搜索」在用" && app.center.sessions.isEmpty && shell.calls.isEmpty)
         press(0, "a", in: window); press(0, "A", .shift, in: window)
-        #expect(model.recording != nil && model.notice?.text.contains("不能用作全局快捷键") == true && app.hotkeys.bindings["demo.read"] == nil)
+        #expect(model.recording != nil && model.recorder.failure?.reason == "要带 ⌃、⌥ 或 ⌘" && app.hotkeys.bindings["demo.read"] == nil)
         press(15, "r", [.control, .command], in: window)
         #expect(model.recording == nil && keys.combos == [j, free, r] && Translator.performed.isEmpty && app.center.sessions.isEmpty)
-        #expect(saved?["demo.read"]?.combo == r && model.notice?.isFault == false)
+        #expect(saved?["demo.read"]?.combo == r && model.notice?.isFault == false && model.recorder.failure == nil)
     }
 
     @Test func 松手才改绑_按着时连发不算() async throws {
@@ -268,8 +293,11 @@ import Testing
         let app = try launch(["demo.read": r]), model = app.shortcuts
         model.locate("demo.reader")
         let window = try await present(app); defer { window.close() }
-        #expect(await eventually { window.firstResponder is NSTableView })                           // 定位后焦点在列表
         #expect(model.selection == "demo.read")
+        // 定位后焦点就在列表里，方向键直接能用；到头停住。
+        #expect(await eventually { press(125, "\u{F701}", in: window); return model.selection == "host.plugins" })
+        #expect(await eventually { press(126, "\u{F700}", in: window); return model.selection == "host.search" })
+        press(125, "\u{F701}", in: window); #expect(await eventually { model.selection == "demo.read" })
         press(36, "\r", in: window); #expect(await eventually { model.recording == "demo.read" })
         press(5, "g", [.control, .option, .command], in: window)
         #expect(model.recording == nil && keys.combos == [free])
@@ -292,7 +320,8 @@ import Testing
         }
         editor.insertText("翻译", replacementRange: editor.markedRange())
         #expect(app.shortcuts.query == "翻译" && app.shortcuts.visibleGroups.map(\.title) == ["文字"])
-        press(125, "\u{F701}", in: window); #expect(await eventually { window.firstResponder is NSTableView })
+        press(125, "\u{F701}", in: window)
+        #expect(await eventually { !(window.firstResponder is NSText) && app.shortcuts.selection == "demo.shot" })   // 焦点到列表，停在第一条结果
     }
 
     @Test func 录入会先结束按住的会话_不提交() async throws {
@@ -327,12 +356,12 @@ import Testing
         keys.reserved = [t]; keys.occupied = [j]
         let app = try launch(), model = app.shortcuts
         #expect(model.suggestions.map(\.id) == ["host.search", "demo.read"])                            // 系统占着的一开始就不算
-        #expect(model.row("demo.shot")?.blocked == "建议的 ⌃⌘T 是系统正在使用的快捷键。请另外录入一个。" && model.row("demo.read")?.blocked == nil)
+        #expect(model.row("demo.shot")?.blocked == "建议键 ⌃⌘T：组合键不可用" && model.row("demo.read")?.blocked == nil)
         model.previewSuggestions()
         #expect(model.batch?.items.map(\.id) == ["host.search", "demo.read"] && model.batch?.items.allSatisfy { $0.failure == nil } == true)
         model.confirmBatch()
         #expect(model.batch?.items.filter { $0.failure != nil }.map(\.id) == ["host.search"] && keys.combos == [r])
-        #expect(model.suggestions.isEmpty && model.row("host.search")?.blocked == "建议的 ⌃⌘J 不可用，可能已被其他应用占用。请另外录入一个。")
+        #expect(model.suggestions.isEmpty && model.row("host.search")?.blocked == "建议键 ⌃⌘J：组合键不可用")
         model.batch = nil; app.center.changes.send(); #expect(model.suggestions.isEmpty)
         // 别的应用放开后：直接恢复能用；再清除就重新推荐。离开页面再回来也重新推荐。
         keys.occupied = []
@@ -348,7 +377,7 @@ import Testing
         model.clear("demo.words"); #expect(model.suggestions.contains { $0.id == "demo.read" })
     }
 
-    @Test func 按插件恢复默认_一项冲突只留那一项() throws {
+    @Test func 按功能恢复默认_一项冲突只留那一项() throws {
         let app = try launch(["host.search": j, "demo.read": free, "demo.shot": KeyCombo(1, [.control, .option]), "demo.words": KeyCombo(2, [.control, .option])])
         let model = app.shortcuts, group = try #require(model.groups.first { $0.id == "demo" })
         keys.occupied = [t]
@@ -356,17 +385,17 @@ import Testing
         #expect(Set(try #require(model.batch).items.map(\.id)) == ["demo.read", "demo.shot", "demo.words"] && model.batch?.items.allSatisfy { $0.failure == nil } == true)
         model.confirmBatch()
         let batch = try #require(model.batch)
-        #expect(batch.isDone && batch.items.filter { $0.failure != nil }.map(\.id) == ["demo.shot"])
+        #expect(batch.isDone && batch.title == "1 项没有恢复" && batch.items.filter { $0.failure != nil }.map(\.id) == ["demo.shot"])
         #expect(app.hotkeys.bindings.mapValues(\.combo) == ["host.search": j, "demo.read": r, "demo.shot": KeyCombo(1, [.control, .option])])
         #expect(keys.combos == [j, r, KeyCombo(1, [.control, .option])] && badges(app) == ["搜索": "⌃⌘J", "取字": "⌃⌘R", "截图翻译": "⌃⌥S"])
         #expect(try launch().hotkeys.bindings == app.hotkeys.bindings)
         // 预览就能看出来的冲突，写在那一项上。
         try app.hotkeys.bind("host.search", to: HotkeyBinding(free)); try app.hotkeys.bind("demo.words", to: HotkeyBinding(j))
         model.previewDefaults(of: try #require(model.groups.first { $0.id == "host" }))
-        #expect(model.batch?.items.first?.failure?.contains("「文字翻译」") == true && model.batch?.hasWork == false)
+        #expect(model.batch?.items.first?.failure == "「文字翻译」在用" && model.batch?.count == 0)
     }
 
-    @Test func 按名称_插件_组合键查找() throws {
+    @Test func 按名称_功能_组合键查找() throws {
         let app = try launch(["host.search": j, "demo.read": free]), model = app.shortcuts
         func found(_ query: String) -> [ActionID] { model.query = query; return model.visibleGroups.flatMap(\.rows).map(\.id) + model.visibleFixed.flatMap(\.rows).map(\.id) }
         #expect(found("取字") == ["demo.read"] && found("识字") == ["demo.read"] && found("文字").count >= 4)
@@ -382,8 +411,8 @@ import Testing
         for query in ["cmd+回车", "⌘ enter", "command return", "⌘↩"] { #expect(found(query) == ["demo.read"], "\(query)") }
         for query in ["esc", "Escape", "⎋"] { #expect(found(query).contains("host.search.back"), "\(query)") }
         for query in ["上箭头", "up", "↑"] { #expect(found(query).contains("host.search.up") && !found(query).contains("host.search.down"), "\(query)") }
-        #expect(found("方向键").isSuperset(of: ["host.search.up", "host.search.down", "demo.words"]) && found("ctrl opt left") == ["demo.words"])
-        for (code, names) in [(48, ["tab"]), (49, ["空格", "space"]), (51, ["删除", "退格", "delete", "backspace"]), (116, ["page up", "上翻页"]), (83, ["小键盘 1"]), (96, ["f5"])] as [(UInt16, [String])] {
+        #expect(found("方向键").isSuperset(of: ["host.search.up", "demo.words"]) && found("ctrl opt left") == ["demo.words"])
+        for (code, names) in [(48, ["tab", "⇥"]), (49, ["空格", "space"]), (51, ["删除", "退格", "delete", "backspace"]), (116, ["page up", "上翻页"]), (83, ["小键盘 1"]), (96, ["f5"])] as [(UInt16, [String])] {
             for name in names { #expect(KeyCombo(code, .control).matches("ctrl+" + name) && KeyCombo(code).matches(name), "\(name)") }
         }
         #expect(found("cmd+esc").isEmpty && !KeyCombo(38).matches("j"))
@@ -391,7 +420,7 @@ import Testing
 
     @Test func 固定键只读列出_不能绑成全局键_失效记录可清除() throws {
         let app = try launch(["demo.old": r, "host.search": j]), model = app.shortcuts
-        #expect(model.fixed.map(\.title) == ["搜索面板", "MacToolkit 窗口", "翻译"] && model.fixed[0].rows.map(\.combo.displayText) == ["↑", "↓", "↩", "⌘K", "⎋"])
+        #expect(model.fixed.map(\.title) == ["搜索", "翻译"] && model.fixed[0].rows.flatMap(\.combos).map(\.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc"])
         #expect(model.row("demo.close") == nil && model.row("host.search.run") == nil)
         #expect(throws: BindFailure.fixedKey("demo.close")) { try app.hotkeys.bind("demo.read", to: HotkeyBinding(KeyCombo(2, [.option, .command]))) }
         #expect(throws: BindFailure.fixedKey("host.window.paste")) { try app.hotkeys.bind("demo.read", to: HotkeyBinding(KeyCombo(9, .command))) }
@@ -400,7 +429,7 @@ import Testing
     }
 
     @Test func 主菜单里的标准按键都登记为固定键() throws {
-        let fixed = Set(try launch().shortcuts.fixed.first { $0.id == .appWindow }?.rows.map(\.combo.displayText) ?? [])
+        let fixed = Set(try launch().center.catalog.actions.filter { $0.scope == .appWindow }.compactMap(\.suggestedKey?.displayText))
         for item in MainMenu.make().items.flatMap({ $0.submenu?.items ?? [] }) {
             let isShifted = item.keyEquivalent != item.keyEquivalent.lowercased()
             #expect(fixed.contains((isShifted ? "⇧⌘" : "⌘") + item.keyEquivalent.uppercased()), "\(item.title)")
@@ -415,6 +444,171 @@ import Testing
         app.pluginCenter.openShortcuts("demo.translator")
         #expect(settings?.model.page?.id == "shortcuts" && app.shortcuts.selection == "demo.shot" && app.shortcuts.query.isEmpty)
         #expect(await eventually { app.shortcuts.isWatching && !app.pluginCenter.isWatching })
+    }
+
+    // MARK: 键帽控件。没有绑定的调用方，如首次打开窗口，只记草稿。
+
+    @Test func 控件只交出录到的组合_调用方不绑定就什么都不变() async throws {
+        let app = try launch(["demo.read": r]), recorder = KeyRecorder()
+        var draft: [ActionID: KeyCombo] = [:], isSuspended = false
+        recorder.onRecording = { isSuspended = $0 != nil }
+        recorder.record = { id, combo in
+            if combo == self.t { return "组合键不可用" }
+            draft[id] = combo
+            return nil
+        }
+        recorder.clear = { draft[$0] = nil }
+        let window = host(HStack { KeyField(title: "取字", id: "demo.read", binding: HotkeyBinding(r), recorder: recorder, menu: []) }.background { KeyCapture(recorder: recorder) })
+        defer { window.close() }
+        // 窗口拿到键盘时，按键监听可能还没装上。
+        func isCapturing(_ view: NSView) -> Bool { view is KeyCaptureView || view.subviews.contains(where: isCapturing) }
+        #expect(await eventually { window.isKeyWindow && isCapturing(window.contentView!) })
+        recorder.begin("demo.read", "取字"); #expect(isSuspended)
+        press(17, "t", [.control, .command], in: window)
+        #expect(recorder.failure == .init(id: "demo.read", combo: t, reason: "组合键不可用") && recorder.recording != nil && draft.isEmpty)
+        press(5, "g", [.control, .option, .command], in: window)
+        #expect(draft == ["demo.read": free] && recorder.recording == nil && recorder.failure == nil && !isSuspended)
+        #expect(app.hotkeys.bindings.mapValues(\.combo) == ["demo.read": r] && keys.combos == [r] && saved?["demo.read"]?.combo == r)
+        recorder.begin("demo.read", "取字"); press(51, "\u{8}", in: window)
+        #expect(draft.isEmpty && recorder.recording == nil && app.hotkeys.bindings["demo.read"]?.combo == r && keys.combos == [r])
+    }
+
+    @Test func 点加号直接录入_点键帽弹菜单_功能关着没绑定时没有加号() async throws {
+        let recorder = KeyRecorder(), opened = MenuCloser()
+        NotificationCenter.default.addObserver(opened, selector: #selector(MenuCloser.began), name: NSMenu.didBeginTrackingNotification, object: nil)
+        defer { NotificationCenter.default.removeObserver(opened) }
+        func field(_ binding: HotkeyBinding?, isPaused: Bool = false) -> some View {
+            KeyField(title: "取字", id: "demo.read", binding: binding, recorder: recorder,
+                     menu: [[.record("demo.read", "取字", isBound: true, in: recorder)], [KeyCommand(title: "清除", symbol: "xmark") {}]], isPaused: isPaused)
+        }
+        #expect(NSHostingView(rootView: HStack { field(nil, isPaused: true) }).fittingSize.width == 0)
+        #expect(NSHostingView(rootView: HStack { field(HotkeyBinding(r), isPaused: true) }).fittingSize.width > 0)
+        let empty = host(field(nil).padding(20)); defer { empty.close() }
+        #expect(await eventually { empty.isKeyWindow })
+        try await clickCenter(empty); #expect(await eventually { recorder.recording == "demo.read" } && opened.titles.isEmpty)
+        recorder.cancel()
+        let bound = host(field(HotkeyBinding(r)).padding(20)); defer { bound.close() }
+        #expect(await eventually { bound.isKeyWindow })
+        try await clickCenter(bound); #expect(await eventually { opened.titles == ["重新录入", "", "清除"] } && recorder.recording == nil)
+    }
+    /// 点下去时列表先得到焦点；那时如果跟着选中第一行、滚回顶部，松手就落了空。
+    @Test func 没有选中行时滚到底点加号_列表不动_直接录入() async throws {
+        let app = try real(), model = app.shortcuts, window = host(ShortcutsPage(model: model).frame(width: 636, height: 560)); defer { window.close() }
+        func scroller(in view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(scroller).first }
+        #expect(await eventually { window.isKeyWindow && scroller(in: window.contentView!)?.documentView.map { $0.frame.height > 560 } == true })
+        let list = try #require(scroller(in: window.contentView!)), clip = list.contentView
+        let bottom = list.documentView!.frame.height - clip.bounds.height
+        clip.scroll(to: CGPoint(x: 0, y: bottom)); list.reflectScrolledClipView(clip)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.selection == nil && clip.bounds.minY == bottom)
+        try await post(clickAt: CGPoint(x: clip.bounds.width - 24 - 14 - 17, y: 24 + 19), held: .milliseconds(80), in: window)   // 最后一行「管理功能…」的「+」
+        #expect(await eventually { model.recording == "host.plugins" })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(clip.bounds.minY == bottom && model.selection == "host.plugins")
+    }
+    private func host(_ view: some View) -> NSWindow {
+        let content = NSHostingView(rootView: view)   // 自己给尺寸：交给 NSHostingController 时，窗口显示后才有大小，点不中
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 200, y: 200), size: content.fittingSize), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = content
+        NSApp.comeForward(); window.makeKeyAndOrderFront(nil)
+        return window
+    }
+    private func clickCenter(_ window: NSWindow) async throws {
+        let size = window.contentView!.bounds.size
+        try await post(clickAt: CGPoint(x: size.width / 2, y: size.height / 2), in: window)
+    }
+    /// 排进队列而不是直接分发：菜单会停在自己的循环里等松手。
+    private func post(clickAt point: CGPoint, held: Duration = .zero, in window: NSWindow) async throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            if type == .leftMouseDown, held > .zero { try await Task.sleep(for: held) }
+        }
+        try await Task.sleep(for: .milliseconds(100))   // 让主循环空下来取事件：`eventually` 问得太密，排队的点击轮不到
+    }
+
+    // MARK: 没录成时
+
+    @Test func 没录成时显示刚按的组合_换行_Esc_离开后恢复原键() async throws {
+        let app = try launch(["demo.read": r, "host.search": j]), model = app.shortcuts, window = try await present(app); defer { window.close() }
+        func fail() {
+            model.begin("demo.read"); press(38, "j", [.control, .command], in: window)
+            #expect(model.recorder.failure == .init(id: "demo.read", combo: j, reason: "「搜索」在用"))
+            #expect(model.row("demo.read")?.binding?.combo == r && app.hotkeys.bindings["demo.read"]?.combo == r && model.notice?.text.contains("仍使用原来的 Control Command R") == true)
+        }
+        func isBack() -> Bool { model.recorder.failure == nil && model.recording == nil && keys.combos == [r, j] && app.hotkeys.bindings["demo.read"]?.combo == r }
+        fail(); press(53, "\u{1B}", in: window); #expect(isBack())
+        fail(); model.moveSelection(1); #expect(isBack() && model.selection == "demo.shot")
+        fail(); model.query = "取字"; #expect(isBack()); model.query = ""
+        fail(); model.begin("demo.read"); #expect(model.recorder.failure == nil && model.recording == "demo.read"); model.recorder.cancel()   // 重新录入
+        // 切走窗口只结束录入，红框还在；回来后按 Esc 收起。
+        fail(); NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        #expect(model.recorder.failure != nil && model.recording == nil && keys.combos == [r, j])
+        press(53, "\u{1B}", in: window); #expect(isBack() && window.isVisible)
+        fail(); settings?.present("plugins"); #expect(await eventually { isBack() })
+    }
+
+    @Test func 恢复默认撞键时_原键不变_显示没收下的组合() throws {
+        let app = try launch(["demo.read": free, "host.search": r]), model = app.shortcuts
+        model.restore("demo.read")
+        #expect(model.recorder.failure == .init(id: "demo.read", combo: r, reason: "「搜索」在用") && model.recording == nil && model.selection == "demo.read")
+        #expect(app.hotkeys.bindings["demo.read"]?.combo == free && keys.combos == [free, r])
+        model.selection = "demo.shot"; #expect(model.recorder.failure == nil)
+    }
+
+    // MARK: 分组、菜单、恢复默认
+
+    /// 正式的登记，不是上面的假功能。
+    private func real(_ saved: [ActionID: KeyCombo] = [:]) throws -> Composition {
+        if !saved.isEmpty { try save(saved.mapValues { HotkeyBinding($0) }) }
+        let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys)
+        app.shortcuts.start()
+        return app
+    }
+
+    @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() throws {
+        let app = try real(), model = app.shortcuts, bindable = app.center.catalog.actions.filter(app.hotkeys.isBindable).map(\.id)
+        #expect(model.categories.map(\.title) == ["查找", "图片", "其他"] && model.groups.map(\.title) == ["一下", "截图"])
+        #expect(bindable.count == 15)
+        for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable.sorted()) }
+        #expect(model.categories.map { $0.rows.map(\.title) } == [
+            ["搜索"],
+            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "编辑剪贴板图片", "打开图片编辑…"],
+            ["设置…", "管理功能…"],
+        ])
+        model.query = "截图"                                                                             // 输入功能名列出它的全部动作
+        #expect(Set(model.visibleGroups.flatMap(\.rows).map(\.id)) == Set(model.groups[1].rows.map(\.id)))
+        // 没有映射的功能用功能名作组名，排在「其他」之前。
+        #expect(try launch().shortcuts.categories.map(\.title) == ["查找", "文字", "其他"])
+    }
+
+    @Test func 键帽菜单随状态增减() async throws {
+        keys.occupied = [t]
+        let app = try launch(["demo.shot": t, "demo.talk": free]), model = app.shortcuts
+        func menu(_ id: ActionID) throws -> [[KeyCommand]] { model.menu(for: try #require(model.row(id))) }
+        func titles(_ id: ActionID) throws -> [[String]] { try menu(id).map { $0.map(\.title) } }
+        #expect(try titles("demo.shot") == [["重新录入", "恢复默认", "重试"], ["清除"]])                      // 失效时多一项
+        #expect(try titles("demo.talk") == [["重新录入", "恢复默认"], ["按一下", "按住"], ["清除"]])
+        #expect(try menu("demo.talk")[1].map(\.isOn) == [true, false])
+        try menu("demo.talk")[1][1].run(); #expect(app.hotkeys.bindings["demo.talk"] == HotkeyBinding(free, hold: true))
+        // 没绑定的行也能单项恢复。
+        #expect(try titles("demo.read") == [["录入", "恢复默认"], ["清除"]] && menu("demo.read").joined().map(\.isEnabled) == [true, true, false])
+        try menu("demo.read")[0][1].run(); #expect(app.hotkeys.bindings["demo.read"]?.combo == r && keys.combos.contains(r))
+        try menu("demo.read")[1][0].run(); #expect(app.hotkeys.bindings["demo.read"] == nil)
+    }
+
+    @Test func 全部恢复默认_按钮数字是能改的项数() throws {
+        keys.reserved = [t]
+        let app = try launch(["host.search": free, "demo.words": KeyCombo(2, [.control, .option]), "demo.shot": KeyCombo(1, [.control, .option])]), model = app.shortcuts
+        model.previewDefaults()
+        let batch = try #require(model.batch)
+        #expect(batch.title == "恢复默认快捷键" && batch.verb == "恢复" && batch.count == 3)
+        #expect(batch.items.map(\.id) == ["host.search", "demo.read", "demo.shot", "demo.words"] && batch.items.map(\.new) == [j, r, t, nil])
+        #expect(batch.items.map(\.failure) == [nil, nil, "组合键不可用", nil])
+        model.confirmBatch()
+        #expect(model.batch?.isDone == true && model.batch?.title == "1 项没有恢复" && model.batch?.items.filter { $0.failure != nil }.map(\.id) == ["demo.shot"])
+        #expect(app.hotkeys.bindings.mapValues(\.combo) == ["host.search": j, "demo.read": r, "demo.shot": KeyCombo(1, [.control, .option])])
+        model.batch = nil; model.previewDefaults(); #expect(model.batch?.count == 0)                    // 只剩改不了的那一项
     }
 
     // MARK: 搜索面板的按键与输入法
@@ -445,5 +639,36 @@ import Testing
         panel.present(); press(36, "\r", in: panel)
         #expect(!panel.isVisible)
         #expect(await eventually { Translator.performed == ["demo.read"] })
+    }
+}
+
+@MainActor @Suite(.serialized, .ownsScreen) final class 固定按键 {
+    private let app: Composition, folder = temporaryFolder()
+    private var model: ShortcutModel { app.shortcuts }
+    init() {
+        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, registrar: FakeKeys())
+        app.shortcuts.start()
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    private func rows(_ scope: ScopeID) -> [String] { model.fixed.first { $0.id == scope }?.rows.map { "\($0.title) \($0.combos.map(\.displayText).joined())" } ?? [] }
+
+    @Test func 只有标为列出的_同名并成一行_次序照清单() {
+        #expect(rows(.searchPanel) == ["选择 ↑↓", "执行 ⏎", "更多动作 ⌘K", "返回 Esc"])
+        #expect(rows(.pin) == ["关闭 ⌘W", "复制 ⌘C"] && rows(.canvas) == ["撤销 ⌘Z", "重做 ⇧⌘Z", "复制 ⌘C", "保存 ⌘S"])
+        #expect(rows(.selection).filter { $0 != "保存 ⌘S" } == ["复制 ⏎", "从中央开始 空格", "换屏 Tab", "移动 1 像素 ↑↓←→", "取消 Esc"])
+        let listed = Set(app.center.catalog.actions.filter { $0.scope != .global && $0.isListed }.compactMap(\.suggestedKey))
+        #expect(Set(model.fixed.flatMap(\.rows).flatMap(\.combos)) == listed && !listed.contains(KeyCombo(24, .command)))
+    }
+    @Test func 两列与画板一致() {
+        #expect(FixedKeysPage.columns(model.fixed).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
+        #expect(FixedKeysPage.columns([]) == [[], []])
+    }
+    @Test func 没列出的仍拦住全局键_提示点名界面() {
+        model.begin("capture.shot.window"); model.recorder.press(KeyCombo(24, .command)); model.recorder.release()   // ⌘+
+        #expect(model.recorder.failure?.reason == "「编辑」的固定按键" && app.hotkeys.bindings.isEmpty)
+    }
+    @Test func 查找时命中的列在结果里() {
+        model.query = "⌘Z"
+        #expect(model.visibleGroups.isEmpty && model.visibleFixed.map(\.title).contains("编辑"))
     }
 }

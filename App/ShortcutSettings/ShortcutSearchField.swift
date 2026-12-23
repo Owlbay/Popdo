@@ -11,7 +11,8 @@ struct ShortcutSearchField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
-        field.placeholderString = "名称、插件或按键"
+        field.placeholderString = "动作或按键"
+        field.controlSize = .large
         field.setAccessibilityLabel("查找快捷键")
         field.delegate = context.coordinator
         return field
