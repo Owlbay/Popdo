@@ -82,6 +82,11 @@ struct HostPreference: Identifiable {
     /// 打开着详情的组件在本机存了多少；还没读到时为 nil。何时重算由这里决定，页面只读结果：
     /// 靠页面的 `task(id:)` 触发的话，同一帧里连变几次，后面的会被丢掉且不再补。
     private(set) var dataBytes: Int?
+    /// 向用户要过的权限，给没给都算。
+    private var asked: Set<Permission> = []
+    /// 占着资源的组件：正在用麦克风、录屏，或后台还在干活。
+    private var occupying: Set<ComponentID> = []
+    private var recheck: Task<Void, Never>?
     var filter = Filter.all { didSet { dropHiddenSelection() } }
     var query = "" { didSet { dropHiddenSelection() } }
     /// 只会是看得见的行：空格、回车直接作用于它，不能动到用户看不见的功能。
@@ -133,6 +138,7 @@ struct HostPreference: Identifiable {
         activation.map(NotificationCenter.default.removeObserver); activation = nil
         holdings = []
         measured = nil; dataBytes = nil; measuring?.cancel()
+        recheck?.cancel()
     }
     /// 查询授权要问系统，录制期间每次进度都会触发刷新，所以单独读。
     private func readPermissions() {
@@ -144,6 +150,7 @@ struct HostPreference: Identifiable {
         if fresh != plugins { plugins = fresh; dropHiddenSelection() }
         let damaged = hostItems.map(\.id).filter { vault.damaged.contains($0) || vault.hasBackup($0) }
         if damaged != damagedHostItems { damagedHostItems = damaged }
+        readActivity()
         readHoldings()
         let running = Set(center.sessions.filter { $0.component == path.last }.map(\.id))
         let hasFinished = !ongoing.isSubset(of: running)
@@ -265,6 +272,43 @@ struct HostPreference: Identifiable {
         component.declaredCapabilities.contains(Capability.preferences.id) && vault.hasSaved(component.id)
     }
     func bytes(of id: ComponentID) async -> Int { await data.bytes(of: id) }
+
+    // MARK: 功能页
+
+    private func readActivity() {
+        let everAsked = Set(catalog.components.flatMap(\.permissions.keys)).filter(permissions.wasAsked)
+        if everAsked != asked { asked = everAsked }
+        readOccupying()
+    }
+    private func readOccupying() {
+        // 图像在账本上带着大小，只占内存，不算「占着资源」：钉着一张贴图不是在运行。
+        let busy = Set(ledger.entries().filter { $0.bytes == 0 }.flatMap(\.holders).map(\.component))
+        if busy != occupying { occupying = busy }
+        // 账本放掉占用时不通知，后台工作结束也不经过会话：还占着就过一秒再看一次，放干净了就不看。
+        recheck?.cancel()
+        recheck = busy.isEmpty ? nil : Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.readOccupying() }
+        }
+    }
+    /// 有进行中的任务或占着资源。与 `ComponentRow.isRunning` 不同：只是载入了不算。
+    func isActive(_ row: ComponentRow) -> Bool { row.task != nil || occupying.contains(row.id) }
+    /// 问过、仍没给，而这个组件要用的权限。没问过的不算，用到时会问。
+    func deniedPermissions(of row: ComponentRow) -> [Permission] {
+        row.issues.compactMap { if case .permission(let permission) = $0, asked.contains(permission) { permission } else { nil } }
+    }
+    func needsAttention(_ row: ComponentRow) -> Bool { row.issues.contains(where: \.isFault) || !deniedPermissions(of: row).isEmpty }
+    /// 组件没写图标时用功能的。
+    func symbol(of id: ComponentID) -> String {
+        if let symbol = catalog.component(id)?.symbol, !symbol.isEmpty { return symbol }
+        return catalog.plugin(of: id).flatMap(catalog.plugin)?.symbol ?? ""
+    }
+    /// 最近一次没完成的原因。缺权限不在这里说：那是现在的状态，另有提示，允许之后也不该还留着。
+    func failureReason(of id: ComponentID) -> String? {
+        guard let failure = failures[id] else { return nil }
+        if case .needsPermission = failure.error { return nil }
+        return FailureNotice.text(for: failure.error, in: catalog, action: failure.action)
+    }
 
     // MARK: 操作
 
