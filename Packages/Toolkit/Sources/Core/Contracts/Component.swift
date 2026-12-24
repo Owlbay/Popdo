@@ -19,7 +19,7 @@ import Foundation
     func control(_ control: SessionControl, session: InvocationID)
     /// 还没开始、或正在收尾的会话，此刻收到 `.reveal` 能不能把界面带回来，如停在准备条上。须立即返回、无副作用。
     func canReveal(_ session: InvocationID) -> Bool
-    /// 路由记着在收尾的会话，其实已经从头再来、还没报出新的计时，此刻的「结束」仍要送达。真在收尾时须为假，否则会重复收尾。须立即返回、无副作用。
+    /// 路由记着在收尾的会话，其实已经从头再来、还没报出新的计时或 `isRestart`，此刻的「结束」仍要送达。真在收尾时须为假，否则会重复收尾。须立即返回、无副作用。
     func canFinish(_ session: InvocationID) -> Bool
     /// 停用、退出前由宿主汇总数量，一次问用户。
     var unsaved: [UnsavedItem] { get }

@@ -44,17 +44,18 @@ import LiveCapture
         default: break
         }
         // 没截到时「重新截」、一直在动时「缩小选区」，用的还是刚才那一块。
-        while let again = try await capture(call, at: target) { target = again }
+        var isAgain = false
+        while let again = try await capture(call, at: target, isAgain: isAgain) { target = again; isAgain = true }
         return .empty
     }
 
     /// 返回要重新来的选区；nil 即结束。
-    private func capture(_ call: Invocation, at target: ScreenTarget?) async throws(ActionError) -> ScreenTarget? {
+    private func capture(_ call: Invocation, at target: ScreenTarget?, isAgain: Bool) async throws(ActionError) -> ScreenTarget? {
         let plan = LivePlan(title: "长截图", startTitle: "开始长截图", modes: [.region], target: target, countsDown: false, frame: LiveFrameSpec(fps: 12, pixelFormat: .bgra, showsCursor: false),
                             note: call.source == .selectionToolbar ? "不含刚才的标注和遮挡" : nil)
         let services = try services(), root = try context.service(.dataFolder).url(.cache)
         guard case .started(let session) = try await prepare(plan, call) else { return nil }
-        let run = ScrollRun(call, session, context.owner, prompts: services.prompts, workload: services.workload, root: root)
+        let run = ScrollRun(call, session, context.owner, prompts: services.prompts, workload: services.workload, root: root, isAgain: isAgain)
         self.run = run
         defer { run.settle(nil); self.run = nil }
         do throws(ActionError) {
@@ -96,8 +97,9 @@ import LiveCapture
         return answer.button == "again" ? target : nil
     }
 
-    /// 只管准备条。重来后已经在截的那一遍不算：路由仍当它在收尾，答应了，提示会写成「正在准备长截图」。
+    /// 只管准备条；已经在截的，路由自己知道回得去。
     public func canReveal(_ session: InvocationID) -> Bool { preparation?.call == session && preparation?.bar.canReveal == true }
+    public func canFinish(_ session: InvocationID) -> Bool { run?.call.id == session && run?.isStarting == true }
     public func control(_ control: SessionControl, session: InvocationID) {
         if control == .reveal, let preparation, preparation.call == session { preparation.bar.reveal(); return }
         guard let run, run.call.id == session else { return }

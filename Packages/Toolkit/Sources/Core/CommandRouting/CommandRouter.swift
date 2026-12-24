@@ -203,17 +203,18 @@ import Foundation
         if !action.followsSource { call.version = nil }
         call.report = { [weak self] status in
             guard let self, owner.isActive, let index = sessions.firstIndex(where: { $0.id == id }) else { return }
-            // 收尾只进不出：漏带一次标记不能让「停止」又冒出来。唯一的出口是采集停过之后又新起了一段计时，也就是没录到、重新录。
+            // 收尾只进不出：漏带一次标记不能让「停止」又冒出来。出口只有从头再来：组件明说是重来的，或采集停过之后又新起了一段计时。
             var isFinishing = sessions[index].isFinishing || status.isFinishing
-            if let clock = status.clock {
-                if clock.runningSince == nil, !status.paused {
-                    halted[id] = halted[id] ?? .now
-                    isFinishing = true
-                } else if let halt = halted[id], !status.isFinishing {
-                    guard !status.paused, let since = clock.runningSince, since > halt else { return }   // 迟到的旧状态，整条不要
-                    halted[id] = nil
-                    isFinishing = false
-                }
+            if let clock = status.clock, clock.runningSince == nil, !status.paused {
+                halted[id] = halted[id] ?? .now
+                isFinishing = true
+            } else if status.isRestart, !status.isFinishing {
+                halted[id] = nil
+                isFinishing = false
+            } else if let clock = status.clock, let halt = halted[id], !status.isFinishing {
+                guard !status.paused, let since = clock.runningSince, since > halt else { return }   // 迟到的旧状态，整条不要
+                halted[id] = nil
+                isFinishing = false
             }
             sessions[index].status = status
             sessions[index].isFinishing = isFinishing

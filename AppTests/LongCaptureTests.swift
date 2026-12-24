@@ -153,8 +153,8 @@ import WorkBudget
         #expect(await soon { component?.results.isEmpty == true } && asker.asked.isEmpty)
         #expect(!app.ledger.entries().contains { $0.holders.contains { $0.component == "capture.scroll" } })
     }
-    /// 「缩小选区」重来后又截上了，不能说成「正在准备」：已经有拼好的内容了。
-    @Test func 缩小选区重来的那一遍_别的截图被拦时说先结束长截图() async throws {
+    /// 「缩小选区」重来后又截上了，与头一遍一样：菜单不写「正在收尾」，「完成」有用，别的截图被拦时回得去。
+    @Test func 缩小选区重来的那一遍_菜单与提示都跟头一遍一样() async throws {
         try app.runtime.enable(["capture.scroll", "capture.shot"])
         let task = try app.center.start(Invocation(action: ScrollComponent.start, source: .menu)), id = try #require(app.center.sessions.first?.id)
         #expect(await soon { app.center.sessions.first?.status == SessionStatus("360 × 600") })
@@ -163,10 +163,19 @@ import WorkBudget
         #expect(notice().messageText == "正在长截图")
         (first.hints as? Quiet)?.run?(.shrink)
         #expect(await soon { component?.run.map { $0 !== first && $0.height == 600 } == true })
-        #expect(notice().messageText == "没截到图" && notice().informativeText.contains("先结束正在进行的「长截图」"))
-        (component?.run?.hints as? Quiet)?.run?(.cancel)
-        let result = await task.value
-        #expect(throws: ActionError.cancelled) { try result.get() }
+        #expect(await soon { app.center.sessions.first?.status == SessionStatus("360 × 600") })
+        let blocked = notice()
+        #expect(blocked.messageText == "正在长截图" && blocked.informativeText == "停止后才能截图。" && blocked.buttons.map(\.title) == ["回到长截图", "取消"])
+        let menu = NSMenu(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime)
+        content.menuNeedsUpdate(menu)
+        #expect(menu.items.prefix(2).map(\.title) == ["长截图 360 × 600", "完成长截图"])
+        try menu.choose("完成长截图")
+        content.menuNeedsUpdate(menu)
+        #expect(menu.items.prefix(2).map(\.title) == ["长截图 正在收尾", "取消长截图"])
+        _ = try await task.value.get()
+        let result = try #require(component?.results.last)
+        #expect(component?.results.count == 1 && result.picture.height == 600)
+        await result.discard()
     }
     /// 编辑、钉住、识字开着才有按钮，关了就没有；长截图照样能用。
     @Test func 完成窗的按钮跟着别的功能开关走() async throws {

@@ -1,6 +1,7 @@
 import AppKit
 @testable import CaptureScroll
 import Contracts
+import CoreVideo
 import Foundation
 import LiveCapture
 import Look
@@ -257,8 +258,8 @@ import WorkBudget
         #expect(!router.canReveal(id))
         await rig.close()
     }
-    /// 截着的时候再按同一个键仍带回控制条；但别的截图被拦时不给「回到长截图」，否则提示会写成「正在准备长截图」。
-    @Test func 缩小选区重来_准备条带得回来_截着时不冒充准备条() async throws {
+    /// 停在准备条上时带回准备条；又截上了就和头一遍一样，带回的是控制条。
+    @Test func 缩小选区重来_准备条带得回来_截着时带回控制条() async throws {
         let rig = try Rig(), task = try await rig.begin(), router = rig.bench.router, id = router.sessions[0].id
         rig.hints.run(.shrink)
         #expect(await soon { rig.live.plans.count == 2 && rig.live.isPreparing } && router.canReveal(id))
@@ -267,9 +268,81 @@ import WorkBudget
         rig.live.begin()
         #expect(await soon { rig.component?.run?.height == rig.page.viewport && rig.session.attached != nil })
         router.control(.reveal, session: id)
-        #expect(rig.session.reveals == 1 && !router.canReveal(id))
+        #expect(rig.live.reveals == 1 && rig.session.reveals == 1 && router.canReveal(id) && router.sessions[0].isUnderway)
         rig.side.press("取消"); _ = await task.value
         #expect(!router.canReveal(id))
+        await rig.close()
+    }
+    /// 头一遍停在收尾里，又到了准备条上。
+    private func startAgain(_ rig: Rig, retaking: Bool) async throws -> Task<Result<Content, ActionError>, Never> {
+        let router = rig.bench.router, task: Task<Result<Content, ActionError>, Never>
+        if retaking {
+            // 来的帧大小不对，一行也没拼上，停下就问要不要重新截。
+            let first = rig.live.firstFrame
+            rig.live.firstFrame = FakeLiveSession.pixels(width: 64, height: 64, format: kCVPixelFormatType_32BGRA)
+            rig.press("again", on: "没有截到画面")
+            task = try await rig.prepare()
+            rig.live.begin()
+            #expect(await soon { rig.component?.run?.isLive == true })
+            router.control(.finish, session: router.sessions[0].id)
+            #expect(await soon { rig.live.plans.count == 2 && rig.live.isPreparing } && rig.asked == ["没有截到画面"])
+            rig.live.firstFrame = first
+        } else {
+            task = try await rig.begin()
+            rig.hints.run(.shrink)
+            #expect(await soon { rig.live.plans.count == 2 && rig.live.isPreparing })
+        }
+        #expect(router.sessions[0].isFinishing)
+        return task
+    }
+    /// 重来的那一遍，菜单与快捷键的「完成」照样送到，而且只完成一次。
+    @Test(arguments: [false, true]) func 重来的那一遍_不在收尾_完成得了(_ isRetake: Bool) async throws {
+        let rig = try Rig(), task = try await startAgain(rig, retaking: isRetake), router = rig.bench.router, id = router.sessions[0].id
+        rig.live.begin()
+        #expect(await soon { rig.component?.run?.height == rig.page.viewport && rig.session.attached != nil })
+        #expect(router.sessions[0].isUnderway && router.sessions[0].status == SessionStatus("360 × 600"))   // 标记只在开始时带一次
+        await rig.grow(to: 300)
+        let session = rig.session
+        for _ in 0..<2 { router.control(.finish, session: id) }
+        #expect(await eventually { session.state == .ended(.stopped) } && session.stops == 1)
+        await session.stop()   // 上面没停下来时也要能走完，不卡住整套
+        #expect(await task.value.isSuccess && rig.results.count == 1)
+        #expect(try rig.pixels(rig.results[0].picture) == page.whole(to: 300))
+        await rig.close()
+    }
+    /// 点了「开始」、首帧还没到就按完成：路由仍当它在收尾，照样当场作罢，与头一遍一样。
+    @Test(arguments: [false, true]) func 首帧之前按完成_当场作罢(_ isAgain: Bool) async throws {
+        let rig = try Rig(), task = isAgain ? try await startAgain(rig, retaking: false) : try await rig.prepare(), router = rig.bench.router, id = router.sessions[0].id
+        rig.live.holdsStart = true
+        rig.live.begin()
+        let session = rig.session
+        #expect(await eventually { session.isStarting } && router.sessions[0].isFinishing == isAgain)
+        for _ in 0..<2 { router.control(.finish, session: id) }
+        let isStopped = await eventually { session.state == .ended(.stopped) }
+        #expect(isStopped)
+        if !isStopped { task.cancel(); await session.stop() }   // 没停下来时也要能走完
+        #expect(await task.value.error == .cancelled)
+        #expect(rig.results.isEmpty && rig.asked.isEmpty && rig.leftovers.isEmpty && router.sessions.isEmpty)
+        await rig.close()
+    }
+    /// 按过「完成」，重来的那一遍里还在路上的尺寸不会让「完成」又冒出来。
+    @Test func 重来的那一遍真在拼接_迟到的尺寸与重复的完成都不算() async throws {
+        let rig = try Rig(), task = try await startAgain(rig, retaking: false), router = rig.bench.router, id = router.sessions[0].id
+        rig.live.begin()
+        let session = rig.session
+        #expect(await soon { router.sessions[0].isUnderway && rig.component?.run?.height == rig.page.viewport })
+        let late = rig.run.call.report
+        router.control(.finish, session: id)
+        var stages: [Bool] = []
+        let watch = router.changes.observe { if let now = router.sessions.first { stages.append(now.isFinishing) } }
+        late(SessionStatus("360 × 900"))
+        #expect(router.sessions[0].isFinishing && rig.component?.canFinish(id) == false)
+        router.control(.finish, session: id)
+        #expect(await eventually { session.state == .ended(.stopped) } && session.stops == 1)
+        await session.stop()
+        #expect(await task.value.isSuccess && rig.results.count == 1)
+        #expect(stages.count > 1 && stages.allSatisfy { $0 }, "\(stages)")   // 进了收尾就没再出来
+        _ = watch
         await rig.close()
     }
 

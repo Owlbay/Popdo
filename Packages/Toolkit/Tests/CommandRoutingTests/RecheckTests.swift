@@ -235,6 +235,38 @@ extension 命令路由 {
         #expect(bench.router.sessions.isEmpty)
     }
 
+    /// 长截图不报计时，重来的那一遍靠标记说明。
+    @Test(arguments: [true, false]) func 说明是重来的才退出收尾_不必有计时(_ isStoppedByRouter: Bool) async throws {
+        var report: (@MainActor @Sendable (SessionStatus) -> Void)?
+        Alpha.script.perform = { [gate] call, _ in report = call.report; await gate.wait(); return .empty }
+        let call = Invocation(action: "alpha.record", source: .menu), task = try bench.router.start(call)
+        #expect(await eventually { gate.arrivals == 1 })
+        var session: Session? { bench.router.sessions.first }
+        let running = SessionStatus("360 × 600"), wrapping = SessionStatus("正在拼接", isFinishing: true)
+        for _ in 0..<2 {                                                  // 再来几遍都一样
+            report?(running)
+            if isStoppedByRouter { bench.router.control(.finish, session: call.id) } else { report?(wrapping) }
+            // 没带标记的照旧只进不出；两个标记都带、带着停住的时钟，都按收尾算。
+            for status in [running, wrapping, SessionStatus("", isFinishing: true, isRestart: true), SessionStatus("", clock: SessionClock(elapsed: .seconds(1)), isRestart: true)] {
+                report?(status); #expect(session?.isFinishing == true && session?.isUnderway == false)
+            }
+            let sent = Alpha.script.controls.count
+            for control in [SessionControl.finish, .pause] { bench.router.control(control, session: call.id) }
+            #expect(Alpha.script.controls.count == sent)
+
+            report?(SessionStatus("360 × 600", isRestart: true))
+            #expect(session?.isFinishing == false && session?.isUnderway == true)
+            report?(running)                                              // 之后不带也不变回去
+            #expect(session?.isUnderway == true)
+            bench.router.control(.pause, session: call.id)
+            for entry in [EntryID.menu, .hotkey] { _ = try bench.router.start(Invocation(action: "alpha.stop", source: entry)) }   // 重复按只送一次
+            #expect(Alpha.script.controls.dropFirst(sent) == [.pause, .finish] && session?.isFinishing == true)
+            report?(SessionStatus("360 × 900")); #expect(session?.isFinishing == true)   // 按过之后才到的旧状态
+            report?(SessionStatus("360 × 600", isRestart: true))
+        }
+        gate.open(); _ = await task.value
+    }
+
     @Test func 松手早于开始按取消处理_不会留下停不掉的会话() async throws {
         var runs = 0
         Alpha.script.perform = { _, _ in runs += 1; return .empty }

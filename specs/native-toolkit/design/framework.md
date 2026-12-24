@@ -227,9 +227,9 @@ public struct SessionClock: Sendable, Equatable { public var elapsed: Duration; 
 - 一种类型管三件事：常驻监听（`listening`）、后台作业（`running` 加 `fraction`）、被系统暂缓（`deferred`，原因就是 T05 的 `DeferralReason`）。host.md 原来的 `Watch` 与 `Job` 并进来，组件在 `WorkJob.state` 变化时自己更新对应的 `Activity`，页面不直接读 `WorkCenter.jobs`，避免一件事出两行。
 - 组件的活动或保持项变了，照现有做法调 `handoff.changes.send()`。
 - `Owner.onRevoke` 是给共享服务用的：`Owner` 现在只有 `isActive` 可查，服务没法在组件停用的那一刻收走它名下的窗口、提示与占用。运行时停用组件时照旧调 `revoke()`，订阅者随即在主线程被通知。
-- 收尾（`Session.isFinishing`）只进不出：路由转交了「结束」、组件报了 `isFinishing`、或组件报来停住的时钟而没说暂停，三样任一就进；之后漏带标记或时钟的照旧算收尾。唯一的出口：报过停住的时钟之后，又报来一个**在那之后才起**的计时、没带 `isFinishing`，即同一次调用里重新来一遍。起得比那更早的计时与「已暂停」是迟到的旧状态，整条不要（F19）。
+- 收尾（`Session.isFinishing`）只进不出：路由转交了「结束」、组件报了 `isFinishing`、或组件报来停住的时钟而没说暂停，三样任一就进；之后漏带标记或时钟的照旧算收尾。出口只有同一次调用里重新来一遍，两种报法：带计时的，报过停住的时钟之后又报来一个**在那之后才起**的计时、没带 `isFinishing`，起得比那更早的计时与「已暂停」是迟到的旧状态，整条不要（F19）；不带计时的，报 `SessionStatus.isRestart`，与 `isFinishing` 或停住的时钟同来时仍按收尾算（F23）。`isRestart` 只在重来的那一遍真的开始时带一次，之后每次都带的话，按过「结束」后迟到的状态又会让它退出收尾。
 - `Component.canReveal(会话)`：还没开始、或在收尾的会话，此刻收到 `.reveal` 能不能把界面带回来，默认不能。`CommandCenter.canReveal(会话)` 先看有没有声明 `.reveal`，已经开始的直接算能，其余问组件；宿主据此决定给不给「回到…」（F19）。
-- `Component.canFinish(会话)`：路由记着在收尾的会话，其实已经从头再来、还没报出新的计时时返回真，路由照样转交「结束」；默认为假，收尾中重复的「结束」不送达（F19）。
+- `Component.canFinish(会话)`：路由记着在收尾的会话，其实已经从头再来、还没报出新的计时或 `isRestart` 时返回真，路由照样转交「结束」；默认为假，收尾中重复的「结束」不送达（F19）。
 - 时长不靠每秒 `report`：会话带 `clock`，只在开始、暂停、继续、收尾时各报一次，菜单栏图标按时钟自己算（补卡「菜单栏活动状态」）。
 
 ### E5 数据目录与分类

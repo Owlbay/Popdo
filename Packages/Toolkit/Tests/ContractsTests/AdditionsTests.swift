@@ -53,7 +53,7 @@ import ToolkitTestSupport
         let holding = Holding(title: "隐藏的贴图", symbol: "pin", count: 3, action: "a.go")
         #expect(holding.detail == nil && holding.more.isEmpty)
         let status = SessionStatus("进行中", fraction: 0.5, paused: true)
-        #expect(status.clock == nil && !status.isFinishing)
+        #expect(status.clock == nil && !status.isFinishing && !status.isRestart)
         #expect(!SearchResult.Action(id: "a", title: "打开", symbol: "arrow.up", effect: .rewrite(text: "", tokens: [])).startsGroup)
         UnsavedItem(id: ContentSource().current, title: "图", save: {}).reveal()
         #expect(ActionDescriptor.fixedKey("a.key", "复制", in: "窗口", KeyCombo(8, .command)).aliases.isEmpty)
@@ -109,7 +109,7 @@ import ToolkitTestSupport
         #expect(ActionDescriptor.Placement(.more, 1, section: 2) != .init(.more, 1) && FailureCode.told.rawValue == "told")
         #expect(Invocation(action: "a.go", source: .hotkey, trigger: .hold).trigger == .hold)
         #expect(Holding(title: "历史", symbol: "clock", count: 0, action: "a.go", detail: "正在记录", more: ["a.pause"]).more == ["a.pause"] && Holding(title: "", symbol: "", count: 0, action: "a.go").menu == nil)
-        #expect(SessionStatus("正在整理", isFinishing: true).isFinishing && SearchResult.Action(id: "a", title: "固定", symbol: "pin", startsGroup: true, effect: .rewrite(text: "", tokens: [])).startsGroup)
+        #expect(SessionStatus("正在整理", isFinishing: true).isFinishing && SessionStatus("", isRestart: true).isRestart && SearchResult.Action(id: "a", title: "固定", symbol: "pin", startsGroup: true, effect: .rewrite(text: "", tokens: [])).startsGroup)
         let key = ActionDescriptor.fixedKey("a.key", "复制", in: "窗口", KeyCombo(8, .command), isListed: false, aliases: ["拷贝"])
         #expect(key.aliases == ["拷贝"] && !key.isListed && key.entries.isEmpty)
         var opened = false

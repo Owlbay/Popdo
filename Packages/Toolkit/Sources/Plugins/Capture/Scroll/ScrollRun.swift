@@ -29,10 +29,12 @@ struct Ended: Equatable {
     static var makeHints: @MainActor (CGRect?, @escaping (ScrollCommand) -> Void) -> any HintPresenting = { HintPanels(at: $0, run: $1) }
 
     let call: Invocation, session: any LiveSession, source = ContentSource(), startedAt = Date()
-    private let owner: Owner, prompts: any Prompts, workload: any Workload, root: URL
+    private let owner: Owner, prompts: any Prompts, workload: any Workload, root: URL, isAgain: Bool
     private(set) var take: ScrollTake?
     private(set) var height = 0, seams: [Int] = [], canUndo = false
     private(set) var hint: ScrollHint? { didSet { if hint != oldValue { show() } } }
+    /// 起步了，首帧还没到，也没有要求停下。
+    private(set) var isStarting = true
     /// 已经有了首帧，算一张长截图了。
     private(set) var isLive = false
     /// 用户要换一个小一点的选区重来。
@@ -44,14 +46,14 @@ struct Ended: Equatable {
     private(set) var hints: (any HintPresenting)?
     private var asking: Task<Void, Never>?, drawing: Task<Void, Never>?, doing: Task<Void, Never>?, watch: Subscription?
 
-    init(_ call: Invocation, _ session: any LiveSession, _ owner: Owner, prompts: any Prompts, workload: any Workload, root: URL) {
-        self.call = call; self.session = session; self.owner = owner; self.prompts = prompts; self.workload = workload; self.root = root
+    init(_ call: Invocation, _ session: any LiveSession, _ owner: Owner, prompts: any Prompts, workload: any Workload, root: URL, isAgain: Bool) {
+        self.call = call; self.session = session; self.owner = owner; self.prompts = prompts; self.workload = workload; self.root = root; self.isAgain = isAgain
     }
 
     /// 拼到会话结束，交出成图。不要了抛 `.cancelled`；抛错时什么都不留。
     func run() async throws(ActionError) -> (picture: LongPicture, ending: LiveEnding) {
         let feed = FrameFeed(), job: any WorkJob
-        do throws(ActionError) { job = try workload.begin("长截图", .longCapture) } catch { await session.stop(); throw error }
+        do throws(ActionError) { job = try workload.begin("长截图", .longCapture) } catch { isStarting = false; await session.stop(); throw error }
         defer { job.finish() }
         let take: ScrollTake
         do throws(ActionError) {
@@ -60,11 +62,14 @@ struct Ended: Equatable {
             // 首帧这时已经在 `feed` 里，照它的色域定下成图的。
             take = try ScrollTake(format: PageFormat(width: session.geometry.width, scale: session.geometry.scale, isWideGamut: feed.isWideGamut), root: root, owner: owner, workload: workload, job: job)
         } catch {
+            isStarting = false
             await session.stop()
             throw isUnwanted ? .cancelled : error
         }
         self.take = take
-        isLive = true; isShown = true
+        isStarting = false; isLive = true; isShown = true
+        // 只在这里带一次：每次报尺寸都带，按过「完成」之后迟到的那一次又会把它放出来。首帧刚到就被叫停的不算重来。
+        if isAgain, !isUnwanted { call.report(SessionStatus("\(session.geometry.width) × \(session.geometry.height)", isRestart: true)) }
         let side = SidePreview { [weak self] in self?.obey($0) }
         self.side = side
         hints = Self.makeHints(session.target.place) { [weak self] in self?.obey($0) }
@@ -165,7 +170,7 @@ struct Ended: Equatable {
     // MARK: 控制
 
     func stop() async {
-        if !isLive { isUnwanted = true }
+        if !isLive { isUnwanted = true; isStarting = false }
         await session.stop()
     }
     private func obey(_ command: ScrollCommand) {
