@@ -85,7 +85,7 @@ open class FloatingPanel: NSPanel {
     /// 与搜索面板同一处：指针所在屏幕，居中偏上。会往下长的面板给出 `tallest`，长到最高也不落到屏幕外。
     public func placeAsPanel(tallest: CGFloat = 0) {
         let mouse = NSEvent.mouseLocation
-        guard let area = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? .main)?.visibleFrame else { return }
+        guard let area = (NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? .main)?.visibleFrame else { return }
         place { Self.asPanel($0, tallest: tallest, in: area) }
     }
     /// 别的位置：给出尺寸，返回放在哪里。内容变大变小时会再问一次。

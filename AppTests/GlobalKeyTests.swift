@@ -90,7 +90,7 @@ import Testing
         #expect(keys.combos == [j] && service.isOwnPaused && notified > 0 && service.combo(for: "tiles.0") == nil && app.shortcut("tiles.0") == nil && service.combo(for: "host.search") == j)
         #expect(app.shortcuts.row("tiles.0")?.status == .paused("已暂停", enable: nil) && app.shortcuts.row("tiles.0")?.binding?.combo == left)
         var hints: [String: String] = [:]
-        _ = CommandSource(center: app.center, shortcut: app.shortcut).search("") { if case .finished(let items) = $0 { for item in items { hints[item.title] = item.shortcut } } }
+        CommandSource(center: app.center, shortcut: app.shortcut).rows("").forEach { hints[$0.title] = $0.shortcut }
         #expect(hints.isEmpty)                                                                           // 搜索结果里也没有这个键
 
         for combo in keys.combos { keys.unregister(combo) }

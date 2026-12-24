@@ -225,10 +225,9 @@ import Testing
         let (app, _) = launch()
         shell.onCall = { [shell, weak app] in if shell.calls.last == "welcome" { app?.firstRun.present() } }
         for query in ["首次设置", "scsz", "开始使用"] {
-            var items: [SearchItem] = []
-            _ = CommandSource(center: app.center, shortcut: { _ in nil }).search(query) { if case .finished(let found) = $0 { items = found } }
+            let items = CommandSource(center: app.center, shortcut: { _ in nil }).rows(query)
             #expect(items.first?.title == "首次设置…", "\(query)：\(items.map(\.title))")
-            try #require(items.first?.actions.first).run()
+            try await #require(items.first?.actions.first).perform()
             #expect(await eventually { app.firstRun.window?.isVisible == true })
             try #require(app.firstRun.window).close()
             #expect(keys.combos.isEmpty && app.hotkeys.bindings.isEmpty && isWelcomed)

@@ -75,7 +75,7 @@ private struct Text: ExternalAdapter {
         app.liveOccupancy = { .cancelled }
         #expect(model.entries.map(\.id) == ["shortcuts", "permissions"] + features)   // 每次现取，页面能随状态进出
         let sources = app.makeSearchSources()
-        #expect(sources.count == 2 && sources[0] is CommandSource && sources[1].id == "features")
+        #expect(sources.count == 2 && sources[0] is CommandSource && sources[1].descriptor.id == "features")
     }
 
     @Test func 登记的页面按规格的次序插进上段() throws {

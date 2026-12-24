@@ -158,7 +158,7 @@ import Testing
     }
     func hints(_ app: Composition) -> [String: String] {
         var found: [String: String] = [:]
-        _ = CommandSource(center: app.center, shortcut: app.shortcut).search("") { if case .finished(let items) = $0 { for item in items { found[item.title] = item.shortcut } } }
+        CommandSource(center: app.center, shortcut: app.shortcut).rows("").forEach { found[$0.title] = $0.shortcut }
         return found
     }
     func present(_ app: Composition, _ page: String = "shortcuts") async throws -> NSWindow {

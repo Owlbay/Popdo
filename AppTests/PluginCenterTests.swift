@@ -105,9 +105,7 @@ import Testing
         return menu.item.menu!.entries.map(\.title)
     }
     func searchTitles(_ app: Composition) -> [String] {
-        var titles: [String] = []
-        _ = CommandSource(center: app.center, shortcut: { _ in nil }).search("") { if case .finished(let items) = $0 { titles = items.map(\.title) } }
-        return titles
+        CommandSource(center: app.center, shortcut: { _ in nil }).rows("").map(\.title)
     }
     func present(_ app: Composition, _ page: String = "demo") throws -> NSWindow {
         let settings = app.makeSettings(autosaveName: "")

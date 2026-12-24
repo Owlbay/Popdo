@@ -1,0 +1,143 @@
+import SwiftUI
+
+// 输入一行字、下面列结果的面板（搜索、剪贴板历史）共用的外观。只管样子与点按；选中谁、面板多高、按键怎么走归各自的面板。
+
+/// 输入行里的标签。给了 `remove` 是一个条件，带叉，点叉去掉；不给就是固定的范围名，如「剪贴板历史」。
+public struct ConditionTag: View {
+    private let title: String, symbol: String, remove: (() -> Void)?
+    /// - Parameter symbol: 空字符串即没有图标。
+    public init(_ title: String, symbol: String = "", remove: (() -> Void)? = nil) { self.title = title; self.symbol = symbol; self.remove = remove }
+
+    public var body: some View {
+        HStack(spacing: 6) {
+            if !symbol.isEmpty { Image(systemName: symbol).font(.system(size: 13)).frame(width: 16).accessibilityHidden(true) }
+            Text(title).font(.system(size: 13, weight: remove == nil ? .medium : .regular)).lineLimit(1).truncationMode(.middle)
+            if let remove {
+                Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("去掉「\(title)」")
+            }
+        }
+        .padding(.leading, remove == nil ? 9 : 10).padding(.trailing, remove == nil ? 11 : 6)
+        .frame(height: remove == nil ? 28 : 26)
+        .background(Color(nsColor: .key), in: .rect(cornerRadius: 7))
+        .accessibilityElement(children: .contain)
+    }
+}
+/// 输入行右侧的开关，如「正文」。开着实心带勾，关着描边。
+public struct ToggleTag: View {
+    private let title: String, isOn: Bool, toggle: () -> Void
+    public init(_ title: String, isOn: Bool, toggle: @escaping () -> Void) { self.title = title; self.isOn = isOn; self.toggle = toggle }
+
+    public var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                if isOn { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)) }
+                Text(title).font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(isOn ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 10).frame(height: 26).fixedSize()
+            .background(isOn ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 7))
+            .overlay { if !isOn { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .keyBorder)) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
+
+/// 一行结果，也用来画动作层里的一行。选中时整行用系统的选中色；里面的次要文字、图标要加 `rowDetail()` 才跟着变。
+/// 单击选中，双击执行。旁白怎么念由使用方加。
+public struct ResultRow<Content: View>: View {
+    private let isSelected: Bool, isDimmed: Bool, height: CGFloat, leading: CGFloat, trailing: CGFloat, spacing: CGFloat, radius: CGFloat
+    private let select: () -> Void, run: () -> Void, content: Content
+    /// - Parameter isDimmed: 没选中时整行用次要色，如没有开启的功能。
+    public init(isSelected: Bool, isDimmed: Bool = false, height: CGFloat = 44, leading: CGFloat = 12, trailing: CGFloat = 12, spacing: CGFloat = 12, radius: CGFloat = 9,
+                select: @escaping () -> Void, run: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.isSelected = isSelected; self.isDimmed = isDimmed; self.height = height; self.leading = leading; self.trailing = trailing
+        self.spacing = spacing; self.radius = radius; self.select = select; self.run = run; self.content = content()
+    }
+
+    public var body: some View {
+        HStack(spacing: spacing) { content }
+            .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : isDimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            .padding(.leading, leading).padding(.trailing, trailing).frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
+            .background(isSelected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: radius)).contentShape(Rectangle())
+            .simultaneousGesture(TapGesture(count: 2).onEnded(run)).simultaneousGesture(TapGesture().onEnded(select))
+            .environment(\.isInSelectedRow, isSelected)
+    }
+}
+extension EnvironmentValues { @Entry var isInSelectedRow = false }
+extension View {
+    /// `ResultRow` 里的次要内容：平时次要色，所在行选中时用选中文字色。
+    public func rowDetail() -> some View { modifier(RowDetail()) }
+}
+private struct RowDetail: ViewModifier {
+    @Environment(\.isInSelectedRow) private var isSelected
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary))
+    }
+}
+/// 行尾的描边小标签，如「正文」、应用的别名。
+public struct RowTag: View {
+    private let text: String
+    @Environment(\.isInSelectedRow) private var isSelected
+    public init(_ text: String) { self.text = text }
+
+    public var body: some View {
+        Text(text).font(.system(size: 12)).lineLimit(1).rowDetail().padding(.horizontal, 7).frame(height: 20).fixedSize()
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.7) : Color(nsColor: .keyBorder)) }
+    }
+}
+
+/// 底栏右侧的一项：键帽加它做什么。
+public struct KeyHint {
+    public var key: String, title: String, run: (() -> Void)?
+    /// - Parameter run: 给了就能点。
+    public init(_ key: String, _ title: String, run: (() -> Void)? = nil) { self.key = key; self.title = title; self.run = run }
+}
+/// 面板底栏：左侧一句状态，右侧几个按键提示。两边都空时使用方不画它。
+public struct PanelFooter: View {
+    public static let height: CGFloat = 38
+    private let status: String?, hints: [KeyHint]
+    public init(status: String? = nil, hints: [KeyHint]) { self.status = status; self.hints = hints }
+
+    public var body: some View {
+        HStack(spacing: 24) {
+            if let status { Text(status).lineLimit(1) }
+            Spacer(minLength: 0)
+            ForEach(Array(hints.enumerated()), id: \.offset) { _, hint in
+                if let run = hint.run { Button(action: run) { label(hint).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(hint.title) } else { label(hint).accessibilityElement(children: .combine) }
+            }
+        }
+        .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: Self.height)
+        .overlay(alignment: .top) { Divider() }
+    }
+    private func label(_ hint: KeyHint) -> some View { HStack(spacing: 8) { KeyCap(hint.key).foregroundStyle(.primary); Text(hint.title) }.fixedSize() }
+}
+
+/// 列表右侧的预览栏：上面是内容，下面一行行「名称　值」。左边自带分隔线，宽度由使用方定。
+public struct PreviewPane<Content: View>: View {
+    private let facts: [(label: String, value: String)], isFilling: Bool, padding: CGFloat, spacing: CGFloat, content: Content
+    /// - Parameter isFilling: 内容占满余下的高度，明细沉到底（正文）；否则明细紧跟在内容下面（缩略图）。
+    public init(facts: [(label: String, value: String)], isFilling: Bool = false, padding: CGFloat = 20, spacing: CGFloat = 20, @ViewBuilder content: () -> Content) {
+        self.facts = facts; self.isFilling = isFilling; self.padding = padding; self.spacing = spacing; self.content = content()
+    }
+
+    public var body: some View {
+        VStack(spacing: spacing) {
+            if isFilling { content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) } else { content }
+            if !facts.isEmpty {
+                VStack(spacing: 7) {
+                    ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                        HStack(spacing: 12) {
+                            Text(fact.label).foregroundStyle(.secondary).fixedSize()
+                            Spacer(minLength: 0)
+                            Text(fact.value).lineLimit(1).truncationMode(.middle)
+                        }.accessibilityElement(children: .combine)
+                    }
+                }.font(.system(size: 12))
+            }
+        }
+        .padding(padding).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .leading) { HStack(spacing: 0) { Divider() } }   // 在 HStack 里才是竖线
+    }
+}

@@ -1,0 +1,339 @@
+import AppKit
+import CommandRouting
+import Contracts
+@testable import MacToolkit
+import SwiftUI
+import Testing
+
+/// 组件里的来源替身：结果由测试送，`甲/` 提成目录标签。
+private final class Finder: Component, SearchProviding {
+    static var created = 0, ended: [UUID] = [], error: ActionError?
+    static var requests: [SearchRequest] = [], update: [@MainActor (SearchBatch) -> Void] = [], tasks: [Task<Void, Never>] = []
+    static func reset() { created = 0; ended = []; error = nil; requests = []; update = []; tasks = [] }
+    nonisolated static let manifest = ComponentManifest(id: "test.finder", title: "文件", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "tile.right", title: "右半屏", usesTarget: true), ActionDescriptor(id: "tile.settings", title: "右键设置"),
+    ], sources: [SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true)])
+    init(context: ComponentContext) throws(ActionError) { Self.created += 1; if let error = Self.error { throw error } }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
+        Self.requests.append(request); Self.update.append(update)
+        let task = Task { _ = try? await Task.sleep(for: .seconds(60)) }
+        Self.tasks.append(task)
+        return task
+    }
+    nonisolated static func lift(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? {
+        var parts = text.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count > 1, let rest = parts.popLast() else { return nil }
+        return (parts.map { SearchToken(id: $0, source: source, title: $0, symbol: "folder", value: "dir:\($0)") }, rest)
+    }
+    func searchEnded(_ session: UUID) { Self.ended.append(session) }
+    func shutdown() async throws(ActionError) {}
+}
+
+@MainActor @Suite(.serialized) final class 组件的搜索来源 {
+    private let local = ManualSource("命令"), host: StubRuntime, center: CommandRouter, model: SearchModel
+    private var changes: Subscription?
+    init() {
+        Finder.reset()
+        var runtime: StubRuntime?
+        center = CommandRouter.stub(Finder.self) { runtime = $0 }
+        host = runtime!
+        model = SearchModel(center: center, sources: [local], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        changes = center.changes.observe { [weak model] in model?.refresh() }
+    }
+    private func names() -> [String] { model.rows.map(\.id.item) }
+    private func files(_ items: SearchResult...) { Finder.update.last!(.finished(items)) }
+
+    @Test func 首次查询才创建实例_空输入与重查都不多问() {
+        #expect(model.sources.map(\.id) == ["命令", "files"] && model.placeholder == "文件、命令")
+        model.open(); model.type(" ")
+        #expect(Finder.created == 0 && local.asked == ["", " "])
+        model.type("合同")
+        // 建实例会当场发一次变化：宿主的重查，组件的不重问。
+        #expect(Finder.created == 1 && Finder.requests.map(\.text) == ["合同"] && local.asked == ["", " ", "合同", "合同"])
+        center.changes.send()
+        #expect(Finder.requests.count == 1 && local.asked.count == 5 && Finder.tasks[0].isCancelled == false)
+    }
+
+    @Test func 组件关掉就撤下它的结果_重开再问_旧批次不收() {
+        model.open(); model.type("合同")
+        local.update.last!(.finished([item("x")])); files(item("1"))
+        #expect(names() == ["x", "1"])
+        let late = Finder.update[0]
+        host.off = ["test.finder"]
+        #expect(names() == ["x"] && Finder.tasks[0].isCancelled && model.phases["files"] == nil && model.placeholder == "命令")
+        local.update.last!(.finished([item("x")])); late(.finished([item("迟到")]))
+        #expect(names() == ["x"] && !model.isLoading)
+        host.off = []
+        #expect(Finder.requests.map(\.text) == ["合同", "合同"] && model.isLoading)
+        late(.finished([item("迟到")])); #expect(names() == ["x"])
+    }
+
+    @Test func 收起后没有在途查询_通知同一次会话结束() {
+        model.open(); model.type("合同"); model.type("合同书")
+        #expect(Finder.tasks.map(\.isCancelled) == [true, false] && Set(Finder.requests.map(\.session)).count == 1)
+        model.close()
+        #expect(Finder.tasks.allSatisfy(\.isCancelled) && local.tasks.allSatisfy(\.isCancelled) && Finder.ended == [Finder.requests[0].session])
+        files(item("迟到")); #expect(model.rows.isEmpty && model.phases.isEmpty)
+        model.open(); model.type("合同"); #expect(Finder.requests.last!.session != Finder.requests[0].session)
+    }
+
+    /// 面板收起时不订阅变化，用户多半正是这时去设置里开关组件。
+    @Test func 收起期间关掉的来源_再打开就不问它_能查完() {
+        changes = nil
+        model.open(); model.close()
+        host.off = ["test.finder"]
+        model.open(); #expect(model.placeholder == "命令")
+        model.type("合同"); local.update.last!(.finished([]))
+        #expect(!model.isLoading && model.isEmptyResult && Finder.requests.isEmpty)
+    }
+    @Test func 收起期间开启的来源_再打开就问它_也提条件() {
+        host.off = ["test.finder"]
+        model.open(); model.close(); changes = nil
+        host.off = []
+        model.open(); #expect(model.placeholder == "文件、命令")
+        model.type("合同/报价")
+        #expect(model.tokens.map(\.title) == ["合同"] && Finder.requests.map(\.text) == ["报价"])
+    }
+
+    @Test func 失败时已给出的结果留着_重试只问它() {
+        model.open(); model.type("合同")
+        local.update.last!(.finished([item("x")]))
+        Finder.update[0](.partial([item("1")])); Finder.update[0](SearchBatch(items: [item("1"), item("2")], isFinal: true, failure: .stale))
+        #expect(names() == ["x", "1", "2"] && model.strips.map(\.id) == ["files"] && !model.isLoading)
+        let asked = local.asked.count
+        model.retry("files")
+        #expect(names() == ["x", "1", "2"] && model.strips.isEmpty && model.status == "正在查文件" && Finder.requests.count == 2 && local.asked.count == asked)
+    }
+    @Test func 实例建不起来也是失败_不会一直等() {
+        Finder.error = .needsSetup("先选目录")
+        model.open(); model.type("合同"); local.update.last!(.finished([]))
+        #expect(!model.isLoading && !model.isEmptyResult && model.strips.first?.error == .needsSetup("先选目录"))
+    }
+
+    // MARK: 排序与默认选中
+
+    @Test func 先按级别再按来源次序_默认选中只定一次() {
+        model.open(); model.type("合同")
+        local.update.last!(.finished([item("c0", level: 0), item("c3", level: 3)]))
+        #expect(model.selection?.item == "c0")
+        files(item("f0", level: 0), item("f1", level: 1), item("f4", level: 4))
+        #expect(names() == ["c0", "f0", "f1", "c3", "f4"])
+
+        model.type("报价"); local.update.last!(.finished([item("c3", level: 3)]))
+        files(item("f0", level: 0))
+        #expect(names() == ["f0", "c3"] && model.selection?.item == "c3")     // 更靠前的晚到，不抢
+    }
+    @Test func 全部同步来源答完才定默认选中() {
+        /// 当场答完的来源。
+        final class Ready: SearchSource {
+            let descriptor: SearchSourceDescriptor, items: [SearchResult]
+            init(_ id: String, order: Int, _ items: [SearchResult]) { descriptor = SearchSourceDescriptor(id: id, title: id, order: order); self.items = items }
+            func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { update(.finished(items)); return nil }
+        }
+        let model = SearchModel(center: CommandRouter.stub(), sources: [Ready("后", order: 5, [item("精确", level: 0)]), Ready("先", order: 0, [item("包含", level: 3)])])
+        var changes = 0
+        model.onChange = { changes += 1 }
+        model.open()
+        #expect(model.rows.map(\.id.item) == ["精确", "包含"] && model.selection?.item == "精确" && changes == 1)
+    }
+
+    // MARK: 条件标签与右侧开关
+
+    @Test func 写完整的条件提成标签_组词时不提_不为此创建实例() {
+        model.open(); model.type("合同/", isComposing: true)
+        #expect(model.tokens.isEmpty && model.query == "合同/")
+        let created = Finder.created
+        model.type("合同/")                                                 // 上屏后字没变也要提
+        #expect(model.tokens.map(\.title) == ["合同"] && model.query == "" && Finder.created == created)
+        #expect(Finder.requests.last?.tokens.map(\.value) == ["dir:合同"])   // 只有标签也要问
+        model.type("2026/报价")
+        #expect(model.tokens.map(\.title) == ["合同", "2026"] && model.query == "报价" && Finder.requests.last?.text == "报价")
+    }
+    @Test func 带标签时不问不认标签的来源_也不残留它的结果() {
+        model.open(); model.type("合同"); local.update.last!(.finished([item("x")]))
+        let asked = local.asked.count
+        model.type("合同/报价"); center.changes.send()
+        #expect(local.asked.count == asked && model.phases["命令"] == .finished && model.rows.isEmpty)
+        files(item("1")); #expect(names() == ["1"] && !model.isLoading)
+        #expect(model.removeLastToken() && model.query == "报价" && local.asked.last == "报价" && model.rows.isEmpty)
+        #expect(!model.removeLastToken())
+    }
+    @Test func 点了开关只重查它的来源_选中的不换() {
+        model.open(); model.type("合同")
+        var isOn = false
+        local.update.last!(.finished([item("x")]))
+        Finder.update[0](SearchBatch(items: [item("1")], isFinal: true, controls: [SearchControl(id: "contents", title: "正文", isOn: false) { isOn.toggle() }]))
+        model.move(1); let asked = local.asked.count
+        let shown = model.controls[0]
+        model.toggle(shown.control, of: shown.source)
+        #expect(isOn && Finder.requests.map(\.text) == ["合同", "合同"] && local.asked.count == asked)
+        files(item("1"), item("2")); #expect(model.selection?.item == "1" && model.pending != nil)
+    }
+
+    // MARK: 提示条、空状态与改写
+
+    private func rewrite(_ id: String, _ text: String, _ tokens: [SearchToken] = []) -> SearchResult.Action { SearchResult.Action(id: id, title: id, symbol: "xmark", effect: .rewrite(text: text, tokens: tokens)) }
+
+    @Test func 有提示条就不说没有结果_空状态可带按钮() {
+        model.open(); model.type("合同/报价")
+        Finder.update.last!(SearchBatch(items: [], isFinal: true, notices: [SearchNotice(id: "off", text: "归档盘未连接", symbol: "externaldrive")], emptyActions: [rewrite("清除筛选", "报价")]))
+        #expect(!model.isEmptyResult && model.strips.map(\.text) == ["归档盘未连接"] && model.strips[0].button == nil)
+        #expect(SearchLayout.content(of: model) == 60)
+        Finder.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [rewrite("清除筛选", "报价")]))
+        #expect(model.isEmptyResult && model.emptyActions.map(\.id) == ["清除筛选"] && SearchLayout.content(of: model) == 150)
+        model.rewrite("报价", [])
+        #expect(model.tokens.isEmpty && model.query == "报价" && model.emptyActions.isEmpty && Finder.requests.last?.tokens.isEmpty == true)
+    }
+    @Test func 动作层不盖住缩略图() {
+        model.open(); model.type("合同/")
+        var row = item("1"); row.preview = .init(file: URL(filePath: "/不存在/报价单.pdf"))
+        row.actions = (0..<4).map { .init(id: "\($0)", title: "\($0)", symbol: "doc") {} }
+        files(row); #expect(SearchLayout.content(of: model) == 300)
+        model.toggleActions(); #expect(SearchLayout.content(of: model) == 320)     // 画板 BaseSearchFileActions
+    }
+    @Test func 原样写回只是重查_结果与选中留着() {
+        model.open(); model.type("合同/报价"); files(item("1"), item("2")); model.move(1)
+        model.rewrite("报价", model.tokens)
+        #expect(names() == ["1", "2"] && model.selection?.item == "2" && model.isLoading && Finder.requests.count == 2)
+    }
+    @Test func 底栏写来源自己的状态_没有才写正在查谁() {
+        model.open(); model.type("合同"); local.update.last!(.partial([item("x")]))
+        #expect(model.status == "正在查命令、文件")
+        Finder.update[0](SearchBatch(items: [], isFinal: false, status: "正在查正文")); #expect(model.status == "正在查正文，正在查命令")
+        local.update.last!(.finished([item("x")])); #expect(model.status == "正在查正文")
+        Finder.update[0](SearchBatch(items: [], isFinal: true, status: "接着输入文件名")); #expect(model.status == "接着输入文件名")
+    }
+
+    // MARK: 目标窗口
+
+    @Test func 目标只给用得到它的动作_也只在选中它时显示() async throws {
+        let target = ScreenTarget.window(.init(number: 7, processID: 9))
+        let model = SearchModel(center: center, sources: [CommandSource(center: center, shortcut: { _ in nil })])
+        model.open(target: target, app: TargetApp(name: "终端", icon: nil)); model.type("右")
+        #expect(model.rows.map(\.item.title) == ["右半屏", "右键设置"] && model.targetApp?.name == "终端")
+        model.move(1); #expect(model.targetApp == nil)
+        let manual = SearchModel(center: center, sources: [local])
+        manual.open(target: target); #expect(local.targets.last == target)
+        model.close(); #expect(model.targetApp == nil)
+    }
+    @Test func 命令带级别() {
+        let source = CommandSource(center: center, shortcut: { _ in nil })
+        #expect(source.rows("右半屏").map(\.level) == [0] && source.rows("右").map(\.level) == [1, 1] && source.rows("ybp").map(\.level) == [2])
+        #expect(source.rows("半屏").map(\.level) == [3] && Set(source.rows("").map(\.level)) == [0])
+    }
+}
+
+/// 只造不显示的面板：按键直接交给它，不经过系统的分发。
+@MainActor @Suite struct 搜索面板的按键 {
+    private let source = ManualSource("a"), panel: SearchPanel
+    private final class Alerts { var shown: [String] = [] }
+    private let alerts = Alerts()
+    init() {
+        panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil },
+                            ask: { [alerts] in alerts.shown.append("\($0.messageText)｜\($0.informativeText)"); return .cancel })
+        panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field)
+        panel.model.open()
+    }
+    private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+    }
+    private func file(_ actions: SearchResult.Action...) -> SearchResult {
+        var item = item("1"); item.quickLook = URL(filePath: "/不存在/报价单.pdf"); item.actions = actions
+        return item
+    }
+
+    @Test func 动作按自己的键执行_空格只在动作层里算() async {
+        var ran: [String] = []
+        func action(_ id: String, _ key: KeyCombo?) -> SearchResult.Action { .init(id: id, title: id, symbol: "doc", key: key) { ran.append(id) } }
+        var row = item("1"); row.actions = [action("打开", KeyCombo(36)), action("显示", KeyCombo(36, .command)), action("复制", KeyCombo(8, [.option, .command])), action("看", KeyCombo(49))]
+        source.update[0](.finished([row]))
+        #expect(panel.model.action(for: KeyCombo(49)) == nil && panel.model.action(for: KeyCombo(1, .command)) == nil)
+        #expect(panel.performKeyEquivalent(with: key(36, "\r", .command)) && panel.performKeyEquivalent(with: key(8, "c", [.option, .command])))
+        #expect(panel.performKeyEquivalent(with: key(40, "k", .command)) && panel.model.isActionsOpen)
+        #expect(panel.model.action(for: KeyCombo(36)) == nil)              // 回车执行选中的，不看条目写了什么
+        panel.sendEvent(key(49, " "))
+        #expect(await eventually { ran == ["显示", "复制", "看"] })
+        row.unavailable = "应用已移走"; source.update[0](.finished([row]))
+        #expect(panel.model.action(for: KeyCombo(36, .command)) == nil)
+    }
+    @Test func 空格与CmdY看文件_Esc先收预览() {
+        let look = SearchResult.Action(id: "preview", title: "预览", symbol: "eye", key: KeyCombo(49)) { Issue.record("面板自己看") }
+        var plain = item("2"); plain.actions.removeLast()
+        source.update[0](.finished([file(.init(id: "open", title: "打开", symbol: "doc") {}, look), plain]))
+        #expect(panel.performKeyEquivalent(with: key(16, "y", .command)) && panel.model.quickLook != nil)
+        panel.sendEvent(key(49, " ")); #expect(panel.model.quickLook == nil)
+        panel.model.toggleActions(); panel.sendEvent(key(49, " ")); #expect(panel.model.quickLook != nil)
+        #expect(panel.model.back() && panel.model.quickLook == nil && panel.model.isActionsOpen)
+        panel.model.selectAction("preview"); panel.run(panel.model.pending!); #expect(panel.model.quickLook != nil)
+        panel.model.closeActions(); panel.model.move(1)
+        #expect(panel.model.quickLook == nil && !panel.model.togglePreview())   // 没有可看的就收起
+    }
+    @Test func 动作失败弹一次_取消与说过的不弹() async {
+        for error in [ActionError.cancelled, .failed(.told, "说过了"), .failed(.file, "应用不在原处了")] {
+            panel.run(.init(id: "open", title: "打开", symbol: "doc", failureTitle: "没有打开") { () throws(ActionError) in throw error })
+        }
+        panel.run(.init(id: "x", title: "x", symbol: "doc") { () throws(ActionError) in throw .failed(.file, "原因") })
+        #expect(await eventually { alerts.shown.count == 2 } && alerts.shown == ["没有打开｜应用不在原处了。", "没有完成｜原因。"])
+    }
+    @Test func 改写查询时输入框跟着变_退格去掉末位标签() throws {
+        let editor = try #require(panel.field.currentEditor() as? NSTextView)
+        let token = SearchToken(id: "1", source: "a", title: "合同", symbol: "folder", value: "dir:合同")
+        panel.run(.init(id: "here", title: "只在这里搜索", symbol: "folder", effect: .rewrite(text: "报价", tokens: [token])))
+        #expect(panel.field.stringValue == "报价" && editor.selectedRange() == NSRange(location: 2, length: 0) && panel.model.tokens == [token])
+        #expect(!panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))))   // 光标不在最前面，照常删字
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))) && panel.model.tokens.isEmpty && panel.model.query == "报价")
+        #expect(!panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
+        panel.model.clear(); #expect(panel.field.stringValue.isEmpty)
+    }
+    @Test func 指针顶在副屏上沿也认得出那块屏() {
+        #expect(SearchPanel.index(of: CGPoint(x: 2000, y: 900), in: [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 0, width: 1440, height: 900)]) == 1)
+    }
+}
+
+@MainActor @Suite struct 搜索面板的图标与缩略图 {
+    /// 手动放行的取图。
+    @MainActor private final class Loader {
+        var asked: [URL] = [], isOpen = false
+        func load(_ file: URL) async -> NSImage? {
+            asked.append(file)
+            while !isOpen { await Task.yield() }
+            return NSImage(size: CGSize(width: 1, height: 1))
+        }
+    }
+    private let icons = Loader(), previews = Loader(), images: SearchImages
+    init() { images = SearchImages(icon: { [icons] in await icons.load($0) }, preview: { [previews] in await previews.load($0) }) }
+    private func url(_ name: String) -> URL { URL(filePath: "/不存在/\(name)") }
+
+    @Test func 收起后没有缓存_在途的回来也不存() async {
+        let model = SearchModel(center: CommandRouter.stub(), sources: [], images: images)
+        model.open(); images.needIcon(url("1")); images.needIcon(url("1")); images.needThumbnail(url("1"))
+        #expect(await eventually { icons.asked.count == 1 && previews.asked.count == 1 } && !images.isIdle)
+        model.close(); #expect(images.isIdle)
+        icons.isOpen = true; previews.isOpen = true
+        for _ in 0..<20 { await Task.yield() }
+        #expect(images.icons.isEmpty && images.thumbnail == nil)
+        model.open(); images.needIcon(url("2")); images.needThumbnail(url("2"))
+        #expect(await eventually { images.isIdle } && images.icons.count == 1 && images.thumbnail?.file == url("2"))
+        model.close(); #expect(images.icons.isEmpty && images.thumbnail == nil)
+    }
+    @Test func 缩略图只留选中的那一张() async {
+        images.needThumbnail(url("1")); images.needThumbnail(url("2"))
+        previews.isOpen = true
+        #expect(await eventually { images.isIdle } && images.thumbnail?.file == url("2"))
+        images.needThumbnail(url("3")); #expect(images.thumbnail == nil)
+    }
+    @Test func 只为露出来的行取图标() async {
+        icons.isOpen = true
+        let source = ManualSource("a"), model = SearchModel(center: CommandRouter.stub(), sources: [source], images: images), field = NSTextField()
+        model.open()
+        source.update[0](.finished((0..<200).map { var row = item("\($0)"); row.icon = .file(url("\($0)")); row.subtitle = "合同"; return row }))
+        // 窗口不上屏，只为让列表真的排一遍。
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 680, height: SearchLayout.height(of: model)), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SearchView(model: model, field: field) {} run: { _ in })
+        #expect(await eventually { window.contentView?.layoutSubtreeIfNeeded(); return !icons.asked.isEmpty && images.isIdle })
+        #expect(icons.asked.count < 30)
+    }
+}

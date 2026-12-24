@@ -122,6 +122,8 @@ private struct CleanupFailure: Error {}
         func action(_ id: ActionID, _ title: String, _ aliases: String...) -> ActionDescriptor { .init(id: id, title: title, aliases: aliases) }
         let all = [action("a", "全屏截图"), action("b", "区域截图", "截图"), action("c", "截图翻译"), action("d", "钉住", "钉图", "置顶")]
         #expect(CommandSearch.rank(all, query: "截图").map(\.id) == ["b", "c", "a"])
+        #expect(CommandSearch.ranked(all, query: "截图").map(\.level) == [0, 1, 3] && CommandSearch.ranked(all, query: "zd").map(\.level) == [2])
+        #expect(CommandSearch.ranked(all, query: "").map(\.level) == [0, 0, 0, 0])
         #expect(CommandSearch.rank(all, query: "zd").map(\.id) == ["d"])
         #expect(CommandSearch.rank(all, query: "quyu").map(\.id) == ["b"])
         #expect(CommandSearch.rank(all, query: "").count == 4)

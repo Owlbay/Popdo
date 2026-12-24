@@ -24,14 +24,15 @@ import Testing
 }
 /// 结果由测试决定何时、以什么次序送达的来源。
 @MainActor final class ManualSource: SearchSource {
-    let id: String, title: String
-    private(set) var asked: [String] = []
-    private(set) var update: [(SearchOutcome) -> Void] = []
+    let descriptor: SearchSourceDescriptor
+    private(set) var requests: [SearchRequest] = [], targets: [ScreenTarget?] = []
+    var asked: [String] { requests.map(\.text) }
+    private(set) var update: [(SearchBatch) -> Void] = []
     /// 每次查询交出的任务，只等着被取消。
     private(set) var tasks: [Task<Void, Never>] = []
-    init(_ id: String) { self.id = id; title = id }
-    func search(_ query: String, update: @escaping @MainActor (SearchOutcome) -> Void) -> Task<Void, Never>? {
-        asked.append(query); self.update.append(update)
+    init(_ id: String, order: Int = 0, understandsTokens: Bool = false) { descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens) }
+    func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
+        requests.append(request); targets.append(target); self.update.append(update)
         let task = Task { _ = try? await Task.sleep(for: .seconds(60)) }
         tasks.append(task)
         return task
@@ -75,8 +76,26 @@ import Testing
     override func order(_ place: NSWindow.OrderingMode, relativeTo other: Int) {}
     override func close() { super.close(); isShown = false }
 }
-@MainActor func item(_ id: String, run: @escaping @MainActor () -> Void = {}) -> SearchItem {
-    SearchItem(id: id, title: "标题\(id)", symbol: "doc", origin: "测试", actions: [
+extension CommandSource {
+    func rows(_ query: String) -> [SearchResult] {
+        var items: [SearchResult] = []
+        _ = search(SearchRequest(session: UUID(), text: query), target: nil) { items = $0.items }
+        return items
+    }
+}
+extension SearchBatch {
+    static func partial(_ items: [SearchResult]) -> Self { Self(items: items, isFinal: false) }
+    static func finished(_ items: [SearchResult]) -> Self { Self(items: items, isFinal: true) }
+    static func failed(_ error: ActionError) -> Self { Self(items: [], isFinal: true, failure: error) }
+}
+extension SearchResult.Action {
+    init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, run: @escaping @MainActor @Sendable () async throws(ActionError) -> Void) {
+        self.init(id: id, title: title, symbol: symbol, key: key, failureTitle: failureTitle, effect: .run(run))
+    }
+    @MainActor func perform() async throws(ActionError) { if case .run(let body) = effect { try await body() } }
+}
+@MainActor func item(_ id: String, level: Int = 0, run: @escaping @MainActor @Sendable () -> Void = {}) -> SearchResult {
+    SearchResult(id: id, title: "标题\(id)", icon: .symbol("doc"), origin: "测试", level: level, actions: [
         .init(id: "open", title: "打开", symbol: "return", run: run), .init(id: "copy", title: "拷贝路径", symbol: "doc.on.doc", run: {}),
     ])
 }
@@ -130,25 +149,30 @@ func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     let changes = ChangeSignal()
     private let types: [ComponentID: any Component.Type], capabilities: CapabilityRegistry, ledger: Ledger
     private var live: [ComponentID: any Component] = [:]
+    /// 关着的组件。改完当场通知，与真运行时一样。
+    var off: Set<ComponentID> = [] { didSet { changes.send() } }
     init(_ types: [any Component.Type], capabilities: CapabilityRegistry, ledger: Ledger) {
         self.types = Dictionary(uniqueKeysWithValues: types.map { ($0.manifest.id, $0) }); self.capabilities = capabilities; self.ledger = ledger
     }
-    func admission(of component: ComponentID) -> ActionError? { types[component] == nil ? .disabled(component) : nil }
+    func admission(of component: ComponentID) -> ActionError? { types[component] == nil || off.contains(component) ? .disabled(component) : nil }
+    func type(of component: ComponentID) -> (any Component.Type)? { types[component] }
     func liveInstance(of component: ComponentID) -> (any Component)? { live[component] }
     func activate(_ component: ComponentID) throws(ActionError) -> (any Component, Owner) {
         if let reason = admission(of: component) { throw reason }
         if let instance = live[component] { return (instance, ledger.host) }
         let made = try types[component]!.init(context: capabilities.context(for: ledger.host, manifest: types[component]!.manifest))
         live[component] = made
+        changes.send()
         return (made, ledger.host)
     }
 }
 extension CommandRouter {
     /// 真实路由加替身运行时，只含给出的组件。
-    static func stub(_ types: any Component.Type..., permissions: any PermissionAccess = NoPermissions()) -> CommandRouter {
-        let capabilities = CapabilityRegistry()
+    static func stub(_ types: any Component.Type..., permissions: any PermissionAccess = NoPermissions(), onHost: (StubRuntime) -> Void = { _ in }) -> CommandRouter {
+        let capabilities = CapabilityRegistry(), host = StubRuntime(types, capabilities: capabilities, ledger: Ledger())
+        onHost(host)
         return CommandRouter(catalog: Catalog(host: HostComponent.manifest, plugins: [PluginManifest(id: "test", title: "测试", components: types.map { $0.manifest })]),
-                             capabilities: capabilities, host: StubRuntime(types, capabilities: capabilities, ledger: Ledger()),
+                             capabilities: capabilities, host: host,
                              permissions: permissions, isTargetCurrent: { _ in false })
     }
 }

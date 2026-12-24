@@ -1,4 +1,5 @@
 import AppKit
+import CommandRouting
 import Contracts
 @testable import MacToolkit
 import SwiftUI
@@ -6,7 +7,7 @@ import Testing
 
 @MainActor @Suite struct 搜索规则 {
     let a = ManualSource("a"), b = ManualSource("b")
-    func model() -> SearchModel { let model = SearchModel(sources: [a, b]); model.open(); return model }
+    func model() -> SearchModel { let model = SearchModel(center: CommandRouter.stub(), sources: [a, b]); model.open(); return model }
     func ids(_ model: SearchModel) -> [String] { model.rows.map { "\($0.id.source).\($0.id.item)" } }
 
     @Test func 只接受最新一次查询的结果() {
@@ -15,7 +16,7 @@ import Testing
         a.update[2](.finished([item("新")]))
         a.update[1](.finished([item("旧")]))                              // 乱序：旧查询后到
         a.update[0](.failed(.stale))
-        #expect(ids(model) == ["a.新"] && model.query == "新" && model.failures.isEmpty)
+        #expect(ids(model) == ["a.新"] && model.query == "新" && model.strips.isEmpty)
         model.close()
         b.update[2](.finished([item("迟到")]))                            // 收起后到达
         #expect(model.rows.isEmpty && model.selection == nil && model.pending == nil)
@@ -53,7 +54,7 @@ import Testing
         let model = model()
         model.type("词")
         a.update[1](.finished([item("1")])); b.update[1](.partial([item("2")])); b.update[1](.failed(.failed(.internalError, "磁盘未连接")))
-        #expect(ids(model) == ["a.1", "b.2"] && model.failures.map(\.title) == ["b"] && !model.isLoading)
+        #expect(ids(model) == ["a.1", "b.2"] && model.strips.map(\.source.title) == ["b"] && !model.isLoading)
         model.type("无")
         a.update[2](.finished([])); #expect(!model.isEmptyResult && model.isLoading)
         b.update[2](.failed(.stale)); #expect(!model.isEmptyResult)       // 有来源没查成，不能断言没有
@@ -71,7 +72,7 @@ import Testing
     }
 
     @Test func 展开动作层后刷新_按标识找回动作_没有了就禁用执行() {
-        func only(_ ids: String...) -> SearchItem {
+        func only(_ ids: String...) -> SearchResult {
             var item = item("1"); item.actions = ids.map { .init(id: $0, title: $0, symbol: "doc", run: {}) }
             return item
         }
@@ -189,7 +190,7 @@ import Testing
     /// 输入行以下的高度。取整数，算式长了类型推断才不会把两边当成不同的类型。
     func height(_ panel: SearchPanel) -> Int { Int(panel.frame.height) - 60 }
     /// 单个动作，底栏因此是空的。
-    func plain(_ id: String) -> SearchItem { var item = item(id); item.actions.removeLast(); return item }
+    func plain(_ id: String) -> SearchResult { var item = item(id); item.actions.removeLast(); return item }
 
     @Test func 结果从1条到11条再到0条_顶边不动_到上限就滚动() throws {
         let source = ManualSource("a"), panel = open(source); defer { panel.dismiss() }
@@ -215,7 +216,7 @@ import Testing
         let commands = make(); defer { commands.dismiss() }
         commands.present(); try type("设置", in: commands)
         let item = try #require(commands.model.selected?.item)
-        #expect(!item.hasPreview && item.subtitle == nil && item.accessories.isEmpty && !item.isDimmed && item.unavailable == nil)
+        #expect(item.preview == nil && item.subtitle == nil && item.accessories.isEmpty && !item.isDimmed && item.unavailable == nil)
         #expect(commands.model.selected?.isAmbiguous == false && commands.model.selected?.spokenDetail == "来源 一下，也叫 设置、打开设置、偏好设置")
     }
 
@@ -269,14 +270,14 @@ import Testing
         #expect(panel.field.placeholderString == "a、b")
         a.update[0](.finished([plain("1")])); #expect(panel.model.status == "正在查b" && height(panel) == 60 + 38)
         b.update[0](.failed(.failed(.internalError, "磁盘未连接")))
-        #expect(panel.model.failures.map(\.id) == ["b"] && panel.model.status == nil && height(panel) == 60 + 48)
+        #expect(panel.model.strips.map(\.source.id) == ["b"] && panel.model.status == nil && height(panel) == 60 + 48)
         panel.model.retry("b")
-        #expect(a.asked.count == 1 && b.asked.count == 2 && panel.model.failures.isEmpty && panel.model.rows.count == 1)
+        #expect(a.asked.count == 1 && b.asked.count == 2 && panel.model.strips.isEmpty && panel.model.rows.count == 1)
         b.update[1](.finished([plain("1")]))
         #expect(panel.model.rows.map(\.isAmbiguous) == [true, true] && height(panel) == 16 + 88)     // 重名才写来源
     }
 
-    @Test func 不能执行的条目可以选中_底栏说明原因_未开启的回车去开启() {
+    @Test func 不能执行的条目可以选中_底栏说明原因_未开启的回车去开启() async {
         let source = ManualSource("a"), panel = open(source); defer { panel.dismiss() }
         var gone = plain("1"), off = plain("2"), opened = 0
         gone.actions = []; gone.unavailable = "应用已移走"
@@ -285,12 +286,26 @@ import Testing
         #expect(panel.model.selected?.id.item == "1" && panel.model.pending == nil && panel.model.status == "应用已移走")
         press(36, "\r", in: panel); #expect(panel.isVisible)
         press(125, "\u{F701}", in: panel); #expect(panel.model.status == nil && panel.model.selected?.spokenDetail == "来源 测试，去开启")
-        press(36, "\r", in: panel); #expect(!panel.isVisible && opened == 1)
+        press(36, "\r", in: panel); #expect(!panel.isVisible)
+        #expect(await eventually { opened == 1 })
     }
 
     @Test func 没有来源时占位是搜索_只有输入行() {
         let panel = open(); defer { panel.dismiss() }
         #expect(panel.field.placeholderString == "搜索" && panel.frame.height == 60 && !panel.model.isEmptyResult)
+    }
+
+    @Test func QuickLook不抢键盘_随选中行换_随面板收起() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: folder) }
+        let files = try ["1", "2"].map { name in let file = folder.appending(path: "\(name).txt"); try Data(name.utf8).write(to: file); return file }
+        let source = ManualSource("a"), panel = open(source); defer { panel.dismiss() }
+        source.update[0](.finished(files.map { var row = item($0.lastPathComponent); row.quickLook = $0; return row }))
+        func shown() -> [String] { NSApp.windows.filter { $0 is QuickLookPanel && $0.isVisible }.map(\.title) }
+        press(16, "y", .command, in: panel); #expect(shown() == ["1.txt"] && panel.isKeyWindow && panel.isVisible)
+        press(125, "\u{F701}", in: panel); #expect(shown() == ["2.txt"])
+        press(49, " ", in: panel); #expect(shown().isEmpty && panel.isVisible && panel.field.stringValue.isEmpty)
+        press(16, "y", .command, in: panel); panel.dismiss(); #expect(shown().isEmpty)
     }
 
     @Test func 改高时不打断输入法() throws {
