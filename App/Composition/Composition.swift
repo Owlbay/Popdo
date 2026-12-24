@@ -24,6 +24,10 @@ import StillCapture
     var serviceDirectory: any ServiceDirectory { get { serviceRelay.target } set { serviceRelay.target = newValue } }
     /// 实时采集占着屏幕时返回 `.busy`，由实时采集的登记换上；选区每次开始前现问。
     var liveOccupancy: @MainActor () -> ActionError? = { nil }
+    /// 给没有实例的组件造设置上下文，由设置的登记在 `services` 里换上。没换时关着的组件不维护。
+    var settingsContext: @MainActor (ComponentID) -> SettingsContext? = { _ in nil }
+    private(set) lazy var maintenance = Maintenance(registered.reduce(into: [:]) { $0.merge($1.maintenance) { first, _ in first } },
+                                                    runtime: runtime, data: data) { [weak self] in self?.settingsContext($0) }
     private let actionFocus: ActionFocus, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
