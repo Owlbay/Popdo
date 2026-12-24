@@ -95,7 +95,8 @@ import ToolkitTestSupport
         pipe.frame(frame(100)); #expect(pipe.admit()); pipe.frame(frame(102))
         #expect(pipe.close() == .seconds(7))
         pipe.frame(frame(103)); pipe.stopped(.targetGone)
-        #expect(tape.times == [5, 7] && events.names == ["到了"])
+        for source in [LiveSource.system, .microphone] { pipe.samples(EngineSamples(buffer: Sound.empty, time: CMTime(seconds: 103, preferredTimescale: 1000), source: source)) }
+        #expect(tape.times == [5, 7] && tape.heard.isEmpty && events.names == ["到了"])
     }
     @Test func 放行之前一帧不送_等着的只留最新一张_关上就不能再放行() {
         let tape = Tape(), (pipe, events) = pipe(tape)

@@ -48,8 +48,9 @@ final class FakeEngine: LiveEngine {
         let all = takes, now = clock.withLock { $0 }
         (index.map { all[$0] } ?? all.last!).output.frame(EngineFrame(buffer: nil, time: CMTime(seconds: now, preferredTimescale: 1000), status: status, shape: shape))
     }
-    func sound(_ source: LiveSource) {
-        last.output.samples(EngineSamples(buffer: Sound.empty, time: CMTime(seconds: clock.withLock { $0 }, preferredTimescale: 1000), source: source))
+    func sound(_ source: LiveSource, from index: Int? = nil) {
+        let all = takes
+        (index.map { all[$0] } ?? all.last!).output.samples(EngineSamples(buffer: Sound.empty, time: CMTime(seconds: clock.withLock { $0 }, preferredTimescale: 1000), source: source))
     }
 }
 final class FakeStream: EngineStream {
@@ -70,6 +71,8 @@ final class Tape: LiveSink {
     let frames = Mutex<[(time: Double, status: LiveFrame.Status)]>([]), sounds = Mutex<[(time: Double, source: LiveSource)]>([])
     func video(_ frame: LiveFrame) { frames.withLock { $0.append((frame.time.seconds, frame.status)) } }
     func audio(_ samples: LiveSamples) { sounds.withLock { $0.append((samples.time.seconds, samples.source)) } }
+    /// 收到的声音各在什么时间。
+    var heard: [Double] { sounds.withLock { $0.map(\.time) } }
     var times: [Double] { frames.withLock { $0.map { ($0.time * 1000).rounded() / 1000 } } }
 }
 
@@ -101,6 +104,8 @@ final class Tape: LiveSink {
     var screens = [Studio.screen()]
     /// 由前到后。
     var windows = [Studio.window(7, CGRect(x: 40, y: 20, width: 120, height: 80)), Studio.window(8, CGRect(x: 0, y: 0, width: 180, height: 90), app: "备忘录")]
+    /// 窗口在哪块屏上；没写的在第一块。
+    var homes: [CGWindowID: Int] = [:]
     var pointer = CGPoint(x: 10, y: 10)
     var now = ContinuousClock.now
     private(set) var ticks: [Gate] = [], looks: [Gate] = []
@@ -140,7 +145,7 @@ final class Tape: LiveSink {
         switch target {
         case .display(let display): screens.first { $0.display == display }.map { LivePlace(screen: $0, rect: $0.limit) }
         case .region(let rect, let display): screens.first { $0.display == display }.map { LivePlace(screen: $0, rect: rect) }
-        case .window(let window): windows.first { $0.window == window }.map { LivePlace(screen: screens[0], rect: $0.frame) }
+        case .window(let window): windows.first { $0.window == window }.map { LivePlace(screen: screens[homes[window.number] ?? 0], rect: $0.frame) }
         }
     }
     static func plan(_ title: String = "录屏", target: ScreenTarget? = nil, audio: Set<LiveSource> = [.system, .microphone], countsDown: Bool = false,

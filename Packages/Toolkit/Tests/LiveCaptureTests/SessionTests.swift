@@ -50,6 +50,25 @@ import ToolkitTestSupport
         #expect(ending == LiveEnding(.stopped, elapsed: .seconds(10)) && studio.isClean)
     }
 
+    /// 四种声音组合都一样：停着的时候两路声音都不收，继续以后旧流迟到的也不收。
+    @Test(arguments: [false, true], [false, true]) func 暂停期间的声音不送_旧流迟到的也不送(_ system: Bool, _ mic: Bool) async throws {
+        let (session, tape) = try await studio.running(mic: mic, system: system), engine = studio.engine
+        let sources: [LiveSource] = (system ? [.system] : []) + (mic ? [.microphone] : [])
+        func hum(from index: Int? = nil) { for source in [LiveSource.system, .microphone] { engine.sound(source, from: index) } }
+        #expect(engine.last.config.recordsSystemAudio == system && engine.last.config.microphone == (mic ? "mic" : nil))
+        studio.pass(5); for source in sources { engine.sound(source) }
+        await session.pause()
+        studio.pass(1); hum(); studio.pass(2); hum()
+        #expect(tape.heard == sources.map { _ in 5 })
+        try await session.resume()
+        studio.pass(1); hum(from: 0)
+        #expect(engine.takes.count == 2 && tape.heard == sources.map { _ in 5 })
+        #expect(engine.last.config.recordsSystemAudio == system && engine.last.config.microphone == (mic ? "mic" : nil))   // 继续时没有多开一路
+        for source in sources { engine.sound(source) }
+        #expect(tape.heard == sources.map { _ in 5 } + sources.map { _ in 6 })
+        await session.stop(); hum()
+        #expect(tape.heard.count == sources.count * 2 && studio.isClean)
+    }
     @Test func 暂停期间仍占着席位与麦克风_结束后可再次采集() async throws {
         let (session, _) = try await studio.running(mic: true)
         await session.pause()
@@ -318,13 +337,15 @@ import ToolkitTestSupport
     private func resize(_ size: CGSize) { studio.windows[0].frame.size = size }
 
     @Test func 不匹配的那一帧不送_停流等确认_改回原样确认后继续() async throws {
-        let (session, tape) = try await studio.running(studio.window, mic: true)
+        let (session, tape) = try await studio.running(studio.window, mic: true, system: true)
         studio.pass(2)
         studio.engine.frame(shape: .init(content: CGRect(x: 0, y: 0, width: 60, height: 40), scale: 0.8))   // 窗口拖大，系统缩小了塞进来
         #expect(await eventually { session.state == .paused(.framingChanged) })
-        studio.engine.frame()
-        #expect(tape.times == [0] && studio.microphoneUser != nil)
+        studio.engine.frame(); studio.engine.sound(.system); studio.engine.sound(.microphone)
+        #expect(tape.times == [0] && tape.heard.isEmpty && studio.microphoneUser != nil)
         #expect(await eventually { studio.engine.log == ["建流", "停流"] })
+        studio.engine.sound(.system); studio.engine.sound(.microphone)
+        #expect(tape.heard.isEmpty)
         #expect(await thrown { try await session.resume() } == .stale)
 
         resize(CGSize(width: 150, height: 100))   // 尺寸对不上，不必问
@@ -335,8 +356,38 @@ import ToolkitTestSupport
         #expect(await eventually { studio.surface.confirming == ["120 × 80"] })
         studio.surface.reply(true)
         #expect(await asking.value && session.state == .running)
-        studio.pass(1); studio.engine.frame()
-        #expect(tape.times == [0, 2, 3])
+        studio.pass(1); studio.engine.frame(); studio.engine.sound(.system); studio.engine.sound(.microphone)
+        #expect(tape.times == [0, 2, 3] && tape.heard == [3, 3])
+        await session.stop()
+    }
+    /// 点数没变，像素却对不上了。
+    @Test func 录着的窗口移到缩放不同的屏上_停下等确认_搬回来才能继续() async throws {
+        studio.screens.append(Studio.screen(2, name: "外接显示器", width: 400, height: 300, scale: 1, x: 100))
+        let (session, tape) = try await studio.running(studio.window, mic: true, system: true)
+        studio.homes[7] = 1
+        studio.pass(1); await studio.look()
+        #expect(session.state == .paused(.framingChanged))
+        studio.engine.frame(); studio.engine.sound(.system); studio.engine.sound(.microphone)
+        #expect(tape.times == [0] && tape.heard.isEmpty)
+        #expect(await thrown { try await session.resume() } == .stale)
+        #expect(await !session.reconfirm() && studio.surface.confirming.isEmpty)
+        studio.homes[7] = 0
+        #expect(await thrown { try await session.resume() } == .stale)   // 搬回来也要用户看过
+        let asking = Task { await session.reconfirm() }
+        #expect(await eventually { studio.surface.confirming == ["120 × 80"] })
+        studio.surface.reply(true)
+        #expect(await asking.value && session.state == .running)
+        studio.pass(1); studio.engine.frame(); studio.engine.sound(.microphone)
+        #expect(tape.times == [0, 1, 2] && tape.heard == [2])
+        await session.stop()
+        #expect(studio.isClean)
+    }
+    /// 同样缩放的屏之间搬来搬去不算变。
+    @Test func 移到缩放相同的屏上_照常录() async throws {
+        studio.screens.append(Studio.screen(2, name: "外接显示器", width: 400, height: 300, scale: 2, x: 100))
+        let (session, _) = try await studio.running(studio.window)
+        studio.homes[7] = 1; await studio.look()
+        #expect(session.state == .running && studio.surface.outlines.last?.place.screen == studio.screens[1])
         await session.stop()
     }
     /// 第一段没有可比的样子，点开始到首帧之间窗口变了，也不能送出去。
