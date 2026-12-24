@@ -18,6 +18,8 @@ open class FloatingPlate: NSView {
     private let elevation: Elevation
     /// 用户打开了「降低透明度」或「增强对比度」。
     var isSolid = FloatingPlate.wantsSolid { didSet { needsDisplay = true } }
+    /// 它就是一扇 `FloatingPanel` 的底：阴影由窗口画，内容裁到圆角，靠描边与后面分开。
+    var isPanel = false { didSet { needsDisplay = true } }
     static var wantsSolid: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 
     public init(radius: CGFloat = 12, elevation: Elevation = .bar) {
@@ -36,10 +38,10 @@ open class FloatingPlate: NSView {
         let shadow = elevation.shadow
         layer.backgroundColor = (isSolid ? NSColor.solidPlate : .plate).cgColor
         layer.borderColor = NSColor.separatorColor.cgColor
-        layer.borderWidth = isSolid || elevation == .canvas ? 1 : 0
-        layer.masksToBounds = false
+        layer.borderWidth = isSolid || isPanel || elevation == .canvas ? 1 : 0
+        layer.masksToBounds = isPanel
         layer.shadowColor = .black
-        layer.shadowOpacity = shadow.opacity
+        layer.shadowOpacity = isPanel ? 0 : shadow.opacity
         layer.shadowRadius = shadow.blur / 2
         // AppKit 让图层的上下与视图自己一致，外层翻不翻转都不影响。
         layer.shadowOffset = CGSize(width: 0, height: isFlipped ? shadow.drop : -shadow.drop)

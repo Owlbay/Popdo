@@ -43,14 +43,20 @@ public struct EmptyKeyCap: View {
 }
 
 /// 卡片组。`content` 里每个顶层视图算一格，格与格之间自动画线；组件行和它的动作行之间不要线，就用 `VStack(spacing: 0)` 包成一格。
-public struct CardGroup<Content: View>: View {
-    private let title: String?, content: Content
-    public init(_ title: String? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+public struct CardGroup<Content: View, Accessory: View>: View {
+    private let title: String?, content: Content, accessory: Accessory
+    /// `accessory`：标题行右侧，如 `CardGroupAddButton`。
+    public init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder accessory: () -> Accessory) {
+        self.title = title; self.content = content(); self.accessory = accessory()
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(.horizontal, 2).accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                    if Accessory.self != EmptyView.self { Spacer(minLength: 0); accessory }
+                }.padding(.horizontal, 2)
             }
             VStack(spacing: 0) {
                 Group(subviews: content) { cells in
@@ -62,6 +68,21 @@ public struct CardGroup<Content: View>: View {
             }
             .background(Color(nsColor: .card), in: .rect(cornerRadius: 10))
         }
+    }
+}
+extension CardGroup where Accessory == EmptyView {
+    public init(_ title: String? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.content = content(); accessory = EmptyView() }
+}
+/// 卡片组标题行右侧的加号。`name` 写在旁白与悬停提示里，如「添加目录」。
+public struct CardGroupAddButton: View {
+    private let name: String, run: () -> Void
+    public init(_ name: String, run: @escaping () -> Void) { self.name = name; self.run = run }
+
+    public var body: some View {
+        Button(action: run) {
+            Image(systemName: "plus").font(.system(size: 12)).frame(width: 26, height: 22)
+                .background(Color(nsColor: .key), in: .rect(cornerRadius: 6)).contentShape(.rect(cornerRadius: 6))
+        }.buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
 }
 /// 两组卡片之间的距离。
@@ -111,4 +132,27 @@ public enum SettingsRowKind {
     case item
 
     var height: CGFloat { switch self { case .component, .item: 44; case .action: 34; case .shortcut: 38 } }
+}
+
+/// 行尾的一小段状态。正常只有次要色的字；警告与错误带三角，一橙一红；进行中是转圈，可以不写字。
+public struct StatusMark: View {
+    public enum Kind: Sendable { case normal, warning, failure, busy }
+    private let kind: Kind, text: String
+    public init(_ kind: Kind, _ text: String = "") { self.kind = kind; self.text = text }
+
+    public var body: some View {
+        HStack(spacing: kind == .busy ? 10 : 5) {
+            switch kind {
+            case .normal: EmptyView()
+            case .warning, .failure: Image(systemName: "exclamationmark.triangle").font(.system(size: 12))
+            case .busy: ProgressView().controlSize(.small)
+            }
+            if !text.isEmpty { Text(text).font(.system(size: 12, weight: isTrouble ? .medium : .regular)).lineLimit(1) }
+        }
+        .foregroundStyle(kind == .warning ? AnyShapeStyle(.warning) : kind == .failure ? AnyShapeStyle(.failure) : AnyShapeStyle(.secondary))
+        .help(isTrouble ? text : "")   // 放不下时截断，全文在提示里
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text.isEmpty && kind == .busy ? "进行中" : text)
+    }
+    private var isTrouble: Bool { kind == .warning || kind == .failure }
 }
