@@ -18,7 +18,7 @@ struct LayoutSettings: Codable, Equatable, Sendable {
     /// 用户填的值，单位是点。用的时候按目标屏截断，见 `Geometry.spacing`。
     var screenMargin = 0, windowGap = 0
     var excluded: [ExcludedApp] = []
-    /// 首次开启时已经把快捷键的总开关设成了关。之后不再动它。
+    /// 快捷键的总开关已经定过：首次开启时设成了关，或用户自己拨过。之后不再替他改。
     var didSetUpKeys = false
 
     init() {}

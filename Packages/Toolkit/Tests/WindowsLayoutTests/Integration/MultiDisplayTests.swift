@@ -13,7 +13,7 @@ import ToolkitTestSupport
         desk.displays.displays.append(Desk.tall)
         return desk
     }
-    private func sync(_ desk: Desk) async throws { _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .settings)) }
+    private func sync(_ desk: Desk) async throws { try await desk.sync(.settings) }
 
     // MARK: 上一屏、下一屏
 
@@ -330,10 +330,6 @@ import ToolkitTestSupport
     private func snapping(seam: Bool, _ mode: SnapMode = .direct) async throws -> (Desk, FakeHandoff) {
         var settings = LayoutSettings(); settings.set(mode); settings.seamSnap = seam
         let handoff = FakeHandoff(), desk = try await desk(settings, handoff: handoff)
-        handoff.answer = { [weak desk, weak handoff] () async throws(ActionError) in
-            guard let desk, let call = handoff?.calls.last, case .window(let window) = call.target else { return }
-            _ = try await desk.component.perform(Invocation(action: call.action, source: call.entry, target: .window(window)))
-        }
         try await sync(desk)
         desk.pointer.send(.pressed, at: Self.grip); desk.pointer.send(.dragged, at: Self.grip)
         move(desk, to: CGPoint(x: 700, y: 450))

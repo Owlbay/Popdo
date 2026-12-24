@@ -14,7 +14,7 @@ public final class LayoutComponent: Component {
             ActionDescriptor(id: "windows.sync", title: "窗口布局", symbol: "rectangle.split.2x1", entries: [.resume, .settings]),
         ],
         optional: [Capability.handoff.id, Capability.preferences.id, Capability.notices.id, Capability.permissions.id,
-                   Capability.systemEvents.id, Capability.curtain.id, Capability.captureProbe.id, Capability.prompts.id],
+                   Capability.systemEvents.id, Capability.curtain.id, Capability.captureProbe.id, Capability.prompts.id, Capability.layoutEnvironment.id, Capability.keyConflicts.id],
         permissions: [.accessibility: "用来移动窗口，不读取屏幕。"],
         background: "开着拖动吸附时，留意鼠标的按下、拖动和松开。",
         storedData: ["吸附方式、每个角和边的布局、间距、排除的应用"], symbol: "rectangle.split.2x1",
@@ -25,8 +25,7 @@ public final class LayoutComponent: Component {
     /// 拖动吸附松手时先记下，紧接着的那次调用取走。
     var pendingDrop: PendingDrop?
     private let owner: Owner
-    /// 测试整份换成替身。
-    var environment: LayoutEnvironment { get { engine.environment } set { engine.environment = newValue } }
+    private var environment: LayoutEnvironment { engine.environment }
     private let handoff: (any ActionHandoff)?, preferences: (any Preferences)?, notices: (any Notices)?, permissions: (any PermissionGate)?, prompts: (any Prompts)?
     /// 用户正在用的应用，本应用自己不算。只在有排除名单时跟随。
     private var front: AppIdentity?, frontWatch: Subscription?, permissionWatch: Subscription?
@@ -47,7 +46,7 @@ public final class LayoutComponent: Component {
         owner = context.owner
         handoff = try? context.service(.handoff); preferences = try? context.service(.preferences)
         notices = try? context.service(.notices); permissions = try? context.service(.permissions); prompts = try? context.service(.prompts)
-        engine = LayoutEngine(owner: owner, environment: .system)
+        engine = LayoutEngine(owner: owner, environment: try context.service(.layoutEnvironment))
         settings = .load(from: preferences)
         events = try? context.service(.systemEvents); curtain = try? context.service(.curtain); captures = try? context.service(.captureProbe)
         tracker = DragTracker(owner: owner)

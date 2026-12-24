@@ -4,6 +4,7 @@ import SwiftUI
 /// 「拖动吸附」：什么时候吸附，拖到每个角和边放成什么。
 struct SnapTab: View {
     let model: LayoutSettingsModel
+    @Environment(\.revealAnchor) private var anchor
 
     var body: some View {
         let isOn = model.settings.snap != .off
@@ -14,10 +15,11 @@ struct SnapTab: View {
             VStack(alignment: .leading, spacing: 8) {
                 CardGroup {
                     SettingsRow(.component, "拖动吸附") {
+                        if model.isKeysOn { ShortcutCap(action: LayoutComponent.snapToggle.rawValue) }
                         Picker("拖动吸附", selection: Binding { model.settings.snap } set: { model.setSnap($0) }) {
                             Text("关闭").tag(SnapMode.off); Text("直接拖动").tag(SnapMode.direct); Text("按住按键").tag(SnapMode.modifier)
                         }.pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().accessibilityIdentifier("windows.snap")
-                    }
+                    }.placed(LayoutComponent.snapToggle, anchor)
                     if model.settings.snap == .modifier {
                         SettingsRow(.item, "按住") {
                             Picker("按住", selection: Binding { model.settings.snapModifier } set: { key in model.update { $0.snapModifier = key } }) {

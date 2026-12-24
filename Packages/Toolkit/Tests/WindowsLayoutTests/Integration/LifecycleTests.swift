@@ -20,7 +20,7 @@ import ToolkitTestSupport
             desk.plug(main, Desk.tall)
             desk.windows[Desk.writing].traits.frame = Desk.home
             try await desk.start()
-            _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .resume))
+            try await desk.sync(.resume)
             #expect(await eventually { registrar.handlers.count == 2 }, "\(round)")
             #expect(desk.apps.watcherCount == 1 && desk.bench.events.observerCount == hostObservers + 1 && desk.pointer.watched.count == 1 && desk.bench.ledger.entries().map(\.label) == ["拖动吸附"], "\(round)")
             try await desk.run(.leftHalf, on: Desk.drawing); try await desk.run(.nextDisplay, on: Desk.drawing)
@@ -48,7 +48,7 @@ import ToolkitTestSupport
     @Test func 关掉以后什么也不响应() async throws {
         var settings = LayoutSettings(); settings.set(.direct); settings.exclude(.init(bundleID: "test.drawing", name: "画板"))
         let desk = try await Desk(settings: settings), main = desk.main
-        _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .resume))
+        try await desk.sync(.resume)
         try await desk.bench.runtime.disable(["windows.layout"])
         var changes = 0
         let watch = desk.bench.router.changes.observe { changes += 1 }
@@ -64,7 +64,7 @@ import ToolkitTestSupport
         desk.displays.displays.append(Desk.tall)
         registrar.occupied = [Self.key]
         let keys = desk.bench.startHotkeys(registrar, bindings: [half: HotkeyBinding(Self.key), next: HotkeyBinding(KeyCombo(0x7C, [.control, .option, .shift]))])
-        _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .resume))
+        try await desk.sync(.resume)
         #expect(await eventually { keys.state(of: next) == .active } && keys.state(of: half) != .active)
         try await desk.run(.leftHalf)   // 键被占着，菜单照用
         // 排除的应用到前台：键放开，它的窗口不动。

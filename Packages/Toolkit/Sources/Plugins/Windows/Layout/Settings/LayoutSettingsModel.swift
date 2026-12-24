@@ -9,16 +9,24 @@ import Observation
     private(set) var rival: String?
     private(set) var tilesByDragging = false
     let context: SettingsContext, environment: LayoutEnvironment
+    private let conflicts: KeyConflicts?
     @ObservationIgnored private var subscriptions: [Subscription] = []
 
     init(context: SettingsContext, environment: LayoutEnvironment) {
         self.context = context; self.environment = environment
-        settings = .load(from: context.preferences); isKeysOn = !context.shortcuts.isOwnPaused
+        conflicts = try? context.service(.keyConflicts)
+        let settings = LayoutSettings.load(from: context.preferences)
+        self.settings = settings; isKeysOn = Self.isKeysOn(settings, context)
         // 提示上的「排除」、快捷键页也会改这两样。
         subscriptions = [context.changes.observe { [weak self] in self?.reload() }, context.shortcuts.changes.observe { [weak self] in self?.reload() }]
     }
+    /// 宿主那边默认不暂停。从没定过、功能也没开时照默认显示关，开启前确认会真的写成关。
+    /// 「重置设置」会清掉定没定过，不清暂停，所以开着时只看有没有暂停。
+    private static func isKeysOn(_ settings: LayoutSettings, _ context: SettingsContext) -> Bool {
+        !context.shortcuts.isOwnPaused && (settings.didSetUpKeys || context.isEnabled)
+    }
     private func reload() {
-        let latest = LayoutSettings.load(from: context.preferences), isOn = !context.shortcuts.isOwnPaused
+        let latest = LayoutSettings.load(from: context.preferences), isOn = Self.isKeysOn(latest, context)
         if latest != settings { settings = latest }
         if isOn != isKeysOn { isKeysOn = isOn }
     }
@@ -40,10 +48,13 @@ import Observation
     func lookAround() {
         rival = KnownTools.running(in: environment.apps); tilesByDragging = environment.apps.tilesByDragging
     }
+    /// 用户自己拨过就算定了，之后开启功能不再替他改。
     func setKeysOn(_ isOn: Bool) {
         context.shortcuts.isOwnPaused = !isOn
+        update { $0.didSetUpKeys = true }
         reload()
     }
+    func conflict(of action: LayoutAction) -> KeyConflict? { conflicts?.find(action.id) }
 
     enum Spacing: String, CaseIterable { case margin = "屏幕边距", gap = "窗口间距" }
     func value(of spacing: Spacing) -> Int { spacing == .margin ? settings.screenMargin : settings.windowGap }
@@ -60,3 +71,15 @@ import Observation
         return nil
     }
 }
+
+/// 绑着却没有生效的键：是哪个组合，为什么。
+public struct KeyConflict: Sendable {
+    let combo: KeyCombo, reason: String
+    public init(combo: KeyCombo, reason: String) { self.combo = combo; self.reason = reason }
+}
+/// 某个动作的键有没有生效，由登记处从快捷键页那份状态接上。宿主的键帽把原因写在键的左边，格子里放不下，要知道了自己摆。
+public struct KeyConflicts: Sendable {
+    let find: @MainActor @Sendable (ActionID) -> KeyConflict?
+    public init(find: @escaping @MainActor @Sendable (ActionID) -> KeyConflict?) { self.find = find }
+}
+extension Capability where Service == KeyConflicts { public static var keyConflicts: Self { Self("windows.keyConflicts") } }

@@ -55,11 +55,12 @@ struct AppIdentity: Equatable, Sendable {
     }
 }
 
-/// 组件与设置页接触系统的全部东西。测试整份换成替身。
-@MainActor struct LayoutEnvironment {
+/// 组件、设置页与开启前确认接触系统的全部东西，合成一把钥匙。测试登记替身，走全程也碰不到真实窗口。
+@MainActor public struct LayoutEnvironment {
     var windows: any WindowSystem, displays: any DisplayProvider, apps: any AppDirectory
     var pointer: any PointerEvents, preview: any PreviewPresenting
     var ownProcess = ProcessInfo.processInfo.processIdentifier
     var wait: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
-    static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter()) }
+    public static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter()) }
 }
+extension Capability where Service == LayoutEnvironment { public static var layoutEnvironment: Self { Self("windows.layout.environment") } }

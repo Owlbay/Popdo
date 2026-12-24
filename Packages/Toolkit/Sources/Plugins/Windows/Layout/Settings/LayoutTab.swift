@@ -5,6 +5,7 @@ import SwiftUI
 /// 「布局」：每个动作的示意图与键帽，下面是循环与间距。
 struct LayoutTab: View {
     let model: LayoutSettingsModel
+    @State private var gridWidth: CGFloat = 0
 
     var body: some View {
         VStack(spacing: cardGroupSpacing) {
@@ -19,14 +20,11 @@ struct LayoutTab: View {
                             .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("windows.keys")
                     }.padding(.horizontal, 14).frame(minHeight: 44)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 8) {
-                        ForEach(LayoutAction.allCases, id: \.self) { action in
-                            VStack(spacing: 6) {
-                                ZoneGlyph(action: action).foregroundStyle(.secondary)
-                                Text(action.title()).font(.system(size: 12)).lineLimit(1).fixedSize()
-                                if model.isKeysOn { ShortcutCap(action: action.id.rawValue) }
-                            }.padding(.vertical, 6)
-                        }
-                    }.padding(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
+                        ForEach(LayoutAction.allCases, id: \.self) { ActionCell(model: model, action: $0, gridWidth: gridWidth) }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+                    .coordinateSpace(.named(ActionCell.grid))
+                    .padding(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
                 }
             }
             CardGroup {
@@ -41,6 +39,53 @@ struct LayoutTab: View {
                 ForEach(LayoutSettingsModel.Spacing.allCases, id: \.self) { SpacingRow(model: model, spacing: $0) }
             }
         }
+    }
+}
+
+/// 网格里的一格：分区图、名称、键帽。录入框和没录成的原因比格子宽，用完就收：盖在旁边的键帽上面，不出卡片，也不把这一行撑开。
+/// 键没生效会一直留着，不能盖住旁边：键帽照原样，名称前加三角，原因在悬停提示和旁白里。
+private struct ActionCell: View {
+    static let grid = "windows.grid"
+    let model: LayoutSettingsModel, action: LayoutAction, gridWidth: CGFloat
+    @State private var cell = CGRect.zero
+    @State private var capWidth: CGFloat = 0
+    @Environment(\.revealAnchor) private var anchor
+    private var conflict: KeyConflict? { model.isKeysOn ? model.conflict(of: action) : nil }
+    private var isWide: Bool { model.isKeysOn && conflict == nil && capWidth > cell.width }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZoneGlyph(action: action).foregroundStyle(.secondary)
+            HStack(spacing: 3) {
+                if conflict != nil { Image(systemName: "exclamationmark.triangle").font(.system(size: 11, weight: .medium)).foregroundStyle(.warning).accessibilityHidden(true) }
+                Text(action.title()).font(.system(size: 12)).lineLimit(1).fixedSize()
+            }
+            if model.isKeysOn {
+                Color.clear.frame(height: 22).overlay {
+                    if let conflict {
+                        // 原因排在键的左边：照键帽的大小裁掉它，点击也只认这一块。
+                        KeyCap(conflict.combo.displayText).hidden()
+                            .overlay(alignment: .trailing) { ShortcutCap(action: action.id.rawValue).fixedSize() }
+                            .clipped().contentShape(.rect)
+                    } else {
+                        ShortcutCap(action: action.id.rawValue).fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { capWidth = $0 }
+                            .background { if isWide { Color.card.padding(.horizontal, -6) } }
+                            .offset(x: shift)
+                    }
+                }
+            }
+        }
+        .help(conflict.map { "快捷键没有生效：\($0.reason)。菜单和搜索照常可用。" } ?? "")
+        .padding(.vertical, 6).frame(maxWidth: .infinity).placed(action.id, anchor)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.grid)) } action: { cell = $0 }
+        .zIndex(isWide ? 1 : 0)
+    }
+    /// 靠边的格子往里挪，露出整个录入框。
+    private var shift: CGFloat {
+        guard isWide else { return 0 }
+        let start = min(max(cell.midX - capWidth / 2, 0), max(gridWidth - capWidth, 0))
+        return start + capWidth / 2 - cell.midX
     }
 }
 
@@ -66,7 +111,7 @@ private struct SpacingRow: View {
                     }.font(.system(size: 13).monospacedDigit()).frame(minWidth: 44)
                     step("plus", "增大", by: 1)
                 }
-                .background(Color(nsColor: .control), in: .rect(cornerRadius: 7))
+                .background(.control, in: .rect(cornerRadius: 7))
                 .overlay { if most != nil { RoundedRectangle(cornerRadius: 8).stroke(.failure, lineWidth: 2).padding(-1) } }
             }
         }
@@ -90,13 +135,5 @@ private struct SpacingRow: View {
             most = model.set(spacing, to: max(0, value + delta))
         } label: { Image(systemName: symbol).font(.system(size: 11)).frame(width: 26, height: 24).contentShape(.rect) }
             .buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(name + spacing.rawValue).accessibilityIdentifier("windows.\(spacing).\(symbol)")
-    }
-}
-
-private extension NSColor {
-    /// 与键帽同一种底色；`Look` 没有公开它。
-    static let control = NSColor(name: nil) {
-        let isDark = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        return isDark ? NSColor(srgbRed: 0x39 / 255, green: 0x39 / 255, blue: 0x3C / 255, alpha: 1) : NSColor(srgbRed: 0xEC / 255, green: 0xEC / 255, blue: 0xEA / 255, alpha: 1)
     }
 }

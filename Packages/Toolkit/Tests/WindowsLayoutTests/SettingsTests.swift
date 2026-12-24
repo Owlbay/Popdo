@@ -63,6 +63,29 @@ import ToolkitTestSupport
         desk.fakes.shortcuts.paused = []
         #expect(model.isKeysOn)
     }
+    /// 宿主那边默认不暂停；没定过、功能也没开时要照默认显示关，用户拨过就听他的。
+    @Test func 从没开过时快捷键显示关_拨过就算定了() async throws {
+        for (isOn, isRival) in [(true, false), (true, true), (false, false)] {
+            let desk = try await Desk(isReady: false), id: ComponentID = "windows.layout"
+            try await desk.bench.runtime.disable([id])
+            let model = model(desk)
+            #expect(!model.isKeysOn && desk.fakes.shortcuts.paused.isEmpty)
+            model.setKeysOn(true)
+            #expect(model.isKeysOn && desk.saved.didSetUpKeys)
+            if !isOn { model.setKeysOn(false) }
+            if isRival { desk.apps.running = ["com.knollsoft.Rectangle"]; desk.fakes.prompts.answer = { Answer(button: "open", choice: $0.choice?.selected) } }
+            #expect(await LayoutConsent.ask(desk.bench.settingsContext(for: id)))
+            try desk.bench.runtime.enable([id])
+            #expect(await eventually { model.isKeysOn == isOn } && desk.fakes.shortcuts.paused.isEmpty == isOn && desk.saved.snap == .off)
+        }
+    }
+    /// 「重置设置」清掉的是本组件的偏好，全局键照旧在用，不能显示成关。
+    @Test func 重置设置后_开着的照实显示() async throws {
+        let desk = try await Desk(isReady: false), model = model(desk)
+        model.setKeysOn(true)
+        LayoutSettings.update(in: desk.fakes.vault.preferences("windows.layout", version: 1)) { $0 = LayoutSettings() }
+        #expect(!desk.saved.didSetUpKeys && self.model(desk).isKeysOn && desk.fakes.shortcuts.paused.isEmpty)
+    }
 }
 
 @MainActor @Suite struct 设置页界面 {
@@ -82,6 +105,27 @@ import ToolkitTestSupport
         #expect(desk.fakes.shortcuts.paused.isEmpty)
         try #require(page.find("windows.preset")).press()
         #expect(desk.fakes.reveal.targets == [.keyPreset("windows.layout")])
+    }
+    /// 宿主的键帽把原因写在左边，会伸到前一格的键帽上：裁掉的那截不能还挡着点击。
+    @Test func 键没生效时_前一格的键帽仍点得到() async throws {
+        let desk = try await Desk(isReady: false), arrow = KeyCombo(0x7B, [.control, .option])
+        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts { _ in KeyConflict(combo: arrow, reason: "已被占用") } }
+        let view = LayoutSettingsView(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment).environment(\.shortcutCap) { id in
+            AnyView(HStack(spacing: 10) { Text("一段很长的没有生效的原因").fixedSize(); Key(id: id).frame(width: 54, height: 22) })
+        }
+        let page = Offscreen.host(view.frame(maxHeight: .infinity, alignment: .top), width: 588, height: 700)
+        func keys(_ view: NSView) -> [NSView] { (view.identifier?.rawValue.hasPrefix("windows.") == true ? [view] : []) + view.subviews.flatMap(keys) }
+        let found = keys(page.view)
+        #expect(found.count == LayoutAction.allCases.count)
+        for key in found {
+            let frame = key.convert(key.bounds, to: page.view.superview)
+            for x in [frame.minX + 4, frame.midX, frame.maxX - 4] { #expect(page.view.hitTest(CGPoint(x: x, y: frame.midY)) === key, "\(key.identifier!.rawValue) \(x - frame.minX)") }
+        }
+    }
+    private struct Key: NSViewRepresentable {
+        let id: String
+        func makeNSView(context: Context) -> NSView { let view = NSView(); view.identifier = .init(id); return view }
+        func updateNSView(_ view: NSView, context: Context) {}
     }
     @Test func 加减间距与循环开关() async throws {
         let desk = try await Desk(isReady: false), page = page(desk)

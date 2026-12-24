@@ -150,9 +150,9 @@ final class FakeWindows: WindowSystem {
     var main: Display { displays.displays.first { $0.uuid == "主屏" }! }
 
     /// - Parameter isReady: 假时不创建组件实例。
-    /// - Parameter handoff: 换掉真实的交接，看组件发出了什么。
+    /// - Parameter handoff: 夹在组件与真实路由之间，看组件发出了什么。
     init(without missing: Set<CapabilityID> = [], isReady: Bool = true, settings: LayoutSettings? = nil, handoff: FakeHandoff? = nil) async throws {
-        bench = Bench(plugin: "windows", Seated.self)
+        bench = Bench(plugin: "windows", LayoutComponent.self)
         try bench.runtime.enable(["windows.layout"])
         bench.addHostServices(without: missing)
         for window in [Self.drawing, Self.writing] {
@@ -161,16 +161,18 @@ final class FakeWindows: WindowSystem {
         apps.processes = [501: AppIdentity(bundleID: "test.writing", name: "写作"), 502: AppIdentity(bundleID: "test.drawing", name: "画板")]
         apps.switchTo(501)
         let environment = environment
-        bench.capabilities.register(.desk) { _ in environment }
+        bench.capabilities.register(.layoutEnvironment) { _ in environment }
         bench.capabilities.register(.captureProbe) { [weak self] _ in CaptureProbe { self?.isCapturing == true } }
-        if let handoff { bench.capabilities.register(.handoff) { _ in handoff } }
+        if let handoff { bench.capabilities.register(.handoff) { [router = bench.router] in handoff.route = router.handoff(for: $0); return handoff } }
         if let settings { try bench.fakes.vault.preferences("windows.layout", version: 1).save(settings) }
         if isReady { try await start() }
     }
     /// 造出实例，别的什么也不做。
-    func start() async throws(ActionError) { try await bench.run(Seated.wake) }
-    var isLive: Bool { bench.instance(Seated.self) != nil }
-    var component: LayoutComponent { bench.instance(Seated.self)!.component }
+    func start() async throws(ActionError) { _ = try bench.runtime.activate("windows.layout") }
+    var isLive: Bool { bench.instance(LayoutComponent.self) != nil }
+    var component: LayoutComponent { bench.instance(LayoutComponent.self)! }
+    /// 设置改动后、启动后由宿主发起的对齐。
+    func sync(_ entry: EntryID) async throws(ActionError) { try await bench.run(LayoutComponent.sync, from: entry) }
     var saved: LayoutSettings { .load(from: fakes.vault.preferences("windows.layout", version: 1)) }
     func frame(_ window: ScreenTarget.Window = writing) -> CGRect { windows[window].traits.frame }
 
@@ -181,42 +183,26 @@ final class FakeWindows: WindowSystem {
     func failure(_ action: LayoutAction, on window: ScreenTarget.Window? = writing) async -> ActionError? {
         do throws(ActionError) { try await run(action, on: window); return nil } catch { return error }
     }
-    /// 浮条交接的入口路由还不认（F07），直接叫组件。
+    /// 以组件自己的名义从它自己的界面发起，走真实路由。
     func call(_ action: LayoutAction, on window: ScreenTarget.Window = writing, from entry: EntryID) async throws(ActionError) {
-        _ = try await component.perform(Invocation(action: action.id, source: entry, target: .window(window)))
+        let owner = try bench.runtime.activate("windows.layout").1
+        try await bench.router.handoff(for: owner).perform(action.id, at: entry, input: .empty, version: nil, target: .window(window))
     }
 }
-/// 记下组件发出的动作，照 `answer` 回应。
+/// 记下组件发出的动作，再交给真实路由；给了 `answer` 就照它回应。
 @MainActor final class FakeHandoff: ActionHandoff {
-    let changes = ChangeSignal()
+    fileprivate(set) var route: (any ActionHandoff)!
+    var changes: ChangeSignal { route.changes }
     private(set) var calls: [(action: ActionID, entry: EntryID, target: ScreenTarget?)] = []
-    var answer: @MainActor () async throws(ActionError) -> Void = {}
+    var answer: (@MainActor () async throws(ActionError) -> Void)?
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] { [] }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
         calls.append((action, entry, target))
+        guard let answer else { return try await route.perform(action, at: entry, input: input, version: version, target: target) }
         try await answer()
         return .empty
     }
 }
-/// 窗口布局套一层外壳：实例一造出来就换上假环境，重新打开也一样，测试没有机会碰到真实窗口。
-final class Seated: Component {
-    static let wake: ActionID = "windows.wake"
-    nonisolated static let manifest: ComponentManifest = {
-        var manifest = LayoutComponent.manifest
-        manifest.actions.append(ActionDescriptor(id: "windows.wake", title: "造出实例"))
-        manifest.optional.insert(Capability.desk.id)
-        return manifest
-    }()
-    let component: LayoutComponent
-    init(context: ComponentContext) throws(ActionError) {
-        component = try LayoutComponent(context: context)
-        component.environment = try context.service(.desk)
-    }
-    func perform(_ call: Invocation) async throws(ActionError) -> Content { call.action == Self.wake ? .empty : try await component.perform(call) }
-    func availability(of action: ActionID) -> ActionError? { component.availability(of: action) }
-    func shutdown() async throws(ActionError) { try await component.shutdown() }
-}
-extension Capability where Service == LayoutEnvironment { static var desk: Self { Self("test.desk") } }
 func told(_ text: String) -> ActionError { .failed(.told, text) }
 extension Notice {
     /// 贴着哪里；跟指针时为 nil。

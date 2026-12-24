@@ -5,6 +5,7 @@ import SwiftUI
 /// 屏幕示意图：十个角和边各一个按钮，显示拖到那里放成什么，点开换一个。
 struct ZoneMap: View {
     let model: LayoutSettingsModel
+    @Environment(\.colorScheme) private var scheme
     private static let button = CGSize(width: 66, height: 46), inset: CGFloat = 8
 
     var body: some View {
@@ -14,8 +15,8 @@ struct ZoneMap: View {
             }
         }
         .frame(maxWidth: 520).frame(height: 262)
-        .background(Color(nsColor: .mapFill), in: .rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .mapLine)) }
+        .background(scheme == .dark ? Color.page : .control, in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.controlStrong) }
         .accessibilityElement(children: .contain).accessibilityLabel("屏幕的角和边")
     }
     private static func center(of zone: HotZone, in size: CGSize) -> CGPoint {
@@ -37,6 +38,7 @@ struct ZoneMap: View {
 
 private struct ZoneButton: View {
     let model: LayoutSettingsModel, zone: HotZone
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let current = model.settings.action(at: zone)
@@ -50,8 +52,8 @@ private struct ZoneButton: View {
         } label: {
             ZoneGlyph(action: current, size: CGSize(width: 42, height: 28)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .zoneFill), in: .rect(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .mapLine)) }
+                .background(scheme == .dark ? Color.control : .page, in: .rect(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.controlStrong) }
                 .contentShape(.rect(cornerRadius: 8))
                 // 名字要写在里面：示意图对旁白是隐藏的，里面什么都没有时整个按钮会从旁白里消失。
                 .accessibilityElement(children: .ignore).accessibilityLabel(ZoneMenu.name(of: zone, current))
@@ -94,15 +96,5 @@ private struct Bare: ButtonStyle {
         image?.isTemplate = true
         images[action] = image
         return image ?? NSImage()
-    }
-}
-
-private extension NSColor {
-    static let mapFill = pair(0xECECEA, 0x1F1F21), mapLine = pair(0xDCDCDA, 0x4A4A4E), zoneFill = pair(0xFFFFFF, 0x39393C)
-    private static func pair(_ light: Int, _ dark: Int) -> NSColor {
-        NSColor(name: nil) {
-            let hex = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
     }
 }

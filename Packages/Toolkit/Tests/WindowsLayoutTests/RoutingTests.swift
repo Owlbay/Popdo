@@ -83,7 +83,7 @@ import ToolkitTestSupport
         #expect(desk.component.availability(of: "windows.leftHalf") == nil)
         #expect(await desk.failure(.leftHalf) == .needsPermission(.accessibility))
         #expect(desk.bench.permissions.asked == [.accessibility] && desk.windows.state.withLock { $0.reads } == 0 && desk.windows.writes.isEmpty)
-        try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .settings))   // 开始听授权变化
+        try await desk.sync(.settings)   // 开始听授权变化
         desk.fakes.permissions.changes.send()
         #expect(await eventually { keys.state(of: "windows.leftHalf") == .suspended(.notAccepted) } && registrar.handlers.isEmpty)
         desk.bench.permissions.granted = [.accessibility]
@@ -118,10 +118,10 @@ import ToolkitTestSupport
         try await desk.run(.leftHalf)
         #expect(desk.apps.watcherCount == 0)
         LayoutSettings.update(in: desk.fakes.vault.preferences("windows.layout", version: 1)) { $0.exclude(.init(bundleID: "test.drawing", name: "画板")) }
-        try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .settings))
+        try await desk.sync(.settings)
         #expect(desk.apps.watcherCount == 1)
         LayoutSettings.update(in: desk.fakes.vault.preferences("windows.layout", version: 1)) { $0.excluded = [] }
-        try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .settings))
+        try await desk.sync(.settings)
         #expect(desk.apps.watcherCount == 0)
     }
     @Test func 提示上的排除_加进名单并立即生效() async throws {
@@ -136,7 +136,6 @@ import ToolkitTestSupport
     /// 「还原」「重试」发出的是对同一扇窗的还原，不看现在前台是谁。
     @Test func 提示上的还原与重试() async throws {
         let handoff = FakeHandoff(), desk = try await Desk(handoff: handoff)
-        handoff.answer = { [unowned desk] () async throws(ActionError) in try await desk.call(.restore, from: .windowPanel) }
         func press(_ button: String, count: Int) async {
             desk.apps.switchTo(502)
             #expect(desk.fakes.notices.press(button))
@@ -196,7 +195,7 @@ import ToolkitTestSupport
 @MainActor @Suite struct 开启前确认 {
     private func ask(_ desk: Desk) async -> (Bool, SettingsContext) {
         let context = desk.bench.settingsContext(for: "windows.layout")
-        return (await LayoutConsent.ask(context, apps: desk.apps), context)
+        return (await LayoutConsent.ask(context), context)
     }
     @Test func 没有同类工具_不问_首次不占快捷键() async throws {
         let desk = try await Desk(isReady: false), (isOn, context) = await ask(desk)
@@ -242,7 +241,7 @@ import ToolkitTestSupport
             #expect(desk.bench.permissions.asked == [.accessibility] && desk.saved.snap == .direct, note)
             try desk.bench.runtime.enable(["windows.layout"])
             try await desk.start()
-            _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .resume))
+            try await desk.sync(.resume)
             #expect(desk.component.snapState == (isGiven ? .listening : .waiting), note)
             // 问过仍没给的，再开也不追着问。
             #expect(await ask(desk).0 && desk.bench.permissions.asked == [.accessibility], note)

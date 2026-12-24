@@ -10,18 +10,14 @@ import ToolkitTestSupport
     private static let grip = CGPoint(x: 300, y: 110), left = CGRect(x: 0, y: 30, width: 720, height: 870)
     private static let edge = CGPoint(x: 0, y: 450), middle = CGPoint(x: 700, y: 450)
 
-    /// 吸附开着的桌子；交接记下发出的动作，再像路由那样叫组件执行。
+    /// 吸附开着的桌子；交接记下发出的动作，由真实路由执行。
     private func desk(_ mode: SnapMode = .direct, _ change: (inout LayoutSettings) -> Void = { _ in }) async throws -> (Desk, FakeHandoff) {
         var settings = LayoutSettings(); settings.set(mode); change(&settings)
         let handoff = FakeHandoff(), desk = try await Desk(settings: settings, handoff: handoff)
-        handoff.answer = { [weak desk, weak handoff] () async throws(ActionError) in
-            guard let desk, let handoff, let call = handoff.calls.last, case .window(let window) = call.target else { return }
-            _ = try await desk.component.perform(Invocation(action: call.action, source: call.entry, target: .window(window)))
-        }
         try await sync(desk)
         return (desk, handoff)
     }
-    private func sync(_ desk: Desk) async throws { _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .settings)) }
+    private func sync(_ desk: Desk) async throws { try await desk.sync(.settings) }
     /// 按着标题栏拖到一处，窗口跟着走。
     private func drag(_ desk: Desk, _ window: ScreenTarget.Window = Desk.writing, to points: CGPoint...) {
         desk.pointer.send(.pressed, at: Self.grip)

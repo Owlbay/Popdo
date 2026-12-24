@@ -16,10 +16,8 @@ enum KnownTools {
 /// 开启前的一问：有同类工具在运行时，让用户选只用哪些入口，两边才不会对同一个动作各响应一次。
 @MainActor public enum LayoutConsent {
     /// 返回假则不开。
-    public static func ask(_ context: SettingsContext) async -> Bool { await ask(context, apps: SystemApps()) }
-
-    static func ask(_ context: SettingsContext, apps: any AppDirectory) async -> Bool {
-        guard await agrees(context, apps: apps) else { return false }
+    public static func ask(_ context: SettingsContext) async -> Bool {
+        guard let apps = (try? context.service(.layoutEnvironment))?.apps, await agrees(context, apps: apps) else { return false }
         // 开起来就要吸附的，现在把权限问了（WIN-02）。没给也照开，菜单与快捷键不受影响。
         if LayoutSettings.load(from: context.preferences).snap != .off, context.permissions.neverAskedToMove { _ = try? await context.permissions.request(.accessibility) }
         return true
