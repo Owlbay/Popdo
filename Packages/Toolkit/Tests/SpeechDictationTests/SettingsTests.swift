@@ -1,3 +1,4 @@
+import AppKit
 import Contracts
 import Look
 import MicrophoneAccess
@@ -11,6 +12,16 @@ import ToolkitTestSupport
     private func model(_ desk: Desk) -> (DictationSettingsModel, SettingsContext) {
         let context = desk.bench.settingsContext(for: DictationComponent.manifest.id)
         return (DictationSettingsModel(context, engine: desk.engine), context)
+    }
+    /// 设置区里真的那个「识别」菜单。
+    private func menu(_ model: DictationSettingsModel, _ desk: Desk) throws -> NSPopUpButton {
+        let view = Offscreen.host(DictationSettingsView(model: model), width: 588)
+        func find(_ view: NSView) -> NSPopUpButton? { if let found = view as? ChoiceButton { found } else { view.subviews.lazy.compactMap(find).first } }
+        return try #require(find(view.view))
+    }
+    private func choose(_ menu: NSPopUpButton, _ title: String) throws {
+        menu.select(try #require(menu.menu?.items.first { $0.title == title }))
+        menu.sendAction(menu.action, to: menu.target)
     }
     private func pick(_ choices: [MenuChoice], _ title: String) throws { try #require(choices.first { $0.title == title }).run() }
 
@@ -41,13 +52,27 @@ import ToolkitTestSupport
     @Test("识别：系统、各服务、服务设置；用外接时语言全部列出、不问系统识别器") func recognition() async throws {
         let outside = FakeTranscription(), desk = try await Desk(transcription: outside), (model, context) = model(desk)
         defer { context.close() }
-        #expect(model.recognition == "whisper.cpp" && model.recognitions.map(\.title) == ["系统", "whisper.cpp", "云端转写", "-", "服务设置…"])
-        #expect(model.recognitions.map(\.detail) == ["不联网", "127.0.0.1:8080", "asr.example.invalid", nil, nil])
+        outside.services.append(TranscriptionService(id: "old", title: "旧接口", detail: "old.example.invalid", problem: "密钥无效"))
+        outside.changes.send()
+        #expect(model.recognition == .service("local") && model.recognitions == [
+            ChoiceItem(.system, "系统", note: "不联网"), ChoiceItem(.service("local"), "whisper.cpp", note: "127.0.0.1:8080"),
+            ChoiceItem(.service("cloud"), "云端转写", note: "asr.example.invalid"), ChoiceItem(.service("old"), "旧接口", note: "密钥无效", isEnabled: false)])
+        let menu = try menu(model, desk)
+        #expect(menu.frame.width < 200)   // 贴着字靠右，不撑满一行
+        #expect(menu.titleOfSelectedItem == "whisper.cpp" && menu.menu?.items.first { $0.title == "旧接口" }?.isEnabled == false)
+        #expect(menu.menu?.items.first { $0.title == "旧接口" }?.badge?.stringValue == "密钥无效")
         #expect(model.languages.count == 5 && desk.engine.asked.isEmpty)
-        try pick(model.recognitions, "系统")
-        #expect(outside.choice == .system && model.recognition == "系统")
-        try pick(model.recognitions, "服务设置…")
+        try choose(menu, "系统")
+        #expect(outside.choice == .system && model.recognition == .system)
+        try choose(menu, "服务设置…")
         #expect(desk.bench.fakes.reveal.targets == [.services(purpose: "transcribe")])
+    }
+    @Test("按键方式：交给宿主的控件，动作是听写自己的，两段的字照画板") func trigger() {
+        var asked: [TriggerPicker] = []
+        let view = Offscreen.host(DictationTriggerRow().environment(\.triggerPicker) { asked.append($0); return AnyView(Text("控件")) }, width: 588)
+        let texts = view.elements.compactMap { $0.value as? String ?? $0.label }
+        #expect(texts.contains("按键方式") && texts.contains("控件"))
+        #expect(asked.last?.action == "speech.dictation.start" && asked.last?.hold == "按住说话" && asked.last?.press == "点按开始和停止")
     }
     @Test("插入：打开那一下问一次辅助功能，没给就写在行里，不再弹") func insertion() async throws {
         let desk = try await Desk(insertion: FakeInsertion()), (model, context) = model(desk)
@@ -82,13 +107,13 @@ import ToolkitTestSupport
         #expect(context.liveInstance() == nil)
         context.close()
     }
-    @Test("菜单打开时才填；第二行、对勾、分隔线都在") func menu() {
+    @Test("菜单打开时才填，选中的打勾") func menu() {
         var asked = 0
         let made = MenuButton.Coordinator()
-        made.choices = { asked += 1; return [MenuChoice(title: "系统", detail: "不联网", isOn: true) {}, .line, MenuChoice(title: "服务设置…") {}] }
+        made.choices = { asked += 1; return [MenuChoice(title: "跟随系统", isOn: true) {}, MenuChoice(title: "英语") {}] }
         let menu = NSMenu()
         #expect(asked == 0)
         made.menuNeedsUpdate(menu)
-        #expect(asked == 1 && menu.items.map(\.title) == ["系统", "", "服务设置…"] && menu.items[0].subtitle == "不联网" && menu.items[0].state == .on && menu.items[1].isSeparatorItem)
+        #expect(asked == 1 && menu.items.map(\.title) == ["跟随系统", "英语"] && menu.items.map(\.state) == [.on, .off])
     }
 }

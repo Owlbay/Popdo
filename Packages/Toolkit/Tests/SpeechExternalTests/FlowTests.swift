@@ -188,7 +188,7 @@ import ToolkitTestSupport
             }
             // 新的模型、新的地址都没测过，重新发送也不许发，录音仍留着。
             desk.send(.act)
-            #expect(await eventually { desk.tip == .failed(title: "云端转写", detail: "要先测试", canResend: true) && desk.isIdle })
+            #expect(await eventually { desk.tip == .blocked(service: "云端转写", reason: "要先测试") && desk.isIdle })
             #expect(desk.asked.count == 1 && desk.requests.count == 1 && desk.held == ["听写录音"])
         }
     }

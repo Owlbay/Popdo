@@ -27,16 +27,17 @@ import ToolkitTestSupport
     var send: (PanelCommand) -> Void = { _ in }
     func show(_ state: PanelState) {}
     func bringForward() {}
+    func keyReleased() async -> Bool { true }
 }
-/// 结果面板的交接：发起听写自己的动作时照菜单进来，别的记下收到什么。
+/// 结果面板的交接：发起听写自己的动作走正式的交接，别的记下收到什么。
 @MainActor final class FakeHandoff: ActionHandoff {
     unowned let router: CommandRouter
     var changes: ChangeSignal { router.changes }
-    var sent: [Content] = []
+    var sent: [Content] = [], real: (any ActionHandoff)?
     init(_ router: CommandRouter) { self.router = router }
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] { [ActionDescriptor(id: "translate.text", title: "翻译", accepts: [.text], entries: [.resultPanel])] }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
-        if action == DictationComponent.start { return try await router.start(Invocation(action: action, source: .menu)).value.get() }
+        if action == DictationComponent.start { return try await real!.perform(action, at: entry, input: input, version: version, target: target) }
         sent.append(input)
         return .empty
     }
@@ -57,7 +58,7 @@ import ToolkitTestSupport
         providers = bench.addProviders(.whisperTranscription, .modelTranscription, transport: transport, reviewer: reviewer)
         bench.addMicrophone(); bench.addHostServices()
         let handoff = handoff, capabilities = bench.capabilities, providers = providers
-        bench.capabilities.register(.handoff) { _ in handoff }
+        bench.capabilities.register(.handoff) { [router = bench.router] in handoff.real = router.handoff(for: $0); return handoff }
         bench.capabilities.register(.clipTranscription) { [unowned capabilities] in
             ExternalTranscription(context: capabilities.context(for: $0, manifest: ExternalTranscription.manifest), providers: providers)
         }

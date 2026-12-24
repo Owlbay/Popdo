@@ -51,8 +51,7 @@ import SpeechCommon
     private let call: Invocation, tools: DictationTools, environment: DictationEnvironment, key: String?
     private let show: (PanelState.Strip) -> Void
     private let signals: AsyncStream<Signal>, signal: AsyncStream<Signal>.Continuation
-    /// 快捷键没说是按住还是点按时当按住：默认就是按住说话。
-    private var isHold: Bool { (call.trigger ?? (call.source == .hotkey ? .hold : .press)) == .hold }
+    private var isHold: Bool { call.trigger == .hold }
     /// 收场后结束，给 `shutdown()` 等。
     let ended: AsyncStream<Never>, end: AsyncStream<Never>.Continuation
 
@@ -113,7 +112,8 @@ import SpeechCommon
         if settings.insertsIntoOtherApps, let insertion = tools.insertion { aim = Task { await insertion.capture() } }
 
         let isSystem = tools.transcription.map { $0.choice == .system } ?? true
-        if !isSystem, chosenService == nil { throw .outcome(.notice(.noService)) }
+        // 首选的服务用不了，要在开口之前说，不能等录完。
+        if !isSystem, let tip = chosen.problem { throw .outcome(.notice(tip)) }
         try await allow(.microphone)
         if isSystem { try await allow(.speechRecognition) }
         if wantsStop { throw .outcome(hasAsked && isHold ? .notice(.pressAgain(key)) : .quiet) }
@@ -177,15 +177,17 @@ import SpeechCommon
             if shouldStop { break }
         } }
         try checkAlive()
-        // 先换成「正在转写」再停：停设备要等一会儿，这期间不该还显示正在听。
-        if began != nil { show(.transcribing(draft: draft)) }
+        // 先换成「正在转写」再停：停设备要等一会儿，这期间不该还显示正在听，菜单也不该还给「停止」。
+        if let began {
+            show(.transcribing(draft: draft))
+            call.report(SessionStatus("正在转写", clock: SessionClock(elapsed: ContinuousClock.now - began), isFinishing: true))
+        }
         await stopListening()
-        guard let began else {
+        guard began != nil else {
             if settled != nil, !wantsStop, interruption == nil { throw .outcome(.notice(.noSound)) }   // 识别器一开始就出错
             // 松手早于第一块样本是误触；设备当场就断了则要交代。
             throw .outcome(interruption == .disconnected ? .notice(.noMicrophone) : interruption == .revoked ? .notice(.denied(.microphone)) : .quiet)
         }
-        call.report(SessionStatus("正在转写", clock: SessionClock(elapsed: ContinuousClock.now - began)))
         try checkAlive()
     }
     private var shouldStop: Bool { wantsStop || interruption != nil || settled != nil }
@@ -238,7 +240,8 @@ import SpeechCommon
     // MARK: 等文字
 
     /// 等系统识别的最终结果。草稿不交付：等不到就说没有转写出来。
-    private func settle() async throws(Halt) -> Outcome {
+    /// - Parameter recording: 正在识别的是一段录好的；没转写出来时留着它。
+    private func settle(_ recording: Recording? = nil) async throws(Halt) -> Outcome {
         let wait = tools.owner.ledger.hold(label: "听写转写", for: tools.owner)
         defer { wait.release() }
         speech?.finish()
@@ -257,8 +260,9 @@ import SpeechCommon
         }
         try checkAlive()
         if case .final(let text) = settled { return try await review(text) }
-        if draft.isEmpty { return silent }
-        return .notice(.noResult)
+        // 录好的那段已经量过音量，没有结果不等于没有声音。
+        if let recording { return unsent(recording) }
+        return draft.isEmpty ? silent : .notice(.noResult)
     }
     /// 没有文字。收音被打断的不多说；用户自己点了重新发送的，总要有个交代。
     private var silent: Outcome { interruption == nil || isResending ? .notice(.noSound) : .quiet }
@@ -272,16 +276,23 @@ import SpeechCommon
 
     // MARK: 外接
 
-    private var chosenService: (any ClipTranscription)? {
-        guard let transcription = tools.transcription, case .service(let id) = transcription.choice, transcription.services.contains(where: { $0.id == id })
-        else { return nil }
-        return transcription
+    /// 首选的外接服务；用不了时给出该提示什么。
+    private var chosen: (transcription: (any ClipTranscription)?, problem: Tip?) {
+        guard let transcription = tools.transcription, case .service(let id) = transcription.choice, let service = transcription.services.first(where: { $0.id == id })
+        else { return (nil, .noService) }
+        return (transcription, service.problem.map { .blocked(service: service.title, reason: $0) })
     }
+    /// 没转写出来，录音还在。
+    private func unsent(_ recording: Recording) -> Outcome { .notice(.unanswered, recording) }
+    /// 重新发送没有收音这一段，真的发出去才算开始，随即就是收尾。
+    private func reportResending() { if isResending { call.report(SessionStatus("正在转写", isFinishing: true)) } }
     /// 确认、发送、等结果。期间换了识别方式就作废这一次，照新的重新走；旧结果不会再显示（XFR-05）。
     private func send(_ recording: Recording, language: String) async throws(Halt) -> Outcome {
         while true {
             if tools.transcription.map({ $0.choice == .system }) ?? true { return try await recognize(recording) }
-            guard let transcription = chosenService else { return .notice(.noService, recording) }
+            let (found, problem) = chosen
+            if let problem { return .notice(problem, recording) }
+            guard let transcription = found else { return .notice(.noService, recording) }
             let choice = transcription.choice
             let wait = tools.owner.ledger.hold(label: "听写转写", for: tools.owner)
             defer { wait.release() }
@@ -289,10 +300,12 @@ import SpeechCommon
             let watch = transcription.changes.observe { [signal] in if transcription.choice != choice { signal.yield(.choiceChanged) } }
             defer { watch.cancel() }
             var isCurrent = true
-            let work = Task { [signal, show] in
+            let work = Task { [signal, show, reportResending] in
                 let result: Result<TranscriptionOutcome, ActionError>
                 do throws(ActionError) {
-                    result = .success(try await transcription.transcribe(recording.clip, language: language) { if isCurrent { show(.transcribing(draft: "")) } })
+                    result = .success(try await transcription.transcribe(recording.clip, language: language) {
+                        if isCurrent { show(.transcribing(draft: "")); reportResending() }
+                    })
                 } catch { result = .failure(error) }
                 if isCurrent { signal.yield(.reply(result)) }
             }
@@ -316,16 +329,25 @@ import SpeechCommon
             case .success(.failed(let title, let detail, let canResend)):
                 return .notice(.failed(title: title, detail: detail, canResend: canResend), canResend ? recording : nil)
             case .failure(.cancelled): throw .failed(.cancelled)
-            case .failure: return .notice(.failed(title: Tip.noResult.text, detail: nil, canResend: false))
+            case .failure: return unsent(recording)
             }
         }
     }
-    /// 录完之后才改回系统识别：把这一段交给系统，不必重录。
+    /// 录完之后才改回系统识别：把这一段交给系统，不必重录。没有授权、不支持这种语言时录音留着，处理完还能再来。
     private func recognize(_ recording: Recording) async throws(Halt) -> Outcome {
+        do throws(Halt) {
+            try await allow(.speechRecognition)
+            try openSpeech(DictationSettings.load(tools.preferences))
+        } catch {
+            switch error {
+            case .outcome(.notice(let tip, _)): return .notice(tip, recording)
+            case .failed(.cancelled), .outcome: throw error
+            case .failed: return unsent(recording)
+            }
+        }
         show(.transcribing(draft: ""))
-        try await allow(.speechRecognition)
-        try openSpeech(DictationSettings.load(tools.preferences))
+        reportResending()
         speech?.append(recording.clip.samples)
-        return try await settle()
+        return try await settle(recording)
     }
 }

@@ -29,7 +29,7 @@ struct PanelState: Equatable {
         var target: String?
         var hasCopyFailed = false
         var canTranslate = false, canRedo = false
-        /// 正在复制或插入，按钮不可点。
+        /// 已经收下，正在复制或插入：按钮不可点，字也不能改。
         var isBusy = false
         /// 插入时让开，免得挡着或抢走键盘。
         var isHidden = false
@@ -61,4 +61,6 @@ enum PanelCommand: Equatable {
     func show(_ state: PanelState)
     /// 带到前面，结果面板同时拿到键盘。
     func bringForward()
+    /// 按下交付的那个键抬起以后返回真，没有键按着就立即返回。等的时候键盘给了别处或面板关了，返回假。
+    func keyReleased() async -> Bool
 }

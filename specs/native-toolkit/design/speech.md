@@ -166,11 +166,13 @@ public struct InsertionTicket: Sendable, Hashable { public let id: UUID; public 
     func discard(_ ticket: InsertionTicket)
 }
 
-public enum RecognitionChoice: Sendable, Equatable { case system, service(String) }
+public enum RecognitionChoice: Sendable, Hashable { case system, service(String) }
 public struct TranscriptionService: Sendable, Identifiable, Equatable {
     public let id: String, title: String
-    /// 菜单第二行，如「127.0.0.1:8080」。
+    /// 主机，如「127.0.0.1:8080」。
     public let detail: String
+    /// 现在不能用的原因，如「要先测试」；能用为 nil。
+    public let problem: String?
 }
 public enum TranscriptionOutcome: Sendable, Equatable {
     case text(String)
@@ -188,8 +190,13 @@ public enum TranscriptionOutcome: Sendable, Equatable {
     /// 就是「服务」页里转写的首选，两处是同一份。
     var choice: RecognitionChoice { get set }
     /// 预览确认 → 只发一次 → 文字。用户取消预览抛 `.cancelled`。
-    func transcribe(_ clip: AudioClip, language: String) async throws(ActionError) -> TranscriptionOutcome
+    /// `onSend` 在用户确认之后、发出之前通知一次：听写据此才显示「正在转写」。
+    func transcribe(_ clip: AudioClip, language: String, onSend: @escaping @MainActor () -> Void) async throws(ActionError) -> TranscriptionOutcome
 }
+
+/// 先后得到的两段话怎么接：外接转写的分段、接着上一段再录的，用同一条规则。
+/// 挨着汉字、假名、全角标点直接相连，别的文字（含韩文）之间空一格。
+public enum SpokenText { public static func join(_ old: String, _ new: String) -> String }
 
 extension Capability where Service == any TextInsertion { public static var textInsertion: Self { Self("speech.insertion") } }
 extension Capability where Service == any ClipTranscription { public static var clipTranscription: Self { Self("speech.transcription") } }
@@ -212,7 +219,7 @@ T11、T13、T14 由别的团队设计，这里只写听写用到的最小面。�
 | 来自 | 听写要的 | 用在哪 |
 |---|---|---|
 | T11 | `acquire` 同步完成、不弹窗、不开设备；被占时抛 `.busy(占用组件, 占用会话)`；返回的占用可重复 `release()`，记在账本上 | 准备阶段第一步 |
-| T11 | 当前选的输入设备（`nil` 即跟随系统）；设置里「麦克风」那一行与设备列表 | 开始采集；设置页 |
+| T11 | 输入设备的列表与变化；选了哪个由听写自己记（第 4 节） | 设置页的「麦克风」 |
 | T11 | 「回到占用者界面」的办法（见第 12 节第 9 项） | 「回到录屏」 |
 | T13 | 一次调用完成「预览确认 → 发一次 → 回结果」；预览能放一段可试听的录音；确认框能多一个按钮「重录」；失败给标题、补充句、能否重试，超时按是否收费分两句；30 秒超时 | T33 |
 | T14 | 用途为转写的服务列表；转写首选（含「系统」）可读可写；类型里有 whisper.cpp（只填地址）与云端转写；「只用系统自带」开着时外接一律不可用 | T33；设置页的「识别」 |
@@ -225,19 +232,20 @@ T11、T13、T14 由别的团队设计，这里只写听写用到的最小面。�
 struct DictationSettings: Codable, Equatable {
     /// BCP-47，如 "zh-CN"。nil：按系统语言顺序取第一个能本机识别的。
     var language: String? = nil
+    /// nil：跟随系统。连名字一起记，拔掉以后设置页还叫得出它。
+    var microphone: Microphone? = nil   // { id, name }
     var insertsIntoOtherApps = false
 }
 ```
 
 读不出来用默认值继续（`PreferenceVault` 会留底）。每次开始听写时现读，不缓存（理由：设置页改完不用通知活着的实例）。
 
-不在这里存的三样，各只有一个出处：
+不在这里存的两样，各只有一个出处：
 
 | 设置 | 存在哪 | 理由 |
 |---|---|---|
 | 快捷键、按住还是点按 | `HotkeyBinding`（宿主） | 所有入口共用一份绑定，规格不许插件另存 |
 | 识别方式 | T14 的转写首选，经 `ClipTranscription.choice` 读写 | 「服务」页与本页是同一个值 |
-| 麦克风 | T11 | 听写与有麦录屏用同一个选择 |
 
 **落盘**：没有。不用 `DataVault`。
 
@@ -254,11 +262,12 @@ struct DictationSettings: Codable, Equatable {
 ```mermaid
 stateDiagram-v2
     [*] --> 准备
-    准备 --> 提示: 占用、缺权限、语言不支持、没有麦克风、没有服务
+    准备 --> 提示: 占用、缺权限、语言不支持、没有麦克风、没有服务、服务用不了
     准备 --> 收音: 第一块样本到达，首次 report
     准备 --> [*]: 取消，或松手时还没有样本
     收音 --> 转写: 松手、再按、停止、满 45 秒
     收音 --> 转写: 锁屏、休眠、设备断开、权限被关（记下原因）
+    收音 --> 提示: 同上，用的是外接方式（不自动发，按钮「发送…」）
     收音 --> [*]: 取消（清空）
     转写 --> 待发送: 外接方式且有声音
     待发送 --> 转写: 确认发送
@@ -268,9 +277,11 @@ stateDiagram-v2
     转写 --> 提示: 没听到声音、没收到结果
     转写 --> [*]: 取消（丢弃迟到结果）
     提示 --> 准备: 重录
-    提示 --> 待发送: 重新发送…
+    提示 --> 待发送: 重新发送…、发送…
+    提示 --> 转写: 重新发送…，识别方式已改回系统
     提示 --> [*]: 关闭
-    校对 --> 准备: 重录，或再次触发听写
+    校对 --> 准备: 重录（丢掉这段）
+    校对 --> 准备: 再次触发听写（接着录，这段留着）
     校对 --> [*]: 复制成功、插入已核实、放弃
 ```
 
@@ -280,7 +291,7 @@ stateDiagram-v2
 
 1. `acquire` 麦克风。被占 → 提示「录屏正在用麦克风」。
 2. 开着「插入到其他应用」且领得到插入能力：`capture()` 记目标，与后面几步同时进行（理由：目标要在用户动手之前记下，又不能拖慢开始）。
-3. 读识别方式。选了服务但服务不在 → 提示「还没有转写服务」。
+3. 读识别方式。选了服务但服务不在 → 提示「还没有转写服务」；在但没测过或密钥无效 → 提示服务名加原因。都在收音之前说，不等录完。
 4. 麦克风权限；系统识别再加语音识别权限。没问过就请求，问过没给直接提示，不再弹窗。
 5. 系统识别：查这个语言有没有识别器、支不支持本机识别、此刻可不可用。
 6. 开始采集。没有输入设备 → 提示「没有可用的麦克风」。
@@ -293,7 +304,7 @@ stateDiagram-v2
 ### 停止与转写
 
 - 停止的四个来源走同一个函数，只生效一次：`control(.finish)`（松手、再按、菜单）、浮条上的「停止」、满 45 秒、中断。
-- 顺序固定：停采集 → 放麦克风 → 才开始等文字。
+- 顺序固定：报 `isFinishing` 并换成「正在转写」 → 停采集 → 放麦克风 → 才开始等文字（理由：停设备要等一会儿，这期间菜单不该还给「停止听写」）。
 - 计时来自注入的每秒一跳的序列：第 1 跳起浮条显示时长（会话状态只在开始时带 `SessionStatus.clock` 报一次，不每秒 `report`），第 40 跳起显示「还剩 5 秒」到「还剩 1 秒」，第 45 跳停止。
 - 系统识别的结果只有三种去处：
 
@@ -303,7 +314,7 @@ stateDiagram-v2
 | 最终结果是空的，或出错且从没出过草稿 | 提示「没听到声音」 |
 | 出错，或停止后 5 秒没等到最终结果，但出过草稿 | 提示「没有转写出来」，草稿不交付（MIC-02） |
 
-- 中断（锁屏、休眠、设备断开、权限被关）照常等最终结果。有字就进校对，面板带一句原因，只能复制；没字就直接结束。
+- 中断（锁屏、休眠、设备断开、权限被关）：系统识别照常等最终结果，有字就进校对，面板带一句原因，只能复制；没字就直接结束。外接方式不自动发，提示原因加「发送…」，录音留着。
 
 ### 外接转写（T33 接上后）
 
@@ -314,13 +325,14 @@ sequenceDiagram
     participant G as 外接出口 (T13)
     Note over D: 收音中：样本只进内存片段，没有任何请求
     D->>D: 停止，放麦克风。peak 低于阈值 → 「没听到声音」，不往下走
-    D->>X: transcribe(clip, language)
+    D->>X: transcribe(clip, language, onSend)
     X->>G: 请求草稿 + 预览（试听、地址、模型、语言、大小、费用）
     alt 取消
         G-->>D: .cancelled，片段释放
     else 重录
         G-->>D: .rerecord，片段释放，重新开始
     else 发送
+        X-->>D: onSend：浮条显示「正在转写」，报 isFinishing
         G->>G: 只发一次
         G-->>X: 响应
         X-->>D: .text → 校对，片段释放
@@ -332,6 +344,8 @@ sequenceDiagram
 - 浮条在确认期间收起，确认框是 T13 的；发送后浮条显示「正在转写」加取消。
 - 识别方式在确认或发送期间变了（`changes` 触发且 `choice` 与开始时不同）：取消这次调用，用新的选择重新走确认。旧响应由 T13 丢弃。
 - 仅用外接时第 4、5 步不碰语音识别权限与 `SFSpeechRecognizer`。
+- 留着的录音只在用户关掉提示、点「重录」、另起一次并开始收音、转写成功、关闭功能时释放。「重新发送…」没能发起（别的操作占着、路由拒绝）时，提示与录音原样放回；正有一次在进行，就等它收场再放回。
+- 重新发送时识别方式已改回系统：把这段录音交给系统识别，不必重录。没有语音识别权限、不支持这种语言、没转写出来，都照样提示并留着录音；从「去允许」「更换…」回来，提示变成「没有转写出来」加「重新发送…」。
 
 ### 插入（T32）
 
@@ -339,7 +353,9 @@ sequenceDiagram
 flowchart TD
     A["点「插入到「文本编辑」」或按回车"] --> B{"复核 check"}
     B -->|有原因| N["只留「复制」，写出原因"]
-    B -->|通过| H["收起结果面板"]
+    B -->|通过| K{"回车已抬起?"}
+    K -->|抬起了，或不是按回车| H["收起结果面板"]
+    K -->|没等到：键盘给了别处、面板关了| B
     H --> W{"控件能直接改选中文字?"}
     W -->|能| X["设 AXSelectedText，一次"]
     W -->|不能，且有事件投递权限| Y["向目标进程发带 Unicode 的按键，一次"]
@@ -349,6 +365,8 @@ flowchart TD
     V -->|是| OK["结束"]
     V -->|否或读不到| U["再显示面板，写「可能已插入，先看看「文本编辑」」，只留「复制」"]
 ```
+
+**等回车抬起**：按下回车就算收下，按钮变灰、字不能改，不接受第二次交付；抬起以后才收起面板并写入（理由：面板一收，还按着的回车连发就落到目标应用里了）。没等到抬起就不写，回到复核。「复制」同样等抬起再收面板。用 Esc（或焦点在 × 上按空格）放弃时，文字和目标当场丢掉、面板当场看不见，但键盘留到抬起才交还，连发的都吞掉。按着 ⌘ 时的抬起系统不派给窗口，所以每次收到按键、每次要等之前都再查一遍键盘的实际状态。⌘⏎ 不交付。
 
 **记目标**（`capture`）：前台应用的进程号与包名、该应用的焦点窗口、焦点控件、选区范围、字符数、能否设置选中文字。读辅助功能在后台线程做，每个应用的消息超时设 0.25 秒（理由：对方卡死时默认要等 6 秒）。
 
@@ -421,11 +439,14 @@ flowchart TD
 | 没有识别器或不支持本机识别 | 系统识别不了这种语言 | 更换…：打开设置里「语言」那一行 |
 | 识别器此刻不可用 | 系统识别现在用不了 ※ | 更换… |
 | 有草稿但没等到最终结果 | 没有转写出来 ※ | 重录 |
+| 录好的一段没转写出来，录音还在 | 没有转写出来 ※ | 重新发送… |
+| 外接：收音中断，还没发 | 中断的原因，如「锁屏后停止录音，后面的没录上」 | 发送… ※ |
+| 外接：首选的服务现在用不了 | 服务名，第二行是原因，如「要先测试」 ※ | 服务设置…：打开「服务」页里转写那一组 |
 | 外接：没收到完整结果 | T13 给的两行，如「没收到完整结果」「服务可能已处理过」 | 重新发送… |
-| 外接：没有服务 | 还没有转写服务 | 添加服务… |
+| 外接：没有服务 | 还没有转写服务 | 添加服务…：同上 |
 | 授权时已经松手 | 重新按住 ⌃⌘M 说话 | 无，4 秒后自己收起 |
 
-带 ※ 的两句画板里没有，是本设计补的，交界面负责人过目后可改。有按钮的提示留到用户关闭或下次开始。
+带 ※ 的画板里没有，是本设计补的，交界面负责人过目后可改。有按钮的提示留到用户关闭或下次开始。
 
 **结果面板**：左「翻译」「重录」，右是交付按钮，右上 ×「放弃」。
 
@@ -449,7 +470,7 @@ flowchart TD
 - 中断的原因优先于插入的原因：中断后本来就不能插入（MIC-03）。
 - 「复制」只写文字框里现在的字，成功即关面板；失败留着。文字为空时主按钮不可用。
 - 「翻译」在交接能力里找得到翻译动作时才出现（见第 12 节第 5 项），点了把现在的文字交过去，`version` 传 nil（理由：交出去的是一份独立的字，关掉听写面板不该让译文作废）。交接失败把对方的文案写在警告条里，认不出的写「现在翻译不了」※。
-- 「重录」与校对时再次触发听写是一回事：丢掉这段文字，从「准备」重来（见第 12 节第 4 项）。理由：再按一次快捷键就是想重说，拦下来只能弹一个提示窗。
+- 「重录」丢掉这段文字，从「准备」重来（见第 12 节第 4 项）。校对时再次触发听写是接着录：面板留着，浮条放在它上方，新的一段按 `SpokenText` 接在后面；没录成、取消或没听到声音，上一段不变。理由：再按一次快捷键多半是还有话要说，已经改过的字不能不声不响地丢。
 - 旁白：收音圆点念「正在收音」，草稿用礼貌的实时播报，状态变化发一次通告。文案里不用界面规格换掉的旧词（`WordingTests` 会查）。
 
 ## 8. 设置页与菜单行
@@ -459,10 +480,10 @@ flowchart TD
 | 组 | 行 | 控件 | 出现条件 | 读写 |
 |---|---|---|---|---|
 | 一 | 快捷键 | 键帽 | 总在 | 宿主的绑定 |
-| 一 | 按键方式 | 两段：按住说话 / 点按开始和停止。控件是 `Look.TriggerPicker(action: "speech.dictation.start")`，与上一行的键帽同一个宿主提供者 | 总在；没绑键时不可点，停在「按住说话」 | 绑定的 `hold`（宿主的快捷键偏好，本组件不另存） |
-| 二 | 识别 | 菜单：系统（不联网）、各服务（第二行是地址）、分隔线、服务设置… | 领得到外接转写时 | `ClipTranscription.choice` |
+| 一 | 按键方式 | 登记为快捷键那张卡里排在后面的一块（`.afterActions`）。两段：按住说话 / 点按开始和停止。控件是 `Look.TriggerPicker(action: "speech.dictation.start")`，与上一行的键帽同一个宿主提供者 | 总在；没绑键时不可点，停在「按住说话」 | 绑定的 `hold`（宿主的快捷键偏好，本组件不另存） |
+| 二 | 识别 | `Look.ChoiceMenu`：系统（不联网）、各服务（右侧小字是主机；没测过或密钥无效的灰掉，小字换成原因）、分隔线、服务设置… | 领得到外接转写时 | `ClipTranscription.choice` |
 | 二 | 语言 | 菜单：此刻能本机识别的语言，用系统给的语言名；已选的即使不支持也列出 | 总在 | `language` |
-| 二 | 麦克风 | 菜单：跟随系统、各输入设备 | 总在 | T11 |
+| 二 | 麦克风 | 菜单：跟随系统、各输入设备 | 总在 | `microphone` |
 | 三 | 插入到其他应用 | 开关；开着而没有辅助功能权限时，开关左边写「缺「辅助功能」权限」加「去允许」 | 领得到插入时 | `insertsIntoOtherApps` |
 
 - 语言菜单打开时才查一遍能力，不在打开设置页时查（理由：要给每个语言建一个识别器）。画板上的「中文（普通话）」是示意。
@@ -593,7 +614,7 @@ T11、T13、T14 的期望见第 3 节末尾的表。
 
 - 状态机里外接与插入的分支在本卡就写好，对 `SpeechCommon` 的协议用替身测（理由：T32、T33 因此不碰听写的源码，可以并行，也可以各自删掉）。
 - `AppleSpeechEngine`：`taskHint = .dictation`，`shouldReportPartialResults = true`，`addsPunctuation = true`，`requiresOnDeviceRecognition = true`。样本包成 16 kHz 单声道 16 位的 `AVAudioPCMBuffer` 追加。
-- `SystemAudioCapture`：`AVCaptureSession` 加 `AVCaptureAudioDataOutput`，`audioSettings` 指定 16 kHz 单声道 16 位线性 PCM；设备按 T11 给的标识取，`nil` 用系统默认（理由：比 `AVAudioEngine` 换设备干净，断开有现成通知，一种格式两种识别方式都能用）。`stop()` 返回后不再有回调。
+- `SystemAudioCapture`：`AVCaptureSession` 加 `AVCaptureAudioDataOutput`，`audioSettings` 指定 16 kHz 单声道 16 位线性 PCM；设备按偏好里记的标识取，`nil` 用系统默认（理由：比 `AVAudioEngine` 换设备干净，断开有现成通知，一种格式两种识别方式都能用）。`stop()` 返回后不再有回调。
 - `SystemPermissions`（由框架卡 F08 实现，这里是对它的要求）：语音识别的查询用 `authorizationStatus() == .authorized`，受限按没给处理；第一次请求走系统弹窗，问过之后才改为打开系统设置（现在的分支写的是一律打开系统设置，要改）。
 - 用途说明：「在这台电脑上把你说的话转成文字，不会上传。」
 - 麦克风的用途说明与加固运行时的 `com.apple.security.device.audio-input` 归 T11，T31 真机检查前确认已经有。
@@ -609,6 +630,7 @@ T11、T13、T14 的期望见第 3 节末尾的表。
 - whisper.cpp：`POST <地址>/inference`，`multipart/form-data`，字段 `file`、`response_format=json`、`language`；无鉴权；取响应的 `text` 并去掉首尾空白。
 - 云端转写：`POST <地址>/v1/audio/transcriptions`，字段 `file`、`model`、`language`、`response_format=json`；鉴权头由 T13 按凭据引用加，适配器拿不到密钥；取 `text`。
 - `language` 取所选语言的两字母代码，如 zh-CN → `zh`。
+- 确认框里 whisper.cpp 的「模型」写「由服务决定」（理由：请求里不带模型，用哪个由对方启动时定）。
 - 响应里文字为空 → `.failed("没听到声音", nil, canResend: false)`，按钮是「重录」。401、403、429、5xx 的文案用 T13 的公共分类。
 - 适配器不建网络客户端、不重试、不改地址。
 

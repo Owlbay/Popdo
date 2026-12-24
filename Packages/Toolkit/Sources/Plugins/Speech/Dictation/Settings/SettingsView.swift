@@ -9,12 +9,18 @@ public struct DictationSettingsView: View {
     @Environment(\.revealAnchor) private var anchor
 
     public init(context: SettingsContext) { self.init(context: context, engine: AppleSpeechEngine()) }
-    init(context: SettingsContext, engine: any SpeechEngine) { _model = State(initialValue: DictationSettingsModel(context, engine: engine)) }
+    init(context: SettingsContext, engine: any SpeechEngine) { self.init(model: DictationSettingsModel(context, engine: engine)) }
+    init(model: DictationSettingsModel) { _model = State(initialValue: model) }
 
     public var body: some View {
         VStack(spacing: cardGroupSpacing) {
             CardGroup {
-                if model.hasServices { row("识别") { MenuButton(name: "识别", title: model.recognition) { model.recognitions } } }
+                if model.hasServices {
+                    row("识别") {
+                        ChoiceMenu("识别", model.recognitions, selection: model.recognition, placeholder: Tip.noService.text,
+                                   command: .init("服务设置…") { model.openServices() }) { model.recognition = $0 }.fixedSize()
+                    }
+                }
                 row("语言", DictationAnchor.language) { MenuButton(name: "语言", title: model.language) { model.languages } }
                 row("麦克风", DictationAnchor.microphone) { MenuButton(name: "麦克风", title: model.input) { model.inputs } }
             }
@@ -23,7 +29,7 @@ public struct DictationSettingsView: View {
                     row("插入到其他应用") {
                         if model.lacksAccessibility {
                             StatusMark(.warning, "缺「辅助功能」权限")
-                            Button("去允许") { model.allow() }.controlSize(.large).accessibilityLabel("去允许「辅助功能」")
+                            Button("去允许") { model.allow() }.accessibilityLabel("去允许「辅助功能」")
                         }
                         Toggle("插入到其他应用", isOn: Binding(get: { model.inserts }, set: { model.setInserts($0) }))
                             .labelsHidden().toggleStyle(.switch).controlSize(.small)
@@ -33,9 +39,17 @@ public struct DictationSettingsView: View {
         }
     }
     private func row(_ title: String, _ id: String? = nil, @ViewBuilder _ control: () -> some View) -> some View {
-        SettingsRow(.item, title) { HStack(spacing: 10, content: control) }
+        SettingsRow(.item, title) { HStack(spacing: 10, content: control).controlSize(.large) }
             .overlay { if let id, id == anchor { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2) } }
             .id(id ?? title)
+    }
+}
+
+/// 按键方式，由宿主接在快捷键那一行后面。改的是与快捷键页同一个绑定。
+public struct DictationTriggerRow: View {
+    public init() {}
+    public var body: some View {
+        SettingsRow(.item, "按键方式") { TriggerPicker(action: DictationComponent.start.rawValue, hold: "按住说话", press: "点按开始和停止") }
     }
 }
 
@@ -69,11 +83,9 @@ struct MenuButton: NSViewRepresentable {
         func menuNeedsUpdate(_ menu: NSMenu) {
             shown = choices()
             menu.items = shown.enumerated().map { index, choice in
-                if choice.title == MenuChoice.line.title { return .separator() }
                 let item = NSMenuItem(title: choice.title, action: #selector(pick), keyEquivalent: "")
                 item.target = self; item.tag = index
                 item.state = choice.isOn ? .on : .off
-                item.subtitle = choice.detail
                 return item
             }
         }

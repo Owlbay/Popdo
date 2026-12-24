@@ -12,11 +12,11 @@ import SpeechCommon
     public init(context: ComponentContext, providers: any ProviderDirectory) { owner = context.owner; self.context = context; self.providers = providers }
 
     public var changes: ChangeSignal { providers.changes }
-    /// 还不能选的也列出来，第二行写明原因，免得像是没添加上。
+    /// 还不能选的也列出来并写明原因，免得像是没添加上。
     public var services: [TranscriptionService] {
         providers.choices(for: .transcribe).compactMap { choice in
             guard let service = service(choice) else { return nil }
-            return TranscriptionService(id: service.id.rawValue, title: service.name, detail: [service.endpoint.host, reason(choice)].compactMap(\.self).joined(separator: "，"))
+            return TranscriptionService(id: service.id.rawValue, title: service.name, detail: service.endpoint.host, problem: reason(choice))
         }
     }
     /// 选不了的（没测过、密钥无效）写进去不生效，原因已经在 `services` 里。

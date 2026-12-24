@@ -27,23 +27,23 @@ import ToolkitTestSupport
         let id = try await desk.add(.whisper) { $0.values[.address] = "http://127.0.0.1:9000" }
         #expect(desk.transport.requests.count == 2 && desk.providers.entries.first { $0.id == id }?.capability == .untested)
     }
-    @Test("菜单里的名称与第二行照画板；没测过的、密钥无效的写明原因，选了不生效") func menu() async throws {
+    @Test("菜单里没测过的、密钥无效的灰掉并写明原因，选了不生效") func menu() async throws {
         let desk = try await Desk()
         let fresh = try await desk.add(.whisper, isTested: false) { $0.values[.address] = "http://127.0.0.1:9000" }
         desk.transport.script = .init(status: 401, text: "")
         let refused = try await desk.add(.model) { $0.values = [.name: "旧接口", .address: "https://old.example.invalid", .model: "m"]; $0.secret = Secret("坏的") }
         let model = DictationSettingsModel(desk.bench.settingsContext(for: DictationComponent.manifest.id), engine: desk.engine)
-        #expect(model.recognition == "云端转写")
-        #expect(model.recognitions.map(\.title) == ["系统", "whisper.cpp", "云端转写", "whisper.cpp 2", "旧接口", "-", "服务设置…"])
-        #expect(model.recognitions.map(\.detail) == ["不联网", "127.0.0.1:8080", "asr.example.invalid", "127.0.0.1:9000，要先测试", "old.example.invalid，密钥无效", nil, nil])
+        #expect(model.recognition == .service(desk.cloud.rawValue))
+        #expect(model.recognitions.map(\.title) == ["系统", "whisper.cpp", "云端转写", "whisper.cpp 2", "旧接口"])
+        #expect(model.recognitions.map(\.note) == ["不联网", "127.0.0.1:8080", "asr.example.invalid", "要先测试", "密钥无效"] && model.recognitions.map(\.isEnabled) == [true, true, true, false, false])
         for id in [fresh, refused] {
-            model.recognitions.first { $0.title == desk.providers.configuration(of: id)?.name }?.run()
+            model.recognition = .service(id.rawValue)
             #expect(desk.providers.preferred(for: .transcribe) == desk.cloud)
         }
-        model.recognitions[1].run()
-        #expect(desk.providers.preferred(for: .transcribe) == desk.whisper && model.recognition == "whisper.cpp" && model.recognitions[1].isOn)
-        model.recognitions[0].run()
-        #expect(desk.providers.preferred(for: .transcribe) == nil && model.recognition == "系统")
+        model.recognition = .service(desk.whisper.rawValue)
+        #expect(desk.providers.preferred(for: .transcribe) == desk.whisper && model.recognition == .service(desk.whisper.rawValue))
+        model.recognition = .system
+        #expect(desk.providers.preferred(for: .transcribe) == nil && model.recognition == .system)
         #expect(desk.requests.count == 1)   // 只有「旧接口」的那次测试；看菜单、换首选都不联网
     }
     @Test("只列转写的服务，两处首选是同一份，变了有通知") func shared() async throws {

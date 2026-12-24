@@ -44,7 +44,7 @@ import ToolkitTestSupport
         (.busy("录屏"), "录屏正在用麦克风", "回到录屏", "mic.slash"), (.noSound, "没听到声音", "重录", "mic.slash"),
         (.noMicrophone, "没有可用的麦克风", "选麦克风…", "mic.slash"), (.unsupported, "系统识别不了这种语言", "更换…", "exclamationmark.triangle"),
         (.failed(title: "没收到完整结果", detail: "服务可能已处理过", canResend: true), "没收到完整结果", "重新发送…", "exclamationmark.triangle"),
-        (.noService, "还没有转写服务", "添加服务…", "exclamationmark.triangle"), (.pressAgain("⌃⌘M"), "重新按住 ⌃⌘M 说话", nil, "mic"),
+        (.noService, "还没有转写服务", "添加服务…", "exclamationmark.triangle"), (.blocked(service: "旧接口", reason: "密钥无效"), "旧接口", "服务设置…", "exclamationmark.triangle"), (.pressAgain("⌃⌘M"), "重新按住 ⌃⌘M 说话", nil, "mic"),
     ] as [(Tip, String, String?, String)]) func tips(_ tip: Tip, _ text: String, _ button: String?, _ symbol: String) {
         var sent: [PanelCommand] = []
         let content = PanelWindows.content(tip, button != nil) { sent.append($0) }, view = Offscreen.host(StatusStrip(content, kind: .notice, width: 340))
@@ -88,6 +88,121 @@ import ToolkitTestSupport
         func press(_ code: UInt16) { panel.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!) }
         press(36); press(53); press(48)
         #expect(sent == [.deliver, .discard, .deliver, .discard] && panel.firstResponder === text)
+    }
+    /// 一收到键就按下的按钮。不上屏的窗口里系统按钮不理空格，用它代替。
+    private final class Pressable: NSView {
+        private let run: () -> Void
+        init(_ run: @escaping () -> Void) { self.run = run; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) { run() }
+    }
+    /// 替身键盘：记着哪些键真的按着，再照系统的规矩派事件，按着 ⌘ 时的抬起不派。
+    @MainActor private final class Keyboard {
+        let panel: ReviewPanel
+        private var down: Set<UInt16> = [], hasCommand = false
+        init(_ panel: ReviewPanel) { self.panel = panel; panel.isDown = { [weak self] in self?.down.contains($0) == true } }
+        func press(_ code: UInt16, repeats: Int = 0) {
+            down.insert(code)
+            for turn in 0...repeats { panel.sendEvent(PanelTests.key(code, flags: hasCommand ? .command : [], repeats: turn > 0)) }
+        }
+        func hold(_ code: UInt16) { panel.sendEvent(PanelTests.key(code, flags: hasCommand ? .command : [], repeats: true)) }
+        func lift(_ code: UInt16) { down.remove(code); if !hasCommand { panel.sendEvent(PanelTests.key(code, .keyUp)) } }
+        func command(_ isOn: Bool) { hasCommand = isOn; panel.sendEvent(PanelTests.key(55, .flagsChanged, flags: isOn ? .command : [])) }
+    }
+    private static func key(_ code: UInt16, _ type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = [], repeats: Bool = false) -> NSEvent {
+        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: code == 49 ? " " : "", charactersIgnoringModifiers: code == 49 ? " " : "", isARepeat: repeats, keyCode: code)!
+    }
+    /// 按下回车，连发几次，看交付了几次、什么时候算抬起。焦点放在按钮上，免得经过输入法。
+    @Test("回车按住不放只交付一次，抬起才算完；键盘给了别处、面板关了、不等了都不算抬起") func release() async throws {
+        for way in 0..<4 {
+            let (panel, model) = panel(.init(text: "字", target: "文本编辑"))
+            var sent: [PanelCommand] = [], answer: Bool?
+            panel.send = { sent.append($0) }; model.send = { sent.append($0) }
+            panel.focusText(); panel.selectPreviousKeyView(nil)
+            let keyboard = Keyboard(panel)
+            #expect(await panel.keyReleased())   // 没按着就不用等
+            keyboard.press(36, repeats: 3)
+            #expect(sent == [.deliver])
+            let wait = Task { answer = await panel.keyReleased() }
+            for _ in 0..<20 { await Task.yield() }
+            #expect(answer == nil)
+            switch way {
+            case 0: keyboard.lift(36)
+            case 1: panel.resignKey()
+            case 2: panel.close()
+            default: wait.cancel()
+            }
+            try #require(await eventually { answer == (way == 0) }, "\(way)")
+            if way == 0 { #expect(await panel.keyReleased()) }
+        }
+    }
+    @Test("⌘⏎ 不交付；它的抬起系统不派来，也不会让后面的交付一直等") func commandReturn() async throws {
+        let (panel, model) = panel(.init(text: "字", target: "文本编辑")), keyboard = Keyboard(panel)
+        var sent: [PanelCommand] = [], answer: Bool?
+        panel.send = { sent.append($0) }; model.send = { sent.append($0) }
+        panel.focusText(); panel.selectPreviousKeyView(nil)
+        // 松开 ⏎ 时 ⌘ 还按着：没有任何事件，问的时候自己看出来。
+        keyboard.command(true); keyboard.press(36); keyboard.lift(36)
+        let first = Task { answer = await panel.keyReleased() }
+        defer { first.cancel() }
+        try #require(await eventually { answer == true })
+        keyboard.command(false)
+        #expect(sent.isEmpty)
+        // 按下 ⏎ 交付，已经在等了才按 ⌘ 再松 ⏎：松开 ⌘ 时看出来。
+        answer = nil
+        keyboard.press(36)
+        let second = Task { answer = await panel.keyReleased() }
+        defer { second.cancel() }
+        keyboard.command(true)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(answer == nil && sent == [.deliver])   // ⏎ 还真的按着
+        keyboard.lift(36); keyboard.command(false)
+        #expect(await eventually { answer == true })
+    }
+    @Test("按住 Esc 或在「放弃」上按住空格：当场看不见，抬起才关窗，连发的都吞掉；键盘给了别处就直接关", arguments: [53, 49] as [UInt16]) func leaving(_ code: UInt16) async throws {
+        for way in 0..<3 {
+            let (panel, _) = panel(.init(text: "字", target: "文本编辑")), keyboard = Keyboard(panel), windows = PanelWindows()
+            var discards = 0, closes = 0, presses = 0
+            panel.onClose = { closes += 1 }
+            windows.review = panel
+            panel.send = { if $0 == .discard { discards += 1; windows.show(PanelState()) } }
+            panel.focusText(); panel.selectNextKeyView(nil)   // 焦点在「放弃」上
+            if code == 49 {
+                let button = Pressable { presses += 1; panel.send(.discard) }
+                panel.contentView?.addSubview(button); panel.makeFirstResponder(button)
+            }
+            keyboard.press(code)
+            for _ in 0..<3 { keyboard.hold(code) }
+            for _ in 0..<20 { await Task.yield() }
+            #expect(presses == (code == 49 ? 1 : 0))   // 连发的空格不再传给按钮
+            #expect(discards == 1 && closes == 0 && panel.alphaValue == 0 && panel.ignoresMouseEvents && windows.review == nil)
+            switch way {
+            case 0: keyboard.lift(code)
+            case 1: panel.resignKey()
+            default: keyboard.command(true); keyboard.lift(code); keyboard.press(0)   // 抬起没派来，再按别的键也能收场
+            }
+            #expect(await eventually { closes == 1 }, "\(way)")
+        }
+        // 用鼠标点的 ×：没有键按着，当场关。
+        let (panel, _) = panel(.init(text: "字")), windows = PanelWindows()
+        var closes = 0
+        panel.onClose = { closes += 1 }
+        _ = Keyboard(panel); windows.review = panel
+        windows.show(PanelState())
+        #expect(closes == 1)
+    }
+    @Test("收下以后字不能改、按钮按不动") func busy() throws {
+        let (panel, model) = panel(.init(text: "字", target: "文本编辑", canTranslate: true, canRedo: true))
+        panel.focusText()
+        let text = try #require(panel.firstResponder as? ReviewTextView)
+        #expect(text.isEditable)
+        model.state.review?.isBusy = true
+        panel.contentView?.layoutSubtreeIfNeeded()
+        #expect(!text.isEditable && names(panel) == ["文字", "放弃"])   // 停用的按钮 Tab 也走不到
+        model.state.review?.isBusy = false
+        panel.contentView?.layoutSubtreeIfNeeded()
+        #expect(text.isEditable && names(panel).last == "插入到「文本编辑」")
     }
     @Test("改字随时报回；粘进来的换行换成空格；换字不往回报") func editing() throws {
         let (panel, model) = panel(.init(text: "周四"))

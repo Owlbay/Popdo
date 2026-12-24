@@ -11,7 +11,7 @@ struct ReviewView: View {
         if let review = model.state.review {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 4) {
-                    ReviewText(model: model, text: review.text).padding(.top, 4)
+                    ReviewText(model: model, text: review.text, isEditable: !review.isBusy).padding(.top, 4)
                     PanelButtonView(look: .icon, title: "放弃", symbol: "xmark") { model.send(.discard) }
                 }
                 .padding(EdgeInsets(top: 14, leading: 18, bottom: 0, trailing: 8))
@@ -45,7 +45,7 @@ struct ReviewView: View {
 
 /// 可改的文字。用 `NSTextView`：回车和 Esc 要在输入法用不着时才归面板。
 struct ReviewText: NSViewRepresentable {
-    let model: PanelModel, text: String
+    let model: PanelModel, text: String, isEditable: Bool
     /// 最少 96 高；再长到这么高就滚动，不把面板撑出屏幕。
     static let height: ClosedRange<CGFloat> = 92...264
 
@@ -62,8 +62,9 @@ struct ReviewText: NSViewRepresentable {
         return scroll
     }
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? ReviewTextView, view.string != text else { return }
-        view.replace(with: text)
+        guard let view = scroll.documentView as? ReviewTextView else { return }
+        view.isEditable = isEditable
+        if view.string != text { view.replace(with: text) }
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0, let view = nsView.documentView as? ReviewTextView else { return nil }

@@ -1,13 +1,15 @@
 import Contracts
 
 /// 用什么把声音变成文字。
-public enum RecognitionChoice: Sendable, Equatable { case system, service(String) }
+public enum RecognitionChoice: Sendable, Hashable { case system, service(String) }
 
 public struct TranscriptionService: Sendable, Identifiable, Equatable {
     public let id: String, title: String
-    /// 菜单第二行，如「127.0.0.1:8080」。
+    /// 主机，如「127.0.0.1:8080」。
     public let detail: String
-    public init(id: String, title: String, detail: String) { self.id = id; self.title = title; self.detail = detail }
+    /// 现在不能用的原因，如「要先测试」；能用为 nil。
+    public let problem: String?
+    public init(id: String, title: String, detail: String, problem: String? = nil) { self.id = id; self.title = title; self.detail = detail; self.problem = problem }
 }
 
 public enum TranscriptionOutcome: Sendable, Equatable {

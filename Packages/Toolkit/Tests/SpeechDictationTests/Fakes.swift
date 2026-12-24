@@ -56,6 +56,13 @@ import ToolkitTestSupport
     var state: PanelState { states.last ?? PanelState() }
     func show(_ state: PanelState) { states.append(state) }
     func bringForward() { reveals += 1 }
+    /// 设了就是「回车还按着」；打开即抬起。`isReleased` 为假表示键盘给了别处。
+    var pressing: Gate?, isReleased = true
+    func keyReleased() async -> Bool {
+        let pressing = pressing
+        await withTaskCancellationHandler { await pressing?.wait() } onCancel: { Task { @MainActor in pressing?.open() } }
+        return isReleased && !Task.isCancelled
+    }
 }
 
 @MainActor final class FakeInsertion: TextInsertion {
@@ -104,10 +111,12 @@ import ToolkitTestSupport
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
 }
 
-/// 结果面板的交接替身：发起自己的动作时按菜单进来，「翻译」由测试决定有没有、成不成。
+/// 结果面板的交接：发起自己的动作走正式的交接，「翻译」由测试决定有没有、成不成。
 @MainActor final class FakeHandoff: ActionHandoff {
     var changes: ChangeSignal { router.changes }
     unowned let router: CommandRouter
+    /// 正式的那一份。
+    var real: (any ActionHandoff)?
     /// 设了就停在「对方已经收场、还没告诉发起方」。
     var returning: Gate?
     var offers: [ActionDescriptor] = [], sent: [Content] = [], error: ActionError?, restarts = 0, refuses = false
@@ -115,10 +124,11 @@ import ToolkitTestSupport
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] { entry == .resultPanel && kind == .text ? offers : [] }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
         guard entry == .resultPanel else { throw .notAccepted }
-        if refuses { throw .notAccepted }
-        if action == DictationComponent.start { 
+        if refuses { await returning?.wait(); throw .notAccepted }
+        if action == DictationComponent.start {
             restarts += 1
-            let gate = returning, result = await (try router.start(Invocation(action: action, source: .menu))).value
+            let gate = returning, result: Result<Content, ActionError>
+            do throws(ActionError) { result = .success(try await real!.perform(action, at: entry, input: input, version: version, target: target)) } catch { result = .failure(error) }
             await gate?.wait()
             return try result.get()
         }
@@ -152,7 +162,7 @@ import ToolkitTestSupport
         bench.addHostServices(without: missing)
         let clipboard = clipboard, handoff = handoff
         bench.capabilities.register(.clipboard) { _ in clipboard }
-        bench.capabilities.register(.handoff) { _ in handoff }
+        bench.capabilities.register(.handoff) { [router = bench.router] in handoff.real = router.handoff(for: $0); return handoff }
         if let insertion { bench.capabilities.register(.textInsertion) { _ in insertion } }
         if let transcription { bench.capabilities.register(.clipTranscription) { _ in transcription } }
         bench.fakes.shortcuts.combos[DictationComponent.start] = Self.key

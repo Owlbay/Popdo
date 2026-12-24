@@ -123,8 +123,8 @@ import ToolkitTestSupport
         #expect(desk.surface.reveals == 1 && desk.surface.state.review?.text == "改过第二段")
     }
     @Test("接上去的两段：中文不加空格，西文补一个") func joining() {
-        #expect(Wording.join("你好", "世界") == "你好世界" && Wording.join("Hello", "world") == "Hello world" && Wording.join("", "a") == "a")
-        #expect(Wording.join("Hello ", "world") == "Hello world" && Wording.join("Hello", ", world") == "Hello, world" && Wording.join("用 Swift", "写") == "用 Swift写")
+        #expect(SpokenText.join("你好", "世界") == "你好世界" && SpokenText.join("Hello", "world") == "Hello world" && SpokenText.join("", "a") == "a")
+        #expect(SpokenText.join("Hello ", "world") == "Hello world" && SpokenText.join("Hello", ", world") == "Hello, world" && SpokenText.join("用 Swift", "写") == "用 Swift写")
     }
     @Test("「重录」丢掉这段，但等真的开始收音才丢") func redo() async throws {
         let desk = try await Desk()

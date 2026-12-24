@@ -40,11 +40,12 @@ public final class DictationComponent: Component {
     // 提示
     private var recording: Recording?, occupant: MicrophoneUser?
     private var tips = 0
+    /// 一条提示和它留着的录音。
+    private struct Unsent { let tip: Tip, recording: Recording? }
     /// 没发成的录音和它的提示。又按了一次听写时先收在这里，真的开始收音了才丢；没录成就放回去。
-    private struct Unsent { let tip: Tip, recording: Recording }
-    private var unsent: Unsent?
-    /// 下一次 `perform` 是自己发起的，带着这些来意。
-    private struct Again { let id = UUID(); var drops = false, recording: Recording? }
+    private var unsent: Unsent? { didSet { if let old = oldValue?.recording, old !== unsent?.recording, old !== recording { old.release() } } }
+    /// 下一次从结果面板或提示进来的 `perform` 是自己发起的，带着这些来意。`from` 是点的那条提示，被拒绝时放回去。
+    private struct Again { let id = UUID(); var drops = false, from: Unsent? }
     private var again: Again?, isAgain: Subscription?
 
     // 校对
@@ -72,20 +73,22 @@ public final class DictationComponent: Component {
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
         guard call.action == Self.start, session == nil else { throw .notAccepted }
         guard let permissions else { throw .missing(Capability.permissions.id) }
-        var intent = again ?? Again()
-        again = nil
+        var intent = Again()
+        if call.source == .resultPanel, let again { intent = again; self.again = nil }
         if case .notice(let tip, _) = state.strip, let recording { unsent = Unsent(tip: tip, recording: recording); self.recording = nil }
         clearTip()
         render()
+        var isListening = false
         let tools = DictationTools(owner: owner, microphone: microphone, preferences: preferences, events: events, permissions: permissions,
                                    insertion: insertion, transcription: transcription)
         let session = DictationSession(call, tools: tools, environment: environment, key: shortcuts?.combo(for: Self.start)?.displayText) { [weak self] strip in
             guard let self else { return }
             // 「重录」要丢的那段，等真的开始收音了再丢：麦克风用不了时文字还在。
             // 上次没发成的录音也一样。
-            if case .listening = strip {
-                if intent.drops { intent.drops = false; closeReview() }
-                unsent?.recording.release(); unsent = nil
+            if case .listening = strip, !isListening {
+                isListening = true
+                if intent.drops { closeReview() }
+                unsent = nil
             }
             state.strip = strip
             render()
@@ -94,7 +97,7 @@ public final class DictationComponent: Component {
         defer { self.session = nil; bringBack(); render() }
         state.review?.canRedo = false
         let outcome: DictationSession.Outcome
-        do throws(ActionError) { outcome = try await session.run(resending: intent.recording) } catch { state.strip = .none; throw error }
+        do throws(ActionError) { outcome = try await session.run(resending: intent.from?.recording) } catch { state.strip = .none; throw error }
         switch outcome {
         case .review(let text, let why, let ticket):
             try await receive(text, why, ticket)
@@ -142,7 +145,7 @@ public final class DictationComponent: Component {
         if let why { lock = Note(text: why.text) }
         let isNew = state.review == nil
         state.strip = .none
-        state.review = PanelState.Review(text: Wording.join(state.review?.text ?? "", text), note: nil, target: nil)
+        state.review = PanelState.Review(text: SpokenText.join(state.review?.text ?? "", text), note: nil, target: nil)
         if isNew || watches.isEmpty { watch() }
         render()
         // 接在上一段后面时键盘可能早回到别的应用了，与第一次出结果一样拿回来。
@@ -167,7 +170,7 @@ public final class DictationComponent: Component {
         case .cancel: session?.cancel()
         case .act: act()
         case .dismiss: dropTip(); render()
-        case .edit(let text): state.review?.text = text; render()
+        case .edit(let text): if state.review?.isBusy == false { state.review?.text = text; render() }
         case .deliver: deliver()
         case .copy: deliver(copies: true)
         case .translate: translate()
@@ -213,44 +216,40 @@ public final class DictationComponent: Component {
     }
     private func bringBack() {
         guard owner.isActive, session == nil, state.strip == .none, let unsent else { return }
-        self.unsent = nil
         tips += 1
         recording = unsent.recording
+        self.unsent = nil
         state.strip = .notice(unsent.tip, hasButton: true)
     }
     private func act() {
         guard case .notice(let tip, hasButton: true) = state.strip else { return }
-        if tip == .noService, let recording {
-            // 去添加服务时录音还留着，回来就能发。
-            revealer?.reveal(.services(purpose: "transcribe"))
-            show(.failed(title: Tip.noResult.text, detail: nil, canResend: true), keeping: recording)
+        if let place = tip.place {
+            revealer?.reveal(place)
+            // 去允许、去添加服务时录音还留着，回来就能发。
+            if let recording { show(.unanswered, keeping: recording) } else { dropTip(); render() }
             return
         }
         let user = occupant, kept = recording
         recording = nil   // 交给下一次，不随提示释放
         dropTip()
         render()
-        switch tip {
-        case .denied(let permission): revealer?.reveal(.permission(permission))
-        case .busy: if let user { microphone.reveal(user) }
-        case .noMicrophone: revealer?.reveal(.feature("speech", anchor: DictationAnchor.microphone))
-        case .unsupported, .unavailable: revealer?.reveal(.feature("speech", anchor: DictationAnchor.language))
-        case .noService: revealer?.reveal(.services(purpose: "transcribe"))
-        case .noSound, .noResult, .failed, .unsent: restart(Again(recording: kept))
-        case .pressAgain: break
-        }
+        if case .busy = tip { if let user { microphone.reveal(user) } } else { restart(Again(from: Unsent(tip: tip, recording: kept))) }
     }
     /// 经交接重新发起自己的动作：菜单、停止、账本因此与平常一样。
     private func restart(_ intent: Again) {
-        guard session == nil, let handoff else { intent.recording?.release(); return }
+        guard let handoff else { return }   // 没有交接就没有这些按钮
         again = intent
         work { [weak self] in
             do throws(ActionError) { _ = try await handoff.perform(Self.start, at: .resultPanel, input: .empty, version: nil, target: nil) } catch {}
             // 来意没人领走：还没进 `perform` 就被拒绝，没有别处会交代。留着它会被下一次听写误领。
             guard let self, let left = again, left.id == intent.id else { return }
             again = nil
-            left.recording?.release()
-            if owner.isActive, state.review != nil { mishap = .redoFailed; render() }
+            guard owner.isActive else { left.from?.recording?.release(); return }
+            // 点的那条提示连同录音放回去；正有一次听写在进行时，等它收场再回来。
+            if let from = left.from, from.recording != nil || session == nil && state.strip == .none { unsent = from }
+            if left.drops, state.review != nil { mishap = .redoFailed }
+            bringBack()
+            render()
         }
     }
 
@@ -312,11 +311,14 @@ public final class DictationComponent: Component {
             state.review?.isBusy = false; state.review?.isHidden = false
             if isDone { closeReview() }
             render()
+            if !isDone { recheck() }
         }
     }
-    /// 只写文字框里现在的字。
+    /// 只写文字框里现在的字。回车还按着时面板不关：键盘一回到别的应用，连发的回车就落在那里。
     private func copy(_ text: String) async -> Bool {
-        do throws(ActionError) { try await clipboard.write(.text(text)); return true } catch { mishap = .copyFailed; return false }
+        do throws(ActionError) { try await clipboard.write(.text(text)) } catch { mishap = .copyFailed; return false }
+        _ = await surface?.keyReleased()
+        return true
     }
     /// 只写一次。除了「复核没过、没有写」，别的结果都当作可能已写进去，不再试。
     private func insert(_ text: String, into ticket: InsertionTicket, _ insertion: any TextInsertion) async -> Bool {
@@ -326,6 +328,10 @@ public final class DictationComponent: Component {
         guard isOpen else { return false }
         block = found
         if found != nil { return false }
+        // 等键抬起再让开，连发的回车才不会落进目标。没等到抬起就不写：键盘已经给了别处，目标也重新看一次。
+        let isReleased = await surface?.keyReleased() ?? true
+        if !isReleased, isOpen { let found = await insertion.check(ticket); if isOpen { block = found } }
+        guard isOpen, isReleased else { return false }
         state.review?.isHidden = true
         render()
         do throws(ActionError) {
@@ -367,8 +373,8 @@ public final class DictationComponent: Component {
         let left = jobs.values
         left.forEach { $0.cancel() }
         for job in left { await job.value }
-        again?.recording?.release(); again = nil
-        unsent?.recording.release(); unsent = nil
+        again?.from?.recording?.release(); again = nil
+        unsent = nil
         clearTip()
         closeReview()
         state = PanelState()

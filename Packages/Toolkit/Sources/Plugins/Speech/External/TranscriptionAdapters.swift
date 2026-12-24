@@ -64,17 +64,7 @@ private struct Transcript: Decodable {
         // whisper.cpp 每段一行，没有人声的那一段写成 [BLANK_AUDIO]。换行不是说话人的意思：挨着中文、日文就直接接上，别的文字空一格。
         try JSONDecoder().decode(Self.self, from: data).text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "[BLANK_AUDIO]" }
-            .reduce(into: "") { whole, line in
-                if let last = whole.last, let first = line.first, !isUnspaced(last), !isUnspaced(first) { whole += " " }
-                whole += line
-            }
-    }
-    /// 汉字、假名与全角标点，词之间不空格。谚文不在内：韩文分词要空格。
-    private static func isUnspaced(_ character: Character) -> Bool {
-        switch character.unicodeScalars.first!.value {
-        case 0x2E80...0x312F, 0x3190...0x9FFF, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF9F, 0x20000...0x3FFFF: true
-        default: false
-        }
+            .reduce("", SpokenText.join)
     }
 }
 

@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Look
 import MicrophoneAccess
 import Observation
 import SpeechCommon
@@ -10,10 +11,8 @@ enum DictationAnchor { static let language = "language", microphone = "microphon
 /// 菜单里的一项。
 struct MenuChoice {
     var title: String
-    var detail: String?
     var isOn = false
     var run: @MainActor () -> Void
-    @MainActor static let line = MenuChoice(title: "-") {}
 }
 
 /// 设置区读写的全部东西。只碰偏好与共享服务，不创建组件实例。
@@ -47,18 +46,17 @@ struct MenuChoice {
     // MARK: 识别
 
     var hasServices: Bool { transcription != nil }
-    var recognition: String {
+    var recognition: RecognitionChoice {
+        get { _ = turn; return transcription?.choice ?? .system }
+        set { transcription?.choice = newValue }
+    }
+    /// 现在不能用的也列着，灰掉并写明原因，免得像是没添加上。
+    var recognitions: [ChoiceItem<RecognitionChoice>] {
         _ = turn
-        guard case .service(let id) = transcription?.choice else { return "系统" }
-        return transcription?.services.first { $0.id == id }?.title ?? Tip.noService.text
+        return [ChoiceItem(.system, "系统", note: "不联网")]
+            + (transcription?.services ?? []).map { ChoiceItem(.service($0.id), $0.title, note: $0.problem ?? $0.detail, isEnabled: $0.problem == nil) }
     }
-    var recognitions: [MenuChoice] {
-        guard let transcription else { return [] }
-        let choice = transcription.choice
-        return [MenuChoice(title: "系统", detail: "不联网", isOn: choice == .system) { transcription.choice = .system }]
-            + transcription.services.map { service in MenuChoice(title: service.title, detail: service.detail, isOn: choice == .service(service.id)) { transcription.choice = .service(service.id) } }
-            + [.line, MenuChoice(title: "服务设置…") { [context] in context.reveal.reveal(.services(purpose: "transcribe")) }]
-    }
+    func openServices() { context.reveal.reveal(.services(purpose: "transcribe")) }
 
     // MARK: 语言与麦克风
 

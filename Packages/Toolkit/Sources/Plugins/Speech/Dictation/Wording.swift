@@ -20,6 +20,8 @@ enum Tip: Equatable {
     /// 占用者在界面里的叫法。
     case busy(String)
     case noSound, noMicrophone, unsupported, unavailable, noResult, noService
+    /// 首选的服务在，但现在用不了：没测过、密钥无效。
+    case blocked(service: String, reason: String)
     /// 外接服务没给出结果；片段留着时才能「重新发送…」。
     case failed(title: String, detail: String?, canResend: Bool)
     /// 收音中断时还没发给外接服务：不自动发，由用户决定（SES-03）。
@@ -38,12 +40,15 @@ enum Tip: Equatable {
         case .unavailable: "系统识别现在用不了"
         case .noResult: "没有转写出来"
         case .noService: "还没有转写服务"
+        case .blocked(let service, _): service
         case .failed(let title, _, _): title
         case .unsent(let why): why.text
         case .pressAgain(let key): "重新按住\(key.map { " \($0) " } ?? "快捷键")说话"
         }
     }
-    var detail: String? { if case .failed(_, let detail, _) = self { detail } else { nil } }
+    var detail: String? {
+        switch self { case .failed(_, let detail, _): detail; case .blocked(_, let reason): reason; default: nil }
+    }
     var button: String? {
         switch self {
         case .denied: "去允许"
@@ -52,9 +57,22 @@ enum Tip: Equatable {
         case .noMicrophone: "选麦克风…"
         case .unsupported, .unavailable: "更换…"
         case .noService: "添加服务…"
+        case .blocked: "服务设置…"
         case .failed(_, _, let canResend): canResend ? "重新发送…" : "重录"
         case .unsent: "发送…"
         case .pressAgain: nil
+        }
+    }
+    /// 没转写出来，录音还在。
+    static let unanswered = Self.failed(title: Self.noResult.text, detail: nil, canResend: true)
+    /// 按钮带去设置里的哪一处；当场能做的为 nil。
+    var place: RevealTarget? {
+        switch self {
+        case .denied(let permission): .permission(permission)
+        case .noMicrophone: .feature("speech", anchor: DictationAnchor.microphone)
+        case .unsupported, .unavailable: .feature("speech", anchor: DictationAnchor.language)
+        case .noService, .blocked: .services(purpose: "transcribe")
+        default: nil
         }
     }
     enum Mark { case microphoneOff, microphone, warning, failure }
@@ -70,6 +88,7 @@ enum Tip: Equatable {
     var error: ActionError {
         switch self {
         case .busy, .pressAgain: .cancelled
+        case .blocked(let service, let reason): .failed(.told, "\(service)：\(reason)")
         default: .failed(.told, text)
         }
     }
@@ -112,12 +131,5 @@ enum Wording {
     /// 听写结果是一段话：换行一律变成空格，写进别的应用时就不会替用户按下回车（MIC-06）。
     static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isNewline).joined(separator: " ")
-    }
-    /// 接着上一段再录的，拼在后面。两边都是字母、数字这类要空格分词的文字时补一个空格，中文不补。
-    static func join(_ old: String, _ new: String) -> String {
-        guard let last = old.last, let first = new.first else { return old + new }
-        func needsSpace(_ c: Character) -> Bool { !c.isWhitespace && c.unicodeScalars.allSatisfy { $0.value < 0x2E80 } }
-        let isTight = !(needsSpace(last) && needsSpace(first)) || first.isPunctuation
-        return old + (isTight ? "" : " ") + new
     }
 }

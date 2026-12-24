@@ -6,7 +6,8 @@ import SwiftUI
 final class PanelWindows: PanelSurface {
     var send: (PanelCommand) -> Void = { _ in }
     private let model = PanelModel()
-    private var strip: FloatingPanel?, notice: StatusStrip?, review: ReviewPanel?
+    private var strip: FloatingPanel?, notice: StatusStrip?
+    var review: ReviewPanel?
     private enum Kind { case live, notice }
     private var kind: Kind?, spoken = ""
 
@@ -18,9 +19,10 @@ final class PanelWindows: PanelSurface {
         showStrip(state.strip)
     }
     func bringForward() { review?.show(); review?.focusText(); strip?.show() }
+    func keyReleased() async -> Bool { await review?.keyReleased() ?? true }
 
     private func showReview(_ state: PanelState.Review?) {
-        guard let state else { review?.close(); review = nil; return }
+        guard let state else { review?.leave(); review = nil; return }
         if state.isHidden { review?.orderOut(nil); return }
         if let review { if !review.isVisible { review.show() }; return }
         let panel = ReviewPanel(content: PanelHost(rootView: ReviewView(model: model)), style: .init(takesKeyboard: true))
@@ -111,7 +113,7 @@ final class ReviewPanel: FloatingPanel {
     /// 焦点在按钮上时，回车与 Esc 传到这里；在文字上时由文字框处理。
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 36, 76: send(.deliver)
+        case 36, 76: if !event.modifierFlags.contains(.command) { send(.deliver) }   // 在文字上时 ⌘⏎ 也什么都不做
         case 53: cancelOperation(nil)
         case 48: step(event.modifierFlags.contains(.shift) ? -1 : 1)
         default: super.keyDown(with: event)
@@ -120,5 +122,53 @@ final class ReviewPanel: FloatingPanel {
     /// 组词时输入法没用掉的 Esc 也会传到这里，那一下不是要放弃这段文字。
     override func cancelOperation(_ sender: Any?) { if (firstResponder as? NSTextView)?.hasMarkedText() != true { send(.discard) } }
     override func becomeKey() { super.becomeKey(); send(.focusChanged) }
-    override func resignKey() { super.resignKey(); send(.focusChanged) }
+    override func resignKey() { super.resignKey(); settle(false); send(.focusChanged) }
+    override func close() { settle(false); super.close() }
+
+    // MARK: 按着没抬起的键
+
+    /// 能让面板关掉的键：回车、小键盘回车、Esc，和焦点在按钮上时的空格。
+    private static let closing: Set<UInt16> = [36, 76, 53, 49]
+    private var pressed: Set<UInt16> = [], waiting: [CheckedContinuation<Bool, Never>] = [], isLeaving = false
+    /// 键盘上这个键是否真的还按着。测试里换掉。
+    var isDown: (UInt16) -> Bool = { CGEventSource.keyState(.combinedSessionState, key: $0) }
+
+    override func sendEvent(_ event: NSEvent) {
+        if [.keyDown, .keyUp, .flagsChanged].contains(event.type) {
+            if event.type == .keyUp { pressed.remove(event.keyCode) }
+            verify()
+            if event.type == .keyDown, Self.closing.contains(event.keyCode) {
+                pressed.insert(event.keyCode)
+                if event.isARepeat, event.keyCode != 49 { return }   // 按住不放不是再来一次
+            }
+            if isLeaving { return }
+        }
+        super.sendEvent(event)
+    }
+    /// 按着 ⌘ 时的抬起系统不派给窗口，只等它会一直等下去，所以再对一遍键盘。
+    private func verify() {
+        pressed = pressed.filter(isDown)
+        if pressed.isEmpty { settle(true) }
+    }
+    /// 关掉。关它的键还按着时先只是看不见，键盘仍留在这里：连发的 Esc、回车不能落到别的应用。
+    func leave() {
+        verify()
+        if pressed.isEmpty { close(); return }
+        isLeaving = true
+        send = { _ in }
+        alphaValue = 0; ignoresMouseEvents = true
+        Task { _ = await keyReleased(); close() }
+    }
+    func keyReleased() async -> Bool {
+        verify()
+        if pressed.isEmpty { return true }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting.append($0) }
+        } onCancel: { Task { @MainActor in self.settle(false) } }
+    }
+    private func settle(_ isReleased: Bool) {
+        let left = waiting
+        pressed = []; waiting = []
+        left.forEach { $0.resume(returning: isReleased) }
+    }
 }
