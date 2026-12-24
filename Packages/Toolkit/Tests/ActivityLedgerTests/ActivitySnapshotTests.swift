@@ -82,7 +82,7 @@ extension ActivityRow { var titles: [String] { buttons.map(\.title) } }
         #expect(row.detail == "已暂停" && row.clock == clock && row.mark == .none && row.titles == ["完成"])
         session.isFinishing = true
         row = try only(session)
-        #expect(row.detail == "正在停止" && row.clock == nil && row.mark == .spinner && row.buttons.isEmpty)
+        #expect(row.detail == "正在收尾" && row.clock == nil && row.mark == .spinner && row.buttons.isEmpty)
 
         // 能暂停但没有「停止」的，还要有办法不要它了。
         #expect(try only(Sample.session(Sample.export, "ocr.vision", SessionStatus("2 / 9"))).titles == ["暂停", "取消"])
@@ -122,6 +122,18 @@ extension ActivityRow { var titles: [String] { buttons.map(\.title) } }
         ])
         #expect(rows.map(\.title) == ["记录剪贴板", "显示隐藏的贴图"])
         #expect(rows[1].detail == "2" && rows[1].owner == "win.snap")
+    }
+
+    @Test func 有汇总行的组件不再逐条列没保存的_没有汇总的照旧一条一行() {
+        func draft(_ id: ComponentID, _ title: String) -> (component: ComponentID, item: UnsavedItem) { (id, UnsavedItem(id: ContentSource().current, title: title, save: {})) }
+        let drafts = [draft("clip.history", "丙"), draft("ocr.vision", "甲"), draft("ocr.vision", "乙"), draft("win.snap", "贴图 1"), draft("win.snap", "贴图 2")]
+        let pins = Holding(title: "2 张贴图", symbol: "pin", count: 0, action: "win.closeAll")
+        #expect(Sample.rows(holdings: [pins], unsaved: drafts).map(\.title) == ["2 张贴图", "丙", "甲", "乙"])
+        #expect(Sample.rows(unsaved: drafts).map(\.title) == ["丙", "甲", "乙", "贴图 1", "贴图 2"])
+        // 汇总行没列出来（监听那一行已经说了）的不算有，否则没保存的就无处可见。
+        let watch = Activity(id: "watch", title: "记录剪贴板", symbol: "clipboard", state: .listening, control: "clip.pause")
+        #expect(Sample.rows(activities: [("clip.history", watch)], holdings: [Holding(title: "剪贴板历史", symbol: "", count: 0, action: "clip.pause")], unsaved: [drafts[0]])
+            .map(\.title) == ["记录剪贴板", "丙"])
     }
 
     @Test func 没停干净的在最前_它的别的行都收起() {

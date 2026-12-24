@@ -138,8 +138,7 @@ import StillCapture
 
     /// 菜单栏图标与菜单。
     func makeStatusMenu(restart: @escaping () -> Void = {}) -> StatusMenu {
-        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, permissions: permissions,
-                              permissionChanges: capabilities.service(.permissionCenter, for: ledger.host)?.changes, front: ScreenTargets.frontWindow, restart: restart)
+        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, front: ScreenTargets.frontWindow, restart: restart)
         pluginCenter.onHostReset = { [weak menu] in menu?.refreshIcon() }
         return menu
     }

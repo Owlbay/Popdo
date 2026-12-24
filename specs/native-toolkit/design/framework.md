@@ -85,7 +85,7 @@ flowchart LR
 写法上的三条总则，下面各节不再重复：
 
 1. 公开结构体都有显式的 `public init`，可省的参数带默认值（跨模块用不到编译器合成的那个）。
-2. 往已有的构造器加参数一律接在末位，次序固定：`ComponentManifest` 是 `surfaces, isShared, resume, data, scopeTitles, optionalPermissions, sources`；`ActionDescriptor` 是 `failureTitle, entryTitles, prefersHold, staysInSelection, isToggle`；`Placement` 是 `section`；`Holding` 是 `detail, more`；`SessionStatus` 是 `clock`；`Invocation` 是 `trigger`。以后再加也只接在这些之后。
+2. 往已有的构造器加参数一律接在末位，次序固定：`ComponentManifest` 是 `surfaces, isShared, resume, data, scopeTitles, optionalPermissions, sources`；`ActionDescriptor` 是 `failureTitle, entryTitles, prefersHold, staysInSelection, isToggle`；`Placement` 是 `section`；`Holding` 是 `detail, more, menu`；`SessionStatus` 是 `clock`；`Invocation` 是 `trigger`。以后再加也只接在这些之后。
 3. 按 Owner 发放的能力，都用 `Owner.onRevoke(_:)`（E4）在组件停用时收走这位 Owner 名下的东西（提示、询问窗、全局键占用、附属卡、文件面板、权限请求），不指望组件自己清理。每张实现卡都有一条「组件故意不清理就停用」的测试。
 
 | # | 扩展点 | 目标与文件 | 实现 | 使用 | 与现有契约 |
@@ -93,9 +93,9 @@ flowchart LR
 | E1 | 入口面：`EntryID.resultPanel`、`.pipeline`、`.settings`、`.resume`；`ComponentManifest.surfaces`；保留入口 `EntryID.reserved` | `Contracts/Identifiers.swift`、`Manifest.swift`、`Catalog.swift`；`CommandRouting/CommandRouter.swift` | F01、F04 | 剪贴板、识字、翻译、听写、录制、长截图、窗口 | 新常量、新字段（默认空）。原六个宿主入口、三个交接入口不变 |
 | E2 | 插件公共部分：`ComponentManifest.isShared`；公共部分的控制动作作用于同插件的会话 | `Manifest.swift`；`PluginRuntime.swift`、`CommandRouter.swift`；功能页 | F01、F04、F06 | 翻译（面板）、录制（暂停或继续、停止） | 新字段（默认假）。没有公共部分的插件行为不变 |
 | E3 | 后台恢复：`ComponentManifest.resume`、`Component.wantsResume(_:)`；关着时的维护 | `Manifest.swift`、`Component.swift`；`App/Shell/ResumeDriver.swift`；`Registration.maintenance` | F01、F04、F05 | 剪贴板、目录索引、窗口吸附、录屏恢复 | 新字段（默认 nil）、协议新增带默认实现的静态方法 |
-| E4 | 进行中的工作：`Component.activities`、`CommandCenter.activities`；`Holding.detail`、`more`；`SessionStatus.clock`；`Ledger.changes`；`Owner.onRevoke(_:)` | `Contracts/Activity.swift`、`Component.swift`、`Invocation.swift`、`Ownership.swift`、`Hosting.swift` | F01、F04 | T06、菜单、功能页；剪贴板、目录索引、识字、窗口、录制、听写提供 | 协议新增带默认实现的属性；结构新增末位默认参数 |
+| E4 | 进行中的工作：`Component.activities`、`CommandCenter.activities`；`Holding.detail`、`more`、`menu`；`SessionStatus.clock`；`Ledger.changes`；`Owner.onRevoke(_:)` | `Contracts/Activity.swift`、`Component.swift`、`Invocation.swift`、`Ownership.swift`、`Hosting.swift` | F01、F04 | T06、菜单、功能页；剪贴板、目录索引、识字、窗口、录制、听写提供 | 协议新增带默认实现的属性；结构新增末位默认参数 |
 | E5 | 数据目录与分类：`DataClass`、`DataDeclaration`、`ComponentManifest.data`、能力 `.dataFolder` | `Contracts/HostPlaces.swift`、`Manifest.swift`；`PluginRuntime/DataVault.swift`；`App/Shell/System/SystemDataFolder.swift` | F01、F05 | 剪贴板、目录索引、录屏、长截图；T06 | `storedData` 保留；`DataVault` 现有三个方法不变，另加按类的 |
-| E6 | 宿主能力六把钥匙：`.prompts`、`.notices`、`.files`、`.reveal`、`.shortcuts`、`.permissions` | 协议在 `Contracts/HostDialogs.swift`、`HostPlaces.swift`、`HostKeys.swift`；实现在 `App/Shell/System/` | F01；F06、F07、F08、F09 | 见下文各小节 | 全是新协议、新钥匙。`PermissionAccess` 仍不发给组件 |
+| E6 | 宿主能力六把钥匙：`.prompts`、`.notices`、`.files`、`.reveal`、`.shortcuts`、`.permissions`；F15 另加 `.unsaved` | 协议在 `Contracts/HostDialogs.swift`、`HostPlaces.swift`、`HostKeys.swift`；实现在 `App/Shell/System/` | F01；F06、F07、F08、F09 | 见下文各小节 | 全是新协议、新钥匙。`PermissionAccess` 仍不发给组件 |
 | E7 | 设置区、开启前确认：`SettingsContext`；`Registration.settings`、`beforeEnable` | `Contracts/Settings.swift`；`App/Composition/Registration.swift`、`App/Settings/Features/` | F01、F03、F06 | 八个插件全部 | 新类型。功能页现有的开关、键帽、警告条不变 |
 | E8 | 清单增补：`failureTitle`、`entryTitles`、`scopeTitles`、`optionalPermissions`、`prefersHold`、`isToggle`、`Placement.section`；`Invocation.trigger`；`FailureCode.told`；`Catalog.currentID(for:)`；`ContentVersion.isClosed`、`sharesSource(with:)`；`KeyCombo` 的显示文字 | `Manifest.swift`、`Invocation.swift`、`Catalog.swift`、`Content.swift`、`Contracts/KeyCombo+Text.swift` | F01；读它们的是 F06、F09、F10 | 全部插件 | 新字段都带默认值；`FailureCode` 加一个值 |
 | E9 | 快捷键与目标窗口：按下时填 `Invocation.target`、按组件暂停、重新核对、`prefersHold` 生效 | `Hotkeys/HotkeyCenter.swift`、`App/ShortcutSettings/`、`StillCapture/FrontWindow.swift` | F09 | 窗口、听写、「全部快捷键」 | `HotkeyCenter` 新增方法与属性，已有的不变 |
@@ -209,7 +209,8 @@ public struct Activity: Sendable, Identifiable, Equatable {
 }
 // Component 协议新增（默认 []）：var activities: [Activity] { get }          只问已存在的实例
 // CommandCenter 新增（默认 []）：var activities: [(component: ComponentID, activity: Activity)] { get }
-// Holding.init 末位新增 detail: String? = nil, more: [ActionID] = []；count 为 0 时不画徽章
+// Holding.init 末位新增 detail: String? = nil, more: [ActionID] = [], menu: [Holding]? = nil；count 为 0 时不画徽章
+//   menu：菜单栏的写法与「正在运行」页不同时给，菜单改列这几行，空数组即不列，nil 即菜单也用这一条
 public struct SessionClock: Sendable, Equatable { public var elapsed: Duration; public var runningSince: ContinuousClock.Instant? }
 // SessionStatus.init 末位新增 clock: SessionClock? = nil
 // Ledger 新增 let changes = ChangeSignal()：占用增减后在主线程发出，同一轮里的多次增减合并成一次
@@ -349,6 +350,7 @@ public enum RevealTarget: Sendable, Equatable {
 | `.reveal` | 除宿主外的全部插件 | 取代各组的 `.settingsOpener`、`SettingsLink`、`host.settingsLink`、`SettingsRouter`、`openSettings(page:)` |
 | `.shortcuts` | 听写、窗口、「全部快捷键」 | 改键仍只在「设置 → 快捷键」一处（CTL-02），这里只读、暂停，不能绑 |
 | `.permissions` | 听写、窗口 | 只放行组件自己清单里写了用途的权限。动作级的 `permissions` 照旧由路由在 `perform` 前请求 |
+| `.unsaved`（`host.unsaved`，F15） | 贴图「关闭全部贴图…」 | 组件自己的动作要丢掉没保存的内容时用，与关闭功能同一套询问，不另写。清单 `optional` 写 `Capability.unsaved.id`，`try await context.service(.unsaved).settle()` 返回后同步丢弃，中间不得有 `await`；取消抛 `.cancelled`，存不进去抛原因，两种都什么也没丢。询问期间占住这个组件，停用与退出抛 `.busy`，所以这个动作写 `onRepeat: .reveal`，并在 `control(_:session:)` 里把窗带回前台 |
 
 `KeyCombo` 的显示文字（`displayText`、`spokenText`、`keyText`、`searchNames`、`isNamedKey` 五个都搬，都改成 `public`）从 `App/Shell/KeyComboText.swift` 搬到 `Contracts/KeyCombo+Text.swift`；`Manifest.swift` 里 `KeyCombo` 那句「显示文字由 Hotkeys 换算」的注释同时改掉。理由：`KeyCombo` 本来就是契约类型，服务、组件、App 三层都要显示它，三层都能导入的只有契约。
 
@@ -517,7 +519,7 @@ open class FloatingPanel: NSPanel {
 | 类型化提供者 `providers(of:)` | 翻译 | `Catalog` 与 `ComponentHost` 已在契约里，引擎目录用它们就能落地 | 照 translate.md 3.3 |
 | 窗口与面板的呈现服务 | 识字 | 建窗是组件自己的事，编辑窗已是先例 | 自己建窗，包在本插件的协议后面；面板用 `FloatingPanel` |
 | 按用途找动作 | 剪贴板、听写 | 多一个要全体维护的概念，实际只为两个按钮 | E1 的说明 |
-| 内容版本的变化通知、向来源取当前内容 | 识字 | 只有一个使用者；`ContentSource` 不在主线程，通知要另建一套 | 窗口成为主窗口时与每次输出前查 `isCurrent`；只显示「图片改过了」，不给「重新识别」 |
+| 向来源取当前内容 | 识字 | 只有一个使用者，要另建一套取图的往返 | 显示「图片改过了」，不给「重新识别」。变化通知已由 [F14](../tasks/F14-outdated-content.md) 补上：`ContentVersion.isOutdated` 与 `onOutdated(_:)` |
 | `Content.lines` 的「顺序不明」标记 | 识字、翻译 | 调用方已能用评分决定要不要给「校对」 | 不加 |
 | 声明式设置项 | 识字 | 与「登记视图」重复 | E7 |
 | 组件报数据摘要、让活实例放手 | 宿主、搜索 | 摘要属于各自的设置区；清除走现有停用流程更简单 | E5 |
@@ -590,6 +592,8 @@ open class FloatingPanel: NSPanel {
 | 键 8 | 面板外壳 | E12：`Look.FloatingPanel`（F02） |
 | 键 9 | `host.keyPause` 单独一把钥匙 | E6：并进 `.shortcuts` 的 `pauseGlobalKeys()`（F09） |
 | 键 10 | 登记 | F03：插件头与类别已留；目标由它自己一次加入 |
+
+该规格已定稿并照此对齐。
 
 对到它的任务卡：K04（重新核对）、K06（设置定位）、K07（可选权限）、K08（面板外壳）由本文的 F09、F06、F01 与 F06、F02 覆盖，定稿时取消；K11 只留面板自己的部分，暂停全局键用 `.shortcuts`；K01 只剩 `Keystroke`。那棵工作树本次没有改。
 

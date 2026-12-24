@@ -153,10 +153,10 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 
 | 组 | 来源 | 一行的内容 | 按钮 |
 |---|---|---|---|
-| 进行中 | `center.sessions` 里 `controls` 非空的；`center.activities` 里 `state` 是 `.running`、`.deferred`、`.attention` 的 | 动作标题，`status.text`（「02:14」「3 / 8 段」）；作业的暂缓原因（「录屏结束后继续」） | 会有 `.finish` 的给「停止」，能暂停的给「暂停 / 继续」，其余给「取消」；`isFinishing` 时不给按钮、副文字「正在停止」 |
+| 进行中 | `center.sessions` 里 `controls` 非空的；`center.activities` 里 `state` 是 `.running`、`.deferred`、`.attention` 的 | 动作标题，`status.text`（「02:14」「3 / 8 段」）；作业的暂缓原因（「录屏结束后继续」） | 会有 `.finish` 的给「停止」，能暂停的给「暂停 / 继续」，其余给「取消」；`isFinishing` 时不给按钮、副文字「正在收尾」 |
 | 进行中（置顶） | `runtime.state(of:)` 是 `.stopping` 或 `.releaseFailed(原因)` | 组件名，「正在停止」或原因（「麦克风没有释放」），后者带警告色三角 | 没停干净的给「重试」，走 `PluginCenterModel.retryRelease` |
 | 一直开着 | `center.activities` 里 `state` 是 `.listening`、`.paused` 的 | 标题，触发时机（「复制时」「拖窗口时」） | 有控制动作的用动作标题（「暂停」「继续」）；没有的给「关闭」，即关掉这个组件 |
-| 留着的内容 | `center.holdings`（N2）；各活实例的 `unsaved` | 标题，副文字（「1 张隐藏」「没有保存」） | `Holding` 给的动作；未保存项给「打开」，与逐项处理窗同一个入口 |
+| 留着的内容 | `center.holdings`（N2）；各活实例的 `unsaved`，这一组里已有自己汇总行的组件不再逐条列（贴图只占一行） | 标题，副文字（「1 张隐藏」「没有保存」） | `Holding` 给的动作；未保存项给「打开」，与逐项处理窗同一个入口 |
 
 三组都空时居中写「没有任务」（14 点次要色）。没交付的功能自然没有行。
 
@@ -572,7 +572,7 @@ public struct ProviderDraft: Sendable { public var id: String?, kind: String, us
 
 ### 7.3 添加与编辑表单
 
-两步，都是挂在设置窗上的表单页（宽 460，N10）：先「添加服务」选类型（列表 + 「取消」「继续」），再填这一类的字段。字段由 `ProviderKind.fields` 给，页面不为某个厂商写专门的界面；能用于多种用途的类型在末尾加「用于」单选。
+两步，都是挂在设置窗上的表单页（有模型一栏的宽 440，其余宽 350，N10）：先「添加服务」选类型（列表 + 「取消」「继续」），再填这一类的字段。字段由 `ProviderKind.fields` 给，页面不为某个厂商写专门的界面；能用于多种用途的类型在末尾加「用于」单选。
 
 ```mermaid
 stateDiagram-v2

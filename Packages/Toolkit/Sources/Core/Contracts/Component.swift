@@ -55,9 +55,11 @@ public struct Holding: Equatable, Sendable {
     public var detail: String?
     /// 排在 `action` 之后的其他动作，同样是本组件自己的。
     public var more: [ActionID]
-    public init(title: String, symbol: String, count: Int, action: ActionID, detail: String? = nil, more: [ActionID] = []) {
+    /// 菜单栏另有写法时给：菜单改列这几行，空数组即不列；nil 即菜单也用这一条。「正在运行」页不看它。
+    public var menu: [Holding]?
+    public init(title: String, symbol: String, count: Int, action: ActionID, detail: String? = nil, more: [ActionID] = [], menu: [Holding]? = nil) {
         self.title = title; self.symbol = symbol; self.count = count; self.action = action
-        self.detail = detail; self.more = more
+        self.detail = detail; self.more = more; self.menu = menu
     }
 }
 

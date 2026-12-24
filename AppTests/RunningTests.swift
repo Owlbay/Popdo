@@ -1,5 +1,6 @@
 import ActivityLedger
 import AppKit
+@testable import CapturePin
 import Contracts
 import Foundation
 @testable import MacToolkit
@@ -13,7 +14,8 @@ import Testing
         ActionDescriptor(id: "run.record", title: "录屏", symbol: "record.circle", controls: [.reveal, .pause, .resume, .finish], effects: [.startsLiveCapture]),
         ActionDescriptor(id: "run.pause", title: "暂停记录", entries: [.menu, .settings], failureTitle: "没有暂停"),
         ActionDescriptor(id: "run.show", title: "显示"),
-    ])
+        ActionDescriptor(id: "run.drop", title: "全丢掉"),
+    ], optional: [Capability.unsaved.id])
     static var created = 0, reads = 0, controls: [SessionControl] = [], calls: [EntryID] = []
     static var status = SessionStatus("", clock: SessionClock()), drafts: [UnsavedItem] = [], doing: [Activity] = [], kept: [Holding] = [], error: ActionError?, stuck: String?
     static var hold: Hold?
@@ -25,6 +27,7 @@ import Testing
     var holdings: [Holding] { Self.kept }
     func control(_ control: SessionControl, session: InvocationID) { Self.controls.append(control) }
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        if call.action == "run.drop" { try await context.service(.unsaved).settle(); Self.drafts = []; return .empty }
         guard call.action == "run.record" else {
             Self.calls.append(call.source)
             if let error = Self.error { throw error }
@@ -131,7 +134,7 @@ import Testing
         #expect(await eventually { model.rows.first?.mark == .recording && model.rows.first?.clock != nil })
         try await press("停止", model)
         #expect(Desk.controls == [.finish])
-        #expect(await eventually { model.rows.first?.detail == "正在停止" && model.rows.first?.buttons.isEmpty == true })
+        #expect(await eventually { model.rows.first?.detail == "正在收尾" && model.rows.first?.buttons.isEmpty == true })
         app.center.cancel(try #require(app.center.sessions.first).id)
         _ = await task.value
         #expect(await eventually { model.rows.isEmpty })
@@ -204,6 +207,51 @@ import Testing
         center.stop()
         try await wake(app); try await Task.sleep(for: .milliseconds(50))
         #expect(try !isActive())
+    }
+
+    @Test func 组件自己要丢内容_用的是关闭功能那一套询问() async throws {
+        let (app, _) = try launch(); defer { app.pluginCenter.stop() }
+        try await wake(app)
+        func drop() async throws { _ = try await app.center.start(Invocation(action: "run.drop", source: .menu)).value.get() }
+        Desk.drafts = [UnsavedItem(id: ContentSource().current, title: "甲", save: {})]
+        app.dialogs.present = { [unowned self] alert, _ in asked.append(alert.messageText); return NSApplication.ModalResponse(alert.buttons.first { $0.title == (self.asked.count == 1 ? "取消" : "不保存") }?.tag ?? 0) }
+        await #expect(throws: ActionError.cancelled) { try await drop() }
+        #expect(asked == ["保存「甲」？"] && Desk.drafts.count == 1)
+        try await drop()
+        #expect(asked.count == 2 && Desk.drafts.isEmpty && app.runtime.state(of: "run.desk") == .live)
+        // 有几项时进逐项处理的窗，窗上写的是这个组件。这里不让它显示。
+        Desk.drafts = [UnsavedItem(id: ContentSource().current, title: "甲", save: {}), UnsavedItem(id: ContentSource().current, title: "乙", save: {})]
+        var occasion: UnsavedOccasion?
+        app.runtime.askUnsaved = { _ in occasion = PluginCenterDialogs.occasion; return nil }
+        await #expect(throws: ActionError.cancelled) { try await drop() }
+        #expect(occasion == .closing("台子") && Desk.drafts.count == 2)
+    }
+
+    /// 拉着幕布，贴图从头到尾不上屏幕。
+    @Test func 贴图占一行_显示与全部关闭() async throws {
+        let registrations = [Registration.hostDialogs, .hostPermissions, .hostShortcuts, .hostData, .hostSettings, .hostRunning, .pin]
+        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
+                              permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        app.dialogs.present = { [unowned self] alert, _ in asked.append(alert.messageText); return NSApplication.ModalResponse(alert.buttons.first { $0.title == "不保存" }?.tag ?? 0) }
+        let lift = app.curtain.draw(), model = RunningModel(center: app.center, runtime: app.runtime, ledger: app.ledger, features: app.pluginCenter)
+        app.pluginCenter.start(); model.start()
+        defer { lift(); model.stop(); app.pluginCenter.stop() }
+        for text in ["一", "二", "三"] { _ = try await app.center.start(Invocation(action: "capture.pin.pin", source: .intake, input: .text(text))).value.get() }
+        let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent)
+        /// 整页只有这一行才给，多出一行就是 nil。
+        func row() -> ActivityRow? { model.rows.count == 1 ? model.rows[0] : nil }
+        #expect(await eventually { row()?.title == "3 张贴图" } && component.unsaved.count == 3)      // 都没保存，也不逐张列
+        #expect(row()?.detail == nil && row()?.buttons.map(\.title) == ["全部关闭…"] && row()?.symbol == "pin" && row()?.group == .kept)
+        _ = try await app.center.start(Invocation(action: "capture.pin.hideAll", source: .menu)).value.get()
+        component.unsaved.dropFirst().forEach { $0.reveal() }
+        #expect(await eventually { row()?.detail == "1 张隐藏" && row()?.buttons.map(\.title) == ["显示", "全部关闭…"] })
+        try await press("显示", model)
+        #expect(await eventually { row()?.detail == nil } && component.pins.allSatisfy { !$0.hidden })
+        component.close(component.pins[0]); component.close(component.pins[0])
+        #expect(await eventually { row()?.title == "1 张贴图" })
+        try await press("全部关闭…", model)
+        #expect(asked.count == 1 && asked[0].hasPrefix("保存「贴图") && component.pins.isEmpty)
+        #expect(await eventually { model.rows.isEmpty })
     }
 
     @Test func 计时的写法() {

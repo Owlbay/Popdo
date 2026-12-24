@@ -234,6 +234,14 @@ public enum UnsavedDecision: Sendable { case save, discard }
         try await shutDown(Set(running.keys))
     }
 
+    /// 组件的动作要丢掉自己的内容之前，照停用那样问完、存完，但不停它。错误的含义与 `disable` 相同。
+    public func settleUnsaved(of id: ComponentID) async throws(ActionError) {
+        guard quit == .no, transitions[id] == nil, !closing.contains(id) else { throw .busy(id, nil) }
+        closing.insert(id)
+        defer { closing.remove(id) }
+        try await settleUnsaved { [id] }
+    }
+
     /// 停用分两段（PLG-03、PLG-06）。
     /// 第一段在这里：只询问和保存，随时可以反悔；「放弃」只记录决定，不立即丢弃。
     /// 正常返回时已确认再无未决内容，调用方必须接着同步提交，中间不得有 `await`。

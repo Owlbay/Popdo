@@ -125,6 +125,32 @@ final class Broken: Component {
         gate.open(); await first.value
     }
 
+    @Test func 组件自己要丢内容时同样先问_问完仍在运行() async throws {
+        try await bench.run("one")
+        var saved = 0, asked = 0
+        func draft() -> UnsavedItem { UnsavedItem(id: ContentSource().current, title: "画布") { () throws(ActionError) in saved += 1; One.script.unsaved = [] } }
+        bench.runtime.askUnsaved = { _ in asked += 1; return nil }
+        try await bench.runtime.settleUnsaved(of: "t.one")
+        #expect(asked == 0)                                             // 没有未保存的就不问
+        One.script.unsaved = [draft()]
+        await #expect(throws: ActionError.cancelled) { try await bench.runtime.settleUnsaved(of: "t.one") }
+        #expect(asked == 1 && saved == 0)
+        bench.answer(.discard); try await bench.runtime.settleUnsaved(of: "t.one")
+        #expect(saved == 0 && One.script.unsaved.count == 1)            // 丢不丢由组件自己接着做
+        bench.answer(.save); try await bench.runtime.settleUnsaved(of: "t.one")
+        #expect(saved == 1 && bench.runtime.state(of: "t.one") == .live && bench.runtime.switches.enabled.contains("t.one"))
+        // 正在问时不接受停用，也不再问第二遍；问完照常能停。
+        One.script.unsaved = [draft()]
+        asked = 0
+        bench.runtime.askUnsaved = { [gate] _ in asked += 1; if asked == 1 { await gate.wait() }; return nil }
+        let first = Task { try? await bench.runtime.settleUnsaved(of: "t.one") }
+        #expect(await eventually { gate.arrivals == 1 })
+        await #expect(throws: ActionError.busy("t.one", nil)) { try await bench.runtime.disable(["t.one"]) }
+        await #expect(throws: ActionError.busy("t.one", nil)) { try await bench.runtime.settleUnsaved(of: "t.one") }
+        gate.open(); await first.value
+        bench.answer(.discard); try await bench.runtime.disable(["t.one"])
+    }
+
     @Test func 退出询问期间不接受停用与重新释放() async throws {
         try bench.runtime.enable(["t.two"])
         try await bench.run("one"); try await bench.run("two")

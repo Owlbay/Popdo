@@ -26,6 +26,9 @@ import PluginRuntime
         capabilities.register(.curtain) { [curtain] _ in curtain }
         capabilities.register(.systemEvents) { [events] _ in events }
         capabilities.register(.handoff) { [unowned router] in router.handoff(for: $0) }
+        capabilities.register(.unsaved) { [unowned runtime] owner in
+            UnsavedGate { () async throws(ActionError) in try await runtime.settleUnsaved(of: owner.component) }
+        }
         runtime.drain = { [weak router] in await router?.drain($0) }
         answer(.discard)
         router.onFailure = { [weak self] in self?.failures.append($1) }

@@ -271,16 +271,17 @@ import ToolkitTestSupport
         func listed() -> [ActionID] { bench.router.actions(for: .empty, from: .menu).map(\.id).filter { $0.rawValue.hasPrefix("capture.pin") } }
         #expect(listed() == ["capture.pin.fromClipboard"])
         let first = try await table.image(), second = try await table.pin(.text("字"))
-        #expect(listed() == ["capture.pin.fromClipboard", "capture.pin.hideAll", "capture.pin.focus"])
+        #expect(listed() == ["capture.pin.fromClipboard", "capture.pin.hideAll", "capture.pin.focus", "capture.pin.closeAll"])
         try first.choose("隐藏全部贴图")
-        #expect(table.windows.isEmpty && listed() == ["capture.pin.fromClipboard", "capture.pin.restoreAll"])
+        #expect(table.windows.isEmpty && listed() == ["capture.pin.fromClipboard", "capture.pin.restoreAll", "capture.pin.closeAll"])
         let third = try await table.image()                           // 之后新钉的照常显示
         #expect(table.windows.count == 1 && third.panel.isVisible)
         try await bench.run("capture.pin.restoreAll")
         #expect(first.panel.isVisible && second.panel.isVisible && table.windows.count == 3)
     }
     @Test func 藏着几张就报几张_锁屏藏起的也算_全部显示后不再报() async throws {
-        func held() -> [Holding] { bench.router.holdings }
+        /// 菜单里的那几行。
+        func held() -> [Holding] { bench.router.holdings.flatMap { $0.menu ?? [$0] } }
         _ = try await table.image(); _ = try await table.pin(.text("字"))
         #expect(held().isEmpty)
         try await bench.run("capture.pin.hideAll")

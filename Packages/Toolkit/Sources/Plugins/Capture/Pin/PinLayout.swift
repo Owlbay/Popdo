@@ -21,9 +21,12 @@ package struct PinScreen: Equatable {
     package var pointer: () -> CGPoint
     /// 鼠标左键按着。
     package var isPressed: () -> Bool
+    /// 把正开着的询问带回前台。只为测试替换，免得抢前台。
+    package var toFront: () -> Void
     package init(screens: @escaping () -> [PinScreen], pointer: @escaping () -> CGPoint,
-                 isPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }) {
-        self.screens = screens; self.pointer = pointer; self.isPressed = isPressed
+                 isPressed: @escaping () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 },
+                 toFront: @escaping () -> Void = { NSApp.comeForward() }) {
+        self.screens = screens; self.pointer = pointer; self.isPressed = isPressed; self.toFront = toFront
     }
 
     package static let system = PinEnvironment(screens: {

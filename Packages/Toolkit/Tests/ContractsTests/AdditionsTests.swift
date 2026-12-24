@@ -108,7 +108,7 @@ import ToolkitTestSupport
         #expect(SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true) != .init(id: "files", title: "文件", order: 20))
         #expect(ActionDescriptor.Placement(.more, 1, section: 2) != .init(.more, 1) && FailureCode.told.rawValue == "told")
         #expect(Invocation(action: "a.go", source: .hotkey, trigger: .hold).trigger == .hold)
-        #expect(Holding(title: "历史", symbol: "clock", count: 0, action: "a.go", detail: "正在记录", more: ["a.pause"]).more == ["a.pause"])
+        #expect(Holding(title: "历史", symbol: "clock", count: 0, action: "a.go", detail: "正在记录", more: ["a.pause"]).more == ["a.pause"] && Holding(title: "", symbol: "", count: 0, action: "a.go").menu == nil)
         #expect(SessionStatus("正在整理", isFinishing: true).isFinishing && SearchResult.Action(id: "a", title: "固定", symbol: "pin", startsGroup: true, effect: .rewrite(text: "", tokens: [])).startsGroup)
         let key = ActionDescriptor.fixedKey("a.key", "复制", in: "窗口", KeyCombo(8, .command), isListed: false, aliases: ["拷贝"])
         #expect(key.aliases == ["拷贝"] && !key.isListed && key.entries.isEmpty)
@@ -117,8 +117,8 @@ import ToolkitTestSupport
     }
 
     @Test func 能力钥匙与入口常量() {
-        #expect([Capability.prompts.id, Capability.notices.id, Capability.files.id, Capability.reveal.id, Capability.shortcuts.id, Capability.permissions.id, Capability.dataFolder.id]
-            == ["host.prompts", "host.notices", "host.files", "host.reveal", "host.shortcuts", "host.permissions", "host.dataFolder"])
+        #expect([Capability.prompts.id, Capability.notices.id, Capability.files.id, Capability.reveal.id, Capability.shortcuts.id, Capability.permissions.id, Capability.dataFolder.id, Capability.unsaved.id]
+            == ["host.prompts", "host.notices", "host.files", "host.reveal", "host.shortcuts", "host.permissions", "host.dataFolder", "host.unsaved"])
         #expect([EntryID.resultPanel, .pipeline, .settings, .resume] == ["resultPanel", "pipeline", "settings", "resume"] && EntryID.reserved.count == 12)
     }
 

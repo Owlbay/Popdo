@@ -3,29 +3,24 @@ import Contracts
 import Look
 import PluginRuntime
 
-/// 菜单栏图标，菜单的内容见 `MenuContent`。图标跟着运行时的变化走，打开菜单时也重算一次。
+/// 菜单栏图标，菜单的内容见 `MenuContent`。图标跟着运行时的变化走。
 @MainActor final class StatusMenu: MenuContent {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private var changes: [Subscription] = []
+    private var changes: Subscription?
     /// 图标现在是不是「需要处理」；nil 即还没设过。
     private var isAlerting: Bool?
 
-    /// - Parameters:
-    ///   - runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
-    ///   - permissionChanges: 授权可能变了的时候发，不经过运行时。
-    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
-         permissions: (any PermissionAccess)? = nil, permissionChanges: ChangeSignal? = nil,
+    /// - Parameter runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
+    override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
          front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, permissions: permissions, front: front, restart: restart)
+        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, front: front, restart: restart)
         item.button?.toolTip = "一下"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         refreshIcon()
-        changes = [runtime?.changes, permissionChanges].compactMap { $0?.observe { [weak self] in self?.refreshIcon() } }
+        changes = runtime?.changes.observe { [weak self] in self?.refreshIcon() }
     }
-    /// 用户在系统设置里改授权时本应用在后台，收不到信号；打开菜单时补上，图标与眼前的状态不会相反。
-    override func menuNeedsUpdate(_ menu: NSMenu) { super.menuNeedsUpdate(menu); refreshIcon() }
     func remove() { NSStatusBar.system.removeStatusItem(item) }
 
     /// 重算图标状态。重置读不出来的设置不发 `runtime.changes`，做完要自己调它。
@@ -50,7 +45,7 @@ import PluginRuntime
     private let center: any CommandCenter
     /// 动作当前绑定的全局键，只用于显示。
     private let shortcut: (ActionID) -> KeyCombo?
-    private let runtime: PluginRuntime?, vault: PreferenceVault?, permissions: (any PermissionAccess)?
+    private let runtime: PluginRuntime?, vault: PreferenceVault?
     private let front: () -> ScreenTarget?, restart: () -> Void
     /// 这次打开时的前台窗口与后台活动。
     private var target: ScreenTarget?, activities: [(component: ComponentID, activity: Activity)] = []
@@ -68,20 +63,16 @@ import PluginRuntime
     /// - Parameter front: 菜单打开时取一次前台窗口，交给 `usesTarget` 的动作。
     /// - Parameter restart: 恢复模式里的「正常启动」。
     init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
-         permissions: (any PermissionAccess)? = nil, front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.permissions = permissions; self.front = front; self.restart = restart
+         front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
+        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.front = front; self.restart = restart
     }
 
-    /// 有没有事要用户处理。权限与侧栏同一个算法；不缓存，每次现查。
+    /// 图标要不要提醒。缺权限不算：没用过的权限不该让图标一直亮着，它只在侧栏和功能页算「需要处理」。
     var needsAttention: Bool {
         guard let runtime, let vault else { return false }
         return runtime.recovering
             || (["host.switches", "host.hotkeys"] as [ComponentID]).contains { vault.damaged.contains($0) || vault.hasBackup($0) }
-            || runtime.catalog.components.contains { component in
-                if case .releaseFailed = runtime.state(of: component.id) { return true }
-                guard let permissions else { return false }
-                return !component.deniedPermissions(isOn: runtime.isOn(component.id), wasAsked: permissions.wasAsked, isGranted: permissions.isGranted).isEmpty
-            }
+            || runtime.catalog.components.contains { if case .releaseFailed = runtime.state(of: $0.id) { true } else { false } }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -94,7 +85,7 @@ import PluginRuntime
         }
         let sessions = center.sessions.filter { !$0.action.controls.isEmpty }
         // 组件正在停止时仍会报告它保持的状态，但那时动作已经点不了。
-        let holdings = center.holdings.filter { center.availability(of: $0.action, kind: .empty, from: .menu) == nil }
+        let holdings = center.holdings.flatMap { $0.menu ?? [$0] }.filter { center.availability(of: $0.action, kind: .empty, from: .menu) == nil }
         // 带状态文字的各成一段，一行只读的状态加它的动作；其余的点那一行就执行，合成一段。
         let active = sessions.map(entries(for:)) + holdings.filter { $0.detail != nil }.map { [row(for: $0)] + entries([$0.action] + $0.more) }
             + [holdings.filter { $0.detail == nil }.flatMap { [row(for: $0)] + entries($0.more) }]

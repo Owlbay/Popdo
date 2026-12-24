@@ -129,6 +129,24 @@ import Testing
         #expect(await eventually { pin.panel.level == .floating } && pin.panel.isVisible && app.runtime.state(of: "capture.pin") == .live)
     }
 
+    /// 问到一半切去别的应用，询问窗被盖住；再点一次菜单要能把它找回来。
+    @Test func 全部关闭问到一半切走_再按把询问窗带回前台() async throws {
+        defer { close() }
+        Registration.hostDialogs.services(app)
+        board.clearContents(); board.setString("还没保存的一段话", forType: .string)
+        try await run("capture.pin.fromClipboard")
+        let closing = try app.center.start(Invocation(action: "capture.pin.closeAll", source: .menu))
+        #expect(await eventually { sheets("还没保存的一段话").first?.isKeyWindow == true })
+        await OwnsScreen.stepBack()
+        #expect(!NSApp.isActive)
+        try await run("capture.pin.closeAll")
+        let alert = try #require(sheets("还没保存的一段话").first)
+        #expect(await eventually { NSApp.isActive && alert.isKeyWindow && isInFront(alert) } && sheets("还没保存的一段话").count == 1)
+        try await click("不保存", in: "还没保存的一段话")
+        _ = try await closing.value.get()
+        #expect(pins.isEmpty && app.runtime.state(of: "capture.pin") == .live)
+    }
+
     /// 贴图与提示窗都默认居中，隐藏的贴图也算未保存，询问时先恢复看一眼很自然。
     @Test func 询问期间恢复_新钉_收起幕布_切换键盘_都不盖住询问() async throws {
         defer { close() }
@@ -244,10 +262,10 @@ import Testing
         }
         let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent), pin = try #require(component.pins.first)
         defer { component.pins.forEach(component.close) }
-        #expect(titles() == ["从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图"])
+        #expect(titles() == ["从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图", "关闭全部贴图…"])
         try choose("隐藏全部贴图")
         #expect(await eventually { component.pins.allSatisfy { !$0.panel.isVisible } })
-        #expect(titles() == ["显示隐藏的贴图", "从剪贴板钉住"] && list.items[0].title == "显示隐藏的贴图" && list.items[0].badge?.itemCount == 3)   // 活动行在最上面，下面不重复
+        #expect(titles() == ["显示隐藏的贴图", "从剪贴板钉住", "关闭全部贴图…"] && list.items[0].title == "显示隐藏的贴图" && list.items[0].badge?.itemCount == 3)   // 活动行在最上面，下面不重复
         try choose("显示隐藏的贴图")
         #expect(await eventually { component.pins.allSatisfy { $0.panel.isVisible && !$0.panel.isKeyWindow } })
         #expect(!titles().contains("显示隐藏的贴图"))
@@ -256,7 +274,7 @@ import Testing
             let through = try #require(pin.panel.fill().first { $0.title == "鼠标穿透" })
             _ = try #require(through.target).perform(through.action, with: through)
         }
-        #expect(titles() == ["取消穿透", "从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图"] && list.items[0].title == "取消穿透" && list.items[0].badge?.itemCount == 2)
+        #expect(titles() == ["取消穿透", "从剪贴板钉住", "隐藏全部贴图", "用键盘操作贴图", "关闭全部贴图…"] && list.items[0].title == "取消穿透" && list.items[0].badge?.itemCount == 2)
         #expect(component.pins.map(\.panel.ignoresMouseEvents) == [true, true, false])
         try choose("取消穿透")
         #expect(await eventually { component.pins.allSatisfy { !$0.panel.ignoresMouseEvents } })

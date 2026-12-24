@@ -13,16 +13,19 @@ public final class PinComponent: Component {
             ActionDescriptor(id: "capture.pin.fromClipboard", title: "从剪贴板钉住", aliases: ["贴图", "图钉", "钉图", "置顶", "钉住剪贴板"], symbol: "pin",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 70)),
             ActionDescriptor(id: "capture.pin.hideAll", title: "隐藏全部贴图", aliases: ["隐藏图钉"], symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
-            ActionDescriptor(id: "capture.pin.restoreAll", title: "显示隐藏的贴图", aliases: ["恢复全部贴图", "显示贴图", "显示图钉"], symbol: "eye", role: .whileLive, placement: .init(.more, 72)),
+            ActionDescriptor(id: "capture.pin.restoreAll", title: "显示隐藏的贴图", aliases: ["恢复全部贴图", "显示贴图", "显示图钉"], symbol: "eye", role: .whileLive, placement: .init(.more, 72), entryTitles: [.settings: "显示"]),
             // 贴图从不主动拿键盘，没有它，只用键盘或旁白的人够不到贴图（HST-07）。
             ActionDescriptor(id: "capture.pin.focus", title: "用键盘操作贴图", aliases: ["选中贴图", "切换贴图"], symbol: "keyboard", role: .whileLive, placement: .init(.more, 73)),
             // 穿透的贴图鼠标点不到，角上的按钮也可能被挡住，所以要有一条不靠鼠标的路（PIN-05）。
             ActionDescriptor(id: "capture.pin.cancelThrough", title: "取消鼠标穿透", aliases: ["取消穿透", "鼠标穿透", "贴图点不到"], symbol: "cursorarrow.and.square.on.square.dashed", role: .whileLive, placement: .init(.more, 74)),
+            // 还在问的时候再按不另开一扇窗，把开着的那扇带回来。
+            ActionDescriptor(id: "capture.pin.closeAll", title: "关闭全部贴图…", aliases: ["全部关闭", "关闭贴图", "关闭图钉"], symbol: "xmark", role: .whileLive, onRepeat: .reveal,
+                             placement: .init(.more, 75), entryTitles: [.settings: "全部关闭…"]),
             .fixedKey("capture.pin.key.close", "关闭", in: .pin, KeyCombo(13, .command)),
             .fixedKey("capture.pin.key.copy", "复制", in: .pin, KeyCombo(8, .command)),
         ],
         optional: [Capability.curtain.id, Capability.clipboard.id, Capability.imageFiles.id,
-                   Capability.handoff.id, Capability.systemEvents.id],
+                   Capability.handoff.id, Capability.systemEvents.id, Capability.unsaved.id],
         background: "有贴图时留意锁屏和显示器变化，关掉最后一张即停止", symbol: "pin")
 
     @MainActor package final class Pin {
@@ -56,7 +59,7 @@ public final class PinComponent: Component {
     package var environment = PinEnvironment.system
 
     private let owner: Owner
-    private let clipboard: (any Clipboard)?, files: (any ImageFiles)?, handoff: (any ActionHandoff)?
+    private let clipboard: (any Clipboard)?, files: (any ImageFiles)?, handoff: (any ActionHandoff)?, gate: UnsavedGate?
     private let curtain: Curtain?, events: (any SystemEvents)?
     private var watches: [Subscription] = []
     /// isAsking：还停在保存面板上，用户没有选定位置。
@@ -81,7 +84,7 @@ public final class PinComponent: Component {
     public init(context: ComponentContext) throws(ActionError) {
         owner = context.owner
         clipboard = try? context.service(.clipboard); files = try? context.service(.imageFiles)
-        handoff = try? context.service(.handoff)
+        handoff = try? context.service(.handoff); gate = try? context.service(.unsaved)
         curtain = try? context.service(.curtain); events = try? context.service(.systemEvents)
         bar.onHover = { [weak self] in $0 ? self?.updateBar() : self?.leaveBar() }
         bar.onEnd = { [weak self] in self?.endTuning(isDone: $0) }
@@ -105,23 +108,37 @@ public final class PinComponent: Component {
             guard let pin = pins.last(where: isVisible) else { throw .stale }
             pin.panel.focus()
         case "capture.pin.cancelThrough": for pin in pins where pin.panel.isThrough { setThrough(false, pin) }
+        case "capture.pin.closeAll":
+            if pins.contains(where: { !$0.isSaved }) {
+                guard let gate else { throw .missing(Capability.unsaved.id) }
+                try await gate.settle()
+            }
+            pins.forEach(close)
         default: throw .notAccepted
         }
         return .empty
     }
+    /// 只有「关闭全部贴图…」会停在询问上；那扇窗在普通层级，切去别的应用就被盖住了。
+    public func control(_ control: SessionControl, session: InvocationID) { if control == .reveal { environment.toFront() } }
     public func availability(of action: ActionID) -> ActionError? {
         switch action {
         case "capture.pin.hideAll": pins.contains { !$0.hidden && !$0.hiddenByLock } ? nil : .stale
         case "capture.pin.restoreAll": pins.contains { $0.hidden || $0.hiddenByLock } ? nil : .stale
         case "capture.pin.focus": pins.contains(where: isVisible) ? nil : .stale
         case "capture.pin.cancelThrough": pins.contains { $0.panel.isThrough } ? nil : .stale
+        case "capture.pin.closeAll": pins.isEmpty ? .stale : nil
         default: nil
         }
     }
 
     public var holdings: [Holding] {
-        [Holding(title: "显示隐藏的贴图", symbol: "eye.slash", count: pins.count { $0.hidden || $0.hiddenByLock }, action: "capture.pin.restoreAll"),
-         Holding(title: "取消穿透", symbol: PinMarks.throughSymbol, count: pins.count { $0.panel.isThrough }, action: "capture.pin.cancelThrough")].filter { $0.count > 0 }
+        guard !pins.isEmpty else { return [] }
+        let hidden = pins.count { $0.hidden || $0.hiddenByLock }, show: ActionID = "capture.pin.restoreAll", close: ActionID = "capture.pin.closeAll"
+        // 界面规格第 5 节：菜单只列藏着的和穿透的，各带张数，点那一行就执行。
+        let menu = [Holding(title: "显示隐藏的贴图", symbol: "eye.slash", count: hidden, action: show),
+                    Holding(title: "取消穿透", symbol: PinMarks.throughSymbol, count: pins.count { $0.panel.isThrough }, action: "capture.pin.cancelThrough")].filter { $0.count > 0 }
+        return [Holding(title: "\(pins.count) 张贴图", symbol: "pin", count: 0, action: hidden > 0 ? show : close,
+                        detail: hidden > 0 ? "\(hidden) 张隐藏" : nil, more: hidden > 0 ? [close] : [], menu: menu)]
     }
 
     private func add(_ content: Content, at target: ScreenTarget?) throws(ActionError) {
@@ -211,18 +228,20 @@ public final class PinComponent: Component {
         if all.isEmpty { return nil }
         return NSWindow.windowNumbers(options: [])?.lazy.map(\.intValue).last(where: all.contains) ?? all.last
     }
-    private func hideAll() { pins.forEach { $0.hidden = true }; refresh() }
+    private func hideAll() { pins.forEach { $0.hidden = true }; refresh(); announce() }
+    /// 不经过动作的变化（右键菜单、关闭按钮、锁屏），「正在运行」页要靠它知道张数变了。
+    private func announce() { handoff?.changes.send() }
     private func bringForward(_ pin: Pin) {
         guard let index = pins.firstIndex(where: { $0 === pin }) else { return }
         pins.append(pins.remove(at: index))
     }
-    /// 「正在运行」里点了「打开」：藏着的也要露出来，否则点了没反应。别的贴图不动。
+    /// 指名打开这一张（`UnsavedItem.reveal`）：藏着的也要露出来，否则点了没反应。别的贴图不动。
     private func reveal(_ pin: Pin) {
         guard pins.contains(where: { $0 === pin }) else { return }
         pin.hidden = false; pin.hiddenByLock = false
         pin.panel.rescue()
         bringForward(pin)
-        refresh()
+        refresh(); announce()
         if isVisible(pin) { pin.panel.focus() }
     }
     private func cycle(from pin: Pin, forward: Bool) {
@@ -239,7 +258,7 @@ public final class PinComponent: Component {
             events?.observe { [weak self] event in
                 guard let self else { return }
                 switch event {
-                case .locked: pins.forEach { $0.hiddenByLock = true }; refresh()
+                case .locked: pins.forEach { $0.hiddenByLock = true }; refresh(); announce()
                 case .displaysChanged: pins.forEach { $0.panel.rescue(share: 0.5) }
                 case .unlocked, .willSleep, .didWake: break
                 }
@@ -470,6 +489,7 @@ public final class PinComponent: Component {
             leaving?.cancel(); settling?.cancel(); settling = nil
             bar.close()
         }
+        announce()
     }
     public func shutdown() async throws(ActionError) {
         while let pin = pins.last { close(pin) }

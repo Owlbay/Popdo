@@ -734,11 +734,11 @@ import Testing
     @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() throws {
         let app = try real(), model = app.shortcuts, bindable = app.center.catalog.actions.filter(app.hotkeys.isBindable).map(\.id)
         #expect(model.categories.map(\.title) == ["查找", "图片", "其他"] && model.groups.map(\.title) == ["一下", "截图", "剪贴板"])
-        #expect(bindable.count == 17)
+        #expect(bindable.count == 18)
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable.sorted()) }
         #expect(model.categories.map { $0.rows.map(\.title) } == [
             ["搜索", "剪贴板历史", "暂停或继续记录"],
-            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "编辑剪贴板图片", "打开图片编辑…"],
+            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
             ["设置…", "管理功能…"],
         ])
         model.query = "截图"                                                                             // 输入功能名列出它的全部动作

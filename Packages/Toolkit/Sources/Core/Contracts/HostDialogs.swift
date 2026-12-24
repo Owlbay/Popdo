@@ -75,5 +75,14 @@ public struct Notice: Sendable {
     func dismiss(key: String)
 }
 
+/// 能力 `.unsaved`。组件自己的动作要丢掉没保存的内容时用（「关闭全部贴图…」），与关闭功能时同一套询问。
+@MainActor public struct UnsavedGate {
+    /// 问完本组件的 `unsaved`、存好要存的才返回；没有就直接返回。返回后要接着丢弃，中间不得有 `await`。
+    /// 用户取消抛 `.cancelled`，存不进去抛原因，两种都什么也没丢。
+    public let settle: @MainActor () async throws(ActionError) -> Void
+    public init(settle: @escaping @MainActor () async throws(ActionError) -> Void) { self.settle = settle }
+}
+
+extension Capability where Service == UnsavedGate { public static var unsaved: Self { Self("host.unsaved") } }
 extension Capability where Service == any Prompts { public static var prompts: Self { Self("host.prompts") } }
 extension Capability where Service == any Notices { public static var notices: Self { Self("host.notices") } }

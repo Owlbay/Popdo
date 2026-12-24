@@ -673,15 +673,15 @@ private struct BlockView: View {
 
     /// 「插入」自己不要权限，缺录屏的是它用到的公共部分：没有开关，一样要处理。
     @Test(arguments: [("mix.paste", Permission.screenCapture), ("mix.voice", .microphone), ("mix.voice", .accessibility)] as [(ComponentID, Permission)])
-    func 菜单栏图标_菜单与侧栏同一个结论(_ id: ComponentID, _ permission: Permission) async throws {
+    func 缺权限_侧栏与权限页同一个结论_菜单栏图标不亮(_ id: ComponentID, _ permission: Permission) async throws {
         let app = try launch(), model = center(app)
-        let menu = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault, permissions: permissions)
+        let menu = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault)
         let page = PermissionsDataModel(center: model, commands: app.center, permissions: permissions)
-        /// 三处一致时是那个结论，不一致是 nil。
+        /// 侧栏与权限页一致时是那个结论，不一致、或菜单栏图标跟着亮了是 nil。
         func verdict() -> Bool? {
             model.permissionsChanged(); page.readPermissions()
             let side = model.entries(shortcuts: app.shortcuts) {}.contains(where: \.needsAttention)
-            return side == menu.needsAttention && side == page.needsAttention ? side : nil
+            return !menu.needsAttention && side == page.needsAttention ? side : nil
         }
         permissions.granted = Set(Permission.allCases).subtracting([permission])
         permissions.asked = [permission]; #expect(verdict() == false)          // 功能都关着

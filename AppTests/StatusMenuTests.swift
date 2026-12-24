@@ -31,6 +31,13 @@ import Testing
     func control(_ control: SessionControl, session: InvocationID) { Self.controls.append(control) }
     func shutdown() async throws(ActionError) {}
 }
+/// 每项权限都问过、都没给。
+@MainActor private final class Refused: PermissionAccess {
+    func isGranted(_ permission: Permission) -> Bool { false }
+    func wasAsked(_ permission: Permission) -> Bool { true }
+    func request(_ permission: Permission, reason: String) async -> Bool { false }
+    func openSettings(_ permission: Permission) {}
+}
 @MainActor private let sticky = Registration(plugin: "test", components: [Sticky.self])
 @MainActor private let stickyPlugins = [PluginManifest(id: "test", title: "测试", components: [Sticky.manifest])]
 
@@ -92,8 +99,32 @@ import Testing
         #expect(restarted == 1 && shell.calls.isEmpty)
     }
 
+    /// 图标的样子在「菜单栏图标」里测，这里只看该不该亮。
+    @Test func 图标只为三件事亮_只缺权限时仍是待命() async throws {
+        Sticky.isStuck = false; defer { Sticky.isStuck = false }
+        func launch(recovering: Bool = false, broken: ComponentID? = nil) throws -> (Composition, MenuContent) {
+            let defaults = try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path))
+            if let broken { defaults.set(Data("坏的".utf8), forKey: "preferences.\(broken)") }
+            let app = Composition(shell: shell, recovering: recovering, defaults: defaults, dataFolder: folder, permissions: Refused(), focus: desk.focus,
+                                  registrations: [sticky], plugins: stickyPlugins)
+            return (app, MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault))
+        }
+        let (app, menu) = try launch()
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        #expect(app.pluginCenter.row("test.sticky").map(app.pluginCenter.needsAttention) == true)   // 侧栏与功能页照算
+        #expect(!menu.needsAttention)
+        #expect(try launch(recovering: true).1.needsAttention)
+        for id in ["host.switches", "host.hotkeys"] as [ComponentID] { #expect(try launch(broken: id).1.needsAttention, "\(id)") }
+        _ = try await app.center.start(Invocation(action: "sticky.free", source: .menu)).value.get()
+        Sticky.isStuck = true
+        await #expect(throws: ActionError.self) { try await app.runtime.disable(["test.sticky"]) }
+        #expect(menu.needsAttention)
+        Sticky.isStuck = false; try await app.runtime.release("test.sticky")
+        #expect(!menu.needsAttention)
+    }
+
     /// 从浮条停、到了上限、锁屏：停是组件自己停的。
-    @Test func 组件报告收尾后_菜单不再给停止_正在运行也说正在停止() async throws {
+    @Test func 组件报告收尾后_菜单不再给停止_正在运行也说正在收尾() async throws {
         let app = launch(registrations: Composition.registrations + [Registration(plugin: "test", components: [Closing.self])],
                          plugins: Composition.plugins + [PluginManifest(id: "test", title: "测试", components: [Closing.manifest])])
         Closing.controls = []; Closing.report = nil
@@ -106,7 +137,7 @@ import Testing
         Closing.report?(SessionStatus("00:08", isFinishing: true))
         content.menuNeedsUpdate(menu); #expect(menu.titles.prefix(3) == ["听写 正在收尾", "取消听写", "-"])
         let row = try #require(ActivitySnapshot.rows(sessions: app.center.sessions, catalog: app.center.catalog) { _ in "" }.first)
-        #expect(row.title == "听写" && row.detail == "正在停止" && row.mark == .spinner && row.buttons.isEmpty)
+        #expect(row.title == "听写" && row.detail == "正在收尾" && row.mark == .spinner && row.buttons.isEmpty)
         app.center.control(.finish, session: session); #expect(Closing.controls.isEmpty)
         try menu.choose("取消听写")
         await #expect(throws: ActionError.cancelled) { try await task.value.get() }
@@ -143,28 +174,11 @@ import Testing
         #expect(try !isAlerting(menu))
     }
 
-    @Test func 权限问过没给就亮_给了就灭_不必重启也不必动开关() throws {
-        let access = Access(), app = Composition(shell: shell, defaults: defaults, permissions: access, registrations: [sticky, .hostPermissions], plugins: stickyPlugins)
+    @Test func 只缺权限时仍是待命() throws {
+        let app = Composition(shell: shell, defaults: defaults, permissions: Refused(), registrations: [sticky, .hostPermissions], plugins: stickyPlugins)
         let menu = app.makeStatusMenu(), signal = try #require(app.capabilities.service(.permissionCenter, for: app.ledger.host)).changes; defer { menu.remove() }
         #expect(try !isAlerting(menu))
-        access.asked = [.screenCapture]; signal.send(); #expect(try isAlerting(menu))
-        access.granted = [.screenCapture]; signal.send(); #expect(try !isAlerting(menu))
-    }
-    /// 在系统设置里改授权时本应用在后台，没有信号送来。
-    @Test func 授权变了却没有信号_打开菜单时重算() throws {
-        let access = Access(), app = Composition(shell: shell, defaults: defaults, permissions: access, registrations: [sticky], plugins: stickyPlugins)
-        let menu = app.makeStatusMenu(), list = try #require(menu.item.menu); defer { menu.remove() }
-        access.asked = [.screenCapture]; #expect(try !isAlerting(menu))
-        menu.menuNeedsUpdate(list); #expect(try isAlerting(menu))
-        access.granted = [.screenCapture]; #expect(try isAlerting(menu))
-        menu.menuNeedsUpdate(list); #expect(try !isAlerting(menu) && list.numberOfItems > 0)
-    }
-    @MainActor private final class Access: PermissionAccess {
-        var asked: Set<Permission> = [], granted: Set<Permission> = []
-        func isGranted(_ permission: Permission) -> Bool { granted.contains(permission) }
-        func wasAsked(_ permission: Permission) -> Bool { asked.contains(permission) }
-        func request(_ permission: Permission, reason: String) async -> Bool { false }
-        func openSettings(_ permission: Permission) {}
+        signal.send(); menu.refreshIcon(); #expect(try !isAlerting(menu))
     }
 
     @Test func 恢复模式要处理() throws {
@@ -381,6 +395,17 @@ import Testing
         // 没有状态文字的，其他动作也跟在它后面。
         Declared.refused = []; Declared.holdings = [Holding(title: "显示隐藏的", symbol: "eye.slash", count: 1, action: "decl.open", more: ["decl.clear"])]
         #expect(open().titles.prefix(4) == ["显示隐藏的", "清空…", "-", "搜索"])
+    }
+
+    @Test func 保持项给菜单另写的_照它列_空的不列() async throws {
+        try await wake("decl.open")
+        let row = Holding(title: "显示隐藏的", symbol: "eye.slash", count: 2, action: "decl.open")
+        Declared.holdings = [Holding(title: "3 张", symbol: "pin", count: 0, action: "decl.open", detail: "2 张隐藏", more: ["decl.clear"], menu: [row])]
+        let menu = open()
+        #expect(menu.titles.prefix(3) == ["显示隐藏的", "-", "搜索"] && menu.items[0].badge?.itemCount == 2)
+        #expect(menu.tools?.titles.contains("清空…") == true)             // 没写进菜单这几行的，全部工具里照列
+        Declared.holdings[0].menu = []
+        #expect(open().titles.first == "搜索" && open().tools?.titles.contains("打开历史") == true)
     }
 
     @Test func 只有声明了是开关的才打勾_而且要是自己的活动() async throws {

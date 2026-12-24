@@ -199,7 +199,8 @@ extension 贴图 {
     }
     @Test func 命令恢复全部_没有穿透的贴图时不可用_报上张数() async throws {
         let cancel: ActionID = "capture.pin.cancelThrough"
-        func held() -> [Holding] { bench.router.holdings }
+        /// 菜单里的那几行。
+        func held() -> [Holding] { bench.router.holdings.flatMap { $0.menu ?? [$0] } }
         let first = try await table.image(), second = try await table.pin(.text("字"))
         #expect(bench.router.availability(of: cancel, from: .menu) != nil && held().isEmpty)
         for pin in [first, second] { try pin.choose("鼠标穿透") }
