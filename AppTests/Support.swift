@@ -2,7 +2,9 @@ import AppKit
 import CapabilityAccess
 import CommandRouting
 import Contracts
+@testable import KeyDirectory
 @testable import MacToolkit
+import SystemKeys
 import Testing
 
 @MainActor final class RecordingShell: Shell {
@@ -117,6 +119,12 @@ extension SearchResult.Action {
 extension Composition {
     /// 正式的登记表，插件只留这几个；服务与宿主自己的页面都在。要核对清单的用例用它，以后登记别的插件不必跟着改。
     static func registrations(only plugins: PluginID...) -> [Registration] { registrations.filter { $0.plugin.map(plugins.contains) ?? true } }
+    /// 快捷键页改看虚构的系统快捷键，绝不读这台电脑的。其余接线就是正式登记的那一份。
+    @discardableResult func useSystemKeys(_ read: @escaping @Sendable () async -> SystemKeyList = { SystemKeyList() }) -> KeyDirectoryCenter {
+        let host = Registration.keyDirectoryHost(self), directory = KeyDirectoryCenter(own: host.own, recheck: host.recheck, system: read, open: { _ in })
+        shortcuts.directory = directory
+        return directory
+    }
 }
 extension UserDefaults {
     fileprivate static let testFolder = temporaryFolder()

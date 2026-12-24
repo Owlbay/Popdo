@@ -510,6 +510,7 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
 
     @Test func 设置最小化后打开搜索_面板留着_收起后才还() async throws {
         let shell = RecordingShell(), app = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions(), focus: desk.focus)
+        app.useSystemKeys()   // 打开设置就停在快捷键页，那一页会读系统快捷键
         let settings = app.makeSettings(autosaveName: "")
         let panel = SearchPanel(center: app.center, sources: []); defer { panel.dismiss(); settings.window?.close() }
         settings.present()

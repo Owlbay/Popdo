@@ -527,6 +527,34 @@ import Testing
         #expect(!app.shortcuts.isWatching && !app.pluginCenter.isWatching)
     }
 
+    /// 设置窗还没开过、已经开在别的页，两种都要滚到，键盘也要从侧栏过来。
+    @Test func 定位后那一行滚到看得见_键盘在列表上() async throws {
+        let app = try real(), model = app.shortcuts, settings = app.makeSettings(autosaveName: ""); defer { settings.window?.close() }
+        func scroller(in view: NSView) -> NSScrollView? { (view as? NSScrollView).flatMap { $0.documentView is NSTableView ? nil : $0 } ?? view.subviews.lazy.compactMap(scroller).first }
+        for page in [nil, "permissions"] {
+            if let page { settings.present(page); try await Task.sleep(for: .milliseconds(100)) }
+            settings.present("hotkeys"); model.reveal("host.plugins")                                    // 最后一行「管理功能…」
+            let window = try #require(settings.window)
+            #expect(await eventually { window.isKeyWindow && model.revealed == nil && (scroller(in: window.contentView!)?.contentView.bounds.minY ?? 0) > 100 }, "\(page ?? "第一次打开")")
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(!(window.firstResponder is NSTableView) && !(window.firstResponder is NSText) && window.firstResponder !== window)
+            #expect(model.selection == "host.plugins" && model.recording == nil)
+            press(126, "\u{F700}", in: window)
+            #expect(await eventually { model.selection == "host.settings" })                             // 方向键接着在列表里走
+        }
+    }
+
+    /// 真的图标占着菜单栏，所以放在这里。
+    @Test func 有冲突时菜单栏图标不变() async throws {
+        keys.occupied = [j]
+        let app = try launch(["host.search": j]), model = app.shortcuts, menu = StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault); defer { menu.remove() }
+        func isPlain() -> Bool { menu.item.button?.image?.isTemplate == true && menu.item.button?.accessibilityLabel() == "「一下」菜单" }
+        #expect(model.hasConflict && isPlain())
+        try await app.runtime.disable(["demo.reader"]); #expect(model.hasConflict && isPlain())
+        keys.occupied = []; model.retry("host.search"); menu.refreshIcon()
+        #expect(!model.hasConflict && isPlain())
+    }
+
     @Test func CmdF停在快捷键页归页内查找_别的页归侧栏() async throws {
         let app = try launch(), window = try await present(app), model = try #require(settings).model; defer { window.close() }
         try #require(await eventually { window.firstResponder is NSTableView })
@@ -730,6 +758,7 @@ import Testing
     private func real(_ saved: [ActionID: KeyCombo] = [:]) throws -> Composition {
         if !saved.isEmpty { try save(saved.mapValues { HotkeyBinding($0) }) }
         let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys)
+        app.useSystemKeys()
         app.shortcuts.start()
         return app
     }

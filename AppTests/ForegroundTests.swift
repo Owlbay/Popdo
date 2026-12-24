@@ -8,7 +8,11 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) struct 后台时打开窗口 {
     let desk = FakeDesk()
     init() { #expect(!isInFront) }
-    func app() -> Composition { Composition(shell: RecordingShell(), defaults: .fresh, permissions: NoPermissions(), focus: desk.focus, plugins: []) }
+    func app() -> Composition {
+        let app = Composition(shell: RecordingShell(), defaults: .fresh, permissions: NoPermissions(), focus: desk.focus, plugins: [])
+        app.useSystemKeys()   // 打开设置就停在快捷键页，那一页会读系统快捷键
+        return app
+    }
 
     @Test func 设置窗口拿到键盘_切走后再次打开也一样() async throws {
         let settings = app().makeSettings(autosaveName: ""); defer { settings.window?.close() }

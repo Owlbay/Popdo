@@ -71,6 +71,7 @@ import Testing
         let plugins = Composition.plugins(from: [PluginManifest(id: "demo", title: "窗口", components: [])], registrations)
         let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus,
                               registrar: keys, registrations: registrations, plugins: plugins)
+        app.useSystemKeys()
         app.shortcuts.start()
         return app
     }
@@ -211,7 +212,7 @@ import Testing
         model.query = "听写"; model.isShowingFixed = true
         model.reveal("tiles.0")
         #expect(model.query.isEmpty && !model.isShowingFixed && model.selection == "tiles.0" && model.target == "tiles.0" && model.revealed == "tiles.0" && model.recording == nil)
-        model.reveal("tiles.none"); #expect(model.selection == nil && model.revealed == nil)
+        model.reveal("tiles.none"); #expect(model.selection == nil)
         model.reveal("tiles.close"); #expect(model.selection == nil)                                      // 固定键不能改，没有这一行
     }
 

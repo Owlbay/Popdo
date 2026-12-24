@@ -1,5 +1,6 @@
 import Contracts
 import Hotkeys
+import KeyDirectory
 import SwiftUI
 
 /// 一个可改绑的动作。
@@ -84,8 +85,12 @@ struct ShortcutBatch: Identifiable {
     var target: ActionID? { isVisible(selection) ? selection : nil }
     /// 停在「固定按键」子页。
     var isShowingFixed = false
-    /// 要滚到、并把键盘交给它的那一行；页面做完就清掉。
+    /// 要滚到、并把键盘交给它的那一行；页里没有它就回到页头。页面做完就清掉。
     var revealed: ActionID?
+    /// 「全部快捷键」面板现在能不能打开：功能关着或没登记时不能。
+    private(set) var canOpenMap = false
+    /// 快捷键目录，由它的登记接上。没接上时只写快捷键中心说得出的原因。
+    @ObservationIgnored var directory: (any KeyDirectoryService)?
     /// 去某个组件所在的功能页。和下面一项都由设置窗口接上。
     @ObservationIgnored var openFeature: (ComponentID) -> Void = { _ in }
     /// 重置读不出来的快捷键设置。
@@ -101,6 +106,11 @@ struct ShortcutBatch: Identifiable {
     @ObservationIgnored private var checked: (candidates: [ActionID: HotkeyBinding?], bindings: [ActionID: HotkeyBinding])?
     /// 设置时才被系统拒绝的建议键，预检看不出来。占用随时可能解除，关掉设置窗口后不再记着。
     @ObservationIgnored private var refused: [ActionID: BindFailure] = [:]
+    /// 目录给的快照，关窗就丢。系统的键只在 `check()` 时读，之后绑定再变都用读到的这一份重判。
+    @ObservationIgnored private var snapshot: KeySnapshot?
+    /// 目录判为冲突的动作与原因。`isFixed` 是撞上目录认得的固定按键。
+    @ObservationIgnored private var conflicts: [ActionID: (reason: String, isFixed: Bool)] = [:]
+    @ObservationIgnored private var checking: Task<Void, Never>?
     var isWatching: Bool { !subscriptions.isEmpty }
 
     init(hotkeys: HotkeyCenter, center: any CommandCenter, isRecovering: Bool, isDamaged: @escaping () -> Bool) {
@@ -124,9 +134,22 @@ struct ShortcutBatch: Identifiable {
     func stop() {
         recorder.cancel()
         subscriptions = []
+        checking?.cancel(); checking = nil; snapshot = nil; conflicts = [:]
         notice = nil; batch = nil; revealed = nil; checked = nil; refused = [:]
     }
     private func refresh() {
+        // 先问目录，下面每一行的状态都要用。
+        if let directory {
+            let fresh = snapshot.map(directory.refreshingOwn) ?? directory.ownSnapshot()
+            snapshot = fresh
+            conflicts = fresh.entries.reduce(into: [:]) {
+                guard case .own(let id) = $1.source, $1.isConflict, let reason = fresh.reason(for: $1) else { return }
+                let isFixed = if case .fixedKey = $1.trouble { true } else { false }
+                $0[id] = (reason, isFixed)
+            }
+        }
+        let canOpenMap = center.availability(of: Self.map, kind: .empty, from: .menu) == nil   // 与菜单里有没有这一项同一个判断
+        if canOpenMap != self.canOpenMap { self.canOpenMap = canOpenMap }
         let bindable = bindable
         checkSuggestions(bindable.map(\.id))
         let fresh = features(bindable)
@@ -200,6 +223,7 @@ struct ShortcutBatch: Identifiable {
         let state = hotkeys.state(of: id)
         if case .conflicted(let reason) = state { return .conflicted(text(for: reason, of: id)) }
         if state == .paused { return .paused("已暂停", enable: nil) }
+        if let known = conflicts[id] { return .conflicted(known.reason) }   // 注册着，但系统的快捷键先收到
         if hotkeys.shortcut(for: id) != nil { return .active }
         // 没绑定时也要说清是功能没开，还是只差一个组合键。
         switch center.availability(of: id, kind: nil, from: .hotkey) {
@@ -217,6 +241,8 @@ struct ShortcutBatch: Identifiable {
     // MARK: 读取
 
     func row(_ id: ActionID) -> ShortcutRow? { groups.lazy.flatMap(\.rows).first { $0.id == id } }
+    /// 有没有保存过的键按了没用，侧栏据此画三角。与各行写的是同一个判断。
+    var hasConflict: Bool { groups.contains { $0.rows.contains { if case .conflicted = $0.status { true } else { false } } } }
     /// 按动作名、别名、功能名或组合键查找。
     var visibleGroups: [ShortcutGroup] {
         categories.compactMap { group in
@@ -250,14 +276,29 @@ struct ShortcutBatch: Identifiable {
 
     // MARK: 从别处来
 
-    /// 页面每次出现时核对一次：别的应用让出来的键随即恢复。
-    func recheck() { hotkeys.recheck() }
-    /// 停到某个动作那一行，与用户自己选中它一样，不进入录入。页面还没出现时先记着，出现后再滚过去。没有这个动作时什么也不选。
+    /// 页面每次出现时核对一次：别的应用让出来的键随即恢复，查得出是系统哪一项占着的写出名称。读到之前先写现在知道的。
+    func check() {
+        guard let directory else { return }
+        checking?.cancel()
+        checking = Task { [weak self] in
+            let fresh = await directory.addingSystem(to: self?.snapshot ?? directory.ownSnapshot())
+            guard !Task.isCancelled, let self else { return }
+            snapshot = fresh
+            refresh()
+        }
+    }
+    private static let map: ActionID = "shortcuts.map.show"
+    /// 与在菜单栏里点它相同，失败由命令中心统一提示。
+    func openMap() {
+        recorder.cancel()
+        _ = try? center.start(Invocation(action: Self.map, source: .menu))
+    }
+    /// 停到某个动作那一行，与用户自己选中它一样，不进入录入。页面还没出现时先记着，出现后再滚过去。没有这个动作时什么也不选，停在页头。
     func reveal(_ id: ActionID) {
         recorder.cancel()
         isShowingFixed = false; query = ""
         selection = catalog.action(id).map(hotkeys.isBindable) == true ? id : nil
-        revealed = selection
+        revealed = id
     }
     /// 把某个组件的建议键一次设好，先列出哪些用不了、会怎样。没有建议键的组件不弹。
     /// 只换组合：按一下还是按住沿用用户选过的，面板上看不出这一项会变。
@@ -351,10 +392,12 @@ struct ShortcutBatch: Identifiable {
             if case .rejected = failures[id] { refused[id] = failures[id] } else { refused[id] = nil }
         }
         refresh()
+        // 刚查过系统、收下了的键，手上那份却说系统在用：用户在这期间去系统设置里关掉了它，重读一次。
+        if changes.keys.contains(where: { conflicts[$0] != nil && hotkeys.state(of: $0) == .active }) { check() }
     }
     /// 改绑失败后留着的原键现在怎样。它自己也可能没有生效，不能一概说还能用。
     private func fate(of old: KeyCombo, for id: ActionID) -> String {
-        if case .conflicted = hotkeys.state(of: id) { return "。原来的 \(old.spokenText) 也没有生效" }
+        if case .conflicted = status(of: id) { return "。原来的 \(old.spokenText) 也没有生效" }
         return hotkeys.shortcut(for: id) != nil ? "。仍使用原来的 \(old.spokenText)" : "。保留原来的 \(old.spokenText)"
     }
     private func report(_ id: ActionID, _ text: String, isFault: Bool = false) {
@@ -402,15 +445,19 @@ struct ShortcutBatch: Identifiable {
         case .notAllowed: "要带 ⌃、⌥ 或 ⌘"
         }
     }
-    /// 保存过的绑定为什么没有生效。
+    /// 保存过的绑定为什么没有生效。与「全部快捷键」面板同一句，都出自目录。
     private func text(for reason: HotkeyRejection, of id: ActionID) -> String {
-        switch reason {
-        case .occupied: return "已被占用"
-        case .reserved:
-            // 后来新增的固定按键也会落到这里，那时不能说是系统在用。
-            let combo = hotkeys.bindings[id]?.combo
-            return catalog.actions.first { $0.scope != .global && $0.suggestedKey == combo }.map { text(for: .fixedKey($0.id)) } ?? "系统快捷键在用"
-        case .system: return "系统不接受"
+        let known = conflicts[id]
+        // 后来新增的固定按键也算不合规，那时不能说是系统在用。目录只知道列出来的固定按键，没列出的要在这里查；
+        // 同一个键在几个界面里都有时，目录说得出就照它写，不然与面板点名的界面不同。
+        if known?.isFixed != true, reason == .reserved, let combo = hotkeys.bindings[id]?.combo, let fixed = catalog.actions.first(where: { $0.scope != .global && $0.suggestedKey == combo }) {
+            return text(for: .fixedKey(fixed.id))
+        }
+        if let known { return known.reason }
+        return switch reason {
+        case .occupied: "已被占用"
+        case .reserved: "系统快捷键在用"
+        case .system: "系统不接受"
         }
     }
     /// 固定按键所在的界面：先看组件自己写的，再查原来的表，都没有就用组件名。
@@ -444,21 +491,6 @@ struct ShortcutBatch: Identifiable {
 }
 
 extension KeyCombo {
-    /// 查找框里写的是不是这个组合。认 ⌃⌘S，也认 ctrl+cmd+s、control command s、cmd+回车；只写修饰键时，含它们的都算。
-    @MainActor func matches(_ query: String) -> Bool {
-        var text = query.lowercased(), wanted: Modifiers = []
-        let names: [(Modifiers, [String])] = [
-            (.control, ["control", "ctrl", "⌃"]), (.option, ["option", "opt", "alt", "⌥"]),
-            (.shift, ["shift", "⇧"]), (.command, ["command", "cmd", "⌘"]),
-        ]
-        for (modifier, words) in names {
-            for word in words where text.contains(word) { wanted.insert(modifier); text = text.replacingOccurrences(of: word, with: " ") }
-        }
-        var key = text.filter { !$0.isWhitespace && $0 != "+" }
-        if key.count > 1 { key.removeAll { $0 == "-" } }   // cmd-s 里是连接号，⌘- 里是按键
-        let isSame = searchNames.contains(key) || key.hasSuffix("键") && searchNames.contains(String(key.dropLast()))   // 回车键
-        // 单个字母更可能是在按名称找，要写了修饰键才当按键。
-        if wanted.isEmpty { return (key.count > 1 || isNamedKey) && isSame }
-        return modifiers.isSuperset(of: wanted) && (key.isEmpty || isSame)
-    }
+    /// 查找框里写的是不是这个组合。
+    @MainActor func matches(_ query: String) -> Bool { KeyQuery(query).matches(Keystroke(self)) }
 }

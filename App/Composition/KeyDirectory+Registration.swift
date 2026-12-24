@@ -7,6 +7,7 @@ extension Registration {
     static let keyDirectory = Registration(services: { app in
         let host = keyDirectoryHost(app), directory = KeyDirectoryCenter(own: host.own, recheck: host.recheck)
         app.capabilities.register(.keyDirectory) { _ in directory }
+        app.shortcuts.directory = directory
     })
     /// 目录要宿主给的两样。单独一处，测试换掉系统的读取口时用的还是正式的接线。
     static func keyDirectoryHost(_ app: Composition) -> (own: @MainActor () -> OwnKeys, recheck: @MainActor () -> Void) {

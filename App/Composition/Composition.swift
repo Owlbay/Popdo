@@ -160,7 +160,7 @@ import StillCapture
             if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
         }) { [self, pluginCenter, shortcuts] in
             Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
-                SidebarEntry("hotkeys", "快捷键", symbol: "keyboard", section: .general, hasFind: true) { ShortcutsPage(model: shortcuts) },
+                SidebarEntry("hotkeys", "快捷键", symbol: "keyboard", section: .general, needsAttention: shortcuts.hasConflict, hasFind: true) { ShortcutsPage(model: shortcuts) },
                 SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
             ] + registered.flatMap { $0.pages(self) })
         }

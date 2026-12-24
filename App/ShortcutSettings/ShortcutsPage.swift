@@ -9,6 +9,7 @@ struct ShortcutsPage: View {
     @FocusState private var isListFocused: Bool
     /// 递增一次就把焦点放进查找框。
     @State private var searchRequests = 0
+    private static let top = "页头"
 
     var body: some View {
         // 不用 Group：它把下面的出现与消失分给每个分支，进出「固定按键」也会各算一次。
@@ -21,7 +22,7 @@ struct ShortcutsPage: View {
             case .preset: ShortcutPresetView(model: model, batch: batch)
             }
         }
-        .onAppear { model.recheck() }
+        .onAppear { model.check() }
         .onDisappear { model.batch = nil; model.isShowingFixed = false }   // 换页时模型不停；留着的话，回到这一页面板会自己弹出来
     }
 
@@ -32,7 +33,7 @@ struct ShortcutsPage: View {
                 if model.visibleGroups.isEmpty && model.visibleFixed.isEmpty {
                     Text("没有结果").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ScrollView { list.padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24)) }
+                    ScrollView { list.padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24)).id(Self.top) }
                 }
             }
             .onChange(of: model.selection) { if let id = model.selection { proxy.scrollTo(id) } }
@@ -40,6 +41,7 @@ struct ShortcutsPage: View {
             .onChange(of: model.revealed, initial: true) {
                 guard let id = model.revealed else { return }
                 model.revealed = nil
+                guard model.selection == id else { return proxy.scrollTo(Self.top, anchor: .top) }
                 proxy.scrollTo(id, anchor: .center)
                 isListFocused = true
             }
@@ -58,6 +60,7 @@ struct ShortcutsPage: View {
             Menu {
                 Group {
                     Button { model.recorder.cancel(); model.isShowingFixed = true } label: { Label("固定按键", systemImage: "keyboard") }
+                    if model.canOpenMap { Button { model.openMap() } label: { Label("全部快捷键", systemImage: "command") } }
                     Divider()
                     Menu {
                         ForEach(model.groups) { group in Button("\(group.title)…") { model.previewDefaults(of: group) }.disabled(group.isDefault) }
