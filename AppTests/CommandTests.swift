@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CommandRouting
 import Contracts
 import Foundation
@@ -176,18 +177,42 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     func shutdown() async throws(ActionError) {}
 }
 
+/// 只查状态，不弹窗。
+@MainActor @Suite struct 授权状态 {
+    @Test func 系统说得出是否问过就以它为准_说不出的看自己记的() {
+        let defaults = UserDefaults.fresh
+        var answered = false
+        let permissions = SystemPermissions(system: .init(isGranted: { _ in false }, request: { _ in false },
+                                                          wasAsked: { $0 == .microphone ? answered : nil }), defaults: defaults, open: { _ in })
+        for permission in [Permission.microphone, .screenCapture] { defaults.set(true, forKey: "host.askedPermission.\(permission)") }
+        #expect(!permissions.wasAsked(.microphone) && permissions.wasAsked(.screenCapture) && !permissions.wasAsked(.accessibility))
+        for permission in [Permission.microphone, .screenCapture] { defaults.removeObject(forKey: "host.askedPermission.\(permission)") }
+        answered = true
+        #expect(permissions.wasAsked(.microphone) && !permissions.wasAsked(.screenCapture))
+    }
+
+    @Test func 真实查询里只有麦克风由系统说() {
+        let system = SystemPermissions.System()
+        #expect(Permission.allCases.filter { system.wasAsked($0) != nil } == [.microphone])
+        #expect(system.wasAsked(.microphone) == (AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined))
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 授权提示 {
     let desk = FakeDesk(), defaults: UserDefaults, permissions: SystemPermissions, center: CommandRouter, actionFocus: ActionFocus
     private(set) var opened: [URL] = [], failures: [ActionError] = []
     var granted: Set<Permission> = []
     /// 向系统请求的那一刻要做的事；一律当作没有允许。
-    var onSystemRequest: (Permission) -> Void = { _ in }
+    var onSystemRequest: (Permission) async -> Void = { _ in }
+    /// 系统记着的麦克风答复。
+    var isMicrophoneAnswered = false
     init() {
         defaults = .fresh
         @MainActor final class Box { weak var suite: 授权提示? }
         let box = Box()
         permissions = SystemPermissions(system: .init(isGranted: { box.suite?.granted.contains($0) == true },
-                                                      request: { box.suite?.onSystemRequest($0); return false }),
+                                                      request: { await box.suite?.onSystemRequest($0); return false },
+                                                      wasAsked: { $0 == .microphone ? box.suite?.isMicrophoneAnswered : nil }),
                                         defaults: defaults, focus: desk.focus, open: { box.suite?.opened.append($0) })
         center = .stub(Asking.self, permissions: permissions)
         actionFocus = ActionFocus(center: center, focus: desk.focus)
@@ -209,11 +234,34 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     }
 
     @Test func 去系统设置后不再弹窗_也不抢回焦点() async throws {
+        isMicrophoneAnswered = true                                       // 问过之后才指路去系统设置；自己没记过也一样
         let task = try run()
         try await click("打开系统设置", in: Asking.reason)
         #expect(await task.value.failure == .needsPermission(.microphone) && failures.isEmpty)
         #expect(opened.map(\.absoluteString) == ["x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"])
         #expect(!desk.focus.isListening && desk.given.isEmpty && sheets("麦克风").isEmpty)
+    }
+
+    @Test func 自己记着问过而系统还没问_仍由系统弹窗_不去系统设置() async throws {
+        defaults.set(true, forKey: "host.askedPermission.microphone")
+        let task = try run()
+        try await click("继续", in: Asking.reason)
+        #expect(await task.value.failure == .needsPermission(.microphone) && opened.isEmpty && failures.isEmpty)
+    }
+
+    @Test func 等系统答复时动作已取消_不再打开系统设置() async throws {
+        isMicrophoneAnswered = true
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        defer { answer.finish(); cancelAll() }
+        var asked = 0
+        onSystemRequest = { _ in asked += 1; await Task { for await _ in answers { break } }.value }   // 取消打断不了系统的窗
+        let task = try run()
+        try await click("打开系统设置", in: Asking.reason)
+        #expect(await eventually { asked == 1 })
+        cancelAll()
+        #expect(await task.value.failure == .cancelled)
+        answer.yield()
+        #expect(await eventually { !desk.focus.isListening } && opened.isEmpty)
     }
 
     @Test func 说明窗开着时另一个动作要同一权限_不叠第二个窗() async throws {
@@ -265,6 +313,22 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         try await click("继续", in: Asking.reason)
         #expect(await task.value.failure == .needsPermission(.screenCapture) && failures.isEmpty && opened.isEmpty)
         #expect(givenWhenAsked == [desk.a] && desk.given == [desk.a] && !desk.focus.isListening)
+    }
+
+    /// 麦克风的系统窗要等用户答完才返回，这期间说明窗早已收起。
+    @Test func 系统的窗还开着时又要同一权限_不重开说明窗也不再问() async throws {
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        defer { answer.finish(); cancelAll() }
+        var asked = 0
+        onSystemRequest = { _ in asked += 1; for await _ in answers { break } }
+        let first = try run()
+        try await click("继续", in: Asking.reason)
+        #expect(await eventually { asked == 1 && sheets(Asking.reason).isEmpty })
+        let second = try run("asking.again")
+        try #require(await eventually { center.sessions.map(\.action.id) == ["asking.go"] })
+        #expect(await second.value.failure == .needsPermission(.microphone) && asked == 1 && sheets(Asking.reason).isEmpty)
+        answer.yield()
+        #expect(await first.value.failure == .needsPermission(.microphone) && opened.isEmpty && failures.isEmpty)
     }
 
     @Test func 点过继续才算问过_查询不弹窗() async throws {
