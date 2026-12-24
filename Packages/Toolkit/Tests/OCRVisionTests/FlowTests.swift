@@ -127,7 +127,7 @@ import ToolkitTestSupport
         desk.bench.capabilities.register(.ocrQuickCopy) { _ in quick }
         try await desk.open()
         quick.body = { [bench = desk.bench] ocr throws(ActionError) in
-            let image = try ImageRef(copying: TestImage.make(), scale: 1, owner: bench.ledger.host), found = try await ocr.recognizeOnDevice(image)
+            let image = try ImageRef(copying: TestImage.make(), scale: 1, owner: bench.ledger.host), found = try await ocr.recognizeOnDevice(image) { _, _ in }
             #expect(isTrusted(found) && cloud.calls.isEmpty)
             try ocr.openReview(image, origin: .screenshot, result: found)
         }
@@ -138,8 +138,8 @@ import ToolkitTestSupport
     @Test func 清单与设计一致() {
         let manifest = OcrComponent.manifest
         #expect(manifest.id == "ocr.text" && manifest.enabledByDefault && manifest.provides == ["ocr.text"] && manifest.background == nil && manifest.storedData.isEmpty)
-        #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图识字", "识别剪贴板图片"])
-        #expect(manifest.actions.filter { !$0.permissions.isEmpty }.map(\.id) == [OcrID.region])
+        #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图识字", "框选取字并复制", "识别剪贴板图片"])
+        #expect(manifest.actions.filter { !$0.permissions.isEmpty }.map(\.id) == [OcrID.region, OcrID.quickCopy])
         let collect = manifest.actions.first { $0.id == OcrID.recognize }
         #expect(collect?.effects.isEmpty == true && collect?.requires.isEmpty == true && collect?.followsSource == true)
     }
@@ -147,4 +147,6 @@ import ToolkitTestSupport
 @MainActor private final class FakeQuick: QuickCopying {
     var body: @MainActor (any OcrDesk) async throws(ActionError) -> Void = { _ in }
     func run(_ call: Invocation, desk: any OcrDesk) async throws(ActionError) -> Content { try await body(desk); return .empty }
+    func reveal() {}
+    func stop() async {}
 }

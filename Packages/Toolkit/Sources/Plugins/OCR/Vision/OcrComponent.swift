@@ -11,6 +11,9 @@ public final class OcrComponent: Component, OcrDesk {
             ActionDescriptor(id: OcrID.region, title: "截图识字", aliases: ["OCR", "提取文字", "识别文字"], symbol: "text.viewfinder",
                              requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,
                              effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 10), failureTitle: "没有识字"),
+            ActionDescriptor(id: OcrID.quickCopy, title: "框选取字并复制", aliases: ["取字", "快速取字"], symbol: "doc.on.doc",
+                             requires: [Capability.selection.id, Capability.clipboard.id, Capability.ocrQuickCopy.id], permissions: [.screenCapture], onRepeat: .reveal,
+                             effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 20), failureTitle: "没有识字"),
             ActionDescriptor(id: OcrID.clipboard, title: "识别剪贴板图片", aliases: ["剪贴板识字"], symbol: "clipboard",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 30), failureTitle: "没有识字"),
             ActionDescriptor(id: OcrID.recognize, title: "识字", symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
@@ -64,6 +67,9 @@ public final class OcrComponent: Component, OcrDesk {
             show(try await RegionFlow.pick(from: selection), origin: .screenshot)
         case OcrID.quickCopy:
             guard let quick else { throw .missing(Capability.ocrQuickCopy.id) }
+            if isPicking { throw .cancelled }
+            isPicking = true
+            defer { isPicking = false }
             return try await quick.run(call, desk: self)
         case OcrID.clipboard:
             guard let clipboardFlow else { throw .missing(Capability.clipboard.id) }
@@ -87,6 +93,7 @@ public final class OcrComponent: Component, OcrDesk {
         }
         return .empty
     }
+    public func control(_ control: SessionControl, session: InvocationID) { if control == .reveal { quick?.reveal() } }
     private static func origin(of entry: EntryID) -> OcrOrigin {
         switch entry { case .selectionToolbar: .screenshot; case .editorToolbar: .editor; case .pinMenu: .pin; default: .other }
     }
@@ -118,9 +125,11 @@ public final class OcrComponent: Component, OcrDesk {
 
     // MARK: 给框选取字
 
-    public func recognizeOnDevice(_ image: ImageRef) async throws(ActionError) -> Recognition { try await recognize(image, following: nil) }
-    private func recognize(_ image: ImageRef, following version: ContentVersion?) async throws(ActionError) -> Recognition {
-        let result = await runs.recognize(image, with: services.system, following: version ?? ContentSource().current)
+    public func recognizeOnDevice(_ image: ImageRef, progress: @escaping (_ done: Int, _ total: Int) -> Void) async throws(ActionError) -> Recognition {
+        try await recognize(image, following: nil, progress: progress)
+    }
+    private func recognize(_ image: ImageRef, following version: ContentVersion?, progress: @escaping (_ done: Int, _ total: Int) -> Void = { _, _ in }) async throws(ActionError) -> Recognition {
+        let result = await runs.recognize(image, with: services.system, following: version ?? ContentSource().current, progress: progress)
         switch result {
         case .success(let found): return found
         case .failure(.cancelled): throw .cancelled
@@ -136,6 +145,7 @@ public final class OcrComponent: Component, OcrDesk {
     public var activities: [Activity] { runs.activities }
     public func shutdown() async throws(ActionError) {
         await clipboardFlow?.stop()
+        await quick?.stop()
         repeat {
             for window in windows { window.view.close(); retire(window.model) }
             for work in leaving.values { await work.value }
