@@ -16,7 +16,7 @@ open class FloatingPlate: NSView {
         }
     }
     private let elevation: Elevation
-    /// 用户打开了「降低透明度」或「增强对比度」。
+    /// 系统里打开了「降低透明度」或「增强对比度」。底色自己也看当前样子，两边有一个说要实就做实。
     var isSolid = FloatingPlate.wantsSolid { didSet { needsDisplay = true } }
     /// 它就是一扇 `FloatingPanel` 的底：阴影由窗口画，内容裁到圆角，靠描边与后面分开。
     var isPanel = false { didSet { needsDisplay = true } }
@@ -35,10 +35,10 @@ open class FloatingPlate: NSView {
     open override var wantsUpdateLayer: Bool { true }
     open override func updateLayer() {
         guard let layer else { return }
-        let shadow = elevation.shadow
-        layer.backgroundColor = (isSolid ? NSColor.solidPlate : .plate).cgColor
-        layer.borderColor = NSColor.separatorColor.cgColor
-        layer.borderWidth = isSolid || isPanel || elevation == .canvas ? 1 : 0
+        let shadow = elevation.shadow, look = LookState.current
+        layer.backgroundColor = isSolid ? NSColor.plate.cgColor.copy(alpha: 1) : NSColor.plate.cgColor
+        layer.borderColor = (look.increasesContrast ? NSColor.strongOutline : .separatorColor).cgColor
+        layer.borderWidth = isSolid || look.isSolid || isPanel || elevation == .canvas ? 1 : 0
         layer.masksToBounds = isPanel
         layer.shadowColor = .black
         layer.shadowOpacity = isPanel ? 0 : shadow.opacity
@@ -90,7 +90,7 @@ public final class FloatingBarSeparator: NSView {
 
 /// 条内的按钮。
 open class FloatingBarButton: NSButton {
-    public enum Kind { case icon, primary, secondary }
+    public enum Kind { case icon, primary, plain }
     private let kind: Kind, size: NSSize, run: () -> Void
     private var isHovered = false { didSet { needsDisplay = true } }
     /// 正在用的工具：强调色底。
@@ -113,7 +113,7 @@ open class FloatingBarButton: NSButton {
     }
     /// 写字的按钮。`title` 里可以带按键（「复制 ⏎」），旁白仍念 `name`。首层的主按钮高 32，状态浮条里的高 28。
     public init(_ name: String, title: String? = nil, isPrimary: Bool = true, height: CGFloat = 32, key: String? = nil, run: @escaping () -> Void) {
-        kind = isPrimary ? .primary : .secondary; self.run = run
+        kind = isPrimary ? .primary : .plain; self.run = run
         let font = NSFont.systemFont(ofSize: 13, weight: .medium), title = title ?? name
         size = NSSize(width: ceil(NSAttributedString(string: title, attributes: [.font: font]).size().width) + 24, height: height)
         super.init(frame: .zero)
@@ -154,7 +154,10 @@ open class FloatingBarButton: NSButton {
     private var shape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: corner, yRadius: corner) }
     open override func draw(_ dirtyRect: NSRect) {
         if isAccented { NSColor.controlAccentColor.withAlphaComponent(isEnabled ? 1 : 0.45).setFill(); shape.fill() }
-        else if kind == .secondary { NSColor.key.setFill(); shape.fill() }
+        else if kind == .plain {
+            NSColor.control.setFill(); shape.fill()
+            if LookState.current.increasesContrast { NSColor.strongOutline.setStroke(); NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: corner - 0.5, yRadius: corner - 0.5).stroke() }
+        }
         if isEnabled, isHighlighted || isHovered { (isHighlighted ? NSColor.secondarySystemFill : .tertiarySystemFill).setFill(); shape.fill() }
         super.draw(dirtyRect)
     }

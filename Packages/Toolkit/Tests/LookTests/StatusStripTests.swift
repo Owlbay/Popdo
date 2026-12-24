@@ -1,7 +1,7 @@
 import AppKit
 @testable import Look
 import Testing
-import ToolkitTestSupport
+@_spi(Appearance) import ToolkitTestSupport
 
 @MainActor @Suite struct 状态条 {
     private func buttons(_ strip: StatusStrip) -> [FloatingBarButton] { strip.subviews.compactMap { $0 as? FloatingBarButton } }
@@ -90,7 +90,9 @@ import ToolkitTestSupport
             NSAppearance(named: name)!.performAsCurrentDrawingAppearance { strip.updateLayer() }
             return strip.layer!.backgroundColor!.alpha
         }
-        #expect(alpha(false) < 1 && strip.layer?.borderWidth == 0)
-        #expect(alpha(true) == 1 && strip.layer?.borderWidth == 1)
+        themed {
+            #expect(alpha(false) < 1 && strip.layer?.borderWidth == 0)
+            #expect(alpha(true) == 1 && strip.layer?.borderWidth == 1)
+        }
     }
 }

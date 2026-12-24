@@ -27,17 +27,17 @@ public struct KeyCap: View {
         Text(text).font(.system(size: 12)).tracking(1).lineLimit(1).fixedSize()
             .padding(.horizontal, 8)
             .frame(height: 22)
-            .background(Color(nsColor: .key), in: .rect(cornerRadius: 6))
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .keyBorder)) }
+            .background(.control, in: .rect(cornerRadius: 6))
+            .outline(6, usual: .controlStrong)
     }
 }
 /// 还没设置快捷键：虚线框里一个加号。
 public struct EmptyKeyCap: View {
     public init() {}
     public var body: some View {
-        Image(systemName: "plus").font(.system(size: 10)).foregroundStyle(.secondary)
+        Image(systemName: "plus").font(.system(size: 10)).foregroundStyle(.quiet)
             .frame(width: 34, height: 22)
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.quiet, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
             .contentShape(.rect(cornerRadius: 6))
     }
 }
@@ -54,7 +54,7 @@ public struct CardGroup<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
                 HStack(spacing: 8) {
-                    Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                    Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).accessibilityAddTraits(.isHeader)
                     if Accessory.self != EmptyView.self { Spacer(minLength: 0); accessory }
                 }.padding(.horizontal, 2)
             }
@@ -66,7 +66,7 @@ public struct CardGroup<Content: View, Accessory: View>: View {
                     }
                 }
             }
-            .background(Color(nsColor: .card), in: .rect(cornerRadius: 10))
+            .background(.card, in: .rect(cornerRadius: 10)).outline(10)
         }
     }
 }
@@ -81,7 +81,7 @@ public struct CardGroupAddButton: View {
     public var body: some View {
         Button(action: run) {
             Image(systemName: "plus").font(.system(size: 12)).frame(width: 26, height: 22)
-                .background(Color(nsColor: .key), in: .rect(cornerRadius: 6)).contentShape(.rect(cornerRadius: 6))
+                .background(.control, in: .rect(cornerRadius: 6)).outline(6).contentShape(.rect(cornerRadius: 6))
         }.buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
 }
@@ -103,11 +103,11 @@ public struct SettingsRow<Detail: View, Trailing: View>: View {
         HStack(spacing: 10) {
             if let symbol {
                 Image(systemName: symbol).font(.system(size: kind == .shortcut ? 12 : 13)).frame(width: kind == .shortcut ? 16 : 17)
-                    .foregroundStyle(isDimmed || kind == .shortcut ? .secondary : .primary).accessibilityHidden(true)
+                    .foregroundStyle(isDimmed || kind == .shortcut ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary)).accessibilityHidden(true)
             }
             Text(title).font(.system(size: 13, weight: kind == .component ? .medium : .regular))
-                .foregroundStyle(isDimmed || kind == .action ? .secondary : .primary).layoutPriority(1)
-            detail.font(.system(size: 12)).foregroundStyle(.secondary)
+                .foregroundStyle(isDimmed || kind == .action ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary)).layoutPriority(1)
+            detail.font(.system(size: 12)).foregroundStyle(.quiet)
             Spacer(minLength: 0)
             trailing
         }
@@ -134,6 +134,22 @@ public enum SettingsRowKind {
     var height: CGFloat { switch self { case .component, .item: 44; case .action: 34; case .shortcut: 38 } }
 }
 
+/// 选中的行的底：字不变白，只淡淡一层。整行变成强调色的选中用系统的，不用它。
+public struct SelectedRowFill: View {
+    /// 强调色与灰各叠多少。再浓，上面的次要文字和警告就看不清。
+    static let accent = 0.12, idle = 0.6
+    private let isFocused: Bool
+    /// - Parameter isFocused: 键盘焦点在这一组里。
+    public init(isFocused: Bool) { self.isFocused = isFocused }
+
+    public var body: some View {
+        ZStack {
+            Rectangle().fill(.page)
+            Rectangle().fill(isFocused ? AnyShapeStyle(.tint.opacity(Self.accent)) : AnyShapeStyle(.quaternary.opacity(Self.idle)))
+        }.clipShape(.rect(cornerRadius: 8))
+    }
+}
+
 /// 行尾的一小段状态。正常只有次要色的字；警告与错误带三角，一橙一红；进行中是转圈，可以不写字。
 public struct StatusMark: View {
     public enum Kind: Sendable { case normal, warning, failure, busy }
@@ -149,7 +165,7 @@ public struct StatusMark: View {
             }
             if !text.isEmpty { Text(text).font(.system(size: 12, weight: isTrouble ? .medium : .regular)).lineLimit(1) }
         }
-        .foregroundStyle(kind == .warning ? AnyShapeStyle(.warning) : kind == .failure ? AnyShapeStyle(.failure) : AnyShapeStyle(.secondary))
+        .foregroundStyle(kind == .warning ? AnyShapeStyle(.warning) : kind == .failure ? AnyShapeStyle(.failure) : AnyShapeStyle(.quiet))
         .help(isTrouble ? text : "")   // 放不下时截断，全文在提示里
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text.isEmpty && kind == .busy ? "进行中" : text)

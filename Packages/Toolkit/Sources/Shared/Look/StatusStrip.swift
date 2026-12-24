@@ -69,7 +69,7 @@ public final class StatusStrip: FloatingPlate {
         super.init(radius: kind.radius)
         text.font = .systemFont(ofSize: 13, weight: kind == .bar ? .regular : .medium)
         detail.font = .systemFont(ofSize: 12)
-        detail.textColor = .secondaryLabelColor
+        detail.textColor = .quiet
         for label in [text, detail] {
             label.isSelectable = false   // 否则 Tab 会停在这行字上
             label.maximumNumberOfLines = 2

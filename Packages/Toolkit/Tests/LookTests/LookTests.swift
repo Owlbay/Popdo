@@ -1,8 +1,8 @@
 import AppKit
-@testable import Look
+@_spi(Appearance) @testable import Look
 import SwiftUI
 import Testing
-import ToolkitTestSupport
+@_spi(Appearance) import ToolkitTestSupport
 
 @MainActor private func appearance(_ name: NSAppearance.Name) -> NSAppearance { NSAppearance(named: name)! }
 /// 某种外观下的 RRGGBB。
@@ -21,11 +21,13 @@ import ToolkitTestSupport
             (.brandYellow, 0xFFB51F, 0xFFB51F), (.brandInk, 0x1B1A17, 0x1B1A17),
             (.warning, 0x9A5B00, 0xF2B04A), (.failure, 0xC4281C, 0xFF7A6E), (.warningFill, 0xFFF3DC, 0x3A2E17), (.success, 0x1A7F42, 0x4CC77A),
         ]
-        for (color, light, dark) in expected {
-            #expect(hex(color, .aqua) == light)
-            #expect(hex(color, .darkAqua) == dark)
-            #expect(hex(color, .accessibilityHighContrastAqua) == light)
-            #expect(hex(color, .accessibilityHighContrastDarkAqua) == dark)
+        themed {
+            for (color, light, dark) in expected {
+                #expect(hex(color, .aqua) == light)
+                #expect(hex(color, .darkAqua) == dark)
+                #expect(hex(color, .accessibilityHighContrastAqua) == light)
+                #expect(hex(color, .accessibilityHighContrastDarkAqua) == dark)
+            }
         }
     }
     @Test func 两种写法是同一个颜色() {
@@ -111,11 +113,13 @@ import ToolkitTestSupport
     @Test func 平时略透_有阴影没有描边() {
         let plate = FloatingPlate()
         plate.isSolid = false
-        for (name, alpha) in [(NSAppearance.Name.aqua, 0.96), (.darkAqua, 0.97)] {
-            let layer = look(plate, name)
-            #expect(abs(layer.backgroundColor!.alpha - alpha) < 0.001)
-            #expect(layer.borderWidth == 0)
-            #expect(layer.shadowOpacity > 0)
+        themed {
+            for (name, alpha) in [(NSAppearance.Name.aqua, 0.96), (.darkAqua, 0.97)] {
+                let layer = look(plate, name)
+                #expect(abs(layer.backgroundColor!.alpha - alpha) < 0.001)
+                #expect(layer.borderWidth == 0)
+                #expect(layer.shadowOpacity > 0)
+            }
         }
     }
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func 降低透明度或增强对比度时底不透明并有描边(name: NSAppearance.Name) {

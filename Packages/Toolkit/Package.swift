@@ -66,7 +66,7 @@ let package = Package(
         core("Hotkeys"),
         service("ExternalRequests"),
         // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
-        .target(name: "RequestReview", dependencies: ["Contracts", "ExternalRequests"], path: "Sources/Shared/RequestReview"),
+        .target(name: "RequestReview", dependencies: ["Contracts", "ExternalRequests", "Look"], path: "Sources/Shared/RequestReview"),
         core("WorkBudget"),
         service("ResourcePressure"),
         service("Providers", ["ExternalRequests"]),
@@ -116,6 +116,7 @@ let package = Package(
             "Providers",
             "LiveCapture",
             "LoginItem",
+            "Look",
         ], path: "Sources/TestSupport"),
         // 插件自己的替身，几个测试目标共用。ToolkitTestSupport 不依赖任何插件，所以另放。
         .target(name: "OCRTestSupport", dependencies: ["Contracts", "ToolkitTestSupport", "OCRCommon"], path: "Tests/OCRTestSupport"),

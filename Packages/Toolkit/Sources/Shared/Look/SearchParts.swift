@@ -14,12 +14,12 @@ public struct ConditionTag: View {
             Text(title).font(.system(size: 13, weight: remove == nil ? .medium : .regular)).lineLimit(1).truncationMode(.middle)
             if let remove {
                 Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("去掉「\(title)」")
+                    .buttonStyle(.plain).foregroundStyle(.quiet).accessibilityLabel("去掉「\(title)」")
             }
         }
         .padding(.leading, remove == nil ? 9 : 10).padding(.trailing, remove == nil ? 11 : 6)
         .frame(height: remove == nil ? 28 : 26)
-        .background(Color(nsColor: .key), in: .rect(cornerRadius: 7))
+        .background(.control, in: .rect(cornerRadius: 7))
         .accessibilityElement(children: .contain)
     }
 }
@@ -34,10 +34,10 @@ public struct ToggleTag: View {
                 if isOn { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)) }
                 Text(title).font(.system(size: 12, weight: .medium))
             }
-            .foregroundStyle(isOn ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary))
+            .foregroundStyle(isOn ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.quiet))
             .padding(.horizontal, 10).frame(height: 26).fixedSize()
             .background(isOn ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 7))
-            .overlay { if !isOn { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .keyBorder)) } }
+            .overlay { if !isOn { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.controlStrong) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
@@ -58,7 +58,7 @@ public struct ResultRow<Content: View>: View {
 
     public var body: some View {
         HStack(spacing: spacing) { content }
-            .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : isDimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : isDimmed ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
             .padding(.leading, leading).padding(.trailing, trailing).frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
             .background(isSelected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: radius)).contentShape(Rectangle())
             .simultaneousGesture(TapGesture(count: 2).onEnded(run)).simultaneousGesture(TapGesture().onEnded(select))
@@ -73,7 +73,7 @@ extension View {
 private struct RowDetail: ViewModifier {
     @Environment(\.isInSelectedRow) private var isSelected
     func body(content: Content) -> some View {
-        content.foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary))
+        content.foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.quiet))
     }
 }
 /// 行尾的描边小标签，如「正文」、应用的别名。
@@ -84,7 +84,7 @@ public struct RowTag: View {
 
     public var body: some View {
         Text(text).font(.system(size: 12)).lineLimit(1).rowDetail().padding(.horizontal, 7).frame(height: 20).fixedSize()
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.7) : Color(nsColor: .keyBorder)) }
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(isSelected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.7) : Color.controlStrong) }
     }
 }
 
@@ -108,10 +108,10 @@ public struct PanelFooter: View {
                 if let run = hint.run { Button(action: run) { label(hint).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(hint.title) } else { label(hint).accessibilityElement(children: .combine) }
             }
         }
-        .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: Self.height)
+        .font(.system(size: 12)).foregroundStyle(.quiet).padding(.horizontal, 16).frame(height: Self.height)
         .overlay(alignment: .top) { Divider() }
     }
-    private func label(_ hint: KeyHint) -> some View { HStack(spacing: 8) { KeyCap(hint.key).foregroundStyle(.primary); Text(hint.title) }.fixedSize() }
+    private func label(_ hint: KeyHint) -> some View { HStack(spacing: 8) { KeyCap(hint.key).foregroundStyle(Color.primary); Text(hint.title) }.fixedSize() }
 }
 
 /// 列表右侧的预览栏：上面是内容，下面一行行「名称　值」。左边自带分隔线，宽度由使用方定。
@@ -129,7 +129,7 @@ public struct PreviewPane<Content: View>: View {
                 VStack(spacing: 7) {
                     ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
                         HStack(spacing: 12) {
-                            Text(fact.label).foregroundStyle(.secondary).fixedSize()
+                            Text(fact.label).foregroundStyle(.quiet).fixedSize()
                             Spacer(minLength: 0)
                             Text(fact.value).lineLimit(1).truncationMode(.middle)
                         }.accessibilityElement(children: .combine)

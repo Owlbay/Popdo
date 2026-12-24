@@ -5,7 +5,7 @@ public enum BrandMark {
     /// 待命。模板图，颜色随所在的地方。`size` 是画布边长，图形四周自带留白；菜单栏用 18。
     public static func template(size: CGFloat) -> NSImage {
         let image = draw(size) { mark in
-            NSColor.black.setFill()
+            NSColor.mask.setFill()
             mark.bar.fill()
             mark.dot.fill()
         }
