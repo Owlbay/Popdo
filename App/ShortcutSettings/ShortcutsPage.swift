@@ -9,14 +9,20 @@ struct ShortcutsPage: View {
     @FocusState private var isListFocused: Bool
     /// 递增一次就把焦点放进查找框。
     @State private var searchRequests = 0
-    @State private var isShowingFixed = false
 
     var body: some View {
-        Group {
-            if isShowingFixed { FixedKeysPage(groups: model.fixed) { isShowingFixed = false } } else { main }
+        // 不用 Group：它把下面的出现与消失分给每个分支，进出「固定按键」也会各算一次。
+        ZStack {
+            if model.isShowingFixed { FixedKeysPage(groups: model.fixed) { model.isShowingFixed = false } } else { main }
         }
-        .sheet(item: $model.batch) { ShortcutBatchView(model: model, batch: $0) }
-        .onDisappear { model.batch = nil }   // 换页时模型不停；留着的话，回到这一页面板会自己弹出来
+        .sheet(item: $model.batch) { batch in
+            switch batch.kind {
+            case .defaults: ShortcutBatchView(model: model, batch: batch)
+            case .preset: ShortcutPresetView(model: model, batch: batch)
+            }
+        }
+        .onAppear { model.recheck() }
+        .onDisappear { model.batch = nil; model.isShowingFixed = false }   // 换页时模型不停；留着的话，回到这一页面板会自己弹出来
     }
 
     private var main: some View {
@@ -30,6 +36,13 @@ struct ShortcutsPage: View {
                 }
             }
             .onChange(of: model.selection) { if let id = model.selection { proxy.scrollTo(id) } }
+            // 页面可能刚出现，也可能停在这一行却滚开了，两种都不会引起选中变化。
+            .onChange(of: model.revealed, initial: true) {
+                guard let id = model.revealed else { return }
+                model.revealed = nil
+                proxy.scrollTo(id, anchor: .center)
+                isListFocused = true
+            }
         }
         // 离开这一页时录入由它取消。
         .background { KeyCapture(recorder: model.recorder) }
@@ -44,7 +57,7 @@ struct ShortcutsPage: View {
             }.frame(width: 190, height: 28)
             Menu {
                 Group {
-                    Button { model.recorder.cancel(); isShowingFixed = true } label: { Label("固定按键", systemImage: "keyboard") }
+                    Button { model.recorder.cancel(); model.isShowingFixed = true } label: { Label("固定按键", systemImage: "keyboard") }
                     Divider()
                     Menu {
                         ForEach(model.groups) { group in Button("\(group.title)…") { model.previewDefaults(of: group) }.disabled(group.isDefault) }
@@ -221,5 +234,77 @@ struct ShortcutBatchView: View {
         .font(.system(size: 12)).padding(.horizontal, 14).frame(minHeight: 42)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.title)，从 \(item.old?.spokenText ?? "未设置") 改为 \(item.new?.spokenText ?? "清除")\(item.failure.map { "，改不了：\($0)" } ?? "")")
+    }
+}
+
+/// 一次应用一个功能的全部建议键：用不了的列在上面并写明结果，其余列在下面。
+struct ShortcutPresetView: View {
+    let model: ShortcutModel, batch: ShortcutBatch
+    var body: some View {
+        let taken = batch.items.filter { $0.failure != nil }, usable = batch.items.filter { $0.failure == nil }
+        VStack(alignment: .leading, spacing: 16) {
+            Text(batch.title).font(.system(size: 15, weight: .semibold)).frame(height: 22).accessibilityAddTraits(.isHeader)
+            if !taken.isEmpty {
+                section("exclamationmark.triangle", .warning, "\(taken.count) 个被占用") {
+                    // 每行 40 加分隔线，最多露出 6 行，其余滚动。
+                    ScrollView { CardGroup { ForEach(taken, content: row) } }.frame(height: CGFloat(min(taken.count, 6)) * 41 - 1)
+                }
+            }
+            if !usable.isEmpty {
+                section("checkmark", .success, "\(usable.count) 个\(batch.isDone ? "已应用" : "可用")") {
+                    CardGroup {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 22), count: 3), spacing: 0) { ForEach(usable, content: cell) }
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                if batch.isDone {
+                    Button("关闭") { model.batch = nil }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("取消", role: .cancel) { model.batch = nil }.keyboardShortcut(.cancelAction)
+                    Button("应用 \(batch.count) 个") { model.confirmBatch() }.keyboardShortcut(.defaultAction).disabled(!batch.hasWork)
+                }
+            }.controlSize(.large)
+        }
+        .padding(22).frame(width: 600)
+    }
+    private func section(_ symbol: String, _ color: Color, _ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(color).frame(width: 16).accessibilityHidden(true)
+                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            }.frame(height: 17).padding(.horizontal, 2)
+            content()
+        }
+    }
+    private func row(_ item: ShortcutBatch.Item) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: item.symbol).font(.system(size: 15)).foregroundStyle(.secondary).frame(width: 30)
+            Text(item.title).font(.system(size: 13)).lineLimit(1)
+            if let new = item.new { KeyCap(new.displayText) }
+            Text(item.failure ?? "").font(.system(size: 12, weight: .medium)).foregroundStyle(.warning).lineLimit(1)
+            Spacer(minLength: 0)
+            if let old = item.old {
+                HStack(spacing: 6) { Text("保持").font(.system(size: 12)).foregroundStyle(.secondary); KeyCap(old.displayText) }.fixedSize()
+            } else { Text("留空").font(.system(size: 12)).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 40)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.title)，\(item.new?.spokenText ?? "")，\(item.failure ?? "")，\(item.old.map { "保持 \($0.spokenText)" } ?? "留空")")
+    }
+    private func cell(_ item: ShortcutBatch.Item) -> some View {
+        let replaced = item.old == item.new ? nil : item.old
+        return HStack(spacing: 8) {
+            Image(systemName: item.symbol).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 24)
+            Text(item.title).lineLimit(1)
+            Spacer(minLength: 0)
+            Text(item.new?.displayText ?? "").tracking(1).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+        }
+        .font(.system(size: 12)).frame(height: 28).contentShape(.rect)
+        .help(replaced.map { "替换现在的 \($0.displayText)" } ?? "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.title)，\(item.new?.spokenText ?? "")\(replaced.map { "，替换现在的 \($0.spokenText)" } ?? "")")
     }
 }

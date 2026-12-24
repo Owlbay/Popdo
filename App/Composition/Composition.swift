@@ -55,10 +55,12 @@ import StillCapture
                                    isTargetCurrent: ScreenTargets.isCurrent)
         self.center = center
         // 读不出来时从空白开始，不注册任何键；提示与重置和开关走同一条路。
-        let keys = vault.preferences("host.hotkeys", version: 1)
+        let keys = vault.preferences("host.hotkeys", version: 1), pauses = vault.preferences("host.hotkeyPauses", version: 1)
         let hotkeys = HotkeyCenter(center: center, registrar: registrar,
-                                   bindings: (try? keys.load([ActionID: HotkeyBinding].self) { _, _ in throw ActionError.stale }) ?? [:], events: systemEvents)
+                                   bindings: (try? keys.load([ActionID: HotkeyBinding].self) { _, _ in throw ActionError.stale }) ?? [:],
+                                   paused: (try? pauses.load(Set<ComponentID>.self) { _, _ in throw ActionError.stale }) ?? [], events: systemEvents)
         hotkeys.persist = { try? keys.save($0) }
+        hotkeys.persistPauses = { try? pauses.save($0) }
         self.hotkeys = hotkeys
         shortcut = { [hotkeys] in hotkeys.shortcut(for: $0) }
         let shortcuts = ShortcutModel(hotkeys: hotkeys, center: center, isRecovering: recovering) { [vault] in

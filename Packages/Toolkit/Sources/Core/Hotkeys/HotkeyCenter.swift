@@ -29,8 +29,10 @@ public struct HotkeyBinding: Codable, Sendable, Equatable {
 public enum BindingState: Sendable, Equatable {
     case unbound
     case active
-    /// 偏好保留、按键已释放：组件停用、缺少能力，或正在录入新组合（此时原因为 nil）。
+    /// 偏好保留、按键已释放：组件停用、缺少能力，或正在录入新组合、`pauseAll()` 期间（此时原因为 nil）。
     case suspended(ActionError?)
+    /// 用户把这个组件的全局键整体暂停了（`setPaused`）。偏好保留、按键已释放，不显示键，也不算冲突。
+    case paused
     /// 恢复时不能用。只试一次，等用户处理。
     case conflicted(HotkeyRejection)
 }
@@ -52,9 +54,16 @@ public enum BindFailure: Error, Sendable, Equatable {
     /// 用户的绑定，按动作 ID 保存；动作失效时保留。
     public private(set) var bindings: [ActionID: HotkeyBinding]
     @ObservationIgnored public var persist: ([ActionID: HotkeyBinding]) -> Void = { _ in }
+    @ObservationIgnored public var persistPauses: (Set<ComponentID>) -> Void = { _ in }
+    /// 按下时为 `usesTarget` 的动作取前台窗口，填进 `Invocation.target`。
+    @ObservationIgnored public var target: () -> ScreenTarget? = { nil }
     /// 正在录入新组合：撤下全部全局键，否则系统会先吃掉按键并触发业务。
     /// 录到按键后直接调用 `bind` 即可，它会先结束录入；没过检查时录入继续。
-    public var isRecording = false { didSet { if oldValue != isRecording { isRecording ? suspendAll() : refresh() } } }
+    public var isRecording = false { didSet { if oldValue != isRecording { refresh() } } }
+    /// `pauseAll()` 还没结束的占用数。
+    @ObservationIgnored private var holds = 0
+    /// 全局键被用户整体暂停的组件。
+    private var paused: Set<ComponentID>
 
     @ObservationIgnored private let center: any CommandCenter
     @ObservationIgnored private let registrar: any HotkeyRegistrar
@@ -69,10 +78,11 @@ public enum BindFailure: Error, Sendable, Equatable {
     /// 只记下绑定，不注册；装配完成后调用 `start()`。
     /// - Parameters:
     ///   - bindings: 已保存的绑定；全新安装为空，因此跳过绑定后零注册。
+    ///   - paused: 已保存的、整体暂停全局键的组件。
     ///   - events: 按住期间据此在锁屏、休眠时结束会话。
     public init(center: any CommandCenter, registrar: any HotkeyRegistrar, bindings: [ActionID: HotkeyBinding],
-                events: (any SystemEvents)? = nil) {
-        self.center = center; self.registrar = registrar; self.events = events
+                paused: Set<ComponentID> = [], events: (any SystemEvents)? = nil) {
+        self.center = center; self.registrar = registrar; self.events = events; self.paused = paused
         var migrated = bindings
         for action in center.catalog.actions {
             for old in action.formerIDs where migrated[action.id] == nil { migrated[action.id] = migrated.removeValue(forKey: old) }
@@ -90,11 +100,12 @@ public enum BindFailure: Error, Sendable, Equatable {
     public func state(of id: ActionID) -> BindingState {
         guard bindings[id] != nil else { return .unbound }
         if registered[id] != nil { return .active }
-        if let failure = failures[id] { return .conflicted(failure) }
-        let reason = center.availability(of: id, kind: nil, from: .hotkey)
-        return .suspended(reason.flatMap { Self.releasesKey($0) ? $0 : nil })
+        // 组件关着比暂停更要紧：恢复了暂停，键也还用不了。
+        if let reason = outage(of: id) { return .suspended(reason) }
+        if isOwnerPaused(id) { return .paused }
+        return failures[id].map(BindingState.conflicted) ?? .suspended(nil)
     }
-    /// 现在按下就有用的组合，供菜单、搜索等处显示；没绑定、停用或有冲突时为 nil。录入期间只是暂时撤下，照常显示。
+    /// 现在按下就有用的组合，供菜单、搜索等处显示；没绑定、停用、所属组件被暂停或有冲突时为 nil。录入与 `pauseAll()` 期间只是暂时撤下，照常显示。
     public func shortcut(for id: ActionID) -> KeyCombo? {
         switch state(of: id) {
         case .active, .suspended(nil): bindings[id]?.combo
@@ -106,7 +117,12 @@ public enum BindFailure: Error, Sendable, Equatable {
     /// 描述里的建议键；没有建议即 nil。「恢复默认」就是回到它。
     public func suggested(for id: ActionID) -> HotkeyBinding? {
         guard let action = center.catalog.action(id), isBindable(action), let key = action.suggestedKey else { return nil }
-        return HotkeyBinding(key, hold: !action.triggers.contains(.press))
+        return HotkeyBinding(key, hold: startsHeld(id))
+    }
+    /// 新绑定默认按住还是按一下。
+    public func startsHeld(_ id: ActionID) -> Bool {
+        guard let action = center.catalog.action(id), action.triggers.contains(.hold) else { return false }
+        return action.prefersHold || !action.triggers.contains(.press)
     }
 
     /// 只检查不生效，返回这一批里哪些会失败；空表示都可以。单项检查传一项即可。
@@ -144,6 +160,38 @@ public enum BindFailure: Error, Sendable, Equatable {
         persist(bindings); self.changes.send()
         return failed
     }
+    // MARK: 暂停与核对
+
+    public func isPaused(_ component: ComponentID) -> Bool { paused.contains(component) }
+    /// 整体暂停或恢复一个组件的全局键。绑定不动；恢复时按原绑定重新注册，注册不上的记为冲突。
+    public func setPaused(_ isPaused: Bool, for component: ComponentID) {
+        guard isPaused != paused.contains(component) else { return }
+        if isPaused { paused.insert(component) } else { paused.remove(component) }
+        persistPauses(paused)
+        refresh()
+        changes.send()   // 没有键因此注册或撤下时，状态也变了
+    }
+    /// 领一个占用，期间全部全局键撤下，可叠加；全部凭据结束后恢复。
+    public func pauseAll() -> Subscription {
+        holds += 1
+        refresh()
+        return Subscription { [weak self] in self?.holds -= 1; self?.refresh() }
+    }
+    /// 重新核对：重读系统保留键，记了失败的绑定各再试一次。已经注册成功的不动，后来落进保留键也不撤：
+    /// 只是来看一眼，不能让一个原本能用的键变得不能用。
+    public func recheck() {
+        guard isStarted, !isWithdrawn else { return }
+        var reserved: Set<KeyCombo>?, hasChanged = false
+        for (id, old) in failures.sorted(by: { $0.key < $1.key }) {
+            guard shouldRegister(id), let binding = bindings[id] else { continue }
+            do throws(HotkeyRejection) { try restore(id, binding, &reserved); failures[id] = nil } catch {
+                if error == old { continue }
+                failures[id] = error
+            }
+            hasChanged = true
+        }
+        if hasChanged { changes.send() }
+    }
     /// 锁屏、休眠或丢失按键状态时安全结束按住的会话，不提交。
     public func releaseHeld() { held.keys.forEach(endHold) }
 
@@ -152,9 +200,9 @@ public enum BindFailure: Error, Sendable, Equatable {
     /// 算出整批改完之后的绑定表。失败项退回原值，可能又与同批别的项冲突，所以反复查到不再新增失败。
     private func plan(_ changes: [ActionID: HotkeyBinding?], refused: [ActionID: BindFailure] = [:])
         -> (table: [ActionID: HotkeyBinding], failed: [ActionID: BindFailure]) {
-        var failed = refused
+        var failed = refused, reserved: Set<KeyCombo>?
         for (id, binding) in changes where failed[id] == nil {
-            if let binding { failed[id] = refusal(of: id, binding) }
+            if let binding { failed[id] = refusal(of: id, binding, &reserved) }
         }
         while true {
             var table = bindings
@@ -168,27 +216,47 @@ public enum BindFailure: Error, Sendable, Equatable {
         }
     }
     /// 与别的绑定无关的拒绝理由。
-    private func refusal(of id: ActionID, _ binding: HotkeyBinding) -> BindFailure? {
+    /// - Parameter reserved: 系统保留键，用到时才读，同一批只读一次。
+    private func refusal(of id: ActionID, _ binding: HotkeyBinding, _ reserved: inout Set<KeyCombo>?) -> BindFailure? {
         guard let action = center.catalog.action(id), isBindable(action), action.triggers.contains(binding.hold ? .hold : .press),
               binding.combo.isAllowedGlobally else { return .notAllowed }
         if let fixed = center.catalog.actions.first(where: { $0.scope != .global && $0.suggestedKey == binding.combo }) { return .fixedKey(fixed.id) }
-        return registrar.reserved.contains(binding.combo) ? .reservedBySystem : nil
+        let taken = reserved ?? registrar.reserved
+        reserved = taken
+        return taken.contains(binding.combo) ? .reservedBySystem : nil
     }
 
-    /// 命令中心变化时同步调用：注销失效项，对恢复项按原绑定只试一次。
+    /// 可用性、录入、占用、暂停，任何一个变了都从这里重新对齐，不各自注册或注销。
     private func refresh() {
-        if !isRecording { _ = align(to: bindings) }
+        if isStarted { _ = align(to: bindings) }
     }
+    private var isStarted: Bool { subscription != nil }
+    /// 该不该向系统注册，只在这里判断。
+    private func shouldRegister(_ id: ActionID) -> Bool { !isWithdrawn && !isReleased(id) }
+    /// 全部暂时撤下：正在录入，或有人领着占用。失败记录留着，结束后不重复去试。
+    private var isWithdrawn: Bool { isRecording || holds > 0 }
+    /// 只撤这一个：组件停用、缺少能力，或所属组件被暂停。失败记录作废，恢复时重新试一次。
+    private func isReleased(_ id: ActionID) -> Bool { isOwnerPaused(id) || outage(of: id) != nil }
+    private func isOwnerPaused(_ id: ActionID) -> Bool { center.catalog.owner(of: id).map(paused.contains) ?? false }
+    /// 会话条件与占用不影响注册，按下时再判断。
+    private func outage(of id: ActionID) -> ActionError? {
+        center.availability(of: id, kind: nil, from: .hotkey).flatMap { Self.releasesKey($0) ? $0 : nil }
+    }
+
     /// 让系统注册与 `table` 一致。新键被系统拒绝时停下并返回那一项；原有绑定被拒绝只记入 `failures`。
     private func align(to table: [ActionID: HotkeyBinding]) -> (ActionID, HotkeyRejection)? {
+        let before = (registered, failures)
+        // 全部对齐完才通知一次：没变就不惊动界面，听到通知的人读到的也总是对齐后的结果。
+        defer { if before != (registered, failures) { changes.send() } }
+        var reserved: Set<KeyCombo>?
         // 通常等新键注册成功才放旧键；只有旧键要让给别人时才提前放。
         for (id, old) in registered where table[id]?.combo != old.combo {
             if table[id] == nil || table.values.contains(where: { $0.combo == old.combo }) { unregister(id) }
         }
         for (id, binding) in table.sorted(by: { $0.key < $1.key }) {
-            if !isUsable(id) {
+            guard shouldRegister(id) else {
                 unregister(id)
-                if failures[id] != nil { failures[id] = nil }   // 每次会话进度都会走到这里，没变就不惊动界面
+                if failures[id] != nil, isReleased(id) { failures[id] = nil }
                 continue
             }
             if registered[id] == binding || failures[id] != nil { continue }
@@ -197,25 +265,24 @@ public enum BindFailure: Error, Sendable, Equatable {
             let isKept = binding == bindings[id]
             do throws(HotkeyRejection) {
                 // 新键刚在 plan 里查过；保存过的键要重查，规则和系统设置可能都变了。
-                if isKept, refusal(of: id, binding) != nil { throw .reserved }
-                try register(id, binding)
+                if isKept { try restore(id, binding, &reserved) } else { try register(id, binding) }
             } catch {
                 if !isKept { return (id, error) }
                 failures[id] = error
             }
-            changes.send()
         }
         return nil
-    }
-    /// 会话条件与占用不影响注册，按下时再判断。
-    private func isUsable(_ id: ActionID) -> Bool {
-        center.availability(of: id, kind: nil, from: .hotkey).map(Self.releasesKey) != true
     }
     private static func releasesKey(_ reason: ActionError) -> Bool {
         switch reason {
         case .disabled, .missing, .notAccepted: true
         default: false
         }
+    }
+    /// 注册一个保存过的绑定，先按现在的规则重查一遍。
+    private func restore(_ id: ActionID, _ binding: HotkeyBinding, _ reserved: inout Set<KeyCombo>?) throws(HotkeyRejection) {
+        if refusal(of: id, binding, &reserved) != nil { throw .reserved }
+        try register(id, binding)
     }
     private func register(_ id: ActionID, _ binding: HotkeyBinding) throws(HotkeyRejection) {
         try registrar.register(binding.combo) { [weak self] down in self?.handle(id, down) }
@@ -226,9 +293,7 @@ public enum BindFailure: Error, Sendable, Equatable {
         endHold(id)
         guard let old = registered.removeValue(forKey: id) else { return }
         registrar.unregister(old.combo)
-        changes.send()
     }
-    private func suspendAll() { Array(registered.keys).forEach(unregister) }
 
     // MARK: 按下与松开
 
@@ -240,7 +305,8 @@ public enum BindFailure: Error, Sendable, Equatable {
                 endHold(id)
                 if center.sessions.contains(where: { $0.id == lost }) { return }
             }
-            let call = Invocation(action: id, source: .hotkey)
+            let target = center.catalog.action(id)?.usesTarget == true ? target() : nil
+            let call = Invocation(action: id, source: .hotkey, target: target, trigger: binding.hold ? .hold : .press)
             if binding.hold { held[id] = call.id }
             // 必须同步登记会话，「松开」紧随其后到达时才找得到它；失败由命令中心统一提示。
             if (try? center.start(call)) == nil { held[id] = nil }

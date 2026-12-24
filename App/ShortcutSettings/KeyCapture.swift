@@ -14,6 +14,8 @@ import SwiftUI
     /// 已按下、还没松手的组合。
     private(set) var pending: KeyCombo?
     private(set) var failure: Failure?
+    /// 刚录成的组合是各个应用里通行的，如 ⌘N：提醒一句，不拦。与 `failure` 留到同样的时候。
+    private(set) var reminded: ActionID?
     /// 开始录入之前。收按键的视图在这里让窗口拿到键盘。
     @ObservationIgnored var willBegin: () -> Void = {}
     /// 开始录入时传动作，结束时传 nil。录入期间要撤下全部全局键，否则系统会先吃掉按键并触发业务。
@@ -37,7 +39,7 @@ import SwiftUI
         onRecording(nil)
     }
     /// 结束录入并恢复显示原来的键。
-    func cancel() { end(); if failure != nil { failure = nil } }
+    func cancel() { end(); if failure != nil { failure = nil }; if reminded != nil { reminded = nil } }
     /// 不是录入来的组合也没被收下，如恢复默认时。
     func fail(_ id: ActionID, _ combo: KeyCombo, _ reason: String) { cancel(); failure = Failure(id: id, combo: combo, reason: reason) }
 
@@ -54,7 +56,10 @@ import SwiftUI
     func release() {
         guard let id = recording, let combo = pending else { return }
         pending = nil
-        guard let reason = record(id, combo) else { return end() }
+        guard let reason = record(id, combo) else {
+            if combo.commonUse != nil { reminded = id }
+            return end()
+        }
         failure = Failure(id: id, combo: combo, reason: reason)
         onRecording(id)   // 录入继续，可以直接再按一个；调用方试着注册时可能已经放回了全局键
     }
@@ -123,6 +128,10 @@ struct KeyField: View {
             .accessibilityLabel(label).accessibilityValue("正在录入")
             .buttonStyle(.plain)
         } else if let binding {
+            if recorder.reminded == id, let use = binding.combo.commonUse {
+                Text("\(binding.combo.displayText) 常用来\(use)").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    .help("设成「\(title)」后，其他应用收不到它。")
+            }
             KeyMenu(text: binding.hold ? "按住 \(binding.combo.displayText)" : binding.combo.displayText, menu: menu)
                 .opacity(isPaused ? 0.55 : 1)
                 .accessibilityLabel(label).accessibilityValue(binding.combo.spokenText + (binding.hold ? "，按住" : ""))
@@ -247,6 +256,11 @@ struct KeyCapture: NSViewRepresentable {
     }
 }
 
+extension KeyCombo {
+    /// 各个应用里通行的用法，设成全局键后别的应用就收不到了。只列能录进来的：⌘⏎、⌘S、⌘O 这些已是本应用界面里的固定按键，录入时就会被拦下。
+    @MainActor var commonUse: String? { modifiers == .command ? Self.commonUses[keyText] : nil }
+    private static let commonUses = ["N": "新建", "P": "打印", "T": "新建标签页", "R": "刷新"]
+}
 extension KeyCombo.Modifiers {
     init(_ flags: NSEvent.ModifierFlags) {
         let pairs: [(NSEvent.ModifierFlags, Self)] = [(.command, .command), (.option, .option), (.control, .control), (.shift, .shift)]

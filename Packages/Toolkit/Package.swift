@@ -130,6 +130,8 @@ let package = Package(
         tests("MenuKeysTests", ["MenuKeys"]),
         tests("SystemKeysTests", ["SystemKeys", "Hotkeys"]),
         tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
+        // 只用内存里的注册表，不向系统注册，随时能跑。
+        tests("HotkeyCenterTests", ["Hotkeys", "StillCapture"]),
         // 只供 HotkeysTests 启动的另一个进程，扮演占用组合键的别的应用。
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
         tests("ExternalRequestsTests", ["ExternalRequests"]),
