@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Selection
 import Testing
 import ToolkitTestSupport
 
@@ -46,6 +47,14 @@ private let question = Question(title: "清除？", choice: .init(label: "范围
         try await bench.runtime.disable(["guest"])
         #expect(await left.value.button == "no")
         #expect(await guest.prompts.ask(question).button == "no" && fakes.prompts.asked.count == 4)
+    }
+
+    @Test func 主按钮兼作Esc时_取消与停用按它返回() async throws {
+        let guest = try await start(), broke = Question(title: "窗口关闭，录制停了", icon: .init("exclamationmark.triangle", tone: .failure),
+                                                        buttons: [.init(id: "drop", title: "放弃", role: .destructive), .init(id: "see", title: "查看", role: .primary, isEscape: true)])
+        #expect(await guest.prompts.ask(broke) == Answer(button: "see") && fakes.prompts.asked.last?.icon?.symbol == "exclamationmark.triangle")
+        fakes.prompts.answer = { _ in Answer(button: "drop") }
+        #expect(await guest.prompts.ask(broke).button == "drop")
     }
 
     @Test func 组件没清理就停用_提示与占用都收走() async throws {
@@ -260,5 +269,50 @@ private let question = Question(title: "清除？", choice: .init(label: "范围
         #expect(fakes.reveal.targets == [.component("guest")])
         #expect(throws: ActionError.disabled(.host)) { try context.service(.curtain) }
         token.cancel()
+    }
+}
+
+@Suite struct 询问的Esc {
+    typealias Button = Question.Button
+    private func escape(_ buttons: Button...) -> String? { Question(title: "", buttons: buttons).escape?.id }
+    private let no = Button(id: "no", title: "取消", role: .cancel), go = Button(id: "go", title: "好", role: .primary), other = Button(id: "other", title: "别的")
+    private let see = Button(id: "see", title: "查看", role: .primary, isEscape: true), drop = Button(id: "drop", title: "放弃", role: .destructive)
+
+    @Test func 平时是唯一的取消按钮() {
+        #expect(escape(no) == "no" && escape(no, go) == "no" && escape(other, no, go) == "no")
+        #expect(escape() == nil && escape(go) == nil && escape(go, other) == nil && escape(no, no) == nil && escape(other, other, no, go) == nil)
+    }
+    @Test func 两个按钮时可以是主按钮() {
+        #expect(escape(drop, see) == "see" && escape(other, see) == "see")
+        #expect(escape(see) == nil && escape(no, see) == nil && escape(other, drop, see) == nil && escape(see, see) == nil)   // 只有一个、已有取消、三个、两个都是
+    }
+    /// 会丢内容的那一侧永远不能是 Esc。
+    @Test(arguments: [Button.Role.destructive, .normal, .cancel]) func 别的角色不能写(_ role: Button.Role) {
+        #expect(escape(Button(id: "x", title: "放弃", role: role, isEscape: true), go) == nil)
+    }
+}
+
+@MainActor @Suite struct 选图与选区的替身 {
+    /// 只会老办法的替身：两样新加的都有默认值。
+    private final class Old: ImageFiles {
+        let owner: Owner
+        init(_ owner: Owner) { self.owner = owner }
+        func pick() async throws(ActionError) -> ImageRef { try ImageRef(copying: TestImage.make(), scale: 1, owner: owner) }
+        func load(_ file: FileRef) async throws(ActionError) -> ImageRef { throw .cancelled }
+        func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef { throw .cancelled }
+        func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef { throw .cancelled }
+    }
+    @Test func 选图带回文件名_没选是取消_老替身给空名() async throws {
+        let ledger = Ledger(), files = FakeImageFiles(); files.owner = ledger.host
+        await #expect(throws: ActionError.cancelled) { _ = try await files.pickNamed() }
+        await #expect(throws: ActionError.cancelled) { _ = try await files.pick() }
+        files.picked = URL(filePath: "/tmp/没有这个文件夹/收据.png")
+        let picked = try await files.pickNamed(), plain = try await files.pick(), old = try await Old(ledger.host).pickNamed()
+        #expect(picked.name == "收据.png" && picked.image.width == plain.width && old.name.isEmpty)
+        [picked.image, plain, old.image].forEach { $0.release() }
+    }
+    @Test func 选区替身的拖动由测试拨() {
+        let selection = FakeSelection()
+        #expect(!selection.isDragging); selection.isDragging = true; #expect((selection as any SelectionSession).isDragging)
     }
 }

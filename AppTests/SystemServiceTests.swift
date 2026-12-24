@@ -90,6 +90,19 @@ private final class RefusingPasteboard: NSPasteboard {
     }
 }
 
+/// 面板选定之后的一半，不碰面板。
+@MainActor @Suite struct 选来的图片 {
+    @Test func 图与文件名一起给_读不了照旧报错() async throws {
+        let ledger = Ledger(), folder = temporaryFolder(), url = folder.appending(path: "收据 3.png"); defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try sampleImage(ledger.host), files = SystemImageFiles(owner: ledger.host, choose: { _ in nil })
+        try image.pngData().write(to: url); image.release()
+        let picked = try await files.open(url)
+        #expect(picked.name == "收据 3.png" && picked.image.width == 8 && picked.image.height == 6)
+        picked.image.release(); #expect(ledger.entries().isEmpty)
+        await #expect(throws: ActionError.failed(.file, "读不了这个文件，可能被移走或没有权限")) { _ = try await files.open(folder.appending(path: "没有.png")) }
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) struct 图片文件 {
     let ledger = Ledger(), folder = temporaryFolder()
     func files(_ url: URL?) -> SystemImageFiles { SystemImageFiles(owner: ledger.host, choose: { _ in url }) }
@@ -107,7 +120,10 @@ private final class RefusingPasteboard: NSPasteboard {
         let back = try await files(url).pick()
         let pixels = try back.cgImage()
         #expect(back.width == 8 && back.scale == 2 && pixel(pixels, 0, 0) == [0, 255, 0, 255])
-        back.release(); #expect(ledger.entries().isEmpty)
+        let named = try await files(url).pickNamed()
+        #expect(named.name == "图.png" && named.image.width == 8)
+        await #expect(throws: ActionError.cancelled) { _ = try await files(nil).pickNamed() }
+        back.release(); named.image.release(); #expect(ledger.entries().isEmpty)
     }
 
     @Test func 失败或取消都不动已有文件_不留半成品() async throws {

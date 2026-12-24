@@ -1,5 +1,6 @@
 import AppKit
 @testable import Look
+import SwiftUI
 import Testing
 @_spi(Appearance) import ToolkitTestSupport
 
@@ -94,5 +95,99 @@ import Testing
             #expect(alpha(false) < 1 && strip.layer?.borderWidth == 0)
             #expect(alpha(true) == 1 && strip.layer?.borderWidth == 1)
         }
+    }
+
+    // MARK: 单行、占满的进度、贴在窗口里
+
+    private func words(_ strip: StatusStrip) -> [NSTextField] { strip.subviews.compactMap { $0 as? NSTextField } }
+    /// 文字框左右各带 2 点空，这里按字算。
+    private func span(_ field: NSTextField) -> (left: CGFloat, right: CGFloat) { (field.frame.minX + 2, field.frame.maxX - 2) }
+
+    @Test func 单行_次要文字跟在后面_可用等宽字() throws {
+        var content = StatusStrip.Content(.done, "已复制", detail: "Permission denied (publickey)")
+        content.isDetailCode = true
+        let strip = StatusStrip(content, kind: .line), size = Offscreen.host(strip).size, text = words(strip)[0], detail = words(strip)[1]
+        #expect(size.height == 40 && strip.layer?.cornerRadius == 11)
+        #expect(span(text).left == 39 && span(detail).left == span(text).right + 10 && abs(size.width - span(detail).right - 14) < 0.01)   // 左 12、对勾 17、空 10；右 14
+        #expect(detail.font?.isFixedPitch == true && detail.font?.pointSize == 13 && detail.textColor == .quiet && text.font == .systemFont(ofSize: 13, weight: .medium))
+        #expect(abs(text.frame.minY + text.font!.ascender - detail.frame.minY - detail.font!.ascender) <= 0.5)                          // 基线对齐
+        content.isDetailCode = false; strip.content = content
+        #expect(detail.font == .systemFont(ofSize: 13))
+        // 默认的两行照旧是 12 号普通字；要等宽也给。
+        let two = StatusStrip(.init(.done, "已复制", detail: "a"), kind: .notice)
+        #expect(words(two)[1].font == .systemFont(ofSize: 12))
+    }
+    @Test func 单行放不下就截次要文字_换行当空格_不长高() {
+        let strip = StatusStrip(.init(.done, "已复制", detail: String(repeating: "第一行\n第二行\n", count: 40)), kind: .line), size = Offscreen.host(strip).size
+        #expect(size.height == 40 && size.width <= 560 && size.width > 500)
+        #expect(words(strip).allSatisfy { $0.maximumNumberOfLines == 1 && $0.frame.height < 20 })   // 允许两行就会折到看不见的第二行，末尾没有省略号
+        #expect(!words(strip)[1].stringValue.contains("\n") && words(strip)[1].toolTip?.contains("\n") == true && span(words(strip)[1]).right <= size.width - 14)
+        #expect(span(words(strip)[0]).right - span(words(strip)[0]).left == span(words(StatusStrip(.init(.done, "已复制"), kind: .line).laidOut)[0]).right - 39)   // 正文不让
+    }
+    @Test func 没有标记时文字顶到头_不加粗() {
+        let strip = StatusStrip(.init(.blank, "没有文字", buttons: [.init("重新选", isPrimary: false) {}]), kind: .line), size = Offscreen.host(strip).size
+        #expect(span(words(strip)[0]).left == 12 && words(strip)[0].font == .systemFont(ofSize: 13))
+        #expect(buttons(strip)[0].frame.minX == span(words(strip)[0]).right + 10 && buttons(strip)[0].frame.maxX == size.width - 6 && buttons(strip)[0].frame.height == 28)
+        #expect(!strip.subviews.contains { $0 is NSImageView || $0 is NSProgressIndicator })
+    }
+    @Test func 进度条占满剩余宽度_文字靠右_走进度不重建也不念() throws {
+        func content(_ done: Int) -> StatusStrip.Content { .init(.wideProgress(Double(done) / 12, symbol: "doc"), "\(done) / 12", buttons: [.init("取消", symbol: "xmark") {}]) }
+        let strip = StatusStrip(content(3), width: 318), size = Offscreen.host(strip).size
+        let bar = try #require(strip.subviews.compactMap { $0 as? NSProgressIndicator }.first), icon = try #require(strip.subviews.compactMap { $0 as? NSImageView }.first)
+        let label = words(strip)[0], cross = buttons(strip)[0]
+        #expect(size == CGSize(width: 318, height: 44) && icon.frame.minX == 14 && bar.frame.minX == icon.frame.maxX + 12)
+        #expect(bar.frame.maxX + 12 == span(label).left && cross.frame.minX == span(label).right + 2 && cross.frame.maxX == 312 && bar.frame.width > 150)
+        #expect(bar.doubleValue == 0.25 && bar.accessibilityLabel() == "进度")
+        let narrow = StatusStrip(content(3)); _ = Offscreen.host(narrow)
+        #expect(narrow.subviews.compactMap { $0 as? NSProgressIndicator }.first?.frame.width == 90)                                       // 不给宽度时有个最窄
+        let bare = StatusStrip(.init(.wideProgress(0.5), "一半"), width: 200); _ = Offscreen.host(bare)
+        #expect(bare.subviews.compactMap { $0 as? NSProgressIndicator }.first?.frame.minX == 14)
+
+        var spoken: [String] = []
+        let panel = PretendPanel(content: strip); strip.announce = { spoken.append($0) }
+        panel.show(); spoken = []
+        strip.content = content(9); strip.layoutSubtreeIfNeeded()
+        #expect(bar.doubleValue == 0.75 && strip.subviews.contains { $0 === bar } && buttons(strip)[0] === cross && spoken.isEmpty)
+        strip.content = .init(.done, "已复制"); #expect(!strip.subviews.contains { $0 is NSProgressIndicator } && spoken == ["已复制"])
+    }
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func 贴在窗口里_卡片的底_没有阴影_默认的照旧(name: NSAppearance.Name) {
+        let strip = StatusStrip(.init(.failure, "12 MB，服务上限 10 MB", buttons: [.init("用系统识别") {}]), kind: .inset, width: 420), size = Offscreen.host(strip, name).size
+        #expect(size == CGSize(width: 420, height: 48) && strip.layer?.cornerRadius == 10 && span(words(strip)[0]).left == 40)
+        #expect(buttons(strip)[0].frame.maxX == 410 && buttons(strip)[0].frame.height == 28)
+        themed {
+            func draw(_ strip: StatusStrip) -> (CGFloat, Float, CGColor?) { NSAppearance(named: name)!.performAsCurrentDrawingAppearance { strip.updateLayer() }; return (strip.layer!.borderWidth, strip.layer!.shadowOpacity, strip.layer!.backgroundColor) }
+            var card: CGColor?; NSAppearance(named: name)!.performAsCurrentDrawingAppearance { card = NSColor.card.cgColor }
+            strip.isSolid = false; #expect(draw(strip) == (0, 0, card))
+            strip.isSolid = true; #expect(draw(strip) == (0, 0, card))                                                                     // 本来就是实的，不必加框
+            let bar = StatusStrip(.init(.busy, "正在转写")); bar.isSolid = false; #expect(draw(bar).1 == 0.35 && draw(bar).2 != card)
+        }
+        themed(increasesContrast: true) { NSAppearance(named: name)!.performAsCurrentDrawingAppearance { strip.updateLayer() }; #expect(strip.layer?.borderWidth == 1) }
+    }
+    @Test func 另给了念的话就只念那一句() {
+        var spoken: [String] = [], content = StatusStrip.Content(.done, "已复制", detail: "密码是 1234")
+        content.spoken = "已复制 1 行"
+        let strip = StatusStrip(content, kind: .line), panel = PretendPanel(content: strip)
+        strip.announce = { spoken.append($0) }
+        panel.show(); #expect(spoken == ["已复制 1 行"] && strip.accessibilityLabel() == "已复制 1 行")
+        strip.content.detail = "密码是 5678 不念"; #expect(spoken.count == 1)
+        strip.content.spoken = nil; #expect(spoken.last == "已复制，密码是 5678 不念" && strip.accessibilityLabel() == "已复制")
+    }
+}
+extension StatusStrip {
+    fileprivate var laidOut: StatusStrip { frame.size = intrinsicContentSize; layoutSubtreeIfNeeded(); return self }
+}
+
+@MainActor @Suite struct 离屏小工具 {
+    @Test func 读得到旁白名_带格式的标题与写在按钮格子上的都算() throws {
+        var pressed = ""
+        let page = Offscreen.host(HStack { Menu("按住说话") { Button("别的") {} }; Button("开始") { pressed = "开始" } })
+        #expect(page.labels.contains("按住说话") && page.labels.contains("开始"))
+        #expect(page.labeled("按住") == nil)                                       // 整句相同才算
+        try #require(page.labeled("开始")).press(); #expect(pressed == "开始")
+        let bar = Offscreen.host(FloatingBar.row([FloatingBarButton("画笔", symbol: "pencil", key: "P") {}, FloatingBarButton("重新预览录制范围", title: "重新预览") {}]))
+        #expect(bar.labels == ["画笔", "重新预览录制范围"])
+        let plain = NSButton(title: "", target: nil, action: nil)
+        plain.attributedTitle = NSAttributedString(string: "带格式", attributes: [.font: NSFont.systemFont(ofSize: 11)])
+        #expect(Offscreen.host(FloatingBar.row([plain])).labels == ["带格式"])
     }
 }

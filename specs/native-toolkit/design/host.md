@@ -112,7 +112,7 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 
 | 编号 | 定下来的做法 | 框架卡 |
 |---|---|---|
-| N1、N3 | 合成一种 `Activity`（`Component.activities`、`CommandCenter.activities`），状态含监听、运行、用户暂停、系统暂缓（带 T05 的 `DeferralReason`）、需要处理。不另读 `WorkCenter.jobs` | F01、F04 |
+| N1、N3 | 合成一种 `Activity`（`Component.activities`、`CommandCenter.activities`），状态含监听、运行、用户暂停、系统暂缓（带 T05 的 `DeferralReason`）、需要处理。不另读 `WorkCenter.jobs`。报了「需要处理」的组件，侧栏三角与「需要处理」筛选都算上（`PluginCenterModel.needsAttention` 一处），菜单栏图标不跟着亮；功能页的组件行不显示它的原因，由组件写在自己的设置区里（F16） | F01、F04、F16 |
 | N2 | `Holding.detail`、`more`；`count` 为 0 不画徽章 | F01、F10 |
 | N4 | `Ledger.changes`（主线程合并发出） | F01 |
 | N5 | `DataClass` 只有 `content`、`cache`、`recovery` 三类（缩略图并入 `cache`）；`ComponentManifest.data: [DataDeclaration]`；能力 `.dataFolder`。不做 `dataSummary`、`discard` | F01、F05 |
@@ -457,7 +457,7 @@ sequenceDiagram
 
 | 行 | 做什么 |
 |---|---|
-| 打开图片… | `ImageFiles.pick()`，选完进入同一个内容态；取消回到搜索 |
+| 打开图片… | `ImageFiles.pickNamed()`（F16，连文件名一起给），选完进入同一个内容态；取消回到搜索 |
 | 使用剪贴板图片 | 这一刻读一次 `Clipboard.read([.image])`；没有图就是错误态「剪贴板里没有图片」，不拿历史补 |
 | 错误态里的「选图片…」 | 同「打开图片…」 |
 
@@ -519,7 +519,8 @@ public struct ProviderEntry: Sendable, Identifiable, Equatable {       // 一份
     public var model: String?, connection: ConnectionState, capability: CapabilityState
     public var models: [ModelOption], modelsUpdated: Date?
 }
-public struct ProviderKind: Sendable, Identifiable { public var id, title, symbol: String; public var uses: [ProviderUse]; public var fields: [ProviderField] }
+public struct ProviderKind: Sendable, Identifiable { public var id, title, symbol: String; public var uses: [ProviderUse]; public var fields: [ProviderField]
+                                                           public var imageLimit: Int? }   // F16：单张图片的字节上限，没有把握不填；随配置交给组件，不落盘
 public struct ProviderDraft: Sendable { public var id: String?, kind: String, use: ProviderUse, values: [String: String], secret: String? }  // secret nil = 不改
 @MainActor public protocol ProviderDirectory: AnyObject {
     var changes: ChangeSignal { get }

@@ -114,6 +114,7 @@ import StillCapture
         }
     }
     var version: ContentVersion { dock.version }
+    var isDragging: Bool { drag != nil }
     var accessory: ActionID? { dock.action }
     func dismissAccessory() { dock.dismiss() }
     func attach(_ view: NSView) {

@@ -31,6 +31,9 @@ public struct SelectionOptions: Sendable, Equatable {
     /// `target` 由无变有、由有变无或换到另一块屏时发送；拖动过程中不发。工具栏据此增减「录屏」这类只认位置的按钮。
     /// 附属卡挂上、撤掉时也发，这时看 `accessory`。
     var changes: ChangeSignal { get }
+    /// 用户正按着鼠标：拖出新选区、移动或改大小，工具栏此时藏着。松手后才为 false，那时 `target` 已是新的。
+    /// 按下与松手都不发 `changes`，要用时现读。选好就自己开工的（选区识字）等它为 false 再开工。
+    var isDragging: Bool { get }
     /// 贴着选区摆放工具栏：避开选区、不出屏、拖动时自动隐藏，视图自身尺寸变化后重新摆放。内容归调用方。
     func attach(_ toolbar: NSView)
     /// 工具栏下方挂着谁的附属卡（见 `SelectionAccessories`），工具栏据此点亮那个按钮；没有卡时为 nil。
@@ -64,6 +67,10 @@ public struct SelectionOptions: Sendable, Equatable {
     @discardableResult func notify(_ text: String) -> Bool
     /// 收起选区层与工具栏、释放冻结画面、收起幕布，重复调用无害。
     func close()
+}
+extension SelectionSession {
+    /// 没有拖动这回事的替身不必写。
+    public var isDragging: Bool { false }
 }
 
 extension Capability where Service == any SelectionService {

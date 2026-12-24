@@ -32,7 +32,13 @@ import Foundation
     public var error: ActionError?
     public var owner: Owner?
     public init() {}
-    public func pick() async throws(ActionError) -> ImageRef { throw .cancelled }
+    /// 打开面板里选中的文件，nil 即按了取消。图是 `load` 给的那一张。
+    public var picked: URL?
+    public func pick() async throws(ActionError) -> ImageRef { try await pickNamed().image }
+    public func pickNamed() async throws(ActionError) -> PickedImage {
+        guard let picked else { throw .cancelled }
+        return PickedImage(image: try await load(FileRef(picked, grant: .openPanel)), name: picked.lastPathComponent)
+    }
     public func load(_ file: FileRef) async throws(ActionError) -> ImageRef {
         guard let owner else { throw .stale }
         return try ImageRef(copying: TestImage.make(), scale: 1, owner: owner)

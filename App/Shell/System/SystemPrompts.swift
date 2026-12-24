@@ -10,9 +10,9 @@ import SwiftUI
     init(owner: Owner, show: @escaping PluginCenterDialogs.Ask) { self.owner = owner; self.show = show }
 
     func ask(_ question: Question) async -> Answer {
-        let cancels = question.buttons.filter { $0.role == .cancel }
-        assert(cancels.count == 1 && question.buttons.count <= 3, "「\(question.title)」：至多三个按钮，恰好一个 .cancel")
-        let cancel = Answer(button: cancels.first?.id ?? "", choice: question.choice?.selected)
+        let escape = question.escape
+        assert(escape != nil, "「\(question.title)」：至多三个按钮，恰好一个 .cancel；没有的话要两个按钮、其中的 .primary 写明 isEscape")
+        let cancel = Answer(button: escape?.id ?? "", choice: question.choice?.selected)
         guard owner.isActive, !Task.isCancelled else { return cancel }
         let picked = QuestionChoice(question.choice?.selected), alert = Self.alert(for: question, picked: picked)
         let response = await owner.untilRevoked { [show] in await show(alert) }
@@ -24,7 +24,7 @@ import SwiftUI
     static func alert(for question: Question, picked: QuestionChoice) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = question.title; alert.informativeText = question.detail ?? ""
-        alert.icon = NSApp.applicationIconImage   // macOS 27 起默认的应用图标不显示，要明给。画板 ClipFirst 不带图标，但系统的提示窗去不掉：给空的会留一大块白
+        alert.icon = question.icon.flatMap(image) ?? NSApp.applicationIconImage   // macOS 27 起默认的应用图标不显示，要明给。画板 ClipFirst 不带图标，但系统的提示窗去不掉：给空的会留一大块白
         if !question.rows.isEmpty || question.choice != nil {
             let details = NSHostingView(rootView: QuestionDetails(question: question, picked: picked))
             details.frame.size = details.fittingSize
@@ -50,7 +50,32 @@ import SwiftUI
                 if !hasDestructiveKey { view.keyEquivalent = "\u{8}"; view.keyEquivalentModifierMask = .command; view.toolTip = "⌘⌫"; hasDestructiveKey = true }
             }
         }
+        if question.buttons.count == 2, let escape = question.escape, escape.isEscape { alert.addEscape(for: alert.buttons.first { $0.keyEquivalent == "\r" }) }
         return alert
+    }
+    /// 与出错说明窗（`PluginCenterDialogs.warning`）的图标同样大小。
+    private static func image(_ icon: Question.Icon) -> NSImage? {
+        let (color, name): (NSColor, String?) = switch icon.tone { case .secondary: (.quiet, nil); case .warning: (.warning, "注意"); case .failure: (.failure, "出错") }
+        guard let shape = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 40, weight: .regular).applying(.preferringMonochrome())) else { return nil }
+        // 自己上色：用符号的调色，分层的（显示器、键盘）会连里面也填满，画板是线条。
+        let image = NSImage(size: shape.size, flipped: false) { shape.draw(in: $0); color.set(); $0.fill(using: .sourceAtop); return true }
+        image.cacheMode = .never   // 窗开着时换了深浅色要重画
+        image.accessibilityDescription = name
+        return image
+    }
+}
+
+extension NSAlert {
+    /// 一颗按钮只能有一个按键，回车已经给了它，Esc 另挂在一颗看不见的上面。
+    fileprivate func addEscape(for button: NSButton?) {
+        layout()
+        let escape = NSButton(title: "", target: button, action: #selector(NSButton.performClick(_:)))
+        escape.frame = .zero
+        escape.isTransparent = true   // 零尺寸的按钮系统仍会画出一小块底，要整个不画
+        escape.keyEquivalent = "\u{1B}"
+        escape.refusesFirstResponder = true
+        escape.setAccessibilityElement(false)
+        window.contentView?.addSubview(escape)
     }
 }
 

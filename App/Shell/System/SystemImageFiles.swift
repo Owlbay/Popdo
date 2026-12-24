@@ -11,12 +11,16 @@ import UniformTypeIdentifiers
         self.owner = owner; self.choose = choose
     }
 
-    func pick() async throws(ActionError) -> ImageRef {
+    func pick() async throws(ActionError) -> ImageRef { try await pickNamed().image }
+    func pickNamed() async throws(ActionError) -> PickedImage {
         try owner.checkActive()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ImageDecoding.types
         guard let url = await choose(panel) else { throw .cancelled }
-        return try await load(FileRef(url, grant: .openPanel))
+        return try await open(url)
+    }
+    func open(_ url: URL) async throws(ActionError) -> PickedImage {
+        PickedImage(image: try await load(FileRef(url, grant: .openPanel)), name: url.lastPathComponent)
     }
 
     func load(_ file: FileRef) async throws(ActionError) -> ImageRef {

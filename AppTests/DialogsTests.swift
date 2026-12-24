@@ -1,4 +1,5 @@
 import AppKit
+import CommandRouting
 import Contracts
 import Look
 @testable import MacToolkit
@@ -76,6 +77,9 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
     .init(id: "no", title: "取消", role: .cancel), .init(id: "all", title: "全部删除", role: .destructive), .init(id: "rest", title: "只删未收藏的", role: .destructive),
 ])
 
+private let broke = Question(title: "窗口关闭，录制停了", detail: "前 03:26 已保留。", icon: .init("exclamationmark.triangle", tone: .failure),
+                             buttons: [.init(id: "drop", title: "放弃", role: .destructive), .init(id: "see", title: "查看", role: .primary, isEscape: true)])
+
 @MainActor @Suite struct 询问 {
     private let stage = Stage(), ledger = Ledger()
 
@@ -94,6 +98,50 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
         let single = SystemPrompts.alert(for: Question(title: "没有打开", detail: "文件不在原处了", buttons: [.init(id: "ok", title: "知道了", role: .cancel)]), picked: QuestionChoice(nil))
         #expect(single.buttons.map(\.title) == ["知道了"] && single.buttons[0].keyEquivalent == "\r" && single.buttons[0].tag == 1)
         #expect(single.window.contentView?.subviews.contains { ($0 as? NSButton)?.keyEquivalent == "\u{1B}" } == true)
+    }
+
+    /// 一颗按钮只能有一个按键，Esc 挂在另一颗看不见的上面，按下去算主按钮。
+    @Test func 主按钮兼作Esc_危险的一侧两个键都没有() throws {
+        let alert = SystemPrompts.alert(for: broke, picked: QuestionChoice(nil)), primary = try #require(alert.buttons.first { $0.title == "查看" }), drop = try #require(alert.buttons.first { $0.title == "放弃" })
+        #expect(alert.buttons.map(\.title) == ["查看", "放弃"] && primary.keyEquivalent == "\r" && primary.tag == 2)
+        #expect(drop.hasDestructiveAction && drop.keyEquivalent == "\u{8}" && drop.keyEquivalentModifierMask == .command && drop.tag == 1)
+        let escapes = (alert.window.contentView?.subviews ?? []).compactMap { $0 as? NSButton }.filter { $0.keyEquivalent == "\u{1B}" }
+        #expect(escapes.count == 1 && escapes.first?.target === primary && escapes.first?.frame.size == .zero && escapes.first?.isAccessibilityElement() == false)
+        // 平时的两按钮窗不多挂一颗。
+        #expect(SystemPrompts.alert(for: consent, picked: QuestionChoice(nil)).window.contentView?.subviews.contains { ($0 as? NSButton)?.isTransparent == true } == false)
+    }
+    @Test func 兼作Esc时_取消按它返回_危险的照样能选() async {
+        let lease = ledger.hostLease(), prompts = SystemPrompts(owner: lease.owner, show: stage.ask)
+        let cancelled = Task { await prompts.ask(broke) }
+        #expect(await eventually { stage.open == [broke.title] })
+        cancelled.cancel(); #expect(await cancelled.value == Answer(button: "see"))
+        let dropping = Task { await prompts.ask(broke) }
+        #expect(await eventually { stage.open == [broke.title] })
+        stage.answer(broke.title, 1); #expect(await dropping.value == Answer(button: "drop"))
+        lease.end(); #expect(await prompts.ask(broke) == Answer(button: "see"))
+    }
+    @Test func 图标没给是应用的_给了是那个符号_写错名字退回应用的() throws {
+        func icon(_ icon: Question.Icon?) throws -> NSImage { try #require(SystemPrompts.alert(for: Question(title: "", icon: icon, buttons: clear.buttons), picked: QuestionChoice(nil)).icon) }
+        /// 画出来的颜色，只看最不透明的一点。
+        func color(_ image: NSImage) throws -> NSColor {
+            let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 80, pixelsHigh: 80, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB))
+            NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { image.draw(in: CGRect(x: 0, y: 0, width: 80, height: 80)) }
+            let points = (0..<80).flatMap { x in (0..<80).compactMap { rep.colorAt(x: x, y: $0) } }
+            return try #require(points.max { $0.alphaComponent < $1.alphaComponent })
+        }
+        func same(_ image: NSImage, _ expected: NSColor) throws -> Bool {
+            var wanted: NSColor?; NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { wanted = expected.usingColorSpace(.sRGB) }
+            let a = try color(image), b = try #require(wanted)
+            return abs(a.redComponent - b.redComponent) < 0.02 && abs(a.greenComponent - b.greenComponent) < 0.02 && abs(a.blueComponent - b.blueComponent) < 0.02
+        }
+        #expect(try icon(nil) === NSApp.applicationIconImage && icon(.init("没有这个符号")) === NSApp.applicationIconImage)
+        for (tone, expected) in [(Question.Icon.Tone.secondary, NSColor.quiet), (.warning, .warning), (.failure, .failure)] {
+            let image = try icon(.init(tone == .secondary ? "display" : "exclamationmark.triangle", tone: tone))
+            #expect(image.size.width > 36 && image.size.width < 60, "\(image.size)")
+            #expect(try same(image, expected), "\(tone)")
+        }
     }
 
     @Test func 返回按下的按钮与选中的那一项() async throws {
@@ -137,7 +185,8 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
 
 @MainActor @Suite struct 结果提示 {
     private let stage = Stage(), timers = Timers(), ledger = Ledger()
-    private func center() -> SystemNotices { SystemNotices(presenter: stage, wait: timers.wait) }
+    private let desk = FakeDesk()
+    private func center() -> SystemNotices { SystemNotices(presenter: stage, focus: desk.focus, wait: timers.wait) }
 
     @Test func 到时收起_同名顶掉旧的_空闲时没有定时器() async {
         let center = center(), notices = center.service(for: ledger.host)
@@ -221,6 +270,18 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
         #expect(NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil) != nil)
     }
 
+    @Test func 新加的样子传到状态条_没给时照旧() {
+        func content(_ notice: Notice) -> StatusStrip.Content { NoticePanels.content(notice, onButton: {}, onClose: {}) }
+        let plain = content(Notice(title: "没有文字", detail: "a"))
+        #expect(plain.lead == .symbol("info.circle", .secondaryLabelColor) && plain.spoken == nil && !plain.isDetailCode)
+        #expect(content(Notice(title: "没有文字", showsIcon: false)).lead == .blank)
+        // 完成与警告的图标就是意思本身，去不掉。
+        #expect(content(Notice(title: "已复制", tone: .done, showsIcon: false)).lead == .done && content(Notice(title: "没有还原", tone: .warning, showsIcon: false)).lead == .warning)
+        let copied = content(Notice(title: "已复制", detail: "密码是 1234", tone: .done, isOneLine: true, isDetailCode: true, spoken: "已复制 1 行"))
+        #expect(copied.spoken == "已复制 1 行" && copied.isDetailCode && copied.detail == "密码是 1234")
+        #expect(NoticePanels.kind(of: Notice(title: "")) == .notice && NoticePanels.kind(of: Notice(title: "", isOneLine: true)) == .line)
+    }
+
     /// 主屏 1440 × 900，菜单栏 25、程序坞 70。副屏一块在右、比主屏高出一截，一块在左下。
     @Test(arguments: [
         // 选区下面放得下：外侧下缘 14 点，左边对齐
@@ -250,6 +311,112 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
                        .init(frame: CGRect(x: 1440, y: 120, width: 1920, height: 1080), visible: CGRect(x: 1440, y: 120, width: 1920, height: 1055)),
                        .init(frame: CGRect(x: -1024, y: -768, width: 1024, height: 768), visible: CGRect(x: -1024, y: -768, width: 1024, height: 743))]
         #expect(NoticePanels.frame(CGSize(width: 240, height: 48), at: place, pointer: pointer, screens: screens) == expected)
+    }
+}
+
+/// 被提示按钮经交接发起的两种动作，都到测试放行才做完。
+@MainActor private final class Relay: Component {
+    static var finish: AsyncStream<Void>.Continuation?
+    nonisolated static let manifest = ComponentManifest(id: "relay.part", title: "接手", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "relay.once", title: "识别", entries: [.pipeline]), ActionDescriptor(id: "relay.long", title: "录制", entries: [.pipeline], controls: [.finish]),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        let (stream, next) = AsyncStream<Void>.makeStream()
+        Self.finish = next
+        call.report(SessionStatus("进行中"))
+        for await _ in stream { break }
+        return .empty
+    }
+    func shutdown() async throws(ActionError) {}
+}
+
+/// 不显示窗口：窗口是替身，提示不上屏。
+@MainActor @Suite(.serialized) struct 提示按钮的焦点 {
+    private let stage = Stage(), timers = Timers(), ledger = Ledger(), desk = FakeDesk(), window = UnseenWindow()
+    private func notices(_ owner: Owner? = nil) -> any Notices {
+        desk.windows = { [window] in [window] }
+        return SystemNotices(presenter: stage, focus: desk.focus, wait: timers.wait).service(for: owner ?? ledger.host)
+    }
+    private func gate() -> (wait: @Sendable () async -> Void, open: @Sendable () -> Void) {
+        let (stream, next) = AsyncStream<Void>.makeStream()
+        return ({ for await _ in stream { return } }, { next.yield() })
+    }
+
+    @Test func 等一阵才开的窗口_关掉时回到原来的应用() async {
+        let notices = notices(), step = gate()
+        notices.show(Notice(title: "没有文字", button: "重新选")) { Task { await step.wait(); window.isShown = true } }
+        #expect(!desk.focus.isListening)                                   // 光显示着不占
+        stage.press["没有文字"]?()
+        #expect(desk.focus.isListening)
+        // 中途收起文件面板：不能这时就把前台还回去，接着开的窗口会落到后面。
+        desk.focus.hold().end(); #expect(desk.given.isEmpty)
+        step.open()
+        #expect(await eventually { window.isShown })
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(desk.given.isEmpty && desk.focus.isListening)
+        desk.activate(desk.b); desk.activate(.current)                     // 开着期间去过另一个应用
+        window.close(); #expect(desk.given == [desk.b] && !desk.focus.isListening)
+    }
+
+    @Test func 按钮里当场开的窗口也算() async {
+        let notices = notices()
+        notices.show(Notice(title: "失败", button: "查看")) { window.isShown = true }
+        stage.press["失败"]?(); #expect(window.isShown && desk.focus.isListening)
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(desk.given.isEmpty); window.close(); #expect(desk.given == [desk.a] && !desk.focus.isListening)
+    }
+
+    @Test func 没留下窗口就在全部做完时交还一次_里面再起的也等() async {
+        let notices = notices(), first = gate(), second = gate()
+        notices.show(Notice(title: "没有文字", button: "重新选")) { Task { Task { await second.wait() }; await first.wait() } }
+        stage.press["没有文字"]?()
+        first.open(); try? await Task.sleep(for: .milliseconds(20)); #expect(desk.given.isEmpty && desk.focus.isListening)
+        second.open(); #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
+    }
+
+    /// 重来之后常会再弹一条「已复制」，它自己还要显示四秒。
+    @Test func 里面又弹的提示不多占() async {
+        let notices = notices()
+        notices.show(Notice(title: "没有文字", button: "重新选", key: "k")) { Task { notices.show(Notice(title: "已复制", key: "k"), onButton: nil) } }
+        stage.press["没有文字"]?()
+        #expect(await eventually { stage.open == ["已复制"] && timers.running == 1 })
+        #expect(await eventually { !desk.focus.isListening } && desk.given == [desk.a] && timers.running == 1)
+    }
+
+    /// 用真路由。持续动作一开始 `perform` 就返回，会话却还是从按钮里起的：录制期间不能占着前台，要照 `Notices.show` 写的用 `Task.detached`。
+    @Test(arguments: [("relay.once", false, true), ("relay.long", false, true), ("relay.long", true, false)] as [(ActionID, Bool, Bool)])
+    func 经交接发起动作_持续的离群发起才不占到会话结束(_ action: ActionID, isDetached: Bool, isHeld: Bool) async throws {
+        let center = CommandRouter.stub(Relay.self), actionFocus = ActionFocus(center: center, focus: desk.focus)
+        let lease = ledger.hostLease(), handoff = center.handoff(for: lease.owner), notices = notices(lease.owner)
+        defer { withExtendedLifetime(actionFocus) {}; lease.end() }
+        var returned = false
+        let run: @MainActor () async -> Void = {
+            do { _ = try await handoff.perform(action, at: .pipeline, input: .empty, version: nil, target: nil) } catch { Issue.record(error) }
+            returned = true
+        }
+        notices.show(Notice(title: "断了", button: "重新开始")) { if isDetached { Task.detached { await run() } } else { Task { await run() } } }
+        stage.press["断了"]?()
+        try #require(await eventually { center.sessions.first?.status != nil && (returned || action == "relay.once") })
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(center.sessions.count == 1 && desk.focus.isListening == isHeld)
+        // 会话进行中，关掉别处的一扇窗。
+        let given = desk.given.count, other = desk.focus.hold()
+        other.end(); #expect((desk.given.count > given) == !isHeld)
+        Relay.finish?.yield()
+        #expect(await eventually { center.sessions.isEmpty && returned && !desk.focus.isListening } && desk.given.last == desk.a)
+    }
+
+    @Test func 停用后不等它做完_没有动作的按钮与离群的都不占() async {
+        let lease = ledger.hostLease(), notices = notices(lease.owner), stuck = gate(), away = gate()
+        notices.show(Notice(title: "没有动作", button: "好"), onButton: nil); stage.press["没有动作"]?(); #expect(!desk.focus.isListening)
+        notices.show(Notice(title: "长期", button: "开始")) { Task.detached { await away.wait() } }
+        stage.press["长期"]?(); #expect(await eventually { !desk.focus.isListening })
+        notices.show(Notice(title: "失败", button: "重试")) { Task { await stuck.wait() } }
+        stage.press["失败"]?(); #expect(desk.focus.isListening)
+        lease.end(); #expect(!desk.focus.isListening)
+        stuck.open(); away.open()
+        try? await Task.sleep(for: .milliseconds(20)); #expect(desk.given == [desk.a, desk.a])   // 做完时不再还第二次
     }
 }
 
@@ -452,6 +619,35 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
     }
 }
 
+/// 真的提示、文件面板与窗口，经正式的登记接起来。要人在场或离开时跑。
+@MainActor @Suite(.serialized, .ownsScreen) final class 提示按钮的焦点上屏 {
+    private let folder = temporaryFolder(), desk = FakeDesk()
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    @Test func 点提示上的按钮_选完文件开窗口_关掉才回到原来的应用() async throws {
+        let app = try launch(folder, desk, [.hostDialogs, Registration(plugin: "test", components: [Careless.self])]), lease = app.ledger.hostLease()
+        let notices = try app.capabilities.context(for: lease.owner, manifest: Careless.manifest).service(.notices); defer { lease.end() }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false); defer { window.close() }
+        window.isReleasedWhenClosed = false
+        notices.show(Notice(title: "自动测试：没有图片", button: "选文件…", isOneLine: true, showsIcon: false)) { [desk] in
+            Task {
+                let panel = NSSavePanel(), choosing = Task { await Prompt.show(panel, focus: desk.focus) }
+                #expect(await eventually { panel.isVisible })
+                choosing.cancel(); _ = await choosing.value
+                #expect(desk.given.isEmpty)
+                window.orderFront(nil)
+            }
+        }
+        let shown = try #require(NSApp.windows.first { $0.isVisible && $0.title == "自动测试：没有图片" }), button = try #require(shown.contentView?.subviews.compactMap { $0 as? FloatingBarButton }.first)
+        #expect(shown.frame.height == 40)
+        button.sendAction(button.action, to: button.target)
+        #expect(await eventually { window.isVisible })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(desk.given.isEmpty && desk.focus.isListening)
+        window.close(); #expect(desk.given == [desk.a] && !desk.focus.isListening)
+    }
+}
+
 /// 真的提示窗、面板与预览窗。要人在场或离开时跑。
 @MainActor @Suite(.serialized, .ownsScreen) final class 询问提示文件上屏 {
     private let folder = temporaryFolder(), desk = FakeDesk(), ledger = Ledger()
@@ -481,6 +677,15 @@ private let clear = Question(title: "清除剪贴板历史？", detail: "共 128
             let asking = Task { await prompts.ask(Question(title: "没有打开", detail: "文件不在原处了", buttons: [.init(id: "ok", title: "关闭", role: .cancel)])) }
             try await answer("没有打开", code, characters)
             #expect(await asking.value == Answer(button: "ok"))
+        }
+    }
+
+    @Test func 主按钮兼作Esc_回车与Esc都是它() async throws {
+        let prompts = SystemPrompts(owner: ledger.host, show: DialogHost(focus: desk.focus).show)
+        for (code, characters) in [(UInt16(36), "\r"), (53, "\u{1B}")] {
+            let asking = Task { await prompts.ask(broke) }
+            try await answer(broke.title, code, characters)
+            #expect(await asking.value == Answer(button: "see"))
         }
     }
 

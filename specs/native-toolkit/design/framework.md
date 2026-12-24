@@ -264,14 +264,18 @@ public struct Question: Sendable {
     public struct Option: Sendable { public var id: String, title: String }
     public struct Choice: Sendable { public var label: String, options: [Option], selected: String }
     public struct Button: Sendable { public enum Role: Sendable { case primary, normal, destructive, cancel }
-                                     public var id: String, title: String, role: Role }
+                                     public var id: String, title: String, role: Role, isEscape = false }   // isEscape：F16
+    public struct Icon: Sendable { public enum Tone: Sendable { case secondary, warning, failure }           // F16
+                                   public var symbol: String, tone: Tone = .secondary }
     public var title: String, detail: String?
     public var rows: [Row] = [], choice: Choice? = nil      // 说明式的确认（「从现在起记录复制的内容？」）
-    public var buttons: [Button]                             // 至多三个，恰好一个 .cancel
+    public var icon: Icon? = nil                             // F16；nil 是应用图标
+    public var buttons: [Button]                             // 至多三个，恰好一个 .cancel；例外见「F16 补的字段」
+    public var escape: Button? { get }                       // Esc 是哪个；取消、停用按它返回
 }
 public struct Answer: Sendable, Equatable { public var button: String; public var choice: String? }
 @MainActor public protocol Prompts: AnyObject {
-    /// 不阻塞。设置窗开着就贴在上面，否则居中。Task 取消时收起并按 `.cancel` 那个按钮返回。
+    /// 不阻塞。设置窗开着就贴在上面，否则居中。Task 取消时收起并按 `question.escape` 那个按钮返回。
     func ask(_ question: Question) async -> Answer
 }
 
@@ -282,6 +286,7 @@ public struct Notice: Sendable {
     public var button: String? = nil       // 至多一个按钮
     public var stays = false               // false：约 4 秒后自己收起
     public var key: String? = nil          // 同一个 key 的新提示顶掉旧的；也凭它 dismiss
+    public var isOneLine = false, isDetailCode = false, showsIcon = true, spoken: String? = nil     // 样子与旁白，F16
 }
 @MainActor public protocol Notices: AnyObject {
     /// 不激活、不收键盘，旁白念一次。弹完不用管：到时自己收起，同 key 的新提示顶掉旧的，组件停用时全部收起。
@@ -351,6 +356,44 @@ public enum RevealTarget: Sendable, Equatable {
 | `.shortcuts` | 听写、窗口、「全部快捷键」 | 改键仍只在「设置 → 快捷键」一处（CTL-02），这里只读、暂停，不能绑 |
 | `.permissions` | 听写、窗口 | 只放行组件自己清单里写了用途的权限。动作级的 `permissions` 照旧由路由在 `perform` 前请求 |
 | `.unsaved`（`host.unsaved`，F15） | 贴图「关闭全部贴图…」 | 组件自己的动作要丢掉没保存的内容时用，与关闭功能同一套询问，不另写。清单 `optional` 写 `Capability.unsaved.id`，`try await context.service(.unsaved).settle()` 返回后同步丢弃，中间不得有 `await`；取消抛 `.cancelled`，存不进去抛原因，两种都什么也没丢。询问期间占住这个组件，停用与退出抛 `.busy`，所以这个动作写 `onRepeat: .reveal`，并在 `control(_:session:)` 里把窗带回前台 |
+
+#### F16 补的字段
+
+都有默认值，不写就和以前一样。先看一个例子，取字复制之后：
+
+```swift
+notices.show(Notice(title: "已复制", detail: text, tone: .done, place: place, key: "quick",
+                    isOneLine: true, isDetailCode: true, spoken: "已复制 \(lines) 行"), onButton: nil)
+notices.show(Notice(title: "没有文字", place: place, button: "重新选", key: "quick",
+                    isOneLine: true, showsIcon: false)) { [weak self] in self?.restart() }
+```
+
+| 字段 | 什么时候用 | 给谁用 |
+|---|---|---|
+| `Notice.isOneLine` | 一眼看完的短提示。高 40，`detail` 跟在标题后面，放不下时截 `detail`。原因要读全的（「没有写进历史」）不用 | 识字取字（LangQuick、LangStatesOcr） |
+| `Notice.isDetailCode` | `detail` 是取来的字、代码、路径。「3 行」这类话不用 | 识字取字 |
+| `Notice.showsIcon` | `.plain` 且旁边就是按钮的写假。`.done`、`.warning` 写了也不起作用：图标就是意思本身 | 识字取字、识别剪贴板图片 |
+| `Notice.spoken` | `detail` 是用户的内容时**必须给**，否则旁白会当众念出来。整条的旁白名也跟着它 | 识字取字 |
+| `Question.icon` | 画板的询问窗左上角不是应用图标时。要用什么写 `.secondary`（显示器、键盘、麦克风），要当心写 `.warning`，已经出错写 `.failure` | 录制（RecAsk、RecBroke）、窗口（WinDialogs）、听写、翻译 |
+| `Question.Button.isEscape` | 只有两个按钮、没有「取消」，而主按钮正是什么也不丢的那个：「放弃 / 查看」「放弃 / 换个位置…」。只能写在 `.primary` 上 | 录制（RecBroke） |
+| `ImageFiles.pickNamed()` | 选来的图要在窗口标题里写名字。只要图的仍用 `pick()` | 识字校对、宿主的交入 |
+| `SelectionSession.isDragging` | 组件自己开的选区，选好停一下就开工，要等用户松手。不发变化，要用时现读；不要再靠工具栏藏没藏来猜 | 识字取字、截图翻译 |
+| `ServiceConfiguration.imageLimit` | 发送前比图片的字节数，超了写「12 MB，服务上限 10 MB」并给「用系统识别」。nil 就照常发 | 外接识字 |
+| `ProviderKind.imageLimit` | 登记服务的组件照服务商的说明填，单位是字节。**没有把握不填**：填小了会拦住本来能发的图。同一种服务的几种用途分开算，只看登记这个用途时写的 | 外接识字 |
+| `StatusStrip.Kind.line` | 组件自己的面板要做成单行提示。用 `.notices` 的不必管 | 识字取字 |
+| `StatusStrip.Kind.inset` | 状态排在窗口里：卡片的底、圆角 10、高 48，没有阴影。给 `width` 才会按窗口的宽度折行；底也是卡片色的地方分不开，不要叠着放 | 识字校对、翻译面板 |
+| `StatusStrip.Lead.wideProgress` | 有总数的长任务，「3 / 8」靠右，进度条占满其余宽度。要给 `width` 或排在窗口里，否则只有 90 宽 | 识别长图、导出 |
+| `StatusStrip.Lead.blank` | 没有标记 | 同 `showsIcon` |
+| `StatusStrip.Content.isDetailCode`、`.spoken` | 同 `Notice` 的两个 | 自己放 `StatusStrip` 的组件 |
+| `Offscreen.labels`、`labeled(_:)` | 测试里断言旁白名：有哪些、什么次序，按名字找到再 `press()`。SwiftUI 的 `Menu`、写在按钮格子上的名字都读得到 | 全部测试 |
+
+不用改代码就生效的两件：
+
+- **提示按钮引出的工作占住前台焦点。** 按钮的闭包和它起的 `Task`（包括再往里起的）做完之前，宿主一直占着；留下的窗口关掉后回到原来的应用。因此不要在里面起一直不结束的 `Task`，那会让整个应用都不交还焦点；真要有，用 `Task.detached`。组件停用时占用当场结束。
+  - **经交接发起持续动作（清单里 `controls` 非空：录制、听写）也算一直不结束的。** `handoff.perform` 在会话开始时就返回，看上去没有长任务，但会话的 `Task` 是从按钮里起的，前台会占到录完为止，期间关掉别的窗口都回不到原来的应用。这种按钮把交接写进自己的一个方法，用 `{ [weak self] in Task.detached { await self?.record() } }` 发起（闭包上标 `@MainActor in` 编译不过），会话开始前的授权窗自己会占住并交还焦点。一次性动作（识字、打开编辑）用普通的 `Task`。
+- **组件报的 `.attention` 算「需要处理」。** 侧栏的三角（连同旁白）和「需要处理」筛选跟着变，报完照旧调 `handoff.changes.send()`。菜单栏图标不跟着亮。**功能页不会替组件写原因**：组件行和总页的行只显示没停干净、缺权限这类宿主知道的问题。所以报 `.attention` 的组件要在自己的设置区里写出原因和怎么办（搜索「文件」的目录行写「磁盘未连接」），否则用户看见三角，点进去却找不到是什么。所以 `.attention` 只给要用户动手的事，自己会好的写 `.deferred`。
+
+`isEscape` 与「破坏性操作不许这样用」：规矩由 `Question.escape` 一处判断，不合规矩时正式实现在调试构建里断言，替身直接报错。危险的一侧不能兼作 Esc，回车也不归它；动作本身会丢东西的询问（「清除剪贴板历史？」）照旧留一个 `.cancel`，哪怕主按钮不标红，这一条判断不了，靠审查。
 
 `KeyCombo` 的显示文字（`displayText`、`spokenText`、`keyText`、`searchNames`、`isNamedKey` 五个都搬，都改成 `public`）从 `App/Shell/KeyComboText.swift` 搬到 `Contracts/KeyCombo+Text.swift`；`Manifest.swift` 里 `KeyCombo` 那句「显示文字由 Hotkeys 换算」的注释同时改掉。理由：`KeyCombo` 本来就是契约类型，服务、组件、App 三层都要显示它，三层都能导入的只有契约。
 
@@ -471,7 +514,7 @@ public func pauseAll() -> Subscription                 // 与 isRecording 同一
     func detach()
 }
 extension Capability where Service == any SelectionAccessories { public static var selectionAccessory: Self { Self("service.selection.accessory") } }
-// SelectionSession 新增：var version: ContentVersion { get }
+// SelectionSession 新增：var version: ContentVersion { get }；F16 加 var isDragging: Bool { get }
 ```
 
 卡在的时候：选区不收场、发起它的按钮点亮、回车归卡的主按钮。组件自己开的选区（截图识字、截图翻译）仍用现有的 `SelectionSession.attach`，不走这里。
@@ -496,10 +539,11 @@ open class FloatingPanel: NSPanel {
     public func placeAsPanel()                       // 与搜索面板同一套位置规则
 }
 // Shared/Look/StatusStrip.swift：转圈、进度条、警告或完成图标之一，一句话，一句次要文字，至多三个按钮
+//   样子：bar（工具条旁）、notice（提示），F16 加 line（单行提示）、inset（贴在窗口里）与占满宽度的进度条，见 E6「F16 补的字段」
 // Shared/Look/SettingsEnvironment.swift：ShortcutCap(action: String)、TriggerPicker(action: String)、环境值 revealAnchor
 //   两个控件经同一个环境值向宿主取实现；没有提供者时 ShortcutCap 显示空键帽，TriggerPicker 不显示
 // Shared/Look/Settings.swift：CardGroup 标题行右侧位、StatusMark
-// TestSupport/Offscreen.swift：把视图放进从不显示的窗口里排版，按辅助功能标识找控件
+// TestSupport/Offscreen.swift：把视图放进从不显示的窗口里排版，按辅助功能标识或旁白名找控件
 ```
 
 `Look` 只归框架卡改。插件要一个共用外观件时先写在自己的目标里，出现第二个使用者时由框架卡上移。
@@ -693,6 +737,7 @@ open class FloatingPanel: NSPanel {
 | [F12](../tasks/F12-selection-accessory.md) | 选区附属卡 | `Services/Selection/`、`Plugins/Capture/Shot/`、`Selection+Registration.swift` | F01、F03 |
 | [F13](../tasks/F13-gaps.md) | 框架补缺：各团队做到一半提出的契约字段与接线 | 见卡；`Contracts` 只加字段 | F04、F06、F10、F11 |
 | [F14](../tasks/F14-outdated-content.md) | 来源改过再关也算改过，识字与译文随之作废 | `Contracts/Content.swift`；第二步 `Plugins/OCR/`、`Plugins/Translate/` | F01；第二步 T23、T26 |
+| [F16](../tasks/F16-gaps-2.md) | 框架补缺第二批：提示与询问的样子、提示按钮的焦点、选图带文件名、图片上限；只加字段，各组的收尾卡来用 | 见卡 | F13、F15、U21、T06、T42、T43 |
 
 ```mermaid
 flowchart LR

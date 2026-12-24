@@ -169,6 +169,18 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         await table.finish(task)
     }
 
+    /// 选区识字靠它等松手：移动、改大小都不发 `changes`，只能现读。
+    @Test func 拖动期间说正在拖_松手后目标已是新的() async throws {
+        let task = try await table.open(), overlay = try #require(table.overlay), target = session.target
+        #expect(!session.isDragging && target != nil)
+        overlay.send(.down(CGPoint(x: 1400, y: 800))); overlay.send(.dragged(CGPoint(x: 1700, y: 900)))
+        #expect(session.isDragging)
+        overlay.send(.up); #expect(!session.isDragging && session.target != target)
+        overlay.send(.down(CGPoint(x: 1500, y: 850))); overlay.send(.dragged(CGPoint(x: 1520, y: 860))); #expect(session.isDragging)   // 按在选区里是移动它
+        table.escape(); #expect(!session.isDragging)
+        table.escape(); #expect(await table.finish(task) == .failure(.cancelled) && !session.isDragging)
+    }
+
     /// 拖动时卡与工具栏都藏着，这一下得看得出效果。
     @Test func 重新框选到一半按Esc_撤卡并放弃这次拖动_原选区还在() async throws {
         let task = try await table.open(), overlay = try #require(table.overlay)

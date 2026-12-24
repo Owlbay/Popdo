@@ -10,9 +10,11 @@ open class FloatingPlate: NSView {
         case label
         /// 编辑窗口的画布本身是浅色，阴影淡，靠描边分开。
         case canvas
+        /// 贴在窗口里，不浮起来：卡片的底，没有阴影。
+        case flat
 
         var shadow: (drop: CGFloat, blur: CGFloat, opacity: Float) {
-            switch self { case .bar: (8, 28, 0.35); case .label: (2, 10, 0.25); case .canvas: (4, 18, 0.18) }
+            switch self { case .bar: (8, 28, 0.35); case .label: (2, 10, 0.25); case .canvas: (4, 18, 0.18); case .flat: (0, 0, 0) }
         }
     }
     private let elevation: Elevation
@@ -36,9 +38,9 @@ open class FloatingPlate: NSView {
     open override func updateLayer() {
         guard let layer else { return }
         let shadow = elevation.shadow, look = LookState.current
-        layer.backgroundColor = isSolid ? NSColor.plate.cgColor.copy(alpha: 1) : NSColor.plate.cgColor
+        layer.backgroundColor = elevation == .flat ? NSColor.card.cgColor : isSolid ? NSColor.plate.cgColor.copy(alpha: 1) : NSColor.plate.cgColor
         layer.borderColor = (look.increasesContrast ? NSColor.strongOutline : .separatorColor).cgColor
-        layer.borderWidth = isSolid || look.isSolid || isPanel || elevation == .canvas ? 1 : 0
+        layer.borderWidth = (elevation == .flat ? look.increasesContrast : isSolid || look.isSolid || isPanel || elevation == .canvas) ? 1 : 0
         layer.masksToBounds = isPanel
         layer.shadowColor = .black
         layer.shadowOpacity = isPanel ? 0 : shadow.opacity

@@ -17,17 +17,36 @@ public struct Question: Sendable {
     public struct Button: Sendable {
         public enum Role: Sendable { case primary, normal, destructive, cancel }
         public var id: String, title: String, role: Role
-        public init(id: String, title: String, role: Role = .normal) { self.id = id; self.title = title; self.role = role }
+        /// 恰好两个按钮、没有 `.cancel` 时，`.primary` 可以同时是 Esc：中断后的「查看」，保住内容的一侧就是主按钮。
+        /// 只给按了什么也不丢的按钮。会删东西、停下工作的询问照旧留一个 `.cancel`：连按回车与 Esc 都不该把内容丢掉。
+        public var isEscape: Bool
+        public init(id: String, title: String, role: Role = .normal, isEscape: Bool = false) { self.id = id; self.title = title; self.role = role; self.isEscape = isEscape }
+    }
+    /// 换掉左上角的应用图标，说明要用什么、出了什么事。
+    public struct Icon: Sendable {
+        /// `warning` 是要当心，`failure` 是已经出错。
+        public enum Tone: Sendable { case secondary, warning, failure }
+        /// SF Symbols 的名字，如「display」「mic」「exclamationmark.triangle」。
+        public var symbol: String, tone: Tone
+        public init(_ symbol: String, tone: Tone = .secondary) { self.symbol = symbol; self.tone = tone }
     }
     public var title: String, detail: String?
     /// 说明式的确认（「从现在起记录复制的内容？」）用得到这两项。
     /// 两样都有时，单选是一个弹出菜单，放在 `title` 与 `label` 相同的那一行里，没有这一行就排在最后；没有说明行时逐项列出。
     public var rows: [Row], choice: Choice?
-    /// 至多三个，恰好一个 `.cancel`。从左到右写，与界面规格第 6 节的表同一个次序。
+    /// nil 是应用图标。
+    public var icon: Icon?
+    /// 至多三个，恰好一个 `.cancel`（例外见 `Button.isEscape`）。从左到右写，与界面规格第 6 节的表同一个次序。
     /// 回车是 `.primary`，Esc 是 `.cancel`，⌘⌫ 是最右边那个 `.destructive`；只有一个按钮时回车与 Esc 都是它。
     public var buttons: [Button]
-    public init(title: String, detail: String? = nil, rows: [Row] = [], choice: Choice? = nil, buttons: [Button]) {
-        self.title = title; self.detail = detail; self.rows = rows; self.choice = choice; self.buttons = buttons
+    public init(title: String, detail: String? = nil, rows: [Row] = [], choice: Choice? = nil, icon: Icon? = nil, buttons: [Button]) {
+        self.title = title; self.detail = detail; self.rows = rows; self.choice = choice; self.icon = icon; self.buttons = buttons
+    }
+    /// Esc 是哪个按钮；Task 取消、组件停用时也按它返回。按钮写得不合规矩时为 nil。
+    public var escape: Button? {
+        let cancels = buttons.filter { $0.role == .cancel }, doubles = buttons.filter(\.isEscape)
+        guard let double = doubles.first else { return buttons.count <= 3 && cancels.count == 1 ? cancels[0] : nil }
+        return buttons.count == 2 && cancels.isEmpty && doubles.count == 1 && double.role == .primary ? double : nil
     }
 }
 public struct Answer: Sendable, Equatable {
@@ -39,7 +58,7 @@ public struct Answer: Sendable, Equatable {
 }
 /// 能力 `.prompts`。
 @MainActor public protocol Prompts: AnyObject {
-    /// 不阻塞。设置窗开着就贴在上面，否则居中。Task 取消或组件停用时收起，并按 `.cancel` 那个按钮返回。
+    /// 不阻塞。设置窗开着就贴在上面，否则居中。Task 取消或组件停用时收起，并按 `question.escape` 那个按钮返回。
     func ask(_ question: Question) async -> Answer
 }
 
@@ -59,16 +78,30 @@ public struct Notice: Sendable {
     public var stays: Bool
     /// 同一个 key 的新提示顶掉旧的；也凭它 `dismiss`。
     public var key: String?
+    /// 排成一行，矮一截：`detail` 跟在标题后面，放不下时截掉。给「已复制 3 行」这类一眼看完的；原因要读全的不用。
+    public var isOneLine: Bool
+    /// `detail` 用等宽字，给从画面上取来的字、代码与路径。
+    public var isDetailCode: Bool
+    /// `.plain` 可以不带图标，给「没有文字」这类旁边就是按钮的。另两种的图标就是意思本身，总在。
+    public var showsIcon: Bool
+    /// 旁白改念这一句；nil 念标题与 `detail`。`detail` 是用户的内容（取来的字）时要给，免得当众念出来。
+    public var spoken: String?
     public init(title: String, detail: String? = nil, tone: Tone = .plain, place: Place = .pointer,
-                button: String? = nil, stays: Bool = false, key: String? = nil) {
+                button: String? = nil, stays: Bool = false, key: String? = nil,
+                isOneLine: Bool = false, isDetailCode: Bool = false, showsIcon: Bool = true, spoken: String? = nil) {
         self.title = title; self.detail = detail; self.tone = tone; self.place = place
         self.button = button; self.stays = stays; self.key = key
+        self.isOneLine = isOneLine; self.isDetailCode = isDetailCode; self.showsIcon = showsIcon; self.spoken = spoken
     }
 }
 /// 能力 `.notices`。
 @MainActor public protocol Notices: AnyObject {
     /// 不激活、不收键盘，旁白念一次。弹完不用管：不常驻的到时自己收起，同 `key` 的新提示顶掉旧的，组件停用时全部收起。
     /// - Parameter onButton: 按下按钮时执行。不常驻的此时已经收起，可以接着用同一个 `key` 弹下一条。
+    ///   它和它起的 `Task` 做完之前一直占住前台，留下的窗口关掉后回到原来的应用，与从菜单、快捷键发起的动作一样。
+    ///   所以别在里面起一直不结束的 `Task`；真要有，用 `Task.detached`，它不算在这次工作里。
+    ///   经交接发起录制、听写这类持续动作也要这样写：`Task.detached { await self?.record() }`，`record` 里再 `perform`。
+    ///   `perform` 虽然一开始就返回，那个会话仍算在这次工作里，前台会占到它结束。
     func show(_ notice: Notice, onButton: (@MainActor () -> Void)?)
     /// 收起自己弹的、这个 `key` 的提示；没有就什么也不做。「自己」指这一次启用（设置区是这一次打开）：停用后再调用不影响重新启用后弹的。
     /// 同 `key` 顶替也只在自己弹的之间。

@@ -24,17 +24,31 @@ import Foundation
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content
 }
 
+/// 从文件面板选来的一张图。
+public struct PickedImage: Sendable {
+    public var image: ImageRef
+    /// 带扩展名、不带路径，如「收据.png」。只用来显示。
+    public var name: String
+    public init(image: ImageRef, name: String) { self.image = image; self.name = name }
+}
 /// 图片文件的打开与保存，含系统面板。面板开着时 Task 被取消，必须收起面板并抛 `.cancelled`，
 /// 否则停用组件会被面板拖成「释放失败」。
 @MainActor public protocol ImageFiles: AnyObject {
     /// 用户取消抛 `.cancelled`。
     func pick() async throws(ActionError) -> ImageRef
+    /// 同上，另带回文件名。要在窗口标题里写出是哪张图时用它。
+    func pickNamed() async throws(ActionError) -> PickedImage
     func load(_ file: FileRef) async throws(ActionError) -> ImageRef
     /// PNG。重名由系统面板确认；先写临时文件再替换，取消或失败都不留半成品、不破坏已有文件。
     func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef
     /// 同上，另在用户选定位置、开始写文件前通知一次。发起方要关掉来源时据此区分：
     /// 面板还开着就取消；已经选定就让它写完，否则用户明确要存的内容会不声不响地丢掉。
     func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef
+}
+
+extension ImageFiles {
+    /// 只会 `pick()` 的替身不知道文件名，给空的。
+    public func pickNamed() async throws(ActionError) -> PickedImage { PickedImage(image: try await pick(), name: "") }
 }
 
 /// 已按组件隔离的偏好。每个组件一个 Codable 值，版本号取清单的 settingsVersion。

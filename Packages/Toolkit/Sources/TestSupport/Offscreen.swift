@@ -42,7 +42,10 @@ import SwiftUI
         public var identifier: String? { read("accessibilityIdentifier", .identifier) as? String }
         public var role: NSAccessibility.Role? { (read("accessibilityRole", .role) as? String).map(NSAccessibility.Role.init(rawValue:)) }
         /// 旁白名；没有时是标题。
-        public var label: String? { [read("accessibilityLabel", .description), read("accessibilityTitle", .title)].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } }
+        /// SwiftUI 的 `Menu` 与带格式的按钮给的是带格式的字，只取文字。
+        public var label: String? {
+            [read("accessibilityLabel", .description), read("accessibilityTitle", .title)].lazy.compactMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }.first { !$0.isEmpty }
+        }
         public var value: Any? { read("accessibilityValue", .value) }
         public var isEnabled: Bool { node.value(forKey: "accessibilityEnabled") as? Bool ?? true }
         /// 在界面里的位置，左上角为原点。
@@ -76,6 +79,10 @@ import SwiftUI
     }
     /// 按辅助功能标识（`accessibilityIdentifier`）找。
     public func find(_ identifier: String) -> Element? { elements.first { $0.identifier == identifier } }
+    /// 旁白依次念得到的名字，没有名字的跳过（光是一段字的，内容在 `value` 里）。断言有哪些、什么次序时用它。
+    public var labels: [String] { elements.compactMap(\.label) }
+    /// 按旁白名找，要整句相同。
+    public func labeled(_ label: String) -> Element? { elements.first { $0.label == label } }
 
     // MARK: 出图
 

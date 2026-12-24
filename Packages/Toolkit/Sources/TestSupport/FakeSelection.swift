@@ -16,6 +16,8 @@ import Selection
     public private(set) var isOpen = false
     /// 正在让开（保存面板、实时预览）。
     public var isAside: Bool { asides > 0 }
+    /// 用户正按着鼠标拖。测试自己拨。
+    public var isDragging = false
     /// 让开之后重新显示过几次。
     public private(set) var reveals = 0
     /// 选区层上写过的话，依次。让开期间与收场之后写不出来，与正式实现一致。

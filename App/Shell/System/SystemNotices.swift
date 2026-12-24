@@ -9,6 +9,17 @@ import Look
     func present(_ notice: Notice, onButton: @escaping @MainActor () -> Void, onClose: @escaping @MainActor () -> Void) -> @MainActor () -> Void
 }
 
+/// 提示按钮引出的一次工作，做完之前占住前台，关掉它留下的窗口才回得到原来的应用。
+/// 按钮里起的 `Task` 会继承 `current`，全部结束时它随之放掉，占用也就结束，不用组件告诉框架做完没有。
+/// 路由给会话起的 `Task` 同样继承：一次性动作正该算在内，持续动作要由按钮用 `Task.detached` 发起，见 `Notices.show`。
+private final class NoticeWork: Sendable {
+    @TaskLocal static var current: NoticeWork?
+    private let hold: FocusKeeper.Hold, revoked: Subscription
+    /// 组件停用后不再占着，不等它收尾。
+    @MainActor init(_ hold: FocusKeeper.Hold, _ owner: Owner) { self.hold = hold; revoked = owner.onRevoke { hold.end() } }
+    deinit { DispatchQueue.main.async { [hold] in MainActor.assumeIsolated { hold.end() } } }   // 可能在别的线程上放掉
+}
+
 /// 能力 `.notices`。全应用一份，按 Owner 记账；没有提示时不留面板、不留定时器。
 @MainActor final class SystemNotices {
     private final class Item {
@@ -17,11 +28,11 @@ import Look
         init(owner: Owner, key: String?) { self.owner = owner; self.key = key }
     }
     private var items: [Item] = []
-    private let presenter: any NoticePresenting, wait: @MainActor (Duration) async throws -> Void
+    private let presenter: any NoticePresenting, focus: FocusKeeper, wait: @MainActor (Duration) async throws -> Void
     var isIdle: Bool { items.isEmpty }
     /// - Parameter wait: 只为测试替换真实的计时。
-    init(presenter: any NoticePresenting = NoticePanels(), wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
-        self.presenter = presenter; self.wait = wait
+    init(presenter: any NoticePresenting = NoticePanels(), focus: FocusKeeper = .shared, wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.presenter = presenter; self.focus = focus; self.wait = wait
     }
 
     func service(for owner: Owner) -> any Notices { Door(center: self, owner: owner) }
@@ -34,13 +45,17 @@ import Look
             guard let self, let item, items.contains(where: { $0 === item }) else { return }
             // 按了就收起，常驻的除外。先收再执行：按钮里常会用同一个 key 弹下一条。
             if !notice.stays { remove(item) }
-            onButton?()
+            guard let onButton else { return }
+            NoticeWork.$current.withValue(NoticeWork(focus.hold(), owner)) { onButton() }
         }, onClose: { [weak self, weak item] in if let self, let item { remove(item) } })
         item.revoked = owner.onRevoke { [weak self, weak item] in if let self, let item { remove(item) } }
         guard !notice.stays else { return }
-        item.timer = Task { [weak self, weak item, wait] in
-            guard (try? await wait(.seconds(4))) != nil, let self, let item else { return }
-            remove(item)
+        // 提示自己的计时不算那次工作：按钮里再弹一条时，不能多占四秒。
+        item.timer = NoticeWork.$current.withValue(nil) {
+            Task { [weak self, weak item, wait] in
+                guard (try? await wait(.seconds(4))) != nil, let self, let item else { return }
+                remove(item)
+            }
         }
     }
     /// 认的是哪一位 Owner，不是哪个组件：停用前的旧实例迟到地来收，不能收掉新实例的；两扇设置区都记在宿主名下，也互不相干。
@@ -66,7 +81,7 @@ import Look
     struct Screen { var frame: CGRect, visible: CGRect }
 
     func present(_ notice: Notice, onButton: @escaping @MainActor () -> Void, onClose: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
-        let panel = FloatingPanel(content: StatusStrip(Self.content(notice, onButton: onButton, onClose: onClose), kind: .notice))
+        let panel = FloatingPanel(content: StatusStrip(Self.content(notice, onButton: onButton, onClose: onClose), kind: Self.kind(of: notice)))
         panel.title = notice.title
         let mouse = NSEvent.mouseLocation   // 只取弹出这一刻的：面板不跟着指针跑
         panel.place { size in
@@ -75,16 +90,19 @@ import Look
         panel.show()
         return { panel.close() }
     }
+    static func kind(of notice: Notice) -> StatusStrip.Kind { notice.isOneLine ? .line : .notice }
     static func content(_ notice: Notice, onButton: @escaping @MainActor () -> Void, onClose: @escaping @MainActor () -> Void) -> StatusStrip.Content {
         let lead: StatusStrip.Lead = switch notice.tone {
         case .done: .done
-        case .plain: .symbol("info.circle", .secondaryLabelColor)
+        case .plain: notice.showsIcon ? .symbol("info.circle", .secondaryLabelColor) : .blank
         case .warning: .warning
         }
         var buttons = notice.button.map { [StatusStrip.Button($0, isPrimary: false, run: onButton)] } ?? []
         // 常驻的不会自己走，要给用户一个收起它的办法。
         if notice.stays { buttons.append(.init("关闭", symbol: "xmark", run: onClose)) }
-        return .init(lead, notice.title, detail: notice.detail, buttons: buttons)
+        var content = StatusStrip.Content(lead, notice.title, detail: notice.detail, buttons: buttons)
+        content.isDetailCode = notice.isDetailCode; content.spoken = notice.spoken
+        return content
     }
 
     /// 贴在目标外侧下缘、左边对齐；放不下就落在目标里面的下缘、左右居中（画板 LangQuick、WinLimit）。
