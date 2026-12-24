@@ -1,5 +1,6 @@
 import CapabilityAccess
 import Contracts
+import Foundation
 
 /// 所有入口的唯一去处：查动作、判条件、去重、请求权限、建会话、收终态。
 @MainActor public final class CommandRouter: CommandCenter {
@@ -9,6 +10,8 @@ import Contracts
     /// 没有自己界面的入口（按键、菜单、搜索）发起的失败，由宿主统一提示；取消不提示。
     /// 用户刚在授权说明窗里答过的也不再提示：原因和下一步都在那一个窗里。
     public var onFailure: (ActionID, ActionError) -> Void = { _, _ in }
+    /// 从 `.settings`、`.resume` 进来的失败，只记录、不弹窗：设置区自己显示原因，后台恢复不该打断用户。取消不报。
+    public var onUnattendedFailure: (ActionID, ActionError) -> Void = { _, _ in }
     /// 业务动作真正执行完并交出结果，不论由谁发起。插件中心据此撤下同一动作先前的失败记录；停止、回到界面这类不建会话的调用不算。
     public var onSuccess: (ActionID) -> Void = { _ in }
 
@@ -28,8 +31,15 @@ import Contracts
     /// 只留编号，不留结果：结果里可能有图像引用，留下就永远不会释放。
     private var finished: [InvocationID] = []
 
-    /// 本应用自己的界面。其余一律按外部入口处理，以后新增入口默认就受限（CTL-08）。
-    private static let ownEntries: Set<EntryID> = [.menu, .search, .hotkey, .selectionToolbar, .editorToolbar, .pinMenu]
+    /// 本应用自己的界面：宿主的入口、交接的入口，加上各组件在清单里声明的。其余一律按外部入口处理，以后新增入口默认就受限（CTL-08）。
+    private let ownEntries: Set<EntryID>
+    private static let hostEntries: Set<EntryID> = [.menu, .search, .hotkey, .settings, .resume]
+    /// 任何组件都能以它们的名义交接。
+    private static let handoffEntries: Set<EntryID> = [.selectionToolbar, .editorToolbar, .pinMenu, .resultPanel, .pipeline]
+    private static let unattended: Set<EntryID> = [.settings, .resume]
+    /// 后台恢复时没有人在场，不能采集、外发或控制别的应用。监听剪贴板要靠它恢复，所以读剪贴板不在内。
+    private static let forbiddenOnResume: Set<ActionDescriptor.Effect> =
+        [.capturesScreen, .recordsAudio, .startsLiveCapture, .sendsNetwork, .controlsOtherApp]
     /// 外部入口只能带着内容进来，也不能触发这些副作用。`writesFile` 分不出有没有保存面板，一并拒绝。
     private static let forbiddenExternally: Set<ActionDescriptor.Effect> =
         [.readsClipboard, .capturesScreen, .recordsAudio, .controlsOtherApp, .startsLiveCapture, .sendsNetwork, .writesFile]
@@ -43,6 +53,7 @@ import Contracts
                 permissions: any PermissionAccess, isTargetCurrent: @escaping (ScreenTarget) -> Bool) {
         self.catalog = catalog; self.capabilities = capabilities; self.host = host
         self.permissions = permissions; self.isTargetCurrent = isTargetCurrent
+        ownEntries = Self.hostEntries.union(Self.handoffEntries).union(catalog.surfaces)
         hostChanges = host.changes.observe { [weak self] in self?.changes.send() }
     }
 
@@ -52,7 +63,8 @@ import Contracts
         guard let action = catalog.action(id), let owner = catalog.owner(of: id),
               action.scope == .global, action.entries.contains(entry) else { return .notAccepted }
         if let kind, !action.accepts.contains(kind) { return .notAccepted }
-        if !Self.ownEntries.contains(entry) {
+        if entry == .resume, !action.effects.isDisjoint(with: Self.forbiddenOnResume) { return .notAccepted }
+        if !ownEntries.contains(entry) {
             let kinds = Self.externalKinds(entry)
             guard kind.map(kinds.contains) ?? !action.accepts.isDisjoint(with: kinds),
                   action.effects.isDisjoint(with: Self.forbiddenExternally) else { return .notAccepted }
@@ -67,7 +79,7 @@ import Contracts
             guard let live = host.liveInstance(of: owner) else { return .stale }
             return live.availability(of: id)
         case .control(let control):
-            return session(of: owner, supporting: control) == nil ? .stale : nil
+            return target(of: control, from: owner) == nil ? .stale : nil
         }
     }
 
@@ -81,6 +93,9 @@ import Contracts
     }
 
     public var holdings: [Holding] { catalog.components.flatMap { host.liveInstance(of: $0.id)?.holdings ?? [] } }
+    public var activities: [(component: ComponentID, activity: Activity)] {
+        catalog.components.flatMap { component in (host.liveInstance(of: component.id)?.activities ?? []).map { (component.id, $0) } }
+    }
 
     /// 宿主服务，或任一已启用组件提供的记号，满足其一即可。
     private func status(of id: CapabilityID) -> ActionError? {
@@ -88,9 +103,42 @@ import Contracts
         let enabled = catalog.components.contains { $0.provides.contains(id) && host.admission(of: $0.id) == nil }
         return enabled ? nil : .missing(id)
     }
-    private func session(of component: ComponentID, supporting control: SessionControl) -> Session? {
-        sessions.last { $0.component == component && $0.action.controls.contains(control) }
+    /// 控制动作落在哪个会话上、发什么：组件管自己最近的那个，公共部分管同插件任一组件最近的那个。
+    /// 公共部分的「暂停」遇到已经暂停的就是「继续」，一个动作两用。
+    private func target(of control: SessionControl, from component: ComponentID) -> (session: InvocationID, control: SessionControl)? {
+        let isShared = catalog.component(component)?.isShared == true, plugin = catalog.plugin(of: component)
+        guard let session = sessions.last(where: {
+            $0.action.controls.contains(control) && (isShared ? catalog.plugin(of: $0.component) == plugin : $0.component == component)
+        }) else { return nil }
+        guard isShared, control == .pause, session.status?.paused == true else { return (session.id, control) }
+        return session.action.controls.contains(.resume) ? (session.id, .resume) : nil
     }
+
+    // MARK: 搜索
+
+    public var searchSources: [(component: ComponentID, source: SearchSourceDescriptor)] {
+        catalog.components.filter { host.admission(of: $0.id) == nil }.flatMap { component in component.sources.map { (component.id, $0) } }
+    }
+    /// 创建实例失败时送出一批带原因的终态，面板才不会一直等。
+    public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
+        guard let component = provider(of: source) else { return nil }
+        do throws(ActionError) {
+            let (instance, owner) = try host.activate(component)
+            return (instance as? any SearchProviding)?.search(source, request) { if owner.isActive { update($0) } }
+        } catch {
+            update(SearchBatch(items: [], isFinal: true, failure: error))
+            return nil
+        }
+    }
+    public func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? {
+        provider(of: source).flatMap { host.type(of: $0) as? any SearchProviding.Type }?.lift(source, text)
+    }
+    public func searchEnded(_ session: UUID) {
+        for component in catalog.components where !component.sources.isEmpty {
+            (host.liveInstance(of: component.id) as? any SearchProviding)?.searchEnded(session)
+        }
+    }
+    private func provider(of source: String) -> ComponentID? { searchSources.first { $0.source.id == source }?.component }
 
     // MARK: 执行
 
@@ -102,21 +150,25 @@ import Contracts
     /// - Parameter requester: 发起方组件；nil 表示宿主入口。
     private func start(_ call: Invocation, for requester: Owner?) throws(ActionError) -> Task<Result<Content, ActionError>, Never> {
         do throws(ActionError) { return try accept(call, for: requester) } catch {
-            if requester == nil { notify(call.action, error) }
+            if requester == nil { notify(call, error) }
             throw error
         }
     }
-    private func notify(_ action: ActionID, _ error: ActionError) { if error != .cancelled { onFailure(action, error) } }
+    private func notify(_ call: Invocation, _ error: ActionError) {
+        guard error != .cancelled else { return }
+        if Self.unattended.contains(call.source) { onUnattendedFailure(call.action, error) } else { onFailure(call.action, error) }
+    }
 
     /// 一次调用失败后由谁交代：交接来的抛回发起方，其余由宿主提示。用户在说明窗里答过的不再提示，沿交接链逐层带上去。
-    private func settle(_ error: ActionError, of id: InvocationID, _ action: ActionID, for requester: Owner?) {
+    private func settle(_ error: ActionError, of call: Invocation, for requester: Owner?) {
         var answered: Permission?
         if case .needsPermission(let permission) = error,
-           let index = refused.firstIndex(where: { $0.permission == permission && $0.sessions.contains(id) }) {
+           let index = refused.firstIndex(where: { $0.permission == permission && $0.sessions.contains(call.id) }) {
             refused.remove(at: index)
             answered = permission
         }
-        guard let requester else { if answered == nil { notify(action, error) }; return }
+        // 只记录、不弹窗的入口没有「重复提示」可言，照样要报。
+        guard let requester else { if answered == nil || Self.unattended.contains(call.source) { notify(call, error) }; return }
         // 交接只认得发起方组件，不知道是它的哪个会话；没有会话的（如已打开的编辑器）自己显示原因。
         let waiting = sessions.filter { $0.component == requester.component && begun.contains($0.id) }.map(\.id)
         if let answered, !waiting.isEmpty { refused.append((answered, Set(waiting))) }
@@ -131,7 +183,8 @@ import Contracts
         // 这两种情况不建会话，但编号同样用掉了：迟到的重复「停止」不能结束下一个会话（CTL-05）。
         if case .control(let control) = action.role {
             remember(original.id)
-            self.control(control, session: session(of: component, supporting: control)!.id)
+            let target = target(of: control, from: component)!
+            self.control(target.control, session: target.session)
             return Task { .success(.empty) }
         }
         if action.onRepeat != .startAnother, let running = sessions.last(where: { $0.action.id == action.id }) {
@@ -165,7 +218,7 @@ import Contracts
             // 持续动作开始后发起方就走了，结果与失败都归宿主。
             switch result {
             case .success: self.onSuccess(action.id)
-            case .failure(let error): self.settle(error, of: id, action.id, for: self.hasStarted(id) ? nil : requester)
+            case .failure(let error): self.settle(error, of: accepted, for: self.hasStarted(id) ? nil : requester)
             }
             self.close(id)
             return result
@@ -184,12 +237,16 @@ import Contracts
         if let reason = availability(of: call.action, kind: call.input.kind, from: call.source) { throw reason }
         if let version = call.version, !version.isCurrent { throw .stale }
         if catalog.action(call.action)?.usesTarget == true, let target = call.target, !isTargetCurrent(target) { throw .stale }
+        // 后台恢复不请求权限。放在这里，缺权限时连实例也不创建。
+        if call.source == .resume, let missing = catalog.action(call.action)!.permissions.first(where: { !permissions.isGranted($0) }) {
+            throw .needsPermission(missing)
+        }
     }
 
     /// 请求权限会挂起，期间开关、目标、内容都可能变，所以授权后从头再查。
     private func authorize(_ call: Invocation, _ action: ActionDescriptor, _ component: ComponentID,
                            _ owner: Owner) async throws(ActionError) {
-        for permission in action.permissions where !permissions.isGranted(permission) {
+        for permission in action.permissions where call.source != .resume && !permissions.isGranted(permission) {
             if Task.isCancelled { throw .cancelled }
             let reason = catalog.component(component)?.permissions[permission] ?? ""
             // 被取消就不再等弹窗：此时 perform 还没开始，不该让停用等到「释放失败」。
@@ -262,15 +319,18 @@ import Contracts
     public func handoff(for owner: Owner) -> any ActionHandoff { Handoff(router: self, owner: owner) }
 
     private final class Handoff: ActionHandoff {
-        /// 组件只能以自己的界面为入口，不能冒充菜单、按键或外部入口。
-        static let surfaces: Set<EntryID> = [.selectionToolbar, .editorToolbar, .pinMenu]
+        /// 组件只能以共用的交接入口、或自己清单里声明的界面为入口，不能冒充宿主、外部入口或别的组件。
+        private let surfaces: Set<EntryID>
         private weak var router: CommandRouter?
         private let owner: Owner
         let changes: ChangeSignal
-        init(router: CommandRouter, owner: Owner) { self.router = router; self.owner = owner; changes = router.changes }
+        init(router: CommandRouter, owner: Owner) {
+            self.router = router; self.owner = owner; changes = router.changes
+            surfaces = CommandRouter.handoffEntries.union(router.catalog.component(owner.component)?.surfaces ?? [])
+        }
 
         func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] {
-            guard let router, owner.isActive, Self.surfaces.contains(entry) else { return [] }
+            guard let router, owner.isActive, surfaces.contains(entry) else { return [] }
             return router.actions(for: kind, target: target, from: entry)
                 .filter { router.catalog.owner(of: $0.id) != owner.component }
         }
@@ -279,7 +339,7 @@ import Contracts
             try owner.checkActive()
             if Task.isCancelled { throw .cancelled }
             guard let router else { throw .disabled(owner.component) }
-            guard Self.surfaces.contains(entry) else { throw .notAccepted }
+            guard surfaces.contains(entry) else { throw .notAccepted }
             let call = Invocation(action: action, source: entry, input: input, version: version, target: target)
             let task = try router.start(call, for: owner)
             // 调用方被取消时立刻不再等，但不取消对方：接收方有自己的引用和会话（PIN-01）。

@@ -1,7 +1,12 @@
 import CapabilityAccess
 import Contracts
 
-/// 开关的持久化形状。只记用户意图，运行状态不落盘。
+extension PluginManifest {
+    /// 有自己开关的组件，不含公共部分。
+    var switchable: [ComponentManifest] { components.filter { !$0.isShared } }
+}
+
+/// 开关的持久化形状。只记用户意图，运行状态不落盘。公共部分没有开关，不在里面。
 public struct SwitchBook: Codable, Sendable, Equatable {
     public private(set) var enabled: Set<ComponentID> = []
     /// 用总开关关闭时记下的选择；没有记录即「首次打开」（PLG-06）。
@@ -12,10 +17,13 @@ public struct SwitchBook: Codable, Sendable, Equatable {
 
     /// 启动时调用：首次见到的组件按默认值处理；所属插件已被用户整个关掉的，保持关闭。
     public mutating func adopt(_ catalog: Catalog) {
+        // 由普通组件改成公共部分的，把旧记录去掉。
+        let shared = catalog.components.filter(\.isShared).map(\.id)
+        enabled.subtract(shared); known.subtract(shared)
         for plugin in catalog.plugins {
-            let ids = Set(plugin.components.map(\.id)), old = ids.intersection(known)
+            let ids = Set(plugin.switchable.map(\.id)), old = ids.intersection(known)
             let wasClosed = !old.isEmpty && enabled.isDisjoint(with: old)
-            for component in plugin.components where !known.contains(component.id) {
+            for component in plugin.switchable where !known.contains(component.id) {
                 known.insert(component.id)
                 if component.enabledByDefault, !wasClosed { enabled.insert(component.id) }
             }
@@ -23,10 +31,10 @@ public struct SwitchBook: Codable, Sendable, Equatable {
     }
     /// 打开整个插件要启用哪些；空集表示多个组件且默认都关，须由用户先勾选。
     public func selection(opening plugin: PluginManifest) -> Set<ComponentID> {
-        let all = Set(plugin.components.map(\.id))
+        let all = Set(plugin.switchable.map(\.id))
         let last = remembered[plugin.id]?.intersection(all) ?? []
         if !last.isEmpty { return last }
-        let defaults = Set(plugin.components.filter(\.enabledByDefault).map(\.id))
+        let defaults = Set(plugin.switchable.filter(\.enabledByDefault).map(\.id))
         return defaults.isEmpty && all.count == 1 ? all : defaults
     }
     mutating func turnOn(_ ids: Set<ComponentID>, in plugin: PluginID) {
@@ -97,7 +105,16 @@ public enum UnsavedDecision: Sendable { case save, discard }
     }
 
     public func state(of id: ComponentID) -> ComponentState {
-        transitions[id] ?? (running[id] != nil ? .live : id == .host || switches.enabled.contains(id) ? .idle : .off)
+        transitions[id] ?? (running[id] != nil ? .live : id == .host || isOn(id) ? .idle : .off)
+    }
+    /// 开关开着，不论实例在不在、停没停干净。公共部分没有自己的开关：同插件任一普通组件开着就算开着。
+    public func isOn(_ id: ComponentID) -> Bool {
+        guard catalog.component(id)?.isShared == true else { return switches.enabled.contains(id) }
+        return !siblings(of: id).isDisjoint(with: switches.enabled)
+    }
+    /// 公共部分所在插件的全部普通组件。
+    private func siblings(of shared: ComponentID) -> Set<ComponentID> {
+        Set(catalog.plugin(of: shared).flatMap(catalog.plugin)?.switchable.map(\.id) ?? [])
     }
 
     // MARK: ComponentHost
@@ -111,6 +128,7 @@ public enum UnsavedDecision: Sendable { case save, discard }
         }
     }
     public func liveInstance(of id: ComponentID) -> (any Component)? { running[id]?.instance }
+    public func type(of id: ComponentID) -> (any Component.Type)? { catalog.component(id) == nil ? nil : types[id] }
 
     public func activate(_ id: ComponentID) throws(ActionError) -> (any Component, Owner) {
         if let reason = admission(of: id) { throw reason }
@@ -128,8 +146,9 @@ public enum UnsavedDecision: Sendable { case save, discard }
 
     // MARK: 开
 
-    /// 单独打开组件。所属插件原本整个关着时，只打开这一个，之前记住的选择作废。
-    public func enable(_ ids: Set<ComponentID>) throws(ActionError) {
+    /// 单独打开组件。所属插件原本整个关着时，只打开这一个，之前记住的选择作废。公共部分没有开关，传进来也不理会。
+    public func enable(_ requested: Set<ComponentID>) throws(ActionError) {
+        let ids = requested.filter { catalog.component($0)?.isShared != true }
         try checkReleased(ids)
         for id in ids { if let plugin = catalog.plugin(of: id) { switches.turnOn([id], in: plugin) } }
         commit()
@@ -144,9 +163,10 @@ public enum UnsavedDecision: Sendable { case save, discard }
         commit()
         return true
     }
-    /// 旧实例没放干净就不许重开。
+    /// 旧实例没放干净就不许重开。同插件的公共部分会随它一起可用，所以也要放干净。
     private func checkReleased(_ ids: Set<ComponentID>) throws(ActionError) {
-        for id in ids where transitions[id] != nil { throw .busy(id, nil) }
+        let shared = catalog.components.filter { $0.isShared && !siblings(of: $0.id).isDisjoint(with: ids) }.map(\.id)
+        for id in ids.union(shared).sorted() where transitions[id] != nil { throw .busy(id, nil) }
     }
 
     // MARK: 关
@@ -162,13 +182,12 @@ public enum UnsavedDecision: Sendable { case save, discard }
     private func disable(_ ids: Set<ComponentID>, remembering plugin: PluginID?) async throws(ActionError) {
         guard quit == .no else { throw .busy(nil, nil) }
         let on = ids.intersection(switches.enabled)
+        // 还有普通组件开着，公共部分就关不掉，不能报成功。要停它用 `stop(_:)`。
+        let kept = ids.filter { catalog.component($0)?.isShared == true && isOn($0) }.subtracting(orphans(after: on))
+        guard kept.isEmpty else { throw .notAccepted }
         if !on.isEmpty {
-            guard closing.isDisjoint(with: on) else { throw .busy(on.intersection(closing).min(), nil) }
-            closing.formUnion(on)
-            defer { closing.subtract(on) }
-            try await settleUnsaved { on }
-            switches.turnOff(on, remembering: plugin)
-            try await shutDown(on)
+            // 公共部分随最后一个开着的普通组件一起停。询问期间用户可能又开了一个，所以每轮按当时的开关重算。
+            try await close({ on.union(self.orphans(after: on)) }) { switches.turnOff(on, remembering: plugin) }
         }
         // 开关早已关掉、但旧实例还没放干净的，不能报成功：清数据的流程以正常返回为准。
         for id in ids.sorted() {
@@ -178,6 +197,32 @@ public enum UnsavedDecision: Sendable { case save, discard }
             default: continue
             }
         }
+    }
+    /// 关掉这一批之后，再没有普通组件开着的公共部分。
+    private func orphans(after ids: Set<ComponentID>) -> [ComponentID] {
+        let left = switches.enabled.subtracting(ids)
+        return catalog.components.filter { $0.isShared && siblings(of: $0.id).isDisjoint(with: left) && isOn($0.id) }.map(\.id)
+    }
+    /// 只停实例、不动开关，下一次调用照常重建。清缓存、重置偏好、处理公共部分用；要接着后台工作的，由发起方在停完之后另行恢复。
+    /// 同样先问未保存内容，错误的含义与 `disable` 相同。
+    public func stop(_ ids: Set<ComponentID>) async throws(ActionError) {
+        guard quit == .no else { throw .busy(nil, nil) }
+        try await close({ ids }) {}
+    }
+
+    /// 占下这一批、问完、提交、收尾。有一个正在停用或重新释放就不做，开关与实例都保持原状。
+    /// - Parameter scope: 每轮重新取，范围因此能随询问期间的变化增减。
+    private func close(_ scope: () -> Set<ComponentID>, committing change: () -> Void) async throws(ActionError) {
+        var mine: Set<ComponentID> = []
+        defer { closing.subtract(mine) }
+        try await settleUnsaved { () throws(ActionError) in
+            let ids = scope()
+            if let taken = ids.filter({ transitions[$0] == .stopping || closing.contains($0) && !mine.contains($0) }).min() { throw .busy(taken, nil) }
+            closing.subtract(mine); mine = ids; closing.formUnion(ids)
+            return ids
+        }
+        change()
+        try await shutDown(mine)
     }
     /// 退出应用：同样先问完、保存、收尾，但不改开关。询问期间新开的组件也会被问到。
     /// 除 `.failed(.release, …)` 外的错误都表示不退出、一切照旧。
@@ -192,11 +237,11 @@ public enum UnsavedDecision: Sendable { case save, discard }
     /// 停用分两段（PLG-03、PLG-06）。
     /// 第一段在这里：只询问和保存，随时可以反悔；「放弃」只记录决定，不立即丢弃。
     /// 正常返回时已确认再无未决内容，调用方必须接着同步提交，中间不得有 `await`。
-    /// - Parameter scope: 每轮重新取，退出时因此不会漏掉询问期间新开的组件。
-    private func settleUnsaved(_ scope: () -> Set<ComponentID>) async throws(ActionError) {
+    /// - Parameter scope: 每轮重新取，退出时因此不会漏掉询问期间新开的组件。抛错即停止，与取消一样保持原状。
+    private func settleUnsaved(_ scope: () throws(ActionError) -> Set<ComponentID>) async throws(ActionError) {
         var discarded: Set<ContentVersion> = []
         while true {
-            let pending = scope().sorted().flatMap { id in
+            let pending = try scope().sorted().flatMap { id in
                 (running[id]?.instance.unsaved ?? []).filter { !discarded.contains($0.id) }.map { (component: id, item: $0) }
             }
             if pending.isEmpty { return }

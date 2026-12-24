@@ -22,6 +22,8 @@ import Contracts
         guard let provider = providers[id] else { return .missing(id) }
         return provider.status()
     }
+    /// 只供装配处在一把钥匙的 `make` 里领另一把：不查清单，记在同一个 Owner 名下。没登记返回 nil。
+    public func service<S>(_ key: Capability<S>, for owner: Owner) -> S? { providers[key.id]?.make(owner) as? S }
     public func context(for owner: Owner, manifest: ComponentManifest) -> ComponentContext {
         let allowed = manifest.declaredCapabilities
         var made: [CapabilityID: Any] = [:]

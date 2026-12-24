@@ -17,6 +17,7 @@ import Contracts
     public func enable(_ id: ComponentID) { off.remove(id); changes.send() }
 
     public func admission(of id: ComponentID) -> ActionError? { off.contains(id) || types[id] == nil ? .disabled(id) : nil }
+    public func type(of id: ComponentID) -> (any Component.Type)? { types[id] }
     public func liveInstance(of id: ComponentID) -> (any Component)? { live[id]?.instance }
     public func activate(_ id: ComponentID) throws(ActionError) -> (any Component, Owner) {
         if let reason = admission(of: id) { throw reason }
@@ -34,6 +35,8 @@ import Contracts
     public let ledger = Ledger(), capabilities = CapabilityRegistry(), permissions = FakePermissions()
     public let host: FakeHost, router: CommandRouter
     public private(set) var failures: [ActionError] = []
+    /// 从 `.settings`、`.resume` 进来的失败。
+    public private(set) var unattended: [ActionError] = []
     /// 目标是否仍有效；测试改它模拟窗口关闭、断屏。
     public var targetIsCurrent = true
 
@@ -48,10 +51,11 @@ import Contracts
         capabilities.register(.handoff) { [unowned router] in router.handoff(for: $0) }
         bench = self
         router.onFailure = { [weak self] in self?.failures.append($1) }
+        router.onUnattendedFailure = { [weak self] in self?.unattended.append($1) }
     }
     @discardableResult
-    public func run(_ action: ActionID, from entry: EntryID = .menu) async throws(ActionError) -> Content {
-        try await router.start(Invocation(action: action, source: entry)).value.get()
+    public func run(_ action: ActionID, from entry: EntryID = .menu, input: Content = .empty) async throws(ActionError) -> Content {
+        try await router.start(Invocation(action: action, source: entry, input: input)).value.get()
     }
     public func instance<C: Component>(_ type: C.Type) -> C? { host.liveInstance(of: type.manifest.id) as? C }
 }
