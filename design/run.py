@@ -3,7 +3,7 @@ import json,subprocess,sys,os,shutil,importlib,datetime,re
 import lib; from base1 import *; import names, tools
 f=lambda m:importlib.import_module(m).ROWS
 PAGES=[('brand','名称与 logo',names.ROWS),('base','搜索与设置',SETUP+SETUP_S+f('f_base')+SETUP_D),('shot','截图、编辑、贴图',SHOT+f('f_long')+SHOT_D)]
-PAGES+=[('clip','剪贴板',f('f_clip')),('lang','识字与翻译',f('f_lang')),('mic','语音输入',f('f_mic')),('rec','录制',f('f_rec')),('win','窗口布局',f('f_win'))]
+PAGES+=[('clip','剪贴板',f('f_clip')),('lang','识字与翻译',f('f_lang')),('mic','语音输入',f('f_mic')),('rec','录制',f('f_rec')),('win','窗口布局',f('f_win')),('keys','全部快捷键',f('f_keys'))]
 os.makedirs(lib.OUT,exist_ok=True); tools.build(); os.chdir(lib.OUT); shutil.rmtree('project',ignore_errors=True); os.makedirs('project'); shutil.rmtree('png/all',ignore_errors=True); os.makedirs('png/all')
 lib.BOARDS.clear(); boards={}; order=[]
 for pid,_,rows in PAGES:

@@ -49,11 +49,24 @@ import ToolkitTestSupport
         try await desk.bench.run(OcrID.clipboard)
         let notice = try #require(desk.fakes.notices.visible.first)
         #expect(notice.title == "剪贴板里没有图片" && notice.button == "选文件…" && desk.windows.isEmpty && desk.bench.failures.isEmpty)
-        // 替身的选择面板总是取消：安静结束。
+        #expect(notice.isOneLine && !notice.showsIcon)
+        // 没有选中文件，替身当作取消：安静结束。
         desk.fakes.notices.press("选文件…")
         #expect(await eventually { desk.fakes.notices.visible.isEmpty })
         for _ in 0..<20 { await Task.yield() }
         #expect(desk.windows.isEmpty && desk.fakes.notices.shown.count == 1 && desk.held.isEmpty)
+    }
+
+    @Test func 从提示上选了文件_开窗识别_文件名写在标题旁边() async throws {
+        let desk = Desk()
+        desk.bench.files.picked = URL(filePath: "/dev/null/收据.png")
+        try await desk.bench.run(OcrID.clipboard)
+        desk.fakes.notices.press("选文件…")
+        #expect(await eventually { desk.windows.count == 1 } && desk.model.origin == .file("收据.png") && desk.fakes.notices.visible.isEmpty)
+        #expect(await eventually { desk.model.phase == .ready })
+        let controller = ReviewController(desk.model, cascade: 0) {}
+        controller.announce = { _ in }
+        #expect(controller.window.title == "识字 收据.png")
     }
 
     // MARK: 别处交来的

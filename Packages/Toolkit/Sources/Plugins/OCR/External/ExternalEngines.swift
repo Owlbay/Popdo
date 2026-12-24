@@ -21,7 +21,7 @@ import Providers
         return link.providers.entries.filter { $0.service.purpose == .ocr }.map { entry in
             ExternalEngine(info: OcrEngineInfo(id: Self.id(entry.id), title: entry.service.name, symbol: entry.symbol, isOnDevice: false, needsConfirmation: true,
                                                givesLines: entry.service.kind == ProviderKind.paddleOCR.id, problem: link.providers.problem(of: entry.id)),
-                           service: entry.id, owner: owner, external: link.external, providers: link.providers)
+                           service: entry.id, owner: owner, external: link.external, providers: link.providers, limit: entry.service.imageLimit)
         }
     }
     public var preferred: OcrEngineID? { link?.providers.preferred(for: .ocr).map(Self.id) }

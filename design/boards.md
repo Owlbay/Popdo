@@ -281,3 +281,25 @@
 | WinSetPresetDark | 深色 · 设置 · 应用预设快捷键 | 900 × 740 |
 | WinDialogsDark | 深色 · 窗口 · 提示 | 876 × 510 |
 | WinStatesDark | 深色 · 窗口 · 状态 | 1200 × 460 |
+
+## 全部快捷键
+
+| 名称 | 内容 | 尺寸 |
+|---|---|---|
+| KeysPanel | 全部快捷键 | 760 × 588 |
+| KeysConflict | 全部快捷键 · 有冲突 | 760 × 662 |
+| KeysFind | 按名称查找 | 760 × 700 |
+| KeysLookup | 按键反查 | 760 × 332 |
+| KeysApp | 当前应用一组 | 1200 × 720 |
+| KeysNoPermission | 当前应用 · 没有权限 | 760 × 372 |
+| KeysJump | 去修改之前 | 760 × 662 |
+| KeysJumpSettings | 去修改之后 · 快捷键页的那一行 | 900 × 640 |
+| KeysStates | 全部快捷键的状态 | 1840 × 980 |
+| KeysSettings | 设置 · 查快捷键 | 900 × 640 |
+| KeysMenu | 菜单里的入口 | 620 × 560 |
+| KeysSearch | 搜索里的入口 | 760 × 288 |
+| KeysMore | 快捷键页里的入口 | 900 × 640 |
+| KeysPanelDark | 深色 · 全部快捷键 | 760 × 588 |
+| KeysConflictDark | 深色 · 全部快捷键 · 有冲突 | 760 × 662 |
+| KeysAppDark | 深色 · 当前应用一组 | 1200 × 720 |
+| KeysLookupDark | 深色 · 按键反查 | 760 × 332 |

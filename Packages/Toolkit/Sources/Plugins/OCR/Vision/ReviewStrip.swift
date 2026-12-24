@@ -67,26 +67,70 @@ extension ReviewModel {
     }
 }
 
-/// 画出来的那一条，高 48、圆角 10，没有阴影。
-final class ReviewStripView: NSView {
+/// 窗口右栏与结果卡顶上的那一条，高 48：公共状态条贴在窗口里的样子。
+final class InsetStripView: NSView {
     static let height: CGFloat = 48
+    /// 结果卡的主按钮是下面的「复制文字」，这里不再给强调色。
+    private let isQuiet: Bool
+    private let run: (ReviewStrip.Act) -> Void
+    private var strip: ReviewStrip?
+
+    init(isQuiet: Bool = false, run: @escaping (ReviewStrip.Act) -> Void) {
+        self.isQuiet = isQuiet; self.run = run
+        super.init(frame: CGRect(x: 0, y: 0, width: ReviewBody.listWidth, height: Self.height))
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ new: ReviewStrip) {
+        guard new != strip else { return }
+        let old = strip
+        strip = new
+        // 进度每走一块只改数字，按钮不重建，焦点不丢。
+        if case .progress = old?.lead, case .progress = new.lead, old?.acts == new.acts, let line = subviews.first as? StatusStrip { line.content = content(new); return }
+        // 换了话就换一条：就地改的话公共状态条会自己念一遍，窗口与卡已经念了。
+        subviews.forEach { $0.removeFromSuperview() }
+        let line: NSView
+        if new.acts.contains(.stop) {   // 公共状态条的按钮不能又有图标又有字
+            let own = ReviewStripView(.window, run: run)
+            own.show(new)
+            line = own
+        } else { line = StatusStrip(content(new), kind: .inset) }
+        line.frame = bounds
+        line.autoresizingMask = [.width, .height]
+        addSubview(line)
+    }
+    private func content(_ strip: ReviewStrip) -> StatusStrip.Content {
+        let lead: StatusStrip.Lead = switch strip.lead {
+        case .none: .blank
+        case .busy: .busy
+        case .progress(let value): .wideProgress(value, symbol: "arrow.down.doc")
+        case .warning: .warning
+        case .failure: .failure
+        }
+        let main = strip.acts.last { !$0.isCross }
+        return .init(lead, strip.text, buttons: strip.acts.map { [run] act in
+            act.isCross ? .init(act.title, symbol: "xmark") { run(act) } : .init(act.title, isPrimary: act == main && !isQuiet) { run(act) }
+        })
+    }
+}
+
+/// 自己画的一条，用在两处：选区里（高 44，按钮高 28，公共的那种是 32），窗口里带图标的「停止」。
+final class ReviewStripView: NSView {
     enum Place {
         case window
-        /// 选区里单独的一条：高 44，底板由外面给。
+        /// 选区里单独的一条，底板由外面给。
         case bar
-        /// 结果卡里的提醒。主按钮是卡下面的「复制文字」，这里不再给强调色。
-        case note
     }
     private let place: Place
     private let run: (ReviewStrip.Act) -> Void
-    private(set) var strip: ReviewStrip?
+    private var strip: ReviewStrip?
     private let row = NSStackView(), label = NSTextField(labelWithString: "")
     private var bar: NSProgressIndicator?
 
-    init(_ place: Place = .window, run: @escaping (ReviewStrip.Act) -> Void) {
+    init(_ place: Place, run: @escaping (ReviewStrip.Act) -> Void) {
         self.place = place; self.run = run
         let isBar = place == .bar
-        super.init(frame: CGRect(x: 0, y: 0, width: ReviewBody.listWidth, height: isBar ? FloatingBar.height : Self.height))   // 宽从零开始时，里面的约束放不下
+        super.init(frame: CGRect(x: 0, y: 0, width: ReviewBody.listWidth, height: isBar ? FloatingBar.height : InsetStripView.height))   // 宽从零开始时，里面的约束放不下
         wantsLayer = true
         layer?.cornerRadius = 10
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
@@ -102,7 +146,7 @@ final class ReviewStripView: NSView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = place == .bar ? nil : NSColor.reviewCard.cgColor }
+    override func updateLayer() { layer?.backgroundColor = place == .bar ? nil : NSColor.card.cgColor }
 
     func show(_ new: ReviewStrip) {
         guard new != strip else { return }
@@ -114,7 +158,7 @@ final class ReviewStripView: NSView {
         if case .progress(let value) = new.lead, let bar, new.acts == old?.acts { bar.doubleValue = value; return }
         bar = nil
         row.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        if place == .bar, case .progress = new.lead { row.addArrangedSubview(icon("arrow.down.doc", .labelColor)) }   // 画板 LangStatesOcr 的长图标记
+        if case .progress = new.lead { row.addArrangedSubview(icon("arrow.down.doc", .labelColor)) }   // 画板 LangStatesOcr 的长图标记
         if let mark = mark(new.lead) { row.addArrangedSubview(mark) }
         if !new.text.isEmpty { row.addArrangedSubview(label) }
         if place == .bar { for view in row.arrangedSubviews.dropLast() { row.setCustomSpacing(9, after: view) } }   // 文字框自带 2 点空
@@ -124,7 +168,7 @@ final class ReviewStripView: NSView {
         for act in new.acts {
             let isLast = act == new.acts.last(where: { !$0.isCross })
             row.addArrangedSubview(act.isCross ? FloatingBarButton(act.title, symbol: "xmark") { [run] in run(act) }
-                : LabelButton(act.title, symbol: act == .stop ? "stop.fill" : nil, isPrimary: isLast && act != .stop && place != .note, height: 28) { [run] in run(act) })
+                : LabelButton(act.title, symbol: act == .stop ? "stop.fill" : nil, isPrimary: isLast && act != .stop, height: 28) { [run] in run(act) })
         }
     }
     private func icon(_ symbol: String, _ color: NSColor) -> NSView {
@@ -184,16 +228,5 @@ final class LabelButton: FloatingBarButton {
     }
     override var intrinsicContentSize: NSSize {
         NSSize(width: ceil(NSAttributedString(string: title, attributes: [.font: Self.words]).size().width) + 24 + (image == nil ? 0 : 21), height: height)
-    }
-}
-extension NSColor {
-    /// 与设置里卡片组的底色相同。
-    static let reviewCard = reviewPair((0xF6, 0xF6, 0xF4), (0x28, 0x28, 0x2A))
-    static let reviewStage = reviewPair((233, 233, 231), (21, 21, 23)), reviewBar = reviewPair((250, 250, 249), (38, 38, 40))
-    private static func reviewPair(_ light: (CGFloat, CGFloat, CGFloat), _ dark: (CGFloat, CGFloat, CGFloat)) -> NSColor {
-        NSColor(name: nil) {
-            let (red, green, blue) = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
-        }
     }
 }

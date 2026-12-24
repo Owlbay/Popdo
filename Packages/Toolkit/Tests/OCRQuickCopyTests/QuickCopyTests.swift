@@ -78,6 +78,22 @@ private struct Case: Sendable, CustomTestStringConvertible {
         try await three.pick()
         #expect(three.notice?.detail == "3 行")
     }
+    @Test func 提示是一行_取来的字用等宽且旁白不念_没有文字不带图标() async throws {
+        for (texts, isCode, spoken) in [(["sk-secret"], true, "已复制 1 行"), (["a", "b", "c"], false, "已复制 3 行")] {
+            let desk = Desk(.of(texts))
+            try await desk.pick()
+            let notice = try #require(desk.notice)
+            #expect(notice.isOneLine && notice.isDetailCode == isCode && notice.spoken == spoken)
+        }
+        let empty = Desk(.of([]))
+        try await empty.pick()
+        #expect(empty.notice?.isOneLine == true && empty.notice?.showsIcon == false)
+        // 失败的原因要读全，不压成一行。
+        let failed = Desk()
+        failed.engine.result = .failure(.failed)
+        try await failed.pick()
+        #expect(failed.notice?.isOneLine == false && failed.notice?.showsIcon == true)
+    }
     @Test func 复制方式照偏好_每次现读() async throws {
         let desk = Desk(.of(["第一行", "第二行"]))
         try await desk.pick()
@@ -203,13 +219,13 @@ private struct Case: Sendable, CustomTestStringConvertible {
     }
     @Test func 正拖着另一块时认完了_等松手() async throws {
         let desk = Desk(.of(["旧的"])), (task, gate) = try await desk.pause()
-        desk.selection.toolbar?.isHidden = true   // 拖动时选区服务把它藏起来
+        desk.selection.isDragging = true
         gate.open()
         #expect(await eventually { desk.engine.finished == 1 })
         try await Task.sleep(for: .milliseconds(120))
         #expect(desk.selection.isOpen && desk.clipboard.texts.isEmpty)
         desk.engine.result = .success(.of(["新的"]))
-        desk.selection.toolbar?.isHidden = false
+        desk.selection.isDragging = false
         desk.drag(Desk.region(CGRect(x: 0, y: 0, width: 50, height: 40)))
         _ = try await task.value.get()
         #expect(desk.clipboard.texts == ["新的"])
@@ -217,13 +233,13 @@ private struct Case: Sendable, CustomTestStringConvertible {
     @Test func 正拖着另一块时旧的识别失败_等松手再认新的() async throws {
         let desk = Desk(.of(["新的"])), (task, gate) = try await desk.pause()
         desk.engine.result = .failure(.failed)
-        desk.selection.toolbar?.isHidden = true
+        desk.selection.isDragging = true
         gate.open()
         #expect(await eventually { desk.engine.finished == 1 })
         try await Task.sleep(for: .milliseconds(120))
         #expect(desk.selection.isOpen && desk.notice == nil)
         desk.engine.result = .success(.of(["新的"]))
-        desk.selection.toolbar?.isHidden = false
+        desk.selection.isDragging = false
         desk.drag(Desk.region(CGRect(x: 0, y: 0, width: 50, height: 40)))
         _ = try await task.value.get()
         #expect(desk.clipboard.texts == ["新的"] && desk.notice?.title == "已复制" && desk.engine.calls.map(\.width) == [120, 50] && desk.held.isEmpty)
@@ -245,12 +261,12 @@ private struct Case: Sendable, CustomTestStringConvertible {
         gate.open()
         // 换第二块，它取图失败时用户已经在拖第三块。
         desk.selection.imageError = .failed(.image, "图像合成失败")
-        desk.selection.toolbar?.isHidden = true
+        desk.selection.isDragging = true
         desk.drag(Desk.region(CGRect(x: 0, y: 0, width: 80, height: 40)))
         try await Task.sleep(for: .milliseconds(120))
         #expect(desk.selection.isOpen && desk.notice == nil)
         desk.selection.imageError = nil
-        desk.selection.toolbar?.isHidden = false
+        desk.selection.isDragging = false
         desk.drag(Desk.region(CGRect(x: 0, y: 0, width: 50, height: 40)))
         _ = try await task.value.get()
         #expect(desk.clipboard.texts == ["新的"] && desk.engine.calls.map(\.width) == [120, 50] && desk.held.isEmpty)
@@ -260,13 +276,31 @@ private struct Case: Sendable, CustomTestStringConvertible {
         // 这一份替身和正式的一样，写文字时自己不看有没有取消。
         desk.bench.capabilities.register(.clipboard) { [clipboard = desk.bench.clipboard] _ in clipboard }
         let (task, gate) = try await desk.pause()
-        desk.selection.toolbar?.isHidden = true
+        desk.selection.isDragging = true
         gate.open()
         #expect(await eventually { desk.engine.finished == 1 })
         try await Task.sleep(for: .milliseconds(80))
         desk.selection.pressEscape()
         #expect(await task.value == .failure(.cancelled))
         #expect(desk.bench.clipboard.writes.isEmpty && desk.held.isEmpty)
+    }
+
+    /// 藏起工具栏还有别的原因（让开）；没按着就不等，也不反复去看。
+    @Test func 没在拖就不看也不等_拖着才隔一会儿看一次() async throws {
+        let desk = Desk(), hand = Hand(desk.selection)
+        desk.bench.capabilities.register(.selection) { desk.selection.owner = $0; return hand }
+        let (task, gate) = try await desk.pause()
+        desk.selection.toolbar?.isHidden = true
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(hand.looks == 0)                                                 // 识别期间一次不看
+        desk.selection.isDragging = true
+        gate.open()
+        #expect(await eventually { hand.looks > 1 } && desk.selection.isOpen && desk.clipboard.texts.isEmpty)
+        desk.selection.isDragging = false                                        // 按下又原处松开，框没变
+        _ = try await task.value.get()
+        let looks = hand.looks
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(desk.clipboard.texts.count == 1 && hand.looks == looks)
     }
 
     // MARK: 进度、再次触发、停用
@@ -278,6 +312,11 @@ private struct Case: Sendable, CustomTestStringConvertible {
             let (task, gate) = try await desk.pause()
             #expect(await eventually { desk.strip == expected })
             #expect((desk.strip == ["3 / 8"]) == (total == 8))
+            // 进度条占满文字与叉以外的地方，条的宽度不变。
+            let bar = try #require(desk.selection.toolbar), stage = Offscreen.host(bar)
+            #expect(stage.size == CGSize(width: 318, height: 44))
+            let gauges = desk.views.compactMap { $0 as? NSProgressIndicator }.filter { !$0.isIndeterminate }
+            #expect(gauges.count == (total == 8 ? 1 : 0) && gauges.allSatisfy { $0.frame.width > 170 && $0.doubleValue == 3.0 / 8 })
             gate.open()
             _ = await task.value
         }
@@ -340,7 +379,7 @@ private struct Case: Sendable, CustomTestStringConvertible {
 @Suite struct 取字的文案 {
     @Test func 文案与设计逐条相同() {
         #expect([Wording.recognizing, Wording.cancel, Wording.copied, Wording.empty, Wording.again, Wording.retry] == ["识别中", "取消", "已复制", "没有文字", "重新选", "重试"])
-        #expect(Wording.progress(3, 8) == "3 / 8" && Wording.lines(3) == "3 行")
+        #expect(Wording.progress(3, 8) == "3 / 8" && Wording.lines(3) == "3 行" && Wording.copied(3) == "已复制 3 行")
         #expect(Wording.text(for: .cancelled) == nil && Wording.text(for: .failed(.capture, "原因")) == "原因")
     }
 }

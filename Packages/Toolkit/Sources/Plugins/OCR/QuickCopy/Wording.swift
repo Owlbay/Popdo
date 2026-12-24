@@ -8,6 +8,8 @@ enum Wording {
 
     static func progress(_ done: Int, _ total: Int) -> String { "\(done) / \(total)" }
     static func lines(_ count: Int) -> String { "\(count) 行" }
+    /// 给旁白念的。
+    static func copied(_ count: Int) -> String { "\(copied) \(lines(count))" }
     /// 从提示上重来时没有路由替这里说原因。用户自己取消的不说。
     static func text(for error: ActionError) -> String? {
         switch error {

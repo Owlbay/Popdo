@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Look
 import OCRCommon
 import OCRTestSupport
 @testable import OCRVision
@@ -293,6 +294,38 @@ import ToolkitTestSupport
         // 设置里修好之后，开着的窗口当场跟上。
         source.engines = [FakeOcrEngine.external()]
         #expect(await eventually { items(controller.topBar).filter { !$0.isSeparatorItem }.count == 3 })
+    }
+    /// 公共状态条显示着换了话会自己念，窗口也念一遍就重了：换话时换一条新的，只有进度就地走。
+    @Test func 右栏的状态用公共状态条_进度占满宽度且就地走_换了话就换一条() async throws {
+        func inside(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(inside) }
+        var asked: [ReviewStrip.Act] = []
+        let strip = InsetStripView { asked.append($0) }, stage = Offscreen.host(strip, width: 404, height: 48)
+        var line: StatusStrip? { strip.subviews.first as? StatusStrip }
+        strip.show(.init(lead: .progress(1.0 / 8), text: "1 / 8", acts: [.cancel]))
+        stage.layOut(width: 404, height: 48)
+        let first = try #require(line), gauge = try #require(inside(first).lazy.compactMap { $0 as? NSProgressIndicator }.first)
+        #expect(first.frame.size == CGSize(width: 404, height: 48) && gauge.frame.width > 250 && first.intrinsicContentSize.height == 48)
+        strip.show(.init(lead: .progress(3.0 / 8), text: "3 / 8", acts: [.cancel]))
+        #expect(line === first && gauge.doubleValue == 3.0 / 8 && first.content.text == "3 / 8" && gauge.superview === first)
+        strip.show(.init(lead: .failure, text: "识别失败", acts: [.retry, .dismiss]))
+        let second = try #require(line)
+        #expect(second !== first && strip.subviews.count == 1 && titles(strip) == ["重试", "关闭"] && stage.labels.contains("识别失败"))
+        buttons(strip).forEach { $0.performClick(nil) }
+        #expect(asked == [.retry, .dismiss])
+    }
+    /// 公共状态条的按钮不能又有图标又有字，这一种仍是自己画的。
+    @Test func 外接识别中的停止带图标_一条之内换来换去不留旧的() async throws {
+        var asked: [ReviewStrip.Act] = []
+        let strip = InsetStripView { asked.append($0) }, stage = Offscreen.host(strip, width: 404, height: 48)
+        strip.show(.init(lead: .none, text: "还没发送", acts: [.send]))
+        #expect(strip.subviews.first is StatusStrip && titles(strip) == ["发送…"])
+        strip.show(.init(lead: .busy, text: "视觉模型", acts: [.stop]))
+        stage.layOut(width: 404, height: 48)
+        let stop = try #require(buttons(strip).first)
+        #expect(strip.subviews.count == 1 && strip.subviews.first is ReviewStripView && titles(strip) == ["停止"] && stop.image != nil && stop.frame.height == 28)
+        stop.performClick(nil)
+        strip.show(.init(lead: .warning, text: "图片改过了"))
+        #expect(asked == [.stop] && strip.subviews.count == 1 && strip.subviews.first is StatusStrip && titles(strip).isEmpty)
     }
     @Test func 各种状态右栏只出该有的() async throws {
         let empty = try await open(Desk(.of([])))

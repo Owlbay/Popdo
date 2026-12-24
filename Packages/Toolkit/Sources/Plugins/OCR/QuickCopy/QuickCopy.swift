@@ -14,8 +14,8 @@ import Selection
     private static let long = 3
 
     private enum Ending {
-        /// 已经写进剪贴板。文字是提示里跟在后面的那一句。
-        case copied(String)
+        /// 已经写进剪贴板。
+        case copied([OcrLine])
         /// 图从这里起归接手的人。
         case unsure(ImageRef, Recognition)
         case empty, failed(String)
@@ -61,9 +61,13 @@ import Selection
         let (ending, target) = try await settle(session, clipboard, desk)
         session.close()   // 校对窗口与提示都会被选区层盖住
         switch ending {
-        case .copied(let what): notices?.show(Notice(title: Wording.copied, detail: what, tone: .done, place: place(of: target), key: Self.key), onButton: nil)
+        case .copied(let lines):
+            // 只有一行时写出那一行。旁白不念它：取来的可能是不该当众念的。
+            let one = lines.count == 1 ? lines[0].text : nil
+            notices?.show(Notice(title: Wording.copied, detail: one ?? Wording.lines(lines.count), tone: .done, place: place(of: target), key: Self.key,
+                                 isOneLine: true, isDetailCode: one != nil, spoken: Wording.copied(lines.count)), onButton: nil)
         case .unsure(let image, let found): try desk.openReview(image, origin: .screenshot, result: found)
-        case .empty: try offer(Notice(title: Wording.empty, place: place(of: target), button: Wording.again, key: Self.key), desk)
+        case .empty: try offer(Notice(title: Wording.empty, place: place(of: target), button: Wording.again, key: Self.key, isOneLine: true, showsIcon: false), desk)
         case .failed(let text): try offer(Notice(title: text, tone: .warning, place: place(of: target), button: Wording.retry, key: Self.key), desk)
         }
     }
@@ -80,7 +84,7 @@ import Selection
         strip.speak()
         while true {
             strip.content = busy
-            let work = Task { [target] in await self.read(target, session, clipboard, desk, bar, strip) }
+            let work = Task { [target] in await self.read(target, session, clipboard, desk, strip) }
             // 识别时继续听选区的动静。
             let watch = Task { [target] () -> Result<ScreenTarget, ActionError>? in
                 while true {
@@ -100,7 +104,7 @@ import Selection
             watch.cancel()
             let news = await watch.value
             switch result {
-            case .success(.copied(let what)?): return (.copied(what), target)   // 已经写了，之后再按什么都算晚
+            case .success(.copied(let lines)?): return (.copied(lines), target)   // 已经写了，之后再按什么都算晚
             case .success(let ending?):
                 if news == nil, !Task.isCancelled { return (ending, target) }
                 if case .unsure(let image, _) = ending { image.release() }
@@ -113,32 +117,32 @@ import Selection
     }
     /// 取图、识别、判断，可信就写进剪贴板。返回 nil 表示这一块已经不算数。
     private func read(_ target: ScreenTarget, _ session: any SelectionSession, _ clipboard: any Clipboard, _ desk: any OcrDesk,
-                      _ bar: NSView, _ strip: StatusStrip) async -> Result<Ending?, ActionError> {
+                      _ strip: StatusStrip) async -> Result<Ending?, ActionError> {
         var image: ImageRef?
         defer { image?.release() }
         do throws(ActionError) {
             do throws(ActionError) { image = try await session.image() } catch { if error == .stale { return .success(nil) }; throw error }
             let found = try await desk.recognizeOnDevice(image!) { done, total in
-                if total >= Self.long { strip.content = .init(.progress(Double(done) / Double(total)), Wording.progress(done, total), buttons: strip.content.buttons) }
+                if total >= Self.long { strip.content = .init(.wideProgress(Double(done) / Double(total), symbol: "arrow.down.doc"), Wording.progress(done, total), buttons: strip.content.buttons) }
             }
-            guard try await isStill(target, session, bar) else { return .success(nil) }
+            guard try await isStill(target, session) else { return .success(nil) }
             if found.lines.isEmpty { return .success(.empty) }
             guard isTrusted(found) else {
                 defer { image = nil }
                 return .success(.unsure(image!, found))
             }
             try await clipboard.write(.text(TextJoiner.text(found.lines, OcrPreferences.load(from: preferences).copyStyle)))
-            return .success(.copied(found.lines.count == 1 ? found.lines[0].text : Wording.lines(found.lines.count)))
+            return .success(.copied(found.lines))
         } catch {
             guard case .failed(_, let text) = error else { return .failure(error) }
             // 失败也一样：这一块已经不要了，就别再拿它的失败打断新的那一块。
-            do throws(ActionError) { return .success(try await isStill(target, session, bar) ? .failed(text) : nil) } catch { return .failure(error) }
+            do throws(ActionError) { return .success(try await isStill(target, session) ? .failed(text) : nil) } catch { return .failure(error) }
         }
     }
     /// 有了结论、收走选区之前问一次：要的还是不是这一块。
-    /// 正拖着另一块时（选区服务这时把工具栏藏起来）等松手再看，不在用户手里收走选区。
-    private func isStill(_ target: ScreenTarget, _ session: any SelectionSession, _ bar: NSView) async throws(ActionError) -> Bool {
-        while bar.isHiddenOrHasHiddenAncestor, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+    /// 正拖着另一块时等松手再看，不在用户手里收走选区。松手没有通知，只在按着的这一会儿隔 50 毫秒看一次。
+    private func isStill(_ target: ScreenTarget, _ session: any SelectionSession) async throws(ActionError) -> Bool {
+        while session.isDragging, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if Task.isCancelled { throw .cancelled }
         return session.target == target
     }

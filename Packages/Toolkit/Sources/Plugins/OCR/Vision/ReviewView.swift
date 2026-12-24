@@ -74,7 +74,7 @@ final class ReviewTopBar: NSView {
         }
     }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.reviewBar.cgColor }
+    override func updateLayer() { layer?.backgroundColor = NSColor.topBar.cgColor }
 }
 
 extension NSPopUpButton {
@@ -110,7 +110,7 @@ final class ReviewBody: NSView {
     private let model: ReviewModel
     let original: OriginalView, table: LineTable
     private let stage = NSScrollView(), list = NSScrollView(), rule = NSBox()
-    private let strip: ReviewStripView
+    private let strip: InsetStripView
     private let all = NSButton(checkboxWithTitle: "", target: nil, action: nil), count = NSTextField(labelWithString: "")
     private let style = NSSegmentedControl(labels: OcrPreferences.CopyStyle.allCases.map(Wording.style), trackingMode: .selectOne, target: nil, action: nil)
     private let empty = NSTextField(labelWithString: Wording.empty), again: FloatingBarButton
@@ -123,13 +123,13 @@ final class ReviewBody: NSView {
     init(_ model: ReviewModel) {
         self.model = model
         original = OriginalView(model); table = LineTable(model)
-        strip = ReviewStripView { model.act($0) }
+        strip = InsetStripView { model.act($0) }
         again = FloatingBarButton(Wording.recognize, height: 28) { model.recognize() }
         super.init(frame: .zero)
         stage.documentView = original
         stage.hasVerticalScroller = true
         stage.autohidesScrollers = true
-        stage.backgroundColor = .reviewStage
+        stage.backgroundColor = .stage
         list.documentView = table
         list.drawsBackground = false
         list.hasVerticalScroller = true
@@ -230,7 +230,7 @@ final class ReviewBody: NSView {
         let inner = side.insetBy(dx: 14, dy: 0)
         var top = side.minY + 4
         if !strip.isHidden {
-            strip.frame = CGRect(x: inner.minX, y: side.minY + 10, width: inner.width, height: ReviewStripView.height)
+            strip.frame = CGRect(x: inner.minX, y: side.minY + 10, width: inner.width, height: InsetStripView.height)
             top = strip.frame.maxY + 4
         }
         let middle = top + 22, segments = style.intrinsicContentSize

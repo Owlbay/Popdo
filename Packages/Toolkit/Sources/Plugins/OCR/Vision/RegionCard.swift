@@ -72,12 +72,12 @@ extension ReviewModel {
 private final class ResultSheet: FloatingPlate {
     private static let tallest = 8
     private let model: ReviewModel, act: (ReviewStrip.Act) -> Void, copy: () -> Void, review: () -> Void
-    private let note: ReviewStripView, line: ReviewStripView, words = ResultText(), scroll = NSScrollView(), foot = NSStackView(), engine = EnginePop()
+    private let note: InsetStripView, line: ReviewStripView, words = ResultText(), scroll = NSScrollView(), foot = NSStackView(), engine = EnginePop()
     private var batch = -1, shown: [String] = []
 
     init(_ model: ReviewModel, act: @escaping (ReviewStrip.Act) -> Void, copy: @escaping () -> Void, review: @escaping () -> Void) {
         self.model = model; self.act = act; self.copy = copy; self.review = review
-        note = ReviewStripView(.note, run: act); line = ReviewStripView(.bar, run: act)
+        note = InsetStripView(isQuiet: true, run: act); line = ReviewStripView(.bar, run: act)
         super.init()
         scroll.documentView = words
         scroll.drawsBackground = false
@@ -93,11 +93,11 @@ private final class ResultSheet: FloatingPlate {
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: RegionCard.width, height: top + body + 14 + 32 + 10) }
     /// 正文从哪里开始、有多高。
-    private var top: CGFloat { scroll.isHidden ? 6 : note.isHidden ? 16 : 10 + ReviewStripView.height + 12 }
+    private var top: CGFloat { scroll.isHidden ? 6 : note.isHidden ? 16 : 10 + InsetStripView.height + 12 }
     private var body: CGFloat { scroll.isHidden ? FloatingBar.height - 14 : min(words.frame.height, ResultText.height(of: Self.tallest)) }
     override func layout() {
         super.layout()
-        note.frame = CGRect(x: 10, y: 10, width: bounds.width - 20, height: ReviewStripView.height)
+        note.frame = CGRect(x: 10, y: 10, width: bounds.width - 20, height: InsetStripView.height)
         line.frame = CGRect(x: 4, y: top, width: bounds.width - 8, height: FloatingBar.height)
         scroll.frame = CGRect(x: 18, y: top, width: bounds.width - 28, height: body)
         foot.frame = CGRect(x: 10, y: bounds.height - 42, width: bounds.width - 20, height: 32)

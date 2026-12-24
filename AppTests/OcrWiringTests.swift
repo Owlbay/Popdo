@@ -15,9 +15,11 @@ import Testing
 /// 不显示的校对窗口。
 @MainActor private final class Unshown: ReviewPresenting {
     let model: ReviewModel, onClose: () -> Void
+    /// 给了就跟着它算开着、关了；它也从不上屏。
+    let window: UnseenWindow?
     private(set) var shows = 0
-    init(_ model: ReviewModel, _ onClose: @escaping () -> Void) { self.model = model; self.onClose = onClose }
-    func show() { shows += 1 }
+    init(_ model: ReviewModel, _ onClose: @escaping () -> Void, window: UnseenWindow? = nil) { self.model = model; self.onClose = onClose; self.window = window }
+    func show() { shows += 1; window?.isShown = true }
     func close() {}
 }
 /// 提示停在「开着」，由测试按按钮。登记、顶替、收起都是正式的那一份。
@@ -40,11 +42,12 @@ import Testing
         return .image(try ImageRef(copying: image, scale: 1, owner: ledger.host))
     }
 }
-/// 选文件总是选中这一张。
+/// 选文件总是选中这一张「收据.png」。
 @MainActor private final class Album: ImageFiles {
     let owner: Owner, picture: CGImage
     init(_ owner: Owner, _ picture: CGImage) { self.owner = owner; self.picture = picture }
     func pick() async throws(ActionError) -> ImageRef { try ImageRef(copying: picture, scale: 1, owner: owner) }
+    func pickNamed() async throws(ActionError) -> PickedImage { PickedImage(image: try await pick(), name: "收据.png") }
     func load(_ file: FileRef) async throws(ActionError) -> ImageRef { try await pick() }
     func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef { throw .cancelled }
     func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef { throw .cancelled }
@@ -148,7 +151,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder.appending(path: "Data"),
                               permissions: permissions, focus: desk.focus, registrar: Keys(), secrets: ProviderBench.Drawer(),
                               registrations: registrations, plugins: plugins ?? Composition.plugins(from: Composition.pluginHeaders, registrations))
-        let notices = SystemNotices(presenter: stage) { _ in try await Task.sleep(for: .seconds(600)) }, center = ExternalCenter(directory: app.serviceRelay, transport: wire, reviewer: reviewer)
+        let notices = SystemNotices(presenter: stage, focus: desk.focus) { _ in try await Task.sleep(for: .seconds(600)) }, center = ExternalCenter(directory: app.serviceRelay, transport: wire, reviewer: reviewer)
         board = Board(app.ledger); framer = Framer(two, app.ledger)
         app.providers.connect(center, as: app.ledger.host)
         app.capabilities.register(.external) { center.client(for: $0) }
@@ -196,7 +199,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         try await run(app, OcrID.quickCopy, from: .hotkey)
         #expect(board.texts == ["Login failed\nPermission denied"] && stage.open.map(\.title) == ["已复制"])
         let copied = try #require(stage.open.first)
-        #expect(copied.detail == "2 行" && copied.tone == .done && copied.button == nil)
+        #expect(copied.detail == "2 行" && copied.tone == .done && copied.button == nil && copied.isOneLine && copied.spoken == "已复制 2 行")
 
         framer.picture = page([""])
         try await run(app, OcrID.quickCopy, from: .hotkey)
@@ -227,6 +230,29 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         stage.onButton?()
         #expect(await eventually { ocr.windows.count == 1 } && stage.open.isEmpty)
         #expect(await ready(ocr.windows[0].model) && ocr.windows[0].model.rows.map(\.text) == ["Login failed", "Permission denied"])
+        #expect(ocr.windows[0].model.origin == .file("收据.png"))
+        try await close(app)
+    }
+    /// 提示的按钮点下去时原来的动作早已结束，前台要由这次工作占着，窗口关了才交还。
+    @Test(.timeLimit(.minutes(3)), arguments: [OcrID.quickCopy, OcrID.clipboard]) func 点提示后开的校对窗口_关掉时回到原来的应用(_ action: ActionID) async throws {
+        let app = try launch(), ocr = try wake(app), window = UnseenWindow()
+        desk.windows = { [window] }
+        ocr.present = { [desk] model, _, onClose in desk.isActive = true; return Unshown(model, onClose, window: window) }   // 开窗时应用到前面来
+        framer.picture = page([""])
+        try await run(app, action)
+        try #require(stage.open.first?.button != nil)
+        let given = desk.given.count
+        #expect(!desk.focus.isListening)                                                 // 提示光显示着不占
+        // 两栏，次序不明，要去校对。
+        framer.picture = page((0..<6).map { _ in "Same words here" + String(repeating: " ", count: 26) + "Same words here" }, width: 1400)
+        stage.onButton?()
+        #expect(desk.focus.isListening)
+        try #require(await settled { ocr.windows.count == 1 && window.isShown })
+        #expect(await ready(ocr.windows[0].model))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(desk.focus.isListening && desk.given.count == given && stage.open.isEmpty)
+        window.close()
+        #expect(desk.given.count == given + 1 && desk.given.last == desk.a && !desk.focus.isListening)
         try await close(app)
     }
 

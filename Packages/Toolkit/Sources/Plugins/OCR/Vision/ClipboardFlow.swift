@@ -20,7 +20,7 @@ import OCRCommon
         } catch ActionError.failed(.clipboard, _) {
             // 能力缺席时仍要让用户知道，交给宿主说。
             guard let notices else { throw .failed(.clipboard, Wording.noPicture) }
-            notices.show(Notice(title: Wording.noPicture, button: files == nil ? nil : Wording.pickFile, key: Self.key)) { [weak self] in self?.pick() }
+            notices.show(Notice(title: Wording.noPicture, button: files == nil ? nil : Wording.pickFile, key: Self.key, isOneLine: true, showsIcon: false)) { [weak self] in self?.pick() }
         } catch { throw error as? ActionError ?? .failed(.internalError, Wording.failed) }
     }
     private func pick() {
@@ -29,8 +29,8 @@ import OCRCommon
         picking = Task {
             defer { picking = nil }
             do throws(ActionError) {
-                let image = try await files.pick()
-                if Task.isCancelled { image.release() } else { open(image, .other) }
+                let picked = try await files.pickNamed()
+                if Task.isCancelled { picked.image.release() } else { open(picked.image, picked.name.isEmpty ? .other : .file(picked.name)) }
             } catch {
                 // 不在路由里，没有人替这里说原因。
                 if let text = Wording.text(for: error) { notices?.show(Notice(title: text, tone: .warning, key: Self.key), onButton: nil) }

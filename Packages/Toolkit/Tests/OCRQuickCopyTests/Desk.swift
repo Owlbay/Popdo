@@ -86,6 +86,29 @@ import ToolkitTestSupport
     }
     /// 选区上那一条的文字。
     var strip: [String] { selection.toolbar.map { Self.all($0).compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty } } ?? [] }
+    var views: [NSView] { selection.toolbar.map(Self.all) ?? [] }
     func pressCross() { selection.toolbar.map(Self.all)?.lazy.compactMap { $0 as? NSButton }.first?.performClick(nil) }
     private static func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+}
+
+/// 照用替身选区，只多数一数「正在拖动」被看了几次。
+@MainActor final class Hand: SelectionService, SelectionSession {
+    let real: FakeSelection
+    private(set) var looks = 0
+    init(_ real: FakeSelection) { self.real = real }
+    var isDragging: Bool { looks += 1; return real.isDragging }
+    func begin(_ options: SelectionOptions) async throws(ActionError) -> any SelectionSession { _ = try await real.begin(options); return self }
+    var target: ScreenTarget? { real.target }
+    var version: ContentVersion { real.version }
+    var changes: ChangeSignal { real.changes }
+    var accessory: ActionID? { real.accessory }
+    var isAside: Bool { real.isAside }
+    func dismissAccessory() { real.dismissAccessory() }
+    func attach(_ toolbar: NSView) { real.attach(toolbar) }
+    func confirmed() async throws(ActionError) -> ScreenTarget { try await real.confirmed() }
+    func confirm() { real.confirm() }
+    func image() async throws(ActionError) -> ImageRef { try await real.image() }
+    func stepAside() -> @MainActor () -> Void { real.stepAside() }
+    func notify(_ text: String) -> Bool { real.notify(text) }
+    func close() { real.close() }
 }

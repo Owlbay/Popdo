@@ -159,6 +159,18 @@ import ToolkitTestSupport
         desk.transport.script = Desk.chat("x")
         #expect(try await desk.recognize(engine(size), image).get().lines.count == 1)
     }
+    @Test func 服务种类写明的上限传到引擎_没写明就照常发() async throws {
+        let desk = Desk(), plain = try await desk.engine(), image = try desk.image(), size = try image.pngData().count
+        desk.transport.script = Desk.chat("x")
+        #expect(try await desk.recognize(plain, image).get().lines.count == 1 && desk.sent.count == 1 && desk.asked.count == 1)
+        var limited = ProviderKind.model
+        limited.imageLimit = size - 1
+        desk.providers.add(ProviderSupport(limited, for: .ocr, adapter: ChatCompletions(sendsImage: true), sample: { .init(instruction: "", content: .image(ProviderSample.png)) }))
+        let engine = try #require(desk.engines.engines.first)
+        #expect(engine.info.id == plain.info.id && engine.info.problem == nil)
+        #expect(await desk.recognize(engine, image).error == .tooLarge(bytes: size, limit: size - 1))
+        #expect(desk.sent.count == 1 && desk.asked.count == 1)                   // 既不问也不发
+    }
     @Test func 对方嫌图太大时也算超限_只发过一次() async throws {
         let desk = Desk(), engine = try await desk.engine(), image = try desk.image()
         desk.transport.script = .init(status: 413, text: "Payload Too Large")
