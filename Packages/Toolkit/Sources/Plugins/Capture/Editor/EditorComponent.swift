@@ -109,12 +109,7 @@ public final class EditorComponent: Component {
         leaving[id] = Task { await editor.finishWork(); leaving[id] = nil }
     }
 
-    public var unsaved: [UnsavedItem] {
-        editors.filter(\.canvas.isDirty).map { editor in
-            UnsavedItem(id: editor.canvas.source.current, title: editor.canvas.title, save: { () async throws(ActionError) in try await editor.saveImage() },
-                        detail: "编辑中", thumbnail: editor.thumbnail(), savedLocation: { editor.canvas.isDirty ? nil : editor.savedURL })
-        }
-    }
+    public var unsaved: [UnsavedItem] { editors.compactMap(\.unsaved) }
     public func shutdown() async throws(ActionError) {
         // 先全部关上再逐个等：一扇卡住时，别的窗口不该还开着、露着没遮挡的底图。
         // 关的时候可能正有一张在打开，等完再看一遍有没有新开出来的。

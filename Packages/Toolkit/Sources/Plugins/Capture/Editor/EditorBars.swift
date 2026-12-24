@@ -194,6 +194,9 @@ final class TopBar: NSView {
         if newWindow == nil { openMenu?.cancelTracking() }   // 菜单开着时被关闭
     }
 
+    /// 按看到的次序。交接按钮是后加的，子视图的次序不对。
+    var stops: [NSControl] { rowStops }
+
     // MARK: 当标题栏用
     // 它盖在真正的标题栏上，拖动与双击要自己接。
     override var mouseDownCanMoveWindow: Bool { false }
@@ -211,6 +214,10 @@ final class TopBar: NSView {
         NSColor.topBar.setFill(); bounds.fill()
         NSColor.separatorColor.setFill(); CGRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
+}
+extension NSView {
+    /// 一排控件里可用键盘停留的，从左到右。
+    fileprivate var rowStops: [NSControl] { keyStops.sorted { $0.convert(CGPoint.zero, to: self).x < $1.convert(CGPoint.zero, to: self).x } }
 }
 extension Tool {
     /// 图标说不清的用法，旁白会念。
@@ -253,6 +260,11 @@ final class Stage: NSView {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = NSColor.stage.cgColor }
+
+    /// 浮条上可用键盘停留的控件：样式、结果提示、缩放。
+    var stops: [NSControl] { ([style, notice?.bar, zoom] as [NSView?]).compactMap(\.self).flatMap(\.rowStops) }
+    /// 是不是裁剪条上的按钮。
+    func isCropping(_ control: NSControl) -> Bool { canvas.isCropping && control.isDescendant(of: style) }
 
     private func refresh() {
         let isStyling = canvas.isCropping || canvas.styledTool != .select
@@ -356,11 +368,7 @@ struct StyleBar: View {
         }
         HStack(spacing: isCompact ? 5 : 10) {
             Image(systemName: Tool.mosaic.symbol).font(.system(size: 10)).accessibilityHidden(true)
-            // 拖动滑块从按下到松开只算一次撤销。
-            Slider(value: Binding { min(max(canvas.style.block, Style.blocks.lowerBound), Style.blocks.upperBound) } set: { canvas.style.block = $0 }, in: Style.blocks) { isEditing in
-                if isEditing { canvas.beginGroup() } else if canvas.typing == nil { canvas.endGroup() }
-            }
-            .frame(width: 110).accessibilityLabel("块大小").help("块大小")
+            BlockSlider(canvas: canvas, value: canvas.style.block).frame(width: 110)
             Image(systemName: Tool.mosaic.symbol).font(.system(size: 15)).accessibilityHidden(true)
         }
         Rule()
@@ -372,22 +380,19 @@ struct StyleBar: View {
     }
     private func swatch(_ ink: Ink) -> some View {
         let isOn = canvas.style.ink == ink
-        return Button { canvas.style.ink = ink } label: {
-            Circle().fill(Color(cgColor: ink.cgColor))
-                .overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }
-                .frame(width: 22, height: 22)
-                .overlay { if isOn { Circle().inset(by: -4).strokeBorder(Color.accentColor, lineWidth: 2) } }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(ink.title).accessibilityLabel(ink.title).accessibilityAddTraits(isOn ? .isSelected : [])
+        return Circle().fill(Color(cgColor: ink.cgColor))
+            .overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }
+            .frame(width: 22, height: 22)
+            .overlay { if isOn { Circle().inset(by: -4).strokeBorder(Color.accentColor, lineWidth: 2) } }
+            .overlay { ClearButton(name: ink.title, isOn: isOn, corner: 15) { [unowned canvas] in canvas.style.ink = ink }.padding(-4) }   // 与选中的那一圈一样大，焦点框才不压着它
     }
     private var tiers: some View {
         HStack(spacing: 2) {
             ForEach(Array(canvas.tiers.enumerated()), id: \.offset) { index, tier in
-                Button { canvas.tier = index } label: { glyph(index) }
-                    .buttonStyle(TierStyle(isOn: canvas.tier == index))
-                    .help(tier.title).accessibilityLabel(tier.title).accessibilityAddTraits(canvas.tier == index ? .isSelected : [])
+                glyph(index).accessibilityHidden(true)
+                    .frame(width: 30, height: 28)
+                    .background(.primary.opacity(canvas.tier == index ? 0.13 : 0), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay { ClearButton(name: tier.title, isOn: canvas.tier == index, corner: 7) { [unowned canvas] in canvas.tier = index } }
             }
         }
         .accessibilityElement(children: .contain).accessibilityLabel("大小")
@@ -403,16 +408,49 @@ struct StyleBar: View {
 private struct Rule: View {
     var body: some View { Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 20) }
 }
-private struct TierStyle: ButtonStyle {
-    let isOn: Bool
-    @Environment(\.isFocused) private var isFocused
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .frame(width: 30, height: 28)
-            .background(.primary.opacity(isOn ? 0.13 : configuration.isPressed ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
-            .overlay { if isFocused { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-2) } }
-            .contentShape(Rectangle())
+/// 样式条上的样子由 SwiftUI 画，点击、键盘与旁白由盖在上面的它接：系统没开「键盘导航」时，SwiftUI 的按钮和滑块拿不到焦点（已实测）。
+private struct ClearButton: NSViewRepresentable {
+    let name: String, isOn: Bool, corner: CGFloat
+    let run: () -> Void
+    final class Button: FloatingBarButton {
+        private let radius: CGFloat
+        init(corner: CGFloat, run: @escaping () -> Void) { radius = corner; super.init("", symbol: "", run: run) }
+        override var corner: CGFloat { radius }
+        override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+        override func draw(_ dirtyRect: NSRect) {
+            if isHighlighted { NSColor.secondarySystemFill.setFill(); NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill() }
+        }
     }
+    func makeNSView(context: Context) -> Button { Button(corner: corner, run: run) }
+    func updateNSView(_ view: Button, context: Context) {
+        view.cell?.setAccessibilityLabel(name)   // 换了工具，同一档的叫法会变
+        view.toolTip = name
+        if view.isOn != isOn { view.isOn = isOn }
+    }
+}
+private struct BlockSlider: NSViewRepresentable {
+    let canvas: Canvas, value: CGFloat
+    final class Slider: NSSlider {
+        fileprivate unowned let canvas: Canvas
+        init(_ canvas: Canvas) {
+            self.canvas = canvas
+            super.init(frame: .zero)
+            minValue = Style.blocks.lowerBound; maxValue = Style.blocks.upperBound
+            target = self; action = #selector(moved)
+            toolTip = "块大小"
+            cell?.setAccessibilityLabel("块大小")
+        }
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+        @objc private func moved() { canvas.style.block = doubleValue }
+        /// 拖动从按下到松开只算一次撤销。
+        override func mouseDown(with event: NSEvent) {
+            canvas.beginGroup()
+            super.mouseDown(with: event)
+            if canvas.typing == nil { canvas.endGroup() }
+        }
+    }
+    func makeNSView(context: Context) -> Slider { Slider(canvas) }
+    func updateNSView(_ view: Slider, context: Context) { if view.doubleValue != value { view.doubleValue = value } }
 }
 /// 与结果提示上的同一种按钮。
 private struct PlateButton: NSViewRepresentable {

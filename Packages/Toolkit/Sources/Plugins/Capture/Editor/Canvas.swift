@@ -117,9 +117,13 @@ import Foundation
     }
     /// 把进行中的输入与裁剪写进文档。复制、保存、换工具之前调用，交出去的就是眼前看到的。
     func settle() {
+        finishInput()
+        applyCrop()
+    }
+    /// 只结束输入与合并中的修改，还没确认的裁剪框留着。
+    func finishInput() {
         endTyping()
         endGroup()
-        applyCrop()
     }
     func markSaved(_ document: Document) { saved = document }
 
@@ -289,11 +293,18 @@ import Foundation
         cropping = rect.intersection(full)
         redraw(full)
     }
+    /// 眼前看到的文档：裁剪框还没确认，也按它算。只算出来，不改画布。
+    var cropped: Document {
+        guard let area = cropping?.integral.intersection(full), !area.isEmpty else { return document }
+        var cropped = document
+        cropped.crop = area == full ? nil : area
+        return cropped
+    }
     func applyCrop() {
-        guard let rect = cropping else { return }
-        let area = rect.integral.intersection(full)
+        guard cropping != nil else { return }
+        let cropped = cropped
         leaveCrop()
-        if !area.isEmpty { change { $0.crop = area == full ? nil : area } }
+        change { $0 = cropped }
     }
     func cancelCrop() { if cropping != nil { leaveCrop() } }
     private func leaveCrop() {

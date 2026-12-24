@@ -39,6 +39,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("画布")
+        setAccessibilityHelp("Tab 进入工具栏和样式条，空格或回车执行，Esc 回到画布。")
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }

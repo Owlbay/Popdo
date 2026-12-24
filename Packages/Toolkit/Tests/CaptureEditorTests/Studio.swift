@@ -94,7 +94,11 @@ extension EditorController {
         if release { mouse(.leftMouseUp, points.last!.0, points.last!.1) }
     }
     func press(_ key: Key, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) {
-        let text = switch key { case .escape: "\u{1b}"; case .enter: "\r"; case .delete: "\u{7f}"; default: "" }
+        // 画布看键码，滑块只认字符，方向键也得带上。
+        let text = switch key {
+        case .escape: "\u{1b}"; case .enter: "\r"; case .delete: "\u{7f}"
+        case .up: "\u{F700}"; case .down: "\u{F701}"; case .left: "\u{F702}"; case .right: "\u{F703}"
+        }
         send(text, key.rawValue, modifiers, isRepeat)
     }
     func press(_ text: String, _ modifiers: NSEvent.ModifierFlags = []) { send(text, 0, modifiers, false) }

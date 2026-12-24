@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import ImageIO
+import Look
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,8 +11,7 @@ final class EditorWindow: NSWindow {
     @objc func undo(_ sender: Any?) { controller?.undo() }
     @objc func redo(_ sender: Any?) { controller?.redo() }
     @objc func copy(_ sender: Any?) { controller?.copyImage() }
-    /// 焦点在工具栏上时按 Esc，与在画布上一样逐层退出。
-    override func cancelOperation(_ sender: Any?) { controller?.view.escape(isRepeat: NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.isARepeat == true) }
+    override func cancelOperation(_ sender: Any?) { controller?.escape(isRepeat: NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.isARepeat == true) }
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(undo): controller?.canUndo == true
@@ -38,6 +38,8 @@ final class EditorWindow: NSWindow {
     }
     /// 画布的跟踪区不管上面有没有浮条，都会换成画图的指针。系统先通知跟踪区、再把移动交给窗口，所以在这里换回来。
     override func sendEvent(_ event: NSEvent) {
+        // 在分发之前接：没开「键盘导航」时，按钮和 SwiftUI 的样式条会把这几个键吞掉（已实测）。
+        if event.type == .keyDown, controller?.handleFocus(event) == true { return }
         super.sendEvent(event)
         if event.type == .mouseMoved, let controller, let hit = contentView?.hitTest(event.locationInWindow), !hit.isDescendant(of: controller.scroll) { NSCursor.arrow.set() }
     }
@@ -72,6 +74,9 @@ final class EditorWindow: NSWindow {
     private(set) var savedURL: URL?
     private var preview: (document: Document, image: CGImage)?
     private lazy var topBar = TopBar(canvas: canvas, commands: self)
+    private lazy var stage = Stage(scroll, canvas: canvas, commands: self)
+    private let ring = FocusRing()
+    private var focusChanges: NSKeyValueObservation?
     private var offerChanges: Subscription?
     private(set) var isClosed = false
 
@@ -101,7 +106,7 @@ final class EditorWindow: NSWindow {
         window.toolbarStyle = .unified
         window.toolbar = NSToolbar()
         window.acceptsMouseMovedEvents = true
-        let root = NSView(), stage = Stage(scroll, canvas: canvas, commands: self)
+        let root = NSView()
         for view in [topBar, stage] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
@@ -112,6 +117,8 @@ final class EditorWindow: NSWindow {
         window.contentView = root
         window.contentMinSize = Placement.minimum
         window.initialFirstResponder = view
+        // 按钮停用、撤走时系统自己换焦点，不经过 makeFirstResponder，所以盯着属性。
+        focusChanges = window.observe(\.firstResponder) { [weak self] _, _ in MainActor.assumeIsolated { self?.placeRing() } }
     }
     // 全屏时系统把带工具栏的标题栏做成单独一条盖在最上面，会挡住顶栏；这段时间先不要工具栏。
     func windowWillEnterFullScreen(_ notification: Notification) { setFullScreen(true) }
@@ -138,6 +145,38 @@ final class EditorWindow: NSWindow {
     // 正按着鼠标拖动时不动文档，否则松手会把刚撤销或删掉的对象又放回来。
     func undo() { if view.isDragging { return }; if !view.undoTyping(redo: false) { canvas.undo() }; update() }
     func redo() { if view.isDragging { return }; if !view.undoTyping(redo: true) { canvas.redo() }; update() }
+
+    // MARK: 键盘焦点
+    /// 键盘停着的按钮、分段或滑块；在画布上或正在打字时没有。
+    private var focused: NSControl? { window.firstResponder as? NSControl }
+    private func placeRing() { ring.move(to: focused) }
+    /// 离开按钮后回到哪里。
+    private var home: NSView { view.typingView ?? view }
+    /// 照截图工具栏的做法，Tab 在画布与各按钮之间轮转，空格、回车执行，Esc 回画布。返回是否已处理。
+    func handleFocus(_ event: NSEvent) -> Bool {
+        // 有焦点的按钮停用或撤走后，焦点落在窗口上，按键就没人接。
+        if window.firstResponder === window { window.makeFirstResponder(home) }
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]), !view.isDragging, window.firstResponder === view || focused != nil else { return false }
+        switch event.keyCode {
+        case 48:
+            let stops = [home] + topBar.stops + stage.stops, at = stops.firstIndex { $0 === window.firstResponder } ?? 0
+            window.makeFirstResponder(stops[(at + (event.modifierFlags.contains(.shift) ? -1 : 1) + stops.count) % stops.count])
+        case 49, 36, 76:
+            guard let focused, !(focused is NSSlider) else { return false }
+            if event.isARepeat { return true }
+            if let segments = focused as? NSSegmentedControl { segments.selectedSegment = (segments.selectedSegment + 1) % segments.segmentCount }
+            focused.sendAction(focused.action, to: focused.target)
+        case 53 where focused != nil: escape(isRepeat: event.isARepeat)
+        default: return false
+        }
+        return true
+    }
+    /// 一次只退一层：焦点在按钮上时先回画布，选中的、裁剪中的都还在。裁剪条例外，按钮上写着「取消 Esc」。
+    func escape(isRepeat: Bool) {
+        let isLeaving = focused.map { !stage.isCropping($0) } ?? false
+        if focused != nil { window.makeFirstResponder(home) }
+        if !isLeaving { view.escape(isRepeat: isRepeat) }
+    }
 
     // MARK: 缩放
     func fit() { scroll.fit() }
@@ -204,12 +243,16 @@ final class EditorWindow: NSWindow {
         guard let files = services.files else { throw .missing(Capability.imageFiles.id) }
         guard !isSaving else { throw .failed(.file, "「\(canvas.title)」的保存面板还开着") }
         isSaving = true
-        defer { isSaving = false }
-        canvas.settle()
-        let document = canvas.document, image = try await compose(document)
+        defer { isSaving = false; if canvas.notice == Self.panelOpen { canvas.notice = nil } }   // 面板收起了，这句话就不对了
+        // 裁剪框存成了才确认：先写进文档的话内容版本就变了，取消或存不进去时，逐项处理窗会找不到这一项，当成已经处理。
+        canvas.finishInput()
+        let crop = canvas.cropping, version = canvas.source.current, document = canvas.cropped, image = try await compose(document)
         defer { image.release() }
         savedURL = try await files.save(image, suggestedName: canvas.fileName).url
+        if canvas.cropping == crop { canvas.applyCrop() }
         canvas.markSaved(document)
+        // 面板开着时只动了裁剪框，版本不会自己变；不往前走一次，存好的这一份会被说成没有保存成功。
+        if canvas.isDirty, version.isCurrent { canvas.source.advance() }
         report(nil, done: "已保存", failed: "")
         update()
     }
@@ -249,6 +292,7 @@ final class EditorWindow: NSWindow {
         guard error != .cancelled else { return }
         show(.init(text: error.map { "\(failed)：\(Self.text(for: $0))" } ?? done, isFailure: error != nil), remedy)
     }
+    private static let panelOpen = Canvas.Notice(text: "保存面板还开着", isFailure: true)
     private func reportSaving(_ error: ActionError) {
         // 换个地方存或再试一次能解决的才给按钮。
         let isFixable = if case .failed(let code, _) = error { code == .diskFull || code == .file } else { false }
@@ -332,8 +376,14 @@ final class EditorWindow: NSWindow {
     }
 
     // MARK: 未保存清单
+    /// 没有未保存的修改就是 nil。
+    var unsaved: UnsavedItem? {
+        guard canvas.isDirty else { return nil }
+        return UnsavedItem(id: canvas.source.current, title: canvas.title, save: { [self] () async throws(ActionError) in try await saveImage() },
+                           detail: "编辑中", thumbnail: thumbnail(), savedLocation: { [self] in canvas.isDirty ? nil : savedURL })
+    }
     /// 当前画面的缩略图，盖住的内容在这里也是盖住的。清单每半秒取一次，所以缩好存着；它自带像素，不借用底图。
-    func thumbnail() -> CGImage? {
+    private func thumbnail() -> CGImage? {
         let document = canvas.document, area = document.crop ?? canvas.full
         if let preview, preview.document == document { return preview.image }
         let size = CGSize(width: 112, height: 72), scale = max(size.width / area.width, size.height / area.height)
@@ -377,7 +427,7 @@ final class EditorWindow: NSWindow {
         } while copying != nil
         if let opening, await !opening.value { return false }
         if isSaving || saving != nil {
-            show(.init(text: "保存面板还开着", isFailure: true))
+            show(Self.panelOpen)
             return false
         }
         return true

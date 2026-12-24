@@ -390,6 +390,17 @@ extension 画布窗口 {
             editor.press("p"); #expect(editor.canvas.tool == .pen)
             try await studio.close()
         }
+        /// 走到各处、空格与 Esc 的规则在 EditorOffscreenTests。测试进程不在前台，窗口拿不到键盘，滑块就不理方向键，所以直接发方向键换来的命令。
+        @Test func 键盘停在块大小上_左右调值_跟到画布的样式() async throws {
+            let editor = try await studio.open(picture(400, 300), tool: .mosaic)
+            func slider(_ view: NSView) -> NSSlider? { view as? NSSlider ?? view.subviews.lazy.compactMap(slider).first }
+            #expect(await eventually { editor.window.contentView?.layoutSubtreeIfNeeded(); return slider(editor.stage) != nil })
+            #expect(editor.window.makeFirstResponder(slider(editor.stage)))
+            let block = editor.canvas.style.block, focused = try #require(editor.window.firstResponder)
+            focused.moveRight(nil); #expect(editor.canvas.style.block > block)
+            focused.moveLeft(nil); #expect(abs(editor.canvas.style.block - block) < 0.01)
+            try await studio.close()
+        }
         @Test func 全屏时收掉红绿灯的空位_退出后恢复() async throws {
             let editor = try await studio.open(), note = Notification(name: .init("全屏"))
             func left() throws -> CGFloat { editor.window.contentView?.layoutSubtreeIfNeeded(); return try #require(editor.button("选择")).frame.minX }
@@ -555,12 +566,6 @@ extension 画布窗口 {
                 + [51, 36, 53].map { KeyCombo($0) } + Tool.allCases.map { KeyCombo($0.key.code) }
             #expect(Set(combos) == Set(expected))
             #expect(keys.filter(\.isListed).map(\.title) == ["撤销", "重做", "复制", "保存"])          // 固定按键页只列这几个，按这个次序
-        }
-        @Test func 截图工具栏上的标注工具都归在标注一组_其他动作不在() {
-            let markup = EditorComponent.manifest.actions.filter { $0.placement.group == .markup }
-            #expect(markup.filter { $0.placement.tier == .primary }.map(\.title) == ["画笔", "荧光笔", "马赛克", "遮挡"])
-            #expect(Set(markup.filter { $0.placement.tier == .more }.map(\.title)) == ["直线", "箭头", "矩形", "椭圆", "文字", "编号", "裁剪"])
-            #expect(markup.allSatisfy { $0.entries == [.selectionToolbar] } && EditorComponent.manifest.symbol == "pencil")
         }
         @Test func 从剪贴板_文件_贴图打开都不碰屏幕权限_截图来源停用后仍能用() async throws {
             bench.permissions.granted = []

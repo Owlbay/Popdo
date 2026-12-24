@@ -106,7 +106,7 @@ enum Tool: String, CaseIterable, Sendable {
         switch self {
         case .select: "cursorarrow"; case .pen: "scribble"; case .highlight: "highlighter"; case .mosaic: "checkerboard.rectangle"
         case .redact: "rectangle.fill"; case .line: "line.diagonal"; case .arrow: "arrow.up.right"; case .rectangle: "rectangle"
-        case .ellipse: "circle"; case .text: "t.square"; case .number: "1.circle"; case .crop: "crop"
+        case .ellipse: "oval"; case .text: "t.square"; case .number: "1.circle"; case .crop: "crop"
         }
     }
     /// 画布有键盘焦点时按一下即选用，这样不用鼠标也能换工具。`code` 是它在标准键盘上的键码，供快捷键设置列出。
@@ -118,7 +118,7 @@ enum Tool: String, CaseIterable, Sendable {
     }
     /// 首层只放最常用的，其余进「更多」（spec 第 4 节）。
     static let primary: [Tool] = [.select, .pen, .highlight, .mosaic, .redact]
-    static let more: [Tool] = [.line, .arrow, .rectangle, .ellipse, .text, .number, .crop]
+    static let more: [Tool] = [.arrow, .line, .rectangle, .ellipse, .text, .number, .crop]
     /// 编辑窗口顶栏自己的次序，其余的在它的「更多」里。
     static let bar: [Tool] = [.select, .pen, .highlight, .mosaic, .redact, .arrow, .rectangle, .text, .number, .crop]
     static let rest: [Tool] = [.line, .ellipse]

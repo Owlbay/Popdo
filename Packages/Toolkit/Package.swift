@@ -61,6 +61,8 @@ let package = Package(
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
         tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
+        // 编辑窗口里不必显示窗口就能查的部分，随时能跑。
+        tests("EditorOffscreenTests", ["CaptureEditor", "Look"]),
         tests("CapturePinTests", ["CapturePin"]),
         // 三个真实组件放在一起只有这一处。去掉任一组件时连同这一行删掉。
         tests("CaptureFlowTests", ["CaptureShot", "CaptureEditor", "CapturePin", "Hotkeys"]),

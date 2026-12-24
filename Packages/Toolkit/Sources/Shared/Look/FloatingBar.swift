@@ -147,7 +147,9 @@ open class FloatingBarButton: NSButton {
     open override func mouseExited(with event: NSEvent) { isHovered = false }
     open override var focusRingMaskBounds: NSRect { bounds }
     open override func drawFocusRingMask() { shape.fill() }
-    private var shape: NSBezierPath { let radius: CGFloat = kind == .icon ? 8 : 7; return NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius) }
+    /// 底色与焦点框的圆角。
+    open var corner: CGFloat { kind == .icon ? 8 : 7 }
+    private var shape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: corner, yRadius: corner) }
     open override func draw(_ dirtyRect: NSRect) {
         if isAccented { NSColor.controlAccentColor.withAlphaComponent(isEnabled ? 1 : 0.45).setFill(); shape.fill() }
         else if kind == .secondary { NSColor.key.setFill(); shape.fill() }

@@ -245,14 +245,7 @@ final class ToolbarContainer: NSView {
         CATransaction.commit()
     }
     /// 可用键盘停留的控件，按使用方摆放的次序。
-    var controls: [NSView] {
-        func find(_ view: NSView) -> [NSView] {
-            if view.isHidden { return [] }
-            if let control = view as? NSControl, control.acceptsFirstResponder { return control.isEnabled ? [control] : [] }
-            return view.subviews.flatMap(find)
-        }
-        return subviews.flatMap(find)
-    }
+    var controls: [NSView] { subviews.flatMap(\.keyStops) }
     func setShown(_ isShown: Bool) {
         isHidden = !isShown
         guard isShown, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { alphaValue = 1; return }
