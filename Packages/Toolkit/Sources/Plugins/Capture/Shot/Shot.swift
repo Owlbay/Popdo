@@ -40,7 +40,8 @@ import Selection
         // 保存面板开着时选区是让开的，要带回来的是面板。
         if isChoosingPlace { NSApp.comeForward(); return false }
         session?.stepAside()()
-        guard let note, let session else { return false }
+        // 附属卡的接收方正弹着确认框：写在工具栏里看不见，等选区回来又已经过时。
+        guard let note, let session, !session.isAside else { return false }
         // 没选定时工具栏不在；正在交付时它要显示进度。这两种情形写在选区层上。
         guard let toolbar, !toolbar.isBusy, session.target != nil else { return session.notify(note) }
         toolbar.status = .notice(note)
@@ -85,7 +86,8 @@ import Selection
             toolbar.status = nil
 
             switch result {
-            case .success(let content): return .done(content)
+            case .success(let content?): return .done(content)
+            case .success(nil): continue   // 结果以附属卡留在选区里，或对方没有东西要给看
             case .failure(let error):
                 if Task.isCancelled || !services.owner.isActive || end == .cancelled { throw .cancelled }
                 // 期间锁屏或断屏，选区已经没了，没有地方再显示原因，交给宿主。
@@ -119,6 +121,10 @@ import Selection
         guard let session else { return }
         if new == .cancel { return session.close() }
         guard toolbar?.isBusy == false, session.target != nil else { return }
+        // 换工具，卡随之撤掉；再点一次点亮的按钮就只是收起它。
+        let shown = session.accessory
+        session.dismissAccessory()
+        if case .stay(let action, _) = new, action == shown { return }
         choice = new
         session.confirm()
     }
@@ -127,8 +133,8 @@ import Selection
 
     /// 交付期间继续听选区的动静：按 Esc 要拦下还没写出去的内容；多按的回车作废，不能在失败后又触发一次复制。
     /// - Returns: `end` 是期间选区自行结束的原因，仍在时为 nil。
-    private func deliver(_ choice: Tool.Choice, _ session: any SelectionSession, _ target: ScreenTarget) async -> (Result<Content, ActionError>, end: ActionError?) {
-        let work = Task { () -> Result<Content, ActionError> in
+    private func deliver(_ choice: Tool.Choice, _ session: any SelectionSession, _ target: ScreenTarget) async -> (Result<Content?, ActionError>, end: ActionError?) {
+        let work = Task { () -> Result<Content?, ActionError> in
             do throws(ActionError) { return .success(try await self.send(choice, session, target)) } catch { return .failure(error) }
         }
         let watch = Task { () -> ActionError? in
@@ -146,8 +152,9 @@ import Selection
         watch.cancel()
         return (result, await watch.value)
     }
-    private func send(_ choice: Tool.Choice, _ session: any SelectionSession, _ target: ScreenTarget) async throws(ActionError) -> Content {
-        let handoff = services.handoff
+    /// - Returns: nil 表示没有收场，选区留着。
+    private func send(_ choice: Tool.Choice, _ session: any SelectionSession, _ target: ScreenTarget) async throws(ActionError) -> Content? {
+        let handoff = services.handoff, version = session.version   // 先于取图：取图途中改选，交出去的就是过期的
         // 只交位置，不交像素（XFR-03）。返回即采集已开始；用户在预览里返回会抛错，选区随即回来。
         if case .live(let action) = choice {
             guard let handoff else { throw .notAccepted }
@@ -178,18 +185,44 @@ import Selection
                 let result = mayAsk ? try await aside(session, give) : try await give()
                 image.release()
                 return result
+            case .stay(let action, let asks):
+                try await stay(action, asks: asks, image, version, session, target)
+                image.release()
+                return nil
             default: try await services.clipboard.write(.image(image))
             }
             return .image(image)
         } catch { image.release(); throw error }
     }
+    /// 交给结果留在选区里的动作。卡一挂上就算交接完，工具栏随即可用；对方的 `perform` 何时返回、之后成不成，由它的卡交代。
+    private func stay(_ action: ActionID, asks: Bool, _ image: ImageRef, _ version: ContentVersion,
+                      _ session: any SelectionSession, _ target: ScreenTarget) async throws(ActionError) {
+        guard let handoff = services.handoff else { throw .notAccepted }
+        let back = asks ? hide(session) : {}
+        defer { back() }
+        let (outcomes, out) = AsyncStream<Result<Void, ActionError>>.makeStream()
+        let watch = session.changes.observe { if session.accessory == action { out.yield(.success(())) } }
+        defer { watch.cancel() }
+        let work = Task {
+            do throws(ActionError) {
+                try await handoff.perform(action, at: .selectionToolbar, input: .image(image), version: version, target: target).release()
+                out.yield(.success(()))
+            } catch { out.yield(.failure(error)) }
+        }
+        defer { work.cancel() }   // 只是不再等；路由不会因此取消对方
+        for await outcome in outcomes { return try outcome.get() }
+        throw .cancelled
+    }
     /// 会弹出面板、询问或预览的操作：选区先让开，没成再回来；成了就由 `use` 收场。
     private func aside<Value>(_ session: any SelectionSession, _ body: () async throws(ActionError) -> Value) async throws(ActionError) -> Value {
+        let back = hide(session)
+        do { return try await body() } catch { back(); throw error }
+    }
+    private func hide(_ session: any SelectionSession) -> @MainActor () -> Void {
         // 从这里起是在等用户，不是在处理。进度不只是看不见，还会被旁白插播。
         progress?.cancel()
         toolbar?.status = nil
-        let back = session.stepAside()
-        do { return try await body() } catch { back(); throw error }
+        return session.stepAside()
     }
 
     // MARK: 工具栏内容
@@ -205,11 +238,13 @@ import Selection
         var tools: [Tool] = []
         if services.files != nil { tools.append(Tool(id: "save", title: "保存…", symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
         let images = services.handoff?.actions(at: .selectionToolbar, for: .image, target: nil) ?? []
-        tools += images.map { Tool($0, .handoff($0.id, mayAsk: Self.mayAsk($0))) }
+        // 留在选区里的，要弹窗时由对方经自己的卡让开；挂卡之前只有路由的授权说明会弹出来。
+        tools += images.map { Tool($0, $0.staysInSelection ? .stay($0.id, asks: !$0.permissions.isEmpty) : .handoff($0.id, mayAsk: Self.mayAsk($0))) }
         if let target = session.target {
             let places = services.handoff?.actions(at: .selectionToolbar, for: .empty, target: target) ?? []
             tools += places.filter { place in !images.contains { $0.id == place.id } }.map { Tool($0, .live($0.id)) }
         }
+        toolbar.lit = session.accessory?.rawValue
         toolbar.tools = tools.sorted { ($0.placement.order, $0.id) < ($1.placement.order, $1.id) }
     }
     /// 对方可能先要授权、确认内容或选保存位置，那些窗口会被选区层压住。

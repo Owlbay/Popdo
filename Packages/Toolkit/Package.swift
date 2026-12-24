@@ -126,6 +126,8 @@ let package = Package(
         tests("LookTests", ["Look"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
+        // 选区附属卡（F12）：选区层照常排版、收按键，只是不上屏，随时能跑。
+        tests("SelectionAccessoryTests", ["CaptureShot", "StillCapture", "Selection", "Look"]),
         tests("MicrophoneAccessTests", ["MicrophoneAccess"]),
         tests("MenuKeysTests", ["MenuKeys"]),
         tests("SystemKeysTests", ["SystemKeys", "Hotkeys"]),

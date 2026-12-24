@@ -3,7 +3,9 @@ import AppKit
 /// 盖住一整块屏幕的不激活面板：能收键盘，但原应用始终是前台，收起后焦点自然回去。
 final class OverlayPanel: NSPanel {
     let overlay: OverlayView
-    init(screen: SelectionScreen, picture: CGImage?) {
+    private let isUnseen: Bool
+    init(screen: SelectionScreen, picture: CGImage?, isUnseen: Bool = false) {
+        self.isUnseen = isUnseen
         overlay = OverlayView(screen: screen, picture: picture)
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "截图选区"
@@ -22,6 +24,9 @@ final class OverlayPanel: NSPanel {
         allowsToolTipsWhenApplicationIsInactive = true   // 选区出现时本应用不在前台
     }
     override var canBecomeKey: Bool { true }
+    override func orderFrontRegardless() { if !isUnseen { super.orderFrontRegardless() } }
+    override func makeKey() { if !isUnseen { super.makeKey() } }
+    override func makeKeyAndOrderFront(_ sender: Any?) { if !isUnseen { super.makeKeyAndOrderFront(sender) } }
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let isAccepted = super.makeFirstResponder(responder)
         if let toolbar = overlay.toolbar { toolbar.focused = (firstResponder as? NSView).flatMap { $0.isDescendant(of: toolbar) ? $0 : nil } }

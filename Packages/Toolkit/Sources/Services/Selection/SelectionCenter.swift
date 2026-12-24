@@ -9,6 +9,8 @@ import StillCapture
     private let environment: SelectionEnvironment
     /// 从受理到收场都算占用，倒计时也在内。
     private var occupant: ComponentID?
+    /// 正开着的选区，附属卡挂在它上面。
+    private weak var current: ActiveSelection?
 
     /// - Parameter liveSession: 实时会话占用着屏幕时返回 `.busy`，此时不新开静态采集（SES-01）。由实时采集服务接上。
     public convenience init(capture: any StillCapture, curtain: Curtain, events: any SystemEvents,
@@ -22,6 +24,18 @@ import StillCapture
     }
     public func service(for owner: Owner) -> any SelectionService { Service(center: self, owner: owner) }
 
+    /// 能力 `.selectionAccessory` 的门面。
+    public func accessories(for owner: Owner) -> any SelectionAccessories { Accessories(center: self, owner: owner) }
+
+    private final class Accessories: SelectionAccessories {
+        let center: SelectionCenter, owner: Owner
+        init(center: SelectionCenter, owner: Owner) { self.center = center; self.owner = owner }
+        func attach(_ card: NSView, for call: Invocation, primary: (@MainActor () -> Void)?) throws(ActionError) -> any AccessorySlot {
+            try owner.checkActive()
+            guard let current = center.current else { throw .stale }
+            return try current.dock.attach(card, for: call, owner: owner, primary: primary)
+        }
+    }
     private final class Service: SelectionService {
         let center: SelectionCenter, owner: Owner
         init(center: SelectionCenter, owner: Owner) { self.center = center; self.owner = owner }
@@ -39,10 +53,12 @@ import StillCapture
         var lift: @MainActor () -> Void = {}
         do throws(ActionError) {
             let stages = try await freeze(options, owner) { lift = curtain.draw() }
-            return ActiveSelection(options: options, owner: owner, stages: stages, capture: capture, events: events, environment: environment) { [weak self] in
+            let session = ActiveSelection(options: options, owner: owner, stages: stages, capture: capture, events: events, environment: environment) { [weak self] in
                 lift()
-                self?.occupant = nil
+                self?.occupant = nil; self?.current = nil
             }
+            current = session
+            return session
         } catch {
             lift()
             occupant = nil
@@ -102,7 +118,7 @@ import StillCapture
         return try zip(screens, shots).map { screen, shot throws(ActionError) in
             // 采集前后换了分辨率：坐标已对不上，不能拿旧尺寸去裁新画面。
             guard shot.frame.image.width == screen.display.pixelWidth, shot.frame.image.height == screen.display.pixelHeight else { throw .stale }
-            return Stage(screen: screen, frame: HeldFrame(shot.frame, owner: owner), candidates: shot.windows)
+            return Stage(screen: screen, frame: HeldFrame(shot.frame, owner: owner), candidates: shot.windows, isUnseen: environment.isUnseen)
         }
     }
 

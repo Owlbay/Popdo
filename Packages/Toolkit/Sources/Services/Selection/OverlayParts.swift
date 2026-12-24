@@ -200,29 +200,45 @@ final class Loupe: FloatingPlate {
     }
 }
 
-/// 工具栏的底板。里面放什么、点了做什么都归使用方；它只管边距、出现与消失。
+/// 工具栏的底板，下方还可以挂一张附属卡。里面放什么、点了做什么都归使用方；它只管边距、出现与消失。
 final class ToolbarContainer: NSView {
     /// 用户没开「键盘导航」时系统不给按钮画焦点框，这里自己画（已实测）。
     private let ring = CAShapeLayer()
     weak var focused: NSView? { didSet { drawRing() } }
+    private let bar = NSLayoutGuide()
+    private lazy var foot = bar.bottomAnchor.constraint(equalTo: bottomAnchor)
+    /// 挂在下方的附属卡，与工具栏左边对齐、相隔 10 点；比工具栏宽时工具栏一起放宽。
+    var card: NSView? {
+        didSet {
+            guard card !== oldValue else { return }
+            hung.views.forEach { $0.removeFromSuperview() }
+            hung.guide.map(removeLayoutGuide)
+            hung = (nil, [])
+            foot.isActive = card == nil
+            guard let card else { return }
+            let guide = NSLayoutGuide()
+            addLayoutGuide(guide)
+            NSLayoutConstraint.activate([
+                guide.leadingAnchor.constraint(equalTo: leadingAnchor), guide.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+                guide.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 10), guide.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+            hung = (guide, fill(guide, with: card))
+        }
+    }
+    private var hung: (guide: NSLayoutGuide?, views: [NSView]) = (nil, [])
 
     init(_ content: NSView) {
         super.init(frame: .zero)
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
-        content.translatesAutoresizingMaskIntoConstraints = false
-        // 使用方要上下摆几条（工具栏下面再放一条失败提示）时，每条自带底板，这里就不再垫。
-        let isPlain = !content.subviews.contains { $0 is FloatingPlate }, inset = isPlain ? FloatingBar.inset : 0
-        for view in isPlain ? [FloatingPlate(), content] : [content] {
-            let inset = view === content ? inset : 0
-            view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
-            NSLayoutConstraint.activate([
-                view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset), trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: inset),
-                view.topAnchor.constraint(equalTo: topAnchor, constant: inset), bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: inset),
-            ])
-        }
-        heightAnchor.constraint(greaterThanOrEqualToConstant: FloatingBar.height).isActive = true
+        let narrow = widthAnchor.constraint(equalToConstant: 0)
+        narrow.priority = .fittingSizeCompression   // 挂了卡之后宽度没有唯一解，取放得下的最窄
+        addLayoutGuide(bar)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor), bar.trailingAnchor.constraint(equalTo: trailingAnchor), bar.topAnchor.constraint(equalTo: topAnchor), foot, narrow,
+            bar.heightAnchor.constraint(greaterThanOrEqualToConstant: FloatingBar.height),
+        ])
+        _ = fill(bar, with: content)
         ring.fillColor = nil
         ring.lineWidth = 3
         ring.zPosition = 1
@@ -232,6 +248,20 @@ final class ToolbarContainer: NSView {
         setAccessibilityLabel("截图工具栏")
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    /// 使用方要上下摆几条（工具栏下面再放一条失败提示）时，每条自带底板，这里就不再垫。
+    private func fill(_ guide: NSLayoutGuide, with content: NSView) -> [NSView] {
+        let isPlain = !(content is FloatingPlate) && !content.subviews.contains { $0 is FloatingPlate }, views = isPlain ? [FloatingPlate(), content] : [content]
+        for view in views {
+            let inset = isPlain && view === content ? FloatingBar.inset : 0
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: inset), guide.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: inset),
+                view.topAnchor.constraint(equalTo: guide.topAnchor, constant: inset), guide.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: inset),
+            ])
+        }
+        return views
+    }
     override func layout() { super.layout(); drawRing() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); drawRing() }
     private func drawRing() {

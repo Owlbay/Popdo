@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 import Selection
 
-/// 选区替身：测试扮演用户，框选、回车、Esc、点按钮，或让窗口关闭、断屏。
+/// 选区替身：测试扮演用户，框选、回车、Esc、点按钮，或让窗口关闭、断屏。附属卡与正式实现共用 `AccessoryDock`，规矩一致。
 @MainActor public final class FakeSelection: SelectionService, SelectionSession {
     public var owner: Owner?
     public var nextError: ActionError?
@@ -27,11 +27,28 @@ import Selection
     private var waiter: CheckedContinuation<Result<ScreenTarget, ActionError>, Never>?
     private var pending: Result<ScreenTarget, ActionError>?
     private var isLost = false
-    public init() {}
+    private var dock = AccessoryDock { _ in }
+    public init() { dock.close() }
+    /// 能力 `.selectionAccessory` 的门面。
+    public func accessories(for owner: Owner) -> any SelectionAccessories { Accessories(selection: self, owner: owner) }
+    private final class Accessories: SelectionAccessories {
+        let selection: FakeSelection, owner: Owner
+        init(selection: FakeSelection, owner: Owner) { self.selection = selection; self.owner = owner }
+        func attach(_ card: NSView, for call: Invocation, primary: (@MainActor () -> Void)?) throws(ActionError) -> any AccessorySlot {
+            try owner.checkActive()
+            return try selection.dock.attach(card, for: call, owner: owner, primary: primary)
+        }
+    }
+    public var version: ContentVersion { dock.version }
+    public var accessory: ActionID? { dock.action }
+    /// 挂着的附属卡。
+    public var card: NSView? { dock.card }
+    public func dismissAccessory() { dock.dismiss() }
 
     public func begin(_ options: SelectionOptions) async throws(ActionError) -> any SelectionSession {
         if let error = nextError { nextError = nil; throw error }
         begun += 1; self.options = options; isOpen = true; asides = 0; isLost = false; pending = nil; target = nil
+        dock.close(); dock = AccessoryDock { _ in }; dock.session = self
         return self
     }
     public func attach(_ toolbar: NSView) { self.toolbar = toolbar }
@@ -52,7 +69,7 @@ import Selection
         asides += 1
         var isDone = false
         return {
-            if isDone { return }
+            if isDone || !self.isOpen { return }
             isDone = true
             self.asides -= 1
             if !self.isAside { self.reveals += 1 }
@@ -63,19 +80,24 @@ import Selection
         notices.append(text)
         return true
     }
-    public func close() { isOpen = false; asides = 0; toolbar = nil; target = nil; end(.failure(.cancelled)) }
+    public func close() { isOpen = false; asides = 0; toolbar = nil; target = nil; end(.failure(.cancelled)); dock.close() }
     private func end(_ result: Result<ScreenTarget, ActionError>) {
         if let waiter { self.waiter = nil; waiter.resume(returning: result) } else if isOpen { pending = result }
     }
-    private func move(to new: ScreenTarget?) { target = new; changes.send() }
+    private func move(to new: ScreenTarget?) {
+        let isNew = new != target
+        target = new
+        if isNew { dock.advance() }
+        changes.send()
+    }
     // 用户动作
     public func select(_ target: ScreenTarget = FakeSelection.region) { move(to: target) }
-    public func pressReturn() { confirm() }
-    public func pressEscape() { end(.failure(.cancelled)) }
+    public func pressReturn() { if !dock.press() { confirm() } }
+    public func pressEscape() { if accessory != nil { dock.dismiss() } else { end(.failure(.cancelled)); dock.close() } }
     /// 目标窗口关闭：回到选择，继续等。
     public func closeWindow() { move(to: nil) }
     /// 断屏、锁屏：本次选区结束。
-    public func loseDisplay() { isLost = true; move(to: nil); end(.failure(.stale)) }
+    public func loseDisplay() { isLost = true; dock.close(); move(to: nil); end(.failure(.stale)) }
     /// 工具栏里看得见的全部入口，按摆放次序；按钮带菜单时，菜单项紧跟在它后面。
     public var buttons: [String] { entries.map(\.id) }
     public func click(_ id: String) { entries.first { $0.id == id }?.click() }

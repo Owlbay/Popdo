@@ -26,10 +26,18 @@ public struct SelectionOptions: Sendable, Equatable {
 @MainActor public protocol SelectionSession: AnyObject {
     /// 当前选中的位置，尚未选定时为 nil。
     var target: ScreenTarget? { get }
+    /// 这次选区的内容版本：每次选区一个来源，改选即过期，`close()` 即关闭。
+    var version: ContentVersion { get }
     /// `target` 由无变有、由有变无或换到另一块屏时发送；拖动过程中不发。工具栏据此增减「录屏」这类只认位置的按钮。
+    /// 附属卡挂上、撤掉时也发，这时看 `accessory`。
     var changes: ChangeSignal { get }
     /// 贴着选区摆放工具栏：避开选区、不出屏、拖动时自动隐藏，视图自身尺寸变化后重新摆放。内容归调用方。
     func attach(_ toolbar: NSView)
+    /// 工具栏下方挂着谁的附属卡（见 `SelectionAccessories`），工具栏据此点亮那个按钮；没有卡时为 nil。
+    /// 卡在的时候回车归卡的主按钮，Esc 先撤卡。
+    var accessory: ActionID? { get }
+    /// 用户换了工具，或又点了一次点亮的按钮：撤掉附属卡。没有卡时什么也不做。
+    func dismissAccessory()
     /// 等到回车、松手（confirmsOnRelease）或 `confirm()`。Esc 或 Task 取消抛 `.cancelled`；
     /// 按 Esc 当场收起选区层，此后 `confirmed()` 与 `image()` 一直抛 `.cancelled`，正在出图也不例外。
     /// 断屏、锁屏、休眠抛 `.stale`，之后再等仍抛 `.stale`。可反复等待。
@@ -44,6 +52,8 @@ public struct SelectionOptions: Sendable, Equatable {
     /// 因此弹保存面板、确认框或实时预览之前都要调用，否则它们会被压在下面。
     /// 返回的闭包恢复显示，重复调用或 `close()` 之后调用都无害；做成了就直接 `close()`，不必恢复。
     func stepAside() -> @MainActor () -> Void
+    /// 正让开着，不论是谁让开的（附属卡的接收方也会）。这时写在工具栏里的话用户看不见。
+    var isAside: Bool { get }
     /// 在选区层上写一句话，例如这次还没结束、用户又触发了一次截图。工具栏在的时候写在工具栏里更近，不必用它。
     /// - 写在用户正在看的那块屏上（指针或键盘最后所在），用户换屏就跟过去。旁白由这里念一次，调用方不要再念。
     /// - 显示约 4 秒，或到用户选定、改选目标为止；期间再调用换成新的一句，重新计时。

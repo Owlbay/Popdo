@@ -12,9 +12,9 @@ import StillCapture
     var view: OverlayView { panel.overlay }
     /// 系统设置里写的显示器名。
     let name: String?
-    init(screen: SelectionScreen, frame: HeldFrame, candidates: [WindowCandidate]) {
+    init(screen: SelectionScreen, frame: HeldFrame, candidates: [WindowCandidate], isUnseen: Bool) {
         self.screen = screen; self.frame = frame; self.candidates = candidates
-        panel = OverlayPanel(screen: screen, picture: frame.image)
+        panel = OverlayPanel(screen: screen, picture: frame.image, isUnseen: isUnseen)
         name = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == screen.display.id }?.localizedName
     }
 }
@@ -67,7 +67,11 @@ import StillCapture
     /// 使用方要说的话。跟着 `spot` 走，不记在哪块屏。
     private var notice: String?
     private var noticeEnd: Task<Void, Never>?
-    private var toolbar: ToolbarContainer?
+    private(set) var toolbar: ToolbarContainer?
+    /// 内容版本与附属卡。
+    private(set) lazy var dock = AccessoryDock { [weak self] in self?.toolbar?.card = $0 }
+    /// `dock.version` 说的是哪个目标。
+    private var followed: ScreenTarget?
 
     private let waiting = Waiting()
     /// 已确认、还没被 `confirmed()` 取走。
@@ -85,12 +89,14 @@ import StillCapture
         spot = (stage, stage.view.pixel(at: CGPoint(x: pointer.x - stage.screen.frame.minX, y: stage.screen.frame.maxY - pointer.y)))
         for stage in stages { stage.view.send = { [weak self, weak stage] in if let stage { self?.handle($0, on: stage) } } }
         watch = events.observe { [weak self] in self?.handle($0) }
+        dock.session = self
 
         switch options.mode {
         case .region: loupe = spot.point; hint = (stage, .region)
         case .window: hint = (stage, stages.contains { !$0.candidates.isEmpty } ? .window : .noWindow); hover()
         case .display: choice = .display; active = stage
         }
+        followed = target
         render()
         show()
         announceHint()
@@ -107,10 +113,15 @@ import StillCapture
         case .display: .display(active.screen.display)
         }
     }
+    var version: ContentVersion { dock.version }
+    var accessory: ActionID? { dock.action }
+    func dismissAccessory() { dock.dismiss() }
     func attach(_ view: NSView) {
         guard phase == .open else { return }
+        toolbar?.card = nil
         toolbar?.removeFromSuperview()
         toolbar = ToolbarContainer(view)
+        toolbar?.card = dock.card
         render()
     }
     func confirm() {
@@ -159,6 +170,7 @@ import StillCapture
             show()
         }
     }
+    var isAside: Bool { phase == .open && !asides.isEmpty }
     func notify(_ text: String) -> Bool {
         guard phase == .open, asides.isEmpty else { return false }
         notice = text
@@ -202,12 +214,13 @@ import StillCapture
         watch?.cancel(); watch = nil
         dropShot(); windowWatch?.cancel(); windowWatch = nil
         dropNotice()
-        toolbar?.removeFromSuperview(); toolbar = nil
+        toolbar?.card = nil; toolbar?.removeFromSuperview(); toolbar = nil
         for stage in stages { stage.panel.dismiss(); stage.frame?.release(); stage.frame = nil }
         stages = []
         choice = nil; active = nil; hovered = nil; hint = nil; drag = nil; isConfirmed = false
         onEnd?(); onEnd = nil
         waiting.wake()
+        dock.close()   // 会通知别人，排在自己收拾干净之后
         if hadTarget, phase != .closed { changes.send() }
     }
     private func handle(_ event: SystemEvent) {
@@ -311,13 +324,24 @@ import StillCapture
         case .dragged(let point): move(to: point, on: stage)
         case .up: release(on: stage)
         // 拖动到一半只接受取消，松手之后再微调。
-        case .cancel: end(.cancelled)
-        case .accept: if drag == nil { accept() }
+        case .cancel:
+            guard dock.action != nil else { return end(.cancelled) }
+            // 拖动时卡是藏着的，只撤卡看不出反应：连这次拖动一起放弃，原来的选区留着。
+            letGo()
+            dock.dismiss()
+        case .accept: if drag == nil, !dock.press() { accept() }
         case .select: if drag == nil { select() }
         case .switchScreen(let isBackward): if drag == nil { switchScreen(isBackward ? -1 : 1) }
         case .arrow(let dx, let dy, let resizes, let isCoarse): if drag == nil { arrow(dx, dy, resizes: resizes, by: isCoarse ? 10 : 1) }
         }
+        follow()
         if phase == .open { render() }
+    }
+    /// 选中的目标变了，内容版本随之过期、附属卡撤掉。会通知使用方，只在一步做完之后调用。
+    private func follow() {
+        guard phase == .open, followed != target else { return }
+        followed = target
+        dock.advance()
     }
     private func press(_ point: CGPoint, on stage: Stage) {
         switch options.mode {
@@ -359,15 +383,19 @@ import StillCapture
     }
     private func release(on stage: Stage) {
         guard let drag else { return }
-        self.drag = nil
-        loupe = nil
-        if hint?.hint.isEdge == true { hint = nil }
+        letGo()
         if case .new(_, let now) = drag {
             guard let now else { return }
             settle(now.rect, on: stage)
         }
         stage.view.announceValue()
         if options.confirmsOnRelease { confirm() }
+    }
+    private func letGo() {
+        guard drag != nil else { return }
+        drag = nil
+        loupe = nil
+        if hint?.hint.isEdge == true { hint = nil }
     }
     private func accept() {
         guard pickHovered() else { return }   // 高亮后直接回车，等于点选并确认
@@ -436,7 +464,8 @@ import StillCapture
         active = new == nil ? nil : stage
         if new != nil { hovered = nil; dropNotice() }
         if new != nil, asides.isEmpty { stage.panel.makeKey() }
-        if isNotable { changes.send() }
+        follow()   // 先于 `changes`，听到通知的人看到的已是新版本
+        if isNotable, phase == .open { changes.send() }
     }
 
     // MARK: 呈现

@@ -45,7 +45,7 @@ private struct Still: StillCapture {
 
     /// 能力表里领到的是同一个中心、各自的门面。没有授权时经完整链路得到 `.needsPermission`，不弹窗也不留窗口。
     @Test(.enabled(if: !CGPreflightScreenCaptureAccess())) func 登记后声明了能力即可领取_未授权时如实报告() async throws {
-        let app = Composition(shell: RecordingShell(), permissions: NoPermissions())
+        let app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: .temporaryDirectory.appending(path: UUID().uuidString), permissions: NoPermissions())
         let manifest = ComponentManifest(id: "test.shot", title: "截图", enabledByDefault: true, actions: [ActionDescriptor(id: "shot.go", title: "截", requires: [Capability.selection.id])])
         let service = try app.capabilities.context(for: ledger.host, manifest: manifest).service(.selection)
         await #expect(throws: ActionError.needsPermission(.screenCapture)) { () async throws in _ = try await service.begin(SelectionOptions(mode: .region, delay: .five)) }
