@@ -24,12 +24,8 @@ final class SystemPasteboardFeed: PasteboardFeed, @unchecked Sendable {
     }
     private func read(_ count: Int, _ admit: (PasteboardHeader) -> Bool) -> PasteboardRead {
         guard pasteboard.changeCount == count else { return .changed }
-        let items = pasteboard.pasteboardItems ?? [], source = NSPasteboard.PasteboardType("org.nspasteboard.source")
-        // 有的标记只在整块剪贴板的类型里，有的只在某个条目里。
-        let types = Set((pasteboard.types ?? []).map(\.rawValue) + items.flatMap(\.types).map(\.rawValue))
-        // 有机密标记时连来源也不读。
-        let declared = types.isDisjoint(with: Screening.marks) && types.contains(source.rawValue) ? pasteboard.string(forType: source) : nil
-        guard admit(PasteboardHeader(types: types, declaredSource: declared)) else { return .rejected }
+        let items = pasteboard.pasteboardItems ?? [], header = header(items), types = header.types
+        guard admit(header) else { return .rejected }
 
         var snapshot = PasteboardSnapshot()
         snapshot.files = items.compactMap { item in
@@ -45,7 +41,18 @@ final class SystemPasteboardFeed: PasteboardFeed, @unchecked Sendable {
                 for type in Snapshot.rich where types.contains(type) { snapshot.rich[type] = pasteboard.data(forType: .init(type)) }
             }
         }
-        return pasteboard.changeCount == count ? .content(snapshot) : .changed
+        // 清空才让计数加一，随后写上的不加：读着时可能才写上内容或机密标记，所以照现在的类型重新判定，不凭计数没变就放行。
+        let now = self.header(pasteboard.pasteboardItems ?? [])
+        guard pasteboard.changeCount == count else { return .changed }
+        guard admit(now) else { return .rejected }
+        return now.types != types || snapshot == PasteboardSnapshot() ? .unsettled : .content(snapshot)
+    }
+    private func header(_ items: [NSPasteboardItem]) -> PasteboardHeader {
+        let source = NSPasteboard.PasteboardType("org.nspasteboard.source")
+        // 有的标记只在整块剪贴板的类型里，有的只在某个条目里。
+        let types = Set((pasteboard.types ?? []).map(\.rawValue) + items.flatMap(\.types).map(\.rawValue))
+        // 有机密标记时连来源也不读。
+        return PasteboardHeader(types: types, declaredSource: types.isDisjoint(with: Screening.marks) && types.contains(source.rawValue) ? pasteboard.string(forType: source) : nil)
     }
     func write(_ items: [PasteboardWrite]) async -> Int? {
         await withCheckedContinuation { done in

@@ -176,7 +176,7 @@ import Foundation
             if store == nil {
                 store = HistoryStore(folder: folder, generation: generation, faults: faults)
                 events = systemEvents?.observe { [weak self] in self?.hear($0) }
-                sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) }
+                sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) ?? false }
             }
         }
         defer { refresh() }
@@ -249,20 +249,23 @@ import Foundation
 
     private enum Trouble: Hashable { case tooLarge, favoritesFillBytes, favoritesFillCount, full, failed }
 
-    private func take(_ change: Sampler.Change) async {
-        guard let environment else { return }
-        guard environment.feed.access == .allowed else { return refresh() }
+    /// - Returns: 剪贴板还没写完，过一会儿要再看。
+    private func take(_ change: Sampler.Change) async -> Bool {
+        guard let environment else { return false }
+        guard environment.feed.access == .allowed else { refresh(); return false }
         let excluded = Set(settings.excluded.map(\.bundleID)), limits = settings.limits, now = environment.now(), feed = environment.feed
-        let result: Result<IngestOutcome, StoreError>
+        let result: Result<IngestOutcome?, StoreError>
         do throws(ActionError) {
             result = try await run("保存复制的内容") { store throws(StoreError) in
                 let read = await feed.snapshot(expecting: change.count) { Screening.judge($0, seen: change.sources, excluded: excluded) == .record }
+                if read == .unsettled { return nil }
                 // 读的时候又变了就放弃，下一次检查会看到新的。
                 guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return .skipped }
                 return try await store.ingest(draft, limits, now: now, generation: change.generation)
             }
-        } catch { return }
+        } catch { return false }
         switch result {
+        case .success(nil): return true
         case .success(.stored):
             told = []
             notices?.dismiss(key: "trouble")
@@ -278,6 +281,7 @@ import Foundation
         case .failure(.full): tell(.full)
         case .failure(.failed), .failure(.closed): tell(.failed)
         }
+        return false
     }
     private func tell(_ trouble: Trouble) {
         guard told.insert(trouble).inserted else { return }

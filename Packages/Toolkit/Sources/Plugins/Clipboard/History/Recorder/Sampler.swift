@@ -5,14 +5,16 @@ import Foundation
 /// 没变时只读一个整数：不读类型，不碰磁盘（9.3 节）。
 @MainActor final class Sampler {
     static let interval = 0.5, tolerance = 0.1
+    /// 读到时还没写完的，之后至多再看几次。清空后一直空着是常事，不能没完没了。
+    nonisolated static let relooks = 3
 
     private let environment: HistoryEnvironment, generation: Generation
     /// 每次检查顺带叫一次，比一次到期时刻。
     private let onTick: () -> Void
-    /// 处理一次变化。同一时间只有一次在进行。
-    private let take: (Change) async -> Void
+    /// 处理一次变化，返回它是不是还没写完。同一时间只有一次在进行。
+    private let take: (Change) async -> Bool
     /// 代次在看到变化的当时取：等 Task 轮到时，用户可能已经按了暂停。
-    struct Change { var count: Int, sources: Set<String>, generation: Int }
+    struct Change { var count: Int, sources: Set<String>, generation: Int, relooks = Sampler.relooks }
 
     private var timer: Subscription?, front: Subscription?
     private var baseline = 0
@@ -21,9 +23,11 @@ import Foundation
     private(set) var working: Task<Void, Never>?
     /// 进行中又来的变化，只记最新的那个。
     private var pending: Change?
+    /// 还没写完的那次，下一次检查再看。
+    private var unsettled: Change?
     private var isHeld = false
 
-    init(_ environment: HistoryEnvironment, _ generation: Generation, onTick: @escaping () -> Void, take: @escaping (Change) async -> Void) {
+    init(_ environment: HistoryEnvironment, _ generation: Generation, onTick: @escaping () -> Void, take: @escaping (Change) async -> Bool) {
         self.environment = environment; self.generation = generation; self.onTick = onTick; self.take = take
     }
     var isRunning: Bool { timer != nil }
@@ -43,7 +47,7 @@ import Foundation
             check(now: environment.frontApps.current)
         }
     }
-    func stop() { timer = nil; front = nil; pending = nil; seen = [] }
+    func stop() { timer = nil; front = nil; pending = nil; unsettled = nil; seen = [] }
     /// 等在途的那次做完。
     func finish() async { stop(); await working?.value }
 
@@ -63,16 +67,19 @@ import Foundation
         guard !isHeld else { return }
         let count = environment.feed.changeCount, sources = seen
         seen = Set([app].compactMap(\.self))
-        guard count != baseline else { return }
-        baseline = count
-        let change = Change(count: count, sources: sources, generation: generation.current)
+        let change: Change
+        if count != baseline { change = Change(count: count, sources: sources, generation: generation.current) }
+        else if let last = unsettled, last.count == count { change = Change(count: count, sources: last.sources.union(sources), generation: last.generation, relooks: last.relooks - 1) }
+        else { return }
+        baseline = count; unsettled = nil
         if working == nil { work(change) } else { pending = change }
     }
     private func work(_ change: Change) {
         working = Task { [weak self] in
-            await self?.take(change)
+            let isUnsettled = await self?.take(change)
             guard let self else { return }
             working = nil
+            if isUnsettled == true, change.relooks > 0, isRunning { unsettled = change }
             if let next = pending { pending = nil; work(next) }
         }
     }

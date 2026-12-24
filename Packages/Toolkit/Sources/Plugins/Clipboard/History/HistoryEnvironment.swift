@@ -46,7 +46,12 @@ public struct PasteboardSnapshot: Sendable, Equatable {
         self.text = text; self.rich = rich; self.image = image; self.files = files
     }
 }
-public enum PasteboardRead: Sendable, Equatable { case changed, rejected, content(PasteboardSnapshot) }
+public enum PasteboardRead: Sendable, Equatable {
+    case changed, rejected
+    /// 还没写完：什么都没有，或类型在读的时候变了。写完时计数不会再变，过一会儿要按同一个计数再看。
+    case unsettled
+    case content(PasteboardSnapshot)
+}
 /// 写回的一个条目：类型标识对数据。
 public struct PasteboardWrite: Sendable, Equatable {
     public var data: [String: Data]
@@ -57,7 +62,8 @@ public protocol PasteboardFeed: Sendable {
     /// 便宜，每 0.5 秒在主线程读一次。
     var changeCount: Int { get }
     var access: PasteboardAccess { get }
-    /// 两段式：先把类型与声明的来源交给 `admit`，返回真才读数据。读前或读后计数不是 `count` 返回 `.changed`。
+    /// 两段式：先把类型与声明的来源交给 `admit`，返回真才读数据；读完按那时的类型再交一次，两次都放行才给出内容。
+    /// 读前或读后计数不是 `count` 返回 `.changed`。
     func snapshot(expecting count: Int, admit: @escaping @Sendable (PasteboardHeader) -> Bool) async -> PasteboardRead
     /// 数据已备齐才调用。成功返回写入后的计数。
     func write(_ items: [PasteboardWrite]) async -> Int?

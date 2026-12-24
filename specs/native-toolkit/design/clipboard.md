@@ -50,7 +50,7 @@ sequenceDiagram
 
 五条规则沿用总设计，这里多四条本功能自己的：
 
-1. **没变就什么都不做**。每次检查只读一个整数、比一次时间；计数没变不读类型、不读内容、不碰磁盘（9.3）。
+1. **没变就什么都不做**。每次检查只读一个整数、比一次时间；计数没变不读类型、不读内容、不碰磁盘（9.3）。唯一的例外是读到时还没写完的那一次，至多再看三次（第 5 节「采样与来源」）。
 2. **先看标记再读内容**。要跳过的内容不进本进程的内存。
 3. **一次写入是一个整体**。原件、缩略图、搜索文字、淘汰同在一个事务里；失败全部回滚（HIS-07）。
 4. **代次**。暂停、清除、关闭、删除任一项都让代次加一；写入在提交前核对代次，不一致就回滚。迟到的东西因此写不回来（HIS-08）。
@@ -143,7 +143,7 @@ public protocol PasteboardFeed: Sendable {
     /// 便宜，每 0.5 秒在主线程读一次。
     var changeCount: Int { get }
     var access: PasteboardAccess { get }          // .allowed .asks .denied
-    /// 两段式：先把类型与声明的来源交给 `admit`，返回 true 才读数据。
+    /// 两段式：先把类型与声明的来源交给 `admit`，返回 true 才读数据；读完按那时的类型再交一次，两次都放行才给出内容。
     /// 读前或读后计数不是 `count` 返回 `.changed`。
     func snapshot(expecting count: Int,
                   admit: @Sendable (PasteboardHeader) -> Bool) async -> PasteboardRead
@@ -152,7 +152,7 @@ public protocol PasteboardFeed: Sendable {
     func openPrivacySettings()
 }
 public struct PasteboardHeader: Sendable { var types: Set<String>; var declaredSource: String? }
-public enum PasteboardRead: Sendable { case changed, rejected, content(PasteboardSnapshot) }
+public enum PasteboardRead: Sendable { case changed, rejected, unsettled, content(PasteboardSnapshot) }   // unsettled：还没写完
 public struct PasteboardSnapshot: Sendable {
     var text: String?                    // public.utf8-plain-text
     var rich: [String: Data]             // public.rtf、public.html
@@ -301,6 +301,8 @@ stateDiagram-v2
 | 其余 | 记 |
 
 这就是规格「不凭当前前台应用认定来源、来源有歧义时跳过」的落法：前台应用只用来排除，不用来认定，拿不准是否来自名单里的应用就不记。代价是在普通应用里复制后半秒内切到名单里的应用，这一条会被漏掉。跳过一律不提示。
+
+别的应用可能先清空、再分步写入，而计数只在清空时加一。所以取完数据后按那时的类型重新判定，途中出现任何一种要跳过的标记就放弃；读到时什么都没有、或类型在途中变了，就不记这一次，后面的检查对同一计数再看，至多三次，期间来了新的变化或停止记录就作罢。不为此另设定时器。
 
 同一时间只有一次入库在进行。进行中又来了变化，只记住最新的计数，结束后按那时的内容再做一次，中间的丢掉。画板 ClipFirst 已写明「连续快速复制可能漏记」。
 

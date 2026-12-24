@@ -2,6 +2,7 @@ import AppKit
 @testable import ClipboardHistory
 import Contracts
 import Foundation
+import Synchronization
 import Testing
 import ToolkitTestSupport
 
@@ -75,6 +76,28 @@ import ToolkitTestSupport
         _ = await feed.snapshot(expecting: board.changeCount) { #expect($0.declaredSource == "com.example.vault"); return false }
         put([["public.utf8-plain-text": Data("x".utf8), "org.nspasteboard.ConcealedType": Data(), "org.nspasteboard.source": Data("com.example.vault".utf8)]])
         _ = await feed.snapshot(expecting: board.changeCount) { #expect($0.declaredSource == nil && $0.types.contains("org.nspasteboard.ConcealedType")); return false }
+    }
+    /// 清空让计数加一，随后写上的不再加：判定时看到的类型可能已经过时。
+    @Test func 判定之后才写上标记_取到的也不交出去() async {
+        nonisolated(unsafe) let board = board
+        @Sendable func write(_ item: [String: String]) {
+            let new = NSPasteboardItem()
+            for (type, value) in item { new.setString(value, forType: .init(type)) }
+            board.writeObjects([new])
+        }
+        for (first, late) in [([:], ["public.utf8-plain-text": "密码", "org.nspasteboard.ConcealedType": ""]), (["public.utf8-plain-text": "密码"], ["org.nspasteboard.TransientType": ""])] {
+            let count = board.clearContents()
+            if !first.isEmpty { write(first) }
+            let isLate = Mutex(true)
+            let read = await feed.snapshot(expecting: count) { header in
+                let isAdmitted = Screening.judge(header, seen: ["a"], excluded: []) == .record
+                if isLate.withLock({ defer { $0 = false }; return $0 }) { write(late) }
+                return isAdmitted
+            }
+            if case .content(let snapshot) = read { Issue.record("交出了 \(snapshot)") }
+            #expect(board.changeCount == count)
+            #expect(await feed.snapshot(expecting: count) { Screening.judge($0, seen: ["a"], excluded: []) == .record } == .rejected)
+        }
     }
     @Test func 多个文件按次序_中文路径也对() async {
         let files = [URL(filePath: "/tmp/验收 清单.pdf"), URL(filePath: "/tmp/备件.numbers")]
