@@ -142,6 +142,7 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
     @Test func 没显示过的窗口也换_自己设了外观的和正显示着的不碰() {
         let hidden = Stage(NSHostingView(rootView: Fill()), isDeferred: true), own = Stage(NSHostingView(rootView: Fill()), isDeferred: true), shown = Stage(isDeferred: true), panel = Stage(isDeferred: true)
         own.appearance = NSAppearance(named: .aqua); shown.isShown = true
+        defer { shown.isShown = false }                                    // 不收回，别的套件会以为它还开着
         for window in [hidden, own, shown, panel] { window.contentView?.layoutSubtreeIfNeeded() }
         let before = [hidden, own, shown].map(\.changes)
         var system = AppearanceSystem(); system.windows = { [hidden, own, shown, panel] }
@@ -178,6 +179,7 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
 
     @Test func 辅助功能开关变了_当前样子跟着变_窗口重画() {
         let center = make(), label = Repainted(), window = Stage(label); desk.windows = [window]; window.isShown = true
+        defer { window.isShown = false }
         restoring {
             center.choose(warm, from: anywhere); center.start()
             #expect(!LookState.current.increasesContrast && !LookState.current.reducesTransparency)
