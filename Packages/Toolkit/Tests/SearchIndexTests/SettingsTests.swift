@@ -116,7 +116,7 @@ import ToolkitTestSupport
         try context.preferences.save(bench.settings)
         bench.bench.capabilities.register(.fileIndex) { _ in index }
         _ = try bench.bench.runtime.activate("search.files")
-        for (display, count) in [(RootStatus.Display.current, 0), (.offline, 0), (.missing, 1), (.denied, 2)] {
+        for (display, count) in [(RootStatus.Display.current, 0), (.offline, 1), (.missing, 2), (.denied, 3)] {
             index.roots = [RootStatus(id: id, title: "work", path: "/资料/work", display: display)]
             model.start(); await done(); model.stop()
             #expect(center.started.count == count && center.started.allSatisfy { $0.action == "search.files.sync" })

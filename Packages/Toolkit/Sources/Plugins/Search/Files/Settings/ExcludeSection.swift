@@ -1,4 +1,3 @@
-import AppKit
 import Contracts
 import Look
 import SearchCommon
@@ -12,7 +11,7 @@ public struct ExcludeSection: View {
 
     public var body: some View {
         CardGroup("不查找") {
-            Flow(spacing: 8) { ForEach(model.excludes, id: \.self) { rule in RuleTag(title: rule.title) { model.excludes.removeAll { $0 == rule } } } }
+            Flow(spacing: 8) { ForEach(model.excludes, id: \.self) { rule in ConditionTag(rule.title) { model.excludes.removeAll { $0 == rule } } } }
                 .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
         } accessory: {
@@ -21,24 +20,6 @@ public struct ExcludeSection: View {
         }
         .onAppear { model.start() }
         .onDisappear { model.stop() }
-    }
-}
-
-private struct RuleTag: View {
-    /// 与键帽同一个底色；`Look` 没有公开它。
-    private static let fill = Color(nsColor: NSColor(name: nil) {
-        $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0x39 / 255, green: 0x39 / 255, blue: 0x3C / 255, alpha: 1) : NSColor(srgbRed: 0xEC / 255, green: 0xEC / 255, blue: 0xEA / 255, alpha: 1)
-    })
-    let title: String, remove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-            Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9)).foregroundStyle(.secondary).frame(width: 15, height: 15).contentShape(.rect) }
-                .buttonStyle(.plain).help("去掉「\(title)」").accessibilityLabel("去掉「\(title)」")
-        }
-        .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 6)).frame(height: 26)
-        .background(Self.fill, in: .rect(cornerRadius: 7))
     }
 }
 

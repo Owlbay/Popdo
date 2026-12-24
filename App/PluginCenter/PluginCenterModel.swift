@@ -324,7 +324,7 @@ extension ComponentManifest {
         guard let component = catalog.component(id), !busy.contains(id) else { return }
         let failed = "没有清除「\(component.title)」的数据"
         // 开着、又自己写了清除动作的：怎么问、留下什么由它定（E5）。动作用不了时走下面宿主的，与占用空间组同一个判断。
-        if runtime.admission(of: id) == nil, let clear = component.data.first(where: { $0.kind == .content })?.clear,
+        if runtime.admission(of: id) == nil, let clear = (component.data.first { $0.kind == .content } ?? component.data.first { $0.kind == .cache })?.clear,
            catalog.owner(of: clear) == id, catalog.action(clear)?.entries.contains(.settings) == true { return await start(clear, failed: failed) }
         let bytes = await data.usage(of: id).filter { $0.key != .recovery }.values.reduce(0, +), isShared = component.isShared
         guard await ask(PluginCenterDialogs.erase(component, bytes: bytes, isOn: !isShared && runtime.isOn(id))) == .alertFirstButtonReturn else { return }

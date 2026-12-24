@@ -1,0 +1,432 @@
+import ActivityLedger
+import AppKit
+import CommandRouting
+import Contracts
+import Hotkeys
+import Look
+@testable import MacToolkit
+import PluginRuntime
+@testable import SearchApps
+import SearchCommon
+import SearchFiles
+@testable import SearchIndex
+import SwiftUI
+import Synchronization
+import Testing
+import WorkBudget
+
+// 搜索插件照正式登记接进应用：真的路由、运行时、数据目录、应用读取与目录索引，只在自己的临时目录里。
+// 系统搜索、打开应用、剪贴板、访达与提示窗换成记账的替身。
+
+/// 只看得见 `root` 里面的应用，系统固定的三个一律是空的；记下列过哪些目录。
+private final class OwnFolders: AppFolders {
+    private let root: String, disk = SystemAppFolders(), asked = Mutex<[String]>([])
+    init(_ root: String) { self.root = root }
+    var listed: Int { asked.withLock { $0.count } }
+    func list(_ path: String) -> [FoundApp] { asked.withLock { $0.append(path) }; return path.hasPrefix(root) ? disk.list(path) : [] }
+    func read(_ path: String) -> AppInfo? { path.hasPrefix(root) ? disk.read(path) : nil }
+    func real(_ path: String) -> String { path.hasPrefix(root) ? disk.real(path) : path }
+    func title(of folder: String) -> String { (folder as NSString).lastPathComponent }
+}
+private final class Held: Spotlight {
+    private struct State { var probes = 0, asked = 0, ended = 0, holds = false, isOff = false, held: [AsyncThrowingStream<[SpotlightFile], any Error>.Continuation] = [] }
+    private let state = Mutex(State())
+    var probes: Int { state.withLock { $0.probes } }
+    var asked: Int { state.withLock { $0.asked } }
+    var ended: Int { state.withLock { $0.ended } }
+    func hold() { state.withLock { $0.holds = true } }
+    func turnOff() { state.withLock { $0.isOff = true } }
+    func isIndexed(_ folder: String) -> Bool { state.withLock { $0.probes += 1; return !$0.isOff } }
+    func find(_ search: SpotlightSearch) -> AsyncThrowingStream<[SpotlightFile], any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.ended += 1 } }
+            if !state.withLock({ $0.asked += 1; $0.held.append(continuation); return $0.holds }) { continuation.finish() }
+        }
+    }
+    func release(_ index: Int, _ paths: [String] = []) {
+        let one = state.withLock { $0.held[index] }
+        one.yield(paths.map { SpotlightFile(path: $0, kind: .file) }); one.finish()
+    }
+}
+@MainActor private final class Launches: Workspace {
+    var opened: [String] = []
+    func running(_ bundleID: String) -> [String] { [] }
+    func open(_ app: URL, newInstance: Bool) async throws(ActionError) { opened.append(app.path) }
+}
+@MainActor private final class Board: Clipboard {
+    var written: [String] = []
+    func write(_ content: Content) async throws(ActionError) { if case .text(let text) = content { written.append(text) } }
+    func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
+}
+@MainActor private final class Finder: FileAccess {
+    var opened: [String] = [], revealed: [String] = []
+    func pick(_ request: FilePick) async throws(ActionError) -> FileRef { throw .cancelled }
+    func save(suggestedName: String, type: String, onChosen: @escaping @MainActor () -> Void, write: @escaping @Sendable (URL) async throws -> Void) async throws(ActionError) -> FileRef { throw .cancelled }
+    func open(_ file: URL) async throws(ActionError) { opened.append(file.path) }
+    func reveal(_ files: [URL]) { revealed += files.map(\.path) }
+    func preview(_ file: URL) {}
+}
+/// 这台电脑此刻不忙，免得真的内存紧张、发热时测试跟着等。
+@MainActor private final class Calm: PressureSource {
+    let tight: Set<Pressure> = []
+    func observe(_ body: @escaping @MainActor () -> Void) -> Contracts.Subscription { Contracts.Subscription() }
+    nonisolated func freeSpace(at folder: URL, purgeable: Bool) -> Int64? { .max }
+    nonisolated func volume(of folder: URL) -> String? { "一块盘" }
+}
+/// 不向系统占任何键。
+@MainActor private final class NoKeys: HotkeyRegistrar {
+    let reserved: Set<KeyCombo> = []
+    func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) {}
+    func unregister(_ combo: KeyCombo) {}
+}
+
+@MainActor private final class SearchApp {
+    let folder = temporaryFolder(), root: String, shell = RecordingShell(), desk = FakeDesk()
+    let folders: OwnFolders, spotlight = Held(), launches = Launches(), board = Board(), finder = Finder()
+    var alerts: [(title: String, text: String)] = [], answer = NSApplication.ModalResponse.cancel
+    private(set) var app: Composition!
+    private var following: Contracts.Subscription?
+
+    init(roots: [String] = []) throws {
+        root = SystemVolumes().locate(folder.path).map { $0.volume.path(of: $0.relative) }!
+        folders = OwnFolders(root)
+        desk.windows = { [] }; desk.isActive = false
+        app = try launch(roots: roots)
+    }
+    isolated deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private func launch(roots: [String]) throws -> Composition {
+        let doubles = Registration(services: { [folders, spotlight, launches, board, finder] app in
+            let center = WorkCenter(pressure: Calm())
+            app.capabilities.register(.workload) { center.service(for: $0) }
+            app.capabilities.register(.appFolders) { _ in folders }
+            app.capabilities.register(.spotlight) { _ in spotlight }
+            app.capabilities.register(.appWorkspace) { _ in launches }
+            app.capabilities.register(.clipboard) { _ in board }
+            app.capabilities.register(.files) { _ in finder }
+        })
+        // 与正式的同一份登记，替身排在最后盖掉。
+        let own = Composition.registrations.filter { $0.plugin == "search" }, registrations = [Registration.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts] + own + [doubles]
+        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
+                              permissions: NoPermissions(), focus: desk.focus, registrar: NoKeys(), registrations: registrations,
+                              plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        app.dialogs.present = { [unowned self] alert, _ in alerts.append((alert.messageText, alert.informativeText)); return answer }
+        try app.vault.preferences("search.apps", version: 1).save(AppsSettings(folders: [root + "/应用"]))
+        for name in roots {
+            try FileManager.default.createDirectory(atPath: root + "/" + name, withIntermediateDirectories: true)
+            let (volume, relative) = SystemVolumes().locate(root + "/" + name)!
+            try FilesSettings.edit(app.vault.preferences("search.files", version: 1)) { $0.roots.append(RootRecord(title: name, path: root + "/" + name, volume: volume.key, relative: relative)) }
+        }
+        return app
+    }
+
+    @discardableResult func file(_ path: String) throws -> String {
+        let url = URL(filePath: root + "/" + path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("内容".utf8).write(to: url)
+        return url.path
+    }
+    @discardableResult func bundle(_ name: String) throws -> String {
+        let info = URL(filePath: root + "/应用/\(name).app/Contents/Info.plist")
+        try FileManager.default.createDirectory(at: info.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "test.\(name)", "CFBundlePackageType": "APPL"], format: .binary, options: 0).write(to: info)
+        return root + "/应用/\(name).app"
+    }
+    var settings: FilesSettings { .load(app.vault.preferences("search.files", version: 1)) }
+    var index: DirectoryIndex? { (app.runtime.liveInstance(of: "search.files") as? FilesComponent)?.fileIndex as? DirectoryIndex }
+    var library: String { folder.appending(path: "Data/search.files/cache/index.sqlite").path }
+    /// 库文件的编号：删掉重建就换了一个，`nil` 是没有。
+    var libraryID: Int? { try? FileManager.default.attributesOfItem(atPath: library)[.systemFileNumber] as? Int }
+    var held: [String] { ["search.apps", "search.files"].flatMap { app.ledger.entries(of: $0).map(\.label) } }
+    func scanned(_ count: Int = 1) async -> Bool { await soon { index?.isIdle == true && index?.roots.count == count && index?.roots.allSatisfy { $0.display == .current } == true } }
+
+    /// 正式的面板，造出来但不显示。
+    func panel() -> SearchPanel {
+        let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: app.dialogs.show)
+        panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field)
+        panel.model.open()
+        following = app.center.changes.observe { [weak panel] in panel?.model.refresh() }   // 显示出来时由 `present()` 订阅
+        return panel
+    }
+}
+@MainActor private func soon(_ condition: @MainActor () -> Bool) async -> Bool {
+    let end = ContinuousClock.now + .seconds(15)
+    while !condition() { if ContinuousClock.now > end { return false }; try? await Task.sleep(for: .milliseconds(5)) }
+    return true
+}
+@MainActor private func type(_ text: String, in panel: SearchPanel) async -> Bool {
+    panel.model.type(text)
+    return await soon { !panel.model.isLoading }
+}
+extension SearchModel { fileprivate func titles(_ source: String) -> [String] { rows.filter { $0.id.source == source }.map(\.item.title) } }
+
+@MainActor @Suite(.serialized, .timeLimit(.minutes(2))) final class 搜索接进应用 {
+
+    // MARK: 面板（第 1、2 项）
+
+    @Test func 三类混排_先级别再命令应用文件_空输入只有命令() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let same = try bench.bundle("设置"), helper = try bench.bundle("设置助手"), old = try bench.bundle("旧设置")
+        let file = try bench.file("工作/设置.txt"), draft = try bench.file("工作/设置草稿.txt"), last = try bench.file("工作/旧设置.txt")
+        #expect(model.placeholder == "应用、文件、命令")
+        // 空输入：不列目录、不问系统、不建实例。
+        #expect(await type("  ", in: panel) && !model.rows.isEmpty && model.rows.allSatisfy { $0.id.source == "commands" })
+        #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.app.runtime.liveInstance(of: "search.apps") == nil && bench.app.runtime.liveInstance(of: "search.files") == nil)
+        bench.app.launch(); #expect(await bench.scanned())
+        #expect(await type("设置", in: panel))
+        let ids = model.rows.map(\.id.item)
+        #expect(ids.first == "host.settings" && Array(ids.dropFirst().prefix(4)) == [same, file, helper, draft], "\(ids)")
+        // 只是包含的在后面，同样先命令。
+        let rest = Array(ids.dropFirst(5))
+        #expect(rest.contains("host.welcome") && rest.suffix(2) == [old, last], "\(rest)")
+        #expect(model.selection == model.rows.first?.id)
+    }
+    @Test func 边查边出_旧词的结果晚到也不进来_选中的不被抢() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let old = try bench.file("工作/报价单.txt"), new = try bench.file("工作/合同书.txt"), note = try bench.file("工作/合同.txt")
+        bench.app.launch(); #expect(await bench.scanned())
+        bench.spotlight.hold()
+        model.type("报价"); #expect(await soon { model.rows.map(\.id.item) == [old] && bench.spotlight.asked == 1 })
+        #expect(await soon { model.status == "正在查文件" })   // 索引的先到，系统搜索还没答完
+        model.type("合同"); #expect(await soon { model.rows.map(\.id.item) == [note, new] && bench.spotlight.asked == 2 })
+        #expect(await soon { bench.spotlight.ended == 1 })
+        model.move(1); let chosen = model.selection
+        bench.spotlight.release(0, [old]); bench.spotlight.release(1, [note])
+        #expect(await soon { !model.isLoading } && model.rows.map(\.id.item) == [note, new] && model.selection == chosen)
+        model.type("合同书"); #expect(await soon { bench.spotlight.asked == 3 })
+        model.close()   // 收起：在查的停下，什么都不留
+        #expect(await soon { bench.spotlight.ended == 3 } && model.rows.isEmpty)
+    }
+    @Test func 目录提成标签_只剩那个目录里的文件_应用不掺进来_去掉又回来() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let inside = try bench.file("工作/合同/报价.txt"), outside = try bench.file("工作/发票/报价.txt"), app = try bench.bundle("报价助手")
+        bench.app.launch(); #expect(await bench.scanned())
+        #expect(await type("合同/报价", in: panel) && model.tokens.map(\.title) == ["合同"] && model.query == "报价" && panel.field.stringValue == "报价")
+        #expect(model.rows.map(\.id.item) == [inside] && bench.folders.listed == 0)
+        #expect(await type("报价 ext:txt ", in: panel) && model.tokens.count == 2 && model.rows.map(\.id.item) == [inside])
+        for token in model.tokens { model.remove(token) }
+        #expect(await soon { !model.isLoading } && Set(model.rows.map(\.id.item)) == [inside, outside, app] && model.tokens.isEmpty)
+    }
+    @Test func 执行时已经没了_应用撤下_文件变灰_各说一次() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let app = try bench.bundle("报价助手"), file = try bench.file("工作/报价.txt"), kept = try bench.file("工作/报价二.txt")
+        bench.app.launch(); #expect(await bench.scanned())
+        #expect(await type("报价", in: panel) && model.rows.map(\.id.item) == [file, app, kept], "\(model.rows.map(\.id.item))")
+        try FileManager.default.removeItem(atPath: app); try FileManager.default.removeItem(atPath: file)
+        // 另有一份同名的，也不许顶上去。
+        try bench.file("工作/别处/报价.txt")
+        model.select(.init(source: "files", item: file)); panel.run(try #require(model.pending))
+        #expect(await soon { bench.alerts.count == 1 && model.selected?.unavailable != nil })
+        #expect(model.pending == nil && model.rows.contains { $0.id.item == file } && bench.finder.opened.isEmpty)
+        model.select(.init(source: "apps", item: app)); panel.run(try #require(model.pending))
+        #expect(await soon { bench.alerts.count == 2 && model.selected?.unavailable == "已失效，请重新选择" })
+        model.select(.init(source: "files", item: kept))
+        #expect(!model.rows.contains { $0.id.item == app } && bench.launches.opened.isEmpty)
+        #expect(bench.alerts.map(\.title) == ["没有打开", "没有打开"] && bench.alerts[1].text == "应用不在原处了。")
+    }
+    @Test func 动作照画板分组_面板的键与登记的固定按键一致() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let app = try bench.bundle("报价助手"), file = try bench.file("工作/报价.txt"), folder = (try bench.file("工作/报价夹/别的.txt") as NSString).deletingLastPathComponent
+        bench.app.launch(); #expect(await bench.scanned())
+        #expect(await type("报价", in: panel))
+        func actions(_ id: String) throws -> [SearchResult.Action] { try #require(model.rows.first { $0.id.item == id }).item.actions }
+        #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "复制路径", "设置别名…"] && actions(app).map(\.startsGroup) == [false, false, false, true])
+        #expect(try actions(file).map(\.title) == ["打开", "预览", "在访达中显示", "复制路径"] && actions(folder).map(\.title) == ["打开", "预览", "在访达中显示", "复制路径", "只在这里搜索"])
+        #expect(try actions(file).allSatisfy { !$0.startsGroup } && actions(folder).allSatisfy { !$0.startsGroup })
+        // 每个带键的动作都登记过同名同键，反过来登记的每个键面板都认。
+        let fixed = HostComponent.manifest.actions.filter { $0.scope == .searchPanel }
+        var keys: [String: KeyCombo] = [:]
+        for action in fixed { keys["\(action.title) \(action.suggestedKey!.displayText)"] = action.suggestedKey }
+        for action in try actions(app) + actions(file) + actions(folder) { if let key = action.key { #expect(keys["\(action.title) \(key.displayText)"] == key, "\(action.title)") } }
+        for title in ["在访达中显示", "复制路径"] {
+            let key = try #require(fixed.first { $0.title == title }?.suggestedKey)
+            for id in [app, file, folder] { model.select(.init(source: id == app ? "apps" : "files", item: id)); #expect(model.action(for: key)?.title == title) }
+        }
+        // 真的按下去。
+        for id in [app, file] {
+            model.select(.init(source: id == app ? "apps" : "files", item: id))
+            #expect(panel.performKeyEquivalent(with: key(36, "\r", .command)) && panel.performKeyEquivalent(with: key(8, "c", [.option, .command])))
+        }
+        #expect(await soon { bench.finder.revealed.count == 2 && bench.board.written.count == 2 } && Set(bench.finder.revealed) == [app, file] && Set(bench.board.written) == [app, file])
+        #expect(panel.performKeyEquivalent(with: key(16, "y", .command)) && model.quickLook?.path == file && model.back())
+    }
+    private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+    }
+
+    // MARK: 后台与开关（第 3 项）
+
+    @Test func 启动后只给有目录的接着监听_没有查询就不读不问() async throws {
+        let none = try SearchApp(); none.app.launch()
+        #expect(none.app.runtime.liveInstance(of: "search.files") == nil && none.app.runtime.liveInstance(of: "search.apps") == nil)
+        let bench = try SearchApp(roots: ["工作"]); try bench.file("工作/甲方.txt")
+        bench.app.launch(); #expect(await bench.scanned() && bench.index?.roots.first?.isWatched == true)
+        try bench.file("工作/新来的.txt"); #expect(await soon { bench.index?.roots.first?.count == 2 })
+        #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.app.runtime.liveInstance(of: "search.apps") == nil)
+    }
+    @Test(arguments: [true, false], [true, false]) func 任意开关组合_面板_菜单_设置_快捷键页都对(apps: Bool, files: Bool) async throws {
+        let bench = try SearchApp(roots: ["工作"]); try bench.bundle("报价助手"); try bench.file("工作/报价.txt")
+        let app = bench.app!; app.launch(); #expect(await bench.scanned())
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        let panel = bench.panel(), model = panel.model
+        #expect(await type("报价", in: panel))
+        // 面板开着时关掉。
+        if !apps { await app.pluginCenter.setComponent("search.apps", on: false) }
+        if !files { await app.pluginCenter.setComponent("search.files", on: false) }
+        let sources = (apps ? ["apps"] : []) + (files ? ["files"] : []), titles = (apps ? ["应用"] : []) + (files ? ["文件"] : []) + ["命令"]
+        #expect(model.sources.map(\.id) == ["commands"] + sources && model.placeholder == titles.joined(separator: "、") && panel.field.placeholderString == model.placeholder)
+        // 选中的那行留在原处变灰，别的跟着撤掉。
+        model.clear(); #expect(await type("报价", in: panel))
+        #expect(model.titles("apps") == (apps ? ["报价助手"] : []) && model.titles("files") == (files ? ["报价.txt"] : []))
+        for (text, id, isOn) in [("刷新应用列表", "search.apps.refresh", apps), ("管理应用别名", "search.apps.aliases", apps), ("添加搜索目录", "search.files.addFolder", files), ("暂停目录索引", "search.files.pauseIndex", files)] {
+            #expect(await type(text, in: panel) && model.rows.contains { $0.id == .init(source: "commands", item: id) } == isOn, "\(text)")
+        }
+        // 菜单里只有「搜索」，不随它们变。
+        let menu = NSMenu(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault)
+        content.menuNeedsUpdate(menu)
+        #expect(menu.items.filter { $0.title == "搜索" }.count == 1 && !menu.items.contains { $0.title.contains("应用") || $0.title.contains("目录") })
+        // 设置里两行都在，开关对得上；快捷键页没有它们的行，面板的固定按键照列。
+        let row = try #require(app.pluginCenter.plugins.first { $0.id == "search" })
+        #expect(row.components.map(\.title) == ["应用", "文件"] && row.components.map(\.isOn) == [apps, files] && row.isOn == (apps || files))
+        #expect(!app.shortcuts.groups.flatMap(\.rows).contains { $0.id.rawValue.hasPrefix("search.") } && app.shortcuts.fixed.flatMap(\.rows).contains { $0.title == "更多动作" })
+        // 关掉的放干净，索引与目录清单留着。
+        for (id, isOn) in [("search.apps", apps), ("search.files", files)] as [(ComponentID, Bool)] where !isOn {
+            #expect(app.runtime.liveInstance(of: id) == nil && app.ledger.entries(of: id).isEmpty)
+        }
+        #expect(bench.libraryID != nil && bench.settings.roots.count == 1 && bench.spotlight.ended == bench.spotlight.asked)
+        // 再开回来，不用重新添加。
+        await app.pluginCenter.open(["search.apps", "search.files"]); #expect(await bench.scanned())
+        model.clear(); #expect(await type("报价", in: panel) && model.titles("apps") == ["报价助手"] && model.titles("files") == ["报价.txt"])
+    }
+
+    // MARK: 清除目录索引（第 4 项）
+
+    @Test func 开着时走组件自己的确认框_取消不动_清完照清单重扫_开关与目录都在() async throws {
+        let bench = try SearchApp(roots: ["工作"]); try bench.file("工作/报价.txt")
+        let app = bench.app!; app.launch(); #expect(await bench.scanned())
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let old = try #require(bench.libraryID)
+        bench.answer = .cancel; await app.pluginCenter.eraseData("search.files")
+        #expect(bench.alerts.map(\.title) == ["清除目录索引？"] && bench.alerts[0].text.hasSuffix("下次搜索要重新扫描 1 个目录，文件不受影响。") && bench.libraryID == old)
+        bench.answer = .init(rawValue: 2); bench.alerts = []; await app.pluginCenter.eraseData("search.files")   // 第二个按钮「清除」
+        #expect(await bench.scanned() && bench.alerts.count == 1 && bench.libraryID != nil && bench.libraryID != old)
+        #expect(app.runtime.isOn("search.files") && bench.settings.roots.count == 1)
+    }
+    @Test func 开着时索引删不掉_提示没有清除_旧的还在() async throws {
+        let bench = try SearchApp(roots: ["工作"]); try bench.file("工作/报价.txt")
+        let app = bench.app!; app.launch(); #expect(await bench.scanned())
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let old = try #require(bench.libraryID), library = bench.library
+        // 不能靠把目录改成只读：每次取目录都会把权限收回 0700。
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: library)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: library) }
+        bench.answer = .init(rawValue: 2); await app.pluginCenter.eraseData("search.files")
+        #expect(bench.alerts.map(\.title) == ["清除目录索引？", "没有清除「文件」的数据"] && bench.alerts.last?.text == "目录索引删不掉。" && bench.libraryID == old, "\(bench.alerts)")
+    }
+    /// 关着时宿主有两条：功能页右键的「清除数据…」先问，占用空间组的「清除」不问。
+    @Test(arguments: [true, false]) func 关着时走宿主的流程_整个目录删掉_目录清单还在_再开重扫(asks: Bool) async throws {
+        let bench = try SearchApp(roots: ["工作"]); try bench.file("工作/报价.txt")
+        let app = bench.app!; app.launch(); #expect(await bench.scanned())
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        await app.pluginCenter.setComponent("search.files", on: false); #expect(bench.libraryID != nil)
+        bench.answer = .alertFirstButtonReturn
+        if asks { await app.pluginCenter.eraseData("search.files") } else { await app.pluginCenter.clearCache("search.files") }
+        #expect(bench.alerts.map(\.title) == (asks ? ["清除「文件」的数据？"] : []) && bench.alerts.allSatisfy { $0.text.hasPrefix("目录索引（只有文件名与位置，没有正文），共 ") }, "\(bench.alerts)")
+        #expect(bench.libraryID == nil && !app.runtime.isOn("search.files") && bench.settings.roots.count == 1)
+        await app.pluginCenter.open(["search.files"])
+        #expect(await bench.scanned() && bench.index?.roots.first?.count == 1)
+    }
+
+    @Test func 占用空间组_开着由组件自己问_关着不问直接清_开关都不动() async throws {
+        let bench = try SearchApp(roots: ["工作"]); try bench.file("工作/报价.txt")
+        let app = bench.app!; app.launch(); #expect(await bench.scanned())
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let page = StorageModel(features: app.pluginCenter, center: app.center); page.start(); defer { page.stop() }
+        func row() -> StorageRow? { page.rows.first { $0.id.component == "search.files" } }
+        #expect(await soon { row() != nil })
+        let old = try #require(bench.libraryID), open = try #require(row())
+        #expect(open.title == "目录索引" && open.label == "清除…")
+        bench.answer = .init(rawValue: 2); await page.press(open)
+        #expect(await bench.scanned() && bench.alerts.map(\.title) == ["清除目录索引？"] && bench.libraryID != nil && bench.libraryID != old && app.runtime.isOn("search.files"))
+        await app.pluginCenter.setComponent("search.files", on: false); bench.alerts = []
+        #expect(await soon { row()?.label == "清除" })
+        await page.press(try #require(row()))
+        #expect(bench.alerts.isEmpty && bench.libraryID == nil && !app.runtime.isOn("search.files") && bench.settings.roots.count == 1)
+    }
+
+    // MARK: 设置（第 5 项）
+
+    @Test func 面板里的四个入口都到对的那一处() async throws {
+        let bench = try SearchApp(), app = bench.app!, panel = bench.panel(), model = panel.model, bundle = try bench.bundle("报价助手")
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        bench.spotlight.turnOff()
+        func landing() -> SettingsLanding? { let place = app.pluginCenter.landing; app.pluginCenter.landing = nil; return place }
+        func run(_ action: SearchResult.Action) async { let count = bench.shell.calls.count; panel.run(action); #expect(await soon { bench.shell.calls.count == count + 1 }) }
+        #expect(await type("报价", in: panel))
+        await run(try #require(model.rows.first { $0.id.item == bundle }?.item.actions.first { $0.title == "设置别名…" }))
+        #expect(landing() == SettingsLanding(page: "search", anchor: "apps", argument: "aliases:\(bundle)"))
+        // 没有系统索引、也没添加目录：提示条上的「添加目录…」。
+        model.clear(); #expect(await type("没有这个", in: panel))
+        func buttons() -> [SearchResult.Action] { model.strips.compactMap { if case .action(let action)? = $0.button { action } else { nil } } }
+        #expect(model.strips.map(\.text) == ["系统搜索没开，添加目录后可按文件名查找"])
+        await run(try #require(buttons().first { $0.title == "添加目录…" }))
+        #expect(landing() == SettingsLanding(page: "search", anchor: "folders", argument: "add"))
+        // 目录不见了：「搜索范围…」。
+        try FilesSettings.edit(app.vault.preferences("search.files", version: 1)) { $0.roots = [RootRecord(title: "归档", path: bench.root + "/归档", volume: SystemVolumes().locate(bench.root)!.volume.key, relative: "没有这个目录/归档")] }
+        _ = try await app.center.start(Invocation(action: "search.files.sync", source: .settings)).value.get()
+        #expect(await soon { bench.index?.roots.first?.display == .missing })
+        model.clear(); #expect(await type("没有这个", in: panel) && model.strips.contains { $0.text == "归档不见了" })
+        await run(try #require(buttons().first { $0.title == "搜索范围…" }))
+        #expect(landing() == SettingsLanding(page: "search", anchor: "folders"))
+        // 关着的组件：提示窗上的「去开启」。
+        await app.pluginCenter.setComponent("search.files", on: false)
+        bench.answer = .init(rawValue: 2); bench.alerts = []
+        app.center.onFailure("search.files.addFolder", .disabled("search.files"))
+        #expect(await soon { bench.shell.calls.count == 4 } && bench.alerts.map(\.text) == ["「文件」未开启。"])
+        #expect(landing() == SettingsLanding(page: "search", component: "search.files") && Set(bench.shell.calls) == ["settings:search"])
+    }
+    @Test func 设置页各区的次序_跳过来滚到那一组() async throws {
+        let bench = try SearchApp(roots: ["工作"]), app = bench.app!
+        let slots = app.registered.filter { $0.plugin == "search" }.flatMap(\.settings).map { section in
+            switch section.slot { case .below: "\(section.component) 下方"; case .page(let order): "\(section.component) 页尾 \(order)"; default: "别处" }
+        }
+        #expect(slots == ["search.apps 下方", "search.files 下方", "search.files 页尾 20", "search.files 页尾 10"])
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        let view = NSHostingView(rootView: FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "search").frame(width: 636, height: 250).shortcutControls(app.shortcuts))
+        view.frame = CGRect(x: 0, y: 0, width: 636, height: 250)
+        let window = UnseenWindow(view, size: view.frame.size); defer { window.contentView = nil }
+        func scroll(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(scroll).first }
+        view.layoutSubtreeIfNeeded()
+        let clip = try #require(scroll(view)).contentView
+        try await Task.sleep(for: .milliseconds(100)); #expect(clip.bounds.minY == 0)
+        app.pluginCenter.landing = SettingsLanding(page: "search", anchor: "folders")
+        #expect(await soon { view.layoutSubtreeIfNeeded(); return clip.bounds.minY > 60 }, "\(clip.bounds)")
+        app.pluginCenter.landing = SettingsLanding(page: "search", anchor: "apps")
+        #expect(await soon { view.layoutSubtreeIfNeeded(); return clip.bounds.minY < 40 }, "\(clip.bounds)")
+        #expect(app.runtime.liveInstance(of: "search.files") == nil && bench.folders.listed == 0)   // 只看设置不建实例，也不扫
+    }
+}
+
+/// 真的面板：键盘、焦点与收起后的去处，只有真窗口才说得准。
+@MainActor @Suite(.serialized, .ownsScreen) final class 搜索面板的真窗口 {
+    @Test func 打开就能打字_回车打开选中的应用_收起后前台没换过() async throws {
+        let bench = try SearchApp(), panel = bench.panel(), app = try bench.bundle("报价助手")
+        panel.model.close(); panel.present(); defer { panel.dismiss() }
+        #expect(await soon { panel.isKeyWindow } && panel.field.currentEditor() != nil && !isInFront)
+        for (code, letter) in [(11, "b"), (17, "t"), (4, "h")] as [(UInt16, String)] { press(code, letter, in: panel) }   // 报价助手的首字母里没有它，先看没有结果
+        #expect(await soon { panel.model.query == "bth" && !panel.model.isLoading })
+        press(51, "\u{7F}", in: panel); press(51, "\u{7F}", in: panel); press(38, "j", in: panel); #expect(await soon { panel.model.selected?.item.id == app })
+        press(125, "\u{F701}", in: panel); press(126, "\u{F700}", in: panel)
+        press(36, "\r", in: panel)
+        #expect(await soon { bench.launches.opened == [app] && !panel.isVisible } && !isInFront)
+    }
+    @Test func Esc一层一层退_动作层先收() async throws {
+        let bench = try SearchApp(), panel = bench.panel(); try bench.bundle("报价助手")
+        panel.model.close(); panel.present(); defer { panel.dismiss() }
+        #expect(await soon { panel.isKeyWindow }); panel.field.stringValue = "报价"; panel.model.type("报价")
+        #expect(await soon { panel.model.selected?.id.source == "apps" })
+        press(40, "k", .command, in: panel); #expect(panel.model.isActionsOpen)
+        press(53, "\u{1B}", in: panel); #expect(!panel.model.isActionsOpen && panel.isVisible)
+        press(53, "\u{1B}", in: panel); #expect(await soon { !panel.isVisible })
+    }
+}

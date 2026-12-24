@@ -117,10 +117,14 @@ import SearchCommon
         failure = nil
         settle()
     }
-    public func clear() async {
+    public func clear() async throws(ActionError) {
         wantsErase = true; failure = nil
         settle()
         await settling?.value
+        guard wantsErase else { return }
+        // 已经说了没清成，之后点「重试」就不能再悄悄清掉。
+        wantsErase = false
+        throw isClosed || !owner.isActive ? .cancelled : .failed(.file, "目录索引删不掉")
     }
 
     /// 同时只有一次在做；做的时候又有变化，做完再来一遍。

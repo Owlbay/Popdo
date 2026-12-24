@@ -85,8 +85,8 @@ public struct IndexAnswer: Sendable {
     func isCurrent(_ hit: FileHit) -> Bool
     func refresh(_ root: UUID)
     func rebuild(_ root: UUID)
-    /// 整份索引删掉，随即照目录清单从头扫描；暂停着的等继续之后。返回时旧的已经删了。
-    func clear() async
+    /// 整份索引删掉，随即照目录清单从头扫描；暂停着的等继续之后。返回时旧的已经删了；删不掉就抛出，旧的留着。
+    func clear() async throws(ActionError)
     /// 搜索面板收起：关掉只读连接。后台的核对照常。
     func searchEnded()
     /// 停监听、等当前批次、关库。可以重复调用。

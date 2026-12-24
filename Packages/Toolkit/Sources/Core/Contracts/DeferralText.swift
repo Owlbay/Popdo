@@ -1,8 +1,6 @@
-import Contracts
-
 extension DeferralReason {
-    /// 后台工作为什么停着，各页共用这一句。
-    var text: String {
+    /// 后台工作为什么停着，宿主各页与组件共用这一句。
+    public var text: String {
         switch self {
         case .recording: "录屏结束后继续"
         case .longCapture: "长截图结束后继续"

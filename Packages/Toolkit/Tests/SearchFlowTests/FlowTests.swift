@@ -1,0 +1,159 @@
+import Contracts
+import Foundation
+import SearchApps
+import SearchCommon
+import SearchFiles
+@testable import SearchIndex
+import Testing
+import ToolkitTestSupport
+
+/// 应用、文件两个组件与独立索引接在一起，从命令中心走到磁盘。面板怎么混排在应用测试里。
+@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) final class 搜索整条链路 {
+    private let world: SearchWorld
+    init() throws { world = try SearchWorld() }
+    private var bench: Bench { world.bench }
+    private func resume() async throws { try await bench.run("search.files.sync", from: .resume) }
+    /// 目录都收全了，也没有在做的。
+    private func scanned() async -> Bool { await soon { world.index?.isIdle == true && !world.displays.isEmpty && world.displays.allSatisfy { $0 == .current } } }
+    private func found(_ text: String) async -> [String] {
+        let answer = world.ask(text)
+        #expect(await soon { answer.isDone })
+        return answer.ids("files")
+    }
+
+    @Test func 一句话两个来源一起答_系统搜索与独立索引的同一个文件只出一行() async throws {
+        let app = try world.app("流水账"), inside = try world.file("工作/流水账.txt"), outside = world.elsewhere("流水账旧.txt")
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        world.spotlight.hold()
+        let answer = world.ask("流水账")
+        #expect(await soon { answer.ids("files") == [inside] && answer.ids("apps") == [app] })
+        // 系统搜索还没答完，不能算查完。
+        #expect(!answer.isDone && answer.batches["files"]?.last?.isFinal == false)
+        #expect(await soon { world.spotlight.searches.count == 1 })
+        world.spotlight.release(0, inside, outside)
+        #expect(await soon { answer.isDone } && answer.ids("files") == [inside, outside])
+        guard case .run(let open)? = answer.row(app)?.actions.first?.effect else { Issue.record("没有打开"); return }
+        try await open(); #expect(world.workspace.opened == [app])
+    }
+    @Test func 换了词_上一次的结果晚到也不送出来_系统查询当场停() async throws {
+        let old = world.elsewhere("报价单.txt"), new = world.elsewhere("合同.txt"), session = UUID()
+        world.spotlight.hold()
+        let first = world.ask("报价", session: session)
+        #expect(await soon { world.spotlight.searches.count == 1 })
+        let batches = first.batches["files"]?.count
+        let second = world.ask("合同", session: session)
+        #expect(await soon { world.spotlight.searches.count == 2 && world.spotlight.ended == 1 })
+        world.spotlight.release(0, old); world.spotlight.release(1, new)
+        #expect(await soon { second.isDone } && second.ids("files") == [new])
+        #expect(first.batches["files"]?.count == batches && first.ids("files").isEmpty)
+        // 收起：在查的停下，不再有人收。
+        let third = world.ask("报价", session: session)
+        #expect(await soon { world.spotlight.searches.count == 3 })
+        world.center.searchEnded(session)
+        #expect(await soon { world.spotlight.ended == 3 })
+        #expect(third.batches["files"]?.last?.isFinal != true)
+    }
+    @Test func 写了目录条件只问文件_只在那个目录里找() async throws {
+        try world.app("报价"); let inside = try world.file("工作/合同/报价.txt"); try world.file("工作/发票/报价.txt")
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        let lifted = try #require(world.center.liftSearch("files", "合同/报价"))
+        #expect(lifted.tokens.map(\.title) == ["合同"] && lifted.rest == "报价" && world.center.liftSearch("apps", "合同/报价") == nil)
+        #expect(await found("合同/报价") == [inside] && world.apps.listed.isEmpty)
+    }
+
+    // MARK: 后台（第 3 项）
+
+    @Test func 启动后接着听已添加的目录_没人搜索也跟得上() async throws {
+        try world.file("工作/甲方.txt"); try world.remember("工作")
+        #expect(bench.instance(FilesComponent.self) == nil)
+        try await resume(); #expect(await scanned() && world.index?.roots.first?.isWatched == true)
+        let fresh = try world.file("工作/新来的.txt")
+        #expect(await soon { world.index?.roots.first?.count == 2 })
+        #expect(await found("新来的") == [fresh])
+        try FileManager.default.removeItem(atPath: fresh)
+        #expect(await soon { world.index?.roots.first?.count == 1 })
+        #expect(await found("新来的").isEmpty)
+    }
+    @Test func 设置里加目录马上开始扫_组件没建过实例也一样() async throws {
+        let file = try world.file("资料/样张.txt"), context = bench.settingsContext(for: "search.files"), model = FoldersModel(context: context)
+        model.start(); defer { model.stop(); context.close() }
+        #expect(bench.instance(FilesComponent.self) == nil)
+        world.fakes.files.onPick = { [world] _ in URL(filePath: world.root + "/资料") }
+        model.add(); model.choose(); await model.work?.value
+        #expect(model.draft?.folder?.title == "资料"); model.commit()
+        #expect(await scanned() && model.isLive)
+        #expect(await soon { model.rows.map(\.count) == [1] })
+        #expect(await found("样张") == [file])
+    }
+    @Test func 目录移走又移回_打开设置页就接着用() async throws {
+        let file = try world.file("资料/样张.txt"), manager = FileManager.default
+        try world.remember("资料")
+        try manager.moveItem(atPath: world.root + "/资料", toPath: world.root + "/搬走")
+        try await resume(); #expect(await soon { world.displays == [.missing] })
+        try manager.moveItem(atPath: world.root + "/搬走", toPath: world.root + "/资料")
+        let context = bench.settingsContext(for: "search.files"), model = FoldersModel(context: context)
+        #expect(world.displays == [.missing])
+        model.start(); defer { model.stop(); context.close() }
+        #expect(await scanned())
+        #expect(await found("样张") == [file])
+    }
+
+    // MARK: 关掉、清除、空闲
+
+    @Test func 关掉后监听_查询_缓存都放掉_索引与清单留着_再开接着用() async throws {
+        let file = try world.file("工作/甲方.txt"); try world.app("甲方助手"); try world.remember("工作")
+        try await resume(); #expect(await scanned())
+        world.spotlight.hold()
+        let answer = world.ask("甲方")
+        #expect(await soon { world.spotlight.searches.count == 1 && answer.batches["apps"]?.last?.isFinal == true } && !world.held.isEmpty)
+        try await bench.runtime.disable(["search.files", "search.apps"])
+        #expect(world.held.isEmpty && world.spotlight.ended == 1 && world.center.searchSources.isEmpty)
+        #expect(bench.instance(FilesComponent.self) == nil && world.library != nil && world.files.roots.count == 1)
+        world.spotlight.hold(false)
+        // 关着时盘上的改动没人看，再开时补上。
+        let late = try world.file("工作/甲方二.txt")
+        try bench.runtime.enable(["search.files"])
+        try await resume(); #expect(await soon { world.index?.roots.first?.count == 2 })
+        #expect(await found("甲方") == [file, late])
+    }
+    @Test func 清除目录索引_先问_取消不动_清完照清单重扫_开关不变() async throws {
+        let file = try world.file("工作/甲方.txt"); try world.remember("工作"); try await resume(); #expect(await scanned())
+        let old = try FileManager.default.attributesOfItem(atPath: #require(world.library).path)[.systemFileNumber] as? Int
+        await #expect(throws: ActionError.cancelled) { try await self.bench.run("search.files.clearIndex", from: .settings) }
+        #expect(world.fakes.prompts.asked.map(\.title) == ["清除目录索引？"] && world.fakes.prompts.asked[0].detail?.hasSuffix("下次搜索要重新扫描 1 个目录，文件不受影响。") == true)
+        #expect(try FileManager.default.attributesOfItem(atPath: #require(world.library).path)[.systemFileNumber] as? Int == old)
+        world.fakes.prompts.answer = { _ in Answer(button: "clear") }
+        try await bench.run("search.files.clearIndex", from: .settings)
+        #expect(await scanned() && bench.runtime.isOn("search.files") && world.files.roots.count == 1)
+        #expect(try FileManager.default.attributesOfItem(atPath: #require(world.library).path)[.systemFileNumber] as? Int != old)
+        #expect(await found("甲方") == [file])
+    }
+    @Test func 索引删不掉时清除算失败_旧的还在_重试接着用不会悄悄清掉() async throws {
+        let file = try world.file("工作/甲方.txt"); try world.remember("工作"); try await resume(); #expect(await scanned())
+        let library = try #require(world.library).path
+        func id() -> Int? { try? FileManager.default.attributesOfItem(atPath: library)[.systemFileNumber] as? Int }
+        func lock(_ isOn: Bool) throws { try FileManager.default.setAttributes([.immutable: isOn], ofItemAtPath: library) }
+        let old = try #require(id())
+        world.fakes.prompts.answer = { _ in Answer(button: "clear") }
+        try lock(true); defer { try? lock(false) }
+        await #expect(throws: ActionError.failed(.file, "目录索引删不掉")) { try await self.bench.run("search.files.clearIndex", from: .settings) }
+        #expect(id() == old && world.displays == [.failed] && world.files.roots.count == 1)
+        try lock(false)
+        try await bench.run("search.files.refresh", from: .settings, input: .text("\(world.files.roots[0].id)"))
+        #expect(await scanned() && id() == old); #expect(await found("甲方") == [file])
+        try await bench.run("search.files.clearIndex", from: .settings)
+        #expect(await scanned() && id() != old); #expect(await found("甲方") == [file])
+    }
+    @Test func 没有查询就不读应用文件夹_不问系统搜索_监听闲着不写库() async throws {
+        try world.file("工作/甲方.txt"); try world.app("甲方助手"); try world.remember("工作")
+        try await resume(); #expect(await scanned())
+        for source in ["apps", "files"] {
+            let blank = world.center.search(source, SearchRequest(session: UUID(), text: " "), update: { _ in }); await blank?.value
+        }
+        func stamps() throws -> [Date?] { try ["", "-wal"].map { try FileManager.default.attributesOfItem(atPath: #require(world.library).path + $0)[.modificationDate] as? Date } }
+        let before = try stamps()
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(try stamps() == before && world.index?.isIdle == true)
+        #expect(world.apps.listed.isEmpty && world.spotlight.probes == 0 && world.spotlight.searches.isEmpty)
+    }
+}

@@ -218,12 +218,12 @@ import ToolkitTestSupport
         let again = bench.add(work)   // 再加回来
         #expect(try await bench.matches(work))
         world.forget()
-        await bench.index.clear()
+        try await bench.index.clear()
         #expect(try await bench.matches(work))
         #expect(world.listed.contains(work + "/合同/旧") && bench.status(again).display == .current)
         // 用户暂停着的，清除后不会自己扫。
         bench.pause(true); await bench.settled(); world.forget()
-        await bench.index.clear(); await bench.settled()
+        try await bench.index.clear(); await bench.settled()
         #expect(world.listed.isEmpty && bench.status(again).count == 0)
         #expect(try await bench.paths("甲").isEmpty)
         bench.settings.roots = []; bench.index.apply(bench.settings); await bench.settled()

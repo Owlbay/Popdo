@@ -16,6 +16,7 @@ public struct FoldersSection: View {
         } accessory: {
             CardGroupAddButton("添加目录") { model.add() }
         }
+        .id(FilesReveal.anchor)   // 从搜索面板跳来时页面滚到这里
         .sheet(isPresented: Binding { model.draft != nil } set: { if !$0 { model.draft = nil } }) { AddFolderSheet(model: model) }
         .onAppear { model.start() }
         .onDisappear { model.stop() }
@@ -48,7 +49,7 @@ struct FolderRow: View {
         case .paused:
             Button { model.setPaused(row.id, false) } label: { Label("继续", systemImage: "play") }.controlSize(.large)
             more
-        case .deferred(let reason): StatusMark(.normal, FolderText.waiting(reason)); more
+        case .deferred(let reason): StatusMark(.normal, reason.text); more
         case .scanning: StatusMark(.busy); pause("暂停扫描"); more
         case .rebuilding: progress; pause("暂停重建"); more
         case .checking: StatusMark(.busy, "正在核对改动"); more
@@ -118,16 +119,5 @@ enum FolderText {
         if calendar.isDate(date, inSameDayAs: now) { return "今天 \(time)" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "昨天 \(time)" }
         return (parts.year == calendar.component(.year, from: now) ? "" : "\(parts.year!)年") + "\(parts.month!)月\(parts.day!)日"
-    }
-    /// 与宿主各页的说法一致；那一份在 App 里，组件够不着。
-    static func waiting(_ reason: DeferralReason) -> String {
-        switch reason {
-        case .recording: "录屏结束后继续"
-        case .longCapture: "长截图结束后继续"
-        case .memory: "内存紧张，稍后继续"
-        case .disk: "磁盘空间不足，稍后继续"
-        case .thermal: "电脑发热，稍后继续"
-        case .foreground: "正在处理别的，稍后继续"
-        }
     }
 }

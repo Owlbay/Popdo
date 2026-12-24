@@ -98,7 +98,7 @@ public final class AppsComponent: SearchProviding {
                                 action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制", on: app) { this, app throws(ActionError) in
                                     try await this.context.service(.clipboard).write(.text(app.path))
                                 },
-                                SearchResult.Action(id: "alias", title: "设置别名…", symbol: "tag", effect: .run { [weak self] () throws(ActionError) in
+                                SearchResult.Action(id: "alias", title: "设置别名…", symbol: "tag", startsGroup: true, effect: .run { [weak self] () throws(ActionError) in
                                     guard let self else { throw .stale }
                                     try context.service(.reveal).reveal(AppsReveal.target(app: app.path))
                                 }),

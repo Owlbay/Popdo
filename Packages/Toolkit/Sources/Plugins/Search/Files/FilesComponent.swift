@@ -101,7 +101,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let question = Question(title: "清除目录索引？", detail: "释放 \(FileRows.size(bytes))。下次搜索要重新扫描 \(settings.roots.count) 个目录，文件不受影响。",
                                 buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "clear", title: "清除", role: .destructive)])
         guard try await context.service(.prompts).ask(question).button == "clear" else { throw .cancelled }
-        await index.clear()
+        try await index.clear()
     }
     private func root(_ input: Content) throws(ActionError) -> UUID {
         guard case .text(let text) = input, let id = UUID(uuidString: text), settings.roots.contains(where: { $0.id == id }) else { throw .stale }

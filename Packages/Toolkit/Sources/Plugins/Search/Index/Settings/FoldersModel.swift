@@ -35,8 +35,8 @@ import SearchCommon
         summary = nil
         load()
         open()
-        // 移走又移回、权限给回来，都没有通知：打开页面时再看一次。
-        if isLive, rows.contains(where: { [.missing, .denied].contains($0.display) }) { perform("search.files.sync") }
+        // 移走又移回、权限给回来，都没有通知，接上磁盘的通知也可能漏掉：打开页面时再看一次。
+        if isLive, rows.contains(where: \.display.hidesResults) { perform("search.files.sync") }
     }
     func stop() { watching = nil; following = nil; summary = nil }
     /// 从搜索面板的「添加目录…」跳过来的。

@@ -13,6 +13,7 @@ public struct AppsSection: View {
             row("应用文件夹", count: 3 + model.settings.folders.count, open: model.openFolders)
             row("别名", count: model.settings.aliases.count, open: model.openAliases)
         }
+        .id(AppsReveal.anchor)   // 从搜索面板跳来时页面滚到这里
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .folders: AppFoldersSheet(model: model)

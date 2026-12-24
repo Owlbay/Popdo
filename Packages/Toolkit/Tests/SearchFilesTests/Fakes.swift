@@ -102,11 +102,8 @@ final class FakeDisk: FileDisk {
     }
     func component() async throws -> FilesComponent {
         if let live = bench.instance(FilesComponent.self) { return live }
-        // 命令中心还不认「启动后恢复」与设置页这两个入口，先把实例建起来，再直接叫它核对。
-        _ = try bench.runtime.activate("search.files")
-        let live = bench.instance(FilesComponent.self)!
-        _ = try await live.perform(Invocation(action: "search.files.sync", source: .resume))
-        return live
+        _ = try await bench.router.start(Invocation(action: "search.files.sync", source: .resume)).value.get()
+        return bench.instance(FilesComponent.self)!
     }
 
     /// 一次查询的全部批次。
