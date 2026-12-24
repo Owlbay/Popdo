@@ -695,9 +695,9 @@ import Testing
         let search = try #require(field(in: window.contentView!))
         model.begin("demo.read"); press(13, "w", .command, in: window)
         #expect(model.recorder.failure != nil && keys.combos.isEmpty)
-        var center: CGPoint { search.convert(CGPoint(x: search.bounds.midX, y: search.bounds.midY), to: nil) }
-        // 刚拿到键盘时页面可能还没排好，那时算出的点在窗口外面。等点得中它了再点。
-        try #require(await eventually { search.superview.map { window.contentView!.hitTest(center)?.isDescendant(of: $0) == true } == true })
+        window.contentView!.layoutSubtreeIfNeeded()   // 窗口拿到键盘时页面可能还没排过版，那时算出的点在窗口外面
+        let center = search.convert(CGPoint(x: search.bounds.midX, y: search.bounds.midY), to: nil)
+        try #require(search.superview.map { window.contentView!.hitTest(center)?.isDescendant(of: $0) == true } == true)
         try await post(clickAt: center, in: window)
         #expect(await eventually { model.recording == nil && (window.firstResponder as? NSTextView)?.delegate is NSSearchField } && keys.combos == [r])
         press(38, "j", in: window); press(40, "k", in: window); #expect(await eventually { model.query == "jk" })
