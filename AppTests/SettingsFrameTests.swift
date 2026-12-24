@@ -70,6 +70,15 @@ extension View {
     }
 }
 
+/// 只看菜单的内容，不打开它。
+@MainActor @Suite struct 筛选菜单 {
+    @Test func 只有需要处理带图标_并且显示出来() throws {
+        let marked = SidebarModel(entries: { [] }).filterMenu().items.filter { $0.image != nil }
+        #expect(marked.map(\.title) == ["需要处理"])
+        if #available(macOS 27, *) { #expect(marked.allSatisfy { $0.preferredImageVisibility == .visible }) }   // 否则系统会藏起图标
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 设置框架 {
     private let pages = Pages(), desk = FakeDesk()
     private var presented: [Bool] = []

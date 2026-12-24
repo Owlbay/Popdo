@@ -225,7 +225,10 @@ extension SidebarModel {
             item.target = item; item.run = { [weak self] in self?.filter = filter }
             item.state = filter == self.filter ? .on : .off
             if filter != .all { item.badge = NSMenuItemBadge(count: count(filter)) }
-            if filter == .attention { item.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) }
+            if filter == .attention {
+                item.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+                if #available(macOS 27, *) { item.preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
+            }
             menu.addItem(item)
         }
         return menu
