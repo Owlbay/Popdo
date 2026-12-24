@@ -20,6 +20,7 @@ final class PanelView: NSView {
         languages.pick = { [weak self] in self?.showLanguages(isSource: $0, from: $1) }
         target.pickLanguage = languages.pick
         model.focusSource = { [weak self] in self?.focusSource() }
+        model.eraseSource = { [weak self] in self?.source.erase() }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -318,6 +319,16 @@ final class SourcePane: NSView, NSTextViewDelegate {
         text.textStorage?.replaceCharacters(in: all, with: NSAttributedString(string: new, attributes: size.attributes()))
         text.didChangeText()
     }
+    /// 连同撤销记录和输入法里没上屏的字：图上已经遮住的，不能再按 ⌘Z 找回来。
+    func erase() {
+        text.inputContext?.discardMarkedText()
+        text.unmarkText()
+        text.string = ""
+        text.undoManager?.removeAllActions()
+        text.typingAttributes = size.attributes()
+        text.needsDisplay = true
+        needsLayout = true
+    }
     // 输入法还没上屏的字不算原文。
     func textDidChange(_ notification: Notification) { if !text.hasMarkedText() { model.edit(text.string) } }
     func textViewDidChangeSelection(_ notification: Notification) {
@@ -374,6 +385,7 @@ final class TargetPane: NSView {
             if isStale { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             text.textStorage?.setAttributedString(NSAttributedString(string: shown, attributes: attributes))
         }
+        if shown == nil, drawn.text != nil { text.string = "" }
         drawn = (shown, isStale)
         show(model.notice, isRow: shown != nil, in: &notice)
         show(model.trouble.map { PanelNotice(lead: .failure, text: $0, buttons: [], isAlarming: true) }, isRow: true, in: &trouble)

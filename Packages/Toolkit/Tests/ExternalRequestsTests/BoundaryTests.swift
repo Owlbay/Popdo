@@ -130,7 +130,13 @@ import ToolkitTestSupport
             (.init(status: 401), .unauthorized), (.init(status: 403), .forbidden), (.init(status: 429), .rateLimited), (.init(status: 503), .server(503)),
             (.init(error: URLError(.timedOut), failsBeforeReply: true), .noReply(mayCharge: true)),
             (.init(error: URLError(.networkConnectionLost), failsBeforeReply: true), .noReply(mayCharge: true)),
-            (.init(error: URLError(.notConnectedToInternet), failsBeforeReply: true), .offline),
+            (.init(error: URLError(.notConnectedToInternet), failsBeforeReply: true), .offline), (.init(status: 402), .insufficientBalance),
+            // 没有人取消，系统自己断的。
+            (.init(error: URLError(.cancelled), failsBeforeReply: true), .noReply(mayCharge: true)),
+            // 对方已经在回话，这时断网也不能说成没发出去。
+            (.init([Data("data: 拒绝\n\n".utf8)], error: URLError(.notConnectedToInternet)), .noReply(mayCharge: true)),
+            (.init([Data("data: 拒绝\n\n".utf8)], error: URLError(.cannotConnectToHost)), .noReply(mayCharge: true)),
+            (.init([Data("data: 拒绝\n\n".utf8)], error: URLError(.cancelled)), .noReply(mayCharge: true)),
         ]
         for (script, expected) in cases {
             let desk = try Desk()
@@ -139,6 +145,16 @@ import ToolkitTestSupport
             #expect(await failure { try await desk.client.send(desk.call(), approval: approval) } == expected)
             #expect(desk.sent == 1 && !approval.isValid, "\(expected)")
         }
+    }
+    @Test func 自己取消的不算没收到回复() async throws {
+        let desk = try Desk(), call = desk.call(), approval = try await desk.approve(call)
+        desk.transport.script = .init([Data("data: 拒绝\n\n".utf8)], staysOpen: true)
+        var partials = 0
+        let sending = Task { await failure { try await desk.client.send(call, approval: approval) { _ in partials += 1 } } }
+        #expect(await eventually { partials == 1 })
+        sending.cancel()
+        desk.transport.end(URLError(.cancelled))
+        #expect(await sending.value == .cancelled && desk.sent == 1)
     }
     @Test func 回应太大就停() async throws {
         let desk = try Desk()

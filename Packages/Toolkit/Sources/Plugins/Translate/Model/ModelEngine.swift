@@ -1,6 +1,5 @@
 import Contracts
 import ExternalRequests
-import NaturalLanguage
 import Providers
 import TranslateCommon
 
@@ -96,9 +95,9 @@ extension ProviderDirectory {
 
     private func translate(on stage: any TranslationStage) async throws(TranslationFailure) -> TranslationOutput {
         _ = try service()
-        let text = segments.joined(separator: "\n"), from = from ?? Self.detect(text)
-        if self.from == nil, let from { send(.detected(from)) }
-        if from == to { throw .sameLanguage(to) }
+        let text = segments.joined(separator: "\n"), (detected, isSame) = from == nil ? Languages.recognize(segments, to: to) : (nil, from == to)
+        if let detected { send(.detected(detected)) }
+        if isSame { throw .sameLanguage(to) }
         while !isOver {
             send(.waiting(.confirm))
             await withCheckedContinuation { answer = $0 }
@@ -116,9 +115,9 @@ extension ProviderDirectory {
                 if error == .cancelled || error == .stale { continue }   // 没点发送，或看着确认框时服务改了：什么都没发，回到待发送
                 throw TranslationFailure(error)
             }
-            do throws(TranslationFailure) { return try await send(call, approval, from) } catch {
+            do throws(TranslationFailure) { return try await send(call, approval, from ?? detected) } catch {
                 // 不肯给密钥也是取消，这时还没发出去。这次确认已经用掉，再发要重新确认。
-                if error == .cancelled, !hasPartial { continue }
+                if error == .cancelled { continue }
                 throw error
             }
         }
@@ -140,14 +139,6 @@ extension ProviderDirectory {
         if reply.isCut { send(.partial(reply.text)); throw .interrupted }
         return TranslationOutput(text: reply.text, segments: parts.count == segments.count ? parts : nil, from: from)
     }
-
-    /// 只用来显示和判断是不是已经是目标语言，不发给模型，所以没把握就当不知道。
-    static func detect(_ text: String) -> LanguageID? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        guard let best = recognizer.languageHypotheses(withMaximum: 1).first, best.value >= 0.9 else { return nil }
-        return Languages.normalized(best.key.rawValue)
-    }
 }
 
 extension TranslationFailure {
@@ -162,11 +153,12 @@ extension TranslationFailure {
         case .unauthorized: .badKey
         case .forbidden: .forbidden
         case .rateLimited: .rateLimited
-        case .quotaExceeded: .quota(.balance)   // 模型服务按余额扣，402 是余额不足
+        case .quotaExceeded: .quota(.monthly)
+        case .insufficientBalance: .quota(.balance)
         case .server(let status): .server(status)
         case .noReply(let mayCharge): hasPartial ? .interrupted : .timeout(billed: mayCharge)
         case .badResponse: .badReply
-        case .cancelled: .cancelled   // 不能说成「服务可能已处理过」：多半是没拿到密钥，根本没发
+        case .cancelled: .cancelled   // 只会是没发出去，或自己取消的
         }
     }
 }

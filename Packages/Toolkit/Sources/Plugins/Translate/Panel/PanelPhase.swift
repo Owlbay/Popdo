@@ -13,6 +13,8 @@ package enum PanelPhase: Equatable {
     case unfinished(String)
     /// 改过原文，旧译文不再算数。
     case stale(String)
+    /// 原文出自的那张图改过，字已经全部清掉（XFR-05）。
+    case outdated
     case failed(TranslationFailure)
     /// 走不了，原文照旧可改。
     case blocked(PanelBlock)

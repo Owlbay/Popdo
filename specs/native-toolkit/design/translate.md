@@ -44,7 +44,7 @@ sequenceDiagram
 3. **一次翻译 = 一个 `TranslationRun`**：一串事件加恰好一个终态。等用户（缺语言包、待发送）也是事件，不是引擎自己弹窗前的暗状态。
 4. **只有「带着原文打开」且走本机引擎时自动开始。** 外接一律停在「待发送」，点了才出确认框；确认框与发送只经 T13 的出口。
 5. **一套状态机两种外观。** 窗口面板和选区卡片共用 `PanelModel`，差别只在视图和「舞台」。
-6. **窗口面板是独立副本，选区卡片跟随选区。** 面板开出来后与来源无关；选区改选或关闭，卡片即撤（XFR-05）。
+6. **窗口面板是独立副本，选区卡片跟随选区。** 面板开出来后不随来源移动或关闭；但来源在关之前又改过（如加了遮挡），带来的原文与译文一起作废（F14、XFR-05）。选区改选或关闭，卡片即撤（XFR-05）。
 
 ## 2. 目标划分与依赖方向
 
@@ -112,7 +112,7 @@ component("TranslateYoudao", path: "Translate/Youdao", services: ["TranslateComm
 
 | 动作 | 卡 | 标题与别名 | 接受 | 入口 | `requires` | 其他 |
 |---|---|---|---|---|---|---|
-| `translate.text` | T26 | 文字翻译；翻译、翻译所选文字、作为原文翻译 | 空、文字、行 | 菜单、搜索、热键、`.service`、`.intake`、`.resultPanel` | `translate.engine` | 窗口就绪即返回；`effects` 为空 |
+| `translate.text` | T26 | 文字翻译；翻译、翻译所选文字、作为原文翻译 | 空、文字、行 | 菜单、搜索、热键、`.service`、`.intake`、`.resultPanel` | `translate.engine` | 窗口就绪即返回；`effects` 为空；`followsSource: true`，凭调用带来的版本知道来源改过没有 |
 | `translate.shot` | TR | 截图翻译；框选翻译 | 空 | 菜单、搜索、热键 | `.selection`、`.handoff`、`ocr.text`、`translate.engine` | `permissions: [.screenCapture]`，`effects: [.capturesScreen]`，`onRepeat: .reveal` |
 | `translate.image` | TR | 翻译 | 图像 | `.selectionToolbar` | `.handoff`、`.selectionAccessory`、`ocr.text`、`translate.engine` | `placement: .init(.primary, 60)`，`staysInSelection: true`、`followsSource: true`（后者是前者的前提：选区服务凭调用带来的版本认选区），结果留在选区（见 needs） |
 | `translate.key.run` | T26 | 翻译（固定键 ⌘⏎） | — | — | — | 作用域 `translate.panel`，在 `TranslateCommon` 里扩展 `ScopeID` |
@@ -288,9 +288,16 @@ stateDiagram-v2
     完成 --> 进行中: 换语言、换路线
     出错 --> 进行中: 重试…、换路线
     未完成 --> 进行中: 重试…
+    空闲 --> 作废: 来源改过
+    进行中 --> 作废: 来源改过
+    等用户 --> 作废: 来源改过
+    完成 --> 作废: 来源改过
+    作废 --> 空闲: 重新输入原文
 ```
 
-另有「走不了」一态，不在图里：没有任何路线、路线所属引擎被关、路线是外接而「只用系统自带」开着、首选找不到。它只显示原因和一个出路按钮，原文照旧可改。
+「作废」只出现在从识字来的窗口：来源在关之前又改过，原文、译文、撤销记录和在途的请求一起清掉，窗里写「图片改过了」；其余各态同样会转过去，图上略去。来源关闭不算改过。已经复制、钉住的不受影响。
+
+另有「走不了」一态，也不在图里：没有任何路线、路线所属引擎被关、路线是外接而「只用系统自带」开着、首选找不到。它只显示原因和一个出路按钮，原文照旧可改。
 
 | 何时开始 | 本机路线（系统翻译） | 外接路线 |
 |---|---|---|
@@ -338,7 +345,9 @@ sequenceDiagram
     end
 ```
 
-- 引擎只做三件事：让适配器准备请求、把它交给出口、把回复交给适配器解析。不建网络客户端、不重发、不跟随重定向、不换目的地。
+- 引擎只做三件事：让适配器准备请求、把它交给出口、把回复交给适配器解析。不建网络客户端、不重发、不跟随重定向、不换目的地。弹确认框之前先认一遍原文，各段都已经是目标语言（把握 0.9 以上；中文看简繁转换后变不变）就报 `sameLanguage`，不确认也不发；只要有一段不是就照发。系统翻译只认占多数的那种语言。
+- 正文发出去之后断线、又不是自己取消的，算「没收到回复」（`timeout`），不算 `offline`、`unreachable`：对方可能已经处理并计费。发没发出去看系统数的已发出字节，只看错误码分不开，等响应头时断网也会报「没有网络」。
+- HTTP 402 一律是余额不足。其余状态以适配器说的为准；适配器只报 `server(状态码)` 的，照写状态码。
 - 出口在流中途因「只用系统自带」打开、配置被删而结束时，引擎报 `.failed(.systemOnly)` 或 `.engineClosed`，**已收片段一并丢弃**（SVC-06）。普通断流才留下片段并标「未完成」（LLM-02）。
 - 模型翻译：`POST {地址}/chat/completions`，正文只有 `model`、`stream`、`messages`（一条系统指令加一条用户消息，用户消息就是原文本身）。不带 `tools`，回复里出现工具调用按 `badReply` 处理。是否流式取 T14 记录的能力，未知按不流式。流以 `[DONE]` 或 `finish_reason` 正常结束；否则是 `interrupted`。输出原样当纯文本，分段对不上行数就不给 `segments`。
 - 翻译接口：`translate.api` 一个组件带多家适配器。路线 = T14 里用途为翻译、类型有对应适配器的每份配置。适配器清单在 `App/Composition/Translate/Vendors.swift`，一家一行，经能力键 `translate.vendors` 交给组件。
@@ -351,7 +360,7 @@ sequenceDiagram
 | 预检 | 超过 50 段；编码后整个请求体超过 128 KiB；套餐与密钥对不上 | 超过 5,000 字符；应用 ID 或密钥为空 |
 | 签名 | 无 | `sha256(应用ID + input + salt + curtime + 密钥)`；`q` 长度大于 20 时 `input` = 前 10 + 长度 + 后 10 |
 | 计费标记 | `isMetered = true` | `isMetered = true` |
-| 错误 | 403 → `badKey`；456 → `quota(.monthly)`；429 → `rateLimited`；413 → `tooLong`；5xx → `server` | 业务码 108、202 → `badKey`；206 → `clockSkew`；401 → `quota(.balance)`；411、412 → `rateLimited`；102 → `unsupported`；103 → `tooLong`；110 → `forbidden`；其余非 0 → `server` |
+| 错误 | 401、403 → `badKey`；456 → `quota(.monthly)`；429 → `rateLimited`；413 → `tooLong`；5xx → `server` | 业务码 108、202 → `badKey`；206 → `clockSkew`；401 → `quota(.balance)`；411、412 → `rateLimited`；102 → `unsupported`；103 → `tooLong`；110 → `forbidden`；其余非 0 → `server` |
 
 - 上表的端点、语言代码、业务码取自 [analysis/08](../../../analysis/08-translation-apis.md) 与公开文档的记忆，**接入时逐项对官方文档复核**（规格 5.5 节要求），没有联网核对。
 - 不带任何附加上下文字段（DeepL 的 `context` 不用）。DeepL 目标语要带变体：英语按系统地区取 `EN-US` 或 `EN-GB`，葡萄牙语同理，中文是 `ZH-HANS`、`ZH-HANT`。
@@ -366,7 +375,7 @@ sequenceDiagram
 protocol SystemTranslator: Sendable {
     func supported() async -> [LanguageID]
     func status(from: LanguageID, to: LanguageID) async -> PackStatus        // installed / needsDownload / unsupported
-    func detect(_ text: String) -> LanguageID?
+    func detect(_ text: String) async -> LanguageID?
     /// allowsDownload 为真时可能出现系统的下载框；用户取消按 .cancelled 返回。
     @MainActor func translate(_ segments: [String], from: LanguageID, to: LanguageID, allowsDownload: Bool,
                               on stage: any TranslationStage) async throws(TranslationFailure) -> [String]
@@ -375,8 +384,8 @@ protocol SystemTranslator: Sendable {
 
 一次 `start` 的步骤，前四步都不需要视图：
 
-1. 源语言是自动时用 `NLLanguageRecognizer` 判断；判断不出 → `unknownLanguage`。**总是带着明确的源语言去翻译**，这样系统不会自己弹选语言的表单，状态都落在面板的卡片上。
-2. 源与目标相同（只比语言与文字）→ `sameLanguage`。必须自己先判：框架对相同语言返回的是「不支持」。
+1. 源语言是自动时用 `NLLanguageRecognizer` 判断，把握到 0.55 才算（中文把简繁相加；系统翻译不支持的语言要 0.98）；判断不出 → `unknownLanguage`。**总是带着明确的源语言去翻译**，这样系统不会自己弹选语言的表单，状态都落在面板的卡片上。
+2. 源与目标相同（只比语言与文字）→ `sameLanguage`。必须自己先判：框架对相同语言返回的是「不支持」。「你好」「完成」这类简繁同形的词，识别器会随便认成一种，译成中文时一律当作目标语言，译成外语时当作系统首选的那种中文，免得去要另一种的语言包。
 3. `status`：`unsupported` → `unsupported(语言)`；`needsDownload` → `waiting(.pack(语言))`，等 `proceed()`；`installed` → 直接第 4 步。缺的是哪一门，取源、目标里不是系统首选语言的那一门。
 4. `proceed()` 之后 `working(.downloading)`，以 `allowsDownload: true` 翻译：下载框由系统画，面板只转圈（TRN-02）。取消下载回到 `waiting(.pack)`，原文不动，**不转任何别的引擎**。
 5. 译完 → `finished`，逐段对齐（批量接口按 `clientIdentifier` 对回原顺序）。
@@ -492,6 +501,7 @@ sequenceDiagram
 | 一条路线都没有 | 翻译方式全关了 | 去开启 |
 | 未完成 | 已收文字，下面一行警告色「未完成」 | 复制、重试… |
 | 已过期 | 划掉的旧译文，下面一行「原文已改」 | 翻译 |
+| 作废 | 图片改过了 | — |
 
 - 「换服务」弹出路线菜单（画板 LangMenus：小标题「仅这次」、各路线、`issue` 写在右侧并灰显、末项「服务设置…」）。「改密钥…」「服务设置…」「去开启」经 `.reveal` 打开设置的对应页。
 - `sameLanguage`、`clockSkew`、`needsSetup`、`redirected`、`badReply`、「未开启」「首选用不了」七句画板上没有，按界面规格第 3 节的写法拟定，可改。

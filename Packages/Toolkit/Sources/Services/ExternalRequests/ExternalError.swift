@@ -21,6 +21,8 @@ public enum ExternalError: Error, Sendable, Equatable {
     /// 服务要求转到别的地址。不跟随。
     case redirected
     case unauthorized, forbidden, rateLimited, quotaExceeded
+    /// 按余额扣的账户没钱了。`quotaExceeded` 是这个月的额度用完，下个月自己会恢复，两者的出路不同。
+    case insufficientBalance
     /// HTTP 状态码。
     case server(Int)
     /// 可能已经发到，但没有收到完整结果。
@@ -33,7 +35,7 @@ public enum ExternalError: Error, Sendable, Equatable {
     public init(status: Int) {
         self = switch status {
         case 401: .unauthorized
-        case 402: .quotaExceeded
+        case 402: .insufficientBalance
         case 403: .forbidden
         case 429: .rateLimited
         default: .server(status)
@@ -64,6 +66,7 @@ public enum ExternalError: Error, Sendable, Equatable {
             }
         case .rateLimited: "\(name)\(name.gap)请求太频繁"
         case .quotaExceeded: "\(name)\(name.gap)本月额度用完"
+        case .insufficientBalance: "\(name)\(name.gap)余额不足"
         case .server(let status): "\(name)\(name.gap)出错（\(status)）"
         case .noReply(mayCharge: true): "没收到结果，可能已计费"
         case .noReply(mayCharge: false): "没收到完整结果，服务可能已处理过"
@@ -98,6 +101,7 @@ public enum ExternalError: Error, Sendable, Equatable {
         case .forbidden: "forbidden"
         case .rateLimited: "rateLimited"
         case .quotaExceeded: "quotaExceeded"
+        case .insufficientBalance: "insufficientBalance"
         case .server: "server"
         case .noReply: "noReply"
         case .badResponse: "badResponse"

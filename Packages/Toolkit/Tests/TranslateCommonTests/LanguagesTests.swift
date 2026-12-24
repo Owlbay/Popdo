@@ -20,6 +20,19 @@ import TranslateCommon
         // 表里每一项都已经是规整过的写法，否则选中的打不上勾。
         #expect(Languages.all.map(Languages.normalized) == Languages.all)
     }
+    @Test("换成那种写法还是原样，才算简繁同形", arguments: [
+        ("你好", true, true), ("完成 404", true, true), ("滑鼠", true, true), ("开启", true, false), ("開啟", false, true), ("皇后", true, true), ("登录失败，請重試", false, false),
+    ]) func scripts(_ text: String, _ simplified: Bool, _ traditional: Bool) {
+        #expect(Languages.reads(text, as: "zh-Hans") == simplified && Languages.reads(text, as: "zh-Hant") == traditional)
+    }
+    @Test("只有每一段都是目标语言才算；混排时不说是目标语言，单独一门别的语言照实说", arguments: [
+        (["Login failed: incorrect password"], "en", "en", true), (["Login failed: incorrect password"], "zh-Hans", "en", false),
+        (["The quick brown fox jumps over the lazy dog and runs away", "今天天气很好"], "en", nil, false), (["完成"], "zh-Hant", "zh-Hant", true),
+        (["開啟"], "zh-Hans", "zh-Hant", false), (["Password"], "en", nil, false), (["你好"], "en", nil, false),
+    ] as [([String], LanguageID, LanguageID?, Bool)]) func recognizes(_ segments: [String], _ target: LanguageID, _ detected: LanguageID?, _ isSame: Bool) {
+        let result = Languages.recognize(segments, to: target)
+        #expect(result.detected == detected && result.isSame == isSame)
+    }
     @Test("按换行拆段，空行与只有空白的行不算") func segments() {
         #expect(Segments.split("甲\n\n  \n乙\r\n丙") == ["甲", "乙", "丙"])
         #expect(Segments.split(" \n\t").isEmpty)

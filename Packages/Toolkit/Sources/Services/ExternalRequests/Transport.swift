@@ -4,7 +4,7 @@ import Synchronization
 /// 把一份请求送出去恰好一次。全应用只有 `SystemTransport` 碰网络，测试换成替身。
 public protocol ExternalTransport: Sendable {
     /// 收到响应头即返回，正文随后分段到达。不跟随重定向，不重试，不应答登录质询：3xx、401 都原样交回。
-    /// Task 取消时立刻断开。
+    /// Task 取消时立刻断开。正文已经发出去、响应头没到就断了，抛 `ExternalError.noReply`；其余抛系统的错误。
     func send(_ request: URLRequest) async throws -> ExternalReply
 }
 public struct ExternalReply: Sendable {
@@ -48,6 +48,11 @@ public final class SystemTransport: ExternalTransport {
         return configuration
     }
 
+    /// 等响应头时断网，系统也会报「没有网络」「连不上」，与根本没连上时一样；只有看正文发没发出去才分得开。自己取消的照旧。
+    static func failure(_ error: any Error, sentBytes: Int64) -> any Error {
+        sentBytes > 0 && (error as? URLError)?.code != .cancelled ? ExternalError.noReply(mayCharge: true) : error   // 收不收费由出口改写
+    }
+
     private final class Receiver: NSObject, URLSessionDataDelegate, Sendable {
         private enum Head { case idle, waiting(CheckedContinuation<ExternalReply, any Error>), done }
         private let head = Mutex(Head.idle), ending = Mutex<@Sendable () -> Void>({})
@@ -80,7 +85,7 @@ public final class SystemTransport: ExternalTransport {
         }
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { feed.yield(data) }
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-            answer(.failure(error ?? URLError(.badServerResponse)))
+            answer(.failure(SystemTransport.failure(error ?? URLError(.badServerResponse), sentBytes: task.countOfBytesSent)))
             feed.finish(throwing: error)
         }
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

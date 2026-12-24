@@ -125,7 +125,11 @@ extension Capability where Service == ExternalClient {
                         try self.check(prepared, owner, sent: true)
                         partial(value)
                     }
-                } catch { throw ExternalError(error, mayCharge: mayCharge) }
+                } catch {
+                    let error = ExternalError(error, mayCharge: mayCharge)
+                    // 已经发出、又没有人取消，系统却报「取消」：是连接断了，对方可能已经处理过，不能说成没发出。
+                    throw error == .cancelled && operation.isLive ? .noReply(mayCharge: mayCharge) : error
+                }
             })
             // 完整结果同样不能写回已经作废的来源。
             try check(prepared, owner, sent: true)
@@ -202,12 +206,14 @@ extension Capability where Service == ExternalClient {
             throw adapter.failure(status: reply.status, body: body.prefix(failureLimit))
         }
         var reader = adapter.reader(), total = 0
-        for try await chunk in reply.body {
-            total += chunk.count
-            count(chunk.count)
-            guard total <= responseLimit else { throw ExternalError.badResponse }
-            if let value = try reader.receive(chunk) { try await deliver(value) }
-        }
+        do {
+            for try await chunk in reply.body {
+                total += chunk.count
+                count(chunk.count)
+                guard total <= responseLimit else { throw ExternalError.badResponse }
+                if let value = try reader.receive(chunk) { try await deliver(value) }
+            }
+        } catch is URLError { throw ExternalError.noReply(mayCharge: mayCharge) }   // 对方已经开始回话，断在这里不论什么原因都不是「没连上」
         try Task.checkCancellation()   // 取消时流是正常结束的，不能当成收完
         return try reader.finish()
     }

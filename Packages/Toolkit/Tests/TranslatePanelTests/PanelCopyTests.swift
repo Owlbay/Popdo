@@ -35,6 +35,9 @@ import TranslateCommon
     @Test("只用系统自带而系统翻译也关着时，不给点不了的按钮") func systemOnly() {
         #expect(PanelCopy.notice(for: .blocked(.systemOnly), route: deepL, canUseSystem: false)?.buttons == [])
     }
+    @Test("来源改过时只写原因，没有按钮") func outdated() {
+        #expect(PanelCopy.notice(for: .outdated, route: deepL, canUseSystem: true) == PanelNotice(lead: .none, text: "图片改过了", buttons: []))
+    }
     @Test("本机路线重试不弹确认，按钮不带省略号") func retry() {
         #expect(PanelNotice.Button.retry(asks: false).title == "重试" && PanelNotice.Button.retry(asks: true).title == "重试…")
     }

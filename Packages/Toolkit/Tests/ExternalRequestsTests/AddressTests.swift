@@ -56,6 +56,7 @@ import Testing
     @Test func 照画板的说法() {
         func text(_ error: ExternalError, _ name: String = "DeepL") -> String { error.text(service: name, purpose: .translate) }
         #expect(text(.unauthorized) == "DeepL 不接受这个密钥" && text(.rateLimited) == "DeepL 请求太频繁" && text(.quotaExceeded) == "DeepL 本月额度用完")
+        #expect(text(.insufficientBalance, "本机模型") == "本机模型余额不足" && ExternalError(status: 402) == .insufficientBalance && ExternalError(status: 429) == .rateLimited)
         #expect(text(.server(503)) == "DeepL 出错（503）" && text(.offline) == "没有网络" && text(.unreachable, "本机模型") == "本机模型连不上")
         #expect(text(.forbidden) == "账户没开通文本翻译" && text(.systemOnly) == "已设为只用系统自带" && text(.insecureAddress) == "不是本机地址，要用 https")
         #expect(text(.noReply(mayCharge: true)) == "没收到结果，可能已计费" && text(.noReply(mayCharge: false)) == "没收到完整结果，服务可能已处理过")

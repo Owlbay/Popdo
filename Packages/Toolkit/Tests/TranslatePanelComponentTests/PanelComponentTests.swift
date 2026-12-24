@@ -26,6 +26,14 @@ import TranslateTestSupport
         #expect(desk.local.requests.map(\.segments) == [[text]])
         #expect(desk.kit.handoff.performed.isEmpty && desk.bench.fakes.reveal.targets.isEmpty && desk.kit.clipboard.texts.isEmpty)
     }
+    @Test("从识字交来的跟着那张图走：经路由打开，图改过就清掉；没带来源的不受影响") func origin() async throws {
+        let desk = try Desk(), image = ContentSource(), old = image.current, model = try await desk.open(.lines([TextLine("one")]), from: .resultPanel, version: old)
+        let other = try await desk.open(.text("two"), from: .service)
+        #expect(await eventually { model.isDone && other.isDone })
+        image.advance()
+        #expect(model.phase == .outdated && model.text.isEmpty && other.isDone)
+        await #expect(throws: ActionError.stale) { try await desk.open(.lines([TextLine("one")]), from: .resultPanel, version: old) }
+    }
     @Test("停用时关掉全部窗、取消在途，账上归零，可以重复停用") func shutdown() async throws {
         let desk = try Desk()
         _ = try await desk.sending("one"); _ = try await desk.sending("two")

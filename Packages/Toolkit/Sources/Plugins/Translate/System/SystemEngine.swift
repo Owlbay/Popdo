@@ -75,7 +75,12 @@ import TranslateCommon
     private func outcome(on stage: any TranslationStage) async -> TranslationEvent {
         // 总是带着明确的源语言去翻译，系统因此不会自己弹出选语言的窗。
         var source = from
-        if source == nil { source = await translator.detect(segments.joined(separator: "\n")) }
+        if source == nil {
+            let text = segments.joined(separator: "\n"), chinese = Languages.isChinese(to) ? to : home
+            source = await translator.detect(text)
+            // 「你好」简繁同形，认成哪一种都是猜。译成中文时它已经是了；译成别的就当是用户自己用的那种，免得去要另一种的语言包。
+            if let guess = source, Languages.isChinese(guess), Languages.isChinese(chinese), Languages.reads(text, as: chinese) { source = chinese }
+        }
         guard let from = source else { return .failed(.unknownLanguage) }
         if self.from == nil { send(.detected(from)) }
         if from == to { return .failed(.sameLanguage(to)) }   // 系统对相同的语言答的是「不支持」

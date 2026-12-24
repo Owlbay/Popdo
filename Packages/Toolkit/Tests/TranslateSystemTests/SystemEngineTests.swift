@@ -81,7 +81,6 @@ import TranslateTestSupport
         ("bo", nil, "zh-Hans", [.detected("bo"), .failed(.unsupported("bo"))]),
         (nil, "en", "bo", [.failed(.unsupported("bo"))]),
         // 简体、繁体都支持，只是互相不能译：不能说系统翻译不支持首选的简体中文。
-        ("zh-Hant", nil, "zh-Hans", [.detected("zh-Hant"), .failed(.unsupported("zh-Hant"))]),
         (nil, "zh-Hans", "zh-Hant", [.failed(.unsupported("zh-Hant"))]),
     ] as [(LanguageID?, LanguageID?, LanguageID, [TranslationEvent])])
     func refused(_ detected: LanguageID?, _ from: LanguageID?, _ to: LanguageID, _ expected: [TranslationEvent]) async throws {
@@ -89,6 +88,24 @@ import TranslateTestSupport
         let log = try desk.start(from: from, to: to)
         #expect(await eventually { log.isOver })
         #expect(log.events == expected && desk.translator.calls.isEmpty)
+    }
+    @Test("真是另一种中文时照实说是哪一种，不说成已经是目标语言", arguments: [("開啟", "zh-Hant", "zh-Hans"), ("打开", "zh-Hans", "zh-Hant")] as [(String, LanguageID, LanguageID)])
+    func otherScript(_ text: String, _ detected: LanguageID, _ to: LanguageID) async throws {
+        desk.translator.set { $0.detected = detected }
+        let log = try desk.start([text], to: to)
+        #expect(await log.reaches(.detected(detected), .failed(.unsupported("zh-Hant"))))
+    }
+    @Test("「你好」「完成」简繁同形：不论猜成哪一种，译成中文都说原文已经是", arguments: ["你好", "完成"], [("zh-Hant", "zh-Hans"), ("zh-Hans", "zh-Hant"), ("zh-Hans", "zh-Hans")] as [(LanguageID, LanguageID)])
+    func homograph(_ text: String, _ languages: (detected: LanguageID, to: LanguageID)) async throws {
+        desk.translator.set { $0.detected = languages.detected }
+        let log = try desk.start([text], to: languages.to)
+        #expect(await log.reaches(.detected(languages.to), .failed(.sameLanguage(languages.to))))
+        #expect(desk.translator.calls.isEmpty)
+    }
+    @Test("简繁同形的译成外语时按系统首选语言算，不去要另一种中文的语言包") func homographOut() async throws {
+        desk.translator.set { $0.detected = "zh-Hant"; $0.installed = ["en", "zh-Hans"] }
+        let log = try desk.start(["你好"], to: "en")
+        #expect(await log.reaches(.detected("zh-Hans"), .working(.receiving), SystemDesk.output("译你好", from: "zh-Hans")))
     }
     @Test("系统没译出来就说出错；不是用户取消的，不当成取消", arguments: [(TranslationFailure.badReply, TranslationFailure.badReply), (.cancelled, .server(nil))])
     func failed(_ thrown: TranslationFailure, _ shown: TranslationFailure) async throws {

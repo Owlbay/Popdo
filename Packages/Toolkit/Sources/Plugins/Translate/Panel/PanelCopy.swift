@@ -50,6 +50,7 @@ package enum PanelCopy {
         case .waiting(.confirm): PanelNotice(lead: .symbol(route.symbol), text: route.title, buttons: [.send])
         case .unfinished: PanelNotice(lead: .failure, text: "未完成", buttons: [.copy, retry], isAlarming: true)
         case .stale: PanelNotice(lead: .none, text: "原文已改", buttons: [.translate])
+        case .outdated: PanelNotice(lead: .none, text: "图片改过了", buttons: [])
         case .failed(.systemOnly), .blocked(.systemOnly): PanelNotice(lead: .none, text: "已设为只用系统自带", buttons: canUseSystem ? [.useSystem] : [])
         case .failed(let failure): failed(failure, route.title, retry)
         case .blocked(.allOff): PanelNotice(lead: .none, text: "翻译方式全关了", buttons: [.openFeature])

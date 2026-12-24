@@ -295,7 +295,7 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
     }
     @Test func 失败怎么记() async throws {
         let desk = Desk(), id = try await desk.verified(), draft = try #require(desk.providers.draft(of: id))
-        for script in [FakeTransport.Script(error: URLError(.notConnectedToInternet), failsBeforeReply: true), .init(error: URLError(.timedOut), failsBeforeReply: true), .init(status: 429), .init(status: 503)] {
+        for script in [FakeTransport.Script(error: URLError(.notConnectedToInternet), failsBeforeReply: true), .init(error: URLError(.timedOut), failsBeforeReply: true), .init(status: 429), .init(status: 402), .init(status: 503)] {
             desk.transport.script = script
             #expect(await desk.providers.test(draft).error != nil)
             #expect(try desk.entry(id).capability == .verified && desk.entry(id).connection == .ok)   // 一时不行，不推翻原来的

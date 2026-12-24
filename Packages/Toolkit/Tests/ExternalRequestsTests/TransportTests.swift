@@ -38,6 +38,35 @@ private final class Stub: URLProtocol, @unchecked Sendable {
     override func stopLoading() { isStopped.withLock { $0 = true }; Self.stopped.withLock { $0.append(host) } }
 }
 
+/// 只在本机回环上收一次、不回话就断开的服务。系统数的「已发出」只有真的连接才有，`Stub` 演不出来。
+private final class Listener: Sendable {
+    let port: UInt16, received = Mutex(Data())
+    private let descriptor: Int32
+    /// - Parameter body: 收到请求头之后的这一段才断开。
+    init(until body: Data) throws {
+        let socket = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET); address.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian   // 只绑回环，外面连不进来
+        let isReady = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(socket, $0, size) == 0 && listen(socket, 1) == 0 && getsockname(socket, $0, &size) == 0 }
+        }
+        guard socket >= 0, isReady else { close(socket); throw POSIXError(.EADDRNOTAVAIL) }
+        descriptor = socket; port = UInt16(bigEndian: address.sin_port)
+        Thread.detachNewThread { [self] in
+            let peer = accept(socket, nil, nil)
+            guard peer >= 0 else { return }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while received.withLock({ $0.range(of: body) == nil }) {
+                let count = read(peer, &buffer, buffer.count)
+                if count <= 0 { break }
+                received.withLock { $0 += buffer.prefix(count) }
+            }
+            close(peer)
+        }
+    }
+    func stop() { close(descriptor) }
+}
+
 @Suite(.serialized) struct 系统网络出口 {
     private let transport = SystemTransport(protocols: [Stub.self])
     private func post(_ host: String) -> URLRequest {
@@ -62,6 +91,22 @@ private final class Stub: URLProtocol, @unchecked Sendable {
             await #expect(throws: URLError.self) { try await text(try await transport.send(post(host))) }
             #expect(Stub.count(host) == 1)
         }
+    }
+    /// 等回复时断网，系统可能报「没有网络」「连不上」，对方却可能已经收到、已经计费。
+    @Test(arguments: [URLError.Code.notConnectedToInternet, .cannotConnectToHost, .secureConnectionFailed, .networkConnectionLost])
+    func 正文发出去之后断线算没收到回复_没发出去的照原样(code: URLError.Code) {
+        #expect(SystemTransport.failure(URLError(code), sentBytes: 1) as? ExternalError == .noReply(mayCharge: true))
+        #expect((SystemTransport.failure(URLError(code), sentBytes: 0) as? URLError)?.code == code)
+        #expect((SystemTransport.failure(URLError(.cancelled), sentBytes: 1) as? URLError)?.code == .cancelled)
+    }
+    @Test(.timeLimit(.minutes(1))) func 真的连接上分得出发没发出去() async throws {
+        let server = try Listener(until: Data("正文".utf8))
+        var request = post("ok.invalid")
+        request.url = URL(string: "http://127.0.0.1:\(server.port)/v1")
+        await #expect(throws: ExternalError.noReply(mayCharge: true)) { try await SystemTransport().send(request) }
+        #expect(server.received.withLock { $0.range(of: Data("正文".utf8)) != nil })
+        server.stop()   // 端口关了，连都连不上
+        do { _ = try await SystemTransport().send(request); Issue.record("不该连得上") } catch { #expect((error as? URLError)?.code == .cannotConnectToHost) }
     }
     @Test(.timeLimit(.minutes(1))) func 取消就断开() async throws {
         let request = post("hang.invalid"), sending = Task { [transport] in try await transport.send(request) }

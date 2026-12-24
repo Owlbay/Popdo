@@ -64,6 +64,19 @@ import TranslateTestSupport
         #expect(await log.reaches(.waiting(.confirm), .working(.sending), .failed(.server(413))))
         #expect(transport.requests.count == 2)
     }
+    @Test("HTTP 402 说余额不足，不写成「出错（402）」；测试时遇到，原来的「已验证」留着") func balance() async throws {
+        var draft = try draft("Free", "demo:fx")
+        draft.test = await providers.test(draft)
+        let id = try await providers.save(draft), route = TranslationRoute(engine: "translate.api", service: id.rawValue)
+        transport.script = .init(status: 402)
+        let log = RunLog(try kit.directory.engine(for: route).start(TranslationRequest(segments: ["Hello"], from: "en", to: "zh-Hans", route: route), on: FakeStage()))
+        #expect(await log.reaches(.waiting(.confirm)))
+        log.run.proceed()
+        #expect(await log.reaches(.waiting(.confirm), .working(.sending), .failed(.quota(.balance))))
+        let test = await providers.test(try #require(providers.draft(of: id)))
+        #expect(throws: ExternalError.insufficientBalance) { try test.result.get() }
+        #expect(kit.directory.routes.map(\.state) == [.ready] && transport.requests.count == 3)
+    }
     @Test("密钥不对：红框落在密钥格，之后不再拿它去试") func badKey() async throws {
         transport.script = .init(status: 403, text: #"{"message":"Forbidden"}"#)
         var draft = try draft("Free", "demo:fx")

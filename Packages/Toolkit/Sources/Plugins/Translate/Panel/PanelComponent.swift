@@ -9,7 +9,7 @@ public final class TranslatePanelComponent: Component {
         actions: [
             // `effects` 为空是有意的：它只开窗，外发要等用户在窗里点「发送…」。系统选词、拖入这两个外部入口因此才进得来。
             ActionDescriptor(id: "translate.text", title: "文字翻译", aliases: ["翻译", "翻译所选文字", "作为原文翻译"], symbol: "translate",
-                             accepts: [.empty, .text, .lines], entries: [.menu, .search, .hotkey, .service, .intake, .resultPanel],
+                             accepts: [.empty, .text, .lines], followsSource: true, entries: [.menu, .search, .hotkey, .service, .intake, .resultPanel],
                              requires: [.translateEngine], failureTitle: "没有翻译",
                              entryTitles: [.intake: "作为原文翻译", .service: "翻译所选文字"]),
             .fixedKey("translate.key.run", "翻译", in: .translatePanel, KeyCombo(36, .command)),
@@ -39,7 +39,7 @@ public final class TranslatePanelComponent: Component {
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
         // 空手来的回到刚才那扇；带着内容来的总是另开，不动别的窗里的字。
         if case .empty = call.input, let last = panels.last { last.surface.bringForward(); return .empty }
-        let saved = PanelPreferences.load(preferences), model = PanelModel(call.input, target: saved.target ?? Languages.system(), tools: tools), id = ObjectIdentifier(model)
+        let saved = PanelPreferences.load(preferences), model = PanelModel(call.input, following: call.version, target: saved.target ?? Languages.system(), tools: tools), id = ObjectIdentifier(model)
         let surface = present(model, saved.windowSize, panels.count, PanelEvents(
             onFront: { [weak self] in self?.bringLast(id) },
             onResize: { [weak self] size in PanelPreferences.update(self?.preferences) { $0.size = [size.width, size.height] } },

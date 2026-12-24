@@ -97,6 +97,19 @@ import TranslateTestSupport
         screen.view.source.text.undoManager?.undo()
         #expect(await eventually { model.text == "one" })
     }
+    @Test("图改过之后原文框当场清空，⌘Z、没上屏的字都找不回来；界面写「图片改过了」", arguments: [false, true]) func outdated(_ isComposing: Bool) async throws {
+        let desk = Desk(), image = ContentSource(), model = await desk.done(.lines([TextLine("one")]), following: image.current), screen = Screen(desk, model), text = screen.view.source.text
+        text.insertText("!", replacementRange: NSRange(location: 3, length: 0))
+        if isComposing { text.setMarkedText("mima", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: 4, length: 0)) }
+        image.advance()
+        #expect(text.string.isEmpty && !text.hasMarkedText() && model.text.isEmpty && model.phase == .outdated)
+        text.undoManager?.undo()
+        #expect(text.string.isEmpty && model.text.isEmpty)
+        #expect(await eventually { screen.words.contains("图片改过了") })
+        #expect(screen.view.target.text.string.isEmpty && screen.button("翻译")?.isEnabled == false && screen.button("钉住译文") == nil)
+        text.insertText("two", replacementRange: NSRange(location: 0, length: 0))
+        #expect(model.text == "two" && model.phase == .idle && model.canUseMain)
+    }
     @Test("⌘⏎ 开始翻译，不往原文里加换行") func commandReturn() async throws {
         let desk = Desk(), model = desk.open(), screen = Screen(desk, model)
         model.edit("one")

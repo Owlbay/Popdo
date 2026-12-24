@@ -27,6 +27,7 @@ import TranslateTestSupport
         let action = try #require(TranslatePanelComponent.manifest.actions.first)
         #expect(action.entries == [.menu, .search, .hotkey, .service, .intake, .resultPanel])
         #expect(action.effects.isEmpty && action.suggestedKey == nil && action.requires == [.translateEngine])
+        #expect(action.followsSource)   // 没有它，路由会把来源的版本去掉，图改了也不知道
         #expect(TranslatePanelComponent.manifest.isShared && TranslatePanelComponent.manifest.background == nil)
     }
     @Test("改一项偏好不冲掉另一项") func preferences() {

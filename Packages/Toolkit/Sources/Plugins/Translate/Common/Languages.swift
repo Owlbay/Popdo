@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// BCP-47：`en`、`ja`、`zh-Hans`、`zh-Hant`。各引擎自己换成厂商代码。
 public typealias LanguageID = String
@@ -26,5 +27,34 @@ public enum Languages {
             if (a == system) != (b == system) { return a == system }
             return name(a).compare(name(b), locale: chinese) == .orderedAscending
         }
+    }
+}
+
+/// 发给外接服务之前，在本机认原文是什么语言。认出来的只用来显示和判断要不要发，不发出去。
+extension Languages {
+    /// 原文整段是什么语言，以及是不是每一段都已经是目标语言。
+    public static func recognize(_ segments: [String], to target: LanguageID) -> (detected: LanguageID?, isSame: Bool) {
+        let detected = detect(segments.joined(separator: "\n"), to: target)
+        guard detected == target else { return (detected, false) }
+        // 混排时整段认出的只是占多数的那种。还有别的语言就得照发，这时说原文是目标语言反而误导，当不知道。
+        return segments.allSatisfy { isWritten($0, in: target) } ? (target, true) : (nil, false)
+    }
+    /// 拿不准就不算，多弹一次确认框好过不让发。一行里夹着的中文、俄文会被拉丁字母盖过去，所以去掉拉丁字母再认一次。
+    private static func isWritten(_ segment: String, in language: LanguageID) -> Bool {
+        [segment, segment.replacing(#/\p{Latin}+/#, with: " ")].allSatisfy { !$0.contains(where: \.isLetter) || detect($0, to: language) == language }
+    }
+    /// 没把握就当不知道。
+    private static func detect(_ text: String, to target: LanguageID) -> LanguageID? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        let found = recognizer.languageHypotheses(withMaximum: 3).map { (id: normalized($0.rawValue), share: $1) }
+        if isChinese(target), found.reduce(0, { $0 + (isChinese($1.id) ? $1.share : 0) }) >= 0.9, reads(text, as: target) { return target }
+        return found.first { $0.share >= 0.9 }?.id
+    }
+
+    public static func isChinese(_ id: LanguageID) -> Bool { id.hasPrefix("zh") }
+    /// 这段中文换成那种写法也还是原样。「你好」「完成」简繁同形，识别器只能两边各猜一半。
+    public static func reads(_ text: String, as script: LanguageID) -> Bool {
+        text.applyingTransform(StringTransform(script == "zh-Hant" ? "Hans-Hant" : "Hant-Hans"), reverse: false) == text
     }
 }

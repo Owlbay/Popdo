@@ -30,7 +30,7 @@ struct VendorAdapter: ExternalAdapter {
         do throws(VendorMismatch) { auth = try vendor.authenticate(vendor.call(request, fields: fields), fields: fields, secret: secret.value, now: date, salt: UUID().uuidString) } catch { throw .rejected(error.text) }
         return Authentication(headers: auth.headers, fields: auth.fields.map(FormField.init))
     }
-    /// 业务失败也当结果交出去：段数、余额还是额度，公共出口的错误里写不下。
+    /// 业务失败也当结果交出去：段数、上限这些，公共出口的错误里写不下。
     func reader() -> WholeResponse<Result<TranslationOutput, TranslationFailure>> {
         WholeResponse { [vendor, request] in vendor.parse(status: 200, body: $0, request: request) }
     }
@@ -60,8 +60,11 @@ extension ExternalError {
         case .badKey: .unauthorized
         case .forbidden: .forbidden
         case .rateLimited: .rateLimited
-        case .quota: .quotaExceeded
+        case .quota(.monthly): .quotaExceeded
+        case .quota(.balance): .insufficientBalance
         case .clockSkew: .rejected("电脑时间不准")
+        // 厂商没点名的 402 就是它本来的意思。401、403 不照搬公共归类：有道的业务错误都走 200，这两个状态说明不了密钥或账户。
+        case .server(402?) where status == 402: .insufficientBalance
         case .server(let code?): .server(code)
         default: 200..<300 ~= status ? .badResponse : .server(status)
         }
@@ -80,6 +83,7 @@ extension TranslationFailure {
         case .forbidden: .forbidden
         case .rateLimited: .rateLimited
         case .quotaExceeded: .quota(.monthly)
+        case .insufficientBalance: .quota(.balance)
         case .server(let status): .server(status)
         case .noReply(let mayCharge): .timeout(billed: mayCharge)
         case .badResponse: .badReply

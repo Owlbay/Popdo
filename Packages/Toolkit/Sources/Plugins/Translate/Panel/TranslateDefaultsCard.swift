@@ -23,7 +23,7 @@ public struct TranslateDefaultsCard: View {
                     Text("跟随系统").tag(LanguageID?.none)
                     Divider()
                     ForEach(Languages.sorted(Languages.all), id: \.self) { Text(Languages.name($0)).tag(LanguageID?.some($0)) }
-                }.labelsHidden().fixedSize().accessibilityLabel("译成")
+                }.labelsHidden().fixedSize()
             }
             Button { context.reveal.reveal(.services(purpose: "translate")) } label: {
                 SettingsRow(.item, "服务") {

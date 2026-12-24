@@ -18,8 +18,8 @@ import TranslateTestSupport
         self.kit = kit
         owner = Owner(component: "translate.panel", ledger: kit.bench.ledger)
     }
-    @discardableResult func open(_ input: Content = .empty) -> PanelModel {
-        let model = PanelModel(input, target: "zh-Hans", tools: .init(owner: owner, directory: kit.directory, preference: kit.preference, clipboard: kit.clipboard, handoff: kit.handoff,
+    @discardableResult func open(_ input: Content = .empty, following version: ContentVersion? = nil) -> PanelModel {
+        let model = PanelModel(input, following: version, target: "zh-Hans", tools: .init(owner: owner, directory: kit.directory, preference: kit.preference, clipboard: kit.clipboard, handoff: kit.handoff,
                                                                     reveal: bench.fakes.reveal.service(for: owner)))
         model.stage = stage
         models.append(model)
@@ -27,8 +27,8 @@ import TranslateTestSupport
         return model
     }
     /// 打开并等到译好。
-    func done(_ input: Content = .text("a")) async -> PanelModel {
-        let model = open(input)
+    func done(_ input: Content = .text("a"), following version: ContentVersion? = nil) async -> PanelModel {
+        let model = open(input, following: version)
         #expect(await eventually { model.isDone })
         return model
     }

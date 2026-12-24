@@ -103,6 +103,15 @@ import TranslateTestSupport
         #expect(await log.reaches(.waiting(.confirm), .working(.sending), .failed(expected)))
         #expect(sent.count == 1 && asked.count == 1)
     }
+    @Test("HTTP 402 说余额不足；401、403 说不清是密钥还是账户，只写状态码", arguments: [(402, .quota(.balance)), (401, .server(401)), (403, .server(403))] as [(Int, TranslationFailure)])
+    func status(_ status: Int, _ expected: TranslationFailure) async throws {
+        let route = try await add(), log = try start("Hello", on: route)
+        transport.script = .init(status: status)
+        #expect(await log.reaches(.waiting(.confirm)))
+        log.run.proceed()
+        #expect(await log.reaches(.waiting(.confirm), .working(.sending), .failed(expected)))
+        #expect(sent.count == 1 && asked.count == 1)
+    }
     @Test("测试时密钥不对：红框落在应用密钥；时间不准写明原因", arguments: [("202", ExternalError.unauthorized, "有道不接受这个密钥"), ("108", .unauthorized, "有道不接受这个密钥"), ("206", .rejected("电脑时间不准"), "电脑时间不准")])
     func rejected(_ code: String, _ expected: ExternalError, _ text: String) async throws {
         transport.script = .init(text: #"{"errorCode":"\#(code)"}"#)

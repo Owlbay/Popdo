@@ -1,6 +1,6 @@
 import Contracts
 import ExternalRequests
-import NaturalLanguage
+import Foundation
 import Providers
 import TranslateCommon
 
@@ -107,10 +107,7 @@ extension ProviderDirectory {
     private func translate(on stage: any TranslationStage) async throws(TranslationFailure) -> TranslationOutput {
         _ = try service()
         if request.from == request.to { throw .sameLanguage(request.to) }   // 同语言照样计费，不发
-        var detected = request.from == nil ? Self.detect(request.segments.joined(separator: "\n")) : nil
-        // 混排时整段认出的只是占多数的那种。还有别的语言就得照发，这时说原文是目标语言反而误导，当不知道。
-        let isSame = detected == request.to && request.segments.allSatisfy { Self.isWritten($0, in: request.to) }
-        if detected == request.to, !isSame { detected = nil }
+        let (detected, isSame) = request.from == nil ? Languages.recognize(request.segments, to: request.to) : (nil, false)
         if let detected { send(.detected(detected)) }
         if isSame { throw .sameLanguage(request.to) }
         while !isOver {
@@ -144,17 +141,5 @@ extension ProviderDirectory {
             return output
         }
         throw .cancelled
-    }
-
-    /// 只用来显示和判断是不是已经是目标语言，不发出去，所以没把握就当不知道。
-    private static func detect(_ text: String) -> LanguageID? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        guard let best = recognizer.languageHypotheses(withMaximum: 1).first, best.value >= 0.9 else { return nil }
-        return Languages.normalized(best.key.rawValue)
-    }
-    /// 拿不准就不算，多弹一次确认框好过不让发。一行里夹着的中文、俄文会被拉丁字母盖过去，所以去掉拉丁字母再认一次。
-    private static func isWritten(_ segment: String, in language: LanguageID) -> Bool {
-        [segment, segment.replacing(#/\p{Latin}+/#, with: " ")].allSatisfy { !$0.contains(where: \.isLetter) || detect($0) == language }
     }
 }

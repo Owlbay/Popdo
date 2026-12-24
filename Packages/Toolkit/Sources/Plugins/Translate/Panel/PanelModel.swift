@@ -36,10 +36,14 @@ import TranslateCommon
     @ObservationIgnored package var stage: (any TranslationStage)?
     /// 「选一段」把键盘放回原文框。
     @ObservationIgnored package var focusSource: () -> Void = {}
+    /// 把原文框连同撤销记录当场清空，不等界面下一次刷新。
+    @ObservationIgnored package var eraseSource: () -> Void = {}
 
     @ObservationIgnored private let tools: Tools
     /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。
     @ObservationIgnored private let source = ContentSource()
+    /// 原文出自的那张图。手输、选词、剪贴板来的没有。
+    @ObservationIgnored private var origin: (version: ContentVersion, watch: Subscription?)?
     @ObservationIgnored private var run: (any TranslationRun)?
     @ObservationIgnored private var request: TranslationRequest?
     @ObservationIgnored private var hold: Hold?
@@ -52,8 +56,10 @@ import TranslateCommon
     @ObservationIgnored private var copied: Task<Void, Never>?
     @ObservationIgnored private var options: (route: TranslationRoute, lists: (from: [LanguageOption], to: [LanguageOption]))?
 
-    /// - Parameter target: 「译成」。
-    package init(_ input: Content, target: LanguageID, tools: Tools) {
+    /// - Parameters:
+    ///   - version: 识字这类跟着来源走的内容才有。
+    ///   - target: 「译成」。
+    package init(_ input: Content, following version: ContentVersion? = nil, target: LanguageID, tools: Tools) {
         self.tools = tools
         to = target
         switch input {
@@ -67,6 +73,28 @@ import TranslateCommon
                    tools.handoff?.changes.observe { [weak self] in self?.refreshOffers() }].compactMap(\.self)
         refresh()
         refreshOffers()
+        guard let version else { return }
+        origin = (version, nil)
+        let watch = version.onOutdated { [weak self] in self?.discard() }   // 开窗前就改过的，这一行里就已经清掉
+        origin?.watch = watch
+    }
+
+    // MARK: 来源
+
+    /// 图上可能刚遮住了什么，识别出的字、译文、在途请求与撤销记录一起作废（XFR-05）。用户在窗里改过的也清：里面可能还留着被遮住的那几个字。
+    private func discard() {
+        origin = nil   // 只作废这一次，之后用户自己输入的与那张图无关
+        eraseSource()
+        invalidate()
+        request = nil
+        text = ""; recognized = nil; selection = nil; detected = nil
+        phase = .outdated
+    }
+    /// 图在别的线程改时通知可能还没排到，所以写入、送出、复制、钉住之前各看一次。
+    private func checkOrigin() -> Bool {
+        guard origin?.version.isOutdated == true else { return true }
+        discard()
+        return false
     }
 
     // MARK: 路线
@@ -96,7 +124,7 @@ import TranslateCommon
     private func refresh() {
         let isFree = switch phase {
         case .blocked(.systemOnly): false   // 这时首选会显示成系统自带，一次切换又不止通知一回：跟着走就把刚写上的原因冲掉了
-        case .idle, .blocked: true
+        case .idle, .outdated, .blocked: true
         default: false
         }
         if isFree, !isPicked { followPreference() }
@@ -109,7 +137,7 @@ import TranslateCommon
         switch (phase, block) {
         case (.blocked, nil): phase = .idle   // 限制解除后不替用户重来（SVC-06）
         // 已经显示出来的译文是独立的一份，引擎关了也留着。
-        case (.done, _), (.unfinished, _), (.stale, _), (_, nil): break
+        case (.done, _), (.unfinished, _), (.stale, _), (.outdated, _), (_, nil): break
         case (_, let block?):
             stopRun()
             phase = .blocked(block)
@@ -132,10 +160,11 @@ import TranslateCommon
         guard new != text else { return }
         text = new
         recognized = nil; detected = nil
-        let old = shown
+        let old = shown, wasOutdated = phase == .outdated
         invalidate()
         if case .blocked = phase { return }
         phase = old.flatMap { hasInput ? .stale($0) : nil } ?? .idle
+        if wasOutdated { settle() }   // 这段时间引擎可能关了，一直没有写出来
     }
     /// 译文框里正显示着的字。
     package var shown: String? {
@@ -143,7 +172,7 @@ import TranslateCommon
         case .done(let output): output.text
         case .running(_, let partial): partial
         case .unfinished(let text), .stale(let text): text
-        case .idle, .waiting, .failed, .blocked: nil
+        case .idle, .waiting, .outdated, .failed, .blocked: nil
         }
     }
     package func setSource(_ language: LanguageID?) {
@@ -172,7 +201,7 @@ import TranslateCommon
     }
     /// 翻过或正在翻就按新的重来；外接的停在待发送。
     private func reconfigure(_ change: () -> Void) {
-        let wasIdle = phase == .idle
+        let wasIdle = phase == .idle || phase == .outdated
         change()
         invalidate()
         if wasIdle { settle() } else { start(asksAtOnce: false) }
@@ -190,7 +219,7 @@ import TranslateCommon
     }
     /// 「发送…」「下载…」。等着的这段时间里用户可能又选了别的一段，要发的始终是眼前选着的。
     package func proceed() {
-        guard case .waiting(let waiting) = phase, let run, let request else { return }
+        guard checkOrigin(), case .waiting(let waiting) = phase, let run, let request else { return }
         if waiting == .confirm, Segments.split(input) != request.segments { start(asksAtOnce: true) } else { run.proceed() }
     }
     /// 「停止」「取消」。收到的字留下；还一个字都没有时，外接的回到待发送。
@@ -201,6 +230,7 @@ import TranslateCommon
     }
 
     private func start(asksAtOnce: Bool) {
+        guard checkOrigin(), phase != .outdated else { return }
         invalidate()
         phase = .idle
         settle()
@@ -215,7 +245,7 @@ import TranslateCommon
         hold = tools.owner.ledger.hold(label: "翻译", for: tools.owner)
         task = Task { [weak self, events = run.events] in
             for await event in events {
-                guard let self, version.isCurrent else { return }
+                guard let self, version.isCurrent, checkOrigin() else { return }
                 receive(event)
             }
         }
@@ -251,7 +281,7 @@ import TranslateCommon
 
     package var main: MainButton {
         switch phase {
-        case .idle, .stale: .translate
+        case .idle, .stale, .outdated: .translate
         case .running: .stop
         case .waiting, .done, .unfinished, .failed, .blocked: .copy
         }
@@ -275,7 +305,7 @@ import TranslateCommon
 
     /// 只写译文。
     package func copy() {
-        guard let text = copyable, let clipboard = tools.clipboard else { return }
+        guard checkOrigin(), let text = copyable, let clipboard = tools.clipboard else { return }
         trouble = nil
         let version = source.current
         Task { [weak self] in
@@ -297,7 +327,7 @@ import TranslateCommon
     }
     /// 逐段对得上时一段一行，否则整块一行，不伪造对应关系。贴出去的是独立的一份。
     package func pin() {
-        guard canPin, case .done(let output) = phase, let request, let handoff = tools.handoff else { return }
+        guard checkOrigin(), canPin, case .done(let output) = phase, let request, let handoff = tools.handoff else { return }
         trouble = nil
         let version = source.current
         let lines = if let parts = output.segments, parts.count == request.segments.count { zip(request.segments, parts).map { TextLine($0, translation: $1) } }
@@ -344,6 +374,7 @@ import TranslateCommon
     /// 关窗、选区结束、停用。可重复调用；返回的任务结束即再没有东西在跑。
     @discardableResult package func close() -> Task<Void, Never>? {
         source.close()
+        origin = nil
         stopRun()
         watches = []; copied?.cancel()
         stage = nil

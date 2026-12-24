@@ -1,4 +1,5 @@
 import Contracts
+import Foundation
 import Testing
 import ToolkitTestSupport
 import TranslateCommon
@@ -423,5 +424,100 @@ import TranslateTestSupport
         desk.kit.handoff.error = .stale
         model.pin()
         #expect(await eventually { model.trouble == "没有钉住" })
+    }
+}
+
+/// 原文从识字来时跟着那张图走（XFR-05）。
+@MainActor @Suite struct PanelOriginTests {
+    enum Change: CaseIterable { case edited, editedThenClosed, onlyClosed, none }
+    @Test("图改过、改过再关都全部作废；只是关了、没动过、没有来源的照留", arguments: Change.allCases) func changes(_ change: Change) async throws {
+        let desk = Desk(), image = ContentSource(), model = await desk.done(.lines([TextLine("one"), TextLine("two")]), following: image.current), plain = await desk.done()
+        model.selection = "two"
+        switch change { case .edited: image.advance(); case .editedThenClosed: image.advance(); image.close(); case .onlyClosed: image.close(); case .none: break }
+        if change == .edited || change == .editedThenClosed {
+            #expect(model.phase == .outdated && model.text.isEmpty && model.shown == nil && model.recognized == nil && model.detected == nil && model.selection == nil)
+            model.copy(); model.pin(); model.translate()
+            await desk.settle()
+            #expect(desk.kit.clipboard.texts.isEmpty && desk.kit.handoff.performed.isEmpty && model.phase == .outdated && desk.local.runs.count == 2)
+        } else {
+            #expect(model.shown == "译one\n译two" && model.recognized == 2 && model.selection == "two")
+            model.copy()
+            #expect(await eventually { desk.kit.clipboard.texts.count == 1 })
+        }
+        #expect(plain.shown == "译a")
+    }
+    @Test("在途时图改了：请求取消，迟到的片段与结果写不进来") func inFlight() async throws {
+        let desk = Desk(), image = ContentSource()
+        desk.kit.prefer(TranslateBench.deepL)
+        let model = desk.open(.lines([TextLine("one")]), following: image.current)
+        #expect(await eventually { model.phase == .waiting(.confirm) })
+        model.press(.send)
+        #expect(await eventually { model.phase == .running(.sending, partial: nil) })
+        image.advance()
+        #expect(model.phase == .outdated && desk.remote.last?.cancels == 1 && desk.bench.ledger.entries().isEmpty)
+        desk.remote.last?.send(.partial("译"))
+        desk.remote.last?.finish()
+        await desk.settle()
+        #expect(model.phase == .outdated && model.shown == nil && model.detected == nil)
+    }
+    @Test("待发送时图改了：再点发送也不发") func waiting() async throws {
+        let desk = Desk(), image = ContentSource()
+        desk.kit.prefer(TranslateBench.deepL)
+        let model = desk.open(.lines([TextLine("one")]), following: image.current)
+        #expect(await eventually { model.phase == .waiting(.confirm) })
+        image.advance()
+        model.press(.send); model.translate()
+        await desk.settle()
+        #expect(desk.remote.last?.proceeds == 0 && desk.remote.runs.count == 1)
+    }
+    /// 在别的线程做完才回来；这期间主线程占着，通知进不来。
+    private func elsewhere(_ body: @escaping @Sendable () -> Void) {
+        let group = DispatchGroup()
+        DispatchQueue.global().async(group: group, execute: body)
+        group.wait()
+    }
+    /// 别的线程改的，通知要排到主线程；在它之前按下的按钮也不能用旧字。
+    @Test("通知还没到就按复制、钉住、发送，也不用旧的", arguments: [PanelNotice.Button.copy, .send, .translate]) func beforeNotice(_ button: PanelNotice.Button) async throws {
+        let desk = Desk(), image = ContentSource()
+        if button == .send { desk.kit.prefer(TranslateBench.deepL) }
+        let model = desk.open(.lines([TextLine("one")]), following: image.current)
+        #expect(await eventually { model.isDone || model.phase == .waiting(.confirm) })
+        elsewhere { image.advance() }
+        #expect(model.phase != .outdated)
+        if button == .translate { model.pin() } else { model.press(button) }
+        #expect(model.phase == .outdated && model.text.isEmpty)
+        await desk.settle()
+        #expect(desk.kit.clipboard.texts.isEmpty && desk.kit.handoff.performed.isEmpty && desk.remote.last?.proceeds ?? 0 == 0)
+    }
+    @Test("作废之后自己输入的与那张图无关：照常翻译，图再改也不清；换语言、首选变化不冲掉原因") func afterwards() async throws {
+        let desk = Desk(), image = ContentSource(), model = await desk.done(.lines([TextLine("one")]), following: image.current)
+        image.advance()
+        model.setTarget("ja"); model.setSource("en")
+        desk.kit.prefer(TranslateBench.deepL)
+        #expect(model.phase == .outdated && model.main == .translate && !model.canUseMain && model.route == TranslateBench.deepL)
+        desk.kit.prefer(TranslateBench.system)
+        model.edit("mine")
+        #expect(model.phase == .idle)
+        model.translate()
+        #expect(await eventually { model.shown == "译mine" })
+        image.advance()
+        #expect(model.shown == "译mine")
+    }
+    @Test("作废期间引擎全关了，开始输入时写明原因") func enginesOff() async throws {
+        let desk = Desk(), image = ContentSource(), model = await desk.done(.lines([TextLine("one")]), following: image.current)
+        image.advance()
+        try await desk.bench.runtime.disable(["translate.system", "translate.remote"])
+        #expect(model.phase == .outdated)
+        model.edit("a")
+        #expect(model.phase == .blocked(.allOff) && model.text == "a")
+    }
+    @Test("已经钉出去、复制过的不受影响；关窗后不再跟着") func independent() async throws {
+        let desk = Desk(), image = ContentSource(), model = await desk.done(.lines([TextLine("one")]), following: image.current)
+        model.pin(); model.copy()
+        #expect(await eventually { desk.kit.handoff.performed.count == 1 && desk.kit.clipboard.texts == ["译one"] })
+        model.close()
+        image.advance()
+        guard case .lines(let lines)? = desk.kit.handoff.performed.first?.input else { Issue.record("不是识别行"); return }
+        #expect(model.phase != .outdated && lines == [TextLine("one", translation: "译one")])
     }
 }

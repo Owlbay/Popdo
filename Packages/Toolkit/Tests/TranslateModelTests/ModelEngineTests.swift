@@ -137,7 +137,7 @@ import TranslateTestSupport
         (.init(status: 302), .redirected), (.init(status: 401), .badKey), (.init(status: 402), .quota(.balance)), (.init(status: 403), .forbidden),
         (.init(status: 429), .rateLimited), (.init(status: 503), .server(503)),
         (.init(error: URLError(.notConnectedToInternet), failsBeforeReply: true), .offline), (.init(error: URLError(.cannotConnectToHost), failsBeforeReply: true), .unreachable),
-        (.init(error: URLError(.timedOut), failsBeforeReply: true), .timeout(billed: true)), (.init(text: "<html>"), .badReply), (.init(text: ModelDesk.whole(" \n")), .badReply),
+        (.init(error: URLError(.timedOut), failsBeforeReply: true), .timeout(billed: true)), (.init(error: URLError(.cancelled), failsBeforeReply: true), .timeout(billed: true)), (.init(text: "<html>"), .badReply), (.init(text: ModelDesk.whole(" \n")), .badReply),
     ] as [(FakeTransport.Script, TranslationFailure)]) func failures(_ script: FakeTransport.Script, _ expected: TranslationFailure) async throws {
         let desk = try await ModelDesk(address: "https://llm.example.invalid")
         desk.transport.script = script
@@ -157,6 +157,24 @@ import TranslateTestSupport
         desk.transport.script = .init(text: ModelDesk.whole("登录失败", reason: "length"))
         let log = try await desk.sending()
         #expect(await log.reaches(.detected("en"), .waiting(.confirm), .working(.sending), .partial("登录失败"), .failed(.interrupted)))
+    }
+
+    @Test("混排的原文不算已经是目标语言：照常待发送，不谎报源语言，原样发出", arguments: [
+        ("今天天气很好\nThe quick brown fox jumps over the lazy dog and runs away from the hunters", "en"), ("Login failed，請重試", "en"),
+        ("登录失败：密码不正确，请重新输入，或者联系管理员\nLogin failed", "zh-Hans"),
+    ] as [(String, LanguageID)]) func mixed(_ text: String, _ target: LanguageID) async throws {
+        let desk = try await ModelDesk(), log = try desk.start(text, to: target)
+        #expect(await log.reaches(.waiting(.confirm)))
+        log.run.proceed()
+        #expect(await eventually { log.isOver })
+        #expect(desk.sent.count == 1 && desk.sent[0].carries(text) && desk.asked.count == 1)
+        #expect(!log.events.contains { if case .detected = $0 { true } else { false } })
+    }
+    @Test("每行都是目标语言才拦，简繁同形的也算", arguments: [("Login failed: incorrect password\nPermission denied (publickey)\n404", "en"), ("你好", "zh-Hans"), ("完成", "zh-Hant")] as [(String, LanguageID)])
+    func allSame(_ text: String, _ target: LanguageID) async throws {
+        let desk = try await ModelDesk(), log = try desk.start(text, to: target)
+        #expect(await log.reaches(.detected(target), .failed(.sameLanguage(target))))
+        #expect(desk.sent.isEmpty && desk.asked.isEmpty)
     }
 
     // MARK: 只当文字

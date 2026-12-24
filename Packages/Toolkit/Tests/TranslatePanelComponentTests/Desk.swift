@@ -37,8 +37,8 @@ import TranslateTestSupport
             return surface
         }
     }
-    @discardableResult func open(_ input: Content = .empty, from entry: EntryID = .menu) async throws -> PanelModel {
-        try await bench.run("translate.text", from: entry, input: input)
+    @discardableResult func open(_ input: Content = .empty, from entry: EntryID = .menu, version: ContentVersion? = nil) async throws -> PanelModel {
+        try await bench.run("translate.text", from: entry, input: input, version: version)
         return try #require(surfaces.last?.model)
     }
     /// 打开并等到译好。

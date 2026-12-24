@@ -77,7 +77,7 @@ import TranslateTestSupport
         #expect(await log.reaches(.failed(.needsSetup)))
         #expect(desk.transport.requests.isEmpty && desk.routes.map(\.state) == [.issue("要先测试")])
     }
-    @Test("测试收到业务错误也算没通过", arguments: [("balance", ExternalError.quotaExceeded), ("clock", .rejected("电脑时间不准")), ("closed", .forbidden), ("?", .badResponse)]) func sampleFails(_ reply: String, _ expected: ExternalError) async throws {
+    @Test("测试收到业务错误也算没通过", arguments: [("balance", ExternalError.insufficientBalance), ("clock", .rejected("电脑时间不准")), ("closed", .forbidden), ("?", .badResponse)]) func sampleFails(_ reply: String, _ expected: ExternalError) async throws {
         let desk = try await APIDesk()
         desk.transport.script = .init(text: reply)
         let test = await desk.providers.test(try #require(desk.providers.draft(of: desk.id)))
@@ -137,7 +137,7 @@ import TranslateTestSupport
     @Test("混排的原文不算已经是目标语言：照常待发送，不谎报源语言，原样发出", arguments: [
         ("今天天气很好\nThe quick brown fox jumps over the lazy dog and runs away from the hunters", "en"), ("这个报错是什么意思？\nLogin failed: incorrect password for user admin", "en"),
         ("Login failed，請重試", "en"), ("Login failed: incorrect password\nOK", "en"),
-        ("登录失败：密码不正确，请重新输入，或者联系管理员\nLogin failed", "zh-Hans"),
+        ("登录失败：密码不正确，请重新输入，或者联系管理员\nLogin failed", "zh-Hans"), ("今天天气很好，我们一起去公园散步\n開啟", "zh-Hans"),
     ] as [(String, LanguageID)]) func mixed(_ text: String, _ target: LanguageID) async throws {
         let desk = try await APIDesk(), log = try desk.start(text, to: target)
         #expect(await log.reaches(.waiting(.confirm)))
@@ -147,6 +147,7 @@ import TranslateTestSupport
     }
     @Test("每行都是目标语言才拦：数字行、句中夹的英文词不影响", arguments: [
         ("Login failed: incorrect password\nPermission denied (publickey)\n404", "en"), ("登录失败：密码不正确\n这个 API 的 key 无效，请重试", "zh-Hans"),
+        ("你好\n完成", "zh-Hans"), ("登录失败：密码不正确\n完成", "zh-Hans"),   // 简繁同形的两种都算
     ] as [(String, LanguageID)]) func allSame(_ text: String, _ target: LanguageID) async throws {
         let desk = try await APIDesk(), log = try desk.start(text, to: target)
         #expect(await log.reaches(.detected(target), .failed(.sameLanguage(target))))
@@ -179,11 +180,12 @@ import TranslateTestSupport
         #expect(desk.asked.isEmpty && desk.sent.isEmpty)
     }
     @Test("各种失败各有各的说法，都只发过一次、不跟随、不重发、不换别家", arguments: [
-        (.init(status: 302), .redirected), (.init(status: 403), .badKey), (.init(status: 418), .forbidden), (.init(status: 429), .rateLimited), (.init(status: 456), .quota(.monthly)),
+        (.init(status: 302), .redirected), (.init(status: 402), .quota(.balance)), (.init(status: 403), .badKey), (.init(status: 418), .forbidden), (.init(status: 429), .rateLimited), (.init(status: 456), .quota(.monthly)),
         (.init(status: 413), .tooLong(count: 4, limit: 3, unit: .segments)), (.init(status: 503), .server(503)),
         (.init(text: "balance"), .quota(.balance)), (.init(text: "clock"), .clockSkew), (.init(text: "closed"), .forbidden), (.init(text: "<html>"), .badReply),
         (.init(error: URLError(.notConnectedToInternet), failsBeforeReply: true), .offline), (.init(error: URLError(.cannotConnectToHost), failsBeforeReply: true), .unreachable),
         (.init(error: URLError(.timedOut), failsBeforeReply: true), .timeout(billed: true)), (.init([Data("o".utf8)], error: URLError(.networkConnectionLost)), .timeout(billed: true)),
+        (.init([Data("o".utf8)], error: URLError(.notConnectedToInternet)), .timeout(billed: true)), (.init(error: URLError(.cancelled), failsBeforeReply: true), .timeout(billed: true)),
     ] as [(FakeTransport.Script, TranslationFailure)]) func failures(_ script: FakeTransport.Script, _ expected: TranslationFailure) async throws {
         let desk = try await APIDesk()
         desk.transport.script = script
