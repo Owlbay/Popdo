@@ -144,6 +144,7 @@ import ToolkitTestSupport
         rig.bar.press("放弃")
         #expect(await eventually { rig.asked == ["放弃这段录制？"] })
         #expect(rig.fakes.prompts.asked[0].buttons.map(\.title) == ["放弃", "继续录制"] && rig.fakes.prompts.asked[0].detail?.wholeMatch(of: /已录 00:0\d，放弃后无法找回。/) != nil)
+        #expect(rig.fakes.prompts.asked[0].buttons.map(\.role) == [.destructive, .primary] && rig.fakes.prompts.asked[0].escape?.id == "keep")
         try await Task.sleep(for: .milliseconds(20))
         #expect(rig.session.state == .running)
         rig.press("discard", on: "放弃这段录制？")

@@ -272,8 +272,8 @@ public struct Question: Sendable {
     public struct Choice: Sendable { public var label: String, options: [Option], selected: String }
     public struct Button: Sendable { public enum Role: Sendable { case primary, normal, destructive, cancel }
                                      public var id: String, title: String, role: Role, isEscape = false }   // isEscape：F16
-    public struct Icon: Sendable { public enum Tone: Sendable { case secondary, warning, failure }           // F16
-                                   public var symbol: String, tone: Tone = .secondary }
+    public struct Icon: Sendable { public enum Tone: Sendable { case plain, warning, failure }               // F16
+                                   public var symbol: String, tone: Tone = .plain }
     public var title: String, detail: String?
     public var rows: [Row] = [], choice: Choice? = nil      // 说明式的确认（「从现在起记录复制的内容？」）
     public var icon: Icon? = nil                             // F16；nil 是应用图标
@@ -381,14 +381,14 @@ notices.show(Notice(title: "没有文字", place: place, button: "重新选", ke
 | `Notice.isDetailCode` | `detail` 是取来的字、代码、路径。「3 行」这类话不用 | 识字取字 |
 | `Notice.showsIcon` | `.plain` 且旁边就是按钮的写假。`.done`、`.warning` 写了也不起作用：图标就是意思本身 | 识字取字、识别剪贴板图片 |
 | `Notice.spoken` | `detail` 是用户的内容时**必须给**，否则旁白会当众念出来。整条的旁白名也跟着它 | 识字取字 |
-| `Question.icon` | 画板的询问窗左上角不是应用图标时。要用什么写 `.secondary`（显示器、键盘、麦克风），要当心写 `.warning`，已经出错写 `.failure` | 录制（RecAsk、RecBroke）、窗口（WinDialogs）、听写、翻译 |
-| `Question.Button.isEscape` | 只有两个按钮、没有「取消」，而主按钮正是什么也不丢的那个：「放弃 / 查看」「放弃 / 换个位置…」。只能写在 `.primary` 上 | 录制（RecBroke） |
+| `Question.icon` | 画板的询问窗左上角不是应用图标时。要用什么的不写 `tone`（默认 `.plain`：显示器、键盘、麦克风），要当心写 `.warning`，已经出错写 `.failure` | 录制（RecAsk、RecBroke、RecUnsaved 的「打不开」）、窗口（WinDialogs）、长截图（LongAsk 的「没有保存」） |
+| `Question.Button.isEscape` | 只有两个按钮、没有「取消」，而主按钮正是什么也不丢的那个：「放弃 / 查看」「放弃 / 换个位置…」「放弃 / 继续录制」。只能写在 `.primary` 上 | 录制（RecBroke、RecUnsaved）、长截图（LongAsk） |
 | `ImageFiles.pickNamed()` | 选来的图要在窗口标题里写名字。只要图的仍用 `pick()` | 识字校对、宿主的交入 |
 | `SelectionSession.isDragging` | 组件自己开的选区，选好停一下就开工，要等用户松手。不发变化，要用时现读；不要再靠工具栏藏没藏来猜 | 识字取字、截图翻译 |
 | `ServiceConfiguration.imageLimit` | 发送前比图片的字节数，超了写「12 MB，服务上限 10 MB」并给「用系统识别」。nil 就照常发 | 外接识字 |
 | `ProviderKind.imageLimit` | 登记服务的组件照服务商的说明填，单位是字节。**没有把握不填**：填小了会拦住本来能发的图。同一种服务的几种用途分开算，只看登记这个用途时写的 | 外接识字 |
 | `StatusStrip.Kind.line` | 组件自己的面板要做成单行提示。用 `.notices` 的不必管 | 识字取字 |
-| `StatusStrip.Kind.inset` | 状态排在窗口里：卡片的底、圆角 10、高 48，没有阴影。给 `width` 才会按窗口的宽度折行；底也是卡片色的地方分不开，不要叠着放 | 识字校对、翻译面板 |
+| `StatusStrip.Kind.inset` | 状态排在窗口里：卡片的底、圆角 10、高 48，没有阴影。给 `width` 才会按窗口的宽度折行；底也是卡片色的地方分不开，不要叠着放。翻译的一句话（`NoticeView`）不用它：窗里的底就是卡片色，选区卡自己已是一块底板，而且要带箭头的菜单按钮与红字 | 识字校对 |
 | `StatusStrip.Lead.wideProgress` | 有总数的长任务，「3 / 8」靠右，进度条占满其余宽度。要给 `width` 或排在窗口里，否则只有 90 宽 | 识别长图、导出 |
 | `StatusStrip.Lead.blank` | 没有标记 | 同 `showsIcon` |
 | `StatusStrip.Content.isDetailCode`、`.spoken` | 同 `Notice` 的两个 | 自己放 `StatusStrip` 的组件 |

@@ -130,7 +130,7 @@ enum Ended: Equatable {
         guard asking == nil else { return }
         asking = Task {
             let answer = await prompts.ask(Question(title: "放弃这段录制？", detail: "已录 \(elapsed.clockText)，放弃后无法找回。",
-                                                    buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "keep", title: "继续录制", role: .cancel)]))
+                                                    buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "keep", title: "继续录制", role: .primary, isEscape: true)]))
             if answer.button == "discard", !Task.isCancelled { isUnwanted = true; isDiscarded = true; await stop() }
             asking = nil
         }

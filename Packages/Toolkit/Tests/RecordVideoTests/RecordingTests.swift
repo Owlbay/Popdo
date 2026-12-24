@@ -135,6 +135,7 @@ import ToolkitTestSupport
         rig.bar.press("放弃")
         #expect(await eventually { gate.arrivals == 1 })
         #expect(rig.session.state == .running && rig.fakes.prompts.asked[0].detail?.hasPrefix("已录 00:01") == true && rig.fakes.prompts.asked[0].buttons.map(\.title) == ["放弃", "继续录制"])
+        #expect(rig.fakes.prompts.asked[0].buttons.map(\.role) == [.destructive, .primary] && rig.fakes.prompts.asked[0].escape?.id == "keep")
         gate.open()
         #expect(await task.value.error == .cancelled)
         #expect(rig.clips.isEmpty && rig.results.isEmpty && rig.bench.ledger.entries().isEmpty && rig.component.unsaved.isEmpty && rig.live.occupancy == nil)
