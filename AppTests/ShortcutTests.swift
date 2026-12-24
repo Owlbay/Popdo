@@ -113,6 +113,24 @@ import Testing
         #expect(hotkeys.bindings["demo.read"]?.combo == KeyCombo(17, [.control, .command]) && model.recording == nil)
     }
 
+    /// 以后并进「查找」的功能，次序编得再靠前也排在「搜索」后面。
+    @Test func 查找一组里搜索总在最前_其余按次序() {
+        func plugin(_ id: PluginID, _ actions: ActionDescriptor...) -> PluginManifest {
+            PluginManifest(id: id, title: id.rawValue, components: [ComponentManifest(id: ComponentID(rawValue: "\(id.rawValue).x"), title: "", enabledByDefault: true, actions: actions)])
+        }
+        let catalog = Catalog(host: HostComponent.manifest, plugins: [
+            plugin("clipboard", ActionDescriptor(id: "clipboard.x.open", title: "剪贴板历史", placement: .init(.more, 20))),
+            plugin("search", ActionDescriptor(id: "search.x.files", title: "文件", placement: .init(.more, 2)), ActionDescriptor(id: "search.x.apps", title: "应用", placement: .init(.more, 1))),
+            plugin("shortcuts", ActionDescriptor(id: "shortcuts.x.all", title: "全部快捷键", placement: .init(.primary, 0))),
+        ])
+        let capabilities = CapabilityRegistry(), host = StubRuntime([], capabilities: capabilities, ledger: Ledger())
+        let center = CommandRouter(catalog: catalog, capabilities: capabilities, host: host, permissions: NoPermissions(), isTargetCurrent: { _ in false })
+        let model = ShortcutModel(hotkeys: HotkeyCenter(center: center, registrar: FakeKeys(), bindings: [:]), center: center, isRecovering: false) { false }
+        model.start()
+        #expect(model.categories.map(\.title) == ["查找", "其他"])
+        #expect(model.categories.map { $0.rows.map(\.title) } == [["搜索", "全部快捷键", "应用", "文件", "剪贴板历史"], ["设置…", "管理功能…"]])
+    }
+
     @Test func 窗口没有键盘时开始录入_先让它拿到键盘() {
         var activated = 0
         let recorder = model.recorder, first = KeyCaptureView(recorder: recorder) { activated += 1 }, second = KeyCaptureView(recorder: recorder) { activated += 1 }

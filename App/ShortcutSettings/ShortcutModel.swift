@@ -140,6 +140,7 @@ struct ShortcutBatch: Identifiable {
         if damaged != isDamaged { isDamaged = damaged }
     }
     /// 没有映射的功能用功能名作组名，排在「其他」之前，与菜单一致。组内按 `placement` 排，相同的保持清单次序。
+    /// 宿主自己的排在功能前面，也与菜单一致：它的 `placement` 是给菜单末尾编的号，只在宿主之间比。
     private func categorized(_ features: [ShortcutGroup]) -> [ShortcutGroup] {
         var found: [ShortcutGroup] = ActionCategory.allCases.map { ShortcutGroup(id: $0.rawValue, title: $0.rawValue, rows: []) }
         for feature in features {
@@ -150,9 +151,9 @@ struct ShortcutBatch: Identifiable {
                 }
             }
         }
-        func place(_ row: (offset: Int, element: ShortcutRow)) -> (Int, Int, Int) {
+        func place(_ row: (offset: Int, element: ShortcutRow)) -> (Int, Int, Int, Int) {
             let placement = catalog.action(row.element.id)?.placement
-            return (placement?.tier.rawValue ?? 0, placement?.order ?? 0, row.offset)
+            return (row.element.component == .host ? 0 : 1, placement?.tier.rawValue ?? 0, placement?.order ?? 0, row.offset)
         }
         for index in found.indices { found[index].rows = found[index].rows.enumerated().sorted { place($0) < place($1) }.map(\.element) }
         return found.filter { !$0.rows.isEmpty }
