@@ -203,6 +203,7 @@ private struct NoSecrets: SecretStore {
         let model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start()
         let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 760))
+        window.hasKeyboard = true   // 没有键盘时一录键就会激活本应用，抢走前台：打扰用户，也搅乱同时在跑的真窗口用例
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)      // 像旁白那样声明一声，SwiftUI 才建无障碍树
         defer {
             NSApp.accessibilitySetValue(false, forAttribute: .enhanced)
