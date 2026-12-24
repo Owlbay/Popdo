@@ -3,18 +3,21 @@ import CoreGraphics
 
 /// 窗口布局：把别的应用的窗口放到分区里。只认调用带来的目标窗口，自己不找「当前窗口」，所以菜单、搜索、快捷键作用于同一扇（A33）。
 public final class LayoutComponent: Component {
-    static let sync: ActionID = "windows.sync", snapToggle: ActionID = "windows.snapToggle"
+    static let sync: ActionID = "windows.sync", snapToggle: ActionID = "windows.snapToggle", panel: ActionID = "windows.panel"
     private nonisolated static let snapSymbol = "macwindow.and.cursorarrow"
     public nonisolated static let manifest = ComponentManifest(
         id: "windows.layout", title: "窗口布局", summary: "把窗口放到半屏、四角或三分之一", enabledByDefault: false,
         actions: LayoutAction.allCases.map(\.descriptor) + [
             ActionDescriptor(id: "windows.snapToggle", title: "拖动吸附", aliases: ["窗口吸附", "拖到边缘"], symbol: snapSymbol, permissions: [.accessibility],
                              placement: .init(.more, 400, section: 6), isToggle: true),
+            // 不写权限：没给时照样打开，在面板里说明。
+            ActionDescriptor(id: "windows.panel", title: "布局面板", aliases: ["窗口布局"], symbol: "square.grid.2x2", usesTarget: true, placement: .init(.more, 410, section: 6)),
             // 开启后、启动后、设置改动后由宿主发起，不出现在任何界面上。
             ActionDescriptor(id: "windows.sync", title: "窗口布局", symbol: "rectangle.split.2x1", entries: [.resume, .settings]),
         ],
         optional: [Capability.handoff.id, Capability.preferences.id, Capability.notices.id, Capability.permissions.id,
-                   Capability.systemEvents.id, Capability.curtain.id, Capability.captureProbe.id, Capability.prompts.id, Capability.layoutEnvironment.id, Capability.keyConflicts.id],
+                   Capability.systemEvents.id, Capability.curtain.id, Capability.captureProbe.id, Capability.prompts.id, Capability.layoutEnvironment.id, Capability.keyConflicts.id,
+                   Capability.shortcuts.id, Capability.reveal.id],
         permissions: [.accessibility: "用来移动窗口，不读取屏幕。"],
         background: "开着拖动吸附时，留意鼠标的按下、拖动和松开。",
         storedData: ["吸附方式、每个角和边的布局、间距、排除的应用"], symbol: "rectangle.split.2x1",
@@ -27,6 +30,7 @@ public final class LayoutComponent: Component {
     private let owner: Owner
     private var environment: LayoutEnvironment { engine.environment }
     private let handoff: (any ActionHandoff)?, preferences: (any Preferences)?, notices: (any Notices)?, permissions: (any PermissionGate)?, prompts: (any Prompts)?
+    private let shortcuts: (any Shortcuts)?, reveal: (any Revealing)?
     /// 用户正在用的应用，本应用自己不算。只在有排除名单时跟随。
     private var front: AppIdentity?, frontWatch: Subscription?, permissionWatch: Subscription?
     private var isFrontExcluded = false { didSet { if oldValue != isFrontExcluded { handoff?.changes.send() } } }
@@ -34,7 +38,12 @@ public final class LayoutComponent: Component {
     private var hadNeighbor = false, eventWatch: Subscription?
     /// 正在问「原来的屏幕已断开」的窗口。
     private var asking: Set<ScreenTarget.Window> = []
-    /// 提示上的按钮发起的还原；松手后发起的布局。
+    /// 开着的面板；最近的一扇收起后还留着，关掉组件时等它没回来的查询。
+    private(set) var panel: PanelModel?, recent: PanelModel?
+    /// 再早的几扇没回来的查询，逐扇接在后面。
+    private var leftover: Task<Void, Never>?
+    private var allowing: Task<Void, Never>?
+    /// 提示与面板上按下的布局；松手后发起的布局。
     private var follow: Task<Void, Never>?, dropping: Task<Void, Never>?
 
     private(set) var snapState = SnapState.off
@@ -46,6 +55,7 @@ public final class LayoutComponent: Component {
         owner = context.owner
         handoff = try? context.service(.handoff); preferences = try? context.service(.preferences)
         notices = try? context.service(.notices); permissions = try? context.service(.permissions); prompts = try? context.service(.prompts)
+        shortcuts = try? context.service(.shortcuts); reveal = try? context.service(.reveal)
         engine = LayoutEngine(owner: owner, environment: try context.service(.layoutEnvironment))
         settings = .load(from: preferences)
         events = try? context.service(.systemEvents); curtain = try? context.service(.curtain); captures = try? context.service(.captureProbe)
@@ -63,12 +73,14 @@ public final class LayoutComponent: Component {
         align()
         if call.action == Self.sync { return .empty }
         if call.action == Self.snapToggle { try toggleSnap(from: wasSnapping); return .empty }
+        if call.action == Self.panel { togglePanel(for: call.target); return .empty }
         guard let action = LayoutAction(call.action), action.displayStep == nil || hasNeighbor else { throw .notAccepted }
         let drop = takeDrop(for: call)
         // 自己的窗口不排：动它要绕回本进程，也没有意义（WIN-04）。
         guard case .window(let window) = call.target, window.processID != environment.ownProcess else { throw tell(.noWindow) }
         let app = environment.apps.identity(of: window.processID)
         if settings.excludes(app) { throw .notAccepted }
+        defer { panel?.refresh() }   // 面板开着时按了别的键：还原可不可用跟着变
         var report = try await engine.apply(action, to: window, drop: drop) { self.settings }
         if report.ending == .displayGone, let prompts { report = try await restoreHere(window, of: app, asking: prompts) }
         guard let notice = LayoutNotice(report.ending, app: app, canRestore: engine.book[window] != nil) else {
@@ -108,14 +120,56 @@ public final class LayoutComponent: Component {
             settings = LayoutSettings.update(in: preferences) { $0.exclude(app) }
             watchFront()
             handoff?.changes.send()   // 设置页开着时跟着多出这一行
-        case .restore, .retry:
-            follow?.cancel()
-            follow = Task { [weak self, handoff] in
-                do throws(ActionError) {
-                    try await handoff?.perform(LayoutAction.restore.id, at: .windowPanel, input: .empty, version: nil, target: .window(window))
-                } catch { if error == .stale { _ = self?.tell(.noWindow) } }   // 其余的要么已在提示里说过，要么用户刚在授权窗里答过
-            }
+        case .restore, .retry: start(.restore, on: window)
         case nil: break
+        }
+    }
+    private func start(_ action: LayoutAction, on window: ScreenTarget.Window) {
+        follow?.cancel()
+        follow = Task { [weak self, handoff] in
+            do throws(ActionError) {
+                try await handoff?.perform(action.id, at: .windowPanel, input: .empty, version: nil, target: .window(window))
+            } catch { if error == .stale { _ = self?.tell(.noWindow) } }   // 其余的要么已在提示里说过，要么用户刚在授权窗里答过
+        }
+    }
+
+    // MARK: 布局面板
+
+    /// 打开就返回，不等它收起：在里面选的布局是另外一次调用。
+    private func togglePanel(for target: ScreenTarget?) {
+        if let panel { return panel.close() }
+        let window: ScreenTarget.Window? = if case .window(let window) = target { window } else { nil }
+        let panel = PanelModel(window: window, owner: owner, engine: engine, shortcuts: shortcuts, settings: { [weak self] in self?.settings ?? LayoutSettings() },
+                               send: { [weak self] in self?.follow($0) }, onClose: { [weak self] in self?.panel = nil })
+        if let recent { leftover = Task { [leftover] in await leftover?.value; await recent.finish() } }
+        self.panel = panel; recent = panel
+        panel.open()
+    }
+    private func follow(_ command: PanelModel.Command) {
+        guard owner.isActive, let panel else { return }
+        switch command {
+        case .run(let action):
+            guard let window = panel.window else { return }
+            panel.close()   // 先收起再动窗口，落点框不盖在上面
+            start(action, on: window)
+        case .include:
+            guard let id = panel.app?.bundleID else { return }
+            settings = LayoutSettings.update(in: preferences) { $0.excluded.removeAll { $0.bundleID == id } }
+            watchFront()
+            handoff?.changes.send()
+            panel.refresh()
+        case .settings: panel.close(); reveal?.reveal(.feature("windows"))
+        case .allow:
+            guard let permissions, allowing == nil else { return }
+            // 问过没给的，系统不会再弹窗，只能去系统设置里改。头一次问也不等用户答完：他去系统设置时面板随前台收起，授权后重新打开（WIN-02）。
+            guard permissions.neverAskedToMove else { panel.close(); reveal?.reveal(.permission(.accessibility)); return }
+            panel.setAsking(true)
+            allowing = Task { [weak self, weak panel] in
+                _ = try? await permissions.request(.accessibility)
+                guard let self, owner.isActive else { return }
+                allowing = nil
+                panel?.setAsking(false)
+            }
         }
     }
 
@@ -165,14 +219,14 @@ public final class LayoutComponent: Component {
 
     public func availability(of action: ActionID) -> ActionError? {
         // 返回不接受，宿主就放开全局键、收起菜单行。
-        if let layout = LayoutAction(action) { if isFrontExcluded || layout.displayStep != nil && !hasNeighbor { return .notAccepted } } else if action != Self.snapToggle { return nil }
+        if let layout = LayoutAction(action) { if isFrontExcluded || layout.displayStep != nil && !hasNeighbor { return .notAccepted } } else if ![Self.snapToggle, Self.panel].contains(action) { return nil }
         if let permissions, permissions.wasAsked(.accessibility), !permissions.isGranted(.accessibility) { return .notAccepted }   // 拒绝之后键不占着（WIN-02）
         return nil
     }
     /// 重读设置并跟上它。没有常驻的东西时什么也不听。
     private func align() {
         settings = .load(from: preferences)
-        if permissionWatch == nil { permissionWatch = permissions?.changes.observe { [weak self] in self?.alignSnap(); self?.handoff?.changes.send() } }
+        if permissionWatch == nil { permissionWatch = permissions?.changes.observe { [weak self] in self?.alignSnap(); self?.panel?.reload(); self?.handoff?.changes.send() } }
         if eventWatch == nil { eventWatch = events?.observe { [weak self] in self?.follow($0) } }
         followDisplays()
         watchFront()
@@ -180,8 +234,8 @@ public final class LayoutComponent: Component {
     }
     private func follow(_ event: SystemEvent) {
         switch event {
-        case .locked, .willSleep: tracker.cancel()
-        case .displaysChanged: tracker.cancel(); followDisplays()
+        case .locked, .willSleep: tracker.cancel(); panel?.close()
+        case .displaysChanged: tracker.cancel(); followDisplays(); panel?.reload()
         case .unlocked, .didWake: break
         }
     }
@@ -208,6 +262,13 @@ public final class LayoutComponent: Component {
     public func shutdown() async throws(ActionError) {
         frontWatch = nil; permissionWatch = nil; eventWatch = nil; front = nil; pendingDrop = nil
         snapWatches = []; snapState = .off
+        await recent?.finish()
+        recent = nil
+        await leftover?.value
+        leftover = nil
+        allowing?.cancel()
+        await allowing?.value
+        allowing = nil
         await tracker.finish()
         dropping?.cancel()
         await dropping?.value

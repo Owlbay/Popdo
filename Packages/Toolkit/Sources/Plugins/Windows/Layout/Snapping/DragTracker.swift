@@ -170,32 +170,16 @@ import CoreGraphics
 
     // MARK: 能不能动
 
-    private enum Finding: Sendable { case movable, sizeFixed, notMovable, untrusted }
     /// 确认在移动之后问一次对方，结果晚到时用编号认是不是这一次。
     private func inspect(_ window: ScreenTarget.Window, on displays: DisplayLayout) {
         let environment = environment(), system = environment.windows, mine = serial, owner = owner, earlier = probe
         probe = Task { [weak self] in
             await earlier?.value
-            let finding = try? await owner.run("查看窗口", work: { () -> Finding in
-                do throws(WindowFault) {
-                    switch Targeting.inspect(try system.inspect(window, timeout: 0.25), displays: displays) {
-                    case .movable: return .movable
-                    case .sizeFixed: return .sizeFixed
-                    case .immovable, .notAWindow: return .notMovable
-                    }
-                } catch {
-                    // 没来得及回应的先当它能动，松手时执行的那一步会再判。
-                    switch error {
-                    case .untrusted: return .untrusted
-                    case .unresponsive: return .movable
-                    default: return .notMovable
-                    }
-                }
-            }, commit: { $0 })
-            guard let self, let finding, serial == mine, case .dragging(var drag) = phase else { return }
-            switch finding {
+            let found = try? await owner.run("查看窗口", work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
+            guard let self, let found, serial == mine, case .dragging(var drag) = phase else { return }
+            switch found {
             case .movable: break
-            case .notMovable: cancel()
+            case .immovable, .notAWindow: cancel()
             case .untrusted: cancel(); onUntrusted()
             case .sizeFixed:
                 drag.canResize = false

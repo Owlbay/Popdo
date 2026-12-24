@@ -34,6 +34,8 @@ final class FakeWindows: WindowSystem {
         var isStopped = false
         var unlisted: Set<ScreenTarget.Window> = []
         var reads = 0
+        /// 下一次查询停在这里，等测试放行；只停这一次。
+        var stall: DispatchSemaphore?
         /// 取全部窗口的次数，按编号问一扇的次数。
         var lists = 0, lookups = 0
     }
@@ -52,6 +54,7 @@ final class FakeWindows: WindowSystem {
     func info(_ window: ScreenTarget.Window) -> WindowInfo? { state.withLock { $0.lookups += 1; return $0.unlisted.contains(window) ? nil : $0.windows[window].map { WindowInfo(window: window, frame: $0.traits.frame, layer: $0.layer) } } }
     func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window> { state.withLock { windows.intersection($0.windows.keys) } }
     func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits {
+        state.withLock { defer { $0.stall = nil }; return $0.stall }?.wait()
         guard isTrusted else { throw .untrusted }
         guard let found = state.withLock({ $0.reads += 1; return $0.windows[window] }) else { throw .notFound }
         if let fault = found.fault { throw fault }
@@ -122,6 +125,21 @@ final class FakeWindows: WindowSystem {
     func close() { visible = nil; closes += 1 }
 }
 
+/// 布局面板那扇窗，只记下组件叫它做了什么。
+@MainActor final class FakePanel: PanelSurface {
+    let model: PanelModel
+    private(set) var areas: [CGRect] = [], shows = 0, closes = 0
+    var closesOnResign = true { didSet { stays.append(!closesOnResign) } }
+    private(set) var stays: [Bool] = []
+    init(_ model: PanelModel) { self.model = model }
+    func place(in area: CGRect) { areas.append(area) }
+    func show() { shows += 1 }
+    private(set) var said: [String] = []
+    func announce(_ text: String) { said.append(text) }
+    func close() { closes += 1; model.close() }   // 与真的一样，关了要告诉状态
+}
+@MainActor final class FakePanels { private(set) var made: [FakePanel] = []; func make(_ model: PanelModel) -> FakePanel { let panel = FakePanel(model); made.append(panel); return panel } }
+
 /// 接缝要停的那一会儿：由测试决定什么时候算停够。
 @MainActor final class FakeWait {
     private(set) var asked: [Duration] = []
@@ -135,12 +153,12 @@ final class FakeWindows: WindowSystem {
 @MainActor final class Desk {
     static let writing = ScreenTarget.Window(number: 11, processID: 501), drawing = ScreenTarget.Window(number: 22, processID: 502)
     static let home = CGRect(x: 100, y: 100, width: 800, height: 600)
-    let bench: Bench, windows = FakeWindows(), apps = FakeApps(), pointer = FakePointer(), preview = FakePreview(), wait = FakeWait()
+    let bench: Bench, windows = FakeWindows(), apps = FakeApps(), pointer = FakePointer(), preview = FakePreview(), wait = FakeWait(), panels = FakePanels()
     /// 有没有在截图、录制。变了要自己发 `router.changes`。
     var isCapturing = false
     let displays = FakeDisplays([screen(CGRect(x: 0, y: 30, width: 1440, height: 870))])
     var fakes: HostFakes { bench.fakes }
-    var environment: LayoutEnvironment { LayoutEnvironment(windows: windows, displays: displays, apps: apps, pointer: pointer, preview: preview, ownProcess: 999, wait: { [wait] in await wait($0) }) }
+    var environment: LayoutEnvironment { LayoutEnvironment(windows: windows, displays: displays, apps: apps, pointer: pointer, preview: preview, panel: { [panels] in panels.make($0) }, ownProcess: 999, wait: { [wait] in await wait($0) }) }
 
     /// 主屏右边的竖屏，1080×1920，比主屏高出 200 点、低出 820 点。
     nonisolated static let tall = screen(CGRect(x: 1440, y: -170, width: 1080, height: 1890), uuid: "竖屏")
@@ -151,8 +169,9 @@ final class FakeWindows: WindowSystem {
 
     /// - Parameter isReady: 假时不创建组件实例。
     /// - Parameter handoff: 夹在组件与真实路由之间，看组件发出了什么。
-    init(without missing: Set<CapabilityID> = [], isReady: Bool = true, settings: LayoutSettings? = nil, handoff: FakeHandoff? = nil) async throws {
-        bench = Bench(plugin: "windows", LayoutComponent.self)
+    /// - Parameter grace: 停用时等收尾的上限。
+    init(without missing: Set<CapabilityID> = [], isReady: Bool = true, settings: LayoutSettings? = nil, handoff: FakeHandoff? = nil, grace: Duration = .milliseconds(200)) async throws {
+        bench = Bench([PluginManifest(id: "windows", title: "windows", components: [LayoutComponent.manifest])], types: [LayoutComponent.self], grace: grace)
         try bench.runtime.enable(["windows.layout"])
         bench.addHostServices(without: missing)
         for window in [Self.drawing, Self.writing] {

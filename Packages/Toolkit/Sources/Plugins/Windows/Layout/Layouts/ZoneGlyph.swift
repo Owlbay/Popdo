@@ -54,9 +54,19 @@ struct ZoneGlyph: View {
     }
     /// 落点占屏幕的比例。不按格子摆的几项只是示意。
     private var share: CGRect {
-        if let zone = action?.zone(isPortrait: size.height > size.width) {
+        let isPortrait = size.height > size.width
+        if let zone = action?.zone(isPortrait: isPortrait) {
             let cols = CGFloat(zone.cols), rows = CGFloat(zone.rows)
             return CGRect(x: CGFloat(zone.col) / cols, y: CGFloat(zone.row) / rows, width: CGFloat(zone.colSpan) / cols, height: CGFloat(zone.rowSpan) / rows)
+        }
+        // 竖着的图窄，块要宽一些才放得下上面的符号。
+        if isPortrait {
+            return switch action {
+            case .maxHeight: CGRect(x: 0.18, y: 0, width: 0.64, height: 1)
+            case .larger: CGRect(x: 0.05, y: 0.12, width: 0.9, height: 0.76)
+            case .smaller: CGRect(x: 0.12, y: 0.25, width: 0.76, height: 0.5)
+            default: CGRect(x: 0.15, y: 0.28, width: 0.7, height: 0.44)
+            }
         }
         return switch action {
         case .maxHeight: CGRect(x: 0.3, y: 0, width: 0.4, height: 1)

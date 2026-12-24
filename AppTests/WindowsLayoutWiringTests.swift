@@ -78,6 +78,17 @@ private final class Windows: WindowSystem {
     func hide() { landing = nil }
     func close() { landing = nil }
 }
+/// 布局面板那扇窗，不显示。
+@MainActor private final class Plate: PanelSurface {
+    let model: PanelModel
+    var closesOnResign = true
+    private(set) var isShown = false
+    init(_ model: PanelModel) { self.model = model }
+    func place(in area: CGRect) {}
+    func show() { isShown = true }
+    func announce(_ text: String) {}
+    func close() { isShown = false; model.close() }
+}
 /// 系统设置里的授权，由测试改；请求时不弹窗。
 @MainActor private final class Trust: PermissionAccess {
     var granted: Set<Permission> = [.accessibility], asked: Set<Permission> = [.accessibility]
@@ -134,6 +145,9 @@ private struct NoSecrets: SecretStore {
     private static let home = CGRect(x: 100, y: 100, width: 800, height: 600), left = CGRect(x: 0, y: 30, width: 720, height: 870), arrow = KeyCombo(0x7B, [.control, .option])
     /// 用户眼前最靠前的别的应用的窗口。
     private var front: ScreenTarget?, failures: [ActionError] = []
+    /// 最近一次打开的布局面板；上屏的用例才建真的那扇。
+    private var plate: Plate?
+    fileprivate var showsPanel = false
     /// 弹过的提示窗，按哪个按钮、选哪一项由测试定。
     private var asked: [NSAlert] = [], button = "取消", choice: String?
 
@@ -161,7 +175,10 @@ private struct NoSecrets: SecretStore {
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: trust, focus: desk.focus, registrar: keys, secrets: NoSecrets(),
                               registrations: Composition.registrations + extra, plugins: Composition.plugins + plugins)
-        let environment = LayoutEnvironment(windows: windows, displays: screens, apps: apps, pointer: pointer, preview: pointer, ownProcess: 0)
+        let environment = LayoutEnvironment(windows: windows, displays: screens, apps: apps, pointer: pointer, preview: pointer, panel: { [unowned self] in
+            if showsPanel { return LayoutPanel($0) }
+            let plate = Plate($0); self.plate = plate; return plate
+        }, ownProcess: 0)
         app.capabilities.register(.layoutEnvironment) { _ in environment }
         let notices = SystemNotices(presenter: board) { _ in try await Task.sleep(for: .seconds(3600)) }
         app.capabilities.register(.notices) { notices.service(for: $0) }
@@ -226,7 +243,7 @@ private struct NoSecrets: SecretStore {
     }
     private func caps(_ window: NSWindow) -> [String] { texts(window).filter { $0.hasSuffix("」的快捷键") } }
 
-    /// 画板 WinSetDefault、WinSetLayout：键帽只在网格里，不另列一遍动作行。
+    /// 画板 WinSetDefault、WinSetLayout：键帽只在网格里，不另列一遍动作行；布局面板没有格子，跟在网格下面。
     @Test func 设置页的键帽只摆一处_开关管着显示() async throws {
         let app = try launch()
         try await enable(app)
@@ -234,8 +251,8 @@ private struct NoSecrets: SecretStore {
             #expect(await eventually { self.texts(window).contains("连按切换大小") }, "\(texts(window))")
             #expect(caps(window).isEmpty && texts(window).filter { $0 == "左半屏" }.count == 1)
             try press("窗口快捷键", window)
-            #expect(await eventually { self.caps(window).count == 21 })
-            #expect(Set(caps(window)).count == 21 && !caps(window).contains("「拖动吸附」的快捷键") && !app.hotkeys.isPaused(id))
+            #expect(await eventually { self.caps(window).count == 22 })
+            #expect(Set(caps(window)).count == 22 && caps(window).last == "「布局面板」的快捷键" && !caps(window).contains("「拖动吸附」的快捷键") && !app.hotkeys.isPaused(id))
             try press("拖动吸附", window)
             #expect(await eventually { self.caps(window) == ["「拖动吸附」的快捷键"] })
             try press("直接拖动", window)
@@ -250,7 +267,7 @@ private struct NoSecrets: SecretStore {
         try await enable(app)
         try await settings(app) { _, window in
             app.hotkeys.setPaused(false, for: id)
-            #expect(await eventually { self.caps(window).count == LayoutAction.allCases.count })
+            #expect(await eventually { self.caps(window).count == LayoutAction.allCases.count + 1 })
             @MainActor func frame(_ name: String) -> CGRect? { nodes(window).last { names($0).contains { $0.contains(name) } }.map(place) }
             let below = try #require(frame("屏幕边距")), card = try #require(frame("应用预设…"))
             #expect(card.width > 0 && below.minY < card.minY)
@@ -334,6 +351,9 @@ private struct NoSecrets: SecretStore {
             #expect(await eventually { self.texts(window).contains("两屏接缝也吸附") })
             door.reveal(.shortcut("windows.nextDisplay"))
             #expect(await eventually { self.texts(window).contains("连按切换大小") } && shell.calls == ["settings:windows", "settings:windows"])
+            app.hotkeys.setPaused(false, for: id)
+            door.reveal(.shortcut("windows.snapToggle")); door.reveal(.shortcut("windows.panel"))
+            #expect(await eventually { self.caps(window).contains("「布局面板」的快捷键") })
         }
         try await finish(app)
     }
@@ -390,6 +410,9 @@ private struct NoSecrets: SecretStore {
         _ = app.makeSearchSources()[0].search(SearchRequest(session: UUID(), text: query), target: front) { items = $0.items }
         return items
     }
+    fileprivate func openPanel(_ app: Composition) throws { choose(try row("布局面板", app)) }
+    fileprivate var landing: CGRect? { pointer.landing }
+    fileprivate var writeCount: Int { windows.writes.count }
     private var frames: [CGRect?] { [windows[writing], windows[drawing]] }
 
     // MARK: 目标窗口（A33）
@@ -485,7 +508,7 @@ private struct NoSecrets: SecretStore {
         #expect(await eventually { self.board.titles == ["「写作」的窗口不能移动"] })
         try board.press("排除")
         #expect(saved(app).excluded.map(\.bundleID) == ["test.writing"] && board.titles.isEmpty && windows[drawing] == Self.home)
-        #expect(menu(app)?.sections.map { $0.map(\.title) } == [["拖动吸附"]])      // 它就在前面，动作都收起
+        #expect(menu(app)?.sections.map { $0.map(\.title) } == [["拖动吸附", "布局面板"]])      // 它就在前面，动作都收起
         apps.activate(drawing.processID)
         #expect(menu(app)?.sections.first?.first?.title == "左半屏")
         #expect(failures.allSatisfy { if case .failed(.told, _) = $0 { true } else { false } })
@@ -499,10 +522,10 @@ private struct NoSecrets: SecretStore {
         #expect(menu(app) == nil)
         try await enable(app)
         let halves = [["左半屏", "右半屏", "上半屏", "下半屏"], ["左上角", "右上角", "左下角", "右下角"], ["左三分之一", "中三分之一", "右三分之一", "左三分之二", "右三分之二"], ["居中", "最大化", "最大高度", "放大", "缩小"]]
-        #expect(menu(app)?.sections.map { $0.map(\.title) } == halves + [["还原"], ["拖动吸附"]])
+        #expect(menu(app)?.sections.map { $0.map(\.title) } == halves + [["还原"], ["拖动吸附", "布局面板"]])
         screens.displays = [Screens.main, Screens.side]
         let sections = try #require(menu(app)).sections
-        #expect(sections.map { $0.map(\.title) } == halves + [["上一屏", "下一屏"], ["还原"], ["拖动吸附"]])
+        #expect(sections.map { $0.map(\.title) } == halves + [["上一屏", "下一屏"], ["还原"], ["拖动吸附", "布局面板"]])
         #expect(sections.joined().allSatisfy { $0.image != nil && $0.badge == nil && $0.state == .off })
         // 默认只用菜单：绑着的键不生效，也不显示。
         try app.hotkeys.bind("windows.leftHalf", to: HotkeyBinding(Self.arrow))
@@ -530,7 +553,7 @@ private struct NoSecrets: SecretStore {
         #expect(pointer.isWatched && keys.combos == [Self.arrow])
         trustChanged(app, to: false)
         #expect(await eventually { !self.pointer.isWatched && self.keys.combos.isEmpty })
-        #expect(menu(app) == nil && search("左半屏", app).isEmpty && search("拖动吸附", app).isEmpty)
+        #expect(menu(app) == nil && search("左半屏", app).isEmpty && search("拖动吸附", app).isEmpty && search("布局面板", app).isEmpty)
         trustChanged(app, to: true)
         #expect(await eventually { self.pointer.isWatched && self.keys.combos == [Self.arrow] })
         #expect(try row("拖动吸附", app).item.state == .on)
@@ -548,6 +571,79 @@ private struct NoSecrets: SecretStore {
         trust.asked = []; trust.gives = true; windows.change { $0.isTrusted = true }
         choose(try row("左半屏", app))
         #expect(await eventually { self.windows[self.writing] == Self.left } && trust.requests == 2)
+        try await finish(app)
+    }
+
+    // MARK: 布局面板（WIN-15）
+
+    @Test func 面板从三处打开_锁定那扇窗_选了才写一次_能还原() async throws {
+        let app = try launch(), key = KeyCombo(0x23, [.control, .option])
+        try await enable(app)
+        app.hotkeys.setPaused(false, for: id); try app.hotkeys.bind("windows.panel", to: HotkeyBinding(key))
+        let ways: [(String, () async throws -> Void)] = [("菜单", { self.choose(try self.row("布局面板", app)) }), ("搜索", { try await #require(self.search("布局面板", app).first).actions[0].perform() }), ("快捷键", { self.keys.press(key) })]
+        for (name, go) in ways {
+            plate = nil; front = .window(writing)
+            try await go()
+            #expect(await eventually { self.plate?.isShown == true && app.center.sessions.isEmpty }, "\(name)")
+            let model = try #require(plate?.model), before = windows.writes.count
+            // 打开之后前面换成另一扇窗，作用的仍是锁定的那扇。
+            front = .window(drawing)
+            #expect(model.window == writing && model.keys[.leftHalf] == nil && app.ledger.entries().contains { $0.label == "布局面板" }, "\(name)")
+            #expect(model.handle(0x7C) && pointer.landing == Self.left && windows.writes.count == before, "\(name)")
+            #expect(model.handle(0x24) && plate?.isShown == false && pointer.landing == nil, "\(name)")
+            #expect(await eventually { self.frames == [Self.left, Self.home] && app.center.sessions.isEmpty }, "\(name)")
+            #expect(windows.writes.count == before + 1, "\(name)")
+            front = .window(writing)
+            choose(try row("还原", app))
+            #expect(await eventually { self.frames == [Self.home, Self.home] && app.center.sessions.isEmpty }, "\(name)")
+        }
+        // 再按一次键就收起。
+        keys.press(key)
+        #expect(await eventually { self.plate?.isShown == true && app.center.sessions.isEmpty })
+        keys.press(key)
+        #expect(await eventually { self.plate?.isShown == false && app.ledger.entries().isEmpty && !self.apps.isWatched })
+        #expect(failures.isEmpty && board.titles.isEmpty)
+        try await finish(app)
+    }
+    @Test func 面板开着时窗口真的没了_不动别的() async throws {
+        let app = try launch()
+        try await enable(app)
+        choose(try row("布局面板", app))
+        #expect(await eventually { self.plate?.isShown == true })
+        let model = try #require(plate?.model)
+        #expect(model.handle(0x7C) && pointer.landing != nil)
+        windows[writing] = nil
+        #expect(model.handle(0x24) && model.state == .noWindow && pointer.landing == nil && plate?.isShown == true)
+        #expect(windows.writes.isEmpty && windows[drawing] == Self.home)
+        try await finish(app)
+        #expect(plate?.isShown == false && app.ledger.entries().isEmpty)
+    }
+    @Test func 面板右上角的按钮_设置_去允许_取消排除() async throws {
+        let app = try launch()
+        try await enable(app)
+        @MainActor func open() async throws -> PanelModel {
+            choose(try row("布局面板", app))
+            #expect(await eventually { self.plate?.isShown == true && app.center.sessions.isEmpty })
+            return try #require(plate?.model)
+        }
+        try await open().pressButton()
+        #expect(shell.calls == ["settings:windows"] && plate?.isShown == false)
+
+        save(app) { $0.exclude(AppIdentity(bundleID: "test.writing", name: "写作")) }
+        let excluded = try await open()
+        #expect(excluded.state == .excluded)
+        excluded.pressButton()
+        #expect(excluded.state == .ready && saved(app).excluded.isEmpty && excluded.enabled.contains(.leftHalf))
+        #expect(menu(app)?.sections.first?.first?.title == "左半屏")
+        excluded.close()
+
+        trust.asked = []; trustChanged(app, to: false)
+        let model = try await open()
+        #expect(model.state == .needsPermission && trust.requests == 0)
+        model.pressButton()
+        #expect(await eventually { self.trust.requests == 1 && self.plate?.closesOnResign == true } && plate?.isShown == true && trust.opened.isEmpty)
+        model.pressButton()       // 问过没给，系统不会再弹窗
+        #expect(await eventually { self.trust.opened == [.accessibility] } && trust.requests == 1 && plate?.isShown == false && windows.writes.isEmpty)
         try await finish(app)
     }
 
@@ -669,6 +765,26 @@ private struct NoSecrets: SecretStore {
         AppTests.press(48, "\t", in: window)
         #expect(await eventually { let kept = bench.saved(app); return kept.screenMargin + kept.windowGap == 2 })
         window.close()
+        try await bench.finish(app)
+    }
+    /// 真的那扇面板：接得住键盘、不把本应用推到前面、收起后前台还是原来的应用。窗口读写仍是替身。
+    @Test func 布局面板接键盘_收起后前台没变() async throws {
+        let bench = try 窗口布局装配(), app = try bench.launch()
+        bench.showsPanel = true
+        try await bench.enable(app)
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var panel: LayoutPanel? { NSApp.windows.lazy.compactMap { $0 as? LayoutPanel }.first { $0.isVisible } }
+        for round in 1...2 {
+            try bench.openPanel(app)
+            #expect(await eventually { panel?.isKeyWindow == true })
+            let window = try #require(panel), area = Display.flipped(Screens.main.visible, mainHeight: try #require(NSScreen.screens.first).frame.height)
+            #expect(window.frame == LayoutPanel.corner(CGSize(width: 540, height: 216), in: area))
+            AppTests.press(0x7C, "\u{F703}", in: window)
+            #expect(await eventually { bench.landing != nil } && bench.writeCount == 0)
+            if round == 1 { AppTests.press(0x35, "\u{1B}", in: window) } else { AppTests.press(0x24, "\r", in: window) }
+            #expect(await eventually { panel == nil && app.ledger.entries().isEmpty && app.center.sessions.isEmpty && bench.writeCount == round - 1 })
+            #expect(NSWorkspace.shared.frontmostApplication?.processIdentifier == front && bench.landing == nil)
+        }
         try await bench.finish(app)
     }
 }

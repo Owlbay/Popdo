@@ -46,8 +46,7 @@ struct LayoutReport: Equatable, Sendable {
         defer { isBusy = false; wake() }
         // 问的时候窗口又排过了：他答应的不是现在这一条。
         if let gone, book[window] != gone { throw .cancelled }
-        let job = Job(action: action, window: window, settings: settings(), displays: environment.displays.layout(), pointer: environment.displays.pointer,
-                      drop: drop, record: book[window], movesHome: gone != nil, cycle: cycle, known: book.windows)
+        let job = job(action, for: window, settings: settings(), drop: drop, movesHome: gone != nil)
         // 写到一半被取消也要读回并留下还原点，所以不取消这个任务，只叫它别再写。
         let stop = StopFlag(), owner = owner, system = environment.windows
         let task = Task { [weak self] () -> Result<LayoutReport, ActionError> in
@@ -59,6 +58,21 @@ struct LayoutReport: Equatable, Sendable {
         let result = await withTaskCancellationHandler { await task.value } onCancel: { stop.set() }
         if Task.isCancelled { throw .cancelled }
         return try result.get()
+    }
+    private func job(_ action: LayoutAction, for window: ScreenTarget.Window, settings: LayoutSettings, drop: PendingDrop? = nil, movesHome: Bool = false) -> Job {
+        Job(action: action, window: window, settings: settings, displays: environment.displays.layout(), pointer: environment.displays.pointer,
+            drop: drop, record: book[window], movesHome: movesHome, cycle: cycle, known: book.windows)
+    }
+    /// 现在对停在 `current` 的窗口执行，会放到哪里；说不准的为 nil。与执行用同一份算法，只算，不读写窗口。
+    func landing(of action: LayoutAction, for window: ScreenTarget.Window, at current: CGRect, canResize: Bool, settings: LayoutSettings) -> CGRect? {
+        let job = job(action, for: window, settings: settings)
+        return action == .restore ? job.back(from: current, canResize: canResize)?.target : job.destination(from: current, canResize: canResize)?.target
+    }
+    /// 有没有可还原的。原来的屏断开了也算有：执行时会问。
+    func canRestore(_ window: ScreenTarget.Window, at current: CGRect) -> Bool {
+        guard let record = book[window] else { return false }
+        let job = job(.restore, for: window, settings: LayoutSettings())
+        return job.settled(at: current) != nil || job.home(of: record, canResize: true) == nil
     }
     private func keep(_ report: LayoutReport, of window: ScreenTarget.Window) {
         book.keep(only: report.alive)
@@ -110,6 +124,7 @@ private struct Job: Sendable {
             switch Targeting.inspect(traits, displays: displays) {
             case .notAWindow: return report
             case .immovable: report.ending = .immovable; return report
+            case .untrusted: throw .untrusted
             case .sizeFixed where action.needsResizing: report.ending = .sizeFixed; return report
             case .sizeFixed, .movable: break
             }
@@ -121,19 +136,36 @@ private struct Job: Sendable {
         return report
     }
 
-    private func arrange(_ report: inout LayoutReport, canResize: Bool, on system: any WindowSystem, stop: @Sendable () -> Bool) throws(WindowFault) {
-        let current = report.frame, before = drop?.before ?? current
-        report.ending = .unchanged
+    /// 还原以外的动作该放到哪里、在哪块屏、连按到第几步。
+    func destination(from current: CGRect, canResize: Bool) -> (target: CGRect, display: Display, step: Int)? {
         // 松手之后那块屏断开了就不放，不拿旧坐标把窗口送到屏幕外。
-        guard let here = drop.map({ drop in displays.displays.first { $0.uuid == drop.display.uuid } }) ?? displays.current(for: current, pointer: pointer) else { return }
+        guard let here = drop.map({ drop in displays.displays.first { $0.uuid == drop.display.uuid } }) ?? displays.current(for: current, pointer: pointer) else { return nil }
         var display = here
         if let step = action.displayStep {
-            guard let next = displays.neighbor(of: here, step: step) else { return }   // 受理之后屏幕断开了
+            guard let next = displays.neighbor(of: here, step: step) else { return nil }   // 受理之后屏幕断开了
             display = next
         }
         let step = settings.cycleSizes && drop == nil ? SizeCycle.step(after: cycle, action, window: window, displayUUID: display.uuid, current: current) : 0
-        guard let target = display == here ? Geometry.target(for: action, current: current, on: display, settings: settings, step: step)
-            : Geometry.crossed(current, from: here, to: display, settings: settings, canResize: canResize) else { return }
+        let target = display == here ? Geometry.target(for: action, current: current, on: display, settings: settings, step: step)
+            : Geometry.crossed(current, from: here, to: display, settings: settings, canResize: canResize)
+        return target.map { ($0, display, step) }
+    }
+    /// 「还原」此刻照哪一条做；没有可还原的为 nil。
+    func settled(at current: CGRect) -> RestoreBook.Record? {
+        displays.current(for: current, pointer: pointer).flatMap { record?.settled(at: current, on: $0, in: displays) }
+    }
+    /// 照这条记录该回到哪里；那块屏断开了为 nil。断开又接回来、换了位置或分辨率的按现在的样子换算，原来的坐标可能已经在屏幕外。
+    func home(of record: RestoreBook.Record, canResize: Bool) -> (display: Display, target: CGRect)? {
+        displays.displays.first { $0.uuid == record.home.uuid }.map {
+            ($0, $0.frame == record.home.frame ? record.before : Geometry.carried(record.before, from: record.home, to: $0, canResize: canResize))
+        }
+    }
+    func back(from current: CGRect, canResize: Bool) -> (display: Display, target: CGRect)? { settled(at: current).flatMap { home(of: $0, canResize: canResize) } }
+
+    private func arrange(_ report: inout LayoutReport, canResize: Bool, on system: any WindowSystem, stop: @Sendable () -> Bool) throws(WindowFault) {
+        let current = report.frame, before = drop?.before ?? current
+        report.ending = .unchanged
+        guard let (target, display, step) = destination(from: current, canResize: canResize) else { return }
         if !target.isClose(to: current) {
             let resize = action.needsResizing || canResize && !target.size.isClose(to: current.size)
             let (landed, frame, isSure) = try placeInReach(target, from: current, resize: resize, on: display, system, stop: stop)
@@ -157,22 +189,20 @@ private struct Job: Sendable {
         report.ending = .nothingToRestore
         let current = report.frame
         guard let stored = record, let here = displays.current(for: current, pointer: pointer) else { return }
-        let settled = stored.settled(at: current, on: here, in: displays), source = settled ?? stored
+        let settled = settled(at: current), source = settled ?? stored
         var record = source, home = source.home, target = source.before
         if movesHome {
             // 从此以这块屏为准，只还原了一部分时重试不必再问。
             home = here; target = Geometry.carried(source.before, from: source.home, to: here, canResize: canResize)
             record = .init(home: here, before: target, after: current, place: here)
         } else {
-            guard let now = displays.displays.first(where: { $0.uuid == source.home.uuid }) else { report.ending = .displayGone; return }
+            guard let back = self.home(of: source, canResize: canResize) else { report.ending = .displayGone; return }
             guard settled != nil else {
                 // 用户自己挪过：不把他摆好的位置冲掉。还停在写之前的位置时留着，对方可能稍后才照做。
                 if !stored.isUntouched(at: current, in: displays) { report.record = .drop }
                 return
             }
-            // 断开又接回来、换了位置或分辨率：原来的坐标可能已经在屏幕外。
-            if now.frame != home.frame { target = Geometry.carried(source.before, from: home, to: now, canResize: canResize) }
-            home = now
+            (home, target) = back
         }
         let (_, frame, isSure) = try placeInReach(target, from: current, resize: canResize, on: home, system, stop: stop)
         report.frame = frame

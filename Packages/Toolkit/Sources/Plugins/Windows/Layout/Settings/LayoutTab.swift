@@ -6,6 +6,7 @@ import SwiftUI
 struct LayoutTab: View {
     let model: LayoutSettingsModel
     @State private var gridWidth: CGFloat = 0
+    @Environment(\.revealAnchor) private var anchor
 
     var body: some View {
         VStack(spacing: cardGroupSpacing) {
@@ -26,6 +27,7 @@ struct LayoutTab: View {
                     .coordinateSpace(.named(ActionCell.grid))
                     .padding(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
                 }
+                if model.isKeysOn { SettingsRow(.item, "布局面板") { ShortcutCap(action: LayoutComponent.panel.rawValue) }.placed(LayoutComponent.panel, anchor) }
             }
             CardGroup {
                 SettingsRow(.item, "连按切换大小") {

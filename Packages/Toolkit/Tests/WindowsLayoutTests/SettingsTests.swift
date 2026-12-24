@@ -101,7 +101,7 @@ import ToolkitTestSupport
         let page = page(desk), closed = try #require(page.find("windows.cycle")).frame.minY
         #expect(texts(page).contains("左三分之二") && texts(page).contains("上一屏") && texts(page).contains("下一屏") && page.find("cap.windows.leftHalf") == nil)
         try #require(page.find("windows.keys")).press()
-        #expect(await eventually { page.find("cap.windows.leftHalf") != nil && page.find("windows.cycle")?.frame.minY == closed + 3 * 28 })
+        #expect(await eventually { page.find("cap.windows.leftHalf") != nil && page.find("windows.cycle")?.frame.minY == closed + 3 * 28 + 45 })   // 三排键帽，加「布局面板」一行
         #expect(desk.fakes.shortcuts.paused.isEmpty)
         try #require(page.find("windows.preset")).press()
         #expect(desk.fakes.reveal.targets == [.keyPreset("windows.layout")])
@@ -116,7 +116,7 @@ import ToolkitTestSupport
         let page = Offscreen.host(view.frame(maxHeight: .infinity, alignment: .top), width: 588, height: 700)
         func keys(_ view: NSView) -> [NSView] { (view.identifier?.rawValue.hasPrefix("windows.") == true ? [view] : []) + view.subviews.flatMap(keys) }
         let found = keys(page.view)
-        #expect(found.count == LayoutAction.allCases.count)
+        #expect(found.count == LayoutAction.allCases.count + 1)
         for key in found {
             let frame = key.convert(key.bounds, to: page.view.superview)
             for x in [frame.minX + 4, frame.midX, frame.maxX - 4] { #expect(page.view.hitTest(CGPoint(x: x, y: frame.midY)) === key, "\(key.identifier!.rawValue) \(x - frame.minX)") }

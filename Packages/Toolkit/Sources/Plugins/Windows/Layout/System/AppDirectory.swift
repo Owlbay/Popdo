@@ -59,8 +59,9 @@ struct AppIdentity: Equatable, Sendable {
 @MainActor public struct LayoutEnvironment {
     var windows: any WindowSystem, displays: any DisplayProvider, apps: any AppDirectory
     var pointer: any PointerEvents, preview: any PreviewPresenting
+    var panel: @MainActor (PanelModel) -> any PanelSurface
     var ownProcess = ProcessInfo.processInfo.processIdentifier
     var wait: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
-    public static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter()) }
+    public static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter(), panel: { LayoutPanel($0) }) }
 }
 extension Capability where Service == LayoutEnvironment { public static var layoutEnvironment: Self { Self("windows.layout.environment") } }
