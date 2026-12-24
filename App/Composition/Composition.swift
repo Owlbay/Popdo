@@ -12,23 +12,23 @@ import StillCapture
     let permissions: any PermissionAccess, vault: PreferenceVault, data: DataVault
     let runtime: PluginRuntime, center: CommandRouter, pluginCenter: PluginCenterModel
     let hotkeys: HotkeyCenter, shortcuts: ShortcutModel
-    private let actionFocus: ActionFocus, dialogs: DialogHost
-    /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、停用或有冲突时为 nil。
+    private let actionFocus: ActionFocus, dialogs: DialogHost, focus: FocusKeeper, defaults: UserDefaults
+    /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
 
     static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.mactoolkit.app/Data")
 
-    /// 测试传入自己的偏好、数据目录、权限与焦点替身，不触碰真实系统。
+    /// 测试传入自己的设置、数据目录、权限与焦点替身，不触碰真实系统。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults = .standard, dataFolder: URL = Composition.dataFolder,
          permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
          registrar: any HotkeyRegistrar = CarbonHotkeys(),
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
-        self.permissions = permissions
+        self.permissions = permissions; self.focus = focus; self.defaults = defaults
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
-        // 开关读不出来时按默认继续；原数据由 vault 保留，插件中心据此提示。
+        // 开关读不出来时按默认继续；原数据由 vault 保留，「功能」总页据此提示。
         let switches = vault.preferences("host.switches", version: 1)
         let runtime = PluginRuntime(catalog: catalog, types: [HostComponent.self] + registrations.flatMap(\.components),
                                     capabilities: capabilities, ledger: ledger,
@@ -54,14 +54,21 @@ import StillCapture
         self.dialogs = dialogs
         let pluginCenter = PluginCenterModel(runtime: runtime, center: center, ledger: ledger, vault: vault, data: data, permissions: permissions,
                                              hotkeys: hotkeys,
-                                             hostItems: [HostPreference(id: "host.switches", title: "插件开关设置") { [unowned runtime] in runtime.persist(runtime.switches) },
-                                                         HostPreference(id: "host.hotkeys", title: "快捷键设置") { [unowned hotkeys] in hotkeys.persist(hotkeys.bindings) }],
+                                             hostItems: [HostPreference(id: "host.switches", title: "功能开关设置") { [unowned runtime] in runtime.persist(runtime.switches) },
+                                                         HostPreference(id: "host.hotkeys", title: "快捷键设置") { [unowned hotkeys] in
+                                                             hotkeys.persist(hotkeys.bindings)
+                                                             hotkeys.changes.send()   // 绑定没变，快捷键页的提示要靠它收起
+                                                         }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
 
         runtime.persist = { try? switches.save($0) }
         runtime.drain = { [weak center] in await center?.drain($0) }
-        runtime.askUnsaved = { await PluginCenterDialogs.askUnsaved($0, in: catalog, ask: dialogs.show) }
+        runtime.askUnsaved = { [weak runtime] in
+            await PluginCenterDialogs.askUnsaved($0, in: catalog, ask: dialogs.show) { items, occasion in
+                await UnsavedSheet.ask(items, for: occasion, in: catalog, on: dialogs.window(), focus: focus) { runtime?.liveInstance(of: $0)?.unsaved ?? [] }
+            }
+        }
         center.onFailure = { [weak pluginCenter, weak shell] in
             pluginCenter?.record($0, $1)
             FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, openPlugins: { shell?.openPlugins() }, focus: focus)
@@ -82,30 +89,71 @@ import StillCapture
         hotkeys.start()
     }
 
-    /// 停用、清数据的询问贴在哪个窗口上；没有就居中显示。
+    /// 关闭、清数据的询问贴在哪个窗口上；没有就居中显示。
     func attachDialogs(to window: @escaping () -> NSWindow?) { dialogs.window = window }
 
     /// 退出前收尾：询问未保存内容、停下全部组件（SES-04）。返回 nil 即可以退出，否则是留下来的原因。
     func prepareToQuit() async -> ActionError? {
         do throws(ActionError) { try await runtime.prepareToQuit(); return nil } catch {
-            // 没放干净不妨碍退出，进程结束时系统会收回；取消、保存失败或正在停用则留下。
+            // 没放干净不妨碍退出，进程结束时系统会收回；取消、保存失败或正在关闭则留下。
             if case .failed(.release, _) = error { return nil }
             return error
         }
     }
 
-    /// 设置窗口的页面与顺序。各卡在这里加入自己的一页。
-    /// - Parameter open: 换到另一页，参数是页的编号。
-    func settingsPages(restart: @escaping () -> Void = {}, open: @escaping (String) -> Void = { _ in }, close: @escaping () -> Void) -> [SettingsPage] {
-        pluginCenter.openShortcuts = { [weak shortcuts] component in shortcuts?.locate(component); open("shortcuts") }
-        shortcuts.openPlugins = { [weak pluginCenter] component in pluginCenter?.path = component.map { [$0] } ?? []; open("plugins") }
-        return [
-            SettingsPage("welcome", "开始使用", symbol: "sparkles") { [center, shortcut] in
-                WelcomePage(center: center, shortcut: shortcut, close: close)
-            },
-            SettingsPage("plugins", "插件中心", symbol: "puzzlepiece") { [pluginCenter] in PluginCenterPage(model: pluginCenter, restart: restart) },
-            SettingsPage("shortcuts", "快捷键与入口", symbol: "keyboard") { [shortcuts] in ShortcutsPage(model: shortcuts) },
-        ]
+    /// 菜单栏图标与菜单。
+    func makeStatusMenu(restart: @escaping () -> Void = {}) -> StatusMenu {
+        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, restart: restart)
+        pluginCenter.onHostReset = { [weak menu] in menu?.refreshIcon() }
+        return menu
+    }
+
+    /// 设置窗口与它的全部页面。各卡在这里加入自己的一页，次序即侧栏的次序。
+    /// - Parameter restart: 恢复模式里的「正常启动」。
+    func makeSettings(autosaveName: String = "tapSettings", restart: @escaping () -> Void = {}) -> TapSettingsWindow {
+        let data = PermissionsDataModel(center: pluginCenter, commands: center, permissions: permissions)
+        // 两个模型由窗口启停，不由各页：换到别的页时侧栏的计数和三角还要靠它们更新。
+        let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, onPresented: { [pluginCenter, shortcuts] isPresented in
+            if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
+        }) { [pluginCenter, shortcuts] in
+            pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
+                SidebarEntry("shortcuts", "快捷键", symbol: "keyboard", section: .general, hasFind: true) { ShortcutsPage(model: shortcuts) },
+                SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
+            ]
+        }
+        attachDialogs { [weak settings] in settings?.window }
+        shortcuts.openFeature = { [weak settings, catalog = center.catalog] component in
+            if let plugin = catalog.plugin(of: component) { settings?.present(plugin.rawValue) }
+        }
+        shortcuts.resetDamaged = { [weak pluginCenter] in
+            guard let pluginCenter, let item = pluginCenter.hostItems.first(where: { $0.id == "host.hotkeys" }) else { return }
+            Task { await pluginCenter.resetHostPreference(item) }
+        }
+        return settings
+    }
+
+    // MARK: 首次打开
+
+    private static let welcomed = "host.welcomed"
+    private(set) lazy var firstRun = FirstRunWindow(center: center, hotkeys: hotkeys, focus: focus) { [weak self] in self?.finishFirstRun($0) }
+
+    /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
+    func openAtLaunch(_ settings: TapSettingsWindow) {
+        if pluginCenter.showsOverview { settings.present("features") } else if !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
+    }
+    private func finishFirstRun(_ outcome: FirstRunOutcome) {
+        defaults.set(true, forKey: Self.welcomed)
+        guard case .started(let changes) = outcome else { return }
+        let failures = hotkeys.apply(changes).sorted { $0.key < $1.key }
+        guard !failures.isEmpty else { return }
+        let text = failures.map { id, failure in
+            "「\(center.catalog.action(id)?.title ?? id.rawValue)」\(changes[id].flatMap { $0 }.map { " \($0.combo.displayText)" } ?? "")：\(shortcuts.text(for: failure))"
+        }.joined(separator: "\n")
+        let hold = focus.hold()   // 当场占用，不等 Task 开始：首次打开的窗一收好就会交还前台
+        Task { [dialogs] in
+            _ = await dialogs.show(PluginCenterDialogs.failure("快捷键没有设成", text))
+            hold.end()
+        }
     }
 }
 

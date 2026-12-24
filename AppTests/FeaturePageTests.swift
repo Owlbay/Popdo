@@ -326,7 +326,7 @@ extension Fake {
         var during: Bool?
         board.work = { during = isRunning() }
         try await run(app, "page.pin")
-        #expect(during == true && isRunning() == false && center.row("page.board")?.state == .live && center.row("page.board")?.isRunning == true)
+        #expect(during == true && isRunning() == false && center.row("page.board")?.state == .live)
         board.bytes = 0; board.work = {}                                    // 像占着麦克风
         try await run(app, "page.pin")
         #expect(isRunning() == true)

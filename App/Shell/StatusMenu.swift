@@ -5,7 +5,6 @@ import PluginRuntime
 
 /// 菜单栏图标与菜单。菜单每次打开时重新读取会话与可用动作，不缓存状态；图标跟着运行时的变化走。
 @MainActor final class StatusMenu: NSObject, NSMenuDelegate {
-    static let symbol = "wrench.and.screwdriver"
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let center: any CommandCenter
     /// 动作当前绑定的全局键，只用于显示。

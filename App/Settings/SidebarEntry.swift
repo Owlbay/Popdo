@@ -25,13 +25,16 @@ struct SidebarEntry: Identifiable {
     var needsAttention = false
     /// false：平时不列，用 `present` 打开它时才出现，关窗后消失。
     var isListed = true
+    /// 页面自己有查找框，停在这一页时 ⌘F 归它。
+    var hasFind = false
     var components: [Component] = []
     let content: @MainActor () -> AnyView
 
     init(_ id: String, _ title: String, symbol: String, section: Section, isDimmed: Bool = false, isRunning: Bool = false, needsAttention: Bool = false,
-         isListed: Bool = true, components: [Component] = [], @ViewBuilder content: @escaping @MainActor () -> some View) {
+         isListed: Bool = true, hasFind: Bool = false, components: [Component] = [], @ViewBuilder content: @escaping @MainActor () -> some View) {
         self.id = id; self.title = title; self.symbol = symbol; self.section = section
         self.isDimmed = isDimmed; self.isRunning = isRunning; self.needsAttention = needsAttention; self.isListed = isListed
+        self.hasFind = hasFind
         self.components = components
         self.content = { AnyView(content()) }
     }

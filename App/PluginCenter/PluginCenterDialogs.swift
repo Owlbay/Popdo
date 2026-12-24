@@ -3,44 +3,37 @@ import Contracts
 import Look
 import PluginRuntime
 
-/// 插件中心用到的全部提示窗。只管文字与按钮，怎么弹由调用方决定。
+/// 关闭、清除、重置、退出用到的全部提示窗。只管文字与按钮，怎么弹由调用方决定。
 @MainActor enum PluginCenterDialogs {
     typealias Ask = @MainActor (NSAlert) async -> NSApplication.ModalResponse
     typealias Unsaved = (component: ComponentID, item: UnsavedItem)
+    typealias Answers = [ContentVersion: UnsavedDecision]
 
-    /// 停用或退出前问一次（PLG-03）。先告知总数；返回 nil 即取消，一项都不丢。
-    static func askUnsaved(_ items: [Unsaved], in catalog: Catalog, ask: Ask) async -> [ContentVersion: UnsavedDecision]? {
-        func all(_ decision: UnsavedDecision) -> [ContentVersion: UnsavedDecision] {
-            Dictionary(items.map { ($0.item.id, decision) }, uniquingKeysWith: { first, _ in first })
-        }
-        if items.count > 1 {
-            switch await ask(unsaved(items, in: catalog)) {
-            case .alertFirstButtonReturn: return all(.save)
-            case .alertSecondButtonReturn: break
-            case .alertThirdButtonReturn: return all(.discard)
+    /// 为什么要问未保存的内容，由发起方在动手前记下。跟着任务走，几处同时在关也不会串；没有记的就是退出。
+    @TaskLocal static var occasion = UnsavedOccasion.quitting
+
+    /// 关闭或退出前问一次（PLG-03）。只有一项就单独问；有几项时，关闭功能直接逐项处理，退出先总的问一句。返回 nil 即取消，一项都不丢。
+    /// - Parameter each: 逐项处理的窗。
+    static func askUnsaved(_ items: [Unsaved], in catalog: Catalog, ask: Ask, each: ([Unsaved], UnsavedOccasion) async -> Answers?) async -> Answers? {
+        func all(_ decision: UnsavedDecision) -> Answers { Dictionary(items.map { ($0.item.id, decision) }, uniquingKeysWith: { first, _ in first }) }
+        let isSingle = items.count == 1
+        if isSingle || occasion == .quitting {
+            switch await ask(isSingle ? unsaved(items[0].item) : unsaved(items, in: catalog)) {
+            case save where isSingle: return all(.save)
+            case save: break
+            case discard: return all(.discard)
             default: return nil
             }
         }
-        var answers: [ContentVersion: UnsavedDecision] = [:]
-        for entry in items {
-            switch await ask(unsaved(entry.item)) {
-            case save: answers[entry.item.id] = .save
-            case discard: answers[entry.item.id] = .discard
-            default: return nil
-            }
-        }
-        return answers
+        return await each(items, occasion)
     }
-    /// 单项询问的两个答案。按按钮自带的标记认，换次序也不会把「不保存」当成保存、把「取消」当成丢弃。
+    /// 询问的两个答案。按按钮自带的标记认，换次序也不会把「不保存」当成保存、把「取消」当成丢弃。
     private static let save = NSApplication.ModalResponse(rawValue: 1), discard = NSApplication.ModalResponse(rawValue: 2)
     private static func unsaved(_ items: [Unsaved], in catalog: Catalog) -> NSAlert {
-        let shown = items.prefix(8).map { "• \($0.item.title)（\(name($0.component, in: catalog))）" }
-        let more = items.count > shown.count ? ["…以及另外 \(items.count - shown.count) 项"] : []
-        let alert = make("有 \(items.count) 项未保存", (shown + more).joined(separator: "\n") + "\n\n放弃后无法恢复。取消则全部保持原样。")
-        alert.addButton(withTitle: "全部保存")
-        alert.addButton(withTitle: "逐项处理…")
-        addDestructive("全部放弃", to: alert)
+        let alert = make("退出前保存？", UnsavedSheet.summary(items, in: catalog))
+        alert.addButton(withTitle: "逐项保存…").tag = save.rawValue
         addCancel(to: alert)
+        addDestructive("不保存", to: alert).tag = discard.rawValue
         return alert
     }
     private static func unsaved(_ item: UnsavedItem) -> NSAlert {
@@ -90,7 +83,6 @@ import PluginRuntime
         alert.window.contentView?.addSubview(escape)
     }
 
-    private static func name(_ id: ComponentID, in catalog: Catalog) -> String { catalog.component(id)?.title ?? id.rawValue }
     private static func make(_ title: String, _ text: String) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = title; alert.informativeText = text

@@ -32,17 +32,19 @@ extension NSMenu {
 
 @MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
-    func make(_ plugins: [PluginManifest] = []) -> Composition { Composition(shell: shell, defaults: .fresh, permissions: permissions, plugins: plugins) }
+    func make(_ plugins: [PluginManifest] = [], focus: FocusKeeper = .shared) -> Composition {
+        Composition(shell: shell, defaults: .fresh, permissions: permissions, focus: focus, plugins: plugins)
+    }
 
     @Test func 没有插件时仍能搜索_打开设置_退出_且不请求授权() async throws {
         let center = make().center
         #expect(center.catalog.plugins.isEmpty && center.catalog.conflicts.isEmpty)
         #expect(center.actions(for: .empty, target: nil, from: .menu).map(\.id) == ["host.search", "host.settings", "host.plugins", "host.quit"])
-        #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.quit"])   // 不含再开搜索
-        for (action, entry) in [("host.search", EntryID.menu), ("host.settings", .search), ("host.plugins", .search), ("host.quit", .menu)] as [(ActionID, EntryID)] {
+        #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.welcome", "host.quit"])   // 不含再开搜索
+        for (action, entry) in [("host.search", EntryID.menu), ("host.settings", .search), ("host.plugins", .search), ("host.welcome", .search), ("host.quit", .menu)] as [(ActionID, EntryID)] {
             _ = try await center.start(Invocation(action: action, source: entry)).value.get()
         }
-        #expect(shell.calls == ["search", "settings", "plugins", "quit"] && permissions.asked == 0)
+        #expect(shell.calls == ["search", "settings", "plugins", "welcome", "quit"] && permissions.asked == 0)
     }
 
     @Test func 入口或内容不符时不执行_并交给统一提示() {
@@ -128,15 +130,14 @@ extension NSMenu {
     }
 
     @Test func 设置窗口首次显示就有标题_关闭后可再次打开到指定页() throws {
-        var closed = 0
-        let settings = SettingsWindow(pages: make().settingsPages { closed += 1 })
+        let settings = make().makeSettings(autosaveName: "")
         settings.present()
         let window = try #require(settings.window)
-        #expect(window.isVisible && window.title == "开始使用" && settings.model.pages.map(\.id) == ["welcome", "plugins", "shortcuts"])
+        #expect(window.isVisible && window.title == "快捷键" && settings.model.entries.map(\.id) == ["shortcuts", "permissions"])
         window.close(); #expect(!window.isVisible)
-        settings.present("plugins")
-        #expect(settings.window === window && window.isVisible && settings.model.page?.title == "插件中心")
-        window.close(); #expect(closed == 0)
+        settings.present("features")
+        #expect(settings.window === window && window.isVisible && settings.model.current?.title == "功能")
+        window.close()
     }
 
     @Test func 失败说明都有可读文字() {
@@ -215,7 +216,7 @@ extension NSMenu {
     }
 
     @Test func 关闭设置后回到最近用过的应用() throws {
-        let desk = FakeDesk(), settings = SettingsWindow(pages: make().settingsPages {}, focus: desk.focus)
+        let desk = FakeDesk(), settings = make(focus: desk.focus).makeSettings(autosaveName: "")
         settings.present()
         let window = try #require(settings.window)
         window.close(); #expect(desk.given == [desk.a] && !desk.focus.isListening)
@@ -229,7 +230,7 @@ extension NSMenu {
     }
 
     @Test func 设置窗口还开着时_提示窗结束不交还() async throws {
-        let desk = FakeDesk(), settings = SettingsWindow(pages: make().settingsPages {}, focus: desk.focus)
+        let desk = FakeDesk(), settings = make(focus: desk.focus).makeSettings(autosaveName: "")
         settings.present()
         let window = try #require(settings.window)
         let first = desk.focus.hold(); first.end(); #expect(desk.given.isEmpty)

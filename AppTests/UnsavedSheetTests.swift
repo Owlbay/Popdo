@@ -43,7 +43,7 @@ import Testing
 }
 /// 逐项处理窗里的按钮，按旁白名找。SwiftUI 的按钮不是 `NSButton`，只能从辅助功能树上点。
 @MainActor enum UnsavedProbe {
-    static var window: NSWindow? { NSApp.windows.first { $0.isVisible && $0.sheetParent != nil && $0.title.hasSuffix("项未保存内容") } }
+    static var window: NSWindow? { NSApp.windows.first { $0.isVisible && $0.sheetParent != nil && ($0.title.hasSuffix("项未保存内容") || $0.title.hasPrefix("可以")) } }
     static func labels() -> [String] { window.map { nodes(in: $0).compactMap(label) } ?? [] }
     static func isEnabled(_ name: String) -> Bool? { button(name)?.value(forKey: "accessibilityEnabled") as? Bool }
     static func press(_ name: String) async throws {
@@ -96,6 +96,8 @@ import Testing
         #expect(quitting.title == "退出前，处理 2 项未保存内容" && quitting.occasion.action == "退出")
         closing.setDiscarded(true, edit.item.id)
         #expect(closing.title == "关闭截图前，处理 1 项未保存内容")
+        for model in [closing, quitting] { model.discardAll() }
+        #expect(closing.title == "可以关闭截图了" && quitting.title == "可以退出了")
     }
 
     @Test func 保存失败写明原因_可换位置重试_成功后显示存到哪里() async {
@@ -182,7 +184,7 @@ import Testing
         edit.isAsking = false; await model.saving?.value
         #expect([edit, pin, third, edited].map(\.tries) == [1, 0, 0, 0] && model.isSettled)
         // 有位置才写「已保存」；关掉的、存后又改过的不能这么说。
-        #expect(model.rows.map(\.isSaved) == [true, false, true, false] && model.rows.map(\.detail) == ["桌面 / 登录报错.png", nil, "桌面 / 贴图 3 标注.png", nil])
+        #expect(model.rows.map(\.isSaved) == [true, false, true, false] && model.rows.map(\.detail) == ["桌面 / 登录报错.png", "已处理", "桌面 / 贴图 3 标注.png", "已处理"])
         pin.isClosed = false                                                    // 又冒出来了：确认前再查一次
         model.confirm()
         #expect(ended.isEmpty && !model.isSettled)
@@ -260,7 +262,8 @@ import Testing
         #expect(await eventually { UnsavedProbe.labels().contains("桌面 / 登录报错 标注.png") && UnsavedProbe.isEnabled("保存…「登录报错」") == nil })
         #expect(UnsavedProbe.isEnabled("关闭截图") == false)
         pin.isClosed = true
-        #expect(await eventually { UnsavedProbe.isEnabled("关闭截图") == true && UnsavedProbe.isEnabled("放弃「贴图 2」") == nil })
+        #expect(await eventually { UnsavedProbe.isEnabled("关闭截图") == true && UnsavedProbe.isEnabled("放弃「贴图 2」") == nil && UnsavedProbe.labels().contains("已处理") })
+        #expect(await eventually { UnsavedProbe.window?.title == "可以关闭截图了" })
         try await UnsavedProbe.press("关闭截图")
         #expect(await result(asking) != nil && edit.tries == 0 && pin.tries == 0)
     }

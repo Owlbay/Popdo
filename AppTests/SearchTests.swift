@@ -116,7 +116,7 @@ import Testing
         let editor = try editor(panel)
         #expect(panel.isKeyWindow && panel.firstResponder === editor)   // 唤起即可输入
         #expect(panel.field.accessibilityLabel() == "搜索" && panel.title == "搜索" && panel.field.placeholderString == "命令")
-        #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "退出"])
+        #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "首次设置…", "退出"])
         try type("tc", in: panel)
         #expect(panel.model.rows.map(\.item.title) == ["退出"])                       // 拼音首字母
         press(36, "\r", in: panel)

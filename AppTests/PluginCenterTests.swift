@@ -80,10 +80,10 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
-@MainActor @Suite(.serialized, .ownsScreen) final class 插件中心 {
+@MainActor @Suite(.serialized, .ownsScreen) final class 功能管理 {
     let folder = temporaryFolder(), defaults = UserDefaults.fresh, desk = FakeDesk(), permissions = NoPermissions(), shell = RecordingShell()
     private let shoot: Part, board: Part
-    private var settings: SettingsWindow?
+    private var settings: TapSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("demo.shoot"); board = Part.of("demo.board") }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -109,13 +109,17 @@ import Testing
         _ = CommandSource(center: app.center, shortcut: { _ in nil }).search("") { if case .finished(let items) = $0 { titles = items.map(\.title) } }
         return titles
     }
-    func present(_ app: Composition) throws -> NSWindow {
-        let settings = SettingsWindow(pages: app.settingsPages {}, focus: desk.focus)
+    func present(_ app: Composition, _ page: String = "demo") throws -> NSWindow {
+        let settings = app.makeSettings(autosaveName: "")
         self.settings = settings
-        app.attachDialogs { [weak settings] in settings?.window }
-        settings.present("plugins")
+        settings.present(page)
+        // 窗口拿不到键盘时 SwiftUI 不建无障碍树；像旁白那样声明一声就会建，读文字因此不用抢前台。
+        NSApp.accessibilitySetValue(true, forAttribute: .enhanced)
         return try #require(settings.window)
     }
+    func close(_ window: NSWindow) { window.close(); NSApp.accessibilitySetValue(false, forAttribute: .enhanced) }
+    /// 总开关关着时，再打开会开启谁。
+    func reopening(_ app: Composition) -> Set<ComponentID> { app.center.catalog.plugin("demo").map(app.runtime.switches.selection) ?? [] }
 
     // MARK: 开关
 
@@ -138,12 +142,12 @@ import Testing
         let app = launch(), center = app.pluginCenter
         await center.setComponent("demo.shoot", on: false)
         await center.setPlugin("demo", on: false)
-        #expect(center.plugins[0].reopening == ["图板"] && !center.plugins[0].isOn && enabled(app).isEmpty)
+        #expect(reopening(app) == ["demo.board"] && !center.plugins[0].isOn && enabled(app).isEmpty)
         let next = launch()
         await next.pluginCenter.setPlugin("demo", on: true)
         #expect(enabled(next) == ["demo.board"])
         await next.pluginCenter.setComponent("demo.board", on: false)      // 逐个关掉最后一个，下次按首次处理
-        #expect(next.pluginCenter.plugins[0].reopening == ["取图", "图板"] && !menuTitles(next).contains("钉住") && !searchTitles(next).contains("钉住"))
+        #expect(reopening(next) == ["demo.shoot", "demo.board"] && !menuTitles(next).contains("钉住") && !searchTitles(next).contains("钉住"))
         #expect(next.center.availability(of: "demo.pin", kind: .empty, from: .hotkey) == .disabled("demo.board"))
         await next.pluginCenter.setPlugin("demo", on: true)
         #expect(enabled(next) == ["demo.shoot", "demo.board"])
@@ -157,45 +161,99 @@ import Testing
         #expect(center.choosing == nil && enabled(app).contains("demo.loop") && !enabled(app).contains("demo.film"))
     }
 
-    @Test func 查看插件中心不创建实例_不请求授权() throws {
-        let app = launch(), window = try present(app); defer { window.close() }
-        app.pluginCenter.path = ["demo.shoot"]
-        window.contentView?.layoutSubtreeIfNeeded()
-        for _ in 0..<5 { app.runtime.changes.send() }
+    @Test func 查看各页不创建实例_不请求授权() async throws {
+        let app = launch(), window = try present(app); defer { close(window) }
+        for page in ["demo", "film", "features", "permissions", "shortcuts"] {
+            settings?.present(page)
+            #expect(await eventually { window.title == self.settings?.model.current?.title }, "\(page)")
+            window.contentView?.layoutSubtreeIfNeeded()
+            for _ in 0..<5 { app.runtime.changes.send() }
+        }
         #expect(shoot.created == 0 && board.created == 0 && permissions.asked == 0)
-        #expect(app.pluginCenter.row("demo.shoot")?.statusText == "需授权" && app.pluginCenter.row("demo.board")?.statusText == "待命")
+        #expect(app.pluginCenter.row("demo.shoot")?.issues == [.permission(.screenCapture)] && app.pluginCenter.row("demo.shoot")?.state == .idle && app.pluginCenter.row("demo.board")?.issues == [])
+    }
+
+    // MARK: 落点
+
+    @Test func 启动时_要处理的事落到总页_第一次用打开首次设置_平时不开窗() throws {
+        func landing(_ app: Composition) -> String? {
+            let settings = app.makeSettings(autosaveName: "")
+            defer { settings.window?.close(); app.firstRun.window?.close() }
+            app.openAtLaunch(settings)
+            #expect(settings.window == nil || app.firstRun.window == nil)
+            return app.firstRun.window == nil ? settings.model.current.flatMap { settings.window == nil ? nil : $0.id } : "first"
+        }
+        #expect(landing(launch(recovering: true)) == "features" && !defaults.bool(forKey: "host.welcomed"))   // 恢复启动不算欢迎过
+        #expect(landing(launch()) == "first" && landing(launch()) == nil)
+        let repeated = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: permissions, focus: desk.focus,
+                                   plugins: Composition.plugins + [PluginManifest(id: "capture", title: "另一个截图", symbol: "star", components: [])])
+        #expect(landing(repeated) == "features")
+        defaults.set(Data("坏的".utf8), forKey: "preferences.host.hotkeys"); #expect(landing(launch()) == nil)
+        defaults.set(Data("坏的".utf8), forKey: "preferences.host.switches"); #expect(landing(launch()) == "features")
+    }
+
+    @Test func 平时不列总页_从管理功能打开时临时出现_关窗后消失() async throws {
+        let app = launch(), window = try present(app); defer { close(window) }
+        let model = try #require(settings).model, usual = ["shortcuts", "permissions", "demo", "film"]
+        #expect(model.entries.map(\.id) == usual)
+        settings?.present("features")
+        #expect(model.entries.map(\.id) == ["features"] + usual && model.selection == .page("features"))
+        model.select(.page("demo")); #expect(model.entries.map(\.id) == ["features"] + usual)
+        window.close()
+        settings?.present(); #expect(model.entries.map(\.id) == usual && model.current?.id == "demo")
     }
 
     // MARK: 未保存
 
-    @Test func 停用时取消_总询问与逐项询问都保持原状() async throws {
-        let app = launch(), window = try present(app); defer { window.close() }
+    @Test func 关闭时取消_逐项处理与单项询问都保持原状() async throws {
+        let app = launch(), window = try present(app); defer { close(window) }
         try await run(app, "demo.take"); try await run(app, "demo.pin")
         shoot.unsaved = ["稿一"]; board.unsaved = ["稿二", "稿三"]
-        for steps in [[("取消", "有 3 项未保存")], [("逐项处理…", "有 3 项未保存"), ("不保存", "「稿二」"), ("取消", "「稿三」")]] {
-            let stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
-            for (button, text) in steps { try await click(button, in: text) }
-            await stop.value
-            #expect(enabled(app) == ["demo.shoot", "demo.board"] && shoot.unsaved.count == 1 && board.unsaved.count == 2 && board.saved.isEmpty)
+        func check(_ count: Int) {
+            #expect(enabled(app) == ["demo.shoot", "demo.board"] && shoot.unsaved.count == 1 && board.unsaved.count == count && board.saved.isEmpty)
         }
+        for steps in [["取消"], ["放弃「稿二」", "取消"], ["全部放弃", "取消"]] {
+            let stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
+            try #require(await eventually { UnsavedProbe.window != nil })
+            #expect(UnsavedProbe.window?.title == "关闭图像前，处理 3 项未保存内容" && UnsavedProbe.window?.sheetParent === window)
+            for button in steps { try await UnsavedProbe.press(button) }
+            await stop.value
+            check(2)
+        }
+        board.unsaved = ["稿二"]                                           // 只有一项时单独问
+        let stop = Task { await app.pluginCenter.setComponent("demo.board", on: false) }
+        try await click("取消", in: "保存「稿二」？")
+        await stop.value
+        check(1)
         #expect(app.pluginCenter.row("demo.shoot")?.state == .live && shoot.created == 1 && menuTitles(app).contains("拍一张"))
     }
 
-    @Test func 保存失败_说明原因且都还在_重试后停用() async throws {
-        let app = launch(), window = try present(app); defer { window.close() }
+    @Test func 保存失败_说明原因且都还在_重试后关闭() async throws {
+        let app = launch(), window = try present(app); defer { close(window) }
         try await run(app, "demo.take"); try await run(app, "demo.pin")
         shoot.unsaved = ["稿一"]; board.saveError = .failed(.diskFull, "磁盘空间不足"); board.unsaved = ["稿二"]
-        var stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
-        try await click("全部保存", in: "有 2 项未保存")
-        try await click("关闭", in: "磁盘空间不足")
-        await stop.value
-        #expect(enabled(app) == ["demo.shoot", "demo.board"] && board.unsaved == ["稿二"] && app.pluginCenter.row("demo.board")?.isBusy == false)
+        let stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
+        try await UnsavedProbe.press("全部保存…")
+        #expect(await eventually { UnsavedProbe.labels().contains("磁盘已满，没有保存") && UnsavedProbe.labels().contains("已保存") })
+        #expect(enabled(app) == ["demo.shoot", "demo.board"] && shoot.saved == ["稿一"] && board.unsaved == ["稿二"] && UnsavedProbe.isEnabled("关闭图像") == false)
         board.saveError = nil
-        stop = Task { await app.pluginCenter.setPlugin("demo", on: false) }
-        // 上次先存图板就失败了，两项都还没存，所以仍是 2 项。
-        try await click("全部保存", in: "有 2 项未保存")
+        try await UnsavedProbe.press("换个位置…「稿二」")
+        try await UnsavedProbe.press("关闭图像")
         await stop.value
-        #expect(enabled(app).isEmpty && shoot.saved == ["稿一"] && board.saved == ["稿二"])
+        #expect(enabled(app).isEmpty && shoot.saved == ["稿一"] && board.saved == ["稿二"] && app.pluginCenter.row("demo.board")?.isBusy == false)
+    }
+
+    @Test func 清数据_重置设置时有几项没保存_也写明关的是哪个() async throws {
+        let app = launch(), center = app.pluginCenter, window = try present(app); defer { close(window) }
+        try await run(app, "demo.pin"); board.unsaved = ["稿二", "稿三"]
+        for (confirm, title) in [("清除", "清除「图板」的数据？"), ("重置", "重置「图板」的设置？")] {
+            let task = Task { if confirm == "清除" { await center.eraseData("demo.board") } else { await center.resetPreferences("demo.board") } }
+            try await click(confirm, in: title)
+            try #require(await eventually { UnsavedProbe.window != nil })
+            #expect(UnsavedProbe.window?.title == "关闭图板前，处理 2 项未保存内容")
+            try await UnsavedProbe.press("取消"); await task.value
+            #expect(board.unsaved.count == 2 && center.row("demo.board")?.state == .live)
+        }
     }
 
     /// 三个按键各对应一个按钮：回车保存，Esc 取消，⌘⌫ 不保存。连按回车或 Esc 都丢不掉内容。
@@ -204,7 +262,7 @@ import Testing
         let item = UnsavedItem(id: version, title: "稿") {}
         let catalog = launch().center.catalog
         func ask() -> Task<[ContentVersion: UnsavedDecision]?, Never> {
-            Task { await PluginCenterDialogs.askUnsaved([("demo.board", item)], in: catalog) { await Prompt.show($0) } }
+            Task { await PluginCenterDialogs.askUnsaved([("demo.board", item)], in: catalog, ask: { await Prompt.show($0) }) { _, _ in Issue.record("只有一项，不该逐项处理"); return nil } }
         }
         for (code, characters, modifiers, expected) in [(36, "\r", [], [version: .save]), (53, "\u{1B}", [], nil),
                                                         (51, "\u{8}", .command, [version: .discard])] as [(UInt16, String, NSEvent.ModifierFlags, [ContentVersion: UnsavedDecision]?)] {
@@ -236,7 +294,7 @@ import Testing
         }
     }
 
-    @Test func 明确放弃后停用_不保存() async throws {
+    @Test func 明确放弃后关闭_不保存() async throws {
         let app = launch()
         try await run(app, "demo.pin"); board.unsaved = ["稿"]
         let stop = Task { await app.pluginCenter.setComponent("demo.board", on: false) }
@@ -260,6 +318,32 @@ import Testing
         quit = Task { await app.prepareToQuit() }
         try await click("不保存", in: "保存「稿」？")
         #expect(await quit.value == nil && enabled(launch()) == ["demo.shoot", "demo.board"])   // 退出不改开关
+    }
+
+    @Test func 退出时有几项_先问一句_不保存就全部丢弃() async throws {
+        let app = launch(), settings = try present(app); defer { close(settings) }
+        try await run(app, "demo.take"); try await run(app, "demo.pin")
+        shoot.unsaved = ["稿一"]; board.unsaved = ["稿二", "稿三"]
+        var quit = Task { await app.prepareToQuit() }
+        #expect(await eventually { !sheets("2 项图板").isEmpty })
+        let window = try #require(sheets("退出前保存？").first), buttons = ["不保存", "取消", "逐项保存…"].compactMap { findButton($0, in: window) }
+        #expect(sheets("1 项取图").first === window && sheets("没有保存。").first === window)
+        // 回车键由系统配给默认按钮，窗口拿不到键盘时读不到按键，只能认按钮。
+        #expect(buttons.prefix(2).map(\.keyEquivalent) == ["\u{8}", "\u{1B}"] && window.defaultButtonCell === buttons.last?.cell && buttons.map(\.hasDestructiveAction) == [true, false, false])
+        try await click("取消", in: "退出前保存？")
+        #expect(await quit.value == .cancelled)
+
+        quit = Task { await app.prepareToQuit() }
+        try await click("逐项保存…", in: "退出前保存？")
+        try #require(await eventually { UnsavedProbe.window != nil })
+        #expect(UnsavedProbe.window?.title == "退出前，处理 3 项未保存内容")
+        try await UnsavedProbe.press("保存…「稿一」")
+        try await UnsavedProbe.press("取消")
+        #expect(await quit.value == .cancelled && shoot.saved == ["稿一"] && board.unsaved.count == 2 && board.saved.isEmpty)
+
+        quit = Task { await app.prepareToQuit() }
+        try await click("不保存", in: "退出前保存？")
+        #expect(await quit.value == nil && board.saved.isEmpty && board.unsaved.isEmpty)
     }
 
     // MARK: 损坏与恢复
@@ -292,15 +376,15 @@ import Testing
         await center.setComponent("demo.shoot", on: false)
         #expect(defaults.data(forKey: "preferences-backup.host.switches") == Data("坏的".utf8) && center.damagedHostItems == ["host.switches"])
         let reset = Task { await center.resetHostPreference(center.hostItems[0]) }
-        try await click("重置", in: "插件开关设置"); await reset.value
+        try await click("重置", in: "功能开关设置"); await reset.value
         #expect(center.damagedHostItems.isEmpty && defaults.data(forKey: "preferences-backup.host.switches") == nil)
         #expect(enabled(launch()) == ["demo.board"])
     }
 
-    @Test func 恢复启动只剩宿主动作_可停用故障组件_之后按最新配置启动() async throws {
-        let safe = launch(recovering: true), window = try present(safe); defer { window.close() }
+    @Test func 恢复启动只剩宿主动作_可关掉故障组件_之后按最新配置启动() async throws {
+        let safe = launch(recovering: true), window = try present(safe, "features"); defer { close(window) }
         #expect(menuTitles(safe) == ["恢复模式", "正常启动", "设置…", "退出"] && safe.pluginCenter.isRecovering)
-        #expect(safe.pluginCenter.row("demo.board")?.statusText == "恢复模式中暂停")
+        #expect(await eventually { self.find("恢复模式，功能都没有运行", in: window) != nil } && safe.pluginCenter.row("demo.board")?.state == .idle)
         await safe.pluginCenter.setComponent("demo.shoot", on: false)
         #expect(shoot.created == 0 && board.created == 0 && permissions.asked == 0)
         #expect(await safe.prepareToQuit() == nil)
@@ -312,21 +396,18 @@ import Testing
 
     @Test func 释放失败可定位可重试_期间不能再开第二份() async throws {
         let app = launch(), center = app.pluginCenter
-        center.path = ["demo.board"]
         try await run(app, "demo.pin"); board.keepsHold = true
-        #expect(center.holdings.map(\.label) == ["图像 8 × 6"] && center.holdings[0].bytes == 192)
+        #expect(app.ledger.entries(of: "demo.board").map(\.label) == ["图像 8 × 6"])
         await center.setComponent("demo.board", on: false)
         let row = try #require(center.row("demo.board"))
-        #expect(row.statusText == "释放失败" && !row.canSwitch && row.issues == [.releaseFailed("仍占用：图像 8 × 6")] && center.holdings.count == 1)
-        center.filter = .attention
-        #expect(center.visiblePlugins.flatMap(\.components).map(\.id).contains("demo.board"))
+        #expect(row.state == .releaseFailed("仍占用：图像 8 × 6") && !row.canSwitch && row.issues == [.releaseFailed("仍占用：图像 8 × 6")] && center.needsAttention(row))
         let open = Task { await center.setComponent("demo.board", on: true) }
-        try await click("关闭", in: "上次还没有停干净"); await open.value
+        try await click("关闭", in: "「图板」还没有停干净，先点「重试」。"); await open.value
         #expect(board.created == 1 && enabled(app) == ["demo.shoot"])
-        await center.retryRelease("demo.board"); #expect(center.row("demo.board")?.statusText == "释放失败")
+        await center.retryRelease("demo.board"); #expect(center.row("demo.board")?.state == .releaseFailed("仍占用：图像 8 × 6"))
         board.keepsHold = false
         await center.retryRelease("demo.board")
-        #expect(center.row("demo.board")?.state == .off && center.holdings.isEmpty)
+        #expect(center.row("demo.board")?.state == .off && app.ledger.entries(of: "demo.board").isEmpty)
         await center.setComponent("demo.board", on: true); try await run(app, "demo.pin")
         #expect(board.created == 2)
     }
@@ -355,7 +436,7 @@ import Testing
         try await click("清除", in: "清除「取图」"); await erase.value
         #expect(await center.bytes(of: "demo.shoot") == 0)
         #expect(await center.bytes(of: "demo.board") == 10)
-        #expect(try Data(contentsOf: exported).count == 3 && app.vault.hasSaved("demo.shoot"))   // 偏好要单独重置
+        #expect(try Data(contentsOf: exported).count == 3 && app.vault.hasSaved("demo.shoot"))   // 设置要单独重置
     }
 
     @Test func 未保存时清数据选取消_数据与内容都在() async throws {
@@ -369,13 +450,13 @@ import Testing
         #expect(board.unsaved == ["稿"] && center.row("demo.board")?.state == .live)
     }
 
-    @Test func 重置偏好时没停干净_偏好不动() async throws {
+    @Test func 重置设置时没停干净_设置不动() async throws {
         let app = launch(), center = app.pluginCenter
         try app.vault.preferences("demo.board", version: 1).save(7)
         try await run(app, "demo.pin"); board.keepsHold = true
         let reset = Task { await center.resetPreferences("demo.board") }
         try await click("重置", in: "重置「图板」的设置")
-        try await click("关闭", in: "没有重置「图板」的偏好"); await reset.value
+        try await click("关闭", in: "没有重置「图板」的设置"); await reset.value
         #expect(app.vault.hasSaved("demo.board"))
     }
 
@@ -410,7 +491,7 @@ import Testing
 
     // MARK: 装配
 
-    @Test func 停用时取消在途动作_等它结束才收尾() async throws {
+    @Test func 关闭时取消在途动作_等它结束才收尾() async throws {
         let app = launch()
         var hasBegun = false, isCancelled = false
         board.work = { () throws(ActionError) in
@@ -422,14 +503,14 @@ import Testing
             throw .cancelled
         }
         let task = try app.center.start(Invocation(action: "demo.pin", source: .menu))
-        #expect(await eventually { hasBegun } && app.pluginCenter.row("demo.board")?.statusText == "正在执行「钉住」")
+        #expect(await eventually { hasBegun } && app.pluginCenter.row("demo.board")?.task == "钉住")
         await app.pluginCenter.setComponent("demo.board", on: false)
         #expect(isCancelled && board.events == ["动作结束", "收尾"], "\(isCancelled) \(board.events)")
         #expect(app.pluginCenter.row("demo.board")?.state == .off)
         if isCancelled { #expect(await task.value.failure == .cancelled) }
     }
 
-    @Test func 组件升级时按清单里的版本迁移偏好() async throws {
+    @Test func 组件升级时按清单里的版本迁移设置() async throws {
         try PreferenceVault(defaults: defaults).preferences("demo.film", version: 1).save(3)
         let app = launch(), film = Part.of("demo.film")
         await app.pluginCenter.open(["demo.film"]); try await run(app, "demo.film")
@@ -438,13 +519,13 @@ import Testing
 
     @Test func 去系统设置授权后回到应用_不再提示需授权() async {
         let center = launch().pluginCenter
-        #expect(center.row("demo.shoot")?.issues == [.permission(.screenCapture)] && !center.isGranted(.screenCapture))
+        #expect(center.row("demo.shoot")?.issues == [.permission(.screenCapture)])
         permissions.granted = [.screenCapture]
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
-        #expect(await eventually { center.row("demo.shoot")?.issues == [] } && center.isGranted(.screenCapture))
+        #expect(await eventually { center.row("demo.shoot")?.issues == [] })
     }
 
-    @Test func 正在停用时再点开关不起作用_也不多弹窗() async throws {
+    @Test func 正在关闭时再点开关不起作用_也不多弹窗() async throws {
         let app = launch(), center = app.pluginCenter
         try await run(app, "demo.pin"); board.unsaved = ["稿"]
         let stop = Task { await center.setComponent("demo.board", on: false) }
@@ -452,14 +533,14 @@ import Testing
         var returned = 0
         Task { await center.setComponent("demo.board", on: false); returned += 1 }
         Task { await center.setPlugin("demo", on: false); returned += 1 }
-        #expect(await eventually { returned == 2 } && center.row("demo.board")?.isBusy == true && sheets("没有停用").isEmpty)
+        #expect(await eventually { returned == 2 } && center.row("demo.board")?.isBusy == true && sheets("没有关闭").isEmpty)
         try await click("取消", in: "保存「稿」？"); await stop.value
         #expect(enabled(app) == ["demo.shoot", "demo.board"] && center.row("demo.board")?.isBusy == false)
     }
 
     // MARK: 状态与查找
 
-    @Test func 最近错误记在所属组件上_停用后清除() async throws {
+    @Test func 最近错误记在所属组件上_关闭后清除() async throws {
         let app = launch(), center = app.pluginCenter
         shoot.error = .failed(.capture, "自动测试没有取到")
         await #expect(throws: ActionError.self) { try await run(app, "demo.take") }
@@ -477,62 +558,65 @@ import Testing
         board.error = .failed(.file, "自动测试写不进去")
         await #expect(throws: ActionError.self) { try await run(app, "demo.pin") }
         try await click("关闭", in: "自动测试写不进去")
-        center.filter = .attention
-        #expect(center.row("demo.board")?.issues == [.failure("demo.pin", "自动测试写不进去")])
+        #expect(center.row("demo.board").map(center.needsAttention) == true && center.row("demo.board")?.issues == [.failure("demo.pin", "自动测试写不进去")])
         board.error = nil
         center.record("demo.need", .failed(.capture, "另一个功能的失败"))
         try await run(app, "demo.pin"); try await run(app, "demo.take")
-        #expect(center.row("demo.board")?.issues == [] && !center.visiblePlugins.flatMap(\.components).map(\.id).contains("demo.board"))
+        #expect(center.row("demo.board")?.issues == [] && center.row("demo.board").map(center.needsAttention) == false)
         // 同一组件里别的动作成功，不算它好了。
         #expect(center.row("demo.shoot")?.issues.contains(.failure("demo.need", "另一个功能的失败")) == true)
     }
 
     @Test func 筛选与查找() async throws {
-        let app = launch(), center = app.pluginCenter
-        func shown() -> [ComponentID] { center.visiblePlugins.flatMap(\.components).map(\.id) }
-        #expect(shown() == ["demo.shoot", "demo.board", "demo.film", "demo.loop"])
-        center.filter = .enabled; #expect(shown() == ["demo.shoot", "demo.board"])
-        center.filter = .running; #expect(shown().isEmpty)
-        try await run(app, "demo.pin"); #expect(shown() == ["demo.board"] && center.visiblePlugins[0].isSingle == false)
-        center.filter = .attention; #expect(shown() == ["demo.shoot"])
-        center.filter = .all
-        for (query, expected) in [("快照", ["demo.shoot"]), ("tuban", ["demo.board"]), ("录制", ["demo.film", "demo.loop"]), ("录动图", ["demo.loop"]), ("没有", [])] as [(String, [ComponentID])] {
-            center.query = query; #expect(shown() == expected, "\(query)")
+        let app = launch(), window = try present(app); defer { close(window) }
+        let model = try #require(settings).model
+        func shown() -> [String] { model.rows.map(\.title) }
+        #expect(shown() == ["快捷键", "权限与数据", "图像", "录制"])
+        model.filter = .enabled; #expect(shown() == ["图像"])
+        model.filter = .running; #expect(shown().isEmpty)
+        var during: [String] = []
+        board.work = { during = shown() }
+        try await run(app, "demo.pin"); #expect(during == ["图像"] && shown().isEmpty)   // 有任务才算运行中，只是载入了不算
+        model.filter = .attention; #expect(shown().isEmpty)               // 没问过的权限不算
+        app.pluginCenter.record("demo.pin", .failed(.file, "自动测试")); #expect(shown() == ["图像"])
+        model.clear()
+        for (query, expected) in [("快照", ["图像", "取图", "拍一张"]), ("tuban", ["图像", "图板"]), ("录制", ["录制"]), ("录动图", ["录制", "录动图"]), ("没有", [])] as [(String, [String])] {
+            model.query = query; #expect(shown() == expected, "\(query)")
         }
     }
 
     @Test func 选中的行看不见了就不再选中() async throws {
-        let app = launch(), center = app.pluginCenter
-        center.selection = .component("demo.shoot")
-        center.query = "拍一张"; #expect(center.selection == .component("demo.shoot"))
-        center.query = "图板"; #expect(center.selection == nil)
-        center.query = ""; center.selection = .plugin("film")
-        center.filter = .enabled; #expect(center.selection == nil)
-        center.selection = .component("demo.board")
-        await center.setComponent("demo.board", on: false); #expect(center.selection == nil)   // 停用后从「已启用」里消失
-        center.selection = .plugin("demo")
-        center.filter = .all; #expect(center.selection == .plugin("demo"))
+        let app = launch(), window = try present(app); defer { close(window) }
+        let model = try #require(settings).model
+        model.query = "拍一张"; model.select(.hit(page: "demo", mark: AnyHashable(ActionID("demo.take"))))
+        #expect(model.selection == .hit(page: "demo", mark: AnyHashable(ActionID("demo.take"))))
+        model.query = "图板"; #expect(model.selection == .page("demo"))      // 命中的动作不在了，退回它的页
+        model.query = ""; model.select(.page("film"))
+        model.filter = .enabled; #expect(model.selection == nil && model.current?.id == "film")   // 右边仍是它，侧栏不标别的行
+        model.select(.page("demo")); #expect(model.selection == .page("demo"))
+        await app.pluginCenter.setPlugin("demo", on: false); #expect(model.selection == nil)   // 关掉后从「已开启」里消失
+        model.filter = .all; #expect(model.selection == .page("demo"))
     }
 
     @Test func 搭配与可用原因来自同一处判断() async throws {
         let app = launch(), center = app.pluginCenter, manifest = Shoot.manifest
+        app.shortcuts.start(); defer { app.shortcuts.stop() }
         #expect(center.partners(of: manifest).map { "\($0.title) \($0.isRequired) \($0.isOn)" } == ["图板 false true"])
         await center.setComponent("demo.board", on: false)
-        #expect(center.partners(of: manifest).first?.isOn == false && center.reason(for: manifest.actions[0]) == nil)
-        #expect(center.reason(for: Board.manifest.actions[0]) == .disabled("demo.board"))
+        #expect(center.partners(of: manifest).first?.isOn == false && app.center.availability(of: "demo.take", kind: nil, from: .menu) == nil)
+        #expect(app.center.availability(of: "demo.pin", kind: nil, from: .menu) == .disabled("demo.board"))
+        #expect(app.shortcuts.row("demo.pin")?.status == .paused("图板未开启", enable: "demo.board") && app.shortcuts.row("demo.take")?.status == .unbound)
     }
 
-    @Test func 关掉详情或窗口后不再读占用() async throws {
-        let app = launch(), center = app.pluginCenter, window = try present(app); defer { window.close() }
-        try await run(app, "demo.pin")
-        #expect(center.holdings.isEmpty)                                  // 没开详情就不读
-        center.path = ["demo.board"]; #expect(center.holdings.count == 1)
-        center.path = []; #expect(center.holdings.isEmpty)
-        center.path = ["demo.board"]
+    @Test func 换页时一直跟随变化_关掉窗口后不再读() async throws {
+        let app = launch(), center = app.pluginCenter, window = try present(app); defer { close(window) }
+        settings?.present("permissions")
+        try await run(app, "demo.pin"); #expect(center.isWatching && center.row("demo.board")?.state == .live)
         window.close()
-        #expect(await eventually { !center.isWatching } && center.holdings.isEmpty)
-        app.runtime.changes.send(); #expect(center.holdings.isEmpty)
-        settings?.present(); #expect(await eventually { center.isWatching && center.holdings.count == 1 })
+        #expect(!center.isWatching)
+        try await app.runtime.disable(["demo.board"]); app.runtime.changes.send()
+        #expect(center.row("demo.board")?.state == .live)                 // 关着时不更新
+        settings?.present(); #expect(center.isWatching && center.row("demo.board")?.state == .off)
     }
 
     // MARK: 键盘与名称
@@ -543,8 +627,10 @@ import Testing
         let legacy = NSSelectorFromString("accessibilityAttributeValue:")
         return element.responds(to: legacy) ? element.perform(legacy, with: old.rawValue)?.takeUnretainedValue() : nil
     }
+    /// 查找框的名字读到的是占位文字，说明文字读到的是值。SwiftUI 菜单按钮的名字在标题里，是带格式的字符串。
     func names(_ element: NSObject) -> [String] {
-        [read(element, "accessibilityLabel", .description), read(element, "accessibilityTitle", .title)].compactMap { $0 as? String }.filter { !$0.isEmpty }
+        [read(element, "accessibilityLabel", .description), read(element, "accessibilityTitle", .title), read(element, "accessibilityPlaceholderValue", .placeholderValue),
+         read(element, "accessibilityValue", .value)].compactMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }.filter { !$0.isEmpty }
     }
     func nodes(in element: NSObject, depth: Int = 0) -> [NSObject] {
         guard depth < 40 else { return [] }
@@ -552,105 +638,46 @@ import Testing
     }
     func find(_ name: String, in window: NSWindow) -> NSObject? { nodes(in: window).first { names($0).contains(name) } }
 
-    @Test func 只用键盘能选中_开关_看详情_返回() async throws {
-        let app = launch(), center = app.pluginCenter, window = try present(app); defer { window.close() }
-        try #require(await eventually { window.isKeyWindow })
-        /// 按一次就等到生效，不靠固定时长。
+    /// A19：全部关掉以后，只用键盘打开设置、找到功能并恢复它。
+    @Test func 只用键盘能换页_查找_开关_返回侧栏() async throws {
+        let app = launch()
+        await app.pluginCenter.setPlugin("demo", on: false)
+        let window = try present(app, "shortcuts"), model = try #require(settings).model; defer { close(window) }
+        try #require(await eventually { window.isKeyWindow && (window.firstResponder as? NSTableView).map { $0.selectedRow >= 0 } == true })
         func hit(_ code: UInt16, _ characters: String, until condition: () -> Bool) async {
-            press(code, characters, in: window); #expect(await eventually(condition), "键 \(code)：\(String(describing: center.selection)) \(center.path) \(enabled(app))")
+            press(code, characters, in: window); #expect(await eventually(condition), "键 \(code)：\(String(describing: model.selection)) \(enabled(app)) \(String(describing: window.firstResponder))")
         }
-        // 窗口拿到键盘时 AppKit 就把焦点放进搜索框，SwiftUI 约 25 毫秒后才知道。抢在这之前按 ⌘F，
-        // 它的焦点状态有时会一直对不上，直到按 Tab 为止（已实测）。人按不了这么快，这里也没有可等的信号。
-        try await Task.sleep(for: .milliseconds(300))
+        await hit(125, "\u{F701}") { model.selection == .page("permissions") }
+        await hit(125, "\u{F701}") { model.selection == .page("demo") && window.title == "图像" }   // 跳过分隔线
+        try await Task.sleep(for: .milliseconds(100))                       // 上一页刚换掉，它的 ⌘F 要等这一轮更新完才撤
         press(3, "f", .command, in: window)
         try #require(await eventually { window.firstResponder is NSTextView })
-        press(125, "\u{F701}", in: window)
-        try #require(await eventually { !(window.firstResponder is NSTextView) })
-        await hit(125, "\u{F701}") { center.selection == .plugin("demo") }
-        await hit(49, " ") { self.enabled(app).isEmpty }
-        await hit(49, " ") { self.enabled(app).count == 2 }
-        await hit(125, "\u{F701}") { center.selection == .component("demo.shoot") }
-        await hit(49, " ") { self.enabled(app) == ["demo.board"] }
-        await hit(36, "\r") { center.path == ["demo.shoot"] && window.title == "取图" }   // 等详情真的显示出来
-        await hit(53, "\u{1B}") { center.path.isEmpty && window.title == "插件中心" && window.firstResponder is NSTableView }   // 焦点回到列表
-        await hit(125, "\u{F701}") { center.selection == .component("demo.board") }
-
-        // 搜索把选中的那行藏起来以后，空格、回车都不能再动它。
-        await hit(126, "\u{F700}") { center.selection == .component("demo.shoot") }
-        press(3, "f", .command, in: window)
-        try #require(await eventually { window.firstResponder is NSTextView })
-        center.query = "图板"
-        press(36, "\r", in: window)
-        try #require(await eventually { !(window.firstResponder is NSTextView) })
-        press(49, " ", in: window); press(36, "\r", in: window)
-        await hit(125, "\u{F701}") { center.selection == .plugin("demo") }   // 前两个键都处理完了
-        #expect(self.enabled(app) == ["demo.board"] && center.path.isEmpty)
-        await hit(125, "\u{F701}") { center.selection == .component("demo.board") }
-        await hit(49, " ") { self.enabled(app).isEmpty }
-    }
-
-    @Test func 详情开着时组件写入数据_动作结束就能清除() async throws {
-        let app = launch(), window = try present(app); defer { window.close() }
-        let folder = try app.data.directory(for: "demo.board")
-        app.pluginCenter.path = ["demo.board"]
-        func canErase() -> Bool? { find("清除数据…", in: window)?.value(forKey: "accessibilityEnabled") as? Bool }
-        #expect(await eventually { canErase() == false })
-        board.work = { try? Data(count: 1000).write(to: folder.appending(path: "x")) }
-        try await run(app, "demo.pin")                                    // 第一次会创建实例，状态也跟着变
-        #expect(await eventually { canErase() == true })
-        try FileManager.default.removeItem(at: folder.appending(path: "x"))
-        board.work = {}
-        try await run(app, "demo.pin"); #expect(await eventually { canErase() == false })
-        board.work = { try? Data(count: 1000).write(to: folder.appending(path: "x")) }
-        try await run(app, "demo.pin"); #expect(await eventually { canErase() == true })
-    }
-
-    /// 不开窗口：何时重算由模型决定，与界面的触发时机无关。
-    @Test func 占用由模型重算_动作结束与打开详情时读_进度与关掉后不读() async throws {
-        let app = launch(), center = app.pluginCenter
-        let file = try app.data.directory(for: "demo.board").appending(path: "x")
-        func write(_ count: Int) throws { try Data(count: count).write(to: file) }
-        /// 本该不读的时候，给可能误启动的计算留出时间。
-        func settle() async throws { try await Task.sleep(for: .milliseconds(100)) }
-
-        try write(10)
-        #expect(center.dataBytes == nil)                                  // 详情没开不读
-        center.path = ["demo.board"]
-        #expect(center.dataBytes == nil)
-        #expect(await eventually { center.dataBytes == 10 })
-
-        for count in [20, 30, 40] {                                       // 接连结束，中间不给界面任何机会
-            board.work = { try? Data(count: count).write(to: file) }
-            try await run(app, "demo.pin")
+        window.firstResponder?.tryToPerform(#selector(NSText.insertText(_:)), with: "tuban")
+        #expect(await eventually { model.rows.map(\.title) == ["图像", "图板"] })
+        await hit(125, "\u{F701}") { window.firstResponder is NSTableView }
+        await hit(125, "\u{F701}") { model.mark == AnyHashable(ComponentID("demo.board")) }
+        // Tab 进内容区：先是页头的开关，再是各行。
+        func tab(until condition: () -> Bool) async -> Bool {
+            for _ in 0..<8 { press(48, "\t", in: window); try? await Task.sleep(for: .milliseconds(60)); if condition() { return true } }
+            return false
         }
-        #expect(await eventually { center.dataBytes == 40 })
-
-        try write(50); app.center.changes.send(); try await settle()      // 只是进度之类的刷新
-        #expect(center.dataBytes == 40)
-
-        await center.setComponent("demo.board", on: false)                // 开关状态变了
-        #expect(await eventually { center.dataBytes == 50 })
-
-        center.path = ["demo.shoot"]                                      // 换一个组件，不能沿用上一个的数
-        #expect(center.dataBytes == nil)
-        #expect(await eventually { center.dataBytes == 0 })
-
-        center.path = ["demo.board"]; center.path = []                    // 读到一半就关掉
-        try await settle()
-        #expect(center.dataBytes == nil)
-
-        center.path = ["demo.board"]
-        #expect(await eventually { center.dataBytes == 50 })
-        center.stop()
-        #expect(center.dataBytes == nil)
-        try write(60); center.start()
-        #expect(await eventually { center.dataBytes == 60 })
+        #expect(await tab { window.firstResponder is HeaderSwitch.Switch })
+        await hit(49, " ") { self.enabled(app) == ["demo.shoot", "demo.board"] }
+        await hit(49, " ") { self.enabled(app).isEmpty }
+        press(48, "\t", in: window); try await Task.sleep(for: .milliseconds(100))
+        press(125, "\u{F701}", in: window); try await Task.sleep(for: .milliseconds(60))
+        await hit(49, " ") { self.enabled(app) == ["demo.shoot"] }        // 第一行：只开这一个
+        #expect(await tab { window.firstResponder is NSTableView })
     }
 
     @Test func 开关_图标按钮与提示都有中文名称() async throws {
-        let app = launch(), window = try present(app); defer { window.close() }
-        var found: Set<String> = []
-        #expect(await eventually { found = Set(nodes(in: window).flatMap(names)); return found.contains("启用整个「图像」插件") })
-        #expect(found.isSuperset(of: ["启用整个「图像」插件", "启用「取图」", "「取图」的详情", "插件与组件", "筛选", "查找插件或命令"]), "\(found.sorted())")
+        let app = launch(), window = try present(app); defer { close(window) }
+        for (page, expected) in [("demo", ["开启图像", "开启取图", "开启图板", "更多", "「拍一张」的快捷键", "查找", "筛选", "设置分类"]),
+                                 ("features", ["开启图像", "开启录制"]), ("shortcuts", ["动作或按键", "快捷键", "更多"]), ("permissions", ["清除「取图」的数据…", "清除「图板」的数据…"])] {
+            settings?.present(page)
+            var found: Set<String> = []
+            #expect(await eventually { found = Set(self.nodes(in: window).flatMap(self.names)); return found.isSuperset(of: expected) }, "\(page)：\(found.sorted())")
+        }
     }
 }
+extension NSAccessibility.Attribute { fileprivate static let enhanced = Self(rawValue: "AXEnhancedUserInterface") }

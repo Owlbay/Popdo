@@ -11,7 +11,7 @@ import Testing
     func app() -> Composition { Composition(shell: RecordingShell(), defaults: .fresh, permissions: NoPermissions(), focus: desk.focus, plugins: []) }
 
     @Test func 设置窗口拿到键盘_切走后再次打开也一样() async throws {
-        let settings = SettingsWindow(pages: app().settingsPages {}, focus: desk.focus); defer { settings.window?.close() }
+        let settings = app().makeSettings(autosaveName: ""); defer { settings.window?.close() }
         for _ in 0..<2 {
             settings.present()
             let window = try #require(settings.window)

@@ -1,7 +1,7 @@
 import Contracts
 
 /// 宿主动作能触达的外壳。由 AppDelegate 实现。
-@MainActor protocol Shell: AnyObject { func openSearch(); func openSettings(); func openPlugins(); func quit() }
+@MainActor protocol Shell: AnyObject { func openSearch(); func openSettings(); func openPlugins(); func openWelcome(); func quit() }
 extension Capability where Service == any Shell { static var shell: Self { Self("host.shell") } }
 
 extension Identifier where Tag == ScopeTag {
@@ -21,8 +21,10 @@ final class HostComponent: Component {
                          requires: [Capability.shell.id], placement: .init(.more, 901)),
         ActionDescriptor(id: "host.plugins", title: "管理功能…", aliases: ["插件中心", "管理插件"], symbol: "switch.2",
                          requires: [Capability.shell.id], placement: .init(.more, 902)),
+        ActionDescriptor(id: "host.welcome", title: "首次设置…", aliases: ["开始使用"], symbol: "sparkles",
+                         entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 903)),
         ActionDescriptor(id: "host.quit", title: "退出", symbol: "power",
-                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 903)),
+                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 904)),
     ] + fixedKeys)
     /// 本应用界面里写死的按键，因此不会被绑成全局键（CTL-03）。设置里只列搜索的，窗口里的是系统通用的按键。
     private nonisolated static let fixedKeys: [ActionDescriptor] = [
@@ -48,6 +50,7 @@ final class HostComponent: Component {
         case "host.search": shell.openSearch()
         case "host.settings": shell.openSettings()
         case "host.plugins": shell.openPlugins()
+        case "host.welcome": shell.openWelcome()
         case "host.quit": shell.quit()
         default: throw .notAccepted
         }

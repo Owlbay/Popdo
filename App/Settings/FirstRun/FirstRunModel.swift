@@ -31,22 +31,28 @@ import Observation
 
     func isOn(_ id: ActionID) -> Bool { touched[id] ?? true }
     func set(_ id: ActionID, on: Bool) { touched[id] = on }
-    /// 点「开始」时交给调用方的：开着且有组合的那几项。
-    var chosen: [ActionID: HotkeyBinding] { drafts.filter { isOn($0.key) } }
+    /// 开着且有组合的那几项。
+    private var active: [ActionID: HotkeyBinding] { drafts.filter { isOn($0.key) } }
+    /// 点「开始」时交给调用方的，以窗里显示的为准：开着的绑上；已经绑着、窗里关掉或清掉的给 nil，即解除。
+    var chosen: [ActionID: HotkeyBinding?] {
+        var changes: [ActionID: HotkeyBinding?] = active
+        for row in rows where active[row.id] == nil && hotkeys.bindings[row.id] != nil { changes.updateValue(nil, forKey: row.id) }
+        return changes
+    }
     /// 现在的组合用不了。和开着的几项一起预检，与调用方一次绑定时的判断相同。
     func isBlocked(_ id: ActionID) -> Bool {
         guard let draft = drafts[id] else { return false }
         if isDead(id, draft.combo) { return true }
-        var changes: [ActionID: HotkeyBinding?] = chosen
+        var changes = chosen
         changes[id] = draft
         return hotkeys.preview(changes)[id] != nil
     }
     private func record(_ id: ActionID, _ combo: KeyCombo) -> String? {
         let new = HotkeyBinding(combo, hold: drafts[id]?.hold ?? false)
-        var changes: [ActionID: HotkeyBinding?] = chosen
+        var changes = chosen
         changes[id] = new
         // 与另一行草稿撞键时，预检只报其中一项，未必是正在录的这项，要自己查。
-        guard !isDead(id, combo), !chosen.contains(where: { $0.key != id && $0.value.combo == combo }), hotkeys.preview(changes)[id] == nil else {
+        guard !isDead(id, combo), !active.contains(where: { $0.key != id && $0.value.combo == combo }), hotkeys.preview(changes)[id] == nil else {
             report("\(combo.spokenText) 没有设成，组合键不可用")
             return "组合键不可用"
         }

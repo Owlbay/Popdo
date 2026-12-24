@@ -281,7 +281,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     }
 
     @Test func 首次授权时设置还开着_不交还() async throws {
-        let settings = SettingsWindow(pages: [SettingsPage("a", "测试", symbol: "gear") { EmptyView() }], focus: desk.focus)
+        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") { [SidebarEntry("a", "测试", symbol: "gear", section: .general) { EmptyView() }] }
         settings.present(); defer { settings.window?.close() }
         let task = try run("asking.capture")
         try await click("继续", in: Asking.reason)
@@ -413,7 +413,7 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
 
     @Test func 设置最小化后打开搜索_面板留着_收起后才还() async throws {
         let shell = RecordingShell(), app = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions(), focus: desk.focus)
-        let settings = SettingsWindow(pages: app.settingsPages {}, focus: desk.focus)
+        let settings = app.makeSettings(autosaveName: "")
         let panel = SearchPanel(center: app.center, sources: []); defer { panel.dismiss(); settings.window?.close() }
         settings.present()
         let window = try #require(settings.window)

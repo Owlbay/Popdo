@@ -40,19 +40,17 @@ struct OrphanShortcut: Identifiable, Equatable { let id: ActionID, combo: KeyCom
 struct ShortcutBatch: Identifiable {
     struct Item: Identifiable { let id: ActionID, title: String, old: KeyCombo?, new: KeyCombo?; var failure: String? }
     let id = UUID()
-    /// 「恢复」或「采用」，写在按钮和结果里。
-    let verb: String
     let changes: [ActionID: HotkeyBinding?]
     var items: [Item]
     var isDone = false
     /// 能改的项数。
     var count: Int { items.count { $0.failure == nil } }
     var hasWork: Bool { count > 0 }
-    var title: String { isDone ? "\(items.count - count) 项没有\(verb)" : "\(verb)默认快捷键" }
+    var title: String { isDone ? "\(items.count - count) 项没有恢复" : "恢复默认快捷键" }
 }
 
 /// 快捷键的状态与操作。绑定只存在 `HotkeyCenter` 里，这里不另存一份。
-/// 只在页面显示时跟随变化；录入随页面结束（见 `KeyCapture`），否则全部全局键会一直停着。
+/// 只在设置窗口开着时跟随变化；录入随页面结束（见 `KeyCapture`），否则全部全局键会一直停着。
 @MainActor @Observable final class ShortcutModel {
     struct Notice: Equatable { let id: ActionID, text: String, isFault: Bool }
 
@@ -72,8 +70,12 @@ struct ShortcutBatch: Identifiable {
     var batch: ShortcutBatch?
     var query = "" { didSet { if query != oldValue { recorder.cancel(); if !isVisible(selection) { selection = nil } } } }
     var selection: ActionID? { didSet { if selection != recorder.recording ?? recorder.failure?.id { recorder.cancel() } } }
-    /// 去打开某个组件；nil 为停在列表。由设置窗口接上。
-    @ObservationIgnored var openPlugins: (ComponentID?) -> Void = { _ in }
+    /// 键盘要操作的那一行。在功能页录入、改了键都可能让选中的行被查找词藏起来，看不见的不能动。
+    var target: ActionID? { isVisible(selection) ? selection : nil }
+    /// 去某个组件所在的功能页。和下面一项都由设置窗口接上。
+    @ObservationIgnored var openFeature: (ComponentID) -> Void = { _ in }
+    /// 重置读不出来的快捷键设置。
+    @ObservationIgnored var resetDamaged: () -> Void = {}
 
     let catalog: Catalog
     private let hotkeys: HotkeyCenter, center: any CommandCenter
@@ -83,7 +85,7 @@ struct ShortcutBatch: Identifiable {
     /// 用不了的建议键。预检要读系统热键表，而会话每次进度都会走到 `refresh`，所以绑定和候选没变就沿用。
     @ObservationIgnored private var blocked: [ActionID: BindFailure] = [:]
     @ObservationIgnored private var checked: (candidates: [ActionID: HotkeyBinding?], bindings: [ActionID: HotkeyBinding])?
-    /// 采用时才被系统拒绝的建议键，预检看不出来。占用随时可能解除，离开这一页后再重新推荐。
+    /// 设置时才被系统拒绝的建议键，预检看不出来。占用随时可能解除，关掉设置窗口后不再记着。
     @ObservationIgnored private var refused: [ActionID: BindFailure] = [:]
     var isWatching: Bool { !subscriptions.isEmpty }
 
@@ -222,19 +224,12 @@ struct ShortcutBatch: Identifiable {
         guard let action else { return false }
         return !CommandSearch.rank([action, ActionDescriptor(id: "", title: "", aliases: origins)], query: query).isEmpty || combos.contains { $0.matches(query) }
     }
-    /// 还没绑定、现在就能用的建议键。
-    var suggestions: [ShortcutRow] { groups.flatMap(\.rows).filter { $0.status == .unbound && $0.suggestion != nil && $0.blocked == nil } }
 
     /// 换到上一行、下一行，到头就停住；还没选中时从第一行开始。
     func moveSelection(_ step: Int) {
         let ids = visibleGroups.flatMap(\.rows).map(\.id)
         guard let first = ids.first else { return }
         selection = ids.firstIndex { $0 == selection }.map { ids[min(max($0 + step, 0), ids.count - 1)] } ?? first
-    }
-    /// 从功能详情过来：清掉查找词，选中那个组件的第一个动作。
-    func locate(_ component: ComponentID) {
-        query = ""
-        selection = catalog.component(component)?.actions.first(where: hotkeys.isBindable)?.id
     }
 
     // MARK: 录入
@@ -298,7 +293,7 @@ struct ShortcutBatch: Identifiable {
     func clearing(_ id: ActionID, isEnabled: Bool = true) -> KeyCommand {
         KeyCommand(title: "清除", symbol: "xmark", isEnabled: isEnabled) { [weak self] in self?.clear(id) }
     }
-    /// 记下哪些建议键刚被系统拒绝，免得一直催用户去采用。
+    /// 记下哪些建议键刚被系统拒绝，悬停时说明。
     private func remember(_ failures: [ActionID: BindFailure], of changes: [ActionID: HotkeyBinding?]) {
         for (id, binding) in changes where binding == hotkeys.suggested(for: id) {
             if case .rejected = failures[id] { refused[id] = failures[id] } else { refused[id] = nil }
@@ -317,20 +312,15 @@ struct ShortcutBatch: Identifiable {
 
     // MARK: 批量修改
 
-    func previewSuggestions() {
-        propose("采用", Dictionary(uniqueKeysWithValues: suggestions.map { ($0.id, $0.suggestion) }))
-    }
     /// 恢复默认按功能，与页面上的类别无关；不给就是全部功能。
     func previewDefaults(of group: ShortcutGroup? = nil) {
         let rows = (group.map { [$0] } ?? groups).flatMap(\.rows)
-        propose("恢复", Dictionary(uniqueKeysWithValues: rows.filter { $0.binding != $0.suggestion }.map { ($0.id, $0.suggestion) }))
-    }
-    private func propose(_ verb: String, _ changes: [ActionID: HotkeyBinding?]) {
+        let changes: [ActionID: HotkeyBinding?] = Dictionary(uniqueKeysWithValues: rows.filter { $0.binding != $0.suggestion }.map { ($0.id, $0.suggestion) })
         guard !changes.isEmpty else { return }
         recorder.cancel()
         notice = nil
         let failures = hotkeys.preview(changes)
-        batch = ShortcutBatch(verb: verb, changes: changes, items: groups.flatMap(\.rows).compactMap { row in
+        batch = ShortcutBatch(changes: changes, items: groups.flatMap(\.rows).compactMap { row in
             guard let new = changes[row.id] else { return nil }
             return .init(id: row.id, title: row.title, old: row.binding?.combo, new: new?.combo,
                          failure: failures[row.id].map(text))
@@ -352,7 +342,7 @@ struct ShortcutBatch: Identifiable {
 
     private func title(of id: ActionID) -> String { catalog.action(id)?.title ?? "已失效的记录 \(id)" }
     /// 这个组合为什么没收下。查不全别的应用的占用，所以从不说「没有冲突」，也不猜是谁占着。
-    private func text(for failure: BindFailure) -> String {
+    func text(for failure: BindFailure) -> String {
         switch failure {
         case .usedBy(let other): "「\(title(of: other))」在用"
         case .fixedKey(let other): "「\(catalog.action(other).map(place) ?? "")」的固定按键"

@@ -153,12 +153,21 @@ import UniformTypeIdentifiers
     @Test func 退出时逐项询问_取消则留下继续编辑() async throws {
         let editor = try await open()
         redact(editor)
-        app.runtime.askUnsaved = { items in #expect(items.map(\.item.title) == ["旧截图"]); return nil }
-        #expect(await app.prepareToQuit() != nil)
-        #expect(!editor.isClosed && editor.canvas.document.marks.count == 1)
-        app.runtime.askUnsaved = { items in Dictionary(uniqueKeysWithValues: items.map { ($0.item.id, .save) }) }
-        #expect(await app.prepareToQuit() == nil)
-        #expect(editor.isClosed)
+        let other = try await open()
+        redact(other)
+        var quit = Task { await app.prepareToQuit() }
+        #expect(await eventually { !sheets("2 张编辑中的图片没有保存。").isEmpty })
+        try await click("逐项保存…", in: "退出前保存？")
+        try #require(await eventually { UnsavedProbe.window != nil })
+        #expect(UnsavedProbe.window?.title == "退出前，处理 2 项未保存内容" && UnsavedProbe.labels().filter { $0 == "旧截图" }.count == 2)
+        try await UnsavedProbe.press("取消")
+        #expect(await quit.value == .cancelled)
+        #expect(!editor.isClosed && !other.isClosed && editor.canvas.document.marks.count == 1 && other.canvas.document.marks.count == 1)
+        other.close()
+
+        quit = Task { await app.prepareToQuit() }                          // 只剩一项就单独问
+        try await click("保存…", in: "保存「旧截图」？")
+        #expect(await quit.value == nil && editor.isClosed)
         try check(Data(contentsOf: target), "退出时保存")
         try await finish()
     }

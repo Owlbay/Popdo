@@ -15,9 +15,8 @@ struct ShortcutsPage: View {
         Group {
             if isShowingFixed { FixedKeysPage(groups: model.fixed) { isShowingFixed = false } } else { main }
         }
-        .onAppear { model.start() }
-        .onDisappear { model.stop() }
         .sheet(item: $model.batch) { ShortcutBatchView(model: model, batch: $0) }
+        .onDisappear { model.batch = nil }   // 换页时模型不停；留着的话，回到这一页面板会自己弹出来
     }
 
     private var main: some View {
@@ -31,23 +30,17 @@ struct ShortcutsPage: View {
                 }
             }
             .onChange(of: model.selection) { if let id = model.selection { proxy.scrollTo(id) } }
-            .onAppear {
-                guard let id = model.selection else { return }
-                // 从功能详情过来时定位到那个组件；列表要先排好才滚得动。
-                Task { proxy.scrollTo(id, anchor: .center); isListFocused = true }
-            }
         }
+        // 离开这一页时录入由它取消。
         .background { KeyCapture(recorder: model.recorder) }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Text("快捷键").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+        PageHeader("快捷键") {
             ShortcutSearchField(text: $model.query, focusRequests: searchRequests) {
                 isListFocused = true
                 // 只在从查找框过来时补选第一行。不能跟着列表的焦点补：鼠标按下也会让列表得到焦点，滚回顶部后松手就点空了。
-                if model.selection == nil { model.moveSelection(0) }
+                if model.target == nil { model.moveSelection(0) }
             }.frame(width: 190, height: 28)
             Menu {
                 Group {
@@ -63,7 +56,6 @@ struct ShortcutsPage: View {
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()   // `.borderless` 会丢掉 28×28 的外框
                 .help("更多").accessibilityLabel("更多")
         }
-        .padding(.horizontal, 24).frame(height: 60)
         .background { Button("查找") { searchRequests += 1 }.keyboardShortcut("f").hidden() }
     }
 
@@ -71,9 +63,8 @@ struct ShortcutsPage: View {
         VStack(alignment: .leading, spacing: cardGroupSpacing) {
             if model.isRecovering { WarningBar("恢复模式，功能都没有运行") {} }
             if model.isDamaged {
-                WarningBar("快捷键设置读不出来") { Button("去处理") { model.openPlugins(nil) } }.help("现在从空白开始，原来的设置还留着。")
+                WarningBar("快捷键设置读不出来") { Button("去处理") { model.resetDamaged() } }.help("现在从空白开始，原来的设置还留着。")
             }
-            if !model.suggestions.isEmpty && model.query.isEmpty { suggestions }
             ForEach(model.visibleGroups) { group in
                 CardGroup(group.title) { ForEach(group.rows) { ShortcutRowView(model: model, row: $0, isListFocused: $isListFocused).id($0.id) } }
             }
@@ -97,20 +88,9 @@ struct ShortcutsPage: View {
         .onKeyPress(keys: ["\u{7F}", .delete, .deleteForward]) { _ in act(model.clear) }
     }
     private func act(_ body: (ActionID) -> Void) -> KeyPress.Result {
-        guard let id = model.selection else { return .ignored }
+        guard let id = model.target else { return .ignored }
         body(id)
         return .handled
-    }
-
-    private var suggestions: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "keyboard").foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("有 \(model.suggestions.count) 个建议的快捷键还没启用")
-            Spacer(minLength: 8)
-            Button("一键采用…") { model.previewSuggestions() }
-        }
-        .font(.system(size: 13)).padding(.horizontal, 14).frame(minHeight: 38)
-        .help(model.suggestions.map { "\($0.title) \($0.suggestion!.combo.displayText)" }.joined(separator: "，"))
     }
 }
 
@@ -123,7 +103,7 @@ private struct ShortcutRowView: View {
         SettingsRow(.shortcut, row.title, symbol: row.symbol) {
             if case .paused(let reason?, let component) = row.status, model.recording != row.id {
                 Text(reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-                if let component { Button { model.openPlugins(component) } label: { Text("去开启").font(.system(size: 12)) }.accessibilityLabel("\(reason)，去开启") }
+                if let component { Button { model.openFeature(component) } label: { Text("去开启").font(.system(size: 12)) }.accessibilityLabel("\(reason)，去开启") }
             }
             ShortcutKeyField(model: model, row: row)
         }
@@ -223,7 +203,7 @@ struct ShortcutBatchView: View {
                     Button("关闭") { model.batch = nil }.keyboardShortcut(.defaultAction)
                 } else {
                     Button("取消", role: .cancel) { model.batch = nil }.keyboardShortcut(.cancelAction)
-                    Button("\(batch.verb) \(batch.count) 项") { model.confirmBatch() }.keyboardShortcut(.defaultAction).disabled(batch.count == 0)
+                    Button("恢复 \(batch.count) 项") { model.confirmBatch() }.keyboardShortcut(.defaultAction).disabled(batch.count == 0)
                 }
             }.controlSize(.large)
         }

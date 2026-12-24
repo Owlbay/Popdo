@@ -13,7 +13,7 @@ struct ShortcutSearchField: NSViewRepresentable {
         let field = NSSearchField()
         field.placeholderString = "动作或按键"
         field.controlSize = .large
-        field.setAccessibilityLabel("查找快捷键")
+        field.setAccessibilityLabel("查找快捷键"); field.cell?.setAccessibilityLabel("查找快捷键")   // 旁白读的是 cell
         field.delegate = context.coordinator
         return field
     }

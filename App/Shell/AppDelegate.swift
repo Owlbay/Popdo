@@ -6,7 +6,7 @@ import Contracts
     private var composition: Composition?
     private var statusMenu: StatusMenu?
     private var searchPanel: SearchPanel?
-    private var settings: SettingsWindow?
+    private var settings: TapSettingsWindow?
     private var isQuitting = false
 
     /// 应用测试跑在本进程里，此时不启动外壳，测试自己装配所需对象。
@@ -14,31 +14,24 @@ import Contracts
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !isTesting else { return }
-        // 先于一切装配：第二份不创建任何监听，也不碰偏好。
+        // 先于一切装配：第二份不创建任何监听，也不碰设置。
         guard let lock = InstanceLock(at: InstanceLock.defaultURL) else { InstanceLock.activateOther(); exit(0) }
         self.lock = consume lock
         NSApp.mainMenu = MainMenu.make()
-        // 只看启动这一刻：按住 Shift 即恢复启动，全部插件不运行，但仍可在插件中心关掉有问题的那个（PLG-05）。
+        // 只看启动这一刻：按住 Shift 即恢复启动，全部功能不运行，但仍可在「功能」总页关掉有问题的那个（PLG-05）。
         let isRecovering = NSEvent.modifierFlags.contains(.shift)
         let composition = Composition(shell: self, recovering: isRecovering), center = composition.center
         self.composition = composition
-        statusMenu = StatusMenu(center: center, shortcut: composition.shortcut, runtime: composition.runtime, vault: composition.vault,
-                                restart: { [weak self] in self?.restart() })
+        statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
         searchPanel = SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: composition.shortcut)])
-        settings = SettingsWindow(pages: composition.settingsPages(restart: { [weak self] in self?.restart() }, open: { [weak self] in self?.settings?.present($0) }) {
-            [weak self] in self?.settings?.window?.close()
-        })
-        composition.attachDialogs { [weak self] in self?.settings?.window }
-
-        if isRecovering { settings?.present("plugins") } else if !UserDefaults.standard.bool(forKey: "host.welcomed") {
-            UserDefaults.standard.set(true, forKey: "host.welcomed")
-            settings?.present("welcome")
-        }
+        let settings = composition.makeSettings { [weak self] in self?.restart() }
+        self.settings = settings
+        composition.openAtLaunch(settings)
     }
     /// 已在运行时再次从访达、启动台打开。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openSettings(); return false }
 
-    /// 退出走与停用相同的询问、保存、收尾。
+    /// 退出走与关闭功能相同的询问、保存、收尾。
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let composition else { return .terminateNow }
         // 询问期间再按一次退出：不另开一轮，否则第二轮的答复会把第一轮也一起取消。
@@ -78,7 +71,8 @@ import Contracts
     // MARK: Shell
     func openSearch() { searchPanel?.present() }
     func openSettings() { settings?.present() }
-    func openPlugins() { settings?.present("plugins") }
+    func openPlugins() { settings?.present("features") }
+    func openWelcome() { composition?.firstRun.present() }
     /// 必须离开当前主线程任务再退出：`.terminateLater` 会在 terminate 里嵌套运行循环，
     /// 若仍处在 MainActor 任务中，主队列不再前进，收尾永远跑不完（实测卡死）。
     func quit() { RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } } }

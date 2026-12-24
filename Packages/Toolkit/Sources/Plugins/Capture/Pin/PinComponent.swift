@@ -407,9 +407,9 @@ public final class PinComponent: Component {
         switch error {
         case .failed(_, let text), .needsSetup(let text): text
         case .disabled, .missing, .notAccepted: "这个功能现在不可用"
-        case .busy: "正在忙，请稍后再试"
+        case .busy: "正在忙，稍后再试"
         case .needsPermission: "还没有得到系统授权"
-        case .cancelled, .stale: "没有完成，请重试"
+        case .cancelled, .stale: "没有完成，再试一次"
         }
     }
 

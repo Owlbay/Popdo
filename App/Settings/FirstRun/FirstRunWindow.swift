@@ -5,8 +5,8 @@ import SwiftUI
 
 /// 首次打开窗口的两种结果。「已欢迎」与绑定都由调用方拿到结果后处理。
 enum FirstRunOutcome: Equatable {
-    /// 点了「开始」，附上打开的那几项；调用方一次绑定。关着的行不在其中，它之前绑过的键不会因此解除。
-    case started([ActionID: HotkeyBinding])
+    /// 点了「开始」，附上要改的那几项，调用方一次应用；值为 nil 是原来绑着、在窗里关掉或清掉的，要解除。
+    case started([ActionID: HotkeyBinding?])
     /// 直接关窗，等于跳过。
     case closed
 }
@@ -51,9 +51,11 @@ enum FirstRunOutcome: Equatable {
     }
     func start() {
         guard let chosen = model?.chosen, let window else { return }
+        let hold = focus.hold()   // 有键没设成时调用方接着要提示，中间不来回切换应用
         dismiss()
         window.close()
         finish(.started(chosen))
+        hold.end()
     }
     /// 收掉录入与内容。内容留在关掉的窗口里的话，按键监听不会撤。
     private func dismiss() {

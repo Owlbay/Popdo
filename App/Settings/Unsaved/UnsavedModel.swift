@@ -9,7 +9,7 @@ enum UnsavedOccasion: Equatable {
     case closing(String)
     case quitting
 
-    func title(remaining: Int) -> String { "\(self == .quitting ? "退出" : action)前，处理 \(remaining) 项未保存内容" }
+    func title(remaining: Int) -> String { remaining == 0 ? "可以\(action)了" : "\(self == .quitting ? "退出" : action)前，处理 \(remaining) 项未保存内容" }
     /// 主按钮的字。
     var action: String { switch self { case .closing(let name): "关闭\(name)"; case .quitting: "退出" } }
 }
@@ -27,7 +27,7 @@ enum UnsavedOccasion: Equatable {
         fileprivate(set) var location: String?
         var id: ContentVersion { item.id }
         var isSettled: Bool { isSaved || isDiscarded || isGone }
-        var detail: String? { isSaved ? location : isGone ? nil : isDiscarded ? "已标记放弃" : failure ?? item.detail }
+        var detail: String? { isSaved ? location : isGone ? "已处理" : isDiscarded ? "已标记放弃" : failure ?? item.detail }
     }
     let occasion: UnsavedOccasion
     private(set) var rows: [Row]

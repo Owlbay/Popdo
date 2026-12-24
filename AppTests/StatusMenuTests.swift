@@ -121,6 +121,18 @@ import Testing
         #expect(try !isAlerting(menu))
     }
 
+    @Test(arguments: ["host.switches", "host.hotkeys"] as [ComponentID]) func 重置损坏的设置后图标立刻回到待命(id: ComponentID) async throws {
+        defaults.set(Data("坏的".utf8), forKey: "preferences.\(id)")
+        let app = launch(), menu = app.makeStatusMenu(); defer { menu.remove() }
+        #expect(try isAlerting(menu))
+        let item = try #require(app.pluginCenter.hostItems.first { $0.id == id })
+        for (button, expected) in [("取消", true), ("重置", false)] {
+            let reset = Task { await app.pluginCenter.resetHostPreference(item) }
+            try await click(button, in: "重置\(item.title)？"); await reset.value
+            #expect(try isAlerting(menu) == expected)
+        }
+    }
+
     /// 保存一次后坏数据转成备份，`damaged` 就空了，此后只靠备份知道还没处理。
     @Test(arguments: ["host.switches", "host.hotkeys"] as [ComponentID]) func 读不出来之后又保存过_仍要处理_重启后也是(id: ComponentID) throws {
         defaults.set(Data("坏的".utf8), forKey: "preferences.\(id)")

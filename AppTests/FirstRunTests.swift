@@ -8,10 +8,11 @@ import Testing
 /// 内存里的系统注册表。
 @MainActor private final class Keys: HotkeyRegistrar {
     private var handlers: [KeyCombo: @MainActor (Bool) -> Void] = [:]
-    var reserved: Set<KeyCombo> = []
+    /// `occupied` 当作别的应用独占着，注册时才知道。
+    var reserved: Set<KeyCombo> = [], occupied: Set<KeyCombo> = []
     var combos: Set<KeyCombo> { Set(handlers.keys) }
     func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) {
-        if handlers[combo] != nil { throw .occupied }
+        if occupied.contains(combo) || handlers[combo] != nil { throw .occupied }
         handlers[combo] = handler
     }
     func unregister(_ combo: KeyCombo) { handlers[combo] = nil }
@@ -168,6 +169,69 @@ import Testing
         #expect(!app.hotkeys.isRecording && keys.combos == [j] && model.recorder.recording == nil)
     }
 
+    // MARK: 接入
+
+    private var isWelcomed: Bool { defaults.bool(forKey: "host.welcomed") }
+
+    @Test(arguments: [false, true]) func 已欢迎只在关窗或开始后写入(starts: Bool) throws {
+        let (app, _) = launch(), settings = app.makeSettings(autosaveName: "")
+        app.openAtLaunch(settings)
+        let window = try #require(app.firstRun.window)
+        #expect(window.isVisible && settings.window == nil && !isWelcomed)
+        if starts { app.firstRun.start() } else { window.close() }
+        #expect(isWelcomed && keys.combos == (starts ? [j, s] : []) && (saved != nil) == starts)
+        #expect(desk.given == [desk.a] && !desk.focus.isListening)
+        // 下次启动什么都不开。
+        let (next, _) = launch(), quiet = next.makeSettings(autosaveName: "")
+        next.openAtLaunch(quiet)
+        #expect(next.firstRun.window == nil && quiet.window == nil)
+    }
+
+    @Test func 搜索首次设置能再次打开_关窗仍不注册键() async throws {
+        let (app, _) = launch()
+        shell.onCall = { [shell, weak app] in if shell.calls.last == "welcome" { app?.firstRun.present() } }
+        for query in ["首次设置", "scsz", "开始使用"] {
+            var items: [SearchItem] = []
+            _ = CommandSource(center: app.center, shortcut: { _ in nil }).search(query) { if case .finished(let found) = $0 { items = found } }
+            #expect(items.first?.title == "首次设置…", "\(query)：\(items.map(\.title))")
+            try #require(items.first?.actions.first).run()
+            #expect(await eventually { app.firstRun.window?.isVisible == true })
+            try #require(app.firstRun.window).close()
+            #expect(keys.combos.isEmpty && app.hotkeys.bindings.isEmpty && isWelcomed)
+        }
+    }
+
+    @Test func 重开后关掉或清掉已绑的行_点开始才解除_直接关窗不变() throws {
+        let (app, _) = launch(), first = app.firstRun
+        first.present(); first.start(); #expect(keys.combos == [j, s])
+        let shot = ActionID("capture.shot.region")
+
+        first.present(); try #require(first.model).set(shot, on: false)
+        try #require(first.window).close()
+        #expect(keys.combos == [j, s])
+        first.present(); try #require(first.model).set(shot, on: false)
+        first.start()
+        #expect(keys.combos == [j] && app.hotkeys.bindings == ["host.search": HotkeyBinding(j)])
+
+        first.present()
+        let model = try #require(first.model)
+        model.set(shot, on: false)
+        model.recorder.begin("host.search", ""); model.recorder.press(KeyCombo(51))
+        #expect(model.chosen == ["host.search": nil])                       // 没绑过、又关着的不列
+        first.start()
+        #expect(keys.combos.isEmpty && app.hotkeys.bindings.isEmpty)
+    }
+
+    @Test func 有一项没设成_说明是哪一项_其余照常() async throws {
+        keys.occupied = [s]
+        let (app, _) = launch()
+        app.firstRun.present(); app.firstRun.start()
+        #expect(keys.combos == [j] && app.hotkeys.bindings == ["host.search": HotkeyBinding(j)] && isWelcomed)
+        #expect(await eventually { !sheets("快捷键没有设成").isEmpty } && desk.given.isEmpty)   // 提示出来之前不交还焦点
+        try await click("关闭", in: "「区域截图」 ⌃⌘S：组合键不可用。")
+        #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
+    }
+
     // MARK: 占用
 
     @Test func 键被占用_改一个就好() throws {
@@ -252,6 +316,6 @@ import Testing
         press(36, "\r", in: window)
         #expect(await eventually { !self.outcomes.isEmpty })
         guard case .started(let chosen) = outcomes.first else { Issue.record("没有开始"); return }
-        #expect(chosen["host.search"]?.combo == free)
+        #expect(chosen["host.search"]??.combo == free)
     }
 }

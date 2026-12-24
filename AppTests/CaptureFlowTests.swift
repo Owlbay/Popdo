@@ -150,7 +150,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         #expect(stride(from: 0, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 0 }, "第 \(line) 行：还有原来的内容")
     }
-    /// 停用三个组件、放弃未保存的内容，账上归零。
+    /// 关掉三个组件、放弃未保存的内容，账上归零。
     private func finish() async throws {
         app.runtime.askUnsaved = { Dictionary(uniqueKeysWithValues: $0.map { ($0.item.id, .discard) }) }
         try await app.runtime.disable(["capture.shot", "capture.editor", "capture.pin"])
@@ -219,7 +219,9 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         #expect(states == [.live, .live, .live])
 
         let closing = Task { await app.pluginCenter.setPlugin("capture", on: false) }
-        try await click("取消", in: "有 2 项未保存")
+        try #require(await eventually { UnsavedProbe.window != nil })
+        #expect(UnsavedProbe.window?.title == "关闭截图前，处理 2 项未保存内容")
+        try await UnsavedProbe.press("取消")
         await closing.value
         #expect(ids.map(app.runtime.state) == states && ids.map { app.runtime.liveInstance(of: $0).map { ObjectIdentifier($0) } } == instances && menu == actions)
         #expect(!editor.isClosed && editor.window.isVisible && editor.canvas.document == document && editor.canvas.isDirty && editor.canvas.canUndo)

@@ -99,7 +99,7 @@ private struct SidebarRowView: View {
         .foregroundStyle(titleColor)
         .frame(height: isPage ? 30 : 28).padding(.vertical, 1)
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 7))
-        .listRowBackground(isSelected ? highlight : nil)
+        .listRowBackground(highlight.opacity(isSelected ? 1 : 0))   // 一直在：换页时才加上的会被系统的选中底盖住，浅色下看不见字
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
@@ -131,7 +131,7 @@ private struct FindField: NSViewRepresentable {
         field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
         field.placeholderAttributedString = NSAttributedString(string: "查找", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor])
-        field.setAccessibilityLabel("查找")
+        field.setAccessibilityLabel("查找"); field.cell?.setAccessibilityLabel("查找")   // 旁白读的是 cell
         field.setAccessibilitySubrole(.searchField)
         field.cell?.isScrollable = true
         field.delegate = context.coordinator

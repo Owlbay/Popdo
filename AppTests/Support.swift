@@ -11,6 +11,7 @@ import Testing
     func openSearch() { calls.append("search") }
     func openSettings() { calls.append("settings") }
     func openPlugins() { calls.append("plugins") }
+    func openWelcome() { calls.append("welcome") }
     func quit() { calls.append("quit") }
 }
 @MainActor final class NoPermissions: PermissionAccess {
