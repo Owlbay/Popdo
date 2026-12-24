@@ -57,6 +57,25 @@ private let plan = LivePlan(title: "录屏", frame: LiveFrameSpec(fps: 30))
         await #expect(throws: ActionError.cancelled) { _ = try await preparation.outcome() }
         #expect(panels(FramingPanel.self).isEmpty && app.liveOccupancy() == nil)
     }
+    /// 取景层盖着整块屏、与菜单同级，提示窗要排在它上面才点得着；点了「回到录屏」键盘回到取景层，不还给原来的应用。
+    @Test func 提示窗排在取景层上面_回去后键盘在取景层() async throws {
+        permissions.granted = [.screenCapture]
+        let app = try launch(permissions, in: folder), preparation = try await service(app).prepare(plan, for: Invocation(action: "record", source: .menu)), focus = FocusKeeper()
+        let alert = NSAlert()
+        alert.messageText = "自动测试提示窗，会立即消失"
+        alert.addButton(withTitle: "回到录屏")
+        let hold = focus.hold(), asking = Task { _ = await Prompt.show(alert, focus: focus); preparation.reveal(); hold.end() }
+        #expect(await eventually { !sheets(alert.messageText).isEmpty })
+        let cover = try #require(panels(FramingPanel.self).first)
+        #expect(try #require(sheets(alert.messageText).first).level > cover.level)
+        try await click("回到录屏", in: alert.messageText)
+        await asking.value
+        try await Task.sleep(for: .milliseconds(500))
+        let key = try #require(panels(FramingPanel.self).first { $0.isKeyWindow })
+        press(53, "\u{1b}", in: key)
+        await #expect(throws: ActionError.cancelled) { _ = try await preparation.outcome() }
+        #expect(await eventually { !focus.isListening } && panels(FramingPanel.self).isEmpty)
+    }
     @Test func 黄框不接鼠标_控制条跟着目标_确认条临时替下它() async throws {
         let screen = try #require(LiveEnvironment.system.screens().first), surface = ScreenSurface(), view = FloatingBarButton("停止") {}
         func place(_ x: CGFloat) -> LivePlace { LivePlace(screen: screen, rect: CGRect(x: x, y: 200, width: 600, height: 400)) }

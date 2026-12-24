@@ -42,6 +42,7 @@ import WorkBudget
 /// 实时采集替身：准备好就开始，画面由测试送。
 @MainActor private final class Reel: LiveCaptureService, LivePreparation, LiveSession {
     var countdown = LiveCountdown.off
+    let canReveal = false
     private(set) var plan: LivePlan?, state = LiveState.ready, view: NSView?
     let target = Paper.target, geometry = LiveGeometry(width: Paper.width, height: Paper.viewport, scale: 1, fps: 12), audio = LiveAudio(), clock = SessionClock(), changes = ChangeSignal()
     private var sink: (any LiveSink)?, ending: LiveEnding?, waiters: [CheckedContinuation<LiveEnding, Never>] = [], time = 0.0

@@ -17,10 +17,16 @@ import LiveCapture
     public var nextStartError: ActionError?
     /// 之后的会话 `start` 时送的首帧；不设就是一块纯色。
     public var firstFrame: CVPixelBuffer?
+    /// 之后的会话 `start` 停在首帧之前，等 `arrive()`；停下会话也会放开它。
+    public var holdsStart = false
     public var countdown = LiveCountdown.three
     public private(set) var plans: [LivePlan] = []
     /// 还停在准备条上。
     public var isPreparing: Bool { preparation != nil }
+    /// 准备条正让开给授权或询问的窗。
+    public var isAside = false
+    /// 准备条被带回来几次。
+    public private(set) var reveals = 0
     /// 最近一个会话；结束后仍留着供查看。
     public private(set) var session: FakeLiveSession?
     /// 占着席位的一方，接到 `Composition.liveOccupancy` 的位置上。
@@ -47,7 +53,7 @@ import LiveCapture
         self.preparation = nil
         switch answer {
         case .start(let target, let audio):
-            let session = FakeLiveSession(target: target, audio: audio, frame: preparation.plan.frame, firstFrame: firstFrame, startError: nextStartError, owner: preparation.owner) { [weak self] in self?.occupancy = nil }
+            let session = FakeLiveSession(target: target, audio: audio, frame: preparation.plan.frame, firstFrame: firstFrame, startError: nextStartError, isHeld: holdsStart, owner: preparation.owner) { [weak self] in self?.occupancy = nil }
             nextStartError = nil
             self.session = session
             preparation.resolve(.success(.started(session)))
@@ -77,6 +83,8 @@ import LiveCapture
             revoked = nil
             waiter?.resume(); waiter = nil
         }
+        var canReveal: Bool { fake.map { $0.preparation === self && !$0.isAside } ?? false }
+        func reveal() { if canReveal { fake?.reveals += 1 } }
         private func abandon() { if fake?.preparation === self { fake?.cancel() } }
         func outcome() async throws(ActionError) -> LiveOutcome {
             await withTaskCancellationHandler {
@@ -110,10 +118,13 @@ import LiveCapture
     public private(set) var reveals = 0
     /// `stop()` 叫过几次；收尾只有一次。
     public private(set) var stops = 0
-    private let format: OSType, firstFrame: CVPixelBuffer?, startError: ActionError?, onEnd: () -> Void
+    /// `start` 停在首帧之前。
+    public var isStarting: Bool { starting != nil }
+    private let format: OSType, firstFrame: CVPixelBuffer?, startError: ActionError?, isHeld: Bool, onEnd: () -> Void
+    private var starting: CheckedContinuation<Void, Never>?
     private var sink: (any LiveSink)?, ending: LiveEnding?, waiters: [CheckedContinuation<LiveEnding, Never>] = [], revoked: Subscription?
-    fileprivate init(target: ScreenTarget, audio: LiveAudio, frame: LiveFrameSpec, firstFrame: CVPixelBuffer?, startError: ActionError?, owner: Owner, onEnd: @escaping () -> Void) {
-        self.target = target; self.audio = audio; self.firstFrame = firstFrame; self.startError = startError; self.onEnd = onEnd
+    fileprivate init(target: ScreenTarget, audio: LiveAudio, frame: LiveFrameSpec, firstFrame: CVPixelBuffer?, startError: ActionError?, isHeld: Bool, owner: Owner, onEnd: @escaping () -> Void) {
+        self.target = target; self.audio = audio; self.firstFrame = firstFrame; self.startError = startError; self.isHeld = isHeld; self.onEnd = onEnd
         format = frame.pixelFormat == .bgra ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         let (width, height, scale): (Int, Int, CGFloat) = switch target {
         case .display(let display): (display.pixelWidth, display.pixelHeight, display.scale)
@@ -128,9 +139,13 @@ import LiveCapture
         guard state == .ready, self.sink == nil else { throw .stale }
         if let startError { end(.failed("没有开始")); throw startError }
         self.sink = sink
+        if isHeld { await withCheckedContinuation { starting = $0 } }
+        guard ending == nil else { throw .stale }
         run()
         send(firstFrame, at: 0)
     }
+    /// 首帧到了。
+    public func arrive() { starting?.resume(); starting = nil }
     public func pause() async { if state == .running { halt(.byUser) } }
     public func resume() async throws(ActionError) {
         guard case .paused(let why) = state else { if state == .running { return }; throw .stale }
@@ -179,6 +194,7 @@ import LiveCapture
         onEnd()
         state = .ended(reason)
         waiters.forEach { $0.resume(returning: ending) }; waiters = []
+        arrive()
     }
     /// 一块纯色的缓冲。
     public nonisolated static func pixels(width: Int, height: Int, format: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) -> CVPixelBuffer {

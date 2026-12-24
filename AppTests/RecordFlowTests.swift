@@ -36,13 +36,13 @@ private final class ScriptedEngine: LiveEngine {
 }
 /// 取景层、黄框与控制条只记在这里，不上屏。
 @MainActor private final class UnseenSurface: LiveSurface {
-    private(set) var framing: Framing?, bar: NSView?, style = LiveFrameStyle.hidden, isClosed = false
+    private(set) var framing: Framing?, bar: NSView?, style = LiveFrameStyle.hidden, isClosed = false, isAside = false, reveals = 0
     func open(_ framing: Framing) { self.framing = framing }
-    func setAside(_ isAside: Bool) {}
+    func setAside(_ isAside: Bool) { self.isAside = isAside }
     func closeFraming() { framing = nil }
     func outline(_ style: LiveFrameStyle, at place: LivePlace, isWindow: Bool) { self.style = style }
     func attach(_ view: NSView, at anchor: LiveAnchor) { bar = view }
-    func reveal() {}
+    func reveal() { reveals += 1 }
     func confirm(_ size: String) async -> Bool { true }
     func close() { framing = nil; bar = nil; isClosed = true }
 }
@@ -69,12 +69,14 @@ private final class ScriptedEngine: LiveEngine {
     private(set) var surfaces: [UnseenSurface] = [], asked: [String] = [], counts: [Int] = []
     /// 询问窗的标题到要按的按钮；没给的按 Esc。
     var answers: [String: String] = [:]
+    /// 给了就让倒计时停在这里。
+    var holdsCount: (() async -> Void)?
     static let display = ScreenTarget.Display(id: 1, uuid: "TEST", pixelWidth: 400, pixelHeight: 300, scale: 2)
     static let region = ScreenTarget.region(CGRect(x: 20, y: 20, width: 160, height: 120), on: display)
     private let shell = RecordingShell(), front = FakeDesk()
 
     init(_ folder: URL) throws {
-        let saved = folder.appending(path: "存到这里"), permissions = NoPermissions(), registrations = Composition.registrations(only: "record")
+        let saved = folder.appending(path: "存到这里"), permissions = NoPermissions(), registrations = Composition.registrations(only: "record", "capture")
         try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
         permissions.granted = [.screenCapture]
         front.windows = { [] }; front.isActive = false
@@ -95,6 +97,7 @@ private final class ScriptedEngine: LiveEngine {
             if case .region(let rect, _) = target { LivePlace(screen: screen, rect: rect) } else { LivePlace(screen: screen, rect: screen.limit) }
         }, pointer: { .zero }, defaultMicrophone: { nil }, sleep: { [unowned self] in
             if $0 == .seconds(1), case .counting(let left, _) = surfaces.last?.framing?.stage { counts.append(left) }
+            if $0 == .seconds(1), let holdsCount { await holdsCount(); return }
             try? await Task.sleep(for: $0 == .seconds(1) ? .milliseconds(5) : $0)
         }, check: .milliseconds(250), announce: { _ in })
         let center = LiveCaptureCenter(engine: engine, environment: environment, surface: { [unowned self] in let new = UnseenSurface(); surfaces.append(new); return new }, events: app.systemEvents, permissions: permissions,
@@ -190,6 +193,55 @@ extension Launch { fileprivate func file(_ suffix: String) -> URL? { saved.first
         #expect(CGImageSourceGetType(image) as String? == "com.compuserve.gif" && CGImageSourceGetCount(image) > 5)
         result.requestClose()
         #expect(await soon { launch.gif?.results.isEmpty == true } && launch.asked.isEmpty && launch.app.ledger.entries().isEmpty)
+    }
+    /// 从快捷键停下、一帧都没写成、「重新录」：第二遍的图标、菜单、快捷键都要对。
+    @Test(arguments: [RecordVideo.start, RecordGIF.start]) func 没录到再重新录_图标菜单快捷键都跟着(action: ActionID) async throws {
+        let launch = try open(), center = launch.app.center, name = action == RecordVideo.start ? "录屏" : "录动图"
+        let content = MenuContent(center: center, shortcut: { _ in nil }, runtime: launch.app.runtime), menu = NSMenu()
+        func press(_ action: ActionID) async throws { _ = try await center.start(Invocation(action: action, source: .hotkey)).value.get() }
+        func rows() -> [String] { content.menuNeedsUpdate(menu); return Array(menu.items.map(\.title).prefix(3)) }
+        func mark() -> StatusIcon.Mark { StatusIcon(sessions: center.sessions, needsAttention: false).mark }
+        let work = try #require(launch.app.capabilities.service(.workload, for: launch.app.ledger.host)), other = try work.begin("占满额度", .foreground)
+        let full = try #require(try other.offer(.videoFrames, bytes: WorkLane.videoFrames.maxBytes))
+        launch.answers["没有录到画面"] = "重新录"
+        let task = try await launch.record(action)
+        #expect(await soon { mark() == .recording })
+        try await press("record.stop")
+        #expect(await soon { launch.surfaces.count == 2 && launch.framing != nil } && launch.asked == ["没有录到画面"])
+        #expect(mark() == .idle && rows() == ["\(name) 正在收尾", "取消\(name)", "-"].map { $0 == "-" ? "" : $0 })
+        full.release(); other.finish()
+
+        launch.framing?.send(.start)
+        #expect(await soon { launch.bar?.content.phase == .recording && mark() == .recording })
+        #expect(rows() == ["\(name) 00:00", "暂停\(name)", "停止\(name)"])
+        await launch.feed(1)
+        try await press("record.pause")
+        #expect(await soon { mark() == .paused } && rows().dropFirst() == ["继续\(name)", "停止\(name)"])
+        try await press("record.pause")
+        #expect(await soon { mark() == .recording && launch.bar?.content.phase == .recording })
+        await launch.feed(1)
+        try await press("record.stop"); _ = try? await center.start(Invocation(action: "record.stop", source: .hotkey)).value   // 连按两下
+        #expect(await task.value.isSuccess && center.sessions.isEmpty && mark() == .idle)
+        #expect((launch.video?.results.count ?? 0) + (launch.gif?.results.count ?? 0) == 1 && launch.asked.count == 1)
+    }
+    /// 真的截图键、真的席位：提示里的按钮把准备条带回来。
+    @Test func 准备条与倒计时中按截图键_提示的按钮回到准备条() async throws {
+        let launch = try open(["record.video", "record.gif", "capture.shot"]), center = launch.app.center, (counting, go) = AsyncStream<Void>.makeStream()
+        func shoot() async throws { _ = try await center.start(Invocation(action: "capture.shot.region", source: .hotkey)).value.get() }
+        launch.answers["正在准备录屏"] = "回到录屏"
+        launch.holdsCount = { for await _ in counting { return } }
+        let task = try launch.start(RecordVideo.start)
+        #expect(await soon { launch.framing != nil })
+        let surface = try #require(launch.surfaces.last)
+        await #expect(throws: ActionError.self) { try await shoot() }
+        #expect(await soon { surface.reveals == 1 } && launch.asked == ["正在准备录屏"])
+        launch.framing?.send(.start)
+        #expect(await soon { launch.framing?.stage == .counting(left: 3, of: 3) })
+        await #expect(throws: ActionError.self) { try await shoot() }
+        #expect(await soon { surface.reveals == 2 } && launch.framing?.stage == .counting(left: 3, of: 3) && launch.surfaces.count == 1)
+        launch.framing?.send(.cancel)
+        #expect(await !task.value.isSuccess && launch.asked == ["正在准备录屏", "正在准备录屏"] && launch.app.liveOccupancy() == nil)
+        go.finish()
     }
     @Test func 视频转成动图_两份各存各的() async throws {
         let launch = try open(), task = try await launch.record(RecordVideo.start)

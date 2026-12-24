@@ -30,13 +30,15 @@ public struct Session: Sendable, Identifiable {
     /// nil 表示还没报告过；对持续动作即「还在预览或请求权限」。
     public package(set) var status: SessionStatus?
     /// 开始后已收到「结束」，正在保存、导出。此时暂停、继续、再次结束都不再送达，只能等它完成或取消。
+    /// 组件报来停住的时钟、没说暂停，也算收尾。只有一条出路：之后报来新起的计时（没录到、重新录），暂停、继续、结束重新有效。
     public package(set) var isFinishing = false
     package init(id: InvocationID, action: ActionDescriptor, component: ComponentID) {
         self.id = id; self.action = action; self.component = component
     }
     /// 在收尾，不再采集。没带 `isFinishing` 的看时钟：没说暂停却停着，就是收尾。
-    /// 时钟又走起来就不算了，所以「没录到，重新录」这种同一次调用里再来一遍的，不该报只进不出的 `isFinishing`。
     public var isWindingUp: Bool { isFinishing || status.map { $0.clock != nil && $0.clock?.runningSince == nil && !$0.paused } == true }
+    /// 已经开始，不在收尾。
+    public var isUnderway: Bool { status != nil && !isWindingUp }
 }
 
 /// 宿主可代发的会话控制。取消不在此列：取消统一走 Task 取消，对任何会话始终可用。
@@ -55,7 +57,7 @@ public struct SessionStatus: Sendable, Equatable {
     public var paused: Bool
     /// 带计时的会话（录制、听写）在开始、暂停、继续、收尾时各报一次。
     public var clock: SessionClock?
-    /// 组件自己进入了收尾（从浮条停、到了上限、锁屏）：之后不再收「结束」「暂停」，只能取消。报过一次就一直算，后面的报告不用再带。
+    /// 组件自己进入了收尾（从浮条停、到了上限、锁屏）：之后不再收「结束」「暂停」，只能取消。报过一次就一直算，后面的报告不用再带；同一次调用里重新来一遍的，报新起的计时就不算了。
     public var isFinishing: Bool
     public init(_ text: String, fraction: Double? = nil, paused: Bool = false, clock: SessionClock? = nil, isFinishing: Bool = false) {
         self.text = text; self.fraction = fraction; self.paused = paused; self.clock = clock; self.isFinishing = isFinishing

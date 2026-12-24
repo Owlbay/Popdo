@@ -46,11 +46,10 @@ import Contracts
         }
     }
 
-    /// 占着席位、又回得去的那个会话。它可能刚好结束了；也可能还停在准备条上（含没录到、正要重新录），
-    /// 那时没有在录，组件也还回不去。都照旧只说一句。
+    /// 占着席位、又回得去的那个会话。它可能刚好结束了，准备条也可能正让开给授权询问，那时照旧只说一句。
     private static func occupant(_ error: ActionError, in center: (any CommandCenter)?) -> Session? {
         guard case .busy(let component?, let id?) = error else { return nil }
-        return center?.sessions.first { $0.id == id && $0.component == component && $0.action.controls.contains(.reveal) && $0.status != nil && !$0.isWindingUp }
+        return center?.sessions.first { $0.id == id && $0.component == component && center?.canReveal(id) == true }
     }
     /// 「停止后才能截图」里的后半句：几种截图合说成一个词，其余用动作的名字。
     private static func verb(for action: ActionID, in catalog: Catalog) -> String? {
@@ -63,7 +62,9 @@ import Contracts
     static func make(_ action: ActionID, _ error: ActionError, catalog: Catalog, openPlugins: @escaping @MainActor () -> Void,
                      openComponent: (@MainActor (ComponentID) -> Void)? = nil, center: (any CommandCenter)? = nil) -> (alert: NSAlert, enable: (@MainActor () -> Void)?) {
         if let center, let session = occupant(error, in: center) {
-            let name = session.action.title, alert = PluginCenterDialogs.warning("正在\(name)", verb(for: action, in: catalog).map { "停止后才能\($0)" } ?? "")
+            // 停在准备条上的（含没录到、正要重新录）还没有在录，没有什么可「停止」。
+            let name = session.action.title, (now, end) = session.isUnderway ? ("正在\(name)", "停止") : ("正在准备\(name)", "结束")
+            let alert = PluginCenterDialogs.warning(now, verb(for: action, in: catalog).map { "\(end)后才能\($0)" } ?? "")
             alert.icon = NSApp.applicationIconImage   // 不是出错
             alert.addButton(withTitle: "回到\(name)").tag = enable.rawValue
             alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"

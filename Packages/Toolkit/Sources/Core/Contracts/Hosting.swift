@@ -33,6 +33,8 @@ extension ComponentHost {
     func start(_ call: Invocation) throws(ActionError) -> Task<Result<Content, ActionError>, Never>
     /// 编号不匹配、会话已结束或动作不支持该控制时什么也不做。
     func control(_ control: SessionControl, session: InvocationID)
+    /// 此刻发 `.reveal` 有没有界面可回。已经开始、不在收尾的只看声明了没有；其余问组件。
+    func canReveal(_ session: InvocationID) -> Bool
     func cancel(_ session: InvocationID)
     /// 各组件正在保持的状态，按目录次序。只问已存在的实例，不创建。
     var holdings: [Holding] { get }
@@ -48,6 +50,7 @@ extension ComponentHost {
     func searchEnded(_ session: UUID)
 }
 extension CommandCenter {
+    public func canReveal(_ session: InvocationID) -> Bool { false }
     public var holdings: [Holding] { [] }
     public var activities: [(component: ComponentID, activity: Activity)] { [] }
     public var searchSources: [(component: ComponentID, source: SearchSourceDescriptor)] { [] }

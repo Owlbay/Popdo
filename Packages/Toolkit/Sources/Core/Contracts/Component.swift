@@ -17,6 +17,10 @@ import Foundation
     func availability(of action: ActionID, from entry: EntryID) -> ActionError?
     /// 同步送达，保证暂停、继续、结束的先后；耗时收尾留在 perform 里做。
     func control(_ control: SessionControl, session: InvocationID)
+    /// 还没开始、或正在收尾的会话，此刻收到 `.reveal` 能不能把界面带回来，如停在准备条上。须立即返回、无副作用。
+    func canReveal(_ session: InvocationID) -> Bool
+    /// 路由记着在收尾的会话，其实已经从头再来、还没报出新的计时，此刻的「结束」仍要送达。真在收尾时须为假，否则会重复收尾。须立即返回、无副作用。
+    func canFinish(_ session: InvocationID) -> Bool
     /// 停用、退出前由宿主汇总数量，一次问用户。
     var unsaved: [UnsavedItem] { get }
     /// 正在保持、要让用户知道的状态，如「隐藏着 3 张贴图」。须立即返回、无副作用；没有就不报，不报数量为 0 的。
@@ -35,6 +39,8 @@ extension Component {
     public func availability(of action: ActionID) -> ActionError? { nil }
     public func availability(of action: ActionID, from entry: EntryID) -> ActionError? { availability(of: action) }
     public func control(_ control: SessionControl, session: InvocationID) {}
+    public func canReveal(_ session: InvocationID) -> Bool { false }
+    public func canFinish(_ session: InvocationID) -> Bool { false }
     public var unsaved: [UnsavedItem] { [] }
     public var holdings: [Holding] { [] }
     public var activities: [Activity] { [] }

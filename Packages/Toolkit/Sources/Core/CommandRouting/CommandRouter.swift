@@ -26,6 +26,8 @@ import Foundation
     private var tasks: [InvocationID: Task<Result<Content, ActionError>, Never>] = [:]
     /// 正在等持续动作「真正开始」的发起方；首次报告时叫醒。
     private var onStart: [InvocationID: () -> Void] = [:]
+    /// 报来停住的时钟、没说暂停的会话，与报来的时刻：采集从那时起停了，此后走起来的时钟要比它晚才是重新录。
+    private var halted: [InvocationID: ContinuousClock.Instant] = [:]
     /// 用户刚拒绝过、还没随失败报出来的授权，以及可能报出它的会话。报出一次即用掉，别的会话因同一权限失败时照常提示。
     private var refused: [(permission: Permission, sessions: Set<InvocationID>)] = []
     /// 只留编号，不留结果：结果里可能有图像引用，留下就永远不会释放。
@@ -201,8 +203,20 @@ import Foundation
         if !action.followsSource { call.version = nil }
         call.report = { [weak self] status in
             guard let self, owner.isActive, let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+            // 收尾只进不出：漏带一次标记不能让「停止」又冒出来。唯一的出口是采集停过之后又新起了一段计时，也就是没录到、重新录。
+            var isFinishing = sessions[index].isFinishing || status.isFinishing
+            if let clock = status.clock {
+                if clock.runningSince == nil, !status.paused {
+                    halted[id] = halted[id] ?? .now
+                    isFinishing = true
+                } else if let halt = halted[id], !status.isFinishing {
+                    guard !status.paused, let since = clock.runningSince, since > halt else { return }   // 迟到的旧状态，整条不要
+                    halted[id] = nil
+                    isFinishing = false
+                }
+            }
             sessions[index].status = status
-            if status.isFinishing { sessions[index].isFinishing = true }   // 只进不出：漏带一次不能让「停止」又冒出来
+            sessions[index].isFinishing = isFinishing
             onStart.removeValue(forKey: id)?()
             changes.send()
         }
@@ -282,6 +296,7 @@ import Foundation
         sessions.removeAll { $0.id == id }
         tasks[id] = nil
         begun.remove(id)
+        halted[id] = nil
         for index in refused.indices { refused[index].sessions.remove(id) }
         refused.removeAll { $0.sessions.isEmpty }
         remember(id)
@@ -298,14 +313,19 @@ import Foundation
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         let session = sessions[index]
         guard session.action.controls.contains(control) || control == .reveal else { return }
-        // 菜单与按键可能各送一次「结束」，重复送达会重复导出。
-        if session.isFinishing, control != .reveal { return }
+        let live = host.liveInstance(of: session.component)
+        // 菜单与按键可能各送一次「结束」，重复送达会重复导出。重新录的那一遍起步了还没报计时，只有组件知道，那时停止照送。
+        if session.isFinishing, control != .reveal, control != .finish || live?.canFinish(id) != true { return }
         if control == .finish {
             guard begun.contains(id) else { return cancel(id) }   // 松手早于开始
             // 预览里的「结束」照常转交但不算数：组件可以不理会，之后真正的那次仍须送达。
             if session.status != nil { sessions[index].isFinishing = true; changes.send() }
         }
-        host.liveInstance(of: session.component)?.control(control, session: id)
+        live?.control(control, session: id)
+    }
+    public func canReveal(_ id: InvocationID) -> Bool {
+        guard let session = sessions.first(where: { $0.id == id }), session.action.controls.contains(.reveal) else { return false }
+        return session.isUnderway || host.liveInstance(of: session.component)?.canReveal(id) == true
     }
     public func cancel(_ id: InvocationID) { tasks[id]?.cancel() }
 

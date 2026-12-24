@@ -21,6 +21,34 @@ import ToolkitTestSupport
         _ = try await studio.prepare(Studio.plan("长截图"), as: other)
     }
 
+    @Test func 准备条与倒计时都能带回最前_让开给授权时与结束后不能() async throws {
+        let preparation = try await studio.prepare(Studio.plan(target: studio.region, countsDown: true)), surface = studio.surface, gate = Gate()
+        let waiting = studio.waiting(preparation)
+        preparation.reveal()
+        #expect(preparation.canReveal && surface.reveals == 1)
+        studio.permissions.onRequest = { _ in await gate.wait(); return true }
+        studio.framing.send(.defaultMicrophone)
+        #expect(await eventually { gate.arrivals == 1 } && surface.isAside)
+        preparation.reveal()
+        #expect(!preparation.canReveal && surface.reveals == 1)
+        gate.open()
+        #expect(await eventually { !surface.isAside } && preparation.canReveal)
+        studio.framing.send(.start)
+        #expect(await eventually { studio.ticks.count == 1 })
+        preparation.reveal()
+        #expect(surface.reveals == 2 && studio.framing.stage == .counting(left: 3, of: 3))   // 不打断倒计时
+        studio.framing.send(.skip)
+        guard case .started(let session) = try await waiting.value.get() else { Issue.record("没有开始"); return }
+        preparation.reveal()
+        #expect(!preparation.canReveal && surface.reveals == 2)
+        await session.stop()
+
+        let other = try await studio.prepare(Studio.plan())
+        studio.framing.send(.cancel)
+        #expect(!other.canReveal)
+        _ = await studio.waiting(other).value
+    }
+
     @Test func 目标不在_没有权限_都不留窗口() async throws {
         #expect(await thrown { _ = try await studio.prepare(Studio.plan(target: .window(.init(number: 99, processID: 1)))) } == .stale)
         studio.permissions.granted = []

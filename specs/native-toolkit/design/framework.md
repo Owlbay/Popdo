@@ -132,6 +132,10 @@ extension Identifier where Tag == EntryTag {
 - `handoff.actions(at:for:target:)` 仍然不含调用方自己的动作；`handoff.perform` 可以发起自己的动作（现状如此，这次只是入口放开）。吸附松手、布局面板、「重录」就是这样重新发起自己的动作。
 - 想出现在别人结果面板里的动作，在 `entries` 里写 `.resultPanel`；面板按内容类型取：`.image` 得到编辑、钉住、识字，`.lines`、`.text` 得到翻译、钉住、校对，`.video` 得到转成动图。对方没开就取不到，按钮自然不出现。
 - `surfaces` 只能写自己定义的入口。写了契约里已有的常量（`.intake`、`.service`、`.menu`、`.settings`、`.resume` 等，见 `EntryID.reserved`）不会生效：`Catalog` 登记时剔除那一项并记一条 `.reservedID` 冲突，组件照常登记。否则一份清单就能把外部入口变成「自己的界面」，绕开「外部入口不接受空输入与带副作用的动作」（CTL-08），或冒用宿主入口的身份。入口编号不要求带前缀（`Identifiers.swift` 写明不得从前缀推断归属）；两个组件写了同名的自有入口时各用各的，交接只认调用方自己清单里的那一个。
+- **可用性可以按入口分开答（F17）**：`Component.availability(of:from:)`，默认等于 `availability(of:)`，不写的组件照旧。宿主只问带入口的这一个：快捷键中心用 `.hotkey`，菜单 `.menu`，搜索 `.search`，交接用它自己的入口，执行前的复核用那次调用的入口。
+  - 用途是只放开全局键、留着别的入口：对 `.hotkey` 返回 `.notAccepted`，其余交给 `availability(of:)`。窗口布局在排除的应用到前台时就这样做。答案变了照旧调 `handoff.changes.send()`，键当场撤下或重新注册；重新注册不上的记为冲突。
+  - 只有 `.notAccepted`、`.disabled`、`.missing` 会放开键；返回 `.stale`、`.busy`、`.needsSetup` 时键仍占着，按下才说原因。
+  - 绑着的键因此放开时，快捷键中心的状态是 `.suspended(.notAccepted)`，菜单与搜索不显示这个键；快捷键页写「已暂停」，「全部快捷键」里键帽变淡，都与按组件暂停一样，不另造词。
 - 不提供「按用途找动作」。确实要把某个固定键或固定名字的按钮对到某一个动作（历史面板的 ⌘E、识字窗与听写结果里的「翻译」）时，允许比较动作编号字符串；取不到就没有这个键或按钮。除此之外不许比较编号。
 - `.settings`、`.resume` 进来的调用失败时路由不调 `onFailure`，改调新增的 `onUnattendedFailure`（装配处接到功能页的记录，不弹窗）。理由：设置区自己显示原因，启动恢复不该弹窗。
 - `.resume` 入口没有人在场，路由对它另守两条（F04）：动作缺权限时不请求，直接按 `.needsPermission` 失败（记到功能页）；动作的 `effects` 里有采屏、录音、实时采集、联网或控制其他应用的，一律 `.notAccepted`。`readsClipboard` 不在此列，剪贴板监听就靠它。
@@ -223,6 +227,9 @@ public struct SessionClock: Sendable, Equatable { public var elapsed: Duration; 
 - 一种类型管三件事：常驻监听（`listening`）、后台作业（`running` 加 `fraction`）、被系统暂缓（`deferred`，原因就是 T05 的 `DeferralReason`）。host.md 原来的 `Watch` 与 `Job` 并进来，组件在 `WorkJob.state` 变化时自己更新对应的 `Activity`，页面不直接读 `WorkCenter.jobs`，避免一件事出两行。
 - 组件的活动或保持项变了，照现有做法调 `handoff.changes.send()`。
 - `Owner.onRevoke` 是给共享服务用的：`Owner` 现在只有 `isActive` 可查，服务没法在组件停用的那一刻收走它名下的窗口、提示与占用。运行时停用组件时照旧调 `revoke()`，订阅者随即在主线程被通知。
+- 收尾（`Session.isFinishing`）只进不出：路由转交了「结束」、组件报了 `isFinishing`、或组件报来停住的时钟而没说暂停，三样任一就进；之后漏带标记或时钟的照旧算收尾。唯一的出口：报过停住的时钟之后，又报来一个**在那之后才起**的计时、没带 `isFinishing`，即同一次调用里重新来一遍。起得比那更早的计时与「已暂停」是迟到的旧状态，整条不要（F19）。
+- `Component.canReveal(会话)`：还没开始、或在收尾的会话，此刻收到 `.reveal` 能不能把界面带回来，默认不能。`CommandCenter.canReveal(会话)` 先看有没有声明 `.reveal`，已经开始的直接算能，其余问组件；宿主据此决定给不给「回到…」（F19）。
+- `Component.canFinish(会话)`：路由记着在收尾的会话，其实已经从头再来、还没报出新的计时时返回真，路由照样转交「结束」；默认为假，收尾中重复的「结束」不送达（F19）。
 - 时长不靠每秒 `report`：会话带 `clock`，只在开始、暂停、继续、收尾时各报一次，菜单栏图标按时钟自己算（补卡「菜单栏活动状态」）。
 
 ### E5 数据目录与分类
@@ -390,7 +397,7 @@ notices.show(Notice(title: "没有文字", place: place, button: "重新选", ke
 不用改代码就生效的两件：
 
 - **提示按钮引出的工作占住前台焦点。** 按钮的闭包和它起的 `Task`（包括再往里起的）做完之前，宿主一直占着；留下的窗口关掉后回到原来的应用。因此不要在里面起一直不结束的 `Task`，那会让整个应用都不交还焦点；真要有，用 `Task.detached`。组件停用时占用当场结束。
-  - **经交接发起持续动作（清单里 `controls` 非空：录制、听写）也算一直不结束的。** `handoff.perform` 在会话开始时就返回，看上去没有长任务，但会话的 `Task` 是从按钮里起的，前台会占到录完为止，期间关掉别的窗口都回不到原来的应用。这种按钮把交接写进自己的一个方法，用 `{ [weak self] in Task.detached { await self?.record() } }` 发起（闭包上标 `@MainActor in` 编译不过），会话开始前的授权窗自己会占住并交还焦点。一次性动作（识字、打开编辑）用普通的 `Task`。
+  - 经交接发起的动作不必特别写，都用普通的 `Task`。一次性动作（识字、打开编辑）占到做完；持续动作（清单里 `controls` 非空：录制、听写）占到会话真正开始，也就是第一次 `report`、`handoff.perform` 返回的时候，之后不算在这次工作里（F17）。
 - **组件报的 `.attention` 算「需要处理」。** 侧栏的三角（连同旁白）和「需要处理」筛选跟着变，报完照旧调 `handoff.changes.send()`。菜单栏图标不跟着亮。**功能页不会替组件写原因**：组件行和总页的行只显示没停干净、缺权限这类宿主知道的问题。所以报 `.attention` 的组件要在自己的设置区里写出原因和怎么办（搜索「文件」的目录行写「磁盘未连接」），否则用户看见三角，点进去却找不到是什么。所以 `.attention` 只给要用户动手的事，自己会好的写 `.deferred`。
 
 `isEscape` 与「破坏性操作不许这样用」：规矩由 `Question.escape` 一处判断，不合规矩时正式实现在调试构建里断言，替身直接报错。危险的一侧不能兼作 Esc，回车也不归它；动作本身会丢东西的询问（「清除剪贴板历史？」）照旧留一个 `.cancel`，哪怕主按钮不标红，这一条判断不了，靠审查。
@@ -573,7 +580,7 @@ open class FloatingPanel: NSPanel {
 | 搜索面板泛化成范围列表面板 | 剪贴板 | 两个面板的状态机不同，只共用外观 | E10 的 `SearchParts` |
 | 失败提示里登记替代动作 | 识字 | 任务索引里已有待办卡「失败提示的就地重试」 | 留给那张卡 |
 | 菜单行随目标屏换标题、动作图标用自绘图片 | 窗口 | 只有一个使用者，退路可用 | 菜单与搜索用系统图标，设置页与面板自绘 |
-| 权限没给时路由直接让快捷键入口不可用 | 窗口 | 会改变截图现有行为（现在按键会出说明窗） | 窗口组件自己在 `availability(of:)` 里看 `.permissions`，问过没给就返回 `.notAccepted` |
+| 权限没给时路由直接让快捷键入口不可用 | 窗口 | 会改变截图现有行为（现在按键会出说明窗） | 窗口组件自己在 `availability(of:)` 里看 `.permissions`，问过没给就返回 `.notAccepted`。只想放开键、留着菜单的，用 `availability(of:from:)`（E1） |
 
 ## 4. 与在建底座的真实接口对齐
 
@@ -738,6 +745,7 @@ open class FloatingPanel: NSPanel {
 | [F13](../tasks/F13-gaps.md) | 框架补缺：各团队做到一半提出的契约字段与接线 | 见卡；`Contracts` 只加字段 | F04、F06、F10、F11 |
 | [F14](../tasks/F14-outdated-content.md) | 来源改过再关也算改过，识字与译文随之作废 | `Contracts/Content.swift`；第二步 `Plugins/OCR/`、`Plugins/Translate/` | F01；第二步 T23、T26 |
 | [F16](../tasks/F16-gaps-2.md) | 框架补缺第二批：提示与询问的样子、提示按钮的焦点、选图带文件名、图片上限；只加字段，各组的收尾卡来用 | 见卡 | F13、F15、U21、T06、T42、T43 |
+| [F17](../tasks/F17-availability-by-entry.md) | 可用性按入口分开答；持续动作开始后不占提示按钮的焦点 | 见卡 | F16、T46、T48 |
 
 ```mermaid
 flowchart LR

@@ -193,6 +193,48 @@ extension 命令路由 {
         end.open(); _ = await task.value
     }
 
+    /// 没录到、重新录，用的还是同一次调用。
+    @Test(arguments: [true, false], [true, false]) func 重新起了计时才退出收尾_暂停继续停止重新有效(_ isStoppedByRouter: Bool, _ isMarked: Bool) async throws {
+        var report: (@MainActor @Sendable (SessionStatus) -> Void)?
+        Alpha.script.perform = { [gate] call, _ in report = call.report; await gate.wait(); return .empty }
+        let call = Invocation(action: "alpha.record", source: .menu), task = try bench.router.start(call), began = ContinuousClock.now
+        #expect(await eventually { gate.arrivals == 1 })
+        var isFinishing: Bool? { bench.router.sessions.first?.isFinishing }
+        let running = SessionStatus("", clock: SessionClock(runningSince: began)), wrapping = SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3)), isFinishing: isMarked)
+        report?(running)
+        if isStoppedByRouter { bench.router.control(.finish, session: call.id) }
+        report?(running)                                                  // 停止送出之后才到的旧状态
+        #expect(isFinishing == isStoppedByRouter)
+        report?(wrapping)
+        #expect(isFinishing == true)
+        // 迟到的旧状态整条不要；漏带时钟、又报一次收尾，都还是收尾。
+        let late = [running, SessionStatus("", paused: true, clock: SessionClock(elapsed: .seconds(2)))]
+        for status in late { report?(status); #expect(isFinishing == true && bench.router.sessions.first?.status == wrapping) }
+        for status in [SessionStatus("快好了"), wrapping, SessionStatus("快好了", clock: SessionClock(runningSince: .now), isFinishing: true)] + late { report?(status); #expect(isFinishing == true) }
+        let sent = Alpha.script.controls
+        for control in [SessionControl.finish, .pause, .finish] { bench.router.control(control, session: call.id) }
+        #expect(Alpha.script.controls == sent)
+
+        for _ in 0..<2 {                                                  // 再来几遍都一样
+            report?(SessionStatus("", clock: SessionClock(runningSince: .now)))
+            #expect(isFinishing == false && bench.router.sessions.first?.isUnderway == true)
+            let before = Alpha.script.controls.count
+            bench.router.control(.pause, session: call.id)
+            _ = try bench.router.start(Invocation(action: "alpha.stop", source: .menu))
+            _ = try bench.router.start(Invocation(action: "alpha.stop", source: .hotkey))   // 重复按停止只送一次
+            #expect(Alpha.script.controls.dropFirst(before) == [.pause, .finish] && isFinishing == true)
+            report?(wrapping)
+        }
+        // 收尾时停用：取消送到，之后的报告不再理会。
+        bench.host.disable("test.alpha")
+        let draining = Task { await bench.router.drain("test.alpha") }
+        #expect(await eventually { task.isCancelled })
+        report?(SessionStatus("", clock: SessionClock(runningSince: .now)))
+        #expect(isFinishing == true)
+        gate.open(); _ = await task.value; await draining.value
+        #expect(bench.router.sessions.isEmpty)
+    }
+
     @Test func 松手早于开始按取消处理_不会留下停不掉的会话() async throws {
         var runs = 0
         Alpha.script.perform = { _, _ in runs += 1; return .empty }

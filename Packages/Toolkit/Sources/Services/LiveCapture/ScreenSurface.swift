@@ -103,6 +103,7 @@ final class OutlinePanel: NSPanel {
         }
     }
     func reveal() {
+        if framing != nil { if !isAside { show() }; return }
         guard let panel = question?.panel ?? control?.panel else { return }
         panel.orderFrontRegardless()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }

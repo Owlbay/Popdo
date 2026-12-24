@@ -40,6 +40,8 @@ enum Ended: Equatable {
     private(set) var clip: UUID?
     /// 写入一方要求停下的原因。
     private(set) var failure: ClipWriter.Failure?
+    /// 起步了，首帧还没到。
+    private(set) var isStarting = true
     /// 首帧已经写进去，算一段录制了。
     private(set) var isLive = false
     /// 写入的一方已经备好；此后开始不了就是没有画面。
@@ -68,11 +70,12 @@ enum Ended: Equatable {
             if Task.isCancelled || isUnwanted { throw .cancelled }
             try await session.start(delivering: writer!)
         } catch {
+            isStarting = false
             await writer?.cancel()
             drop()
             throw isUnwanted ? .cancelled : error
         }
-        isLive = true
+        isStarting = false; isLive = true
         let bar = RecordBar(content) { [weak self] in self?.obey($0) }
         self.bar = bar
         session.attach(bar, at: .below)

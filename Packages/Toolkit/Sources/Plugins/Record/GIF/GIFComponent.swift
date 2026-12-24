@@ -29,6 +29,7 @@ import RecordCommon
 
     private let context: ComponentContext
     private(set) var take: GIFTake?
+    private var preparation: (call: InvocationID, bar: any LivePreparation)?
     private(set) var results: [GIFResult] = []
     /// 从准备条上离开之后做的事：换成录屏，或打开视频。
     private var leaving: [UUID: Task<Void, Never>] = [:]
@@ -66,7 +67,7 @@ import RecordCommon
     private func record(_ call: Invocation, at target: ScreenTarget?) async throws(ActionError) -> ScreenTarget? {
         let live = try context.service(.liveCapture), library = try library()
         let session: any LiveSession
-        switch try await live.prepare(plan(call, target), for: call).outcome() {
+        switch try await prepare(live, call, target) {
         case .left(let item, let target):
             leave { gif throws(ActionError) in
                 if item == Self.openFile.rawValue { return try await gif.convert(nil) }
@@ -107,6 +108,13 @@ import RecordCommon
             return try await askAgain(session.target, error)
         }
     }
+    /// 停在准备条上，直到开始或离开。
+    private func prepare(_ live: any LiveCaptureService, _ call: Invocation, _ target: ScreenTarget?) async throws(ActionError) -> LiveOutcome {
+        let bar = try await live.prepare(plan(call, target), for: call)
+        preparation = (call.id, bar)
+        defer { preparation = nil }
+        return try await bar.outcome()
+    }
     private func plan(_ call: Invocation, _ target: ScreenTarget?) -> LivePlan {
         // 录屏组件开着才查得到，它排在前面。
         let other = (try? context.service(.handoff))?.actions(at: .livePrep, for: .empty, target: nil).first { $0.usesTarget }
@@ -133,7 +141,10 @@ import RecordCommon
         return answer.button == "again" ? target : nil
     }
 
+    public func canReveal(_ session: InvocationID) -> Bool { preparation?.call == session && preparation?.bar.canReveal == true }
+    public func canFinish(_ session: InvocationID) -> Bool { take?.call.id == session && take?.isStarting == true }
     public func control(_ control: SessionControl, session: InvocationID) {
+        if control == .reveal, canReveal(session) { preparation?.bar.reveal(); return }
         guard let take, take.call.id == session else { return }
         switch control {
         case .reveal: take.session.reveal()

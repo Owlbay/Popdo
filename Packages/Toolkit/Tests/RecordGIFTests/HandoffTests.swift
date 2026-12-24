@@ -60,8 +60,9 @@ import ToolkitTestSupport
         try await bench.runtime.disable(["record.gif"])
         #expect(bench.ledger.entries().isEmpty)
     }
-    /// 从菜单或快捷键停下、一帧都没写成、再点「重新录」：第二遍照样要能从那里停。
-    @Test(arguments: [RecordVideo.start, RecordGIF.start]) func 从快捷键停下后重新录_第二遍也停得了(action: ActionID) async throws {
+    /// 从快捷键停下、一帧都没写成、点了「重新录」，又停在准备条上。
+    /// - Returns: `free` 把占满的额度放开，第二遍才录得到。
+    private func startAgain(_ action: ActionID) async throws -> (task: Task<Result<Content, ActionError>, Never>, free: () -> Void) {
         // 别处把画面的额度占满了：帧来了，一张也没写成。
         let other = try work.begin("占满额度", .foreground), full = try #require(try other.offer(.videoFrames, bytes: WorkLane.videoFrames.maxBytes))
         fakes.prompts.answer = { $0.title == "没有录到画面" ? Answer(button: "again") : nil }
@@ -71,18 +72,81 @@ import ToolkitTestSupport
         #expect(await eventually { bench.router.sessions.last?.status != nil })
         try await bench.run("record.stop", from: .hotkey)
         #expect(await soon { live.plans.count == 2 && live.isPreparing })
-        full.release(); other.finish()
+        return (task, { full.release(); other.finish() })
+    }
+    /// 第二遍照样要能从菜单或快捷键停。
+    @Test(arguments: [RecordVideo.start, RecordGIF.start]) func 从快捷键停下后重新录_第二遍也停得了(action: ActionID) async throws {
+        let (task, free) = try await startAgain(action)
+        // 又停在准备条上了：停止没有可停的，回得去。
+        let id = try #require(bench.router.sessions.last).id
+        #expect(bench.router.sessions.last?.isFinishing == true && bench.router.canReveal(id))
+        bench.router.control(.finish, session: id); bench.router.control(.reveal, session: id)
+        #expect(live.isPreparing && live.reveals == 1)
+        free()
         live.begin()
         let second = try #require(live.session)
         #expect(await eventually { second.attached != nil })
         second.send(at: 1)
-        await withKnownIssue("路由记下的「正在收尾」只进不出，「重新录」用的又是同一次调用；路由支持重新开始后删掉这层标注") {
-            #expect(bench.router.sessions.last?.isFinishing == false)
-            try await bench.run("record.stop", from: .hotkey)
-            #expect(await eventually { second.state != .running })
-        }
-        await second.stop()   // 控制条这条路一直走得通
+        #expect(await eventually { bench.router.sessions.last?.isUnderway == true })
+        try await bench.run("record.pause", from: .hotkey)
+        #expect(await eventually { bench.router.sessions.last?.status?.paused == true } && second.state == .paused(.byUser))
+        try await bench.run("record.pause", from: .hotkey)
+        #expect(await eventually { second.state == .running && bench.router.sessions.last?.status?.paused == false })
+        second.send(at: 2)
+        for _ in 0..<2 { try await bench.run("record.stop", from: .hotkey) }
+        #expect(await eventually { second.state == .ended(.stopped) } && second.stops == 1)   // 真在收尾了，再按不重复送
+        await second.stop()   // 上面没停下来时也要能走完，不卡住整套
         #expect(await task.value.isSuccess)
         #expect((bench.instance(RecordVideo.self)?.results.count ?? 0) + (bench.instance(RecordGIF.self)?.results.count ?? 0) == 1)
+    }
+    /// 点了「开始」、首帧还没到（建流、问音源都可能很久）就按停止：当场作罢，不能照样录下去。重新录的那一遍也一样。
+    @Test(arguments: [RecordVideo.start, RecordGIF.start], [false, true]) func 首帧之前按停止_当场作罢(action: ActionID, isAgain: Bool) async throws {
+        let task: Task<Result<Content, ActionError>, Never>
+        if isAgain { let again = try await startAgain(action); task = again.task; again.free() } else {
+            task = try bench.router.start(Invocation(action: action, source: .menu))
+            #expect(await eventually { live.isPreparing })
+        }
+        live.holdsStart = true
+        live.begin()
+        let session = try #require(live.session)
+        #expect(await eventually { session.isStarting } && bench.router.sessions.last?.isFinishing == isAgain)
+        try await bench.run("record.stop", from: .hotkey)
+        let isStopped = await eventually { session.state == .ended(.stopped) }
+        #expect(isStopped)
+        if !isStopped { task.cancel(); await session.stop() }   // 没停下来时也要能走完，不卡住整套
+        guard case .failure(.cancelled) = await task.value else { Issue.record("没有作罢"); return }
+        #expect(live.occupancy == nil && bench.router.sessions.isEmpty && bench.failures.isEmpty)
+        #expect(bench.instance(RecordVideo.self)?.results.isEmpty != false && bench.instance(RecordGIF.self)?.results.isEmpty != false)
+    }
+    @Test(arguments: [RecordVideo.start, RecordGIF.start]) func 收尾时停用_停干净_不留东西(action: ActionID) async throws {
+        let id = try #require(bench.router.catalog.owner(of: action)), task = try bench.router.start(Invocation(action: action, source: .menu))
+        #expect(await eventually { live.isPreparing })
+        live.begin()
+        #expect(await eventually { bench.router.sessions.last?.status != nil })
+        live.session!.send(at: 1)
+        try await bench.run("record.stop", from: .hotkey)
+        #expect(bench.router.sessions.last?.isFinishing == true)
+        try await bench.runtime.disable([id])
+        _ = await task.value
+        #expect(live.session!.state != .running && live.occupancy == nil && bench.router.sessions.isEmpty && bench.ledger.entries().isEmpty)
+    }
+    /// 准备条开着时再按同一个键、从别处「回到…」，都带回准备条；正弹着授权时不动。
+    @Test(arguments: [RecordVideo.start, RecordGIF.start]) func 停在准备条上_带得回来(action: ActionID) async throws {
+        let call = Invocation(action: action, source: .menu), task = try bench.router.start(call)
+        #expect(await eventually { live.isPreparing } && bench.router.canReveal(call.id))
+        bench.router.control(.reveal, session: call.id)
+        try await bench.run(action, from: .hotkey)
+        #expect(live.reveals == 2 && live.plans.count == 1)
+        live.isAside = true
+        bench.router.control(.reveal, session: call.id)
+        #expect(live.reveals == 2 && !bench.router.canReveal(call.id))
+        live.isAside = false
+        live.begin()
+        #expect(await eventually { bench.router.sessions.last?.status != nil })
+        bench.router.control(.reveal, session: call.id)
+        #expect(live.reveals == 2 && live.session!.reveals == 1 && bench.router.canReveal(call.id))   // 开始后带回的是控制条
+        live.session!.send(at: 1)
+        await live.session!.stop()
+        #expect(await task.value.isSuccess && !bench.router.canReveal(call.id))
     }
 }

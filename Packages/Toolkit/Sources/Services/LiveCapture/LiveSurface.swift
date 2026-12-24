@@ -11,6 +11,7 @@ import Contracts
     /// 黄框。目标挪了地方也由它跟过去，控制条一起走。
     func outline(_ style: LiveFrameStyle, at place: LivePlace, isWindow: Bool)
     func attach(_ view: NSView, at anchor: LiveAnchor)
+    /// 准备时是取景层，要拿回键盘；录制中是控制条，不碰键盘。
     func reveal()
     /// 「继续」返回 true。取景层收起、Task 取消都算否。
     func confirm(_ size: String) async -> Bool

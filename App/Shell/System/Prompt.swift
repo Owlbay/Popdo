@@ -34,6 +34,8 @@ import Contracts
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1, height: 1), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.alphaValue = 0
+        // 录制的取景层与菜单同级、盖着整块屏，不比它高就点不着。
+        if let cover = NSApp.windows.filter({ $0.isVisible && !$0.ignoresMouseEvents && $0.level >= .popUpMenu }).map(\.level.rawValue).max() { window.level = .init(cover + 1) }
         window.center(); window.orderFrontRegardless()
         return window
     }

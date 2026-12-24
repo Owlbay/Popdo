@@ -21,6 +21,10 @@ import CoreVideo
     /// Esc、×、Task 取消抛 `.cancelled`；锁屏、休眠、屏幕增减抛 `.stale`。
     /// 任何一种结束之后取景层与准备条都已收起；只有 `.started` 仍占着席位。
     func outcome() async throws(ActionError) -> LiveOutcome
+    /// 取景层与准备条（或倒计时）正在屏上。已经结束、或让开给授权与询问的窗时为假。
+    var canReveal: Bool { get }
+    /// 把它们带回最前并拿回键盘，不激活本应用。`canReveal` 为假时什么也不做。
+    func reveal()
 }
 public enum LiveOutcome: Sendable {
     case started(any LiveSession)

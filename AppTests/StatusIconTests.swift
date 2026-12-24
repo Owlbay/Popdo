@@ -16,6 +16,9 @@ import Testing
     init(context: ComponentContext) throws(ActionError) {}
     /// 占着席位的会话；有就让截图与录动图失败。
     static var seat: InvocationID?
+    /// 有准备条可回的会话。
+    static var prepares: InvocationID?
+    func canReveal(_ session: InvocationID) -> Bool { session == Self.prepares }
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
         if ["capture.shot.region", "reel.gif"].contains(call.action) { throw .busy("test.reel", Self.seat) }
         let (ended, end) = AsyncStream<Void>.makeStream()
@@ -37,7 +40,7 @@ import Testing
 
     init() throws {
         desk.windows = { [] }; desk.isActive = false
-        Reel.report = [:]; Reel.ends = [:]; Reel.controls = []; Reel.seat = nil
+        Reel.report = [:]; Reel.ends = [:]; Reel.controls = []; Reel.seat = nil; Reel.prepares = nil
         let registrations = [Registration.hostDialogs, Registration(plugin: "record", components: [Reel.self])]
         app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
                           permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
@@ -180,7 +183,9 @@ import Testing
         Reel.report["reel.record"]?(SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3))))
         #expect(icon?.mark == .idle && ticker.timer == nil)
         try await begin("reel.dictate", running(1))
-        Reel.report["reel.record"]?(running(0))
+        Reel.report["reel.record"]?(running(0))                            // 上一遍迟到的状态，不算
+        #expect(app.center.sessions.first { $0.action.id == "reel.record" }?.isWindingUp == true)
+        Reel.report["reel.record"]?(SessionStatus("", clock: SessionClock(runningSince: .now)))
         #expect(icon?.label.hasPrefix("正在听写") == true)
         await end("reel.dictate")
         #expect(icon?.mark == .recording && open().dropFirst().prefix(2) == ["暂停录屏", "停止录屏"])
@@ -218,6 +223,17 @@ import Testing
         #expect(await eventually { Reel.controls == [.reveal] })
         #expect(asked.last?.informativeText == "停止后才能录动图。")
     }
+    @Test func 停在准备条上说正在准备_按钮回到准备条_重新录的也一样() async throws {
+        app.dialogs.present = { [unowned self] alert, _ in asked.append(alert); return NSApplication.ModalResponse(rawValue: alert.buttons[0].tag) }
+        Reel.seat = try await begin("reel.record"); Reel.prepares = Reel.seat
+        _ = try await failure("capture.shot.region")
+        #expect(await eventually { Reel.controls == [.reveal] })
+        #expect(asked.last?.messageText == "正在准备录屏" && asked.last?.informativeText == "结束后才能截图。" && asked.last?.buttons.map(\.title) == ["回到录屏", "取消"])
+        Reel.report["reel.record"]?(running(3)); Reel.report["reel.record"]?(SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3))))
+        _ = try await failure("reel.gif")
+        #expect(await eventually { Reel.controls == [.reveal, .reveal] })
+        #expect(asked.last?.messageText == "正在准备录屏" && asked.last?.informativeText == "结束后才能录动图。")
+    }
     @Test func 回不去_已经结束_还没开始的_照旧只说一句() async throws {
         app.dialogs.present = { [unowned self] alert, _ in asked.append(alert); return .cancel }
         Reel.seat = try await begin("reel.dictate", running(3))           // 没有声明 `.reveal`
@@ -226,10 +242,10 @@ import Testing
         Reel.seat = InvocationID()                                        // 刚好结束了
         _ = try await failure("capture.shot.region")
         #expect(await eventually { asked.count == 2 })
-        Reel.seat = try await begin("reel.record")                        // 还停在准备条上，没有在录
+        Reel.seat = try await begin("reel.record")                        // 没有准备条可回，如正弹着授权询问
         _ = try await failure("capture.shot.region")
         #expect(await eventually { asked.count == 3 })
-        Reel.report["reel.record"]?(SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3))))   // 没录到，又回到准备条
+        Reel.report["reel.record"]?(SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3))))   // 在收尾
         _ = try await failure("capture.shot.region")
         #expect(await eventually { asked.count == 4 } && Reel.controls.isEmpty)
         for alert in asked { #expect(alert.messageText == "没截到图" && alert.informativeText == "先结束正在进行的「视频」。" && alert.buttons.map(\.title) == ["关闭"]) }

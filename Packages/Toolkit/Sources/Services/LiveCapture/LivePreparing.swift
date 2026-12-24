@@ -36,7 +36,7 @@ extension Question {
     private var watches: [Subscription] = [], looking: Task<Void, Never>?, turningOn: Task<Void, Never>?
     /// 第几次倒计时；取消后迟到的滴答认得出来。
     private var turn = 0
-    private var isOver = false
+    private var isOver = false, isAside = false
     /// 已经取消、锁屏或停用。当场记下，比队里排在前面的「开始」优先。
     private var verdict: ActionError?
 
@@ -132,6 +132,8 @@ extension Question {
         watches = []
     }
     private func end() { if !isOver { close(); seat.free() } }
+    var canReveal: Bool { !isOver && !isAside && verdict == nil }
+    func reveal() { if canReveal { seat.surface.reveal() } }
 
     // MARK: 麦克风
 
@@ -168,8 +170,9 @@ extension Question {
     private var isLive: Bool { !isOver && !Task.isCancelled }
     private func ask(_ question: Question) async -> String { await aside { [kit] in await kit.ask(question) } }
     private func aside<Value: Sendable>(_ body: @MainActor () async -> Value) async -> Value {
+        isAside = true
         seat.surface.setAside(true)
-        defer { if !isOver { seat.surface.setAside(false) } }
+        defer { isAside = false; if !isOver { seat.surface.setAside(false) } }
         return await body()
     }
 }
