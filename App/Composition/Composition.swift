@@ -19,6 +19,7 @@ import StillCapture
     let focus: FocusKeeper, dialogs: DialogHost
     /// 装进来的全部登记。设置区、开启前确认、维护从这里读。
     let registered: [Registration]
+    let resumer: ResumeDriver
     let serviceRelay = ServiceRelay()
     /// 外接服务的目录，由服务配置的登记换上，换的先后不影响外接请求的登记。没换时什么都不许发。
     var serviceDirectory: any ServiceDirectory { get { serviceRelay.target } set { serviceRelay.target = newValue } }
@@ -82,6 +83,7 @@ import StillCapture
                                                          HostPreference(id: "host.providers", title: "服务设置") { [unowned providers] in providers.finishReset() }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
+        resumer = ResumeDriver(runtime: runtime, center: center, vault: vault) { [data] in data.existingDirectory(for: $0, kind: $1) }
 
         runtime.persist = { try? switches.save($0) }
         runtime.drain = { [weak center] in await center?.drain($0) }
@@ -94,6 +96,7 @@ import StillCapture
             pluginCenter?.record($0, $1)
             FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, openPlugins: { shell?.openPlugins() }, focus: focus)
         }
+        center.onUnattendedFailure = { [weak pluginCenter] in pluginCenter?.record($0, $1) }
         center.onSuccess = { [weak pluginCenter] in pluginCenter?.recordSuccess($0) }
 
         capabilities.register(.shell) { [unowned shell] _ in shell }
@@ -111,7 +114,7 @@ import StillCapture
     }
 
     /// 启动完成时由 AppDelegate 调一次，依次执行各登记的 `launch`。
-    func launch() { registered.forEach { $0.launch(self) } }
+    func launch() { registered.forEach { $0.launch(self) }; resumer.start() }
 
     /// 搜索面板的来源：命令在前，之后是各登记给的。
     func makeSearchSources() -> [any SearchSource] {
