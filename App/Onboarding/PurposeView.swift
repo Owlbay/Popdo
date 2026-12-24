@@ -93,7 +93,7 @@ private struct CheckBox: NSViewRepresentable {
     func updateNSView(_ view: Button, context: Context) {
         view.flip = toggle
         view.isOn = isOn
-        view.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: isOn ? NSColor.labelColor : .quiet])
+        view.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: isOn ? NSColor.labelColor : NSColor(Color.quiet)])   // 按钮存着画好的标题，要换成新的颜色对象才重画；`Color.quiet` 随主题换对象
         view.setAccessibilityLabel(spoken); view.cell?.setAccessibilityLabel(spoken)   // 旁白读的是 cell
     }
     final class Button: NSButton {
