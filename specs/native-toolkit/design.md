@@ -77,6 +77,16 @@ flowchart TD
 - 只有 `CaptureShot` 依赖 `Selection`。组件拿不到 `StillCapture` 的原始帧。组件能导入哪些服务，以 `Package.swift` 里 `component(…, services:)` 写明的为准。
 - 组件目标名 = 插件目录名 + 组件目录名，例如 `Plugins/Capture/Shot` 对应 `CaptureShot`。同插件共用代码放 `Plugins/<插件>/Common`，本里程碑不需要。
 - `Shared/Look`（U03）：品牌色与状态色、浮条、警告条、键帽、卡片组、设置行、品牌图形。只用 AppKit、SwiftUI，不依赖本仓库任何目标。`Selection`、三个截图组件和 App 可以依赖它，组件要在 `component(…, services:)` 里写明 `"Look"`。依赖检查为此只多放行一项：Services 层可以导入 `Look`。
+- 「全部快捷键」的四个目标（需求见 [shortcut-map 规格](../shortcut-map/spec.md)）。前三个在 `Services/`，只有目录能导入两个来源：
+
+  | 目标 | 做什么 | 可导入 |
+  |---|---|---|
+  | `SystemKeys` | 读系统快捷键、服务、全局的 App 快捷键 | `Contracts` |
+  | `MenuKeys` | 读当前应用菜单里带快捷键的项 | `Contracts` |
+  | `KeyDirectory` | 合并三方的键，判断冲突与盖住，按键反查。规则只此一份，面板与快捷键页共用。它是服务，不能导入 `Hotkeys`，自己的绑定与状态由宿主登记时喂入 | `Contracts`、`SystemKeys`、`MenuKeys` |
+  | `ShortcutsMap`（`Plugins/Shortcuts/Map`） | 「查快捷键」组件，把目录排成面板 | `Contracts`、`KeyDirectory`、`Look` |
+
+- 键盘布局只在 `Contracts/KeyLayout.swift` 一处读（`UCKeyTranslate`），`package` 级别，不算公开契约。放在契约里是因为契约自己的键帽文字也要用，而它不能导入别的目标。
 - 越界导入、未声明的服务、任何组件导入 `StillCapture`，都由 `ContractsTests/DependencyTests.swift` 检查，随每次 `swift test` 运行。不靠编译开关：实测 `--explicit-target-dependency-import-check error` 只在干净构建时拦下，紧接着的增量构建就放过，默认不开时不报错。
 
 ```text
@@ -257,7 +267,7 @@ stateDiagram-v2
 | `kEventHotKeyExclusive` | 10.5 | 必须带上，见下 |
 | `kEventHotKeyPressed` / `kEventHotKeyReleased` | 10.0 | 按下、松开 |
 | `CopySymbolicHotKeys` | 10.3 | 读系统已启用的热键，生成 `reserved` |
-| `UCKeyTranslate` | 10.0 | 键码换算成当前布局的显示文字 |
+| `UCKeyTranslate` | 10.0 | 键码换算成当前布局的显示文字，只在 `Contracts/KeyLayout.swift` 调用 |
 
 用两个进程抢同一组合实测的结果：
 
@@ -275,6 +285,9 @@ stateDiagram-v2
 - 录入组合时设 `isRecording = true`，全部全局键先撤下，否则按键会先触发业务。录到按键后直接 `bind`：没过检查（被占用、保留键）时录入继续；通过检查则自动结束录入、恢复旧键，再走正常改绑，所以被系统拒绝时旧键仍有效。
 - 锁屏、休眠时调用 `releaseHeld()`，按住的会话按取消处理，不提交内容。
 - 面板内的按键（方向键、回车、⌘K、Esc）不走 `HotkeyCenter`，由各面板的 `keyDown` 处理；输入法组词期间（`NSTextInputClient.hasMarkedText()`）一律先交给输入法。
+- 「重新核对」（`HotkeyCenter.recheck()`）只重试失败过的绑定，已注册成功的不注销：打开一个只读的面板，不能让能用的键变得不能用。
+- 地球仪键（🌐）用 `KeyDirectory` 的 `Keystroke` 表示，契约的 `KeyCombo` 不加位：全局键注册不了带它的组合，加进契约就可能漏进绑定。
+- 系统快捷键里带地球仪键的项照常列出，不与不带的比较：🌐⌃↓ 与 ⌃↓ 是两个键。
 
 ## 7. 静态采集与选区（T10）
 

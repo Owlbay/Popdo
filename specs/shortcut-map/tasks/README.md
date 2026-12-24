@@ -1,12 +1,12 @@
 # 全部快捷键：任务卡总览
 
-规格见 [../spec.md](../spec.md)，画板在 `design/f_keys.py`。卡号 K01–K14。每张卡是一个能单独提交、单独回退的单元：做完能编译，自己那部分测试通过。
+规格见 [../spec.md](../spec.md)，画板在 `design/f_keys.py`。卡号 K01–K15。每张卡是一个能单独提交、单独回退的单元：做完能编译，自己那部分测试通过。
 
 规格已于 2026-12-24 定稿，同日与[框架扩展设计](../../native-toolkit/design/framework.md)对齐。框架卡 F01 至 F12 在 [specs/native-toolkit/tasks](../../native-toolkit/tasks)。现在的情况：
 
 - **不再派**：K01、K04、K06、K07、K08，由框架卡完成。卡里只留一张对照，写明没覆盖的部分归谁。
 - **已写好**：K02、K03。
-- **要做**：K05、K09 至 K14，共七张。
+- **要做**：K05、K09 至 K15，共八张。
 
 ## 不打扰用户：测试怎么跑
 
@@ -66,7 +66,8 @@ builder **不许**：发送按键、打开系统设置、请求权限、读真�
 | [K11](K11-key-lookup.md) | 功能 | 按键查找（键 9 的面板这一边） | opus | K10、F09 | `Plugins/Shortcuts/Map` |
 | [K12](K12-shortcuts-page.md) | 底座 | 快捷键页改用目录的说法，补齐定位，加面板入口 | opus | K10、F06、F09 | `App/ShortcutSettings`、侧栏 |
 | [K13](K13-spec-sync.md) | 文档 | 同步两份规格，登记画板 | sonnet | 规格定稿；工作区里别人暂存的规格改动提交之后 | `specs/native-toolkit`、`specs/interface`、`design/run.py` |
-| [K14](K14-acceptance.md) | 验收 | 真机补测与整体验收 | opus | K10、K11、K12 | 只写验收记录 |
+| [K14](K14-acceptance.md) | 验收 | 真机补测与整体验收 | opus | K10、K11、K12、K15 | 只写验收记录 |
+| [K15](K15-hidden-fixed-keys.md) | 目录 | 没列出的固定按键也说得清是谁的 | opus | K10、K11、K12 | 见卡 |
 
 K11 对应开放问题 3，K12 里的侧栏三角对应开放问题 4，K12 里的「更多」菜单入口对应开放问题 8。用户否掉哪一个，就不做哪一部分，其余不受影响。
 
@@ -107,6 +108,7 @@ flowchart LR
     K10 --> K14
     K11 --> K14
     K12 --> K14
+    K12 --> K15 --> K14
     K13
     classDef done fill:#ddd,stroke:#999
 ```
