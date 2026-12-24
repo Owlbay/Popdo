@@ -2,7 +2,9 @@ import AppKit
 import Contracts
 import ExternalRequests
 @testable import MacToolkit
+import Providers
 import RequestReview
+import Synchronization
 import Testing
 
 @MainActor private final class Services: ServiceDirectory {
@@ -27,17 +29,92 @@ private struct Plain: ExternalAdapter {
     func reader() -> WholeResponse<String> { WholeResponse { String(decoding: $0, as: UTF8.self) } }
 }
 
-@MainActor @Suite struct 外接请求接入 {
-    /// 没有服务配置之前，正式登记里的出口什么都发不出去。
+/// 正式装配换成它，不碰用户的钥匙串。
+private final class Drawer: SecretStore {
+    let items = Mutex<[String: String]>([:])
+    func read(_ id: String) async throws(ExternalError) -> Secret {
+        guard let value = items.withLock({ $0[id] }) else { throw .unauthorized }
+        return Secret(value)
+    }
+    func write(_ secret: Secret, _ id: String) async -> Bool { items.withLock { $0[id] = secret.value }; return true }
+    func delete(_ id: String) async -> Bool { items.withLock { $0[id] = nil }; return true }
+    func ids() async -> [String]? { items.withLock { Array($0.keys) } }
+}
+/// 只在 127.0.0.1 上应一次，记下收到的请求。
+private final class LocalServer: Sendable {
+    let port: UInt16
+    private let socket: Int32, answer: Task<String, Never>
+    init(_ body: String) throws {
+        let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in(sin_len: UInt8(MemoryLayout<sockaddr_in>.size), sin_family: sa_family_t(AF_INET), sin_port: 0, sin_addr: in_addr(s_addr: inet_addr("127.0.0.1")), sin_zero: (0, 0, 0, 0, 0, 0, 0, 0))
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let isReady = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(socket, $0, size) == 0 && listen(socket, 1) == 0 && getsockname(socket, $0, &size) == 0 } }
+        try #require(isReady)
+        port = UInt16(bigEndian: address.sin_port)
+        self.socket = socket
+        answer = Task.detached {
+            let peer = accept(socket, nil, nil)
+            guard peer >= 0 else { return "" }
+            defer { close(peer) }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            let count = read(peer, &buffer, buffer.count), reply = Array("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+            _ = write(peer, reply, reply.count)
+            return String(decoding: buffer.prefix(max(count, 0)), as: UTF8.self)
+        }
+    }
+    func stop() { shutdown(socket, SHUT_RDWR); close(socket) }
+    var request: String { get async { await answer.value } }
+}
+
+@MainActor @Suite final class 外接请求接入 {
+    private let folder = temporaryFolder(), desk = FakeDesk(), secrets = Drawer()
+    private lazy var app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: "defaults").path)!, dataFolder: folder,
+                                       permissions: NoPermissions(), focus: desk.focus, secrets: secrets)
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
     @Test func 没有服务时一律不发() async throws {
-        let folder = temporaryFolder(), desk = FakeDesk()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: "defaults").path)!, dataFolder: folder,
-                              permissions: NoPermissions(), focus: desk.focus)
-        let manifest = ComponentManifest(id: "demo", title: "试", enabledByDefault: true, actions: [], optional: [Capability.external.id])
-        let client = try app.capabilities.context(for: app.ledger.host, manifest: manifest).service(.external)
+        let manifest = ComponentManifest(id: "demo", title: "试", enabledByDefault: true, actions: [], optional: [Capability.external.id, Capability.providers.id])
+        let context = app.capabilities.context(for: app.ledger.host, manifest: manifest), client = try context.service(.external)
+        await #expect(throws: ExternalError.noService) { try await client.confirm(ExternalCall(Plain(), input: "x", service: "s")) }
+        app.providers.setSystemOnly(true)
         await #expect(throws: ExternalError.systemOnly) { try await client.confirm(ExternalCall(Plain(), input: "x", service: "s")) }
-        #expect(app.ledger.entries().isEmpty)
+        // 没有交付适配器之前，什么服务都加不了。
+        #expect(try context.service(.providers).kinds.isEmpty && app.providers.entries.isEmpty && app.ledger.entries().isEmpty)
+    }
+    @Test func 服务配置存进宿主自己的那一项_密钥只在钥匙串() async throws {
+        app.providers.add(.chatTranslation)
+        var draft = ProviderDraft(.model, for: .translate)
+        draft.values = [.name: "模型", .address: "https://api.example.invalid/v1", .model: "m"]; draft.secret = Secret("sk-secret")
+        try await app.providers.save(draft)
+        let saved = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)?.data(forKey: "preferences.host.providers"))
+        #expect(Array(secrets.items.withLock { $0 }.values) == ["sk-secret"])
+        let box = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any]), payload = try #require((box["payload"] as? String).flatMap { Data(base64Encoded: $0) })
+        #expect(String(decoding: payload, as: UTF8.self).contains("api.example.invalid") && !String(decoding: payload, as: UTF8.self).contains("sk-secret"))
+        #expect(app.pluginCenter.hostItems.contains { $0.id == "host.providers" })
+    }
+    @Test func 重置读不出来的服务设置_原来的密钥一起清掉() async throws {
+        secrets.items.withLock { $0["旧编号"] = "sk-old" }
+        UserDefaults(suiteName: folder.appending(path: "defaults").path)?.set(Data("坏的".utf8), forKey: "preferences.host.providers")
+        let item = try #require(app.pluginCenter.hostItems.first { $0.id == "host.providers" })
+        #expect(app.providers.isSystemOnly && app.vault.damaged.contains(item.id) && secrets.items.withLock { $0.count } == 1)
+        app.vault.reset(item.id); item.saveCurrent()   // 点了「重置」之后的两步
+        #expect(await eventually { secrets.items.withLock { $0.isEmpty } })
+    }
+    /// 真的走系统网络，但只到本进程在 127.0.0.1 上开的口子。
+    @Test(.timeLimit(.minutes(1))) func 本机的http服务连得上_没有放开别的明文() async throws {
+        let transport = Bundle.main.infoDictionary?["NSAppTransportSecurity"] as? [String: Bool]
+        #expect(transport == ["NSAllowsLocalNetworking": true])
+        app.providers.add(.chatTranslation)
+        for host in ["127.0.0.1", "localhost"] {
+            let server = try LocalServer(#"{"data":[{"id":"demo"}]}"#)
+            defer { server.stop() }
+            var draft = ProviderDraft(.model, for: .translate)
+            draft.values = [.name: "本机模型", .address: "http://\(host):\(server.port)"]; draft.secret = Secret("k")
+            draft.models = try await app.providers.refreshModels(for: draft)
+            #expect(app.providers.models(for: draft).map(\.id) == ["demo"])
+            let request = await server.request
+            #expect(request.hasPrefix("GET /v1/models HTTP/1.1\r\n") && request.contains("Authorization: Bearer k\r\n"))
+        }
     }
 }
 

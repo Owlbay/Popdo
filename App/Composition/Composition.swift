@@ -4,6 +4,7 @@ import CommandRouting
 import Contracts
 import Hotkeys
 import PluginRuntime
+import Providers
 import StillCapture
 
 /// 唯一的装配处：只创建对象、接线，不含业务判断。
@@ -11,18 +12,18 @@ import StillCapture
     let ledger = Ledger(), capabilities = CapabilityRegistry(), curtain = Curtain(), systemEvents = SystemEventMonitor()
     let permissions: any PermissionAccess, vault: PreferenceVault, data: DataVault
     let runtime: PluginRuntime, center: CommandRouter, pluginCenter: PluginCenterModel
-    let hotkeys: HotkeyCenter, shortcuts: ShortcutModel
+    let hotkeys: HotkeyCenter, shortcuts: ShortcutModel, providers: ProviderCenter
     private let actionFocus: ActionFocus, dialogs: DialogHost, focus: FocusKeeper, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
 
     static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.mactoolkit.app/Data")
 
-    /// 测试传入自己的设置、数据目录、权限与焦点替身，不触碰真实系统。
+    /// 测试传入自己的设置、数据目录、权限、钥匙串与焦点替身，不触碰真实系统。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults = .standard, dataFolder: URL = Composition.dataFolder,
          permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
-         registrar: any HotkeyRegistrar = CarbonHotkeys(),
+         registrar: any HotkeyRegistrar = CarbonHotkeys(), secrets: any SecretStore = KeychainStore(),
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.focus = focus; self.defaults = defaults
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
@@ -49,6 +50,8 @@ import StillCapture
             vault.damaged.contains("host.hotkeys") || vault.hasBackup("host.hotkeys")
         }
         self.shortcuts = shortcuts
+        let providers = ProviderCenter(preferences: vault.preferences("host.providers", version: 1), secrets: secrets)
+        self.providers = providers
         actionFocus = ActionFocus(center: center, focus: focus)
         let dialogs = DialogHost(focus: focus)
         self.dialogs = dialogs
@@ -58,7 +61,8 @@ import StillCapture
                                                          HostPreference(id: "host.hotkeys", title: "快捷键设置") { [unowned hotkeys] in
                                                              hotkeys.persist(hotkeys.bindings)
                                                              hotkeys.changes.send()   // 绑定没变，快捷键页的提示要靠它收起
-                                                         }],
+                                                         },
+                                                         HostPreference(id: "host.providers", title: "服务设置") { [unowned providers] in providers.finishReset() }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
 

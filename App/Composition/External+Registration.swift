@@ -1,19 +1,16 @@
 import Contracts
 import ExternalRequests
+import Providers
 import RequestReview
 
 extension Registration {
-    /// 外接请求的唯一出口。全应用一个中心，按 Owner 各发一份门面。
+    /// 外接请求的唯一出口与服务配置。全应用各一份，出口按 Owner 各发一份门面。
+    /// 哪种服务能添加，由提供适配器的组件在自己的登记里 `app.providers.add(…)`。
     static let external = Registration(services: { app in
         let reviewer = RequestReviewSheet { let hold = FocusKeeper.shared.hold(); return { hold.end() } }
-        let center = ExternalCenter(directory: NoServices(), transport: SystemTransport(), reviewer: reviewer)
+        let center = ExternalCenter(directory: app.providers.source, transport: SystemTransport(), reviewer: reviewer)
+        app.providers.connect(center, as: app.ledger.host)
         app.capabilities.register(.external) { center.client(for: $0) }
+        app.capabilities.register(.providers) { [providers = app.providers] _ in providers }
     })
-}
-
-/// 还没有服务配置时什么都不许发。T14 把它换成真正的服务目录。
-@MainActor private final class NoServices: ServiceDirectory {
-    let isSystemOnly = true, changes = ChangeSignal()
-    func configuration(of id: ServiceID) -> ServiceConfiguration? { nil }
-    func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret { throw .unauthorized }
 }

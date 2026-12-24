@@ -1,5 +1,7 @@
 PRODUCT_NAME = MacToolkit
 PRODUCT_BUNDLE_IDENTIFIER = local.mactoolkit.app
+// 自动生成的键放不下嵌套字典，另写一份，构建时合并。
+INFOPLIST_FILE = Config/App-Info.plist
 INFOPLIST_KEY_LSUIElement = YES
 INFOPLIST_KEY_CFBundleDisplayName = 一下
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
