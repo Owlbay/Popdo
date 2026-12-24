@@ -25,6 +25,7 @@ let package = Package(
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
             "MicrophoneAccess",
+            "MenuKeys",
             "Look",
             "Hotkeys",
             "ExternalRequests", "RequestReview",
@@ -43,6 +44,7 @@ let package = Package(
         service("StillCapture"),
         service("Selection", ["StillCapture", "Look"]),
         service("MicrophoneAccess"),
+        service("MenuKeys"),
         core("Hotkeys"),
         service("ExternalRequests"),
         // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
@@ -65,6 +67,7 @@ let package = Package(
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
         tests("MicrophoneAccessTests", ["MicrophoneAccess"]),
+        tests("MenuKeysTests", ["MenuKeys"]),
         tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
         // 只供 HotkeysTests 启动的另一个进程，扮演占用组合键的别的应用。
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
