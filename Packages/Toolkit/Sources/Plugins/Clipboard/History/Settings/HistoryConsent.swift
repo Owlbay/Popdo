@@ -1,0 +1,60 @@
+import Contracts
+import Foundation
+
+/// 开启前确认（画板 ClipFirst）。功能页的开关、首次打开窗、没有同意就按了快捷键，三处都走这一份。
+@MainActor public enum HistoryConsent {
+    /// 已经同意过直接放行；否则问一次，同意就把时间与所选保存时间写进设置。
+    public static func confirm(_ context: SettingsContext) async -> Bool {
+        await confirm(context.prompts, context.preferences, try? context.service(.historyEnvironment))
+    }
+    static func confirm(_ prompts: any Prompts, _ preferences: any Preferences, _ environment: HistoryEnvironment?) async -> Bool {
+        var settings = HistoryDesk.load(preferences)
+        if settings.consentedAt != nil { return true }
+        let answer = await prompts.ask(question(settings))
+        guard answer.button == "start" else { return false }
+        settings.keepDays = answer.choice.flatMap(Int.init) ?? settings.keepDays
+        settings.consentedAt = environment?.now() ?? Date()
+        do { try preferences.save(settings.normalized) } catch { return false }
+        if let feed = environment?.feed { await tryReading(feed) }
+        return true
+    }
+    /// 唯一当着用户的面读剪贴板的时机：系统要询问就在这时问。读到什么都丢掉，之前的内容不补录。
+    static func tryReading(_ feed: any PasteboardFeed) async {
+        _ = await feed.snapshot(expecting: feed.changeCount) { $0.types.isDisjoint(with: Screening.marks) && !$0.types.contains(Screening.remote) }
+    }
+
+    static func question(_ settings: HistorySettings) -> Question {
+        Question(title: "从现在起记录复制的内容？", rows: [
+            .init(symbol: "", title: "记录", text: "文本、网址、图片、文件"),
+            .init(symbol: "", title: "跳过", text: "标为机密、来源不明的内容"),
+            .init(symbol: "", title: "保存", text: "最多 \(settings.maxCount) 条、\(settings.maxMegabytes) MB"),
+            .init(symbol: "", title: "注意", text: "没标为机密的密码也会记下，复制前先暂停\n连续快速复制可能漏记"),
+        ], choice: .init(label: "保存", options: HistorySettings.days.map { .init(id: "\($0)", title: "\($0) 天") }, selected: "\(settings.keepDays)"),
+           buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "start", title: "开始记录", role: .primary)])
+    }
+}
+
+public enum ClearScope: Sendable { case unfavorited, everything }
+
+/// 删东西之前的两个询问（画板 ClipDialogs）。
+@MainActor enum HistoryQuestions {
+    /// nil 即取消。
+    static func clear(_ summary: HistorySummary, _ prompts: any Prompts) async -> ClearScope? {
+        var buttons = [Question.Button(id: "cancel", title: "取消", role: .cancel), .init(id: "all", title: "全部删除", role: .destructive)]
+        // 全是收藏或没有收藏时，两个按钮是同一个意思或什么也不删。
+        if summary.favorites > 0, summary.favorites < summary.count { buttons.append(.init(id: "rest", title: "只删未收藏的", role: .destructive)) }
+        let amount = summary.isUnreadable ? "历史读不出来，会全部删除" : "共 \(summary.count) 条" + (summary.favorites > 0 ? "，其中 \(summary.favorites) 条收藏" : "")
+        switch await prompts.ask(Question(title: "清除剪贴板历史？", detail: amount + "。删除后无法找回。", buttons: buttons)).button {
+        case "all": return .everything
+        case "rest": return .unfavorited
+        default: return nil
+        }
+    }
+    static func lower(to limit: String, _ impact: HistoryDesk.Impact, _ prompts: any Prompts) async -> Bool {
+        var detail = "会立即删除 \(impact.removed) 条更早的记录，收藏不受影响。"
+        if impact.favoritesExceed { detail += "收藏已经超过这个上限，新复制的内容不会存进历史。" }
+        return await prompts.ask(Question(title: "只保存 \(limit)？", detail: detail, buttons: [
+            .init(id: "cancel", title: "取消", role: .cancel), .init(id: "change", title: "删除并更改", role: .destructive),
+        ])).button == "change"
+    }
+}

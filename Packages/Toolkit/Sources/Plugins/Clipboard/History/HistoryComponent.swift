@@ -1,0 +1,520 @@
+import CoreGraphics
+import Contracts
+import Foundation
+
+/// 记录复制的内容，并把它放回剪贴板。
+@MainActor public final class HistoryComponent: Component {
+    public nonisolated static let manifest = ComponentManifest(
+        id: "clipboard.history", title: "历史", enabledByDefault: false,
+        actions: [
+            ActionDescriptor(id: "clipboard.history.open", title: "剪贴板历史", aliases: ["复制历史", "粘贴历史", "复制记录"], symbol: "clipboard",
+                             onRepeat: .reveal, effects: [.writesClipboard], placement: .init(.more, 20), failureTitle: "没有打开剪贴板历史"),
+            ActionDescriptor(id: "clipboard.history.pause", title: "暂停记录", aliases: ["暂停剪贴板历史"], symbol: "pause",
+                             entries: [.menu, .search], role: .whileLive, placement: .init(.more, 21), failureTitle: "没有暂停记录"),
+            ActionDescriptor(id: "clipboard.history.resume", title: "继续记录", aliases: ["恢复剪贴板历史"], symbol: "play",
+                             entries: [.menu, .search], role: .whileLive, placement: .init(.more, 22), failureTitle: "没有继续记录"),
+            // 快捷键页因此只列两行可设键的动作（画板 ClipSettings）。
+            ActionDescriptor(id: "clipboard.history.toggle", title: "暂停或继续记录", symbol: "playpause",
+                             entries: [.hotkey], placement: .init(.more, 23), failureTitle: "没有切换记录状态"),
+            ActionDescriptor(id: "clipboard.history.watch", title: "开始记录", symbol: "clipboard",
+                             entries: [.resume], effects: [.readsClipboard], placement: .init(.more, 24)),
+            ActionDescriptor(id: "clipboard.history.clear", title: "清除剪贴板历史", symbol: "trash",
+                             entries: [.settings], placement: .init(.more, 25), failureTitle: "没有清除剪贴板历史"),
+            .fixedKey("clipboard.history.key.copy", "复制", in: scope, Keys.copy),
+            .fixedKey("clipboard.history.key.copyPlain", "复制为纯文本", in: scope, Keys.copyPlain),
+            .fixedKey("clipboard.history.key.edit", "编辑", in: scope, Keys.edit),
+            .fixedKey("clipboard.history.key.favorite", "收藏", in: scope, Keys.favorite),
+            .fixedKey("clipboard.history.key.delete", "删除", in: scope, Keys.delete),
+            .fixedKey("clipboard.history.key.more", "更多动作", in: scope, Keys.more, isListed: false),
+        ],
+        optional: [Capability.preferences.id, Capability.dataFolder.id, Capability.prompts.id, Capability.notices.id, Capability.reveal.id, Capability.files.id,
+                   Capability.imageFiles.id, Capability.handoff.id, Capability.systemEvents.id, Capability.historyEnvironment.id],
+        background: "记录复制的内容，暂停或锁屏时停止", storedData: ["复制过的文本、网址、图片和文件引用"], settingsVersion: 1, symbol: "clipboard",
+        resume: "clipboard.history.watch", data: [DataDeclaration(kind: .content, title: "剪贴板历史", clear: "clipboard.history.clear")],
+        scopeTitles: [scope: "剪贴板历史"])
+    nonisolated static let scope: ScopeID = "clipboard.history.panel"
+    enum Keys {
+        static let copy = KeyCombo(36), copyPlain = KeyCombo(36, .shift), edit = KeyCombo(14, .command), favorite = KeyCombo(2, .command)
+        static let delete = KeyCombo(51, .command), more = KeyCombo(40, .command)
+    }
+
+    /// 从上到下取第一个成立的。`closed` 是还没开过库，`notOpened` 是库没开成，过后会再试。
+    enum State: Equatable { case needsConsent, closed, unreadable, notOpened(isFull: Bool), noAccess, paused, locked, recording }
+
+    private let owner: Owner
+    private let preferences: (any Preferences)?, environment: HistoryEnvironment?, dataFolder: (any DataFolder)?
+    private let prompts: (any Prompts)?, notices: (any Notices)?, reveal: (any Revealing)?
+    private let handoff: (any ActionHandoff)?, imageFiles: (any ImageFiles)?, systemEvents: (any SystemEvents)?
+
+    /// 设置区与面板据此重读：状态、设置、记录有变。
+    let changes = ChangeSignal()
+    private(set) var settings: HistorySettings
+    private let generation = Generation()
+    /// 测试用，开库之前设。
+    var faults = StoreFaults()
+    /// 测试换成不显示的。
+    var makePanel: (HistoryPanelModel) -> any HistoryPanelShowing = { HistoryPanel($0) }
+
+    private var store: HistoryStore?, recording: Hold?, events: Subscription?
+    private(set) var sampler: Sampler?
+    private var isLocked = false, isAsleep = false
+    private enum Opening { case no, done, failed(StoreError) }
+    private var opening = Opening.no
+    /// `refresh()` 落定的那一份：说「正在记录」时采样器一定在跑。
+    private(set) var state = State.needsConsent
+    /// 该记录却没在记录时，借切换应用的时机复查；正在记录时顺带发现权限被收回。
+    private var recheck: Subscription?, isRetrying = false
+    private var nextExpiry: Date?
+    /// 同一原因的提示，下次成功入库、清除或改设置之前只出一次。
+    private var told: Set<Trouble> = []
+    private(set) var jobs: [UUID: Task<Void, Never>] = [:]
+    /// 正在用库的几处。设置区发起的不在 `jobs` 里，停用时也要等它们。
+    private var inFlight = 0, onIdle: [CheckedContinuation<Void, Never>] = []
+    private var panel: (any HistoryPanelShowing)?, model: HistoryPanelModel?
+    private var waiting: [UUID: AsyncStream<Void>.Continuation] = [:]
+
+    public init(context: ComponentContext) throws(ActionError) {
+        owner = context.owner
+        preferences = try? context.service(.preferences); environment = try? context.service(.historyEnvironment)
+        dataFolder = try? context.service(.dataFolder); prompts = try? context.service(.prompts)
+        notices = try? context.service(.notices); reveal = try? context.service(.reveal)
+        handoff = try? context.service(.handoff); imageFiles = try? context.service(.imageFiles)
+        systemEvents = try? context.service(.systemEvents)
+        settings = preferences.map(HistoryDesk.load) ?? HistorySettings()
+        state = current
+    }
+    /// 暂停着也恢复：以暂停态待着，菜单才有「已暂停」与「继续记录」。
+    public static func wantsResume(_ probe: ResumeProbe) -> Bool { HistoryDesk.load(probe.preferences).consentedAt != nil }
+
+    // MARK: 动作
+
+    public func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        switch call.action {
+        case "clipboard.history.open": try await open()
+        case "clipboard.history.pause": try setPaused(true, from: call.source)
+        case "clipboard.history.resume": try setPaused(false, from: call.source)
+        case "clipboard.history.toggle":
+            // 后台恢复还没轮到就按了快捷键。
+            if settings.consentedAt != nil, !isOpen { try await begin() }
+            try setPaused(!settings.isPaused, from: call.source)
+        case "clipboard.history.watch":
+            // 同意可能是实例建好之后才在设置区或首次打开窗里给的。
+            if settings.consentedAt == nil, let preferences { settings = HistoryDesk.load(preferences) }
+            guard settings.consentedAt != nil else { return .empty }
+            // 库读不出来不在启动时弹窗，设置区与面板会说。
+            do throws(ActionError) { try await begin() } catch { if state != .unreadable { throw error } }
+        case "clipboard.history.clear":
+            // 库坏了或磁盘满了开不了，照样能清。
+            do throws(ActionError) { try await begin() } catch { if !isReady || !owner.isActive { throw error } }
+            guard let prompts else { throw .missing(Capability.prompts.id) }
+            let summary = (try? await summary()) ?? HistorySummary(isUnreadable: true)
+            if summary.count == 0, !summary.isUnreadable { return .empty }
+            guard let scope = await HistoryQuestions.clear(summary, prompts) else { throw .cancelled }
+            try await clear(scope)
+        default: throw .notAccepted
+        }
+        return .empty
+    }
+    public func availability(of action: ActionID) -> ActionError? {
+        switch action {
+        case "clipboard.history.pause": !settings.isPaused && [.closed, .recording, .locked].contains(state) ? nil : .stale
+        case "clipboard.history.resume": settings.consentedAt != nil && settings.isPaused ? nil : .stale
+        case "clipboard.history.toggle": settings.consentedAt != nil ? nil : .stale
+        default: nil
+        }
+    }
+    public func control(_ control: SessionControl, session: InvocationID) { if control == .reveal { panel?.show() } }
+    public var holdings: [Holding] {
+        switch state {
+        case .recording, .locked: [Holding(title: "剪贴板历史", symbol: "clipboard", count: 0, action: "clipboard.history.pause", detail: "正在记录")]
+        case .paused: [Holding(title: "剪贴板历史", symbol: "clipboard", count: 0, action: "clipboard.history.resume", detail: "已暂停")]
+        default: []
+        }
+    }
+    public var activities: [Activity] {
+        func activity(_ state: Activity.State, _ control: ActionID) -> [Activity] {
+            [Activity(id: "clipboard.history.recording", title: "记录剪贴板", symbol: "clipboard", detail: "复制时", state: state, control: control)]
+        }
+        return switch state {
+        case .recording: activity(.listening, "clipboard.history.pause")
+        case .paused: activity(.paused, "clipboard.history.resume")
+        default: []
+        }
+    }
+
+    // MARK: 记录状态
+
+    private var current: State {
+        if settings.consentedAt == nil { return .needsConsent }
+        switch opening {
+        case .no: return .closed
+        case .failed(.unreadable): return .unreadable
+        case .failed(let error): return .notOpened(isFull: error == .full)
+        case .done: break
+        }
+        if environment?.feed.access != .allowed { return .noAccess }
+        if settings.isPaused { return .paused }
+        return isLocked || isAsleep ? .locked : .recording
+    }
+    /// 库归它管，设置区不要自己去开。开始开库就是真，直到这个实例没了。
+    var isReady: Bool { store != nil }
+    private var isOpen: Bool { if case .done = opening { true } else { false } }
+
+    /// 开库、清到期、开始监听；已经开始就只重试没开成的库。
+    func begin() async throws(ActionError) {
+        guard let environment else { throw .missing(Capability.historyEnvironment.id) }
+        if store == nil {
+            guard let dataFolder else { throw .missing(Capability.dataFolder.id) }
+            let folder = try dataFolder.url(.content)
+            // 设置区可能正短暂开着同一个库，或正在清空它。
+            await Turn.take(folder)
+            defer { Turn.pass(folder) }
+            try owner.checkActive()
+            if store == nil {
+                store = HistoryStore(folder: folder, generation: generation, faults: faults)
+                events = systemEvents?.observe { [weak self] in self?.hear($0) }
+                sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) }
+            }
+        }
+        defer { refresh() }
+        switch try await run("打开剪贴板历史", { store throws(StoreError) in try await store.open() }) {
+        case .success: opening = .done
+        case .failure(let error): opening = .failed(error); throw error.shown
+        }
+        try await sweep()
+    }
+    /// 重新算一遍状态；访问设置、锁屏、暂停变了都到这里。停用之后不再动。
+    func refresh() {
+        guard owner.isActive else { return }
+        let old = state, runs = current == .recording
+        state = current
+        if let sampler, runs != sampler.isRunning {
+            if runs {
+                recording = owner.ledger.hold(label: "记录剪贴板", for: owner)
+                sampler.start()
+            } else {
+                sampler.stop()
+                recording?.release(); recording = nil
+            }
+        }
+        let waits = switch state { case .recording, .noAccess, .notOpened: true; default: false }
+        if waits != (recheck != nil) { recheck = waits ? environment?.frontApps.observe { [weak self] _ in self?.look() } : nil }
+        guard state != old else { return }
+        changes.send()
+        handoff?.changes.send()
+    }
+    /// 用户多半刚从系统设置回来，或刚腾出磁盘。不为此设定时器。
+    private func look() {
+        if case .notOpened = state { retry() } else { refresh() }
+    }
+    func retry() {
+        guard !isRetrying, owner.isActive else { return }
+        isRetrying = true
+        background { try? await $0.begin(); $0.isRetrying = false }
+    }
+    private func hear(_ event: SystemEvent) {
+        switch event {
+        case .locked: isLocked = true
+        case .unlocked: isLocked = false
+        case .willSleep: isAsleep = true
+        case .didWake: isAsleep = false
+        case .displaysChanged: return
+        }
+        refresh()
+        guard event == .unlocked || event == .didWake else { return }
+        if case .notOpened = state { retry() } else { background { try? await $0.sweep() } }
+    }
+    func setPaused(_ isPaused: Bool, from entry: EntryID) throws(ActionError) {
+        if let reason = availability(of: isPaused ? "clipboard.history.pause" : "clipboard.history.resume") { throw reason }
+        settings.isPaused = isPaused
+        if isPaused { generation.advance() }
+        refresh()
+        // 存不下也先停住：宁可下次启动又开始记，也不能现在还在记。
+        try preferences?.save(settings)
+        // 用快捷键时别处看不到发生了什么。
+        if entry == .hotkey { notices?.show(Notice(title: isPaused ? "已暂停记录" : "已继续记录", tone: .done, key: "state"), onButton: nil) }
+    }
+    /// 「去允许」：系统还肯问就当面试读一次，不肯就去系统设置。
+    func allowAccess() async {
+        guard let feed = environment?.feed else { return }
+        if feed.access == .asks { await HistoryConsent.tryReading(feed) }
+        if feed.access != .allowed { feed.openPrivacySettings() }
+        refresh()
+    }
+
+    // MARK: 入库
+
+    private enum Trouble: Hashable { case tooLarge, favoritesFillBytes, favoritesFillCount, full, failed }
+
+    private func take(_ change: Sampler.Change) async {
+        guard let environment else { return }
+        guard environment.feed.access == .allowed else { return refresh() }
+        let excluded = Set(settings.excluded.map(\.bundleID)), limits = settings.limits, now = environment.now(), feed = environment.feed
+        let result: Result<IngestOutcome, StoreError>
+        do throws(ActionError) {
+            result = try await run("保存复制的内容") { store throws(StoreError) in
+                let read = await feed.snapshot(expecting: change.count) { Screening.judge($0, seen: change.sources, excluded: excluded) == .record }
+                // 读的时候又变了就放弃，下一次检查会看到新的。
+                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return .skipped }
+                return try await store.ingest(draft, limits, now: now, generation: change.generation)
+            }
+        } catch { return }
+        switch result {
+        case .success(.stored):
+            told = []
+            notices?.dismiss(key: "trouble")
+            nextExpiry = nextExpiry ?? now.addingTimeInterval(limits.keep)
+            changes.send()
+        case .success(.refused(let reason)):
+            switch reason {
+            case .tooLarge: tell(.tooLarge)
+            case .favoritesFillBytes: tell(.favoritesFillBytes)
+            case .favoritesFillCount: tell(.favoritesFillCount)
+            }
+        case .success(.skipped), .success(.superseded), .failure(.superseded), .failure(.unreadable): break
+        case .failure(.full): tell(.full)
+        case .failure(.failed), .failure(.closed): tell(.failed)
+        }
+    }
+    private func tell(_ trouble: Trouble) {
+        guard told.insert(trouble).inserted else { return }
+        let capacity = "\(settings.maxMegabytes) MB", copied = "已复制，但没有存进历史", kept = "没有存进历史"
+        let (title, detail, button): (String, String, String?) = switch trouble {
+        case .favoritesFillBytes: (copied, "收藏占满了 \(capacity)", "管理收藏")
+        case .favoritesFillCount: (copied, "收藏占满了 \(settings.maxCount) 条", "管理收藏")
+        case .tooLarge: (copied, "这一项比 \(capacity) 还大", nil)
+        case .full: (kept, "磁盘已满", "清除历史…")
+        case .failed: (kept, "保存时出错", nil)
+        }
+        notices?.show(Notice(title: title, detail: detail, tone: .warning, button: button, stays: true, key: "trouble")) { [weak self] in
+            self?.notices?.dismiss(key: "trouble")
+            if trouble == .full { self?.goToClear() } else { self?.showPanel(onlyFavorites: true) }
+        }
+    }
+    func goToClear() { reveal?.reveal(.feature("clipboard", anchor: "clear")) }
+
+    // MARK: 到期
+
+    /// 每次定时检查顺带比一次，不碰磁盘。
+    private func tick() {
+        guard let nextExpiry, let environment, environment.now() > nextExpiry else { return }
+        self.nextExpiry = nil
+        background { try? await $0.sweep() }
+    }
+    /// - Parameter trims: 连超出上限的也删。只在用户改上限时用，那时已经问过他。
+    func sweep(trims: Bool = false) async throws(ActionError) {
+        guard let environment else { return }
+        let limits = settings.limits, now = environment.now()
+        let (removed, next) = try await use("清理到期的记录") { store throws(StoreError) in
+            (try await trims ? store.trim(limits, now: now) : store.sweep(limits, now: now), try await store.nextExpiry(limits))
+        }
+        nextExpiry = next
+        if removed > 0 { changes.send() }
+    }
+
+    // MARK: 给设置区与面板
+
+    /// 在后台用库的唯一一处。停用后结果自动丢弃，`shutdown()` 会等在途的结束。
+    private func run<T: Sendable>(_ purpose: String, _ work: @escaping @Sendable (HistoryStore) async throws(StoreError) -> T) async throws(ActionError) -> Result<T, StoreError> {
+        guard let store else { throw .missing(Capability.dataFolder.id) }
+        inFlight += 1
+        defer {
+            inFlight -= 1
+            if inFlight == 0 { onIdle.forEach { $0.resume() }; onIdle = [] }
+        }
+        let result = try await owner.run(purpose, work: { () async -> Result<T, StoreError> in
+            do throws(StoreError) { return .success(try await work(store)) } catch { return .failure(error) }
+        }, commit: { $0 })
+        // 用着用着读不出来了，或清除时没能重新建好：不再说在记录。
+        if isOpen, case .failure(let error) = result, error == .unreadable || error == .closed { opening = .failed(error); refresh() }
+        return result
+    }
+    func use<T: Sendable>(_ purpose: String, _ work: @escaping @Sendable (HistoryStore) async throws(StoreError) -> T) async throws(ActionError) -> T {
+        let result = try await run(purpose, work)
+        do throws(StoreError) { return try result.get() } catch { throw error.shown }
+    }
+    /// 面板发起的活儿都记在这里，停用时取消并等它们结束。
+    func background(_ work: @escaping @MainActor (HistoryComponent) async -> Void) {
+        guard owner.isActive else { return }
+        let id = UUID()
+        jobs[id] = Task { [weak self] in
+            if let self { await work(self) }
+            self?.jobs[id] = nil
+        }
+    }
+    func summary() async throws(ActionError) -> HistorySummary {
+        if case .failed(.unreadable) = opening { return HistorySummary(isUnreadable: true) }
+        let limits = settings.limits, now = environment?.now() ?? Date()
+        return try await use("统计历史") { store throws(StoreError) in try await store.summary(limits, now: now) }
+    }
+    /// 在现在的设置上改，不收整份：询问开着时用户可能刚按了暂停，那一下不能被盖掉。
+    func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) {
+        let old = settings.limits
+        var new = settings
+        edit(&new)
+        new = new.normalized
+        try preferences?.save(new)
+        settings = new
+        generation.advance()
+        told = []
+        if isOpen { try await sweep(trims: new.limits != old) }
+        refresh()
+        changes.send()
+    }
+    func clear(_ scope: ClearScope) async throws(ActionError) {
+        generation.advance()
+        let result = try await run("清除剪贴板历史") { store throws(StoreError) in
+            switch scope {
+            case .unfavorited: try await store.clearUnfavorited()
+            case .everything: try await store.wipe(reopening: true)
+            }
+        }
+        switch (result, scope) {
+        case (.success, .everything): opening = .done; nextExpiry = nil
+        case (.success, .unfavorited): break
+        // 已经关了库，没能重新建好。
+        case (.failure(let error), .everything): opening = .failed(error); refresh(); throw error.shown
+        case (.failure(let error), .unfavorited): throw error.shown
+        }
+        told = []
+        notices?.dismiss(key: "trouble")
+        refresh()
+        changes.send()
+    }
+
+    func rows(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool) async throws(ActionError) -> [HistoryRow] {
+        let limits = settings.limits, now = now
+        return try await use("查找历史") { store throws(StoreError) in try await store.rows(words, kind, onlyFavorites: onlyFavorites, limits, now: now) }
+    }
+    /// 连同哪些文件已经不在：只在选中时查。
+    func detail(_ id: Int64) async -> (HistoryDetail, missing: Set<URL>, CGImage?)? {
+        guard let environment else { return nil }
+        let found = try? await use("预览一条历史") { store throws(StoreError) -> (HistoryDetail, Set<URL>, CGImage?)? in
+            guard let detail = try await store.detail(id) else { return nil }
+            return (detail, Set(detail.files.filter { !environment.fileExists($0) }), detail.kind == .image ? await store.thumbnail(id, fitting: Blobs.thumbnail) : nil)
+        }
+        return found ?? nil
+    }
+    func thumbnail(_ id: Int64) async -> CGImage? {
+        (try? await use("读取缩略图") { store throws(StoreError) in await store.thumbnail(id, fitting: 88) }) ?? nil
+    }
+    func setFavorite(_ id: Int64, _ isFavorite: Bool) async throws(ActionError) {
+        let limits = settings.limits, now = now
+        try await use("更改收藏") { store throws(StoreError) in try await store.setFavorite(id, isFavorite, limits, now: now) }
+        // 刚取消收藏的可能是最早到期的那条。
+        try await sweep()
+        changes.send()
+    }
+    func delete(_ id: Int64) async throws(ActionError) {
+        generation.advance()
+        try await use("删除一条历史") { store throws(StoreError) in try await store.delete([id]) }
+        changes.send()
+    }
+    var now: Date { environment?.now() ?? Date() }
+
+    /// 放回剪贴板。成功返回 nil。
+    func copy(_ id: Int64, plain: Bool) async -> Copying.Refusal? {
+        guard let environment, let sampler else { return .notWritten }
+        let ready = try? await use("读取一条历史") { store throws(StoreError) in
+            try await store.payload(id).map { Copying.items(for: $0, plain: plain, exists: environment.fileExists) }
+        }
+        switch ready ?? nil {
+        case nil: return .notWritten
+        case .failure(let reason): return reason
+        case .success(let items):
+            guard owner.isActive, await sampler.pauseWhileWriting({ await environment.feed.write(items) }) != nil else { return .notWritten }
+            let now = now
+            try? await use("更新时间") { store throws(StoreError) in try await store.touch(id, now: now) }
+            return nil
+        }
+    }
+
+    // MARK: 图片交给别的组件
+
+    /// 哪个组件没开就没有哪一项。
+    var imageActions: [ActionDescriptor] { imageFiles == nil ? [] : handoff?.actions(at: .resultPanel, for: .image, target: nil) ?? [] }
+    /// 交出的是解码后的独立副本，之后删掉这条历史不影响已经打开的编辑或贴图。
+    func hand(_ id: Int64, to action: ActionDescriptor) async -> Copying.Refusal? {
+        let payload = try? await use("读取一条历史") { store throws(StoreError) in try await store.payload(id) }
+        guard let handoff, let imageFiles, let payload, case .image(_, let original?) = payload,
+              let image = try? await imageFiles.load(FileRef(original, grant: .ownExport)) else { return .imageUnreadable }
+        defer { image.release() }
+        // 先收起再执行，动作打开的窗口才能拿到焦点。
+        panel?.close()
+        do throws(ActionError) {
+            try await handoff.perform(action.id, at: .resultPanel, input: .image(image), version: nil, target: nil).release()
+        } catch {
+            let text: String? = switch error {
+            case .cancelled, .disabled(owner.component), .failed(.told, _): nil
+            case .failed(_, let text), .needsSetup(let text): text
+            case .needsPermission(let permission): "需要「\(permission.title)」权限"
+            default: "这个功能现在不可用"
+            }
+            if let text { notices?.show(Notice(title: action.failureTitle ?? "没有完成", detail: text, tone: .warning, key: "handoff"), onButton: nil) }
+        }
+        return nil
+    }
+
+    // MARK: 面板
+
+    private func open() async throws(ActionError) {
+        guard let preferences else { throw .missing(Capability.preferences.id) }
+        if settings.consentedAt == nil {
+            guard let prompts else { throw .missing(Capability.prompts.id) }
+            guard await HistoryConsent.confirm(prompts, preferences, environment) else { throw .cancelled }
+            settings = HistoryDesk.load(preferences)
+        }
+        try await begin()
+        if Task.isCancelled { throw .cancelled }
+        showPanel(onlyFavorites: false)
+        let id = UUID(), (closed, end) = AsyncStream<Void>.makeStream()
+        waiting[id] = end
+        for await _ in closed { break }
+        waiting[id] = nil
+        try owner.checkActive()
+        if Task.isCancelled { panel?.close(); throw .cancelled }
+    }
+    private func showPanel(onlyFavorites: Bool) {
+        guard owner.isActive, isOpen else { return }
+        if panel == nil {
+            let model = HistoryPanelModel(self), panel = makePanel(model)
+            model.onFinish = { [weak panel] in panel?.close() }
+            panel.onClose = { [weak self] in
+                self?.model?.close()
+                self?.model = nil; self?.panel = nil
+                self?.waiting.values.forEach { $0.yield() }
+            }
+            self.model = model; self.panel = panel
+            model.open()
+        }
+        if onlyFavorites { model?.showFavorites() }
+        panel?.show()
+    }
+
+    // MARK: 结束
+
+    public func shutdown() async throws(ActionError) {
+        generation.advance()
+        events = nil; recheck = nil
+        sampler?.stop()
+        panel?.close()
+        for key in ["trouble", "state", "handoff"] { notices?.dismiss(key: key) }
+        let running = Array(jobs.values)
+        running.forEach { $0.cancel() }
+        await sampler?.finish()
+        for job in running { await job.value }
+        if inFlight > 0 { await withCheckedContinuation { onIdle.append($0) } }
+        await store?.close()
+        recording?.release(); recording = nil
+    }
+}
+extension Permission {
+    fileprivate var title: String {
+        switch self {
+        case .screenCapture: "录屏"
+        case .microphone: "麦克风"
+        case .speechRecognition: "语音识别"
+        case .accessibility: "辅助功能"
+        }
+    }
+}

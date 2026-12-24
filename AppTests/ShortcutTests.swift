@@ -715,11 +715,11 @@ import Testing
 
     @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() throws {
         let app = try real(), model = app.shortcuts, bindable = app.center.catalog.actions.filter(app.hotkeys.isBindable).map(\.id)
-        #expect(model.categories.map(\.title) == ["查找", "图片", "其他"] && model.groups.map(\.title) == ["一下", "截图"])
-        #expect(bindable.count == 15)
+        #expect(model.categories.map(\.title) == ["查找", "图片", "其他"] && model.groups.map(\.title) == ["一下", "截图", "剪贴板"])
+        #expect(bindable.count == 17)
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable.sorted()) }
         #expect(model.categories.map { $0.rows.map(\.title) } == [
-            ["搜索"],
+            ["搜索", "剪贴板历史", "暂停或继续记录"],
             ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "编辑剪贴板图片", "打开图片编辑…"],
             ["设置…", "管理功能…"],
         ])
@@ -807,7 +807,7 @@ import Testing
         #expect(Set(model.fixed.flatMap(\.rows).flatMap(\.combos)) == listed && !listed.contains(KeyCombo(24, .command)))
     }
     @Test func 两列与画板一致() {
-        #expect(FixedKeysPage.columns(model.fixed).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
+        #expect(FixedKeysPage.columns(model.fixed).map { $0.map(\.title) } == [["搜索", "贴图", "截图选区"], ["编辑", "剪贴板历史"]])
         #expect(FixedKeysPage.columns([]) == [[], []])
     }
     @Test func 没列出的仍拦住全局键_提示点名界面() {

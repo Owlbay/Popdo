@@ -164,7 +164,9 @@ let package = Package(
         tests("SearchFlowTests", ["SearchCommon", "SearchApps", "SearchFiles", "SearchIndex"]),
         tests("CaptureCommonTests", ["CaptureCommon", "Look"]),
         tests("CaptureScrollTests", ["CaptureScroll", "CaptureCommon", "LiveCapture", "Look"]),
-        tests("ClipboardHistoryTests", ["ClipboardHistory", "Look"]),
+        // 规则与存储随时能跑；要建组件实例的另放。
+        tests("ClipboardHistoryTests", ["ClipboardHistory"]),
+        tests("ClipboardHistoryComponentTests", ["ClipboardHistory", "Look"]),
         tests("OCRCommonTests", ["OCRCommon", "OCRTestSupport"]),
         tests("OCRVisionTests", ["OCRVision", "OCRCommon", "OCRTestSupport", "Selection", "Look"]),
         tests("OCRQuickCopyTests", ["OCRQuickCopy", "OCRCommon", "OCRTestSupport", "Selection", "Look"]),
