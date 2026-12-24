@@ -181,7 +181,7 @@ let package = Package(
         // 会造出面板组件实例的几条：组件默认会开真窗口，与只碰状态和离屏视图的分开放。
         tests("TranslatePanelComponentTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport"]),
         tests("TranslateSystemTests", ["TranslateSystem", "TranslateCommon", "TranslateTestSupport"]),
-        tests("TranslateModelTests", ["TranslateModel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        tests("TranslateModelTests", ["TranslateModel", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateAPITests", ["TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateDeepLTests", ["TranslateDeepL", "TranslateCommon"]),
         tests("TranslateYoudaoTests", ["TranslateYoudao", "TranslateCommon"]),

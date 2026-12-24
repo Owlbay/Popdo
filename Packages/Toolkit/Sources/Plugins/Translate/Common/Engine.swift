@@ -17,8 +17,9 @@ public struct TranslationOutput: Sendable, Equatable {
     public var text: String
     /// 与 `request.segments` 逐段对齐时才有；对不上就给 nil，不得凑数。
     public var segments: [String]?
-    public var from: LanguageID
-    public init(text: String, segments: [String]? = nil, from: LanguageID) { self.text = text; self.segments = segments; self.from = from }
+    /// 认不出时为 nil。模型不需要知道源语言也能译，不该为此拦下。
+    public var from: LanguageID?
+    public init(text: String, segments: [String]? = nil, from: LanguageID?) { self.text = text; self.segments = segments; self.from = from }
 }
 
 public enum TranslationEvent: Sendable, Equatable {
