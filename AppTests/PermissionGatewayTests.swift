@@ -37,9 +37,11 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
-/// 正式的登记与路由，系统的授权、说明窗、系统设置全是替身：不显示任何窗口，不请求任何权限。
+/// 正式的登记与路由，系统的授权、说明窗、系统设置、回到前台与授权变化的通知全是替身：不显示任何窗口，不请求任何权限。
 @MainActor @Suite(.serialized) final class 按需权限 {
     private let folder = temporaryFolder(), desk = FakeDesk(), app: Composition, center: PermissionCenter, state = State()
+    /// 不听全应用共用的那两处：同时在跑的要屏幕的套件会真的让应用回到前台，通知次数就数不准。
+    private let notifications = NotificationCenter(), trustChanged = Notification.Name("test.\(UUID().uuidString)")
     /// 说明窗与系统两边发生过的事。
     @MainActor private final class State {
         var granted: Set<Permission> = [], answered: Set<Permission> = []
@@ -60,6 +62,7 @@ import Testing
         }
     }
     init() throws {
+        desk.windows = { [] }; desk.isActive = false                              // 同样不看真实的窗口与键盘：说明窗的占用结束时会替开着的窗口接着占用
         let state = state, defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path))
         // 与真实系统一样：麦克风、语音识别由系统说问过没有，另两项由我们自己记。
         let permissions = SystemPermissions(system: .init(isGranted: { state.granted.contains($0) },
@@ -67,14 +70,17 @@ import Testing
                                                           wasAsked: { [.microphone, .speechRecognition].contains($0) ? state.answered.contains($0) : nil }),
                                             defaults: defaults, focus: desk.focus, open: { state.opened.append($0.query() ?? "") }, show: state.show)
         app = Composition(shell: RecordingShell(), defaults: defaults, dataFolder: folder, permissions: permissions, focus: desk.focus,
-                          registrations: [.hostPermissions, Registration(plugin: "test", components: [Asker.self, Mover.self])],
+                          registrations: [.permissions(notifications: notifications, trustChanged: trustChanged), Registration(plugin: "test", components: [Asker.self, Mover.self])],
                           plugins: [PluginManifest(id: "test", title: "测试", components: [Asker.manifest, Mover.manifest])])
-        center = try app.capabilities.context(for: app.ledger.host, manifest: ComponentManifest(id: "test", title: "", enabledByDefault: true, actions: [],
-                                                                                              optional: [Capability.permissionCenter.id])).service(.permissionCenter)
+        center = try Self.center(of: app)
         Asker.ending = { _ in nil }
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
+    private static func center(of app: Composition) throws -> PermissionCenter {
+        try app.capabilities.context(for: app.ledger.host, manifest: ComponentManifest(id: "test", title: "", enabledByDefault: true, actions: [],
+                                                                                     optional: [Capability.permissionCenter.id])).service(.permissionCenter)
+    }
     private func ask(_ gate: any PermissionGate, _ permission: Permission) -> Task<Result<Bool, ActionError>, Never> {
         Task { () -> Result<Bool, ActionError> in do throws(ActionError) { return .success(try await gate.request(permission)) } catch { return .failure(error) } }
     }
@@ -260,6 +266,17 @@ import Testing
         answer.give(true)
         try await Task.sleep(for: .milliseconds(50))
         #expect(heard == 0)
+        withExtendedLifetime(watching) {}
+    }
+
+    /// 其余用例听的都是替身，正式的登记接没接在本应用上在这里核对。别的套件此时也可能让应用回到前台，所以只看有没有，不数次数。
+    @Test func 正式的登记_本应用回到前台时通知() throws {
+        let real = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "real").path)), dataFolder: folder,
+                               permissions: app.permissions, focus: desk.focus, registrations: [.hostPermissions], plugins: [])
+        var isHeard = false
+        let watching = try Self.center(of: real).changes.observe { isHeard = true }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        #expect(isHeard)
         withExtendedLifetime(watching) {}
     }
 
