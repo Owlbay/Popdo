@@ -18,9 +18,11 @@ public struct OcrEngineInfo: Sendable, Equatable {
     public var needsConfirmation: Bool
     /// 假：结果是一整段文字，界面不出勾选、警告和定位框。
     public var givesLines: Bool
-    public init(id: OcrEngineID, title: String, symbol: String, isOnDevice: Bool, needsConfirmation: Bool, givesLines: Bool) {
+    /// 现在不能选它的原因，如「密钥无效」；能用就是 nil。
+    public var problem: String?
+    public init(id: OcrEngineID, title: String, symbol: String, isOnDevice: Bool, needsConfirmation: Bool, givesLines: Bool, problem: String? = nil) {
         self.id = id; self.title = title; self.symbol = symbol
-        self.isOnDevice = isOnDevice; self.needsConfirmation = needsConfirmation; self.givesLines = givesLines
+        self.isOnDevice = isOnDevice; self.needsConfirmation = needsConfirmation; self.givesLines = givesLines; self.problem = problem
     }
 }
 
@@ -47,8 +49,8 @@ public protocol OcrEngine: Sendable {
 
 public enum OcrFailure: Error, Sendable, Equatable {
     case cancelled
-    /// 上限由适配器给。
-    case tooLarge(bytes: Int, limit: Int)
+    /// 上限由适配器给；对方退回时没说是多少就是 nil。
+    case tooLarge(bytes: Int, limit: Int?)
     /// 这个引擎用不了，附它的名字。
     case unavailable(String)
     /// 图、范围或引擎已经变了。

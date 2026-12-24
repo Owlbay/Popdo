@@ -42,6 +42,7 @@ extension ReviewModel {
             guard !isNoteHidden, case .uncertain(let doubt) = order else { return nil }
             return switch doubt {
             case .columns: .init(lead: .warning, text: Wording.columns, acts: picture == nil ? [.dismiss] : [.narrow, .dismiss])
+            case .cut: .init(lead: .warning, text: Wording.cut, acts: [.narrow, .dismiss])
             case .seam: .init(lead: .warning, text: Wording.seam, acts: [.dismiss])
             }
         }

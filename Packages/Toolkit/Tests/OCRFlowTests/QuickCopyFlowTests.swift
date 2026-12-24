@@ -109,6 +109,8 @@ import ToolkitTestSupport
         let model = try #require(ocr?.windows.first?.model)
         #expect(clipboard.texts.isEmpty && fakes.notices.shown.isEmpty && model.origin == .screenshot && model.phase == .ready)
         #expect(model.rows.map(\.text) == ["Perrnission denied", "retry"] && engine.calls.count == 1)
+        // 首选是外接的，但这份是本机认的：照系统逐行显示。
+        #expect(model.engine.info.id == .system && model.engine.info.givesLines)
         model.setText("Permission denied", of: 0)
         model.toggle(0)
         model.copy()

@@ -6,7 +6,7 @@ import OCRCommon
 
 /// 系统自带的识别，只在本机算。全应用只用这一种配置：每换一种，系统第一次要花十几秒准备。
 struct VisionEngine: OcrEngine {
-    static let info = OcrEngineInfo(id: .system, title: "系统", symbol: "display", isOnDevice: true, needsConfirmation: false, givesLines: true)
+    static let info = OcrEngineInfo(id: .system, title: Wording.system, symbol: "display", isOnDevice: true, needsConfirmation: false, givesLines: true)
     var info: OcrEngineInfo { Self.info }
     /// 没有调度服务时照样最多两块。
     let workload: (any Workload)?

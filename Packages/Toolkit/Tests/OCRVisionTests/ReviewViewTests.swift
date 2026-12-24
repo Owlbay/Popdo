@@ -168,6 +168,43 @@ import ToolkitTestSupport
         let controller = ReviewController(desk.model, cascade: 0) {}
         #expect(titles(controller.topBar) == ["复制"] && controller.body.original.enclosingScrollView?.isHidden == true)
     }
+    @Test func 首选外接时_交来的现成结果仍按系统逐行显示_再选外接才等发送() async throws {
+        let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud], preferred: cloud.info.id))
+        try await desk.open()   // 装上组件
+        try desk.stand!.real.openReview(try desk.image(), origin: .screenshot, result: .of(["Perrnission", "retry"], confidence: 0.3))
+        let picked = desk.model
+        _ = try await desk.stand!.perform(Invocation(action: OcrID.review, source: .resultPanel, input: .lines([TextLine("Perrnission", confidence: 0.3), TextLine("retry", confidence: 0.3)])))
+        let given = desk.model
+        #expect(picked !== given && picked.hasPicture && !given.hasPicture)
+        for model in [picked, given] {
+            let controller = ReviewController(model, cascade: 0) {}
+            controller.announce = { _ in }
+            #expect(model.engine.info.id == .system && model.phase == .ready && model.rows.count == 2 && model.rows.allSatisfy(\.isDoubtful))
+            func table(_ view: NSView) -> NSTableView? { view as? NSTableView ?? view.subviews.lazy.compactMap(table).first }
+            #expect(table(controller.body)?.isHiddenOrHasHiddenAncestor == false)
+            model.toggle(0)
+            controller.topBar.update()
+            #expect(titles(controller.topBar).contains("复制 1 行"))
+        }
+        let controller = ReviewController(picked, cascade: 0) {}, menu = try #require(controller.topBar.stops.first { $0 is NSPopUpButton } as? NSPopUpButton)
+        controller.announce = { _ in }
+        #expect(menu.titleOfSelectedItem == "系统")
+        picked.choose(cloud.info.id)
+        #expect(picked.phase == .unsent && picked.rows.isEmpty && picked.engine.info.id == cloud.info.id)
+        #expect(cloud.calls.isEmpty && desk.engine.calls.isEmpty)
+    }
+    @Test func 用不了的服务在菜单里写明原因_选不了() async throws {
+        let bad = FakeOcrEngine(.init(id: OcrEngineID("ext.bad"), title: "旧模型", symbol: "cube", isOnDevice: false, needsConfirmation: true, givesLines: false, problem: "密钥无效"))
+        let source = FakeEngineSource([FakeOcrEngine.external(), bad]), controller = try await open(Desk(source: source)), model = controller.model
+        func items(_ view: NSView) -> [NSMenuItem] { (view as? NSPopUpButton)?.itemArray ?? view.subviews.flatMap(items) }
+        #expect(items(controller.topBar).filter { !$0.isSeparatorItem }.map(\.title) == ["系统", "视觉模型", "旧模型", "服务设置…"])
+        #expect(items(controller.topBar).filter { !$0.isSeparatorItem }.map(\.isEnabled) == [true, true, false, true] && items(controller.topBar)[2].badge?.stringValue == "密钥无效")
+        model.choose(bad.info.id)
+        #expect(model.engine.info.id == .system && model.phase == .ready)
+        // 设置里修好之后，开着的窗口当场跟上。
+        source.engines = [FakeOcrEngine.external()]
+        #expect(await eventually { items(controller.topBar).filter { !$0.isSeparatorItem }.count == 3 })
+    }
     @Test func 各种状态右栏只出该有的() async throws {
         let empty = try await open(Desk(.of([])))
         #expect(titles(empty.body).isEmpty && !empty.topBar.stops.isEmpty)
@@ -192,5 +229,19 @@ import ToolkitTestSupport
         let again = Offscreen.host(OcrSettings(bench.settingsContext(for: "ocr.text")), width: 588)
         #expect(again.elements.contains { $0.value as? String == "合并段落" || $0.label == "合并段落" })
         #expect(bench.instance(OcrStandIn.self) == nil)   // 看设置不创建实例
+        #expect(screen.find("ocr.services") == nil)   // 没有外接识字就没有「服务」一行
+    }
+    @Test func 服务一行写首选的名字_点了去服务页() throws {
+        let cloud = FakeOcrEngine.external(), source = FakeEngineSource([cloud]), bench = Bench(plugin: "ocr", OcrStandIn.self)
+        bench.capabilities.register(.ocrEngines) { _ in source }
+        let context = bench.settingsContext(for: "ocr.text"), screen = Offscreen.host(OcrSettings(context), width: 588), row = try #require(screen.find("ocr.services"))
+        #expect(screen.elements.contains { $0.label?.contains("服务") == true && $0.label?.contains("系统") == true })
+        row.press()
+        #expect(bench.fakes.reveal.targets == [.services(purpose: "ocr")])
+        #expect(OcrSettings.service(source) == "系统")
+        source.preferred = cloud.info.id
+        #expect(OcrSettings.service(source) == "视觉模型")
+        source.engines = []
+        #expect(OcrSettings.service(source) == "用不了")
     }
 }

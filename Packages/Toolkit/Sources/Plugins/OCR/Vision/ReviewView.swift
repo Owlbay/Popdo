@@ -30,6 +30,7 @@ final class ReviewTopBar: NSView {
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         engine.controlSize = .large
         engine.font = .systemFont(ofSize: 13)
+        engine.autoenablesItems = false
         engine.target = self; engine.action = #selector(chosen)
         engine.cell?.setAccessibilityLabel(Wording.engine)
         let room = NSView()
@@ -49,7 +50,7 @@ final class ReviewTopBar: NSView {
     private func inset() { row.edgeInsets = NSEdgeInsets(top: 0, left: hasLights ? 88 : 16, bottom: 0, right: 12) }
 
     func update() {
-        let titles = model.engines.map(\.info.title) + [model.engine.info.title, "\(model.canOpenServices)", "\(model.isEngineMissing)"]
+        let titles = model.engines.map { $0.info.title + ($0.info.problem ?? "") } + [model.engine.info.title, "\(model.canOpenServices)", "\(model.isEngineMissing)"]
         if titles != shown { shown = titles; fillEngines() }
         for view in [engine, narrow, rule] { view.isHidden = !model.hasPicture }
         for control in [engine, narrow] { control.isEnabled = model.picture != nil }
@@ -72,6 +73,8 @@ final class ReviewTopBar: NSView {
             item.representedObject = info.id.rawValue
             item.image = NSImage(systemSymbolName: info.symbol, accessibilityDescription: nil)
             if #available(macOS 27, *) { item.preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
+            item.isEnabled = info.problem == nil
+            item.badge = info.problem.map { NSMenuItemBadge(string: $0) }
             engine.menu?.addItem(item)
         }
         if model.canOpenServices {
@@ -138,7 +141,7 @@ final class ReviewBody: NSView {
         text.allowsUndo = true
         text.drawsBackground = false
         text.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        text.textContainerInset = NSSize(width: 5, height: 10)
+        text.textContainerInset = NSSize(width: 5, height: 5)
         text.isAutomaticQuoteSubstitutionEnabled = false
         text.isAutomaticDashSubstitutionEnabled = false
         text.isAutomaticTextReplacementEnabled = false

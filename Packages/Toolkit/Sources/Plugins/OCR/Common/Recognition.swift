@@ -16,10 +16,10 @@ public struct OcrLine: Sendable, Hashable, Identifiable {
 }
 
 public struct Recognition: Sendable, Equatable {
-    public enum Doubt: Sendable { case columns, seam }
+    public enum Doubt: Sendable { case columns, seam, cut }
     public enum Order: Sendable, Equatable {
         case certain
-        /// 多栏，或接缝处没拼上。
+        /// 多栏，接缝处没拼上，或对方说到长度上限就停了、后面还有字。
         case uncertain(Doubt)
         /// 引擎没给位置，没法判断。
         case unknown

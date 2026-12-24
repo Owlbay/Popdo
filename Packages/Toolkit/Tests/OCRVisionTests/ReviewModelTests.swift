@@ -285,6 +285,14 @@ import ToolkitTestSupport
         model.act(.useSystem)
         #expect(await eventually { model.phase == .ready } && model.engine.info.id == .system)
     }
+    @Test func 没认完的写明_纯文本也一样() async throws {
+        let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud], preferred: cloud.info.id)), model = try await desk.open()
+        cloud.result = .success(.of(["前半"], confidence: nil, order: .uncertain(.cut), hasFrames: false))
+        model.act(.send)
+        #expect(await eventually { model.strip == .init(lead: .warning, text: "没有认完，后面还有文字", acts: [.narrow, .dismiss]) } && model.canSend)
+        model.act(.dismiss)
+        #expect(model.strip == nil && model.plainText == "前半")
+    }
     @Test func 首选服务用不了就说明_不自动换成系统() async throws {
         let desk = Desk(source: FakeEngineSource([], preferred: OcrEngineID("ext.gone"))), model = try await desk.open()
         for _ in 0..<20 { await Task.yield() }

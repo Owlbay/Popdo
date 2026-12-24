@@ -1,9 +1,38 @@
 import AppKit
 import Contracts
+import ExternalRequests
 @testable import MacToolkit
+import OCRCommon
 @testable import OCRVision
 import PluginRuntime
+import Providers
 import Testing
+
+/// 什么都存不下的钥匙串，不碰用户的。
+private struct NoSecrets: SecretStore {
+    func read(_ id: String) async throws(ExternalError) -> Secret { throw .unauthorized }
+    func write(_ secret: Secret, _ id: String) async -> Bool { false }
+    func delete(_ id: String) async -> Bool { true }
+    func ids() async -> [String]? { [] }
+}
+/// 正式的登记表，不显示窗口，也不发请求。
+@MainActor @Suite struct 外接识字接入 {
+    @Test func 登记后能添加两种服务_识字领得到_没测过的写明原因() async throws {
+        let app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: temporaryFolder(), permissions: NoPermissions(), secrets: NoSecrets())
+        #expect(app.providers.kinds.filter { $0.uses.contains(.ocr) }.map(\.title) == ["模型接口", "PaddleOCR"])
+        let source = try app.capabilities.context(for: app.ledger.host, manifest: OcrComponent.manifest).service(.ocrEngines)
+        #expect(source.engines.isEmpty && source.preferred == nil)
+        var changes = 0
+        let watch = source.changes.observe { changes += 1 }
+        var draft = ProviderDraft(.paddleOCR, for: .ocr)
+        draft.values[.address] = "http://127.0.0.1:8080"
+        try await app.providers.save(draft)
+        #expect(changes == 1 && source.engines.map(\.info.title) == ["PaddleOCR"] && source.engines[0].info.problem == "要先测试")
+        app.providers.setSystemOnly(true)
+        #expect(source.engines.isEmpty && app.ledger.entries().isEmpty)
+        _ = watch
+    }
+}
 
 /// 装配后的真实应用里走一遍：真的校对窗口、按键分发与系统识别。剪贴板是自己命名的，不碰用户的。
 @MainActor @Suite(.serialized, .ownsScreen) struct 识字接入 {

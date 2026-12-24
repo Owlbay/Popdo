@@ -81,10 +81,19 @@ import OCRCommon
         if let preferred = services.source?.preferred {
             if let found = engines.first(where: { $0.info.id == preferred }) { engine = found } else { isEngineMissing = true }
         }
-        if let source = services.source { subscriptions.append(source.changes.observe { [weak self] in self?.refreshEngines() }) }
+        if let source = services.source { subscriptions.append(source.changes.observe { [weak self] in self?.enginesChanged() }) }
         if let handoff = services.handoff { subscriptions.append(handoff.changes.observe { [weak self] in self?.refreshTranslation() }) }
     }
     private func refreshEngines() { engines = [services.system] + (services.source?.engines ?? []) }
+    /// 正在用的那个改了名、测试通过或不能用了，都当场跟上。
+    private func enginesChanged() {
+        refreshEngines()
+        guard let now = engines.first(where: { $0.info.id == engine.info.id }) else { return }
+        let isSettled = now.info.problem == engine.info.problem
+        engine = now
+        guard !isSettled, picture != nil else { return }
+        switch phase { case .unsent, .failed(.unavailable): restart(); default: break }
+    }
     private func refreshTranslation() {
         let found = services.handoff?.actions(at: .resultPanel, for: .lines, target: nil).first { $0.id == "translate.text" }
         if found?.id != translation?.id { translation = found }
@@ -96,10 +105,14 @@ import OCRCommon
 
     /// 打开之后：该确认的等用户点，其余马上开始。
     func begin() { restart() }
-    /// 已有结果，不重新识别。
+    /// 别处交来的现成结果，不重新识别。当前引擎跟着结果走，不跟首选：不然本机认的会写成首选的外接服务，评分标记也没了。
     func show(_ result: Recognition) {
+        engine = engines.first { $0.info.id == result.engine } ?? services.system
+        isEngineMissing = false
+        fill(result)
+    }
+    private func fill(_ result: Recognition) {
         clear()
-        isEngineMissing = false   // 交来的现成结果就是系统认的
         region = result.region
         rows = result.lines.map { Row(id: $0.id, text: $0.text, confidence: $0.confidence, frame: $0.frame) }
         order = result.order
@@ -107,7 +120,7 @@ import OCRCommon
     }
     func show(_ lines: [TextLine]) {
         show(Recognition(lines: lines.enumerated().map { OcrLine(id: $0, $1.text, confidence: $1.confidence, frame: $1.frame) }, order: .unknown,
-                         engine: engine.info.id, engineVersion: "", isOnDevice: engine.info.isOnDevice))
+                         engine: .system, engineVersion: "", isOnDevice: true))
     }
     /// 同一个来源又交来一张。版本没变就还是原来那次校对，改过的字都留着。
     func replace(_ image: ImageRef, version: ContentVersion) {
@@ -123,7 +136,7 @@ import OCRCommon
         inputs.advance()
         run?.cancel()
         clear()
-        if isEngineMissing { phase = .failed(.unavailable("")) } else if engine.info.needsConfirmation { phase = .unsent } else { recognize() }
+        if isEngineMissing { phase = .failed(.unavailable("")) } else if engine.info.problem != nil { phase = .failed(.unavailable(engine.info.title)) } else if engine.info.needsConfirmation { phase = .unsent } else { recognize() }
     }
     /// 「识别」「重试」「发送…」。
     func recognize() {
@@ -141,7 +154,7 @@ import OCRCommon
             // 识别期间来源可能已经改过，没有通知，收下之前再看一眼。
             guard let self, version.isCurrent, checkSource() else { return }
             switch result {
-            case .success(let found): show(found)
+            case .success(let found): fill(found)
             // 在确认框里取消：回到还没发送，零请求。
             case .failure(.cancelled): phase = engine.info.needsConfirmation ? .unsent : .stopped
             case .failure(let failure): phase = .failed(failure)
@@ -158,7 +171,7 @@ import OCRCommon
     func giveUp() { if case .failed = phase { phase = .stopped } }
     /// 只对这扇窗口有效，不改首选。
     func choose(_ id: OcrEngineID) {
-        guard hasPicture, let found = engines.first(where: { $0.info.id == id }), found.info != engine.info || isEngineMissing else { return }
+        guard hasPicture, let found = engines.first(where: { $0.info.id == id }), found.info.problem == nil, found.info != engine.info || isEngineMissing else { return }
         engine = found; isEngineMissing = false
         restart()
     }
