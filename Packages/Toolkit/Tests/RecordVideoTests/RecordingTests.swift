@@ -1,4 +1,5 @@
 import Contracts
+import CoreMedia
 import Foundation
 import LiveCapture
 @testable import RecordCommon
@@ -267,6 +268,43 @@ import ToolkitTestSupport
         #expect(rig.fakes.prompts.asked[0].detail == "前 00:05 已保留。" && rig.fakes.prompts.asked[0].buttons.map(\.title) == ["放弃", "换个位置…"])
         #expect(await eventually { rig.results.first?.savedURL != nil })
         #expect(rig.fakes.files.saved.count == 1)
+    }
+    /// LIT-03：声音没写全不能当作录全了。积压 2 秒以上的声音收不下，走的是正式的写入器。
+    @Test func 缺了一段声音_结果窗里说出来() async throws {
+        let whole = try await rig.finished()
+        #expect(whole.view?.toast == nil)
+        let task = try await rig.record(audio: LiveAudio(system: "全部应用"))
+        rig.session.send(LiveSamples(buffer: silence(3), time: CMTime(value: 1, timescale: 1), source: .system))
+        #expect(await task.value.isSuccess)
+        #expect(await eventually { rig.asked == ["处理不过来，录制停了"] && rig.results.last?.headless?.shows == 1 })
+        #expect(rig.results.last?.view?.texts.contains("结尾缺了一段声音") == true && rig.results.last?.isUnsaved == true)
+    }
+    /// VID-07：没封好的少了最后一两秒，用户自己停的也要说。
+    @Test func 没有封好_结果窗里说最后几秒可能缺失_照样能存() async throws {
+        let task = try await rig.record()
+        // 一直送到头一个分片落盘，否则什么也交不出来；机器忙时会丢几帧，所以不能只送固定的几帧。
+        let library = ClipLibrary(try rig.fakes.folders.make(.recovery, for: rig.id))
+        var time = 1.0
+        while time < 25, await library.scan().clips.isEmpty { time += 0.5; rig.session.send(at: time); try await Task.sleep(for: .milliseconds(20)) }
+        // 换成一份副本：之后封的是原来那份，交出去的就停在这一刻，与封装超时一样。
+        let movie = try #require(await library.scan().clips.first).url, copy = movie.deletingLastPathComponent().appending(path: "x")
+        try FileManager.default.copyItem(at: movie, to: copy)
+        #expect(rename(copy.path, movie.path) == 0)
+        rig.session.send(at: time + 1)
+        await rig.session.stop()
+        #expect(await task.value.isSuccess && rig.asked.isEmpty)
+        let result = try #require(rig.results.first)
+        #expect(!result.clip.isWhole && result.clip.elapsed < .seconds(time + 1), "\(result.clip.elapsed)")
+        #expect(result.headless?.shows == 1 && result.view?.texts.contains("最后几秒可能缺失") == true)
+        try await result.saveNow()
+        #expect(rig.fakes.files.saved.count == 1)
+    }
+    /// 一段只有长度的声音。
+    private func silence(_ seconds: Int) -> CMSampleBuffer {
+        var buffer: CMSampleBuffer?, timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 1), presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+        CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: true, makeDataReadyCallback: nil, refcon: nil, formatDescription: nil, sampleCount: seconds,
+                             sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &buffer)
+        return buffer!
     }
     @Test func 处理不过来多说一句() {
         let ending = LiveEnding(.stopped, elapsed: .seconds(48))

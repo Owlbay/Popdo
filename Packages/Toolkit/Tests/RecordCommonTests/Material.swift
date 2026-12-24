@@ -96,13 +96,28 @@ final class ScriptedFile: ClipFile, @unchecked Sendable {   // 只在 `ClipWrite
     func cancel() { isCancelled = true }
 }
 
+/// 真的写盘，封装却一直不回来。
+final class StuckFile: ClipFile, @unchecked Sendable {
+    private let movie: MovieFile, gate: Gate
+    init(_ url: URL, _ gate: Gate) throws { movie = try MovieFile(url: url, width: Material.geometry.width, height: Material.geometry.height, hasAudio: true); self.gate = gate }
+    var takesVideo: Bool { movie.takesVideo }
+    var takesAudio: Bool { movie.takesAudio }
+    var failure: (any Error)? { movie.failure }
+    func video(_ buffer: CVPixelBuffer, at time: CMTime) { movie.video(buffer, at: time) }
+    func audio(_ block: CMSampleBuffer) { movie.audio(block) }
+    func finish(at end: CMTime) async -> Bool { await gate.wait(); return await movie.finish(at: end) }
+    func cancel() { movie.cancel() }
+}
+
 /// 一个写入器连同它的外界。
 @MainActor final class WriterRig {
     let folder = FileManager.default.temporaryDirectory.appending(path: "ClipTests-\(UUID().uuidString)")
     let ledger = Ledger(), pressure = FakePressure()
     private(set) var events: [ClipWriter.Event] = []
     var sources: Set<LiveSource>
-    var url: URL { folder.appending(path: "clip.mp4") }
+    /// 写到别处，如片段库里。
+    var place: URL?
+    var url: URL { place ?? folder.appending(path: "clip.mp4") }
     private(set) var writer: ClipWriter!, job: (any WorkJob)!
     init(_ sources: Set<LiveSource> = []) throws {
         self.sources = sources
@@ -118,8 +133,8 @@ final class ScriptedFile: ClipFile, @unchecked Sendable {   // 只在 `ClipWrite
         writer = try await ClipWriter(url: url, geometry: geometry, sources: { [unowned self] in sources }, job: begin(), room: room) { [weak self] in self?.events.append($0) }
         return writer
     }
-    @discardableResult func open(_ file: ScriptedFile, room: @escaping @Sendable () async -> Int64? = { nil }) async throws -> ClipWriter {
-        writer = try await ClipWriter(url: url, fps: 30, sources: { [unowned self] in sources }, job: begin(), room: room, onEvent: { [weak self] in self?.events.append($0) }) { _ in file }
+    @discardableResult func open(_ file: any ClipFile & Sendable, patience: ClipWriter.Patience = .init(), room: @escaping @Sendable () async -> Int64? = { nil }) async throws -> ClipWriter {
+        writer = try await ClipWriter(url: url, fps: 30, patience: patience, sources: { [unowned self] in sources }, job: begin(), room: room, onEvent: { [weak self] in self?.events.append($0) }) { _ in file }
         return writer
     }
     /// 送一帧，时间是会话时间。

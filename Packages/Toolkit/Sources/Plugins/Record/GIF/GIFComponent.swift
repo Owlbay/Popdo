@@ -99,6 +99,7 @@ import RecordCommon
             // 打开文件时可能刚好停用。
             guard context.owner.isActive, !Task.isCancelled else { take.drop(); throw .cancelled }
             let result = try open(video, .init(id: clip.id, bytes: clip.bytes, library: library), startedAt: clip.startedAt, source: take.source)
+            result.gap = take.gap
             take.settle(result)
             if let ended = Ended(ending, take.failure) { result.tell(ended) } else { result.show(isFull: take.isFull) }
             return nil

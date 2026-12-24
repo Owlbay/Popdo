@@ -128,7 +128,8 @@ public struct ClipLibrary: Sendable {
     }
     private func read(_ id: UUID) async -> Clip? {
         let url = movie(id)
-        guard let asset = LocalVideo(url)?.asset, let (duration, isPlayable, isFragmented) = try? await asset.load(.duration, .isPlayable, .containsFragments), isPlayable, duration.seconds > 0,
+        // 问「能不能再接分片」，不问「有没有接上的」：只写出头一段时还没有接上的，看着就像封好了。
+        guard let asset = LocalVideo(url)?.asset, let (duration, isPlayable, isFragmented) = try? await asset.load(.duration, .isPlayable, .canContainFragments), isPlayable, duration.seconds > 0,
               let tracks = try? await asset.load(.tracks), let track = tracks.first(where: { $0.mediaType == .video }), let size = try? await track.load(.naturalSize) else { return nil }
         // 画面或声音写在别处的不认：打开时不跟过去，系统重新封装时却会（已实测）。
         for track in tracks where (try? await track.load(.isSelfContained)) != true { return nil }

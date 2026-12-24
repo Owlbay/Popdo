@@ -48,6 +48,8 @@ enum Ended: Equatable {
     private(set) var isReady = false
     /// 用户不要了：点了「放弃」，或还没开始就停。
     private(set) var isUnwanted = false
+    /// 结尾缺了什么。
+    private(set) var gap: String?
     private var writer: ClipWriter?, bar: RecordBar?, minutes: Int?, asking: Task<Void, Never>?, isReconfirming = false
     private var watch: Subscription?, place: CGRect?, isDiscarded = false
 
@@ -93,8 +95,11 @@ enum Ended: Equatable {
         if isDiscarded { await writer.cancel(); drop(); throw .cancelled }
         let waiting = Task { [place] in await RecordFinishing.show(at: place) }
         defer { waiting.cancel() }
-        do throws(ActionError) { _ = try await writer.finish(at: ending.elapsed) } catch { drop(); throw error }
-        return try await library.finish(clip)
+        let summary: ClipWriter.Summary
+        do throws(ActionError) { summary = try await writer.finish(at: ending.elapsed) } catch { drop(); throw error }
+        let done = try await library.finish(clip)
+        gap = summary.gap(in: done)
+        return done
     }
     private func drop() { if let clip { try? library.remove(clip) }; clip = nil }
 

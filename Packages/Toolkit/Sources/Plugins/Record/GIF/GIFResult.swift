@@ -15,6 +15,8 @@ import RecordCommon
 
     let video: VideoFile, source: ContentSource
     private(set) var savedURL: URL?
+    /// 结尾缺了什么：不能让人以为录全了（VID-07）。
+    var gap: String?
     private(set) var export = Export.none { didSet { if export != oldValue { arrange() } } }
     private(set) var range: Range<Duration>
     private(set) var options: GIFOptions
@@ -57,9 +59,10 @@ import RecordCommon
             panel.options = options
             foot.trim.range = range
             arrange(); played(); estimate(); sample()
+            if let gap { view.toast = .init(.warning, gap) }
             window = Self.makeWindow(view, self)
         }
-        if isFull { view?.toast = .init(.symbol("timer", .quiet), "到 30 秒，自动停止") }
+        if isFull, gap == nil { view?.toast = .init(.symbol("timer", .quiet), "到 30 秒，自动停止") }
         window?.show()
     }
     private func arrange() {

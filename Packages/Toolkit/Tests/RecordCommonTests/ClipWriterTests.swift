@@ -37,19 +37,28 @@ import WorkBudget
     }
 
     /// 完成标准 1。暂停的 3 秒由会话从时间里扣掉，这里停送 3 秒后从 5 秒处接着送，首帧还与上一帧同一时刻。
-    @Test func 录五秒停三秒再录五秒_成片约十秒() async throws {
-        let rig = try WriterRig([.system, .microphone]), writer = try await rig.open()
-        await rig.feed(0..<5, system: Material.sine(440), microphone: Material.sine(1500))
+    @Test(arguments: [[], [.system], [.microphone], [.system, .microphone]] as [Set<LiveSource>])
+    func 录五秒停三秒再录五秒_成片约十秒(_ sources: Set<LiveSource>) async throws {
+        let rig = try WriterRig(sources), writer = try await rig.open()
+        let system = sources.contains(.system) ? Material.sine(440) : nil, microphone = sources.contains(.microphone) ? Material.sine(1500) : nil
+        await rig.feed(0..<5, system: system, microphone: microphone)
         rig.frame(5)
         try await Task.sleep(for: .milliseconds(300))   // 停着的时候什么都不来
         rig.frame(5)
-        rig.sound(.system, at: 4.98, Material.sound(from: 4.98, seconds: 0.02, value: Material.sine(440)))   // 段与段交界处的重叠
-        await rig.feed(5..<10, system: Material.sine(440), microphone: Material.sine(1500))
-        #expect(try await writer.finish(at: .seconds(10)).dropped == 0)
+        if let system { rig.sound(.system, at: 4.98, Material.sound(from: 4.98, seconds: 0.02, value: system)) }   // 段与段交界处的重叠
+        if let microphone { rig.sound(.microphone, at: 4.98, Material.sound(from: 4.98, seconds: 0.02, channels: 1, value: microphone)) }
+        await rig.feed(5..<10, system: system, microphone: microphone)
+        let summary = try await writer.finish(at: .seconds(10))
+        #expect(summary.dropped == 0 && summary.lostAudio == .zero)
         let tracks = try await tracks(rig.url), times = try await Material.frames(of: rig.url).map(\.time)
-        #expect(tracks.count == 2 && tracks.values.allSatisfy { abs($0 - 10) < 0.05 }, "\(tracks)")
+        #expect(Set(tracks.keys) == (sources.isEmpty ? [.video] : [.video, .audio]) && tracks.values.allSatisfy { abs($0 - 10) < 0.05 }, "\(tracks)")
         #expect(zip(times, times.dropFirst()).allSatisfy { $0 < $1 && $1 - $0 < 0.05 })   // 没有倒退，也没有留下空当
-        #expect(try await Material.audio(of: rig.url).count >= 479_000)
+        guard !sources.isEmpty else { return }
+        let samples = try await Material.audio(of: rig.url)
+        #expect(samples.count >= 479_000)
+        for part in [samples[48_000..<96_000], samples[336_000..<384_000]] {   // 前一段与后一段都只有选了的那几路
+            #expect((Material.strength(of: 440, in: part) > 0.25) == sources.contains(.system) && (Material.strength(of: 1500, in: part) > 0.25) == sources.contains(.microphone))
+        }
     }
 
     /// 完成标准 1 的十分钟。麦克风的时钟快万分之二，时间戳照实；画面每 60 秒闪一下，同一刻两路各响一声。
@@ -251,6 +260,69 @@ extension Int { fileprivate var seconds: Double { Double(self) / 48_000 } }
         #expect(await eventually { rig.events == [.failed(.diskFull)] })
         let summary = try await writer.finish(at: .seconds(1))
         #expect(!summary.isWhole && summary.written == 31 && !file.isCancelled && rig.ledger.entries().isEmpty)
+    }
+    /// LIT-03：编码器一直不收也要在限定时间里收尾，已写的都在，缺了多少声音说得出来。
+    @Test func 收尾时编码器一直不收_到时就封_缺的声音记着() async throws {
+        #expect(ClipWriter.Patience().drain == .seconds(5))
+        let rig = try WriterRig([.system]), file = ScriptedFile(), writer = try await rig.open(file, patience: .init(drain: .milliseconds(200)))
+        func second(_ from: Int) async { for step in from * 10..<from * 10 + 10 { let at = Double(step) / 10; rig.frame(at); rig.sound(.system, at: at, Material.sound(from: at, seconds: 0.1) { _ in 0 }); await queued(writer) } }
+        await second(0)
+        let written = file.times.count
+        file.isSlow = true; file.isSlowAudio = true
+        await second(1)
+        let start = ContinuousClock.now, summary = try await writer.finish(at: .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(3))
+        #expect(summary.isWhole && summary.written == written && file.times.count == written && summary.dropped == 10 && file.end == 2)
+        #expect(abs(summary.lostAudio / .seconds(1) - (2 - Double(file.blocks) * 1024 / 48_000)) < 0.03, "\(summary)")
+        #expect(rig.ledger.entries().isEmpty && rig.waiting().isEmpty)
+    }
+    /// 队列里积压太多而丢下的也算，慢一会儿又跟上的不算。
+    @Test func 积压太多丢下的声音也记着_跟上了就没有缺() async throws {
+        let rig = try WriterRig([.system]), file = ScriptedFile(), writer = try await rig.open(file)
+        rig.frame(0)
+        rig.sound(.system, at: 0, Material.sound(from: 0, seconds: 2.5) { _ in 0 })
+        #expect(await eventually { rig.events == [.failed(.overloaded)] })
+        #expect(try await writer.finish(at: .seconds(2.5)).lostAudio == .seconds(2.5))
+
+        let other = try WriterRig([.system]), slow = ScriptedFile(), second = try await other.open(slow)
+        other.frame(0); await queued(second)
+        slow.isSlow = true; slow.isSlowAudio = true
+        other.frame(0.5); other.sound(.system, at: 0, Material.sound(from: 0, seconds: 1) { _ in 0 }); await queued(second)
+        let finishing = Task { try await second.finish(at: .seconds(1)) }
+        try await Task.sleep(for: .milliseconds(100))
+        slow.isSlow = false; slow.isSlowAudio = false
+        let summary = try await finishing.value
+        #expect(summary.written == 2 && summary.lostAudio == .zero)
+    }
+    /// 系统的封装没有上限。等过了头，已写的照恢复那条路给出去；封装晚些时候又写起来，也动不到给出去的那一份。
+    @Test func 封装一直不回来_限时返回_已写的能播能存_之后不再变() async throws {
+        #expect(ClipWriter.Patience().seal == .seconds(10))
+        let rig = try WriterRig([.system]), library = ClipLibrary(rig.folder), id = try library.begin(Material.geometry, FakeLiveCapture.region, hasAudio: true), gate = Gate()
+        rig.place = library.movie(id)
+        let writer = try await rig.open(StuckFile(rig.url, gate), patience: .init(seal: .milliseconds(200)))
+        await rig.feed(0..<5, system: Material.sine(440))
+        try await Task.sleep(for: .milliseconds(300))
+        let start = ContinuousClock.now, summary = try await writer.finish(at: .seconds(5))
+        #expect(ContinuousClock.now - start < .seconds(3) && !summary.isWhole && rig.ledger.entries().isEmpty)
+        let clip = try await library.finish(id), given = try Data(contentsOf: clip.url)
+        #expect(!clip.isWhole && clip.hasAudio && clip.elapsed >= .seconds(2) && clip.elapsed <= .seconds(5), "\(clip.elapsed)")
+        // 只到最后一个写全的分片，少了的要说。封好了的只看声音，不满 0.1 秒听不出来。
+        #expect(clip.elapsed < summary.elapsed && summary.gap(in: clip) == "最后几秒可能缺失")
+        var sealed = clip, quiet = summary
+        sealed.isWhole = true
+        #expect(summary.gap(in: sealed) == nil)
+        quiet.lostAudio = .milliseconds(99)
+        #expect(quiet.gap(in: sealed) == nil)
+        quiet.lostAudio = .milliseconds(100)
+        #expect(quiet.gap(in: sealed) == "结尾缺了一段声音" && quiet.gap(in: clip) == "最后几秒可能缺失")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: clip.url.deletingLastPathComponent().path).sorted() == ["clip.mp4", "manifest.json"])
+        gate.open()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try Data(contentsOf: clip.url) == given)
+        let out = rig.folder.appending(path: "out.mp4")
+        try await ClipLibrary.copy(clip, to: out)
+        let frames = try await Material.frames(of: out).count, samples = try await Material.audio(of: out).count
+        #expect(frames >= 60 && samples >= 90_000)
     }
     @Test func 写入器的其他错误与一开始就出错() async throws {
         let rig = try WriterRig(), file = ScriptedFile(), writer = try await rig.open(file)

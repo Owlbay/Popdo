@@ -97,6 +97,24 @@ import ToolkitTestSupport
         let gif = try #require(Decoded(try Data(contentsOf: rig.fakes.files.saved[0])))
         #expect(gif.seconds < 30.001 && gif.seconds > 29.8)
     }
+    /// VID-07：没封好的少了最后一两秒，用户自己停的也要说。
+    @Test func 没有封好_动图窗里说最后几秒可能缺失() async throws {
+        let task = try await rig.record()
+        // 一直送到头一个分片落盘，否则什么也交不出来；机器忙时会丢几帧，所以不能只送固定的几帧。
+        let library = ClipLibrary(try rig.fakes.folders.make(.cache, for: rig.id))
+        var time = 1.0
+        while time < 25, await library.scan().clips.isEmpty { time += 0.5; rig.session.send(at: time); try await Task.sleep(for: .milliseconds(20)) }
+        // 换成一份副本：之后封的是原来那份，交出去的就停在这一刻，与封装超时一样。
+        let movie = try #require(await library.scan().clips.first).url, copy = movie.deletingLastPathComponent().appending(path: "x")
+        try FileManager.default.copyItem(at: movie, to: copy)
+        #expect(rename(copy.path, movie.path) == 0)
+        rig.session.send(at: time + 1)
+        await rig.session.stop()
+        #expect(await task.value.isSuccess && rig.asked.isEmpty)
+        let result = try #require(rig.results.first)
+        #expect(result.video.duration < .seconds(time + 1), "\(result.video.duration)")
+        #expect(result.headless?.shows == 1 && result.view?.texts.contains("最后几秒可能缺失") == true)
+    }
     /// 画面不动时系统一帧都不送，不能指望帧来提醒。
     @Test func 画面不动也会到时停下_暂停的不算() async throws {
         let task = try await rig.record(28.5)   // 时间是真的在走，留够余量
@@ -166,6 +184,19 @@ import ToolkitTestSupport
         gate.open()
         #expect(await eventually { rig.results.first?.headless?.shows == 1 })
     }
+    /// 收尾是动图自己的一份，录屏那条管不到它。
+    @Test func 磁盘写满_停下说原因_换个位置存走已录的() async throws {
+        let task = try await rig.record(4)
+        rig.pressure.setFree(1000)
+        rig.session.send(at: 5.5)
+        #expect(await task.value.isSuccess)
+        try #require(await soon { rig.asked == ["磁盘已满，录制停了"] })
+        #expect(rig.fakes.prompts.asked[0].detail == "前 00:05 已保留。" && rig.fakes.prompts.asked[0].buttons.map(\.title) == ["放弃", "换个位置…"])
+        rig.pressure.setFree(.max)   // 换的位置放得下
+        #expect(await soon { rig.fakes.files.saved.count == 1 })
+        let gif = try #require(Decoded(try Data(contentsOf: rig.fakes.files.saved[0])))
+        #expect(gif.seconds > 5 && gif.seconds < 5.7 && rig.live.occupancy == nil)
+    }
     @Test func 没有录到画面_问要不要重来() async throws {
         rig.live.nextStartError = .failed(.capture, "没有画面")
         rig.press("again", on: "没有录到画面")
@@ -219,6 +250,15 @@ import ToolkitTestSupport
         try await rig.bench.runtime.disable([rig.id])
         #expect(await task.value.isSuccess)
         #expect(rig.fakes.files.saved.count == 1 && rig.clips.isEmpty && rig.bench.ledger.entries().isEmpty && rig.bench.runtime.liveInstance(of: rig.id) == nil)
+    }
+    @Test func 录制中停用_取消_照常录着() async throws {
+        let task = try await rig.record()
+        rig.bench.answer(nil)
+        await #expect(throws: ActionError.cancelled) { try await rig.bench.runtime.disable([rig.id]) }
+        #expect(rig.session.state == .running && rig.bench.runtime.admission(of: rig.id) == nil && rig.live.occupancy != nil && rig.clips.count == 1)
+        rig.session.send(at: 1.5)
+        await rig.session.stop()
+        #expect(await task.value.isSuccess && rig.results.first?.isUnsaved == true)
     }
     /// 动图不做恢复，不留东西。
     @Test func 录制中停用_不保存_什么都不留() async throws {

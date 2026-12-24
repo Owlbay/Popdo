@@ -12,6 +12,8 @@ import RecordCommon
     private(set) var savedURL: URL?
     private var closing: Task<Void, Never>?
     var isClosed: Bool { closing != nil }
+    /// 结尾缺了什么：不能让人以为录全了（LIT-03、VID-07）。
+    var gap: String?
     var isUnsaved: Bool { savedURL == nil && !isClosed }
     private let owner: Owner, library: ClipLibrary, files: any FileAccess, prompts: any Prompts, handoff: (any ActionHandoff)?, onClose: (VideoResult) -> Void
     private(set) var view: ResultView?, window: (any ResultPresenting)?, player: ClipPlayer?
@@ -35,6 +37,7 @@ import RecordCommon
             let view = ResultView(title: "视频", detail: "\(clip.width) × \(clip.height)，\(clip.bytes.formatted(.byteCount(style: .file)))", stage: PlayerView(player.player),
                                   ratio: CGFloat(clip.width) / CGFloat(max(1, clip.height)), foot: PlaybackBar(player, hasAudio: clip.hasAudio))
             self.player = player; self.view = view
+            if let gap { view.toast = .init(.warning, gap) }
             watch = handoff?.changes.observe { [weak self] in self?.arrange() }
             arrange()
             window = Self.makeWindow(view, self)

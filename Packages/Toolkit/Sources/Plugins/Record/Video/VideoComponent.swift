@@ -75,6 +75,7 @@ import RecordCommon
             let clip = try await take.finish(ending)
             guard context.owner.isActive, !Task.isCancelled else { throw .cancelled }   // 停用时片段留在恢复目录里，不丢
             let result = try open(clip, take.source)
+            result.gap = take.gap
             take.settle(result)
             if let ended = Ended(ending, take.failure) { result.tell(ended) } else { result.show() }
             return nil

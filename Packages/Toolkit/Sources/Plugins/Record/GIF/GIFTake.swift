@@ -48,6 +48,8 @@ private final class Capped: LiveSink {
     private let library: ClipLibrary, prompts: any Prompts
     private(set) var clip: UUID?
     private(set) var failure: ClipWriter.Failure?
+    /// 结尾缺了什么。
+    private(set) var gap: String?
     /// 起步了，首帧还没到。
     private(set) var isStarting = true
     /// 首帧已经写进去，算一段录制了。
@@ -101,8 +103,9 @@ private final class Capped: LiveSink {
         let waiting = Task { [place] in await RecordFinishing.show(at: place) }
         defer { waiting.cancel() }
         do throws(ActionError) {
-            _ = try await writer.finish(at: elapsed)
-            return try await library.finish(clip)
+            let summary = try await writer.finish(at: elapsed), done = try await library.finish(clip)
+            gap = summary.gap(in: done)
+            return done
         } catch { drop(); throw error }
     }
     /// 动图不做恢复，没用上的当场删。

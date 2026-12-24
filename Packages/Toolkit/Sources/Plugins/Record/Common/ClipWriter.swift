@@ -25,6 +25,17 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
         public var elapsed: Duration
         /// 收到的画面里写进去的与丢掉的，不含为静止画面补写的。
         public var written: Int, dropped: Int
+        /// 结尾有这么长的声音没写进去：编码器一直不收，或积压太多。画面与声音一起断在出错那一刻的不算。
+        public var lostAudio = Duration.zero
+        /// 要告诉用户结尾缺了什么。交出去的没封好就只到最后一个写全的分片，画面声音可能都缺，不再单说声音；声音不满 0.1 秒听不出来。
+        public func gap(in clip: Clip) -> String? { !clip.isWhole ? "最后几秒可能缺失" : lostAudio >= .milliseconds(100) ? "结尾缺了一段声音" : nil }
+    }
+    /// 收尾时至多等多久。
+    struct Patience: Sendable {
+        /// 等编码器收下排着的。
+        var drain = Duration.seconds(5)
+        /// 等系统封装，它自己没有上限。
+        var seal = Duration.seconds(10)
     }
     /// 给收尾写索引留的。低于它就停。
     static let reserve: Int64 = 256 << 20
@@ -33,7 +44,7 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
     private struct Intake { var isOpen = true; var isFirst = true; var audioBacklog = 0.0 }
     private let intake = Mutex(Intake())
     private let queue = DispatchQueue(label: "local.mactoolkit.clip", qos: .userInitiated)
-    private let url: URL, fps: Int, job: any WorkJob
+    private let url: URL, fps: Int, job: any WorkJob, patience: Patience
     private let sources: @MainActor @Sendable () -> Set<LiveSource>, room: @Sendable () async -> Int64?, send: @MainActor @Sendable (Event) -> Void
     private let make: @Sendable (Set<LiveSource>) throws -> any ClipFile
 
@@ -43,7 +54,7 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
     private var pending: [Pending] = [], blocks: [CMSampleBuffer] = []
     /// 画面不动时照它再写一次。它要么还在排队，要么已经写过，所以一共至多攥着 3 张。
     private var last: CVPixelBuffer?, lastTime = CMTime.invalid
-    private var written = 0, dropped = 0, failure: Failure?
+    private var written = 0, dropped = 0, lostAudio = 0.0, failure: Failure?
     /// 最近 3 秒收到的画面，丢了没有。
     private var recent: [(time: Double, isDropped: Bool)] = []
     private var levelTime = 0.0, checkTime = 0.0, isChecking = false, minutes: Int?
@@ -62,9 +73,9 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
             try MovieFile(url: url, width: geometry.width, height: geometry.height, hasAudio: !sources.isEmpty)
         }
     }
-    init(url: URL, fps: Int, sources: @escaping @MainActor @Sendable () -> Set<LiveSource>, job: any WorkJob, room: @escaping @Sendable () async -> Int64?,
+    init(url: URL, fps: Int, patience: Patience = Patience(), sources: @escaping @MainActor @Sendable () -> Set<LiveSource>, job: any WorkJob, room: @escaping @Sendable () async -> Int64?,
          onEvent: @escaping @MainActor @Sendable (Event) -> Void, make: @escaping @Sendable (Set<LiveSource>) throws -> any ClipFile) async throws(ActionError) {
-        self.url = url; self.fps = fps; self.sources = sources; self.job = job; self.room = room; send = onEvent; self.make = make
+        self.url = url; self.fps = fps; self.patience = patience; self.sources = sources; self.job = job; self.room = room; send = onEvent; self.make = make
         opened = await sources()
         do { file = try await Self.open(make, opened) } catch { throw Self.explain(error) }
         mixer = opened.isEmpty ? nil : AudioMixer(opened)
@@ -125,8 +136,8 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
         guard let backlog else { return }
         queue.async { [self] in
             intake.withLock { $0.audioBacklog -= seconds }
-            guard failure == nil else { return }
-            if backlog > 2 { return fail(.overloaded) }
+            if failure == nil, backlog > 2 { fail(.overloaded) }
+            if let failure { if failure == .overloaded { lostAudio += seconds }; return }
             mixer?.append(samples.buffer, at: samples.time, from: samples.source)
             still(at: samples.time)
         }
@@ -246,19 +257,39 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
             if file.failure == nil, lastTime.isValid, let mixer { blocks += mixer.finish(at: end) }
             return (end, lastTime.isValid)
         }
-        // 编码器慢的话再等一会儿；一直不收就用已经写进去的。
-        let deadline = ContinuousClock.now + .seconds(5)
+        // 编码器慢的话再等一会儿；一直不收就用已经写进去的，少了多少声音记下来。
+        let deadline = ContinuousClock.now + patience.drain
         while hasFrames, ContinuousClock.now < deadline {
             if await onQueue({ [self] in if file.failure == nil { drain() }; return file.failure != nil || pending.isEmpty && blocks.isEmpty }) { break }
             try? await Task.sleep(for: .milliseconds(5))
         }
-        let (written, dropped, failure) = await onQueue { [self] in dropped += pending.count(where: \.isNew); forget(); return (written, dropped, failure) }
+        let (written, dropped, lost, failure) = await onQueue { [self] in
+            dropped += pending.count(where: \.isNew)
+            lostAudio += Double(blocks.count * AudioMixer.block) / AudioMixer.rate
+            forget()
+            return (written, dropped, file.failure == nil ? Duration.seconds(lostAudio) : .zero, failure)
+        }
         guard written > 0 else {
             await onQueue { [self] in file.cancel() }
             return .failure(failure.map(Self.error) ?? .failed(.capture, "没有录到画面"))
         }
-        let isWhole = await file.finish(at: end)
-        return .success(Summary(isWhole: isWhole, elapsed: Duration(end), written: written, dropped: dropped))
+        let isWhole = await seal(at: end)
+        if isWhole == nil { detach() }
+        return .success(Summary(isWhole: isWhole ?? false, elapsed: Duration(end), written: written, dropped: dropped, lostAudio: lost))
+    }
+    /// 等过了头返回 nil，封装留在后台自己了结。
+    private func seal(at end: CMTime) async -> Bool? {
+        let (answers, answer) = AsyncStream<Bool?>.makeStream()
+        Task.detached(priority: .userInitiated) { [self] in answer.yield(await file.finish(at: end)) }
+        let timer = Task.detached { [patience] in try? await Task.sleep(for: patience.seal); answer.yield(nil) }
+        defer { timer.cancel() }
+        for await first in answers { return first }
+        return nil
+    }
+    /// 分片的文件随时能播，换成它此刻的一份：封装晚些时候万一又动起来，改的是原来那份，不会在播放、导出时变掉。做不成就还用原来的。
+    private func detach() {
+        let copy = url.deletingLastPathComponent().appending(path: "copy.\(url.pathExtension)"), files = FileManager.default
+        if (try? files.copyItem(at: url, to: copy)) == nil || rename(copy.path, url.path) != 0 { try? files.removeItem(at: copy) }
     }
 
     // MARK: 出错
