@@ -10,9 +10,11 @@ import Contracts
     public var visible: [Notice] { items.map(\.notice) }
     public init() {}
 
-    /// 按最近一条带这个按钮的提示。只执行组件给的闭包，不替它收起。没有这个按钮返回 false。
+    /// 按最近一条带这个按钮的提示。与正式实现一样先收起再执行，常驻的不收。没有这个按钮返回 false。
     @discardableResult public func press(_ button: String) -> Bool {
-        guard let item = items.last(where: { $0.notice.button == button }) else { return false }
+        guard let index = items.lastIndex(where: { $0.notice.button == button }) else { return false }
+        let item = items[index]
+        if !item.notice.stays { items.remove(at: index) }
         item.onButton?()
         return true
     }
@@ -26,7 +28,8 @@ import Contracts
         items.append(Item(owner: owner, notice: notice, onButton: onButton,
                           revoked: owner.onRevoke { [weak self] in self?.items.removeAll { !$0.owner.isActive } }))
     }
-    private func dismiss(_ key: String, _ owner: Owner) { items.removeAll { $0.notice.key == key && $0.owner.component == owner.component } }
+    /// 与正式实现一样，认的是哪一位 Owner，不是哪个组件。
+    private func dismiss(_ key: String, _ owner: Owner) { items.removeAll { $0.notice.key == key && $0.owner === owner } }
     private final class Door: Notices {
         let fake: FakeNotices, owner: Owner
         init(fake: FakeNotices, owner: Owner) { self.fake = fake; self.owner = owner }

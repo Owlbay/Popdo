@@ -1,1 +1,11 @@
-extension Registration { static let hostDialogs = Registration() }
+import Contracts
+
+extension Registration {
+    /// 询问、结果提示、文件面板。提示与文件各一份，按组件记账。
+    static let hostDialogs = Registration(services: { app in
+        let notices = SystemNotices(), files = SystemFiles(desk: SystemFileDesk(focus: app.focus))
+        app.capabilities.register(.prompts) { [dialogs = app.dialogs] in SystemPrompts(owner: $0, show: dialogs.show) }
+        app.capabilities.register(.notices) { notices.service(for: $0) }
+        app.capabilities.register(.files) { files.service(for: $0) }
+    })
+}

@@ -21,8 +21,10 @@ public struct Question: Sendable {
     }
     public var title: String, detail: String?
     /// 说明式的确认（「从现在起记录复制的内容？」）用得到这两项。
+    /// 两样都有时，单选是一个弹出菜单，放在 `title` 与 `label` 相同的那一行里，没有这一行就排在最后；没有说明行时逐项列出。
     public var rows: [Row], choice: Choice?
-    /// 至多三个，恰好一个 `.cancel`。
+    /// 至多三个，恰好一个 `.cancel`。从左到右写，与界面规格第 6 节的表同一个次序。
+    /// 回车是 `.primary`，Esc 是 `.cancel`，⌘⌫ 是最右边那个 `.destructive`；只有一个按钮时回车与 Esc 都是它。
     public var buttons: [Button]
     public init(title: String, detail: String? = nil, rows: [Row] = [], choice: Choice? = nil, buttons: [Button]) {
         self.title = title; self.detail = detail; self.rows = rows; self.choice = choice; self.buttons = buttons
@@ -51,9 +53,9 @@ public struct Notice: Sendable {
     }
     public var title: String, detail: String?
     public var tone: Tone, place: Place
-    /// 至多一个按钮。
+    /// 至多一个按钮。按了就收起，`stays` 的除外：它等组件 `dismiss`、同 `key` 顶替，或用户点它自带的 ×。
     public var button: String?
-    /// false：约 4 秒后自己收起。
+    /// false：约 4 秒后自己收起。常驻的要给 `key`，组件才收得掉它。
     public var stays: Bool
     /// 同一个 key 的新提示顶掉旧的；也凭它 `dismiss`。
     public var key: String?
@@ -66,8 +68,10 @@ public struct Notice: Sendable {
 /// 能力 `.notices`。
 @MainActor public protocol Notices: AnyObject {
     /// 不激活、不收键盘，旁白念一次。弹完不用管：不常驻的到时自己收起，同 `key` 的新提示顶掉旧的，组件停用时全部收起。
+    /// - Parameter onButton: 按下按钮时执行。不常驻的此时已经收起，可以接着用同一个 `key` 弹下一条。
     func show(_ notice: Notice, onButton: (@MainActor () -> Void)?)
-    /// 收起本组件这个 `key` 的提示；没有就什么也不做。
+    /// 收起自己弹的、这个 `key` 的提示；没有就什么也不做。「自己」指这一次启用（设置区是这一次打开）：停用后再调用不影响重新启用后弹的。
+    /// 同 `key` 顶替也只在自己弹的之间。
     func dismiss(key: String)
 }
 

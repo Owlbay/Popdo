@@ -56,6 +56,8 @@ private let question = Question(title: "清除？", choice: .init(label: "范围
         guest.notices.show(Notice(title: "丙", stays: true), onButton: nil)
         #expect(fakes.notices.visible.map(\.title) == ["乙", "丙"] && fakes.notices.shown.count == 3)
         #expect(fakes.notices.press("撤销") && pressed == 1 && !fakes.notices.press("没有"))
+        #expect(fakes.notices.visible.map(\.title) == ["丙"])                                      // 按了就收起
+        guest.notices.show(Notice(title: "丁"), onButton: nil)
         fakes.notices.expire()
         #expect(fakes.notices.visible.map(\.title) == ["丙"])
         let pause = guest.shortcuts.pauseGlobalKeys(), second = guest.shortcuts.pauseGlobalKeys()
@@ -68,10 +70,22 @@ private let question = Question(title: "清除？", choice: .init(label: "范围
         pause.cancel()
         guest.notices.show(Notice(title: "迟到"), onButton: nil); guest.reveal.reveal(.running)
         guest.shortcuts.isOwnPaused = true; _ = guest.shortcuts.pauseGlobalKeys()
-        #expect(fakes.notices.shown.count == 3 && fakes.reveal.targets.isEmpty && fakes.shortcuts.paused.isEmpty && fakes.shortcuts.pauseCount == 0)
+        #expect(fakes.notices.shown.count == 4 && fakes.reveal.targets.isEmpty && fakes.shortcuts.paused.isEmpty && fakes.shortcuts.pauseCount == 0)
         #expect(throws: ActionError.disabled("guest")) { try guest.folder.url(.cache) }
         await #expect(throws: ActionError.disabled("guest")) { try await guest.files.open(URL(filePath: "/dev/null")) }
         await #expect(throws: ActionError.disabled("guest")) { try await guest.permissions.request(.microphone) }
+    }
+
+    /// 与正式实现 `SystemNotices` 的约定相同（F07）。
+    @Test func 按提示上的按钮_先收起再执行_常驻的不收() {
+        let notices = FakeNotices(), door = notices.service(for: Owner(component: "guest", ledger: Ledger()))
+        door.show(Notice(title: "只还原了位置", button: "重试", key: "k")) { door.show(Notice(title: "已还原", key: "k"), onButton: nil) }
+        #expect(notices.press("重试") && notices.visible.map(\.title) == ["已还原"])
+        var pressed = 0
+        door.show(Notice(title: "收藏占满了", button: "管理收藏", stays: true, key: "full")) { pressed += 1 }
+        #expect(notices.press("管理收藏") && notices.press("管理收藏") && pressed == 2 && notices.visible.count == 2)
+        door.dismiss(key: "full")
+        #expect(notices.visible.map(\.title) == ["已还原"])
     }
 
     @Test func 提示只收起自己这个组件的() {
@@ -82,6 +96,25 @@ private let question = Question(title: "清除？", choice: .init(label: "范围
         #expect(notices.visible.map(\.title) == ["宿主的"])
         first.end()
         #expect(notices.visible.isEmpty)
+    }
+
+    /// 与正式实现 `SystemNotices` 的约定相同（F07）。
+    @Test func 停用前的旧实例收不掉新实例的提示_两扇设置区同名互不影响() {
+        let ledger = Ledger(), notices = FakeNotices(), old = Owner(component: "guest", epoch: 1, ledger: ledger), new = Owner(component: "guest", epoch: 2, ledger: ledger)
+        let late = notices.service(for: old), current = notices.service(for: new)
+        old.revoke()
+        current.show(Notice(title: "新的", stays: true, key: "k"), onButton: nil)
+        late.dismiss(key: "k")
+        #expect(notices.visible.map(\.title) == ["新的"])
+        current.dismiss(key: "k")
+        #expect(notices.visible.isEmpty)
+
+        let first = ledger.hostLease(), second = ledger.hostLease()
+        notices.service(for: first.owner).show(Notice(title: "甲区的", stays: true, key: "k"), onButton: nil)
+        notices.service(for: second.owner).show(Notice(title: "乙区的", stays: true, key: "k"), onButton: nil)
+        #expect(notices.visible.map(\.title) == ["甲区的", "乙区的"])
+        notices.service(for: second.owner).dismiss(key: "k")
+        #expect(notices.visible.map(\.title) == ["甲区的"])
     }
 
     @Test func 文件面板_取消_写失败_写成() async throws {
