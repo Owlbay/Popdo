@@ -668,6 +668,33 @@ import Testing
         #expect(await tab { window.firstResponder is NSTableView })
     }
 
+    /// 应用忙不过来时，两下空格会赶在页面刷新之前先后送到，也要一开一关。
+    @Test func 连按两下空格_页头_组件行与总页都算两下() async throws {
+        let app = launch(), window = try present(app); defer { close(window) }
+        try #require(await eventually { window.isKeyWindow && window.firstResponder is NSTableView })
+        let all: Set<ComponentID> = ["demo.shoot", "demo.board"]
+        var seen = [enabled(app)]
+        let watching = app.runtime.changes.observe { if self.enabled(app) != seen.last { seen.append(self.enabled(app)) } }; defer { watching.cancel() }
+        func twice(_ place: String, _ expected: Set<ComponentID>) async {
+            seen = [enabled(app)]
+            press(49, " ", in: window); press(49, " ", in: window)
+            #expect(await eventually { seen == [all, expected, all] }, "\(place)：\(seen)")
+        }
+        func tab(until condition: () -> Bool) async -> Bool {
+            for _ in 0..<8 { press(48, "\t", in: window); try? await Task.sleep(for: .milliseconds(60)); if condition() { return true } }
+            return false
+        }
+        #expect(await tab { window.firstResponder is HeaderSwitch.Switch })
+        await twice("页头", [])
+        press(48, "\t", in: window); try await Task.sleep(for: .milliseconds(100))
+        press(125, "\u{F701}", in: window); try await Task.sleep(for: .milliseconds(60))
+        await twice("组件行", ["demo.board"])
+        settings?.present("features")
+        #expect(await tab { !(window.firstResponder is NSTableView) && !(window.firstResponder is NSButton) && !(window.firstResponder is NSTextView) })
+        press(125, "\u{F701}", in: window); try await Task.sleep(for: .milliseconds(60))
+        await twice("总页", [])
+    }
+
     @Test func 开关_图标按钮与提示都有中文名称() async throws {
         let app = launch()
         for id in ["demo.shoot", "demo.board"] as [ComponentID] { try Data(count: 10).write(to: app.data.directory(for: id).appending(path: "x")) }   // 没有数据就没有占用空间这一组

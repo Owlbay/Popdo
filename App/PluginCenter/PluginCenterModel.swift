@@ -263,6 +263,15 @@ extension ComponentManifest {
             await run([id], "没有关闭「\(title(of: id))」", closing: title(of: id)) { [runtime] () throws(ActionError) in try await runtime.disable([id]) }
         }
     }
+    /// 页面上的开关与空格都用它：轮到执行时才看现在是开是关，连按的两下排着队也各算各的。这时已不能开关的不做，与停用的开关一致。
+    func togglePlugin(_ id: PluginID) async {
+        guard let row = plugins.first(where: { $0.id == id }), row.canSwitch else { return }
+        await setPlugin(id, on: !row.isOn)
+    }
+    func toggleComponent(_ id: ComponentID) async {
+        guard let row = row(id), row.canSwitch else { return }
+        await setComponent(id, on: !row.isOn)
+    }
     /// 开启只有这一个入口：组件与整功能的开关、总页、勾选窗、首次打开窗、搜索里的「去开启」都走它（E7）。
     /// 先等关着时的维护退出，再逐个问开启前确认；没答应的那个不开，其余照开。
     /// - Parameter name: 没开成时提示里写谁；不给就用组件名，有几个时不写。

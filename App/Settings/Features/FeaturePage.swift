@@ -114,7 +114,7 @@ struct FeaturePage: View {
                 FaultButton(fault: fault, isDisabled: row.isBusy)
             }
             if !(resets + erases).isEmpty { MoreButton(sections: [resets, erases].filter { !$0.isEmpty }) }
-            HeaderSwitch(name: "开启\(plugin.title)", isOn: plugin.isOn, isEnabled: plugin.canSwitch) { on in Task { await model.setPlugin(id, on: on) } }
+            HeaderSwitch(name: "开启\(plugin.title)", isOn: plugin.isOn, isEnabled: plugin.canSwitch) { Task { await model.togglePlugin(id) } }
                 .fixedSize()
         }
         .contentShape(.rect)
@@ -183,7 +183,7 @@ struct FeaturePage: View {
             ForEach(sections.trailing(row.id)) { placed($0) }
             // 没停干净时开关拨不动，画板上也不画。
             if hasSwitch, !isUnreleased {
-                Toggle("开启\(row.title)", isOn: Binding(get: { row.isOn }, set: { on in Task { await model.setComponent(row.id, on: on) } }))
+                Toggle("开启\(row.title)", isOn: Binding(get: { row.isOn }, set: { _ in Task { await model.toggleComponent(row.id) } }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!row.canSwitch)
             }
         } detail: { if let fault { FaultText(fault.text) } }
@@ -290,7 +290,7 @@ struct FeaturePage: View {
         }
         guard let component = id.base as? ComponentID, let row = model.row(component) else { return false }
         switch press.key {
-        case .space where row.canSwitch: Task { await model.setComponent(component, on: !row.isOn) }
+        case .space where row.canSwitch: Task { await model.toggleComponent(component) }
         case .return where press.modifiers.contains(.control):
             let menu = menu(row)
             guard !menu.isEmpty, let view = menuPlace.view else { return false }

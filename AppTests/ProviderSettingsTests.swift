@@ -61,6 +61,16 @@ import Testing
         bench.model.setSystemOnly(false)
         #expect(bench.model.preferences.first { $0.id == .translate }?.selected == id && bench.sent == sent)
     }
+    /// 第二下赶在页面更新之前也要算数。
+    @Test func 开关连点两下_回到原样() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        let page = NSHostingView(rootView: ServicesPage(bench.model, center: app.pluginCenter))
+        page.frame = CGRect(x: 0, y: 0, width: 636, height: 560); page.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> HeaderSwitch.Switch? { view as? HeaderSwitch.Switch ?? view.subviews.lazy.compactMap(find).first }
+        let button = try #require(find(page))
+        button.performClick(nil); #expect(bench.model.isSystemOnly)
+        button.performClick(nil); #expect(!bench.model.isSystemOnly)
+    }
     @Test func 有进行中的请求先问_取消就不变_确定后当场停下() async throws {
         let bench = ProviderBench(), form = bench.form(.deepL, [.secret: ProviderBench.key])
         bench.wire.reply.isHeld = true

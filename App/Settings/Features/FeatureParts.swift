@@ -87,15 +87,17 @@ extension View {
 
 /// 页头右侧的总开关。用 AppKit 的：系统没开「键盘导航」时 Tab 也要到得了，空格切换。
 struct HeaderSwitch: NSViewRepresentable {
-    let name: String, isOn: Bool, isEnabled: Bool, set: (Bool) -> Void
+    let name: String, isOn: Bool, isEnabled: Bool
+    /// 换一边。现在是开是关由它自己查：`isOn` 要等页面刷新才更新，照它算，刷新前送到的第二下会白按。
+    let toggle: () -> Void
     func makeNSView(context: Context) -> Switch { Switch() }
     func updateNSView(_ view: Switch, context: Context) {
-        view.set = set; view.isOn = isOn
+        view.flip = toggle; view.isOn = isOn
         view.isEnabled = isEnabled
         view.setAccessibilityLabel(name)
     }
     final class Switch: NSSwitch {
-        var set: (Bool) -> Void = { _ in }
+        var flip: () -> Void = {}
         /// 真实状态。点了之后可能还要询问，没做成的话不能停在点过的样子。
         var isOn = false { didSet { show() } }
         private func show() { state = isOn ? .on : .off }
@@ -116,7 +118,7 @@ struct HeaderSwitch: NSViewRepresentable {
         private var keepsFocus = false
         override var acceptsFirstResponder: Bool { isEnabled || keepsFocus }
         override var canBecomeKeyView: Bool { isEnabled && window != nil && !isHiddenOrHasHiddenAncestor }
-        @objc private func toggle() { set(!isOn); show() }
+        @objc private func toggle() { flip(); show() }
     }
 }
 

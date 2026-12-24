@@ -25,7 +25,7 @@ struct ServicesPage: View {
                 VStack(spacing: cardGroupSpacing) {
                     CardGroup {
                         SettingsRow(.item, "只用系统自带") {
-                            HeaderSwitch(name: "只用系统自带", isOn: model.isSystemOnly, isEnabled: true, set: model.setSystemOnly).fixedSize()
+                            HeaderSwitch(name: "只用系统自带", isOn: model.isSystemOnly, isEnabled: true) { model.setSystemOnly(!model.isSystemOnly) }.fixedSize()
                         } detail: { Text(model.purposes.map(\.title).joined(separator: "、")) }
                     }
                     if !model.preferences.isEmpty { CardGroup("首选") { ForEach(model.preferences) { preference($0) } } }

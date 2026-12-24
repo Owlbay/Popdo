@@ -48,7 +48,7 @@ struct FeaturesPage: View {
         return SettingsRow(.component, plugin.title, symbol: plugin.symbol, isDimmed: !plugin.isOn && faulty == nil && !isStopping, minHeight: 42) {
             if isStopping { StoppingLabel() }
             if let faulty { FaultButton(fault: faulty.fault, isDisabled: faulty.row.isBusy) }
-            Toggle("开启\(plugin.title)", isOn: Binding(get: { plugin.isOn }, set: { on in Task { await model.setPlugin(plugin.id, on: on) } }))
+            Toggle("开启\(plugin.title)", isOn: Binding(get: { plugin.isOn }, set: { _ in Task { await model.togglePlugin(plugin.id) } }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!plugin.canSwitch)
         } detail: { if let faulty { FaultText(faulty.fault.text) } }
         .row(plugin.id, cursor)
@@ -82,7 +82,7 @@ struct FeaturesPage: View {
         }
         guard let plugin = model.plugins.first(where: { AnyHashable($0.id) == id }) else { return false }
         switch press.key {
-        case .space where plugin.canSwitch: Task { await model.setPlugin(plugin.id, on: !plugin.isOn) }
+        case .space where plugin.canSwitch: Task { await model.togglePlugin(plugin.id) }
         case .return:
             guard let faulty = faulty(plugin), !faulty.row.isBusy else { return false }
             faulty.fault.run()

@@ -492,6 +492,39 @@ private struct BlockView: View {
         #expect(asked.isEmpty)
     }
 
+    /// 应用忙不过来时，两下会赶在页面刷新之前先后送到。按页面上还没更新的样子算，第二下就白按了。
+    @Test func 页头开关连点两下_页面没来得及更新也都算数() async throws {
+        let app = try launch(), model = center(app), view = await host(app, model, "solo")
+        var seen = [on(app)]
+        let watching = app.runtime.changes.observe { if self.on(app) != seen.last { seen.append(self.on(app)) } }; defer { watching.cancel() }
+        let button = try #require(views(HeaderSwitch.Switch.self, in: view).first)
+        button.performClick(nil); button.performClick(nil)
+        #expect(await eventually { seen == [[], ["solo.one"], []] }, "\(seen)")
+        #expect(confirmed == ["solo.one"] && asked.isEmpty && button.state == .off)
+    }
+
+    /// 组件行与总页的小开关是 SwiftUI 的，同样不能照页面上的旧样子算。
+    @Test func 小开关连点两下_组件行与总页_原来开着关着都算数() async throws {
+        let app = try launch(), model = center(app), view = await host(app, model, "mix")
+        var seen = [on(app)]
+        let watching = app.runtime.changes.observe { if self.on(app) != seen.last { seen.append(self.on(app)) } }; defer { watching.cancel() }
+        func small() -> [NSSwitch] { views(NSSwitch.self, in: view).filter { !($0 is HeaderSwitch.Switch) } }
+        func twice(_ place: String, _ index: Int, _ id: ComponentID) async throws {
+            for isOn in [false, true] {
+                if isOn { await model.setComponent(id, on: true) }
+                #expect(await eventually { small().count == 2 && small()[index].state == (isOn ? .on : .off) }, "\(place)")
+                let button = small()[index], before = on(app); seen = [before]
+                button.performClick(nil); button.performClick(nil)
+                #expect(await eventually { seen == [before, before.symmetricDifference([id]), before] }, "\(place)，原来\(isOn ? "开" : "关")着：\(seen)")
+            }
+            try await app.runtime.disable([id])
+        }
+        try await twice("组件行", 0, "mix.voice")
+        show("features", in: view)
+        try await twice("总页", 1, "solo.one")
+        #expect(asked.isEmpty)
+    }
+
     @Test func 没答应的那个不开也不写开关_其余照开() async throws {
         let app = try launch(), model = center(app)
         refused = ["mix.voice"]
