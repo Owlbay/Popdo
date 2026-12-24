@@ -15,7 +15,7 @@ final class FakePasteboardFeed: PasteboardFeed {
         var afterReading: PasteboardAccess?
         /// 读到一半别的应用又复制了这个。
         var interruption: PasteboardSnapshot?
-        var headerReads = 0, dataReads = 0, openedSettings = 0
+        var headerReads = 0, dataReads = 0, typeReads = 0, openedSettings = 0
         var written: [[PasteboardWrite]] = [], refusesWriting = false
     }
     let board = Mutex(Board())
@@ -40,6 +40,13 @@ final class FakePasteboardFeed: PasteboardFeed {
             if let answer = board.afterReading { board.access = answer; board.afterReading = nil }
             if let next = board.interruption { board.interruption = nil; board.content = next; board.count += 1; return .changed }
             return .content(board.content)
+        }
+    }
+    func types(expecting count: Int) async -> Set<String>? {
+        board.withLock { board in
+            guard board.count == count else { return nil }
+            board.typeReads += 1
+            return board.header.types
         }
     }
     func write(_ items: [PasteboardWrite]) async -> Int? {

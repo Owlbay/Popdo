@@ -47,10 +47,18 @@ final class SystemPasteboardFeed: PasteboardFeed, @unchecked Sendable {
         guard admit(now) else { return .rejected }
         return now.types != types || snapshot == PasteboardSnapshot() ? .unsettled : .content(snapshot)
     }
+    func types(expecting count: Int) async -> Set<String>? {
+        await withCheckedContinuation { done in
+            queue.async {
+                let types = self.types(self.pasteboard.pasteboardItems ?? [])
+                done.resume(returning: self.pasteboard.changeCount == count ? types : nil)
+            }
+        }
+    }
+    /// 有的标记只在整块剪贴板的类型里，有的只在某个条目里。
+    private func types(_ items: [NSPasteboardItem]) -> Set<String> { Set((pasteboard.types ?? []).map(\.rawValue) + items.flatMap(\.types).map(\.rawValue)) }
     private func header(_ items: [NSPasteboardItem]) -> PasteboardHeader {
-        let source = NSPasteboard.PasteboardType("org.nspasteboard.source")
-        // 有的标记只在整块剪贴板的类型里，有的只在某个条目里。
-        let types = Set((pasteboard.types ?? []).map(\.rawValue) + items.flatMap(\.types).map(\.rawValue))
+        let source = NSPasteboard.PasteboardType("org.nspasteboard.source"), types = types(items)
         // 有机密标记时连来源也不读。
         return PasteboardHeader(types: types, declaredSource: types.isDisjoint(with: Screening.marks) && types.contains(source.rawValue) ? pasteboard.string(forType: source) : nil)
     }

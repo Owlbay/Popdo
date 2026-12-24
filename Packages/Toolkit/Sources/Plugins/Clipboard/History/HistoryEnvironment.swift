@@ -65,6 +65,8 @@ public protocol PasteboardFeed: Sendable {
     /// 两段式：先把类型与声明的来源交给 `admit`，返回真才读数据；读完按那时的类型再交一次，两次都放行才给出内容。
     /// 读前或读后计数不是 `count` 返回 `.changed`。
     func snapshot(expecting count: Int, admit: @escaping @Sendable (PasteboardHeader) -> Bool) async -> PasteboardRead
+    /// 只看现在有哪些类型，不读内容。计数已经不是 `count` 就是 nil。
+    func types(expecting count: Int) async -> Set<String>?
     /// 数据已备齐才调用。成功返回写入后的计数。
     func write(_ items: [PasteboardWrite]) async -> Int?
     @MainActor func openPrivacySettings()

@@ -270,6 +270,13 @@ actor HistoryStore {
         ids.forEach(blobs.remove)
         try checkpoint()
     }
+    /// 撤回 `at` 那一刻新记的一条。收藏过、又复制过或从历史里用过的，已经是用户要的，不动。
+    func retract(_ id: Int64, at: Date) throws(StoreError) -> Bool {
+        let time = Database.Value.real(at.timeIntervalSince1970)
+        let ids = try opened().query("SELECT id FROM entry WHERE id = ? AND favorite = 0 AND created_at = ? AND copied_at = ?", [.int(id), time, time]) { $0.int(0) }
+        try delete(ids)
+        return !ids.isEmpty
+    }
     func clearUnfavorited() throws(StoreError) { try delete(try items().filter { !$0.isFavorite }.map(\.id)) }
 
     /// 按这组上限会删掉哪几条普通项；收藏是不是已经超过它。

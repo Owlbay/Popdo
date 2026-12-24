@@ -20,6 +20,7 @@ private final class Feed: PasteboardFeed {
         guard admit(PasteboardHeader(types: ["public.utf8-plain-text"])) else { return .rejected }
         return board.withLock { $0.reads += 1; return $0.count == count ? .content($0.content) : .changed }
     }
+    func types(expecting count: Int) async -> Set<String>? { nil }
     func write(_ items: [PasteboardWrite]) async -> Int? { nil }
     func openPrivacySettings() {}
 }

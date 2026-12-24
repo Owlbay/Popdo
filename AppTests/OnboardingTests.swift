@@ -44,6 +44,7 @@ private final class Feed: PasteboardFeed {
     var reads: Int { count.withLock { $0 } }
     let changeCount = 1, access = PasteboardAccess.allowed
     func snapshot(expecting count: Int, admit: @escaping @Sendable (PasteboardHeader) -> Bool) async -> PasteboardRead { self.count.withLock { $0 += 1 }; return .rejected }
+    func types(expecting count: Int) async -> Set<String>? { nil }
     func write(_ items: [PasteboardWrite]) async -> Int? { nil }
     func openPrivacySettings() {}
 }
@@ -295,11 +296,15 @@ private final class Feed: PasteboardFeed {
         model.pick(.shots); await finish(app, model)
         #expect(on(app) == ["capture.shot", "capture.editor", "capture.pin"] && keys.combos == [s])
         #expect(app.favorites.visible == ["host.search", "capture.shot.region"])                // 菜单常用项跟着少，没有失效的
+        let again = launch()
+        #expect(on(again) == on(app) && again.hotkeys.bindings == ["capture.shot.region": HotkeyBinding(s)] && keys.combos == [s])
     }
     @Test func 直接关窗_推荐的开着_一个键也没有() {
         let app = launch()
         app.finishFirstRun(.closed)
         #expect(on(app) == usual && keys.combos.isEmpty && defaults.bool(forKey: "host.welcomed"))
+        let again = launch()
+        #expect(on(again) == usual && again.hotkeys.bindings.isEmpty && keys.combos.isEmpty)
     }
 
     // MARK: 界面

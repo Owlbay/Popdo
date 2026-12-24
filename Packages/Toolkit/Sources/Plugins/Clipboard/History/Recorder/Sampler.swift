@@ -11,10 +11,16 @@ import Foundation
     private let environment: HistoryEnvironment, generation: Generation
     /// 每次检查顺带叫一次，比一次到期时刻。
     private let onTick: () -> Void
-    /// 处理一次变化，返回它是不是还没写完。同一时间只有一次在进行。
-    private let take: (Change) async -> Bool
+    /// 处理一次变化。同一时间只有一次在进行。
+    private let take: (Change) async -> Outcome
     /// 代次在看到变化的当时取：等 Task 轮到时，用户可能已经按了暂停。
-    struct Change { var count: Int, sources: Set<String>, generation: Int, relooks = Sampler.relooks }
+    struct Change {
+        var count: Int, sources: Set<String>, generation: Int, relooks = Sampler.relooks
+        /// 有就是已经记下，这一次只看有没有补上要跳过的标记。
+        var recorded: Recorded?
+    }
+    struct Recorded: Equatable { var id: Int64, at: Date }
+    enum Outcome: Equatable { case settled, unfinished, recorded(Recorded) }
 
     private var timer: Subscription?, front: Subscription?
     private var baseline = 0
@@ -23,11 +29,11 @@ import Foundation
     private(set) var working: Task<Void, Never>?
     /// 进行中又来的变化，只记最新的那个。
     private var pending: Change?
-    /// 还没写完的那次，下一次检查再看。
-    private var unsettled: Change?
+    /// 还没写完的，或刚记下、要防标记晚到的那次，下一次检查再看。
+    private var waiting: Change?
     private var isHeld = false
 
-    init(_ environment: HistoryEnvironment, _ generation: Generation, onTick: @escaping () -> Void, take: @escaping (Change) async -> Bool) {
+    init(_ environment: HistoryEnvironment, _ generation: Generation, onTick: @escaping () -> Void, take: @escaping (Change) async -> Outcome) {
         self.environment = environment; self.generation = generation; self.onTick = onTick; self.take = take
     }
     var isRunning: Bool { timer != nil }
@@ -44,10 +50,10 @@ import Foundation
         timer = environment.every(Self.interval, Self.tolerance) { [weak self] in
             guard let self else { return }
             onTick()
-            check(now: environment.frontApps.current)
+            check(now: environment.frontApps.current, isTimed: true)
         }
     }
-    func stop() { timer = nil; front = nil; pending = nil; unsettled = nil; seen = [] }
+    func stop() { timer = nil; front = nil; pending = nil; waiting = nil; seen = [] }
     /// 等在途的那次做完。
     func finish() async { stop(); await working?.value }
 
@@ -61,7 +67,8 @@ import Foundation
     }
 
     /// - Parameter app: 现在的前台应用。它和上次检查以来的都算进这一次，之后只剩它。
-    private func check(now app: String?) {
+    /// - Parameter isTimed: 定时来的。复制后切走应用往往紧跟着来一次检查，那时标记多半还没补上，刚记下的只等定时的这次。
+    private func check(now app: String?, isTimed: Bool = false) {
         guard isRunning else { return }
         if let app { seen.insert(app) }
         guard !isHeld else { return }
@@ -69,17 +76,24 @@ import Foundation
         seen = Set([app].compactMap(\.self))
         let change: Change
         if count != baseline { change = Change(count: count, sources: sources, generation: generation.current) }
-        else if let last = unsettled, last.count == count { change = Change(count: count, sources: last.sources.union(sources), generation: last.generation, relooks: last.relooks - 1) }
-        else { return }
-        baseline = count; unsettled = nil
+        else if let last = waiting, last.count == count, isTimed || last.recorded == nil {
+            change = Change(count: count, sources: last.sources.union(sources), generation: last.generation, relooks: last.relooks - 1, recorded: last.recorded)
+        } else { return }
+        baseline = count; waiting = nil
         if working == nil { work(change) } else { pending = change }
     }
     private func work(_ change: Change) {
         working = Task { [weak self] in
-            let isUnsettled = await self?.take(change)
+            let outcome = await self?.take(change)
             guard let self else { return }
             working = nil
-            if isUnsettled == true, change.relooks > 0, isRunning { unsettled = change }
+            if isRunning {
+                switch outcome {
+                case .unfinished where change.relooks > 0: waiting = change
+                case .recorded(let recorded): waiting = change; waiting?.recorded = recorded
+                default: break
+                }
+            }
             if let next = pending { pending = nil; work(next) }
         }
     }

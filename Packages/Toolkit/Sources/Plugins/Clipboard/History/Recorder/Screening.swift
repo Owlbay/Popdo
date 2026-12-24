@@ -18,4 +18,6 @@ enum Screening {
         if sources.isEmpty { return .unknownSource }
         return sources.isDisjoint(with: excluded) ? .record : .excluded
     }
+    /// 只凭类型就要跳过的。
+    static func skips(_ types: Set<String>) -> Bool { types.contains(remote) || !types.isDisjoint(with: marks) }
 }

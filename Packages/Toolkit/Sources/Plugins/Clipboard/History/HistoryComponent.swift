@@ -176,7 +176,7 @@ import Foundation
             if store == nil {
                 store = HistoryStore(folder: folder, generation: generation, faults: faults)
                 events = systemEvents?.observe { [weak self] in self?.hear($0) }
-                sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) ?? false }
+                sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) ?? .settled }
             }
         }
         defer { refresh() }
@@ -249,10 +249,13 @@ import Foundation
 
     private enum Trouble: Hashable { case tooLarge, favoritesFillBytes, favoritesFillCount, full, failed }
 
-    /// - Returns: 剪贴板还没写完，过一会儿要再看。
-    private func take(_ change: Sampler.Change) async -> Bool {
-        guard let environment else { return false }
-        guard environment.feed.access == .allowed else { refresh(); return false }
+    private func take(_ change: Sampler.Change) async -> Sampler.Outcome {
+        guard let environment else { return .settled }
+        guard environment.feed.access == .allowed else { refresh(); return .settled }
+        if let recorded = change.recorded {
+            await retract(recorded, ifMarkedAt: change.count, environment.feed)
+            return .settled
+        }
         let excluded = Set(settings.excluded.map(\.bundleID)), limits = settings.limits, now = environment.now(), feed = environment.feed
         let result: Result<IngestOutcome?, StoreError>
         do throws(ActionError) {
@@ -263,14 +266,15 @@ import Foundation
                 guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return .skipped }
                 return try await store.ingest(draft, limits, now: now, generation: change.generation)
             }
-        } catch { return false }
+        } catch { return .settled }
         switch result {
-        case .success(nil): return true
-        case .success(.stored):
+        case .success(nil): return .unfinished
+        case .success(.stored(let id)):
             told = []
             notices?.dismiss(key: "trouble")
             nextExpiry = nextExpiry ?? now.addingTimeInterval(limits.keep)
             changes.send()
+            return .recorded(.init(id: id, at: now))
         case .success(.refused(let reason)):
             switch reason {
             case .tooLarge: tell(.tooLarge)
@@ -281,7 +285,15 @@ import Foundation
         case .failure(.full): tell(.full)
         case .failure(.failed), .failure(.closed): tell(.failed)
         }
-        return false
+        return .settled
+    }
+    /// 有的应用写完内容才补上机密标记，计数不变。补上了就把刚记的那条删掉，不提示：与一开始就跳过的一样。
+    private func retract(_ recorded: Sampler.Recorded, ifMarkedAt count: Int, _ feed: any PasteboardFeed) async {
+        let isRemoved = try? await use("保存复制的内容") { store throws(StoreError) in
+            guard let types = await feed.types(expecting: count), Screening.skips(types) else { return false }
+            return try await store.retract(recorded.id, at: recorded.at)
+        }
+        if isRemoved == true { changes.send() }
     }
     private func tell(_ trouble: Trouble) {
         guard told.insert(trouble).inserted else { return }
