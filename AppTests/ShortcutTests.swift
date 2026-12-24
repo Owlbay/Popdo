@@ -65,6 +65,72 @@ import Testing
     }
 }
 
+/// 录入在什么时候开始和结束。窗口不上屏幕，事件直接交给收按键的视图。
+@MainActor @Suite final class 录入与键盘焦点 {
+    private let keys = FakeKeys(), hotkeys: HotkeyCenter, model: ShortcutModel, sidebar = SidebarModel(entries: { [] })
+    private let r = KeyCombo(15, [.control, .command])
+    init() {
+        let center = CommandRouter.stub(Reader.self)
+        hotkeys = HotkeyCenter(center: center, registrar: keys, bindings: ["demo.read": HotkeyBinding(r)])
+        model = ShortcutModel(hotkeys: hotkeys, center: center, isRecovering: false) { false }
+        hotkeys.start(); model.start()
+    }
+    private func views<V: NSView>(_ type: V.Type, in view: NSView) -> [V] { (view as? V).map { [$0] } ?? view.subviews.flatMap { views(type, in: $0) } }
+    private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = [], _ type: NSEvent.EventType = .keyDown, in window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                         characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+    }
+    private func click(_ type: NSEvent.EventType, _ point: CGPoint, in window: NSWindow) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    /// 右键点进去同样会让查找框得到焦点。
+    @Test(arguments: ["查找快捷键", "查找"], [NSEvent.EventType.leftMouseDown, .rightMouseDown]) func 没录成后点进查找框_打字和删除都归查找框(name: String, button: NSEvent.EventType) async throws {
+        let window = UnseenWindow(NSHostingView(rootView: HStack(spacing: 0) { SidebarView(model: sidebar); ShortcutsPage(model: model) }), size: CGSize(width: 820, height: 560))
+        window.hasKeyboard = true
+        let content = try #require(window.contentView)
+        content.layoutSubtreeIfNeeded()
+        let capture = try #require(views(KeyCaptureView.self, in: content).first)
+        let field = try #require(views(NSTextField.self, in: content).first { $0.accessibilityLabel() == name })
+        #expect(keys.combos == [r])
+
+        model.begin("demo.read")
+        #expect(capture.consumes(key(13, "w", .command, in: window)) && capture.consumes(key(13, "w", .command, .keyUp, in: window)))
+        #expect(model.recorder.failure?.combo == KeyCombo(13, .command) && model.recording == "demo.read" && keys.combos.isEmpty)
+        #expect(!capture.consumes(click(button, CGPoint(x: 500, y: 20), in: window)) && model.recording == "demo.read")       // 点别处不影响
+        let hit = click(button, field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil), in: window)
+        // 右键走一遍真正的监听，事件照常到窗口；左键那样送可能牵动前台，直接交给视图。
+        if button == .rightMouseDown { NSApp.sendEvent(hit); #expect(window.received.contains(button)) } else { #expect(!capture.consumes(hit)) }
+        #expect(model.recording == nil && keys.combos == [r] && model.recorder.failure != nil)                         // 红框留着，全局键已放回
+
+        #expect(window.makeFirstResponder(field))
+        #expect(!capture.consumes(key(0, "a", in: window)) && !capture.consumes(key(51, "\u{7F}", in: window)))
+        try #require(window.firstResponder as? NSTextView).insertText("取", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect((name == "查找" ? sidebar.query : model.query) == "取" && hotkeys.bindings == ["demo.read": HotkeyBinding(r)] && keys.combos == [r])
+        // 焦点本来就在查找框里时，照样能录。
+        model.begin("demo.read")
+        #expect(capture.consumes(key(17, "t", [.control, .command], in: window)) && capture.consumes(key(17, "t", [.control, .command], .keyUp, in: window)))
+        #expect(hotkeys.bindings["demo.read"]?.combo == KeyCombo(17, [.control, .command]) && model.recording == nil)
+    }
+
+    @Test func 窗口没有键盘时开始录入_先让它拿到键盘() {
+        var activated = 0
+        let recorder = model.recorder, first = KeyCaptureView(recorder: recorder) { activated += 1 }, second = KeyCaptureView(recorder: recorder) { activated += 1 }
+        let window = UnseenWindow(NSView())
+        window.contentView?.addSubview(first)
+        model.begin("demo.read")
+        #expect(activated == 1 && window.fronted == 1 && model.recording == "demo.read")
+        window.hasKeyboard = true
+        model.begin("demo.read"); #expect(activated == 1 && window.fronted == 1)
+        // 换页时新页的视图先进来，旧页的后离开。
+        window.hasKeyboard = false
+        window.contentView?.addSubview(second); first.removeFromSuperview()
+        model.begin("demo.read"); #expect(activated == 2 && window.fronted == 2)
+        second.removeFromSuperview()
+        #expect(model.recording == nil && keys.combos == [r])
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 快捷键设置 {
     let shell = RecordingShell(), defaults = UserDefaults.fresh, folder = temporaryFolder(), desk = FakeDesk()
     private let keys = FakeKeys()
@@ -603,6 +669,30 @@ import Testing
         #expect(model.recorder.failure != nil && model.recording == nil && keys.combos == [r, j])
         press(53, "\u{1B}", in: window); #expect(isBack() && window.isVisible)
         fail(); settings?.present("demo"); #expect(await eventually { isBack() })
+    }
+
+    @Test func 没录成后点进查找框_接着打字_原键不动() async throws {
+        let app = try launch(["demo.read": r]), model = app.shortcuts, window = try await present(app); defer { window.close() }
+        func field(in view: NSView) -> NSSearchField? { view as? NSSearchField ?? view.subviews.lazy.compactMap(field).first }
+        let search = try #require(field(in: window.contentView!))
+        model.begin("demo.read"); press(13, "w", .command, in: window)
+        #expect(model.recorder.failure != nil && keys.combos.isEmpty)
+        try await post(clickAt: search.convert(CGPoint(x: search.bounds.midX, y: search.bounds.midY), to: nil), in: window)
+        #expect(await eventually { model.recording == nil && (window.firstResponder as? NSTextView)?.delegate is NSSearchField } && keys.combos == [r])
+        press(38, "j", in: window); press(40, "k", in: window); #expect(await eventually { model.query == "jk" })
+        press(51, "\u{7F}", in: window); #expect(await eventually { model.query == "j" })
+        #expect(app.hotkeys.bindings["demo.read"]?.combo == r && keys.combos == [r])
+    }
+
+    @Test func 设置窗口在后面时从行菜单录入_窗口到前面来收按键() async throws {
+        let app = try launch(), model = app.shortcuts, window = try await present(app); defer { window.close() }
+        let other = host(Text("别的窗口").padding(20)); defer { other.close() }
+        try #require(await eventually { other.isKeyWindow && !window.isKeyWindow })
+        let row = try #require(model.row("demo.read"))
+        try #require(model.menu(for: row).first?.first).run()
+        #expect(await eventually { window.isKeyWindow } && model.recording == "demo.read")
+        press(5, "g", [.control, .option, .command], in: window)
+        #expect(app.hotkeys.bindings["demo.read"]?.combo == free && model.recording == nil && keys.combos == [free])
     }
 
     @Test func 恢复默认撞键时_原键不变_显示没收下的组合() throws {

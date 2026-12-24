@@ -14,6 +14,8 @@ import SwiftUI
     /// 已按下、还没松手的组合。
     private(set) var pending: KeyCombo?
     private(set) var failure: Failure?
+    /// 开始录入之前。收按键的视图在这里让窗口拿到键盘。
+    @ObservationIgnored var willBegin: () -> Void = {}
     /// 开始录入时传动作，结束时传 nil。录入期间要撤下全部全局键，否则系统会先吃掉按键并触发业务。
     @ObservationIgnored var onRecording: (ActionID?) -> Void = { _ in }
     /// 录到了一个组合。收下返回 nil，不收返回短原因；结果由调用方播报。
@@ -23,6 +25,7 @@ import SwiftUI
 
     func begin(_ id: ActionID, _ title: String) {
         cancel()
+        willBegin()
         recording = id
         onRecording(id)
         Self.announce("正在录入「\(title)」的快捷键。按下新的组合键，Esc 取消，删除键清除。")
@@ -172,17 +175,23 @@ struct KeyCapture: NSViewRepresentable {
 
 /// 本身不可见，只借它的生命周期：离开窗口（换页、关窗）即撤掉监听并取消录入。
 @MainActor final class KeyCaptureView: NSView {
-    private let recorder: KeyRecorder
+    private let recorder: KeyRecorder, comeForward: () -> Void
     private var monitor: Any?
     private var resignation: (any NSObjectProtocol)?
-    init(recorder: KeyRecorder) { self.recorder = recorder; super.init(frame: .zero) }
+    /// - Parameter comeForward: 只为测试替换，免得抢前台。
+    init(recorder: KeyRecorder, comeForward: @escaping () -> Void = { NSApp.comeForward() }) {
+        self.recorder = recorder; self.comeForward = comeForward
+        super.init(frame: .zero)
+    }
     required init?(coder: NSCoder) { fatalError("不从 nib 创建") }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         stop()
         guard let window else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+        // 离开窗口时不撤：换页时新页的视图可能已经接上了同一个录入状态，撤掉的会是它的。
+        recorder.willBegin = { [weak self] in self?.takeKeyboard() }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.consumes(event) == true } ? nil : event
         }
         // 切到别的应用或窗口后收不到按键了，不能让全部全局键一直停着。
@@ -195,8 +204,19 @@ struct KeyCapture: NSViewRepresentable {
         resignation.map(NotificationCenter.default.removeObserver); resignation = nil
         recorder.cancel()
     }
+    /// 在后面的窗口上点右键也能选「录入」，窗口并不会因此拿到键盘：按键收不到，也等不到「失去键盘」来结束，全局键会一直停着。
+    private func takeKeyboard() {
+        guard let window, !window.isKeyWindow else { return }
+        comeForward()
+        window.makeKeyAndOrderFront(nil)
+    }
+    /// 点的是能打字的地方。
+    private func hitsText(_ event: NSEvent) -> Bool {
+        guard let content = window?.contentView, let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) else { return false }
+        return sequence(first: hit, next: \.superview).contains { $0 is NSText || ($0 as? NSTextField)?.isEditable == true }
+    }
     /// 返回 true 即已由录入用掉，不再往下传。
-    private func consumes(_ event: NSEvent) -> Bool {
+    func consumes(_ event: NSEvent) -> Bool {
         guard let window, event.windowNumber == window.windowNumber else { return false }
         guard recorder.recording != nil else {
             // 红框还在、录入已经结束：Esc 收起它。正在查找框里打字时，Esc 归查找框和输入法。
@@ -205,6 +225,10 @@ struct KeyCapture: NSViewRepresentable {
             return true
         }
         switch event.type {
+        case .leftMouseDown, .rightMouseDown:
+            // 没录成时录入还在继续，只看得到红框；左键右键都会让查找框得到焦点。不结束的话，接着在查找框里打的字会被截走，删除键还会清掉原来的键。
+            if hitsText(event) { recorder.end() }
+            return false
         case .keyDown:
             if event.isARepeat { return true }
             let combo = KeyCombo(event.keyCode, KeyCombo.Modifiers(event.modifierFlags))
