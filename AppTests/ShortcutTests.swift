@@ -828,9 +828,9 @@ import Testing
 @MainActor @Suite final class 快捷键分组 {
     private let folder = temporaryFolder()
     deinit { try? FileManager.default.removeItem(at: folder) }
-    private func launch(_ registrations: [Registration], _ headers: [PluginManifest] = Composition.pluginHeaders) -> Composition {
+    private func launch(_ registrations: [Registration], _ headers: [PluginManifest] = Composition.pluginHeaders, keys: FakeKeys = FakeKeys()) -> Composition {
         let app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)!, dataFolder: folder, permissions: NoPermissions(),
-                              focus: FakeDesk().focus, registrar: FakeKeys(), registrations: registrations, plugins: Composition.plugins(from: headers, registrations))
+                              focus: FakeDesk().focus, registrar: keys, registrations: registrations, plugins: Composition.plugins(from: headers, registrations))
         app.shortcuts.start()
         return app
     }
@@ -864,6 +864,26 @@ import Testing
     @Test func 没有映射的功能用功能名作组名_排在其他之前() {
         let app = launch([Registration(plugin: "demo", components: [Reader.self, Translator.self])], [PluginManifest(id: "demo", title: "文字", symbol: "text.viewfinder", components: [])])
         #expect(app.shortcuts.categories.map(\.title) == ["查找", "文字", "其他"])
+    }
+
+    /// 面板上真的那个按钮：字里写着能改几项，一项都改不了就按不动。
+    @Test func 恢复默认的按钮写着数目_能改零项时按不动() throws {
+        let keys = FakeKeys(); keys.reserved = [KeyCombo(17, [.control, .command])]      // 「截图翻译」的建议键，系统不给
+        let app = launch([Registration(plugin: "demo", components: [Reader.self, Translator.self])], [PluginManifest(id: "demo", title: "文字", symbol: "text.viewfinder", components: [])], keys: keys)
+        let model = app.shortcuts
+        var pages: [Offstage] = []
+        func button() throws -> Offstage.Element {
+            let page = Offstage(ShortcutBatchView(model: model, batch: try #require(model.batch)), width: 500)
+            pages.append(page)
+            return try #require(page.elements.first { $0.role == NSAccessibility.Role.button.rawValue && $0.label != "取消" })
+        }
+        model.previewDefaults()
+        #expect(model.batch?.items.count == 3)
+        let ready = try button(); #expect(ready.label == "恢复 2 项" && ready.isEnabled)
+        ready.press(); #expect(model.batch?.isDone == true && keys.combos.count == 2)
+        model.batch = nil; model.previewDefaults()
+        let none = try button(); #expect(none.label == "恢复 0 项" && !none.isEnabled)
+        none.press(); #expect(model.batch?.isDone == false)
     }
 }
 

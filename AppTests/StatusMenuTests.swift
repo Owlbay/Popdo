@@ -89,6 +89,21 @@ import Testing
         #expect(open(app).titles == ["搜索", "管理功能…", "-", "设置…", "退出"])
     }
 
+    /// 只进搜索、不进菜单的，规格 B06 逐个写着。别的动作漏写菜单入口会在这里露出来。
+    private static let searchOnly: Set<ActionID> = ["host.welcome", "search.apps.refresh", "search.apps.aliases", "search.files.addFolder", "search.files.pauseIndex", "search.files.resumeIndex", "record.video.recover"]
+    @Test func 搜索里能直接执行的_菜单里也有_例外都写明() throws {
+        let app = launch(), catalog = app.center.catalog
+        try app.runtime.enable(Set(catalog.components.map(\.id)))
+        func ids(_ entry: EntryID) -> Set<ActionID> { Set(app.center.actions(for: .empty, from: entry).map(\.id)) }
+        #expect(ids(.search).subtracting(ids(.menu)).isSubset(of: Self.searchOnly))
+        // 要有实例才能用的此刻没列出来，照清单再看一遍；名单也不能多写。
+        let declared = catalog.actions.filter { action in
+            if case .control = action.role { return false }
+            return action.scope == .global && action.accepts.contains(.empty) && action.entries.contains(.search) && !action.entries.contains(.menu)
+        }
+        #expect(Set(declared.map(\.id)) == Self.searchOnly, "\(declared.map(\.id))")
+    }
+
     @Test func 恢复模式只剩正常启动_设置_退出() throws {
         var restarted = 0
         let app = launch(recovering: true)

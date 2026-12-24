@@ -125,6 +125,13 @@ private func picture(_ lines: [String], _ width: Int = 900, _ height: Int = 220)
         let item = try #require(pin.panel.fill().first { $0.title == title })
         _ = try #require(item.target).perform(item.action, with: item)
     }
+    /// 用当前工具从一处拖到另一处。
+    private func draw(on editor: EditorController, from start: CGPoint, to end: CGPoint) {
+        for (type, point) in [(.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] as [(NSEvent.EventType, CGPoint)] {
+            let event = NSEvent.mouseEvent(with: type, location: editor.view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: editor.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            switch type { case .leftMouseDown: editor.view.mouseDown(with: event); case .leftMouseDragged: editor.view.mouseDragged(with: event); default: editor.view.mouseUp(with: event) }
+        }
+    }
     /// 系统识别第一次要准备十几秒。
     private func settled(_ done: () -> Bool) async -> Bool {
         for _ in 0..<40 where await !eventually(done) {}
@@ -149,10 +156,7 @@ private func picture(_ lines: [String], _ width: Int = 900, _ height: Int = 220)
         try await run("capture.editor.openClipboard")
         let editor = try #require(editing.editors.first)
         editor.canvas.select(.redact)
-        for (type, point) in [(.leftMouseDown, CGPoint(x: 10, y: 25)), (.leftMouseDragged, CGPoint(x: 880, y: 105)), (.leftMouseUp, CGPoint(x: 880, y: 105))] as [(NSEvent.EventType, CGPoint)] {
-            let event = NSEvent.mouseEvent(with: type, location: editor.view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: editor.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-            switch type { case .leftMouseDown: editor.view.mouseDown(with: event); case .leftMouseDragged: editor.view.mouseDragged(with: event); default: editor.view.mouseUp(with: event) }
-        }
+        draw(on: editor, from: CGPoint(x: 10, y: 25), to: CGPoint(x: 880, y: 105))
         #expect(editor.canvas.document.marks.map(\.title) == ["遮挡"])
 
         editor.handOff(try #require(editor.canvas.offers.first { $0.id == OcrID.recognize }))
@@ -202,6 +206,29 @@ private func picture(_ lines: [String], _ width: Int = 900, _ height: Int = 220)
         try choose("关闭", on: try #require(pinning.pins.first))
         #expect(pinning.pins.isEmpty && app.ledger.entries().isEmpty)                                  // 不等停用，关掉就放
         try await app.runtime.disable(["capture.pin"])
+    }
+
+    /// A40：关整个截图功能时编辑里有没保存的，用户点了取消，四个都原样留着。长截图默认关着，这里也开了用过。
+    @Test func 有未保存的内容时关截图又取消_四个组件的状态与实例都不变() async throws {
+        let ids: [ComponentID] = ["capture.shot", "capture.editor", "capture.pin", "capture.scroll"]
+        try app.runtime.enable(Set(ids))
+        let editing = try wake(EditorComponent.self); editing.willShow = { $0.bringForward = {} }
+        _ = try wakePin()
+        for id in ids { _ = try app.runtime.activate(id) }
+        board.clearContents(); board.setData(try #require(NSBitmapImageRep(cgImage: picture(["一"])).representation(using: .png, properties: [:])), forType: .png)
+        try await run("capture.editor.openClipboard")
+        let editor = try #require(editing.editors.first)
+        editor.canvas.select(.redact); draw(on: editor, from: CGPoint(x: 10, y: 25), to: CGPoint(x: 880, y: 105))
+        #expect(editing.unsaved.count == 1)
+        func snapshot() -> [String] { ids.map { "\($0) \(app.runtime.state(of: $0)) \(app.runtime.liveInstance(of: $0).map { "\(ObjectIdentifier($0))" } ?? "没有")" } }
+        let before = snapshot(); var asked: [ComponentID] = []
+        app.runtime.askUnsaved = { asked += $0.map(\.component); return nil }
+        await app.pluginCenter.setPlugin("capture", on: false)
+        #expect(asked == ["capture.editor"] && snapshot() == before && before.allSatisfy { $0.contains("live") })
+        #expect(!editor.isClosed && editing.unsaved.count == 1 && editor.canvas.document.marks.count == 1)
+        app.runtime.askUnsaved = { Dictionary(uniqueKeysWithValues: $0.map { ($0.item.id, .discard) }) }
+        await app.pluginCenter.setPlugin("capture", on: false)
+        #expect(ids.allSatisfy { app.runtime.state(of: $0) == .off } && editor.isClosed)
     }
 
     /// A29：截图开始时就藏着的，截完不会跟着露面。

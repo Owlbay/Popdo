@@ -23,6 +23,10 @@ import SwiftUI
             [read("accessibilityLabel", .description), read("accessibilityTitle", .title)].lazy.compactMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }.first { !$0.isEmpty }
         }
         var value: Any? { read("accessibilityValue", .value) }
+        /// 按不按得动。
+        var isEnabled: Bool {
+            node.responds(to: Selector(("isAccessibilityEnabled"))) ? node.value(forKey: "accessibilityEnabled") as? Bool ?? false : (read("accessibilityEnabled", .enabled) as? Bool ?? false)
+        }
         /// 左上角为原点。
         var frame: CGRect {
             guard let screen = (node.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return .null }

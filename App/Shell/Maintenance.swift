@@ -9,6 +9,8 @@ import PluginRuntime
     private let works: [ComponentID: Work], runtime: PluginRuntime, data: DataVault, patience: Duration
     private let context: @MainActor (ComponentID) -> SettingsContext?
     private var running: [ComponentID: Task<Void, Never>] = [:]
+    /// 没有正在做的。只看不动；要让它停下用 `settle(_:)`。
+    var isIdle: Bool { running.isEmpty }
     private var holds: [UUID: Set<ComponentID>] = [:]
     private var subscriptions: [Subscription] = []
 

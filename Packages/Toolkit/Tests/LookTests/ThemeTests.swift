@@ -143,6 +143,15 @@ private func number(_ parts: [CGFloat]) -> UInt32 { parts.prefix(3).reduce(0) { 
 @MainActor @Suite struct 换主题跟得上 {
     /// 名字要在 `body` 里取。直接写在 `NSHostingView(rootView:)` 里的不会跟着换。
     private struct Note: View { var body: some View { Text("一句话").foregroundStyle(.quiet).padding(20) } }
+    /// 出了错的一行、一行说明与底部按钮。弹出菜单自己用系统的样子，放在它平时待的那一行里。
+    private struct Form: View {
+        var body: some View {
+            FormSheet("添加服务") {
+                FieldRow("名称", failure: "已经有同名的服务") { TextField("名称", text: .constant(""), prompt: Text("给它起个名字").foregroundStyle(.quiet)).labelsHidden().failedField(true) }
+                FieldRow("类型", note: "以后不能改") { ChoiceMenu("类型", [ChoiceItem(1, "DeepL", symbol: "globe"), ChoiceItem(2, "谷歌", note: "已添加", isEnabled: false)], selection: 1) { _ in } }
+            } footer: { Spacer(); Button("取消") {}; Button("完成") {} }
+        }
+    }
     /// 转圈每次停的格不一样，不放进来；它用的是系统颜色。
     private static let pieces: [(name: String, make: () -> NSView)] = [
         ("警告条", { hosted(WarningBar("截图需要「录屏」权限") { Button("去允许") {} }) }),
@@ -171,6 +180,17 @@ private func number(_ parts: [CGFloat]) -> UInt32 { parts.prefix(3).reduce(0) { 
         ("状态条_失败", { StatusStrip(.init(.failure, "没有保存", detail: "磁盘已满", buttons: [.init("关闭", isPrimary: false) {}, .init("重试") {}]), kind: .notice) }),
         ("状态条_完成", { StatusStrip(.init(.done, "已复制")) }),
         ("状态条_警告", { StatusStrip(.init(.warning, "窗口大小变了，已暂停", buttons: [.init("关闭", symbol: "xmark") {}])) }),
+        ("表单", { hosted(Form()) }),
+        ("按键方式", { hosted(TriggerPicker(action: "a", hold: "按住说话").environment(\.triggerPicker) { picker in
+            AnyView(HStack { Text(picker.hold).foregroundStyle(.warning); Text(picker.press).foregroundStyle(.quiet) })
+        }) }),
+        // 框是系统的焦点色，衬着一个跟主题走的按钮。不用 `move(to:)`：开着「键盘导航」的电脑上它不画。
+        ("焦点框", {
+            let button = FloatingBarButton("保存", isPrimary: false) {}, ring = FocusRing()
+            button.addSubview(ring); button.layoutSubtreeIfNeeded(); ring.frame = CGRect(origin: .zero, size: button.fittingSize).insetBy(dx: -3, dy: -3)
+            let stack = NSStackView(views: [button]); stack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+            return stack
+        }),
         // 颜色存进属性、不再管它的写法，各插件的 AppKit 界面都是这样。
         ("滚动区与文字", {
             let scroll = NSScrollView(), text = NSTextView(), label = NSTextField(labelWithString: "说明"), icon = NSImageView(image: NSImage(systemSymbolName: "doc", accessibilityDescription: nil)!)

@@ -125,7 +125,7 @@ import Testing
     /// 规格点名的叫法，用正式清单查。
     @Test func 常见叫法都找得到() throws {
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "all").path)), dataFolder: folder, permissions: NoPermissions(), focus: desk.focus)
-        for (query, id) in [("钉图", "capture.pin.fromClipboard"), ("置顶", "capture.pin.fromClipboard"), ("图钉", "capture.pin.fromClipboard"), ("插件中心", "host.plugins"), ("听写", "action.speech.dictation.start"), ("分屏", "action.windows.leftHalf")] {
+        for (query, id) in [("钉图", "capture.pin.fromClipboard"), ("置顶", "capture.pin.fromClipboard"), ("图钉", "capture.pin.fromClipboard"), ("插件中心", "host.plugins"), ("管理插件", "host.plugins"), ("听写", "action.speech.dictation.start"), ("分屏", "action.windows.leftHalf")] {
             let found = app.makeSearchSources().flatMap { source in
                 var items: [SearchResult] = []; _ = source.search(SearchRequest(session: UUID(), text: query), target: nil) { items = $0.items }; return items
             }

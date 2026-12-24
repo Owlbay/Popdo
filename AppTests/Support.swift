@@ -8,6 +8,8 @@ import Hotkeys
 import LoginItem
 @testable import MacToolkit
 import Providers
+import SpeechCommon
+import SpeechInsert
 import StillCapture
 import Synchronization
 import SystemKeys
@@ -200,12 +202,22 @@ extension LayoutEnvironment {
         return Self(windows: NoWindows(), displays: desktop, apps: desktop, pointer: desktop, preview: desktop, panel: { _ in desktop })
     }
 }
+/// 认不出目标，也从不写进别的应用。要写的用例自己传替身，走到写这一步就是漏了。
+@MainActor final class NoInsertion: TextInsertion {
+    func capture() async -> InsertionTicket { InsertionTicket(appName: nil) }
+    func check(_ ticket: InsertionTicket) async -> InsertionBlock? { .notFound }
+    func insert(_ text: String, into ticket: InsertionTicket) async throws(ActionError) -> InsertionOutcome {
+        Issue.record("用例没有传插入替身，却要写进别的应用")
+        throw .stale
+    }
+    func discard(_ ticket: InsertionTicket) {}
+}
 extension Composition {
     /// 没人听的外壳。装配只弱引用它，所以由这里留着。
     static let deafShell = RecordingShell()
     /// 全部用例共用的一块具名剪贴板。要看内容的用例自己传一块。
     static let deskBoard = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
-    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单，也不看用户的窗口与鼠标。
+    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单，也不看用户的窗口与鼠标，不读写别的应用里的文字。
     /// 偏好与数据的默认位置只在 `.ownsScreen` 的套件结束时清掉，别的套件传自己的临时目录。
     /// 真要核对系统那一份的用例，把正式的明写出来，如 `registrar: CarbonHotkeys()`。
     convenience init(shell: any Shell = Composition.deafShell, recovering: Bool = false, defaults: UserDefaults = .fresh,
@@ -220,6 +232,8 @@ extension Composition {
                   isTargetCurrent: isTargetCurrent, registrations: registrations, plugins: plugins)
         // 正式登记里就是系统那一份：开着窗口布局会监听用户的鼠标，还能移动他的窗口。要看效果的用例再换上自己的。
         if capabilities.contains(Capability.layoutEnvironment.id) { capabilities.register(.layoutEnvironment) { _ in .none } }
+        // 同理：开着「插入到其他应用」就会去读用户正在用的那个输入框。用例在登记里已经换过的不动。
+        if capabilities.service(.textInsertion, for: ledger.host) is SystemTextInsertion { capabilities.register(.textInsertion) { _ in NoInsertion() } }
     }
     /// 正式的登记表，插件只留这几个；服务与宿主自己的页面都在。要核对清单的用例用它，以后登记别的插件不必跟着改。
     static func registrations(only plugins: PluginID...) -> [Registration] { registrations.filter { $0.plugin.map(plugins.contains) ?? true } }

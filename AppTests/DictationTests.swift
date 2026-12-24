@@ -8,6 +8,7 @@ import Look
 import Providers
 import SpeechCommon
 @testable import SpeechDictation
+@testable import SpeechInsert
 import SwiftUI
 import Testing
 
@@ -39,6 +40,22 @@ import Testing
     func check(_ ticket: InsertionTicket) async -> InsertionBlock? { block }
     func insert(_ text: String, into ticket: InsertionTicket) async throws(ActionError) -> InsertionOutcome { inserted.append(text); return .inserted }
     func discard(_ ticket: InsertionTicket) { live -= 1 }
+}
+/// 正在用的应用：先是文本编辑，由测试切走。读得到输入框，写进来只记账。
+@MainActor private final class Desk: TextTargetProbe {
+    private static let control = ElementRef(raw: "正文" as CFString)
+    let isTrusted = true, canPostKeys = true, isSecureInputOn = false
+    private(set) var front: FrontApp? = FrontApp(pid: 501, bundleID: "com.apple.TextEdit", name: "文本编辑"), reads = 0, writes = 0
+    private var changed: (pid_t) -> Void = { _ in }
+    func switchTo(_ app: FrontApp) { front = app; changed(app.pid) }
+    func frontChanges(_ body: @escaping @MainActor (pid_t) -> Void) -> Subscription { changed = body; return Subscription { [weak self] in self?.changed = { _ in } } }
+    func read(_ app: FrontApp) async -> Reading {
+        reads += 1
+        return .focus(Focus(window: ElementRef(raw: "窗口" as CFString), control: Self.control, role: "AXTextArea", caret: Caret(location: 3, count: 10), takesSelectedText: true, takesValue: true))
+    }
+    func caret(of control: ElementRef) async -> Caret? { Caret(location: 3, count: 10) }
+    func setSelectedText(_ text: String, on control: ElementRef) async { writes += 1 }
+    func type(_ pieces: [String], to pid: pid_t) { writes += 1 }
 }
 /// 内存里的系统注册表，由测试按下、松开。
 @MainActor private final class Keys: HotkeyRegistrar {
@@ -195,6 +212,29 @@ import Testing
         surface.send(.deliver)
         #expect(await eventually { self.state.isEmpty })
         #expect(copied == "三点" && target.inserted.isEmpty && target.live == 0)
+    }
+
+    /// A37：插入能力是正式的，只有「别的应用」是假的。
+    @Test(arguments: [true, false]) func 按住说话时切到别的应用_停在校对_不写进新应用(switches: Bool) async throws {
+        let desk = Desk()
+        app.capabilities.register(.textInsertion) { SystemTextInsertion(owner: $0, probe: desk) { _ in } }
+        try app.vault.preferences(Self.id, version: 1).save(DictationSettings(insertsIntoOtherApps: true))
+        try enable(); try bind(hold: true)
+        press(true)
+        try await speak()
+        #expect(await eventually { desk.reads > 0 })
+        if switches { desk.switchTo(FrontApp(pid: 502, bundleID: "com.apple.Notes", name: "备忘录")) }
+        press(false)
+        #expect(await eventually { self.app.center.sessions.first?.isFinishing == true })
+        engine.update(.final("三点交付"))
+        #expect(await eventually { self.state.review?.text == "三点交付" && self.isIdle })
+        // 没切走时还是原来那个应用，切走了就只剩复制；两种都要等用户点。
+        #expect(state.review?.primary == (switches ? "复制" : "插入到「文本编辑」") && desk.writes == 0)
+        guard switches else { return }
+        #expect(state.review?.target == nil && state.review?.note?.text == "输入位置已改变，文字还在这里")
+        surface.send(.deliver)
+        #expect(await eventually { self.state.isEmpty })
+        #expect(copied == "三点交付" && desk.writes == 0 && held.isEmpty)
     }
 
     // MARK: 经正式交接的几个按钮

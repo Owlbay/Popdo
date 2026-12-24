@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 @testable import MacToolkit
 import Providers
+import SpeechCommon
 import Testing
 @testable import WindowsLayout
 
@@ -27,6 +28,7 @@ import Testing
         let layout = try #require(app.center.catalog.component("windows.layout"))
         let desktop = try app.capabilities.context(for: app.ledger.host, manifest: layout).service(.layoutEnvironment)
         #expect(desktop.windows is NoWindows && ([desktop.displays, desktop.apps, desktop.pointer, desktop.preview] as [Any]).allSatisfy { $0 is NoDesktop })
+        #expect(app.capabilities.service(.textInsertion, for: app.ledger.host) is NoInsertion)
         app.launch()
         #expect(NSApp.servicesProvider as AnyObject? === services)
 
