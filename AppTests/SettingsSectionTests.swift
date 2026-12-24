@@ -503,9 +503,12 @@ private struct BlockView: View {
         refused = []; await model.setPlugin("mix", on: true); #expect(on(app) == ["mix.paste", "solo.one"])
     }
 
-    @Test func 首次打开窗_没答应的不替它占着键_默认关着的一开始不勾() async throws {
+    @Test func 首次打开窗_没答应的不替它占着键_关着的不勾() async throws {
         let app = try launch()
+        #expect(FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn).rows.map(\.id) == ["host.search"])   // 默认关着、也没打开的不列
+        try app.runtime.enable(["mix.voice", "solo.one"])
         let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn)
+        try await app.runtime.disable(["mix.voice", "solo.one"])      // 窗开着时在别处关掉
         #expect(first.rows.map(\.id).contains("mix.talk") && !first.isOn("mix.talk") && first.isOn("host.search"))
         #expect(first.chosen.keys.sorted() == ["host.search"])
         first.set("mix.talk", on: true); first.set("solo.go", on: true); #expect(first.chosen["mix.talk"]??.hold == true)

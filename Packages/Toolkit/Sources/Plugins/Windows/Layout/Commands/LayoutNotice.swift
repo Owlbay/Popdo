@@ -1,0 +1,35 @@
+import Contracts
+import CoreGraphics
+
+/// 结果提示。成功不提示；没做成的都在这里说清楚，宿主不再弹窗。
+struct LayoutNotice: Equatable {
+    enum Remedy: String { case exclude = "排除", restore = "还原", retry = "重试" }
+    var title: String, isWarning = true, remedy: Remedy?
+    /// 窗口已经改了，只是没完全照做：调用仍算成功。
+    var isFailure = true
+
+    static let noWindow = Self(title: "没有可移动的窗口", isWarning: false)
+
+    /// - Parameter canRestore: 有没有还原记录。
+    init?(_ ending: LayoutReport.Ending, app: AppIdentity?, canRestore: Bool) {
+        let name = app.map { "「\($0.name)」" }
+        switch ending {
+        case .done, .unchanged: return nil
+        case .limited: self.init(title: "已达到窗口尺寸限制", remedy: canRestore ? .restore : nil, isFailure: false)
+        case .partlyRestored(let positionIsBack): self.init(title: positionIsBack ? "只还原了位置" : "没有完全还原", remedy: .retry, isFailure: false)
+        case .nothingToRestore, .displayGone: self.init(title: "没有可还原的布局", isWarning: false)
+        case .sizeFixed: self.init(title: "\(name ?? "")窗口大小固定")
+        case .immovable: self.init(title: "\(name ?? "这个应用")的窗口不能移动", remedy: app?.bundleID == nil ? nil : .exclude)
+        case .noWindow: self = .noWindow
+        }
+    }
+    private init(title: String, isWarning: Bool = true, remedy: Remedy? = nil, isFailure: Bool = true) {
+        self.title = title; self.isWarning = isWarning; self.remedy = remedy; self.isFailure = isFailure
+    }
+
+    /// 同一时刻只留最近一条。
+    static let key = "windows.result"
+    func notice(near frame: CGRect?) -> Notice {
+        Notice(title: title, tone: isWarning ? .warning : .plain, place: frame.map(Notice.Place.near) ?? .pointer, button: remedy?.rawValue, key: Self.key)
+    }
+}

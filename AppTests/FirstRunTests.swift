@@ -50,6 +50,20 @@ import Testing
         try hotkeys.bind(id, to: HotkeyBinding(j))
         #expect(model.drafts.isEmpty && model.chosen == [id: nil])
     }
+    /// 用正式的目录：窗口布局有 18 个建议键，但默认关着，不该一上来就列满（WIN-01）；开了的才列。
+    @Test func 只列默认开启的功能的建议键_已经开着的也列() async throws {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                              permissions: NoPermissions(), focus: FakeDesk().focus, registrar: Keys())
+        func rows() -> [ActionID] { FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn).rows.map(\.id) }
+        let usual: [ActionID] = ["host.search", "capture.shot.region"]
+        #expect(rows() == usual)
+        try app.runtime.enable(["windows.layout"])
+        #expect(rows().count == usual.count + 18 && Set(rows()).isSuperset(of: usual + ["windows.leftHalf"]))
+        try await app.runtime.disable(["windows.layout"])
+        try await app.runtime.disable(["capture.shot"])
+        #expect(rows() == usual)                                          // 默认开着、被用户关掉的仍列，只是不勾
+    }
 }
 
 @MainActor @Suite(.serialized, .ownsScreen) final class 首次打开 {
@@ -61,7 +75,7 @@ import Testing
 
     private func launch() -> (Composition, FirstRunWindow) {
         let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys)
-        return (app, FirstRunWindow(center: app.center, hotkeys: app.hotkeys, focus: desk.focus) { [weak self] in self?.outcomes.append($0) })
+        return (app, FirstRunWindow(center: app.center, hotkeys: app.hotkeys, focus: desk.focus, isEnabled: app.runtime.isOn) { [weak self] in self?.outcomes.append($0) })
     }
     private func present(_ first: FirstRunWindow) throws -> (NSWindow, FirstRunModel) {
         first.present()

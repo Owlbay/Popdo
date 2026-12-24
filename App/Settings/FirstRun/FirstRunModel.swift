@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable final class FirstRunModel {
     struct Row: Identifiable { let id: ActionID, title: String }
 
-    /// 有建议键、可改绑的动作。目录里只有已交付的功能。
+    /// 有建议键、可改绑的动作，只列默认开启的功能的，和现在开着的：默认关着的功能不该一上来就占键（WIN-01）。
     let rows: [Row]
     let recorder = KeyRecorder()
     /// 每行要绑的组合。没在这扇窗里动过的行现取现在的绑定：窗开着时用户可能去设置里改了键，点「开始」不能盖回去。
@@ -25,9 +25,13 @@ import Observation
 
     /// - Parameter isEnabled: 组件现在开没开；宿主自己的动作总算开着。
     init(center: any CommandCenter, hotkeys: HotkeyCenter, isEnabled: @escaping (ComponentID) -> Bool = { _ in true }) {
+        let catalog = center.catalog
         self.hotkeys = hotkeys
-        self.isEnabled = { [catalog = center.catalog] id in catalog.owner(of: id).map { $0 == .host || isEnabled($0) } ?? true }
-        let found = center.catalog.actions.filter { hotkeys.suggested(for: $0.id) != nil }
+        self.isEnabled = { id in catalog.owner(of: id).map { $0 == .host || isEnabled($0) } ?? true }
+        let found = catalog.actions.filter { action in
+            guard hotkeys.suggested(for: action.id) != nil, let owner = catalog.owner(of: action.id) else { return false }
+            return owner == .host || catalog.component(owner)?.enabledByDefault == true || isEnabled(owner)
+        }
         rows = found.map { Row(id: $0.id, title: $0.title) }
         recorder.onRecording = { [weak hotkeys] in hotkeys?.isRecording = $0 != nil }
         recorder.record = { [weak self] id, combo in self?.record(id, combo) }
