@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import os
 import SwiftUI
 
 /// 搜索面板。不激活本应用，因此收起后焦点自然回到原来的应用（HST-03）。
@@ -46,6 +47,7 @@ import SwiftUI
     override var canBecomeKey: Bool { true }
 
     func present() {
+        let wake = isOpen ? nil : OSSignposter.stage.beginInterval("wake")
         if !isOpen {
             subscription = center.changes.observe { [weak self] in self?.model.refresh() }
             field.stringValue = ""
@@ -55,6 +57,14 @@ import SwiftUI
         layoutIfNeeded()   // 首次打开时 SwiftUI 还没把输入框放进窗口，不先布局就聚焦不了
         makeKeyAndOrderFront(nil)
         makeFirstResponder(field)
+        guard let wake else { return }
+        // 画面提交后仍握着键盘才算能用；没拿到就不收尾，检查工具按没就绪记。
+        RunLoop.main.perform { [weak self] in
+            MainActor.assumeIsolated {
+                CATransaction.flush()
+                if self?.isKeyWindow == true { OSSignposter.stage.endInterval("wake", wake) }
+            }
+        }
     }
     func dismiss() {
         guard isOpen else { return }

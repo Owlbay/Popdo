@@ -1,0 +1,54 @@
+{
+  "components": [
+    {"id": "search.apps", "plugin": "search", "title": "搜索 · 应用", "stage": "P0", "isOnByDefault": true, "modules": ["SearchApps"]},
+    {"id": "search.files", "plugin": "search", "title": "搜索 · 文件", "stage": "P0", "isOnByDefault": true, "modules": ["SearchFiles", "SearchIndex"]},
+    {"id": "capture.shot", "plugin": "capture", "title": "截图 · 截图", "stage": "P0", "isOnByDefault": true, "modules": ["CaptureShot"]},
+    {"id": "capture.editor", "plugin": "capture", "title": "截图 · 编辑", "stage": "P0", "isOnByDefault": true, "modules": ["CaptureEditor"]},
+    {"id": "capture.pin", "plugin": "capture", "title": "截图 · 贴图", "stage": "P0", "isOnByDefault": true, "modules": ["CapturePin"]},
+    {"id": "capture.scroll", "plugin": "capture", "title": "截图 · 长截图", "stage": "P2", "isOnByDefault": false, "modules": ["CaptureScroll"]},
+    {"id": "clipboard.history", "plugin": "clipboard", "title": "剪贴板 · 历史", "stage": "P0", "isOnByDefault": false, "modules": ["ClipboardHistory"]},
+    {"id": "ocr.text", "plugin": "ocr", "title": "识字 · 识字", "stage": "P0", "isOnByDefault": true, "modules": ["OCRVision", "OCRQuickCopy", "OCRExternal"]},
+    {"id": "translate.system", "plugin": "translate", "title": "翻译 · 系统翻译", "stage": "P1", "isOnByDefault": true, "modules": ["TranslateSystem"]},
+    {"id": "translate.model", "plugin": "translate", "title": "翻译 · 模型翻译", "stage": "P1", "isOnByDefault": false, "modules": ["TranslateModel"]},
+    {"id": "translate.api", "plugin": "translate", "title": "翻译 · 翻译接口", "stage": "P1", "isOnByDefault": false, "modules": ["TranslateAPI", "TranslateDeepL", "TranslateYoudao"]},
+    {"id": "speech.dictation", "plugin": "speech", "title": "语音输入 · 听写", "stage": "P1", "isOnByDefault": false, "modules": ["SpeechDictation", "SpeechInsert", "SpeechExternal"]},
+    {"id": "record.video", "plugin": "record", "title": "录制 · 视频", "stage": "P2", "isOnByDefault": false, "modules": ["RecordVideo"]},
+    {"id": "record.gif", "plugin": "record", "title": "录制 · 动图", "stage": "P2", "isOnByDefault": false, "modules": ["RecordGIF"]},
+    {"id": "windows.layout", "plugin": "windows", "title": "窗口 · 窗口布局", "stage": "P0", "isOnByDefault": false, "modules": ["WindowsLayout"]}
+  ],
+  "shared": ["translate.panel", "record.controls"],
+  "fixed": [
+    {"id": "build.dictation", "title": "单独听写", "enable": ["speech.dictation"], "keep": ["SpeechDictation"], "without": ["LiveCapture"], "inputs": ["speech.short", "speech.long"], "steps": ["按住听写键，用另一台设备播放 speech.short，松开", "记下停止到可校对的耗时与麦克风指示是否熄灭", "再放 speech.long，到上限自动停止", "关掉听写，确认没有录音留在磁盘上"]},
+    {"id": "build.translate-system", "title": "单独系统翻译", "enable": ["translate.system"], "keep": ["TranslatePanel", "TranslateSystem"], "inputs": ["english"], "steps": ["打开文字翻译，粘贴 english", "没装语言包时原文还在，装好后有译文"]},
+    {"id": "build.translate-model", "title": "单独模型翻译", "enable": ["translate.model"], "keep": ["TranslatePanel", "TranslateModel"], "inputs": ["english"], "steps": ["打开文字翻译，粘贴 english，服务指向本机的模拟端点", "核对确认框里的内容与目的地，发送", "记下返回耗时，切到「只用系统自带」再放行一次迟到的响应，结果不写回"]},
+    {"id": "build.translate-deepl", "title": "单独 DeepL 适配器", "enable": ["translate.api"], "keep": ["TranslatePanel", "TranslateAPI", "TranslateDeepL"], "inputs": ["english"], "steps": ["打开文字翻译，粘贴 english，服务指向本机的模拟端点", "核对确认框里的内容与目的地，发送", "记下返回耗时，切到「只用系统自带」再放行一次迟到的响应，结果不写回"]},
+    {"id": "build.translate-youdao", "title": "单独有道适配器", "enable": ["translate.api"], "keep": ["TranslatePanel", "TranslateAPI", "TranslateYoudao"], "inputs": ["english"], "steps": ["打开文字翻译，粘贴 english，服务指向本机的模拟端点", "核对确认框里的内容与目的地，发送", "记下返回耗时，切到「只用系统自带」再放行一次迟到的响应，结果不写回"]},
+    {"id": "preset.annotate", "title": "截图与标注", "enable": ["capture.shot", "capture.editor", "capture.pin"], "isAutomatic": true, "inputs": [], "steps": ["先测一次空闲", "截一块图复制，再把一张旧图拖进搜索面板标注，确认没有识字与索引任务", "贴一张图，关掉其余窗口，最后关贴图", "停 120 秒后再测"]},
+    {"id": "preset.pin", "title": "仅截图贴图", "enable": ["capture.shot", "capture.pin"], "isAutomatic": true, "inputs": [], "steps": ["先测一次空闲", "框选后贴图，再关掉贴图", "停 120 秒后再测"]},
+    {"id": "external.ocr", "title": "推荐加外接识字", "enable": ["recommended"], "needs": ["OCRVision", "OCRExternal"], "inputs": ["english"], "steps": ["配好服务，指向本机的模拟端点，不调用，先测一次空闲，记模拟端点收到的请求数，应为 0", "用文本编辑打开 english，框选它做外接识字，核对确认框里的内容与目的地，发送", "记返回耗时、确认次数、请求数与外部进程", "再发一次并在返回前取消，放行迟到的响应，结果不写回", "停 120 秒后再测"]},
+    {"id": "external.translate-model", "title": "推荐加模型翻译", "enable": ["recommended", "translate.model"], "needs": [], "inputs": ["english"], "steps": ["配好服务，指向本机的模拟端点，不调用，先测一次空闲，记模拟端点收到的请求数，应为 0", "打开文字翻译，粘贴 english，核对确认框里的内容与目的地，发送", "记返回耗时、确认次数、请求数与外部进程", "再发一次并在返回前取消，放行迟到的响应，结果不写回", "停 120 秒后再测"]},
+    {"id": "external.translate-api", "title": "推荐加翻译接口", "enable": ["recommended", "translate.api"], "needs": ["TranslateDeepL", "TranslateYoudao"], "inputs": ["english"], "steps": ["配好服务，指向本机的模拟端点，不调用，先测一次空闲，记模拟端点收到的请求数，应为 0", "打开文字翻译，粘贴 english，核对确认框里的内容与目的地，发送；DeepL 与有道各一遍", "记返回耗时、确认次数、请求数与外部进程", "再发一次并在返回前取消，放行迟到的响应，结果不写回", "停 120 秒后再测"]},
+    {"id": "external.speech", "title": "推荐加外接听写", "enable": ["recommended", "speech.dictation"], "needs": ["SpeechExternal"], "inputs": ["speech.short"], "steps": ["配好服务，指向本机的模拟端点，不调用，先测一次空闲，记模拟端点收到的请求数，应为 0", "按住听写键，用另一台设备播放 speech.short，松开，核对确认框里的内容与目的地，发送", "记返回耗时、确认次数、请求数与外部进程", "再发一次并在返回前取消，放行迟到的响应，结果不写回", "停 120 秒后再测"]},
+    {"id": "load.history", "title": "推荐加剪贴板历史", "enable": ["recommended", "clipboard.history"], "inputs": ["english"], "steps": ["先测一次空闲", "每 3 秒复制一项，交替用文字和 1080p 图片，持续 1 分钟", "停 120 秒后再测"]},
+    {"id": "load.index", "title": "推荐加独立索引", "enable": ["recommended"], "needs": ["SearchIndex"], "inputs": ["files.10k", "files.100k", "files.1m"], "steps": ["依次把三个目录加进「搜索的目录」，记首次扫描耗时与占用空间", "改一个文件名，记多久能搜到", "退出重开，记恢复耗时", "关掉系统索引再测一遍 files.100k"]},
+    {"id": "load.scroll", "title": "推荐加长截图", "enable": ["recommended", "capture.scroll"], "inputs": [], "steps": ["先测一次空闲", "拼接 10 屏，记峰值", "停止 120 秒后再测，连做五轮"]},
+    {"id": "load.video", "title": "推荐加录视频", "enable": ["recommended", "record.video"], "inputs": ["video.source"], "steps": ["先测一次空闲", "全屏播放 video.source，录 60 秒，记峰值", "停止 120 秒后再测，连做五轮"]},
+    {"id": "load.gif", "title": "推荐加录动图", "enable": ["recommended", "record.gif"], "inputs": ["video.source"], "steps": ["先测一次空闲", "全屏播放 video.source，录 10 秒，记峰值", "停止 120 秒后再测，连做五轮"]},
+    {"id": "load.stress", "title": "压力测试", "enable": ["recommended", "record.video", "record.gif"], "needs": ["SearchIndex"], "inputs": ["files.100k", "video.source"], "steps": ["先测一次空闲", "把 files.100k 加进「搜索的目录」，首次扫描开始后马上把 video.source 转成动图", "再开始录屏，录制中唤起搜索，记唤起耗时与初扫的暂停原因", "停止录屏，记停止按钮到停止采集的耗时", "停止 120 秒后再测，核对任务、监听与临时文件，连做五轮"]}
+  ],
+  "inputs": [
+    {"id": "english", "kind": "text", "text": "The build failed because the linker could not find the symbol. Check the target settings, then run the command again. Order number TK-20417 is a made-up example."},
+    {"id": "speech.short", "kind": "speech", "text": "把下午三点的会议改到明天上午十点，再通知设计组和测试组。", "voice": "Tingting", "seconds": 5},
+    {"id": "speech.long", "kind": "speech", "text": "下面这段话用来测试听写的时长上限。我们先打开设置，找到语音输入，再选择识别方式。说完一句停顿一下，看看文字有没有跟上。然后换一个安静的房间重新说一遍，比较两次的结果。最后把识别错的字改过来，复制到备忘录里。我们先打开设置，找到语音输入，再选择识别方式。说完一句停顿一下，看看文字有没有跟上。然后换一个安静的房间重新说一遍，比较两次的结果。最后把识别错的字改过来，复制到备忘录里。我们先打开设置，找到语音输入，再选择识别方式。说完一句停顿一下，看看文字有没有跟上。然后换一个安静的房间重新说一遍，比较两次的结果。最后把识别错的字改过来，复制到备忘录里。", "voice": "Tingting", "seconds": 60},
+    {"id": "files.10k", "kind": "files", "count": 10000},
+    {"id": "files.100k", "kind": "files", "count": 100000},
+    {"id": "files.1m", "kind": "files", "count": 1000000},
+    {"id": "video.source", "kind": "video", "seconds": 60, "width": 1920, "height": 1080, "fps": 30}
+  ],
+  "flows": [
+    {"id": "shot", "title": "区域截图到可粘贴", "steps": ["按截图键", "框选", "回车"], "limit": 3, "component": "capture.shot", "test": "三步复制_剪贴板只写一次_不抢前台_写入的就是选中的像素"},
+    {"id": "quickcopy", "title": "框选取字并复制", "steps": ["按取字键", "框选"], "limit": 2, "component": "ocr.text"},
+    {"id": "edit", "title": "已有图片到编辑", "steps": ["拖进搜索面板", "回车"], "limit": 2, "component": "capture.editor"},
+    {"id": "stop", "title": "停止录制", "steps": ["点菜单栏图标", "点停止那一行"], "limit": 2, "component": "record.video"}
+  ]
+}

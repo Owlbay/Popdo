@@ -1,5 +1,11 @@
 import AppKit
 import Contracts
+import os
+
+extension OSSignposter {
+    /// 检查工具从应用外读的路标（T07）。应用自己不计时，也不记任何内容。
+    static let stage = OSSignposter(subsystem: "local.mactoolkit.app", category: "stage")
+}
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, Shell {
     private var lock: InstanceLock?
@@ -27,6 +33,7 @@ import Contracts
         let settings = composition.makeSettings { [weak self] in self?.restart() }
         self.settings = settings
         composition.openAtLaunch(settings)
+        RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
     }
     /// 已在运行时再次从访达、启动台打开。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openSettings(); return false }

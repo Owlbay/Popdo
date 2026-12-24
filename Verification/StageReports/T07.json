@@ -1,0 +1,1989 @@
+{
+  "bundle" : {
+    "emptyHost" : 8288281,
+    "icons" : 1464760,
+    "modules" : {
+      "CapabilityAccess" : 7994,
+      "CaptureEditor" : 486325,
+      "CapturePin" : 190837,
+      "CaptureShot" : 118789,
+      "CommandRouting" : 80958,
+      "Contracts" : 191338,
+      "ExternalRequests" : 187482,
+      "Hotkeys" : 75380,
+      "Look" : 62479,
+      "MicrophoneAccess" : 11734,
+      "PluginRuntime" : 121059,
+      "RequestReview" : 54675,
+      "Selection" : 221589,
+      "StillCapture" : 28706,
+      "应用外壳" : 1286979,
+      "系统与链接器" : 108049
+    },
+    "total" : 9940745
+  },
+  "commit" : "52c54de-dirty.6df93536",
+  "date" : "2026-12-24T03:48:39Z",
+  "environment" : {
+    "chip" : "Apple M5 Max",
+    "display" : "主屏 6720×3780，160 Hz",
+    "isLowPower" : false,
+    "memoryGiB" : 128,
+    "power" : "接电",
+    "system" : "27.3"
+  },
+  "notes" : [
+    "没有启动应用，权限未涉及"
+  ],
+  "rows" : [
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin"
+      ],
+      "id" : "recommended",
+      "observations" : [
+
+      ],
+      "title" : "推荐配置",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+
+      ],
+      "id" : "off",
+      "observations" : [
+
+      ],
+      "title" : "全部关闭",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+
+      ],
+      "id" : "empty",
+      "observations" : [
+
+      ],
+      "title" : "空宿主",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "search.apps"
+      ],
+      "id" : "only.search.apps",
+      "observations" : [
+
+      ],
+      "title" : "只开 搜索 · 应用",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "search.files"
+      ],
+      "id" : "only.search.files",
+      "observations" : [
+
+      ],
+      "title" : "只开 搜索 · 文件",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot"
+      ],
+      "id" : "only.capture.shot",
+      "observations" : [
+
+      ],
+      "title" : "只开 截图 · 截图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.editor"
+      ],
+      "id" : "only.capture.editor",
+      "observations" : [
+
+      ],
+      "title" : "只开 截图 · 编辑",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.pin"
+      ],
+      "id" : "only.capture.pin",
+      "observations" : [
+
+      ],
+      "title" : "只开 截图 · 贴图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.scroll"
+      ],
+      "id" : "only.capture.scroll",
+      "observations" : [
+
+      ],
+      "title" : "只开 截图 · 长截图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "clipboard.history"
+      ],
+      "id" : "only.clipboard.history",
+      "observations" : [
+
+      ],
+      "title" : "只开 剪贴板 · 历史",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "ocr.text"
+      ],
+      "id" : "only.ocr.text",
+      "observations" : [
+
+      ],
+      "title" : "只开 识字 · 识字",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.system"
+      ],
+      "id" : "only.translate.system",
+      "observations" : [
+
+      ],
+      "title" : "只开 翻译 · 系统翻译",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.model"
+      ],
+      "id" : "only.translate.model",
+      "observations" : [
+
+      ],
+      "title" : "只开 翻译 · 模型翻译",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.api"
+      ],
+      "id" : "only.translate.api",
+      "observations" : [
+
+      ],
+      "title" : "只开 翻译 · 翻译接口",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P1）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "speech.dictation"
+      ],
+      "id" : "only.speech.dictation",
+      "observations" : [
+
+      ],
+      "title" : "只开 语音输入 · 听写",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "record.video"
+      ],
+      "id" : "only.record.video",
+      "observations" : [
+
+      ],
+      "title" : "只开 录制 · 视频",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P2）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "record.gif"
+      ],
+      "id" : "only.record.gif",
+      "observations" : [
+
+      ],
+      "title" : "只开 录制 · 动图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付（P0）",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "windows.layout"
+      ],
+      "id" : "only.windows.layout",
+      "observations" : [
+
+      ],
+      "title" : "只开 窗口 · 窗口布局",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin"
+      ],
+      "id" : "plugin.capture",
+      "observations" : [
+
+      ],
+      "title" : "只开整个 截图（已交付 3\/4）",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+
+      ],
+      "id" : "plugin.record",
+      "observations" : [
+
+      ],
+      "title" : "只开整个 录制（已交付 0\/2）",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+
+      ],
+      "id" : "plugin.search",
+      "observations" : [
+
+      ],
+      "title" : "只开整个 搜索（已交付 0\/2）",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+
+      ],
+      "id" : "plugin.translate",
+      "observations" : [
+
+      ],
+      "title" : "只开整个 翻译（已交付 0\/3）",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：speech.dictation、SpeechDictation",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：speech.dictation、SpeechDictation",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：speech.dictation、SpeechDictation",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：speech.dictation、SpeechDictation",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：speech.dictation、SpeechDictation",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "speech.dictation"
+      ],
+      "id" : "build.dictation",
+      "observations" : [
+
+      ],
+      "title" : "单独听写",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：translate.system、TranslatePanel、TranslateSystem",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：translate.system、TranslatePanel、TranslateSystem",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：translate.system、TranslatePanel、TranslateSystem",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：translate.system、TranslatePanel、TranslateSystem",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：translate.system、TranslatePanel、TranslateSystem",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.system"
+      ],
+      "id" : "build.translate-system",
+      "observations" : [
+
+      ],
+      "title" : "单独系统翻译",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：translate.model、TranslatePanel、TranslateModel",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：translate.model、TranslatePanel、TranslateModel",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：translate.model、TranslatePanel、TranslateModel",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：translate.model、TranslatePanel、TranslateModel",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：translate.model、TranslatePanel、TranslateModel",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.model"
+      ],
+      "id" : "build.translate-model",
+      "observations" : [
+
+      ],
+      "title" : "单独模型翻译",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateDeepL",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateDeepL",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateDeepL",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateDeepL",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateDeepL",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.api"
+      ],
+      "id" : "build.translate-deepl",
+      "observations" : [
+
+      ],
+      "title" : "单独 DeepL 适配器",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：translate.api、TranslatePanel、TranslateAPI、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "translate.api"
+      ],
+      "id" : "build.translate-youdao",
+      "observations" : [
+
+      ],
+      "title" : "单独有道适配器",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin"
+      ],
+      "id" : "preset.annotate",
+      "observations" : [
+
+      ],
+      "title" : "截图与标注",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "这次没有跑",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.pin"
+      ],
+      "id" : "preset.pin",
+      "observations" : [
+
+      ],
+      "title" : "仅截图贴图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：OCRVision、OCRExternal",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：OCRVision、OCRExternal",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：OCRVision、OCRExternal",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：OCRVision、OCRExternal",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：OCRVision、OCRExternal",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin"
+      ],
+      "id" : "external.ocr",
+      "observations" : [
+
+      ],
+      "title" : "推荐加外接识字",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：translate.model",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：translate.model",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：translate.model",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：translate.model",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：translate.model",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "translate.model"
+      ],
+      "id" : "external.translate-model",
+      "observations" : [
+
+      ],
+      "title" : "推荐加模型翻译",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：translate.api、TranslateDeepL、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：translate.api、TranslateDeepL、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：translate.api、TranslateDeepL、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：translate.api、TranslateDeepL、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：translate.api、TranslateDeepL、TranslateYoudao",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "translate.api"
+      ],
+      "id" : "external.translate-api",
+      "observations" : [
+
+      ],
+      "title" : "推荐加翻译接口",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：speech.dictation、SpeechExternal",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：speech.dictation、SpeechExternal",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：speech.dictation、SpeechExternal",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：speech.dictation、SpeechExternal",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：speech.dictation、SpeechExternal",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "speech.dictation"
+      ],
+      "id" : "external.speech",
+      "observations" : [
+
+      ],
+      "title" : "推荐加外接听写",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：clipboard.history",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：clipboard.history",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：clipboard.history",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：clipboard.history",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：clipboard.history",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "clipboard.history"
+      ],
+      "id" : "load.history",
+      "observations" : [
+
+      ],
+      "title" : "推荐加剪贴板历史",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：SearchIndex",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin"
+      ],
+      "id" : "load.index",
+      "observations" : [
+
+      ],
+      "title" : "推荐加独立索引",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：capture.scroll",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：capture.scroll",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：capture.scroll",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：capture.scroll",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：capture.scroll",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "capture.scroll"
+      ],
+      "id" : "load.scroll",
+      "observations" : [
+
+      ],
+      "title" : "推荐加长截图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：record.video",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：record.video",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：record.video",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：record.video",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：record.video",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "record.video"
+      ],
+      "id" : "load.video",
+      "observations" : [
+
+      ],
+      "title" : "推荐加录视频",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：record.gif",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：record.gif",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：record.gif",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：record.gif",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：record.gif",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "record.gif"
+      ],
+      "id" : "load.gif",
+      "observations" : [
+
+      ],
+      "title" : "推荐加录动图",
+      "voided" : [
+
+      ]
+    },
+    {
+      "after" : {
+
+      },
+      "cells" : {
+        "cpu" : {
+          "reason" : "未交付：record.video、record.gif、SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "firstOpen" : {
+          "reason" : "未交付：record.video、record.gif、SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "memory" : {
+          "reason" : "未交付：record.video、record.gif、SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "wake" : {
+          "reason" : "未交付：record.video、record.gif、SearchIndex",
+          "rounds" : [
+
+          ]
+        },
+        "wakeups" : {
+          "reason" : "未交付：record.video、record.gif、SearchIndex",
+          "rounds" : [
+
+          ]
+        }
+      },
+      "enabled" : [
+        "capture.shot",
+        "capture.editor",
+        "capture.pin",
+        "record.video",
+        "record.gif"
+      ],
+      "id" : "load.stress",
+      "observations" : [
+
+      ],
+      "title" : "压力测试",
+      "voided" : [
+
+      ]
+    }
+  ],
+  "source" : "device",
+  "stage" : "T07",
+  "steps" : [
+    {
+      "limit" : 3,
+      "steps" : [
+        "按截图键",
+        "框选",
+        "回车"
+      ],
+      "test" : "三步复制_剪贴板只写一次_不抢前台_写入的就是选中的像素",
+      "title" : "区域截图到可粘贴"
+    },
+    {
+      "limit" : 2,
+      "reason" : "未交付",
+      "steps" : [
+        "按取字键",
+        "框选"
+      ],
+      "title" : "框选取字并复制"
+    },
+    {
+      "limit" : 2,
+      "steps" : [
+        "拖进搜索面板",
+        "回车"
+      ],
+      "title" : "已有图片到编辑"
+    },
+    {
+      "limit" : 2,
+      "reason" : "未交付",
+      "steps" : [
+        "点菜单栏图标",
+        "点停止那一行"
+      ],
+      "title" : "停止录制"
+    }
+  ],
+  "version" : "0.1.0"
+}

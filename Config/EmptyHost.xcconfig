@@ -1,0 +1,2 @@
+// 空宿主：登记表为空的同一个应用，作体积与首次打开的基线。只在命令行用 -xcconfig 传入，工程不引用它。
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) STAGE_EMPTY_HOST
