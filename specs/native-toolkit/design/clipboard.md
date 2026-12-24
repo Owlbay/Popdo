@@ -83,16 +83,20 @@ Packages/Toolkit/Sources/Plugins/Clipboard/History/
     Schema.swift                建表与迁移
     Quota.swift                 纯函数：过期、预判、淘汰计划
     Blobs.swift                 原件与缩略图文件
+    Database.swift              SQLite 的薄封装
+    Turn.swift                  同一目录一次只许一处开库或清空
   Panel/
     HistoryPanelModel.swift     面板的全部状态与规则，没有窗口
     RowText.swift               纯函数：时间写法、大小写法
-    HistoryPanel.swift          窗口壳（框架的范围列表面板到位后只剩适配）
+    HistoryPanel.swift          窗口壳：摆放、焦点与按键
+    HistoryPanelView.swift      面板的视图与尺寸
   Settings/
     HistoryDesk.swift           设置页与关着时维护的唯一入口
     HistorySettingsSection.swift 功能页里的设置区
     HistoryConsent.swift        开启前确认（ClipFirst）
   Copying.swift                 把一条历史放回剪贴板
-Packages/Toolkit/Tests/ClipboardHistoryTests/
+Packages/Toolkit/Tests/ClipboardHistoryTests/            存储、采样判定、写法
+Packages/Toolkit/Tests/ClipboardHistoryComponentTests/   组件、面板、设置区
 App/Composition/Clipboard/History+Registration.swift 本卡自己的登记文件（F03 已建占位）
 ```
 
@@ -102,7 +106,7 @@ App/Composition/Clipboard/History+Registration.swift 本卡自己的登记文件
 
 ### 清单与动作
 
-插件 `clipboard`（标题「剪贴板」，图标 `clipboard`，侧栏次序在截图之后，建议 `order: 20`，由主会话统一排）。组件 `clipboard.history`：标题「历史」，默认关，`background: "记录复制的内容，暂停或锁屏时停止"`，`storedData: ["复制过的文本、网址、图片和文件引用"]`，`settingsVersion: 1`。另写 `data: [DataDeclaration(kind: .content, title: "剪贴板历史", clear: "clipboard.history.clear")]`、`resume: "clipboard.history.watch"`、`scopeTitles`（见下），`optional` 写全用到的能力：`.clipboard`、`.preferences`、`.dataFolder`、`.prompts`、`.notices`、`.reveal`、`.files`（设置区「添加应用 → 其他…」）。
+插件 `clipboard`（标题「剪贴板」，图标 `clipboard`，侧栏次序在截图之后，建议 `order: 20`，由主会话统一排）。组件 `clipboard.history`：标题「历史」，默认关，`background: "记录复制的内容，暂停或锁屏时停止"`，`storedData: ["复制过的文本、网址、图片和文件引用"]`，`settingsVersion: 1`。另写 `data: [DataDeclaration(kind: .content, title: "剪贴板历史", clear: "clipboard.history.clear")]`、`resume: "clipboard.history.watch"`、`scopeTitles`（见下），`optional` 写全用到的能力：`.preferences`、`.dataFolder`、`.prompts`、`.notices`、`.reveal`、`.files`（设置区「添加应用 → 其他…」）、`.imageFiles` 与 `.handoff`（图片交给别的组件）、`.systemEvents`、`.historyEnvironment`。
 
 | 动作 ID | 标题 | 入口 | 说明 |
 |---|---|---|---|
@@ -128,7 +132,7 @@ App/Composition/Clipboard/History+Registration.swift 本卡自己的登记文件
 
 ### 外界端口（HistoryEnvironment）
 
-组件碰到的系统只有这三样，合成一把钥匙 `Capability<HistoryEnvironment>("clipboard.history.environment")`，由登记文件登记真实实现，测试登记替身。钥匙定义在本目标里，不改 Contracts（总设计：协议和钥匙由能力所在目标定义）。
+组件碰到的系统只有这几样，合成一把钥匙 `Capability<HistoryEnvironment>("clipboard.history.environment")`，由登记文件登记真实实现，测试登记替身。钥匙定义在本目标里，不改 Contracts（总设计：协议和钥匙由能力所在目标定义）。
 
 ```swift
 public struct HistoryEnvironment: Sendable {
@@ -136,7 +140,11 @@ public struct HistoryEnvironment: Sendable {
     public var frontApps: any FrontApps
     /// 文件还在不在。只在用户看到这一条时调用。
     public var fileExists: @Sendable (URL) -> Bool
-    public static var system: Self { get }
+    public var now: @Sendable () -> Date
+    /// 每隔几秒叫一次，凭据结束即停。
+    public var every: @MainActor @Sendable (_ seconds: TimeInterval, _ tolerance: TimeInterval, _ body: @escaping @MainActor () -> Void) -> Subscription
+    /// 正式的是通用剪贴板，由应用传入。
+    @MainActor public static func system(_ pasteboard: NSPasteboard) -> Self
 }
 
 public protocol PasteboardFeed: Sendable {
@@ -158,13 +166,16 @@ public enum PasteboardRead: Sendable { case changed, rejected, unsettled, conten
 public struct PasteboardSnapshot: Sendable {
     var text: String?                    // public.utf8-plain-text
     var rich: [String: Data]             // public.rtf、public.html
-    var image: (type: String, data: Data)?
+    var image: PasteboardImage?          // 类型与原始字节
     var files: [URL]                     // 按条目顺序
 }
 
 @MainActor public protocol FrontApps: AnyObject {
     var current: String? { get }                                   // bundle ID
     func observe(_ body: @escaping @MainActor (String?) -> Void) -> Subscription
+    var running: [ExcludedApp] { get }                             // 供「不记录」挑选
+    func icon(of bundleID: String) -> NSImage?
+    func app(at url: URL) -> ExcludedApp?                          // 用户从访达里挑的
 }
 ```
 
@@ -191,14 +202,14 @@ struct HistorySettings: Codable, Equatable, Sendable {
 
 ```swift
 @MainActor public struct HistoryDesk {
-    public init(live: (any Component)?, preferences: any Preferences, folder: URL)
+    public init(_ context: SettingsContext)             // 活实例与目录每次用时现取
     func settings() -> HistorySettings
-    func summary() async -> Summary                     // 条数、字节数、收藏条数
-    func impact(of new: HistorySettings) async -> Impact // 会删几条普通项；收藏是否已超过新上限
-    func apply(_ new: HistorySettings) async throws(ActionError)
-    func clear(_ scope: ClearScope) async throws(ActionError)   // .unfavorited、.everything
+    public func summary() async -> HistorySummary?      // 条数、字节数、收藏条数；nil 是现在说不准
+    func impact(of new: HistorySettings) async throws(ActionError) -> Impact // 会删几条普通项；收藏是否已超过新上限
+    func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError)   // 在现在的设置上改
+    public func clear(_ scope: ClearScope) async throws(ActionError)   // .unfavorited、.everything
     /// 关着但留有数据时由宿主调用：短暂开库，清掉到期项，关库。
-    public static func maintain(preferences: any Preferences, folder: URL, now: Date) async
+    public static func maintain(preferences: any Preferences, folder: URL?, now: Date) async
 }
 ```
 
@@ -209,7 +220,7 @@ struct HistorySettings: Codable, Equatable, Sendable {
 位置由框架给：能力 `.dataFolder` 的 `.content` 类，即 `Data/clipboard.history/content/`（[框架扩展设计](framework.md) E5）。目录权限 0700、文件 0600，目录标记为不进备份（`isExcludedFromBackup`），理由：删除和到期应当意味着没了，备份里不该另留一份。
 
 ```
-<数据目录>/clipboard.history/
+<数据目录>/clipboard.history/content/
   history.sqlite（及 -wal、-shm）
   blobs/<id>.<png|jpg|heic>    图片原件
   thumbs/<id>.jpg              缩略图，长边 528 像素（预览栏 264 点 @2x），透明处铺白
@@ -275,7 +286,7 @@ stateDiagram-v2
     未同意 --> 记录中: 确认「开始记录」
     记录中 --> 读不出: 库打不开
     记录中 --> 无权读取: 访问是 .denied 或 .asks
-    无权读取 --> 记录中: 用户动作时复查通过
+    无权读取 --> 记录中: 用户动作或切换应用时复查通过
     记录中 --> 已暂停: 暂停
     已暂停 --> 记录中: 继续
     记录中 --> 锁屏停: locked、willSleep
@@ -353,7 +364,7 @@ flowchart TD
 
 - 逐项删除：删行，删原件与缩略图，立即生效，不询问（画板上没有确认）。
 - 「清除…」：先取条数，弹「清除剪贴板历史？」。只删未收藏的 = 删行加删文件；全部删除 = 关库、清空整个目录、重新建库，理由是最彻底也最简单。
-- 调低保存时间、条数、容量：先 `impact(of:)`，会删条数大于 0 才弹「只保存 1 天？」那一类确认，确认后在一个事务里保存设置并清理。收藏任何时候都不因调低而删；收藏本身已超过新的条数或容量上限时照样允许更改，确认文字多一句「收藏已经超过这个上限，新复制的内容不会存进历史」。
+- 调低保存时间、条数、容量：先 `impact(of:)`，会删条数大于 0 才弹「只保存 1 天？」那一类确认，确认后等库能用了才保存设置并清理，删不成就退回原来的上限。收藏任何时候都不因调低而删；收藏本身已超过新的条数或容量上限时照样允许更改，确认文字多一句「收藏已经超过这个上限，新复制的内容不会存进历史」。
 - 以上每一种都推进代次，做完执行一次 `wal_checkpoint(TRUNCATE)`，让删掉的内容不留在日志里。
 
 ## 6. 并发与取消
@@ -364,7 +375,7 @@ flowchart TD
 | `SystemPasteboardFeed` 的串行队列 | 读类型、读数据、写回 |
 | `HistoryStore`（actor） | 全部 SQLite 与文件操作，哈希、转码、缩略图也在这里 |
 
-- 组件发起的后台工作一律走 `owner.run("记录剪贴板" 等, work:, commit:)`：停用后结果自动丢弃，账本上看得见。
+- 组件发起的后台工作一律走 `owner.run("保存复制的内容" 等, work:, commit:)`：停用后结果自动丢弃，账本上看得见。
 - 代次是一个加锁的整数，主线程在暂停、清除、关闭、删除时同步加一；`HistoryStore` 提交前读它。只靠 actor 的排队不够：删除排在入库后面执行时，入库会把刚被用户删掉的同内容项写回来。
 - 查询带序号，面板只收最新一次的结果。
 - `shutdown()` 依次：代次加一；停定时器，退掉系统事件与前台应用的订阅；关面板（未返回的 `open` 以 `.disabled` 结束）；收起提示；等在途的入库结束（它会自己回滚）；`store.close()`（检查点后关库）；放掉「记录剪贴板」那一笔。之后账本为零。数据留在原处（HIS-08：关闭保留未过期项）。
@@ -384,6 +395,7 @@ flowchart TD
 | 访问被拒 | 面板警告条、设置区状态行 | 没有读取剪贴板的权限　[去允许] |
 | 用户暂停 | 面板警告条、设置区状态行、菜单行 | 已暂停记录　[继续] |
 | 库读不出 | 面板空状态、设置区状态行 | 历史读不出来　[清除历史…]（新文案，同上） |
+| 库一时没开成 | 设置区状态行 | 没有在记录：磁盘已满／没有在记录：历史打不开　[重试]。切换应用、解锁、唤醒时也会再试 |
 | 图片原件没了 | 选中行下方 | 没有复制：图片读不出来　[删除这条] |
 | 文件组有文件找不到 | 选中行下方；预览里逐个标「找不到原文件」 | 没有复制：有 1 个文件找不到　[删除这条] |
 | 写不进剪贴板 | 选中行下方 | 没能写入剪贴板，再试一次 |
@@ -393,7 +405,7 @@ flowchart TD
 
 同一原因的结果提示，在下一次成功入库、用户清除或改设置之前只出现一次，避免每复制一次弹一次。「管理收藏」打开面板并打开「只看收藏」。
 
-交给宿主统一出口的（`perform` 抛出）：库读不出时 `open` 抛 `.failed(.file, "历史读不出来，可以在设置里清除后重新开始")`；用户在确认里点取消抛 `.cancelled`。`FailureNotice` 的标题表要加四行：没有打开剪贴板历史、没有暂停记录、没有继续记录、没有切换记录状态。
+交给宿主统一出口的（`perform` 抛出）：库读不出时 `open` 抛 `.failed(.file, "历史读不出来，可以在设置里清除后重新开始")`；用户在确认里点取消抛 `.cancelled`。失败标题写在各动作的 `failureTitle` 里：没有打开剪贴板历史、没有暂停记录、没有继续记录、没有切换记录状态、没有清除剪贴板历史。
 
 库损坏时不自动删除也不另存备份：自动删是替用户丢数据，另存备份是在用户不知道的地方留一份隐私。停下记录，让用户点「清除历史…」。
 
@@ -524,9 +536,7 @@ T22 是一张卡，建议按下面的次序做成六个可以单独回退的提�
 |---|---|
 | `Packages/Toolkit/Package.swift` | `component("ClipboardHistory", path: "Clipboard/History", services: ["Look"])`、`tests("ClipboardHistoryTests", ["ClipboardHistory"])`，库产品里加 `ClipboardHistory` |
 | `App/Composition/Plugins.swift` | 登记 `.clipboardHistory`；插件头 `PluginManifest(id: "clipboard", title: "剪贴板", symbol: "clipboard", order: 20, components: [])` |
-| `App/Composition/Clipboard/History+Registration.swift`（F03 已建占位，本卡填写） | 登记组件、`HistoryEnvironment.system`，以及 `settings`、`beforeEnable`、`maintenance` 三项 |
-| `App/Shell/FailureNotice.swift` | 第 7 节的四个标题 |
-| `App/ShortcutSettings/ShortcutModel.swift` | 界面名「剪贴板历史」（第 12 节第 11 项到位则不用） |
+| `App/Composition/Clipboard/History+Registration.swift`（F03 已建占位，本卡填写） | 登记组件、`HistoryEnvironment.system(app.pasteboard)`，以及 `settings`、`beforeEnable`、`maintenance` 三项 |
 
 别的卡可以依赖的：
 
@@ -545,7 +555,7 @@ T22 是一张卡，建议按下面的次序做成六个可以单独回退的提�
 |---|---|
 | `FakePasteboardFeed` | 按脚本给计数、类型、内容与访问状态；可以让内容在读取中途变化；记录每次写回；数得出读了几次类型、几次数据 |
 | `FakeFrontApps` | 手动切换前台应用 |
-| 模拟时钟 | 手动走时间、手动触发定时检查 |
+| `FakeClock` | 手动走时间、手动触发定时检查 |
 | 临时目录里的真 SQLite | 存储不做替身，每个测试一个目录，结束删除 |
 | `StoreFaults`（包内可见） | 让改名、提交按指定方式失败；在提交前等一个 `Gate` |
 

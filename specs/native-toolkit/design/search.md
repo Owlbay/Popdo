@@ -93,7 +93,7 @@ Packages/Toolkit/Sources/Plugins/Search/
 ├─ Files/    FilesComponent.swift  FileSource.swift  Spotlight.swift  SystemSpotlight.swift  Merge.swift  FileRows.swift
 │            Settings/{FilesSection, ExcludeSection, FilesSettingsModel}.swift
 └─ Index/    DirectoryIndex.swift  IndexStore.swift  IndexReader.swift  Schema.swift  Database.swift  FileTree.swift  ChangeFeed.swift
-             Volumes.swift  StopFlag.swift  Settings/{FoldersSection, AddFolderSheet, FoldersModel}.swift
+             Volumes.swift  StopFlag.swift  IdleIndex.swift  Settings/{FoldersSection, AddFolderSheet, FoldersModel}.swift
 Packages/Toolkit/Tests/{SearchCommon,SearchApps,SearchFiles,SearchIndex,SearchFlow}Tests/
 App/Composition/Search/{Apps,Files,Index}+Registration.swift
 ```
@@ -136,6 +136,7 @@ public struct SearchResult: Identifiable, Sendable {
         public var id, title, symbol: String
         public var key: KeyCombo?            // 面板里的按键，由面板分发
         public var failureTitle: String?
+        public var startsGroup, staysOpen: Bool   // 前面画分隔线；执行后不收起面板，照原词重查
         public var effect: Effect
     }
     public var id, title: String
@@ -205,7 +206,7 @@ public struct SearchBatch: Sendable {                      // 每一批都是这
 
 - 应用没有「重读设置」的动作：设置区改完偏好，经 `liveInstance()` 直接调活着的实例的 `reload()`；没有实例就不用管。
 - 两个清单都写 `sources`：应用 `("apps", "应用", 10, 不认标签)`，文件 `("files", "文件", 20, 认标签)`。
-- `search.files` 另写 `background: "监听已添加目录里的改动"`、`storedData: ["目录索引（只有文件名与位置，没有正文）"]`、`optional: [.fileIndex, .clipboard, .preferences, .files, .reveal, .prompts]`，并写 `resume: "search.files.sync"`（该动作的 `entries` 含 `.settings`、`.resume`）与 `data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")]`。`search.apps` 的 `storedData` 为空，`optional: [.clipboard, .preferences, .files, .reveal, .prompts]`；启动应用（可指定新实例）与查在跑的副本只有它用，留在 `SearchApps` 自己的端口里，不进框架。
+- `search.files` 另写 `background: "监听已添加目录里的改动"`、`storedData: ["目录索引（只有文件名与位置，没有正文）"]`、`optional: [.fileIndex, .spotlight, .fileDisk, .clipboard, .preferences, .files, .reveal, .handoff, .prompts, .dataFolder, .workload]`（末两项由索引用），并写 `resume: "search.files.sync"`（该动作的 `entries` 含 `.settings`、`.resume`）与 `data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")]`。`search.apps` 的 `storedData` 为空，`optional: [.appFolders, .appWorkspace, .clipboard, .preferences, .files, .reveal]`；启动应用（可指定新实例）与查在跑的副本只有它用，留在 `SearchApps` 自己的端口里，不进框架。
 - 结果行上的动作（打开、在访达中显示、复制路径、预览、设置别名…）不是 `ActionDescriptor`，是条目自带的。理由：它们的对象是某一条结果，进不了菜单和快捷键；对应的面板内按键由面板登记成固定键（N2）。
 - 设置专用的动作只给 `.settings` 入口，所以不出现在菜单、搜索和快捷键页。
 
@@ -233,7 +234,7 @@ public enum Names {
     func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer   // 后台执行，响应取消
     func isCurrent(_ hit: FileHit) -> Bool         // 执行前复核
     func refresh(_ root: UUID); func rebuild(_ root: UUID)
-    func clear() async                             // 整份索引删掉，随即照目录清单从头扫描
+    func clear() async throws(ActionError)         // 整份索引删掉，随即照目录清单从头扫描；删不掉就抛出，旧的留着
     func searchEnded()                             // 面板收起：关只读连接
     func shutdown() async                          // 停监听、等当前批次、关库
 }
@@ -331,7 +332,7 @@ create table root  (id integer primary key, key text not null unique,   -- key �
                     mode integer not null,                              -- 0 平时｜1 首次扫描｜2 重建
                     total integer, pass integer not null, count integer not null, checked_at real);
 create table entry (id integer primary key, tree integer not null,      -- 属于哪个 root；负数表示暂存
-                    parent integer not null,                            -- 0 表示它就是一棵树的根
+                    parent integer not null,                            -- 0 表示它就是一棵树的根，-1 是暂存的最上面一行
                     name text not null, fold text not null, py text not null, ini text not null, stem integer not null,
                     kind integer not null,                              -- 0 文件｜1 目录｜2 符号链接｜3 自己不列、里面要列
                     inode integer not null, mtime integer not null, size integer not null,
@@ -365,7 +366,7 @@ flowchart LR
 - **每个应用记**：路径、包标识、版本（`CFBundleShortVersionString`）、名称集合（本地化名称、去掉 `.app` 的文件名、`CFBundleName`、`CFBundleDisplayName`，去重后各算一个 `NameKey`）、所在文件夹、包目录的修改时间。
 - **只在有查询时碰磁盘**：没有监听、没有定时器。一次面板会话（同一个 `session`）只核对一次；`search.apps.refresh` 和应用文件夹面板里的「刷新」强制重读。
 - **结果行**：双行。名称是本地化名称，副标题是所在文件夹的显示名，行尾是版本；这一行是靠别名命中的，再加一个描边标签写别名（画板 BaseSearchApp）。图标交给面板按路径加载。同名的不同路径各占一行（APP-02）。每来源最多给 20 行。
-- **动作**：打开 ⏎｜在访达中显示 ⌘⏎｜复制路径 ⌥⌘C｜（分隔）设置别名…。「固定」由 T08 加，本卡只保证条目编号稳定：`路径`。
+- **动作**：打开 ⏎｜在访达中显示 ⌘⏎｜复制路径 ⌥⌘C｜（分隔）设置别名…。没有「固定」：T08 只给命令做了；条目编号是路径，稳定不变。
 - **打开**（`AppLauncher`）：
   1. 复核：路径还在、还是应用包、包标识与记录相同。不对就抛 `.failed(.file, "应用不在原处了")`，并安排一次核对，让这一行消失。
   2. 一律走系统的「打开」，给真实路径，并禁止用别处的同一应用顶替（`allowsRunningApplicationSubstitution = false`）。所选这份已经在跑，系统会把它带到前面，窗口全关掉的也会重新开出窗口；不用 `activate()`，后台发出的激活请求系统可以不理会。只有同一包标识在别处跑、所选这份没在跑时才带 `createsNewApplicationInstance`。
@@ -389,7 +390,7 @@ flowchart LR
 
 - 用 `NSMetadataQuery`，挂在自己的串行 `OperationQueue` 上，不占主线程的运行循环。换词先等 120 毫秒再发（可取消），取消时 `stop()`。
 - 范围：个人目录加全部已添加目录；有确切目录的标签时只查那个目录。目录线索标签、`-词`、不查找规则在结果回来后按路径过滤（`kMDItemPath` 不能进谓词）。
-- 名称谓词：每个词 `kMDItemFSName LIKE[cd] "*词*"`，后缀 `LIKE[c] "*.pdf"`。正文谓词：每个词 `kMDItemTextContent CONTAINS[cd]`。上限各 200 条。
+- 名称谓词：每个词 `kMDItemFSName LIKE[cd] "*词*"`，后缀 `LIKE[c] "*.pdf"`。正文谓词：每个词 `kMDItemTextContent CONTAINS[cd]`。回来的先按目录线索、`-词` 与不查找规则过滤；符合条件的满 2000 条就停，每一路留最好的 200 条。
 - 可用性探针：对范围里每个根取 `MDItemCreate`，为 nil 就当这个范围没有系统索引。理由：关着的时候查询照样「成功、0 条」，不探就会把不可用说成没有文件（HST-05）。探针结果按面板会话缓存，「重试」时重探。
 - 不遍历目录，不读文件内容，不下载云端占位文件。
 
@@ -416,8 +417,8 @@ flowchart TD
     L -->|列出来了| D[逐个子项比对]
     D --> N{库里这个目录下有它?}
     N -->|有| U["名称、时间、大小有变就改；深核对时把子目录入队"]
-    N -->|没有| M{同卷有同文件号、同类型的行?}
-    M -->|有，且卷支持持久编号| C["认领：改父级与名称，子树的 tree 跟着改；是目录就深核对入队"]
+    N -->|没有| M{是目录，同卷有同文件号的目录行?}
+    M -->|有，且卷支持持久编号| C["认领：改父级与名称，子树的 tree 跟着改，深核对入队"]
     M -->|没有| I["新增一行；是目录就深核对入队"]
     D --> R[库里有、现在没有的子项进暂存]
     U & C & I & R & G & X --> T{队列空了?}
@@ -426,14 +427,14 @@ flowchart TD
 ```
 
 - 「暂存」是 `tree` 为负的行（绝对值是卷），查询看不到。先暂存、后清空，移动才不会变成「删掉再整棵重扫」：目的地核对时按文件号把它认领回来。
-- 被不查找规则挡住的、符号链接指向的内容、带 `SF_DATALESS` 标志的目录都不往下走。符号链接本身记一行（`kind = 2`）。硬链接数大于 1 的文件不参与认领。
+- 被不查找规则挡住的、符号链接指向的内容、带 `SF_DATALESS` 标志的目录都不往下走。符号链接本身记一行（`kind = 2`）。挂在里面的别的盘也不进去。
 - 一批 = 至多 2000 行或 50 毫秒，一个事务。每批之间依次：看是否已取消 → `await job.turn()`（T05 的 `WorkJob`） → 看这个根是否仍可做（没被暂停、移除、撤权）。
 - 重建不清空旧行：`pass` 加一，根目录深核对入队，核对到的行改成新轮次并重算三个键，队列空了再删旧轮次的行。理由：重建期间旧结果仍可查，不会用空结果说文件不存在（3.2 节目录范围示例）。进度写「已核对 / 上次总数」；首次扫描没有总数，只转圈写已收录数（T21 另注）。
 
 **事件**（`ChangeFeed` 协议，正式实现用 FSEvents）
 
-- 每个最外层根一条流，`FSEventStreamCreateRelativeToDevice`，标志 `FileEvents | UseCFTypes | UseExtendedData | WatchRoot`，延迟 0.5 秒，回调在自己的串行队列。
-- 收到一批：事件所在的目录（事件是目录就是它自己，否则是它的上级）浅核对入队；带 `MustScanSubDirs` 的深核对入队；`RootChanged` 触发根目录身份复核。**入队与 `last_event` 在同一个事务里写**，崩溃不丢事件；写不进去的那一批不算听到，下次从它之前接着听。整批都没有要管的就不写库，事件号先记在内存里，随下一次写入或停流时存下。路径里有被不查找规则挡住的一段，回调里直接丢，不碰库。
+- 每个最外层根一条流，`FSEventStreamCreateRelativeToDevice`，标志 `FileEvents | UseCFTypes | WatchRoot`，延迟 0.5 秒，回调在自己的串行队列。
+- 收到一批：事件的上级目录浅核对入队，事件本身是目录的把它自己也入队；带 `MustScanSubDirs` 的深核对入队；`RootChanged` 触发根目录身份复核。**入队与 `last_event` 在同一个事务里写**，崩溃不丢事件；写不进去的那一批不算听到，下次从它之前接着听。整批都没有要管的就不写库，事件号先记在内存里，随下一次写入或停流时存下。路径里有被不查找规则挡住的一段，回调里直接丢，不碰库。
 - 「先订阅再枚举」：添加目录时先起流，再把根目录入队。
 - 重启、重新开启、取消暂停、磁盘重连时怎么续：
 
@@ -482,6 +483,7 @@ stateDiagram-v2
 - 清除目录索引有两条路，做的是同一件事，都不动目录清单：
   - 组件开着：宿主发 `search.files.clearIndex`，组件弹自己的确认框（要写出目录数），清掉后随即照清单重扫，开关不动。只有它能在库开着时安全地删，也只有它知道有几个目录。删不掉就抛「目录索引删不掉」，由宿主弹提示；旧的留着，之后点「重试」也不会再悄悄清掉。
   - 组件关着：命令中心不收它的动作，由宿主删 `cache` 目录，开关仍是关的。下次开启时重新扫描。
+- 组件关着、索引还留着时，`IdleIndex` 以宿主的身份把它登记成可重建的磁盘缓存「目录索引」；磁盘缺空间时会被清掉，下次开启照目录清单重新初扫。组件开着、有任何一个目录停在用户按的「暂停」、恢复模式，都不登记；动手删之前在主线程再核对一次，那时已经开启或暂停的不删。
 - 两个入口各自问不问（占用空间组以 T06 合入后的为准）：
 
   | 入口 | 组件开着 | 组件关着 |
@@ -501,7 +503,7 @@ stateDiagram-v2
 | Spotlight | 查询自己的 `OperationQueue` | `stop()`；结果经 `owner.run` 的 `commit` 回主线程 |
 
 - 迟到结果有两道闸：面板的请求号，和 `owner.run` 提交前的 `Owner` 检查。组件自己不再记代次。
-- 账本上的占用：读应用列表、每次查询各一条（随 `owner.run` 自动记、自动放）；索引另记「目录监听 n 个」（有流时）和「目录扫描」（队列非空时）。`shutdown()` 返回时四类都为零，否则就是释放失败。
+- 账本上的占用：读应用列表、每次查询各一条（随 `owner.run` 自动记、自动放）；索引另记「目录监听」（每条流一条）和「目录索引」（队列非空时，由 `WorkJob` 记）。`shutdown()` 返回时四类都为零，否则就是释放失败。
 - 写连接只在队列非空时开着，做空就关。只读连接在面板会话的第一次查询时开，`searchEnded` 时关。空闲时两个都没有。
 - 全部等待都响应取消；本设计里没有 `runModal`，文件夹选择经 `.files` 的 `pick(.folder)`（[框架扩展设计](framework.md) E6）。
 
@@ -569,7 +571,7 @@ stateDiagram-v2
 | 队列非空 | 转圈加「n 项」 | 「目录扫描　〈目录名〉　n 项」加「暂停」 |
 | 全部根都被用户暂停 | 「已暂停」加「继续」（`search.files.resumeIndex`） | 同左 |
 | 系统暂缓 | 暂停符号加「内存紧张，稍后继续」等 | 同左 |
-| 有根不可达、读不全、写不进去 | 侧栏与组件行画三角（算「需要处理」）。组件已报 `.attention`，侧栏还没有算进去，见第 16 节 | 「目录索引」加原因 |
+| 有根不可达、读不全、写不进去 | 侧栏画三角（算「需要处理」）；原因写在目录行上，组件行不写 | 「目录索引」加原因 |
 
 **菜单栏**：两个组件都没有菜单行，不报 `holdings`。理由：规格列的活动行只有停止收音或录制、贴图、暂停历史；索引的暂停与继续在设置和搜索命令里。
 
@@ -624,9 +626,9 @@ stateDiagram-v2
 | `AppFolders`（列应用文件夹、读包信息） | `FileManager`、`Bundle` | `FakeAppFolders`：内存里的应用表，**记录每次枚举**，可改、可删 |
 | `Workspace`（打开应用与文件、访达定位、查在跑的进程） | `NSWorkspace` | `FakeWorkspace`：只记调用，可设「这个包标识已从别处在跑」 |
 | `Spotlight`（查询、探针） | `NSMetadataQuery`、`MDItemCreate` | `FakeSpotlight`：按脚本分批、乱序、卡住不回、报不可用 |
-| `FileTree`（列目录、取文件信息） | `readdir`、`fstatat` | `MemoryTree`：内存里的目录树，支持新建、改名、移动、删除、读不了、占位目录、不稳定的文件号 |
-| `ChangeFeed`（事件流、事件库 UUID、当前事件号） | FSEvents | `FakeFeed`：手动投事件，可丢、可合并、可断档、可换 UUID |
-| `Volumes`（在线的卷、挂载与卸载） | `URLResourceValues`、`NSWorkspace` 通知 | `FakeVolumes`：两块同名不同 UUID 的盘，插拔 |
+| `FileTree`（列目录、取文件信息） | `readdir`、`fstatat` | `World`：内存里的目录树，支持新建、改名、移动、删除、读不了、占位目录、不稳定的文件号 |
+| `ChangeFeed`（事件流、事件库 UUID、当前事件号） | FSEvents | 同一个 `World`：手动投事件，可丢、可合并、可断档、可换 UUID |
+| `Volumes`（在线的卷、挂载与卸载） | `URLResourceValues`、`NSWorkspace` 通知 | 同一个 `World`：两块同名不同 UUID 的盘，插拔 |
 | `WorkJob.turn()`（能不能派下一批） | T05 的 `Workload`：`begin("目录索引", .background)` 得到 `WorkJob`，每批之间 `await job.turn()` | `bench.addWorkload()` 给的 `FakePressure`：手动说紧张、说缓解，用的是框架的替身 |
 
 SQLite 用真的，库放测试自己的临时目录。时间用注入的 `now`。等待一律 `eventually`，不写固定时长。组件测试用 `Bench`，对面的组件一概不导入。
@@ -637,7 +639,7 @@ SQLite 用真的，库放测试自己的临时目录。时间用注入的 `now`�
 |---|---|
 | T19 | 别名与拼音找到同名应用里指定的那一份，打开与定位用的是同一条路径｜移走后刷新，别名不指向同名的另一份，别名记录还在｜没有应用查询时枚举次数为零｜一次面板会话只核对一次｜停用后到达的读取结果不提交｜同一包标识已从别处在跑时带新实例打开｜重复别名并列列出 |
 | T20 | 两个目录同名文档，带目录标签只剩目标｜只有正文含的词，开了正文才出现并标「正文」｜查询乱序，旧请求的批次不覆盖新结果｜Spotlight 探针为假时出「查不了正文」提示条，名称结果还在，`FakeSpotlight` 的遍历计数为零｜两路同一路径只出一行｜不查找规则对两路都生效｜执行前文件已换成另一个，报失效不打开｜`lift` 与 `FileQuery.parse` 的语法表逐行 |
-| T21 | 不碰 Spotlight 也能查到目标（名称、拼音、目录线索、后缀、排除）｜**随机改动对照**：对 `MemoryTree` 做几百步随机的新建、改名、跨目录移动、删除，其间随机丢事件、暂停、重启，最后索引导出的路径集合与全量枚举一致｜暂停期间零枚举、零流，已有结果可查并带过期提示，执行前复核拦下已删的｜系统暂缓时不派下一批，放行后继续；用户暂停的不被放行带起来｜撤权后命中当场隐藏｜同名卷重连不认另一块盘的记录｜关闭再开启、清除、移除外层保留内层｜重建期间旧结果可查｜崩溃在批次中间（事务没提交）后重开，结果仍与全量一致 |
+| T21 | 不碰 Spotlight 也能查到目标（名称、拼音、目录线索、后缀、排除）｜**随机改动对照**：对 `World` 做几百步随机的新建、改名、跨目录移动、删除，其间随机丢事件、暂停、重启，最后索引导出的路径集合与全量枚举一致｜暂停期间零枚举、零流，已有结果可查并带过期提示，执行前复核拦下已删的｜系统暂缓时不派下一批，放行后继续；用户暂停的不被放行带起来｜撤权后命中当场隐藏｜同名卷重连不认另一块盘的记录｜关闭再开启、清除、移除外层保留内层｜重建期间旧结果可查｜崩溃在批次中间（事务没提交）后重开，结果仍与全量一致 |
 
 **规模测量**（T21，按专项文档）：1 万、10 万、100 万三档合成目录，记录首扫耗时、库大小、空闲内存、查询 P50 与 P95、改动可见延迟、峰值 CPU。合成树建在测试的临时卷位置，跑完删除。这一项标成可单独运行的套件，不随每次 `swift test`。
 
@@ -683,7 +685,7 @@ extension Registration {
 | N6 | 用 T05 的真实接口：能力 `.workload`，`Workload.begin` 得到 `WorkJob`，每批之间 `await job.turn()`；被暂缓时 `job.state` 是 `.deferred(原因)`，把它映射到自己的 `Activity` | T05 |
 | N7 | 打开文件、访达定位、预览、选目录或应用用能力 `.files`（E6）。启动应用（可指定新实例）、查在跑的进程留在 `SearchApps` 自己的端口，测试换替身 | F07 |
 | N8 | 数据分类（E5）：索引是 `.cache` 类，清除经声明里的 `clear` 交给 `search.files.clearIndex`；组件关着时宿主直接删目录。项数不进「权限与数据」页，只在本功能的设置区显示 | F05 |
-| N9 | 归 T08，还没做；应用的更多动作里现在没有「固定」 | — |
+| N9 | 归 T08，只给命令做了；应用的更多动作里没有「固定」 | — |
 | N10 | 能力 `.reveal`（原 `.settingsOpener`） | F06 |
 
 `Package.swift` 的四个目标与测试、`Plugins.swift` 的三个登记与插件头（次序 5）、三个占位登记文件已由 F03 一次加好；第 14 节「要主会话改的」一栏不再需要，本组只写 `Plugins/Search/`、`Tests/Search…/` 与 `App/Composition/Search/` 里的文件。T19 的 `Names` 在 F03 合入后即可开工，面板部分等 F11。
@@ -707,7 +709,6 @@ extension Registration {
 
 | 事项 | 为什么拿不准 | 不成立时 |
 |---|---|---|
-| 侧栏与组件行的「需要处理」三角 | 组件报了 `.attention`，宿主的 `needsAttention` 只看失败与缺权限，没有看活动 | 由宿主补上，补之前只有设置里的目录行看得到 |
 | 应用里 `localizedNameKey` 是否给中文名 | 只用同样设置的探针程序试过 | 另读包里 zh-Hans 的显示名；仍没有就只按英文名，并在验收里写明 |
 | 同一包标识的另一份已在运行时，带新实例打开是否真的启动所选路径 | 启动应用会打扰用户，没有试 | 先激活失败再提示「另一份〈应用名〉正在运行」，不静默激活别的副本 |
 | 非沙盒应用枚举「文稿」「桌面」「下载」、外盘、网络卷里的目录，系统何时弹访问确认、拒绝后返回什么错误 | 要真机点系统弹窗 | 以实际错误码归到「无权访问」；启动补漏若会在无人操作时弹窗，改成等第一次查询或打开设置页再补 |

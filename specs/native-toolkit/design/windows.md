@@ -67,12 +67,12 @@ Plugins/Windows/Layout/
 ├── Snapping/    拖动跟踪、热区判定、落点框
 ├── Panel/       布局面板
 ├── Settings/    设置的存储格式与三页设置视图
-└── System/      WindowSystem、PointerEvents、DisplayProvider、AppDirectory 四个协议与真实实现
+└── System/      WindowSystem、PointerEvents、DisplayProvider、AppDirectory 四个协议与真实实现，合成一把钥匙的 LayoutEnvironment
 ```
 
 | 目标 | 可以导入 | 说明 |
 |---|---|---|
-| `WindowsLayout` | `Contracts`、`Look` | `Package.swift`：`component("WindowsLayout", path: "Plugins/Windows/Layout", services: ["Look"])` |
+| `WindowsLayout` | `Contracts`、`Look` | `Package.swift`：`component("WindowsLayout", path: "Windows/Layout", services: ["Look"])` |
 | `WindowsLayoutTests` | `WindowsLayout`、`ToolkitTestSupport` | `Tests/WindowsLayoutTests/`；T38 的集成测试放它的 `Integration/` 子目录（卡里写的 `Tests/Integration/Windows` 按包里「一个目标一个目录」的规矩落在这里） |
 | 应用侧 | — | `App/Composition/Windows/Layout+Registration.swift` 一个新文件；串行文件只动 `Package.swift` 与 `App/Composition/Plugins.swift` |
 
@@ -149,11 +149,12 @@ extension EntryID {
 |---|---|---|
 | 前台应用在排除名单里 | 21 个布局动作；「布局面板」「拖动吸附」只对快捷键 | WIN-04：排除应用在前台时把键还给它。后两个的菜单与搜索入口留着，「取消排除」只能从面板里按 |
 | 只有一块屏 | 上一屏、下一屏 | WIN-12：单屏时不可用 |
+| 辅助功能问过仍没给 | 21 个布局动作、「拖动吸附」「布局面板」 | WIN-02：拒绝后不占着键。还没问过时照常可用，第一次用时才问 |
 | 其余 | 无 | 没有窗口、窗口不能动这类事只有执行时才知道，用浮条交代 |
 
 「只对快捷键」写在 `availability(of:from:)` 里（F17）：入口是 `.hotkey` 时对这两个动作返回 `.notAccepted`，其余入口与其余动作都等于 `availability(of:)`。绑着的键放开期间，快捷键页写「已暂停」，与整体暂停一样。
 
-布尔值翻转时才调用 `handoff.changes.send()`。前台换到本应用自己时不算换（搜索、设置窗打开时保持上一个结论）。离开排除应用后宿主按原绑定重新注册，注册不上就是快捷键页里的「已被占用」，这就是规格说的「离开再检查冲突」。
+前两项的结论翻转时才调用 `handoff.changes.send()`，授权变化的信号每次来都调用。前台换到本应用自己时不算换（搜索、设置窗打开时保持上一个结论）。离开排除应用后宿主按原绑定重新注册，注册不上就是快捷键页里的「已被占用」，这就是规格说的「离开再检查冲突」。
 
 ## 4. 数据与存储格式
 
@@ -170,6 +171,7 @@ struct LayoutSettings: Codable, Equatable, Sendable {
     var screenMargin = 0                      // 点
     var windowGap = 0                         // 点
     var excluded: [ExcludedApp] = []          // bundleID 加添加时的显示名
+    var didSetUpKeys = false                  // 「快捷键」开关已经定过，不再替用户改
 }
 ```
 
@@ -186,7 +188,7 @@ struct LayoutSettings: Codable, Equatable, Sendable {
 
 | 名称 | 内容 | 上限 |
 |---|---|---|
-| `RestoreBook` | `[ScreenTarget.Window: (屏幕 UUID, 操作前矩形, 操作后读回的矩形)]` | 64 条，超出丢最旧的 |
+| `RestoreBook` | 每扇窗口一条：操作前所在的屏（连它当时的样子）、操作前矩形、操作后读回的矩形与所在的屏；写了却读不回时另留着上一条可用的 | 64 条，超出丢最旧的 |
 | `SizeCycle` | 最近一次半屏动作的（窗口、动作、屏幕 UUID、结果矩形、第几步） | 1 条 |
 | `PendingDrop` | 吸附松手到 `perform` 之间的（窗口、指针所在屏、拖动前矩形） | 1 条 |
 
@@ -204,9 +206,9 @@ struct Zone: Equatable, Sendable { var cols, col, colSpan, rows, row, rowSpan: I
 enum Geometry {
     static func segments(_ length: Int, _ n: Int, gap: Int) -> [(start: Int, length: Int)]
     static func rect(_ zone: Zone, in visible: CGRect, margin: Int, gap: Int) -> CGRect
-    static func limit(for visible: CGRect) -> (margin: Int, gap: Int)         // 能容纳的最大值
-    static func target(for action: LayoutAction, current: CGRect, on display: Display, settings: LayoutSettings, cycleStep: Int) -> CGRect
-    static func knownAction(of rect: CGRect, on display: Display, settings: LayoutSettings) -> LayoutAction?
+    static func limit(for displays: [CGRect], margin: Int, gap: Int) -> (margin: Int, gap: Int)   // 另一项不动时各自的最大值
+    static func target(for action: LayoutAction, current: CGRect, on display: Display, settings: LayoutSettings, step: Int = 0) -> CGRect?   // 还原与换屏为 nil
+    static func knownAction(of rect: CGRect, on display: Display, settings: LayoutSettings, step: Int = 0) -> LayoutAction?
 }
 ```
 
@@ -218,7 +220,7 @@ enum Geometry {
 | 边距、间距上限 | 三分后每段不小于 160 点宽、二分后每段不小于 120 点高，对所有已连接的屏取最小 | 规格要求「按当前屏幕能容纳的最大值算，不写死 120」；160×120 是常量 `Geometry.minimumZone`，可调 |
 | 居中 | 尺寸不变，放到可用区（扣边距）正中；比可用区大时只挪不缩 | 「居中保持尺寸」，也是大小固定的窗口唯一能做的摆放 |
 | 最大高度 | 横坐标与宽度不变，上下占满可用区 | 规格 7.2 |
-| 放大、缩小 | 宽、高各加减可用区的 5%，中心不动，再整体挪回可用区内；不超过可用区，不小于可用区的 25% | 规格 7.2；下限是本文定的，避免缩成一条 |
+| 放大、缩小 | 宽、高各加减可用区的 5%，中心不动，再整体挪回可用区内；不超过可用区，不小于可用区的 25%；已经超出上下限的那一边不动 | 规格 7.2；下限是本文定的，避免缩成一条 |
 | 连按循环 | 半屏动作的那一维按 1/2 → 2/3 → 1/3 取三分网格的 2 段、1 段，始终贴原侧 | WIN-06 |
 | 当前屏 | 与窗口相交面积最大的屏；并列时取指针所在的那块 | WIN-12 |
 | 认出已知分区 | 当前矩形与某个动作在当前屏算出的矩形四边都差不到 1 点，按表里的次序取第一个 | 跨屏时「已知分区按目标方向重算」不需要记状态，重启后也认得 |
@@ -246,14 +248,15 @@ flowchart TD
     W -->|读回等于目标| OK[记还原点]
     W -->|变了但不等于目标| L[保证标题栏够得着，记还原点]
     L --> N4["浮条：已达到窗口尺寸限制 [还原]"]
-    W -->|完全没变| N2
+    W -->|"完全没变，位置也不在目标上"| N2
+    W -->|"完全没变，但只差大小"| N4
 ```
 
 要点：
 
 - **找 AX 窗口**：`AXUIElementCreateApplication(pid)` 取 `kAXWindowsAttribute`，逐个用 `_AXUIElementGetWindow` 对窗口号。这个符号未公开，用 `dlsym` 在运行时取，取不到或报错时退到「AX 矩形与该窗口的 CG 矩形完全相等的唯一一个」；并列时取 `AXMain` 为真的，还不唯一就按找不到处理，不猜。理由：同一应用多窗口时，公开接口没有别的办法把窗口号对上。
 - **合格的判定**（WIN-04）：角色是 `AXWindow`；子角色不是 `AXSystemDialog`、`AXFloatingWindow`、`AXSystemFloatingWindow`；`AXModal` 不为真；`AXMinimized` 不为真；`"AXFullScreen"` 不为真；进程不是本应用。非模态的 `AXDialog` 与 `AXUnknown` 放行（很多应用的设置窗和跨平台框架的主窗是这两种，**待实测**清单见第 15 节）。`"AXFullScreen"` 读不到时的退路：窗口矩形等于整块屏的 `frame` 就当全屏。
-- **写入次序**：尺寸、位置、尺寸。理由：先缩小才放得进新位置，挪过去以后原来被屏幕边界挡住的尺寸才写得进去。三次写完读回一次，到此为止，不循环（WIN-13「不反复强改」）。
+- **写入次序**：尺寸、位置、尺寸。理由：先缩小才放得进新位置，挪过去以后原来被屏幕边界挡住的尺寸才写得进去。三次写完读回一次，到此为止，不循环（WIN-13「不反复强改」）。只改位置时只写一次。对方没应答就不再写下一步；写过却读不回来时，改问窗口列表此刻的位置，并把这条还原记录标成「没等到回应」。
 - **受限时保住标题栏**：读回的矩形如果上沿在可用区之外，或左右都伸出可用区，再写一次位置，让左上角落在可用区内。只此一次。
 - **超时**：对用到的应用元素和窗口元素各设 `AXUIElementSetMessagingTimeout(…, 1.0)`，不设全局值。理由：全局值会连带影响同进程里别的插件（听写插入也用 AX）。第一次读就超时即放弃。
 - **排队**：执行器同一时刻只跑一个；等着的最多一个，新来的顶掉还没开始的，被顶掉的那次抛 `.cancelled`。理由：按住两个键快速连按时，中间那一步没必要真做，窗口也不会收到交叠的写入。
@@ -265,13 +268,14 @@ flowchart TD
 | 布局动作读回的矩形与操作前不同（含受限） | 覆盖为「操作前矩形」 | WIN-08：只要实际变了就留还原点 |
 | 没变、取消、完全失败 | 不动 | 不覆盖上一条 |
 | 吸附 | 操作前矩形取**拖动开始时**的矩形 | WIN-08 |
-| 「还原」时当前矩形 ≠ 记录里的操作后矩形 | 作废这一条，浮条「没有可还原的布局」 | 用户手动挪过。不装观察者，用到时再比 |
+| 「还原」时当前矩形 ≠ 记录里的操作后矩形（主屏换了、坐标平移的先换算再比） | 作废这一条，浮条「没有可还原的布局」 | 用户手动挪过。不装观察者，用到时再比 |
 | 还原读回等于记录 | 删掉这一条 | 不变成来回切换 |
-| 还原只恢复了位置或部分尺寸 | 留着，浮条「只还原了位置 [重试]」 | WIN-08 |
+| 还原只恢复了位置或部分尺寸 | 留着，浮条「只还原了位置 [重试]」；位置也没到时写「没有完全还原」 | WIN-08 |
 | 记录里的屏幕 UUID 已不在 | 先问「原来的屏幕已断开」，同意后按 6.5 的换算放到当前屏 | WIN-13 |
-| 每次命令开始，且记录不为空 | 取一次在屏窗口列表，删掉窗口已不在的记录 | 0.5 毫秒，换来不必监听窗口关闭 |
+| 那块屏还在，但位置或分辨率变了 | 不问，按 6.5 的相对位置换算到它现在的可用区 | 原来的坐标可能已经在屏幕外 |
+| 每次命令开始，且记录不为空 | 按窗口号问一次记录里的窗口还在不在（最小化、在别的桌面的算在），删掉已不在的 | 不必监听窗口关闭 |
 
-`SizeCycle` 只在「连按切换大小」打开时用：窗口、动作、屏幕都与上一次相同，且当前矩形等于上一次的结果，步数加一；否则从第一步开始。按住不放不连跳由宿主滤掉连发保证。
+`SizeCycle` 只在「连按切换大小」打开时用：窗口、动作、屏幕都与上一次相同，且当前矩形等于上一次的结果，步数加一；否则从第一步开始；吸附不算一步，也断开之前的。按住不放不连跳由宿主滤掉连发保证。
 
 ### 6.3 拖动吸附（T37）
 
@@ -282,8 +286,8 @@ stateDiagram-v2
     [*] --> 关: 设置为「关闭」或插件关闭
     关 --> 等授权: 设置为直接拖动或按住按键，未授权
     关 --> 监听: 已授权
-    等授权 --> 监听: 下一次 sync 或任何布局动作成功时发现已授权
-    监听 --> 等授权: 按下鼠标时发现权限没了（撤掉监听与预览）
+    等授权 --> 监听: 授权变化的信号，或下一次 sync、布局动作时发现已授权
+    监听 --> 等授权: 按下、拖动途中查询或松手时发现权限没了，或来了授权变化的信号（撤掉监听与预览）
     监听 --> 暂停: 幕布拉上或正在实时采集
     暂停 --> 监听: 采集结束
     监听 --> 关: 用户关闭
@@ -314,14 +318,14 @@ stateDiagram-v2
 要点：
 
 - **怎样算「已确认的窗口移动」**：只用 `CGWindowList`。第一次拖动事件取一次全部在屏窗口（0.5 毫秒），找指针按下处最上层的 layer 0 窗口并记下矩形；之后每个拖动事件按窗口号取一次（0.08 毫秒）比对，位置变了而尺寸没变才算。确认之后不再查。理由：拖动途中不给对方应用发 AX 消息，不会拖慢它；拖文件、选文字、拉伸边缘、拖本应用的贴图（本应用的事件到不了全局监听）自然都不触发。
-- **确认后查一次合格**：在后台做一次 6.1 的批量读，结果记在这次拖动里。不合格即放弃；尺寸不可写的窗口只对「居中、上一屏、下一屏」这类不改尺寸的热区设置出落点。读超时（250 毫秒）按合格处理，交给松手时的执行去判。**待实测**：对方正处在拖动循环里时 AX 读是否及时返回。
-- **热区判定**是纯函数 `HotZones.hit(point:layout:settings:modifiers:)`：
+- **确认后查一次合格**：在后台做一次 6.1 的批量读，结果记在这次拖动里。不合格即放弃；尺寸不可写的窗口只对设成「居中」的热区出落点。读超时（250 毫秒）按合格处理，交给松手时的执行去判。**待实测**：对方正处在拖动循环里时 AX 读是否及时返回。
+- **热区判定**是纯函数 `HotZones.hit(_:in:settings:modifiers:isShared:)`：
   - 取指针所在屏的 `frame`（不是可用区，指针够得到菜单栏和程序坞下面的边）。
   - 角先于边：离一条边不到 8 点、同时离相邻边不到 48 点，就是角。
   - 底边扣掉两个角区后三等分。
   - 按住按键的方式下，事件带的修饰键里没有所选的那个就不算命中。
-  - 该热区设成「不吸附」不算命中。
-  - 这条边外面紧挨着另一块屏（共享边）时：没开「两屏接缝也吸附」不算命中；开了要停满 300 毫秒。
+  - 该热区设成「不吸附」不算命中。还原、放大、缩小、上一屏、下一屏不能设到热区上，存着的认不出时按默认。
+  - 这条边外面紧挨着另一块屏（共享边）时（角上碰到的两条边都是才算，有一条在外沿就照外沿处理）：没开「两屏接缝也吸附」不算命中；开了要停满 300 毫秒。
 - **接缝的 300 毫秒**：进入共享边的 8 点带时起一个一次性的延时任务，到点才出落点框；离开这条带或越到另一块屏就取消并重新判定。指针停住不动时没有事件，所以必须用这一个延时任务，不是轮询。
 - **落点框**的矩形与松手后的结果用同一个 `Geometry.target`，四边各内缩 5 点，品牌黄 4 点描边、圆角 12、填充 `rgba(255,181,31,.18)`，内外各一圈 1 点深色线保证在任何壁纸上看得见（画板 `land()`）。无边框、不激活、鼠标穿透的面板，一次吸附只建一个、撤掉时只 `orderOut`，关闭吸附时才释放。
 - **层次**：落点框与被拖的窗口同一层级，排在它**下面**（`order(.below, relativeTo: 窗口号)`），画板就是这样画的。**待实测**：对别的进程的窗口号是否生效；不生效的退路是浮在最上层，18% 的填充本身看得透。
@@ -354,7 +358,7 @@ stateDiagram-v2
 | 情况 | 头部 | 格子 |
 |---|---|---|
 | 没有目标或不合格 | 没有可移动的窗口 | 全部变淡 |
-| 未授权 | 移动窗口需要「辅助功能」权限 [去允许] | 全部变淡。「去允许」调能力 `.permissions` 的 `request(.accessibility)` |
+| 未授权 | 移动窗口需要「辅助功能」权限 [去允许] | 全部变淡。「去允许」：没问过时调能力 `.permissions` 的 `request(.accessibility)`；问过仍没给的，收起面板并打开系统设置 |
 | 尺寸不可写 | 「X」 窗口大小固定 | 只留居中、上一屏、下一屏 |
 | 应用已排除 | 「X」 已排除 [取消排除] | 全部变淡。按钮直接改设置 |
 | 只有一块屏 | 正常 | 上一屏、下一屏变淡 |
@@ -366,10 +370,10 @@ stateDiagram-v2
 | 规则 | 写法 |
 |---|---|
 | 次序 | 先分列：一块屏的中心横坐标落在某一列第一块屏的横向范围内就归这一列；列按最左的横坐标排，列内按纵坐标从上到下。上一屏、下一屏在这个次序上循环 |
-| 跨屏换算 | 当前矩形是已知分区（第 5 节）就在目标屏按同一个动作重算（竖屏自动换成上中下）；否则保持尺寸（超过目标可用区时截到可用区），中心点在可用区里的相对位置不变，再整体挪回可用区内 |
+| 跨屏换算 | 当前矩形是已知分区（第 5 节，半屏连按出来的三分之二、三分之一也算）就在目标屏按同一个动作重算（竖屏自动换成上中下）；否则保持尺寸（超过目标可用区时截到可用区），中心点在可用区里的相对位置不变，再整体挪回可用区内 |
 | 不同缩放 | 全程逻辑点，不需要换算 |
 | 单屏 | `availability` 返回 `.notAccepted`；`SystemEvents.displaysChanged` 时重算并发变化信号 |
-| 共享边 | `Seams.shared(edge:of:in:)` 给出一条边上与别的屏相贴的区间，供 6.3 用 |
+| 共享边 | `DisplayLayout.seams(on:of:)` 给出一条边上与别的屏相贴的区间，`isSeam(_:of:at:)` 判某一点，供 6.3 用 |
 | 断屏还原 | 见 6.2。同意后用上一行的「否则」分支把操作前矩形换到当前屏 |
 
 只移动目标这一扇窗，不跨桌面空间搬别的窗口，不改系统或 Rectangle 的任何设置。
@@ -405,7 +409,7 @@ stateDiagram-v2
 | | 屏幕示意图上十个按钮，各显示当前布局的小图 | 点开菜单：当前布局打勾、「下半屏」（只有底边三段有）、「其他布局 ›」、「不吸附」。吸附关着时整块 45% 透明、不可点 |
 | | 「两屏接缝也吸附」开关 | `seamSnap` |
 | | 警告条「「Rectangle」也在吸附 [关闭吸附]」 | 进入这一页时查一次同类工具，开着吸附且查到才显示 |
-| | 说明文字一行（系统平铺开着时） | 读一次 `com.apple.WindowManager` 的 `EnableTilingByEdgeDrag`，为真才显示 |
+| | 说明文字一行（系统平铺开着时） | 读一次 `com.apple.WindowManager` 的 `EnableTilingByEdgeDrag`，为真或没有存值（系统默认开着）就显示 |
 | 排除的应用 | 应用图标、名称、「−」；末行「+ 添加应用」；空的时候只有标题与「+ 添加应用」 | SwiftUI `.fileImporter(allowedContentTypes: [.applicationBundle])`，贴在设置窗上，取 bundle ID |
 
 每次改动：存 `LayoutSettings`，然后经设置上下文发起 `windows.sync`。视图不为了画自己去创建组件实例，只读写设置。
@@ -433,21 +437,21 @@ stateDiagram-v2
 | 情形 | 文案 | 按钮 | 来源 |
 |---|---|---|---|
 | 没有目标、目标不合格 | 没有可移动的窗口 | 无 | WinStates |
-| 位置不可写、找不到 AX 窗口、对方超时或拒绝、读回完全没变 | 「X」的窗口不能移动 | 排除 | WinStates |
+| 位置不可写、找不到 AX 窗口、对方超时或拒绝、读回完全没变 | 「X」的窗口不能移动（取不到应用名写「这个应用的窗口不能移动」） | 排除；应用没有标识时没有按钮 | WinStates |
 | 尺寸不可写而动作要改尺寸 | 「X」窗口大小固定 | 无 | 面板文案，用作浮条是本文新增 |
 | 读回与目标不同 | 已达到窗口尺寸限制 | 还原 | WinStates、WIN-13 |
-| 还原只成功一部分 | 只还原了位置 | 重试 | WinStates |
+| 还原只成功一部分 | 只还原了位置；位置也没到时「没有完全还原」 | 重试 | WinStates；后一句画板没有 |
 | 没有还原记录或记录已作废 | 没有可还原的布局 | 无 | **本文新增，画板没有** |
 | 还原时原屏已断开 | 原来的屏幕已断开 | 取消、还原到这块屏幕 | WinDialogs（询问窗） |
 | 未授权 | 允许辅助功能／用来移动窗口，不读取屏幕。 | 以后、打开系统设置 | WinDialogs（宿主的说明窗） |
 | 执行前窗口已关闭（路由判 `.stale`） | 宿主现有的那一句 | — | 建议宿主对这类失败改用浮条（需求 8） |
 | 排除应用里经面板执行 | 不提示 | — | 面板头部已经写明 |
 | 开启时发现同类工具 | 「Rectangle」也在管理窗口／同时使用会重复响应。 | 三选一；取消、打开 | WinDialogs（需求 8 的开启前确认） |
-| 设置页：系统平铺开着 | 系统的「拖移到屏幕边缘来平铺」也开着，两边会同时出现落点。 | 无 | **本文新增，画板没有** |
+| 设置页：系统平铺开着（没有存值也算，系统默认开着） | 系统的「拖移到屏幕边缘来平铺」也开着，两边会同时出现落点。 | 无 | **本文新增，画板没有** |
 
 浮条按钮：「还原」「重试」经 `handoff.perform(windows.restore, at: .windowPanel, target:)`；「排除」直接把这个应用加进设置并发起 `windows.sync`。浮条出现在目标窗口所在的屏，样子与停留时间由底座定。
 
-同类工具的名单（WIN-01 要求 T36 开工时定并写回规格）：起始只有本机核对过的 `com.knollsoft.Rectangle`。候选 Rectangle Pro、Magnet、Moom、BetterSnapTool、Loop、Swish 的标识**未核实**，T36 逐个查到官方标识后再加，查不到的不加。检测是开启那一刻与进入吸附设置页时各读一次正在运行的应用，不轮询。
+同类工具的名单（WIN-01 要求 T36 开工时定并写回规格）：`KnownTools.names` 里有五个：Rectangle（本机核对过），Rectangle Pro、Moom、Loop、Swish（标识取自 Homebrew 的安装清单）。Magnet、BetterSnapTool 没查到标识，没有加。检测是开启那一刻与进入吸附设置页时各读一次正在运行的应用，不轮询。
 
 ## 10. 性能与空闲时的零活动
 
@@ -462,7 +466,7 @@ stateDiagram-v2
 | 命中期间 | 一个落点框面板、一个按键监听、最多一个 300 毫秒的延时任务 |
 | 一次布局动作 | 一次批量读、三次写、一次读回，加可能的一次补位；目标是按键到窗口到位 100 毫秒以内，**待实测** |
 
-没有任何轮询。权限只在三处查：按下鼠标时、布局动作执行前（路由）、`windows.sync`。
+没有任何轮询。权限只在有事发生时查：按下鼠标与松手提交时、布局动作执行前（路由）与读写窗口前、面板刷新时、宿主问可用性时、`windows.sync`，吸附开着时截屏开始与结束，以及授权变化的信号到来时。
 
 ## 11. 隐私
 
@@ -474,30 +478,31 @@ stateDiagram-v2
 
 ## 12. 怎样写成不显示窗口的测试
 
-系统调用全在四个协议后面，包里的测试只用替身，不建窗口、不装真监听、不要权限。
+系统调用全在协议后面，包里的测试只用替身，不建窗口、不装真监听、不要权限。
 
 ```swift
 protocol WindowSystem: Sendable {
     var isTrusted: Bool { get }
     func onScreen() -> [WindowInfo]                                   // CG：窗口号、pid、矩形、层，前后次序
     func info(_ window: ScreenTarget.Window) -> WindowInfo?            // CG
+    func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window>   // CG：这些里还在的
     func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits   // AX 批量读
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool) throws(WindowFault) -> CGRect   // 写入并读回
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect   // 写入并读回；每写一步前问一次要不要停
 }
-@MainActor protocol PointerEvents { func watch(_ kinds: PointerKinds, _ body: @escaping @MainActor (PointerEvent) -> Void) -> Subscription }
+@MainActor protocol PointerEvents { func watch(_ kinds: Set<PointerEvent.Kind>, _ body: @escaping @MainActor (PointerEvent) -> Void) -> Subscription }
 @MainActor protocol DisplayProvider { func layout() -> DisplayLayout; var pointer: CGPoint { get } }
-@MainActor protocol AppDirectory { func identity(of pid: Int32) -> AppIdentity?; var running: [String] { get }; func onFrontChange(_ body: @escaping @MainActor (AppIdentity?) -> Void) -> Subscription }
-@MainActor protocol PreviewPresenting { func show(_ rect: CGRect, below window: ScreenTarget.Window?); func hide() }
+@MainActor protocol AppDirectory { func identity(of process: Int32) -> AppIdentity?; var front: AppIdentity? { get }; var running: Set<String> { get }; func onFrontChange(_ body: @escaping @MainActor (AppIdentity) -> Void) -> Subscription; /* 另有 installed、identity(at:)、tilesByDragging，设置页用 */ }
+@MainActor protocol PreviewPresenting { func show(_ rect: CGRect, below window: ScreenTarget.Window?); func hide(); func close() }
 ```
 
 | 测什么 | 怎么测 |
 |---|---|
 | 分段、网格、上限、居中、放大缩小、循环、认分区、屏幕次序、跨屏换算、共享边 | 纯函数加数值表。必有：1440/8/8 → 708；1441 → 720、721；竖屏三分；两屏并排与上下叠的次序 |
 | 热区 | `HotZones.hit` 的表：四角先于边、底边三段、修饰键、不吸附、接缝开与关 |
-| 执行器 | `FakeWindowSystem` 可设成：照单全收、有最小尺寸、只接受位置、尺寸不可写、位置不可写、完全不理、超时、窗口中途消失。断言写入次数不超过四次、还原点与提示的对应 |
+| 执行器 | `FakeWindows` 可设成：照单全收、有最小尺寸、只接受位置、尺寸不可写、位置不可写、完全不理、超时、窗口中途消失。断言写入次数不超过四次、还原点与提示的对应 |
 | 还原与连按 | 连续两次只还原上一步；手动挪过即作废；部分还原保留；循环在换窗、换动作、换屏后重置 |
-| 拖动 | `FakePointer` 喂事件序列、`FakeWindowSystem` 按步改窗口矩形：点击不查窗口；拖文件 30 次后放弃；拉伸放弃；确认后进热区出预览；Esc 后到松手不再出；松手只发一次交接，入口是 `.windowSnap` |
-| 接缝延时 | 用闸门控制的时钟（注入 `sleep`），不写固定等待 |
+| 拖动 | `FakePointer` 喂事件序列、`FakeWindows` 按步改窗口矩形：点击不查窗口；拖文件 30 次后放弃；拉伸放弃；确认后进热区出预览；Esc 后到松手不再出；松手只发一次交接，入口是 `.windowSnap` |
+| 接缝延时 | 用闸门控制的时钟（注入 `LayoutEnvironment.wait`），不写固定等待 |
 | 撤权、锁屏、幕布 | 改替身的 `isTrusted`、发 `SystemEvent`、拉幕布，断言预览收起、监听数归零 |
 | 启停十轮 | `FakePointer`、`FakeApps` 数订阅，十轮开启关闭后都是零（T38） |
 | 路由整合 | `RouterBench` 加本组件：三个入口带同一目标得到同一矩形；目标消失得到 `.stale` 且替身没有收到写入；排除应用在前台时布局动作不可用 |
@@ -521,7 +526,7 @@ protocol WindowSystem: Sendable {
 | 7 | 不做。菜单与搜索用系统图标，设置页与面板自绘 | — |
 | 8 | 浮条用能力 `.notices`（`place: .near(窗口矩形)`，矩形用 CG 全局坐标，就是辅助功能读回来的那个，不用换算；一个按钮；`show` 不返回凭据，同 `key` 的新浮条顶掉旧的）；已告知的失败抛 `.failed(.told, …)`；询问用能力 `.prompts`；开启前确认用 `Registration.beforeEnable`（三选一用 `Question.choice`）。路由判出的目标失效仍用宿主现有提示，不改 | F07、F01、F10、F06 |
 | 9 | 不进框架。由 `Windows/Layout+Registration.swift` 登记能力 `.captureProbe`：看进行中的调用有没有采集屏幕的，再看 `LiveCapture` 的占用。结束时不轮询，跟着幕布与会话的变化信号重看一次 | — |
-| 10 | 不改路由。组件在 `availability(of:)` 里看能力 `.permissions`：辅助功能问过仍没给就返回 `.notAccepted`，快捷键中心对它本来就放开键；`permissions.changes` 来了就发 `handoff.changes`。面板上「去允许」调 `request(.accessibility)` 返回假时，面板自己显示原因并让动作抛 `.failed(.told, …)`，不抛 `.needsPermission`。这要求实例在启动后就存在，所以第 2 项的 `wantsResume` 恒为真 | F08 |
+| 10 | 不改路由。组件在 `availability(of:)` 里看能力 `.permissions`：辅助功能问过仍没给就返回 `.notAccepted`，快捷键中心对它本来就放开键；`permissions.changes` 来了就发 `handoff.changes`。面板上「去允许」调 `request(.accessibility)` 返回假时不抛错，面板照旧写着「移动窗口需要「辅助功能」权限」。这要求实例在启动后就存在，所以第 2 项的 `wantsResume` 恒为真 | F08 |
 | 11 | `Look.FloatingPanel(style: takesKeyboard)` | F02 |
 | 12 | 目标窗口在测试里直接设 `HotkeyCenter.target` 闭包；`FakeNotices`、`FakePrompts` 在 `ToolkitTestSupport`；`RouterBench` 支持 `.resume`、`.settings` 入口与清单 `surfaces` | F01、F04、F09 |
 
@@ -553,9 +558,9 @@ protocol WindowSystem: Sendable {
 | | |
 |---|---|
 | 拿到 | T03、T04 现成的运行时与热键；需求 1、3、4、5、6、8 |
-| 新增 | `Layouts/{Zone,Geometry,ZoneGlyph}.swift`；`Commands/{LayoutComponent,LayoutActions,LayoutEngine,Targeting,RestoreBook,SizeCycle,Exclusions,KnownTools,LayoutNotice}.swift`；`Displays/{DisplayLayout,CurrentDisplay}.swift`；`System/{WindowSystem,AXWindowSystem,DisplayProvider,AppDirectory}.swift`；`Settings/{LayoutSettings,LayoutSettingsView,LayoutTab,ExcludedTab}.swift`；`App/Composition/Windows/Layout+Registration.swift` |
+| 新增 | `Layouts/{Zone,Geometry,ZoneGlyph}.swift`；`Commands/{LayoutComponent,LayoutActions,LayoutEngine,Targeting,RestoreBook,SizeCycle,KnownTools,LayoutNotice}.swift`；`Displays/{DisplayLayout,CurrentDisplay}.swift`；`System/{WindowSystem,AXWindowSystem,DisplayProvider,AppDirectory}.swift`；`Settings/{LayoutSettings,LayoutSettingsModel,LayoutSettingsView,LayoutTab,ExcludedTab}.swift`；`App/Composition/Windows/Layout+Registration.swift` |
 | 交出 | `Geometry.target`、`LayoutEngine.apply`、`Targeting.inspect` 的结果类型、`PreviewPresenting` 协议、`LayoutSettings` 全部字段（含吸附的，默认值即关闭）、`PendingDrop` 的读取点 |
-| 测试起点 | `GeometryTests`（708 那一条先写）、`LayoutEngineTests`、`RestoreBookTests`、`RoutingTests` |
+| 测试起点 | `GeometryTests`（708 那一条先写）、`LayoutEngineTests`（含还原记录）、`RoutingTests` |
 | 写回规格 | WIN-01 的同类工具名单 |
 
 ### T37 拖动吸附
@@ -565,7 +570,7 @@ protocol WindowSystem: Sendable {
 | 拿到 | T36 的执行器、几何、设置；需求 2、3、9、10 |
 | 新增 | `Snapping/{DragTracker,HotZones,SnapState,PreviewPanel}.swift`；`System/PointerEvents.swift`；`Settings/{SnapTab,ZoneMap}.swift` |
 | 改动 | `LayoutComponent`：`windows.snapToggle`、`windows.sync` 里对齐吸附状态；`holdings` 加监听与落点框 |
-| 交出 | `HotZones.hit` 里共享边的判断留一个注入点（`isShared(edge) -> Bool`，T37 先恒为否）；`PreviewPanel` 给面板卡复用 |
+| 交出 | `HotZones.hit` 里共享边的判断留一个注入点（`isShared(edge, display) -> Bool`）；`PreviewPanel` 给面板卡复用 |
 | 测试起点 | `HotZonesTests`、`DragTrackerTests`（点击、拖文件、拉伸、确认、Esc、松手各一条） |
 
 ### T38 多屏

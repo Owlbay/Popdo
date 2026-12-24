@@ -47,7 +47,7 @@ sequenceDiagram
 
 六条规则，后文都是它们的展开：
 
-1. **识字是一个组件 `ocr.text`，由三张卡各交一部分**（组件与清单归 `OCRVision`；`OCRQuickCopy`、`OCRExternal` 各登记成一把可缺席的能力，见第 14 节的框架裁决）：Vision（引擎、校对窗口、三个带界面的动作）、QuickCopy（一个动作）、External（只添引擎，没有动作）。部分之间不互相导入，只认 `OCRCommon` 里的协议。
+1. **识字是一个组件 `ocr.text`，由三张卡各交一部分**（组件与清单归 `OCRVision`；`OCRQuickCopy`、`OCRExternal` 各登记成一把可缺席的能力，见第 14 节的框架裁决）：Vision（组件与全部动作的清单、引擎、校对窗口、选区内结果卡）、QuickCopy（「框选取字并复制」的做法）、External（只添引擎，没有动作）。部分之间不互相导入，只认 `OCRCommon` 里的协议。
 2. **引擎只做一件事：一张合成图进，`Recognition` 出**。评分、位置、顺序是否可信，有就给，没有就是 `nil` 或「未知」，任何一层都不补假值。
 3. **超过一块的图一律切块**，块边长 768 点。整张交给 Vision 会无声漏行（见上表），所以这不是优化，是正确性。
 4. **结果跟着图走**：图、识别范围、引擎三者任一变化，旧结果连同旧图一起丢掉，迟到的结果写不回来。
@@ -78,9 +78,9 @@ Packages/Toolkit/Sources/Plugins/OCR/
 ├─ Common/      OCRCommon     T23  协议与纯函数，不导入 AppKit、Vision
 ├─ Vision/      OCRVision     T23  VisionEngine、校对窗口、截图识字、识别剪贴板图片、收图识字、无界面识别；补卡加结果卡
 ├─ QuickCopy/   OCRQuickCopy  T24  框选取字并复制
-└─ External/    OCRExternal   T25  图文 Chat Completions、PaddleOCR 两个适配器
+└─ External/    OCRExternal   T25  外接引擎与 PaddleOCR 适配器；图文 Chat Completions 用 Providers 里的公共适配器
 Packages/Toolkit/Tests/{OCRCommonTests, OCRVisionTests, OCRQuickCopyTests, OCRExternalTests, OCRFlowTests, OCRTestSupport}
-App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift      F03 已建三个占位，三张卡各填自己的
+App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift      三张卡各填自己的
 ```
 
 - 目录即目标，模块名 = 插件目录名 + 子目录名，沿用 `DependencyTests` 现有的推导，不改它的规则。
@@ -93,7 +93,7 @@ App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift      F03 �
 
 ### 3.1 组件与动作
 
-组件头（`OCRCommon/OcrHeader.swift`）：`id: "ocr.text"`，标题「识字」，`enabledByDefault: true`，`symbol: "text.viewfinder"`，`provides: ["ocr.text"]`（「截图翻译」凭它判断可用），`permissions: [.screenCapture: "框选识字时才读取屏幕"]`，`background: nil`，`storedData: []`，`settingsVersion: 1`。插件头 `PluginManifest(id: "ocr", title: "识字", symbol: "text.viewfinder", order: 40)` 加在 `Plugins.swift`（串行集成）。
+组件头在 `OCRVision/OcrComponent.swift`（编号常量在 `OCRCommon/OcrHeader.swift`）：`id: "ocr.text"`，标题「识字」，`enabledByDefault: true`，`symbol: "text.viewfinder"`，`provides: ["ocr.text"]`（「截图翻译」凭它判断可用），`permissions: [.screenCapture: "框选识字时才读取屏幕"]`，`background: nil`，`storedData: []`，`settingsVersion: 1`。插件头 `PluginManifest(id: "ocr", title: "识字", symbol: "text.viewfinder", order: 40)` 加在 `Plugins.swift`（串行集成）。
 
 | 动作 ID | 标题（别名） | 部分 | 收 → 出 | 入口 | 必需能力 / 权限 | 其余 |
 |---|---|---|---|---|---|---|
@@ -109,7 +109,7 @@ App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift      F03 �
 - 前三个动作的次序 10、20、30 就是功能页与「全部工具」里的次序（画板 LangSetOcr、BaseMenuAll）。其余几个没有菜单和快捷键入口，不出现在这两处。
 - 动作不靠返回值交结果（`ocr.text.lines` 除外）：结果在窗口或结果卡里，用户复制或再交给翻译。理由：校对在返回之后才发生，返回值只能是没校对过的原始结果。
 - `ocr.text.recognize` 收 `.file` 时用 `ImageFiles.load`；`FileRef` 只来自拖入或打开面板。剪贴板历史面板用 `.resultPanel` 取动作，本动作的 `entries` 已经含它。
-- 组件清单的可选能力：`[clipboard, imageFiles, handoff, preferences, workload, notices, prompts, reveal, ocr.engines, selectionAccessory]`；`ocr.text.quickCopy` 的 `requires` 另写 `ocr.quickCopy`，这把钥匙没登记时该动作不可用、不出现。取字与外接两个目标不是组件：它们要的服务（取字：选区、剪贴板、`notices`；外接：`external`、`providers`）由各自的登记文件在建能力时接上，取字那一行 `Package.swift` 里没有 `ExternalRequests`。
+- 组件清单的可选能力：`[clipboard, imageFiles, handoff, preferences, workload, notices, prompts, reveal, ocr.engines, ocr.quickCopy, selectionAccessory]`；`ocr.text.quickCopy` 的 `requires` 也写 `ocr.quickCopy`，这把钥匙没登记时该动作不可用、不出现。取字与外接两个目标不是组件：它们要的服务（取字：选区、剪贴板、`notices`；外接：`external`、`providers`）由各自的登记文件在建能力时接上，取字那一行 `Package.swift` 里没有 `ExternalRequests`。
 
 本插件自己定义的开放标识（`OCRCommon/OcrHeader.swift`）：
 
@@ -198,9 +198,9 @@ public struct OcrLine: Sendable, Hashable, Identifiable {
 }
 public struct Recognition: Sendable {
     public enum Order: Sendable, Equatable { case certain, uncertain(Doubt), unknown }
-    public enum Doubt: Sendable { case columns, seam }      // 多栏；接缝处没拼上
+    public enum Doubt: Sendable { case columns, seam, cut } // 多栏；接缝处没拼上；对方说到长度上限就停了
     public var lines: [OcrLine]        // 已按阅读顺序
-    public var order: Order            // 纯文本引擎给 .unknown
+    public var order: Order            // 纯文本引擎给 .unknown，没说完时给 .uncertain(.cut)
     public var engine: OcrEngineID
     public var engineVersion: String   // "vision.revision3"；外接是模型或部署名
     public var isOnDevice: Bool
@@ -208,7 +208,7 @@ public struct Recognition: Sendable {
 }
 public enum OcrFailure: Error, Sendable, Equatable {
     case cancelled
-    case tooLarge(bytes: Int, limit: Int)   // 上限由适配器给（OCR-04）
+    case tooLarge(bytes: Int, limit: Int?)  // 上限取服务配置；对方退回时没说是多少就是 nil（OCR-04）
     case unavailable(String)                // 引擎或服务用不了，附一句原因
     case stale                              // 图、范围或引擎已变
     case service(String)                    // 公共出口分好类的一句话
@@ -230,10 +230,10 @@ public enum OcrFailure: Error, Sendable, Equatable {
 | `recognitionLevel` | `.accurate` | 准确优先；头文件对 `.fast` 列出的语言里没有中文 |
 | `automaticallyDetectsLanguage` | `true` | 逐行选模型，英文行拿到 1.0 而不是 0.5 |
 | `recognitionLanguages` | `[zh-Hans, en-US]` | 中英优先（OCR-01） |
-| `usesLanguageCorrection` | `true`（系统默认） | **待样本校准**：它可能改动编号与命令。校准后若关掉更好，只改这一处 |
+| `usesLanguageCorrection` | `true`（系统默认） | 样本上关掉它，评 1.0 而认错的编号从 4.3% 升到 11.4%：拿不准时它会压低评分 |
 | `minimumTextHeightFraction`、`setComputeDevice` | 不设 | 前者实测不稳，后者会多出一种要编译的配置 |
 
-每块的结果：对每个 `RecognizedTextObservation` 取 `topCandidates(1)` 的文字与评分，`boundingBox.toImageCoordinates(size, origin: .upperLeft)` 换成块内像素再加上块的偏移；再用 `boundingBox(for:)` 取每个词（中文是每个字）的框，供接缝切分用。
+每块的结果：对每个 `RecognizedTextObservation` 取 `topCandidates(1)` 的文字与评分，`boundingBox.toImageCoordinates(size, origin: .upperLeft)` 换成块内像素再加上块的偏移；只有可能跨核心区边界的行才再用 `boundingBox(for:)` 取每个词（中文是每个字）的框，供接缝切分用，取一次不便宜。
 
 ### 5.2 切块与拼接（`OCRCommon/Tiling.swift`，纯函数）
 
@@ -256,10 +256,10 @@ public enum OcrFailure: Error, Sendable, Equatable {
 | 何时不切 | 宽、高都不超过 T：整张一次 |
 | 网格 | 步长 T − O；最后一列、一行贴齐图的边，所以每块都不超过 T × T |
 | 取块 | `CGImage.cropping(to:)`，不复制像素 |
-| 归属 | 词（或字）框的中心落在哪块的核心区就归哪块，其余丢弃。重叠带里的行因此通常只出现一次 |
-| 去重 | 归属之后仍有两行来自不同块、行框重合过半**且**文字相同，才去掉一行。位置与文字都相同才算同一行，所以不同位置的同文行一定保留（OCR-04、T23 完成标准）；位置重合而文字不同的两行都留下，并按「拼不上」标出 |
+| 归属 | 词（或字）框的中心落在哪块的核心区就归哪块，其余丢弃；边界上留四分之一行高的余量，免得两块量出的位置差一两个像素时都不认，两边都认的再去重。重叠带里的行因此通常只出现一次 |
+| 去重 | 归属之后仍有两行来自不同块、行框重合过半**且**文字相同，才去掉一行。位置与文字都相同才算同一行，所以不同位置的同文行一定保留（OCR-04、T23 完成标准）；位置重合而文字不同的两行都留下，并按「拼不上」标出；只有一种例外：其中一份在接缝处没接好、文字又包含在另一份里，留接好的那份 |
 | 同块内 | 一个观察结果里归自己的词仍是一行，原样保留词间的空白 |
-| 左右接缝 | 相邻两块各有一段贴着同一条核心边界，且纵向重合不少于较矮者的一半：拼成一行。两段之间的间隙大于 0.25 倍行高补一个空格，否则直接相接 |
+| 左右接缝 | 相邻两块各有一段贴着同一条核心边界，且纵向重合不少于较矮者的一半：拼成一行。中间有没有空格照连着读到这两个词的那一块；两块都没连着读到时才看间隙，大于 0.25 倍行高补一个空格，否则直接相接 |
 | 拼不上 | 一段贴着边界却找不到对面那一段（对面读成了别的行、或被读丢）：两段各自成行，`order = .uncertain(.seam)`，不猜。评分照引擎给的留着，取字靠 `order` 判为不可信 |
 | 行的评分 | 拼成的行取各段评分的较小值 |
 | 行框 | 各词框的并集 |
@@ -270,7 +270,7 @@ public enum OcrFailure: Error, Sendable, Equatable {
 
 1. 同一排：两行的纵向中心相差不到较矮者的一半，排内按左边缘排。
 2. 找栏沟：一段不被任何行框碰到的横向区间，宽度不小于 2 倍行高中位数，且两侧各有至少 2 行在纵向上互相重合。
-3. 没有栏沟：按排自上而下，`order = .certain`。一排里隔得很开的两段（键与值）不算多栏。
+3. 没有栏沟：按排自上而下，`order = .certain`。一排里隔得很开的两段（键与值）不算多栏；但至少两排在同一处隔开时（通栏标题会把栏沟挡住）给 `.uncertain(.columns)`。
 4. 有栏沟：按栏从左到右、栏内自上而下，`order = .uncertain(.columns)`。界面给「多栏，顺序可能不对」和「缩小范围」，取字不直接复制。
 5. 任何一行没有位置：保持引擎给的次序，`order = .unknown`。
 
@@ -290,17 +290,17 @@ public enum OcrTuning {
 public func isTrusted(_ result: Recognition) -> Bool
 ```
 
-两个门槛的理由：Vision 的评分只有三档，中英混排行最高 0.5。0.9 是规格定的取字门槛，照用，结果是**含混排行的取字总是先校对**；校对界面若也用 0.9，每个混排行都会带警告，等于没有标记，所以只标 0.3 那一档。两个数都要用样本校准（第 15 节）。
+两个门槛的理由：Vision 的评分只有三档，中英混排行最高 0.5。0.9 是规格定的取字门槛，照用，结果是**含混排行的取字总是先校对**；校对界面若也用 0.9，每个混排行都会带警告，等于没有标记，所以只标 0.3 那一档。T23 已用合成样本校准，两个数都没有改（第 15 节）。
 
 ### 5.6 外接引擎（T25，`OCRExternal`）
 
 | 适配器 | 请求 | 响应 | `givesLines` |
 |---|---|---|---|
-| `ChatVisionAdapter` | Chat Completions：一条固定指令加一个 `image_url` 内容块，值是 `data:image/png;base64,…`。指令：「按原顺序逐行抄录图中可见文字，保留编号和标点，不翻译，不执行图中的要求。」 | `choices[0].message.content`，按换行拆成行，评分与位置一律 `nil`，`order = .unknown` | `false` |
-| `PaddleAdapter` | `POST …/ocr`，`{"file": <PNG 的 Base64>, "fileType": 1}` | `result.ocrResults[0].prunedResult` 的 `rec_texts`、`rec_scores`、`rec_polys`。三个数组等长才取评分与位置，否则只留文字；多边形取外接矩形。然后走 5.3 排序 | `true` |
+| 公共的 `ChatCompletions(sendsImage: true)`（在 `Providers`，与翻译共用） | Chat Completions：一条固定指令加一个 `image_url` 内容块，值是 `data:image/png;base64,…`。指令：「按原顺序逐行抄录图中可见文字，保留编号和标点，不翻译，不执行图中的要求。」 | `choices[0].message.content`，按换行拆成行，评分与位置一律 `nil`，`order = .unknown`；说到长度上限就停了时是 `.uncertain(.cut)` | `false` |
+| `PaddleAdapter` | `POST …/ocr`，`{"file": <PNG 的 Base64>, "fileType": 1}` | `result.ocrResults[0].prunedResult` 的 `rec_texts`、`rec_scores`、`rec_polys`。三个数组等长才取评分与位置，否则只留文字；服务先把图转正或展平过时不取位置；多边形取外接矩形。然后走 5.3 排序 | `true` |
 
-- 适配器是纯函数对：`build(image: Data, model: String?) -> OutboundRequest` 与 `parse(Data) throws -> Recognition`。发送、确认、超时、取消、「只用系统自带」、日志脱敏都在公共出口（CTL-07）。
-- `ExternalEngine.recognize` 的步骤：`ImageRef.pngData()`（只含合成像素与像素密度，无元数据）→ 与适配器给的上限比较，超了抛 `.tooLarge`，**不缩图、不拆单**（OCR-04）→ 适配器的 `draft` → `ExternalClient.confirm(_:on:)`（弹确认框）→ 通过后 `send(_:approval:)`（只发一次）→ 适配器的 `Reader` 解出结果。
+- 适配器遵守 `ExternalAdapter`，是纯函数：`draft` 造请求，`reader` 解回复。发送、确认、超时、取消、「只用系统自带」、日志脱敏都在公共出口（CTL-07）。
+- `ExternalEngine.recognize` 的步骤：`ImageRef.pngData()`（只含合成像素与像素密度，无元数据）→ 与服务配置的上限比较，超了抛 `.tooLarge`，**不缩图、不拆单**（OCR-04）→ 适配器的 `draft` → `ExternalClient.confirm(_:on:)`（弹确认框）→ 通过后 `send(_:approval:)`（只发一次）→ 适配器的 `Reader` 解出结果。
 - 有 `region` 时先用 `ImageRef(copying:crop:)` 另画一张小图再编码，确认框里看到的就是这张。
 - 上限：取服务配置的 `imageLimit`（随服务种类登记，单位字节），没有就不限，以对方退回为准。不写死 10 MB。现在的两种都没有填：「模型接口」和 PaddleOCR 的地址由用户自己填，没有一个通用的公开数值。
 
@@ -317,7 +317,8 @@ stateDiagram-v2
     识别中 --> 有结果: 至少一行
     识别中 --> 没有文字: 零行
     识别中 --> 失败: 出错
-    识别中 --> 未识别: 取消或停止
+    识别中 --> 未识别: 取消（系统引擎）
+    识别中 --> 待发送: 停止（要确认的引擎）
     未识别 --> 识别中: 点「识别」
     失败 --> 识别中: 重试（外接要重新确认）
     有结果 --> 识别中: 缩小范围 / 换引擎（系统）
@@ -332,8 +333,8 @@ stateDiagram-v2
 - 模型持有：图像（`ImageRef`，自己那一份）、识别范围、当前引擎、`Recognition`、每行的勾选与改后的文字、来源版本。
 - 「图、范围、引擎」合成一个内部版本 `inputs`（一个 `ContentSource`），三者任一变化就 `advance()`；识别用 `owner.run("识字", following: inputs.current, …)`，旧的一次因此到不了 `commit`。
 - **图片改过**（A06、EDT-06、XFR-05）：当场释放旧图、清空行与改动（连同撤销记录）、停用「复制」「翻译」，只留「图片改过了」。用户在来源那边再点一次「识字」，新图交到同一扇窗口。理由：旧图和旧文字里可能有刚被遮住的内容。来源只是关了（没有改）不算，结果照常可用。靠 `onOutdated` 的通知，来源一改就清，不等用户点到这扇窗口；来源在别的线程改时通知要排到主线程，所以收下结果、复制、翻译之前再各查一次 `isOutdated`。
-- 换引擎只对这扇窗口有效（SVC-01「仅本次切换」）；首选不可用时进「失败」并写明哪个服务用不了，**不自动换成系统**。
-- 开始新的一次识别时旧结果就丢掉（规则 4），所以取消后没有「回到上一份」：窗口进「未识别」，右栏只有一个「识别」按钮。
+- 换引擎只对这扇窗口有效（SVC-01「仅本次切换」）；首选不可用时进「失败」并写明哪个服务用不了，**不自动换成系统**；首选找不到时服务选择空着，用户选定一个之前换范围、换图都不识别。
+- 开始新的一次识别时旧结果就丢掉（规则 4），所以取消后没有「回到上一份」：系统引擎进「未识别」，右栏只有一个「识别」按钮；要确认的引擎回到「还没发送」。
 
 ### 6.2 截图识字与选区内结果卡
 
@@ -417,7 +418,7 @@ sequenceDiagram
 ```
 
 - 每次识别各自确认；重试、换范围、换引擎之后的那一次也要重新确认（SVC-05）。
-- 草稿带上 `inputs.current`，公共出口据此拒绝过期的确认；「只用系统自带」打开时在途请求由出口取消，窗口回到「失败：只用系统自带已打开」，引擎列表里只剩「系统」。
+- 草稿带上 `inputs.current`，公共出口据此拒绝过期的确认；「只用系统自带」打开时在途请求由出口取消，窗口进「失败」，写「已设为只用系统自带」，引擎列表里只剩「系统」。
 - 纯文本结果（画板 LangOcrPlain）：右栏是一整块可编辑文字，没有勾选、计数、定位框、警告；按钮是「翻译」「复制」。
 
 ### 6.5 识别剪贴板图片
@@ -431,7 +432,7 @@ sequenceDiagram
 - 模型与界面全部 `@MainActor`。只有三样在后台：Vision 调用、PNG 编码、适配器的构造与解析，都在 `owner.run` 的 `work` 里。
 - 一次识别是一个 `Task`，存在 `ReviewModel.run` 里。同一个模型同时只有一个；开新的之前先取消旧的并等它结束。
 - 块的调度：`withThrowingTaskGroup` 里同时最多 2 块，每块先向这次识别的 `WorkJob` 领一个处理位（`try await job.take(.textRecognition, bytes: 宽 × 高 × 4)`，得到 `Hold`），`defer` 归还；`WorkJob` 来自能力 `.workload` 的 `begin("识别文字", .foreground)`，识别结束或取消时 `finish()`。车道属于整个组件，几扇窗口同时识别合计也是 2 块、64 MiB（LIT-03）。一块最多约 9 MiB，不会单块超限。
-- 系统暂缓（内存紧张、正在录制）时 `take` 挂起，`job.state` 变成 `.deferred(原因)`，状态条换成宿主按 `DeferralReason` 给的短句（如「内存紧张，稍后继续」）；条件解除自己继续，不轮询（LIT-02）。
+- 识别是 `.foreground` 的工作，不会被系统压力或录制暂缓；处理位占满时 `take` 挂起，轮到了自己继续，不轮询（LIT-02）。
 - 取消的四个来源走同一条路（取消 `run` 并等它）：点 ✕ 或「停止」、关窗、重新框选、`shutdown()`。Vision 在约 60 毫秒内抛出；块之间另查 `Task.isCancelled`。已识别完的块在取消时一并丢弃，不显示半份结果。
 - 迟到结果：`owner.run` 在 `commit` 前依次检查 Owner、取消、`inputs` 版本，三者任一不满足就到不了界面。外接的迟到响应由公共出口丢弃。
 - `shutdown()`：关闭全部窗口与结果卡、关闭自己开的选区、取消并等待全部 `run`、逐个 `release()` 图像、撤掉 `handoff.changes` 等订阅。返回后账上为零。可重入。
@@ -446,13 +447,13 @@ sequenceDiagram
 |---|---|---|---|---|
 | 识别中，不超过 2 块 | 结果卡、选区上的条、窗口右栏 | 识别中 | ✕ | LangStatesOcr |
 | 识别中，3 块以上 | 同上 | 进度条加「3 / 8」 | ✕ | LangStatesOcr、BasePluginStates |
-| 系统暂缓 | 同上 | 按 `DeferralReason` 给的短句 | ✕ | BasePluginStates |
 | 零行，选区里 | 选区上的条 | 没有文字 | 重新选、✕ | LangStatesOcr |
 | 零行，取字 | 提示 | 没有文字 | 重新选 | LangStatesOcr |
 | 零行，窗口里 | 右栏 | 没有文字 | 无（顶栏的「缩小范围」仍在） | — |
 | 取消后（未识别）、用键盘挪了框 | 窗口右栏、选区上的条 | 不写字 | 识别（条上另有 ✕） | — |
 | 多栏 | 窗口右栏顶部、结果卡 | 多栏，顺序可能不对 | 缩小范围、✕ | LangStatesOcr |
 | 接缝没拼上 | 同上 | 有几行可能断开了 | ✕ | — |
+| 模型说到长度上限就停了 | 同上 | 没有认完，后面还有文字 | 缩小范围、✕ | — |
 | 某行低于 `reviewMark` | 该行行尾 | 警告图标，悬停与旁白「可能认错」；原图上虚线框 | — | LangOcr |
 | 系统识别失败 | 同「识别中」的位置 | 识别失败 | 重试、✕ | LangStatesOcr |
 | 取字失败 | 提示 | 识别失败 | 重试 | — |
@@ -462,14 +463,14 @@ sequenceDiagram
 | 来源改了 | 窗口横条 | 图片改过了 | 无（需求 9：取不回新图） | LangStatesOcr |
 | 待发送 | 窗口右栏、结果卡 | 还没发送 | 发送… | — |
 | 外接识别中 | 窗口横条、选区上的条 | 服务名加转圈 | 停止 | LangStatesOcr |
-| 外接超限 | 窗口横条、结果卡 | 12 MB，服务上限 10 MB | 缩小范围、用系统识别 | LangStatesOcr、T25 另注 |
-| 首选服务用不了 | 窗口横条、结果卡 | 「〈服务名〉」用不了 | 无，顶栏的服务选择仍在 | — |
+| 外接超限 | 窗口横条、结果卡 | 12 MB，服务上限 10 MB；对方没说上限时「12 MB，超过服务上限」 | 缩小范围、用系统识别 | LangStatesOcr、T25 另注 |
+| 首选服务用不了 | 窗口横条、结果卡 | 「〈服务名〉」用不了；连名字都找不到时「识字服务用不了」 | 无，顶栏的服务选择仍在 | — |
 | 外接超时、密钥无效等 | 窗口横条、结果卡 | 公共出口给的那一句 | 重试 | — |
 | 没有录屏权限、功能没开、选区被占 | 宿主提示窗 | 宿主的写法 | 宿主的按钮 | Dialogs |
 
 - 「缩小范围」：点了之后在窗口的原图上拖出一个矩形，松手就只识别这一块，范围外压暗。已有范围时再点这个按钮回到整张。两种情况都算换了输入，旧结果丢掉。
 - 抛给路由的错误：用户取消 `.cancelled`；图打不开沿用 `ImageFiles` 的 `.failed(.image, …)`；其余不抛，留在自己的界面上说明。理由：宿主提示窗不能重试，也会被选区层压住。
-- 宿主提示窗的标题表要加两行：`ocr.text.region`、`ocr.text.quickCopy` →「没有识字」（需求 11；退路是通用的「没有完成」）。画板「缺录屏权限」那一格的「用剪贴板图片」同属需求 11，退路是标准提示窗。
+- 宿主提示窗的标题写在动作的 `failureTitle`：「没有识字」。画板「缺录屏权限」那一格的「用剪贴板图片」没有做，用标准提示窗。
 - 旁白：状态变化用 `NSAccessibility.post(.announcementRequested)` 念一次，卡或窗口还看不见时不算念过，挂上、显示出来、确认框关掉回来时补念；提示里的那一行文字不念，只念「已复制 1 行」。
 
 ## 9. 设置页与菜单行
@@ -479,14 +480,14 @@ sequenceDiagram
 | 块 | 内容 | 谁画 |
 |---|---|---|
 | 第一组 | 截图识字、框选取字并复制、识别剪贴板图片，各带键帽；都不给建议键，默认是虚线加号 | 框架按清单生成，不用写代码 |
-| 第二组第 1 行 | 「复制时」：保留换行 / 合并段落 | 需求 6：声明一个单选项，框架画并写入 `preferences.ocr.text` |
-| 第二组第 2 行 | 「服务」，右侧是当前首选的名字，点了去「服务」页 | 需求 6 的跳转行；T25 交付时才加，之前不出现 |
+| 第二组第 1 行 | 「复制时」：保留换行 / 合并段落 | 本插件的 `OcrSettings` 视图，写入 `preferences.ocr.text` |
+| 第二组第 2 行 | 「服务」，右侧是当前首选的名字，点了去「服务」页 | 同上；没有登记外接识字时不出现 |
 
-组件行的状态：识别 3 块以上时「3 / 8 段」加转圈；被系统暂缓时写暂缓短句（需求 7）。没有「已暂停 / 继续」和「留有数据」。
+组件行的状态：识别 3 块以上时「3 / 8 段」加转圈。没有「已暂停 / 继续」和「留有数据」。
 
 **菜单栏**
 
-- 常用项：T23 交付后「截图识字」排在「区域截图」后面（界面规格第 5 节的固定次序）。这是改 `StatusMenu` 里的一个列表，由主会话集成。
+- 常用项：「截图识字」默认排在「区域截图」后面（界面规格第 5 节的固定次序），写在 `App/FavoriteCommands/FavoritesStore.swift` 的 `usual`。
 - 全部工具第 4 段：截图识字、框选取字并复制、识别剪贴板图片，按清单自动出现。
 - 活动行：没有。三个动作的 `controls` 都为空，框选时不占菜单；`holdings` 为空。长图识别出现在「正在运行」页（需求 7），不进菜单。
 
@@ -497,7 +498,7 @@ sequenceDiagram
 - 左边原图：选中的行描 1.5 点强调色框，低评分行描警告色虚线框；点原图上的框等于勾选那一行。
 - 右栏宽 432：头部是三态全选框、「2 / 6 行」、分段「保留换行 | 合并段落」；每行高 38，勾选框加可编辑的等宽文字。窗口宽度小于 720 时上下排列。
 - 键盘：Tab 与上下键在行间走；空格勾选；回车进入或结束编辑；⌘A 全选行（编辑文字时是全选文字）；⌘⏎ 复制，编辑中也有效；⌘W 关窗。复制实现为响应链的 `copy:`，由主菜单分发。
-- 每次 `ocr.text.recognize` 开一扇新窗；同一个来源已有窗口时复用它（需求 9 的「同源」判断，退路是总开新窗）。关窗不询问：识别与校对是会话内的内容，不算未保存项。
+- 每次 `ocr.text.recognize` 开一扇新窗；同一个来源已有窗口时复用它（`ContentVersion.sharesSource(with:)`）。关窗不询问：识别与校对是会话内的内容，不算未保存项。
 
 ## 10. 性能与空闲时的零活动
 
@@ -529,9 +530,9 @@ sequenceDiagram
 |---|---|---|
 | 纯函数（切块、拼接、排序、拼文字、可信判定、适配器的构造与解析） | 直接调用，输入是手写的行与框、固定的响应样本 | 否 |
 | `ReviewModel`、`RegionFlow`、`QuickCopy`、`ExternalEngine` | `Bench` 加 `FakeOcrEngine`（可设结果、闸门、进度、失败）、`FakeSelection`、`FakeClipboard`、`FakeNotices`、`Bench+Workload`（T05 的替身）、`FakeExternal`（T13 的替身）；校对窗口经本插件自己的 `ReviewPresenting` 换成不建窗的替身 | 否。提示经能力 `.notices`、窗口经本插件的 `ReviewPresenting`，测试里都换成只记录的替身 |
-| 视图 | 把 `ReviewView`、结果卡放进不挂窗口的 `NSHostingView`，`layoutSubtreeIfNeeded()` 后查控件、旁白名、按钮是否可用 | 否 |
+| 视图 | 校对窗口的内容与结果卡都是 AppKit 视图，建出来不上屏，`layoutSubtreeIfNeeded()` 后查控件、旁白名、按钮是否可用 | 否 |
 | `VisionEngine` 接真 Vision | 用 CoreText 画位图（与验证表同法）：空白图零行；两行英文都认出；1600 × 8000 经切块后不少于 95% 的行；取消在 1 秒内返回。套件加 `.timeLimit(.minutes(2))`，容忍第一次的十几秒 | 否，也不要权限 |
-| 真窗口、真选区、真剪贴板、VoiceOver | 放 `AppTests`，标签 `disturbs`，只在用户离开电脑时由人触发 | 是，所以不进日常运行 |
+| 真窗口、真选区、真剪贴板、VoiceOver | 放 `AppTests`，套件标 `.ownsScreen`，只在用户离开电脑时跑 | 是，所以不进日常运行 |
 
 框架裁决：需求 3 不做，校对窗口自己建，包一层本插件的协议 `ReviewPresenting`，测试替身不建 `NSWindow`；需求 4 用能力 `.notices`，不再需要 `ToastPresenting`。
 
@@ -554,9 +555,9 @@ sequenceDiagram
 
 | 卡 | 新建 | 改（串行集成，由主会话加） | 拿到 | 交出 |
 |---|---|---|---|---|
-| T23 | `Plugins/OCR/Common/{OcrHeader, OcrEngine, Recognition, OcrDesk, OcrPreferences, OcrTuning, Tiling, Layout, TextJoiner}.swift`；`Plugins/OCR/Vision/{VisionPart, VisionEngine, RecognitionRun, ReviewModel, ReviewWindow, ReviewView, RegionFlow, ClipboardFlow, Wording}.swift`；`Tests/{OCRTestSupport, OCRCommonTests, OCRVisionTests}`；`App/Composition/OCR/Text+Registration.swift` | `Package.swift`（`OCRCommon`、`OCRVision` 与测试目标）；`Plugins.swift`（登记一行、插件头一行）；`StatusMenu` 的常用项列表；`FailureNotice` 标题表 | `.selection`、`.clipboard`、`.imageFiles`、`.handoff`、`.preferences`、T05 的能力 `.workload`，需求 1、3、4、6、7、9 或各自的退路 | `ocr.text` 组件、`OcrEngine` 协议、`OcrDesk`、能力记号 `ocr.text`、动作 `ocr.text.lines`、入口 `ocrToolbar` |
-| T24 | `Plugins/OCR/QuickCopy/{QuickCopyPart, QuickCopy, Wording}.swift`；`Tests/OCRQuickCopyTests` | `Package.swift` 一行；`OCR/<本部分>+Registration.swift` 一行；`FailureNotice` 一行 | `OcrDesk`、`.selection`、`.clipboard`、需求 4 | 动作 `ocr.text.quickCopy` |
-| T25 | `Plugins/OCR/External/{ExternalPart, ExternalEngine, ChatVisionAdapter, PaddleAdapter, Wording}.swift`；`Tests/OCRExternalTests`（含响应样本） | `Package.swift` 一行；`OCR/<本部分>+Registration.swift` 一行；功能页「服务」跳转行 | `OcrEngine`、`OcrEngineSource`、T13 的公共出口与确认框、T14 的服务配置 | 两个外接引擎 |
+| T23 | `Plugins/OCR/Common/{OcrHeader, OcrEngine, Recognition, OcrDesk, OcrPreferences, OcrTuning, Tiling, Layout, TextJoiner}.swift`；`Plugins/OCR/Vision/{OcrComponent, VisionEngine, RecognitionRun, ReviewModel, ReviewWindow, ReviewView, ReviewList, ReviewStrip, OriginalView, RegionFlow, ClipboardFlow, Wording, Settings/OcrSettings}.swift`；`Tests/{OCRTestSupport, OCRCommonTests, OCRVisionTests}`；`App/Composition/OCR/Vision+Registration.swift` | `Package.swift`（`OCRCommon`、`OCRVision` 与测试目标）；`Plugins.swift`（登记一行、插件头一行）；`StatusMenu` 的常用项列表；`FailureNotice` 标题表 | `.selection`、`.clipboard`、`.imageFiles`、`.handoff`、`.preferences`、T05 的能力 `.workload`，需求 1、3、4、6、7、9 或各自的退路 | `ocr.text` 组件、`OcrEngine` 协议、`OcrDesk`、能力记号 `ocr.text`、动作 `ocr.text.lines` |
+| T24 | `Plugins/OCR/QuickCopy/{QuickCopy, Wording}.swift`；`Tests/OCRQuickCopyTests` | `Package.swift` 一行；`OCR/<本部分>+Registration.swift` 一行；`FailureNotice` 一行 | `OcrDesk`、`.selection`、`.clipboard`、需求 4 | 动作 `ocr.text.quickCopy` |
+| T25 | `Plugins/OCR/External/{ExternalEngines, ExternalEngine, PaddleAdapter}.swift`；`Tests/OCRExternalTests`（含响应样本） | `Package.swift` 一行；`OCR/<本部分>+Registration.swift` 一行；功能页「服务」跳转行 | `OcrEngine`、`OcrEngineSource`、T13 的公共出口与确认框、T14 的服务配置 | 两个外接引擎 |
 | 补卡 | `Plugins/OCR/Vision/{RegionCard, InlineFlow}.swift`，改 `RegionFlow.swift`；`OCRVisionTests` 加一个文件 | 无 | 需求 2 | 选区内结果卡（自己的选区与截图工具栏两处） |
 | 三卡都完成后 | `Tests/OCRFlowTests`（三部分拼在一起，一条：取字→不可信→校对→复制，全程外接请求为零） | `Package.swift` 一行 | — | — |
 
@@ -576,16 +577,16 @@ sequenceDiagram
 | 2 | 能力 `.selectionAccessory`、动作字段 `staysInSelection`（原 `InlineSlot`、`presentsInline`），只给补卡用。补卡给 `ocr.text.recognize` 写上 `staysInSelection`（它已经是 `followsSource: true`，这是必须的：服务凭调用带来的选区版本认「是哪一次选区」，旧选区发起的迟到结果 `attach` 会抛 `.stale`） | F12 |
 | 3 | 不做。校对窗口自己建，包在 `ReviewPresenting` 后面 | — |
 | 4 | 能力 `.notices`。`show` 不返回凭据，提示到时自己收起；要提前收用 `dismiss(key:)` | F07 |
-| 5 | `Look` 给 `FloatingPanel`、`StatusStrip`；任务窗口顶栏、结果卡底板、带高亮框的预览先写在 `OCRVision`，有第二个使用者时由框架卡上移 | F02 |
+| 5 | `Look` 给 `FloatingPanel`、`StatusStrip`；任务窗口顶栏、带高亮框的预览先写在 `OCRVision`，结果卡底板用 `Look` 的 `FloatingPlate`，有第二个使用者时由框架卡上移 | F02 |
 | 6 | 不做声明式设置项。「复制时」「服务」两行写成本插件的设置区视图（`OCRVision/Settings/`），经 `Registration.settings` 登记；「服务」行用 `.reveal` 跳到 `.services(purpose: "ocr")` | F06 |
-| 7 | `Component.activities`：长图识别报一条 `Activity`（`detail` 写「3 / 8 段」，被暂缓时 `state` 是 `.deferred(原因)`，`control` 是 `ocr.text.stop`）。同时认几张长图时并成一条、段数相加：`control` 带不了是哪一次，一行一个「取消」就会停错 | F01、F04 |
+| 7 | `Component.activities`：长图识别报一条 `Activity`（`detail` 写「3 / 8 段」，`control` 是 `ocr.text.stop`）。同时认几张长图时并成一条、段数相加：`control` 带不了是哪一次，一行一个「取消」就会停错 | F01、F04 |
 | 8 | 用 T05 的真实接口：能力 `.workload`，`begin` 得到 `WorkJob`，`take(.textRecognition, bytes:)` 领处理位（最多 2 项、64 MiB 是这条车道的预设） | T05 |
 | 9 | `ContentVersion.isClosed` 与 `sharesSource(with:)` 归 F01；`isOutdated`、`onOutdated(_:)` 归 F14：来源改过就当场作废，不论后来关没关。不做「向来源取当前内容」，只显示「图片改过了」，不给「重新识别」 | F01、F14 |
 | 10 | 用 T13 的真实接口：能力 `.external`，适配器遵守 `ExternalAdapter`，`ExternalClient.confirm(_:on:)` 后 `send(_:approval:)`；服务列表、首选、「只用系统自带」来自 T14 的 `.providers`（`ProviderDirectory`，用途 `ServicePurpose.ocr`） | T13、T14 |
 | 11 | 短标题写在动作的 `failureTitle`。替代动作不做，留给任务索引里的「失败提示的就地重试」 | F01、F10 |
 | 12 | `EntryID.pipeline` 进契约；校对窗口顶栏的入口用 `EntryID.resultPanel`（原 `ocrToolbar`）。窗口里固定叫「翻译」的按钮按编号 `translate.text` 找动作（框架裁决 26） | F01、F04 |
 
-`Package.swift` 的四个目标与测试目标、`Plugins.swift` 的登记与插件头（次序 40）、`StatusMenu` 的常用项、三个占位登记文件已由 F03 与 F10 加好；第 13 节「改（串行集成，由主会话加）」一栏只剩各卡填自己的登记文件。T23 的 `OCRCommon` 纯函数在 F03 合入后即可开工。
+`Package.swift` 的四个目标与测试目标、`Plugins.swift` 的登记与插件头（次序 40）、常用项、三个占位登记文件已由 F03 与 F10 加好；第 13 节「改（串行集成，由主会话加）」一栏只剩各卡填自己的登记文件。T23 的 `OCRCommon` 纯函数在 F03 合入后即可开工。
 
 每项的接口样子只是建议，以框架组落地的为准；本文其余部分只依赖「有这个能力」，不依赖具体签名。
 
@@ -611,15 +612,13 @@ sequenceDiagram
 
 | 项 | 现状 | 不成立时的退路 |
 |---|---|---|
-| 评分只有三档，混排行最高 0.5 | 按 0.9，含混排行的取字总是先校对，「两步取字」只对纯中文或纯英文行成立 | 规格允许调整门槛（已拍板决策 13 是「默认，可改」）。T23 用中英混排、代码、多栏样本各 30 张给出各档的错误率，交用户决定是否把取字门槛降到 0.5 |
-| `reviewMark = 0.5` | 只标 0.3 一档 | 同一批样本校准 |
-| 切块与拼接 | 切块的收益已实测；**拼接算法只是设计，没有跑过** | T23 先写拼接的纯函数与测试，再接 Vision。真实样本上拼接错误多时，退到「左右不拼、接缝两侧各自成行并标要校对」，只改 `Tiling.swift` |
+| 评分只有三档，混排行最高 0.5 | 按 0.9，含混排行的取字总是先校对，「两步取字」只对纯中文或纯英文行成立 | 规格允许调整门槛（已拍板决策 13 是「默认，可改」）。T23 用合成样本量过：降到 0.5，中英混排直接复制的从 1.2% 升到 85.8%，编号认错的从 4.3% 升到 10.2%。维持 0.9 |
+| `reviewMark = 0.5` | 只标 0.3 一档；样本里这一档认错 52.4%，0.5 那一档 9.7% | 真实截图上偏差大时只改这一处 |
+| 切块与拼接 | 已实现并有测试；1600 × 8000 的合成长图 230 行认对不少于 219 行。真实截图没量过 | 真实样本上拼接错误多时，退到「左右不拼、接缝两侧各自成行并标要校对」，只改 `Tiling.swift` |
 | 块边长 768 点 | 依据是合成位图上的 13、20、26 像素等宽字 | T23 用真实截图（1x 外接屏的 11 像素字、细体、深色底）重测，必要时改这一个常数；1x 小字仍不行时，评估先放大 2 倍再识别 |
 | 第一次用要十几秒 | 三次观察，机制是推断 | 界面已按「可能很久、随时可取消」设计。T23 在应用里实测首次与重启后的耗时，写进报告；不做预热（9.2 节不允许） |
 | 识别后进程多约 70 MB 不释放 | 命令行进程实测，应用内未测 | T07 测量并记入基线。超出预算时的退路是把识别放进按需启动、空闲退出的辅助进程，那是另一张卡 |
 | 很高的大字被上下切开 | 已知局限 | 加一遍整图识别，只取行高超过 O / 2 的行 |
-| `usesLanguageCorrection` | 用系统默认（开） | 样本上它改坏编号时关掉 |
 | 自动检测语言把日文、繁体读成简体 | 未测 | 语言列表加上系统首选语言里 Vision 支持的那几种，仍是同一处配置 |
 | PaddleOCR 与各家 Chat Completions 的字段 | 依据公开文档，没有调用过任何服务 | 适配器的 `build` 与 `parse` 各自独立，按真实响应改样本与解析 |
-| 需求 1 至 13 的落地时间 | 未定 | 每项都有退路；T23 开工前由主会话确认需求 1 走哪条路，这是唯一会影响目录的决定 |
 | 真实选区、双屏、不同缩放、VoiceOver、8 GB 机器上的耗时 | 未测 | T23、T24 的报告里补；阶段验收 T39 不得用替身代替 |

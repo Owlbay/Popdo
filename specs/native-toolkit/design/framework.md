@@ -18,8 +18,8 @@
 | 菜单常用项里写了还没交付的动作 | 读 `StatusMenu.swift`、界面规格第 5 节 | 不可用的不列；固定次序是搜索、区域截图、截图识字、文字翻译 |
 | T05、T11、T13 的真实接口 | 只读三个工作树 `base-workload`、`base-microphone`、`base-external` 的源码与 `git diff` | 见第 4 节。三者各改了 `Package.swift` 与 `Plugins.swift` 一两行 |
 | 契约增补能不能编译、会不会碰到现有代码 | 把 `Packages/Toolkit`、`App`、`AppTests` 复制到草稿目录，加上 T05 的 `Workload.swift`，按附录 A、B 改；`swift build --build-tests`（只编译不运行）、对 App 与 AppTests 的源码 `swiftc -typecheck -swift-version 6`，再写一个外部模块按公开接口把每个新类型用一遍 | 四项都通过。现有源码只有三处要跟着动：`SelectionSession.version` 是协议的新要求，`ActiveSelection` 与 `FakeSelection` 各补一个属性（F12）；`App/Shell/KeyComboText.swift` 搬进契约后删除（F01）；`Catalog.Conflict.Reason` 不能加值（`FeaturesPage.swift` 有一处穷举 `switch`），所以保留入口的冲突复用 `.reservedID`。`BindingState` 加 `.paused` 不打断任何现有代码。**测试一条没跑** |
-| `INFOPLIST_FILE` 与 `GENERATE_INFOPLIST_FILE = YES` 同时设置时合并 | 没构建 | **待实测**，F03 第一步做；不合并时的退路见第 6 节 |
-| 辅助功能授权变化有没有通知 | 没测 | **待实测**（分布式通知 `com.apple.accessibility.api`）；收不到时只在请求结束与本应用回到前台时重查 |
+| `INFOPLIST_FILE` 与 `GENERATE_INFOPLIST_FILE = YES` 同时设置时合并 | F03 构建一次，看产物的属性表 | 能合并，嵌套字典与自动生成的键都在 |
+| 辅助功能授权变化有没有通知 | 分布式通知 `com.apple.accessibility.api` 已接上监听（F08），真机收不收得到没测 | **待实测**；收不到时只在请求结束与本应用回到前台时重查 |
 
 ## 1. 全貌
 
@@ -349,7 +349,7 @@ public enum RevealTarget: Sendable, Equatable {
 三处取舍：
 
 - 提示不返回凭据。原来写的 `@discardableResult … -> Subscription` 自相矛盾：`Subscription` 释放即取消，丢掉返回值的那一刻提示就收起了。寿命改由四件事决定：停留时间、`stays`、同 `key` 顶替、组件停用；要提前收用 `dismiss(key:)`。
-- 砍掉 `Place.screenTop` 与 `FilePick.startAt`：八份设计里没有使用者。`near` 的矩形与 E12 `FloatingPanel.place(below:)` 都用 CG 全局坐标，因为调用方手里的窗口矩形都来自 `CGWindowList` 或辅助功能。
+- 砍掉 `Place.screenTop` 与 `FilePick.startAt`：八份设计里没有使用者。`near` 的矩形用 CG 全局坐标，因为调用方手里的窗口矩形都来自 `CGWindowList` 或辅助功能；E12 `FloatingPanel.place(below:)` 用 AppKit 的全局坐标（左下角为原点）。
 - `request` 的取消语义：系统的授权弹窗收不掉，所以实现不等它——Task 取消或 Owner 作废时立即抛 `.cancelled`，否则组件停用会被一个没人理的系统窗拖成「释放失败」。`request` 返回假说明用户刚在说明窗或系统窗里答过，调用方随后结束时抛 `.failed(.told, …)` 或 `.cancelled`，**不要抛 `.needsPermission`**，否则宿主会再弹一次说明窗。
 
 钥匙：`.prompts`（`host.prompts`）、`.notices`（`host.notices`）、`.files`（`host.files`）、`.reveal`（`host.reveal`）、`.shortcuts`（`host.shortcuts`）、`.permissions`（`host.permissions`）。都按 Owner 各发一份，有副作用的方法先 `owner.checkActive()`。`.shortcuts`、`.permissions`、`.dataFolder` 三个的实现除了 Owner 还要一个组件编号（放行谁的清单、暂停谁的键、给谁的目录），由 `(component, owner)` 两个参数构造：给组件发时两者一致，给设置区发时组件是被设置的那个、Owner 是宿主租约（E7）。
@@ -429,9 +429,10 @@ notices.show(Notice(title: "没有文字", place: place, button: "重新选", ke
 
 // App/Composition/Registration.swift（应用层）
 struct SettingsSection {
-    enum Slot { case below, trailing, page(order: Int) }   // 所属组件行下方的几行｜行尾｜组件卡之后的一块
+    enum Slot { case below, afterActions, trailing, page(order: Int) }   // 所属组件行下方、动作之前的几行｜动作之后的几行｜行尾｜组件卡之后的一块
     var component: ComponentID                              // 给它哪个组件的 SettingsContext；公共部分也可以
     var slot: Slot
+    var actions: [ActionID] = []                            // 自己摆键帽的动作，功能页不再另列一行
     var view: @MainActor (SettingsContext) -> AnyView
 }
 // Registration 新增字段（都带默认值，现有四个登记不用改）：
@@ -450,7 +451,7 @@ struct SettingsSection {
 - `changes` 只转发命令中心的变化与新参数。绑定变化看 `shortcuts.changes`，授权变化看 `permissions.changes`；偏好是设置区自己写的，自己知道。
 - 视图写在插件自己的目标里（`Settings/` 子目录），用 `Look` 的 `CardGroup`、`SettingsRow`、`WarningBar` 搭；登记文件只写一行把它接上。只有一种写法，不另做「声明式设置项」：一个开关或单选本来就是几行 SwiftUI。
 - 组件关着时设置区照常显示（「留有 128 条」「目录」一组），所以它不能依赖实例。要活实例上的东西用 `liveInstance()` 转成本插件 `Common` 里的协议；要共享能力（麦克风设备、服务目录）用 `service(_:)`。
-- 设置区里要放某个动作的键帽，用 `Look.ShortcutCap(action:)`；要让用户选「按住 / 按一下」，用 `Look.TriggerPicker(action:)`。两者经同一个环境值向宿主取与快捷键页同一份控件与模型，绑定、冲突文字都是宿主的。
+- 设置区里要放某个动作的键帽，用 `Look.ShortcutCap(action:)`；要让用户选「按住 / 按一下」，用 `Look.TriggerPicker(action:)`。两者经环境值向宿主取与快捷键页同一份控件与模型，绑定、冲突文字都是宿主的。
 - 服务不单独登记设置。服务自己的设置（如 `LiveCapture` 的倒计时）由用它的插件放进自己的设置区：视图经 `context.service(.liveCapture)` 读写服务公开的属性，值仍存在 `service.<服务名>` 的偏好里。
 - **开启只有一个入口**。功能页的组件开关与整功能开关、功能总页、首次打开窗、搜索里未开启功能的「去开启」，全部收进 `PluginCenterModel` 的一个方法：先等这些组件的维护结束（E3），再逐个调 `beforeEnable[组件]`，返回假的那个不开、其余照开，最后写开关。`RevealTarget.component` 只定位到组件行，不替用户开。组件内部仍要自己守住「没同意就不工作」，因为测试台不走这条路。
 - 宿主各卡（T06 的「正在运行」页、T14 的「服务」页、T09 的交入来源）也经 `pages`、`searchSources` 登记，写在自己的登记文件里，不改 `Composition.swift`。
@@ -485,7 +486,7 @@ public func pauseAll() -> Subscription                 // 与 isRecording 同一
 // StillCapture/FrontWindow.swift：extension ScreenTargets { static func frontWindow() -> ScreenTarget? }
 ```
 
-- 按下的那一刻取前台窗口（`CGWindowList`，最前的普通层窗口，本应用自己的不算），不要授权。菜单在 `menuWillOpen`、搜索面板在打开前各取一次，对 `usesTarget` 的动作带上同一个目标；搜索输入行右侧显示目标应用（画板 WinSearch）。现有动作没有 `usesTarget`，不受影响。
+- 按下的那一刻取前台窗口（`CGWindowList`，最前的普通层窗口，本应用自己的不算），不要授权。菜单在 `menuNeedsUpdate`、搜索面板在打开前各取一次，对 `usesTarget` 的动作带上同一个目标；搜索输入行右侧显示目标应用（画板 WinSearch）。现有动作没有 `usesTarget`，不受影响。
 - `Invocation.trigger` 由快捷键中心按绑定的 `hold` 填。
 - 按组件暂停是单独的状态 `.paused`，不复用 `.suspended(nil)`。后者的意思是「录入期间暂时撤下、照常显示」，`shortcut(for:)` 对它照常返回组合；暂停的键不该出现在菜单里，所以 `shortcut(for:)` 对 `.paused` 返回 nil，快捷键页显示「已暂停」。
 - 「该不该向系统注册」只在一处判断，三个条件都不成立才注册：正在录入、`pauseAll()` 的占用数大于零、所属组件被暂停。任何一个变化都走同一个重算，不各自注册或注销——否则录入结束会把暂停组件的键注册回去。
@@ -521,7 +522,7 @@ public func pauseAll() -> Subscription                 // 与 isRecording 同一
     func detach()
 }
 extension Capability where Service == any SelectionAccessories { public static var selectionAccessory: Self { Self("service.selection.accessory") } }
-// SelectionSession 新增：var version: ContentVersion { get }；F16 加 var isDragging: Bool { get }
+// SelectionSession 新增：version；accessory、dismissAccessory()、isAside（截图组件据此点亮按钮、撤卡、判断选区看不看得见）；F16 加 isDragging
 ```
 
 卡在的时候：选区不收场、发起它的按钮点亮、回车归卡的主按钮。组件自己开的选区（截图识字、截图翻译）仍用现有的 `SelectionSession.attach`，不走这里。
@@ -540,15 +541,16 @@ extension Capability where Service == any SelectionAccessories { public static v
 ```swift
 // Shared/Look/FloatingPanel.swift
 open class FloatingPanel: NSPanel {
-    public struct Style { public var takesKeyboard = false, hidesFromCapture = true, closesOnEscape = false, closesOnResign = false }
+    public struct Style { public var takesKeyboard = false, hidesFromCapture = true, closesOnEscape = false, closesOnResign = false, radius = 14 }
     public init(content: NSView, style: Style = Style())
-    public func place(below rect: CGRect)            // 贴在目标外侧下缘，放不下贴内侧。rect 用 CG 全局坐标，与 Notice.Place.near 一致
-    public func placeAsPanel()                       // 与搜索面板同一套位置规则
+    public func place(below rect: CGRect, gap: CGFloat = 14)   // 贴在目标外侧下缘，放不下贴内侧。rect 是全局坐标，左下角为原点，与 Notice.Place.near 不同
+    public func placeAsPanel(tallest: CGFloat = 0)             // 与搜索面板同一套位置规则
+    public func place(_ rule: @escaping (CGSize) -> CGRect)    // 别的位置
 }
 // Shared/Look/StatusStrip.swift：转圈、进度条、警告或完成图标之一，一句话，一句次要文字，至多三个按钮
 //   样子：bar（工具条旁）、notice（提示），F16 加 line（单行提示）、inset（贴在窗口里）与占满宽度的进度条，见 E6「F16 补的字段」
-// Shared/Look/SettingsEnvironment.swift：ShortcutCap(action: String)、TriggerPicker(action: String)、环境值 revealAnchor
-//   两个控件经同一个环境值向宿主取实现；没有提供者时 ShortcutCap 显示空键帽，TriggerPicker 不显示
+// Shared/Look/SettingsEnvironment.swift：ShortcutCap(action: String)、环境值 revealAnchor；TriggerPicker.swift：TriggerPicker(action:hold:press:)，后两个是两段的字
+//   两个控件各经一个环境值（shortcutCap、triggerPicker）向宿主取实现；没有提供者时 ShortcutCap 显示空键帽，TriggerPicker 不显示
 // Shared/Look/Settings.swift：CardGroup 标题行右侧位、StatusMark
 // TestSupport/Offscreen.swift：把视图放进从不显示的窗口里排版，按辅助功能标识或旁白名找控件
 ```
@@ -557,7 +559,7 @@ open class FloatingPanel: NSPanel {
 
 ### E13 菜单与失败提示
 
-- `StatusMenu.common` 一次写成 `host.search`、`capture.shot.region`、`ocr.text.region`、`translate.text`；没交付的查不到，自然不列。之后的定制归 T08。
+- 首层的常用项来自 `FavoritesStore`（T08），没定制过是 `host.search`、`capture.shot.region`、`ocr.text.region`、`translate.text`；没交付的查不到，自然不列。
 - 「全部工具」里同一个组件的动作超过 8 个时收进以组件标题命名的子菜单，按 `placement.section` 分段（窗口布局的 25 个分七段）。不用 `placement.group`：它只有 `markup`、`other` 两个值，是给编辑工具栏分组用的。
 - 动作写了 `isToggle` 且等于本组件某条 `Activity.control` 时，这一行打勾；没写的不打勾。理由：「暂停索引」「取消导出」也是 `control`，但不是开关，打勾会被读成「已暂停」。`deferred` 时行尾写暂缓短句。
 - 菜单标题不随目标屏改叫法（竖屏的「上、中、下三分之一」只在布局面板与设置页里出现）。理由：只有窗口一个使用者，菜单打开时再问实例会让菜单依赖实例存在。
@@ -591,7 +593,7 @@ open class FloatingPanel: NSPanel {
 | `WorkBudget`、`.workBudget`、`lane`、`admit(bytes:)`、`tryAdmit`、`IndexPacing` 接 T05、`FakeBudget` | 协议 `Workload` 在 `Contracts/Workload.swift`，钥匙 `.workload`。`begin(_:_:writingTo:)` 得到 `WorkJob`；每批之间 `await job.turn()`（被暂缓时挂起，`job.state` 给出 `.deferred(原因)`）；要内存额度用 `job.take(_:bytes:)` 或 `offer`，返回 `Hold`；做完 `finish()`。车道用预设 `.textRecognition`、`.videoFrames`、`.gifExport`、`.longImage`。替身 `Bench+Workload`、`FakePressure` |
 | 目标名 `Microphone`；`MicrophoneGate`、`MicrophoneLease`、`acquire(title:session:) async`、`lost` 信号 | 目标 `MicrophoneAccess`，协议 `MicrophoneService`，钥匙 `.microphone`。`acquire(as title: String, for session: InvocationID) throws(ActionError) -> Hold`，**同步**，被占抛 `.busy(占用组件, 会话)`；另有 `user: MicrophoneUser?`、`reveal(_:)`、`devices`。被占时组件自己显示了「录屏正在用麦克风」就改抛 `.cancelled`（T11 已落地的约定：被占不是故障，功能页不记），没有自己的界面才原样抛出。**没有「丢失」信号**：设备被拔由采集方自己听 `AVCaptureDevice` 的断开通知后放手。麦克风用途说明与权利文件已由 T11 加好 |
 | `externalRequests`、`send(OutboundDraft)`、`confirm(草稿) → 凭证`、`FakeExternalRequests` | 目标 `ExternalRequests`，钥匙 `.external`。`ExternalClient.confirm(_: ExternalCall, on:) -> ReviewOutcome`，通过后 `send(_:approval:)`；适配器遵守 `ExternalAdapter`（纯数据）；确认框里的额外按钮（「重录」）用 `ExternalCall.alternative`，录音预览用 `ReviewAudio`；错误文案用 `ExternalError.text(service:purpose:)`。替身 `FakeExternal`、`Bench+External` |
-| `Providers`、`ProviderDirectory`、`ProviderUse`、服务编号 `String` | T14 的服务部分**还没有人设计**（host.md 只做了设置页）。定为：目标 `Services/Providers`，钥匙 `.providers`；`ProviderDirectory` 继承 T13 的 `ServiceDirectory`，用途用 `ServicePurpose`、编号用 `ServiceID`、配置用 `ServiceConfiguration`，不另造一套；其余方法照 host.md 7.1。那份公开面只够设置页用，适配器一侧还缺三样，先定下最小的：`register(_ kind: ProviderKind)`（各适配器的登记文件在 `services` 里调，`kinds` 只含登记过的）、`ProviderEntry` 补 `streams: Bool` 与 `maxImageBytes: Int?`。再多的缺口等 T14 服务部分的设计写出来（第 9 节）；**这一行的声明没有编译过** |
+| `Providers`、`ProviderDirectory`、`ProviderUse`、服务编号 `String` | 目标 `Services/Providers`，钥匙 `.providers`，设计见 [providers.md](providers.md)。`ProviderDirectory` 继承 T13 的 `ServiceDirectory`，用途用 `ServicePurpose`、编号用 `ServiceID`、配置用 `ServiceConfiguration`，不另造一套。各适配器的登记文件在 `services` 里登记自己的 `ProviderKind`，`kinds` 只含登记过的；`ProviderEntry` 有 `streams`，图片上限是 `ServiceConfiguration.imageLimit` |
 | `SystemPermissions` 的请求是同步的、麦克风分支是空壳 | T11 已改成异步并补了麦克风；语音识别分支由 F08 补，T31 不再改这个文件 |
 
 翻译不需要原来那个闭包 `VendorCall.finalize`，T13 现有的接口已经够（读了 `ExternalAdapter.swift`）：`ExternalAdapter.authentication(for:service:secret:at:)` 在确认之后、发出之前调用一次，时间戳、随机数、签名都在那里算，返回 `Authentication { headers, fields }`。有道用 `.form` 正文，应用编号、盐、时间戳、签名放 `Authentication.fields`，`ExternalCenter` 把它们追加在正文之后（不许与正文字段重名）；DeepL 与模型接口用 `Authentication.headers`。translate.md 3.4 的厂商协议相应分成 `call`、`authenticate` 两步，仍是纯数据，由 `TranslateAPI` 里的桥接到 `ExternalAdapter`。
@@ -666,21 +668,21 @@ open class FloatingPanel: NSPanel {
 | `App/Composition/Registration.swift` | E7 的六个新字段（`settings`、`beforeEnable`、`maintenance`、`launch`、`pages`、`searchSources`） |
 | `App/Composition/Composition.swift`、`App/Shell/AppDelegate.swift` | 把 `shell`、`focus`、提示窗的开法留成登记闭包取得到的属性；启动完成时由 `AppDelegate` 调一次，依次执行各登记的 `launch`；设置窗的页面与搜索面板的来源改成「固定的几项 + 各登记的 `pages`、`searchSources`」；两个跨登记文件的接点（见下） |
 | `App/Shell/Categories.swift` | `shortcuts` 归「查找」 |
-| `Config/App.xcconfig`、`Config/App-Info.plist` | 语音识别的用途说明；`INFOPLIST_FILE = Config/App-Info.plist` 与一个空属性表（**待实测**能否与自动生成合并；不能时改成把文件放进 `App/` 并加一条成员例外，同样只做这一次） |
+| `Config/App.xcconfig`、`Config/App-Info.plist` | 语音识别的用途说明；`INFOPLIST_FILE = Config/App-Info.plist` 与一个空属性表（与自动生成的合并，已实测） |
 
 | 目标 | 目录 | 依赖（`Contracts` 之外） | 登记文件 | 归谁 |
 |---|---|---|---|---|
 | `SearchCommon`、`SearchApps`、`SearchFiles`、`SearchIndex` | `Plugins/Search/{Common,Apps,Files,Index}` | `Look`；后三个另加 `SearchCommon` | `Search/{Apps,Files,Index}` | 搜索组 |
 | `ClipboardHistory` | `Plugins/Clipboard/History` | `Look` | `Clipboard/History` | 剪贴板组 |
 | `OCRCommon`、`OCRVision`、`OCRQuickCopy`、`OCRExternal` | `Plugins/OCR/{Common,Vision,QuickCopy,External}` | Vision、QuickCopy：`OCRCommon`、`Selection`、`Look`；External：`OCRCommon`、`ExternalRequests`、`Providers` | `OCR/{Vision,QuickCopy,OCRExternal}` | 识字组 |
-| `TranslateCommon`、`TranslatePanel`、`TranslateSystem`、`TranslateModel`、`TranslateAPI`、`TranslateDeepL`、`TranslateYoudao` | `Plugins/Translate/{Common,Panel,System,Model,API,DeepL,Youdao}` | Panel：`TranslateCommon`、`Look`、`Selection`；Model、API：`TranslateCommon`、`ExternalRequests`、`Providers`；其余：`TranslateCommon` | `Translate/{Panel,System,Model,API,Vendors}` | 翻译组 |
+| `TranslateCommon`、`TranslatePanel`、`TranslateSystem`、`TranslateModel`、`TranslateAPI`、`TranslateDeepL`、`TranslateYoudao` | `Plugins/Translate/{Common,Panel,System,Model,API,DeepL,Youdao}` | Panel：`TranslateCommon`、`Look`、`Selection`；System：`TranslateCommon`、`Look`；Model、API：`TranslateCommon`、`ExternalRequests`、`Providers`；其余：`TranslateCommon` | `Translate/{Panel,System,Model,API,Vendors}` | 翻译组 |
 | `SpeechCommon`、`SpeechDictation`、`SpeechInsert`、`SpeechExternal` | `Plugins/Speech/{Common,Dictation,Insert,External}` | Dictation：`SpeechCommon`、`MicrophoneAccess`、`Look`；Insert：`SpeechCommon`；External：`SpeechCommon`、`ExternalRequests`、`Providers` | `Speech/{Dictation,Insert,SpeechExternal}` | 语音组 |
 | `LiveCapture` | `Services/LiveCapture` | `Look`、`StillCapture`、`MicrophoneAccess` | `LiveCapture` | 录制组 |
 | `CaptureCommon`、`CaptureScroll` | `Plugins/Capture/{Common,Scroll}` | `Look`；Scroll 另加 `LiveCapture`、`CaptureCommon`。`CaptureEditor` 那一行加 `CaptureCommon` | `Capture/Scroll` | 录制组 |
 | `RecordCommon`、`RecordVideo`、`RecordGIF` | `Plugins/Record/{Common,Video,GIF}` | `LiveCapture`、`Look`；后两个另加 `RecordCommon` | `Record/{Common,Video,GIF}`（`Common` 登记公共部分 `record.controls`） | 录制组 |
 | `WindowsLayout` | `Plugins/Windows/Layout` | `Look` | `Windows/Layout` | 窗口组 |
 | `ActivityLedger`、`LoginItem` | `Core/ActivityLedger`、`Services/LoginItem` | — | — | 宿主组 |
-| `Providers` | `Services/Providers` | `ExternalRequests` | `Providers` | T14 的服务部分（待指派） |
+| `Providers` | `Services/Providers` | `ExternalRequests` | `Providers` | T14 的服务部分 |
 | 测试目标 | `Tests/<目标>Tests`，另有 `OCRTestSupport`、`TranslateTestSupport`、`OCRFlowTests`、`SearchFlowTests` | 各自的目标 | — | 同各目标 |
 
 - 组件的那一行必须写成一行 `component("模块", path: …, services: […])`，依赖检查按行匹配。
@@ -688,7 +690,7 @@ open class FloatingPanel: NSPanel {
 
   | 属性 | 默认 | 谁写 | 谁读 |
   |---|---|---|---|
-  | `serviceDirectory: any ServiceDirectory` | `NoServices()`（从 `External+Registration.swift` 挪到 `Composition`） | `Providers+Registration.swift`（T14） | `External+Registration.swift` 给 `ExternalCenter` 的目录改成转发到它 |
+  | `serviceDirectory: any ServiceDirectory` | `NoServices()`（经 `ServiceRelay` 转发） | `External+Registration.swift`，写成 `app.providers.source` | 同一个文件给 `ExternalCenter` 的目录 `app.serviceRelay`，转发到它 |
   | `liveOccupancy: () -> ActionError?` | `{ nil }` | `LiveCapture+Registration.swift`（T12） | `Selection+Registration.swift` 给 `SelectionCenter(…liveSession:)` 传 `{ app.liveOccupancy() }` |
 
 - **一把钥匙的工厂里要领另一把**（宿主实现之间互相要用，例如文件面板要定位设置、设置定位要权限）：用 `CapabilityRegistry.service(_:for:)`（F04 加，只供装配处用，不查清单，记在同一个 Owner 名下）。写法：
@@ -768,7 +770,7 @@ flowchart LR
 | 批 | 框架卡 | 这时可以开工的插件卡 |
 |---|---|---|
 | 0 | F01、F02 | 无（只可以写设计与测试样本） |
-| 1 | F03 | F03 合入即可：各卡里不碰框架的纯逻辑——T19 的 `Names`；T22 的存储、采样、面板模型（第 1 至 3 步）；T23 的 `OCRCommon` 纯函数；T26 的 `TranslateCommon`；T31 的 `SpeechCommon` 与状态机；T12 的契约文件与 `FakeLiveCapture`；T34 的 `ClipWriter`；T35 的 `GIFWriter`；T18 的 `Stitcher`；T36 的几何与执行器；T06 的 `ActivityLedger`；T08 的 `LoginItem`；T07；T14 服务部分（等 T13，并且要先把它的设计写出来，见第 9 节） |
+| 1 | F03 | F03 合入即可：各卡里不碰框架的纯逻辑——T19 的 `Names`；T22 的存储、采样、面板模型（第 1 至 3 步）；T23 的 `OCRCommon` 纯函数；T26 的 `TranslateCommon`；T31 的 `SpeechCommon` 与状态机；T12 的契约文件与 `FakeLiveCapture`；T34 的 `ClipWriter`；T35 的 `GIFWriter`；T18 的 `Stitcher`；T36 的几何与执行器；T06 的 `ActivityLedger`；T08 的 `LoginItem`；T07；T14 服务部分（等 T13，设计见 [providers.md](providers.md)） |
 | 2 | F04、F05、F07、F08、F09、F12，然后 F06 | T19 整卡（F06、F07，面板部分等 F11）；T20（T19 的 `Names`；F06，面板部分等 F11）；T22 其余（F04、F05、F06、F07；面板的外观件等 F11）；T23（T05；F04、F06、F07）；T26（F04、F06）；T31（T11；F04、F06、F08、F09）；T12（F07）；T36（F04、F06、F07、F08、F09）；T06（F04、F05，页面接入等 F06）；T14 设置页（F06） |
 | 3 | F10、F11 | T21（T20、T05；F04、F05）；T24（T23；F07）；T25（T23、T13、T14）；T27（T26）；T28、T29（T26、T13、T14）；T32（T31）；T33（T31、T13、T14）；T34（T12；F04、F05、F06、F07）；T18（T12；F04、F05、F07）；T37（T36）；补卡「菜单栏活动状态」（F10）；T08（F06、F10、F11）；T36 的子菜单验收（F10） |
 | 4 | — | T30（T29）；T35（T34）；T38（T36、T37）；窗口布局面板（T36、T37：两张卡改同一批文件，面板排后）；T09（T08；F11、F07）；补卡「选区内识字与翻译结果」（T23、T26、T27；F12）；`OCRFlowTests`、`SearchFlowTests` |
@@ -789,14 +791,11 @@ flowchart LR
 
 | 事项 | 为什么拿不准 | 不成立时 |
 |---|---|---|
-| `INFOPLIST_FILE` 与自动生成合并 | 没构建 | 第 6 节的退路 |
-| 占位目标让干净构建变慢 | 约 30 个新目标，各一个空文件 | 实测；明显变慢时把还没人开工的目标从库产品名单里先拿掉（它们仍在 `targets` 里） |
-| `.control(.pause)` 在已暂停时改发 `.resume` | 是对已有角色的补充说明 | 现在没有任何动作用到它；若实现时发现歧义，改成给公共部分的动作另加一个布尔字段 |
+| `.control(.pause)` 在已暂停时改发 `.resume` | 是对已有角色的补充说明，只有录制的公共部分用到 | 发现歧义时改成给公共部分的动作另加一个布尔字段 |
 | 设置区用宿主租约领用能力 | 租约的组件是 `.host`：按组件记用量的服务（外接请求、后台作业）会把设置区的用量记到宿主名下 | 设置区只读设备列表、服务目录这类东西，用量为零；F06 的测试断言 `close()` 之后账上为零、凭旧门面再调抛 `.disabled`。真有设置区要发请求时再给租约加一个「代表谁」的字段 |
-| 辅助功能授权变化的通知 | 没测 | 只在请求结束与回到前台时重查，窗口吸附会晚一步发现已授权 |
+| 辅助功能授权变化的通知 | 已监听，真机没测 | 只在请求结束与回到前台时重查，窗口吸附会晚一步发现已授权 |
 | 提示的摆放位置、停留时长 | 界面规格只给了编辑窗内的结果提示 | F07 先照编辑窗的样子做，位置三种够各组用；规格补了再改，只动宿主实现 |
-| 前台窗口的判定（菜单栏菜单打开时前台应用是否不变） | 要真机 | 菜单改在 `menuWillOpen` 之前的鼠标按下时取 |
-| T14 服务部分没有设计者 | 八组都把它当别组的。第 4 节的公开面只够设置页，适配器一侧只补了最小的三样，没有编译过 | 开工前先由主会话指派人把它的设计写出来（适配器怎样登记、凭据怎样存、测试连接怎样走 T13）；在那之前依赖它的 T25、T28、T29、T33 只能做到用替身通过 |
+| 前台窗口的判定（菜单栏菜单打开时前台应用是否不变） | 要真机 | 菜单改在 `menuNeedsUpdate` 之前的鼠标按下时取 |
 | resume 动作被路由按副作用拦下 | 规则是新加的，只对了现有四个 resume 动作的清单（都不带被拦的副作用） | 以后有组件确实要在恢复时采集，再单独议，不放宽这条 |
 | 维护与开启互斥靠「先取消再等」 | 维护闭包不响应取消时开启会被拖住 | F05 给等待设 5 秒上限，超时则这一次不开启，开关不动并提示「正在清理到期内容，稍后再开」；剪贴板的清理每批之间查取消 |
 | 「全部快捷键」设计里的名字与本文不同（`KeyText` 是服务目标、`host.keyPause` 是单独的钥匙） | 那份设计在另一棵工作树，本次没有改它 | 它定稿时照本文改：显示文字在契约里，暂停全局键是 `.shortcuts` 的一个方法，`RevealTarget` 用本文的 |
@@ -1736,7 +1735,7 @@ extension SearchProviding {
 
 ## 附录 B 其余目标的新增签名
 
-这些不在契约目标里，各归所列的卡。签名在同一个副本里编过（函数体用占位），实现没有写。
+这些不在契约目标里，各归所列的卡。签名在同一个副本里编过。都已落地，以后以源码为准。
 
 
 `Core/Hotkeys/HotkeyCenter.swift`（F09）

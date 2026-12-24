@@ -12,8 +12,8 @@
 | 进程资源统计的单位 | 无界面小程序实测（忙等 0.5 秒，读 `proc_pid_rusage(RUSAGE_INFO_V4)`） | `ri_user_time`、`ri_system_time` 是 mach 时间单位，不是纳秒：本机 timebase 125/3，按纳秒读得 0.012 秒，乘 timebase 得 0.495 秒，与 `getrusage` 的 0.498 秒一致。同用户进程可读，pid 1 读不了（EPERM）。`proc_listchildpids` 能列出子进程 |
 | 程序读剪贴板会不会被系统拦 | SDK 头文件 `NSPasteboard.h` | macOS 15.4 起有 `accessBehavior`：程序读通用剪贴板可能弹系统询问；「用户发起且与粘贴相关」的读取始终放行。只读类型另有 `detectMetadata` |
 | 监听别的应用里的鼠标事件要不要权限 | SDK 头文件 `NSEvent.h` | 全局监听里只有按键类事件要辅助功能权限，鼠标事件不要 |
-| 系统「服务」菜单怎么登记 | 工程配置 | 只能写在 Info.plist 的 `NSServices`。工程现在 `GENERATE_INFOPLIST_FILE = YES`、没有 Info.plist 文件，`INFOPLIST_KEY_` 写不了数组。这个文件由 T26 加（卡面范围写明） |
-| 会话进度变了入口知不知道 | 读 `CommandRouter` | 进度报告已经触发 `CommandCenter.changes`。账本放掉占用时不通知，要补（第 3 节） |
+| 系统「服务」菜单怎么登记 | 工程配置 | 只能写在 Info.plist 的 `NSServices`。工程现在 `GENERATE_INFOPLIST_FILE = YES`、没有 Info.plist 文件，`INFOPLIST_KEY_` 写不了数组。T26 加了 `Config/App-Info.plist`，构建时与自动生成的键合并 |
+| 会话进度变了入口知不知道 | 读 `CommandRouter` | 进度报告已经触发 `CommandCenter.changes`。账本放掉占用时也通知（`Ledger.changes`，F01） |
 | 不激活面板在别处按下鼠标时是否先收起、能否接住拖入 | 没测，要显示窗口 | 待实测，退路见 6.3 |
 | ad hoc 签名下登录启动是否可用 | 没测，会改用户的登录项 | 待实测，退路见 5.4 |
 | 文件时长能否不加载 AVFoundation 取得 | 没测 | 待实测，退路见 6.2 |
@@ -89,7 +89,7 @@ Packages/Toolkit/
   Tests/ReleaseMatrix/              T07  测试目标
 App/
   ActivityInspector/                T06  「正在运行」页、占用空间的分类
-  FavoriteCommands/                 T08  常用项规则与偏好、通用页、「功能未开启」来源
+  FavoriteCommands/                 T08  常用项规则与偏好、通用页里的那一组、「功能未开启」来源（通用页在 Settings/General）
   Onboarding/                       T08  用途四格，接在 Settings/FirstRun 上
   ContentIntake/                    T09  拖入、粘贴、打开图片、面板的内容态
   ProviderSettings/                 T14  服务页与表单（配置、凭据、状态在别组的 Services/Providers）
@@ -120,7 +120,7 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 | N7 | `ActionDescriptor.entryTitles` | F01 |
 | N8 | 能力 `.files`（原 `FileActions`）：`open`、`reveal`、`preview`，另有 `pick`、`save` | F01、F07 |
 | N9 | 能力 `.reveal`（原 `SettingsRouter`）：`Revealing.reveal(_ target: RevealTarget)`，目标有功能页（带锚点与参数）、组件行、快捷键行、权限行、服务页、正在运行、通用 | F01、F06 |
-| N10 | `CardGroup` 标题行右侧位、`StatusMark` 由 F02 加。表单页 `FormSheet`、`FieldRow` 与可拖动排序的行各只有一个使用者，先由 T14 设置页、T08 写在自己的目录里（要放进 `Look` 时加新文件 `Forms.swift`，不改已有文件） | F02 |
+| N10 | `CardGroup` 标题行右侧位、`StatusMark` 由 F02 加。表单页 `FormSheet`、`FieldRow` 在 `Look/Forms.swift`（T14 设置页加）；可拖动排序的行只有一个使用者，由 T08 写在自己的目录里 | F02、T14 |
 | N11 | 见 7.1：公开面照本文，类型对齐 T13 | T14 |
 | N12 | `ToolkitTestSupport` 的 `Offscreen`；可注入的提问即 `FakePrompts` | F02、F01 |
 | N13 | `Catalog.currentID(for:)` | F01 |
@@ -153,9 +153,9 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 
 | 组 | 来源 | 一行的内容 | 按钮 |
 |---|---|---|---|
-| 进行中 | `center.sessions` 里 `controls` 非空的；`center.activities` 里 `state` 是 `.running`、`.deferred`、`.attention` 的 | 动作标题，`status.text`（「02:14」「3 / 8 段」）；作业的暂缓原因（「录屏结束后继续」） | 会有 `.finish` 的给「停止」，能暂停的给「暂停 / 继续」，其余给「取消」；收尾时（`Session.isWindingUp`）不给按钮、副文字「正在收尾」 |
-| 进行中（置顶） | `runtime.state(of:)` 是 `.stopping` 或 `.releaseFailed(原因)` | 组件名，「正在停止」或原因（「麦克风没有释放」），后者带警告色三角 | 没停干净的给「重试」，走 `PluginCenterModel.retryRelease` |
-| 一直开着 | `center.activities` 里 `state` 是 `.listening`、`.paused` 的 | 标题，触发时机（「复制时」「拖窗口时」） | 有控制动作的用动作标题（「暂停」「继续」）；没有的给「关闭」，即关掉这个组件 |
+| 进行中 | `center.sessions` 里 `controls` 非空的；`center.activities` 里 `state` 是 `.running`、`.deferred`、`.attention` 的 | 动作标题；带计时的会话写时长（「02:14」），再加 `status.text`（「3 / 8 段」）；还没报告过的写「尚未开始」；作业的暂缓原因（「录屏结束后继续」） | 还没报告过的只给「取消」；会有 `.finish` 的给「停止」（长截图写「完成」），能暂停的给「暂停 / 继续」，其余给「取消」；收尾时（`Session.isWindingUp`）不给按钮、副文字「正在收尾」 |
+| 进行中（置顶） | `runtime.state(of:)` 是 `.stopping` 或 `.releaseFailed(原因)` | 组件名，「正在停止」或原因（「仍占用：麦克风」），后者带警告色三角；这个组件的其他行不再列 | 没停干净的给「重试」，走 `PluginCenterModel.retryRelease` |
+| 一直开着 | `center.activities` 里 `state` 是 `.listening`、`.paused` 的 | 标题，触发时机（「复制时」「拖窗口时」） | 有控制动作的写「暂停」「继续」，控制是开关的写「关闭」；没有的给「关闭」，即关掉这个组件（公共部分没有开关，不给） |
 | 留着的内容 | `center.holdings`（N2）；各活实例的 `unsaved`，这一组里已有自己汇总行的组件不再逐条列（贴图只占一行） | 标题，副文字（「1 张隐藏」「没有保存」） | `Holding` 给的动作；未保存项给「打开」，与逐项处理窗同一个入口 |
 
 三组都空时居中写「没有任务」（14 点次要色）。没交付的功能自然没有行。
@@ -164,20 +164,23 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 
 ```swift
 public struct ActivityRow: Identifiable, Equatable, Sendable {
-    public enum Group: Sendable { case running, standing, kept }
+    public enum ID: Hashable, Sendable { case release(ComponentID), session(InvocationID), activity(ComponentID, String), holding(ActionID), unsaved(ContentVersion) }
+    public enum Group: Sendable, CaseIterable { case running, standing, kept }
     public enum Mark: Sendable { case none, recording, spinner, warning }
     public enum Button: Equatable, Sendable {
-        case control(SessionControl, InvocationID), cancel(InvocationID)      // 活动的暂停、继续、取消都是 .action(Activity.control)
-        case action(ActionID), closeComponent(ComponentID), retryRelease(ComponentID), reveal(ComponentID, String)
+        case control(SessionControl, InvocationID), cancel(InvocationID)      // 活动的暂停、继续、取消都是 .action(Activity.control, from:)
+        case action(ActionID, from: EntryID), closeComponent(ComponentID), retryRelease(ComponentID), open(ComponentID, ContentVersion)
     }
-    public var id: String, group: Group, owner: ComponentID
-    public var title: String, symbol: String, detail: String?, mark: Mark
-    public var buttons: [Labeled]                     // Labeled { title: String, button: Button }
+    public var id: ID, group: Group, owner: ComponentID
+    public var title: String, symbol: String, detail: String?, clock: SessionClock?, mark: Mark
+    public var buttons: [Labeled]                     // Labeled { title: String, symbol: String, button: Button }
 }
+public enum Unreleased: Equatable, Sendable { case stopping, failed(String) }     // 运行时的状态在别的目标里，由页面换成它
 public enum ActivitySnapshot {
     /// 纯函数。次序：没停干净、正在停止、会话（按开始先后）、作业；组内其余按目录次序。
-    public static func rows(sessions: [Session], states: [ComponentID: ComponentState], activities: [(ComponentID, Activity)],
-                            holdings: [Holding], unsaved: [(ComponentID, UnsavedItem)], catalog: Catalog) -> [ActivityRow]
+    public static func rows(sessions: [Session], unreleased: [ComponentID: Unreleased], activities: [(component: ComponentID, activity: Activity)],
+                            holdings: [Holding], unsaved: [(component: ComponentID, item: UnsavedItem)], catalog: Catalog,
+                            finishTitles: [ActionID: String], deferralText: (DeferralReason) -> String) -> [ActivityRow]
 }
 ```
 
@@ -212,8 +215,8 @@ extension CommandCenter { public var activities: [(component: ComponentID, activ
 | 类 `DataClass` | 说明 | 行尾 | 点了做什么 |
 |---|---|---|---|
 | `content` | 用户保留的内容 | 红字「清除…」 | 组件声明了清除动作就启动它（确认框与哪些受保护由组件定，例如剪贴板的收藏）；没声明的走现有 `PluginCenterModel.eraseData` |
-| `cache` | 能再生成（缩略图也算这一类） | 「清除」，不确认 | 只停实例（`PluginRuntime.stop(_:)`，开关不动），删这一类的目录，随后让恢复驱动对它再走一遍（F04、F06） |
-| `recovery` | 待恢复的片段 | 「恢复…」 | 启动组件声明的恢复动作；这一类永远不被「清除」碰到（在 `DataVault` 里守：整目录清除跳过 `recovery/`，按类清除对它抛错） |
+| `cache` | 能再生成（缩略图也算这一类） | 「清除」，不确认；组件声明了清除动作的写「清除…」、走那个动作 | 只停实例（`PluginRuntime.stop(_:)`，开关不动），删这一类的目录，随后让恢复驱动对它再走一遍（F04、F06） |
+| `recovery` | 待恢复的片段 | 「恢复…」；没有能用的恢复动作时只列大小 | 启动组件声明的恢复动作，组件关着时先开启它；这一类永远不被「清除」碰到（在 `DataVault` 里守：整目录清除跳过 `recovery/`，按类清除对它抛错） |
 
 需要的契约（N5；框架裁决后的形状，由框架卡 F01、F05 落地）：
 
@@ -244,7 +247,7 @@ sequenceDiagram
   participant F as 框架
   U->>P: 打开页面
   P->>M: start()
-  M->>F: 订阅 center.changes、runtime.changes、ledger.changes、作业的 changes
+  M->>F: 订阅 center.changes（「正在运行」另订阅 ledger.changes）
   M->>F: 读一遍来源
   F-->>M: 变化信号（无参数）
   M->>F: 再读一遍来源，重算行
@@ -254,10 +257,10 @@ sequenceDiagram
   M->>F: 退订全部，取消量占用的任务
 ```
 
-- 没有计时器。「02:14」这种字是会话自己报的进度，经 `center.changes` 到页面。因为页面开着时加一个每秒的计时器，关了忘停就是常驻唤醒。
+- 模型里没有计时器。「02:14」由那一行的视图按会话给的 `SessionClock` 自己算，只在显示着、且正在走时每秒跳一次，页面关了随视图一起没有。
 - 同一轮主循环里来多个信号只重算一次（置一个待办标记）。
-- 量占用的结果带一个编号，页面切走或清除之后回来的旧结果丢掉。
-- `PluginCenterModel.readOccupying` 的每秒再看改成跟 `ledger.changes`（N4 到位后，本卡改）。
+- 量占用重新开始时取消上一次，页面切走或清除之后回来的旧结果丢掉；动作结束、组件开关变了才重量，会话进度不算。
+- `PluginCenterModel.readOccupying` 跟 `ledger.changes` 走，不每秒再看。
 
 ### 4.4 完成标准怎么测
 
@@ -279,7 +282,7 @@ sequenceDiagram
 struct Favorites: Codable, Equatable { var order: [ActionID]? }   // nil = 没定制过，跟随默认表
 ```
 
-默认表是四个动作 ID 常量：搜索、区域截图、截图识字、文字翻译（后两个的 ID 以 T23/T24、T26 的清单为准）。因为规格把这四项写死了，用常量比新增一个「默认常用排名」契约参数少一个谁都能往里填的口子。
+默认表是四个动作 ID 常量（`FavoritesStore.usual`）：搜索 `host.search`、区域截图 `capture.shot.region`、截图识字 `ocr.text.region`、文字翻译 `translate.text`。因为规格把这四项写死了，用常量比新增一个「默认常用排名」契约参数少一个谁都能往里填的口子。
 
 ```mermaid
 flowchart TD
@@ -306,9 +309,9 @@ flowchart TD
 | 能固定的：入口含 `.menu`、`role == .start`、`isListed`、全局可用、不是设置、功能、退出 | 停止录制、显示隐藏的贴图、设置与退出不占名额（QCK-03） |
 | 目录里查不到的 ID 留在偏好里、不显示、不执行 | 降级再升级不丢设置；失效动作不再执行 |
 
-读的地方三处，都读同一个 `FavoritesStore.visible`：`StatusMenu`（把现在的静态 `common` 换成闭包）、搜索面板空词时的列表（常用项排最前，行尾 `pin.fill`）、通用页。
+读的地方三处，都读同一个 `FavoritesStore`：`StatusMenu`、搜索面板空词时的列表（常用项排最前，行尾 `pin.fill`）、通用页。
 
-固定的入口两处：通用页的「+」菜单，搜索面板 ⌘K 浮层末尾的「固定 / 取消固定」。满 4 个时：通用页不出现「+」；⌘K 里的「固定」仍可执行，结果是打开设置的通用页并在常用项组上方出提示条「最多 4 个，先移走一个」（新）。因为浮层里不放点不了的项，又要有明确反馈。
+固定的入口两处：通用页的「+」菜单，搜索面板 ⌘K 浮层末尾的「固定 / 取消固定」（只有命令能固定；固定后面板不收起）。满 4 个时：通用页不出现「+」；⌘K 里的「固定」仍可执行，结果是打开设置的通用页并在常用项组上方出提示条「最多 4 个，先移走一个」（新）。因为浮层里不放点不了的项，又要有明确反馈。
 
 ### 5.2 通用页
 
@@ -316,8 +319,9 @@ flowchart TD
 
 | 区 | 内容 |
 |---|---|
+| 外观 | 外观与主题，见[主题规格](../../interface/theme.md) |
 | 卡片 | 「登录时启动」+ 开关；系统未允许时开关左边加警告色「系统未允许」与强调色按钮「打开系统设置」 |
-| 组「菜单栏常用项」 | 组名右侧「n / 4」，未满时再加「+」（宽 26 高 22）。行高 40：拖动把手、图标、名称、当前快捷键（次要色，没有就空）、「—」按钮（读屏「取消固定「X」」） |
+| 组「菜单栏常用项」 | 组名右侧「n / 4」，未满时再加「+」（宽 26 高 22）。行高 40：拖动把手、图标、名称、当前快捷键（次要色，没有就空）、「—」按钮（读屏「取消固定「X」」）。一项都没有时写「没有常用项」 |
 | 「+」菜单 | 列能固定且还没固定的动作，按类别与 `placement` 排 |
 
 键盘：行可聚焦，⌥↑ ⌥↓ 移动，⌫ 取消固定；读屏有「上移」「下移」动作。因为拖动必须有键盘替代。
@@ -328,7 +332,7 @@ flowchart TD
 
 | 命中 | 行 | 回车 |
 |---|---|---|
-| 已关闭组件的动作（按标题、别名、旧称、拼音） | 灰色，行尾「去开启」 | 开启这个组件，走 `PluginCenterModel` 唯一的开启入口（要确认的在里面照 N6 确认）；开启后这一行由命令来源接手 |
+| 已关闭组件的动作（按标题、别名、旧称、拼音） | 灰色，行尾「去开启」；同一个组件至多列 3 行 | 开启这个组件（公共部分开启整个功能，没有默认项时打开它的功能页让用户勾），走 `PluginCenterModel` 唯一的开启入口（要确认的在里面照 N6 确认）；开启后这一行由命令来源接手 |
 | 功能名或组件名（「剪贴板」「贴图」） | 功能图标 + 名称，来源写「设置」 | 已开的打开它的功能页（N9）；关着的同上去开启 |
 
 「钉图」「置顶」「分屏」「听写」这些叫法写在各组件清单的 `aliases` 里，本卡不存词表。因为叫法属于功能，功能没交付时也不该能搜到。
@@ -341,6 +345,7 @@ flowchart TD
 public enum LoginItemStatus: Sendable, Equatable { case off, on, needsApproval }
 public enum LoginItemError: Error, Equatable { case denied, failed(code: Int) }
 @MainActor public protocol LoginItem: AnyObject {
+    var isSupported: Bool { get }                            // 为假时整行不显示
     var status: LoginItemStatus { get }                      // 每次现读系统
     func setEnabled(_ on: Bool) throws(LoginItemError)
     func openSystemSettings()
@@ -366,10 +371,10 @@ stateDiagram-v2
 | 不存任何偏好，开关的位置 = `status != .off` | 系统是唯一来源；自己存一份就会与系统设置里的实际状态不一致 |
 | 只在两个时刻读状态：通用页出现、通用页开着时本应用重新变成活跃 | 用户从系统设置回来能立刻看到；不轮询 |
 | 「系统未允许」时只给「打开系统设置」，不再调 `register` | QCK-02：不能反复申请 |
-| `kSMErrorAlreadyRegistered` 当成功，之后照常读状态 | 重复拨开不是错 |
+| 成没成以调用之后读到的状态为准：重复登记、重复注销报错也算成功；没报错但状态没变算没设成 | 重复拨开不是错 |
 | 每次 `register`、`unregister` 之后都重新读一次状态再显示 | 完成标准：成功、拒绝、关闭时能核对系统状态 |
 
-待实测与退路：ad hoc 签名下 `register` 若报 `kSMErrorInvalidSignature`，这一行整行不显示（`SystemLoginItem.isSupported` 为假）；因为未交付的功能不显示，也不留灰色占位。`notFound` 在从未登记时是否出现、是否该当「关」，同一次实测确认。
+待实测与退路：ad hoc 签名下 `register` 若报 `kSMErrorInvalidSignature`，这一行整行不显示（`SystemLoginItem.isSupported` 登记失败后变假，只在这次运行内有效）；因为未交付的功能不显示，也不留灰色占位。`notFound` 在从未登记时是否出现、是否该当「关」，同一次实测确认。
 
 ### 5.5 首次打开的用途四格
 
@@ -399,15 +404,16 @@ sequenceDiagram
   W->>H: preview（只预检，不注册）
   U->>W: 点「开始」
   W->>C: started(选择, 键)
-  C->>R: disable(不在选择里的) 再 enable(选择)
-  C->>H: apply(键)
   C->>C: 写 host.welcomed
+  C->>H: apply(开关不用变的功能的键)
+  C->>R: 改过的开关：先关，再逐个开启
+  C->>H: apply(其余的键，没开成的不绑)
   Note over U,C: 关窗 = 跳过：不改开关，不注册任何键，只写 host.welcomed
 ```
 
 | 决策 | 因为 |
 |---|---|
-| 先改开关再绑键 | 键能不能绑要看动作此刻可用不可用 |
+| 开关要变的功能先改开关再绑键 | 键能不能绑要看动作此刻可用不可用；已开着的当场绑，中途退出也不丢 |
 | 「跳过」什么都不改 | 启动时 `SwitchBook.adopt` 已按默认开好，这正是「推荐」；不抢按键 |
 | 以后从搜索再打开这个窗：直接停在自选、带着当前开关，「开始」只应用用户改过的差别 | 已有设置不被引导覆盖；更新不重新套预设 |
 | 开启失败的组件逐个报「「X」没有开启」，其余照常 | 一项失败不该让整次配置作废 |
@@ -424,7 +430,7 @@ sequenceDiagram
 | 一个文件，类型是图片且 ImageIO 读得出头 | 图片 | 动作收 `.file` 的给 `.file(FileRef(url, .drop))`，只收 `.image` 的给 `ImageFiles.load` 解出的 `.image` | 缩略图 84×48、文件名、「1320 × 480」 |
 | 没有文件的图片数据（浏览器里拖图、剪贴板里的图） | 图片 | `.image` | 缩略图、「图片」或「剪贴板图片」、尺寸 |
 | 一个视频文件 | 视频 | `.video(FileRef)` | 图标格 44×44、文件名、时长 |
-| 一个别的文件或文件夹，以及读不出头的图片格式（.psd） | 其他文件 | `.file(FileRef)` | 图标格、文件名、大小 |
+| 一个别的文件或文件夹，以及读不出头的图片格式（.psd） | 其他文件 | `.file(FileRef)` | 图标格、文件名、大小（文件夹不写） |
 | 文字 | 文字 | 填进输入框，并记为「交入的文字」 | 不变，仍是搜索 |
 | 两项以上 | 错误 | — | 「一次只能放一个」 |
 | 文件不存在或没有读的权限 | 错误 | — | 「读不了「X」」（新） |
@@ -446,7 +452,8 @@ sequenceDiagram
 | 图片，有动作 | 各动作（编辑、钉住、识字…），第一项选中带 ⏎ |
 | 视频，有动作 | 各动作（转成动图）+ 宿主行「在访达中显示」 |
 | 其他文件；或图片、视频在目录里根本没有对应动作 | 宿主行「打开」（⏎）、「预览」（N8） |
-| 目录里有对应动作但组件关着 | 一行次要色「X 未开启」+ 强调色「去开启」（高 56）；开启后列表自己变成上面的样子 |
+| 没有文件的图片，目录里也没有对应动作 | 一行次要色「没有能用的功能」 |
+| 目录里有对应动作但组件关着 | 一行次要色「X未开启」+ 强调色「去开启」（高 56）；开启后列表自己变成上面的样子 |
 | 交入的文字，且有收 `.text` 的动作 | 普通搜索结果之后，末尾加这些动作（「作为原文翻译」） |
 
 - 永远等用户选。只有一个动作也不自动执行（规格 2.5 节）。
@@ -457,11 +464,11 @@ sequenceDiagram
 
 | 行 | 做什么 |
 |---|---|
-| 打开图片… | `ImageFiles.pickNamed()`（F16，连文件名一起给），选完进入同一个内容态；取消回到搜索 |
+| 打开图片… | 能力 `.files` 的 `pick`（留得住文件，编辑窗口能写出文件名，也不必先解整张图），选完进入同一个内容态；取消回到搜索 |
 | 使用剪贴板图片 | 这一刻读一次 `Clipboard.read([.image])`；没有图就是错误态「剪贴板里没有图片」，不拿历史补 |
-| 错误态里的「选图片…」 | 同「打开图片…」 |
+| 错误态里的「选图片…」 | 同「打开图片…」。只有「这里收不了，先存成文件」不给这个按钮 |
 
-⌘V：面板里按下时只看剪贴板的类型。有文件或图片、没有文字的走交入（同上表分类）；其余照常粘进输入框并记为交入的文字。待实测：经 `performKeyEquivalent` 拦下的 ⌘V 是否仍被系统算作「用户发起的粘贴」而不弹询问；退路是改走输入框编辑器的 `paste(_:)`。「使用剪贴板图片」不是粘贴手势，系统可能弹它自己的询问，这是系统行为，不绕；`accessBehavior == .alwaysDeny` 时错误态写「系统不让读剪贴板」（新）。
+⌘V：面板里按下时只看剪贴板的类型。有文件的（访达会附带文件名那段文字），或有图片而没有文字的，走交入（同上表分类）；其余照常粘进输入框并记为交入的文字。待实测：经 `performKeyEquivalent` 拦下的 ⌘V 是否仍被系统算作「用户发起的粘贴」而不弹询问；退路是改走输入框编辑器的 `paste(_:)`。「使用剪贴板图片」不是粘贴手势，系统可能弹它自己的询问，这是系统行为，不绕；`accessBehavior == .alwaysDeny` 时错误态写「系统不让读剪贴板」（新）。
 
 ### 6.3 面板的状态
 
@@ -487,8 +494,8 @@ stateDiagram-v2
 
 「失去键盘就收起」的改法（规格允许 T09 改）：
 
-- 判断抽成纯状态机 `PanelDismissal`，输入是四个事件（失去键盘、鼠标按下状态、拖入被接住、鼠标松开），输出是「收起」或「留着」。真实的鼠标状态在协议 `MouseWatch` 后面。
-- 失去键盘那一刻读 `NSEvent.pressedMouseButtons`。左键按着就进「等拖入」，同时装一个只听左键松开的全局监听；松手、放入、收起三条路都把监听拆掉。因为拖动是从别的应用里按下开始的，那一下必然让面板失去键盘；而只是点了别处的用户，松手时面板照样收起，只晚一次点击的时间。
+- 判断抽成纯状态机 `PanelDismissal`，输入是失去或拿到键盘（带鼠标是否按着、内容态要不要留着）、拖入进出面板、松开、放入或拖动结束这几个事件，输出是「收起」或「留着」。真实的鼠标状态在协议 `MouseWatch` 后面。
+- 失去键盘那一刻读 `NSEvent.pressedMouseButtons`。左键在别的应用里按着就进「等拖入」（按在本应用自己的窗口上照常收起），同时装一个只听左键松开的全局监听；松手、放入、收起三条路都把监听拆掉。因为拖动是从别的应用里按下开始的，那一下必然让面板失去键盘；而只是点了别处的用户，松手时面板照样收起，只晚一次点击的时间。
 - 放入后面板 `makeKey()`，键盘回到面板，回车即「编辑」。两步：拖入、回车。
 - 内容态、读取中、错误态里失去键盘不收起（用户可能去访达再拖一个）；再按一次搜索热键或 Esc 收起。
 
@@ -498,11 +505,11 @@ stateDiagram-v2
 
 - 一次交入一个编号。读取（看头、取缩略图、取时长）在后台任务里；新的交入、Esc、收起都取消旧任务，旧编号的结果丢掉。照 `SearchModel` 现有的查询编号做法。
 - 解出的 `ImageRef` 记在宿主名下（`ledger.host`）；交给动作时由路由另记一份给接收方，面板自己那份在收起或回到搜索时放掉。取消后账本里没有它，也没有历史、缩略图缓存或临时文件。
-- 执行走 `center.start(Invocation(action:, source: .intake, input:))`，同一个编号重复回车只执行一次（路由已保证）。
+- 执行走 `center.start(Invocation(action:, source: .intake, input:))`。选中的那个做完之前再按回车不算（`IntakeModel.isRunning`）。
 
 ### 6.5 与系统选词入口的分工
 
-`NSServices` 的登记、`App/Info.plist`、读选中文字都在 T26（卡面范围）。本卡出两边共用的一个小件 `ExternalEntry`：给内容类型和入口，返回能用的动作；一个都没有时返回「哪个功能关着」。T26 的服务处理先问它，没有处理者就不读选区，只给开启提示（TRN-01）。因为「外部内容 → 列兼容动作 → 启动」只该有一份实现。
+`NSServices` 的登记（`Config/App-Info.plist`）、读选中文字都在 T26（卡面范围）。本卡出两边共用的一个小件 `ExternalEntry`：给内容类型和入口，返回能用的动作；一个都没有时返回「哪个功能关着」。T26 的服务处理先问它，没有处理者就不读选区，只给开启提示（TRN-01）。因为「外部内容 → 列兼容动作 → 启动」只该有一份实现。
 
 ## 7 T14 的设置页
 
@@ -568,7 +575,7 @@ public struct ProviderDraft: Sendable { public var id: String?, kind: String, us
 | 拨开「只用系统自带」 | `inFlight > 0` 先问「只用系统自带？」「停止正在进行的 N 个外接请求。发出的内容无法撤回。」；为 0 直接生效 | 没有可损失的东西就不问 |
 | 拨关 | 直接生效，不重发任何请求 | SVC-06 |
 | 开着「只用系统自带」时 | 首选都显示系统项且外接项不可选；已添加照常列出，可查看、改名、删除；「+ 添加…」仍可用但测试与刷新不可用 | 保存配置不联网；存下来的首选没被改写，拨关后自己回来 |
-| 把首选设成一个连接不是 `.ok` 的服务 | 先走一次测试（T13 的确认）；没通过就弹「「有道」没有通过测试」「密钥无效。」，按钮「关闭」「改密钥…」，首选不变 | 首选是以后每次默认要用的，不能指向没验证过的服务 |
+| 把首选设成一个连接不是 `.ok` 的服务 | 先走一次测试（T13 的确认）；没通过就弹「「有道」没有通过测试」加原因，首选不变。密钥无效时按钮是「关闭」「改密钥…」，其余只有「关闭」 | 首选是以后每次默认要用的，不能指向没验证过的服务 |
 | 本页出现、保存、启动 | 一个请求都不发 | SVC-04 |
 
 ### 7.3 添加与编辑表单
@@ -607,7 +614,7 @@ stateDiagram-v2
 - 改了地址、区域、密钥、模型之中任一项，表单里的验证标记当场消失。这是拿草稿与已存的比出来的，不等保存。
 - 删除先问「删除「视觉模型」？」「密钥和测试结果一起删除。」，按钮「取消」「删除」，后者是红字且不是默认按钮。
 
-并发：测试与刷新各带草稿的修订号，每改一个相关字段加一；回来的结果修订号对不上就丢。关表单、点停止、开「只用系统自带」、关设置窗都取消任务。因为慢的测试结果不能盖到用户已经改过的表单上。
+并发：改了相关字段就取消进行中的测试与刷新，回来的旧结果不算；结论另由 `ProviderDirectory` 按连接比对。关表单、点停止、开「只用系统自带」、关设置窗都取消任务。因为慢的测试结果不能盖到用户已经改过的表单上。
 
 ## 8 T07 分阶段构建与性能检查
 
@@ -617,15 +624,15 @@ stateDiagram-v2
 |---|---|---|
 | 统计与判定 | `Tests/StageCheck` | 三轮、每轮 100 次、升序第 95 项、超时判失败；内存中位数；CPU 累计；达标判定 |
 | 进程探针 | 同上，协议 `ProcessProbe` | 列进程树、读资源统计；真实实现用 `proc_pid_rusage`、`proc_listchildpids`、`proc_pidpath` |
-| 组合清单 | 同上，`Matrix` | 由目录生成：推荐、全关、逐项只开一个组件、逐个只开一个插件；另列卡面要求的固定组合（单独听写、单独翻译适配器、压力测试）及其可复现输入 |
+| 组合清单 | 同上，`Matrix` | 由 `combos.json` 里的组件与默认开关、加上登记代码里已交付的生成：推荐、全关、空宿主、逐项只开一个组件、逐个只开一个插件（只有一个组件的插件不另列）；另列卡面要求的固定组合（单独听写、单独翻译适配器、压力测试）及其可复现输入 |
 | 报告 | 同上，`StageReport` | 每个组合每项指标一个格：数值与三轮原始样本、未测及原因、或「替身」 |
 | 采样工具 | `Tests/StageCheckTool`，可执行 `stagecheck` | 在应用之外运行：`sample --pid --warmup 120 --seconds 600` 每秒采一次 |
-| 空宿主构建 | `Config/EmptyHost.xcconfig` + `Plugins.swift` 里一处 `#if STAGE_EMPTY_HOST` | 登记表为空的可执行文件，作体积与首次打开的基线 |
+| 空宿主构建 | `Config/EmptyHost.xcconfig` + `Plugins.swift` 里一处 `#if STAGE_EMPTY_HOST`，在拷贝里连插件目标一起去掉 | 登记表为空的可执行文件，作体积与首次打开的基线 |
 | 说明与结果 | `Verification/StageReports/` | `README.md`（环境要求、步骤、怎么读报告）、`combos.json`、每阶段的 `*.json` 与由它生成的 `*.md` |
 
 ```mermaid
 flowchart LR
-  A[交付清单 = 目录] --> B[Matrix 生成组合]
+  A[combos.json 与登记代码] --> B[Matrix 生成组合]
   B --> C[逐个组合在真机上跑]
   C --> D[stagecheck 采样 得到原始样本]
   D --> E[统计与判定]
@@ -653,7 +660,7 @@ flowchart LR
 
 只有路标，没有计时器：`OSSignposter` 两处。搜索热键处理开始到面板第一帧显示且拿到键盘，是一段区间；菜单栏图标可用是一个事件。没有工具在录时它们几乎不花时间。唤起耗时由工具从路标读出；首次打开 = 「菜单可用」事件的时刻减 `ri_proc_start_abstime`。
 
-待实测：从应用外读路标（`log stream --signpost` 或 `xctrace`）的时间精度够不够 120 毫秒量级的判定；退路是面板的调试构建把区间时长写到标准输出，报告里标明是「代理指标」。
+从应用外用 `log stream --signpost` 读路标，时刻与进程自己的时钟实测相差 5 至 67 微秒，够 120 毫秒量级的判定用，不需要退路。
 
 ### 8.4 注册检查与动作步数
 
@@ -677,7 +684,7 @@ flowchart LR
 | 拖入 | 两项以上 | 一次只能放一个 | 选图片… |
 | 拖入 | 文件读不了 | 读不了「X」（新） | 选图片… |
 | 拖入 | 只有文件承诺 | 这里收不了，先存成文件（新） | — |
-| 拖入 | 对应功能关着 | X 未开启 | 去开启 |
+| 拖入 | 对应功能关着 | X未开启 | 去开启 |
 | 剪贴板图片 | 没有图 | 剪贴板里没有图片 | 选图片… |
 | 剪贴板图片 | 系统设成一律拒绝 | 系统不让读剪贴板（新） | 选图片… |
 | 内容态执行 | `start` 抛错 | `FailureNotice.text(for:)` 的现有文案，写在面板里 | 视原因：去开启、去允许 |
@@ -685,7 +692,7 @@ flowchart LR
 | 服务表单 | 本机 http 地址 | 次要色说明「本机服务也可能转发到别处」（新） | — |
 | 服务表单 | 密钥被拒 | 「有道」不接受这个密钥 | 重新测试… |
 | 服务表单 | 刷新列表失败 | 没连上，列表是昨天 18:20 的 | 刷新按钮 |
-| 服务页 | 设首选时测试没过 | 「X」没有通过测试 + 原因 | 关闭、改密钥… |
+| 服务页 | 设首选时测试没过 | 「X」没有通过测试 + 原因 | 关闭；密钥无效时另有「改密钥…」 |
 
 所有询问都走 `Prompt.show`，按按钮身份判断，危险按钮不作默认。`ActionError` 到文案的对应只用 `FailureNotice` 现有的一份，本组不另写。
 
@@ -718,7 +725,7 @@ flowchart LR
 
 | 要测的 | 做法 |
 |---|---|
-| 各页面与表单的行为 | 直接造 `RunningModel`、`StorageModel`、`GeneralModel`、`FirstRunModel`、`IntakeModel`、`ProviderSettingsModel`、`ProviderFormModel`，调方法、读属性。模型不靠视图的 `.task` 启动，测试自己调 `start()` |
+| 各页面与表单的行为 | 直接造 `RunningModel`、`StorageModel`、`FavoritesStore`、`LoginItemModel`、`FirstRunModel`、`IntakeModel`、`ProviderSettingsModel`、`ProviderFormModel`，调方法、读属性。模型不靠视图的 `.task` 启动，测试自己调 `start()` |
 | 询问 | 模型收一个提问闭包（照 `PluginCenterDialogs.Ask`），测试给一个记下请求并返回选择的闭包。不出现任何提示窗 |
 | 菜单 | 造 `MenuContent`，对一个 `NSMenu` 调 `menuNeedsUpdate`，读菜单项。不弹出菜单（`StatusMenuTests` 已是这样）。造 `StatusMenu` 会往菜单栏放图标，要屏幕 |
 | 菜单栏图标 | `StatusIcon` 给会话与时刻直接算，`StatusTicker` 收到的变化记下来看，`StatusMenu.draw` 画到普通按钮上（`StatusIconTests`） |
@@ -739,7 +746,7 @@ flowchart LR
 |---|---|---|---|
 | T06 | `Sources/Core/ActivityLedger/*`、`Tests/ActivityLedgerTests/*`、`App/ActivityInspector/{RunningModel,RunningPage,StorageModel,StorageSection}.swift`、`AppTests/{Running,Storage}Tests.swift` | `App/Settings/PermissionsData/{PermissionsDataModel,PermissionsDataPage}.swift`：占用空间组换成分类行；`App/PluginCenter/PluginCenterModel.swift`：`readOccupying` 改跟 `ledger.changes` | 无。目标已由 F03 加好；「正在运行」页经本卡登记文件的 `Registration.pages` 接上 |
 | T07 | `Tests/StageCheck/*`、`Tests/StageCheckTool/*`、`Tests/ReleaseMatrix/*`、`Verification/StageReports/{README.md,combos.json}`、`Config/EmptyHost.xcconfig` | `Tests/ContractsTests/DependencyTests.swift`：规则改为调 `ImportRule`；`App/Shell/Search/SearchPanel.swift`、`App/Shell/AppDelegate.swift`：各加路标 | `Package.swift`：三个目标；`Plugins.swift`：`#if STAGE_EMPTY_HOST` |
-| T08 | `Sources/Services/LoginItem/*`、`Sources/TestSupport/FakeLoginItem.swift`、`Tests/LoginItemTests/*`、`App/FavoriteCommands/{Favorites,FavoritesStore,GeneralModel,GeneralPage,FeatureSource}.swift`、`App/Onboarding/{Purpose,PurposeView}.swift`、`AppTests/{Favorites,General,Onboarding,FeatureSource}Tests.swift` | `App/Shell/StatusMenu.swift`：`common` 换成闭包；`App/Shell/Search/CommandSource.swift`：常用项排前、⌘K 加固定；`App/Settings/FirstRun/*`：用途、选择、`started` 带上选择 | `Composition.swift`（`Package.swift` 的目标已由 F03 加好）：建 `FavoritesStore`、加「通用」一项、加 `FeatureSource`、`finishFirstRun` 先改开关 |
+| T08 | `Sources/Services/LoginItem/*`、`Sources/TestSupport/FakeLoginItem.swift`、`Tests/LoginItemTests/*`、`App/FavoriteCommands/{FavoritesStore,FavoritesSection,FeatureSource}.swift`、`App/Settings/General/LoginRow.swift`、`App/Onboarding/{Purpose,PurposeView}.swift`、`AppTests/{Favorites,General,Onboarding,FeatureSource}Tests.swift` | `App/Shell/StatusMenu.swift`：`common` 换成闭包；`App/Shell/Search/CommandSource.swift`：常用项排前、⌘K 加固定；`App/Settings/FirstRun/*`：用途、选择、`started` 带上选择 | `Composition.swift`（`Package.swift` 的目标已由 F03 加好）：建 `FavoritesStore`、加「通用」一项、加 `FeatureSource`、`finishFirstRun` 先改开关 |
 | T09 | `App/ContentIntake/{IntakeItem,IntakeProbe,IntakeModel,IntakeView,IntakeDrop,IntakeSource,PanelDismissal,ExternalEntry}.swift`、`AppTests/{Intake,PanelDismissal}Tests.swift` | `App/Shell/Search/{SearchPanel,SearchModel,SearchView}.swift`：内容态、拖入登记、收起判断交给 `PanelDismissal` | 无。`IntakeSource` 经本卡登记文件的 `Registration.searchSources` 接上，`ImageFiles`、`Clipboard` 从登记闭包拿到的 `Composition` 上取 |
 | T14 设置页 | `App/ProviderSettings/{ProviderSettingsModel,ServicesPage,ProviderFormModel,ProviderFormSheet,KindPickerSheet,ProviderDialogs}.swift`、`AppTests/{ProviderSettings,ProviderForm}Tests.swift` | 无 | 无。「服务」页经本卡登记文件的 `Registration.pages` 接上 |
 
@@ -760,8 +767,6 @@ flowchart LR
 | 拦下的 ⌘V 不触发系统的粘贴询问（6.2） | 改走输入框编辑器的 `paste(_:)` | T09，上屏 |
 | ad hoc 签名下能登记登录项；`notFound` 的含义（5.4） | 登录启动一行不显示 | T08，要真的改一次登录项，测完改回 |
 | `MDItem` 给得出视频时长（6.2） | 不显示时长 | T09，无界面小程序即可 |
-| 从应用外读路标的精度（8.3） | 调试构建输出区间时长，标为代理指标 | T07 |
-| 链接映射能按模块归并出体积（8.2） | 只报总量与空宿主差值 | T07，看一次构建产物即可 |
 | SwiftUI 在不显示的窗口里的行为（第 12 节） | 只测模型，布局留给 T39 的画板比对 | 首个用到 `Offscreen` 的卡 |
 | N1–N13 来得晚 | 各卡按第 13 节的「没到位前」先做能做的部分；需要的参数都带默认值，不挡别组 | 主会话排期 |
 | 画板上的服务菜单是静态的，功能关着也会出现在系统菜单里 | 规格已允许：点了只给开启提示，不读选区 | T26 |

@@ -72,7 +72,7 @@ sequenceDiagram
 | 通过 | 连接正常，已验证；翻译另记是否分段返回 |
 | 适配器抛 `.unsuitable(原因)` 或判定不够格 | 连接正常，不兼容（原因） |
 | `.unauthorized` | 密钥无效 |
-| 没发出去（取消、没网、连不上、钥匙串不给密钥、请求不合规则），以及超时、断流、限流、额度、5xx | 不变：说明不了什么 |
+| 没发出去（取消、没网、连不上、钥匙串不给密钥、请求不合规则），以及超时、断流、限流、额度、余额不足、5xx | 不变：说明不了什么 |
 | 其余 | 这个模型退回未测试 |
 
 - **能力只有两个来源**：测试结果；列表里厂商写明的字段（`input_modalities`、`capabilities`），只用来判断收不收图片。名字不参与。「厂商称支持」仍要测试才能设为首选。
@@ -100,17 +100,17 @@ sequenceDiagram
 在自己的登记文件里加一行，类型和用途才会出现在「添加服务」里：
 
 ```swift
-static let model = Registration(plugin: "translate", components: [ModelComponent.self], services: { $0.providers.add(.chatTranslation) })
+static let translateModel = Registration(plugin: "translate", components: [TranslateModelComponent.self], services: { $0.providers.add(.chatTranslation) })
 // 自己的适配器：测试与业务走同一个，才证明得了业务能用
-$0.providers.add(ProviderSupport(.deepL, for: .translate, adapter: DeepLAdapter()) { .init(text: "Hello, world.", …) })
+ProviderSupport(.whisper, for: .transcribe, adapter: WhisperServer(), sample: { sample })
 ```
 
 | 卡 | 登记 |
 |---|---|
 | T25 | `.chatVision`；`.paddleOCR` 配自己的适配器，样图用 `ProviderSample.png` |
 | T28 | `.chatTranslation` |
-| T29、T30 | `.deepL`、`.youdao` 配自己的适配器 |
-| T33 | `.whisper`、`.model` 的 `.transcribe` 配自己的适配器 |
+| T29、T30 | `.translation(.deepL, by: DeepLVendor())`、`.translation(.youdao, by: YoudaoVendor())`：两家共用 `TranslateAPI` 的 `VendorAdapter`，都登记在 `Translate/Vendors+Registration.swift` |
+| T33 | `.whisperTranscription`、`.modelTranscription`：`.whisper`、`.model` 的 `.transcribe` 配自己的适配器 |
 
 - 模型接口的路径用 `service.endpoint.modelPath("chat/completions")`：地址只写到主机（`http://127.0.0.1:11434`）时补 `v1/`，自带路径的原样接在后面。
 - `ChatCompletions` 只发一条指令加一份内容。识字用 `ChatCompletions(sendsImage: true)`，翻译用 `ChatCompletions()`；用反了抛 `.malformed`，不会发出。要不要分段取 `entry.streams`；对方不理会、一次给全时照样读得出来。`isCut` 是说到长度上限就停了，译文要当未完成。

@@ -74,19 +74,19 @@ flowchart TD
 | `Common` | `TranslateCommon` | T26 建，T29 加 `Vendor.swift` | 语言、路线、请求、事件、`TranslationEngine`、`EngineDirectory`、`RoutePreference`、厂商协议。只依赖 Contracts 与系统框架 |
 | `Panel` | `TranslatePanel` | T26；TR 加选区部分 | 面板部分组件、`PanelModel`、窗口与视图、设置区视图 |
 | `System` | `TranslateSystem` | T27 | 组件 `translate.system`、`SystemEngine`、`SystemTranslator` 协议与真实现 |
-| `Model` | `TranslateModel` | T28 | 组件 `translate.model`、Chat Completions 的请求与流解析 |
+| `Model` | `TranslateModel` | T28 | 组件 `translate.model` 与引擎；Chat Completions 的请求与流解析在 `Providers` 里 |
 | `API` | `TranslateAPI` | T29 | 组件 `translate.api`，把厂商协议接到外接出口 |
 | `DeepL` | `TranslateDeepL` | T29 | DeepL 适配器，纯函数 |
 | `Youdao` | `TranslateYoudao` | T30 | 有道适配器，纯函数 |
 
 - **与任务索引的两处出入。** 索引写的是 `API/Core`、`API/DeepL`、`API/Youdao` 三层目录；`DependencyTests` 只认两层，三层目录里的目标它看不见，互相导入也不会报。所以摊平成 `API`、`DeepL`、`Youdao`，厂商协议按 MOD-06 的原话放进公共部分 `Common`。适配器因此只导入 `TranslateCommon`，连 `TranslateAPI` 都不导入。
-- `App/Info.plist` 改放 `Config/App-Info.plist`：`App/` 是同步文件夹，放进去会被当成资源再拷一次，要改工程文件才能排除；放 `Config/` 只需在 `App.xcconfig` 加一行 `INFOPLIST_FILE`（这一行与空属性表由框架卡 F03 加好并实测，T26 只往表里填 `NSServices`）（与 `GENERATE_INFOPLIST_FILE = YES` 合并生效，**待实测**；不合并时退到在 `App/` 放文件并由主会话加一条成员例外）。
+- `App/Info.plist` 改放 `Config/App-Info.plist`：`App/` 是同步文件夹，放进去会被当成资源再拷一次，要改工程文件才能排除；放 `Config/` 只需在 `App.xcconfig` 加一行 `INFOPLIST_FILE`（这一行与空属性表由框架卡 F03 加好，T26 只往表里填 `NSServices`）。它与 `GENERATE_INFOPLIST_FILE = YES` 合并生效，F03 已实测。
 - `Package.swift` 的行（已由框架卡 F03 一次加好，各卡不再改这个文件）：
 
 ```swift
 component("TranslateCommon", path: "Translate/Common"),                                   // T26
 component("TranslatePanel", path: "Translate/Panel", services: ["TranslateCommon", "Look", "Selection"]),   // T26；"Selection" 由 TR 加
-component("TranslateSystem", path: "Translate/System", services: ["TranslateCommon"]),    // T27
+component("TranslateSystem", path: "Translate/System", services: ["TranslateCommon", "Look"]),    // T27
 component("TranslateModel", path: "Translate/Model", services: ["TranslateCommon", "ExternalRequests", "Providers"]),  // T28
 component("TranslateAPI", path: "Translate/API", services: ["TranslateCommon", "ExternalRequests", "Providers"]),      // T29
 component("TranslateDeepL", path: "Translate/DeepL", services: ["TranslateCommon"]),      // T29
@@ -95,7 +95,7 @@ component("TranslateYoudao", path: "Translate/Youdao", services: ["TranslateComm
 
 `ExternalRequests` 是 T13 已落地的目标名（能力 `.external`）；`Providers` 是 T14 的目标名（能力 `.providers`，`ProviderDirectory` 继承 T13 的 `ServiceDirectory`，用途用 `ServicePurpose.translate`，编号用 `ServiceID`），见[框架扩展设计](framework.md)第 4 节。
 
-**去掉一个引擎**：删它的目录、登记文件、`Plugins.swift` 里的名字和 `Package.swift` 里的行，其余不动。去掉 DeepL 或有道另删 `Vendors.swift` 里它那一行。三个真实引擎全去掉后，`TranslatePanelTests` 用测试引擎照跑（T26 完成标准、A32）。
+**去掉一个引擎**：删它的目录、登记文件、`Plugins.swift` 里的名字和 `Package.swift` 里的行，其余不动。DeepL 与有道没有各自的登记文件，共用 `App/Composition/Translate/Vendors+Registration.swift`（登记名 `.translateVendors`），去掉其中一家是删那里它的导入与它那一行；去掉翻译接口时这份文件连同 `.translateVendors` 一起去掉，它导入了 `TranslateAPI`。三个真实引擎全去掉后，`TranslatePanelTests` 用测试引擎照跑（T26 完成标准、A32）。
 
 顺序：T26 → T27；T28、T29 等 T14；T30 等 T29；TR 等 T26、T27、T23 与选区那两项框架能力。T27、T28、T29 可并行，T30 与 T28 可并行。
 
@@ -131,7 +131,7 @@ public struct TranslationRoute: Hashable, Sendable, Codable {
     public var service: String?               // T14 的服务配置编号；系统翻译为 nil
 }
 public struct RouteInfo: Sendable, Identifiable {
-    public enum State: Sendable, Equatable { case ready, issue(String), systemOnly }   // issue：菜单里灰显并写在右侧，如「密钥无效」
+    public enum State: Sendable, Equatable { case ready, issue(String), systemOnly }   // issue：菜单里灰显并写在右侧，如「密钥无效」「要先测试」
     public var id: TranslationRoute
     public var title: String, symbol: String
     public var isExternal: Bool
@@ -148,7 +148,7 @@ public struct TranslationRequest: Sendable {
 public struct TranslationOutput: Sendable, Equatable {
     public var text: String                   // 整段译文，一定有
     public var segments: [String]?            // 与 request.segments 逐段对齐时才有；对不上就给 nil，不得凑数
-    public var from: LanguageID
+    public var from: LanguageID?              // 认不出时为 nil，不因此拦下
 }
 public enum TranslationEvent: Sendable {
     case detected(LanguageID)
@@ -201,20 +201,24 @@ public enum TranslationFailure: Error, Sendable, Equatable {
 
 ```swift
 @MainActor public protocol EngineDirectory: AnyObject {       // 能力键 translate.directory
-    var changes: ChangeSignal { get }
+    /// 装着的引擎组件，按清单里的次序。不创建实例。
+    var engines: [EngineInfo] { get }                         // EngineInfo { id, title, isOn }
     /// 已开启的引擎给出的全部路线，按组件在清单里的次序。会创建已开启引擎的实例，关着的不碰。
     var routes: [RouteInfo] { get }
     func engine(for route: TranslationRoute) throws(ActionError) -> any TranslationEngine
+    /// 引擎开关、路线变了。凭据结束即撤掉全部监听。
+    func observe(_ body: @escaping @MainActor () -> Void) -> Subscription
 }
 @MainActor public protocol RoutePreference: AnyObject {       // 能力键 translate.preference
     var changes: ChangeSignal { get }
-    var preferred: Preferred { get }                          // .builtIn 或 .service(String)
+    var preferred: PreferredRoute { get }                     // .builtIn 或 .service(String)
+    var title: String { get }                                 // 首选的名称，如「系统翻译」「DeepL」
 }
 ```
 
 - `LiveEngineDirectory(catalog:host:)` 用 Contracts 里已有的 `Catalog` 与 `ComponentHost`：挑出 `provides` 含 `translate.engine` 且 `admission == nil` 的组件，`activate` 后把实例转成 `TranslationEngineSource`。不改框架就能落地；框架若提供通用的「领取别的组件提供的对象」（见 needs），只换登记那一行。
-- 目录给面板的 `TranslationRun` 外面包一层：引擎的 `Owner` 作废后不再转发任何事件，并补一个 `.failed(.engineClosed)`。迟到片段因此在边界上就被挡住，不靠每个引擎自觉（T27、T28 完成标准）。
-- `RoutePreference` 在 T26 登记一个永远返回 `.builtIn` 的实现；T14 落地后由主会话把这一行换成读「服务 → 首选 → 翻译」的适配。面板和系统翻译因此不依赖 T14。
+- 目录给面板的 `TranslationRun` 外面包一层：引擎的 `Owner` 作废后不再转发任何事件，并补一个 `.failed(.engineClosed)`；终态恰好一个，引擎没给就停了时补 `.interrupted`；一次 `waiting` 只放过一次 `proceed()`，连按不会弹两次确认框。迟到片段因此在边界上就被挡住，不靠每个引擎自觉（T27、T28 完成标准）。
+- `RoutePreference` 的实现 `ProviderPreference` 写在 `App/Composition/Translate/Panel+Registration.swift`，读「服务 → 首选 → 翻译」。面板和系统翻译因此不依赖 T14。
 - 默认路线：`.builtIn` → `translate.system` 的路线；`.service(id)` → `service == id` 的路线。**找不到就不换**：面板照常打开、保留原文，显示「首选的翻译服务用不了」加「换服务」（SVC-01）。面板里选的路线只管这一扇窗（「仅这次」）。
 
 ### 3.4 厂商协议（T29，`Common/Vendor.swift`）
@@ -226,9 +230,14 @@ public enum TranslationFailure: Error, Sendable, Equatable {
 //   authenticate(…)  → ExternalAdapter.authentication(for:service:secret:at:)   确认之后、发出之前调用一次
 public struct VendorCall: Sendable {
     public enum Body: Sendable { case json(Data), form([(name: String, value: String)]) }
-    public var method: String, path: String                   // 主机取自服务配置，适配器不给
+    public var path: String                                   // 一律是 POST；主机取自服务配置，适配器不给
     public var body: Body                                     // 不含时间戳、随机数、密钥与签名
 }
+public struct VendorFields: Sendable, Equatable {             // 服务配置里不保密的几项
+    public var host: String                                   // 只供核对，改不了去处
+    public var account: String?                               // 应用 ID 这类账号
+}
+public struct VendorMismatch: Error, Sendable, Equatable { public var text: String }   // 密钥与配置对不上，不得带密钥
 public struct VendorAuth: Sendable {
     public var headers: [String: String]                      // DeepL：密钥头
     public var fields: [(name: String, value: String)]        // 有道：应用编号、盐、时间戳、签名；出口追加在 form 正文之后，不许与正文字段重名
@@ -237,12 +246,12 @@ public protocol TranslationVendor: Sendable {
     var kind: String { get }                                  // 与 T14 的服务类型编号一致："deepl"、"youdao"
     var isMetered: Bool { get }                               // 超时文案分两句的依据
     var languages: (from: [LanguageID], to: [LanguageID]) { get }   // 静态表，不联网
-    /// 本地预检，不外发：语言、长度、配置缺项、套餐与密钥是否对得上。
-    func check(_ request: TranslationRequest, fields: [String: String]) -> TranslationFailure?
-    func call(_ request: TranslationRequest, fields: [String: String]) -> VendorCall
-    /// 输入是这份配置在钥匙串里的机密字段。时间戳、随机数、签名都在这里算。
-    func authenticate(_ call: VendorCall, secrets: [String: String], now: Date, salt: String) -> VendorAuth
-    func costNote(_ request: TranslationRequest) -> String    // 确认框「费用」一行，如「62 字符，计入每月额度」
+    /// 本地预检，不外发：语言、长度、配置缺项。
+    func check(_ request: TranslationRequest, fields: VendorFields) -> TranslationFailure?
+    func call(_ request: TranslationRequest, fields: VendorFields) -> VendorCall
+    /// 只有这时拿得到密钥。时间戳、随机数、签名都在这里算；密钥与配置对不上就抛出，请求不会发出。
+    func authenticate(_ call: VendorCall, fields: VendorFields, secret: String, now: Date, salt: String) throws(VendorMismatch) -> VendorAuth
+    func costNote(_ request: TranslationRequest, fields: VendorFields) -> String   // 确认框「费用」一行，如「62 字符，计入每月额度」
     /// HTTP 状态和业务码都看（API-03）。
     func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure>
 }
@@ -297,7 +306,7 @@ stateDiagram-v2
 
 「作废」只出现在从识字来的窗口：来源在关之前又改过，原文、译文、撤销记录和在途的请求一起清掉，窗里写「图片改过了」；其余各态同样会转过去，图上略去。来源关闭不算改过。已经复制、钉住的不受影响。
 
-另有「走不了」一态，也不在图里：没有任何路线、路线所属引擎被关、路线是外接而「只用系统自带」开着、首选找不到。它只显示原因和一个出路按钮，原文照旧可改。
+另有「走不了」一态，也不在图里：引擎全关了、开着的引擎都没有服务配置、路线所属引擎被关、路线是外接而「只用系统自带」开着、首选找不到、这次选的服务没了。它只显示原因和一个出路按钮，原文照旧可改。
 
 | 何时开始 | 本机路线（系统翻译） | 外接路线 |
 |---|---|---|
@@ -305,15 +314,16 @@ stateDiagram-v2
 | 用户点「翻译」或按 ⌘⏎ | 开始 | 开始并直接弹确认框；取消确认框回到「待发送」 |
 | 换语言、换路线、对调，且此前有译文或正在进行 | 立即重新开始 | 重新走到「待发送」 |
 | 改字 | 不开始。有译文则划掉并写「原文已改」 | 同左，待发送作废 |
-| 「重试…」 | — | 开始并直接弹确认框（旧确认不复用，SVC-05） |
+| 「重试」（外接写「重试…」） | 开始 | 开始并直接弹确认框（旧确认不复用，SVC-05） |
+| 首选变了，这扇窗空闲、已作废或走不了（「只用系统自带」挡住的除外），也没自己选过路线 | 换成新的首选，不开始 | 同左 |
 
 - 每次改字、换语言、换路线都 `source.advance()` 并取消在途的 `run`。事件写入前比对版本，过期的丢弃：先发 A、改字再发 B、A 迟到，A 写不进来。
 - **原文框里有非空选区时，只送选中的那一段**；没有选区送全文。「选一段」按钮把焦点放回原文框，用的就是这条规则（API-02「允许重选短段」、TRN-03「所选修订文字」）。
 - 对调（⇄）：源、目标互换，有当前译文时把译文放进原文框。源语言是「自动」且还没检测出来时不可点。
-- 顶栏主按钮：空闲与已过期是「翻译」（原文为空时禁用）；发送中、接收中是「停止」；其余是「复制」（没有可复制的译文时禁用）。「复制」只写译文，未完成的片段也可复制。
-- 钉住按钮只在「完成」且贴图可用时出现，交出 `.lines`：逐段对齐时一段一行（`TextLine(原文, translation: 译文)`），否则整块一行。入口 `.resultPanel`。
+- 顶栏主按钮：空闲与已过期是「翻译」（原文为空时禁用）；发送中、接收中是「停止」；其余是「复制」（没有可复制的译文时禁用）。「复制」只写译文，未完成的片段也可复制；写成后按钮上写 1.5 秒「已复制」。
+- 钉住按钮只在「完成」且贴图可用时出现，按编号认 `capture.pin.pin`，交出 `.lines`：逐段对齐时一段一行（`TextLine(原文, translation: 译文)`），否则整块一行。入口 `.resultPanel`。
 - 左上角来源标记：输入是识别行时显示「N 行」，用户改过原文即撤掉。
-- 窗口：普通窗口，可成为主窗口，打开时 `NSApp.comeForward()`（用户要在里面打字）。宽度不小于 640 时原文、译文并排，语言选择在顶栏中间；否则上下排，语言选择另起一行（画板 LangTransNarrow）。默认 820 × 300，最小 360 × 360，尺寸记进偏好。带着内容来每次新开一扇；空手来时已有窗口就把最近一扇带到前面。
+- 窗口：普通窗口，可成为主窗口，打开时 `NSApp.comeForward()`（用户要在里面打字）。宽度不小于 640 时原文、译文并排，语言选择在顶栏中间；否则上下排，语言选择另起一行（画板 LangTransNarrow）。默认 820 × 300，最小宽 360，高并排时 300、上下排 360，尺寸记进偏好。带着内容来每次新开一扇；空手来时已有窗口就把最近一扇带到前面。
 
 ### 5.2 外接路线：待发送 → 确认 → 发送（T28、T29）
 
@@ -349,23 +359,24 @@ sequenceDiagram
 - 正文发出去之后断线、又不是自己取消的，算「没收到回复」（`timeout`），不算 `offline`、`unreachable`：对方可能已经处理并计费。发没发出去看系统数的已发出字节，只看错误码分不开，等响应头时断网也会报「没有网络」。
 - HTTP 402 一律是余额不足。其余状态以适配器说的为准；适配器只报 `server(状态码)` 的，照写状态码。
 - 出口在流中途因「只用系统自带」打开、配置被删而结束时，引擎报 `.failed(.systemOnly)` 或 `.engineClosed`，**已收片段一并丢弃**（SVC-06）。普通断流才留下片段并标「未完成」（LLM-02）。
-- 模型翻译：`POST {地址}/chat/completions`，正文只有 `model`、`stream`、`messages`（一条系统指令加一条用户消息，用户消息就是原文本身）。不带 `tools`，回复里出现工具调用按 `badReply` 处理。是否流式取 T14 记录的能力，未知按不流式。流以 `[DONE]` 或 `finish_reason` 正常结束；否则是 `interrupted`。输出原样当纯文本，分段对不上行数就不给 `segments`。
-- 翻译接口：`translate.api` 一个组件带多家适配器。路线 = T14 里用途为翻译、类型有对应适配器的每份配置。适配器清单在 `App/Composition/Translate/Vendors.swift`，一家一行，经能力键 `translate.vendors` 交给组件。
+- 模型翻译：`POST {地址}/chat/completions`（地址只到主机时补 `v1/`），正文只有 `model`、`stream`、`messages`（一条系统指令加一条用户消息，用户消息就是原文本身）。不带 `tools`，回复里出现工具调用按 `badReply` 处理。是否流式取 T14 记录的能力，未知按不流式。流以 `[DONE]` 或 `finish_reason` 正常结束；否则是 `interrupted`，说到长度上限（`finish_reason` 为 `length`）就停了的也是。输出原样当纯文本，分段对不上行数就不给 `segments`。
+- 翻译接口：`translate.api` 一个组件带多家适配器。路线 = T14 里用途为翻译、类型有对应适配器的每份配置。没测过、改过配置后没重测的服务在菜单里灰显「要先测试」，选了也不发（SVC-04）；模型翻译同样。适配器清单在 `App/Composition/Translate/Vendors+Registration.swift`，一家一行，经能力键 `translate.vendors` 交给组件。
 
 | | DeepL（T29） | 有道（T30） |
 |---|---|---|
 | 配置字段 | 套餐 Free / Pro（决定主机 `api-free.deepl.com` / `api.deepl.com`）、密钥 | 应用 ID、应用密钥 |
-| 请求 | `POST /v2/translate`，JSON：`text` 数组、`target_lang`、可选 `source_lang`；密钥在 `Authorization: DeepL-Auth-Key` 头 | `POST /api`（`openapi.youdao.com`），表单：`q`、`from`、`to`、`appKey`、`salt`、`curtime`、`signType=v3`、`sign` |
+| 请求 | `POST /v2/translate`，JSON：`text` 数组、`target_lang`、可选 `source_lang`；密钥在 `Authorization: DeepL-Auth-Key` 头 | `POST /api`（`openapi.youdao.com`），表单：`q`、`from`、`to`、`strict=true`（不带它时遇到中文、英文会自己换方向）、`appKey`、`salt`、`curtime`、`signType=v3`、`sign` |
 | 分段 | 一行一个 `text`，结果逐段对齐 | 各行用换行连成一个 `q`；回来按换行拆，行数对得上才算对齐 |
-| 预检 | 超过 50 段；编码后整个请求体超过 128 KiB；套餐与密钥对不上 | 超过 5,000 字符；应用 ID 或密钥为空 |
+| 预检 | 超过 50 段；编码后整个请求体超过 128 KiB；不在语言表里 | 超过 5,000 字符；应用 ID 为空；不在语言表里 |
+| 发出前核对密钥 | 套餐与密钥对不上 | 应用密钥为空 |
 | 签名 | 无 | `sha256(应用ID + input + salt + curtime + 密钥)`；`q` 长度大于 20 时 `input` = 前 10 + 长度 + 后 10 |
 | 计费标记 | `isMetered = true` | `isMetered = true` |
-| 错误 | 401、403 → `badKey`；456 → `quota(.monthly)`；429 → `rateLimited`；413 → `tooLong`；5xx → `server` | 业务码 108、202 → `badKey`；206 → `clockSkew`；401 → `quota(.balance)`；411、412 → `rateLimited`；102 → `unsupported`；103 → `tooLong`；110 → `forbidden`；其余非 0 → `server` |
+| 错误 | 401、403 → `badKey`；456 → `quota(.monthly)`；429、529 → `rateLimited`；413 → `tooLong`（没超过已知上限时 → `server`）；5xx → `server` | 业务码 108、202 → `badKey`；206 → `clockSkew`；401 → `quota(.balance)`；411、412 → `rateLimited`；102 → `unsupported`（说不准是哪一门时 → `server`）；103 → `tooLong`（没超过已知上限时 → `server`）；110 → `forbidden`；其余非 0 → `server` |
 
-- 上表的端点、语言代码、业务码取自 [analysis/08](../../../analysis/08-translation-apis.md) 与公开文档的记忆，**接入时逐项对官方文档复核**（规格 5.5 节要求），没有联网核对。
+- 上表的端点、语言代码、业务码取自 [analysis/08](../../../analysis/08-translation-apis.md)，T29、T30 已对着官方公开文档逐项核对（规格 5.5 节要求），没有真的调用过。DeepL 的更新日志写明 50 段上限 2022 年已取消，规格 API-02 仍写着，照规格拦。
 - 不带任何附加上下文字段（DeepL 的 `context` 不用）。DeepL 目标语要带变体：英语按系统地区取 `EN-US` 或 `EN-GB`，葡萄牙语同理，中文是 `ZH-HANS`、`ZH-HANT`。
-- 有道的「长度」按 UTF-16 码元数算，签名截取与 5,000 上限用同一个算法；理由是三种算法里它最大，用它卡上限不会放过超长输入。签名处的单位**待实测**（含表情与组合字符的 21 字符样本），算法集中在一个函数里，换单位只改一处。
-- 套餐与密钥对不上（DeepL Free 的密钥以 `:fx` 结尾，**接入时复核**）在本地拦下，提示改配置，不去试另一个主机（API-01）。
+- 有道的「长度」按 UTF-16 码元数算，签名截取与 5,000 上限用同一个算法；理由是三种算法里它最大，用它卡上限不会放过超长输入。官方没写单位，签名处的**待真实联调**（含表情与组合字符的 21 字符样本），算法集中在一个函数里，换单位只改一处。
+- 套餐与密钥对不上（DeepL Free 的密钥以 `:fx` 结尾）在确认之后、发出之前拦下，写「〈名〉还没配好」加「服务设置…」，不去试另一个主机（API-01）。
 
 ### 5.3 系统翻译（T27）
 
@@ -386,16 +397,16 @@ protocol SystemTranslator: Sendable {
 
 1. 源语言是自动时用 `NLLanguageRecognizer` 判断，把握到 0.55 才算（中文把简繁相加；系统翻译不支持的语言要 0.98）；判断不出 → `unknownLanguage`。**总是带着明确的源语言去翻译**，这样系统不会自己弹选语言的表单，状态都落在面板的卡片上。
 2. 源与目标相同（只比语言与文字）→ `sameLanguage`。必须自己先判：框架对相同语言返回的是「不支持」。「你好」「完成」这类简繁同形的词，识别器会随便认成一种，译成中文时一律当作目标语言，译成外语时当作系统首选的那种中文，免得去要另一种的语言包。
-3. `status`：`unsupported` → `unsupported(语言)`；`needsDownload` → `waiting(.pack(语言))`，等 `proceed()`；`installed` → 直接第 4 步。缺的是哪一门，取源、目标里不是系统首选语言的那一门。
-4. `proceed()` 之后 `working(.downloading)`，以 `allowsDownload: true` 翻译：下载框由系统画，面板只转圈（TRN-02）。取消下载回到 `waiting(.pack)`，原文不动，**不转任何别的引擎**。
+3. `status`：`unsupported` → `unsupported(语言)`；`needsDownload` → `waiting(.pack(语言))`，等 `proceed()`；`installed` → 直接第 4 步。缺的是哪一门，取源、目标里不是系统首选语言的那一门；两门都不是时，源语言装着就报目标语言，否则报源语言。
+4. `proceed()` 之后 `working(.downloading)`，以 `allowsDownload: true` 翻译：下载框由系统画，面板只转圈（TRN-02）。没下成就重新查一次语言包：仍缺就回到 `waiting(.pack)`，已经装好（如关掉下载框而后台装完）就直接译。原文不动，**不转任何别的引擎**。
 5. 译完 → `finished`，逐段对齐（批量接口按 `clientIdentifier` 对回原顺序）。
 
 真实现 `AppleTranslator` 的要点：
 
-- 每次翻译经 `stage.mount` 挂一块 0 × 0 的 `NSHostingView`，里面是带 `translationTask(configuration)` 的空视图；设好配置后系统把会话交进闭包。会话只在闭包里用，不存进属性；译完即撤下视图。15.0 到 27 走同一条路径，理由是少一半真机验证。
+- 每次翻译经 `stage.mount` 挂一块 0 × 0 的 `NSHostingView`，里面是带 `translationTask(source:target:action:)` 的空视图；系统把会话交进闭包。会话只在闭包里用，不存进属性；译完即撤下视图。15.0 到 27 走同一条路径，理由是少一半真机验证。
 - `allowsDownload` 为真时先 `prepareTranslation()` 再译；为假且 `status` 已是 `installed` 时直接译。
 - 取消：取消等待中的任务并撤下视图；26.0 起另调 `session.cancel()`。15.x 上框架未必中途停下，迟到结果由面板的版本比对丢弃。
-- 语言清单：`supported()` 的结果按「语言 + 文字」合并地区变体（英语只列一项），中文按简体、繁体分列；系统首选语言排最前，其余按本地化名称排序。未安装的在菜单里带下载记号（画板 LangMenus）。清单只在打开语言菜单时查询，窗口存活期间缓存。
+- 语言清单：`supported()` 的结果按「语言 + 文字」合并地区变体（英语只列一项），中文按简体、繁体分列；系统首选语言排最前，其余按本地化名称排序。未安装的在菜单里带下载记号（画板 LangMenus），系统首选语言不标。清单只在打开语言菜单时查询，窗口存活期间缓存。
 - 「管理…」只打开系统设置的「语言与地区」，不创建组件实例。
 
 ### 5.4 选区内翻译（TR）
@@ -447,15 +458,15 @@ sequenceDiagram
 
 - 方法名到动作编号的对应写死在代码里；`userData` 与文字内容都不参与选动作，文字只作为 `.text` 交出去（CTL-08、A38）。
 - 这是系统交来的专用粘贴板，不是通用剪贴板；不读、不写通用剪贴板。
-- `Config/App-Info.plist` 的 `NSServices` 两项：「翻译所选文字」→ `translateSelection`，「钉住所选文字」→ `pinSelection`；`NSPortName` 是 `MacToolkit`（可执行文件名），`NSSendTypes` 只收纯文字，没有 `NSReturnTypes`。第二项要贴图的「钉住」在 `entries` 里加 `.service` 才有用，那一行没合入前先不登记第二项（菜单里不放点不了的东西）。
-- 启动完成时设 `NSApp.servicesProvider`：写在 `Translate/Panel+Registration.swift` 的 `launch` 闭包里（`Registration.launch`，框架卡 F03），不改 `AppDelegate.swift`。
+- `Config/App-Info.plist` 的 `NSServices` 两项：「翻译所选文字」→ `translateSelection`，「钉住所选文字」→ `pinSelection`；`NSPortName` 是 `MacToolkit`（可执行文件名），`NSSendTypes` 只收纯文字，没有 `NSReturnTypes`。第二项用的是贴图的「钉住」，它的 `entries` 含 `.service`。
+- 启动完成时登记处理者：`Translate/Panel+Registration.swift` 的 `launch` 闭包把它交给 `app.serviceMenu`。`NSApp.servicesProvider` 由 `AppDelegate` 传给装配，测试因此不碰系统的服务菜单。
 - 菜单项不能随开关隐藏（见验证状态），所以规格写的是「无处理者时只展示开启提示」，本设计照做。
 
 ## 6. 并发与取消
 
 - 全部 `@MainActor`。没有值得挪到后台的计算：JSON、SSE 行、SHA-256 都是几 KB 的事。后台只有系统框架与 T13 的网络。
 - 面板每次开始都建一个消费事件的 `Task`，记在 `PanelModel` 名下，同时在账本上记一条 `ledger.hold(label: "翻译", for: owner)`，终态或取消时释放。「正在运行」页因此看得到，停用时账上有余也查得出。
-- 各引擎自己记着发出去的 `run`。
+- 各引擎自己记着发出去的 `run`，每次也在账本上记一条「翻译」，结束时放开。
 
 | 起因 | 谁动手 | 结果 |
 |---|---|---|
@@ -473,7 +484,7 @@ sequenceDiagram
 
 ## 7. 错误与文案
 
-〈名〉是路线的名称（「系统翻译」「DeepL」「本机模型」）。卡片用 Look 的状态行（见 needs），图标：出错是警告三角，进行中是转圈，待发送与缺包用各自的图标。带「…」的按钮会再弹窗。
+〈名〉是路线的名称（「系统翻译」「DeepL」「本机模型」）。卡片用 Look 的状态行（见 needs），图标：出错是警告三角，进行中是转圈，待发送与缺包用各自的图标。带「…」的按钮会再弹窗；本机路线重试不弹窗，写「重试」。
 
 | 情况 | 文案 | 按钮 |
 |---|---|---|
@@ -491,24 +502,25 @@ sequenceDiagram
 | `offline` | 没有网络 | 重试… |
 | `server(503)` / `server(nil)` | 〈名〉出错（503）/ 〈名〉出错 | 重试… |
 | `timeout(billed: true)` | 没收到结果，可能已计费 | 重试… |
-| `timeout(billed: false)` | 没收到完整结果，服务可能已处理过 | 重试… |
+| `timeout(billed: false)`、`interrupted` 而没有片段 | 没收到完整结果，服务可能已处理过 | 重试… |
 | `tooLong` | 5,312 / 5,000 字符；52 / 50 段；140 / 128 KB | 选一段 |
 | `unreachable` | 〈名〉连不上 | 换服务 |
 | `clockSkew` | 电脑时间不准，〈名〉没有接受 | 重试… |
-| `needsSetup` | 〈名〉还没配好 | 服务设置… |
+| `needsSetup`；开着的引擎都没有服务配置（〈名〉是引擎名） | 〈名〉还没配好 | 服务设置… |
 | `redirected` | 〈名〉把请求转到了别处，没有跟随 | 换服务 |
 | `badReply` | 看不懂〈名〉的回复 | 重试… |
 | `systemOnly` | 已设为只用系统自带 | 用系统翻译（系统翻译开着才有） |
 | 路线所属引擎被关 | 「〈引擎名〉」未开启 | 换服务 |
 | 首选找不到 | 首选的翻译服务用不了 | 换服务 |
-| 一条路线都没有 | 翻译方式全关了 | 去开启 |
+| 这次选的服务没了 | 〈名〉用不了 | 换服务 |
+| 引擎全关了 | 翻译方式全关了 | 去开启 |
 | 未完成 | 已收文字，下面一行警告色「未完成」 | 复制、重试… |
 | 已过期 | 划掉的旧译文，下面一行「原文已改」 | 翻译 |
 | 作废 | 图片改过了 | — |
 
 - 「换服务」弹出路线菜单（画板 LangMenus：小标题「仅这次」、各路线、`issue` 写在右侧并灰显、末项「服务设置…」）。「改密钥…」「服务设置…」「去开启」经 `.reveal` 打开设置的对应页。
 - `sameLanguage`、`clockSkew`、`needsSetup`、`redirected`、`badReply`、「未开启」「首选用不了」七句画板上没有，按界面规格第 3 节的写法拟定，可改。
-- 面板自己显示全部翻译错误，不经宿主的失败提示窗。交给宿主提示的只有 `perform` 抛出的：功能未开启、缺权限（`translate.shot`）、识字失败。App 的失败标题表加两行：`translate.text`、`translate.shot` → 「没有翻译」。
+- 面板自己显示全部翻译错误，不经宿主的失败提示窗。交给宿主提示的只有 `perform` 抛出的：功能未开启、缺权限（`translate.shot`）、识字失败。标题是各动作清单里的 `failureTitle`：「没有翻译」。
 - 诊断只记阶段、耗时与 `TranslationFailure` 的名字，不记原文、译文、地址、密钥（第 10 节）。
 
 ## 8. 设置页与菜单行
@@ -525,9 +537,9 @@ sequenceDiagram
 | 第三张卡 | 「译成」弹出菜单；「服务」一行，右侧显示当前首选，点了去「服务」页 | T26：`TranslateDefaultsCard` |
 
 - 设置区视图只读写偏好和 T14 的目录，**不创建任何组件实例**（MOD-01、MOD-03）。
-- 「译成」的选项是 `TranslateCommon` 里的一张固定表（与系统翻译支持的语言一致，本机查得 21 项合并地区后的结果），第一项「跟随系统」。不向引擎查询，理由同上；所选语言某个引擎不支持时，到用的时候显示「不支持」。
+- 「译成」的选项是 `TranslateCommon` 里的一张固定表（与系统翻译支持的语言一致，合并地区后 20 项），第一项「跟随系统」。不向引擎查询，理由同上；所选语言某个引擎不支持时，到用的时候显示「不支持」。
 - 「服务」行不自己存首选，只是「服务 → 首选 → 翻译」的入口（SVC-01 归 T14）。
-- 菜单：首层常用项 `translate.text` 已由框架卡 F10 写进 `StatusMenu.common`（不可用时不列）。「全部工具」的「语言」段按目录自动出现「文字翻译」「截图翻译」，`Categories.swift` 已有 `translate → 语言`，不用改。没有活动行，也没有 `holdings`。
+- 菜单：首层常用项 `translate.text` 写在 `App/FavoriteCommands/FavoritesStore.swift` 的 `usual`（不可用时不列）。「全部工具」的「语言」段按目录自动出现「文字翻译」「截图翻译」，`Categories.swift` 已有 `translate → 语言`，不用改。没有活动行，也没有 `holdings`。
 - 「固定按键」页：作用域 `translate.panel` 没有专门的标题时退回组件标题「翻译」，不用改 App。
 
 ## 9. 性能与空闲时的零活动
@@ -558,7 +570,7 @@ sequenceDiagram
 
 一律 Swift Testing，用中文测试名写出被保证的行为，不写固定时长等待（总设计第 9 节）。
 
-- **窗口与视图不进逻辑测试。** `PanelModel` 不碰 AppKit 窗口；组件有一个可替换的 `presenter`（默认开真窗口），测试换成只记录模型的替身。并排或上下排是纯函数 `PanelLayout.arrangement(width:)`。
+- **窗口与视图不进逻辑测试。** `PanelModel` 不碰 AppKit 窗口；组件有一个可替换的 `present`（默认开真窗口），测试换成只记录模型的替身。并排或上下排是纯函数 `PanelLayout.arrangement(width:)`。
 - **`FakeTranslationEngine`**（`Tests/TranslateTestSupport/FakeTranslationEngine.swift`，T26；放本插件的测试支持目标，`ToolkitTestSupport` 不依赖任何插件）：按脚本吐事件，能卡住不响应取消、能在被关之后继续吐片段、能记录收到的请求与 `proceed`、`cancel` 次数。`Bench+Translate.swift` 把它装成一个测试引擎组件，配上真实路由与运行时。
 - **系统翻译**：`FakeTranslator` 实现 `SystemTranslator`，可设各语言对的状态、译文、取消下载、慢返回。`AppleTranslator` 只做薄封装，靠第 13 节的真机清单。
 - **适配器**：`check`、`call`、`parse` 全是纯函数，用固定的 `now`、`salt` 和字节样本测；另有一条源码检查「不出现 `URLSession`」。
@@ -598,14 +610,14 @@ sequenceDiagram
 
 | 卡 | 拿到 | 交出 | 新增或改动的文件 |
 |---|---|---|---|
-| T26 | Contracts、`Bench`、Look；框架卡 F04、F06 的「公共部分组件」（`isShared`）「`.resultPanel` 入口」「功能页扩展点」「设置跳转」 | `TranslateCommon`、面板部分与 `translate.text`、引擎目录、系统选词入口、测试引擎 | `Plugins/Translate/Common/{Languages,Route,Engine,EngineDirectory,RoutePreference,Segments}.swift`；`Plugins/Translate/Panel/{PanelComponent,PanelModel,PanelPhase,PanelCopy,PanelLayout,PanelWindow,PanelViews,TranslateDefaultsCard}.swift`；`Tests/TranslateTestSupport/{FakeTranslationEngine,Bench+Translate}.swift`；`Tests/TranslatePanelTests/`；`App/SelectedTextService/SelectedTextService.swift`；`App/Composition/Translate/Panel+Registration.swift`；`Config/App-Info.plist`；`AppTests/SelectedTextServiceTests.swift` |
+| T26 | Contracts、`Bench`、Look；框架卡 F04、F06 的「公共部分组件」（`isShared`）「`.resultPanel` 入口」「功能页扩展点」「设置跳转」 | `TranslateCommon`、面板部分与 `translate.text`、引擎目录、系统选词入口、测试引擎 | `Plugins/Translate/Common/{Languages,Route,Engine,EngineDirectory,RoutePreference,Segments}.swift`；`Plugins/Translate/Panel/{PanelComponent,PanelModel,PanelPhase,PanelCopy,PanelLayout,PanelPreferences,PanelWindow,PanelViews,PanelControls,TranslateDefaultsCard}.swift`；`Tests/TranslateTestSupport/{FakeTranslationEngine,Bench+Translate}.swift`；`Tests/TranslatePanelTests/`；`App/SelectedTextService/SelectedTextService.swift`；`App/Composition/Translate/Panel+Registration.swift`；`Config/App-Info.plist`；`AppTests/SelectedTextServiceTests.swift` |
 | T27 | `TranslateCommon`、测试引擎的写法 | 组件 `translate.system` | `Plugins/Translate/System/{SystemComponent,SystemEngine,SystemTranslator,AppleTranslator,LanguagePacksRow}.swift`；`Tests/TranslateSystemTests/`（含 `FakeTranslator`）；`App/Composition/Translate/System+Registration.swift` |
-| T28 | `TranslateCommon`、T13 的出口与替身、T14 的目录 | 组件 `translate.model` | `Plugins/Translate/Model/{ModelComponent,ModelEngine,ChatRequest,ChatStream,AddServiceAccessory}.swift`；`Tests/TranslateModelTests/`；`App/Composition/Translate/Model+Registration.swift` |
-| T29 | 同 T28 | 厂商协议、组件 `translate.api`、DeepL 适配器 | `Plugins/Translate/Common/Vendor.swift`；`Plugins/Translate/API/{APIComponent,APIEngine,AddServiceAccessory}.swift`；`Plugins/Translate/DeepL/{DeepLVendor,DeepLLanguages}.swift`；`Tests/{TranslateAPITests,TranslateDeepLTests}/`；`App/Composition/Translate/{API+Registration,Vendors}.swift` |
-| T30 | 厂商协议 | 有道适配器 | `Plugins/Translate/Youdao/{YoudaoVendor,YoudaoSign,YoudaoLanguages}.swift`；`Tests/TranslateYoudaoTests/`；`Vendors.swift` 加一行 |
+| T28 | `TranslateCommon`、T13 的出口与替身、T14 的目录 | 组件 `translate.model` | `Plugins/Translate/Model/{ModelComponent,ModelEngine,AddServiceAccessory}.swift`；`Tests/TranslateModelTests/`；`App/Composition/Translate/Model+Registration.swift` |
+| T29 | 同 T28 | 厂商协议、组件 `translate.api`、DeepL 适配器 | `Plugins/Translate/Common/Vendor.swift`；`Plugins/Translate/API/{APIComponent,APIEngine,VendorAdapter,AddServiceAccessory}.swift`；`Plugins/Translate/DeepL/{DeepLVendor,DeepLLanguages}.swift`；`Tests/{TranslateAPITests,TranslateDeepLTests}/`；`App/Composition/Translate/{API,Vendors}+Registration.swift` |
+| T30 | 厂商协议 | 有道适配器 | `Plugins/Translate/Youdao/{YoudaoVendor,YoudaoSign,YoudaoLanguages}.swift`；`Tests/{TranslateYoudaoTests,TranslateFlowTests}/`；`Vendors+Registration.swift` 加一行 |
 | TR | 面板部分、系统翻译、识字的无界面动作、选区附属槽、「结果留在选区」标记 | `translate.shot`、`translate.image`、选区卡片 | `Plugins/Translate/Panel/{RegionCard,RegionFlow,RegionMount}.swift`；`PanelComponent.swift` 的清单加两个动作；`Tests/TranslatePanelTests/RegionCardTests.swift`、`Tests/TranslatePanelComponentTests/RegionTests.swift`、`Tests/TranslateTestSupport/FakeReader.swift`、`AppTests/TranslateInlineTests.swift` |
 
-**原先要主会话串行加的行**（框架裁决后只作记录：`Package.swift`、`Plugins.swift`、`App.xcconfig`、`StatusMenu.swift` 已由 F03、F10 加好；`servicesProvider` 写在本组登记文件的 `launch` 里，不改 `AppDelegate.swift`；失败标题写在动作的 `failureTitle`，不改 `FailureNotice.swift`；「钉住」加 `.resultPanel` 由 F04 做，加 `.service` 仍由 T26 提给截图一组）
+**原先要主会话串行加的行**（框架裁决后只作记录：`Package.swift`、`Plugins.swift`、`App.xcconfig`、`StatusMenu.swift` 已由 F03、F10 加好；处理者在本组登记文件的 `launch` 里交给 `app.serviceMenu`，`NSApp.servicesProvider` 由 `AppDelegate` 传入的闭包设；失败标题写在动作的 `failureTitle`，不改 `FailureNotice.swift`；「钉住」加 `.resultPanel` 由 F04 做，加 `.service` 由 F21 做）
 
 | 文件 | 行 | 卡 |
 |---|---|---|
@@ -615,16 +627,22 @@ sequenceDiagram
 | `Config/App.xcconfig` | `INFOPLIST_FILE = Config/App-Info.plist` | T26 |
 | `App/Shell/StatusMenu.swift` | `common` 末尾加 `"translate.text"` | T26 |
 | `App/Shell/FailureNotice.swift` | 标题表加 `translate.text`、`translate.shot` → 「没有翻译」 | T26、TR |
-| `Plugins/Capture/Pin/PinComponent.swift` | 「钉住」的 `entries` 加 `.resultPanel`、`.service` | 两处都由框架卡 F04 加（它本来就要给「编辑」「钉住」加 `.resultPanel`），T26 不改这个文件 |
+| `Plugins/Capture/Pin/PinComponent.swift` | 「钉住」的 `entries` 加 `.resultPanel`、`.service` | `.resultPanel` 由框架卡 F04 加，`.service` 由 F21 加，T26 不改这个文件 |
 | `App/Composition/Translate/Panel+Registration.swift` | T14 落地后把 `RoutePreference` 的登记换成读 T14 的适配 | T14 之后 |
 
-`Panel+Registration.swift` 的形状（未编译）：
+`Panel+Registration.swift` 的形状：
 
 ```swift
 extension Registration {
     static let translatePanel = Registration(plugin: "translate", components: [TranslatePanelComponent.self], services: { app in
-        app.capabilities.register(.translationDirectory) { _ in LiveEngineDirectory(catalog: app.center.catalog, host: app.runtime) }
-        app.capabilities.register(.routePreference) { _ in BuiltInPreference() }
+        // 先造好再交进闭包：能力表归装配所有，闭包里再引用装配就成了环。
+        let directory = LiveEngineDirectory(catalog: app.center.catalog, host: app.runtime), preference = ProviderPreference(app.providers)
+        app.capabilities.register(.translationDirectory) { _ in directory }
+        app.capabilities.register(.routePreference) { _ in preference }
+    }, settings: [
+        SettingsSection(component: "translate.panel", slot: .page(order: 0)) { AnyView(TranslateDefaultsCard($0)) },
+    ], launch: { app in
+        app.serviceMenu(SelectedTextService(center: app.center) { [weak center = app.center] in center?.onFailure($0, $1) })
     })
 }
 ```
@@ -638,14 +656,11 @@ extension Registration {
 | `translationTask` 在窗口面板里的隐藏视图中触发 | 只读了接口，没有装语言包，没跑过 | 把承载视图做成可见的 1 × 1 透明视图；仍不行则 26.0 起改用直接会话，15.x 标为不支持并在卡片上说明 |
 | 同上，在选区层（不激活、层级很高的面板）里触发 | 同上 | 选区卡片遇到系统路线时把文字转到面板窗口翻译；26.0 起已装语言包的可用直接会话，不需要视图 |
 | 已装语言包时断网成功（A09） | 本机没装语言包 | 无退路，T27 真机验证时必须过 |
-| 用户取消系统下载框时抛什么 | 文档没写 | 设计不区分：`allowsDownload` 那一步任何非成功都回到「缺语言包」 |
+| 用户取消系统下载框时抛什么 | 文档没写 | 设计不区分抛了什么：重新查一次语言包，仍缺就回到「缺语言包」，已经装好就直接译 |
 | 任务取消能否中止系统翻译 | 15.x 没有 `cancel()` | 结果按版本丢弃；长文本可能白算一次 |
 | 很长的原文交给系统翻译要多久 | 没有公开上限 | 实测后给系统路线加本地段数上限，超了显示「超出长度」 |
 | 「管理…」能否直达「翻译语言」 | 系统设置的地址没有公开文档 | 只打开「语言与地区」 |
 | 服务菜单：新装后何时出现、是否默认勾选、应用没运行时由服务拉起能否收到这次调用 | 都要真机 | 出现得晚：首次打开时调一次 `NSUpdateDynamicServices()`。没默认勾选：在翻译页加一句指路。拉起后收不到：保留，由用户再点一次 |
-| `INFOPLIST_FILE` 与自动生成合并 | 没构建过 | 见第 2 节 |
 | 有道签名的长度单位、换行是否原样返回 | 官方示例各语言不一致 | 单位集中在一个函数；换行不保留时不给 `segments`，整块显示 |
-| DeepL、有道的端点、语言代码、业务码、Free 密钥后缀 | 凭公开文档的记忆，未联网复核 | 接入时对官方文档逐项核对后再写进适配器 |
 | 本机模型输出里的思考标记、代码围栏 | 模型各异 | 首版原样显示；确有困扰再议，不在适配器里猜 |
 | 真实联调 | 没有用户授权的密钥，项目文档不构成付费调用授权 | 验收记「模拟通过」，真实联调标「未验证」，等用户自己发起 |
-| 框架四项能力（公共部分组件、选区附属槽与留在选区、功能页扩展点、两个新入口）未落地 | 已有框架卡：`isShared`（F01、F04、F06）、`.selectionAccessory` 与 `staysInSelection`（F12）、`Registration.settings`（F06）、`.resultPanel` 与 `.pipeline`（F01、F04） | T26 卡在第一项上，没有退路；TR 卡在第二项上；功能页扩展点没有时三块设置内容先不出现，面板照用 |

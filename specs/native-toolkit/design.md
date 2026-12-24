@@ -74,9 +74,9 @@ flowchart TD
 ```
 
 - 路由与运行时互不依赖，都只认 Contracts 里的 `ComponentHost`、`CommandCenter`，在 App/Composition 里接上。
-- 只有 `CaptureShot` 依赖 `Selection`。组件拿不到 `StillCapture` 的原始帧。组件能导入哪些服务，以 `Package.swift` 里 `component(…, services:)` 写明的为准。
-- 组件目标名 = 插件目录名 + 组件目录名，例如 `Plugins/Capture/Shot` 对应 `CaptureShot`。同插件共用代码放 `Plugins/<插件>/Common`，本里程碑不需要。
-- `Shared/Look`（U03）：品牌色与状态色、浮条、警告条、键帽、卡片组、设置行、品牌图形。只用 AppKit、SwiftUI，不依赖本仓库任何目标。`Selection`、三个截图组件和 App 可以依赖它，组件要在 `component(…, services:)` 里写明 `"Look"`。依赖检查为此只多放行一项：Services 层可以导入 `Look`。
+- 组件里依赖 `Selection` 的是 `CaptureShot`、`OCRVision`、`OCRQuickCopy`、`TranslatePanel`。组件拿不到 `StillCapture` 的原始帧。组件能导入哪些服务，以 `Package.swift` 里 `component(…, services:)` 写明的为准。
+- 组件目标名 = 插件目录名 + 组件目录名，例如 `Plugins/Capture/Shot` 对应 `CaptureShot`。同插件共用代码放 `Plugins/<插件>/Common`。
+- `Shared/Look`（U03）：品牌色与状态色、浮条、警告条、键帽、卡片组、设置行、品牌图形。只用 AppKit、SwiftUI，不依赖本仓库任何目标。服务、各组件和 App 可以依赖它，组件要在 `component(…, services:)` 里写明 `"Look"`。依赖检查为此只多放行一项：Services 层可以导入 `Look`。
 - 「全部快捷键」的四个目标（需求见 [shortcut-map 规格](../shortcut-map/spec.md)）。前三个在 `Services/`，只有目录能导入两个来源：
 
   | 目标 | 做什么 | 可导入 |
@@ -93,13 +93,11 @@ flowchart TD
 MacToolkit.xcodeproj/project.pbxproj     T01 建好后不再改
 Config/                                  T01  Base / App / AppTests .xcconfig，Signing.local.xcconfig.example
 App/
-├─ Shell/                                T01  main、AppDelegate、InstanceLock、MainMenu、HostComponent、搜索面板、设置窗口框架
+├─ Shell/                                T01  main、AppDelegate、InstanceLock、MainMenu、HostComponent、菜单；Search/ 搜索面板
 │  └─ System/                            T01  Prompt，以及剪贴板、图片文件、权限、系统事件的正式实现
 ├─ Composition/                          T01 建 Composition、Registration、Plugins；T02–T04 各接自己的线
-│  ├─ Hotkeys+Registration.swift         T04
 │  ├─ Selection+Registration.swift       T10
 │  └─ Capture/{Shot,Editor,Pin}+Registration.swift   T15 T16 T17
-├─ CommandAdapters/                      T02  菜单、搜索列表对命令中心的适配
 ├─ PluginCenter/                         T03
 ├─ Settings/                             设置窗与各页 U07–U10、U20，见第 11 节
 └─ ShortcutSettings/                     T04
@@ -124,7 +122,7 @@ Packages/Toolkit/
 
 本节是全部公共声明，连同实现原样落地。后续卡**只许新增，不许改已有签名**；确需改动时交主会话决定。
 
-声明以源码为准：`Identifiers.swift`、`ChangeSignal.swift`、`Manifest.swift`、`Catalog.swift`、`Content.swift`、`ScreenTarget.swift`、`Invocation.swift`、`Component.swift`、`Ownership.swift`、`ImageRef.swift`、`HostServices.swift`、`Hosting.swift`、`CommandSearch.swift`。
+声明以源码为准：`Identifiers.swift`、`ChangeSignal.swift`、`Manifest.swift`、`Catalog.swift`、`Content.swift`、`ScreenTarget.swift`、`Invocation.swift`、`Component.swift`、`Ownership.swift`、`ImageRef.swift`、`HostServices.swift`、`Hosting.swift`、`CommandSearch.swift`。之后增补的见[框架扩展设计](design/framework.md)。
 
 ### 使用约定（容易写错的地方）
 
@@ -280,7 +278,7 @@ stateDiagram-v2
 | 同一进程重复注册 | 任意 | -9878 |
 | 系统占用的 ⌘Space | 独占 | **0**，系统并不拒绝 |
 
-因此冲突要查三处：本应用的绑定、`reserved`、系统返回值。对方没有用独占方式时**查不出来**，界面文案只能说「组合不可用」，不能承诺「没有冲突」。
+因此冲突要查三处：本应用的绑定、`reserved`、系统返回值。对方没有用独占方式时**查不出来**，界面文案只能说「组合键不可用」，不能承诺「没有冲突」。
 
 - 录入组合时设 `isRecording = true`，全部全局键先撤下，否则按键会先触发业务。录到按键后直接 `bind`：没过检查（被占用、保留键）时录入继续；通过检查则自动结束录入、恢复旧键，再走正常改绑，所以被系统拒绝时旧键仍有效。
 - 锁屏、休眠时调用 `releaseHeld()`，按住的会话按取消处理，不提交内容。
@@ -328,13 +326,14 @@ stateDiagram-v2
 7. 目标窗口关闭**不结束**截图：撤高亮、`target` 置 nil、发 `changes`、在选区层提示「窗口已关闭　点按窗口重选」，`confirmed()` 继续等。只有断屏、锁屏、休眠抛 `.stale`，而且之后一直抛。点定后才发现窗口没了，由 `image()` 抛 `.stale` 并回到选择。
 8. `stepAside()` 藏起选区层并交出键盘焦点，但冻结画面、选区与账本记录都不动。实测 `NSSavePanel` 的默认层级是 0，主菜单是 24；选区层要盖住菜单栏，所以不让开就一定压住面板。让开期间断屏、锁屏照常处理。
 9. 静态选区不占用实时采集：让开后的预览与录制由接收方独立申请，不能因为选区还在就报 `.busy`。
-10. 全应用一个选区中心，按 Owner 各发一份门面，在 `Selection+Registration.swift` 里登记。`SelectionCenter` 是给 T10 的内部命名建议，下面这段**未编译**：
+10. 全应用一个选区中心，按 Owner 各发一份门面，在 `Selection+Registration.swift` 里登记：
 
 ```swift
 extension Registration {
     static let selection = Registration(services: { app in
-        let center = SelectionCenter(capture: SystemStillCapture(), curtain: app.curtain)
+        let center = SelectionCenter(capture: SystemStillCapture(), curtain: app.curtain, events: app.systemEvents, liveSession: { [weak app] in app?.liveOccupancy() })
         app.capabilities.register(.selection) { center.service(for: $0) }
+        app.capabilities.register(.selectionAccessory) { center.accessories(for: $0) }
     })
 }
 ```
@@ -350,7 +349,7 @@ extension Registration {
 | T01 | spec、本文第 3、10 节 | 工程、Config、Contracts、宿主动作、系统服务实现、替身底子 | 建 `Composition.swift`、`Registration.swift`、`Plugins.swift` |
 | T02 | Contracts | `CapabilityRegistry`、`CommandRouter`、菜单与搜索适配器 | 改 `Composition.swift`，删 T01 的临时命令中心 |
 | T03 | `CapabilityRegistry`、`ComponentHost` | `PluginRuntime`、`SwitchBook`、`PreferenceVault`、`DataVault`、插件中心 | 改 `Composition.swift`，接 `persist`、`drain`、`askUnsaved` |
-| T04 | `CommandCenter`、`PreferenceVault` | `HotkeyCenter`、`CarbonHotkeys`、快捷键设置页 | `Hotkeys+Registration.swift` |
+| T04 | `CommandCenter`、`PreferenceVault` | `HotkeyCenter`、`CarbonHotkeys`、快捷键设置页 | 改 `Composition.swift` |
 | T10 | Contracts（`Owner`、`ImageRef`、`Curtain`） | `StillCapture`、`ScreenTargets`、`.selection` 能力 | `Selection+Registration.swift` |
 | T15 | `.selection`、`.clipboard`、`.imageFiles`、`.handoff` | `ShotComponent` | `Capture/Shot+Registration.swift` |
 | T16 | `.clipboard`、`.imageFiles`、`.handoff` | `EditorComponent` | `Capture/Editor+Registration.swift` |
@@ -390,10 +389,10 @@ extension Registration {
 ### T03 插件中心、组件开关与生命周期
 
 - 样例的 `PluginRuntime`、`PreferenceVault`、`DataVault` 可直接采用，主要工作是界面与验收测试。
-- 单组件插件只显示一个开关。总开关关闭时组件开关置灰；若仍单独打开某个组件，视为只要它。
+- 单组件插件只显示一个开关。总开关关闭时组件开关仍可点，单独打开某个组件，视为只要它。
 - `enable(plugin:)` 返回 false 时弹出勾选，再调用 `enable(_:)`。
 - 「占用」从 `ledger.entries(of:)` 读，只在详情打开时读，不设定时器。
-- 清数据：先列 `storedData` 与 `bytes(of:)`，确认后停用组件，**`disable` 正常返回**才 `erase`，抛错就停下。与重置偏好是两个按钮。
+- 清数据：先列 `storedData`（没写的列 `data` 各类的标题）与 `usage(of:)` 的大小，确认后停用组件，**`disable` 正常返回**才 `erase`，抛错就停下。与重置偏好是两个按钮。
 - `askUnsaved`：一项用 `Prompt` 弹窗（不保存 / 取消 / 保存…）；多项且是关闭功能用逐项处理窗；多项且是退出先问一次（不保存 / 取消 / 逐项保存…）。签名不变。逐项处理窗的「全部保存…」依次为每项弹保存面板。
 - 退出时的询问在 `.terminateLater` 的模态循环里弹出。探针已确认提示窗在其中能响应点击，仍要用真实插件走一遍注销。
 - `vault.damaged` 或 `hasBackup` 为真的项，在功能页的组件行和「功能」总页标出「设置读不出来」加「重置…」。
@@ -414,7 +413,7 @@ extension Registration {
 
 - 样例 `ShotComponent` 的 `perform` 骨架可以保留：`begin → attach → 循环 { confirmed → deliver }`，失败留在循环里重试，包括窗口刚好关闭时 `image()` 抛的 `.stale`。
 - 弹保存面板、确认框或转实时采集之前都先 `stepAside()`，取消或失败后恢复，成功直接 `close()`。样例的 `aside` 已是这个写法。
-- 工具栏不认识任何具体动作，按 `placement` 排。建议顺序：画笔 10、荧光笔 20、马赛克 30、遮挡 40、识字 50、翻译 60、钉住 70、复制 80；`more` 层进「更多」菜单。
+- 工具栏不认识任何具体动作，按 `placement` 排。顺序：画笔 10、荧光笔 20、马赛克 30、遮挡 40、识字 50、翻译 60、钉住 70；`more` 层进「更多」菜单，取消、复制固定在末尾。
 - 实现 `control(.reveal, …)`：截图中再次触发时把选区带回最前。样例没有实现。
 - `handoff.changes` 与 `session.changes` 触发时都重建按钮：前者是组件开关，后者是选定位置。只订阅前者，录屏、长截图按钮永远不出现。放不下时先收起次要按钮，「复制」始终可见。
 - 交接时总是带上 `target`，接收方可以在原位置打开。
@@ -435,7 +434,7 @@ extension Registration {
 ### T17 桌面图钉
 
 - 面板用 `NSPanel`，`.nonactivatingPanel`、`.floating` 层级。
-- 可见性按第 3 节的公式算：监听 `Curtain.changes` 与锁屏事件后重算，不写「恢复」。锁屏置 `hiddenByLock`，解锁不自动清除，由「恢复全部」清除。
+- 可见性按第 3 节的公式算：监听 `Curtain.changes` 与锁屏事件后重算，不写「恢复」。锁屏置 `hiddenByLock`，解锁不自动清除，由「显示隐藏的贴图」清除。
 - 有贴图才订阅 `SystemEvents`，最后一张关闭即取消；测试断言停用后 `observerCount` 为 0。
 - 保存只标记 `saved`，**不关窗**，关窗只在用户关闭或 `shutdown()`。样例已有「第二张保存失败，两张都还在」的测试。
 - 断屏时把窗口收回仍在线的屏幕。复制给出原分辨率合成图，不带透明度。

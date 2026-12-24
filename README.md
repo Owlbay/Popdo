@@ -1,6 +1,6 @@
 # 一下（Tap） · 原生桌面效率工具
 
-**[阅读完整功能需求文档](PRD.html)** · [Markdown 需求原稿](specs/native-toolkit/spec.md) · [41 张开发任务卡](specs/native-toolkit/tasks/README.md)
+**[阅读完整功能需求文档](PRD.html)** · [Markdown 需求原稿](specs/native-toolkit/spec.md) · [开发任务卡](specs/native-toolkit/tasks/README.md)
 
 以下资料为方案调研。产品范围、开关、默认值与验收以功能需求文档为准，调研材料里的「视频插件」「编辑插件」等旧称指现在的同名组件。阅读版由原稿生成，改动与定稿请以原稿为准。
 
@@ -12,7 +12,7 @@
 
 ## 这轮复查重点
 
-按功能分为 8 个插件，下设 15 个可单独开关的组件，共用能力放在底座。定稿现有 143 条编号需求、40 项验收和 41 张任务卡。实际开销和操作步数尚待验证。
+按功能分为 8 个插件，下设 15 个可单独开关的组件，共用能力放在底座。定稿现有 143 条编号需求、40 项验收，任务卡见[任务索引](specs/native-toolkit/tasks/README.md)。首版之后另加了[「查快捷键」](specs/shortcut-map/spec.md)插件。实际开销和操作步数尚待验证。
 
 | 关注点 | 具体变化 | 原稿位置 |
 |---|---|---|
