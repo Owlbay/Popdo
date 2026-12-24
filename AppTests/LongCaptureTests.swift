@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 import WorkBudget
 
 /// 一张 360 × 3000 的长页面，每行内容都不同；只露出 600 行。不碰真实屏幕。
-@MainActor private enum Paper {
+@MainActor enum Paper {
     static let width = 360, height = 3000, viewport = 600
     static let target = ScreenTarget.region(CGRect(x: 0, y: 0, width: width, height: viewport), on: .init(id: 9999, uuid: "TEST", pixelWidth: 800, pixelHeight: 800, scale: 1))
     static let pixels: [UInt32] = (0..<height).flatMap { row -> [UInt32] in
@@ -67,7 +67,7 @@ import WorkBudget
     }
     func ended() async -> LiveEnding { if let ending { return ending }; return await withCheckedContinuation { waiters.append($0) } }
 }
-@MainActor private final class Quiet: HintPresenting, DonePresenting {
+@MainActor final class Quiet: HintPresenting, DonePresenting {
     private(set) var shows = 0
     let run: ((ScrollCommand) -> Void)?
     init(_ run: ((ScrollCommand) -> Void)? = nil) { self.run = run }

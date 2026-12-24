@@ -35,7 +35,7 @@ private final class ScriptedEngine: LiveEngine {
     private struct Stream: EngineStream { let onStop: @Sendable () -> Void; func stop() async { onStop() } }
 }
 /// 取景层、黄框与控制条只记在这里，不上屏。
-@MainActor private final class UnseenSurface: LiveSurface {
+@MainActor final class UnseenSurface: LiveSurface {
     private(set) var framing: Framing?, bar: NSView?, style = LiveFrameStyle.hidden, isClosed = false, isAside = false, reveals = 0
     func open(_ framing: Framing) { self.framing = framing }
     func setAside(_ isAside: Bool) { self.isAside = isAside }
@@ -46,13 +46,13 @@ private final class ScriptedEngine: LiveEngine {
     func confirm(_ size: String) async -> Bool { true }
     func close() { framing = nil; bar = nil; isClosed = true }
 }
-@MainActor private final class UnseenResult: ResultPresenting {
+@MainActor final class UnseenResult: ResultPresenting {
     private(set) var shows = 0, isClosed = false
     func show() { shows += 1 }
     func close() { isClosed = true }
 }
 /// 选文件的一律照给好的答，不出面板。
-@MainActor private final class QuietDesk: FileDesk {
+@MainActor final class QuietDesk: FileDesk {
     let folder: URL
     private(set) var names: [String] = [], revealed: [URL] = []
     init(_ folder: URL) { self.folder = folder }
