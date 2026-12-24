@@ -71,10 +71,12 @@ public final class FakeRemoteEngine: TranslationEngineSource {
 
     /// - Parameters:
     ///   - components: 被测的组件，如面板。
+    ///   - others: 别的插件的组件，一个一插件。混在一起的话，它们开着就关不掉翻译的公共部分。
     ///   - engines: 装着哪些引擎；空即一个都没有。
-    public init(_ components: [any Component.Type] = [], engines: [any Component.Type] = [FakeLocalEngine.self, FakeRemoteEngine.self]) {
+    public init(_ components: [any Component.Type] = [], others: [any Component.Type] = [], engines: [any Component.Type] = [FakeLocalEngine.self, FakeRemoteEngine.self]) {
         let types = components + engines
-        bench = Bench([PluginManifest(id: "translate", title: "翻译", components: types.map { $0.manifest })], types: types)
+        bench = Bench([PluginManifest(id: "translate", title: "翻译", components: types.map { $0.manifest })]
+            + others.map { PluginManifest(id: PluginID($0.manifest.id.rawValue + ".plugin"), title: $0.manifest.title, components: [$0.manifest]) }, types: types + others)
         directory = LiveEngineDirectory(catalog: bench.router.catalog, host: bench.runtime)
         let (local, remote, directory, preference, clipboard, handoff) = (local, remote, directory, preference, clipboard, handoff)
         bench.addHostServices()

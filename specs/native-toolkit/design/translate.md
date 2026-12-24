@@ -422,8 +422,11 @@ sequenceDiagram
 
 - 找识字动作不写死对方的编号：`handoff.actions(at: .pipeline, for: .image, target: nil)` 里第一个 `produces` 含 `.lines` 的。识字失败原样抛回 Shot，由它在工具栏旁提示；**不调用翻译**（XFR-02）。
 - 卡片照画板 LangRegionTrans：逐行「译文在上、原文在下」，底部是语向、路线、钉住、在窗口中打开、「复制译文」。有低置信行（`confidence < 0.9` 或缺评分）时多一个「校对」，把识别行交给识字的校对窗：在 `.resultPanel` 的交接清单里按编号找 `ocr.text.review`（ocr.md 3.1，T23 交付），没有就不显示。
-- 卡片里要弹窗的事分两种。发送确认：`slot.stepAside()` → 确认框 → 恢复，结果仍回到卡片。下载语言包、改密钥、服务设置、在窗口中打开：把同一个 `PanelModel` 交给一扇新面板窗口并 `slot.closeSelection()`，在窗口里继续。理由：那些窗口与系统下载框都会被选区层压住。
-- `translate.shot`（独立的「截图翻译」）自己开选区：`begin(.init(mode: .region, confirmsOnRelease: true))` → `image()` → 同上识字、翻译 → `session.attach(卡片)`。`perform` 在选区关闭前不返回，循环等 `confirmed()`，用户重新框选就重来一遍。截图组件关着也能用。
+- 还没有译文时，正文换成一句话和它的按钮（画板 LangStatesTrans），底部的语向、路线、「在窗口中打开」照旧。语向是一个按钮，菜单里分「源语言」「目标语言」。超过约五段在卡里滚动。底部放不下时先省路线的图标，再收短文字。
+- 回车等于点强调色的那个按钮：有译文时是「复制译文」，待发送时是「发送…」；没有强调色按钮时不起作用。复制、钉住、校对做成后收起选区；没做成的原因写在卡上，可以再试。
+- 卡片里要弹窗的事分两种。发送确认：`slot.stepAside()` → 确认框 → 恢复，结果仍回到卡片。下载语言包、选一段、改密钥、去开启、服务设置、在窗口中打开：先 `slot.closeSelection()`，再把同一个 `PanelModel` 交给一扇新面板窗口，在窗口里继续。理由：那些窗口与系统下载框都会被选区层压住。
+- 搬进窗口时已经发出去的外接请求接着收，不重发；正在译的系统翻译借的是卡里的视图，随选区没了，在窗口里重来一次。停在「缺语言包」的那一次手里仍是卡给的 `RegionStage`，它从此转交给新窗口。
+- `translate.shot`（独立的「截图翻译」）自己开选区：`begin(.init(mode: .region, confirmsOnRelease: true))` → `image()` → 同上识字、翻译 → `session.attach(卡片)`。`perform` 在选区关闭前不返回，循环等 `confirmed()`，用户重新框选就重来一遍。截图组件关着也能用。用方向键挪了框，旧译文当场撤下，写「图片改过了」，按回车或点「翻译」才认新的。没有文字时留着选区写「没有文字」，可以重新框；识字失败时收起选区，由宿主说明。在框里点一下，选区服务也当成确认，这里只认回车。
 - 两条路共用卡片视图与 `PanelModel`，差别收在一个内部协议 `RegionMount`（挂载、让开、关闭选区）后面。
 
 ### 5.5 系统选词入口（T26，`App/SelectedTextService`）
@@ -600,7 +603,7 @@ sequenceDiagram
 | T28 | `TranslateCommon`、T13 的出口与替身、T14 的目录 | 组件 `translate.model` | `Plugins/Translate/Model/{ModelComponent,ModelEngine,ChatRequest,ChatStream,AddServiceAccessory}.swift`；`Tests/TranslateModelTests/`；`App/Composition/Translate/Model+Registration.swift` |
 | T29 | 同 T28 | 厂商协议、组件 `translate.api`、DeepL 适配器 | `Plugins/Translate/Common/Vendor.swift`；`Plugins/Translate/API/{APIComponent,APIEngine,AddServiceAccessory}.swift`；`Plugins/Translate/DeepL/{DeepLVendor,DeepLLanguages}.swift`；`Tests/{TranslateAPITests,TranslateDeepLTests}/`；`App/Composition/Translate/{API+Registration,Vendors}.swift` |
 | T30 | 厂商协议 | 有道适配器 | `Plugins/Translate/Youdao/{YoudaoVendor,YoudaoSign,YoudaoLanguages}.swift`；`Tests/TranslateYoudaoTests/`；`Vendors.swift` 加一行 |
-| TR | 面板部分、系统翻译、识字的无界面动作、选区附属槽、「结果留在选区」标记 | `translate.shot`、`translate.image`、选区卡片 | `Plugins/Translate/Panel/{RegionCard,RegionFlow,RegionMount}.swift`；`PanelComponent.swift` 的清单加两个动作；`Tests/TranslatePanelTests/RegionTests.swift` |
+| TR | 面板部分、系统翻译、识字的无界面动作、选区附属槽、「结果留在选区」标记 | `translate.shot`、`translate.image`、选区卡片 | `Plugins/Translate/Panel/{RegionCard,RegionFlow,RegionMount}.swift`；`PanelComponent.swift` 的清单加两个动作；`Tests/TranslatePanelTests/RegionCardTests.swift`、`Tests/TranslatePanelComponentTests/RegionTests.swift`、`Tests/TranslateTestSupport/FakeReader.swift`、`AppTests/TranslateInlineTests.swift` |
 
 **原先要主会话串行加的行**（框架裁决后只作记录：`Package.swift`、`Plugins.swift`、`App.xcconfig`、`StatusMenu.swift` 已由 F03、F10 加好；`servicesProvider` 写在本组登记文件的 `launch` 里，不改 `AppDelegate.swift`；失败标题写在动作的 `failureTitle`，不改 `FailureNotice.swift`；「钉住」加 `.resultPanel` 由 F04 做，加 `.service` 仍由 T26 提给截图一组）
 

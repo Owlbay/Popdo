@@ -94,6 +94,10 @@ package enum PanelCopy {
     package static func source(_ from: LanguageID?, detected: LanguageID?) -> String {
         from.map(Languages.name) ?? detected.map { "\(Languages.name($0))（自动）" } ?? "自动检测"
     }
+    /// 选区里的卡把两边并成一个按钮。
+    package static func direction(_ from: LanguageID?, detected: LanguageID?, to: LanguageID) -> String {
+        "\((from ?? detected).map(Languages.name) ?? "自动检测") → \(Languages.name(to))"
+    }
     /// 复制、钉住没做成时的一句原因。
     static func reason(_ error: ActionError, or other: String) -> String {
         if case .failed(_, let message) = error { message } else { other }

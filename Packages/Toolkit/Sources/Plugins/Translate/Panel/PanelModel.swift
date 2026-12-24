@@ -12,6 +12,8 @@ import TranslateCommon
     package enum MainButton { case translate, stop, copy }
     /// 双语贴图。按编号认：别的动作也收识别行，次序还可能在它前面。
     private static let pin: ActionID = "capture.pin.pin"
+    /// 识字的校对窗口。
+    private static let review: ActionID = "ocr.text.review"
 
     package private(set) var text: String
     /// 原文来自几行识别结果，改过原文就不再标。
@@ -27,6 +29,7 @@ import TranslateCommon
     /// 这一扇窗用的路线，只管这一次（SVC-01）。用不了时仍是它，名称照样显示。
     package private(set) var route: RouteInfo
     package private(set) var canPin = false
+    private var canReview = false
     /// 刚复制成功，按钮上写 1.5 秒「已复制」。
     package private(set) var hasCopied = false
     /// 复制、钉住没做成的原因，到下一次操作为止。
@@ -42,6 +45,8 @@ import TranslateCommon
     @ObservationIgnored private let tools: Tools
     /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。
     @ObservationIgnored private let source = ContentSource()
+    /// 交来的识别行，评分与位置原样留着，校对要用。
+    @ObservationIgnored private var lines: [TextLine] = []
     /// 原文出自的那张图。手输、选词、剪贴板来的没有。
     @ObservationIgnored private var origin: (version: ContentVersion, watch: Subscription?)?
     @ObservationIgnored private var run: (any TranslationRun)?
@@ -64,7 +69,7 @@ import TranslateCommon
         to = target
         switch input {
         case .text(let text): self.text = text
-        case .lines(let lines): text = lines.map(\.text).joined(separator: "\n"); recognized = lines.count
+        case .lines(let lines): text = lines.map(\.text).joined(separator: "\n"); recognized = lines.count; self.lines = lines
         default: text = ""
         }
         route = RouteInfo(id: .system, title: "系统翻译", symbol: "display", isExternal: false)
@@ -87,7 +92,7 @@ import TranslateCommon
         eraseSource()
         invalidate()
         request = nil
-        text = ""; recognized = nil; selection = nil; detected = nil
+        text = ""; recognized = nil; lines = []; selection = nil; detected = nil
         phase = .outdated
     }
     /// 图在别的线程改时通知可能还没排到，所以写入、送出、复制、钉住之前各看一次。
@@ -303,38 +308,54 @@ import TranslateCommon
     }
     package func pressMain() { switch main { case .translate: translate(); case .stop: stop(); case .copy: copy() } }
 
-    /// 只写译文。
-    package func copy() {
-        guard checkOrigin(), let text = copyable, let clipboard = tools.clipboard else { return }
+    /// 译好的，逐段对得上时一段一行，否则整块一行，不伪造对应关系。
+    package var pairs: [TextLine] {
+        guard case .done(let output) = phase, let request else { return [] }
+        guard let parts = output.segments, parts.count == request.segments.count else { return [TextLine(request.segments.joined(separator: "\n"), translation: output.text)] }
+        return zip(request.segments, parts).map { TextLine($0, translation: $1) }
+    }
+    /// 只写译文。返回的任务说写成没有；没有可写的为 nil。
+    @discardableResult package func copy() -> Task<Bool, Never>? {
+        guard checkOrigin(), let text = copyable, let clipboard = tools.clipboard else { return nil }
         trouble = nil
         let version = source.current
-        Task { [weak self] in
+        return Task { [weak self] in
             let failure: ActionError?
             do throws(ActionError) { try await clipboard.write(.text(text)); failure = nil } catch { failure = error }
-            guard let self, version.isCurrent else { return }
-            if let failure { trouble = PanelCopy.reason(failure, or: "没有复制"); return }
+            guard let self, version.isCurrent else { return failure == nil }
+            if let failure { trouble = PanelCopy.reason(failure, or: "没有复制"); return false }
             hasCopied = true
             copied?.cancel()
             copied = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.5))
                 if !Task.isCancelled { self?.hasCopied = false }
             }
+            return true
         }
     }
     private func refreshOffers() {
-        let now = tools.handoff?.actions(at: .resultPanel, for: .lines, target: nil).contains { $0.id == Self.pin } == true
-        if canPin != now { canPin = now }   // 任何会话的动静都会通知到这里，没变就不刷新界面
+        let offers = Set((tools.handoff?.actions(at: .resultPanel, for: .lines, target: nil) ?? []).map(\.id))
+        // 任何会话的动静都会通知到这里，没变就不刷新界面。
+        if canPin != offers.contains(Self.pin) { canPin.toggle() }
+        if canReview != offers.contains(Self.review) { canReview.toggle() }
     }
-    /// 逐段对得上时一段一行，否则整块一行，不伪造对应关系。贴出去的是独立的一份。
-    package func pin() {
-        guard checkOrigin(), canPin, case .done(let output) = phase, let request, let handoff = tools.handoff else { return }
+    /// 贴出去的是独立的一份。
+    @discardableResult package func pin() -> Task<Bool, Never>? {
+        let lines = pairs
+        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: "没有钉住") : nil
+    }
+    /// 有拿不准的行，又开着识字的校对窗口。没有评分的也算拿不准；改过原文就不是那几行了。
+    package var needsReview: Bool { recognized != nil && canReview && lines.contains { ($0.confidence ?? 0) < 0.9 } }
+    /// 校对窗口拿到的是独立的一份，改了也不影响这里。
+    package func review() -> Task<Bool, Never>? { checkOrigin() && needsReview ? hand(lines, to: Self.review, or: "没有打开校对") : nil }
+    private func hand(_ lines: [TextLine], to action: ActionID, or other: String) -> Task<Bool, Never>? {
+        guard let handoff = tools.handoff else { return nil }
         trouble = nil
         let version = source.current
-        let lines = if let parts = output.segments, parts.count == request.segments.count { zip(request.segments, parts).map { TextLine($0, translation: $1) } }
-            else { [TextLine(request.segments.joined(separator: "\n"), translation: output.text)] }
-        Task { [weak self] in
-            do throws(ActionError) { try await handoff.perform(Self.pin, at: .resultPanel, input: .lines(lines), version: nil, target: nil).release() } catch {
-                if let self, version.isCurrent, error != .cancelled { trouble = PanelCopy.reason(error, or: "没有钉住") }
+        return Task { [weak self] in
+            do throws(ActionError) { try await handoff.perform(action, at: .resultPanel, input: .lines(lines), version: nil, target: nil).release(); return true } catch {
+                if let self, version.isCurrent, error != .cancelled { trouble = PanelCopy.reason(error, or: other) }
+                return false
             }
         }
     }

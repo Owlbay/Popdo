@@ -104,6 +104,8 @@ final class PanelButton: NSButton {
         if metrics.chevron > 0 { icon("chevron.up.chevron.down", .quiet, 9, in: CGRect(x: bounds.width - metrics.right - 15, y: 0, width: 15, height: bounds.height)) }
     }
     @objc private func tapped() { run(self) }
+    /// 键盘按下。
+    func press() { sendAction(action, to: target) }
 }
 /// 对调比别的图标按钮窄一点。
 final class SwapButton: FloatingBarButton {
@@ -137,8 +139,14 @@ enum PanelMenus {
         }
         return menu
     }
+    /// 选区里的卡把两边的语言并成一个按钮。
+    @MainActor static func direction(from: NSMenu, to: NSMenu) -> NSMenu {
+        let menu = NSMenu()
+        for (title, languages) in [("源语言", from), ("目标语言", to)] { menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = languages }
+        return menu
+    }
     /// 「仅这次」的几条路线。
-    @MainActor static func routes(_ model: PanelModel) -> NSMenu {
+    @MainActor static func routes(_ model: PanelModel, settings: (@MainActor () -> Void)? = nil) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         if !model.routes.isEmpty { menu.addItem(.sectionHeader(title: "仅这次")) }
@@ -156,10 +164,58 @@ enum PanelMenus {
         }
         if model.canReveal {
             if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-            menu.addItem(MenuItem("服务设置…") { [weak model] in model?.openServices() })
+            menu.addItem(MenuItem("服务设置…", run: settings ?? { [weak model] in model?.openServices() }))
         }
         return menu
     }
+}
+/// 从按钮下面弹菜单，窗口与选区里的卡共用。
+@MainActor final class PanelMenuOpener {
+    private let model: PanelModel
+    /// 「服务设置…」要先做别的时给。
+    var openServices: (@MainActor () -> Void)?
+    /// 真的弹出来。测试换成只记录的。
+    var pop: @MainActor (NSMenu, NSView) -> Void = { $1.drop($0) }
+    /// 已经要弹一张、还没弹出来，连按不再要一张。
+    private var shown: NSMenu?, isPending = false
+    init(_ model: PanelModel) { self.model = model }
+
+    func routes(from button: NSView) {
+        if isPending { return }
+        isPending = true
+        show(from: button) { [model, openServices] in PanelMenus.routes(model, settings: openServices) }
+    }
+    func languages(isSource: Bool, from button: NSView) { load(from: button) { isSource ? $0 : $1 } }
+    func direction(from button: NSView) { load(from: button) { PanelMenus.direction(from: $0, to: $1) } }
+    /// 语言清单要问引擎，问到了才弹。
+    private func load(from button: NSView, _ make: @escaping @MainActor (_ from: NSMenu, _ to: NSMenu) -> NSMenu) {
+        if isPending { return }
+        isPending = true
+        Task { [weak self, weak button, model] in
+            let lists = await model.languages()
+            guard let self else { return }
+            guard let button else { return isPending = false }
+            show(from: button) {
+                make(PanelMenus.languages(lists.from, selected: model.from, hasAuto: true) { model.setSource($0) },
+                     PanelMenus.languages(lists.to, selected: model.to, hasAuto: false) { if let id = $0 { model.setTarget(id) } })
+            }
+        }
+    }
+    /// 不在任务里弹：菜单开着时会占住主线程上的任务。「截图翻译」的回车就是从任务里来的。
+    private func show(from button: NSView, _ make: @escaping @MainActor () -> NSMenu) {
+        RunLoop.main.perform { [weak self, weak button] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isPending = false
+                guard let button, button.window != nil else { return }   // 等的时候收了
+                let menu = make()
+                self.shown = menu
+                self.pop(menu, button)
+                self.shown = nil
+            }
+        }
+    }
+    func close() { shown?.cancelTracking() }
 }
 final class MenuItem: NSMenuItem {
     private let run: @MainActor () -> Void

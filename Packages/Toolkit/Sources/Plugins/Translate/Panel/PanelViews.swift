@@ -8,16 +8,16 @@ final class PanelView: NSView {
     private let model: PanelModel
     let bar: PanelBar, languages: LanguageRow, source: SourcePane, target: TargetPane
     private var arrangement: PanelLayout.Arrangement { PanelLayout.arrangement(width: bounds.width) }
-    private var openMenu: NSMenu?, isLoading = false
+    private let menus: PanelMenuOpener
 
     init(_ model: PanelModel) {
-        self.model = model
+        self.model = model; menus = PanelMenuOpener(model)
         bar = PanelBar(model); languages = LanguageRow(model); source = SourcePane(model); target = TargetPane(model)
         super.init(frame: .zero)
         [source, target, bar, languages].forEach(addSubview)
-        bar.pickRoute = { [weak self] in self?.showRoutes(from: $0) }
+        bar.pickRoute = { [menus] in menus.routes(from: $0) }
         target.pickRoute = bar.pickRoute
-        languages.pick = { [weak self] in self?.showLanguages(isSource: $0, from: $1) }
+        languages.pick = { [menus] in menus.languages(isSource: $0, from: $1) }
         target.pickLanguage = languages.pick
         model.focusSource = { [weak self] in self?.focusSource() }
         model.eraseSource = { [weak self] in self?.source.erase() }
@@ -49,34 +49,9 @@ final class PanelView: NSView {
         NSColor.separatorColor.setFill(); bounds.fill(using: .sourceOver)
     }
 
-    // MARK: 菜单
-    private func showRoutes(from button: NSView) { show(PanelMenus.routes(model), from: button) }
-    /// 语言清单要问引擎，问到了才弹。不在任务里弹：菜单开着时会占住主线程上的任务。
-    private func showLanguages(isSource: Bool, from button: NSView) {
-        if isLoading { return }
-        isLoading = true
-        Task { [weak self, weak button, model] in
-            let lists = await model.languages()
-            RunLoop.main.perform {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.isLoading = false
-                    guard let button, button.window != nil else { return }
-                    self.show(isSource
-                        ? PanelMenus.languages(lists.from, selected: model.from, hasAuto: true) { model.setSource($0) }
-                        : PanelMenus.languages(lists.to, selected: model.to, hasAuto: false) { if let id = $0 { model.setTarget(id) } }, from: button)
-                }
-            }
-        }
-    }
-    private func show(_ menu: NSMenu, from button: NSView) {
-        openMenu = menu
-        button.drop(menu)
-        openMenu = nil
-    }
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
-        if newWindow == nil { openMenu?.cancelTracking() }   // 菜单开着时被关掉
+        if newWindow == nil { menus.close() }   // 菜单开着时被关掉
     }
 
     // MARK: 键盘
@@ -392,10 +367,11 @@ final class TargetPane: NSView {
         needsLayout = true
     }
     private func show(_ value: PanelNotice?, isRow: Bool, in slot: inout NoticeView?) {
-        if slot?.notice == value, slot?.isRow == isRow || value == nil { return }
+        let style: NoticeView.Style = isRow ? .row : .page
+        if slot?.notice == value, slot?.style == style || value == nil { return }
         slot?.removeFromSuperview()
         slot = value.map { value in
-            let view = NoticeView(value, isRow: isRow) { [unowned self] in press($0, $1) }
+            let view = NoticeView(value, style) { [unowned self] in press($0, $1) }
             page.addSubview(view)
             // 变化不在键盘焦点上，旁白用户看不到，主动念一遍。
             if let window { NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: value.text, .priority: NSAccessibilityPriorityLevel.medium.rawValue]) }
@@ -432,13 +408,22 @@ final class TargetPane: NSView {
     var stops: [NSView] { page.keyStops }
 }
 
-/// 一句话和它的按钮：没有译文时上下摆，跟在译文后面时排成一行。
+/// 一句话和它的按钮。
 final class NoticeView: NSView {
-    let notice: PanelNotice, isRow: Bool
+    enum Style {
+        /// 没有译文时，文字在上按钮在下。
+        case page
+        /// 跟在译文后面，排成一行。
+        case row
+        /// 选区里的卡没有译文时，也是一行，字是正文的样子。
+        case card
+    }
+    let notice: PanelNotice, style: Style
+    private var isRow: Bool { style != .page }
     private let lead: NSView?, label: NSTextField, buttons: [PanelButton]
 
-    init(_ notice: PanelNotice, isRow: Bool, press: @escaping (PanelNotice.Button, NSView) -> Void) {
-        self.notice = notice; self.isRow = isRow
+    init(_ notice: PanelNotice, _ style: Style, press: @escaping (PanelNotice.Button, NSView) -> Void) {
+        self.notice = notice; self.style = style
         lead = switch notice.lead {
         case .none: nil
         case .busy: Self.spinner()
@@ -447,8 +432,8 @@ final class NoticeView: NSView {
         }
         label = NSTextField(wrappingLabelWithString: notice.text)
         label.isSelectable = false
-        label.font = .systemFont(ofSize: isRow ? 12 : 14, weight: notice.isAlarming ? .medium : .regular)
-        label.textColor = notice.isAlarming ? .failure : isRow ? .quiet : .labelColor
+        label.font = .systemFont(ofSize: style == .page ? 14 : style == .row ? 12 : 13, weight: notice.isAlarming ? .medium : .regular)
+        label.textColor = notice.isAlarming ? .failure : style == .row ? .quiet : .labelColor
         // 一句话只突出最后那个按钮。
         let last = notice.buttons.last
         buttons = notice.buttons.map { button in
@@ -461,6 +446,8 @@ final class NoticeView: NSView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
+    /// 强调色的那个，回车也是它。
+    var main: PanelButton? { buttons.last { $0.face.style == .primary } }
     private static func icon(_ name: String, _ color: NSColor) -> NSView {
         let view = NSImageView()
         view.image = symbolImage(name, 14, color)

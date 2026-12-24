@@ -1,0 +1,77 @@
+import AppKit
+import Contracts
+import Testing
+import ToolkitTestSupport
+import TranslateCommon
+@testable import TranslatePanel
+import TranslateTestSupport
+
+/// 选区里的译文卡照画板 LangRegionTrans 与 LangStatesTrans 摆。只排版，不显示。
+@MainActor @Suite struct RegionCardTests {
+    static let board: [(String, String)] = [("Login failed: incorrect password", "登录失败：密码不正确"), ("Permission denied (publickey)", "权限不足（公钥）")]
+    static func lines(_ pairs: [(String, String)] = board, confidence: Double = 1) -> [TextLine] { pairs.map { TextLine($0.0, confidence: confidence) } }
+    static func translate(_ desk: Desk, _ pairs: [(String, String)] = board) {
+        desk.local.onStart = { $0.send(.finished(TranslationOutput(text: pairs.map(\.1).joined(separator: "\n"), segments: pairs.map(\.1), from: "en"))) }
+    }
+    private func shown(_ view: NSView) -> [NSControl] { view.isHidden ? [] : (view as? NSControl).map { [$0] } ?? view.subviews.flatMap(shown) }
+    private func laid(_ model: PanelModel, act: @escaping @MainActor (RegionCard.Act) -> Void = { _ in }) -> RegionCard {
+        let card = RegionCard(model, act: act), home = Offscreen.host(card)
+        home.layOut(width: card.intrinsicContentSize.width, height: card.intrinsicContentSize.height)
+        withExtendedLifetime(home) {}
+        return card
+    }
+    private func frame(_ view: NSView, in card: NSView) -> CGRect { view.convert(view.bounds, to: card) }
+    private func name(_ control: NSControl) -> String { control.cell?.accessibilityLabel() ?? "" }
+
+    @Test("两段译文的尺寸、次序与画板一致") func board() async throws {
+        let desk = Desk()
+        Self.translate(desk)
+        let card = laid(await desk.done(.lines(Self.lines()))), foot = shown(card).filter { $0 is NSButton }
+        #expect(card.frame.size == CGSize(width: 470, height: 164))
+        #expect(foot.map(name) == ["翻译方向", "这次用的翻译服务", "钉住译文", "在窗口中打开", "复制译文"])
+        #expect(foot.compactMap { ($0 as? PanelButton)?.face.title } == ["英语 → 简体中文", "系统翻译", "复制译文"])
+        let frames = foot.map { frame($0, in: card) }
+        #expect(frames.map(\.height) == [28, 28, 32, 32, 32] && frames.allSatisfy { $0.midY == 138 })
+        #expect(frames[0].minX == 10 && frames[1].minX == frames[0].maxX + 6 && frames[4].maxX == 460)
+        #expect(frames[3].maxX + 6 == frames[4].minX && frames[2].maxX + 6 == frames[3].minX && frames[2].width == 32 && frames[3].width == 32)
+        #expect(card.main?.face.title == "复制译文")
+    }
+    @Test("待发送、发送中、出错时一句话在上，回车是那句话的强调色按钮") func states() async throws {
+        let desk = Desk()
+        desk.kit.prefer(TranslateBench.deepL)
+        let model = desk.open(.lines(Self.lines()))
+        #expect(await eventually { model.phase == .waiting(.confirm) })
+        let waiting = laid(model)
+        #expect(waiting.frame.height == 94 && waiting.main?.face.title == "发送…" && waiting.spoken == "DeepL")
+        #expect(waiting.keyStops.map(name) == ["发送…", "翻译方向", "这次用的翻译服务", "在窗口中打开"])   // Tab 照看到的次序，从上往下
+        desk.remote.last?.send(.failed(.badKey))
+        #expect(await eventually { if case .failed = model.phase { true } else { false } })
+        #expect(laid(model).main?.face.title == "改密钥…")
+    }
+    @Test("段数对不上时整块译文在上、整块原文在下，不伪造对应") func unmatched() async throws {
+        let desk = Desk()
+        desk.local.onStart = { $0.send(.finished(TranslationOutput(text: "合成一段", segments: ["合成一段"], from: "en"))) }
+        let model = await desk.done(.lines(Self.lines()))
+        #expect(model.pairs == [TextLine("Login failed: incorrect password\nPermission denied (publickey)", translation: "合成一段")])
+    }
+    @Test("很多行时卡不再长高，在里面滚；名字再长，底部也不出界、不相叠") func long() async throws {
+        let desk = Desk(), many = (0..<40).map { ("line \($0)", "第\($0)行") }
+        Self.translate(desk, many)
+        desk.local.routes = [RouteInfo(id: .system, title: "公司内网的那台翻译服务器（测试环境）", symbol: "display", isExternal: false)]
+        let model = await desk.done(.lines(Self.lines(many, confidence: 0.5)))
+        desk.kit.handoff.offers = [FakeResultHandoff.pin, ActionDescriptor(id: "ocr.text.review", title: "校对", accepts: [.lines], entries: [.resultPanel])]
+        #expect(await eventually { model.needsReview })
+        let card = laid(model), frames = shown(card).filter { $0 is NSButton }.map { frame($0, in: card) }
+        #expect(card.frame.height == 316 && frames.count == 6)
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX } && frames.allSatisfy { $0.minX >= 10 && $0.maxX <= 460 })
+        // 改过原文，评分说的就不是现在的字了。
+        model.edit("x")
+        #expect(!model.needsReview)
+    }
+    @Test("语向按钮里分源语言与目标语言两栏") func direction() {
+        let options = [LanguageOption(id: "en"), LanguageOption(id: "zh-Hans")]
+        let menu = PanelMenus.direction(from: PanelMenus.languages(options, selected: nil, hasAuto: true) { _ in }, to: PanelMenus.languages(options, selected: "zh-Hans", hasAuto: false) { _ in })
+        #expect(menu.items.map(\.title) == ["源语言", "目标语言"] && menu.items.allSatisfy { $0.submenu?.items.isEmpty == false })
+        #expect(PanelCopy.direction(nil, detected: nil, to: "zh-Hans") == "自动检测 → 简体中文" && PanelCopy.direction("ja", detected: "en", to: "en") == "日语 → 英语")
+    }
+}
