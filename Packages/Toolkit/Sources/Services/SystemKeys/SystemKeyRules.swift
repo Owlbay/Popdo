@@ -34,14 +34,14 @@ extension SystemKeyList {
             let change = changes[service.id] as? [String: Any]
             // 键挂在「服务」菜单的那一项上，菜单里不显示它，键也就不起作用。两种写法是新旧系统各一种。
             guard isOn((change?["presentation_modes"] as? [String: Any])?["ServicesMenu"]) ?? isOn(change?["enabled_services_menu"]) ?? true,
-                  let key = (change?["key_equivalent"] as? String).map(layout.key) ?? service.key.flatMap(layout.declaredKey) else { return nil }
+                  let key = (change?["key_equivalent"] as? String).map(layout.written) ?? service.key.flatMap(layout.declared) else { return nil }
             return MenuKey(id: service.id, title: service.title(), combo: key.combo, usesGlobe: key.function)
         })
     }
 
     static func appShortcuts(_ menu: [String: Any], layout: KeyLayout) -> [MenuKey] {
         sorted(menu.compactMap { title, value in
-            guard let key = (value as? String).flatMap(layout.key) else { return nil }
+            guard let key = (value as? String).flatMap(layout.written) else { return nil }
             // 用户写成「文件->导出」时，系统用 Esc 字符隔开各级菜单。
             let path = title.split(separator: "\u{1B}").joined(separator: " › ")
             return MenuKey(id: title, title: path, combo: key.combo, usesGlobe: key.function)

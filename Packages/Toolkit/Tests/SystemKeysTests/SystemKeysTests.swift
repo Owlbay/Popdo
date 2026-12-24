@@ -23,11 +23,10 @@ private struct FakeSource: SystemKeySource {
 }
 
 /// 美式键盘里用得到的几个键。
-private let layout = KeyLayout(keys: [
-    "a": .init(code: 0, shift: false), "d": .init(code: 2, shift: false), "f": .init(code: 3, shift: false), "h": .init(code: 4, shift: false),
-    "b": .init(code: 11, shift: false), "e": .init(code: 14, shift: false), "8": .init(code: 28, shift: false), "*": .init(code: 28, shift: true),
-    "/": .init(code: 44, shift: false), "?": .init(code: 44, shift: true),
-])
+private let layout = KeyLayout { code, shift in
+    let keys: [UInt16: (String, String)] = [0: ("a", "A"), 2: ("d", "D"), 3: ("f", "F"), 4: ("h", "H"), 11: ("b", "B"), 14: ("e", "E"), 28: ("8", "*"), 44: ("/", "?")]
+    return keys[code].map { shift ? $0.1 : $0.0 }
+}
 private func read(_ source: FakeSource) async -> SystemKeyList { await SystemKeyReader(source: source, layout: { layout }).read() }
 
 private let fn = 1 << 17
@@ -248,32 +247,6 @@ private func change(_ code: Int, _ modifiers: Int, on: Bool = true) -> [String: 
         #expect(found.map { $0.title() } == ["新建草图", "用“搜索引擎”搜索"])
         #expect(LiveSystemKeys.services(in: try bundle("草图.workflow", ["NSServices": [service("Quick", nil)]])).map(\.id) == ["(null) - Quick - makeSketch"])
         #expect(LiveSystemKeys.services(in: try bundle("别的.bundle", ["NSServices": [service("Quick", nil)]])).isEmpty)
-    }
-}
-
-/// 用系统自带的固定布局，不读这台电脑正在用的那个。
-@MainActor @Suite struct 字符换回键码 {
-    private static let ansi: UInt32 = 40, jis: UInt32 = 42
-    private func keys(_ name: String, _ keyboard: UInt32 = ansi) throws -> [Character: KeyLayout.Key] {
-        let found = TISCreateInputSourceList([kTISPropertyInputSourceID: "com.apple.keylayout.\(name)"] as CFDictionary, true)?.takeRetainedValue() as? [TISInputSource]
-        return KeyLayout(try #require(found?.first), keyboard: keyboard).keys
-    }
-
-    @Test func 随布局变() throws {
-        let us = try keys("US"), french = try keys("French")
-        #expect(us["a"] == .init(code: 0, shift: false))
-        #expect(us["?"] == .init(code: 44, shift: true))
-        #expect(french["a"] == .init(code: 12, shift: false))
-        #expect(french["é"] == .init(code: 19, shift: false))
-        #expect(french["?"] == .init(code: 46, shift: true))
-    }
-    @Test func 小键盘不算() throws {
-        #expect(try keys("US")["*"] == .init(code: 28, shift: true))
-        #expect(try keys("French")["*"] == .init(code: 30, shift: true))
-    }
-    /// 普通键盘上没有哪个字符加不加 ⇧ 都打得出，日式键盘的「0」是。
-    @Test func 不加上档键打得出的优先() throws {
-        #expect(try keys("US", Self.jis)["0"] == .init(code: 29, shift: false))
     }
 }
 

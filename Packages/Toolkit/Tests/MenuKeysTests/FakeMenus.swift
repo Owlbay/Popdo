@@ -1,3 +1,4 @@
+import Contracts
 import Darwin
 @testable import MenuKeys
 import Synchronization

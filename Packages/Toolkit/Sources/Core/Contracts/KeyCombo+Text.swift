@@ -42,17 +42,5 @@ extension KeyCombo {
         kVK_LeftArrow: ["方向键", "left"], kVK_RightArrow: ["方向键", "right"], kVK_UpArrow: ["方向键", "up"], kVK_DownArrow: ["方向键", "down"],
         kVK_PageUp: ["page up"], kVK_PageDown: ["page down"],
     ]
-    /// 中文输入法自身没有布局表，因此取它背后的拉丁布局。
-    @MainActor private var layoutText: String? {
-        guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
-        let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
-        var dead: UInt32 = 0, length = 0, characters = [UniChar](repeating: 0, count: 4)
-        let status = data.withUnsafeBytes {
-            UCKeyTranslate($0.bindMemory(to: UCKeyboardLayout.self).baseAddress, keyCode, UInt16(kUCKeyActionDisplay), 0,
-                           UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, characters.count, &length, &characters)
-        }
-        guard status == noErr, length > 0, characters[0] > 0x20, characters[0] != 0x7F else { return nil }   // 清除键等只给控制字符
-        return String(utf16CodeUnits: characters, count: length).uppercased()
-    }
+    @MainActor private var layoutText: String? { KeyLayout.text(for: keyCode)?.uppercased() }
 }

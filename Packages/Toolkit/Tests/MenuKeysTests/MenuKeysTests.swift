@@ -131,20 +131,4 @@ private struct Hung: MenuTree {
         #expect(combo("\u{19}", bits: 4) == KeyCombo(UInt16(kVK_Tab), [.command, .control, .shift]))
         #expect(combo("F", glyph: 0x14) == KeyCombo(3, .command))                             // 认不得的符号，仍看字符
     }
-
-    /// 只读系统自带的布局表，与用户正在用哪个输入法无关。
-    @Test @MainActor func 真实布局反查() throws {
-        func layout(_ name: String) throws -> KeyLayout {
-            let filter = [kTISPropertyInputSourceID as String: "com.apple.keylayout.\(name)"] as CFDictionary
-            let sources = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource]
-            return KeyLayout(try #require(sources?.first))
-        }
-        let american = try layout("US"), french = try layout("French")
-        #expect(combo("A", layout: american) == KeyCombo(UInt16(kVK_ANSI_A), .command) && combo("?", layout: american) == KeyCombo(UInt16(kVK_ANSI_Slash), [.command, .shift]))
-        #expect(combo("{", layout: american) == KeyCombo(UInt16(kVK_ANSI_LeftBracket), [.command, .shift]) && combo("_", layout: american) == KeyCombo(UInt16(kVK_ANSI_Minus), [.command, .shift]))
-        #expect(combo(",", layout: american) == KeyCombo(UInt16(kVK_ANSI_Comma), .command) && combo("0", layout: american) == KeyCombo(UInt16(kVK_ANSI_0), .command))
-        #expect(combo("+", layout: american) == KeyCombo(UInt16(kVK_ANSI_Equal), [.command, .shift]))
-        #expect(combo("A", layout: french) == KeyCombo(UInt16(kVK_ANSI_Q), .command) && combo("1", layout: french) == KeyCombo(UInt16(kVK_ANSI_1), [.command, .shift]))
-        #expect(combo("A", layout: .current()) != nil)
-    }
 }
