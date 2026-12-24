@@ -1,0 +1,197 @@
+import AppKit
+import Contracts
+import ExternalRequests
+@testable import MacToolkit
+import Providers
+import SwiftUI
+import Testing
+
+/// 不显示任何窗口：只看模型、提示窗的文字与登记。
+@MainActor @Suite(.timeLimit(.minutes(1))) final class 服务页 {
+    private let folder = temporaryFolder()
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    private func app(_ secrets: any SecretStore) -> Composition {
+        Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: "defaults").path)!, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, secrets: secrets)
+    }
+
+    @Test func 有可添加的服务才有这一页_排在快捷键之后() throws {
+        let bench = ProviderBench(), app = app(bench.secrets), settings = app.makeSettings(autosaveName: "")
+        #expect(!settings.model.entries.contains { $0.id == "services" })
+        app.providers.add(.chatTranslation)
+        let ids = settings.model.entries.map(\.id)
+        #expect(settings.window == nil && ids.firstIndex(of: "services") == ids.firstIndex(of: "hotkeys")! + 1)
+        #expect(settings.model.entries.first { $0.id == "services" }?.title == "服务")
+    }
+    @Test func 打开页面与存下服务_一个请求都不发() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        try await bench.add(.model, .ocr, [.name: "视觉模型", .address: "https://vision.example.invalid/v1", .model: "m"])
+        let page = NSHostingView(rootView: ServicesPage(bench.model, center: app.pluginCenter))
+        page.frame = CGRect(x: 0, y: 0, width: 636, height: 560); page.layoutSubtreeIfNeeded()
+        #expect(bench.model.purposes == [.ocr, .translate, .transcribe] && bench.model.entries.count == 1)
+        bench.model.edit(bench.model.entries[0].id)
+        #expect(bench.model.sheet?.form?.title == "视觉模型" && bench.sent == 0 && bench.reviewer.asked.isEmpty)
+        withExtendedLifetime(page) {}
+    }
+    @Test func 定位过来时标出那个用途_取走就清掉() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        app.pluginCenter.landing = SettingsLanding(page: "services", anchor: "translate")
+        let page = NSHostingView(rootView: ServicesPage(bench.model, center: app.pluginCenter))
+        page.frame = CGRect(x: 0, y: 0, width: 636, height: 560); page.layoutSubtreeIfNeeded()
+        #expect(await eventually { app.pluginCenter.landing == nil })
+        #expect(bench.model.revealed == .translate)
+        app.pluginCenter.landing = SettingsLanding(page: "permissions")
+        page.layoutSubtreeIfNeeded(); for _ in 0..<50 { await Task.yield() }
+        #expect(app.pluginCenter.landing != nil && bench.model.revealed == .translate)   // 别页的不动
+        app.pluginCenter.landing = SettingsLanding(page: "services")
+        #expect(await eventually { app.pluginCenter.landing == nil && bench.model.revealed == nil })   // 没指明哪个用途，就不再标着上次的
+    }
+
+    // MARK: 只用系统自带
+
+    @Test func 没有进行中的请求就不问_拨关也不重发() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.deepL, .translate, tested: true)
+        try bench.providers.setPreferred(id, for: .translate)
+        let sent = bench.sent
+        bench.model.setSystemOnly(true)
+        #expect(bench.model.isSystemOnly && bench.asked.isEmpty)
+        let row = try #require(bench.model.preferences.first { $0.id == .translate })
+        #expect(row.selected == nil && row.trouble == nil && row.choices.first?.title == "系统翻译")
+        #expect(row.choices.filter { $0.id != nil }.allSatisfy { $0.state == .blocked("已设为只用系统自带") })
+        bench.model.setSystemOnly(false)
+        #expect(bench.model.preferences.first { $0.id == .translate }?.selected == id && bench.sent == sent)
+    }
+    @Test func 有进行中的请求先问_取消就不变_确定后当场停下() async throws {
+        let bench = ProviderBench(), form = bench.form(.deepL, [.secret: ProviderBench.key])
+        bench.wire.reply.isHeld = true
+        form.test()
+        #expect(await eventually { bench.providers.inFlight == 1 })
+        bench.answer = { _ in 1 }
+        bench.model.setSystemOnly(true)
+        try #require(await eventually { bench.asked.count == 1 })
+        #expect(bench.asked[0].title == "只用系统自带？" && bench.asked[0].text == "停止正在进行的 1 个外接请求。发出的内容无法撤回。" && bench.asked[0].buttons == ["只用系统自带", "取消"])
+        #expect(!bench.model.isSystemOnly && form.isTesting)
+        bench.answer = { _ in 0 }
+        #expect(await eventually { bench.model.setSystemOnly(true); return bench.model.isSystemOnly })
+        #expect(await eventually { !form.isTesting })
+        bench.wire.release("好")
+        #expect(!form.isVerified && form.testFailure == nil && !form.canTest && bench.sent == 1)
+        bench.model.setSystemOnly(false)
+        #expect(!form.isVerified && !form.isTesting && bench.sent == 1)   // 关掉以后不重放
+    }
+
+    // MARK: 首选
+
+    @Test func 没测过的先测试_通过了才设成首选() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.deepL, .translate)
+        bench.reviewer.choice = .cancel
+        bench.model.choose(id, for: .translate)
+        #expect(bench.model.testing == .translate)
+        #expect(await eventually { bench.model.testing == nil && bench.reviewer.asked.count == 1 })
+        #expect(bench.providers.preferred(for: .translate) == nil && bench.sent == 0 && bench.asked.isEmpty)   // 自己取消的不必再说
+        bench.reviewer.choice = .confirm
+        bench.model.choose(id, for: .translate)
+        #expect(await eventually { bench.providers.preferred(for: .translate) == id })
+        #expect(bench.reviewer.asked.last?.isTest == true && bench.sent == 1)
+        bench.model.choose(nil, for: .translate)
+        #expect(bench.providers.preferred(for: .translate) == nil)
+    }
+    @Test func 密钥无效_首选不变_改密钥打开它的表单() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.youdao, .translate, [.account: "demo-app"])
+        bench.wire.reply.status = 401
+        bench.model.choose(id, for: .translate)
+        #expect(await eventually { bench.model.sheet != nil })
+        #expect(bench.asked.map(\.title) == ["「有道」没有通过测试"] && bench.asked[0].text == "密钥无效。" && bench.asked[0].buttons == ["改密钥…", "关闭"])
+        let form = try #require(bench.model.sheet?.form)
+        #expect(bench.providers.preferred(for: .translate) == nil && form.focus == .secret && form.failure(in: .secret) == "有道不接受这个密钥" && form.wasRefused)
+        // 之后它在菜单里灰显，写明原因。
+        #expect(bench.model.preferences.first { $0.id == .translate }?.choices.last?.state == .blocked("密钥无效"))
+    }
+    @Test func 密钥无效时正在填别的表单_只说原因_填的都在() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.youdao, .translate, [.account: "demo-app"])
+        bench.wire.reply.status = 401
+        bench.model.choose(id, for: .translate)
+        let form = bench.form()   // 测试还没有结果
+        #expect(bench.model.testing == .translate)
+        try #require(await eventually { bench.asked.count == 1 && bench.model.testing == nil })
+        #expect(bench.asked[0].text == "有道不接受这个密钥。" && bench.asked[0].buttons == ["关闭"])
+        bench.model.edit(id)
+        #expect(bench.model.sheet?.form === form && form.text(.secret) == ProviderBench.key && form.text(.model) == "demo-vision-7b")
+    }
+    @Test func 别的失败只说原因_不给改密钥() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil)
+        bench.wire.reply.error = URLError(.cannotConnectToHost)
+        bench.model.choose(id, for: .transcribe)
+        try #require(await eventually { bench.asked.count == 1 })
+        #expect(bench.asked[0].title == "「whisper.cpp」没有通过测试" && bench.asked[0].text == "whisper.cpp 连不上。" && bench.asked[0].buttons == ["关闭"])
+        #expect(bench.model.sheet == nil && bench.providers.preferred(for: .transcribe) == nil)
+    }
+    @Test func 停止_换项_离开本页_都取消测试_迟到的不算() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.deepL, .translate)
+        for (round, stop) in [{ bench.model.cancelTrial() }, { bench.model.choose(nil, for: .translate) }, { bench.model.stop() }].enumerated() {
+            bench.model.start()
+            bench.wire.reply.isHeld = true
+            bench.model.choose(id, for: .translate)
+            #expect(await eventually { bench.sent == round + 1 })
+            stop()
+            #expect(bench.model.testing == nil)
+            #expect(await eventually { bench.providers.inFlight == 0 })
+            bench.wire.release("好")
+            for _ in 0..<50 { await Task.yield() }
+            #expect(bench.providers.preferred(for: .translate) == nil && bench.asked.isEmpty && bench.entry(id).capability == .untested)
+        }
+    }
+    @Test func 首选的服务不能用了_写明原因_不替用户换() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.deepL, .translate, tested: true)
+        bench.model.choose(id, for: .translate)
+        #expect(bench.model.preferences.first { $0.id == .translate }?.trouble == nil)
+        try await bench.providers.remove(id)
+        let row = try #require(bench.model.preferences.first { $0.id == .translate })
+        #expect(row.selected == id && row.trouble == "已删除")
+    }
+}
+
+/// 要屏幕：表单挂在真的设置窗上，按键走系统的分发。
+@MainActor @Suite(.serialized, .ownsScreen) final class 服务页上屏 {
+    private let folder = temporaryFolder(), desk = FakeDesk(), bench = ProviderBench()
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    private func present() throws -> (TapSettingsWindow, NSWindow) {
+        let app = Composition(shell: RecordingShell(), defaults: UserDefaults.fresh, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, secrets: bench.secrets), model = bench.model
+        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") {
+            [SidebarEntry("services", "服务", symbol: "server.rack", section: .general) { ServicesPage(model, center: app.pluginCenter) }]
+        }
+        settings.present("services")
+        return (settings, try #require(settings.window))
+    }
+
+    @Test func 选类型用上下键与回车_Esc收起() async throws {
+        let (settings, window) = try present(); defer { window.close() }
+        #expect(await eventually { window.isKeyWindow })
+        bench.model.add()
+        try #require(await eventually { window.attachedSheet?.isKeyWindow == true })
+        let sheet = window.attachedSheet!
+        #expect(await eventually { press(125, "\u{F701}", in: sheet); return self.bench.model.sheet?.kind != "deepl" })   // 键盘停到列表上要等一轮
+        for _ in 0..<5 { press(126, "\u{F700}", in: sheet) }
+        #expect(await eventually { self.bench.model.sheet?.kind == "deepl" })
+        press(36, "\r", in: sheet)
+        #expect(await eventually { self.bench.model.sheet?.form?.title == "DeepL" } && window.attachedSheet === sheet)   // 同一张，不另开
+        press(53, "\u{1b}", in: sheet)
+        #expect(await eventually { window.attachedSheet == nil && self.bench.model.sheet == nil } && window.isVisible)
+        withExtendedLifetime(settings) {}
+    }
+    @Test func 测试中按Esc只停测试_表单留着() async throws {
+        let (settings, window) = try present(); defer { window.close() }
+        let form = bench.form(.deepL, [.secret: ProviderBench.key])
+        try #require(await eventually { window.attachedSheet?.isKeyWindow == true })
+        let sheet = window.attachedSheet!
+        #expect(await eventually { form.window() === sheet })   // 确认框贴在表单上
+        bench.wire.reply.isHeld = true
+        form.test()
+        try #require(await eventually { self.bench.sent == 1 })
+        for _ in 0..<50 { await Task.yield() }
+        press(53, "\u{1b}", in: sheet)
+        #expect(await eventually { !form.isTesting } && bench.model.sheet?.form === form && window.attachedSheet === sheet)
+        bench.model.close()
+        #expect(await eventually { window.attachedSheet == nil })
+        withExtendedLifetime(settings) {}
+    }
+}

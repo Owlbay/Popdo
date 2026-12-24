@@ -173,6 +173,7 @@ import ExternalRequests
         guard let (service, connection) = try? resolve(draft, as: "draft") else { return [] }
         return health(of: draft, service, connection).options(service.model, draft.purpose)
     }
+    public func modelsUpdated(for draft: ProviderDraft) -> Date? { (try? resolve(draft, as: "draft")).flatMap { health(of: draft, $0.service, $0.connection).updated } }
 
     // MARK: 保存与删除
 

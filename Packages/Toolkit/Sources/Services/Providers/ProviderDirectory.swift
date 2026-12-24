@@ -105,6 +105,8 @@ public struct ModelList: Sendable {
     func status(of draft: ProviderDraft) -> (connection: ConnectionState, capability: CapabilityState)
     /// 手头这份列表，按所选用途标好能力。
     func models(for draft: ProviderDraft) -> [ModelOption]
+    /// 手头这份列表是什么时候取的；没取过，或换了地址、密钥使它不再算数，为 nil。
+    func modelsUpdated(for draft: ProviderDraft) -> Date?
     /// 不联网。返回新服务的编号。
     @discardableResult func save(_ draft: ProviderDraft) async throws(ActionError) -> ServiceID
     /// 相关的确认与请求当场作废，密钥、测试结果与列表一起清掉。

@@ -158,7 +158,10 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         let id = try await desk.providers.save(desk.draft(.ocr)), draft = try #require(desk.providers.draft(of: id))
         _ = try await desk.providers.refreshModels(for: draft)
         let before = try desk.entry(id)
-        #expect(before.models.count == 4)
+        #expect(before.models.count == 4 && desk.providers.modelsUpdated(for: draft) == desk.clock)
+        var moved = draft
+        moved.values[.address] = "https://other.example.invalid/v1"
+        #expect(desk.providers.modelsUpdated(for: moved) == nil && desk.providers.modelsUpdated(for: desk.draft(.ocr)) == nil)   // 换了地址或另起一份，都不沿用
         desk.clock += 3600
         for (script, error) in [(FakeTransport.Script(status: 401), ExternalError.unauthorized), (.init(status: 404), .rejected("这个服务没有模型列表")), (.init(text: "<html>"), .badResponse),
                                 (.init(error: URLError(.timedOut), failsBeforeReply: true), .noReply(mayCharge: false)), (.init(error: URLError(.cannotConnectToHost), failsBeforeReply: true), .unreachable)] {
