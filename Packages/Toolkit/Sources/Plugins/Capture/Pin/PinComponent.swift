@@ -9,7 +9,7 @@ public final class PinComponent: Component {
         actions: [
             ActionDescriptor(id: "capture.pin.pin", title: "钉住", aliases: ["贴图", "图钉", "钉图", "置顶"], symbol: "pin",
                              accepts: [.image, .text, .lines],
-                             entries: [.selectionToolbar, .editorToolbar, .intake], placement: .init(.primary, 70)),
+                             entries: [.selectionToolbar, .editorToolbar, .resultPanel, .intake, .service], placement: .init(.primary, 70)),
             ActionDescriptor(id: "capture.pin.fromClipboard", title: "从剪贴板钉住", aliases: ["贴图", "图钉", "钉图", "置顶", "钉住剪贴板"], symbol: "pin",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 70)),
             ActionDescriptor(id: "capture.pin.hideAll", title: "隐藏全部贴图", aliases: ["隐藏图钉"], symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
