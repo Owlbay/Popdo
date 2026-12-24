@@ -1,0 +1,178 @@
+import AppKit
+import Look
+import OCRCommon
+
+/// 右栏顶上的一条状态：现在怎样，下一步能做什么。纯数据，由 `ReviewModel` 的状态推出来。
+struct ReviewStrip: Equatable {
+    enum Lead: Equatable { case none, busy, progress(Double), warning, failure }
+    enum Act: Equatable {
+        case cancel, stop, retry, send, narrow, useSystem, dismiss
+        var title: String {
+            switch self {
+            case .cancel: Wording.cancel
+            case .stop: Wording.stop
+            case .retry: Wording.retry
+            case .send: Wording.send
+            case .narrow: Wording.narrow
+            case .useSystem: Wording.useSystem
+            case .dismiss: Wording.dismiss
+            }
+        }
+        /// 只画一个叉的，名字在旁白与悬停提示里。
+        var isCross: Bool { self == .cancel || self == .dismiss }
+    }
+    var lead: Lead, text: String, acts: [Act] = []
+}
+extension ReviewModel {
+    var strip: ReviewStrip? {
+        switch phase {
+        case .unsent: return .init(lead: .none, text: Wording.unsent, acts: [.send])
+        case .recognizing(let done, let total):
+            if !engine.info.isOnDevice { return .init(lead: .busy, text: engine.info.title, acts: [.stop]) }
+            if total >= OcrRuns.long { return .init(lead: .progress(Double(done) / Double(total)), text: Wording.progress(done, total), acts: [.cancel]) }
+            return .init(lead: .busy, text: Wording.recognizing, acts: [.cancel])
+        case .failed(.tooLarge(let bytes, let limit)): return .init(lead: .failure, text: Wording.tooLarge(bytes, limit: limit), acts: [.narrow, .useSystem])
+        case .failed(.unavailable(let service)): return .init(lead: .failure, text: Wording.unavailable(service))
+        case .failed(.service(let text)): return .init(lead: .failure, text: text, acts: [.retry])
+        case .failed: return .init(lead: .failure, text: Wording.failed, acts: [.retry, .dismiss])
+        case .changed: return .init(lead: .warning, text: Wording.changed)
+        case .stopped: return nil
+        case .ready:
+            if let problem { return .init(lead: .failure, text: problem, acts: [.dismiss]) }
+            guard !isNoteHidden, case .uncertain(let doubt) = order else { return nil }
+            return switch doubt {
+            case .columns: .init(lead: .warning, text: Wording.columns, acts: picture == nil ? [.dismiss] : [.narrow, .dismiss])
+            case .seam: .init(lead: .warning, text: Wording.seam, acts: [.dismiss])
+            }
+        }
+    }
+    func act(_ act: ReviewStrip.Act) {
+        switch act {
+        case .cancel, .stop: stop()
+        case .retry, .send: recognize()
+        case .narrow: isCropping = true   // 已有范围时也是再拖一块，不回到整张
+        case .useSystem: choose(.system)
+        case .dismiss: if phase == .ready { hideNote() } else { giveUp() }
+        }
+    }
+}
+
+/// 画出来的那一条：高 48、圆角 10，贴在窗口里，没有阴影。
+final class ReviewStripView: NSView {
+    static let height: CGFloat = 48
+    private let run: (ReviewStrip.Act) -> Void
+    private(set) var strip: ReviewStrip?
+    private let row = NSStackView(), label = NSTextField(labelWithString: "")
+    private var bar: NSProgressIndicator?
+
+    init(run: @escaping (ReviewStrip.Act) -> Void) {
+        self.run = run
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        row.alignment = .centerY
+        row.spacing = 9
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 10)
+        row.frame = bounds
+        row.autoresizingMask = [.width, .height]
+        addSubview(row)
+        setAccessibilityElement(true); setAccessibilityRole(.group)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = NSColor.reviewCard.cgColor }
+
+    func show(_ new: ReviewStrip) {
+        guard new != strip else { return }
+        let old = strip
+        strip = new
+        label.stringValue = new.text; label.toolTip = new.text
+        setAccessibilityLabel(new.text)
+        // 进度每走一块只改数字，按钮不重建，焦点不丢。
+        if case .progress(let value) = new.lead, let bar, new.acts == old?.acts { bar.doubleValue = value; return }
+        bar = nil
+        row.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if let mark = mark(new.lead) { row.addArrangedSubview(mark) }
+        row.addArrangedSubview(label)
+        let room = NSView()
+        room.setContentHuggingPriority(.init(1), for: .horizontal)
+        if bar == nil { row.addArrangedSubview(room) }
+        for act in new.acts {
+            let isLast = act == new.acts.last(where: { !$0.isCross })
+            row.addArrangedSubview(act.isCross ? FloatingBarButton(act.title, symbol: "xmark") { [run] in run(act) }
+                : LabelButton(act.title, symbol: act == .stop ? "stop.fill" : nil, isPrimary: isLast && act != .stop, height: 28) { [run] in run(act) })
+        }
+    }
+    private func mark(_ lead: ReviewStrip.Lead) -> NSView? {
+        func icon(_ color: NSColor) -> NSView {
+            let view = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!)
+            view.contentTintColor = color
+            view.setAccessibilityElement(false)
+            return view
+        }
+        let indicator = NSProgressIndicator()
+        indicator.controlSize = .small
+        switch lead {
+        case .none: return nil
+        case .warning: return icon(.warning)
+        case .failure: return icon(.failure)
+        case .busy:
+            indicator.style = .spinning
+            indicator.startAnimation(nil)
+            indicator.setAccessibilityElement(false)
+        case .progress(let value):
+            indicator.isIndeterminate = false
+            indicator.maxValue = 1; indicator.doubleValue = value
+            indicator.setAccessibilityLabel("识别进度")
+            bar = indicator
+        }
+        return indicator
+    }
+}
+
+/// 写字的按钮，字可以随时换，前面可以带图标。
+final class LabelButton: FloatingBarButton {
+    private static let words = NSFont.systemFont(ofSize: 13, weight: .medium)
+    private let isPrimary: Bool, height: CGFloat
+    init(_ words: String, symbol: String? = nil, isPrimary: Bool, height: CGFloat = 32, run: @escaping () -> Void) {
+        self.isPrimary = isPrimary; self.height = height
+        super.init(words, isPrimary: isPrimary, height: height, run: run)
+        if let symbol {
+            image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: symbol == "stop.fill" ? 9 : 12, weight: .regular)).map(Self.spaced)
+            imagePosition = .imageLeading
+            imageHugsTitle = true
+        }
+        contentTintColor = isPrimary ? .alternateSelectedControlTextColor : .labelColor
+    }
+    /// 按钮自己不能调图标与字的距离，把空隙画进图标里。
+    private static func spaced(_ icon: NSImage) -> NSImage {
+        let image = NSImage(size: NSSize(width: icon.size.width + 4, height: icon.size.height), flipped: false) { icon.draw(in: CGRect(origin: .zero, size: CGSize(width: $0.width - 4, height: $0.height))); return true }
+        image.isTemplate = true
+        return image
+    }
+    /// 旁白与提示一起换。
+    func say(_ words: String) {
+        guard title != words else { return }
+        attributedTitle = NSAttributedString(string: words, attributes: [.font: Self.words, .foregroundColor: isPrimary ? NSColor.alternateSelectedControlTextColor : .labelColor])
+        cell?.setAccessibilityLabel(words)
+        toolTip = words
+        invalidateIntrinsicContentSize()
+    }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: ceil(NSAttributedString(string: title, attributes: [.font: Self.words]).size().width) + 24 + (image == nil ? 0 : 21), height: height)
+    }
+}
+extension NSColor {
+    /// 与设置里卡片组的底色相同。
+    static let reviewCard = reviewPair((0xF6, 0xF6, 0xF4), (0x28, 0x28, 0x2A))
+    static let reviewStage = reviewPair((233, 233, 231), (21, 21, 23)), reviewBar = reviewPair((250, 250, 249), (38, 38, 40))
+    private static func reviewPair(_ light: (CGFloat, CGFloat, CGFloat), _ dark: (CGFloat, CGFloat, CGFloat)) -> NSColor {
+        NSColor(name: nil) {
+            let (red, green, blue) = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
+        }
+    }
+}

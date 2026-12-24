@@ -60,9 +60,9 @@ import Testing
     @Test func 首层只放常用项_其余按段进全部工具() throws {
         let app = launch(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime), menu = NSMenu()
         content.menuNeedsUpdate(menu)
-        #expect(menu.titles == ["搜索", "区域截图", "-", "全部工具", "设置…", "退出"])
+        #expect(menu.titles == ["搜索", "区域截图", "截图识字", "-", "全部工具", "设置…", "退出"])
         #expect(menu.tools?.titles == ["搜索", "-", "区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "-",
-                                       "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "管理功能…"])
+                                       "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "识别剪贴板图片", "-", "管理功能…"])
         menu.update(); menu.tools?.update()                               // 与菜单打开时一样，由系统判断每一项能不能点
         #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled && $0.image != nil } && menu.entries.allSatisfy(\.isEnabled))
         if #available(macOS 27, *) { #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.preferredImageVisibility == .visible }) }   // 否则系统会藏起图标
@@ -80,9 +80,9 @@ import Testing
         check()
         try await app.runtime.disable(["capture.shot"])
         check()
-        #expect(open(app).titles == ["搜索", "-", "全部工具", "设置…", "退出"])
-        #expect(open(app).tools?.titles == ["搜索", "-", "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "管理功能…"])
-        try await app.runtime.disable(["capture.editor", "capture.pin"])
+        #expect(open(app).titles == ["搜索", "截图识字", "-", "全部工具", "设置…", "退出"])
+        #expect(open(app).tools?.titles == ["搜索", "-", "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "识别剪贴板图片", "-", "管理功能…"])
+        try await app.runtime.disable(["capture.editor", "capture.pin", "ocr.text"])
         check()
         #expect(open(app).titles == ["搜索", "管理功能…", "-", "设置…", "退出"])
     }

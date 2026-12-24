@@ -1,0 +1,196 @@
+import AppKit
+import Contracts
+import OCRCommon
+import OCRTestSupport
+@testable import OCRVision
+import Testing
+import ToolkitTestSupport
+
+/// 窗口建好但从不显示，按键直接交给它。
+@MainActor @Suite(.serialized) struct 校对窗口 {
+    private func open(_ desk: Desk) async throws -> ReviewController {
+        let model = try await desk.review(), controller = ReviewController(model, cascade: 0) {}
+        controller.announce = { _ in }
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        return controller
+    }
+    private func press(_ controller: ReviewController, _ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: controller.window.windowNumber, context: nil,
+                                     characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        if flags.contains(.command) { _ = controller.window.performKeyEquivalent(with: event) } else { controller.window.sendEvent(event) }
+    }
+    private func buttons(_ view: NSView) -> [NSButton] { (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons) }
+    private func titles(_ view: NSView) -> [String] { buttons(view).filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap { $0.cell?.accessibilityLabel() } }
+
+    @Test func 顶栏按钮随勾选写行数_没有翻译就没有那个按钮() async throws {
+        let desk = Desk(), controller = try await open(desk)
+        #expect(titles(controller.topBar) == ["识别服务", "缩小范围", "复制"])
+        desk.handoff.offers = [FakeHandoff.translate]
+        controller.model.toggle(0); controller.model.toggle(1)
+        #expect(await eventually { titles(controller.topBar) == ["识别服务", "缩小范围", "翻译 2 行", "复制 2 行"] })
+        controller.model.copy()
+        #expect(await eventually { titles(controller.topBar).last == "已复制" })
+    }
+    @Test func 只用键盘_上下走_空格勾选_回车改字_再回车结束() async throws {
+        let desk = Desk(), controller = try await open(desk), model = controller.model, table = controller.body.table
+        #expect(controller.window.firstResponder === table && model.focused == 0)
+        press(controller, 125, "\u{F701}")
+        #expect(model.focused == 1)
+        press(controller, 49, " ")
+        #expect(model.chosen.map(\.id) == [1])
+        press(controller, 48, "\t")
+        #expect(model.focused == 2)
+        press(controller, 36, "\r")
+        let editor = try #require(controller.window.firstResponder as? NSTextView)
+        #expect(table.editing?.id == 2)
+        editor.insertText(" more", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(model.rows[2].text == "three more")
+        press(controller, 36, "\r", .command)   // 编辑中也能复制
+        #expect(await eventually { desk.clipboard.texts == ["two"] })
+        press(controller, 36, "\r")
+        #expect(controller.window.firstResponder === table && table.editing == nil && model.rows[2].text == "three more")
+    }
+    @Test func 改到一半按Esc_回到改之前() async throws {
+        let controller = try await open(Desk()), model = controller.model
+        press(controller, 36, "\r")
+        (controller.window.firstResponder as? NSTextView)?.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(model.rows[0].text == "onex")
+        press(controller, 53, "\u{1b}")
+        #expect(model.rows[0].text == "one" && controller.window.firstResponder === controller.body.table)
+    }
+    @Test func Tab走完各行到按钮_一圈回来_空格按下按钮() async throws {
+        let controller = try await open(Desk()), window = controller.window, table = controller.body.table
+        var names: [String] = []
+        press(controller, 48, "\t"); press(controller, 48, "\t")
+        for _ in 0..<12 {
+            press(controller, 48, "\t")
+            guard let control = window.firstResponder as? NSControl, control !== table else { break }
+            names.append(control.cell?.accessibilityLabel() ?? "")
+            if names.last == "全选" { press(controller, 49, " ") }
+        }
+        #expect(names == ["全选", "复制时", "识别服务", "缩小范围", "复制"], "\(names)")
+        #expect(window.firstResponder === table && controller.model.isAllOn == true)
+        #expect(await eventually { titles(controller.topBar).last == "复制 3 行" })
+    }
+    @Test func 全选命令勾上所有行() async throws {
+        let controller = try await open(Desk())
+        controller.window.firstResponder?.tryToPerform(#selector(NSResponder.selectAll(_:)), with: nil)
+        #expect(controller.model.isAllOn == true)
+    }
+    @Test func 拿不准的行才有警告图标() async throws {
+        var some = Recognition.of(["低", "没有评分"])
+        some.lines[0].confidence = 0.3; some.lines[1].confidence = nil
+        let controller = try await open(Desk(some)), table = controller.body.table
+        let marks = (0..<2).map { index in table.view(atColumn: 0, row: index, makeIfNecessary: true)!.subviews.filter { $0.accessibilityLabel() == "可能认错" && !$0.isHidden }.count }
+        #expect(marks == [1, 0])
+    }
+    @Test func 点原图上的框等于勾选那一行_拖出矩形就只认那一块() async throws {
+        let desk = Desk(), controller = try await open(desk), model = controller.model, original = controller.body.original
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: original.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        let box = try #require(original.box(of: model.rows[1]))
+        original.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: box.midX, y: box.midY)))
+        #expect(model.chosen.map(\.id) == [1] && model.focused == 1)
+        // 没有在缩小范围时拖动不算数。
+        original.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: 0, y: 0))); original.mouseUp(with: mouse(.leftMouseUp, .zero))
+        #expect(model.region == nil)
+        model.isCropping = true
+        let from = CGPoint(x: box.minX + 4, y: box.minY + 2)
+        original.mouseDown(with: mouse(.leftMouseDown, from))
+        original.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: from.x + 50, y: from.y + 20)))
+        original.mouseUp(with: mouse(.leftMouseUp, .zero))
+        #expect(model.region == CGRect(x: 10, y: 30, width: 50, height: 20) && !model.isCropping)
+    }
+    @Test func 缩小范围时按Esc退出_焦点在行上_按钮上_改字时都一样() async throws {
+        let controller = try await open(Desk()), model = controller.model, window = controller.window, table = controller.body.table, original = controller.body.original
+        let button = try #require(controller.topBar.stops.first { $0.cell?.accessibilityLabel() == "缩小范围" })
+        for home in [table, button] as [NSView] {
+            window.makeFirstResponder(home)
+            model.isCropping = true
+            press(controller, 53, "\u{1b}")
+            #expect(!model.isCropping && window.firstResponder === home)
+        }
+        window.makeFirstResponder(table)
+        press(controller, 36, "\r")
+        (window.firstResponder as? NSTextView)?.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        model.isCropping = true
+        press(controller, 53, "\u{1b}")
+        #expect(!model.isCropping && table.editing != nil && model.rows[0].text == "onex")   // 一次只退一层
+        press(controller, 53, "\u{1b}")
+        #expect(table.editing == nil && model.rows[0].text == "one")
+        // 拖到一半按 Esc，再接着缩小范围，松手不把先前那半截当成范围。
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: original.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        let box = try #require(original.box(of: model.rows[1]))
+        model.isCropping = true
+        original.mouseDown(with: mouse(.leftMouseDown, box.origin))
+        original.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: box.maxX, y: box.maxY)))
+        press(controller, 53, "\u{1b}")
+        controller.body.update()
+        model.isCropping = true
+        original.mouseUp(with: mouse(.leftMouseUp, .zero))
+        #expect(model.region == nil && model.isCropping)
+    }
+    @Test func 纯文本结果里_Tab去按钮_不进文字_一圈回来() async throws {
+        let cloud = FakeOcrEngine.external("视觉模型", .success(.of(["plain"], confidence: nil, order: .unknown, hasFrames: false))), desk = Desk(source: FakeEngineSource([cloud]))
+        let model = try await desk.review()
+        model.choose(cloud.info.id)
+        model.act(.send)
+        #expect(await eventually { model.phase == .ready })
+        let controller = ReviewController(model, cascade: 0) {}, window = controller.window
+        controller.announce = { _ in }
+        let text = try #require(window.firstResponder as? NSTextView)
+        var names: [String] = []
+        for _ in 0..<8 {
+            press(controller, 48, "\t")
+            guard let control = window.firstResponder as? NSControl else { break }
+            names.append(control.cell?.accessibilityLabel() ?? "")
+        }
+        #expect(names == ["复制时", "识别服务", "缩小范围", "复制"], "\(names)")
+        #expect(window.firstResponder === text && model.plainText == "plain")
+        press(controller, 48, "\u{19}", .shift)
+        #expect((window.firstResponder as? NSControl)?.cell?.accessibilityLabel() == "复制" && model.plainText == "plain")
+    }
+    @Test func 首选服务用不了时_服务选择空着_不写成系统() async throws {
+        let desk = Desk(source: FakeEngineSource([], preferred: OcrEngineID("ext.gone"))), controller = ReviewController(try await desk.open(), cascade: 0) {}
+        controller.announce = { _ in }
+        let engine = try #require(controller.topBar.stops.first { $0 is NSPopUpButton } as? NSPopUpButton)
+        #expect(engine.indexOfSelectedItem == -1 && engine.titleOfSelectedItem == nil && engine.itemTitles.first == "系统")
+        controller.model.choose(.system)
+        #expect(await eventually { engine.titleOfSelectedItem == "系统" })
+    }
+    @Test func 没有图时只有文字这一栏() async throws {
+        let desk = Desk()
+        try await desk.review()
+        _ = try await desk.stand!.perform(Invocation(action: OcrID.review, source: .resultPanel, input: .lines([TextLine("别人的")])))
+        let controller = ReviewController(desk.model, cascade: 0) {}
+        #expect(titles(controller.topBar) == ["复制"] && controller.body.original.enclosingScrollView?.isHidden == true)
+    }
+    @Test func 各种状态右栏只出该有的() async throws {
+        let empty = try await open(Desk(.of([])))
+        #expect(titles(empty.body).isEmpty && !empty.topBar.stops.isEmpty)
+        let stopped = Desk(), gate = Gate()
+        stopped.engine.gate = gate
+        let model = try await stopped.open(), controller = ReviewController(model, cascade: 0) {}
+        #expect(titles(controller.body) == ["取消"])
+        model.stop()
+        #expect(await eventually { titles(controller.body) == ["识别"] })
+        gate.open()
+    }
+}
+
+@MainActor @Suite struct 识字设置 {
+    @Test func 改复制时_写进偏好_重新打开还在() async throws {
+        let bench = Bench(plugin: "ocr", OcrStandIn.self), context = bench.settingsContext(for: "ocr.text")
+        let screen = Offscreen.host(OcrSettings(context), width: 588)
+        #expect(screen.elements.contains { $0.value as? String == "保留换行" || $0.label == "保留换行" })
+        // 菜单要弹出来才点得到，这里直接走它背后那一步。
+        OcrSettings(context).choose(.mergeParagraphs)
+        #expect(OcrPreferences.load(from: context.preferences).copyStyle == .mergeParagraphs)
+        let again = Offscreen.host(OcrSettings(bench.settingsContext(for: "ocr.text")), width: 588)
+        #expect(again.elements.contains { $0.value as? String == "合并段落" || $0.label == "合并段落" })
+        #expect(bench.instance(OcrStandIn.self) == nil)   // 看设置不创建实例
+    }
+}

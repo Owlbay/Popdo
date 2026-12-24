@@ -1,0 +1,122 @@
+import Contracts
+import CoreGraphics
+import OCRCommon
+import OCRTestSupport
+@testable import OCRVision
+import Synchronization
+import Testing
+import ToolkitTestSupport
+
+/// 数同时有几块、各占多少。
+private final class Meter: Sendable {
+    private let state = Mutex((now: 0, bytes: 0, most: 0, mostBytes: 0, total: 0))
+    func enter(_ bytes: Int) { state.withLock { $0.now += 1; $0.bytes += bytes; $0.total += 1; $0.most = max($0.most, $0.now); $0.mostBytes = max($0.mostBytes, $0.bytes) } }
+    func leave(_ bytes: Int) { state.withLock { $0.now -= 1; $0.bytes -= bytes } }
+    var most: Int { state.withLock { $0.most } }
+    var mostBytes: Int { state.withLock { $0.mostBytes } }
+    var total: Int { state.withLock { $0.total } }
+    var now: Int { state.withLock { $0.now } }
+}
+@MainActor private func image(_ width: Int, _ height: Int, scale: CGFloat = 1) throws -> ImageRef { try ImageRef(copying: TestImage.make(width: width, height: height), scale: scale, owner: Ledger().host) }
+
+@MainActor @Suite(.serialized) struct 分块调度 {
+    private func engine(_ meter: Meter, _ workload: (any Workload)?, pause: Duration = .milliseconds(5)) -> VisionEngine {
+        var engine = VisionEngine(workload: workload)
+        engine.read = { image, tile in
+            let bytes = image.width * image.height * 4
+            meter.enter(bytes)
+            defer { meter.leave(bytes) }
+            try await Task.sleep(for: pause)
+            return [TileLine([.init("\(tile.column),\(tile.row)", frame: CGRect(x: tile.core.midX, y: tile.core.midY, width: 40, height: 20))], confidence: 1)]
+        }
+        return engine
+    }
+    @Test func 同时最多两块_合计不超过64MiB() async throws {
+        let bench = Bench(plugin: "ocr", OcrStandIn.self), (center, _) = bench.addWorkload(), meter = Meter()
+        let engine = engine(meter, center.service(for: bench.ledger.host))
+        let first = try image(3000, 5000, scale: 2), second = try image(1200, 6000)
+        let steps = Mutex<[Int]>([])
+        // 两扇窗口同时识别，合起来也只占两个位置。
+        async let one = engine.recognize(first, region: nil, following: ContentSource().current) { done, total in steps.withLock { $0.append(done); #expect(total == 15) } }
+        async let two = engine.recognize(second, region: nil, following: ContentSource().current) { _, _ in }
+        let (a, b) = try await (one, two)
+        #expect(meter.most == 2 && meter.mostBytes <= 64 << 20 && meter.total == a.lines.count + b.lines.count && a.lines.count == 15)
+        #expect(steps.withLock { $0.sorted() } == Array(0...15))
+        #expect(bench.ledger.entries().isEmpty)
+    }
+    @Test func 没有调度服务时一次识别也最多两块() async throws {
+        let meter = Meter()
+        _ = try await engine(meter, nil).recognize(try image(3000, 3000), region: nil, following: ContentSource().current) { _, _ in }
+        #expect(meter.most == 2 && meter.now == 0)
+    }
+    @Test func 取消后不再开新的块_处理位全部交还() async throws {
+        let bench = Bench(plugin: "ocr", OcrStandIn.self), (center, _) = bench.addWorkload(), meter = Meter()
+        let engine = engine(meter, center.service(for: bench.ledger.host), pause: .seconds(30)), picture = try image(3000, 5000)
+        let task = Task { try await engine.recognize(picture, region: nil, following: ContentSource().current) { _, _ in } }
+        #expect(await eventually { meter.now == 2 })
+        task.cancel()
+        await #expect(throws: OcrFailure.cancelled) { try await task.value }
+        #expect(meter.total == 2 && meter.now == 0 && bench.ledger.entries().isEmpty)
+    }
+    @Test func 图中途释放就停下_不给半份结果() async throws {
+        let picture = try image(3000, 5000), meter = Meter(), engine = engine(meter, nil)
+        let task = Task { try await engine.recognize(picture, region: nil, following: ContentSource().current) { _, _ in } }
+        #expect(await eventually { meter.now == 2 })
+        picture.release()
+        await #expect(throws: OcrFailure.stale) { try await task.value }
+        #expect(meter.total < 28)
+    }
+    @Test func 只识别一块时_位置仍是整张图的() async throws {
+        let meter = Meter(), region = CGRect(x: 100, y: 50, width: 300, height: 200)
+        let found = try await engine(meter, nil).recognize(try image(3000, 3000), region: region, following: ContentSource().current) { _, _ in }
+        #expect(meter.total == 1 && found.region == region && found.lines.first?.frame?.origin == CGPoint(x: 250, y: 150))
+        await #expect(throws: OcrFailure.failed) { try await engine(meter, nil).recognize(try image(100, 100), region: CGRect(x: 200, y: 0, width: 10, height: 10), following: ContentSource().current) { _, _ in } }
+    }
+}
+
+/// 真的系统识别，输入是自己画的字。第一次用可能要十几秒。
+@MainActor @Suite(.serialized, .timeLimit(.minutes(2))) struct 系统识别 {
+    private func recognize(_ picture: CGImage, scale: CGFloat = 1) async throws -> Recognition {
+        let image = try ImageRef(copying: picture, scale: scale, owner: Ledger().host)
+        return try await VisionEngine(workload: nil).recognize(image, region: nil, following: ContentSource().current) { _, _ in }
+    }
+    @Test func 空白图零行() async throws {
+        let found = try await recognize(TextPicture.draw(width: 600, height: 300, [], font: TextPicture.mono(20)))
+        #expect(found.lines.isEmpty && !isTrusted(found))
+    }
+    @Test func 两行英文都认出_评分顺序与位置都在() async throws {
+        let texts = ["Login failed: incorrect password", "Permission denied (publickey)"], found = try await recognize(TextPicture.page(texts))
+        #expect(found.lines.map(\.text) == texts && found.order == .certain && found.engine == .system && found.engineVersion == "vision.revision3" && found.isOnDevice)
+        #expect(found.lines.allSatisfy { $0.confidence != nil } && isTrusted(found))
+        let first = try #require(found.lines[0].frame), second = try #require(found.lines[1].frame)
+        #expect(abs(first.minX - 24) < 12 && abs(first.midY - 35) < 14 && second.minY > first.maxY)
+    }
+    @Test func 中文与英文各行都认出() async throws {
+        let texts = ["登录失败，请检查网络", "Retry the upload later", "识别结果可以修改"]
+        #expect(try await recognize(TextPicture.page(texts)).lines.map(\.text) == texts)
+    }
+    @Test func 长图切块后不少于九成五的行() async throws {
+        let words = ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "theta"]
+        let texts = (0..<230).map { "\(words[$0 % 8]) \($0 * 7) \(words[($0 * 3 + 1) % 8]) line \($0) of the long picture" }
+        let picture = TextPicture.draw(width: 1600, height: 8000, texts.enumerated().map { .init($1, x: 420, y: 20 + CGFloat($0) * 34.5) }, font: TextPicture.mono(20))
+        let found = try await recognize(picture, scale: 1), read = found.lines.map(\.text)
+        let right = Set(texts).intersection(read)
+        #expect(right.count >= 219 && read.count <= 230, "认对 \(right.count) / 230，共给出 \(read.count) 行，次序 \(found.order)，认错的 \(read.filter { !texts.contains($0) })")
+        // 每行都压着左右接缝：拼对的行次序也对。
+        #expect(read.filter { right.contains($0) } == texts.filter { right.contains($0) })
+    }
+    @Test func 双栏同文的行一行不少() async throws {
+        let lines = (0..<6).flatMap { row in [CGFloat(40), 900].map { TextPicture.Line("Same words here", x: $0, y: 40 + CGFloat(row) * 50) } }
+        let found = try await recognize(TextPicture.draw(width: 1500, height: 400, lines, font: TextPicture.mono(24)))
+        #expect(found.lines.count == 12 && Set(found.lines.map(\.text)) == ["Same words here"] && found.order == .uncertain(.columns), "\(found)")
+    }
+    @Test func 取消后一秒内返回() async throws {
+        let texts = (0..<200).map { "row \($0) alpha beta gamma" }, picture = TextPicture.page(texts), image = try ImageRef(copying: picture, scale: 1, owner: Ledger().host)
+        let task = Task { try await VisionEngine(workload: nil).recognize(image, region: nil, following: ContentSource().current) { _, _ in } }
+        try await Task.sleep(for: .milliseconds(150))
+        let start = ContinuousClock.now
+        task.cancel()
+        await #expect(throws: OcrFailure.cancelled) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(1))
+    }
+}

@@ -363,12 +363,12 @@ private struct NoSecrets: SecretStore {
         #expect(await eventually { panel?.model.rows.count == 1 })
         let model = try #require(panel?.model)
         model.toggleActions()
-        #expect(model.actions.map(\.title) == ["复制", "编辑", "钉住", "读图", "收藏", "删除"])      // 画板 ClipHistoryImageActions
+        #expect(model.actions.map(\.title) == ["复制", "编辑", "识字", "钉住", "读图", "收藏", "删除"])   // 画板 ClipHistoryImageActions
         model.run(try #require(model.actions.first { $0.title == "读图" }))
         #expect(await eventually { Reader.received == .image })
         _ = try await opening.value                                                                 // 先收起面板再交出去
         try await app.runtime.disable(["capture.editor", "test.reader"])
-        #expect(history.imageActions.map(\.title) == ["钉住"])
+        #expect(history.imageActions.map(\.title) == ["识字", "钉住"])
         try await finish(app)
     }
     private func png() -> Data {

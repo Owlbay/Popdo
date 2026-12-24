@@ -1,0 +1,335 @@
+import Contracts
+import CoreGraphics
+import OCRCommon
+import OCRTestSupport
+@testable import OCRVision
+import Testing
+import ToolkitTestSupport
+
+@MainActor @Suite(.serialized) struct 校对 {
+    // MARK: 识别与版本
+
+    @Test func 打开就识别_认完给出各行() async throws {
+        let desk = Desk(), model = try await desk.open()
+        #expect(model.phase == .recognizing(done: 0, total: 0))
+        #expect(await eventually { model.phase == .ready } && model.rows.map(\.text) == ["one", "two", "three"] && model.chosen.isEmpty)
+        #expect(desk.engine.calls == [.init(width: 200, height: 100, region: nil)])
+    }
+    @Test func 来源改动后旧图已释放_行已清空_复制停用() async throws {
+        let desk = Desk(offers: [FakeHandoff.translate]), source = ContentSource(), model = try await desk.review(version: source.current)
+        #expect(model.canSend && desk.held.contains { $0.hasPrefix("图像") })
+        source.advance()
+        model.checkSource()
+        #expect(model.phase == .changed && model.picture == nil && model.rows.isEmpty && !model.canSend)
+        #expect(!desk.held.contains { $0.hasPrefix("图像") })
+        #expect(model.strip == .init(lead: .warning, text: "图片改过了"))
+        model.copy(); model.translate(); model.recognize(); model.toggleRegion()
+        await Task.yield()
+        #expect(desk.clipboard.texts.isEmpty && desk.handoff.calls.isEmpty && desk.engine.calls.count == 1 && !model.isCropping)
+    }
+    @Test func 改动后不等通知_复制时也会先发现() async throws {
+        let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
+        source.advance()
+        model.copy()
+        #expect(model.phase == .changed && desk.clipboard.texts.isEmpty)
+    }
+    @Test func 改动后迟到的结果不显示() async throws {
+        let desk = Desk(), gate = Gate(), source = ContentSource()
+        desk.engine.gate = gate
+        let model = try await desk.open(version: source.current)
+        #expect(await eventually { gate.arrivals == 1 })
+        source.advance()
+        gate.open()
+        #expect(await eventually { desk.engine.finished == 1 && model.phase == .changed } && model.rows.isEmpty)
+    }
+    @Test func 来源只是关了照常可用() async throws {
+        let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
+        source.close()
+        model.copy()
+        #expect(await eventually { desk.clipboard.texts == ["one\ntwo\nthree"] } && model.phase == .ready)
+    }
+    /// 契约现在分不出「关之前已经改过」：关了以后版本号就没了。框架补上 `isOutdated` 后改 `checkSource`，这条会提醒去掉标记。
+    @Test func 改过再关的来源也算改过() async throws {
+        let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
+        source.advance()
+        source.close()
+        model.copy()
+        await withKnownIssue("等框架给 ContentVersion 加上「关之前是否已改过」") {
+            #expect(model.phase == .changed && model.picture == nil && model.rows.isEmpty)
+            for _ in 0..<20 { await Task.yield() }
+            #expect(desk.clipboard.texts.isEmpty)
+        }
+    }
+    @Test func 换范围之后_旧范围迟到的结果不显示() async throws {
+        let desk = Desk(), gate = Gate(), next = Gate()
+        desk.engine.gate = gate
+        let model = try await desk.open()
+        #expect(await eventually { gate.arrivals == 1 })
+        desk.engine.gate = next
+        desk.engine.result = .success(.of(["new"]))
+        model.crop(to: CGRect(x: 10, y: 10, width: 50, height: 40))
+        #expect(model.rows.isEmpty && model.region == CGRect(x: 10, y: 10, width: 50, height: 40))
+        gate.open()
+        // 旧的那次已经收场，新的还在认：旧的不能把状态也盖掉。
+        #expect(await eventually { desk.engine.finished == 1 && next.arrivals == 1 } && model.phase == .recognizing(done: 0, total: 0) && model.rows.isEmpty)
+        next.open()
+        #expect(await eventually { model.phase == .ready } && model.rows.map(\.text) == ["new"])
+        #expect(desk.engine.calls.last?.region == CGRect(x: 10, y: 10, width: 50, height: 40))
+    }
+    @Test func 缩小范围按钮_有范围时回到整张_手滑的不算() async throws {
+        let desk = Desk(), model = try await desk.review()
+        model.toggleRegion()
+        #expect(model.isCropping)
+        model.crop(to: CGRect(x: 10, y: 10, width: 3, height: 40))
+        #expect(!model.isCropping && model.region == nil && desk.engine.calls.count == 1)
+        model.crop(to: CGRect(x: -20, y: 10, width: 100, height: 400))
+        #expect(model.region == CGRect(x: 0, y: 10, width: 80, height: 90))
+        model.toggleRegion()
+        #expect(model.region == nil && !model.isCropping && model.phase == .recognizing(done: 0, total: 0))
+    }
+    @Test func 停止后没有迟到写入() async throws {
+        let desk = Desk(), gate = Gate()
+        desk.engine.gate = gate
+        let model = try await desk.open()
+        #expect(await eventually { gate.arrivals == 1 })
+        model.stop()
+        #expect(model.phase == .stopped && model.strip == nil)
+        gate.open()
+        #expect(await eventually { desk.engine.finished == 1 })
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.phase == .stopped && model.rows.isEmpty && desk.clipboard.texts.isEmpty)
+        model.copy()
+        await Task.yield()
+        #expect(desk.clipboard.texts.isEmpty)
+        desk.engine.gate = nil
+        model.recognize()
+        #expect(await eventually { model.phase == .ready })
+    }
+    @Test func 失败后可以重试_也可以不管() async throws {
+        let desk = Desk()
+        desk.engine.result = .failure(.failed)
+        let model = try await desk.open()
+        #expect(await eventually { model.phase == .failed(.failed) })
+        #expect(model.strip == .init(lead: .failure, text: "识别失败", acts: [.retry, .dismiss]))
+        model.act(.dismiss)
+        #expect(model.phase == .stopped)
+        desk.engine.result = .success(.of(["ok"]))
+        model.act(.retry)
+        #expect(await eventually { model.phase == .ready })
+    }
+    @Test func 长图三块以上才写段数_并报进行中的工作() async throws {
+        let desk = Desk(), gate = Gate()
+        desk.engine.gate = gate
+        desk.engine.steps = [(0, 8), (3, 8), (2, 8)]
+        let model = try await desk.open()
+        #expect(await eventually { model.phase == .recognizing(done: 3, total: 8) })
+        #expect(model.strip == .init(lead: .progress(3.0 / 8), text: "3 / 8", acts: [.cancel]))
+        let activity = try #require(desk.stand?.activities.first)
+        #expect(activity.title == "识字" && activity.detail == "3 / 8 段" && activity.state == .running && activity.control == nil && activity.fraction == 0.375)
+        gate.open()
+        #expect(await eventually { model.phase == .ready } && desk.stand?.activities.isEmpty == true)
+    }
+    @Test func 两块以内只写识别中_不报工作() async throws {
+        let desk = Desk(), gate = Gate()
+        desk.engine.gate = gate
+        desk.engine.steps = [(1, 2)]
+        let model = try await desk.open()
+        #expect(await eventually { model.phase == .recognizing(done: 1, total: 2) })
+        #expect(model.strip == .init(lead: .busy, text: "识别中", acts: [.cancel]) && desk.stand?.activities.isEmpty == true)
+        gate.open()
+    }
+
+    // MARK: 校对与复制
+
+    @Test func 没勾选复制全部_勾了只复制勾选的_改过的字算数() async throws {
+        let desk = Desk(), model = try await desk.review()
+        model.copy()
+        #expect(await eventually { desk.clipboard.texts == ["one\ntwo\nthree"] && model.isCopied })
+        model.toggle(2); model.toggle(0); model.setText("改过", of: 2)
+        #expect(model.isAllOn == nil)
+        model.copy()
+        #expect(await eventually { desk.clipboard.texts.last == "one\n改过" })
+        model.setAll(true)
+        #expect(model.isAllOn == true && model.chosen.count == 3)
+    }
+    @Test func 零行不写剪贴板() async throws {
+        let desk = Desk(.of([])), model = try await desk.review()
+        #expect(!model.canSend && model.strip == nil)
+        model.copy()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(desk.clipboard.texts.isEmpty && desk.clipboard.others.isEmpty)
+    }
+    @Test func 复制没成功时写出原因_剪贴板没有变() async throws {
+        let desk = Desk(), model = try await desk.review()
+        desk.clipboard.error = .failed(.clipboard, "写不进剪贴板")
+        model.copy()
+        #expect(await eventually { model.strip == .init(lead: .failure, text: "写不进剪贴板", acts: [.dismiss]) } && !model.isCopied && desk.clipboard.texts.isEmpty)
+        desk.clipboard.error = nil
+        model.copy()
+        #expect(await eventually { model.isCopied } && model.strip == nil)
+    }
+    @Test func 窗口里改复制方式不改偏好() async throws {
+        let desk = Desk()
+        try desk.fakes.vault.preferences("ocr.text", version: 1).save(OcrPreferences())
+        let model = try await desk.review()
+        #expect(model.style == .keepLines)
+        model.style = .mergeParagraphs
+        model.copy()
+        #expect(await eventually { desk.clipboard.texts == ["one two three"] })
+        #expect(OcrPreferences.load(from: desk.fakes.vault.preferences("ocr.text", version: 1)).copyStyle == .keepLines)
+    }
+    @Test func 每次开窗都重新读偏好() async throws {
+        let desk = Desk()
+        try await desk.review()
+        var chosen = OcrPreferences()
+        chosen.copyStyle = .mergeParagraphs
+        try desk.fakes.vault.preferences("ocr.text", version: 1).save(chosen)
+        let model = try await desk.review()
+        #expect(model.style == .mergeParagraphs)
+    }
+    @Test func 没有评分的行不显示警告_也不给假评分() async throws {
+        let desk = Desk(.of(["a", "b"], confidence: nil), offers: [FakeHandoff.translate]), model = try await desk.review()
+        #expect(model.rows.allSatisfy { $0.confidence == nil && !$0.isDoubtful })
+        model.translate()
+        #expect(await eventually { desk.handoff.calls.first?.lines.map(\.confidence) == [nil, nil] })
+    }
+    @Test func 只标低于门槛的那一档() async throws {
+        var some = Recognition.of(["低", "中", "高"])
+        some.lines[0].confidence = 0.3; some.lines[1].confidence = 0.5
+        let model = try await Desk(some).review()
+        #expect(model.rows.map(\.isDoubtful) == [true, false, false])
+    }
+    @Test func 多栏与接缝各有提醒_看过就收起() async throws {
+        let columns = try await Desk(.of(["a"], order: .uncertain(.columns))).review()
+        #expect(columns.strip == .init(lead: .warning, text: "多栏，顺序可能不对", acts: [.narrow, .dismiss]))
+        columns.act(.narrow)
+        #expect(columns.isCropping)
+        columns.act(.dismiss)
+        #expect(columns.strip == nil && columns.canSend)
+        let seam = try await Desk(.of(["a"], order: .uncertain(.seam))).review()
+        #expect(seam.strip == .init(lead: .warning, text: "有几行可能断开了", acts: [.dismiss]))
+    }
+
+    // MARK: 翻译
+
+    @Test func 没有翻译时不显示翻译按钮() async throws {
+        let desk = Desk(offers: [FakeHandoff.pin]), model = try await desk.review()
+        #expect(model.translation == nil)
+        model.translate()
+        #expect(desk.handoff.calls.isEmpty)
+        desk.handoff.offers = [FakeHandoff.pin, FakeHandoff.translate]
+        #expect(model.translation?.id == "translate.text")
+        desk.handoff.offers = []
+        #expect(model.translation == nil)
+    }
+    @Test func 交给翻译的是校对后的所选行_再改字旧译文就过期() async throws {
+        let desk = Desk(offers: [FakeHandoff.pin, FakeHandoff.translate]), model = try await desk.review()
+        model.toggle(1); model.setText("二", of: 1)
+        model.translate()
+        #expect(await eventually { desk.handoff.calls.count == 1 })
+        let call = desk.handoff.calls[0]
+        #expect(call.action == "translate.text" && call.entry == .resultPanel && call.lines == [TextLine("二", confidence: 1, frame: CGRect(x: 10, y: 30, width: 100, height: 14))])
+        #expect(call.version?.isCurrent == true)
+        model.setText("贰", of: 1)
+        #expect(call.version?.isCurrent == false)
+        model.translate()
+        #expect(await eventually { desk.handoff.calls.count == 2 })
+        model.toggle(0)
+        #expect(desk.handoff.calls[1].version?.isCurrent == false)
+    }
+    @Test func 翻译没接下时写出原因_自己取消的不写() async throws {
+        let desk = Desk(offers: [FakeHandoff.translate]), model = try await desk.review()
+        desk.handoff.error = .cancelled
+        model.translate()
+        #expect(await eventually { desk.handoff.calls.count == 1 })
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.strip == nil)
+        desk.handoff.error = .needsSetup("还没设置翻译服务")
+        model.translate()
+        #expect(await eventually { model.strip?.text == "还没设置翻译服务" } && model.canSend)
+    }
+
+    // MARK: 外接引擎
+
+    @Test func 要确认的引擎先停在还没发送_点了才识别() async throws {
+        let cloud = FakeOcrEngine.external(), source = FakeEngineSource([cloud]), desk = Desk(source: source), model = try await desk.review()
+        cloud.result = .success(.of(["plain"], confidence: nil, order: .unknown, hasFrames: false))
+        model.toggle(0)
+        model.choose(cloud.info.id)
+        #expect(model.phase == .unsent && model.rows.isEmpty && cloud.calls.isEmpty)
+        #expect(model.strip == .init(lead: .none, text: "还没发送", acts: [.send]))
+        let gate = Gate()
+        cloud.gate = gate
+        model.act(.send)
+        #expect(model.strip == .init(lead: .busy, text: "视觉模型", acts: [.stop]))
+        gate.open()
+        #expect(await eventually { model.phase == .ready } && model.plainText == "plain" && cloud.calls.count == 1 && model.strip == nil)
+        model.plainText = "改\n两行"
+        model.copy()
+        #expect(await eventually { desk.clipboard.texts == ["改\n两行"] })
+        #expect(model.rows.allSatisfy { $0.confidence == nil && $0.frame == nil })
+    }
+    @Test func 在确认框里取消就回到还没发送() async throws {
+        let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud], preferred: OcrEngineID("ext.视觉模型"))), model = try await desk.open()
+        #expect(model.phase == .unsent && desk.engine.calls.isEmpty)
+        cloud.result = .failure(.cancelled)
+        model.act(.send)
+        #expect(await eventually { cloud.finished == 1 && model.phase == .unsent })
+    }
+    @Test func 超限给两个按钮_改用系统识别() async throws {
+        let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud])), model = try await desk.review()
+        cloud.result = .failure(.tooLarge(bytes: 12 << 20, limit: 10 << 20))
+        model.choose(cloud.info.id)
+        model.act(.send)
+        #expect(await eventually { model.strip == .init(lead: .failure, text: "12 MB，服务上限 10 MB", acts: [.narrow, .useSystem]) })
+        model.act(.useSystem)
+        #expect(await eventually { model.phase == .ready } && model.engine.info.id == .system)
+    }
+    @Test func 首选服务用不了就说明_不自动换成系统() async throws {
+        let desk = Desk(source: FakeEngineSource([], preferred: OcrEngineID("ext.gone"))), model = try await desk.open()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.phase == .failed(.unavailable("")) && desk.engine.calls.isEmpty && model.strip == .init(lead: .failure, text: "识字服务用不了"))
+        model.choose(.system)
+        #expect(await eventually { model.phase == .ready })
+    }
+    @Test func 首选服务用不了时_换范围和换图都只记下_选定服务才识别() async throws {
+        let source = ContentSource(), desk = Desk(source: FakeEngineSource([], preferred: OcrEngineID("ext.gone"))), model = try await desk.open(version: source.current)
+        model.toggleRegion()
+        model.crop(to: CGRect(x: 10, y: 10, width: 50, height: 40))
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.phase == .failed(.unavailable("")) && model.region == CGRect(x: 10, y: 10, width: 50, height: 40) && desk.engine.calls.isEmpty)
+        source.advance()
+        try await desk.open(version: source.current)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.phase == .failed(.unavailable("")) && model.region == nil && desk.engine.calls.isEmpty)
+        model.crop(to: CGRect(x: 20, y: 10, width: 50, height: 40))
+        model.choose(.system)
+        #expect(await eventually { model.phase == .ready } && desk.engine.calls == [.init(width: 200, height: 100, region: CGRect(x: 20, y: 10, width: 50, height: 40))])
+    }
+
+    // MARK: 收场
+
+    @Test func 关窗后账上为零() async throws {
+        let desk = Desk(offers: [FakeHandoff.translate]), gate = Gate()
+        try await desk.review()
+        desk.engine.gate = gate
+        try await desk.open()
+        #expect(await eventually { gate.arrivals == 1 } && !desk.held.isEmpty)
+        desk.windows.forEach { $0.pressClose() }
+        #expect(await eventually { desk.held.isEmpty } && desk.stand?.real.windows.isEmpty == true)
+        #expect(desk.clipboard.texts.isEmpty)
+        gate.open()
+    }
+    @Test func 停用时全部停下_账上为零_复制不会迟到() async throws {
+        let desk = Desk(offers: [FakeHandoff.translate]), model = try await desk.review(), gate = Gate(), hand = Gate()
+        desk.clipboard.gate = gate; desk.handoff.gate = hand
+        model.copy(); model.translate()
+        #expect(await eventually { gate.arrivals == 1 && hand.arrivals == 1 })
+        let windows = desk.windows
+        async let off: Void = desk.bench.runtime.disable(["ocr.text"])
+        #expect(await eventually { windows.allSatisfy(\.isClosed) })
+        gate.open()
+        try await off
+        #expect(desk.held.isEmpty && desk.clipboard.texts.isEmpty && desk.bench.failures.isEmpty)
+    }
+}
