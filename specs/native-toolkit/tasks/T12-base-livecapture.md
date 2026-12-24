@@ -2,7 +2,11 @@
 
 归属：底座　　指派：opus　　依赖：T05、T10、T11
 
-背景：长截图、视频、GIF 共用 ScreenCaptureKit 会话。预览、目标校验、独立音源、暂停、锁屏和撤权由服务管理。
+照哪些画板：RecPick、RecPrep、RecPrepWindow、RecPrepScreen、RecPrepGif、RecCount、RecLive、RecPaused、RecMenu、RecMenuPaused、RecBars、RecBroke、LongStates「正在录屏」
+
+另注：菜单栏显示以「图标变红点加时长」为准；RecMenu 里灰掉的常用项不照做；补反向的「正在长截图 / 回到长截图」
+
+背景：长截图、视频、动图共用 ScreenCaptureKit 会话。预览、目标校验、独立音源、暂停、锁屏和撤权由服务管理。
 
 范围：Services/LiveCapture 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见[任务索引](README.md)。
 

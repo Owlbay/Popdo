@@ -2,6 +2,10 @@
 
 归属：翻译 translate / 翻译接口 translate.api　　指派：opus　　依赖：T29
 
+照哪些画板：LangAddForms（有道）、LangStatesTrans 超长一格、LangDialogs
+
+另注：时钟偏差单独提示
+
 背景：在专用翻译插件下增加有道协议和配置，使用官方鉴权规范。
 
 范围：Plugins/Translate/API/Youdao 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照[任务索引](README.md)。

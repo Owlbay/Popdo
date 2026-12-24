@@ -682,7 +682,7 @@ LogoB、LogoC、NameBite、NameNear、NameDoor 是落选的名称与图标方案
 - [ ] **B01** 运行 `cd Packages/Toolkit && swift test`，期望全部通过。
 - [ ] **B02** 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test`，期望全部通过。
 - [ ] **B03** 应用测试「名称与图标」通过：`CFBundleDisplayName` 是「一下」，`CFBundleIdentifier` 是 `local.mactoolkit.app`，`CFBundleIconName` 是 `AppIcon`，包里有 `Assets.car`。
-- [ ] **B04** 应用测试「界面用词」通过：`App/` 与 `Packages/Toolkit/Sources/` 的字符串里没有「MacToolkit」（白名单：`.MacToolkit-` 临时文件名、`MACTOOLKIT_` 环境变量）、「插件中心」「图钉」「实色遮挡」「拷贝」「停用」「启用」。动作别名里的旧叫法（「图钉」「插件中心」「管理插件」）不算，按旧名搜索的入口要留着。
+- [ ] **B04** 包测试「界面用词」通过：`App/` 与 `Packages/Toolkit/Sources/` 的字符串里没有「MacToolkit」（白名单：`.MacToolkit-` 临时文件名、`MACTOOLKIT_` 环境变量）、「插件中心」「图钉」「实色遮挡」「拷贝」「停用」「启用」。动作别名里的旧叫法（「图钉」「插件中心」「管理插件」）不算，按旧名搜索的入口要留着。
 - [ ] **B05** 包测试「依赖方向」通过：`Look` 不导入本仓库任何模块；Services 层只多放行 `Look`。
 - [ ] **B06** 应用测试「分层菜单」通过：首层是 常用项｜全部工具、设置…、退出；未登记或不可用的命令不出现；没有空段；除只进搜索的「首次设置…」外，每个可用的命令都能在菜单里找到；不可用的常用项不出现，也不置灰；全部关闭时是 搜索、管理功能…｜设置…、退出；恢复模式是 恢复模式｜正常启动、设置…、退出，且「正常启动」会触发重启闭包。
 - [ ] **B07** 应用测试「菜单栏图标」通过：待命是模板图；恢复模式、设置损坏、释放失败三种情况下不是模板图且旁白名带「需要处理」；只缺权限时仍是待命；重置损坏的 `host.switches` 或 `host.hotkeys` 后图标立刻回到待命（这一条的测试归 U12）。

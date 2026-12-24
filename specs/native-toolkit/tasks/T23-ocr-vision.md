@@ -2,6 +2,10 @@
 
 归属：识字 ocr / 识字 ocr.text　　指派：opus　　依赖：T03、T05、T10
 
+照哪些画板：LangOcr、LangSetOcr、LangStatesOcr、BasePluginStates「3 / 8 段」
+
+另注：没开翻译时不显示「翻译」；「复制时」默认保留换行
+
 背景：用 Vision 识别屏幕、图片和剪贴板，保留坐标、置信度与版本，支持长图分段和选行复制。
 
 范围：Plugins/OCR/Vision 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见[任务索引](README.md)。

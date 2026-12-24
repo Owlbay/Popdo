@@ -1,6 +1,10 @@
 # T38 多屏移动与窗口联测
 
-归属：窗口 windows / 窗口管理 windows.layout　　指派：opus　　依赖：T36、T37
+归属：窗口 windows / 窗口布局 windows.layout　　指派：opus　　依赖：T36、T37
+
+照哪些画板：WinScreens、WinSeam、WinDialogs、WinLimit、WinStates
+
+另注：竖屏叫上 / 中 / 下；面板在竖屏上的样子（WinPanelStates「窗口在竖屏上」）归新卡「窗口布局面板」
 
 背景：处理不同方向、缩放、相邻接缝与显示器断开，验证插件资源回收。
 

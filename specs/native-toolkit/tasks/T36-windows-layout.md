@@ -1,6 +1,10 @@
 # T36 窗口目标与分区快捷键
 
-归属：窗口 windows / 窗口管理 windows.layout　　指派：opus　　依赖：T03、T04
+归属：窗口 windows / 窗口布局 windows.layout　　指派：opus　　依赖：T03、T04
+
+照哪些画板：WinMenu、WinSearch、WinSetLayout、WinSetDefault、WinSetPreset、WinSetApps、WinSetNoPerm、WinLimit、WinDialogs、WinStates
+
+另注：默认值以 WinSetDefault 为准；21 个分区图自绘；WinPanel、WinPanelStates 归新卡「窗口布局面板」
 
 背景：定位原窗口，按权限和排除名单执行单窗布局、间距、大小、比例循环和还原。
 

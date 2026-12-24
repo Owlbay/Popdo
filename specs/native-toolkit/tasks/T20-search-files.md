@@ -2,6 +2,10 @@
 
 归属：搜索 search / 文件 search.files　　指派：opus　　依赖：T03
 
+照哪些画板：SearchFile、BaseSearchFileActions、BaseSearchBody、BaseSearchBusy、BaseSearchFail、BaseSearchNone、BaseSettingsSearch、BaseFolderAdd 的「不查找」
+
+另注：文件一律双行；「不查找」是全局的；预览栏由条目决定
+
 背景：本卡负责有权访问的 Spotlight 来源与通用结果面板，T21 负责独立名称来源，分批回传名称、路径筛选、类型和可选正文命中，提供预览、定位和复制路径。
 
 范围：Plugins/Search/Files 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见[任务索引](README.md)。

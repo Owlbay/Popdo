@@ -2,6 +2,10 @@
 
 归属：搜索 search / 应用 search.apps　　指派：opus　　依赖：T03
 
+照哪些画板：BaseSearchApp、BaseSearchActions、BaseAlias、BaseAppFolders、BaseSettingsSearch 的应用部分
+
+另注：搜索面板骨架已留好双行与行尾附件
+
 背景：小目录支持本地化名称、英文、拼音、首字母和别名，按实际路径区分副本。
 
 范围：Plugins/Search/Apps 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见[任务索引](README.md)。

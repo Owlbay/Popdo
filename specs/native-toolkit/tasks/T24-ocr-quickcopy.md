@@ -1,6 +1,10 @@
-# T24 本机框选取字并复制
+# T24 框选取字并复制
 
 归属：识字 ocr / 识字 ocr.text　　指派：opus　　依赖：T04、T23
+
+照哪些画板：LangQuick、LangStatesOcr 相关两格、LangSetOcr 的快捷键行
+
+另注：默认不绑键
 
 背景：为清晰的单栏文本缩短本机取字路径，只用设备端识别。
 

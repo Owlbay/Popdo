@@ -2,6 +2,10 @@
 
 归属：翻译 translate / 翻译接口 translate.api　　指派：opus　　依赖：T14、T26
 
+照哪些画板：LangTransBad、LangConfirm（DeepL）、LangAddForms、LangStatesTrans
+
+另注：超时文案按是否收费分两句
+
 背景：独立翻译插件，共用双语面板，定义厂商语种、认证、体积检查与错误反馈，接入 DeepL。
 
 范围：Plugins/Translate/API/Core、Plugins/Translate/API/DeepL 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照[任务索引](README.md)。

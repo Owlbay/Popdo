@@ -8,7 +8,7 @@
 
 要改的文件：
 - `specs/native-toolkit/spec.md`、`design.md`、`tasks/README.md`，以及 `tasks/` 下 33 张未完成的卡（T05–T09、T11–T14、T18–T41）。
-- 新建 `AppTests/WordingTests.swift`，套件「界面用词」。
+- 新建 `Packages/Toolkit/Tests/ContractsTests/WordingTests.swift`，套件「界面用词」。
 - `README.md`（若里面有产品名或界面叫法）。
 
 不许碰：`App/`、`Packages/` 的产品代码（扫描出来的遗漏记进报告，由主会话决定退回哪张卡）；已完成的 8 张卡（T01–T04、T10、T15–T17）的正文；`specs/native-toolkit/reports/`；规格里与界面无关的需求。
@@ -40,6 +40,6 @@
 - [ ] `grep "图钉\|插件中心\|MacToolkit 功能需求" specs/native-toolkit/spec.md | grep -vc "旧称"` 输出 0（规格 B22）。
 - [ ] `grep -c "interface/spec.md" specs/native-toolkit/spec.md` 不为 0（有指向用词对照表的链接）；`grep -c "PIN-05\|WIN-15" specs/native-toolkit/spec.md` 不为 0。
 - [ ] `grep -L "照哪些画板" specs/native-toolkit/tasks/T{05,06,07,08,09,11,12,13,14,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41}-*.md` 无输出。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过，含「界面用词」（规格 B04）。
-- [ ] `cd Packages/Toolkit && swift test` 全部通过。
+- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `cd Packages/Toolkit && swift test` 全部通过，含「界面用词」（规格 B04）。
 - [ ] 报告里逐行对照 revisions.md：每行改了哪里，或为什么没改。

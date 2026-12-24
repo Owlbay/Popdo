@@ -2,6 +2,10 @@
 
 归属：底座　　指派：opus　　依赖：T01
 
+照哪些画板：无自己的页面。短句参照 BasePluginStates「内存紧张，稍后继续」、BaseFolderStates、BaseRunning、LongStates、RecBars、RecBroke
+
+另注：暂缓原因用固定枚举，界面映射成短句
+
 背景：共享资源调度规则供索引、图片和媒体按需调用，压力解除后只恢复仍获授权的工作。
 
 范围：Core/WorkBudget、Services/ResourcePressure及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照[任务索引](README.md)。

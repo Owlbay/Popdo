@@ -2,6 +2,10 @@
 
 归属：语音输入 speech / 听写 speech.dictation　　指派：opus　　依赖：T03、T04、T11
 
+照哪些画板：MicTap、MicHold、MicBusy、MicResultCopy、MicSettings、MicSettingsPerm、MicMenu、MicStates、MicResultStates
+
+另注：⌃⌘M 是示例，默认不绑；默认按住说话
+
 背景：按住说话或切换录音，设备端识别、校对、确认复制。不含插入其他应用，不含外接转写。
 
 范围：Plugins/Speech/Dictation、App/Info.plist 的语音识别用途声明及相应测试。只改本卡负责的功能及登记，不改其他插件或组件的内部实现，不放宽验收条件。路径约定见[任务索引](README.md)。

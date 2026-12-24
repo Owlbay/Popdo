@@ -1,6 +1,10 @@
-# T35 GIF 录制和视频片段转换
+# T35 动图录制和视频片段转换
 
 归属：录制 record / 动图 record.gif　　指派：opus　　依赖：T03、T12
+
+照哪些画板：RecPrepGif、RecGif、RecGifLimit、RecGifBusy、RecGifDone、RecGifBad、RecConvert、RecBars「12 / 30 秒」、RecUnsaved、RecSettingsFirst
+
+另注：帧率 5 / 10 / 15，长边 480 / 640 / 960；可以取其中一段，最长 30 秒，取段条用品牌黄
 
 背景：直接录制短片和本地视频截取，支持帧率、裁时长、尺寸、循环、体积估计及取消。
 

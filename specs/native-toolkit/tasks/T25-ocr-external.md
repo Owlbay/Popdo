@@ -2,6 +2,10 @@
 
 归属：识字 ocr / 识字 ocr.text　　指派：opus　　依赖：T14、T23
 
+照哪些画板：LangOcrPlain、LangConfirm（图片）、LangStatesOcr 超限与视觉模型两格、LangAddForms
+
+另注：超限同时给「缩小范围」「用系统识别」
+
 背景：接入支持图片的 Chat Completions 和 PaddleOCR。仅传当前合成图，识字与翻译各自确认。
 
 范围：Plugins/OCR/External 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照[任务索引](README.md)。

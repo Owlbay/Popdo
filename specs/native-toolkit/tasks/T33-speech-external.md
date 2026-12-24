@@ -2,6 +2,10 @@
 
 归属：语音输入 speech / 听写 speech.dictation　　指派：opus　　依赖：T14、T31
 
+照哪些画板：MicSend、MicSettingsEngine、MicStates 相关格
+
+另注：无声录音只提示重录
+
 背景：对接 whisper.cpp 和云端音频文件转写，先停录再预览确认，结果可校对和选送翻译。
 
 范围：Plugins/Speech/External 及相应测试。只改本卡负责的功能及登记，不修改其他服务和设计标准。参照[任务索引](README.md)。

@@ -76,6 +76,7 @@ flowchart TD
 - 路由与运行时互不依赖，都只认 Contracts 里的 `ComponentHost`、`CommandCenter`，在 App/Composition 里接上。
 - 只有 `CaptureShot` 依赖 `Selection`。组件拿不到 `StillCapture` 的原始帧。组件能导入哪些服务，以 `Package.swift` 里 `component(…, services:)` 写明的为准。
 - 组件目标名 = 插件目录名 + 组件目录名，例如 `Plugins/Capture/Shot` 对应 `CaptureShot`。同插件共用代码放 `Plugins/<插件>/Common`，本里程碑不需要。
+- `Shared/Look`（U03）：品牌色与状态色、浮条、警告条、键帽、卡片组、设置行、品牌图形。只用 AppKit、SwiftUI，不依赖本仓库任何目标。`Selection`、三个截图组件和 App 可以依赖它，组件要在 `component(…, services:)` 里写明 `"Look"`。依赖检查为此只多放行一项：Services 层可以导入 `Look`。
 - 越界导入、未声明的服务、任何组件导入 `StillCapture`，都由 `ContractsTests/DependencyTests.swift` 检查，随每次 `swift test` 运行。不靠编译开关：实测 `--explicit-target-dependency-import-check error` 只在干净构建时拦下，紧接着的增量构建就放过，默认不开时不报错。
 
 ```text
@@ -90,12 +91,14 @@ App/
 │  └─ Capture/{Shot,Editor,Pin}+Registration.swift   T15 T16 T17
 ├─ CommandAdapters/                      T02  菜单、搜索列表对命令中心的适配
 ├─ PluginCenter/                         T03
+├─ Settings/                             设置窗与各页 U07–U10、U20，见第 11 节
 └─ ShortcutSettings/                     T04
 AppTests/                                T01 建，各卡往里加自己的文件
 Packages/Toolkit/
 ├─ Package.swift                         T01 建，每卡加自己的一两行
 ├─ Sources/Core/{Contracts T01, CapabilityAccess T02, CommandRouting T02, PluginRuntime T03, Hotkeys T04}
 ├─ Sources/Services/{StillCapture, Selection}          T10
+├─ Sources/Shared/Look                                 U03
 ├─ Sources/Plugins/Capture/{Shot T15, Editor T16, Pin T17}
 ├─ Sources/TestSupport/                  替身，一类一个文件，归属见第 8 节
 └─ Tests/{Contracts,CommandRouting,PluginRuntime,Hotkeys,StillCapture,Selection,CaptureShot,CaptureEditor,CapturePin,CaptureFlow}Tests
@@ -134,6 +137,21 @@ Packages/Toolkit/
 - 目标用 Swift 6 语言模式默认设置，不开额外的 upcoming feature，不设默认隔离。
 - `isolated deinit` 需要更高的系统版本，部署目标 15.0 不能用，所以账本用锁而不是主线程隔离。
 - 部分成员是 `package`：`Owner.init`、`Owner.revoke()`、`Invocation` 的写入口。App 在包外，编译上就不能伪造身份或替换输入。
+
+### 界面改版新增（U02）
+
+只增不改，全部带默认值，`contractVersion` 不升。
+
+| 位置 | 新增 | 默认 | 用途 |
+|---|---|---|---|
+| `ComponentManifest` | `symbol`，末位参数 | 空，空时用功能图标 | 功能页的组件行 |
+| `ActionDescriptor.Placement` | `group`（`.markup`、`.other`），第三个参数 | `.other` | 截图工具栏分隔线与「更多」里的图标排 |
+| `ActionDescriptor` | `isListed`；`fixedKey` 末位参数同名 | `true` | 固定按键页是否列出 |
+| `ScopeID` | `.pin` | — | 贴图的固定按键 |
+| `PermissionAccess` | `wasAsked(_:)` | `false` | 权限三态 |
+| `UnsavedItem` | `detail`、`thumbnail`、`savedLocation`（主线程上取值的闭包） | 空 | 逐项处理窗 |
+| `Component` | `holdings`，类型是新增的 `Holding`（标题、图标、数量、动作 ID） | 空 | 菜单栏的隐藏与穿透贴图 |
+| `CommandCenter` | `holdings`：汇总活着的组件，不为此创建实例 | 空 | 菜单栏 |
 
 ## 4. 命令路由与能力领取（T02）
 
@@ -207,7 +225,7 @@ stateDiagram-v2
     releaseFailed --> stopping: release 重试，仍是原实例
 ```
 
-- 未保存项**一次交给界面**，先告知总数，再给「全部保存、全部放弃、逐项处理、取消」。返回 nil 或漏答任何一项都按取消处理。
+- 未保存项**一次交给界面**。一项：不保存 / 取消 / 保存…。多项且是关闭功能：逐项处理窗。多项且是退出：先问一次（不保存 / 取消 / 逐项保存…）。`askUnsaved` 的签名不变。返回 nil 或漏答任何一项都按取消处理。
 - 「放弃」只记录决定，全部项目都有答案后才进入提交点。「保存」只标记，不关窗，所以后一项失败时前面的窗口都还在。
 - 询问期间内容又变了，版本号随之变，会当作新的一项重新询问。
 - 过了提交点，同批组件**同时收尾、各自计时**，一个卡住不影响其他组件放干净。在途调用没结束的组件也会先调用 `shutdown()` 关窗、放图，再如实报告释放失败。
@@ -294,7 +312,7 @@ stateDiagram-v2
 4. 正常情况靠采集过滤器排除本应用窗口，不动贴图。只有过滤不掉时才 `curtain.draw()`，隐藏后要等多久由真机测定。
 5. 选区坐标统一为该屏**像素**、左上原点、整数。视图坐标只在绘制和命中时换算，裁剪直接用像素，两种缩放才能对齐到同一边缘。
 6. 几何计算（拖边、方向键微调、停在屏幕边缘、工具栏避让）写成不依赖 AppKit 窗口的纯函数，单独测试。
-7. 目标窗口关闭**不结束**截图：撤高亮、`target` 置 nil、发 `changes`、在选区层提示「窗口已关闭，请重新选择」，`confirmed()` 继续等。只有断屏、锁屏、休眠抛 `.stale`，而且之后一直抛。点定后才发现窗口没了，由 `image()` 抛 `.stale` 并回到选择。
+7. 目标窗口关闭**不结束**截图：撤高亮、`target` 置 nil、发 `changes`、在选区层提示「窗口已关闭　点按窗口重选」，`confirmed()` 继续等。只有断屏、锁屏、休眠抛 `.stale`，而且之后一直抛。点定后才发现窗口没了，由 `image()` 抛 `.stale` 并回到选择。
 8. `stepAside()` 藏起选区层并交出键盘焦点，但冻结画面、选区与账本记录都不动。实测 `NSSavePanel` 的默认层级是 0，主菜单是 24；选区层要盖住菜单栏，所以不让开就一定压住面板。让开期间断屏、锁屏照常处理。
 9. 静态选区不占用实时采集：让开后的预览与录制由接收方独立申请，不能因为选区还在就报 `.busy`。
 10. 全应用一个选区中心，按 Owner 各发一份门面，在 `Selection+Registration.swift` 里登记。`SelectionCenter` 是给 T10 的内部命名建议，下面这段**未编译**：
@@ -352,7 +370,7 @@ extension Registration {
 
 - 样例的 `CommandRouter` 与 `CapabilityRegistry` 是完整实现，测试在 `CommandRoutingTests`，以它为起点补齐验收项。测试用 `RouterBench`，其中 `FakeHost` 代替 T03 的运行时。
 - 接 `Composition.swift` 时 `isTargetCurrent` 先写 `{ _ in false }`：T10 之前没有使用位置的动作。T10 交付后由主会话改成 `ScreenTargets.isCurrent`。
-- 菜单分三段：活动任务（`sessions` 中 `controls` 非空的，带停止）、可用动作、宿主动作。打开菜单时重新读取，不缓存。
+- 菜单首层：活动行（`sessions` 中 `controls` 非空的任务，加组件的 `holdings`）｜常用项｜全部工具、设置…、退出；其余命令在「全部工具」子菜单。打开菜单时重新读取，不缓存。
 - 搜索用 `CommandSearch.rank`，查询结果带编号，只接受最新一次；用户移动过选择后，迟到结果不能换掉回车目标。
 - `onFailure` 接到统一提示。`.needsPermission` 给「打开系统设置」，`.cancelled` 不提示。
 
@@ -363,14 +381,14 @@ extension Registration {
 - `enable(plugin:)` 返回 false 时弹出勾选，再调用 `enable(_:)`。
 - 「占用」从 `ledger.entries(of:)` 读，只在详情打开时读，不设定时器。
 - 清数据：先列 `storedData` 与 `bytes(of:)`，确认后停用组件，**`disable` 正常返回**才 `erase`，抛错就停下。与重置偏好是两个按钮。
-- `askUnsaved` 用 `Prompt` 弹窗：「有 N 项未保存：全部保存、全部放弃、逐项处理、取消」。「全部保存」会依次为每项弹保存面板。
+- `askUnsaved`：一项用 `Prompt` 弹窗（不保存 / 取消 / 保存…）；多项且是关闭功能用逐项处理窗；多项且是退出先问一次（不保存 / 取消 / 逐项保存…）。签名不变。逐项处理窗的「全部保存…」依次为每项弹保存面板。
 - 退出时的询问在 `.terminateLater` 的模态循环里弹出。探针已确认提示窗在其中能响应点击，仍要用真实插件走一遍注销。
-- `vault.damaged` 或 `hasBackup` 为真的项，在插件中心标出「原设置无法读取，已保留备份」并给「仅重置该项」。
+- `vault.damaged` 或 `hasBackup` 为真的项，在功能页的组件行和「功能」总页标出「设置读不出来」加「重置…」。
 
 ### T04 全局快捷键与冲突回退
 
 - 样例的 `HotkeyCenter`、`CarbonHotkeys` 可直接采用。`CarbonHotkeys` 只编译过，没有用真实按键测过。
-- 首次引导（T08）不在本里程碑，绑定默认为空。设置页给出建议键与「一键采用」，否则用户没有可用的截图热键。
+- 首次引导（T08）不在本里程碑，绑定默认为空。首次打开窗口给建议键的开关，否则用户没有可用的截图热键；设置页不再有「一键采用」。
 - 设置页分两组：可改的全局键；只读的固定键，由 `scope != .global` 的描述生成。
 - 批量恢复先用 `preview` 列出整批结果，确认后 `apply`。两者结论一致，只有系统拒绝要到 `apply` 才知道。
 - 在 `Composition.init` 里 `hotkeys.start()` 必须是最后一行，在所有 `services` 登记之后。
@@ -393,11 +411,11 @@ extension Registration {
 ### T16 图像标注与扁平导出
 
 - 文档是纯值类型：对象数组加裁剪矩形，坐标一律为图像像素。撤销、重做就是值的两个栈，不写逐操作的逆运算。
-- 预览与导出共用同一个绘制函数。顺序固定：底图 → 马赛克 → 荧光、画笔、形状、文字、编号 → 实色遮挡 → 裁剪。遮挡矩形用 `integral` 向外取整。
+- 预览与导出共用同一个绘制函数。顺序固定：底图 → 马赛克 → 荧光、画笔、形状、文字、编号 → 遮挡 → 裁剪。遮挡矩形用 `integral` 向外取整。
 - 荧光笔一笔合成一条路径，一次描边再半透明叠加，回扫才不会加深。
 - 每次修改都调用 `ContentSource.advance()`，关闭画布调用 `close()`，旧的识别与译文自动失效。
 - 选区首层的画笔、荧光笔、马赛克、遮挡各是一个动作，入口 `.selectionToolbar`，执行时在 `call.target` 处打开画布并选中该工具。
-- 马赛克只作用于底图，不处理后加的文字和笔迹；要盖住它们用实色遮挡。
+- 马赛克只作用于底图，不处理后加的文字和笔迹；要盖住它们用遮挡。
 - 对外只交合成图，绝不把底图引用交出去。`CaptureEditorTests` 里有检查。
 - 撤销、重做、复制实现为响应链方法 `undo:`、`redo:`、`copy:`，由主菜单分发，不装按键监听。
 
@@ -463,3 +481,20 @@ flowchart LR
 预计 ad hoc 签名每次重建后身份都会变，屏幕录制授权可能要重新给；这一点**没有实测**。T10 开始真机测试前，建议用户先在 Xcode 里建一个个人开发证书。
 
 声明以源码为准：`MacToolkit.xcodeproj/project.pbxproj`、`Config/Base.xcconfig`、`Config/App.xcconfig`、`Config/AppTests.xcconfig`、`Config/Signing.local.xcconfig.example`、`Packages/Toolkit/Package.swift`、`App/Composition/Registration.swift`、`App/Composition/Plugins.swift`、`App/Composition/Capture/Shot+Registration.swift`、`App/Composition/Composition.swift`、`App/Shell/HostComponent.swift`、`App/Shell/AppDelegate.swift`、`App/Shell/InstanceLock.swift`、`App/Shell/MainMenu.swift`、`App/Shell/System/Prompt.swift`、`App/Shell/System/SystemPermissions.swift`。
+
+## 11. 设置窗与首次打开（界面改版）
+
+代替 T01 的设置窗口框架和 T03 的插件中心页。规则见[界面规格](../interface/spec.md)第 7 节。
+
+| 部分 | 代码 | 约定 |
+|---|---|---|
+| 窗口与侧栏（U07） | `App/Settings/TapSettingsWindow`、`SidebarEntry`、`SidebarModel`、`SidebarView` | 820 × 560，最小 640 × 420，自动保存名 `tapSettings`。调用方用一个闭包供页，每页一个 `SidebarEntry`（分上段、功能段，带灰显、运行中、需要处理、可查找的组件与动作）；框架管侧栏、查找、筛选。页面用 `searchMark(_:)` 标出可被查找定位的块。`isListed` 为假的页只在指定打开时出现 |
+| 功能页与「功能」总页（U08） | `App/Settings/Features/` | `PluginCenterModel.entries(shortcuts:restart:)` 给出总页（`features`）和各功能页（编号即功能 ID） |
+| 逐项处理窗（U09） | `App/Settings/Unsaved/` | 入口 `UnsavedSheet.ask(…)`，场合（关闭功能或退出）由发起方事先记下，经 `runtime.askUnsaved` 接入 |
+| 权限与数据页（U10） | `App/Settings/PermissionsData/` | 页面编号 `permissions`；打开页面只查权限状态，不触发授权 |
+| 页头 | `App/Settings/PageHeader` | 各页共用，页头放在滚动区外面 |
+| 首次打开（U20） | `App/Settings/FirstRun/` | 独立窗口只记草稿，点「开始」把要绑的键交给调用方；关窗与开始都由调用方写「已欢迎」 |
+
+快捷键页、功能页和首次打开窗口共用键帽控件（`App/ShortcutSettings/KeyCapture.swift`），它只把录到的组合交给调用方。
+
+接入（U12）：`PluginCenterModel` 与 `ShortcutModel` 由设置窗打开时启动、关闭时停止，各页不自行停止；离开快捷键页只取消正在进行的录入。重置损坏的 `host.switches` 或 `host.hotkeys` 不发 `runtime.changes`，要另外通知菜单栏图标重算。旧的 `SettingsWindow`、`WelcomePage`、`PluginCenterPage`、`ComponentDetailView` 删除。
