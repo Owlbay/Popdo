@@ -2,7 +2,8 @@ import SwiftUI
 
 /// 分区示意图：外框是屏幕，实心块是窗口落点。颜色跟随前景色，块上的符号是镂空的，放在什么底色上都成立。
 struct ZoneGlyph: View {
-    let action: LayoutAction
+    /// nil 是「不吸附」。
+    let action: LayoutAction?
     var size = CGSize(width: 50, height: 33)
 
     var body: some View {
@@ -10,6 +11,7 @@ struct ZoneGlyph: View {
             switch action {
             case .previousDisplay, .nextDisplay: drawDisplays(&context)
             case .restore: drawRestore(&context)
+            case nil: drawNone(&context)
             default: drawZone(&context)
             }
         }.frame(width: size.width, height: size.height).accessibilityHidden(true)
@@ -52,7 +54,7 @@ struct ZoneGlyph: View {
     }
     /// 落点占屏幕的比例。不按格子摆的几项只是示意。
     private var share: CGRect {
-        if let zone = action.zone(isPortrait: size.height > size.width) {
+        if let zone = action?.zone(isPortrait: size.height > size.width) {
             let cols = CGFloat(zone.cols), rows = CGFloat(zone.rows)
             return CGRect(x: CGFloat(zone.col) / cols, y: CGFloat(zone.row) / rows, width: CGFloat(zone.colSpan) / cols, height: CGFloat(zone.rowSpan) / rows)
         }
@@ -72,6 +74,14 @@ struct ZoneGlyph: View {
             $0.addArc(center: .init(x: x + 2, y: y + 1.5), radius: 4.5, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
             $0.addLine(to: .init(x: x - 2, y: y + 6))
         }, with: .foreground, style: line())
+    }
+    private func drawNone(_ context: inout GraphicsContext) {
+        drawScreen(&context, CGRect(origin: .zero, size: size).insetBy(dx: 0.7, dy: 0.7), dash: [3, 2.5])
+        let (x, y) = (middle.x, middle.y)
+        context.stroke(Path {
+            $0.move(to: .init(x: x - 4, y: y - 4)); $0.addLine(to: .init(x: x + 4, y: y + 4))
+            $0.move(to: .init(x: x + 4, y: y - 4)); $0.addLine(to: .init(x: x - 4, y: y + 4))
+        }, with: .foreground, style: line(1.6))
     }
     private func drawDisplays(_ context: inout GraphicsContext) {
         let isPrevious = action == .previousDisplay, width = (size.width - 4) / 2, height = size.height * 0.72, top = (size.height - height) / 2

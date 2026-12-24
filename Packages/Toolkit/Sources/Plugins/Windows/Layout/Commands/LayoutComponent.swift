@@ -3,16 +3,21 @@ import CoreGraphics
 
 /// 窗口布局：把别的应用的窗口放到分区里。只认调用带来的目标窗口，自己不找「当前窗口」，所以菜单、搜索、快捷键作用于同一扇（A33）。
 public final class LayoutComponent: Component {
-    static let sync: ActionID = "windows.sync"
+    static let sync: ActionID = "windows.sync", snapToggle: ActionID = "windows.snapToggle"
+    private nonisolated static let snapSymbol = "macwindow.and.cursorarrow"
     public nonisolated static let manifest = ComponentManifest(
         id: "windows.layout", title: "窗口布局", summary: "把窗口放到半屏、四角或三分之一", enabledByDefault: false,
         actions: LayoutAction.allCases.map(\.descriptor) + [
+            ActionDescriptor(id: "windows.snapToggle", title: "拖动吸附", aliases: ["窗口吸附", "拖到边缘"], symbol: snapSymbol, permissions: [.accessibility],
+                             placement: .init(.more, 400, section: 6), isToggle: true),
             // 开启后、启动后、设置改动后由宿主发起，不出现在任何界面上。
             ActionDescriptor(id: "windows.sync", title: "窗口布局", symbol: "rectangle.split.2x1", entries: [.resume, .settings]),
         ],
-        optional: [Capability.handoff.id, Capability.preferences.id, Capability.notices.id, Capability.permissions.id],
+        optional: [Capability.handoff.id, Capability.preferences.id, Capability.notices.id, Capability.permissions.id,
+                   Capability.systemEvents.id, Capability.curtain.id, Capability.captureProbe.id],
         permissions: [.accessibility: "用来移动窗口，不读取屏幕。"],
-        storedData: ["间距、排除的应用"], symbol: "rectangle.split.2x1",
+        background: "开着拖动吸附时，留意鼠标的按下、拖动和松开。",
+        storedData: ["吸附方式、每个角和边的布局、间距、排除的应用"], symbol: "rectangle.split.2x1",
         surfaces: [.windowSnap, .windowPanel], resume: "windows.sync")
 
     private(set) var settings: LayoutSettings
@@ -26,8 +31,13 @@ public final class LayoutComponent: Component {
     /// 用户正在用的应用，本应用自己不算。只在有排除名单时跟随。
     private var front: AppIdentity?, frontWatch: Subscription?, permissionWatch: Subscription?
     private var isFrontExcluded = false { didSet { if oldValue != isFrontExcluded { handoff?.changes.send() } } }
-    /// 提示上的按钮发起的还原。
-    private var follow: Task<Void, Never>?
+    /// 提示上的按钮发起的还原；松手后发起的布局。
+    private var follow: Task<Void, Never>?, dropping: Task<Void, Never>?
+
+    private(set) var snapState = SnapState.off
+    private let tracker: DragTracker, events: (any SystemEvents)?, curtain: Curtain?, captures: CaptureProbe?
+    /// 只在吸附开着时听。
+    private var snapWatches: [Subscription] = []
 
     public init(context: ComponentContext) throws(ActionError) {
         owner = context.owner
@@ -35,13 +45,21 @@ public final class LayoutComponent: Component {
         notices = try? context.service(.notices); permissions = try? context.service(.permissions)
         engine = LayoutEngine(owner: owner, environment: .system)
         settings = .load(from: preferences)
+        events = try? context.service(.systemEvents); curtain = try? context.service(.curtain); captures = try? context.service(.captureProbe)
+        tracker = DragTracker(owner: owner)
+        tracker.environment = { [engine] in engine.environment }
+        tracker.accepts = { [weak self] in self?.availability(of: $0.id) == nil }
+        tracker.onDrop = { [weak self] in self?.drop($0, $1) }
+        tracker.onUntrusted = { [weak self] in self?.alignSnap() }
     }
 
     // MARK: 动作
 
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        let wasSnapping = snapState.isOn   // 用户看到的勾；对齐之后可能已经变了
         align()
         if call.action == Self.sync { return .empty }
+        if call.action == Self.snapToggle { try toggleSnap(from: wasSnapping); return .empty }
         guard let action = LayoutAction(call.action), action.isDelivered else { throw .notAccepted }
         let drop = takeDrop(for: call)
         // 自己的窗口不排：动它要绕回本进程，也没有意义（WIN-04）。
@@ -87,20 +105,63 @@ public final class LayoutComponent: Component {
         }
     }
 
+    // MARK: 拖动吸附
+
+    private func toggleSnap(from wasOn: Bool) throws(ActionError) {
+        settings = LayoutSettings.update(in: preferences) { $0.set(wasOn ? .off : $0.lastSnap) }
+        alignSnap()
+        if (settings.snap == .off) != wasOn { throw .failed(.internalError, "设置没有保存成功") }
+    }
+    /// 松手：与菜单、快捷键走同一条路，由路由再核对权限与目标（CTL-04）。
+    private func drop(_ action: LayoutAction, _ drop: PendingDrop) {
+        guard owner.isActive else { return }
+        pendingDrop = drop
+        dropping = Task { [weak self, handoff] in
+            do throws(ActionError) {
+                try await handoff?.perform(action.id, at: .windowSnap, input: .empty, version: nil, target: .window(drop.window))
+            } catch { if error == .stale { _ = self?.tell(.noWindow) } }
+            if self?.pendingDrop == drop { self?.pendingDrop = nil }   // 路由没有受理时不留给下一次
+        }
+    }
+    private var isCapturing: Bool { curtain?.isDrawn == true || captures?.isCapturing() == true }
+    /// 按设置、授权与截屏状态装上或撤掉监听。
+    private func alignSnap() {
+        // 没有交接就发不出布局，不必留意鼠标。
+        let next = handoff == nil ? .off : SnapState(settings.snap, isTrusted: environment.windows.isTrusted, isCapturing: isCapturing)
+        if next == .listening { tracker.start(settings) } else { tracker.stop() }
+        if !next.isOn { snapWatches = [] } else if snapWatches.isEmpty {
+            snapWatches = [
+                events?.observe { [weak self] in if [.locked, .willSleep, .displaysChanged].contains($0) { self?.tracker.cancel() } },
+                curtain?.changes.observe { [weak self] in self?.followCaptures() },
+                handoff?.changes.observe { [weak self] in self?.followCaptures() },
+            ].compactMap { $0 }
+        }
+        guard next != snapState else { return }
+        snapState = next
+        handoff?.changes.send()
+    }
+    private func followCaptures() { if snapState.isOn, isCapturing != (snapState == .paused) { alignSnap() } }
+
+    /// 菜单里的勾；停着时宿主在行尾写明原因。
+    public var activities: [Activity] {
+        guard snapState.isOn else { return [] }
+        return [Activity(id: "snap", title: "拖动吸附", symbol: Self.snapSymbol, state: snapState == .paused ? .deferred(.recording) : .listening, control: Self.snapToggle)]
+    }
+
     // MARK: 可用性
 
     public func availability(of action: ActionID) -> ActionError? {
-        guard let layout = LayoutAction(action) else { return nil }
         // 返回不接受，宿主就放开全局键、收起菜单行。
-        if !layout.isDelivered || isFrontExcluded { return .notAccepted }
+        if let layout = LayoutAction(action) { if !layout.isDelivered || isFrontExcluded { return .notAccepted } } else if action != Self.snapToggle { return nil }
         if let permissions, permissions.wasAsked(.accessibility), !permissions.isGranted(.accessibility) { return .notAccepted }   // 拒绝之后键不占着（WIN-02）
         return nil
     }
     /// 重读设置并跟上它。没有常驻的东西时什么也不听。
     private func align() {
         settings = .load(from: preferences)
-        if permissionWatch == nil { permissionWatch = permissions?.changes.observe { [weak self] in self?.handoff?.changes.send() } }
+        if permissionWatch == nil { permissionWatch = permissions?.changes.observe { [weak self] in self?.alignSnap(); self?.handoff?.changes.send() } }
         watchFront()
+        alignSnap()
     }
     private func watchFront() {
         if settings.excluded.isEmpty { frontWatch = nil; front = nil } else if frontWatch == nil {
@@ -116,6 +177,11 @@ public final class LayoutComponent: Component {
 
     public func shutdown() async throws(ActionError) {
         frontWatch = nil; permissionWatch = nil; front = nil; pendingDrop = nil
+        snapWatches = []; snapState = .off
+        await tracker.finish()
+        dropping?.cancel()
+        await dropping?.value
+        dropping = nil
         follow?.cancel()
         await follow?.value
         follow = nil

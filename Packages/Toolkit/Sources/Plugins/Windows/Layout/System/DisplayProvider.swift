@@ -24,4 +24,6 @@ import Contracts
 @MainActor protocol PreviewPresenting {
     func show(_ rect: CGRect, below window: ScreenTarget.Window?)
     func hide()
+    /// 不再用了，连窗口一起放掉。
+    func close()
 }

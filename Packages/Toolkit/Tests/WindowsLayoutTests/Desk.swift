@@ -34,6 +34,8 @@ final class FakeWindows: WindowSystem {
         var isStopped = false
         var unlisted: Set<ScreenTarget.Window> = []
         var reads = 0
+        /// 取全部窗口的次数，按编号问一扇的次数。
+        var lists = 0, lookups = 0
     }
     let state = Mutex(State())
     subscript(_ window: ScreenTarget.Window) -> FakeWindow {
@@ -41,11 +43,13 @@ final class FakeWindows: WindowSystem {
         set { state.withLock { if $0.windows[window] == nil { $0.order.insert(window, at: 0) }; $0.windows[window] = newValue } }
     }
     func close(_ window: ScreenTarget.Window) { state.withLock { $0.windows[window] = nil; $0.order.removeAll { $0 == window } } }
+    /// 挪到最前面。
+    func raise(_ window: ScreenTarget.Window) { state.withLock { $0.order.removeAll { $0 == window }; $0.order.insert(window, at: 0) } }
     var writes: [(window: ScreenTarget.Window, rect: CGRect, resize: Bool)] { state.withLock { $0.writes } }
 
     var isTrusted: Bool { state.withLock { $0.isTrusted } }
-    func onScreen() -> [WindowInfo] { state.withLock { state in state.order.map { WindowInfo(window: $0, frame: state.windows[$0]!.traits.frame, layer: state.windows[$0]!.layer) } } }
-    func info(_ window: ScreenTarget.Window) -> WindowInfo? { state.withLock { $0.unlisted.contains(window) ? nil : $0.windows[window].map { WindowInfo(window: window, frame: $0.traits.frame, layer: $0.layer) } } }
+    func onScreen() -> [WindowInfo] { state.withLock { state in state.lists += 1; return state.order.map { WindowInfo(window: $0, frame: state.windows[$0]!.traits.frame, layer: state.windows[$0]!.layer) } } }
+    func info(_ window: ScreenTarget.Window) -> WindowInfo? { state.withLock { $0.lookups += 1; return $0.unlisted.contains(window) ? nil : $0.windows[window].map { WindowInfo(window: window, frame: $0.traits.frame, layer: $0.layer) } } }
     func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window> { state.withLock { windows.intersection($0.windows.keys) } }
     func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits {
         guard isTrusted else { throw .untrusted }
@@ -92,16 +96,42 @@ final class FakeWindows: WindowSystem {
     func switchTo(_ process: Int32) { front = processes[process]; if let front { watchers.values.forEach { $0(front) } } }
     func installed(_ bundleID: String) -> (name: String, icon: NSImage)? { icons[bundleID] }
     func identity(at url: URL) -> AppIdentity? { nil }
+    var tilesByDragging = false
+}
+/// 别的应用收到的鼠标与按键，由测试一件件喂。
+@MainActor final class FakePointer: PointerEvents {
+    private var watchers: [UUID: (kinds: Set<PointerEvent.Kind>, body: @MainActor (PointerEvent) -> Void)] = [:]
+    /// 每个监听各收什么。
+    var watched: [Set<PointerEvent.Kind>] { watchers.values.map(\.kinds) }
+    var modifiers: KeyCombo.Modifiers = []
+    private(set) var point = CGPoint.zero
+    func watch(_ kinds: Set<PointerEvent.Kind>, _ body: @escaping @MainActor (PointerEvent) -> Void) -> Subscription {
+        let id = UUID()
+        watchers[id] = (kinds, body)
+        return Subscription { [weak self] in self?.watchers[id] = nil }
+    }
+    func send(_ kind: PointerEvent.Kind, at point: CGPoint? = nil) {
+        if let point { self.point = point }
+        for watcher in watchers.values where watcher.kinds.contains(kind) { watcher.body(PointerEvent(kind: kind, point: self.point, modifiers: modifiers)) }
+    }
+}
+@MainActor final class FakePreview: PreviewPresenting {
+    private(set) var shown: [CGRect] = [], visible: CGRect?, below: ScreenTarget.Window?, closes = 0
+    func show(_ rect: CGRect, below window: ScreenTarget.Window?) { shown.append(rect); visible = rect; below = window }
+    func hide() { visible = nil }
+    func close() { visible = nil; closes += 1 }
 }
 
 /// 一张桌子：两个应用、一块 1440×900 的屏、真实的登记与路由，窗口与屏幕是假的。
 @MainActor final class Desk {
     static let writing = ScreenTarget.Window(number: 11, processID: 501), drawing = ScreenTarget.Window(number: 22, processID: 502)
     static let home = CGRect(x: 100, y: 100, width: 800, height: 600)
-    let bench: Bench, windows = FakeWindows(), apps = FakeApps()
+    let bench: Bench, windows = FakeWindows(), apps = FakeApps(), pointer = FakePointer(), preview = FakePreview()
+    /// 有没有在截图、录制。变了要自己发 `router.changes`。
+    var isCapturing = false
     let displays = FakeDisplays([screen(CGRect(x: 0, y: 30, width: 1440, height: 870))])
     var fakes: HostFakes { bench.fakes }
-    var environment: LayoutEnvironment { LayoutEnvironment(windows: windows, displays: displays, apps: apps, ownProcess: 999) }
+    var environment: LayoutEnvironment { LayoutEnvironment(windows: windows, displays: displays, apps: apps, pointer: pointer, preview: preview, ownProcess: 999) }
 
     /// - Parameter isReady: 假时不创建组件实例。
     /// - Parameter handoff: 换掉真实的交接，看组件发出了什么。
@@ -116,6 +146,7 @@ final class FakeWindows: WindowSystem {
         apps.switchTo(501)
         let environment = environment
         bench.capabilities.register(.desk) { _ in environment }
+        bench.capabilities.register(.captureProbe) { [weak self] _ in CaptureProbe { self?.isCapturing == true } }
         if let handoff { bench.capabilities.register(.handoff) { _ in handoff } }
         if let settings { try bench.fakes.vault.preferences("windows.layout", version: 1).save(settings) }
         if isReady { try await start() }

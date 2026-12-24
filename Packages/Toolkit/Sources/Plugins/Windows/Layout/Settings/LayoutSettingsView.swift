@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 「窗口」页组件卡以下的全部内容。页头的开关与权限警告条由宿主画。
 public struct LayoutSettingsView: View {
-    enum Tab: String, CaseIterable { case layout = "布局", excluded = "排除的应用" }
+    enum Tab: String, CaseIterable { case layout = "布局", snap = "拖动吸附", excluded = "排除的应用" }
     @State private var model: LayoutSettingsModel
     @State private var tab: Tab
 
@@ -18,6 +18,7 @@ public struct LayoutSettingsView: View {
                 .pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().accessibilityIdentifier("windows.tabs")
             switch tab {
             case .layout: LayoutTab(model: model)
+            case .snap: SnapTab(model: model)
             case .excluded: ExcludedTab(model: model)
             }
         }

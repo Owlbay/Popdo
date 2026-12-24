@@ -39,6 +39,22 @@ import ToolkitTestSupport
         desk.fakes.notices.press("排除")
         #expect(await eventually { model.settings.excluded.map(\.bundleID) == ["test.writing"] })
     }
+    @Test func 打开吸附时要权限_只问一次() async throws {
+        let desk = try await Desk(isReady: false), model = model(desk)
+        desk.bench.permissions.granted = []
+        model.setSnap(.modifier)
+        #expect(await eventually { desk.bench.permissions.asked == [.accessibility] } && desk.saved.snap == .modifier && desk.saved.lastSnap == .modifier)
+        model.setSnap(.off); model.setSnap(.direct)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(desk.bench.permissions.asked == [.accessibility] && desk.saved.snap == .direct)
+    }
+    @Test func 角和边的菜单() {
+        #expect(ZoneMenu.others(at: .bottomCenter, current: .centerThird) == [.leftHalf, .rightHalf, .topHalf, .center, .maximize, .maxHeight, .topLeft, .topRight, .bottomLeft, .bottomRight,
+                                                                              .firstThird, .lastThird, .firstTwoThirds, .lastTwoThirds])
+        // 不吸附时第一项是默认的，不再重复列。
+        #expect(!ZoneMenu.others(at: .left, current: nil).contains(.leftHalf) && ZoneMenu.others(at: .left, current: nil).contains(.bottomHalf))
+        for action in LayoutAction.allCases.filter(\.canSnap).map(Optional.some) + [nil] { #expect(ZoneMenu.image(action).size.width > 8 && ZoneMenu.image(action).isTemplate, "\(ZoneMenu.title(action))") }
+    }
     @Test func 快捷键总开关归宿主() async throws {
         let desk = try await Desk(isReady: false), model = model(desk)
         #expect(model.isKeysOn)
@@ -111,6 +127,36 @@ import ToolkitTestSupport
         #expect(remove.label == "移除「画板」")
         remove.press()
         #expect(await eventually { desk.saved.excluded.map(\.bundleID) == ["test.gone"] })
+    }
+    @Test func 拖动吸附页_关着时整块不可点() async throws {
+        let desk = try await Desk(isReady: false), page = page(desk, .snap)
+        #expect(HotZone.allCases.allSatisfy { page.find("windows.zone.\($0.rawValue)")?.isEnabled == false } && page.find("windows.snap.key") == nil)
+        #expect(texts(page).contains("两屏接缝也吸附"))
+        LayoutSettings.update(in: desk.fakes.vault.preferences("windows.layout", version: 1)) { $0.set(.modifier); $0.set(nil, at: .bottomRight) }
+        let opened = self.page(desk, .snap)
+        #expect(HotZone.allCases.allSatisfy { opened.find("windows.zone.\($0.rawValue)")?.isEnabled == true } && opened.find("windows.snap.key") != nil)
+        #expect(ZoneMenu.name(of: .bottomRight, nil) == "右下角：不吸附" && ZoneMenu.name(of: .bottomCenter, .centerThird) == "下边中段：中三分之一")
+        try #require(opened.find("windows.seam")).press()
+        #expect(await eventually { desk.saved.seamSnap })
+    }
+    /// 窗口缩到最窄，十个按钮仍都在图里、互不重叠。
+    @Test func 设置窗缩窄时示意图放得下() async throws {
+        let desk = try await Desk(isReady: false), page = page(desk, .snap)
+        page.layOut(width: 408, height: 700)
+        let frames = HotZone.allCases.compactMap { page.find("windows.zone.\($0.rawValue)")?.frame }
+        #expect(frames.count == 10 && frames.allSatisfy { CGRect(x: 14, y: 0, width: 380, height: 700).contains($0) })
+        for (index, frame) in frames.enumerated() { #expect(!frames[(index + 1)...].contains { $0.intersects(frame) }) }
+    }
+    @Test func 同类工具与系统平铺的提示_只在吸附开着时() async throws {
+        let desk = try await Desk(isReady: false)
+        desk.apps.running = ["com.knollsoft.Rectangle"]; desk.apps.tilesByDragging = true
+        let closed = page(desk, .snap)
+        #expect(!texts(closed).contains("「Rectangle」也在吸附") && closed.find("windows.snap.tiling") == nil)
+        LayoutSettings.update(in: desk.fakes.vault.preferences("windows.layout", version: 1)) { $0.set(.direct) }
+        let page = page(desk, .snap)
+        #expect(await eventually { page.find("windows.snap.stop") != nil && page.find("windows.snap.tiling") != nil } && texts(page).contains("「Rectangle」也在吸附"))
+        try #require(page.find("windows.snap.stop")).press()
+        #expect(await eventually { desk.saved.snap == .off && page.find("windows.snap.stop") == nil })
     }
     /// 组件关着时设置页照常能用，不为了画自己去造实例。
     @Test func 组件关着也能看能改() async throws {

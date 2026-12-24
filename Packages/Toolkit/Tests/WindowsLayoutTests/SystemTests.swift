@@ -21,4 +21,8 @@ import Testing
         let gone = ScreenTarget.Window(number: 4_000_000_000, processID: 1), system = AXWindowSystem()
         #expect(system.info(gone) == nil && system.existing([gone]).isEmpty && system.existing([]).isEmpty)
     }
+    /// 没动过系统的平铺开关就没有存值，那时它开着。
+    @Test @MainActor func 系统平铺_没有存值算开着() {
+        #expect(SystemApps.tiles(nil) && SystemApps.tiles(kCFBooleanTrue) && SystemApps.tiles(1 as CFNumber) && !SystemApps.tiles(kCFBooleanFalse) && !SystemApps.tiles(0 as CFNumber))
+    }
 }

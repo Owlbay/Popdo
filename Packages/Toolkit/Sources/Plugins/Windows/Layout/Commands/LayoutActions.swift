@@ -50,7 +50,7 @@ extension LayoutAction {
         }
     }
     private var order: Int { 200 + section * 30 + Self.allCases.firstIndex(of: self)! }
-    private var symbol: String {
+    var symbol: String {
         switch self {
         case .leftHalf: "inset.filled.lefthalf.rectangle"
         case .rightHalf: "inset.filled.righthalf.rectangle"

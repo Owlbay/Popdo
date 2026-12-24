@@ -5,6 +5,9 @@ import Observation
 @MainActor @Observable final class LayoutSettingsModel {
     private(set) var settings: LayoutSettings
     private(set) var isKeysOn: Bool
+    /// 也在管理窗口的应用，与系统自带的平铺。进「拖动吸附」页时各看一眼，不轮询。
+    private(set) var rival: String?
+    private(set) var tilesByDragging = false
     let context: SettingsContext, environment: LayoutEnvironment
     @ObservationIgnored private var subscriptions: [Subscription] = []
 
@@ -26,6 +29,16 @@ import Observation
         // 组件关着时没有谁要对齐，下次开启自己会读。
         guard settings != old, context.isEnabled else { return }
         Task { [context] in try? await context.perform(LayoutComponent.sync) }
+    }
+    /// 打开吸附时顺带要权限（WIN-02）。组件关着时不问，等开启时再问。
+    func setSnap(_ mode: SnapMode) {
+        update { $0.set(mode) }
+        let gate = context.permissions
+        guard mode != .off, context.isEnabled, gate.neverAskedToMove else { return }
+        Task { _ = try? await gate.request(.accessibility) }
+    }
+    func lookAround() {
+        rival = KnownTools.running(in: environment.apps); tilesByDragging = environment.apps.tilesByDragging
     }
     func setKeysOn(_ isOn: Bool) {
         context.shortcuts.isOwnPaused = !isOn

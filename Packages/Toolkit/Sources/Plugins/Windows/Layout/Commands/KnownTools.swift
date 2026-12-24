@@ -19,24 +19,45 @@ enum KnownTools {
     public static func ask(_ context: SettingsContext) async -> Bool { await ask(context, apps: SystemApps()) }
 
     static func ask(_ context: SettingsContext, apps: any AppDirectory) async -> Bool {
+        guard await agrees(context, apps: apps) else { return false }
+        // 开起来就要吸附的，现在把权限问了（WIN-02）。没给也照开，菜单与快捷键不受影响。
+        if LayoutSettings.load(from: context.preferences).snap != .off, context.permissions.neverAskedToMove { _ = try? await context.permissions.request(.accessibility) }
+        return true
+    }
+    private static func agrees(_ context: SettingsContext, apps: any AppDirectory) async -> Bool {
         let settings = LayoutSettings.load(from: context.preferences)
-        var uses = settings.didSetUpKeys && !context.shortcuts.isOwnPaused ? Uses.keys : .menu
+        var uses = !settings.didSetUpKeys || context.shortcuts.isOwnPaused ? Uses.menu : settings.snap == .off ? .keys : .all
+        let hasRival: Bool
         if let name = KnownTools.running(in: apps) {
             let answer = await context.prompts.ask(Question(title: "「\(name)」也在管理窗口", detail: "同时使用会重复响应。",
                                                             choice: .init(label: "使用方式", options: Uses.allCases.map { .init(id: $0.rawValue, title: $0.title) }, selected: uses.rawValue),
                                                             buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "open", title: "打开", role: .primary)]))
             guard answer.button == "open", !Task.isCancelled else { return false }
             uses = answer.choice.flatMap(Uses.init) ?? uses
-        } else if settings.didSetUpKeys { return true }
+            hasRival = true
+        } else if settings.didSetUpKeys { return true } else { hasRival = false }
         // 默认不占任何键（WIN-01）。只在第一次定，之后听用户在设置页里的。
         context.shortcuts.isOwnPaused = uses == .menu
-        LayoutSettings.update(in: context.preferences) { $0.didSetUpKeys = true }
+        LayoutSettings.update(in: context.preferences) { 
+            $0.didSetUpKeys = true
+            if hasRival { $0.set(uses == .all ? $0.lastSnap : .off) }   // 没问过就不动吸附
+        }
         return true
     }
 
     private enum Uses: String, CaseIterable {
-        // 画板的第三项「菜单、快捷键和拖动吸附」由 T37 随拖动吸附一起加。
-        case menu, keys
-        var title: String { self == .menu ? "只用菜单" : "菜单和快捷键" }
+        case menu, keys, all
+        var title: String {
+            switch self {
+            case .menu: "只用菜单"
+            case .keys: "菜单和快捷键"
+            case .all: "菜单、快捷键和拖动吸附"
+            }
+        }
     }
+}
+
+extension PermissionGate {
+    /// 辅助功能没给，也还没问过。问过仍没给的不再问，页头的警告条里有去处。
+    var neverAskedToMove: Bool { !isGranted(.accessibility) && !wasAsked(.accessibility) }
 }

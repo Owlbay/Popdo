@@ -19,6 +19,8 @@ struct AppIdentity: Equatable, Sendable {
     func installed(_ bundleID: String) -> (name: String, icon: NSImage)?
     /// 选中的 `.app` 是哪个应用。
     func identity(at url: URL) -> AppIdentity?
+    /// 系统自带的「拖移到屏幕边缘来平铺」开着。
+    var tilesByDragging: Bool { get }
 }
 
 @MainActor struct SystemApps: AppDirectory {
@@ -44,6 +46,9 @@ struct AppIdentity: Equatable, Sendable {
     func identity(at url: URL) -> AppIdentity? {
         Bundle(url: url)?.bundleIdentifier.map { AppIdentity(bundleID: $0, name: Self.name(of: url)) }
     }
+    var tilesByDragging: Bool { Self.tiles(CFPreferencesCopyAppValue("EnableTilingByEdgeDrag" as CFString, "com.apple.WindowManager" as CFString)) }
+    /// 用户没动过这个开关就没有存值，而系统默认开着。
+    static func tiles(_ stored: Any?) -> Bool { stored as? Bool ?? true }
     private static func name(of url: URL) -> String {
         let name = FileManager.default.displayName(atPath: url.path)
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
@@ -53,6 +58,7 @@ struct AppIdentity: Equatable, Sendable {
 /// 组件与设置页接触系统的全部东西。测试整份换成替身。
 @MainActor struct LayoutEnvironment {
     var windows: any WindowSystem, displays: any DisplayProvider, apps: any AppDirectory
+    var pointer: any PointerEvents, preview: any PreviewPresenting
     var ownProcess = ProcessInfo.processInfo.processIdentifier
-    static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps()) }
+    static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter()) }
 }

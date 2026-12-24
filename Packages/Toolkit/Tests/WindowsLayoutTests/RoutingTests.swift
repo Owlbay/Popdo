@@ -18,7 +18,7 @@ import ToolkitTestSupport
         }
     }
     @Test func 二十一个动作的编号_次序_标题与建议键() {
-        let actions = LayoutComponent.manifest.actions.filter { $0.id != LayoutComponent.sync }
+        let actions = LayoutComponent.manifest.actions.filter { LayoutAction($0.id) != nil }
         #expect(actions.map(\.id.rawValue) == ["leftHalf", "rightHalf", "topHalf", "bottomHalf", "center", "maximize", "maxHeight", "topLeft", "topRight", "bottomLeft", "bottomRight",
                                                "larger", "smaller", "restore", "firstThird", "centerThird", "lastThird", "firstTwoThirds", "lastTwoThirds", "previousDisplay", "nextDisplay"].map { "windows." + $0 })
         #expect(actions.map(\.title) == ["左半屏", "右半屏", "上半屏", "下半屏", "居中", "最大化", "最大高度", "左上角", "右上角", "左下角", "右下角", "放大", "缩小", "还原",
@@ -213,12 +213,51 @@ import ToolkitTestSupport
         #expect(!desk.saved.didSetUpKeys)
         let question = try #require(desk.fakes.prompts.asked.first)
         #expect(question.title == "「Rectangle」也在管理窗口" && question.detail == "同时使用会重复响应。" && question.buttons.map(\.title) == ["取消", "打开"])
-        #expect(question.choice?.options.map(\.title) == ["只用菜单", "菜单和快捷键"] && question.choice?.selected == "menu")
-        for (choice, isPaused) in [("menu", true), ("keys", false)] {
+        var before = "menu"
+        #expect(question.choice?.options.map(\.title) == ["只用菜单", "菜单和快捷键", "菜单、快捷键和拖动吸附"] && question.choice?.selected == "menu")
+        for (choice, isPaused, snap) in [("menu", true, SnapMode.off), ("keys", false, .off), ("all", false, .direct), ("menu", true, .off)] {
             desk.fakes.prompts.answer = { _ in Answer(button: "open", choice: choice) }
             let (isOn, context) = await ask(desk)
-            #expect(isOn && context.shortcuts.isOwnPaused == isPaused && desk.saved.didSetUpKeys && desk.saved.snap == .off, "\(choice)")
+            #expect(isOn && context.shortcuts.isOwnPaused == isPaused && desk.saved.didSetUpKeys && desk.saved.snap == snap, "\(choice)")
+            #expect(desk.fakes.prompts.asked.last?.choice?.selected == before, "默认选中现在的用法")
+            before = choice
         }
+    }
+    /// 两条路都是组件还关着就定下要吸附：开起来之前把权限问了，没给也照开。
+    @Test func 开起来就要吸附的_先问权限() async throws {
+        for (isRival, isGiven) in [(true, false), (true, true), (false, false), (false, true)] {
+            let desk = try await Desk(isReady: false), note: Comment = "同类工具 \(isRival)，给了 \(isGiven)"
+            try await desk.bench.runtime.disable(["windows.layout"])
+            desk.bench.permissions.granted = []; desk.windows.state.withLock { $0.isTrusted = false }
+            desk.bench.permissions.onRequest = { [weak desk] _ in desk?.windows.state.withLock { $0.isTrusted = isGiven }; return isGiven }
+            if isRival {
+                desk.apps.running = ["com.knollsoft.Rectangle"]
+                desk.fakes.prompts.answer = { _ in Answer(button: "open", choice: "all") }
+            } else {
+                LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment).setSnap(.direct)
+                for _ in 0..<20 { await Task.yield() }
+                #expect(desk.bench.permissions.asked.isEmpty, "关着时先不问")
+            }
+            #expect(await ask(desk).0, note)
+            #expect(desk.bench.permissions.asked == [.accessibility] && desk.saved.snap == .direct, note)
+            try desk.bench.runtime.enable(["windows.layout"])
+            try await desk.start()
+            _ = try await desk.component.perform(Invocation(action: LayoutComponent.sync, source: .resume))
+            #expect(desk.component.snapState == (isGiven ? .listening : .waiting), note)
+            // 问过仍没给的，再开也不追着问。
+            #expect(await ask(desk).0 && desk.bench.permissions.asked == [.accessibility], note)
+        }
+    }
+    @Test func 不要吸附或没答应开_不问权限() async throws {
+        let desk = try await Desk(isReady: false)
+        desk.bench.permissions.granted = []
+        #expect(await ask(desk).0)
+        desk.apps.running = ["com.knollsoft.Rectangle"]
+        for (button, choice) in [("open", "menu"), ("open", "keys"), ("cancel", "all")] {
+            desk.fakes.prompts.answer = { _ in Answer(button: button, choice: choice) }
+            #expect(await ask(desk).0 == (button == "open"))
+        }
+        #expect(desk.bench.permissions.asked.isEmpty)
     }
     @Test func 名单里的都核对过() {
         #expect(KnownTools.names.count == 5 && KnownTools.names["com.knollsoft.Rectangle"] == "Rectangle")

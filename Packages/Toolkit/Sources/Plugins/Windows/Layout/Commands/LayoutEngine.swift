@@ -121,7 +121,7 @@ private struct Job: Sendable {
     private func arrange(_ report: inout LayoutReport, on system: any WindowSystem, stop: @Sendable () -> Bool) throws(WindowFault) {
         let current = report.frame, before = drop?.before ?? current
         guard let display = drop?.display ?? displays.current(for: current, pointer: pointer) else { return }
-        let step = settings.cycleSizes ? SizeCycle.step(after: cycle, action, window: window, displayUUID: display.uuid, current: current) : 0
+        let step = settings.cycleSizes && drop == nil ? SizeCycle.step(after: cycle, action, window: window, displayUUID: display.uuid, current: current) : 0
         guard let target = Geometry.target(for: action, current: current, on: display, settings: settings, step: step) else { return }
         report.ending = .unchanged
         if !target.isClose(to: current) {
@@ -142,7 +142,8 @@ private struct Job: Sendable {
             report.ending = report.frame.isClose(to: target) ? .done : hasChanged || onlySizeRefused ? .limited : .immovable
             if !isSure { return }   // 不知道最后停在哪里，连按从头来
         }
-        if action.isHalf, settings.cycleSizes { report.cycle = SizeCycle(window: window, action: action, displayUUID: display.uuid, frame: report.frame, step: step) }
+        // 吸附不算连按的第一下，也断开之前的。
+        if action.isHalf, settings.cycleSizes, drop == nil { report.cycle = SizeCycle(window: window, action: action, displayUUID: display.uuid, frame: report.frame, step: step) }
     }
 
     private func restore(_ report: inout LayoutReport, canResize: Bool, on system: any WindowSystem, stop: @Sendable () -> Bool) throws(WindowFault) {
