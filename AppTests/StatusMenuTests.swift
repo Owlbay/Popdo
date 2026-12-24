@@ -1,4 +1,5 @@
 import AppKit
+import CommandRouting
 import Contracts
 import Foundation
 @testable import MacToolkit
@@ -18,22 +19,25 @@ import Testing
 @MainActor private let sticky = Registration(plugin: "test", components: [Sticky.self])
 @MainActor private let stickyPlugins = [PluginManifest(id: "test", title: "测试", components: [Sticky.manifest])]
 
-@MainActor @Suite(.serialized, .ownsScreen) struct 分层菜单 {
-    let shell = RecordingShell()
-    /// 正式的登记表。
-    func launch(recovering: Bool = false) -> Composition { Composition(shell: shell, recovering: recovering, defaults: .fresh, permissions: NoPermissions()) }
-    /// 只看不点：菜单对象随即放掉。
+/// 只造菜单内容，不往菜单栏放图标，也不弹出菜单。
+@MainActor @Suite(.serialized) final class 分层菜单 {
+    let shell = RecordingShell(), desk = FakeDesk(), folder = temporaryFolder()
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    /// 默认是正式的登记表。
+    func launch(recovering: Bool = false, registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) -> Composition {
+        Composition(shell: shell, recovering: recovering, defaults: UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)!, dataFolder: folder,
+                    permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: plugins)
+    }
+    /// 只看不点：菜单内容随即放掉。
     func open(_ app: Composition) -> NSMenu {
-        let status = StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault), menu = NSMenu()
-        defer { status.remove() }
-        status.menuNeedsUpdate(menu)
+        let menu = NSMenu()
+        MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime).menuNeedsUpdate(menu)
         return menu
     }
 
     @Test func 首层只放常用项_其余按段进全部工具() throws {
-        let app = launch(), status = StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault); defer { status.remove() }
-        let menu = try #require(status.item.menu)
-        status.menuNeedsUpdate(menu)
+        let app = launch(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime), menu = NSMenu()
+        content.menuNeedsUpdate(menu)
         #expect(menu.titles == ["搜索", "区域截图", "-", "全部工具", "设置…", "退出"])
         #expect(menu.tools?.titles == ["搜索", "-", "区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "-",
                                        "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "管理功能…"])
@@ -64,10 +68,8 @@ import Testing
     @Test func 恢复模式只剩正常启动_设置_退出() throws {
         var restarted = 0
         let app = launch(recovering: true)
-        let status = StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault, restart: { restarted += 1 })
-        defer { status.remove() }
-        let menu = try #require(status.item.menu)
-        status.menuNeedsUpdate(menu)
+        let content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, restart: { restarted += 1 }), menu = NSMenu()
+        content.menuNeedsUpdate(menu)
         #expect(menu.titles == ["恢复模式", "-", "正常启动", "设置…", "退出"])
         menu.update()
         #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.isEnabled) == [false, true, true, true] && menu.items[0].image != nil)
@@ -79,8 +81,7 @@ import Testing
         let catalog = launch().center.catalog
         func category(_ id: ActionID) -> ActionCategory? { .of(id, in: catalog) }
         #expect(category("host.search") == .find && category("host.settings") == .other && category("capture.shot.region") == .image && category("capture.pin.fromClipboard") == .image)
-        let app = Composition(shell: shell, defaults: .fresh, permissions: NoPermissions(), registrations: Composition.registrations + [sticky],
-                              plugins: Composition.plugins + stickyPlugins)
+        let app = launch(registrations: Composition.registrations + [sticky], plugins: Composition.plugins + stickyPlugins)
         #expect(ActionCategory.of("sticky.go", in: app.center.catalog) == nil)
         #expect(open(app).tools?.titles.suffix(5) == ["-", "不用授权", "开始", "-", "管理功能…"])
     }
@@ -177,5 +178,203 @@ import Testing
             let found = try colors(name)
             #expect(found.bar == bar && found.triangle == triangle, "\(name.rawValue)")
         }
+    }
+}
+
+/// 一个组件报什么、列什么都由测试说了算。
+@MainActor private final class Declared: Component {
+    static var holdings: [Holding] = [], activities: [Activity] = [], refused: Set<ActionID> = []
+    /// 收到的调用；`decl.fail` 照 `failure` 失败。
+    static var calls: [Invocation] = [], failure = ActionError.stale
+    nonisolated static let manifest = ComponentManifest(id: "test.declared", title: "剪贴板历史", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "decl.open", title: "打开历史", placement: .init(.more, 1)),
+        ActionDescriptor(id: "decl.pause", title: "暂停记录", symbol: "pause", placement: .init(.more, 2)),
+        ActionDescriptor(id: "decl.clear", title: "清空…", symbol: "trash", placement: .init(.more, 3, section: 1)),
+        ActionDescriptor(id: "decl.fail", title: "失败", placement: .init(.more, 4), failureTitle: "没有识字"),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    var holdings: [Holding] { Self.holdings }
+    var activities: [Activity] { Self.activities }
+    func availability(of action: ActionID) -> ActionError? { Self.refused.contains(action) ? .stale : nil }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        Self.calls.append(call)
+        if call.action == "decl.fail" { throw Self.failure }
+        return .empty
+    }
+    func shutdown() async throws(ActionError) {}
+}
+/// 动作刚好多到要收起来，次序号故意与分段交错。
+@MainActor private final class Layouts: Component {
+    static var activities: [Activity] = [], targets: [ActionID: ScreenTarget?] = [:], refused: Set<ActionID> = []
+    nonisolated static let manifest = ComponentManifest(id: "test.layouts", title: "窗口布局", enabledByDefault: true, actions: (0..<8).map {
+        ActionDescriptor(id: ActionID(rawValue: "tile.\($0)"), title: "布局\($0)", usesTarget: true, placement: .init(.more, $0, $0 == 7 ? .markup : .other, section: $0 % 2))
+    } + [ActionDescriptor(id: "tile.snap", title: "拖动吸附", placement: .init(.more, 50, section: 6), isToggle: true)], symbol: "rectangle.split.2x1")
+    init(context: ComponentContext) throws(ActionError) {}
+    var activities: [Activity] { Self.activities }
+    func availability(of action: ActionID) -> ActionError? { Self.refused.contains(action) ? .stale : nil }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { Self.targets[call.action] = call.target; return .empty }
+    func shutdown() async throws(ActionError) {}
+}
+/// 能进菜单的正好八个，另有四个各因一条进不了菜单。
+@MainActor private final class Brim: Component {
+    nonisolated static let manifest = ComponentManifest(id: "test.brim", title: "正好八个", enabledByDefault: true, actions: (0..<8).map {
+        ActionDescriptor(id: ActionID(rawValue: "brim.\($0)"), title: "动作\($0)", placement: .init(.more, $0))
+    } + [
+        ActionDescriptor(id: "brim.stop", title: "停止", role: .control(.finish)), ActionDescriptor(id: "brim.key", title: "只有快捷键", entries: [.hotkey]),
+        ActionDescriptor(id: "brim.image", title: "要图片", accepts: [.image]), ActionDescriptor(id: "brim.local", title: "界面内", scope: "test.brim"),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func shutdown() async throws(ActionError) {}
+}
+/// 首层后两项的替身，编号与正式的相同。
+@MainActor private final class Words: Component {
+    static var refused: Set<ActionID> = []
+    nonisolated static let manifest = ComponentManifest(id: "test.words", title: "文字", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "translate.text", title: "文字翻译", placement: .init(.primary, 1)), ActionDescriptor(id: "ocr.text.region", title: "截图识字", placement: .init(.primary, 2)),
+        ActionDescriptor(id: "capture.shot.region", title: "区域截图", placement: .init(.primary, 3)),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    func availability(of action: ActionID) -> ActionError? { Self.refused.contains(action) ? .stale : nil }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func shutdown() async throws(ActionError) {}
+}
+
+/// 同上，动作、保持项与活动由替身给。
+@MainActor @Suite(.serialized) final class 菜单按声明生成 {
+    private let folder = temporaryFolder(), desk = FakeDesk(), app: Composition
+    private var front: ScreenTarget?, asked = 0, keys: [ActionID: KeyCombo] = [:]
+    private lazy var content = MenuContent(center: app.center, shortcut: { [unowned self] in keys[$0] }, runtime: app.runtime,
+                                           front: { [unowned self] in asked += 1; return front })
+    init() throws {
+        Declared.holdings = []; Declared.activities = []; Declared.refused = []; Declared.calls = []
+        Layouts.activities = []; Layouts.targets = [:]; Layouts.refused = []; Words.refused = []
+        // 三个组件分在三个功能里，前两个借用正式的编号来归类。
+        let registrations = [Registration(plugin: "clipboard", components: [Declared.self]), Registration(plugin: "windows", components: [Layouts.self]),
+                             Registration(plugin: "ocr", components: [Words.self])]
+        app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                          permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    private func open() -> NSMenu { let menu = NSMenu(); content.menuNeedsUpdate(menu); return menu }
+    /// 让组件有实例：没有实例时菜单不会去问它。
+    private func wake(_ action: ActionID) async throws { _ = try await app.center.start(Invocation(action: action, source: .menu)).value.get() }
+    private func row(_ title: String, in menu: NSMenu?) throws -> NSMenuItem { try #require(menu?.items.first { $0.title == title }, "\(title)") }
+
+    @Test func 首层四项次序固定_不可用的不列() async throws {
+        #expect(open().titles == ["搜索", "区域截图", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])   // 与组件自己排的次序无关
+        try await wake("translate.text")
+        Words.refused = ["ocr.text.region"]
+        #expect(open().titles == ["搜索", "区域截图", "文字翻译", "-", "全部工具", "设置…", "退出"])
+        #expect(open().tools?.titles.contains("截图识字") == false)
+        try await app.runtime.disable(["test.words"])
+        #expect(open().titles == ["搜索", "-", "全部工具", "设置…", "退出"])
+    }
+
+    @Test func 超过八个的收进子菜单_按section分段_不超过的照旧() async throws {
+        let tools = open().tools
+        #expect(tools?.titles == ["搜索", "打开历史", "暂停记录", "清空…", "失败", "-", "文字翻译", "截图识字", "区域截图", "-", "窗口布局", "-", "管理功能…"])   // 没收起的不看 section
+        let row = try row("窗口布局", in: tools)
+        #expect(row.image != nil && row.badge == nil)
+        // 次序号交错也只在换段处画线；`group` 不同不算换段。
+        #expect(row.submenu?.titles == ["布局0", "布局2", "布局4", "布局6", "-", "布局1", "布局3", "布局5", "布局7", "-", "拖动吸附"])
+        tools?.update(); row.submenu?.update()
+        #expect(row.isEnabled && row.submenu?.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled } == true)
+
+        // 前台是被排除的应用时布局动作都不可用，仍是一行子菜单，里面只剩可用的。
+        try await wake("tile.0")
+        Layouts.refused = Set((0..<7).map { ActionID(rawValue: "tile.\($0)") })
+        #expect(open().tools?.titles == tools?.titles)
+        #expect(try self.row("窗口布局", in: open().tools).submenu?.titles == ["布局7", "-", "拖动吸附"])
+        Layouts.refused.formUnion(["tile.7", "tile.snap"])                // 一个都不剩才不列
+        #expect(open().tools?.titles.suffix(3) == ["区域截图", "-", "管理功能…"])
+    }
+
+    @Test func 清单里正好八个的平铺_进不了菜单的不算数() throws {
+        let registrations = [Registration(plugin: "windows", components: [Brim.self])]
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "brim").path)), dataFolder: folder,
+                              permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        content = MenuContent(center: app.center, shortcut: { _ in nil }, runtime: app.runtime)
+        #expect(open().tools?.titles == ["搜索", "-"] + (0..<8).map { "动作\($0)" } + ["-", "管理功能…"])
+    }
+
+    @Test func 带状态文字的保持项_一行只读的状态加动作_数量为零不画徽章() async throws {
+        Declared.holdings = [Holding(title: "显示隐藏的", symbol: "eye.slash", count: 3, action: "decl.open"),
+                             Holding(title: "剪贴板历史", symbol: "doc.on.clipboard", count: 0, action: "decl.pause", detail: "正在记录", more: ["decl.clear"])]
+        #expect(open().titles.first == "搜索")                            // 没有实例就不问
+        try await wake("decl.open")
+        let menu = open()
+        #expect(menu.titles.prefix(7) == ["剪贴板历史 正在记录", "暂停记录", "清空…", "-", "显示隐藏的", "-", "搜索"])
+        menu.update()
+        #expect(menu.items[0].badge == nil && !menu.items[0].isEnabled && menu.items[0].image != nil && menu.items[1].isEnabled && menu.items[1].image != nil)
+        #expect(menu.items[4].badge?.itemCount == 3 && menu.items[4].isEnabled)
+        #expect(menu.tools?.titles.prefix(3) == ["搜索", "失败", "-"])      // 已在活动行里的不再列
+        Declared.calls = []
+        try menu.choose("暂停记录"); try menu.choose("清空…"); try menu.choose("显示隐藏的")
+        #expect(await eventually { Declared.calls.map(\.action) == ["decl.pause", "decl.clear", "decl.open"] })
+
+        Declared.holdings[1].detail = "已暂停"; Declared.holdings[1].count = 2
+        Declared.refused = ["decl.clear"]                                 // 此刻点不了的不列
+        #expect(open().titles.prefix(3) == ["剪贴板历史 已暂停", "暂停记录", "-"] && open().items[0].badge?.itemCount == 2)
+        Declared.refused = ["decl.pause"]                                 // 动作点不了，这一项整个不列
+        #expect(open().titles.first == "显示隐藏的")
+        // 没有状态文字的，其他动作也跟在它后面。
+        Declared.refused = []; Declared.holdings = [Holding(title: "显示隐藏的", symbol: "eye.slash", count: 1, action: "decl.open", more: ["decl.clear"])]
+        #expect(open().titles.prefix(4) == ["显示隐藏的", "清空…", "-", "搜索"])
+    }
+
+    @Test func 只有声明了是开关的才打勾_而且要是自己的活动() async throws {
+        func snap() throws -> NSMenuItem { try row("拖动吸附", in: row("窗口布局", in: open().tools).submenu) }
+        func activity(_ control: ActionID, _ state: Activity.State = .listening) -> Activity { Activity(id: control.rawValue, title: "", symbol: "", state: state, control: control) }
+        #expect(try snap().state == .off)
+        try await wake("tile.0"); try await wake("decl.open")
+        Declared.activities = [activity("tile.snap"), activity("decl.pause", .running)]   // 别的组件报的不算
+        #expect(try snap().state == .off && row("暂停记录", in: open().tools).state == .off)
+        Layouts.activities = [activity("tile.snap")]
+        #expect(try snap().state == .on && snap().badge == nil)
+        #expect(try row("窗口布局", in: open().tools).submenu?.items.filter { $0.state == .on }.count == 1)
+    }
+
+    @Test func 被系统暂缓时行尾写原因_占用快捷键的位置_用户按的暂停不写() async throws {
+        keys = ["decl.pause": KeyCombo(38, [.control, .command])]
+        try await wake("decl.open")
+        func badge() throws -> String? { try row("暂停记录", in: open().tools).badge?.stringValue }
+        #expect(try badge() == "⌃⌘J")
+        Declared.activities = [Activity(id: "a", title: "", symbol: "", state: .running, control: "decl.pause"),
+                               Activity(id: "b", title: "", symbol: "", state: .deferred(.recording), control: "decl.pause")]
+        #expect(try badge() == "录屏结束后继续")
+        #expect(try row("暂停记录", in: open().tools).state == .off)
+        Declared.activities[1].state = .paused
+        #expect(try badge() == "⌃⌘J")
+    }
+
+    @Test func 打开时取一次前台窗口_只交给要目标的动作() async throws {
+        let window = ScreenTarget.window(.init(number: 5, processID: 7))
+        // 这扇窗并不存在，所以换一个总说目标还在的路由；其余照旧。
+        let center = CommandRouter(catalog: app.center.catalog, capabilities: app.capabilities, host: app.runtime, permissions: NoPermissions(), isTargetCurrent: { $0 == window })
+        content = MenuContent(center: center, shortcut: { _ in nil }, front: { [unowned self] in asked += 1; return front })
+        front = window
+        let list = try row("窗口布局", in: open().tools).submenu
+        #expect(asked == 1)
+        front = nil                                                       // 菜单开着时前台变了，仍用打开时的那扇
+        for title in ["布局0", "拖动吸附"] { try list?.choose(title) }
+        #expect(await eventually { Layouts.targets.count == 2 })
+        #expect(Layouts.targets == ["tile.0": window, "tile.snap": nil] && asked == 1)
+        try open().choose("布局1")
+        #expect(await eventually { Layouts.targets["tile.1"] == .some(nil) } && asked == 2)   // 取不到就不带，由组件说明
+    }
+
+    @Test func 失败标题先读清单_再查旧表() {
+        let catalog = app.center.catalog
+        #expect(FailureNotice.title(for: "decl.fail", in: catalog) == "没有识字" && FailureNotice.title(for: "decl.open", in: catalog) == "没有完成")
+        #expect(FailureNotice.title(for: "capture.shot.region", in: catalog) == "没截到图" && FailureNotice.title(for: "没有这个", in: catalog) == "没有完成")
+    }
+
+    @Test func 组件交代过的失败不弹窗_功能页照记() async throws {
+        Declared.failure = .failed(.told, "没有麦克风权限")
+        let result = try await app.center.start(Invocation(action: "decl.fail", source: .menu)).value
+        #expect(throws: Declared.failure) { try result.get() }
+        #expect(!desk.focus.isListening)                                  // 弹窗会当场占住焦点，直到有人点它
+        #expect(app.pluginCenter.lastFailure(of: "test.declared")?.error == Declared.failure)
     }
 }

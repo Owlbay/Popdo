@@ -3,27 +3,19 @@ import Contracts
 import Look
 import PluginRuntime
 
-/// 菜单栏图标与菜单。菜单每次打开时重新读取会话与可用动作，不缓存状态；图标跟着运行时的变化走。
-@MainActor final class StatusMenu: NSObject, NSMenuDelegate {
+/// 菜单栏图标，菜单的内容见 `MenuContent`。图标跟着运行时的变化走。
+@MainActor final class StatusMenu: MenuContent {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let center: any CommandCenter
-    /// 动作当前绑定的全局键，只用于显示。
-    private let shortcut: (ActionID) -> KeyCombo?
-    private let runtime: PluginRuntime?, vault: PreferenceVault?
-    private let restart: () -> Void
+    private let vault: PreferenceVault?
     private var changes: Subscription?
     /// 图标现在是不是「需要处理」；nil 即还没设过。
     private var isAlerting: Bool?
 
-    /// 首层的常用项，次序固定。截图识字、文字翻译交付时在后面加上。
-    private static let common: [ActionID] = ["host.search", "capture.shot.region"]
-
     /// - Parameter runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
-    /// - Parameter restart: 恢复模式里的「正常启动」。
-    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?,
-         runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, restart: @escaping () -> Void = {}) {
-        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.restart = restart
-        super.init()
+    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
+         front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
+        self.vault = vault
+        super.init(center: center, shortcut: shortcut, runtime: runtime, front: front, restart: restart)
         item.button?.toolTip = "一下"
         let menu = NSMenu()
         menu.delegate = self
@@ -32,8 +24,6 @@ import PluginRuntime
         changes = runtime?.changes.observe { [weak self] in self?.refreshIcon() }
     }
     func remove() { NSStatusBar.system.removeStatusItem(item) }
-
-    // MARK: 图标
 
     /// 重算图标状态。重置读不出来的设置不发 `runtime.changes`，做完要自己调它。
     func refreshIcon() {
@@ -57,10 +47,37 @@ import PluginRuntime
     private static func color(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
+}
 
-    // MARK: 菜单
+/// 菜单的内容。每次打开时重新读取会话与可用动作，不缓存状态。与图标分开，测试不必往菜单栏放图标。
+@MainActor class MenuContent: NSObject, NSMenuDelegate {
+    private let center: any CommandCenter
+    /// 动作当前绑定的全局键，只用于显示。
+    private let shortcut: (ActionID) -> KeyCombo?
+    fileprivate let runtime: PluginRuntime?
+    private let front: () -> ScreenTarget?, restart: () -> Void
+    /// 这次打开时的前台窗口与后台活动。
+    private var target: ScreenTarget?, activities: [(component: ComponentID, activity: Activity)] = []
+
+    /// 首层的常用项，次序固定。没交付或此刻不可用的不列。
+    private static let common: [ActionID] = ["host.search", "capture.shot.region", "ocr.text.region", "translate.text"]
+    /// 同一组件能进菜单的动作比这多就收进它自己的子菜单。
+    private static let inlineLimit = 8
+    /// 只看清单，不看此刻可用与否：否则换个前台应用，窗口布局的子菜单就会散开平铺。
+    private static func isListable(_ action: ActionDescriptor) -> Bool {
+        if case .control = action.role { return false }
+        return action.scope == .global && action.entries.contains(.menu) && action.accepts.contains(.empty)
+    }
+
+    /// - Parameter front: 菜单打开时取一次前台窗口，交给 `usesTarget` 的动作。
+    /// - Parameter restart: 恢复模式里的「正常启动」。
+    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil,
+         front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
+        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.front = front; self.restart = restart
+    }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        target = front(); activities = center.activities
         let actions = center.actions(for: .empty, target: nil, from: .menu)
         func entries(_ ids: [ActionID]) -> [NSMenuItem] { ids.compactMap { id in actions.first { $0.id == id } }.map(entry(for:)) }
         let end = entries(["host.settings", "host.quit"])
@@ -70,18 +87,33 @@ import PluginRuntime
         let sessions = center.sessions.filter { !$0.action.controls.isEmpty }
         // 组件正在停止时仍会报告它保持的状态，但那时动作已经点不了。
         let holdings = center.holdings.filter { center.availability(of: $0.action, kind: .empty, from: .menu) == nil }
-        let active = sessions.map(entries(for:)) + [holdings.map(entry(for:))]
+        // 带状态文字的各成一段，一行只读的状态加它的动作；其余的点那一行就执行，合成一段。
+        let active = sessions.map(entries(for:)) + holdings.filter { $0.detail != nil }.map { [row(for: $0)] + entries([$0.action] + $0.more) }
+            + [holdings.filter { $0.detail == nil }.flatMap { [row(for: $0)] + entries($0.more) }]
 
         // 已经是活动行的不再列一遍，任务的控制也都在它自己那几行里。
-        let shown = Set(["host.settings", "host.quit"] + holdings.map(\.action) + sessions.map(\.action.id))
+        let shown = Set(["host.settings", "host.quit"] + holdings.flatMap { [$0.action] + $0.more } + sessions.map(\.action.id))
         let listed = actions.filter { if case .control = $0.role { false } else { !shown.contains($0.id) } }
         guard listed.contains(where: { center.catalog.owner(of: $0.id) != .host }) else {
             return fill(menu, active + [entries(["host.search", "host.plugins"]), end])
         }
         let tools = line("全部工具", symbol: "ellipsis", run: nil), list = NSMenu()
-        fill(list, ToolSection.split(listed, in: center.catalog).map { $0.map(entry(for:)) })
+        fill(list, ToolSection.split(listed, in: center.catalog).map(rows(for:)))
         tools.submenu = list
         fill(menu, active + [entries(Self.common), [tools] + end])
+    }
+    /// 一段里的各行。同一组件的动作已经排在一起，清单里写得太多的收成一行子菜单，按动作写的 `section` 分段。
+    private func rows(for actions: [ActionDescriptor]) -> [NSMenuItem] {
+        let catalog = center.catalog, owners = actions.map { catalog.owner(of: $0.id) }
+        return owners.indices.filter { $0 == 0 || owners[$0] != owners[$0 - 1] }.flatMap { first -> [NSMenuItem] in
+            let own = actions[first...].prefix { catalog.owner(of: $0.id) == owners[first] }
+            guard let component = owners[first].flatMap(catalog.component), component.actions.count(where: Self.isListable) > Self.inlineLimit else { return own.map(entry(for:)) }
+            let symbol = component.symbol.isEmpty ? catalog.plugin(of: component.id).flatMap(catalog.plugin)?.symbol ?? "" : component.symbol
+            let row = line(component.title, symbol: symbol, run: nil), list = NSMenu()
+            fill(list, Dictionary(grouping: own, by: \.placement.section).sorted { $0.key < $1.key }.map { $0.value.map(entry(for:)) })
+            row.submenu = list
+            return [row]
+        }
     }
     /// 段与段之间一条分隔线，空段不留。
     private func fill(_ menu: NSMenu, _ sections: [[NSMenuItem]]) {
@@ -110,19 +142,27 @@ import PluginRuntime
         entries.append(controls.contains(.finish) ? line("停止\(title)", symbol: "stop.fill", run: send(.finish)) : cancel)
         return entries
     }
-    private func entry(for holding: Holding) -> NSMenuItem {
-        let entry = line(holding.title, symbol: holding.symbol, run: start(holding.action))
-        entry.badge = NSMenuItemBadge(count: holding.count)
-        return entry
+    private func row(for holding: Holding) -> NSMenuItem {
+        let row = holding.detail.map { line("\(holding.title) \($0)", symbol: holding.symbol, run: nil) }
+            ?? line(holding.title, symbol: holding.symbol, run: start(holding.action))
+        if holding.count > 0 { row.badge = NSMenuItemBadge(count: holding.count) }
+        return row
     }
     private func entry(for action: ActionDescriptor) -> NSMenuItem {
         let entry = line(action.title, symbol: action.symbol, run: start(action.id))
+        let own = activities.filter { $0.activity.control == action.id && $0.component == center.catalog.owner(of: action.id) }.map(\.activity)
+        // 「暂停」「取消」也是某条活动的控制，打勾会被读成「已暂停」，所以只认声明了是开关的。
+        if action.isToggle, !own.isEmpty { entry.state = .on }
+        // 行尾只有一处：停着的时候先说为什么停着，快捷键让位。
+        if let reason = own.lazy.compactMap({ if case .deferred(let reason) = $0.state { reason } else { nil } }).first {
+            entry.badge = NSMenuItemBadge(string: reason.text)
         // 只当提示显示，不写成 keyEquivalent：否则菜单打开时按下全局键会执行两次。
-        if let combo = shortcut(action.id) { entry.badge = NSMenuItemBadge(string: combo.displayText) }
+        } else if let combo = shortcut(action.id) { entry.badge = NSMenuItemBadge(string: combo.displayText) }
         return entry
     }
     private func start(_ action: ActionID) -> () -> Void {
-        { [center] in _ = try? center.start(Invocation(action: action, source: .menu)) }   // 失败由 onFailure 统一提示
+        let target = center.catalog.action(action)?.usesTarget == true ? target : nil
+        return { [center] in _ = try? center.start(Invocation(action: action, source: .menu, target: target)) }   // 失败由 onFailure 统一提示
     }
     /// - Parameter run: nil 即只读的一行。
     private func line(_ title: String, symbol: String, run: (() -> Void)?) -> NSMenuItem {

@@ -4,7 +4,7 @@ import Contracts
 /// 没有自己界面的入口（菜单、搜索、快捷键）发起的失败，统一在这里说明原因与下一步。
 /// 用户刚在授权说明窗里拒绝的不会到这里，见 `CommandRouter.onFailure`。
 @MainActor enum FailureNotice {
-    /// 只拿得到动作编号，拿不到动词，所以标题按编号查；表里没有的一律「没有完成」。
+    /// 清单没写 `failureTitle` 的老动作按编号查；都没有的一律「没有完成」。新动作写在清单里，不往这里加。
     private static let titles: [ActionID: String] = [
         "capture.shot.region": shotTitle, "capture.shot.window": shotTitle, "capture.shot.display": shotTitle,
         "capture.shot.region.after3": shotTitle, "capture.shot.region.after5": shotTitle,
@@ -12,7 +12,7 @@ import Contracts
         "capture.pin.fromClipboard": "没有钉住",
     ]
     private static let shotTitle = "没截到图"
-    static func title(for action: ActionID) -> String { titles[action] ?? "没有完成" }
+    static func title(for action: ActionID, in catalog: Catalog) -> String { catalog.action(action)?.failureTitle ?? titles[action] ?? "没有完成" }
 
     /// 一句原因，不带句号，调用方自己接。
     /// - Parameter action: 失败的动作。同一个错误在截图上另有说法。
@@ -28,7 +28,7 @@ import Contracts
         case .busy(let id, _): return id.flatMap { catalog.component($0)?.title }.map { "先结束正在进行的「\($0)」" } ?? "正在忙，稍后再试"
         case .notAccepted: return "这里不能执行这个操作"
         // 断屏、锁屏、休眠报的是同一个错误，分不出是哪一种。
-        case .stale: return action.map { titles[$0] == shotTitle } == true ? "显示器断开或屏幕已锁定" : "内容或目标变了"
+        case .stale: return action.map { title(for: $0, in: catalog) == shotTitle } == true ? "显示器断开或屏幕已锁定" : "内容或目标变了"
         case .failed(_, let message): return message
         }
     }
@@ -38,7 +38,8 @@ import Contracts
     static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess,
                      openPlugins: @escaping @MainActor () -> Void, focus: FocusKeeper = .shared) {
         guard error != .cancelled else { return }
-        let alert = PluginCenterDialogs.warning(title(for: action), text(for: error, in: catalog, action: action))
+        if case .failed(.told, _) = error { return }   // 组件或授权说明窗里已经说过了；功能页由 `onFailure` 另记
+        let alert = PluginCenterDialogs.warning(title(for: action, in: catalog), text(for: error, in: catalog, action: action))
         // 结果按按钮自带的标记认，不按第几个。
         switch error {
         case .needsPermission:

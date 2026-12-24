@@ -21,8 +21,8 @@ extension NSMenu {
     var titles: [String] { items.map { $0.isSeparatorItem ? "-" : $0.title } }
     /// 「全部工具」子菜单，没有这一项时为 nil。
     var tools: NSMenu? { items.first { $0.title == "全部工具" }?.submenu }
-    /// 两层里的全部项目，不含分隔线与「全部工具」自己。
-    var entries: [NSMenuItem] { items.flatMap { $0.submenu?.items ?? [$0] }.filter { !$0.isSeparatorItem } }
+    /// 各层里的全部项目，不含分隔线与带子菜单的行自己。
+    var entries: [NSMenuItem] { items.flatMap { $0.submenu?.entries ?? [$0] }.filter { !$0.isSeparatorItem } }
     /// 按标题点，先找首层。
     @MainActor func choose(_ title: String) throws {
         let item = try #require(entries.first { $0.title == title && $0.menu === self } ?? entries.first { $0.title == title }, "\(title)")
@@ -163,9 +163,11 @@ extension NSMenu {
     }
 
     @Test func 失败标题按动作查表_表里没有的是没有完成() {
-        #expect(FailureNotice.title(for: "capture.shot.window") == "没截到图" && FailureNotice.title(for: "capture.editor.openClipboard") == "没有打开")
-        #expect(FailureNotice.title(for: "capture.pin.fromClipboard") == "没有钉住")
-        #expect(FailureNotice.title(for: "capture.editor.open") == "没有完成" && FailureNotice.title(for: "capture.pin.pin") == "没有完成")
+        let catalog = Composition(shell: shell, defaults: .fresh, permissions: permissions).center.catalog
+        func title(_ id: ActionID) -> String { FailureNotice.title(for: id, in: catalog) }
+        #expect(title("capture.shot.window") == "没截到图" && title("capture.editor.openClipboard") == "没有打开")
+        #expect(title("capture.pin.fromClipboard") == "没有钉住")
+        #expect(title("capture.editor.open") == "没有完成" && title("capture.pin.pin") == "没有完成")
     }
 
     @Test func 失败提示可用Esc和回车关闭_焦点交还_取消不提示() async throws {
