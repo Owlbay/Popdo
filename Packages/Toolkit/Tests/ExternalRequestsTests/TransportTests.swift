@@ -161,7 +161,15 @@ private struct Counter: ExternalAdapter {
     private let reading = /(?:\b[A-Z]\w*|\.init)\(contentsOf\w*:/.wordBoundaryKind(.simple)
     /// 只读本地文件的。新增前先确认地址不可能是远端。
     private let readsFiles: Set = ["SystemImageFiles.swift"]
-    private func isNetworking(_ text: String) -> Bool { networking.contains { text.contains($0) } }
+    /// 只碰本地视频的两个文件，各放行这几处原样的写法，别的照查。打开的一处收不进网址，也不跟影片里写的外部引用；播放的一处只收从那里打开的资源。
+    private let playing = [
+        "Record/Common/LocalVideo.swift": ["public var asset: AVURLAsset {", "AVURLAsset(url: url, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])"],
+        "Record/Common/PlaybackBar.swift": ["public let player: AVPlayer\n", "public init(_ player: AVPlayer) {", "AVPlayer(playerItem: AVPlayerItem(asset: video.asset))", "AVPlayerItem.didPlayToEndTimeNotification"],
+    ]
+    private func isNetworking(_ text: String, in path: String = "") -> Bool {
+        let rest = playing.first { path.hasSuffix("/" + $0.key) }?.value.reduce(text) { $0.replacing($1, with: "") } ?? text
+        return networking.contains { rest.contains($0) }
+    }
 
     @Test func 别处不得自行联网() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources")
@@ -171,11 +179,21 @@ private struct Counter: ExternalAdapter {
             for case let file as URL in FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)! where file.pathExtension == "swift" {
                 files += 1
                 let text = try String(contentsOf: file, encoding: .utf8)
-                if isNetworking(text) { found.append(file.lastPathComponent) }
+                if isNetworking(text, in: file.path) { found.append(file.lastPathComponent) }
                 if text.contains(reading) { local.insert(file.lastPathComponent) }
             }
         }
         #expect(files > 50 && found == ["Transport.swift"] && local.subtracting(readsFiles).isEmpty, "\(found) \(local)")
+    }
+    @Test func 本地视频只放行两处_同一文件里别的联网写法仍要报() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/Plugins")
+        for (name, allowed) in playing {
+            let path = sources.appending(path: name).path, text = try String(contentsOfFile: path, encoding: .utf8)
+            #expect(allowed.allSatisfy(text.contains) && isNetworking(text), "\(name) 里已经没有这处写法，放行要一起删")
+            #expect(!isNetworking(text, in: path) && isNetworking(text, in: "/别处/\(path.split(separator: "/").last!)"))
+            for line in ["AVPlayer(url: url)", "AVPlayer.init(url: url)", "AVPlayerItem(url: url)", "AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: url)))", "AVURLAsset(url: url)", "AVURLAsset(url: url, options: nil)",
+                         "AVQueuePlayer(items: [])", "URLSession.shared.data(from: url)", "url.resourceBytes", "import Network"] { #expect(isNetworking(text + line, in: path), "\(name)：\(line)") }
+        }
     }
     @Test func 常见的联网写法都认得_日常写法不误报() {
         for line in ["URLSession.shared.data(from: url)", "import WebKit", "AsyncImage(url: url)", "AVPlayer(url: url)", "for try await line in address.lines {", "url.lines", "url.resourceBytes",

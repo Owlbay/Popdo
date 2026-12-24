@@ -1,15 +1,6 @@
 import AppKit
 import Look
 
-extension NSColor {
-    /// 分段的槽、选中项的底、分段里选中的那一格。`Look` 里没有公开的同色。
-    fileprivate static let track = pair(0xECECEA, 0x39393C), picked = pair(0xDCDCDA, 0x4A4A4E), slot = pair(0xFFFFFF, 0x55555A)
-    private static func pair(_ light: UInt32, _ dark: UInt32) -> NSColor {
-        func color(_ hex: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1) }
-        return NSColor(name: nil) { color($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) }
-    }
-}
-
 /// 准备条上的按钮。选中是灰底而不是强调色：强调色只留给「开始」，所以不用 `FloatingBarButton`。
 final class PrepButton: NSButton {
     enum Look: Equatable {
@@ -53,7 +44,7 @@ final class PrepButton: NSButton {
     private var isPop: Bool { if case .pop = look { true } else { false } }
     private var label: NSAttributedString {
         let weight: NSFont.Weight = switch look { case .segment(true), .plain, .start: .medium; default: .regular }
-        let color: NSColor = if look == .start { isEnabled ? .alternateSelectedControlTextColor : .secondaryLabelColor } else { .labelColor }
+        let color: NSColor = if look == .start { isEnabled ? .alternateSelectedControlTextColor : .quiet } else { .labelColor }
         return NSAttributedString(string: words ?? "", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: weight), .foregroundColor: color])
     }
     override var intrinsicContentSize: NSSize {
@@ -82,10 +73,10 @@ final class PrepButton: NSButton {
             let shadow = NSShadow()
             shadow.shadowColor = .black.withAlphaComponent(0.2); shadow.shadowBlurRadius = 3; shadow.shadowOffset = CGSize(width: 0, height: -1)
             shadow.set()
-            NSColor.slot.setFill(); shape.fill()
+            NSColor.segment.setFill(); shape.fill()
             NSGraphicsContext.restoreGraphicsState()
-        case .icon(true), .pop(true): NSColor.picked.setFill(); shape.fill()
-        case .start: (isEnabled ? NSColor.controlAccentColor : .picked).setFill(); shape.fill()
+        case .icon(true), .pop(true): NSColor.controlStrong.setFill(); shape.fill()
+        case .start: (isEnabled ? NSColor.controlAccentColor : .controlStrong).setFill(); shape.fill()
         default: break
         }
         if isEnabled, isHighlighted || isHovered { (isHighlighted ? NSColor.secondarySystemFill : .tertiarySystemFill).setFill(); shape.fill() }
@@ -129,7 +120,7 @@ final class PrepSegments: NSStackView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.track.cgColor }
+    override func updateLayer() { layer?.backgroundColor = NSColor.control.cgColor }
 }
 
 /// 点了执行闭包的菜单项。

@@ -16,14 +16,14 @@ import MicrophoneAccess
 }
 extension Question {
     /// 音源不可用时的询问。`refuse` 是不录这一路。
-    static func sound(_ title: String, _ refuse: String, _ other: String) -> Question {
-        Question(title: title, buttons: [.init(id: "refuse", title: refuse, role: .cancel), .init(id: "other", title: other, role: .primary)])
+    static func sound(_ title: String, _ refuse: String, _ other: String, icon: String) -> Question {
+        Question(title: title, icon: .init(icon), buttons: [.init(id: "refuse", title: refuse, role: .cancel), .init(id: "other", title: other, role: .primary)])
     }
-    static var systemSoundFailed: Question { .sound("系统声音无法录制", "不录系统声音", "重试") }
-    static var microphoneFailed: Question { .sound("麦克风用不了", "不录麦克风", "重试") }
-    static var microphoneDenied: Question { .sound("麦克风没有权限", "不录麦克风", "打开系统设置") }
+    static var systemSoundFailed: Question { .sound("系统声音无法录制", "不录系统声音", "重试", icon: "speaker.slash") }
+    static var microphoneFailed: Question { .sound("麦克风用不了", "不录麦克风", "重试", icon: "mic.slash") }
+    static var microphoneDenied: Question { .sound("麦克风没有权限", "不录麦克风", "打开系统设置", icon: "mic.slash") }
     static func microphoneBusy(_ user: String) -> Question {
-        Question(title: "\(user)正在用麦克风", buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "refuse", title: "不录麦克风", role: .primary)])
+        Question(title: "\(user)正在用麦克风", icon: .init("mic"), buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "refuse", title: "不录麦克风", role: .primary)])
     }
 }
 

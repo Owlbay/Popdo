@@ -218,7 +218,7 @@ import ToolkitTestSupport
         #expect(studio.prompts.asked.isEmpty && studio.framing.microphone == nil)
         studio.framing.send(.defaultMicrophone)
         #expect(await eventually { studio.prompts.asked.count == 1 && !studio.surface.isAside })
-        #expect(studio.prompts.asked[0].title == "麦克风没有权限" && studio.prompts.asked[0].buttons.map(\.title) == ["不录麦克风", "打开系统设置"])
+        #expect(studio.prompts.asked[0].title == "麦克风没有权限" && studio.prompts.asked[0].buttons.map(\.title) == ["不录麦克风", "打开系统设置"] && studio.prompts.asked[0].icon?.symbol == "mic.slash")
         #expect(studio.permissions.asked.count == 1 && studio.framing.microphone == nil && studio.microphoneUser == nil)
     }
     @Test func 听写占着时说明占用者_不打断它() async throws {
@@ -227,7 +227,7 @@ import ToolkitTestSupport
         _ = try await studio.prepare(Studio.plan())
         studio.framing.send(.defaultMicrophone)
         #expect(await eventually { !studio.prompts.asked.isEmpty && !studio.surface.isAside })
-        #expect(studio.prompts.asked[0].title == "听写正在用麦克风" && studio.prompts.asked[0].buttons.map(\.title) == ["取消", "不录麦克风"])
+        #expect(studio.prompts.asked[0].title == "听写正在用麦克风" && studio.prompts.asked[0].buttons.map(\.title) == ["取消", "不录麦克风"] && studio.prompts.asked[0].icon?.symbol == "mic")
         #expect(studio.framing.microphone == nil && studio.microphoneUser?.title == "听写")
         hold.release()
         studio.framing.send(.defaultMicrophone)

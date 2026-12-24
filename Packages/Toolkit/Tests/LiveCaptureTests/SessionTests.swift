@@ -483,6 +483,7 @@ import ToolkitTestSupport
         try await session.start(delivering: Tape())
         #expect(studio.prompts.asked.map(\.title) == ["系统声音无法录制", "系统声音无法录制", "麦克风用不了"])
         #expect(studio.prompts.asked[0].buttons.map(\.title) == ["不录系统声音", "重试"])
+        #expect(studio.prompts.asked.map(\.icon?.symbol) == ["speaker.slash", "speaker.slash", "mic.slash"] && studio.prompts.asked.allSatisfy { $0.icon?.tone == .plain })
         #expect(session.state == .running && session.audio.isSilent && studio.microphoneUser == nil)
         #expect(studio.engine.last.config.microphone == nil && !studio.engine.last.config.recordsSystemAudio)
         await session.stop()

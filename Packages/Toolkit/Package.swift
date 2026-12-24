@@ -193,7 +193,7 @@ let package = Package(
         tests("SpeechExternalTests", ["SpeechExternal", "SpeechDictation", "SpeechCommon", "MicrophoneAccess", "ExternalRequests", "Providers"]),
         tests("RecordCommonTests", ["RecordCommon", "LiveCapture", "Look"]),
         tests("RecordVideoTests", ["RecordVideo", "RecordCommon", "LiveCapture", "Look"]),
-        tests("RecordGIFTests", ["RecordGIF", "RecordCommon", "LiveCapture", "Look"]),
+        tests("RecordGIFTests", ["RecordGIF", "RecordVideo", "RecordCommon", "LiveCapture", "Look"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
         tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "Look"]),
     ],

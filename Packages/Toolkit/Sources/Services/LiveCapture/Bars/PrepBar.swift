@@ -157,7 +157,7 @@ final class LiveBadge: FloatingPlate {
         if words.isCaution { PrepButton.mark("exclamationmark.triangle", .warning, points: 11, in: CGRect(x: x, y: 0, width: 14, height: height)); x += 22 }
         write(text(words.main, .labelColor), mainWidth)
         if words.isMenu { PrepButton.mark("chevron.up.chevron.down", .labelColor, points: 9, in: CGRect(x: x, y: 0, width: 14, height: height)); x += 22 }
-        if !words.detail.isEmpty { let detail = text(words.detail, .secondaryLabelColor); write(detail, ceil(detail.size().width)) }
+        if !words.detail.isEmpty { let detail = text(words.detail, .quiet); write(detail, ceil(detail.size().width)) }
     }
     override func hitTest(_ point: NSPoint) -> NSView? { words.isMenu ? super.hitTest(point) : nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
