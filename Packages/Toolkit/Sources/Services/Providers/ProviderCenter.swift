@@ -43,7 +43,13 @@ import ExternalRequests
 
     public var isSystemOnly: Bool { state.isSystemOnly }
     public var inFlight: Int { runningCount() }
-    public func configuration(of id: ServiceID) -> ServiceConfiguration? { record(id)?.service }
+    public func configuration(of id: ServiceID) -> ServiceConfiguration? { (record(id)?.service).map(limited) }
+    /// 图片上限随种类走，不存盘，每次交出去时照登记的填。按用途取：同一种服务的几种用途可以各由一个组件登记。
+    private func limited(_ service: ServiceConfiguration) -> ServiceConfiguration {
+        var service = service
+        service.imageLimit = support(service.kind, service.purpose)?.kind.imageLimit
+        return service
+    }
     public func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret { throw .unauthorized }
 
     public var kinds: [ProviderKind] {
@@ -60,7 +66,7 @@ import ExternalRequests
 
     public var entries: [ProviderEntry] {
         state.records.map { record in
-            let service = record.service, verdict = record.health.verdict(service.model, service.purpose)
+            let service = limited(record.service), verdict = record.health.verdict(service.model, service.purpose)
             return ProviderEntry(service: service, symbol: kind(service.kind)?.entrySymbol ?? "server.rack", connection: record.health.connection, capability: verdict.state, streams: verdict.streams,
                                  models: record.health.options(service.model, service.purpose), modelsUpdated: record.health.updated)
         }
@@ -144,7 +150,7 @@ import ExternalRequests
         func value(_ field: ProviderField.ID) -> String? { kind.fields.contains { $0.id == field } ? draft.text(field) : nil }
         let service = ServiceConfiguration(id: id, name: draft.text(.name) ?? defaultName(kind, except: draft.id), kind: kind.id, purpose: draft.purpose, endpoint: endpoint,
                                            region: value(.region), account: value(.account), credential: typed == nil ? kept(draft, endpoint) : nil, model: value(.model))
-        return (service, Connection(service, typed: typed))
+        return (limited(service), Connection(service, typed: typed))
     }
     /// 没有名称一格的类型用类型名，重了就编号。
     private func defaultName(_ kind: ProviderKind, except id: ServiceID?) -> String {

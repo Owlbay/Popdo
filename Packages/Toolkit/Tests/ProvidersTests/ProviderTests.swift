@@ -51,6 +51,33 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         try await desk.providers.save(draft)
         #expect(desk.providers.entries.map(\.service.name) == ["DeepL", "DeepL 2"] && desk.providers.entries.map(\.service.endpoint.host) == ["api-free.deepl.com", "api.deepl.com"])
     }
+    /// 现有种类都没有把握，不填。
+    @Test func 图片上限随种类与用途_组件与发送边界读到的一样_不落盘() async throws {
+        #expect([ProviderKind.deepL, .youdao, .model, .paddleOCR, .whisper].allSatisfy { $0.imageLimit == nil })
+        var limited = ProviderKind.model; limited.imageLimit = 10_000_000
+        let supports = [silent(.model, .translate), silent(limited, .ocr)], desk = Desk(supports[0], supports[1])
+        var draft = desk.draft(.ocr)
+        let seeing = try await desk.providers.save(draft)
+        draft.purpose = .translate
+        let translating = try await desk.providers.save(draft)
+        let directory: any ServiceDirectory = desk.providers
+        #expect(directory.configuration(of: seeing)?.imageLimit == 10_000_000 && directory.configuration(of: translating)?.imageLimit == nil)
+        #expect(try desk.entry(seeing).service == directory.configuration(of: seeing) && desk.providers.source.configuration(of: seeing) == directory.configuration(of: seeing))
+        #expect(!desk.isSaved("imageLimit") && !desk.isSaved("10000000"))
+        // 换一个版本登记了别的上限，存着的服务跟着换。
+        var raised = limited; raised.imageLimit = 20_000_000
+        let next = Desk(silent(raised, .ocr), preferences: MemoryPreferences(desk.preferences.data), secrets: desk.secrets)
+        #expect(next.providers.configuration(of: seeing)?.imageLimit == 20_000_000 && next.providers.configuration(of: translating)?.imageLimit == nil)
+    }
+    /// 填了上限也照常确认、发送：核对两边用的是同一份。
+    @Test func 有上限的服务照样测试与发送() async throws {
+        var limited = ProviderKind.model; limited.imageLimit = 5
+        let desk = Desk(ProviderSupport(limited, for: .translate, adapter: ChatCompletions(), sample: { .init(instruction: "译", content: .text("a"), streams: true) }))
+        let id = try await desk.verified(), approval = try await desk.approve(desk.call(id)), sent = desk.sent
+        _ = try await desk.client.send(desk.call(id), approval: approval)
+        let saved = try #require(desk.providers.draft(of: id))
+        #expect(desk.sent == sent + 1 && desk.providers.status(of: saved).connection == .ok)
+    }
     @Test func 出错落在哪一格() {
         #expect(ProviderKind.model.field(for: .unauthorized) == .secret && ProviderKind.model.field(for: .unreachable) == .address)
         #expect(ProviderKind.whisper.field(for: .unauthorized) == nil && ProviderKind.youdao.field(for: .unreachable) == nil && ProviderKind.model.field(for: .rateLimited) == nil)

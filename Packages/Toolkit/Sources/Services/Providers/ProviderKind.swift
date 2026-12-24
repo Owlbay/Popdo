@@ -29,6 +29,8 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     /// 用户不必填的固定地址。
     public var address: String?
     public var fields: [ProviderField]
+    /// 单张图片最多多少字节，照服务商的说明填；没有把握就留空，不猜。组件从 `ServiceConfiguration.imageLimit` 读到。
+    public var imageLimit: Int?
     /// 已交付的用途，由目录填。多于一种时表单末尾单选。
     public internal(set) var uses: [ServicePurpose] = []
     /// 能不能取模型列表。

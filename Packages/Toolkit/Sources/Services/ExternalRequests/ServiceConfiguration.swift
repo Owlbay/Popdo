@@ -90,10 +90,13 @@ public struct ServiceConfiguration: Hashable, Sendable, Identifiable {
     public var account: String?
     public var credential: CredentialReference?
     public var model: String?
+    /// 单张图片最多多少字节，发送前就能说「12 MB，服务上限 10 MB」。nil 是没有把握：照常发送，超了由服务说。
+    /// 随种类走（`ProviderKind.imageLimit`），不是用户填的，也不存盘。
+    public var imageLimit: Int?
     public init(id: ServiceID, name: String, kind: ServiceKind, purpose: ServicePurpose, endpoint: ServiceEndpoint,
-                region: String? = nil, account: String? = nil, credential: CredentialReference? = nil, model: String? = nil) {
+                region: String? = nil, account: String? = nil, credential: CredentialReference? = nil, model: String? = nil, imageLimit: Int? = nil) {
         self.id = id; self.name = name; self.kind = kind; self.purpose = purpose; self.endpoint = endpoint
-        self.region = region; self.account = account; self.credential = credential; self.model = model
+        self.region = region; self.account = account; self.credential = credential; self.model = model; self.imageLimit = imageLimit
     }
     /// 只改名不影响已经发出的请求。
     func isSame(as other: ServiceConfiguration?) -> Bool {
