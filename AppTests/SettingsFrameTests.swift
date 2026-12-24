@@ -123,11 +123,11 @@ extension View {
 
     // MARK: 窗口
 
-    @Test func 窗口尺寸_标题_自动保存名() async throws {
+    @Test func 窗口尺寸_标题_自动保存名() throws {
         #expect(TapSettingsWindow(entries: { [] }).autosaveName == "tapSettings")   // 换了名字才不会沿用旧窗口的尺寸
         let window = try open(); defer { window.close() }
         #expect(window.frame.size == CGSize(width: 820, height: 560))
-        #expect(await eventually { window.contentMinSize == CGSize(width: 640, height: 420) })   // SwiftUI 摆好内容才写上
+        #expect(window.contentMinSize == CGSize(width: 640, height: 420))
         #expect(window.title == "快捷键" && window.titleVisibility == .hidden)
         #expect(window.contentView?.frame.size == window.frame.size)      // 侧栏通到窗口顶边
     }

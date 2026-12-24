@@ -53,7 +53,8 @@ struct AppearanceOrigin {
 
     var mode: AppearanceMode { choice.mode }
     /// 编号不认识（那套后来去掉了）时是默认主题。
-    var theme: Theme { themes.first { $0.id == choice.theme } ?? themes[0] }
+    var theme: Theme { theme(of: choice) }
+    private func theme(of choice: Choice) -> Theme { themes.first { $0.id == choice.theme } ?? themes[0] }
 
     /// 启动时调一次，要早于任何窗口出现。
     func start() {
@@ -71,9 +72,24 @@ struct AppearanceOrigin {
 
     /// 选的和现在看起来一样也照做：只存不设的话，系统是深色时从「跟随系统」改「深色」，天亮后会自己变回浅色。
     private func change(_ new: Choice, from origin: AppearanceOrigin) {
+        let container = RevealContainer.around(origin.view), cover = container.flatMap { looksDifferent(new) ? $0.hold() : nil }
         choice = new
         apply()
         try? preferences.save(new)
+        if let cover { container?.open(cover, from: origin) }
+    }
+    /// 换了以后看起来会不会变。
+    private func looksDifferent(_ new: Choice) -> Bool {
+        let now = isDark
+        return theme(of: new) != theme || (new.mode == mode ? now : willBeDark(new.mode)) != now
+    }
+    private var isDark: Bool { [.darkAqua, .accessibilityHighContrastDarkAqua].contains(system.appearance().name) }
+    private func willBeDark(_ new: AppearanceMode) -> Bool {
+        guard new == .system else { return new == .dark }
+        // 放开一下，看系统现在是深是浅，马上放回。都在同一轮里，画面不变（实测）。
+        var isSystemDark = false
+        still { system.setAppearance(nil); isSystemDark = isDark; system.setAppearance(mode.appearance) }
+        return isSystemDark
     }
     private func apply() {
         isApplying = true; defer { isApplying = false }

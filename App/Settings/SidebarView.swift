@@ -4,6 +4,7 @@ import SwiftUI
 
 /// 设置的左侧栏：查找框、筛选、页面列表。
 struct SidebarView: View {
+    static let width: CGFloat = 184
     let model: SidebarModel
     @FocusState private var isListFocused: Bool
     @State private var isFinding = false
@@ -16,7 +17,7 @@ struct SidebarView: View {
             // 空了也留着列表：它有焦点时拿掉，焦点会掉到窗口上，Esc 和方向键都没反应；刚放回来时又接不住焦点。
             list(rows).overlay(alignment: .top) { if rows.isEmpty { empty } }
         }
-        .frame(width: 184)
+        .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.sidebar)
         .overlay(alignment: .trailing) { Divider() }

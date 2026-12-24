@@ -275,6 +275,22 @@ private struct BlockView: View {
         #expect(model.landing != nil && page.arguments.count == 2)     // 不是这一页的不取
     }
 
+    /// 建窗时会先画一遍。页面若在那时就出现，还没有大小，滚不过去，之后也不会再滚。
+    @Test func 设置窗第一次打开就去某一块_滚得过去_焦点在列表() async throws {
+        let app = try launch(), settings = app.makeSettings(autosaveName: "")
+        for time in ["第一次", "关掉再开"] {
+            app.pluginCenter.landing = SettingsLanding(page: "mix", anchor: "页二")
+            let window = settings.prepare("mix"), content = try #require(window.contentView); settings.model.focusList()
+            func top() -> CGFloat? { views(NSScrollView.self, in: content).first { !($0.documentView is NSTableView) }?.contentView.bounds.minY }
+            #expect(await eventually { (top() ?? 0) > 100 }, "\(time) \(String(describing: top()))")      // 页二高过一屏，要滚过去才看得到
+            #expect(await eventually { window.firstResponder is NSTableView && window.title == "混合" }, "\(time) \(String(describing: window.firstResponder)) \(window.title)")
+            #expect(app.pluginCenter.landing == nil && !window.isVisible)
+            settings.windowWillClose(Notification(name: NSWindow.willCloseNotification)); #expect(!settings.model.isPresented)   // 没显示过的窗口，叫它关也不会来通知
+            try #require(await eventually { self.notes.blocks = []; return self.notes.alive == 0 && top() == nil }, "\(time)")   // 旧页拆掉了，下一次读到的才是新的
+        }
+        settings.window?.contentView = nil
+    }
+
     @Test func 定位之后再查找_标的是新命中的() async throws {
         let app = try launch(), settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }

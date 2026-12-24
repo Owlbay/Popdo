@@ -386,7 +386,17 @@ private struct Fill: View {
         func focus() -> String { (window.firstResponder as? NSControl)?.accessibilityLabel() ?? "" }
         press(48, "\t", in: window); #expect(await eventually { focus() == "外观" })
         restoring { press(124, "\u{F703}", [.function, .numericPad], in: window) }; #expect(center.mode == .light)
+        // 铺开途中与铺完以后，焦点都留在这一行，接着按仍然有用。
+        let container = try #require(window.contentView as? RevealContainer)
+        container.conditions.reducesMotion = { false }; container.conditions.now = { 0 }       // 不看这台电脑的设置与快慢
+        restoring { press(124, "\u{F703}", [.function, .numericPad], in: window) }
+        #expect(center.mode == .dark && container.cover != nil && focus() == "外观")
+        restoring { press(123, "\u{F702}", [.function, .numericPad], in: window) }
+        #expect(center.mode == .light && container.cover != nil && focus() == "外观")
+        #expect(await eventually { container.cover == nil } && focus() == "外观")
         press(48, "\t", in: window); #expect(await eventually { focus() == "主题" })
         restoring { press(124, "\u{F703}", [.function, .numericPad], in: window) }; #expect(center.theme.id == "warm")
+        #expect(container.cover != nil && focus() == "主题")
+        #expect(await eventually { container.cover == nil } && focus() == "主题")
     }
 }
