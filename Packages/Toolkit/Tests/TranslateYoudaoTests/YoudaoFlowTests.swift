@@ -112,6 +112,31 @@ import TranslateTestSupport
         #expect(await log.reaches(.waiting(.confirm), .working(.sending), .failed(expected)))
         #expect(sent.count == 1 && asked.count == 1)
     }
+    /// 密钥没动也要重测：账号变了，测过的就不是同一个连接。
+    @Test("已存的服务只改应用 ID：要重新测试才能再用，沿用原来的密钥") func account() async throws {
+        let route = try await add(), id = ServiceID(try #require(route.service))
+        try providers.setPreferred(id, for: .translate)
+        #expect(providers.choices(for: .translate).last?.state == .ready)
+        var draft = try #require(providers.draft(of: id))
+        #expect(draft.values[.account] == "demo-app" && draft.secret == nil && draft.test == nil)
+        draft.values[.account] = "other-app"
+        #expect(providers.status(of: draft).connection == .needsRetest)
+        try await providers.save(draft)
+        let entry = try #require(providers.entries.first { $0.id == id })
+        #expect(entry.service.account == "other-app" && entry.connection == .needsRetest && entry.capability == .untested)
+        #expect(providers.choices(for: .translate).last?.state == .needsTest)
+        #expect(throws: ActionError.needsSetup("要先测试")) { try providers.setPreferred(id, for: .translate) }
+        let log = try start("Hello", on: route)
+        #expect(await log.reaches(.failed(.needsSetup)))
+        #expect(sent.isEmpty && asked.isEmpty)
+        draft.test = await providers.test(draft)
+        #expect(providers.entries.first { $0.id == id }?.connection == .ok && providers.choices(for: .translate).last?.state == .ready)
+        let request = form(try #require(sent.last))
+        #expect(request["appKey"] == "other-app" && request["sign"] == YoudaoSign.sign("Hello, world.", account: "other-app", secret: Self.secret, salt: request["salt"] ?? "", time: request["curtime"] ?? ""))
+        let again = try start("Hello", on: route)
+        #expect(await again.reaches(.waiting(.confirm)))
+        again.run.cancel()
+    }
     @Test("测试时密钥不对：红框落在应用密钥；时间不准写明原因", arguments: [("202", ExternalError.unauthorized, "有道不接受这个密钥"), ("108", .unauthorized, "有道不接受这个密钥"), ("206", .rejected("电脑时间不准"), "电脑时间不准")])
     func rejected(_ code: String, _ expected: ExternalError, _ text: String) async throws {
         transport.script = .init(text: #"{"errorCode":"\#(code)"}"#)

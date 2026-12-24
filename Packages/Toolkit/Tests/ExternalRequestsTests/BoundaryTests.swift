@@ -283,6 +283,42 @@ import ToolkitTestSupport
         let text = desk.records.map { String(reflecting: $0) }.joined()
         for word in [Desk.text, "拒绝", "example", "sk-", "机密", "app-1", "m-1", "DeepL", "内部"] { #expect(!text.contains(word), "\(word)") }
     }
+    /// 图片与录音各发两次：一次成功，一次对方报错并把收到的原样退回来。
+    @Test func 日志没有图片与录音的内容和文件名() async throws {
+        let desk = try Desk(), png = NSBitmapImageRep(cgImage: TestImage.make()).representation(using: .png, properties: [:])!
+        let wav = Data("RIFF".utf8) + Data((0..<4000).map { UInt8(truncatingIfNeeded: $0 &* 37) })
+        let inputs: [(name: String, content: ReviewContent, data: Data)] = [("截图-合同.png", .image(png), png), ("录音-周四.wav", .audio(ReviewAudio(data: wav, seconds: 1, levels: [0.5])), wav)]
+        for (name, content, data) in inputs {
+            for body in [Data("filename=\"\(name)\"\r\n\r\n".utf8) + data, Data(#"{"name":"\#(name)","file":"\#(data.base64EncodedString())"}"#.utf8)] {
+                let call = ExternalCall(Fixed(draft: RequestDraft(body: .data(body, contentType: "multipart/form-data"), content: content)), input: (), service: "s")
+                desk.transport.script = .init(text: "收到 \(name)")
+                _ = try await desk.client.send(call, approval: try await desk.approve(call))
+                desk.transport.script = .init(status: 500, [body])
+                let again = try await desk.approve(call)
+                #expect(await failure { try await desk.client.send(call, approval: again) } == .server(500))
+                #expect(desk.transport.requests.last?.httpBody == body)
+            }
+        }
+        #expect(desk.records.map(\.outcome) == Array(repeating: ["ok", "server"], count: 4).flatMap(\.self) && desk.records.allSatisfy { $0.isSent && $0.sentBytes > 0 })
+        let kept = desk.records.reduce(Data()) { $0 + contents($1) }
+        #expect(kept.range(of: Data("server".utf8)) != nil)   // 确实翻得到字段里的字
+        for (name, _, data) in inputs {
+            for part in [data.prefix(8), data.suffix(24)] {
+                #expect(kept.range(of: part) == nil && kept.range(of: Data(Data(part).base64EncodedString().prefix(8).utf8)) == nil)
+            }
+            #expect(kept.range(of: Data(name.utf8)) == nil && kept.range(of: Data(name.suffix(6).utf8)) == nil)
+        }
+    }
+    /// 一个值里能翻到的全部字与字节。直接打印会把 `Data` 写成「几个字节」，藏在里面的内容看不出来。
+    private func contents(_ value: Any) -> Data {
+        switch value {
+        case let data as Data: data
+        case let text as String: Data(text.utf8)
+        case let bytes as [UInt8]: Data(bytes)
+        default:
+            Mirror(reflecting: value).children.map(\.value).reduce(Data()) { $0 + contents($1) }
+        }
+    }
 }
 
 @MainActor @Suite struct 列表与测试 {

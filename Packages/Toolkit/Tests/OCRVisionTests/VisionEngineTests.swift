@@ -95,6 +95,13 @@ private final class Meter: Sendable {
         let texts = ["登录失败，请检查网络", "Retry the upload later", "识别结果可以修改"]
         #expect(try await recognize(TextPicture.page(texts)).lines.map(\.text) == texts)
     }
+    /// 同一行里中英夹着写。这类行会有个别字认错（T23），所以只核对每行的几处关键字，不要求整行相同。
+    @Test func 一行里中英混排也认得出() async throws {
+        let rows = [("登录失败：Login failed，请重试 3 次", ["登录失败", "Login failed", "重试", "3"]), ("请把 Permission denied 发给管理员", ["请把", "Permission denied", "管理员"]), ("在 Settings 里打开网络", ["Settings", "打开网络"])]
+        let found = try await recognize(TextPicture.draw(width: 1200, height: 220, rows.enumerated().map { .init($1.0, x: 24, y: 20 + CGFloat($0) * 60) }, font: TextPicture.system(30)))
+        #expect(found.lines.count == rows.count && found.order == .certain, "\(found.lines.map(\.text))")
+        for ((_, words), line) in zip(rows, found.lines) { #expect(words.allSatisfy(line.text.contains), "\(line.text)") }
+    }
     @Test func 长图切块后不少于九成五的行() async throws {
         let words = ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "theta"]
         let texts = (0..<230).map { "\(words[$0 % 8]) \($0 * 7) \(words[($0 * 3 + 1) % 8]) line \($0) of the long picture" }

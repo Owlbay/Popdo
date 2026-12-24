@@ -398,13 +398,16 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
 }
 
 @MainActor @Suite(.timeLimit(.minutes(1))) struct 只用系统自带与删除 {
-    @Test(arguments: ["https://api.example.invalid/v1", "http://127.0.0.1:11434"]) func 打开后业务_列表_测试都是零请求(address: String) async throws {
-        let desk = Desk(), id = try await desk.providers.save(desk.draft(address: address)), draft = try #require(desk.providers.draft(of: id))
+    @Test(arguments: [ServicePurpose.ocr, .translate, .transcribe], ["https://api.example.invalid/v1", "http://127.0.0.1:11434"])
+    func 打开后业务_列表_测试都是零请求(purpose: ServicePurpose, address: String) async throws {
+        let desk = Desk(.chatVision, .chatTranslation, silent(.model, .transcribe))
+        let id = try await desk.providers.save(desk.draft(purpose, address: address)), draft = try #require(desk.providers.draft(of: id))
         desk.providers.setSystemOnly(true)
         #expect(await failure { try await desk.approve(desk.call(id)) } == .systemOnly)
         #expect(await failure { try await desk.providers.refreshModels(for: draft) } == .systemOnly)
         #expect(await desk.providers.test(draft).error == .systemOnly)
-        #expect(await desk.providers.test(desk.draft(address: address)).error == .systemOnly)
+        #expect(await desk.providers.test(desk.draft(purpose, address: address)).error == .systemOnly)
+        #expect(await failure { try await desk.providers.refreshModels(for: desk.draft(purpose, address: address)) } == .systemOnly)
         #expect(desk.sent == 0 && desk.reviewer.asked.isEmpty && desk.secrets.reads == 0)
         #expect(desk.relaunched().providers.isSystemOnly)
     }

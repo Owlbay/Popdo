@@ -88,6 +88,22 @@ import ToolkitTestSupport
         #expect(clipboard.texts == ["Login failed\nPermission denied"] && fakes.notices.visible.map(\.title) == ["已复制"] && fakes.notices.visible.first?.detail == "2 行")
         #expect(isOffline && ocr?.windows.isEmpty == true && bench.ledger.entries().isEmpty && bench.failures.isEmpty)
     }
+    /// 混排行的评分到不了直接复制的门槛，总是先校对。
+    @Test(.timeLimit(.minutes(2))) func 系统识别中英混排_先校对_只复制勾的那行() async throws {
+        WholeOcr.engine = nil
+        let texts = ["登录失败：Login failed，请重试 3 次", "请把 Permission denied 发给管理员"]
+        select(TextPicture.draw(width: 1200, height: 160, texts.enumerated().map { .init($1, x: 24, y: 20 + CGFloat($0) * 60) }, font: TextPicture.system(30)))
+        try await bench.run(OcrID.quickCopy, from: .hotkey)
+        let model = try #require(ocr?.windows.first?.model)
+        #expect(clipboard.texts.isEmpty && model.phase == .ready && model.rows.count == 2)
+        #expect(["登录失败", "Login failed"].allSatisfy(model.rows[0].text.contains) && ["Permission denied", "管理员"].allSatisfy(model.rows[1].text.contains), "\(model.rows.map(\.text))")
+        model.setText(texts[1], of: 1)
+        model.toggle(1)
+        model.copy()
+        #expect(await eventually { clipboard.texts == [texts[1]] } && isOffline)
+        try await bench.runtime.disable([OcrID.component])
+        #expect(bench.ledger.entries().isEmpty && bench.failures.isEmpty)
+    }
     @Test(.timeLimit(.minutes(2))) func 系统识别认不出字_剪贴板不动() async throws {
         WholeOcr.engine = nil
         select(TestImage.make(width: 400, height: 200))

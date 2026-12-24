@@ -27,6 +27,39 @@ import ToolkitTestSupport
         let id = try await desk.add(.whisper) { $0.values[.address] = "http://127.0.0.1:9000" }
         #expect(desk.transport.requests.count == 2 && desk.providers.entries.first { $0.id == id }?.capability == .untested)
     }
+    @Test("模型接口能主动取列表：只取一次，不弹确认；名字不算能力，选中的要测过才能用") func models() async throws {
+        let desk = try await Desk(), names = #"{"data":[{"id":"whisper-1"},{"id":"demo-asr","input_modalities":["audio"]}]}"#, asked = desk.reviewer.asked.count
+        var draft = ProviderDraft(.model, for: .transcribe)
+        draft.values = [.name: "新接口", .address: "https://new.example.invalid"]   // 还没选模型就能取
+        draft.secret = Secret(Desk.key)
+        desk.transport.script = .init(text: names)
+        draft.models = try await desk.providers.refreshModels(for: draft)
+        let request = try #require(desk.requests.first)
+        #expect(desk.requests.count == 1 && request.httpMethod == "GET" && request.httpBody == nil && request.url?.absoluteString == "https://new.example.invalid/v1/models" && desk.reviewer.asked.count == asked)
+        #expect(desk.providers.models(for: draft).map(\.id) == ["whisper-1", "demo-asr"] && desk.providers.models(for: draft).allSatisfy { $0.state == .untested })
+        draft.values[.model] = "demo-asr"
+        let id = try await desk.providers.save(draft), entry = try #require(desk.providers.entries.first { $0.id == id })
+        #expect(entry.models.map(\.id) == ["whisper-1", "demo-asr"] && entry.service.model == "demo-asr" && desk.providers.choices(for: .transcribe).last?.state == .needsTest)
+        desk.transport.script = Desk.said
+        #expect(try await desk.providers.test(try #require(desk.providers.draft(of: id))).result.get() == .verified)
+        try desk.providers.setPreferred(id, for: .transcribe)
+        #expect(desk.requests.count == 2 && desk.requests[1].carries("demo-asr"))
+        // whisper.cpp 用哪个模型由它自己定，没有列表可取。
+        await #expect(throws: ExternalError.malformed) { try await desk.providers.refreshModels(for: try #require(desk.providers.draft(of: desk.whisper))) }
+        #expect(desk.requests.count == 2)
+    }
+    @Test("「只用系统自带」时，两种转写服务的测试、取列表与转写都是零请求、零确认") func systemOnly() async throws {
+        let desk = try await Desk(), transcription = try desk.transcription
+        desk.providers.setSystemOnly(true)
+        for id in [desk.whisper, desk.cloud] {
+            let draft = try #require(desk.providers.draft(of: id))
+            await #expect(throws: ExternalError.systemOnly) { try await desk.providers.test(draft).result.get() }
+            await #expect(throws: id == desk.cloud ? ExternalError.systemOnly : .malformed) { try await desk.providers.refreshModels(for: draft) }
+        }
+        #expect(transcription.choice == .system)
+        #expect(try await transcription.transcribe(clip, language: "zh-CN") {} == .noService)
+        #expect(desk.requests.isEmpty && desk.asked.isEmpty)
+    }
     @Test("菜单里没测过的、密钥无效的灰掉并写明原因，选了不生效") func menu() async throws {
         let desk = try await Desk()
         let fresh = try await desk.add(.whisper, isTested: false) { $0.values[.address] = "http://127.0.0.1:9000" }

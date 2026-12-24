@@ -129,7 +129,7 @@ import ToolkitTestSupport
             if tip == .unavailable { try desk.set(DictationSettings(language: "zh-CN")) }
             desk.send(.act)
             #expect(await eventually { desk.tip == tip && desk.isIdle }, "\(tip)")
-            #expect(desk.held == ["听写录音"])
+            #expect(desk.held == ["听写录音"] && desk.engine.begun.isEmpty)
             desk.send(.act)
             #expect(desk.bench.fakes.reveal.targets == [place] && desk.tip?.button == "重新发送…" && desk.held == ["听写录音"])
             desk.bench.permissions.granted.insert(.speechRecognition)

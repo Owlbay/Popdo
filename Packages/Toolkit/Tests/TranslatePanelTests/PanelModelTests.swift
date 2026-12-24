@@ -231,6 +231,31 @@ import TranslateTestSupport
         #expect(await eventually { model.phase == .running(.downloading("ja"), partial: nil) })
         #expect(model.notice == PanelNotice(lead: .busy, text: "正在下载日语语言包", buttons: []))
     }
+    @Test("下载途中又停下等语言包：原文没变，仍可再点下载，没有启动别的引擎") func packDeclined() async throws {
+        let desk = Desk(), text = "ログインに失敗しました\nもう一度"
+        desk.local.onStart = { run in
+            run.onProceed = { [unowned run] in run.send(.working(.downloading("ja"))) }
+            run.send(.detected("ja"), .waiting(.pack("ja")))
+        }
+        let model = desk.open(.text(text))
+        #expect(await eventually { model.phase == .waiting(.pack("ja")) })
+        let run = try #require(desk.local.last), before = model.notice
+        for times in 1...2 {
+            model.press(.download)
+            #expect(await eventually { model.phase == .running(.downloading("ja"), partial: nil) })
+            run.send(.waiting(.pack("ja")))   // 用户在系统的下载框里点了取消
+            #expect(await eventually { model.phase == .waiting(.pack("ja")) })
+            await desk.settle()
+            #expect(model.phase == .waiting(.pack("ja")) && model.text == text && model.shown == nil)
+            #expect(model.notice == before && model.notice?.buttons.contains(.download) == true && run.proceeds == times)
+            #expect(model.route == TranslateBench.system && desk.local.runs.count == 1 && desk.remote.runs.isEmpty && run.cancels == 0)
+        }
+        // 第三次真的装好了：译的还是原来那几段。
+        run.onProceed = { [unowned run] in run.finish(from: "ja") }
+        model.press(.download)
+        #expect(await eventually { model.isDone })
+        #expect(run.request.segments == ["ログインに失敗しました", "もう一度"] && model.text == text && desk.remote.runs.isEmpty)
+    }
     @Test("在途时账上记一笔，译完、关窗都清掉") func ledger() async throws {
         let desk = Desk(), (_, run) = try await desk.sending()
         #expect(desk.bench.ledger.entries(of: "translate.panel").map(\.label) == ["翻译"])

@@ -91,6 +91,17 @@ import ToolkitTestSupport
         desk.send(.cancel)
         #expect(await eventually { desk.isIdle && desk.held.isEmpty })
     }
+    /// 只看占用账不够：账清了、设备还在收音，也看不出来。
+    @Test("收音中取消：采集设备真的停下，而且先停设备再放麦克风", arguments: ["浮条上的 ×", "菜单里取消"]) func cancelStopsCapture(_ way: String) async throws {
+        let desk = try await Desk(), task = try await desk.listen()
+        var heldWhileStopping: [String] = []
+        desk.capture.onStop = { heldWhileStopping = desk.held }
+        #expect(desk.capture.isRunning && desk.capture.stops == 0)
+        if way == "菜单里取消" { task.cancel() } else { desk.send(.cancel) }
+        #expect(await task.value.failure == .cancelled)
+        #expect(!desk.capture.isRunning && desk.capture.stops == 1 && heldWhileStopping == ["麦克风"])
+        #expect(desk.held.isEmpty && desk.state.isEmpty && desk.captures.count == 1)
+    }
     @Test("第 1 跳起计时，第 40 跳起倒数，第 45 跳自动停") func limit() async throws {
         let desk = try await Desk()
         try await desk.listen()
@@ -164,6 +175,24 @@ import ToolkitTestSupport
         #expect(await eventually { desk.isIdle })
         desk.engine.send(.final("不该出现"))
         #expect(desk.state.isEmpty && desk.held.isEmpty)
+    }
+    /// 结果可能在锁屏后的任何一拍到：正在停设备、刚收场、收场以后。一直看到最后，不只看当场。
+    @Test("按住时锁屏，晚几拍才到的结果不显示、不插入", arguments: [0, 1, 2, 3, 5, 8, 13, 40]) func lateAfterLock(_ beats: Int) async throws {
+        let insertion = FakeInsertion(), desk = try await Desk(insertion: insertion)
+        try desk.set(DictationSettings(insertsIntoOtherApps: true))
+        desk.registrar.press(Desk.key)
+        #expect(await eventually { desk.captures.first?.isRunning == true })
+        desk.capture.feed()
+        #expect(await eventually { desk.listening != nil && insertion.captured.count == 1 })
+        desk.bench.events.send(.locked)
+        for _ in 0..<beats { await Task.yield() }
+        desk.engine.send(.draft("不该"))
+        desk.engine.send(.final("不该出现"))
+        #expect(await eventually { desk.isIdle && desk.held.isEmpty })
+        desk.bench.events.send(.unlocked)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(desk.state.isEmpty && desk.surface.state.isEmpty && desk.surface.states.allSatisfy { $0.review == nil })
+        #expect(insertion.inserted.isEmpty && insertion.live == 0 && desk.clipboard.texts.isEmpty && !desk.capture.isRunning)
     }
     @Test("改绑、丢键时按住的那次取消，不提交") func rebind() async throws {
         for lose in [true, false] {

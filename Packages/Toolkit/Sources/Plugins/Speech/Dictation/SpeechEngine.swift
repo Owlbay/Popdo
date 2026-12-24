@@ -26,15 +26,17 @@ protocol SpeechTask: AnyObject, Sendable {
 }
 
 final class AppleSpeechEngine: SpeechEngine {
+    /// 测试换成不建真任务的替身，核对交给系统的到底是什么请求。
+    var recognizer: (String) -> SFSpeechRecognizer? = { SFSpeechRecognizer(locale: Locale(identifier: $0)) }
     var languages: [String] { SFSpeechRecognizer.supportedLocales().map { $0.identifier(.bcp47) }.sorted() }
 
     func support(_ language: String) -> SpeechSupport {
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)), recognizer.supportsOnDeviceRecognition else { return .unsupported }
+        guard let recognizer = recognizer(language), recognizer.supportsOnDeviceRecognition else { return .unsupported }
         return recognizer.isAvailable ? .ready : .unavailable
     }
     func begin(_ language: String, update: @escaping @MainActor (SpeechUpdate) -> Void) throws(ActionError) -> any SpeechTask {
         // 只写 `requiresOnDeviceRecognition` 不足以保证不联网，不支持时根本不建任务。
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)), recognizer.supportsOnDeviceRecognition,
+        guard let recognizer = recognizer(language), recognizer.supportsOnDeviceRecognition,
               let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(AudioClip.sampleRate), channels: 1, interleaved: true)
         else { throw .failed(.internalError, Tip.unsupported.text) }
         recognizer.queue = .main
