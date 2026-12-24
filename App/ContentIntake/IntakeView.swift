@@ -63,7 +63,7 @@ struct IntakeView: View {
     }
     private func cross(_ name: String) -> some View {
         Button { model.clear() } label: { Image(systemName: "xmark").font(.system(size: 14)).frame(width: 32, height: 32).contentShape(Rectangle()) }
-            .buttonStyle(.plain).accessibilityLabel(name)
+            .buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
 
     private var list: some View {

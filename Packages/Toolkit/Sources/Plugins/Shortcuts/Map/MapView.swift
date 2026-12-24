@@ -161,7 +161,7 @@ private struct KeyBlock: View {
         HStack(spacing: 8) {
             Text(key.plainText).font(.system(size: 17)).tracking(2).lineLimit(1).fixedSize().accessibilityLabel(key.spokenText)
             Button(action: clear) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 16, height: 30).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.quiet).accessibilityLabel("清除这个键")
+                .buttonStyle(.plain).foregroundStyle(.quiet).help("清除这个键").accessibilityLabel("清除这个键")
         }
         .padding(.leading, 11).padding(.trailing, 4).frame(height: 30)
         .background(.control, in: .rect(cornerRadius: 8)).padding(.trailing, 2)

@@ -14,7 +14,7 @@ public struct ConditionTag: View {
             Text(title).font(.system(size: 13, weight: remove == nil ? .medium : .regular)).lineLimit(1).truncationMode(.middle)
             if let remove {
                 Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(.quiet).accessibilityLabel("去掉「\(title)」")
+                    .buttonStyle(.plain).foregroundStyle(.quiet).help("去掉「\(title)」").accessibilityLabel("去掉「\(title)」")
             }
         }
         .padding(.leading, remove == nil ? 9 : 10).padding(.trailing, remove == nil ? 11 : 6)

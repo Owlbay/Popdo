@@ -58,7 +58,7 @@ private struct ZoneButton: View {
                 // 名字要写在里面：示意图对旁白是隐藏的，里面什么都没有时整个按钮会从旁白里消失。
                 .accessibilityElement(children: .ignore).accessibilityLabel(ZoneMenu.name(of: zone, current))
         }
-        .menuStyle(.button).buttonStyle(Bare()).menuIndicator(.hidden).accessibilityIdentifier("windows.zone.\(zone.rawValue)")
+        .menuStyle(.button).buttonStyle(Bare()).menuIndicator(.hidden).help(ZoneMenu.name(of: zone, current)).accessibilityIdentifier("windows.zone.\(zone.rawValue)")
     }
     private func item(_ action: LayoutAction?, _ current: LayoutAction?) -> some View {
         Toggle(isOn: Binding { action == current } set: { _ in model.update { $0.set(action, at: zone) } }) {
@@ -75,7 +75,7 @@ private struct Bare: ButtonStyle {
 /// 角和边的菜单里有什么。
 @MainActor enum ZoneMenu {
     static func title(_ action: LayoutAction?) -> String { action?.title() ?? "不吸附" }
-    /// 旁白念的，如「下边中段：中三分之一」。
+    /// 旁白念的，也是悬停提示，如「下边中段：中三分之一」。
     static func name(of zone: HotZone, _ action: LayoutAction?) -> String { "\(zone.title)：\(title(action))" }
     /// 「其他布局」：前面已经列出来的不重复。
     static func others(at zone: HotZone, current: LayoutAction?) -> [LayoutAction] {

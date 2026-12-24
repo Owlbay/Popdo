@@ -13,6 +13,7 @@ import ToolkitTestSupport
         let colors = ["红色", "橙色", "黄色", "绿色", "蓝色", "紫色", "黑色", "白色"]
         #expect(desk.tab(to: "画布") == Self.tools + ["钉住", "更多", "复制"] + colors + ["细", "中", "粗", "缩小", "缩放 100%", "放大", "画布"])   // 不可用的撤销、重做跳过
         #expect(desk.tab(to: "钉住", .shift).prefix(3) == ["放大", "缩放 100%", "缩小"])
+        for name in colors + ["细", "中", "粗"] { desk.tab(to: name); #expect((desk.window.firstResponder as? NSControl)?.toolTip == name) }   // 圆点上没有字，悬停时也要说得出（B27）
         await desk.close()
     }
     @Test func 停在钉住上按空格或回车就交出去_按住不放只算一次() async throws {

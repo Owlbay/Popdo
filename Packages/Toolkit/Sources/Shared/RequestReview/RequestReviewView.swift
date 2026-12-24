@@ -89,7 +89,7 @@ private struct AudioReview: View {
                 Image(systemName: player.isPlaying ? "stop.fill" : "play.fill").font(.system(size: 13))
                     .frame(width: 36, height: 36).background(.page, in: .circle).contentShape(.circle)
             }
-            .buttonStyle(.plain).accessibilityLabel(player.isPlaying ? "停止" : "试听")
+            .buttonStyle(.plain).help(player.isPlaying ? "停止" : "试听").accessibilityLabel(player.isPlaying ? "停止" : "试听")
             HStack(spacing: 3) {
                 ForEach(Array(bars.enumerated()), id: \.offset) { _, level in Capsule().frame(width: 3, height: 5 + 19 * level) }
             }

@@ -28,6 +28,8 @@ import ToolkitTestSupport
         func find(_ at: NSView) -> NSView? { at.identifier?.rawValue == id ? at : at.subviews.lazy.compactMap(find).first }
         return find(view).map { $0.convert($0.bounds, to: view) }
     }
+    /// 条上有悬停提示的按钮。
+    private func hints(_ view: NSView) -> [String] { ((view as? PrepButton)?.toolTip.map { [$0] } ?? []) + view.subviews.flatMap(hints) }
     private func press(_ key: UInt16, _ off: Offscreen, _ modifiers: NSEvent.ModifierFlags = []) {
         off.window.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: off.window.windowNumber, context: nil,
                                               characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key)!)
@@ -36,11 +38,13 @@ import ToolkitTestSupport
     @Test func 准备条的次序_没有的一组不出现() async throws {
         let (view, off, _) = try await open(Studio.plan(target: region, countsDown: true, items: video))
         #expect(names(view, off) == ["视频", "动图", "全屏", "窗口", "区域", "系统声音：关", "麦克风：关", "倒计时：3 秒", "打开视频…", "取消", "开始"])
+        #expect(hints(view) == ["全屏", "窗口", "区域", "系统声音：关", "麦克风：关"])   // 只有图标的才要，与旁白同名
         #expect(off.find("mode.region")?.value as? Int == 1 && off.find("mode.window")?.value as? Int == 0)
         off.find("system")?.press(); off.find("microphone")?.press()
         #expect(await eventually { studio.framing.microphone != nil })
         view.render()
         #expect(names(view, off)[5...6] == ["系统声音：全部应用", "麦克风：内建麦克风"])
+        #expect(hints(view) == ["全屏", "窗口", "区域"])
         // 按钮照画板的高度，条高 44。
         #expect(frame("start", in: view)?.height == 32 && frame("system", in: view)?.height == 32)
 

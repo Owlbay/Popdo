@@ -136,6 +136,6 @@ private struct SpacingRow: View {
             draft = nil
             most = model.set(spacing, to: max(0, value + delta))
         } label: { Image(systemName: symbol).font(.system(size: 11)).frame(width: 26, height: 24).contentShape(.rect) }
-            .buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(name + spacing.rawValue).accessibilityIdentifier("windows.\(spacing).\(symbol)")
+            .buttonStyle(.plain).buttonRepeatBehavior(.enabled).help(name + spacing.rawValue).accessibilityLabel(name + spacing.rawValue).accessibilityIdentifier("windows.\(spacing).\(symbol)")
     }
 }
