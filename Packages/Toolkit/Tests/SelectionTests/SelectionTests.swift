@@ -125,6 +125,23 @@ import ToolkitTestSupport
         #expect(second.panel.isKeyWindow && second.view.scene.hint == ActiveSelection.Hint.region.text && first.view.scene.hint == nil)
     }
 
+    /// 点一下另一块屏，系统就把键盘给了那边的面板。不还回来，⌘S 与 Tab 都找不到工具栏。
+    @Test(arguments: [SelectionOptions.Mode.region, .window]) func 选定后误点另一块屏_键盘还在选定的那块(_ mode: SelectionOptions.Mode) async throws {
+        let desk = Desk([Desk.screen(1), Desk.screen(2, scale: 1, at: CGPoint(x: 200, y: 60))])
+        desk.capture.set { $0.windows = [Desk.window(11, rect(60, 20, 80, 60))] }
+        let session = try await desk.begin(mode), first = session.stages[0], second = session.stages[1]
+        defer { session.close() }
+        let bar = NSStackView(views: [NSButton(title: "保存", target: nil, action: nil)])
+        session.attach(bar)
+        if mode == .region { first.drag(20, 20, to: 120, 80) } else { first.hover(100, 50); first.click(100, 50) }
+        let target = try #require(session.target)
+        second.panel.makeKey()
+        second.click(190, 90)
+        #expect(session.target == target && first.panel.isKeyWindow && !second.panel.isKeyWindow)
+        first.view.layoutSubtreeIfNeeded(); first.press(.tab)
+        #expect(first.panel.firstResponder === bar.arrangedSubviews[0])
+    }
+
     @Test func 松手即确认() async throws {
         let desk = Desk(), session = try await desk.begin(confirmsOnRelease: true)
         session.stage.drag(10, 10, to: 60, 40)

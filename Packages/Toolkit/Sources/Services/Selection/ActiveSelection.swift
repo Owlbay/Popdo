@@ -326,15 +326,17 @@ import StillCapture
             drag = .click
         case .window:
             hover()
-            guard let hovered else { return NSSound.beep() }
+            guard let hovered else { giveBackKeyboard(); return NSSound.beep() }
             if pick(hovered.window, on: hovered.stage) { drag = .click }
         case .region:
-            guard stage.frame != nil else { return set(.oneScreen, on: stage) }
+            guard stage.frame != nil else { giveBackKeyboard(); return set(.oneScreen, on: stage) }
             if case .region(let rect)? = choice, let grip = Geometry.grip(at: point, on: rect, reach: stage.view.pixels(OverlayView.reach)) {
                 drag = .adjust(grip, rect, from: point)
             } else { drag = .new(from: point, now: nil) }
         }
     }
+    /// 点一下，系统就把键盘给了那块屏的面板；这一下没起作用，要还给选中目标所在的屏，否则 ⌘S 与 Tab 找不到工具栏。
+    private func giveBackKeyboard() { if asides.isEmpty { active?.panel.makeKey() } }
     private func move(to point: CGPoint, on stage: Stage) {
         guard let drag else { return }
         let limit = stage.screen.limit, isStopped: Bool
