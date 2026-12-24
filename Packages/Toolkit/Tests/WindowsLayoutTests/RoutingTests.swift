@@ -47,7 +47,7 @@ import ToolkitTestSupport
         let desk = try await Desk(), registrar = FakeRegistrar(), old = KeyCombo(0x7B, [.control, .command])
         let keys = desk.bench.startHotkeys(registrar, bindings: ["windows.leftHalf": HotkeyBinding(old)])
         registrar.occupied = [KeyCombo(0x7B, [.control, .option])]
-        let failed = keys.apply(Dictionary(uniqueKeysWithValues: LayoutAction.allCases.filter(\.isDelivered).compactMap { action in keys.suggested(for: action.id).map { (action.id, $0) } }))
+        let failed = keys.apply(Dictionary(uniqueKeysWithValues: LayoutAction.allCases.compactMap { action in keys.suggested(for: action.id).map { (action.id, $0) } }))
         #expect(Array(failed.keys) == ["windows.leftHalf"] && keys.shortcut(for: "windows.leftHalf") == old && keys.state(of: "windows.rightHalf") == .active)
         #expect(throws: BindFailure.usedBy("windows.rightHalf")) { try keys.bind("windows.larger", to: HotkeyBinding(KeyCombo(0x7C, [.control, .option]))) }
         keys.clear("windows.leftHalf")
@@ -57,7 +57,7 @@ import ToolkitTestSupport
         try await desk.bench.runtime.disable(["windows.layout"])
         #expect(await eventually { registrar.handlers.isEmpty })
     }
-    @Test func 换屏在接上之前不出现也不占键() async throws {
+    @Test func 只有一块屏时换屏不出现也不占键() async throws {
         let desk = try await Desk(), registrar = FakeRegistrar()
         let keys = desk.bench.startHotkeys(registrar, bindings: ["windows.nextDisplay": HotkeyBinding(KeyCombo(0x7C, [.control, .option, .shift])), "windows.leftHalf": HotkeyBinding(KeyCombo(0x7B, [.control, .option]))])
         #expect(desk.component.availability(of: "windows.nextDisplay") == .notAccepted && desk.component.availability(of: "windows.previousDisplay") == .notAccepted)

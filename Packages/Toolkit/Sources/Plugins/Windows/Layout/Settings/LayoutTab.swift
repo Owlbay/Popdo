@@ -19,7 +19,7 @@ struct LayoutTab: View {
                             .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("windows.keys")
                     }.padding(.horizontal, 14).frame(minHeight: 44)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 8) {
-                        ForEach(LayoutAction.allCases.filter(\.isDelivered), id: \.self) { action in
+                        ForEach(LayoutAction.allCases, id: \.self) { action in
                             VStack(spacing: 6) {
                                 ZoneGlyph(action: action).foregroundStyle(.secondary)
                                 Text(action.title()).font(.system(size: 12)).lineLimit(1).fixedSize()

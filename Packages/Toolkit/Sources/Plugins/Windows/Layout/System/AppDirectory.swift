@@ -60,5 +60,6 @@ struct AppIdentity: Equatable, Sendable {
     var windows: any WindowSystem, displays: any DisplayProvider, apps: any AppDirectory
     var pointer: any PointerEvents, preview: any PreviewPresenting
     var ownProcess = ProcessInfo.processInfo.processIdentifier
+    var wait: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter()) }
 }

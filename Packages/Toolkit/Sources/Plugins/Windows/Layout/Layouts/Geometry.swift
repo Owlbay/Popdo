@@ -56,7 +56,7 @@ enum Geometry {
         default: return nil
         }
     }
-    private static func centered(_ size: CGSize, at center: CGPoint, in area: CGRect) -> CGRect {
+    static func centered(_ size: CGSize, at center: CGPoint, in area: CGRect) -> CGRect {
         shifted(CGRect(x: (center.x - size.width / 2).rounded(), y: (center.y - size.height / 2).rounded(), width: size.width, height: size.height), into: area)
     }
     /// 不改大小，整体挪进去；放不下时贴着左上，标题栏因此总够得着。
@@ -69,9 +69,9 @@ enum Geometry {
             || (rect.minX < visible.minX && rect.maxX > visible.maxX)
     }
     /// 现在正好摆成哪个分区；不靠记录，重启后也认得。
-    static func knownAction(of rect: CGRect, on display: Display, settings: LayoutSettings) -> LayoutAction? {
+    static func knownAction(of rect: CGRect, on display: Display, settings: LayoutSettings, step: Int = 0) -> LayoutAction? {
         LayoutAction.allCases.first { action in
-            action.zone(isPortrait: display.isPortrait) != nil && target(for: action, current: rect, on: display, settings: settings)?.isClose(to: rect) == true
+            action.zone(isPortrait: display.isPortrait) != nil && target(for: action, current: rect, on: display, settings: settings, step: step)?.isClose(to: rect) == true
         }
     }
 }
@@ -79,6 +79,9 @@ enum Geometry {
 extension CGRect {
     /// 四边都差不到 1 点。应用会把尺寸取整，差一点点不算没做到。
     func isClose(to other: CGRect) -> Bool { origin.isClose(to: other.origin) && abs(maxX - other.maxX) < 1 && abs(maxY - other.maxY) < 1 }
+}
+extension CGSize {
+    func isClose(to other: CGSize) -> Bool { abs(width - other.width) < 1 && abs(height - other.height) < 1 }
 }
 extension CGPoint {
     func isClose(to other: CGPoint) -> Bool { abs(x - other.x) < 1 && abs(y - other.y) < 1 }

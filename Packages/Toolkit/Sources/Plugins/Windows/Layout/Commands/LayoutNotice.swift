@@ -8,6 +8,8 @@ struct LayoutNotice: Equatable {
     /// 窗口已经改了，只是没完全照做：调用仍算成功。
     var isFailure = true
 
+    /// 平时用询问窗问；宿主没给询问能力时退成提示。
+    static let displayGone = "原来的屏幕已断开"
     static let noWindow = Self(title: "没有可移动的窗口", isWarning: false)
 
     /// - Parameter canRestore: 有没有还原记录。
@@ -17,7 +19,8 @@ struct LayoutNotice: Equatable {
         case .done, .unchanged: return nil
         case .limited: self.init(title: "已达到窗口尺寸限制", remedy: canRestore ? .restore : nil, isFailure: false)
         case .partlyRestored(let positionIsBack): self.init(title: positionIsBack ? "只还原了位置" : "没有完全还原", remedy: .retry, isFailure: false)
-        case .nothingToRestore, .displayGone: self.init(title: "没有可还原的布局", isWarning: false)
+        case .nothingToRestore: self.init(title: "没有可还原的布局", isWarning: false)
+        case .displayGone: self.init(title: Self.displayGone)
         case .sizeFixed: self.init(title: "\(name ?? "")窗口大小固定")
         case .immovable: self.init(title: "\(name ?? "这个应用")的窗口不能移动", remedy: app?.bundleID == nil ? nil : .exclude)
         case .noWindow: self = .noWindow

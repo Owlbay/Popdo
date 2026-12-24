@@ -6,17 +6,22 @@ import CoreGraphics
 @MainActor final class DragTracker {
     /// 窗口位置一直没变，拖的就是文件或文字。
     static let patience = 30
+    /// 在接缝同一侧停这么久才算要吸附，路过的不算（WIN-11）。
+    static let dwell = Duration.milliseconds(300)
 
     private struct Drag {
         let window: ScreenTarget.Window, app: AppIdentity?
         /// 按下的位置，和那时窗口的矩形。
         let down: CGPoint, before: CGRect
-        var stills = 0
+        var stills = 0, last: PointerEvent?
         /// 确认在移动之后才有。
         var displays: DisplayLayout?
         var canResize = true
         var hit: SnapHit?, shown: CGRect?
+        /// 停在哪条接缝的哪一侧，停够了没有。
+        var side: Side?, hasDwelt = false
     }
+    private struct Side: Equatable { let display: String, edge: HotZones.Edge }
     private enum Phase {
         case idle, pressed(CGPoint), dragging(Drag)
         /// 放弃了或取消了，等松手。
@@ -35,7 +40,7 @@ import CoreGraphics
     private var watch: Subscription?, kinds: Set<PointerEvent.Kind> = [], hold: Hold?
     /// 只在拖着窗口时才有。
     private var escapeWatch: Subscription?, frontWatch: Subscription?
-    private var probe: Task<Void, Never>?
+    private var probe: Task<Void, Never>?, dwelling: Task<Void, Never>?
     init(owner: Owner) { self.owner = owner }
 
     // MARK: 开与关
@@ -74,6 +79,7 @@ import CoreGraphics
         phase = .idle
         serial += 1   // 还在路上的查询不再算数
         escapeWatch = nil; frontWatch = nil
+        dwelling?.cancel(); dwelling = nil
     }
 
     // MARK: 一次拖动
@@ -131,7 +137,15 @@ import CoreGraphics
         guard case .dragging(var drag) = phase, let displays = drag.displays else { return }
         // 窗口跟着指针走，不必再问它在哪里。
         let current = drag.before.offsetBy(dx: event.point.x - drag.down.x, dy: event.point.y - drag.down.y)
-        var hit = HotZones.hit(event.point, in: displays, settings: settings, modifiers: event.modifiers)
+        var hit = HotZones.hit(event.point, in: displays, settings: settings, modifiers: event.modifiers) { displays.isSeam($0, of: $1, at: event.point) }
+        let side = hit.flatMap { hit in hit.seam.map { Side(display: hit.display.uuid, edge: $0) } }
+        if side != drag.side {
+            // 离开或越到另一块屏，都从头算。
+            drag.side = side; drag.hasDwelt = false
+            dwelling?.cancel(); dwelling = side == nil ? nil : dwell()
+        }
+        drag.last = event
+        if side != nil, !drag.hasDwelt { hit = nil }
         if let action = hit?.action, !accepts(action) || !drag.canResize && action.needsResizing { hit = nil }
         let landing = hit.flatMap { Geometry.target(for: $0.action, current: current, on: $0.display, settings: settings) }
         drag.hit = landing == nil ? nil : hit
@@ -140,6 +154,18 @@ import CoreGraphics
             drag.shown = landing
         }
         phase = .dragging(drag)
+    }
+
+    /// 指针停住就没有事件了，停够了得自己再判一次。
+    private func dwell() -> Task<Void, Never> {
+        let wait = environment().wait
+        return Task { [weak self] in
+            await wait(Self.dwell)
+            guard !Task.isCancelled, let self, case .dragging(var drag) = phase, let last = drag.last else { return }
+            drag.hasDwelt = true
+            phase = .dragging(drag)
+            judge(last)
+        }
     }
 
     // MARK: 能不能动

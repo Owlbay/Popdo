@@ -326,7 +326,7 @@ import ToolkitTestSupport
     @Test func 关着时没有监听_快捷键照用() async throws {
         let desk = try await Desk()
         try await sync(desk)
-        #expect(desk.pointer.watched.isEmpty && desk.bench.events.observerCount == 0 && desk.component.activities.isEmpty && desk.bench.ledger.entries().isEmpty)
+        #expect(desk.pointer.watched.isEmpty && desk.bench.events.observerCount == 1 && desk.component.activities.isEmpty && desk.bench.ledger.entries().isEmpty)
         try await desk.run(.leftHalf, from: .hotkey)
         #expect(desk.frame() == Self.left && desk.pointer.watched.isEmpty)
     }

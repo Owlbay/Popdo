@@ -76,7 +76,7 @@ import ToolkitTestSupport
         let desk = try await Desk(isReady: false)
         desk.fakes.shortcuts.paused = ["windows.layout"]
         let page = page(desk), closed = try #require(page.find("windows.cycle")).frame.minY
-        #expect(texts(page).contains("左三分之二") && !texts(page).contains("下一屏") && page.find("cap.windows.leftHalf") == nil)
+        #expect(texts(page).contains("左三分之二") && texts(page).contains("上一屏") && texts(page).contains("下一屏") && page.find("cap.windows.leftHalf") == nil)
         try #require(page.find("windows.keys")).press()
         #expect(await eventually { page.find("cap.windows.leftHalf") != nil && page.find("windows.cycle")?.frame.minY == closed + 3 * 28 })
         #expect(desk.fakes.shortcuts.paused.isEmpty)

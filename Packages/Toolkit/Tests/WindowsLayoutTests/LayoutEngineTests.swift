@@ -13,7 +13,7 @@ import ToolkitTestSupport
         try await desk.run(.leftHalf)
         #expect(desk.frame() == left && desk.frame(Desk.drawing) == Desk.home)
         #expect(desk.windows.writes.count == 1 && desk.windows.writes[0].resize && desk.fakes.notices.shown.isEmpty && desk.bench.failures.isEmpty)
-        #expect(desk.component.engine.book[Desk.writing] == .init(displayUUID: "主屏", before: Desk.home, after: left))
+        #expect(desk.component.engine.book[Desk.writing] == .init(home: desk.displays.displays[0], before: Desk.home, after: left, place: desk.displays.displays[0]))
     }
     @Test func 已经在那里时不写也不改还原点() async throws {
         let desk = try await Desk()
@@ -65,7 +65,7 @@ import ToolkitTestSupport
         try await desk.run(.rightHalf)
         #expect(desk.windows.writes.map(\.resize) == [true, false])
         #expect(desk.frame() == CGRect(x: 0, y: 30, width: 1500, height: 1000) && desk.fakes.notices.visible.map(\.title) == ["已达到窗口尺寸限制"])
-        #expect(desk.component.engine.book[Desk.writing] == .init(displayUUID: "主屏", before: Desk.home, after: desk.frame()))
+        #expect(desk.component.engine.book[Desk.writing] == .init(home: desk.displays.displays[0], before: Desk.home, after: desk.frame(), place: desk.displays.displays[0]))
     }
     @Test func 补了位置也没用_不再写第三次() async throws {
         let desk = try await Desk()
@@ -145,7 +145,7 @@ import ToolkitTestSupport
         desk.windows[Desk.writing].silence = .applied
         try await desk.run(.leftHalf)
         #expect(desk.frame() == left && desk.fakes.notices.shown.isEmpty && desk.windows.writes.count == 1)
-        #expect(desk.component.engine.book[Desk.writing] == .init(displayUUID: "主屏", before: Desk.home, after: left))
+        #expect(desk.component.engine.book[Desk.writing] == .init(home: desk.displays.displays[0], before: Desk.home, after: left, place: desk.displays.displays[0]))
         // 只照做了一部分：不说「不能移动」，给还原。
         desk.windows[Desk.writing].ignoresSize = true
         try await desk.run(.bottomRight)
@@ -235,15 +235,8 @@ import ToolkitTestSupport
     }
     @Test func 记录只留最近六十四扇() {
         var book = RestoreBook()
-        for number in 0..<70 { book.apply(.set(.init(displayUUID: "", before: .zero, after: .zero)), to: .init(number: UInt32(number), processID: 1)) }
+        for number in 0..<70 { book.apply(.set(.init(home: screen(.zero), before: .zero, after: .zero, place: screen(.zero))), to: .init(number: UInt32(number), processID: 1)) }
         #expect(book.windows.count == 64 && book[.init(number: 5, processID: 1)] == nil && book[.init(number: 69, processID: 1)] != nil)
-    }
-    @Test func 原来的屏断开了_不动窗口_记录还在() async throws {
-        let desk = try await Desk()
-        try await desk.run(.leftHalf)
-        desk.displays.displays = [screen(CGRect(x: 0, y: 30, width: 1440, height: 870), uuid: "另一块")]
-        #expect(await desk.failure(.restore) == told("没有可还原的布局"))
-        #expect(desk.frame() == left && desk.component.engine.book[Desk.writing] != nil)
     }
 
     // MARK: 循环与间距

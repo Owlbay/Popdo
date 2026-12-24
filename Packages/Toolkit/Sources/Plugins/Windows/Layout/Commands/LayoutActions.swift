@@ -14,9 +14,6 @@ extension LayoutAction {
         self = action
     }
 
-    /// 换屏由多屏那张卡（T38）接上，在那之前菜单、搜索、设置页都不出现，也不占键。
-    var isDelivered: Bool { self != .previousDisplay && self != .nextDisplay }
-
     var descriptor: ActionDescriptor {
         // 三分类的编号不带方向：换到竖屏上键与热区照用。标题用横屏的，竖屏的叫法也搜得到。
         let portrait = title(isPortrait: true)

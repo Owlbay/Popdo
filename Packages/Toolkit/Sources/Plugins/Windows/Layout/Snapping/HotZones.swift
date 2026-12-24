@@ -39,7 +39,7 @@ enum HotZone: String, CaseIterable, Sendable {
 }
 
 extension LayoutAction {
-    /// 能不能设到角和边上：落点要拖着的时候就画得出来。还原、放大缩小要看窗口原来的样子，换屏由多屏那张卡接。
+    /// 能不能设到角和边上：落点要拖着的时候就画得出来。还原、放大缩小要看窗口原来的样子，换屏不是一种摆法。
     var canSnap: Bool { ![.restore, .larger, .smaller, .previousDisplay, .nextDisplay].contains(self) }
 }
 extension LayoutSettings {
@@ -70,7 +70,11 @@ extension SnapModifier {
     }
 }
 
-struct SnapHit: Equatable, Sendable { var zone: HotZone, action: LayoutAction, display: Display }
+struct SnapHit: Equatable, Sendable {
+    var zone: HotZone, action: LayoutAction, display: Display
+    /// 在接缝上时是哪条边：指针挡不住，要停一会儿才算（WIN-11）。
+    var seam: HotZones.Edge?
+}
 
 /// 指针在不在热区里（WIN-09）。纯函数。
 enum HotZones {
@@ -78,7 +82,7 @@ enum HotZones {
     /// 离屏幕边多近算碰到；角沿相邻的边伸出多长。
     static let reach: CGFloat = 8, corner: CGFloat = 48
 
-    /// - Parameter isShared: 这条边外面是不是紧挨着另一块屏；由多屏那张卡接上。
+    /// - Parameter isShared: 指针在的这一段边外面是不是紧挨着另一块屏。
     static func hit(_ point: CGPoint, in layout: DisplayLayout, settings: LayoutSettings, modifiers: KeyCombo.Modifiers,
                     isShared: (Edge, Display) -> Bool = { _, _ in false }) -> SnapHit? {
         switch settings.snap {
@@ -90,8 +94,8 @@ enum HotZones {
         guard let display = layout.displays.first(where: { $0.frame.contains(point) }), let (zone, touched) = zone(at: point, in: display.frame),
               let action = settings.action(at: zone) else { return nil }
         // 碰到的边全是接缝才算接缝：角上只要有一条边在外沿，指针就停得住。
-        if !settings.seamSnap, touched.allSatisfy({ isShared($0, display) }) { return nil }
-        return SnapHit(zone: zone, action: action, display: display)
+        let seam = touched.allSatisfy({ isShared($0, display) }) ? touched.first : nil
+        return seam != nil && !settings.seamSnap ? nil : SnapHit(zone: zone, action: action, display: display, seam: seam)
     }
     /// 在哪一处，碰到了哪几条边。角先于边。
     static func zone(at point: CGPoint, in frame: CGRect) -> (zone: HotZone, touched: [Edge])? {

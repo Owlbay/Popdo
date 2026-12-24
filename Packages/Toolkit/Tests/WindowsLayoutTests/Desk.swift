@@ -122,16 +122,32 @@ final class FakeWindows: WindowSystem {
     func close() { visible = nil; closes += 1 }
 }
 
+/// 接缝要停的那一会儿：由测试决定什么时候算停够。
+@MainActor final class FakeWait {
+    private(set) var asked: [Duration] = []
+    private var gates: [Gate] = []
+    func callAsFunction(_ duration: Duration) async { let gate = Gate(); asked.append(duration); gates.append(gate); await gate.wait() }
+    /// 到点。不给序号时是最近的一次。
+    func pass(_ index: Int? = nil) { gates[index ?? gates.count - 1].open() }
+}
+
 /// 一张桌子：两个应用、一块 1440×900 的屏、真实的登记与路由，窗口与屏幕是假的。
 @MainActor final class Desk {
     static let writing = ScreenTarget.Window(number: 11, processID: 501), drawing = ScreenTarget.Window(number: 22, processID: 502)
     static let home = CGRect(x: 100, y: 100, width: 800, height: 600)
-    let bench: Bench, windows = FakeWindows(), apps = FakeApps(), pointer = FakePointer(), preview = FakePreview()
+    let bench: Bench, windows = FakeWindows(), apps = FakeApps(), pointer = FakePointer(), preview = FakePreview(), wait = FakeWait()
     /// 有没有在截图、录制。变了要自己发 `router.changes`。
     var isCapturing = false
     let displays = FakeDisplays([screen(CGRect(x: 0, y: 30, width: 1440, height: 870))])
     var fakes: HostFakes { bench.fakes }
-    var environment: LayoutEnvironment { LayoutEnvironment(windows: windows, displays: displays, apps: apps, pointer: pointer, preview: preview, ownProcess: 999) }
+    var environment: LayoutEnvironment { LayoutEnvironment(windows: windows, displays: displays, apps: apps, pointer: pointer, preview: preview, ownProcess: 999, wait: { [wait] in await wait($0) }) }
+
+    /// 主屏右边的竖屏，1080×1920，比主屏高出 200 点、低出 820 点。
+    nonisolated static let tall = screen(CGRect(x: 1440, y: -170, width: 1080, height: 1890), uuid: "竖屏")
+    /// 接上或拔掉屏幕，再像系统那样通知一声。
+    func plug(_ screens: Display...) { plug(screens) }
+    func plug(_ screens: [Display]) { displays.displays = screens; bench.events.send(.displaysChanged) }
+    var main: Display { displays.displays.first { $0.uuid == "主屏" }! }
 
     /// - Parameter isReady: 假时不创建组件实例。
     /// - Parameter handoff: 换掉真实的交接，看组件发出了什么。
