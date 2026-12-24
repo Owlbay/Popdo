@@ -1,0 +1,147 @@
+import Contracts
+import Foundation
+import SearchCommon
+@testable import SearchFiles
+import Synchronization
+import ToolkitTestSupport
+
+/// 按脚本作答的系统索引。
+final class FakeSpotlight: Spotlight {
+    struct State {
+        /// 名称、正文两路各自的批次。
+        var names: [[SpotlightFile]] = [], contents: [[SpotlightFile]] = []
+        /// 没有系统索引的目录；nil 是全都没有。
+        var missing: Set<String>? = []
+        /// 设了就在给完批次后停住，直到放行。
+        var holdsNames = false, holdsContents = false
+        var error: (any Error)?
+        var probes: [String] = [], searches: [SpotlightSearch] = [], held: [AsyncThrowingStream<[SpotlightFile], any Error>.Continuation] = [], ended = 0
+    }
+    let state = Mutex(State())
+    func set(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
+    func get<T: Sendable>(_ read: (State) -> T) -> T { state.withLock { read($0) } }
+
+    func isIndexed(_ folder: String) -> Bool { state.withLock { $0.probes.append(folder); return $0.missing.map { !$0.contains(folder) } ?? false } }
+    func find(_ search: SpotlightSearch) -> AsyncThrowingStream<[SpotlightFile], any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.ended += 1 } }
+            state.withLock { $0.searches.append(search) }
+            let now = state.withLock { $0 }
+            for batch in search.inContents ? now.contents : now.names { continuation.yield(batch) }
+            // 结束会当场回调上面那句，不能在锁里做。
+            if search.inContents ? now.holdsContents : now.holdsNames { state.withLock { $0.held.append(continuation) } } else { continuation.finish(throwing: now.error) }
+        }
+    }
+    /// 停住的那几路补一批再结束。
+    func release(_ files: [SpotlightFile] = []) {
+        for continuation in state.withLock({ state in defer { state.held = [] }; return state.held }) { continuation.yield(files); continuation.finish() }
+    }
+}
+
+/// 内存里的磁盘，记下看过哪些路径。没有列目录这回事，所以也数不出来。
+final class FakeDisk: FileDisk {
+    private let state = Mutex<(items: [String: FileLook], looked: [String])>(([:], []))
+    func put(_ path: String, _ look: FileLook = .found(FileFacts(kind: .file))) { state.withLock { $0.items[path] = look } }
+    var looked: [String] { state.withLock { $0.looked } }
+    func look(_ path: String) -> FileLook { state.withLock { $0.looked.append(path); return $0.items[path] ?? .missing } }
+}
+
+@MainActor final class FakeFileIndex: FileIndex {
+    let changes = ChangeSignal()
+    var roots: [RootStatus] = [] { didSet { changes.send() } }
+    var answer: (FileQuery) -> IndexAnswer = { _ in IndexAnswer() }
+    var error: ActionError?
+    var replaced: Set<String> = []
+    var gate: Gate?
+    private(set) var applied: [FilesSettings] = [], queries: [FileQuery] = [], refreshed: [UUID] = [], rebuilt: [UUID] = [], ended = 0, shutdowns = 0
+    func apply(_ settings: FilesSettings) { applied.append(settings) }
+    func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer {
+        queries.append(query)
+        await gate?.wait()
+        if let error { throw error }
+        return answer(query)
+    }
+    func isCurrent(_ hit: FileHit) -> Bool { !replaced.contains(hit.path) }
+    func refresh(_ root: UUID) { refreshed.append(root) }
+    func rebuild(_ root: UUID) { rebuilt.append(root) }
+    func searchEnded() { ended += 1 }
+    func shutdown() async { shutdowns += 1 }
+}
+
+@MainActor final class FakeTextClipboard: Clipboard {
+    private(set) var written: [String] = []
+    func write(_ content: Content) async throws(ActionError) { if case .text(let text) = content { written.append(text) } }
+    func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
+}
+
+/// 真实的运行时加本组件；系统的部分全是替身，不看真的文件，也不问真的 Spotlight。
+@MainActor final class FilesBench {
+    static let home = URL.homeDirectory.path, work = home + "/Work", contracts = home + "/Work/合同"
+    let bench = Bench(plugin: "search", FilesComponent.self), spotlight = FakeSpotlight(), disk = FakeDisk(), index = FakeFileIndex(), text = FakeTextClipboard()
+    let workID = UUID(), contractsID = UUID()
+    var fakes: HostFakes { bench.fakes }
+
+    /// - Parameter hasIndex: 假的时候当作没有装独立索引。
+    init(hasIndex: Bool = true) {
+        bench.addHostServices()
+        bench.capabilities.register(.spotlight) { [spotlight] _ in spotlight }
+        bench.capabilities.register(.fileDisk) { [disk] _ in disk }
+        bench.capabilities.register(.clipboard) { [text] _ in text }
+        if hasIndex { bench.capabilities.register(.fileIndex) { [index] _ in index } }
+    }
+    /// 添加「工作目录」与它里面的「合同」。
+    func addRoots(_ display: RootStatus.Display = .current) throws {
+        settings.roots = [RootRecord(id: workID, title: "工作目录", path: Self.work, volume: "v", relative: "w"), RootRecord(id: contractsID, title: "合同", path: Self.contracts, volume: "v", relative: "w/c")]
+        index.roots = [RootStatus(id: workID, title: "工作目录", path: Self.work, display: display), RootStatus(id: contractsID, title: "合同", path: Self.contracts, display: .current)]
+    }
+    var preferences: any Preferences { fakes.vault.preferences("search.files", version: 1) }
+    var settings: FilesSettings {
+        get { .load(preferences) }
+        set { try! preferences.save(newValue); bench.instance(FilesComponent.self)?.reload() }
+    }
+    func component() async throws -> FilesComponent {
+        if let live = bench.instance(FilesComponent.self) { return live }
+        // 命令中心还不认「启动后恢复」与设置页这两个入口，先从面板入口把实例建起来，再直接叫它核对。
+        _ = try? await bench.run("search.files.addFolder", from: .search)
+        let live = bench.instance(FilesComponent.self)!
+        _ = try await live.perform(Invocation(action: "search.files.sync", source: .resume))
+        return live
+    }
+
+    /// 一次查询的全部批次。
+    @MainActor final class Answer {
+        var batches: [SearchBatch] = [], task: Task<Void, Never>?
+        var last: SearchBatch? { batches.last }
+        var items: [SearchResult] { last?.items ?? [] }
+        var titles: [String] { items.map(\.title) }
+        var isDone: Bool { last?.isFinal == true }
+        var notices: [String] { last?.notices.map(\.text) ?? [] }
+    }
+    func start(_ text: String, _ tokens: [SearchToken] = [], session: UUID = UUID()) async throws -> Answer {
+        let answer = Answer(), component = try await component()
+        answer.task = component.search("files", SearchRequest(session: session, text: text, tokens: tokens)) { answer.batches.append($0) }
+        return answer
+    }
+    /// 像面板那样先提标签再查，等到查完。
+    func search(_ text: String, session: UUID = UUID()) async throws -> Answer {
+        let lifted = FilesComponent.lift("files", text)
+        let answer = try await start(lifted?.rest ?? text, lifted?.tokens ?? [], session: session)
+        await answer.task?.value
+        return answer
+    }
+    func act(_ id: String, on item: SearchResult) async throws(ActionError) {
+        guard case .run(let run)? = item.actions.first(where: { $0.id == id })?.effect else { throw .notAccepted }
+        try await run()
+    }
+    func rewrite(_ action: SearchResult.Action?) -> (text: String, tokens: [SearchToken])? { if case .rewrite(let text, let tokens)? = action?.effect { (text, tokens) } else { nil } }
+    /// 点一个会改写输入行的动作，再照改写后的查一遍。
+    func follow(_ action: SearchResult.Action?) async throws -> Answer {
+        guard let next = rewrite(action) else { throw ActionError.notAccepted }
+        let answer = try await start(next.text, next.tokens)
+        await answer.task?.value
+        return answer
+    }
+}
+func file(_ path: String, day: Double = 0, size: Int64? = nil, kind: FileHit.Kind = .file) -> SpotlightFile {
+    SpotlightFile(path: path, kind: kind, modified: Date(timeIntervalSince1970: 1_790_000_000 + day * 86400), size: size)
+}

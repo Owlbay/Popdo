@@ -1,0 +1,94 @@
+import Contracts
+import Foundation
+
+/// 查到的一项文件或目录，不论从哪一路来。
+public struct FileHit: Sendable, Equatable {
+    public enum Kind: Sendable { case file, /* 含应用包这类 */ folder, link }
+    /// 绝对路径，不带结尾的斜杠。
+    public var path: String
+    public var kind: Kind
+    /// 0 至 3 同 `Names.level`，4 是只有正文命中。
+    public var level: Int
+    public var modified: Date?
+    /// 字节数，目录没有。
+    public var size: Int64?
+    /// 索引命中才有：在哪个已添加的目录里，以及当时的文件号。执行前凭它们复核。
+    public var root: UUID?, inode: UInt64?
+    public init(path: String, kind: Kind, level: Int, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil) {
+        self.path = path; self.kind = kind; self.level = level; self.modified = modified; self.size = size; self.root = root; self.inode = inode
+    }
+    public var name: String { (path as NSString).lastPathComponent }
+}
+
+/// 一个已添加目录此刻的样子。显示哪一种是算出来的，不保存。
+public struct RootStatus: Sendable, Identifiable, Equatable {
+    public enum Display: Sendable, Equatable {
+        /// 卷不在线、读不了、不在原处：它的命中全部隐藏。
+        case offline, denied, missing
+        /// 用户按的暂停，结果照常列出，可能过期。
+        case paused
+        case deferred(DeferralReason)
+        /// 首次扫描、重建、核对改动。
+        case scanning, rebuilding, checking
+        /// 有子目录读不了；磁盘满了写不进去；索引来自新版本。
+        case unreadable, full, newer
+        case current
+        public var hidesResults: Bool { [.offline, .denied, .missing].contains(self) }
+    }
+    public var id: UUID
+    public var title: String
+    /// 文件夹或磁盘。
+    public var symbol: String
+    /// 现在在哪里；不在线时没有。
+    public var path: String?
+    public var display: Display
+    public var count: Int
+    /// 上次的总数，只有重建时有。
+    public var total: Int?
+    public var bytes: Int64
+    public var checkedAt: Date?
+    /// 有没有在监听它的改动。
+    public var isWatched: Bool
+    public init(id: UUID, title: String, symbol: String = "folder", path: String? = nil, display: Display, count: Int = 0, total: Int? = nil,
+                bytes: Int64 = 0, checkedAt: Date? = nil, isWatched: Bool = false) {
+        self.id = id; self.title = title; self.symbol = symbol; self.path = path; self.display = display; self.count = count; self.total = total
+        self.bytes = bytes; self.checkedAt = checkedAt; self.isWatched = isWatched
+    }
+}
+
+public struct IndexAnswer: Sendable {
+    public var hits: [FileHit]
+    /// 有命中，但整个目录被隐藏了：离线、无权访问、不见了。
+    public var hidden: [UUID: RootStatus.Display]
+    /// 命中里有来自这些暂停目录的。
+    public var stale: Set<UUID>
+    /// 首次扫描或重建还没做完，这次的结果可能不全。
+    public var incomplete: Set<UUID>
+    public init(hits: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = []) {
+        self.hits = hits; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete
+    }
+}
+
+/// 指定目录的独立名称索引。文件来源只认这个协议；没有人登记时只剩系统搜索一路。
+@MainActor public protocol FileIndex: AnyObject {
+    /// 某个目录的状态或数量变了；扫描中至多每 0.5 秒一次。
+    var changes: ChangeSignal { get }
+    /// 立即返回。
+    var roots: [RootStatus] { get }
+    /// 照新的目录清单、暂停与「不查找」对账。排好就返回，不等做完。
+    func apply(_ settings: FilesSettings)
+    /// 在后台执行，响应取消。级别照 `FileMatcher`，好的在前。
+    func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer
+    /// 执行前复核：所在的目录仍可查，文件号没变（卷不支持持久编号时不看）。
+    func isCurrent(_ hit: FileHit) -> Bool
+    func refresh(_ root: UUID)
+    func rebuild(_ root: UUID)
+    /// 搜索面板收起：关掉只读连接。后台的核对照常。
+    func searchEnded()
+    /// 停监听、等当前批次、关库。可以重复调用。
+    func shutdown() async
+}
+extension Capability where Service == any FileIndex { public static var fileIndex: Self { Self("search.fileIndex") } }
+
+/// 设置区凭它从活着的文件组件上取到索引，不必认识那个组件。
+@MainActor public protocol FileIndexHolder: AnyObject { var fileIndex: (any FileIndex)? { get } }
