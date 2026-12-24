@@ -1,6 +1,6 @@
 # 框架扩展设计：插件共用的扩展点、裁决与并行约定
 
-供框架卡 F01 至 F13 的实现者，以及八个插件团队共同遵守。需求以 [spec.md](../spec.md) 为准，写法沿用[总设计](../design.md)。本文把八份插件设计（同目录的 search、clipboard、ocr、translate、speech、record、windows、host）向框架提的需求合并成一组最小的扩展点，裁决它们之间的矛盾，并定下并行开发时谁改哪个文件。另一份还是草稿的「全部快捷键」设计（`specs/shortcut-map/spec.md`，在 `shortcut-map` 工作树里）提的 F1 至 F10 也一并对齐，但它的目标不在本轮预建之列。
+供框架卡 F01 至 F14 的实现者，以及八个插件团队共同遵守。需求以 [spec.md](../spec.md) 为准，写法沿用[总设计](../design.md)。本文把八份插件设计（同目录的 search、clipboard、ocr、translate、speech、record、windows、host）向框架提的需求合并成一组最小的扩展点，裁决它们之间的矛盾，并定下并行开发时谁改哪个文件。另一份还是草稿的「全部快捷键」设计（`specs/shortcut-map/spec.md`，在 `shortcut-map` 工作树里）提的 F1 至 F10 也一并对齐，但它的目标不在本轮预建之列。
 
 约束只有一条：**契约只增不改**。新字段都排在构造器末位并带默认值，新协议要求都带默认实现，`contractVersion` 不升；截图三个组件不改一行也照常构建、照常工作。契约目标的全部增补已经在包的副本里编译通过，**原文在附录 A，F01 照抄**；正文里的代码块是摘要，与附录不一致时以附录为准。别的目标的新增签名在附录 B，只编过签名（函数体是占位）。
 
@@ -688,6 +688,7 @@ open class FloatingPanel: NSPanel {
 | [F11](../tasks/F11-search.md) | 搜索来源落地与面板扩展 | `App/Shell/Search/`、`Look/SearchParts.swift` | F01、F04、F09（面板打开时取前台窗口） |
 | [F12](../tasks/F12-selection-accessory.md) | 选区附属卡 | `Services/Selection/`、`Plugins/Capture/Shot/`、`Selection+Registration.swift` | F01、F03 |
 | [F13](../tasks/F13-gaps.md) | 框架补缺：各团队做到一半提出的契约字段与接线 | 见卡；`Contracts` 只加字段 | F04、F06、F10、F11 |
+| [F14](../tasks/F14-outdated-content.md) | 来源改过再关也算改过，识字与译文随之作废 | `Contracts/Content.swift`；第二步 `Plugins/OCR/`、`Plugins/Translate/` | F01；第二步 T23、T26 |
 
 ```mermaid
 flowchart LR
