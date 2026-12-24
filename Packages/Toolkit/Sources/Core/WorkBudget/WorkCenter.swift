@@ -39,7 +39,8 @@ public final class WorkCenter: Sendable {
         private var clock = 0
         mutating func tick() -> Int { clock += 1; return clock }
 
-        var needsPressure: Bool { !caches.isEmpty || jobs.values.contains { $0.kind == .background && !$0.isPaused } }
+        /// 磁盘上的缓存在写入前现查空间，不必听。
+        var needsPressure: Bool { caches.values.contains(where: \.storage.isMemory) || jobs.values.contains { $0.kind == .background && !$0.isPaused } }
         func status(of id: UUID) -> WorkState {
             guard let job = jobs[id] else { return .stopped }
             if job.isPaused { return .paused }
