@@ -197,6 +197,22 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         model.close()   // 收起：在查的停下，什么都不留
         #expect(await soon { bench.spotlight.ended == 3 } && model.rows.isEmpty)
     }
+    /// 每个来源只列前 50 行，晚到的更靠前时，选中的那行会排到 50 名以外。文件还在，回车照样打开它（APP-03）。
+    @Test func 选中的文件被晚到的挤出前50行_不算失效_回车打开的还是它() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let old = try bench.file("工作/旧报价单.txt"), editor = try #require(panel.field.currentEditor() as? NSTextView)
+        bench.app.launch(); #expect(await bench.scanned())
+        bench.spotlight.hold()
+        model.type("报价单"); #expect(await soon { model.selected?.id.item == old && bench.spotlight.asked == 1 })
+        bench.spotlight.release(0, (0..<60).map { "\(bench.root)/工作/报价单\($0).txt" })
+        #expect(await soon { !model.isLoading } && model.rows.count > 50)
+        #expect(model.selected?.id.item == old && model.selected?.unavailable == nil && model.status == nil, "\(model.selected?.unavailable ?? "")")
+        for step in [#selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:))] { #expect(panel.control(panel.field, textView: editor, doCommandBy: step)) }
+        #expect(model.selected?.id.item == old)   // 移开再回来，还是它
+        _ = try #require(model.pending)   // 没有时真按回车会响提示音
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(await soon { bench.finder.opened == [old] })
+    }
     @Test func 目录提成标签_只剩那个目录里的文件_应用不掺进来_去掉又回来() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
         let inside = try bench.file("工作/合同/报价.txt"), outside = try bench.file("工作/发票/报价.txt"), app = try bench.bundle("报价助手")
@@ -418,7 +434,8 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         press(51, "\u{7F}", in: panel); press(51, "\u{7F}", in: panel); press(38, "j", in: panel); #expect(await soon { panel.model.selected?.item.id == app })
         press(125, "\u{F701}", in: panel); press(126, "\u{F700}", in: panel)
         press(36, "\r", in: panel)
-        #expect(await soon { bench.launches.opened == [app] && !panel.isVisible } && !isInFront)
+        #expect(await soon { bench.launches.opened == [app] && !panel.isVisible })
+        #expect(!isInFront)
     }
     @Test func Esc一层一层退_动作层先收() async throws {
         let bench = try SearchApp(), panel = bench.panel(); try bench.bundle("报价助手")

@@ -138,6 +138,42 @@ private final class Finder: Component, SearchProviding {
         #expect(model.rows.map(\.id.item) == ["精确", "包含"] && model.selection?.item == "精确" && changes == 1)
     }
 
+    @Test func 选中的只是没列出来_照样能执行_真没了才禁用() {
+        model.open(); model.type("合同"); local.update.last!(.finished([]))
+        Finder.update[0](.partial([item("1", level: 3), item("2", level: 3)])); model.move(1)
+        Finder.update[0](SearchBatch(items: [item("a"), item("b")], unlisted: ["1", "2"], isFinal: false))
+        #expect(names() == ["a", "2", "b"] && model.selection?.item == "2" && model.selected?.unavailable == nil && model.pending?.id == "open")
+        Finder.update[0](SearchBatch(items: [], isFinal: true, failure: .stale))   // 查到一半失败：到手的都留着
+        #expect(names() == ["a", "2", "b"] && model.pending?.id == "open")
+        model.retry("files"); Finder.update[1](SearchBatch(items: [item("a"), item("b")], unlisted: ["1"], isFinal: true))
+        #expect(model.selected?.unavailable == "已失效，请重新选择" && model.pending == nil)
+        model.move(1); #expect(names() == ["a", "b"] && model.selection?.item == "b")
+    }
+    @Test func 被挤出的那行移开后还在原位_按回去执行的还是它_真没了才撤掉() async {
+        var ran: [String] = []
+        func row(_ id: String, level: Int = 0) -> SearchResult { item(id, level: level) { ran.append(id) } }
+        func batch(_ ids: [String], unlisted: Set<String>, isFinal: Bool = false) -> SearchBatch { SearchBatch(items: ids.map { row($0) }, unlisted: unlisted, isFinal: isFinal) }
+        model.open(); model.type("报价单"); local.update.last!(.finished([]))
+        Finder.update[0](.partial([row("旧", level: 3)]))
+        Finder.update[0](batch(["甲", "乙", "丙"], unlisted: ["旧"]))
+        #expect(names() == ["旧", "甲", "乙", "丙"] && model.selection?.item == "旧")
+        model.move(1); #expect(names() == ["旧", "甲", "乙", "丙"] && model.selection?.item == "甲")
+        model.move(-1); #expect(model.selection?.item == "旧" && model.selected?.unavailable == nil)
+        try? await model.pending?.perform(); #expect(ran == ["旧"])
+
+        // 接着连「甲」也被挤出去：两行都在原位，来回都到得了。
+        model.move(1); Finder.update[0](batch(["丁", "戊"], unlisted: ["旧", "甲", "乙", "丙"], isFinal: true))
+        #expect(names() == ["旧", "甲", "丁", "戊"] && model.selection?.item == "甲")
+        model.move(1); #expect(names() == ["旧", "甲", "丁", "戊"] && model.selection?.item == "丁")
+        // 原词重查：还没查完时等着确认，查完仍有效的能用，真没了的撤掉。
+        model.rewrite("报价单", []); Finder.update[1](batch(["丁"], unlisted: []))
+        #expect(names() == ["旧", "甲", "丁"] && model.rows.map(\.unavailable) == ["正在重新确认", "正在重新确认", nil])
+        Finder.update[1](batch(["丁"], unlisted: ["甲"], isFinal: true))
+        #expect(names() == ["甲", "丁"] && model.rows.allSatisfy { $0.unavailable == nil } && model.selection?.item == "丁")
+        model.type("报价"); Finder.update[2](batch(["丁"], unlisted: ["甲"], isFinal: true))   // 换了词就不留
+        #expect(names() == ["丁"])
+    }
+
     // MARK: 条件标签与右侧开关
 
     @Test func 写完整的条件提成标签_组词时不提_不为此创建实例() {
@@ -272,6 +308,58 @@ private final class Finder: Component, SearchProviding {
         #expect(await eventually { ran == ["显示", "复制", "看"] })
         row.unavailable = "应用已移走"; source.update[0](.finished([row]))
         #expect(panel.model.action(for: KeyCombo(36, .command)) == nil)
+    }
+    /// 打完字立刻按 ↓ ↑ 回车：两个来源各分两批到，旧词的结果也混进来，1680 种先后逐个试。
+    /// 只要已有一行高亮，结果再怎么到都不换掉它，回车执行的就是它；一条都还没有时回车不执行任何东西。
+    @Test func 打完字立刻按上下键和回车_结果以任何次序到_执行的都是高亮的那一条() async throws {
+        enum Step: CaseIterable { case first, second, other, others, late, down, up, enter }
+        var orders: [[Step]] = []
+        func arrange(_ left: [[Step]], _ done: [Step]) {
+            if left.allSatisfy(\.isEmpty) { orders.append(done); return }
+            for index in left.indices { if let step = left[index].first { var rest = left; rest[index].removeFirst(); arrange(rest, done + [step]) } }
+        }
+        arrange([[.first, .second], [.other, .others], [.late], [.down, .up, .enter]], [])
+        #expect(orders.count == 1680)
+
+        let a = ManualSource("a"), b = ManualSource("b"), panel = SearchPanel(center: CommandRouter.stub(), sources: [a, b], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field)
+        let editor = try #require(panel.field.currentEditor() as? NSTextView), model = panel.model
+        model.onChange = {}   // 不看高度，省得每一步都重排一遍
+        var ran: [String] = [], wanted: [String] = [], unanswered = 0, returned: [String: Int] = [:]
+        for (round, order) in orders.enumerated() {
+            func row(_ id: String, _ level: Int) -> SearchResult { item(id, level: level) { ran.append("\(round) \(id)") } }
+            func press(_ selector: Selector) { #expect(panel.control(panel.field, textView: editor, doCommandBy: selector)) }
+            model.open(); model.type("旧"); let late = a.update.last!
+            model.type("新"); let first = a.update.last!, other = b.update.last!
+            var origin: SearchModel.RowID?   // ↓ 离开的那一行；中间没有新结果时，↑ 要回到它
+            for step in order {
+                let rows = model.rows.map(\.id), chosen = model.selection, index = rows.firstIndex { $0 == chosen }
+                var next = chosen
+                switch step {
+                case .first: first(.partial([row("a3", 3)]))
+                case .second: first(.finished([row("a0", 0), row("a3", 3)]))
+                case .other: other(.partial([row("b1", 1), row("b2", 2)]))
+                case .others: other(SearchBatch(items: [row("b0", 0), row("b2", 2)], unlisted: ["b1"], isFinal: true))   // b1 被挤出去了
+                case .late: late(.finished([row("旧", 0)]))
+                case .down: press(#selector(NSResponder.moveDown(_:))); next = index.map { rows[min($0 + 1, rows.count - 1)] }
+                case .up: press(#selector(NSResponder.moveUp(_:))); next = index.map { rows[max($0 - 1, 0)] }
+                case .enter:
+                    if model.pending != nil { press(#selector(NSResponder.insertNewline(_:))) }   // 没有可执行的时真按会响提示音，打扰用户
+                    if let chosen { wanted.append("\(round) \(chosen.item)") } else { unanswered += 1; #expect(rows.isEmpty && model.pending == nil) }
+                }
+                switch step {
+                case .down: origin = model.selection == chosen ? nil : chosen
+                case .up: if let origin { #expect(model.selection == origin, "\(order)"); returned[origin.item, default: 0] += 1 }
+                case .late, .enter: break
+                default: origin = nil
+                }
+                if chosen == nil { #expect(model.selection == model.rows.first?.id) } else { #expect(model.selection == next && model.selected?.unavailable == nil, "\(order) 到 \(step)") }
+            }
+            #expect(!model.rows.contains { $0.id.item == "旧" })
+        }
+        #expect(await eventually { ran.count == wanted.count } && ran == wanted && unanswered == 48)
+        #expect(returned["b1", default: 0] > 0, "\(returned)")   // 从被挤出去的那行离开再回来的，确实走到过
+        model.close()
     }
     @Test func 空格与CmdY看文件_Esc先收预览() {
         let look = SearchResult.Action(id: "preview", title: "预览", symbol: "eye", key: KeyCombo(49)) { Issue.record("面板自己看") }

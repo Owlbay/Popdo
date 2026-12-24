@@ -163,6 +163,7 @@ public struct SearchControl: Identifiable, Sendable {      // 输入行右侧的
 }
 public struct SearchBatch: Sendable {                      // 每一批都是这个来源目前的全部结果，不是增量
     public var items: [SearchResult]
+    public var unlisted: Set<String>                       // 仍有效、只是排在后面没列出来的编号；面板据此不把选中的行当成失效，移开后也留在原位，按回去还是它
     public var isFinal: Bool
     public var notices: [SearchNotice]
     public var controls: [SearchControl]
@@ -379,7 +380,7 @@ flowchart LR
 `FilesComponent.search` 对每个请求做三件事，互不等待：问独立索引（有 `.fileIndex` 时）、问 Spotlight 名称、开了正文再问 Spotlight 正文。每到一批就按**路径**合并后整份交给面板。
 
 - 合并键是规范化后的绝对路径；同一路径取较好的级别。只有正文命中的记第 4 级，行尾加「正文」标签（画板 BaseSearchBody）。不同目录的同名文件各占一行（FIL-04）。
-- 结果行一律双行：名称；副标题是「根目录显示名 / 相对的上级目录」，不在任何根下面的从个人目录写起。行尾是修改日期（「12月20日」，跨年带年份）。每来源最多给 50 行。
+- 结果行一律双行：名称；副标题是「根目录显示名 / 相对的上级目录」，不在任何根下面的从个人目录写起。行尾是修改日期（「12月20日」，跨年带年份）。每来源最多给 50 行，排在后面的编号写进 `unlisted`。
 - 预览栏：后缀对应的类型是图片、PDF、影音、演示文稿、表格、文字处理文档时声明 `preview`，纯文本、代码、文件夹、未知类型不声明。理由：对上两张画板（选中 md 没有预览栏、选中 pdf 有），而且只看后缀，不为此读文件。预览栏里是缩略图加「修改」「大小」两行，由面板画。
 - 动作：打开 ⏎｜预览 空格（更多动作里）与 ⌘Y（列表里）｜在访达中显示 ⌘⏎｜复制路径 ⌥⌘C。目录行多一项「只在这里搜索」。
 - 执行前复核：文件还在；来自索引的命中另核对文件号（卷支持持久编号时）与所在根仍可查。不对就抛 `.failed(.file, "文件不在原处了")`。

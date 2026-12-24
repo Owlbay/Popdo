@@ -49,6 +49,8 @@ struct TargetApp { let name: String, icon: NSImage? }
     private(set) var sources: [SearchSourceDescriptor] = []
     /// 各来源最近一批的全部内容。
     private var batches: [String: SearchBatch] = [:]
+    /// 选中时从结果里不见、因而留在原位的行。只要没确定失效，移开后也留着，↑ ↓ 才回得去；换词时清空。
+    @ObservationIgnored private var kept: Set<RowID> = []
     private var isPreviewing = false
     private var app: TargetApp?
 
@@ -163,14 +165,14 @@ struct TargetApp { let name: String, icon: NSImage? }
     }
     func close() {
         asks.keys.forEach(forget)
-        query = ""; tokens = []; rows = []; batches = [:]; phases = [:]; selection = nil; action = nil; isPreviewing = false
+        query = ""; tokens = []; rows = []; batches = [:]; kept = []; phases = [:]; selection = nil; action = nil; isPreviewing = false
         app = nil; target = nil
         images.clear()
         if let session { center.searchEnded(session) }
         session = nil
     }
     private func search(_ text: String, _ tokens: [SearchToken]) {
-        query = text; self.tokens = tokens; batches = [:]; rows = []; selection = nil; action = nil; isPreviewing = false
+        query = text; self.tokens = tokens; batches = [:]; kept = []; rows = []; selection = nil; action = nil; isPreviewing = false
         ask(sources)
     }
     private func listed() -> [SearchSourceDescriptor] {
@@ -215,7 +217,7 @@ struct TargetApp { let name: String, icon: NSImage? }
     private func accept(_ batch: SearchBatch, from source: String) {
         var batch = batch
         // 失败的那一批可能什么也没带（实例没建起来），已经到手的结果留着。
-        if batch.failure != nil, batch.items.isEmpty { batch.items = batches[source]?.items ?? [] }
+        if batch.failure != nil, batch.items.isEmpty, let old = batches[source] { batch.items = old.items; batch.unlisted = old.unlisted }
         batches[source] = batch
         phases[source] = batch.failure.map(Phase.failed) ?? (batch.isFinal ? .finished : .loading)
         if !isAsking { rebuild() }
@@ -240,12 +242,20 @@ struct TargetApp { let name: String, icon: NSImage? }
         if let index = actionIndex { action?.index = index }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
         guard let selection else { self.selection = rows.first?.id; return }
-        guard !rows.contains(where: { $0.id == selection }),
-              let index = previous.firstIndex(where: { $0.id == selection }) else { return }
-        // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
-        var lost = previous[index]
-        lost.unavailable = phases[selection.source] == .loading ? "正在重新确认" : "已失效，请重新选择"
-        rows.insert(lost, at: min(index, rows.count))
+        var dropped = 0
+        for (index, var lost) in previous.enumerated() where !seen.contains(lost.id) {
+            let id = lost.id, isLoading = phases[id.source] == .loading
+            // 只是被晚到的挤到后面、没列出来的不算不见，回车照样执行它（APP-03）。
+            let isUnlisted = batches[id.source]?.unlisted.contains(id.item) == true
+            if id == selection { kept.insert(id) }
+            guard id == selection || kept.contains(id) && (isUnlisted || isLoading) else {
+                if kept.remove(id) != nil { dropped += 1 }   // 撤掉的不再占位置，后面的跟着上移
+                continue
+            }
+            // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
+            lost.unavailable = isUnlisted ? lost.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
+            rows.insert(lost, at: min(index - dropped, rows.count))
+        }
     }
 
     // MARK: 键盘
@@ -266,7 +276,7 @@ struct TargetApp { let name: String, icon: NSImage? }
         guard rows.contains(where: { $0.id == id }) else { return }
         guard id != selection else { closeActions(); return }   // 点已选中的那行也收起动作层
         selection = id; action = nil
-        rebuild()   // 离开失效的那一行后，它就不必再留着
+        rebuild()   // 离开已失效的那一行后，它就不必再留着
     }
     func selectAction(_ id: String) {
         action = (id, selected?.item.actions.firstIndex { $0.id == id } ?? 0)

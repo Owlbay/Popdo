@@ -89,7 +89,7 @@ import SearchCommon
         var items = found.sorted().map { hit in FileRows.row(hit, in: places, isGone: gone.contains(hit.path), actions: actions.row(hit)) }
         if case .choosing = mode { items = chosenRoots(actions) + items.filter { item in !places.isRoot(item.id) } }
         let isEmpty = isDone && items.isEmpty
-        update(SearchBatch(items: items, isFinal: isDone, notices: notices(actions, isEmpty: isEmpty), controls: controls(actions, isEmpty: isEmpty),
+        update(SearchBatch(items: items, unlisted: found.paths.subtracting(gone).subtracting(items.map(\.id)), isFinal: isDone, notices: notices(actions, isEmpty: isEmpty), controls: controls(actions, isEmpty: isEmpty),
                            status: status, emptyActions: isEmpty ? emptyActions(actions) : [], failure: isDone ? failure : nil))
     }
     @MainActor struct Actions {

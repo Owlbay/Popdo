@@ -88,6 +88,18 @@ import ToolkitTestSupport
         #expect(answer.isDone && answer.items.count == 50 && answer.titles.first == "报价单.pdf" && bench.spotlight.get(\.ended) == 1)
     }
 
+    /// 面板靠这份清单分清「挤到后面」和「没了」。
+    @Test func 列出过的被挤出前50行_仍报有效_执行时发现没了就不报() async throws {
+        let old = "\(home)/旧报价单.pdf"
+        bench.spotlight.set { $0.holdsNames = true; $0.names = [[file(old)]] }
+        let answer = try await bench.start("报价单")
+        #expect(await eventually { answer.items.map(\.id) == [old] && bench.spotlight.get { !$0.held.isEmpty } } && answer.last?.unlisted.isEmpty == true)
+        let row = answer.items[0]
+        bench.spotlight.release((0..<60).map { file("\(home)/报价单\($0).pdf") }); await answer.task?.value
+        #expect(answer.isDone && answer.items.count == 50 && answer.last?.unlisted.count == 11 && answer.last?.unlisted.contains(old) == true)
+        await #expect(throws: ActionError.failed(.file, "文件不在原处了")) { try await bench.act("open", on: row) }
+        #expect(answer.last?.unlisted.count == 10 && answer.last?.unlisted.contains(old) == false)
+    }
     @Test func 前两千条全被过滤_后面的仍找得到() async throws {
         bench.spotlight.set { state in
             state.names = (0..<5).map { batch in (0..<500).map { file("\(Self.home)/p\(batch)/node_modules/m\($0)/index.js") } } + [[file("\(Self.home)/甲/index.js")]]

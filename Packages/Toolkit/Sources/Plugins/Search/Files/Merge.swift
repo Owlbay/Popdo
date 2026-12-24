@@ -112,6 +112,7 @@ struct FileMerge: Sendable {
     static let kept = 200, shown = 50
     private var hits: [String: FileHit] = [:]
     init(_ found: [FileHit] = []) { add(found) }
+    var paths: Set<String> { Set(hits.keys) }
 
     mutating func add(_ found: [FileHit]) {
         for new in found {

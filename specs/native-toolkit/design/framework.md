@@ -1258,6 +1258,8 @@ public struct SearchControl: Identifiable, Sendable {
 /// 一个来源对一次请求的答复。每一批都是这个来源**目前的全部**结果，不是增量。
 public struct SearchBatch: Sendable {
     public var items: [SearchResult]
+    /// 仍然有效、只是排在后面没列进 `items` 的编号。列出过的行被晚到的挤出去时要写在这里，否则面板当它没了，不让执行。
+    public var unlisted: Set<String>
     /// 这个来源对这次请求答完了。
     public var isFinal: Bool
     public var notices: [SearchNotice]
@@ -1268,9 +1270,9 @@ public struct SearchBatch: Sendable {
     public var emptyActions: [SearchResult.Action]
     /// 非 nil：这个来源这次查失败了，这一批就是终态。`items` 里是失败前已到手的结果，面板留着它们并给「重试」。
     public var failure: ActionError?
-    public init(items: [SearchResult], isFinal: Bool, notices: [SearchNotice] = [], controls: [SearchControl] = [],
+    public init(items: [SearchResult], unlisted: Set<String> = [], isFinal: Bool, notices: [SearchNotice] = [], controls: [SearchControl] = [],
                 status: String? = nil, emptyActions: [SearchResult.Action] = [], failure: ActionError? = nil) {
-        self.items = items; self.isFinal = isFinal; self.notices = notices; self.controls = controls
+        self.items = items; self.unlisted = unlisted; self.isFinal = isFinal; self.notices = notices; self.controls = controls
         self.status = status; self.emptyActions = emptyActions; self.failure = failure
     }
 }
