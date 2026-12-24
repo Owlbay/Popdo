@@ -10,6 +10,7 @@ import Testing
         #expect([Wording.noPicture, Wording.pickFile] == ["剪贴板里没有图片", "选文件…"])
         #expect([Wording.recognize, Wording.retry, Wording.send, Wording.stop, Wording.narrow, Wording.useSystem] == ["识别", "重试", "发送…", "停止", "缩小范围", "用系统识别"])
         #expect([Wording.copy, Wording.copied, Wording.translate, Wording.copyStyle] == ["复制", "已复制", "翻译", "复制时"])
+        #expect([Wording.again, Wording.copyText, Wording.review, Wording.reviewInWindow] == ["重新选", "复制文字", "校对", "在窗口中校对"])
         #expect(OcrPreferences.CopyStyle.allCases.map(Wording.style) == ["保留换行", "合并段落"])
     }
     @Test func 带数字的() {

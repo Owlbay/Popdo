@@ -29,6 +29,21 @@ import ToolkitTestSupport
         #expect(await desk.recognize(engine, image).error == .service("视觉模型出错（500）"))
         #expect(desk.sent.count == 2 && desk.asked.count == 2)   // 失败了也不自己再发
     }
+    /// 选区靠它知道确认框已经关了。
+    @Test func 确认之后才报开始发送_取消则一次不报() async throws {
+        for isApproved in [true, false] {
+            let desk = Desk(), engine = try await desk.engine(), image = try desk.image()
+            desk.transport.script = Desk.chat("x")
+            if !isApproved { desk.reviewer.choice = .cancel }
+            let steps = AsyncStream<[Int]>.makeStream()
+            _ = try? await engine.recognize(image, region: nil, following: ContentSource().current) { steps.continuation.yield([$0, $1]) }
+            steps.continuation.finish()
+            var seen: [[Int]] = []
+            for await step in steps.stream { seen.append(step) }
+            #expect(seen == (isApproved ? [[0, 1]] : []))
+            image.release()
+        }
+    }
     @Test func 发出的PNG与确认框里的是同一份字节() async throws {
         for (kind, address) in [(ProviderKind.model, "https://vision.example.invalid/v1"), (.paddleOCR, "https://ocr.example.invalid/ocr")] {
             let desk = Desk(), engine = try await desk.engine(kind, address: address), image = try desk.image()

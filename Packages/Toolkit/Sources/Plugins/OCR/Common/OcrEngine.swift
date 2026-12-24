@@ -33,7 +33,7 @@ public protocol OcrEngine: Sendable {
     /// - Parameters:
     ///   - region: 图内像素矩形，左上原点；nil 即整张。
     ///   - version: 图、范围、引擎合成的版本。外接请求据此拒绝过期的确认。
-    ///   - progress: （已完成块数，总块数），可能来自任意线程。
+    ///   - progress: （已完成块数，总块数），可能来自任意线程。要确认的引擎在用户确认之后、发送之前报一次 (0, 1)，选区据此从让开的地方回来。
     func recognize(_ image: ImageRef, region: CGRect?, following version: ContentVersion,
                    progress: @escaping @Sendable (_ done: Int, _ total: Int) -> Void) async throws(OcrFailure) -> Recognition
 }

@@ -10,17 +10,6 @@ import ToolkitTestSupport
 @MainActor @Suite(.serialized) struct 流程 {
     // MARK: 截图识字
 
-    @Test func 框选松手_收起选区_开校对窗口() async throws {
-        let desk = Desk(), selection = try #require(desk.selection)
-        let task = try desk.bench.router.start(Invocation(action: OcrID.region, source: .menu))
-        #expect(await eventually { selection.isOpen })
-        #expect(selection.options == .init(mode: .region, confirmsOnRelease: true))
-        selection.select(); selection.confirm()
-        _ = try await task.value.get()
-        #expect(!selection.isOpen && desk.windows.count == 1 && desk.model.origin == .screenshot && desk.windows[0].shows == 1)
-        #expect(await eventually { desk.model.phase == .ready } && desk.engine.calls == [.init(width: 120, height: 80, region: nil)])
-        #expect(desk.clipboard.texts.isEmpty)
-    }
     @Test func 按Esc_断屏都不留东西() async throws {
         for leave in [{ (selection: FakeSelection) in selection.pressEscape() }, { $0.loseDisplay() }] {
             let desk = Desk(), selection = try #require(desk.selection)

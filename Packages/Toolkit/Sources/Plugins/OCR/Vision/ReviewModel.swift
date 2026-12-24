@@ -243,16 +243,19 @@ import OCRCommon
 
     // MARK: 交出去
 
-    func copy() {
-        guard checkSource(), canSend, let clipboard = services.clipboard else { return }
+    /// - Parameter done: 写成了没有。中途收场就不再说。
+    func copy(_ done: @escaping (Bool) -> Void = { _ in }) {
+        guard checkSource(), canSend, let clipboard = services.clipboard else { return done(false) }
         let text = TextJoiner.text(outgoing.map { OcrLine(id: $0.id, $0.text, confidence: $0.confidence, frame: $0.frame) }, style), previous = copying
         problem = nil
         copying = track { [weak self] in
             await previous?.value
             if Task.isCancelled { return }
-            do throws(ActionError) { try await clipboard.write(.text(text)) } catch { self?.problem = Wording.text(for: error); return }
+            do throws(ActionError) { try await clipboard.write(.text(text)) } catch { self?.problem = Wording.text(for: error); return done(false) }
             guard let self, !isClosed else { return }
             isCopied = true
+            done(true)
+            if isClosed { return }
             track { [weak self] in
                 try? await Task.sleep(for: .seconds(1.5))
                 self?.isCopied = false

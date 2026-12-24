@@ -36,8 +36,10 @@ final class ReviewWindow: NSWindow {
     private let onClose: () -> Void, cascade: Int
     private let ring = FocusRing()
     private var focusChanges: NSKeyValueObservation?
-    /// 上一次念过的话。
+    /// 上一次念出来的话。
     private var spoken: String?
+    /// 窗口看得见吗。
+    lazy var isSeen: () -> Bool = { [window] in window.isVisible }
     /// 让旁白读出来。
     var announce: (String) -> Void = {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: $0, .priority: NSAccessibilityPriorityLevel.high.rawValue])
@@ -97,12 +99,12 @@ final class ReviewWindow: NSWindow {
         if let focused = model.focused, let row = model.rows.first(where: { $0.id == focused }) { body.original.reveal(row) }
         speak()
     }
-    /// 状态换了念一次。进度只有数字在变，不念。
-    private func speak() {
-        let text: String? = if model.isCopied { Wording.copied } else if let strip = model.strip { if case .progress = strip.lead { Wording.recognizing } else { strip.text } }
-            else if model.phase == .ready, model.rows.isEmpty { Wording.empty } else { nil }
-        defer { spoken = text }
-        if let text, text != spoken, window.isVisible { announce(text) }
+    /// 状态换了念一次。进度只有数字在变，不念。窗口显示出来之前不算念过，`show()` 会补上。
+    func speak() {
+        guard let text = model.spoken else { spoken = nil; return }
+        guard text != spoken, isSeen() else { return }
+        spoken = text
+        announce(text)
     }
 
     func show() {

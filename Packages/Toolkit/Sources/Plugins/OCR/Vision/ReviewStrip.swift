@@ -6,7 +6,7 @@ import OCRCommon
 struct ReviewStrip: Equatable {
     enum Lead: Equatable { case none, busy, progress(Double), warning, failure }
     enum Act: Equatable {
-        case cancel, stop, retry, send, narrow, useSystem, dismiss
+        case cancel, stop, retry, send, narrow, useSystem, dismiss, again, recognize
         var title: String {
             switch self {
             case .cancel: Wording.cancel
@@ -16,6 +16,8 @@ struct ReviewStrip: Equatable {
             case .narrow: Wording.narrow
             case .useSystem: Wording.useSystem
             case .dismiss: Wording.dismiss
+            case .again: Wording.again
+            case .recognize: Wording.recognize
             }
         }
         /// 只画一个叉的，名字在旁白与悬停提示里。
@@ -47,10 +49,17 @@ extension ReviewModel {
             }
         }
     }
+    /// 给旁白念的：现在怎样。进度只有数字在变，不带数字。
+    var spoken: String? {
+        if isCopied { return Wording.copied }
+        if let strip { if case .progress = strip.lead { return Wording.recognizing } else { return strip.text } }
+        return phase == .ready && rows.isEmpty ? Wording.empty : nil
+    }
     func act(_ act: ReviewStrip.Act) {
         switch act {
         case .cancel, .stop: stop()
-        case .retry, .send: recognize()
+        case .retry, .send, .recognize: recognize()
+        case .again: break   // 只在选区里有，由 `InlineFlow` 做
         case .narrow: isCropping = true   // 已有范围时也是再拖一块，不回到整张
         case .useSystem: choose(.system)
         case .dismiss: if phase == .ready { hideNote() } else { giveUp() }
@@ -58,25 +67,34 @@ extension ReviewModel {
     }
 }
 
-/// 画出来的那一条：高 48、圆角 10，贴在窗口里，没有阴影。
+/// 画出来的那一条，高 48、圆角 10，没有阴影。
 final class ReviewStripView: NSView {
     static let height: CGFloat = 48
+    enum Place {
+        case window
+        /// 选区里单独的一条：高 44，底板由外面给。
+        case bar
+        /// 结果卡里的提醒。主按钮是卡下面的「复制文字」，这里不再给强调色。
+        case note
+    }
+    private let place: Place
     private let run: (ReviewStrip.Act) -> Void
     private(set) var strip: ReviewStrip?
     private let row = NSStackView(), label = NSTextField(labelWithString: "")
     private var bar: NSProgressIndicator?
 
-    init(run: @escaping (ReviewStrip.Act) -> Void) {
-        self.run = run
-        super.init(frame: CGRect(x: 0, y: 0, width: ReviewBody.listWidth, height: Self.height))   // 宽从零开始时，里面的约束放不下
+    init(_ place: Place = .window, run: @escaping (ReviewStrip.Act) -> Void) {
+        self.place = place; self.run = run
+        let isBar = place == .bar
+        super.init(frame: CGRect(x: 0, y: 0, width: ReviewBody.listWidth, height: isBar ? FloatingBar.height : Self.height))   // 宽从零开始时，里面的约束放不下
         wantsLayer = true
         layer?.cornerRadius = 10
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         row.alignment = .centerY
-        row.spacing = 9
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 10)
+        row.spacing = isBar ? 2 : 9
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: isBar ? FloatingBar.inset : 10)
         row.frame = bounds
         row.autoresizingMask = [.width, .height]
         addSubview(row)
@@ -84,7 +102,7 @@ final class ReviewStripView: NSView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.reviewCard.cgColor }
+    override func updateLayer() { layer?.backgroundColor = place == .bar ? nil : NSColor.reviewCard.cgColor }
 
     func show(_ new: ReviewStrip) {
         guard new != strip else { return }
@@ -96,30 +114,32 @@ final class ReviewStripView: NSView {
         if case .progress(let value) = new.lead, let bar, new.acts == old?.acts { bar.doubleValue = value; return }
         bar = nil
         row.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if place == .bar, case .progress = new.lead { row.addArrangedSubview(icon("arrow.down.doc", .labelColor)) }   // 画板 LangStatesOcr 的长图标记
         if let mark = mark(new.lead) { row.addArrangedSubview(mark) }
-        row.addArrangedSubview(label)
+        if !new.text.isEmpty { row.addArrangedSubview(label) }
+        if place == .bar { for view in row.arrangedSubviews.dropLast() { row.setCustomSpacing(9, after: view) } }   // 文字框自带 2 点空
         let room = NSView()
         room.setContentHuggingPriority(.init(1), for: .horizontal)
         if bar == nil { row.addArrangedSubview(room) }
         for act in new.acts {
             let isLast = act == new.acts.last(where: { !$0.isCross })
             row.addArrangedSubview(act.isCross ? FloatingBarButton(act.title, symbol: "xmark") { [run] in run(act) }
-                : LabelButton(act.title, symbol: act == .stop ? "stop.fill" : nil, isPrimary: isLast && act != .stop, height: 28) { [run] in run(act) })
+                : LabelButton(act.title, symbol: act == .stop ? "stop.fill" : nil, isPrimary: isLast && act != .stop && place != .note, height: 28) { [run] in run(act) })
         }
     }
+    private func icon(_ symbol: String, _ color: NSColor) -> NSView {
+        let view = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!)
+        view.contentTintColor = color
+        view.setAccessibilityElement(false)
+        return view
+    }
     private func mark(_ lead: ReviewStrip.Lead) -> NSView? {
-        func icon(_ color: NSColor) -> NSView {
-            let view = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))!)
-            view.contentTintColor = color
-            view.setAccessibilityElement(false)
-            return view
-        }
         let indicator = NSProgressIndicator()
         indicator.controlSize = .small
         switch lead {
         case .none: return nil
-        case .warning: return icon(.warning)
-        case .failure: return icon(.failure)
+        case .warning: return icon("exclamationmark.triangle", .warning)
+        case .failure: return icon("exclamationmark.triangle", .failure)
         case .busy:
             indicator.style = .spinning
             indicator.startAnimation(nil)

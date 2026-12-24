@@ -9,6 +9,7 @@ enum Wording {
     static let columns = "多栏，顺序可能不对", seam = "有几行可能断开了", cut = "没有认完，后面还有文字", doubtful = "可能认错"
     static let noPicture = "剪贴板里没有图片", pickFile = "选文件…"
     static let recognize = "识别", retry = "重试", send = "发送…", stop = "停止", narrow = "缩小范围", whole = "识别整张", useSystem = "用系统识别", dismiss = "关闭", cancel = "取消"
+    static let again = "重新选", copyText = "复制文字", review = "校对", reviewInWindow = "在窗口中校对"
     static let copy = "复制", copied = "已复制", translate = "翻译"
     static let engine = "识别服务", system = "系统", services = "服务", unusable = "用不了", engineOnce = "仅这次", serviceSettings = "服务设置…"
     static let selectAll = "全选", copyStyle = "复制时", original = "原图", list = "识别出的文字"

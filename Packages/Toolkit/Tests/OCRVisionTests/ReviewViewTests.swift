@@ -225,7 +225,8 @@ import ToolkitTestSupport
             text.insertText("XX", replacementRange: NSRange(location: 8, length: 5))
             #expect(undo.canUndo)
             if isNarrowing { model.crop(to: CGRect(x: 10, y: 10, width: 50, height: 40)); model.act(.send) } else { model.choose(.system) }
-            #expect(await eventually { model.phase == .ready && !undo.canUndo })
+            // 界面比模型晚一拍，等文字也跟上。
+            #expect(await eventually { model.phase == .ready && !undo.canUndo && text.string == (isNarrowing ? model.plainText : "") })
             let words = model.plainText
             undo.undo()
             #expect(model.plainText == words && text.string == (isNarrowing ? words : ""))
@@ -238,6 +239,16 @@ import ToolkitTestSupport
         #expect(engine.indexOfSelectedItem == -1 && engine.titleOfSelectedItem == nil && engine.itemTitles.first == "系统")
         controller.model.choose(.system)
         #expect(await eventually { engine.titleOfSelectedItem == "系统" })
+    }
+    @Test func 旁白_窗口显示出来才算念过_同一个状态只念一次() async throws {
+        let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud], preferred: cloud.info.id)), controller = ReviewController(try await desk.open(), cascade: 0) {}
+        var said: [String] = [], isShown = false
+        controller.isSeen = { isShown }; controller.announce = { said.append($0) }
+        controller.speak()
+        #expect(controller.model.phase == .unsent && said.isEmpty)
+        isShown = true
+        controller.speak(); controller.speak()
+        #expect(said == ["还没发送"])
     }
     @Test func 没有图时只有文字这一栏() async throws {
         let desk = Desk()

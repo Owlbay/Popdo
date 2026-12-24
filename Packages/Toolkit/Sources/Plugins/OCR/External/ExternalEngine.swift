@@ -23,7 +23,7 @@ import Providers
         let png = try encode(image, region)
         // 不缩图、不拆单（OCR-04）。
         if let limit, png.count > limit { throw .tooLarge(bytes: png.count, limit: limit) }
-        var result = try await ask(png, version)
+        var result = try await ask(png, version) { progress(0, 1) }
         result.region = region
         if let region = region?.integral {   // 对方看到的只有这一块，换回整张图的位置
             for index in result.lines.indices { result.lines[index].frame = result.lines[index].frame?.offsetBy(dx: max(0, region.minX), dy: max(0, region.minY)) }
@@ -44,7 +44,8 @@ import Providers
 
     // MARK: 一次确认，一次发送
 
-    private func ask(_ png: Data, _ version: ContentVersion) async throws(OcrFailure) -> Recognition {
+    /// - Parameter onSend: 用户确认过、开始发送了。
+    private func ask(_ png: Data, _ version: ContentVersion, onSend: () -> Void) async throws(OcrFailure) -> Recognition {
         guard let service = providers.configuration(of: service) else { throw .service(ExternalError.noService.text(service: info.title, purpose: .ocr)) }
         if !providers.isSystemOnly, providers.problem(of: service.id) != nil { throw .unavailable(service.name) }
         do throws(ExternalError) {
@@ -53,10 +54,10 @@ import Providers
                             engine: info.id, engineVersion: service.model ?? service.kind.rawValue, isOnDevice: false)
             }
             if service.kind == ProviderKind.paddleOCR.id {
-                let (lines, order) = Layout.arrange(try await send(PaddleAdapter(), png, version))
+                let (lines, order) = Layout.arrange(try await send(PaddleAdapter(), png, version, onSend))
                 return result(lines, order)
             }
-            let reply = try await send(ChatCompletions(sendsImage: true), .init(instruction: Self.instruction, content: .image(png)), version)
+            let reply = try await send(ChatCompletions(sendsImage: true), .init(instruction: Self.instruction, content: .image(png)), version, onSend)
             // 只有文字：评分、位置与次序都不知道，不补。
             let lines = reply.text.trimmingCharacters(in: .newlines).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { OcrLine(id: 0, String($0)) }
             return result(lines.contains { $0.text.contains { !$0.isWhitespace } } ? lines : [], reply.isCut ? .uncertain(.cut) : .unknown)
@@ -70,9 +71,10 @@ import Providers
             }
         }
     }
-    private func send<A: ExternalAdapter>(_ adapter: A, _ input: A.Input, _ version: ContentVersion) async throws(ExternalError) -> A.Reader.Output {
+    private func send<A: ExternalAdapter>(_ adapter: A, _ input: A.Input, _ version: ContentVersion, _ onSend: () -> Void) async throws(ExternalError) -> A.Reader.Output {
         let call = ExternalCall(adapter, input: input, service: service, following: version)
         guard case .approved(let approval) = try await external.confirm(call) else { throw .cancelled }
+        onSend()
         return try await external.send(call, approval: approval)
     }
 }

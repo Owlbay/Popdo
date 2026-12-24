@@ -64,7 +64,23 @@ final class ReviewTopBar: NSView {
         for button in [translate, copy] { button.isEnabled = model.canSend }
     }
     private func fillEngines() {
-        engine.removeAllItems()
+        engine.list(model, withSettings: model.canOpenServices)
+    }
+    @objc private func chosen() {
+        if let id = engine.chosenEngine { model.choose(id) } else {
+            model.openServices()
+            shown = []   // 选中项停在「服务设置…」上了，换回来
+            update()
+        }
+    }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = NSColor.reviewBar.cgColor }
+}
+
+extension NSPopUpButton {
+    /// 列出全部识别服务，选中正在用的；用不了的写明原因，不能选。
+    func list(_ model: ReviewModel, withSettings: Bool) {
+        removeAllItems()
         let current = model.engine.info
         // 正在用的已经不在名单里（刚打开「只用系统自带」）也照样写出来，不冒充别的。
         let listed = model.engines.map(\.info), all = listed.contains { $0.id == current.id } ? listed : [current] + listed
@@ -75,24 +91,17 @@ final class ReviewTopBar: NSView {
             if #available(macOS 27, *) { item.preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
             item.isEnabled = info.problem == nil
             item.badge = info.problem.map { NSMenuItemBadge(string: $0) }
-            engine.menu?.addItem(item)
+            menu?.addItem(item)
         }
-        if model.canOpenServices {
-            engine.menu?.addItem(.separator())
-            engine.menu?.addItem(NSMenuItem(title: Wording.serviceSettings, action: nil, keyEquivalent: ""))
+        if withSettings {
+            menu?.addItem(.separator())
+            menu?.addItem(NSMenuItem(title: Wording.serviceSettings, action: nil, keyEquivalent: ""))
         }
         // 放在最后：往没有选中项的菜单里加一项，系统会自己选上第一个。
-        engine.selectItem(at: model.isEngineMissing ? -1 : all.firstIndex { $0.id == current.id } ?? 0)
+        selectItem(at: model.isEngineMissing ? -1 : all.firstIndex { $0.id == current.id } ?? 0)
     }
-    @objc private func chosen() {
-        if let id = engine.selectedItem?.representedObject as? String { model.choose(OcrEngineID(id)) } else {
-            model.openServices()
-            shown = []   // 选中项停在「服务设置…」上了，换回来
-            update()
-        }
-    }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.reviewBar.cgColor }
+    /// 选中的那个识别服务。停在「服务设置…」上时为 nil。
+    var chosenEngine: OcrEngineID? { (selectedItem?.representedObject as? String).map(OcrEngineID.init) }
 }
 
 /// 顶栏以下：左边原图，右边一条状态、全选与分段、识别出的行。窄了就上下摆。

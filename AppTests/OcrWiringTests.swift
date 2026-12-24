@@ -391,7 +391,10 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
 
     @Test(.timeLimit(.minutes(3))) func 默认配置下_五条路都不发请求也不问() async throws {
         let app = try launch(), ocr = try wake(app)
-        try await run(app, OcrID.region)
+        let picking = Task { try await run(app, OcrID.region) }                              // 结果留在选区里，回车复制
+        #expect(await settled { ocr.region?.flow?.model.hasText == true && ocr.region?.flow?.card.primary != nil })
+        ocr.region?.flow?.press()
+        try await picking.value
         try await run(app, OcrID.quickCopy)
         board.image = two
         try await run(app, OcrID.clipboard)
@@ -399,9 +402,9 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         let image = try ImageRef(copying: two, scale: 1, owner: app.ledger.host)
         try await run(app, OcrID.lines, from: .pipeline, .image(image))
         image.release()
-        #expect(ocr.windows.count == 3)
+        #expect(ocr.windows.count == 2)
         for window in ocr.windows { #expect(await ready(window.model) && window.model.rows.count == 2 && window.model.engine.info.isOnDevice) }
-        #expect(wire.requests.isEmpty && reviewer.asked.isEmpty && board.texts == ["Login failed\nPermission denied"])
+        #expect(wire.requests.isEmpty && reviewer.asked.isEmpty && board.texts == Array(repeating: "Login failed\nPermission denied", count: 2))
         try await close(app)
     }
     /// 存一个测过的模型接口并设成首选。返回之后的请求与确认都是识字的。

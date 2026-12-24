@@ -100,15 +100,16 @@ App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift      F03 �
 | `ocr.text.region` | 截图识字（OCR、提取文字、识别文字） | Vision | 空 → 空 | 菜单、搜索、快捷键 | 选区、剪贴板 / 录屏 | `onRepeat: .reveal`，`effects: [.capturesScreen, .writesClipboard]`，`placement: .more 10`，不给建议键 |
 | `ocr.text.quickCopy` | 框选取字并复制（取字、快速取字） | QuickCopy | 空 → 空 | 同上 | 同上 | 同上，`symbol: "doc.on.doc"`，`placement: .more 20`，不给建议键 |
 | `ocr.text.clipboard` | 识别剪贴板图片（剪贴板识字） | Vision | 空 → 空 | 同上 | 剪贴板 | `effects: [.readsClipboard]`，`symbol: "clipboard"`，`placement: .more 30` |
-| `ocr.text.recognize` | 识字 | Vision | 图像、文件 → 空 | 选区工具栏、编辑工具栏、贴图菜单、拖入、`.resultPanel`（剪贴板历史面板等别人的结果面板） | 无 | `followsSource: true`，`placement: .primary 50`，无 `effects`（拖入入口因此放行） |
+| `ocr.text.recognize` | 识字 | Vision | 图像、文件 → 空 | 选区工具栏、编辑工具栏、贴图菜单、拖入、`.resultPanel`（剪贴板历史面板等别人的结果面板） | 无 | `followsSource: true`，`placement: .primary 50`，无 `effects`（拖入入口因此放行），`staysInSelection: true` |
 | `ocr.text.review` | 校对 | Vision | 识别行 → 空 | `.resultPanel` | 无 | `followsSource: true`。别人的结果里有低置信行时给的「校对」（XFR-02，选区翻译卡用）：按编号找到它，把识别行交过来，在校对窗口里打开。契约的 `.lines` 不带图，窗口以没有图片预览的布局打开，能改字、复制、再交给翻译 |
 | `ocr.text.lines` | 识别文字 | Vision | 图像 → 识别行 | `.pipeline`（契约里的常量） | 无 | `followsSource: true`。无界面，只用系统设备端引擎，给「截图翻译」用 |
+| `ocr.text.stop` | 取消识字（在设置里只写「取消」） | Vision | 空 → 空 | `.settings` | 无 | `role: .whileLive`。只给「正在运行」页那一行当按钮，停掉那一行说的全部长图识别；不进菜单、搜索与快捷键 |
 | `ocr.text.key.copy` | 复制 | Vision | — | 固定键 ⌘⏎ | — | `fixedKey(…, in: .ocrReview, KeyCombo(36, .command))` |
 
-- 前三个动作的次序 10、20、30 就是功能页与「全部工具」里的次序（画板 LangSetOcr、BaseMenuAll）。后两个没有菜单和快捷键入口，不出现在这两处。
+- 前三个动作的次序 10、20、30 就是功能页与「全部工具」里的次序（画板 LangSetOcr、BaseMenuAll）。其余几个没有菜单和快捷键入口，不出现在这两处。
 - 动作不靠返回值交结果（`ocr.text.lines` 除外）：结果在窗口或结果卡里，用户复制或再交给翻译。理由：校对在返回之后才发生，返回值只能是没校对过的原始结果。
 - `ocr.text.recognize` 收 `.file` 时用 `ImageFiles.load`；`FileRef` 只来自拖入或打开面板。剪贴板历史面板用 `.resultPanel` 取动作，本动作的 `entries` 已经含它。
-- 组件清单的可选能力：`[clipboard, imageFiles, handoff, preferences, workload, notices, prompts, reveal, ocr.engines]`；`ocr.text.quickCopy` 的 `requires` 另写 `ocr.quickCopy`，这把钥匙没登记时该动作不可用、不出现。取字与外接两个目标不是组件：它们要的服务（取字：选区、剪贴板、`notices`；外接：`external`、`providers`）由各自的登记文件在建能力时接上，取字那一行 `Package.swift` 里没有 `ExternalRequests`。
+- 组件清单的可选能力：`[clipboard, imageFiles, handoff, preferences, workload, notices, prompts, reveal, ocr.engines, selectionAccessory]`；`ocr.text.quickCopy` 的 `requires` 另写 `ocr.quickCopy`，这把钥匙没登记时该动作不可用、不出现。取字与外接两个目标不是组件：它们要的服务（取字：选区、剪贴板、`notices`；外接：`external`、`providers`）由各自的登记文件在建能力时接上，取字那一行 `Package.swift` 里没有 `ExternalRequests`。
 
 本插件自己定义的开放标识（`OCRCommon/OcrHeader.swift`）：
 
@@ -124,7 +125,7 @@ extension Identifier where Tag == ScopeTag { public static var ocrReview: Self {
 | 去向 | 内容 | 版本 |
 |---|---|---|
 | 剪贴板（复制） | `.text`：所选行按「复制时」拼好的一段文字。没有勾选任何行时是全部行 | — |
-| 翻译（`handoff.actions(at: .resultPanel, for: .lines)` 里编号是 `translate.text` 的那个；不取「第一个」，那会取到同样接受识别行的「钉住」） | `.lines`：所选行，文字是校对后的，评分与位置原样带上 | 校对窗口自己的 `ContentSource`。改字、改勾选都 `advance()`，旧译文随即过期（XFR-02、XFR-05） |
+| 翻译（`handoff.actions(at: .resultPanel, for: .lines)` 里编号是 `translate.text` 的那个；不取「第一个」，那会取到同样接受识别行的「钉住」） | `.lines`：所选行，文字是校对后的，评分与位置原样带上 | 图的来源版本；来源只是关了时为 nil（路由只收仍是当前的版本）。图一改译文就过期（XFR-05）；译文交出去时已是独立的一份，之后在这里改字、改勾选、关窗都不作废它 |
 | `ocr.text.lines` 的返回值 | `.lines`：全部行，已排好序 | 调用方传入的版本，路由负责丢弃过期结果 |
 
 - 取到的动作里没有 `translate.text` 就不显示「翻译」；订阅 `handoff.changes` 重算（T23 另注）。
@@ -140,6 +141,7 @@ public struct OcrEngineInfo: Sendable {
     public var isOnDevice: Bool            // 只有系统引擎为 true。回环地址的外接服务也是 false（可能再转发）
     public var needsConfirmation: Bool     // true：停在「待发送」，用户点了才开始
     public var givesLines: Bool            // false：纯文本结果，界面不出勾选、评分、定位框
+    public var problem: String?            // 现在用不了的原因（如「要先测试」）；列得出、选不了
 }
 public protocol OcrEngine: Sendable {
     var info: OcrEngineInfo { get }
@@ -155,15 +157,15 @@ public protocol OcrEngine: Sendable {
 }
 /// Vision 部分发布，QuickCopy 部分读取。
 @MainActor public protocol OcrDesk: AnyObject {
-    /// 只用系统设备端引擎，不读外接首选（QCK-06）。
-    func recognizeOnDevice(_ image: ImageRef) async throws(ActionError) -> Recognition
+    /// 只用系统设备端引擎，不读外接首选（QCK-06）。progress(已完成块, 总块数)，在主线程。
+    func recognizeOnDevice(_ image: ImageRef, progress: @escaping (Int, Int) -> Void) async throws(ActionError) -> Recognition
     /// 打开校对窗口。图像交给窗口，调用方不再释放；带上已有结果就不重识别。
     func openReview(_ image: ImageRef, origin: OcrOrigin, result: Recognition?) throws(ActionError)
 }
 public enum OcrOrigin: Sendable { case screenshot, clipboard, file(String), pin, editor, other }   // 顶栏副题
 ```
 
-发布与读取走能力表，不用 `PartLinks`：`OCRExternal` 的登记文件登记 `Capability<any OcrEngineSource>("ocr.engines")`，组件在 `optional` 里声明后领用，领不到就只有「系统」；`OCRQuickCopy` 的登记文件登记 `Capability<any QuickCopying>("ocr.quickCopy")`（协议在 `OCRCommon`：`func run(_ call: Invocation, desk: any OcrDesk) async throws(ActionError) -> Content`），组件收到 `ocr.text.quickCopy` 时领用它并把自己实现的 `OcrDesk` 传进去。
+发布与读取走能力表，不用 `PartLinks`：`OCRExternal` 的登记文件登记 `Capability<any OcrEngineSource>("ocr.engines")`，组件在 `optional` 里声明后领用，领不到就只有「系统」；`OCRQuickCopy` 的登记文件登记 `Capability<any QuickCopying>("ocr.quickCopy")`（协议在 `OCRCommon`：`run(_:desk:)` 做事，`reveal()` 在再次触发时把选区带回最前，`stop()` 在停用时收掉从提示上重来的那一次），组件收到 `ocr.text.quickCopy` 时领用它并把自己实现的 `OcrDesk` 传进去。
 
 ## 4. 数据与存储格式
 
@@ -323,19 +325,19 @@ stateDiagram-v2
     没有文字 --> 识别中: 缩小范围 / 换引擎
     有结果 --> 图片改过: 来源版本变了
     识别中 --> 图片改过: 同上，在途结果作废
-    图片改过 --> 识别中: 重新识别（向来源取新图）
+    图片改过 --> 识别中: 同一来源又交来一张
     有结果 --> [*]: 关窗
 ```
 
-- 模型持有：图像（`ImageRef`，自己那一份）、识别范围、当前引擎、`Recognition`、每行的勾选与改后的文字、来源版本、自己的 `ContentSource`。
+- 模型持有：图像（`ImageRef`，自己那一份）、识别范围、当前引擎、`Recognition`、每行的勾选与改后的文字、来源版本。
 - 「图、范围、引擎」合成一个内部版本 `inputs`（一个 `ContentSource`），三者任一变化就 `advance()`；识别用 `owner.run("识字", following: inputs.current, …)`，旧的一次因此到不了 `commit`。
-- **图片改过**（A06、EDT-06、XFR-05）：当场释放旧图、清空行与改动、停用「复制」「翻译」，只留「图片改过了」与「重新识别」。理由：旧图和旧文字里可能有刚被遮住的内容。来源只是关了（没有改）不算，结果照常可用。区分这两种、得到变化通知、取回新图都靠需求 9；退路见该项。
+- **图片改过**（A06、EDT-06、XFR-05）：当场释放旧图、清空行与改动（连同撤销记录）、停用「复制」「翻译」，只留「图片改过了」。用户在来源那边再点一次「识字」，新图交到同一扇窗口。理由：旧图和旧文字里可能有刚被遮住的内容。来源只是关了（没有改）不算，结果照常可用。靠 `onOutdated` 的通知，来源一改就清，不等用户点到这扇窗口；来源在别的线程改时通知要排到主线程，所以收下结果、复制、翻译之前再各查一次 `isOutdated`。
 - 换引擎只对这扇窗口有效（SVC-01「仅本次切换」）；首选不可用时进「失败」并写明哪个服务用不了，**不自动换成系统**。
 - 开始新的一次识别时旧结果就丢掉（规则 4），所以取消后没有「回到上一份」：窗口进「未识别」，右栏只有一个「识别」按钮。
 
 ### 6.2 截图识字与选区内结果卡
 
-T23 先交付不带结果卡的版本：松手 → 取图 → 收起选区 → 打开校对窗口（窗口里显示「识别中」）。补卡把它换成下面的流程，并让截图工具栏上的「识字」也走同一张卡。
+截图识字与截图工具栏上的「识字」走同一张结果卡（T45）。
 
 ```mermaid
 flowchart TD
@@ -353,10 +355,14 @@ flowchart TD
     B -->|Esc、断屏、锁屏| Z[释放图像 → 抛 .cancelled 或 .stale]
 ```
 
-- 卡片（画板 LangRegionOcr）：宽 470，行用等宽 13 号字；底部左起是服务选择（只有一个引擎时不显示），右边是「在窗口中校对」图标按钮和主按钮「复制文字」。有低于 `reviewMark` 的行、缺评分的行或顺序不明时，图标按钮换成写字的次要按钮「校对」（补卡另注）。超过 8 行在卡内滚动。
-- 引擎要确认时卡片停在「待发送」，按钮是「发送…」；点了先让选区让开（`stepAside`），确认框关闭后恢复。
-- 自己发起（`ocr.text.region`）：卡片用现有的 `SelectionSession.attach` 挂上，不需要新接口。
-- 从截图工具栏发起（`ocr.text.recognize`，入口 `.selectionToolbar`）：选区是截图组件的，要它留一块地方给卡片，并在卡片在的时候把回车交给「复制文字」（需求 2）。**退路**：没有这块地方时，照 T23 的做法直接开校对窗口，截图组件照常收场。
+- 卡片（画板 LangRegionOcr）：宽 470，行用等宽 13 号字；底部左起是服务选择（只有一个引擎时不显示），右边是「在窗口中校对」图标按钮和主按钮「复制文字」。有低于 `reviewMark` 的行、缺评分的行或顺序不明时，图标按钮换成写字的次要按钮「校对」。超过 8 行的高度在卡内滚动。多栏、断行与复制失败的说明放在卡顶，正文仍在。
+- 识别中、没有文字、本机识别失败是一条（宽 318、高 44）；待发送与外接失败用卡，要能换服务。
+- 回车就是强调色的那个按钮；识别中没有这个按钮，按了不起作用。连按只写一次剪贴板；没写成时卡留着，说明原因，可以再按。
+- 引擎要确认时卡片停在「待发送」，按钮是「发送…」；点了先让选区让开（`stepAside`），确认框关闭后恢复。引擎在用户确认之后、发送之前报一次进度 (0, 1)，卡据此知道确认框关了，「停止」因此点得到。
+- 自己发起（`ocr.text.region`）：卡片用现有的 `SelectionSession.attach` 挂上，不需要新接口。选区服务把「在框里点一下」也当成确认，这里只认回车。用方向键挪了框，旧字当场清掉，条上是「识别」「✕」，回车或点「识别」才认新的。
+- ✕ 与「重新选」「缩小范围」：自己的选区里，✕ 收掉整个选区，后两个只收卡、等用户重新框；截图的选区里三个都只撤卡，选区与工具栏留着。
+- 去校对窗口是把同一个 `ReviewModel` 交过去，不重认；先收选区再开窗。
+- 从截图工具栏发起（`ocr.text.recognize`，入口 `.selectionToolbar`）：动作写 `staysInSelection`，卡片经能力 `.selectionAccessory` 挂上，回车由选区服务交给卡片。换工具、改选、Esc 时槽的 `ended` 到，识别取消、图放掉。**退路**：能力没登记，或调用不是从当前选区来的（版本仍新），直接开校对窗口；选区已经改过或收了则抛 `.stale`，什么也不开。
 - 其余入口（编辑工具栏、贴图菜单、拖入）一律开校对窗口。
 
 ### 6.3 框选取字并复制（T24）
@@ -403,7 +409,7 @@ sequenceDiagram
         X-->>W: Recognition（纯文本）
     end
     U->>W: 改一处字，点「翻译」
-    W->>T: handoff.perform(.lines, version: 校对的当前版本)
+    W->>T: handoff.perform(.lines, version: 图的来源版本，来源已关则为 nil)
     Note over T: 翻译自己的确认是另一次；在那里取消，翻译端零请求，这里的文字仍可复制
 ```
 
@@ -439,7 +445,7 @@ sequenceDiagram
 | 零行，选区里 | 选区上的条 | 没有文字 | 重新选、✕ | LangStatesOcr |
 | 零行，取字 | 提示 | 没有文字 | 重新选 | LangStatesOcr |
 | 零行，窗口里 | 右栏 | 没有文字 | 无（顶栏的「缩小范围」仍在） | — |
-| 取消后（未识别） | 窗口右栏 | 不写字 | 识别 | — |
+| 取消后（未识别）、用键盘挪了框 | 窗口右栏、选区上的条 | 不写字 | 识别（条上另有 ✕） | — |
 | 多栏 | 窗口右栏顶部、结果卡 | 多栏，顺序可能不对 | 缩小范围、✕ | LangStatesOcr |
 | 接缝没拼上 | 同上 | 有几行可能断开了 | ✕ | — |
 | 某行低于 `reviewMark` | 该行行尾 | 警告图标，悬停与旁白「可能认错」；原图上虚线框 | — | LangOcr |
@@ -448,18 +454,18 @@ sequenceDiagram
 | 取字成功 | 提示 | 已复制 + 那一行文字，或「3 行」 | — | LangQuick、LangStatesOcr |
 | 窗口里复制成功 | 主按钮 | 按钮文字换成「已复制」1.5 秒 | — | — |
 | 剪贴板里没有图片 | 提示 | 剪贴板里没有图片 | 选文件… | LangStatesOcr |
-| 来源改了 | 窗口横条 | 图片改过了 | 重新识别 | LangStatesOcr |
+| 来源改了 | 窗口横条 | 图片改过了 | 无（需求 9：取不回新图） | LangStatesOcr |
 | 待发送 | 窗口右栏、结果卡 | 还没发送 | 发送… | — |
-| 外接识别中 | 窗口横条 | 服务名加转圈 | 停止 | LangStatesOcr |
-| 外接超限 | 窗口横条 | 12 MB，服务上限 10 MB | 缩小范围、用系统识别 | LangStatesOcr、T25 另注 |
-| 首选服务用不了 | 窗口横条 | 「〈服务名〉」用不了 | 无，顶栏的服务选择仍在 | — |
-| 外接超时、密钥无效等 | 窗口横条 | 公共出口给的那一句 | 重试 | — |
+| 外接识别中 | 窗口横条、选区上的条 | 服务名加转圈 | 停止 | LangStatesOcr |
+| 外接超限 | 窗口横条、结果卡 | 12 MB，服务上限 10 MB | 缩小范围、用系统识别 | LangStatesOcr、T25 另注 |
+| 首选服务用不了 | 窗口横条、结果卡 | 「〈服务名〉」用不了 | 无，顶栏的服务选择仍在 | — |
+| 外接超时、密钥无效等 | 窗口横条、结果卡 | 公共出口给的那一句 | 重试 | — |
 | 没有录屏权限、功能没开、选区被占 | 宿主提示窗 | 宿主的写法 | 宿主的按钮 | Dialogs |
 
 - 「缩小范围」：点了之后在窗口的原图上拖出一个矩形，松手就只识别这一块，范围外压暗。已有范围时再点这个按钮回到整张。两种情况都算换了输入，旧结果丢掉。
 - 抛给路由的错误：用户取消 `.cancelled`；图打不开沿用 `ImageFiles` 的 `.failed(.image, …)`；其余不抛，留在自己的界面上说明。理由：宿主提示窗不能重试，也会被选区层压住。
 - 宿主提示窗的标题表要加两行：`ocr.text.region`、`ocr.text.quickCopy` →「没有识字」（需求 11；退路是通用的「没有完成」）。画板「缺录屏权限」那一格的「用剪贴板图片」同属需求 11，退路是标准提示窗。
-- 旁白：状态变化用 `NSAccessibility.post(.announcementRequested)` 念一次；提示里的那一行文字不念，只念「已复制 1 行」。
+- 旁白：状态变化用 `NSAccessibility.post(.announcementRequested)` 念一次，卡或窗口还看不见时不算念过，挂上、显示出来、确认框关掉回来时补念；提示里的那一行文字不念，只念「已复制 1 行」。
 
 ## 9. 设置页与菜单行
 
@@ -495,7 +501,7 @@ sequenceDiagram
 | 开关设置页 | 不创建实例 |
 | 框选等待中 | 一个挂起的 `confirmed()`，没有计时器 |
 | 识别中 | 最多 2 块并行；进度每块回报一次 |
-| 窗口开着、没在识别 | 零活动。没有计时器、没有轮询；来源变化靠通知（需求 9），退路是窗口成为主窗口时和每次复制、翻译前查一次版本 |
+| 窗口开着、没在识别 | 零活动。没有计时器、没有轮询；来源变化靠通知（需求 9） |
 | 最后一扇窗口关闭 | 账上为零，订阅全撤。Vision 留下的约 70 MB 不在本组件控制之内，见第 15 节 |
 
 预计耗时（M5 Max 实测值，慢机器由 T07 重测）：940 × 240 的选区约 0.1 至 0.2 秒；2x 全屏 6 块约 1 秒；1600 × 16000 的长图 28 块约 4 至 5 秒。配置第一次用可能要十几秒，所以「识别中」从第一刻起就带取消，不设超时。
@@ -550,7 +556,7 @@ sequenceDiagram
 
 - 去掉 External：删 `Plugins/OCR/External`、`Tests/OCRExternalTests`、`Package.swift` 与 `OCR/<本部分>+Registration.swift` 里提到它的行。其余不改。
 - 给翻译组（T26）：收识别行的动作在 `entries` 里写 `.resultPanel`；「截图翻译」用 `handoff.actions(at: .pipeline, for: .image)` 里 `produces` 含 `.lines` 的那个动作取识别行，不要写死动作 ID；动作的 `requires` 写 `"ocr.text"`。
-- 给截图组：`ocr.text.recognize` 没有权限、没有外发与写文件的 `effects`，`Shot.mayAsk` 对它是假，选区不会先让开；外接引擎要确认时由结果卡自己通过槽要求让开（需求 2）。
+- 给截图组：`ocr.text.recognize` 没有权限、没有外发与写文件的 `effects`，`Shot.mayAsk` 对它是假，选区不会先让开；外接引擎要确认时由结果卡自己通过槽要求让开。
 - 给剪贴板组（T22）：历史里的图片经 `.resultPanel` 交给 `ocr.text.recognize`，已经写进 `entries`，不用再对接。
 - 每张卡的报告写明：验证环境、哪些需求走了退路、样本校准的结果（T23）。
 
@@ -566,9 +572,9 @@ sequenceDiagram
 | 4 | 能力 `.notices`。`show` 不返回凭据，提示到时自己收起；要提前收用 `dismiss(key:)` | F07 |
 | 5 | `Look` 给 `FloatingPanel`、`StatusStrip`；任务窗口顶栏、结果卡底板、带高亮框的预览先写在 `OCRVision`，有第二个使用者时由框架卡上移 | F02 |
 | 6 | 不做声明式设置项。「复制时」「服务」两行写成本插件的设置区视图（`OCRVision/Settings/`），经 `Registration.settings` 登记；「服务」行用 `.reveal` 跳到 `.services(purpose: "ocr")` | F06 |
-| 7 | `Component.activities`：长图识别报一条 `Activity`（`detail` 写「3 / 8 段」，被暂缓时 `state` 是 `.deferred(原因)`，`control` 为 nil：取消在校对窗口里按，不为它另加动作） | F01、F04 |
+| 7 | `Component.activities`：长图识别报一条 `Activity`（`detail` 写「3 / 8 段」，被暂缓时 `state` 是 `.deferred(原因)`，`control` 是 `ocr.text.stop`）。同时认几张长图时并成一条、段数相加：`control` 带不了是哪一次，一行一个「取消」就会停错 | F01、F04 |
 | 8 | 用 T05 的真实接口：能力 `.workload`，`begin` 得到 `WorkJob`，`take(.textRecognition, bytes:)` 领处理位（最多 2 项、64 MiB 是这条车道的预设） | T05 |
-| 9 | 只加 `ContentVersion.isClosed` 与 `sharesSource(with:)`。不做变化通知与「向来源取当前内容」：窗口成为主窗口时和每次输出前查 `isCurrent`，只显示「图片改过了」，不给「重新识别」 | F01 |
+| 9 | `ContentVersion.isClosed` 与 `sharesSource(with:)` 归 F01；`isOutdated`、`onOutdated(_:)` 归 F14：来源改过就当场作废，不论后来关没关。不做「向来源取当前内容」，只显示「图片改过了」，不给「重新识别」 | F01、F14 |
 | 10 | 用 T13 的真实接口：能力 `.external`，适配器遵守 `ExternalAdapter`，`ExternalClient.confirm(_:on:)` 后 `send(_:approval:)`；服务列表、首选、「只用系统自带」来自 T14 的 `.providers`（`ProviderDirectory`，用途 `ServicePurpose.ocr`） | T13、T14 |
 | 11 | 短标题写在动作的 `failureTitle`。替代动作不做，留给任务索引里的「失败提示的就地重试」 | F01、F10 |
 | 12 | `EntryID.pipeline` 进契约；校对窗口顶栏的入口用 `EntryID.resultPanel`（原 `ocrToolbar`）。窗口里固定叫「翻译」的按钮按编号 `translate.text` 找动作（框架裁决 26） | F01、F04 |
