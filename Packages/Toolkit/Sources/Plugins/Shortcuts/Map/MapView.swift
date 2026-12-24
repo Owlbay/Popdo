@@ -11,7 +11,14 @@ struct MapView: View {
         VStack(spacing: 0) {
             HStack(spacing: 13) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
-                FieldHost(field: field).frame(height: 28)
+                if let key = model.key, !model.isListening { KeyBlock(key: key) { model.type("") } }
+                // 等按键时只是看不见：移出再放回会丢焦点。
+                FieldHost(field: field, placeholder: model.key == nil ? "动作或按键" : "").frame(height: 28).opacity(model.isListening ? 0 : 1).accessibilityHidden(model.isListening)
+                    .overlay(alignment: .leading) {
+                        if model.isListening { Text("按下组合键").font(.system(size: 22)).foregroundStyle(Color(nsColor: .placeholderTextColor)).fixedSize() }
+                    }
+                if model.isListening { Text("Esc 取消").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize() }
+                if model.canListen { ListenButton(isOn: model.isListening) { if model.isListening { model.stopListening() } else { model.listen() } } }
             }
             .padding(.horizontal, 20).frame(height: MapLayout.input)
             content.frame(maxWidth: .infinity).frame(height: model.listHeight).overlay(alignment: .top) { Divider() }
@@ -147,6 +154,30 @@ private struct RowView: View {
         }
     }
 }
+/// 「按键查找」收到的键，整块的。
+private struct KeyBlock: View {
+    let key: Keystroke, clear: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(key.plainText).font(.system(size: 17)).tracking(2).lineLimit(1).fixedSize().accessibilityLabel(key.spokenText)
+            Button(action: clear) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 16, height: 30).contentShape(Rectangle()) }
+                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("清除这个键")
+        }
+        .padding(.leading, 11).padding(.trailing, 4).frame(height: 30)
+        .background(Color.primary.opacity(0.055), in: .rect(cornerRadius: 8)).padding(.trailing, 2)
+    }
+}
+private struct ListenButton: View {
+    let isOn: Bool, toggle: () -> Void
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: "keyboard").font(.system(size: 13)).frame(width: 34, height: 28)
+                .foregroundStyle(isOn ? .selectedText : Color.primary)
+                .background(isOn ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 8)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("按键查找").accessibilityLabel("按键查找").accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
 extension Keystroke {
     /// 地球仪用单色的字形，跟着文字变色；不加这一位系统会画成彩色表情。
     @MainActor fileprivate var plainText: String { displayText.replacingOccurrences(of: "🌐", with: "🌐\u{FE0E}") }
@@ -170,7 +201,7 @@ extension View {
 }
 /// 查找框由面板持有：聚焦、按键与输入法都直接走 AppKit，不经 SwiftUI 的焦点系统。
 private struct FieldHost: NSViewRepresentable {
-    let field: NSTextField
+    let field: NSTextField, placeholder: String
     func makeNSView(context: Context) -> NSTextField { field }
-    func updateNSView(_ view: NSTextField, context: Context) {}
+    func updateNSView(_ view: NSTextField, context: Context) { if view.placeholderString != placeholder { view.placeholderString = placeholder } }
 }

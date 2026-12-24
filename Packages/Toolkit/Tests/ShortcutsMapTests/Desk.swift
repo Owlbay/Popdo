@@ -52,8 +52,19 @@ import ToolkitTestSupport
 final class PretendPanel: MapPanel {
     private var isShown = false
     override var isVisible: Bool { isShown }
+    /// 从不上屏就拿不到键盘，这里装作拿到了。
+    var hasKeyboard = true
+    override var isKeyWindow: Bool { isShown && hasKeyboard }
+    /// 查找框换用的编辑器，装作开着输入法。
+    var editor: NSTextView?
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? { if let editor, object as? NSTextField === field { editor } else { super.fieldEditor(createFlag, for: object) } }
     override func appear() { isShown = true }
     override func close() { isShown = false; super.close() }
+}
+
+/// 装作开着拼音输入法：按键不直接上屏，先成为组词中的「jie」。不碰这台电脑上真的输入法。
+final class ComposingEditor: NSTextView {
+    override func keyDown(with event: NSEvent) { setMarkedText("jie", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0)) }
 }
 
 /// 真实的路由、运行时与组件，目录、前台应用、面板上屏是假的。

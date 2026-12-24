@@ -342,7 +342,7 @@ import ToolkitTestSupport
         let manifest = MapComponent.manifest, action = try #require(manifest.actions.first)
         #expect(manifest.actions.filter { $0.scope == .global }.count == 1 && action.id == "shortcuts.map.show" && action.title == "全部快捷键" && action.suggestedKey == nil)
         #expect(action.entries == [.menu, .search, .hotkey] && action.requires == [Capability.keyDirectory.id] && action.permissions.isEmpty)
-        #expect(manifest.optional == [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id] && !manifest.declaredCapabilities.contains(Capability.shortcuts.id))
+        #expect(manifest.optional == [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id])
         #expect(manifest.permissions == [.accessibility: "列出当前应用的快捷键"] && manifest.optionalPermissions == [.accessibility])
         let retry = try #require(manifest.actions.last)
         #expect(manifest.actions.count == 2 && retry.suggestedKey == KeyCombo(15, .command) && !retry.isListed && manifest.scopeTitles[retry.scope] == "全部快捷键")

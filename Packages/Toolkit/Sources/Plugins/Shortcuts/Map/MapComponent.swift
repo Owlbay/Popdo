@@ -11,7 +11,7 @@ public final class MapComponent: Component {
         actions: [ActionDescriptor(id: "shortcuts.map.show", title: "全部快捷键", aliases: ["查快捷键", "键位", "按键", "冲突", "热键", "shortcut", "hotkey"],
                                    symbol: "command", requires: [Capability.keyDirectory.id]),
                   .fixedKey("shortcuts.map.key.retry", "重试", in: "shortcuts.map.panel", retryKey, isListed: false)],
-        optional: [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id],
+        optional: [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id],
         permissions: [.accessibility: purpose], storedData: ["各组是否展开"], symbol: "command",
         scopeTitles: ["shortcuts.map.panel": "全部快捷键"], optionalPermissions: [.accessibility])
     nonisolated static let retryKey = KeyCombo(15, .command)   // ⌘R
@@ -22,7 +22,7 @@ public final class MapComponent: Component {
     private(set) var panel: MapPanel?
     var makePanel: (MapModel) -> MapPanel = { MapPanel(model: $0) }
     var front: () -> FrontApp? = { FrontApp.current }
-    private let directory: any KeyDirectoryService, reveal: (any Revealing)?, gate: (any PermissionGate)?, preferences: (any Preferences)?
+    private let directory: any KeyDirectoryService, reveal: (any Revealing)?, gate: (any PermissionGate)?, preferences: (any Preferences)?, shortcuts: (any Shortcuts)?
     /// 归组件而不归面板：面板随即收起，不能把说明窗一起带走。
     private var asking: Task<Void, Never>?
     /// 各次打开留下的读取，已取消，只等它们退出。
@@ -31,6 +31,7 @@ public final class MapComponent: Component {
     public init(context: ComponentContext) throws(ActionError) {
         directory = try context.service(.keyDirectory)
         reveal = try? context.service(.reveal); gate = try? context.service(.permissions); preferences = try? context.service(.preferences)
+        shortcuts = try? context.service(.shortcuts)
     }
 
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
@@ -41,7 +42,7 @@ public final class MapComponent: Component {
     private func open() {
         // 读不出来就用默认的，照常能用。
         let saved = (try? preferences?.load(Saved.self) { _, _ in throw ActionError.stale }) ?? nil
-        let model = MapModel(directory: directory, front: front(), gate: gate, canReveal: reveal != nil, expanded: saved?.expanded ?? [.own])
+        let model = MapModel(directory: directory, front: front(), gate: gate, shortcuts: shortcuts, canReveal: reveal != nil, expanded: saved?.expanded ?? [.own])
         model.onExpand = { [preferences] in try? preferences?.save(Saved(expanded: $0)) }
         model.onGo = { [weak self] in self?.go(to: $0) }
         let panel = makePanel(model)

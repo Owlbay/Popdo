@@ -12,13 +12,21 @@ import Observation
     private(set) var items: [MapItem] = []
     private(set) var selection: MapItem.ID?
     private(set) var query = ""
+    /// 「按键查找」收到的键。有它就没有字，查的是它。
+    private(set) var key: Keystroke?
+    /// 正在等按键。
+    private(set) var isListening = false
     private(set) var scroll = Scroll()
     private(set) var snapshot: KeySnapshot?
     let front: FrontApp?
 
     @ObservationIgnored var onExpand: (Set<MapGroup>) -> Void = { _ in }
     @ObservationIgnored var onGo: (Destination) -> Void = { _ in }
-    private let directory: any KeyDirectoryService, gate: (any PermissionGate)?, canReveal: Bool
+    /// 开始等按键之前。面板在这里确认自己拿着键盘，没有就不开始。
+    @ObservationIgnored var willListen: () -> Bool = { true }
+    /// 「一下」的全局键撤着的凭据，放掉就恢复。
+    @ObservationIgnored private var pause: Subscription?
+    private let directory: any KeyDirectoryService, gate: (any PermissionGate)?, shortcuts: (any Shortcuts)?, canReveal: Bool
     private var expanded: Set<MapGroup>
     /// 查找时各组都展开，用户再收起的只管这一次查找，不记住。
     private var folded: Set<MapGroup> = []
@@ -32,8 +40,8 @@ import Observation
     /// 列表上方留在屏幕外的高度：后到的行插在上面时面板不跟着长高，才滚得动、原来的行才不动。
     private var held: CGFloat = 0
 
-    init(directory: any KeyDirectoryService, front: FrontApp?, gate: (any PermissionGate)?, canReveal: Bool, expanded: Set<MapGroup>) {
-        self.directory = directory; self.front = front; self.gate = gate; self.canReveal = canReveal; self.expanded = expanded
+    init(directory: any KeyDirectoryService, front: FrontApp?, gate: (any PermissionGate)?, shortcuts: (any Shortcuts)?, canReveal: Bool, expanded: Set<MapGroup>) {
+        self.directory = directory; self.front = front; self.gate = gate; self.shortcuts = shortcuts; self.canReveal = canReveal; self.expanded = expanded
     }
 
     // MARK: 打开与读取
@@ -51,7 +59,8 @@ import Observation
     func close() -> Task<Void, Never>? {
         defer { job = nil }
         job?.cancel()
-        steps = []; snapshot = nil; items = []; selection = nil; query = ""; needsPermission = false
+        stopListening()
+        steps = []; snapshot = nil; items = []; selection = nil; query = ""; key = nil; needsPermission = false
         return job
     }
     var isReading: Bool { steps.contains(.menu) }
@@ -109,9 +118,11 @@ import Observation
 
     // MARK: 查找
 
-    func type(_ text: String) {
-        guard text != query else { return }
-        query = text
+    /// 打的字。键块在的时候打字，键块就没了；传空的即清掉。
+    func type(_ text: String) { look(for: text, nil) }
+    private func look(for text: String, _ stroke: Keystroke?) {
+        guard text != query || stroke != key else { return }
+        query = text; key = stroke
         isTouched = true
         folded = []; held = 0
         rebuild()
@@ -119,11 +130,31 @@ import Observation
         jump(to: 0)
     }
     private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var lookup: Keystroke? { needle.isEmpty ? nil : KeyQuery(needle).stroke }
+    private var lookup: Keystroke? { key ?? (needle.isEmpty ? nil : KeyQuery(needle).stroke) }
     /// 没有一行时写什么。
     var message: (title: String, detail: String?)? {
-        guard items.isEmpty, !needle.isEmpty else { return nil }
+        guard items.isEmpty, key != nil || !needle.isEmpty else { return nil }
         return lookup == nil ? ("没有结果", nil) : ("没查到", MapList.blind)
+    }
+
+    // MARK: 按键查找
+
+    var canListen: Bool { shortcuts != nil }
+    /// 撤下「一下」自己的全局键，等一个键。原来查的先留着，取消了还在。
+    func listen() {
+        guard let shortcuts, !isListening, willListen() else { return }
+        pause = shortcuts.pauseGlobalKeys()
+        isListening = true
+    }
+    /// 收到了，当场反查。全局键要等松手才放回（`stopListening`）：此刻就注册的话，手还没离开，这一下会触发那个动作。
+    func hear(_ stroke: Keystroke) {
+        guard isListening else { return }
+        isListening = false
+        look(for: "", stroke)
+    }
+    func stopListening() {
+        if isListening { isListening = false }
+        pause?.cancel(); pause = nil
     }
 
     private func rebuild() {
@@ -132,8 +163,8 @@ import Observation
         let list = MapList(snapshot: snapshot, appName: front?.name, needsPermission: needsPermission, isReading: isReading,
                            isOpen: { [expanded, folded] in needle.isEmpty ? expanded.contains($0) : !folded.contains($0) })
         let fresh: [MapItem]
-        if needle.isEmpty { fresh = list.grouped() }
-        else if let lookup { fresh = list.owners(of: lookup) }
+        if let lookup { fresh = list.owners(of: lookup) }
+        else if needle.isEmpty { fresh = list.grouped() }
         else {
             let keys = KeyQuery(needle)
             fresh = list.grouped { entry in
