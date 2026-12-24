@@ -149,7 +149,7 @@ import ToolkitTestSupport
         #expect(answer.notices == ["系统搜索没开，添加目录后可按文件名查找"] && answer.isDone && answer.last?.failure == nil)
         guard case .run(let run)? = answer.last?.notices[0].button?.effect else { Issue.record("没有按钮"); return }
         try await run()
-        #expect(bench.fakes.reveal.targets.suffix(2) == [FilesReveal.addFolder, .feature("search", anchor: "folders", argument: "add")])
+        #expect(bench.fakes.reveal.targets == [.feature("search", anchor: "folders", argument: "add")])
     }
     @Test(arguments: [false, true]) func 系统搜索没开又没有结果_说明只找了已添加的目录(_ searchesContent: Bool) async throws {
         try bench.addRoots()
@@ -223,6 +223,14 @@ import ToolkitTestSupport
         guard case .run(let run)? = answer.last?.notices[0].button?.effect else { Issue.record("没有按钮"); return }
         try await run()
         #expect(bench.settings.roots.map(\.isPaused) == [false, true] && bench.index.applied.last == bench.settings)
+    }
+
+    @Test func 索引停了的目录_不说还没扫描完_给去处理的入口() async throws {
+        try bench.addRoots(.newer)
+        let work = bench.workID
+        bench.index.answer = { _ in IndexAnswer(stopped: [work]) }
+        let answer = try await bench.search("报价")
+        #expect(answer.notices == ["工作目录的索引停了，结果可能不全"] && answer.last?.notices[0].button?.title == "搜索范围…")
     }
 
     // MARK: 迟到与乱序（HST-04）
@@ -386,6 +394,18 @@ import ToolkitTestSupport
         try await bench.bench.run("search.files.rebuild", from: .settings, input: .text("\(bench.contractsID)"))
         #expect(bench.index.refreshed == [bench.workID] && bench.index.rebuilt == [bench.contractsID])
         await #expect(throws: ActionError.stale) { try await bench.bench.run("search.files.refresh", from: .settings, input: .text("\(UUID())")) }
+    }
+    @Test func 清除目录索引先问_取消什么都不动() async throws {
+        try bench.addRoots()
+        bench.index.roots[0].bytes = 17_000_000; bench.index.roots[1].bytes = 1_000_000
+        let component = try await bench.component(), call = Invocation(action: "search.files.clearIndex", source: .settings)
+        await #expect(throws: ActionError.cancelled) { try await component.perform(call) }
+        let question = try #require(bench.fakes.prompts.asked.first)
+        #expect(question.title == "清除目录索引？" && question.detail == "释放 18 MB。下次搜索要重新扫描 2 个目录，文件不受影响。" && question.buttons.map(\.title) == ["取消", "清除"])
+        #expect(bench.index.cleared == 0 && FilesComponent.manifest.data.first?.clear == "search.files.clearIndex")
+        bench.fakes.prompts.answer = { _ in Answer(button: "clear") }
+        _ = try await component.perform(call)
+        #expect(bench.index.cleared == 1 && bench.settings.roots.count == 2)
     }
     @Test func 后台状态照目录此刻的样子_变了才通知() async throws {
         try bench.addRoots()

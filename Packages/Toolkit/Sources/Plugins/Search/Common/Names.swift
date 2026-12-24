@@ -54,7 +54,7 @@ public enum Names {
     }
 
     /// 去掉后缀。最后一个点后面全是字母数字、且不全是数字才算后缀：「报价 2.1」没有后缀。
-    static func stem(_ name: String) -> String {
+    public static func stem(_ name: String) -> String {
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return name }
         let tail = name[name.index(after: dot)...]
         guard !tail.isEmpty, tail.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }), tail.contains(where: \.isLetter) else { return name }

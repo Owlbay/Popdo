@@ -30,8 +30,8 @@ public struct RootStatus: Sendable, Identifiable, Equatable {
         case deferred(DeferralReason)
         /// 首次扫描、重建、核对改动。
         case scanning, rebuilding, checking
-        /// 有子目录读不了；磁盘满了写不进去；索引来自新版本。
-        case unreadable, full, newer
+        /// 有子目录读不了；磁盘满了写不进去；因为别的原因写不进去；索引来自新版本。
+        case unreadable, full, failed, newer
         case current
         public var hidesResults: Bool { [.offline, .denied, .missing].contains(self) }
     }
@@ -64,8 +64,10 @@ public struct IndexAnswer: Sendable {
     public var stale: Set<UUID>
     /// 首次扫描或重建还没做完，这次的结果可能不全。
     public var incomplete: Set<UUID>
-    public init(hits: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = []) {
-        self.hits = hits; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete
+    /// 索引写不进去、或来自新版本，停在那里等用户处理：里面的可能查不到。
+    public var stopped: Set<UUID>
+    public init(hits: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = [], stopped: Set<UUID> = []) {
+        self.hits = hits; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete; self.stopped = stopped
     }
 }
 
@@ -83,6 +85,8 @@ public struct IndexAnswer: Sendable {
     func isCurrent(_ hit: FileHit) -> Bool
     func refresh(_ root: UUID)
     func rebuild(_ root: UUID)
+    /// 整份索引删掉，随即照目录清单从头扫描；暂停着的等继续之后。返回时旧的已经删了。
+    func clear() async
     /// 搜索面板收起：关掉只读连接。后台的核对照常。
     func searchEnded()
     /// 停监听、等当前批次、关库。可以重复调用。

@@ -53,7 +53,7 @@ final class FakeDisk: FileDisk {
     var error: ActionError?
     var replaced: Set<String> = []
     var gate: Gate?
-    private(set) var applied: [FilesSettings] = [], queries: [FileQuery] = [], refreshed: [UUID] = [], rebuilt: [UUID] = [], ended = 0, shutdowns = 0
+    private(set) var applied: [FilesSettings] = [], queries: [FileQuery] = [], refreshed: [UUID] = [], rebuilt: [UUID] = [], cleared = 0, ended = 0, shutdowns = 0
     func apply(_ settings: FilesSettings) { applied.append(settings) }
     func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer {
         queries.append(query)
@@ -64,6 +64,7 @@ final class FakeDisk: FileDisk {
     func isCurrent(_ hit: FileHit) -> Bool { !replaced.contains(hit.path) }
     func refresh(_ root: UUID) { refreshed.append(root) }
     func rebuild(_ root: UUID) { rebuilt.append(root) }
+    func clear() async { cleared += 1 }
     func searchEnded() { ended += 1 }
     func shutdown() async { shutdowns += 1 }
 }
@@ -101,8 +102,8 @@ final class FakeDisk: FileDisk {
     }
     func component() async throws -> FilesComponent {
         if let live = bench.instance(FilesComponent.self) { return live }
-        // 命令中心还不认「启动后恢复」与设置页这两个入口，先从面板入口把实例建起来，再直接叫它核对。
-        _ = try? await bench.run("search.files.addFolder", from: .search)
+        // 命令中心还不认「启动后恢复」与设置页这两个入口，先把实例建起来，再直接叫它核对。
+        _ = try bench.runtime.activate("search.files")
         let live = bench.instance(FilesComponent.self)!
         _ = try await live.perform(Invocation(action: "search.files.sync", source: .resume))
         return live

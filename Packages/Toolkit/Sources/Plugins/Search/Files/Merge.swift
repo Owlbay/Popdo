@@ -5,9 +5,6 @@ import SearchCommon
 struct FilePlaces: Sendable {
     struct Root: Sendable, Equatable { var id: UUID, title: String, path: String }
     static let home = URL.homeDirectory.path
-    /// 家目录里系统自带的几个，访达里显示的是中文名。不问系统：那要读这些受保护的目录。
-    private static let titles = ["Desktop": "桌面", "Documents": "文稿", "Downloads": "下载", "Movies": "影片", "Music": "音乐", "Pictures": "图片",
-                                 "Public": "公共", "Library": "资源库", "Applications": "应用程序"]
     /// 查得到的目录，里层的在前。
     private let roots: [Root]
     /// 命中要隐藏的目录：读不了、不在线。
@@ -43,16 +40,7 @@ struct FilePlaces: Sendable {
         return ([root.title] + Self.parts(parent, below: root.path)).joined(separator: " / ")
     }
     /// 同上，不管已添加的目录：它们自己在哪里也这样写。
-    func location(of path: String) -> String {
-        let parent = (path as NSString).deletingLastPathComponent
-        if path != Self.home, Self.contains(path, in: Self.home) {
-            var parts = Self.parts(parent, below: Self.home)
-            if let first = parts.first { parts[0] = Self.titles[first] ?? first }
-            return (["个人"] + parts).joined(separator: " / ")
-        }
-        let parts = Self.parts(parent, below: "/")
-        return parts.isEmpty ? "/" : (parts.first == "Volumes" && parts.count > 1 ? Array(parts.dropFirst()) : parts).joined(separator: " / ")
-    }
+    func location(of path: String) -> String { FolderNames.text((path as NSString).deletingLastPathComponent) }
     func isRoot(_ path: String) -> Bool { roots.contains { $0.path == path } }
     /// 上级目录各自的叫法，从外到里。
     func ancestors(of path: String, from base: String?) -> [[String]] {
@@ -69,7 +57,7 @@ struct FilePlaces: Sendable {
         let name = (path as NSString).lastPathComponent
         var all = [name]
         if let title = roots.first(where: { $0.path == path })?.title, title != name { all.append(title) }
-        if isTop, let title = Self.titles[name] { all.append(title) }
+        if isTop, let title = FolderNames.home[name] { all.append(title) }
         return all
     }
     private static func parts(_ path: String, below base: String) -> [String] {

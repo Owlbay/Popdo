@@ -7,18 +7,21 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     public nonisolated static let manifest = ComponentManifest(
         id: "search.files", title: "文件", summary: "按名称、所在目录或正文找文件", enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: "search.files.addFolder", title: "添加搜索目录…", symbol: "folder.badge.plus", entries: [.search]),
+            ActionDescriptor(id: "search.files.addFolder", title: "添加搜索目录…", symbol: "folder.badge.plus", entries: [.search], requires: [Capability.fileIndex.id]),
             ActionDescriptor(id: "search.files.sync", title: "核对搜索目录", symbol: "arrow.clockwise", entries: [.settings, .resume]),
-            ActionDescriptor(id: "search.files.refresh", title: "刷新搜索目录", symbol: "arrow.clockwise", accepts: [.text], entries: [.settings]),
-            ActionDescriptor(id: "search.files.rebuild", title: "重建目录索引", symbol: "arrow.uturn.backward", accepts: [.text], entries: [.settings]),
+            ActionDescriptor(id: "search.files.refresh", title: "刷新搜索目录", symbol: "arrow.clockwise", accepts: [.text], entries: [.settings], requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.rebuild", title: "重建目录索引", symbol: "arrow.uturn.backward", accepts: [.text], entries: [.settings], requires: [Capability.fileIndex.id]),
             // 有目录就有实例（启动后由 `sync` 建起来），所以没有实例时这两项本来就用不上。
-            ActionDescriptor(id: "search.files.pauseIndex", title: "暂停目录索引", symbol: "pause", entries: [.search, .settings], role: .whileLive),
-            ActionDescriptor(id: "search.files.resumeIndex", title: "继续目录索引", symbol: "play", entries: [.search, .settings], role: .whileLive),
+            ActionDescriptor(id: "search.files.pauseIndex", title: "暂停目录索引", symbol: "pause", entries: [.search, .settings], role: .whileLive, requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.resumeIndex", title: "继续目录索引", symbol: "play", entries: [.search, .settings], role: .whileLive, requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.clearIndex", title: "清除目录索引", symbol: "trash", entries: [.settings], requires: [Capability.fileIndex.id]),
         ],
         optional: [Capability.fileIndex.id, Capability.spotlight.id, Capability.fileDisk.id, Capability.preferences.id, Capability.clipboard.id,
-                   Capability.files.id, Capability.reveal.id, Capability.handoff.id],
+                   Capability.files.id, Capability.reveal.id, Capability.handoff.id, Capability.prompts.id,
+                   // 索引替本组件存盘、排队，用的是本组件名下的这两项。
+                   Capability.dataFolder.id, Capability.workload.id],
         background: "监听已添加目录里的改动", storedData: ["目录索引（只有文件名与位置，没有正文）"], symbol: "doc",
-        resume: "search.files.sync", data: [DataDeclaration(kind: .cache, title: "目录索引")],
+        resume: "search.files.sync", data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")],
         sources: [SearchSourceDescriptor(id: FileToken.source, title: "文件", order: 20, understandsTokens: true)])
 
     private let context: ComponentContext
@@ -50,6 +53,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         case "search.files.sync": reload()
         case "search.files.refresh": try openIndex().refresh(root(call.input))
         case "search.files.rebuild": try openIndex().rebuild(root(call.input))
+        case "search.files.clearIndex": try await clearIndex()
         case "search.files.pauseIndex": try setPaused(true)
         case "search.files.resumeIndex": try setPaused(false)
         default: throw .notAccepted
@@ -92,6 +96,13 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         _ = try openIndex()
         try edit { settings in for index in settings.roots.indices where root == nil || settings.roots[index].id == root { settings.roots[index].isPaused = isPaused } }
     }
+    private func clearIndex() async throws(ActionError) {
+        let index = try openIndex(), bytes = index.roots.reduce(0) { $0 + $1.bytes }
+        let question = Question(title: "清除目录索引？", detail: "释放 \(FileRows.size(bytes))。下次搜索要重新扫描 \(settings.roots.count) 个目录，文件不受影响。",
+                                buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "clear", title: "清除", role: .destructive)])
+        guard try await context.service(.prompts).ask(question).button == "clear" else { throw .cancelled }
+        await index.clear()
+    }
     private func root(_ input: Content) throws(ActionError) -> UUID {
         guard case .text(let text) = input, let id = UUID(uuidString: text), settings.roots.contains(where: { $0.id == id }) else { throw .stale }
         return id
@@ -133,6 +144,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             case .missing: "目录不见了"
             case .unreadable: "有文件夹读不了"
             case .full: "磁盘已满，索引停了"
+            case .failed: "索引写不进去"
             case .newer: "索引来自新版本"
             default: nil
             }

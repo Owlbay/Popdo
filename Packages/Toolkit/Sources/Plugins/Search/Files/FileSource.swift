@@ -141,7 +141,8 @@ import SearchCommon
             case .missing: notices.append(SearchNotice(id: "root.\(root.id)", text: "\(root.title)不见了", button: actions.openFolders))
             case .some: notices.append(SearchNotice(id: "root.\(root.id)", text: "\(root.title)无权访问", button: actions.openFolders))
             case nil:
-                if answer.stale.contains(root.id) { notices.append(SearchNotice(id: "root.\(root.id)", text: "\(root.title)已暂停，结果可能过期", button: actions.resume(root))) }
+                if answer.stopped.contains(root.id) { notices.append(SearchNotice(id: "root.\(root.id)", text: "\(root.title)的索引停了，结果可能不全", button: actions.openFolders)) }
+                else if answer.stale.contains(root.id) { notices.append(SearchNotice(id: "root.\(root.id)", text: "\(root.title)已暂停，结果可能过期", button: actions.resume(root))) }
                 else if answer.incomplete.contains(root.id) { notices.append(SearchNotice(id: "root.\(root.id)", text: "\(root.title)还没扫描完，结果可能不全")) }
             }
         }

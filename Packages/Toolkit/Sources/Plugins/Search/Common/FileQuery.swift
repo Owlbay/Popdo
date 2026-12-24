@@ -166,12 +166,28 @@ public struct FileMatcher: Sendable {
         (suffixes.isEmpty || suffixes.contains(where: key.fold.hasSuffix)) && !excluded.contains(where: key.fold.contains)
     }
     /// - Parameter ancestors: 从外到里的上级目录，每个可以有几种叫法。
-    public func accepts(ancestors: [[NameKey]]) -> Bool {
-        var rest = folders[...]
-        for names in ancestors {
-            guard let clue = rest.first else { break }
-            if names.contains(where: { Names.level($0, clue) != nil }) { rest.removeFirst() }
+    public func accepts(ancestors: [[NameKey]]) -> Bool { hasAllClues(ancestors.reduce(0, clues)) }
+    /// 又往里走了一级：已经对上几条线索。逐级扫描的一方按目录记着它，不必每个文件从头比。
+    public func clues(_ matched: Int, _ names: [NameKey]) -> Int {
+        matched < folders.count && names.contains { Names.level($0, folders[matched]) != nil } ? matched + 1 : matched
+    }
+    public func hasAllClues(_ matched: Int) -> Bool { matched == folders.count }
+}
+
+/// 路径给人看的写法。「添加目录」面板与结果行的副标题要一致。
+public enum FolderNames {
+    /// 家目录里系统自带的几个，访达里显示的是中文名。不问系统：那要读这些受保护的目录。
+    public static let home = ["Desktop": "桌面", "Documents": "文稿", "Downloads": "下载", "Movies": "影片", "Music": "音乐", "Pictures": "图片",
+                              "Public": "公共", "Library": "资源库", "Applications": "应用程序"]
+    /// 「个人 / 文稿 / 合同」；别的盘从盘名写起。
+    public static func text(_ path: String) -> String {
+        let user = URL.homeDirectory.path, isInHome = path == user || path.hasPrefix(user + "/")
+        var parts = path.dropFirst(isInHome ? user.count : 0).split(separator: "/").map(String.init)
+        if isInHome {
+            if let first = parts.first { parts[0] = home[first] ?? first }
+            return (["个人"] + parts).joined(separator: " / ")
         }
-        return rest.isEmpty
+        if parts.first == "Volumes", parts.count > 1 { parts.removeFirst() }
+        return parts.isEmpty ? "/" : parts.joined(separator: " / ")
     }
 }
