@@ -54,6 +54,13 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | F12 | [选区附属卡](F12-selection-accessory.md) | F01、F03 |
 | F13 | [框架补缺](F13-gaps.md) | F04、F06、F10、F11 |
 | F14 | [来源改过再关也算改过](F14-outdated-content.md) | F01；第二步 T23、T26 |
+| F15 | [框架与贴图的几处出入](F15-polish.md) | F13、T06 |
+| F16 | [框架补缺（第二批）](F16-gaps-2.md) | F13、F15、U21、T06、T42、T43 |
+| F17 | [按入口回答能不能用](F17-availability-by-entry.md) | F16、T46、T48 |
+| F18 | [菜单栏活动状态](F18-menu-activity.md) | F10、T12、T34 |
+| F19 | [收尾之后同一次调用又开始](F19-restart-after-finish.md) | F18、T51 |
+| F20 | [各插件用上统一的提示与询问样子](F20-adopt-shared-fields.md) | F16、T50、U25 |
+| F21 | [系统服务菜单补上「钉住所选文字」](F21-pin-service.md) | T26、T17、T09 |
 
 **插件卡等哪些框架卡、哪一批可以开工，以框架扩展设计第 7 节的批次表为准。** 下面各表与各卡卡头的「依赖」只写了底座与插件之间的次序，没有逐张补框架卡。
 
@@ -77,6 +84,7 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | T19 | [应用搜索与启动](T19-search-apps.md) | P0 | T03 | A03 A34 |
 | T20 | [文件检索与范围筛选](T20-search-files.md) | P0 | T03 | A03 |
 | T21 | [指定目录独立索引](T21-search-index.md) | P0 | T05、T20 | A14 A31 A35 |
+| T43 | [搜索收尾](T43-search-finish.md) | P0 | T19–T21、F11、F13 | A03 A34 |
 
 ## 剪贴板
 
@@ -95,6 +103,8 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | T23 | [本机识字与逐行校对](T23-ocr-vision.md) | P0 | T03、T05、T10 | A08 A24 A29 |
 | T24 | [框选取字并复制](T24-ocr-quickcopy.md) | P0 | T04、T23 | A08 A29 |
 | T25 | [外接视觉模型与 OCR](T25-ocr-external.md) | P1 | T14、T23 | A16 A21 A24 A39 |
+| T44 | [识字收尾](T44-ocr-finish.md) | P0 | T23–T25、F04、F05、F07、F13、F14、T06 | A08 A24 A29 |
+| T45 | [选区内的识字结果](T45-ocr-inline.md) | P0 | T44、F12 | A08 A29 |
 
 ## 翻译
 
@@ -107,6 +117,10 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | T28 | [本机与云端模型翻译](T28-translate-model.md) | P1 | T14、T26 | A09 A15 A21 A32 A39 |
 | T29 | [专用翻译接口与 DeepL](T29-translate-api.md) | P1 | T14、T26 | A17 A21 A32 A39 |
 | T30 | [有道文本翻译](T30-translate-youdao.md) | P1 | T29 | A17 A32 A39 |
+| T49 | [翻译收尾](T49-translate-finish.md) | P1 | T26–T30、T14、F04–F07、F13、F14 | A09 A16 A17 A21 A24 A38 |
+| T50 | [识字用上框架新补的样子](T50-ocr-host-fields.md) | P1 | T44、T45、F16 | A08 A09 A24 |
+| T51 | [录屏与动图收尾](T51-record-finish.md) | P2 | T12、T34、T35、F16、F17 | A11 A12 A22 A33 A35 |
+| T47 | [选区内的译文](T47-translate-inline.md) | P1 | T49、T23、F12 | A09 A24 A29 |
 
 ## 语音输入
 
@@ -117,6 +131,7 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | T31 | [设备端听写与校对](T31-speech-dictation.md) | P1 | T03、T04、T11 | A18 A22 A32 A37 |
 | T32 | [插入到其他应用](T32-speech-insert.md) | P1 | T31 | A18 A37 |
 | T33 | [本机与云端外接转写](T33-speech-external.md) | P1 | T14、T31 | A18 A21 A39 |
+| T42 | [听写收尾](T42-speech-finish.md) | P1 | T31–T33、F13、T14 | A18 A22 A32 |
 
 ## 录制
 
@@ -136,6 +151,8 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | T36 | [窗口目标与分区快捷键](T36-windows-layout.md) | P0 | T03、T04 | A25 A33 A36 |
 | T37 | [拖动吸附与热区预览](T37-windows-snap.md) | P0 | T36 | A26 A36 |
 | T38 | [多屏移动与窗口联测](T38-windows-displays.md) | P0 | T36、T37 | A25–A27 A33 |
+| T46 | [窗口布局收尾](T46-windows-finish.md) | P0 | T36–T38、F04、F06–F10、F13 | A25–A27 A33 |
+| T48 | [窗口布局面板](T48-windows-panel.md) | P0 | T46 | A25 |
 
 ## 阶段验收
 
@@ -155,8 +172,6 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 
 | 交付单元 | 范围 | 照哪些画板 |
 |---|---|---|
-| 选区内识字与翻译结果（随 T23、T26） | 在选区里直接显示识字与翻译结果：系统翻译直接出译文，外接停在待发送并走确认，有低置信行时给「校对」 | LangRegionOcr、LangRegionTrans |
-| 窗口布局面板（T36 之后） | 需求 WIN-15：菜单末项、搜索与快捷键打开面板，锁定作用的窗口，键盘操作，悬停预览不改窗口；依赖 T36，竖屏叫法依赖 T38 | WinPanel、WinPanelStates（含「窗口在竖屏上」一格） |
 | 菜单栏活动状态（随 T12） | 录制与听写时图标变红点加时长，菜单里是状态行加带任务名的操作行，听写只有「停止听写」 | Tray 的「录制中」、BaseMenuStates、RecMenu、RecMenuPaused、MicMenu |
 
 ## 待办卡（未排期）

@@ -13,6 +13,9 @@ import Contracts
     @objc func translateSelection(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         handle("translate.text") { pboard.string(forType: .string) }
     }
+    @objc func pinSelection(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        handle("capture.pin.pin") { pboard.string(forType: .string) }
+    }
     /// - Parameter read: 只在动作可用时才调用，至多一次。菜单项不能随开关隐藏，关着时因此连选中的文字都不看。
     func handle(_ action: ActionID, read: () -> String?) {
         guard let center else { return }
