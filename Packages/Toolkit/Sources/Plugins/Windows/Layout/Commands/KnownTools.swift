@@ -28,7 +28,7 @@ enum KnownTools {
         let hasRival: Bool
         if let name = KnownTools.running(in: apps) {
             let answer = await context.prompts.ask(Question(title: "「\(name)」也在管理窗口", detail: "同时使用会重复响应。",
-                                                            choice: .init(label: "使用方式", options: Uses.allCases.map { .init(id: $0.rawValue, title: $0.title) }, selected: uses.rawValue),
+                                                            choice: .init(label: "使用方式", options: Uses.allCases.map { .init(id: $0.rawValue, title: $0.title) }, selected: uses.rawValue), icon: .init("exclamationmark.triangle", tone: .warning),
                                                             buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "open", title: "打开", role: .primary)]))
             guard answer.button == "open", !Task.isCancelled else { return false }
             uses = answer.choice.flatMap(Uses.init) ?? uses

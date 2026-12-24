@@ -241,6 +241,7 @@ import ToolkitTestSupport
         #expect(!desk.saved.didSetUpKeys)
         let question = try #require(desk.fakes.prompts.asked.first)
         #expect(question.title == "「Rectangle」也在管理窗口" && question.detail == "同时使用会重复响应。" && question.buttons.map(\.title) == ["取消", "打开"])
+        #expect(question.icon?.symbol == "exclamationmark.triangle" && question.icon?.tone == .warning)
         var before = "menu"
         #expect(question.choice?.options.map(\.title) == ["只用菜单", "菜单和快捷键", "菜单、快捷键和拖动吸附"] && question.choice?.selected == "menu")
         for (choice, isPaused, snap) in [("menu", true, SnapMode.off), ("keys", false, .off), ("all", false, .direct), ("menu", true, .off)] {

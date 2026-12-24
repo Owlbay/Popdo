@@ -174,6 +174,7 @@ import ToolkitTestSupport
         #expect(await desk.failure(.restore) == .cancelled)
         let question = try #require(desk.fakes.prompts.asked.first)
         #expect(question.title == "原来的屏幕已断开" && question.detail == nil && question.buttons.map(\.title) == ["取消", "还原到这块屏幕"] && question.buttons.map(\.role) == [.cancel, .primary])
+        #expect(question.icon?.symbol == "display" && question.icon?.tone == .plain)
         #expect(desk.frame() == before && desk.windows.writes.count == writes && desk.component.engine.book[Desk.writing] == record && desk.fakes.notices.shown.isEmpty && desk.bench.failures.isEmpty)
     }
     @Test func 答应了_放到现在这块屏的可见范围里() async throws {
