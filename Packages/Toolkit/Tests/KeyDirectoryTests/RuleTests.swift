@@ -38,6 +38,28 @@ import Testing
         let desk = Desk([own("窗口截图", down, .reserved)], fixed: [fixed("往下", "搜索", down)], shortcuts: [system("应用程序窗口", down)], reserved: [down])
         #expect(await desk.all().reason("窗口截图") == "「搜索」的固定按键")                              // 先于系统那几行
     }
+    @Test func 第6行_没列出的固定按键也点名界面_先于系统那几行() async {
+        let desk = Desk([own("窗口截图", minimize, .reserved), own("区域截图", save, .reserved), own("搜索", down, .reserved)],
+                        fixed: [hidden("重试", "全部快捷键", minimize), hidden("粘贴", "窗口", save), hidden("往下", "搜索", down)], shortcuts: [system("应用程序窗口", down)], reserved: [save])
+        let first = desk.directory.ownSnapshot(), second = await desk.directory.addingSystem(to: first)
+        for snapshot in [first, second, desk.directory.refreshingOwn(in: second)] {
+            #expect(["窗口截图", "区域截图", "搜索"].map { snapshot.reason($0) } == ["「全部快捷键」的固定按键", "「窗口」的固定按键", "「搜索」的固定按键"])
+            #expect(snapshot.conflicts == ["窗口截图", "区域截图", "搜索"])
+        }
+    }
+    @Test func 第6行_几个界面都有时先认列出的() async {
+        let desk = Desk([own("窗口截图", minimize, .reserved), own("区域截图", save, .reserved)],
+                        fixed: [hidden("复制", "窗口", minimize), fixed("复制", "贴图", minimize), fixed("复制", "编辑", minimize), hidden("粘贴", "窗口", save), hidden("粘贴", "编辑", save)])
+        #expect(await desk.all().reason("窗口截图") == "「贴图」的固定按键" && desk.directory.ownSnapshot().reason("区域截图") == "「窗口」的固定按键")
+    }
+    /// 只用来判断撞上了谁：条目、计数、反查与没有它时一样。
+    @Test func 没列出的固定按键不进条目与反查() async {
+        func desk(_ more: FixedKey...) -> Desk { Desk([own("区域截图", save)], fixed: [fixed("更多动作", "搜索", KeyCombo(40, .command))] + more, shortcuts: [system("应用程序窗口", down)], menu: [menu("压缩图片", minimize)]) }
+        let with = await desk(hidden("重试", "全部快捷键", minimize), hidden("往下", "窗口", down), hidden("更多", "窗口", KeyCombo(40, .command))).all(), without = await desk().all()
+        #expect(with.entries == without.entries && with.entries.count == 4)
+        for combo in [minimize, down, more, save] { #expect(with.owners(of: Keystroke(combo)) == without.owners(of: Keystroke(combo))) }
+        #expect(with.lookup(Keystroke(minimize)) == ["压缩图片"])
+    }
     @Test func 第7行_不合规_有名称的系统快捷键() async { await expect(.reserved, down, .usedBy("system:33"), "「应用程序窗口」在用", conflict: true) }
     @Test func 第8行_不合规_没有名称的保留键() async { await expect(.reserved, save, .reservedBySystem, "系统快捷键在用", conflict: true) }
     @Test func 第9行_不合规_都对不上() async { await expect(.reserved, KeyCombo(19, .shift), .unusable, "组合键不可用", conflict: true) }

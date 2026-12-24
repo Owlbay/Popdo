@@ -25,8 +25,17 @@ public struct OwnKey: Sendable, Equatable {
 public struct FixedKey: Sendable, Equatable {
     /// `place` 是所在界面的名字，如「搜索」。
     public var id: ActionID, title: String, scope: ScopeID, place: String, combos: [KeyCombo]
-    public init(id: ActionID, title: String, scope: ScopeID, place: String, combos: [KeyCombo]) {
-        self.id = id; self.title = title; self.scope = scope; self.place = place; self.combos = combos
+    /// 没列出的只用来判断全局键撞上了谁，不进条目、计数与反查。
+    public var isListed: Bool
+    public init(id: ActionID, title: String, scope: ScopeID, place: String, combos: [KeyCombo], isListed: Bool = true) {
+        self.id = id; self.title = title; self.scope = scope; self.place = place; self.combos = combos; self.isListed = isListed
+    }
+}
+extension [FixedKey] {
+    /// 全局键撞上的是哪一个。几个界面都有时先认列出的：用户在「固定按键」里找得到它。
+    public func owner(of combo: KeyCombo) -> FixedKey? {
+        let found = filter { $0.combos.contains(combo) }
+        return found.first(where: \.isListed) ?? found.first
     }
 }
 /// 两组都已排好序，目录照这个次序给条目。

@@ -175,7 +175,9 @@ import Testing
         let model = app.shortcuts
         model.start(); defer { model.stop() }
         func fail(_ combo: KeyCombo) -> String? { model.begin("host.search"); model.recorder.press(combo); model.recorder.release(); return model.recorder.failure?.reason }
-        #expect(fail(KeyCombo(36, .command)) == "「搜索」的固定按键")                                        // ⌘⏎ 没列在固定按键页，也照样拦；几处都用时点名目录里排前面的
+        // ⌘⏎ 几处都用：搜索里的没列在固定按键页，点名列出来的里面排最前的那个界面。
+        let place = try #require(model.fixed.first { $0.rows.contains { $0.combos.contains(KeyCombo(36, .command)) } }?.title)
+        #expect(place != "搜索" && fail(KeyCombo(36, .command)) == "「\(place)」的固定按键")
         #expect(fail(KeyCombo(1, .command))?.hasSuffix("的固定按键") == true && fail(KeyCombo(31, .command))?.hasSuffix("的固定按键") == true)
         #expect(model.recorder.reminded == nil && keys.combos.isEmpty && app.hotkeys.bindings.isEmpty)
         #expect([36, 1, 31].allSatisfy { KeyCombo($0, .command).commonUse == nil })                      // 录不进来的不必有提醒
@@ -188,7 +190,7 @@ import Testing
         let own = app.center.catalog.actions.filter { $0.scope == .searchPanel }
         #expect(own.compactMap(\.suggestedKey?.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "⌘Y", "空格", "⌘⏎", "⌥⌘C"])
         #expect(own.filter(\.isListed).map(\.title) == ["选择", "选择", "执行", "更多动作", "返回"])
-        for combo in [KeyCombo(16, .command), KeyCombo(36, .command), KeyCombo(8, [.option, .command])] {
+        for combo in [KeyCombo(16, .command), KeyCombo(8, [.option, .command])] {                       // ⌘⏎ 别的界面列出了，点名那一个，见上一例
             model.begin("host.search"); model.recorder.press(combo); model.recorder.release()
             #expect(model.recorder.failure?.reason == "「搜索」的固定按键", "\(combo.displayText)")
         }

@@ -264,6 +264,7 @@ import Testing
     @Test func 失效的键说清是谁占着() throws {
         keys.reserved = [t]; keys.occupied = [j]
         let app = try launch(["host.search": j, "demo.shot": t, "demo.read": KeyCombo(8, .command)]), model = app.shortcuts
+        app.useSystemKeys(); model.stop(); model.start()                                                 // 原因出自快捷键目录，这里的登记表里没有它
         #expect(model.row("host.search")?.status == .conflicted("已被占用") && model.row("demo.shot")?.status == .conflicted("系统快捷键在用"))
         #expect(model.row("demo.read")?.status == .conflicted("「设置与编辑窗口」的固定按键"))               // 后来新增的固定按键，不能说成系统
         model.retry("host.search"); #expect(model.recorder.failure == nil && model.notice?.isFault == true)  // 键帽照常，不描红

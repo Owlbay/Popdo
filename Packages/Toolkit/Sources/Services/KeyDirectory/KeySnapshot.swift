@@ -21,6 +21,7 @@ public struct KeyEntry: Identifiable, Sendable, Equatable {
 
         /// 对方查得出：自己的另一个动作，或有名称的系统快捷键。
         case usedBy(KeyEntry.ID)
+        /// 撞上没列出的固定按键时，`KeySnapshot.entries` 里没有这一条。
         case fixedKey(KeyEntry.ID)
         /// 没注册上，键在没有名称的保留键里。
         case reservedBySystem
@@ -85,6 +86,8 @@ public struct KeySnapshot: Sendable, Equatable {
     private let registered: Set<KeyEntry.ID>
     /// 原因里要写的功能名称。
     private let features: [ComponentID: String]
+    /// 固定按键所在的界面，含没列出的：它们不在条目里，原因里仍要点名。
+    private let places: [KeyEntry.ID: String]
 }
 
 // MARK: 判断。规格第 5 节的两张表只写在这里。
@@ -109,7 +112,7 @@ extension KeySnapshot {
                 return own.global.first { $0.id != key.id && $0.combo == key.combo && $0.state == .active }.map { .usedBy($0.entryID) } ?? .occupied
             case .reserved:
                 // 固定按键先查：后来新增的固定按键撞上已保存的键也落在这里，不能说成系统在用。
-                if let fixed = own.fixed.first(where: { $0.combos.contains(key.combo) }) { return .fixedKey(fixed.entryID) }
+                if let fixed = own.fixed.owner(of: key.combo) { return .fixedKey(fixed.entryID) }
                 if let id = system(on: Keystroke(key.combo)) { return .usedBy(id) }
                 return !hasSystem || reserved.contains(key.combo) ? .reservedBySystem : .unusable
             case .refusedBySystem: return .refusedBySystem
@@ -121,14 +124,15 @@ extension KeySnapshot {
         let global = own.global.map {
             KeyEntry(id: $0.entryID, title: $0.title, aliases: $0.aliases, symbol: $0.symbol, keys: [Keystroke($0.combo)], source: .own($0.id), trouble: trouble(of: $0))
         }
-        let fixed = own.fixed.map { key in
+        let fixed = own.fixed.filter(\.isListed).map { key in
             let keys = key.combos.map { Keystroke($0) }
             return KeyEntry(id: key.entryID, title: key.title, detail: key.place, keys: keys, source: .fixed(key.id, scope: key.scope),
                             trouble: keys.lazy.compactMap(system).first.map { .coveredBy($0) })
         }
         self.init(entries: global + fixed + named, hasSystem: hasSystem, app: app, reserved: reserved,
                   registered: Set(own.global.filter { $0.state == .active }.map(\.entryID)),
-                  features: Dictionary(own.global.flatMap(\.state.features).map { ($0.id, $0.title) }) { first, _ in first })
+                  features: Dictionary(own.global.flatMap(\.state.features).map { ($0.id, $0.title) }) { first, _ in first },
+                  places: Dictionary(own.fixed.map { ($0.entryID, $0.place) }) { first, _ in first })
         entries += covered(others.filter { !$0.isSystem })
     }
 
@@ -186,7 +190,7 @@ extension KeySnapshot {
         func owner(_ id: KeyEntry.ID) -> KeyEntry? { entries.first { $0.id == id } }
         switch entry.trouble {
         case .usedBy(let id): return owner(id).map { "「\($0.title)」在用" } ?? "已被占用"
-        case .fixedKey(let id): return "「\(owner(id)?.detail ?? "")」的固定按键"
+        case .fixedKey(let id): return "「\(places[id] ?? "")」的固定按键"
         case .reservedBySystem: return "系统快捷键在用"
         case .occupied: return "已被占用"
         case .refusedBySystem: return "系统不接受"

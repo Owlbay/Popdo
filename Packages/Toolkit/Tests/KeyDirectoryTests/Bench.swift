@@ -41,6 +41,7 @@ let down = KeyCombo(125, .control), save = KeyCombo(1, [.control, .command]), mi
 
 func own(_ title: String, _ combo: KeyCombo, _ state: OwnKey.State = .active) -> OwnKey { OwnKey(id: ActionID("demo.\(title)"), title: title, combo: combo, state: state) }
 func fixed(_ title: String, _ place: String, _ combos: KeyCombo...) -> FixedKey { FixedKey(id: ActionID("fixed.\(place).\(title)"), title: title, scope: ScopeID(place), place: place, combos: combos) }
+func hidden(_ title: String, _ place: String, _ combo: KeyCombo) -> FixedKey { FixedKey(id: ActionID("fixed.\(place).\(title)"), title: title, scope: ScopeID(place), place: place, combos: [combo], isListed: false) }
 func system(_ title: String, _ combo: KeyCombo, globe: Bool = false, id: Int = 33) -> SystemKeyList.Shortcut { .init(id: id, title: title, section: "调度中心", combo: combo, usesGlobe: globe) }
 func item(_ title: String, _ combo: KeyCombo, globe: Bool = false) -> SystemKeyList.MenuKey { .init(id: title, title: title, combo: combo, usesGlobe: globe) }
 func menu(_ title: String, _ combo: KeyCombo, globe: Bool = false) -> MenuKey { MenuKey(title: title, menu: "排列", combo: combo, usesGlobe: globe) }

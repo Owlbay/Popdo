@@ -70,6 +70,12 @@ struct ShortcutBatch: Identifiable {
     /// 固定按键与可改绑动作的次序，由清单定，不会变。不等 `refresh`：快捷键目录也用这两份，那时设置窗口可能一次都没开过。
     @ObservationIgnored private(set) lazy var fixed: [FixedKeyGroup] = fixedKeys()
     @ObservationIgnored private(set) lazy var order: [ActionID] = categorized(features(bindable)).flatMap(\.rows).map(\.id)
+    /// 加上没列出的，判断撞上了谁用：快捷键目录与录入时的提示看同一份，点名的界面才相同。
+    @ObservationIgnored private(set) lazy var everyFixed: [FixedKey] = fixed.flatMap { group in
+        group.rows.map { FixedKey(id: $0.id, title: $0.title, scope: group.id, place: group.title, combos: $0.combos) }
+    } + catalog.actions.filter { $0.scope != .global && !$0.isListed }.compactMap { action in
+        action.suggestedKey.map { FixedKey(id: action.id, title: action.title, scope: action.scope, place: place(of: action), combos: [$0], isListed: false) }
+    }
     private(set) var orphans: [OrphanShortcut] = []
     private(set) var isDamaged = false
     /// 键帽共用的录入状态。录到的组合在这里立即绑定。
@@ -108,8 +114,8 @@ struct ShortcutBatch: Identifiable {
     @ObservationIgnored private var refused: [ActionID: BindFailure] = [:]
     /// 目录给的快照，关窗就丢。系统的键只在 `check()` 时读，之后绑定再变都用读到的这一份重判。
     @ObservationIgnored private var snapshot: KeySnapshot?
-    /// 目录判为冲突的动作与原因。`isFixed` 是撞上目录认得的固定按键。
-    @ObservationIgnored private var conflicts: [ActionID: (reason: String, isFixed: Bool)] = [:]
+    /// 目录判为冲突的动作与原因。
+    @ObservationIgnored private var conflicts: [ActionID: String] = [:]
     @ObservationIgnored private var checking: Task<Void, Never>?
     var isWatching: Bool { !subscriptions.isEmpty }
 
@@ -143,9 +149,7 @@ struct ShortcutBatch: Identifiable {
             let fresh = snapshot.map(directory.refreshingOwn) ?? directory.ownSnapshot()
             snapshot = fresh
             conflicts = fresh.entries.reduce(into: [:]) {
-                guard case .own(let id) = $1.source, $1.isConflict, let reason = fresh.reason(for: $1) else { return }
-                let isFixed = if case .fixedKey = $1.trouble { true } else { false }
-                $0[id] = (reason, isFixed)
+                if case .own(let id) = $1.source, $1.isConflict { $0[id] = fresh.reason(for: $1) }
             }
         }
         let canOpenMap = center.availability(of: Self.map, kind: .empty, from: .menu) == nil   // 与菜单里有没有这一项同一个判断
@@ -223,7 +227,7 @@ struct ShortcutBatch: Identifiable {
         let state = hotkeys.state(of: id)
         if case .conflicted(let reason) = state { return .conflicted(text(for: reason, of: id)) }
         if state == .paused { return .paused("已暂停", enable: nil) }
-        if let known = conflicts[id] { return .conflicted(known.reason) }   // 注册着，但系统的快捷键先收到
+        if let known = conflicts[id] { return .conflicted(known) }   // 注册着，但系统的快捷键先收到
         if hotkeys.shortcut(for: id) != nil { return .active }
         // 没绑定时也要说清是功能没开，还是只差一个组合键。
         switch center.availability(of: id, kind: nil, from: .hotkey) {
@@ -440,20 +444,14 @@ struct ShortcutBatch: Identifiable {
     func text(for failure: BindFailure) -> String {
         switch failure {
         case .usedBy(let other): "「\(title(of: other))」在用"
-        case .fixedKey(let other): "「\(catalog.action(other).map(place) ?? "")」的固定按键"
+        case .fixedKey(let other): "「\(catalog.action(other)?.suggestedKey.flatMap(everyFixed.owner)?.place ?? "")」的固定按键"
         case .reservedBySystem, .rejected: "组合键不可用"
         case .notAllowed: "要带 ⌃、⌥ 或 ⌘"
         }
     }
     /// 保存过的绑定为什么没有生效。与「全部快捷键」面板同一句，都出自目录。
     private func text(for reason: HotkeyRejection, of id: ActionID) -> String {
-        let known = conflicts[id]
-        // 后来新增的固定按键也算不合规，那时不能说是系统在用。目录只知道列出来的固定按键，没列出的要在这里查；
-        // 同一个键在几个界面里都有时，目录说得出就照它写，不然与面板点名的界面不同。
-        if known?.isFixed != true, reason == .reserved, let combo = hotkeys.bindings[id]?.combo, let fixed = catalog.actions.first(where: { $0.scope != .global && $0.suggestedKey == combo }) {
-            return text(for: .fixedKey(fixed.id))
-        }
-        if let known { return known.reason }
+        if let known = conflicts[id] { return known }
         return switch reason {
         case .occupied: "已被占用"
         case .reserved: "系统快捷键在用"

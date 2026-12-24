@@ -24,9 +24,7 @@ extension OwnKeys {
         self.init(global: app.shortcuts.order.compactMap { id in
             guard let action = catalog.action(id), let binding = hotkeys.bindings[id], let state = OwnKey.State(hotkeys.state(of: id), in: catalog) else { return nil }
             return OwnKey(id: id, title: action.title, aliases: action.aliases, symbol: action.symbol, combo: binding.combo, state: state)
-        }, fixed: app.shortcuts.fixed.flatMap { group in
-            group.rows.map { FixedKey(id: $0.id, title: $0.title, scope: group.id, place: group.title, combos: $0.combos) }
-        })
+        }, fixed: app.shortcuts.everyFixed)
     }
 }
 extension OwnKey.State {
