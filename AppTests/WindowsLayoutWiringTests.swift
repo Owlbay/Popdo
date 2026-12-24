@@ -465,6 +465,52 @@ private struct NoSecrets: SecretStore {
         #expect(await eventually { self.layout(app)?.settings.snap == .modifier && self.pointer.isWatched } && failures.isEmpty)
         try await finish(app)
     }
+    /// A36。「连按切换大小」开着：多执行一遍会接着走到三分之二宽，关着时第二遍原地不动，光数写入看不出来。
+    @Test func 停用再启用_重新启动_改绑之后_四个入口各只执行一次() async throws {
+        windows[drawing] = CGRect(x: 1000, y: 600, width: 300, height: 200)
+        let new = KeyCombo(0x26, [.control, .option]), aside = windows[drawing]
+        var ran: [ActionID] = []
+        @MainActor func check(_ app: Composition, _ combo: KeyCombo, _ note: String) async throws {
+            let told = app.center.onSuccess
+            app.center.onSuccess = { ran.append($0); told($0) }
+            defer { app.center.onSuccess = told }
+            let ways: [(String, () async throws -> Void)] = [
+                ("菜单", { self.choose(try self.row("左半屏", app)) }), ("搜索", { try await #require(self.search("左半屏", app).first).actions[0].perform() }), ("快捷键", { self.keys.press(combo) }),
+                ("吸附", {
+                    self.pointer.send(.pressed, 300, 110); self.pointer.send(.dragged, 300, 110)
+                    self.windows[self.writing] = Self.home.offsetBy(dx: -300, dy: 340)
+                    self.pointer.send(.dragged, 0, 450); self.pointer.send(.released, 0, 450)
+                }),
+            ]
+            for (name, go) in ways {
+                windows[writing] = Self.home; ran = []
+                let before = windows.writes.count
+                try await go()
+                #expect(await eventually { !ran.isEmpty && app.center.sessions.isEmpty }, "\(note)，\(name)")
+                try await Task.sleep(for: .milliseconds(30))        // 多出来的那一次会晚一点到
+                #expect(ran == ["windows.leftHalf"] && windows.writes.count == before + 1 && frames == [Self.left, aside], "\(note)，\(name)：\(ran) \(windows.writes.count - before) \(frames)")
+            }
+        }
+        var app: Composition! = try launch()
+        save(app) { $0.set(.direct); $0.cycleSizes = true }
+        try await enable(app)
+        app.hotkeys.setPaused(false, for: id); try app.hotkeys.bind("windows.leftHalf", to: HotkeyBinding(Self.arrow))
+        try await check(app, Self.arrow, "刚开启")
+        for _ in 0..<3 { try await app.runtime.disable([id]); try await enable(app) }
+        try await check(app, Self.arrow, "停用再启用")
+        app = nil
+        app = try launch()
+        #expect(await eventually { self.layout(app)?.snapState == .listening && app.center.sessions.isEmpty })
+        try await check(app, Self.arrow, "重新启动")
+        try app.hotkeys.bind("windows.leftHalf", to: HotkeyBinding(new))
+        try await check(app, new, "改绑")
+        windows[writing] = Self.home; ran = []
+        let before = windows.writes.count
+        keys.press(Self.arrow)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(windows.writes.count == before && frames == [Self.home, aside] && ran.isEmpty && app.center.sessions.isEmpty && failures.isEmpty)
+        try await finish(app)
+    }
     @Test func 拖到边缘松手_经路由排好_还原回到拖动之前() async throws {
         let app = try launch()
         save(app) { $0.set(.direct) }

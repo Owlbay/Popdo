@@ -19,6 +19,12 @@ func screen(_ visible: CGRect, frame: CGRect? = nil, uuid: String = "主屏") ->
         #expect(place(.leftHalf, in: wide, margin: 8, gap: 8) == CGRect(x: 8, y: 38, width: 708, height: 854))
         #expect(place(.rightHalf, in: wide, margin: 8, gap: 8) == CGRect(x: 724, y: 38, width: 708, height: 854))
     }
+    @Test func 左上与左下两角() {
+        #expect(place(.topLeft, in: wide) == CGRect(x: 0, y: 30, width: 720, height: 435))
+        #expect(place(.bottomLeft, in: wide) == CGRect(x: 0, y: 465, width: 720, height: 435))
+        #expect(place(.topLeft, in: wide, margin: 8, gap: 8) == CGRect(x: 8, y: 38, width: 708, height: 423))
+        #expect(place(.bottomLeft, in: wide, margin: 8, gap: 8) == CGRect(x: 8, y: 469, width: 708, height: 423))
+    }
     @Test func 奇数余量归末段() {
         #expect(Geometry.segments(1424, 3, gap: 8).map(\.length) == [469, 469, 470])
         #expect(Geometry.segments(1441, 2, gap: 0).map(\.length) == [720, 721])

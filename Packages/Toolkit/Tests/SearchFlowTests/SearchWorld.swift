@@ -32,13 +32,15 @@ final class OwnFileDisk: FileDisk {
 }
 /// 系统索引的替身。平时当场答「没有」；`hold()` 以后每次查询先停住，`release` 才给结果。
 final class HeldSpotlight: Spotlight {
-    private struct State { var probes = 0, searches: [SpotlightSearch] = [], held: [AsyncThrowingStream<[SpotlightFile], any Error>.Continuation] = [], ended = 0, holds = false }
+    private struct State { var probes = 0, searches: [SpotlightSearch] = [], held: [AsyncThrowingStream<[SpotlightFile], any Error>.Continuation] = [], ended = 0, holds = false, isOff = false }
     private let state = Mutex(State())
     var probes: Int { state.withLock { $0.probes } }
     var searches: [SpotlightSearch] { state.withLock { $0.searches } }
     var ended: Int { state.withLock { $0.ended } }
     func hold(_ isOn: Bool = true) { state.withLock { $0.holds = isOn } }
-    func isIndexed(_ folder: String) -> Bool { state.withLock { $0.probes += 1 }; return true }
+    /// 这台电脑没有系统索引。
+    func turnOff() { state.withLock { $0.isOff = true } }
+    func isIndexed(_ folder: String) -> Bool { state.withLock { $0.probes += 1; return !$0.isOff } }
     func find(_ search: SpotlightSearch) -> AsyncThrowingStream<[SpotlightFile], any Error> {
         AsyncThrowingStream { continuation in
             continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.ended += 1 } }

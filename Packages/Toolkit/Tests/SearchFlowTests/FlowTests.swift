@@ -85,6 +85,25 @@ import ToolkitTestSupport
         #expect(await soon { model.rows.map(\.count) == [1] })
         #expect(await found("样张") == [file])
     }
+    /// A14 的样例：从在设置里选目录一路走到打开，全程没有系统搜索可用。
+    @Test func 系统索引不可用_选定目录后独立查到PixPin() async throws {
+        let file = try world.file("资料/截图工具/PixPin.md"); try world.file("资料/别的.md"); world.spotlight.turnOff()
+        let before = world.ask("PixPin")
+        #expect(await soon { before.isDone } && before.ids("files").isEmpty)
+        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["系统搜索没开，添加目录后可按文件名查找"])
+        let context = bench.settingsContext(for: "search.files"), model = FoldersModel(context: context)
+        model.start(); defer { model.stop(); context.close() }
+        world.fakes.files.onPick = { [world] _ in URL(filePath: world.root + "/资料") }
+        model.add(); model.choose(); await model.work?.value
+        #expect(model.draft?.folder?.title == "资料"); model.commit()
+        #expect(await scanned())
+        for text in ["PixPin.md", "pixpin", "截图工具/PixPin", "PixPin ext:md"] { #expect(await found(text) == [file], "\(text)") }
+        let answer = world.ask("PixPin")
+        #expect(await soon { answer.isDone })
+        guard case .run(let open)? = answer.row(file)?.actions.first?.effect else { Issue.record("没有打开"); return }
+        try await open()
+        #expect(world.fakes.files.opened == [URL(filePath: file)] && world.spotlight.searches.isEmpty && world.spotlight.probes > 0)
+    }
     @Test func 目录移走又移回_打开设置页就接着用() async throws {
         let file = try world.file("资料/样张.txt"), manager = FileManager.default
         try world.remember("资料")
