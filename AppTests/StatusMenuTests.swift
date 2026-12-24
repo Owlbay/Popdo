@@ -61,7 +61,7 @@ import Testing
         let app = launch(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime), menu = NSMenu()
         content.menuNeedsUpdate(menu)
         #expect(menu.titles == ["搜索", "区域截图", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])
-        #expect(menu.tools?.titles == ["搜索", "-", "区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "-",
+        #expect(menu.tools?.titles == ["搜索", "全部快捷键", "-", "区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "-",
                                        "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "框选取字并复制", "识别剪贴板图片", "文字翻译", "-", "管理功能…"])
         menu.update(); menu.tools?.update()                               // 与菜单打开时一样，由系统判断每一项能不能点
         #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled && $0.image != nil } && menu.entries.allSatisfy(\.isEnabled))
@@ -81,9 +81,9 @@ import Testing
         try await app.runtime.disable(["capture.shot"])
         check()
         #expect(open(app).titles == ["搜索", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])
-        #expect(open(app).tools?.titles == ["搜索", "-", "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "框选取字并复制", "识别剪贴板图片", "文字翻译", "-", "管理功能…"])
+        #expect(open(app).tools?.titles == ["搜索", "全部快捷键", "-", "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "框选取字并复制", "识别剪贴板图片", "文字翻译", "-", "管理功能…"])
         // 翻译窗是公共部分，随最后一个开着的引擎一起停，不能单独关。
-        try await app.runtime.disable(["capture.editor", "capture.pin", "ocr.text", "translate.system"])
+        try await app.runtime.disable(["capture.editor", "capture.pin", "shortcuts.map", "ocr.text", "translate.system"])
         check()
         #expect(open(app).titles == ["搜索", "管理功能…", "-", "设置…", "退出"])
     }

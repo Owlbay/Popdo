@@ -232,6 +232,19 @@ private final class Talk: ScriptedComponent {
         hold?.cancel()
     }
 
+    @Test func 暂停的组件_核对时不试也不注册_绑定不动() {
+        registrar.occupied = [left, talk]
+        let hotkeys = bench.startHotkeys(registrar, bindings: bindings)
+        var stored = 0
+        hotkeys.persist = { _ in stored += 1 }
+        hotkeys.setPaused(true, for: "layout")
+        registrar.occupied = []
+        let tries = registrar.attempts
+        hotkeys.recheck()
+        #expect(registrar.attempts == tries + 1 && keys == [talk] && hotkeys.state(of: "layout.left") == .paused)   // 只补没暂停的那个
+        #expect(hotkeys.bindings == bindings && stored == 0)
+    }
+
     @Test func 二十个键一起撤下只通知一次() {
         let hotkeys = bench.startHotkeys(registrar, bindings: bindings)
         var seen: [Int] = []

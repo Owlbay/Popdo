@@ -10,10 +10,10 @@ let root = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLast
 func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(path: "Verification/StageReports/combos.json")) }
 
 @Suite struct 组合清单 {
-    @Test func 规格里的15个组件与8个插件_编号不重复_推荐配置是7开8关() throws {
+    @Test func 规格里的16个组件与9个插件_编号不重复_推荐配置是8开8关() throws {
         let list = try inventory()
-        #expect(list.components.count == 15 && Set(list.components.map(\.id)).count == 15 && Set(list.components.map(\.plugin)).count == 8)
-        #expect(list.components.count { $0.isOnByDefault } == 7)
+        #expect(list.components.count == 16 && Set(list.components.map(\.id)).count == 16 && Set(list.components.map(\.plugin)).count == 9)
+        #expect(list.components.count { $0.isOnByDefault } == 8)
         let modules = list.components.flatMap(\.modules)
         #expect(Set(modules).count == modules.count)
     }
@@ -54,7 +54,7 @@ func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(
         func combo(_ id: String) -> Combo? { combos.first { $0.id == id } }
         #expect(combo("recommended")?.enabled == ["capture.shot", "capture.pin"])       // 长截图、窗口布局默认关
         #expect(combo("off") == Combo(id: "off", title: "全部关闭", enabled: []))
-        #expect(combos.count { $0.id.hasPrefix("only.") } == 15)
+        #expect(combos.count { $0.id.hasPrefix("only.") } == 16)
         #expect(combo("only.capture.pin")?.blocked == nil && combo("only.ocr.text")?.blocked == "未交付（P0）" && combo("only.record.gif")?.blocked == "未交付（P2）")
         #expect(combo("plugin.capture")?.enabled == ["capture.shot", "capture.pin", "capture.scroll"] && combo("plugin.search")?.blocked == "未交付")
         #expect(combo("plugin.windows") == nil)                                           // 与 only.windows.layout 是同一回事
@@ -91,7 +91,7 @@ func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(
         }
         let vault = PreferenceVault(defaults: try #require(InMemory(domain)))
         var book = try #require(try vault.preferences("host.switches", version: 1).load(SwitchBook.self) { _, _ in throw ActionError.stale })
-        #expect(book.enabled == ["capture.pin"] && book.known.count == 15)
+        #expect(book.enabled == ["capture.pin"] && book.known.count == 16)
         book.adopt(Catalog(host: FakeHostComponent.manifest, plugins: [PluginManifest(id: "capture", title: "截图", components: [ComponentManifest(id: "capture.shot", title: "截图", enabledByDefault: true, actions: [])])]))
         #expect(book.enabled == ["capture.pin"])                                          // 默认开的不会自己打开
         let keys = try vault.preferences("host.hotkeys", version: 1).load([ActionID: HotkeyBinding].self) { _, _ in throw ActionError.stale }

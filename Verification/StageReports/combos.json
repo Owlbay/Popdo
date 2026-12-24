@@ -14,7 +14,8 @@
     {"id": "speech.dictation", "plugin": "speech", "title": "语音输入 · 听写", "stage": "P1", "isOnByDefault": false, "modules": ["SpeechDictation", "SpeechInsert", "SpeechExternal"]},
     {"id": "record.video", "plugin": "record", "title": "录制 · 视频", "stage": "P2", "isOnByDefault": false, "modules": ["RecordVideo"]},
     {"id": "record.gif", "plugin": "record", "title": "录制 · 动图", "stage": "P2", "isOnByDefault": false, "modules": ["RecordGIF"]},
-    {"id": "windows.layout", "plugin": "windows", "title": "窗口 · 窗口布局", "stage": "P0", "isOnByDefault": false, "modules": ["WindowsLayout"]}
+    {"id": "windows.layout", "plugin": "windows", "title": "窗口 · 窗口布局", "stage": "P0", "isOnByDefault": false, "modules": ["WindowsLayout"]},
+    {"id": "shortcuts.map", "plugin": "shortcuts", "title": "查快捷键", "stage": "P0", "isOnByDefault": true, "modules": ["ShortcutsMap"]}
   ],
   "shared": ["translate.panel", "record.controls"],
   "fixed": [

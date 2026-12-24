@@ -66,7 +66,9 @@ struct ShortcutBatch: Identifiable {
     private(set) var groups: [ShortcutGroup] = []
     /// 同样的行按类别分组，页面照它显示。
     private(set) var categories: [ShortcutGroup] = []
-    private(set) var fixed: [FixedKeyGroup] = []
+    /// 固定按键与可改绑动作的次序，由清单定，不会变。不等 `refresh`：快捷键目录也用这两份，那时设置窗口可能一次都没开过。
+    @ObservationIgnored private(set) lazy var fixed: [FixedKeyGroup] = fixedKeys()
+    @ObservationIgnored private(set) lazy var order: [ActionID] = categorized(features(bindable)).flatMap(\.rows).map(\.id)
     private(set) var orphans: [OrphanShortcut] = []
     private(set) var isDamaged = false
     /// 键帽共用的录入状态。录到的组合在这里立即绑定。
@@ -125,19 +127,20 @@ struct ShortcutBatch: Identifiable {
         notice = nil; batch = nil; revealed = nil; checked = nil; refused = [:]
     }
     private func refresh() {
-        let bindable = catalog.actions.filter(hotkeys.isBindable)
+        let bindable = bindable
         checkSuggestions(bindable.map(\.id))
-        var fresh: [ShortcutGroup] = [group("host", catalog.host.title, [catalog.host], bindable)]
-        fresh += catalog.plugins.map { group($0.id.rawValue, $0.title, $0.components, bindable) }
-        fresh.removeAll { $0.rows.isEmpty }
+        let fresh = features(bindable)
         if fresh != groups { groups = fresh; categories = categorized(fresh) }
-        if fixed.isEmpty { fixed = fixedKeys() }   // 清单不会变
 
         let known = Set(bindable.map(\.id))
         let lost = hotkeys.bindings.filter { !known.contains($0.key) }.sorted { $0.key < $1.key }.map { OrphanShortcut(id: $0.key, combo: $0.value.combo) }
         if lost != orphans { orphans = lost }
         let damaged = readDamaged()
         if damaged != isDamaged { isDamaged = damaged }
+    }
+    private var bindable: [ActionDescriptor] { catalog.actions.filter(hotkeys.isBindable) }
+    private func features(_ bindable: [ActionDescriptor]) -> [ShortcutGroup] {
+        ([group("host", catalog.host.title, [catalog.host], bindable)] + catalog.plugins.map { group($0.id.rawValue, $0.title, $0.components, bindable) }).filter { !$0.rows.isEmpty }
     }
     /// 没有映射的功能用功能名作组名，排在「其他」之前，与菜单一致。组内按 `placement` 排，相同的保持清单次序。
     /// 宿主自己的排在功能前面，也与菜单一致：它的 `placement` 是给菜单末尾编的号，只在宿主之间比。

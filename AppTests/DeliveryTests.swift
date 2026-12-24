@@ -24,6 +24,7 @@ import Testing
         "record.video record off RecordVideo",
         "record.gif record off RecordGIF",
         "windows.layout windows off WindowsLayout",
+        "shortcuts.map shortcuts on ShortcutsMap",
     ]
     /// 没有开关、随插件在的公共部分。
     private static let shared: Set<ComponentID> = ["translate.panel", "record.controls"]

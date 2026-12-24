@@ -1,7 +1,7 @@
 import Contracts
 import Foundation
 
-/// `Verification/StageReports/combos.json`：规格里的 15 个组件、要人操作的固定组合、它们的输入与动作步数。
+/// `Verification/StageReports/combos.json`：规格里的 16 个组件、要人操作的固定组合、它们的输入与动作步数。
 /// 哪些已经交付不写在这里，由 `Delivery` 从登记代码里读，交付一项功能时不必来改这个文件。
 public struct Inventory: Codable, Sendable {
     public struct Component: Codable, Sendable {
