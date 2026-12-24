@@ -5,6 +5,7 @@ extension Composition {
     static let registrations: [Registration] = [
         .selection,
         .microphone,
+        .external,
         .shot,
         .editor,
         .pin,

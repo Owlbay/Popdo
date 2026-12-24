@@ -1,0 +1,127 @@
+import Contracts
+import Foundation
+
+/// 外接请求的非成功终态。带文字的几种由适配器给出界面文案，不得放进厂商返回的原文。
+public enum ExternalError: Error, Sendable, Equatable {
+    case cancelled
+    /// 发起的组件已停用。
+    case disabled(ComponentID)
+    case systemOnly
+    /// 确认之后内容、参数或服务变了，或这次确认已经用过。要重新确认。
+    case stale
+    /// 服务已删除。
+    case noService
+    case badAddress, insecureAddress
+    /// 发送前就不合适，如「5,312 / 5,000 字符」。
+    case unsuitable(String)
+    /// 适配器给的请求不合规则，没有发送。
+    case malformed
+    case offline
+    case unreachable
+    /// 服务要求转到别的地址。不跟随。
+    case redirected
+    case unauthorized, forbidden, rateLimited, quotaExceeded
+    /// HTTP 状态码。
+    case server(Int)
+    /// 可能已经发到，但没有收到完整结果。
+    case noReply(mayCharge: Bool)
+    case badResponse
+    /// 厂商的其他业务错误，如「电脑时间不准」。
+    case rejected(String)
+
+    /// 适配器没有特别处理时，按 HTTP 状态归类。
+    public init(status: Int) {
+        self = switch status {
+        case 401: .unauthorized
+        case 402: .quotaExceeded
+        case 403: .forbidden
+        case 429: .rateLimited
+        default: .server(status)
+        }
+    }
+
+    /// 一句原因，不带句号。
+    public func text(service name: String, purpose: ServicePurpose) -> String {
+        switch self {
+        case .cancelled: "已取消"
+        case .disabled: "功能未开启"
+        case .systemOnly: "已设为只用系统自带"
+        case .stale: "内容或服务变了"
+        case .noService: "服务已删除"
+        case .badAddress: "地址无效"
+        case .insecureAddress: "不是本机地址，要用 https"
+        case .unsuitable(let text), .rejected(let text): text
+        case .malformed: "没有发送：请求格式不对"
+        case .offline: "没有网络"
+        case .unreachable: "\(name)\(name.gap)连不上"
+        case .redirected: "\(name)\(name.gap)要转到别的地址，没有继续"
+        case .unauthorized: "\(name)\(name.gap)不接受这个密钥"
+        case .forbidden:
+            switch purpose {
+            case .ocr: "账户没开通识字"
+            case .translate: "账户没开通文本翻译"
+            case .transcribe: "账户没开通转写"
+            }
+        case .rateLimited: "\(name)\(name.gap)请求太频繁"
+        case .quotaExceeded: "\(name)\(name.gap)本月额度用完"
+        case .server(let status): "\(name)\(name.gap)出错（\(status)）"
+        case .noReply(mayCharge: true): "没收到结果，可能已计费"
+        case .noReply(mayCharge: false): "没收到完整结果，服务可能已处理过"
+        case .badResponse: "\(name)\(name.gap)出错（返回格式不对）"
+        }
+    }
+    /// 组件的 `perform` 只能抛契约里的错误。
+    public func actionError(service name: String, purpose: ServicePurpose) -> ActionError {
+        switch self {
+        case .cancelled: .cancelled
+        case .disabled(let component): .disabled(component)
+        case .stale: .stale
+        case .systemOnly, .noService: .needsSetup(text(service: name, purpose: purpose))
+        default: .failed(.external, text(service: name, purpose: purpose))
+        }
+    }
+    /// 写进日志的类别，不含任何文字内容。
+    var code: String {
+        switch self {
+        case .cancelled: "cancelled"
+        case .disabled: "disabled"
+        case .systemOnly: "systemOnly"
+        case .stale: "stale"
+        case .noService: "noService"
+        case .badAddress, .insecureAddress: "address"
+        case .unsuitable: "unsuitable"
+        case .malformed: "malformed"
+        case .offline: "offline"
+        case .unreachable: "unreachable"
+        case .redirected: "redirected"
+        case .unauthorized: "unauthorized"
+        case .forbidden: "forbidden"
+        case .rateLimited: "rateLimited"
+        case .quotaExceeded: "quotaExceeded"
+        case .server: "server"
+        case .noReply: "noReply"
+        case .badResponse: "badResponse"
+        case .rejected: "rejected"
+        }
+    }
+
+    /// 系统网络错误只取类别。原错误里带着完整地址，不能往外传。
+    init(_ error: any Error, mayCharge: Bool) {
+        if case .noReply? = error as? ExternalError { self = .noReply(mayCharge: mayCharge); return }   // 断流由解析方发现，收不收费只有这里知道
+        if let error = error as? ExternalError { self = error; return }
+        if error is CancellationError { self = .cancelled; return }
+        self = switch (error as? URLError)?.code {
+        case .cancelled: .cancelled
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: .offline
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed, .appTransportSecurityRequiresSecureConnection,
+             .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: .unreachable
+        // 其余都说不准对方收到没有，按收到了算。
+        default: .noReply(mayCharge: mayCharge)
+        }
+    }
+}
+
+extension String {
+    /// 中文与西文之间空一格：「DeepL 出错」「本机模型出错」。
+    var gap: String { last?.isASCII == true ? " " : "" }
+}

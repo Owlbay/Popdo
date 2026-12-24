@@ -27,6 +27,7 @@ let package = Package(
             "MicrophoneAccess",
             "Look",
             "Hotkeys",
+            "ExternalRequests", "RequestReview",
             "CaptureShot",
             "CaptureEditor",
             "CapturePin",
@@ -43,6 +44,9 @@ let package = Package(
         service("Selection", ["StillCapture", "Look"]),
         service("MicrophoneAccess"),
         core("Hotkeys"),
+        service("ExternalRequests"),
+        // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
+        .target(name: "RequestReview", dependencies: ["Contracts", "ExternalRequests"], path: "Sources/Shared/RequestReview"),
         component("CaptureShot", path: "Capture/Shot", services: ["Selection", "Look"]),
         component("CaptureEditor", path: "Capture/Editor", services: ["Look"]),
         component("CapturePin", path: "Capture/Pin", services: ["Look"]),
@@ -52,6 +56,7 @@ let package = Package(
             "StillCapture", "Selection",
             "MicrophoneAccess",
             "Hotkeys",
+            "ExternalRequests",
         ], path: "Sources/TestSupport"),
         tests("ContractsTests", []),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
@@ -63,6 +68,8 @@ let package = Package(
         tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
         // 只供 HotkeysTests 启动的另一个进程，扮演占用组合键的别的应用。
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
+        tests("ExternalRequestsTests", ["ExternalRequests"]),
+        tests("RequestReviewTests", ["ExternalRequests", "RequestReview"]),
         tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
         // 编辑窗口里不必显示窗口就能查的部分，随时能跑。

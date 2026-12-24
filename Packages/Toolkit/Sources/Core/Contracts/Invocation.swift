@@ -69,5 +69,5 @@ public enum ActionError: Error, Sendable, Equatable {
     case failed(FailureCode, String)
 }
 public enum FailureCode: String, Sendable {
-    case capture, clipboard, file, diskFull, image, hotkey, release, internalError
+    case capture, clipboard, file, diskFull, image, hotkey, release, internalError, external
 }
