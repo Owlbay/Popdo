@@ -329,6 +329,22 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
     func shutdown() async throws(ActionError) {}
 }
 
+/// 不显示窗口：窗口都是替身，看得见看不见由测试说了算。
+@MainActor @Suite struct 窗口里再开窗口的焦点 {
+    @Test(arguments: [false, true]) func 只有第一扇经过动作_两扇都关掉才交还(closesSecondFirst: Bool) {
+        let desk = FakeDesk(), windows = [UnseenWindow(), UnseenWindow()]
+        desk.windows = { windows }
+        let action = desk.focus.hold()
+        windows[0].isShown = true
+        action.end()
+        windows[1].isShown = true                                         // 编辑窗口里再开一扇，不经过动作
+        let order = closesSecondFirst ? [1, 0] : [0, 1]
+        windows[order[0]].close(); #expect(desk.given.isEmpty && desk.focus.isListening)
+        desk.activate(desk.b); desk.activate(.current)
+        windows[order[1]].close(); #expect(desk.given == [desk.b] && !desk.focus.isListening)
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) struct 动作期间的焦点 {
     let desk = FakeDesk(), center = CommandRouter.stub(Opener.self), actionFocus: ActionFocus
     init() { actionFocus = ActionFocus(center: center, focus: desk.focus) }
@@ -368,6 +384,15 @@ extension Result { var failure: Failure? { if case .failure(let error) = self { 
         }
         windows[0].close(); #expect(desk.given.isEmpty && desk.focus.isListening)
         windows[1].close(); #expect(desk.given == [desk.a] && !desk.focus.isListening)
+    }
+
+    @Test func 动作打开的窗口里又开一扇_先关原来那扇_全部关掉才交还() async throws {
+        let first = makeWindow(), second = makeWindow(); defer { first.close(); second.close() }
+        Opener.work = { _ throws(ActionError) in first.orderFront(nil) }
+        try await run("opener.once")
+        second.orderFront(nil)
+        first.close(); #expect(desk.given.isEmpty && desk.focus.isListening)
+        second.close(); #expect(desk.given == [desk.a] && !desk.focus.isListening)
     }
 
     @Test func 没有留下窗口就在结束时交还一次() async throws {

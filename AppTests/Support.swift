@@ -42,10 +42,11 @@ import Testing
     let a: NSRunningApplication, b: NSRunningApplication
     var front: NSRunningApplication?, isActive = true
     private(set) var given: [NSRunningApplication] = []
+    var windows: () -> [NSWindow] = { NSApp.windows }
     private let center = NotificationCenter()
     /// 取消后路由立即返回，说明窗随后才收起，因此替身可能先没了。
     private(set) lazy var focus = FocusKeeper(front: { [weak self] in self?.front }, isActive: { [weak self] in self?.isActive ?? false },
-                                              give: { [weak self] in self?.given.append($0) }, notifications: center)
+                                              give: { [weak self] in self?.given.append($0) }, windows: { [weak self] in self?.windows() ?? [] }, notifications: center)
     init() {
         let others = NSWorkspace.shared.runningApplications.filter { $0 != .current && !$0.isTerminated }
         a = others[0]; b = others[1]; front = a
@@ -55,6 +56,24 @@ import Testing
         front = app; isActive = app == .current
         center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil, userInfo: [NSWorkspace.applicationUserInfoKey: app])
     }
+}
+/// 永远不上屏幕的窗口：是否可见、有没有键盘由测试说了算，要它到前面来只记一次。
+@MainActor final class UnseenWindow: NSWindow {
+    var isShown = false, hasKeyboard = false
+    private(set) var fronted = 0, received: [NSEvent.EventType] = []
+    init(_ content: NSView? = nil, size: CGSize = CGSize(width: 200, height: 100)) {
+        super.init(contentRect: CGRect(origin: .zero, size: size), styleMask: .titled, backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        if let content { contentView = content }
+    }
+    override var isVisible: Bool { isShown }
+    override var isKeyWindow: Bool { hasKeyboard }
+    override var canBecomeMain: Bool { true }
+    override func makeKeyAndOrderFront(_ sender: Any?) { fronted += 1 }
+    /// 收下但不处理：右键照常分发会弹出菜单。
+    override func sendEvent(_ event: NSEvent) { received.append(event.type) }
+    override func order(_ place: NSWindow.OrderingMode, relativeTo other: Int) {}
+    override func close() { super.close(); isShown = false }
 }
 @MainActor func item(_ id: String, run: @escaping @MainActor () -> Void = {}) -> SearchItem {
     SearchItem(id: id, title: "标题\(id)", symbol: "doc", origin: "测试", actions: [

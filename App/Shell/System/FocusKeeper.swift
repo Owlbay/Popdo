@@ -16,7 +16,7 @@ import AppKit
         func end(returning: Bool = true) { keeper?.end(self, returning: returning); keeper = nil }
     }
 
-    private let front: () -> NSRunningApplication?, isActive: () -> Bool, give: (NSRunningApplication) -> Void
+    private let front: () -> NSRunningApplication?, isActive: () -> Bool, give: (NSRunningApplication) -> Void, windows: () -> [NSWindow]
     private let notifications: NotificationCenter
     private var holds: [Hold] = []
     private var observer: (any NSObjectProtocol)?
@@ -28,8 +28,9 @@ import AppKit
     init(front: @escaping () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication },
          isActive: @escaping () -> Bool = { NSApp.isActive },
          give: @escaping (NSRunningApplication) -> Void = { NSApp.yieldActivation(to: $0); $0.activate() },
+         windows: @escaping () -> [NSWindow] = { NSApp.windows },
          notifications: NotificationCenter = NSWorkspace.shared.notificationCenter) {
-        self.front = front; self.isActive = isActive; self.give = give; self.notifications = notifications
+        self.front = front; self.isActive = isActive; self.give = give; self.windows = windows; self.notifications = notifications
     }
 
     /// - Parameter window: 长期开着的主窗口。它最小化或不可见时，不妨碍别的占用结束后归还焦点。
@@ -53,8 +54,9 @@ import AppKit
         holds.removeAll { $0 === hold || $0.isWindowBound && $0.window == nil }
         if !returning { previous = nil }
         // 正在关闭的窗口此刻仍是可见的，要排除。浮动面板（搜索、贴图）不能成为主窗口，不算「还有窗口在用」。
-        let open = NSApp.windows.filter { $0 !== hold.window && $0.isVisible && $0.canBecomeMain }
-        if !hold.isWindowBound { open.forEach(follow) }
+        let open = windows().filter { $0 !== hold.window && $0.isVisible && $0.canBecomeMain }
+        // 不论结束的是哪种占用都接管：编辑窗口里再开的那扇不经过动作，先关掉原来那扇时账上就没人了。
+        open.forEach(follow)
         // 但正在里面打字的面板要等它用完：交还焦点会让它失去键盘，搜索面板还会当场收起。
         let panel = isActive() ? typingPanel : nil
         if let panel { follow(panel) }
@@ -69,7 +71,7 @@ import AppKit
     /// 占用还没结束就先交还，占用照旧。用于马上要出现别的程序的窗口时：事后再还会把那个窗口盖住。
     /// 本应用还有窗口或面板在用时不还。
     func giveBack() {
-        let isInUse = NSApp.windows.contains { $0.isVisible && ($0.canBecomeMain || $0.sheetParent != nil) } || typingPanel != nil
+        let isInUse = windows().contains { $0.isVisible && ($0.canBecomeMain || $0.sheetParent != nil) } || typingPanel != nil
         guard !isInUse, isActive(), let app = previous, !app.isTerminated else { return }
         previous = nil   // 免得占用结束时再还一次；它真的到了前台会重新记上
         give(app)
