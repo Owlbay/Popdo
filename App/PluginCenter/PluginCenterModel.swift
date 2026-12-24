@@ -73,6 +73,8 @@ extension ComponentManifest {
     private(set) var damagedHostItems: [ComponentID] = []
     /// 向用户要过的权限，给没给都算。
     private var asked: Set<Permission> = []
+    /// 自己报了问题的组件，如目录离线的「文件」。
+    private var troubled: Set<ComponentID> = []
     /// 占着资源的组件：正在用麦克风、录屏，或后台还在干活。
     private var occupying: Set<ComponentID> = []
     /// 首次打开、又没有默认项的插件，等用户勾选。
@@ -202,6 +204,8 @@ extension ComponentManifest {
     private func readActivity() {
         let everAsked = Set(catalog.components.flatMap(\.permissions.keys)).filter(permissions.wasAsked)
         if everAsked != asked { asked = everAsked }
+        let reported = Set(center.activities.filter { if case .attention = $0.activity.state { true } else { false } }.map(\.component))
+        if reported != troubled { troubled = reported }
         readOccupying()
     }
     private func readOccupying() {
@@ -225,7 +229,9 @@ extension ComponentManifest {
         self.landing = nil
         return landing
     }
-    func needsAttention(_ row: ComponentRow) -> Bool { row.issues.contains(where: \.isFault) || !deniedPermissions(of: row).isEmpty }
+    func needsAttention(_ row: ComponentRow) -> Bool {
+        row.issues.contains(where: \.isFault) || !deniedPermissions(of: row).isEmpty || troubled.contains(row.id)
+    }
     /// 组件没写图标时用功能的。
     func symbol(of id: ComponentID) -> String {
         if let symbol = catalog.component(id)?.symbol, !symbol.isEmpty { return symbol }

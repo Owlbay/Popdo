@@ -14,7 +14,7 @@ import Testing
     static var parts: [ComponentID: Part] = [:]
     static func of(_ id: ComponentID) -> Part { parts[id] ?? { let part = Part(); parts[id] = part; return part }() }
     static var created: Int { parts.values.reduce(0) { $0 + $1.created } }
-    var created = 0, resumed = 0, keepsHold = false, sources: [EntryID] = [], error: ActionError?
+    var created = 0, resumed = 0, keepsHold = false, sources: [EntryID] = [], error: ActionError?, activities: [Activity] = []
     private var hold: Hold?
     func perform(_ call: Invocation, _ context: ComponentContext) throws(ActionError) -> Content {
         sources.append(call.source)
@@ -29,6 +29,7 @@ import Testing
 extension Fake {
     func perform(_ call: Invocation) async throws(ActionError) -> Content { try Part.of(Self.manifest.id).perform(call, context) }
     func shutdown() async throws(ActionError) { Part.of(Self.manifest.id).stop() }
+    var activities: [Activity] { Part.of(Self.manifest.id).activities }
 }
 /// 公共部分：有动作、有设置、有数据，也会恢复。
 @MainActor private final class Common: Fake {
@@ -708,6 +709,26 @@ private struct BlockView: View {
                                      permissions: [.accessibility: ""], optionalPermissions: [.accessibility])
         #expect(both.requiredPermissions == [.accessibility])                 // 既必需又可选，按必需
         #expect(Composition.plugins.first { $0.id == "capture" }?.components.map(\.requiredPermissions).filter { !$0.isEmpty } == [[.screenCapture]])
+    }
+
+    /// 目录离线、无权访问这类：侧栏与筛选都算，菜单栏图标不跟着亮，也不算权限出了问题。
+    @Test(arguments: ["mix.voice", "mix.common"] as [ComponentID]) func 组件自己报了问题_侧栏与筛选跟着变_菜单栏图标不变(_ id: ComponentID) async throws {
+        let app = try launch(), model = center(app), part = Part.of(id)
+        let menu = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault), page = PermissionsDataModel(center: model, commands: app.center, permissions: permissions)
+        permissions.granted = Set(Permission.allCases); model.permissionsChanged()
+        let side = SidebarModel { model.entries(shortcuts: app.shortcuts) {} }
+        func marked() -> [String] { #expect(!menu.needsAttention && !page.needsAttention); side.filter = .attention; defer { side.filter = .all }; return side.rows.map(\.title) }
+        func report(_ states: Activity.State...) { part.activities = states.enumerated().map { Activity(id: "\($0)", title: "资料", symbol: "folder", state: $1) }; app.center.changes.send() }
+        await model.open([id == "mix.common" ? "mix.paste" : id])
+        try await run(app, id == "mix.common" ? "mix.show" : "mix.tap")          // 有了实例才问得到
+        #expect(marked().isEmpty)
+        report(.running, .paused, .listening, .deferred(.memory)); #expect(marked().isEmpty)   // 在忙、在等都不是问题
+        report(.running, .attention("磁盘未连接"))
+        #expect(marked() == ["混合"] && model.row(id).map(model.needsAttention) == true && model.row("mix.paste").map(model.needsAttention) == false && model.row("solo.one").map(model.needsAttention) == false)
+        report(.running); #expect(marked().isEmpty)
+        report(.attention("无权访问")); #expect(marked() == ["混合"])
+        try await app.runtime.disable(plugin: "mix"); #expect(marked().isEmpty)     // 关着的不催
+        part.activities = []
     }
 
     // MARK: 键帽与按键方式
