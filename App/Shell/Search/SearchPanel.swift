@@ -6,7 +6,7 @@ import StillCapture
 import SwiftUI
 
 /// 搜索面板。不激活本应用，因此收起后焦点自然回到原来的应用（HST-03）。
-@MainActor final class SearchPanel: NSPanel, NSTextFieldDelegate {
+@MainActor final class SearchPanel: NSPanel, NSTextFieldDelegate, @MainActor NSDraggingDestination {
     let model: SearchModel
     let field = NSTextField()
     private let center: any CommandCenter
@@ -19,12 +19,24 @@ import SwiftUI
     private var typed = ""
     /// 失去键盘就收起。
     var closesOnResignKey = true
+    /// 拖入、粘贴来的内容；没有登记这个来源就没有，面板只管搜索。
+    private let intake: IntakeModel?, mouse: any MouseWatch
+    private var dismissal = PanelDismissal(), release: Subscription?
+    /// 输入框换成自己的编辑器：⌘V 先看是不是交来一样东西；拖来的让给面板，否则文件会变成一段路径文字。
+    private lazy var editor = {
+        let editor = IntakeEditor()
+        editor.isFieldEditor = true; editor.isRichText = false; editor.importsGraphics = false
+        editor.onPaste = { [weak self] in self?.paste(nil) }
+        editor.canPaste = { [weak self] in if let intake = self?.intake { IntakeDrop.canPaste(from: intake.board) } else { false } }
+        return editor
+    }()
 
     /// - Parameter target: 打开前取一次前台窗口。
     /// - Parameter ask: 条目动作失败时弹提示窗。
-    init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(),
+    init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(), mouse: any MouseWatch = SystemMouse(),
          target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }, ask: @escaping PluginCenterDialogs.Ask = { await Prompt.show($0) }) {
-        self.center = center; self.target = target; self.ask = ask
+        self.center = center; self.target = target; self.ask = ask; self.mouse = mouse
+        intake = sources.lazy.compactMap { $0 as? IntakeSource }.first?.model
         model = SearchModel(center: center, sources: sources, images: images)
         super.init(contentRect: CGRect(x: 0, y: 0, width: SearchLayout.width, height: SearchLayout.input),
                    styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
@@ -50,19 +62,29 @@ import SwiftUI
         field.placeholderString = model.placeholder
         field.setAccessibilityLabel("搜索")
         field.delegate = self
-        let content = NSHostingView(rootView: SearchView(model: model, field: field) { [weak self] in self?.execute() } run: { [weak self] in self?.run($0) })
+        let content = NSHostingView(rootView: SearchView(model: model, field: field, intake: intake) { [weak self] in self?.execute() } run: { [weak self] in self?.run($0) })
         content.sizingOptions = []   // 尺寸由面板按行数定，不靠内容反推
         contentView = content
         model.onChange = { [weak self] in self?.follow() }
+        guard let intake else { return }
+        registerForDraggedTypes(IntakeDrop.types)
+        intake.onChange = { [weak self] in self?.cover() }
+        intake.onFinish = { [weak self] in self?.dismiss() }
+        intake.stepAside = { [weak self] isAside in
+            guard let self, isOpen else { return }
+            if isAside { orderOut(nil) } else { raise() }
+        }
     }
     override var canBecomeKey: Bool { true }
 
-    func present() {
+    /// 正看着交入的内容时再按一次热键是收起：那时面板可能没有键盘，Esc 送不到。
+    func present() { if isOpen, intake?.isShowing == true { dismiss() } else { raise() } }
+    private func raise() {
         let wake = isOpen ? nil : OSSignposter.stage.beginInterval("wake")
         if !isOpen { begin() }
         layoutIfNeeded()   // 首次打开时 SwiftUI 还没把输入框放进窗口，不先布局就聚焦不了
         makeKeyAndOrderFront(nil)
-        makeFirstResponder(field)
+        makeFirstResponder(intake?.isShowing == true ? nil : field)
         guard let wake else { return }
         // 画面提交后仍握着键盘才算能用；没拿到就不收尾，检查工具按没就绪记。
         RunLoop.main.perform { [weak self] in
@@ -75,7 +97,7 @@ import SwiftUI
     /// 打开但还没上屏。
     func begin() {
         let target = target()   // 面板自己上来之前取
-        subscription = center.changes.observe { [weak self] in self?.model.refresh() }
+        subscription = center.changes.observe { [weak self] in self?.model.refresh(); self?.intake?.refresh() }
         field.stringValue = ""; typed = ""
         place()
         model.open(target: target, app: target.flatMap(TargetApp.init))
@@ -83,6 +105,8 @@ import SwiftUI
     func dismiss() {
         guard isOpen else { return }
         subscription = nil
+        dismissal = PanelDismissal(); release = nil
+        intake?.close()
         model.close()
         quickLook?.finish(); quickLook = nil
         orderOut(nil)
@@ -109,8 +133,12 @@ import SwiftUI
     }
     /// 按现有内容改高，顶边不动。换词后第一批结果到之前保持原高，免得边输入边跳。
     private func fit() {
-        guard !model.isWaiting else { return }
-        let height = SearchLayout.height(of: model)
+        let height: CGFloat
+        // 拖到面板上时不变矮，否则指针会落到面板外面，来回闪。
+        if let intake, intake.isHovering { height = max(frame.height, IntakeLayout.hovering) } else if let intake, intake.isShowing { height = IntakeLayout.height(of: intake) } else {
+            guard !model.isWaiting else { return }
+            height = SearchLayout.height(of: model)
+        }
         if height != frame.height { setFrame(CGRect(x: frame.minX, y: frame.maxY - height, width: SearchLayout.width, height: height), display: true) }
     }
     /// 放在鼠标所在屏幕偏上的位置，长到最高时也不会落到屏幕外。
@@ -122,6 +150,73 @@ import SwiftUI
     }
     /// 指针顶在上沿时纵坐标正好等于 maxY，`contains` 不认。
     static func index(of pointer: CGPoint, in screens: [CGRect]) -> Int? { screens.firstIndex { NSMouseInRect(pointer, $0, false) } }
+
+    // MARK: 交入（拖入、⌘V、选图）
+
+    /// 换上或撤下交入的内容。那时没有输入框，按键由面板自己接。
+    private func cover() {
+        guard let intake, isOpen else { return }
+        if intake.isShowing {
+            while model.back() {}
+            if firstResponder !== self { makeFirstResponder(nil) }
+        } else if field.currentEditor() == nil {
+            makeFirstResponder(field)
+            field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        }
+        fit()
+    }
+    private func take(_ parcel: IntakeParcel) {
+        guard let intake else { return }
+        guard case .text(let text) = parcel else { return intake.take(parcel) }
+        // 文字只当查询词，不当命令名，也不当路径（CTL-08）。
+        while model.back() {}
+        intake.clear(); intake.handed = text
+        if model.query == text { model.refresh() } else { model.type(text) }
+    }
+    /// ⌘V。输入框在编辑时由它的编辑器转过来，看着交入的内容时系统直接送到这里。
+    @objc func paste(_ sender: Any?) {
+        guard let intake else { return }
+        let board = intake.board
+        if let parcel = IntakeDrop.paste(from: board) { return take(parcel) }
+        guard intake.isShowing else {
+            intake.handed = board.string(forType: .string)
+            editor.readSelection(from: board, type: .string)
+            return
+        }
+        // 与输入框里同一条规则：图片附带文字的，要的是文字。
+        if let text = board.string(forType: .string), !text.allSatisfy(\.isWhitespace) { take(.text(text)) }
+    }
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        intake != nil && object as? NSTextField === field ? editor : super.fieldEditor(createFlag, for: object)
+    }
+
+    func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard let intake, !intake.isRunning, !intake.isPicking else { return [] }
+        let operation = IntakeDrop.operation(sender.draggingSourceOperationMask)
+        if operation != [] { intake.isHovering = true; receive(.entered) }
+        return operation
+    }
+    func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { intake?.isHovering == true ? IntakeDrop.operation(sender.draggingSourceOperationMask) : [] }
+    func draggingExited(_ sender: (any NSDraggingInfo)?) { intake?.isHovering = false; receive(.exited) }
+    func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let parcel = IntakeDrop.accept(pasteboard: sender.draggingPasteboard)
+        intake?.isHovering = false
+        guard let parcel else { return false }
+        receive(.dropped)
+        take(parcel)
+        if isVisible { makeKey() }   // 键盘回到面板，回车就是第一项
+        return true
+    }
+    func draggingEnded(_ sender: any NSDraggingInfo) { intake?.isHovering = false; receive(.ended) }
+
+    private func receive(_ event: PanelDismissal.Event) {
+        guard isOpen else { return }
+        if dismissal.receive(event) { return dismiss() }
+        guard dismissal.isWaiting else { release = nil; return }
+        guard release == nil else { return }
+        release = mouse.onRelease { [weak self] in self?.receive(.released) }
+        if !mouse.isDown { receive(.released) }   // 装上之前就松开了
+    }
 
     // MARK: 执行
 
@@ -151,12 +246,28 @@ import SwiftUI
     private static let space = KeyCombo(49), quickLookKey = KeyCombo(16, .command)   // ⌘Y
     private var isComposing: Bool { (field.currentEditor() as? NSTextView)?.hasMarkedText() == true }
 
-    override func resignKey() { super.resignKey(); if closesOnResignKey { dismiss() } }
+    override func resignKey() {
+        super.resignKey()
+        // 没有交入这一层就没有拖入可等；点的是自己的窗口（设置、编辑、贴图）也不等，那里的松手听不到。
+        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true)) }
+    }
+    override func becomeKey() { super.becomeKey(); receive(.becameKey) }
     override func performClose(_ sender: Any?) { dismiss() }
     /// 组词时输入法没用掉的 Esc 会一路传到窗口，默认做法是关窗。
-    override func cancelOperation(_ sender: Any?) { if !isComposing { dismiss() } }
+    override func cancelOperation(_ sender: Any?) { if let intake, intake.isShowing { intake.clear() } else if !isComposing { dismiss() } }
+    /// 看着交入的内容时没有输入框，↑ ↓ 回车 Esc 都到这里。
+    override func keyDown(with event: NSEvent) {
+        guard let intake, intake.isShowing else { return super.keyDown(with: event) }
+        switch event.keyCode {
+        case 125: intake.move(1)
+        case 126: intake.move(-1)
+        case 36, 76: if !event.isARepeat, !intake.execute() { NSSound.beep() }
+        case 53: intake.clear()
+        default: super.keyDown(with: event)
+        }
+    }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, !isComposing {
+        if event.type == .keyDown, !isComposing, intake?.isShowing != true {
             if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, event.charactersIgnoringModifiers?.lowercased() == "k" {
                 model.toggleActions()
                 return true
@@ -167,7 +278,7 @@ import SwiftUI
     }
     /// 不带修饰键的动作键（空格）也会打进输入框，要在分发之前拦下。
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, !isComposing, event.modifierFlags.isDisjoint(with: [.command, .option, .control]), press(event) { return }
+        if event.type == .keyDown, !isComposing, intake?.isShowing != true, event.modifierFlags.isDisjoint(with: [.command, .option, .control]), press(event) { return }
         super.sendEvent(event)
     }
     private func press(_ event: NSEvent) -> Bool {
@@ -207,4 +318,14 @@ extension TargetApp {
         guard case .window(let window) = target, let app = NSRunningApplication(processIdentifier: window.processID), let name = app.localizedName else { return nil }
         self.init(name: name, icon: app.icon)
     }
+}
+
+/// 搜索框的编辑器。
+private final class IntakeEditor: NSTextView {
+    var onPaste: () -> Void = {}, canPaste: () -> Bool = { false }
+    override func paste(_ sender: Any?) { onPaste() }
+    /// 纯文字的编辑器见剪贴板里只有图片，会把主菜单的「粘贴」判成不可用，⌘V 就到不了上面。
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(paste(_:)) ? canPaste() : super.validateUserInterfaceItem(item) }
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action == #selector(paste(_:)) ? canPaste() : super.validateMenuItem(item) }
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
 }

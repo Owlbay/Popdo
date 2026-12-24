@@ -7,7 +7,7 @@ extension Composition {
     static let registrations: [Registration] = []
 #else
     static let registrations: [Registration] = [
-        .hostAppearance, .hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .hostRunning,
+        .hostAppearance, .hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .hostRunning, .hostIntake,
         .selection,
         .microphone,
         .external,

@@ -42,12 +42,23 @@ import SwiftUI
 struct SearchView: View {
     let model: SearchModel
     let field: NSTextField
+    /// 正在看交入的内容时盖在上面。
+    var intake: IntakeModel?
     /// 执行选中的；执行指定的一个动作，如提示条上的按钮。
     let execute: () -> Void, run: (SearchResult.Action) -> Void
 
     var body: some View {
+        let isHovering = intake?.isHovering == true, isCovered = isHovering || intake?.isShowing == true
+        ZStack(alignment: .top) {
+            search.opacity(isCovered ? 0 : 1).allowsHitTesting(!isCovered).accessibilityHidden(isCovered)
+            if let intake, !isHovering { IntakeView(model: intake) }
+            if isHovering { DropZone() }
+        }
+        .ignoresSafeArea()
+    }
+    private var search: some View {
         VStack(spacing: 0) {
-            // 输入框始终在这一处：移出再放回会丢焦点，也会丢输入法正在组的词。
+            // 输入框始终在这一处：移出再放回会丢焦点，也会丢输入法正在组的词。交入的内容盖上来时也只是藏起来。
             HStack(spacing: 13) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
                 ForEach(model.tokens, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) } }
@@ -67,7 +78,6 @@ struct SearchView: View {
                 PanelFooter(status: model.status, hints: model.hasMoreActions ? [KeyHint("⌘K", "更多动作")] : [])
             }
         }
-        .ignoresSafeArea()
     }
 
     @ViewBuilder private var content: some View {

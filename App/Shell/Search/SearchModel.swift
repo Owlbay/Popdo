@@ -74,6 +74,9 @@ struct TargetApp { let name: String, icon: NSImage? }
         self.sources = listed()
     }
 
+    /// 比任何匹配都靠后，留给刚粘贴的文字能做的事：普通结果在前，它们垫底。
+    static let lastLevel = 5
+
     // MARK: 给界面看的
 
     /// 画板 BaseSearchEmpty：组件的来源在前，宿主的在后。没有名字的来源不提。
@@ -248,7 +251,8 @@ struct TargetApp { let name: String, icon: NSImage? }
         // 动作层保持展开：收起会让回车落到默认动作上，那不是用户选的那个（HST-04）。
         if let index = actionIndex { action?.index = index }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
-        guard let selection else { self.selection = rows.first?.id; return }
+        // 垫底的几行要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」上。
+        guard let selection else { self.selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id; return }
         var dropped = 0
         for (index, var lost) in previous.enumerated() where !seen.contains(lost.id) {
             let id = lost.id, isLoading = phases[id.source] == .loading
@@ -277,7 +281,8 @@ struct TargetApp { let name: String, icon: NSImage? }
             onChange()   // 离开失效的动作后，底栏的原因就没有了
         } else if let index = rows.firstIndex(where: { $0.id == selection }) {
             select(rows[min(max(index + step, 0), rows.count - 1)].id)
-        }
+        // 只有垫底的几行、别的还在查：不替用户选，但他自己可以选。
+        } else if selection == nil, let row = step > 0 ? rows.first : rows.last { select(row.id) }
     }
     func select(_ id: RowID) {
         guard rows.contains(where: { $0.id == id }) else { return }

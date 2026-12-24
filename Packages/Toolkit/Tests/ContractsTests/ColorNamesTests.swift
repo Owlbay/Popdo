@@ -19,6 +19,7 @@ import Testing
     }
     /// 例外，一行一个文件：属于哪一类，允许哪几种写法。写法不再出现、或文件里多出别的写法，测试都失败。
     static let exceptions: [String: (reason: Reason, allowed: Set<String>)] = [
+        "App/ContentIntake/IntakeView.swift": (.backing, [".black", ".white"]),
         "App/Settings/Unsaved/UnsavedSheet.swift": (.backing, [".black"]),
         "App/Shell/StatusMenu.swift": (.menuBar, [".black", ".white", "srgbRed:", "NSColor(name:", "bestMatch(from:"]),
         "App/Shell/System/SystemPrompts.swift": (.prompt, [".secondary"]),
