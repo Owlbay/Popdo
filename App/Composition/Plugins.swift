@@ -6,6 +6,7 @@ extension Composition {
         .selection,
         .microphone,
         .external,
+        .workload,
         .shot,
         .editor,
         .pin,

@@ -27,6 +27,7 @@ let package = Package(
             "MicrophoneAccess",
             "MenuKeys",
             "SystemKeys",
+            "WorkBudget", "ResourcePressure",
             "Look",
             "Hotkeys",
             "ExternalRequests", "RequestReview",
@@ -51,6 +52,8 @@ let package = Package(
         service("ExternalRequests"),
         // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
         .target(name: "RequestReview", dependencies: ["Contracts", "ExternalRequests"], path: "Sources/Shared/RequestReview"),
+        core("WorkBudget"),
+        service("ResourcePressure"),
         component("CaptureShot", path: "Capture/Shot", services: ["Selection", "Look"]),
         component("CaptureEditor", path: "Capture/Editor", services: ["Look"]),
         component("CapturePin", path: "Capture/Pin", services: ["Look"]),
@@ -61,6 +64,7 @@ let package = Package(
             "MicrophoneAccess",
             "Hotkeys",
             "ExternalRequests",
+            "WorkBudget",
         ], path: "Sources/TestSupport"),
         tests("ContractsTests", []),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
@@ -76,6 +80,8 @@ let package = Package(
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
         tests("ExternalRequestsTests", ["ExternalRequests"]),
         tests("RequestReviewTests", ["ExternalRequests", "RequestReview"]),
+        tests("WorkBudgetTests", ["WorkBudget"]),
+        tests("ResourcePressureTests", ["ResourcePressure"]),
         tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
         // 编辑窗口里不必显示窗口就能查的部分，随时能跑。
