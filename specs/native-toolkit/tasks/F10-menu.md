@@ -1,6 +1,6 @@
 # F10 菜单与失败提示按声明生成
 
-归属：框架　　指派：sonnet　　依赖：F01、F04
+归属：框架　　指派：sonnet　　依赖：F01、F04、F09
 
 照哪些画板：Menu、BaseMenuAll、BaseMenuStates、ClipMenu、ClipMenuPaused、WinMenu
 
@@ -15,9 +15,9 @@
 完成标准（[功能需求文档](../spec.md) A33）
 
 - [ ] 首层常用项按固定次序写全（搜索、区域截图、截图识字、文字翻译），不可用或没交付的不列。
-- [ ] 「全部工具」里同一组件的动作超过 8 个时收进以组件标题命名的子菜单并按 `placement.group` 分段；不超过的照旧。
+- [ ] 「全部工具」里同一组件的动作超过 8 个时收进以组件标题命名的子菜单，不同 `placement.section` 之间画分隔线（不看 `placement.group`）；不超过的照旧。
 - [ ] 保持项带 `detail` 时显示状态文字，`count` 为 0 不画徽章，`more` 里的动作列在其后。
-- [ ] 某个动作等于一条活动的 `control` 时这一行打勾；活动被系统暂缓时行尾写暂缓短句。
-- [ ] 菜单打开时取一次前台窗口，`usesTarget` 的动作带上它。
+- [ ] 动作写了 `isToggle` 且等于本组件一条活动的 `control` 时这一行打勾；没写 `isToggle` 的（「暂停索引」这类）即使是某条活动的 `control` 也不打勾；活动被系统暂缓时行尾写暂缓短句。
+- [ ] 菜单打开时取一次前台窗口（F09 的 `ScreenTargets.frontWindow()`），`usesTarget` 的动作带上它。
 - [ ] 失败提示的标题先读 `failureTitle`，再退回原表；`.failed(.told, …)` 不弹窗但功能页照记。
 - [ ] 本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。

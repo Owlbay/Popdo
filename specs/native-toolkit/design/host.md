@@ -104,7 +104,7 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 | `StageCheck` 放 `Tests/` 下，照 `HotkeyHolder` 的做法 | 它不该被 App 链接到；`tests()` 之外的目标只有这个位置有先例 |
 | T14 的页面只导入 `Services/Providers` 的公开面，不碰钥匙串、不发请求 | 卡的职责边界：T14 管配置，T13 管确认与发送；页面再多一条路就要再守一遍限制 |
 
-串行集成文件照旧只有 `Package.swift`、`App/Composition/Composition.swift`、`App/Composition/Plugins.swift`。各卡要加的行见第 13 节。
+串行集成文件（框架裁决后）：`Package.swift`、`Plugins.swift` 已由 F03 一次加好，宿主各卡不再改。`Composition.swift` 只有 T08 改（首次打开与常用项的接线，排在全部框架卡之后）；T06、T09、T14 的设置页与搜索来源写在各自的登记文件里，经 `Registration.pages`、`searchSources` 接上。各卡的行见第 13 节。
 
 ## 3 要框架补的能力
 
@@ -116,7 +116,7 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 | N2 | `Holding.detail`、`more`；`count` 为 0 不画徽章 | F01、F10 |
 | N4 | `Ledger.changes`（主线程合并发出） | F01 |
 | N5 | `DataClass` 只有 `content`、`cache`、`recovery` 三类（缩略图并入 `cache`）；`ComponentManifest.data: [DataDeclaration]`；能力 `.dataFolder`。不做 `dataSummary`、`discard` | F01、F05 |
-| N6 | 不放进清单。改为登记 `Registration.beforeEnable[组件]`（闭包，返回是否继续），功能页开关、首次打开、搜索里的「去开启」都先调它；说明式确认的界面用能力 `.prompts` 的 `Question.rows` 与 `choice` | F03、F06、F07 |
+| N6 | 不放进清单。改为登记 `Registration.beforeEnable[组件]`（闭包，返回是否继续），全部开启入口（功能页的组件开关与整功能开关、功能总页、首次打开、搜索里的「去开启」）都收进 `PluginCenterModel` 的一个方法，在里面先等维护结束再调它；`RevealTarget.component` 只定位到组件行，不替用户开；说明式确认的界面用能力 `.prompts` 的 `Question.rows` 与 `choice` | F03、F06、F07 |
 | N7 | `ActionDescriptor.entryTitles` | F01 |
 | N8 | 能力 `.files`（原 `FileActions`）：`open`、`reveal`、`preview`，另有 `pick`、`save` | F01、F07 |
 | N9 | 能力 `.reveal`（原 `SettingsRouter`）：`Revealing.reveal(_ target: RevealTarget)`，目标有功能页（带锚点与参数）、组件行、快捷键行、权限行、服务页、正在运行、通用 | F01、F06 |
@@ -212,8 +212,8 @@ extension CommandCenter { public var activities: [(component: ComponentID, activ
 | 类 `DataClass` | 说明 | 行尾 | 点了做什么 |
 |---|---|---|---|
 | `content` | 用户保留的内容 | 红字「清除…」 | 组件声明了清除动作就启动它（确认框与哪些受保护由组件定，例如剪贴板的收藏）；没声明的走现有 `PluginCenterModel.eraseData` |
-| `cache` | 能再生成（缩略图也算这一类） | 「清除」，不确认 | 走现有的停用流程停干净，删这一类的目录，再按原来的开关重新开启 |
-| `recovery` | 待恢复的片段 | 「恢复…」 | 启动组件声明的恢复动作；这一类永远不被「清除」碰到 |
+| `cache` | 能再生成（缩略图也算这一类） | 「清除」，不确认 | 只停实例（`PluginRuntime.stop(_:)`，开关不动），删这一类的目录，随后让恢复驱动对它再走一遍（F04、F06） |
+| `recovery` | 待恢复的片段 | 「恢复…」 | 启动组件声明的恢复动作；这一类永远不被「清除」碰到（在 `DataVault` 里守：整目录清除跳过 `recovery/`，按类清除对它抛错） |
 
 需要的契约（N5；框架裁决后的形状，由框架卡 F01、F05 落地）：
 
@@ -222,7 +222,8 @@ public enum DataClass: String, Sendable, CaseIterable, Codable { case content, c
 public struct DataDeclaration: Sendable, Equatable { public var kind: DataClass, title: String; public var clear: ActionID?; public var recover: ActionID? }
 // ComponentManifest 新增参数 data: [DataDeclaration] = []；storedData 保留，只有它的组件整体算 content
 // 不要组件报摘要、不要 discard：项数这类摘要放在各功能自己的设置区；清除一律先停干净再删
-// DataVault：directory(for:kind:)  → Data/<组件ID>/<类>/；bytes(of:) -> [DataClass: Int]；erase(_:kind:)
+// DataVault：directory(for:kind:)  → Data/<组件ID>/<类>/；existingDirectory(for:kind:)（不创建）；usage(of:) -> [DataClass: Int]；erase(_:kind:)
+//   按类量大小的方法叫 usage，不与现有的 bytes(of:) -> Int 同名（同名重载在调用处有歧义）
 // 能力钥匙 .dataFolder，服务 DataFolder { func url(_ kind: DataClass) throws(ActionError) -> URL }
 ```
 
@@ -327,7 +328,7 @@ flowchart TD
 
 | 命中 | 行 | 回车 |
 |---|---|---|
-| 已关闭组件的动作（按标题、别名、旧称、拼音） | 灰色，行尾「去开启」 | 开启这个组件，等同功能页的「去开启」（`PluginCenterModel.setComponent(_, on: true)`，要确认的照 N6 确认）；开启后这一行由命令来源接手 |
+| 已关闭组件的动作（按标题、别名、旧称、拼音） | 灰色，行尾「去开启」 | 开启这个组件，走 `PluginCenterModel` 唯一的开启入口（要确认的在里面照 N6 确认）；开启后这一行由命令来源接手 |
 | 功能名或组件名（「剪贴板」「贴图」） | 功能图标 + 名称，来源写「设置」 | 已开的打开它的功能页（N9）；关着的同上去开启 |
 
 「钉图」「置顶」「分屏」「听写」这些叫法写在各组件清单的 `aliases` 里，本卡不存词表。因为叫法属于功能，功能没交付时也不该能搜到。
@@ -734,11 +735,11 @@ flowchart LR
 
 | 卡 | 新建 | 改动（别的卡建的文件） | 串行集成文件里加的行 |
 |---|---|---|---|
-| T06 | `Sources/Core/ActivityLedger/*`、`Tests/ActivityLedgerTests/*`、`App/ActivityInspector/{RunningModel,RunningPage,StorageModel,StorageSection}.swift`、`AppTests/{Running,Storage}Tests.swift` | `App/Settings/PermissionsData/{PermissionsDataModel,PermissionsDataPage}.swift`：占用空间组换成分类行；`App/PluginCenter/PluginCenterModel.swift`：`readOccupying` 改跟 `ledger.changes` | `Package.swift`：`core("ActivityLedger")` 与测试目标；`Composition.makeSettings`：加「正在运行」一项 |
+| T06 | `Sources/Core/ActivityLedger/*`、`Tests/ActivityLedgerTests/*`、`App/ActivityInspector/{RunningModel,RunningPage,StorageModel,StorageSection}.swift`、`AppTests/{Running,Storage}Tests.swift` | `App/Settings/PermissionsData/{PermissionsDataModel,PermissionsDataPage}.swift`：占用空间组换成分类行；`App/PluginCenter/PluginCenterModel.swift`：`readOccupying` 改跟 `ledger.changes` | 无。目标已由 F03 加好；「正在运行」页经本卡登记文件的 `Registration.pages` 接上 |
 | T07 | `Tests/StageCheck/*`、`Tests/StageCheckTool/*`、`Tests/ReleaseMatrix/*`、`Verification/StageReports/{README.md,combos.json}`、`Config/EmptyHost.xcconfig` | `Tests/ContractsTests/DependencyTests.swift`：规则改为调 `ImportRule`；`App/Shell/Search/SearchPanel.swift`、`App/Shell/AppDelegate.swift`：各加路标 | `Package.swift`：三个目标；`Plugins.swift`：`#if STAGE_EMPTY_HOST` |
-| T08 | `Sources/Services/LoginItem/*`、`Sources/TestSupport/FakeLoginItem.swift`、`Tests/LoginItemTests/*`、`App/FavoriteCommands/{Favorites,FavoritesStore,GeneralModel,GeneralPage,FeatureSource}.swift`、`App/Onboarding/{Purpose,PurposeView}.swift`、`AppTests/{Favorites,General,Onboarding,FeatureSource}Tests.swift` | `App/Shell/StatusMenu.swift`：`common` 换成闭包；`App/Shell/Search/CommandSource.swift`：常用项排前、⌘K 加固定；`App/Settings/FirstRun/*`：用途、选择、`started` 带上选择 | `Package.swift`：`service("LoginItem")`；`Composition`：建 `FavoritesStore`、加「通用」一项、加 `FeatureSource`、`finishFirstRun` 先改开关 |
-| T09 | `App/ContentIntake/{IntakeItem,IntakeProbe,IntakeModel,IntakeView,IntakeDrop,IntakeSource,PanelDismissal,ExternalEntry}.swift`、`AppTests/{Intake,PanelDismissal}Tests.swift` | `App/Shell/Search/{SearchPanel,SearchModel,SearchView}.swift`：内容态、拖入登记、收起判断交给 `PanelDismissal` | `Composition`：加 `IntakeSource`，把 `ImageFiles`、`Clipboard` 交给面板 |
-| T14 设置页 | `App/ProviderSettings/{ProviderSettingsModel,ServicesPage,ProviderFormModel,ProviderFormSheet,KindPickerSheet,ProviderDialogs}.swift`、`AppTests/{ProviderSettings,ProviderForm}Tests.swift` | 无 | `Composition.makeSettings`：加「服务」一项 |
+| T08 | `Sources/Services/LoginItem/*`、`Sources/TestSupport/FakeLoginItem.swift`、`Tests/LoginItemTests/*`、`App/FavoriteCommands/{Favorites,FavoritesStore,GeneralModel,GeneralPage,FeatureSource}.swift`、`App/Onboarding/{Purpose,PurposeView}.swift`、`AppTests/{Favorites,General,Onboarding,FeatureSource}Tests.swift` | `App/Shell/StatusMenu.swift`：`common` 换成闭包；`App/Shell/Search/CommandSource.swift`：常用项排前、⌘K 加固定；`App/Settings/FirstRun/*`：用途、选择、`started` 带上选择 | `Composition.swift`（`Package.swift` 的目标已由 F03 加好）：建 `FavoritesStore`、加「通用」一项、加 `FeatureSource`、`finishFirstRun` 先改开关 |
+| T09 | `App/ContentIntake/{IntakeItem,IntakeProbe,IntakeModel,IntakeView,IntakeDrop,IntakeSource,PanelDismissal,ExternalEntry}.swift`、`AppTests/{Intake,PanelDismissal}Tests.swift` | `App/Shell/Search/{SearchPanel,SearchModel,SearchView}.swift`：内容态、拖入登记、收起判断交给 `PanelDismissal` | 无。`IntakeSource` 经本卡登记文件的 `Registration.searchSources` 接上，`ImageFiles`、`Clipboard` 从登记闭包拿到的 `Composition` 上取 |
+| T14 设置页 | `App/ProviderSettings/{ProviderSettingsModel,ServicesPage,ProviderFormModel,ProviderFormSheet,KindPickerSheet,ProviderDialogs}.swift`、`AppTests/{ProviderSettings,ProviderForm}Tests.swift` | 无 | 无。「服务」页经本卡登记文件的 `Registration.pages` 接上 |
 
 交接要点：
 

@@ -61,7 +61,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    App[App/Composition/Clipboard.swift] --> H[ClipboardHistory]
+    App[App/Composition/Clipboard/History+Registration.swift] --> H[ClipboardHistory]
     H --> Contracts
     H --> Look
     Tests[ClipboardHistoryTests] --> H
@@ -93,7 +93,7 @@ Packages/Toolkit/Sources/Plugins/Clipboard/History/
     HistoryConsent.swift        开启前确认（ClipFirst）
   Copying.swift                 把一条历史放回剪贴板
 Packages/Toolkit/Tests/ClipboardHistoryTests/
-App/Composition/Clipboard.swift 本卡自己的登记文件
+App/Composition/Clipboard/History+Registration.swift 本卡自己的登记文件（F03 已建占位）
 ```
 
 数据层与界面层分开的理由：采样、过滤、配额、面板规则都要在没有窗口、不碰真实剪贴板的条件下测完，壳越薄越好。
@@ -102,7 +102,7 @@ App/Composition/Clipboard.swift 本卡自己的登记文件
 
 ### 清单与动作
 
-插件 `clipboard`（标题「剪贴板」，图标 `clipboard`，侧栏次序在截图之后，建议 `order: 20`，由主会话统一排）。组件 `clipboard.history`：标题「历史」，默认关，`background: "记录复制的内容，暂停或锁屏时停止"`，`storedData: ["复制过的文本、网址、图片和文件引用"]`，`settingsVersion: 1`。
+插件 `clipboard`（标题「剪贴板」，图标 `clipboard`，侧栏次序在截图之后，建议 `order: 20`，由主会话统一排）。组件 `clipboard.history`：标题「历史」，默认关，`background: "记录复制的内容，暂停或锁屏时停止"`，`storedData: ["复制过的文本、网址、图片和文件引用"]`，`settingsVersion: 1`。另写 `data: [DataDeclaration(kind: .content, title: "剪贴板历史", clear: "clipboard.history.clear")]`、`resume: "clipboard.history.watch"`、`scopeTitles`（见下），`optional` 写全用到的能力：`.clipboard`、`.preferences`、`.dataFolder`、`.prompts`、`.notices`、`.reveal`、`.files`（设置区「添加应用 → 其他…」）。
 
 | 动作 ID | 标题 | 入口 | 说明 |
 |---|---|---|---|
@@ -110,6 +110,8 @@ App/Composition/Clipboard.swift 本卡自己的登记文件
 | `clipboard.history.pause` | 暂停记录 | 菜单、搜索 | 只在正在记录时可用，否则 `availability` 返回 `.stale` |
 | `clipboard.history.resume` | 继续记录 | 菜单、搜索 | 只在用户暂停时可用 |
 | `clipboard.history.toggle` | 暂停或继续记录 | 快捷键 | 功能页因此只列两行可设键的动作，与画板 ClipSettings 一致 |
+| `clipboard.history.watch` | 开始记录 | 只有 `.resume` | 不在菜单、搜索、快捷键页出现。宿主在启动后与开启后发起；开始监听（或以暂停态待着）就返回 `.empty`，不是一次会话。副作用只有 `readsClipboard` |
+| `clipboard.history.clear` | 清除剪贴板历史 | 只有 `.settings` | 组件开着时，「权限与数据」页与本功能设置区的「清除…」发起它（清单 `data` 的 `clear`）；确认框、留不留收藏由本组件定，清完即返回。组件关着时宿主走自己的清除流程 |
 
 都不带建议键（画板上两行都是空键帽）。暂停、继续拆成两个动作而不是一个会变名的动作：菜单行与搜索结果的文字来自描述，描述是静态的。
 
@@ -267,6 +269,7 @@ CREATE TABLE file(entry_id INTEGER REFERENCES entry(id) ON DELETE CASCADE,
 stateDiagram-v2
     [*] --> 未同意: watch 动作（入口 .resume），没有同意记录
     [*] --> 记录中: watch 动作（入口 .resume），已同意
+    [*] --> 已暂停: watch 动作（入口 .resume），已同意且偏好里是暂停
     未同意 --> 记录中: 确认「开始记录」
     记录中 --> 读不出: 库打不开
     记录中 --> 无权读取: 访问是 .denied 或 .asks
@@ -456,11 +459,11 @@ flowchart TD
 
 | # | 定下来的做法 | 框架卡 |
 |---|---|---|
-| 1 | 后台恢复（E3）：清单写 `resume: "clipboard.history.watch"`（新增动作，`entries: [.resume]`，不在菜单与搜索里列出）；静态 `wantsResume(_:)` 读偏好，已同意且没暂停才为真。没有实例方法 `resume()` | F01、F04 |
+| 1 | 后台恢复（E3）：清单写 `resume: "clipboard.history.watch"`（新增动作，`entries: [.resume]`，不在菜单与搜索里列出）；静态 `wantsResume(_:)` 读偏好，**已同意即为真，暂停着也恢复**：实例以暂停态起来、不监听，菜单才有「已暂停」与「继续记录」（活动与保持项只问已有的实例）。没有实例方法 `resume()` | F01、F04 |
 | 2 | 能力 `.dataFolder`，本组件用 `.content` 一类 | F05 |
 | 3 | 设置区（E7）：`Registration.settings`，视图接收 `SettingsContext`；「留有 128 条」用 `context.folder(.content)` 自己读，不创建实例 | F06 |
 | 4 | `Registration.beforeEnable["clipboard.history"]`，里面调 `HistoryConsent.confirm`；说明式确认用 `.prompts` 的 `Question.rows`。组件内部「未同意」状态照旧保留 | F06、F07 |
-| 5 | `Registration.maintenance["clipboard.history"]`，里面调 `HistoryDesk.maintain`；宿主在启动完成、系统唤醒、日期变更时调用，只在组件关着时 | F05 |
+| 5 | `Registration.maintenance["clipboard.history"]`，里面调 `HistoryDesk.maintain`；宿主在启动完成、系统唤醒、日期变更时调用，只在组件的运行状态是关着（没有实例、不在停止中）时。维护与开启、清数据互斥：宿主在开启或清数据前先取消维护并等它结束，所以 `maintain` 每删一批查一次取消，被取消就关库返回 | F05 |
 | 6 | 不泛化搜索面板。历史面板自建窗口（`Look.FloatingPanel`），外观件用 `Look/SearchParts.swift`（条件标签、结果行、底栏、预览栏） | F02、F11 |
 | 7 | `Holding.detail`（状态文字）；`count` 仍是整数，传 0 不画徽章 | F01、F10 |
 | 8 | 入口 `.resultPanel`（E1）：面板用它取动作并交接；编辑、钉住、识字在各自的 `entries` 里写 `.resultPanel` | F01、F04 |
@@ -468,7 +471,7 @@ flowchart TD
 | 10 | 不进框架，时钟与定时器留在 `HistoryEnvironment`，替身本卡自带 | — |
 | 11 | 清单 `scopeTitles: ["clipboard.history.panel": "剪贴板历史"]` | F01、F09 |
 | 12 | 能力 `.prompts` | F07 |
-| 13 | 能力 `.notices`（`Notice` 带一个按钮、同 `key` 顶替、`stays` 控制是否常驻） | F07 |
+| 13 | 能力 `.notices`（`Notice` 带一个按钮、同 `key` 顶替、`stays` 控制是否常驻）。`show` 不返回凭据，要提前收起用 `dismiss(key:)` | F07 |
 | 14 | 不做。只在本功能的设置区与面板里显示 | — |
 | 15 | 能力 `.reveal`：`RevealTarget.feature("clipboard", anchor: "clear")` | F06 |
 

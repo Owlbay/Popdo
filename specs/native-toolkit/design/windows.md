@@ -89,7 +89,7 @@ Plugins/Windows/Layout/
 | `permissions` | `.accessibility`：「用来移动窗口，不读取屏幕。」（画板 WinDialogs 原文，宿主的说明窗直接用） |
 | `background` | 「开着拖动吸附时，留意鼠标的按下、拖动和松开。」 |
 | `storedData` | 「吸附方式、每个角和边的布局、间距、排除的应用」 |
-| `optional` | `.handoff`、`.preferences`、`.systemEvents`、`.curtain` |
+| `optional` | `.handoff`、`.preferences`、`.systemEvents`、`.curtain`、`.notices`（浮条）、`.prompts`（询问）、`.permissions`（面板的「去允许」与 `availability`）、`.reveal`（问过没给时去系统设置）。清单没写的领不到 |
 | `settingsVersion` | 1 |
 
 ### 21 个布局动作
@@ -123,7 +123,7 @@ Plugins/Windows/Layout/
 
 | ID | 标题 | 入口 | 权限 | 作用 |
 |---|---|---|---|---|
-| `windows.snapToggle` | 拖动吸附 | 菜单、搜索、热键 | 辅助功能 | 在「关闭」与上一次用的方式之间切换。菜单行打勾 |
+| `windows.snapToggle` | 拖动吸附 | 菜单、搜索、热键 | 辅助功能 | 在「关闭」与上一次用的方式之间切换。菜单行打勾：动作写 `isToggle: true`，吸附开着时本组件报一条 `Activity`，它的 `control` 就是这个动作 |
 | `windows.panel` | 布局面板 | 菜单、搜索、热键 | 无 | 打开或收起面板，`usesTarget: true`（面板锁定这扇窗） |
 | `windows.sync` | 不显示 | `.resume`、`.settings`（清单写 `resume: "windows.sync"`） | 无 | 重读设置并对齐后台状态。启动后、开启后、设置页改动后各调用一次（需求 2、4） |
 | （原 `windows.authorize`，取消） | — | — | — | 框架裁决：不要这个空动作。面板上的「去允许」用能力 `.permissions` 的 `request(.accessibility)`；问过仍没给时用 `.reveal` 的 `.permission(.accessibility)` 打开系统设置 |
@@ -392,7 +392,7 @@ stateDiagram-v2
 
 | 页 | 行 | 绑定 |
 |---|---|---|
-| 布局 | 卡片头「快捷键」、按钮「应用预设…」、开关（默认关） | 开关是宿主的「暂停这个组件的全局键」（需求 5）。关着时格子不显示键帽 |
+| 布局 | 卡片头「快捷键」、按钮「应用预设…」、开关（默认关） | 开关是宿主的「暂停这个组件的全局键」（`context.shortcuts.isOwnPaused` 取反，需求 5）。关着时格子不显示键帽。「默认关」不是宿主那一侧的默认值（它默认不暂停）：`beforeEnable` 的首次确认通过后，登记闭包写一次 `isOwnPaused = true` 并在本组件偏好里记下已经设过，之后不再动它 |
 | | 7×3 的格子：分区图 50×33、名称、键帽或虚线「+」 | 键帽是宿主给的控件，与快捷键页同一份绑定；冲突时的行内文字（「已被占用」等）也由它显示 |
 | | 「连按切换大小」开关（默认关），旁边三张小图 | `cycleSizes` |
 | | 「屏幕边距」「窗口间距」步进器，「N 点」 | 超过上限时红框加红字「最多 N 点」，不保存，保留原值 |
@@ -510,12 +510,12 @@ protocol WindowSystem: Sendable {
 | 2 | 清单写 `resume: "windows.sync"`，入口是 `.resume`（原 `.system`）。`wantsResume` 用默认实现（恒为真）：组件开着就在启动后创建实例，理由见第 10 项 | F01、F04 |
 | 3 | 清单 `surfaces: [.windowSnap, .windowPanel]`；交接认调用方自己声明的入口，并可发起自己的动作 | F01、F04 |
 | 4 | `Registration.settings`，视图接收 `SettingsContext`。键帽用 `Look.ShortcutCap(action:)`；「应用预设…」用 `context.reveal.reveal(.keyPreset("windows.layout"))` 打开宿主的批量预检面板；发起动作用 `context.perform`；设置改动后发 `windows.sync`（入口 `.settings`） | F06、F09 |
-| 5 | 按组件暂停全局键：能力 `.shortcuts` 的 `isOwnPaused`（设置区里是 `context.shortcuts`）；⌘⏎ 提醒在快捷键页。首次打开不列默认关闭组件的建议键归 T08 | F09；T08 |
-| 6 | 同一组件的动作超过 8 个时菜单自动收进子菜单并按 `placement.group` 分段；打勾读 `Component.activities`（动作等于某条活动的 `control`）；行尾备注只有系统暂缓一种。**不做**随目标屏改标题 | F10 |
+| 5 | 按组件暂停全局键：能力 `.shortcuts` 的 `isOwnPaused`（设置区里是 `context.shortcuts`，它按本组件的编号造，暂停的是本组件的键）；暂停时快捷键页显示「已暂停」，菜单与搜索不显示这些键；默认值由本组件在首次确认后设一次（见第 8 节设置表）。⌘⏎ 提醒在快捷键页。首次打开不列默认关闭组件的建议键归 T08 | F09；T08 |
+| 6 | 同一组件的动作超过 8 个时菜单自动收进子菜单并按 `placement.section` 分段：25 个动作的 `section` 取 0 至 6，对应菜单一节写的七段（`placement.group` 只有两个值，分不出来）；打勾只给写了 `isToggle` 且等于某条活动 `control` 的动作，本组件只有「拖动吸附」；行尾备注只有系统暂缓一种。**不做**随目标屏改标题 | F01、F10 |
 | 7 | 不做。菜单与搜索用系统图标，设置页与面板自绘 | — |
-| 8 | 浮条用能力 `.notices`（`place: .near(窗口矩形)`，一个按钮）；已告知的失败抛 `.failed(.told, …)`；询问用能力 `.prompts`；开启前确认用 `Registration.beforeEnable`（三选一用 `Question.choice`）。路由判出的目标失效仍用宿主现有提示，不改 | F07、F01、F10、F06 |
+| 8 | 浮条用能力 `.notices`（`place: .near(窗口矩形)`，矩形用 CG 全局坐标，就是辅助功能读回来的那个，不用换算；一个按钮；`show` 不返回凭据，同 `key` 的新浮条顶掉旧的）；已告知的失败抛 `.failed(.told, …)`；询问用能力 `.prompts`；开启前确认用 `Registration.beforeEnable`（三选一用 `Question.choice`）。路由判出的目标失效仍用宿主现有提示，不改 | F07、F01、F10、F06 |
 | 9 | 不进框架。由 `Windows/Layout+Registration.swift` 经本组件自己的环境钥匙注入 `isCapturingLive: () -> Bool`，T12 交付前恒为假，交付时接到 `LiveCapture` 的占用 | — |
-| 10 | 不改路由。组件在 `availability(of:)` 里看能力 `.permissions`：辅助功能问过仍没给就返回 `.notAccepted`，快捷键中心对它本来就放开键；`permissions.changes` 来了就发 `handoff.changes`。这要求实例在启动后就存在，所以第 2 项的 `wantsResume` 恒为真 | F08 |
+| 10 | 不改路由。组件在 `availability(of:)` 里看能力 `.permissions`：辅助功能问过仍没给就返回 `.notAccepted`，快捷键中心对它本来就放开键；`permissions.changes` 来了就发 `handoff.changes`。面板上「去允许」调 `request(.accessibility)` 返回假时，面板自己显示原因并让动作抛 `.failed(.told, …)`，不抛 `.needsPermission`。这要求实例在启动后就存在，所以第 2 项的 `wantsResume` 恒为真 | F08 |
 | 11 | `Look.FloatingPanel(style: takesKeyboard)` | F02 |
 | 12 | 目标窗口在测试里直接设 `HotkeyCenter.target` 闭包；`FakeNotices`、`FakePrompts` 在 `ToolkitTestSupport`；`RouterBench` 支持 `.resume`、`.settings` 入口与清单 `surfaces` | F01、F04、F09 |
 

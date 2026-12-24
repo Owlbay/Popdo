@@ -123,7 +123,7 @@ component("SpeechExternal", path: "Speech/External", services: ["SpeechCommon", 
 |---|---|---|
 | 组件 | `speech.dictation`，标题「听写」，默认关，图标 `mic`，`background: nil`，`storedData: []` | 待命零活动，不存内容 |
 | 动作 | `speech.dictation.start`，标题「听写」，别名「按住说话」「语音输入」「说话转文字」「语音转文字」 | 菜单行是「听写 00:08」「停止听写」，标题要能拼进去 |
-| 入口与触发 | `entries: [.menu, .search, .hotkey]`，`triggers: [.press, .hold]`，不给建议键 | 默认不绑；按住只能来自快捷键，菜单与搜索自然是点按 |
+| 入口与触发 | `entries: [.menu, .search, .hotkey, .resultPanel]`，`triggers: [.press, .hold]`，`prefersHold: true`，不给建议键 | 默认不绑；按住只能来自快捷键，菜单与搜索自然是点按。`.resultPanel` 是给自己的结果面板「重录」用的：经交接重新发起自己的动作，入口必须在 `entries` 里 |
 | 重复触发 | `onRepeat: .finish`，`controls: [.finish, .reveal]` | 点按模式再按一次即停；菜单的「停止听写」是同一个控制 |
 | 必需能力 | 麦克风协调、`.clipboard`、`.preferences`、`.systemEvents` | 缺一不可 |
 | 可选能力 | `.handoff`、插入、外接转写，以及第 12 节里宿主新增的几项 | 缺了只少对应功能 |
@@ -459,7 +459,7 @@ flowchart TD
 | 组 | 行 | 控件 | 出现条件 | 读写 |
 |---|---|---|---|---|
 | 一 | 快捷键 | 键帽 | 总在 | 宿主的绑定 |
-| 一 | 按键方式 | 两段：按住说话 / 点按开始和停止 | 总在；没绑键时不可点，停在「按住说话」 | 绑定的 `hold` |
+| 一 | 按键方式 | 两段：按住说话 / 点按开始和停止。控件是 `Look.TriggerPicker(action: "speech.dictation.start")`，与上一行的键帽同一个宿主提供者 | 总在；没绑键时不可点，停在「按住说话」 | 绑定的 `hold`（宿主的快捷键偏好，本组件不另存） |
 | 二 | 识别 | 菜单：系统（不联网）、各服务（第二行是地址）、分隔线、服务设置… | 领得到外接转写时 | `ClipTranscription.choice` |
 | 二 | 语言 | 菜单：此刻能本机识别的语言，用系统给的语言名；已选的即使不支持也列出 | 总在 | `language` |
 | 二 | 麦克风 | 菜单：跟随系统、各输入设备 | 总在 | T11 |
@@ -551,13 +551,13 @@ flowchart TD
 |---|---|---|
 | 1 | 设置区（E7）：`Registration.settings`，视图写在 `SpeechDictation/Settings/`，接收 `SettingsContext`；麦克风设备列表用 `context.service(.microphone).devices` | F06 |
 | 2 | `Look.FloatingPanel`（不激活、不收键盘、不进录屏）与 `StatusStrip`；浮条、提示、结果面板都用它们搭 | F02 |
-| 3 | 能力 `.permissions`（`PermissionGate`：`isGranted`、`wasAsked`、`request`、`changes`），只放行清单 `permissions` 里写了用途的。清单另写 `optionalPermissions: [.speechRecognition, .accessibility]`，宿主的「需要处理」不算它们；「现在的设置会用到哪些」不另做接口，由设置区自己按偏好显示。语音识别的系统分支与用途说明由框架卡做 | F01、F08、F03 |
+| 3 | 能力 `.permissions`（`PermissionGate`：`isGranted`、`wasAsked`、`request`、`changes`），只放行清单 `permissions` 里写了用途的。清单另写 `optionalPermissions: [.speechRecognition, .accessibility]`，宿主的「需要处理」不算它们；「现在的设置会用到哪些」不另做接口，由设置区自己按偏好显示。语音识别的系统分支与用途说明由框架卡做。`request` 返回假说明用户刚在说明窗或系统窗里答过：本组件在条内提示后抛 `.failed(.told, …)`，不抛 `.needsPermission`（否则宿主再弹一次）；等待授权时松手或被取消，`request` 立即抛 `.cancelled` | F01、F08、F03 |
 | 4 | 入口 `EntryID.resultPanel`：结果面板用它取「翻译」、交接；也能用它重新发起自己的动作（「重录」） | F01、F04 |
-| 5 | 不做「按用途找动作」，照原退路：取 `handoff.actions(at: .resultPanel, for: .text)` 里接受文字的第一个 | — |
+| 5 | 不做「按用途找动作」。结果面板的「翻译」在 `handoff.actions(at: .resultPanel, for: .text)` 里按编号找 `translate.text`（框架裁决 26），找不到就没有这个按钮。不取「第一个」：「钉住」也接受文字 | — |
 | 6 | `Invocation.trigger`（`.hold` 或 `.press`，快捷键中心按绑定填）；能力 `.shortcuts` 的 `combo(for:)` 读自己动作现在的键，文字用契约里的 `KeyCombo.displayText` | F01、F09 |
-| 7 | 动作写 `prefersHold: true` | F01、F09 |
-| 8 | 自己显示后抛 `.failed(.told, 文案)`：宿主不弹窗，功能页照记 | F01、F10 |
-| 9 | T11 已有：`MicrophoneService.reveal(_:)` 把占用者的界面带到前面，`user` 给出占用者 | T11 |
+| 7 | 动作写 `prefersHold: true`；设置区的「按键方式」用 `Look.TriggerPicker(action:)`（框架裁决 27），改的就是绑定的 `hold` | F01、F02、F06、F09 |
+| 8 | 失败且已经在条内交代过的，抛 `.failed(.told, 文案)`：宿主不弹窗，功能页照记。不是故障的仍抛 `.cancelled`、功能页不记：用户取消，以及麦克风被占且已提示「录屏正在用麦克风」（T11 已落地的约定） | F01、F10 |
+| 9 | T11 已有：`acquire(as title: String, for session: InvocationID) throws(ActionError) -> Hold`（同步）；`MicrophoneService.reveal(_:)` 把占用者的界面带到前面，`user` 给出占用者 | T11 |
 | 10 | 能力 `.reveal`：`.feature("speech", anchor:)`、`.services(purpose: "transcribe")` | F06 |
 
 会话时长不每秒报告：开始时报一次带 `clock` 的 `SessionStatus`，菜单栏图标自己按时钟算（裁决 17）。`SpeechCommon` 与状态机在 F03 合入后即可开工。

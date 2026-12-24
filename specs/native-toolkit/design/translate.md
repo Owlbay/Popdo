@@ -114,7 +114,7 @@ component("TranslateYoudao", path: "Translate/Youdao", services: ["TranslateComm
 |---|---|---|---|---|---|---|
 | `translate.text` | T26 | 文字翻译；翻译、翻译所选文字、作为原文翻译 | 空、文字、行 | 菜单、搜索、热键、`.service`、`.intake`、`.resultPanel` | `translate.engine` | 窗口就绪即返回；`effects` 为空 |
 | `translate.shot` | TR | 截图翻译；框选翻译 | 空 | 菜单、搜索、热键 | `.selection`、`.handoff`、`ocr.text`、`translate.engine` | `permissions: [.screenCapture]`，`effects: [.capturesScreen]`，`onRepeat: .reveal` |
-| `translate.image` | TR | 翻译 | 图像 | `.selectionToolbar` | `.handoff`、`.selectionAccessory`、`ocr.text`、`translate.engine` | `placement: .init(.primary, 60)`，结果留在选区（见 needs） |
+| `translate.image` | TR | 翻译 | 图像 | `.selectionToolbar` | `.handoff`、`.selectionAccessory`、`ocr.text`、`translate.engine` | `placement: .init(.primary, 60)`，`staysInSelection: true`、`followsSource: true`（后者是前者的前提：选区服务凭调用带来的版本认选区），结果留在选区（见 needs） |
 | `translate.key.run` | T26 | 翻译（固定键 ⌘⏎） | — | — | — | 作用域 `translate.panel`，在 `TranslateCommon` 里扩展 `ScopeID` |
 
 - `translate.text` 的 `effects` 为空是有意的：它只开窗。外发发生在用户点「发送…」之后，由引擎经 T13 的出口做。这样系统选词、拖入这两个外部入口才进得来（路由拒绝带 `.sendsNetwork` 的动作从外部入口进入），也正好保证「外部入口不会直接外发」（CTL-08）。
@@ -220,10 +220,18 @@ public enum TranslationFailure: Error, Sendable, Equatable {
 ### 3.4 厂商协议（T29，`Common/Vendor.swift`）
 
 ```swift
+// 厂商适配器仍是纯数据进、纯数据出，分成与 T13 `ExternalAdapter` 对得上的两步（原来的闭包 `VendorCall.finalize` 取消）。
+// `TranslateAPI` 里有一个通用的桥，把任何 `TranslationVendor` 包成 `ExternalAdapter`：
+//   call(…)          → ExternalAdapter.draft(_:for:)                            确认框里看到的和最终发出的都来自它
+//   authenticate(…)  → ExternalAdapter.authentication(for:service:secret:at:)   确认之后、发出之前调用一次
 public struct VendorCall: Sendable {
+    public enum Body: Sendable { case json(Data), form([(name: String, value: String)]) }
     public var method: String, path: String                   // 主机取自服务配置，适配器不给
-    /// 确认之后、发出之前由出口调用一次：填密钥头，或算签名。输入是这份配置在钥匙串里的机密字段。
-    public var finalize: @Sendable (_ secrets: [String: String]) -> (headers: [String: String], body: Data)
+    public var body: Body                                     // 不含时间戳、随机数、密钥与签名
+}
+public struct VendorAuth: Sendable {
+    public var headers: [String: String]                      // DeepL：密钥头
+    public var fields: [(name: String, value: String)]        // 有道：应用编号、盐、时间戳、签名；出口追加在 form 正文之后，不许与正文字段重名
 }
 public protocol TranslationVendor: Sendable {
     var kind: String { get }                                  // 与 T14 的服务类型编号一致："deepl"、"youdao"
@@ -231,7 +239,9 @@ public protocol TranslationVendor: Sendable {
     var languages: (from: [LanguageID], to: [LanguageID]) { get }   // 静态表，不联网
     /// 本地预检，不外发：语言、长度、配置缺项、套餐与密钥是否对得上。
     func check(_ request: TranslationRequest, fields: [String: String]) -> TranslationFailure?
-    func call(_ request: TranslationRequest, fields: [String: String], now: Date, salt: String) -> VendorCall
+    func call(_ request: TranslationRequest, fields: [String: String]) -> VendorCall
+    /// 输入是这份配置在钥匙串里的机密字段。时间戳、随机数、签名都在这里算。
+    func authenticate(_ call: VendorCall, secrets: [String: String], now: Date, salt: String) -> VendorAuth
     func costNote(_ request: TranslationRequest) -> String    // 确认框「费用」一行，如「62 字符，计入每月额度」
     /// HTTP 状态和业务码都看（API-03）。
     func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure>
@@ -402,7 +412,7 @@ sequenceDiagram
 ```
 
 - 找识字动作不写死对方的编号：`handoff.actions(at: .pipeline, for: .image, target: nil)` 里第一个 `produces` 含 `.lines` 的。识字失败原样抛回 Shot，由它在工具栏旁提示；**不调用翻译**（XFR-02）。
-- 卡片照画板 LangRegionTrans：逐行「译文在上、原文在下」，底部是语向、路线、钉住、在窗口中打开、「复制译文」。有低置信行（`confidence < 0.9` 或缺评分）时多一个「校对」，把识别行交给识字的校对窗（动作同样从 `.resultPanel` 的交接清单里找，没有就不显示）。
+- 卡片照画板 LangRegionTrans：逐行「译文在上、原文在下」，底部是语向、路线、钉住、在窗口中打开、「复制译文」。有低置信行（`confidence < 0.9` 或缺评分）时多一个「校对」，把识别行交给识字的校对窗：在 `.resultPanel` 的交接清单里按编号找 `ocr.text.review`（ocr.md 3.1，T23 交付），没有就不显示。
 - 卡片里要弹窗的事分两种。发送确认：`slot.stepAside()` → 确认框 → 恢复，结果仍回到卡片。下载语言包、改密钥、服务设置、在窗口中打开：把同一个 `PanelModel` 交给一扇新面板窗口并 `slot.closeSelection()`，在窗口里继续。理由：那些窗口与系统下载框都会被选区层压住。
 - `translate.shot`（独立的「截图翻译」）自己开选区：`begin(.init(mode: .region, confirmsOnRelease: true))` → `image()` → 同上识字、翻译 → `session.attach(卡片)`。`perform` 在选区关闭前不返回，循环等 `confirmed()`，用户重新框选就重来一遍。截图组件关着也能用。
 - 两条路共用卡片视图与 `PanelModel`，差别收在一个内部协议 `RegionMount`（挂载、让开、关闭选区）后面。
@@ -526,7 +536,7 @@ sequenceDiagram
 - 系统翻译全程在设备上；语言包下载由系统发起、用户在系统下载框里同意。
 - 外接请求只含：确认过的那段原文、语向、厂商协议必需的字段、鉴权。不带图片、音频、来源应用、未选的行、历史、此前的对话、设备信息、附加上下文（TRN-03、A09、A17）。
 - 确认框里的正文就是将要发出的正文；语向、路线、原文任一变化都会走到新的 `start`，旧凭证没有地方可用。
-- 密钥只在出口调用 `finalize` 的那一刻进入适配器，适配器不保存、不打印；配置字段里没有密钥。
+- 密钥只在出口调用 `authentication(for:service:secret:at:)`（桥转给 `authenticate`）的那一刻进入适配器，适配器不保存、不打印；配置字段里没有密钥。
 - 不存历史，不写缓存，关窗即释放。日志与诊断不含原文、译文、完整地址、请求体、密钥。系统批量请求的 `clientIdentifier` 只放段序号。
 - 模型输出按纯文本显示：不识别链接、不渲染富文本、不执行、不自动写剪贴板（LLM-01）。
 - 系统选词只收这一次交来的文字，不碰通用剪贴板。
@@ -562,11 +572,11 @@ sequenceDiagram
 | 公共部分组件 | 清单 `isShared: true`：`translate.panel` 没有开关，任一引擎开着就在，全关时走完整停用流程；功能页上它的动作排在组件卡之前 | F01、F04、F06 |
 | 面板入口 | 跨插件统一用契约里的 `EntryID.resultPanel`（原 `.textPanel`）。识字校对窗、听写结果、历史面板也用它取动作，翻译「收文字、收识别行」的动作在 `entries` 里写它即可出现在这些地方 | F01、F04 |
 | 不带界面的接力 | `EntryID.pipeline` 进契约 | F01、F04 |
-| 选区内结果 | 能力 `.selectionAccessory`、字段 `staysInSelection`，名字与本文一致 | F12 |
+| 选区内结果 | 能力 `.selectionAccessory`、字段 `staysInSelection`，名字与本文一致。`attach` 只认当前选区发起、版本仍是当前的调用，改选之后才回来的译文挂不上去（抛 `.stale`），本组件照常丢弃 | F12 |
 | 功能页扩展点 | `Registration.settings`，视图接收 `SettingsContext`；三块设置内容写在 `TranslatePanel/Settings/` 与各引擎目标里 | F06 |
 | 设置跳转 | 能力 `.reveal`（原 `.settingsLink`、`SettingsPlace`）：「服务设置…」是 `.services(purpose: "translate")`，「去开启」是 `.component(…)` | F06 |
 | 类型化提供者 | 不做。`LiveEngineDirectory(catalog:host:)` 用契约里现有的 `Catalog` 与 `ComponentHost` | — |
-| 外接 | 用 T13 的真实接口：能力 `.external`，`ExternalClient.confirm(_:on:)` 后 `send(_:approval:)`，适配器遵守 `ExternalAdapter`。`VendorCall.finalize`（发出前用机密字段算签名）要落在 T13 的 `Authentication` 上，有道把签名放在请求体里，现有写法表达不了时 T29 开工前向 T13 提，**待核对** | T13、T14 |
+| 外接 | 用 T13 的真实接口：能力 `.external`，`ExternalClient.confirm(_:on:)` 后 `send(_:approval:)`，适配器遵守 `ExternalAdapter`。不需要闭包 `VendorCall.finalize`：厂商适配器分 `call`、`authenticate` 两步，桥到 `ExternalAdapter` 的 `draft` 与 `authentication(for:service:secret:at:)`；有道用 `.form` 正文加 `Authentication.fields`，DeepL 用 `Authentication.headers`（已读 T13 源码核对，见 3.4） | T13、T14 |
 | 测试引擎 | 放 `Tests/TranslateTestSupport`，不进 `ToolkitTestSupport` | F03（占位） |
 | 系统服务菜单 | `Config/App-Info.plist` 与 `INFOPLIST_FILE` 由 F03 建好，T26 只填 `NSServices`；处理者在登记的 `launch` 里设 | F03 |
 | 失败标题、常用项 | 动作的 `failureTitle: "没有翻译"`；`translate.text` 已在常用项固定次序里 | F01、F10 |
@@ -592,7 +602,7 @@ sequenceDiagram
 | `Config/App.xcconfig` | `INFOPLIST_FILE = Config/App-Info.plist` | T26 |
 | `App/Shell/StatusMenu.swift` | `common` 末尾加 `"translate.text"` | T26 |
 | `App/Shell/FailureNotice.swift` | 标题表加 `translate.text`、`translate.shot` → 「没有翻译」 | T26、TR |
-| `Plugins/Capture/Pin/PinComponent.swift` | 「钉住」的 `entries` 加 `.resultPanel`、`.service` | 归截图一组，T26 需要 |
+| `Plugins/Capture/Pin/PinComponent.swift` | 「钉住」的 `entries` 加 `.resultPanel`、`.service` | 两处都由框架卡 F04 加（它本来就要给「编辑」「钉住」加 `.resultPanel`），T26 不改这个文件 |
 | `App/Composition/Translate/Panel+Registration.swift` | T14 落地后把 `RoutePreference` 的登记换成读 T14 的适配 | T14 之后 |
 
 `Panel+Registration.swift` 的形状（未编译）：
@@ -606,7 +616,7 @@ extension Registration {
 }
 ```
 
-给别组的话：识字校对窗和听写结果窗要送译时，`handoff.perform("…", at: .resultPanel, input: .lines(选中的行) 或 .text(修订稿))`，动作从 `handoff.actions(at: .resultPanel, for:)` 里取，不写死编号；取不到就不显示「翻译」（T23 另注）。T09 的拖入清单里「作为原文翻译」就是 `translate.text`，标题怎么写归 T09。
+给别组的话：识字校对窗和听写结果窗里固定叫「翻译」的按钮，在 `handoff.actions(at: .resultPanel, for:)` 取到的动作里按编号找 `translate.text`（框架裁决 26）。不取「第一个」：「钉住」同样接受文字与识别行，次序在前时按钮就成了钉住。找不到就不显示「翻译」（T23 另注）；找到后 `handoff.perform("translate.text", at: .resultPanel, input: .lines(选中的行) 或 .text(修订稿))`。T09 的拖入清单里「作为原文翻译」就是 `translate.text`，标题怎么写归 T09。
 
 ## 13. 风险与待实测
 

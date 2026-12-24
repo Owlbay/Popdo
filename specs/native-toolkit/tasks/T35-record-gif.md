@@ -1,6 +1,6 @@
 # T35 动图录制和视频片段转换
 
-归属：录制 record / 动图 record.gif　　指派：opus　　依赖：T03、T12
+归属：录制 record / 动图 record.gif　　指派：opus　　依赖：T03、T12、T34（共用的 `RecordCommon` 由 T34 建）
 
 照哪些画板：RecPrepGif、RecGif、RecGifLimit、RecGifBusy、RecGifDone、RecGifBad、RecConvert、RecBars「12 / 30 秒」、RecUnsaved、RecSettingsFirst
 

@@ -145,9 +145,9 @@ component("RecordGIF", path: "Record/GIF", services: ["LiveCapture", "Look", "Re
 | 动作 | 标题 | 角色与重复 | 控制 | 入口 | 副作用与权限 | 接受 / 产出 |
 |---|---|---|---|---|---|---|
 | `record.video.start` | 录屏 | `.start`，`.reveal` | reveal、pause、resume、finish | 菜单、搜索、快捷键、`.selectionToolbar`、`.livePrep` | `.capturesScreen`、`.recordsAudio`、`.startsLiveCapture`、`.writesFile`；`[.screenCapture]` | 带位置 / `.video` |
-| `record.video.recover` | 恢复没录完的视频… | `.start` | 无 | 搜索、设置行、启动恢复 | 无 | — |
+| `record.video.recover` | 恢复没录完的视频… | `.start` | 无 | 搜索、`.settings`、`.resume` | 无 | — |
 | `record.gif.start` | 录动图 | `.start`，`.reveal` | reveal、pause、resume、finish | 同录屏 | `.capturesScreen`、`.startsLiveCapture`、`.writesFile`；`[.screenCapture]` | 带位置 / `.file` |
-| `record.gif.convert` | 转成动图 | `.start`，`.startAnother` | 无 | `.resultPanel`、`.intake` | `.writesFile` | `.video`、`.file` |
+| `record.gif.convert` | 转成动图 | `.start`，`.startAnother` | 无 | `.resultPanel`、`.intake` | 无 | `.video`、`.file` |
 | `record.gif.openFile` | 视频转成动图… | `.start`，`.startAnother` | 无 | 菜单、搜索、`.livePrep` | `.writesFile` | — |
 | `capture.scroll.start` | 长截图 | `.start`，`.reveal` | reveal、finish | 菜单、搜索、快捷键、`.selectionToolbar` | `.capturesScreen`、`.startsLiveCapture`；`[.screenCapture]` | 带位置 / `.image` |
 
@@ -155,6 +155,7 @@ component("RecordGIF", path: "Record/GIF", services: ["LiveCapture", "Look", "Re
 - `.livePrep`、`.resultPanel` 是新的入口面（`.resultPanel` 是契约里的通用入口；`.livePrep` 只给本插件用，常量定义在 `LiveCapture`，两个录制组件在清单 `surfaces` 里声明它），见 14.6。准备条上的「视频｜动图」分段、「打开视频…」和结果窗的「转成动图」都是按入口面查出来的：对方组件关着就查不到，按钮自然不出现，符合「可见性是算出来的」。
 - 麦克风是可选权限，不写进动作的 `permissions`，由 `LiveCapture` 在用户打开麦克风时请求。理由：写进动作就成了不开麦也要先授权。
 - `record.gif.convert`、`record.gif.openFile` 不采屏、不占席位、不要录屏权限（GIF-02）。
+- `record.gif.convert` 的 `effects` 为空，不写 `.writesFile`。理由：路由拒绝从外部入口进来的带副作用动作，写了它，拖入（`.intake`）一个视频就进不来。它只把片段转进自己的数据目录并打开结果窗；写到用户选的位置发生在结果窗的「保存…」，那一步经 `.files`。T35 有一条走真实路由的测试：从 `.intake` 带 `.file` 发起被接受。
 - 录制条、取景层都不成为键盘窗口，所以没有固定键。结果窗的固定键登记在新范围 `ScopeID.recordResult`：⌘S 保存、空格 播放或暂停、⌘W 与 Esc 关闭。长截图完成窗用 `ScopeID.scrollResult`：⌘S 保存、⌘C 复制、⌘W 与 Esc 关闭。
 - 快捷键页的类别：录屏、录动图归「录制」，长截图归「图片」。`ActionCategory.plugins` 已有 `"record": .record`，长截图随 `capture` 落在图片。
 - 默认键照规格 2.2，本文不另定。
@@ -432,8 +433,8 @@ return .empty
 Data/record.video/recovery/<UUID>/
     clip.mp4            分片 MP4；正常收尾后是普通 MP4
     manifest.json
-Data/record.gif/takes/<UUID>/clip.mp4        录动图的无声源片段，不恢复
-Data/capture.scroll/takes/<UUID>/…           见 7.4，不恢复
+Data/record.gif/cache/<UUID>/clip.mp4        录动图的无声源片段，不恢复（`.dataFolder` 的 `.cache` 类）
+Data/capture.scroll/cache/<UUID>/…           见 7.4，不恢复（同上）
 ```
 
 `manifest.json`（版本 1）：
@@ -447,7 +448,7 @@ Data/capture.scroll/takes/<UUID>/…           见 7.4，不恢复
 - `state`：`recording`（建目录时写）→ `finished`（`finish()` 成功后改写，同时写入 `elapsed`）。保存成功、用户放弃、结果窗不保存关闭：删整个目录。
 - 不存窗口标题、应用名、文件路径。理由：清单留在盘上，只放恢复弹窗要用的数。
 - 清单用「写临时文件再改名」更新。读到不认识的版本或解析失败，按无法恢复处理。
-- `record.gif/takes` 与 `capture.scroll/takes` 在组件每次启用时整个清空。理由：规格只要求恢复视频；动图最长 30 秒，长截图中断后没法接着拼。
+- `record.gif` 与 `capture.scroll` 的暂存都放 `.cache` 类目录（`Data/<组件>/cache/`，不另起 `takes` 这一层：数据目录只有 `content`、`cache`、`recovery` 三类），在组件每次启用时整个清空。理由：规格只要求恢复视频；动图最长 30 秒，长截图中断后没法接着拼。
 
 ### 6.3 两路声音混成一路
 
@@ -783,7 +784,7 @@ ImageIO 实测每帧约占 5.5 MiB 并且全部堆到 `Finalize`（300 帧 1.6 G
 | 4 | 不进 `Look`，倒计时胶囊由 `LiveCapture` 自带 | — |
 | 5 | 询问用能力 `.prompts`（`LiveCaptureCenter` 的 `ask` 参数注入它，不再包 `Prompt.show`）；录制条上的提示用 `Look.StatusStrip` | F07、F02 |
 | 6 | `.resultPanel` 进契约并并入交接入口（原 `.resultToolbar`）；`.livePrep` 留在本插件，写进 `record.video`、`record.gif` 的清单 `surfaces` 即可用于交接。编辑、钉住的 `entries` 加 `.resultPanel` 由 F04 做，识字由 T23 做 | F01、F04 |
-| 7 | 能力 `.dataFolder`：片段放 `.recovery` 类（`Data/record.video/recovery/`），长图分块放 `.cache` 类。宿主不扫目录也不弹窗：清单写 `resume: "record.video.recover"`（`entries` 含 `.search`、`.settings`、`.resume`），`wantsResume` 在 `.recovery` 目录非空时为真，由组件自己汇总并只问一次；清单 `data` 的 `.recovery` 一项写 `recover: "record.video.recover"`，「权限与数据」页据此给「恢复…」 | F05、F04 |
+| 7 | 能力 `.dataFolder`：片段放 `.recovery` 类（`Data/record.video/recovery/`），长图分块与录动图的源片段放 `.cache` 类。任何「清除」都不碰 `.recovery`（`DataVault` 里守，不靠约定）；丢弃片段只在本组件的恢复窗里、用户点了「删除」之后由本组件删。宿主不扫目录也不弹窗：清单写 `resume: "record.video.recover"`（`entries` 含 `.search`、`.settings`、`.resume`），`wantsResume` 在 `.recovery` 目录非空时为真，由组件自己汇总并只问一次；清单 `data` 的 `.recovery` 一项写 `recover: "record.video.recover"`，「权限与数据」页据此给「恢复…」 | F05、F04 |
 | 8 | T05 已是这个形状。待编码帧 `offer(.videoFrames, …)`，动图导出 `take(.gifExport, …)`，长图分块 `take(.longImage, …)`，磁盘余量 `ensureSpace(_:at:)` | T05 |
 | 9 | 能力 `.files`：`save(suggestedName:type:onChosen:write:)`、`pick(.file([…]))`、`reveal(_:)`。一次存多张不做：`pick(.folder)` 后自己逐个写 | F07 |
 | 10 | `Look.FloatingPanel`（不激活、贴边定位、不进采集） | F02 |
@@ -811,7 +812,7 @@ ImageIO 实测每帧约占 5.5 MiB 并且全部堆到 `Finalize`（300 帧 1.6 G
 
 ## 15. 每张卡的交接
 
-框架裁决后，各卡「串行集成」一行里的 `Package.swift`、`Plugins.swift`（插件头 `record` 次序 70）、`FailureNotice.titles` 都不再需要：目标与占位登记（`LiveCapture`、`Capture/Scroll`、`Record/{Common,Video,GIF}`）已由框架卡 F03 加好，失败标题写在动作的 `failureTitle`。仍要主会话合入的只有 T12 对 `Composition.swift` 的那一处接线（`SelectionCenter(… liveSession:)`）。补卡「菜单栏活动状态」在框架卡 F10 之后改 `StatusMenu.swift`，再后面才是 T08。
+框架裁决后，各卡「串行集成」一行里的 `Package.swift`、`Plugins.swift`（插件头 `record` 次序 70）、`FailureNotice.titles` 都不再需要：目标与占位登记（`LiveCapture`、`Capture/Scroll`、`Record/{Common,Video,GIF}`）已由框架卡 F03 加好，失败标题写在动作的 `failureTitle`。T12 也不用改 `Composition.swift` 与选区的登记：F03 在 `Composition` 上留了 `liveOccupancy`，选区的登记调用时才读它，T12 在自己的 `LiveCapture+Registration.swift` 里给它赋值即可。补卡「菜单栏活动状态」在框架卡 F10 之后改 `StatusMenu.swift`，再后面才是 T08。
 
 ### T12 实时采集服务
 
@@ -821,7 +822,7 @@ ImageIO 实测每帧约占 5.5 MiB 并且全部堆到 `Finalize`（300 帧 1.6 G
 | 交出 | 能力 `.liveCapture` 与 4.1 的全部类型；`FakeLiveCapture`、`Bench.addLiveCapture()` |
 | 新建 | `Sources/Services/LiveCapture/**`、`Sources/TestSupport/{FakeLiveCapture,Bench+LiveCapture}.swift`、`Tests/LiveCaptureTests/**`、`App/Composition/LiveCapture+Registration.swift` |
 | 改动 | `Sources/Services/StillCapture/ScreenTargets.swift`（加 `windows(on:)`） |
-| 串行集成 | `Package.swift` 加目标与测试目标；`Composition.swift` 的 `registrations` 加 `.liveCapture`，并把 `SelectionCenter(… liveSession:)` 接到 `{ live.occupancy.map { .busy($0.component, $0.invocation) } }` |
+| 串行集成 | 无。`LiveCapture+Registration.swift`（F03 已建占位）里登记 `.liveCapture`，并写 `app.liveOccupancy = { live.occupancy.map { .busy($0.component, $0.invocation) } }` |
 | 先交付 | 契约文件与 `FakeLiveCapture` 先合入，T18、T34 即可并行开工，引擎与界面随后 |
 
 ### T34 录屏
@@ -831,7 +832,7 @@ ImageIO 实测每帧约占 5.5 MiB 并且全部堆到 `Finalize`（300 帧 1.6 G
 | 拿到 | `.liveCapture`、`.handoff`、`.preferences`、数据目录、文件面板 |
 | 交出 | `RecordCommon`：`ClipWriter`、`AudioMixer`、`ClipLibrary`、`RecordBar`、`ResultWindow` 骨架、取段条与播放条 |
 | 新建 | `Sources/Plugins/Record/Common/**`、`Sources/Plugins/Record/Video/**`、`Tests/RecordCommonTests/**`、`Tests/RecordVideoTests/**`、`App/Composition/Record/Video+Registration.swift` |
-| 串行集成 | `Package.swift`；`Plugins.swift` 加插件头 `record` 与本组件的登记；`FailureNotice.titles` 加 `record.video.start: "录屏"` |
+| 串行集成 | 无。目标、插件头与占位登记已由 F03 加好；失败标题写在动作的 `failureTitle: "录屏"` |
 
 ### T35 动图
 
@@ -840,7 +841,7 @@ ImageIO 实测每帧约占 5.5 MiB 并且全部堆到 `Finalize`（300 帧 1.6 G
 | 拿到 | `RecordCommon`、`.liveCapture`（可缺：缺了只是没有「录动图」，文件转换照常） |
 | 交出 | `record.gif.convert` 接受 `.video` 与 `.file` |
 | 新建 | `Sources/Plugins/Record/GIF/**`、`Tests/RecordGIFTests/**`、`App/Composition/Record/GIF+Registration.swift` |
-| 串行集成 | `Package.swift`；`Plugins.swift` 加本组件的登记；`FailureNotice.titles` |
+| 串行集成 | 无（同上） |
 | 可提前 | `GIFPalette`、`GIFWriter` 与它们的测试不依赖任何别的卡，可以最先做 |
 
 ### T18 长截图
@@ -851,7 +852,7 @@ ImageIO 实测每帧约占 5.5 MiB 并且全部堆到 `Finalize`（300 帧 1.6 G
 | 交出 | `CaptureCommon.LongOverview`；产出 `.image`（分块绘制的 `ImageRef`） |
 | 新建 | `Sources/Plugins/Capture/Common/**`、`Sources/Plugins/Capture/Scroll/**`、`Tests/CaptureScrollTests/**`、`App/Composition/Capture/Scroll+Registration.swift` |
 | 改动 | `Sources/Plugins/Capture/Editor/EditorWindow.swift`（高图时加概览栏，一处）；`Package.swift` 里 `CaptureEditor` 的 `services` 加 `"CaptureCommon"` |
-| 串行集成 | `Package.swift`；`Plugins.swift` 在 `capture` 下加本组件；`FailureNotice.titles` |
+| 串行集成 | 无（同上） |
 
 ### 补卡 菜单栏活动状态
 

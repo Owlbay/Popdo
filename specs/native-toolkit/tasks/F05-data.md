@@ -14,9 +14,11 @@
 
 完成标准（[功能需求文档](../spec.md) A24 A31）
 
-- [ ] `.dataFolder` 按 Owner 发放；`url(_:)` 得到 `Data/<组件编号>/<类>/`，按需创建，权限 0700；组件停用后抛 `.disabled`。
-- [ ] `DataVault` 能按类给出目录、按类量大小（硬链接只计一次，口径与现有 `bytes(of:)` 一致）、按类清除；清除 `content` 或 `cache` 不碰 `recovery`。
-- [ ] 清除 `cache` 类：先停干净，再删，再按原来的开关重新开启；清除 `content` 类后组件保持关闭（现有行为）。
-- [ ] 维护：启动完成、系统唤醒、日期变更时，对关着且该类目录存在的组件调用它登记的 `maintenance`；组件开着时不调；全程没有定时器（用系统的日期变更通知）；调用期间与之后都没有创建该组件的实例。
+- [ ] `.dataFolder` 按 Owner 发放；实现由组件编号与 Owner 两个参数构造（`SystemDataFolder(vault:component:owner:)`），`url(_:)` 得到 `Data/<组件编号>/<类>/`，按需创建，权限 0700；Owner 作废后抛 `.disabled`。
+- [ ] `DataVault` 照设计附录 B 加四个方法：`directory(for:kind:)`、`existingDirectory(for:kind:)`（不创建）、`usage(of:) -> [DataClass: Int]`（硬链接只计一次，口径与现有 `bytes(of:)` 一致；没有 `data` 声明的旧组件整个目录记在 `.content` 下）、`erase(_:kind:)`。现有 `bytes(of:) -> Int` 不动。
+- [ ] `recovery` 的保护在 `DataVault` 里：现有的整目录 `erase(_:)` 之后 `recovery/` 里的文件原样都在，其余各类已清；`erase(_:kind: .recovery)` 抛 `.notAccepted`。
+- [ ] 清除流程本身（先停实例、再删、要不要重开）不在本卡，归 F06；「调用时该组件没有实例」仍是调用方的前提，照 `DataVault` 现有注释。
+- [ ] 维护：启动完成、系统唤醒、日期变更时，对运行状态是 `.off`（开关关着、没有实例、不在停止中）且该类目录存在的组件调用它登记的 `maintenance`；开着时不调，开着却没有实例时也不调；全程没有定时器（用系统的日期变更通知）；调用期间与之后都没有创建该组件的实例。上下文向 `Composition` 的工厂要（F06 接上真实的），本卡的测试用 `Bench.settingsContext(for:)`。
+- [ ] 维护与开启、清数据互斥：`Maintenance.settle(_:)` 取消这些组件正在进行的维护并等它结束，最多等 5 秒，超时返回假。测试：维护进行到一半时调 `settle`，返回时维护的闭包已经退出、没有再删任何文件；闭包不响应取消时 5 秒后返回假。
 - [ ] 测试都在临时目录里做，不碰真实的应用支持目录。
 - [ ] 本卡测试和宿主构建通过，记录系统版本、开关、权限、真实验证与未测范围。

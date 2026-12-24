@@ -17,7 +17,8 @@
 - [ ] 第一步先验证 `INFOPLIST_FILE = Config/App-Info.plist` 与 `GENERATE_INFOPLIST_FILE = YES` 同时设置时，构建出的属性表既有文件里的键也有 `INFOPLIST_KEY_` 的键；不成立就改用设计第 6 节的退路，并把结果写进报告。
 - [ ] 设计第 6 节目标表里的目标、测试目标全部在 `Package.swift`，每个组件一行 `component(…)`；库产品与 `ToolkitTestSupport` 的依赖相应更新；干净构建与 `DependencyTests` 通过。
 - [ ] `Plugins.swift` 有九个插件头（次序照设计裁决 22）与全部占位登记，含宿主能力的五个（`App/Composition/Host/{Data,Settings,Dialogs,Permissions,Shortcuts}+Registration.swift`）；应用启动后侧栏、菜单、搜索、快捷键页与本卡之前完全一样（没有组件的插件不出现）。
-- [ ] `Registration` 有 `settings`、`beforeEnable`、`maintenance`、`launch` 四个带默认值的字段；`Composition` 把 `shell`、`focus`、提示窗的开法留成登记闭包取得到的属性；现有四个登记不改。
+- [ ] `Registration` 有 `settings`、`beforeEnable`、`maintenance`、`launch`、`pages`、`searchSources` 六个带默认值的字段；设置窗的页面与搜索面板的来源由「固定的几项 + 各登记的 `pages`、`searchSources`」拼成，现有页面与来源的次序不变；`Composition` 把 `shell`、`focus`、提示窗的开法留成登记闭包取得到的属性。
+- [ ] 两个跨登记文件的接点：`Composition.serviceDirectory`（默认是从 `External+Registration.swift` 挪过来的 `NoServices`）与 `Composition.liveOccupancy`（默认返回 nil）。外接服务与选区的登记各改一行，改成调用时才读这两个属性；有测试在全部登记执行完之后再换掉它们，断言 `ExternalCenter` 与 `SelectionCenter` 看到的是换过的值。现有另外两个登记不改。
 - [ ] `Plugins.plugins(from:_:)` 只列至少有一个非公共组件的插件，有测试。
 - [ ] 构建出的属性表里有语音识别的用途说明；`AppTests` 有一条只读属性表的检查。
 - [ ] 任取两个占位目标各删掉目录、登记文件和 `Package.swift` 里的行，其余不改即可构建（在临时副本里做，不提交）。

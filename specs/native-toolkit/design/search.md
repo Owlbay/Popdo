@@ -102,11 +102,13 @@ App/Composition/Search/{Apps,Files,Index}+Registration.swift
 
 ### 来源怎么由组件提供（要框架做，见第 15 节 N1）
 
-现在 `SearchSource`、`SearchItem`、`SearchOutcome` 在 `App/Shell/Search`，包里的组件够不着。定下的做法：**声明搬进 Contracts，路径走命令中心**。
+现在 `SearchSource`、`SearchItem`、`SearchOutcome` 在 `App/Shell/Search`，包里的组件够不着。定下的做法：**声明进 Contracts，路径走命令中心**。契约里的条目类型叫 `SearchResult`，不与 App 现有的 `SearchItem` 重名；App 那两个类型由 F11 在面板换用契约类型后删掉。
+
+下面是摘要。全部声明（含每个结构体的 `public init`）在[框架扩展设计](framework.md)附录 A 的 `SearchSource.swift`，已经编译通过，以它为准。
 
 ```swift
 // Contracts/SearchSource.swift（新增文件）
-public struct SearchSourceDescriptor: Sendable, Identifiable {
+public struct SearchSourceDescriptor: Sendable, Identifiable, Equatable {
     public var id: String              // "apps"、"files"，全应用唯一
     public var title: String           // 占位文字与「正在查…」用：应用、文件
     public var order: Int              // 同一级别里的先后：命令 0、应用 10、文件 20
@@ -114,39 +116,79 @@ public struct SearchSourceDescriptor: Sendable, Identifiable {
 }
 // ComponentManifest 末位新增 `sources: [SearchSourceDescriptor] = []`，契约版本不升。
 
+public struct SearchToken: Hashable, Sendable { public var id, source, title, symbol, value: String }
 public struct SearchRequest: Sendable {
     public let session: UUID           // 面板每打开一次换一个
     public let text: String            // 已提成标签的部分不在里面
     public let tokens: [SearchToken]
 }
-public struct SearchToken: Hashable, Sendable { public var id, source, title, symbol, value: String }
 
-@MainActor public protocol SearchProviding: Component {
-    /// 当场或稍后、分批调用 `update`，每次给出目前的**全部**结果。返回值供换词、收起时取消。
-    func search(_ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>?
-    /// 把已经写完整的条件从文字里提成标签。只做字符串解析，所以是静态的，不创建实例。
-    nonisolated static func lift(_ text: String) -> (tokens: [SearchToken], rest: String)?
-    /// 面板收起：丢掉缓存、关只读连接。
-    func searchEnded(_ session: UUID)
+public struct SearchResult: Identifiable, Sendable {
+    public enum Icon { case symbol(String), file(URL) }                 // file：这个路径的图标，面板只为可见行加载
+    public enum Accessory { case text(String), symbol(String, name: String), button(String), tag(String) }   // tag：描边小标签，如「正文」
+    public struct Detail { public var label, value: String }
+    public struct Preview { public var file: URL?; public var details: [Detail] }   // 选中时右侧的预览栏
+    public struct Action: Identifiable, Sendable {
+        public enum Effect {
+            case run(@MainActor @Sendable () async throws(ActionError) -> Void)      // 抛错时面板用 failureTitle 提示
+            case rewrite(text: String, tokens: [SearchToken])                        // 只改写输入行再重查（「只在这里搜索」）
+        }
+        public var id, title, symbol: String
+        public var key: KeyCombo?            // 面板里的按键，由面板分发
+        public var failureTitle: String?
+        public var effect: Effect
+    }
+    public var id, title: String
+    public var icon: Icon
+    public var subtitle: String?
+    public var origin: String
+    public var level: Int                    // 0 至 4，见第 4 节
+    public var shortcut: String?
+    public var accessories: [Accessory]
+    public var isDimmed: Bool
+    public var unavailable: String?
+    public var preview: Preview?
+    public var quickLook: URL?               // 空格与 ⌘Y
+    public var details: [Detail]
+    public var actions: [Action]             // 第一个是回车执行的默认动作
+}
+public struct SearchNotice: Identifiable, Sendable {       // 列表末尾的提示条：一句话、一个图标、至多一个按钮
+    public var id, text, symbol: String
+    public var button: SearchResult.Action?
+}
+public struct SearchControl: Identifiable, Sendable {      // 输入行右侧的开关，如「正文」
+    public var id, title: String
+    public var isOn: Bool                                  // true 实心带勾，false 描边
+    public var toggle: @MainActor @Sendable () -> Void     // 来源改完自己的状态后返回，面板随即原词重查
+}
+public struct SearchBatch: Sendable {                      // 每一批都是这个来源目前的全部结果，不是增量
+    public var items: [SearchResult]
+    public var isFinal: Bool
+    public var notices: [SearchNotice]
+    public var controls: [SearchControl]
+    public var status: String?                             // 底栏左侧，如「正在查正文」
+    public var emptyActions: [SearchResult.Action]         // 没有结果时的按钮
+    public var failure: ActionError?                       // 非 nil：这次查失败了，这一批就是终态；items 是失败前已到手的
 }
 
-public struct SearchBatch {
-    public var items: [SearchItem]
-    public var isFinal: Bool
-    public var notices: [SearchNotice] = []     // 列表末尾的提示条
-    public var controls: [SearchControl] = []   // 输入行右侧，如「正文」
-    public var status: String?                  // 底栏左侧，如「正在查正文」
-    public var emptyActions: [SearchItem.Action] = []   // 没有结果时的按钮
+@MainActor public protocol SearchProviding: Component {
+    /// 当场或稍后、分批调用 `update`。返回值供换词、收起时取消。`source` 是清单 `sources` 里的编号。
+    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>?
+    /// 把已经写完整的条件从文字里提成标签。只做字符串解析，所以是静态的，不创建实例。默认实现返回 nil。
+    nonisolated static func lift(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)?
+    /// 面板收起：丢掉缓存、关只读连接。默认实现什么也不做。
+    func searchEnded(_ session: UUID)
 }
 // CommandCenter 新增（带默认实现）：
 //   var searchSources: [(component: ComponentID, source: SearchSourceDescriptor)]   已开启组件的来源，只读清单
 //   func search(_ source: String, _ request: SearchRequest, update: …) -> Task<Void, Never>?
+//   func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)?   转给来源的静态 lift，不创建实例
 //   func searchEnded(_ session: UUID)        只通知已有实例的
 ```
 
-- 走命令中心而不是让 App 直接碰运行时。理由：开关、正在停止、恢复模式这些判断只有一处（CTL-04）；路由创建实例时拿得到 `Owner`，可以在 `update` 外面再包一层「Owner 已作废就丢弃」，来源写漏了也写不回来。
+- 走命令中心而不是让 App 直接碰运行时。理由：开关、正在停止、恢复模式这些判断只有一处（CTL-04）；路由创建实例时拿得到 `Owner`，可以在 `update` 外面再包一层「Owner 已作废就丢弃」，来源写漏了也写不回来。面板提取条件标签也走它（`liftSearch`），因为面板拿不到组件的类型。
 - 查询不登记成会话。理由：它没有终态要给谁，取消只靠返回的 Task；组件在 `shutdown()` 里取消并等待自己的查询即可。
-- `SearchItem` 在现有字段上加：`icon`（符号，或「这个路径的图标」，由面板只为可见行加载）、`level`（0 至 4，见第 4 节）、`preview`、`quickLook`、行尾附件多一种描边小标签 `.tag`；`Action` 加 `key`、`failureTitle`，`run` 改成 `async throws(ActionError)`，另有一种不执行代码、只改写查询的动作。完整形状在 N2。
+- 查失败了给一个带 `failure` 的终批，已经给出的结果留在 `items` 里。面板保留它们并给「重试」，只重问这个来源。
 
 ### 清单与动作
 
@@ -601,7 +643,7 @@ extension Registration {
     static let searchFiles = Registration(plugin: "search", components: [FilesComponent.self])
     static let searchIndex = Registration(services: { app in
         app.capabilities.register(.fileIndex) { owner in
-            DirectoryIndex(owner: owner, folder: { try SystemDataFolder(vault: app.data, owner: owner).url(.cache) }, pacing: /* 经 .workload 领的 WorkJob */)
+            DirectoryIndex(owner: owner, folder: { try SystemDataFolder(vault: app.data, component: "search.files", owner: owner).url(.cache) }, pacing: /* 经 .workload 领的 WorkJob */)
         }
     })
 }
@@ -616,13 +658,13 @@ extension Registration {
 
 | 本组编号 | 定下来的做法 | 框架卡 |
 |---|---|---|
-| N1 | 原样采纳（E10）。`SearchItem` 等类型进契约；条目动作的失败标题字段叫 `failureTitle` | F01、F04 |
+| N1 | 采纳（E10）。类型进契约，条目类型叫 `SearchResult`；条目动作的失败标题字段叫 `failureTitle`；批次带 `failure`；面板经 `center.liftSearch` 提条件标签 | F01、F04 |
 | N2、N3 | 采纳。条件标签、结果行、底栏、预览栏的外观另放 `Look/SearchParts.swift` 供别的面板复用 | F11 |
-| N4 | 设置区（E7）：登记 `Registration.settings`，视图接收 `SettingsContext`。`ask` 改用 `context.prompts`；不提供 `present`，面板由设置区自己用 SwiftUI 的 `.sheet` 弹；跳转参数是 `context.argument` | F06 |
-| N5 | 后台恢复（E3）：清单写 `resume: "search.files.sync"`，静态方法叫 `wantsResume(_:)`（原 `hasConfirmedWork`），不另有实例方法 `resume()`。状态用 `Component.activities`（E4） | F01、F04 |
+| N4 | 设置区（E7）：登记 `Registration.settings`，视图接收 `SettingsContext`。`ask` 改用 `context.prompts`；不提供 `present`，面板由设置区自己用 SwiftUI 的 `.sheet` 弹；跳转参数用 `context.takeArgument()` 取（取一次即清；设置窗开着时再来一次跳转，`context.changes` 会再发） | F06 |
+| N5 | 后台恢复（E3）：清单写 `resume: "search.files.sync"`，静态方法叫 `wantsResume(_:)`（原 `hasConfirmedWork`），不另有实例方法 `resume()`。`wantsResume` 在偏好里**有任何目录**时为真，全部暂停也恢复：实例不扫描、没有流与连接，只为让「已暂停」与「继续」显示得出来（活动只问已有的实例）。`search.files.sync` 排好队列就返回，不把索引当成一次会话挂着。状态用 `Component.activities`（E4） | F01、F04 |
 | N6 | 用 T05 的真实接口：能力 `.workload`，`Workload.begin` 得到 `WorkJob`，每批之间 `await job.turn()`；被暂缓时 `job.state` 是 `.deferred(原因)`，把它映射到自己的 `Activity` | T05 |
 | N7 | 打开文件、访达定位、预览、选目录或应用用能力 `.files`（E6）。启动应用（可指定新实例）、查在跑的进程留在 `SearchApps` 自己的端口，测试换替身 | F07 |
-| N8 | 数据分类（E5）：索引是 `.cache` 类，清除后按原来的开关重新开启并由 `resume` 接着建。项数不进「权限与数据」页，只在本功能的设置区显示 | F05 |
+| N8 | 数据分类（E5）：索引是 `.cache` 类，清除时只停实例、不动开关，随后由 `resume` 接着建。项数不进「权限与数据」页，只在本功能的设置区显示 | F05 |
 | N9 | 归 T08，不变 | — |
 | N10 | 能力 `.reveal`（原 `.settingsOpener`） | F06 |
 
