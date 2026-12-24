@@ -113,6 +113,35 @@ import ToolkitTestSupport
         desk.apps.switchTo(501)
         #expect(await eventually { keys.state(of: "windows.leftHalf") == .active })
     }
+    /// 正式的路由与快捷键中心。「布局面板」「拖动吸附」的键也还给它，菜单与搜索里的入口一直在：「取消排除」就在面板里。
+    @Test func 排除的应用在前台_面板与吸附只放开键_切走就拿回来() async throws {
+        let extra = [LayoutComponent.panel, LayoutComponent.snapToggle], half: ActionID = "windows.leftHalf", combos = [KeyCombo(0x23, [.control, .option]), KeyCombo(0x01, [.control, .option]), KeyCombo(0x7B, [.control, .option])]
+        var settings = LayoutSettings(); settings.exclude(.init(bundleID: "test.drawing", name: "画板"))
+        let desk = try await Desk(settings: settings), registrar = FakeRegistrar(), router = desk.bench.router
+        let keys = desk.bench.startHotkeys(registrar, bindings: Dictionary(uniqueKeysWithValues: zip(extra + [half], combos.map { HotkeyBinding($0) })))
+        func isListed(_ id: ActionID) -> Bool { [EntryID.menu, .search].allSatisfy { entry in router.actions(for: .empty, from: entry).contains { $0.id == id } } }
+        try await desk.sync(.resume)
+        #expect(Set(registrar.handlers.keys) == Set(combos))
+        for _ in 1...2 {
+            desk.apps.switchTo(502)
+            #expect(registrar.handlers.isEmpty && !isListed(half))
+            for id in extra { #expect(keys.state(of: id) == .suspended(.notAccepted) && keys.shortcut(for: id) == nil && isListed(id), "\(id)") }
+            desk.apps.switchTo(501)
+            #expect(Set(registrar.handlers.keys) == Set(combos) && isListed(half) && extra.allSatisfy(isListed))
+        }
+        // 排除期间被别的应用占了去：回来时记成冲突，再切一次就重新试。
+        desk.apps.switchTo(502); registrar.occupied = [combos[0]]; desk.apps.switchTo(501)
+        #expect(keys.state(of: LayoutComponent.panel) == .conflicted(.occupied) && keys.state(of: LayoutComponent.snapToggle) == .active)
+        registrar.occupied = []; desk.apps.switchTo(502); desk.apps.switchTo(501)
+        #expect(Set(registrar.handlers.keys) == Set(combos))
+        // 在面板里取消排除，键当场回来。
+        desk.apps.switchTo(502)
+        try await desk.bench.run(LayoutComponent.panel, target: .window(Desk.drawing))
+        let model = try #require(desk.component.panel)
+        #expect(model.state == .excluded && registrar.handlers.isEmpty)
+        model.pressButton()
+        #expect(model.state == .ready && Set(registrar.handlers.keys) == Set(combos))
+    }
     @Test func 没有排除名单时不听前台变化() async throws {
         let desk = try await Desk()
         try await desk.run(.leftHalf)

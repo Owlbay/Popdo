@@ -12,6 +12,9 @@ import Foundation
     func perform(_ call: Invocation) async throws(ActionError) -> Content
     /// 实例存在时的额外条件，如「没有隐藏的贴图」。须立即返回、无副作用。
     func availability(of action: ActionID) -> ActionError?
+    /// 同一个条件，按从哪个入口来分开答；宿主只问这一个，不写就等于上面那个。只想放开全局键、留着菜单与搜索里的入口时，对 `.hotkey` 返回 `.notAccepted`。
+    /// 答案变了照旧调 `handoff.changes.send()`。
+    func availability(of action: ActionID, from entry: EntryID) -> ActionError?
     /// 同步送达，保证暂停、继续、结束的先后；耗时收尾留在 perform 里做。
     func control(_ control: SessionControl, session: InvocationID)
     /// 停用、退出前由宿主汇总数量，一次问用户。
@@ -30,6 +33,7 @@ import Foundation
 }
 extension Component {
     public func availability(of action: ActionID) -> ActionError? { nil }
+    public func availability(of action: ActionID, from entry: EntryID) -> ActionError? { availability(of: action) }
     public func control(_ control: SessionControl, session: InvocationID) {}
     public var unsaved: [UnsavedItem] { [] }
     public var holdings: [Holding] { [] }

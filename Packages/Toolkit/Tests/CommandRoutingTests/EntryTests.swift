@@ -50,6 +50,56 @@ extension Capability where Service == any RegionPicker { fileprivate static var 
     }
 }
 
+/// 按入口分开答的，和只会一种答案的旧写法。
+@MainActor private final class Picky: Component {
+    static var refused: Set<EntryID> = [], asked: [EntryID] = []
+    nonisolated static let manifest = ComponentManifest(id: "test.picky", title: "挑入口", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "picky.go", title: "执行", entries: [.menu, .search, .hotkey, .resultPanel]), ActionDescriptor(id: "picky.hide", title: "隐藏", entries: [.menu, .hotkey], role: .whileLive),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func availability(of action: ActionID, from entry: EntryID) -> ActionError? { Self.asked.append(entry); return Self.refused.contains(entry) ? .notAccepted : nil }
+    func shutdown() async throws(ActionError) {}
+}
+@MainActor private final class Plain: Component {
+    nonisolated static let manifest = ComponentManifest(id: "test.plain", title: "旧写法", enabledByDefault: true, actions: [ActionDescriptor(id: "plain.go", title: "执行"), ActionDescriptor(id: "plain.other", title: "另一个")])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func availability(of action: ActionID) -> ActionError? { action == "plain.go" ? .stale : nil }
+    func shutdown() async throws(ActionError) {}
+}
+
+@MainActor @Suite(.serialized) struct 按入口回答 {
+    init() { Picky.refused = []; Picky.asked = [] }
+
+    @Test func 各入口用自己的名义问_拦一个不牵连别的() async throws {
+        let bench = RouterBench(Picky.self), handoff = bench.router.handoff(for: Owner(component: "test.other", ledger: bench.ledger))
+        Picky.refused = [.hotkey]
+        #expect(bench.router.availability(of: "picky.go", from: .hotkey) == nil && Picky.asked.isEmpty)   // 没有实例时不问，也不为它创建
+        _ = try await bench.run("picky.go")
+        for refused in [EntryID.hotkey, .menu, .search, .resultPanel] {
+            Picky.refused = [refused]; Picky.asked = []
+            for entry in [EntryID.menu, .search, .hotkey] {
+                #expect(bench.router.availability(of: "picky.go", from: entry) == (entry == refused ? .notAccepted : nil), "\(refused) \(entry)")
+                #expect(bench.router.actions(for: .empty, from: entry).contains { $0.id == "picky.go" } == (entry != refused), "\(refused) \(entry)")
+            }
+            #expect(handoff.actions(at: .resultPanel, for: .empty, target: nil).map(\.id) == (refused == .resultPanel ? [] : ["picky.go"]))
+            #expect(Set(Picky.asked) == [.menu, .search, .hotkey, .resultPanel])
+        }
+        Picky.refused = [.hotkey]
+        #expect(bench.router.availability(of: "picky.hide", from: .hotkey) == .notAccepted && bench.router.availability(of: "picky.hide", from: .menu) == nil)
+        #expect(throws: ActionError.notAccepted) { try bench.router.start(Invocation(action: "picky.go", source: .hotkey)) }
+        _ = try await bench.run("picky.go", from: .search)
+    }
+    @Test func 不写新问法的组件答案照旧() async throws {
+        let bench = RouterBench(Plain.self)
+        _ = try await bench.run("plain.other")
+        for entry in [EntryID.menu, .search, .hotkey] {
+            #expect(bench.router.availability(of: "plain.go", from: entry) == .stale && bench.router.availability(of: "plain.other", from: entry) == nil, "\(entry)")
+        }
+    }
+}
+
 @MainActor @Suite(.serialized) struct 入口与能力 {
     let bench = RouterBench(Reader.self), events = FakeSystemEvents()
     private let first = FixedPicker("甲")

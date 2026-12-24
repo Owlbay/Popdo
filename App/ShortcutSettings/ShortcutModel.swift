@@ -223,10 +223,12 @@ struct ShortcutBatch: Identifiable {
                            binding: hotkeys.bindings[action.id], suggestion: suggestion,
                            blocked: failure.map { "建议键 \(suggestion?.combo.displayText ?? "")：\(text(for: $0))" }, status: status, canChooseHold: action.triggers.isSuperset(of: [.press, .hold]))
     }
+    /// 组件开着、键放开了：用户整体暂停的，或组件说此刻不接受（排除的应用在前台）。两种说法一样。
+    private static func isReleased(_ state: BindingState) -> Bool { state == .paused || state == .suspended(.notAccepted) }
     private func status(of id: ActionID) -> ShortcutRow.Status {
         let state = hotkeys.state(of: id)
         if case .conflicted(let reason) = state { return .conflicted(text(for: reason, of: id)) }
-        if state == .paused { return .paused("已暂停", enable: nil) }
+        if Self.isReleased(state) { return .paused("已暂停", enable: nil) }
         if let known = conflicts[id] { return .conflicted(known) }   // 注册着，但系统的快捷键先收到
         if hotkeys.shortcut(for: id) != nil { return .active }
         // 没绑定时也要说清是功能没开，还是只差一个组合键。
@@ -365,7 +367,7 @@ struct ShortcutBatch: Identifiable {
         do throws(BindFailure) {
             try hotkeys.bind(id, to: binding)
             remember([:], of: [id: binding])
-            let isPaused = hotkeys.state(of: id) == .paused   // 组件开着，没有东西可打开
+            let isPaused = Self.isReleased(hotkeys.state(of: id))   // 组件开着，没有东西可打开
             let reminder = switch status(of: id) { case .paused(let reason?, _): "，\(reason)，\(isPaused ? "恢复" : "打开")后生效"; default: "" }
             report(id, "已设为 \(binding.combo.spokenText)\(binding.combo.commonUse.map { "，常用来\($0)" } ?? "")\(reminder)")
             return nil

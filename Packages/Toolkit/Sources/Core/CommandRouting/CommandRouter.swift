@@ -74,10 +74,10 @@ import Foundation
             if let reason = status(of: capability) { return reason }
         }
         switch action.role {
-        case .start: return host.liveInstance(of: owner)?.availability(of: id)
+        case .start: return host.liveInstance(of: owner)?.availability(of: id, from: entry)
         case .whileLive:
             guard let live = host.liveInstance(of: owner) else { return .stale }
-            return live.availability(of: id)
+            return live.availability(of: id, from: entry)
         case .control(let control):
             return target(of: control, from: owner) == nil ? .stale : nil
         }
@@ -208,7 +208,7 @@ import Foundation
         }
         let accepted = call
         sessions.append(Session(id: id, action: action, component: component))
-        let task = Task { () -> Result<Content, ActionError> in
+        let run: @MainActor @Sendable () async -> Result<Content, ActionError> = {
             let result: Result<Content, ActionError>
             do throws(ActionError) {
                 try await self.authorize(accepted, action, component, owner)
@@ -224,6 +224,8 @@ import Foundation
             self.close(id)
             return result
         }
+        // 持续动作不继承发起方的上下文：宿主按它算提示按钮引出的工作做完没有，不能算到录完。开始之前由等在交接里的发起方算着。
+        let task = action.controls.isEmpty ? Task(operation: run) : Task.detached(priority: Task.currentPriority, operation: run)
         tasks[id] = task
         changes.send()
         return task
@@ -342,15 +344,14 @@ import Foundation
             guard let router else { throw .disabled(owner.component) }
             guard surfaces.contains(entry) else { throw .notAccepted }
             let call = Invocation(action: action, source: entry, input: input, version: version, target: target)
-            let task = try router.start(call, for: owner)
+            let task = try router.start(call, for: owner), isLasting = router.catalog.action(action)?.controls.isEmpty == false
             // 调用方被取消时立刻不再等，但不取消对方：接收方有自己的引用和会话（PIN-01）。
             // 若在这里死等，停用来源就会被对方的长任务拖成「释放失败」。
             let (results, out) = AsyncStream<Result<Content, ActionError>>.makeStream()
-            if router.catalog.action(action)?.controls.isEmpty == false {
-                router.onStart[call.id] = { out.yield(.success(.empty)) }
-            }
+            if isLasting { router.onStart[call.id] = { out.yield(.success(.empty)) } }
             defer { router.onStart[call.id] = nil }
-            Task { let result = await task.value; if case .terminated = out.yield(result) { try? result.get().release() } }
+            let relay: @MainActor @Sendable () async -> Void = { let result = await task.value; if case .terminated = out.yield(result) { try? result.get().release() } }
+            if isLasting { Task.detached(operation: relay) } else { Task(operation: relay) }   // 它也等到会话结束，同样不能算在发起方头上
             for await result in results { return try result.get() }
             throw .cancelled
         }

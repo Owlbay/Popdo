@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import ExternalRequests
 import Hotkeys
+import KeyDirectory
 @testable import MacToolkit
 import Providers
 import SwiftUI
@@ -634,6 +635,34 @@ private struct NoSecrets: SecretStore {
         #expect(await eventually { self.trust.requests == 1 && self.plate?.closesOnResign == true } && plate?.isShown == true && trust.opened.isEmpty)
         model.pressButton()       // 问过没给，系统不会再弹窗
         #expect(await eventually { self.trust.opened == [.accessibility] } && trust.requests == 1 && plate?.isShown == false && windows.writes.isEmpty)
+        try await finish(app)
+    }
+
+    /// WIN-04：键还给那个应用，菜单与搜索照旧；快捷键页与「全部快捷键」的说法与整体暂停一样。
+    @Test func 排除的应用在前台_面板与吸附的键放开_菜单和搜索还在() async throws {
+        let app = try launch(), extra: [ActionID: KeyCombo] = ["windows.panel": KeyCombo(0x23, [.control, .option]), "windows.snapToggle": KeyCombo(0x01, [.control, .option])]
+        save(app) { $0.exclude(AppIdentity(bundleID: "test.drawing", name: "画板")) }
+        app.shortcuts.start(); defer { app.shortcuts.stop() }
+        try await enable(app)
+        app.hotkeys.setPaused(false, for: id)
+        for (id, combo) in extra { try app.hotkeys.bind(id, to: HotkeyBinding(combo)) }
+        func trouble(_ id: ActionID) -> KeyEntry.Trouble? { app.shortcuts.directory?.ownSnapshot().entries.first { $0.source == .own(id) }?.trouble }
+        @MainActor func expect(released: Bool, _ note: Comment) throws {
+            #expect(keys.combos == (released ? [] : Set(extra.values)), note)
+            for (id, combo) in extra {
+                #expect(app.shortcuts.row(id)?.status == (released ? .paused("已暂停", enable: nil) : .active) && trouble(id) == (released ? .idle : nil), note)
+                let title = try #require(app.center.catalog.action(id)?.title)
+                #expect(try row(title, app).item.badge?.stringValue == (released ? nil : combo.displayText) && search(title, app).contains { $0.title == title }, note)
+            }
+        }
+        try expect(released: false, "开着")
+        app.hotkeys.setPaused(true, for: id); try expect(released: true, "整体暂停"); app.hotkeys.setPaused(false, for: id)
+        apps.activate(drawing.processID); try expect(released: true, "排除的应用在前台")
+        let free = KeyCombo(0x22, [.control, .option])
+        app.shortcuts.begin("windows.panel"); app.shortcuts.recorder.press(free); app.shortcuts.recorder.release()
+        #expect(app.shortcuts.notice?.text.hasSuffix("，已暂停，恢复后生效") == true && keys.combos.isEmpty)
+        try app.hotkeys.bind("windows.panel", to: HotkeyBinding(try #require(extra["windows.panel"])))
+        apps.activate(writing.processID); try expect(released: false, "切回来")
         try await finish(app)
     }
 

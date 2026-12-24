@@ -223,6 +223,10 @@ public final class LayoutComponent: Component {
         if let permissions, permissions.wasAsked(.accessibility), !permissions.isGranted(.accessibility) { return .notAccepted }   // 拒绝之后键不占着（WIN-02）
         return nil
     }
+    /// 排除的应用在前台时，这两个动作也把键还给它（WIN-04）；菜单与搜索照旧，「取消排除」就在面板里。
+    public func availability(of action: ActionID, from entry: EntryID) -> ActionError? {
+        entry == .hotkey && isFrontExcluded && [Self.snapToggle, Self.panel].contains(action) ? .notAccepted : availability(of: action)
+    }
     /// 重读设置并跟上它。没有常驻的东西时什么也不听。
     private func align() {
         settings = .load(from: preferences)

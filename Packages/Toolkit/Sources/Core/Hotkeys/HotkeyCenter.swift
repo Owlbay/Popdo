@@ -29,7 +29,7 @@ public struct HotkeyBinding: Codable, Sendable, Equatable {
 public enum BindingState: Sendable, Equatable {
     case unbound
     case active
-    /// 偏好保留、按键已释放：组件停用、缺少能力，或正在录入新组合、`pauseAll()` 期间（此时原因为 nil）。
+    /// 偏好保留、按键已释放：组件停用、缺少能力、组件说现在不接受快捷键，或正在录入新组合、`pauseAll()` 期间（此时原因为 nil）。
     case suspended(ActionError?)
     /// 用户把这个组件的全局键整体暂停了（`setPaused`）。偏好保留、按键已释放，不显示键，也不算冲突。
     case paused
@@ -235,7 +235,7 @@ public enum BindFailure: Error, Sendable, Equatable {
     private func shouldRegister(_ id: ActionID) -> Bool { !isWithdrawn && !isReleased(id) }
     /// 全部暂时撤下：正在录入，或有人领着占用。失败记录留着，结束后不重复去试。
     private var isWithdrawn: Bool { isRecording || holds > 0 }
-    /// 只撤这一个：组件停用、缺少能力，或所属组件被暂停。失败记录作废，恢复时重新试一次。
+    /// 只撤这一个：组件停用、缺少能力、组件说现在不接受，或所属组件被暂停。失败记录作废，恢复时重新试一次。
     private func isReleased(_ id: ActionID) -> Bool { isOwnerPaused(id) || outage(of: id) != nil }
     private func isOwnerPaused(_ id: ActionID) -> Bool { center.catalog.owner(of: id).map(paused.contains) ?? false }
     /// 会话条件与占用不影响注册，按下时再判断。

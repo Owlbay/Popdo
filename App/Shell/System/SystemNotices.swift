@@ -11,7 +11,7 @@ import Look
 
 /// 提示按钮引出的一次工作，做完之前占住前台，关掉它留下的窗口才回得到原来的应用。
 /// 按钮里起的 `Task` 会继承 `current`，全部结束时它随之放掉，占用也就结束，不用组件告诉框架做完没有。
-/// 路由给会话起的 `Task` 同样继承：一次性动作正该算在内，持续动作要由按钮用 `Task.detached` 发起，见 `Notices.show`。
+/// 路由给会话起的 `Task` 同样继承：一次性动作算到做完；持续动作的会话不继承，只算到它真正开始。
 private final class NoticeWork: Sendable {
     @TaskLocal static var current: NoticeWork?
     private let hold: FocusKeeper.Hold, revoked: Subscription

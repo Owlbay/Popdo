@@ -317,11 +317,14 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
 /// 被提示按钮经交接发起的两种动作，都到测试放行才做完。
 @MainActor private final class Relay: Component {
     static var finish: AsyncStream<Void>.Continuation?
+    /// 开始之前（授权、等用户框选）停在这里。
+    static var ready: (@Sendable () async -> Void)?
     nonisolated static let manifest = ComponentManifest(id: "relay.part", title: "接手", enabledByDefault: true, actions: [
         ActionDescriptor(id: "relay.once", title: "识别", entries: [.pipeline]), ActionDescriptor(id: "relay.long", title: "录制", entries: [.pipeline], controls: [.finish]),
     ])
     init(context: ComponentContext) throws(ActionError) {}
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        await Self.ready?()
         let (stream, next) = AsyncStream<Void>.makeStream()
         Self.finish = next
         call.report(SessionStatus("进行中"))
@@ -384,9 +387,10 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
         #expect(await eventually { !desk.focus.isListening } && desk.given == [desk.a] && timers.running == 1)
     }
 
-    /// 用真路由。持续动作一开始 `perform` 就返回，会话却还是从按钮里起的：录制期间不能占着前台，要照 `Notices.show` 写的用 `Task.detached`。
-    @Test(arguments: [("relay.once", false, true), ("relay.long", false, true), ("relay.long", true, false)] as [(ActionID, Bool, Bool)])
-    func 经交接发起动作_持续的离群发起才不占到会话结束(_ action: ActionID, isDetached: Bool, isHeld: Bool) async throws {
+    /// 用真路由。一次性动作占到做完；录制这类持续动作只占到会话真正开始，之后用户在别的应用里操作。
+    @Test(arguments: [("relay.once", true), ("relay.long", false)] as [(ActionID, Bool)])
+    func 经交接发起动作_持续的占到开始_一次性的占到做完(_ action: ActionID, isHeld: Bool) async throws {
+        let start = gate(); Relay.ready = start.wait; defer { Relay.ready = nil }
         let center = CommandRouter.stub(Relay.self), actionFocus = ActionFocus(center: center, focus: desk.focus)
         let lease = ledger.hostLease(), handoff = center.handoff(for: lease.owner), notices = notices(lease.owner)
         defer { withExtendedLifetime(actionFocus) {}; lease.end() }
@@ -395,8 +399,11 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
             do { _ = try await handoff.perform(action, at: .pipeline, input: .empty, version: nil, target: nil) } catch { Issue.record(error) }
             returned = true
         }
-        notices.show(Notice(title: "断了", button: "重新开始")) { if isDetached { Task.detached { await run() } } else { Task { await run() } } }
+        notices.show(Notice(title: "断了", button: "重新开始")) { Task { await run() } }
         stage.press["断了"]?()
+        #expect(await eventually { center.sessions.count == 1 })
+        try? await Task.sleep(for: .milliseconds(20)); #expect(desk.focus.isListening && desk.given.isEmpty && !returned)
+        start.open()
         try #require(await eventually { center.sessions.first?.status != nil && (returned || action == "relay.once") })
         try? await Task.sleep(for: .milliseconds(20))
         #expect(center.sessions.count == 1 && desk.focus.isListening == isHeld)

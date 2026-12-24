@@ -100,8 +100,7 @@ public struct Notice: Sendable {
     /// - Parameter onButton: 按下按钮时执行。不常驻的此时已经收起，可以接着用同一个 `key` 弹下一条。
     ///   它和它起的 `Task` 做完之前一直占住前台，留下的窗口关掉后回到原来的应用，与从菜单、快捷键发起的动作一样。
     ///   所以别在里面起一直不结束的 `Task`；真要有，用 `Task.detached`，它不算在这次工作里。
-    ///   经交接发起录制、听写这类持续动作也要这样写：`Task.detached { await self?.record() }`，`record` 里再 `perform`。
-    ///   `perform` 虽然一开始就返回，那个会话仍算在这次工作里，前台会占到它结束。
+    ///   经交接发起录制、听写这类持续动作不必特别写：会话真正开始、`perform` 返回之后就不算在内了。
     func show(_ notice: Notice, onButton: (@MainActor () -> Void)?)
     /// 收起自己弹的、这个 `key` 的提示；没有就什么也不做。「自己」指这一次启用（设置区是这一次打开）：停用后再调用不影响重新启用后弹的。
     /// 同 `key` 顶替也只在自己弹的之间。
