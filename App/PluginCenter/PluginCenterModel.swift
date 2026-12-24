@@ -1,3 +1,4 @@
+import ActivityLedger
 import AppKit
 import Contracts
 import Hotkeys
@@ -74,7 +75,6 @@ extension ComponentManifest {
     private var asked: Set<Permission> = []
     /// 占着资源的组件：正在用麦克风、录屏，或后台还在干活。
     private var occupying: Set<ComponentID> = []
-    private var recheck: Task<Void, Never>?
     /// 首次打开、又没有默认项的插件，等用户勾选。
     var choosing: PluginRow?
     /// 等目标页来取。
@@ -104,6 +104,7 @@ extension ComponentManifest {
     private var failures: [ComponentID: (action: ActionID, error: ActionError)] = [:]
     private var granted: Set<Permission> = []
     private var subscription: Subscription?
+    private var occupancy: Subscription?
     private var activation: (any NSObjectProtocol)?
     var isWatching: Bool { subscription != nil }
 
@@ -120,6 +121,7 @@ extension ComponentManifest {
     func start() {
         guard !isWatching else { return }
         subscription = center.changes.observe { [weak self] in self?.refresh() }
+        occupancy = ledger.changes.observe { [weak self] in self?.readOccupying() }   // 放掉占用、后台工作结束都不经过会话
         // 用户去系统设置改完授权再回来。
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.readPermissions(); self?.refresh() }
@@ -129,7 +131,7 @@ extension ComponentManifest {
     func stop() {
         subscription?.cancel(); subscription = nil
         activation.map(NotificationCenter.default.removeObserver); activation = nil
-        recheck?.cancel()
+        occupancy?.cancel(); occupancy = nil
     }
     /// 查询授权要问系统，录制期间每次进度都会触发刷新，所以单独读。
     private func readPermissions() {
@@ -189,7 +191,7 @@ extension ComponentManifest {
     func lastFailure(of id: ComponentID) -> (action: String, error: ActionError)? {
         failures[id].map { (catalog.action($0.action)?.title ?? $0.action.rawValue, $0.error) }
     }
-    func bytes(of id: ComponentID) async -> Int { await data.bytes(of: id) }
+    func usage(of id: ComponentID) async -> [DataClass: Int] { await data.usage(of: id) }
     /// 有开着的组件离不了这项权限。只当作可选用到的，给没给都不算需要处理。
     func requires(_ permission: Permission) -> Bool {
         catalog.components.contains { runtime.isOn($0.id) && $0.requiredPermissions.contains(permission) }
@@ -203,15 +205,8 @@ extension ComponentManifest {
         readOccupying()
     }
     private func readOccupying() {
-        // 图像在账本上带着大小，只占内存，不算「占着资源」：钉着一张贴图不是在运行。
-        let busy = Set(ledger.entries().filter { $0.bytes == 0 }.flatMap(\.holders).map(\.component))
+        let busy = ActivitySnapshot.occupants(in: ledger.entries())
         if busy != occupying { occupying = busy }
-        // 账本放掉占用时不通知，后台工作结束也不经过会话：还占着就过一秒再看一次，放干净了就不看。
-        recheck?.cancel()
-        recheck = busy.isEmpty ? nil : Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { self?.readOccupying() }
-        }
     }
     /// 有进行中的任务或占着资源，只是载入了不算。
     func isActive(_ row: ComponentRow) -> Bool { row.task != nil || occupying.contains(row.id) }
@@ -313,20 +308,24 @@ extension ComponentManifest {
             if runtime.isOn(id) { wiring.resume([id]) }
         }
     }
+    /// 从设置里发起组件自己的动作。`.settings` 入口的失败路由只记不弹窗，由这里说明；别的入口路由已经说过。
+    /// - Parameter failed: 提示的标题；不给就用动作自己的。
+    func start(_ action: ActionID, from entry: EntryID = .settings, failed: String? = nil) async {
+        do throws(ActionError) { _ = try await center.start(Invocation(action: action, source: entry)).value.get() } catch {
+            switch error {
+            case .cancelled, .failed(.told, _): break   // 用户自己取消，或它已经在自己的界面里说过
+            case _ where entry != .settings: break
+            default: _ = await ask(PluginCenterDialogs.failure(failed ?? FailureNotice.title(for: action, in: catalog), FailureNotice.text(for: error, in: catalog, action: action)))
+            }
+        }
+    }
     /// 清数据：先列范围，确认后关闭，停干净了才删（PLG-04）。公共部分关不掉，停下实例删完再继续。
     func eraseData(_ id: ComponentID) async {
         guard let component = catalog.component(id), !busy.contains(id) else { return }
         let failed = "没有清除「\(component.title)」的数据"
-        // 开着、又自己写了清除动作的：怎么问、留下什么由它定（E5）。
-        if runtime.admission(of: id) == nil, let clear = component.data.first(where: { $0.kind == .content })?.clear {
-            do throws(ActionError) { _ = try await center.start(Invocation(action: clear, source: .settings)).value.get() } catch {
-                switch error {
-                case .cancelled, .failed(.told, _): break   // 用户自己取消，或它已经在自己的界面里说过
-                default: _ = await ask(PluginCenterDialogs.failure(failed, FailureNotice.text(for: error, in: catalog, action: clear)))
-                }
-            }
-            return
-        }
+        // 开着、又自己写了清除动作的：怎么问、留下什么由它定（E5）。动作用不了时走下面宿主的，与占用空间组同一个判断。
+        if runtime.admission(of: id) == nil, let clear = component.data.first(where: { $0.kind == .content })?.clear,
+           catalog.owner(of: clear) == id, catalog.action(clear)?.entries.contains(.settings) == true { return await start(clear, failed: failed) }
         let bytes = await data.usage(of: id).filter { $0.key != .recovery }.values.reduce(0, +), isShared = component.isShared
         guard await ask(PluginCenterDialogs.erase(component, bytes: bytes, isOn: !isShared && runtime.isOn(id))) == .alertFirstButtonReturn else { return }
         await run([id], failed, closing: component.title, reportsRelease: true) { [self] () throws(ActionError) in
@@ -338,10 +337,12 @@ extension ComponentManifest {
             }
         }
     }
-    /// 缓存能再生成，不用确认，开关也不动。
+    /// 缓存能再生成，不用确认，开关也不动。有会话在跑就不做：它正在写的内容也在缓存里，停下实例会中断它。
     func clearCache(_ id: ComponentID) async {
         await run([id], "没有清除「\(title(of: id))」的缓存", closing: title(of: id), reportsRelease: true) { [self] () throws(ActionError) in
             try await whileSettled([id], "清除") { () throws(ActionError) in
+                // 等维护退出期间也可能刚开始录，所以到要停的这一刻才查。按钮此时已经停用，不另弹提示。
+                if center.sessions.contains(where: { $0.component == id }) { throw .cancelled }
                 try await whileStopped(id) { () throws(ActionError) in try await data.erase(id, kind: .cache) }
             }
         }

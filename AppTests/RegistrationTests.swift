@@ -66,14 +66,15 @@ private struct Text: ExternalAdapter {
     }
 
     @Test func 登记的页面与搜索来源接在固定的后面() throws {
-        let extra = Registration(pages: { app in app.liveOccupancy() != nil ? [] : [SidebarEntry("running", "正在运行", symbol: "gauge", section: .general) { EmptyView() }] },
+        let extra = Registration(pages: { app in app.liveOccupancy() != nil ? [] : [SidebarEntry("extra", "另一页", symbol: "gearshape", section: .general) { EmptyView() }] },
                                  searchSources: { _ in [ManualSource("features")] })
         let app = try launch(Composition.registrations + [extra]), model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         let features = Composition.plugins.map(\.id.rawValue)
-        #expect(!features.isEmpty && model.entries.map(\.id) == ["general", "hotkeys", "permissions", "running"] + features)
+        let general = ["general", "hotkeys", "permissions", "running"]
+        #expect(!features.isEmpty && model.entries.map(\.id) == general + ["extra"] + features)
         app.liveOccupancy = { .cancelled }
-        #expect(model.entries.map(\.id) == ["general", "hotkeys", "permissions"] + features)   // 每次现取，页面能随状态进出
+        #expect(model.entries.map(\.id) == general + features)   // 每次现取，页面能随状态进出
         let sources = app.makeSearchSources()
         #expect(sources.count == 2 && sources[0] is CommandSource && sources[1].descriptor.id == "features")
     }

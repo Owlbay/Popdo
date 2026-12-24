@@ -91,6 +91,13 @@ import Testing
         #expect(await vault.bytes(of: "a") == 321)
     }
 
+    @Test func 量到一半取消就不再往下走() async throws {
+        try put("a", .cache, "x", bytes: 10)
+        let task = Task { withUnsafeCurrentTask { $0?.cancel() }; return await vault.usage(of: "a") }
+        #expect(await task.value.isEmpty)
+        #expect(await vault.usage(of: "a") == [.cache: 10])
+    }
+
     @Test func 硬链接只计一次_记在清掉缓存后仍留着它的那一类() async throws {
         let files = FileManager.default
         let kept = try put("a", .content, "x", bytes: 100), segment = try put("a", .recovery, "z", bytes: 40), cache = try vault.directory(for: "a", kind: .cache)

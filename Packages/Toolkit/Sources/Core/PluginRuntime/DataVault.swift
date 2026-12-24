@@ -37,6 +37,7 @@ import Foundation
     public func bytes(of id: ComponentID) async -> Int { await Self.measure([location(id), bin(id)]) }
     /// 各类占用的字节数，没有占用的类不列。与 `bytes(of:)` 一样按文件大小算、包括没删干净的，但硬链接只计一次。
     /// 几类共用同一份文件时，记在清除之后仍留着它的那一类：清掉缓存那份腾不出空间，不能算给缓存。
+    /// 任务取消后不再往下走，得到的数不作准。
     public func usage(of id: ComponentID) async -> [DataClass: Int] { await Self.measureClasses(location(id), bin: bin(id)) }
 
     /// 用户已确认范围后才调用，且该组件不得有实例（先停用）。没录完的片段（`recovery/`）原样留着。
@@ -86,7 +87,7 @@ import Foundation
         for place in [home] + holes(in: bin) {
             guard let walk = FileManager.default.enumerator(at: place, includingPropertiesForKeys: Array(keys)) else { continue }
             var kind = DataClass.content
-            while let url = walk.nextObject() as? URL {
+            while !Task.isCancelled, let url = walk.nextObject() as? URL {
                 if walk.level == 1 { kind = Self.kind(of: url) }
                 guard let values = try? url.resourceValues(forKeys: keys), let size = values.fileSize else { continue }
                 if values.linkCount ?? 1 > 1, let file = values.fileIdentifier { linked[kind, default: [:]][file] = size } else { sizes[kind, default: 0] += size }

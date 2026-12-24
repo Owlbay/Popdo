@@ -61,6 +61,9 @@ import Testing
         _ = try await app.center.start(Invocation(action: "data.keep", source: .menu)).value.get()
     }
 
+    /// 占用空间组里写的大小；没有这一行就是 0。
+    private func bytes(_ model: PermissionsDataModel) -> Int { model.storage.rows.first?.bytes ?? 0 }
+
     // MARK: 旁白看到的
 
     private func read(_ element: NSObject, _ name: String, _ old: NSAccessibility.Attribute) -> Any? {
@@ -129,7 +132,7 @@ import Testing
         let (_, model, settings) = launch([Viewer.self])
         settings.present(); let window = try #require(settings.window); defer { window.close() }
         #expect(await shows("权限", window))
-        #expect(model.storageRows.isEmpty && !texts(window).contains("占用空间"))
+        #expect(model.storage.rows.isEmpty && !texts(window).contains("占用空间"))
     }
 
     @Test func 按组件显示大小_清除走询问_清完重读() async throws {
@@ -138,18 +141,18 @@ import Testing
         await app.pluginCenter.setComponent("data.keeper", on: false)        // 关着的也列；清完开关状态不变，仍要重读
         settings.present(); let window = try #require(settings.window); defer { window.close() }
         #expect(await shows("占用空间", window))
-        #expect(model.storageRows.map(\.title) == ["存档"] && model.storageRows[0].symbol == "camera")
-        #expect(await eventually { model.bytes["data.keeper"] == 10 })
+        #expect(model.storage.rows.map(\.title) == ["存档"] && model.storage.rows[0].symbol == "camera")
+        #expect(await eventually { self.bytes(model) == 10 })
         #expect(await shows(10.formatted(.byteCount(style: .file)), window))
-        #expect(await canPress("清除「存档」的数据…", window))
-        try pressButton("清除「存档」的数据…", in: window)
+        #expect(await canPress("清除「存档」…", window))
+        try pressButton("清除「存档」…", in: window)
         try await click("取消", in: "清除「存档」")
-        #expect(await eventually { model.erasures == 1 } && model.bytes["data.keeper"] == 10)
-        #expect(await canPress("清除「存档」的数据…", window))
-        try pressButton("清除「存档」的数据…", in: window)
+        #expect(await eventually { model.storage.acting.isEmpty } && self.bytes(model) == 10)
+        #expect(await canPress("清除「存档」…", window))
+        try pressButton("清除「存档」…", in: window)
         try await click("清除", in: "清除「存档」")
-        #expect(await eventually { model.bytes["data.keeper"] == 0 })
-        #expect(await app.pluginCenter.bytes(of: "data.keeper") == 0 && permissions.requests == 0)
+        #expect(await eventually { self.bytes(model) == 0 })
+        #expect(await app.data.bytes(of: "data.keeper") == 0 && permissions.requests == 0)
     }
 
     @Test func 连按两次清除_只问一次() async throws {
@@ -157,16 +160,16 @@ import Testing
         try write(10, app)
         await app.pluginCenter.setComponent("data.keeper", on: false)
         settings.present(); let window = try #require(settings.window); defer { window.close() }
-        #expect(await eventually { model.bytes["data.keeper"] == 10 })
-        #expect(await canPress("清除「存档」的数据…", window))
+        #expect(await eventually { self.bytes(model) == 10 })
+        #expect(await canPress("清除「存档」…", window))
         // 询问窗要等大小算完才出来，这之前按钮还能按到。
-        try pressButton("清除「存档」的数据…", in: window)
-        try pressButton("清除「存档」的数据…", in: window)
+        try pressButton("清除「存档」…", in: window)
+        try pressButton("清除「存档」…", in: window)
         #expect(await eventually { !sheets("清除「存档」").isEmpty })
         try await Task.sleep(for: .milliseconds(300))
-        #expect(sheets("清除「存档」").count == 1 && isEnabled("清除「存档」的数据…", in: window) == false)
+        #expect(sheets("清除「存档」").count == 1 && isEnabled("清除「存档」…", in: window) == false)
         try await click("清除", in: "清除「存档」")
-        #expect(await eventually { model.bytes["data.keeper"] == 0 })
+        #expect(await eventually { self.bytes(model) == 0 })
         try await Task.sleep(for: .milliseconds(300))
         #expect(sheets("清除「存档」").isEmpty)
     }
@@ -174,39 +177,39 @@ import Testing
     @Test func 页面开着时组件写入数据_动作结束就重读() async throws {
         let (app, model, settings) = launch()
         settings.present(); let window = try #require(settings.window); defer { window.close() }
-        let clear = "清除「存档」的数据…"
-        #expect(await eventually { model.bytes["data.keeper"] == 0 && self.isEnabled(clear, in: window) == false })
+        let clear = "清除「存档」…"
+        #expect(await shows("权限", window) && !texts(window).contains("占用空间"))
         // 第一次会创建实例，状态也跟着变；之后的动作前后状态都一样，只能靠动作结束。
         try await keep(nil, app)
         try await Task.sleep(for: .milliseconds(300))
         try await keep(77, app)
-        #expect(await eventually { model.bytes["data.keeper"] == 77 && self.isEnabled(clear, in: window) == true })
+        #expect(await eventually { self.bytes(model) == 77 && self.isEnabled(clear, in: window) == true })
         for count in [20, 30, 40] { try await keep(count, app) }          // 接连结束，中间不给界面任何机会
-        #expect(await eventually { model.bytes["data.keeper"] == 40 })
+        #expect(await eventually { self.bytes(model) == 40 })
         try write(50, app); app.center.changes.send()                     // 只是进度之类的刷新
         try await Task.sleep(for: .milliseconds(300))
-        #expect(model.bytes["data.keeper"] == 40)
+        #expect(self.bytes(model) == 40)
     }
 
     @Test func 关窗后不再读占用() async throws {
         let (app, model, settings) = launch()
         try write(10, app)
         settings.present(); let window = try #require(settings.window); defer { window.close() }
-        #expect(await eventually { model.bytes["data.keeper"] == 10 })
+        #expect(await eventually { self.bytes(model) == 10 })
         // 开着时状态一变就重读。
         try write(20, app)
         await app.pluginCenter.setComponent("data.keeper", on: false)
-        #expect(await eventually { model.bytes["data.keeper"] == 20 })
+        #expect(await eventually { self.bytes(model) == 20 })
         window.close()
         try await Task.sleep(for: .milliseconds(200))
         try write(30, app)
         await app.pluginCenter.setComponent("data.keeper", on: true)
         try await Task.sleep(for: .milliseconds(300))
-        #expect(model.bytes["data.keeper"] == 20)
+        #expect(self.bytes(model) == 20)
         try await keep(30, app)                                           // 关着时动作结束也不读
         try await Task.sleep(for: .milliseconds(300))
-        #expect(model.bytes["data.keeper"] == 20)
+        #expect(self.bytes(model) == 20)
         settings.present()
-        #expect(await eventually { model.bytes["data.keeper"] == 30 })
+        #expect(await eventually { self.bytes(model) == 30 })
     }
 }

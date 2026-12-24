@@ -420,20 +420,20 @@ import Testing
         var erase = Task { await center.eraseData("demo.shoot") }
         #expect(await eventually { !sheets("记录").isEmpty && !sheets("缩略图").isEmpty })   // 先列明范围
         try await click("取消", in: "清除「取图」"); await erase.value
-        #expect(await center.bytes(of: "demo.shoot") == 10)
+        #expect(await app.data.bytes(of: "demo.shoot") == 10)
         #expect(center.row("demo.shoot")?.state == .live)
 
         shoot.keepsHold = true
         erase = Task { await center.eraseData("demo.shoot") }
         try await click("清除", in: "清除「取图」")
         try await click("关闭", in: "没有清除「取图」的数据"); await erase.value
-        #expect(await center.bytes(of: "demo.shoot") == 10)
+        #expect(await app.data.bytes(of: "demo.shoot") == 10)
 
         shoot.keepsHold = false; await center.retryRelease("demo.shoot")
         erase = Task { await center.eraseData("demo.shoot") }
         try await click("清除", in: "清除「取图」"); await erase.value
-        #expect(await center.bytes(of: "demo.shoot") == 0)
-        #expect(await center.bytes(of: "demo.board") == 10)
+        #expect(await app.data.bytes(of: "demo.shoot") == 0)
+        #expect(await app.data.bytes(of: "demo.board") == 10)
         #expect(try Data(contentsOf: exported).count == 3 && app.vault.hasSaved("demo.shoot"))   // 设置要单独重置
     }
 
@@ -444,7 +444,7 @@ import Testing
         let erase = Task { await center.eraseData("demo.board") }
         try await click("清除", in: "清除「图板」")
         try await click("取消", in: "保存「稿」？"); await erase.value
-        #expect(await center.bytes(of: "demo.board") == 10)
+        #expect(await app.data.bytes(of: "demo.board") == 10)
         #expect(board.unsaved == ["稿"] && center.row("demo.board")?.state == .live)
     }
 
