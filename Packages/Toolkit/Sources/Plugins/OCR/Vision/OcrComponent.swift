@@ -20,6 +20,8 @@ public final class OcrComponent: Component, OcrDesk {
                              entries: [.selectionToolbar, .editorToolbar, .pinMenu, .intake, .resultPanel], placement: .init(.primary, 50), failureTitle: "没有识字"),
             ActionDescriptor(id: OcrID.review, title: "校对", symbol: "text.viewfinder", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
             ActionDescriptor(id: OcrID.lines, title: "识别文字", symbol: "text.viewfinder", accepts: [.image], produces: [.lines], followsSource: true, entries: [.pipeline]),
+            // 只给「正在运行」页的那一行当按钮。
+            ActionDescriptor(id: OcrID.stop, title: "取消识字", symbol: "xmark", entries: [.settings], role: .whileLive, entryTitles: [.settings: "取消"]),
             .fixedKey("ocr.text.key.copy", "复制", in: .ocrReview, KeyCombo(36, .command)),
         ],
         optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id, Capability.preferences.id, Capability.workload.id,
@@ -89,6 +91,7 @@ public final class OcrComponent: Component, OcrDesk {
             guard case .image(let image) = call.input else { throw .notAccepted }
             defer { image.release() }
             return try await recognize(image, following: call.version).content
+        case OcrID.stop: runs.cancelLong()
         default: throw .notAccepted
         }
         return .empty

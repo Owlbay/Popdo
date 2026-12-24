@@ -1,10 +1,18 @@
 import Contracts
 import CoreGraphics
+import Foundation
 import OCRCommon
 import OCRTestSupport
 @testable import OCRVision
 import Testing
 import ToolkitTestSupport
+
+/// 在别的线程改来源，改完才返回。主线程这期间没空，通知只能排着。
+private func advanceElsewhere(_ source: ContentSource) {
+    let done = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async { source.advance(); done.signal() }
+    done.wait()
+}
 
 @MainActor @Suite(.serialized) struct 校对 {
     // MARK: 识别与版本
@@ -15,11 +23,11 @@ import ToolkitTestSupport
         #expect(await eventually { model.phase == .ready } && model.rows.map(\.text) == ["one", "two", "three"] && model.chosen.isEmpty)
         #expect(desk.engine.calls == [.init(width: 200, height: 100, region: nil)])
     }
-    @Test func 来源改动后旧图已释放_行已清空_复制停用() async throws {
+    /// 刚遮住的内容不能还留在另一扇窗口里等人点过去。
+    @Test func 只改来源_不碰窗口_旧图旧字当场放掉() async throws {
         let desk = Desk(offers: [FakeHandoff.translate]), source = ContentSource(), model = try await desk.review(version: source.current)
         #expect(model.canSend && desk.held.contains { $0.hasPrefix("图像") })
         source.advance()
-        model.checkSource()
         #expect(model.phase == .changed && model.picture == nil && model.rows.isEmpty && !model.canSend)
         #expect(!desk.held.contains { $0.hasPrefix("图像") })
         #expect(model.strip == .init(lead: .warning, text: "图片改过了"))
@@ -27,11 +35,21 @@ import ToolkitTestSupport
         await Task.yield()
         #expect(desk.clipboard.texts.isEmpty && desk.handoff.calls.isEmpty && desk.engine.calls.count == 1 && !model.isCropping)
     }
-    @Test func 改动后不等通知_复制时也会先发现() async throws {
+    /// 在别的线程改时，通知要排到主线程，这时按下复制也不能带出旧字。
+    @Test func 别的线程改了来源_通知没到就复制_也会先发现() async throws {
         let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
-        source.advance()
+        advanceElsewhere(source)
+        #expect(model.phase == .ready)
         model.copy()
-        #expect(model.phase == .changed && desk.clipboard.texts.isEmpty)
+        #expect(model.phase == .changed)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(desk.clipboard.texts.isEmpty)
+    }
+    @Test func 图片改过后换服务_仍写着改过了() async throws {
+        let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud])), source = ContentSource(), model = try await desk.review(version: source.current)
+        source.advance()
+        model.choose(cloud.info.id)
+        #expect(model.phase == .changed && model.strip == .init(lead: .warning, text: "图片改过了"))
     }
     @Test func 改动后迟到的结果不显示() async throws {
         let desk = Desk(), gate = Gate(), source = ContentSource()
@@ -48,17 +66,13 @@ import ToolkitTestSupport
         model.copy()
         #expect(await eventually { desk.clipboard.texts == ["one\ntwo\nthree"] } && model.phase == .ready)
     }
-    /// 契约现在分不出「关之前已经改过」：关了以后版本号就没了。框架补上 `isOutdated` 后改 `checkSource`，这条会提醒去掉标记。
     @Test func 改过再关的来源也算改过() async throws {
         let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
-        source.advance()
-        source.close()
+        source.advance(); source.close()
+        #expect(model.phase == .changed && model.picture == nil && model.rows.isEmpty)
         model.copy()
-        await withKnownIssue("等框架给 ContentVersion 加上「关之前是否已改过」") {
-            #expect(model.phase == .changed && model.picture == nil && model.rows.isEmpty)
-            for _ in 0..<20 { await Task.yield() }
-            #expect(desk.clipboard.texts.isEmpty)
-        }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(desk.clipboard.texts.isEmpty)
     }
     @Test func 换范围之后_旧范围迟到的结果不显示() async throws {
         let desk = Desk(), gate = Gate(), next = Gate()
@@ -125,9 +139,27 @@ import ToolkitTestSupport
         #expect(await eventually { model.phase == .recognizing(done: 3, total: 8) })
         #expect(model.strip == .init(lead: .progress(3.0 / 8), text: "3 / 8", acts: [.cancel]))
         let activity = try #require(desk.stand?.activities.first)
-        #expect(activity.title == "识字" && activity.detail == "3 / 8 段" && activity.state == .running && activity.control == nil && activity.fraction == 0.375)
+        #expect(activity.title == "识字" && activity.detail == "3 / 8 段" && activity.state == .running && activity.control == OcrID.stop && activity.fraction == 0.375)
         gate.open()
         #expect(await eventually { model.phase == .ready } && desk.stand?.activities.isEmpty == true)
+    }
+    @Test func 按正在运行页的取消_这一行里的都停_没列出来的不受影响() async throws {
+        let desk = Desk(), gate = Gate()
+        desk.engine.gate = gate
+        desk.engine.steps = [(2, 5)]
+        let first = try await desk.open()
+        #expect(await eventually { gate.arrivals == 1 })
+        desk.engine.steps = [(1, 3)]
+        let second = try await desk.open()
+        #expect(await eventually { gate.arrivals == 2 })
+        desk.engine.steps = [(1, 2)]
+        let short = try await desk.open()
+        #expect(await eventually { short.phase == .recognizing(done: 1, total: 2) && desk.stand?.activities.map(\.detail) == ["3 / 8 段"] })
+        try await desk.bench.run(OcrID.stop, from: .settings)
+        #expect(await eventually { first.phase == .stopped && second.phase == .stopped } && desk.stand?.activities.isEmpty == true)
+        #expect(short.phase == .recognizing(done: 1, total: 2) && first.strip == nil && desk.bench.ledger.entries(of: "ocr.text").count { $0.bytes == 0 } == 1)
+        gate.open()
+        #expect(await eventually { short.phase == .ready && !desk.bench.ledger.entries(of: "ocr.text").contains { $0.bytes == 0 } })
     }
     @Test func 两块以内只写识别中_不报工作() async throws {
         let desk = Desk(), gate = Gate()
@@ -222,20 +254,19 @@ import ToolkitTestSupport
         desk.handoff.offers = []
         #expect(model.translation == nil)
     }
-    @Test func 交给翻译的是校对后的所选行_再改字旧译文就过期() async throws {
-        let desk = Desk(offers: [FakeHandoff.pin, FakeHandoff.translate]), model = try await desk.review()
+    @Test func 交给翻译的是校对后的所选行_跟着图的版本() async throws {
+        let source = ContentSource(), desk = Desk(offers: [FakeHandoff.pin, FakeHandoff.translate]), model = try await desk.review(version: source.current)
         model.toggle(1); model.setText("二", of: 1)
         model.translate()
         #expect(await eventually { desk.handoff.calls.count == 1 })
         let call = desk.handoff.calls[0]
         #expect(call.action == "translate.text" && call.entry == .resultPanel && call.lines == [TextLine("二", confidence: 1, frame: CGRect(x: 10, y: 30, width: 100, height: 14))])
+        #expect(call.version == source.current)
+        // 改字、改勾选不作废已经打开的译文。
+        model.setText("贰", of: 1); model.toggle(0)
         #expect(call.version?.isCurrent == true)
-        model.setText("贰", of: 1)
-        #expect(call.version?.isCurrent == false)
-        model.translate()
-        #expect(await eventually { desk.handoff.calls.count == 2 })
-        model.toggle(0)
-        #expect(desk.handoff.calls[1].version?.isCurrent == false)
+        source.advance()
+        #expect(call.version?.isOutdated == true && model.phase == .changed)
     }
     @Test func 翻译没接下时写出原因_自己取消的不写() async throws {
         let desk = Desk(offers: [FakeHandoff.translate]), model = try await desk.review()

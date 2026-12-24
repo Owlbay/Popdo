@@ -99,7 +99,6 @@ import ToolkitTestSupport
     @Test func 图片改过之后_同一个来源再交来就认新图() async throws {
         let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
         source.advance()
-        model.checkSource()   // 用户先回过这扇窗
         #expect(model.phase == .changed && model.picture == nil)
         desk.engine.result = .success(.of(["new"]))
         try await desk.open(version: source.current)
@@ -139,6 +138,7 @@ import ToolkitTestSupport
         let manifest = OcrComponent.manifest
         #expect(manifest.id == "ocr.text" && manifest.enabledByDefault && manifest.provides == ["ocr.text"] && manifest.background == nil && manifest.storedData.isEmpty)
         #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图识字", "框选取字并复制", "识别剪贴板图片"])
+        #expect(manifest.actions.filter { $0.entries.contains(.search) }.map(\.id) == [OcrID.region, OcrID.quickCopy, OcrID.clipboard])
         #expect(manifest.actions.filter { !$0.permissions.isEmpty }.map(\.id) == [OcrID.region, OcrID.quickCopy])
         let collect = manifest.actions.first { $0.id == OcrID.recognize }
         #expect(collect?.effects.isEmpty == true && collect?.requires.isEmpty == true && collect?.followsSource == true)

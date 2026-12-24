@@ -12,14 +12,14 @@ import ToolkitTestSupport
 /// 收识别行的翻译，自己也要确认：照 T28 的次序，先问再发。
 @MainActor private final class Translator: Component {
     nonisolated static let manifest = ComponentManifest(id: "translate.demo", title: "翻译", enabledByDefault: true, actions: [
-        ActionDescriptor(id: "translate.text", title: "翻译", accepts: [.lines], followsSource: true, entries: [.resultPanel, .pinMenu]),
+        ActionDescriptor(id: "translate.text", title: "翻译", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
     ], optional: [Capability.external.id, Capability.providers.id])
-    static var received: [[TextLine]] = [], service: ServiceID = ""
+    static var received: [[TextLine]] = [], versions: [ContentVersion?] = [], service: ServiceID = ""
     private let external: ExternalClient
     init(context: ComponentContext) throws(ActionError) { external = try context.service(.external) }
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
         guard case .lines(let lines) = call.input else { throw .notAccepted }
-        Self.received.append(lines)
+        Self.received.append(lines); Self.versions.append(call.version)
         let request = ExternalCall(ChatCompletions(), input: .init(instruction: "译", content: .text(lines.map(\.text).joined(separator: "\n"))), service: Self.service, following: call.version)
         do throws(ExternalError) {
             guard case .approved(let approval) = try await external.confirm(request) else { throw .cancelled }
@@ -28,17 +28,6 @@ import ToolkitTestSupport
         return .empty
     }
     func shutdown() async throws(ActionError) {}
-}
-
-/// 真的路由。这一版还不认「结果面板」这个入口，换成它认得的贴图菜单；路由认得之后去掉这一层。
-@MainActor private final class PanelHandoff: ActionHandoff {
-    private let real: any ActionHandoff
-    init(_ real: any ActionHandoff) { self.real = real }
-    var changes: ChangeSignal { real.changes }
-    func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] { real.actions(at: .pinMenu, for: kind, target: target) }
-    func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
-        try await real.perform(action, at: .pinMenu, input: input, version: version, target: target)
-    }
 }
 
 /// 真的识字组件、校对模型、外接引擎、服务配置与发送边界拼在一起；窗口不显示，系统识别、网络与确认框是替身。
@@ -55,11 +44,11 @@ import ToolkitTestSupport
         _ = bench.addWorkload()
         providers = bench.addProviders(.chatVision, .paddleOCR, .chatTranslation, transport: transport, reviewer: reviewer)
         bench.capabilities.register(.clipboard) { [clipboard] in clipboard.owner = $0; return clipboard }
-        bench.capabilities.register(.handoff) { [unowned router = bench.router] in PanelHandoff(router.handoff(for: $0)) }
+        bench.capabilities.register(.handoff) { [unowned router = bench.router] in router.handoff(for: $0) }
         bench.capabilities.register(.ocrEngines) { [unowned capabilities = bench.capabilities] owner in
             ExternalEngines(context: capabilities.context(for: owner, manifest: ComponentManifest(id: owner.component, title: "", enabledByDefault: true, actions: [], optional: ExternalEngines.needs)))
         }
-        Translator.received = []
+        Translator.received = []; Translator.versions = []
         try providers.setPreferred(try await add("视觉模型", for: .ocr), for: .ocr)
         Translator.service = try await add("云翻译", for: .translate)
         tested = transport.requests.count; asked = reviewer.asked.count
@@ -105,6 +94,38 @@ import ToolkitTestSupport
         model.copy()
         #expect(await eventually { clipboard.texts == ["Login failed\n改过的"] } && model.strip == nil)
     }
+    @Test func 翻译_有人接收才出现_交出勾选并改过的行_跟着图不跟窗口() async throws {
+        try providers.setPreferred(nil, for: .ocr)
+        system.result = .success(.of(["一", "二", "三"]))
+        reviewer.choice = .cancel
+        let model = try await give()
+        #expect(await eventually { model.phase == .ready })
+        try await bench.runtime.disable(["translate.demo"])
+        #expect(model.translation == nil)
+        model.translate()
+        try bench.runtime.enable(["translate.demo"])
+        #expect(model.translation?.title == "翻译" && Translator.received.isEmpty)
+        model.toggle(1); model.toggle(2); model.setText("改过的", of: 2)
+        let version = source.current
+        model.translate()
+        #expect(await eventually { Translator.received.map { $0.map(\.text) } == [["二", "改过的"]] } && Translator.versions == [version])
+        #expect(Translator.received[0][1].frame == CGRect(x: 10, y: 50, width: 100, height: 14))
+        // 改字、改勾选、关掉这扇窗都不作废译文；图一改就作废。
+        model.setText("再改", of: 2); model.toggle(0); model.close()
+        #expect(version.isCurrent)
+        source.advance()
+        #expect(Translator.versions[0]?.isOutdated == true)
+    }
+    @Test func 来源只是关了_照样能翻译_不带版本() async throws {
+        try providers.setPreferred(nil, for: .ocr)
+        reviewer.choice = .cancel
+        let model = try await give()
+        #expect(await eventually { model.phase == .ready })
+        source.close()
+        #expect(model.phase == .ready && model.picture != nil)
+        model.translate()
+        #expect(await eventually { Translator.received.map { $0.map(\.text) } == [["系统认的"]] } && Translator.versions == [nil] && model.strip == nil)
+    }
     @Test func 识字这步取消_回到还没发送_翻译不会被叫到() async throws {
         let model = try await give()
         reviewer.choice = .cancel
@@ -135,7 +156,6 @@ import ToolkitTestSupport
         model.act(.send)
         #expect(await eventually { open.arrivals == 1 })
         source.advance()
-        model.checkSource()
         #expect(model.phase == .changed && model.picture == nil)
         #expect(await eventually { reviewer.dismissed == 1 } && sent.isEmpty)
         open.open(); reviewer.open = nil

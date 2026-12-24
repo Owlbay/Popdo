@@ -56,8 +56,9 @@ final class LineTable: NSTableView, NSTableViewDataSource, NSTableViewDelegate, 
         let cell = makeView(withIdentifier: LineCell.name, owner: nil) as? LineCell ?? LineCell()
         cell.onToggle = { [model] in model.focused = $0; model.toggle($0) }
         cell.field.delegate = self
-        cell.field.onFocus = { [weak self, weak cell] in if let id = cell?.id { self?.began(id) } }
-        refresh(cell, row)
+        cell.field.onFocus = { [weak self, weak cell] in if let cell { self?.began(cell.id, cell.field.currentEditor()?.undoManager) } }
+        // 图一改行就清空，表格要等下一轮才知道，这之前还会照旧行数来要格子。
+        if model.rows.indices.contains(row) { refresh(cell, row) }
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -82,6 +83,10 @@ final class LineTable: NSTableView, NSTableViewDataSource, NSTableViewDelegate, 
         }
     }
     override func selectAll(_ sender: Any?) { model.setAll(true) }
+    /// 只许选中一行时，系统把主菜单的「全选」停掉；这里的全选是勾选，与选中几行无关。
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(selectAll(_:)) ? !model.rows.isEmpty : super.validateUserInterfaceItem(item)
+    }
     private func step(_ by: Int) {
         let next = selectedRow + by
         guard model.rows.indices.contains(next) else { return onLeave(by > 0) }
@@ -93,11 +98,19 @@ final class LineTable: NSTableView, NSTableViewDataSource, NSTableViewDelegate, 
         window?.makeFirstResponder(cell.field)
         cell.field.currentEditor()?.selectedRange = NSRange(location: cell.field.stringValue.utf16.count, length: 0)
     }
-    private func began(_ id: Int) {
+    private func began(_ id: Int, _ undo: UndoManager?) {
+        // 撤销与重做不发文字变动的通知；不跟上，复制出去的就不是看到的字。每次编辑的撤销记录都是新的一份。
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+            if let undo { NotificationCenter.default.addObserver(self, selector: #selector(undone), name: name, object: undo) }
+        }
         guard editing?.id != id, let row = model.rows.first(where: { $0.id == id }) else { return }
         editing = (id, row.text)
         model.focused = id
         update()
+    }
+    @objc private func undone() {
+        if batch == model.batch, let editing, let editor = window?.firstResponder as? NSTextView { model.setText(editor.string, of: editing.id) }
     }
     func controlTextDidChange(_ notification: Notification) {
         if let field = notification.object as? NSTextField, let id = (field.superview as? LineCell)?.id { model.setText(field.stringValue, of: id) }

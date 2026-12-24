@@ -88,4 +88,26 @@ private struct NoSecrets: SecretStore {
         press(13, "w", .command, in: window)
         #expect(await eventually { windows.isEmpty && app.ledger.entries().isEmpty } && !window.isVisible)
     }
+    /// 贴图、编辑器交来的图：来源一改这边当场清空，窗口留着、键盘还在它手里；关窗后回到原来的应用。
+    @Test(.timeLimit(.minutes(2))) func 来源改过就清空_键盘还能关窗_焦点回原应用() async throws {
+        defer { windows.forEach { $0.window.close() }; board.releaseGlobally() }
+        let front = NSWorkspace.shared.frontmostApplication, source = ContentSource()
+        try copy(["Login failed"])
+        let picture = try #require(NSImage(pasteboard: board)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let image = try ImageRef(copying: picture, scale: 1, owner: app.ledger.host)
+        _ = try await app.center.start(Invocation(action: OcrID.recognize, source: .pinMenu, input: .image(image), version: source.current)).value.get()
+        image.release()
+        let controller = try #require(windows.first), window = controller.window
+        #expect(await eventually { window.isKeyWindow })
+        for _ in 0..<40 where controller.model.phase != .ready { _ = await eventually { controller.model.phase == .ready } }
+        #expect(controller.model.rows.map(\.text) == ["Login failed"])
+        source.advance()
+        #expect(await eventually { controller.model.rows.isEmpty } && controller.model.picture == nil && window.isVisible && window.isKeyWindow)
+        let menu = NSApp.mainMenu
+        NSApp.mainMenu = MainMenu.make()   // ⌘W 由它分发
+        defer { NSApp.mainMenu = menu }
+        press(13, "w", .command, in: window)
+        #expect(await eventually { windows.isEmpty && app.ledger.entries().isEmpty } && !window.isVisible)
+        #expect(await eventually { NSWorkspace.shared.frontmostApplication == front })
+    }
 }

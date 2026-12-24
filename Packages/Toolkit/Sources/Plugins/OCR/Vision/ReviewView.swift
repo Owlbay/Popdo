@@ -106,7 +106,7 @@ final class ReviewBody: NSView {
     private let style = NSSegmentedControl(labels: OcrPreferences.CopyStyle.allCases.map(Wording.style), trackingMode: .selectOne, target: nil, action: nil)
     private let empty = NSTextField(labelWithString: Wording.empty), again: FloatingBarButton
     private let plain = NSScrollView(), text = NSTextView()
-    private var isPlain = false
+    private var isPlain = false, batch = -1
     var stops: [NSControl] { [strip, all, style, again].flatMap(\.keyStops) }
     /// 键盘平时停在哪里：有行就在行上，纯文本就在文字里。
     var home: NSView? { isPlain && !plain.isHidden ? text : list.isHidden || model.rows.isEmpty ? nil : table }
@@ -176,14 +176,31 @@ final class ReviewBody: NSView {
         all.state = model.isAllOn.map { $0 ? .on : .off } ?? .mixed
         count.stringValue = Wording.count(model.chosen.count, of: model.rows.count)
         style.selectedSegment = OcrPreferences.CopyStyle.allCases.firstIndex(of: model.style)!
-        if isPlain, text.string != model.plainText { text.string = model.plainText }
         stage.isHidden = !model.hasPicture; rule.isHidden = stage.isHidden
         table.update()
+        // 换了一份结果就连撤销记录一起换掉，否则 ⌘Z 会把刚被遮住的旧字叫回来，或者按旧位置改新字而越界。
+        // 不能只看文字变没变：先全删再改图，前后都是空的。
+        if batch != model.batch {
+            batch = model.batch
+            text.string = isPlain ? model.plainText : ""
+            text.breakUndoCoalescing()
+            text.undoManager?.removeAllActions()
+        }
         if !model.isCropping { original.dropDrag() }
         needsLayout = true
         original.needsDisplay = true
         window?.invalidateCursorRects(for: original)
     }
+    /// 撤销与重做只改文字框，不发文字变动的通知；不跟上，复制出去的就不是看到的字。
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+            if let undo = window?.undoManager { NotificationCenter.default.addObserver(self, selector: #selector(typed), name: name, object: undo) }
+        }
+    }
+    /// 图刚换、文字框还没跟上时，框里仍是旧字，不能写回去。
+    @objc private func typed() { if isPlain, batch == model.batch { model.plainText = text.string } }
     override func layout() {
         super.layout()
         var side = bounds
@@ -226,7 +243,7 @@ final class ReviewBody: NSView {
     @objc private func restyle() { model.style = OcrPreferences.CopyStyle.allCases[style.selectedSegment] }
 }
 extension ReviewBody: NSTextViewDelegate {
-    func textDidChange(_ notification: Notification) { model.plainText = text.string }
+    func textDidChange(_ notification: Notification) { typed() }
     /// Tab 与逐行编辑时一样去下一个控件，不往文字里插制表符。
     func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
         switch command {

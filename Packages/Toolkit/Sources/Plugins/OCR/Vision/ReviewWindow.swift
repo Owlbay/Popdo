@@ -122,8 +122,6 @@ final class ReviewWindow: NSWindow {
         window.contentView = nil
     }
     func windowWillClose(_ notification: Notification) { onClose() }
-    /// 来源没有变化通知，回到窗口时查一次。
-    func windowDidBecomeMain(_ notification: Notification) { model.checkSource() }
     // 全屏时系统把带工具栏的标题栏做成单独一条盖在最上面，会挡住顶栏；这段时间先不要工具栏。
     func windowWillEnterFullScreen(_ notification: Notification) { setFullScreen(true) }
     func windowDidExitFullScreen(_ notification: Notification) { setFullScreen(false) }

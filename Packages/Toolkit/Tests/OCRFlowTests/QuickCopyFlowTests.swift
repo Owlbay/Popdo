@@ -21,6 +21,7 @@ import ToolkitTestSupport
     }
     func perform(_ call: Invocation) async throws(ActionError) -> Content { try await real.perform(call) }
     func control(_ control: SessionControl, session: InvocationID) { real.control(control, session: session) }
+    var activities: [Activity] { real.activities }
     func shutdown() async throws(ActionError) { try await real.shutdown() }
 }
 @MainActor final class Unshown: ReviewPresenting {

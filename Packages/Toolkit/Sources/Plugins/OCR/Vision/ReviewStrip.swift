@@ -68,7 +68,7 @@ final class ReviewStripView: NSView {
 
     init(run: @escaping (ReviewStrip.Act) -> Void) {
         self.run = run
-        super.init(frame: .zero)
+        super.init(frame: CGRect(x: 0, y: 0, width: ReviewBody.listWidth, height: Self.height))   // 宽从零开始时，里面的约束放不下
         wantsLayer = true
         layer?.cornerRadius = 10
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)

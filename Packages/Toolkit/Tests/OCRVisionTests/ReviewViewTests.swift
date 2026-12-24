@@ -50,6 +50,24 @@ import ToolkitTestSupport
         press(controller, 36, "\r")
         #expect(controller.window.firstResponder === table && table.editing == nil && model.rows[2].text == "three more")
     }
+    /// 表格只许选中一行，系统因此认为没有「全选」可做；这里的全选是勾选。
+    @Test func 主菜单的全选在行上可用_没有行时不可用() async throws {
+        let desk = Desk(), controller = try await open(desk), table = controller.body.table, item = NSMenuItem(title: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        #expect(table.validateUserInterfaceItem(item))
+        table.selectAll(nil)
+        #expect(controller.model.isAllOn == true)
+        controller.model.close()
+        #expect(!table.validateUserInterfaceItem(item))
+    }
+    /// 识别刚完、行还没画出来时来源就改了：表格还按旧行数要格子。
+    @Test func 行还没画出来图就改了_不崩() async throws {
+        let source = ContentSource(), desk = Desk(), model = try await desk.open(version: source.current), controller = ReviewController(model, cascade: 0) {}
+        #expect(await eventually { model.phase == .ready && controller.body.table.numberOfRows == 3 })
+        source.advance()
+        #expect(model.rows.isEmpty && controller.body.table.numberOfRows == 3)
+        _ = controller.body.table.tableView(controller.body.table, viewFor: nil, row: 2)
+        #expect(await eventually { controller.body.table.numberOfRows == 0 })
+    }
     @Test func 改到一半按Esc_回到改之前() async throws {
         let controller = try await open(Desk()), model = controller.model
         press(controller, 36, "\r")
@@ -152,6 +170,66 @@ import ToolkitTestSupport
         #expect(window.firstResponder === text && model.plainText == "plain")
         press(controller, 48, "\u{19}", .shift)
         #expect((window.firstResponder as? NSControl)?.cell?.accessibilityLabel() == "复制" && model.plainText == "plain")
+    }
+    /// 外接服务的纯文本结果，已经认完。
+    private func plain(_ words: String, _ cloud: FakeOcrEngine, version: ContentVersion?) async throws -> (Desk, ReviewController, NSTextView) {
+        cloud.result = .success(.of([words], confidence: nil, order: .unknown, hasFrames: false))
+        let desk = Desk(source: FakeEngineSource([cloud], preferred: cloud.info.id)), model = try await desk.open(version: version), controller = ReviewController(model, cascade: 0) {}
+        controller.announce = { _ in }
+        model.act(.send)
+        #expect(await eventually { model.phase == .ready && controller.window.firstResponder is NSTextView })
+        return (desk, controller, try #require(controller.window.firstResponder as? NSTextView))
+    }
+    /// 全删、改几个字两种都试：全删时前后都是空的，只看文字发现不了。
+    @Test(arguments: [("", NSRange(location: 0, length: 20)), ("XX", NSRange(location: 8, length: 5))]) func 纯文本改过字_图又改了_撤销不出旧字(_ typed: String, _ range: NSRange) async throws {
+        let cloud = FakeOcrEngine.external(), source = ContentSource(), (desk, controller, text) = try await plain("account 12345 secret", cloud, version: source.current), model = controller.model
+        let undo = try #require(controller.window.undoManager)
+        text.insertText(typed, replacementRange: range)
+        #expect(undo.canUndo && !model.plainText.contains("12345"))
+        source.advance()
+        #expect(await eventually { text.isHiddenOrHasHiddenAncestor })
+        #expect(!undo.canUndo && !undo.canRedo && text.string.isEmpty)
+        undo.undo()
+        #expect(text.string.isEmpty && model.rows.isEmpty && model.phase == .changed)
+        // 同一个来源交来新图，进同一扇窗口。
+        cloud.result = .success(.of(["new"], confidence: nil, order: .unknown, hasFrames: false))
+        try await desk.open(version: source.current)
+        #expect(desk.model === model)
+        model.act(.send)
+        #expect(await eventually { model.phase == .ready && text.string == "new" })
+        undo.undo()
+        #expect(text.string == "new" && model.plainText == "new" && !text.isHiddenOrHasHiddenAncestor)
+        // 新字照样能撤销。
+        text.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(model.plainText == "xnew" && undo.canUndo)
+        undo.undo()
+        #expect(text.string == "new" && model.plainText == "new")
+    }
+    /// 撤销只改文字框，不会自己告诉模型；没跟上的话，复制出去的还是撤销之前的字。
+    @Test func 改字后撤销与重做_复制的就是看到的字() async throws {
+        let (_, whole, text) = try await plain("one", .external(), version: nil), lines = try await open(Desk())
+        press(lines, 36, "\r")
+        for (controller, editor) in [(whole, text), (lines, try #require(lines.window.firstResponder as? NSTextView))] {
+            let model = controller.model, undo = try #require(editor.undoManager)
+            editor.insertText("x", replacementRange: NSRange(location: 3, length: 0))
+            #expect(editor.string == "onex" && model.rows[0].text == "onex")
+            undo.undo()
+            #expect(editor.string == "one" && model.rows[0].text == "one")
+            undo.redo()
+            #expect(editor.string == "onex" && model.rows[0].text == "onex")
+        }
+    }
+    @Test func 纯文本改过字_换成系统或缩小范围_撤销不动新结果() async throws {
+        for isNarrowing in [true, false] {
+            let cloud = FakeOcrEngine.external(), (_, controller, text) = try await plain("account 12345", cloud, version: nil), model = controller.model, undo = try #require(controller.window.undoManager)
+            text.insertText("XX", replacementRange: NSRange(location: 8, length: 5))
+            #expect(undo.canUndo)
+            if isNarrowing { model.crop(to: CGRect(x: 10, y: 10, width: 50, height: 40)); model.act(.send) } else { model.choose(.system) }
+            #expect(await eventually { model.phase == .ready && !undo.canUndo })
+            let words = model.plainText
+            undo.undo()
+            #expect(model.plainText == words && text.string == (isNarrowing ? words : ""))
+        }
     }
     @Test func 首选服务用不了时_服务选择空着_不写成系统() async throws {
         let desk = Desk(source: FakeEngineSource([], preferred: OcrEngineID("ext.gone"))), controller = ReviewController(try await desk.open(), cascade: 0) {}

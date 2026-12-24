@@ -58,12 +58,11 @@ import OCRCommon
     /// 收识别行的那个翻译动作；没有就不显示按钮。
     private(set) var translation: ActionDescriptor?
 
-    /// 对外的版本：改字、改勾选之后，旧译文随即过期（XFR-02）。
-    @ObservationIgnored let source = ContentSource()
     /// 图、范围、引擎合在一起。任一变了，在途的识别就到不了界面。
     @ObservationIgnored private let inputs = ContentSource()
-    /// 图从哪一版来。
+    /// 图从哪一版来。交给翻译的也跟着它，不跟这扇窗口：改勾选不该让译文作废，窗口关了译文还要继续跟着图。
     @ObservationIgnored private(set) var version: ContentVersion?
+    @ObservationIgnored private var watch: Subscription?
     @ObservationIgnored private let services: Services
     @ObservationIgnored private var run: Task<Void, Never>?
     @ObservationIgnored private var copying: Task<Void, Never>?
@@ -83,7 +82,9 @@ import OCRCommon
         }
         if let source = services.source { subscriptions.append(source.changes.observe { [weak self] in self?.enginesChanged() }) }
         if let handoff = services.handoff { subscriptions.append(handoff.changes.observe { [weak self] in self?.refreshTranslation() }) }
+        watchSource()
     }
+    private func watchSource() { watch = version?.onOutdated { [weak self] in self?.checkSource() } }
     private func refreshEngines() { engines = [services.system] + (services.source?.engines ?? []) }
     /// 正在用的那个改了名、测试通过或不能用了，都当场跟上。
     private func enginesChanged() {
@@ -112,6 +113,7 @@ import OCRCommon
         fill(result)
     }
     private func fill(_ result: Recognition) {
+        guard checkSource() else { return }
         clear()
         region = result.region
         rows = result.lines.map { Row(id: $0.id, text: $0.text, confidence: $0.confidence, frame: $0.frame) }
@@ -130,9 +132,11 @@ import OCRCommon
         picture = image; region = nil
         self.version = version
         phase = .stopped   // 离开「图片改过了」，否则下面的检查会把新图也挡住
+        watchSource()
         restart()
     }
     private func restart() {
+        guard checkSource() else { return }
         inputs.advance()
         run?.cancel()
         clear()
@@ -151,7 +155,6 @@ import OCRCommon
             let result = await services.runs.recognize(picture, region: region, with: engine, following: version) { done, total in
                 if version.isCurrent { self?.phase = .recognizing(done: done, total: total) }
             }
-            // 识别期间来源可能已经改过，没有通知，收下之前再看一眼。
             guard let self, version.isCurrent, checkSource() else { return }
             switch result {
             case .success(let found): fill(found)
@@ -193,13 +196,12 @@ import OCRCommon
     private func clear() {
         rows = []; batch += 1; order = .certain
         isNoteHidden = false; problem = nil; isCropping = false; focused = nil
-        source.advance()
     }
 
-    /// 来源没有变化通知，窗口成为主窗口时和每次输出之前查一次。来源只是关了不算改过。
-    @discardableResult func checkSource() -> Bool {
+    /// 来源一改就由通知叫到这里。来源若在别的线程改，通知要排到主线程，所以收下结果和交出去之前再各查一次。只是关了不算改过。
+    @discardableResult private func checkSource() -> Bool {
         guard !isClosed, phase != .changed else { return false }
-        guard let version, !version.isCurrent, !version.isClosed else { return true }
+        guard let version, version.isOutdated else { return true }
         inputs.advance()
         run?.cancel()
         clear()
@@ -220,17 +222,14 @@ import OCRCommon
     func toggle(_ id: Int) {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
         rows[index].isOn.toggle()
-        source.advance()
     }
     func setAll(_ isOn: Bool) {
         guard rows.contains(where: { $0.isOn != isOn }) else { return }
         for index in rows.indices { rows[index].isOn = isOn }
-        source.advance()
     }
     func setText(_ text: String, of id: Int) {
         guard let index = rows.firstIndex(where: { $0.id == id }), rows[index].text != text else { return }
         rows[index].text = text
-        source.advance()
     }
     /// 不分行的引擎：一整块文字，换行即分行，评分与位置一律没有。
     var plainText: String {
@@ -238,7 +237,6 @@ import OCRCommon
         set {
             guard newValue != plainText else { return }
             rows = newValue.components(separatedBy: "\n").enumerated().map { Row(id: $0, text: $1, confidence: nil, frame: nil) }
-            source.advance()
         }
     }
     func hideNote() { if problem != nil { problem = nil } else { isNoteHidden = true } }
@@ -263,11 +261,12 @@ import OCRCommon
     }
     func translate() {
         guard checkSource(), canSend, let handoff = services.handoff, let translation else { return }
-        let lines = outgoing.map { TextLine($0.text, confidence: $0.confidence, frame: $0.frame) }, version = source.current
+        // 来源只是关了时不带版本：路由只收仍是当前的，带过去会被当成过期而拒绝；关了也就不会再改，不必跟。
+        let lines = outgoing.map { TextLine($0.text, confidence: $0.confidence, frame: $0.frame) }, version = version.flatMap { $0.isClosed ? nil : $0 }
         problem = nil
         track { [weak self] in
             do throws(ActionError) { try await handoff.perform(translation.id, at: .resultPanel, input: .lines(lines), version: version, target: nil) }
-            // 翻译途中又改了字，过期的是旧译文，不必说。
+            // 途中图改过了，这扇窗口自己会说。
             catch { if error != .stale { self?.problem = Wording.text(for: error) } }
         }
     }
@@ -283,8 +282,8 @@ import OCRCommon
     func close() {
         guard !isClosed else { return }
         isClosed = true
-        subscriptions = []
-        inputs.close(); source.close()
+        subscriptions = []; watch = nil
+        inputs.close()
         tasks.values.forEach { $0.cancel() }
         picture?.release(); picture = nil
         rows = []

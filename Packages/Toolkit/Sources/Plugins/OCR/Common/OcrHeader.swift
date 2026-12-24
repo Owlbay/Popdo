@@ -9,6 +9,7 @@ public enum OcrID {
     public static let recognize: ActionID = "ocr.text.recognize"
     public static let review: ActionID = "ocr.text.review"
     public static let lines: ActionID = "ocr.text.lines"
+    public static let stop: ActionID = "ocr.text.stop"
 }
 extension Identifier where Tag == ScopeTag {
     /// 校对窗口。
