@@ -24,7 +24,7 @@ final class ReviewTopBar: NSView {
         title.font = .systemFont(ofSize: 14, weight: .semibold)
         let detail = NSTextField(labelWithString: Wording.origin(model.origin) ?? "")
         detail.font = .systemFont(ofSize: 12)
-        detail.textColor = .secondaryLabelColor
+        detail.textColor = .quiet
         detail.lineBreakMode = .byTruncatingMiddle
         detail.toolTip = detail.stringValue
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -141,11 +141,11 @@ final class ReviewBody: NSView {
         all.target = self; all.action = #selector(toggleAll)
         all.cell?.setAccessibilityLabel(Wording.selectAll)
         count.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        count.textColor = .secondaryLabelColor
+        count.textColor = .quiet
         style.font = .systemFont(ofSize: 12)
         style.target = self; style.action = #selector(restyle)
         style.cell?.setAccessibilityLabel(Wording.copyStyle)
-        empty.textColor = .secondaryLabelColor
+        empty.textColor = .quiet
         text.isRichText = false
         text.allowsUndo = true
         text.drawsBackground = false

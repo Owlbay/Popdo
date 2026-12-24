@@ -9,9 +9,13 @@ import TranslateCommon
         Task { @MainActor in if let target { follow(target, update) } }
     }
 }
-/// 单色图标。不用调色板着色：那样「显示器」这类分层图标会被填实。颜色在画的时候才取，所以跟着深浅色变。
-func symbolImage(_ name: String, _ size: CGFloat, _ color: NSColor = .labelColor) -> NSImage? {
-    guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular).applying(.preferringMonochrome())) else { return nil }
+/// 单色图标。不用调色板着色：那样「显示器」这类分层图标会被填实。
+private func plainSymbol(_ name: String, _ size: CGFloat) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular).applying(.preferringMonochrome()))
+}
+/// 上好色的图标，给现画现用的按钮与菜单。图片按外观缓存颜色，换主题不会重画，长期留着的用 `symbolView`。
+private func symbolImage(_ name: String, _ size: CGFloat, _ color: NSColor) -> NSImage? {
+    guard let symbol = plainSymbol(name, size) else { return nil }
     return NSImage(size: symbol.size, flipped: false) { rect in
         symbol.draw(in: rect)
         color.setFill()
@@ -19,15 +23,11 @@ func symbolImage(_ name: String, _ size: CGFloat, _ color: NSColor = .labelColor
         return true
     }
 }
-extension NSColor {
-    static let panelBar = pair(0xFAFAF9, 0x262628), sourcePane = pair(0xFFFFFF, 0x1F1F21), targetPane = pair(0xF6F6F4, 0x28282A)
-    static let control = pair(0xECECEA, 0x39393C), quiet = pair(0x66666B, 0xA9A9AF), hint = pair(0x6F6F74, 0xA0A0A6)
-    private static func pair(_ light: Int, _ dark: Int) -> NSColor {
-        NSColor(name: nil) {
-            let hex = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
-    }
+@MainActor func symbolView(_ name: String, _ size: CGFloat, _ color: NSColor) -> NSImageView {
+    let view = NSImageView()
+    view.image = plainSymbol(name, size)
+    view.contentTintColor = color
+    return view
 }
 
 /// 面板里写字的按钮。字、图标、主次会跟着状态变，Look 的 `FloatingBarButton` 造好就定了，所以另写。
@@ -131,7 +131,7 @@ enum PanelMenus {
             let item = MenuItem(Languages.name(id), isOn: selected == id) { choose(id) }
             if known[id]?.needsDownload == true {
                 let icon = NSTextAttachment()
-                icon.image = symbolImage("arrow.down.to.line", 11, .secondaryLabelColor)
+                icon.image = symbolImage("arrow.down.to.line", 11, .quiet)
                 item.trail(NSAttributedString(attachment: icon), width: 14, after: edge, font)
                 item.setAccessibilityLabel("\(Languages.name(id))，需要下载语言包")
             }

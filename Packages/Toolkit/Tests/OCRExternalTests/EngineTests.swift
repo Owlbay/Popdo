@@ -95,6 +95,11 @@ import ToolkitTestSupport
         image.release()
         #expect(desk.bench.ledger.entries().isEmpty)   // 临时的小图用完即放
     }
+    @Test func 发出去的图在各主题下逐像素相同() async throws {
+        let desk = Desk(), engine = try #require(try await desk.engine() as? ExternalEngine), image = try desk.image()
+        for region in [nil, CGRect(x: 60, y: 20, width: 130, height: 60)] { #expect(try themeVariants { try engine.encode(image, region) } == 1) }
+        image.release()
+    }
     @Test func 确认框开着时图变了_点了发送也不发() async throws {
         let desk = Desk(), engine = try await desk.engine(), image = try desk.image(), open = Gate()
         desk.reviewer.open = open

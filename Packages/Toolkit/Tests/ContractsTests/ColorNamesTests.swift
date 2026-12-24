@@ -3,12 +3,10 @@ import Testing
 
 /// 界面里不写死颜色，只用 `Look` 的用途名，换主题时才跟得上（主题规格第 4 节）。
 @Suite struct 界面颜色 {
-    /// 扫哪些目录。其余插件与 `Services/LiveCapture` 归 U25，换完后并进来；`TestSupport` 不进产品界面，始终不扫。
     static let sources = "Packages/Toolkit/Sources/"
-    static let folders = ["App/", sources + "Core/", sources + "Services/", sources + "Shared/"]
-        + ["Shot/", "Editor/", "Pin/"].map { sources + "Plugins/Capture/" + $0 }
-    /// 颜色数据本身，以及还没轮到的。
-    static let skipped = ["Colors", "Theme", "Themes", "FixedColors"].map { sources + "Shared/Look/\($0).swift" } + [sources + "Services/LiveCapture/"]
+    static let folders = ["App/", sources]
+    /// 颜色数据本身；测试用的替身与帮手不进产品界面。
+    static let skipped = ["Colors", "Theme", "Themes", "FixedColors"].map { sources + "Shared/Look/\($0).swift" } + [sources + "TestSupport/"]
 
     enum Reason: String {
         case mark = "画在桌面或用户画面上的标记"
@@ -34,9 +32,22 @@ import Testing
         sources + "Plugins/Capture/Pin/PinBoard.swift": (.output, ["textBackgroundColor"]),
         sources + "Plugins/Capture/Pin/TextPage.swift": (.output, ["textBackgroundColor", "NSColor(name:", "NSColor(white:", "bestMatch(from:"]),
         sources + "Plugins/Capture/Pin/PinMarks.swift": (.mark, ["CGColor(gray:", "srgbRed:"]),
+        // 截到的图里透明的地方露出的白底。
+        sources + "Plugins/Capture/Common/LongOverview.swift": (.backing, ["CGColor(gray:", ".white"]),
+        sources + "Plugins/Capture/Scroll/LongPage.swift": (.backing, [".white"]),
+        sources + "Plugins/Clipboard/History/Panel/HistoryPanelView.swift": (.backing, [".black"]),
+        // 缩略图与动图的透明处铺白。
+        sources + "Plugins/Clipboard/History/Store/Blobs.swift": (.output, ["CGColor(gray:"]),
+        sources + "Plugins/Record/GIF/VideoFile.swift": (.output, ["CGColor(gray:"]),
+        // 调色板里三个分量的字段名，不是界面颜色。
+        sources + "Plugins/Record/GIF/GIFPalette.swift": (.output, [".red", ".green", ".blue"]),
+        // 原图上的框与它的白描边。
+        sources + "Plugins/OCR/Vision/OriginalView.swift": (.mark, ["srgbRed:", "CGColor(gray:", ".white"]),
+        // 进度条上的圆钮固定是白的，靠投影和一圈细边与底下的条分开；条的颜色随主题变。
+        sources + "Plugins/Record/Common/PlaybackBar.swift": (.mark, [".white", ".black"]),
+        // 白图标衬在固定的 recordingRed 上。
+        sources + "Plugins/Speech/Dictation/StripView.swift": (.mark, [".white"]),
     ]
-    /// 不是例外，等各自的文件来改，改了就从这里删。现在没有。
-    static let waiting: [String: Set<String>] = [:]
 
     struct Offence: Equatable { var line: Int, text: String }
 
@@ -84,8 +95,8 @@ import Testing
             // 用数值造的颜色，参数名各写法不同；自造的动态色。
             /(?:\b(?:NS|CG)?Color(?:\.init)?|\.init)\(\s*(?:[\w.]+,\s*)?(?:red|white|gray|hue|hex|colorSpace|genericGray\w*|genericCMYK\w*)\s*:/, /\bNSColor(?:\.init)?\(\s*name\s*:/,
             /\b(?:srgb|genericGamma22|displayP3|device|calibrated)(?:Red|White|Hue|Cyan)\s*:/, /\bbestMatch\(from:/,
-            // 系统的底色、具名颜色、次要色。
-            /\b(?:window|text|control|underPage)BackgroundColor\b/, /\bsecondaryLabelColor\b/, /\.secondary\b/,
+            // 系统的底色、具名颜色、次要色、占位色。
+            /\b(?:window|text|control|underPage)BackgroundColor\b/, /\b(?:secondaryLabel|placeholderText)Color\b/, /\.secondary\b/,
             /\bsystem(?:Red|Green|Blue|Orange|Yellow|Brown|Pink|Purple|Teal|Indigo|Mint|Cyan|Gray)\b/,
             /\.(?:red|green|blue|orange|yellow|brown|pink|purple|teal|indigo|mint|cyan|magenta|gray|darkGray|lightGray)\b/,
             /\.(?:black|white)\b/,
@@ -102,7 +113,7 @@ import Testing
         "Color(.displayP3, red: 1, green: 0, blue: 0)", "NSColor(white: 0, alpha: 1)", "Color(white: 0.5)", "CGColor(gray: 0, alpha: 1)", "NSColor(hue: 0, saturation: 0, brightness: 0, alpha: 1)", "Color(hue: 0, saturation: 0, brightness: 0)",
         "NSColor(calibratedWhite: 0, alpha: 1)", "let a: NSColor = .init(deviceRed: 1, green: 0, blue: 0, alpha: 1)", "NSColor(name: nil) { _ in a }", "$0.bestMatch(from: [.aqua, .darkAqua])",
         "NSColor.windowBackgroundColor", "Color(nsColor: .textBackgroundColor)", "view.backgroundColor = .controlBackgroundColor", "NSColor.systemRed", "icon.contentTintColor = .systemOrange", "Color.red", "Text(a).foregroundStyle(.green)",
-        "Text(a).foregroundStyle(.secondary)", "row(symbol, .secondary, title)", "label.textColor = .secondaryLabelColor",
+        "Text(a).foregroundStyle(.secondary)", "row(symbol, .secondary, title)", "label.textColor = .secondaryLabelColor", "Color(nsColor: .placeholderTextColor)",
         "Color.black", "layer.borderColor = .white", "NSColor.black.withAlphaComponent(0.2)", "a.shadowColor = .black; a.backgroundColor = .black",
         "Color.init(red: 1, green: 0, blue: 0)", "let c: Color = .init(red: 1, green: 0, blue: 0)", "let c: NSColor = .init(white: 0.5, alpha: 1)", "x.fill(.init(red: 0.1, green: 0.2, blue: 0.3))", "x.fill(.init(.sRGB, red: 0.1, green: 0.2, blue: 0.3))",
         "let c: CGColor = .init(gray: 0, alpha: 1)", "let c: NSColor = .init(hue: 0, saturation: 0, brightness: 0, alpha: 1)",
@@ -128,7 +139,7 @@ import Testing
     }
 
     @Test func 源码里没有写死的颜色() throws {
-        let allowed = Self.exceptions.mapValues(\.allowed).merging(Self.waiting) { $0.union($1) }
+        let allowed = Self.exceptions.mapValues(\.allowed)
         var wrong: [String] = [], unused = allowed
         for folder in Self.folders {
             let all = FileManager.default.enumerator(at: 界面用词.root.appending(path: folder), includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []

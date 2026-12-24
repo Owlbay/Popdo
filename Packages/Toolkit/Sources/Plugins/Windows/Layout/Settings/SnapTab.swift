@@ -31,7 +31,7 @@ struct SnapTab: View {
                         .opacity(isOn ? 1 : 0.45).disabled(!isOn)
                 }
                 if isOn, model.tilesByDragging {
-                    Text("系统的「拖移到屏幕边缘来平铺」也开着，两边会同时出现落点。").font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 2).accessibilityIdentifier("windows.snap.tiling")
+                    Text("系统的「拖移到屏幕边缘来平铺」也开着，两边会同时出现落点。").font(.system(size: 12)).foregroundStyle(.quiet).padding(.horizontal, 2).accessibilityIdentifier("windows.snap.tiling")
                 }
             }
             CardGroup {

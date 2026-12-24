@@ -16,11 +16,17 @@ public struct ExcludeSection: View {
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
         } accessory: {
             CardGroupAddButton("添加排除项") { isEditing = true }
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) { ExcludeEditor(rules: $model.excludes).padding(16) }
+                .popover(isPresented: $isEditing, arrowEdge: .bottom) { ExcludePopover(rules: $model.excludes) }
         }
         .onAppear { model.start() }
         .onDisappear { model.stop() }
     }
+}
+
+/// 加号弹出来的内容。
+struct ExcludePopover: View {
+    @Binding var rules: [ExcludeRule]
+    var body: some View { ExcludeEditor(rules: $rules).padding(16).background(.page) }
 }
 
 /// 从左往右排，放不下换行；单个太宽时截到一行宽。

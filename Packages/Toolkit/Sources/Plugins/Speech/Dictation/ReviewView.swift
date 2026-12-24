@@ -19,11 +19,11 @@ struct ReviewView: View {
                 Divider()
                 HStack(spacing: 8) {
                     HStack(spacing: 2) {
-                        if review.canTranslate { PanelButtonView(look: .plain, title: "翻译", symbol: "translate", isEnabled: review.canDeliver) { model.send(.translate) } }
-                        PanelButtonView(look: .plain, title: "重录", isEnabled: review.canRedo && !review.isBusy) { model.send(.redo) }
+                        if review.canTranslate { PanelButtonView(look: .bare, title: "翻译", symbol: "translate", isEnabled: review.canDeliver) { model.send(.translate) } }
+                        PanelButtonView(look: .bare, title: "重录", isEnabled: review.canRedo && !review.isBusy) { model.send(.redo) }
                     }
                     Spacer(minLength: 0)
-                    if review.target != nil, !review.hasCopyFailed { PanelButtonView(look: .secondary, title: "复制", isEnabled: review.canDeliver) { model.send(.copy) } }
+                    if review.target != nil, !review.hasCopyFailed { PanelButtonView(look: .plain, title: "复制", isEnabled: review.canDeliver) { model.send(.copy) } }
                     PanelButtonView(look: .primary, title: review.primary, isEnabled: review.canDeliver) { model.send(.deliver) }.identified
                 }
                 .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 12)).frame(height: 51)
@@ -35,7 +35,7 @@ struct ReviewView: View {
         HStack(spacing: 9) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
             Text(note.text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-            if note.hasAllow { PanelButtonView(look: .secondary, title: "去允许") { model.send(.allow) } }
+            if note.hasAllow { PanelButtonView(look: .plain, title: "去允许") { model.send(.allow) } }
         }
         .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 6)).frame(minHeight: 40)
         .background(.warningFill, in: .rect(cornerRadius: 9))

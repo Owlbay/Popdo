@@ -66,6 +66,7 @@ final class ReviewWindow: NSWindow {
         window.toolbarStyle = .unified
         window.toolbar = NSToolbar()
         window.contentView = Self.stack(topBar, body)
+        window.backgroundColor = .page   // 右栏自己不铺底
         window.contentMinSize = Self.minimum
         body.table.onLeave = { [weak self] in self?.leaveTable($0) }
         // 按钮停用、撤走时系统自己换焦点，不经过 makeFirstResponder，所以盯着属性。

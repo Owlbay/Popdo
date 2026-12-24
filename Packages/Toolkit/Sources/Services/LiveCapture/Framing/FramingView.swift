@@ -18,7 +18,7 @@ final class FramingView: NSView {
         super.init(frame: CGRect(origin: .zero, size: framing.screens[index].frame.size))
         wantsLayer = true
         // 全透明的地方系统会把点击放给后面的应用，所以范围里面也垫一层看不出来的底。
-        dim.fillColor = CGColor(srgbRed: 12 / 255, green: 14 / 255, blue: 18 / 255, alpha: 0.5)
+        dim.fillColor = NSColor.captureDim.cgColor
         dim.fillRule = .evenOdd
         caution.words = .init(main: "通知和新窗口也会录进去", isCaution: true)
         size.run = { [weak self] in self?.chooseScreen(from: $0) }
@@ -107,7 +107,7 @@ final class FramingView: NSView {
             if let hole = place ?? outline { let radius = framing.mode == .window ? min(11, hole.width / 2, hole.height / 2) : 0; shade.addRoundedRect(in: hole, cornerWidth: radius, cornerHeight: radius) }
         }
         dim.path = shade
-        dim.backgroundColor = framing.mode == .display ? nil : CGColor(gray: 0, alpha: 0.01)
+        dim.backgroundColor = framing.mode == .display ? nil : NSColor.captureDim.withAlphaComponent(0.01).cgColor
         CATransaction.commit()
         let style: FrameArt.Style = switch framing.mode { case .region: .region; case .window: .window; case .display: .display }
         chosen.show(place == nil ? nil : style, place ?? .zero, scale: scale)

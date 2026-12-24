@@ -45,7 +45,7 @@ final class PanelView: NSView {
     }
     /// 两块之间露出来的一条就是分隔线。
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.sourcePane.setFill(); bounds.fill()
+        NSColor.page.setFill(); bounds.fill()
         NSColor.separatorColor.setFill(); bounds.fill(using: .sourceOver)
     }
 
@@ -74,7 +74,7 @@ final class PanelBar: NSView {
     private static let gap: CGFloat = 8, margin: CGFloat = 12
     private let model: PanelModel
     var pickRoute: (NSView) -> Void = { _ in }
-    private let mark = NSImageView(), count = NSTextField(labelWithString: "")
+    private let mark = symbolView("text.viewfinder", 13, .quiet), count = NSTextField(labelWithString: "")
     private var route: PanelButton!, pin: FloatingBarButton!, main: PanelButton!
     /// 全屏时红绿灯不在这一行，空位收掉。
     var hasLights = true { didSet { needsLayout = true } }
@@ -85,7 +85,6 @@ final class PanelBar: NSView {
         route = PanelButton(.init(title: "", style: .popup), name: "这次用的翻译服务") { [unowned self] in pickRoute($0) }
         pin = FloatingBarButton("钉住译文", symbol: "pin") { [unowned model] in model.pin() }
         main = PanelButton(.init(title: ""), height: 32) { [unowned model] _ in model.pressMain() }
-        mark.image = symbolImage("text.viewfinder", 13, .quiet)
         count.font = .systemFont(ofSize: 12); count.textColor = .quiet
         [mark, count, route, pin, main].forEach(addSubview)
         setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel("工具")
@@ -145,7 +144,7 @@ final class PanelBar: NSView {
         }
     }
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.panelBar.setFill(); bounds.fill()
+        NSColor.topBar.setFill(); bounds.fill()
         NSColor.separatorColor.setFill(); CGRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
     }
 }
@@ -191,7 +190,7 @@ final class LanguageRow: NSView {
     }
     override func draw(_ dirtyRect: NSRect) {
         if isInBar { return }
-        NSColor.sourcePane.setFill(); bounds.fill()
+        NSColor.page.setFill(); bounds.fill()
         NSColor.separatorColor.setFill(); CGRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
     }
     /// 空白处算顶栏的，仍能拖动窗口。
@@ -244,13 +243,13 @@ final class SourceTextView: NSTextView {
         super.draw(dirtyRect)
         guard string.isEmpty, !hasMarkedText() else { return }
         var attributes = typingAttributes
-        attributes[.foregroundColor] = NSColor.hint
+        attributes[.foregroundColor] = NSColor.quiet
         NSAttributedString(string: "输入文字", attributes: attributes).draw(at: textContainerOrigin)
     }
     override func didChangeText() { super.didChangeText(); needsDisplay = true }   // 占位字的去留
 }
 final class SourcePane: NSView, NSTextViewDelegate {
-    private let model: PanelModel, scroll = makeScroll(.sourcePane)
+    private let model: PanelModel, scroll = makeScroll(.page)
     let text = makeText(SourceTextView.self)
     var size = PaneSize.wide { didSet { if size != oldValue { restyle() } } }
 
@@ -325,13 +324,13 @@ final class ResultTextView: NSTextView {
             end = layoutManager.boundingRect(forGlyphRange: NSRange(location: count - 1, length: 1), in: textContainer)
             end.origin.x = end.maxX
         }
-        NSColor.hint.setFill()
+        NSColor.quiet.setFill()
         CGRect(x: textContainerOrigin.x + end.minX + 3, y: textContainerOrigin.y + end.minY + 5, width: 8, height: 18).fill()
     }
 }
 final class TargetPane: NSView {
     private final class Page: NSView { override var isFlipped: Bool { true } }
-    private let model: PanelModel, scroll = makeScroll(.targetPane), page = Page()
+    private let model: PanelModel, scroll = makeScroll(.card), page = Page()
     let text = makeText(ResultTextView.self)
     var pickRoute: (NSView) -> Void = { _ in }, pickLanguage: (_ isSource: Bool, _ from: NSView) -> Void = { _, _ in }
     private var notice: NoticeView?, trouble: NoticeView?
@@ -449,8 +448,7 @@ final class NoticeView: NSView {
     /// 强调色的那个，回车也是它。
     var main: PanelButton? { buttons.last { $0.face.style == .primary } }
     private static func icon(_ name: String, _ color: NSColor) -> NSView {
-        let view = NSImageView()
-        view.image = symbolImage(name, 14, color)
+        let view = symbolView(name, 14, color)
         view.setAccessibilityElement(false)
         return view
     }

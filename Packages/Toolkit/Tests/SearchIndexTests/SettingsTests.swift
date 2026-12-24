@@ -193,6 +193,14 @@ import ToolkitTestSupport
         }
         #expect([time(12, 24, 9), time(12, 23, 21), time(12, 20, 1), time(3, 1, 8, year: 2025)] == ["今天 9:05", "昨天 21:05", "12月20日", "2025年3月1日"])
     }
+    @Test func 换主题跟得上() async {
+        model.start()
+        await add("/资料/工作"); await add("/资料/设计")
+        #expect(await themeFaults("目录") { Offscreen.host(FoldersSection(model), width: 588).window } == [])
+        model.add()
+        #expect(await themeFaults("添加目录", onPage: true) { Offscreen.host(AddFolderSheet(model: model)).window } == [])
+        model.draft = nil
+    }
     @Test func 一组与添加面板的尺寸照画板() async {
         model.start()
         await add("/资料/工作"); await add("/资料/设计")

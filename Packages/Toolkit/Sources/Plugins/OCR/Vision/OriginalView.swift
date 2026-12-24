@@ -5,6 +5,8 @@ import Look
 /// 左边的原图：勾选的行描框，拿不准的行画虚线；点框等于勾选那一行；缩小范围时在上面拖一个矩形。
 final class OriginalView: NSView {
     private static let margin: CGFloat = 32
+    /// 拿不准的行的虚线框，`#9A5B00`。
+    private static let doubt = NSColor(srgbRed: 154 / 255, green: 91 / 255, blue: 0, alpha: 1)
     private let model: ReviewModel
     /// 正在拖的矩形，图内像素。
     private var drag: (start: CGPoint, rect: CGRect)?
@@ -51,11 +53,11 @@ final class OriginalView: NSView {
         context.restoreGState()
         context.interpolationQuality = .high
         context.drawTopLeft(image, in: area)
-        // 图的底色与应用外观无关，框总用浅色外观那一套。
+        // 图的底色与外观、主题都无关，框的颜色也不跟着变。强调色分深浅，取浅色的那个。
         NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
             for row in model.rows {
                 guard let box = box(of: row), box.intersects(dirtyRect) else { continue }
-                if row.isDoubtful { stroke(box, .warning, fill: NSColor(srgbRed: 1, green: 0.667, blue: 0, alpha: 0.14), dash: [4, 3]) }
+                if row.isDoubtful { stroke(box, Self.doubt, fill: NSColor(srgbRed: 1, green: 0.667, blue: 0, alpha: 0.14), dash: [4, 3]) }
                 if row.isOn { stroke(row.isDoubtful ? box.insetBy(dx: -2, dy: -2) : box, .controlAccentColor, fill: .controlAccentColor.withAlphaComponent(0.1)) }
             }
         }
@@ -63,7 +65,7 @@ final class OriginalView: NSView {
         let hole = place(region), shade = NSBezierPath(rect: area)
         shade.append(NSBezierPath(rect: hole))
         shade.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.45).setFill()
+        NSColor.captureDim.setFill()
         shade.fill()
         if drag != nil {
             NSColor.brandYellow.setStroke()

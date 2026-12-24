@@ -194,7 +194,7 @@ import ToolkitTestSupport
         panel.editor = editor
         #expect(panel.makeFirstResponder(panel.field) && panel.firstResponder === editor)
         try look(38, [.control, .command])
-        func placeholder() -> String? { panel.contentView?.layoutSubtreeIfNeeded(); return panel.field.placeholderString }
+        func placeholder() -> String? { panel.contentView?.layoutSubtreeIfNeeded(); return panel.field.placeholderAttributedString?.string }
         #expect(await eventually { placeholder() == "" })                                    // 键块画出来了
         try press(38)
         #expect(model.key == nil && model.query.isEmpty && model.row("区域截图") != nil)
@@ -227,17 +227,18 @@ import ToolkitTestSupport
     @Test func 输入行的样子_按钮_叉() async throws {
         let page = Offscreen.host(MapView(model: model, field: panel.field))
         func find(_ label: String) -> Offscreen.Element? { page.layOut(); return page.elements.first { $0.label == label || $0.value as? String == label } }
-        #expect(find("按下组合键") == nil && find("Esc 取消") == nil && panel.field.placeholderString == "动作或按键")
+        #expect(find("按下组合键") == nil && find("Esc 取消") == nil && panel.field.placeholderAttributedString?.string == "动作或按键")
+        #expect(panel.field.placeholderAttributedString?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .quiet)
         try #require(find("按键查找")).press()
         #expect(model.isListening)
         #expect(await eventually { find("按下组合键") != nil && find("Esc 取消") != nil })
         try #require(find("按键查找")).press()                                               // 再点一次也是取消
         #expect(!model.isListening && pauses == 0)
         try look(38, [.control, .command])
-        #expect(await eventually { find("Control Command J") != nil && find("按下组合键") == nil && panel.field.placeholderString == "" })
+        #expect(await eventually { find("Control Command J") != nil && find("按下组合键") == nil && panel.field.placeholderAttributedString?.string == "" })
         try #require(find("清除这个键")).press()
         #expect(model.key == nil && model.query.isEmpty)
-        #expect(await eventually { find("清除这个键") == nil && panel.field.placeholderString == "动作或按键" })
+        #expect(await eventually { find("清除这个键") == nil && panel.field.placeholderAttributedString?.string == "动作或按键" })
     }
     @Test func 没有这个能力就没有按钮_其余照常() async throws {
         let desk = try Desk(directory, without: [Capability.shortcuts.id]), model = try await desk.open(), page = Offscreen.host(MapView(model: model, field: NSTextField()))

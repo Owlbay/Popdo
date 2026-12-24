@@ -176,7 +176,7 @@ final class LineCell: NSView {
     /// 编辑框与焦点框画在格子边上，留一点就不会被裁掉。
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
-        if look.isEditing { NSColor.windowBackgroundColor.setFill(); shape.fill() } else if look.isOn { NSColor.card.setFill(); shape.fill() }
+        if look.isEditing { NSColor.page.setFill(); shape.fill() } else if look.isOn { NSColor.card.setFill(); shape.fill() }
         guard look.isEditing || look.isFocused else { return }
         shape.lineWidth = 2
         (look.isEditing ? NSColor.controlAccentColor : .keyboardFocusIndicatorColor).setStroke()

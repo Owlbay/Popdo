@@ -29,7 +29,7 @@ public struct OcrSettings: View {
                         HStack(spacing: 8) {
                             Text(service)
                             Image(systemName: "chevron.right").font(.system(size: 11)).accessibilityHidden(true)
-                        }.foregroundStyle(.secondary)
+                        }.foregroundStyle(.quiet)
                     }.contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityIdentifier("ocr.services")
             }

@@ -28,10 +28,10 @@ struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: row.symbol).font(.system(size: 13)).frame(width: 17).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: row.symbol).font(.system(size: 13)).frame(width: 17).foregroundStyle(.quiet).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.system(size: 13)).truncationMode(.middle)
-                if case let detail = FolderText.detail(row), !detail.isEmpty { Text(detail).font(.system(size: 12)).foregroundStyle(.secondary) }
+                if case let detail = FolderText.detail(row), !detail.isEmpty { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet) }
             }
             .lineLimit(1).accessibilityElement(children: .combine)
             Spacer(minLength: 0)
@@ -66,7 +66,7 @@ struct FolderRow: View {
     }
     private var progress: some View {
         let fraction = row.total.map { $0 > 0 ? min(1, Double(row.count) / Double($0)) : 0 } ?? 0
-        return Capsule().fill(.quaternary).frame(width: 100, height: 5).overlay(alignment: .leading) { Capsule().fill(.secondary).frame(width: 100 * fraction) }
+        return Capsule().fill(.quaternary).frame(width: 100, height: 5).overlay(alignment: .leading) { Capsule().fill(.quiet).frame(width: 100 * fraction) }
             .accessibilityElement().accessibilityLabel("正在重建").accessibilityValue(fraction.formatted(.percent.precision(.fractionLength(0))))
     }
     private var relink: some View { Button("重新选择…") { model.relink(row.id) }.controlSize(.large) }

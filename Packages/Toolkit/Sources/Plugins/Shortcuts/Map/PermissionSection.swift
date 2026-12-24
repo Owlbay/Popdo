@@ -14,7 +14,7 @@ public struct MapPermissionSection: View {
                 case .allowed:
                     HStack(spacing: 4) { Image(systemName: "checkmark").accessibilityHidden(true); Text("已允许") }.font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
                 case .denied: Button("去允许") { model.openSettings() }.controlSize(.large).accessibilityLabel("去允许「辅助功能」")
-                case .whenUsed: Text("用到时询问").font(.system(size: 12)).foregroundStyle(.secondary)
+                case .whenUsed: Text("用到时询问").font(.system(size: 12)).foregroundStyle(.quiet)
                 }
             } detail: { Text(MapComponent.purpose) }
         }

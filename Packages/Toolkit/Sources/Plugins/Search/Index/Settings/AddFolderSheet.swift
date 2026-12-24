@@ -15,7 +15,7 @@ struct AddFolderSheet: View {
                     label("不查找").padding(.top, 4)
                     ExcludeEditor(rules: Binding { model.draft?.excludes ?? [] } set: { model.draft?.excludes = $0 })
                 }
-                Text("「不查找」对所有目录生效。\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("「不查找」对所有目录生效。\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。").font(.system(size: 12)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -23,15 +23,15 @@ struct AddFolderSheet: View {
                 Button("添加并扫描") { model.commit() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.draft?.folder == nil)
             }.controlSize(.large)
         }
-        .padding(20).frame(width: 460)
+        .padding(20).frame(width: 460).background(.page)
     }
-    private func label(_ text: String) -> some View { Text(text).font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 52, alignment: .leading) }
+    private func label(_ text: String) -> some View { Text(text).font(.system(size: 13)).foregroundStyle(.quiet).frame(width: 52, alignment: .leading) }
     private var folder: some View {
         Button { model.choose() } label: {
             HStack(spacing: 8) {
                 Text(model.draft?.folder.map { FolderNames.text($0.path) } ?? "选择…").font(.system(size: 13)).lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(.quiet)
             }
             .padding(EdgeInsets(top: 0, leading: 11, bottom: 0, trailing: 8)).frame(width: 356, height: 28)
             .background(Color.control, in: .rect(cornerRadius: 7)).contentShape(.rect(cornerRadius: 7))

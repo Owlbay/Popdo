@@ -200,7 +200,7 @@ public struct HistorySettingsSection: View {
             Text(app.name).font(.system(size: 13))
             Spacer(minLength: 0)
             Button { model.include(app) } label: { Image(systemName: "minus").font(.system(size: 13)).frame(width: 28, height: 28).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.secondary).help("移除\(app.name)").accessibilityLabel("移除\(app.name)")
+                .buttonStyle(.plain).foregroundStyle(.quiet).help("移除\(app.name)").accessibilityLabel("移除\(app.name)")
         }.padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 40)
     }
     private var adding: some View {
@@ -219,7 +219,7 @@ public struct HistorySettingsSection: View {
     }
     @ViewBuilder private func icon(_ app: ExcludedApp, _ size: CGFloat) -> some View {
         if let image = model.environment?.frontApps.icon(of: app.bundleID) { Image(nsImage: Self.resized(image, size)).accessibilityHidden(true) }
-        else { Image(systemName: "app.dashed").font(.system(size: size - 5)).frame(width: size, height: size).foregroundStyle(.secondary).accessibilityHidden(true) }
+        else { Image(systemName: "app.dashed").font(.system(size: size - 5)).frame(width: size, height: size).foregroundStyle(.quiet).accessibilityHidden(true) }
     }
     /// 菜单按图片自己的尺寸画，不理会外面给的宽高。
     private static func resized(_ image: NSImage, _ size: CGFloat) -> NSImage {

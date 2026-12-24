@@ -4,15 +4,15 @@ import SwiftUI
 
 /// 浮条与结果面板的按钮。`FloatingBarButton` 之外还要两种：主按钮带图标，次要按钮不带底色。
 final class PanelButton: FloatingBarButton {
-    enum Look: Equatable { case primary, secondary, plain, icon }
+    enum Look: Equatable { case primary, plain, bare, icon }
     private let look: Look, caption: String
     init(_ look: Look, _ title: String, name: String? = nil, symbol: String? = nil, run: @escaping () -> Void) {
         self.look = look; caption = title
         switch look {
-        case .primary, .secondary: super.init(name ?? title, title: title, isPrimary: look == .primary, height: 28, run: run)
-        case .plain, .icon: super.init(name ?? title, symbol: symbol ?? "circle", run: run)
+        case .primary, .plain: super.init(name ?? title, title: title, isPrimary: look == .primary, height: 28, run: run)
+        case .bare, .icon: super.init(name ?? title, symbol: symbol ?? "circle", run: run)
         }
-        if look == .plain { self.title = title; font = .systemFont(ofSize: 13, weight: .medium) }
+        if look == .bare { self.title = title; font = .systemFont(ofSize: 13, weight: .medium) }
         guard look != .icon else { if symbol == "stop.fill" { image = Self.icon("stop.fill") }; return }
         image = symbol.flatMap(Self.leading)
         imagePosition = image == nil ? .noImage : .imageLeading
@@ -77,7 +77,7 @@ struct StripView: View {
     private func frame(_ draft: String, @ViewBuilder _ row: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !draft.isEmpty {
-                Text(draft).font(.system(size: 15)).lineSpacing(4).foregroundStyle(.secondary)
+                Text(draft).font(.system(size: 15)).lineSpacing(4).foregroundStyle(.quiet)
                     .lineLimit(4).truncationMode(.head)   // 长了只留最近说的
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(EdgeInsets(top: 13, leading: 16, bottom: 5, trailing: 16))
@@ -93,7 +93,7 @@ struct StripView: View {
         let clock = Wording.clock(state.seconds)
         Image(systemName: "mic").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .frame(width: 28, height: 28)
-            .background(.failure, in: .circle).environment(\.colorScheme, .light)   // 深色里的失败色太浅，衬不住白图标
+            .background(.recordingRed, in: .circle)
             .accessibilityElement().accessibilityLabel("正在收音")
         WaveView(levels: state.levels, bars: state.draft.isEmpty ? 12 : PanelState.Listening.bars)
         words(clock.text).monospacedDigit().fontWeight(clock.isUrgent ? .semibold : .medium)

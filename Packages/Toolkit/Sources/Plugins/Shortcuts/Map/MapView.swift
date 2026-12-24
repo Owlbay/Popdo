@@ -10,14 +10,14 @@ struct MapView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 13) {
-                Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
                 if let key = model.key, !model.isListening { KeyBlock(key: key) { model.type("") } }
                 // 等按键时只是看不见：移出再放回会丢焦点。
                 FieldHost(field: field, placeholder: model.key == nil ? "动作或按键" : "").frame(height: 28).opacity(model.isListening ? 0 : 1).accessibilityHidden(model.isListening)
                     .overlay(alignment: .leading) {
-                        if model.isListening { Text("按下组合键").font(.system(size: 22)).foregroundStyle(Color(nsColor: .placeholderTextColor)).fixedSize() }
+                        if model.isListening { Text("按下组合键").font(.system(size: 22)).foregroundStyle(.quiet).fixedSize() }
                     }
-                if model.isListening { Text("Esc 取消").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize() }
+                if model.isListening { Text("Esc 取消").font(.system(size: 13)).foregroundStyle(.quiet).fixedSize() }
                 if model.canListen { ListenButton(isOn: model.isListening) { if model.isListening { model.stopListening() } else { model.listen() } } }
             }
             .padding(.horizontal, 20).frame(height: MapLayout.input)
@@ -32,7 +32,7 @@ struct MapView: View {
             VStack(spacing: 9) {
                 Text(message.title).font(.system(size: 14))
                 if let detail = message.detail { Text(detail).font(.system(size: 12)) }
-            }.foregroundStyle(.secondary).accessibilityElement(children: .combine)
+            }.foregroundStyle(.quiet).accessibilityElement(children: .combine)
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -69,7 +69,7 @@ struct MapView: View {
                 }.buttonStyle(.plain).accessibilityLabel(destination.title)
             }
         }
-        .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: MapLayout.footer)
+        .font(.system(size: 12)).foregroundStyle(.quiet).padding(.horizontal, 16).frame(height: MapLayout.footer)
         .overlay(alignment: .top) { Divider() }
     }
 }
@@ -85,7 +85,7 @@ private struct ItemView: View {
             RowView(row: row, isSelected: isSelected, appIcon: appIcon, select: select, run: run)
                 .background(edges == nil ? .clear : .warningFill, in: .rect(cornerRadii: corners(edges ?? [])))
         case .tail:
-            Text(MapList.blind).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(MapList.blind).font(.system(size: 12)).foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, minHeight: MapLayout.tail, alignment: .leading).padding(.leading, 38)
         }
     }
@@ -99,12 +99,12 @@ private struct ItemView: View {
             Image(systemName: isConflict ? "exclamationmark.triangle" : isOpen ? "chevron.down" : "chevron.right").font(.system(size: isConflict ? 12 : 9, weight: isConflict ? .regular : .medium)).frame(width: 16)
             if item.group == .app, let appIcon { Image(nsImage: appIcon).resizable().frame(width: 16, height: 16) }
             Text(name).fontWeight(.medium).lineLimit(1)
-            if let count { Text("\(count)").monospacedDigit().tinted(isSelected, .secondary) }
+            if let count { Text("\(count)").monospacedDigit().tinted(isSelected, .quiet) }
             Spacer(minLength: 0)
             if isReading { ProgressView().controlSize(.small).scaleEffect(0.875).frame(width: 14, height: 14) }
         }
         .font(.system(size: 12))
-        .foregroundStyle(isSelected ? .selectedText : isConflict ? .warning : Color.secondary)
+        .foregroundStyle(isSelected ? .selectedText : isConflict ? .warning : .quiet)
         .padding(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10)).frame(height: MapLayout.title)
         .picked(isSelected)
         .accessibilityElement(children: .ignore)
@@ -122,20 +122,20 @@ private struct RowView: View {
         HStack(spacing: 10) {
             icon.frame(width: 16, height: 16)
             Text(row.title).font(.system(size: 13)).lineLimit(1).layoutPriority(1)
-            if !row.detail.isEmpty { Text(row.detail).font(.system(size: 12)).tinted(isSelected, .secondary).opacity(isSelected ? 0.82 : 1).lineLimit(1) }
+            if !row.detail.isEmpty { Text(row.detail).font(.system(size: 12)).tinted(isSelected, .quiet).opacity(isSelected ? 0.82 : 1).lineLimit(1) }
             Spacer(minLength: 0)
             if let reason = row.reason {
                 HStack(spacing: 5) {
                     if row.isConflict { Image(systemName: "exclamationmark.triangle").font(.system(size: 12)) }
                     Text(reason).font(.system(size: 12, weight: row.isConflict ? .medium : .regular)).lineLimit(1)
                 }
-                .foregroundStyle(isSelected ? .selectedText : row.isConflict ? .warning : Color.secondary).layoutPriority(2)
+                .foregroundStyle(isSelected ? .selectedText : row.isConflict ? .warning : .quiet).layoutPriority(2)
             }
             ForEach(row.keys, id: \.self) { key in
                 if isSelected { PickedCap(text: key.plainText) } else { KeyCap(key.plainText).foregroundStyle(Color.primary).opacity(row.isCapDimmed ? 0.55 : 1) }
             }
         }
-        .tinted(isSelected, row.isDimmed ? .secondary : .primary)
+        .tinted(isSelected, row.isDimmed ? .quiet : .primary)
         .padding(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10)).frame(height: MapLayout.row)
         .picked(isSelected)
         // 单击选中，双击前往，与搜索面板相同。
@@ -148,7 +148,7 @@ private struct RowView: View {
     }
     @ViewBuilder private var icon: some View {
         switch row.icon {
-        case .symbol(let name): Image(systemName: name).font(.system(size: 13)).tinted(isSelected, .secondary)
+        case .symbol(let name): Image(systemName: name).font(.system(size: 13)).tinted(isSelected, .quiet)
         case .app: if let appIcon { Image(nsImage: appIcon).resizable() } else { Color.clear }
         case .none: Color.clear
         }
@@ -161,10 +161,10 @@ private struct KeyBlock: View {
         HStack(spacing: 8) {
             Text(key.plainText).font(.system(size: 17)).tracking(2).lineLimit(1).fixedSize().accessibilityLabel(key.spokenText)
             Button(action: clear) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 16, height: 30).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("清除这个键")
+                .buttonStyle(.plain).foregroundStyle(.quiet).accessibilityLabel("清除这个键")
         }
         .padding(.leading, 11).padding(.trailing, 4).frame(height: 30)
-        .background(Color.primary.opacity(0.055), in: .rect(cornerRadius: 8)).padding(.trailing, 2)
+        .background(.control, in: .rect(cornerRadius: 8)).padding(.trailing, 2)
     }
 }
 private struct ListenButton: View {
@@ -182,12 +182,12 @@ extension Keystroke {
     /// 地球仪用单色的字形，跟着文字变色；不加这一位系统会画成彩色表情。
     @MainActor fileprivate var plainText: String { displayText.replacingOccurrences(of: "🌐", with: "🌐\u{FE0E}") }
 }
-/// 选中行上的键帽：半透明白底。
+/// 选中行上的键帽：底是半透明的选中文字色。
 private struct PickedCap: View {
     let text: String
     var body: some View {
         Text(text).font(.system(size: 12)).tracking(1).lineLimit(1).fixedSize().padding(.horizontal, 8).frame(height: 22)
-            .background(.white.opacity(0.18), in: .rect(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.5)) }
+            .background(.selectedText.opacity(0.18), in: .rect(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.selectedText.opacity(0.5)) }
     }
 }
 
@@ -203,5 +203,8 @@ extension View {
 private struct FieldHost: NSViewRepresentable {
     let field: NSTextField, placeholder: String
     func makeNSView(context: Context) -> NSTextField { field }
-    func updateNSView(_ view: NSTextField, context: Context) { if view.placeholderString != placeholder { view.placeholderString = placeholder } }
+    func updateNSView(_ view: NSTextField, context: Context) {
+        guard view.placeholderAttributedString?.string != placeholder else { return }
+        view.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: NSFont.systemFont(ofSize: 22), .foregroundColor: NSColor.quiet])   // 系统的占位色不随主题变
+    }
 }

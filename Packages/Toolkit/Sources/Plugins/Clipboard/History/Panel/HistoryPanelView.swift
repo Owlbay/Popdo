@@ -50,18 +50,18 @@ struct HistoryPanelView: View {
                     let isOn = model.filter == filter
                     Button { model.choose(filter) } label: {
                         Text(filter.title).font(.system(size: 12, weight: isOn ? .medium : .regular)).padding(.horizontal, 13).frame(height: 24)
-                            .background { if isOn { RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlColor)).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1) } }
+                            .background { if isOn { RoundedRectangle(cornerRadius: 6).fill(.segment).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1) } }
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
-            .padding(2).background(Color(nsColor: .secondarySystemFill), in: .rect(cornerRadius: 8))
+            .padding(2).background(.control, in: .rect(cornerRadius: 8))
             .accessibilityElement(children: .contain).accessibilityLabel("类型")
             Spacer(minLength: 0)
             Button { model.toggleFavorites() } label: {
                 Image(systemName: model.onlyFavorites ? "star.fill" : "star").font(.system(size: 14)).frame(width: 34, height: 28)
-                    .foregroundStyle(model.onlyFavorites ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                    .foregroundStyle(model.onlyFavorites ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
                     .background(model.onlyFavorites ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
                     .contentShape(Rectangle())
             }
@@ -94,7 +94,7 @@ struct HistoryPanelView: View {
                 case .unreadable: Text("历史读不出来"); Button { model.goToClear() } label: { Text("清除历史…").foregroundStyle(.failure) }.controlSize(.large)
                 }
             }
-            .font(.system(size: 14)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .font(.system(size: 14)).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(spacing: 0) {
                 list
@@ -142,7 +142,7 @@ struct HistoryPanelView: View {
         .padding(6).frame(width: HistoryLayout.actions)
         .background {
             // 底下压着列表里的字，要一层实色。
-            RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.28), radius: 20, y: 10)
+            RoundedRectangle(cornerRadius: 12).fill(.topBar).shadow(color: .black.opacity(0.28), radius: 20, y: 10)
             RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
         }
         .accessibilityElement(children: .contain).accessibilityLabel("更多动作")
@@ -235,7 +235,7 @@ private struct HistoryPreview: View {
             Image(systemName: isMissing ? "exclamationmark.triangle" : "doc").font(.system(size: 14)).frame(width: 18).foregroundStyle(isMissing ? AnyShapeStyle(.warning) : AnyShapeStyle(.primary)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.lastPathComponent).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-                Text(isMissing ? "找不到原文件" : RowText.place(of: url)).font(.system(size: 12)).lineLimit(1).foregroundStyle(isMissing ? AnyShapeStyle(.warning) : AnyShapeStyle(.secondary))
+                Text(isMissing ? "找不到原文件" : RowText.place(of: url)).font(.system(size: 12)).lineLimit(1).foregroundStyle(isMissing ? AnyShapeStyle(.warning) : AnyShapeStyle(.quiet))
             }
         }.help(url.path).accessibilityElement(children: .combine)
     }

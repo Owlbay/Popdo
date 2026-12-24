@@ -50,7 +50,7 @@ private struct ZoneButton: View {
             Divider()
             item(nil, current)
         } label: {
-            ZoneGlyph(action: current, size: CGSize(width: 42, height: 28)).foregroundStyle(.secondary)
+            ZoneGlyph(action: current, size: CGSize(width: 42, height: 28)).foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(scheme == .dark ? Color.control : .page, in: .rect(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.controlStrong) }

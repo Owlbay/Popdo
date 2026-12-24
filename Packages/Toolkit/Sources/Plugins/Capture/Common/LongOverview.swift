@@ -9,9 +9,6 @@ public final class LongOverview: NSView {
     /// 图比可视范围高过 3 倍才需要它。
     public static func isNeeded(imageHeight: CGFloat, visibleHeight: CGFloat) -> Bool { imageHeight > visibleHeight * 3 }
     private static let margin: CGFloat = 22, maxThumbnailWidth: CGFloat = 120, minFrameHeight: CGFloat = 8
-    private static let side = NSColor(name: nil) {
-        $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 41 / 255, green: 41 / 255, blue: 43 / 255, alpha: 1) : NSColor(srgbRed: 242 / 255, green: 242 / 255, blue: 240 / 255, alpha: 1)
-    }
 
     /// 缩略图，尺寸不限，按 `imageSize` 的比例画。
     public var thumbnail: CGImage? { didSet { needsDisplay = true } }
@@ -52,7 +49,7 @@ public final class LongOverview: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        Self.side.setFill(); bounds.fill()
+        NSColor.sidebar.setFill(); bounds.fill()
         NSColor.separatorColor.setFill()
         CGRect(x: bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
         let image = thumbnailFrame
@@ -69,10 +66,10 @@ public final class LongOverview: NSView {
         context.draw(thumbnail, in: CGRect(origin: .zero, size: image.size))
         context.restoreGState()
 
-        NSColor.secondaryLabelColor.setFill()
+        NSColor.quiet.setFill()
         for seam in seams { CGRect(x: image.maxX + 3, y: (image.minY + CGFloat(seam) * scale).rounded(), width: 6, height: 2).fill() }
         guard !visible.isEmpty else { return }
-        for (inset, width, color) in [(-1, 2, NSColor.brandYellow), (-2.5, 1, .brandInk.withAlphaComponent(0.5))] as [(CGFloat, CGFloat, NSColor)] {
+        for (inset, width, color) in [(-1, 2, NSColor.brandYellow), (-2.5, 1, .brandOutline)] as [(CGFloat, CGFloat, NSColor)] {
             let ring = NSBezierPath(roundedRect: visibleFrame.insetBy(dx: inset, dy: inset), xRadius: 2 - inset, yRadius: 2 - inset)
             ring.lineWidth = width
             color.setStroke(); ring.stroke()

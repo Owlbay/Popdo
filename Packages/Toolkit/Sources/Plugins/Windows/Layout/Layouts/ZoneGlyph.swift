@@ -27,7 +27,7 @@ struct ZoneGlyph: View {
         context.drawLayer {
             $0.fill(Path(roundedRect: rect, cornerRadius: radius, style: .circular), with: .foreground)
             $0.blendMode = .destinationOut
-            $0.stroke(mark, with: .color(.black), style: line(width))
+            $0.stroke(mark, with: .foreground, style: line(width))
         }
     }
 

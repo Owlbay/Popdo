@@ -16,7 +16,6 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         field.focusRingType = .none   // 查找框是面板里唯一的焦点，光标就是标记
         field.font = .systemFont(ofSize: 22)
         field.cell?.isScrollable = true
-        field.placeholderString = "动作或按键"
         field.setAccessibilityLabel("动作或按键")
         super.init(content: NSHostingView(rootView: MapView(model: model, field: field)),
                    style: Style(takesKeyboard: true, hidesFromCapture: false, closesOnEscape: false, closesOnResign: true, radius: 16))

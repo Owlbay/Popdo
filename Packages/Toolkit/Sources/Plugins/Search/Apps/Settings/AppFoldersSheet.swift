@@ -9,10 +9,10 @@ struct AppFoldersSheet: View {
             AppsSheetRows(count: model.folders.count) {
                 ForEach(model.folders) { folder in
                     AppsSheetRow(title: folder.title, text: folder.count.map { "\($0) 个应用" } ?? " ") {
-                        Image(systemName: "folder").font(.system(size: 13)).frame(width: 17).foregroundStyle(.secondary)
+                        Image(systemName: "folder").font(.system(size: 13)).frame(width: 17).foregroundStyle(.quiet)
                     } trailing: {
                         if folder.isFixed {
-                            Image(systemName: "lock").font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 28).accessibilityLabel("固定，不能移除")
+                            Image(systemName: "lock").font(.system(size: 12)).foregroundStyle(.quiet).frame(width: 28).accessibilityLabel("固定，不能移除")
                         } else {
                             AppsRowButton(name: "移除「\(folder.title)」", symbol: "minus") { model.removeFolder(folder.id) }
                         }

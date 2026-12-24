@@ -57,7 +57,7 @@ private struct ActionCell: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ZoneGlyph(action: action).foregroundStyle(.secondary)
+            ZoneGlyph(action: action).foregroundStyle(.quiet)
             HStack(spacing: 3) {
                 if conflict != nil { Image(systemName: "exclamationmark.triangle").font(.system(size: 11, weight: .medium)).foregroundStyle(.warning).accessibilityHidden(true) }
                 Text(action.title()).font(.system(size: 12)).lineLimit(1).fixedSize()

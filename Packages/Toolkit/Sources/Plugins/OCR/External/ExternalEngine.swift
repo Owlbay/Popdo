@@ -31,7 +31,7 @@ import Providers
         return result
     }
     /// 有范围时另画一张小图：确认框里看到的、发出去的都只有那一块。
-    nonisolated private func encode(_ image: ImageRef, _ region: CGRect?) throws(OcrFailure) -> Data {
+    nonisolated func encode(_ image: ImageRef, _ region: CGRect?) throws(OcrFailure) -> Data {
         do throws(ActionError) {
             guard let region else { return try image.pngData() }
             let part = try ImageRef(copying: try image.cgImage(), crop: region, scale: image.scale, owner: owner)

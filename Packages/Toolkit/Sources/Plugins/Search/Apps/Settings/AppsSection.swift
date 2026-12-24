@@ -25,7 +25,7 @@ public struct AppsSection: View {
     }
     private func row(_ title: String, count: Int, open: @escaping () -> Void) -> some View {
         SettingsRow(.action, title, minHeight: 36) {
-            Text("\(count) 个").foregroundStyle(.secondary)
+            Text("\(count) 个").foregroundStyle(.quiet)
             Button("管理…", action: open).controlSize(.large).accessibilityLabel("管理\(title)")
         }
         .accessibilityElement(children: .contain).accessibilityLabel(title)
@@ -44,7 +44,7 @@ struct AppsSheet<Content: View, Buttons: View>: View {
             content
             HStack(spacing: 8) { buttons }.controlSize(.large)
         }
-        .padding(20).frame(width: width)
+        .padding(20).frame(width: width).background(.page)
     }
 }
 /// 卡片里的行。多了只在卡片里滚动，底部的按钮始终按得到。
@@ -68,7 +68,7 @@ struct AppsSheetRow<Icon: View, Trailing: View>: View {
             icon.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13)).lineLimit(1)
-                Text(text).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(text)
+                Text(text).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle).help(text)
             }
             Spacer(minLength: 0)
             trailing
