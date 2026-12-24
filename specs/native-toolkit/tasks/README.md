@@ -62,6 +62,7 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | F20 | [各插件用上统一的提示与询问样子](F20-adopt-shared-fields.md) | F16、T50、U25 |
 | F21 | [系统服务菜单补上「钉住所选文字」](F21-pin-service.md) | T26、T17、T09 |
 | F22 | [正式的系统替身与数据位置只由应用传入](F22-explicit-real-values.md) | F21 |
+| F23 | [不带计时的会话也能从头再来](F23-restart-without-clock.md) | F19、F20 |
 | F24 | [验收补漏：搜索、剪贴板、窗口](F24-audit-search-clipboard.md) | F20 |
 | F25 | [验收补漏：截图、贴图与只有图标的按钮](F25-audit-capture.md) | F24 |
 | F26 | [验收补漏：录制与资源](F26-audit-record.md) | F20 |

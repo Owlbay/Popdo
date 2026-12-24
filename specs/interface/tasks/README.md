@@ -151,7 +151,7 @@ flowchart LR
 
 主会话在审查每张卡后提交，一张卡一个提交。U19 不产生提交（验收记录在被忽略的目录里）。规格定稿后，先单独提交 `specs/interface/` 再开工。
 
-## 外观与主题（U21–U26）
+## 外观与主题（U21–U27）
 
 规格是单独的一份：[../theme.md](../theme.md)，已于 2026-12-24 定稿，验收项 C01–C14。
 
@@ -163,6 +163,7 @@ flowchart LR
 | [U24](U24-base-colors.md) | 底座与截图换用颜色名，加扫描 | sonnet | U21、F12、T06 | `App`、`Services/Selection`、`Plugins/Capture` 三个组件 |
 | [U25](U25-plugin-colors.md) | 各插件换用颜色名 | sonnet | U24，全部插件已合入 | `Plugins`、`Services/LiveCapture` |
 | [U26](U26-theme-acceptance.md) | 外观与主题验收 | opus | U21–U25 | 只写验收记录 |
+| [U27](U27-placeholder-colors.md) | 查找框的占位字跟主题 | opus | U25 | `App/Shell/Search`、`App/ShortcutSettings`、`Plugins/Clipboard` 各一处 |
 
 ```mermaid
 flowchart LR

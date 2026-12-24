@@ -116,7 +116,7 @@ import Testing
         panel.present()
         let editor = try editor(panel)
         #expect(panel.isKeyWindow && panel.firstResponder === editor)   // 唤起即可输入
-        #expect(panel.field.accessibilityLabel() == "搜索" && panel.title == "搜索" && panel.field.placeholderString == "命令")
+        #expect(panel.field.accessibilityLabel() == "搜索" && panel.title == "搜索" && panel.field.placeholderAttributedString?.string == "命令")
         #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "首次设置…", "退出"])
         try type("tc", in: panel)
         #expect(panel.model.rows.map(\.item.title) == ["退出"])                       // 拼音首字母
@@ -267,7 +267,7 @@ import Testing
 
     @Test func 来源失败的提示条在末尾_重试只重查它_其他结果保留() {
         let a = ManualSource("a"), b = ManualSource("b"), panel = open(a, b); defer { panel.dismiss() }
-        #expect(panel.field.placeholderString == "a、b")
+        #expect(panel.field.placeholderAttributedString?.string == "a、b")
         a.update[0](.finished([plain("1")])); #expect(panel.model.status == "正在查b" && height(panel) == 60 + 38)
         b.update[0](.failed(.failed(.internalError, "磁盘未连接")))
         #expect(panel.model.strips.map(\.source.id) == ["b"] && panel.model.status == nil && height(panel) == 60 + 48)
@@ -292,7 +292,7 @@ import Testing
 
     @Test func 没有来源时占位是搜索_只有输入行() {
         let panel = open(); defer { panel.dismiss() }
-        #expect(panel.field.placeholderString == "搜索" && panel.frame.height == 60 && !panel.model.isEmptyResult)
+        #expect(panel.field.placeholderAttributedString?.string == "搜索" && panel.frame.height == 60 && !panel.model.isEmptyResult)
     }
 
     @Test func QuickLook不抢键盘_随选中行换_随面板收起() throws {

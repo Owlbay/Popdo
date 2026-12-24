@@ -100,6 +100,8 @@ import Testing
             /\bsystem(?:Red|Green|Blue|Orange|Yellow|Brown|Pink|Purple|Teal|Indigo|Mint|Cyan|Gray)\b/,
             /\.(?:red|green|blue|orange|yellow|brown|pink|purple|teal|indigo|mint|cyan|magenta|gray|darkGray|lightGray)\b/,
             /\.(?:black|white)\b/,
+            // 系统的占位字：颜色不随主题变，用 `setPlaceholder`。
+            /\bplaceholderString\s*=(?!=)/,
         ]
         if isInner { rules.append(/_spi\(Appearance\)/) }
         // 默认的词界按语言学算，`NSColor.systemRed` 中间的点不算断开，会漏。
@@ -119,6 +121,7 @@ import Testing
         "let c: CGColor = .init(gray: 0, alpha: 1)", "let c: NSColor = .init(hue: 0, saturation: 0, brightness: 0, alpha: 1)",
         #"Text("\(a ? "https://x" : "b")").foregroundStyle(.secondary)"#, #"Text("\(Text("(\(a))").foregroundStyle(.secondary)) //")"#, ##"Text(#"a"\#(b)//"#).foregroundStyle(.secondary)"##,
         "Text(\"\"\"\n    \"//\" .secondary\n    \"\"\").foregroundStyle(.secondary)", "a.split(/\"/); b = .secondary",
+        "field.placeholderString = \"查找\"", "field.placeholderString=model.placeholder",
     ]) func 该拦的(_ source: String) { #expect(Self.offences(in: source).count == 1, "\(source)") }
 
     @Test(arguments: [
@@ -127,6 +130,7 @@ import Testing
         "ToolButton(kind: .plain)", "layer?.shadowColor = .black", "layer.shadowColor = NSColor.black.cgColor", "image.shadow(color: .black.opacity(0.2), radius: 5, y: 2)",
         "Text(a).foregroundStyle(.quiet).background(.page)", "Color(nsColor: .labelColor)", "NSColor.separatorColor", "Color.accentColor", "view.background(.quaternary)", "NSColor.selectedContentBackgroundColor", "NSColor.unemphasizedSelectedContentBackgroundColor",
         "NSColor.secondarySystemFill", "panel.backgroundColor = .clear", "Color(cgColor: ink.cgColor)", "color.redComponent",
+        "field.setPlaceholder(\"查找\")", "field.placeholderString == a", "field.placeholderString==a", "field.placeholderString != a", "field.placeholderAttributedString = a",
     ]) func 不该拦的(_ source: String) { #expect(Self.offences(in: source, isInner: true).isEmpty, "\(source)") }
 
     @Test func 行号不受注释与字符串影响() {

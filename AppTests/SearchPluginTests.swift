@@ -290,7 +290,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         if !apps { await app.pluginCenter.setComponent("search.apps", on: false) }
         if !files { await app.pluginCenter.setComponent("search.files", on: false) }
         let sources = (apps ? ["apps"] : []) + (files ? ["files"] : []), titles = (apps ? ["应用"] : []) + (files ? ["文件"] : []) + ["命令"]
-        #expect(model.sources.map(\.id) == ["commands", "features"] + sources && model.placeholder == titles.joined(separator: "、") && panel.field.placeholderString == model.placeholder)
+        #expect(model.sources.map(\.id) == ["commands", "features"] + sources && model.placeholder == titles.joined(separator: "、") && panel.field.placeholderAttributedString?.string == model.placeholder)
         // 选中的那行留在原处变灰，别的跟着撤掉。
         model.clear(); #expect(await type("报价", in: panel))
         #expect(model.titles("apps") == (apps ? ["报价助手"] : []) && model.titles("files") == (files ? ["报价.txt"] : []))

@@ -72,6 +72,23 @@ extension Offscreen {
 @MainActor public func themeFaults(_ name: String, width: CGFloat? = nil, height: CGFloat? = nil, of view: () throws -> NSView) async rethrows -> [String] {
     try await themeFaults(name) { Offscreen.host(try view(), width: width, height: height).window }
 }
+/// 输入框的占位字是不是各主题的 `quiet`：三套主题、浅深依次换过去，每次取色。返回不是的，全对是空的。输入框要空着，并且已经放进窗口。
+@MainActor public func placeholderFaults(_ field: NSTextField) -> [String] {
+    var faults: [String] = []
+    for (look, title) in [(NSAppearance.Name.aqua, "浅色"), (.darkAqua, "深色")] {
+        field.window!.appearance = NSAppearance(named: look)
+        for theme in Theme.all { themed(theme) {
+            LookState.refresh(field.window!)
+            field.window!.contentView!.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: .now + 0.03)   // 嵌在 SwiftUI 里的，深浅要晚一拍才传到
+            let image = Offscreen.image(of: field), text = (field as? NSSearchField)?.searchTextBounds ?? field.bounds   // 不算查找图标
+            let quiet = (look == .aqua ? theme.light : theme.dark).quiet.nsColor
+            let wanted = [quiet.redComponent, quiet.greenComponent, quiet.blueComponent].map { UInt8(($0 * 255).rounded()) }
+            if !TestImage.colors(image, in: text.applying(CGAffineTransform(scaleX: 2, y: 2))).contains(wanted) { faults.append("\(title) \(theme.name)") }
+        } }
+    }
+    return faults
+}
 /// 三套主题各配浅深，做出来的东西有几种。会进文件、剪贴板与别的应用的，应当只有一种（规格 C12）。
 @MainActor public func themeVariants(_ make: () throws -> Data) throws -> Int {
     var made: Set<Data> = []

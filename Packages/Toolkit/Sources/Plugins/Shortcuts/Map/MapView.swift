@@ -203,8 +203,5 @@ extension View {
 private struct FieldHost: NSViewRepresentable {
     let field: NSTextField, placeholder: String
     func makeNSView(context: Context) -> NSTextField { field }
-    func updateNSView(_ view: NSTextField, context: Context) {
-        guard view.placeholderAttributedString?.string != placeholder else { return }
-        view.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: NSFont.systemFont(ofSize: 22), .foregroundColor: NSColor.quiet])   // 系统的占位色不随主题变
-    }
+    func updateNSView(_ view: NSTextField, context: Context) { view.setPlaceholder(placeholder) }
 }

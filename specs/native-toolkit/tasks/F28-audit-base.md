@@ -11,6 +11,8 @@
 - B04、B06：搜旧名「管理插件」找得到入口。能从搜索空手执行而菜单里没有的动作，必须在明列的例外名单里；名单与规格 B06 一致。
 - B15：恢复默认的面板上，按钮文字含数目，能改 0 项时按不动。
 - C04、C11、C12：`FormSheet`、`ChoiceMenu`、`TriggerPicker`、焦点框进「换主题跟得上」的清单；设置窗用正式清单逐页、按全部主题的浅深各画一遍，没有整块纯黑；剪贴板历史的缩略图在每套主题下逐字节相同。
+- 占位字：SwiftUI 输入框的两处（`App/ProviderSettings/ProviderFormSheet.swift`、`Search/Files/Settings/ExcludeEditor.swift`）仍是系统占位色，改成 `quiet`，与 U27 一致；这一条要改产品代码。
+- 测试的 `Composition` 构造里，把插入文字的系统环境也统一换成替身，免得用例忘了换就写进别的应用。
 
 ## 完成标准
 

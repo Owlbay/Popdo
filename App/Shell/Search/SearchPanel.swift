@@ -59,7 +59,7 @@ import SwiftUI
         field.focusRingType = .none   // 输入框是面板里唯一的焦点，光标就是标记
         field.font = .systemFont(ofSize: 22)
         field.cell?.isScrollable = true   // 长词横向滚动，默认会折到看不见的第二行
-        field.placeholderString = model.placeholder
+        field.setPlaceholder(model.placeholder)
         field.setAccessibilityLabel("搜索")
         field.delegate = self
         let content = NSHostingView(rootView: SearchView(model: model, field: field, intake: intake) { [weak self] in self?.execute() } run: { [weak self] in self?.run($0) })
@@ -116,7 +116,7 @@ import SwiftUI
 
     private func follow() {
         if model.query != typed { rewrite(model.query) }
-        if field.placeholderString != model.placeholder { field.placeholderString = model.placeholder }
+        field.setPlaceholder(model.placeholder)
         if let file = model.quickLook, isVisible {
             let shown = quickLook ?? QuickLookPanel { [weak self] in self?.model.togglePreview() }
             quickLook = shown

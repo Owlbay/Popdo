@@ -18,6 +18,10 @@ import ToolkitTestSupport
         }
         await rig.settle()
         #expect(await faults("面板") == [])
+        // 占位字用了系统色时，换过去的与直接建的一样不变，上面查不出来。
+        let field = HistoryPanel.makeField(), shown = Offscreen.host(HistoryPanelView(model: model, field: field), width: HistoryLayout.width)
+        #expect(field.window === shown.window && field.placeholderAttributedString?.string == "搜索")
+        #expect(placeholderFaults(field) == [])
         model.toggleActions()
         #expect(await faults("动作菜单") == [])
         model.toggleActions()

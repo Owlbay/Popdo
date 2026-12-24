@@ -23,4 +23,15 @@ public enum TestImage {
         }
         return out
     }
+    /// 一块地方里出现过的颜色，各是 RGB。以左上角为原点，单位是像素。
+    public static func colors(_ image: CGImage, in area: CGRect) -> Set<[UInt8]> {
+        guard let part = image.cropping(to: area) else { return [] }
+        var bytes = [UInt8](repeating: 0, count: part.width * part.height * 4)
+        bytes.withUnsafeMutableBytes { raw in
+            let c = CGContext(data: raw.baseAddress, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width * 4,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+        }
+        return Set(stride(from: 0, to: bytes.count, by: 4).map { Array(bytes[$0..<$0 + 3]) })
+    }
 }

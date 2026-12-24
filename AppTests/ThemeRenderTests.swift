@@ -23,6 +23,15 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
+/// 带一个搜索来源，关掉它搜索面板的占位字就会变。
+@MainActor private final class Lens: Component, SearchProviding {
+    nonisolated static let manifest = ComponentManifest(id: "theme.lens", title: "文件", enabledByDefault: true, actions: [], sources: [SearchSourceDescriptor(id: "lens", title: "文件", order: 1)])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { nil }
+    func shutdown() async throws(ActionError) {}
+}
+
 /// 每个界面先按默认主题建好、画过，再换到暖色，要与直接按暖色建的逐像素相同（规格 C11）。窗口都不上屏。
 @MainActor @Suite(.serialized) final class 各主题出图 {
     private let folder = temporaryFolder()
@@ -210,6 +219,47 @@ import Testing
         await check("搜索") { panel() }
         await check("搜索-动作") { panel { $0.model.toggleActions() } }
         await check("搜索-没有结果") { panel { $0.model.type("没有这个词", isComposing: false); source.update.last?(.finished([])); broken.update.last?(.finished([])) } }
+    }
+    /// 占位字要是主题的 `quiet`。用了系统的占位色时，换过去的与直接建的一样不变，`check` 查不出来，所以单独取色。
+    private func isQuiet(_ field: NSTextField, _ note: String) throws {
+        let window = try #require(field.window), frame = try #require(window.contentView?.superview)
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            window.appearance = NSAppearance(named: look)
+            for theme in Theme.all {
+                try themed(theme) {
+                    LookState.refresh(window)
+                    let area = field.convert((field as? NSSearchField)?.searchTextBounds ?? field.bounds, to: frame), top = frame.isFlipped ? area.minY : frame.bounds.height - area.maxY   // 不算查找图标
+                    let part = try #require(picture(window).cropping(to: CGRect(x: area.minX * 2, y: top * 2, width: area.width * 2, height: area.height * 2)))
+                    let quiet = (look == .aqua ? theme.light : theme.dark).quiet.nsColor, wanted = [quiet.redComponent, quiet.greenComponent, quiet.blueComponent].map { UInt8(($0 * 255).rounded()) }
+                    let found = (0..<part.height).contains { y in (0..<part.width).contains { Array(pixel(part, $0, y).prefix(3)) == wanted } }
+                    #expect(found, "\(note) \(theme.name) \(look.rawValue)")
+                }
+            }
+        }
+    }
+    @Test func 占位字是主题的次要色() throws {
+        var runtime: StubRuntime?
+        let center = CommandRouter.stub(Lens.self) { runtime = $0 }, host = try #require(runtime)
+        let panel = SearchPanel(center: center, sources: [ManualSource("命令")], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })
+        panel.layoutIfNeeded(); panel.model.open()
+        let changes = center.changes.observe { [weak panel] in panel?.model.refresh() }; defer { _ = changes }
+        // 换了字以后也要是。
+        for (off, text) in [([], "文件、命令"), (["theme.lens"], "命令")] as [(Set<ComponentID>, String)] {
+            host.off = off
+            #expect(panel.field.placeholderAttributedString?.string == text)
+            try isQuiet(panel.field, "搜索-\(text)")
+        }
+
+        let app = try launch()
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        let window = settings(app) { $0.open("hotkeys") }
+        _ = picture(window)
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        for (name, text) in [("查找", "查找"), ("查找快捷键", "动作或按键")] {
+            let field = try #require(window.contentView.map(fields)?.first { $0.accessibilityLabel() == name })
+            #expect(field.placeholderAttributedString?.string == text && field.cell?.accessibilityPlaceholderValue() == text)
+            try isQuiet(field, name)
+        }
     }
     @Test func 普通提示的图标() async {
         await check("提示") { UnseenWindow(StatusStrip(NoticePanels.content(Notice(title: "已在后台继续", detail: "可以接着用别的", stays: true, key: "a"), onButton: {}, onClose: {}), kind: .notice), size: CGSize(width: 380, height: 60)) }

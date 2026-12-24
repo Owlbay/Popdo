@@ -29,7 +29,7 @@ final class HistoryPanel: FloatingPanel, HistoryPanelShowing, NSTextFieldDelegat
         field.focusRingType = .none   // 面板里唯一的焦点，光标就是标记
         field.font = .systemFont(ofSize: 20)
         field.cell?.isScrollable = true
-        field.placeholderString = "搜索"
+        field.setPlaceholder("搜索")
         field.setAccessibilityLabel("搜索剪贴板历史"); field.cell?.setAccessibilityLabel("搜索剪贴板历史")   // 旁白读的是 cell
         return field
     }

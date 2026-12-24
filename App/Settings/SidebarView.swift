@@ -131,7 +131,7 @@ private struct FindField: NSViewRepresentable {
         let field = Field()
         field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.placeholderAttributedString = NSAttributedString(string: "查找", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.quiet])
+        field.setPlaceholder("查找")
         field.setAccessibilityLabel("查找"); field.cell?.setAccessibilityLabel("查找")   // 旁白读的是 cell
         field.setAccessibilitySubrole(.searchField)
         field.cell?.isScrollable = true

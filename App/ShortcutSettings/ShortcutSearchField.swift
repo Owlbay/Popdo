@@ -1,4 +1,5 @@
 import AppKit
+import Look
 import SwiftUI
 
 /// 查找框。用 AppKit 的而不是 SwiftUI 的：要能判断输入法是否正在组词，组词时方向键、回车、Esc 都属于候选框。
@@ -11,8 +12,8 @@ struct ShortcutSearchField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
-        field.placeholderString = "动作或按键"
         field.controlSize = .large
+        field.setPlaceholder("动作或按键")
         field.setAccessibilityLabel("查找快捷键"); field.cell?.setAccessibilityLabel("查找快捷键")   // 旁白读的是 cell
         field.delegate = context.coordinator
         return field
