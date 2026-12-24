@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import ExternalRequests
+import Look
 import SwiftUI
 
 /// 发送前的确认框（画板 LangConfirm、MicSend）。文字全部来自 `RequestSummary`，这里不加一句。
@@ -67,7 +68,7 @@ struct RequestReviewView: View {
         Grid(alignment: .topLeading, horizontalSpacing: isAudio ? 12 : 14, verticalSpacing: isAudio ? 9.5 : 10) {
             ForEach(Array(summary.rows.enumerated()), id: \.offset) { _, row in
                 GridRow {
-                    Text(row.title).foregroundStyle(.secondary).frame(width: isAudio ? 44 : nil, alignment: .leading)
+                    Text(row.title).foregroundStyle(.quiet).frame(width: isAudio ? 44 : nil, alignment: .leading)
                     capped(Self.rowLimit, Text(row.value).frame(maxWidth: .infinity, alignment: .leading))
                 }
                 .accessibilityElement(children: .combine)
@@ -86,7 +87,7 @@ private struct AudioReview: View {
         HStack(spacing: 12) {
             Button { player.toggle(audio.data) } label: {
                 Image(systemName: player.isPlaying ? "stop.fill" : "play.fill").font(.system(size: 13))
-                    .frame(width: 36, height: 36).background(Color(nsColor: .windowBackgroundColor), in: .circle).contentShape(.circle)
+                    .frame(width: 36, height: 36).background(.page, in: .circle).contentShape(.circle)
             }
             .buttonStyle(.plain).accessibilityLabel(player.isPlaying ? "停止" : "试听")
             HStack(spacing: 3) {

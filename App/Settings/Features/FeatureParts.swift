@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Look
 import SwiftUI
 
 /// 组件自己出的毛病：一句红字加一个按钮。
@@ -36,7 +37,7 @@ struct FaultButton: View {
 /// 正在停止：文字加转圈。
 struct StoppingLabel: View {
     var body: some View {
-        Text("正在停止").font(.system(size: 12)).foregroundStyle(.secondary)
+        Text("正在停止").font(.system(size: 12)).foregroundStyle(.quiet)
         ProgressView().controlSize(.small).accessibilityHidden(true)
     }
 }
@@ -79,7 +80,7 @@ struct RowCursor {
 extension View {
     /// 键盘能停的一行：点一下也停在它上面。
     func row(_ id: some Hashable, _ cursor: RowCursor) -> some View {
-        background { if cursor.current == AnyHashable(id) { RoundedRectangle(cornerRadius: 8).fill(.tint.opacity(0.16)).padding(2) } }
+        background { if cursor.current == AnyHashable(id) { SelectedRowFill(isFocused: true).padding(2) } }
             .contentShape(.rect)
             .onTapGesture { cursor.choose(AnyHashable(id)) }
     }

@@ -49,7 +49,7 @@ struct SearchView: View {
         VStack(spacing: 0) {
             // 输入框始终在这一处：移出再放回会丢焦点，也会丢输入法正在组的词。
             HStack(spacing: 13) {
-                Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
                 ForEach(model.tokens, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) } }
                 FieldHost(field: field).frame(minWidth: 160).frame(height: 28)   // 标签再多也留得下打字的地方，挤的是标签
                 if model.isLoading { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel("正在查找") }
@@ -57,7 +57,7 @@ struct SearchView: View {
                 if let app = model.targetApp {
                     HStack(spacing: 13) {
                         if let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
-                        Text(app.name).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(app.name).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1)
                     }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel("作用于\(app.name)")
                 }
             }
@@ -67,14 +67,13 @@ struct SearchView: View {
                 PanelFooter(status: model.status, hints: model.hasMoreActions ? [KeyHint("⌘K", "更多动作")] : [])
             }
         }
-        .background(PanelBackground())
         .ignoresSafeArea()
     }
 
     @ViewBuilder private var content: some View {
         if model.isEmptyResult {
             VStack(spacing: 16) {
-                Text("没有结果").font(.system(size: 15)).foregroundStyle(.secondary)
+                Text("没有结果").font(.system(size: 15)).foregroundStyle(.quiet)
                 HStack(spacing: 8) {
                     if model.emptyActions.isEmpty { Button("清除输入") { model.clear() }.buttonStyle(.borderedProminent) }
                     ForEach(Array(model.emptyActions.enumerated()), id: \.element.id) { offset, action in
@@ -153,7 +152,7 @@ struct SearchView: View {
         .padding(SearchLayout.actionsPadding).frame(width: SearchLayout.actionsWidth)
         .background {
             // 底板略微透明，底下正好压着列表里的字，先垫一层实色。
-            RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor))
+            RoundedRectangle(cornerRadius: 12).fill(.page)
             Plate()
             RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
         }
@@ -260,13 +259,4 @@ private struct FieldHost: NSViewRepresentable {
 private struct Plate: NSViewRepresentable {
     func makeNSView(context: Context) -> FloatingPlate { FloatingPlate() }
     func updateNSView(_ view: FloatingPlate, context: Context) {}
-}
-private struct PanelBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .menu
-        view.state = .active
-        return view
-    }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }

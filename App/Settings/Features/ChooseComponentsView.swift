@@ -1,4 +1,5 @@
 import Contracts
+import Look
 import SwiftUI
 
 /// 第一次开启、默认又都关着的功能，由用户决定开哪几个（PLG-06）。
@@ -19,7 +20,7 @@ struct ChooseComponentsView: View {
                     if !row.summary.isEmpty { Text(row.summary) }
                 }.padding(.vertical, 3)
             }
-            .listStyle(.bordered).frame(minHeight: 120)
+            .listStyle(.bordered).scrollContentBackground(.hidden).frame(minHeight: 120)
             .focused($isListFocused)
             .accessibilityLabel("可选功能")
             .onKeyPress(.space) { selection.map(toggle); return selection == nil ? .ignored : .handled }
@@ -29,7 +30,7 @@ struct ChooseComponentsView: View {
                 Button("打开") { open(chosen); dismiss() }.keyboardShortcut(.defaultAction).disabled(chosen.isEmpty)
             }
         }
-        .padding(20).frame(width: 420)
+        .padding(20).frame(width: 420).background(.page)
         .onAppear { selection = plugin.components.first?.id; isListFocused = true }
     }
     private func toggle(_ id: ComponentID) { if chosen.remove(id) == nil { chosen.insert(id) } }

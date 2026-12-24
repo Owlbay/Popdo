@@ -14,7 +14,7 @@ struct RunningPage: View {
         VStack(spacing: 0) {
             PageHeader("正在运行")
             if model.rows.isEmpty {
-                Text("没有任务").font(.system(size: 14)).foregroundStyle(.secondary)
+                Text("没有任务").font(.system(size: 14)).foregroundStyle(.quiet)
                     .frame(maxWidth: .infinity, maxHeight: 380).padding(.top, 4)
             } else {
                 ScrollView {

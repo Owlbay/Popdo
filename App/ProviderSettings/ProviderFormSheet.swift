@@ -50,7 +50,7 @@ struct ProviderFormSheet: View {
                 HStack(spacing: 10) {
                     Picker(field.title, selection: value) { ForEach(field.options, id: \.value) { Text($0.title).tag($0.value) } }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    Text((try? ServiceEndpoint(value.wrappedValue).host) ?? "").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text((try? ServiceEndpoint(value.wrappedValue).host) ?? "").font(.system(size: 12)).foregroundStyle(.quiet)
                 }
             }
         }

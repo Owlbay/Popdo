@@ -35,7 +35,7 @@ struct FirstRunView: View {
             Image(systemName: "magnifyingglass").font(.system(size: 12))
             Text("9:41").font(.system(size: 12))
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quiet)
         .padding(.horizontal, 12)
         .frame(width: 190, height: 30)
         .background(.quaternary, in: .rect(cornerRadius: 8))

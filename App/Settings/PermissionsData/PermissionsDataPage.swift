@@ -43,7 +43,7 @@ struct PermissionsDataPage: View {
             case .denied:
                 Button("去允许") { model.openSettings(row.id) }.controlSize(.large).accessibilityLabel("去允许「\(row.title)」")
             case .whenUsed:
-                Text("用到时询问").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("用到时询问").font(.system(size: 12)).foregroundStyle(.quiet)
             }
         } detail: { Text(row.users) }
         .help(row.purpose)

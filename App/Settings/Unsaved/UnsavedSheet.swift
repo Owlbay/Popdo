@@ -41,6 +41,7 @@ import SwiftUI
         let window = NSWindow(contentViewController: content)
         window.styleMask = .titled   // 没有关闭钮，⌘W 也关不掉：保存进行中不能关窗
         window.title = model.title
+        window.backgroundColor = .page
         window.setContentSize(window.contentView!.fittingSize)   // 否则要到显示时才量出大小
         window.isReleasedWhenClosed = false
         return window
@@ -105,9 +106,9 @@ struct UnsavedView: View {
         return HStack(spacing: 10) {
             thumbnail(row).opacity(isDimmed ? 0.45 : 1).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.item.title).font(.system(size: 13)).foregroundStyle(isDimmed ? .secondary : .primary)
+                Text(row.item.title).font(.system(size: 13)).foregroundStyle(isDimmed ? .quiet : .primary)
                 if let detail = row.detail {
-                    Text(detail).font(.system(size: 12, weight: isFailure ? .medium : .regular)).foregroundStyle(isFailure ? AnyShapeStyle(.failure) : AnyShapeStyle(.secondary))
+                    Text(detail).font(.system(size: 12, weight: isFailure ? .medium : .regular)).foregroundStyle(isFailure ? AnyShapeStyle(.failure) : AnyShapeStyle(.quiet))
                         .lineLimit(isFailure ? 2 : 1).help(detail)   // 失败的后半句常是该怎么办，不能截掉
                 }
             }

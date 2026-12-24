@@ -6,7 +6,9 @@ import SwiftUI
 /// 挂在设置窗上的那张：先选类型，再填。
 struct ProviderSheet: View {
     let model: ProviderSettingsModel, sheet: ProviderSettingsModel.Sheet
-    var body: some View { if let form = sheet.form { ProviderFormSheet(form: form) } else { KindPickerSheet(model: model, sheet: sheet) } }
+    var body: some View {
+        Group { if let form = sheet.form { ProviderFormSheet(form: form) } else { KindPickerSheet(model: model, sheet: sheet) } }.background(.page)
+    }
 }
 
 /// 「添加服务」：选一种类型（画板 LangAddForms「选择类型」）。
@@ -36,7 +38,7 @@ struct KindPickerSheet: View {
             Text(kind.title).font(.system(size: 13, weight: .medium))
             Spacer(minLength: 0)
             HStack(spacing: 7) { ForEach(kind.uses, id: \.self) { Image(systemName: $0.symbol).font(.system(size: 12)).frame(width: 15) } }
-                .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary))
+                .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.quiet))
         }
         .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
         .padding(.horizontal, 12).frame(height: 40)

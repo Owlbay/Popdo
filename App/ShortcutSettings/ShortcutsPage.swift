@@ -31,7 +31,7 @@ struct ShortcutsPage: View {
             VStack(spacing: 0) {
                 header
                 if model.visibleGroups.isEmpty && model.visibleFixed.isEmpty {
-                    Text("没有结果").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("没有结果").foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView { list.padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24)).id(Self.top) }
                 }
@@ -118,14 +118,14 @@ private struct ShortcutRowView: View {
     var body: some View {
         SettingsRow(.shortcut, row.title, symbol: row.symbol) {
             if case .paused(let reason?, let component) = row.status, model.recording != row.id {
-                Text(reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                Text(reason).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1)
                 if let component { Button { model.openFeature(component) } label: { Text("去开启").font(.system(size: 12)) }.accessibilityLabel("\(reason)，去开启") }
             }
             ShortcutKeyField(model: model, row: row)
         }
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 8).fill(isListFocused.wrappedValue ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.quaternary.opacity(0.6))).padding(2)
+                SelectedRowFill(isFocused: isListFocused.wrappedValue).padding(2)
             }
         }
         .contentShape(.rect)
@@ -223,14 +223,14 @@ struct ShortcutBatchView: View {
                 }
             }.controlSize(.large)
         }
-        .padding(20).frame(width: 500)
+        .padding(20).frame(width: 500).background(.page)
     }
     private func row(_ item: ShortcutBatch.Item) -> some View {
         HStack(spacing: 10) {
             Text(item.title).font(.system(size: 13)).lineLimit(1).frame(minWidth: 96, alignment: .leading)
-            Group { if let old = item.old { KeyCap(old.displayText) } else { Text("未设置").foregroundStyle(.secondary) } }.frame(minWidth: 72, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).frame(width: 14)
-            if let new = item.new { KeyCap(new.displayText) } else { Text("清除").foregroundStyle(.secondary) }
+            Group { if let old = item.old { KeyCap(old.displayText) } else { Text("未设置").foregroundStyle(.quiet) } }.frame(minWidth: 72, alignment: .leading)
+            Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(.quiet).frame(width: 14)
+            if let new = item.new { KeyCap(new.displayText) } else { Text("清除").foregroundStyle(.quiet) }
             Spacer(minLength: 0)
             if let failure = item.failure { KeyMessage(item.old == nil ? "被占用" : "被占用，保留原键").help(failure) }
         }
@@ -271,27 +271,27 @@ struct ShortcutPresetView: View {
                 }
             }.controlSize(.large)
         }
-        .padding(22).frame(width: 600)
+        .padding(22).frame(width: 600).background(.page)
     }
     private func section(_ symbol: String, _ color: Color, _ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(color).frame(width: 16).accessibilityHidden(true)
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).accessibilityAddTraits(.isHeader)
             }.frame(height: 17).padding(.horizontal, 2)
             content()
         }
     }
     private func row(_ item: ShortcutBatch.Item) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: item.symbol).font(.system(size: 15)).foregroundStyle(.secondary).frame(width: 30)
+            Image(systemName: item.symbol).font(.system(size: 15)).foregroundStyle(.quiet).frame(width: 30)
             Text(item.title).font(.system(size: 13)).lineLimit(1)
             if let new = item.new { KeyCap(new.displayText) }
             Text(item.failure ?? "").font(.system(size: 12, weight: .medium)).foregroundStyle(.warning).lineLimit(1)
             Spacer(minLength: 0)
             if let old = item.old {
-                HStack(spacing: 6) { Text("保持").font(.system(size: 12)).foregroundStyle(.secondary); KeyCap(old.displayText) }.fixedSize()
-            } else { Text("留空").font(.system(size: 12)).foregroundStyle(.secondary) }
+                HStack(spacing: 6) { Text("保持").font(.system(size: 12)).foregroundStyle(.quiet); KeyCap(old.displayText) }.fixedSize()
+            } else { Text("留空").font(.system(size: 12)).foregroundStyle(.quiet) }
         }
         .padding(.horizontal, 14).frame(minHeight: 40)
         .accessibilityElement(children: .ignore)
@@ -300,10 +300,10 @@ struct ShortcutPresetView: View {
     private func cell(_ item: ShortcutBatch.Item) -> some View {
         let replaced = item.old == item.new ? nil : item.old
         return HStack(spacing: 8) {
-            Image(systemName: item.symbol).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 24)
+            Image(systemName: item.symbol).font(.system(size: 12)).foregroundStyle(.quiet).frame(width: 24)
             Text(item.title).lineLimit(1)
             Spacer(minLength: 0)
-            Text(item.new?.displayText ?? "").tracking(1).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            Text(item.new?.displayText ?? "").tracking(1).foregroundStyle(.quiet).lineLimit(1).fixedSize()
         }
         .font(.system(size: 12)).frame(height: 28).contentShape(.rect)
         .help(replaced.map { "替换现在的 \($0.displayText)" } ?? "")

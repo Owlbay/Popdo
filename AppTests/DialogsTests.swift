@@ -137,8 +137,8 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
             return abs(a.redComponent - b.redComponent) < 0.02 && abs(a.greenComponent - b.greenComponent) < 0.02 && abs(a.blueComponent - b.blueComponent) < 0.02
         }
         #expect(try icon(nil) === NSApp.applicationIconImage && icon(.init("没有这个符号")) === NSApp.applicationIconImage)
-        for (tone, expected) in [(Question.Icon.Tone.secondary, NSColor.quiet), (.warning, .warning), (.failure, .failure)] {
-            let image = try icon(.init(tone == .secondary ? "display" : "exclamationmark.triangle", tone: tone))
+        for (tone, expected) in [(Question.Icon.Tone.plain, NSColor.quiet), (.warning, .warning), (.failure, .failure)] {
+            let image = try icon(.init(tone == .plain ? "display" : "exclamationmark.triangle", tone: tone))
             #expect(image.size.width > 36 && image.size.width < 60, "\(image.size)")
             #expect(try same(image, expected), "\(tone)")
         }
@@ -273,7 +273,7 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
     @Test func 新加的样子传到状态条_没给时照旧() {
         func content(_ notice: Notice) -> StatusStrip.Content { NoticePanels.content(notice, onButton: {}, onClose: {}) }
         let plain = content(Notice(title: "没有文字", detail: "a"))
-        #expect(plain.lead == .symbol("info.circle", .secondaryLabelColor) && plain.spoken == nil && !plain.isDetailCode)
+        #expect(plain.lead == .symbol("info.circle", .quiet) && plain.spoken == nil && !plain.isDetailCode)
         #expect(content(Notice(title: "没有文字", showsIcon: false)).lead == .blank)
         // 完成与警告的图标就是意思本身，去不掉。
         #expect(content(Notice(title: "已复制", tone: .done, showsIcon: false)).lead == .done && content(Notice(title: "没有还原", tone: .warning, showsIcon: false)).lead == .warning)

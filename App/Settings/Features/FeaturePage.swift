@@ -209,7 +209,7 @@ struct FeaturePage: View {
         }
         ForEach(optionalPartners(of: row.id), id: \.title) { partner in
             // 恢复模式下全都用不了，不等于用户关掉了它。
-            Text("可搭配「\(partner.title)」\(partner.isOn || model.isRecovering ? "" : "，未开启")").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("可搭配「\(partner.title)」\(partner.isOn || model.isRecovering ? "" : "，未开启")").font(.system(size: 12)).foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).padding(EdgeInsets(top: 0, leading: 41, bottom: 0, trailing: 14))
         }
     }
@@ -231,7 +231,7 @@ struct FeaturePage: View {
         SettingsRow(kind, action.title, minHeight: kind == .item ? 38 : nil) {
             // 组件自己关着时开关就在上面，不再说一遍；这里只说缺了别的功能。
             if case .paused(let reason?, let provider) = action.status, provider != row.id {
-                Text(reason).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                Text(reason).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1)
                 if let provider {
                     Button { Task { await model.setComponent(provider, on: true) } } label: { Text("去开启").font(.system(size: 12)) }.accessibilityLabel("\(reason)，去开启")
                 }

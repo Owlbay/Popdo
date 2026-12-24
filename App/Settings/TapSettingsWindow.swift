@@ -1,4 +1,5 @@
 import AppKit
+import Look
 import SwiftUI
 
 /// 设置窗口：左侧栏加一页内容。首次打开时才创建内容，关闭后交还焦点。
@@ -71,7 +72,7 @@ struct TapSettingsView: View {
                 .task(id: model.mark) { if let mark = model.mark { scroll.scrollTo(mark) } }   // 换页时等新页摆好再滚
             }
             .environment(\.searchMark, model.mark)
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(.page)
         }
         .frame(minWidth: 640, minHeight: 420)   // 窗口自己的最小尺寸会被 SwiftUI 按内容改掉，只能写在这里
         .onChange(of: model.current?.title) { if let title = model.current?.title { setTitle(title) } }

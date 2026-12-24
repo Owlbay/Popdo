@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import ExternalRequests
+import Look
 import SwiftUI
 
 /// 把确认框贴在发起的窗口上，没有就单独居中。Task 取消即收起，按「取消」返回。
@@ -40,6 +41,7 @@ import SwiftUI
         let window = NSWindow(contentViewController: NSHostingController(rootView: RequestReviewView(summary: summary, answer: answer)))
         window.styleMask = .titled
         window.title = summary.title
+        window.backgroundColor = .page
         window.setContentSize(window.contentView!.fittingSize)   // 否则要到显示时才量出大小
         window.isReleasedWhenClosed = false
         return window

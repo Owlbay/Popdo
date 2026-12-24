@@ -55,7 +55,7 @@ import SwiftUI
     }
     /// 与出错说明窗（`PluginCenterDialogs.warning`）的图标同样大小。
     private static func image(_ icon: Question.Icon) -> NSImage? {
-        let (color, name): (NSColor, String?) = switch icon.tone { case .secondary: (.quiet, nil); case .warning: (.warning, "注意"); case .failure: (.failure, "出错") }
+        let (color, name): (NSColor, String?) = switch icon.tone { case .plain: (.quiet, nil); case .warning: (.warning, "注意"); case .failure: (.failure, "出错") }
         guard let shape = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 40, weight: .regular).applying(.preferringMonochrome())) else { return nil }
         // 自己上色：用符号的调色，分层的（显示器、键盘）会连里面也填满，画板是线条。
         let image = NSImage(size: shape.size, flipped: false) { shape.draw(in: $0); color.set(); $0.fill(using: .sourceAtop); return true }

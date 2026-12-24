@@ -25,10 +25,10 @@ public struct Question: Sendable {
     /// 换掉左上角的应用图标，说明要用什么、出了什么事。
     public struct Icon: Sendable {
         /// `warning` 是要当心，`failure` 是已经出错。
-        public enum Tone: Sendable { case secondary, warning, failure }
+        public enum Tone: Sendable { case plain, warning, failure }
         /// SF Symbols 的名字，如「display」「mic」「exclamationmark.triangle」。
         public var symbol: String, tone: Tone
-        public init(_ symbol: String, tone: Tone = .secondary) { self.symbol = symbol; self.tone = tone }
+        public init(_ symbol: String, tone: Tone = .plain) { self.symbol = symbol; self.tone = tone }
     }
     public var title: String, detail: String?
     /// 说明式的确认（「从现在起记录复制的内容？」）用得到这两项。

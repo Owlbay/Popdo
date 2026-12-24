@@ -94,7 +94,7 @@ private final class NoticeWork: Sendable {
     static func content(_ notice: Notice, onButton: @escaping @MainActor () -> Void, onClose: @escaping @MainActor () -> Void) -> StatusStrip.Content {
         let lead: StatusStrip.Lead = switch notice.tone {
         case .done: .done
-        case .plain: notice.showsIcon ? .symbol("info.circle", .secondaryLabelColor) : .blank
+        case .plain: notice.showsIcon ? .symbol("info.circle", .quiet) : .blank
         case .warning: .warning
         }
         var buttons = notice.button.map { [StatusStrip.Button($0, isPrimary: false, run: onButton)] } ?? []

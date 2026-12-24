@@ -120,7 +120,7 @@ struct KeyField: View {
                 KeyFrame(.tint) {
                     if let pending = recorder.pending { Text(pending.displayText).tracking(1) } else {
                         Text("按下组合键")
-                        Text("Esc 取消").foregroundStyle(.secondary)
+                        Text("Esc 取消").foregroundStyle(.quiet)
                     }
                 }
             }
@@ -129,7 +129,7 @@ struct KeyField: View {
             .buttonStyle(.plain)
         } else if let binding {
             if recorder.reminded == id, let use = binding.combo.commonUse {
-                Text("\(binding.combo.displayText) 常用来\(use)").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                Text("\(binding.combo.displayText) 常用来\(use)").font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1).fixedSize()
                     .help("设成「\(title)」后，其他应用收不到它。")
             }
             KeyMenu(text: binding.hold ? "按住 \(binding.combo.displayText)" : binding.combo.displayText, menu: menu)

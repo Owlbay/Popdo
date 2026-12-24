@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Look
 import os
 import StillCapture
 import SwiftUI
@@ -32,6 +33,8 @@ import SwiftUI
         titlebarAppearsTransparent = true
         // 可关闭才能响应主菜单的 ⌘W；按钮本身不显示。
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(button)?.isHidden = true }
+        // 底色由窗口自己画：圆角、阴影与边缘仍是系统的。
+        isOpaque = false; backgroundColor = .plate
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
         hidesOnDeactivate = false

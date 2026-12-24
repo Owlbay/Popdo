@@ -18,7 +18,7 @@ struct SidebarView: View {
         }
         .frame(width: 184)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .sidebar))
+        .background(.sidebar)
         .overlay(alignment: .trailing) { Divider() }
         .onExitCommand { _ = model.clearStep() }
         .onChange(of: model.listRequests) { isListFocused = true }
@@ -26,13 +26,13 @@ struct SidebarView: View {
 
     private var findBox: some View {
         HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12)).frame(width: 14).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).frame(width: 14).foregroundStyle(.quiet).accessibilityHidden(true)
             FindField(model: model, isEditing: $isFinding) { enterList() }
             FilterButton(model: model).frame(width: 20, height: 20)
         }
         .padding(EdgeInsets(top: 0, leading: 9, bottom: 0, trailing: 6))
         .frame(height: 28)
-        .background(Color(nsColor: .findBox), in: .rect(cornerRadius: 7))
+        .background(.control, in: .rect(cornerRadius: 7))
         .overlay { if isFinding { RoundedRectangle(cornerRadius: 9).stroke(.tint, lineWidth: 2).padding(-1) } }
     }
     private var filterTag: some View {
@@ -43,14 +43,14 @@ struct SidebarView: View {
                 Image(systemName: "xmark").font(.system(size: 10)).frame(width: 20, height: 20)
             }
             .padding(EdgeInsets(top: 14, leading: 10, bottom: 0, trailing: 4)).frame(height: 26)   // 列表自己在顶上还留了 10
-            .foregroundStyle(.secondary).contentShape(.rect)
+            .foregroundStyle(.quiet).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("取消筛选：\(model.filter.rawValue)")
     }
     private var empty: some View {
         VStack(spacing: 10) {
-            Text("没有结果").font(.system(size: 13)).foregroundStyle(.secondary)
+            Text("没有结果").font(.system(size: 13)).foregroundStyle(.quiet)
             Button("清除") { model.clear(); model.focusList() }
         }.frame(maxWidth: .infinity).padding(.top, 24)
     }
@@ -105,12 +105,12 @@ private struct SidebarRowView: View {
     }
     private var titleColor: Color {
         if isSelected { return isActive ? Color(nsColor: .alternateSelectedControlTextColor) : .primary }
-        return row.entry.isDimmed ? .secondary : .primary
+        return row.entry.isDimmed ? .quiet : .primary
     }
     /// 盖住系统画的选中底：列表没有焦点时它换成半透明材质，透出窗口后面的桌面。正在查找时也要看得出停在哪一页（画板 BaseFilterFind）。
     private var highlight: some View {
         RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: isActive ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
-            .padding(EdgeInsets(top: 1, leading: 12, bottom: 1, trailing: 13)).background(Color(nsColor: .sidebar))
+            .padding(EdgeInsets(top: 1, leading: 12, bottom: 1, trailing: 13)).background(.sidebar)
     }
     private var isPage: Bool { if case .page = row.id { true } else { false } }
     private var spoken: String {
@@ -130,7 +130,7 @@ private struct FindField: NSViewRepresentable {
         let field = Field()
         field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.placeholderAttributedString = NSAttributedString(string: "查找", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor])
+        field.placeholderAttributedString = NSAttributedString(string: "查找", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.quiet])
         field.setAccessibilityLabel("查找"); field.cell?.setAccessibilityLabel("查找")   // 旁白读的是 cell
         field.setAccessibilitySubrole(.searchField)
         field.cell?.isScrollable = true
@@ -201,7 +201,7 @@ private struct FilterButton: NSViewRepresentable {
 
         func show(_ filter: SidebarModel.Filter) {
             let isOn = filter != .all
-            contentTintColor = isOn ? .alternateSelectedControlTextColor : .secondaryLabelColor
+            contentTintColor = isOn ? .alternateSelectedControlTextColor : .quiet
             isFiltering = isOn
             toolTip = "筛选"
             let name = isOn ? "筛选：\(filter.rawValue)" : "筛选"
@@ -237,16 +237,4 @@ extension SidebarModel {
 @MainActor private final class FilterItem: NSMenuItem {
     var run: () -> Void = {}
     @objc func choose() { run() }
-}
-
-extension NSColor {
-    /// 数值取自画板；不用系统的侧栏材质，它会透出桌面颜色。
-    fileprivate static let sidebar = pair(light: (0xF2, 0xF2, 0xF0), dark: (0x29, 0x29, 0x2B))
-    fileprivate static let findBox = pair(light: (0xEC, 0xEC, 0xEA), dark: (0x39, 0x39, 0x3C))
-    private static func pair(light: (Int, Int, Int), dark: (Int, Int, Int)) -> NSColor {
-        NSColor(name: nil) {
-            let (red, green, blue) = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
-        }
-    }
 }

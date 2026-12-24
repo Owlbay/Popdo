@@ -73,13 +73,13 @@ struct ServicesPage: View {
     private func entry(_ entry: ProviderEntry, _ cursor: RowCursor) -> some View {
         Button { model.edit(entry.id) } label: {
             SettingsRow(.component, entry.service.name, symbol: entry.symbol) {
-                Image(systemName: entry.service.purpose.symbol).font(.system(size: 12)).foregroundStyle(.secondary)
+                Image(systemName: entry.service.purpose.symbol).font(.system(size: 12)).foregroundStyle(.quiet)
                     .frame(width: 58, alignment: .leading).accessibilityLabel("用于\(entry.service.purpose.title)")
                 ProviderStatus(connection: entry.connection, capability: entry.capability).frame(width: 76, alignment: .leading)
-                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 14, alignment: .trailing).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.quiet).frame(width: 14, alignment: .trailing).accessibilityHidden(true)
             } detail: { Text(entry.service.endpoint.host) }
                 .lineLimit(1).contentShape(.rect)
-                .background { if cursor.current == AnyHashable(entry.id) { RoundedRectangle(cornerRadius: 8).fill(.tint.opacity(0.16)).padding(2) } }
+                .background { if cursor.current == AnyHashable(entry.id) { SelectedRowFill(isFocused: true).padding(2) } }
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -104,7 +104,7 @@ struct ProviderStatus: View {
         case (_, .untested): plain("未测试")
         }
     }
-    private func plain(_ text: String) -> some View { Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).help(text) }
+    private func plain(_ text: String) -> some View { Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).lineLimit(1).help(text) }
 }
 struct VerifiedMark: View {
     var body: some View {

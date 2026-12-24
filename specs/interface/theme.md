@@ -210,7 +210,7 @@ Theme(id: "warm", name: "暖色",
 
 - 用数值造颜色：`NSColor`、`Color`、`CGColor` 的红绿蓝、灰度、色相写法，以及自造的动态色（`NSColor(name:`、`bestMatch(from:`）。
 - 系统的底色和具名颜色：`windowBackgroundColor`、`textBackgroundColor`、`controlBackgroundColor`、`systemRed` 一类、`Color.red` 一类。
-- 系统次要色：`.secondary`、`secondaryLabelColor`。`.secondary` 不分位置一律拦：只查 `foregroundStyle(` 一类位置会漏掉经自写方法传进去的颜色，F11 写的搜索面板里就有八处。与颜色无关的同名枚举值只有两处，改名为 `.plain`：`Look` 的 `FloatingBarButton.Kind`、听写的 `PanelButtonView`。
+- 系统次要色：`.secondary`、`secondaryLabelColor`。`.secondary` 不分位置一律拦：只查 `foregroundStyle(` 一类位置会漏掉经自写方法传进去的颜色，F11 写的搜索面板里就有八处。与颜色无关的同名枚举值只有三处，改名为 `.plain`：`Look` 的 `FloatingBarButton.Kind`、听写的 `PanelButtonView`、询问窗图标的 `Question.Icon.Tone`。
 - 插件、服务、核心里的 `_spi(Appearance)`。
 - 黑与白，投影那一行除外。
 

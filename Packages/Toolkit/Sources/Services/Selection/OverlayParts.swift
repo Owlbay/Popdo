@@ -15,8 +15,8 @@ final class Canvas: NSView {
         wantsLayer = true
         image.contentsGravity = .resize
         image.magnificationFilter = .nearest
-        dim.fillColor = CGColor(srgbRed: 12 / 255, green: 14 / 255, blue: 18 / 255, alpha: 0.5)
-        ink.fillColor = NSColor.outline.cgColor
+        dim.fillColor = NSColor.captureDim.cgColor
+        ink.fillColor = NSColor.brandOutline.cgColor
         for part in [gold, corners] { part.fillColor = NSColor.brandYellow.cgColor }
         for part in [image, dim, ink, gold, corners] { root.addSublayer(part) }
         setAccessibilityElement(false)
@@ -95,10 +95,6 @@ final class Canvas: NSView {
         CATransaction.commit()
     }
 }
-extension NSColor {
-    /// 衬在品牌黄外面的一圈，浅色画面上也看得清。
-    fileprivate static var outline: NSColor { .brandInk.withAlphaComponent(0.55) }
-}
 
 /// 小牌子上的字：主文，后面跟次要色的次文。
 struct Words: Equatable {
@@ -115,7 +111,7 @@ class Badge: FloatingPlate {
     init(height: CGFloat = 30, font: NSFont = .monospacedDigitSystemFont(ofSize: 13, weight: .regular), inset: CGFloat = 10, limit: CGFloat = .infinity) {
         self.height = height; self.inset = inset; self.limit = limit
         super.init(radius: 7, elevation: .label)
-        detail.textColor = .secondaryLabelColor
+        detail.textColor = .quiet
         main.lineBreakMode = .byTruncatingMiddle
         for field in [main, detail] { field.font = font; addSubview(field) }
     }
@@ -189,7 +185,7 @@ final class Loupe: FloatingPlate {
         for y in 1..<rows { CGRect(x: 0, y: CGFloat(y) * cell - 0.5, width: grid.width, height: 1).fill(using: .sourceOver) }
 
         let middle = CGRect(x: CGFloat(columns / 2) * cell, y: CGFloat(rows / 2) * cell, width: cell, height: cell)
-        for (color, width, out) in [(NSColor.outline, 1, 2.5), (.brandYellow, 2, 1)] as [(NSColor, CGFloat, CGFloat)] {
+        for (color, width, out) in [(NSColor.brandOutline, 1, 2.5), (.brandYellow, 2, 1)] as [(NSColor, CGFloat, CGFloat)] {
             let frame = NSBezierPath(rect: middle.insetBy(dx: -out, dy: -out))
             frame.lineWidth = width
             color.setStroke(); frame.stroke()

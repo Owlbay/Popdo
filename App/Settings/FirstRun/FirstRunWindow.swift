@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Hotkeys
+import Look
 import SwiftUI
 
 /// 首次打开窗口的两种结果。「已欢迎」与绑定都由调用方拿到结果后处理。
@@ -40,7 +41,7 @@ enum FirstRunOutcome: Equatable {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.title = "首次设置"   // 不显示，给旁白和窗口菜单用
-        window.backgroundColor = .textBackgroundColor
+        window.backgroundColor = .page
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
         window.isReleasedWhenClosed = false

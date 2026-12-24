@@ -110,7 +110,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
             context.setStrokeColor(color.cgColor)
             context.stroke(outer.insetBy(dx: width * point / 2, dy: width * point / 2), width: width * point)
         }
-        context.setFillColor(CGColor(srgbRed: 12 / 255, green: 14 / 255, blue: 18 / 255, alpha: 0.5))
+        context.setFillColor(NSColor.captureDim.cgColor)
         context.addRect(bounds); context.addRect(rect)
         context.fillPath(using: .evenOdd)
         context.setFillColor(CGColor(srgbRed: 110 / 255, green: 114 / 255, blue: 120 / 255, alpha: 0.5))
@@ -118,7 +118,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
             context.fill(CGRect(x: rect.minX + rect.width * part / 3, y: rect.minY, width: point, height: rect.height))
             context.fill(CGRect(x: rect.minX, y: rect.minY + rect.height * part / 3, width: rect.width, height: point))
         }
-        ring(around(2.5), 1, .brandInk.withAlphaComponent(0.55))
+        ring(around(2.5), 1, .brandOutline)
         ring(around(1.5), 1.5, .brandYellow)
         // 描边居中，路径比外缘缩进半个线宽；范围很小时两臂各让一半。
         let outer = around(4), arm = min(26 * point, outer.width / 2, outer.height / 2), middle = outer.insetBy(dx: 2 * point, dy: 2 * point)

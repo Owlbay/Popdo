@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Look
 
 /// 一张贴图的浮窗。显示时不抢键盘；用户点它、或用「用键盘操作贴图」后才接收按键，原应用始终是前台。
 package final class PinPanel: NSPanel {
@@ -241,21 +242,7 @@ final class PinMenuItem: NSMenuItem {
     func show(_ text: String, over place: CGRect, in area: CGRect, on pin: NSPanel? = nil, isError: Bool) {
         dismiss()
         self.text = text
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: 12); label.isSelectable = false
-        label.preferredMaxLayoutWidth = 260
-        let icon = NSImageView(image: NSImage(systemSymbolName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill", accessibilityDescription: isError ? "失败" : "完成") ?? NSImage())
-        icon.contentTintColor = isError ? .systemOrange : .systemGreen
-        let row = NSStackView(views: [icon, label])
-        row.spacing = 6; row.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
-        let back = NSVisualEffectView()
-        back.material = .popover; back.state = .active
-        back.wantsLayer = true; back.layer?.cornerRadius = 8; back.layer?.masksToBounds = true
-        row.translatesAutoresizingMaskIntoConstraints = false
-        back.addSubview(row)
-        NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: back.leadingAnchor), row.trailingAnchor.constraint(equalTo: back.trailingAnchor),
-                                     row.topAnchor.constraint(equalTo: back.topAnchor), row.bottomAnchor.constraint(equalTo: back.bottomAnchor)])
-        let size = back.fittingSize
+        let back = Self.plate(text, isError: isError), size = back.fittingSize
         let frame = PinLayout.clamp(CGRect(x: place.midX - size.width / 2, y: place.minY + 8, width: size.width, height: size.height), in: area)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false; panel.canHide = false
@@ -275,5 +262,25 @@ final class PinMenuItem: NSMenuItem {
         timer?.cancel(); timer = nil; text = nil
         if let panel { panel.parent?.removeChildWindow(panel); panel.close() }
         panel = nil
+    }
+    /// 不放上屏幕也能画，测试用它。
+    static func plate(_ text: String, isError: Bool) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 12); label.isSelectable = false
+        label.preferredMaxLayoutWidth = 260
+        let icon = NSImageView(image: NSImage(systemSymbolName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill", accessibilityDescription: isError ? "失败" : "完成") ?? NSImage())
+        icon.contentTintColor = isError ? .failure : .success
+        let row = NSStackView(views: [icon, label])
+        row.spacing = 6; row.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        let back = Plate(radius: 8)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        back.addSubview(row)
+        NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: back.leadingAnchor), row.trailingAnchor.constraint(equalTo: back.trailingAnchor),
+                                     row.topAnchor.constraint(equalTo: back.topAnchor), row.bottomAnchor.constraint(equalTo: back.bottomAnchor)])
+        return back
+    }
+    /// 窗口与底板一样大，阴影交给系统，理由同贴图控制条的底板。
+    private final class Plate: FloatingPlate {
+        override func updateLayer() { super.updateLayer(); layer?.shadowOpacity = 0 }
     }
 }

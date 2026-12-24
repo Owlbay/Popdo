@@ -1,10 +1,11 @@
 import AppKit
 import Contracts
 import ExternalRequests
+@_spi(Appearance) import Look
 @testable import RequestReview
 import SwiftUI
 import Testing
-import ToolkitTestSupport
+@_spi(Appearance) import ToolkitTestSupport
 
 /// 只回一句话的适配器，草稿由测试给。
 private struct Fixed: ExternalAdapter {
@@ -89,6 +90,24 @@ private let words = "Login failed: incorrect password\nPermission denied (public
     @Test func 窗口按内容定大小() async throws {
         let summary = try await deepL, window = RequestReviewSheet.makeWindow(summary) { _ in }
         #expect(window.title == "发送给 DeepL？" && window.contentView?.frame.size == size(summary) && !window.styleMask.contains(.closable) && !window.isVisible)
+    }
+    /// 先按默认主题建好、画过再换到暖色，与直接按暖色建的逐像素相同（主题规格 C11）。
+    @Test func 换主题跟得上() async throws {
+        for summary in [try await deepL, try await picture(png), try await recording("云端转写", "https://asr.example.invalid", "transcribe-1", .metered)] {
+            for look in [NSAppearance.Name.aqua, .darkAqua] {
+                func made() -> NSWindow { let window = RequestReviewSheet.makeWindow(summary) { _ in }; window.appearance = NSAppearance(named: look); return window }
+                func bytes(_ window: NSWindow) -> Data { Offscreen.image(of: window.contentView!.superview!).dataProvider!.data! as Data }
+                themed {
+                    let old = made(), before = bytes(old)
+                    themed(.all[1]) {
+                        LookState.refresh(old)
+                        let after = bytes(old)
+                        #expect(after == bytes(made()), "\(summary.title)没有跟上")
+                        #expect(after != before, "\(summary.title)没有变")
+                    }
+                }
+            }
+        }
     }
     @Test func 只用系统自带的询问() {
         _ = NSApplication.shared

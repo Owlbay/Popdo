@@ -323,15 +323,6 @@ private final class Shade: NSView {
     }
     override func layout() { super.layout(); layer?.shadowPath = CGPath(rect: bounds, transform: nil) }
 }
-extension NSColor {
-    fileprivate static let stage = pair((233, 233, 231), (21, 21, 23)), topBar = pair((250, 250, 249), (38, 38, 40))
-    private static func pair(_ light: (CGFloat, CGFloat, CGFloat), _ dark: (CGFloat, CGFloat, CGFloat)) -> NSColor {
-        NSColor(name: nil) {
-            let (red, green, blue) = $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
-        }
-    }
-}
 
 /// 当前工具或选中对象的样式；裁剪时是尺寸与确认按钮。
 struct StyleBar: View {
@@ -374,14 +365,14 @@ struct StyleBar: View {
         Rule()
         if !canvas.tiers.isEmpty { tiers; Rule() }
         HStack(spacing: isCompact ? 5 : 10) {
-            Text("可能被还原").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("可能被还原").font(.system(size: 12)).foregroundStyle(.quiet)
             PlateButton(name: "改用遮挡", isPrimary: false) { [unowned canvas] in canvas.switchToRedaction() }
         }.padding(.trailing, -6)
     }
     private func swatch(_ ink: Ink) -> some View {
         let isOn = canvas.style.ink == ink
         return Circle().fill(Color(cgColor: ink.cgColor))
-            .overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }
+            .overlay { Circle().strokeBorder(.quiet, lineWidth: 1) }
             .frame(width: 22, height: 22)
             .overlay { if isOn { Circle().inset(by: -4).strokeBorder(Color.accentColor, lineWidth: 2) } }
             .overlay { ClearButton(name: ink.title, isOn: isOn, corner: 15) { [unowned canvas] in canvas.style.ink = ink }.padding(-4) }   // 与选中的那一圈一样大，焦点框才不压着它

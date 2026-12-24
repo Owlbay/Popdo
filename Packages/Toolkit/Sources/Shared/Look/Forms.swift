@@ -30,10 +30,10 @@ public struct FieldRow<Content: View>: View {
     public var body: some View {
         HStack(alignment: .top, spacing: 12) {
             // 控件自己带旁白名，标签不再念一遍。
-            Text(label).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).frame(width: 60, height: 28, alignment: .trailing).accessibilityHidden(true)
+            Text(label).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1).frame(width: 60, height: 28, alignment: .trailing).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 content.controlSize(.large).frame(minHeight: 28)
-                if let failure { FieldFailure(failure) } else if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary) }
+                if let failure { FieldFailure(failure) } else if let note { Text(note).font(.system(size: 12)).foregroundStyle(.quiet) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
