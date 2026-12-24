@@ -1,0 +1,34 @@
+import Contracts
+import ExternalRequests
+import Foundation
+@testable import MacToolkit
+import Providers
+import Testing
+import TranslateCommon
+
+/// 只写，不取：这里不该用到密钥；也免得落到用户的钥匙串上。
+private struct WriteOnlySecrets: SecretStore {
+    func read(_ id: String) async throws(ExternalError) -> Secret { Issue.record("读了密钥"); throw .unauthorized }
+    func write(_ secret: Secret, _ id: String) async -> Bool { true }
+    func delete(_ id: String) async -> Bool { true }
+    func ids() async -> [String]? { [] }
+}
+
+/// 只核对接线，规则在包测试里。不发请求。
+@MainActor @Suite struct 翻译接口接入 {
+    @Test func 正式装配里能添加DeepL_默认关着_开了就有这条路线() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)),
+                              dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, secrets: WriteOnlySecrets())
+        #expect(app.providers.kinds.first { $0.id == "deepl" }?.uses == [.translate])
+        var draft = ProviderDraft(.deepL, for: .translate)
+        draft.secret = Secret("demo:fx")
+        let id = try await app.providers.save(draft)
+        let directory = LiveEngineDirectory(catalog: app.center.catalog, host: app.runtime), route = TranslationRoute(engine: "translate.api", service: id.rawValue)
+        #expect(app.runtime.admission(of: "translate.api") != nil && !directory.routes.contains { $0.id == route })
+        try app.runtime.enable(["translate.api"])
+        #expect(directory.routes.contains { $0.id == route && $0.title == "DeepL" } && app.ledger.entries().isEmpty)
+    }
+}
