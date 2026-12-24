@@ -165,7 +165,7 @@ extension NSMenu {
         let settings = make().makeSettings(autosaveName: "")
         settings.present()
         let window = try #require(settings.window)
-        #expect(window.isVisible && window.title == "快捷键" && settings.model.entries.map(\.id) == ["hotkeys", "permissions"])
+        #expect(window.isVisible && window.title == "通用" && settings.model.entries.map(\.id) == ["general", "hotkeys", "permissions"])
         window.close(); #expect(!window.isVisible)
         settings.present("features")
         #expect(settings.window === window && window.isVisible && settings.model.current?.title == "功能")

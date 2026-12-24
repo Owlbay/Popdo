@@ -71,9 +71,9 @@ private struct Text: ExternalAdapter {
         let app = try launch(Composition.registrations + [extra]), model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         let features = Composition.plugins.map(\.id.rawValue)
-        #expect(!features.isEmpty && model.entries.map(\.id) == ["hotkeys", "permissions", "running"] + features)
+        #expect(!features.isEmpty && model.entries.map(\.id) == ["general", "hotkeys", "permissions", "running"] + features)
         app.liveOccupancy = { .cancelled }
-        #expect(model.entries.map(\.id) == ["hotkeys", "permissions"] + features)   // 每次现取，页面能随状态进出
+        #expect(model.entries.map(\.id) == ["general", "hotkeys", "permissions"] + features)   // 每次现取，页面能随状态进出
         let sources = app.makeSearchSources()
         #expect(sources.count == 2 && sources[0] is CommandSource && sources[1].descriptor.id == "features")
     }

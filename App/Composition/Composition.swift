@@ -29,6 +29,7 @@ import StillCapture
     var settingsContext: @MainActor (ComponentID) -> SettingsContext? = { _ in nil }
     private(set) lazy var maintenance = Maintenance(registered.reduce(into: [:]) { $0.merge($1.maintenance) { first, _ in first } },
                                                     runtime: runtime, data: data) { [weak self] in self?.settingsContext($0) }
+    private(set) lazy var appearance = AppearanceCenter(preferences: vault.preferences("host.appearance", version: 1))
     private let actionFocus: ActionFocus, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
