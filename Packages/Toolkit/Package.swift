@@ -186,7 +186,7 @@ let package = Package(
         tests("SpeechCommonTests", ["SpeechCommon"]),
         tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys"]),
         tests("SpeechInsertTests", ["SpeechInsert", "SpeechCommon"]),
-        tests("SpeechExternalTests", ["SpeechExternal", "SpeechCommon", "ExternalRequests", "Providers"]),
+        tests("SpeechExternalTests", ["SpeechExternal", "SpeechDictation", "SpeechCommon", "MicrophoneAccess", "ExternalRequests", "Providers"]),
         tests("RecordCommonTests", ["RecordCommon", "LiveCapture", "Look"]),
         tests("RecordVideoTests", ["RecordVideo", "RecordCommon", "LiveCapture", "Look"]),
         tests("RecordGIFTests", ["RecordGIF", "RecordCommon", "LiveCapture", "Look"]),

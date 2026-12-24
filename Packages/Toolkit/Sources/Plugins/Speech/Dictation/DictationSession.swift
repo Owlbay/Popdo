@@ -57,7 +57,7 @@ import SpeechCommon
     let ended: AsyncStream<Never>, end: AsyncStream<Never>.Continuation
 
     private var wantsStop = false, isCancelled = false, interruption: Interruption?
-    private var hasAsked = false
+    private var hasAsked = false, isResending = false
     private var microphone: Hold?, capture: (any AudioCapture)?, speech: (any SpeechTask)?
     private var aim: Task<InsertionTicket, Never>?
     /// 收音期间才有的几样，停下即撤。
@@ -80,6 +80,7 @@ import SpeechCommon
     func run(resending: Recording? = nil) async throws(ActionError) -> Outcome {
         defer { end.finish() }
         interruption = resending?.interruption
+        isResending = resending != nil
         var result: Result<Outcome, ActionError>
         do throws(Halt) {
             result = .success(try await resending == nil ? record() : send(resending!, language: language(DictationSettings.load(tools.preferences))))
@@ -112,7 +113,7 @@ import SpeechCommon
         if settings.insertsIntoOtherApps, let insertion = tools.insertion { aim = Task { await insertion.capture() } }
 
         let isSystem = tools.transcription.map { $0.choice == .system } ?? true
-        if !isSystem { _ = try chosenService() }
+        if !isSystem, chosenService == nil { throw .outcome(.notice(.noService)) }
         try await allow(.microphone)
         if isSystem { try await allow(.speechRecognition) }
         if wantsStop { throw .outcome(hasAsked && isHold ? .notice(.pressAgain(key)) : .quiet) }
@@ -126,7 +127,7 @@ import SpeechCommon
         if !isSystem, let held { recording = Recording(tap.drain(), interruption, hold: held) }
 
         guard let recording else { return try await settle() }
-        if recording.clip.peak < Self.silence { throw .outcome(interruption == nil ? .notice(.noSound) : .quiet) }
+        if recording.clip.peak < Self.silence { throw .outcome(silent) }
         if let interruption { throw .outcome(.notice(.unsent(interruption), recording)) }
         return try await send(recording, language: language(settings))
     }
@@ -256,12 +257,14 @@ import SpeechCommon
         }
         try checkAlive()
         if case .final(let text) = settled { return try await review(text) }
-        if draft.isEmpty { return interruption == nil ? .notice(.noSound) : .quiet }
+        if draft.isEmpty { return silent }
         return .notice(.noResult)
     }
+    /// 没有文字。收音被打断的不多说；用户自己点了重新发送的，总要有个交代。
+    private var silent: Outcome { interruption == nil || isResending ? .notice(.noSound) : .quiet }
     private func review(_ text: String) async throws(Halt) -> Outcome {
         let text = Wording.oneLine(text).trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty { return interruption == nil ? .notice(.noSound) : .quiet }
+        if text.isEmpty { return silent }
         let ticket = interruption == nil ? await aim?.value : nil
         try checkAlive()
         return .review(text, interruption, ticket)
@@ -269,16 +272,17 @@ import SpeechCommon
 
     // MARK: 外接
 
-    private func chosenService() throws(Halt) -> any ClipTranscription {
+    private var chosenService: (any ClipTranscription)? {
         guard let transcription = tools.transcription, case .service(let id) = transcription.choice, transcription.services.contains(where: { $0.id == id })
-        else { throw .outcome(.notice(.noService)) }
+        else { return nil }
         return transcription
     }
     /// 确认、发送、等结果。期间换了识别方式就作废这一次，照新的重新走；旧结果不会再显示（XFR-05）。
     private func send(_ recording: Recording, language: String) async throws(Halt) -> Outcome {
         while true {
             if tools.transcription.map({ $0.choice == .system }) ?? true { return try await recognize(recording) }
-            let transcription = try chosenService(), choice = transcription.choice
+            guard let transcription = chosenService else { return .notice(.noService, recording) }
+            let choice = transcription.choice
             let wait = tools.owner.ledger.hold(label: "听写转写", for: tools.owner)
             defer { wait.release() }
             show(.none)   // 确认框是外接出口的，这期间浮条让开
@@ -308,7 +312,7 @@ import SpeechCommon
             case nil: continue
             case .success(.text(let text)): return try await review(text)
             case .success(.rerecord): return .redo
-            case .success(.noService): return .notice(.noService)
+            case .success(.noService): return .notice(.noService, recording)
             case .success(.failed(let title, let detail, let canResend)):
                 return .notice(.failed(title: title, detail: detail, canResend: canResend), canResend ? recording : nil)
             case .failure(.cancelled): throw .failed(.cancelled)

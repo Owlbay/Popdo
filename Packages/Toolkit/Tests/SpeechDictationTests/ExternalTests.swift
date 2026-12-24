@@ -144,6 +144,37 @@ import ToolkitTestSupport
         desk.send(.act)
         #expect(desk.bench.fakes.reveal.targets == [.services(purpose: "transcribe")])
     }
+    @Test("重新发送时没有服务：录音留着，关掉提示才放") func noServiceLater() async throws {
+        let outside = FakeTranscription(), desk = try await Desk(transcription: outside)
+        outside.outcomes = [.success(.noService)]
+        try await desk.listen()
+        desk.send(.stop)
+        #expect(await eventually { desk.tip == .noService && desk.isIdle })
+        #expect(desk.held == ["听写录音"])
+        outside.services = []
+        for _ in 0..<2 {   // 没添加就回来重发，照样不丢
+            desk.send(.act)
+            #expect(desk.tip?.button == "重新发送…" && desk.held == ["听写录音"])
+            desk.send(.act)
+            #expect(await eventually { desk.tip == .noService && desk.isIdle })
+            #expect(desk.held == ["听写录音"])
+        }
+        #expect(desk.bench.fakes.reveal.targets.count == 2 && outside.clips.count == 1)
+        desk.send(.dismiss)
+        #expect(desk.held.isEmpty && desk.state.isEmpty)
+    }
+    @Test("中断过的录音改由系统识别，没有文字也要告诉用户") func silentResend() async throws {
+        let outside = FakeTranscription(), desk = try await Desk(transcription: outside)
+        try await desk.listen()
+        desk.bench.events.send(.locked)
+        #expect(await eventually { desk.tip == .unsent(.locked) && desk.isIdle })
+        outside.choice = .system
+        desk.send(.act)
+        #expect(await eventually { desk.engine.works.first?.log.withLock { $0 } == ["finish"] })
+        desk.engine.send(.final(""))
+        #expect(await eventually { desk.tip == .noSound && desk.isIdle })
+        #expect(desk.held.isEmpty)
+    }
     @Test("录音中断过的片段不自动交出去，用户点了才走确认") func interrupted() async throws {
         let outside = FakeTranscription(), desk = try await Desk(transcription: outside)
         try await desk.listen()

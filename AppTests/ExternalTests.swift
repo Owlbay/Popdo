@@ -78,8 +78,7 @@ private final class LocalServer: Sendable {
         await #expect(throws: ExternalError.noService) { try await client.confirm(ExternalCall(Plain(), input: "x", service: "s")) }
         app.providers.setSystemOnly(true)
         await #expect(throws: ExternalError.systemOnly) { try await client.confirm(ExternalCall(Plain(), input: "x", service: "s")) }
-        // 没有交付适配器之前，什么服务都加不了。
-        #expect(try context.service(.providers).kinds.isEmpty && app.providers.entries.isEmpty && app.ledger.entries().isEmpty)
+        #expect(try context.service(.providers).entries.isEmpty && app.ledger.entries().isEmpty)
     }
     @Test func 服务配置存进宿主自己的那一项_密钥只在钥匙串() async throws {
         app.providers.add(.chatTranslation)

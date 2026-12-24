@@ -220,6 +220,12 @@ public final class DictationComponent: Component {
     }
     private func act() {
         guard case .notice(let tip, hasButton: true) = state.strip else { return }
+        if tip == .noService, let recording {
+            // 去添加服务时录音还留着，回来就能发。
+            revealer?.reveal(.services(purpose: "transcribe"))
+            show(.failed(title: Tip.noResult.text, detail: nil, canResend: true), keeping: recording)
+            return
+        }
         let user = occupant, kept = recording
         recording = nil   // 交给下一次，不随提示释放
         dropTip()

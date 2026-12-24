@@ -10,12 +10,13 @@ import Testing
 @MainActor @Suite(.timeLimit(.minutes(1))) final class 服务页 {
     private let folder = temporaryFolder()
     deinit { try? FileManager.default.removeItem(at: folder) }
-    private func app(_ secrets: any SecretStore) -> Composition {
-        Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: "defaults").path)!, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, secrets: secrets)
+    private func app(_ secrets: any SecretStore, _ registrations: [Registration] = Composition.registrations) -> Composition {
+        Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: "defaults").path)!, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, secrets: secrets, registrations: registrations)
     }
 
     @Test func 有可添加的服务才有这一页_排在快捷键之后() throws {
-        let bench = ProviderBench(), app = app(bench.secrets), settings = app.makeSettings(autosaveName: "")
+        // 只登记这一页：别的组件会带来自己的服务类型。
+        let bench = ProviderBench(), app = app(bench.secrets, [.hostServices]), settings = app.makeSettings(autosaveName: "")
         #expect(!settings.model.entries.contains { $0.id == "services" })
         app.providers.add(.chatTranslation)
         let ids = settings.model.entries.map(\.id)
