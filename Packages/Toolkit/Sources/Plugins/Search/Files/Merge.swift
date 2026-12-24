@@ -113,6 +113,7 @@ struct FileMerge: Sendable {
     private var hits: [String: FileHit] = [:]
     init(_ found: [FileHit] = []) { add(found) }
     var paths: Set<String> { Set(hits.keys) }
+    mutating func remove(_ isGone: (String) -> Bool) { hits = hits.filter { !isGone($0.key) } }
 
     mutating func add(_ found: [FileHit]) {
         for new in found {

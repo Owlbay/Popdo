@@ -204,8 +204,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
 
     private func askIndex(_ run: FileSearch) async {
         do throws(ActionError) {
-            let answer = try await openIndex().query(run.query, limit: FileMerge.kept)
-            if isWanted(run) { run.accept(answer) }
+            let index = try openIndex(), answer = try await index.query(run.query, limit: FileMerge.kept)
+            if isWanted(run) { run.accept(answer, roots: index.roots) }
         } catch { if isWanted(run), error != .cancelled { run.fail(error) } }
         finish(run, .index)
     }

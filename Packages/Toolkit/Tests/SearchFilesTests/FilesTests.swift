@@ -218,6 +218,33 @@ import ToolkitTestSupport
         bench.index.answer = { _ in IndexAnswer(hidden: [id: .missing]) }
         #expect(try await bench.search("报价").notices == ["工作目录不见了"])
     }
+    /// 静默撤权没有通知，查询开始时目录还显示正常，索引查到一半才发现。系统搜索给的先到、后到都不能留下。
+    @Test(arguments: [true, false], [true, false]) func 查询途中才发现撤了权_系统搜索给的先到后到都剔除(_ isEarly: Bool, _ hasIndexHits: Bool) async throws {
+        bench.settings.searchesContent = true
+        try bench.addRoots()
+        let gate = Gate(), id = bench.workID, index = bench.index
+        index.gate = gate
+        index.answer = { _ in
+            index.roots[0].display = .denied
+            return IndexAnswer(hidden: hasIndexHits ? [id: .denied] : [:])      // 索引里没有它的命中时不会单独说
+        }
+        let files = [file("\(Self.work)/报价旧.md"), file("\(Self.contracts)/报价新.md"), file("\(Self.home)/报价单.md")], paths = files.map(\.path)
+        bench.spotlight.set { $0.holdsNames = true; $0.holdsContents = true; if isEarly { $0.names = [files] } }
+        let answer = try await bench.start("报价")
+        #expect(await eventually { gate.arrivals == 1 && bench.spotlight.get(\.held).count == 2 && (!isEarly || answer.items.count == 3) })
+        gate.open()
+        if isEarly { #expect(await eventually { Set(answer.items.map(\.id)) == Set(paths.dropFirst()) }) } else { #expect(await eventually { answer.batches.count > 0 && index.roots[0].display == .denied }) }
+        bench.spotlight.release(isEarly ? [file("\(Self.work)/报价更旧.md")] : files)
+        await answer.task?.value
+        #expect(answer.isDone && Set(answer.items.map(\.id)) == Set(paths.dropFirst()) && answer.last?.unlisted.isEmpty == true)   // 里面单独添加的「合同」照留
+        #expect(answer.notices == (hasIndexHits ? ["工作目录无权访问"] : []))
+    }
+    @Test func 查询途中权限给回来了_索引的命中照列() async throws {
+        try bench.addRoots(.denied)
+        let index = bench.index, id = bench.workID, path = "\(work)/报价.md"
+        index.answer = { _ in index.roots[0].display = .current; return IndexAnswer(hits: [FileHit(path: path, kind: .file, level: 1, root: id, inode: 1)]) }
+        #expect(try await bench.search("报价").items.map(\.id) == [path])
+    }
     @Test func 限定在离线的目录里_不问别处_说清楚() async throws {
         try bench.addRoots()
         bench.index.roots[0] = RootStatus(id: bench.workID, title: "工作目录", display: .offline)

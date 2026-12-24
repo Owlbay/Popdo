@@ -14,7 +14,9 @@ import SearchCommon
     enum Step { case index, names, contents, itself }
 
     let request: SearchRequest, query: FileQuery, mode: Mode
-    let settings: FilesSettings, places: FilePlaces, roots: [RootStatus]
+    let settings: FilesSettings
+    /// 各目录的状态。撤权没有通知，可能查到一半才发现，所以收到索引的答复时换成那时的。
+    private(set) var places: FilePlaces, roots: [RootStatus]
     let hasIndex: Bool
     /// 限定的确切目录现在在哪里；所在的盘不在线时没有。
     let place: String?
@@ -72,9 +74,17 @@ import SearchCommon
 
     // MARK: 收结果
 
-    func add(_ hits: [FileHit]) { found.add(hits) }
-    func accept(_ answer: IndexAnswer) {
+    func add(_ hits: [FileHit]) { found.add(hits.filter { !places.isHidden($0.path) }) }
+    /// - Parameter now: 答复之后各目录的状态。没有命中的目录撤了权，答复里不会单独说。
+    func accept(_ answer: IndexAnswer, roots now: [RootStatus]) {
         self.answer = answer
+        roots = now.map { root in
+            var root = root
+            root.display = answer.hidden[root.id] ?? root.display
+            return root
+        }
+        places = FilePlaces(settings, roots)
+        found.remove { places.isHidden($0) }
         // 刚改过的「不查找」当场生效，不等索引对完账。隐藏标志它自己记着。
         let excludes = ExcludeFilter(settings.excludes)
         found.add(answer.hits.filter { hit in excludes.allows(hit.path, under: place ?? places.base(of: hit.path), isFolder: hit.kind == .folder) { _ in false } })
