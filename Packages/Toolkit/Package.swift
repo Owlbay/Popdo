@@ -91,7 +91,7 @@ let package = Package(
         component("OCRExternal", path: "OCR/External", services: ["OCRCommon", "ExternalRequests", "Providers"]),
         component("TranslateCommon", path: "Translate/Common"),
         component("TranslatePanel", path: "Translate/Panel", services: ["TranslateCommon", "Selection", "Look"]),
-        component("TranslateSystem", path: "Translate/System", services: ["TranslateCommon"]),
+        component("TranslateSystem", path: "Translate/System", services: ["TranslateCommon", "Look"]),
         component("TranslateModel", path: "Translate/Model", services: ["TranslateCommon", "ExternalRequests", "Providers"]),
         component("TranslateAPI", path: "Translate/API", services: ["TranslateCommon", "ExternalRequests", "Providers"]),
         component("TranslateDeepL", path: "Translate/DeepL", services: ["TranslateCommon"]),
