@@ -528,6 +528,7 @@ private final class Scan: Sendable {
         let scan = Scan(try desk.work.begin("初扫", .background, writingTo: folder)), scanning = scan.run()
         let parked = Scan(try desk.work.begin("缩略图", .background)), parking = parked.run()
         parked.job.pause()
+        let paused = parked.count                                         // 暂停之前可能已经跑过几批
         let convert = try desk.work.begin("转成动图", .foreground), slot = try await convert.take(.gifExport, bytes: 1)
         let thumbnail = try desk.work.cache("缩略图", in: .memory, bytes: 1) {}
 
@@ -552,7 +553,8 @@ private final class Scan: Sendable {
         search.finish(); slot.release(); convert.finish()
         #expect(await desk.isHeld(scan, .deferred(.memory)))
         desk.pressure.setFree(.max); desk.pressure.set([])
-        #expect(await desk.isMoving(scan) && parked.job.state == .paused && parked.count <= 1)
+        #expect(await desk.isMoving(scan))
+        #expect(parked.job.state == .paused && parked.count <= paused + 1)   // 至多把正在做的那批做完
         slow.open()
         for encoder in encoders { await encoder.value }
         scan.job.finish(); parked.job.finish()
