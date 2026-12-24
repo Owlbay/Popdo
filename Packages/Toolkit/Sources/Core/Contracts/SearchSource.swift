@@ -78,9 +78,11 @@ public struct SearchResult: Identifiable, Sendable {
         public var key: KeyCombo?
         /// 失败提示的标题；nil 用「没有完成」。
         public var failureTitle: String?
+        /// 前面画一条分隔线，另起一组。写在第一个动作上不画。
+        public var startsGroup: Bool
         public var effect: Effect
-        public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, effect: Effect) {
-            self.id = id; self.title = title; self.symbol = symbol; self.key = key; self.failureTitle = failureTitle; self.effect = effect
+        public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, startsGroup: Bool = false, effect: Effect) {
+            self.id = id; self.title = title; self.symbol = symbol; self.key = key; self.failureTitle = failureTitle; self.startsGroup = startsGroup; self.effect = effect
         }
     }
 

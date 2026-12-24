@@ -30,6 +30,38 @@ extension NSMenu {
     }
 }
 
+/// 提示窗里「去开启」该带人去哪儿，不弹窗也查得到。
+@MainActor @Suite struct 去开启的去处 {
+    private func catalog() -> Catalog {
+        Catalog(host: HostComponent.manifest, plugins: [PluginManifest(id: "test", title: "测试", components: [
+            ComponentManifest(id: "test.a", title: "甲", enabledByDefault: true, actions: [], provides: ["test.one", "test.both"]),
+            ComponentManifest(id: "test.b", title: "乙", enabledByDefault: true, actions: [], provides: ["test.both"]),
+        ])])
+    }
+    @Test func 指得出组件就到它_指不出才到总页_没人提供的不给按钮() {
+        let catalog = catalog()
+        func place(_ error: ActionError) -> FailureNotice.Destination? { FailureNotice.destination(for: error, in: catalog) }
+        #expect(place(.disabled("test.b")) == .component("test.b") && place(.disabled("没有这个")) == .overview)
+        #expect(place(.missing("test.one")) == .component("test.a") && place(.missing("test.both")) == .overview && place(.missing("test.none")) == nil)
+        #expect(place(.stale) == nil && place(.needsPermission(.microphone)) == nil && place(.failed(.file, "原因")) == nil)
+    }
+    @Test func 按钮与点了之后去哪儿照去处走() {
+        let catalog = catalog()
+        for (error, titles, went) in [
+            (.disabled("test.b"), ["去开启", "取消"], "test.b"), (.missing("test.one"), ["去开启", "取消"], "test.a"),
+            (.missing("test.both"), ["去开启", "取消"], "总页"), (.missing("test.none"), ["关闭"], nil), (.stale, ["关闭"], nil),
+        ] as [(ActionError, [String], String?)] {
+            var places: [String] = []
+            let notice = FailureNotice.make("host.settings", error, catalog: catalog, openPlugins: { places.append("总页") }, openComponent: { places.append($0.rawValue) })
+            #expect(notice.alert.buttons.map(\.title) == titles, "\(error)")
+            notice.enable?(); #expect(places == [went].compactMap(\.self), "\(error)")
+        }
+        // 老的调用没给定位的办法，一律到总页。
+        var opens = 0
+        FailureNotice.make("host.settings", .disabled("test.b"), catalog: catalog, openPlugins: { opens += 1 }).enable?(); #expect(opens == 1)
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
     func make(_ plugins: [PluginManifest] = [], focus: FocusKeeper = .shared) -> Composition {

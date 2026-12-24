@@ -185,8 +185,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
     }
 
     /// 界面内固定按键，例如「复制 · 截图选区 · 回车」。只展示，不经路由执行；声明的次序就是列出的次序。
-    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true) -> Self {
-        var action = Self(id: id, title: title, entries: [], scope: scope, suggestedKey: key)
+    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true, aliases: [String] = []) -> Self {
+        var action = Self(id: id, title: title, aliases: aliases, entries: [], scope: scope, suggestedKey: key)
         action.isListed = isListed
         return action
     }

@@ -172,6 +172,27 @@ extension 命令路由 {
         next.open(); _ = await newTask.value
     }
 
+    /// 从浮条停、时长到上限、锁屏：停是组件自己停的，路由没有发过「结束」。
+    @Test func 组件自己报告收尾_不再送结束与暂停_仍可取消() async throws {
+        let go = Gate(), end = Gate()
+        Alpha.script.perform = { call, _ in
+            call.report(SessionStatus("录制中")); await go.wait()
+            call.report(SessionStatus("正在整理", isFinishing: true))
+            call.report(SessionStatus("快好了"))                            // 漏带也不变回去
+            await end.wait(); return .empty
+        }
+        let call = Invocation(action: "alpha.record", source: .menu), task = try bench.router.start(call)
+        #expect(await eventually { go.arrivals == 1 } && bench.router.sessions.first?.isFinishing == false)
+        go.open()
+        #expect(await eventually { end.arrivals == 1 })
+        #expect(bench.router.sessions.first?.isFinishing == true && bench.router.sessions.first?.status == SessionStatus("快好了"))
+        bench.router.control(.finish, session: call.id); bench.router.control(.pause, session: call.id)
+        _ = try bench.router.start(Invocation(action: "alpha.stop", source: .menu))
+        #expect(Alpha.script.controls.isEmpty)
+        bench.router.cancel(call.id); #expect(task.isCancelled)
+        end.open(); _ = await task.value
+    }
+
     @Test func 松手早于开始按取消处理_不会留下停不掉的会话() async throws {
         var runs = 0
         Alpha.script.perform = { _, _ in runs += 1; return .empty }

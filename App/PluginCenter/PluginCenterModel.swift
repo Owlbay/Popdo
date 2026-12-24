@@ -55,6 +55,13 @@ struct SettingsLanding: Equatable {
 extension ComponentManifest {
     /// 离了就用不成的权限。同一项既必需又可选时算必需。
     var requiredPermissions: Set<Permission> { Set(permissions.keys).subtracting(optionalPermissions).union(actions.flatMap(\.permissions)) }
+    /// 问过、仍没给，而开着的它离不了的权限。没问过的不算：用到时会问。
+    /// 侧栏、功能页与菜单栏图标都照它算；怎么查授权由各处定：设置里读存着的一份，菜单栏现查。
+    func deniedPermissions(isOn: Bool, wasAsked: (Permission) -> Bool, isGranted: (Permission) -> Bool) -> [Permission] {
+        guard isOn else { return [] }
+        let needed = requiredPermissions
+        return Permission.allCases.filter { needed.contains($0) && wasAsked($0) && !isGranted($0) }
+    }
     /// 「清除数据」会清掉的几样，写在确认框里。没录完的片段不在其中：清除从不碰它。
     var erasable: [String] { storedData.isEmpty ? data.filter { $0.kind != .recovery }.map(\.title) : storedData }
 }
@@ -208,12 +215,15 @@ extension ComponentManifest {
     }
     /// 有进行中的任务或占着资源，只是载入了不算。
     func isActive(_ row: ComponentRow) -> Bool { row.task != nil || occupying.contains(row.id) }
-    /// 问过、仍没给，而这个组件要用的权限。没问过的不算，用到时会问。
     func deniedPermissions(of row: ComponentRow) -> [Permission] {
-        row.issues.compactMap { if case .permission(let permission) = $0, asked.contains(permission) { permission } else { nil } }
+        catalog.component(row.id)?.deniedPermissions(isOn: row.isOn, wasAsked: asked.contains, isGranted: granted.contains) ?? []
     }
     /// 功能页上的设置区，按登记的次序。
     func sections(of id: PluginID) -> [SettingsSection] { wiring.sections.filter { catalog.plugin(of: $0.component) == id } }
+    /// 替功能页摆这个动作键帽的那一块。
+    func section(placing action: ActionID) -> SettingsSection? {
+        catalog.owner(of: action).flatMap(catalog.plugin(of:)).map(sections(of:))?.first { $0.actions.contains(action) }
+    }
     /// 要停在 `page` 里的哪儿；取走就清掉。
     func takeLanding(on page: String) -> SettingsLanding? {
         guard let landing, landing.page == page else { return nil }

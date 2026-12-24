@@ -73,12 +73,15 @@ public struct UnsavedItem: Identifiable, Sendable {
     public let thumbnail: CGImage?
     /// 保存到了哪里。做成闭包，因为 `save` 不返回结果、这个值自己也不会变：`save` 成功之后再调用才有。
     public let savedLocation: @MainActor @Sendable () -> URL?
+    /// 把这一份调到用户眼前，「正在运行」页的「打开」用。它已经关了就什么都不做。
+    public let reveal: @MainActor @Sendable () -> Void
     public init(id: ContentVersion, title: String,
                 save: @escaping @MainActor @Sendable () async throws(ActionError) -> Void,
                 detail: String? = nil, thumbnail: CGImage? = nil,
-                savedLocation: @escaping @MainActor @Sendable () -> URL? = { nil }) {
+                savedLocation: @escaping @MainActor @Sendable () -> URL? = { nil },
+                reveal: @escaping @MainActor @Sendable () -> Void = {}) {
         self.id = id; self.title = title; self.save = save
-        self.detail = detail; self.thumbnail = thumbnail; self.savedLocation = savedLocation
+        self.detail = detail; self.thumbnail = thumbnail; self.savedLocation = savedLocation; self.reveal = reveal
     }
 }
 

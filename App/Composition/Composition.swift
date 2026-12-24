@@ -92,9 +92,11 @@ import StillCapture
                 await UnsavedSheet.ask(items, for: occasion, in: catalog, on: dialogs.window(), focus: focus) { runtime?.liveInstance(of: $0)?.unsaved ?? [] }
             }
         }
-        center.onFailure = { [weak pluginCenter, weak shell] in
+        center.onFailure = { [weak pluginCenter, weak shell, capabilities, ledger] in
             pluginCenter?.record($0, $1)
-            FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, openPlugins: { shell?.openPlugins() }, focus: focus)
+            FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, openPlugins: { shell?.openPlugins() },
+                               openComponent: capabilities.service(.reveal, for: ledger.host).map { door in { door.reveal(.component($0)) } },
+                               ask: { await dialogs.present($0, nil) }, focus: focus)
         }
         center.onUnattendedFailure = { [weak pluginCenter] in pluginCenter?.record($0, $1) }
         center.onSuccess = { [weak pluginCenter] in pluginCenter?.recordSuccess($0) }
@@ -135,7 +137,8 @@ import StillCapture
 
     /// 菜单栏图标与菜单。
     func makeStatusMenu(restart: @escaping () -> Void = {}) -> StatusMenu {
-        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, front: ScreenTargets.frontWindow, restart: restart)
+        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, permissions: permissions,
+                              permissionChanges: capabilities.service(.permissionCenter, for: ledger.host)?.changes, front: ScreenTargets.frontWindow, restart: restart)
         pluginCenter.onHostReset = { [weak menu] in menu?.refreshIcon() }
         return menu
     }
@@ -216,10 +219,11 @@ import StillCapture
 /// 提示窗贴在设置窗口上；它没开着，或已经贴着一个时居中显示。
 @MainActor final class DialogHost {
     var window: () -> NSWindow? = { nil }
-    private let focus: FocusKeeper
-    init(focus: FocusKeeper) { self.focus = focus }
+    /// 真正弹出来的那一步。测试换成记账的，走完整条接线也不弹窗。
+    var present: @MainActor (NSAlert, NSWindow?) async -> NSApplication.ModalResponse
+    init(focus: FocusKeeper) { present = { await Prompt.show($0, on: $1, focus: focus) } }
     func show(_ alert: NSAlert) async -> NSApplication.ModalResponse {
         let parent = window().flatMap { $0.isVisible && $0.attachedSheet == nil ? $0 : nil }
-        return await Prompt.show(alert, on: parent, focus: focus)
+        return await present(alert, parent)
     }
 }

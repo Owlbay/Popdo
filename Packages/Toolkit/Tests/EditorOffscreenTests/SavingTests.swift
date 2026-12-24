@@ -63,6 +63,15 @@ import ToolkitTestSupport
         #expect(!desk.editor.isClosed && desk.canvas.isDirty)
         await desk.close()
     }
+    @Test func 从没保存的那一行打开_窗口到最前_关掉以后不再弹出来() async throws {
+        let desk = try Desk(); var times = 0
+        desk.editor.bringForward = { times += 1 }
+        desk.drag(from: CGPoint(x: 20, y: 20), to: CGPoint(x: 120, y: 90))
+        let item = try #require(desk.editor.unsaved)
+        item.reveal(); #expect(times == 1 && desk.editor.unsaved?.id == item.id)
+        await desk.close()
+        item.reveal(); #expect(times == 1)
+    }
 }
 
 @Suite struct 截图工具栏上的标注工具 {

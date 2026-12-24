@@ -202,6 +202,7 @@ import Foundation
         call.report = { [weak self] status in
             guard let self, owner.isActive, let index = sessions.firstIndex(where: { $0.id == id }) else { return }
             sessions[index].status = status
+            if status.isFinishing { sessions[index].isFinishing = true }   // 只进不出：漏带一次不能让「停止」又冒出来
             onStart.removeValue(forKey: id)?()
             changes.send()
         }

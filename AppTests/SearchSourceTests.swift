@@ -192,6 +192,21 @@ private final class Finder: Component, SearchProviding {
         files(row); #expect(SearchLayout.content(of: model) == 300)
         model.toggleActions(); #expect(SearchLayout.content(of: model) == 320)     // 画板 BaseSearchFileActions
     }
+    /// 画板 BaseSearchActions：线高 1、上下各留 5。
+    @Test func 动作之间的分隔线占高度_上下键不停在线上_第一个前面不画() {
+        func open(_ groups: [Int]) -> CGFloat {
+            var row = item("1")
+            row.actions = (0..<5).map { index in .init(id: "\(index)", title: "\(index)", symbol: "doc", startsGroup: groups.contains(index), effect: .run {}) }
+            model.open(); model.type("合同"); files(row); model.toggleActions()
+            defer { model.closeActions() }
+            return SearchLayout.content(of: model)
+        }
+        let plain = open([])
+        #expect(open([3]) == plain + 11 && open([1, 3]) == plain + 22 && open([0]) == plain)
+        _ = open([3]); model.toggleActions()
+        let walked = (0..<5).map { _ in defer { model.move(1) }; return model.pending?.id }
+        #expect(walked == ["0", "1", "2", "3", "4"])
+    }
     @Test func 原样写回只是重查_结果与选中留着() {
         model.open(); model.type("合同/报价"); files(item("1"), item("2")); model.move(1)
         model.rewrite("报价", model.tokens)

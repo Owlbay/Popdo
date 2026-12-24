@@ -133,10 +133,15 @@ final class EditorWindow: NSWindow {
         let image = CGSize(width: canvas.area.width / canvas.backdrop.base.scale, height: canvas.area.height / canvas.backdrop.base.scale)
         window.setFrame(Placement.frame(image: image, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
                                         screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) { [window] in window.frameRect(forContentRect: $0) }, display: false)
-        NSApp.comeForward()
-        window.makeKeyAndOrderFront(nil)
+        bringForward()
         window.makeFirstResponder(view)
         update()
+    }
+    /// 到最前并拿到键盘。测试换掉它，不真的显示窗口。
+    lazy var bringForward: () -> Void = { [window] in
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        NSApp.comeForward()
+        window.makeKeyAndOrderFront(nil)
     }
 
     // MARK: 响应链
@@ -380,7 +385,8 @@ final class EditorWindow: NSWindow {
     var unsaved: UnsavedItem? {
         guard canvas.isDirty else { return nil }
         return UnsavedItem(id: canvas.source.current, title: canvas.title, save: { [self] () async throws(ActionError) in try await saveImage() },
-                           detail: "编辑中", thumbnail: thumbnail(), savedLocation: { [self] in canvas.isDirty ? nil : savedURL })
+                           detail: "编辑中", thumbnail: thumbnail(), savedLocation: { [self] in canvas.isDirty ? nil : savedURL },
+                           reveal: { [weak self] in if let self, !isClosed { bringForward() } })
     }
     /// 当前画面的缩略图，盖住的内容在这里也是盖住的。清单每半秒取一次，所以缩好存着；它自带像素，不借用底图。
     private func thumbnail() -> CGImage? {

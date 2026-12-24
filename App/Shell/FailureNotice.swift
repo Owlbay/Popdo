@@ -33,32 +33,56 @@ import Contracts
         }
     }
 
-    private static let openSettings = NSApplication.ModalResponse(rawValue: 1), enable = NSApplication.ModalResponse(rawValue: 2)
-    /// - Parameter openPlugins: 打开功能管理，功能没开时用。
-    static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess,
-                     openPlugins: @escaping @MainActor () -> Void, focus: FocusKeeper = .shared) {
-        guard error != .cancelled else { return }
-        if case .failed(.told, _) = error { return }   // 组件或授权说明窗里已经说过了；功能页由 `onFailure` 另记
-        let alert = PluginCenterDialogs.warning(title(for: action, in: catalog), text(for: error, in: catalog, action: action))
-        // 结果按按钮自带的标记认，不按第几个。
+    /// 「去开启」去哪儿。
+    enum Destination: Equatable { case component(ComponentID), overview }
+    /// 指得出是哪个组件就到它，有几个都能提供时替用户选不了，到功能总页。nil 即没有可开启的，不给这个按钮。
+    static func destination(for error: ActionError, in catalog: Catalog) -> Destination? {
         switch error {
-        case .needsPermission:
+        case .disabled(let id): return catalog.component(id) == nil ? .overview : .component(id)
+        case .missing(let capability):
+            let providers = catalog.components.filter { $0.provides.contains(capability) }
+            return providers.isEmpty ? nil : providers.count == 1 ? .component(providers[0].id) : .overview
+        default: return nil
+        }
+    }
+
+    private static let openSettings = NSApplication.ModalResponse(rawValue: 1), enable = NSApplication.ModalResponse(rawValue: 2)
+    /// 提示窗，以及点了「去开启」做什么；没有这个按钮时 `enable` 为 nil。
+    static func make(_ action: ActionID, _ error: ActionError, catalog: Catalog, openPlugins: @escaping @MainActor () -> Void,
+                     openComponent: (@MainActor (ComponentID) -> Void)? = nil) -> (alert: NSAlert, enable: (@MainActor () -> Void)?) {
+        let alert = PluginCenterDialogs.warning(title(for: action, in: catalog), text(for: error, in: catalog, action: action))
+        let destination = destination(for: error, in: catalog)
+        // 结果按按钮自带的标记认，不按第几个。
+        if case .needsPermission = error {
             alert.addButton(withTitle: "打开系统设置").tag = openSettings.rawValue
             alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"
-        case .disabled:
+        } else if destination != nil {
             alert.addButton(withTitle: "去开启").tag = enable.rawValue
             alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"
-        default: PluginCenterDialogs.addClose(to: alert)
-        }
+        } else { PluginCenterDialogs.addClose(to: alert) }
+        return (alert, destination.map { place in
+            if case .component(let id) = place, let openComponent { { openComponent(id) } } else { openPlugins }
+        })
+    }
+    /// - Parameters:
+    ///   - openPlugins: 打开功能总页，指不出是哪个组件时用。
+    ///   - openComponent: 打开设置并停到这个组件；不给就都去总页。
+    ///   - ask: 弹提示窗的办法；不给就居中弹出。
+    static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess,
+                     openPlugins: @escaping @MainActor () -> Void, openComponent: (@MainActor (ComponentID) -> Void)? = nil,
+                     ask: (@MainActor (NSAlert) async -> NSApplication.ModalResponse)? = nil, focus: FocusKeeper = .shared) {
+        guard error != .cancelled else { return }
+        if case .failed(.told, _) = error { return }   // 组件或授权说明窗里已经说过了；功能页由 `onFailure` 另记
+        let (alert, goEnable) = make(action, error, catalog: catalog, openPlugins: openPlugins, openComponent: openComponent)
         // 当场占用，不等 Task 开始：失败的动作随后就结束，它那份占用一放开，焦点会先还回去再被抢过来。
         let hold = focus.hold()
         Task {
-            let answer = await Prompt.show(alert, focus: focus)
+            let answer = if let ask { await ask(alert) } else { await Prompt.show(alert, focus: focus) }
             var isLeaving = false
             if answer == openSettings, case .needsPermission(let permission) = error {
                 permissions.openSettings(permission)
                 isLeaving = true
-            } else if answer == enable { openPlugins() }
+            } else if answer == enable { goEnable?() }
             hold.end(returning: !isLeaving)
         }
     }

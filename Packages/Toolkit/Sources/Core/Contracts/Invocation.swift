@@ -52,8 +52,10 @@ public struct SessionStatus: Sendable, Equatable {
     public var paused: Bool
     /// 带计时的会话（录制、听写）在开始、暂停、继续、收尾时各报一次。
     public var clock: SessionClock?
-    public init(_ text: String, fraction: Double? = nil, paused: Bool = false, clock: SessionClock? = nil) {
-        self.text = text; self.fraction = fraction; self.paused = paused; self.clock = clock
+    /// 组件自己进入了收尾（从浮条停、到了上限、锁屏）：之后不再收「结束」「暂停」，只能取消。报过一次就一直算，后面的报告不用再带。
+    public var isFinishing: Bool
+    public init(_ text: String, fraction: Double? = nil, paused: Bool = false, clock: SessionClock? = nil, isFinishing: Bool = false) {
+        self.text = text; self.fraction = fraction; self.paused = paused; self.clock = clock; self.isFinishing = isFinishing
     }
 }
 

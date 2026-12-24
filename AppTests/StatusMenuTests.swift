@@ -1,3 +1,4 @@
+import ActivityLedger
 import AppKit
 import CommandRouting
 import Contracts
@@ -15,6 +16,20 @@ import Testing
     init(context: ComponentContext) throws(ActionError) {}
     func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
     func shutdown() async throws(ActionError) { if Self.isStuck { throw .failed(.release, "测试") } }
+}
+/// 开始后一直等着，报告什么由测试给。
+@MainActor private final class Closing: Component {
+    static var report: (@MainActor (SessionStatus) -> Void)?, controls: [SessionControl] = []
+    nonisolated static let manifest = ComponentManifest(id: "test.closing", title: "听写", enabledByDefault: true,
+                                                         actions: [ActionDescriptor(id: "closing.go", title: "听写", controls: [.finish])])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        Self.report = call.report
+        try? await Task.sleep(for: .seconds(60))
+        throw .cancelled
+    }
+    func control(_ control: SessionControl, session: InvocationID) { Self.controls.append(control) }
+    func shutdown() async throws(ActionError) {}
 }
 @MainActor private let sticky = Registration(plugin: "test", components: [Sticky.self])
 @MainActor private let stickyPlugins = [PluginManifest(id: "test", title: "测试", components: [Sticky.manifest])]
@@ -77,6 +92,27 @@ import Testing
         #expect(restarted == 1 && shell.calls.isEmpty)
     }
 
+    /// 从浮条停、到了上限、锁屏：停是组件自己停的。
+    @Test func 组件报告收尾后_菜单不再给停止_正在运行也说正在停止() async throws {
+        let app = launch(registrations: Composition.registrations + [Registration(plugin: "test", components: [Closing.self])],
+                         plugins: Composition.plugins + [PluginManifest(id: "test", title: "测试", components: [Closing.manifest])])
+        Closing.controls = []; Closing.report = nil
+        let content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime), menu = NSMenu()
+        let task = try app.center.start(Invocation(action: "closing.go", source: .menu))
+        #expect(await eventually { Closing.report != nil })
+        Closing.report?(SessionStatus("00:08"))
+        content.menuNeedsUpdate(menu); #expect(menu.titles.prefix(3) == ["听写 00:08", "停止听写", "-"])
+        let session = try #require(app.center.sessions.first).id
+        Closing.report?(SessionStatus("00:08", isFinishing: true))
+        content.menuNeedsUpdate(menu); #expect(menu.titles.prefix(3) == ["听写 正在收尾", "取消听写", "-"])
+        let row = try #require(ActivitySnapshot.rows(sessions: app.center.sessions, catalog: app.center.catalog) { _ in "" }.first)
+        #expect(row.title == "听写" && row.detail == "正在停止" && row.mark == .spinner && row.buttons.isEmpty)
+        app.center.control(.finish, session: session); #expect(Closing.controls.isEmpty)
+        try menu.choose("取消听写")
+        await #expect(throws: ActionError.cancelled) { try await task.value.get() }
+        #expect(app.center.sessions.isEmpty)
+    }
+
     @Test func 功能归类_没有映射的也不会漏掉() {
         let catalog = launch().center.catalog
         func category(_ id: ActionID) -> ActionCategory? { .of(id, in: catalog) }
@@ -101,10 +137,34 @@ import Testing
         return isAlerting
     }
 
-    @Test func 平时是模板图_只缺权限也一样() throws {
+    @Test func 平时是模板图_没问过的权限不算() throws {
         let app = launch(), menu = show(app); defer { menu.remove() }
         #expect(!permissions.isGranted(.screenCapture))
         #expect(try !isAlerting(menu))
+    }
+
+    @Test func 权限问过没给就亮_给了就灭_不必重启也不必动开关() throws {
+        let access = Access(), app = Composition(shell: shell, defaults: defaults, permissions: access, registrations: [sticky, .hostPermissions], plugins: stickyPlugins)
+        let menu = app.makeStatusMenu(), signal = try #require(app.capabilities.service(.permissionCenter, for: app.ledger.host)).changes; defer { menu.remove() }
+        #expect(try !isAlerting(menu))
+        access.asked = [.screenCapture]; signal.send(); #expect(try isAlerting(menu))
+        access.granted = [.screenCapture]; signal.send(); #expect(try !isAlerting(menu))
+    }
+    /// 在系统设置里改授权时本应用在后台，没有信号送来。
+    @Test func 授权变了却没有信号_打开菜单时重算() throws {
+        let access = Access(), app = Composition(shell: shell, defaults: defaults, permissions: access, registrations: [sticky], plugins: stickyPlugins)
+        let menu = app.makeStatusMenu(), list = try #require(menu.item.menu); defer { menu.remove() }
+        access.asked = [.screenCapture]; #expect(try !isAlerting(menu))
+        menu.menuNeedsUpdate(list); #expect(try isAlerting(menu))
+        access.granted = [.screenCapture]; #expect(try isAlerting(menu))
+        menu.menuNeedsUpdate(list); #expect(try !isAlerting(menu) && list.numberOfItems > 0)
+    }
+    @MainActor private final class Access: PermissionAccess {
+        var asked: Set<Permission> = [], granted: Set<Permission> = []
+        func isGranted(_ permission: Permission) -> Bool { granted.contains(permission) }
+        func wasAsked(_ permission: Permission) -> Bool { asked.contains(permission) }
+        func request(_ permission: Permission, reason: String) async -> Bool { false }
+        func openSettings(_ permission: Permission) {}
     }
 
     @Test func 恢复模式要处理() throws {

@@ -174,10 +174,27 @@ import Testing
         let model = app.shortcuts
         model.start(); defer { model.stop() }
         func fail(_ combo: KeyCombo) -> String? { model.begin("host.search"); model.recorder.press(combo); model.recorder.release(); return model.recorder.failure?.reason }
-        #expect(fail(KeyCombo(36, .command)) == "「编辑」的固定按键")                                        // ⌘⏎ 没列在固定按键页，也照样拦
+        #expect(fail(KeyCombo(36, .command)) == "「搜索」的固定按键")                                        // ⌘⏎ 没列在固定按键页，也照样拦；几处都用时点名目录里排前面的
         #expect(fail(KeyCombo(1, .command))?.hasSuffix("的固定按键") == true && fail(KeyCombo(31, .command))?.hasSuffix("的固定按键") == true)
         #expect(model.recorder.reminded == nil && keys.combos.isEmpty && app.hotkeys.bindings.isEmpty)
         #expect([36, 1, 31].allSatisfy { KeyCombo($0, .command).commonUse == nil })                      // 录不进来的不必有提醒
+    }
+
+    /// F11 的面板认得的键：自己的六个，加上来源给动作配的几个。
+    @Test func 搜索面板的固定键登记齐了_页上只列常用的_别名查得到() throws {
+        let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys), model = app.shortcuts
+        model.start(); defer { model.stop() }
+        let own = app.center.catalog.actions.filter { $0.scope == .searchPanel }
+        #expect(own.compactMap(\.suggestedKey?.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "⌘Y", "空格", "⌘⏎", "⌥⌘C"])
+        #expect(own.filter(\.isListed).map(\.title) == ["选择", "选择", "执行", "更多动作", "返回"])
+        for combo in [KeyCombo(16, .command), KeyCombo(36, .command), KeyCombo(8, [.option, .command])] {
+            model.begin("host.search"); model.recorder.press(combo); model.recorder.release()
+            #expect(model.recorder.failure?.reason == "「搜索」的固定按键", "\(combo.displayText)")
+        }
+        #expect(keys.combos.isEmpty && app.hotkeys.bindings.isEmpty)
+        func found(_ query: String) -> [ActionID] { model.query = query; return model.visibleFixed.flatMap(\.rows).map(\.id) }
+        #expect(found("更多操作") == ["host.search.actions"] && found("下一个").contains("host.search.up") && found("后退") == ["host.search.back"])
+        #expect(app.center.catalog.action("host.window.close")?.aliases == ["关窗"])
     }
 
     @Test func 暂停时改键_说恢复后生效() async throws {

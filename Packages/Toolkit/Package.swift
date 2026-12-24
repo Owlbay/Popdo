@@ -146,6 +146,8 @@ let package = Package(
         // 编辑窗口里不必显示窗口就能查的部分，随时能跑。
         tests("EditorOffscreenTests", ["CaptureEditor", "Look"]),
         tests("CapturePinTests", ["CapturePin"]),
+        // 贴图里拉着幕布、不上屏幕就能查的部分，随时能跑。
+        tests("PinOffscreenTests", ["CapturePin"]),
         // 分阶段检查（T07）：统计与报告、在应用之外采样的命令行工具、它们的测试。应用链接不到。
         .target(name: "StageCheck", dependencies: ["Contracts"], path: "Tests/StageCheck"),
         .executableTarget(name: "StageCheckTool", dependencies: ["StageCheck"], path: "Tests/StageCheckTool"),

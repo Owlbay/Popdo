@@ -32,7 +32,7 @@ public final class PinComponent: Component {
         /// 停用前的询问、旁白与菜单都靠它分清是哪一张，所以带编号。
         let title: String, fileName: String
         let source = ContentSource()
-        /// 用户隐藏与锁屏隐藏分开记，都只由「显示隐藏的贴图」清除（PIN-04）。
+        /// 用户隐藏与锁屏隐藏分开记，都只由用户清除：「显示隐藏的贴图」，或指名打开这一张（PIN-04）。
         package fileprivate(set) var hidden = false, hiddenByLock = false
         /// 最近一次存到了哪里。
         package fileprivate(set) var savedURL: URL?
@@ -215,6 +215,15 @@ public final class PinComponent: Component {
     private func bringForward(_ pin: Pin) {
         guard let index = pins.firstIndex(where: { $0 === pin }) else { return }
         pins.append(pins.remove(at: index))
+    }
+    /// 「正在运行」里点了「打开」：藏着的也要露出来，否则点了没反应。别的贴图不动。
+    private func reveal(_ pin: Pin) {
+        guard pins.contains(where: { $0 === pin }) else { return }
+        pin.hidden = false; pin.hiddenByLock = false
+        pin.panel.rescue()
+        bringForward(pin)
+        refresh()
+        if isVisible(pin) { pin.panel.focus() }
     }
     private func cycle(from pin: Pin, forward: Bool) {
         let shown = pins.filter(isVisible).sorted { $0.number < $1.number }
@@ -443,7 +452,7 @@ public final class PinComponent: Component {
                 let content = try pin.content.transferred(to: owner)
                 defer { content.release() }
                 try await save(pin, content)
-            }, detail: pin.hidden || pin.hiddenByLock ? "隐藏中" : "钉在最前", thumbnail: pin.thumbnail, savedLocation: { pin.savedURL })
+            }, detail: pin.hidden || pin.hiddenByLock ? "隐藏中" : "钉在最前", thumbnail: pin.thumbnail, savedLocation: { pin.savedURL }, reveal: { [weak self, weak pin] in if let self, let pin { reveal(pin) } })
         }
     }
 

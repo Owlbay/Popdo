@@ -8,11 +8,15 @@ import SwiftUI
     static let width: CGFloat = 680, input: CGFloat = 60, footer = PanelFooter.height, preview: CGFloat = 250
     static let padding: CGFloat = 8, strip: CGFloat = 44, stripGap: CGFloat = 4, empty: CGFloat = 150
     static let actionsWidth: CGFloat = 236, action: CGFloat = 28, actionsPadding: CGFloat = 6
+    /// 动作浮层里的分隔线，连上下留白。
+    static let actionGap: CGFloat = 11
     /// 内容区上限，正好 8 个单行。
     static let maxContent: CGFloat = 368
     static let maxHeight = input + maxContent + footer
 
     static func row(_ item: SearchResult) -> CGFloat { item.subtitle == nil ? 44 : 50 }
+    /// 浮层里几个动作连同分隔线的高度。
+    static func actions(_ actions: [SearchResult.Action]) -> CGFloat { CGFloat(actions.count) * action + CGFloat(actions.dropFirst().count(where: \.startsGroup)) * actionGap }
     static func hasFooter(_ model: SearchModel) -> Bool { model.status != nil || model.hasMoreActions }
     static func height(of model: SearchModel) -> CGFloat { input + content(of: model) + (hasFooter(model) ? footer : 0) }
 
@@ -25,7 +29,7 @@ import SwiftUI
         var height = blocks.reduce(padding * 2, +)
         if model.isActionsOpen, let selected = model.selected, let first = model.rows.first {
             // 浮层整个放得下，并从第一行下面开始，免得盖住最常选中的那一行。
-            let actions = CGFloat(selected.item.actions.count) * action + actionsPadding * 2
+            let actions = Self.actions(selected.item.actions) + actionsPadding * 2
             height = max(height, padding + row(first.item) + 13 + actions + padding)
             // 也不盖住预览栏里的缩略图（画板 BaseSearchFileActions）。
             if selected.item.preview?.file != nil { height = max(height, 20 + SearchImages.thumbnailSize.height + 4 + actions + padding) }
@@ -140,6 +144,7 @@ struct SearchView: View {
     private func actionList(_ row: SearchModel.Row) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(row.item.actions.enumerated()), id: \.element.id) { offset, action in
+                if offset > 0, action.startsGroup { Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap) }
                 ActionRow(action: action, isDefault: offset == 0, isSelected: offset == model.actionIndex, isEnabled: row.unavailable == nil) {
                     model.selectAction(action.id)
                 } run: { model.selectAction(action.id); execute() }

@@ -3,26 +3,29 @@ import Contracts
 import Look
 import PluginRuntime
 
-/// 菜单栏图标，菜单的内容见 `MenuContent`。图标跟着运行时的变化走。
+/// 菜单栏图标，菜单的内容见 `MenuContent`。图标跟着运行时的变化走，打开菜单时也重算一次。
 @MainActor final class StatusMenu: MenuContent {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let vault: PreferenceVault?
-    private var changes: Subscription?
+    private var changes: [Subscription] = []
     /// 图标现在是不是「需要处理」；nil 即还没设过。
     private var isAlerting: Bool?
 
-    /// - Parameter runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
+    /// - Parameters:
+    ///   - runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
+    ///   - permissionChanges: 授权可能变了的时候发，不经过运行时。
     init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
+         permissions: (any PermissionAccess)? = nil, permissionChanges: ChangeSignal? = nil,
          front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        self.vault = vault
-        super.init(center: center, shortcut: shortcut, runtime: runtime, front: front, restart: restart)
+        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, permissions: permissions, front: front, restart: restart)
         item.button?.toolTip = "一下"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         refreshIcon()
-        changes = runtime?.changes.observe { [weak self] in self?.refreshIcon() }
+        changes = [runtime?.changes, permissionChanges].compactMap { $0?.observe { [weak self] in self?.refreshIcon() } }
     }
+    /// 用户在系统设置里改授权时本应用在后台，收不到信号；打开菜单时补上，图标与眼前的状态不会相反。
+    override func menuNeedsUpdate(_ menu: NSMenu) { super.menuNeedsUpdate(menu); refreshIcon() }
     func remove() { NSStatusBar.system.removeStatusItem(item) }
 
     /// 重算图标状态。重置读不出来的设置不发 `runtime.changes`，做完要自己调它。
@@ -32,13 +35,6 @@ import PluginRuntime
         isAlerting = needsAttention
         item.button?.image = needsAttention ? BrandMark.attention(size: 18, bar: Self.bar, triangle: Self.triangle) : BrandMark.template(size: 18)
         item.button?.setAccessibilityLabel(needsAttention ? "「一下」菜单，需要处理" : "「一下」菜单")
-    }
-    /// 缺权限不算：没用过的权限不该让图标一直亮着。
-    private var needsAttention: Bool {
-        guard let runtime, let vault else { return false }
-        return runtime.recovering
-            || (["host.switches", "host.hotkeys"] as [ComponentID]).contains { vault.damaged.contains($0) || vault.hasBackup($0) }
-            || runtime.catalog.components.contains { if case .releaseFailed = runtime.state(of: $0.id) { true } else { false } }
     }
     // 不是模板图，系统不会替它换色。菜单栏的深浅随桌面图片变，与应用外观无关，所以画的时候才取。
     private static let bar = color(light: .black, dark: .white)
@@ -54,7 +50,7 @@ import PluginRuntime
     private let center: any CommandCenter
     /// 动作当前绑定的全局键，只用于显示。
     private let shortcut: (ActionID) -> KeyCombo?
-    fileprivate let runtime: PluginRuntime?
+    private let runtime: PluginRuntime?, vault: PreferenceVault?, permissions: (any PermissionAccess)?
     private let front: () -> ScreenTarget?, restart: () -> Void
     /// 这次打开时的前台窗口与后台活动。
     private var target: ScreenTarget?, activities: [(component: ComponentID, activity: Activity)] = []
@@ -71,9 +67,21 @@ import PluginRuntime
 
     /// - Parameter front: 菜单打开时取一次前台窗口，交给 `usesTarget` 的动作。
     /// - Parameter restart: 恢复模式里的「正常启动」。
-    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil,
-         front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.front = front; self.restart = restart
+    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
+         permissions: (any PermissionAccess)? = nil, front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
+        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.permissions = permissions; self.front = front; self.restart = restart
+    }
+
+    /// 有没有事要用户处理。权限与侧栏同一个算法；不缓存，每次现查。
+    var needsAttention: Bool {
+        guard let runtime, let vault else { return false }
+        return runtime.recovering
+            || (["host.switches", "host.hotkeys"] as [ComponentID]).contains { vault.damaged.contains($0) || vault.hasBackup($0) }
+            || runtime.catalog.components.contains { component in
+                if case .releaseFailed = runtime.state(of: component.id) { return true }
+                guard let permissions else { return false }
+                return !component.deniedPermissions(isOn: runtime.isOn(component.id), wasAsked: permissions.wasAsked, isGranted: permissions.isGranted).isEmpty
+            }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

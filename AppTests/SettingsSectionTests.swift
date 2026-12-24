@@ -61,6 +61,13 @@ extension Fake {
     init(context: ComponentContext) throws(ActionError) { self.context = context; Part.of("solo.one").created += 1 }
 }
 
+/// 单组件功能的公共部分：只会缺权限，没有东西可摆。
+@MainActor private final class SoloCommon: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "solo.common", title: "底子", enabledByDefault: false, actions: [], permissions: [.screenCapture: "看屏幕"], isShared: true)
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
+
 /// 组件清单里声明过的一样共享能力，凭租约发放。
 @MainActor private final class Tool {
     let owner: Owner
@@ -132,7 +139,7 @@ private struct BlockView: View {
     init() { Part.parts = [:]; desk.windows = { [] }; desk.isActive = false }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private func launch(sections: [SettingsSection]? = nil) throws -> Composition {
+    private func launch(sections: [SettingsSection]? = nil, solo: [any Component.Type] = [Solo.self]) throws -> Composition {
         let notes = notes
         func section(_ id: ComponentID, _ slot: SettingsSection.Slot, _ name: String, _ height: CGFloat = 30) -> SettingsSection {
             SettingsSection(component: id, slot: slot) { AnyView(BlockView(name, $0, notes, height: height)) }
@@ -151,7 +158,7 @@ private struct BlockView: View {
                                 section("mix.voice", .page(order: 2), "页二", 900), section("mix.voice", .below, "下方"), section("mix.voice", .trailing, "行尾"),
                                 section("mix.paste", .page(order: 1), "页一"), section("mix.common", .below, "公共"),
                              ], beforeEnable: before, maintenance: ["mix.voice": { [unowned self] in await maintain($0) }, "mix.common": { [unowned self] in await maintainCommon($0) }]),
-                             Registration(plugin: "solo", components: [Solo.self], settings: sections == nil ? [section("solo.one", .below, "独个下方", 0)] : [])]
+                             Registration(plugin: "solo", components: solo, settings: sections == nil ? [section("solo.one", .below, "独个下方", 0)] : [])]
         let headers = [PluginManifest(id: "mix", title: "混合", symbol: "mic", order: 1, components: []), PluginManifest(id: "solo", title: "独个", symbol: "star", order: 2, components: [])]
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: permissions, focus: desk.focus, registrar: keys, registrations: registrations, plugins: Composition.plugins(from: headers, registrations))
@@ -311,6 +318,118 @@ private struct BlockView: View {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
+    }
+
+    // MARK: 自己摆键帽、放在动作行之后
+
+    private func block(_ id: ComponentID, _ slot: SettingsSection.Slot, _ name: String, _ height: CGFloat = 30, actions: [ActionID] = []) -> SettingsSection {
+        SettingsSection(component: id, slot: slot, actions: actions) { [notes] in AnyView(BlockView(name, $0, notes, height: height)) }
+    }
+    /// 「下方」与「之后」两块之间排着几行动作：每行 34，每组末尾留 6 点。
+    private var rowsBetween: CGFloat { (notes.frames["之后"]!.minY - notes.frames["下方"]!.maxY - (notes.frames["之后"]!.minY - notes.frames["下方"]!.maxY > 6 ? 12 : 6)) / 34 }
+
+    @Test func 动作行之后也能放设置区_每组末尾留6点_没内容的不留() async throws {
+        var sections = [block("mix.voice", .below, "下方"), block("mix.voice", .afterActions, "之后"), block("mix.paste", .below, "下一个")]
+        let app = try launch(sections: sections), view = await host(app, center(app), "mix")
+        #expect(await eventually { self.notes.frames.count == 3 } && rowsBetween == 2, "\(notes.frames)")
+        let next = notes.frames["下一个"]!.minY - notes.frames["之后"]!.maxY
+        #expect(notes.frames["之后"]!.width == 588)
+        // 两块都不显示时，动作行还是紧跟组件行，末尾一样是 6 点。
+        notes.frames = [:]; sections[0] = block("mix.voice", .below, "下方", 0); sections[1] = block("mix.voice", .afterActions, "之后", 0)
+        let bare = try launch(sections: sections), other = await host(bare, center(bare), "mix")
+        #expect(await eventually { self.notes.frames.count == 3 })
+        #expect(notes.frames["之后"]!.minY - notes.frames["下方"]!.minY == 34 * 2 + 6 && notes.frames["下一个"]!.minY - notes.frames["之后"]!.minY == next - 6)
+        withExtendedLifetime((view, other)) {}
+    }
+
+    /// 画板 MicSettings：一张卡两行，中间一条线。
+    @Test func 单组件页_动作行之后的设置区与动作同一张卡_没内容时不多一条线() async throws {
+        let app = try launch(sections: [block("solo.one", .afterActions, "之后", 44), block("solo.one", .page(order: 0), "页")]), view = await host(app, center(app), "solo")
+        #expect(await eventually { self.notes.frames.count == 2 })
+        let after = notes.frames["之后"]!, top: CGFloat = notes.frames["页"]!.minY
+        #expect(after.width == 588 && top - after.maxY == cardGroupSpacing, "\(notes.frames)")
+        notes.frames = [:]
+        let empty = try launch(sections: [block("solo.one", .below, "上", 0), block("solo.one", .afterActions, "之后", 0)]), blank = await host(empty, center(empty), "solo")
+        #expect(await eventually { self.notes.frames.count == 2 })
+        let plain = try launch(sections: []), bare = await host(plain, center(plain), "solo")
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(try #require(bitmap(blank)) == bitmap(bare))
+        withExtendedLifetime(view) {}
+    }
+
+    @Test func 自己摆键帽的动作不再成行_设置区没出来时照旧() async throws {
+        let sections = [block("mix.voice", .below, "下方"), block("mix.voice", .afterActions, "之后"), block("mix.voice", .page(order: 0), "键帽", actions: ["mix.talk"])]
+        let app = try launch(sections: sections), view = await host(app, center(app), "mix")
+        #expect(await eventually { self.notes.frames.count == 3 } && rowsBetween == 1, "\(notes.frames)")
+        // 造不出上下文的那块不显示，它摆的动作回到自己的行上；从别处定位来也停在那一行。
+        notes.frames = [:]; notes.anchors = [:]
+        let broken = try launch(sections: sections), model = center(broken), context = model.wiring.context
+        var made = 0
+        model.wiring.context = { made += 1; return made == 3 ? nil : context($0) }
+        model.landing = SettingsLanding(page: "mix", anchor: "mix.talk")
+        let other = await host(broken, model, "mix")
+        #expect(await eventually { self.notes.frames.count == 2 } && rowsBetween == 2, "\(notes.frames)")
+        #expect(notes.marks["下方"] == AnyHashable(ActionID("mix.talk")) && notes.anchors["下方"] == nil)
+        withExtendedLifetime((view, other)) {}
+    }
+
+    /// 画板 WinSetLayout：唯一的组件把键帽全摆在自己的格子里，页面上没有动作行，格子就从最上面开始。
+    @Test func 动作全由设置区摆_不留空卡() async throws {
+        let app = try launch(sections: [block("solo.one", .page(order: 0), "格子", actions: ["solo.go"])]), view = await host(app, center(app), "solo")
+        #expect(await eventually { self.notes.frames.count == 1 })
+        let top = notes.frames["格子"]!.minY
+        notes.frames = [:]
+        let plain = try launch(sections: [block("solo.one", .page(order: 0), "格子")]), bare = await host(plain, center(plain), "solo")
+        #expect(await eventually { self.notes.frames.count == 1 })
+        #expect(notes.frames["格子"]!.minY == top + 38 + cardGroupSpacing, "\(top) \(notes.frames)")
+        // 行尾有设置时只剩组件行，高 44，下面不多一条线；另有一块什么都没显示时也一样。
+        for extra in [[], [block("solo.one", .below, "下方", 0), block("solo.one", .afterActions, "之后", 0)]] {
+            notes.frames = [:]
+            let app = try launch(sections: [block("solo.one", .page(order: 0), "格子", actions: ["solo.go"]), block("solo.one", .trailing, "行尾")] + extra), view = await host(app, center(app), "solo")
+            #expect(await eventually { self.notes.frames.count == 2 + extra.count })
+            #expect(notes.frames["格子"]!.minY == top + 44 + cardGroupSpacing, "\(top) \(notes.frames)")
+            withExtendedLifetime(view) {}
+        }
+        withExtendedLifetime((view, bare)) {}
+    }
+
+    @Test func 动作全由设置区摆_公共部分只缺权限_只多出警告条() async throws {
+        let app = try launch(sections: [block("solo.one", .page(order: 0), "格子", actions: ["solo.go"])], solo: [SoloCommon.self, Solo.self]), model = center(app), view = await host(app, model, "solo")
+        await model.open(["solo.one"])
+        #expect(await eventually { self.notes.frames.count == 1 } && model.plugins.contains { $0.isSingle && $0.shared.count == 1 })
+        let top = notes.frames["格子"]!.minY
+        permissions.asked = [.screenCapture]; model.permissionsChanged()
+        #expect(model.row("solo.common").map(model.deniedPermissions) == [.screenCapture])
+        #expect(await eventually { view.layoutSubtreeIfNeeded(); return self.notes.frames["格子"]!.minY == top + 48 + cardGroupSpacing }, "\(top) \(notes.frames)")
+        try await app.runtime.disable(["solo.one"])
+    }
+
+    @Test func 查找与定位快捷键_都停到摆它的那一块并送动作编号() async throws {
+        let app = try launch(sections: [block("mix.voice", .page(order: 0), "垫高", 1500), block("mix.voice", .page(order: 1), "键帽", 300, actions: ["mix.talk"])])
+        let settings = app.makeSettings(autosaveName: "").model
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
+        let window = UnseenWindow(view, size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
+        /// 那一块整个露在页面里。
+        func isShown() -> Bool { view.layoutSubtreeIfNeeded(); return notes.frames["键帽"].map { $0.minY >= 0 && $0.maxY <= window.frame.height } == true }   // 全局坐标从标题栏算起
+        settings.open("mix")
+        #expect(await eventually { self.notes.frames.count == 2 } && !isShown(), "\(view.bounds) \(notes.frames)")
+        // 侧栏里查找
+        settings.query = "说话"; settings.select(try #require(settings.rows.first { $0.title == "说话" }).id)
+        #expect(await eventually { self.notes.anchors["键帽"] == "mix.talk" && isShown() }, "\(notes.anchors) \(notes.frames)")
+        // 查别的、清掉查找词，锚点都跟着撤。
+        settings.query = "点一下"; settings.select(try #require(settings.rows.first { $0.title == "点一下" }).id)
+        #expect(await eventually { self.notes.anchors["键帽"] == nil && !isShown() }, "\(notes.anchors) \(notes.frames)")
+        // 从别处叫 `.reveal(.shortcut)`
+        let door = try #require(app.capabilities.service(.reveal, for: app.ledger.host))
+        shell.onCall = { settings.open(app.pluginCenter.landing?.page) }
+        door.reveal(.shortcut("mix.talk"))
+        #expect(shell.calls.last == "settings:mix" && app.shortcuts.revealed == nil)
+        #expect(await eventually { self.notes.anchors["键帽"] == "mix.talk" && isShown() }, "\(notes.anchors) \(notes.frames)")
+        // 没有设置区摆它的照旧去快捷键页。
+        shell.onCall = {}; door.reveal(.shortcut("mix.tap"))
+        #expect(shell.calls.last == "settings:hotkeys" && app.shortcuts.revealed == "mix.tap")
+        settings.close()
     }
 
     // MARK: 上下文里的几样
@@ -552,6 +671,27 @@ private struct BlockView: View {
         try await app.runtime.disable(plugin: "mix")
     }
 
+    /// 「插入」自己不要权限，缺录屏的是它用到的公共部分：没有开关，一样要处理。
+    @Test(arguments: [("mix.paste", Permission.screenCapture), ("mix.voice", .microphone), ("mix.voice", .accessibility)] as [(ComponentID, Permission)])
+    func 菜单栏图标_菜单与侧栏同一个结论(_ id: ComponentID, _ permission: Permission) async throws {
+        let app = try launch(), model = center(app)
+        let menu = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault, permissions: permissions)
+        let page = PermissionsDataModel(center: model, commands: app.center, permissions: permissions)
+        /// 三处一致时是那个结论，不一致是 nil。
+        func verdict() -> Bool? {
+            model.permissionsChanged(); page.readPermissions()
+            let side = model.entries(shortcuts: app.shortcuts) {}.contains(where: \.needsAttention)
+            return side == menu.needsAttention && side == page.needsAttention ? side : nil
+        }
+        permissions.granted = Set(Permission.allCases).subtracting([permission])
+        permissions.asked = [permission]; #expect(verdict() == false)          // 功能都关着
+        try app.runtime.enable([id])
+        permissions.asked = []; #expect(verdict() == false)                    // 没问过，用到时会问
+        permissions.asked = [permission]; #expect(verdict() == (permission != .accessibility))   // 辅助功能只当作可选用到
+        permissions.granted.insert(permission); #expect(verdict() == false)
+        permissions.granted.remove(permission); try await app.runtime.disable([id]); #expect(verdict() == false)
+    }
+
     @Test func 需要处理_动作权限加上清单里不是可选的() throws {
         let app = try launch(), model = center(app), page = PermissionsDataModel(center: model, commands: app.center, permissions: permissions)
         permissions.asked = [.microphone, .accessibility]
@@ -614,6 +754,17 @@ private struct BlockView: View {
         }
         door.reveal(.component("没有这个")); #expect(shell.calls.last == "settings" && center.landing == nil)
         #expect(app.runtime.switches.enabled.isEmpty && Part.created == 0)    // 只定位，不替用户开
+    }
+
+    /// 走真实装配的失败出口，只把弹窗换成替用户点「去开启」。
+    @Test func 失败提示点去开启_定位到那个组件_指不出的到总页() async throws {
+        let (app, _) = try launch()
+        app.dialogs.present = { alert, _ in NSApplication.ModalResponse(rawValue: alert.buttons.first { $0.title == "去开启" }?.tag ?? 0) }
+        #expect(throws: ActionError.disabled("mix.voice")) { _ = try app.center.start(Invocation(action: "mix.tap", source: .search)) }
+        #expect(await eventually { !self.shell.calls.isEmpty } && shell.calls == ["settings:mix"] && app.pluginCenter.landing == SettingsLanding(page: "mix", component: "mix.voice"), "\(shell.calls)")
+        app.center.onFailure("mix.tap", .disabled("没有这个"))
+        #expect(await eventually { self.shell.calls.count == 2 } && shell.calls.last == "plugins", "\(shell.calls)")
+        #expect(app.runtime.switches.enabled.isEmpty)                         // 只带过去，不替用户开
     }
 
     @Test func 没交付的页只打开设置窗() throws {

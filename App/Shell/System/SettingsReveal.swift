@@ -22,7 +22,10 @@ import Contracts
             open(plugin, .init(page: plugin, component: features?.catalog.component(id)?.isShared == true ? nil : id))
         // 开窗时快捷键页的模型会重新开始，所以先开窗再叫它。
         case .shortcuts: open("hotkeys")
-        case .shortcut(let action): open("hotkeys"); shortcuts?.reveal(action)
+        case .shortcut(let action):
+            // 键帽摆在功能页自己的设置区里的，停到那一块。
+            guard let features, features.section(placing: action) != nil, let page = features.catalog.owner(of: action).flatMap(features.catalog.plugin(of:))?.rawValue else { open("hotkeys"); shortcuts?.reveal(action); return }
+            open(page, .init(page: page, anchor: action.rawValue))
         case .keyPreset(let component): open("hotkeys"); shortcuts?.previewPreset(of: component)
         case .permission(let permission): allow(permission)
         case .services(let purpose): open("services", purpose.map { .init(page: "services", anchor: $0) })

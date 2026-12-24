@@ -25,8 +25,10 @@ import SwiftUI
 /// 功能页上的一块设置，由组件自己的目标给出视图。组件关着时照常显示，所以只给它设置上下文，不给实例。
 struct SettingsSection {
     enum Slot {
-        /// 所属组件行下方的几行。
+        /// 所属组件行下方、动作行之前的几行。
         case below
+        /// 所属组件的动作行之后的几行，与动作在同一张卡里（画板 MicSettings 的「按键方式」）。
+        case afterActions
         /// 组件行的行尾。
         case trailing
         /// 组件卡之后的一块，按次序排。
@@ -34,5 +36,8 @@ struct SettingsSection {
     }
     var component: ComponentID
     var slot: Slot
+    /// 自己摆键帽的动作：这一块显示着的时候，功能页不再另给它们各列一行。只认同一个功能的。
+    /// 查找与 `.reveal(.shortcut)` 会停到这一块，并把动作编号当锚点送来（`revealAnchor`）；键帽那一处写 `.id(编号)` 就能滚到。
+    var actions: [ActionID] = []
     var view: @MainActor (SettingsContext) -> AnyView
 }
