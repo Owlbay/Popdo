@@ -46,7 +46,7 @@ import WorkBudget
     private(set) var plan: LivePlan?, state = LiveState.ready, view: NSView?
     let target = Paper.target, geometry = LiveGeometry(width: Paper.width, height: Paper.viewport, scale: 1, fps: 12), audio = LiveAudio(), clock = SessionClock(), changes = ChangeSignal()
     private var sink: (any LiveSink)?, ending: LiveEnding?, waiters: [CheckedContinuation<LiveEnding, Never>] = [], time = 0.0
-    func prepare(_ plan: LivePlan, for call: Invocation) async throws(ActionError) -> any LivePreparation { self.plan = plan; return self }
+    func prepare(_ plan: LivePlan, for call: Invocation) async throws(ActionError) -> any LivePreparation { self.plan = plan; ending = nil; state = .ready; return self }
     func outcome() async throws(ActionError) -> LiveOutcome { .started(self) }
     func start(delivering sink: any LiveSink) async throws(ActionError) { self.sink = sink; state = .running; send(Paper.frame(at: 0)) }
     func send(_ buffer: CVPixelBuffer?) {
@@ -69,6 +69,8 @@ import WorkBudget
 }
 @MainActor private final class Quiet: HintPresenting, DonePresenting {
     private(set) var shows = 0
+    let run: ((ScrollCommand) -> Void)?
+    init(_ run: ((ScrollCommand) -> Void)? = nil) { self.run = run }
     func show(_ hint: ScrollHint?, canUndo: Bool) {}
     func show() { shows += 1 }
     func close() {}
@@ -96,7 +98,7 @@ import WorkBudget
     private let reel = Reel(), asker = Asker(), drawer: Drawer, app: Composition
 
     init() throws {
-        ScrollRun.makeHints = { _, _ in Quiet() }
+        ScrollRun.makeHints = { Quiet($1) }
         LongResult.makeWindow = { _, _ in Quiet() }
         let desk = folder.appending(path: "桌面")
         try FileManager.default.createDirectory(at: desk, withIntermediateDirectories: true)
@@ -150,6 +152,21 @@ import WorkBudget
         result.requestClose()
         #expect(await soon { component?.results.isEmpty == true } && asker.asked.isEmpty)
         #expect(!app.ledger.entries().contains { $0.holders.contains { $0.component == "capture.scroll" } })
+    }
+    /// 「缩小选区」重来后又截上了，不能说成「正在准备」：已经有拼好的内容了。
+    @Test func 缩小选区重来的那一遍_别的截图被拦时说先结束长截图() async throws {
+        try app.runtime.enable(["capture.scroll", "capture.shot"])
+        let task = try app.center.start(Invocation(action: ScrollComponent.start, source: .menu)), id = try #require(app.center.sessions.first?.id)
+        #expect(await soon { app.center.sessions.first?.status == SessionStatus("360 × 600") })
+        let first = try #require(component?.run)
+        func notice() -> NSAlert { FailureNotice.make("capture.shot.region", .busy("capture.scroll", id), catalog: app.center.catalog, openPlugins: {}, center: app.center).alert }
+        #expect(notice().messageText == "正在长截图")
+        (first.hints as? Quiet)?.run?(.shrink)
+        #expect(await soon { component?.run.map { $0 !== first && $0.height == 600 } == true })
+        #expect(notice().messageText == "没截到图" && notice().informativeText.contains("先结束正在进行的「长截图」"))
+        (component?.run?.hints as? Quiet)?.run?(.cancel)
+        let result = await task.value
+        #expect(throws: ActionError.cancelled) { try result.get() }
     }
     /// 编辑、钉住、识字开着才有按钮，关了就没有；长截图照样能用。
     @Test func 完成窗的按钮跟着别的功能开关走() async throws {

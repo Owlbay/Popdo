@@ -243,6 +243,17 @@ extension Launch { fileprivate func file(_ suffix: String) -> URL? { saved.first
         #expect(await !task.value.isSuccess && launch.asked == ["正在准备录屏", "正在准备录屏"] && launch.app.liveOccupancy() == nil)
         go.finish()
     }
+    /// 长截图停在准备条上也一样。
+    @Test func 长截图的准备条上按截图键_提示的按钮回到准备条() async throws {
+        let launch = try open(["capture.scroll", "capture.shot"]), center = launch.app.center
+        launch.answers["正在准备长截图"] = "回到长截图"
+        let task = try launch.start("capture.scroll.start")
+        #expect(await soon { launch.framing != nil })
+        await #expect(throws: ActionError.self) { _ = try await center.start(Invocation(action: "capture.shot.region", source: .hotkey)).value.get() }
+        #expect(await soon { launch.surfaces.last?.reveals == 1 } && launch.asked == ["正在准备长截图"])
+        launch.framing?.send(.cancel)
+        #expect(await !task.value.isSuccess && launch.app.liveOccupancy() == nil)
+    }
     @Test func 视频转成动图_两份各存各的() async throws {
         let launch = try open(), task = try await launch.record(RecordVideo.start)
         await launch.feed(1)

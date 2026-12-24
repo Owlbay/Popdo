@@ -238,6 +238,40 @@ import WorkBudget
         rig.side.press("取消"); _ = await task.value
         await rig.close()
     }
+    /// 别处「回到长截图」、再按同一个键，都带回准备条；正弹着授权时不动，开始后带回的是控制条。
+    @Test func 停在准备条上_带得回来() async throws {
+        let rig = try Rig(), task = try await rig.prepare(), router = rig.bench.router, id = router.sessions[0].id
+        #expect(router.canReveal(id))
+        router.control(.reveal, session: id)
+        _ = await (try router.start(Invocation(action: ScrollComponent.start, source: .hotkey))).value
+        #expect(rig.live.reveals == 2 && rig.live.plans.count == 1)
+        rig.live.isAside = true
+        router.control(.reveal, session: id)
+        #expect(rig.live.reveals == 2 && !router.canReveal(id))
+        rig.live.isAside = false
+        rig.live.begin()
+        #expect(await soon { router.sessions.last?.status != nil })
+        router.control(.reveal, session: id)
+        #expect(rig.live.reveals == 2 && rig.session.reveals == 1 && router.canReveal(id))
+        rig.side.press("取消"); _ = await task.value
+        #expect(!router.canReveal(id))
+        await rig.close()
+    }
+    /// 截着的时候再按同一个键仍带回控制条；但别的截图被拦时不给「回到长截图」，否则提示会写成「正在准备长截图」。
+    @Test func 缩小选区重来_准备条带得回来_截着时不冒充准备条() async throws {
+        let rig = try Rig(), task = try await rig.begin(), router = rig.bench.router, id = router.sessions[0].id
+        rig.hints.run(.shrink)
+        #expect(await soon { rig.live.plans.count == 2 && rig.live.isPreparing } && router.canReveal(id))
+        router.control(.reveal, session: id)
+        #expect(rig.live.reveals == 1)
+        rig.live.begin()
+        #expect(await soon { rig.component?.run?.height == rig.page.viewport && rig.session.attached != nil })
+        router.control(.reveal, session: id)
+        #expect(rig.session.reveals == 1 && !router.canReveal(id))
+        rig.side.press("取消"); _ = await task.value
+        #expect(!router.canReveal(id))
+        await rig.close()
+    }
 
     // MARK: 不是用户停的
 

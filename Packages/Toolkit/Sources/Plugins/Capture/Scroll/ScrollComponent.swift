@@ -23,6 +23,7 @@ import LiveCapture
 
     private let context: ComponentContext
     private(set) var run: ScrollRun?
+    private var preparation: (call: InvocationID, bar: any LivePreparation)?
     private(set) var results: [LongResult] = []
 
     public init(context: ComponentContext) throws(ActionError) {
@@ -52,7 +53,7 @@ import LiveCapture
         let plan = LivePlan(title: "长截图", startTitle: "开始长截图", modes: [.region], target: target, countsDown: false, frame: LiveFrameSpec(fps: 12, pixelFormat: .bgra, showsCursor: false),
                             note: call.source == .selectionToolbar ? "不含刚才的标注和遮挡" : nil)
         let services = try services(), root = try context.service(.dataFolder).url(.cache)
-        guard case .started(let session) = try await context.service(.liveCapture).prepare(plan, for: call).outcome() else { return nil }
+        guard case .started(let session) = try await prepare(plan, call) else { return nil }
         let run = ScrollRun(call, session, context.owner, prompts: services.prompts, workload: services.workload, root: root)
         self.run = run
         defer { run.settle(nil); self.run = nil }
@@ -77,6 +78,13 @@ import LiveCapture
             }
         }
     }
+    /// 停在准备条上，直到开始或离开。
+    private func prepare(_ plan: LivePlan, _ call: Invocation) async throws(ActionError) -> LiveOutcome {
+        let bar = try await context.service(.liveCapture).prepare(plan, for: call)
+        preparation = (call.id, bar)
+        defer { preparation = nil }
+        return try await bar.outcome()
+    }
     private func services() throws(ActionError) -> LongResult.Services {
         LongResult.Services(owner: context.owner, files: try context.service(.files), prompts: try context.service(.prompts), workload: try context.service(.workload),
                             clipboard: try context.service(.clipboard), handoff: try? context.service(.handoff))
@@ -88,7 +96,10 @@ import LiveCapture
         return answer.button == "again" ? target : nil
     }
 
+    /// 只管准备条。重来后已经在截的那一遍不算：路由仍当它在收尾，答应了，提示会写成「正在准备长截图」。
+    public func canReveal(_ session: InvocationID) -> Bool { preparation?.call == session && preparation?.bar.canReveal == true }
     public func control(_ control: SessionControl, session: InvocationID) {
+        if control == .reveal, let preparation, preparation.call == session { preparation.bar.reveal(); return }
         guard let run, run.call.id == session else { return }
         switch control {
         case .reveal: run.session.reveal()
