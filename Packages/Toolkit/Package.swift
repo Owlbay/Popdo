@@ -24,6 +24,7 @@ let package = Package(
         .library(name: "Toolkit", targets: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
+            "MicrophoneAccess",
             "Look",
             "Hotkeys",
             "CaptureShot",
@@ -40,6 +41,7 @@ let package = Package(
         .target(name: "Look", path: "Sources/Shared/Look"),
         service("StillCapture"),
         service("Selection", ["StillCapture", "Look"]),
+        service("MicrophoneAccess"),
         core("Hotkeys"),
         component("CaptureShot", path: "Capture/Shot", services: ["Selection", "Look"]),
         component("CaptureEditor", path: "Capture/Editor", services: ["Look"]),
@@ -48,6 +50,7 @@ let package = Package(
         .target(name: "ToolkitTestSupport", dependencies: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
             "StillCapture", "Selection",
+            "MicrophoneAccess",
             "Hotkeys",
         ], path: "Sources/TestSupport"),
         tests("ContractsTests", []),
@@ -56,6 +59,7 @@ let package = Package(
         tests("LookTests", ["Look"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
+        tests("MicrophoneAccessTests", ["MicrophoneAccess"]),
         tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
         // 只供 HotkeysTests 启动的另一个进程，扮演占用组合键的别的应用。
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
