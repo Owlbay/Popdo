@@ -10,6 +10,12 @@ struct FeaturePage: View {
     /// 键盘停着的行：`ComponentID`、`ActionID`（与 `searchMark(_:)` 用的值相同）或 `FailureID`。
     @State private var selection: AnyHashable?
     @State private var menuPlace = MenuAnchor.Place()
+    @State private var sections = FeatureSections()
+    /// 从别处定位来的组件，标法与查找命中的相同。
+    @State private var revealed: AnyHashable?
+    /// 来过几次，同一处再来一次也要再滚过去。
+    @State private var arrivals = 0
+    @Environment(\.searchMark) private var mark
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,18 +24,27 @@ struct FeaturePage: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: cardGroupSpacing) {
-                            ForEach(Permission.allCases.filter { permission in plugin.components.contains { model.deniedPermissions(of: $0).contains(permission) } }, id: \.self) { permission in
+                            ForEach(Permission.allCases.filter { permission in plugin.all.contains { model.deniedPermissions(of: $0).contains(permission) } }, id: \.self) { permission in
                                 WarningBar("\(plugin.title)需要「\(permission.title)」权限") { allow(permission) }
                             }
                             KeyboardRows(name: plugin.title, ids: ids(plugin), selection: $selection, act: act) { cursor in
-                                if plugin.isSingle, let row = plugin.components.first { single(row, cursor) } else {
-                                    CardGroup { ForEach(plugin.components) { block($0, cursor) } }
+                                VStack(spacing: cardGroupSpacing) {
+                                    ForEach(plugin.shared.filter(hasCard)) { shared($0, cursor) }
+                                    if plugin.isSingle, let row = plugin.components.first { single(row, cursor) } else {
+                                        CardGroup { ForEach(plugin.components) { block($0, cursor) } }
+                                    }
                                 }
                             }
+                            ForEach(sections.pages) { $0.view }
                         }
                         .padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24))
                     }
-                    .onChange(of: selection) { if let selection { proxy.scrollTo(selection) } }
+                    // 点着键帽录入时不滚：设置区里也有键帽，滚回上面的动作行，正点着的那个就出了屏幕。
+                    .onChange(of: selection) { if let selection, selection != shortcuts.recording.map(AnyHashable.init) { proxy.scrollTo(selection) } }
+                    // 刚换到这一页时设置区下一轮才摆好，所以不在取到目标的那一刻滚。
+                    .task(id: arrivals) {
+                        if let anchor = sections.anchor { proxy.scrollTo(anchor, anchor: .center) } else if let revealed { proxy.scrollTo(revealed) }
+                    }
                 }
             }
         }
@@ -40,15 +55,38 @@ struct FeaturePage: View {
             if let id = shortcuts.recording ?? shortcuts.recorder.failure?.id, selection != AnyHashable(id) { shortcuts.recorder.cancel() }
         }
         .sheet(item: $model.choosing) { plugin in ChooseComponentsView(plugin: plugin) { ids in Task { await model.open(ids) } } }
-        .onDisappear { model.choosing = nil }   // 两页共用这个值，留着的话换页后面板会再弹一次
+        .environment(\.searchMark, revealed ?? mark).environment(\.revealAnchor, sections.anchor)
+        .onAppear { sections.open(model.sections(of: id), context: model.wiring.context); land() }
+        .onChange(of: model.landing) { land() }
+        .onChange(of: mark) { if mark != nil { revealed = nil; sections.anchor = nil } }   // 查找又命中了别处，只标新的那一处
+        .onDisappear {
+            sections.close()
+            model.choosing = nil   // 两页共用这个值，留着的话换页后面板会再弹一次
+        }
+    }
+    /// 停到要去的那一处。页面已经开着时只送新参数，不重建设置区。
+    private func land() {
+        guard let landing = model.takeLanding(on: id.rawValue) else { return }
+        revealed = landing.component.map(AnyHashable.init)
+        if let revealed { selection = revealed }
+        sections.anchor = landing.anchor
+        if let argument = landing.argument { sections.deliver(argument) }
+        arrivals += 1
     }
 
     // MARK: 页头
 
     @ViewBuilder private func header(_ plugin: PluginRow) -> some View {
-        let resets = plugin.components.compactMap { reset($0, title: plugin.isSingle ? "重置设置…" : "重置「\($0.title)」的设置…") }
+        // 公共部分没有组件行，该在行上说的、点的都放到页头。
+        let faults = plugin.shared.compactMap { row in model.fault(of: row).map { (row: row, fault: $0) } }
+        let resets = plugin.all.compactMap { row in reset(row, title: plugin.isSingle && !plugin.shared.contains(row) ? "重置设置…" : "重置「\(row.title)」的设置…") }
+        let erases = plugin.shared.compactMap { erase($0, title: "清除「\($0.title)」的数据…") }
         PageHeader(plugin.title) {
-            if !resets.isEmpty { MoreButton(sections: [resets]) }
+            ForEach(faults, id: \.row.id) { row, fault in
+                FaultText(fault.text)
+                FaultButton(fault: fault, isDisabled: row.isBusy)
+            }
+            if !(resets + erases).isEmpty { MoreButton(sections: [resets, erases].filter { !$0.isEmpty }) }
             HeaderSwitch(name: "开启\(plugin.title)", isOn: plugin.isOn, isEnabled: plugin.canSwitch) { on in Task { await model.setPlugin(id, on: on) } }
                 .fixedSize()
         }
@@ -61,23 +99,49 @@ struct FeaturePage: View {
 
     /// 组件行连同它的动作行。
     private func block(_ row: ComponentRow, _ cursor: RowCursor) -> some View {
-        let actions = actions(of: row.id)
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             componentRow(row, hasSwitch: true, cursor)
             notes(row, cursor)
-            ForEach(actions) { action($0, of: row, kind: .action, cursor) }
-            if !actions.isEmpty { Color.clear.frame(height: 6) }
+            // 设置区可能什么都没显示，那时不留白。
+            Followed {
+                VStack(spacing: 0) {
+                    ForEach(sections.below(row.id)) { $0.view }
+                    ForEach(actions(of: row.id)) { action($0, of: row, kind: .action, cursor) }
+                }
+                Color.clear.frame(height: 6)
+            }
         }
         .accessibilityElement(children: .contain).accessibilityLabel(row.title)
         .searchMark(row.id)
     }
-    /// 只有一个组件的功能：开关在页头，动作各占一格；有状态要说时才有组件行。
+    /// 只有一个组件的功能：开关在页头，动作各占一格；有状态要说、或行尾有设置时才有组件行。
     private func single(_ row: ComponentRow, _ cursor: RowCursor) -> some View {
         CardGroup {
-            if hasStatus(row) { componentRow(row, hasSwitch: false, cursor) }
-            if hasNotes(row) { VStack(spacing: 0) { notes(row, cursor) } }
-            ForEach(actions(of: row.id)) { action($0, of: row, kind: .item, cursor) }
+            if hasRow(row) { componentRow(row, hasSwitch: false, cursor) }
+            cells(row, sections.below(row.id), cursor)
         }.searchMark(row.id)
+    }
+    /// 公共部分：没有组件行也没有开关，排在组件卡之前（画板 LangSetTrans）。行尾的设置没有行可放，与下方的放在一起。
+    private func shared(_ row: ComponentRow, _ cursor: RowCursor) -> some View {
+        CardGroup { cells(row, sections.below(row.id) + sections.trailing(row.id), cursor) }.accessibilityElement(children: .contain).accessibilityLabel(row.title)
+    }
+    private func hasCard(_ shared: ComponentRow) -> Bool {
+        hasNotes(shared) || !actions(of: shared.id).isEmpty || !(sections.below(shared.id) + sections.trailing(shared.id)).isEmpty
+    }
+    @ViewBuilder private func cells(_ row: ComponentRow, _ sections: [FeatureSections.Item], _ cursor: RowCursor) -> some View {
+        let actions = actions(of: row.id)
+        if hasNotes(row) { VStack(spacing: 0) { notes(row, cursor) } }
+        if !sections.isEmpty {
+            // 与第一个动作合成一格，线自己画：设置区可能什么都没显示，交给 `CardGroup` 会多出一条线。
+            VStack(spacing: 0) {
+                Followed {
+                    VStack(spacing: 0) { ForEach(sections) { $0.view } }
+                    if actions.isEmpty { Color.clear.frame(height: 0) } else { Divider().padding(.horizontal, 14) }
+                }
+                actions.first.map { action($0, of: row, kind: .item, cursor) }
+            }
+        }
+        ForEach(sections.isEmpty ? actions : Array(actions.dropFirst())) { action($0, of: row, kind: .item, cursor) }
     }
 
     private func componentRow(_ row: ComponentRow, hasSwitch: Bool, _ cursor: RowCursor) -> some View {
@@ -90,6 +154,7 @@ struct FeaturePage: View {
                 allow(permission)
             }
             if let fault { FaultButton(fault: fault, isDisabled: row.isBusy) }
+            ForEach(sections.trailing(row.id)) { $0.view }
             // 没停干净时开关拨不动，画板上也不画。
             if hasSwitch, !isUnreleased {
                 Toggle("开启\(row.title)", isOn: Binding(get: { row.isOn }, set: { on in Task { await model.setComponent(row.id, on: on) } }))
@@ -103,6 +168,8 @@ struct FeaturePage: View {
     private func hasStatus(_ row: ComponentRow) -> Bool {
         row.state == .stopping || model.fault(of: row) != nil || !model.deniedPermissions(of: row).isEmpty
     }
+
+    private func hasRow(_ row: ComponentRow) -> Bool { hasStatus(row) || !sections.trailing(row.id).isEmpty }
 
     /// 组件行下面的小字：最近一次没完成、可选搭配。
     @ViewBuilder private func notes(_ row: ComponentRow, _ cursor: RowCursor) -> some View {
@@ -151,11 +218,13 @@ struct FeaturePage: View {
     // MARK: 菜单
 
     private func menu(_ row: ComponentRow) -> [[KeyCommand]] {
-        var commands = [reset(row, title: "重置设置…")].compactMap(\.self)
-        if model.catalog.component(row.id)?.storedData.isEmpty == false {
-            commands.append(KeyCommand(title: "清除数据…", symbol: "trash", isEnabled: isSettled(row)) { [model] in Task { await model.eraseData(row.id) } })
-        }
+        let commands = [reset(row, title: "重置设置…"), erase(row, title: "清除数据…")].compactMap(\.self)
         return commands.isEmpty ? [] : [commands]
+    }
+    /// 没有存数据的组件返回 nil。
+    private func erase(_ row: ComponentRow, title: String) -> KeyCommand? {
+        guard model.catalog.component(row.id)?.erasable.isEmpty == false else { return nil }
+        return KeyCommand(title: title, symbol: "trash", isEnabled: isSettled(row)) { [model] in Task { await model.eraseData(row.id) } }
     }
     /// 没有设置可存的组件返回 nil。
     private func reset(_ row: ComponentRow, title: String) -> KeyCommand? {
@@ -167,8 +236,8 @@ struct FeaturePage: View {
     // MARK: 键盘
 
     private func ids(_ plugin: PluginRow) -> [AnyHashable] {
-        plugin.components.flatMap { row in
-            (plugin.isSingle && !hasStatus(row) ? [] : [AnyHashable(row.id)]) + (model.failureReason(of: row.id) == nil ? [] : [AnyHashable(FailureID(component: row.id))])
+        plugin.all.flatMap { row in
+            (plugin.shared.contains(row) || plugin.isSingle && !hasRow(row) ? [] : [AnyHashable(row.id)]) + (model.failureReason(of: row.id) == nil ? [] : [AnyHashable(FailureID(component: row.id))])
                 + actions(of: row.id).map { AnyHashable($0.id) }
         }
     }

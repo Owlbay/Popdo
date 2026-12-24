@@ -279,6 +279,8 @@ struct ShortcutBatch: Identifiable {
 
     // MARK: 录入
 
+    /// 还没绑键时，绑上之后是不是按住。
+    func startsHeld(_ id: ActionID) -> Bool { hotkeys.startsHeld(id) }
     func begin(_ id: ActionID) { if row(id) != nil { recorder.begin(id, title(of: id)) } }
     private func record(_ id: ActionID, _ combo: KeyCombo) -> String? {
         change(id, to: HotkeyBinding(combo, hold: hotkeys.bindings[id]?.hold ?? hotkeys.startsHeld(id)))

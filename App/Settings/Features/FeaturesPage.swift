@@ -44,7 +44,7 @@ struct FeaturesPage: View {
     }
 
     private func plugin(_ plugin: PluginRow, _ cursor: RowCursor) -> some View {
-        let faulty = faulty(plugin), isStopping = plugin.components.contains { $0.state == .stopping }
+        let faulty = faulty(plugin), isStopping = plugin.all.contains { $0.state == .stopping }
         return SettingsRow(.component, plugin.title, symbol: plugin.symbol, isDimmed: !plugin.isOn && faulty == nil && !isStopping, minHeight: 42) {
             if isStopping { StoppingLabel() }
             if let faulty { FaultButton(fault: faulty.fault, isDisabled: faulty.row.isBusy) }
@@ -56,7 +56,7 @@ struct FeaturesPage: View {
     }
     /// 第一个出毛病的组件。处理完它，下一个接着显示。
     private func faulty(_ plugin: PluginRow) -> (row: ComponentRow, fault: ComponentFault)? {
-        plugin.components.lazy.compactMap { row in model.fault(of: row).map { (row, $0) } }.first
+        plugin.all.lazy.compactMap { row in model.fault(of: row).map { (row, $0) } }.first
     }
     /// 来源加原因；编号给要找出是哪一份的人，放在悬停提示里。
     private func conflict(_ conflict: Catalog.Conflict) -> some View {
@@ -119,14 +119,14 @@ extension PluginCenterModel {
         [SidebarEntry("features", "功能", symbol: "switch.2", section: .general, isListed: showsOverview) { FeaturesPage(model: self, restart: restart) }]
             + plugins.map { plugin in
                 SidebarEntry(plugin.id.rawValue, plugin.title, symbol: plugin.symbol, section: .feature, isDimmed: !plugin.isOn,
-                             isRunning: plugin.components.contains(where: isActive), needsAttention: plugin.components.contains(where: needsAttention),
-                             components: plugin.components.map(findable)) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
+                             isRunning: plugin.all.contains(where: isActive), needsAttention: plugin.all.contains(where: needsAttention),
+                             components: plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
             }
     }
     /// 页面上有行的动作才能单独命中；其余的（如「钉住」）把别名算在组件上。
-    private func findable(_ row: ComponentRow) -> SidebarEntry.Component {
+    private func findable(_ row: ComponentRow, isListed: Bool = true) -> SidebarEntry.Component {
         let actions = catalog.component(row.id)?.actions.filter { $0.scope == .global } ?? []
         return .init(title: row.title, aliases: actions.filter { !hotkeys.isBindable($0) }.flatMap(\.aliases), mark: row.id,
-                     actions: actions.filter(hotkeys.isBindable).map { .init(title: $0.title, aliases: $0.aliases, mark: $0.id) })
+                     actions: actions.filter(hotkeys.isBindable).map { .init(title: $0.title, aliases: $0.aliases, mark: $0.id) }, isListed: isListed)
     }
 }

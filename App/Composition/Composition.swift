@@ -141,7 +141,7 @@ import StillCapture
     }
 
     /// 侧栏上段的次序，按页面编号。各登记的页面要能插到固定的几页中间，所以集中定在这里；表里没有的排在最后。
-    private static let generalPages = ["features", "general", "shortcuts", "services", "permissions", "running"]
+    private static let generalPages = ["features", "general", "hotkeys", "services", "permissions", "running"]
     private static func ordered(_ entries: [SidebarEntry]) -> [SidebarEntry] {
         // 只排上段：功能页的编号可能与上段的相同，次序由插件头定。
         generalPages.flatMap { id in entries.filter { $0.section == .general && $0.id == id } }
@@ -153,11 +153,11 @@ import StillCapture
     func makeSettings(autosaveName: String = "tapSettings", restart: @escaping () -> Void = {}) -> TapSettingsWindow {
         let data = PermissionsDataModel(center: pluginCenter, commands: center, permissions: permissions)
         // 两个模型由窗口启停，不由各页：换到别的页时侧栏的计数和三角还要靠它们更新。
-        let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, onPresented: { [pluginCenter, shortcuts] isPresented in
+        let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in
             if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
         }) { [self, pluginCenter, shortcuts] in
             Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
-                SidebarEntry("shortcuts", "快捷键", symbol: "keyboard", section: .general, hasFind: true) { ShortcutsPage(model: shortcuts) },
+                SidebarEntry("hotkeys", "快捷键", symbol: "keyboard", section: .general, hasFind: true) { ShortcutsPage(model: shortcuts) },
                 SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
             ] + registered.flatMap { $0.pages(self) })
         }
@@ -175,25 +175,41 @@ import StillCapture
     // MARK: 首次打开
 
     private static let welcomed = "host.welcomed"
-    private(set) lazy var firstRun = FirstRunWindow(center: center, hotkeys: hotkeys, focus: focus) { [weak self] in self?.finishFirstRun($0) }
+    private(set) lazy var firstRun = FirstRunWindow(center: center, hotkeys: hotkeys, focus: focus, isEnabled: { [runtime] in runtime.isOn($0) }) { [weak self] in self?.finishFirstRun($0) }
 
     /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
     func openAtLaunch(_ settings: TapSettingsWindow) {
         if pluginCenter.showsOverview { settings.present("features") } else if !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
     }
-    private func finishFirstRun(_ outcome: FirstRunOutcome) {
+    func finishFirstRun(_ outcome: FirstRunOutcome) {
         defaults.set(true, forKey: Self.welcomed)
-        guard case .started(let changes) = outcome else { return }
-        let failures = hotkeys.apply(changes).sorted { $0.key < $1.key }
-        guard !failures.isEmpty else { return }
-        let text = failures.map { id, failure in
-            "「\(center.catalog.action(id)?.title ?? id.rawValue)」\(changes[id].flatMap { $0 }.map { " \($0.combo.displayText)" } ?? "")：\(shortcuts.text(for: failure))"
-        }.joined(separator: "\n")
+        guard case .started(let chosen) = outcome else { return }
+        let closed = pluginCenter.closed(in: chosen)
+        func waits(_ id: ActionID, for closed: Set<ComponentID>) -> Bool { center.catalog.owner(of: id).map(closed.contains) ?? false }
+        // 功能已经开着的当场设好，中途退出也不丢；要等还没开的功能让出键来的，留到后面与它一起设。
+        var now = chosen
+        if !closed.isEmpty {
+            now = now.filter { $0.value == nil || !waits($0.key, for: closed) }
+            while case let blocked = hotkeys.preview(now), !blocked.isEmpty { now = now.filter { blocked[$0.key] == nil } }
+        }
+        var failures = hotkeys.apply(now)
+        guard !closed.isEmpty || !failures.isEmpty else { return }
         let hold = focus.hold()   // 当场占用，不等 Task 开始：首次打开的窗一收好就会交还前台
-        Task { [dialogs] in
-            _ = await dialogs.show(PluginCenterDialogs.failure("快捷键没有设成", text))
+        Task {
+            if !closed.isEmpty {
+                await pluginCenter.open(closed)
+                // 没开成的（没答应、没停干净）不替它占着键。
+                let left = pluginCenter.closed(in: chosen)
+                failures.merge(hotkeys.apply(chosen.filter { !now.keys.contains($0.key) && !waits($0.key, for: left) })) { $1 }
+            }
+            if !failures.isEmpty { _ = await dialogs.show(PluginCenterDialogs.failure("快捷键没有设成", text(for: failures, of: chosen))) }
             hold.end()
         }
+    }
+    private func text(for failures: [ActionID: BindFailure], of changes: [ActionID: HotkeyBinding?]) -> String {
+        failures.sorted { $0.key < $1.key }.map { id, failure in
+            "「\(center.catalog.action(id)?.title ?? id.rawValue)」\(changes[id].flatMap { $0 }.map { " \($0.combo.displayText)" } ?? "")：\(shortcuts.text(for: failure))"
+        }.joined(separator: "\n")
     }
 }
 

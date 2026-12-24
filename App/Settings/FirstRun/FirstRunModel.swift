@@ -19,12 +19,14 @@ import Observation
     private var edits: [ActionID: HotkeyBinding?] = [:]
     /// 最近一次旁白念的话。成功后界面上不留文字，只靠它知道设成了什么。
     @ObservationIgnored private(set) var notice: String?
-    /// 用户动过的开关。没动过的跟随功能勾选，本轮没有勾选，即开。
+    /// 用户动过的开关。没动过的看所属功能现在开没开：默认关着的不能因为点了「开始」就悄悄打开。
     private var touched: [ActionID: Bool] = [:]
-    private let hotkeys: HotkeyCenter
+    private let hotkeys: HotkeyCenter, isEnabled: (ActionID) -> Bool
 
-    init(center: any CommandCenter, hotkeys: HotkeyCenter) {
+    /// - Parameter isEnabled: 组件现在开没开；宿主自己的动作总算开着。
+    init(center: any CommandCenter, hotkeys: HotkeyCenter, isEnabled: @escaping (ComponentID) -> Bool = { _ in true }) {
         self.hotkeys = hotkeys
+        self.isEnabled = { [catalog = center.catalog] id in catalog.owner(of: id).map { $0 == .host || isEnabled($0) } ?? true }
         let found = center.catalog.actions.filter { hotkeys.suggested(for: $0.id) != nil }
         rows = found.map { Row(id: $0.id, title: $0.title) }
         recorder.onRecording = { [weak hotkeys] in hotkeys?.isRecording = $0 != nil }
@@ -32,7 +34,7 @@ import Observation
         recorder.clear = { [weak self] in self?.clear($0) }
     }
 
-    func isOn(_ id: ActionID) -> Bool { touched[id] ?? true }
+    func isOn(_ id: ActionID) -> Bool { touched[id] ?? isEnabled(id) }
     func set(_ id: ActionID, on: Bool) { touched[id] = on }
     /// 开着且有组合的那几项。
     private var active: [ActionID: HotkeyBinding] { drafts.filter { isOn($0.key) } }
@@ -51,7 +53,7 @@ import Observation
         return hotkeys.preview(changes)[id] != nil
     }
     private func record(_ id: ActionID, _ combo: KeyCombo) -> String? {
-        let new = HotkeyBinding(combo, hold: drafts[id]?.hold ?? false)
+        let new = HotkeyBinding(combo, hold: drafts[id]?.hold ?? hotkeys.startsHeld(id))
         var changes = chosen
         changes[id] = new
         // 与另一行草稿撞键时，预检只报其中一项，未必是正在录的这项，要自己查。

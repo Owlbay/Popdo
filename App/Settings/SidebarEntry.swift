@@ -15,6 +15,8 @@ struct SidebarEntry: Identifiable {
         var aliases: [String] = []
         let mark: AnyHashable
         var actions: [Action] = []
+        /// false：页面上没有它的行（功能的公共部分），只能查到它的动作。
+        var isListed = true
     }
 
     let id: String, title: String, symbol: String, section: Section

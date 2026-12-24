@@ -54,7 +54,7 @@ struct SidebarRow: Identifiable {
     private func hits(in entry: SidebarEntry) -> [SidebarRow] {
         func row(_ title: String, _ mark: AnyHashable) -> SidebarRow { SidebarRow(id: .hit(page: entry.id, mark: mark), title: title, entry: entry) }
         // 组件没有自己的别名：旧叫法只记在动作上，命中时组件也要能找到。
-        return entry.components.filter { matches([$0.title] + $0.aliases + $0.actions.flatMap(\.aliases)) }.map { row($0.title, $0.mark) }
+        return entry.components.filter { $0.isListed && matches([$0.title] + $0.aliases + $0.actions.flatMap(\.aliases)) }.map { row($0.title, $0.mark) }
             + entry.components.flatMap(\.actions).filter { matches([$0.title] + $0.aliases) }.map { row($0.title, $0.mark) }
     }
     private func matches(_ names: [String]) -> Bool {

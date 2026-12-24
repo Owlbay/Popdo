@@ -43,8 +43,8 @@ import PluginRuntime
         self.center = center; self.commands = commands; self.permissions = permissions
     }
 
-    /// 有问过仍没给的权限。
-    var needsAttention: Bool { permissionRows.contains { $0.access == .denied } }
+    /// 有问过仍没给、而开着的功能离不了的权限。与侧栏同一个算法。
+    var needsAttention: Bool { permissionRows.contains { $0.access == .denied && center.requires($0.id) } }
 
     /// 授权状态系统不会通知，打开页面和回到应用时各读一次。
     func readPermissions() {

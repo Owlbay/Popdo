@@ -1,10 +1,13 @@
 import AppKit
+import Contracts
 import Look
 import SwiftUI
 
 /// 设置里的「权限与数据」页（规格 7.4）。
 struct PermissionsDataPage: View {
     let model: PermissionsDataModel
+    /// 从别处定位来的那一行。
+    @State private var revealed: Permission?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,12 +24,16 @@ struct PermissionsDataPage: View {
                 .padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24))
             }
         }
-        .onAppear { model.readPermissions(); model.start() }
+        .onAppear { model.readPermissions(); model.start(); land() }
+        .onChange(of: model.center.landing) { land() }
         .onDisappear { model.stop() }
         // 用户去系统设置改完授权再回来。
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.readPermissions() }
         // 页面消失时这个任务随之取消，不再读占用。
         .task(id: Measured(rows: model.storageRows, erasures: model.erasures)) { await model.measure() }
+    }
+    private func land() {
+        if let landing = model.center.takeLanding(on: "permissions") { revealed = landing.anchor.flatMap(Permission.init(rawValue:)) }
     }
     private struct Measured: Equatable {
         let rows: [PermissionsDataModel.StorageRow], erasures: Int
@@ -47,6 +54,7 @@ struct PermissionsDataPage: View {
             }
         } detail: { Text(row.users) }
         .help(row.purpose)
+        .overlay { if revealed == row.id { RoundedRectangle(cornerRadius: 10).strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false) } }
     }
     private func storage(_ row: PermissionsDataModel.StorageRow) -> some View {
         let bytes = model.bytes[row.id]

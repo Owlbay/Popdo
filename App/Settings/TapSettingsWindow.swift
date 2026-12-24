@@ -6,16 +6,17 @@ import SwiftUI
     let model: SidebarModel
     private(set) var window: NSWindow?
     let autosaveName: String
-    private let focus: FocusKeeper, onPresented: (Bool) -> Void
+    private let focus: FocusKeeper, shortcuts: ShortcutModel?, onPresented: (Bool) -> Void
     private var hold: FocusKeeper.Hold?
 
     /// - Parameters:
     ///   - autosaveName: 不能用旧窗口的 `settings`，否则老用户会沿用它的 780 × 580。
+    ///   - shortcuts: 给各页里 `ShortcutCap`、`TriggerPicker` 用的模型。
     ///   - onPresented: 打开时 true，关掉时 false。各页共用的模型由它启停。
     ///   - entries: 全部页面，按显示次序。会反复调用，只读状态，不做别的。
-    init(focus: FocusKeeper = .shared, autosaveName: String = "tapSettings", onPresented: @escaping (Bool) -> Void = { _ in },
+    init(focus: FocusKeeper = .shared, autosaveName: String = "tapSettings", shortcuts: ShortcutModel? = nil, onPresented: @escaping (Bool) -> Void = { _ in },
          entries: @escaping () -> [SidebarEntry]) {
-        model = SidebarModel(entries: entries); self.focus = focus; self.autosaveName = autosaveName; self.onPresented = onPresented
+        model = SidebarModel(entries: entries); self.focus = focus; self.autosaveName = autosaveName; self.shortcuts = shortcuts; self.onPresented = onPresented
     }
 
     /// - Parameter page: nil 保持上次停留的页。平时不列的页也用它打开。
@@ -32,7 +33,7 @@ import SwiftUI
         if !wasPresented || page != nil { model.focusList() }
     }
     private func make() -> NSWindow {
-        let content = NSHostingController(rootView: TapSettingsView(model: model) { [weak self] in self?.window?.title = $0 })
+        let content = NSHostingController(rootView: TapSettingsView(model: model) { [weak self] in self?.window?.title = $0 }.shortcutControls(shortcuts))
         content.safeAreaRegions = []   // 内容铺到窗口顶边；不去掉的话，最小高度还要加上标题栏
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -54,7 +55,7 @@ import SwiftUI
     }
 }
 
-private struct TapSettingsView: View {
+struct TapSettingsView: View {
     let model: SidebarModel
     /// 不用 `navigationTitle`：它会把藏起来的标题栏文字又显示出来。
     let setTitle: (String) -> Void

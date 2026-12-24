@@ -79,6 +79,7 @@ extension OSSignposter {
     // MARK: Shell
     func openSearch() { searchPanel?.present() }
     func openSettings() { settings?.present() }
+    func openSettings(at page: String) { settings?.present(page) }
     func openPlugins() { settings?.present("features") }
     func openWelcome() { composition?.firstRun.present() }
     /// 必须离开当前主线程任务再退出：`.terminateLater` 会在 terminate 里嵌套运行循环，

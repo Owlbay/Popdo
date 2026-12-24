@@ -15,12 +15,13 @@ enum FirstRunOutcome: Equatable {
 @MainActor final class FirstRunWindow: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
     private(set) var model: FirstRunModel?
-    private let center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper
+    private let center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper, isEnabled: (ComponentID) -> Bool
     private let finish: (FirstRunOutcome) -> Void
     private var hold: FocusKeeper.Hold?
 
-    init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper = .shared, finish: @escaping (FirstRunOutcome) -> Void) {
-        self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.finish = finish
+    init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper = .shared, isEnabled: @escaping (ComponentID) -> Bool = { _ in true },
+         finish: @escaping (FirstRunOutcome) -> Void) {
+        self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.isEnabled = isEnabled; self.finish = finish
     }
 
     /// 已经开着时只带到前面，草稿不动。
@@ -31,7 +32,7 @@ enum FirstRunOutcome: Equatable {
         window.makeKeyAndOrderFront(nil)
     }
     private func make() -> NSWindow {
-        let model = FirstRunModel(center: center, hotkeys: hotkeys)
+        let model = FirstRunModel(center: center, hotkeys: hotkeys, isEnabled: isEnabled)
         let content = NSHostingController(rootView: FirstRunView(model: model) { [weak self] in self?.start() })
         content.safeAreaRegions = []
         let window = NSWindow(contentViewController: content)

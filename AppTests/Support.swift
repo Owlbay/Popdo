@@ -10,6 +10,7 @@ import Testing
     var onCall: () -> Void = {}
     func openSearch() { calls.append("search") }
     func openSettings() { calls.append("settings") }
+    func openSettings(at page: String) { calls.append("settings:\(page)") }
     func openPlugins() { calls.append("plugins") }
     func openWelcome() { calls.append("welcome") }
     func quit() { calls.append("quit") }

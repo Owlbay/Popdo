@@ -161,7 +161,7 @@ import Testing
 
     @Test func 查看各页不创建实例_不请求授权() async throws {
         let app = launch(), window = try present(app); defer { close(window) }
-        for page in ["demo", "film", "features", "permissions", "shortcuts"] {
+        for page in ["demo", "film", "features", "permissions", "hotkeys"] {
             settings?.present(page)
             #expect(await eventually { window.title == self.settings?.model.current?.title }, "\(page)")
             window.contentView?.layoutSubtreeIfNeeded()
@@ -192,7 +192,7 @@ import Testing
 
     @Test func 平时不列总页_从管理功能打开时临时出现_关窗后消失() async throws {
         let app = launch(), window = try present(app); defer { close(window) }
-        let model = try #require(settings).model, usual = ["shortcuts", "permissions", "demo", "film"]
+        let model = try #require(settings).model, usual = ["hotkeys", "permissions", "demo", "film"]
         #expect(model.entries.map(\.id) == usual)
         settings?.present("features")
         #expect(model.entries.map(\.id) == ["features"] + usual && model.selection == .page("features"))
@@ -640,7 +640,7 @@ import Testing
     @Test func 只用键盘能换页_查找_开关_返回侧栏() async throws {
         let app = launch()
         await app.pluginCenter.setPlugin("demo", on: false)
-        let window = try present(app, "shortcuts"), model = try #require(settings).model; defer { close(window) }
+        let window = try present(app, "hotkeys"), model = try #require(settings).model; defer { close(window) }
         try #require(await eventually { window.isKeyWindow && (window.firstResponder as? NSTableView).map { $0.selectedRow >= 0 } == true })
         func hit(_ code: UInt16, _ characters: String, until condition: () -> Bool) async {
             press(code, characters, in: window); #expect(await eventually(condition), "键 \(code)：\(String(describing: model.selection)) \(enabled(app)) \(String(describing: window.firstResponder))")
@@ -671,7 +671,7 @@ import Testing
     @Test func 开关_图标按钮与提示都有中文名称() async throws {
         let app = launch(), window = try present(app); defer { close(window) }
         for (page, expected) in [("demo", ["开启图像", "开启取图", "开启图板", "更多", "「拍一张」的快捷键", "查找", "筛选", "设置分类"]),
-                                 ("features", ["开启图像", "开启录制"]), ("shortcuts", ["动作或按键", "快捷键", "更多"]), ("permissions", ["清除「取图」的数据…", "清除「图板」的数据…"])] {
+                                 ("features", ["开启图像", "开启录制"]), ("hotkeys", ["动作或按键", "快捷键", "更多"]), ("permissions", ["清除「取图」的数据…", "清除「图板」的数据…"])] {
             settings?.present(page)
             var found: Set<String> = []
             #expect(await eventually { found = Set(self.nodes(in: window).flatMap(self.names)); return found.isSuperset(of: expected) }, "\(page)：\(found.sorted())")

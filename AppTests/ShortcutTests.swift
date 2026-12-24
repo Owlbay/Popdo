@@ -161,7 +161,7 @@ import Testing
         CommandSource(center: app.center, shortcut: app.shortcut).rows("").forEach { found[$0.title] = $0.shortcut }
         return found
     }
-    func present(_ app: Composition, _ page: String = "shortcuts") async throws -> NSWindow {
+    func present(_ app: Composition, _ page: String = "hotkeys") async throws -> NSWindow {
         let settings = app.makeSettings(autosaveName: "")
         self.settings = settings
         settings.present(page)
@@ -346,7 +346,7 @@ import Testing
         model.begin("host.search"); model.stop(); #expect(model.recording == nil && keys.combos == [j]); model.start()
         model.begin("host.search"); settings?.present("demo")                                       // 录入时换到别的设置页
         #expect(await eventually { model.recording == nil } && model.isWatching && keys.combos == [j])
-        settings?.present("shortcuts")
+        settings?.present("hotkeys")
         model.begin("host.search"); window.close()                                                  // 关窗时还在录入
         #expect(await eventually { model.recording == nil && !model.isWatching } && keys.combos == [j])
     }
@@ -500,7 +500,7 @@ import Testing
         let app = try launch(), window = try await present(app), settings = try #require(settings); defer { window.close() }
         app.shortcuts.openFeature("demo.reader")
         #expect(settings.model.current?.id == "demo" && settings.model.selection == .page("demo"))
-        for page in ["permissions", "shortcuts", "demo"] {
+        for page in ["permissions", "hotkeys", "demo"] {
             try await Task.sleep(for: .milliseconds(100))                   // 上一次换页要等这一轮更新完，紧跟着再换，标题会漏掉一次
             settings.present(page)
             #expect(await eventually { window.title == settings.model.current?.title } && app.shortcuts.isWatching && app.pluginCenter.isWatching, "\(page)")
@@ -526,13 +526,13 @@ import Testing
     /// 不等窗口拿到键盘，别的应用占着前台时也能跑完。
     @Test func 恢复默认的面板开着时换页_面板收起_回来不再弹出() async throws {
         let app = try launch(["demo.read": free]), model = app.shortcuts, settings = app.makeSettings(autosaveName: "")
-        settings.present("shortcuts")
+        settings.present("hotkeys")
         let window = try #require(settings.window); defer { window.close() }
         model.previewDefaults()
         try #require(await eventually { window.attachedSheet != nil })
         settings.present("features")                                                                    // 菜单里的「管理功能…」
         #expect(await eventually { window.attachedSheet == nil && model.batch == nil } && model.isWatching)
-        settings.present("shortcuts")
+        settings.present("hotkeys")
         #expect(await eventually { window.title == "快捷键" })
         try await Task.sleep(for: .milliseconds(300))
         #expect(window.attachedSheet == nil && model.batch == nil && app.hotkeys.bindings["demo.read"]?.combo == free)
@@ -555,7 +555,7 @@ import Testing
         settings?.present("demo")
         #expect(await eventually { window.title == "文字" })
         model.begin("demo.shot"); model.recorder.press(free); model.recorder.release()
-        settings?.present("shortcuts")
+        settings?.present("hotkeys")
         #expect(await eventually { window.title == "快捷键" && window.firstResponder is NSTableView } && model.selection == "demo.shot")
         try await Task.sleep(for: .milliseconds(100))                       // 上一页刚换掉，窗口级的 ⌘F 要等这一轮更新完才撤
         press(3, "f", .command, in: window)
