@@ -4,13 +4,12 @@ import ExternalRequests
 import Hotkeys
 @testable import MacToolkit
 import Providers
-import StillCapture
 import SwiftUI
 import Synchronization
 import Testing
 @testable import WindowsLayout
 
-/// 屏幕上的窗口，全部是假的：只借真实窗口的编号当身份（路由要核对它还在不在），位置与读写都在这里，从不碰真的那扇。
+/// 屏幕上的窗口，全部是假的：编号随便取，还在不在、位置与读写都在这里，从不碰真的那扇。
 private final class Windows: WindowSystem {
     struct State: Sendable {
         var frames: [ScreenTarget.Window: CGRect] = [:], least = CGSize.zero, canMove = true, keepsSize = false, isTrusted = true
@@ -141,7 +140,7 @@ private struct NoSecrets: SecretStore {
 @MainActor @Suite(.serialized) final class 窗口布局装配 {
     private let id: ComponentID = "windows.layout", folder = temporaryFolder(), shell = RecordingShell(), desk = FakeDesk()
     private let windows = Windows(), screens = Screens(), apps = Apps(), pointer = Pointer(), trust = Trust(), keys = Keys(), board = Board()
-    private let writing: ScreenTarget.Window, drawing: ScreenTarget.Window
+    private let writing = ScreenTarget.Window(number: 5, processID: 7), drawing = ScreenTarget.Window(number: 6, processID: 8)
     private static let home = CGRect(x: 100, y: 100, width: 800, height: 600), left = CGRect(x: 0, y: 30, width: 720, height: 870), arrow = KeyCombo(0x7B, [.control, .option])
     /// 用户眼前最靠前的别的应用的窗口。
     private var front: ScreenTarget?, failures: [ActionError] = []
@@ -151,18 +150,7 @@ private struct NoSecrets: SecretStore {
     /// 弹过的提示窗，按哪个按钮、选哪一项由测试定。
     private var asked: [NSAlert] = [], button = "取消", choice: String?
 
-    init() throws {
-        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
-        var found: [ScreenTarget.Window] = []
-        // 先挑菜单栏、程序坞这类一直在的；每个进程一扇。
-        for info in list.sorted(by: { ($0[kCGWindowLayer] as? Int ?? 0) > ($1[kCGWindowLayer] as? Int ?? 0) }) {
-            guard let number = info[kCGWindowNumber] as? CGWindowID, let process = info[kCGWindowOwnerPID] as? Int32, process != getpid(), !found.contains(where: { $0.processID == process }) else { continue }
-            let window = ScreenTarget.Window(number: number, processID: process)
-            if ScreenTargets.isCurrent(.window(window)) { found.append(window) }
-            if found.count == 2 { break }
-        }
-        try #require(found.count == 2)
-        (writing, drawing) = (found[0], found[1])
+    init() {
         windows[writing] = Self.home; windows[drawing] = Self.home
         apps.names = [writing.processID: AppIdentity(bundleID: "test.writing", name: "写作"), drawing.processID: AppIdentity(bundleID: "test.drawing", name: "画板")]
         apps.activate(writing.processID)
@@ -174,6 +162,7 @@ private struct NoSecrets: SecretStore {
     fileprivate func launch(_ extra: [Registration] = [], _ plugins: [PluginManifest] = []) throws -> Composition {
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: trust, focus: desk.focus, registrar: keys, secrets: NoSecrets(),
+                              isTargetCurrent: { [windows] in if case .window(let window) = $0 { windows[window] != nil } else { false } },
                               registrations: Composition.registrations + extra, plugins: Composition.plugins + plugins)
         let environment = LayoutEnvironment(windows: windows, displays: screens, apps: apps, pointer: pointer, preview: pointer, panel: { [unowned self] in
             if showsPanel { return LayoutPanel($0) }
@@ -743,7 +732,7 @@ private struct NoSecrets: SecretStore {
 /// 要真的键盘与焦点：设置窗会出现在屏幕上。
 @MainActor @Suite(.serialized, .ownsScreen) struct 窗口布局上屏 {
     @Test func 在设置页里录键_填间距() async throws {
-        let bench = try 窗口布局装配(), app = try bench.launch(), id: ComponentID = "windows.layout"
+        let bench = 窗口布局装配(), app = try bench.launch(), id: ComponentID = "windows.layout"
         try await bench.enable(app)
         app.hotkeys.setPaused(false, for: id)
         let settings = app.makeSettings(autosaveName: "")
@@ -769,7 +758,7 @@ private struct NoSecrets: SecretStore {
     }
     /// 真的那扇面板：接得住键盘、不把本应用推到前面、收起后前台还是原来的应用。窗口读写仍是替身。
     @Test func 布局面板接键盘_收起后前台没变() async throws {
-        let bench = try 窗口布局装配(), app = try bench.launch()
+        let bench = 窗口布局装配(), app = try bench.launch()
         bench.showsPanel = true
         try await bench.enable(app)
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier

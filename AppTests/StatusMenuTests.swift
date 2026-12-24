@@ -5,6 +5,7 @@ import Contracts
 import Foundation
 @testable import MacToolkit
 import PluginRuntime
+import StillCapture
 import Testing
 
 /// 收尾时按测试的意思成功或失败。
@@ -449,6 +450,15 @@ import Testing
         #expect(Layouts.targets == ["tile.0": window, "tile.snap": nil] && asked == 1)
         try open().choose("布局1")
         #expect(await eventually { Layouts.targets["tile.1"] == .some(nil) } && asked == 2)   // 取不到就不带，由组件说明
+    }
+    /// 用假窗口的用例都换了核对，正式接的是哪一个要另外看住。
+    @Test func 正式的路由照真实的屏幕核对目标() async throws {
+        var failures: [ActionError] = []
+        app.center.onFailure = { failures.append($1) }
+        let gone = ScreenTarget.window(.init(number: .max - 7, processID: 7)), display = ScreenTarget.display(try #require(ScreenTargets.displays().first))
+        #expect(throws: ActionError.stale) { try app.center.start(Invocation(action: "tile.0", source: .menu, target: gone)) }
+        _ = try await app.center.start(Invocation(action: "tile.1", source: .menu, target: display)).value.get()
+        #expect(Layouts.targets == ["tile.1": display] && failures == [.stale])
     }
 
     @Test func 失败标题先读清单_再查旧表() {

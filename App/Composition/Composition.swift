@@ -38,9 +38,11 @@ import StillCapture
 
     /// 测试传入自己的设置、数据目录、权限、钥匙串与焦点替身，不触碰真实系统。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
+    /// - Parameter isTargetCurrent: 目标还在不在。测试里的窗口是假的，核对也要跟着换：借真实窗口的编号，它什么时候离屏由不得测试。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults = .standard, dataFolder: URL = Composition.dataFolder,
          permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
          registrar: any HotkeyRegistrar = CarbonHotkeys(), secrets: any SecretStore = KeychainStore(),
+         isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults; registered = registrations
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
@@ -54,7 +56,7 @@ import StillCapture
                                     recovering: recovering)
         self.runtime = runtime
         let center = CommandRouter(catalog: catalog, capabilities: capabilities, host: runtime, permissions: permissions,
-                                   isTargetCurrent: ScreenTargets.isCurrent)
+                                   isTargetCurrent: isTargetCurrent)
         self.center = center
         // 读不出来时从空白开始，不注册任何键；提示与重置和开关走同一条路。
         let keys = vault.preferences("host.hotkeys", version: 1), pauses = vault.preferences("host.hotkeyPauses", version: 1)
