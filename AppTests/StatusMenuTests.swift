@@ -321,6 +321,7 @@ import Testing
     private lazy var content = MenuContent(center: app.center, shortcut: { [unowned self] in keys[$0] }, runtime: app.runtime,
                                            front: { [unowned self] in asked += 1; return front })
     init() throws {
+        desk.windows = { [] }; desk.isActive = false   // 不看真实的窗口：动作的占用结束时会替别的套件开着的窗口接着占用
         Declared.holdings = []; Declared.activities = []; Declared.refused = []; Declared.calls = []
         Layouts.activities = []; Layouts.targets = [:]; Layouts.refused = []; Words.refused = []
         // 三个组件分在三个功能里，前两个借用正式的编号来归类。
