@@ -184,7 +184,9 @@ let package = Package(
         tests("TranslateModelTests", ["TranslateModel", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateAPITests", ["TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateDeepLTests", ["TranslateDeepL", "TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
-        tests("TranslateYoudaoTests", ["TranslateYoudao", "TranslateCommon"]),
+        tests("TranslateYoudaoTests", ["TranslateYoudao", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        // 两家真实厂商拼在一起的只有这一处。
+        tests("TranslateFlowTests", ["TranslateDeepL", "TranslateYoudao", "TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("SpeechCommonTests", ["SpeechCommon"]),
         tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys"]),
         tests("SpeechInsertTests", ["SpeechInsert", "SpeechCommon"]),
