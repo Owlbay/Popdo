@@ -286,6 +286,31 @@ private final class Words: Taker {
         #expect(try FileManager.default.contentsOfDirectory(atPath: bench.folder.path).sorted() == ["快.png", "慢.png"].sorted())   // 没留临时文件
     }
 
+    /// 拖来的在另一块板上，剪贴板从头到尾没有人写（A29）。
+    @Test(arguments: ["多个文件", "认不出的图", "列出来以后坏掉的图", "读到一半取消", "列出来以后取消"]) func 没收成的_剪贴板的计数与内容都不变(_ way: String) async throws {
+        let gate = Gate(), bench = Bench(Edits.self, Pins.self) { parcel in if way == "读到一半取消" { await gate.wait(parcel.name) }; return await IntakeProbe.look(parcel) }
+        let drag = NSPasteboard(name: .init("intake.drag.\(UUID().uuidString)")); defer { drag.releaseGlobally() }
+        func drop(_ urls: URL...) throws { drag.clearContents(); drag.writeObjects(urls.map { $0 as NSURL }); bench.model.take(try #require(IntakeDrop.accept(pasteboard: drag))) }
+        bench.put(text: "旧内容")
+        let count = bench.board.changeCount
+        switch way {
+        case "多个文件": try drop(bench.picture("一.png"), bench.picture("二.png")); #expect(bench.failure == .many)
+        case "认不出的图": try drop(bench.file("坏的.png")); #expect(await bench.settled()?.kind == .other)
+        case "列出来以后坏掉的图":
+            let url = try bench.picture("一.png")
+            try drop(url); _ = await bench.settled()
+            try Data("坏了".utf8).write(to: url); bench.model.move(1); await bench.enter()   // 第二项「钉住」要先解图
+            #expect(bench.model.problem?.text == "打不开这张图片，文件可能已损坏")
+        case "读到一半取消":
+            try drop(bench.picture("一.png")); for _ in 0..<50 { await Task.yield() }
+            guard case .reading = bench.model.stage else { Issue.record("没停在读取"); return }
+            bench.model.clear(); gate.open("一.png"); for _ in 0..<50 { await Task.yield() }
+            #expect(bench.model.stage == nil)
+        default: try drop(bench.picture("一.png")); #expect(await bench.settled() != nil); bench.model.close(); #expect(bench.model.stage == nil)
+        }
+        #expect(bench.log.calls.isEmpty && bench.board.changeCount == count && bench.board.string(forType: .string) == "旧内容" && bench.board.pasteboardItems?.first?.types == [.string])
+    }
+
     // MARK: 键盘入口
 
     private func rows(_ bench: Bench, _ query: String) -> [SearchResult] {

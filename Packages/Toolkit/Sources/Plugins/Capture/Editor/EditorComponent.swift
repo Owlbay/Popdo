@@ -48,6 +48,8 @@ public final class EditorComponent: Component {
     private let services: EditorController.Services
     private let styles = StyleBook()
     private(set) var editors: [EditorController] = []
+    /// 窗口建好、上屏之前。测试在这里换掉 `bringForward`，不真的显示。
+    var willShow: (EditorController) -> Void = { _ in }
     /// 已关的窗口里还没停下的工作（编码 PNG 停不下来）。停用要连它们一起等，否则账上有余。
     private var leaving: [ObjectIdentifier: Task<Void, Never>] = [:]
     private var opened = 0
@@ -93,6 +95,7 @@ public final class EditorComponent: Component {
                 try await open(image, name)
             }
             editors.append(editor)
+            willShow(editor)
             editor.show(cascade: editors.count - 1)
         } catch { image.release(); throw error }
     }

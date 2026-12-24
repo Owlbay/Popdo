@@ -87,6 +87,7 @@ private struct Written: StillCapture {
         let task = try app.center.start(Invocation(action: OcrID.quickCopy, source: .hotkey))
         try #require(await eventually { overlay != nil })
         let panel = try #require(overlay)
+        #expect(NSWorkspace.shared.frontmostApplication == front)                         // 框选途中也不抢前台
         let display = try #require(ScreenTargets.displays().first { display in NSScreen.screens.contains { $0.frame == panel.frame && ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.id } })
         let region = Written.region(on: display).applying(CGAffineTransform(scaleX: 1 / display.scale, y: 1 / display.scale))
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) {

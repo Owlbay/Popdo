@@ -133,7 +133,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
     private var board: Board!, framer: Framer!, broken: Broken?
     private let two = page(["Login failed", "Permission denied"])
     /// 两份应用同时第一次用系统识别时，两边都会直接报错，再认就好。先认到出字为止，免得记在第一条用例头上。
-    private static let warm = Task { @MainActor in
+    static let warm = Task { @MainActor in
         let ledger = Ledger()
         for _ in 0..<10 {
             guard let image = try? ImageRef(copying: page(["Login failed"]), scale: 1, owner: ledger.host) else { return }
