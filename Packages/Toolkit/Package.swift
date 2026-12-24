@@ -26,6 +26,7 @@ let package = Package(
             "StillCapture", "Selection",
             "MicrophoneAccess",
             "MenuKeys",
+            "SystemKeys",
             "Look",
             "Hotkeys",
             "ExternalRequests", "RequestReview",
@@ -45,6 +46,7 @@ let package = Package(
         service("Selection", ["StillCapture", "Look"]),
         service("MicrophoneAccess"),
         service("MenuKeys"),
+        service("SystemKeys"),
         core("Hotkeys"),
         service("ExternalRequests"),
         // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
@@ -68,6 +70,7 @@ let package = Package(
         tests("SelectionTests", ["StillCapture", "Selection"]),
         tests("MicrophoneAccessTests", ["MicrophoneAccess"]),
         tests("MenuKeysTests", ["MenuKeys"]),
+        tests("SystemKeysTests", ["SystemKeys", "Hotkeys"]),
         tests("HotkeysTests", ["Hotkeys", "HotkeyHolder"]),
         // 只供 HotkeysTests 启动的另一个进程，扮演占用组合键的别的应用。
         .executableTarget(name: "HotkeyHolder", path: "Tests/HotkeyHolder"),
