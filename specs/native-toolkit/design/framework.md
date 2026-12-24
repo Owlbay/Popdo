@@ -646,7 +646,7 @@ open class FloatingPanel: NSPanel {
 
   组件拿不到 `CapabilityRegistry`，所以这条路绕不开清单。
 - T05、T11、T13 的目标（`WorkBudget`、`ResourcePressure`、`MicrophoneAccess`、`ExternalRequests`、`RequestReview`）与登记（`.workload`、`.microphone`、`.external`）以它们的卡为准。F03 在三者合入之后做；有哪个还没合入，F03 先给它放同名占位，合入时主会话用它的源文件替换占位，`Package.swift` 那几行不变。
-- T07 的三个检查目标（`StageCheck`、`StageCheckTool`、`ReleaseMatrix`）不进库产品、没人依赖，由 T07 自己一次加入；「全部快捷键」的目标等它的设计定稿后由该组一次加入。这是 F03 之后仅有的两次 `Package.swift` 改动。
+- T07 的三个检查目标（`StageCheck`、`StageCheckTool`、`ReleaseMatrix`）不进库产品、没人依赖，由 T07 自己一次加入；「全部快捷键」的目标等它的设计定稿后由该组一次加入；第三次是 U21 给 `RequestReview`、`ToolkitTestSupport` 加 `Look`。这是 F03 之后仅有的三次 `Package.swift` 改动。
 - 去掉一个组件的做法不变：删目录、删它的登记文件与 `Plugins.swift` 里的名字、删 `Package.swift` 里的行。
 
 ### 每个目录归谁
@@ -656,19 +656,20 @@ open class FloatingPanel: NSPanel {
 | `Sources/Core/Contracts/` | F01 | 不能。要加字段报给主会话，攒成下一张契约卡 |
 | `Sources/Core/{CommandRouting,PluginRuntime,CapabilityAccess}/` | F04、F05（`DataVault.swift`） | 不能 |
 | `Sources/Core/Hotkeys/`、`App/ShortcutSettings/` | F09；之后归「全部快捷键」那组 | 不能 |
-| `Sources/Shared/Look/` | F02、F11（`SearchParts.swift`）；T14 设置页可加新文件 `Forms.swift` | 只许加新文件，不改已有文件 |
+| `Sources/Shared/Look/` | F02、F11（`SearchParts.swift`）；T14 设置页可加新文件 `Forms.swift`；U21（[外观与主题](../../interface/theme.md)）在 F06、F11 之后改一次已有文件 | 只许加新文件，不改已有文件。要新颜色由框架卡加进用途表，每套主题一起补 |
 | `Sources/Services/Selection/`、`Plugins/Capture/Shot/`、`App/Composition/Selection+Registration.swift` | F12（登记文件先由 F03 改一行） | 不能 |
 | `Sources/Services/StillCapture/` | F09 加 `FrontWindow.swift`；T12 改 `ScreenTargets.swift` | 各改各的文件 |
 | `Sources/TestSupport/` | 每张框架卡、每个服务卡加自己的新文件 | 不改别人的文件；`Bench.swift` 只由 F01 动 |
 | `Sources/Plugins/<插件>/`、`Tests/<插件…>/`、`App/Composition/<插件>/` | 该插件组 | 不能 |
-| `App/Settings/`、`App/PluginCenter/` | F06 → T06（权限与数据页、`readOccupying`）→ T08（首次打开） | 按这个次序串行 |
+| `App/Settings/`、`App/PluginCenter/` | F06 → T06（权限与数据页、`readOccupying`）→ U22 与 U24 → U23 → T08（首次打开） | 按这个次序串行；U22 只建新文件，可与 U24 并行 |
+| `App/Appearance/`、`App/Settings/General/` | U22、U23；之后 `General/` 归 T08 | 不能 |
 | `App/Shell/StatusMenu.swift`、`FailureNotice.swift` | F10 → 补卡「菜单栏活动状态」→ T08 | 按这个次序串行 |
-| `App/Shell/Search/` | F11 → T08（常用项排前、固定）→ T09（内容态、拖入）；T07 的路标随时 | 按这个次序串行 |
+| `App/Shell/Search/` | F11 → U24 → T08（常用项排前、固定）→ T09（内容态、拖入）；T07 的路标随时 | 按这个次序串行 |
 | `App/Shell/System/` | F06、F07、F08、F09 各加自己的新文件；`SystemPermissions.swift` 只归 F08 | 各改各的文件 |
 | `App/{ActivityInspector,FavoriteCommands,Onboarding,ContentIntake,ProviderSettings}/` | 宿主组各卡 | 不能 |
 | `App/SelectedTextService/`、`Config/App-Info.plist` | T26 | 不能 |
 
-`Composition.swift` 的改动次序：F03（上表）→ F04、F05、F06、F09、F10、F11 各加不超过五行接线，由主会话按卡号顺序合入 → T08（首次打开的接线）。宿主其余各卡（T06、T09、T14）与全部插件卡都不改它：页面、搜索来源、服务都写在自己的登记文件里。
+`Composition.swift` 的改动次序：F03（上表）→ F04、F05、F06、F09、F10、F11 各加不超过五行接线，由主会话按卡号顺序合入 → U22（不超过三行，`Plugins.swift` 的登记清单加一个名字）→ T08（首次打开的接线）。宿主其余各卡（T06、T09、T14）与全部插件卡都不改它：页面、搜索来源、服务都写在自己的登记文件里。
 
 ## 7. 框架卡与开工批次
 

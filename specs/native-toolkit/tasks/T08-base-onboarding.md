@@ -1,10 +1,10 @@
 # T08 首次配置与常用动作
 
-归属：底座　　指派：opus　　依赖：T03、T04
+归属：底座　　指派：opus　　依赖：T03、T04、U23
 
 照哪些画板：BaseFirstCustom、BaseFirstSearch、BaseFirstShot、BaseGeneral、BaseGeneralAdd、BaseGeneralBlocked；搜索里的 BaseDropStates「功能未开启」、BaseSearchActions 的「固定」；常用项所在的 Menu、BaseMenuAll
 
-另注：在 U20 的窗口上加用途四格；接手菜单常用项定制；确认历史用 ClipFirst 的文案
+另注：在 U20 的窗口上加用途四格；接手菜单常用项定制；确认历史用 ClipFirst 的文案；「通用」页已由 U22 建好（`App/Settings/General/GeneralPage.swift`，最上面是外观与主题），本卡在它下面加两组，不另建页
 
 背景：首次按用途选择，之后所有开关归设置管理，避免配置被覆盖。
 

@@ -150,3 +150,36 @@ flowchart LR
 ## 提交
 
 主会话在审查每张卡后提交，一张卡一个提交。U19 不产生提交（验收记录在被忽略的目录里）。规格定稿后，先单独提交 `specs/interface/` 再开工。
+
+## 外观与主题（U21–U26）
+
+规格是单独的一份：[../theme.md](../theme.md)，已于 2026-12-24 定稿，验收项 C01–C14。
+
+| 卡 | 标题 | 指派 | 依赖 | 主要改哪里 |
+|---|---|---|---|---|
+| [U21](U21-theme-look.md) | 主题数据与颜色用途名 | opus | F06、F11 | `Shared/Look`、`Package.swift` |
+| [U22](U22-appearance-settings.md) | 外观设置与「通用」页 | opus | U21 | 新建 `App/Appearance`、`App/Settings/General` |
+| [U23](U23-circle-reveal.md) | 切换时圆形铺开 | opus | U22、U24 | `App/Appearance/CircleReveal.swift`、`TapSettingsWindow.swift` |
+| [U24](U24-base-colors.md) | 底座与截图换用颜色名，加扫描 | sonnet | U21、F12、T06 | `App`、`Services/Selection`、`Plugins/Capture` 三个组件 |
+| [U25](U25-plugin-colors.md) | 各插件换用颜色名 | sonnet | U24，全部插件已合入 | `Plugins`、`Services/LiveCapture` |
+| [U26](U26-theme-acceptance.md) | 外观与主题验收 | opus | U21–U25 | 只写验收记录 |
+
+```mermaid
+flowchart LR
+    F06 --> U21
+    F11 --> U21
+    U21 --> U22 --> U23 --> U26
+    U21 --> U24 --> U23
+    F12 --> U24
+    T06 --> U24
+    U24 --> U25 --> U26
+    P[全部插件合入] --> U25
+    U23 --> T08
+    U24 --> T09
+```
+
+- U21 等 F06、F11 合入再开工：它们各往 `Look/` 加了一个用到颜色的文件，U21 先做的话那两个文件没人换色，F11 还会因内部颜色名改了而编译不过。U22 本来就要等 F06，总的完工时间不受影响。
+- U22 与 U24 可以并行，文件不重叠：`App/Settings/General/`、`App/Appearance/` 只归 U22，`App/` 其余的颜色归 U24。U23 等两张都合入。
+- 先后碰同一个文件的：`TapSettingsWindow.swift`（U24 改一行底色 → U23 换容器）、`AppearanceCenter.swift`（U22 → U23）、`ColorNamesTests.swift`（U24 → U25）、`GeneralPage.swift`（U22 → T08）。
+- T08 在 U23 之后开工，在「通用」页里往下加自己的两组。
+- 新的应用套件「外观设置」「通用页」「圆形铺开」「各主题出图」都不带 `.ownsScreen`，随时能跑；应用测试全量会弹窗、抢键盘，只由主会话在用户离开电脑后跑。

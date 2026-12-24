@@ -26,7 +26,7 @@ T01–T14 底座 ──┬─ T15–T18 截图      T19–T21 搜索      T22 �
 | T05 | [后台退让与处理上限](T05-base-workload.md) | P0 | T01 | A23 A33 A35 |
 | T06 | [活动归属与占用明细](T06-base-activity.md) | P0 | T03 | A01 A20 A30 A35 |
 | T07 | [分阶段构建与性能检查](T07-base-checks.md) | P0 | T01 | A13 A23 A28–A35 |
-| T08 | [首次配置与常用动作](T08-base-onboarding.md) | P0 | T03、T04 | A02 A19 A28 |
+| T08 | [首次配置与常用动作](T08-base-onboarding.md) | P0 | T03、T04、U23 | A02 A19 A28 |
 | T09 | [主动拖入与粘贴内容](T09-base-intake.md) | P0 | T04 | A05 A29 A38 |
 | T10 | [单屏选区与静态采集服务](T10-base-selection.md) | P0 | T01 | A05 A29 |
 | T11 | [麦克风占用协调](T11-base-microphone.md) | P1 | T01 | A18 A22 A32 |
