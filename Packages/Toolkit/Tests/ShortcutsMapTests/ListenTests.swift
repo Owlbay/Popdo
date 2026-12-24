@@ -7,7 +7,7 @@ import Testing
 import ToolkitTestSupport
 
 /// 按键查找：撤下与恢复全局键、收键、键块。按键是造出来直接交给面板的，不发给系统。
-@MainActor @Suite struct 按键查找 {
+@MainActor @Suite final class 按键查找 {
     let directory = FakeDirectory([own("窗口截图", down), own("区域截图", area), own("搜索", jay)],
                                   fixed: [fixed("复制", "截图选区", KeyCombo(36)), fixed("关闭", "贴图", KeyCombo(13, .command)), fixed("下一页", "贴图", KeyCombo(121)), fixed("刷新", "贴图", KeyCombo(96))],
                                   system: [system("应用程序窗口", down), system("全屏幕", KeyCombo(3, .control), "窗口", globe: true), system("向前移动", KeyCombo(3, .control), "光标"), system("平铺下半部", down, "窗口", globe: true)])
@@ -17,6 +17,7 @@ import ToolkitTestSupport
         model = try await desk.open()
         panel = try #require(desk.component.panel as? PretendPanel)
     }
+    isolated deinit {}   // 存着窗口，要在主线程拆，见 AppTests 的 `isReleasedOnMain`
     private var pauses: Int { desk.hosts.shortcuts.pauseCount }
     private func event(_ type: NSEvent.EventType, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], repeats: Bool = false) throws -> NSEvent {
         let text = type == .flagsChanged ? "" : code == 13 ? "w" : "x"
@@ -86,7 +87,7 @@ import ToolkitTestSupport
     }
     @Test func 收起_失去键盘_都恢复() async throws {
         for isHeard in [false, true] {   // 正在等，或收到了还没松手
-            for leave in [{ try desk.panel.close() }, { try desk.panel.resignKey() }, { _ = try await desk.bench.run("shortcuts.map.show") }] as [() async throws -> Void] {
+            for leave in [{ [desk] in try desk.panel.close() }, { [desk] in try desk.panel.resignKey() }, { [desk] in _ = try await desk.bench.run("shortcuts.map.show") }] as [() async throws -> Void] {
                 if desk.component.panel == nil { try await desk.open() }
                 let panel = try desk.panel, model = panel.model
                 model.listen()

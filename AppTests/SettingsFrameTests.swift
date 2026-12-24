@@ -83,6 +83,7 @@ extension View {
     private let pages = Pages(), desk = FakeDesk()
     private var presented: [Bool] = []
     private lazy var settings = TapSettingsWindow(focus: desk.focus, autosaveName: "", onPresented: { [unowned self] in presented.append($0) }) { [pages] in pages.entries }
+    isolated deinit {}   // 见 `isReleasedOnMain`
     private var model: SidebarModel { settings.model }
 
     private func open(_ page: String? = nil) throws -> NSWindow { settings.present(page); return try #require(settings.window) }

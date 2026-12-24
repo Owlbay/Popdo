@@ -79,6 +79,24 @@ import Testing
     override func order(_ place: NSWindow.OrderingMode, relativeTo other: Int) {}
     override func close() { super.close(); isShown = false }
 }
+/// 存着窗口的套件要用 `isolated deinit` 拆，`struct` 没有，得写成 `final class`；这里核对它管用。
+/// 测试框架常在后台线程放掉套件。窗口的最后一个引用若在那里放掉，AppKit 先把它标成「正在释放」，再排到主线程去拆；
+/// 其间轮到一次排版，系统就以「Cannot form weak reference」终止整个进程（已实测）。
+/// - Parameter make: 造一个套件，连同它存着的窗口一起交出来。
+/// - Returns: 在后台放掉以后，轮到主线程来拆之前，窗口是不是完好的。之后何时真的没了不看：同时在跑的别的套件可能正留着它。
+@MainActor func isReleasedOnMain<Holder: AnyObject & Sendable>(_ make: () -> (Holder, NSWindow)) -> Bool {
+    weak var window: NSWindow?
+    nonisolated(unsafe) let holder = autoreleasepool {
+        let (holder, kept) = make()
+        window = kept
+        return Unmanaged.passRetained(holder)
+    }
+    // 占住主线程等它放完：这时弱引用已经取不到，就是标成「正在释放」却还没拆。
+    let isDone = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async { holder.release(); isDone.signal() }
+    isDone.wait()
+    return window != nil
+}
 extension CommandSource {
     func rows(_ query: String) -> [SearchResult] {
         var items: [SearchResult] = []

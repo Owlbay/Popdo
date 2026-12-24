@@ -77,7 +77,7 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
     private let folder = temporaryFolder(), desk = Desk()
     private lazy var defaults = UserDefaults(suiteName: folder.appending(path: "defaults").path)!
     private lazy var vault = PreferenceVault(defaults: defaults)
-    deinit { try? FileManager.default.removeItem(at: folder) }
+    isolated deinit { try? FileManager.default.removeItem(at: folder) }
     /// 再造一次等于重启。
     private func make(_ system: AppearanceSystem? = nil) -> AppearanceCenter {
         AppearanceCenter(preferences: vault.preferences("host.appearance", version: 1), system: system ?? desk.system)
@@ -111,6 +111,14 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
         restoring { center.choose(.light, from: anywhere) }
         #expect(make().mode == .light && app.vault.damaged.isEmpty && app.vault.hasBackup("host.appearance"))
         #expect(app.pluginCenter.damagedHostItems.isEmpty && !app.pluginCenter.showsOverview)
+    }
+
+    @Test func 套件在后台放掉_窗口留到主线程才拆() {
+        #expect(isReleasedOnMain {
+            let suite = 外观设置(), window = Stage(NSHostingView(rootView: Fill()))
+            suite.desk.windows = [window]
+            return (suite, window)
+        })
     }
 
     @Test func 主题不认识时显示默认_外观照旧() throws {

@@ -85,7 +85,7 @@ import Testing
     private let shoot: Part, board: Part
     private var settings: TapSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("demo.shoot"); board = Part.of("demo.board") }
-    deinit { try? FileManager.default.removeItem(at: folder) }
+    isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
     /// 真实装配。再调用一次等于重启：偏好与数据目录相同。
     func launch(recovering: Bool = false) -> Composition {

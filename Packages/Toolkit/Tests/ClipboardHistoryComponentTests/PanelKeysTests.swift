@@ -11,6 +11,7 @@ import ToolkitTestSupport
     private var panel: HistoryPanel!, model: HistoryPanelModel!
     private var closed = 0
     init() throws { _ = NSApplication.shared; rig = try Rig() }
+    isolated deinit {}   // 存着窗口，要在主线程拆，见 AppTests 的 `isReleasedOnMain`
 
     /// 从新到旧：第二条、图、第一条（带格式）。
     private func open() async throws -> (HistoryComponent, NSTextView) {

@@ -117,7 +117,7 @@ extension Fake {
     private var restarts = 0
     private var settings: TapSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("page.shoot"); board = Part.of("page.board"); reader = Part.of("page.reader") }
-    deinit { try? FileManager.default.removeItem(at: folder) }
+    isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
     private func launch(recovering: Bool = false, extra: [PluginManifest] = []) -> Composition {
         let registrations = [Registration(plugin: "image", components: [Shoot.self, Board.self]), Registration(plugin: "text", components: [Reader.self]),

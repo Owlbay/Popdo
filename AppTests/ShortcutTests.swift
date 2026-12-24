@@ -155,7 +155,7 @@ import Testing
     private var settings: TapSettingsWindow?
     let j = KeyCombo(38, [.control, .command]), r = KeyCombo(15, [.control, .command]), t = KeyCombo(17, [.control, .command]), free = KeyCombo(5, [.control, .option, .command])
     init() { Translator.performed = []; Translator.controls = [] }
-    deinit { try? FileManager.default.removeItem(at: folder) }
+    isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
     func launch(recovering: Bool = false, _ saved: [ActionID: KeyCombo] = [:]) throws -> Composition {
         if !saved.isEmpty { try save(saved.mapValues { HotkeyBinding($0) }) }

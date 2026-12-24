@@ -240,7 +240,7 @@ private final class Finder: Component, SearchProviding {
 }
 
 /// 只造不显示的面板：按键直接交给它，不经过系统的分发。
-@MainActor @Suite struct 搜索面板的按键 {
+@MainActor @Suite final class 搜索面板的按键 {
     private let source = ManualSource("a"), panel: SearchPanel
     private final class Alerts { var shown: [String] = [] }
     private let alerts = Alerts()
@@ -250,6 +250,7 @@ private final class Finder: Component, SearchProviding {
         panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field)
         panel.model.open()
     }
+    isolated deinit {}   // 见 `isReleasedOnMain`
     private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
         NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
     }
@@ -301,6 +302,9 @@ private final class Finder: Component, SearchProviding {
         #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))) && panel.model.tokens.isEmpty && panel.model.query == "报价")
         #expect(!panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:))))
         panel.model.clear(); #expect(panel.field.stringValue.isEmpty)
+    }
+    @Test func 套件在后台放掉_面板留到主线程才拆() {
+        #expect(isReleasedOnMain { let suite = 搜索面板的按键(); return (suite, suite.panel) })
     }
     @Test func 指针顶在副屏上沿也认得出那块屏() {
         #expect(SearchPanel.index(of: CGPoint(x: 2000, y: 900), in: [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 0, width: 1440, height: 900)]) == 1)
