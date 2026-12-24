@@ -25,7 +25,7 @@ import SwiftUI
 enum Remedy { case saveAgain, pickImage, pickAnother }
 
 /// 读到的可观察状态一变就再跑一遍，直到 `target` 没了。
-@MainActor private func follow<Target: AnyObject & Sendable>(_ target: Target, _ update: @escaping @MainActor (Target) -> Void) {
+@MainActor func follow<Target: AnyObject & Sendable>(_ target: Target, _ update: @escaping @MainActor (Target) -> Void) {
     withObservationTracking { update(target) } onChange: { [weak target] in
         Task { @MainActor in if let target { follow(target, update) } }
     }

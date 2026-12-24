@@ -1,0 +1,119 @@
+import Contracts
+import Foundation
+import LiveCapture
+
+/// 长截图：框一块要滚动的内容，用户自己往下滚，停稳一次接一段。不依赖普通截图与编辑，它们开着才多出那几个按钮。
+@MainActor public final class ScrollComponent: Component {
+    public nonisolated static let start: ActionID = "capture.scroll.start"
+    public nonisolated static let manifest = ComponentManifest(
+        id: "capture.scroll", title: "长截图", summary: "向下滚动，拼成一张长图", enabledByDefault: false,
+        actions: [
+            ActionDescriptor(id: start, title: "长截图", aliases: ["滚动截图", "长图", "滚动长图"], symbol: "arrow.up.and.down.text.horizontal", usesTarget: true,
+                             entries: [.menu, .search, .hotkey, .selectionToolbar],
+                             requires: [Capability.liveCapture.id, Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id, Capability.clipboard.id],
+                             permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .finish], effects: [.capturesScreen, .startsLiveCapture], placement: .init(.more, 50),
+                             failureTitle: "长截图"),
+            .fixedKey("capture.scroll.save", "保存", in: .scrollResult, KeyCombo(1, .command)),
+            .fixedKey("capture.scroll.copy", "复制", in: .scrollResult, KeyCombo(8, .command)),
+            .fixedKey("capture.scroll.close", "关闭", in: .scrollResult, KeyCombo(13, .command)),
+            .fixedKey("capture.scroll.escape", "关闭", in: .scrollResult, KeyCombo(53)),
+        ],
+        optional: [Capability.handoff.id], permissions: [.screenCapture: "拼接时才读取屏幕"], storedData: ["长截图的暂存"], symbol: "arrow.up.and.down.text.horizontal",
+        data: [DataDeclaration(kind: .cache, title: "长截图的暂存")], scopeTitles: [.scrollResult: "长截图结果"])
+
+    private let context: ComponentContext
+    private(set) var run: ScrollRun?
+    private(set) var results: [LongResult] = []
+
+    public init(context: ComponentContext) throws(ActionError) {
+        self.context = context
+        // 上次意外退出留下的分块没有用了。
+        if let folder = try? context.service(.dataFolder).url(.cache) {
+            for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: old) }
+        }
+    }
+
+    public func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        guard call.action == Self.start else { throw .notAccepted }
+        var target: ScreenTarget?
+        switch call.target {
+        case .region?: target = call.target
+        // 只框区域：整块屏换成同样大的区域，窗口请用户重新框。
+        case .display(let display)?: target = .region(CGRect(x: 0, y: 0, width: display.pixelWidth, height: display.pixelHeight), on: display)
+        default: break
+        }
+        // 没截到时「重新截」、一直在动时「缩小选区」，用的还是刚才那一块。
+        while let again = try await capture(call, at: target) { target = again }
+        return .empty
+    }
+
+    /// 返回要重新来的选区；nil 即结束。
+    private func capture(_ call: Invocation, at target: ScreenTarget?) async throws(ActionError) -> ScreenTarget? {
+        let plan = LivePlan(title: "长截图", startTitle: "开始长截图", modes: [.region], target: target, countsDown: false, frame: LiveFrameSpec(fps: 12, pixelFormat: .bgra, showsCursor: false),
+                            note: call.source == .selectionToolbar ? "不含刚才的标注和遮挡" : nil)
+        let services = try services(), root = try context.service(.dataFolder).url(.cache)
+        guard case .started(let session) = try await context.service(.liveCapture).prepare(plan, for: call).outcome() else { return nil }
+        let run = ScrollRun(call, session, context.owner, prompts: services.prompts, workload: services.workload, root: root)
+        self.run = run
+        defer { run.settle(nil); self.run = nil }
+        do throws(ActionError) {
+            let (picture, ending) = try await run.run()
+            let result = LongResult(picture, run.source, startedAt: run.startedAt, services) { [weak self] result in self?.results.removeAll { $0 === result } }
+            results.append(result)
+            run.settle(result)
+            if let ended = Ended(ending.reason, failure: run.failure, height: picture.height) { result.tell(ended) } else { result.show() }
+            return nil
+        } catch {
+            guard context.owner.isActive, !Task.isCancelled else { throw error }
+            if run.isShrinking { return session.target }
+            switch error {
+            case .failed(_, let text):
+                run.settle(nil)   // 问的时候已经没有东西可存，停用、退出不能等着这里
+                return try await askAgain(session.target, text)
+            case .stale:
+                run.settle(nil)
+                return try await askAgain(session.target, nil)
+            default: throw error
+            }
+        }
+    }
+    private func services() throws(ActionError) -> LongResult.Services {
+        LongResult.Services(owner: context.owner, files: try context.service(.files), prompts: try context.service(.prompts), workload: try context.service(.workload),
+                            clipboard: try context.service(.clipboard), handoff: try? context.service(.handoff))
+    }
+    private func askAgain(_ target: ScreenTarget, _ why: String?) async throws(ActionError) -> ScreenTarget? {
+        let answer = await (try context.service(.prompts)).ask(Question(title: "没有截到画面", detail: why.map { "\($0)。" } ?? "开始后马上就停止了。",
+                                                                        buttons: [.init(id: "close", title: "关闭", role: .cancel), .init(id: "again", title: "重新截", role: .primary)]))
+        if Task.isCancelled { throw .cancelled }
+        return answer.button == "again" ? target : nil
+    }
+
+    public func control(_ control: SessionControl, session: InvocationID) {
+        guard let run, run.call.id == session else { return }
+        switch control {
+        case .reveal: run.session.reveal()
+        case .finish: Task { await run.stop() }
+        case .pause, .resume: break
+        }
+    }
+
+    // MARK: 停用
+
+    public var unsaved: [UnsavedItem] {
+        let running = run.flatMap { run in
+            run.isLive ? UnsavedItem(id: run.source.current, title: "长截图", save: { () throws(ActionError) in try await run.save() }, detail: "拼接中，已拼 \(run.height) 像素高", savedLocation: { run.result?.savedURL }) : nil
+        }
+        return [running].compactMap(\.self) + results.filter { $0.isUnsaved }.map { result in
+            UnsavedItem(id: result.source.current, title: "长截图", save: { () throws(ActionError) in try await result.saveNow() }, detail: "\(result.picture.height) 像素高，未保存",
+                        savedLocation: { result.savedURL }, reveal: { [weak result] in result?.show() })
+        }
+    }
+    public func shutdown() async throws(ActionError) {
+        if let run { await run.stop(); await run.settled() }
+        for result in results { await result.discard() }
+    }
+}
+extension Identifier where Tag == ScopeTag {
+    /// 长截图的完成窗。
+    static var scrollResult: Self { "scrollResult" }
+}

@@ -838,12 +838,12 @@ import Testing
 
     @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() {
         let app = launch(Composition.registrations(only: "capture", "clipboard")), model = app.shortcuts
-        #expect(model.groups.map(\.title) == ["一下", "截图", "剪贴板"] && bindable(app).count == 18)
+        #expect(model.groups.map(\.title) == ["一下", "截图", "剪贴板"] && bindable(app).count == 19)
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         #expect(model.categories.map(\.title) == ["查找", "图片", "其他"])
         #expect(model.categories.map { $0.rows.map(\.title) } == [
             ["搜索", "剪贴板历史", "暂停或继续记录"],
-            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
+            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "长截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
             ["设置…", "管理功能…"],
         ])
         model.query = "截图"
@@ -889,9 +889,9 @@ import Testing
         #expect(Set(model.fixed.flatMap(\.rows).flatMap(\.combos)) == listed && !listed.contains(KeyCombo(24, .command)))
     }
     @Test func 两列与画板一致() {
-        // 画板上只有搜索与截图的键。
+        // 画板上只有搜索与截图的键，没有画后来的长截图。
         let app = Self.launch(folder, Composition.registrations(only: "capture"))
-        #expect(FixedKeysPage.columns(app.shortcuts.fixed).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
+        #expect(FixedKeysPage.columns(app.shortcuts.fixed.filter { $0.id != "scrollResult" }).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
         #expect(FixedKeysPage.columns([]) == [[], []])
     }
     @Test func 界面再多也依次排进两列_一个不少() {

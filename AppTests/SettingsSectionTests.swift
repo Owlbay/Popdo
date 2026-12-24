@@ -741,7 +741,7 @@ private struct BlockView: View {
         let both = ComponentManifest(id: "x", title: "", enabledByDefault: true, actions: [ActionDescriptor(id: "x.go", title: "", permissions: [.accessibility])],
                                      permissions: [.accessibility: ""], optionalPermissions: [.accessibility])
         #expect(both.requiredPermissions == [.accessibility])                 // 既必需又可选，按必需
-        #expect(Composition.plugins.first { $0.id == "capture" }?.components.map(\.requiredPermissions).filter { !$0.isEmpty } == [[.screenCapture]])
+        #expect(Composition.plugins.first { $0.id == "capture" }?.components.map(\.requiredPermissions).filter { !$0.isEmpty } == [[.screenCapture], [.screenCapture]])   // 截图与长截图
     }
 
     /// 目录离线、无权访问这类：侧栏与筛选都算，菜单栏图标不跟着亮，也不算权限出了问题。

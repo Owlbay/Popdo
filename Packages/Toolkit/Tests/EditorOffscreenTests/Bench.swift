@@ -11,12 +11,11 @@ import ToolkitTestSupport
     var canvas: Canvas { editor.canvas }
     var window: EditorWindow { editor.window }
 
-    /// 图是 400 × 300 像素。
-    init(_ tool: Tool = .pen, width: CGFloat = 900) throws {
+    init(_ tool: Tool = .pen, width: CGFloat = 900, image size: (width: Int, height: Int) = (400, 300)) throws {
         _ = NSApplication.shared
         let owner = Owner(component: "capture.editor", ledger: ledger), clipboard = FakeClipboard()
         files.owner = owner; clipboard.owner = owner
-        let image = try ImageRef(copying: TestImage.make(width: 400, height: 300), scale: 1, owner: owner)
+        let image = try ImageRef(copying: TestImage.make(width: size.width, height: size.height), scale: 1, owner: owner)
         let canvas = try Canvas(title: "图片 1", fileName: "截图", backdrop: Backdrop(image, owner: owner), tool: tool, target: nil, styles: StyleBook(), owner: owner)
         editor = EditorController(canvas, services: .init(owner: owner, clipboard: clipboard, files: files, handoff: handoff))
         window.setContentSize(CGSize(width: width, height: 500))

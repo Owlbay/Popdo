@@ -83,8 +83,10 @@ import Testing
     }
     @Test func 功能名与组件名_开着的去它的页_关着的去开启_排在动作后面() async throws {
         let app = try launch()
-        let shot = try #require(rows(app, "截图").first)
-        #expect(shot.title == "截图" && shot.origin == "设置" && !shot.isDimmed && shot.level == 3 && rows(app, "截图").count == 1)   // 同名的组件不再列一行
+        // 名字里带「截图」、还没开的动作（如长截图）排在前面；同名的组件不再列一行。
+        let found = rows(app, "截图"), shots = found.filter { $0.title == "截图" }, shot = try #require(shots.first)
+        #expect(shot.id == "plugin.capture" && shot.origin == "设置" && !shot.isDimmed && shot.level == 3 && shots.count == 1 && found.last?.id == shot.id)
+        #expect(found.dropLast().allSatisfy { $0.isDimmed && $0.id.hasPrefix("action.") })
         try await #require(shot.actions.first).perform(); #expect(shell.calls == ["settings:capture"])
         let pin = try #require(rows(app, "贴图").first { $0.id == "component.capture.pin" })
         try await #require(pin.actions.first).perform(); #expect(shell.calls.last == "settings:capture" && app.pluginCenter.landing?.component == "capture.pin")

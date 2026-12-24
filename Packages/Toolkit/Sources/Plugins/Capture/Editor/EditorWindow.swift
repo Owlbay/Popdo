@@ -1,4 +1,5 @@
 import AppKit
+import CaptureCommon
 import Contracts
 import ImageIO
 import Look
@@ -75,6 +76,7 @@ final class EditorWindow: NSWindow {
     private var preview: (document: Document, image: CGImage)?
     private lazy var topBar = TopBar(canvas: canvas, commands: self)
     private lazy var stage = Stage(scroll, canvas: canvas, commands: self)
+    private lazy var overview = OverviewColumn(scroll, canvas: canvas)
     private let ring = FocusRing()
     private var focusChanges: NSKeyValueObservation?
     private var offerChanges: Subscription?
@@ -107,12 +109,14 @@ final class EditorWindow: NSWindow {
         window.toolbar = NSToolbar()
         window.acceptsMouseMovedEvents = true
         let root = NSView()
-        for view in [topBar, stage] {
+        for view in [topBar, overview, stage] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
-            NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo: root.leadingAnchor), view.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         }
-        NSLayoutConstraint.activate([topBar.topAnchor.constraint(equalTo: root.topAnchor), topBar.heightAnchor.constraint(equalToConstant: TopBar.height),
+        NSLayoutConstraint.activate([topBar.leadingAnchor.constraint(equalTo: root.leadingAnchor), topBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                                     topBar.topAnchor.constraint(equalTo: root.topAnchor), topBar.heightAnchor.constraint(equalToConstant: TopBar.height),
+                                     overview.leadingAnchor.constraint(equalTo: root.leadingAnchor), stage.leadingAnchor.constraint(equalTo: overview.trailingAnchor), stage.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                                     overview.topAnchor.constraint(equalTo: stage.topAnchor), overview.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
                                      stage.topAnchor.constraint(equalTo: topBar.bottomAnchor), stage.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
         window.contentView = root
         window.contentMinSize = Placement.minimum
@@ -130,9 +134,14 @@ final class EditorWindow: NSWindow {
     }
 
     func show(cascade: Int) {
-        let image = CGSize(width: canvas.area.width / canvas.backdrop.base.scale, height: canvas.area.height / canvas.backdrop.base.scale)
-        window.setFrame(Placement.frame(image: image, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
-                                        screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) { [window] in window.frameRect(forContentRect: $0) }, display: false)
+        var image = CGSize(width: canvas.area.width / canvas.backdrop.base.scale, height: canvas.area.height / canvas.backdrop.base.scale)
+        func place() {
+            window.setFrame(Placement.frame(image: image, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
+                                            screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) { [window] in window.frameRect(forContentRect: $0) }, display: false)
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+        place()
+        if overview.isShown { image.width += LongOverview.width; place() }   // 概览占去的宽度补回来
         bringForward()
         window.makeFirstResponder(view)
         update()
@@ -392,15 +401,7 @@ final class EditorWindow: NSWindow {
     private func thumbnail() -> CGImage? {
         let document = canvas.document, area = document.crop ?? canvas.full
         if let preview, preview.document == document { return preview.image }
-        let size = CGSize(width: 112, height: 72), scale = max(size.width / area.width, size.height / area.height)
-        guard let image = try? canvas.backdrop.level(for: scale),
-              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.translateBy(x: size.width / 2, y: size.height / 2)
-        context.scaleBy(x: scale, y: -scale)
-        context.translateBy(x: -area.midX, y: -area.midY)
-        Painter(size: canvas.backdrop.size, image: image, interpolation: .medium, pixelated: canvas.pixelated).draw(document, in: context)
-        guard let small = context.makeImage() else { return nil }
+        guard let small = canvas.miniature(document, area, CGSize(width: 112, height: 72), fills: true) else { return nil }
         if canvas.isPixelationCurrent { preview = (document, small) }   // 马赛克还没算好时先不存
         return small
     }

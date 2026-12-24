@@ -369,8 +369,10 @@ extension 画布窗口 {
             try await studio.close()
         }
         @Test func 浮条以外的画布都点得到_选择工具没选中时样式条不出现() async throws {
-            let editor = try await studio.open(picture(2400, 1600), tool: .arrow), stage = editor.stage
+            // 图不能高过画布 3 倍（448 × 3），否则左侧让给长图概览，下面按 900 宽写的位置就到了窗口外面。
+            let editor = try await studio.open(picture(2400, 1300), tool: .arrow), stage = editor.stage
             resize(editor, 900); editor.zoom(to: 1)
+            #expect(stage.bounds.size == CGSize(width: 900, height: 448))
             func hit(_ x: CGFloat, _ y: CGFloat) -> Bool { stage.hitTest(stage.convert(CGPoint(x: x, y: stage.bounds.height - y), to: stage.superview))?.isDescendant(of: editor.view) == true }
             #expect(!hit(450, 35) && !hit(stage.bounds.width - 60, stage.bounds.height - 30))        // 样式条、缩放条
             for (x, y) in [(100, 35), (800, 35), (450, 5), (450, 70), (450, stage.bounds.height - 30), (stage.bounds.width - 150, stage.bounds.height - 30), (stage.bounds.width - 60, stage.bounds.height - 60)] as [(CGFloat, CGFloat)] { #expect(hit(x, y), "\(x),\(y)") }

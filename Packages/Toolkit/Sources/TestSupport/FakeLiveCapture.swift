@@ -15,6 +15,8 @@ import LiveCapture
     public var nextError: ActionError?
     /// 下一个会话的 `start` 抛出它，会话随即结束。
     public var nextStartError: ActionError?
+    /// 之后的会话 `start` 时送的首帧；不设就是一块纯色。
+    public var firstFrame: CVPixelBuffer?
     public var countdown = LiveCountdown.three
     public private(set) var plans: [LivePlan] = []
     /// 还停在准备条上。
@@ -45,7 +47,7 @@ import LiveCapture
         self.preparation = nil
         switch answer {
         case .start(let target, let audio):
-            let session = FakeLiveSession(target: target, audio: audio, fps: preparation.plan.frame.fps, startError: nextStartError, owner: preparation.owner) { [weak self] in self?.occupancy = nil }
+            let session = FakeLiveSession(target: target, audio: audio, frame: preparation.plan.frame, firstFrame: firstFrame, startError: nextStartError, owner: preparation.owner) { [weak self] in self?.occupancy = nil }
             nextStartError = nil
             self.session = session
             preparation.resolve(.success(.started(session)))
@@ -108,16 +110,17 @@ import LiveCapture
     public private(set) var reveals = 0
     /// `stop()` 叫过几次；收尾只有一次。
     public private(set) var stops = 0
-    private let startError: ActionError?, onEnd: () -> Void
+    private let format: OSType, firstFrame: CVPixelBuffer?, startError: ActionError?, onEnd: () -> Void
     private var sink: (any LiveSink)?, ending: LiveEnding?, waiters: [CheckedContinuation<LiveEnding, Never>] = [], revoked: Subscription?
-    fileprivate init(target: ScreenTarget, audio: LiveAudio, fps: Int, startError: ActionError?, owner: Owner, onEnd: @escaping () -> Void) {
-        self.target = target; self.audio = audio; self.startError = startError; self.onEnd = onEnd
+    fileprivate init(target: ScreenTarget, audio: LiveAudio, frame: LiveFrameSpec, firstFrame: CVPixelBuffer?, startError: ActionError?, owner: Owner, onEnd: @escaping () -> Void) {
+        self.target = target; self.audio = audio; self.firstFrame = firstFrame; self.startError = startError; self.onEnd = onEnd
+        format = frame.pixelFormat == .bgra ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         let (width, height, scale): (Int, Int, CGFloat) = switch target {
         case .display(let display): (display.pixelWidth, display.pixelHeight, display.scale)
         case .region(let rect, let display): (Int(rect.width), Int(rect.height), display.scale)
         case .window: (120, 80, 2)
         }
-        geometry = LiveGeometry(width: width & ~1, height: height & ~1, scale: scale, fps: fps)
+        geometry = LiveGeometry(width: width & ~1, height: height & ~1, scale: scale, fps: frame.fps)
         revoked = owner.onRevoke { [weak self] in self?.end(.ownerDeactivated) }
     }
     /// 与正式实现一样，返回前已送过首帧。
@@ -126,7 +129,7 @@ import LiveCapture
         if let startError { end(.failed("没有开始")); throw startError }
         self.sink = sink
         run()
-        send(at: 0)
+        send(firstFrame, at: 0)
     }
     public func pause() async { if state == .running { halt(.byUser) } }
     public func resume() async throws(ActionError) {
@@ -155,7 +158,7 @@ import LiveCapture
     @discardableResult public func send(_ buffer: CVPixelBuffer? = nil, at seconds: Double, status: LiveFrame.Status = .complete) -> Bool {
         guard state == .running, let sink else { return false }
         clock = SessionClock(elapsed: .seconds(max(seconds, clock.elapsed.seconds)), runningSince: .now)
-        let pixels = status == .idle ? nil : buffer ?? Self.pixels(width: geometry.width, height: geometry.height)
+        let pixels = status == .idle ? nil : buffer ?? Self.pixels(width: geometry.width, height: geometry.height, format: format)
         sink.video(LiveFrame(buffer: pixels, time: CMTime(seconds: seconds, preferredTimescale: 600), status: status,
                              contentRect: CGRect(x: 0, y: 0, width: CGFloat(geometry.width) / geometry.scale, height: CGFloat(geometry.height) / geometry.scale)))
         return true

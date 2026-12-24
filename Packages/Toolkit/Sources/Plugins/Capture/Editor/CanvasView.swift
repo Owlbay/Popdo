@@ -490,20 +490,41 @@ final class CanvasScrollView: NSScrollView {
         if hit == nil || hit is NSScroller || hit?.isDescendant(of: content) == true { return hit }
         return content.hitTest(contentView.convert(point, from: superview)) ?? hit
     }
+    /// 长图只管放下宽度：连高一起放下就细得看不清了。
+    var fitsWidth = false { didSet { if isFitting, fitsWidth != oldValue { refit() } } }
     /// 刚好放下整张图，最多到实际大小。
     private var fitted: CGFloat {
         let room = CGSize(width: frame.width - Self.margins.left - Self.margins.right, height: frame.height - Self.margins.top - Self.margins.bottom), size = content.frame.size
-        return max(minMagnification, min(1 / scale, room.width / size.width, room.height / size.height))
+        return max(minMagnification, min(1 / scale, room.width / size.width, fitsWidth ? .infinity : room.height / size.height))
     }
-    override func layout() { super.layout(); if isFitting { apply(fitted) } }
+    /// 样式条与缩放条之间看得见的行，从画出来的那一块的顶端数起。
+    var visibleRows: Range<CGFloat> {
+        let point = 1 / max(magnification, 0.001), seen = contentView.bounds, end = content.frame.height
+        let top = max(0, min(seen.minY + Self.margins.top * point, end))
+        return top..<max(top, min(seen.maxY - Self.margins.bottom * point, end))
+    }
+    /// 让这一行到可见范围的顶端。
+    func scroll(toRow row: CGFloat) {
+        var bounds = contentView.bounds
+        bounds.origin.y = row - Self.margins.top / max(magnification, 0.001)
+        contentView.scroll(to: contentView.constrainBoundsRect(bounds).origin)
+        reflectScrolledClipView(contentView)
+    }
+    override func layout() { super.layout(); if isFitting { refit() } }
     private func contentDidResize() {
-        if isFitting { apply(fitted) } else { contentView.scroll(to: contentView.constrainBoundsRect(contentView.bounds).origin); reflectScrolledClipView(contentView) }
+        if isFitting { refit() } else { contentView.scroll(to: contentView.constrainBoundsRect(contentView.bounds).origin); reflectScrolledClipView(contentView) }
+    }
+    /// 系统缩放时守着正中，长图因此会跳到半截；守着顶上那一行。
+    private func refit() {
+        let row = visibleRows.lowerBound, old = magnification
+        apply(fitted)
+        if fitsWidth, magnification != old { scroll(toRow: row) }
     }
     private func apply(_ magnification: CGFloat) {
         if self.magnification != magnification { self.magnification = magnification }
         report()
     }
-    func fit() { isFitting = true; apply(fitted) }
+    func fit() { isFitting = true; refit() }
     /// - Parameter zoom: 1 即实际大小。
     func zoom(to zoom: CGFloat) { isFitting = false; apply(min(max(zoom / scale, minMagnification), maxMagnification)) }
     func zoomIn() { zoom(to: magnification * scale * 1.25) }

@@ -145,7 +145,7 @@ let package = Package(
         tests("CaptureShotTests", ["CaptureShot", "StillCapture", "Selection"]),
         tests("CaptureEditorTests", ["CaptureEditor"]),
         // 编辑窗口里不必显示窗口就能查的部分，随时能跑。
-        tests("EditorOffscreenTests", ["CaptureEditor", "Look"]),
+        tests("EditorOffscreenTests", ["CaptureEditor", "CaptureCommon", "Look"]),
         tests("CapturePinTests", ["CapturePin"]),
         // 贴图里拉着幕布、不上屏幕就能查的部分，随时能跑。
         tests("PinOffscreenTests", ["CapturePin"]),
@@ -167,6 +167,8 @@ let package = Package(
         tests("SearchFlowTests", ["SearchCommon", "SearchApps", "SearchFiles", "SearchIndex"]),
         tests("CaptureCommonTests", ["CaptureCommon", "Look"]),
         tests("CaptureScrollTests", ["CaptureScroll", "CaptureCommon", "LiveCapture", "Look"]),
+        // 长截图里不必显示窗口就能查的部分：拼接规则、分块、概览栏，随时能跑。
+        tests("ScrollOffscreenTests", ["CaptureScroll", "CaptureCommon", "WorkBudget", "LiveCapture", "Look"]),
         // 规则与存储随时能跑；要建组件实例的另放。
         tests("ClipboardHistoryTests", ["ClipboardHistory"]),
         tests("ClipboardHistoryComponentTests", ["ClipboardHistory", "Look"]),
