@@ -125,7 +125,7 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 | N12 | `ToolkitTestSupport` 的 `Offscreen`；可注入的提问即 `FakePrompts` | F02、F01 |
 | N13 | `Catalog.currentID(for:)` | F01 |
 
-各卡对共用文件的改动次序：`StatusMenu.swift` 是 F10 → 补卡「菜单栏活动状态」→ T08；`App/Shell/Search/` 是 F11 → T08 → T09；`App/Settings/`、`PluginCenterModel.swift` 是 F06 → T06 → T08。`Package.swift` 里 `ActivityLedger`、`LoginItem` 两个目标已由 F03 加好；T07 的三个检查目标由 T07 自己一次加入。
+各卡对共用文件的改动次序：`StatusMenu.swift` 是 F10 → 补卡「菜单栏活动状态」（F18，已完成，见 `record.md` 第 10 节）→ T08；`App/Shell/Search/` 是 F11 → T08 → T09；`App/Settings/`、`PluginCenterModel.swift` 是 F06 → T06 → T08。`Package.swift` 里 `ActivityLedger`、`LoginItem` 两个目标已由 F03 加好；T07 的三个检查目标由 T07 自己一次加入。
 
 本组不自己造、列给框架的。详细形状在各节用到处；别组的清单以结构化答复为准，这里只留索引。
 
@@ -153,7 +153,7 @@ Config/EmptyHost.xcconfig           T07  空宿主构建
 
 | 组 | 来源 | 一行的内容 | 按钮 |
 |---|---|---|---|
-| 进行中 | `center.sessions` 里 `controls` 非空的；`center.activities` 里 `state` 是 `.running`、`.deferred`、`.attention` 的 | 动作标题，`status.text`（「02:14」「3 / 8 段」）；作业的暂缓原因（「录屏结束后继续」） | 会有 `.finish` 的给「停止」，能暂停的给「暂停 / 继续」，其余给「取消」；`isFinishing` 时不给按钮、副文字「正在收尾」 |
+| 进行中 | `center.sessions` 里 `controls` 非空的；`center.activities` 里 `state` 是 `.running`、`.deferred`、`.attention` 的 | 动作标题，`status.text`（「02:14」「3 / 8 段」）；作业的暂缓原因（「录屏结束后继续」） | 会有 `.finish` 的给「停止」，能暂停的给「暂停 / 继续」，其余给「取消」；收尾时（`Session.isWindingUp`）不给按钮、副文字「正在收尾」 |
 | 进行中（置顶） | `runtime.state(of:)` 是 `.stopping` 或 `.releaseFailed(原因)` | 组件名，「正在停止」或原因（「麦克风没有释放」），后者带警告色三角 | 没停干净的给「重试」，走 `PluginCenterModel.retryRelease` |
 | 一直开着 | `center.activities` 里 `state` 是 `.listening`、`.paused` 的 | 标题，触发时机（「复制时」「拖窗口时」） | 有控制动作的用动作标题（「暂停」「继续」）；没有的给「关闭」，即关掉这个组件 |
 | 留着的内容 | `center.holdings`（N2）；各活实例的 `unsaved`，这一组里已有自己汇总行的组件不再逐条列（贴图只占一行） | 标题，副文字（「1 张隐藏」「没有保存」） | `Holding` 给的动作；未保存项给「打开」，与逐项处理窗同一个入口 |
@@ -184,7 +184,7 @@ public enum ActivitySnapshot {
 | 决策 | 因为 |
 |---|---|
 | 页上不显示任何内存数字 | 同一进程里分不出各插件的内存，给数就是虚报（LIT-01）；账本里的字节只用来判断「占着没放」 |
-| 红点只给 `effects` 含 `.startsLiveCapture` 的会话，其余进行中的给转圈 | 与菜单栏活动行同一判断，不让组件自己挑样式 |
+| 红点只给 `effects` 含 `.startsLiveCapture` 的会话，其余进行中的给转圈 | 不让组件自己挑样式。菜单栏图标的红点另有判断：看会话带不带计时（`record.md` 第 10 节），所以听写时它亮、这一页给转圈 |
 | 「关闭」直接关组件，不另造「停监听」 | 常驻监听关掉就是这个组件不工作了，状态只有开关一处 |
 | 多个持有者共用的占用只在账本里出现一次，页面不按持有者拆 | 账本已经保证只记一次；拆开就要再守一遍 |
 
@@ -492,7 +492,7 @@ stateDiagram-v2
 - 放入后面板 `makeKey()`，键盘回到面板，回车即「编辑」。两步：拖入、回车。
 - 内容态、读取中、错误态里失去键盘不收起（用户可能去访达再拖一个）；再按一次搜索热键或 Esc 收起。
 
-待实测（要显示窗口，等用户离开电脑时做）：失去键盘是否发生在按下时、那一刻按键状态是否已经置位；不激活面板 `makeKey()` 后是否不把应用带到前台。退路：面板打开期间一直装着左键按下、松开的全局监听，由它而不是 `resignKey` 决定收起；仍不行则首版只保留键盘入口与 ⌘V，拖入标为未交付并从面板提示里去掉。
+待实测（要显示窗口，等用户离开电脑时做）：失去键盘是否发生在按下时、那一刻按键状态是否已经置位。不激活面板 `makeKey()` 后不会把应用带到前台，已在 macOS 27.3 实测；只是 `NSApp.isActive` 会变成真，判断前台要看 `NSWorkspace` 的前台应用。退路：面板打开期间一直装着左键按下、松开的全局监听，由它而不是 `resignKey` 决定收起；仍不行则首版只保留键盘入口与 ⌘V，拖入标为未交付并从面板提示里去掉。
 
 ### 6.4 并发与取消
 
@@ -720,7 +720,8 @@ flowchart LR
 |---|---|
 | 各页面与表单的行为 | 直接造 `RunningModel`、`StorageModel`、`GeneralModel`、`FirstRunModel`、`IntakeModel`、`ProviderSettingsModel`、`ProviderFormModel`，调方法、读属性。模型不靠视图的 `.task` 启动，测试自己调 `start()` |
 | 询问 | 模型收一个提问闭包（照 `PluginCenterDialogs.Ask`），测试给一个记下请求并返回选择的闭包。不出现任何提示窗 |
-| 菜单 | 造 `StatusMenu`，对一个 `NSMenu` 调 `menuNeedsUpdate`，读菜单项。不弹出菜单（`StatusMenuTests` 已是这样） |
+| 菜单 | 造 `MenuContent`，对一个 `NSMenu` 调 `menuNeedsUpdate`，读菜单项。不弹出菜单（`StatusMenuTests` 已是这样）。造 `StatusMenu` 会往菜单栏放图标，要屏幕 |
+| 菜单栏图标 | `StatusIcon` 给会话与时刻直接算，`StatusTicker` 收到的变化记下来看，`StatusMenu.draw` 画到普通按钮上（`StatusIconTests`） |
 | 拖入 | 接收逻辑是普通对象 `IntakeDrop.accept(pasteboard:)`，测试给自己命名的剪贴板（`NSPasteboard(name:)`），不碰拖动会话、不碰用户的剪贴板 |
 | 面板收不收起 | `PanelDismissal` 是纯状态机，按事件序列断言输出；鼠标状态由 `MouseWatch` 替身给 |
 | 打开图片 | `ImageFiles` 替身返回临时目录里生成的图 |

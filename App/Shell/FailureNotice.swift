@@ -46,10 +46,29 @@ import Contracts
         }
     }
 
+    /// 占着席位、又回得去的那个会话。它可能刚好结束了；也可能还停在准备条上（含没录到、正要重新录），
+    /// 那时没有在录，组件也还回不去。都照旧只说一句。
+    private static func occupant(_ error: ActionError, in center: (any CommandCenter)?) -> Session? {
+        guard case .busy(let component?, let id?) = error else { return nil }
+        return center?.sessions.first { $0.id == id && $0.component == component && $0.action.controls.contains(.reveal) && $0.status != nil && !$0.isWindingUp }
+    }
+    /// 「停止后才能截图」里的后半句：几种截图合说成一个词，其余用动作的名字。
+    private static func verb(for action: ActionID, in catalog: Catalog) -> String? {
+        if title(for: action, in: catalog) == shotTitle { return "截图" }
+        return catalog.action(action).map { $0.title.replacing("…", with: "") }
+    }
+
     private static let openSettings = NSApplication.ModalResponse(rawValue: 1), enable = NSApplication.ModalResponse(rawValue: 2)
-    /// 提示窗，以及点了「去开启」做什么；没有这个按钮时 `enable` 为 nil。
+    /// 提示窗，以及点了「去开启」「回到录屏」做什么；没有这样的按钮时 `enable` 为 nil。
     static func make(_ action: ActionID, _ error: ActionError, catalog: Catalog, openPlugins: @escaping @MainActor () -> Void,
-                     openComponent: (@MainActor (ComponentID) -> Void)? = nil) -> (alert: NSAlert, enable: (@MainActor () -> Void)?) {
+                     openComponent: (@MainActor (ComponentID) -> Void)? = nil, center: (any CommandCenter)? = nil) -> (alert: NSAlert, enable: (@MainActor () -> Void)?) {
+        if let center, let session = occupant(error, in: center) {
+            let name = session.action.title, alert = PluginCenterDialogs.warning("正在\(name)", verb(for: action, in: catalog).map { "停止后才能\($0)" } ?? "")
+            alert.icon = NSApp.applicationIconImage   // 不是出错
+            alert.addButton(withTitle: "回到\(name)").tag = enable.rawValue
+            alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"
+            return (alert, { center.control(.reveal, session: session.id) })
+        }
         let alert = PluginCenterDialogs.warning(title(for: action, in: catalog), text(for: error, in: catalog, action: action))
         let destination = destination(for: error, in: catalog)
         // 结果按按钮自带的标记认，不按第几个。
@@ -67,13 +86,14 @@ import Contracts
     /// - Parameters:
     ///   - openPlugins: 打开功能总页，指不出是哪个组件时用。
     ///   - openComponent: 打开设置并停到这个组件；不给就都去总页。
+    ///   - center: 用来找到占着席位的会话并回到它；不给就只说先结束哪个。
     ///   - ask: 弹提示窗的办法；不给就居中弹出。
     static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess,
-                     openPlugins: @escaping @MainActor () -> Void, openComponent: (@MainActor (ComponentID) -> Void)? = nil,
+                     openPlugins: @escaping @MainActor () -> Void, openComponent: (@MainActor (ComponentID) -> Void)? = nil, center: (any CommandCenter)? = nil,
                      ask: (@MainActor (NSAlert) async -> NSApplication.ModalResponse)? = nil, focus: FocusKeeper = .shared) {
         guard error != .cancelled else { return }
         if case .failed(.told, _) = error { return }   // 组件或授权说明窗里已经说过了；功能页由 `onFailure` 另记
-        let (alert, goEnable) = make(action, error, catalog: catalog, openPlugins: openPlugins, openComponent: openComponent)
+        let (alert, goEnable) = make(action, error, catalog: catalog, openPlugins: openPlugins, openComponent: openComponent, center: center)
         // 当场占用，不等 Task 开始：失败的动作随后就结束，它那份占用一放开，焦点会先还回去再被抢过来。
         let hold = focus.hold()
         Task {

@@ -55,7 +55,7 @@ public enum ActivitySnapshot {
         let cancel = ActivityRow.Labeled("取消", .cancel(id))
         // 没有报告过就是还在预览或等授权：没有在录，也没有可以「停止并保留」的内容。
         guard let status = session.status else { row.detail = "尚未开始"; row.buttons = [cancel]; return row }
-        guard !session.isFinishing else { row.detail = "正在收尾"; row.mark = .spinner; return row }
+        guard !session.isWindingUp else { row.detail = "正在收尾"; row.mark = .spinner; return row }
         let words = [status.text, status.paused ? "已暂停" : ""].filter { !$0.isEmpty }
         row.detail = words.isEmpty ? nil : words.joined(separator: "，")
         row.clock = status.clock

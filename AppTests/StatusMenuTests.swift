@@ -235,6 +235,21 @@ import Testing
         #expect(try !isAlerting(menu))
     }
 
+    @Test func 录制时多出时长_宽度跟着内容_结束后还原() async throws {
+        let app = Composition(shell: shell, defaults: defaults, permissions: permissions, registrations: [Registration(plugin: "test", components: [Closing.self])],
+                              plugins: [PluginManifest(id: "test", title: "测试", components: [Closing.manifest])])
+        let menu = app.makeStatusMenu(), button = try #require(menu.item.button); defer { menu.remove() }
+        Closing.report = nil
+        let call = Invocation(action: "closing.go", source: .menu)
+        try app.center.start(call)
+        #expect(await eventually { Closing.report != nil })
+        Closing.report?(SessionStatus("正在听", clock: SessionClock(elapsed: .seconds(8), runningSince: .now)))
+        #expect(button.title == "00:08" && button.image?.isTemplate == false && menu.item.length == NSStatusItem.variableLength && button.accessibilityLabel() == "正在听写，8 秒")
+        app.center.cancel(call.id)
+        #expect(await eventually { app.center.sessions.isEmpty })
+        #expect(try !isAlerting(menu) && button.title.isEmpty && menu.item.length == NSStatusItem.squareLength)
+    }
+
     @Test func 三角图按所在处的深浅取色() throws {
         let menu = show(launch(recovering: true)); defer { menu.remove() }
         let image = try #require(menu.item.button?.image)

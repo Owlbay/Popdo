@@ -158,7 +158,7 @@ import Testing
         press(true)
         try await speak()
         #expect(listening?.isHold == true && listening?.key == Self.key.displayText)
-        #expect(menu().starts(with: ["听写 正在听", "停止听写"]))
+        #expect(menu().first?.wholeMatch(of: /听写 \d\d:\d\d/) != nil && menu().dropFirst().first == "停止听写")
         press(false)
         #expect(await eventually { self.app.center.sessions.first?.isFinishing == true })
         #expect(menu().starts(with: ["听写 正在收尾", "取消听写"]) && !menu().contains("停止听写"))

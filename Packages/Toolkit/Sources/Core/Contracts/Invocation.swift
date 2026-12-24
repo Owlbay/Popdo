@@ -34,6 +34,9 @@ public struct Session: Sendable, Identifiable {
     package init(id: InvocationID, action: ActionDescriptor, component: ComponentID) {
         self.id = id; self.action = action; self.component = component
     }
+    /// 在收尾，不再采集。没带 `isFinishing` 的看时钟：没说暂停却停着，就是收尾。
+    /// 时钟又走起来就不算了，所以「没录到，重新录」这种同一次调用里再来一遍的，不该报只进不出的 `isFinishing`。
+    public var isWindingUp: Bool { isFinishing || status.map { $0.clock != nil && $0.clock?.runningSince == nil && !$0.paused } == true }
 }
 
 /// 宿主可代发的会话控制。取消不在此列：取消统一走 Task 取消，对任何会话始终可用。

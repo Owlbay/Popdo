@@ -3,12 +3,12 @@ import Contracts
 import Look
 import PluginRuntime
 
-/// 菜单栏图标，菜单的内容见 `MenuContent`。图标跟着运行时的变化走。
+/// 菜单栏图标，菜单的内容见 `MenuContent`，图标该是什么样子见 `StatusIcon`。
 @MainActor final class StatusMenu: MenuContent {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private var changes: Subscription?
-    /// 图标现在是不是「需要处理」；nil 即还没设过。
-    private var isAlerting: Bool?
+    private var ticker: StatusTicker?
+    /// 现在画着的；nil 即还没画过。
+    private var shown: StatusIcon?
 
     /// - Parameter runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
     override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
@@ -18,23 +18,41 @@ import PluginRuntime
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
-        refreshIcon()
-        changes = runtime?.changes.observe { [weak self] in self?.refreshIcon() }
+        ticker = StatusTicker(center: center, needsAttention: { [weak self] in self?.needsAttention ?? false }) { [weak self] in self?.show($0) }
     }
-    func remove() { NSStatusBar.system.removeStatusItem(item) }
+    func remove() { ticker?.stop(); NSStatusBar.system.removeStatusItem(item) }
 
-    /// 重算图标状态。重置读不出来的设置不发 `runtime.changes`，做完要自己调它。
-    func refreshIcon() {
-        let needsAttention = needsAttention
-        guard isAlerting != needsAttention else { return }
-        isAlerting = needsAttention
-        item.button?.image = needsAttention ? BrandMark.attention(size: 18, bar: Self.bar, triangle: Self.triangle) : BrandMark.template(size: 18)
-        item.button?.setAccessibilityLabel(needsAttention ? "「一下」菜单，需要处理" : "「一下」菜单")
+    /// 重算图标状态。重置读不出来的设置不发变化，做完要自己调它。
+    func refreshIcon() { ticker?.refresh() }
+    private func show(_ icon: StatusIcon) {
+        refreshClocks()
+        guard shown != icon else { return }
+        if let button = item.button { Self.draw(icon, on: button, isNew: shown?.mark != icon.mark) }
+        item.length = icon.time.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        shown = icon
+    }
+    /// 图标的画法。与状态栏分开，测试不必往菜单栏放东西。
+    /// - Parameter isNew: 图形变了；每秒只换时长时不重画它。
+    static func draw(_ icon: StatusIcon, on button: NSButton, isNew: Bool = true) {
+        if isNew {
+            button.image = switch icon.mark {
+            case .idle: BrandMark.template(size: 18)
+            case .attention: BrandMark.attention(size: 18, bar: bar, triangle: triangle)
+            case .recording: BrandMark.recording(size: 18, bar: bar, dot: dot)
+            case .paused: BrandMark.paused(size: 18)
+            }
+            button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+            button.imagePosition = icon.time.isEmpty ? .imageOnly : .imageLeading
+        }
+        button.title = icon.time
+        button.setAccessibilityLabel(icon.label)
     }
     // 不是模板图，系统不会替它换色。菜单栏的深浅随桌面图片变，与应用外观无关，所以画的时候才取。
     private static let bar = color(light: .black, dark: .white)
     private static let triangle = color(light: NSColor(srgbRed: 0xC4 / 255, green: 0x6A / 255, blue: 0, alpha: 1),
                                         dark: NSColor(srgbRed: 0xF2 / 255, green: 0xB0 / 255, blue: 0x4A / 255, alpha: 1))
+    private static let dot = color(light: NSColor(srgbRed: 0xE5 / 255, green: 0x35 / 255, blue: 0x2B / 255, alpha: 1),
+                                   dark: NSColor(srgbRed: 0xFF / 255, green: 0x6A / 255, blue: 0x5E / 255, alpha: 1))
     private static func color(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
@@ -49,7 +67,11 @@ import PluginRuntime
     private let front: () -> ScreenTarget?, restart: () -> Void
     /// 这次打开时的前台窗口与后台活动。
     private var target: ScreenTarget?, activities: [(component: ComponentID, activity: Activity)] = []
+    /// 开着的菜单里写着时长的行。
+    private var clocks: [(row: NSMenuItem, session: InvocationID)] = []
 
+    /// 结束后留下的是一张图，所以不叫「停止」。「正在运行」页也用它。
+    static let finishVerbs: [ActionID: String] = ["capture.scroll.start": "完成"]
     /// 首层的常用项，次序固定。没交付或此刻不可用的不列。
     private static let common: [ActionID] = ["host.search", "capture.shot.region", "ocr.text.region", "translate.text"]
     /// 同一组件能进菜单的动作比这多就收进它自己的子菜单。
@@ -76,7 +98,7 @@ import PluginRuntime
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        target = front(); activities = center.activities
+        target = front(); activities = center.activities; clocks = []
         let actions = center.actions(for: .empty, target: nil, from: .menu)
         func entries(_ ids: [ActionID]) -> [NSMenuItem] { ids.compactMap { id in actions.first { $0.id == id } }.map(entry(for:)) }
         let end = entries(["host.settings", "host.quit"])
@@ -100,6 +122,21 @@ import PluginRuntime
         fill(list, ToolSection.split(listed, in: center.catalog).map(rows(for:)))
         tools.submenu = list
         fill(menu, active + [entries(Self.common), [tools] + end])
+    }
+    func menuDidClose(_ menu: NSMenu) { clocks = [] }
+    /// 菜单开着时，状态行的时长与图标一起走。
+    func refreshClocks() {
+        for (row, id) in clocks {
+            if let session = center.sessions.first(where: { $0.id == id }), let text = Self.clockText(of: session) { Self.write(text, on: row) }
+        }
+    }
+    private static func clockText(of session: Session) -> String? {
+        session.elapsed().map { "\(session.action.title) \(ClockText.text($0))\(session.status?.paused == true ? "，已暂停" : "")" }
+    }
+    /// 等宽数字，时长跳动时后面的字不跟着挪。
+    private static func write(_ text: String, on row: NSMenuItem) {
+        row.title = text
+        row.attributedTitle = NSAttributedString(string: text, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuFont(ofSize: 0).pointSize, weight: .regular)])
     }
     /// 一段里的各行。同一组件的动作已经排在一起，清单里写得太多的收成一行子菜单，按动作写的 `section` 分段。
     private func rows(for actions: [ActionDescriptor]) -> [NSMenuItem] {
@@ -134,11 +171,15 @@ import PluginRuntime
         // 没有报告过就是还在预览或等授权，此时没有可以「停止并保留」的内容，只能取消。
         guard let status = session.status else { return [row("尚未开始"), cancel] }
         // 收尾可能卡住（如导出），此时「停止」「暂停」都不再起作用，只留取消。
-        guard !session.isFinishing else { return [row("正在收尾"), cancel] }
+        guard !session.isWindingUp else { return [row("正在收尾"), cancel] }
         var entries = [row([status.text, status.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }].compactMap(\.self).joined(separator: " · "))]
+        if let text = Self.clockText(of: session) {
+            Self.write(text, on: entries[0])
+            clocks.append((entries[0], id))
+        }
         if status.paused, controls.contains(.resume) { entries.append(line("继续\(title)", symbol: "play.fill", run: send(.resume))) }
         if !status.paused, controls.contains(.pause) { entries.append(line("暂停\(title)", symbol: "pause.fill", run: send(.pause))) }
-        entries.append(controls.contains(.finish) ? line("停止\(title)", symbol: "stop.fill", run: send(.finish)) : cancel)
+        entries.append(controls.contains(.finish) ? line("\(Self.finishVerbs[session.action.id] ?? "停止")\(title)", symbol: "stop.fill", run: send(.finish)) : cancel)
         return entries
     }
     private func row(for holding: Holding) -> NSMenuItem {

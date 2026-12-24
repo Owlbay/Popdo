@@ -17,7 +17,7 @@ import Testing
         ActionDescriptor(id: "run.drop", title: "全丢掉"),
     ], optional: [Capability.unsaved.id])
     static var created = 0, reads = 0, controls: [SessionControl] = [], calls: [EntryID] = []
-    static var status = SessionStatus("", clock: SessionClock()), drafts: [UnsavedItem] = [], doing: [Activity] = [], kept: [Holding] = [], error: ActionError?, stuck: String?
+    static var status = SessionStatus("", clock: SessionClock(runningSince: .now)), drafts: [UnsavedItem] = [], doing: [Activity] = [], kept: [Holding] = [], error: ActionError?, stuck: String?
     static var hold: Hold?
     static func reset() { created = 0; reads = 0; controls = []; calls = []; drafts = []; doing = []; kept = []; error = nil; stuck = nil; hold = nil }
     private let context: ComponentContext

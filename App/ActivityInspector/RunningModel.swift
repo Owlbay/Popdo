@@ -12,9 +12,6 @@ import PluginRuntime
     @ObservationIgnored private var pending: Task<Void, Never>?
     private let center: any CommandCenter, runtime: PluginRuntime, ledger: Ledger, features: PluginCenterModel
 
-    /// 长截图结束后留下的是一张图，所以不叫「停止」。
-    private static let finishTitles: [ActionID: String] = ["capture.scroll.start": "完成"]
-
     init(center: any CommandCenter, runtime: PluginRuntime, ledger: Ledger, features: PluginCenterModel) {
         self.center = center; self.runtime = runtime; self.ledger = ledger; self.features = features
     }
@@ -50,7 +47,7 @@ import PluginRuntime
             }
         }
         var fresh = ActivitySnapshot.rows(sessions: center.sessions, unreleased: unreleased, activities: center.activities, holdings: center.holdings,
-                                          unsaved: unsaved, catalog: catalog, finishTitles: Self.finishTitles) { $0.text }
+                                          unsaved: unsaved, catalog: catalog, finishTitles: MenuContent.finishVerbs) { $0.text }
         for index in fresh.indices where fresh[index].symbol.isEmpty { fresh[index].symbol = features.symbol(of: fresh[index].owner) }
         if fresh != rows { rows = fresh }
     }

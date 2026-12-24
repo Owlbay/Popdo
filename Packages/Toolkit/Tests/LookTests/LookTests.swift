@@ -40,11 +40,11 @@ import Testing
 @MainActor @Suite struct 品牌图形 {
     /// 按 2 倍画出来再取色，坐标是 24 格画布上的。
     private func at(_ image: NSImage, _ x: CGFloat, _ y: CGFloat) -> [UInt8] {
-        let pixels = Int(image.size.width * 2)
-        let c = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let pixels = Int(image.size.height * 2), wide = Int(image.size.width * 2)
+        let c = CGContext(data: nil, width: wide, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
-        image.draw(in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        image.draw(in: CGRect(x: 0, y: 0, width: wide, height: pixels))
         NSGraphicsContext.restoreGraphicsState()
         return TestImage.pixel(c.makeImage()!, Int(x / 24 * CGFloat(pixels)), Int(y / 24 * CGFloat(pixels)))
     }
@@ -65,6 +65,15 @@ import Testing
         #expect(at(image, 12, 17.5) == [0xF2, 0xB0, 0x4A, 255])
         #expect(at(image, 8.6, 19.4)[3] == 255)   // 三角的左下角，圆点到不了这里
         #expect(at(BrandMark.template(size: 48), 8.6, 19.4)[3] == 0)
+    }
+    @Test func 正在录是红点_暂停的点照旧并加双竖() {
+        let live = BrandMark.recording(size: 48, bar: .white, dot: NSColor(hex: 0xFF6A5E))
+        #expect(!live.isTemplate && live.size == CGSize(width: 48, height: 48))
+        #expect(at(live, 12, 7.5) == [255, 255, 255, 255] && at(live, 12, 16.2) == [0xFF, 0x6A, 0x5E, 255])
+        let paused = BrandMark.paused(size: 18)
+        #expect(paused.isTemplate && paused.size == CGSize(width: 33, height: 18))
+        #expect(at(paused, 12, 7.5) == [0, 0, 0, 255] && at(paused, 12, 16.2) == [0, 0, 0, 255])
+        #expect(at(paused, 34.7, 12)[3] == 255 && at(paused, 41.3, 12)[3] == 255 && at(paused, 38, 12)[3] == 0)
     }
 }
 

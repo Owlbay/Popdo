@@ -95,10 +95,10 @@ import StillCapture
                 await UnsavedSheet.ask(items, for: occasion, in: catalog, on: dialogs.window(), focus: focus) { runtime?.liveInstance(of: $0)?.unsaved ?? [] }
             }
         }
-        center.onFailure = { [weak pluginCenter, weak shell, capabilities, ledger] in
+        center.onFailure = { [weak pluginCenter, weak shell, weak center, capabilities, ledger] in
             pluginCenter?.record($0, $1)
             FailureNotice.show($0, $1, catalog: catalog, permissions: permissions, openPlugins: { shell?.openPlugins() },
-                               openComponent: capabilities.service(.reveal, for: ledger.host).map { door in { door.reveal(.component($0)) } },
+                               openComponent: capabilities.service(.reveal, for: ledger.host).map { door in { door.reveal(.component($0)) } }, center: center,
                                ask: { await dialogs.present($0, nil) }, focus: focus)
         }
         center.onUnattendedFailure = { [weak pluginCenter] in pluginCenter?.record($0, $1) }
