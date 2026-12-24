@@ -75,6 +75,8 @@ public final class PinComponent: Component {
     private var leaving: Task<Void, Never>?, settling: Task<Void, Never>?
     /// 可交接的动作变了，按钮要重排。菜单开着时先记下，收起后再补。
     private var isBarStale = false
+    /// 工具条上摆着的那个交接动作。
+    private var shownOffer: ActionID?
 
     public init(context: ComponentContext) throws(ActionError) {
         owner = context.owner
@@ -234,7 +236,7 @@ public final class PinComponent: Component {
                 }
             },
             curtain?.changes.observe { [weak self] in self?.refresh() },
-            handoff?.changes.observe { [weak self] in self?.isBarStale = true; self?.updateBar() },
+            handoff?.changes.observe { [weak self] in self?.refreshOffer() },
             Self.observe(NSWindow.willBeginSheetNotification) { [weak self] parent in
                 guard let self, let parent else { return }
                 sheets.append(parent.windowNumber)
@@ -271,6 +273,13 @@ public final class PinComponent: Component {
         guard let pin = barTarget else { return bar.hide() }
         if isBarStale || bar.pin !== pin.panel { bar.show(tools(for: pin), on: pin.panel) }
     }
+    private func offer(for pin: Pin) -> ActionDescriptor? { handoff?.actions(at: .pinMenu, for: pin.content.kind, target: nil).first }
+    /// 任何会话的开始、结束与每次进度都会通知到这里，按钮没变就不碰工具条：重排会丢掉悬停、提示、旁白的位置和正按着的那一下。
+    private func refreshOffer() {
+        guard let pin = pins.first(where: { $0.panel === bar.pin }) else { return }   // 没露面，出来时本来就会重排
+        isBarStale = offer(for: pin)?.id != shownOffer
+        if isBarStale { updateBar() }
+    }
     /// 从贴图到工具条要跨过一道空隙，所以不立即收起。
     private func leaveBar() {
         leaving?.cancel()
@@ -303,7 +312,8 @@ public final class PinComponent: Component {
         func button(_ name: String, _ symbol: String, _ key: String? = nil, _ body: @escaping (PinComponent, Pin) -> Void) -> NSView {
             FloatingBarButton(name, symbol: symbol, key: key) { [weak self, weak pin] in if let self, let pin { body(self, pin) } }
         }
-        let first = handoff?.actions(at: .pinMenu, for: pin.content.kind, target: nil).first
+        let first = offer(for: pin)
+        shownOffer = first?.id
         let more = FloatingBarButton("更多", symbol: "ellipsis", key: "⌘K") { [weak self, weak pin] in
             if let bar = self?.bar.contentView { pin?.panel.openMenu(at: CGPoint(x: 0, y: -4), in: bar) }
         }

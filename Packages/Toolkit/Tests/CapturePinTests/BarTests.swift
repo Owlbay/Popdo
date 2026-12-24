@@ -98,6 +98,18 @@ extension 贴图 {
         #expect(await eventually { table.tools == ["不透明度", "复制", "更多", "关闭"] })
     }
 
+    /// 会话的开始、结束与每次进度都通知到这里。重排会丢掉悬停、提示、旁白的位置，也会让正按着的按钮不见。
+    @Test func 与交接无关的通知不重排_指针在空隙里也不提前收() async throws {
+        let pin = try await table.image()
+        pin.board.isHovered = true
+        let buttons = Table.all(FloatingBarButton.self, in: bar.contentView!)
+        for _ in 0..<5 { bench.router.changes.send() }
+        #expect(Table.all(FloatingBarButton.self, in: bar.contentView!).elementsEqual(buttons, by: ===) && buttons.count == 5)
+        pin.board.isHovered = false
+        bench.router.changes.send()
+        #expect(bar.isVisible)
+    }
+
     // MARK: 不透明度
 
     @Test func 滑杆二十到一百_即时生效_工具条不跟着变淡_复制仍是原图() async throws {
