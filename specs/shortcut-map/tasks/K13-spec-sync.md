@@ -8,7 +8,8 @@
 
 - 要改
   - `specs/native-toolkit/spec.md`：插件与组件表加「查快捷键」一行；权限表加「辅助功能（可选）：列出当前应用的快捷键」；CTL-02 补一句与面板的分工（面板只读，改键仍只有快捷键页）；KEY-02 补「占用者名称出自快捷键目录」；文末对照表加一行指向本规格。
-  - `specs/native-toolkit/design.md`：目标划分里加 `KeyText`、`SystemKeys`、`MenuKeys`、`KeyDirectory`、`ShortcutsMap`；第 6 节补三条：「重新核对」只重试失败过的、不注销已注册的；地球仪键用 `KeyText` 的 `Keystroke` 表示，`KeyCombo` 不加位；系统快捷键里带地球仪键的项照常列出、不与不带的比较。宿主能力表加 `host.reveal`、`host.keyPause`（后者仅当 K11 做了）。
+  - `specs/native-toolkit/design.md`：目标划分里加 `SystemKeys`、`MenuKeys`、`KeyDirectory`、`ShortcutsMap`，并写明键盘布局只在 `Contracts/KeyLayout.swift` 一处读；第 6 节补三条：「重新核对」只重试失败过的、不注销已注册的；地球仪键用 `KeyDirectory` 的 `Keystroke` 表示，`KeyCombo` 不加位；系统快捷键里带地球仪键的项照常列出、不与不带的比较。`.reveal`、`.permissions`、`.shortcuts` 是框架的能力，由框架的文档写，这里不重复。
+  - `specs/native-toolkit/design/framework.md`：第 5 节末尾「键 1」至「键 10」的对照表下面加一句「该规格已定稿并照此对齐」，表本身不改。
   - `specs/interface/spec.md`：用词表加「冲突」「盖住」「去修改」「系统可能在用」；第 7.2 节补可选权限那一组（三态照 7.4，不算需要处理）；第 8 节补四条：可被定位到某一行（样子与点选相同）、「更多」菜单多一项「全部快捷键」、状态表按本规格第 5 节第一张表更新、侧栏三角（开放问题 4 的结论）；新加一小节「全部快捷键面板」，只写尺寸常量（行高 36、最高 620）和「行内没有按钮，单击选中、双击前往」，并指向本规格；画板对照表加 `Keys*`。
   - `design/run.py`：`PAGES` 加 `('keys','全部快捷键',f('f_keys'))`。
   - `design/README.md`：文件表里加 `f_keys.py`。
@@ -27,5 +28,5 @@
 
 - [ ] `python3 design/run.py` 末尾输出的「超界」列表为空，没有逐张报出的问题
 - [ ] `grep -c "Keys" design/boards.md` 不少于 17
-- [ ] `swift test --package-path Packages/Toolkit --filter WordingTests` 通过（「通过」的定义见 [README](README.md)）
+- [ ] `pkgtest.sh <工作目录> --filter ContractsTests` 通过，它含用词检查（「通过」的定义见 [README](README.md)）
 - [ ] `grep -n "specs/shortcut-map" specs/native-toolkit/spec.md specs/interface/spec.md` 各至少一处

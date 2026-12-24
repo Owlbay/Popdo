@@ -1,12 +1,15 @@
 # K12 快捷键页改用目录的说法，加面板入口
 
-指派：opus　　依赖：K06、K10
+指派：opus　　依赖：K10、F06、F09
 
 背景：同一个键在快捷键页和新面板里说法要一致（规格第 1 节、决策 2）。现在快捷键页对系统占用只会说「系统快捷键在用」；有了快捷键目录，查得出是哪一项时应当写出名称（KEY-02）。另外三件小事：页面出现时重新核对一次；「更多」菜单加一项直达面板（开放问题 8）；侧栏那一行在有失效的键时画三角（开放问题 4）。后两项用户否掉哪个就不做哪个。
 
+还要接住两张取消的卡剩下的部分：定位到某一行时页内落点的细节（K06 的对照表），以及页面查找改用同一份解析（K01 的对照表）。
+
 范围：
 
-- 要改：`App/ShortcutSettings/ShortcutModel.swift`（失效原因的文字、页面出现时重新核对）；`App/ShortcutSettings/ShortcutsPage.swift`（「更多」菜单）；设置窗组装侧栏条目的那一处（给「快捷键」行传 `needsAttention`）；新建 `AppTests/ShortcutReasonTests.swift`，套件名「快捷键页的说法」，**不带** `.ownsScreen`，只测模型。
+- 要改：`App/ShortcutSettings/ShortcutModel.swift`（失效原因的文字、页面出现时重新核对、定位、末尾的 `matches`）；`App/ShortcutSettings/ShortcutsPage.swift`（「更多」菜单、定位后滚动与焦点）；设置窗组装侧栏条目的那一处（给「快捷键」行传 `needsAttention`）；新建 `AppTests/ShortcutReasonTests.swift`，套件名「快捷键页的说法」；新建 `AppTests/RevealTests.swift`，套件名「定位到快捷键」。两个都**不带** `.ownsScreen`，只测模型。
+- 设置窗组装侧栏的地方在 `App/Settings/`，那里平时不归本功能。改动只有传一个值，由主会话在派卡时放行或代改。
 - 不许碰：录入时的拦截规则和红字原因、`HotkeyCenter.swift`、`StatusMenu.swift`、`SidebarEntry.swift` 的字段定义、`KeyDirectory` 里的判定。
 - 可参照：`ShortcutModel.swift` 里现在生成原因文字的 `text(for:of:)`。
 - 照画板：KeysJumpSettings、KeysMore。
@@ -28,11 +31,19 @@
 
 - 快捷键页只在自己出现时要一次带系统项的快照（目录的第二步，异步）；到之前先用现在的词，到了再换成带名称的。不读当前应用的菜单，不显示「被盖住」，也不显示「系统可能在用」。
 - 录入时的红字原因不在这张卡里，保持原样。
-- 页面每次出现时让快捷键中心重新核对一次（K04，经目录的第二步）。页面不在时不核对。
+- 页面每次出现时让快捷键中心重新核对一次，经目录的第二步。F09 已在页面出现时直接调用 `recheck()`，要换掉它，不能两处都调。页面不在时不核对。
+- F09 给「功能的全局键被整体暂停」写的「已暂停」保持原样，不从目录取。
+- **定位到某一行**（`.reveal(.shortcut(动作))` 最后落到 F09 在页面模型上给的方法），补齐到这个程度：
+  - 清掉残留的查找词；停在「固定按键」子页时退回主页。子页开没开现在是页面自己的状态，要挪进模型才办得到。
+  - 选中那一行，滚到看得见，键盘焦点在这一行上，**不进入录入**。
+  - 样子与用户自己点选它完全相同，不闪、不新增样式（规格决策 25）。F09 如果另做了「标出」的样子，改成这一种。
+  - 页面还没出现过时先设好的选中，第一次出现也要滚到。
+  - 页里没有这个动作时停在页头，不报错。
+- **查找用同一份解析**：末尾的 `matches` 改成调用 `KeyDirectory` 的 `KeyQuery.matches`，删掉这里自己拆查找词的那一段。现有用例的期望一个都不改；多出来的只有地球仪键的写法，「一下」的键都不带它，所以查「fn f」没有结果。
 - 「更多」菜单加一项「全部快捷键」，放在「固定按键」下面，点了触发动作 `shortcuts.map.show`（走命令中心，与菜单栏里点它相同）。功能没开启或没登记时没有这一项。
 - 侧栏三角：有任何一条已保存的键处于冲突状态（目录的 `isConflict`）时亮。功能没开启、缺搭配、「系统可能在用」都不算。菜单栏图标不受影响（界面规格决策 18）。
 
 完成标准（「通过」的定义见 [README](README.md)）：
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' build-for-testing` 成功
-- [ ] 统一跑（主会话，用户离开时）：`xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/快捷键页的说法 -only-testing:AppTests/快捷键设置 -only-testing:AppTests/固定按键 -only-testing:AppTests/设置框架 -only-testing:AppTests/菜单栏图标` 通过。套件「快捷键页的说法」里新增：上表八行各一例；页面出现时调用了一次重新核对；「更多」菜单里有「全部快捷键」，功能关掉后没有；有冲突时侧栏「快捷键」行需要处理为真，冲突消失后为假，只有「功能没开启」时为假；菜单栏图标几种情况下都不变
+- [ ] `apptest.sh <工作目录> -only-testing:AppTests/快捷键页的说法 -only-testing:AppTests/定位到快捷键` 通过。套件「快捷键页的说法」里新增：上表八行各一例；页面出现一次恰好重新核对一次；「更多」菜单里有「全部快捷键」，功能关掉后没有；有冲突时侧栏「快捷键」行需要处理为真，冲突消失后为假，只有「功能没开启」时为假；菜单栏图标几种情况下都不变。套件「定位到快捷键」里新增：先有查找词、停在「固定按键」子页，定位之后查找词为空、回到主页、选中的是那个动作、没有进入录入；动作不存在时没有选中、不报错；定位到 `.shortcuts` 只切到这一页
+- [ ] 要屏幕（主会话，用户离开时）：`apptest.sh <工作目录> -only-testing:AppTests/快捷键设置 -only-testing:AppTests/固定按键 -only-testing:AppTests/设置框架 -only-testing:AppTests/菜单栏图标` 通过。「快捷键设置」里新增：定位后那一行滚到看得见、键盘焦点在列表上；页面第一次出现也滚到

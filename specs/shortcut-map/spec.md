@@ -1,6 +1,6 @@
 # 全部快捷键
 
-状态：已定稿（2026-12-24）。开放问题都按各自的默认做。
+状态：已定稿（2026-12-24）。开放问题都按各自的默认做。同日与[框架扩展设计](../native-toolkit/design/framework.md)对齐：只改接口名、目标名、文件位置、依赖与分工，产品决策不变。对齐时发现的一处由用户当天补定，见决策 31。
 
 画板：`design/f_keys.py`，用 `python3 design/show.py f_keys` 渲染到 `build/design/png/f_keys/`。文中「画板 KeysXxx」指其中一张。
 任务卡：[tasks/README.md](tasks/README.md)。
@@ -32,10 +32,10 @@
 
 ## 约束
 
-- **插件模型**：新功能是一个插件一个组件，只能导入契约、共享外观和声明过的服务（`DependencyTests`）。它拿不到 `HotkeyCenter`、设置窗、权限接口。缺的能力在「要框架提供的」一节列出，由底座补，不在插件里另造。
+- **插件模型**：新功能是一个插件一个组件，只能导入契约、共享外观和声明过的服务（`DependencyTests`）。它拿不到 `HotkeyCenter`、设置窗、权限接口。缺的能力在第 9 节「要框架提供的」列出，由框架卡或底座的卡补，不在插件里另造。
 - **契约只增不改**：`contractVersion` 不升，新增字段带默认值。
 - **CTL-01**：插件不自行注册全局键，不另存绑定。
-- **只读**：不改绑定；打开面板也不得让任何正在生效的键失效（第 9 节 F5）。
+- **只读**：不改绑定；打开面板也不得让任何正在生效的键失效（第 9 节键 5）。
 - **KEY-02**：能确认占用者才写名称，否则只说被占用。
 - **KEY-04**：不记录按键内容。「按键查找」只在面板里、用户点了按钮之后收一次组合键，收到即用，不保存。
 - **MOD-01**：看清单不建实例。面板没打开过，组件就没有实例。
@@ -58,7 +58,7 @@
 | 什么时候读 | 页面出现时 | 面板打开时 |
 | 怎么去对方那里 | 「更多」菜单 › 全部快捷键 | 选中一行按 ⏎，落在那一行 |
 
-判断占用的规则只有一份，放在底座（见第 9 节「快捷键目录」）。设置页和面板都用它，同一个键在两处是同一句话。
+判断占用的规则只有一份，放在底座（见第 9 节键 4「快捷键目录」）。设置页和面板都用它，同一个键在两处是同一句话。
 
 ### 2. 怎么呼出
 
@@ -146,7 +146,7 @@
 
 **打字始终是文字**，不会变成键块。下面的结果跟着当前文字走，继续打就继续变：打到「cmd f」时反查 ⌘F，接着打「5」变成反查 ⌘F5；「ctrl d」是 ⌃D，打完「ctrl delete」是 ⌃⌫。只有「按键查找」收到的键用带 × 的键块显示；⌫ 或 Esc 把整块清掉，回到空的查找框。
 
-文字写法怎么认（哪些词算修饰键、单个字母不当按键、「回车键」这类叫法）沿用快捷键页现有的那一套，搬到包内共用，另认地球仪键的四种写法：「fn」「globe」「地球仪」「🌐」。**有一处不同**：快捷键页写「⌘S」时 ⌃⌘S 也算命中（它是在筛自己的列表，宽一点好）；这里写全了就只认恰好这一个键，因为要回答的是「这个键归谁」，把 ⌃⌘S 的主人列进 ⌘S 的答案里是错的。带不带地球仪键也算两个键：查「F」不出现 🌐F。
+文字写法怎么认（哪些词算修饰键、单个字母不当按键、「回车键」这类叫法）沿用快捷键页现有的那一套，搬到包内共用（第 9 节 `KeyQuery`），另认地球仪键的四种写法：「fn」「globe」「地球仪」「🌐」。**有一处不同**：快捷键页写「⌘S」时 ⌃⌘S 也算命中（它是在筛自己的列表，宽一点好）；这里写全了就只认恰好这一个键，因为要回答的是「这个键归谁」，把 ⌃⌘S 的主人列进 ⌘S 的答案里是错的。带不带地球仪键也算两个键：查「F」不出现 🌐F。
 
 **反查**把这个键的所有归属列出来，**次序是能查到的里面谁先收到**，第一行之后的行变灰，写「被盖住」：
 
@@ -158,13 +158,19 @@
 | 4 | 服务 | |
 | 另列 | 「一下」的固定按键 | 只在自己的窗口里生效，行上写出是哪个界面，不参与排序 |
 
+只有真的会先收到的才盖住后面的行。下面三种照常列出，但**不使后面的行变灰**：
+
+- **没有名称的系统保留键**：和系统快捷键列在一处，只是为了好找，不表示它先收到。它是否真的拦键没有验证（决策 23），所以同键的「一下」全局键只写「系统可能在用」，不写「被盖住」。
+- **没在生效的「一下」全局键**：没注册上或撤下的，按了到不了它，也就挡不住别人。上表第 2 层只算已注册成功的。
+- **与菜单项同名又同键的系统快捷键**，例如都叫「最小化」、都是 ⌘M：系统把「窗口」菜单里的几项也列成了系统快捷键，两边是同一件事，谁先收到结果都一样（决策 31）。它只是不盖住这个同名的菜单项，对别的行照算。
+
 第一行只是「查得到的里面最先的」。别的应用用同一个键时这里看不出来，它可能同时响应，也可能抢在前面（第 5 节「查不出的」）。所以反查结果末尾同样有一行「其他应用的全局快捷键查不到」。
 
 反查时每一行不再重复键帽（键已经在查找框里），改写它属于谁：「系统 · 调度中心」「一下」「画板 · 排列」。
 
 反查没有结果时写「没查到」，下一行写「其他应用的全局快捷键查不到」。**从不写「可用」「没有被占用」**：查不到不等于没人用。
 
-「按键查找」期间要先撤下「一下」自己的全局键（F9），否则按下的键会直接触发那个动作。它的局限要如实接受：已被系统或别的应用独占的键，按下去面板收不到，系统或那个应用会直接响应。这种键只能用文字写法查。所以按钮不是默认状态，面板一打开是普通查找框。
+「按键查找」期间要先撤下「一下」自己的全局键（第 9 节键 9），否则按下的键会直接触发那个动作。它的局限要如实接受：已被系统或别的应用独占的键，按下去面板收不到，系统或那个应用会直接响应。这种键只能用文字写法查。所以按钮不是默认状态，面板一打开是普通查找框。
 
 ### 5. 冲突分几类
 
@@ -173,7 +179,7 @@
 - **冲突**：「一下」的某个键现在按了没用。用提醒色（橙），集中到最前，计数。
 - **盖住**：某个键因为有更高一层的同键，按了到不了它那里。用次要色，只写在那一行，不计数，不置顶。
 
-**「一下」的全局键**。快捷键中心只有四种状态（没有设置、生效、撤下、没注册上），说不出占用者是谁，所以分两步：先看它的状态，再由快捷键目录比对。下表是唯一的对应关系，面板和快捷键页都照它写：
+**「一下」的全局键**。快捷键中心只说得出没有设置、生效、撤下、没注册上，说不出占用者是谁，所以分两步：先看它的状态，再由快捷键目录比对。下表是唯一的对应关系，面板和快捷键页都照它写：
 
 | # | 快捷键中心的状态 | 目录再比对出什么 | 级别 | 行上的原因 | 去处 |
 |---|---|---|---|---|---|
@@ -199,17 +205,19 @@
 - **6** 必须先于 7、8。`.reserved` 不只指系统占用，后来新增的固定按键撞上已保存的键也落在这里，不能说成系统在用。
 - **2** 与 **8** 都是没有名称的保留键，差别在键还在不在注册：还在注册（2），按了多半有用，只提一句，不计冲突；已经没注册（8），按了一定没用，是冲突。没有名称的保留键是不是真的拦键还没有验证（开放问题 5）。
 - **5** 只有对方也用独占方式注册时才查得出。设计文档第 6 节的双进程实测：对方用普通方式注册，我方照样注册成功。
-- 表里没有的组合（别的撤下原因）：行照常列出，键帽半透明，不写原因，不计冲突；出现的条件记进 K10 的报告，不猜。
+- 表里没有的组合（别的撤下原因，包括框架新增的「这个功能的全局键被整体暂停」`BindingState.paused`）：行照常列出，键帽半透明，不写原因，不计冲突；出现的条件记进 K10 的报告，不猜。
 
 **别人的键与固定按键**，只有「盖住」一种：
 
 | 谁的键 | 与谁同键 | 行上的原因 | 去处 |
 |---|---|---|---|
 | 当前应用的菜单键 | 「一下」已生效的全局键 | 被「区域截图」盖住 | 去修改 |
-| 当前应用的菜单键 | 已启用的系统快捷键 | 被系统盖住 | 打开系统设置 |
+| 当前应用的菜单键 | 已启用的系统快捷键，名称不同 | 被系统盖住 | 打开系统设置 |
 | 服务、全局的 App 快捷键 | 「一下」已生效的全局键 | 被「区域截图」盖住 | 去修改 |
 | 服务、全局的 App 快捷键 | 已启用的系统快捷键 | 被系统盖住 | 打开系统设置 |
 | 「一下」的固定按键 | 已启用、有名称的系统快捷键 | 被系统盖住 | 打开系统设置 |
+
+这张表里「已启用的系统快捷键」都指有名称的。没有名称的保留键不盖住任何一行（第 4 节）。「名称不同」指去掉首尾空白后不是一字不差；键要连地球仪键一起比。
 
 「一下」的全局键与某个服务或全局的 App 快捷键同键，**不是冲突**：按第 4 节的次序是「一下」先收到。写在对方那一行，算盖住。只有真正的系统快捷键才会让「一下」的键进冲突组。
 
@@ -223,13 +231,14 @@
 - 「一下」的固定按键与别的应用菜单键相同。固定按键只在自己的窗口里。
 - 「一下」不同界面的固定按键相同（搜索里的 ⏎ 和截图选区里的 ⏎）。
 - 系统里已关闭的项。
+- 当前应用的菜单项与系统快捷键同名又同键（「最小化」⌘M）。是同一件事，两行照列（决策 31）。
 - 系统项之间互相重复。那是系统设置自己的事。
 - 服务与应用菜单键相同。
 - 前台就是「一下」自己时，不读自己的菜单，也没有「当前应用」这一组。
 
 **查不出的**（不是不报，是没办法）：别的应用用普通方式注册了同一个全局键。这时两边都注册成功，按下去可能同时响应，也可能被对方抢走，「一下」无从知道。面板不为此加判断，只在列表最末写明「其他应用的全局快捷键查不到」。
 
-**运行中才出现的冲突**：系统升级新增了系统快捷键，用户在系统设置里改了键，或占着键的应用退出了。面板第二步读到的系统快捷键是现读的，所以表里 1、2 两行能当场看出来；记了失败的键再试一次注册（第 9 节 F5），对方放开了就恢复生效。**已注册成功的键不因为核对而注销**。
+**运行中才出现的冲突**：系统升级新增了系统快捷键，用户在系统设置里改了键，或占着键的应用退出了。面板第二步读到的系统快捷键是现读的，所以表里 1、2 两行能当场看出来；记了失败的键再试一次注册（第 9 节键 5），对方放开了就恢复生效。**已注册成功的键不因为核对而注销**。
 
 ### 6. 选中一行去哪里
 
@@ -282,45 +291,67 @@
 | 问过，没给 | 宿主的说明窗，再打开系统设置「辅助功能」 | 按钮「去允许」，点了打开系统设置，不发起请求 |
 | 已允许 | 没有这一行，直接读菜单 | 已允许 |
 
-这是界面规格 7.2、7.4 已有的三态，可选权限照搬，不另造两态。面板这一边两种情况走的都是宿主现有的 `PermissionAccess.request`，它自己分辨问没问过。没问过就让用户去系统设置是不对的：从没请求过时，系统设置的列表里通常还没有本应用。
+这是界面规格 7.2、7.4 已有的三态，可选权限照搬，不另造两态。面板这一边两种情况走的都是能力 `.permissions` 的 `request`：它用宿主现有的那一套，自己分辨问没问过。没问过就让用户去系统设置是不对的：从没请求过时，系统设置的列表里通常还没有本应用。
 
 它是**可选权限**：缺了不算「需要处理」，侧栏不画三角，功能页不出警告条，问过没给也一样。它在「查快捷键」功能页的「权限」一组里列一行，写明用途。画板 KeysSettings。
 
-说明窗里的那句用途取自这个组件清单里的可选权限说明。以后别的功能也用「辅助功能」时各说各的，所以去允许时要带上是哪个组件（第 9 节 F6）。
+说明窗里的那句用途取自这个组件清单里的可选权限说明。以后别的功能也用「辅助功能」时各说各的：`.permissions` 按组件发放，用的就是这个组件自己的那一句。
 
 ### 9. 要框架提供的
 
-新功能自己只做一件事：把目录里的条目排成面板。其余都向底座要。
+新功能自己只做一件事：把目录里的条目排成面板。其余都向底座要。十项能力写作「键 1」至「键 10」，免得与框架卡 F01 至 F12 混淆；与[框架扩展设计](../native-toolkit/design/framework.md)第 5 节末尾的对照表是同一套编号。
 
-| # | 能力 | 现状 | 要补什么 | 谁还会用 |
+| # | 能力 | 谁做 | 接口 | 本功能怎么用 |
 |---|---|---|---|---|
-| F1 | 键帽文字与查找匹配 | 在应用层 `App/Shell/KeyComboText.swift`，包内拿不到 | 搬进包内，成为服务层目标 `KeyText`（放服务层是因为依赖检查只许服务导入服务，放共享层别的服务就用不了）。另加一个带地球仪位的键类型 `Keystroke`，显示、念法、查找都认它 | 快捷键页、菜单、搜索、所有显示键帽的组件 |
-| F2 | 系统快捷键来源 | 只有一个无名称的保留键集合 | 服务目标 `SystemKeys`，四样分开给：有名称的系统快捷键（名称、分类、键、是否启用）、无名称保留键、服务的键、全局的 App 快捷键。每个键都带「是否带地球仪键」。另有打开系统设置对应面板 | 快捷键页（KEY-02 写出占用者）、窗口布局（WIN-01） |
-| F3 | 当前应用菜单来源 | 没有 | 服务目标 `MenuKeys`：读一个应用菜单里带键的项，带超时，可取消。键同样带地球仪位 | 目前只有本功能。读别的应用涉及权限与隐私，规则要只有一处，所以不放在插件里 |
-| F4 | 快捷键目录 | 没有 | 服务目标 `KeyDirectory`：把自己的、系统的、当前应用的合成条目，照第 5 节判断冲突与盖住，给出行上的原因，按键反查。**规则只此一份** | 快捷键页、本功能 |
-| F5 | 重新核对 | `HotkeyCenter` 对已注册成功或已记失败的绑定直接跳过 | 一个重新核对的入口：记了失败的绑定各再试一次（保留键随之现读）。**已注册成功的不动，不注销**。它与系统的键是否相同由目录去比 | 快捷键页出现时、面板打开时 |
-| F6 | 定位到设置里的某一行 | `TapSettingsWindow.present` 只能到页 | 宿主能力 `host.reveal`：到「快捷键」页、到其中某动作那一行、到某功能的页、去允许某组件的某权限 | 任何要说「去修改」「去开启」「去允许」的组件 |
-| F7 | 可选权限 | 清单里只有必需权限，缺了就算「需要处理」 | 清单新增 `optionalPermissions`（带默认值）；功能页和「权限与数据」页照三态列出，但任何一态都不算「需要处理」 | 以后任何「有权限多一点功能」的组件 |
-| F8 | 面板外壳 | 搜索面板在应用层，包内没有 | `Look` 里一个不激活、能收键盘、Esc 与失焦收起的面板外壳，位置规则与搜索面板一致 | 以后的面板类组件 |
-| F9 | 暂停自己的全局键 | 只有应用层的录入框能做，包内拿不到 | 宿主能力 `host.keyPause`：领一个占用，期间「一下」的全局键全部撤下，占用结束即恢复。收键由面板自己做（它是键盘窗口时的普通按键，不是全局监听） | 本功能的「按键查找」；以后任何要在自己窗口里收组合键的组件 |
-| F10 | 登记 | — | `Package.swift`、`Plugins.swift` 各加一行，`Categories.swift` 把本功能归到「查找」 | — |
+| 键 1 | 键帽文字与查找匹配 | 键帽文字：框架 F01。其余：K05 | 契约 `Contracts/KeyCombo+Text.swift`：`displayText`、`spokenText`、`keyText`、`searchNames`、`isNamedKey`。带地球仪位的键 `Keystroke`、查找词解析 `KeyQuery` 放在 `KeyDirectory` | 显示、念法、查找都认 `Keystroke`；快捷键页的查找改用同一个 `KeyQuery`（K12） |
+| 键 2 | 系统快捷键来源 | K02，已写好 | 服务目标 `SystemKeys`：`SystemKeyReader().read() async -> SystemKeyList`，四类分开。`shortcuts`、`services`、`appShortcuts` 的每一项带 `combo` 与 `usesGlobe`；`reserved` 是 `Set<KeyCombo>`，只有键，都不带地球仪键；`SystemKeySettings.shortcuts`、`.services` 的 `open()` | 只由目录调用 |
+| 键 3 | 当前应用菜单来源 | K03，已写好 | 服务目标 `MenuKeys`：协议 `MenuKeySource` 的 `read(app:within:) async -> MenuReading`，正式实现 `SystemMenuKeys` | 只由目录调用。读别的应用涉及权限与隐私，规则只有这一处 |
+| 键 4 | 快捷键目录 | K05 | 服务目标 `KeyDirectory`，能力 `.keyDirectory`。把自己的、系统的、当前应用的合成条目，照第 5 节判断冲突与盖住，给出行上的原因，按键反查。**规则只此一份** | 面板与快捷键页都用它 |
+| 键 5 | 重新核对 | 框架 F09 | `HotkeyCenter.recheck()`：记了失败的绑定各再试一次，**已注册成功的不动，不注销** | 经目录的第二步调用；与系统的键是否相同由目录去比 |
+| 键 6 | 定位到设置里的某一行 | 框架 F06、F09；页内落点补齐在 K12 | 能力 `.reveal`：`reveal(_:)`，目标 `.shortcuts`、`.shortcut(动作)`、`.component(组件)` | 「去设置」「去修改」「去开启」 |
+| 键 7 | 可选权限 | 字段与「需要处理」的算法：框架 F01、F06。功能页那一行：K09 | 用途写在清单 `permissions`，编号写进 `optionalPermissions: Set<Permission>`；能力 `.permissions` 的 `request(_:)` 走宿主同一套说明窗，用途取本组件清单里的那一句 | 「去允许」用 `.permissions`，不用 `.reveal(.permission)`：后者对问过没给的直接打开系统设置，没有第 8 节要的说明窗 |
+| 键 8 | 面板外壳 | 框架 F02，已写好 | `Look.FloatingPanel` | K09 派生一个子类，补 ⌘W 与 Esc 的两步 |
+| 键 9 | 暂停自己的全局键 | 框架 F01、F09 | 能力 `.shortcuts` 的 `pauseGlobalKeys() -> Subscription`，与录键共用一条路，可叠加，组件停用自动结束 | 「按键查找」；收键由面板自己做，是键盘窗口的普通按键，不是全局监听 |
+| 键 10 | 登记 | 插件头与类别：框架 F03。其余：主会话与 K10 | `App/Composition/KeyDirectory+Registration.swift`、`App/Composition/Shortcuts/Map+Registration.swift` | — |
 
-F2、F3 为什么放底座而不放插件里：用户的要求是基础能力靠框架提供；F2 马上有第二个使用者（快捷键页）；F3 读别的应用，涉及权限和隐私，规则应该只有一处。
+键 2、键 3 为什么放底座而不放插件里：用户的要求是基础能力靠框架提供；键 2 马上有第二个使用者（快捷键页）；键 3 读别的应用，涉及权限和隐私，规则应该只有一处。
 
-F5 为什么不注销：面板是只读的，打开它不能让一个原本能用的键变得不能用。没有名称的保留键是否真的拦键还没有验证，照它注销会把误报变成真失灵。
+键 5 为什么不注销：面板是只读的，打开它不能让一个原本能用的键变得不能用。没有名称的保留键是否真的拦键还没有验证，照它注销会把误报变成真失灵。
 
-接口草案（只定形状，命名可在实现时微调，不改含义）：
+`KeyDirectory` 的接口（形状定死，命名可在实现时微调，不改含义）：
 
 ```swift
-// KeyText（服务目标）
 /// 带不带地球仪键算两个键。「一下」自己的键 globe 恒为 false。
 public struct Keystroke: Hashable, Sendable {
     public var combo: KeyCombo                   // 契约里的类型，不改
     public var globe: Bool
+    @MainActor public var displayText: String    // 「🌐⌃F」
+    @MainActor public var spokenText: String     // 「地球仪 Control F」
+}
+/// 查找词里写的键。
+public struct KeyQuery: Sendable, Equatable {
+    public init(_ text: String)
+    @MainActor public var stroke: Keystroke?                       // 写全了才有，反查用它
+    @MainActor public func matches(_ stroke: Keystroke) -> Bool    // 筛选用；快捷键页现有的宽松规则
 }
 
-// KeyDirectory（服务目标，组件导入它）
-public struct KeyEntry: Identifiable, Sendable {
+/// 宿主喂进来的「一下」自己的键，只转述，不判断。
+public struct OwnKey: Sendable, Equatable {
+    public enum State: Sendable, Equatable {
+        case active
+        case occupied, reserved, refusedBySystem       // HotkeyRejection 的三种
+        case featureOff(Feature), needs([Feature])     // 空表示没有功能能提供
+        case idle                                      // 别的撤下原因，含按组件整体暂停；条目的 trouble 记作 .idle
+    }
+    public struct Feature: Sendable, Equatable { public var id: ComponentID, title: String }
+    public var id: ActionID, title: String, aliases: [String], symbol: String, combo: KeyCombo, state: State
+}
+public struct FixedKey: Sendable, Equatable {          // 固定按键的一行，同名的并成一行
+    public var id: ActionID, title: String, scope: ScopeID, place: String, combos: [KeyCombo]
+}
+public struct OwnKeys: Sendable, Equatable { public var global: [OwnKey], fixed: [FixedKey] }   // 已排好序
+
+public struct KeyEntry: Identifiable, Sendable, Equatable {
     public enum Source: Sendable, Equatable {
         case own(ActionID)                       // 「一下」的全局键
         case fixed(ActionID, scope: ScopeID)     // 「一下」的固定按键
@@ -343,41 +374,43 @@ public struct KeyEntry: Identifiable, Sendable {
         case coveredBy(KeyEntry.ID)              // 盖住
         case featureOff(ComponentID)             // 功能没开启
         case needs([ComponentID])                // 缺搭配；空表示没有功能能提供
+        case idle                                // 没在生效，表里没有的原因：键帽半透明，reason(for:) 给 nil
     }
     public var id: String
-    public var title: String
-    public var symbol: String
-    public var key: Keystroke
+    public var title: String, aliases: [String], symbol: String, detail: String   // detail：所在菜单、所在界面或分类
+    public var keys: [Keystroke]                 // 只有固定按键会有几个
     public var source: Source
     public var trouble: Trouble?
     public var isConflict: Bool { get }          // 上面「冲突」那六种
 }
-public struct KeySnapshot: Sendable {
+/// 反查结果的一行。`isCovered`：前面有一个真的会先收到这个键的归属。没有名称的保留键、没在生效的「一下」全局键不算（第 4 节）。
+public struct KeyOwner: Sendable, Equatable { public var entry: KeyEntry, isCovered: Bool }
+
+public struct KeySnapshot: Sendable, Equatable {
     public var entries: [KeyEntry]
     public var hasSystem: Bool                   // 系统的三样并进来了没有
     public var app: AppKeys?                     // 没读过为 nil
-    public func owners(of key: Keystroke) -> [KeyEntry]    // 第 4 节的次序
+    public func owners(of key: Keystroke) -> [KeyOwner]    // 第 4 节的次序，固定按键在最后
     public func reason(for entry: KeyEntry) -> String?     // 第 5 节「行上的原因」，面板和快捷键页用同一句
 }
-public enum AppKeys: Sendable { case loaded(name: String, partial: Bool), needsPermission, unreadable(name: String) }
+public enum AppKeys: Sendable, Equatable { case loaded(name: String, partial: Bool), needsPermission, unreadable(name: String) }
 
-@MainActor public protocol KeyDirectory: AnyObject {
+/// 能力 `.keyDirectory`（`service.keyDirectory`）。
+@MainActor public protocol KeyDirectoryService: AnyObject {
     /// 第一步。只有自己的键、固定按键和快捷键中心现有的状态。同步，全在内存里：不读系统，不重新核对。
     func ownSnapshot() -> KeySnapshot
     /// 第二步。后台读系统快捷键、服务、App 快捷键；回到主线程让快捷键中心重新核对一次，再并入、判出冲突。
     func addingSystem(to snapshot: KeySnapshot) async -> KeySnapshot
     /// 第三步，用户点开才有。再读一个应用的菜单并合进去。可取消；超时返回已读到的部分。
-    func adding(app pid: pid_t, to snapshot: KeySnapshot) async -> KeySnapshot
+    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot
+    /// 自己的绑定变了：重取自己的键，用快照里已有的系统数据重判。不读系统，不重新核对。
+    func refreshingOwn(in snapshot: KeySnapshot) -> KeySnapshot
     func openSystemSettings(for entry: KeyEntry)
 }
-
-// Contracts 新增（只增）
-public enum RevealTarget: Sendable, Equatable {
-    case shortcuts, shortcut(ActionID), component(ComponentID)
-    case permission(Permission, for: ComponentID)          // 用途从该组件的 optionalPermissions 或 permissions 里取
+/// 正式实现，全应用一份，由宿主登记。
+@MainActor public final class KeyDirectoryCenter: KeyDirectoryService {
+    public init(own: @escaping @MainActor () -> OwnKeys, recheck: @escaping @MainActor () -> Void)
 }
-@MainActor public protocol Revealing: AnyObject { func reveal(_ target: RevealTarget) }
-@MainActor public protocol KeyPausing: AnyObject { func pauseGlobalKeys() -> Subscription }   // 占用结束即恢复
 ```
 
 依赖方向：
@@ -385,19 +418,25 @@ public enum RevealTarget: Sendable, Equatable {
 ```mermaid
 flowchart LR
     Map[ShortcutsMap 组件] --> KD[KeyDirectory]
-    Map --> KT[KeyText]
     Map --> Look
-    Map -. host.reveal / host.keyPause / host.preferences .-> Host[宿主]
-    KD --> KT
+    Map -. .reveal / .permissions / .shortcuts / .preferences .-> Host[宿主]
     KD --> SK[SystemKeys]
     KD --> MK[MenuKeys]
+    KD --> C[Contracts：KeyCombo、键帽文字、KeyLayout]
+    SK --> C
+    MK --> C
     Host -- 喂入自己的绑定与状态 --> KD
     Host --> HC[HotkeyCenter]
     Page[设置「快捷键」页] --> KD
-    Page --> KT
 ```
 
-`KeyDirectory` 是服务目标，不能导入 `Hotkeys`（它是底座核心）。「一下」自己的绑定、状态、固定按键由宿主在登记能力时喂进去，做法同 `Selection+Registration.swift`。`SystemKeys`、`MenuKeys` 不依赖 `KeyText`，各自的条目里是「`KeyCombo` 加一个 `usesGlobe`」，由目录合成 `Keystroke`；这样三张底座卡能同时做。
+`KeyDirectory` 是服务目标，不能导入 `Hotkeys`（它是底座核心）。「一下」自己的绑定、状态、固定按键由宿主在登记能力时喂进去。组件只看得到 `KeyDirectory` 的类型，看不到 `SystemKeys`、`MenuKeys` 的。
+
+**键盘布局只有一份。** 现在有三处各自读键盘布局：`SystemKeys` 与 `MenuKeys` 各有一个 `KeyLayout`（字符换回键码），契约的 `KeyCombo+Text.swift` 里还有一段（键码换成字符）。收成 `Contracts/KeyLayout.swift` 一处，访问级别 `package`。为什么是契约：
+
+- 契约自己就是使用者，而它不能导入本仓库任何目标，放在别处它够不着。
+- 服务可以导入契约，两个来源都够得着。放在其中一个服务或新建一个服务，只能并掉两份。
+- `package` 级别只在包内可见，不算公开契约，`contractVersion` 不动，应用层看不到它。契约里已有这种写法（`Owner.revoke()`）。
 
 ### 10. 数据从哪里来
 
@@ -406,8 +445,8 @@ flowchart LR
 | 快捷键中心与动作目录 | 自己的绑定、状态、固定按键、功能是否开启 | 否 | 内存里 |
 | `CopySymbolicHotKeys` | 系统当前启用的键（没有编号、没有名称） | 否 | 首次 21–38 ms，之后约 2 ms |
 | `com.apple.symbolichotkeys` 偏好 | 用户改过的系统键（按编号） | 否 | 很小 |
-| 随产品内置的名称表 | 编号 → 名称、分类、默认键、默认带不带地球仪键，覆盖系统设置里看得到的 84 个编号 | 否 | — |
-| 服务 | 各应用声明的服务及其键，用户在系统设置里的改动 | 否 | 扫 6 个目录约 24 ms |
+| 随产品内置的名称表 | 编号 → 名称、分类、默认键、默认带不带地球仪键，`SystemKeyTable`，共 100 个编号 | 否 | — |
+| 服务 | 各应用声明的服务及其键，用户在系统设置里的改动 | 否 | 扫 8 个目录；调研时扫 6 个约 24 ms |
 | 全局的 App 快捷键 | 用户在系统设置里为「所有应用」加的菜单键 | 否 | 很小 |
 | 当前应用的菜单 | 带快捷键的菜单项 | 辅助功能 | **没有实测** |
 
@@ -429,7 +468,7 @@ flowchart LR
 - **只读一个**：面板打开那一刻在前台的应用。不扫所有运行中的应用。
 - **只在用户点开那一组时读**，并记住这个选择；收起后下次打开面板不读。
 - **不卡面板**：前两步先显示；菜单在后台读，标题右边转圈，读完填入。
-- **有上限**：单次调用设超时，整次读取有总预算（默认 1.5 秒，见开放问题 7）。超了就停，显示已读到的，底栏写「没读完」。
+- **有上限**：单次调用设超时，整次读取有总预算（默认 1.5 秒，见开放问题 7）；单次调用最多 0.5 秒，已写在 `MenuKeys` 里。超了就停，显示已读到的，底栏写「没读完」。
 - **有副作用要知道**：读子菜单会让对方应用刷新它的菜单。所以不重复读、不定时读、面板关了不读。
 - **只取带快捷键的项**，丢掉其余。但「窗口」菜单里带 ⌘1–⌘9 的项可能是文档名或网页标题，所以：结果只在内存里，面板收起即丢；不缓存到盘，不写日志，不进诊断包，不进搜索，不上传。
 - 面板打开时前台是「一下」自己的窗口（比如从设置「快捷键」页打开），就没有这一组。
@@ -512,9 +551,9 @@ flowchart TD
 ### 15. 清单
 
 - 插件：编号 `shortcuts`，名称「查快捷键」，图标用 ⌘（SF Symbols `command`；键盘图标已经给了「快捷键」页），排在「窗口」之后。只有一个组件，功能页没有组件行：页头总开关，卡片里只有「全部快捷键」一格（界面规格 7.2）。
-- 组件：编号 `shortcuts.map`，默认开启，`background` 为空，`storedData`「各组是否展开」，可选权限「辅助功能：列出当前应用的快捷键」。
+- 组件：编号 `shortcuts.map`，默认开启，`background` 为空，`storedData`「各组是否展开」，可选权限「辅助功能：列出当前应用的快捷键」（用途写在 `permissions`，编号写进 `optionalPermissions`）。
 - 动作：编号 `shortcuts.map.show`，名称「全部快捷键」，入口菜单、搜索、全局键，没有建议键，再次触发收起面板。
-- 领用的能力：`KeyDirectory`、`host.reveal`、`host.preferences`。`host.keyPause` 由 K11 连同钥匙一起加进清单的可选搭配；K11 不做，清单里就没有它。
+- 领用的能力：动作的必需能力 `.keyDirectory`；可选搭配 `.reveal`、`.permissions`、`.preferences`。「按键查找」要的 `.shortcuts` 由 K11 加进可选搭配；K11 不做，清单里就没有它。
 
 ## 已拍板决策
 
@@ -541,7 +580,7 @@ flowchart TD
 | 17 | 行高 36，面板最高 620 | 一屏约 14 行；其余尺寸照搜索面板 | 默认，可改 |
 | 18 | 不改 `run.py`、`boards.md`、`design/README.md`，画板登记留给规格同步那张卡 | 几支队伍同时加一行会冲突 | 默认，可改 |
 | 19 | 系统快捷键来源、当前应用菜单来源都放底座的服务层 | 基础能力靠框架提供；前者马上有第二个使用者，后者涉及权限与隐私 | 默认，可改 |
-| 20 | 键帽文字放服务层 `KeyText` 而不是共享层 | 依赖检查只许服务导入服务，放共享层别的服务用不了 | 默认，可改 |
+| 20 | 键帽文字放契约（框架 F01），`Keystroke` 与查找词解析放 `KeyDirectory`，不另建 `KeyText` 目标 | 契约、服务、组件、应用层都要显示键，四处都能导入的只有契约；带地球仪位的键只有本功能和快捷键页的查找用 | 框架已定 |
 | 21 | 地球仪键用服务层的新类型 `Keystroke` 表示，契约里的 `KeyCombo` 不加位。带的照常列出，不与不带的比较 | 全局键注册不了带地球仪键的组合，加进契约会让它有机会漏进绑定；丢掉这一位又会把 🌐⌃F 写成 ⌃F | 默认，可改 |
 | 22 | 重新核对不注销已注册成功的键，只重试失败过的 | 只读面板不能让能用的键变得不能用 | 默认，可改 |
 | 23 | 正在生效的键与没有名称的保留键同键，只写「系统可能在用」，不计冲突 | 这类保留键是否真的拦键没有验证（开放问题 5） | 默认，可改 |
@@ -550,7 +589,9 @@ flowchart TD
 | 26 | 行内没有按钮；单击选中，双击或 ⏎ 前往；去处只在底栏写一次 | 与搜索面板一致；一屏出现三次「去修改」是多余的字 | 默认，可改 |
 | 27 | 打字始终是文字，只有「按键查找」收到的键显示成键块；点键帽不进反查 | 边打边收成块会让「cmd f5」打不完；点键帽没有任何提示 | 默认，可改 |
 | 28 | 设置「快捷键」页「更多」菜单加一项「全部快捷键」 | 用户在那一页看到「已被占用」时最需要它 | 默认，可改 |
-| 29 | 会启动应用或开窗口的测试只由主会话在用户离开电脑时统一跑，builder 不跑 | 应用测试以应用本身为宿主，几乎每个套件都开窗口 | 已有约定 |
+| 29 | 测试用主会话给的两个脚本跑：不显示窗口的随时跑，标了 `.ownsScreen` 的由主会话在用户离开电脑时跑 | 会显示窗口的测试抢前台、抢键盘 | 已有约定 |
+| 30 | 键盘布局的读取收成 `Contracts/KeyLayout.swift` 一处，`package` 级别 | 三个使用者里有契约自己，它不能导入别的目标（第 9 节末尾） | 默认，可改 |
+| 31 | 当前应用的菜单项与系统快捷键名称一字不差、键也相同时，不写「被系统盖住」，反查时也不因此变灰 | 是同一件事；写了的话，多数应用的「最小化」都会带上一句看着像冲突的话 | 用户已定（2026-12-24） |
 
 ## 开放问题
 
@@ -558,7 +599,7 @@ flowchart TD
 |---|---|---|
 | 1 | 功能叫什么。侧栏已经有一页叫「快捷键」，里面还有「固定按键」；原稿的「键位」再加「全部快捷键」，四个词太近 | 功能叫「查快捷键」，动作和面板叫「全部快捷键」 |
 | 2 | 要不要读当前应用的菜单（要「辅助功能」权限） | 要，但默认收起，用户点开才读、才提权限 |
-| 3 | 要不要「按键查找」（点按钮后直接按组合键）。界面规格第 8 节定过快捷键页的查找框不做直接按键 | 做，放在按钮后面，不是默认状态；它依赖 F9，排在最后一批，砍掉不影响其余 |
+| 3 | 要不要「按键查找」（点按钮后直接按组合键）。界面规格第 8 节定过快捷键页的查找框不做直接按键 | 做，放在按钮后面，不是默认状态；它依赖键 9，排在最后一批，砍掉不影响其余 |
 | 4 | 设置侧栏「快捷键」那一行，有失效的键时要不要画三角 | 画。字段已经有，只是没传；菜单栏图标仍然不变 |
 | 5 | 「区域截图」的建议键 ⌃⌘S：调研发现它在 macOS 27.3 的系统保留键里（没有名称，系统设置里找不到）。现有规则在录入和启动时都会拦下它，写「系统快捷键在用」。换建议键，还是没有名称的保留键不硬拦只提醒 | 先不改现有规则。在用户同意的时间真人按一次 ⌃⌘S，确认系统是否真的拦下，再决定。这之前：已经被拦下的照实写「系统快捷键在用」；还在生效的只写「系统可能在用」，不计冲突，也不注销 |
 | 6 | 新功能默认开启还是关闭 | 开启。它空闲时零活动，不占键，不要权限 |
@@ -578,34 +619,41 @@ flowchart TD
 - 菜单项修饰键位 16 是地球仪键，出自调研时读过的一个例子，没有逐个应用核对。
 - 所有「实测」只在 macOS 27.3。macOS 15 上的编号、分类、锚点没有核对。
 - App 快捷键与快捷指令的存储格式只读过本机的，没有对照文档。
-- 应用测试一条都没有跑过（会启动应用、开窗口）。测试命令的写法用一个纯逻辑的小包核对过：`-only-testing:` 后面写文件名时一条也不跑却显示成功，写套件名才跑。
+- 本功能的应用测试一条都没有跑过。测试命令的写法用一个纯逻辑的小包核对过：`-only-testing:` 后面写文件名时一条也不跑却显示成功，写套件名才跑。
 
 ## 验收标准
 
-「通过」的意思是：退出码为 0，**并且**输出里有 `Test run with N tests … passed`，N 不是 0。筛选条件一条也没匹配上时命令照样成功（`swift test` 只警告一句，`xcodebuild` 写 `Executed 0 tests` 加 `TEST SUCCEEDED`），那不算通过。
+测试一律用主会话给的两个脚本跑，路径在派卡时给出。它们自己分得清哪些会显示窗口：
 
-随时能跑（不启动应用，不开窗口）：
+| 脚本 | 跑什么 |
+|---|---|
+| `pkgtest.sh <工作目录> [--filter 测试目标名]` | 包内测试 |
+| `apptest.sh <工作目录> [-only-testing:AppTests/套件名]` | 先编译应用与应用测试，再跑 |
 
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter KeyTextTests`，期望通过，其中包含：🌐⌃↓ 与 ⌃↓ 不相等，🌐F 与 F 不相等；🌐⌃F 显示成「🌐⌃F」；查找里写「fn f」「地球仪 f」认作 🌐F。
-- [ ] 运行 `test ! -e App/Shell/KeyComboText.swift && xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' build`，期望成功（键帽文字已搬进包内，应用层改为导入）。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter SystemKeysTests`，期望通过，其中包含：默认表加偏好覆盖算出的键与给定的系统结果对得上；对不上的归为没有名称；已关闭的项不出现；方向键上带与不带地球仪键的两项各自列出、不混；服务与 App 快捷键各自成类。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter MenuKeysTests`，期望通过，其中包含：修饰键位的换算，位 16 得到带地球仪键的键；「?」类按布局反查；超时返回部分结果并标明；没有权限返回「需要权限」而不弹窗。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter KeyDirectoryTests`，期望通过，其中逐行覆盖第 5 节的两张表（第一张 1–13 行各一例，第二张 5 行各一例），「不报的」7 条各一例；带地球仪键的不与不带的成冲突或盖住；`owners(of:)` 的次序符合第 4 节，App 快捷键与应用菜单同层；第一步的快照不调用系统读取。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter 'HotkeysTests\.快捷键/'`，期望通过，其中包含：已注册的键后来落进保留键，重新核对后**仍在注册**，状态仍是生效；失败过的键对方放开后，重新核对后变为生效。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter ShortcutsMapTests`，期望通过，其中包含：冲突组在最前且成对；没有冲突时没有这一组，界面文字里没有「没有冲突」「可用」；「当前应用」收起时不调用菜单读取；系统的条目后到时选中的条目不变；打字「cmd f」再打「5」，查的键从 ⌘F 变成 ⌘F5，查找框里始终是文字；收起面板后组件不持有任何订阅和菜单数据。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter DependencyTests`，期望通过（新组件只导入声明过的目标）。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter WordingTests`，期望通过。
-- [ ] 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' build-for-testing`，期望成功（应用测试能编译）。
+「通过」的意思是：退出码为 0，**并且**输出里有 `Test run with N tests … passed`，N 不是 0。退出码 75 表示编译通过、但这一项要屏幕而用户正在用电脑，**没有执行**，不算通过，记下来由主会话补跑。筛选条件一条也没匹配上时命令照样成功，那也不算通过。
+
+随时能跑（不显示窗口）：
+
+- [ ] 运行 `pkgtest.sh <工作目录> --filter SystemKeysTests`，期望通过，其中包含：默认表加偏好覆盖算出的键与给定的系统结果对得上；对不上的归为没有名称；已关闭的项不出现；方向键上带与不带地球仪键的两项各自列出、不混；服务与 App 快捷键各自成类。
+- [ ] 运行 `pkgtest.sh <工作目录> --filter MenuKeysTests`，期望通过，其中包含：修饰键位的换算，位 16 得到带地球仪键的键；「?」类按布局反查；超时返回部分结果并标明；没有权限返回「需要权限」而不弹窗。
+- [ ] 运行 `pkgtest.sh <工作目录> --filter KeyDirectoryTests`，期望通过，其中包含：
+  - 🌐⌃↓ 与 ⌃↓ 不相等，🌐F 与 F 不相等；🌐⌃F 显示成「🌐⌃F」；查找里写「fn f」「地球仪 f」认作 🌐F；
+  - 逐行覆盖第 5 节的两张表（第一张 1–13 行各一例，第二张 5 行各一例），「不报的」8 条各一例；表里没有的撤下原因一例：照常列出、标成没在生效、没有原因、不计冲突；
+  - 带地球仪键的不与不带的成冲突或盖住；`owners(of:)` 的次序符合第 4 节，App 快捷键与应用菜单同层；正在生效的键与没有名称的保留键同键时，反查里两行都在、都不算盖住；第一步的快照不调用系统读取。
+- [ ] 运行 `pkgtest.sh <工作目录> --filter ShortcutsMapTests`，期望通过，其中包含：冲突组在最前且成对；没有冲突时没有这一组，界面文字里没有「没有冲突」「可用」；「当前应用」收起时不调用菜单读取；没在生效又没有原因的行键帽半透明；系统的条目后到时选中的条目不变；打字「cmd f」再打「5」，查的键从 ⌘F 变成 ⌘F5，查找框里始终是文字；可选权限三态各一例；收起面板后组件不持有任何订阅和菜单数据。
+- [ ] 运行 `pkgtest.sh <工作目录> --filter ContractsTests`，期望通过（含依赖方向与用词检查：新组件只导入声明过的目标；键盘布局的用例也在这里）。
+- [ ] 运行 `grep -rln "UCKeyTranslate" Packages/Toolkit/Sources App`，期望只有 `Packages/Toolkit/Sources/Core/Contracts/KeyLayout.swift` 一行。
+- [ ] 运行 `apptest.sh <工作目录> -only-testing:AppTests/全部快捷键接入`，期望通过，其中包含：菜单「全部工具」的「查找」一段里有「全部快捷键」；搜索「查快捷键」能找到它；它没有默认的全局键；第 5 节第一张表 1–13 行各翻出对应的条目；辅助功能问过没给时，这个功能与「权限与数据」页都不算需要处理。
+- [ ] 运行 `apptest.sh <工作目录> -only-testing:AppTests/定位到快捷键 -only-testing:AppTests/快捷键页的说法`，期望通过，其中包含：定位到某个动作之后，快捷键页的查找词为空、不在固定按键子页、选中的是那个动作、没有进入录入；查得出系统项名称时那一行写出名称；「更多」菜单里有「全部快捷键」。
 - [ ] 运行 `cd design && python3 show.py f_keys`，期望每张画板都是「正常」，没有「超界」「含多余内容」。
 - [ ] 运行 `grep -rnE '"[^"]*(没有冲突|一切正常|全部正常|未被占用)[^"]*"' Packages/Toolkit/Sources/Plugins/Shortcuts Packages/Toolkit/Sources/Services/KeyDirectory`，期望没有输出。
 
-用户离开电脑时由主会话统一跑（会启动应用、开窗口；一碰键鼠就停，结果作废重跑）：
+要屏幕，由主会话在用户离开电脑时跑（一碰键鼠就停，结果作废重跑）：
 
-- [ ] 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/全部快捷键接入`，期望通过，其中包含：菜单「全部工具」的「查找」一段里有「全部快捷键」；搜索「查快捷键」能找到它；它没有默认的全局键；第 5 节第一张表 1–13 行各翻出对应的条目。
-- [ ] 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/定位到快捷键 -only-testing:AppTests/快捷键设置 -only-testing:AppTests/固定按键`，期望通过，其中包含：定位到某个动作之后，快捷键页的查找词为空、不在固定按键子页、选中的是那个动作、没有进入录入；查得出系统项名称时那一行写出名称；「更多」菜单里有「全部快捷键」。
-- [ ] 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/可选权限 -only-testing:AppTests/功能页 -only-testing:AppTests/权限与数据 -only-testing:AppTests/功能管理`，期望通过，其中包含：可选权限三态各一例；哪一态都没有警告条，侧栏不画三角。
-- [ ] 运行 `swift test --package-path Packages/Toolkit`，期望通过（整包里有会建窗口和向系统注册真实键的套件，所以放在这里）。
-- [ ] 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test`，期望通过。
+- [ ] 运行 `pkgtest.sh <工作目录> --filter HotkeysTests`，期望通过，其中包含：已注册的键后来落进保留键，重新核对后**仍在注册**，状态仍是生效；失败过的键对方放开后，重新核对后变为生效；什么都没变时不发变化通知。
+- [ ] 运行 `apptest.sh <工作目录> -only-testing:AppTests/快捷键设置 -only-testing:AppTests/固定按键 -only-testing:AppTests/功能页 -only-testing:AppTests/权限与数据 -only-testing:AppTests/功能管理`，期望通过，其中包含：定位后那一行滚到看得见、键盘焦点在列表上。
+- [ ] 运行 `pkgtest.sh <工作目录>`，期望通过（整包）。
+- [ ] 运行 `apptest.sh <工作目录>`，期望通过（整套应用测试）。
 
 人工（在用户指定的时间，见开放问题 10）：
 
