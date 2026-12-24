@@ -2,8 +2,9 @@ import AppKit
 import ApplicationServices
 import AVFoundation
 import Contracts
+import Speech
 
-/// 权限的唯一出入口。只在路由执行动作时被调用，启动时不调用 `request`。
+/// 权限的唯一出入口。只在路由执行动作、组件按需请求时被调用，启动时不调用 `request`。
 @MainActor final class SystemPermissions: PermissionAccess {
     /// 系统的查询与请求。请求会弹出系统自己的窗。
     struct System {
@@ -13,13 +14,17 @@ import Contracts
         var wasAsked: @MainActor (Permission) -> Bool? = SystemPermissions.answered
     }
     private let system: System, defaults: UserDefaults, focus: FocusKeeper, open: (URL) -> Void
+    private let show: (NSAlert) async -> NSApplication.ModalResponse
     /// 正在说明或请求的那一项，同时只有一个。用户答完、只等系统时说明窗已经收起，alert 为 nil。
     private var current: (permission: Permission, alert: NSAlert?)?
     private let closed = ChangeSignal()
-    /// 参数只为测试：不碰系统授权、用户的偏好与焦点，也不真的打开系统设置。
+    /// 一次请求有了结果，不论谁发起、给没给。取消的不算：之后迟到的答复没人听。
+    let finished = ChangeSignal()
+    /// 参数只为测试：不碰系统授权、用户的偏好与焦点，不真的打开系统设置，也可以不把说明窗放上屏幕。
     init(system: System = System(), defaults: UserDefaults = .standard, focus: FocusKeeper = .shared,
-         open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+         open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }, show: ((NSAlert) async -> NSApplication.ModalResponse)? = nil) {
         self.system = system; self.defaults = defaults; self.focus = focus; self.open = open
+        self.show = show ?? { await Prompt.show($0, focus: focus) }
     }
 
     func isGranted(_ permission: Permission) -> Bool { system.isGranted(permission) }
@@ -31,14 +36,17 @@ import Contracts
         case .screenCapture: CGPreflightScreenCaptureAccess()
         case .accessibility: AXIsProcessTrusted()
         case .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        // 语音识别还没有动作会用到，由 T31 连同用途说明一起补上。
-        case .speechRecognition: false
+        case .speechRecognition: isGranted(SFSpeechRecognizer.authorizationStatus())
         }
     }
+    /// 受限（家长控制、设备管理）按没给处理，也算答复过：系统不会再弹窗，只能去系统设置看。
+    nonisolated static func isGranted(_ status: SFSpeechRecognizerAuthorizationStatus) -> Bool { status == .authorized }
+    static func wasAnswered(_ status: SFSpeechRecognizerAuthorizationStatus) -> Bool { status != .notDetermined }
     private static func answered(_ permission: Permission) -> Bool? {
         switch permission {
         case .microphone: AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined
-        case .screenCapture, .accessibility, .speechRecognition: nil
+        case .speechRecognition: wasAnswered(SFSpeechRecognizer.authorizationStatus())
+        case .screenCapture, .accessibility: nil
         }
     }
     func request(_ permission: Permission, reason: String) async -> Bool {
@@ -51,23 +59,24 @@ import Contracts
             if isGranted(permission) { return true }
         }
         // 系统只在第一次请求时弹自己的窗，窗里就有去系统设置的按钮；之后不再弹，才由我们打开系统设置。
-        let opensSettings = switch permission {
-        case .screenCapture, .accessibility, .microphone: wasAsked(permission)
-        case .speechRecognition: true
-        }
+        let opensSettings = wasAsked(permission)
         let alert = Self.explanation(permission, reason: reason, opensSettings: opensSettings)
         current = (permission, alert)
-        defer { current = nil; closed.send() }
+        defer {
+            current = nil; closed.send()
+            if !Task.isCancelled { finished.send() }
+        }
         // 要去系统设置时别把焦点还给原应用。
         var isLeaving = false
         let hold = opensSettings ? focus.hold() : nil
         defer { hold?.end(returning: !isLeaving) }
-        guard await Prompt.show(alert, focus: focus) == Self.proceed, !Task.isCancelled else { return false }
+        guard await show(alert) == Self.proceed, !Task.isCancelled else { return false }
         current?.alert = nil
         defaults.set(true, forKey: Self.askedKey(permission))
         // 第一次由系统弹窗：先把焦点还给原应用，系统的窗再出现在它上面。动作自己的占用此时还在，不会替我们还。
         if !opensSettings { focus.giveBack() }
-        if await system.request(permission) { return true }
+        // 辅助功能与另外几项不同：没给时每次请求系统都再弹一次窗，会叠在我们打开的系统设置上。
+        if !(opensSettings && permission == .accessibility), await system.request(permission) { return true }
         // 等系统答复期间动作可能已取消，不再把用户带去系统设置。
         if opensSettings, !Task.isCancelled { openSettings(permission); isLeaving = true }
         return isGranted(permission)
@@ -79,8 +88,12 @@ import Contracts
         case .accessibility: AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         // 与前两项不同，等用户答完系统的窗才返回。
         case .microphone: await AVCaptureDevice.requestAccess(for: .audio)
-        case .speechRecognition: false
+        case .speechRecognition: await askSpeech()
         }
+    }
+    /// 不在主线程隔离里：系统在别的线程上答复，回调若带着主线程隔离，运行时会当场退出。
+    private nonisolated static func askSpeech() async -> Bool {
+        await withCheckedContinuation { done in SFSpeechRecognizer.requestAuthorization { done.resume(returning: isGranted($0)) } }
     }
     /// 等到开着的说明窗关掉，或自己被取消。
     private func untilClosed() async {

@@ -3,6 +3,7 @@ import AVFoundation
 import CommandRouting
 import Contracts
 import Foundation
+import Speech
 import SwiftUI
 @testable import MacToolkit
 import Testing
@@ -191,10 +192,17 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         #expect(permissions.wasAsked(.microphone) && !permissions.wasAsked(.screenCapture))
     }
 
-    @Test func 真实查询里只有麦克风由系统说() {
-        let system = SystemPermissions.System()
-        #expect(Permission.allCases.filter { system.wasAsked($0) != nil } == [.microphone])
+    @Test func 真实查询里麦克风与语音识别由系统说() {
+        let system = SystemPermissions.System(), speech = SFSpeechRecognizer.authorizationStatus()
+        #expect(Permission.allCases.filter { system.wasAsked($0) != nil } == [.microphone, .speechRecognition])
         #expect(system.wasAsked(.microphone) == (AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined))
+        #expect(system.wasAsked(.speechRecognition) == (speech != .notDetermined) && system.isGranted(.speechRecognition) == (speech == .authorized))
+    }
+
+    @Test func 语音识别_受限按没给_也不算没问过() {
+        let all: [SFSpeechRecognizerAuthorizationStatus] = [.notDetermined, .denied, .restricted, .authorized]
+        #expect(all.map(SystemPermissions.isGranted) == [false, false, false, true])
+        #expect(all.map(SystemPermissions.wasAnswered) == [false, true, true, true])
     }
 }
 
