@@ -80,6 +80,37 @@ extension Fake {
     func openSettings(_ permission: Permission) { opened.append(permission) }
 }
 
+/// 「功能」总页与各功能页共用一个勾选面板的状态。视图不放进窗口，面板因此弹不出来，只看换页后这个状态还在不在。
+@MainActor @Suite final class 勾选面板换页 {
+    private let folder = temporaryFolder()
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    private struct Pages: View {
+        let app: Composition, page: String
+        var body: some View {
+            switch page {
+            case "film": FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "film")
+            case "features": FeaturesPage(model: app.pluginCenter) {}
+            default: Text(page)
+            }
+        }
+    }
+    @Test(arguments: [("film", "features"), ("features", "film"), ("features", "别的页")]) func 面板开着时换页_不带到别的页(from: String, to: String) async throws {
+        let registrations = [Registration(plugin: "film", components: [Film.self, Translate.self])]
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                              permissions: Permissions(), focus: FakeDesk().focus, registrations: registrations,
+                              plugins: Composition.plugins(from: [PluginManifest(id: "film", title: "录制", symbol: "record.circle", components: [])], registrations))
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        let view = NSHostingView(rootView: Pages(app: app, page: from))
+        view.frame = CGRect(x: 0, y: 0, width: 636, height: 560); view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        await app.pluginCenter.setPlugin("film", on: true)
+        try #require(app.pluginCenter.choosing?.id == "film")
+        view.rootView = Pages(app: app, page: to); view.layoutSubtreeIfNeeded()
+        #expect(await eventually { app.pluginCenter.choosing == nil })
+        #expect(app.runtime.switches.enabled.isEmpty)
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 功能页 {
     private let folder = temporaryFolder(), defaults = UserDefaults.fresh, desk = FakeDesk(), permissions = Permissions(), shell = RecordingShell()
     private let shoot: Part, board: Part, reader: Part
@@ -194,6 +225,18 @@ extension Fake {
         #expect(isOn(control("开启录制", .checkBox, in: window).first) == false)   // 还没选，不能停在打开的样子
         await app.pluginCenter.open(["page.film"])
         #expect(await eventually { window.attachedSheet == nil && self.isOn(self.control("开启录制", .checkBox, in: window).first) == true })
+    }
+
+    @Test func 勾选面板开着时去总页_再回来_都不再弹出() async throws {
+        let app = launch(), window = try present(app, "film"); defer { close(window) }
+        await app.pluginCenter.setPlugin("film", on: true)
+        try #require(await eventually { window.attachedSheet != nil })
+        for page in ["features", "film"] {                                    // 菜单里的「管理功能…」
+            settings?.present(page)
+            #expect(await eventually { window.attachedSheet == nil && app.pluginCenter.choosing == nil }, "\(page)")
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(window.attachedSheet == nil && app.pluginCenter.choosing == nil, "\(page)")
+        }
     }
 
     @Test func 键帽与快捷键页是同一份绑定() async throws {

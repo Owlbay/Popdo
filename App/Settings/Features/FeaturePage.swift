@@ -40,6 +40,7 @@ struct FeaturePage: View {
             if let id = shortcuts.recording ?? shortcuts.recorder.failure?.id, selection != AnyHashable(id) { shortcuts.recorder.cancel() }
         }
         .sheet(item: $model.choosing) { plugin in ChooseComponentsView(plugin: plugin) { ids in Task { await model.open(ids) } } }
+        .onDisappear { model.choosing = nil }   // 两页共用这个值，留着的话换页后面板会再弹一次
     }
 
     // MARK: 页头
