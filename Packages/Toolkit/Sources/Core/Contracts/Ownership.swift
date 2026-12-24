@@ -7,16 +7,42 @@ public final class Owner: Sendable {
     /// 启用代次，每次创建实例递增。
     public let epoch: Int
     public let ledger: Ledger
-    private let active = Mutex(true)
+    private struct State { var isActive = true; var watchers: [UUID: @MainActor @Sendable () -> Void] = [:] }
+    private let state = Mutex(State())
 
     /// 组件和 App 都不自行创建：组件用 `ComponentContext.owner`，宿主代码用 `Ledger.host`。
     package init(component: ComponentID, epoch: Int = 1, ledger: Ledger) {
         self.component = component; self.epoch = epoch; self.ledger = ledger
     }
     /// 任意线程可读。
-    public var isActive: Bool { active.withLock { $0 } }
-    /// 只由插件运行时在停用时调用。
-    package func revoke() { active.withLock { $0 = false } }
+    public var isActive: Bool { state.withLock { $0.isActive } }
+    /// 只由插件运行时在停用时调用（宿主租约由 `Ledger.hostLease()` 给的 `end` 调用）。随即通知 `onRevoke` 的订阅者。
+    package func revoke() {
+        let bodies = state.withLock { state -> [@MainActor @Sendable () -> Void] in
+            state.isActive = false
+            defer { state.watchers = [:] }
+            return Array(state.watchers.values)
+        }
+        for body in bodies { Self.onMain(body) }
+    }
+    /// 作废时在主线程执行一次。共享服务凭它在组件停用时收走这位 Owner 名下的东西（提示、占用、卡片、采集），
+    /// 组件忘了清理也不会留下。已经作废时立即执行。凭据结束即不再通知。
+    public func onRevoke(_ body: @escaping @MainActor @Sendable () -> Void) -> Subscription {
+        let id = UUID()
+        // 取下的闭包带到锁外才释放：它可能握着这位 Owner 的另一份凭据，在锁里释放会再次要这把锁而崩溃。
+        let token = Subscription { [weak self] in _ = self?.state.withLock { $0.watchers.removeValue(forKey: id) } }
+        // 执行前再看一眼凭据：作废时是取出来逐个执行，或排队等主线程，这期间凭据可能刚被前一个取消。
+        let checked: @MainActor @Sendable () -> Void = { [weak token] in if token?.isActive == true { body() } }
+        let isLate = state.withLock { state -> Bool in
+            if state.isActive { state.watchers[id] = checked }
+            return !state.isActive
+        }
+        if isLate { Self.onMain(checked) }
+        return token
+    }
+    private static func onMain(_ body: @escaping @MainActor @Sendable () -> Void) {
+        if Thread.isMainThread { MainActor.assumeIsolated(body) } else { Task { @MainActor in body() } }
+    }
     /// 共享服务的每个有副作用的方法先调用它。
     public func checkActive() throws(ActionError) {
         if !isActive { throw .disabled(component) }
@@ -79,10 +105,26 @@ public final class Ledger: Sendable {
         mutating func takeCleanup() -> (@Sendable () throws -> Void)? { defer { cleanup = nil }; return cleanup }
     }
     private let table = Mutex<[UUID: Record]>([:])
+    /// 占用增减之后在主线程发出；同一轮里的多次增减合并成一次。从任意线程放手都可以。
+    public let changes = ChangeSignal()
+    private let isAnnouncing = Mutex(false)
     public init() {}
 
     /// 宿主代码（面板拖入、菜单）使用的身份，永不作废。
     public var host: Owner { Owner(component: .host, epoch: 0, ledger: self) }
+    /// 宿主界面的一段临时身份（一扇设置区、一次开启前确认或维护）：记在宿主名下，调用 `end` 之后作废，
+    /// 凭它领到的门面此后都抛 `.disabled`，各服务经 `onRevoke` 收走它名下的东西。
+    public func hostLease() -> (owner: Owner, end: @Sendable () -> Void) {
+        let owner = Owner(component: .host, epoch: 0, ledger: self)
+        return (owner, { owner.revoke() })
+    }
+    private func announce() {
+        guard isAnnouncing.withLock({ queued in defer { queued = true }; return !queued }) else { return }
+        Task { @MainActor in
+            isAnnouncing.withLock { $0 = false }
+            changes.send()
+        }
+    }
 
     /// 登记一份资源并取得第一份占用。
     /// - Parameter cleanup: 最后一份释放时在锁外执行一次；抛错则留账，等待重试。
@@ -92,6 +134,7 @@ public final class Ledger: Sendable {
         table.withLock {
             $0[id] = Record(label: label, bytes: bytes, holders: [key: owner.holder], cleanup: cleanup)
         }
+        announce()
         return Hold(resource: id, key: key, ledger: self)
     }
     /// 不传组件即全部，供插件中心按需查看。
@@ -108,11 +151,13 @@ public final class Ledger: Sendable {
     @discardableResult public func retryCleanup(of component: ComponentID) -> Bool {
         let stuck = table.withLock { all in all.filter { $0.value.last?.component == component }.map(\.key) }
         for id in stuck { finish(id, table.withLock { $0[id]?.takeCleanup() }) }
+        if !stuck.isEmpty { announce() }
         return !entries(of: component).contains { $0.stage == .cleanupFailed }
     }
 
     fileprivate func share(_ id: UUID, from key: UUID, with owner: Owner) -> Hold? {
-        table.withLock { all in
+        defer { announce() }
+        return table.withLock { all in
             guard all[id]?.holders[key] != nil else { return nil }
             let new = UUID()
             all[id]?.holders[new] = owner.holder
@@ -123,6 +168,7 @@ public final class Ledger: Sendable {
         table.withLock { $0[id]?.holders[key] != nil }
     }
     fileprivate func drop(_ id: UUID, _ key: UUID) {
+        defer { announce() }
         finish(id, table.withLock { all in
             guard let holder = all[id]?.holders.removeValue(forKey: key), all[id]?.holders.isEmpty == true else { return nil }
             all[id]?.last = holder

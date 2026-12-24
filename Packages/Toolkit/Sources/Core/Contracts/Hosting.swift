@@ -1,3 +1,5 @@
+import Foundation
+
 /// 路由看到的插件运行时。PluginRuntime 实现，测试可替换。
 @MainActor public protocol ComponentHost: AnyObject {
     var changes: ChangeSignal { get }
@@ -7,6 +9,11 @@
     func liveInstance(of component: ComponentID) -> (any Component)?
     /// 取得实例与本次启用的身份，必要时创建。同步执行，不会并发创建两份。
     func activate(_ component: ComponentID) throws(ActionError) -> (any Component, Owner)
+    /// 组件的类型，供路由调用静态方法（`wantsResume`、`lift`）；不创建实例。
+    func type(of component: ComponentID) -> (any Component.Type)?
+}
+extension ComponentHost {
+    public func type(of component: ComponentID) -> (any Component.Type)? { nil }
 }
 
 /// 所有入口（菜单、搜索、快捷键、拖入、选词）看到的命令中心。CommandRouter 实现。
@@ -29,7 +36,22 @@
     func cancel(_ session: InvocationID)
     /// 各组件正在保持的状态，按目录次序。只问已存在的实例，不创建。
     var holdings: [Holding] { get }
+    /// 各组件正在做的后台的事，按目录次序。只问已存在的实例，不创建。
+    var activities: [(component: ComponentID, activity: Activity)] { get }
+    /// 已开启组件的搜索来源，只读清单。
+    var searchSources: [(component: ComponentID, source: SearchSourceDescriptor)] { get }
+    /// 向一个来源查询，首次查询才创建实例。组件停用后到达的批次不会送到 `update`。来源不存在或组件不可用返回 nil。
+    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>?
+    /// 转给这个来源的 `SearchProviding.lift`，不创建实例。
+    func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)?
+    /// 面板收起。只通知已有实例的来源。
+    func searchEnded(_ session: UUID)
 }
 extension CommandCenter {
     public var holdings: [Holding] { [] }
+    public var activities: [(component: ComponentID, activity: Activity)] { [] }
+    public var searchSources: [(component: ComponentID, source: SearchSourceDescriptor)] { [] }
+    public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { nil }
+    public func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? { nil }
+    public func searchEnded(_ session: UUID) {}
 }

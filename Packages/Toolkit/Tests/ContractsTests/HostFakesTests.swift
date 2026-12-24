@@ -1,0 +1,231 @@
+import Contracts
+import Foundation
+import Testing
+import ToolkitTestSupport
+
+/// 用到全部宿主能力的组件。领到什么由测试直接拿去用。
+@MainActor private final class Guest: Component {
+    nonisolated static let manifest = ComponentManifest(id: "guest", title: "用户", enabledByDefault: true, actions: [ActionDescriptor(id: "guest.go", title: "执行")],
+        optional: [Capability.prompts.id, Capability.notices.id, Capability.reveal.id, Capability.files.id, Capability.shortcuts.id, Capability.permissions.id,
+                   Capability.dataFolder.id, Capability.preferences.id, Capability.curtain.id], permissions: [.microphone: "听写"], settingsVersion: 2)
+    let owner: Owner, prompts: any Prompts, notices: any Notices, reveal: any Revealing, files: any FileAccess
+    let shortcuts: any Shortcuts, permissions: any PermissionGate, folder: any DataFolder, preferences: any Preferences
+    init(context: ComponentContext) throws(ActionError) {
+        owner = context.owner
+        prompts = try context.service(.prompts); notices = try context.service(.notices); reveal = try context.service(.reveal); files = try context.service(.files)
+        shortcuts = try context.service(.shortcuts); permissions = try context.service(.permissions)
+        folder = try context.service(.dataFolder); preferences = try context.service(.preferences)
+    }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func shutdown() async throws(ActionError) {}            // 故意什么也不清理
+}
+private let question = Question(title: "清除？", choice: .init(label: "范围", options: [.init(id: "all", title: "全部"), .init(id: "old", title: "旧的")], selected: "old"),
+                                buttons: [.init(id: "ok", title: "清除", role: .destructive), .init(id: "no", title: "取消", role: .cancel)])
+
+@MainActor @Suite struct 宿主能力替身 {
+    let bench = Bench(plugin: "test", Guest.self)
+    var fakes: HostFakes { bench.fakes }
+    private func start() async throws -> Guest {
+        bench.addHostServices()
+        try await bench.run("guest.go")
+        return try #require(bench.instance(Guest.self))
+    }
+
+    @Test func 询问按测试给的答案返回_取消与停用都算按了取消() async throws {
+        let guest = try await start()
+        #expect(await guest.prompts.ask(question) == Answer(button: "no", choice: "old"))
+        fakes.prompts.answer = { _ in Answer(button: "ok", choice: "all") }
+        #expect(await guest.prompts.ask(question) == Answer(button: "ok", choice: "all"))
+        fakes.prompts.window = Gate()
+        let cancelled = Task { await guest.prompts.ask(question) }
+        #expect(await eventually { fakes.prompts.asked.count == 3 })
+        cancelled.cancel()
+        #expect(await cancelled.value.button == "no")
+        let left = Task { await guest.prompts.ask(question) }
+        #expect(await eventually { fakes.prompts.asked.count == 4 })
+        try await bench.runtime.disable(["guest"])
+        #expect(await left.value.button == "no")
+        #expect(await guest.prompts.ask(question).button == "no" && fakes.prompts.asked.count == 4)
+    }
+
+    @Test func 组件没清理就停用_提示与占用都收走() async throws {
+        let guest = try await start()
+        var pressed = 0
+        guest.notices.show(Notice(title: "甲", key: "k"), onButton: nil)
+        guest.notices.show(Notice(title: "乙", button: "撤销", key: "k")) { pressed += 1 }
+        guest.notices.show(Notice(title: "丙", stays: true), onButton: nil)
+        #expect(fakes.notices.visible.map(\.title) == ["乙", "丙"] && fakes.notices.shown.count == 3)
+        #expect(fakes.notices.press("撤销") && pressed == 1 && !fakes.notices.press("没有"))
+        fakes.notices.expire()
+        #expect(fakes.notices.visible.map(\.title) == ["丙"])
+        let pause = guest.shortcuts.pauseGlobalKeys(), second = guest.shortcuts.pauseGlobalKeys()
+        #expect(fakes.shortcuts.pauseCount == 2)
+        second.cancel()
+        #expect(fakes.shortcuts.pauseCount == 1)
+
+        try await bench.runtime.disable(["guest"])
+        #expect(fakes.notices.visible.isEmpty && fakes.shortcuts.pauseCount == 0)
+        pause.cancel()
+        guest.notices.show(Notice(title: "迟到"), onButton: nil); guest.reveal.reveal(.running)
+        guest.shortcuts.isOwnPaused = true; _ = guest.shortcuts.pauseGlobalKeys()
+        #expect(fakes.notices.shown.count == 3 && fakes.reveal.targets.isEmpty && fakes.shortcuts.paused.isEmpty && fakes.shortcuts.pauseCount == 0)
+        #expect(throws: ActionError.disabled("guest")) { try guest.folder.url(.cache) }
+        await #expect(throws: ActionError.disabled("guest")) { try await guest.files.open(URL(filePath: "/dev/null")) }
+        await #expect(throws: ActionError.disabled("guest")) { try await guest.permissions.request(.microphone) }
+    }
+
+    @Test func 提示只收起自己这个组件的() {
+        let ledger = Ledger(), notices = FakeNotices(), first = ledger.hostLease(), guest = Owner(component: "guest", ledger: ledger)
+        notices.service(for: first.owner).show(Notice(title: "宿主的", key: "k"), onButton: nil)
+        notices.service(for: guest).show(Notice(title: "组件的", key: "k"), onButton: nil)
+        notices.service(for: guest).dismiss(key: "k")
+        #expect(notices.visible.map(\.title) == ["宿主的"])
+        first.end()
+        #expect(notices.visible.isEmpty)
+    }
+
+    @Test func 文件面板_取消_写失败_写成() async throws {
+        let guest = try await start(), files = fakes.files
+        await #expect(throws: ActionError.cancelled) { try await guest.files.pick(FilePick(kind: .folder)) }
+        files.onPick = { _ in URL(filePath: "/tmp") }
+        #expect(try await guest.files.pick(FilePick(kind: .folder)) == FileRef(URL(filePath: "/tmp"), grant: .openPanel) && files.picks.count == 2)
+
+        var chosen = 0
+        func save(_ text: String) async throws(ActionError) -> FileRef {
+            try await guest.files.save(suggestedName: "记录.txt", type: "public.plain-text", onChosen: { chosen += 1 }) { try Data(text.utf8).write(to: $0) }
+        }
+        let saved = try await save("甲")
+        #expect(try String(contentsOf: saved.url, encoding: .utf8) == "甲" && saved.grant == .ownExport && chosen == 1)
+        files.error = .failed(.diskFull, "空间不够")
+        await #expect(throws: ActionError.failed(.diskFull, "空间不够")) { try await save("乙") }
+        #expect(try String(contentsOf: saved.url, encoding: .utf8) == "甲")                     // 失败不碰原来的
+        files.error = nil
+        _ = try await save("丙")
+        #expect(try String(contentsOf: saved.url, encoding: .utf8) == "丙")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: files.folder.path) == ["记录.txt"])
+        files.onSave = { _ in nil }
+        await #expect(throws: ActionError.cancelled) { try await save("丁") }
+        #expect(chosen == 3 && files.names.count == 4 && files.saved.count == 2)
+
+        files.panel = Gate()
+        let open = Task { () -> ActionError? in do throws(ActionError) { _ = try await guest.files.pick(FilePick(kind: .application)); return nil } catch { return error } }
+        #expect(await eventually { files.picks.count == 3 })
+        open.cancel()
+        #expect(await open.value == .cancelled)
+        try await guest.files.open(saved.url); guest.files.reveal([saved.url]); guest.files.preview(saved.url)
+        #expect(files.opened == [saved.url] && files.revealed == [[saved.url]] && files.previewed == [saved.url])
+    }
+
+    /// 写到一半时停住，取消或停用之后再放行：都不替换、不留半成品，与正式实现一致。
+    @Test func 写入中取消或停用_不碰原来的文件() async throws {
+        let guest = try await start(), files = fakes.files, gate = Gate()
+        func save(_ text: String, _ gate: Gate?) -> Task<ActionError?, Never> {
+            Task {
+                do throws(ActionError) {
+                    _ = try await guest.files.save(suggestedName: "记录.txt", type: "public.plain-text", onChosen: {}) {
+                        try Data(text.utf8).write(to: $0)
+                        await gate?.wait()
+                    }
+                    return nil
+                } catch { return error }
+            }
+        }
+        func untouched() throws -> Bool {
+            try FileManager.default.contentsOfDirectory(atPath: files.folder.path) == ["记录.txt"]
+                && String(contentsOf: files.folder.appending(path: "记录.txt"), encoding: .utf8) == "旧" && files.saved.count == 1
+        }
+        #expect(await save("旧", nil).value == nil)
+
+        let cancelled = save("新", gate)
+        #expect(await eventually { gate.arrivals == 1 } && bench.ledger.entries(of: "guest").count == 1)
+        cancelled.cancel()
+        gate.open()
+        #expect(await cancelled.value == .cancelled)
+        #expect(try untouched() && bench.ledger.entries().isEmpty)
+
+        let second = Gate(), left = save("新", second)
+        #expect(await eventually { second.arrivals == 1 })
+        // 没等写完就停用，账上有余：正式实现会这样报，替身也要报得出来。
+        await #expect(throws: ActionError.self) { try await bench.runtime.disable(["guest"]) }
+        second.open()
+        #expect(await left.value == .disabled("guest"))
+        #expect(try untouched() && bench.ledger.entries().isEmpty)
+    }
+
+    @Test func 全局键的查询与整体暂停() async throws {
+        let guest = try await start(), keys = fakes.shortcuts
+        var sent = 0
+        let token = guest.shortcuts.changes.observe { sent += 1 }
+        #expect(guest.shortcuts.combo(for: "guest.go") == nil)
+        keys.combos = ["guest.go": KeyCombo(36)]
+        #expect(guest.shortcuts.combo(for: "guest.go") == KeyCombo(36) && !guest.shortcuts.isOwnPaused && sent == 1)
+        guest.shortcuts.isOwnPaused = true
+        #expect(guest.shortcuts.combo(for: "guest.go") == nil && keys.paused == ["guest"] && sent == 2)
+        token.cancel()
+    }
+
+    @Test func 权限只放行清单里写了用途的_取消与停用不等答复() async throws {
+        let guest = try await start(), access = bench.permissions
+        await #expect(throws: ActionError.notAccepted) { try await guest.permissions.request(.screenCapture) }
+        #expect(try await guest.permissions.request(.microphone) && access.asked.isEmpty)         // 已经给了就不再问
+        access.granted = []
+        #expect(try await !guest.permissions.request(.microphone) && guest.permissions.wasAsked(.microphone))
+        #expect(fakes.permissions.reasons == ["听写"])
+        let gate = Gate()
+        access.onRequest = { _ in await gate.wait(); return true }
+        func ask() -> Task<ActionError?, Never> {
+            Task { do throws(ActionError) { _ = try await guest.permissions.request(.microphone); return nil } catch { return error } }
+        }
+        let cancelled = ask()
+        #expect(await eventually { gate.arrivals == 1 })
+        cancelled.cancel()
+        #expect(await cancelled.value == .cancelled)
+        let left = ask()
+        #expect(await eventually { gate.arrivals == 2 })
+        try await bench.runtime.disable(["guest"])
+        #expect(await left.value == .cancelled)
+        gate.open()
+        #expect(await eventually { guest.permissions.isGranted(.microphone) })
+    }
+
+    @Test func 数据目录按组件与类分开_只有本人能进() async throws {
+        let guest = try await start(), url = try guest.folder.url(.cache)
+        #expect(url.path.hasSuffix("/guest/cache"))
+        #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int == 0o700)
+        #expect(fakes.folders.existing(.cache, of: "guest") == url && fakes.folders.existing(.content, of: "guest") == nil)
+    }
+
+    @Test func 可以不登记其中几项() async throws {
+        bench.addHostServices(without: [Capability.notices.id])
+        await #expect(throws: ActionError.missing("host.notices")) { try await bench.run("guest.go") }
+    }
+
+    @Test func 设置区与组件看到同一份_关着也能用_关闭后作废() async throws {
+        let context = bench.settingsContext(for: "guest")
+        #expect(context.isEnabled && context.liveInstance() == nil && context.folder(.content) == nil)
+        try context.preferences.save(7)
+        context.shortcuts.isOwnPaused = true
+        let kept = try fakes.folders.make(.content, for: "guest")
+        #expect(context.folder(.content) == kept && bench.runtime.liveInstance(of: "guest") == nil)
+
+        let guest = try await start()
+        #expect(try guest.preferences.load(Int.self) { _, _ in 0 } == 7 && guest.shortcuts.isOwnPaused && context.liveInstance() === guest)
+        #expect(try guest.folder.url(.content) == kept)
+
+        var sent = 0
+        let token = context.changes.observe { sent += 1 }
+        try await bench.runtime.disable(["guest"])
+        #expect(sent > 0 && !context.isEnabled && context.liveInstance() == nil)
+        fakes.prompts.window = Gate()
+        let curtain = try context.service(.curtain), asking = Task { await context.prompts.ask(question) }
+        #expect(curtain === bench.curtain)
+        context.reveal.reveal(.component("guest"))
+        #expect(await eventually { !fakes.prompts.asked.isEmpty })
+        context.close(); context.close()
+        #expect(await asking.value.button == "no" && bench.ledger.entries().isEmpty)
+        context.reveal.reveal(.general)
+        #expect(fakes.reveal.targets == [.component("guest")])
+        #expect(throws: ActionError.disabled(.host)) { try context.service(.curtain) }
+        token.cancel()
+    }
+}

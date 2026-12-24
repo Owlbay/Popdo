@@ -40,15 +40,36 @@ public struct ComponentManifest: Sendable, Identifiable {
     public var settingsVersion: Int
     /// 组件自己的图标；空则用插件的图标。
     public var symbol: String
+    /// 只给自己用的入口面（吸附松手、准备条）。本组件凭它们经交接取动作、发起动作。只能写自己定义的入口，
+    /// 契约里已有的常量（`EntryID.reserved`）写了也会在登记时被剔除。
+    public var surfaces: [EntryID]
+    /// 插件公共部分：没有自己的开关，同插件任一普通组件开着它就可用。
+    public var isShared: Bool
+    /// 启动后、开启后由宿主以 `.resume` 入口发起的本组件动作；该动作的 `entries` 须含 `.resume`。
+    public var resume: ActionID?
+    /// 数据分类。空而 `storedData` 非空时，整个数据目录算 `.content`。
+    public var data: [DataDeclaration]
+    /// 固定按键页上各作用域的界面名；没写的退回组件标题。
+    public var scopeTitles: [ScopeID: String]
+    /// 缺了只少一部分功能的权限，不算「需要处理」。用途说明仍写在 `permissions` 里。
+    public var optionalPermissions: Set<Permission>
+    /// 本组件提供的搜索来源；非空时组件类型须遵守 `SearchProviding`。
+    public var sources: [SearchSourceDescriptor]
 
     public init(id: ComponentID, title: String, summary: String = "", enabledByDefault: Bool,
                 actions: [ActionDescriptor], optional: Set<CapabilityID> = [],
                 provides: Set<CapabilityID> = [], permissions: [Permission: String] = [:],
-                background: String? = nil, storedData: [String] = [], settingsVersion: Int = 1, symbol: String = "") {
+                background: String? = nil, storedData: [String] = [], settingsVersion: Int = 1, symbol: String = "",
+                surfaces: [EntryID] = [], isShared: Bool = false, resume: ActionID? = nil,
+                data: [DataDeclaration] = [], scopeTitles: [ScopeID: String] = [:],
+                optionalPermissions: Set<Permission> = [], sources: [SearchSourceDescriptor] = []) {
         self.id = id; self.title = title; self.summary = summary; self.enabledByDefault = enabledByDefault
         self.actions = actions; self.optional = optional; self.provides = provides
         self.permissions = permissions; self.background = background
         self.storedData = storedData; self.settingsVersion = settingsVersion; self.symbol = symbol
+        self.surfaces = surfaces; self.isShared = isShared; self.resume = resume
+        self.data = data; self.scopeTitles = scopeTitles
+        self.optionalPermissions = optionalPermissions; self.sources = sources
     }
 
     public var declaredCapabilities: Set<CapabilityID> {
@@ -87,7 +108,11 @@ public struct ActionDescriptor: Sendable, Identifiable {
         public enum Group: Sendable { case markup, other }
         public var tier: Tier, order: Int
         public var group: Group
-        public init(_ tier: Tier, _ order: Int, _ group: Group = .other) { self.tier = tier; self.order = order; self.group = group }
+        /// 只供菜单分段：同一组件的动作收进子菜单时，`section` 不同的之间画分隔线。工具栏不看它。
+        public var section: Int
+        public init(_ tier: Tier, _ order: Int, _ group: Group = .other, section: Int = 0) {
+            self.tier = tier; self.order = order; self.group = group; self.section = section
+        }
     }
 
     public var id: ActionID
@@ -124,6 +149,16 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public var suggestedKey: KeyCombo?
     /// 只对界面内固定键有意义：是否列在「固定按键」页。不列出的仍会拦住全局绑定。
     public var isListed = true
+    /// 失败提示的标题；nil 用「没有完成」。
+    public var failureTitle: String?
+    /// 在某个入口里换一个叫法（交入列表的「作为原文翻译」、系统服务的「翻译所选文字」）；没写的用 `title`。
+    public var entryTitles: [EntryID: String]
+    /// 两种触发都支持时，新绑定默认按住。
+    public var prefersHold: Bool
+    /// 从选区工具栏交接给它之后选区不收场，结果以附属卡留在选区里。这样的动作须 `followsSource: true`。
+    public var staysInSelection: Bool
+    /// 开关类动作：它等于本组件某条 `Activity.control` 时，菜单里这一行打勾。暂停、取消这类不要写。
+    public var isToggle: Bool
 
     public init(id: ActionID, version: Int = 1, formerIDs: [ActionID] = [], title: String,
                 aliases: [String] = [], symbol: String = "bolt",
@@ -134,7 +169,9 @@ public struct ActionDescriptor: Sendable, Identifiable {
                 requires: Set<CapabilityID> = [], permissions: [Permission] = [],
                 onRepeat: Repeat = .startAnother, controls: Set<SessionControl> = [],
                 effects: Set<Effect> = [], placement: Placement = .init(.more, 100),
-                suggestedKey: KeyCombo? = nil) {
+                suggestedKey: KeyCombo? = nil,
+                failureTitle: String? = nil, entryTitles: [EntryID: String] = [:],
+                prefersHold: Bool = false, staysInSelection: Bool = false, isToggle: Bool = false) {
         self.id = id; self.version = version; self.formerIDs = formerIDs
         self.title = title; self.aliases = aliases; self.symbol = symbol
         self.accepts = accepts; self.produces = produces
@@ -143,6 +180,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
         self.requires = requires; self.permissions = permissions
         self.onRepeat = onRepeat; self.controls = controls
         self.effects = effects; self.placement = placement; self.suggestedKey = suggestedKey
+        self.failureTitle = failureTitle; self.entryTitles = entryTitles
+        self.prefersHold = prefersHold; self.staysInSelection = staysInSelection; self.isToggle = isToggle
     }
 
     /// 界面内固定按键，例如「复制 · 截图选区 · 回车」。只展示，不经路由执行；声明的次序就是列出的次序。
@@ -162,7 +201,7 @@ public struct KeyCombo: Hashable, Codable, Sendable {
         public static let control = Self(rawValue: 4)
         public static let shift = Self(rawValue: 8)
     }
-    /// 系统虚拟键码，与键盘布局无关；显示文字由 Hotkeys 换算。
+    /// 系统虚拟键码，与键盘布局无关；显示文字见 `KeyCombo+Text.swift`。
     public var keyCode: UInt16
     public var modifiers: Modifiers
     public init(_ keyCode: UInt16, _ modifiers: Modifiers = []) {

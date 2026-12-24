@@ -8,14 +8,17 @@ public struct Invocation: Sendable, Identifiable {
     /// 输入来自可继续修改的画布时填写；路由只对 `followsSource` 的动作保留它。
     public package(set) var version: ContentVersion?
     public let target: ScreenTarget?
+    /// 快捷键触发时由快捷键中心按绑定填：按住还是按一下。别的入口为 nil。
+    public let trigger: ActionDescriptor.Trigger?
     /// 报告阶段；停用后的报告会被丢弃。持续动作的**首次报告表示「已经开始」**：
     /// 用户确认预览、采集已在进行时才能调用，发起方收到后就会收掉选区（CAP-05）。
     public package(set) var report: @MainActor @Sendable (SessionStatus) -> Void = { _ in }
 
     public init(id: InvocationID = InvocationID(), action: ActionID, source: EntryID,
-                input: Content = .empty, version: ContentVersion? = nil, target: ScreenTarget? = nil) {
+                input: Content = .empty, version: ContentVersion? = nil, target: ScreenTarget? = nil,
+                trigger: ActionDescriptor.Trigger? = nil) {
         self.id = id; self.action = action; self.source = source
-        self.input = input; self.version = version; self.target = target
+        self.input = input; self.version = version; self.target = target; self.trigger = trigger
     }
 }
 
@@ -47,8 +50,10 @@ public struct SessionStatus: Sendable, Equatable {
     public var text: String
     public var fraction: Double?
     public var paused: Bool
-    public init(_ text: String, fraction: Double? = nil, paused: Bool = false) {
-        self.text = text; self.fraction = fraction; self.paused = paused
+    /// 带计时的会话（录制、听写）在开始、暂停、继续、收尾时各报一次。
+    public var clock: SessionClock?
+    public init(_ text: String, fraction: Double? = nil, paused: Bool = false, clock: SessionClock? = nil) {
+        self.text = text; self.fraction = fraction; self.paused = paused; self.clock = clock
     }
 }
 
@@ -70,4 +75,6 @@ public enum ActionError: Error, Sendable, Equatable {
 }
 public enum FailureCode: String, Sendable {
     case capture, clipboard, file, diskFull, image, hotkey, release, internalError, external
+    /// 组件已经在自己的界面里交代过：功能页照记，宿主不再弹窗。
+    case told
 }

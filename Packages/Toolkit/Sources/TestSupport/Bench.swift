@@ -4,13 +4,15 @@ import Contracts
 import PluginRuntime
 
 /// App/Composition 的缩影：真实的登记、路由与运行时，加上宿主服务替身。组件卡用它做端到端测试。
-/// 选区与快捷键不是人人都要，由 `Bench+Selection`、`Bench+Hotkeys` 按需接上。
+/// 选区、快捷键、宿主能力不是人人都要，由 `Bench+Selection`、`Bench+Hotkeys`、`Bench+HostServices` 按需接上。
 @MainActor public final class Bench {
     public let ledger = Ledger(), capabilities = CapabilityRegistry(), curtain = Curtain()
     public let clipboard = FakeClipboard(), files = FakeImageFiles()
     public let permissions = FakePermissions(), events = FakeSystemEvents()
     public let runtime: PluginRuntime, router: CommandRouter
     public private(set) var failures: [ActionError] = []
+    /// 宿主能力的替身，由 `Bench+HostServices` 按需接上。
+    public private(set) lazy var fakes = HostFakes(permissions: permissions, catalog: router.catalog)
 
     public init(_ plugins: [PluginManifest], types: [any Component.Type], switches: SwitchBook = SwitchBook(),
                 recovering: Bool = false, grace: Duration = .milliseconds(200)) {

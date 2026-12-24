@@ -52,14 +52,22 @@ public struct Catalog: Sendable {
                                   sources: group.map(\.source).sorted()))
         }
 
+        var misused: [EntryID: [String]] = [:]
         for var plugin in compatible where pluginGroups[plugin.id]?.count == 1 {
             plugin.components.removeAll { $0.id == .host || componentGroups[$0.id]!.count > 1 }
             for index in plugin.components.indices {
+                // 保留入口不能当成自己的界面：否则外部入口的限制、宿主入口的身份都能被一份清单改掉（CTL-08）。
+                // 只剔除那一项，每个入口合成一条 `.reservedID` 冲突，组件照常登记。
+                for entry in EntryID.reserved.intersection(plugin.components[index].surfaces) {
+                    misused[entry, default: []].append("\(plugin.id)/\(plugin.components[index].title)")
+                }
+                plugin.components[index].surfaces.removeAll(where: EntryID.reserved.contains)
                 plugin.components[index].actions.removeAll { actionGroups[$0.id]!.count > 1 || reserved.contains($0.id) }
                 register(plugin.components[index], in: plugin.id)
             }
             if !plugin.components.isEmpty { plugins.append(plugin) }
         }
+        for (entry, sources) in misused { found.insert(Conflict(reason: .reservedID, id: entry.rawValue, sources: sources.sorted())) }
         register(host, in: nil)
         conflicts = found.sorted { ($0.id, $0.reason.rawValue) < ($1.id, $1.reason.rawValue) }
     }
@@ -78,4 +86,11 @@ public struct Catalog: Sendable {
     public func plugin(of id: ComponentID) -> PluginID? { componentIndex[id]?.plugin }
     public func action(_ id: ActionID) -> ActionDescriptor? { actionIndex[id]?.action }
     public func owner(of id: ActionID) -> ComponentID? { actionIndex[id]?.owner }
+    /// 把保存过的动作编号换成现在的：本来就是现在的原样返回，是某个动作 `formerIDs` 里的返回那个动作的编号，都不是返回 nil。
+    public func currentID(for id: ActionID) -> ActionID? {
+        if actionIndex[id] != nil { return id }
+        return actions.first { $0.formerIDs.contains(id) }?.id
+    }
+    /// 全部组件声明的自有入口，已不含保留入口。路由把它们认作本应用自己的界面。
+    public var surfaces: Set<EntryID> { Set(components.flatMap(\.surfaces)) }
 }

@@ -18,6 +18,10 @@ import Foundation
     var unsaved: [UnsavedItem] { get }
     /// 正在保持、要让用户知道的状态，如「隐藏着 3 张贴图」。须立即返回、无副作用；没有就不报，不报数量为 0 的。
     var holdings: [Holding] { get }
+    /// 正在做的后台的事。须立即返回、无副作用；变了照 `holdings` 的做法调 `handoff.changes.send()`。
+    var activities: [Activity] { get }
+    /// 清单写了 `resume` 时，宿主在发起它之前先问。只读偏好与目录，不创建实例；为假就不恢复。
+    static func wantsResume(_ probe: ResumeProbe) -> Bool
     /// 此时用户已全部确认、入口已撤销、在途调用已取消（不响应取消的可能仍未返回）。关窗、撤监听、
     /// 取消并等待自己的 Task、显式释放全部引用。返回后本组件在账本上必须为零。
     /// 超过宽限、抛错或账上有余都显示「释放失败」，重试时会在同一实例上再次调用，因此必须可重入；
@@ -29,6 +33,16 @@ extension Component {
     public func control(_ control: SessionControl, session: InvocationID) {}
     public var unsaved: [UnsavedItem] { [] }
     public var holdings: [Holding] { [] }
+    public var activities: [Activity] { [] }
+    public static func wantsResume(_ probe: ResumeProbe) -> Bool { true }
+}
+
+/// `wantsResume` 能看到的东西。
+@MainActor public struct ResumeProbe {
+    public let preferences: any Preferences
+    /// 这一类的数据目录；不存在返回 nil，不创建。
+    public let folder: (DataClass) -> URL?
+    public init(preferences: any Preferences, folder: @escaping (DataClass) -> URL?) { self.preferences = preferences; self.folder = folder }
 }
 
 /// 组件正在保持的一种状态，菜单栏一行一个，点了就执行 `action`。
@@ -37,8 +51,13 @@ public struct Holding: Equatable, Sendable {
     public var count: Int
     /// 本组件自己的动作，须能从菜单发起。
     public var action: ActionID
-    public init(title: String, symbol: String, count: Int, action: ActionID) {
+    /// 状态文字，如「正在记录」「1 张隐藏」。有它时 `count` 可以传 0，0 不画徽章。
+    public var detail: String?
+    /// 排在 `action` 之后的其他动作，同样是本组件自己的。
+    public var more: [ActionID]
+    public init(title: String, symbol: String, count: Int, action: ActionID, detail: String? = nil, more: [ActionID] = []) {
         self.title = title; self.symbol = symbol; self.count = count; self.action = action
+        self.detail = detail; self.more = more
     }
 }
 

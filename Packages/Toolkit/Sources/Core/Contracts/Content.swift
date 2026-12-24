@@ -72,6 +72,10 @@ public struct ContentVersion: Sendable, Hashable {
     let source: ContentSource
     let revision: Int?
     public var isCurrent: Bool { revision != nil && source.current.revision == revision }
+    /// 来源已经关了（而不是又改过）。
+    public var isClosed: Bool { source.current.revision == nil }
+    /// 是不是同一个来源的版本，不论新旧。
+    public func sharesSource(with other: ContentVersion) -> Bool { source === other.source }
     public static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.revision == b.revision }
     public func hash(into hasher: inout Hasher) {
         hasher.combine(ObjectIdentifier(source)); hasher.combine(revision)

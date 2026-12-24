@@ -151,6 +151,17 @@ private struct CleanupFailure: Error {}
         second = nil
         #expect(ended == 2)
     }
+
+    /// 曾经每读一次「是否有效」就把结束闭包再包一层，调试构建里结束时栈溢出，整个进程崩掉。
+    @Test func 收过五万次通知后仍能正常结束() {
+        var received = 0, ended = 0
+        let signal = ChangeSignal(), token = signal.observe { received += 1 }
+        var own: Subscription? = Subscription { ended += 1 }
+        for _ in 0..<50_000 { signal.send(); _ = own?.isActive }
+        token.cancel(); own = nil
+        signal.send()
+        #expect(received == 50_000 && ended == 1)
+    }
 }
 
 @MainActor @Suite struct 迟到结果 {

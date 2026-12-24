@@ -39,6 +39,18 @@ extension Identifier where Tag == EntryTag {
     public static var service: Self { "service" }
     /// 主动拖入或粘贴（外部入口）。
     public static var intake: Self { "intake" }
+    /// 组件自己的结果窗或面板：识字校对窗、翻译面板、听写结果、录制结果窗、长截图完成窗、历史面板。
+    public static var resultPanel: Self { "resultPanel" }
+    /// 组件之间不带界面的调用（截图翻译先取识别行）。
+    public static var pipeline: Self { "pipeline" }
+    /// 设置区发起。只有宿主能用。
+    public static var settings: Self { "settings" }
+    /// 启动后、开启后的后台恢复。只有宿主能用。
+    public static var resume: Self { "resume" }
+    /// 上面全部常量。清单 `surfaces` 只能写自己定义的入口，写了这里面的会在登记时被剔除（见 `Catalog`）。
+    public static var reserved: Set<Self> {
+        [.menu, .search, .hotkey, .selectionToolbar, .editorToolbar, .pinMenu, .service, .intake, .resultPanel, .pipeline, .settings, .resume]
+    }
 }
 extension Identifier where Tag == ScopeTag {
     public static var global: Self { "global" }
