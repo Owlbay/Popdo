@@ -38,10 +38,11 @@ struct ProviderFormSheet: View {
         let note = form.isSystemOnly && !form.kind.hasModels && field.id == form.fields.last?.id ? "已设为只用系统自带" : nil
         return FieldRow(field.title, failure: failure, note: note) {
             if field.options.isEmpty {
+                let hint = Text(form.placeholder(field)).foregroundStyle(.quiet)   // 不写颜色是系统的占位色，不随主题变
                 Group {
                     // 密钥不回显；没改过的只说「已保存」，不拿假的圆点充数。
-                    if field.id == .secret { SecureField(field.title, text: value, prompt: Text(form.placeholder(field))) }
-                    else { TextField(field.title, text: value, prompt: Text(form.placeholder(field))) }
+                    if field.id == .secret { SecureField(field.title, text: value, prompt: hint) }
+                    else { TextField(field.title, text: value, prompt: hint) }
                 }
                 .textFieldStyle(.roundedBorder).labelsHidden().focused($focus, equals: field.id).failedField(failure != nil)
                 .accessibilityLabel(field.title)

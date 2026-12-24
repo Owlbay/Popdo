@@ -63,7 +63,22 @@ import Testing
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep.cgImage!
     }
-    private func check(_ name: String, _ make: () -> NSWindow) async {
+    /// 哪几处有一整块纯黑（16 点见方以上，给出其中一格的左上角）。各主题的底色与文字都不是纯黑，没画到的地方也算。
+    private func blacks(_ image: CGImage) -> [CGPoint] {
+        let data = image.dataProvider!.data! as Data, row = image.bytesPerRow, side = 16
+        return data.withUnsafeBytes { bytes in
+            func isBlack(_ x: Int, _ y: Int) -> Bool { let at = y * row + x * 4; return bytes[at] == 0 && bytes[at + 1] == 0 && bytes[at + 2] == 0 }
+            var found: [CGPoint] = []
+            for y in stride(from: 0, to: image.height - side, by: side) {
+                for x in stride(from: 0, to: image.width - side, by: side) where isBlack(x, y) {
+                    if (0..<side * side).allSatisfy({ isBlack(x + $0 % side, y + $0 / side) }) { found.append(CGPoint(x: x / 2, y: y / 2)) }
+                }
+            }
+            return found
+        }
+    }
+    /// - Parameter isFull: 其余各套主题也都换过去画一遍。
+    private func check(_ name: String, isFull: Bool = false, _ make: () -> NSWindow) async {
         func bytes(_ image: CGImage) -> Data { image.dataProvider!.data! as Data }
         for look in [NSAppearance.Name.aqua, .darkAqua] {
             await Task.yield()   // 一张要画零点几秒，连着画会让同时在跑的套件等到超时
@@ -75,6 +90,14 @@ import Testing
                     let after = picture(window), fresh = picture(built())
                     #expect(bytes(after) == bytes(fresh), "\(note)没有跟上")
                     #expect(bytes(after) != bytes(before), "\(note)没有变")
+                    #expect(blacks(before) == [] && blacks(after) == [], "\(note)有整块纯黑")
+                }
+                for theme in isFull ? Theme.all.dropFirst(2) : [] {
+                    themed(theme) {
+                        LookState.refresh(window)
+                        let after = picture(window)
+                        #expect(bytes(after) != bytes(before) && blacks(after) == [], "\(note) \(theme.name)")
+                    }
                 }
             }
         }
@@ -89,8 +112,9 @@ import Testing
 
     // MARK: 设置
 
-    private func launch() throws -> Composition {
-        let registrations = Composition.registrations(only: "capture") + [Registration(plugin: "theme", components: [Shelf.self])]
+    /// - Parameter isFormal: 正式清单里的插件一个不少。
+    private func launch(isFormal: Bool = false) throws -> Composition {
+        let registrations = (isFormal ? Composition.registrations : Composition.registrations(only: "capture")) + [Registration(plugin: "theme", components: [Shelf.self])]
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: NoPermissions(), focus: FakeDesk().focus, registrar: NoKeys(), secrets: ProviderBench.Drawer(), registrations: registrations,
                               plugins: Composition.plugins(from: Composition.pluginHeaders + [PluginManifest(id: "theme", title: "架子", symbol: "tray", components: [])], registrations))
@@ -104,11 +128,11 @@ import Testing
     }
 
     @Test func 设置窗的每一页() async throws {
-        let app = try launch()
+        let app = try launch(isFormal: true)
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
         let pages = app.makeSettings(autosaveName: "").model.entries.map(\.id)
-        #expect(Set(pages).isSuperset(of: ["general", "hotkeys", "permissions", "running", "capture"]))
-        for page in pages { await check("设置-\(page)") { settings(app) { $0.open(page) } } }
+        #expect(Set(pages).isSuperset(of: ["general", "hotkeys", "permissions", "running"] + Composition.plugins.map(\.id.rawValue)))
+        for page in pages { await check("设置-\(page)", isFull: true) { settings(app) { $0.open(page) } } }
         await check("设置-查不到") { settings(app) { $0.open("general"); $0.query = "没有这个词" } }
         await check("设置-筛选") { settings(app) { $0.open("general"); $0.filter = .enabled } }
         await check("功能总页") { page(FeaturesPage(model: app.pluginCenter) {}) }
@@ -175,6 +199,15 @@ import Testing
         _ = bench.form(.deepL, [.secret: ProviderBench.key])
         let form = try #require(bench.model.sheet)
         await check("服务表单") { window(ProviderSheet(model: bench.model, sheet: form)) }
+    }
+    /// 现在只有密钥那一格有占位字。
+    @Test func 服务表单的占位字是主题的次要色() throws {
+        let bench = ProviderBench()
+        _ = bench.form(.model, [:])
+        let window = window(ProviderSheet(model: bench.model, sheet: try #require(bench.model.sheet)))
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        _ = picture(window)
+        try isQuiet(try #require(window.contentView.map(fields)?.first { $0.placeholderAttributedString?.string == "可不填" }), "服务表单")
     }
     @Test func 占用空间与正在运行() async throws {
         let app = try launch(), storage = StorageModel(features: app.pluginCenter, center: app.center)

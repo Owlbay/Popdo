@@ -1,3 +1,4 @@
+import Look
 import SwiftUI
 
 /// 「不查找」的编辑控件（画板 BaseFolderAdd）：三个勾选加一个输入框。设置页的加号与「添加目录」面板共用。
@@ -12,7 +13,7 @@ public struct ExcludeEditor: View {
             check(".git、node_modules、.build", ExcludeRule.folderNames)
             check("应用包内部", [.packages])
             HStack(spacing: 10) {
-                TextField("目录名或 *.后缀", text: $text).textFieldStyle(.roundedBorder).controlSize(.large).font(.system(size: 13)).frame(width: 230)
+                TextField("排除项", text: $text, prompt: Text("目录名或 *.后缀").foregroundStyle(.quiet)).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).font(.system(size: 13)).frame(width: 230)
                     .onSubmit(add).accessibilityLabel("排除项")
                 Button(action: add) { Image(systemName: "plus").font(.system(size: 13)).frame(width: 28, height: 28).contentShape(.rect(cornerRadius: 8)) }
                     .buttonStyle(.plain).disabled(ExcludeRule(text) == nil).help("添加排除项").accessibilityLabel("添加排除项")
