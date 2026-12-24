@@ -34,7 +34,7 @@ import SwiftUI
     /// - Parameter target: 打开前取一次前台窗口。
     /// - Parameter ask: 条目动作失败时弹提示窗。
     init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(), mouse: any MouseWatch = SystemMouse(),
-         target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }, ask: @escaping PluginCenterDialogs.Ask = { await Prompt.show($0) }) {
+         target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }, ask: @escaping PluginCenterDialogs.Ask) {
         self.center = center; self.target = target; self.ask = ask; self.mouse = mouse
         intake = sources.lazy.compactMap { $0 as? IntakeSource }.first?.model
         model = SearchModel(center: center, sources: sources, images: images)

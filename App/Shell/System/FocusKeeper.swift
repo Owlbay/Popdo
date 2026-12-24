@@ -2,9 +2,8 @@ import AppKit
 
 /// 焦点归还的唯一出处（HST-03）。菜单栏应用关掉最后一个窗口后仍占着前台，用户得再点一次原应用才能继续打字，所以主动交还。
 /// 只在有人占用前台期间监听应用切换，平时零活动。
+/// 全应用一份，由 `AppDelegate` 造好往下传：分成两份就各记各的账，会提早交还。
 @MainActor final class FocusKeeper {
-    static let shared = FocusKeeper()
-
     /// 一次占用。激活本应用之前取得，窗口关掉后结束。
     @MainActor final class Hold {
         fileprivate weak var window: NSWindow?

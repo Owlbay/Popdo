@@ -52,7 +52,7 @@ private struct Written: StillCapture {
     init(isUnseen: Bool) throws {
         let permissions = NoPermissions(), mine: [Registration] = [.shot, .ocrVision], defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path))
         permissions.granted = [.screenCapture]
-        app = Composition(shell: RecordingShell(), defaults: defaults, dataFolder: folder.appending(path: "Data"), permissions: permissions,
+        app = Composition(shell: RecordingShell(), defaults: defaults, dataFolder: folder.appending(path: "Data"), permissions: permissions, focus: isUnseen ? FakeDesk().focus : FocusKeeper(),
                           registrations: mine + [.workload], plugins: Composition.plugins(from: Composition.pluginHeaders, mine))
         let center = SelectionCenter(capture: Written(), curtain: app.curtain, events: app.systemEvents, environment: SelectionEnvironment(
             screens: { [SelectionScreen(display: .init(id: 1, uuid: "小", pixelWidth: 1200, pixelHeight: 800, scale: 2), frame: CGRect(x: 80, y: 80, width: 600, height: 400))] },

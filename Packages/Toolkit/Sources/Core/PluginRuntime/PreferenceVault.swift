@@ -8,7 +8,8 @@ import Foundation
     /// 本次启动中解码或迁移失败的项，供插件中心提示「仅重置该项」。
     /// 原数据留在原处；第一次保存新值前先另存，绝不直接覆盖（MOD-04、8.4 节）。
     public private(set) var damaged: Set<ComponentID> = []
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    /// - Parameter defaults: 没有默认值：漏传就会读写用户真的偏好。
+    public init(defaults: UserDefaults) { self.defaults = defaults }
 
     /// 组件用 (manifest.id, manifest.settingsVersion)；宿主自己的偏好用 "host.switches"、"host.hotkeys" 等独立 ID。
     public func preferences(_ id: ComponentID, version: Int) -> any Preferences { Item(vault: self, id: id, version: version) }

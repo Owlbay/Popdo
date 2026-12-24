@@ -1,4 +1,3 @@
-import AppKit
 import Contracts
 import Providers
 import SwiftUI
@@ -14,7 +13,7 @@ extension Registration {
     }, settings: [
         SettingsSection(component: "translate.panel", slot: .page(order: 0)) { AnyView(TranslateDefaultsCard($0)) },
     ], launch: { app in
-        NSApp.servicesProvider = SelectedTextService(center: app.center) { [weak center = app.center] in center?.onFailure($0, $1) }
+        app.serviceMenu(SelectedTextService(center: app.center) { [weak center = app.center] in center?.onFailure($0, $1) })
     })
 }
 

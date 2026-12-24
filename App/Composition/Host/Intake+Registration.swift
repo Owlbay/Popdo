@@ -5,6 +5,8 @@ extension Registration {
     static let hostIntake = Registration(searchSources: { app in
         let access = IntakeModel.Access(files: { [unowned app] in app.capabilities.service(.files, for: app.ledger.host) },
                                         images: { [unowned app] in app.capabilities.service(.imageFiles, for: app.ledger.host) },
+                                        board: { [board = app.pasteboard] in board },
+                                        isDenied: { [board = app.pasteboard] in if #available(macOS 15.4, *) { board.accessBehavior == .alwaysDeny } else { false } },
                                         isRecovering: { [features = app.pluginCenter] in features.isRecovering },
                                         enable: { [features = app.pluginCenter, unowned app] id in
                                             await features.setComponent(id, on: true)

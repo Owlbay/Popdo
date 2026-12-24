@@ -21,7 +21,7 @@ enum FirstRunOutcome: Equatable {
     private let finish: (FirstRunOutcome) -> Void
     private var hold: FocusKeeper.Hold?
 
-    init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper = .shared, isFirst: @escaping () -> Bool = { true }, hasSetKeys: @escaping () -> Bool = { false },
+    init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper, isFirst: @escaping () -> Bool = { true }, hasSetKeys: @escaping () -> Bool = { false },
          isEnabled: @escaping (ComponentID) -> Bool = { _ in true }, confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }, finish: @escaping (FirstRunOutcome) -> Void) {
         self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.isFirst = isFirst; self.hasSetKeys = hasSetKeys; self.isEnabled = isEnabled; self.confirm = confirm; self.finish = finish
     }

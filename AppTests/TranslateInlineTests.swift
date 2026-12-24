@@ -83,7 +83,7 @@ private struct Written: StillCapture {
             app.capabilities.register(.providers) { [providers = app.providers] _ in providers }
         })
         let mine: [Registration] = [.hostData, .hostSettings, .hostServices, outside, .ocrVision, .translatePanel, .translateSystem, .translateAPI, .translateVendors] + (hasShot ? [.shot] : [])
-        app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"), permissions: permissions,
+        app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"), permissions: permissions, focus: isUnseen ? FakeDesk().focus : FocusKeeper(),
                           secrets: ProviderBench.Drawer(), registrations: mine + [.workload], plugins: Composition.plugins(from: Composition.pluginHeaders, mine))
         let center = SelectionCenter(capture: Written(), curtain: app.curtain, events: app.systemEvents, environment: SelectionEnvironment(
             screens: { [SelectionScreen(display: .init(id: 1, uuid: "小", pixelWidth: 1200, pixelHeight: 800, scale: 2), frame: CGRect(x: 80, y: 80, width: 600, height: 400))] },

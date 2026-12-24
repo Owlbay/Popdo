@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @MainActor final class SystemClipboard: Clipboard {
     private let owner: Owner, pasteboard: NSPasteboard
     /// - Parameter pasteboard: 测试传入自己命名的剪贴板，不碰用户的。
-    init(owner: Owner, pasteboard: NSPasteboard = .general) { self.owner = owner; self.pasteboard = pasteboard }
+    init(owner: Owner, pasteboard: NSPasteboard) { self.owner = owner; self.pasteboard = pasteboard }
 
     func write(_ content: Content) async throws(ActionError) {
         try owner.checkActive()
@@ -41,7 +41,7 @@ import UniformTypeIdentifiers
             // 粘贴与拖入同属用户主动交入（EntryID.intake），共用一种授权来源。
             let file = FileRef(url.standardizedFileURL, grant: .drop), type = UTType(filenameExtension: url.pathExtension)
             if kinds.contains(.image), type?.conforms(to: .image) == true {
-                return .image(try await SystemImageFiles(owner: owner).load(file))
+                return .image(try await SystemImageFiles(owner: owner, choose: { _ in nil }).load(file))
             }
             if kinds.contains(.video), type?.conforms(to: .movie) == true { return .video(file) }
             if kinds.contains(.file) { return .file(file) }

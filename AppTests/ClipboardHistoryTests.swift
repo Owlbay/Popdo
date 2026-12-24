@@ -23,7 +23,7 @@ import Testing
     private var panel: HistoryPanel? { NSApp.windows.lazy.compactMap { $0 as? HistoryPanel }.first { $0.isVisible } }
 
     init() throws {
-        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(),
+        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: FocusKeeper(),
                           registrations: [.clipboardHistory], plugins: Composition.plugins(from: Composition.pluginHeaders, [.clipboardHistory]))
         let feed = SystemPasteboardFeed(board), root = folder.appending(path: "history")
         app.capabilities.register(.dataFolder) { _ in Folder(root) }

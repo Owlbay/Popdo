@@ -2,10 +2,17 @@ import AppKit
 import CapabilityAccess
 import CommandRouting
 import Contracts
+import ExternalRequests
+import Hotkeys
 @testable import KeyDirectory
+import LoginItem
 @testable import MacToolkit
+import Providers
+import StillCapture
+import Synchronization
 import SystemKeys
 import Testing
+@testable import WindowsLayout
 
 @MainActor final class RecordingShell: Shell {
     private(set) var calls: [String] = [] { didSet { onCall() } }
@@ -134,7 +141,86 @@ extension SearchResult.Action {
                                          charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)!)
     }
 }
+/// 只记在内存里，不向系统占任何键。
+@MainActor final class DeskKeys: HotkeyRegistrar {
+    let reserved: Set<KeyCombo> = []
+    private(set) var combos: Set<KeyCombo> = []
+    func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) {
+        guard combos.insert(combo).inserted else { throw .occupied }
+    }
+    func unregister(_ combo: KeyCombo) { combos.remove(combo) }
+}
+/// 内存里的钥匙串。
+final class DeskSecrets: SecretStore {
+    private let items = Mutex<[String: String]>([:])
+    func read(_ id: String) async throws(ExternalError) -> Secret {
+        guard let value = items.withLock({ $0[id] }) else { throw .unauthorized }
+        return Secret(value)
+    }
+    func write(_ secret: Secret, _ id: String) async -> Bool { items.withLock { $0[id] = secret.value }; return true }
+    func delete(_ id: String) async -> Bool { items.withLock { $0[id] = nil }; return true }
+    func ids() async -> [String]? { items.withLock { Array($0.keys) } }
+}
+/// 从不联网。要联网的用例自己传替身，走到这里就是漏了。
+struct NoNetwork: ExternalTransport {
+    func send(_ request: URLRequest) async throws -> ExternalReply {
+        Issue.record("用例没有传网络替身，却要发请求")
+        throw URLError(.notConnectedToInternet)
+    }
+}
+/// 一扇窗也没有，也没给授权。
+struct NoWindows: WindowSystem {
+    let isTrusted = false
+    func onScreen() -> [WindowInfo] { [] }
+    func info(_ window: ScreenTarget.Window) -> WindowInfo? { nil }
+    func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window> { [] }
+    func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits { throw .untrusted }
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect { throw .untrusted }
+}
+/// 屏幕、别的应用、鼠标、落点与面板都是空的：不监听，也不显示。
+@MainActor final class NoDesktop: DisplayProvider, AppDirectory, PointerEvents, PreviewPresenting, PanelSurface {
+    let pointer = CGPoint.zero, front: AppIdentity? = nil, running: Set<String> = [], tilesByDragging = false
+    var closesOnResign = true
+    func layout() -> DisplayLayout { DisplayLayout(displays: []) }
+    func identity(of process: Int32) -> AppIdentity? { nil }
+    func identity(at url: URL) -> AppIdentity? { nil }
+    func installed(_ bundleID: String) -> (name: String, icon: NSImage)? { nil }
+    func onFrontChange(_ body: @escaping @MainActor (AppIdentity) -> Void) -> Contracts.Subscription { Contracts.Subscription {} }
+    func watch(_ kinds: Set<PointerEvent.Kind>, _ body: @escaping @MainActor (PointerEvent) -> Void) -> Contracts.Subscription { Contracts.Subscription {} }
+    func show(_ rect: CGRect, below window: ScreenTarget.Window?) {}
+    func hide() {}
+    func place(in area: CGRect) {}
+    func show() {}
+    func announce(_ text: String) {}
+    func close() {}
+}
+extension LayoutEnvironment {
+    static var none: Self {
+        let desktop = NoDesktop()
+        return Self(windows: NoWindows(), displays: desktop, apps: desktop, pointer: desktop, preview: desktop, panel: { _ in desktop })
+    }
+}
 extension Composition {
+    /// 没人听的外壳。装配只弱引用它，所以由这里留着。
+    static let deafShell = RecordingShell()
+    /// 全部用例共用的一块具名剪贴板。要看内容的用例自己传一块。
+    static let deskBoard = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单，也不看用户的窗口与鼠标。
+    /// 偏好与数据的默认位置只在 `.ownsScreen` 的套件结束时清掉，别的套件传自己的临时目录。
+    /// 真要核对系统那一份的用例，把正式的明写出来，如 `registrar: CarbonHotkeys()`。
+    convenience init(shell: any Shell = Composition.deafShell, recovering: Bool = false, defaults: UserDefaults = .fresh,
+                     dataFolder: URL = UserDefaults.testFolder.appending(path: "Data-\(UUID().uuidString)"),
+                     permissions: any PermissionAccess = NoPermissions(), focus: FocusKeeper = FakeDesk().focus,
+                     registrar: any HotkeyRegistrar = DeskKeys(), secrets: any SecretStore = DeskSecrets(),
+                     pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), loginItem: (any LoginItem)? = nil,
+                     isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
+                     registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
+        self.init(shell: shell, recovering: recovering, defaults: defaults, dataFolder: dataFolder, permissions: permissions, focus: focus,
+                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, loginItem: loginItem,
+                  isTargetCurrent: isTargetCurrent, registrations: registrations, plugins: plugins)
+        // 正式登记里就是系统那一份：开着窗口布局会监听用户的鼠标，还能移动他的窗口。要看效果的用例再换上自己的。
+        if capabilities.contains(Capability.layoutEnvironment.id) { capabilities.register(.layoutEnvironment) { _ in .none } }
+    }
     /// 正式的登记表，插件只留这几个；服务与宿主自己的页面都在。要核对清单的用例用它，以后登记别的插件不必跟着改。
     static func registrations(only plugins: PluginID...) -> [Registration] { registrations.filter { $0.plugin.map(plugins.contains) ?? true } }
     /// 快捷键页改看虚构的系统快捷键，绝不读这台电脑的。其余接线就是正式登记的那一份。
@@ -144,8 +230,14 @@ extension Composition {
         return directory
     }
 }
+extension SearchPanel {
+    /// 不看失败提示的用例用它：真要提示就是出错了，不弹窗，记成失败。
+    convenience init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(), target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }) {
+        self.init(center: center, sources: sources, images: images, target: target, ask: { Issue.record("不该弹提示窗：\($0.messageText)"); return .cancel })
+    }
+}
 extension UserDefaults {
-    fileprivate static let testFolder = temporaryFolder()
+    static let testFolder = temporaryFolder()
     /// 每次都是一份全新的偏好，绝不碰用户自己的。存成临时目录里独有的文件：固定的域名会被同时跑测试的另一个工作区清空；
     /// 域名带进程号则删不干净，cfprefsd 会把空文件写回用户的偏好目录。用它的套件都带 `.ownsScreen`，由那里在每个用例后删除。
     static var fresh: UserDefaults {

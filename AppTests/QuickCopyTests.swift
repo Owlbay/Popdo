@@ -70,7 +70,7 @@ private struct Written: StillCapture {
     init() {
         permissions.granted = [.screenCapture]
         let mine: [Registration] = [.ocrVision, .ocrQuickCopy]
-        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: temporaryFolder(), permissions: permissions,
+        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: temporaryFolder(), permissions: permissions, focus: FocusKeeper(),
                           registrations: mine + [Registration(services: { [board, notes] app in
             let center = SelectionCenter(capture: Written(), curtain: app.curtain, events: app.systemEvents)
             app.capabilities.register(.selection) { center.service(for: $0) }

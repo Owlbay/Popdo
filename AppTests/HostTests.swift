@@ -64,7 +64,7 @@ extension NSMenu {
 
 @MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
-    func make(_ plugins: [PluginManifest] = [], focus: FocusKeeper = .shared) -> Composition {
+    func make(_ plugins: [PluginManifest] = [], focus: FocusKeeper = FocusKeeper()) -> Composition {
         let app = Composition(shell: shell, defaults: .fresh, permissions: permissions, focus: focus, plugins: plugins)
         app.useSystemKeys()   // 打开设置就停在快捷键页，那一页会读系统快捷键
         return app

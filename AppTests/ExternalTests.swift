@@ -69,7 +69,7 @@ private final class LocalServer: Sendable {
 @MainActor @Suite final class 外接请求接入 {
     private let folder = temporaryFolder(), desk = FakeDesk(), secrets = Drawer()
     private lazy var app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: "defaults").path)!, dataFolder: folder,
-                                       permissions: NoPermissions(), focus: desk.focus, secrets: secrets)
+                                       permissions: NoPermissions(), focus: desk.focus, secrets: secrets, transport: SystemTransport())
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     @Test func 没有服务时一律不发() async throws {

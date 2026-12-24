@@ -18,6 +18,8 @@ import StillCapture
     /// 供登记闭包取用：打开设置与搜索、让出与交还前台、弹提示窗。
     private(set) weak var shell: (any Shell)?
     let focus: FocusKeeper, dialogs: DialogHost
+    /// 用户的剪贴板、网络与系统「服务」菜单，供登记取用。登记里不自己去拿系统的那一份。
+    let pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: (Any) -> Void
     /// 装进来的全部登记。设置区、开启前确认、维护从这里读。
     let registered: [Registration]
     let resumer: ResumeDriver
@@ -40,19 +42,20 @@ import StillCapture
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
 
-    static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.mactoolkit.app/Data")
-
-    /// 测试传入自己的设置、数据目录、权限、钥匙串与焦点替身，不触碰真实系统。
+    /// 会碰到用户数据或向系统登记的几样都没有默认值：正式的只由 `AppDelegate` 传，漏了就编译不过，不会悄悄用上真的。
+    /// 测试走 `AppTests/Support.swift` 里的同名构造，没写的都是替身。
+    /// - Parameter serviceMenu: 把处理者交给系统的「服务」菜单。端口名与用户正在用的那份应用相同，测试不能去登记。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
     /// - Parameter loginItem: 系统的登录项，只有真的应用才给，测试因此不会碰到它。
     /// - Parameter isTargetCurrent: 目标还在不在。测试里的窗口是假的，核对也要跟着换：借真实窗口的编号，它什么时候离屏由不得测试。
-    init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults = .standard, dataFolder: URL = Composition.dataFolder,
-         permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
-         registrar: any HotkeyRegistrar = CarbonHotkeys(), secrets: any SecretStore = KeychainStore(),
+    init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults, dataFolder: URL,
+         permissions: any PermissionAccess, focus: FocusKeeper, registrar: any HotkeyRegistrar, secrets: any SecretStore,
+         pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void,
          loginItem: (any LoginItem)? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
-        self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults; registered = registrations; login = loginItem.map(LoginItemModel.init)
+        self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
+        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; registered = registrations; login = loginItem.map(LoginItemModel.init)
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -115,8 +118,8 @@ import StillCapture
         capabilities.register(.shell) { [unowned shell] _ in shell }
         capabilities.register(.curtain) { [curtain] _ in curtain }
         capabilities.register(.systemEvents) { [systemEvents] _ in systemEvents }
-        capabilities.register(.clipboard) { SystemClipboard(owner: $0) }
-        capabilities.register(.imageFiles) { SystemImageFiles(owner: $0) }
+        capabilities.register(.clipboard) { [pasteboard] in SystemClipboard(owner: $0, pasteboard: pasteboard) }
+        capabilities.register(.imageFiles) { [focus] in SystemImageFiles(owner: $0, focus: focus) }
         capabilities.register(.handoff) { [unowned center] in center.handoff(for: $0) }
         capabilities.register(.preferences) { [vault] in
             vault.preferences($0.component, version: catalog.component($0.component)?.settingsVersion ?? 1)
@@ -164,8 +167,9 @@ import StillCapture
     }
 
     /// 设置窗口与它的全部页面：固定的几页加各登记的 `pages`。
+    /// - Parameter autosaveName: 窗口位置存进应用自己的偏好域，测试也在同一个域里，所以测试给空的。
     /// - Parameter restart: 恢复模式里的「正常启动」。
-    func makeSettings(autosaveName: String = "tapSettings", restart: @escaping () -> Void = {}) -> TapSettingsWindow {
+    func makeSettings(autosaveName: String, restart: @escaping () -> Void = {}) -> TapSettingsWindow {
         let data = PermissionsDataModel(center: pluginCenter, commands: center, permissions: permissions)
         // 两个模型由窗口启停，不由各页：换到别的页时侧栏的计数和三角还要靠它们更新。
         let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in

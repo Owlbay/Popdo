@@ -14,7 +14,7 @@ import SwiftUI
     ///   - window: 设置窗。它没开着，或已经贴着一扇时居中独立显示。
     ///   - unsaved: 组件此刻的未保存项，接 `runtime.liveInstance(of:)?.unsaved ?? []`。窗开着时用户可能自己存好或关掉了某一项。
     static func ask(_ items: [Unsaved], for occasion: UnsavedOccasion, in catalog: Catalog, on window: NSWindow? = nil,
-                    focus: FocusKeeper = .shared, unsaved: @escaping (ComponentID) -> [UnsavedItem]) async -> [ContentVersion: UnsavedDecision]? {
+                    focus: FocusKeeper, unsaved: @escaping (ComponentID) -> [UnsavedItem]) async -> [ContentVersion: UnsavedDecision]? {
         let model = UnsavedModel(items, for: occasion, in: catalog, unsaved: unsaved)
         let hold = focus.hold()
         defer { hold.end() }   // 先登记的后执行，此时借用的窗口已关掉

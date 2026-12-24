@@ -3,7 +3,8 @@ import SwiftUI
 
 extension Registration {
     static let clipboardHistory = Registration(plugin: "clipboard", components: [HistoryComponent.self], services: { app in
-        app.capabilities.register(.historyEnvironment) { _ in .system }
+        let environment = HistoryEnvironment.system(app.pasteboard)
+        app.capabilities.register(.historyEnvironment) { _ in environment }
     }, settings: [
         SettingsSection(component: "clipboard.history", slot: .below) { AnyView(HistoryStatusRow($0)) },
         SettingsSection(component: "clipboard.history", slot: .page(order: 0)) { AnyView(HistorySettingsSection($0)) },

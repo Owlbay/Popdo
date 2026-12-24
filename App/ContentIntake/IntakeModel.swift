@@ -20,9 +20,9 @@ import SwiftUI
     /// 从外壳借来的几样。测试各换各的，不碰真的剪贴板与文件面板。
     struct Access {
         var files: () -> (any FileAccess)?, images: () -> (any ImageFiles)?
-        var board: () -> NSPasteboard = { .general }
+        var board: () -> NSPasteboard
         /// 系统设成了不许本应用读剪贴板。
-        var isDenied: () -> Bool = { if #available(macOS 15.4, *) { NSPasteboard.general.accessBehavior == .alwaysDeny } else { false } }
+        var isDenied: () -> Bool
         var isRecovering: () -> Bool = { false }
         var enable: (ComponentID) async -> Void
         var look: @Sendable (IntakeParcel) async -> Result<IntakeItem, IntakeFailure> = IntakeProbe.look

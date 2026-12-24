@@ -41,7 +41,7 @@ import Testing
 
     /// 说明窗开着时用户回到别的应用，又做了一次同样的事。
     @Test func 再次要同一项授权_已开着的说明窗回到最前() async throws {
-        let permissions = SystemPermissions(system: .init(isGranted: { _ in false }, request: { _ in false }), defaults: .fresh, focus: desk.focus, open: { _ in })
+        let permissions = SystemPermissions(system: .init(isGranted: { _ in false }, request: { _ in false }, wasAsked: { _ in nil }), defaults: .fresh, focus: desk.focus, open: { _ in })
         let first = Task { await permissions.request(.accessibility, reason: "自动测试的用途") }
         #expect(await eventually { isInFront && sheets("自动测试的用途").first?.isKeyWindow == true })
         await OwnsScreen.stepBack()

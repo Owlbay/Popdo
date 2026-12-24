@@ -8,10 +8,12 @@ import Speech
 @MainActor final class SystemPermissions: PermissionAccess {
     /// 系统的查询与请求。请求会弹出系统自己的窗。
     struct System {
-        var isGranted: @MainActor (Permission) -> Bool = SystemPermissions.preflight
-        var request: @MainActor (Permission) async -> Bool = SystemPermissions.ask
+        var isGranted: @MainActor (Permission) -> Bool
+        var request: @MainActor (Permission) async -> Bool
         /// 系统是否已经替用户记下答复；系统不说的为 nil，由我们自己记。
-        var wasAsked: @MainActor (Permission) -> Bool? = SystemPermissions.answered
+        var wasAsked: @MainActor (Permission) -> Bool?
+        /// 正式的，真的会弹窗。
+        @MainActor static let real = System(isGranted: SystemPermissions.preflight, request: SystemPermissions.ask, wasAsked: SystemPermissions.answered)
     }
     private let system: System, defaults: UserDefaults, focus: FocusKeeper, open: (URL) -> Void
     private let show: (NSAlert) async -> NSApplication.ModalResponse
@@ -20,9 +22,10 @@ import Speech
     private let closed = ChangeSignal()
     /// 一次请求有了结果，不论谁发起、给没给。取消的不算：之后迟到的答复没人听。
     let finished = ChangeSignal()
-    /// 参数只为测试：不碰系统授权、用户的偏好与焦点，不真的打开系统设置，也可以不把说明窗放上屏幕。
-    init(system: System = System(), defaults: UserDefaults = .standard, focus: FocusKeeper = .shared,
-         open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }, show: ((NSAlert) async -> NSApplication.ModalResponse)? = nil) {
+    /// - Parameter open: 打开系统设置的那一步。
+    /// - Parameter show: 只为测试：不把说明窗放上屏幕。
+    init(system: System, defaults: UserDefaults, focus: FocusKeeper, open: @escaping (URL) -> Void,
+         show: ((NSAlert) async -> NSApplication.ModalResponse)? = nil) {
         self.system = system; self.defaults = defaults; self.focus = focus; self.open = open
         self.show = show ?? { await Prompt.show($0, focus: focus) }
     }

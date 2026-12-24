@@ -596,7 +596,7 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     @Test func 开着三样就停用_都收起_不是释放失败() async throws {
-        let stage = Stage(), notices = SystemNotices(presenter: stage), files = SystemFiles(desk: stage)
+        let stage = Stage(), notices = SystemNotices(presenter: stage, focus: desk.focus), files = SystemFiles(desk: stage)
         let app = try launch(folder, desk, [Registration(plugin: "test", components: [Careless.self], services: { app in
             app.capabilities.register(.prompts) { SystemPrompts(owner: $0, show: stage.ask) }
             app.capabilities.register(.notices) { notices.service(for: $0) }
@@ -697,7 +697,7 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
     }
 
     @Test func 提示不抢前台不收键盘_停用即收起() async throws {
-        let center = SystemNotices(), lease = ledger.hostLease(), notices = center.service(for: lease.owner)
+        let center = SystemNotices(focus: desk.focus), lease = ledger.hostLease(), notices = center.service(for: lease.owner)
         notices.show(Notice(title: "自动测试：常驻", detail: "会立即消失", tone: .warning, button: "还原", stays: true, key: "k"), onButton: nil)
         let shown = try #require(panel("自动测试：常驻"))
         #expect(!shown.isKeyWindow && !shown.canBecomeKey && !isInFront && NSScreen.screens.contains { $0.frame.contains(shown.frame) })

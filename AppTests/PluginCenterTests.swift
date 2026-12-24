@@ -260,7 +260,7 @@ import Testing
         let item = UnsavedItem(id: version, title: "稿") {}
         let catalog = launch().center.catalog
         func ask() -> Task<[ContentVersion: UnsavedDecision]?, Never> {
-            Task { await PluginCenterDialogs.askUnsaved([("demo.board", item)], in: catalog, ask: { await Prompt.show($0) }) { _, _ in Issue.record("只有一项，不该逐项处理"); return nil } }
+            Task { await PluginCenterDialogs.askUnsaved([("demo.board", item)], in: catalog, ask: { await Prompt.show($0, focus: FocusKeeper()) }) { _, _ in Issue.record("只有一项，不该逐项处理"); return nil } }
         }
         for (code, characters, modifiers, expected) in [(36, "\r", [], [version: .save]), (53, "\u{1B}", [], nil),
                                                         (51, "\u{8}", .command, [version: .discard])] as [(UInt16, String, NSEvent.ModifierFlags, [ContentVersion: UnsavedDecision]?)] {
@@ -286,7 +286,7 @@ import Testing
             (PluginCenterDialogs.reset("取图"), "设置回到默认，它的窗口会关闭。快捷键不变。", .alertSecondButtonReturn),
             (PluginCenterDialogs.failure("没有退出", "自动测试原因"), "自动测试原因。", .alertFirstButtonReturn),
         ] {
-            let reply = Task { await Prompt.show(alert) }
+            let reply = Task { await Prompt.show(alert, focus: FocusKeeper()) }
             try await answer(text, 53, "\u{1B}")
             #expect(await reply.value == expected, "\(text)")
         }

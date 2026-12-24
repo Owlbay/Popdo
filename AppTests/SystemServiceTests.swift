@@ -165,7 +165,7 @@ private final class RefusingPasteboard: NSPasteboard {
     /// 真实的系统面板。
     @Test func 面板开着时取消任务_面板收起并按取消结束() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let image = try sampleImage(ledger.host), real = SystemImageFiles(owner: ledger.host)
+        let image = try sampleImage(ledger.host), real = SystemImageFiles(owner: ledger.host, focus: FocusKeeper())
         for isSaving in [true, false] {
             let task = Task { () -> ActionError? in
                 do throws(ActionError) {
@@ -182,7 +182,7 @@ private final class RefusingPasteboard: NSPasteboard {
 
     @Test func 提示窗随取消收起() async {
         let alert = NSAlert(); alert.messageText = "自动测试，会立即消失"
-        let task = Task { await Prompt.show(alert) }
+        let task = Task { await Prompt.show(alert, focus: FocusKeeper()) }
         #expect(await eventually { alert.window.isVisible })
         task.cancel()
         #expect(await task.value == .cancel && !alert.window.isVisible)

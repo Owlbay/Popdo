@@ -12,7 +12,6 @@ struct InstanceLock: ~Copyable {
     }
     deinit { if descriptor >= 0 { close(descriptor) } }
 
-    static var defaultURL: URL { .applicationSupportDirectory.appending(path: "local.mactoolkit.app/instance.lock") }
     /// 把已在运行的那一份带到前面。
     @MainActor static func activateOther() {
         let mine = ProcessInfo.processInfo.processIdentifier

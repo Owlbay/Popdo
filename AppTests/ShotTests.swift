@@ -47,6 +47,8 @@ private struct TwoTone: StillCapture {
     /// 位置选定之后、保存完成之前要等的事。
     private var writing: () async -> Void = {}
     private var app: Composition!
+    /// 真的焦点账：用例要看前台有没有被抢走。保存面板与动作记在同一份上。
+    private let focus = FocusKeeper()
 
     init() {
         permissions.granted = [.screenCapture]
@@ -58,11 +60,11 @@ private struct TwoTone: StillCapture {
                 pointer: { .zero }, isCurrent: { _ in true }, sleep: { _ in }, windowCheck: .seconds(1)))
             app.capabilities.register(.selection) { center.service(for: $0) }
             app.capabilities.register(.clipboard) { [pasteboard] in SystemClipboard(owner: $0, pasteboard: pasteboard) }
-            app.capabilities.register(.imageFiles) { [weak self] in
-                SlowFiles(SystemImageFiles(owner: $0) { [weak self] in if let choose = self?.choose { await choose($0) } else { await Prompt.show($0) } }) { [weak self] in await self?.writing() }
+            app.capabilities.register(.imageFiles) { [weak self, focus] in
+                SlowFiles(SystemImageFiles(owner: $0) { [weak self] in if let choose = self?.choose { await choose($0) } else { await Prompt.show($0, focus: focus) } }) { [weak self] in await self?.writing() }
             }
         })
-        app = Composition(shell: shell, defaults: .fresh, dataFolder: folder, permissions: permissions, registrations: [fakes, .shot],
+        app = Composition(shell: shell, defaults: .fresh, dataFolder: folder, permissions: permissions, focus: focus, registrations: [fakes, .shot],
                           plugins: Composition.plugins(from: Composition.pluginHeaders, [.shot]))
     }
     deinit {

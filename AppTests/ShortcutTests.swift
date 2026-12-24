@@ -302,7 +302,7 @@ import Testing
         let combo = try #require([105, 80, 90, 107, 113].map { KeyCombo($0, hyper) }.first { (try? other.register($0) { _ in }) != nil })
         other.unregister(combo)
         try save(["host.search": HotkeyBinding(combo)])
-        let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus)
+        let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: CarbonHotkeys())
         #expect(app.hotkeys.state(of: "host.search") == .active)
         #expect(throws: HotkeyRejection.occupied) { try other.register(combo) { _ in } }
         for kind in [kEventHotKeyPressed, kEventHotKeyReleased] {

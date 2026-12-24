@@ -7,7 +7,7 @@ final class SystemPasteboardFeed: PasteboardFeed, @unchecked Sendable {
     private let queue = DispatchQueue(label: "local.mactoolkit.clipboard-history", qos: .utility)
 
     /// - Parameter pasteboard: 测试给自己命名的私有剪贴板。
-    init(_ pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
+    init(_ pasteboard: NSPasteboard) { self.pasteboard = pasteboard }
 
     var changeCount: Int { pasteboard.changeCount }
     var access: PasteboardAccess {

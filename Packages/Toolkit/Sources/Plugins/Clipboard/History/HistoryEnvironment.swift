@@ -15,15 +15,16 @@ public struct HistoryEnvironment: Sendable {
                 every: @escaping @MainActor @Sendable (TimeInterval, TimeInterval, @escaping @MainActor () -> Void) -> Subscription) {
         self.feed = feed; self.frontApps = frontApps; self.fileExists = fileExists; self.now = now; self.every = every
     }
-    @MainActor public static let system = Self(
-        feed: SystemPasteboardFeed(), frontApps: SystemFrontApps(),
+    /// - Parameter pasteboard: 正式的是通用剪贴板，由应用传入。
+    @MainActor public static func system(_ pasteboard: NSPasteboard) -> Self { Self(
+        feed: SystemPasteboardFeed(pasteboard), frontApps: SystemFrontApps(),
         fileExists: { FileManager.default.fileExists(atPath: $0.path) }, now: { Date() },
         every: { seconds, tolerance, body in
             let timer = Timer(timeInterval: seconds, repeats: true) { _ in MainActor.assumeIsolated(body) }
             timer.tolerance = tolerance
             RunLoop.main.add(timer, forMode: .common)
             return Subscription { timer.invalidate() }
-        })
+        }) }
 }
 extension Capability where Service == HistoryEnvironment { public static var historyEnvironment: Self { Self("clipboard.history.environment") } }
 

@@ -31,7 +31,7 @@ private final class NoticeWork: Sendable {
     private let presenter: any NoticePresenting, focus: FocusKeeper, wait: @MainActor (Duration) async throws -> Void
     var isIdle: Bool { items.isEmpty }
     /// - Parameter wait: 只为测试替换真实的计时。
-    init(presenter: any NoticePresenting = NoticePanels(), focus: FocusKeeper = .shared, wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    init(presenter: any NoticePresenting = NoticePanels(), focus: FocusKeeper, wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.presenter = presenter; self.focus = focus; self.wait = wait
     }
 

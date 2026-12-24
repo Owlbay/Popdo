@@ -184,8 +184,8 @@ private final class Feed: PasteboardFeed {
     private let history: ComponentID = "clipboard.history", layout: ComponentID = "windows.layout"
     private func consenting() -> (Composition, FirstRunModel) {
         let app = launch()
-        var environment = LayoutEnvironment.system; environment.apps = apps
-        var clipboard = HistoryEnvironment.system; clipboard.feed = feed
+        var environment = LayoutEnvironment.none; environment.apps = apps
+        var clipboard = HistoryEnvironment.system(Composition.deskBoard); clipboard.feed = feed
         app.capabilities.register(.prompts) { [dialogs] _ in dialogs }
         app.capabilities.register(.layoutEnvironment) { [environment] _ in environment }
         app.capabilities.register(.historyEnvironment) { [clipboard] _ in clipboard }

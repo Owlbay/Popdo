@@ -184,7 +184,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         let defaults = UserDefaults.fresh
         var answered = false
         let permissions = SystemPermissions(system: .init(isGranted: { _ in false }, request: { _ in false },
-                                                          wasAsked: { $0 == .microphone ? answered : nil }), defaults: defaults, open: { _ in })
+                                                          wasAsked: { $0 == .microphone ? answered : nil }), defaults: defaults, focus: FakeDesk().focus, open: { _ in })
         for permission in [Permission.microphone, .screenCapture] { defaults.set(true, forKey: "host.askedPermission.\(permission)") }
         #expect(!permissions.wasAsked(.microphone) && permissions.wasAsked(.screenCapture) && !permissions.wasAsked(.accessibility))
         for permission in [Permission.microphone, .screenCapture] { defaults.removeObject(forKey: "host.askedPermission.\(permission)") }
@@ -193,7 +193,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     }
 
     @Test func 真实查询里麦克风与语音识别由系统说() {
-        let system = SystemPermissions.System(), speech = SFSpeechRecognizer.authorizationStatus()
+        let system = SystemPermissions.System.real, speech = SFSpeechRecognizer.authorizationStatus()
         #expect(Permission.allCases.filter { system.wasAsked($0) != nil } == [.microphone, .speechRecognition])
         #expect(system.wasAsked(.microphone) == (AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined))
         #expect(system.wasAsked(.speechRecognition) == (speech != .notDetermined) && system.isGranted(.speechRecognition) == (speech == .authorized))

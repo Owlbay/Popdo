@@ -7,9 +7,11 @@ import UniformTypeIdentifiers
     private let owner: Owner
     private let choose: (NSSavePanel) async -> URL?
     /// - Parameter choose: 弹出面板并等待结果，nil 即取消。测试据此直接给出位置。
-    init(owner: Owner, choose: @escaping (NSSavePanel) async -> URL? = { await Prompt.show($0) }) {
+    init(owner: Owner, choose: @escaping (NSSavePanel) async -> URL?) {
         self.owner = owner; self.choose = choose
     }
+    /// 弹真的面板。
+    convenience init(owner: Owner, focus: FocusKeeper) { self.init(owner: owner) { await Prompt.show($0, focus: focus) } }
 
     func pick() async throws(ActionError) -> ImageRef { try await pickNamed().image }
     func pickNamed() async throws(ActionError) -> PickedImage {

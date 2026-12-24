@@ -9,13 +9,15 @@ import SwiftUI
     let autosaveName: String
     private let focus: FocusKeeper, shortcuts: ShortcutModel?, onPresented: (Bool) -> Void
     private var hold: FocusKeeper.Hold?
+    /// 正式的那扇用的名字。不能用旧窗口的 `settings`，否则老用户会沿用它的 780 × 580。
+    static let savedName = "tapSettings"
 
     /// - Parameters:
-    ///   - autosaveName: 不能用旧窗口的 `settings`，否则老用户会沿用它的 780 × 580。
+    ///   - autosaveName: 窗口位置存在这个名字下；测试给空的。
     ///   - shortcuts: 给各页里 `ShortcutCap`、`TriggerPicker` 用的模型。
     ///   - onPresented: 打开时 true，关掉时 false。各页共用的模型由它启停。
     ///   - entries: 全部页面，按显示次序。会反复调用，只读状态，不做别的。
-    init(focus: FocusKeeper = .shared, autosaveName: String = "tapSettings", shortcuts: ShortcutModel? = nil, onPresented: @escaping (Bool) -> Void = { _ in },
+    init(focus: FocusKeeper, autosaveName: String, shortcuts: ShortcutModel? = nil, onPresented: @escaping (Bool) -> Void = { _ in },
          entries: @escaping () -> [SidebarEntry]) {
         model = SidebarModel(entries: entries); self.focus = focus; self.autosaveName = autosaveName; self.shortcuts = shortcuts; self.onPresented = onPresented
     }

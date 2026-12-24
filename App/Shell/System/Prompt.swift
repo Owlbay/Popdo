@@ -6,7 +6,7 @@ import Contracts
 /// 收起后焦点交还原应用。接着还要开自己的窗口或去别的应用时，调用方先自己 `FocusKeeper.hold()`，做完再结束。
 @MainActor enum Prompt {
     /// - Parameter window: 有所属窗口就贴在上面；没有（菜单栏应用常见）就借一个看不见的窗口居中显示。
-    static func show(_ alert: NSAlert, on window: NSWindow? = nil, focus: FocusKeeper = .shared) async -> NSApplication.ModalResponse {
+    static func show(_ alert: NSAlert, on window: NSWindow? = nil, focus: FocusKeeper) async -> NSApplication.ModalResponse {
         let hold = focus.hold()
         defer { hold.end() }   // 先登记的后执行，此时借用的窗口已关掉
         let parent = window ?? makeAnchor()
@@ -20,7 +20,7 @@ import Contracts
         }
     }
     /// 保存面板，或它的子类打开面板。返回 nil 即取消。
-    static func show(_ panel: NSSavePanel, focus: FocusKeeper = .shared) async -> URL? {
+    static func show(_ panel: NSSavePanel, focus: FocusKeeper) async -> URL? {
         let hold = focus.hold()
         defer { hold.end() }
         let response = await withTaskCancellationHandler {

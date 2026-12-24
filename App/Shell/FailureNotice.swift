@@ -91,7 +91,7 @@ import Contracts
     ///   - ask: 弹提示窗的办法；不给就居中弹出。
     static func show(_ action: ActionID, _ error: ActionError, catalog: Catalog, permissions: any PermissionAccess,
                      openPlugins: @escaping @MainActor () -> Void, openComponent: (@MainActor (ComponentID) -> Void)? = nil, center: (any CommandCenter)? = nil,
-                     ask: (@MainActor (NSAlert) async -> NSApplication.ModalResponse)? = nil, focus: FocusKeeper = .shared) {
+                     ask: (@MainActor (NSAlert) async -> NSApplication.ModalResponse)? = nil, focus: FocusKeeper) {
         guard error != .cancelled else { return }
         if case .failed(.told, _) = error { return }   // 组件或授权说明窗里已经说过了；功能页由 `onFailure` 另记
         let (alert, goEnable) = make(action, error, catalog: catalog, openPlugins: openPlugins, openComponent: openComponent, center: center)

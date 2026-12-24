@@ -66,7 +66,7 @@
 | 改 | 不改 |
 |---|---|
 | `Config/App.xcconfig:4` 的 `INFOPLIST_KEY_CFBundleDisplayName` 改为「一下」 | `PRODUCT_NAME = MacToolkit`、`PRODUCT_BUNDLE_IDENTIFIER = local.mactoolkit.app` |
-| App 源码里用户可见的「MacToolkit」字样（清单见下） | `@testable import MacToolkit`、`TEST_HOST`、scheme、`Composition.dataFolder`、`InstanceLock` 的路径 |
+| App 源码里用户可见的「MacToolkit」字样（清单见下） | `@testable import MacToolkit`、`TEST_HOST`、scheme、`AppDelegate.dataFolder`、`InstanceLock` 的路径 |
 | 安装时的包名：`/Applications/一下.app` | 临时文件名 `.MacToolkit-<UUID>.partial`、环境变量 `MACTOOLKIT_REAL_CAPTURE`、热键内部标记 `MTKT` |
 
 用户可见旧名所在（已核对）：`App/Shell/StatusMenu.swift:18-20`、`MainMenu.swift:14`、`AppDelegate.swift:52、72`、`HostComponent.swift:16、24`、`System/SystemPermissions.swift:80`、`Settings/WelcomePage.swift:16、19`、`App/PluginCenter/PluginCenterModel.swift:361`、`PluginCenterPage.swift:241-242`、`App/ShortcutSettings/ShortcutModel.swift:339`、测试替身 `Packages/Toolkit/Sources/TestSupport/FakeHostComponent.swift:5`（归 U02）。同一批要换的旧词还有 `PluginCenterModel.swift:37、279、283、358、360` 的「停用」「重新释放」（归 U12）。各处由拥有该文件的卡改，U18 加扫描测试兜底。

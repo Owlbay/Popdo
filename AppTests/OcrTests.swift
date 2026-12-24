@@ -38,7 +38,7 @@ private struct NoSecrets: SecretStore {
 @MainActor @Suite(.serialized, .ownsScreen) struct 识字接入 {
     let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
     init() {
-        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: temporaryFolder(), permissions: NoPermissions(),
+        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: temporaryFolder(), permissions: NoPermissions(), focus: FocusKeeper(),
                           registrations: [.ocrVision], plugins: Composition.plugins(from: Composition.pluginHeaders, [.ocrVision]))
         app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
     }

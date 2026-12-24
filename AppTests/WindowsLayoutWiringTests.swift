@@ -170,7 +170,7 @@ private struct NoSecrets: SecretStore {
             let plate = Plate($0); self.plate = plate; return plate
         }, ownProcess: 0)
         app.capabilities.register(.layoutEnvironment) { _ in environment }
-        let notices = SystemNotices(presenter: board) { _ in try await Task.sleep(for: .seconds(3600)) }
+        let notices = SystemNotices(presenter: board, focus: desk.focus) { _ in try await Task.sleep(for: .seconds(3600)) }
         app.capabilities.register(.notices) { notices.service(for: $0) }
         app.dialogs.present = { [unowned self] alert, _ in
             asked.append(alert)

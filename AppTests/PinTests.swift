@@ -24,11 +24,11 @@ import Testing
 /// 装配后的真实应用里走一遍：真的屏幕、按键分发、提示窗与图片编码。剪贴板是自己命名的，不碰用户的。
 @MainActor @Suite(.serialized, .ownsScreen) struct 贴图接入 {
     let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), folder = temporaryFolder()
-    let front = NSWorkspace.shared.frontmostApplication
+    let front = NSWorkspace.shared.frontmostApplication, focus = FocusKeeper()   // 真的焦点账：要看前台有没有被抢走
 
     init() {
         NSApp.windows.filter { $0 is PinPanel || $0 is PinSidePanel }.forEach { $0.close() }
-        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(),
+        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: focus,
                           registrations: [.pin], plugins: Composition.plugins(from: Composition.pluginHeaders, [.pin]))
         app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
         app.capabilities.register(.imageFiles) { [folder] in SystemImageFiles(owner: $0) { folder.appending(path: $0.nameFieldStringValue + ".png") } }
@@ -194,7 +194,7 @@ import Testing
         defer { close() }
         let alert = NSAlert()
         alert.messageText = "别处的询问"; alert.addButton(withTitle: "好")
-        let asking = Task { await Prompt.show(alert) }
+        let asking = Task { await Prompt.show(alert, focus: focus) }
         #expect(await eventually { !sheets("别处的询问").isEmpty })
         copy(Self.sample(1600, 1000), dpi: 144)
         try await run("capture.pin.fromClipboard")
@@ -206,7 +206,7 @@ import Testing
     /// 真实的保存面板只开一瞬间，随后随贴图关闭而收起。
     @Test func 保存面板开着时恢复贴图_不盖住面板() async throws {
         defer { close() }
-        app.capabilities.register(.imageFiles) { SystemImageFiles(owner: $0) }
+        app.capabilities.register(.imageFiles) { SystemImageFiles(owner: $0, focus: focus) }
         func panel() -> NSWindow? { NSApp.windows.first { $0 is NSSavePanel && $0.isVisible } }
         copy(Self.sample(1600, 1000), dpi: 144)
         try await run("capture.pin.fromClipboard")
