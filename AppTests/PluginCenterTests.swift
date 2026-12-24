@@ -669,9 +669,11 @@ import Testing
     }
 
     @Test func 开关_图标按钮与提示都有中文名称() async throws {
-        let app = launch(), window = try present(app); defer { close(window) }
+        let app = launch()
+        for id in ["demo.shoot", "demo.board"] as [ComponentID] { try Data(count: 10).write(to: app.data.directory(for: id).appending(path: "x")) }   // 没有数据就没有占用空间这一组
+        let window = try present(app); defer { close(window) }
         for (page, expected) in [("demo", ["开启图像", "开启取图", "开启图板", "更多", "「拍一张」的快捷键", "查找", "筛选", "设置分类"]),
-                                 ("features", ["开启图像", "开启录制"]), ("hotkeys", ["动作或按键", "快捷键", "更多"]), ("permissions", ["清除「取图」的数据…", "清除「图板」的数据…"])] {
+                                 ("features", ["开启图像", "开启录制"]), ("hotkeys", ["动作或按键", "快捷键", "更多"]), ("permissions", ["清除「取图」…", "清除「图板」…"])] {
             settings?.present(page)
             var found: Set<String> = []
             #expect(await eventually { found = Set(self.nodes(in: window).flatMap(self.names)); return found.isSuperset(of: expected) }, "\(page)：\(found.sorted())")

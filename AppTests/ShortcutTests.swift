@@ -695,7 +695,10 @@ import Testing
         let search = try #require(field(in: window.contentView!))
         model.begin("demo.read"); press(13, "w", .command, in: window)
         #expect(model.recorder.failure != nil && keys.combos.isEmpty)
-        try await post(clickAt: search.convert(CGPoint(x: search.bounds.midX, y: search.bounds.midY), to: nil), in: window)
+        var center: CGPoint { search.convert(CGPoint(x: search.bounds.midX, y: search.bounds.midY), to: nil) }
+        // 刚拿到键盘时页面可能还没排好，那时算出的点在窗口外面。等点得中它了再点。
+        try #require(await eventually { search.superview.map { window.contentView!.hitTest(center)?.isDescendant(of: $0) == true } == true })
+        try await post(clickAt: center, in: window)
         #expect(await eventually { model.recording == nil && (window.firstResponder as? NSTextView)?.delegate is NSSearchField } && keys.combos == [r])
         press(38, "j", in: window); press(40, "k", in: window); #expect(await eventually { model.query == "jk" })
         press(51, "\u{7F}", in: window); #expect(await eventually { model.query == "j" })
@@ -729,22 +732,6 @@ import Testing
         let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys)
         app.shortcuts.start()
         return app
-    }
-
-    @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() throws {
-        let app = try real(), model = app.shortcuts, bindable = app.center.catalog.actions.filter(app.hotkeys.isBindable).map(\.id)
-        #expect(model.categories.map(\.title) == ["查找", "图片", "其他"] && model.groups.map(\.title) == ["一下", "截图", "剪贴板"])
-        #expect(bindable.count == 18)
-        for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable.sorted()) }
-        #expect(model.categories.map { $0.rows.map(\.title) } == [
-            ["搜索", "剪贴板历史", "暂停或继续记录"],
-            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
-            ["设置…", "管理功能…"],
-        ])
-        model.query = "截图"                                                                             // 输入功能名列出它的全部动作
-        #expect(Set(model.visibleGroups.flatMap(\.rows).map(\.id)) == Set(model.groups[1].rows.map(\.id)))
-        // 没有映射的功能用功能名作组名，排在「其他」之前。
-        #expect(try launch().shortcuts.categories.map(\.title) == ["查找", "文字", "其他"])
     }
 
     @Test func 键帽菜单随状态增减() async throws {
@@ -807,12 +794,59 @@ import Testing
     }
 }
 
-@MainActor @Suite(.serialized, .ownsScreen) final class 固定按键 {
+/// 只读模型，不显示窗口。
+@MainActor @Suite final class 快捷键分组 {
+    private let folder = temporaryFolder()
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    private func launch(_ registrations: [Registration], _ headers: [PluginManifest] = Composition.pluginHeaders) -> Composition {
+        let app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)!, dataFolder: folder, permissions: NoPermissions(),
+                              focus: FakeDesk().focus, registrar: FakeKeys(), registrations: registrations, plugins: Composition.plugins(from: headers, registrations))
+        app.shortcuts.start()
+        return app
+    }
+    private func bindable(_ app: Composition) -> [ActionID] { app.center.catalog.actions.filter(app.hotkeys.isBindable).map(\.id).sorted() }
+
+    @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() {
+        let app = launch(Composition.registrations(only: "capture", "clipboard")), model = app.shortcuts
+        #expect(model.groups.map(\.title) == ["一下", "截图", "剪贴板"] && bindable(app).count == 18)
+        for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
+        #expect(model.categories.map(\.title) == ["查找", "图片", "其他"])
+        #expect(model.categories.map { $0.rows.map(\.title) } == [
+            ["搜索", "剪贴板历史", "暂停或继续记录"],
+            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
+            ["设置…", "管理功能…"],
+        ])
+        model.query = "截图"
+        #expect(Set(model.visibleGroups.flatMap(\.rows).map(\.id)) == Set(model.groups[1].rows.map(\.id)))
+    }
+
+    /// 装进来的全部功能。以后加功能不用改这里。
+    @Test func 正式的登记里动作一个不少_都归进规格的类别_输入功能名列得全() {
+        let app = launch(Composition.registrations), model = app.shortcuts, titles = model.categories.map(\.title)
+        #expect(titles == ["查找", "图片", "语言", "录制", "窗口", "其他"].filter(titles.contains))
+        for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
+        for group in model.groups where group.id != "host" {
+            model.query = group.title                                                                    // 名称里恰好有这个词的别家动作也会在，如「截图识字」
+            #expect(Set(model.visibleGroups.flatMap(\.rows).map(\.id)).isSuperset(of: group.rows.map(\.id)), "\(group.title)")
+        }
+    }
+
+    @Test func 没有映射的功能用功能名作组名_排在其他之前() {
+        let app = launch([Registration(plugin: "demo", components: [Reader.self, Translator.self])], [PluginManifest(id: "demo", title: "文字", symbol: "text.viewfinder", components: [])])
+        #expect(app.shortcuts.categories.map(\.title) == ["查找", "文字", "其他"])
+    }
+}
+
+/// 只读模型，不显示窗口。
+@MainActor @Suite final class 固定按键 {
     private let app: Composition, folder = temporaryFolder()
     private var model: ShortcutModel { app.shortcuts }
-    init() {
-        app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, registrar: FakeKeys())
+    init() { app = Self.launch(folder, Composition.registrations) }
+    private static func launch(_ folder: URL, _ registrations: [Registration]) -> Composition {
+        let app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)!, dataFolder: folder, permissions: NoPermissions(),
+                              focus: FakeDesk().focus, registrar: FakeKeys(), registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
         app.shortcuts.start()
+        return app
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
     private func rows(_ scope: ScopeID) -> [String] { model.fixed.first { $0.id == scope }?.rows.map { "\($0.title) \($0.combos.map(\.displayText).joined())" } ?? [] }
@@ -825,8 +859,24 @@ import Testing
         #expect(Set(model.fixed.flatMap(\.rows).flatMap(\.combos)) == listed && !listed.contains(KeyCombo(24, .command)))
     }
     @Test func 两列与画板一致() {
-        #expect(FixedKeysPage.columns(model.fixed).map { $0.map(\.title) } == [["搜索", "贴图", "截图选区"], ["编辑", "剪贴板历史"]])
+        // 画板上只有搜索与截图的键。
+        let app = Self.launch(folder, Composition.registrations(only: "capture"))
+        #expect(FixedKeysPage.columns(app.shortcuts.fixed).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
         #expect(FixedKeysPage.columns([]) == [[], []])
+    }
+    @Test func 界面再多也依次排进两列_一个不少() {
+        let columns = FixedKeysPage.columns(model.fixed)
+        #expect(columns.count == 2 && !columns.contains([]) && columns.flatMap { $0 } == model.fixed)
+        #expect(Array(model.fixed.map(\.title).prefix(4)) == ["搜索", "贴图", "截图选区", "编辑"])            // 后来的功能接在后面
+    }
+    @Test func 两列按高度平衡_不按个数对半() {
+        func cut(_ counts: Int...) -> [[Int]] {
+            let groups = counts.enumerated().map { index, count in
+                FixedKeyGroup(id: ScopeID("demo.\(index)"), title: "", rows: (0..<count).map { .init(id: ActionID("demo.\(index).\($0)"), title: "", combos: []) })
+            }
+            return FixedKeysPage.columns(groups).map { $0.map(\.rows.count) }
+        }
+        #expect(cut(1, 1, 1, 6) == [[1, 1, 1], [6]] && cut(6, 1, 1, 1) == [[6], [1, 1, 1]])
     }
     @Test func 没列出的仍拦住全局键_提示点名界面() {
         model.begin("capture.shot.window"); model.recorder.press(KeyCombo(24, .command)); model.recorder.release()   // ⌘+

@@ -114,6 +114,10 @@ extension SearchResult.Action {
                                          charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)!)
     }
 }
+extension Composition {
+    /// 正式的登记表，插件只留这几个；服务与宿主自己的页面都在。要核对清单的用例用它，以后登记别的插件不必跟着改。
+    static func registrations(only plugins: PluginID...) -> [Registration] { registrations.filter { $0.plugin.map(plugins.contains) ?? true } }
+}
 extension UserDefaults {
     fileprivate static let testFolder = temporaryFolder()
     /// 每次都是一份全新的偏好，绝不碰用户自己的。存成临时目录里独有的文件：固定的域名会被同时跑测试的另一个工作区清空；

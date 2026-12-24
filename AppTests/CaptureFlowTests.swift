@@ -33,7 +33,7 @@ private struct Secret: StillCapture {
 }
 private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], black: [UInt8] = [0, 0, 0, 255]
 
-/// 截图、编辑、图钉一起走完整条流程。正式的登记表、真实的屏幕与选区层、画布、贴图、按键分发与编码；
+/// 截图、编辑、图钉一起走完整条流程。正式登记表里的截图功能（别的功能不装，菜单与账上就只有它的）、真实的屏幕与选区层、画布、贴图、按键分发与编码；
 /// 只有画面、授权与剪贴板的名字是假的，偏好与数据目录是全新的。各组件自己的细节在各自的套件里，这里不重复。
 @MainActor @Suite(.serialized, .ownsScreen) final class 截图标注版整条流程 {
     private let folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), permissions = NoPermissions(), desk = FakeDesk()
@@ -42,12 +42,13 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
 
     init() {
         permissions.granted = [.screenCapture]
+        let registrations = Composition.registrations(only: "capture")
         app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: permissions, focus: desk.focus,
-                          registrations: Composition.registrations + [Registration(services: { [board] app in
+                          registrations: registrations + [Registration(services: { [board] app in
             let center = SelectionCenter(capture: Secret(), curtain: app.curtain, events: app.systemEvents)
             app.capabilities.register(.selection) { center.service(for: $0) }
             app.capabilities.register(.clipboard) { SystemClipboard(owner: $0, pasteboard: board) }
-        })])
+        })], plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
         NSApp.mainMenu = MainMenu.make()
         board.clearContents(); board.setString("旧内容", forType: .string)
     }
