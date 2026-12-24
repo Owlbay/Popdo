@@ -1,6 +1,7 @@
 import ColorSync
 import Contracts
 import CoreGraphics
+import Foundation
 
 /// 屏幕与窗口身份的查询和复核。不截图、不需要权限。
 public enum ScreenTargets {
@@ -14,6 +15,19 @@ public enum ScreenTargets {
             return list.contains { $0[kCGWindowNumber] as? CGWindowID == window.number
                 && $0[kCGWindowOwnerPID] as? Int32 == window.processID && $0[kCGWindowIsOnscreen] as? Bool == true }
         }
+    }
+    /// 能录的窗口，由前到后，与选区列出的是同一批：含置顶的浮动窗口，不含本应用、桌面层与更高的系统层。
+    /// 只读位置与所属应用，不读标题，所以不需要权限。`frame` 是该屏像素坐标，左上原点，伸出屏幕的部分也算。
+    public static func windows(on display: ScreenTarget.Display) -> [WindowCandidate] {
+        let bounds = CGDisplayBounds(display.id), own = ProcessInfo.processInfo.processIdentifier
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let found = Dictionary(list.compactMap { info -> (CGWindowID, WindowCandidate)? in
+            guard let number = info[kCGWindowNumber] as? CGWindowID, let process = info[kCGWindowOwnerPID] as? Int32,
+                  let frame = (info[kCGWindowBounds] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }), frame.intersects(bounds) else { return nil }
+            let local = frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY).applying(CGAffineTransform(scaleX: display.scale, y: display.scale))
+            return (number, WindowCandidate(window: .init(number: number, processID: process), frame: local))
+        }) { first, _ in first }
+        return SystemStillCapture.selectable(excluding: own).compactMap { found[$0] }
     }
     /// 当前全部显示器。
     public static func displays() -> [ScreenTarget.Display] {
