@@ -29,6 +29,7 @@ import SwiftUI
         if hold == nil { hold = focus.hold(window) }
         NSApp.comeForward()
         window.makeKeyAndOrderFront(nil)
+        window.recalculateKeyViewLoop()   // 窗口刚出来时系统有时还没算 Tab 的次序，紧接着按的第一下会没有反应（实测 6 次丢 3 次），所以先算一次
         // 打开就能用方向键换页。要等窗口显示之后，早了不起作用；已经开着、又没要换页时，不打断页里正在做的事。
         if !wasPresented || page != nil { model.focusList() }
     }
