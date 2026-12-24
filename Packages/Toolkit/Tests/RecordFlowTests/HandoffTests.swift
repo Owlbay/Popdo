@@ -1,5 +1,7 @@
+import AppKit
 import Contracts
 import Foundation
+import ImageIO
 import LiveCapture
 @testable import RecordCommon
 @testable import RecordGIF
@@ -12,7 +14,7 @@ import ToolkitTestSupport
     let bench = Bench([PluginManifest(id: "record", title: "录制", components: [RecordVideo.manifest, RecordControls.manifest, RecordGIF.manifest])], types: [RecordVideo.self, RecordControls.self, RecordGIF.self], grace: .seconds(3))
     let live: FakeLiveCapture, fakes: HostFakes, work: any Workload
     init() throws {
-        VideoResult.makeWindow = { view, _ in Headless(view) }; GIFResult.makeWindow = { view, _ in Headless(view) }
+        VideoResult.makeWindow = { _, _ in Headless() }; GIFResult.makeWindow = { _, _ in Headless() }
         live = bench.addLiveCapture(); fakes = bench.addHostServices(); _ = bench.addWorkload()
         work = try #require(bench.capabilities.service(.workload, for: bench.ledger.host))
         try bench.runtime.enable(["record.video", "record.gif"])
@@ -56,7 +58,7 @@ import ToolkitTestSupport
         try await bench.runtime.disable(["record.video"])
         let gif = bench.instance(RecordGIF.self)!.results[0]
         try await gif.saveNow()
-        #expect(try Decoded(Data(contentsOf: gif.savedURL!))?.count == 20)
+        #expect(CGImageSourceCreateWithURL(gif.savedURL! as CFURL, nil).map(CGImageSourceGetCount) == 20)
         try await bench.runtime.disable(["record.gif"])
         #expect(bench.ledger.entries().isEmpty)
     }
@@ -149,4 +151,20 @@ import ToolkitTestSupport
         await live.session!.stop()
         #expect(await task.value.isSuccess && !bench.router.canReveal(call.id))
     }
+}
+/// 两种结果窗的替身：不显示。
+private final class Headless: ResultPresenting {
+    func show() {}
+    func close() {}
+}
+private extension Result { var isSuccess: Bool { if case .success = self { true } else { false } } }
+private extension NSView {
+    var buttons: [NSButton] { ((self as? NSButton).map { [$0] } ?? []) + (isHidden ? [] : subviews.flatMap(\.buttons)) }
+    var names: [String] { buttons.filter { !$0.isHidden }.compactMap { $0.accessibilityLabel().flatMap { $0.isEmpty ? nil : $0 } ?? $0.title } }
+    func press(_ name: String) { buttons.first { ($0.accessibilityLabel() ?? "") == name || $0.title == name }!.performClick(nil) }
+}
+/// 等得久一点：真的在编码。
+@MainActor private func soon(_ condition: @MainActor () -> Bool) async -> Bool {
+    for _ in 0..<1000 { if condition() { return true }; try? await Task.sleep(for: .milliseconds(10)) }
+    return condition()
 }

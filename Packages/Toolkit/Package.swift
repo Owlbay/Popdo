@@ -195,7 +195,9 @@ let package = Package(
         tests("SpeechExternalTests", ["SpeechExternal", "SpeechDictation", "SpeechCommon", "MicrophoneAccess", "ExternalRequests", "Providers"]),
         tests("RecordCommonTests", ["RecordCommon", "LiveCapture", "Look"]),
         tests("RecordVideoTests", ["RecordVideo", "RecordCommon", "LiveCapture", "Look"]),
-        tests("RecordGIFTests", ["RecordGIF", "RecordVideo", "RecordCommon", "LiveCapture", "Look"]),
+        tests("RecordGIFTests", ["RecordGIF", "RecordCommon", "LiveCapture", "Look"]),
+        // 同上：录屏与动图拼在一起的只有这一处。
+        tests("RecordFlowTests", ["RecordVideo", "RecordGIF", "RecordCommon", "LiveCapture"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
         tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "Look"]),
     ],
