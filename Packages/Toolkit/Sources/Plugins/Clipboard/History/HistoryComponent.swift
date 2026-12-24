@@ -158,7 +158,10 @@ import Foundation
     }
     /// 库归它管，设置区不要自己去开。开始开库就是真，直到这个实例没了。
     var isReady: Bool { store != nil }
-    private var isOpen: Bool { if case .done = opening { true } else { false } }
+    /// 库真的开好了。正在开、没开成都是假。
+    var isOpen: Bool { if case .done = opening { true } else { false } }
+    /// 假就是正在停止，或没停干净：库还在它手里，却不能再叫它做事。
+    var isActive: Bool { owner.isActive }
 
     /// 开库、清到期、开始监听；已经开始就只重试没开成的库。
     func begin() async throws(ActionError) {
@@ -347,9 +350,9 @@ import Foundation
         let limits = settings.limits, now = environment?.now() ?? Date()
         return try await use("统计历史") { store throws(StoreError) in try await store.summary(limits, now: now) }
     }
-    /// 在现在的设置上改，不收整份：询问开着时用户可能刚按了暂停，那一下不能被盖掉。
-    func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) {
-        let old = settings.limits
+    /// 在现在的设置上改，不收整份：询问开着时用户可能刚按了暂停，那一下不能被盖掉。只改设置，不删东西。
+    func adopt(_ edit: (inout HistorySettings) -> Void) throws(ActionError) {
+        try owner.checkActive()
         var new = settings
         edit(&new)
         new = new.normalized
@@ -357,18 +360,30 @@ import Foundation
         settings = new
         generation.advance()
         told = []
-        if isOpen { try await sweep(trims: new.limits != old) }
         refresh()
         changes.send()
     }
-    func clear(_ scope: ClearScope) async throws(ActionError) {
-        generation.advance()
-        let result = try await run("清除剪贴板历史") { store throws(StoreError) in
-            switch scope {
-            case .unfavorited: try await store.clearUnfavorited()
-            case .everything: try await store.wipe(reopening: true)
-            }
+    /// 连同新上限要删的一起删掉，删不成就退回原来的上限。库要先开好。
+    func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) {
+        let old = settings
+        try adopt(edit)
+        do throws(ActionError) { try await sweep(trims: settings.limits != old.limits) } catch {
+            try? adopt { $0.keepDays = old.keepDays; $0.maxCount = old.maxCount; $0.maxMegabytes = old.maxMegabytes }
+            try ignoreStop(error)
         }
+    }
+    func clear(_ scope: ClearScope) async throws(ActionError) {
+        try owner.checkActive()
+        generation.advance()
+        let result: Result<Void, StoreError>
+        do throws(ActionError) {
+            result = try await run("清除剪贴板历史") { store throws(StoreError) in
+                switch scope {
+                case .unfavorited: try await store.clearUnfavorited()
+                case .everything: try await store.wipe(reopening: true)
+                }
+            }
+        } catch { return try ignoreStop(error) }
         switch (result, scope) {
         case (.success, .everything): opening = .done; nextExpiry = nil
         case (.success, .unfavorited): break
@@ -381,6 +396,8 @@ import Foundation
         refresh()
         changes.send()
     }
+    /// 已经交给存储的删除不会半途停下，停用也要等它做完，只是结果回不来。这不算没做成。开始之前就停用的，先由 `checkActive()` 拦下。
+    private func ignoreStop(_ error: ActionError) throws(ActionError) { if case .disabled = error { return } else { throw error } }
 
     func rows(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool) async throws(ActionError) -> [HistoryRow] {
         let limits = settings.limits, now = now

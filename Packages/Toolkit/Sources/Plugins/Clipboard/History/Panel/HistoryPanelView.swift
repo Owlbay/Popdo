@@ -4,8 +4,8 @@ import Look
 import SwiftUI
 
 /// 面板各部分的尺寸，照画板 ClipHistory。
-enum HistoryLayout {
-    static let width: CGFloat = 720, head: CGFloat = 60, filter: CGFloat = 42, warning: CGFloat = 48, list: CGFloat = 304, failure: CGFloat = 46, footer: CGFloat = 39
+@MainActor enum HistoryLayout {
+    static let width: CGFloat = 720, head: CGFloat = 60, filter: CGFloat = 42, warning: CGFloat = 48, list: CGFloat = 304, failure: CGFloat = 46, footer = PanelFooter.height
     static let row: CGFloat = 40, preview: CGFloat = 264, actions: CGFloat = 240, action: CGFloat = 30, radius: CGFloat = 16
     /// 警告条与失败条都在时。
     static let tallest = head + filter + warning + list + failure + footer
@@ -34,13 +34,7 @@ struct HistoryPanelView: View {
 
     private var head: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 7) {
-                Image(systemName: "clipboard").font(.system(size: 13)).frame(width: 16).accessibilityHidden(true)
-                Text("剪贴板历史").font(.system(size: 13, weight: .medium))
-            }
-            .padding(.leading, 9).padding(.trailing, 11).frame(height: 28)
-            .background(Shade.control, in: .rect(cornerRadius: 7))
-            .accessibilityAddTraits(.isHeader)
+            ConditionTag("剪贴板历史", symbol: "clipboard").accessibilityAddTraits(.isHeader)
             HistoryFieldHost(field: field).frame(height: 26)
             if !model.query.isEmpty {
                 Button { model.type("") } label: { Image(systemName: "xmark").font(.system(size: 12)).frame(width: 30, height: 28).contentShape(Rectangle()) }
@@ -56,13 +50,13 @@ struct HistoryPanelView: View {
                     let isOn = model.filter == filter
                     Button { model.choose(filter) } label: {
                         Text(filter.title).font(.system(size: 12, weight: isOn ? .medium : .regular)).padding(.horizontal, 13).frame(height: 24)
-                            .background { if isOn { RoundedRectangle(cornerRadius: 6).fill(Shade.chosen).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1) } }
+                            .background { if isOn { RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .controlColor)).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1) } }
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
-            .padding(2).background(Shade.control, in: .rect(cornerRadius: 8))
+            .padding(2).background(Color(nsColor: .secondarySystemFill), in: .rect(cornerRadius: 8))
             .accessibilityElement(children: .contain).accessibilityLabel("类型")
             Spacer(minLength: 0)
             Button { model.toggleFavorites() } label: {
@@ -104,7 +98,6 @@ struct HistoryPanelView: View {
         } else {
             HStack(spacing: 0) {
                 list
-                Divider()
                 HistoryPreview(model: model).frame(width: HistoryLayout.preview)
             }
         }
@@ -114,11 +107,7 @@ struct HistoryPanelView: View {
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(model.rows) { row in
-                        HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now)
-                            .contentShape(Rectangle())
-                            .simultaneousGesture(TapGesture(count: 2).onEnded { model.select(row.id); model.runSelected() })
-                            .simultaneousGesture(TapGesture().onEnded { model.select(row.id) })
-                            .accessibilityAction { model.select(row.id); model.runSelected() }
+                        HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.select(row.id); model.runSelected() }
                             .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
                     }
                 }.padding(.horizontal, 8)
@@ -141,33 +130,19 @@ struct HistoryPanelView: View {
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: HistoryLayout.failure).overlay(alignment: .top) { Divider() }
     }
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Spacer(minLength: 0)
-            if model.selected != nil {
-                HStack(spacing: 8) { KeyCap("⏎").foregroundStyle(.primary); Text("复制") }.accessibilityElement(children: .combine)
-                Button { model.toggleActions() } label: {
-                    HStack(spacing: 8) { KeyCap("⌘K").foregroundStyle(.primary); Text("更多动作") }.contentShape(Rectangle())
-                }.buttonStyle(.plain).padding(.leading, 8)
-            }
-        }
-        .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: HistoryLayout.footer).overlay(alignment: .top) { Divider() }
-    }
+    private var footer: some View { PanelFooter(hints: model.selected == nil ? [] : [KeyHint("⏎", "复制"), KeyHint("⌘K", "更多动作") { model.toggleActions() }]) }
     private var actionList: some View {
         let actions = model.actions
         return VStack(spacing: 0) {
             ForEach(Array(actions.enumerated()), id: \.element.id) { offset, action in
                 if offset > 0, action.isApart, !actions[offset - 1].isApart { Divider().padding(.horizontal, 10).padding(.vertical, 5) }
-                HistoryActionRow(action: action, isSelected: offset == model.actionIndex)
-                    .onHover { if $0 { model.point(at: action.id) } }
-                    .onTapGesture { model.run(action) }
-                    .accessibilityAction { model.run(action) }
+                HistoryActionRow(action: action, isSelected: offset == model.actionIndex) { model.run(action) }.onHover { if $0 { model.point(at: action.id) } }
             }
         }
         .padding(6).frame(width: HistoryLayout.actions)
         .background {
             // 底下压着列表里的字，要一层实色。
-            RoundedRectangle(cornerRadius: 12).fill(Shade.menu).shadow(color: .black.opacity(0.28), radius: 20, y: 10)
+            RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.28), radius: 20, y: 10)
             RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
         }
         .accessibilityElement(children: .contain).accessibilityLabel("更多动作")
@@ -176,22 +151,21 @@ struct HistoryPanelView: View {
 
 private struct HistoryRowView: View {
     let row: HistoryRow, isSelected: Bool, isBroken: Bool, thumbnail: CGImage?, words: [String], now: Date
+    let select: () -> Void, run: () -> Void
 
     var body: some View {
-        HStack(spacing: 9) {
+        ResultRow(isSelected: isSelected, height: HistoryLayout.row, leading: 6, spacing: 9, select: select, run: run) {
             lead.frame(width: 44)
             Text(Highlight.apply(words, to: row.title)).font(.system(size: 14)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Group {
                 if isBroken { Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).accessibilityLabel("有文件找不到") }
                 if row.isFavorite { Image(systemName: "star.fill").font(.system(size: 10.5)).accessibilityLabel("收藏") }
                 Text(RowText.time(row.copiedAt, now: now)).font(.system(size: 12)).monospacedDigit().fixedSize()
-            }.foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+            }.rowDetail()
         }
-        .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-        .padding(.leading, 6).padding(.trailing, 12).frame(height: HistoryLayout.row)
-        .background(isSelected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 9))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, run)
     }
     @ViewBuilder private var lead: some View {
         switch row.kind {
@@ -200,7 +174,7 @@ private struct HistoryRowView: View {
         case .files: Image(systemName: row.isGroup ? "doc.on.doc" : "doc").font(.system(size: 14)).accessibilityLabel("文件")
         case .image:
             Group {
-                if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().aspectRatio(contentMode: .fill) } else { Shade.control }
+                if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().aspectRatio(contentMode: .fill) } else { Color(nsColor: .quaternarySystemFill) }
             }
             .frame(width: 44, height: 28).clipShape(.rect(cornerRadius: 4))
             .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.black.opacity(0.16)) }
@@ -210,20 +184,19 @@ private struct HistoryRowView: View {
 }
 
 private struct HistoryActionRow: View {
-    let action: HistoryPanelModel.Action, isSelected: Bool
+    let action: HistoryPanelModel.Action, isSelected: Bool, run: () -> Void
     var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: action.symbol).font(.system(size: 13)).frame(width: 16)
-            Text(action.title).font(.system(size: 13)).lineLimit(1)
+        // 像菜单那样点一下就做，不分单击双击。
+        ResultRow(isSelected: isSelected, height: HistoryLayout.action, leading: 10, trailing: 10, spacing: 9, radius: 6, select: run, run: {}) {
+            HStack(spacing: 9) {
+                Image(systemName: action.symbol).font(.system(size: 13)).frame(width: 16)
+                Text(action.title).font(.system(size: 13)).lineLimit(1)
+            }.foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : action.isDestructive ? AnyShapeStyle(.failure) : AnyShapeStyle(.primary))
             Spacer(minLength: 0)
-            if let key = action.key {
-                Text(key.displayText).font(.system(size: 12)).tracking(1).foregroundStyle(isSelected ? .white : Color.secondary)
-            }
+            if let key = action.key { Text(key.displayText).font(.system(size: 12)).tracking(1).rowDetail() }
         }
-        .foregroundStyle(isSelected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : action.isDestructive ? AnyShapeStyle(.failure) : AnyShapeStyle(.primary))
-        .padding(.horizontal, 10).frame(height: HistoryLayout.action)
-        .background(isSelected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 6)).contentShape(Rectangle())
         .accessibilityElement(children: .combine).accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, run)
     }
 }
 
@@ -231,41 +204,30 @@ private struct HistoryActionRow: View {
 private struct HistoryPreview: View {
     let model: HistoryPanelModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PreviewPane(facts: model.detail.map(facts) ?? [], isFilling: true, padding: 18, spacing: 16) {
             if let detail = model.detail {
-                Group {
-                    switch detail.kind {
-                    case .text, .url:
-                        ScrollView {
-                            Text(Highlight.apply(model.words, to: detail.text)).font(.system(size: 13)).lineSpacing(5.5).textSelection(.disabled).frame(maxWidth: .infinity, alignment: .leading)
-                        }.scrollBounceBehavior(.basedOnSize)
-                    case .image:
-                        if let image = model.image {
-                            Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit).clipShape(.rect(cornerRadius: 6))
-                                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.16)) }
-                                .frame(maxWidth: 227, maxHeight: 200)
-                        }
-                    case .files:
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 15) { ForEach(Array(detail.files.enumerated()), id: \.offset) { file($0.element) } }.frame(maxWidth: .infinity, alignment: .leading)
-                        }.scrollBounceBehavior(.basedOnSize)
+                switch detail.kind {
+                case .text, .url:
+                    ScrollView {
+                        Text(Highlight.apply(model.words, to: detail.text)).font(.system(size: 13)).lineSpacing(5.5).textSelection(.disabled).frame(maxWidth: .infinity, alignment: .leading)
+                    }.scrollBounceBehavior(.basedOnSize)
+                case .image:
+                    if let image = model.image {
+                        Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit).clipShape(.rect(cornerRadius: 6))
+                            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.16)) }
+                            .frame(maxWidth: 227, maxHeight: 200).frame(maxHeight: .infinity)
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: detail.kind == .image ? .leading : .topLeading)
-                VStack(spacing: 7.5) {
-                    fact("复制于", RowText.moment(detail.copiedAt, now: model.now))
-                    if detail.kind == .text { fact("字数", "\(detail.characters)") }
-                    if detail.kind == .image { fact("尺寸", "\(detail.width) × \(detail.height)"); fact("大小", RowText.size(detail.bytes)) }
+                case .files:
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 15) { ForEach(Array(detail.files.enumerated()), id: \.offset) { file($0.element) } }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.scrollBounceBehavior(.basedOnSize)
                 }
             }
         }
-        .padding(18).frame(maxHeight: .infinity, alignment: .top)
     }
-    private func fact(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 12) {
-            Text(label).foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            Text(value).lineLimit(1)
-        }.font(.system(size: 12)).accessibilityElement(children: .combine)
+    private func facts(_ detail: HistoryDetail) -> [(label: String, value: String)] {
+        [("复制于", RowText.moment(detail.copiedAt, now: model.now))] + (detail.kind == .text ? [("字数", "\(detail.characters)")] : [])
+            + (detail.kind == .image ? [("尺寸", "\(detail.width) × \(detail.height)"), ("大小", RowText.size(detail.bytes))] : [])
     }
     private func file(_ url: URL) -> some View {
         let isMissing = model.missing.contains(url)
@@ -289,15 +251,6 @@ private enum Highlight {
             result[start..<end].underlineStyle = .single
         }
         return result
-    }
-}
-/// 画板里的三种底色；`Look` 没有公开对应的。
-private enum Shade {
-    static let control = color(0xECECEA, 0x39393C), chosen = color(0xFFFFFF, 0x55555A), menu = color(0xFAFAF9, 0x262628)
-    private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
-        func solid(_ hex: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1) }
-        let (light, dark) = (solid(light), solid(dark))
-        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })
     }
 }
 /// 输入框由面板持有：聚焦、按键与输入法都直接走 AppKit。

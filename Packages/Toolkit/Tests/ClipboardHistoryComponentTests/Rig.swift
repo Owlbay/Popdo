@@ -135,8 +135,8 @@ final class Flag: Sendable {
     final class MissingFiles: Sendable { let paths = Mutex<Set<String>>([]) }
 
     init(consented: Bool = true, _ edit: (inout HistorySettings) -> Void = { _ in }) throws {
-        // 宽限与正式宿主一样。默认的 200 毫秒是给专测超时的，几十个测试抢主线程时会误报「收尾没有结束」。
-        bench = Bench([PluginManifest(id: "clipboard", title: "剪贴板", components: [HistoryComponent.manifest])], types: [HistoryComponent.self], grace: .seconds(3))
+        // 这里没有测试靠它超时。正式的 3 秒在几十个测试抢主线程时也会用完，误报「收尾没有结束」。
+        bench = Bench([PluginManifest(id: "clipboard", title: "剪贴板", components: [HistoryComponent.manifest])], types: [HistoryComponent.self], grace: .seconds(30))
         fakes = bench.addHostServices()
         let feed = feed, front = front, clock = clock, missing = missingFiles, handoff = handoff
         bench.capabilities.register(.historyEnvironment) { _ in

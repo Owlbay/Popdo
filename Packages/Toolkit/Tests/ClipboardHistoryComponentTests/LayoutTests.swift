@@ -23,11 +23,11 @@ import ToolkitTestSupport
     private func has(_ screen: Offscreen, _ label: String) async -> Bool { await eventually { screen.elements.contains { $0.label?.contains(label) == true || ($0.value as? String)?.contains(label) == true } } }
     private func isTall(_ screen: Offscreen, _ height: CGFloat) async -> Bool { await eventually { screen.layOut(); return screen.size == CGSize(width: 720, height: height) } }
 
-    @Test func 面板宽七百二_高四百四十五_条带另加() async throws {
+    @Test func 面板宽七百二_高四百四十四_条带另加() async throws {
         let (rig, model, screen) = try await open([PasteboardSnapshot(text: "周四前把二期报价发给采购"), PasteboardSnapshot(files: [URL(filePath: "/a/没了.txt")])])
-        #expect(await isTall(screen, 445))
+        #expect(await isTall(screen, 444))
         try rig.bench.instance(HistoryComponent.self)?.setPaused(true, from: .menu)
-        #expect(await isTall(screen, 445 + 48))
+        #expect(await isTall(screen, 444 + 48))
         #expect(await has(screen, "已暂停记录"))
         _ = rig.missingFiles.paths.withLock { $0.insert("/a/没了.txt") }
         model.runSelected()
@@ -45,7 +45,7 @@ import ToolkitTestSupport
     @Test func 很长的内容不撑破面板() async throws {
         let long = String(repeating: "很长的一行没有空格https://a.example/", count: 400)
         let (rig, _, screen) = try await open([PasteboardSnapshot(text: long + "\n" + long), PasteboardSnapshot(files: (0..<60).map { URL(filePath: "/a/\(long.prefix(80))/\($0)\(long.prefix(80)).txt") })])
-        #expect(await isTall(screen, 445))
+        #expect(await isTall(screen, 444))
         rig.panel?.close(); await rig.settle()
     }
     @Test func 设置区_开着与关着() async throws {

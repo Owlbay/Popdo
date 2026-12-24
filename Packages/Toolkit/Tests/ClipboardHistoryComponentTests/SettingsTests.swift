@@ -82,6 +82,75 @@ import ToolkitTestSupport
         #expect(history.state == .closed && history.settings.maxCount == 100 && rig.saved.maxCount == 100)
         #expect(await desk.summary()?.count == 100 && rig.isDatabaseClosed)
     }
+    /// 启动后头几秒：说了要用库，库却还没开好。
+    @Test func 正在开库时调低上限_等它开好再改_说好要删的照样删() async throws {
+        let stop = Stop(), rig = try Rig()
+        let store = HistoryStore(folder: try rig.fakes.folders.make(.content, for: Rig.id))
+        try await store.open()
+        for index in 0..<103 { _ = try await store.ingest(.text("第\(index)条", rich: [:]), rig.saved.limits, now: rig.clock.now, generation: 0) }
+        await store.close()
+        let history = try rig.make(StoreFaults(open: { stop.wait() })), desk = desk(rig, live: history), starting = Task { try await history.begin() }
+        #expect(await eventually { stop.hasArrived } && history.isReady && !history.isOpen)
+        let applying = Task { try await desk.apply { $0.maxCount = 100 } }
+        for _ in 0..<5 { await Task.yield() }
+        #expect(rig.saved.maxCount == 500)      // 库还没开好，先不改
+        stop.open()
+        try await starting.value; try await applying.value
+        #expect(rig.saved.maxCount == 100 && history.settings.maxCount == 100)
+        #expect(try await rig.titles(history).count == 100)
+    }
+    @Test func 库没开成时调低上限_什么也不改() async throws {
+        let isBroken = Flag(), rig = try Rig(), history = try rig.make(StoreFaults(open: { () throws(StoreError) in if isBroken.isOn { throw .full } }))
+        _ = try? await history.begin()
+        let desk = desk(rig, live: history)
+        await #expect(throws: ActionError.failed(.diskFull, "磁盘已满")) { try await desk.apply { $0.keepDays = 1 } }
+        #expect(rig.saved.keepDays == 7 && history.settings.keepDays == 7)
+        // 与上限无关的照样能改。
+        try await desk.apply { $0.excluded = [ExcludedApp(bundleID: "com.example.vault", name: "密码")] }
+        #expect(rig.saved.excluded.count == 1)
+        isBroken.isOn = false
+        try await desk.apply { $0.keepDays = 1 }
+        #expect(rig.saved.keepDays == 1 && history.isOpen)
+    }
+    /// 存好以后才被停用：已经交给存储的那次删除照样做完，不能说没做成。
+    @Test func 删到一半被停用_设置与删除都算数() async throws {
+        let stop = Stop(), rig = try Rig(), history = try await rig.start()
+        for index in 0..<103 { rig.feed.copy("第\(index)条"); await rig.tick() }
+        let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
+        #expect(await eventually { stop.hasArrived })
+        let desk = desk(rig, live: history), applying = Task { try await desk.apply { $0.maxCount = 100 } }
+        #expect(await eventually { rig.saved.maxCount == 100 })
+        let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
+        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        stop.open()
+        try await applying.value; try await closing.value
+        _ = try? await blocking.value
+        #expect(await self.desk(rig).summary()?.count == 100 && isClosed(rig))
+    }
+    @Test func 删不成就退回原来的上限() async throws {
+        let rig = try Rig(), history = try await rig.start()
+        try await history.use("库突然没了") { store throws(StoreError) in await store.close() }
+        await #expect(throws: ActionError.self) { try await history.apply { $0.maxCount = 100; $0.isPaused = true } }
+        #expect(rig.saved.maxCount == 500 && history.settings.maxCount == 500 && rig.saved.isPaused)
+    }
+    @Test func 正在停止时改上限与清除_什么也不动() async throws {
+        let stop = Stop(), rig = try Rig(), history = try await rig.start()
+        await rig.copy("留着的")
+        let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
+        #expect(await eventually { stop.hasArrived })
+        let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
+        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        let desk = desk(rig, live: history), old = rig.saved
+        await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.apply { $0.maxCount = 100 } }
+        await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.apply { $0.excluded = [] } }
+        await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.clear(.everything) }
+        await #expect(throws: ActionError.disabled(Rig.id)) { _ = try await desk.impact(of: old) }
+        stop.open()
+        try await closing.value
+        _ = try? await blocking.value
+        #expect(rig.saved == old)
+        #expect(await self.desk(rig).summary()?.count == 1)
+    }
     @Test func 短暂开着库时组件开起来_等它关了再开_排在后面的转给实例() async throws {
         let rig = try await closed()
         await Turn.take(rig.folder)     // 设置区正开着库
@@ -160,7 +229,7 @@ import ToolkitTestSupport
         rig.feed.board.withLock { $0.access = .denied }
         let live = rig.bench.settingsContext(for: Rig.id), unseen = HistorySettingsModel(live)
         await rig.settle()
-        #expect(history.state == .recording && unseen.summary == nil && unseen.state == nil)   // 没有复查权限，也没有统计
+        #expect(history.state == .recording && unseen.summary == nil && unseen.state == .recording)   // 没有复查权限，也没有统计
         live.close()
         try await rig.bench.runtime.disable([Rig.id])
         rig.clock.advance(days: 30)
@@ -208,13 +277,62 @@ import ToolkitTestSupport
         #expect(rig.labels == [])
         #expect(rig.isDatabaseClosed)
     }
+    /// 用库的活儿刚发起、还没轮到它碰库，停用就来了：先关库的话，它随后会把库又打开，再也没人关。
+    @Test(arguments: [false, true]) func 用库的活儿还没碰到库就停用_等它做完才关(isOpening: Bool) async throws {
+        let rig = try Rig(), history = try await rig.start(), window = Gate()
+        await rig.copy("一")
+        let using = Task {
+            try await history.use("还没轮到") { store throws(StoreError) in
+                await window.wait()
+                if isOpening { try await store.open() } else { _ = try await store.rows([], nil, onlyFavorites: false, HistorySettings().limits, now: .now) }
+            }
+        }
+        #expect(await eventually { window.arrivals == 1 })
+        let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
+        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(5)) }     // 不等它的话，这段时间早已关完
+        #expect(rig.bench.runtime.state(of: Rig.id) == .stopping)
+        window.open()
+        try await closing.value
+        await #expect(throws: ActionError.disabled(Rig.id)) { try await using.value }
+        #expect(rig.isDatabaseClosed && rig.labels == [])
+    }
+    /// 询问开着时组件开始停止，又停不下来。
+    @Test(arguments: [false, true]) func 确认时组件还没停下来_什么也不改_说一句(isClearing: Bool) async throws {
+        let stop = Stop(), rig = try Rig(), history = try await rig.start(), context = rig.bench.settingsContext(for: Rig.id), model = appeared(context), window = Gate()
+        await rig.copy("旧的")
+        rig.clock.advance(days: 2)
+        rig.fakes.prompts.window = window
+        rig.fakes.prompts.answer = { _ in Answer(button: isClearing ? "all" : "change") }
+        if isClearing { model.clear() } else { model.change(to: "1 天") { $0.keepDays = 1 } }
+        #expect(await eventually { window.arrivals == 1 })
+        let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
+        #expect(await eventually { stop.hasArrived })
+        let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
+        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        window.open()
+        #expect(await eventually { model.problem == (isClearing ? "没有清除：历史还没停下来" : "没有更改：历史还没停下来") }, "\(model.problem ?? "")")
+        #expect(rig.saved.keepDays == 7 && model.settings.keepDays == 7)
+        if isClearing {     // 还没停下来就按，连问都不问
+            model.clear()
+            for _ in 0..<20 { await Task.yield() }
+            #expect(rig.fakes.prompts.asked.count == 1 && model.problem == "没有清除：历史还没停下来")
+        }
+        context.close()
+        stop.open()
+        try await closing.value
+        _ = try? await blocking.value
+        #expect(try await rig.titles(rig.start()) == ["旧的"])
+    }
     @Test func 库没开成时状态行说原因_能重试() async throws {
         let isBroken = Flag(), rig = try Rig(), history = try rig.make(StoreFaults(open: { () throws(StoreError) in if isBroken.isOn { throw .full } }))
         _ = try? await history.perform(Invocation(action: "clipboard.history.watch", source: .resume))
         let context = rig.bench.settingsContext(for: Rig.id), model = appeared(context)
         #expect(await settled(model, rig) { model.state == .notOpened(isFull: true) } && model.summary == nil)
         model.retry()
-        #expect(await settled(model, rig) { model.problem == "磁盘已满" })
+        #expect(await settled(model, rig) { model.state == .notOpened(isFull: true) } && model.problem == nil)   // 状态行自己写着原因
+        model.change(to: "1 天") { $0.keepDays = 1 }
+        #expect(await settled(model, rig) { model.problem == "没有更改：磁盘已满" && model.settings.keepDays == 7 } && rig.saved.keepDays == 7)
         isBroken.isOn = false
         model.retry()
         #expect(await settled(model, rig) { model.state == .recording && model.problem == nil && model.summary == HistorySummary() })

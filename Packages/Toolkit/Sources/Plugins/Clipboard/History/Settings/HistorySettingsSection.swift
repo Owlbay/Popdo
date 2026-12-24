@@ -27,6 +27,8 @@ import SwiftUI
     init(_ context: SettingsContext, counts: Bool = true) {
         self.context = context; self.counts = counts
         environment = try? context.service(.historyEnvironment)
+        // 排版要用的先给对：从提示跳来时页面一出现就滚过去，晚一拍才长高的话会停错地方。
+        isEnabled = context.isEnabled; state = HistoryDesk(context).state
     }
     func appear() {
         if outer == nil { outer = context.changes.observe { [weak self] in self?.reload() } }
@@ -53,7 +55,7 @@ import SwiftUI
         if apps != running { running = apps }
     }
 
-    func setPaused(_ isPaused: Bool) { attempt { desk throws(ActionError) in try desk.setPaused(isPaused) } }
+    func setPaused(_ isPaused: Bool) { attempt("没有保存") { desk throws(ActionError) in try desk.setPaused(isPaused) } }
     func allowAccess() { attempt { desk throws(ActionError) in await desk.allowAccess() } }
     func retry() { attempt { desk throws(ActionError) in try await desk.retry() } }
     /// 调低上限会删东西时先问（画板 ClipDialogs）。
@@ -63,7 +65,7 @@ import SwiftUI
         guard new != settings, !isBusy else { return }
         let chosen = new
         settings = new
-        attempt { [context] desk throws(ActionError) in
+        attempt("没有更改") { [context] desk throws(ActionError) in
             if chosen.limits != desk.settings().limits {
                 let impact = try await desk.impact(of: chosen)
                 if impact.removed > 0, !(await HistoryQuestions.lower(to: limit, impact, context.prompts)) { return }
@@ -72,7 +74,8 @@ import SwiftUI
         }
     }
     func clear() {
-        attempt { [context] desk throws(ActionError) in
+        attempt("没有清除") { [context] desk throws(ActionError) in
+            try desk.checkSettled()   // 清不了就不必问
             guard let scope = await HistoryQuestions.clear(await desk.summary() ?? self.summary ?? HistorySummary(isUnreadable: true), context.prompts) else { return }
             try await desk.clear(scope)
         }
@@ -88,24 +91,27 @@ import SwiftUI
             do throws(ActionError) {
                 let file = try await context.service(.files).pick(FilePick(kind: .application, message: "选择不记录的应用"))
                 if let app = environment?.frontApps.app(at: file.url) { exclude(app) } else { problem = "这个应用加不进来" }
-            } catch { report(error) }
+            } catch { report(error, "没有添加") }
         }
     }
-    private func attempt(_ work: @escaping @MainActor (HistoryDesk) async throws(ActionError) -> Void) {
+    /// - Parameter failed: 没做成时怎么说，后面跟上原因。不给就不说：状态行自己写着。
+    private func attempt(_ failed: String? = nil, _ work: @escaping @MainActor (HistoryDesk) async throws(ActionError) -> Void) {
         guard !isBusy else { return }
         isBusy = true
         problem = nil
         Task {
-            do throws(ActionError) { try await work(HistoryDesk(context)) } catch { report(error) }
+            do throws(ActionError) { try await work(HistoryDesk(context)) } catch { if let failed { report(error, failed) } }
             isBusy = false
             reload()
         }
     }
-    private func report(_ error: ActionError) {
+    private func report(_ error: ActionError, _ failed: String) {
         switch error {
-        case .cancelled, .stale, .disabled: break
-        case .failed(_, let text), .needsSetup(let text): problem = text
-        default: problem = "没有改成，再试一次"
+        case .cancelled: break
+        case .disabled: problem = "\(failed)：历史还没停下来"
+        case StoreError.unreadable.shown: problem = "\(failed)：历史读不出来"
+        case .failed(_, let text), .needsSetup(let text): problem = "\(failed)：\(text)"
+        default: problem = "\(failed)，再试一次"
         }
     }
 }
@@ -118,7 +124,10 @@ public struct HistoryStatusRow: View {
 
     public var body: some View {
         // 空着的时候也要有个视图，`onAppear` 才会来。
-        VStack(spacing: 0) { content }.onAppear { model.appear() }
+        VStack(spacing: 0) {
+            content
+            if let problem = model.problem { row("exclamationmark.triangle", problem, isWarning: true) {} }
+        }.onAppear { model.appear() }
     }
     @ViewBuilder private var content: some View {
         if model.isEnabled, let state = model.state {
