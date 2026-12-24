@@ -150,7 +150,9 @@ import Testing
     }
     @Test func 首次打开() async throws {
         let app = try launch(), model = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn)
-        await check("首次打开") { let window = window(FirstRunView(model: model) {}); window.backgroundColor = .page; return window }
+        func shown() -> NSWindow { let window = window(FirstRunView(model: model) {}); window.backgroundColor = .page; return window }
+        await check("首次打开") { shown() }
+        model.pick(.custom); await check("首次打开-自选") { shown() }
     }
     @Test func 服务页与它的面板() async throws {
         let app = try launch(), bench = ProviderBench()

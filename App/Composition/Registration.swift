@@ -10,7 +10,8 @@ import SwiftUI
     var services: (Composition) -> Void = { _ in }
     /// 功能页上属于组件的设置区。
     var settings: [SettingsSection] = []
-    /// 开启前确认；返回假则这个组件不开。
+    /// 开启前确认；返回假则这个组件不开。首次打开窗会先拿一份存不进设置的上下文来问，点「开始」再照答复走一遍：
+    /// 所以先存同意，存成了才做别的（如读一次剪贴板）；存不进去就停下。
     var beforeEnable: [ComponentID: @MainActor (SettingsContext) async -> Bool] = [:]
     /// 组件关着时的维护，如清理到期内容。必须响应取消。
     var maintenance: [ComponentID: @MainActor (SettingsContext) async -> Void] = [:]

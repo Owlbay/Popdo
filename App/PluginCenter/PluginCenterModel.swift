@@ -275,8 +275,9 @@ extension ComponentManifest {
     /// 开启只有这一个入口：组件与整功能的开关、总页、勾选窗、首次打开窗、搜索里的「去开启」都走它（E7）。
     /// 先等关着时的维护退出，再逐个问开启前确认；没答应的那个不开，其余照开。
     /// - Parameter name: 没开成时提示里写谁；不给就用组件名，有几个时不写。
+    /// - Parameter agreed: 用 `agrees(to:)` 问过的，照那时的答复落实，不再问第二遍。
     /// - Returns: 是否全都开着了。
-    @discardableResult func open(_ ids: Set<ComponentID>, name: String? = nil) async -> Bool {
+    @discardableResult func open(_ ids: Set<ComponentID>, name: String? = nil, agreed known: [ComponentID: Consent] = [:]) async -> Bool {
         choosing = nil
         let closed = ids.filter { !runtime.isOn($0) }
         guard !closed.isEmpty else { return true }
@@ -286,17 +287,27 @@ extension ComponentManifest {
         await run(closed, "没有开启\(name.map { "「\($0)」" } ?? "")") { [self] () throws(ActionError) in
             try await whileSettled(closed.union(shared), "开启") { () throws(ActionError) in
                 var agreed = closed
-                for id in closed.sorted() where await !confirms(id) { agreed.remove(id) }
+                for id in closed.sorted() { if await !confirms(id, known[id]) { agreed.remove(id) } }
                 if !agreed.isEmpty { try runtime.enable(agreed) }
             }
         }
         return ids.allSatisfy(runtime.isOn)
     }
+    /// 只问，不开也不落实。首次打开窗在勾选的当下就问，取消就不勾；没答应返回 nil。
+    func agrees(to id: ComponentID) async -> Consent? {
+        guard let ask = wiring.beforeEnable[id] else { return Consent() }
+        var consent: Consent?
+        await run([id], "没有开启「\(title(of: id))」") { [self] () throws(ActionError) in
+            try await whileSettled([id], "开启") { () throws(ActionError) in if let context = wiring.context(id) { consent = await Consent.rehearse(context, ask) } }
+        }
+        return consent
+    }
     /// 没登记确认的直接开。登记了却造不出上下文，就问不了用户，不能替他答应。
-    private func confirms(_ id: ComponentID) async -> Bool {
+    private func confirms(_ id: ComponentID, _ consent: Consent?) async -> Bool {
         guard let ask = wiring.beforeEnable[id] else { return true }
         guard let context = wiring.context(id) else { return false }
         defer { context.close() }
+        if let consent { return await consent.settle(context, ask) }
         return await ask(context)
     }
     /// 关着时的维护也在动这些数据：不让它再开始，并等正在做的退出。

@@ -35,6 +35,12 @@ import Foundation
         subscription = center.changes.observe { [weak self] in self?.changes.send() }
     }
 
+    /// 换掉其中几样、其余照旧的一份，关它就是关原来那份。首次打开窗先问、点「开始」才落实时垫一层用。
+    public func replacing(preferences: any Preferences, prompts: any Prompts, permissions: any PermissionGate, shortcuts: any Shortcuts) -> SettingsContext {
+        SettingsContext(component: component, preferences: preferences, prompts: prompts, reveal: reveal, permissions: permissions, shortcuts: shortcuts,
+                        center: center, host: host, folder: existingFolder, services: services, onClose: close)
+    }
+
     /// 现在能不能用：开关开着，且不在停止、释放失败或恢复模式里。
     public var isEnabled: Bool { host.admission(of: component) == nil }
     /// 只取已有的，不创建。

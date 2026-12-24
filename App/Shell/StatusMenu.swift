@@ -11,9 +11,9 @@ import PluginRuntime
     private var shown: StatusIcon?
 
     /// - Parameter runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
-    override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
+    override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil,
          front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, front: front, restart: restart)
+        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, front: front, restart: restart)
         item.button?.toolTip = "一下"
         let menu = NSMenu()
         menu.delegate = self
@@ -63,7 +63,7 @@ import PluginRuntime
     private let center: any CommandCenter
     /// 动作当前绑定的全局键，只用于显示。
     private let shortcut: (ActionID) -> KeyCombo?
-    private let runtime: PluginRuntime?, vault: PreferenceVault?
+    private let runtime: PluginRuntime?, vault: PreferenceVault?, favorites: FavoritesStore?
     private let front: () -> ScreenTarget?, restart: () -> Void
     /// 这次打开时的前台窗口与后台活动。
     private var target: ScreenTarget?, activities: [(component: ComponentID, activity: Activity)] = []
@@ -72,8 +72,6 @@ import PluginRuntime
 
     /// 结束后留下的是一张图，所以不叫「停止」。「正在运行」页也用它。
     static let finishVerbs: [ActionID: String] = ["capture.scroll.start": "完成"]
-    /// 首层的常用项，次序固定。没交付或此刻不可用的不列。
-    private static let common: [ActionID] = ["host.search", "capture.shot.region", "ocr.text.region", "translate.text"]
     /// 同一组件能进菜单的动作比这多就收进它自己的子菜单。
     private static let inlineLimit = 8
     /// 只看清单，不看此刻可用与否：否则换个前台应用，窗口布局的子菜单就会散开平铺。
@@ -82,11 +80,12 @@ import PluginRuntime
         return action.scope == .global && action.entries.contains(.menu) && action.accepts.contains(.empty)
     }
 
+    /// - Parameter favorites: 首层的常用项；不给就是没定制过的那几项。
     /// - Parameter front: 菜单打开时取一次前台窗口，交给 `usesTarget` 的动作。
     /// - Parameter restart: 恢复模式里的「正常启动」。
-    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil,
+    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil,
          front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.front = front; self.restart = restart
+        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.favorites = favorites; self.front = front; self.restart = restart
     }
 
     /// 图标要不要提醒。缺权限不算：没用过的权限不该让图标一直亮着，它只在侧栏和功能页算「需要处理」。
@@ -121,7 +120,7 @@ import PluginRuntime
         let tools = line("全部工具", symbol: "ellipsis", run: nil), list = NSMenu()
         fill(list, ToolSection.split(listed, in: center.catalog).map(rows(for:)))
         tools.submenu = list
-        fill(menu, active + [entries(Self.common), [tools] + end])
+        fill(menu, active + [entries((favorites?.visible ?? FavoritesStore.usual).filter { !shown.contains($0) }), [tools] + end])
     }
     func menuDidClose(_ menu: NSMenu) { clocks = [] }
     /// 菜单开着时，状态行的时长与图标一起走。

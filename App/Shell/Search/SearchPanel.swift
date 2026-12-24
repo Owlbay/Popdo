@@ -13,7 +13,7 @@ import SwiftUI
     private let target: () -> ScreenTarget?, ask: PluginCenterDialogs.Ask
     /// 只在面板打开期间订阅，收起后零活动。
     private var subscription: Subscription?
-    private var isOpen: Bool { subscription != nil }
+    var isOpen: Bool { subscription != nil }
     private var quickLook: QuickLookPanel?
     /// 输入框里现在的字。模型改写查询后与它不同，才去动输入框：没必要地碰它会打断输入法。
     private var typed = ""
@@ -59,13 +59,7 @@ import SwiftUI
 
     func present() {
         let wake = isOpen ? nil : OSSignposter.stage.beginInterval("wake")
-        if !isOpen {
-            let target = target()   // 面板自己上来之前取
-            subscription = center.changes.observe { [weak self] in self?.model.refresh() }
-            field.stringValue = ""; typed = ""
-            place()
-            model.open(target: target, app: target.flatMap(TargetApp.init))
-        }
+        if !isOpen { begin() }
         layoutIfNeeded()   // 首次打开时 SwiftUI 还没把输入框放进窗口，不先布局就聚焦不了
         makeKeyAndOrderFront(nil)
         makeFirstResponder(field)
@@ -77,6 +71,14 @@ import SwiftUI
                 if self?.isKeyWindow == true { OSSignposter.stage.endInterval("wake", wake) }
             }
         }
+    }
+    /// 打开但还没上屏。
+    func begin() {
+        let target = target()   // 面板自己上来之前取
+        subscription = center.changes.observe { [weak self] in self?.model.refresh() }
+        field.stringValue = ""; typed = ""
+        place()
+        model.open(target: target, app: target.flatMap(TargetApp.init))
     }
     func dismiss() {
         guard isOpen else { return }
@@ -132,14 +134,15 @@ import SwiftUI
         case .run(let body):
             // 收起后才轮到它执行，动作打开的窗口才能拿到焦点。但要在收起之前排上：收起时 `FocusKeeper` 也排了一步交还焦点，
             // 动作得先开始并占住前台，否则焦点先还回去，动作的窗口就落到后面。
-            Task { [ask, catalog = center.catalog] in
+            Task { [ask, catalog = center.catalog, weak self] in
+                defer { if action.staysOpen { self?.model.settle() } }
                 do throws(ActionError) { try await body() } catch {
                     if error == .cancelled { return }
                     if case .failed(.told, _) = error { return }
                     _ = await ask(PluginCenterDialogs.failure(action.failureTitle ?? "没有完成", FailureNotice.text(for: error, in: catalog)))
                 }
             }
-            dismiss()
+            if action.staysOpen { model.closeActions() } else { dismiss() }
         }
     }
 

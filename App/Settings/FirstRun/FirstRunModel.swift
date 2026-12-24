@@ -2,12 +2,13 @@ import Contracts
 import Hotkeys
 import Observation
 
-/// 首次打开窗口（规格 7.5）的草稿：开关与组合都只在这里，不绑定、不写偏好。
+/// 首次打开窗口（规格 7.5）的草稿：用途、开关与组合都只在这里，不绑定、不写偏好。
 @MainActor @Observable final class FirstRunModel {
     struct Row: Identifiable { let id: ActionID, title: String }
 
-    /// 有建议键、可改绑的动作，只列默认开启的功能的，和现在开着的：默认关着的功能不该一上来就占键（WIN-01）。
-    let rows: [Row]
+    /// 有建议键、可改绑的动作，只列选中的组件的：默认关着的功能不该一上来就占键（WIN-01）。
+    var rows: [Row] { candidates.filter(isListed).map { Row(id: $0.id, title: $0.title) } }
+    private let candidates: [ActionDescriptor]
     let recorder = KeyRecorder()
     /// 每行要绑的组合。没在这扇窗里动过的行现取现在的绑定：窗开着时用户可能去设置里改了键，点「开始」不能盖回去。
     var drafts: [ActionID: HotkeyBinding] {
@@ -19,26 +20,99 @@ import Observation
     private var edits: [ActionID: HotkeyBinding?] = [:]
     /// 最近一次旁白念的话。成功后界面上不留文字，只靠它知道设成了什么。
     @ObservationIgnored private(set) var notice: String?
-    /// 用户动过的开关。没动过的看所属功能现在开没开：默认关着的不能因为点了「开始」就悄悄打开。
+    /// 用户动过的快捷键开关。
     private var touched: [ActionID: Bool] = [:]
-    private let hotkeys: HotkeyCenter, isEnabled: (ActionID) -> Bool
 
-    /// - Parameter isEnabled: 组件现在开没开；宿主自己的动作总算开着。
-    init(center: any CommandCenter, hotkeys: HotkeyCenter, isEnabled: @escaping (ComponentID) -> Bool = { _ in true }) {
-        let catalog = center.catalog
-        self.hotkeys = hotkeys
-        self.isEnabled = { id in catalog.owner(of: id).map { $0 == .host || isEnabled($0) } ?? true }
-        let found = catalog.actions.filter { action in
-            guard hotkeys.suggested(for: action.id) != nil, let owner = catalog.owner(of: action.id) else { return false }
-            return owner == .host || catalog.component(owner)?.enabledByDefault == true || isEnabled(owner)
-        }
-        rows = found.map { Row(id: $0.id, title: $0.title) }
+    let features: [PurposeFeature]
+    private let presets: [(purpose: Purpose, components: Set<ComponentID>)]
+    var purposes: [Purpose] { presets.map(\.purpose) + [.custom] }
+    private(set) var purpose: Purpose
+    /// 「自选」里动过的，其余现看现在开没开：窗开着时用户可能去设置里改了，点「开始」不能盖回去。
+    private var picks: [ComponentID: Bool] = [:]
+    /// 问过开启前确认、也答应了的。只是草稿，点「开始」才落实。
+    private var agreed: [ComponentID: Consent] = [:]
+    private var isAsking = false
+    private let catalog: Catalog, hotkeys: HotkeyCenter, keepsUnbound: Bool
+    private let isEnabled: (ComponentID) -> Bool, confirm: (ComponentID) async -> Consent?
+
+    /// - Parameter isFirst: 假：以前设置过，直接停在「自选」、带着现在的开关，不拿预设盖掉已有的设置。
+    /// - Parameter hasSetKeys: 设过快捷键，清光了也算。误关过这扇窗、一个键都没设过的不算，开关仍跟着勾选默认开。
+    /// - Parameter isEnabled: 组件现在开没开。
+    /// - Parameter confirm: 勾选一个组件时问它的开启前确认，没答应返回 nil。
+    init(center: any CommandCenter, hotkeys: HotkeyCenter, isFirst: Bool = true, hasSetKeys: Bool = false, isEnabled: @escaping (ComponentID) -> Bool = { _ in true },
+         confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }) {
+        let catalog = center.catalog, features = PurposeFeature.all(in: catalog), presets = Purpose.presets(in: catalog)
+        self.catalog = catalog; self.hotkeys = hotkeys; keepsUnbound = !isFirst && hasSetKeys; self.isEnabled = isEnabled; self.confirm = confirm
+        self.features = features; self.presets = presets
+        // 开着的已经与默认不同，就是用户改过，也按他的来。
+        let now = Set(features.flatMap(\.parts).map(\.id).filter(isEnabled))
+        purpose = isFirst && presets.contains { $0.purpose == .recommended && $0.components == now } ? .recommended : .custom
+        candidates = catalog.actions.filter { hotkeys.suggested(for: $0.id) != nil }
         recorder.onRecording = { [weak hotkeys] in hotkeys?.isRecording = $0 != nil }
         recorder.record = { [weak self] id, combo in self?.record(id, combo) }
         recorder.clear = { [weak self] in self?.clear($0) }
     }
 
-    func isOn(_ id: ActionID) -> Bool { touched[id] ?? isEnabled(id) }
+    // MARK: 用途
+
+    func pick(_ new: Purpose) {
+        guard new != purpose else { return }
+        // 从切过来那一刻的选择起步。
+        if new == .custom { picks = Dictionary(uniqueKeysWithValues: features.flatMap(\.parts).map { ($0.id, isChosen($0.id)) }) }
+        purpose = new
+    }
+    func isChosen(_ id: ComponentID) -> Bool { presets.first { $0.purpose == purpose }?.components.contains(id) ?? picks[id] ?? isEnabled(id) }
+    func isChosen(_ feature: PurposeFeature) -> Bool { feature.parts.contains { isChosen($0.id) } }
+    /// 要先确认的当场问，取消就不勾。
+    func choose(_ id: ComponentID, on: Bool) async {
+        guard purpose == .custom, !isAsking else { return }
+        if on, !isEnabled(id), agreed[id] == nil {
+            isAsking = true; defer { isAsking = false }
+            guard let consent = await confirm(id) else { return }
+            agreed[id] = consent
+        }
+        picks[id] = on
+    }
+    /// 勾着的组件离不了、却一个也没勾的搭档，写法与快捷键页相同。不替用户补勾。
+    func missing(for feature: PurposeFeature) -> String? {
+        let needs = feature.parts.filter { isChosen($0.id) }.compactMap { catalog.component($0.id) }.flatMap { part in part.actions.flatMap(\.requires).map { (part.id, $0) } }
+        var names: [String] = []
+        for (id, need) in needs {
+            let givers = catalog.components.filter { $0.provides.contains(need) && $0.id != id }
+            guard !givers.isEmpty, !givers.contains(where: { isOwnerChosen($0.id) }) else { continue }
+            let name = givers.map(\.title).joined(separator: "或")
+            if !names.contains(name) { names.append(name) }
+        }
+        return names.isEmpty ? nil : "需要\(names.joined(separator: "、"))"
+    }
+    /// 与现在不同的组件开关。
+    var choice: FirstRunChoice {
+        let changes = features.flatMap(\.parts).map(\.id).filter { isChosen($0) != isEnabled($0) }
+        return FirstRunChoice(components: Dictionary(uniqueKeysWithValues: changes.map { ($0, isChosen($0)) }), agreed: agreed.filter { isChosen($0.key) && changes.contains($0.key) })
+    }
+    /// 公共部分跟着功能走。
+    private func isOwnerChosen(_ id: ComponentID) -> Bool {
+        guard catalog.component(id)?.isShared == true else { return isChosen(id) }
+        return catalog.plugin(of: id).flatMap(catalog.plugin)?.components.contains { !$0.isShared && isChosen($0.id) } ?? false
+    }
+
+    // MARK: 快捷键
+
+    private func isListed(_ action: ActionDescriptor) -> Bool {
+        guard let owner = catalog.owner(of: action.id) else { return false }
+        if owner == .host {
+            // 截图与标注用不到搜索；自选时搜索一个都没勾，也不用占键。
+            let parts = features.first { $0.id == "search" }?.parts ?? []
+            return purpose != .shots && (action.id != "host.search" || parts.isEmpty || parts.contains { isChosen($0.id) })
+        }
+        return isOwnerChosen(owner) && !(agreed[owner]?.pausesKeys ?? hotkeys.isPaused(owner))   // 确认时选了「只用菜单」的，键整体停着
+    }
+    /// 开关跟着勾选走，动过的不再跟。以前设过键的，没绑的不替他绑上。
+    func isOn(_ id: ActionID) -> Bool {
+        if let touched = touched[id] { return touched }
+        guard keepsUnbound, let owner = catalog.owner(of: id) else { return true }
+        return hotkeys.bindings[id] != nil || edits[id] != nil || owner != .host && !isEnabled(owner)
+    }
     func set(_ id: ActionID, on: Bool) { touched[id] = on }
     /// 开着且有组合的那几项。
     private var active: [ActionID: HotkeyBinding] { drafts.filter { isOn($0.key) } }
@@ -69,7 +143,7 @@ import Observation
         report("已设为 \(combo.spokenText)")
         return nil
     }
-    private func clear(_ id: ActionID) {
+    func clear(_ id: ActionID) {
         guard let old = drafts[id] else { return }
         edits.updateValue(nil, forKey: id)
         report("已清除 \(old.combo.spokenText)")

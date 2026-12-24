@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import LoginItem
 import os
 
 extension OSSignposter {
@@ -20,21 +21,26 @@ extension OSSignposter {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !isTesting else { return }
+        let isAtLogin = Self.isAtLogin(NSAppleEventManager.shared().currentAppleEvent)   // 只有启动回调里读得到
         // 先于一切装配：第二份不创建任何监听，也不碰设置。
         guard let lock = InstanceLock(at: InstanceLock.defaultURL) else { InstanceLock.activateOther(); exit(0) }
         self.lock = consume lock
         NSApp.mainMenu = MainMenu.make()
         // 只看启动这一刻：按住 Shift 即恢复启动，全部功能不运行，但仍可在「功能」总页关掉有问题的那个（PLG-05）。
         let isRecovering = NSEvent.modifierFlags.contains(.shift)
-        let composition = Composition(shell: self, recovering: isRecovering)
+        let composition = Composition(shell: self, recovering: isRecovering, loginItem: SystemLoginItem())
         self.composition = composition
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
         searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources())
         let settings = composition.makeSettings { [weak self] in self?.restart() }
         self.settings = settings
         composition.launch()
-        composition.openAtLaunch(settings)
+        composition.openAtLaunch(settings, atLogin: isAtLogin)
         RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
+    }
+    /// 系统在登录时带起来的，启动事件里有这个标记。
+    static func isAtLogin(_ event: NSAppleEventDescriptor?) -> Bool {
+        event?.eventID == kAEOpenApplication && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
     /// 已在运行时再次从访达、启动台打开。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openSettings(); return false }

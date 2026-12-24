@@ -76,9 +76,9 @@ struct TargetApp { let name: String, icon: NSImage? }
 
     // MARK: 给界面看的
 
-    /// 画板 BaseSearchEmpty：组件的来源在前，宿主的在后。
+    /// 画板 BaseSearchEmpty：组件的来源在前，宿主的在后。没有名字的来源不提。
     var placeholder: String {
-        let own = Set(host.map(\.descriptor.id)), titles = (sources.filter { !own.contains($0.id) } + sources.filter { own.contains($0.id) }).map(\.title)
+        let own = Set(host.map(\.descriptor.id)), titles = (sources.filter { !own.contains($0.id) } + sources.filter { own.contains($0.id) }).map(\.title).filter { !$0.isEmpty }
         return titles.isEmpty ? "搜索" : titles.joined(separator: "、")
     }
     var selected: Row? { rows.first { $0.id == selection } }
@@ -162,6 +162,13 @@ struct TargetApp { let name: String, icon: NSImage? }
         sources = listed()
         old.subtracting(sources.map(\.id)).forEach(forget)
         ask(sources.filter { own.contains($0.id) || !old.contains($0.id) })
+    }
+    /// 不收起面板的动作做完了：重查。选中的那一行因此没有了（「去开启」由命令接手），就从头选，不停在失效的行上。
+    func settle() {
+        guard session != nil else { return }
+        action = nil
+        refresh()
+        if let selected, selected.unavailable != nil, selected.item.unavailable == nil { search(query, tokens) }
     }
     func close() {
         asks.keys.forEach(forget)

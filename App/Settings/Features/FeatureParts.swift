@@ -58,8 +58,9 @@ struct KeyboardRows<Content: View>: View {
             .accessibilityElement(children: .contain).accessibilityLabel(name)
             .onKeyPress(phases: [.down, .repeat]) { press in
                 switch press.key {
-                case .upArrow: move(-1)
-                case .downArrow: move(1)
+                // ⌥↑ ⌥↓ 留给能排序的行。
+                case .upArrow where !press.modifiers.contains(.option): move(-1)
+                case .downArrow where !press.modifiers.contains(.option): move(1)
                 default:
                     guard press.phase == .down, let id = selection, ids.contains(id), act(press, id) else { return .ignored }
                 }

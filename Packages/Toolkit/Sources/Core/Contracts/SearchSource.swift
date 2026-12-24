@@ -80,9 +80,11 @@ public struct SearchResult: Identifiable, Sendable {
         public var failureTitle: String?
         /// 前面画一条分隔线，另起一组。写在第一个动作上不画。
         public var startsGroup: Bool
+        /// 执行后面板不收起，做完照原词重查，结果就地看得见，如「固定」「去开启」。
+        public var staysOpen: Bool
         public var effect: Effect
-        public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, startsGroup: Bool = false, effect: Effect) {
-            self.id = id; self.title = title; self.symbol = symbol; self.key = key; self.failureTitle = failureTitle; self.startsGroup = startsGroup; self.effect = effect
+        public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, startsGroup: Bool = false, staysOpen: Bool = false, effect: Effect) {
+            self.id = id; self.title = title; self.symbol = symbol; self.key = key; self.failureTitle = failureTitle; self.startsGroup = startsGroup; self.staysOpen = staysOpen; self.effect = effect
         }
     }
 

@@ -51,18 +51,18 @@ import Testing
         #expect(model.drafts.isEmpty && model.chosen == [id: nil])
     }
     /// 用正式的目录：窗口布局有 18 个建议键，但默认关着，不该一上来就列满（WIN-01）；开了的才列。
-    @Test func 只列默认开启的功能的建议键_已经开着的也列() async throws {
+    @Test func 只列选中的功能的建议键() async throws {
         let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
                               permissions: NoPermissions(), focus: FakeDesk().focus, registrar: Keys())
-        func rows() -> [ActionID] { FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn).rows.map(\.id) }
+        func rows() -> [ActionID] { FirstRunModel(center: app.center, hotkeys: app.hotkeys, isFirst: false, isEnabled: app.runtime.isOn).rows.map(\.id) }
         let usual: [ActionID] = ["host.search", "capture.shot.region"]
         #expect(rows() == usual)
         try app.runtime.enable(["windows.layout"])
         #expect(rows().count == usual.count + 18 && Set(rows()).isSuperset(of: usual + ["windows.leftHalf"]))
         try await app.runtime.disable(["windows.layout"])
         try await app.runtime.disable(["capture.shot"])
-        #expect(rows() == usual)                                          // 默认开着、被用户关掉的仍列，只是不勾
+        #expect(rows() == ["host.search"])
     }
 }
 
@@ -130,10 +130,10 @@ import Testing
     @Test func 界面上的文字_开关和开始按钮都接上了() async throws {
         let (_, first) = launch()
         let (window, model) = try present(first)
-        for text in ["一下", "图标在菜单栏右侧", "搜索", "区域截图", "开始", "开启搜索", "开启区域截图"] {
+        for text in ["一下", "图标在菜单栏右侧", "推荐", "只用搜索", "截图与标注", "自选", "搜索", "区域截图", "开始", "开启搜索", "开启区域截图"] {
             #expect(await eventually { self.texts(window).contains(text) }, "缺 \(text)")
         }
-        #expect(!texts(window).contains("组合键不可用") && !texts(window).contains("推荐"))
+        #expect(!texts(window).contains("组合键不可用"))
         try await activate("开启区域截图", in: window)
         #expect(await eventually { !model.isOn(model.rows[1].id) })
         try await activate("开始", in: window)
@@ -160,7 +160,7 @@ import Testing
         #expect(outcomes == [.started(["host.search": HotkeyBinding(j)])] && first.window == nil && !window.isVisible)
         #expect(keys.combos.isEmpty && app.hotkeys.bindings.isEmpty && saved == nil)   // 本窗自己什么都不绑
         #expect(desk.given == [desk.a] && !desk.focus.isListening)
-        guard case .started(let chosen) = outcomes.first else { return }
+        guard case .started(let chosen, _) = outcomes.first else { return }
         #expect(app.hotkeys.apply(chosen).isEmpty && keys.combos == [j])
     }
 
@@ -362,7 +362,7 @@ import Testing
         #expect(model.drafts["host.search"]?.combo == free && model.recorder.recording == nil && app.hotkeys.bindings.isEmpty)
         press(36, "\r", in: window)
         #expect(await eventually { !self.outcomes.isEmpty })
-        guard case .started(let chosen) = outcomes.first else { Issue.record("没有开始"); return }
+        guard case .started(let chosen, _) = outcomes.first else { Issue.record("没有开始"); return }
         #expect(chosen["host.search"]??.combo == free)
     }
 }

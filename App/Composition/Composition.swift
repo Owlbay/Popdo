@@ -4,6 +4,7 @@ import CommandRouting
 import Contracts
 import ExternalRequests
 import Hotkeys
+import LoginItem
 import PluginRuntime
 import Providers
 import StillCapture
@@ -30,6 +31,11 @@ import StillCapture
     private(set) lazy var maintenance = Maintenance(registered.reduce(into: [:]) { $0.merge($1.maintenance) { first, _ in first } },
                                                     runtime: runtime, data: data) { [weak self] in self?.settingsContext($0) }
     private(set) lazy var appearance = AppearanceCenter(preferences: vault.preferences("host.appearance", version: 1))
+    private(set) lazy var favorites = FavoritesStore(center: center, preferences: vault.preferences("host.favorites", version: 1), shortcut: shortcut)
+    /// 登录时启动。没给登录项时没有这一行。
+    let login: LoginItemModel?
+    /// 页头写的版本号。
+    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     private let actionFocus: ActionFocus, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
@@ -38,13 +44,15 @@ import StillCapture
 
     /// 测试传入自己的设置、数据目录、权限、钥匙串与焦点替身，不触碰真实系统。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
+    /// - Parameter loginItem: 系统的登录项，只有真的应用才给，测试因此不会碰到它。
     /// - Parameter isTargetCurrent: 目标还在不在。测试里的窗口是假的，核对也要跟着换：借真实窗口的编号，它什么时候离屏由不得测试。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults = .standard, dataFolder: URL = Composition.dataFolder,
          permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
          registrar: any HotkeyRegistrar = CarbonHotkeys(), secrets: any SecretStore = KeychainStore(),
+         loginItem: (any LoginItem)? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
-        self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults; registered = registrations
+        self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults; registered = registrations; login = loginItem.map(LoginItemModel.init)
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -121,9 +129,11 @@ import StillCapture
     /// 启动完成时由 AppDelegate 调一次，依次执行各登记的 `launch`。
     func launch() { registered.forEach { $0.launch(self) }; resumer.start() }
 
-    /// 搜索面板的来源：命令在前，之后是各登记给的。
+    /// 搜索面板的来源：命令在前，然后是没开启的动作与功能，之后是各登记给的。
     func makeSearchSources() -> [any SearchSource] {
-        [CommandSource(center: center, shortcut: shortcut)] + registered.flatMap { $0.searchSources(self) }
+        let reveal: (RevealTarget) -> Void = { [weak self] in if let self { capabilities.service(.reveal, for: ledger.host)?.reveal($0) } }
+        return [CommandSource(center: center, shortcut: shortcut, favorites: favorites) { [favorites] in favorites.isOverLimit = true; reveal(.general) },
+                FeatureSource(center: center, features: pluginCenter, isOn: { [runtime] in runtime.isOn($0) }, reveal: reveal)] + registered.flatMap { $0.searchSources(self) }
     }
 
     /// 关闭、清数据的询问贴在哪个窗口上；没有就居中显示。
@@ -140,7 +150,7 @@ import StillCapture
 
     /// 菜单栏图标与菜单。
     func makeStatusMenu(restart: @escaping () -> Void = {}) -> StatusMenu {
-        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, front: ScreenTargets.frontWindow, restart: restart)
+        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, front: ScreenTargets.frontWindow, restart: restart)
         pluginCenter.onHostReset = { [weak menu] in menu?.refreshIcon() }
         return menu
     }
@@ -166,7 +176,7 @@ import StillCapture
                 SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
             ] + registered.flatMap { $0.pages(self) })
         }
-        attachDialogs { [weak settings] in settings?.window }
+        attachDialogs { [weak self, weak settings] in DialogHost.parent(among: [self?.firstRun.window, settings?.window]) }
         shortcuts.openFeature = { [weak settings, catalog = center.catalog] component in
             if let plugin = catalog.plugin(of: component) { settings?.present(plugin.rawValue) }
         }
@@ -180,29 +190,38 @@ import StillCapture
     // MARK: 首次打开
 
     private static let welcomed = "host.welcomed"
-    private(set) lazy var firstRun = FirstRunWindow(center: center, hotkeys: hotkeys, focus: focus, isEnabled: { [runtime] in runtime.isOn($0) }) { [weak self] in self?.finishFirstRun($0) }
+    private(set) lazy var firstRun = FirstRunWindow(center: center, hotkeys: hotkeys, focus: focus, isFirst: { [defaults] in !defaults.bool(forKey: Self.welcomed) },
+                                                    hasSetKeys: { [vault] in vault.hasSaved("host.hotkeys") }, isEnabled: { [runtime] in runtime.isOn($0) },
+                                                    confirm: { [pluginCenter] in await pluginCenter.agrees(to: $0) }) { [weak self] in self?.finishFirstRun($0) }
 
     /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
-    func openAtLaunch(_ settings: TapSettingsWindow) {
+    /// - Parameter atLogin: 登录时由系统带起来的，只出现菜单栏图标，有事也只靠它提醒（QCK-02）。
+    func openAtLaunch(_ settings: TapSettingsWindow, atLogin: Bool = false) {
+        guard !atLogin else { return }
         if pluginCenter.showsOverview { settings.present("features") } else if !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
     }
     func finishFirstRun(_ outcome: FirstRunOutcome) {
         defaults.set(true, forKey: Self.welcomed)
-        guard case .started(let chosen) = outcome else { return }
-        let closed = pluginCenter.closed(in: chosen)
+        guard case .started(let chosen, let choice) = outcome else { return }
+        // 点过「开始」就算设过键，一个都没留也算：下次打开不替他勾回来。
+        if chosen.isEmpty, !vault.hasSaved("host.hotkeys") { hotkeys.persist(hotkeys.bindings) }
+        let closing = Set(choice.components.filter { !$0.value }.keys).filter(runtime.isOn)
+        let closed = pluginCenter.closed(in: chosen).union(choice.components.filter(\.value).keys.filter { !runtime.isOn($0) }).subtracting(closing)
         func waits(_ id: ActionID, for closed: Set<ComponentID>) -> Bool { center.catalog.owner(of: id).map(closed.contains) ?? false }
         // 功能已经开着的当场设好，中途退出也不丢；要等还没开的功能让出键来的，留到后面与它一起设。
         var now = chosen
-        if !closed.isEmpty {
+        if !closed.isEmpty || !closing.isEmpty {
             now = now.filter { $0.value == nil || !waits($0.key, for: closed) }
             while case let blocked = hotkeys.preview(now), !blocked.isEmpty { now = now.filter { blocked[$0.key] == nil } }
         }
         var failures = hotkeys.apply(now)
-        guard !closed.isEmpty || !failures.isEmpty else { return }
+        guard !closed.isEmpty || !closing.isEmpty || !failures.isEmpty else { return }
         let hold = focus.hold()   // 当场占用，不等 Task 开始：首次打开的窗一收好就会交还前台
         Task {
-            if !closed.isEmpty {
-                await pluginCenter.open(closed)
+            if !closed.isEmpty || !closing.isEmpty {
+                // 先改开关再绑键：键能不能绑要看动作此刻可不可用。逐个来，一个没做成只说它，其余照常。
+                for id in closing.sorted() { await pluginCenter.setComponent(id, on: false) }
+                for id in closed.sorted() { await pluginCenter.open([id], agreed: choice.agreed) }
                 // 没开成的（没答应、没停干净）不替它占着键。
                 let left = pluginCenter.closed(in: chosen)
                 failures.merge(hotkeys.apply(chosen.filter { !now.keys.contains($0.key) && !waits($0.key, for: left) })) { $1 }
@@ -218,11 +237,16 @@ import StillCapture
     }
 }
 
-/// 提示窗贴在设置窗口上；它没开着，或已经贴着一个时居中显示。
+/// 提示窗贴在设置窗口或首次打开窗上；没开着，或已经贴着一个时居中显示。
 @MainActor final class DialogHost {
     var window: () -> NSWindow? = { nil }
     /// 真正弹出来的那一步。测试换成记账的，走完整条接线也不弹窗。
     var present: @MainActor (NSAlert, NSWindow?) async -> NSApplication.ModalResponse
+    /// 几扇都开着时贴在用户正在操作的那扇上，看不出是哪扇就取第一扇。
+    static func parent(among windows: [NSWindow?]) -> NSWindow? {
+        let open = windows.compactMap(\.self)
+        return open.first { $0.isKeyWindow || $0.attachedSheet?.isKeyWindow == true } ?? open.first
+    }
     init(focus: FocusKeeper) { present = { await Prompt.show($0, on: $1, focus: focus) } }
     func show(_ alert: NSAlert) async -> NSApplication.ModalResponse {
         let parent = window().flatMap { $0.isVisible && $0.attachedSheet == nil ? $0 : nil }

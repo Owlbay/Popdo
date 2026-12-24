@@ -6,8 +6,8 @@ import SwiftUI
 
 /// 首次打开窗口的两种结果。「已欢迎」与绑定都由调用方拿到结果后处理。
 enum FirstRunOutcome: Equatable {
-    /// 点了「开始」，附上要改的那几项，调用方一次应用；值为 nil 是原来绑着、在窗里关掉或清掉的，要解除。
-    case started([ActionID: HotkeyBinding?])
+    /// 点了「开始」，附上要改的那几项，调用方先改组件开关，再一次应用键；键的值为 nil 是原来绑着、在窗里关掉或清掉的，要解除。
+    case started([ActionID: HotkeyBinding?], FirstRunChoice = FirstRunChoice())
     /// 直接关窗，等于跳过。
     case closed
 }
@@ -17,12 +17,13 @@ enum FirstRunOutcome: Equatable {
     private(set) var window: NSWindow?
     private(set) var model: FirstRunModel?
     private let center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper, isEnabled: (ComponentID) -> Bool
+    private let isFirst: () -> Bool, hasSetKeys: () -> Bool, confirm: (ComponentID) async -> Consent?
     private let finish: (FirstRunOutcome) -> Void
     private var hold: FocusKeeper.Hold?
 
-    init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper = .shared, isEnabled: @escaping (ComponentID) -> Bool = { _ in true },
-         finish: @escaping (FirstRunOutcome) -> Void) {
-        self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.isEnabled = isEnabled; self.finish = finish
+    init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper = .shared, isFirst: @escaping () -> Bool = { true }, hasSetKeys: @escaping () -> Bool = { false },
+         isEnabled: @escaping (ComponentID) -> Bool = { _ in true }, confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }, finish: @escaping (FirstRunOutcome) -> Void) {
+        self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.isFirst = isFirst; self.hasSetKeys = hasSetKeys; self.isEnabled = isEnabled; self.confirm = confirm; self.finish = finish
     }
 
     /// 已经开着时只带到前面，草稿不动。
@@ -33,9 +34,10 @@ enum FirstRunOutcome: Equatable {
         window.makeKeyAndOrderFront(nil)
     }
     private func make() -> NSWindow {
-        let model = FirstRunModel(center: center, hotkeys: hotkeys, isEnabled: isEnabled)
-        let content = NSHostingController(rootView: FirstRunView(model: model) { [weak self] in self?.start() })
+        let model = FirstRunModel(center: center, hotkeys: hotkeys, isFirst: isFirst(), hasSetKeys: hasSetKeys(), isEnabled: isEnabled, confirm: confirm)
+        let content = NSHostingController(rootView: FirstRunView(model: model) { [weak self] in self?.start() }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.fit($0) })
         content.safeAreaRegions = []
+        content.sizingOptions = [.intrinsicContentSize]   // 高度由 `fit` 改，不让系统按内容改窗：它不保证顶边不动
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titleVisibility = .hidden
@@ -51,12 +53,23 @@ enum FirstRunOutcome: Equatable {
         self.model = model; self.window = window
         return window
     }
+    /// 换用途、勾组件时内容高矮会变。顶边不动，底边出了屏幕才整个上移。
+    private func fit(_ height: CGFloat) {
+        guard let window, height != window.frame.height else { return }
+        window.setFrame(Self.frame(window.frame, height: height, in: window.screen?.visibleFrame), display: true)
+    }
+    static func frame(_ frame: CGRect, height: CGFloat, in screen: CGRect?) -> CGRect {
+        var new = CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+        if let screen, new.minY < screen.minY { new.origin.y = min(screen.minY, screen.maxY - height) }
+        return new
+    }
     func start() {
-        guard let chosen = model?.chosen, let window else { return }
+        guard let model, let window else { return }
+        let outcome = FirstRunOutcome.started(model.chosen, model.choice)
         let hold = focus.hold()   // 有键没设成时调用方接着要提示，中间不来回切换应用
         dismiss()
         window.close()
-        finish(.started(chosen))
+        finish(outcome)
         hold.end()
     }
     /// 收掉录入与内容。内容留在关掉的窗口里的话，按键监听不会撤。

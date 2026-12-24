@@ -539,15 +539,15 @@ private struct BlockView: View {
 
     @Test func 首次打开窗_没答应的不替它占着键_关着的不勾() async throws {
         let app = try launch()
-        #expect(FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn).rows.map(\.id) == ["host.search"])   // 默认关着、也没打开的不列
         try app.runtime.enable(["mix.voice", "solo.one"])
         let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn)
+        #expect(first.purposes == [.custom] && first.rows.map(\.id).contains("mix.talk"))   // 没有默认开着的，就没有「推荐」
         try await app.runtime.disable(["mix.voice", "solo.one"])      // 窗开着时在别处关掉
-        #expect(first.rows.map(\.id).contains("mix.talk") && !first.isOn("mix.talk") && first.isOn("host.search"))
-        #expect(first.chosen.keys.sorted() == ["host.search"])
-        first.set("mix.talk", on: true); first.set("solo.go", on: true); #expect(first.chosen["mix.talk"]??.hold == true)
+        #expect(first.rows.map(\.id) == ["host.search"] && first.choice == FirstRunChoice() && first.chosen.keys.sorted() == ["host.search"])   // 默认关着、也没勾的不列
+        await first.choose("mix.voice", on: true); await first.choose("solo.one", on: true)
+        #expect(first.isOn("mix.talk") && first.chosen["mix.talk"]??.hold == true)
         refused = ["mix.voice"]
-        app.finishFirstRun(.started(first.chosen))
+        app.finishFirstRun(.started(first.chosen, FirstRunChoice(components: first.choice.components)))   // 没问过的，开的时候照问
         #expect(await eventually { app.hotkeys.bindings["solo.go"] != nil })
         #expect(on(app) == ["solo.one"] && app.hotkeys.bindings["mix.talk"] == nil && app.hotkeys.bindings["host.search"] != nil)
         first.recorder.begin("mix.talk", ""); first.recorder.press(KeyCombo(5, [.control, .option, .command])); first.recorder.release()
