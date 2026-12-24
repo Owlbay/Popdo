@@ -45,7 +45,9 @@ import Testing
     }
     @Test func 没有冲突_每个动作要的能力都有人提供() throws {
         let app = try make(), catalog = app.center.catalog, provided = catalog.components.reduce(into: Set()) { $0.formUnion($1.provides) }
-        #expect(catalog.conflicts.isEmpty && catalog.components.count == Composition.registrations.flatMap(\.components).count)
+        // 只有公共部分的功能不列出，别的一个都不能少。
+        let missing = Composition.registrations.flatMap(\.components).map { $0.manifest.id }.filter { catalog.component($0) == nil }
+        #expect(catalog.conflicts.isEmpty && missing.allSatisfy(Self.shared.contains), "\(missing)")
         for action in catalog.actions { for need in action.requires { #expect(provided.contains(need) || app.capabilities.contains(need), "\(action.id) 需要 \(need)") } }
     }
     /// LIT-05：只开一项时其余没有执行实例；开着不等于在运行，没用过的那一项自己也没有。

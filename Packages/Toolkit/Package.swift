@@ -178,6 +178,8 @@ let package = Package(
         tests("OCRFlowTests", ["OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal", "OCRTestSupport", "Selection", "ExternalRequests", "Providers"]),
         tests("TranslateCommonTests", ["TranslateCommon", "TranslateTestSupport"]),
         tests("TranslatePanelTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport", "Selection", "Look"]),
+        // 会造出面板组件实例的几条：组件默认会开真窗口，与只碰状态和离屏视图的分开放。
+        tests("TranslatePanelComponentTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport"]),
         tests("TranslateSystemTests", ["TranslateSystem", "TranslateCommon", "TranslateTestSupport"]),
         tests("TranslateModelTests", ["TranslateModel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateAPITests", ["TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),

@@ -1,0 +1,361 @@
+import Contracts
+import Observation
+import TranslateCommon
+
+/// 一扇窗的全部状态。不碰窗口，所以选区里的译文卡也用它，换一个 `stage` 就能从卡片搬进窗口。
+@MainActor @Observable package final class PanelModel {
+    package struct Tools {
+        let owner: Owner
+        let directory: (any EngineDirectory)?, preference: (any RoutePreference)?
+        let clipboard: (any Clipboard)?, handoff: (any ActionHandoff)?, reveal: (any Revealing)?
+    }
+    package enum MainButton { case translate, stop, copy }
+    /// 双语贴图。按编号认：别的动作也收识别行，次序还可能在它前面。
+    private static let pin: ActionID = "capture.pin.pin"
+
+    package private(set) var text: String
+    /// 原文来自几行识别结果，改过原文就不再标。
+    package private(set) var recognized: Int?
+    /// 原文框里选中的一段。有它就只翻这一段。
+    package var selection: String?
+    /// nil 是自动。
+    package private(set) var from: LanguageID?
+    package private(set) var detected: LanguageID?
+    package private(set) var to: LanguageID
+    package private(set) var phase = PanelPhase.idle
+    package private(set) var routes: [RouteInfo] = []
+    /// 这一扇窗用的路线，只管这一次（SVC-01）。用不了时仍是它，名称照样显示。
+    package private(set) var route: RouteInfo
+    package private(set) var canPin = false
+    /// 刚复制成功，按钮上写 1.5 秒「已复制」。
+    package private(set) var hasCopied = false
+    /// 复制、钉住没做成的原因，到下一次操作为止。
+    package private(set) var trouble: String?
+
+    /// 引擎弹窗、挂视图的地方。显示之前必须给。
+    @ObservationIgnored package var stage: (any TranslationStage)?
+    /// 「选一段」把键盘放回原文框。
+    @ObservationIgnored package var focusSource: () -> Void = {}
+
+    @ObservationIgnored private let tools: Tools
+    /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。
+    @ObservationIgnored private let source = ContentSource()
+    @ObservationIgnored private var run: (any TranslationRun)?
+    @ObservationIgnored private var request: TranslationRequest?
+    @ObservationIgnored private var hold: Hold?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    /// 用户已经点过「翻译」，引擎停在待发送时直接弹确认框。
+    @ObservationIgnored private var asksAtOnce = false
+    /// 用户在这扇窗里自己选过路线。
+    @ObservationIgnored private var isPicked = false
+    @ObservationIgnored private var watches: [Subscription] = []
+    @ObservationIgnored private var copied: Task<Void, Never>?
+    @ObservationIgnored private var options: (route: TranslationRoute, lists: (from: [LanguageOption], to: [LanguageOption]))?
+
+    /// - Parameter target: 「译成」。
+    package init(_ input: Content, target: LanguageID, tools: Tools) {
+        self.tools = tools
+        to = target
+        switch input {
+        case .text(let text): self.text = text
+        case .lines(let lines): text = lines.map(\.text).joined(separator: "\n"); recognized = lines.count
+        default: text = ""
+        }
+        route = RouteInfo(id: .system, title: "系统翻译", symbol: "display", isExternal: false)
+        followPreference()
+        watches = [tools.directory?.observe { [weak self] in self?.refresh() }, tools.preference?.changes.observe { [weak self] in self?.refresh() },
+                   tools.handoff?.changes.observe { [weak self] in self?.refreshOffers() }].compactMap(\.self)
+        refresh()
+        refreshOffers()
+    }
+
+    // MARK: 路线
+
+    /// 用首选的那条；它不在就停在「走不了」，不自己换一条。
+    private func followPreference() {
+        routes = tools.directory?.routes ?? []
+        let wanted = tools.preference?.preferred ?? .builtIn
+        let found = routes.first { if case .service(let id) = wanted { $0.id.service == id } else { $0.id == .system } }
+        if let found { route = found; return }
+        switch wanted {
+        case .builtIn: route = RouteInfo(id: .system, title: engine(of: .system)?.title ?? "系统翻译", symbol: "display", isExternal: false)
+        case .service(route.id.service): break   // 刚才还在，知道它属于哪个引擎，原因能说得更准
+        case .service(let id): route = RouteInfo(id: TranslationRoute(engine: "", service: id), title: tools.preference?.title ?? "", symbol: "server.rack", isExternal: true)
+        }
+    }
+    private func engine(of route: TranslationRoute) -> EngineInfo? { tools.directory?.engines.first { $0.id == route.engine } }
+    private var block: PanelBlock? {
+        let engines = tools.directory?.engines ?? []
+        guard let on = engines.first(where: \.isOn) else { return .allOff }
+        if let info = routes.first(where: { $0.id == route.id }) { return info.state == .systemOnly ? .systemOnly : nil }
+        if let engine = engine(of: route.id), !engine.isOn { return .closed(engine: engine.title) }
+        if routes.isEmpty { return .noService(engine: on.title) }
+        return isPicked ? .gone(service: route.title) : .preferredMissing
+    }
+    /// 引擎开关、服务配置、首选变了。没有东西在译也没有译文时跟着首选走，其余时候换路线只由用户自己来。
+    private func refresh() {
+        let isFree = switch phase {
+        case .blocked(.systemOnly): false   // 这时首选会显示成系统自带，一次切换又不止通知一回：跟着走就把刚写上的原因冲掉了
+        case .idle, .blocked: true
+        default: false
+        }
+        if isFree, !isPicked { followPreference() }
+        settle()
+    }
+    /// 路线的名称、状态以目录为准；走不了就停下写明原因。
+    private func settle() {
+        routes = tools.directory?.routes ?? []
+        if let info = routes.first(where: { $0.id == route.id }) { route = info }
+        switch (phase, block) {
+        case (.blocked, nil): phase = .idle   // 限制解除后不替用户重来（SVC-06）
+        // 已经显示出来的译文是独立的一份，引擎关了也留着。
+        case (.done, _), (.unfinished, _), (.stale, _), (_, nil): break
+        case (_, let block?):
+            stopRun()
+            phase = .blocked(block)
+        }
+    }
+    package var canUseSystem: Bool { routes.contains { !$0.isExternal && $0.state == .ready } }
+    package var canReveal: Bool { tools.reveal != nil }
+    package var notice: PanelNotice? {
+        guard var notice = PanelCopy.notice(for: phase, route: route, canUseSystem: canUseSystem) else { return nil }
+        if !canReveal { notice.buttons.removeAll(where: \.needsReveal) }
+        return notice
+    }
+
+    // MARK: 输入
+
+    private var input: String { selection.flatMap { Segments.split($0).isEmpty ? nil : $0 } ?? text }
+    package var hasInput: Bool { !Segments.split(text).isEmpty }
+
+    package func edit(_ new: String) {
+        guard new != text else { return }
+        text = new
+        recognized = nil; detected = nil
+        let old = shown
+        invalidate()
+        if case .blocked = phase { return }
+        phase = old.flatMap { hasInput ? .stale($0) : nil } ?? .idle
+    }
+    /// 译文框里正显示着的字。
+    package var shown: String? {
+        switch phase {
+        case .done(let output): output.text
+        case .running(_, let partial): partial
+        case .unfinished(let text), .stale(let text): text
+        case .idle, .waiting, .failed, .blocked: nil
+        }
+    }
+    package func setSource(_ language: LanguageID?) {
+        guard language != from else { return }
+        reconfigure { from = language; detected = nil }
+    }
+    package func setTarget(_ language: LanguageID) {
+        guard language != to else { return }
+        reconfigure { to = language }
+    }
+    package func setRoute(_ info: RouteInfo) {
+        guard info.id != route.id else { return }
+        isPicked = true
+        reconfigure { route = info }
+    }
+    /// 「自动」而还没认出语言时没有东西可换。
+    package var canSwap: Bool { from != nil || detected != nil }
+    /// 互换语向；有译文时它就成了新的原文。
+    package func swap() {
+        guard let source = from ?? detected else { return }
+        reconfigure {
+            (from, to) = (to, source)
+            detected = nil
+            if case .done(let output) = phase { text = output.text; recognized = nil; selection = nil }
+        }
+    }
+    /// 翻过或正在翻就按新的重来；外接的停在待发送。
+    private func reconfigure(_ change: () -> Void) {
+        let wasIdle = phase == .idle
+        change()
+        invalidate()
+        if wasIdle { settle() } else { start(asksAtOnce: false) }
+    }
+    private func invalidate() { stopRun(); trouble = nil; hasCopied = false }
+
+    // MARK: 翻译
+
+    /// 窗口就绪后调一次：带着原文来的当场开始，外接的停在待发送。
+    package func begin() { if hasInput { start(asksAtOnce: false) } }
+    /// 按钮「翻译」「重试…」与 ⌘⏎。外接的直接弹确认框，旧确认不复用（SVC-05）。
+    package func translate() {
+        if case .running = phase { return }
+        if case .waiting(.confirm) = phase { proceed() } else { start(asksAtOnce: true) }
+    }
+    /// 「发送…」「下载…」。等着的这段时间里用户可能又选了别的一段，要发的始终是眼前选着的。
+    package func proceed() {
+        guard case .waiting(let waiting) = phase, let run, let request else { return }
+        if waiting == .confirm, Segments.split(input) != request.segments { start(asksAtOnce: true) } else { run.proceed() }
+    }
+    /// 「停止」「取消」。收到的字留下；还一个字都没有时，外接的回到待发送。
+    package func stop() {
+        guard case .running(_, let partial) = phase else { return }
+        invalidate()
+        if let partial { phase = .unfinished(partial) } else if route.isExternal { start(asksAtOnce: false) } else { phase = .idle }
+    }
+
+    private func start(asksAtOnce: Bool) {
+        invalidate()
+        phase = .idle
+        settle()
+        guard phase == .idle, let stage, hasInput, let directory = tools.directory else { return }
+        let engine: any TranslationEngine
+        do throws(ActionError) { engine = try directory.engine(for: route.id) } catch { phase = .failed(.engineClosed); return }
+        self.asksAtOnce = asksAtOnce
+        let request = TranslationRequest(segments: Segments.split(input), from: from, to: to, route: route.id), version = source.current
+        phase = .running(nil, partial: nil)
+        let run = engine.start(request, on: stage)
+        self.run = run; self.request = request
+        hold = tools.owner.ledger.hold(label: "翻译", for: tools.owner)
+        task = Task { [weak self, events = run.events] in
+            for await event in events {
+                guard let self, version.isCurrent else { return }
+                receive(event)
+            }
+        }
+    }
+    private func receive(_ event: TranslationEvent) {
+        let partial = if case .running(_, let partial) = phase { partial } else { String?.none }
+        switch event {
+        case .detected(let language): detected = language
+        case .waiting(.confirm) where asksAtOnce: asksAtOnce = false; run?.proceed()
+        case .waiting(let waiting): phase = .waiting(waiting)
+        case .working(let working): phase = .running(working, partial: partial)
+        case .partial(let text): phase = .running(.receiving, partial: text)
+        case .finished(let output):
+            detected = output.from
+            end(as: .done(output))
+        case .failed(.cancelled): end(as: partial.map(PanelPhase.unfinished) ?? .idle)
+        case .failed(let failure): end(as: failure.keepsPartial ? partial.map(PanelPhase.unfinished) ?? .failed(failure) : .failed(failure))
+        }
+    }
+    private func end(as phase: PanelPhase) {
+        run = nil; hold?.release(); hold = nil
+        self.phase = phase
+        settle()   // 引擎关了、限制开了，原因以目录说的为准
+    }
+    private func stopRun() {
+        source.advance()
+        task?.cancel()
+        run?.cancel(); run = nil
+        hold?.release(); hold = nil
+    }
+
+    // MARK: 结果
+
+    package var main: MainButton {
+        switch phase {
+        case .idle, .stale: .translate
+        case .running: .stop
+        case .waiting, .done, .unfinished, .failed, .blocked: .copy
+        }
+    }
+    package var canUseMain: Bool {
+        switch main {
+        case .translate: hasInput
+        case .stop: true
+        case .copy: copyable != nil
+        }
+    }
+    /// 过期的译文不给复制。
+    private var copyable: String? {
+        switch phase {
+        case .done(let output): output.text
+        case .unfinished(let text): text
+        default: nil
+        }
+    }
+    package func pressMain() { switch main { case .translate: translate(); case .stop: stop(); case .copy: copy() } }
+
+    /// 只写译文。
+    package func copy() {
+        guard let text = copyable, let clipboard = tools.clipboard else { return }
+        trouble = nil
+        let version = source.current
+        Task { [weak self] in
+            let failure: ActionError?
+            do throws(ActionError) { try await clipboard.write(.text(text)); failure = nil } catch { failure = error }
+            guard let self, version.isCurrent else { return }
+            if let failure { trouble = PanelCopy.reason(failure, or: "没有复制"); return }
+            hasCopied = true
+            copied?.cancel()
+            copied = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                if !Task.isCancelled { self?.hasCopied = false }
+            }
+        }
+    }
+    private func refreshOffers() {
+        let now = tools.handoff?.actions(at: .resultPanel, for: .lines, target: nil).contains { $0.id == Self.pin } == true
+        if canPin != now { canPin = now }   // 任何会话的动静都会通知到这里，没变就不刷新界面
+    }
+    /// 逐段对得上时一段一行，否则整块一行，不伪造对应关系。贴出去的是独立的一份。
+    package func pin() {
+        guard canPin, case .done(let output) = phase, let request, let handoff = tools.handoff else { return }
+        trouble = nil
+        let version = source.current
+        let lines = if let parts = output.segments, parts.count == request.segments.count { zip(request.segments, parts).map { TextLine($0, translation: $1) } }
+            else { [TextLine(request.segments.joined(separator: "\n"), translation: output.text)] }
+        Task { [weak self] in
+            do throws(ActionError) { try await handoff.perform(Self.pin, at: .resultPanel, input: .lines(lines), version: nil, target: nil).release() } catch {
+                if let self, version.isCurrent, error != .cancelled { trouble = PanelCopy.reason(error, or: "没有钉住") }
+            }
+        }
+    }
+
+    // MARK: 菜单与按钮
+
+    /// 用到时才查，同一条路线只查一次。没有引擎可问时给固定的表。
+    package func languages() async -> (from: [LanguageOption], to: [LanguageOption]) {
+        if let options, options.route == route.id { return options.lists }
+        let route = route.id
+        guard let engine = try? tools.directory?.engine(for: route) else {
+            let all = Languages.sorted(Languages.all).map { LanguageOption(id: $0) }
+            return (all, all)
+        }
+        let lists = await engine.languages(for: route)
+        options = (route, lists)
+        return lists
+    }
+    /// 弹菜单的几个按钮（换服务、选择语言）由视图自己接。
+    package func press(_ button: PanelNotice.Button) {
+        switch button {
+        case .download, .send: proceed()
+        case .cancel: stop()
+        case .retry, .translate: translate()
+        case .copy: copy()
+        case .pickPart: focusSource()
+        case .useSystem: if let system = routes.first(where: { !$0.isExternal }) { setRoute(system) }
+        case .editKey, .setUp: openServices()
+        case .openFeature: tools.reveal?.reveal(tools.directory?.engines.first.map { .component($0.id) } ?? .feature("translate"))
+        case .changeService, .pickSource, .pickTarget: break
+        }
+    }
+    package func openServices() { tools.reveal?.reveal(.services(purpose: "translate")) }
+
+    // MARK: 收场
+
+    /// 关窗、选区结束、停用。可重复调用；返回的任务结束即再没有东西在跑。
+    @discardableResult package func close() -> Task<Void, Never>? {
+        source.close()
+        stopRun()
+        watches = []; copied?.cancel()
+        stage = nil
+        return task
+    }
+}
+extension TranslationFailure {
+    /// 普通断流留下已收到的字；限制生效、引擎关闭、回复不合规矩时不留。
+    fileprivate var keepsPartial: Bool {
+        switch self {
+        case .offline, .unreachable, .server, .timeout, .interrupted: true
+        default: false
+        }
+    }
+}
