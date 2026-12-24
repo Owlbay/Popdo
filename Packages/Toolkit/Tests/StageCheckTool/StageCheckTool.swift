@@ -186,13 +186,14 @@ struct Job {
     }
     func cut() throws {
         let into = try destination(), modules = ImportRule.modules(in: root.appending(path: "Packages/Toolkit/Sources"))
-        let gone: Set<String>
-        if let list = options.list("without") { gone = Set(list) } else {
+        let gone: Set<String>, wanted: Set<String>
+        if let list = options.list("without") { gone = Set(list); wanted = [] } else {
             let fixed = try fixed()
             guard let keep = fixed.keep else { throw StageError("\(fixed.title)不用单独构建") }
             let missing = keep.filter { modules[$0] == nil }
             guard missing.isEmpty else { throw StageError("\(fixed.title)：未测，\(missing.joined(separator: "、")) 还没有交付") }
             gone = Cutout.removed(keeping: Set(keep), without: Set(fixed.without ?? []).intersection(modules.keys), modules: modules)
+            wanted = Set(keep)
         }
         guard !FileManager.default.fileExists(atPath: into.path) else { throw StageError("\(into.path) 已存在，换一个空目录") }
         try copyProject(to: into)
@@ -204,6 +205,7 @@ struct Job {
         let folder = into.appending(path: "build/stage/full"), size = try size(of: release(of: into, into: folder), in: folder)
         let kept = modules.keys.filter { size.modules[$0] != nil }.sorted()
         guard gone.isDisjoint(with: kept) else { throw StageError("链接映射里还有 \(gone.intersection(kept).sorted().joined(separator: "、"))") }
+        guard wanted.isSubset(of: kept) else { throw StageError("该留下的没有链接进来：\(wanted.subtracting(kept).sorted().joined(separator: "、"))") }
         print("通过。应用 \(size.total) 字节，链接进来的目标：\(kept.joined(separator: " "))")
     }
     func inputs() async throws {

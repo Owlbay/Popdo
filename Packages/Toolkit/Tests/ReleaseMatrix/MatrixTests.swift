@@ -173,22 +173,67 @@ private final class InMemory: UserDefaults {
         let text = "import TranslateDeepL\nimport TranslateYoudao\n\n    DeepLVendor(),\n    YoudaoVendor(),"
         #expect(Cutout.registration(text, without: ["TranslateDeepL"], modules: modules) == "import TranslateYoudao\n\n    YoudaoVendor(),")
     }
-    /// 拿现在的仓库做一遍，逐个组件都要去得掉（MOD-06）。真正构建见 README 的 cut。
-    @Test func 现在的每个组件都只在登记处被提到() throws {
-        let files = FileManager.default, parts = ImportRule.modules(in: root.appending(path: "Packages/Toolkit/Sources")).filter { $0.value.hasPrefix("Plugins/") && !$0.value.hasSuffix("/Common") }
-        let delivered = try Delivery.modules(in: root)
-        #expect(!parts.isEmpty && !delivered.isDisjoint(with: parts.keys))
-        for part in parts.keys {
-            let copy = files.temporaryDirectory.appending(path: "ReleaseMatrix-\(UUID().uuidString)")
+    /// 注释里提到哪一家都不影响，不能因此把留下的那家也去掉。
+    @Test func 共用的登记文件_注释里提到那一家_不影响留下的() {
+        let head = "    /// 一家一行。DeepL 按字符计费，Youdao 要签名。\n", text = "import TranslateDeepL\nimport TranslateYoudao\n\n" + head + "    (.deepL, DeepLVendor()),   // DeepL\n    (.youdao, YoudaoVendor()),   // 不像 DeepL"
+        #expect(Cutout.registration(text, without: ["TranslateDeepL"], modules: modules) == "import TranslateYoudao\n\n" + head + "    (.youdao, YoudaoVendor()),   // 不像 DeepL")
+        #expect(Cutout.registration(text, without: ["TranslateYoudao"], modules: modules) == "import TranslateDeepL\n\n" + head + "    (.deepL, DeepLVendor()),   // DeepL")
+    }
+    /// 留下的只剩公共部分，或者认不出哪几行是它的，都不能只删几行。
+    @Test func 不是几家共用的登记文件整份去掉() {
+        let own = "import CaptureCommon\nimport CapturePin\n\nextension Registration {\n    static let pin = Registration(services: { app in\n        app.capabilities.register(.pin) { _ in Pin() }\n    })\n}"
+        #expect(Cutout.registration(own, without: ["CapturePin"], modules: modules) == nil)
+        #expect(Cutout.registration(own.replacing("CaptureCommon", with: "CaptureShot"), without: ["CapturePin"], modules: modules) == nil)
+        let vendors = "import TranslateAPI\nimport TranslateCommon\nimport TranslateDeepL\nimport TranslateYoudao\n\n    (.deepL, DeepLVendor()),\n    (.youdao, YoudaoVendor()),\n    add(.translation(kind))"
+        #expect(Cutout.registration(vendors, without: ["TranslateAPI", "TranslateDeepL", "TranslateYoudao"], modules: modules) == nil)
+        #expect(Cutout.registration(vendors, without: ["TranslateAPI"], modules: modules) == nil)   // 没有哪一行写着它，删了导入就编不过
+    }
+    /// 拿现在的仓库做一遍，逐个组件、逐个目标、每个单独构建的组合都要裁得干净（MOD-06）。真正构建见 README 的 cut。
+    @Test func 现在的每个组件与组合_裁剪后没有半截登记文件_没有悬空的名字() throws {
+        let files = FileManager.default, list = try inventory(), delivered = try Delivery.modules(in: root), modules = ImportRule.modules(in: root.appending(path: "Packages/Toolkit/Sources"))
+        let parts = Set(modules.filter { $0.value.hasPrefix("Plugins/") && !$0.value.hasSuffix("/Common") }.keys)
+        #expect(!parts.isEmpty && !delivered.isDisjoint(with: parts))
+        // 只剩占位的还没交付；写了真代码就必须有人登记。
+        for part in parts { #expect(try delivered.contains(part) || files.contentsOfDirectory(atPath: root.appending(path: "Packages/Toolkit/Sources/\(modules[part]!)").path) == ["Placeholder.swift"], "\(part)") }
+
+        let combos = list.fixed.compactMap { fixed in fixed.keep.map { Cutout.removed(keeping: Set($0), without: Set(fixed.without ?? []), modules: modules) } }
+        let whole = Set(list.components.map { Set($0.modules) } + combos), cuts = Set(parts.map { [$0] }).union(whole).union([Cutout.removed(keeping: [], modules: modules)])
+        #expect(combos.count == 5)
+        // 只有单独去掉这两个目标时，靠它才有用的跟着走。
+        let followers: [Set<String>: Set<String>] = [["SearchFiles"]: ["SearchIndex"], ["TranslateAPI"]: ["TranslateDeepL", "TranslateYoudao"]]
+        for gone in cuts {
+            let copy = files.temporaryDirectory.appending(path: "ReleaseMatrix-\(UUID().uuidString)"), name = gone.sorted().joined(separator: " ")
             defer { try? files.removeItem(at: copy) }
             try files.createDirectory(at: copy.appending(path: "Packages/Toolkit"), withIntermediateDirectories: true)
             for path in ["App", "Packages/Toolkit/Package.swift", "Packages/Toolkit/Sources"] { try files.copyItem(at: root.appending(path: path), to: copy.appending(path: path)) }
-            #expect(try Cutout.apply([part], to: copy).isEmpty, "\(part)")
-            #expect(try !String(contentsOf: copy.appending(path: "Packages/Toolkit/Package.swift"), encoding: .utf8).contains("\"\(part)\""))
-            #expect(try Delivery.modules(in: copy).isDisjoint(with: [part]))
-            // 只剩占位的还没交付；写了真代码就必须有人登记。
-            let isPlaceholder = try files.contentsOfDirectory(atPath: root.appending(path: "Packages/Toolkit/Sources/\(parts[part]!)").path) == ["Placeholder.swift"]
-            #expect(isPlaceholder || delivered.contains(part), "\(part)")
+            #expect(try Cutout.apply(gone, to: copy).isEmpty, "\(name)")
+            let package = try String(contentsOf: copy.appending(path: "Packages/Toolkit/Package.swift"), encoding: .utf8)
+            #expect(!gone.contains { package.contains("\"\($0)\"") }, "\(name)")
+            let kept = try Delivery.modules(in: copy), lost = delivered.intersection(parts).subtracting(gone).subtracting(kept)
+            #expect(kept.isDisjoint(with: gone), "\(name)")
+            #expect(lost == followers[gone] ?? [], "去掉 \(name)，不该跟着没的：\(lost.sorted().joined(separator: "、"))")
+            // 去掉整个组件后，别的组件自己的测试还在。
+            if whole.contains(gone) { for part in parts.subtracting(gone) { #expect(package.contains("tests(\"\(part)Tests\""), "去掉 \(name)，\(part) 的测试跟着没了") } }
+            let left = try leftovers(in: copy, modules: modules)
+            #expect(left.isEmpty, "去掉 \(name)：\(left.joined(separator: "、"))")
         }
+    }
+    /// 裁剪后哪里还是半截：登记的名字与登记文件要一一对上；改过的登记文件只能少掉导入，以及清单里自成一行的项。
+    private func leftovers(in copy: URL, modules: [String: String]) throws -> [String] {
+        let folder = copy.appending(path: "App/Composition"), list = try String(contentsOf: folder.appending(path: "Plugins.swift"), encoding: .utf8)
+        let table = try #require(list.firstMatch(of: /#else([\s\S]*?)#endif/)).1
+        let listed = Set(table.split(separator: "\n").filter { !$0.contains("//") }.flatMap { $0.matches(of: /\.(\w+)/).map { String($0.1) } })
+        let texts = ImportRule.swiftFiles(in: folder).map(\.text), unlisted = Set(texts.flatMap(Delivery.names)).subtracting(listed)
+        var found = listed.filter { name in !texts.contains { $0.contains("static let \(name) =") } }.union(unlisted).map { "名字 \($0)" }
+        func component(_ module: String) -> Bool { modules[module].map { $0.hasPrefix("Plugins/") && !$0.hasSuffix("/Common") } ?? false }
+        for url in ImportRule.swiftURLs(in: folder) where url.lastPathComponent != "Plugins.swift" {
+            let before = try String(contentsOf: root.appending(path: "App/Composition" + url.path.components(separatedBy: "/App/Composition")[1]), encoding: .utf8), after = try String(contentsOf: url, encoding: .utf8)
+            guard before != after else { continue }
+            let lines = Set(after.components(separatedBy: "\n")), dropped = before.components(separatedBy: "\n").filter { !lines.contains($0) }, items = dropped.filter { !$0.hasPrefix("import ") }.map(Cutout.code)
+            let imports = ImportRule.imports(of: after), lost = ImportRule.imports(of: before).subtracting(imports)
+            if !items.allSatisfy({ $0.hasSuffix("),") && $0.count { $0 == "(" } == $0.count { $0 == ")" } && !$0.contains(/[{}\[\]]/) }) { found.append("删断了 \(url.lastPathComponent)") }
+            if !imports.contains(where: component) || items.count < lost.count { found.append("用到的没了 \(url.lastPathComponent)") }
+        }
+        return found.sorted()
     }
 }

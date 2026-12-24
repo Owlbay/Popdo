@@ -29,8 +29,8 @@ public enum Cutout {
         for url in ImportRule.swiftURLs(in: root.appending(path: "App/Composition")) {
             let text = try String(contentsOf: url, encoding: .utf8), used = ImportRule.imports(of: text)
             guard !used.isDisjoint(with: gone) else { continue }
-            if used.contains(where: { modules[$0]?.hasPrefix("Plugins/") == true && !gone.contains($0) }) {
-                try edit(url) { registration($0, without: gone, modules: modules) }   // 几家共用一个登记文件，只去掉它那几行
+            if let rest = registration(text, without: gone, modules: modules) {
+                try rest.write(to: url, atomically: true, encoding: .utf8)
             } else {
                 names += Delivery.names(declaredIn: text)
                 try files.removeItem(at: url)
@@ -67,9 +67,25 @@ public enum Cutout {
             return rest != line && rest.allSatisfy(\.isWhitespace) ? nil : rest
         }.joined(separator: "\n")
     }
-    /// 去掉导入行，以及提到这个目标目录名的行（如厂商清单里的一行）。
-    static func registration(_ text: String, without gone: Set<String>, modules: [String: String]) -> String {
-        let words = gone.filter { text.contains("import \($0)") }.flatMap { module in [module] + (modules[module].flatMap { $0.split(separator: "/").last.map(String.init) }.map { [$0] } ?? []) }
-        return text.components(separatedBy: "\n").filter { line in !words.contains(where: line.contains) }.joined(separator: "\n")
+    /// 几家共用的登记文件（如厂商清单）只去掉导入行，以及提到那一家目录名、自成一行的项；注释里提到不算。
+    /// 返回 nil 表示要整份去掉：留下的只有公共部分，或者有一家找不出这样的行，只删几行会剩下半截。
+    static func registration(_ text: String, without gone: Set<String>, modules: [String: String]) -> String? {
+        let used = ImportRule.imports(of: text)
+        guard used.contains(where: { !gone.contains($0) && modules[$0].map { $0.hasPrefix("Plugins/") && !$0.hasSuffix("/Common") } == true }) else { return nil }
+        var lines = text.components(separatedBy: "\n").filter { ImportRule.imports(of: $0).isDisjoint(with: gone) }
+        for module in used.intersection(gone) {
+            guard let word = modules[module]?.split(separator: "/").last else { return nil }
+            let own = lines.filter { ImportRule.imports(of: $0).isEmpty && code($0).contains(word) }
+            guard !own.isEmpty, own.allSatisfy(isItem) else { return nil }
+            lines.removeAll(where: own.contains)
+        }
+        return lines.joined(separator: "\n")
     }
+    /// 数组里自成一行的一项：以逗号结尾，括号在这一行里配齐。
+    private static func isItem(_ line: String) -> Bool {
+        let code = code(line)
+        return code.hasSuffix(",") && ["()", "[]", "{}"].allSatisfy { pair in code.count { $0 == pair.first } == code.count { $0 == pair.last } }
+    }
+    /// 一行里去掉行尾注释与空白，整行注释得到空串。
+    static func code(_ line: String) -> String { line.replacing(/\s*\/\/.*/, with: "") }
 }
