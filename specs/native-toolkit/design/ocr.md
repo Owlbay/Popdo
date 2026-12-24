@@ -58,7 +58,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    App["App/Composition/OCR/{Vision,QuickCopy,External}+Registration.swift<br/>组件一份，能力两把"] --> V[OCRVision]
+    App["App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift<br/>组件一份，能力两把"] --> V[OCRVision]
     App --> Q[OCRQuickCopy]
     App --> E[OCRExternal]
     V --> C[OCRCommon]
@@ -80,7 +80,7 @@ Packages/Toolkit/Sources/Plugins/OCR/
 ├─ QuickCopy/   OCRQuickCopy  T24  框选取字并复制
 └─ External/    OCRExternal   T25  图文 Chat Completions、PaddleOCR 两个适配器
 Packages/Toolkit/Tests/{OCRCommonTests, OCRVisionTests, OCRQuickCopyTests, OCRExternalTests, OCRFlowTests, OCRTestSupport}
-App/Composition/OCR/{Vision,QuickCopy,External}+Registration.swift      F03 已建三个占位，三张卡各填自己的
+App/Composition/OCR/{Vision,QuickCopy,OCRExternal}+Registration.swift      F03 已建三个占位，三张卡各填自己的
 ```
 
 - 目录即目标，模块名 = 插件目录名 + 子目录名，沿用 `DependencyTests` 现有的推导，不改它的规则。

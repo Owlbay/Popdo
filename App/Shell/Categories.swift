@@ -5,7 +5,7 @@ enum ActionCategory: String, CaseIterable {
     case find = "查找", image = "图片", language = "语言", record = "录制", window = "窗口", other = "其他"
 
     private static let plugins: [PluginID: Self] = [
-        "search": .find, "clipboard": .find, "capture": .image, "ocr": .language, "translate": .language, "speech": .language,
+        "search": .find, "clipboard": .find, "shortcuts": .find, "capture": .image, "ocr": .language, "translate": .language, "speech": .language,
         "record": .record, "windows": .window,
     ]
     /// 没有映射的功能返回 nil，由界面用功能名作组名。

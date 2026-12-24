@@ -2,6 +2,7 @@ import AppKit
 import CapabilityAccess
 import CommandRouting
 import Contracts
+import ExternalRequests
 import Hotkeys
 import PluginRuntime
 import Providers
@@ -13,7 +14,17 @@ import StillCapture
     let permissions: any PermissionAccess, vault: PreferenceVault, data: DataVault
     let runtime: PluginRuntime, center: CommandRouter, pluginCenter: PluginCenterModel
     let hotkeys: HotkeyCenter, shortcuts: ShortcutModel, providers: ProviderCenter
-    private let actionFocus: ActionFocus, dialogs: DialogHost, focus: FocusKeeper, defaults: UserDefaults
+    /// 供登记闭包取用：打开设置与搜索、让出与交还前台、弹提示窗。
+    private(set) weak var shell: (any Shell)?
+    let focus: FocusKeeper, dialogs: DialogHost
+    /// 装进来的全部登记。设置区、开启前确认、维护从这里读。
+    let registered: [Registration]
+    let serviceRelay = ServiceRelay()
+    /// 外接服务的目录，由服务配置的登记换上，换的先后不影响外接请求的登记。没换时什么都不许发。
+    var serviceDirectory: any ServiceDirectory { get { serviceRelay.target } set { serviceRelay.target = newValue } }
+    /// 实时采集占着屏幕时返回 `.busy`，由实时采集的登记换上；选区每次开始前现问。
+    var liveOccupancy: @MainActor () -> ActionError? = { nil }
+    private let actionFocus: ActionFocus, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
 
@@ -25,7 +36,7 @@ import StillCapture
          permissions: any PermissionAccess = SystemPermissions(), focus: FocusKeeper = .shared,
          registrar: any HotkeyRegistrar = CarbonHotkeys(), secrets: any SecretStore = KeychainStore(),
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
-        self.permissions = permissions; self.focus = focus; self.defaults = defaults
+        self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults; registered = registrations
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -93,6 +104,14 @@ import StillCapture
         hotkeys.start()
     }
 
+    /// 启动完成时由 AppDelegate 调一次，依次执行各登记的 `launch`。
+    func launch() { registered.forEach { $0.launch(self) } }
+
+    /// 搜索面板的来源：命令在前，之后是各登记给的。
+    func makeSearchSources() -> [any SearchSource] {
+        [CommandSource(center: center, shortcut: shortcut)] + registered.flatMap { $0.searchSources(self) }
+    }
+
     /// 关闭、清数据的询问贴在哪个窗口上；没有就居中显示。
     func attachDialogs(to window: @escaping () -> NSWindow?) { dialogs.window = window }
 
@@ -112,18 +131,26 @@ import StillCapture
         return menu
     }
 
-    /// 设置窗口与它的全部页面。各卡在这里加入自己的一页，次序即侧栏的次序。
+    /// 侧栏上段的次序，按页面编号。各登记的页面要能插到固定的几页中间，所以集中定在这里；表里没有的排在最后。
+    private static let generalPages = ["features", "general", "shortcuts", "services", "permissions", "running"]
+    private static func ordered(_ entries: [SidebarEntry]) -> [SidebarEntry] {
+        // 只排上段：功能页的编号可能与上段的相同，次序由插件头定。
+        generalPages.flatMap { id in entries.filter { $0.section == .general && $0.id == id } }
+            + entries.filter { $0.section != .general || !generalPages.contains($0.id) }
+    }
+
+    /// 设置窗口与它的全部页面：固定的几页加各登记的 `pages`。
     /// - Parameter restart: 恢复模式里的「正常启动」。
     func makeSettings(autosaveName: String = "tapSettings", restart: @escaping () -> Void = {}) -> TapSettingsWindow {
         let data = PermissionsDataModel(center: pluginCenter, commands: center, permissions: permissions)
         // 两个模型由窗口启停，不由各页：换到别的页时侧栏的计数和三角还要靠它们更新。
         let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, onPresented: { [pluginCenter, shortcuts] isPresented in
             if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
-        }) { [pluginCenter, shortcuts] in
-            pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
+        }) { [self, pluginCenter, shortcuts] in
+            Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
                 SidebarEntry("shortcuts", "快捷键", symbol: "keyboard", section: .general, hasFind: true) { ShortcutsPage(model: shortcuts) },
                 SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
-            ]
+            ] + registered.flatMap { $0.pages(self) })
         }
         attachDialogs { [weak settings] in settings?.window }
         shortcuts.openFeature = { [weak settings, catalog = center.catalog] component in
@@ -162,7 +189,7 @@ import StillCapture
 }
 
 /// 提示窗贴在设置窗口上；它没开着，或已经贴着一个时居中显示。
-@MainActor private final class DialogHost {
+@MainActor final class DialogHost {
     var window: () -> NSWindow? = { nil }
     private let focus: FocusKeeper
     init(focus: FocusKeeper) { self.focus = focus }

@@ -176,7 +176,8 @@ private final class InMemory: UserDefaults {
     /// 拿现在的仓库做一遍，逐个组件都要去得掉（MOD-06）。真正构建见 README 的 cut。
     @Test func 现在的每个组件都只在登记处被提到() throws {
         let files = FileManager.default, parts = ImportRule.modules(in: root.appending(path: "Packages/Toolkit/Sources")).filter { $0.value.hasPrefix("Plugins/") && !$0.value.hasSuffix("/Common") }
-        #expect(!parts.isEmpty)
+        let delivered = try Delivery.modules(in: root)
+        #expect(!parts.isEmpty && !delivered.isDisjoint(with: parts.keys))
         for part in parts.keys {
             let copy = files.temporaryDirectory.appending(path: "ReleaseMatrix-\(UUID().uuidString)")
             defer { try? files.removeItem(at: copy) }
@@ -184,7 +185,10 @@ private final class InMemory: UserDefaults {
             for path in ["App", "Packages/Toolkit/Package.swift", "Packages/Toolkit/Sources"] { try files.copyItem(at: root.appending(path: path), to: copy.appending(path: path)) }
             #expect(try Cutout.apply([part], to: copy).isEmpty, "\(part)")
             #expect(try !String(contentsOf: copy.appending(path: "Packages/Toolkit/Package.swift"), encoding: .utf8).contains("\"\(part)\""))
-            #expect(try !Delivery.modules(in: copy).contains(part) && Delivery.modules(in: root).contains(part))
+            #expect(try Delivery.modules(in: copy).isDisjoint(with: [part]))
+            // 只剩占位的还没交付；写了真代码就必须有人登记。
+            let isPlaceholder = try files.contentsOfDirectory(atPath: root.appending(path: "Packages/Toolkit/Sources/\(parts[part]!)").path) == ["Placeholder.swift"]
+            #expect(isPlaceholder || delivered.contains(part), "\(part)")
         }
     }
 }

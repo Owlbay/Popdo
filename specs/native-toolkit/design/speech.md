@@ -98,7 +98,7 @@ Packages/Toolkit/Sources/Plugins/Speech/
    ├─ TranscriptionAdapters.swift  whisper.cpp 与 /v1/audio/transcriptions：请求草稿与响应解析，纯函数
    ├─ Multipart.swift
    └─ ExternalTranscription.swift  实现 ClipTranscription，接 T13、T14
-App/Composition/Speech/{Dictation,Insert,External}+Registration.swift
+App/Composition/Speech/{Dictation,Insert,SpeechExternal}+Registration.swift
 Packages/Toolkit/Tests/{SpeechDictation,SpeechInsert,SpeechExternal}Tests/
 ```
 
@@ -585,7 +585,7 @@ T11、T13、T14 的期望见第 3 节末尾的表。
 |---|---|---|---|
 | T31 | T03、T04、T11，第 12 节第 1、3、4、7 项 | `SpeechCommon`、`DictationComponent`、两个替身协议的正式实现、设置行 | `Plugins/Speech/Common/*`、`Plugins/Speech/Dictation/*`、`Tests/SpeechDictationTests/*`、`App/Composition/Speech/Dictation+Registration.swift`；语音识别的用途说明已由框架卡 F03 加进 `Config/App.xcconfig`，`SystemPermissions.swift` 的语音识别分支由 F08 补，本卡不改这两个文件、`AppTests` 里一条「用途说明存在」 |
 | T32 | T31 | `SystemTextInsertion` | `Plugins/Speech/Insert/*`、`Tests/SpeechInsertTests/*`、`App/Composition/Speech/Insert+Registration.swift` |
-| T33 | T31、T13、T14 | `ExternalTranscription`、两个适配器 | `Plugins/Speech/External/*`、`Tests/SpeechExternalTests/*`、`App/Composition/Speech/External+Registration.swift` |
+| T33 | T31、T13、T14 | `ExternalTranscription`、两个适配器 | `Plugins/Speech/External/*`、`Tests/SpeechExternalTests/*`、`App/Composition/Speech/SpeechExternal+Registration.swift` |
 
 框架裁决后没有要串行集成的文件：`Package.swift`、`Plugins.swift`（插件头次序 60）与三个占位登记已由 F03 一次加好，`SystemPermissions.swift` 归 F08。以下原文留作记录——串行集成的仍只有 `Package.swift` 与 `App/Composition/Plugins.swift`：三张卡各报出要加的行，`Plugins.swift` 另加一次插件头 `PluginManifest(id: "speech", title: "语音输入", symbol: "mic", order: 60, components: [])`。`SystemPermissions.swift` 与 T11 改的是同一个文件的相邻分支，T11 先合。
 

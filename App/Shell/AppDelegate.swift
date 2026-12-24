@@ -26,12 +26,13 @@ extension OSSignposter {
         NSApp.mainMenu = MainMenu.make()
         // 只看启动这一刻：按住 Shift 即恢复启动，全部功能不运行，但仍可在「功能」总页关掉有问题的那个（PLG-05）。
         let isRecovering = NSEvent.modifierFlags.contains(.shift)
-        let composition = Composition(shell: self, recovering: isRecovering), center = composition.center
+        let composition = Composition(shell: self, recovering: isRecovering)
         self.composition = composition
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
-        searchPanel = SearchPanel(center: center, sources: [CommandSource(center: center, shortcut: composition.shortcut)])
+        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources())
         let settings = composition.makeSettings { [weak self] in self?.restart() }
         self.settings = settings
+        composition.launch()
         composition.openAtLaunch(settings)
         RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
     }

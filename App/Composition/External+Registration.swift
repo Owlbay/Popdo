@@ -8,7 +8,8 @@ extension Registration {
     /// 哪种服务能添加，由提供适配器的组件在自己的登记里 `app.providers.add(…)`。
     static let external = Registration(services: { app in
         let reviewer = RequestReviewSheet { let hold = FocusKeeper.shared.hold(); return { hold.end() } }
-        let center = ExternalCenter(directory: app.providers.source, transport: SystemTransport(), reviewer: reviewer)
+        let center = ExternalCenter(directory: app.serviceRelay, transport: SystemTransport(), reviewer: reviewer)
+        app.serviceDirectory = app.providers.source
         app.providers.connect(center, as: app.ledger.host)
         app.capabilities.register(.external) { center.client(for: $0) }
         app.capabilities.register(.providers) { [providers = app.providers] _ in providers }

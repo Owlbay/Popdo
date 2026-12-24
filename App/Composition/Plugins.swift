@@ -1,32 +1,54 @@
 import Contracts
 
-/// 统一注册表。这是多张卡都要改的唯一一处装配代码：每卡加一行，由主会话串行集成。
+/// 统一注册表。每个名字一个登记文件，各组以后只改自己的那个文件。同插件的组件按这里的次序列出。
+/// 应用目标里不能有两个同名文件，所以识字、语音的外接登记，文件名带上插件名。
 extension Composition {
 #if STAGE_EMPTY_HOST   // 检查用的空宿主构建，见 Config/EmptyHost.xcconfig
     static let registrations: [Registration] = []
 #else
     static let registrations: [Registration] = [
+        .hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts,
         .selection,
         .microphone,
         .external,
+        .providers,
         .workload,
+        .liveCapture,
+        .keyDirectory,
+        .searchApps, .searchFiles, .searchIndex,
         .shot,
         .editor,
         .pin,
+        .scroll,
+        .clipboardHistory,
+        .ocrVision, .ocrQuickCopy, .ocrExternal,
+        .translatePanel, .translateSystem, .translateModel, .translateAPI, .translateVendors,
+        .speechDictation, .speechInsert, .speechExternal,
+        .recordCommon, .recordVideo, .recordGIF,
+        .windowsLayout,
+        .shortcutsMap,
     ]
 #endif
     /// 插件本身的名称、图标与顺序；组件由上面的登记归入。
     static let pluginHeaders: [PluginManifest] = [
+        PluginManifest(id: "search", title: "搜索", symbol: "magnifyingglass", order: 5, components: []),
         PluginManifest(id: "capture", title: "截图", symbol: "dot.viewfinder", order: 10, components: []),
+        PluginManifest(id: "clipboard", title: "剪贴板", symbol: "clipboard", order: 20, components: []),
+        PluginManifest(id: "ocr", title: "识字", symbol: "text.viewfinder", order: 40, components: []),
+        PluginManifest(id: "translate", title: "翻译", symbol: "translate", order: 50, components: []),
+        PluginManifest(id: "speech", title: "语音输入", symbol: "mic", order: 60, components: []),
+        PluginManifest(id: "record", title: "录制", symbol: "record.circle", order: 70, components: []),
+        PluginManifest(id: "windows", title: "窗口", symbol: "rectangle.split.2x1", order: 80, components: []),
+        PluginManifest(id: "shortcuts", title: "查快捷键", symbol: "command", order: 90, components: []),
     ]
     static var plugins: [PluginManifest] { plugins(from: pluginHeaders, registrations) }
 
-    /// 没有组件的插件不列出：未交付的功能不该出现在界面上。
+    /// 没有组件的插件不列出：未交付的功能不该出现在界面上。只有公共部分的也不列：它没有自己的开关，单独开不了。
     static func plugins(from headers: [PluginManifest], _ registrations: [Registration]) -> [PluginManifest] {
         headers.map { header in
             var plugin = header
             plugin.components = registrations.filter { $0.plugin == header.id }.flatMap(\.components).map { $0.manifest }
             return plugin
-        }.filter { !$0.components.isEmpty }
+        }.filter { $0.components.contains { !$0.isShared } }
     }
 }

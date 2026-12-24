@@ -438,7 +438,7 @@ public func pauseAll() -> Subscription                 // 与 isRecording 同一
 - 按组件暂停是单独的状态 `.paused`，不复用 `.suspended(nil)`。后者的意思是「录入期间暂时撤下、照常显示」，`shortcut(for:)` 对它照常返回组合；暂停的键不该出现在菜单里，所以 `shortcut(for:)` 对 `.paused` 返回 nil，快捷键页显示「已暂停」。
 - 「该不该向系统注册」只在一处判断，三个条件都不成立才注册：正在录入、`pauseAll()` 的占用数大于零、所属组件被暂停。任何一个变化都走同一个重算，不各自注册或注销——否则录入结束会把暂停组件的键注册回去。
 - 「按住 / 按一下」的选择由 `Look.TriggerPicker(action:)` 提供（E12），宿主一侧用现成的 `ShortcutModel.setHold(_:_:)`。听写设置里的「按键方式」就是它，不另造接口。
-- 快捷键页：界面名读 `scopeTitles`；出现时调 `recheck()`；认 `RevealTarget.shortcut`；提供 `.keyPreset` 的批量预检面板；录到 ⌘⏎ 这类常用组合时给一句提醒。
+- 快捷键页：界面名读 `scopeTitles`；出现时调 `recheck()`；认 `RevealTarget.shortcut`；提供 `.keyPreset` 的批量预检面板；录到 ⌘N 这类常用组合时给一句提醒。
 - 「首次打开不列默认关闭的组件的建议键」归 T08（host.md 5.5：快捷键卡片只列选中组件的动作），不在这张卡。
 
 ### E10 搜索来源
@@ -617,9 +617,9 @@ open class FloatingPanel: NSPanel {
 |---|---|---|---|---|
 | `SearchCommon`、`SearchApps`、`SearchFiles`、`SearchIndex` | `Plugins/Search/{Common,Apps,Files,Index}` | `Look`；后三个另加 `SearchCommon` | `Search/{Apps,Files,Index}` | 搜索组 |
 | `ClipboardHistory` | `Plugins/Clipboard/History` | `Look` | `Clipboard/History` | 剪贴板组 |
-| `OCRCommon`、`OCRVision`、`OCRQuickCopy`、`OCRExternal` | `Plugins/OCR/{Common,Vision,QuickCopy,External}` | Vision、QuickCopy：`OCRCommon`、`Selection`、`Look`；External：`OCRCommon`、`ExternalRequests`、`Providers` | `OCR/{Vision,QuickCopy,External}` | 识字组 |
+| `OCRCommon`、`OCRVision`、`OCRQuickCopy`、`OCRExternal` | `Plugins/OCR/{Common,Vision,QuickCopy,External}` | Vision、QuickCopy：`OCRCommon`、`Selection`、`Look`；External：`OCRCommon`、`ExternalRequests`、`Providers` | `OCR/{Vision,QuickCopy,OCRExternal}` | 识字组 |
 | `TranslateCommon`、`TranslatePanel`、`TranslateSystem`、`TranslateModel`、`TranslateAPI`、`TranslateDeepL`、`TranslateYoudao` | `Plugins/Translate/{Common,Panel,System,Model,API,DeepL,Youdao}` | Panel：`TranslateCommon`、`Look`、`Selection`；Model、API：`TranslateCommon`、`ExternalRequests`、`Providers`；其余：`TranslateCommon` | `Translate/{Panel,System,Model,API,Vendors}` | 翻译组 |
-| `SpeechCommon`、`SpeechDictation`、`SpeechInsert`、`SpeechExternal` | `Plugins/Speech/{Common,Dictation,Insert,External}` | Dictation：`SpeechCommon`、`MicrophoneAccess`、`Look`；Insert：`SpeechCommon`；External：`SpeechCommon`、`ExternalRequests`、`Providers` | `Speech/{Dictation,Insert,External}` | 语音组 |
+| `SpeechCommon`、`SpeechDictation`、`SpeechInsert`、`SpeechExternal` | `Plugins/Speech/{Common,Dictation,Insert,External}` | Dictation：`SpeechCommon`、`MicrophoneAccess`、`Look`；Insert：`SpeechCommon`；External：`SpeechCommon`、`ExternalRequests`、`Providers` | `Speech/{Dictation,Insert,SpeechExternal}` | 语音组 |
 | `LiveCapture` | `Services/LiveCapture` | `Look`、`StillCapture`、`MicrophoneAccess` | `LiveCapture` | 录制组 |
 | `CaptureCommon`、`CaptureScroll` | `Plugins/Capture/{Common,Scroll}` | `Look`；Scroll 另加 `LiveCapture`、`CaptureCommon`。`CaptureEditor` 那一行加 `CaptureCommon` | `Capture/Scroll` | 录制组 |
 | `RecordCommon`、`RecordVideo`、`RecordGIF` | `Plugins/Record/{Common,Video,GIF}` | `LiveCapture`、`Look`；后两个另加 `RecordCommon` | `Record/{Common,Video,GIF}`（`Common` 登记公共部分 `record.controls`） | 录制组 |
@@ -745,6 +745,8 @@ flowchart LR
 | 「全部快捷键」设计里的名字与本文不同（`KeyText` 是服务目标、`host.keyPause` 是单独的钥匙） | 那份设计在另一棵工作树，本次没有改它 | 它定稿时照本文改：显示文字在契约里，暂停全局键是 `.shortcuts` 的一个方法，`RevealTarget` 用本文的 |
 
 ## 附录 A 契约声明原文（F01 照抄）
+
+F01 已落地，以后以源码为准。公开声明与这里一字不差；有三处函数体按复查改过：`Owner.revoke()` 每个回调执行前再看凭据是否有效，`Ledger.retryCleanup(of:)` 重试后发 `changes`，`Catalog` 把同一个保留入口合成一条冲突。
 
 下面是 `Sources/Core/Contracts/` 在 F01 之后的全部增补，从编译通过的副本里原样取出（核实方法见开头的表）。新文件给全文，已有文件给差异。F01 只需再写替身与测试。
 
