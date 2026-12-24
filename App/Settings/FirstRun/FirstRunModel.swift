@@ -9,8 +9,14 @@ import Observation
     /// 有建议键、可改绑的动作。目录里只有已交付的功能。
     let rows: [Row]
     let recorder = KeyRecorder()
-    /// 每行要绑的组合。已经绑过的沿用现在的，否则重新打开后点「开始」会把用户改过的键盖掉。
-    private(set) var drafts: [ActionID: HotkeyBinding]
+    /// 每行要绑的组合。没在这扇窗里动过的行现取现在的绑定：窗开着时用户可能去设置里改了键，点「开始」不能盖回去。
+    var drafts: [ActionID: HotkeyBinding] {
+        Dictionary(uniqueKeysWithValues: rows.compactMap { row in
+            (edits[row.id] ?? hotkeys.bindings[row.id] ?? hotkeys.suggested(for: row.id)).map { (row.id, $0) }
+        })
+    }
+    /// 在这扇窗里录过或清过的行，清掉的为 nil。
+    private var edits: [ActionID: HotkeyBinding?] = [:]
     /// 最近一次旁白念的话。成功后界面上不留文字，只靠它知道设成了什么。
     @ObservationIgnored private(set) var notice: String?
     /// 用户动过的开关。没动过的跟随功能勾选，本轮没有勾选，即开。
@@ -21,9 +27,6 @@ import Observation
         self.hotkeys = hotkeys
         let found = center.catalog.actions.filter { hotkeys.suggested(for: $0.id) != nil }
         rows = found.map { Row(id: $0.id, title: $0.title) }
-        drafts = Dictionary(uniqueKeysWithValues: found.compactMap { action in
-            (hotkeys.bindings[action.id] ?? hotkeys.suggested(for: action.id)).map { (action.id, $0) }
-        })
         recorder.onRecording = { [weak hotkeys] in hotkeys?.isRecording = $0 != nil }
         recorder.record = { [weak self] id, combo in self?.record(id, combo) }
         recorder.clear = { [weak self] in self?.clear($0) }
@@ -56,12 +59,14 @@ import Observation
             report("\(combo.spokenText) 没有设成，组合键不可用")
             return "组合键不可用"
         }
-        drafts[id] = new
+        edits[id] = new
         report("已设为 \(combo.spokenText)")
         return nil
     }
     private func clear(_ id: ActionID) {
-        if let old = drafts.removeValue(forKey: id) { report("已清除 \(old.combo.spokenText)") }
+        guard let old = drafts[id] else { return }
+        edits.updateValue(nil, forKey: id)
+        report("已清除 \(old.combo.spokenText)")
     }
     /// 已经绑过、却没注册上的键。被别的应用占着要注册时才知道，预检查不出来。
     private func isDead(_ id: ActionID, _ combo: KeyCombo) -> Bool {

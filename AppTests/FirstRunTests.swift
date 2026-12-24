@@ -1,8 +1,10 @@
 import AppKit
+import CommandRouting
 import Contracts
 import Foundation
 import Hotkeys
 @testable import MacToolkit
+import Observation
 import Testing
 
 /// 内存里的系统注册表。
@@ -16,6 +18,38 @@ import Testing
         handlers[combo] = handler
     }
     func unregister(_ combo: KeyCombo) { handlers[combo] = nil }
+}
+
+/// 窗开着时在别处改了键。不显示窗口。
+@MainActor @Suite struct 首次设置的草稿 {
+    private let hotkeys: HotkeyCenter, model: FirstRunModel
+    private let id = ActionID("host.search"), j = KeyCombo(38, [.control, .command]), free = KeyCombo(5, [.control, .option, .command]), other = KeyCombo(40, [.control, .option, .command])
+    init() {
+        let center = CommandRouter.stub()
+        hotkeys = HotkeyCenter(center: center, registrar: Keys(), bindings: [:])
+        model = FirstRunModel(center: center, hotkeys: hotkeys)
+    }
+    private func record(_ combo: KeyCombo) { model.recorder.begin(id, ""); model.recorder.press(combo); model.recorder.release() }
+
+    @Test func 没动过的行跟着别处的改动_点开始不盖回去() throws {
+        #expect(model.drafts == [id: HotkeyBinding(j)] && model.isOn(id))
+        var changes = 0
+        withObservationTracking { _ = model.drafts } onChange: { MainActor.assumeIsolated { changes += 1 } }
+        try hotkeys.bind(id, to: HotkeyBinding(free))
+        #expect(changes == 1 && model.drafts == [id: HotkeyBinding(free)] && model.chosen == [id: HotkeyBinding(free)])
+        #expect(hotkeys.apply(model.chosen).isEmpty && hotkeys.bindings == [id: HotkeyBinding(free)])
+        hotkeys.clear(id)                                                 // 别处清掉就回到建议键，窗里照样看得见
+        #expect(model.drafts == [id: HotkeyBinding(j)])
+    }
+    @Test func 在窗里录过或清过的行_以窗里的为准() throws {
+        record(free)
+        try hotkeys.bind(id, to: HotkeyBinding(other))
+        #expect(model.drafts == [id: HotkeyBinding(free)] && model.chosen == [id: HotkeyBinding(free)])
+        record(KeyCombo(51))
+        #expect(model.drafts.isEmpty && model.chosen == [id: nil])
+        try hotkeys.bind(id, to: HotkeyBinding(j))
+        #expect(model.drafts.isEmpty && model.chosen == [id: nil])
+    }
 }
 
 @MainActor @Suite(.serialized, .ownsScreen) final class 首次打开 {
