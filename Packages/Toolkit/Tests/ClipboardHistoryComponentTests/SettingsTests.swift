@@ -575,6 +575,67 @@ import ToolkitTestSupport
         try await desk(rig).clear(.everything)
         #expect(await desk(rig).usage()?.count == 0 && desk(rig).cleaningFailure == nil)
     }
+    /// 只删未收藏的：写不下日志时先删图片的文件腾地方；腾不出来的照实说，一条不少。
+    @Test(arguments: [false, true], [HistoryKind.image, .text]) func 磁盘已满时只删未收藏的_图片做得成_文字说原因(isLive: Bool, kind: HistoryKind) async throws {
+        let isFull = Flag(false), folder = Mutex<URL?>(nil), faults = StoreFaults(commit: { () throws(StoreError) in
+            let left = folder.withLock { $0 }.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.appending(path: "blobs").path) } ?? []
+            if isFull.isOn, left.isEmpty || left.contains("2.png") { throw .full }
+        })
+        let rig = try await rig(3, faults: faults), names = ["1.png", "2.png", "3.png"]
+        folder.withLock { $0 = rig.folder }
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET kind = \(kind.rawValue), ext = 'png', favorite = (id = 1)")
+        if isLive { _ = try await rig.start(faults); await rig.settle() }
+        if kind == .image { for name in names { try Data().write(to: rig.folder.appending(path: "blobs/\(name)")) } }
+        isFull.isOn = true
+        let context = rig.bench.settingsContext(for: Rig.id), model = HistorySettingsModel(context)
+        rig.fakes.prompts.answer = { _ in Answer(button: "rest") }
+        model.clear()
+        if kind == .image {
+            #expect(await eventually { (try? self.count(rig)) == 1 })
+            #expect(rig.files("blobs") == ["1.png"] && model.problem == nil)
+        } else {
+            #expect(await eventually { model.problem == "没有清除：磁盘已满" })
+            #expect(try count(rig) == 3)
+        }
+        #expect(try raw(rig, "SELECT id FROM entry WHERE favorite = 1") == 1)
+        await rig.settle()
+        context.close()
+    }
+    /// 磁盘腾出来之后写成过一次，就不再说磁盘已满；没写成的、别的原因的都留着。
+    @Test(arguments: ["存一条", "改紧", "关着改紧", "关着到期", "只删未收藏的"], [StoreError.full, .failed]) func 没清理完的原因_写成一次之后(how: String, error: StoreError) async throws {
+        let isBroken = Flag(), isLive = !how.hasPrefix("关着"), policy = Policy(keep: how == "关着到期" ? 7 : nil, count: nil, megabytes: nil)
+        let rig = try await rig(3, policy, faults: StoreFaults(commit: { () throws(StoreError) in if isBroken.isOn { throw error } }))
+        if isLive { _ = try await rig.start(StoreFaults(commit: { () throws(StoreError) in if isBroken.isOn { throw error } })); await rig.settle() }
+        let context = rig.bench.settingsContext(for: Rig.id), model = HistorySettingsModel(context)
+        model.appear()
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await finished(rig))
+        #expect(await eventually { model.stuck?.isFull == (error == .full) })
+        if isLive { await rig.copy("还是存不下"); #expect(desk(rig).cleaningFailure == error.shown) }
+        isBroken.isOn = false
+        switch how {
+        case "存一条": await rig.copy("存得下了")
+        case "只删未收藏的": try await desk(rig).clear(.unfavorited)
+        case "关着到期":
+            _ = await desk(rig).usage()        // 没有到期的，不算写成过
+            #expect(desk(rig).cleaningFailure == error.shown)
+            try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET copied_at = copied_at - 86400 * 10")
+            #expect(await desk(rig).usage()?.count == 0)
+            #expect(try count(rig) == 0)
+        default:
+            try await desk(rig).apply { $0.policy.count = 100 }        // 没有要删的，不算写成过
+            #expect(desk(rig).cleaningFailure == error.shown)
+            try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET copied_at = copied_at - 86400 * 10")
+            try await desk(rig).apply { $0.policy.keepAll(1) }
+            #expect(await finished(rig))
+        }
+        await rig.settle()
+        // 清除做成了，记录都没了，什么原因都不用再说。
+        let isGone = error == .full || how == "只删未收藏的"
+        #expect(desk(rig).cleaningFailure == (isGone ? nil : error.shown))
+        #expect(await eventually { model.failure == (isGone ? nil : error.shown) })
+        context.close()
+    }
     @Test func 别的原因没清完_与磁盘已满分得开_再清一次就没有了() async throws {
         let isBroken = Flag(), rig = try await rig(3, faults: StoreFaults(commit: { () throws(StoreError) in if isBroken.isOn { throw .failed } }))
         let plan = try await desk(rig).preview(texts)

@@ -40,16 +40,29 @@ import Observation
     private(set) var imageActions: [ActionDescriptor] = []
     /// 第一次查询回来之前不说「还没有记录」。
     private(set) var isLoaded = false
+    /// 换了词或筛选，过了一会儿第一页还没回来：旧的行收起来了，放着转圈。
+    private(set) var isWaiting = false
     /// 该收起了。
     @ObservationIgnored var onFinish: () -> Void = {}
+    /// 多久还没回来才放转圈。
+    static let limit = Duration.milliseconds(200)
+    /// 等那么久。测试换成自己放行的。
+    @ObservationIgnored var patience: @MainActor () async -> Void = { try? await Task.sleep(for: HistoryPanelModel.limit) }
 
     @ObservationIgnored private unowned let history: HistoryComponent
     @ObservationIgnored private var subscription: Subscription?
     /// 只收最新一次查询的结果。重取与接着取用同一个号，同时只有一个在取。
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var isFetching = false
-    /// 换过词或筛选，第一页还没回来。途中来了新记录要重取，也得记着是回到最上面。
+    /// 第一页还没回来，回来时回到最上面。途中库又变了就记下 `isStale`，等它回来再重取：清理时一直在变，每次都从头来就老也等不到。
     @ObservationIgnored private var startsOver = false
+    @ObservationIgnored private var isStale = false
+    /// 换过词或筛选，第一页还没回来：看着的是旧的行，动作都不能落在上面。库变了引起的重取不算。
+    @ObservationIgnored private var isSearching = false
+    /// 这时按过回车：用在新的第一行上。
+    @ObservationIgnored private var entersFirst = false
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+    @ObservationIgnored private let preread = Preread()
     @ObservationIgnored private var isAtEnd = false
     /// 该往下走一行，而下一行还没取回来：等到了再走。值是从哪一行走。
     @ObservationIgnored private var stepping: Int64?
@@ -87,23 +100,37 @@ import Observation
     func close() {
         subscription = nil
         asked += 1; isFetching = false; isAtEnd = false; stepping = nil; offset = 0
+        waiting?.cancel(); isSearching = false; isWaiting = false; entersFirst = false; isStale = false
         rows = []; selection = nil; detail = nil; image = nil; thumbnails = [:]; order = []; broken = []; failure = nil; actionIndex = nil
     }
 
     // MARK: 查找
 
     var words: [String] { RowText.words(query) }
-    func type(_ text: String) { guard text != query else { return }; query = text; reload(fromTop: true) }
-    func choose(_ filter: Filter) { guard filter != self.filter else { return }; self.filter = filter; reload(fromTop: true) }
-    func toggleFavorites() { onlyFavorites.toggle(); reload(fromTop: true) }
-    func showFavorites() { query = ""; filter = .all; onlyFavorites = true; reload(fromTop: true) }
-    func clearFilters() { query = ""; filter = .all; onlyFavorites = false; reload(fromTop: true) }
+    func type(_ text: String) { guard text != query else { return }; query = text; search() }
+    func choose(_ filter: Filter) { guard filter != self.filter else { return }; self.filter = filter; search() }
+    func toggleFavorites() { onlyFavorites.toggle(); search() }
+    func showFavorites() { query = ""; filter = .all; onlyFavorites = true; search() }
+    func clearFilters() { query = ""; filter = .all; onlyFavorites = false; search() }
+    private func search() {
+        isSearching = true; entersFirst = false; actionIndex = nil
+        reload(fromTop: true)
+        waiting?.cancel()
+        waiting = Task { [weak self, patience] in
+            await patience()
+            guard !Task.isCancelled, let self, isSearching else { return }
+            isWaiting = true
+            rows = []
+            select(nil)
+        }
+    }
 
     /// 从头重取。平时取到不少于已显示的地方；换词、换筛选（`fromTop`）只取第一页。
     private func reload(fromTop: Bool = false) {
-        if fromTop { startsOver = true; stepping = nil }
+        if fromTop { startsOver = true; stepping = nil } else if startsOver, isFetching { isStale = true; return }
+        isStale = false
         asked += 1; isFetching = true
-        let number = asked, words = words, kind = filter.kind, onlyFavorites = onlyFavorites
+        let number = asked, preread = preread, words = words, kind = filter.kind, onlyFavorites = onlyFavorites
         // 多要一行：正好来了一条新的时，一次就够着原来的末行。
         let count = startsOver ? Self.page : max(Self.page, rows.count + 1), tail = startsOver ? nil : rows.last
         history.background { [weak self] history in
@@ -112,13 +139,18 @@ import Observation
             var found: [HistoryRow] = [], isAtEnd = false, size = count
             do throws(ActionError) {
                 repeat {
-                    let next = try await history.page(words, kind, onlyFavorites: onlyFavorites, after: found.last, atMost: size)
+                    let next = try await history.page(words, kind, onlyFavorites: onlyFavorites, after: found.last, atMost: size, preread)
                     guard self?.isCurrent(number) == true else { return }
                     found += next; isAtEnd = next.count < size; size = Self.page
                 } while !isAtEnd && tail.map { Self.isAbove(found[found.count - 1], $0) } == true
             } catch {
                 guard let self, isCurrent(number) else { return }
-                if case .cancelled = error { isFetching = false; stepping = nil; return }
+                if case .cancelled = error {
+                    isFetching = false; stepping = nil
+                    // 第一页等不来就一直不能动，再取一次。
+                    if startsOver { reload() }
+                    return
+                }
                 found = []; isAtEnd = true
             }
             guard let self else { return }
@@ -126,6 +158,7 @@ import Observation
             state = history.state
             self.isAtEnd = isAtEnd
             adopt(found)
+            if isStale { reload() }
         }
     }
     /// 快到末尾了，或正等着往下走，就接着取一页。取不到不说，再滚或再按时重试。
@@ -157,8 +190,12 @@ import Observation
         isLoaded = true
         if startsOver {
             startsOver = false; stepping = nil
+            waiting?.cancel(); isSearching = false; isWaiting = false
             scroll(to: 0)
-            return select(new.first?.id)
+            select(new.first?.id)
+            // 等的时候按的回车。没有结果就作罢。
+            if entersFirst { entersFirst = false; runSelected() }
+            return
         }
         var chosen = selection
         if !new.contains(where: { $0.id == chosen }) { chosen = (place.map { place in new.first { Self.isAbove(old[place], $0) } ?? new.last } ?? new.first)?.id }
@@ -240,7 +277,7 @@ import Observation
     var warning: Warning? { switch state { case .paused: .paused; case .noAccess: .noAccess; case .diskLow: .diskLow; case .diskFull: .diskFull; default: nil } }
     var empty: Empty? {
         switch state { case .unreadable, .notOpened: return .unreadable; default: break }
-        guard isLoaded, rows.isEmpty else { return nil }
+        guard isLoaded, !isWaiting, rows.isEmpty else { return nil }
         return words.isEmpty && filter == .all && !onlyFavorites ? .noRecords : .noMatches
     }
     func resume() { try? history.setPaused(false, from: .resultPanel) }
@@ -265,9 +302,10 @@ import Observation
         ]
     }
     private static let edit: ActionID = "capture.editor.open"
+    private static let keys = [HistoryComponent.Keys.copyPlain, HistoryComponent.Keys.edit, HistoryComponent.Keys.favorite, HistoryComponent.Keys.delete, HistoryComponent.Keys.more]
 
     func toggleActions() {
-        guard actionIndex == nil, selected != nil else { actionIndex = nil; return }
+        guard actionIndex == nil, !isSearching, selected != nil else { actionIndex = nil; return }
         imageActions = history.imageActions
         actionIndex = 0; stepping = nil
     }
@@ -281,16 +319,26 @@ import Observation
     }
     /// Esc：先收浮层。返回 false 即没有可退的，该关面板了。
     func back() -> Bool {
+        entersFirst = false
         guard actionIndex != nil else { return false }
         actionIndex = nil
         return true
     }
     /// 回车。
     func runSelected() {
+        if isSearching { entersFirst = true; return }
         if let actionIndex, actions.indices.contains(actionIndex) { run(actions[actionIndex]) } else if let first = actions.first { run(first) }
+    }
+    /// 双击一行。旧的行不算，也不当成按了回车。
+    func run(row id: Int64) {
+        if isSearching { return }
+        select(id)
+        runSelected()
     }
     /// 固定按键；现在没有这个动作就返回 false。
     func run(_ key: KeyCombo) -> Bool {
+        // 等第一页时不算，但也不漏给输入框：⌘⌫ 在那里会删掉搜索词。
+        if isSearching { return Self.keys.contains(key) }
         if key == HistoryComponent.Keys.more { toggleActions(); return true }
         imageActions = history.imageActions
         guard let action = actions.first(where: { $0.key == key }) else { return false }
@@ -298,7 +346,7 @@ import Observation
         return true
     }
     func run(_ action: Action) {
-        guard let row = selected, !isBusy else { return }
+        guard !isSearching, let row = selected, !isBusy else { return }
         // 按过 ↓ 还没走到：要删的多半是下一行，删了又撤不回，这一下不算。别的动作就用在选中的这一行，不再往下走，不成时说得出原因。
         if stepping != nil, case .delete = action.kind { return }
         actionIndex = nil; stepping = nil

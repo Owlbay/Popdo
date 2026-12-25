@@ -354,6 +354,99 @@ private final class Log: Sendable {
         #expect(try await count(store) == 3000)
     }
 
+    // MARK: 磁盘写满时只删未收藏的
+
+    /// 有的图片，有的文字，各有一条收藏；图片都有文件。`free` 个文件没了才写得下。
+    private func full(_ free: Int, texts: Int, images: Int, error: StoreError = .full) async throws -> HistoryStore {
+        let folder = folder, log = log, total = images
+        let store = try await store(texts + images) {
+            $0.commit = { () throws(StoreError) in
+                let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "blobs").path).count) ?? 0
+                if total - left < free { throw error }
+            }
+            $0.log = { log.add($0) }
+        }
+        try Database(file).execute("UPDATE entry SET kind = 3 WHERE id > \(texts); UPDATE entry SET favorite = 1 WHERE id IN (1, \(texts + 1))")
+        for id in texts + 1..<texts + images + 1 { for name in ["blobs/\(id).png", "thumbs/\(id).jpg"] { try Data().write(to: folder.appending(path: name)) } }
+        return store
+    }
+    /// 文字比图片多、也比图片旧：照样先从图片腾地方。
+    @Test func 写满时只删未收藏的_先删图片的文件_收藏的一个不动() async throws {
+        let store = try await full(400, texts: 1200, images: 700)
+        try await store.clearUnfavorited()
+        #expect(try raw("SELECT id FROM entry ORDER BY id") == [1, 1201] && list("blobs") == ["1201.png"] && list("thumbs") == ["1201.jpg"])
+        #expect(log.batches.max() == 500)
+    }
+    @Test(arguments: ["全是文字", "腾出来还不够"]) func 写满时只删未收藏的_腾不出地方_报磁盘已满_一条不少(how: String) async throws {
+        let images = how == "全是文字" ? 1 : 20, store = try await full(.max, texts: 600, images: images)
+        await #expect(throws: StoreError.full) { try await store.clearUnfavorited() }
+        #expect(try raw("SELECT count(*) FROM entry") == [Int64(600 + images)] && list("blobs").contains("601.png") && list("thumbs").contains("601.jpg"))
+    }
+    /// 别的原因没删成时，行还在，文件不能先没了。
+    @Test func 不是写满就不先删文件() async throws {
+        let store = try await full(.max, texts: 1, images: 20, error: .failed)
+        await #expect(throws: StoreError.failed) { try await store.clearUnfavorited() }
+        #expect(try raw("SELECT count(*) FROM entry") == [21] && list("blobs").count == 20 && list("thumbs").count == 20)
+    }
+    /// 删光之后没能重新建好：不算没删成，建到一半的也不留。
+    @Test(arguments: [false, true]) func 全部删除后建不成新库_说出原因_目录是空的(isMidway: Bool) async throws {
+        let isFull = Mutex(false), fail: @Sendable () throws(StoreError) -> Void = { () throws(StoreError) in if isFull.withLock({ $0 }) { throw .full } }
+        let store = try await store(3) { if isMidway { $0.upgrade = { _ throws(StoreError) in try fail() } } else { $0.open = fail } }
+        isFull.withLock { $0 = true }
+        #expect(try await store.wipe(reopening: unlimited) == .full)
+        #expect(list("") == [])
+        isFull.withLock { $0 = false }
+        #expect(try await store.open(unlimited) == unlimited)
+        #expect(try await count(store) == 0)
+    }
+
+    // MARK: 查找前顺着读库文件
+
+    /// 库有十几兆，分几块读；`act` 在读每一块之前叫。
+    private func large(trial: Duration = .zero, _ act: @escaping @Sendable (Int64) throws(StoreError) -> Void) async throws -> HistoryStore { try await store(3000, body: 5000) { $0.preread = act; $0.trial = trial } }
+    private static let block = Int64(HistoryStore.block)
+
+    @Test func 带搜索词才顺着读_从头读到尾_只读一遍() async throws {
+        let places = Mutex<[Int64]>([]), store = try await large { place in places.withLock { $0.append(place) } }, preread = Preread()
+        _ = try await store.rows(now: now, atMost: 200, preread: preread)
+        #expect(places.withLock { $0 } == [])
+        #expect(try await store.rows(["内容7号"], now: now, atMost: 200, preread: preread).map(\.id) == [7])
+        let size = try Int64(size()), expected = Array(stride(from: 0, through: size, by: HistoryStore.block))
+        #expect(places.withLock { $0 } == expected && expected.count >= 4, "\(size)")
+        _ = try await store.rows(["内容8号"], now: now, atMost: 200, preread: preread)
+        #expect(places.withLock { $0.count } == expected.count)
+        // 没给的（不是面板来的）不读。
+        _ = try await store.rows(["内容8号"], now: now, atMost: 200)
+        #expect(places.withLock { $0.count } == expected.count)
+    }
+    /// 常见的词马上就凑够一页，为它读一遍整个库反而慢。
+    @Test func 照常找得完就不读_先找的时候叫停也不读() async throws {
+        let places = Mutex<[Int64]>([]), looks = Mutex(0), halt = Halt(), preread = Preread()
+        let store = try await store(3000, body: 5000) {
+            $0.trial = .seconds(600)
+            $0.preread = { place in places.withLock { $0.append(place) } }
+            $0.whileRunning = { if looks.withLock({ $0 += 1; return $0 }) == 2 { halt.set() } }
+        }
+        await #expect(throws: StoreError.interrupted) { try await store.rows(["没有的"], now: now, atMost: 200, halt: halt, preread: preread) }
+        #expect(try await store.rows(["内容"], now: now, atMost: 200, preread: preread).count == 200)
+        #expect(try await store.rows(["内容7号"], now: now, atMost: 200, halt: Halt(), preread: preread).map(\.id) == [7])
+        #expect(places.withLock { $0 } == [] && preread.next == 0)
+        #expect(StoreFaults().trial == .milliseconds(25))
+    }
+    @Test func 读到一半叫停_马上停_下一次从那里接着读() async throws {
+        let places = Mutex<[Int64]>([]), halt = Halt(), store = try await large { place in places.withLock { $0.append(place) }; if place == Self.block { halt.set() } }, preread = Preread()
+        log.clear()
+        await #expect(throws: StoreError.interrupted) { try await store.rows(["内容7号"], now: now, atMost: 200, halt: halt, preread: preread) }
+        #expect(places.withLock { $0 } == [0, Self.block] && log.all.isEmpty)       // 没有接着去查
+        #expect(try await store.rows(["内容7号"], now: now, atMost: 200, halt: Halt(), preread: preread).map(\.id) == [7])
+        #expect(places.withLock { Array($0.prefix(3)) } == [0, Self.block, Self.block * 2])
+    }
+    @Test func 读不成就照常查_也不再读() async throws {
+        let places = Mutex<[Int64]>([]), store = try await large { place throws(StoreError) in places.withLock { $0.append(place) }; if place == Self.block { throw .failed } }, preread = Preread()
+        for _ in 0..<2 { #expect(try await store.rows(["内容7号"], now: now, atMost: 200, halt: Halt(), preread: preread).map(\.id) == [7]) }
+        #expect(places.withLock { $0 } == [0, Self.block])
+    }
+
     // MARK: 分页
 
     /// 一页一页取到底。

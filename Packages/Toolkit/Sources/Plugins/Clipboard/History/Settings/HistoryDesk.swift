@@ -101,7 +101,7 @@ import Foundation
             if cleaning == nil { try? await live.sweep() }
             return try await live.usage()
         }, closed: { folder throws(ActionError) in
-            let now = now(), pace = Pace(isAwaited: { folder.map(Turn.isAwaited) == true }), isCleaning = cleaning != nil
+            let now = now(), pace = Pace(isAwaited: { folder.map(Turn.isAwaited) == true }, onBatch: Self.sharing(folder).onBatch), isCleaning = cleaning != nil
             do throws(ActionError) {
                 return try await withStore(folder) { store throws(StoreError) in
                     // 没清完就让出来也不要紧，数字里本来就不算到期的。
@@ -126,6 +126,7 @@ import Foundation
     /// 到期与超额的谁都可能去清（定时检查、开库后、维护），与改紧之后的那一份抢着删同一批。谁删的都算进它的进度，不然它停在半路就没了。
     static func sharing(_ folder: URL?) -> Pace { Pace(onBatch: { _, removed in if let folder { share(removed, in: folder) } }) }
     fileprivate static func share(_ removed: Int, in folder: URL) {
+        if removed > 0 { noteWritten(folder) }
         let sharing = cleanings[folder.path, default: []].filter { $0.plan == nil }
         // 途中又到期的、新复制顶掉的也在里面，不能多出总数。
         for cleaning in sharing { cleaning.done = min(cleaning.total, cleaning.done + removed) }
@@ -133,6 +134,8 @@ import Foundation
     }
     /// 上一次按条件清理没做完的原因；磁盘已满是 `.failed(.diskFull, _)`。再清一次或清除成功之后没有。
     var cleaningFailure: ActionError? { folder().flatMap { Self.failures[$0.path] } }
+    /// 写成了一次（存下一条、删成一批）：磁盘腾出来了，因磁盘已满的那个原因不再成立，别的留着。
+    static func noteWritten(_ folder: URL) { if case .failed(.diskFull, _) = failures[folder.path] { forgetFailure(folder) } }
     static func forgetFailure(_ folder: URL) { if failures.removeValue(forKey: folder.path) != nil { progress.send() } }
 
     /// 符合条件的有哪些，删除只认这一份。关着时库留着不关，换条件不用重开；清理面板收起时要调 `endPreview()`。

@@ -60,6 +60,15 @@ final class Database {
         let isStopped: () -> Bool
         init(_ isStopped: @escaping () -> Bool) { self.isStopped = isStopped }
     }
+    /// 顺着读库文件的一块，读到的不要，只为让它进系统缓存。借 SQLite 已经打开的那个文件：另开一个再关上，会放掉它加在文件上的锁。
+    /// - Returns: 后面还有没有；读不成也是没有。
+    func skim(from place: Int64, _ count: Int) -> Bool {
+        var file: UnsafeMutablePointer<sqlite3_file>?
+        guard sqlite3_file_control(handle, "main", SQLITE_FCNTL_FILE_POINTER, &file) == SQLITE_OK, let file, let read = file.pointee.pMethods?.pointee.xRead else { return false }
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: count, alignment: 16)
+        defer { buffer.deallocate() }
+        return read(file, buffer, Int32(count), place) == SQLITE_OK      // 读到头的那一块不满，报的是读短了
+    }
     var lastID: Int64 { sqlite3_last_insert_rowid(handle) }
 
     private func rows<T>(_ sql: String, _ values: [Value], _ read: (Row) -> T) throws(StoreError) -> [T] {

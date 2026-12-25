@@ -109,6 +109,8 @@ struct HistoryPanelView: View {
                 }
             }
             .font(.system(size: 14)).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.isWaiting {
+            ProgressView().controlSize(.small).accessibilityLabel("正在查找").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(spacing: 0) {
                 list
@@ -120,7 +122,7 @@ struct HistoryPanelView: View {
         ScrollView {
             LazyVStack(spacing: HistoryLayout.gap) {
                 ForEach(model.rows) { row in
-                    HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.select(row.id); model.runSelected() }
+                    HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.run(row: row.id) }
                         .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
                 }
             }

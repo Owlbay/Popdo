@@ -118,15 +118,34 @@ import ToolkitTestSupport
         await rig.copy("腾出空间以后")
         #expect(try await rig.titles(history) == ["腾出空间以后"])
     }
-    @Test func 全部清除后没能重新建库_说得出来() async throws {
-        let isBroken = Flag(false), rig = try Rig(), history = try await rig.start(StoreFaults(open: { () throws(StoreError) in if isBroken.isOn { throw .full } }))
+    /// 记录已经没了，不能说「没有清除」；只是不在记录。失败在开库之前，或建到一半。
+    @Test(arguments: [false, true]) func 全部清除后没能重新建库_算已清除_状态照实说(isMidway: Bool) async throws {
+        let isBroken = Flag(false), fail: @Sendable () throws(StoreError) -> Void = { () throws(StoreError) in if isBroken.isOn { throw .full } }
+        let policy = Policy(keep: nil, count: 1000, megabytes: nil), rig = try Rig { $0.policy = policy }
+        let history = try await rig.start(isMidway ? StoreFaults(upgrade: { _ throws(StoreError) in try fail() }) : StoreFaults(open: fail))
         await rig.copy("一")
+        rig.feed.copy(Rig.image()); await rig.tick()
+        let context = rig.bench.settingsContext(for: Rig.id), model = HistorySettingsModel(context)
+        model.appear()
+        #expect(await eventually { model.usage?.count == 2 })
         isBroken.isOn = true
-        await #expect(throws: StoreError.full.shown) { try await history.clear(.everything) }
-        #expect(history.state == .notOpened(isFull: true) && agrees(history) && rig.clock.timers.isEmpty)
+        rig.fakes.prompts.answer = { _ in Answer(button: "all") }
+        model.clear()
+        #expect(await eventually { history.state == .notOpened(isFull: true) && model.usage?.count == 0 })
+        await rig.settle()
+        #expect(model.problem == nil && model.stuck == nil && model.state == .notOpened(isFull: true) && model.clearsInStatus)
+        #expect(agrees(history) && rig.clock.timers.isEmpty && rig.files("") == [])
+        // 已经是空的，再从菜单清除就没有可问的。
+        #expect(try await history.summary() == HistorySummary() && rig.fakes.prompts.asked.count == 1)
+        _ = try await history.perform(Invocation(action: "clipboard.history.clear", source: .settings))
+        #expect(rig.fakes.prompts.asked.count == 1 && history.state == .notOpened(isFull: true))
         isBroken.isOn = false
         rig.bench.events.send(.unlocked); await rig.settle()
-        #expect(history.state == .recording && agrees(history))
+        #expect(history.state == .recording && agrees(history) && history.settings.policy == policy)
+        #expect(try await history.usage().count == 0)
+        await rig.copy("二")
+        #expect(try await history.usage().count == 1)
+        context.close()
     }
     @Test func 睡眠醒来还锁着就不记() async throws {
         let rig = try Rig(), history = try await rig.start()

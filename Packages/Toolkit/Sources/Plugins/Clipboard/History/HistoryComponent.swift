@@ -67,6 +67,8 @@ import Foundation
     private var isPauseUnsaved = false
     private enum Opening { case no, done, failed(StoreError) }
     private var opening = Opening.no
+    /// 全部删除了，还没能重新建好库：条数是零，不是说不准。
+    private var isEmptied = false
     /// `refresh()` 落定的那一份：说「正在记录」时采样器一定在跑。
     private(set) var state = State.needsConsent
     /// 该记录却没在记录时，借切换应用的时机复查；正在记录时顺带发现权限被收回。
@@ -210,7 +212,7 @@ import Foundation
         case .success(let policy):
             // 早就开着的不用再看，之后用户可能又改过。
             if !isOpen {
-                opening = .done
+                opening = .done; isEmptied = false
                 follow(policy)
                 keep(policy)
             }
@@ -343,6 +345,7 @@ import Foundation
         switch result {
         case .success(nil): return .unfinished
         case .success((let kind, .stored(let id), let needsSweep, let isLow)?):
+            if let folder { HistoryDesk.noteWritten(folder) }
             // 一次复制最多顺带删一批，还超的在后台接着删。
             if needsSweep { background { try? await $0.sweep() } }
             // 余量仍不够、只更新了时间的，换成新内容还是存不下：说过的不再说，提示也留着。
@@ -465,11 +468,13 @@ import Foundation
     }
     func summary() async throws(ActionError) -> HistorySummary {
         if case .failed(.unreadable) = opening { return HistorySummary(isUnreadable: true) }
+        if isEmptied { return HistorySummary() }
         let now = now
         return try await use("统计历史") { store throws(StoreError) in try await store.summary(now: now) }
     }
     func usage() async throws(ActionError) -> Usage {
         if case .failed(.unreadable) = opening { return Usage(isUnreadable: true) }
+        if isEmptied { return Usage() }
         let now = now
         return try await use("统计历史") { store throws(StoreError) in try await store.usage(now: now) }
     }
@@ -534,21 +539,22 @@ import Foundation
     func clear(_ scope: ClearScope) async throws(ActionError) {
         try owner.checkActive()
         generation.advance()
-        let policy = settings.policy, result: Result<Void, StoreError>
+        // 成功时带着的是：全部删掉了，却没能重新建好库的原因。
+        let policy = settings.policy, result: Result<StoreError?, StoreError>
         do throws(ActionError) {
             result = try await run("清除剪贴板历史") { store throws(StoreError) in
                 switch scope {
-                case .unfavorited: try await store.clearUnfavorited()
-                case .everything: try await store.wipe(reopening: policy)
+                case .unfavorited: try await store.clearUnfavorited(); return nil
+                case .everything: return try await store.wipe(reopening: policy)
                 }
             }
         } catch { return try ignoreStop(error) }
         switch (result, scope) {
-        case (.success, .everything):
-            opening = .done; nextExpiry = nil
+        case (.success(let failure), .everything):
+            opening = failure.map(Opening.failed) ?? .done; isEmptied = failure != nil; nextExpiry = nil
             keep(policy)
         case (.success, .unfavorited): break
-        // 已经关了库，没能重新建好。
+        // 已经关了库，没能删干净。
         case (.failure(let error), .everything): opening = .failed(error); refresh(); throw error.shown
         case (.failure(let error), .unfavorited): throw error.shown
         }
@@ -568,12 +574,14 @@ import Foundation
         return try await use("查找历史") { store throws(StoreError) in try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now) }
     }
     /// 面板的一页。同时只有一次有用：又来一次，或面板关了，没查完的当场停下，抛 `.cancelled`，复制与收藏不必排在它后面等。
-    /// - Parameter last: 从它后面接着取，nil 是第一页。
-    func page(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool, after last: HistoryRow? = nil, atMost count: Int = 200) async throws(ActionError) -> [HistoryRow] {
+    /// - Parameters:
+    ///   - last: 从它后面接着取，nil 是第一页。
+    ///   - preread: 面板自己的那一个，第一次找不快的搜索先把库文件顺着读一遍。
+    func page(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool, after last: HistoryRow? = nil, atMost count: Int = 200, _ preread: Preread? = nil) async throws(ActionError) -> [HistoryRow] {
         let now = now, halt = Halt()
         searching?.set(); searching = halt
         let rows = try await use("查找历史") { store throws(StoreError) in
-            try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now, after: last, atMost: count, halt: halt)
+            try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now, after: last, atMost: count, halt: halt, preread: preread)
         }
         // 刚查完就过时的也不算。
         if halt.isSet { throw .cancelled }

@@ -179,20 +179,20 @@ extension Rig {
 }
 /// 让查询停在取到一半的地方。
 final class Midway: Sendable {
-    private let stop = Stop(), looks = Mutex(-1)
+    private let stop = Stop(), looks = Mutex(-1), due = Mutex(2)
     var faults: StoreFaults {
         StoreFaults(whileRunning: { [self] in
             let isDue = looks.withLock { looks in
                 if looks >= 0 { looks += 1 }
-                guard looks == 2 else { return false }
+                guard looks == due.withLock({ $0 }) else { return false }
                 looks = -1
                 return true
             }
             if isDue { stop.wait() }
         })
     }
-    /// 拦下一次查询。
-    func arm() { looks.withLock { $0 = 0 } }
+    /// 拦下一次查询。只有几条记录时查不到一半就完了，给 1，拦在刚开始。
+    func arm(_ look: Int = 2) { due.withLock { $0 = look }; looks.withLock { $0 = 0 } }
     var count: Int { stop.count }
     func open() { stop.open() }
 }
@@ -311,18 +311,15 @@ final class Midway: Sendable {
         await close(rig)
     }
     /// 那一页等不来了（被别的查询顶掉）就不再等，不然删除会一直按不动。
-    @Test(arguments: [false, true]) func 下一行等不来时_删除照常(isAsking: Bool) async throws {
+    @Test func 下一行等不来时_删除照常() async throws {
         let (rig, history, model) = try await open()
-        // 换词的第一页没取回来，显示的还是旧词的行：按 ↓ 时还在取，或已经没有在取。
-        midway.arm(); model.type("第")
+        midway.arm(); model.move(999)
         #expect(await eventually { midway.count == 1 })
-        model.move(999)
-        if isAsking { model.move(1) }
+        model.move(1)
         let other = Task { try await history.page([], nil, onlyFavorites: false, atMost: 1) }
         for _ in 0..<5 { await Task.yield() }
         midway.open()
         _ = try await other.value; await rig.settle()
-        if !isAsking { model.move(1) }
         #expect(model.selected?.title == "第200条" && model.run(HistoryComponent.Keys.delete)); await rig.settle()
         #expect(try await !history.rows([], nil, onlyFavorites: false).contains { $0.title == "第200条" })
         await close(rig)
@@ -364,15 +361,16 @@ final class Midway: Sendable {
         #expect(model.rows.count == 200 && model.selected?.title == "第1条")
         model.scrolled(to: 7000); await rig.settle()
         #expect(model.rows.count == 400)
-        // 换词的第一页没取回来：显示的还是旧词的行，不能把新词的接在后面。
+        // 换词的第一页没取回来：自己再取一次，不然动作一直不算。
         midway.arm(); model.type("第1")
         #expect(await eventually { midway.count == 2 })
         let another = Task { try await history.page([], nil, onlyFavorites: false, atMost: 1) }
         for _ in 0..<5 { await Task.yield() }
         midway.open()
-        _ = try await another.value; await rig.settle()
-        model.scrolled(to: 16000); await rig.settle()
-        #expect(model.rows.count == 400)
+        _ = try? await another.value; await rig.settle()
+        #expect(model.rows.count == 112 && model.selected?.title == "第1条")
+        #expect(model.run(HistoryComponent.Keys.favorite)); await rig.settle()
+        #expect(model.rows[0].isFavorite)
         await close(rig)
     }
 
@@ -415,8 +413,8 @@ final class Midway: Sendable {
         if !isAgain, [.copied, .changed, .removed, .favorited].contains(event) { #expect(model.rows.count == 601) }
         await close(rig)
     }
-    /// 换词的第一页没回来就来了新记录：重取的仍是第一页，回到最上面。
-    @Test(arguments: [false, true]) func 换词取到一半来新记录_仍回到第一页(isClosing: Bool) async throws {
+    /// 换词的第一页没回来就来了新记录：先收下这一页，再照平时那样重取。
+    @Test(arguments: [false, true]) func 换词取到一半来新记录_先回到第一页再重取(isClosing: Bool) async throws {
         let (rig, history, model) = try await open()
         model.move(180); await rig.settle()
         midway.arm(); model.type("第")
@@ -427,7 +425,7 @@ final class Midway: Sendable {
         if isClosing { rig.panel?.close() }
         midway.open(); await rig.settle()
         if isClosing { #expect(model.rows.isEmpty) } else {
-            #expect(model.rows.count == 200 && model.selected?.title == "第一新1条" && model.offset == 0)
+            #expect(model.rows.count == 201 && model.rows.first?.title == "第一新1条" && model.rows.prefix(2).contains { $0.id == model.selection } && place(model) == 0)
             #expect(try await isPrefix(model, history))
         }
         await close(rig)

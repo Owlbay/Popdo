@@ -22,9 +22,20 @@ struct StoreFaults: Sendable {
     var pause: @Sendable (Pause) async -> Void = { _ in }
     /// 能叫停的查询与整理，每次问要不要停之前。
     var whileRunning: @Sendable () -> Void = {}
+    /// 先照常找多久，还没找完才去顺着读库文件。
+    var trial = Duration.milliseconds(25)
+    /// 顺着读库文件，读这一块之前。
+    var preread: @Sendable (_ place: Int64) throws(StoreError) -> Void = { _ in }
     /// 磁盘余量，nil 是看真的。
     var freeSpace: Int?
     var log: (@Sendable (String) -> Void)?
+}
+
+/// 顺着读库文件读到了哪里。每次开面板一个：换了词就停在半路，下一次从那里接着读；读到头或读不成就不再读。
+final class Preread: Sendable {
+    private let place = Mutex<Int64?>(0)
+    /// 下一块从哪里读，nil 是不用读了。
+    var next: Int64? { get { place.withLock { $0 } } set { place.withLock { $0 = newValue } } }
 }
 
 /// 列表里的一行，不带正文与原件。
@@ -122,6 +133,8 @@ actor HistoryStore {
     private static let file = "history.sqlite"
     /// 一个事务最多删几条，归还空页时一次最多还几页。都要短，别的操作排在后面等。
     static let batch = 500, pages = 1000
+    /// 顺着读库文件时一块多大。
+    static let block = 4 << 20
 
     init(folder: URL, generation: Generation = Generation(), faults: StoreFaults = StoreFaults()) {
         self.folder = folder; self.generation = generation; self.faults = faults
@@ -160,14 +173,23 @@ actor HistoryStore {
         try? checkpoint()
         database = nil
     }
-    /// 关库，把整个目录删干净。库坏了也做得成。
+    /// 关库，把整个目录删干净。库坏了也做得成。抛错是没删干净。
     /// - Parameter policy: 重新建一个库，沿用这份策略；nil 就不建。
-    func wipe(reopening policy: Policy? = nil) throws(StoreError) {
+    /// - Returns: 删干净了，却没能重新建好的原因。
+    @discardableResult func wipe(reopening policy: Policy? = nil) throws(StoreError) -> StoreError? {
         database = nil
+        try empty()
+        guard let policy else { return nil }
+        do throws(StoreError) { try open(policy); return nil } catch {
+            // 建到一半的不留，不然看着像还有历史。
+            try? empty()
+            return error
+        }
+    }
+    private func empty() throws(StoreError) {
         for item in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             do { try FileManager.default.removeItem(at: item) } catch { throw .failed }
         }
-        if let policy { try open(policy) }
     }
     private func opened() throws(StoreError) -> Database {
         guard let database else { throw .closed }
@@ -281,8 +303,9 @@ actor HistoryStore {
     ///   - last: 从它后面接着取，给上一页的最后一行。按时间与编号接，不按第几行：中途有新记录插进来也不重复、不漏。
     ///   - count: 最多几行，nil 是全部。
     ///   - halt: 设了就停下，抛 `.interrupted`。
+    ///   - preread: 给了而且带搜索词，一时没找完就先把库文件顺着读一遍再找。常见的词马上就凑够一页，不必读。
     func rows(_ words: [String] = [], _ kind: HistoryKind? = nil, onlyFavorites: Bool = false, _ limits: Quota.Limits? = nil, now: Date,
-              after last: HistoryRow? = nil, atMost count: Int? = nil, halt: Halt? = nil) throws(StoreError) -> [HistoryRow] {
+              after last: HistoryRow? = nil, atMost count: Int? = nil, halt: Halt? = nil, preread: Preread? = nil) throws(StoreError) -> [HistoryRow] {
         let limits = limits ?? policy.limits
         var parts: [(sql: String, values: [Database.Value])] = []
         if kind == nil, !onlyFavorites {
@@ -307,9 +330,32 @@ actor HistoryStore {
             .joined(separator: " UNION ALL ")
         let values = parts.flatMap { $0.values + restValues } + [.int(Int64(count ?? -1))]
         let isStopped = halt.map { halt in { [faults] in faults.whileRunning(); return halt.isSet || Task.isCancelled } }
-        return try opened().query(sql + " ORDER BY copied_at DESC, id DESC LIMIT ?", values, until: isStopped) { row in
-            HistoryRow(id: row.int(0), kind: HistoryKind(rawValue: row.int(1)) ?? .text, title: row.text(2) ?? "",
-                       copiedAt: Date(timeIntervalSince1970: row.real(3)), isFavorite: row.int(4) != 0, isGroup: row.int(5) != 0)
+        func find(until isStopped: (() -> Bool)?) throws(StoreError) -> [HistoryRow] {
+            try opened().query(sql + " ORDER BY copied_at DESC, id DESC LIMIT ?", values, until: isStopped) { row in
+                HistoryRow(id: row.int(0), kind: HistoryKind(rawValue: row.int(1)) ?? .text, title: row.text(2) ?? "",
+                           copiedAt: Date(timeIntervalSince1970: row.real(3)), isFavorite: row.int(4) != 0, isGroup: row.int(5) != 0)
+            }
+        }
+        guard !words.isEmpty, let preread, preread.next != nil else { return try find(until: isStopped) }
+        let end = ContinuousClock.now + faults.trial
+        var isOver = false
+        do throws(StoreError) {
+            return try find {
+                if isStopped?() == true { return true }
+                isOver = .now >= end
+                return isOver
+            }
+        } catch { guard error == .interrupted, isOver else { throw error } }
+        try self.preread(preread, until: isStopped)
+        return try find(until: isStopped)
+    }
+    /// 库文件不在系统缓存里时（重启后第一次），逐条比对要零碎地读遍它，慢十倍。读不成就算了，照常查。
+    private func preread(_ preread: Preread, until isStopped: (() -> Bool)?) throws(StoreError) {
+        let database = try opened()
+        while let place = preread.next {
+            if isStopped?() == true { throw .interrupted }
+            let hasMore = (try? faults.preread(place)) != nil && database.skim(from: place, Self.block)
+            preread.next = hasMore ? place + Int64(Self.block) : nil
         }
     }
     func detail(_ id: Int64) throws(StoreError) -> HistoryDetail? {
@@ -510,6 +556,8 @@ actor HistoryStore {
         if items.isEmpty { return }
         try database.execute("DELETE FROM entry WHERE id IN (\(items.map { "\($0.id)" }.joined(separator: ", ")))")
     }
+    /// 用户挑的那几条，自成一个事务。
+    private func drop(_ items: [Quota.Item]) throws(StoreError) { try transaction { database throws(StoreError) in try drop(items, in: database); try faults.commit() } }
     /// 提交之后才删文件。别的类型没有文件，不必去碰磁盘。
     private func removeFiles(of items: [Quota.Item]) { for item in items where item.kind == .image { blobs.remove(item.id) } }
     private var isStopped: Bool { stopping.isSet || Task.isCancelled }
@@ -579,9 +627,10 @@ actor HistoryStore {
     }
     /// 删掉此刻的全部普通项。跨批：先记下是哪些，每批删之前再核对还是普通项、没有又复制过，中途新来的、新收藏的都不会被带进去。
     /// 只有停用能让它停在半路，不能让关闭功能等它删完几万条。没有记号，不会接着删，剩下多少设置区会照实说。
+    /// 磁盘写满时删行也写不下日志，就先删这一批图片的文件腾地方。图片排在最前面，免得头一批全是文字，什么也腾不出来。
     func clearUnfavorited() async throws(StoreError) {
-        var rest: [Quota.Item] = []
-        for kind in HistoryKind.allCases { rest += try items(kind, "", []) }
+        var rest = try items(.image, "", [])
+        for kind in HistoryKind.allCases where kind != .image { rest += try items(kind, "", []) }
         let (done, error) = await inBatches(ignoresCancel: true) { () throws(StoreError) in
             let batch = Array(rest.prefix(Self.batch))
             if batch.isEmpty { return (0, 0) }
@@ -589,7 +638,11 @@ actor HistoryStore {
                 ($0.int(0), Date(timeIntervalSince1970: $0.real(1)))
             }
             let times = Dictionary(uniqueKeysWithValues: now), same = batch.filter { times[$0.id] == $0.copiedAt }
-            try transaction { database throws(StoreError) in try drop(same, in: database) }
+            do throws(StoreError) { try drop(same) } catch {
+                guard error == .full, same.contains(where: { $0.kind == .image }) else { throw error }
+                removeFiles(of: same)
+                try drop(same)
+            }
             removeFiles(of: same)
             rest.removeFirst(batch.count)
             return (batch.count, same.count)
@@ -610,7 +663,7 @@ actor HistoryStore {
                 guard let old = times[row.int(0)], old.time == row.real(2), old.isFavorite == (row.int(3) != 0) else { return nil }
                 return Self.item(HistoryKind(rawValue: row.int(4)) ?? .text, row, isFavorite: old.isFavorite)
             }.compactMap(\.self)
-            try transaction { database throws(StoreError) in try drop(same, in: database); try faults.commit() }
+            try drop(same)
             removeFiles(of: same)
             place = batch.upperBound
             return (batch.count, same.count)
