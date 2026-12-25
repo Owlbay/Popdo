@@ -23,6 +23,7 @@ import ToolkitTestSupport
         #expect(bench.workspace.calls == [.open(AppsBench.personal, newInstance: false)])
         #expect(bench.fakes.files.revealed == [[URL(filePath: AppsBench.personal)]] && bench.text.written == [AppsBench.personal])
 
+        bench.settings.opens.clear()   // 刚打开过的那一份会排到前面
         let both = try await bench.search("lsz")   // 画板 BaseSearchApp：同名两份各占一行，再是同首字母的另一个
         #expect(both.map(\.id) == [shared, AppsBench.personal, "/Applications/量时照.app"])
         #expect(both.map(\.level) == [2, 2, 2] && both.map(\.subtitle) == ["应用程序", "个人 / 应用程序", "应用程序"])
@@ -74,6 +75,51 @@ import ToolkitTestSupport
         #expect(found.map(\.title) == ["gc", "gcloud", "Google Chrome"] && found.map(\.level) == [0, 1, 2])
         #expect(try await bench.search("sc").isEmpty)
         #expect(try await bench.search("x15").isEmpty)
+    }
+
+    // MARK: 常用的在前
+
+    @Test func 同一级别里常打开的在前_不越过完全同名的_打开成功才记() async throws {
+        for name in ["照", "照片", "照相机大全", "照相机大师"] { bench.disk.put("/Applications/\(name).app", id: name) }
+        let plain = ["照", "照片", "照相机大全", "照相机大师", "量时照"]
+        let master = try await bench.search("照").first { $0.title == "照相机大师" }!
+        #expect(try await bench.search("照").map(\.title) == plain)
+        bench.workspace.failure = .failed(.file, "打不开")
+        await #expect(throws: ActionError.self) { try await bench.act("open", on: master) }
+        for id in ["reveal", "copyPath", "copyName"] { try await bench.act(id, on: master) }
+        #expect(bench.settings.opens.isEmpty)
+        bench.workspace.failure = nil
+        try await bench.act("open", on: master)
+        #expect(try await bench.search("照").map(\.title) == ["照", "照相机大师", "照片", "照相机大全", "量时照"])
+        // 换成了别的应用，就不算同一个。
+        bench.disk.put("/Applications/照相机大师.app", id: "另一个", modified: .init(timeIntervalSince1970: 9))
+        #expect(try await bench.search("照").map(\.title) == plain)
+    }
+    @Test func 记次数不重读应用文件夹_不记输入的字_别名与文件夹不动() async throws {
+        bench.settings = AppsSettings(folders: ["/Work/工具"], aliases: [alias("wx", AppsBench.personal)])
+        let session = UUID(), item = try await bench.search("wx", session: session)[0], listed = bench.disk.listed.count
+        try await bench.act("open", on: item)
+        _ = try await bench.search("流水账", session: session)
+        #expect(bench.disk.listed.count == listed)
+        var read = bench.settings
+        let counts = String(decoding: try JSONEncoder().encode(read.openCounts), as: UTF8.self)
+        #expect(!counts.contains("wx") && counts.contains("ledger") && read.opens.ranks().recent.map(\.path) == [AppsBench.personal])
+        read.opens.clear()
+        #expect(read == AppsSettings(folders: ["/Work/工具"], aliases: [alias("wx", AppsBench.personal)]))
+    }
+    @Test func 过了90天的收起面板时删掉() async throws {
+        bench.settings.opens.add(shared, id: "ledger", now: .now - 91 * 86400)
+        let session = UUID(); _ = try await bench.search("流水账", session: session)
+        try bench.component.searchEnded(session)
+        #expect(bench.settings.opens.isEmpty)
+    }
+    @Test func 旧版存下的别名与应用文件夹都在_记了次数以后也在() throws {
+        let old = Data(#"{"aliases":[{"path":"\/Applications\/流水账.app","bundleID":"ledger","alias":"lsz","name":"流水账"},{"alias":"zst","path":"\/Applications\/纸上谈.app","name":"纸上谈"}],"folders":["\/Work\/工具"]}"#.utf8)
+        let preferences = MemoryPreferences(old), before = AppsSettings.load(preferences)
+        #expect(before.folders == ["/Work/工具"] && before.aliases == [alias("lsz", shared), AliasRecord(alias: "zst", path: "/Applications/纸上谈.app", name: "纸上谈", bundleID: nil)] && before.opens.isOn)
+        #expect(preferences.editOpens(of: AppsSettings.self) { $0.add(shared, id: "ledger") } != nil)
+        let after = AppsSettings.load(preferences)
+        #expect(after.folders == before.folders && after.aliases == before.aliases && !after.opens.isEmpty)
     }
 
     // MARK: 几份同时在跑（APP-04）

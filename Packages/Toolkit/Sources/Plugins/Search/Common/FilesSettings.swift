@@ -2,7 +2,7 @@ import Contracts
 import Foundation
 
 /// `search.files` 的偏好。写法只有一种：`edit` 里先读最新的，改一个字段，当场存，谁也不拿旧值整份覆盖。
-public struct FilesSettings: Codable, Equatable, Sendable {
+public struct FilesSettings: OpenCounting, Sendable {
     /// 同时查正文。面板输入行的「正文」改的也是它。
     public var searchesContent = false
     public var excludes = ExcludeRule.defaults
@@ -15,6 +15,8 @@ public struct FilesSettings: Codable, Equatable, Sendable {
     private var onlyThisLevel: Bool?
     private var declinesFolders: Bool?
     private var terminalPath: String?
+    /// 从「一下」打开过的文件与文件夹，用 `opens` 读写。
+    public var openCounts: OpenCounts?
     public init() {}
 
     /// 浏览这个文件夹时按不按时间排。「下载」默认按，其他默认按名称。

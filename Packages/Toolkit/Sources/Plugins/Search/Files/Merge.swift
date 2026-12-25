@@ -191,7 +191,9 @@ struct FileMerge: Sendable {
     /// 每一路至多留多少，最后至多列多少；各类有各类的名额。
     static let kept = 200
     private var hits: [String: FileHit] = [:]
-    init(_ found: [FileHit] = []) { add(found) }
+    private let opens: OpenRanks
+    /// - Parameter opens: 同一级别里常打开的在前。
+    init(_ found: [FileHit] = [], opens: OpenRanks = OpenRanks()) { self.opens = opens; add(found) }
     var paths: Set<String> { Set(hits.keys) }
     var count: Int { hits.count }
     subscript(path: String) -> FileHit? { hits[path] }
@@ -212,11 +214,12 @@ struct FileMerge: Sendable {
     }
     /// 名额已经用满的那几类，多半还有没给出来的。
     static func cut(_ hits: [FileHit]) -> Set<SearchCategory> { Set(Dictionary(grouping: hits, by: \.category).filter { $0.value.count >= kept }.keys) }
-    /// 级别好的在前，再是名称短的、改得晚的、路径。次序与到达先后无关。
+    /// 级别好的在前，再是常打开的、名称短的、改得晚的、路径。次序与到达先后无关。
     /// - Parameter limit: 每一类各至多这么多条。
     func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
-        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
+        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, score: opens.score(hit.path, id: hit.inode.map(String.init)), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
             if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
+            if a.score != b.score { return a.score > b.score }
             if a.length != b.length { return a.length < b.length }
             let (s, t) = (a.hit.modified ?? .distantPast, b.hit.modified ?? .distantPast)
             return s != t ? s > t : a.hit.path < b.hit.path

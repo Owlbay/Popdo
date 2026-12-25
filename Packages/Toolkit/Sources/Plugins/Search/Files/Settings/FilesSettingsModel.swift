@@ -29,12 +29,16 @@ import SearchCommon
         get { settings.excludes }
         set { change { $0.excludes = newValue } }
     }
-    private func change(_ edit: (inout FilesSettings) -> Void) {
+    var putsFrequentFirst: Bool { get { settings.opens.isOn } set { change(onlyOpens: true) { $0.opens.isOn = newValue } } }
+    func clearOpens() { change(onlyOpens: true) { $0.opens.clear() } }
+    /// - Parameter onlyOpens: 只动了打开次数，不叫索引对账。
+    private func change(onlyOpens: Bool = false, _ edit: (inout FilesSettings) -> Void) {
         do throws(ActionError) { settings = try FilesSettings.edit(context.preferences, edit) } catch {
             work = Task { [context] in _ = await context.prompts.ask(Question(title: "没有保存", buttons: [.init(id: "close", title: "关闭", role: .cancel)])) }
             return
         }
         // 没有实例时不为改一条规则去建：下次用到会照新的来。有目录却没有实例只会是组件关着。
-        (context.liveInstance() as? FilesComponent)?.reload()
+        let live = context.liveInstance() as? FilesComponent
+        if onlyOpens { live?.reloadOpens() } else { live?.reload() }
     }
 }

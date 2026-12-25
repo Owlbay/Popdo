@@ -91,7 +91,7 @@ public final class AppsComponent: SearchProviding {
     private func publish(isFinal: Bool, failure: ActionError? = nil) {
         guard let (request, update) = latest else { return }
         let isBlank = request.text.allSatisfy(\.isWhitespace), isApps = request.category == .apps
-        let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases)) ?? []
+        let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases, opens: settings.opens.ranks())) ?? []
         let running = found.isEmpty ? [] : (try? context.service(.appWorkspace))?.runningApps() ?? []
         // 全给：分组时面板自己收成几条加组末一行，只有应用一组时要能全部展开。
         update(SearchBatch(items: found.map { row($0, isRunning: running.contains($0.app.real)) }, isFinal: isFinal, emptyActions: isApps && isFinal && found.isEmpty ? [addFolder] : [], failure: failure,
@@ -119,6 +119,7 @@ public final class AppsComponent: SearchProviding {
         if let latest { _ = search("apps", latest.request, update: latest.update) }
     }
     public func searchEnded(_ session: UUID) {
+        if settings.opens.hasExpired() { changeOpens { $0.prune() } }
         if latest?.request.session == session { latest = nil; watches.values.forEach { $0.cancel() } }
         guard let reading, reading.session == session else { return }
         reading.task.cancel()
@@ -128,7 +129,10 @@ public final class AppsComponent: SearchProviding {
     private func row(_ match: AppCatalog.Match, isRunning: Bool) -> SearchResult {
         let app = match.app, url = URL(filePath: app.path)
         var actions = [
-            action("open", "打开", "a.square", failure: "没有打开") { this throws(ActionError) in try await AppLauncher.open(app, with: this.context.service(.appWorkspace)) },
+            action("open", "打开", "a.square", failure: "没有打开") { this throws(ActionError) in
+                try await AppLauncher.open(app, with: this.context.service(.appWorkspace))
+                this.changeOpens { $0.add(app.path, id: app.info.bundleID) }
+            },
             action("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url]) },
             action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in
                 try await this.context.service(.clipboard).write(.text(app.path))
@@ -208,6 +212,14 @@ public final class AppsComponent: SearchProviding {
         if let reading { startReading(for: reading.session) }
     }
     private func readSettings() -> AppsSettings { .load(try? context.service(.preferences)) }
+    /// 与应用列表无关，不重读目录。
+    private func changeOpens(_ change: (inout OpenCounts) -> Void) {
+        let wasEmpty = settings.opens.isEmpty
+        guard let new = (try? context.service(.preferences))?.editOpens(of: AppsSettings.self, change) else { return }
+        settings = new
+        // 设置页开着时，「清除」能不能按要跟着变。
+        if new.opens.isEmpty != wasEmpty { try? context.service(.handoff).changes.send() }
+    }
 
     @discardableResult private func startReading(for session: UUID?) -> Task<ActionError?, Never> {
         let previous = last, folders = settings.folders, old = session == nil ? nil : catalog

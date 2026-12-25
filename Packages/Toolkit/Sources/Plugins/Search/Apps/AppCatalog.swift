@@ -73,7 +73,8 @@ struct AppCatalog: Sendable, Equatable {
     }
 
     /// 几个词都要命中，级别取最差的一个；整句另比一次，名称里有空格的应用才有「完全相同」。
-    func matches(_ text: String, aliases: [AliasRecord]) -> [Match] {
+    /// - Parameter opens: 同一级别里常打开的在前。
+    func matches(_ text: String, aliases: [AliasRecord], opens: OpenRanks = OpenRanks()) -> [Match] {
         let whole = Names.fold(text), words = whole.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
         func level(_ keys: [NameKey], _ abbreviations: [String]) -> Int? {
@@ -85,16 +86,17 @@ struct AppCatalog: Sendable, Equatable {
             return [best(whole), each.contains(nil) ? nil : each.compactMap(\.self).max()].compactMap(\.self).min()
         }
         let aliases = aliases.map { (record: $0, key: Names.key($0.alias)) }
-        return apps.enumerated().compactMap { index, app -> (index: Int, match: Match)? in
+        return apps.enumerated().compactMap { index, app -> (index: Int, score: Double, match: Match)? in
+            let score = opens.score(app.path, id: app.info.bundleID)
             let plain = level(app.keys, app.abbreviations)
             let own = aliases.first { $0.record.matches(app) }
-            if let own, let level = level(app.keys + [own.key], app.abbreviations), level < plain ?? .max { return (index, Match(app: app, level: level, alias: own.record.alias)) }
-            return plain.map { (index, Match(app: app, level: $0)) }
+            if let own, let level = level(app.keys + [own.key], app.abbreviations), level < plain ?? .max { return (index, score, Match(app: app, level: level, alias: own.record.alias)) }
+            return plain.map { (index, score, Match(app: app, level: $0)) }
         }
-        // 名称短的在前；完全同名的按应用文件夹的次序。
+        // 常打开的在前，再是名称短的；完全同名的按应用文件夹的次序。
         .sorted { a, b in
             let (x, y) = (a.match.app.info.name, b.match.app.info.name)
-            return (a.match.level, x.count, x, a.index) < (b.match.level, y.count, y, b.index)
+            return (a.match.level, -a.score, x.count, x, a.index) < (b.match.level, -b.score, y.count, y, b.index)
         }
         .map(\.match)
     }

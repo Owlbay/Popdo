@@ -12,15 +12,17 @@ import SearchCommon
         case browsing
         /// 正在「换个目录…」；带着原来的文字。
         case choosing(String)
-        /// 什么都没写：「文件夹」列几个去处，「文件」等着输入。
+        /// 什么都没写：「文件夹」列几个去处，「文件」列最近打开的。
         case spots, blank
         /// 问的是「应用」，又不在文件夹里：那是应用来源的事，答空。
         case idle
     }
-    enum Step { case index, names, contents, level, walk, skipped, spots }
+    enum Step { case index, names, contents, level, walk, skipped, spots, opened }
 
     let request: SearchRequest, query: FileQuery, mode: Mode
     let settings: FilesSettings
+    /// 这次查询开始时的打开次数。
+    let opens: OpenRanks
     /// 各目录的状态。撤权没有通知，可能查到一半才发现，所以收到索引的答复时换成那时的。
     private(set) var places: FilePlaces, roots: [RootStatus]
     let hasIndex: Bool
@@ -34,7 +36,7 @@ import SearchCommon
     /// 这一层没列全。
     private var isCut = false
     private var unreadable: FolderLook?
-    private(set) var found = FileMerge(), answer = IndexAnswer()
+    private(set) var found: FileMerge, answer = IndexAnswer()
     private var hasAnswer = false
     private(set) var pending: Set<Step> = []
     /// 范围里有系统索引的目录；没问过是 nil。
@@ -58,6 +60,7 @@ import SearchCommon
 
     init(_ request: SearchRequest, settings: FilesSettings, roots: [RootStatus]?, update: @escaping @MainActor (SearchBatch) -> Void) {
         self.request = request; self.settings = settings; self.update = update
+        opens = settings.opens.ranks(); found = FileMerge(opens: opens)
         hasIndex = roots != nil; self.roots = roots ?? []
         places = FilePlaces(settings, roots)
 
@@ -118,7 +121,8 @@ import SearchCommon
 
     func plan() -> Set<Step> {
         switch mode {
-        case .blank, .idle: return []
+        case .idle: return []
+        case .blank: break
         case .spots: pending = [.spots]
         case .browsing: if unreadable == nil { pending = goesDeeper ? [.level, .index, .names, .walk] : [.level] }
         case .files, .folders, .choosing:
@@ -128,6 +132,7 @@ import SearchCommon
             if !isTooShort || roots.isEmpty { pending.insert(.names) }
             if asksSkipped { pending.insert(.skipped) }
         }
+        if !opens.recent.isEmpty, mode == .blank || !query.words.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
         if pending.contains(.names), !isTooShort, searchesContents { pending.insert(.contents) }
         return pending
     }
@@ -259,7 +264,8 @@ import SearchCommon
                          actions: actions.row(hit), verify: actions.verify(hit))
         }
         switch mode {
-        case .blank, .idle: return []
+        case .idle: return []
+        case .blank: return opens.recent.compactMap { found[$0.path] }.map(row)
         case .spots: return spots.map { FileRows.spot($0.path, $0.title, $0.symbol, actions: actions.row(FileHit(path: $0.path, kind: .folder, level: 3)), verify: actions.verify(FileHit(path: $0.path, kind: .folder, level: 3))) }
         case .files, .folders: return found.sorted().map(row)
         case .choosing: return chosenRoots(actions) + found.sorted().map(row).filter { !places.isRoot($0.id) }

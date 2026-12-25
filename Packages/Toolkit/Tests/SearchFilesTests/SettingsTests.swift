@@ -27,10 +27,29 @@ import ToolkitTestSupport
         model.excludes.removeAll { $0 == .hidden }
         #expect(!bench.settings.excludes.contains(.hidden))
     }
+    @Test func 常用的在前_能清能关_索引不对账() async throws {
+        try bench.addRoots()
+        _ = try await bench.component()
+        bench.disk.folder(FilesBench.work)
+        let path = FilesBench.work + "/甲.md", applied = bench.index.applied.count
+        bench.disk.put(path, .found(FileFacts(kind: .file, device: 1, inode: 9)))
+        bench.spotlight.set { $0.names = [[file(path)]] }
+        let model = FilesSettingsModel(context: bench.bench.settingsContext(for: "search.files"))
+        model.start()
+        #expect(model.putsFrequentFirst && model.settings.opens.isEmpty)
+        try await bench.act("open", on: bench.search("甲").items[0])
+        #expect(!model.settings.opens.isEmpty)   // 开着的页面跟着变
+        model.clearOpens(); #expect(bench.settings.opens.isEmpty && bench.settings.opens.isOn)
+        try await bench.act("open", on: bench.search("甲").items[0]); #expect(!bench.settings.opens.isEmpty)
+        model.putsFrequentFirst = false
+        try await bench.act("open", on: bench.search("甲").items[0])
+        #expect(!model.putsFrequentFirst && bench.settings.opens.isEmpty && bench.settings.roots.count == 2)
+        #expect(bench.index.applied.count == applied)
+    }
     @Test func 页面照画板_点标签的叉就去掉() async throws {
         bench.settings.excludes = [.hidden, .name(".git"), .name("node_modules"), .name(".build"), .suffix("tmp")]
         let context = bench.bench.settingsContext(for: "search.files")
-        #expect(Offscreen.host(FilesSection(context: context), width: 588).size.height == 34)
+        #expect(Offscreen.host(FilesSection(context: context), width: 588).size.height == 72)
         let page = Offscreen.host(ExcludeSection(context: context), width: 588)
         #expect(page.size.height == 74)   // 组名 22、间距 6、卡片 46
         let remove = try #require(page.elements.first { $0.label == "去掉「*.tmp」" })

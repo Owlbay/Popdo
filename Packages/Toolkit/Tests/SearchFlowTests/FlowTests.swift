@@ -227,6 +227,28 @@ import ToolkitTestSupport
         try await bench.run("search.files.clearIndex", from: .settings)
         #expect(await scanned() && id() != old); #expect(await found("甲方") == [file])
     }
+    @Test func 打开过的下次排在同级的前面_记次数不动索引库_不记输入的字() async throws {
+        let short = try world.file("工作/甲方.txt"), long = try world.file("工作/甲方的最终版.txt"), app = try world.app("甲方助手"), other = try world.app("甲方通")
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        let first = world.ask("甲")
+        #expect(await soon { first.isDone } && first.ids("files") == [short, long] && first.ids("apps") == [other, app])
+        func stamps() throws -> [Date?] { try ["", "-wal"].map { try FileManager.default.attributesOfItem(atPath: #require(world.library).path + $0)[.modificationDate] as? Date } }
+        let before = try stamps()
+        for id in [long, app] {
+            guard case .run(let open)? = first.row(id)?.actions.first?.effect else { Issue.record("没有打开"); return }
+            try await open()
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try stamps() == before && world.index?.isIdle == true)
+        let next = world.ask("甲")
+        #expect(await soon { next.isDone } && next.ids("files") == [long, short] && next.ids("apps") == [app, other])
+        let blank = world.ask("", only: .files)
+        #expect(await soon { blank.batches["files"]?.last?.isFinal == true } && blank.ids("files") == [long])
+        try FileManager.default.removeItem(atPath: long); try world.file("工作/甲方的最终版.txt")   // 换成了另一个
+        let gone = world.ask("", only: .files)
+        #expect(await soon { gone.batches["files"]?.last?.isFinal == true } && gone.ids("files").isEmpty)
+        #expect(world.files.roots.count == 1 && world.files.opens.ranks().recent.map(\.path) == [long])
+    }
     @Test func 没有查询就不读应用文件夹_不问系统搜索_监听闲着不写库() async throws {
         try world.file("工作/甲方.txt"); try world.app("甲方助手"); try world.remember("工作")
         try await resume(); #expect(await scanned())

@@ -11,11 +11,13 @@ struct AliasRecord: Codable, Hashable {
 }
 
 /// `search.apps` 的偏好。写法只有一种：先读最新的，改一个字段，当场存。
-struct AppsSettings: Codable, Equatable {
+struct AppsSettings: OpenCounting {
     static let aliasLimit = 32
     /// 用户添加的应用文件夹，绝对路径；固定的三个不存。
     var folders: [String] = []
     var aliases: [AliasRecord] = []
+    /// 从「一下」打开过的应用，用 `opens` 读写。后加的字段都得可选：加必填的，旧版存下的会整份读不出来，别名就没了。
+    var openCounts: OpenCounts?
 
     @MainActor static func load(_ preferences: (any Preferences)?) -> AppsSettings {
         (try? preferences?.load(AppsSettings.self) { _, _ in throw ActionError.stale }) ?? AppsSettings()
