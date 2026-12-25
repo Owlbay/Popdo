@@ -67,8 +67,15 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         bench.disk.put("\(contracts)/build/CMakeCache.txt")
         let answer = try await browse(contracts)
         #expect(Set(answer.items.filter { $0.accessories.contains(.tag("不查找")) }.map(\.title)) == ["build", "node_modules"] && answer.items.filter { $0.category == .folders }.allSatisfy { $0.enter != nil })
+        #expect(!bench.disk.looked.contains("\(contracts)/说明"))   // 列的时候已经看过它了
         fill("\(contracts)/node_modules", [("包", facts(.folder)), ("build", facts(.folder))])   // 用户自己进来的，里面不再套内置规则
         #expect(try await browse("\(contracts)/node_modules").items.allSatisfy { !$0.accessories.contains(.tag("不查找")) })
+    }
+    @Test func 认缓存时_云端没下载的文件夹里面一眼也不看() async throws {
+        fill(contracts, [("云端", facts(.folder, remote: true)), ("说明", facts(.folder))])
+        bench.disk.put("\(contracts)/云端/CACHEDIR.TAG", text: "Signature: 8a477f597d28d172789f06886806bc55")
+        #expect(try await browse(contracts).items.allSatisfy { !$0.accessories.contains(.tag("不查找")) })
+        #expect(!bench.disk.looked.contains { $0.hasPrefix("\(contracts)/云端/") } && bench.disk.looked.contains { $0.hasPrefix("\(contracts)/说明/") })
     }
     @Test func 有个子文件夹卡住_照样列出来_标记晚到再补() async throws {
         fill(contracts, [("DerivedData", facts(.folder)), ("说明.md", facts())])

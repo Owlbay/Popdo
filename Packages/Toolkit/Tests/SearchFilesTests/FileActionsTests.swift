@@ -113,6 +113,13 @@ import ToolkitTestSupport
         let hit = FileHit(path: path, kind: .folder, level: 0, inode: 9, device: 2), ids = files.list(hit, at: files.site(roots: [FilesBench.contracts])).map(\.id)
         #expect(["rename", "move", "copy", "trash"].filter(ids.contains) == (isFixed ? ["copy"] : ["rename", "move", "copy", "trash"]), "\(name)")
     }
+    /// 同一批结果共用一份，上一次问的文件夹记着，换来换去不能串。
+    @Test func 不给动的位置_连着问与单独问一样() {
+        func fresh() -> FixedPlaces { FixedPlaces(roots: [FilesBench.contracts], mounts: ["/", "/Volumes/归档盘", "/Users/Shared/挂载/盘"]) }
+        let shared = fresh()
+        for (name, path, isFixed) in Self.spots + Self.spots.reversed() { #expect(shared.contains(path) == isFixed && fresh().contains(path) == isFixed, "\(name)") }
+        for name in ["甲", "Desktop", "乙", "LIBRARY"] { #expect(shared.contains("\(Self.home)/\(name)") == ["Desktop", "LIBRARY"].contains(name), "\(name)") }
+    }
     @Test func 已添加的目录在面板里也不给_断开着的也算() async throws {
         let bench = FilesBench(); try bench.addRoots(.offline)
         let above = FilesBench.home + "/归档"

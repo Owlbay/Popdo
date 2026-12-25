@@ -29,7 +29,13 @@ import Testing
     @Test func 日期不是今年的带年份() {
         func day(_ year: Int, _ month: Int, _ day: Int) -> Date { Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
         #expect(FileRows.date(day(2026, 12, 20), now: day(2026, 12, 24)) == "12月20日" && FileRows.date(day(2025, 8, 3), now: day(2026, 1, 1)) == "2025年8月3日")
-        #expect(FileRows.size(1_200_000) == "1.2 MB")
+        #expect(FileRows.size(1_200_000) == "1.2 MB" && FileRows.size(1_200_000) == "1.2 MB" && FileRows.size(0) != FileRows.size(1))
+    }
+    @Test func 名称与上级从最后一个斜杠拆_与系统的拆法一样() {
+        for path in ["/", "/甲", "/甲/乙 丙.md", "/a/b.c/.藏", "/甲/e\u{301}.txt", "/甲/乙/", "没有斜杠"] { #expect(FileHit(path: path, kind: .file, level: 0).name == (path as NSString).lastPathComponent, "\(path)") }
+        for path in ["/甲", "/甲/乙 丙.md", "/a/b.c/.藏"] { #expect(FilePlaces.parent(of: path) == (path as NSString).deletingLastPathComponent, "\(path)") }
+        #expect(FilePlaces.steps(to: "/甲", from: "/") == nil && FilePlaces.steps(to: "/甲/乙", from: "/") == "甲" && FilePlaces.steps(to: "/甲/乙/丙/丁", from: "/甲") == "乙 / 丙")
+        #expect(FilePlaces.steps(to: "/甲/乙", from: "/甲") == nil && FilePlaces.steps(to: "/甲乙/丙", from: "/甲") == nil && FilePlaces.steps(to: "/甲", from: "/甲") == nil)
     }
     @Test func 预览栏由后缀决定() {
         func preview(_ name: String, _ kind: FileHit.Kind = .file) -> Bool { FileRows.hasPreview(FileHit(path: "/\(name)", kind: kind, level: 0)) }

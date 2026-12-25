@@ -272,8 +272,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             func filter(_ excludes: ExcludeFilter) -> FileFilter { FileFilter(query: FileQuery(), places: places, excludes: excludes, disk: disk, place: contents.path, inContents: false) }
             var whole = filter(excludes), own = filter(ExcludeFilter(rules, off: Set(CacheRule.Group.allCases)))
             let start = contents.path == "/" ? "/" : contents.path + "/"
-            let skipped = contents.items.filter { $0.facts.kind == .folder && whole.skips(start + $0.name, $0.name) }.map(\.name)
-            return Marks(skipped: Set(skipped), cached: Set(skipped.filter { !own.skips(start + $0, $0) }.map { start + $0 }))
+            let skipped = contents.items.filter { $0.facts.kind == .folder && whole.skips(start + $0.name, $0.name, $0.facts) }
+            return Marks(skipped: Set(skipped.map(\.name)), cached: Set(skipped.filter { !own.skips(start + $0.name, $0.name, $0.facts) }.map { start + $0.name }))
         }
         async let early = soon("marks:\(contents.path)", work)
         let hits = (try? await owner.run("列文件夹", work: run.hits(in: FolderLevel(contents), keys), commit: { $0 })) ?? (shown: [], isCut: false), marks = await early

@@ -22,7 +22,11 @@ public struct FileHit: Sendable, Equatable {
         self.path = path; self.kind = kind; self.level = level; self.modified = modified; self.size = size; self.root = root; self.inode = inode
         self.device = device; self.isRemote = isRemote
     }
-    public var name: String { (path as NSString).lastPathComponent }
+    /// 一层里可能有上千项，每项都要问好几次，所以不经 NSString 拆：拆出来的是 UTF-16 的，之后每次比、每次截都慢。
+    public var name: String {
+        guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")), case let start = path.utf8.index(after: slash), start != path.endIndex else { return (path as NSString).lastPathComponent }
+        return String(path[start...])
+    }
 }
 
 /// 一个已添加目录此刻的样子。显示哪一种是算出来的，不保存。

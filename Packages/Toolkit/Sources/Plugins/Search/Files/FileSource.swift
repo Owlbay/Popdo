@@ -223,10 +223,12 @@ import SearchCommon
         case .files, .folders: return found.sorted().map(row)
         case .choosing: return chosenRoots(actions) + found.sorted().map(row).filter { !places.isRoot($0.id) }
         case .browsing:
-            let mine = Set(here), folder = level?.contents.path
-            func isHere(_ hit: FileHit) -> Bool { hit.path.utf8.lastIndex(of: UInt8(ascii: "/")).map { hit.path[..<$0] } ?? "" == (folder == "/" ? "" : folder ?? "") }
+            let own = here.compactMap { found[$0] }, folder = level?.contents.path
+            if hasNoText, own.count == found.count { return own.map(row) }   // 只有这一层的，不必再挑、再排
+            let mine = Set(here)
+            func isHere(_ hit: FileHit) -> Bool { folder.map { FilePlaces.isDirectly(hit.path, in: $0) } ?? false }
             // 没写字时照名称或时间的次序，写了字照像不像。
-            let first = hasNoText ? here.compactMap { found[$0] } + found.sorted { isHere($0) && !mine.contains($0.path) } : found.sorted(limit: FolderLevel.limit, where: isHere)
+            let first = hasNoText ? own + found.sorted { isHere($0) && !mine.contains($0.path) } : found.sorted(limit: FolderLevel.limit, where: isHere)
             return (first + found.sorted { !isHere($0) }).map(row)
         }
     }

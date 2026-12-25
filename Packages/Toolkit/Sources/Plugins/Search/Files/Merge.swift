@@ -44,8 +44,19 @@ struct FilePlaces: Sendable {
         guard let root = root(of: path), path != root.path else { return location(of: path) }
         return ([root.title] + Self.parts(parent, below: root.path)).joined(separator: " / ")
     }
+    /// 所在的文件夹。每个文件夹都要问，不经 NSString 拆，理由同 `FileHit.name`。
+    static func parent(of path: String) -> String {
+        guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")) else { return "" }
+        return slash == path.startIndex ? "/" : String(path[..<slash])
+    }
+    /// 就在这一层。
+    static func isDirectly(_ path: String, in folder: String) -> Bool {
+        guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")) else { return false }
+        return path[..<slash] == (folder == "/" ? "" : folder)
+    }
     /// 从 `folder` 往下隔着哪几级，「归档 / 付款」；就在这一层的是 nil。
     static func steps(to path: String, from folder: String) -> String? {
+        if isDirectly(path, in: folder) { return nil }
         let parts = parts((path as NSString).deletingLastPathComponent, below: folder)
         return parts.isEmpty ? nil : parts.joined(separator: " / ")
     }
@@ -96,14 +107,14 @@ struct FileFilter {
         let name = (path as NSString).lastPathComponent, isHere = place == (path as NSString).deletingLastPathComponent
         guard let level = matcher.level(name, Names.key(name), file.kind, modified: file.modified, size: file.size, isHere: isHere, inContents: inContents), !places.isHidden(path) else { return nil }
         if let place, path == place || !FilePlaces.contains(path, in: place) { return nil }
-        let verdict = verdict(path, name, isFolder: file.kind == .folder), isListed = verdict?.isListed == true
+        let verdict = verdict(path, name, isFolder: file.kind == .folder, facts), isListed = verdict?.isListed == true
         guard isListed || verdict?.cache != nil && level == 0 else { return nil }
         if !query.folders.isEmpty, !(isHere && matcher.named(name) != nil) {
             let ancestors = places.ancestors(of: path, from: place).map { $0.map { nameKey(of: $0) } }
             if !matcher.accepts(ancestors: ancestors) { return nil }
         }
         // 第一次列出时就记下是哪一个，之后执行前都比它。
-        let facts = facts ?? { if case .found(let facts)? = disk?.look(path) { facts } else { nil } }()
+        let facts = facts ?? self.facts(of: path)
         let hit = FileHit(path: path, kind: facts?.kind ?? file.kind, level: level, modified: file.modified ?? facts?.modified, size: file.kind == .folder ? nil : file.size ?? facts?.size,
                           inode: facts?.inode, device: facts?.device, isRemote: facts?.isPlaceholder ?? false)
         if !isListed { skipped.append(hit) }
@@ -112,7 +123,8 @@ struct FileFilter {
     /// 找东西时会不会走进这个文件夹。
     mutating func enters(_ folder: String) -> Bool { scope(of: folder, from: places.base(of: folder, in: place)) != nil }
     /// 浏览时列着的这个文件夹，平时找不找得到。
-    mutating func skips(_ path: String, _ name: String) -> Bool { verdict(path, name, isFolder: true)?.isListed != true && !Self.isApp(name) }
+    /// - Parameter facts: 列出时已经看过盘的，不必再看。
+    mutating func skips(_ path: String, _ name: String, _ facts: FileFacts? = nil) -> Bool { verdict(path, name, isFolder: true, facts)?.isListed != true && !Self.isApp(name) }
     static func isApp(_ name: String) -> Bool { name.lowercased().hasSuffix(".app") }
     private mutating func nameKey(of name: String) -> NameKey {
         if let key = keys[name] { return key }
@@ -121,11 +133,11 @@ struct FileFilter {
         return key
     }
     /// 与 `ExcludeFilter.allows` 一样逐段看；一批结果多半在同一些文件夹里，每个只判一次。走不到那里的是 nil。
-    private mutating func verdict(_ path: String, _ name: String, isFolder: Bool) -> ExcludeFilter.Verdict? {
+    private mutating func verdict(_ path: String, _ name: String, isFolder: Bool, _ facts: FileFacts?) -> ExcludeFilter.Verdict? {
         let base = places.base(of: path, in: place)
         if path == base { return excludes.verdict(name, at: path, isFolder: true, isHidden: false, in: CacheScope(base: base)) }
-        guard FilePlaces.contains(path, in: base), let scope = scope(of: (path as NSString).deletingLastPathComponent, from: base) else { return nil }
-        return verdict(name, at: path, isFolder: isFolder, in: scope)
+        guard FilePlaces.contains(path, in: base), let scope = scope(of: FilePlaces.parent(of: path), from: base) else { return nil }
+        return verdict(name, at: path, isFolder: isFolder, in: scope, facts)
     }
     /// 进了这个文件夹以后身在何处；不许进的是 nil。
     private mutating func scope(of folder: String, from base: String) -> CacheScope? {
@@ -150,17 +162,18 @@ struct FileFilter {
         while current.count > outer.count { if excludes.isCache(current, signs: signs(of: current)) { return true }; current = (current as NSString).deletingLastPathComponent }
         return excludes.isCache(outer, signs: signs(of: outer))
     }
-    private func verdict(_ name: String, at path: String, isFolder: Bool, in scope: CacheScope) -> ExcludeFilter.Verdict {
-        excludes.verdict(name, at: path, isFolder: isFolder, isHidden: { if case .found(let facts)? = disk?.look(path) { facts.isHidden } else { false } }(), in: scope, signs: isFolder ? signs(of: path) : nil)
+    private func verdict(_ name: String, at path: String, isFolder: Bool, in scope: CacheScope, _ facts: FileFacts? = nil) -> ExcludeFilter.Verdict {
+        excludes.verdict(name, at: path, isFolder: isFolder, isHidden: (facts ?? self.facts(of: path))?.isHidden ?? false, in: scope, signs: isFolder ? signs(of: path, facts) : nil)
     }
+    private func facts(of path: String) -> FileFacts? { if case .found(let facts)? = disk?.look(path) { facts } else { nil } }
     /// 一个文件夹旁边与里面的情况。看不到盘就都是不知道，不套内置规则。
-    private func signs(of path: String) -> CacheSigns {
+    private func signs(of path: String, _ facts: FileFacts? = nil) -> CacheSigns {
         let disk = disk, parent = (path as NSString).deletingLastPathComponent
         func has(_ name: String, in folder: String) -> Bool? {
-            switch disk?.look((folder as NSString).appendingPathComponent(name)) { case .found: true; case .missing: false; case .unknown, nil: nil }
+            switch disk?.look(folder == "/" ? "/\(name)" : "\(folder)/\(name)") { case .found: true; case .missing: false; case .unknown, nil: nil }
         }
         // 云端没下载的文件夹，看里面一眼就会触发下载。用到才问。
-        func reachable() -> (any FileDisk)? { if case .found(let facts)? = disk?.look(path), !facts.isPlaceholder { disk } else { nil } }
+        func reachable() -> (any FileDisk)? { (facts ?? self.facts(of: path))?.isPlaceholder == false ? disk : nil }
         return CacheSigns(beside: { has($0, in: parent) }, inside: { reachable() == nil ? nil : has($0, in: path) }, names: { reachable()?.names(in: path) },
                           head: { reachable()?.head((path as NSString).appendingPathComponent($0), $1) })
     }
@@ -173,12 +186,14 @@ struct FileMerge: Sendable {
     private var hits: [String: FileHit] = [:]
     init(_ found: [FileHit] = []) { add(found) }
     var paths: Set<String> { Set(hits.keys) }
+    var count: Int { hits.count }
     subscript(path: String) -> FileHit? { hits[path] }
     mutating func remove(_ isGone: (String) -> Bool) { hits = hits.filter { !isGone($0.key) } }
 
     mutating func add(_ found: [FileHit]) {
+        hits.reserveCapacity(hits.count + found.count)
         for new in found {
-            guard var old = hits[new.path] else { hits[new.path] = new; continue }
+            guard var old = hits.updateValue(new, forKey: new.path) else { continue }
             old.level = min(old.level, new.level)
             old.modified = old.modified ?? new.modified; old.size = old.size ?? new.size
             old.isRemote = old.isRemote || new.isRemote

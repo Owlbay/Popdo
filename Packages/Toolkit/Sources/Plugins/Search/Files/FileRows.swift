@@ -39,7 +39,14 @@ enum FileRows {
         let year = day.year == calendar.component(.year, from: now) ? "" : "\(day.year!)年"
         return "\(year)\(day.month!)月\(day.day!)日"
     }
-    static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "zh-Hans"))) }
+    /// 写一次要几微秒，同一层接着打字时每行都要重写，所以记着。
+    static func size(_ bytes: Int64) -> String {
+        if let text = sizes.withLock({ $0[bytes] }) { return text }
+        let text = byteCount.format(bytes)
+        sizes.withLock { if $0.count > FolderLevel.limit * 4 { $0 = [:] }; $0[bytes] = text }
+        return text
+    }
+    private static let sizes = Mutex<[Int64: String]>([:]), byteCount = ByteCountFormatStyle(style: .file, locale: Locale(identifier: "zh-Hans"))
 
     /// 有得看的才占预览栏：图片、PDF、影音、演示、表格、文字处理。只看后缀，不为此读文件；文本、代码、目录没有。
     static func hasPreview(_ hit: FileHit) -> Bool {

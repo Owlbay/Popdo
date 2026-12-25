@@ -97,13 +97,18 @@ struct FolderLevel: Sendable {
             }
             return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder) }
         }
-        func cut(_ hits: [FileHit]) -> ([FileHit], Bool) { (Array(hits.prefix(Self.limit)), hits.count > Self.limit) }
+        func cut(_ hits: [FileHit]) -> ([FileHit], Bool) {
+            let shown = Array(hits.prefix(Self.limit))
+            shown.forEach { _ = $0.size.map(FileRows.size) }   // 画行时要用，趁还在后台先算好
+            return (shown, hits.count > Self.limit)
+        }
         if !query.words.isEmpty || !query.excluded.isEmpty { return cut(FileMerge(found).sorted(limit: .max)) }
-        let named = found.map { (hit: $0, name: $0.name) }
+        // 系统的比法认 NSString，每比一次现换一遍太慢。
+        let named = found.map { (hit: $0, name: ($0.path as NSString).lastPathComponent as NSString) }
         return cut(named.sorted { a, b in
             if byTime, a.hit.modified != b.hit.modified { return a.hit.modified ?? .distantPast > b.hit.modified ?? .distantPast }
-            let order = a.name.localizedStandardCompare(b.name)
-            return order == .orderedSame ? a.name < b.name : order == .orderedAscending
+            let order = a.name.localizedStandardCompare(b.name as String)
+            return order == .orderedSame ? a.hit.name < b.hit.name : order == .orderedAscending
         }.map(\.hit))
     }
 }
