@@ -35,9 +35,10 @@ final class Canvas: NSView {
             for part in [image, dim, ink, gold, corners] { part.frame = bounds; part.contentsScale = scale }
 
             var yellow: CGPath = CGMutablePath(), dark: CGPath = CGMutablePath(), shade = CGPath(rect: bounds, transform: nil)
+            // 区域模式圈出的就是将要截的矩形，照选区画直角细框，只是没有角标。
             // 指向的窗口与点定的窗口相交时，它的框让开点定的那扇，不横穿要截的像素。
             let chosen = shown.selection.map { Self.rounded($0, 12) }
-            for (area, kind, spared) in [(shown.selection, shown.kind, nil), (shown.outline, .window, chosen)] as [(CGRect?, OverlayView.Kind, CGPath?)] {
+            for (area, kind, spared) in [(shown.selection, shown.kind, nil), (shown.outline, shown.kind == .region ? .region : .window, chosen)] as [(CGRect?, OverlayView.Kind, CGPath?)] {
                 guard let area else { continue }
                 func add(_ rect: CGRect, _ width: CGFloat, radius: CGFloat = 0, to path: inout CGPath) {
                     let stroke = Self.rounded(rect, radius).copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .miter, miterLimit: 10)

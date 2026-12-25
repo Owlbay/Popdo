@@ -12,6 +12,8 @@ public struct SelectionOptions: Sendable, Equatable {
     public init(mode: Mode, delay: Delay = .none, confirmsOnRelease: Bool = false) {
         self.mode = mode; self.delay = delay; self.confirmsOnRelease = confirmsOnRelease
     }
+    /// 框选之前先圈出指针下的窗口或控件，点一下就选中。松手即确认的取字、翻译不圈：误点一下不该就开工。
+    var catches: Bool { mode == .region && !confirmsOnRelease }
 }
 
 /// 能力 `.selection`。登记时按 Owner 各发一份门面，全应用同时只有一个选区。

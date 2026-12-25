@@ -29,6 +29,8 @@ struct SelectionScreen: Equatable {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
+    /// 窗口里那一点上的控件各占哪块，由内到外，都是该屏像素。读不到时为空，那就只认窗口。
+    var elements: @Sendable (CGPoint, ScreenTarget.Window, ScreenTarget.Display) async -> [CGRect] = { _, _, _ in [] }
 
     static let system = SelectionEnvironment(
         screens: {
@@ -41,7 +43,8 @@ struct SelectionScreen: Equatable {
         pointer: { NSEvent.mouseLocation },
         isCurrent: ScreenTargets.isCurrent,
         sleep: wait,
-        windowCheck: .milliseconds(500))
+        windowCheck: .milliseconds(500),
+        elements: { await ScreenElements.frames(at: $0, of: $1, on: $2) })
     private static func wait(_ duration: Duration) async { try? await Task.sleep(for: duration) }
 }
 

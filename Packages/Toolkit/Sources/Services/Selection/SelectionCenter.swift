@@ -114,7 +114,7 @@ import StillCapture
                 if try await wait({ await result { () async throws(ActionError) in try await capture.canExcludeOwnWindows() } }).get() { break }
             }
         }
-        let shots = try await wait { await Self.shoot(screens, options.mode, capture) }.get()
+        let shots = try await wait { await Self.shoot(screens, options, capture) }.get()
         return try zip(screens, shots).map { screen, shot throws(ActionError) in
             // 采集前后换了分辨率：坐标已对不上，不能拿旧尺寸去裁新画面。
             guard shot.frame.image.width == screen.display.pixelWidth, shot.frame.image.height == screen.display.pixelHeight else { throw .stale }
@@ -124,15 +124,17 @@ import StillCapture
 
     private struct Shot { var frame: CapturedFrame, windows: [WindowCandidate] }
     /// 所有屏幕同时采，任何一块失败就整体失败。
-    private nonisolated static func shoot(_ screens: [SelectionScreen], _ mode: SelectionOptions.Mode,
+    private nonisolated static func shoot(_ screens: [SelectionScreen], _ options: SelectionOptions,
                                           _ capture: any StillCapture) async -> Result<[Shot], ActionError> {
         await withTaskGroup(of: (Int, Result<Shot, ActionError>).self) { group in
             for (index, screen) in screens.enumerated() {
                 group.addTask {
                     (index, await result { () async throws(ActionError) in
-                        async let windows = result { () async throws(ActionError) in mode == .window ? try await capture.windows(on: screen.display) : [] }
+                        async let windows = result { () async throws(ActionError) in options.mode == .window || options.catches ? try await capture.windows(on: screen.display) : [] }
                         let frame = try await capture.capture(.display(screen.display))
-                        return Shot(frame: frame, windows: try await windows.get())
+                        // 区域截图没有窗口清单也能框选，不能因此截不了图。
+                        let found = await windows
+                        return Shot(frame: frame, windows: try options.catches ? ((try? found.get()) ?? []) : found.get())
                     })
                 }
             }
