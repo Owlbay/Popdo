@@ -1,7 +1,11 @@
 import Providers
 import TranslateAPI
+import TranslateAzure
 import TranslateCommon
 import TranslateDeepL
+import TranslateGoogle
+import TranslateLibre
+import TranslateNiu
 import TranslateYoudao
 
 extension Registration {
@@ -9,6 +13,10 @@ extension Registration {
     private static let vendors: [(kind: ProviderKind, vendor: any TranslationVendor)] = [
         (.deepL, DeepLVendor()),
         (.youdao, YoudaoVendor()),
+        (.google, GoogleVendor()),
+        (.azure, AzureVendor()),
+        (.niutrans, NiuVendor()),
+        (.libreTranslate, LibreVendor()),
     ]
     static let translateVendors = Registration(services: { app in
         app.capabilities.register(.translationVendors) { _ in vendors.map(\.vendor) }
