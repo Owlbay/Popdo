@@ -650,7 +650,7 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
         let named = level.hits(FileQuery(words: ["z刚下载"]), isBare: false, showsHidden: false, byTime: false, keys)
         #expect(!named.isCut && named.shown.map(\.name) == ["z刚下载.pdf"])
     }
-    /// 从问到第一批给出来，规格要求不超过 150 毫秒。
+    /// 从问到第一批有内容的给出来，规格要求不超过 150 毫秒。
     @Test func 两千项的文件夹很快列出() async throws {
         let child = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { do { try await 真的列一层().listsQuickly() } catch { Issue.record("\(error)") } }
         print(String(decoding: child?.standardOutputContent ?? [], as: UTF8.self), terminator: "")
@@ -668,7 +668,7 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
         for _ in 0..<5 {
             let cost = Cost()
             var first: Duration?
-            await component.search("files", SearchRequest(session: UUID(), text: "", tokens: [token])) { count = $0.items.count; first = first ?? cost.spent }?.value
+            await component.search("files", SearchRequest(session: UUID(), text: "", tokens: [token])) { count = $0.items.count; if count > 0 { first = first ?? cost.spent } }?.value   // 先来的那批是空的，只说正在读
             best = min(best, first ?? .seconds(9))
         }
         print("两千项列出 \(best)")
