@@ -110,7 +110,8 @@ enum IngestOutcome: Equatable, Sendable {
 /// 批与批之间让出存储，这时可能插进新的入库、收藏、删除、清空或关库。所以每批都按那时的库重新取；手里有名单的，删之前逐条核对。
 /// 到期与超额只认库里的策略；带 `limits` 的几个方法，不给就用它，给了是测试要用小数字。
 actor HistoryStore {
-    private let folder: URL, blobs: Blobs, generation: Generation, faults: StoreFaults
+    let folder: URL
+    private let blobs: Blobs, generation: Generation, faults: StoreFaults
     private var database: Database?
     /// 开库之后就是库里的那一份。
     private(set) var policy = Policy()
@@ -190,8 +191,10 @@ actor HistoryStore {
 
     // MARK: 入库
 
-    /// - Parameter generation: 看到这次复制时的代次。
-    func ingest(_ draft: Draft, _ limits: Quota.Limits? = nil, now: Date, generation seen: Int) throws(StoreError) -> IngestOutcome {
+    /// - Parameters:
+    ///   - seen: 看到这次复制时的代次。
+    ///   - free: 磁盘余量，nil 是读不到。
+    func ingest(_ draft: Draft, _ limits: Quota.Limits? = nil, now: Date, generation seen: Int, free: Int? = nil) throws(StoreError) -> IngestOutcome {
         let database = try opened(), limits = limits ?? policy.limits, kind = Database.Value.int(draft.kind.rawValue), hash = Database.Value.blob(draft.hash)
         let old = try database.query("SELECT id, bytes, copied_at, favorite, ext FROM entry WHERE kind = ? AND hash = ?", [kind, hash]) {
             (item: Self.item(draft.kind, $0, isFavorite: $0.int(3) != 0), ext: $0.text(4))
@@ -215,6 +218,14 @@ actor HistoryStore {
 
         let others = try totals(limits, now: now).excluding(old?.item, limits, now: now)
         if let reason = Quota.refusal(bytes: bytes, replacing: old?.item, others, limits) { return .refused(reason) }
+        // 只更新时间的不占地方，不受限；原件没了、要重新写一份的照算。
+        let growth = staged == nil ? bytes - (old?.item.bytes ?? 0) : bytes
+        if let free, growth > 0, Quota.isLow(free, storing: growth) {
+            // 读余量的时候可能已经暂停或清空了。
+            guard generation.current == seen else { return .superseded }
+            let usage = try usage(now: now)
+            return .refused(.diskLow(canClean: usage.count > 0 && usage.bytes >= Quota.reserve + growth - free))
+        }
         // 最多顺带删一批：刚改紧上限时，不能让这一次复制在一个事务里删掉几万条。还超就先存下，由后台接着删。
         let expired = try expired(limits, now: now, atMost: Self.batch).filter { $0.id != old?.item.id }
         let excess = try Quota.excess(others, limits, reserving: Quota.Sum(count: 1, bytes: bytes)) { () throws(StoreError) in

@@ -1,47 +1,97 @@
 import Contracts
 import Foundation
 
-/// 开启前确认（画板 ClipFirst）。功能页的开关、首次打开窗、没有同意就按了快捷键，三处都走这一份。
+/// 开启前确认（画板 ClipFirst、ClipFirstForever、ClipFirstAgain）。功能页的开关、首次打开窗、没有同意就按了快捷键，三处都走这一份。
 @MainActor public enum HistoryConsent {
-    /// 已经同意过直接放行；否则问一次，同意就把时间与所选保存时间写进设置。
+    private static let notOpened = "历史打不开，再试一次"
+
+    /// 已经同意过直接放行；否则问一次，同意就把时间与所选保存时间写进设置。库打不开时说一句，不问也不存。
     public static func confirm(_ context: SettingsContext) async -> Bool {
-        // 库的事归开启时去办，开不成那边会说，也能重试。
-        if HistoryDesk.load(context.preferences).consentedAt != nil { return true }
-        // 旧格式的库要先升级，同意才存得下；升不成就不问。
-        do throws(ActionError) { try await HistoryDesk.upgrade(context.folder(.content), context.preferences) } catch { return false }
-        return await confirm(context.prompts, context.preferences, try? context.service(.historyEnvironment))
+        let environment = try? context.service(.historyEnvironment), clock = environment?.now
+        do throws(ActionError) {
+            return try await confirm(context.prompts, context.preferences, environment) {
+                HistoryDesk(live: context.liveInstance(), preferences: $0, folder: context.folder(.content), now: { clock?() ?? Date() })
+            }
+        } catch {
+            let text = if case .failed(_, let text) = error { text } else { notOpened }
+            _ = await context.prompts.ask(Question(title: text, buttons: [.init(id: "close", title: "关闭", role: .cancel)]))
+            return false
+        }
     }
-    static func confirm(_ prompts: any Prompts, _ preferences: any Preferences, _ environment: HistoryEnvironment?) async -> Bool {
-        var settings = HistoryDesk.load(preferences)
-        if settings.consentedAt != nil { return true }
-        let answer = await prompts.ask(question(settings))
-        guard answer.button == "start" else { return false }
-        if let days = answer.choice.flatMap(Int.init) { settings.policy.keepAll(days) }
-        settings.consentedAt = environment?.now() ?? Date()
-        do { try preferences.save(settings.normalized) } catch { return false }
+    /// - Parameter desk: 用这份偏好去看库、改库。
+    static func confirm(_ prompts: any Prompts, _ preferences: any Preferences, _ environment: HistoryEnvironment?, _ desk: (any Preferences) -> HistoryDesk) async throws(ActionError) -> Bool {
+        // 同意过的，库的事归开启时去办，开不成那边会说，也能重试。
+        if HistoryDesk.load(preferences).consentedAt != nil { return true }
+        do throws(ActionError) {
+            let found = try await look(desk(Unsaved(preferences)))
+            let answer = await prompts.ask(question(found.policy, count: found.count))
+            guard answer.button == "start" else { return false }
+            // 问着的时候别处已经同意并开始记了：不能再拿这边选的去改它的。
+            if HistoryDesk.load(preferences).consentedAt != nil { return true }
+            let desk = desk(preferences)
+            try desk.checkSettled()     // 问着的时候可能停用了
+            // 先确认偏好存得下，再写库，最后写同意。首次打开窗的预演存不下，到这里就停，库不动。
+            guard save(preferences, { _ in }) else { return false }
+            // 这个窗不挡设置窗，问着的时候上限可能改过：以现在生效的为准，只改菜单里选的这一项，不拿问之前的盖回去。
+            _ = try await desk.policy()
+            if found.count == 0, let days = answer.choice.flatMap(Int.init) { try await desk.apply { $0.policy.keepAll(days == 0 ? nil : days) } }
+            try desk.checkSettled()     // 写着的时候也可能停用
+            let policy = desk.settings().policy
+            guard save(preferences, { $0.policy = policy; $0.consentedAt = environment?.now() ?? Date() }) else { return false }
+        } catch {
+            switch error {
+            case .disabled, StoreError.unreadable.shown: throw error
+            default: throw .failed(.file, notOpened)
+            }
+        }
         if let feed = environment?.feed { await tryReading(feed) }
         return true
+    }
+    /// 库里的策略与条数；还没有库时是偏好里的与 0。看不成就抛：存了同意会带上默认的 7 天，以后被当成用户选的。
+    private static func look(_ desk: HistoryDesk) async throws(ActionError) -> (policy: Policy, count: Int) {
+        let policy = try await desk.policy()
+        guard let usage = await desk.usage() else { throw .stale }
+        if usage.isUnreadable { throw StoreError.unreadable.shown }
+        return (policy, usage.count)
+    }
+    /// 现取现改：问着的时候暂停、名单可能改过。
+    private static func save(_ preferences: any Preferences, _ edit: (inout HistorySettings) -> Void) -> Bool {
+        var settings = HistoryDesk.load(preferences)
+        edit(&settings)
+        do { try preferences.save(settings.normalized); return true } catch { return false }
     }
     /// 唯一当着用户的面读剪贴板的时机：系统要询问就在这时问。读到什么都丢掉，之前的内容不补录。
     static func tryReading(_ feed: any PasteboardFeed) async {
         _ = await feed.snapshot(expecting: feed.changeCount) { $0.types.isDisjoint(with: Screening.marks) && !$0.types.contains(Screening.remote) }
     }
 
-    static func question(_ settings: HistorySettings) -> Question {
-        let policy = settings.policy, limit = switch (policy.count, policy.megabytes.map { RowText.size($0 << 20) }) {
-        case (let count?, let size?): "最多 \(count) 条、\(size)"
-        case (let count?, nil): "最多 \(count) 条，容量不限"
+    /// - Parameter count: 已有几条。有就沿用库里的策略，不给选：要改到设置里改，那里会说清楚要删几条。
+    static func question(_ policy: Policy, count: Int) -> Question {
+        let limit = switch (policy.count.map(RowText.count), policy.megabytes.map(RowText.capacity)) {
+        case (let count?, let size?): "最多 \(count)、\(size)"
+        case (let count?, nil): "最多 \(count)，容量不限"
         case (nil, let size?): "最多 \(size)，条数不限"
         case (nil, nil): "条数、容量不限"
         }
+        let days = HistoryKind.allCases.map { policy[$0] }, time = Set(days).count > 1 ? "按类型" : days[0].map(RowText.days) ?? "不限时间"
+        // 没有记录而各类型不同时没有对应的一项，先选最短的，不替用户放宽。
+        let choice = Question.Choice(label: "保存", options: Policy.days.map { .init(id: "\($0)", title: RowText.days($0)) } + [.init(id: "0", title: "不限时间")],
+                                     selected: "\(days.compactMap(\.self).min() ?? 0)")
         return Question(title: "从现在起记录复制的内容？", rows: [
             .init(symbol: "", title: "记录", text: "文本、网址、图片、文件"),
             .init(symbol: "", title: "跳过", text: "标为机密、来源不明的内容"),
-            .init(symbol: "", title: "保存", text: limit),
+            .init(symbol: "", title: "保存", text: count > 0 ? "\(time)，\(limit)，已有 \(RowText.count(count))" : limit),
             .init(symbol: "", title: "注意", text: "没标为机密的密码也会记下，复制前先暂停\n连续快速复制可能漏记"),
-        ], choice: .init(label: "保存", options: Policy.days.prefix(3).map { .init(id: "\($0)", title: "\($0) 天") }, selected: "\(policy[.text] ?? 0)"),
+        ], choice: count > 0 ? nil : choice,
            buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "start", title: "开始记录", role: .primary)])
     }
+}
+/// 只看不存：开库会把策略写回偏好，而首次打开窗的预演把存偏好当成答应了。
+@MainActor private final class Unsaved: Preferences {
+    private let real: any Preferences
+    init(_ real: any Preferences) { self.real = real }
+    func load<V: Decodable>(_ type: V.Type, migrate: (Int, Data) throws -> V) throws(ActionError) -> V? { try real.load(type, migrate: migrate) }
+    func save<V: Encodable>(_ value: V) throws(ActionError) {}
 }
 
 public enum ClearScope: Sendable { case unfavorited, everything }

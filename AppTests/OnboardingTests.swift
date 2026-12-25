@@ -224,6 +224,30 @@ private final class Feed: PasteboardFeed {
         #expect(dialogs.asked.count == 2 && permissions.asked == 0 && told.isEmpty)
         try await app.runtime.disable([history, layout])
     }
+    /// 库还在、一条也没有，设置重置过：勾选时选的值只记着，关窗后库里的策略不变。
+    @Test func 以前用过_选了值又关窗_库里的策略不变_点开始才改() async throws {
+        dialogs.answers = ["从现在起记录复制的内容？": Answer(button: "start", choice: "365")]
+        let (app, model) = consenting(), folder = try app.data.directory(for: history, kind: .content), store = HistoryStore(folder: folder)
+        func policy() async throws -> Policy { let store = HistoryStore(folder: folder), found = try await store.open(); await store.close(); return found }
+        try await store.open(Policy(keep: 30))
+        await store.close()
+        await model.choose(history, on: true)
+        #expect(model.isChosen(history) && dialogs.asked == ["从现在起记录复制的内容？"] && isUntouched(app))
+        app.finishFirstRun(.closed)
+        #expect(try await policy() == Policy(keep: 30) && isUntouched(app))
+        // 取消的不算答应。
+        dialogs.answers = [:]
+        let again = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn) { await app.pluginCenter.agrees(to: $0) }
+        again.pick(.custom)
+        await again.choose(history, on: true)
+        #expect(!again.isChosen(history) && isUntouched(app))
+        dialogs.answers = ["从现在起记录复制的内容？": Answer(button: "start", choice: "365")]
+        await again.choose(history, on: true)
+        app.finishFirstRun(.started(again.chosen, again.choice))
+        #expect(await eventually { app.runtime.isOn(self.history) && !self.desk.focus.isListening })
+        try await app.runtime.disable([history])
+        #expect(try await policy() == Policy(keep: 365) && dialogs.asked.count == 3)
+    }
     @Test func 选了只用菜单_不列它的键_点开始才暂停() async throws {
         apps.running = ["com.knollsoft.Rectangle"]
         dialogs.answers = ["「Rectangle」也在管理窗口": Answer(button: "open", choice: "menu")]

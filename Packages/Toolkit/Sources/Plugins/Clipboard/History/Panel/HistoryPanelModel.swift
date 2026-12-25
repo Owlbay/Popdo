@@ -18,7 +18,7 @@ import Observation
     }
     /// 选中行下方的失败条。
     struct Failure: Equatable { var row: Int64, text: String, offersDelete: Bool }
-    enum Warning { case paused, noAccess }
+    enum Warning { case paused, noAccess, diskLow, diskFull }
     enum Empty { case unreadable, noRecords, noMatches }
 
     private(set) var query = ""
@@ -79,7 +79,7 @@ import Observation
             reload()
         }
         // 用户可能刚在系统设置里允许了。
-        history.refresh()
+        history.refresh(); history.lookAtSpace()
         state = history.state
         reload(fromTop: true)
     }
@@ -237,7 +237,7 @@ import Observation
 
     // MARK: 状态
 
-    var warning: Warning? { switch state { case .paused: .paused; case .noAccess: .noAccess; default: nil } }
+    var warning: Warning? { switch state { case .paused: .paused; case .noAccess: .noAccess; case .diskLow: .diskLow; case .diskFull: .diskFull; default: nil } }
     var empty: Empty? {
         switch state { case .unreadable, .notOpened: return .unreadable; default: break }
         guard isLoaded, rows.isEmpty else { return nil }

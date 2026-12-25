@@ -220,7 +220,7 @@ private struct NoSecrets: SecretStore {
         #expect(HistoryDesk.load(app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion)).consentedAt == nil && app.data.existingDirectory(for: id, kind: .content) == nil)
         let question = try #require(dialogs.asked.first)
         // 画板 ClipFirst。
-        #expect(question.rows.map(\.title) == ["记录", "跳过", "保存", "注意"] && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天"] && question.choice?.selected == "7")
+        #expect(question.rows.map(\.title) == ["记录", "跳过", "保存", "注意"] && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天", "90 天", "1 年", "不限时间"] && question.choice?.selected == "7")
         #expect(question.buttons.map(\.title) == ["取消", "开始记录"])
         dialogs.asked = []; dialogs.answer = Answer(button: "start", choice: "1")
         await app.pluginCenter.open([id])
@@ -231,6 +231,35 @@ private struct NoSecrets: SecretStore {
         await app.pluginCenter.open([id])
         #expect(await eventually { self.history(app)?.state == .recording } && dialogs.asked.count == 1)
         try await finish(app)
+    }
+
+    @Test func 正式的环境读得到磁盘余量() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        #expect(try #require(HistoryEnvironment.system(Composition.deskBoard).freeSpace(folder)) > 0)
+    }
+    /// 开关没关，设置重置过，再从菜单打开：有记录就沿用库里的策略，不给选。
+    @Test func 开着时重置设置_再从菜单打开_看到现有策略_同意后不变() async throws {
+        let app = try launch(), first = try await enable(app), mine = Policy(keep: 365, count: 5000, megabytes: nil)
+        app.dialogs.present = { _, _ in .alertFirstButtonReturn }
+        try await HistoryDesk(live: first, preferences: app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion), folder: app.data.existingDirectory(for: self.id, kind: .content)).apply { $0.policy = mine }
+        try await copy(PasteboardSnapshot(text: "重置前就有的"), first)
+        await app.pluginCenter.resetPreferences(id)
+        #expect(app.runtime.isOn(id) && !app.vault.hasSaved(id))
+        let history = try #require(try app.runtime.activate(id).0 as? HistoryComponent)
+        #expect(history !== first && history.state == .needsConsent)
+        var panel: UnseenPanel?
+        history.makePanel = { let new = UnseenPanel($0); panel = new; return new }
+        dialogs.answer = Answer(button: "start", choice: "7")
+        let opening = Task { try await app.center.start(Invocation(action: "clipboard.history.open", source: .menu)).value.get() }
+        #expect(await eventually { panel?.model.rows.map(\.title) == ["重置前就有的"] })
+        #expect(dialogs.asked.count == 1 && dialogs.asked.first?.choice == nil && dialogs.asked.first?.rows[2].text == "1 年，最多 5,000 条，容量不限，已有 1 条")
+        #expect(history.state == .recording && history.settings.policy == mine && history.settings.consentedAt != nil)
+        panel?.close()
+        _ = try await opening.value
+        try await finish(app)
+        let store = HistoryStore(folder: try #require(app.data.existingDirectory(for: id, kind: .content)))
+        #expect(try await store.open() == mine)
+        await store.close()
     }
 
     // MARK: 菜单与搜索

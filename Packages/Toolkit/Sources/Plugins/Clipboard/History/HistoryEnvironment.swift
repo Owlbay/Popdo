@@ -8,17 +8,25 @@ public struct HistoryEnvironment: Sendable {
     /// 文件还在不在。只在用户看到这一条时调用，不在后台查。
     public var fileExists: @Sendable (URL) -> Bool
     public var now: @Sendable () -> Date
+    /// 这个目录所在磁盘还能用多少字节，含系统可腾出的；读不到是 nil。一次约 30 毫秒，不在主线程上调。
+    public var freeSpace: @Sendable (URL) -> Int?
     /// 每隔几秒叫一次，凭据结束即停。
     public var every: @MainActor @Sendable (_ seconds: TimeInterval, _ tolerance: TimeInterval, _ body: @escaping @MainActor () -> Void) -> Subscription
 
     public init(feed: any PasteboardFeed, frontApps: any FrontApps, fileExists: @escaping @Sendable (URL) -> Bool, now: @escaping @Sendable () -> Date,
+                freeSpace: @escaping @Sendable (URL) -> Int? = { _ in nil },
                 every: @escaping @MainActor @Sendable (TimeInterval, TimeInterval, @escaping @MainActor () -> Void) -> Subscription) {
-        self.feed = feed; self.frontApps = frontApps; self.fileExists = fileExists; self.now = now; self.every = every
+        self.feed = feed; self.frontApps = frontApps; self.fileExists = fileExists; self.now = now; self.freeSpace = freeSpace; self.every = every
     }
     /// - Parameter pasteboard: 正式的是通用剪贴板，由应用传入。
     @MainActor public static func system(_ pasteboard: NSPasteboard) -> Self { Self(
         feed: SystemPasteboardFeed(pasteboard), frontApps: SystemFrontApps(),
         fileExists: { FileManager.default.fileExists(atPath: $0.path) }, now: { Date() },
+        freeSpace: { folder in
+            var folder = folder
+            folder.removeAllCachedResourceValues()
+            return Blobs(folder).freeSpace
+        },
         every: { seconds, tolerance, body in
             let timer = Timer(timeInterval: seconds, repeats: true) { _ in MainActor.assumeIsolated(body) }
             timer.tolerance = tolerance

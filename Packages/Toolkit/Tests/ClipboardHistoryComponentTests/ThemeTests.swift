@@ -38,6 +38,19 @@ import ToolkitTestSupport
         await rig.settle()
         context.close()
     }
+    @Test(arguments: [true, false]) func 磁盘不够时的状态行与警告条(isFull: Bool) async throws {
+        let rig = try Rig(), history = try await rig.start(StoreFaults(commit: { () throws(StoreError) in if isFull { throw .full } }))
+        rig.disk.free = isFull ? nil : 0
+        await rig.copy("存不下")
+        let context = rig.bench.settingsContext(for: Rig.id), model = HistoryPanelModel(history); model.open()
+        #expect(await eventually { model.isLoaded && model.warning == (isFull ? .diskFull : .diskLow) })
+        await rig.settle()
+        // 剩余不够那一行没有按钮，黄字各主题一样，配着下面的设置区一起比。
+        #expect(await themeFaults("状态行") { Offscreen.host(VStack { HistoryStatusRow(context); HistorySettingsSection(context) }, width: 588).window } == [])
+        #expect(await themeFaults("警告条") { Offscreen.host(HistoryPanelView(model: model, field: HistoryPanel.makeField()), width: HistoryLayout.width).window } == [])
+        model.close(); await rig.settle()
+        context.close()
+    }
     /// 按类型展开、没有清理完那一行，与清理面板。
     @Test func 占用空间与清理面板() async throws {
         var policy = Policy(keep: nil, count: nil, megabytes: nil); policy[.image] = 30

@@ -147,6 +147,76 @@ import ToolkitTestSupport
         await has(off, all: ["保存时间"]); await lacks(off, ["占用空间", "清除…"])
         second.close()
     }
+    /// 画板 ClipStates：状态行与面板顶上的一句话、右边的按钮。
+    @Test(arguments: ["剩余不够", "记录途中写满", "开库时写满"]) func 磁盘不够时状态行与面板说全句_给对按钮(why: String) async throws {
+        let isFull = Flag(false), fault: @Sendable () throws(StoreError) -> Void = { () throws(StoreError) in if isFull.isOn { throw .full } }
+        let rig = try Rig(), history = try rig.make(why == "开库时写满" ? StoreFaults(open: fault) : StoreFaults(commit: fault))
+        if why == "开库时写满" { isFull.isOn = true }
+        _ = try? await history.begin()
+        await rig.copy("一")
+        if why == "剩余不够" { rig.disk.free = 0 } else { isFull.isOn = true }
+        await rig.copy("二")
+        let context = rig.bench.settingsContext(for: Rig.id), status = Offscreen.host(HistoryStatusRow(context).frame(width: 588))
+        func buttons(_ screen: Offscreen) -> [String] { screen.elements.filter { $0.role == .button }.compactMap(\.label) }
+        let title = why == "剩余不够" ? "没有在记录：磁盘剩余不到 1 GB" : "没有在记录：磁盘已满"
+        await has(status, all: [title]); await lacks(status, ["正在记录"])
+        #expect(await eventually { buttons(status) == ["剩余不够": [], "记录途中写满": ["清除历史…"], "开库时写满": ["重试", "清除历史…"]][why] }, "\(buttons(status))")
+        #expect(status.size.height == 44)
+        context.close()
+        guard why != "开库时写满" else { return }       // 库没开成，面板打不开
+        let model = HistoryPanelModel(history); model.open()
+        #expect(await eventually { model.isLoaded })
+        await rig.settle()
+        let panel = Offscreen.host(HistoryPanelView(model: model, field: HistoryPanel.makeField()), width: HistoryLayout.width)
+        #expect(await isTall(panel, 444 + 48))
+        await has(panel, all: [title])
+        if why == "剩余不够" { await lacks(panel, ["清除历史…"]) } else {
+            await has(panel, all: ["清除历史…"])
+            panel.elements.first { $0.role == .button && $0.label == "清除历史…" }?.press()
+            #expect(await eventually { rig.fakes.reveal.targets == [.feature("clipboard", anchor: "clear")] })
+        }
+        model.close(); await rig.settle()
+    }
+    /// 重置过设置、库又打不开时，去开启只会说打不开。能清的地方在状态行，清完重新问、重新记。
+    @Test(arguments: [StoreError.unreadable, .full], [true, false]) func 重置后库打不开_状态行给清除_清完能重新开始(error: StoreError, hasInstance: Bool) async throws {
+        let isBroken = Flag(), rig = try await Rig.stocked([Stock(count: 3)], faults: StoreFaults(open: { () throws(StoreError) in if isBroken.isOn { throw error } }))
+        rig.fakes.vault.reset(Rig.id)
+        if hasInstance {
+            _ = try rig.make()
+            await #expect(throws: ActionError.self) { try await rig.bench.run("clipboard.history.open") }
+        } else { try rig.bench.runtime.enable([Rig.id]) }
+        #expect(rig.fakes.prompts.asked.isEmpty)
+        let context = rig.bench.settingsContext(for: Rig.id), status = Offscreen.host(HistoryStatusRow(context).frame(width: 588)), screen = section(context)
+        func buttons() -> [String] { status.elements.filter { $0.role == .button }.compactMap(\.label) }
+        func clear() { status.elements.first { $0.role == .button && $0.label == "清除历史…" }?.press() }
+        let title = error == .full ? "没有在记录：磁盘已满" : "历史读不出来"
+        await has(status, all: [title]); #expect(buttons() == ["清除历史…"])
+        await has(screen, all: ["保存时间"]); await lacks(screen, ["占用空间", "清除…"])
+        // 取消就什么都不删。
+        clear()
+        #expect(await eventually { rig.fakes.prompts.asked.count == 1 }); await rig.settle()
+        #expect(try rig.stored() == 3)
+        // 文件删掉就有地方了。
+        rig.fakes.prompts.answer = { _ in isBroken.isOn = false; return Answer(button: "all") }
+        #expect(await eventually { clear(); return rig.fakes.prompts.asked.count > 1 })
+        await lacks(status, [title, "清除历史…"])
+        #expect(!HistoryStore.exists(in: rig.folder) && !rig.saved.isPaused && rig.saved.consentedAt == nil)
+        rig.fakes.prompts.answer = { Answer(button: "start", choice: $0.choice?.selected) }
+        let history = try rig.make(), opening = Task { try? await rig.bench.run("clipboard.history.open") }
+        #expect(await eventually { rig.panel?.model.isLoaded == true } && history.state == .recording)
+        #expect(rig.fakes.prompts.asked.last?.title == "从现在起记录复制的内容？")
+        rig.panel?.close(); _ = await opening.value
+        await has(status, all: ["正在记录"])
+        await rig.settle(); context.close()
+    }
+    /// 没有同意而库好好的，状态行照旧空着。
+    @Test func 重置后库打得开_状态行不出现() async throws {
+        let rig = try await Rig.stocked([Stock(count: 3)]); rig.fakes.vault.reset(Rig.id); _ = try rig.make()
+        let context = rig.bench.settingsContext(for: Rig.id), status = Offscreen.host(HistoryStatusRow(context).frame(width: 588)), screen = section(context)
+        await has(screen, all: ["共 3 条", "清理…"]); await rig.settle()
+        #expect(status.size.height == 0 && !status.elements.contains { $0.role == .button })
+        context.close()
+    }
     /// 菜单里没有的值显示成空的，所以挨个选一遍就知道档位齐不齐。
     @Test func 每个档位都选得到_按类型展开四行() async throws {
         let rig = try await Rig.stocked([]); _ = try await rig.start()
@@ -258,7 +328,7 @@ import ToolkitTestSupport
     }
 
     /// 能清的地方在哪，就标哪一行：平时是「占用空间」第一行，磁盘已满、读不出来时是状态行，关着时是「历史」。
-    @Test(arguments: ["开着", "关着", "读不出来", "磁盘已满"]) func 提示跳来_标出的只有一行(state: String) async throws {
+    @Test(arguments: ["开着", "关着", "读不出来", "磁盘已满", "记录途中写满", "剩余不够", "重置后读不出来"]) func 提示跳来_标出的只有一行(state: String) async throws {
         let rig = try await Rig.stocked([Stock(count: 3)])
         switch state {
         case "开着": _ = try await rig.start()
@@ -266,6 +336,11 @@ import ToolkitTestSupport
             try Data("不是库".utf8).write(to: rig.folder.appending(path: "history.sqlite"))
             _ = try? await rig.make().begin()
         case "磁盘已满": _ = try? await rig.make(StoreFaults(open: { () throws(StoreError) in throw .full })).begin()
+        case "记录途中写满": _ = try await rig.start(StoreFaults(commit: { () throws(StoreError) in throw .full })); await rig.copy("存不下")
+        case "剩余不够": _ = try await rig.start(); rig.disk.free = 1 << 30; await rig.copy("存不下")
+        case "重置后读不出来":
+            try Data("不是库".utf8).write(to: rig.folder.appending(path: "history.sqlite"))
+            rig.fakes.vault.reset(Rig.id); _ = try rig.make()
         default: break
         }
         await rig.settle()
@@ -280,7 +355,7 @@ import ToolkitTestSupport
         }
         let section = HistorySettingsSection(model: model), status = HistoryStatusRow(model: model)
         let isInSection = try await picture(section, "clear") != picture(section, nil), isInStatus = try await picture(status, "clear") != picture(status, nil)
-        #expect(isInSection == ["开着", "关着"].contains(state) && isInStatus == ["读不出来", "磁盘已满"].contains(state))
+        #expect(isInSection == ["开着", "关着", "剩余不够"].contains(state) && isInStatus == ["读不出来", "磁盘已满", "记录途中写满", "重置后读不出来"].contains(state))
         context.close()
     }
 

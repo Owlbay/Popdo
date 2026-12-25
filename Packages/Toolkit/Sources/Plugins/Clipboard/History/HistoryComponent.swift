@@ -39,7 +39,12 @@ import Foundation
     }
 
     /// 从上到下取第一个成立的。`closed` 是还没开过库，`notOpened` 是库没开成，过后会再试。
-    enum State: Equatable { case needsConsent, closed, unreadable, notOpened(isFull: Bool), noAccess, paused, locked, recording }
+    /// `diskLow`、`diskFull` 是上一次没存下，下一次复制照样会试。
+    enum State: Equatable {
+        case needsConsent, closed, unreadable, notOpened(isFull: Bool), noAccess, paused, locked, diskLow, diskFull, recording
+        /// 正留意着复制。
+        var isWatching: Bool { [.diskLow, .diskFull, .recording].contains(self) }
+    }
 
     private let owner: Owner
     private let preferences: (any Preferences)?, environment: HistoryEnvironment?, dataFolder: (any DataFolder)?
@@ -69,6 +74,9 @@ import Foundation
     private var nextExpiry: Date?
     /// 同一原因的提示，下次成功入库、清除或改设置之前只出一次。
     private var told: Set<Trouble> = []
+    /// 上一次没存下是因为磁盘。`looks` 用来认出过时的余量：看的时候又复制过，以那一次的为准。
+    private enum Shortage { case low, full }
+    private var shortage: Shortage?, looks = 0
     private(set) var jobs: [UUID: Task<Void, Never>] = [:]
     /// 正在用库的几处。设置区发起的不在 `jobs` 里，停用时也要等它们。
     private var inFlight = 0, onIdle: [CheckedContinuation<Void, Never>] = []
@@ -113,8 +121,9 @@ import Foundation
             // 库坏了或磁盘满了开不了，照样能清。
             do throws(ActionError) { try await begin() } catch { if !isReady || !owner.isActive { throw error } }
             guard let prompts else { throw .missing(Capability.prompts.id) }
-            let summary = (try? await summary()) ?? HistorySummary(isUnreadable: true)
-            if summary.count == 0, !summary.isUnreadable { return .empty }
+            // 磁盘满着时数不出条数，不等于读不出来。
+            let summary = try? await summary()
+            if let summary, summary.count == 0, !summary.isUnreadable { return .empty }
             guard let scope = await HistoryQuestions.clear(summary, prompts) else { throw .cancelled }
             try await clear(scope)
         default: throw .notAccepted
@@ -123,7 +132,7 @@ import Foundation
     }
     public func availability(of action: ActionID) -> ActionError? {
         switch action {
-        case "clipboard.history.pause": !settings.isPaused && [.closed, .recording, .locked].contains(state) ? nil : .stale
+        case "clipboard.history.pause": !settings.isPaused && (state.isWatching || [.closed, .locked].contains(state)) ? nil : .stale
         case "clipboard.history.resume": settings.consentedAt != nil && settings.isPaused ? nil : .stale
         case "clipboard.history.toggle": settings.consentedAt != nil ? nil : .stale
         default: nil
@@ -133,16 +142,18 @@ import Foundation
     public var holdings: [Holding] {
         switch state {
         case .recording, .locked: [Holding(title: "剪贴板历史", symbol: "clipboard", count: 0, action: "clipboard.history.pause", detail: "正在记录")]
+        case .diskLow, .diskFull: [Holding(title: "剪贴板历史", symbol: "clipboard", count: 0, action: "clipboard.history.pause", detail: "没有在记录")]
         case .paused: [Holding(title: "剪贴板历史", symbol: "clipboard", count: 0, action: "clipboard.history.resume", detail: "已暂停")]
         default: []
         }
     }
     public var activities: [Activity] {
-        func activity(_ state: Activity.State, _ control: ActionID) -> [Activity] {
-            [Activity(id: "clipboard.history.recording", title: "记录剪贴板", symbol: "clipboard", detail: "复制时", state: state, control: control)]
+        func activity(_ state: Activity.State, _ control: ActionID, _ detail: String = "复制时") -> [Activity] {
+            [Activity(id: "clipboard.history.recording", title: "记录剪贴板", symbol: "clipboard", detail: detail, state: state, control: control)]
         }
         return switch state {
         case .recording: activity(.listening, "clipboard.history.pause")
+        case .diskLow, .diskFull: activity(.listening, "clipboard.history.pause", "没有在记录")     // 存不下，监听还开着
         case .paused: activity(.paused, "clipboard.history.resume")
         default: []
         }
@@ -160,7 +171,8 @@ import Foundation
         }
         if environment?.feed.access != .allowed { return .noAccess }
         if settings.isPaused { return .paused }
-        return isLocked || isAsleep ? .locked : .recording
+        if isLocked || isAsleep { return .locked }
+        return switch shortage { case .low: .diskLow; case .full: .diskFull; case nil: .recording }
     }
     /// 库归它管，设置区不要自己去开。开始开库就是真，直到这个实例没了。
     var isReady: Bool { store != nil }
@@ -233,7 +245,7 @@ import Foundation
     /// 重新算一遍状态；访问设置、锁屏、暂停变了都到这里。停用之后不再动。
     func refresh() {
         guard owner.isActive else { return }
-        let old = state, runs = current == .recording
+        let old = state, runs = current.isWatching
         state = current
         if let sampler, runs != sampler.isRunning {
             if runs {
@@ -244,7 +256,7 @@ import Foundation
                 recording?.release(); recording = nil
             }
         }
-        let waits = switch state { case .recording, .noAccess, .notOpened: true; default: false }
+        let waits = switch state { case .noAccess, .notOpened: true; default: state.isWatching }
         if waits != (recheck != nil) { recheck = waits ? environment?.frontApps.observe { [weak self] _ in self?.look() } : nil }
         guard state != old else { return }
         changes.send()
@@ -306,7 +318,7 @@ import Foundation
 
     // MARK: 入库
 
-    private enum Trouble: Hashable { case tooLarge, favoritesFillBytes, favoritesFillCount, full, failed }
+    private enum Trouble: Hashable { case tooLarge, favoritesFillBytes, favoritesFillCount, low, full, failed }
 
     private func take(_ change: Sampler.Change) async -> Sampler.Outcome {
         guard let environment else { return .settled }
@@ -316,35 +328,47 @@ import Foundation
             return .settled
         }
         let excluded = Set(settings.excluded.map(\.bundleID)), now = environment.now(), feed = environment.feed
-        let result: Result<(kind: HistoryKind?, outcome: IngestOutcome, needsSweep: Bool)?, StoreError>
+        let folder = store?.folder      // 不问 `dataFolder`：它每次都建一遍目录，会占住主线程
+        let result: Result<(kind: HistoryKind?, outcome: IngestOutcome, needsSweep: Bool, isLow: Bool)?, StoreError>
         do throws(ActionError) {
             result = try await run("保存复制的内容") { store throws(StoreError) in
                 let read = await feed.snapshot(expecting: change.count) { Screening.judge($0, seen: change.sources, excluded: excluded) == .record }
                 if read == .unsettled { return nil }
                 // 读的时候又变了就放弃，下一次检查会看到新的。
-                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return (nil, .skipped, false) }
-                return (draft.kind, try await store.ingest(draft, now: now, generation: change.generation), (try? await store.needsSweep) ?? false)
+                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return (nil, .skipped, false, false) }
+                let free = folder.flatMap(environment.freeSpace)
+                return (draft.kind, try await store.ingest(draft, now: now, generation: change.generation, free: free), (try? await store.needsSweep) ?? false, Quota.isLow(free))
             }
         } catch { return .settled }
         switch result {
         case .success(nil): return .unfinished
-        case .success((let kind, .stored(let id), let needsSweep)?):
+        case .success((let kind, .stored(let id), let needsSweep, let isLow)?):
             // 一次复制最多顺带删一批，还超的在后台接着删。
             if needsSweep { background { try? await $0.sweep() } }
-            told = []
-            notices?.dismiss(key: "trouble")
+            // 余量仍不够、只更新了时间的，换成新内容还是存不下：说过的不再说，提示也留着。
+            let isShort = shortage != nil && isLow
+            if !isShort || shortage == .full { notices?.dismiss(key: "trouble") }
+            told = isShort ? told.intersection([.low]) : []
+            mark(isShort ? .low : nil)
             // 各类型保存的时间不同，新存的可能比已知的先到期。
             if let keep = kind.flatMap({ settings.limits.keep[$0] }) { nextExpiry = min(nextExpiry ?? .distantFuture, now.addingTimeInterval(keep)) }
             changes.send()
             return .recorded(.init(id: id, at: now))
-        case .success((_, .refused(let reason), _)?):
+        case .success((_, .refused(let reason), _, _)?):
             switch reason {
+            case .diskLow(let canClean):
+                // 写不进去的说法更重，存成之前不改口：那时按条件清理也删不动。
+                if shortage != .full { mark(.low); tell(.low, canClean: canClean) }
             case .tooLarge: tell(.tooLarge)
             case .favoritesFillBytes: tell(.favoritesFillBytes)
             case .favoritesFillCount: tell(.favoritesFillCount)
             }
-        case .success((_, .skipped, _)?), .success((_, .superseded, _)?), .failure(.superseded), .failure(.interrupted), .failure(.unreadable): break
-        case .failure(.full): tell(.full)
+        case .success((_, .skipped, _, _)?), .success((_, .superseded, _, _)?), .failure(.superseded), .failure(.interrupted), .failure(.unreadable): break
+        case .failure(.full):
+            // 等结果时已经暂停或清空了，那次的不算。
+            guard change.generation == generation.current else { return .settled }
+            mark(.full)
+            tell(.full)
         case .failure(.failed), .failure(.closed): tell(.failed)
         }
         return .settled
@@ -357,19 +381,33 @@ import Foundation
         }
         if isRemoved == true { changes.send() }
     }
-    private func tell(_ trouble: Trouble) {
+    private func mark(_ shortage: Shortage?) { looks += 1; self.shortage = shortage; refresh() }
+    /// 磁盘剩余不够时重新看一眼，够了就回到正在记录。打开设置、面板，清理结束时叫；没有不够就不看。
+    /// - Parameter isWritten: 刚刚写进去过，不再是已满，只看余量。
+    func lookAtSpace(isWritten: Bool = false) {
+        guard shortage == .low || shortage == .full && isWritten, let environment, let folder = store?.folder else { return }
+        looks += 1
+        let look = looks
+        background { history in
+            guard let isLow = try? await history.owner.run("查看磁盘余量", work: { Quota.isLow(environment.freeSpace(folder)) }, commit: { $0 }), look == history.looks else { return }
+            history.mark(isLow ? .low : nil)
+        }
+    }
+    /// - Parameter canClean: 历史自己腾得出差的那些；清光也不够就不给按钮，免得白删。
+    private func tell(_ trouble: Trouble, canClean: Bool = false) {
         guard told.insert(trouble).inserted else { return }
-        let policy = settings.policy, capacity = RowText.size((policy.megabytes ?? 0) << 20), copied = "已复制，但没有存进历史", kept = "没有存进历史"
+        let policy = settings.policy, capacity = RowText.capacity(policy.megabytes ?? 0), copied = "已复制，但没有存进历史", kept = "没有存进历史"
         let (title, detail, button): (String, String, String?) = switch trouble {
         case .favoritesFillBytes: (copied, "收藏占满了 \(capacity)", "管理收藏")
-        case .favoritesFillCount: (copied, "收藏占满了 \(policy.count ?? 0) 条", "管理收藏")
+        case .favoritesFillCount: (copied, "收藏占满了 \(RowText.count(policy.count ?? 0))", "管理收藏")
         case .tooLarge: (copied, "这一项比 \(capacity) 还大", nil)
+        case .low: (kept, "磁盘剩余不到 1 GB", canClean ? "清理历史…" : nil)
         case .full: (kept, "磁盘已满", "清除历史…")
         case .failed: (kept, "保存时出错", nil)
         }
         notices?.show(Notice(title: title, detail: detail, tone: .warning, button: button, stays: true, key: "trouble")) { [weak self] in
             self?.notices?.dismiss(key: "trouble")
-            if trouble == .full { self?.goToClear() } else { self?.showPanel(onlyFavorites: true) }
+            if trouble == .full || trouble == .low { self?.goToClear() } else { self?.showPanel(onlyFavorites: true) }
         }
     }
     func goToClear() { reveal?.reveal(.feature("clipboard", anchor: "clear")) }
@@ -475,11 +513,13 @@ import Foundation
     ///   - clears: 用户按条件清的，不是改紧策略之后的。
     ///   - work: 每批之后叫一次第二个参数。
     func clean(clears: Bool, _ work: @escaping @Sendable (HistoryStore, @escaping @MainActor @Sendable () -> Void) async throws(StoreError) -> Void) async throws(ActionError) {
-        defer { refreshed = nil; changes.send() }
+        var isWritten = false
+        defer { refreshed = nil; changes.send(); lookAtSpace(isWritten: isWritten) }
         nextExpiry = try await use("清理历史") { [weak self] store throws(StoreError) in
             try await work(store) { self?.refreshWhileCleaning() }
             return try? await store.nextExpiry()
         }
+        isWritten = true
         guard clears else { return }
         told = []
         notices?.dismiss(key: "trouble")
@@ -515,6 +555,7 @@ import Foundation
         told = []
         notices?.dismiss(key: "trouble")
         if let folder = try? dataFolder?.url(.content) { HistoryDesk.forgetFailure(folder) }
+        lookAtSpace(isWritten: true)
         refresh()
         changes.send()
     }
@@ -616,9 +657,9 @@ import Foundation
         guard let preferences else { throw .missing(Capability.preferences.id) }
         if settings.consentedAt == nil {
             guard let prompts else { throw .missing(Capability.prompts.id) }
-            // 旧格式的库要先升级，同意才存得下；升不成就不问。
-            if awaitsUpgrade { try await begin() }
-            guard await HistoryConsent.confirm(prompts, preferences, environment) else { throw .cancelled }
+            let folder = try? dataFolder?.url(.content), clock = environment?.now
+            func desk(_ preferences: any Preferences) -> HistoryDesk { HistoryDesk(live: self, preferences: preferences, folder: folder, now: { clock?() ?? Date() }) }
+            guard try await HistoryConsent.confirm(prompts, preferences, environment, desk) else { throw .cancelled }
             reload()
         }
         try await begin()

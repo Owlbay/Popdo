@@ -404,6 +404,33 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         #expect(try await store.summary(small, now: now + 2) == before)
         #expect((list("blobs"), list("thumbs"), list("tmp")) == (["1.png", "2.png"], ["1.jpg", "2.jpg"], []))
     }
+    @Test func 存下后不到1GB就不存_重复的照存_原样不动() async throws {
+        let store = try await open(), gib = 1 << 30
+        func put(_ draft: Draft, _ free: Int?, after seconds: Double) async throws -> IngestOutcome { try await store.ingest(draft, limits, now: now + seconds, generation: 0, free: free) }
+        #expect(try await put(text("甲"), nil, after: 0) == .stored(1))                              // 读不到就当够用
+        #expect(try await put(text("乙乙"), gib + 5, after: 1) == .refused(.diskLow(canClean: true)))    // 6 字节，存下就差 1 字节
+        #expect(try await titles(store) == ["甲"])
+        #expect(try await put(text("甲"), 0, after: 2) == .stored(1))
+        #expect(try await store.rows([], nil, limits, now: now + 2).first?.copiedAt == now + 2)
+        #expect(try await put(text("乙乙"), gib + 6, after: 3) == .stored(2))
+        // 图片按写到盘上的算，连缩略图；重复的不再写，原件没了要重写的照算。
+        let picture = await image(), blobs = Blobs(folder), staged = try #require(try blobs.stage(PasteboardImage(type: "public.png", data: Sample.png()))), size = staged.bytes
+        blobs.discard(staged)
+        #expect(try await put(picture, gib + size - 1, after: 4) == .refused(.diskLow(canClean: true)) && list("blobs") == [] && list("tmp") == [])
+        #expect(try await put(picture, gib + size, after: 5) == .stored(3) && list("blobs") == ["3.png"])
+        #expect(try await put(picture, 0, after: 6) == .stored(3))
+        try FileManager.default.removeItem(at: folder.appending(path: "blobs/3.png"))
+        #expect(try await put(picture, 0, after: 7) == .refused(.diskLow(canClean: false)))
+    }
+    @Test func 历史占的够补上差额才说能清理() async throws {
+        let store = try await open(), gib = 1 << 30
+        #expect(try await store.ingest(text("甲"), limits, now: now, generation: 0, free: gib) == .refused(.diskLow(canClean: false)))      // 一条也没有
+        _ = try await store.ingest(text("乙"), limits, now: now, generation: 0)
+        let own = try await store.usage(now: now).bytes
+        for (short, canClean) in [(own, true), (own + 1, false)] {
+            #expect(try await store.ingest(text("甲"), limits, now: now, generation: 0, free: gib + 3 - short) == .refused(.diskLow(canClean: canClean)))
+        }
+    }
     @Test func 收藏超额时取消一条_留到下次入库才淘汰() async throws {
         let store = try await open(), few = Quota.Limits(keep: 7 * day, count: 3, bytes: limits.bytes)
         for index in 0..<4 {

@@ -70,16 +70,6 @@ import Foundation
         guard settings != old || found?.isOld == true else { return }
         try? preferences.save(settings)     // 存不下也不要紧，下次开库再写
     }
-    /// 新格式的偏好要等库升级之后才能存。升不成就抛，这次什么都不存。不写偏好：首次打开窗的预演也走这里。
-    static func upgrade(_ folder: URL?, _ preferences: any Preferences) async throws(ActionError) {
-        guard let folder, HistoryStore.isOld(in: folder) else { return }
-        makeWay(folder)
-        await Turn.take(folder)
-        defer { Turn.pass(folder) }
-        let store = HistoryStore(folder: folder)
-        do throws(StoreError) { try await store.open(read(preferences)?.settings.policy) } catch { throw error.shown }
-        await store.close()
-    }
     /// 测试用，按目录：关着时开的库用它。
     static var faults: [String: StoreFaults] = [:]
 
@@ -88,8 +78,8 @@ import Foundation
     var changes: ChangeSignal? { live?.changes }
     func setPaused(_ isPaused: Bool) async throws(ActionError) { try await live?.changePaused(isPaused, from: .settings) }
     func allowAccess() async { await live?.allowAccess() }
-    /// 用户可能刚在系统设置里允许了。
-    func recheck() { live?.refresh() }
+    /// 用户可能刚在系统设置里允许了，或刚腾出磁盘。
+    func recheck() { live?.refresh(); live?.lookAtSpace() }
     /// 再开一次没开成的库。
     func retry() async throws(ActionError) { try await live?.begin() }
 

@@ -76,14 +76,25 @@ struct HistoryPanelView: View {
     private func strip(_ warning: HistoryPanelModel.Warning) -> some View {
         HStack(spacing: 10) {
             Image(systemName: warning == .paused ? "pause" : "exclamationmark.triangle").font(.system(size: 14)).frame(width: 18).foregroundStyle(.warning).accessibilityHidden(true)
-            Text(warning == .paused ? "已暂停记录" : "没有读取剪贴板的权限").font(.system(size: 13, weight: .medium))
+            Text(title(of: warning)).font(.system(size: 13, weight: .medium))
             Spacer(minLength: 0)
             switch warning {
             case .paused: Button("继续") { model.resume() }.buttonStyle(.borderedProminent).controlSize(.large)
             case .noAccess: Button("去允许") { model.allowAccess() }.controlSize(.large)
+            case .diskLow: EmptyView()
+            case .diskFull: Button { model.goToClear() } label: { Text("清除历史…").foregroundStyle(.failure) }.controlSize(.large)
             }
         }
         .padding(.leading, 18).padding(.trailing, 10).frame(height: HistoryLayout.warning).background(.warningFill)
+    }
+
+    private func title(of warning: HistoryPanelModel.Warning) -> String {
+        switch warning {
+        case .paused: "已暂停记录"
+        case .noAccess: "没有读取剪贴板的权限"
+        case .diskLow: "没有在记录：磁盘剩余不到 1 GB"
+        case .diskFull: "没有在记录：磁盘已满"
+        }
     }
 
     // MARK: 列表

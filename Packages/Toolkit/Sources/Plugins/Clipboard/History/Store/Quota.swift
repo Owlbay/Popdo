@@ -19,7 +19,13 @@ enum Quota {
         case tooLarge
         /// 收藏占着，普通项全让出来也放不下。
         case favoritesFillBytes, favoritesFillCount
+        /// 存下之后磁盘剩余不到 `reserve`。`canClean` 是历史自己腾得出差的那些。
+        case diskLow(canClean: Bool)
     }
+    /// 磁盘至少留这么多，写满会连累别的应用。
+    static let reserve = 1 << 30
+    /// 读不到余量就当够用。
+    static func isLow(_ free: Int?, storing bytes: Int = 0) -> Bool { free.map { $0 - bytes < reserve } ?? false }
     struct Sum: Equatable, Sendable { var count = 0, bytes = 0 }
     /// 没过期的普通项与全部收藏各占多少。过期的不算：它们随时会被清掉。
     struct Totals: Equatable, Sendable {

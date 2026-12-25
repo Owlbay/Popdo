@@ -9,7 +9,14 @@ import SwiftUI
     private(set) var settings = HistorySettings()
     private(set) var usage: Usage?
     var summary: HistorySummary? { usage?.summary }
-    private(set) var state: HistoryComponent.State?
+    var state: HistoryComponent.State? {
+        // 这时去开启会直接说打不开、不问，能清的地方只有这里。
+        guard isUnasked else { return reported }
+        return usage?.isUnreadable == true ? .unreadable : isFull ? .diskFull : reported
+    }
+    private var reported: HistoryComponent.State?
+    /// 开关开着却没有同意：重置过设置。实例还没有，或有了也没开过库，库好不好它不知道。
+    private var isUnasked: Bool { isEnabled && settings.consentedAt == nil && (reported == nil || reported == .needsConsent) }
     private(set) var isEnabled = false
     private(set) var running: [ExcludedApp] = []
     /// 没做成的一句话。
@@ -21,7 +28,7 @@ import SwiftUI
     private(set) var failure: ActionError?
     /// 磁盘已满，要清的有哪些都没数出来。
     private var missed: ActionError?
-    /// 关着时因磁盘已满数不出来。
+    /// 关着或没有同意时，因磁盘已满数不出来。
     private var isFull = false
     /// 开着的清理面板。
     private(set) var cleaner: CleanupModel?
@@ -37,7 +44,7 @@ import SwiftUI
     private var isSplit = false
     var isByKind: Bool { isSplit || Set(HistoryKind.allCases.map { settings.policy[$0] }).count > 1 }
     /// 能清的地方在状态行，不在「占用空间」。
-    var clearsInStatus: Bool { state == .unreadable || state == .notOpened(isFull: true) }
+    var clearsInStatus: Bool { state == .unreadable || state == .notOpened(isFull: true) || state == .diskFull }
 
     @ObservationIgnored private let context: SettingsContext
     @ObservationIgnored private var outer: Subscription?
@@ -46,7 +53,7 @@ import SwiftUI
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var isBusy = false
     @ObservationIgnored let environment: HistoryEnvironment?
-    /// 状态行不显示条数，不为它开库。
+    /// 状态行不显示条数，平时不为它开库。
     @ObservationIgnored private let counts: Bool
 
     /// 只记下来。SwiftUI 每重画一次都会造一个再丢掉，订阅与读取要等 `appear()`。
@@ -54,7 +61,7 @@ import SwiftUI
         self.context = context; self.counts = counts
         environment = try? context.service(.historyEnvironment)
         // 排版要用的先给对：从提示跳来时页面一出现就滚过去，晚一拍才长高的话会停错地方。
-        isEnabled = context.isEnabled; state = HistoryDesk(context).state
+        isEnabled = context.isEnabled; reported = HistoryDesk(context).state
     }
     func appear() {
         if outer == nil {
@@ -68,17 +75,17 @@ import SwiftUI
         let desk = HistoryDesk(context)
         inner = desk.changes?.observe { [weak self] in self?.reload() }   // 实例可能刚建好，也可能刚换了一个
         if !isBusy { settings = desk.settings() }
-        state = desk.state; isEnabled = context.isEnabled
-        guard counts else { return }
+        reported = desk.state; isEnabled = context.isEnabled
+        guard counts || isUnasked else { return }
         progress = desk.progress; failure = desk.cleaningFailure
         refreshRunning()
         cleaner?.retry()
         // 关着时每数一次都要清理停下来让一次库。做完了会再来。
         if !isEnabled, progress != nil { return }
         asked += 1
-        let number = asked, isOff = !isEnabled
+        let number = asked, looksForFull = !isEnabled || isUnasked
         Task { [weak self] in
-            let usage = await desk.usage(), isFull = usage == nil && isOff ? await desk.isDiskFull() : false
+            let usage = await desk.usage(), isFull = usage == nil && looksForFull ? await desk.isDiskFull() : false
             guard let self, number == asked else { return }
             // 关着时开过库才知道真正的策略。
             let settings = desk.settings()
@@ -232,14 +239,19 @@ public struct HistoryStatusRow: View {
             case .recording, .locked: StateRow("clipboard", "正在记录") { Button { model.setPaused(true) } label: { Label("暂停", systemImage: "pause") } }
             case .paused: StateRow("pause", "已暂停记录", isWarning: true) { Button { model.setPaused(false) } label: { Label("继续", systemImage: "play") }.buttonStyle(.borderedProminent) }
             case .noAccess: StateRow("exclamationmark.triangle", "没有读取剪贴板的权限", isWarning: true) { Button("去允许") { model.allowAccess() }.buttonStyle(.borderedProminent) }
-            case .unreadable: StateRow("exclamationmark.triangle", "历史读不出来", isWarning: true) { Button { model.clear() } label: { Text("清除历史…").foregroundStyle(.failure) } }.landing()
+            case .unreadable: StateRow("exclamationmark.triangle", "历史读不出来", isWarning: true) { clearButton }.landing()
             case .notOpened(let isFull):
-                StateRow("exclamationmark.triangle", isFull ? "没有在记录：磁盘已满" : "没有在记录：历史打不开", isWarning: true) { Button("重试") { model.retry() }.buttonStyle(.borderedProminent) }
-                    .landing(isFull)
+                StateRow("exclamationmark.triangle", isFull ? "没有在记录：磁盘已满" : "没有在记录：历史打不开", isWarning: true) {
+                    Button("重试") { model.retry() }.buttonStyle(.borderedProminent)
+                    if isFull { clearButton }
+                }.landing(isFull)
+            case .diskFull: StateRow("exclamationmark.triangle", "没有在记录：磁盘已满", isWarning: true) { clearButton }.landing()
+            case .diskLow: StateRow("exclamationmark.triangle", "没有在记录：磁盘剩余不到 1 GB", isWarning: true) {}
             case .needsConsent, .closed: EmptyView()
             }
         }
     }
+    private var clearButton: some View { Button { model.clear() } label: { Text("清除历史…").foregroundStyle(.failure) } }
 }
 /// 图标、一句话、右边的按钮。
 private struct StateRow<Actions: View>: View {

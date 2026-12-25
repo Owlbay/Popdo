@@ -128,7 +128,7 @@ private let unlimited = Policy(keep: nil, count: nil, megabytes: nil)
         #expect(await !HistoryConsent.confirm(context))
         _ = try rig.make()
         await #expect(throws: ActionError.self) { try await rig.bench.run("clipboard.history.open") }
-        #expect(rig.fakes.prompts.asked.isEmpty && isOld(rig) == true && rig.saved.consentedAt == nil)
+        #expect(rig.fakes.prompts.asked.map(\.title) == ["历史打不开，再试一次"] && isOld(rig) == true && rig.saved.consentedAt == nil)
         try store.unblock()
         #expect(await HistoryConsent.confirm(context))
         #expect(isOld(rig) == false && rig.saved.consentedAt != nil && !HistoryStore.isOld(in: rig.folder))

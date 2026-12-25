@@ -213,7 +213,7 @@ import ToolkitTestSupport
         let question = try #require(rig.fakes.prompts.asked.first)
         #expect(question.rows.map(\.title) == ["记录", "跳过", "保存", "注意"])
         #expect(question.rows.map(\.text) == ["文本、网址、图片、文件", "标为机密、来源不明的内容", "最多 500 条、200 MB", "没标为机密的密码也会记下，复制前先暂停\n连续快速复制可能漏记"])
-        #expect(question.choice?.label == "保存" && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天"] && question.choice?.selected == "7")
+        #expect(question.choice?.label == "保存" && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天", "90 天", "1 年", "不限时间"] && question.choice?.selected == "7")
         #expect(question.buttons.map(\.title) == ["取消", "开始记录"] && question.buttons.map(\.role) == [.cancel, .primary])
         #expect(rig.feed.board.withLock { $0.headerReads } == 0 && rig.saved.consentedAt == nil)
         rig.fakes.prompts.answer = { _ in Answer(button: "start", choice: "1") }
@@ -715,7 +715,7 @@ import ToolkitTestSupport
         #expect(try batches.withLock { $0 } == 1 && raw(rig, "PRAGMA freelist_count") == 0 && count(rig) == 0 && desk(rig).cleaningFailure == nil)
     }
     /// 来的不是组件：等它用完，清理自己接着删，不停在半路。
-    @Test(arguments: ["统计", "维护", "确认后取消", "只删未收藏的"]) func 关着清理途中来了别的_让它先用_再接着删完(who: String) async throws {
+    @Test(arguments: ["统计", "维护", "只删未收藏的"]) func 关着清理途中来了别的_让它先用_再接着删完(who: String) async throws {
         let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate)), folder = rig.folder
         try desk(rig).clean(await desk(rig).preview(texts))
         #expect(await eventually { gate.arrivals == 1 })
@@ -724,7 +724,6 @@ import ToolkitTestSupport
             switch who {
             case "统计": let usage = await self.desk(rig).usage(); left.withLock { $0 = usage.map { Int64($0.count) } }
             case "维护": await HistoryDesk.maintain(preferences: rig.preferences, folder: folder, now: rig.clock.now); left.withLock { $0 = try? self.count(rig) }
-            case "确认后取消": _ = try await self.desk(rig).policy(); left.withLock { $0 = try? self.count(rig) }
             default: try await self.desk(rig).clear(.unfavorited); left.withLock { $0 = try? self.count(rig) }
             }
         }
@@ -734,6 +733,29 @@ import ToolkitTestSupport
         #expect(left.withLock { $0 } == (who == "只删未收藏的" ? 0 : 1100), "\(left.withLock { $0 } ?? -1)")      // 只等了一批
         #expect(await finished(rig))
         #expect(try count(rig) == 0 && cleaning.done == (who == "只删未收藏的" ? 500 : 1600) && rig.isDatabaseClosed && desk(rig).cleaningFailure == nil)
+    }
+    /// 问着的时候不占着库，清理照样往下删；取消了也不停在半路。
+    @Test func 关着清理途中打开开启前确认_然后取消_接着删完() async throws {
+        let gate = Gate(), window = Gate(), rig = try await rig(1600, faults: paused(at: gate)), context = rig.bench.settingsContext(for: Rig.id)
+        try rig.preferences.save(HistorySettings())
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning)
+        rig.fakes.prompts.window = window
+        let confirming = Task { await HistoryConsent.confirm(context) }
+        for _ in 0..<10 { await Task.yield() }
+        #expect(rig.fakes.prompts.asked.isEmpty && cleaning.done == 500)
+        gate.open()
+        #expect(await eventually { !rig.fakes.prompts.asked.isEmpty })
+        // 说的是查的那一刻还有几条。
+        let question = try #require(rig.fakes.prompts.asked.first)
+        #expect(question.title == "从现在起记录复制的内容？" && ["1,100 条", "600 条", "100 条"].contains { question.rows[2].text == "不限时间，条数、容量不限，已有 \($0)" }, "\(question.rows[2].text)")
+        window.open()
+        #expect(await !confirming.value)
+        #expect(await finished(rig))
+        #expect(try count(rig) == 0 && cleaning.done == 1600 && rig.isDatabaseClosed && desk(rig).cleaningFailure == nil)
+        #expect(rig.saved.consentedAt == nil && rig.saved.policy == Policy(keep: nil, count: nil, megabytes: nil))
+        context.close()
     }
     /// 换页、关设置窗，那一页的上下文就作废了；清理不靠它。
     @Test(arguments: [false, true]) func 开始之后设置页没了_照样删完(isLive: Bool) async throws {

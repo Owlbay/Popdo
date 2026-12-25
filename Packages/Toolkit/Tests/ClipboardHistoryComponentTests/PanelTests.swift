@@ -155,6 +155,13 @@ import ToolkitTestSupport
         #expect(model.warning == nil && history.state == .recording)
         rig.feed.board.withLock { $0.access = .denied }; history.refresh()
         #expect(model.warning == .noAccess)
+        rig.feed.board.withLock { $0.access = .allowed }; history.refresh()
+        rig.disk.free = 0
+        await rig.copy("存不下")
+        #expect(model.warning == .diskLow)
+        rig.disk.free = nil
+        await rig.copy("存得下")
+        #expect(model.warning == nil)
         rig.panel?.close()
         await rig.settle()
     }
