@@ -3,6 +3,8 @@ import Contracts
 /// 宿主动作能触达的外壳。由 AppDelegate 实现。
 @MainActor protocol Shell: AnyObject {
     func openSearch(); func openSettings(); func openPlugins(); func openWelcome(); func quit()
+    /// 打开搜索并停在这个文件夹里。
+    func openSearch(in place: SearchToken)
     /// 打开设置并停在这一页；还没有这一页时只打开设置。
     func openSettings(at page: String)
     func appearanceMode() -> AppearanceMode

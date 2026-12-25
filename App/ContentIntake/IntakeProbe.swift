@@ -29,7 +29,7 @@ enum IntakeProbe {
         func item(_ kind: IntakeItem.Kind, _ detail: String?, _ thumbnail: CGImage? = nil) -> Result<IntakeItem, IntakeFailure> {
             .success(IntakeItem(kind: kind, name: name, detail: detail, origin: .file(file), thumbnail: thumbnail))
         }
-        if values.isDirectory == true { return item(.other, nil) }   // 算大小要走遍里面，不算
+        if values.isDirectory == true { return item(values.contentType?.conforms(to: .folder) == true ? .folder : .other, nil) }   // 算大小要走遍里面，不算
         let type = values.contentType
         if type?.conforms(to: .movie) == true { return item(.video, duration(of: file.url)) }
         if type?.conforms(to: .image) == true, type?.conforms(to: photoshop) != true,

@@ -13,7 +13,11 @@ extension Registration {
     }, settings: [
         SettingsSection(component: "translate.panel", slot: .page(order: 0)) { AnyView(TranslateDefaultsCard($0)) },
     ], launch: { app in
-        app.serviceMenu(SelectedTextService(center: app.center) { [weak center = app.center] in center?.onFailure($0, $1) })
+        // 系统只认一个处理者，三项都在它上面。
+        app.serviceMenu(SelectedTextService(center: app.center, search: { [weak shell = app.shell, notices = app.capabilities.service(.notices, for: app.ledger.host)] place, isOnlyFirst in
+            shell?.openSearch(in: place)
+            if isOnlyFirst { notices?.show(Notice(title: "只在「\(place.title)」里搜索", detail: "一次只能选一个文件夹"), onButton: nil) }
+        }) { [weak center = app.center] in center?.onFailure($0, $1) })
     })
 }
 

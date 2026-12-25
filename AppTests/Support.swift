@@ -20,6 +20,8 @@ import Testing
     private(set) var calls: [String] = [] { didSet { onCall() } }
     var onCall: () -> Void = {}
     func openSearch() { calls.append("search") }
+    private(set) var places: [SearchToken] = []
+    func openSearch(in place: SearchToken) { places.append(place); calls.append("search:\(place.title)") }
     func openSettings() { calls.append("settings") }
     func openSettings(at page: String) { calls.append("settings:\(page)") }
     func openPlugins() { calls.append("plugins") }

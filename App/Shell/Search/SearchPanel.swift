@@ -128,6 +128,7 @@ import SwiftUI
         registerForDraggedTypes(IntakeDrop.types)
         intake.onChange = { [weak self] in self?.cover() }
         intake.onFinish = { [weak self] in self?.dismiss() }
+        intake.onSearch = { [weak self] in self?.model.rewrite("", [$0]) }
         intake.stepAside = { [weak self] isAside in
             guard let self, isOpen else { return }
             if isAside { orderOut(nil) } else { raise() }
@@ -143,6 +144,13 @@ import SwiftUI
 
     /// 正看着交入的内容时再按一次热键是收起：那时面板可能没有键盘，Esc 送不到。
     func present() { if isOpen, intake?.isShowing == true { dismiss() } else { raise() } }
+    /// 从外面交来一个文件夹。面板可能正开着，看着别的内容：一律换过去，Esc 回到原来的搜索。
+    func present(in place: SearchToken) {
+        if !isOpen { begin() }
+        if let intake, intake.keepsPanel { intake.close(); intake.clear() }   // 正选着图的也不等了
+        model.rewrite("", [place])
+        raise()
+    }
     private func raise() {
         let wake = isOpen ? nil : OSSignposter.stage.beginInterval("wake")
         if !isOpen { begin() }

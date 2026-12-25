@@ -96,6 +96,7 @@ extension OSSignposter {
 
     // MARK: Shell
     func openSearch() { searchPanel?.present() }
+    func openSearch(in place: SearchToken) { searchPanel?.present(in: place) }
     func openSettings() { settings?.present() }
     func openSettings(at page: String) { settings?.present(page) }
     func openPlugins() { settings?.present("features") }
