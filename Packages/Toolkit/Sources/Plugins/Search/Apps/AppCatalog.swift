@@ -15,7 +15,6 @@ struct InstalledApp: Sendable, Identifiable, Equatable {
 
 /// 本次运行读到的全部应用。只在内存里，不落盘。
 struct AppCatalog: Sendable, Equatable {
-    static let limit = 20
     var apps: [InstalledApp] = []
 
     /// 在后台调用。路径与修改时间都没变的沿用 `old` 里的，不重读包信息。
@@ -44,6 +43,14 @@ struct AppCatalog: Sendable, Equatable {
 
     struct Match { var app: InstalledApp, level: Int; /* 靠别名命中的才有 */ var alias: String? }
 
+    /// 空输入的「应用」：全部，按名称排，数字照访达的次序。
+    func all() -> [Match] {
+        apps.enumerated().sorted { a, b in
+            let order = a.element.info.name.localizedStandardCompare(b.element.info.name)
+            return order == .orderedSame ? a.offset < b.offset : order == .orderedAscending
+        }.map { Match(app: $0.element, level: 0) }
+    }
+
     /// 几个词都要命中，级别取最差的一个；整句另比一次，名称里有空格的应用才有「完全相同」。
     func matches(_ text: String, aliases: [AliasRecord]) -> [Match] {
         let whole = Names.fold(text), words = whole.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -65,6 +72,6 @@ struct AppCatalog: Sendable, Equatable {
             let (x, y) = (a.match.app.info.name, b.match.app.info.name)
             return (a.match.level, x.count, x, a.index) < (b.match.level, y.count, y, b.index)
         }
-        .prefix(Self.limit).map(\.match)
+        .map(\.match)
     }
 }

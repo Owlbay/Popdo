@@ -33,9 +33,18 @@ import ToolkitTestSupport
     }
     @Test func 动作的次序_按键与图标() async throws {
         let actions = try await bench.search("量时照")[0].actions
-        #expect(actions.map(\.title) == ["打开", "在访达中显示", "复制路径", "设置别名…"])
-        #expect(actions.map(\.key) == [nil, KeyCombo(36, .command), KeyCombo(8, [.option, .command]), nil])
-        let symbols = actions.map(\.symbol) + AppsComponent.manifest.actions.map(\.symbol) + [AppsComponent.manifest.symbol]
+        #expect(actions.map(\.title) == ["打开", "在访达中显示", "复制路径", "复制名称", "显示包内容", "设置别名…"])
+        #expect(actions.map(\.key) == [nil, KeyCombo(36, .command), KeyCombo(8, [.option, .command]), nil, nil, nil])
+        #expect(actions.allSatisfy { !$0.startsGroup })
+        bench.workspace.live = ["/Applications/量时照.app"]
+        let running = try await bench.search("量时照")[0]
+        #expect(running.accessories == [.text("3.0"), .symbol("circlebadge.fill", name: "正在运行")])
+        let more = running.actions.dropFirst(actions.count)
+        #expect(more.map(\.title) == ["隐藏", "退出", "强制退出…"] && more.map(\.startsGroup) == [true, false, false])
+        // ⇧⌘Q 是系统的「注销」，没在真机上确认收得到之前不设。
+        #expect(more.allSatisfy { $0.key == nil } && more.map(\.isDestructive) == [false, false, true] && more.last?.confirmation == "没保存的内容会丢失。")
+        #expect(more.map(\.staysOpen) == [false, true, true])
+        let symbols = running.actions.map(\.symbol) + ["circlebadge.fill", "folder.badge.plus"] + AppsComponent.manifest.actions.map(\.symbol) + [AppsComponent.manifest.symbol]
         #expect(symbols.allSatisfy { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
     }
     @Test func 设置别名带着这个应用去设置_管理别名只打开面板() async throws {
@@ -99,17 +108,144 @@ import ToolkitTestSupport
         bench.disk.put(shared, id: "ledger", modified: .init(timeIntervalSince1970: 2))
         #expect(try await bench.search("wx").map(\.id) == [shared])
     }
-    @Test(arguments: ["open", "reveal", "copyPath"]) func 执行时已移走或换成别的_报失效_撤下这一行(_ action: String) async throws {
+    @Test func 复核时已移走或换成别的_说原因_下次不再列() async throws {
         for replace in [false, true] {
-            let bench = AppsBench(), session = UUID(), answer = try bench.start("流水账", session: session)
-            await answer.task?.value
-            let item = try #require(answer.items.first)
+            let bench = AppsBench(), session = UUID()
+            let item = try await bench.search("流水账", session: session)[0]
+            #expect(await item.verify?() == nil && item.dragFile == URL(filePath: item.id))
             bench.disk.remove(item.id)
             if replace { bench.disk.put(item.id, id: "other") }
-            await #expect(throws: ActionError.failed(.file, "应用不在原处了")) { try await bench.act(action, on: item) }
-            #expect(bench.workspace.calls.isEmpty && bench.fakes.files.revealed.isEmpty && bench.text.written.isEmpty)
-            #expect(answer.items.map(\.id) == [AppsBench.personal] && answer.isDone)
+            #expect(await item.verify?() == "应用不在原处了")
+            // 换上来的是另一个应用：重读后照它现在的样子列，不沿用旧的。
+            #expect(try await bench.search("流水账", session: session).map(\.id) == (replace ? [shared, AppsBench.personal] : [AppsBench.personal]))
         }
+    }
+
+    // MARK: 应用类别与截断
+
+    @Test func 应用类别空输入按名称列全部_全部里仍只要命令() async throws {
+        for index in [10, 2] { bench.disk.put("/Applications/工具\(index).app", id: "tool\(index)") }
+        let answer = AppsBench.Answer()
+        await (try bench.component.search("apps", SearchRequest(session: UUID(), text: "", category: .apps)) { answer.batches.append($0) })?.value
+        #expect(answer.items.map(\.title) == ["工具2", "工具10", "量时照", "流水账", "流水账"])
+        #expect(answer.batches.last?.counts == [.apps: SearchCount(value: 5, isExact: true)] && answer.batches.last?.emptyActions.isEmpty == true)
+        #expect(try await bench.search("").isEmpty)
+    }
+    @Test func 超过20个也全给_面板才展得开() async throws {
+        for index in 0..<25 { bench.disk.put("/Applications/设置\(index).app", id: "s\(index)") }
+        for category in [nil, SearchCategory.apps] {
+            let answer = AppsBench.Answer()
+            await (try bench.component.search("apps", SearchRequest(session: UUID(), text: "设置", category: category)) { answer.batches.append($0) })?.value
+            let last = try #require(answer.batches.last)
+            #expect(last.items.count == 25 && last.unlisted.isEmpty && last.counts == [.apps: SearchCount(value: 25, isExact: true)])
+        }
+    }
+    @Test func 应用类别没有结果时给添加应用文件夹_选了就搜得到_取消不出声() async throws {
+        let answer = AppsBench.Answer()
+        await (try bench.component.search("apps", SearchRequest(session: UUID(), text: "记账", category: .apps)) { answer.batches.append($0) })?.value
+        let add = try #require(answer.batches.last?.emptyActions.first)
+        #expect(add.title == "添加应用文件夹…" && add.staysOpen && add.opensWindow && answer.batches.last?.emptyActions.count == 1)
+        #expect(try await bench.search("记账").isEmpty)
+        guard case .run(let run) = add.effect else { Issue.record("不是执行"); return }
+                await #expect(throws: ActionError.cancelled) { try await run() }
+        bench.disk.put("/Tools/记账.app", id: "books")
+        bench.fakes.files.onPick = { _ in URL(filePath: "/Tools") }
+        try await run()
+        #expect(bench.settings.folders == ["/Tools"])
+        #expect(try await bench.search("记账").map(\.title) == ["记账"])
+    }
+
+    // MARK: 运行中的应用
+
+    @Test func 只作用于所选路径那一份() async throws {
+        bench.workspace.live = [shared, AppsBench.personal]
+        let mine = try await bench.search("流水账")[1]
+        #expect(mine.id == AppsBench.personal)
+        try await bench.act("hide", on: mine)
+        try await bench.act("quit", on: mine)
+        #expect(bench.workspace.calls == [.hide(AppsBench.personal), .quit(AppsBench.personal, force: false)] && bench.workspace.live == [shared])
+    }
+    @Test func 退出后等它真的退出才撤圆点_在问要不要保存不算失败() async throws {
+        bench.workspace.live = [shared]
+        let answer = try bench.start("流水账")
+        await answer.task?.value
+        try bench.component.quitChecks = 2
+        bench.workspace.isAsking = true
+        try await bench.act("quit", on: answer.items[0])
+        #expect(answer.items[0].accessories.contains(.symbol("circlebadge.fill", name: "正在运行")))
+        bench.workspace.isAsking = false
+        try await bench.act("forceQuit", on: answer.items[0])
+        #expect(bench.workspace.calls.last == .quit(shared, force: true))
+        #expect(await eventually { answer.items[0].accessories == [.text("2.4.1")] })
+        #expect(answer.items[0].actions.allSatisfy { $0.id != "quit" })
+    }
+    @Test func 退出的动作不陪着等_后来退了才撤圆点() async throws {
+        bench.workspace.live = [shared]; bench.workspace.isAsking = true
+        let answer = try bench.start("流水账")
+        await answer.task?.value
+        try bench.component.quitChecks = 100
+        let batches = answer.batches.count
+        try await bench.act("quit", on: answer.items[0])
+        #expect(answer.batches.count == batches)
+        bench.workspace.live = []
+        #expect(await eventually { answer.items[0].accessories == [.text("2.4.1")] })
+    }
+    @Test func 收起面板或停用后不再盯着退出() async throws {
+        for disabling in [false, true] {
+            let bench = AppsBench(), session = UUID()
+            bench.workspace.live = [shared]; bench.workspace.isAsking = true
+            let answer = try bench.start("流水账", session: session)
+            await answer.task?.value
+            let component = try bench.component, batches = answer.batches.count
+            component.quitChecks = 100
+            try await bench.act("quit", on: answer.items[0])
+            if disabling { try await bench.bench.runtime.disable(["search.apps"]) } else { component.searchEnded(session) }
+            bench.workspace.live = []
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(answer.batches.count == batches)
+        }
+    }
+    @Test func 系统不接受请求时照实说_已经自己退了不算() async throws {
+        bench.workspace.live = [shared]
+        let item = try await bench.search("流水账")[0]
+        bench.workspace.refuses = true
+        for action in ["hide", "quit", "forceQuit"] { await #expect(throws: ActionError.failed(.file, "系统没有接受")) { try await bench.act(action, on: item) } }
+        bench.workspace.live = []
+        try await bench.act("quit", on: item)
+    }
+    @Test func 访达与本应用不给隐藏和退出_圆点照画() async throws {
+        let finder = "/System/Library/CoreServices/Finder.app"
+        bench.disk.put(finder, "访达", id: "com.apple.finder")
+        try bench.component.ownID = "meter"
+        bench.workspace.live = [finder, "/Applications/量时照.app"]
+        for text in ["访达", "量时照"] {
+            let item = try await bench.search(text)[0]
+            #expect(item.accessories.contains(.symbol("circlebadge.fill", name: "正在运行")))
+            #expect(!item.actions.contains { ["hide", "quit", "forceQuit"].contains($0.id) })
+        }
+    }
+    @Test func 复制名称_显示包内容_简介默认不列() async throws {
+        let item = try await bench.search("量时照")[0]
+        try await bench.act("copyName", on: item)
+        try await bench.act("contents", on: item)
+        #expect(bench.text.written == ["量时照"] && bench.fakes.files.revealed == [[URL(filePath: "/Applications/量时照.app/Contents")]])
+        #expect(!AppsComponent.hasTriedInfo && !item.actions.contains { $0.id == "info" })
+    }
+
+    @Test func 没有Contents的包定位到里面实际在的一项_空包说没有打开() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "apps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let disk = SystemAppFolders()
+        for (name, items, shown) in [("常规", ["Contents", "Wrapper"], "Contents"), ("手机", ["Wrapper", "WrappedBundle"], "WrappedBundle"), ("平铺", [".隐藏", "Info.plist"], "Info.plist")] {
+            let app = folder.appending(path: "\(name).app")
+            for item in items { try FileManager.default.createDirectory(at: app.appending(path: item), withIntermediateDirectories: true) }
+            #expect(disk.contents(app.path) == "\(app.path)/\(shown)")
+        }
+        #expect(disk.contents(folder.appending(path: "没有.app").path) == nil)
+        let item = try await bench.search("量时照")[0]
+        bench.disk.remove("/Applications/量时照.app")
+        await #expect(throws: ActionError.failed(.file, "应用里没有可显示的内容")) { try await bench.act("contents", on: item) }
+        #expect(bench.fakes.files.revealed.isEmpty)
     }
 
     // MARK: 什么时候读目录（A34）
@@ -226,5 +362,5 @@ import ToolkitTestSupport
         let catalog = AppCatalog(apps: [app("Safari")]), alias = AliasRecord(alias: "saf2", path: "/应用程序/Safari.app", name: "Safari", bundleID: "Safari")
         #expect(catalog.matches("saf", aliases: [alias]).map(\.alias) == [nil] && catalog.matches("saf2", aliases: [alias]).map(\.alias) == ["saf2"])
     }
-    @Test func 至多给二十行() { #expect(AppCatalog(apps: (0..<50).map { app("甲\($0)") }).matches("甲", aliases: []).count == 20) }
+    @Test func 匹配全给_列几个由来源定() { #expect(AppCatalog(apps: (0..<50).map { app("甲\($0)") }).matches("甲", aliases: []).count == 50) }
 }

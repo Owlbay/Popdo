@@ -27,6 +27,7 @@ private final class OwnFolders: AppFolders {
     func read(_ path: String) -> AppInfo? { path.hasPrefix(root) ? disk.read(path) : nil }
     func real(_ path: String) -> String { path.hasPrefix(root) ? disk.real(path) : path }
     func title(of folder: String) -> String { (folder as NSString).lastPathComponent }
+    func contents(_ path: String) -> String? { path.hasPrefix(root) ? disk.contents(path) : nil }
 }
 /// 只看 `root` 里面；个人目录换成 `root` 里的「家」，不碰用户的。
 private final class OwnDisk: FileDisk {
@@ -64,8 +65,17 @@ private final class Held: Spotlight {
     }
 }
 @MainActor private final class Launches: Workspace {
-    var opened: [String] = []
+    var opened: [String] = [], live: Set<String> = [], log: [String] = []
+    /// 收到退出请求后先不走（在问要不要保存）。
+    var isAsking = false
     func running(_ bundleID: String) -> [String] { [] }
+    func runningApps() -> Set<String> { live }
+    func hide(_ path: String) -> Bool { log.append("隐藏 \((path as NSString).lastPathComponent)"); return true }
+    func quit(_ path: String, force: Bool) -> Bool {
+        log.append("\(force ? "强制退出" : "退出") \((path as NSString).lastPathComponent)")
+        if force || !isAsking { live.remove(path) }
+        return true
+    }
     func open(_ app: URL, newInstance: Bool) async throws(ActionError) { opened.append(app.path) }
 }
 @MainActor private final class Board: Clipboard {
@@ -224,12 +234,65 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(ids.suffix(6) == [same, helper, old, file, draft, last], "\(ids)")
         #expect(model.selection == model.rows.first?.id)
     }
-    @Test func 应用多到列不全_组末不写成确切的20() async throws {
+    @Test func 应用超过20个_组末写确切条数() async throws {
         let bench = try SearchApp(), panel = bench.panel(), model = panel.model
         for index in 0..<21 { try bench.bundle("设置\(index)") }
         #expect(await type("设置", in: panel))
         let total = try #require(model.rows.first { $0.total != nil && $0.category == .apps }?.total)
-        #expect(total == SearchCount(value: 20, isExact: false) || total == SearchCount(value: 21, isExact: true), "\(total)")
+        #expect(total == SearchCount(value: 21, isExact: true), "\(total)")
+    }
+    @Test func 应用类别_空输入列全部_运行中的能从动作层隐藏退出_没有结果时能添加文件夹() async throws {
+        let bench = try SearchApp(), panel = bench.panel(), model = panel.model
+        var paths: [String] = []
+        for index in 1...22 { paths.append(try bench.bundle("工具\(index)")) }
+        bench.launches.live = [paths[1], paths[2]]
+        panel.begin(); defer { panel.dismiss() }
+        model.choose(.apps); #expect(await soon { !model.isLoading && model.rows.count >= 22 })
+        let own = model.rows.filter { $0.item.id.hasPrefix(bench.root) }
+        #expect(own.map(\.item.title) == (1...22).map { "工具\($0)" })   // 按名称排，数字照访达的次序
+        let id = SearchModel.RowID(source: "apps", item: paths[1])
+        model.select(id)
+        #expect(model.selected?.spokenDetail.contains("正在运行") == true && model.selected?.item.dragFile?.path == paths[1])
+        func choose(_ title: String) async throws {
+            if !panel.isOpen { panel.begin(); model.choose(.apps); #expect(await soon { !model.isLoading }) }
+            model.select(id); model.toggleActions()
+            let action = try #require(model.actions.first { $0.title == title }, "\(model.actions.map(\.title))")
+            model.selectAction(action.id); panel.perform(action)
+        }
+        model.toggleActions()
+        #expect(model.actions.map(\.title) == ["打开", "在访达中显示", "复制路径", "复制名称", "显示包内容", "设置别名…", "隐藏", "退出", "强制退出…"])
+        #expect(model.action(for: KeyCombo(12, [.command, .shift])) == nil)
+        model.toggleActions()
+        try await choose("显示包内容"); #expect(await soon { bench.finder.revealed == [paths[1] + "/Contents"] })
+        try await choose("隐藏"); #expect(await soon { bench.launches.log == ["隐藏 工具2.app"] })
+        // 强制退出先在层里问一句，不点确认就不做。
+        try await choose("强制退出…"); #expect(await soon { model.page?.title == "强制退出" } && bench.launches.log.count == 1)
+        model.closeActions()
+        model.closeActions()
+        // 退出的应用还赖着时接着去操作下一个：它后来退了，这边打开的确认页不能跟着没了（不然回车就成了「打开」）。
+        bench.launches.isAsking = true
+        try await choose("退出"); #expect(await soon { bench.launches.log.last == "退出 工具2.app" && !model.isActionsOpen })
+        model.select(SearchModel.RowID(source: "apps", item: paths[2])); model.toggleActions()
+        let force = try #require(model.actions.first { $0.title == "强制退出…" })
+        model.selectAction(force.id); panel.perform(force)
+        #expect(await soon { model.page?.title == "强制退出" })
+        bench.launches.live.remove(paths[1])
+        #expect(await soon { model.rows.first { $0.id == id }?.spokenDetail.contains("正在运行") == false })
+        #expect(model.page?.title == "强制退出")
+        panel.keyDown(with: key(36, "\r", []))
+        #expect(await soon { bench.launches.log.last == "强制退出 工具3.app" && !model.isActionsOpen })
+        #expect(bench.launches.opened.isEmpty && panel.isOpen && bench.alerts.isEmpty)
+        model.type("没有这个应用"); #expect(await soon { !model.isLoading && model.rows.isEmpty })
+        #expect(model.emptyActions.map(\.title) == ["添加应用文件夹…"])
+        try FileManager.default.createDirectory(atPath: bench.root + "/更多/没有这个应用.app/Contents", withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "test.more", "CFBundlePackageType": "APPL"], format: .binary, options: 0)
+            .write(to: URL(filePath: bench.root + "/更多/没有这个应用.app/Contents/Info.plist"))
+        bench.finder.choice = bench.root + "/更多"
+        // 选文件夹的窗口关掉后键盘回到面板。面板没上屏，替系统答「还在这里」。
+        panel.isHere = { true }; panel.regain = {}; panel.watchFront = { _ in Contracts.Subscription {} }
+        panel.run(try #require(model.emptyActions.first))
+        #expect(await soon { model.rows.map(\.item.title) == ["没有这个应用"] })
+        #expect(AppsSettings.load(bench.app.vault.preferences("search.apps", version: 1)).folders.last == bench.root + "/更多")
     }
     @Test func 边查边出_旧词的结果晚到也不进来_选中的不被抢() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
@@ -303,11 +366,10 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         model.select(.init(source: "files", item: file)); panel.perform(try #require(model.pending))
         #expect(await soon { model.selected?.unavailable == "文件不在原处了" } && bench.alerts.isEmpty)   // 执行前就看出来了，不弹窗
         #expect(model.pending == nil && model.rows.contains { $0.id.item == file } && bench.finder.opened.isEmpty)
-        model.select(.init(source: "apps", item: app)); panel.run(try #require(model.pending))
-        #expect(await soon { bench.alerts.count == 1 && model.selected?.unavailable == "已失效，请重新选择" })
+        model.select(.init(source: "apps", item: app)); panel.perform(try #require(model.pending))
+        #expect(await soon { model.selected?.unavailable == "应用不在原处了" } && bench.alerts.isEmpty)
         model.select(.init(source: "files", item: kept))
-        #expect(!model.rows.contains { $0.id.item == app } && bench.launches.opened.isEmpty)
-        #expect(bench.alerts.map(\.title) == ["没有打开"] && bench.alerts[0].text == "应用不在原处了。")
+        #expect(bench.launches.opened.isEmpty)
     }
     @Test func 动作照画板分组_面板的键与登记的固定按键一致() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
@@ -315,7 +377,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         bench.app.launch(); #expect(await bench.scanned())
         #expect(await type("报价", in: panel))
         func actions(_ id: String) throws -> [SearchResult.Action] { try #require(model.rows.first { $0.id.item == id }).item.actions }
-        #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "复制路径", "设置别名…"] && actions(app).map(\.startsGroup) == [false, false, false, true])
+        #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "复制路径", "复制名称", "显示包内容", "设置别名…"] && actions(app).allSatisfy { !$0.startsGroup })
         let titles = ["打开", "预览", "打开方式", "在访达中显示", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
         #expect(try actions(file).map(\.title) == titles && actions(folder).map(\.title) == ["打开", "进入"] + titles.dropFirst())
         #expect(try [file, folder].allSatisfy { try actions($0).filter(\.startsGroup).map(\.title) == ["复制文件", "改名…"] })

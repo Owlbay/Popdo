@@ -10,9 +10,18 @@ public final class AppsComponent: SearchProviding {
             ActionDescriptor(id: "search.apps.refresh", title: "刷新应用列表", symbol: "arrow.clockwise", entries: [.search]),
             ActionDescriptor(id: "search.apps.aliases", title: "管理应用别名…", aliases: ["别名"], symbol: "tag", entries: [.search]),
         ],
-        optional: [Capability.appFolders.id, Capability.appWorkspace.id, Capability.preferences.id, Capability.clipboard.id, Capability.files.id, Capability.reveal.id],
+        optional: [Capability.appFolders.id, Capability.appWorkspace.id, Capability.preferences.id, Capability.clipboard.id, Capability.files.id, Capability.reveal.id,
+                   Capability.fileWork.id, Capability.handoff.id],
         symbol: "a.square",
         sources: [SearchSourceDescriptor(id: "apps", title: "应用", order: 10, categories: [.apps])])
+
+    /// 「显示简介」靠访达自带的系统服务，还没有在真机上试过调不调得起。试成了改成 true。
+    static let hasTriedInfo = false
+    var listsInfo = hasTriedInfo
+    /// 访达与本应用不给隐藏和退出：退掉它们，用户会以为电脑或「一下」坏了。
+    var ownID = Bundle.main.bundleIdentifier
+    /// 请求退出后盯多久（每次 100 毫秒）。到时还在，多半是在问要不要保存，不算失败。
+    var quitChecks = 30
 
     private let context: ComponentContext
     private var owner: Owner { context.owner }
@@ -27,6 +36,8 @@ public final class AppsComponent: SearchProviding {
     private var last: Task<ActionError?, Never>?
     private var round = 0
     private var queries: [UUID: Task<Void, Never>] = [:]
+    /// 请求过退出、还在盯着的。动作不能陪着等：它一返回面板就收起动作层，晚几秒返回会收掉用户后来打开的那一层。
+    private var watches: [UUID: Task<Void, Never>] = [:]
     /// 面板上正显示着的那次查询。执行时发现应用没了，凭它把这一行撤下来。
     private var latest: (request: SearchRequest, update: @MainActor (SearchBatch) -> Void)?
 
@@ -45,7 +56,7 @@ public final class AppsComponent: SearchProviding {
 
     public func shutdown() async throws(ActionError) {
         latest = nil
-        let running = Array(queries.values)
+        let running = Array(queries.values) + Array(watches.values)
         running.forEach { $0.cancel() }; last?.cancel()
         for query in running { await query.value }
         _ = await last?.value
@@ -56,11 +67,11 @@ public final class AppsComponent: SearchProviding {
 
     public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         latest = nil
-        // 空输入只列命令（APP-03），也就不用读目录。
-        guard request.tokens.isEmpty, !request.text.allSatisfy(\.isWhitespace) else { update(SearchBatch(items: [], isFinal: true)); return nil }
+        // 「全部」里空输入只列命令（APP-03），也就不用读目录；「应用」类别里空输入列全部。
+        guard request.tokens.isEmpty, request.category == .apps || !request.text.allSatisfy(\.isWhitespace) else { update(SearchBatch(items: [], isFinal: true)); return nil }
         latest = (request, update)
         let isChecked = checked == request.session && catalog != nil
-        if catalog != nil { update(SearchBatch(items: items(for: request.text), isFinal: isChecked)) }
+        if catalog != nil { publish(isFinal: isChecked) }
         if isChecked { return nil }
         // 上一次输入要的那一轮还在读就一起等，不另读。
         let first = reading?.task ?? startReading(for: request.session), id = UUID()
@@ -71,56 +82,120 @@ public final class AppsComponent: SearchProviding {
             var error = await first.value
             // 等的那一轮可能中途被「刷新」或改过的设置换掉，接着等新的一轮。
             while error == .cancelled, isWanted() { error = await (reading?.task ?? startReading(for: request.session)).value }
-            if isWanted() { update(SearchBatch(items: items(for: request.text), isFinal: true, failure: error)) }
+            if isWanted() { publish(isFinal: true, failure: error) }
         }
         queries[id] = task
         return task
     }
+    /// 照目录与此刻谁在运行，给正显示着的那次查询一批结果。
+    private func publish(isFinal: Bool, failure: ActionError? = nil) {
+        guard let (request, update) = latest else { return }
+        let isBlank = request.text.allSatisfy(\.isWhitespace), isApps = request.category == .apps
+        let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases)) ?? []
+        let running = found.isEmpty ? [] : (try? context.service(.appWorkspace))?.runningApps() ?? []
+        // 全给：分组时面板自己收成几条加组末一行，只有应用一组时要能全部展开。
+        update(SearchBatch(items: found.map { row($0, isRunning: running.contains($0.app.real)) }, isFinal: isFinal, emptyActions: isApps && isFinal && found.isEmpty ? [addFolder] : [], failure: failure,
+                           counts: [.apps: SearchCount(value: found.count, isExact: isFinal)]))
+    }
+    /// 「应用」没有结果时：要找的可能在别的文件夹里。
+    private var addFolder: SearchResult.Action {
+        SearchResult.Action(id: "addAppFolder", title: "添加应用文件夹…", symbol: "folder.badge.plus", failureTitle: "没有添加", staysOpen: true, opensWindow: true,
+                            effect: .run { [weak self] () throws(ActionError) in
+            guard let self else { throw .stale }
+            try await pickFolder()
+        })
+    }
+    private func pickFolder() async throws(ActionError) {
+        let path = try await context.service(.files).pick(FilePick(kind: .folder)).url.path
+        try owner.checkActive()
+        let preferences = try context.service(.preferences), disk = try context.service(.appFolders)
+        var new = AppsSettings.load(preferences)
+        guard !AppFolder.all(adding: new.folders, disk: disk).contains(where: { $0.roots.contains(path) }) else { return }
+        new.folders.append(path)
+        try preferences.save(new)
+        // 设置页开着时要跟着变。
+        try? context.service(.handoff).changes.send()
+        reload()
+        if let latest { _ = search("apps", latest.request, update: latest.update) }
+    }
     public func searchEnded(_ session: UUID) {
-        if latest?.request.session == session { latest = nil }
+        if latest?.request.session == session { latest = nil; watches.values.forEach { $0.cancel() } }
         guard let reading, reading.session == session else { return }
         reading.task.cancel()
         self.reading = nil
     }
 
-    private func items(for text: String) -> [SearchResult] {
-        (catalog?.matches(text, aliases: settings.aliases) ?? []).map(row)
+    private func row(_ match: AppCatalog.Match, isRunning: Bool) -> SearchResult {
+        let app = match.app, url = URL(filePath: app.path)
+        var actions = [
+            action("open", "打开", "a.square", failure: "没有打开") { this throws(ActionError) in try await AppLauncher.open(app, with: this.context.service(.appWorkspace)) },
+            action("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url]) },
+            action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in
+                try await this.context.service(.clipboard).write(.text(app.path))
+            },
+            action("copyName", "复制名称", "doc.on.doc", failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(app.info.name)) },
+            // 访达里打开包里的 Contents，窗口就停在包内。
+            action("contents", "显示包内容", "folder", failure: "没有打开") { this throws(ActionError) in try await this.showContents(app.path) },
+        ]
+        if listsInfo, (try? context.service(.fileWork)) != nil {
+            actions.append(action("info", "显示简介", "info.circle", key: KeyCombo(34, .command), failure: "没有打开") { this throws(ActionError) in try await this.context.service(.fileWork).showInfo(url) })
+        }
+        actions.append(action("alias", "设置别名…", "tag") { this throws(ActionError) in try this.context.service(.reveal).reveal(AppsReveal.target(app: app.path)) })
+        if isRunning, app.info.bundleID != "com.apple.finder", app.info.bundleID == nil || app.info.bundleID != ownID {
+            var hide = action("hide", "隐藏", "eye.slash", failure: "没有隐藏") { this throws(ActionError) in
+                if try !this.context.service(.appWorkspace).hide(app.real) { throw .failed(.file, "系统没有接受") }
+            }
+            hide.startsGroup = true
+            // ⇧⌘Q 是系统的「注销」，真机上确认收得到之前不设键。
+            var quit = action("quit", "退出", "power", failure: "没有退出") { this throws(ActionError) in try this.quit(app, force: false) }
+            var force = action("forceQuit", "强制退出…", "xmark", failure: "没有退出") { this throws(ActionError) in try this.quit(app, force: true) }
+            quit.staysOpen = true; force.staysOpen = true
+            force.isDestructive = true; force.confirmation = "没保存的内容会丢失。"
+            actions += [hide, quit, force]
+        }
+        var accessories: [SearchResult.Accessory] = [app.info.version.map { .text($0) }, match.alias.map { .tag($0) }].compactMap(\.self)
+        if isRunning { accessories.append(.symbol("circlebadge.fill", name: "正在运行")) }
+        return SearchResult(id: app.path, title: app.info.name, icon: .file(url), subtitle: app.place, origin: "应用", level: match.level,
+                            accessories: accessories, actions: actions, dragFile: url,
+                            verify: { [weak self] in if let self { await check(app) } else { "应用不在原处了" } })
     }
-    private func row(_ match: AppCatalog.Match) -> SearchResult {
-        let app = match.app
-        return SearchResult(id: app.path, title: app.info.name, icon: .file(URL(filePath: app.path)), subtitle: app.place, origin: "应用", level: match.level,
-                            accessories: [app.info.version.map { .text($0) }, match.alias.map { .tag($0) }].compactMap(\.self),
-                            actions: [
-                                action("open", "打开", "a.square", failure: "没有打开", on: app) { this, app throws(ActionError) in try await AppLauncher.open(app, with: this.context.service(.appWorkspace)) },
-                                action("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开", on: app) { this, app throws(ActionError) in
-                                    try this.context.service(.files).reveal([URL(filePath: app.path)])
-                                },
-                                action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制", on: app) { this, app throws(ActionError) in
-                                    try await this.context.service(.clipboard).write(.text(app.path))
-                                },
-                                SearchResult.Action(id: "alias", title: "设置别名…", symbol: "tag", startsGroup: true, effect: .run { [weak self] () throws(ActionError) in
-                                    guard let self else { throw .stale }
-                                    try context.service(.reveal).reveal(AppsReveal.target(app: app.path))
-                                }),
-                            ])
-    }
-    private func action(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, failure: String, on app: InstalledApp,
-                        _ run: @escaping @MainActor @Sendable (AppsComponent, InstalledApp) async throws(ActionError) -> Void) -> SearchResult.Action {
+    private func action(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, failure: String? = nil,
+                        _ run: @escaping @MainActor @Sendable (AppsComponent) async throws(ActionError) -> Void) -> SearchResult.Action {
         SearchResult.Action(id: id, title: title, symbol: symbol, key: key, failureTitle: failure, effect: .run { [weak self] () throws(ActionError) in
             guard let self else { throw .stale }
-            try await verify(app)
-            try await run(self, app)
+            try await run(self)
         })
     }
-    /// 执行前再看一眼：还在原处、还是原来那个应用。不对就停，绝不换成同名的另一份（APP-04）。
-    private func verify(_ app: InstalledApp) async throws(ActionError) {
+    private func showContents(_ path: String) async throws(ActionError) {
         let disk = try context.service(.appFolders)
-        let info = try await owner.run("核对应用", work: { disk.read(app.path) }, commit: { $0 })
-        if let info, info.bundleID == app.info.bundleID { return }
+        guard let inside = try await owner.run("读包内容", work: { disk.contents(path) }, commit: { $0 }) else { throw .failed(.file, "应用里没有可显示的内容") }
+        try context.service(.files).reveal([URL(filePath: inside)])
+    }
+    /// 系统接受请求不等于它退了：另外盯着，真的不在运行了才把圆点撤掉。
+    private func quit(_ app: InstalledApp, force: Bool) throws(ActionError) {
+        let workspace = try context.service(.appWorkspace)
+        if !workspace.quit(app.real, force: force), workspace.runningApps().contains(app.real) { throw .failed(.file, "系统没有接受") }
+        let id = UUID()
+        watches[id] = Task {
+            defer { watches[id] = nil }
+            for _ in 0..<quitChecks {
+                guard !Task.isCancelled, owner.isActive else { return }
+                if !workspace.runningApps().contains(app.real) { return publish(isFinal: reading == nil) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+    /// 执行、预览、拖出之前再看一眼：还在原处、还是原来那个应用。不对就停，绝不换成同名的另一份（APP-04）。
+    private func check(_ app: InstalledApp) async -> String? {
+        do throws(ActionError) {
+            let disk = try context.service(.appFolders)
+            let info = try await owner.run("核对应用", work: { disk.read(app.path) }, commit: { $0 })
+            if let info, info.bundleID == app.info.bundleID { return nil }
+        } catch { return "现在核对不了" }
+        // 面板自己把这一行变灰；下一次查询不再列它。
         catalog?.apps.removeAll { $0.path == app.path }
         checked = nil
-        if let latest { latest.update(SearchBatch(items: items(for: latest.request.text), isFinal: true)) }
-        throw .failed(.file, "应用不在原处了")
+        return "应用不在原处了"
     }
 
     // MARK: 目录

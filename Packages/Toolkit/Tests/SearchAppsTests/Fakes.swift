@@ -31,15 +31,28 @@ final class FakeAppFolders: AppFolders {
     func read(_ path: String) -> AppInfo? { state.withLock { $0.read.append(path); return $0.apps[path]?.info } }
     func real(_ path: String) -> String { state.withLock { $0.apps[path]?.real ?? path } }
     func title(of folder: String) -> String { (folder as NSString).lastPathComponent }
+    func contents(_ path: String) -> String? { state.withLock { $0.apps[path] == nil ? nil : "\(path)/Contents" } }
 }
 
 @MainActor final class FakeWorkspace: Workspace {
-    enum Call: Equatable { case open(String, newInstance: Bool) }
+    enum Call: Equatable { case open(String, newInstance: Bool), hide(String), quit(String, force: Bool) }
     var copies: [String: [String]] = [:]
     /// 设了就打不开。
     var failure: ActionError?
     private(set) var calls: [Call] = []
+    /// 正在运行的真实路径。
+    var live: Set<String> = []
+    /// 收到退出请求后还赖着不走（在问要不要保存）；`refuses` 是连请求都不接。
+    var isAsking = false, refuses = false
     func running(_ bundleID: String) -> [String] { copies[bundleID] ?? [] }
+    func runningApps() -> Set<String> { live }
+    func hide(_ path: String) -> Bool { calls.append(.hide(path)); return !refuses }
+    func quit(_ path: String, force: Bool) -> Bool {
+        calls.append(.quit(path, force: force))
+        if refuses { return false }
+        if force || !isAsking { live.remove(path) }
+        return true
+    }
     func open(_ app: URL, newInstance: Bool) async throws(ActionError) {
         calls.append(.open(app.path, newInstance: newInstance))
         if let failure { throw failure }

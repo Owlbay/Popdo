@@ -17,6 +17,7 @@ final class OwnAppFolders: AppFolders {
     func read(_ path: String) -> AppInfo? { isOwn(path) ? disk.read(path) : nil }
     func real(_ path: String) -> String { isOwn(path) ? disk.real(path) : path }
     func title(of folder: String) -> String { isOwn(folder) ? disk.title(of: folder) : (folder as NSString).lastPathComponent }
+    func contents(_ path: String) -> String? { isOwn(path) ? disk.contents(path) : nil }
 }
 /// `root` 里的看真的磁盘；个人目录里的由测试说有哪些，不去碰。
 final class OwnFileDisk: FileDisk {
@@ -32,6 +33,9 @@ final class OwnFileDisk: FileDisk {
 @MainActor final class NoteWorkspace: Workspace {
     private(set) var opened: [String] = []
     func running(_ bundleID: String) -> [String] { [] }
+    func runningApps() -> Set<String> { [] }
+    func hide(_ path: String) -> Bool { false }
+    func quit(_ path: String, force: Bool) -> Bool { false }
     func open(_ app: URL, newInstance: Bool) async throws(ActionError) { opened.append(app.path) }
 }
 /// 系统索引的替身。平时当场答「没有」；`hold()` 以后每次查询先停住，`release` 才给结果。

@@ -96,10 +96,14 @@ final class Camera: LiveEngine {
         func read(_ path: String) -> AppInfo? { nil }
         func real(_ path: String) -> String { path }
         func title(of folder: String) -> String { "" }
+        func contents(_ path: String) -> String? { nil }
         func isIndexed(_ folder: String) -> Bool { true }
         func find(_ search: SpotlightSearch) -> AsyncThrowingStream<[SpotlightFile], any Error> { AsyncThrowingStream { $0.finish() } }
     }
     func running(_ bundleID: String) -> [String] { [] }
+    func runningApps() -> Set<String> { [] }
+    func hide(_ path: String) -> Bool { false }
+    func quit(_ path: String, force: Bool) -> Bool { false }
     func open(_ app: URL, newInstance: Bool) async throws(ActionError) {}
 }
 @MainActor private final class Keyless: HotkeyRegistrar {
