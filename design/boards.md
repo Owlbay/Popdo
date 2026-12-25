@@ -286,7 +286,7 @@
 
 | 名称 | 内容 | 尺寸 |
 |---|---|---|
-| KeysPanel | 全部快捷键 | 760 × 588 |
+| KeysPanel | 全部快捷键 | 760 × 700 |
 | KeysConflict | 全部快捷键 · 有冲突 | 760 × 662 |
 | KeysFind | 按名称查找 | 760 × 700 |
 | KeysLookup | 按键反查 | 760 × 332 |
@@ -299,7 +299,7 @@
 | KeysMenu | 菜单里的入口 | 620 × 560 |
 | KeysSearch | 搜索里的入口 | 760 × 288 |
 | KeysMore | 快捷键页里的入口 | 900 × 640 |
-| KeysPanelDark | 深色 · 全部快捷键 | 760 × 588 |
+| KeysPanelDark | 深色 · 全部快捷键 | 760 × 700 |
 | KeysConflictDark | 深色 · 全部快捷键 · 有冲突 | 760 × 662 |
 | KeysAppDark | 深色 · 当前应用一组 | 1200 × 720 |
 | KeysLookupDark | 深色 · 按键反查 | 760 × 332 |

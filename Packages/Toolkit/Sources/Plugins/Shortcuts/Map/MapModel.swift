@@ -89,8 +89,8 @@ import Observation
         steps.removeFirst()
         snapshot = fresh
         rebuild()
-        // 列表仍停在顶端，冲突组就在那里。
-        if let conflict = items.first(where: { $0.group == .conflict && $0.row != nil }) { selection = conflict.id } else if !stops.contains(where: { $0.id == selection }) { selectFirst() }
+        // 列表仍停在顶端，冲突组和当前应用的菜单都是后到、插在上面的。
+        selectFirst()
     }
     /// 换了内容，选中的行在屏幕上不动：上面多出来多少，就滚下去多少。
     private func keepingPlace(_ change: () -> Void) {

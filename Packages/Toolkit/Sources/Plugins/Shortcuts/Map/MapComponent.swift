@@ -16,12 +16,18 @@ public final class MapComponent: Component {
         scopeTitles: ["shortcuts.map.panel": "全部快捷键"], optionalPermissions: [.accessibility])
     nonisolated static let retryKey = KeyCombo(15, .command)   // ⌘R
 
-    private struct Saved: Codable { var expanded: Set<MapGroup> }
+    private struct Saved: Codable {
+        var expanded: Set<MapGroup>
+        /// 「当前应用」改成默认展开之后存的。以前存的没有这一项：那时收着是默认，不是用户的选择。
+        var opensApp: Bool?
+    }
 
     /// 面板打开期间才有，收起就放掉。
     private(set) var panel: MapPanel?
     var makePanel: (MapModel) -> MapPanel = { MapPanel(model: $0) }
     var front: () -> FrontApp? = { FrontApp.current }
+    /// 没存过时展开的组。
+    var firstExpanded: Set<MapGroup> = [.app, .own]
     private let directory: any KeyDirectoryService, reveal: (any Revealing)?, gate: (any PermissionGate)?, preferences: (any Preferences)?, shortcuts: (any Shortcuts)?
     /// 归组件而不归面板：面板随即收起，不能把说明窗一起带走。
     private var asking: Task<Void, Never>?
@@ -42,8 +48,9 @@ public final class MapComponent: Component {
     private func open() {
         // 读不出来就用默认的，照常能用。
         let saved = (try? preferences?.load(Saved.self) { _, _ in throw ActionError.stale }) ?? nil
-        let model = MapModel(directory: directory, front: front(), gate: gate, shortcuts: shortcuts, canReveal: reveal != nil, expanded: saved?.expanded ?? [.own])
-        model.onExpand = { [preferences] in try? preferences?.save(Saved(expanded: $0)) }
+        let expanded = saved.map { $0.opensApp == true ? $0.expanded : $0.expanded.union([.app]) } ?? firstExpanded
+        let model = MapModel(directory: directory, front: front(), gate: gate, shortcuts: shortcuts, canReveal: reveal != nil, expanded: expanded)
+        model.onExpand = { [preferences] in try? preferences?.save(Saved(expanded: $0, opensApp: true)) }
         model.onGo = { [weak self] in self?.go(to: $0) }
         let panel = makePanel(model)
         panel.onClose = { [weak self] in self?.closed() }

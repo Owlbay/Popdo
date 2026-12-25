@@ -21,7 +21,7 @@ import ToolkitTestSupport
         let directory = Self.many()
         directory.systemGate = Gate()
         let desk = try Desk(directory), model = try await desk.open(waiting: false)
-        #expect(model.lines.first == "⌄ Popdo 6" && model.lines.contains("› 系统") && model.selectedTitle == "动作 1")
+        #expect(model.lines.prefix(2) == ["› 画板", "⌄ Popdo 6"] && model.lines.contains("› 系统") && model.selectedTitle == "动作 1")
         #expect(await eventually { directory.systemGate!.arrivals == 1 })
         directory.systemGate!.open()
         #expect(await eventually { model.snapshot?.hasSystem == true })
@@ -78,6 +78,49 @@ import ToolkitTestSupport
 
     // MARK: 当前应用
 
+    @Test func 默认展开_打开就读_排在自己的前面_选中它第一行() async throws {
+        let directory = FakeDirectory([own("搜索", jay)], system: [system("调度中心", KeyCombo(126, .control))], menu: [menu("新建", "文件", KeyCombo(45, .command)), menu("下移一层", "排列", down)])
+        directory.menuGate = Gate()
+        let desk = try Desk(directory, expanded: nil), model = try await desk.open(waiting: false)
+        #expect(await eventually { directory.menuGate!.arrivals == 1 })
+        #expect(model.lines == ["⌄ 画板 …", "⌄ Popdo 1", "搜索", "› 系统 1", MapList.blind] && model.selectedTitle == "搜索")
+        directory.menuGate!.open()
+        #expect(await eventually { !model.isReading })
+        #expect(model.lines == ["⌄ 画板 2", "新建", "下移一层", "⌄ Popdo 1", "搜索", "› 系统 1", MapList.blind])
+        #expect(model.selectedTitle == "新建" && model.offset == 0 && directory.reads == 1)
+        // 收起是用户的选择，记住。
+        model.toggle(.app)
+        try desk.panel.close()
+        #expect(try await desk.open().lines.first == "› 画板" && directory.reads == 1)
+    }
+    @Test func 菜单后到_动过的选中与位置不变() async throws {
+        let directory = Self.long()
+        directory.menuGate = Gate()
+        let desk = try Desk(directory, expanded: nil), model = try await desk.open(waiting: false)
+        #expect(await eventually { directory.menuGate!.arrivals == 1 })
+        try model.pick("动作 2")
+        let top = try #require(model.selectedTop)
+        directory.menuGate!.open()
+        #expect(await eventually { !model.isReading })
+        #expect(model.row("菜单项 29") != nil && model.selectedTitle == "动作 2" && model.selectedTop == top)
+    }
+    @Test func 默认展开_没有权限只写一行_不读也不问() async throws {
+        let desk = try Desk(Self.many(), expanded: nil)
+        desk.hosts.permissions.access.granted = []
+        let model = try await desk.open()
+        #expect(model.row("需要「辅助功能」权限") != nil && desk.directory.reads == 0 && desk.hosts.permissions.access.asked.isEmpty)
+    }
+    @Test func 以前存的没有当前应用_升级后展开一次_再收起就记住() async throws {
+        struct Old: Encodable { var expanded = ["own", "system"] }
+        let desk = try Desk(Self.many(), expanded: nil)
+        try desk.hosts.vault.preferences("shortcuts.map", version: 1).save(Old())
+        let model = try await desk.open()
+        #expect(await eventually { model.row("新建") != nil })
+        #expect(model.lines.contains("⌄ 系统 1"))
+        model.toggle(.app)
+        try desk.panel.close()
+        #expect(try await desk.open().lines.contains("› 画板"))
+    }
     @Test func 收起时不读菜单_展开才读_读过不重复读_记住展开() async throws {
         let directory = Self.many()
         directory.menuGate = Gate()
@@ -108,7 +151,7 @@ import ToolkitTestSupport
         let model = try await desk.open()
         model.toggle(.app)
         let index = try #require(model.lines.firstIndex(of: "⌄ 画板"))
-        #expect(model.lines[index + 1] == "需要「辅助功能」权限" && model.lines[index + 2].hasPrefix("›") && model.destination == .allow)
+        #expect(model.lines[index + 1] == "需要「辅助功能」权限" && model.lines[index + 2].hasPrefix("⌄ Popdo") && model.destination == .allow)
         #expect(desk.directory.reads == 0 && access.asked.isEmpty)
         model.go()
         #expect(desk.component.panel == nil)
@@ -155,7 +198,7 @@ import ToolkitTestSupport
         for (title, isPicked) in [("读不了「画板」的菜单", true), ("读不了「画板」的菜单", false), ("需要「辅助功能」权限", true), ("需要「辅助功能」权限", false)] {
             for isGate in title.hasPrefix("需要") ? [false, true] : [false] {   // 权限没了：目录说的，或去读之前就知道
                 let directory = Self.long(), desk = try Desk(directory), model = try await deep(directory, desk), panel = try desk.panel
-                if isPicked { for _ in 0..<25 { model.move(1) } } else { try model.pick("动作 1"); model.scrolled(to: 700) }
+                if isPicked { for _ in 0..<28 { model.move(1) } } else { try model.pick("动作 1"); model.scrolled(to: 700) }
                 #expect(model.offset > 600 && model.listHeight == 522)
                 directory.outcome = title.hasPrefix("需要") ? .needsPermission : .unreadable(name: "画板")
                 if isGate { desk.hosts.permissions.access.granted = [] }
@@ -203,9 +246,9 @@ import ToolkitTestSupport
         #expect(model.selectedTitle == "窗口截图")
         press(#selector(NSResponder.moveUp(_:)), in: panel)
         #expect(model.selectedTitle == "窗口截图")
-        for _ in 0..<4 { press(#selector(NSResponder.moveDown(_:)), in: panel) }
+        for _ in 0..<2 { press(#selector(NSResponder.moveDown(_:)), in: panel) }
         #expect(model.selection == "title:app")   // 收着的组停得住，不然只用键盘展不开
-        press(#selector(NSResponder.moveDown(_:)), in: panel); press(#selector(NSResponder.moveDown(_:)), in: panel)
+        for _ in 0..<4 { press(#selector(NSResponder.moveDown(_:)), in: panel) }
         #expect(model.selection == "title:system")
         press(#selector(NSResponder.moveRight(_:)), in: panel)
         #expect(model.lines.contains("⌄ 系统 1") && model.selectedTitle == "调度中心")
@@ -217,7 +260,7 @@ import ToolkitTestSupport
         #expect(model.lines.contains("⌄ 冲突 1"))
     }
     @Test func 选中的行滚进来_第一行连标题_末行连末尾那句() async throws {
-        let model = try await Desk(FakeDirectory((1...30).map { own("动作 \($0)", KeyCombo(UInt16($0), [.control, .option])) })).open()
+        let model = try await Desk(FakeDirectory((1...30).map { own("动作 \($0)", KeyCombo(UInt16($0), [.control, .option])) }), front: nil).open()
         #expect(model.height == 620 && model.listHeight == 522 && model.offset == 0)
         for _ in 0..<40 { model.move(1) }
         #expect(model.offset == model.contentHeight - model.listHeight)
