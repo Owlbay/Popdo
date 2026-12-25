@@ -2,6 +2,7 @@ import AppKit
 import CommandRouting
 import Contracts
 @testable import MacToolkit
+import SearchCommon
 import SwiftUI
 import Testing
 
@@ -421,6 +422,16 @@ private final class Finder: Component, SearchProviding {
         #expect(source.rows("右半屏").map(\.level) == [0] && source.rows("右").map(\.level) == [1, 1] && source.rows("ybp").map(\.level) == [2])
         #expect(source.rows("半屏").map(\.level) == [3] && Set(source.rows("").map(\.level)) == [0])
     }
+}
+
+/// 提标签与真的文件来源一样，从不给结果。
+private final class Lifter: Component, SearchProviding {
+    nonisolated static let manifest = ComponentManifest(id: "test.lifter", title: "文件", enabledByDefault: true, actions: [], sources: [SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true)])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { update(.finished([])); return nil }
+    nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? { FileQuery.lift(text, at: place) }
+    func shutdown() async throws(ActionError) {}
 }
 
 /// 只造不显示的面板：按键直接交给它，不经过系统的分发。
@@ -1063,6 +1074,39 @@ private final class Finder: Component, SearchProviding {
         batch.place = Finder.place("/甲 1")
         source.update.last!(batch)
         #expect(model.place?.value == "/甲 1" && model.selection?.item == "/甲 1/票")
+    }
+
+    // MARK: 算式
+
+    @Test func 逐字打算式当场出结果_斜杠不变标签_浏览时照旧往下走_回车复制() async throws {
+        let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+        let panel = SearchPanel(center: CommandRouter.stub(Lifter.self), sources: [MathSource { board }], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field); defer { panel.dismiss() }
+        let model = panel.model, editor = try #require(panel.field.currentEditor() as? NSTextView)
+        /// 每打一个字后列着的那一行，没有是空的。
+        func type(_ text: String) -> [String] {
+            text.map { character in
+                editor.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+                return model.rows.first?.item.title ?? ""
+            }
+        }
+        #expect(type("1280/4") == ["", "", "", "", "", "320"] && model.tokens.isEmpty && panel.field.stringValue == "1280/4")
+        model.clear(); #expect(type("3/4=") == ["", "", "", "0.75"] && model.tokens.isEmpty)
+        model.clear(); #expect(type("２０２６／１２") == Array(repeating: "", count: 7) && model.tokens.isEmpty)
+        // 接着写成了别的，就照旧是文件夹。
+        #expect(type(" 合") == ["", ""] && model.tokens.map(\.title) == ["２０２６"] && model.query == "１２ 合")
+        model.clear(); _ = type("合同/报价"); #expect(model.tokens.map(\.title) == ["合同"] && model.query == "报价")
+        model.clear(); _ = type("/1/2"); #expect(model.place?.title == "1" && model.query == "2")
+        _ = type("026/12"); #expect(model.place?.value == "at:/1/2026" && model.query == "12" && model.rows.isEmpty)
+        model.clear(); #expect(type("1280*0.85").last == "1,088" && model.selection?.source == MathSource.id)
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(await eventually { board.string(forType: .string) == "1088" } && !panel.isOpen)
+    }
+    @Test func 不提标签_文件来源认出的条件一样() {
+        for text in ["2026/12", "3/4=", "１/２", "2026/", "1/2/3 "] {
+            let lifted = FileQuery.lift(text)
+            #expect(WholeInput.isWhole(text) && lifted != nil && FileQuery(SearchRequest(session: UUID(), text: text)) == FileQuery(SearchRequest(session: UUID(), text: lifted!.rest, tokens: lifted!.tokens)), "\(text)")
+        }
     }
     @Test func 套件在后台放掉_面板留到主线程才拆() {
         #expect(isReleasedOnMain { let suite = 搜索面板的按键(); return (suite, suite.panel) })

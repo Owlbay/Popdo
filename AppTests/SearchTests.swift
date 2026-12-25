@@ -401,6 +401,96 @@ import Testing
     }
 }
 
+// MARK: 算数
+
+extension 搜索规则 {
+    private func value(_ text: String) -> String? { Arithmetic.evaluate(text).map { "\($0)" } }
+
+    @Test func 算式照十进制算() {
+        for (text, answer) in ["0.1+0.2": "0.3", "1280*0.85": "1088", "1280/4": "320", "1 / 3": "0.333333333333333", "1 / 3 * 3": "1", "1-1/3*3": "0", "2+3*4": "14", "(2+3)*4": "20", "-2^2": "-4", "2^-1": "0.5", "2^3^2": "512",
+                               "50%": "0.5", "200+10%": "220", "200-10%": "180", "200*10%": "20", "200+10%*2": "200.2", "1,280*2": "2560", ".5*2": "1", "5*-3": "-15", "1+1 = ": "2", " １２８０×０．８５＝": "1088", "（１＋２）÷３": "1", "8−3=": "5",
+                               "12345678901234567890+1": "12345678901234567891", "10^50/10^49": "10", "69830.2961^-4": "0.0000000000000000000420556612336389"] {
+            #expect(value(text) == answer, "\(text)")
+        }
+        #expect(["1234567.5*1", "999*1", "1000*1", "-1234567*1", "0.0001*1"].map { Arithmetic.grouped(Arithmetic.evaluate($0)!) } == ["1,234,567.5", "999", "1,000", "-1,234,567", "0.0001"])
+    }
+    @Test func 像日期和编号的_两边有空格或写了等号才算() {
+        for text in ["2026-12-25", "010-1234", "(010)-1234", "5-3", "2026-12 - 25", "3/4", "3 /4", "2026/12", "2026/12/25", "12/25/2026", "3/4/5"] {
+            #expect(value(text) == nil && value(text + "=") != nil, "\(text)")
+        }
+        #expect(["2026 - 12 - 25", "3 / 4", "2026 / 12", "1280/4", "100/5/2", "(3/4)", "1.5/2", "5-3+1"].allSatisfy { value($0) != nil })
+        // 写的是除号就不是日期。
+        for (text, answer) in ["6÷2": "3", "2000÷4": "500", "３÷４": "0.75", "12÷25÷2": "0.24"] { #expect(value(text) == answer, "\(text)") }
+        #expect(value("３／４") == nil)
+    }
+    @Test func 只有一个数_没写完_除以零_溢出都没有结果_乱打不崩() {
+        for text in ["", " ", "=", "5", "-5", "(5)", "5=", "1,280", "12*", "12*5.", "(1+2", "1+2)", "1++", "()", "1 2+3", "12,5*2", "1.2.3+1", "5%3", "2(3)", "1+1==", "1/0", "1/(2-2)", "0^-1", "2^0.5", "10^200", "2^200", "9^999999999999", "0.5^500", "1e5+1", "报价+1", "²+1", "/1/2", "sin(1)+1"] {
+            #expect(value(text) == nil, "\(text)")
+        }
+        #expect(value(String(repeating: "(", count: 32) + "1+1" + String(repeating: ")", count: 32)) == "2" && value(String(repeating: "(", count: 33) + "1+1" + String(repeating: ")", count: 33)) == nil)
+        #expect(value("1+" + String(repeating: "0", count: 197) + "1") == "2" && value("1+" + String(repeating: "0", count: 198) + "1") == nil)   // 200 与 201 个字
+        var random = SystemRandomNumberGenerator(), symbols = Array("0123456789+-*/^%().,= ×÷（）％＝a合é🧮")
+        symbols += symbols.prefix(17)
+        for _ in 0..<3000 { let text = String((0..<Int.random(in: 0...210, using: &random)).map { _ in symbols.randomElement(using: &random)! }); _ = Arithmetic.evaluate(text); _ = WholeInput.isWhole(text) }
+    }
+    @Test func 整串像算式的才不提标签() {
+        #expect(["1280/", "3/4=", "(1+2)/3", " -3/4", ".5/2", "１／２", "2026/12", "12÷", "+1/2", "1,280/4 = "].allSatisfy(WholeInput.isWhole))
+        #expect(["", " ", "/1/2", "／1", "~/1", "合同/1", "1/合同", "3/4=5", "=3/4", "*3/4", "%", ")1/2", "v1/2", "1/2 a"].allSatisfy { !WholeInput.isWhole($0) })
+    }
+    @Test func 结果在第一行_没有组名_默认选中_带着标签和别的类别里没有() throws {
+        let commands = ManualSource("命令", categories: [.commands]), files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.files]), board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+        let model = SearchModel(center: CommandRouter.stub(), sources: [commands, files, MathSource { board }]); model.open(); model.type("1280*0.85 =")
+        func texts() -> [String] { model.rows.map(\.item.title) }
+        #expect(texts() == ["1,088"] && model.selection?.source == MathSource.id && model.isLoading && !model.isWaiting && model.placeholder == "命令、文件")
+        var command = item("命"), file = item("文"); command.category = .commands; file.category = .files
+        commands.update.last!(.finished([command])); files.update.last!(.finished([file]))
+        #expect(texts() == ["1,088", "标题命", "标题文"] && model.blocks.map(\.heading) == [nil, "命令", "文件"] && model.selection?.source == MathSource.id && model.summary == "1,088，命令 1 项，文件 1 项")
+        model.refresh(); #expect(model.selection?.source == MathSource.id && model.unavailable == nil)
+        model.choose(.files); #expect(texts().isEmpty)
+        model.choose(nil); model.rewrite("1+1", [SearchToken(id: "1", source: "文件", title: "PDF", symbol: "", value: "ext:pdf", isFilter: true)]); #expect(texts().isEmpty)
+        model.clear(); model.type("12*"); commands.update.last!(.finished([])); files.update.last!(.finished([])); #expect(model.isEmptyResult)
+    }
+    @Test func 复制的数不带千分位_也能连算式一起复制() async throws {
+        let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+        let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { board }]); model.open(); model.type(" 1280×0.85＝")
+        let actions = try #require(model.selected?.offered); #expect(actions.map(\.title) == ["复制", "复制算式和结果"])
+        try await actions[0].perform(); #expect(board.string(forType: .string) == "1088")
+        try await actions[1].perform(); #expect(board.string(forType: .string) == "1280×0.85 = 1088")
+    }
+    @Test func 装配好的应用里就有算数_复制到交入用的那个剪贴板() async throws {
+        let board = NSPasteboard.withUniqueName(), folder = temporaryFolder(); defer { board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+        let app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, pasteboard: board, registrations: [.hostIntake], plugins: [])
+        let model = SearchModel(center: app.center, sources: app.makeSearchSources()); model.open(); defer { model.close() }
+        #expect(model.placeholder == "命令" && !model.rows.contains(where: \.isAnswer)); model.type("1280/4")
+        try await #require(model.pending).perform(); #expect(model.selected?.item.title == "320" && board.string(forType: .string) == "320")
+    }
+    /// 画板 SearchMaybe。
+    @Test func 结果那一行高56_念得出() throws {
+        let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { .withUniqueName() }]); model.open(); model.type("1280*0.85")
+        #expect(Int(SearchLayout.content(of: model)) == 16 + 56)
+        let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+        let row = try #require(shown.labeled("1,088")); #expect(row.frame.height == 56 && row.isSelected && row.actions.map(\.name) == ["复制算式和结果"])
+        model.type("10^37+0.5"); #expect(Int(SearchLayout.content(of: model)) == 16 + 56)
+    }
+    /// 没选中时回车执行的是别的行，不能还写着「⏎ 复制」。旁白不念这几个字，只能看画面。
+    @Test func 选中结果时右边才写回车复制() throws {
+        let commands = ManualSource("命令", categories: [.commands]), model = SearchModel(center: CommandRouter.stub(), sources: [commands, MathSource { .withUniqueName() }]); model.open(); model.type("1280*0.85")
+        commands.update.last!(.finished([item("命")]))
+        func hasHint(_ look: NSAppearance.Name) throws -> Bool {
+            let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model), look), whole = shown.view.bounds
+            let row = try #require(shown.labeled("1,088")).frame, image = try #require(shown.view.bitmapImageRepForCachingDisplay(in: whole)); shown.view.cacheDisplay(in: whole, to: image)
+            let scale = CGFloat(image.pixelsWide) / whole.width
+            func brightness(_ x: CGFloat, _ y: CGFloat) -> CGFloat { image.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB).map { $0.redComponent + $0.greenComponent + $0.blueComponent } ?? 0 }
+            let blank = brightness(row.midX, row.midY)
+            return stride(from: row.maxX - 60, to: row.maxX - 12, by: 0.5).contains { x in stride(from: row.midY - 6, to: row.midY + 6, by: 0.5).contains { abs(brightness(x, $0) - blank) > 0.3 } }
+        }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            model.select(SearchModel.RowID(source: MathSource.id, item: "result")); #expect(try hasHint(look), "\(look.rawValue)")
+            model.move(1); #expect(model.selected?.item.title == "标题命"); #expect(try !hasHint(look), "\(look.rawValue)")
+        }
+    }
+}
+
 /// 分组、类别与提示条（规格 search-navigation 第 1 节）。
 @MainActor @Suite struct 搜索分组 {
     let commands = ManualSource("命令", categories: [.commands]), apps = ManualSource("应用", order: 10, categories: [.apps])

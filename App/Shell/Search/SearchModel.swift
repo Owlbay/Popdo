@@ -50,6 +50,8 @@ extension SearchCategory {
         var kind: String? { item.isGuess ? "可能是" : category == .folders && total == nil ? "文件夹" : nil }
         /// 对应磁盘上的哪一个。悬停时写出完整路径。
         var file: URL? { item.dragFile ?? item.quickLook ?? { if case .file(let file) = item.icon { file } else { nil } }() }
+        /// 算式的结果：放在最前面，画得比别的行大。
+        var isAnswer: Bool { id.source == MathSource.id }
         /// 列表里有同名的，要写出归属才分得清。
         var isAmbiguous = false
         /// 图标和灰色都不会念，名称以外的都在这里。
@@ -233,7 +235,9 @@ extension SearchCategory {
     @ObservationIgnored private var isOutdated = false
 
     init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages()) {
-        self.center = center; host = sources; self.images = images
+        self.center = center; self.images = images
+        // 算数要复制，与交入用同一个剪贴板；没有交入的不加，不在这里另取用户真的那个。
+        host = (sources.lazy.compactMap { $0 as? IntakeSource }.first?.model).map { intake in [MathSource { intake.board }] + sources } ?? sources
         self.sources = listed()
     }
 
@@ -407,7 +411,7 @@ extension SearchCategory {
     var summary: String {
         if isStart { return "" }   // 还没找什么
         if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
-        return groups.compactMap { group in group.isGuess ? "可能是 \(group.rows.count) 项" : group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
+        return groups.compactMap { group in group.rows.first?.isAnswer == true ? group.rows[0].item.title : group.isGuess ? "可能是 \(group.rows.count) 项" : group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
     }
 
     // MARK: 查询
@@ -420,7 +424,8 @@ extension SearchCategory {
     }
     /// - Parameter isComposing: 输入法还在组词。组着的字照常查，但不从里面提条件。
     func type(_ text: String, isComposing: Bool = false) {
-        if !isComposing, let lifted = lift(text) {
+        // 整串是算式的，斜杠是除号；正在浏览时仍是往下走。
+        if !isComposing, place != nil || !WholeInput.isWhole(text), let lifted = lift(text) {
             let tokens = joined(lifted.tokens)
             // 单独一个「/」只是被吃掉，不用重查，但输入框里的要去掉。
             if lifted.rest == query, tokens == self.tokens { return onChange() }
@@ -665,7 +670,8 @@ extension SearchCategory {
         // 猜的另放一组。命令与应用找到了就不画，但选中过的留着：命令晚到，也不能让选中的没了（HST-04）。
         let isFound = found.contains { !$0.item.isGuess && ($0.category == .commands || $0.category == .apps) }
         let guesses = guessGroup(found.filter { $0.item.isGuess && (!isFound || visited.contains($0.id)) }, seen: seen)
-        found.removeAll(where: \.item.isGuess)
+        let answers = found.filter(\.isAnswer)
+        found.removeAll { $0.item.isGuess || $0.isAnswer }
         // 刚打开时固定的自成一组，几个来源的混在一起照固定的先后排。
         let pinned = isStart ? pinnedGroup(found.filter { $0.item.pinnedAt != nil }, seen: seen) : nil
         // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
@@ -706,7 +712,7 @@ extension SearchCategory {
             case nil: (3, 0, 0)
             }
         }
-        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (pinned.map { [$0] } ?? []) + built.sorted { place($0) < place($1) } + (guesses.map { [$0] } ?? [])
+        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (answers.isEmpty ? [] : [Group(category: nil, rows: answers)]) + (pinned.map { [$0] } ?? []) + built.sorted { place($0) < place($1) } + (guesses.map { [$0] } ?? [])
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
         for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)

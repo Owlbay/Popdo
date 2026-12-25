@@ -9,6 +9,8 @@ import SwiftUI
     static let padding: CGFloat = 8, strip: CGFloat = 44, stripGap: CGFloat = 4
     /// 组末的「全部文件」；这一层与更深处的分界，连上下留白。
     static let total: CGFloat = 36, line: CGFloat = 13
+    /// 算式的结果（画板 SearchMaybe）。
+    static let answer: CGFloat = 56
     /// 选目录那样的卡（画板 SearchSetup）：标题、勾选项与说明按行算，按钮上面多空一截。
     static let cardPadding: CGFloat = 14, cardGap: CGFloat = 10, cardTitle: CGFloat = 20, cardDetail: CGFloat = 17, cardButtons: CGFloat = 28, cardButtonGap: CGFloat = 20, cardBottom: CGFloat = 11
     /// 勾选项：一行多高、行与行之间、左右两项之间，方框连同它与字之间。
@@ -24,7 +26,7 @@ import SwiftUI
     static let maxContent: CGFloat = 368
     static let maxHeight = input + CategoryTabs<Int>.height + maxContent + footer
 
-    static func row(_ item: SearchResult) -> CGFloat { item.subtitle == nil ? 44 : 50 }
+    static func row(_ row: SearchModel.Row) -> CGFloat { row.isAnswer ? answer : row.item.subtitle == nil ? 44 : 50 }
     /// 浮层里几个动作连同分隔线的高度。
     static func actions(_ actions: [SearchResult.Action]) -> CGFloat { CGFloat(actions.count) * action + CGFloat(actions.dropFirst().count(where: \.startsGroup)) * actionGap }
     /// 筛选的那一行，连下面的分隔线。
@@ -95,7 +97,7 @@ import SwiftUI
     }
     static func height(of block: SearchModel.Block, isFirst: Bool, in list: CGFloat) -> CGFloat {
         let content = switch block.content {
-        case .row(let row): row.total == nil ? Self.row(row.item) : total
+        case .row(let row): row.total == nil ? Self.row(row) : total
         case .strip(let strip): (strip.isCard ? card(strip, in: list).height : Self.strip) + gap(above: block, isFirst: isFirst)
         }
         return content + (block.heading == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0) + (block.isLead ? stripGap : 0)
@@ -390,26 +392,29 @@ private struct SearchRow: View {
     var body: some View {
         let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.offered
         let enterTitle = "进入「\(item.title)」Tab"
-        ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(item), select: select, run: run) {
-            Group {
-                switch item.icon {
-                case .symbol(let symbol): Image(systemName: symbol).font(.system(size: 15))
-                case .file(let file):
-                    Group { if let icon = images.icons[file] { Image(nsImage: icon).resizable().opacity(isDimmed ? 0.5 : 1) } else { Color.clear } }
-                        .frame(width: 26, height: 26).onAppear { images.needIcon(file) }   // 列表是懒的，露出来的行才到这里
+        ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(row), select: select, run: run) {
+            if row.isAnswer { Text(item.title).font(.system(size: 20, weight: .medium)).lineLimit(1).truncationMode(.middle) } else {
+                Group {
+                    switch item.icon {
+                    case .symbol(let symbol): Image(systemName: symbol).font(.system(size: 15))
+                    case .file(let file):
+                        Group { if let icon = images.icons[file] { Image(nsImage: icon).resizable().opacity(isDimmed ? 0.5 : 1) } else { Color.clear } }
+                            .frame(width: 26, height: 26).onAppear { images.needIcon(file) }   // 列表是懒的，露出来的行才到这里
+                    }
+                }.frame(width: iconWidth)
+                if let subtitle = item.subtitle {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title).font(.system(size: 14)).truncationMode(.middle)
+                        Text(subtitle).font(.system(size: 12)).truncationMode(.head).rowDetail()
+                    }.lineLimit(1)
+                } else {
+                    Text(item.title).font(.system(size: 15)).lineLimit(1).layoutPriority(1)
+                    if row.isAmbiguous { Text(item.origin).font(.system(size: 13)).rowDetail().lineLimit(1) }
                 }
-            }.frame(width: iconWidth)
-            if let subtitle = item.subtitle {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(.system(size: 14)).truncationMode(.middle)
-                    Text(subtitle).font(.system(size: 12)).truncationMode(.head).rowDetail()
-                }.lineLimit(1)
-            } else {
-                Text(item.title).font(.system(size: 15)).lineLimit(1).layoutPriority(1)
-                if row.isAmbiguous { Text(item.origin).font(.system(size: 13)).rowDetail().lineLimit(1) }
             }
             Spacer(minLength: 0)
             if let shortcut = item.shortcut { Text(shortcut).font(.system(size: 13)).tracking(1).rowDetail().fixedSize() }
+            if row.isAnswer, isSelected, let action = item.actions.first { Text("⏎ \(action.title)").font(.system(size: 12)).rowDetail().fixedSize() }
             ForEach(item.accessories, id: \.self) { accessory in
                 switch accessory {
                 case .text(let text): if !hidesTexts { Text(text).font(.system(size: 12)).rowDetail().fixedSize() }
