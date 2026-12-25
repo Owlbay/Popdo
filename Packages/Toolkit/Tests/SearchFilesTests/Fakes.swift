@@ -126,12 +126,16 @@ final class FakeDisk: FileDisk {
 @MainActor final class FilesBench {
     static let home = URL.homeDirectory.path, work = home + "/Work", contracts = home + "/Work/合同"
     // 各用例并行时主线程排队就可能超过平时的 200 毫秒；卡住的照样会失败。
-    let bench = Bench([PluginManifest(id: "search", title: "search", components: [FilesComponent.manifest])], types: [FilesComponent.self], grace: .seconds(1)), spotlight = FakeSpotlight(), disk = FakeDisk(), index = FakeFileIndex(), text = FakeTextClipboard()
+    let bench: Bench, spotlight = FakeSpotlight(), disk = FakeDisk(), index = FakeFileIndex(), text = FakeTextClipboard()
     let workID = UUID(), contractsID = UUID()
     var fakes: HostFakes { bench.fakes }
 
-    /// - Parameter hasIndex: 假的时候当作没有装独立索引。
-    init(hasIndex: Bool = true) {
+    /// - Parameters:
+    ///   - hasIndex: 假的时候当作没有装独立索引。
+    ///   - others: 一起装着的别的功能。
+    init(hasIndex: Bool = true, with others: any Component.Type...) {
+        bench = Bench([PluginManifest(id: "search", title: "search", components: [FilesComponent.manifest])] + (others.isEmpty ? [] : [PluginManifest(id: "others", title: "others", components: others.map { $0.manifest })]),
+                      types: [FilesComponent.self] + others, grace: .seconds(1))
         bench.addHostServices()
         bench.capabilities.register(.spotlight) { [spotlight] _ in spotlight }
         bench.capabilities.register(.fileDisk) { [disk] _ in disk }

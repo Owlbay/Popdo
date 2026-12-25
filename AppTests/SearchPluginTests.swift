@@ -1,11 +1,15 @@
 import ActivityLedger
 import AppKit
+import CaptureEditor
+import CapturePin
 import CommandRouting
 import Contracts
 import Hotkeys
 import Look
 @testable import MacToolkit
+import OCRVision
 import PluginRuntime
+import RecordGIF
 @testable import SearchApps
 import SearchCommon
 import SearchFiles
@@ -127,6 +131,18 @@ private final class Held: Spotlight {
     nonisolated func freeSpace(at folder: URL, purgeable: Bool) -> Int64? { .max }
     nonisolated func volume(of folder: URL) -> String? { "一块盘" }
 }
+/// 编辑、识字、钉住、动图：清单用正式的，做事的换成只记账的，不开窗口。
+@MainActor private class Stand: Component {
+    nonisolated class var manifest: ComponentManifest { fatalError() }
+    private(set) var got: [Content] = []
+    required init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { got.append(call.input); return .empty }
+    func shutdown() async throws(ActionError) { got.forEach { $0.release() }; got = [] }
+}
+private final class EditorStand: Stand { override nonisolated class var manifest: ComponentManifest { EditorComponent.manifest } }
+private final class PinStand: Stand { override nonisolated class var manifest: ComponentManifest { PinComponent.manifest } }
+private final class OcrStand: Stand { override nonisolated class var manifest: ComponentManifest { OcrComponent.manifest } }
+private final class GIFStand: Stand { override nonisolated class var manifest: ComponentManifest { RecordGIF.manifest } }
 /// 不向系统占任何键。
 @MainActor private final class NoKeys: HotkeyRegistrar {
     let reserved: Set<KeyCombo> = []
@@ -141,15 +157,16 @@ private final class Held: Spotlight {
     private(set) var app: Composition!
     private var following: Contracts.Subscription?
 
-    init(roots: [String] = []) throws {
+    /// - Parameter hasTools: 同时装着收图片、影片的几个功能。
+    init(roots: [String] = [], hasTools: Bool = false) throws {
         root = SystemVolumes().locate(folder.path).map { $0.volume.path(of: $0.relative) }!
         folders = OwnFolders(root); disk = OwnDisk(root); hands = Hands(root)
         desk.windows = { [] }; desk.isActive = false
-        app = try launch(roots: roots)
+        app = try launch(roots: roots, hasTools: hasTools)
     }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private func launch(roots: [String]) throws -> Composition {
+    private func launch(roots: [String], hasTools: Bool) throws -> Composition {
         let doubles = Registration(services: { [folders, disk, spotlight, launches, board, finder, hands] app in
             let center = WorkCenter(pressure: Calm())
             app.capabilities.register(.workload) { center.service(for: $0) }
@@ -162,7 +179,8 @@ private final class Held: Spotlight {
             app.capabilities.register(.fileWork) { _ in hands }
         })
         // 与正式的同一份登记，替身排在最后盖掉。
-        let own = Composition.registrations.filter { $0.plugin == "search" }, registrations = [Registration.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts] + own + [doubles]
+        let tools = hasTools ? [Registration(plugin: "capture", components: [EditorStand.self, PinStand.self]), Registration(plugin: "ocr", components: [OcrStand.self]), Registration(plugin: "record", components: [GIFStand.self])] : []
+        let own = Composition.registrations.filter { $0.plugin == "search" } + tools, registrations = [Registration.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts] + own + [doubles]
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: NoPermissions(), focus: desk.focus, registrar: NoKeys(), registrations: registrations,
                               plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
@@ -182,6 +200,15 @@ private final class Held: Spotlight {
         try Data("内容".utf8).write(to: url)
         return url.path
     }
+    /// 真的图片。
+    @discardableResult func picture(_ path: String) throws -> String {
+        let place = try file(path), context = CGContext(data: nil, width: 60, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(srgbRed: 0.56, green: 0.7, blue: 0.81, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 60, height: 40))
+        try #require(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])).write(to: URL(filePath: place))
+        return place
+    }
+    /// 几个功能各收到了什么；没建过实例的是空的。
+    func got(_ id: ComponentID) -> [Content] { (app.runtime.liveInstance(of: id) as? Stand)?.got ?? [] }
     @discardableResult func bundle(_ name: String) throws -> String {
         let info = URL(filePath: root + "/应用/\(name).app/Contents/Info.plist")
         try FileManager.default.createDirectory(at: info.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -464,6 +491,59 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
     }
     private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags) -> NSEvent {
         NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+    }
+
+    // MARK: 图片与影片接着做
+
+    /// 打开面板、照全名找到它，从动作层里选一项。
+    private func choose(_ title: String, _ file: String, in panel: SearchPanel) async throws {
+        let model = panel.model
+        if !panel.isOpen { panel.begin() }
+        #expect(await type("门头", in: panel)); model.select(.init(source: "files", item: file)); model.toggleActions()
+        let action = try #require(model.actions.first { $0.title == title }, "\(model.actions.map(\.title))")
+        model.selectAction(action.id); panel.perform(action)
+    }
+    @Test func 找到的图片能编辑_识字_钉住_影片能转成动图_先收面板再做() async throws {
+        let bench = try SearchApp(roots: ["工作"], hasTools: true), panel = bench.panel(), model = panel.model, app = bench.app!
+        let picture = try bench.picture("工作/门头照片.png"), movie = try bench.file("工作/门头.mov")
+        app.launch(); #expect(await bench.scanned()); app.pluginCenter.start(); defer { app.pluginCenter.stop(); panel.dismiss() }
+        func actions(_ id: String) async throws -> [SearchResult.Action] { if !panel.isOpen { panel.begin() }; model.clear(); #expect(await type("门头", in: panel)); return try #require(model.rows.first { $0.id.item == id }).item.actions }
+        // 名称、次序都来自各功能的正式清单；「动图」默认没开启。
+        let listed = try await actions(picture)
+        #expect(listed.prefix(6).map(\.title) == ["打开", "预览", "编辑", "识字", "钉住", "打开方式"] && listed.filter(\.startsGroup).map(\.title) == ["打开方式", "复制文件", "改名…"])
+        #expect(try await actions(movie).prefix(3).map(\.title) == ["打开", "预览", "打开方式"])
+        await app.pluginCenter.setComponent("record.gif", on: true)
+        #expect(try await actions(movie).prefix(4).map(\.title) == ["打开", "预览", "转成动图", "打开方式"])
+        for (title, id) in [("编辑", "capture.editor"), ("识字", "ocr.text")] as [(String, ComponentID)] {
+            try await choose(title, picture, in: panel); #expect(await soon { bench.got(id).count == 1 } && !panel.isOpen, "\(title)")
+            guard case .file(let file)? = bench.got(id).first else { Issue.record("\(title)没收到文件"); continue }
+            #expect(file.url.path == picture && file.grant == .searchResult)
+        }
+        try await choose("转成动图", movie, in: panel); #expect(await soon { bench.got("record.gif").count == 1 } && !panel.isOpen)
+        guard case .video(let film)? = bench.got("record.gif").first else { Issue.record("没收到影片"); return }
+        #expect(film.url.path == movie && film.grant == .searchResult)
+        // 只收图片的，读出来再交；交完文件搜索不留着它。
+        try await choose("钉住", picture, in: panel); #expect(await soon { bench.got("capture.pin").count == 1 } && !panel.isOpen)
+        guard case .image(let image)? = bench.got("capture.pin").first else { Issue.record("没收到图片"); return }
+        #expect(image.width == 60 && image.height == 40)
+        #expect(await soon { !bench.held.contains { $0.hasPrefix("图像") } } && bench.alerts.isEmpty)
+        // 「编辑」「贴图」关了各少一项，「识字」不受影响。
+        await app.pluginCenter.setComponent("capture.editor", on: false); #expect(try await actions(picture).prefix(5).map(\.title) == ["打开", "预览", "识字", "钉住", "打开方式"])
+        await app.pluginCenter.setComponent("capture.pin", on: false); #expect(try await actions(picture).prefix(4).map(\.title) == ["打开", "预览", "识字", "打开方式"])
+    }
+    @Test func 图片被换掉了_面板停下不交_读不出来由提示窗写原因() async throws {
+        let bench = try SearchApp(roots: ["工作"], hasTools: true), panel = bench.panel(), model = panel.model
+        let picture = try bench.picture("工作/门头照片.png"), broken = try bench.file("工作/门头.png")
+        bench.app.launch(); #expect(await bench.scanned()); defer { panel.dismiss() }
+        try await choose("钉住", broken, in: panel)
+        #expect(await soon { bench.alerts.count == 1 } && !panel.isOpen)
+        #expect(bench.alerts.first?.title == "没有完成" && bench.alerts.first?.text.hasPrefix("打不开这张图片，文件可能已损坏") == true, "\(bench.alerts)")
+        panel.begin(); #expect(await type("门头", in: panel)); model.select(.init(source: "files", item: picture))
+        let actions = try #require(model.selected?.item.actions)
+        try FileManager.default.moveItem(atPath: picture, toPath: bench.root + "/搬走.png"); try bench.picture("工作/门头照片.png")
+        panel.perform(try #require(actions.first { $0.title == "编辑" }))
+        #expect(await soon { model.selected?.unavailable == "文件不在原处了" } && panel.isOpen)
+        #expect(["capture.editor", "capture.pin", "ocr.text"].allSatisfy { bench.app.runtime.liveInstance(of: $0) == nil } && bench.alerts.count == 1)
     }
 
     // MARK: 后台与开关（第 3 项）

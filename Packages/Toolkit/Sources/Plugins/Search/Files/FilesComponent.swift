@@ -17,7 +17,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             ActionDescriptor(id: "search.files.clearIndex", title: "清除目录索引", symbol: "trash", entries: [.settings], requires: [Capability.fileIndex.id]),
         ],
         optional: [Capability.fileIndex.id, Capability.spotlight.id, Capability.fileDisk.id, Capability.preferences.id, Capability.clipboard.id,
-                   Capability.files.id, Capability.reveal.id, Capability.handoff.id, Capability.prompts.id, Capability.fileWork.id,
+                   Capability.files.id, Capability.imageFiles.id, Capability.reveal.id, Capability.handoff.id, Capability.prompts.id, Capability.fileWork.id,
                    // 索引替本组件存盘、排队，用的是本组件名下的这两项。
                    Capability.dataFolder.id, Capability.workload.id],
         background: "监听已添加目录里的改动", storedData: ["目录索引（只有文件名与位置，没有正文）"], symbol: "doc",

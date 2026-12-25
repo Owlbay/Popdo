@@ -82,6 +82,30 @@ import ToolkitTestSupport
         for _ in 0..<200 where await found("流水账") != [new] { try await Task.sleep(for: .milliseconds(50)) }
         #expect(await found("流水账") == [new])
     }
+    /// 索引与系统搜索给的行都一样。
+    @Test func 找到的图片交给收图片的功能_被换掉的复核就停下_关了就不列() async throws {
+        let indexed = try world.file("工作/门头.png"), outside = world.elsewhere("门头.heic"); try world.file("工作/门头.txt")
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        world.spotlight.hold()
+        func ask() async throws -> SearchWorld.Answer {
+            let count = world.spotlight.searches.count, answer = world.ask("门头")
+            #expect(await soon { world.spotlight.searches.count == count + 1 }); world.spotlight.release(count, outside)
+            #expect(await soon { answer.isDone }); return answer
+        }
+        let answer = try await ask()
+        for path in [indexed, outside] {
+            let row = try #require(answer.row(path)), action = try #require(row.actions.first { $0.id == "desk.edit" })
+            guard case .run(let edit) = action.effect else { Issue.record("不是直接执行的"); return }
+            #expect(await row.verify?() == nil); try await edit()
+        }
+        #expect(bench.instance(PictureDesk.self)?.got == [indexed, outside].map { FileRef(URL(filePath: $0), grant: .searchResult) })
+        #expect(answer.row(world.root + "/工作/门头.txt")?.actions.contains { $0.id == "desk.edit" } == false)
+        let row = try #require(answer.row(indexed))
+        try FileManager.default.moveItem(atPath: indexed, toPath: world.root + "/搬走.png"); try world.file("工作/门头.png")
+        #expect(await row.verify?() == "文件不在原处了")
+        try await bench.runtime.disable(["desk"])
+        #expect(try await ask().row(outside)?.actions.contains { $0.id == "desk.edit" } == false)
+    }
     /// 加整个个人文件夹时，资源库带着隐藏标志，由「隐藏文件夹」规则挡下，里面一行也不收。
     @Test func 带隐藏标志的资源库_里面一行也没有() async throws {
         let note = try world.file("个人/文稿/流水账.md")

@@ -15,16 +15,16 @@ import SearchCommon
     private lazy var hasWork = (try? context.service(.fileWork)) != nil
     init(_ context: ComponentContext, _ lane: DiskLane) { self.context = context; self.lane = lane }
 
-    /// 一批结果共用：哪些位置不许动，哪些盘是只读的。
-    struct Site { let fixed: FixedPlaces, readOnly: Set<UInt64> }
+    /// 一批结果共用：哪些位置不许动，哪些盘是只读的，图片与影片能交给谁。
+    struct Site { let fixed: FixedPlaces, readOnly: Set<UInt64>, receivers: Receivers }
     /// - Parameter roots: 已添加的目录都在哪里。
     func site(roots: [String]) -> Site {
         let mounts = mounts()
-        return Site(fixed: FixedPlaces(roots: roots, mounts: mounts.map(\.path)), readOnly: Set(mounts.lazy.filter(\.isReadOnly).map(\.device)))
+        return Site(fixed: FixedPlaces(roots: roots, mounts: mounts.map(\.path)), readOnly: Set(mounts.lazy.filter(\.isReadOnly).map(\.device)), receivers: Receivers(context))
     }
 
     typealias Change = @MainActor @Sendable () async throws(ActionError) -> SearchOutcome
-    /// 次序、分组与按键照画板 BaseSearchFileActions、BaseSearchActionStates。
+    /// 次序、分组与按键照画板 BaseSearchFileActions、BaseSearchActionStates、SearchImage。
     /// - Parameters:
     ///   - enter: 进入这个文件夹。不是文件夹时不用给。
     ///   - choose: 正在「换个目录…」时，选定它。
@@ -35,7 +35,7 @@ import SearchCommon
         // 一层里可能有上千行，多半一个动作也不会执行：位置与文件戳到执行时才拼，认人的那两个号仍是列出时记下的。
         @Sendable func url() -> URL { URL(filePath: path) }
         var actions: [SearchResult.Action] = []
-        actions.reserveCapacity(18)
+        actions.reserveCapacity(21)
         if let choose { actions.append(.init(id: "here", title: "只在这里搜索", symbol: "magnifyingglass", effect: choose)) }
         actions.append(run("open", "打开", isFolder ? "folder" : "doc", failure: "没有打开") { this throws(ActionError) in
             do throws(ActionError) { try await this.context.service(.files).open(url()) } catch {
@@ -46,6 +46,12 @@ import SearchCommon
         // 面板自己认 Tab，写在这里是为了看得见。
         if isFolder, let enter { actions.append(.init(id: "enter", title: "进入", symbol: "chevron.right", key: KeyCombo(48), effect: enter)) }
         actions.append(run("preview", "预览", "eye", key: KeyCombo(49), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).preview(url()) })
+        // 还在云端的不列：一点就要下载。照片图库这类包是文件夹，不算图片。
+        let media = hit.kind == .file && !hit.isRemote ? FileType.of(name, .file) : nil, receivers = media.map(site.receivers.actions) ?? []
+        for action in receivers {
+            actions.append(run(action.id.rawValue, action.entryTitles[.resultPanel] ?? action.title, action.symbol, failure: action.failureTitle) { this throws(ActionError) in try await this.hand(url(), media, to: action) })
+        }
+        let rest = actions.count
         if hasWork {
             actions.append(.init(id: "openWith", title: "打开方式", symbol: "a.square", key: KeyCombo(31, .command), failureTitle: "没有打开", effect: .submenu { [weak self] () throws(ActionError) in
                 guard let self else { throw .stale }
@@ -53,6 +59,7 @@ import SearchCommon
             }))
         }
         actions.append(run("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url()]) })
+        if !receivers.isEmpty { actions[rest].startsGroup = true }
         if hasWork {
             actions.append(run("terminal", "在终端打开", "terminal", key: KeyCombo(17, [.option, .command]), failure: "没有打开") { this throws(ActionError) in
                 try await this.context.service(.fileWork).openTerminal(at: isFolder ? url() : url().deletingLastPathComponent(), with: this.terminal())
@@ -95,6 +102,16 @@ import SearchCommon
             guard let self else { throw .stale }
             return try await body(self)
         }, progressTitle: progress)
+    }
+
+    // MARK: 图片与影片交给别的功能
+
+    /// 能收文件的交文件，文件名才跟得过去；只收图片的先读出来，交完、没交成都放掉。
+    private func hand(_ url: URL, _ media: FileType?, to action: ActionDescriptor) async throws(ActionError) {
+        let handoff = try context.service(.handoff), file = FileRef(url, grant: .searchResult), input: Content
+        if media == .movie { input = .video(file) } else if action.accepts.contains(.file) { input = .file(file) } else { input = .image(try await context.service(.imageFiles).load(file)) }
+        defer { input.release() }
+        try await handoff.perform(action.id, at: .resultPanel, input: input, version: nil, target: nil).release()
     }
 
     // MARK: 看磁盘
@@ -218,6 +235,23 @@ import SearchCommon
                 throw .failed(.file, await self.isGone(copy) ? "副本已经不在「\(title)」了" : "撤不掉，副本还在「\(title)」")
             }
         }
+    }
+}
+
+/// 图片与影片此刻能交给哪些功能，由它们自己登记：关着的不在，新加的自己出现。列到图片、影片时才问，一批只问一次。
+@MainActor final class Receivers {
+    private let context: ComponentContext
+    private var known: [FileType: [ActionDescriptor]] = [:]
+    init(_ context: ComponentContext) { self.context = context }
+    /// 图片与影片分开问：都按文件问，两边的动作会混在一起。
+    func actions(for media: FileType) -> [ActionDescriptor] {
+        if let known = known[media] { return known }
+        let kind: Content.Kind
+        switch media { case .image: kind = .image; case .movie: kind = .video; default: return [] }
+        let canLoad = (try? context.service(.imageFiles)) != nil
+        let found = ((try? context.service(.handoff))?.actions(at: .resultPanel, for: kind, target: nil) ?? []).filter { media == .movie || canLoad || $0.accepts.contains(.file) }
+        known[media] = found
+        return found
     }
 }
 

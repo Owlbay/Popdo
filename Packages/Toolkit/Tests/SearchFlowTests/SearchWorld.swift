@@ -68,9 +68,20 @@ final class HeldSpotlight: Spotlight {
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
 }
 
+/// 收图片的功能，只记下收到的文件。
+@MainActor final class PictureDesk: Component {
+    nonisolated static let manifest = ComponentManifest(id: "desk", title: "编辑", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "desk.edit", title: "编辑", symbol: "pencil", accepts: [.image, .file], entries: [.resultPanel]),
+    ])
+    private(set) var got: [FileRef] = []
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { if case .file(let file) = call.input { got.append(file) }; return .empty }
+    func shutdown() async throws(ActionError) {}
+}
+
 /// 真实的路由、运行时、两个组件与独立索引，跑在自己建的临时目录里。只有系统搜索、打开应用、剪贴板与宿主面板是替身。
 @MainActor final class SearchWorld {
-    let bench = Bench(plugin: "search", AppsComponent.self, FilesComponent.self)
+    let bench = Bench(plugin: "search", AppsComponent.self, FilesComponent.self, PictureDesk.self)
     let folder: URL, root: String, apps: OwnAppFolders, disk: OwnFileDisk, spotlight = HeldSpotlight(), workspace = NoteWorkspace(), clipboard = NoteClipboard()
     var fakes: HostFakes { bench.fakes }
     var center: any CommandCenter { bench.router }
