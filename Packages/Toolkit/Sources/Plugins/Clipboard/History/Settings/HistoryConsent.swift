@@ -48,22 +48,24 @@ public enum ClearScope: Sendable { case unfavorited, everything }
 
 /// 删东西之前的两个询问（画板 ClipDialogs）。
 @MainActor enum HistoryQuestions {
-    /// nil 即取消。
-    static func clear(_ summary: HistorySummary, _ prompts: any Prompts) async -> ClearScope? {
+    /// - Parameter summary: nil 是数不出来。
+    /// - Returns: nil 即取消。
+    static func clear(_ summary: HistorySummary?, _ prompts: any Prompts) async -> ClearScope? {
         var buttons = [Question.Button(id: "cancel", title: "取消", role: .cancel), .init(id: "all", title: "全部删除", role: .destructive)]
         // 全是收藏或没有收藏时，两个按钮是同一个意思或什么也不删。
-        if summary.favorites > 0, summary.favorites < summary.count { buttons.append(.init(id: "rest", title: "只删未收藏的", role: .destructive)) }
-        let amount = summary.isUnreadable ? "历史读不出来，会全部删除" : "共 \(summary.count) 条" + (summary.favorites > 0 ? "，其中 \(summary.favorites) 条收藏" : "")
+        if let summary, summary.favorites > 0, summary.favorites < summary.count { buttons.append(.init(id: "rest", title: "只删未收藏的", role: .destructive)) }
+        let amount = summary.map { $0.isUnreadable ? "历史读不出来，会全部删除" : "共 \(RowText.count($0.count))" + ($0.favorites > 0 ? "，其中 \(RowText.count($0.favorites))收藏" : "") } ?? "会全部删除"
         switch await prompts.ask(Question(title: "清除剪贴板历史？", detail: amount + "。删除后无法找回。", buttons: buttons)).button {
         case "all": return .everything
         case "rest": return .unfavorited
         default: return nil
         }
     }
-    static func lower(to limit: String, _ impact: HistoryDesk.Impact, _ prompts: any Prompts) async -> Bool {
-        var detail = "会立即删除 \(impact.removed) 条更早的记录，收藏不受影响。"
+    /// - Parameter kind: 只改这一种类型的保存时间；nil 是改统一的那一项。
+    static func lower(to limit: String, of kind: HistoryKind? = nil, _ impact: HistoryDesk.Impact, _ prompts: any Prompts) async -> Bool {
+        var detail = "会立即删除 \(RowText.count(impact.removed))更早的记录，收藏不受影响。"
         if impact.favoritesExceed { detail += "收藏已经超过这个上限，新复制的内容不会存进历史。" }
-        return await prompts.ask(Question(title: "只保存 \(limit)？", detail: detail, buttons: [
+        return await prompts.ask(Question(title: "\(kind?.title ?? "")只保存 \(limit)？", detail: detail, buttons: [
             .init(id: "cancel", title: "取消", role: .cancel), .init(id: "change", title: "删除并更改", role: .destructive),
         ])).button == "change"
     }

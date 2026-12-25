@@ -179,8 +179,11 @@ private struct NoSecrets: SecretStore {
             dialogs.answer = Answer(button: "start", choice: "30")
             try press("开启剪贴板", .checkBox, window)
             #expect(await eventually { self.top("正在记录", window) != nil && self.top("保存时间", window) != nil })
-            // 次序照画板 ClipSettings：状态行、两行动作、保存、不记录。
-            let order = ["正在记录", "剪贴板历史", "暂停或继续记录", "保存时间", "最多条数", "最大容量", "历史", "不记录"].map { top($0, window) ?? -1 }
+            #expect(top("占用空间", window) == nil)          // 还没有记录
+            try await copy(PasteboardSnapshot(text: "一条"), #require(history(app)))
+            #expect(await eventually { self.top("清理…", window) != nil })
+            // 次序照画板 ClipSettings：状态行、两行动作、保存、占用空间、不记录。
+            let order = ["正在记录", "剪贴板历史", "暂停或继续记录", "保存时间", "最多条数", "最大容量", "占用空间", "清理…", "不记录"].map { top($0, window) ?? -1 }
             #expect(order == order.sorted() && order[0] > 0, "\(order)")
             #expect(HistoryDesk.load(app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion)).policy == Policy(keep: 30))
             try press("暂停", .button, window)
@@ -269,15 +272,15 @@ private struct NoSecrets: SecretStore {
 
     // MARK: 定位
 
-    @Test func 去开启与清除历史停在各自那一行() async throws {
+    @Test func 去开启与清理历史停在各自那一行() async throws {
         let app = try launch(), reveal = try #require(app.capabilities.service(.reveal, for: app.ledger.host))
         reveal.reveal(.component(id))
         #expect(shell.calls == ["settings:clipboard"] && app.pluginCenter.landing == SettingsLanding(page: "clipboard", component: id))
         let history = try await enable(app)
-        try await copy(PasteboardSnapshot(text: "有记录才有「清除…」"), history)
+        try await copy(PasteboardSnapshot(text: "有记录才有「清理…」"), history)
         history.goToClear()
         #expect(shell.calls.count == 2 && shell.calls.last == "settings:clipboard" && app.pluginCenter.landing == SettingsLanding(page: "clipboard", anchor: "clear"))
-        let window = UnseenWindow(size: CGSize(width: 636, height: 300))       // 矮到「清除」那行在屏幕外
+        let window = UnseenWindow(size: CGSize(width: 636, height: 300))       // 矮到「占用空间」在屏幕外
         app.pluginCenter.start(); app.shortcuts.start()
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)
         defer {
@@ -287,9 +290,9 @@ private struct NoSecrets: SecretStore {
         let view = NSHostingView(rootView: FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "clipboard").shortcutControls(app.shortcuts))
         window.contentView = view
         func scrolls(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
-        /// 「清除…」与页面看得见的那一段，都是屏幕坐标。
+        /// 「清理…」与页面看得见的那一段，都是屏幕坐标。
         func places() -> (row: CGRect, page: CGRect)? {
-            guard let row = frame("清除…", window), let page = scrolls(view).first else { return nil }
+            guard let row = frame("清理…", window), let page = scrolls(view).first else { return nil }
             return (row, window.convertToScreen(page.convert(page.bounds, to: nil)))
         }
         // 看得见，而且停在中间，不是碰巧露出来。滚动认的是这一格上沿的分隔线，所以会低半行。

@@ -373,7 +373,7 @@ import ToolkitTestSupport
         #expect(question.title == "只保存 1 天？" && question.detail == "会立即删除 3 条更早的记录，收藏不受影响。" && question.buttons.map(\.title) == ["取消", "删除并更改"])
         rig.fakes.prompts.answer = { _ in Answer(button: "change") }
         model.change(to: "1 天") { $0.policy.keepAll(1) }
-        #expect(await settled(model, rig) { model.summary?.count == 1 && model.settings.policy == Policy(keep: 1) })
+        #expect(await settled(model, rig) { model.summary?.count == 1 && model.progress == nil && model.settings.policy == Policy(keep: 1) })
         // 不会删东西的更改不问。
         model.change(to: "30 天") { $0.policy.keepAll(30) }
         #expect(await settled(model, rig) { rig.saved.policy == Policy(keep: 30) } && rig.fakes.prompts.asked.count == 2)
@@ -937,5 +937,375 @@ import ToolkitTestSupport
         watching.cancel()
         #expect(try count(rig) == 100 && gaps.withLock { $0 } == 0 && opens.withLock { $0 } < 30, "开库 \(opens.withLock { $0 }) 次")
         #expect(try rig.isDatabaseClosed && (isOld || raw(rig, "PRAGMA freelist_count") == 0) && desk(rig).cleaningFailure == nil)
+    }
+}
+
+/// 库里现成的一批记录，最新的一秒前复制，往后每条早一秒。
+struct Stock {
+    var kind = HistoryKind.text
+    var count: Int
+    var each = 10, favorites = 0, daysAgo = 0.0
+}
+extension Rig {
+    /// 关着，库里有这些。故障开着关着都用它，开着的由 `start` 再给一次。
+    static func stocked(_ stocks: [Stock], _ policy: Policy = Policy(keep: nil, count: nil, megabytes: nil), faults: StoreFaults = StoreFaults()) async throws -> Rig {
+        let rig = try Rig { $0.policy = policy }, store = HistoryStore(folder: try rig.fakes.folders.make(.content, for: Rig.id))
+        try await store.open(policy)
+        await store.close()
+        for stock in stocks {
+            try Database(rig.folder.appending(path: "history.sqlite")).execute("""
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(stock.count))
+                INSERT INTO entry(kind, hash, title, search, body, bytes, copied_at, created_at, favorite)
+                SELECT \(stock.kind.rawValue), randomblob(32), '第' || i || '条', '内容', '正文', \(stock.each), \(rig.clock.now.timeIntervalSince1970 - stock.daysAgo * 86400) - i, 0, i <= \(stock.favorites) FROM n
+                """)
+        }
+        HistoryDesk.faults[rig.folder.path] = faults
+        return rig
+    }
+    func stored(_ kind: HistoryKind? = nil) throws -> Int64? {
+        try Database(folder.appending(path: "history.sqlite")).query("SELECT count(*) FROM entry" + (kind.map { " WHERE kind = \($0.rawValue)" } ?? "")) { $0.int(0) }.first
+    }
+}
+
+/// 设置区里的保存策略、占用与清理面板。有的测试挡住存储那条线程，所以一个接一个跑。
+@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct 占用空间与清理面板 {
+    private func appeared(_ rig: Rig) async -> (HistorySettingsModel, SettingsContext) {
+        let context = rig.bench.settingsContext(for: Rig.id), model = HistorySettingsModel(context)
+        model.appear()
+        #expect(await eventually { model.usage != nil || model.progress != nil })
+        return (model, context)
+    }
+    private func paused(at gate: Gate) -> StoreFaults { StoreFaults(pause: { if $0 == .batch { await gate.wait() } }) }
+    /// 打开面板、选好条件、等它数出来。
+    private func preview(_ model: HistorySettingsModel, _ cleanup: Cleanup) async throws -> CleanupModel {
+        model.openCleanup()
+        let cleaner = try #require(model.cleaner)
+        cleaner.cleanup = cleanup
+        #expect(await eventually { cleaner.plan != nil })
+        return cleaner
+    }
+    private func finished(_ model: HistorySettingsModel) async -> Bool { await eventually { model.progress == nil } }
+    private func yield() async { for _ in 0..<20 { await Task.yield() } }
+
+    // MARK: 按类型保存
+
+    @Test func 点按类型只展开_不改不问() async throws {
+        let rig = try await Rig.stocked([Stock(count: 3, daysAgo: 5)], Policy()); _ = try await rig.start()
+        let (model, context) = await appeared(rig), old = rig.saved
+        #expect(!model.isByKind)
+        model.split()
+        await rig.settle()
+        #expect(model.isByKind && rig.saved == old && model.settings == old && rig.fakes.prompts.asked.isEmpty)
+        // 选回原来的那一档，只是收起。
+        model.keepAll(7)
+        await rig.settle()
+        #expect(!model.isByKind && rig.saved == old && rig.fakes.prompts.asked.isEmpty)
+        // 离开页面再来，一样的就收着。
+        model.split()
+        let (again, second) = await appeared(rig)
+        #expect(!again.isByKind)
+        context.close(); second.close()
+    }
+    @Test func 只改一种_标题写这一种_别的类型一条不少() async throws {
+        let rig = try await Rig.stocked([Stock(count: 3, daysAgo: 40), Stock(kind: .image, count: 1092, daysAgo: 40), Stock(kind: .image, count: 2, favorites: 2, daysAgo: 41), Stock(kind: .image, count: 4)]); _ = try await rig.start()
+        let (model, context) = await appeared(rig), unlimited = Policy(keep: nil, count: nil, megabytes: nil)
+        model.split()
+        model.keep(.image, 30)
+        #expect(await eventually { rig.fakes.prompts.asked.count == 1 && model.settings.policy == unlimited })
+        #expect(rig.fakes.prompts.asked[0].title == "图片只保存 30 天？" && rig.fakes.prompts.asked[0].detail == "会立即删除 1,092 条更早的记录，收藏不受影响。")
+        #expect(try model.isByKind && rig.stored() == 1101 && rig.saved.policy == unlimited)        // 取消了，四行还展开着
+        rig.fakes.prompts.answer = { _ in Answer(button: "change") }
+        await rig.settle()
+        model.keep(.image, 30)
+        #expect(await eventually { rig.saved.policy[.image] == 30 && model.usage?.count == 9 })
+        #expect(await finished(model))
+        #expect(try rig.saved.policy[.text] == nil && rig.stored(.text) == 3 && rig.stored(.image) == 6)
+        // 四种不一样，重新进来也展开着。
+        let (again, second) = await appeared(rig)
+        #expect(again.isByKind)
+        context.close(); second.close()
+    }
+    @Test func 从按类型换回统一档位_会删就先问_取消了还展开着() async throws {
+        var policy = Policy(keep: nil, count: nil, megabytes: nil); policy[.image] = 1
+        let rig = try await Rig.stocked([Stock(count: 5, daysAgo: 3), Stock(kind: .image, count: 2)], policy); _ = try await rig.start()
+        let (model, context) = await appeared(rig), window = Gate()
+        rig.fakes.prompts.window = window
+        model.keepAll(1)
+        #expect(await eventually { window.arrivals == 1 } && !model.isByKind)      // 询问期间先显示他选的
+        window.open()
+        #expect(await eventually { model.isByKind && model.settings.policy == policy })
+        #expect(try rig.fakes.prompts.asked[0].title == "只保存 1 天？" && rig.stored() == 7 && rig.saved.policy == policy)
+        rig.fakes.prompts.answer = { _ in Answer(button: "change") }
+        await rig.settle()
+        model.keepAll(1)
+        #expect(await eventually { rig.saved.policy == Policy(keep: 1, count: nil, megabytes: nil) && !model.isByKind })
+        #expect(await finished(model))
+        #expect(try rig.stored(.text) == 0 && rig.stored(.image) == 2)
+        context.close()
+    }
+    @Test func 展开着改不成也还展开() async throws {
+        let rig = try await Rig.stocked([Stock(count: 1)]); _ = try await rig.start()
+        let (model, context) = await appeared(rig)
+        await rig.settle()
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("CREATE TRIGGER jam BEFORE UPDATE ON policy BEGIN SELECT RAISE(ABORT, 'x'); END")
+        model.split()
+        model.keepAll(90)
+        #expect(await eventually { model.problem == "没有更改：保存时出错" && model.isByKind && model.settings.policy[.text] == nil })
+        context.close()
+    }
+
+    // MARK: 改紧之后的删除
+
+    @Test func 改紧之后看得见进度_停不下来_几个选择器不可点_别的设置照改() async throws {
+        let gate = Gate(), rig = try await Rig.stocked([Stock(count: 1600)]); _ = try await rig.start(paused(at: gate)); await rig.settle()
+        let (model, context) = await appeared(rig)
+        rig.fakes.prompts.answer = { _ in Answer(button: "change") }
+        model.change(to: "500 条") { $0.policy.count = 500 }
+        #expect(await eventually { model.progress == .init(done: 500, total: 1100, canStop: false) && model.usage?.count == 1100 })
+        #expect(rig.fakes.prompts.asked.map(\.title) == ["只保存 500 条？"] && rig.saved.policy.count == 500)
+        model.change(to: "100 条") { $0.policy.count = 100 }
+        model.keepAll(1)
+        model.openCleanup(); model.stop()
+        await yield()
+        #expect(model.settings.policy == rig.saved.policy && rig.saved.policy.count == 500 && rig.fakes.prompts.asked.count == 1 && model.cleaner == nil)
+        model.exclude(ExcludedApp(bundleID: "com.example.vault", name: "密码"))
+        #expect(await eventually { rig.saved.excluded.count == 1 })
+        gate.open()
+        #expect(await finished(model))
+        #expect(await eventually { model.usage?.count == 500 })
+        context.close()
+    }
+
+    // MARK: 清理面板
+
+    @Test(arguments: [false, true]) func 选好条件看到条数_删的就是这些(isLive: Bool) async throws {
+        let rig = try await Rig.stocked([Stock(count: 3), Stock(kind: .image, count: 4, each: 11 << 20), Stock(kind: .image, count: 5, each: 1 << 20), Stock(kind: .image, count: 1, each: 12 << 20, favorites: 1)])
+        if isLive { _ = try await rig.start() }
+        let (model, context) = await appeared(rig)
+        model.openCleanup()
+        let cleaner = try #require(model.cleaner)
+        // 打开时一个类型都不勾，删除什么也不做。
+        #expect(cleaner.cleanup == Cleanup() && cleaner.plan == nil)
+        model.clean()
+        #expect(model.cleaner === cleaner && model.progress == nil)
+        cleaner.cleanup.largerThanMegabytes = 10
+        await yield()
+        #expect(cleaner.plan == nil)
+        cleaner.cleanup.kinds = [.image]
+        #expect(cleaner.plan == nil)        // 还没数出来，按钮不可点
+        #expect(await eventually { cleaner.plan?.count == 4 && cleaner.plan?.bytes == 44 << 20 })
+        model.clean()
+        #expect(model.cleaner == nil && model.progress?.total == 4)
+        #expect(await finished(model))
+        #expect(await eventually { model.usage?.count == 9 && model.usage?.favorites == 1 } && model.failure == nil && model.problem == nil)
+        #expect(try rig.stored(.text) == 3 && rig.stored(.image) == 6 && (isLive || rig.isDatabaseClosed))
+        context.close()
+    }
+    /// 第一次的结果回来时已经换了条件：不能拿它当新条件的条数，更不能照它删。
+    @Test func 旧的预览迟到_不盖住新的() async throws {
+        let first = Stop(), second = Stop(), queries = Mutex(0)
+        let rig = try await Rig.stocked([Stock(count: 3), Stock(kind: .url, count: 4)], faults: StoreFaults(log: {
+            guard $0.hasPrefix("SELECT id, copied_at, bytes FROM entry WHERE kind") else { return }
+            // 一次预览查一句，头两次都挡住。
+            switch queries.withLock({ $0 += 1; return $0 }) { case 1: first.wait(); case 2: second.wait(); default: break }
+        }))
+        let (model, context) = await appeared(rig)
+        model.openCleanup()
+        let cleaner = try #require(model.cleaner)
+        cleaner.cleanup.kinds = [.text]
+        // 第一次已经去数了才换，不然它会在开始之前就作废。
+        #expect(await eventually { first.hasArrived })
+        cleaner.cleanup.kinds = [.url]
+        first.open()
+        // 第一次的 3 条先回来，第二次的还没有。
+        #expect(await eventually { second.hasArrived })
+        await rig.settle(); await yield()
+        #expect(cleaner.plan == nil)
+        model.clean()
+        #expect(model.progress == nil && model.cleaner != nil)
+        second.open()
+        #expect(await eventually { cleaner.plan?.count == 4 })
+        model.closeCleanup(); context.close()
+    }
+    /// 关着时面板留着库不关。怎么收起都要关上，不然组件开不起来。
+    @Test(arguments: ["数完了取消", "还没去数就取消", "正在数时取消", "整个设置区没了"]) func 关着时收起面板_库就关上(how: String) async throws {
+        let rig = try await Rig.stocked([Stock(count: 3)])
+        var (model, context): (HistorySettingsModel?, SettingsContext) = await appeared(rig)
+        model?.openCleanup()
+        weak var cleaner = model?.cleaner
+        cleaner?.cleanup.kinds = [.text]
+        switch how {
+        case "数完了取消": #expect(await eventually { cleaner?.plan != nil }); #expect(!rig.isDatabaseClosed); model?.closeCleanup()
+        case "还没去数就取消":
+            model?.closeCleanup()
+            try await Task.sleep(for: .milliseconds(50))        // 等那次作废的预览轮到，它不能再去开库
+        case "正在数时取消": await Task.yield(); model?.closeCleanup()
+        default: #expect(await eventually { cleaner?.plan != nil }); context.close(); model = nil
+        }
+        #expect(await eventually { cleaner == nil && rig.isDatabaseClosed })
+        // 目录让出来了。
+        await Turn.take(rig.folder); Turn.pass(rig.folder)
+        #expect(try rig.stored() == 3 && model?.cleaner == nil)
+        context.close()
+    }
+    @Test(arguments: [(StoreError.full, "没有清理：磁盘已满"), (.failed, "没有清理：保存时出错")]) func 数不出来就收起面板_说原因(_ cause: (error: StoreError, text: String)) async throws {
+        let isBroken = Flag(false), error = cause.error, rig = try await Rig.stocked([Stock(count: 3)], faults: StoreFaults(open: { () throws(StoreError) in if isBroken.isOn { throw error } }))
+        let (model, context) = await appeared(rig)
+        isBroken.isOn = true
+        model.openCleanup()
+        model.cleaner?.cleanup.kinds = [.text]
+        // 磁盘已满的写在带「清除…」的那一行，别的只说一句。
+        #expect(await eventually { model.cleaner == nil && (model.stuck?.text ?? model.problem) == cause.text })
+        #expect(model.stuck?.isFull == (error == .full ? true : nil) && (model.problem == nil) == (error == .full) && model.usage?.count == 3)
+        isBroken.isOn = false
+        _ = try await preview(model, Cleanup(kinds: [.text]))
+        #expect(model.problem == nil && model.stuck == nil)
+        model.closeCleanup(); context.close()
+    }
+    @Test func 点删除时别处已经在删_说一句() async throws {
+        let gate = Gate(), rig = try await Rig.stocked([Stock(count: 600), Stock(kind: .url, count: 5)]); _ = try await rig.start(paused(at: gate)); await rig.settle()
+        let (model, context) = await appeared(rig), desk = HistoryDesk(context)
+        _ = try await preview(model, Cleanup(kinds: [.url]))
+        try desk.clean(await desk.preview(Cleanup(kinds: [.text])))
+        model.clean()
+        #expect(model.cleaner == nil && model.problem == "没有清理，再试一次")
+        gate.open()
+        #expect(await finished(model))
+        #expect(try rig.stored(.text) == 0 && rig.stored(.url) == 5)
+        context.close()
+    }
+
+    // MARK: 面板开着时组件停用或开启
+
+    @Test func 面板开着时停用_停着的那一会儿不数_停好了接着数_照样能删() async throws {
+        let stop = Stop(), rig = try await Rig.stocked([Stock(count: 3), Stock(kind: .url, count: 4)]), history = try await rig.start(); await rig.settle()
+        let (model, context) = await appeared(rig), cleaner = try await preview(model, Cleanup(kinds: [.text]))
+        #expect(cleaner.plan?.count == 3)
+        let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
+        #expect(await eventually { stop.hasArrived })
+        let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
+        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        cleaner.cleanup.kinds = [.url]
+        await yield()
+        #expect(cleaner.plan == nil && model.cleaner === cleaner && model.problem == nil)
+        stop.open()
+        try await closing.value; _ = try? await blocking.value
+        #expect(await eventually { !model.isEnabled && cleaner.plan?.count == 4 })
+        model.clean()
+        #expect(await finished(model))
+        #expect(await eventually { model.usage?.count == 3 })
+        #expect(try rig.stored(.text) == 3 && rig.isDatabaseClosed)
+        context.close()
+    }
+    @Test func 关着时面板开着_组件开得起来_接着用它手里的库() async throws {
+        let rig = try await Rig.stocked([Stock(count: 3), Stock(kind: .url, count: 4)])
+        let (model, context) = await appeared(rig), cleaner = try await preview(model, Cleanup(kinds: [.text]))
+        let history = try await rig.start()
+        #expect(history.state == .recording && model.cleaner === cleaner)
+        await rig.copy("开启之后复制的")
+        #expect(cleaner.plan?.count == 3)       // 名单是选条件那时的
+        model.clean()
+        #expect(await finished(model))
+        #expect(await eventually { model.usage?.count == 5 })
+        #expect(try await rig.titles(history).contains("开启之后复制的"))
+        cleaner.cleanup.kinds = [.url]          // 收起之后不再去数
+        await yield()
+        #expect(cleaner.plan == nil)
+        context.close()
+    }
+
+    // MARK: 进度
+
+    @Test(arguments: [false, true]) func 清理途中换页再回来_看到同一份进度_停得下来(isLive: Bool) async throws {
+        let gate = Gate(), rig = try await Rig.stocked([Stock(count: 1600)], faults: paused(at: gate))
+        if isLive { _ = try await rig.start(paused(at: gate)); await rig.settle() }
+        var (model, context): (HistorySettingsModel?, SettingsContext) = await appeared(rig)
+        _ = try await preview(model!, Cleanup(kinds: [.text]))
+        model?.clean()
+        #expect(await eventually { model?.progress == .init(done: 500, total: 1600, canStop: true) })
+        context.close(); model = nil
+        let (again, second) = await appeared(rig)
+        #expect(again.progress == .init(done: 500, total: 1600, canStop: true))
+        again.openCleanup()
+        #expect(again.cleaner == nil)
+        again.stop()
+        gate.open()
+        #expect(await finished(again))
+        #expect(await eventually { again.usage?.count == 1100 } && again.failure == nil)
+        #expect(try rig.stored() == 1100)
+        second.close()
+    }
+    /// 数一次，清理就要停下来让一次库。
+    @Test func 关着时进行中不去数_做完再数() async throws {
+        let opens = Mutex(0), during = Mutex<[Int]>([])
+        let rig = try await Rig.stocked([Stock(count: 2600)], faults: StoreFaults(open: { opens.withLock { $0 += 1 } }, pause: { if $0 == .batch { let now = opens.withLock { $0 }; during.withLock { $0.append(now) } } }))
+        let (model, context) = await appeared(rig)
+        _ = try await preview(model, Cleanup(kinds: [.text]))
+        model.clean()
+        #expect(await finished(model))
+        #expect(await eventually { model.usage?.count == 0 })
+        #expect(during.withLock { $0.count >= 5 && Set($0).count == 1 }, "\(during.withLock { $0 })")
+        context.close()
+    }
+    @Test func 关着清理途中开启_进度接得上() async throws {
+        let gate = Gate(), rig = try await Rig.stocked([Stock(count: 1600)], faults: paused(at: gate))
+        let (model, context) = await appeared(rig)
+        _ = try await preview(model, Cleanup(kinds: [.text]))
+        model.clean()
+        #expect(await eventually { model.progress?.done == 500 && gate.arrivals == 1 })
+        let starting = Task { try await rig.start() }
+        await yield()
+        gate.open()
+        _ = try await starting.value
+        #expect(await finished(model))
+        #expect(await eventually { model.isEnabled && model.usage?.count == 0 && model.state == .recording })
+        context.close()
+    }
+    /// 磁盘一直满着，关着时库也打不开：条数数不出来，原因和「清除…」不能跟着没了。
+    @Test func 关着清理途中磁盘已满_换页再来还说得出来_清除做得成() async throws {
+        let gate = Gate(), isFull = Flag(false)
+        let faults = StoreFaults(open: { () throws(StoreError) in if isFull.isOn { throw .full } }, commit: { () throws(StoreError) in if isFull.isOn { throw .full } }, pause: { if $0 == .batch { await gate.wait() } })
+        let rig = try await Rig.stocked([Stock(count: 1600)], faults: faults)
+        let (model, context) = await appeared(rig)
+        _ = try await preview(model, Cleanup(kinds: [.text]))
+        model.clean()
+        #expect(await eventually { gate.arrivals == 1 })
+        isFull.isOn = true
+        gate.open()
+        #expect(await finished(model))
+        // 已经删了 500 条，不能还写着 1,600。
+        #expect(await eventually { model.usage == nil } && model.stuck?.text == "没有清理完：磁盘已满")
+        context.close()
+        let second = rig.bench.settingsContext(for: Rig.id), again = HistorySettingsModel(second)
+        again.appear()
+        await rig.settle(); await yield()
+        #expect(again.usage == nil && again.stuck?.text == "没有清理完：磁盘已满" && again.stuck?.isFull == true && !again.isOnlyClearable)
+        rig.fakes.prompts.answer = { _ in Answer(button: "all") }
+        again.clear()
+        #expect(await eventually { again.usage?.count == 0 && again.stuck == nil && again.problem == nil })
+        let question = try #require(rig.fakes.prompts.asked.last)
+        #expect(question.detail == "会全部删除。删除后无法找回。" && question.buttons.map(\.title) == ["取消", "全部删除"])
+        #expect(!HistoryStore.exists(in: rig.folder))
+        second.close()
+    }
+    @Test(arguments: [(StoreError.full, "没有清理完：磁盘已满"), (.failed, "没有清理完：保存时出错")], [false, true]) func 没有清理完_说原因_条数是剩下的_清除做得成(_ cause: (error: StoreError, text: String), isLive: Bool) async throws {
+        let gate = Gate(), isBroken = Flag(false), error = cause.error
+        let faults = StoreFaults(commit: { () throws(StoreError) in if isBroken.isOn { throw error } }, pause: { if $0 == .batch { await gate.wait() } })
+        let rig = try await Rig.stocked([Stock(count: 1600)], faults: faults)
+        if isLive { _ = try await rig.start(faults); await rig.settle() }
+        let (model, context) = await appeared(rig)
+        _ = try await preview(model, Cleanup(kinds: [.text]))
+        model.clean()
+        #expect(await eventually { gate.arrivals == 1 })
+        isBroken.isOn = true
+        gate.open()
+        #expect(await finished(model))
+        #expect(model.failure.flatMap { HistorySettingsModel.sentence($0, "没有清理完") } == cause.text && model.problem == nil)
+        #expect(await eventually { model.usage?.count == 1100 })
+        rig.fakes.prompts.answer = { _ in Answer(button: "all") }
+        model.clear()
+        #expect(await eventually { model.usage?.count == 0 && model.failure == nil && model.problem == nil })
+        #expect(rig.fakes.prompts.asked.last?.detail == "共 1,100 条。删除后无法找回。")
+        context.close()
     }
 }
