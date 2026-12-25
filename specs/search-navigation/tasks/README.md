@@ -25,6 +25,7 @@
 | T20 | [文件来源：补上没接通的几处](T20-files-loose-ends.md) | T10、T19 | opus |
 | T21 | [编辑过的文件仍算同一个常用文件](T21-same-place.md) | T13，排在 E02 之后 | opus |
 | T22 | [产品名改 Popdo，拆开拼接的文字](T22-names-and-sentences.md) | T11、T15、T21 | opus |
+| T23 | [限时的测试量得准](T23-steady-timing-tests.md) | T21、E04 | opus |
 | T16 | [条款、设计文档与验收](T16-docs-and-audit.md) | 全部 | opus |
 
 ```mermaid
@@ -39,7 +40,7 @@ flowchart LR
     T05 --> T17[T17 放手]
     T09 --> T18[T18 种类补充] --> T16
     T05 --> T19[T19 键盘] --> T20[T20 补漏] --> T16
-    T13 --> T21[T21 认位置] --> T22[T22 名称与整句] --> T16
+    T13 --> T21[T21 认位置] --> T22[T22 名称与整句] --> T23[T23 限时测试] --> T16
     T10 & T06 & T17 --> T11[T11 文件操作] --> T12[T12 应用] --> T13[T13 常用] --> T14[T14 设置] --> T15[T15 访达] --> T16[T16 验收]
 ```
 
