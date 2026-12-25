@@ -213,7 +213,7 @@ Debug 构建里有环境变量 POPDO_LANGUAGE → 用它（只供测试与试看
 
 **谁写**　三步，前后不是同一个人：
 
-1. 先定用词表（`specs/multilingual/glossary.md`，T03 新建）：功能名、动作名、常用按钮，约 200 条，**你过目后才往下**。
+1. 先定用词表（`specs/multilingual/glossary.md`，T03 新建）：功能名、动作名、常用按钮，用户 2026-12-25 已过目，照它写；与下面的草案不同的，以表为准。
 2. 搬哪个模块，就由那张卡的实现者看着界面写英文，状态记「待复核」。
 3. 全部搬完后，由没写过它们的另一个模型对着界面图通读，改好后记「已译」。总开关要求没有一条「待复核」。
 
@@ -238,7 +238,7 @@ Debug 构建里有环境变量 POPDO_LANGUAGE → 用它（只供测试与试看
 | 截图（功能） | Screenshot | 截图识字 | Recognize Text in Area |
 | 区域截图 | Capture Area | 框选取字并复制 | Copy Text from Area |
 | 窗口截图 | Capture Window | 校对 | Review Text |
-| 全屏截图 | Capture Screen | 翻译（功能） | Translation |
+| 全屏截图 | Capture Screen | 翻译（功能） | Translate |
 | 长截图 | Scrolling Capture | 文字翻译 | Translate Text |
 | 编辑（标注） | Markup | 译成 | Translate To |
 | 贴图（东西） | Pin | 语音输入、听写 | Dictation |
