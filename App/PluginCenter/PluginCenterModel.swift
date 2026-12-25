@@ -377,7 +377,7 @@ extension ComponentManifest {
     func resetPreferences(_ id: ComponentID) async {
         guard !busy.contains(id) else { return }
         let name = title(of: id)
-        guard await ask(PluginCenterDialogs.reset(name)) == .alertFirstButtonReturn else { return }
+        guard await ask(PluginCenterDialogs.reset(id, name)) == .alertFirstButtonReturn else { return }
         await run([id], "没有重置「\(name)」的设置", closing: name, reportsRelease: true) { [self] () throws(ActionError) in
             // 正在运行的实例手里还有旧值，不先停下，它下次保存就会写回来。
             try await whileStopped(id) { () throws(ActionError) in vault.reset(id) }

@@ -167,20 +167,28 @@
 | ClipHistoryImageActions | 剪贴板历史 · 图片的更多动作 | 800 × 530 |
 | ClipHistoryFiles | 剪贴板历史 · 文件 | 800 × 530 |
 | ClipHistoryStarred | 剪贴板历史 · 收藏 | 800 × 530 |
-| ClipFirst | 首次开启剪贴板 | 900 × 760 |
-| ClipSettings | 剪贴板设置 | 900 × 760 |
-| ClipSettingsExclude | 剪贴板设置 · 添加不记录的应用 | 900 × 760 |
-| ClipSettingsPaused | 剪贴板设置 · 已暂停 | 900 × 760 |
-| ClipSettingsOff | 剪贴板设置 · 关闭 | 900 × 760 |
+| ClipFirst | 首次开启剪贴板 | 900 × 640 |
+| ClipSettings | 剪贴板设置 | 900 × 916 |
+| ClipSettingsExclude | 剪贴板设置 · 添加不记录的应用 | 900 × 916 |
+| ClipSettingsPaused | 剪贴板设置 · 已暂停 | 900 × 916 |
+| ClipSettingsOff | 剪贴板设置 · 关闭 | 900 × 640 |
+| ClipSettingsUnlimited | 剪贴板设置 · 不限 | 900 × 640 |
+| ClipSettingsByKind | 剪贴板设置 · 按类型保存 | 900 × 1070 |
+| ClipCleanup | 剪贴板设置 · 清理 | 900 × 640 |
+| ClipCleanupStates | 剪贴板清理与档位 | 1420 × 1080 |
+| ClipFirstForever | 首次开启剪贴板 | 900 × 640 |
+| ClipFirstAgain | 留有历史时再次开启 | 900 × 640 |
 | ClipHistoryPaused | 剪贴板历史 · 已暂停 | 800 × 578 |
 | ClipMenu | 菜单 · 暂停剪贴板历史 | 440 × 400 |
 | ClipMenuPaused | 菜单 · 继续剪贴板历史 | 440 × 400 |
-| ClipDialogs | 清除与缩短保存时间 | 876 × 220 |
-| ClipStates | 剪贴板状态 | 1180 × 470 |
+| ClipDialogs | 清除、缩短保存时间与重置 | 1292 × 440 |
+| ClipStates | 剪贴板状态 | 1180 × 560 |
 | ClipHistoryDark | 深色 · 剪贴板历史 | 800 × 530 |
 | ClipHistoryActionsDark | 深色 · 剪贴板历史 · 更多动作 | 800 × 530 |
-| ClipSettingsDark | 深色 · 剪贴板设置 | 900 × 760 |
-| ClipFirstDark | 深色 · 首次开启剪贴板 | 900 × 760 |
+| ClipSettingsDark | 深色 · 剪贴板设置 | 900 × 916 |
+| ClipSettingsUnlimitedDark | 深色 · 剪贴板设置 · 不限 | 900 × 916 |
+| ClipCleanupDark | 深色 · 剪贴板设置 · 清理 | 900 × 640 |
+| ClipFirstDark | 深色 · 首次开启剪贴板 | 900 × 640 |
 | ClipMenuDark | 深色 · 菜单 · 继续剪贴板历史 | 440 × 400 |
 
 ## 识字与翻译

@@ -16,8 +16,19 @@ import Testing
     }
     @Test func 大小() {
         #expect([0, 1, 214 * 1024, 1 << 20, 3 << 19, 42 << 20].map(RowText.size) == ["0 KB", "1 KB", "214 KB", "1 MB", "1.5 MB", "42 MB"])
-        #expect(RowText.amount(HistorySummary(count: 128, bytes: 42 << 20)) == "128 条，42 MB")
+        #expect(RowText.amount(Usage(kinds: [.text: Quota.Sum(count: 12_480, bytes: 1)], bytes: 42 << 20)) == "12,480 条，42 MB")
         #expect(RowText.place(of: URL(filePath: "/Users/a/二期/验收/清单.pdf")) == "二期 / 验收")
+    }
+    @Test func 大小满一吉写GB_条数满千加千分位() {
+        #expect([1023 << 20, 1 << 30, 3 << 29, 8_600 << 20, 20 << 30].map(RowText.size) == ["1023 MB", "1 GB", "1.5 GB", "8.4 GB", "20 GB"])
+        #expect([0, 999, 1000, 12_480, 1_234_567].map(RowText.count) == ["0 条", "999 条", "1,000 条", "12,480 条", "1,234,567 条"])
+    }
+    /// 菜单与询问共用。「1 万条」只在菜单里。
+    @Test func 档位() {
+        #expect(Policy.days.map(RowText.days) == ["1 天", "7 天", "30 天", "90 天", "1 年"])
+        #expect(Policy.counts.map(RowText.countStep) == ["100 条", "500 条", "1,000 条", "5,000 条", "1 万条"] && RowText.count(10_000) == "10,000 条")
+        #expect(Policy.megabytes.map(RowText.capacity) == ["100 MB", "200 MB", "500 MB", "1 GB", "5 GB", "20 GB"])
+        #expect(HistoryKind.allCases.map(\.title) == ["文本", "网址", "图片", "文件"])
     }
     @Test func 命中的每一处() {
         let text = "二期报价，报价 ＡＢＣ"

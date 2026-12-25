@@ -1,4 +1,5 @@
 import AppKit
+@testable import ClipboardHistory
 import CommandRouting
 import Contracts
 import Look
@@ -68,7 +69,7 @@ import UniformTypeIdentifiers
     }
     func expire(_ index: Int) { fire[index]() }
 }
-private let keep = Question.Choice(label: "保存", options: [.init(id: "1", title: "1 天"), .init(id: "7", title: "7 天"), .init(id: "30", title: "30 天")], selected: "7")
+private let keep = Question.Choice(label: "保存", options: [("1", "1 天"), ("7", "7 天"), ("30", "30 天"), ("90", "90 天"), ("365", "1 年"), ("0", "不限时间")].map { .init(id: $0.0, title: $0.1) }, selected: "7")
 private let consent = Question(title: "从现在起记录复制的内容？", rows: [
     .init(symbol: "", title: "记录", text: "文本、网址、图片、文件"), .init(symbol: "", title: "跳过", text: "标为机密、来源不明的内容"),
     .init(symbol: "", title: "保存", text: "最多 500 条、200 MB"), .init(symbol: "", title: "注意", text: "没标为机密的密码也会记下，复制前先暂停\n连续快速复制可能漏记"),
@@ -180,6 +181,45 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
         #expect(extra.map { $0.height > 80 && $0.height < 100 } == true)                          // 没有同名的行，单选自己占一行
         let radio = size(Question(title: "", choice: keep, buttons: consent.buttons))
         #expect(radio.map { $0.width >= 228 && $0.width < 300 && $0.height > 60 } == true && size(clear) == nil)
+    }
+    /// 剪贴板历史真的会问的几种，画板 ClipFirst、ClipFirstForever、ClipFirstAgain。
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func 开启剪贴板历史前的几种问法_字放得下_菜单与按钮有名字(look: NSAppearance.Name) async throws {
+        let forever = Policy(keep: nil, count: nil, megabytes: nil)
+        var byKind = forever; byKind[.image] = 30
+        let cases: [(question: Question, save: String, menu: String?)] = [
+            (HistoryConsent.question(Policy(), count: 0), "最多 500 条、200 MB", "7 天"),
+            (HistoryConsent.question(forever, count: 0), "条数、容量不限", "不限时间"),
+            (HistoryConsent.question(forever, count: 12480), "不限时间，条数、容量不限，已有 12,480 条", nil),
+            (HistoryConsent.question(byKind, count: 12480), "按类型，条数、容量不限，已有 12,480 条", nil),
+        ]
+        for (question, save, menu) in cases {
+            let picked = QuestionChoice(question.choice?.selected), alert = SystemPrompts.alert(for: question, picked: picked)
+            #expect(alert.messageText == "从现在起记录复制的内容？" && Set(alert.buttons.compactMap { $0.accessibilityTitle() }) == ["取消", "开始记录"])
+            let screen = Offstage(try #require(alert.accessoryView as? NSHostingView<QuestionDetails>).rootView, width: 396, look)
+            func menus() -> [String] { screen.elements.filter { $0.role == NSAccessibility.Role.popUpButton.rawValue }.map { "\($0.label ?? "没有名字")：\($0.value as? String ?? "")" } }
+            #expect(menus() == (menu.map { ["保存：\($0)"] } ?? []))
+            // 截断或折行的话，占的宽就比一整行窄。
+            for text in ["记录", "文本、网址、图片、文件", "跳过", "标为机密、来源不明的内容", "保存", save, "注意", "没标为机密的密码也会记下，复制前先暂停\n连续快速复制可能漏记"] {
+                let place = try #require(screen.elements.first { $0.value as? String == text || $0.label == text && $0.role == NSAccessibility.Role.staticText.rawValue }, "\(text)：\(screen.texts)").frame
+                let needed = text.split(separator: "\n").map { (String($0) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width }.max() ?? 0
+                #expect(place.width > needed - 1 && place.minX >= 0 && place.maxX <= 396, "\(text) \(place) \(needed)")
+            }
+            #expect(try ink(screen, "文本、网址、图片、文件").map { look == .aqua ? $0 < 0.3 : $0 > 0.7 } == true)
+            // 菜单要点开才有各项，挨个选一遍就知道齐不齐：没有的那一项显示成空的。
+            for option in question.choice?.options ?? [] {
+                picked.id = option.id
+                #expect(await eventually { menus() == ["保存：\(option.title)"] }, "\(option.title) \(menus())")
+            }
+            #expect(question.choice?.options.count == (menu == nil ? nil : 6))
+        }
+    }
+    /// 这段字最浓的一点有多亮，0 到 1。
+    private func ink(_ screen: Offstage, _ text: String) throws -> CGFloat? {
+        let view = screen.view, place = try #require(screen.elements.first { $0.value as? String == text || $0.label == text }).frame, rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        let points = stride(from: place.minX * scale, to: place.maxX * scale, by: 1).flatMap { x in stride(from: place.minY * scale, to: place.maxY * scale, by: 1).compactMap { rep.colorAt(x: Int(x), y: Int($0)) } }
+        return points.max { $0.alphaComponent < $1.alphaComponent }?.usingColorSpace(.sRGB)?.brightnessComponent
     }
 }
 

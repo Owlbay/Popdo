@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor enum HistoryLayout {
     static let width: CGFloat = 720, head: CGFloat = 60, filter: CGFloat = 42, warning: CGFloat = 48, list: CGFloat = 304, failure: CGFloat = 46, footer = PanelFooter.height
     static let row: CGFloat = 40, preview: CGFloat = 264, actions: CGFloat = 240, action: CGFloat = 30, radius: CGFloat = 16
+    /// 行与行之间、列表头尾留的空。
+    static let gap: CGFloat = 1, inset: CGFloat = 8, pitch = row + gap
     /// 警告条与失败条都在时。
     static let tallest = head + filter + warning + list + failure + footer
 }
@@ -14,6 +16,7 @@ import SwiftUI
 struct HistoryPanelView: View {
     let model: HistoryPanelModel
     let field: NSTextField
+    @State private var position = ScrollPosition()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -73,14 +76,25 @@ struct HistoryPanelView: View {
     private func strip(_ warning: HistoryPanelModel.Warning) -> some View {
         HStack(spacing: 10) {
             Image(systemName: warning == .paused ? "pause" : "exclamationmark.triangle").font(.system(size: 14)).frame(width: 18).foregroundStyle(.warning).accessibilityHidden(true)
-            Text(warning == .paused ? "已暂停记录" : "没有读取剪贴板的权限").font(.system(size: 13, weight: .medium))
+            Text(title(of: warning)).font(.system(size: 13, weight: .medium))
             Spacer(minLength: 0)
             switch warning {
             case .paused: Button("继续") { model.resume() }.buttonStyle(.borderedProminent).controlSize(.large)
             case .noAccess: Button("去允许") { model.allowAccess() }.controlSize(.large)
+            case .diskLow: EmptyView()
+            case .diskFull: Button { model.goToClear() } label: { Text("清除历史…").foregroundStyle(.failure) }.controlSize(.large)
             }
         }
         .padding(.leading, 18).padding(.trailing, 10).frame(height: HistoryLayout.warning).background(.warningFill)
+    }
+
+    private func title(of warning: HistoryPanelModel.Warning) -> String {
+        switch warning {
+        case .paused: "已暂停记录"
+        case .noAccess: "没有读取剪贴板的权限"
+        case .diskLow: "没有在记录：磁盘剩余不到 1 GB"
+        case .diskFull: "没有在记录：磁盘已满"
+        }
     }
 
     // MARK: 列表
@@ -95,6 +109,8 @@ struct HistoryPanelView: View {
                 }
             }
             .font(.system(size: 14)).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.isWaiting {
+            ProgressView().controlSize(.small).accessibilityLabel("正在查找").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(spacing: 0) {
                 list
@@ -103,19 +119,21 @@ struct HistoryPanelView: View {
         }
     }
     private var list: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 1) {
-                    ForEach(model.rows) { row in
-                        HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.select(row.id); model.runSelected() }
-                            .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
-                    }
-                }.padding(.horizontal, 8)
+        ScrollView {
+            LazyVStack(spacing: HistoryLayout.gap) {
+                ForEach(model.rows) { row in
+                    HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.run(row: row.id) }
+                        .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .contentMargins(.vertical, 8, for: .scrollContent)
-            .onChange(of: model.selection) { if let id = model.selection { proxy.scrollTo(id) } }
+            .padding(.horizontal, 8)
+            .frame(height: max(0, CGFloat(model.rows.count) * HistoryLayout.pitch - HistoryLayout.gap), alignment: .top)   // 高度是定数，滚到哪里模型算得准
         }
+        .scrollPosition($position)
+        .scrollBounceBehavior(.basedOnSize)
+        .contentMargins(.vertical, HistoryLayout.inset, for: .scrollContent)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in model.scrolled(to: y) }
+        .onChange(of: model.scroll, initial: true) { position.scrollTo(y: model.scroll.y) }
         .accessibilityLabel("记录")
     }
 

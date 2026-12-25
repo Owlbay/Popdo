@@ -32,7 +32,7 @@ import Testing
         }
         var settings = HistorySettings()
         settings.consentedAt = Date()
-        try app.vault.preferences("clipboard.history", version: 1).save(settings)
+        try app.vault.preferences("clipboard.history", version: HistoryComponent.manifest.settingsVersion).save(settings)
         try app.runtime.enable(["clipboard.history"])
     }
     isolated deinit { board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
