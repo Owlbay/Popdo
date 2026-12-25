@@ -496,12 +496,13 @@ public func pauseAll() -> Subscription                 // 与 isRecording 同一
 
 ### E10 搜索来源
 
-形状以附录 A 的 `SearchSource.swift` 为准，[search.md](search.md) 第 3 节是同一份：`SearchSourceDescriptor`、`SearchToken`、`SearchRequest`、`SearchResult`（含 `Icon`、`Accessory`、`Detail`、`Preview`、`Action`）、`SearchNotice`、`SearchControl`、`SearchBatch`、`SearchProviding`，以及 `CommandCenter` 的 `searchSources`、`search(_:_:update:)`、`liftSearch(_:_:)`、`searchEnded(_:)`（都带默认实现）。
+形状以附录 A 的 `SearchSource.swift` 为准（F01 落地时的样子；之后新增的字段以源码与[搜索规格](../../search-navigation/spec.md)第 9 节为准），[search.md](search.md) 第 3 节是同一份：`SearchSourceDescriptor`、`SearchToken`、`SearchRequest`、`SearchResult`（含 `Icon`、`Accessory`、`Detail`、`Preview`、`Action`）、`SearchNotice`、`SearchControl`、`SearchBatch`、`SearchProviding`，以及 `CommandCenter` 的 `searchSources`、`search(_:_:update:)`、`liftSearch(_:_:)`、`searchEnded(_:)`（都带默认实现）。
 
 - 契约里的条目叫 `SearchResult`。App 现有的 `SearchItem`、`SearchOutcome` 在 F11 之前照常工作，F11 把面板与命令来源换成契约类型后删掉。
 - `SearchBatch.failure`：一个来源这次查失败了就给一个带 `failure` 的终批，`items` 里留着失败前已到手的结果；面板保留它们并给「重试」（现有 `SearchOutcome.failed` 的去处）。
 - 条件标签的提取面板够得着：`center.liftSearch(来源, 文字)` 转给该来源的静态方法 `SearchProviding.lift`，路由经 `ComponentHost.type(of:)` 取类型，不创建实例。`lift` 与 `searchEnded` 在协议里有默认实现，只有文件来源要写。
-- `SearchControl.toggle` 由来源改自己的状态，面板随后原词重查；`SearchNotice` 至多一个按钮，按钮就是一个 `SearchResult.Action`。
+- `SearchControl.toggle` 由来源改自己的状态，面板随后原词重查；`SearchNotice` 的按钮就是 `SearchResult.Action`：主要的一个是 `button`，其余在后加的 `moreButtons`；`options` 是卡里的勾选项，`category` 是放进哪一组。
+- 改磁盘的条目动作（后加的 `.change`、`.edit`）用 `progressTitle` 给出底栏写的整句，如「正在移动」；`nil` 写「正在处理」。面板不拿 `title` 去拼：别的语言里拼不通。
 - 与别的扩展点对齐三处：条目动作的失败标题字段也叫 `failureTitle`；去设置的按钮经 `.reveal`；确认窗经 `.prompts`。
 
 面板的可视零件（条件标签、结果行、底栏、预览栏）由 F11 放进 `Look/SearchParts.swift`，剪贴板历史面板照着搭自己的窗口；不把搜索面板本身泛化成「范围列表面板」。
@@ -1119,7 +1120,7 @@ import Foundation
 }
 ```
 
-`Contracts/SearchSource.swift`
+`Contracts/SearchSource.swift`（之后只加过字段，如 `SearchResult.Action` 末位的 `progressTitle: String? = nil`；全部以源码为准）
 
 ```swift
 import Foundation

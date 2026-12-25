@@ -2,6 +2,8 @@
 
 供 T19、T20、T21 的实现者共同遵守。需求以 [spec.md](../spec.md) 为准，界面以[界面规格](../../interface/spec.md)第 9 节和画板 BaseSearch*、SearchFile、BaseSettingsSearch、BaseFolder*、BaseAlias、BaseAppFolders 为准，写法沿用[截图那一套的设计](../design.md)（下称「总设计」）。本文只定代码怎么分、接口长什么样、数据怎么存。与规格冲突时停下来问。文中的 Swift 声明都**未编译**，签名以落地后的源码为准。
 
+分类、逐层浏览、筛选写法、文件与应用的操作、内置过滤规则由[搜索规格](../../search-navigation/spec.md)（下称「搜索规格」）后加，本文已照现状改过；那边写清楚的这里不重复，只说代码在哪、与原设计差在哪。
+
 **核实状态**（2026-12-24，macOS 27.3，Apple M5 Max，Swift 6.4.4，部署目标 15.0。探针都是没有界面的命令行程序，放在本机临时目录，不入库）
 
 | 事项 | 结果 |
@@ -43,19 +45,21 @@ sequenceDiagram
     end
     F->>P: update(批次)：按路径合并，标出级别与「正文」
     Note over P: 请求号过期的批次不收；选中行不被抢
-    P->>F: 回车 → 动作「打开」
-    F->>F: 复核：文件还在原处、还是原来那个、所在根仍可查
-    F->>P: 成功则收起；失败抛出原因，这一行标为失效
+    P->>F: 回车 → 先调这一行的 verify
+    F->>P: 复核：文件还在原处、还是原来那个、所在根仍可查
+    Note over P: 不通过：面板留着，这一行变灰并写原因，词还在
+    P->>F: 通过：收起面板，执行动作「打开」
 ```
 
-规则六条，后面都是它们的展开：
+规则七条，后面都是它们的展开：
 
 1. **来源就是组件的一种能力**。组件在清单里声明「我是一个来源」，面板经命令中心问它；实例在第一次查询时才创建。组件之间互不认识，文件组件也不导入独立索引。
 2. **一次查询 = 一个请求号**。来源只管把「目前的全部结果」交回去；过期与否由面板按请求号判断，停用与否由 `Owner` 判断，来源不自己记「上一次」。
 3. **用户的决定存在偏好里，能重新算出来的存在数据目录里**。目录清单、暂停、不查找规则、别名是偏好；索引是缓存，清掉后照偏好重建。
 4. **索引只做一件事：把「待核对目录」队列做空**。首次扫描、文件事件、补漏、重建、移动都是往队列里放目录。队列落盘，所以暂停、崩溃、重启都从原处接着做。
 5. **目录的状态是算出来的**：`显示状态 = f(卷在不在, 根目录能不能读, 用户暂停, 系统暂缓, 队列空不空)`，不保存「之前是什么状态」。
-6. **执行前复核，失效就停**：打开、定位、复制路径之前都重新看一眼对象，不对就报失效，绝不换成同名的另一个。
+6. **执行前复核，失效就停**：执行、预览、拖出之前，面板都先调这一行的 `verify` 重新看一眼对象，不对就留在面板里报失效，绝不换成同名的另一个。复核在收起面板之前做。
+7. **浏览只读磁盘，不读索引**：进了一个文件夹，这一层一律现读，读到的不落库、不监听；更深的才问索引或系统搜索，两路都没有时当场往下找。
 
 ## 2. 目标划分与依赖方向
 
@@ -75,9 +79,9 @@ flowchart TD
 
 | 目标 | 目录 | 卡 | 内容 |
 |---|---|---|---|
-| `SearchCommon` | `Plugins/Search/Common` | T19 建，T20 加 | 名称键与匹配级别、查询语法、不查找规则、`FileIndex` 协议与钥匙、`FilesSettings`、不查找的编辑控件 |
+| `SearchCommon` | `Plugins/Search/Common` | T19 建，T20 加 | 名称键与匹配级别、查询语法、不查找规则、内置的开发缓存规则、打开次数、已连接的卷、`FileIndex` 协议与钥匙、`FilesSettings`、不查找的编辑控件 |
 | `SearchApps` | `Plugins/Search/Apps` | T19 | 组件 `search.apps`：应用目录、别名、打开与定位，设置里的两扇面板 |
-| `SearchFiles` | `Plugins/Search/Files` | T20 | 组件 `search.files`：Spotlight 来源、两路合并、条件标签、正文开关、文件动作，「同时查正文」与「不查找」两处设置 |
+| `SearchFiles` | `Plugins/Search/Files` | T20 | 组件 `search.files`：Spotlight 来源、两路合并、条件标签、正文开关、文件动作，当场读文件夹与往下找，「同时查正文」「终端应用」「不查找」几处设置 |
 | `SearchIndex` | `Plugins/Search/Index` | T21 | **不是组件**，是文件组件的内部能力：SQLite 存储、扫描与核对、文件事件、卷，设置里的「目录」一组与添加面板 |
 
 - 独立索引做成「能力」而不是组件。理由：规格把它定为文件组件的设置项（第 1 节层级表），而 T21 晚于 T20，文件组件又不能导入它（MOD-06）。做法是 `SearchCommon` 定义 `FileIndex` 协议和钥匙 `.fileIndex`，`SearchIndex` 实现，`App/Composition/Search/Index+Registration.swift` 登记，文件组件在清单的 `optional` 里声明。没登记时领取抛 `.missing`，文件组件只剩 Spotlight 一路，不改代码。
@@ -87,13 +91,14 @@ flowchart TD
 
 ```text
 Packages/Toolkit/Sources/Plugins/Search/
-├─ Common/   Names.swift  FileQuery.swift  ExcludeRule.swift  FilesSettings.swift  FileIndex.swift  ExcludeEditor.swift
+├─ Common/   Names.swift  FileQuery.swift  FileType+Known.swift  ExcludeRule.swift  CacheRules.swift  FilesSettings.swift  OpenCounts.swift
+│            FileIndex.swift  Volumes.swift  ExcludeEditor.swift
 ├─ Apps/     AppsComponent.swift  AppCatalog.swift  AppFolders.swift  AppsSettings.swift  AppLauncher.swift
 │            Settings/{AppsSection, AliasSheet, AppFoldersSheet, AppsSettingsModel}.swift
-├─ Files/    FilesComponent.swift  FileSource.swift  Spotlight.swift  SystemSpotlight.swift  Merge.swift  FileRows.swift
-│            Settings/{FilesSection, ExcludeSection, FilesSettingsModel}.swift
+├─ Files/    FilesComponent.swift  FileSource.swift  FileActions.swift  FolderListing.swift  Spotlight.swift  SystemSpotlight.swift  Merge.swift  FileRows.swift
+│            Settings/{FilesSection, ExcludeSection, CachesSheet, CacheRuleText, FilesSettingsModel}.swift
 └─ Index/    DirectoryIndex.swift  IndexStore.swift  IndexReader.swift  Schema.swift  Database.swift  FileTree.swift  ChangeFeed.swift
-             Volumes.swift  StopFlag.swift  IdleIndex.swift  Settings/{FoldersSection, AddFolderSheet, FoldersModel}.swift
+             StopFlag.swift  IdleIndex.swift  Settings/{FoldersSection, AddFolderSheet, FoldersModel}.swift
 Packages/Toolkit/Tests/{SearchCommon,SearchApps,SearchFiles,SearchIndex,SearchFlow}Tests/
 App/Composition/Search/{Apps,Files,Index}+Registration.swift
 ```
@@ -104,7 +109,18 @@ App/Composition/Search/{Apps,Files,Index}+Registration.swift
 
 现在 `SearchSource`、`SearchItem`、`SearchOutcome` 在 `App/Shell/Search`，包里的组件够不着。定下的做法：**声明进 Contracts，路径走命令中心**。契约里的条目类型叫 `SearchResult`，不与 App 现有的 `SearchItem` 重名；App 那两个类型由 F11 在面板换用契约类型后删掉。
 
-下面是摘要。全部声明（含每个结构体的 `public init`）在[框架扩展设计](framework.md)附录 A 的 `SearchSource.swift`，已经编译通过，以它为准。
+下面是摘要。全部声明（含每个结构体的 `public init`）在[框架扩展设计](framework.md)附录 A 的 `SearchSource.swift`，是 F01 落地时的样子。后来只加字段、不改旧的：分类、位置标签、复核、改磁盘的动作等见搜索规格第 9 节，全部以源码 `Core/Contracts/SearchSource.swift` 为准。其中与本文关系最大的：
+
+| 新增 | 做什么 |
+|---|---|
+| `SearchSourceDescriptor.categories`、`SearchRequest.category`、`SearchResult.category` | 面板据此分组、画类别；来源据此只查那一类 |
+| `SearchToken.trail`、`isFilter` | 位置标签：走到了哪个文件夹；进入时只留筛选 |
+| `SearchResult.enter`、`isDeeper`、`verify`、`dragFile` | 能不能进去；在不在这一层；执行前复核；拖出 |
+| `SearchBatch.counts`、`emptyText`、`place` | 组末一行的数字；没有结果时写什么；换成真实路径后的位置 |
+| `Action.Effect` 的 `.change`、`.submenu`、`.edit` | 改磁盘并能撤销；下一层动作；就地改名 |
+| `Action.progressTitle` | 改磁盘的动作做的时候，底栏写的整句，如「正在移动」；`nil` 写「正在处理」。由来源给整句，面板不拿 `title` 去拼 |
+
+下面的声明没有写上这些字段。
 
 ```swift
 // Contracts/SearchSource.swift（新增文件）
@@ -153,7 +169,7 @@ public struct SearchResult: Identifiable, Sendable {
     public var details: [Detail]
     public var actions: [Action]             // 第一个是回车执行的默认动作
 }
-public struct SearchNotice: Identifiable, Sendable {       // 列表末尾的提示条：一句话、一个图标、至多一个按钮
+public struct SearchNotice: Identifiable, Sendable {       // 提示条：一句话、一个图标、一个按钮；后来加了 category（放进哪一组，nil 在列表末尾）、options、moreButtons
     public var id, text, symbol: String
     public var button: SearchResult.Action?
 }
@@ -205,8 +221,9 @@ public struct SearchBatch: Sendable {                      // 每一批都是这
 | | `search.files.clearIndex`「清除目录索引」 | 设置 | 先弹自己的确认框，再清掉并照清单重扫；「权限与数据」页的「清除…」在组件开着时走它 |
 
 - 应用没有「重读设置」的动作：设置区改完偏好，经 `liveInstance()` 直接调活着的实例的 `reload()`；没有实例就不用管。
-- 两个清单都写 `sources`：应用 `("apps", "应用", 10, 不认标签)`，文件 `("files", "文件", 20, 认标签)`。
-- `search.files` 另写 `background: "监听已添加目录里的改动"`、`storedData: ["目录索引（只有文件名与位置，没有正文）"]`、`optional: [.fileIndex, .spotlight, .fileDisk, .clipboard, .preferences, .files, .reveal, .handoff, .prompts, .dataFolder, .workload]`（末两项由索引用），并写 `resume: "search.files.sync"`（该动作的 `entries` 含 `.settings`、`.resume`）与 `data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")]`。`search.apps` 的 `storedData` 为空，`optional: [.appFolders, .appWorkspace, .clipboard, .preferences, .files, .reveal]`；启动应用（可指定新实例）与查在跑的副本只有它用，留在 `SearchApps` 自己的端口里，不进框架。
+- 两个清单都写 `sources`：应用 `("apps", "应用", 10, 不认标签，类别「应用」)`，文件 `("files", "文件", 20, 认标签，类别「应用、文件夹、文件」)`。文件来源也写「应用」：浏览时遇到的应用包归那一类。
+- `search.files` 另写 `background: "监听已添加目录里的改动"`、`storedData: ["目录索引（只有文件名与位置，没有正文）"]`、`optional: [.fileIndex, .spotlight, .fileDisk, .clipboard, .preferences, .files, .fileWork, .imageFiles, .reveal, .handoff, .prompts, .dataFolder, .workload]`（末两项由索引用），并写 `resume: "search.files.sync"`（该动作的 `entries` 含 `.settings`、`.resume`）与 `data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")]`。`search.apps` 的 `storedData` 为空，`optional: [.appFolders, .appWorkspace, .clipboard, .preferences, .files, .fileWork, .reveal, .handoff]`；启动应用（可指定新实例）与查在跑的副本只有它用，留在 `SearchApps` 自己的端口里，不进框架。
+- 改名、移动、复制、移到废纸篓、打开方式、在终端打开都经能力 `.fileWork`（契约 `FileWork`，正式实现 `App/Shell/System/SystemFileWork.swift`），组件自己不碰磁盘。没登记时这些动作不列。
 - 结果行上的动作（打开、在访达中显示、复制路径、预览、设置别名…）不是 `ActionDescriptor`，是条目自带的。理由：它们的对象是某一条结果，进不了菜单和快捷键；对应的面板内按键由面板登记成固定键（N2）。
 - 设置专用的动作只给 `.settings` 入口，所以不出现在菜单、搜索和快捷键页。
 
@@ -233,6 +250,10 @@ public enum Names {
     func apply(_ settings: FilesSettings)          // 照新的目录清单、暂停、不查找规则对账
     func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer   // 后台执行，响应取消
     func isCurrent(_ hit: FileHit) -> Bool         // 执行前复核
+    var skipped: [CacheRule.Group: Int] { get }    // 内置规则各组略过了多少个文件夹
+    func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit]        // 名称对得上、却被略过的
+    func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID]              // 这些路径里哪些被略过了
+    func locate(_ folder: URL) async -> RootRecord?                                                // 把一个文件夹认成目录记录
     func refresh(_ root: UUID); func rebuild(_ root: UUID)
     func clear() async throws(ActionError)         // 整份索引删掉，随即照目录清单从头扫描；删不掉就抛出，旧的留着
     func searchEnded()                             // 面板收起：关只读连接
@@ -244,6 +265,8 @@ public struct IndexAnswer: Sendable {
     public var stale: Set<UUID>                    // 命中里有来自暂停目录的
     public var incomplete: Set<UUID>               // 首次扫描或重建还没做完的
     public var stopped: Set<UUID>                  // 写不进去、或来自新版本，停在那里的
+    public var links: [FileHit]                    // 只要文件夹时，名称对得上的链接；指向哪里由来源去看
+    public var counts: [SearchCategory: SearchCount] // 每一类一共几条，数到上限的算不准
 }
 extension Capability where Service == any FileIndex { public static var fileIndex: Self { Self("search.fileIndex") } }
 ```
@@ -262,8 +285,8 @@ extension Capability where Service == any FileIndex { public static var fileInde
 | 3 | 包含：名称、全拼、首字母任一 | `水账`、`shuizhang` |
 | 4 | 只有正文命中（仅文件，且开了正文） | — |
 
-- 多个词取交集，整条的级别取各词里最差的一个。同级内先按来源的 `order`，再按来源自己给的次序；文件在同级内按名称短的在前、修改时间新的在前、路径。次序因此稳定。
-- 与 `Contracts.CommandSearch` 的四级一致。命令来源现在不给 `level`，要框架补上（N2），否则跨来源排不到一起。
+- 多个词取交集，整条的级别取各词里最差的一个。面板先分组再排：命令、应用两组按各自最好的级别定先后，同级命令在前；文件夹、文件固定跟在后面。它们晚到，位置固定才不会把看见的行往下推。组内按级别，同级照来源自己给的次序：最近常从 Popdo 打开的在前，文件再按名称短的在前、修改时间新的在前、路径。次序因此稳定。完全同名的（0 级）仍在常用的前缀命中之前。
+- 与 `Contracts.CommandSearch` 的四级一致。命令来源也给 `level`（N2），「命令」「应用」两组谁在前就靠它比。
 - 全拼不校验音节边界。理由：跨音节的误命中只会落在第 3 级末尾，换来的是 SQLite 一条语句就能筛完排好。
 - 拼音用整词转写、建索引时算好落盘。理由：整词才分得出一部分多音字，但每个名称要 35 微秒，不能在查询时对十万行现算；纯 ASCII 名称跳过。
 - 多音字读错（如「银行」）不另建读音表。理由：规格给的办法是别名（应用）；文件按名称字面仍能查到。列入第 16 节观察。
@@ -274,20 +297,37 @@ extension Capability where Service == any FileIndex { public static var fileInde
 | 写法 | 含义 | 退化 |
 |---|---|---|
 | 空格分开的词 | 都要命中名称（或拼音） | — |
+| 整串以 `/` 或 `~/` 开头 | 就是路径，空格也算在内：最后一个斜杠之前是所在文件夹，之后是筛选字；整串名称完全相同的排第一 | — |
+| `"2026/12 报告"` | 引号里的整句原样匹配，空格、斜杠、减号都是普通字 | 没有配对的引号当普通文字 |
 | `甲/乙/词` | 「甲」「乙」依次是上级目录的线索，不必相邻；最后一段是名称词，可以为空 | 空段忽略 |
-| `ext:pdf` | 后缀等于 pdf，不分大小写，开头的点忽略 | `ext:` 后面为空时当普通文字 |
+| `ext:pdf,docx`、`*.pdf` | 后缀等于其中一个，不分大小写，开头的点忽略 | 有一个为空时整段当普通文字 |
+| `种类:图片`、`kind:image` | 先按系统文件类型认，系统归不进任何一类的查 `FileType+Known.swift` 的补充清单 | 读不懂的值当普通文字 |
+| `改于:本周`、`dm:week` | 改动时间在那一段里 | 同上 |
+| `大小:>100mb`、`size:>100mb` | 十进制，不含文件夹；可以写两个合成一段范围 | 同上 |
 | `-草稿` | 名称字面不含「草稿」（不看拼音） | 单独一个 `-` 当普通文字 |
 
-- 提成标签的时机（`FilesComponent.lift`）：斜杠已经打出来的每一段目录线索；后面跟了空白的 `ext:xxx`。`-词` 留在文字里（画板 SearchFile、BaseSearchNone）。标签的 `value` 是 `dir:合同`、`ext:pdf`，或选定某个确切目录时的 `at:<根编号>/<相对路径>`。面板只在输入法没有组词时调用 `lift`。
+- 提成标签的时机（`FilesComponent.lift`）：斜杠已经打出来的每一段目录线索；后面跟了空白、已写完整的筛选（后缀、种类、改于、大小）。`-词` 留在文字里（画板 SearchFile、BaseSearchNone）。标签的 `value` 是 `dir:合同`、`ext:pdf`，`kind:image`、`dm:week`、`size:>…b`，或确切目录的 `at:<绝对路径>`（旧的 `at:<根编号>/<相对路径>` 照样认得）。绝对路径的那种带着 `trail`，就是面板画的那串路径；一次请求至多一个。面板只在输入法没有组词时调用 `lift`。
 - 请求里有文件的标签时，应用与命令来源不参与（`understandsTokens` 为假）。这就是「切换范围后不残留上一个范围的候选」。
-- 只有目录标签、没有名称词也没有后缀时，不列它下面的全部文件：列出名称匹配末位标签的目录本身，底栏写「接着输入文件名」；每行的更多动作里有「只在这里搜索」，把标签换成确切目录。
-- 文件来源不回应空输入，也不回应单个 ASCII 字符（独立索引照答，Spotlight 不问）。理由：一个字母在系统索引里的命中多到没有意义。
+- 只有目录线索（`合同/`）、没有名称词也没有筛选时，还不知道是哪一个：列出名称匹配末位标签的目录本身，底栏写「接着输入文件名」；每行按 Tab 进入，把标签换成确切目录。
+- 限定到确切目录之后就是逐层浏览：没写字列这一层的内容，写了字这一层里的在前、更深的在后，见第 7 节。
+- 空输入按类别回应：「全部」里不列文件；「文件夹」列个人、桌面、文稿、下载、已连接的磁盘与已添加的目录，只列名字、不去读里面；「文件」列最近从 Popdo 打开过的。单个 ASCII 字符 Spotlight 不问，独立索引照答。理由：一个字母在系统索引里的命中多到没有意义。
 
 **不查找规则**（FIL-02，`ExcludeRule`）
 
 `hidden`（名称以点开头或带隐藏标志的目录）、`packages`（应用包等包的内部）、`name(String)`（目录名，不分大小写）、`suffix(String)`（文件后缀）、`path(String)`（某个目录）。默认：`hidden`、`name(.git)`、`name(node_modules)`、`name(.build)`、`packages`。输入框里的文字这样认：以 `*.` 开头是后缀，含斜杠是目录路径，其余是目录名。
 
-规则只有一份，在 `FilesSettings.excludes`。扫描时不收录，Spotlight 与正文结果按路径逐段过滤，两路都生效。应用包本身永远不作为文件结果列出（APP-01）。
+「不查找」有两份，分开存，合起来判：
+
+| | 用户的规则 | 内置的开发缓存规则 |
+|---|---|---|
+| 在哪 | 偏好 `FilesSettings.excludes` | 代码 `CacheRules.swift` 的 `CacheRule.all`，照抄[规则表](../../search-navigation/rules.md) |
+| 怎么改 | 用户自己增删 | 随应用更新；用户只能按组关，偏好里只存关掉的组 |
+| 认什么 | 名称、后缀、目录 | 固定位置、独特的名称，或普通名称加标志文件（`target` 旁边有 `Cargo.toml`） |
+
+- 分开存的理由：老用户升级能拿到新规则，自己改过的也不被覆盖。
+- 三条路共用同一个 `ExcludeFilter(规则, off: 关掉的组)`：扫描、监听到改动、Spotlight 与正文结果按路径过滤。同一个文件夹在三条路上结论一致，有测试守着。先后与受保护的文件夹见搜索规格第 5 节。
+- 用户自己添加的目录若正是缓存文件夹，里面不再套内置规则，用户自己的规则仍有效。
+- 应用包本身不作为文件结果列出（APP-01）；浏览时遇到的归「应用」一类。
 
 ## 5. 数据与存储格式
 
@@ -297,12 +337,14 @@ extension Capability where Service == any FileIndex { public static var fileInde
 struct AppsSettings: Codable {                  // search.apps
     var folders: [String] = []                  // 用户添加的应用文件夹，绝对路径；三个固定的不存
     var aliases: [AliasRecord] = []
+    var openCounts: OpenCounts?                 // 打开次数
 }
 struct AliasRecord: Codable, Hashable { var alias, path, name: String; var bundleID: String? }
 public struct FilesSettings: Codable, Sendable { // search.files，定义在 SearchCommon
     public var searchesContent = false
     public var excludes: [ExcludeRule] = ExcludeRule.defaults
     public var roots: [RootRecord] = []
+    // 后加的一律可选：关掉的规则组、按时间排的文件夹、只看这一层、不再提示选目录、终端应用、打开次数
 }
 public struct RootRecord: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
@@ -316,6 +358,8 @@ public struct RootRecord: Codable, Hashable, Identifiable, Sendable {
 
 - 偏好的写法只有一种：**先读最新的，改一个字段，立刻存**，全在主线程的一段同步代码里。组件和设置区都这样写，谁也不拿缓存的旧值整份覆盖。组件另留一份只读的缓存，自己写完，或设置区调 `reload()`、发 `sync` 时刷新。
 - 别名一条对应一个应用副本（路径加包标识）。同一个别名可以给多个应用，搜索时并列（APP-02）；别名比较用 `Names.fold`，长度上限 32。
+- 后加的字段一律可选。理由：加必填的，旧版存下的偏好会整份读不出来，用户的目录清单就显示成空的。
+- 打开次数（`OpenCounts`）：应用、文件各一份，记位置、标识、次数与最近日期，不记输入过什么。至多 500 条，隔 14 天次数折半，90 天没再打开就删；用到时才算，没有定时器。应用认包标识加路径，文件认位置加「文件还是文件夹」。只用来排序。关掉就停止记录并清掉。
 - 应用目录不落盘。理由：实测全部读一遍不到 100 毫秒，少一份要清理、会过期的数据。「先列已有结果」指本次运行里上一轮的结果。
 
 **索引库**（`Data/search.files/cache/index.sqlite`，目录经能力 `.dataFolder` 的 `.cache` 类取，见[框架扩展设计](framework.md) E5）
@@ -339,12 +383,15 @@ create table entry (id integer primary key, tree integer not null,      -- 属�
                     pass integer not null);                             -- 重建时的轮次号
 create table pending(entry integer primary key, tree integer not null, deep integer not null, pass integer not null); -- 待核对的目录
 create table unreadable(entry integer primary key);                     -- 读不了的子目录
-create table meta(key text primary key, value text not null);           -- 索引全在 Schema.swift
+create table meta(key text primary key, value text not null);           -- 也记着当前生效的内置规则：编号对内容摘要
+create table if not exists skipped(entry integer primary key, rule text not null); -- 被内置规则略过的文件夹，各记命中哪条；索引全在 Schema.swift
 ```
 
 - 存父子关系而不是整条路径。理由：目录改名、移动只改一行，子项不用动（8.4 节「名称、父子关系」）。路径在查询时沿父级拼出来，同一轮查询里按目录缓存。
 - 根目录的路径存「卷加相对路径」。理由：同名外盘重连、换了挂载点都按卷 UUID 认，不会沿用另一块盘的记录（FIL-06）。
 - 不建搜索用的索引，查询就是顺序扫描。理由：包含匹配和拼音用不上 B 树；10 万行实测约 10 毫秒。100 万行贴着目标线，退路见第 11 节。
+- `skipped` 是后加的表，`user_version` 没变：版本一变，老索引就要整个重扫。每次打开时补建，只读的一方把没有这张表当成空。被略过的文件夹自己留一行（`kind = 3`），里面的不进索引。
+- `meta` 里的摘要与代码里的规则表对不上时（应用升级、开关了一组），只重看受影响的文件夹。
 - 不存正文、不存文件副本、不存图标和缩略图。
 - `user_version` 比认识的新：不打开，目录行显示「索引来自新版本」，只给「重建…」。比认识的旧：整库按清单重建。库打不开或报损坏：改名成 `index.sqlite.bad`（下次建成后删掉，期间算进占用），全部目录进入重建。理由：索引是缓存，目录清单在偏好里，重扫在用户同意过的范围内。
 - 嵌套的根（已有「工作」又加「工作/合同」）共用同一批行：内层根只是 `root.entry` 指向外层树里的那一行，所以同一路径只出现一次。移除外层时先把内层根的那一行改成 `parent = 0` 并把它的子树改记到自己名下，再删外层其余的行。外层变得不可查（离线、无权访问）时同样把内层拆出去。
@@ -365,14 +412,14 @@ flowchart LR
 - **枚举规则**：只收 `isApplication` 的包，不进任何包的内部，隐藏项跳过，普通子文件夹最多往下两层（`/Applications/Utilities` 这类）。
 - **每个应用记**：路径、包标识、版本（`CFBundleShortVersionString`）、名称集合（本地化名称、去掉 `.app` 的文件名、`CFBundleName`、`CFBundleDisplayName`，去重后各算一个 `NameKey`）、所在文件夹、包目录的修改时间。
 - **只在有查询时碰磁盘**：没有监听、没有定时器。一次面板会话（同一个 `session`）只核对一次；`search.apps.refresh` 和应用文件夹面板里的「刷新」强制重读。
-- **结果行**：双行。名称是本地化名称，副标题是所在文件夹的显示名，行尾是版本；这一行是靠别名命中的，再加一个描边标签写别名（画板 BaseSearchApp）。图标交给面板按路径加载。同名的不同路径各占一行（APP-02）。每来源最多给 20 行。
-- **动作**：打开 ⏎｜在访达中显示 ⌘⏎｜复制路径 ⌥⌘C｜（分隔）设置别名…。没有「固定」：T08 只给命令做了；条目编号是路径，稳定不变。
+- **结果行**：双行。名称是本地化名称，副标题是所在文件夹的显示名，行尾是版本；这一行是靠别名命中的，再加一个描边标签写别名（画板 BaseSearchApp）。图标交给面板按路径加载。正在运行的行尾有圆点。同名的不同路径各占一行（APP-02）。命中的全部给面板，由它在「全部」里收成 4 条加组末一行。
+- **动作**：打开 ⏎｜在访达中显示 ⌘⏎｜复制路径 ⌥⌘C｜复制名称｜显示包内容｜设置别名…；正在运行的另有（分隔）隐藏｜退出｜强制退出…（红字，先再确认一次）。访达与 Popdo 自己不给后三项。「退出」不设键：⇧⌘Q 是系统的「注销」，真机上还没试过。「显示简介」也还没试过，暂不列（`hasTriedInfo`）。条目编号是路径，稳定不变。
 - **打开**（`AppLauncher`）：
-  1. 复核：路径还在、还是应用包、包标识与记录相同。不对就抛 `.failed(.file, "应用不在原处了")`，并安排一次核对，让这一行消失。
+  1. 复核（`verify`，在收起面板之前）：路径还在、还是应用包、包标识与记录相同。不对就答「应用不在原处了」，面板把这一行变灰，下一次查询不再列它。
   2. 一律走系统的「打开」，给真实路径，并禁止用别处的同一应用顶替（`allowsRunningApplicationSubstitution = false`）。所选这份已经在跑，系统会把它带到前面，窗口全关掉的也会重新开出窗口；不用 `activate()`，后台发出的激活请求系统可以不理会。只有同一包标识在别处跑、所选这份没在跑时才带 `createsNewApplicationInstance`。
   3. 全程经 `Workspace` 协议，测试里不会真的启动任何东西。
 - **别名失效**：别名指向的路径不在目录里时，搜索不列它（APP-04：不启动同名副本），记录保留。别名面板里这一行副标题写「应用已移走」，给「重新关联…」（选一个 `.app`，换掉路径与包标识）。应用还在、只是不在任何应用文件夹里的，写「不在应用文件夹里」。
-- **关闭组件**：`shutdown()` 取消并等待读取任务，丢掉目录。命令照常可查；文件来源本来就不列应用包。
+- **关闭组件**：`shutdown()` 取消并等待读取任务，丢掉目录。命令照常可查；文件来源在全局结果里不列应用包，浏览文件夹时照列。
 
 ## 7. 文件与独立索引（T20、T21）
 
@@ -381,10 +428,22 @@ flowchart LR
 `FilesComponent.search` 对每个请求做三件事，互不等待：问独立索引（有 `.fileIndex` 时）、问 Spotlight 名称、开了正文再问 Spotlight 正文。每到一批就按**路径**合并后整份交给面板。
 
 - 合并键是规范化后的绝对路径；同一路径取较好的级别。只有正文命中的记第 4 级，行尾加「正文」标签（画板 BaseSearchBody）。不同目录的同名文件各占一行（FIL-04）。
-- 结果行一律双行：名称；副标题是「根目录显示名 / 相对的上级目录」，不在任何根下面的从个人目录写起。行尾是修改日期（「12月20日」，跨年带年份）。每来源最多给 50 行，排在后面的编号写进 `unlisted`。
+- 文件夹与文件各有 200 条名额，互不挤占；每一类一共多少写进 `counts`，数到上限或没查完的标成不准，面板写「200+」。排在后面没列出的编号写进 `unlisted`。
+- 结果行一律双行：名称；副标题是「根目录显示名 / 相对的上级目录」，不在任何根下面的从个人目录写起。行尾是修改日期（「12月20日」，跨年带年份）。
 - 预览栏：后缀对应的类型是图片、PDF、影音、演示文稿、表格、文字处理文档时声明 `preview`，纯文本、代码、文件夹、未知类型不声明。理由：对上两张画板（选中 md 没有预览栏、选中 pdf 有），而且只看后缀，不为此读文件。预览栏里是缩略图加「修改」「大小」两行，由面板画。
-- 动作：打开 ⏎｜预览 空格（更多动作里）与 ⌘Y（列表里）｜在访达中显示 ⌘⏎｜复制路径 ⌥⌘C。目录行多一项「只在这里搜索」。
-- 执行前复核：文件还在；来自索引的命中另核对文件号（卷支持持久编号时）与所在根仍可查。不对就抛 `.failed(.file, "文件不在原处了")`。
+- 动作在 `FileActions.swift`，种类、按键与哪些位置不给，见搜索规格第 4 节。「显示简介」「分享…」要访达与系统分享菜单配合，真机上还没试过，暂不列（`hasTriedInfo`、`hasTriedShare`，试成了改成 `true`）。
+- 执行前复核（`verify`）：文件还在；来自索引的命中另核对文件号（卷支持持久编号时）与所在根仍可查。不对就答「文件不在原处了」，面板留着、这一行变灰。会改磁盘的另由 `.fileWork` 凭设备号加文件号再认一次，认不准的不列这些动作。
+
+**逐层浏览与当场往下找**（`FolderListing.swift`）
+
+| 做什么 | 怎么做 | 上限 |
+|---|---|---|
+| 列这一层 | 每次现读磁盘，不读索引；不往里走、不落库、不监听。被略过的文件夹照列，标「不查找」 | 读 5 万项，列 2000 项，超出写「只列出前 2000 项」 |
+| 找更深的 | 这里在独立索引或系统索引里时，查它们 | 同上面的名额 |
+| 当场往下找（`FolderWalk`） | 写了字、两路索引都没有时，从这一层往下，先浅后深；换词就停。没有单独添加的桌面、文稿、下载、云盘等不进去，免得弹授权窗 | 5 万项、2 秒，或够 2000 条；没找完写明 |
+
+- 读磁盘都走 `DiskLane`：各开一条自己的线程，等的人只等「读完或取消」，迟到的丢掉。理由：网络盘不答复、系统在等用户授权时，读取会停在系统里收不回来，不能拖住输入、收起与停用。它不记进账本：账本要等它结束才平，而它可能永远不结束。
+- 只有用户自己进了那个文件夹，或自己写出路径并以斜杠结尾，才去读。云端没下载的不读，免得触发下载。
 
 **Spotlight**（`Spotlight` 协议，正式实现 `SystemSpotlight`）
 
@@ -392,7 +451,7 @@ flowchart LR
 - 范围：个人目录加全部已添加目录；有确切目录的标签时只查那个目录。目录线索标签、`-词`、不查找规则在结果回来后按路径过滤（`kMDItemPath` 不能进谓词）。
 - 名称谓词：每个词 `kMDItemFSName LIKE[cd] "*词*"`，后缀 `LIKE[c] "*.pdf"`。正文谓词：每个词 `kMDItemTextContent CONTAINS[cd]`。回来的先按目录线索、`-词` 与不查找规则过滤；符合条件的满 2000 条就停，每一路留最好的 200 条。
 - 可用性探针：对范围里每个根取 `MDItemCreate`，为 nil 就当这个范围没有系统索引。理由：关着的时候查询照样「成功、0 条」，不探就会把不可用说成没有文件（HST-05）。探针结果按面板会话缓存，「重试」时重探。
-- 不遍历目录，不读文件内容，不下载云端占位文件。
+- 系统搜索这一路只问系统建好的索引，不遍历目录，不读文件内容，不下载云端占位文件。文件来源并不都是这样：浏览时现读一层、没有索引时当场往下找，见上面。
 
 **输入行与提示**
 
@@ -500,6 +559,7 @@ stateDiagram-v2
 | 索引查询 | 只读连接，`owner.run("查文件名", …)` 的 `work` 里 | Task 取消时 `sqlite3_interrupt`；新查询到来先打断旧的 |
 | 索引写入（`IndexStore`） | 一个 actor，独占写连接 | 每批之间看取消；`shutdown()` 等当前批次 |
 | FSEvents 回调 | 流自己的串行队列，只做过滤后转给 `IndexStore` | 停流后 `FSEventStreamInvalidate`，再不会有回调 |
+| 看磁盘：列一层、往下找、复核 | `DiskLane` 自己的线程 | 等的人随取消离开，线程做完自己结束，迟到的丢掉 |
 | Spotlight | 查询自己的 `OperationQueue` | `stop()`；结果经 `owner.run` 的 `commit` 回主线程 |
 
 - 迟到结果有两道闸：面板的请求号，和 `owner.run` 提交前的 `Owner` 检查。组件自己不再记代次。
@@ -512,26 +572,33 @@ stateDiagram-v2
 | 情况 | 出现在哪 | 文字 | 按钮 |
 |---|---|---|---|
 | 正文查不了（范围没有系统索引，或查询出错） | 面板提示条 | 现在查不了正文，文件名仍可搜索 | 重试 |
-| 系统检索不可用，且这个范围没有独立索引 | 面板提示条 | 系统搜索没开，添加目录后可按文件名查找 | 添加目录… |
-| 有命中的根离线 | 面板提示条（磁盘图标） | 〈目录名〉未连接 | 搜索范围… |
+| 系统检索不可用，也没有添加目录 | 文件一组里的一张卡 | 选几个文件夹，就能按名称找文件（带勾选项） | 选其他…、不用、开始 |
+| 同上，用户选过「不用」 | 只在「文件」「文件夹」类别里出那张卡 | 同上 | 同上 |
+| 有命中的根离线 | 面板提示条（磁盘图标）；几个目录查不了时合成一条「3 个目录查不了」 | 〈目录名〉未连接 | 搜索范围… |
 | 有命中的根读不了或不见了 | 面板提示条 | 〈目录名〉无权访问／〈目录名〉不见了 | 搜索范围… |
 | 命中里有暂停的根 | 面板提示条 | 〈目录名〉已暂停，结果可能过期 | 继续 |
-| 首次扫描或重建没做完 | 面板提示条 | 〈目录名〉还没扫描完，结果可能不全 | — |
+| 首次扫描或重建没做完 | 面板提示条，至多每秒更新一次 | 已收录 12,400 项，还没扫完 | — |
 | 索引写不进去，或来自新版本 | 面板提示条 | 〈目录名〉的索引停了，结果可能不全 | 搜索范围… |
-| 系统检索不可用，有独立索引，但没有结果 | 面板提示条 | 系统搜索没开，只找了已添加的目录 | 添加目录… |
-| 没有结果，带着标签或排除词 | 面板空状态 | 没有结果 | 清除筛选、换个目录… |
-| 没有结果，什么筛选都没有 | 面板空状态 | 没有结果 | 清除输入（现有） |
-| 打开时应用已移走 | 提示窗，标题「没有打开」 | 应用不在原处了 | 关闭 |
-| 打开、定位、复制路径时文件已移走 | 同上 | 文件不在原处了 | 关闭 |
-| 文件读不了 | 同上 | 没有权限打开这个文件 | 关闭 |
+| 同名的文件夹都被内置规则略过了 | 文件夹一组的提示条 | 略过了 3 个叫「build」的缓存文件夹 | 列出来 |
+| 同名的文件夹都被用户的「不查找」按名称挡下了 | 文件夹一组的提示条 | 「不查找」略过了 3 个叫「node_modules」的文件夹（没查全时写「3 个以上」） | 列出来、看不查找的规则 |
+| 只看一类，名额用满了，后面还有 | 底栏 | 只列出前 200 项，再多写几个字（浏览时只有更深处的占名额，数字可能更大） | — |
+| 没有结果 | 面板空状态 | 没有结果；查了：…；没查：… | 换个目录…、看不查找的规则（带着筛选时先给「清除筛选」） |
+| 只打了一个字母 | 面板空状态 | 接着输入文件名 | — |
+| 应用一类没有结果 | 面板空状态 | 没有结果 | 添加应用文件夹… |
+| 浏览的文件夹读不了 | 面板空状态 | 文件夹不在了／没有权限／磁盘未连接／文件夹还在云端 | 回上一级（在云端的另有「在访达中显示」） |
+| 没有结果，来源没给按钮 | 面板空状态 | 没有结果 | 清除输入 |
+| 执行、预览、拖出前应用已移走 | 面板里那一行变灰 | 应用不在原处了 | — |
+| 同上，文件已移走 | 同上 | 文件不在原处了 | — |
+| 文件读不了 | 提示窗，标题「没有打开」 | 没有权限打开这个文件 | 关闭 |
 | 别名重复 | 别名面板底部一行 | 「〈另一个应用〉」也用 〈别名〉，搜索时两个都会列出 | — |
 | 索引写不进去 | 目录行，红三角 | 磁盘满了写「磁盘已满，索引停了」，别的原因写「索引写不进去」 | 重试 |
 | 索引来自新版本 | 目录行，红三角 | 索引来自新版本 | 重建… |
 
-- 「搜索范围…」「添加目录…」「换个目录…」的去处：前两个打开设置的「搜索」页并滚到「目录」一组（后一个直接弹添加面板）；「换个目录…」把查询改写成只带一个「选目录」标签，结果列出各根目录和名称匹配的目录，回车把标签换成那个确切目录。「清除筛选」把查询改写成去掉标签、后缀和排除词之后的文字。
+- 「搜索范围…」「添加目录…」「换个目录…」的去处：「搜索范围…」打开设置的「搜索」页并滚到「目录」一组；面板里的「添加目录…」直接弹系统的选文件夹窗口，选完当场收录，不经过设置（命令「添加搜索目录…」仍去设置）；「换个目录…」把查询改写成只带一个「选目录」标签，结果列出各根目录和名称匹配的目录，回车把标签换成那个确切目录。「清除筛选」去掉筛选、目录线索与排除词，只留要找的词；所在的文件夹留着。
+- 提示条都放在它所属的那一组里（`SearchNotice.category`），没写的在列表末尾。
 - 有提示条时面板不显示居中的「没有结果」，只显示提示条。理由：没扫完、离线、无权访问都不是「没有文件」。这条要面板配合（N2）。
 - 系统暂缓的原因由 T05 给固定枚举，本卡只映射成短句：录屏中「录屏结束后继续」、内存紧张「内存紧张，稍后继续」、磁盘紧张「磁盘空间不足，稍后继续」。短句在 `Contracts/DeferralText.swift`，只此一份。
-- 没有画板的三句（目录不见了、还没扫描完、系统搜索没开）是本文定的，按界面规格第 3 节的写法：结果、原因、下一步。
+- 当初没有画板的几句（目录不见了等）是本文定的，按界面规格第 3 节的写法：结果、原因、下一步。
 - 诊断只记次数、耗时、行数和错误类别；查询文字、文件名、路径一律不进日志和账本的标签。
 
 **确认窗**（都经能力 `.prompts`；设置区里是 `SettingsContext.prompts`）
@@ -548,13 +615,14 @@ stateDiagram-v2
 
 | 位置 | 内容 | 卡 | 写入 |
 |---|---|---|---|
-| 「应用」组件行下 | 「应用文件夹　n 个　管理…」「别名　n 个　管理…」 | T19 | — |
+| 「应用」组件行下 | 「应用文件夹　n 个　管理…」「别名　n 个　管理…」「常用的在前」开关与「清除」 | T19、搜索规格 T13 | 开关与清除改 `openCounts` |
 | 面板「应用文件夹」 | 四行以上：名称、应用数；固定的画锁，用户加的给减号。底部「添加…」「刷新」「完成」 | T19 | 改 `AppsSettings.folders`；「刷新」在面板里重数各文件夹 |
 | 面板「别名」 | 每行：图标、名称、所在文件夹、别名输入框、清除。失效的行写「应用已移走」加「重新关联…」。底部「添加应用…」「完成」 | T19 | 输入框失去焦点或回车时写 `aliases` |
-| 「文件」组件行下 | 「同时查正文」开关 | T20 | 写 `searchesContent` |
+| 「文件」组件行下 | 「同时查正文」开关、「常用的在前」开关与「清除」、「终端应用」选择 | T20、搜索规格 T13、T14 | 写 `searchesContent`、`openCounts`、`terminal` |
 | 「目录」一组，组名右侧加号 | 每个根一行，状态见第 7 节；「…」菜单：刷新、在访达中显示、重建…、移除… | T21 | 改 `roots` 后发 `search.files.sync`；刷新、重建发对应动作 |
 | 面板「添加目录」 | 目录选择（弹文件夹面板）、三个勾选加一个输入框的「不查找」、两行说明、「取消」「添加并扫描」 | T21（不查找的部分用 T20 的 `ExcludeEditor`） | 勾选写回全局的 `excludes`，再加一条 `RootRecord`，发 `sync` |
-| 「不查找」一组，组名右侧加号 | 每条规则一个可去掉的标签 | T20 | 写 `excludes` 后发 `sync` |
+| 「不查找」一组，组名右侧加号 | 每条规则一个可去掉的标签；一行「开发缓存与构建产物　略过了 n 个文件夹　管理…」 | T20、搜索规格 T14 | 写 `excludes` 后发 `sync` |
+| 面板「开发缓存与构建产物」 | 十组各一个开关与略过的数量，点开看这一组认哪些名称、要什么标志 | 搜索规格 T14 | 写 `offCacheGroups` 后发 `sync` |
 
 - 没有 `.fileIndex`（没装 T21）时不出现「目录」一组。文件组件关着时「目录」「不查找」两组照常显示、可改，目录行的数字来自 `IndexSummary`（只读打开库读两个数就关），不为此创建实例。
 - `IndexSummary` 在 `IndexReader.swift` 里。
@@ -582,7 +650,8 @@ stateDiagram-v2
 | 项 | 目标或上限 | 依据 |
 |---|---|---|
 | 应用查询 | 内存里匹配，当场返回；首次读目录 ≤ 150 毫秒（M1 待实测） | 探针 100 个应用约 50 毫秒 |
-| 文件名查询，10 万项暖查询 | P95 ≤ 100 毫秒（9.2 节） | 探针 8 至 11 毫秒 |
+| 文件名查询，10 万项暖查询 | P95 ≤ 100 毫秒（9.2 节） | 探针 8 至 11 毫秒。成品早先量到过 46、73、77 毫秒；机器很忙时 85 至 480 毫秒，最近两次 112 与 117 毫秒，没达标，待空闲时复量 |
+| 进入有 2000 项的本地文件夹 | ≤ 150 毫秒 | 测试量到约 70 至 80 毫秒 |
 | 100 万项 | 只记录，不设目标 | 探针 79 至 108 毫秒，M1 上预计超线 |
 | 改名可见 | 2 秒内 | 事件延迟 0.5 秒加一批核对 |
 | 库大小 | 约 200 字节一项 | 探针 |
@@ -610,10 +679,12 @@ stateDiagram-v2
 ## 12. 隐私
 
 - 索引只有名称、父子关系、类型、时间、大小、文件号。没有正文、摘要、缩略图。
-- 只扫描用户在添加面板里确认过的目录，开启文件组件本身不扫描任何东西（8.2 节）。添加前写明会收录 Spotlight 排除的位置。
+- 只扫描用户确认过的目录，开启文件组件本身不扫描任何东西（8.2 节）。此外只在用户自己进了一个文件夹、或写出它的路径并以斜杠结尾时，当场读那一层；在里面写了字而没有索引时才往下找。读到的不留。添加前写明会收录 Spotlight 排除的位置。
 - 不要求完全磁盘访问，不改系统的 Spotlight 设置，不跟随符号链接走出范围，不触发云端占位文件下载。
 - 被撤权、移除、离线的根，命中当场隐藏（查询时按树过滤），不等清理完成。撤权没有通知，常在这次查询里才由索引发现：文件来源收到索引的答复后按那时的目录状态重算，系统搜索给的命中不论先到后到都剔除，里面单独添加的目录照留。
 - 查询文字不落盘、不进日志、不发给任何服务；本组没有网络请求。Spotlight 查询在本机系统服务里完成。
+- 打开次数只在本机偏好里，记位置、次数与最近日期，不记输入过什么；设置里能关、能清。
+- 改磁盘的动作只在用户选了它之后做：从不覆盖同名文件，没有永久删除。
 - 别名和目录清单属于偏好（8.4 节），随「重置设置」清掉；索引属于数据，随「清除…」清掉；两者互不牵连。
 - 复制路径只在用户选了这个动作时写一次剪贴板，经 `.clipboard`。
 
@@ -626,6 +697,8 @@ stateDiagram-v2
 | `AppFolders`（列应用文件夹、读包信息） | `FileManager`、`Bundle` | `FakeAppFolders`：内存里的应用表，**记录每次枚举**，可改、可删 |
 | `Workspace`（打开应用与文件、访达定位、查在跑的进程） | `NSWorkspace` | `FakeWorkspace`：只记调用，可设「这个包标识已从别处在跑」 |
 | `Spotlight`（查询、探针） | `NSMetadataQuery`、`MDItemCreate` | `FakeSpotlight`：按脚本分批、乱序、卡住不回、报不可用 |
+| `FileDisk`（看一眼路径、现读一层、认标志文件） | `readdir`、`fstatat` 等，只在 `DiskLane` 上调用 | `FakeDisk`：内存里的文件夹，可以永不返回 |
+| `FileWork`（改名、移动、废纸篓、打开方式、终端） | `SystemFileWork`，另有只动临时目录的应用测试「文件操作」 | `FakeFileWork`：只记调用（在 `ToolkitTestSupport`） |
 | `FileTree`（列目录、取文件信息） | `readdir`、`fstatat` | `World`：内存里的目录树，支持新建、改名、移动、删除、读不了、占位目录、不稳定的文件号 |
 | `ChangeFeed`（事件流、事件库 UUID、当前事件号） | FSEvents | 同一个 `World`：手动投事件，可丢、可合并、可断档、可换 UUID |
 | `Volumes`（在线的卷、挂载与卸载） | `URLResourceValues`、`NSWorkspace` 通知 | 同一个 `World`：两块同名不同 UUID 的盘，插拔 |
@@ -638,7 +711,7 @@ SQLite 用真的，库放测试自己的临时目录。时间用注入的 `now`�
 | 卡 | 测试 |
 |---|---|
 | T19 | 别名与拼音找到同名应用里指定的那一份，打开与定位用的是同一条路径｜移走后刷新，别名不指向同名的另一份，别名记录还在｜没有应用查询时枚举次数为零｜一次面板会话只核对一次｜停用后到达的读取结果不提交｜同一包标识已从别处在跑时带新实例打开｜重复别名并列列出 |
-| T20 | 两个目录同名文档，带目录标签只剩目标｜只有正文含的词，开了正文才出现并标「正文」｜查询乱序，旧请求的批次不覆盖新结果｜Spotlight 探针为假时出「查不了正文」提示条，名称结果还在，`FakeSpotlight` 的遍历计数为零｜两路同一路径只出一行｜不查找规则对两路都生效｜执行前文件已换成另一个，报失效不打开｜`lift` 与 `FileQuery.parse` 的语法表逐行 |
+| T20 | 两个目录同名文档，带目录标签只剩目标｜只有正文含的词，开了正文才出现并标「正文」｜查询乱序，旧请求的批次不覆盖新结果｜Spotlight 探针为假时出「查不了正文」提示条，名称结果还在，Spotlight 这一路的遍历计数为零｜两路同一路径只出一行｜不查找规则对两路都生效｜执行前文件已换成另一个，报失效不打开｜`lift` 与 `FileQuery.parse` 的语法表逐行 |
 | T21 | 不碰 Spotlight 也能查到目标（名称、拼音、目录线索、后缀、排除）｜**随机改动对照**：对 `World` 做几百步随机的新建、改名、跨目录移动、删除，其间随机丢事件、暂停、重启，最后索引导出的路径集合与全量枚举一致｜暂停期间零枚举、零流，已有结果可查并带过期提示，执行前复核拦下已删的｜系统暂缓时不派下一批，放行后继续；用户暂停的不被放行带起来｜撤权后命中当场隐藏｜同名卷重连不认另一块盘的记录｜关闭再开启、清除、移除外层保留内层｜重建期间旧结果可查｜崩溃在批次中间（事务没提交）后重开，结果仍与全量一致 |
 
 **规模测量**（T21，按专项文档）：1 万、10 万、100 万三档合成目录，记录首扫耗时、库大小、空闲内存、查询 P50 与 P95、改动可见延迟、峰值 CPU。合成树建在测试的临时卷位置，跑完删除。这一项标成可单独运行的套件，不随每次 `swift test`。
@@ -723,3 +796,23 @@ extension Registration {
 | 网络卷、exFAT 的文件号稳定性与事件 | 没有设备 | 这类卷不做认领、不起流，只手动刷新 |
 | 面板拖入、固定、「功能未开启」行与本组条目的配合 | 归 T08、T09 | 本组只保证条目编号稳定、动作可枚举 |
 | 结果里的图片交给编辑、识字 | 规格 FIL 各条没有要求 | 本轮不做，留给 T09 的交入路径 |
+
+## 17. 真机待验清单
+
+下面的都**没有验证**。要弹系统窗、动别的应用或占用屏幕，等用户同意后在真机上逐项记「是」或「否」。前五组对应搜索规格验收标准里的真机五条。
+
+| 组 | 逐项 | 不成立时 |
+|---|---|---|
+| 授权窗 | 没给过权限时进入「文稿」：出现授权窗时面板不收；点允许后面板还在、内容列出；点不允许后写「没有权限」；首次选目录点「开始」后接连弹几个窗，面板也不收 | 改成先说明再读 |
+| 废纸篓 | 移到废纸篓后点「撤销」回到原处，macOS 15 与当前系统各一次；主菜单「撤销」与 ⌘Z 一样 | 撤不回来就改成先确认（搜索规格决策 12） |
+| 简介、分享、⇧⌘Q | 「显示简介」调得起访达的简介窗；分享菜单贴着面板弹出，点回原应用时收起、不抢键盘，按 Esc 时键盘回面板；⇧⌘Q 在动作层里收得到、不触发注销 | 前两项试成了才把 `hasTriedInfo`、`hasTriedShare` 改成 `true`；⇧⌘Q 不成就一直不设键 |
+| 拖出 | 结果行拖到访达与聊天窗口；拖动时面板不盖住自己、不把它当成交入 | 只留「复制文件」 |
+| 旁白 | 念得出组名、条数与「文件夹」；自定操作的次序与动作层一致 | 改标签 |
+| 面板与别的窗口 | 右键菜单弹出时面板不收；选文件夹窗口关掉后键盘回到面板；已切到别的应用时不抢 | 查 `opensWindow` 的处理 |
+| 输入 | 动作层里用中文输入法打字、滚动条拖得动；改名时把文件拖到名称框里不出错 | 按现象修 |
+| 应用的操作 | 真的退出（含有没保存的内容时）、强制退出、隐藏、显示包内容；iPhone、iPad 应用也试 | 该类应用不给这一项 |
+| 终端与打开方式 | 系统「终端」与换过的终端都停在对的文件夹；「打开方式」列得出应用与图标，「选其他应用…」能用 | 按现象修 |
+| 云盘、外盘 | iCloud 没下载的文件夹写「还在云端」、不触发下载；网络盘断开时面板不卡，写「磁盘未连接」 | 按现象修 |
+| 从访达过来 | 服务菜单「在 Popdo 里搜索」只在选中文件夹时出现；Popdo 没运行时也收得到；选了几个只搜第一个；收起后焦点回访达 | 按现象修 |
+| 系统搜索 | 在开着 Spotlight 的机器上，名称、正文、`种类:代码` 都有命中，与独立索引一致 | 见第 16 节 |
+| 外观 | 换过系统强调色后，选中行、类别、勾选在真窗口里看得清，深浅色各一次 | 改颜色 |
