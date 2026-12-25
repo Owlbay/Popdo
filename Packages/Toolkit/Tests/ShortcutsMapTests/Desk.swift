@@ -115,7 +115,7 @@ func menu(_ title: String, _ menu: String, _ combo: KeyCombo, globe: Bool = fals
 extension MapModel {
     var rows: [MapRow] { items.compactMap(\.row) }
     func row(_ title: String) -> MapRow? { rows.first { $0.title == title } }
-    /// 列表从上到下写了什么。组标题写成「› 系统 41」或「⌄ 一下 5」。
+    /// 列表从上到下写了什么。组标题写成「› 系统 41」或「⌄ Popdo 5」。
     var lines: [String] {
         items.map { item in
             switch item.body {

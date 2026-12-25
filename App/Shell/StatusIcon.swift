@@ -8,7 +8,7 @@ struct StatusIcon: Equatable {
     /// 图形右边的时长；没有计时就是空的。
     var time = ""
     /// 旁白名。
-    var label = "「一下」菜单"
+    var label = "Popdo 菜单"
 
     /// 有几个会话在计时，取排在最前的那个，次序由 `StatusTicker` 按开始计时的先后排好。在录比「需要处理」要紧，图形让给它，旁白两样都念。
     init(sessions: [Session], needsAttention: Bool, now: ContinuousClock.Instant = .now) {

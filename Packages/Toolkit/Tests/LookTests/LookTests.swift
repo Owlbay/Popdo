@@ -48,31 +48,32 @@ import Testing
         NSGraphicsContext.restoreGraphicsState()
         return TestImage.pixel(c.makeImage()!, Int(x / 24 * CGFloat(pixels)), Int(y / 24 * CGFloat(pixels)))
     }
-    @Test(arguments: [18, 48] as [CGFloat]) func 待命是模板图_一横一点(size: CGFloat) {
+    @Test(arguments: [18, 48] as [CGFloat]) func 待命是模板图_P加圆点(size: CGFloat) {
         let image = BrandMark.template(size: size)
         #expect(image.isTemplate)
         #expect(image.size == CGSize(width: size, height: size))
-        #expect(at(image, 12, 7.5) == [0, 0, 0, 255])
-        #expect(at(image, 4, 7.5)[3] == 255)
-        #expect(at(image, 12, 16.2) == [0, 0, 0, 255])
-        #expect(at(image, 12, 11)[3] == 0)   // 横与点之间有空
-        #expect(at(image, 4, 16.2)[3] == 0)
+        #expect(at(image, 5.8, 18) == [0, 0, 0, 255])   // 竖
+        #expect(at(image, 18.2, 9.5)[3] == 255)          // 碗
+        #expect(at(image, 12, 9.5) == [0, 0, 0, 255])    // 点
+        #expect(at(image, 16, 9.5)[3] == 0)              // 碗与点之间有空
+        #expect(at(image, 9, 16.4)[3] == 0)              // 碗底不与竖相接
+        #expect(at(image, 15, 20)[3] == 0)
     }
-    @Test func 需要处理带颜色_横不变_点换成三角() {
-        let image = BrandMark.attention(size: 48, bar: .white, triangle: NSColor(hex: 0xF2B04A))
+    @Test func 需要处理带颜色_P不变_点换成三角() {
+        let image = BrandMark.attention(size: 48, stem: .white, triangle: NSColor(hex: 0xF2B04A))
         #expect(!image.isTemplate)
-        #expect(at(image, 12, 7.5) == [255, 255, 255, 255])
-        #expect(at(image, 12, 17.5) == [0xF2, 0xB0, 0x4A, 255])
-        #expect(at(image, 8.6, 19.4)[3] == 255)   // 三角的左下角，圆点到不了这里
-        #expect(at(BrandMark.template(size: 48), 8.6, 19.4)[3] == 0)
+        #expect(at(image, 5.8, 18) == [255, 255, 255, 255])
+        #expect(at(image, 12, 10) == [0xF2, 0xB0, 0x4A, 255])
+        #expect(at(image, 9.4, 11.4)[3] == 255)   // 三角的左下角，圆点到不了这里
+        #expect(at(BrandMark.template(size: 48), 9.4, 11.6)[3] == 0)
     }
     @Test func 正在录是红点_暂停的点照旧并加双竖() {
-        let live = BrandMark.recording(size: 48, bar: .white, dot: NSColor(hex: 0xFF6A5E))
+        let live = BrandMark.recording(size: 48, stem: .white, dot: NSColor(hex: 0xFF6A5E))
         #expect(!live.isTemplate && live.size == CGSize(width: 48, height: 48))
-        #expect(at(live, 12, 7.5) == [255, 255, 255, 255] && at(live, 12, 16.2) == [0xFF, 0x6A, 0x5E, 255])
+        #expect(at(live, 5.8, 18) == [255, 255, 255, 255] && at(live, 12, 9.5) == [0xFF, 0x6A, 0x5E, 255])
         let paused = BrandMark.paused(size: 18)
         #expect(paused.isTemplate && paused.size == CGSize(width: 33, height: 18))
-        #expect(at(paused, 12, 7.5) == [0, 0, 0, 255] && at(paused, 12, 16.2) == [0, 0, 0, 255])
+        #expect(at(paused, 5.8, 18) == [0, 0, 0, 255] && at(paused, 12, 9.5) == [0, 0, 0, 255])
         #expect(at(paused, 34.7, 12)[3] == 255 && at(paused, 41.3, 12)[3] == 255 && at(paused, 38, 12)[3] == 0)
     }
 }

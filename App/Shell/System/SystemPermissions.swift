@@ -136,7 +136,7 @@ import Speech
 private final class SwitchSample: NSView {
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 228, height: 52))
-        let icon = NSImageView(image: NSApp.applicationIconImage), name = NSTextField(labelWithString: "一下"), toggle = NSSwitch()
+        let icon = NSImageView(image: NSApp.applicationIconImage), name = NSTextField(labelWithString: "Popdo"), toggle = NSSwitch()
         name.font = .systemFont(ofSize: 13, weight: .medium)
         toggle.state = .on; toggle.controlSize = .small; toggle.refusesFirstResponder = true
         toggle.sizeToFit(); name.sizeToFit()
@@ -146,7 +146,7 @@ private final class SwitchSample: NSView {
         toggle.autoresizingMask = .minXMargin
         [icon, name, toggle].forEach(addSubview)
         setAccessibilityElement(true); setAccessibilityRole(.image)
-        setAccessibilityLabel("在系统设置里把「一下」的开关打开")
+        setAccessibilityLabel("在系统设置里把 Popdo 的开关打开")
         setAccessibilityChildren([])
     }
     required init?(coder: NSCoder) { fatalError() }

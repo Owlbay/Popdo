@@ -217,7 +217,7 @@ import Testing
         commands.present(); try type("设置", in: commands)
         let item = try #require(commands.model.selected?.item)
         #expect(item.preview == nil && item.subtitle == nil && item.accessories.isEmpty && !item.isDimmed && item.unavailable == nil)
-        #expect(commands.model.selected?.isAmbiguous == false && commands.model.selected?.spokenDetail == "来源 一下，也叫 设置、打开设置、偏好设置")
+        #expect(commands.model.selected?.isAmbiguous == false && commands.model.selected?.spokenDetail == "来源 Popdo，也叫 设置、打开设置、偏好设置")
     }
 
     @Test func 动作多于一个才有底栏_CmdK展开后列表与选中行不变() {

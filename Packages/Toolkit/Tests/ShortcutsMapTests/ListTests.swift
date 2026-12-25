@@ -20,7 +20,7 @@ import ToolkitTestSupport
 
     @Test func 冲突组在最前_成对_不在原组重复_两行各有去处() async throws {
         let desk = try Desk(Self.clash()), model = try await desk.open()
-        #expect(model.lines == ["⌄ 冲突 2", "窗口截图", "应用程序窗口", "剪贴板历史", "⌄ 一下 3", "搜索", "区域截图", "截图翻译", "› 固定按键 3", "› 画板", "› 系统 3", MapList.blind])
+        #expect(model.lines == ["⌄ 冲突 2", "窗口截图", "应用程序窗口", "剪贴板历史", "⌄ Popdo 3", "搜索", "区域截图", "截图翻译", "› 固定按键 3", "› 画板", "› 系统 3", MapList.blind])
         let own = try #require(model.row("窗口截图")), other = try #require(model.row("应用程序窗口")), alone = try #require(model.row("剪贴板历史"))
         #expect(own.reason == "「应用程序窗口」在用" && own.isConflict && own.keys == [Keystroke(down)] && own.destination == .edit("demo.窗口截图"))
         #expect(other.detail == "系统 · 调度中心" && other.keys.isEmpty && other.reason == nil && other.destination?.title == "打开系统设置")
@@ -33,19 +33,19 @@ import ToolkitTestSupport
         let edges = model.items.compactMap { item -> MapItem.Edges? in if case .row(_, let edges) = item.body { edges } else { nil } }
         #expect(edges == [.top, .bottom, [.top, .bottom]])
     }
-    @Test func 自己的两个动作同键_成对_第二行写一下() async throws {
+    @Test func 自己的两个动作同键_成对_第二行写自己的名字() async throws {
         let model = try await Desk(FakeDirectory([own("区域截图", area), own("窗口截图", area, .occupied)])).open()
-        #expect(model.lines == ["⌄ 冲突 1", "窗口截图", "区域截图", "› 画板", MapList.blind])   // 全在冲突组里，就没有「一下」一组
-        #expect(model.row("窗口截图")?.reason == "「区域截图」在用" && model.row("区域截图")?.detail == "一下" && model.row("区域截图")?.destination == .edit("demo.区域截图"))
+        #expect(model.lines == ["⌄ 冲突 1", "窗口截图", "区域截图", "› 画板", MapList.blind])   // 全在冲突组里，就没有 Popdo 一组
+        #expect(model.row("窗口截图")?.reason == "「区域截图」在用" && model.row("区域截图")?.detail == "Popdo" && model.row("区域截图")?.destination == .edit("demo.区域截图"))
     }
     @Test func 没有冲突时没有这一组() async throws {
         let model = try await Desk(FakeDirectory([own("搜索", jay)], system: [system("应用程序窗口", down)])).open()
-        #expect(model.lines == ["⌄ 一下 1", "搜索", "› 画板", "› 系统 1", MapList.blind])
+        #expect(model.lines == ["⌄ Popdo 1", "搜索", "› 画板", "› 系统 1", MapList.blind])
         #expect(!model.lines.contains { $0.contains("冲突") || $0.contains("可用") })
     }
     @Test func 没设过快捷键_只有一行_去设置() async throws {
         let desk = try Desk(FakeDirectory()), model = try await desk.open()
-        #expect(model.lines.prefix(2) == ["⌄ 一下", "还没有设置快捷键"] && model.destination == .bind)
+        #expect(model.lines.prefix(2) == ["⌄ Popdo", "还没有设置快捷键"] && model.destination == .bind)
         model.go()
         #expect(desk.hosts.reveal.targets == [.shortcuts] && desk.component.panel == nil)
     }
@@ -55,7 +55,7 @@ import ToolkitTestSupport
     }
     @Test func 没在生效又没有原因的_留在原组_键帽半透明() async throws {
         let model = try await Desk(FakeDirectory([own("搜索", jay), own("窗口截图", down, .idle)], system: [system("应用程序窗口", down)])).open()
-        #expect(model.lines.prefix(3) == ["⌄ 一下 2", "搜索", "窗口截图"])
+        #expect(model.lines.prefix(3) == ["⌄ Popdo 2", "搜索", "窗口截图"])
         let idle = try #require(model.row("窗口截图")), plain = try #require(model.row("搜索"))
         #expect(idle.isCapDimmed && idle.reason == nil && !idle.isConflict && idle.destination == .edit("demo.窗口截图"))
         #expect(!plain.isCapDimmed && !plain.isDimmed)
@@ -77,7 +77,7 @@ import ToolkitTestSupport
         let model = try await Desk(Self.clash()).open()
         model.type("截")
         // 「窗口截图」在冲突组里，命中一方就整块留下。固定按键按所在界面命中，系统按分类命中。
-        #expect(model.lines == ["⌄ 冲突 1", "窗口截图", "应用程序窗口", "⌄ 一下 2", "区域截图", "截图翻译", "⌄ 固定按键 2", "复制", "移动 1 像素", "⌄ 系统 1", "截屏和录制选项", MapList.blind])
+        #expect(model.lines == ["⌄ 冲突 1", "窗口截图", "应用程序窗口", "⌄ Popdo 2", "区域截图", "截图翻译", "⌄ 固定按键 2", "复制", "移动 1 像素", "⌄ 系统 1", "截屏和录制选项", MapList.blind])
         model.type("录音")
         #expect(model.items.isEmpty && model.message?.title == "没有结果" && model.message?.detail == nil && model.destination == nil && !model.hasFooter)
         model.type("")
@@ -96,7 +96,7 @@ import ToolkitTestSupport
     @Test func 只写修饰键是筛选() async throws {
         let model = try await Desk(Self.clash()).open()
         model.type("⌃⌘")
-        #expect(model.lines == ["⌄ 冲突 1", "剪贴板历史", "⌄ 一下 3", "搜索", "区域截图", "截图翻译", "⌄ 系统 1", "新建备忘录", MapList.blind])
+        #expect(model.lines == ["⌄ 冲突 1", "剪贴板历史", "⌄ Popdo 3", "搜索", "区域截图", "截图翻译", "⌄ 系统 1", "新建备忘录", MapList.blind])
     }
     @Test func 查找时收起一组_换了词又展开_不记住() async throws {
         let desk = try Desk(Self.clash()), model = try await desk.open()
@@ -134,12 +134,12 @@ import ToolkitTestSupport
         #expect(await eventually { model.row("下移一层") != nil })
         model.type("ctrl down")
         #expect(model.lines == ["应用程序窗口", "窗口截图", "下移一层", MapList.blind])
-        #expect(model.rows.map(\.detail) == ["系统 · 调度中心", "一下", "画板 · 排列"])
+        #expect(model.rows.map(\.detail) == ["系统 · 调度中心", "Popdo", "画板 · 排列"])
         #expect(model.rows.map(\.reason) == [nil, "「应用程序窗口」在用", "被盖住"])
         #expect(model.rows.map(\.isDimmed) == [false, false, true] && model.rows.allSatisfy(\.keys.isEmpty))
         #expect(model.rows[2].icon == .app && model.selectedTitle == "应用程序窗口" && model.destination?.title == "打开系统设置")
         model.type("⌘K")
-        #expect(model.rows.map(\.detail) == ["一下 · 搜索"] && model.rows[0].destination == nil)
+        #expect(model.rows.map(\.detail) == ["Popdo · 搜索"] && model.rows[0].destination == nil)
     }
     @Test func 没有名称的保留键排第一_第二行不变灰() async throws {
         let model = try await Desk(FakeDirectory([own("区域截图", save)], reserved: [save])).open()

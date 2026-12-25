@@ -2,7 +2,7 @@ import Contracts
 import Foundation
 
 public struct KeyEntry: Identifiable, Sendable, Equatable {
-    /// 系统快捷键、服务、App 快捷键要分开：它们谁先收到各不相同，只有系统快捷键才会让「一下」的键成冲突。
+    /// 系统快捷键、服务、App 快捷键要分开：它们谁先收到各不相同，只有系统快捷键才会让 Popdo 的键成冲突。
     public enum Source: Sendable, Equatable {
         case own(ActionID)
         case fixed(ActionID, scope: ScopeID)
@@ -45,7 +45,7 @@ public struct KeyEntry: Identifiable, Sendable, Equatable {
     /// 跨快照不变，面板靠它让选中行不跳。
     public var id: String
     public var title: String, aliases: [String], symbol: String
-    /// 所在菜单、所在界面或分类。「一下」的全局键为空。
+    /// 所在菜单、所在界面或分类。Popdo 的全局键为空。
     public var detail: String
     /// 只有固定按键会有几个。
     public var keys: [Keystroke]
@@ -55,7 +55,7 @@ public struct KeyEntry: Identifiable, Sendable, Equatable {
         self.id = id; self.title = title; self.aliases = aliases; self.symbol = symbol; self.detail = detail
         self.keys = keys; self.source = source; self.trouble = trouble
     }
-    /// 「一下」的这个键现在按了没用。
+    /// Popdo 的这个键现在按了没用。
     public var isConflict: Bool {
         switch trouble {
         case .usedBy, .fixedKey, .reservedBySystem, .occupied, .refusedBySystem, .unusable: true
@@ -74,7 +74,7 @@ public enum AppKeys: Sendable, Equatable {
     case loaded(name: String, partial: Bool), needsPermission, unreadable(name: String)
 }
 
-/// 某一刻的全部条目，是值，丢掉就没了。次序：「一下」的全局键、固定按键、系统快捷键、服务、App 快捷键、当前应用。
+/// 某一刻的全部条目，是值，丢掉就没了。次序：Popdo 的全局键、固定按键、系统快捷键、服务、App 快捷键、当前应用。
 public struct KeySnapshot: Sendable, Equatable {
     public internal(set) var entries: [KeyEntry]
     /// 系统的三样并进来了没有。
@@ -82,7 +82,7 @@ public struct KeySnapshot: Sendable, Equatable {
     /// 没读过为 nil。
     public internal(set) var app: AppKeys?
     let reserved: Set<KeyCombo>
-    /// 已注册成功的「一下」全局键：只有它们真的收得到按键。
+    /// 已注册成功的 Popdo 全局键：只有它们真的收得到按键。
     private let registered: Set<KeyEntry.ID>
     /// 原因里要写的功能名称。
     private let features: [ComponentID: String]
@@ -165,7 +165,7 @@ extension KeySnapshot {
             KeyOwner(entry: entry, isCovered: !entry.isFixed && sorted.contains { layer(of: $0) < layer(of: entry) && receives($0, before: entry) })
         }
     }
-    /// 谁先收到。没有名称的保留键接在系统快捷键后面，只为好找；没生效的「一下」全局键收不到，排在生效的那个后面。
+    /// 谁先收到。没有名称的保留键接在系统快捷键后面，只为好找；没生效的 Popdo 全局键收不到，排在生效的那个后面。
     private func layer(of entry: KeyEntry) -> Int {
         switch entry.source {
         case .system: 0
@@ -176,7 +176,7 @@ extension KeySnapshot {
         case .fixed: 6
         }
     }
-    /// 排在前面的是不是真的会先收到。没有名称的保留键没有验证过，没注册上的「一下」全局键按了到不了它。
+    /// 排在前面的是不是真的会先收到。没有名称的保留键没有验证过，没注册上的 Popdo 全局键按了到不了它。
     private func receives(_ owner: KeyEntry, before entry: KeyEntry) -> Bool {
         switch owner.source {
         case .reserved: false

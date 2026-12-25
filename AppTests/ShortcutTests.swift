@@ -549,7 +549,7 @@ import Testing
     @Test func 有冲突时菜单栏图标不变() async throws {
         keys.occupied = [j]
         let app = try launch(["host.search": j]), model = app.shortcuts, menu = StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault); defer { menu.remove() }
-        func isPlain() -> Bool { menu.item.button?.image?.isTemplate == true && menu.item.button?.accessibilityLabel() == "「一下」菜单" }
+        func isPlain() -> Bool { menu.item.button?.image?.isTemplate == true && menu.item.button?.accessibilityLabel() == "Popdo 菜单" }
         #expect(model.hasConflict && isPlain())
         try await app.runtime.disable(["demo.reader"]); #expect(model.hasConflict && isPlain())
         keys.occupied = []; model.retry("host.search"); menu.refreshIcon()
@@ -838,7 +838,7 @@ import Testing
 
     @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() {
         let app = launch(Composition.registrations(only: "capture", "clipboard")), model = app.shortcuts
-        #expect(model.groups.map(\.title) == ["一下", "截图", "剪贴板"] && bindable(app).count == 19)
+        #expect(model.groups.map(\.title) == ["Popdo", "截图", "剪贴板"] && bindable(app).count == 19)
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         #expect(model.categories.map(\.title) == ["查找", "图片", "其他"])
         #expect(model.categories.map { $0.rows.map(\.title) } == [

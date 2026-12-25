@@ -14,7 +14,7 @@ import PluginRuntime
     override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil,
          front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
         super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, front: front, restart: restart)
-        item.button?.toolTip = "一下"
+        item.button?.toolTip = "Popdo"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -37,8 +37,8 @@ import PluginRuntime
         if isNew {
             button.image = switch icon.mark {
             case .idle: BrandMark.template(size: 18)
-            case .attention: BrandMark.attention(size: 18, bar: bar, triangle: triangle)
-            case .recording: BrandMark.recording(size: 18, bar: bar, dot: dot)
+            case .attention: BrandMark.attention(size: 18, stem: stem, triangle: triangle)
+            case .recording: BrandMark.recording(size: 18, stem: stem, dot: dot)
             case .paused: BrandMark.paused(size: 18)
             }
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
@@ -48,7 +48,7 @@ import PluginRuntime
         button.setAccessibilityLabel(icon.label)
     }
     // 不是模板图，系统不会替它换色。菜单栏的深浅随桌面图片变，与应用外观无关，所以画的时候才取。
-    private static let bar = color(light: .black, dark: .white)
+    private static let stem = color(light: .black, dark: .white)
     private static let triangle = color(light: NSColor(srgbRed: 0xC4 / 255, green: 0x6A / 255, blue: 0, alpha: 1),
                                         dark: NSColor(srgbRed: 0xF2 / 255, green: 0xB0 / 255, blue: 0x4A / 255, alpha: 1))
     private static let dot = color(light: NSColor(srgbRed: 0xE5 / 255, green: 0x35 / 255, blue: 0x2B / 255, alpha: 1),

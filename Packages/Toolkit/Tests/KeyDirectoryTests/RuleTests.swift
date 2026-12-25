@@ -159,7 +159,7 @@ import Testing
     }
     @Test func 不报_前台是自己() async {
         let desk = Desk([own("区域截图", more)], menu: [menu("全选同类", more)]), before = desk.directory.ownSnapshot()
-        #expect(await desk.directory.adding(app: getpid(), named: "一下", to: before) == before)
+        #expect(await desk.directory.adding(app: getpid(), named: "Popdo", to: before) == before)
         #expect(before.app == nil && desk.reads.withLock(\.isEmpty))
     }
 

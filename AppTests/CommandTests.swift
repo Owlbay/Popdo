@@ -368,7 +368,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         #expect(again.messageText == "允许录屏" && again.informativeText == "用途。\n在「录屏与系统录音」里打开。")
         #expect(again.buttons.map(\.title) == ["打开系统设置", "以后"] && again.buttons[1].keyEquivalent == "\u{1B}")
         let sample = try #require(again.accessoryView)
-        #expect(sample.accessibilityLabel() == "在系统设置里把「一下」的开关打开" && sample.hitTest(NSPoint(x: 200, y: 26)) == nil)
+        #expect(sample.accessibilityLabel() == "在系统设置里把 Popdo 的开关打开" && sample.hitTest(NSPoint(x: 200, y: 26)) == nil)
         for permission in Permission.allCases {
             let alert = SystemPermissions.explanation(permission, reason: "", opensSettings: true)
             #expect(alert.messageText == "允许\(permission.title)" && alert.informativeText == "在「\(permission.systemTitle)」里打开。")

@@ -5,7 +5,7 @@ import Testing
     private func info(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
 
     @Test func 显示名改了_标识符不动() {
-        #expect(info("CFBundleDisplayName") == "一下")
+        #expect(info("CFBundleDisplayName") == "Popdo")
         #expect(info("CFBundleIdentifier") == "local.mactoolkit.app")
     }
 

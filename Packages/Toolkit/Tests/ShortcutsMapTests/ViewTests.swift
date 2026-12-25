@@ -57,7 +57,7 @@ import ToolkitTestSupport
     @Test func 组标题念展开与收起_按下收展() async throws {
         let model = try await Desk(面板.many()).open(), page = show(model)
         func state(_ label: String) -> String? { page.layOut(); return page.elements.first { $0.label == label }?.value as? String }
-        #expect(await eventually { state("一下，5") == "已展开" && state("系统，1") == "已收起" })
+        #expect(await eventually { state("Popdo，5") == "已展开" && state("系统，1") == "已收起" })
         try element(page, "系统，1").press()
         #expect(await eventually { state("系统，1") == "已展开" })
         #expect(model.row("调度中心") != nil)

@@ -5,7 +5,7 @@ import Testing
 /// 放在包测试里：放在应用测试里时，宿主会停在打开源码目录上。
 @Suite struct 界面用词 {
     static let root = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-    static let banned = ["MacToolkit", "插件中心", "图钉", "实色遮挡", "拷贝", "停用", "启用"]
+    static let banned = ["MacToolkit", "「一下」", "插件中心", "图钉", "实色遮挡", "拷贝", "停用", "启用"]
     /// 按旧名搜索的入口要留着：动作别名里可以带这两个旧叫法，别的旧词照样不行。
     static let oldNames: Set<String> = ["图钉", "插件中心"]
 
