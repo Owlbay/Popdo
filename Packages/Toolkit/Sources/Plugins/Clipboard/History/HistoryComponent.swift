@@ -55,7 +55,7 @@ import Foundation
     /// 测试换成不显示的。
     var makePanel: (HistoryPanelModel) -> any HistoryPanelShowing = { HistoryPanel($0) }
 
-    private var store: HistoryStore?, recording: Hold?, events: Subscription?
+    private var store: HistoryStore?, recording: Hold?, events: Subscription?, revoked: Subscription?
     private(set) var sampler: Sampler?
     private var isLocked = false, isAsleep = false
     /// 库没升好时按的暂停或继续，偏好还没存下。库一开好就补存，不然下次启动又变回去。
@@ -72,6 +72,8 @@ import Foundation
     private(set) var jobs: [UUID: Task<Void, Never>] = [:]
     /// 正在用库的几处。设置区发起的不在 `jobs` 里，停用时也要等它们。
     private var inFlight = 0, onIdle: [CheckedContinuation<Void, Never>] = []
+    /// 正在整理库文件的那一次，别处一要用库就叫它停下；正在取的那一页，有新的来就不要了。
+    private var rewriting: Halt?, searching: Halt?
     private var panel: (any HistoryPanelShowing)?, model: HistoryPanelModel?
     private var waiting: [UUID: AsyncStream<Void>.Continuation] = [:]
 
@@ -172,16 +174,21 @@ import Foundation
             guard let dataFolder else { throw .missing(Capability.dataFolder.id) }
             let folder = try dataFolder.url(.content)
             // 设置区可能正短暂开着同一个库，或正在清空它。
+            HistoryDesk.makeWay(folder)
             await Turn.take(folder)
             defer { Turn.pass(folder) }
             try owner.checkActive()
             if store == nil {
-                store = HistoryStore(folder: folder, generation: generation, faults: faults)
+                let store = HistoryStore(folder: folder, generation: generation, faults: faults)
+                self.store = store
+                // 一开始停用就叫停，不等 `shutdown()`：运行时先等在途的调用结束，而清除可能正是其中一个。
+                revoked = owner.onRevoke { store.stopping.set() }
                 events = systemEvents?.observe { [weak self] in self?.hear($0) }
                 sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) ?? .settled }
             }
         }
         defer { refresh() }
+        let isFirst = !isOpen
         let seed = preferences.flatMap(HistoryDesk.read)?.settings.policy
         switch try await run("打开剪贴板历史", { store throws(StoreError) in try await store.open(seed) }) {
         case .success(let policy):
@@ -193,7 +200,19 @@ import Foundation
             }
         case .failure(let error): opening = .failed(error); throw error.shown
         }
-        background { try? await $0.sweep() }
+        background {
+            try? await $0.sweep()
+            guard isFirst else { return }
+            _ = try? await $0.use("核对图片文件") { store throws(StoreError) in try await store.removeOrphans() }
+            await $0.rewrite()
+        }
+    }
+    /// 旧版升上来的库要整个重写一遍才能归还空间。要占住存储很久，所以没有别的活时才做；被打断了就等下次开库。
+    private func rewrite() async {
+        guard inFlight == 0, panel == nil, sampler?.working == nil else { return }
+        let halt = Halt()
+        // 没做成历史照样能用，不能因此说读不出来。
+        _ = try? await run("整理历史", yielding: halt) { store in try? await store.rewrite(halt) }
     }
     /// 库里的策略才是真的。偏好由调用的人写回。
     func follow(_ policy: Policy) { settings.policy = policy }
@@ -293,32 +312,34 @@ import Foundation
             return .settled
         }
         let excluded = Set(settings.excluded.map(\.bundleID)), now = environment.now(), feed = environment.feed
-        let result: Result<(HistoryKind?, IngestOutcome)?, StoreError>
+        let result: Result<(kind: HistoryKind?, outcome: IngestOutcome, needsSweep: Bool)?, StoreError>
         do throws(ActionError) {
             result = try await run("保存复制的内容") { store throws(StoreError) in
                 let read = await feed.snapshot(expecting: change.count) { Screening.judge($0, seen: change.sources, excluded: excluded) == .record }
                 if read == .unsettled { return nil }
                 // 读的时候又变了就放弃，下一次检查会看到新的。
-                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return (nil, .skipped) }
-                return (draft.kind, try await store.ingest(draft, now: now, generation: change.generation))
+                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return (nil, .skipped, false) }
+                return (draft.kind, try await store.ingest(draft, now: now, generation: change.generation), (try? await store.needsSweep) ?? false)
             }
         } catch { return .settled }
         switch result {
         case .success(nil): return .unfinished
-        case .success((let kind, .stored(let id))?):
+        case .success((let kind, .stored(let id), let needsSweep)?):
+            // 一次复制最多顺带删一批，还超的在后台接着删。
+            if needsSweep { background { try? await $0.sweep() } }
             told = []
             notices?.dismiss(key: "trouble")
             // 各类型保存的时间不同，新存的可能比已知的先到期。
             if let keep = kind.flatMap({ settings.limits.keep[$0] }) { nextExpiry = min(nextExpiry ?? .distantFuture, now.addingTimeInterval(keep)) }
             changes.send()
             return .recorded(.init(id: id, at: now))
-        case .success((_, .refused(let reason))?):
+        case .success((_, .refused(let reason), _)?):
             switch reason {
             case .tooLarge: tell(.tooLarge)
             case .favoritesFillBytes: tell(.favoritesFillBytes)
             case .favoritesFillCount: tell(.favoritesFillCount)
             }
-        case .success((_, .skipped)?), .success((_, .superseded)?), .failure(.superseded), .failure(.unreadable): break
+        case .success((_, .skipped, _)?), .success((_, .superseded, _)?), .failure(.superseded), .failure(.interrupted), .failure(.unreadable): break
         case .failure(.full): tell(.full)
         case .failure(.failed), .failure(.closed): tell(.failed)
         }
@@ -357,6 +378,7 @@ import Foundation
         self.nextExpiry = nil
         background { try? await $0.sweep() }
     }
+    /// 清到期的，接着删没删完的。分批做，停用时做完手上这一批就停，剩下的下次开库接着清。
     func sweep() async throws(ActionError) {
         guard let environment else { return }
         let now = environment.now()
@@ -370,8 +392,10 @@ import Foundation
     // MARK: 给设置区与面板
 
     /// 在后台用库的唯一一处。停用后结果自动丢弃，`shutdown()` 会等在途的结束。
-    private func run<T: Sendable>(_ purpose: String, _ work: @escaping @Sendable (HistoryStore) async throws(StoreError) -> T) async throws(ActionError) -> Result<T, StoreError> {
+    /// - Parameter halt: 给了就是可有可无的活：别处一要用库，它就停下。
+    private func run<T: Sendable>(_ purpose: String, yielding halt: Halt? = nil, _ work: @escaping @Sendable (HistoryStore) async throws(StoreError) -> T) async throws(ActionError) -> Result<T, StoreError> {
         guard let store else { throw .missing(Capability.dataFolder.id) }
+        rewriting?.set(); rewriting = halt
         inFlight += 1
         defer {
             inFlight -= 1
@@ -425,14 +449,12 @@ import Foundation
         // 按旧策略正在写的作废。
         generation.advance()
         do throws(ActionError) {
-            nextExpiry = try await use("更改保存策略") { store throws(StoreError) in
-                try await store.adopt(policy)
-                _ = try? await store.trim(now: now)
-                return (try? await store.nextExpiry()) ?? nil
-            }
+            try await use("更改保存策略") { store throws(StoreError) in try await store.adopt(policy, now: now) }
         } catch { return try ignoreStop(error) }
         follow(policy)
         try adopt(edit)
+        // 策略已经生效，删到哪里都不退回。
+        try? await sweep()
     }
     func clear(_ scope: ClearScope) async throws(ActionError) {
         try owner.checkActive()
@@ -460,12 +482,24 @@ import Foundation
         refresh()
         changes.send()
     }
-    /// 已经交给存储的删除不会半途停下，停用也要等它做完，只是结果回不来。这不算没做成。开始之前就停用的，先由 `checkActive()` 拦下。
+    /// 已经交给存储的写入，停用要等它做完，只是结果回不来，不算没做成；分批清的停在批与批之间，剩下多少设置区照实说。开始之前就停用的，先由 `checkActive()` 拦下。
     private func ignoreStop(_ error: ActionError) throws(ActionError) { if case .disabled = error { return } else { throw error } }
 
     func rows(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool) async throws(ActionError) -> [HistoryRow] {
         let now = now
         return try await use("查找历史") { store throws(StoreError) in try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now) }
+    }
+    /// 面板的一页。同时只有一次有用：又来一次，或面板关了，没查完的当场停下，抛 `.cancelled`，复制与收藏不必排在它后面等。
+    /// - Parameter last: 从它后面接着取，nil 是第一页。
+    func page(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool, after last: HistoryRow? = nil, atMost count: Int = 200) async throws(ActionError) -> [HistoryRow] {
+        let now = now, halt = Halt()
+        searching?.set(); searching = halt
+        let rows = try await use("查找历史") { store throws(StoreError) in
+            try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now, after: last, atMost: count, halt: halt)
+        }
+        // 刚查完就过时的也不算。
+        if halt.isSet { throw .cancelled }
+        return rows
     }
     /// 连同哪些文件已经不在：只在选中时查。
     func detail(_ id: Int64) async -> (HistoryDetail, missing: Set<URL>, CGImage?)? {
@@ -481,9 +515,12 @@ import Foundation
     }
     func setFavorite(_ id: Int64, _ isFavorite: Bool) async throws(ActionError) {
         let now = now
-        try await use("更改收藏") { store throws(StoreError) in try await store.setFavorite(id, isFavorite, now: now) }
-        // 刚取消收藏的可能是最早到期的那条。
-        try await sweep()
+        // 刚取消收藏的可能是最早到期的那条，所以重新取；取不到不算没改成。不在这里清理：积压多时要删很久，面板得一直等着。
+        let next = try await use("更改收藏") { store throws(StoreError) in
+            try await store.setFavorite(id, isFavorite, now: now)
+            return try? await store.nextExpiry()
+        }
+        if let next { nextExpiry = next }
         changes.send()
     }
     func delete(_ id: Int64) async throws(ActionError) {
@@ -563,6 +600,7 @@ import Foundation
             let model = HistoryPanelModel(self), panel = makePanel(model)
             model.onFinish = { [weak panel] in panel?.close() }
             panel.onClose = { [weak self] in
+                self?.searching?.set()
                 self?.model?.close()
                 self?.model = nil; self?.panel = nil
                 self?.waiting.values.forEach { $0.yield() }

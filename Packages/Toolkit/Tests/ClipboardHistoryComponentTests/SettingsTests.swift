@@ -112,22 +112,25 @@ import ToolkitTestSupport
         try await desk.apply { $0.policy.keepAll(1) }
         #expect(rig.saved.policy == Policy(keep: 1) && history.isOpen)
     }
-    /// 已经交给存储的那一次照样做完，不能说没做成；偏好没来得及写，下次开库补上。
-    @Test func 删到一半被停用_设置与删除都算数() async throws {
-        let stop = Stop(), rig = try Rig(), history = try await rig.start()
+    /// 改策略已经交给存储，照样写成，不能说没做成；没删的记着，偏好没来得及写，都在下次开库补上。
+    @Test func 改到一半被停用_设置算数_没删的以后接着删() async throws {
+        let stop = Stop(), rig = try Rig()
+        let history = try await rig.start(StoreFaults(log: { if $0.hasPrefix("UPDATE policy SET keep") { stop.wait() } }))
         for index in 0..<103 { rig.feed.copy("第\(index)条"); await rig.tick() }
-        let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
-        #expect(await eventually { stop.hasArrived })
         let desk = desk(rig, live: history), applying = Task { try await desk.apply { $0.policy.count = 100 } }
-        #expect(await eventually { rig.labels.contains("更改保存策略") })
+        #expect(await eventually { stop.hasArrived })
         #expect(rig.saved.policy == Policy())       // 库还没写成，偏好不先动
         let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
-        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        #expect(await eventually { rig.clock.timers.isEmpty })      // 收尾开始了
         stop.open()
         try await applying.value; try await closing.value
-        _ = try? await blocking.value
-        #expect(await self.desk(rig).summary()?.count == 100 && isClosed(rig))
+        #expect(isClosed(rig))
+        let database = try Database(rig.folder.appending(path: "history.sqlite"))
+        #expect(try database.query("SELECT max_count, unfinished, (SELECT count(*) FROM entry) FROM policy") { [$0.int(0), $0.int(1), $0.int(2)] } == [[100, 1, 103]])
+        await HistoryDesk.maintain(preferences: rig.preferences, folder: rig.folder, now: rig.clock.now)
+        #expect(try database.query("SELECT unfinished, (SELECT count(*) FROM entry) FROM policy") { [$0.int(0), $0.int(1)] } == [[0, 100]])
         #expect(rig.saved.policy == Policy(count: 100))
+        #expect(await self.desk(rig).summary()?.count == 100)
     }
     @Test func 写不进库就什么都不改() async throws {
         let rig = try Rig(), history = try await rig.start()

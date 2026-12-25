@@ -153,6 +153,18 @@ import ToolkitTestSupport
         #expect(try await history.use("数一数") { store throws(StoreError) in try await store.sweep(HistorySettings().limits, now: .distantPast) } == 0)
         #expect(try await history.summary() == HistorySummary(count: 1, bytes: 9, favorites: 1))
     }
+    /// 只剩一条收藏时没有下一个到期时刻；取消它就又有了。
+    @Test func 取消收藏后从那时起算_到期照样删() async throws {
+        let rig = try Rig(), history = try await rig.start()
+        await rig.copy("收藏过的")
+        try await history.setFavorite(1, true)
+        rig.clock.advance(days: 8); await rig.tick()
+        try await history.setFavorite(1, false)
+        rig.clock.advance(days: 6); await rig.tick()
+        #expect(try await rig.titles(history) == ["收藏过的"])
+        rig.clock.advance(days: 2); await rig.tick()
+        #expect(try Database(rig.folder.appending(path: "history.sqlite")).query("SELECT count(*) FROM entry") { $0.int(0) } == [0])
+    }
     @Test func 收藏占满时不存_原记录不动_只提示一次() async throws {
         let rig = try Rig { $0.policy.count = 100 }, history = try await rig.start()
         for index in 0..<100 { await rig.copy("第\(index)条") }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 过期、预判与淘汰。纯函数，只看编号、字节、时间和是否收藏。
+/// 过期、预判与淘汰。纯函数，不碰库：只看汇总，要淘汰时再看最旧的那几条。
 enum Quota {
     /// 没有的那一项是不限。
     struct Limits: Equatable, Sendable {
@@ -20,7 +20,21 @@ enum Quota {
         /// 收藏占着，普通项全让出来也放不下。
         case favoritesFillBytes, favoritesFillCount
     }
-    enum Plan: Equatable, Sendable { case store(removing: [Int64]), refuse(Refusal) }
+    struct Sum: Equatable, Sendable { var count = 0, bytes = 0 }
+    /// 没过期的普通项与全部收藏各占多少。过期的不算：它们随时会被清掉。
+    struct Totals: Equatable, Sendable {
+        var plain = Sum(), favorites = Sum()
+        var count: Int { plain.count + favorites.count }
+        var bytes: Int { plain.bytes + favorites.bytes }
+        /// 除开这一条。它过期了就本来没算在里面。
+        func excluding(_ item: Item?, _ limits: Limits, now: Date) -> Self {
+            guard let item, !isExpired(item, limits, now: now) else { return self }
+            var rest = self
+            let place = item.isFavorite ? \Self.favorites : \.plain
+            rest[keyPath: place].count -= 1; rest[keyPath: place].bytes -= item.bytes
+            return rest
+        }
+    }
 
     /// 「不限」的那一项永远不会超过。
     static func exceeds(_ value: Int, _ limit: Int?) -> Bool { limit.map { value > $0 } ?? false }
@@ -28,27 +42,32 @@ enum Quota {
     static func isExpired(_ item: Item, _ limits: Limits, now: Date) -> Bool {
         !item.isFavorite && limits.keep[item.kind].map { item.copiedAt < now.addingTimeInterval(-$0) } ?? false
     }
-    /// - Parameter duplicate: 新内容撞上的旧行；它只更新，不算多一条。
-    static func plan(bytes: Int, replacing duplicate: Int64? = nil, among items: [Item], _ limits: Limits, now: Date) -> Plan {
-        let old = items.first { $0.id == duplicate }, others = items.filter { $0.id != duplicate }
+    /// 收不收得下，nil 是收得下。只看收藏：普通项全都可以让出来。
+    /// - Parameters:
+    ///   - old: 新内容撞上的旧行；它只更新，不算多一条。
+    ///   - others: 除开旧行的。
+    static func refusal(bytes: Int, replacing old: Item? = nil, _ others: Totals, _ limits: Limits) -> Refusal? {
         // 已经在库里、又没有变大的，收下它不需要任何空间。
-        if old.map({ bytes > $0.bytes }) ?? true {
-            if exceeds(bytes, limits.bytes) { return .refuse(.tooLarge) }
-            let favorites = others.filter(\.isFavorite)
-            if exceeds(favorites.reduce(bytes, { $0 + $1.bytes }), limits.bytes) { return .refuse(.favoritesFillBytes) }
-            if old == nil, exceeds(favorites.count + 1, limits.count) { return .refuse(.favoritesFillCount) }
-        }
-        return .store(removing: excess(among: others, limits, now: now, reserving: (1, bytes)))
+        if let old, bytes <= old.bytes { return nil }
+        if exceeds(bytes, limits.bytes) { return .tooLarge }
+        if exceeds(others.favorites.bytes + bytes, limits.bytes) { return .favoritesFillBytes }
+        return old == nil && exceeds(others.favorites.count + 1, limits.count) ? .favoritesFillCount : nil
     }
-    /// 要删的普通项：先是过期的，再从最旧的起，直到其余的放得下。
-    static func excess(among items: [Item], _ limits: Limits, now: Date, reserving extra: (count: Int, bytes: Int) = (0, 0)) -> [Int64] {
-        var removed = items.filter { isExpired($0, limits, now: now) }.map(\.id)
-        let kept = items.filter { !isExpired($0, limits, now: now) }
-        var count = kept.count + extra.count, bytes = kept.reduce(extra.bytes) { $0 + $1.bytes }
-        for item in kept.filter({ !$0.isFavorite }).sorted(by: { ($0.copiedAt, $0.id) < ($1.copiedAt, $1.id) }) {
-            guard exceeds(count, limits.count) || exceeds(bytes, limits.bytes) else { break }
-            removed.append(item.id); count -= 1; bytes -= item.bytes
+    /// 超出上限，而且还有普通项可以淘汰。
+    static func isOver(_ totals: Totals, _ limits: Limits) -> Bool {
+        totals.plain.count > 0 && (exceeds(totals.count, limits.count) || exceeds(totals.bytes, limits.bytes))
+    }
+    /// 要淘汰的普通项：从最旧的起，直到其余的放得下。
+    /// - Parameter oldest: 没过期的普通项，最旧的在前。超了才去取；取不全就只淘汰取来的这些。
+    /// - Returns: `isDone` 是淘汰之后放得下了，或者普通项已经一条不剩。
+    static func excess<E: Error>(_ totals: Totals, _ limits: Limits, reserving extra: Sum = Sum(), oldest: () throws(E) -> [Item]) throws(E) -> (items: [Item], isDone: Bool) {
+        var count = totals.count + extra.count, bytes = totals.bytes + extra.bytes, removed: [Item] = []
+        func isOver() -> Bool { exceeds(count, limits.count) || exceeds(bytes, limits.bytes) }
+        guard totals.plain.count > 0, isOver() else { return ([], true) }
+        for item in try oldest() {
+            guard isOver() else { break }
+            removed.append(item); count -= 1; bytes -= item.bytes
         }
-        return removed
+        return (removed, !isOver() || removed.count >= totals.plain.count)
     }
 }

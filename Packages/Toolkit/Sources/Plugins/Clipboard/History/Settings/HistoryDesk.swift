@@ -41,6 +41,7 @@ import Foundation
     /// 新格式的偏好要等库升级之后才能存。升不成就抛，这次什么都不存。不写偏好：首次打开窗的预演也走这里。
     static func upgrade(_ folder: URL?, _ preferences: any Preferences) async throws(ActionError) {
         guard let folder, HistoryStore.isOld(in: folder) else { return }
+        makeWay(folder)
         await Turn.take(folder)
         defer { Turn.pass(folder) }
         let store = HistoryStore(folder: folder)
@@ -110,8 +111,8 @@ import Foundation
                 // 库开好了，现在的设置才是真的，在它上面改。
                 let policy = edited(edit).policy
                 if policy == settings().policy { return }
-                try await store.adopt(policy)
-                _ = try? await store.trim(now: now)
+                try await store.adopt(policy, now: now)
+                _ = try? await store.sweep(now: now)
             }
             try save(edit)
         })
@@ -143,13 +144,27 @@ import Foundation
             }
         })
     }
-    /// 关着但留有数据时由宿主调用：清掉到期项，关库。每删一批看一次取消，好给开启让路。
+    /// 关着但留有数据时由宿主调用：清掉到期项，接着删没删完的，核对图片文件，整理库文件，关库。
+    /// 每删一批看一次取消，整理则随时停得下来，好给开启让路。
     public static func maintain(preferences: any Preferences, folder: URL?, now: Date) async {
-        let desk = HistoryDesk(live: nil, preferences: preferences, folder: folder)
+        let desk = HistoryDesk(live: nil, preferences: preferences, folder: folder), mine = folder.map { arrivals[$0.path, default: 0] + 1 }
         try? await desk.reach(live: { _ in }, closed: { folder throws(ActionError) in
-            _ = try await desk.withStore(folder) { store throws(StoreError) in try await store.sweep(now: now, batch: 50) }
+            _ = try await desk.withStore(folder) { store throws(StoreError) in
+                try await store.sweep(now: now)
+                try await store.removeOrphans()
+                // 比自己晚来的都排在后面等着。
+                guard let folder, arrivals[folder.path] == mine else { return }
+                let halt = Halt()
+                rewriting[folder.path] = halt
+                defer { rewriting[folder.path] = nil }
+                try await store.rewrite(halt)
+            }
         })
     }
+    /// 每个目录一共来过几个要用库的；维护正在整理的那一次。
+    private static var arrivals: [String: Int] = [:], rewriting: [String: Halt] = [:]
+    /// 去排队之前叫一声。整理可有可无，不能让后来的人等它。
+    static func makeWay(_ folder: URL) { arrivals[folder.path, default: 0] += 1; rewriting[folder.path]?.set() }
 
     /// 实例正在停止或没停干净时，库还在它手里，绕开它去删会删到开着的文件。要改要删的都先看这一眼，不行就抛 `.disabled`，什么也不动。
     func checkSettled() throws(ActionError) { if let live, !live.isActive { throw .disabled(HistoryComponent.manifest.id) } }
@@ -162,6 +177,7 @@ import Foundation
                           closed work: @MainActor (URL?) async throws(ActionError) -> T) async throws(ActionError) -> T {
         if let live, live.isReady { return try await ask(live) }
         guard let folder = folder() else { return try await work(nil) }
+        Self.makeWay(folder)
         await Turn.take(folder)
         // 排队的时候实例可能开始用库了。
         if let live, live.isReady {
@@ -194,6 +210,7 @@ extension StoreError {
         case .full: .failed(.diskFull, "磁盘已满")
         case .failed: .failed(.file, "保存时出错")
         case .closed, .superseded: .stale
+        case .interrupted: .cancelled
         }
     }
 }

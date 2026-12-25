@@ -9,38 +9,58 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
     private func item(_ id: Int64, _ bytes: Int, daysAgo: Double = 0, favorite: Bool = false, kind: HistoryKind = .text) -> Quota.Item {
         Quota.Item(id: id, kind: kind, bytes: bytes, copiedAt: now - daysAgo * day, isFavorite: favorite)
     }
+    private enum Plan: Equatable { case store(removing: [Int64]), refuse(Quota.Refusal) }
+    private func totals(_ items: [Quota.Item], _ limits: Quota.Limits) -> Quota.Totals {
+        items.filter { !Quota.isExpired($0, limits, now: now) }.reduce(into: Quota.Totals()) {
+            let place = $1.isFavorite ? \Quota.Totals.favorites : \.plain
+            $0[keyPath: place].count += 1; $0[keyPath: place].bytes += $1.bytes
+        }
+    }
+    /// 像存储那样先看汇总，超了再取最旧的。
+    private func plan(bytes: Int, replacing duplicate: Int64? = nil, among items: [Quota.Item], _ limits: Quota.Limits) -> Plan {
+        let old = items.first { $0.id == duplicate }, others = items.filter { $0.id != duplicate }, rest = totals(items, limits).excluding(old, limits, now: now)
+        #expect(rest == totals(others, limits))
+        if let reason = Quota.refusal(bytes: bytes, replacing: old, rest, limits) { return .refuse(reason) }
+        return .store(removing: excess(among: others, limits, reserving: Quota.Sum(count: 1, bytes: bytes)))
+    }
+    private func excess(among items: [Quota.Item], _ limits: Quota.Limits, reserving extra: Quota.Sum = Quota.Sum()) -> [Int64] {
+        let kept = items.filter { !Quota.isExpired($0, limits, now: now) }
+        let found = Quota.excess(totals(items, limits), limits, reserving: extra) { kept.filter { !$0.isFavorite }.sorted { ($0.copiedAt, $0.id) < ($1.copiedAt, $1.id) } }
+        #expect(found.isDone)
+        return items.filter { Quota.isExpired($0, limits, now: now) }.map(\.id) + found.items.map(\.id)
+    }
 
     @Test func 默认档位() { #expect(limits == Quota.Limits(keep: 7 * day, count: 500, bytes: 200 * mib)) }
     @Test func 收藏占着就不存_原记录一条不动_A31() {
         let items = [item(1, 190 * mib, favorite: true), item(2, 5 * mib)]
-        #expect(Quota.plan(bytes: 15 * mib, among: items, limits, now: now) == .refuse(.favoritesFillBytes))
+        #expect(plan(bytes: 15 * mib, among: items, limits) == .refuse(.favoritesFillBytes))
         // 正好放得下时淘汰普通的那条。
-        #expect(Quota.plan(bytes: 10 * mib, among: items, limits, now: now) == .store(removing: [2]))
-        #expect(Quota.plan(bytes: 5 * mib, among: items, limits, now: now) == .store(removing: []))
+        #expect(plan(bytes: 10 * mib, among: items, limits) == .store(removing: [2]))
+        #expect(plan(bytes: 5 * mib, among: items, limits) == .store(removing: []))
     }
     @Test func 太大与条数占满说得出原因() {
-        #expect(Quota.plan(bytes: 200 * mib + 1, among: [], limits, now: now) == .refuse(.tooLarge))
-        #expect(Quota.plan(bytes: 200 * mib, among: [], limits, now: now) == .store(removing: []))
+        #expect(plan(bytes: 200 * mib + 1, among: [], limits) == .refuse(.tooLarge))
+        #expect(plan(bytes: 200 * mib, among: [], limits) == .store(removing: []))
         let favorites = (1...500).map { item(Int64($0), 1, favorite: true) }
-        #expect(Quota.plan(bytes: 1, among: favorites, limits, now: now) == .refuse(.favoritesFillCount))
+        #expect(plan(bytes: 1, among: favorites, limits) == .refuse(.favoritesFillCount))
     }
     @Test func 从最旧的普通项起淘汰_过期的先走_收藏不动() {
         let few = Quota.Limits(keep: 7 * day, count: 3, bytes: 100)
         let items = [item(1, 10, daysAgo: 30, favorite: true), item(2, 10, daysAgo: 8), item(3, 10, daysAgo: 3), item(4, 10, daysAgo: 2)]
-        #expect(Quota.plan(bytes: 10, among: items, few, now: now) == .store(removing: [2, 3]))
-        #expect(Quota.plan(bytes: 85, among: items, few, now: now) == .store(removing: [2, 3, 4]))
-        #expect(Quota.excess(among: items, few, now: now) == [2])
+        #expect(plan(bytes: 10, among: items, few) == .store(removing: [2, 3]))
+        #expect(plan(bytes: 85, among: items, few) == .store(removing: [2, 3, 4]))
+        #expect(excess(among: items, few) == [2])
     }
     @Test func 重复的只算净增量_不会为自己让位() {
         let few = Quota.Limits(keep: 7 * day, count: 2, bytes: 100)
         let items = [item(1, 60, daysAgo: 1), item(2, 40)]
-        #expect(Quota.plan(bytes: 60, replacing: 1, among: items, few, now: now) == .store(removing: []))
-        #expect(Quota.plan(bytes: 70, replacing: 1, among: items, few, now: now) == .store(removing: [2]))
+        #expect(plan(bytes: 60, replacing: 1, among: items, few) == .store(removing: []))
+        #expect(plan(bytes: 70, replacing: 1, among: items, few) == .store(removing: [2]))
         // 已经在库里的收藏，条数占满时再复制一次也只是更新时间。
         let full = [item(1, 60, favorite: true), item(2, 40, favorite: true)]
-        #expect(Quota.plan(bytes: 60, replacing: 1, among: full, few, now: now) == .store(removing: []))
+        #expect(plan(bytes: 60, replacing: 1, among: full, few) == .store(removing: []))
         // 早已过期、还没来得及清的那一行，更新之后留下。
-        #expect(Quota.plan(bytes: 60, replacing: 1, among: [item(1, 60, daysAgo: 9)], few, now: now) == .store(removing: []))
+        #expect(plan(bytes: 60, replacing: 1, among: [item(1, 60, daysAgo: 9)], few) == .store(removing: []))
     }
     @Test func 越界的设置收敛到最近的档位() {
         var settings = HistorySettings()
@@ -50,19 +70,30 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
     }
     @Test func 不限的那一项不淘汰也不拒绝() {
         let none = Policy(keep: nil, count: nil, megabytes: nil).limits, old = (1...600).map { item(Int64($0), 1 << 30, daysAgo: 1100, favorite: $0 % 2 == 0) }
-        #expect(Quota.plan(bytes: 1 << 40, among: old, none, now: now) == .store(removing: []))
-        #expect(Quota.excess(among: old, none, now: now) == [])
+        #expect(plan(bytes: 1 << 40, among: old, none) == .store(removing: []))
+        #expect(excess(among: old, none) == [])
         // 只有一项有限时，只按那一项淘汰，也只为它拒绝。
-        #expect(Quota.excess(among: old, Policy(keep: nil, count: 500, megabytes: nil).limits, now: now).count == 100)
-        #expect(Quota.plan(bytes: 1, among: old, Policy(keep: nil, count: 100, megabytes: nil).limits, now: now) == .refuse(.favoritesFillCount))
-        #expect(Quota.plan(bytes: 2 << 30, among: [], Policy(keep: nil, count: nil, megabytes: 1024).limits, now: now) == .refuse(.tooLarge))
+        #expect(excess(among: old, Policy(keep: nil, count: 500, megabytes: nil).limits).count == 100)
+        #expect(plan(bytes: 1, among: old, Policy(keep: nil, count: 100, megabytes: nil).limits) == .refuse(.favoritesFillCount))
+        #expect(plan(bytes: 2 << 30, among: [], Policy(keep: nil, count: nil, megabytes: 1024).limits) == .refuse(.tooLarge))
     }
     @Test func 各类型按自己的时间到期_超额时跨类型从最旧的删() {
         var policy = Policy(keep: nil, count: 2, megabytes: nil)
         policy[.image] = 30
         let items = [item(1, 1, daysAgo: 400), item(2, 1, daysAgo: 31, kind: .image), item(3, 1, daysAgo: 29, kind: .image), item(4, 1, daysAgo: 5, kind: .files)]
         #expect(items.filter { Quota.isExpired($0, policy.limits, now: now) }.map(\.id) == [2])
-        #expect(Quota.excess(among: items, policy.limits, now: now) == [2, 1])
+        #expect(excess(among: items, policy.limits) == [2, 1])
+    }
+    @Test func 只取来一批时说没删完_普通项一条不剩就算删完() {
+        let few = Quota.Limits(keep: 7 * day, count: 2, bytes: nil), items = (1...6).map { item(Int64($0), 1, daysAgo: 6 - Double($0) / 10) }, all = totals(items, few)
+        #expect(Quota.isOver(all, few))
+        let part = Quota.excess(all, few) { Array(items.prefix(3)) }, whole = Quota.excess(all, few) { items }
+        #expect(part.items.map(\.id) == [1, 2, 3] && !part.isDone && whole.items.map(\.id) == [1, 2, 3, 4] && whole.isDone)
+        // 收藏自己就超过上限：删光普通的也不会再少了。
+        let favorites = totals(items.map { item($0.id, 1, favorite: $0.id > 1) }, few), last = Quota.excess(favorites, few) { [items[0]] }
+        #expect(last.items.map(\.id) == [1] && last.isDone)
+        #expect(!Quota.isOver(totals(items.map { item($0.id, 1, favorite: true) }, few), few))
+        #expect(Quota.excess(Quota.Totals(plain: .init(), favorites: favorites.favorites), few) { [items[0]] }.items.isEmpty)
     }
 }
 
@@ -190,7 +221,7 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         let store = HistoryStore(folder: folder)
         #expect(try await store.open() == Policy(keep: 30, count: 1000, megabytes: 500))
         #expect(try await store.sweep(now: now) == 0)
-        #expect(try await store.trim(now: now) == 0)
+        #expect(try await store.impact(of: store.policy.limits, now: now).removed == 0)
         #expect(try await store.summary(now: now).count == 1000)
     }
     @Test func 库里的策略同一套读法_整行没了不猜() async throws {
@@ -208,7 +239,7 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         var store = HistoryStore(folder: folder), policy = Policy(keep: 90, count: nil, megabytes: 1024)
         policy[.image] = nil
         try await store.open()
-        try await store.adopt(policy)
+        try await store.adopt(policy, now: now)
         await store.close()
         store = HistoryStore(folder: folder)
         #expect(try await store.open() == policy)
@@ -221,7 +252,7 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         try await store.open(none)
         for index in 0..<2000 { _ = try await store.ingest(.text("第\(index)条", rich: [:]), now: now - Double(1999 - index) * 0.55 * day, generation: 0) }     // 最早的在三年前
         #expect(try await store.sweep(now: now) == 0)
-        #expect(try await store.trim(now: now) == 0)
+        #expect(try await store.impact(of: store.policy.limits, now: now).removed == 0)
         #expect(try await store.nextExpiry() == nil)
         #expect(try await store.summary(now: now).count == 2000)
         #expect(try await store.rows(now: now).count == 2000)
@@ -383,7 +414,8 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         #expect(try await titles(store) == ["第3条", "第2条", "第1条", "第0条"])
         #expect(try await store.ingest(text("新的"), few, now: now + 11, generation: 0) == .stored(5))
         #expect(try await titles(store) == ["新的", "第3条", "第2条"])
-        #expect(try await store.trim(Quota.Limits(keep: 7 * day, count: 2, bytes: limits.bytes), now: now + 11) == 1)   // 用户改上限时连超出的一起删
+        try await store.adopt(Policy(count: 2), now: now + 11)
+        #expect(try await store.sweep(now: now + 11) == 1)   // 用户改上限时连超出的一起删
         #expect(try await titles(store) == ["第3条", "第2条"])
     }
     @Test func 取消收藏时早已过期的重新算起() async throws {
@@ -456,13 +488,15 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         #expect(list("thumbs") == [])
         #expect(list("tmp") == [])
     }
-    @Test func 开库时清掉写到一半的和没有主的文件() async throws {
+    @Test func 开库时清掉写到一半的_没有主的文件到整理时才核对() async throws {
         var store = try await open()
         _ = try await store.ingest(await image(), limits, now: now, generation: 0)
         await store.close()
         for path in ["tmp/半截", "blobs/77.png", "thumbs/77.jpg"] { try Data().write(to: folder.appending(path: path)) }
         store = try await open()
-        #expect(list("tmp") == [] && list("blobs") == ["1.png"] && list("thumbs") == ["1.jpg"])
+        #expect(list("tmp") == [] && list("blobs") == ["1.png", "77.png"] && list("thumbs") == ["1.jpg", "77.jpg"])
+        try await store.removeOrphans()
+        #expect(list("blobs") == ["1.png"] && list("thumbs") == ["1.jpg"])
     }
     @Test func 坏掉或更新版本的库打不开也不动它() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
