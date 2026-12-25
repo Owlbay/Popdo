@@ -33,7 +33,8 @@ import Testing
 }
 
 /// 每个界面先按默认主题建好、画过，再换到暖色，要与直接按暖色建的逐像素相同（规格 C11）。窗口都不上屏。
-@MainActor @Suite(.serialized) final class 各主题出图 {
+/// 用 `Verification/Languages/shots.sh` 跑时只出图、列文字，见 `Gallery`。
+@MainActor @Suite(.serialized, .enabled(if: Gallery.canJudge, "拉长版要传还没搬的目录")) final class 各主题出图 {
     private let folder = temporaryFolder()
     deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -78,7 +79,13 @@ import Testing
         }
     }
     /// - Parameter isFull: 其余各套主题也都换过去画一遍。
-    private func check(_ name: String, isFull: Bool = false, _ make: () -> NSWindow) async {
+    func check(_ name: String, isFull: Bool = false, _ make: () -> NSWindow) async {
+        if let shots = Gallery.current {
+            guard shots.wants(name) else { return }
+            _ = NSScroller.preferredScrollerStyle   // 接着鼠标时，刚启动的进程过一会儿才知道滚动条要占宽：先问一声，几次出图才排得一样
+            await Task.yield()
+            return themed(shots.theme) { let window = make(); window.appearance = NSAppearance(named: shots.look); shots.keep(name, window, picture(window)) }
+        }
         func bytes(_ image: CGImage) -> Data { image.dataProvider!.data! as Data }
         for look in [NSAppearance.Name.aqua, .darkAqua] {
             await Task.yield()   // 一张要画零点几秒，连着画会让同时在跑的套件等到超时
@@ -104,8 +111,8 @@ import Testing
     }
     /// 垫上设置窗的页面底。名字要在 `body` 里取，直接写在 `NSHostingView(rootView:)` 里的不会跟着换。
     private struct OnPage<Content: View>: View { let content: Content; var body: some View { content.background(.page) } }
-    private func page(_ content: some View, _ size: CGSize? = CGSize(width: 636, height: 560)) -> NSWindow { window(OnPage(content: content), size) }
-    private func window(_ view: some View, _ size: CGSize? = nil) -> NSWindow {
+    func page(_ content: some View, _ size: CGSize? = CGSize(width: 636, height: 560)) -> NSWindow { window(OnPage(content: content), size) }
+    func window(_ view: some View, _ size: CGSize? = nil) -> NSWindow {
         let content = NSHostingView(rootView: view)
         return UnseenWindow(content, size: size ?? content.fittingSize)
     }
@@ -113,7 +120,7 @@ import Testing
     // MARK: 设置
 
     /// - Parameter isFormal: 正式清单里的插件一个不少。
-    private func launch(isFormal: Bool = false) throws -> Composition {
+    func launch(isFormal: Bool = false) throws -> Composition {
         let registrations = (isFormal ? Composition.registrations : Composition.registrations(only: "capture")) + [Registration(plugin: "theme", components: [Shelf.self])]
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: NoPermissions(), focus: FakeDesk().focus, registrar: NoKeys(), secrets: ProviderBench.Drawer(), registrations: registrations,
@@ -121,10 +128,10 @@ import Testing
         app.useSystemKeys()
         return app
     }
-    private func settings(_ app: Composition, _ change: (SidebarModel) -> Void) -> NSWindow {
+    func settings(_ app: Composition, height: CGFloat = 560, _ change: (SidebarModel) -> Void) -> NSWindow {
         let model = app.makeSettings(autosaveName: "").model
         change(model)
-        return window(PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts), CGSize(width: 820, height: 560))
+        return window(PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts), CGSize(width: 820, height: height))
     }
 
     @Test func 设置窗的每一页() async throws {
@@ -142,7 +149,7 @@ import Testing
         await check("选中的行") { page(SettingsRow(.component, "区域截图", symbol: "crop") { StatusMark(.warning, "没有生效") }.row("a", RowCursor(current: "a") { _ in }).frame(width: 588), nil) }
     }
     /// 列表自带的系统底两边都不会变，「换过去与直接建一样」查不出来，所以单独比它和面板的底。
-    @Test func 选择功能的列表露出面板的底() throws {
+    @Test(.enabled(if: Gallery.current == nil, "只出图")) func 选择功能的列表露出面板的底() throws {
         let app = try launch()
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         let plugin = try #require(app.pluginCenter.plugins.first)
@@ -205,7 +212,7 @@ import Testing
         await check("服务表单-说明") { window(ProviderSheet(model: google.model, sheet: noted)) }
     }
     /// 现在只有密钥那一格有占位字。
-    @Test func 服务表单的占位字是主题的次要色() throws {
+    @Test(.enabled(if: Gallery.current == nil, "只出图")) func 服务表单的占位字是主题的次要色() throws {
         let bench = ProviderBench()
         _ = bench.form(.model, [:])
         let window = window(ProviderSheet(model: bench.model, sheet: try #require(bench.model.sheet)))
@@ -274,7 +281,7 @@ import Testing
             }
         }
     }
-    @Test func 占位字是主题的次要色() throws {
+    @Test(.enabled(if: Gallery.current == nil, "只出图")) func 占位字是主题的次要色() throws {
         var runtime: StubRuntime?
         let center = CommandRouter.stub(Lens.self) { runtime = $0 }, host = try #require(runtime)
         let panel = SearchPanel(center: center, sources: [ManualSource("命令")], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })

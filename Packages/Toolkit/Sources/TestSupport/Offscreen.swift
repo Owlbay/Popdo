@@ -1,4 +1,5 @@
 import AppKit
+@_spi(Appearance) import Look
 import SwiftUI
 
 /// 把界面放进一扇从不显示的窗口里排版、量尺寸、找控件、出图。不打扰用户，随时能跑。
@@ -60,6 +61,8 @@ import SwiftUI
             guard node.responds(to: press) else { return }
             _ = unsafeBitCast(node.method(for: press), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, press)
         }
+        /// 旁白「操作」菜单里的几项。
+        public var actions: [NSAccessibilityCustomAction] { node.responds(to: Selector(("accessibilityCustomActions"))) ? node.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] : [] }
         fileprivate func read(_ name: String, _ old: NSAccessibility.Attribute) -> Any? {
             if node.responds(to: Selector(name)) { return node.perform(Selector(name))?.takeUnretainedValue() }
             let legacy = NSSelectorFromString("accessibilityAttributeValue:")
@@ -83,6 +86,26 @@ import SwiftUI
     public var labels: [String] { elements.compactMap(\.label) }
     /// 按旁白名找，要整句相同。
     public func labeled(_ label: String) -> Element? { elements.first { $0.label == label } }
+
+    /// 查漏用的全部文字，同一句只留一次：名字、内容，还有悬停说明、占位字、旁白「操作」里的几项、弹出菜单里的各项。
+    /// 旁白看不到的不在里面：标了不念的，被别的名字盖住的，没打开的菜单。
+    public var words: [String] {
+        func inside(_ view: NSView) -> [String?] {
+            var found = [view.toolTip]
+            for item in (view as? NSPopUpButton)?.itemArray ?? [] { found += [item.title, item.badge?.stringValue] }
+            for part in view.subviews { found += inside(part) }
+            return found
+        }
+        func text(_ value: Any?) -> String? { (value as? NSAttributedString)?.string ?? value as? String }
+        var found: [String?] = [window.title]
+        for element in elements {
+            found += [text(element.read("accessibilityLabel", .description)), text(element.read("accessibilityTitle", .title)), text(element.value), text(element.read("accessibilityHelp", .help)),
+                      text(element.read("accessibilityPlaceholderValue", .placeholderValue))]
+            found += element.actions.map(\.name)
+        }
+        var seen: Set<String> = []
+        return (found + inside(view)).compactMap(\.self).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
 
     // MARK: 出图
 
@@ -111,6 +134,55 @@ import SwiftUI
     /// 存成 PNG，供人对照画板。
     public func save(to url: URL, on background: NSColor = .windowBackgroundColor) throws {
         try NSBitmapImageRep(cgImage: image(on: background)).representation(using: .png, properties: [:])!.write(to: url)
+    }
+}
+
+/// 各语言出图：由 `Verification/Languages/shots.sh` 用环境变量打开。
+/// 应用测试里有同样的一份（`AppTests/LanguageRenderTests.swift`），存出来的两种文件要一样，脚本一起读。
+/// 每个测试目标把自己的界面放进一个叫「各语言出图」的套件，写法照 `LookTests/LanguageRenderTests.swift`；脚本按套件名找。
+public struct Gallery: Sendable {
+    static let current = Gallery(ProcessInfo.processInfo.environment)
+    /// 套件的开关。拉长版还要有清单才判得了对错，没传也跳过，免得看着像通过了。
+    public static var canDraw: Bool { current.map { !$0.isLong || $0.unmoved != nil } ?? false }
+    let folder: URL, theme: Theme, look: NSAppearance.Name
+    /// 只要这个界面和名字以「它-」开头的，nil 是全部。
+    let only: String?
+    /// 还没搬的目录，nil 是没有传。
+    let unmoved: [String]?, isLong: Bool
+    private init?(_ environment: [String: String]) {
+        guard let path = environment["POPDO_SHOTS"], let theme = Theme.all.first(where: { $0.id == environment["POPDO_THEME"] }) else { return nil }
+        folder = URL(filePath: path); self.theme = theme
+        look = environment["POPDO_LOOK"] == "dark" ? .darkAqua : .aqua
+        only = environment["POPDO_SCREEN"]; unmoved = environment["POPDO_UNMOVED"]?.split(separator: ":").map(String.init)
+        isLong = environment["POPDO_LANGUAGE"] == "long"
+    }
+
+    /// 存一张图、一份文字，返回拉长版里漏了的字；这个界面的目录还没都搬完时不算，返回空的。换着主题时不能挂起，`make` 要用的先备齐。
+    /// - Parameters:
+    ///   - name: 前面带测试目标的名字，如「LookTests-表单」。
+    ///   - sources: 界面上的字来自哪几个目录，写法与 `unmoved.txt` 的行相同。
+    ///   - made: 测试自己造的字：文件名、应用名、网址、键帽。
+    @MainActor public static func draw(_ name: String, from sources: [String], made: [String] = [], _ make: () throws -> Offscreen) throws -> [String] {
+        guard let shots = current, shots.only.map({ name == $0 || name.hasPrefix("\($0)-") }) ?? true else { return [] }
+        return try themed(shots.theme) {
+            _ = NSScroller.preferredScrollerStyle   // 见 `themeFaults`
+            let page = try make()
+            page.window.appearance = NSAppearance(named: shots.look)
+            page.layOut(width: page.size.width, height: page.size.height)
+            RunLoop.current.run(until: .now + 0.03)   // 嵌在 SwiftUI 里的，深浅要晚一拍才传到
+            try page.save(to: shots.folder.appending(path: "\(name).png"), on: .page)
+            let words = page.words, leaks = shots.isLong ? words.filter { Self.isLeak($0, except: made) } : [], encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(["words": words, "leaks": leaks, "sources": sources]).write(to: shots.folder.appending(path: "\(name).json"))
+            return sources.contains { source in (shots.unmoved ?? []).contains { source == $0 || source.hasPrefix("\($0)/") } } ? [] : leaks
+        }
+    }
+    /// 去掉方括号里的和测试自己造的，还剩字的就是漏了。数字、标点、按键符号不算字。
+    static func isLeak(_ text: String, except made: [String]) -> Bool {
+        var rest = text
+        while let part = rest.firstMatch(of: /［[^［］]*］/) { rest.removeSubrange(part.range) }   // 句子套着句子时从里往外去
+        for one in made.sorted(by: { $0.count > $1.count }) { rest = rest.replacingOccurrences(of: one, with: "") }
+        return rest.contains(where: \.isLetter)
     }
 }
 

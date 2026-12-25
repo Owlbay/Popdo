@@ -7,6 +7,7 @@
 | `unmoved.txt` | 还没搬的目录 |
 | `sync.sh <模块>` | 把代码里取字的句子并进那个模块的翻译表 |
 | `review.py` | 生成中英对照的网页，给人通审 |
+| `shots.sh` | 把界面离屏画成图，两套逐像素比；拉长版还列出没取字的 |
 
 检查本身是包测试「界面多语言」（`Packages/Toolkit/Tests/ContractsTests/LanguageTests.swift`），不启动应用，随时能跑。
 
@@ -46,3 +47,52 @@
 `python3 Verification/Languages/review.py`，生成 `build/languages/review.html`。宽度按 13 号系统字体估算，界面里用的字号不同时只作参考。
 
 有出图时，读 `build/languages/<语言>-<深浅>-<主题>/<界面名>.png`，中英并排，优先用浅色的。再有一份 `build/languages/screens.json`（`{"界面名": ["目录", …]}`），字就排在它那个界面的图下面；没有时按模块列。
+
+## shots.sh
+
+不启动应用、不上屏，用户在用电脑时也能跑。照抄，把 `RUNNERS` 换成派卡时给的、放着 `apptest.sh` 与 `pkgtest.sh` 的目录：
+
+```bash
+export RUNNERS=/private/tmp/claude-501/s/611242121116/scratchpad
+# 要加的界面先写进「各语言出图」，产品代码不动，再画留底，改完才有得比
+Verification/Languages/shots.sh $PWD zh-Hans light default          # 改产品代码之前画一套
+cp -Rc build/languages/zh-Hans-light-default build/languages/before            # 留底，再画会盖掉
+# …改代码…
+Verification/Languages/shots.sh $PWD zh-Hans light default
+Verification/Languages/shots.sh compare build/languages/before build/languages/zh-Hans-light-default   # 中文应当 0 处不同
+Verification/Languages/shots.sh $PWD en light default               # 看截断、换行
+Verification/Languages/shots.sh $PWD long light default             # 看漏了哪些字、挤不挤
+Verification/Languages/shots.sh $PWD en light default 设置-general   # 只画一个；写「设置」画全部设置页
+```
+
+- 五个参数依次是目录、语言（`zh-Hans`、`en`、`long`）、深浅（`light`、`dark`）、主题（`default`、`warm`、`cool`）、界面名（可不写）。
+- 图在 `build/languages/<语言>-<深浅>-<主题>/<界面名>.png`，两倍大小。同名的 `.json` 是界面上的字，`diff -r` 两套能比出图上看不见的，如旁白念的名字、悬停说明。
+- 耗时：全部 64 张约 50 秒；只画一个界面 15 到 20 秒。改过代码另加编译，头一次约 2 分钟。
+- 比图：有不同就列出是哪张、几个像素、在哪一块（单位是点），退出码 1。系统画的输入框每次有几点颜色差 1 级，只另外说一声，不算不同。两次出图之间别插拔鼠标，滚动条的样子会变。
+- 退出码 75 是有系统弹窗占着前台，没画，稍后再跑。
+
+### 拉长版
+
+每条取过字的都变成 `［文字文字］`。没有方括号的就是没取字，按界面列出来：
+
+- 界面的目录只要有一个还在 `unmoved.txt` 里，只列出，不算失败。都搬完了还漏，就失败并指出漏的字。
+- 搬完一个目录、删掉它那一行以后，跑一遍 `long`。要先看删掉会怎样，抄一份清单改，用 `UNMOVED=<那份>` 传。
+- 不经这个脚本、自己设 `POPDO_LANGUAGE=long` 而没有传清单时，整套显示为跳过。跳过不是通过。
+- 几个界面共用一页时，要等全部目录搬完才会判，如设置窗的侧栏。单搬一个目录，看列出来的字里有没有自己的。
+
+### 加一个界面
+
+应用的写在 `AppTests/ThemeRenderTests.swift`（三套主题的检查也要）或 `AppTests/LanguageRenderTests.swift`（只出图），调 `check("界面名")`，再到 `Screen.all` 写明字来自哪几个目录、哪些字是测试造的（文件名、应用名、网址、键帽）。没写明的会失败。名字按「-」从后往前去掉一段找，「设置-general」没有就用「设置」。没有通用的白名单。
+
+包里的照 `Tests/LookTests/LanguageRenderTests.swift` 写：套件叫「各语言出图」，界面名前面带测试目标的名字，脚本自己会找到。要屏幕的目标（如 `CaptureEditorTests`）不行，放进对应的离屏目标，如 `EditorOffscreenTests`。
+
+### 画不出来的
+
+到真机上看：
+
+- 菜单：菜单栏菜单、主菜单、右键菜单、没打开的弹出菜单（各项的字在 `.json` 里，看不到样子）。
+- 系统画的：打开和存储面板、系统授权窗、「服务」菜单、访达里的字。
+- 会动的：转圈、浮层进出、定位圈、主题铺开。
+- 要真窗口的：窗口标题栏的字、悬停说明的样子、盖在屏幕上的选区和放大镜。
+- 还没接进来的插件界面：选区工具栏、编辑窗口、贴图、长截图、识字与翻译结果、录制条、听写浮层、剪贴板历史、快捷键总览、布局面板。由搬那个目录的卡接。
+- 旁白看不到的字（标了不念的、画进图里的）列不出来，只能看图。

@@ -16,6 +16,9 @@ import SwiftUI
         if height == nil { window.setContentSize(CGSize(width: width, height: view.fittingSize.height)); view.layoutSubtreeIfNeeded() }
     }
 
+    /// 别处已经造好的窗口。
+    init(_ window: NSWindow) { self.window = window; view = window.contentView! }
+
     @MainActor struct Element {
         fileprivate let node: NSObject, home: Offstage
         var role: String? { read("accessibilityRole", .role) as? String }
@@ -63,6 +66,25 @@ import SwiftUI
     }
     /// 名字与单独的一段字，按先后。
     var texts: [String] { elements.flatMap { [$0.label, $0.value as? String] }.compactMap(\.self).filter { !$0.isEmpty } }
+    /// 查漏用的全部文字，同一句只留一次：除了 `texts`，还有悬停说明、占位字、旁白「操作」里的几项、弹出菜单里的各项。
+    /// 旁白看不到的不在里面：标了不念的，被别的名字盖住的，没打开的菜单。
+    var words: [String] {
+        func inside(_ view: NSView) -> [String?] {
+            var found = [view.toolTip]
+            for item in (view as? NSPopUpButton)?.itemArray ?? [] { found += [item.title, item.badge?.stringValue] }
+            for part in view.subviews { found += inside(part) }
+            return found
+        }
+        func text(_ value: Any?) -> String? { (value as? NSAttributedString)?.string ?? value as? String }
+        var found: [String?] = [window.title]
+        for element in elements {
+            found += [text(element.read("accessibilityLabel", .description)), text(element.read("accessibilityTitle", .title)), text(element.value), text(element.read("accessibilityHelp", .help)),
+                      text(element.read("accessibilityPlaceholderValue", .placeholderValue))]
+            found += element.actions.map(\.name)
+        }
+        var seen: Set<String> = []
+        return (found + inside(view)).compactMap(\.self).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
     func labeled(_ label: String) -> Element? { elements.first { $0.label == label } }
 
     private final class Unseen: NSWindow {

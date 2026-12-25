@@ -1,0 +1,228 @@
+import AppKit
+import AppWords
+import Contracts
+@_spi(Appearance) import Look
+@testable import Popdo
+import RequestReview
+import SwiftUI
+import Testing
+
+/// 只出图、列文字的走法，由 `Verification/Languages/shots.sh` 用环境变量打开；「各主题出图」的 `check` 也走它。没打开时 `current` 是 nil，一切照旧。
+/// 包测试里有同样的一份（`Sources/TestSupport/Offscreen.swift`），存出来的两种文件要一样，脚本一起读。
+struct Gallery: Sendable {
+    static let current = Gallery(ProcessInfo.processInfo.environment)
+    /// 拉长版要有清单才判得了对错；没有就整套跳过，免得看着像通过了。只设了语言、没打开出图的也算没有。
+    static var canJudge: Bool { canJudge(isLong: Words.isLong, current) }
+    static func canJudge(isLong: Bool, _ gallery: Gallery?) -> Bool { !isLong || gallery?.unmoved != nil }
+
+    let folder: URL, theme: Theme, look: NSAppearance.Name
+    /// 只要这个界面和名字以「它-」开头的，nil 是全部。
+    let only: String?
+    /// 还没搬的目录，nil 是没有传。
+    let unmoved: [String]?
+    init?(_ environment: [String: String]) {
+        guard let path = environment["POPDO_SHOTS"], let theme = Theme.all.first(where: { $0.id == environment["POPDO_THEME"] }) else { return nil }
+        folder = URL(filePath: path); self.theme = theme
+        look = environment["POPDO_LOOK"] == "dark" ? .darkAqua : .aqua
+        only = environment["POPDO_SCREEN"]; unmoved = environment["POPDO_UNMOVED"]?.split(separator: ":").map(String.init)
+    }
+    func wants(_ name: String) -> Bool { only.map { name == $0 || name.hasPrefix("\($0)-") } ?? true }
+
+    /// 存一张图、一份文字；拉长版里漏了的，这个界面的目录都搬完了才算失败。
+    @MainActor func keep(_ name: String, _ window: NSWindow, _ image: CGImage) {
+        guard let screen = Screen.of(name) else { Issue.record("「\(name)」没有写明字来自哪几个目录，加进 `Screen.all`"); return }
+        let words = Offstage(window).words, leaks = Words.isLong ? words.filter { Self.isLeak($0, except: screen.made) } : []
+        do {
+            // 垫上窗口的底：提示窗的底是系统另外画的，不垫就是透明的。
+            let whole = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: image.width, pixelsHigh: image.height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!.retagging(with: .sRGB)!, area = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            let context = NSGraphicsContext(bitmapImageRep: whole)!
+            NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = context
+            window.effectiveAppearance.performAsCurrentDrawingAppearance { NSColor.windowBackgroundColor.setFill(); area.fill() }
+            context.cgContext.draw(image, in: area)
+            try whole.representation(using: .png, properties: [:])!.write(to: folder.appending(path: "\(name).png"))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(["words": words, "leaks": leaks, "sources": screen.sources]).write(to: folder.appending(path: "\(name).json"))
+        } catch { Issue.record(error, "\(name)") }
+        if leaks != [], !Self.isWaiting(screen.sources, unmoved ?? []) { Issue.record("「\(name)」有没取字的：\(leaks.joined(separator: " ／ "))") }
+    }
+    /// 这几个目录里还有没搬的。
+    static func isWaiting(_ sources: [String], _ unmoved: [String]) -> Bool { sources.contains { source in unmoved.contains { source == $0 || source.hasPrefix("\($0)/") } } }
+    /// 去掉方括号里的和测试自己造的，还剩字的就是漏了。数字、标点、按键符号不算字。
+    static func isLeak(_ text: String, except made: [String]) -> Bool {
+        var rest = text
+        while let part = rest.firstMatch(of: /［[^［］]*］/) { rest.removeSubrange(part.range) }   // 句子套着句子时从里往外去
+        for one in made.sorted(by: { $0.count > $1.count }) { rest = rest.replacingOccurrences(of: one, with: "") }
+        return rest.contains(where: \.isLetter)
+    }
+}
+
+/// 一个界面的字来自哪几个目录（写法与 `unmoved.txt` 的行相同），和测试自己造的字：文件名、应用名、网址、键帽。
+/// 名字查不到就从后面去掉一段再查，如「设置-general」用「设置」的。
+struct Screen {
+    let sources: [String], made: [String]
+    init(_ sources: [String], made: [String] = []) { self.sources = sources; self.made = made }
+    static func of(_ name: String) -> Screen? {
+        var name = name[...]
+        while true {
+            if let screen = all[String(name)] { return screen }
+            guard let cut = name.lastIndex(of: "-") else { return nil }
+            name = name[..<cut]
+        }
+    }
+    private static let sources = "Packages/Toolkit/Sources", plugins = "\(sources)/Plugins"
+    private static let look = "\(sources)/Shared/Look", contracts = "\(sources)/Core/Contracts", providers = "\(sources)/Services/Providers", shortcuts = "App/ShortcutSettings"
+    private static let host = "App/Shell/HostComponent.swift", panel = ["App/Shell/Search", "\(sources)/Shared/Look/SearchParts.swift"]
+    private static func plugin(_ paths: String...) -> [String] { paths.map { "\(plugins)/\($0)" } }
+    private static let capture = plugin("Capture/Shot", "Capture/Editor", "Capture/Pin", "Capture/Scroll"), record = plugin("Record/Common", "Record/Video", "Record/GIF")
+    private static let speech = plugin("Speech/Common", "Speech/Dictation", "Speech/Insert", "Speech/External"), engines = [providers] + plugin("OCR", "Translate") + speech
+    /// 设置窗的侧栏在每一页上都有。「显示菜单」是系统给「更多」按钮的。
+    private static func settings(_ sources: [String], made: [String] = []) -> Screen { Screen(["App/Settings", "App/Composition"] + sources, made: ["架子", "显示菜单"] + made) }
+    private static func feature(_ sources: [String], made: [String] = []) -> Screen { settings([shortcuts, look] + sources, made: made) }
+    private static func alert(_ sources: [String], made: [String] = []) -> Screen { Screen(["App/PluginCenter"] + sources, made: made) }
+    private static let keys = ["Control Command S", "Control Command J", "Command N"], drop = ["登录报错.png", "演示.mov", "MB"]
+
+    static let all: [String: Screen] = {
+        let general = settings(["App/Appearance", "App/FavoriteCommands", look, host] + plugin("Capture/Shot", "OCR", "Translate"), made: ["没有这个词"])
+        var pages: [String: Screen] = [
+            "设置-general": general, "设置-查不到": general, "设置-筛选": general,
+            "设置-hotkeys": settings([shortcuts, "App/Shell", host] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Shortcuts/Map", "Windows/Layout"), made: ["显示"]),
+            "设置-permissions": settings([contracts, "App/Shell"] + capture + record + speech + plugin("OCR", "Translate", "Shortcuts/Map", "Windows/Layout")),
+            "设置-running": settings(["App/ActivityInspector"]), "设置-services": settings(["App/ProviderSettings"] + engines, made: ["Mac"]),
+            "设置-capture": feature(capture), "设置-clipboard": feature(plugin("Clipboard")), "设置-ocr": feature([providers] + plugin("OCR")), "设置-translate": feature([providers] + plugin("Translate")),
+            "设置-record": feature(["\(sources)/Services/LiveCapture"] + record), "设置-search": feature(panel + plugin("Search"), made: [".git", "node_modules", ".build"]),
+            "设置-shortcuts": feature(plugin("Shortcuts/Map")), "设置-speech": feature(["\(sources)/Services/MicrophoneAccess", providers] + speech),
+            "设置-theme": feature([], made: ["显示", "3 张贴图", "2 张隐藏", "记录"]), "设置-windows": feature(plugin("Windows/Layout")),
+        ]
+        for (name, screen) in pages { pages[name.replacingOccurrences(of: "设置-", with: "设置整页-")] = screen }
+        return pages.merging([
+            "功能总页": Screen(["App/Settings", "App/Composition"], made: ["架子"]), "选择功能": Screen(["App/Settings"] + plugin("Search")), "选中的行": Screen([look], made: ["区域截图", "没有生效"]),
+            "快捷键": Screen([shortcuts, "App/Shell", host] + capture, made: ["架子", "显示", "没有这个词"]),
+            "恢复默认": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
+            "应用预设": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
+            "录入中": Screen([shortcuts]), "常用键": Screen([shortcuts], made: keys), "没录成": Screen([shortcuts], made: ["「搜索」在用"] + keys),
+            "首次打开": Screen(["App/Settings", "App/Onboarding", "App/Composition", shortcuts] + capture, made: ["Popdo", "架子", "显示"] + keys),
+            "服务页": Screen(["App/ProviderSettings"] + engines, made: ["Mac", "DeepL", "api-free.deepl.com", "视觉模型", "vision.example.invalid"]),
+            "选类型": Screen(["App/ProviderSettings", providers], made: ["DeepL", "PaddleOCR", "whisper.cpp"]),
+            "服务表单": Screen(["App/ProviderSettings", providers], made: ["DeepL", "Free", "Pro", "api-free.deepl.com"]),
+            "占用空间": Screen(["App/ActivityInspector"], made: ["架子", "kB"]), "没有任务": Screen(["App/ActivityInspector"]),
+            "正在运行": Screen(["App/ActivityInspector"], made: ["架子", "显示", "3 张贴图", "2 张隐藏"]),
+            "逐项处理": Screen(["App/Settings", "App/Shell"] + plugin("Capture/Pin"), made: ["登录报错.png", "贴图 2", "贴图 3", "贴图 4", "编辑中", "截图"]),
+            "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"]),
+            // 「警告」「简介」是系统给图标的名字。
+            "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
+            "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),
+            "提示窗-清除数据": alert(plugin("Clipboard"), made: ["MB"]), "提示窗-重置设置": alert(plugin("Clipboard")),
+            "提示窗-失败": alert(["App/Shell"] + plugin("Capture/Pin", "Record/Video")), "提示窗-失败-没有权限": alert(["App/Shell", contracts]),
+            "提示窗-只用系统自带": Screen(["\(sources)/Shared/RequestReview"]),
+            "提示窗-删除服务": alert(["App/ProviderSettings"], made: ["DeepL"]), "提示窗-密钥无效": alert(["App/ProviderSettings"], made: ["DeepL"]),
+            "交入": Screen(["App/ContentIntake"] + panel + plugin("Capture/Editor", "Capture/Pin", "OCR", "Record/GIF"), made: drop),
+        ]) { $1 }
+    }()
+}
+
+/// 「各主题出图」里没有的界面，与查漏的规则。画图的几条只在用 `shots.sh` 时跑。
+@MainActor @Suite(.serialized, .enabled(if: Gallery.canJudge, "拉长版要传还没搬的目录")) final class 各语言出图 {
+    private let stage = 各主题出图()
+    nonisolated private static let drawing: ConditionTrait = .enabled(if: Gallery.current != nil, "用 shots.sh 出图时才跑")
+
+    @Test(arguments: [("［截图截图］", false), ("［截图截图］、［录屏录屏］", false), ("［共 ［两项两项］ 共 ［两项两项］］", false), ("［保存保存］ ⌘⌫ 40%", false), ("报价单.pdf ［打开打开］", false),
+                      ("截图", true), ("［截图截图］，已选", true), ("Hello", true), ("报价单.pdf 的副本", true)])
+    func 没有方括号的就是漏了(_ text: String, _ isLeak: Bool) { #expect(Gallery.isLeak(text, except: ["报价单.pdf"]) == isLeak) }
+    @Test func 拉长版没有清单就整套跳过() {
+        let shots = ["POPDO_SHOTS": "/", "POPDO_THEME": "default"], listed = shots.merging(["POPDO_UNMOVED": "App/Settings"]) { $1 }
+        #expect(!Gallery.canJudge(isLong: true, nil) && !Gallery.canJudge(isLong: true, Gallery(shots)) && Gallery.canJudge(isLong: true, Gallery(listed)))
+        #expect(Gallery.canJudge(isLong: false, nil) && Gallery.canJudge(isLong: false, Gallery(shots)))
+    }
+    @Test func 有一个目录没搬就还不判() {
+        let list = ["App/Settings", "App/Shell/Search"]
+        #expect(Gallery.isWaiting(["App/Shell", "App/Settings/General"], list) && Gallery.isWaiting(["App/Settings"], list))
+        // 上级搬完了，只剩单列的那几个：引用上级的不再等它们。
+        #expect(!Gallery.isWaiting(["App/Shell", "App/SettingsReveal"], list) && !Gallery.isWaiting([], list))
+    }
+
+    /// 设置窗里要往下滚才看得全的那几页，照内容的高度再画一张。
+    @Test(drawing) func 设置窗的整页() async throws {
+        let app = try stage.launch(isFormal: true)
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        func hidden(_ view: NSView) -> CGFloat {
+            let own = (view as? NSScrollView).map { $0.frame.width < 300 ? 0 : ($0.documentView?.frame.height ?? 0) - $0.contentSize.height } ?? 0   // 窄的是侧栏，不算
+            return view.subviews.map(hidden).reduce(own, max)
+        }
+        func hidden(on page: String) -> CGFloat {
+            let content = stage.settings(app) { $0.open(page) }.contentView!
+            content.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: .now + 0.03)   // 同 `picture`：页面要等一轮才摆出来
+            return hidden(content)
+        }
+        for page in app.makeSettings(autosaveName: "").model.entries.map(\.id) {
+            let more = hidden(on: page)
+            if more > 0 { await stage.check("设置整页-\(page)") { stage.settings(app, height: 560 + more) { $0.open(page) } } }
+        }
+    }
+    @Test(drawing) func 提示窗() async throws {
+        let app = try stage.launch(isFormal: true), catalog = app.center.catalog, version = ContentSource().current
+        func show(_ name: String, _ make: () -> NSAlert) async { await stage.check("提示窗-\(name)") { let alert = make(); alert.layout(); return alert.window } }
+        func item(_ title: String) -> PluginCenterDialogs.Unsaved { (component: "capture.pin", item: UnsavedItem(id: version, title: title, save: {})) }
+        func asked(_ items: [PluginCenterDialogs.Unsaved]) async -> NSAlert {
+            var shown: NSAlert?
+            _ = await PluginCenterDialogs.askUnsaved(items, in: catalog, ask: { shown = $0; return .cancel }, each: { _, _ in nil })
+            return shown!
+        }
+        let one = await asked([item("登录报错.png")]), several = await asked([item("贴图 2"), item("贴图 3")])
+        await show("保存一项") { one }
+        await show("退出前保存") { several }
+        let history = try #require(catalog.component("clipboard.history"))
+        await show("清除数据") { PluginCenterDialogs.erase(history, bytes: 18_400_000, isOn: true) }
+        await show("重置设置") { PluginCenterDialogs.reset(history.id, history.title) }
+        func failed(_ name: String, _ action: ActionID, _ error: ActionError) async { await show("失败-\(name)") { FailureNotice.make(action, error, catalog: catalog, openPlugins: {}).alert } }
+        await failed("没有权限", "capture.shot.region", .needsPermission(.screenCapture))
+        await failed("未开启", "capture.pin.fromClipboard", .disabled("capture.pin"))
+        await failed("正在忙", "record.video.start", .busy("record.video", nil))
+        await failed("屏幕断开", "capture.shot.region", .stale)
+        await show("只用系统自带") { RequestReviewSheet.systemOnlyAlert(running: 2) }
+        var shown: NSAlert?
+        let ask: ProviderDialogs.Ask = { alert, _ in shown = alert; return .cancel }
+        _ = await ProviderDialogs.confirmsRemoval(of: "DeepL", ask, on: nil); let removal = try #require(shown)
+        await show("删除服务") { removal }
+        _ = await ProviderDialogs.testFailed("DeepL", "", isKeyInvalid: true, ask); let invalid = try #require(shown)
+        await show("密钥无效") { invalid }
+    }
+    @Test(drawing) func 带按钮的提示() async {
+        func show(_ name: String, _ notice: Notice) async {
+            await stage.check("提示-\(name)") {
+                let strip = StatusStrip(NoticePanels.content(notice, onButton: {}, onClose: {}), kind: NoticePanels.kind(of: notice))
+                return UnseenWindow(strip, size: strip.fittingSize)
+            }
+        }
+        await show("常驻", Notice(title: "报价单.pdf", detail: "~/文稿", tone: .warning, stays: true, key: "a"))
+    }
+    /// 拖进来、粘贴进来的东西，在搜索面板里的几种样子。
+    @Test(drawing) func 交入() async throws {
+        let app = try stage.launch(isFormal: true), thumbnail = try sampleImage(app.ledger.host).cgImage(), board = NSPasteboard(name: .init("shots.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        func show(_ name: String, _ result: Result<IntakeItem, IntakeFailure>?, _ change: (IntakeModel) -> Void = { _ in }) async {
+            let model = IntakeModel(center: app.center, owner: app.ledger.host, focus: FakeDesk().focus, access: .init(files: { nil }, images: { nil }, board: { board }, isDenied: { false }, enable: { _ in }, look: { _ in
+                if let result { return result }
+                try? await Task.sleep(for: .seconds(60)); return .failure(.many)
+            }))
+            model.take(.image(Data(), name: "登录报错.png"))
+            if result != nil { #expect(await eventually { if case .reading = model.stage { false } else { true } }) }
+            change(model)
+            await stage.check("交入-\(name)") {
+                let commands = ManualSource("命令"), panel = SearchPanel(center: app.center, sources: [commands, IntakeSource(model)], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })
+                panel.layoutIfNeeded(); panel.model.open(); commands.update.last?(.finished([]))
+                panel.setFrame(CGRect(x: 0, y: 0, width: SearchLayout.width, height: model.isHovering ? IntakeLayout.hovering : IntakeLayout.height(of: model)), display: false)
+                return panel
+            }
+            model.close()
+        }
+        func item(_ kind: IntakeItem.Kind, _ name: String, _ detail: String?) -> IntakeItem { IntakeItem(kind: kind, name: name, detail: detail, origin: .data(Data()), thumbnail: kind == .image ? thumbnail : nil) }
+        await show("图片", .success(item(.image, "登录报错.png", "1320 × 480")))
+        await show("视频", .success(item(.video, "演示.mov", "18.4 MB")))
+        await show("读不了", .failure(.unreadable("登录报错.png")))
+        await show("松手放入", .success(item(.image, "登录报错.png", nil))) { $0.isHovering = true }
+    }
+}
