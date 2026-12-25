@@ -47,12 +47,17 @@ def writer(text):
     return ""
 
 
+def compiled(found):
+    """什么时候编译的。抽出来的字没变时编译器不重写 .stringsdata，所以旁边的 .o 更新也算。"""
+    return max(f.stat().st_mtime for f in (found, found.with_suffix(".o")) if f.exists())
+
+
 files = sorted((root / "App" if isApp else folders[module]).rglob("*.swift"))
 stale = []
 for index, swift in enumerate(files):
-    found = max(built.get(str(swift), []), key=lambda f: f.stat().st_mtime, default=None)
+    found = max(built.get(str(swift), []), key=compiled, default=None)
     # 差一份就停：少读的那个文件里的句子会被当成已经不用。
-    if not found or found.stat().st_mtime < swift.stat().st_mtime: stale.append(str(swift.relative_to(root))); continue
+    if not found or compiled(found) < swift.stat().st_mtime: stale.append(str(swift.relative_to(root))); continue
     data, code = json.loads(found.read_text()), swift.read_bytes()
     starts = [0] + [m.end() for m in re.finditer(b"\n", code)]
     def isOurs(one):
