@@ -1,6 +1,6 @@
 import Contracts
 import Foundation
-import SearchCommon
+@testable import SearchCommon
 import Testing
 import UniformTypeIdentifiers
 
@@ -100,6 +100,28 @@ import UniformTypeIdentifiers
             let own = try #require(UTType(filenameExtension: suffix))
             #expect(!Set([own.identifier] + own.supertypes.map(\.identifier)).isDisjoint(with: type.identifiers), "\(suffix)")
         }
+    }
+    @Test func 系统归不进任何一类的后缀查补充清单_系统认得的以系统为准() throws {
+        let all = FileType.allCases.flatMap(\.extras)
+        #expect(Set(all).count == all.count && all.allSatisfy { !$0.isEmpty && $0 == $0.lowercased() && !$0.contains(".") })
+        #expect(Set(all).isDisjoint(with: ["v", "d", "r", "m", "el", "lock", "mts", "exs"]))
+        for type in FileType.allCases {
+            for suffix in type.extras {
+                let found = FileType.of("a.\(suffix)", .file), own = try #require(UTType(filenameExtension: suffix))
+                // 装了登记它的应用，可以归到别的类，但不能哪一类都不是。
+                #expect(found == type || own.isDeclared && found != nil, "\(suffix)：\(String(describing: found))")
+                #expect(FileType.of("A.\(suffix.uppercased())", .file) == found && FileType.of("a.\(suffix)", .link) == nil, "\(suffix)")
+                #expect(!Set([own.identifier] + own.supertypes.map(\.identifier)).isDisjoint(with: type.identifiers), "\(suffix)")
+            }
+        }
+        // 登记了却不属于哪一类的也查清单；`.ts` 有应用登记成源码时算代码，否则是影片。
+        #expect(FileType.of("a.ipa", .file) == .archive)
+        let source = try #require(UTType("public.source-code")), isSource = UTType.types(tag: "ts", tagClass: .filenameExtension, conformingTo: nil).contains { $0.conforms(to: source) }
+        for (suffix, type) in [("jpg", .image), ("svg", .image), ("docx", .document), ("html", .code), ("ts", isSource ? .code : .movie), ("pdf", .document), ("zip", .archive)] as [(String, FileType)] {
+            #expect(FileType.of("a.\(suffix)", .file) == type, "\(suffix)")
+        }
+        for name in ["Dockerfile", ".gitignore", ".env", "a.lock"] { #expect(FileType.of(name, .file) == nil, "\(name)") }
+        #expect(FileType.of("main.go", .folder) == nil && FileType.of("稿.sketch", .folder) == nil)
     }
     @Test func 日期照用户的日历与时区() throws {
         var calendar = Calendar(identifier: .gregorian)

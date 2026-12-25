@@ -70,7 +70,9 @@ import Testing
     }
     @Test func 筛选也写进条件_一个条件都没有时不给空的() throws {
         func text(_ query: FileQuery, contents: Bool = false) -> String { SystemSpotlight.predicate(for: SpotlightSearch(query, scopes: [], inContents: contents)).predicateFormat }
-        #expect(text(.parse("种类:图片 a")) == #"kMDItemFSName LIKE[cd] "*a*" AND kMDItemContentTypeTree == "public.image""#)
+        for (name, type) in [("图片", FileType.image), ("代码", .code), ("影片", .movie), ("压缩包", .archive)] {
+            #expect(text(.parse("种类:\(name) a")) == #"kMDItemFSName LIKE[cd] "*a*" AND ("# + type.identifiers.map { "kMDItemContentTypeTree == \"\($0)\"" }.joined(separator: " OR ") + ")")
+        }
         #expect(text(.parse("大小:>1mb 大小:<=1gb")) == "kMDItemFSSize > 1000000 AND kMDItemFSSize <= 1000000000")
         let today = FilePeriod.today.range()
         #expect(SystemSpotlight.predicate(for: SpotlightSearch(.parse("改于:今天"), scopes: [], inContents: false)) == NSCompoundPredicate(andPredicateWithSubpredicates: [

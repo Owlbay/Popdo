@@ -61,12 +61,14 @@ public struct FileQuery: Sendable, Equatable {
 
 // MARK: 筛选
 
-/// 文件的种类。照系统登记的文件类型认，这里没有后缀清单：系统和装着的应用都没登记的后缀，不属于任何一类。
+/// 文件的种类。先照系统登记的文件类型认，系统归不进任何一类的后缀再查 `extras`。
 public enum FileType: String, Sendable, CaseIterable {
     case image, movie, audio, document, archive, code
     public var title: String { switch self { case .image: "图片"; case .movie: "影片"; case .audio: "音频"; case .document: "文稿"; case .archive: "压缩包"; case .code: "代码" } }
     /// 属于这一类的系统类型，下级的也算。系统搜索拿它当条件，只会多给，多的由 `FileMatcher` 去掉。
-    public var identifiers: [String] {
+    public var identifiers: [String] { roots + (Self.extraIdentifiers[self] ?? []) }
+    /// 只有系统自己分好的，认种类时用。
+    private var roots: [String] {
         switch self {
         case .image: ["public.image"]
         case .movie: ["public.movie"]
@@ -97,13 +99,14 @@ public enum FileType: String, Sendable, CaseIterable {
         known.withLock { $0[suffix] = .some(answer) }
         return answer
     }
-    private static func look(_ suffix: Suffix) -> FileType? {
+    private static func look(_ suffix: Suffix) -> FileType? { registered(suffix) ?? (suffix.isFolder ? nil : listed[suffix.text]) }
+    private static func registered(_ suffix: Suffix) -> FileType? {
         guard !suffix.text.isEmpty, let type = UTType(filenameExtension: suffix.text, conformingTo: suffix.isFolder ? .directory : .data), type.isDeclared, !suffix.isFolder || type.conforms(to: .package) else { return nil }
         func conforms(_ type: UTType, _ identifiers: [String]) -> Bool { identifiers.contains { UTType($0).map(type.conforms) ?? false } }
         // 一个后缀可以登记成几种东西。有一种是源码就算代码：`.ts` 登记过 TypeScript，在开发者的电脑里几乎不会是影片。
         if UTType.types(tag: suffix.text, tagClass: .filenameExtension, conformingTo: nil).contains(where: { conforms($0, sources) }) { return .code }
         // 有先后：SVG 也是 XML，新版 Word 文稿也是压缩包，网页也是文字。
-        return [FileType.image, .movie, .audio, .code, .document, .archive].first { conforms(type, $0.identifiers) }
+        return [FileType.image, .movie, .audio, .code, .document, .archive].first { conforms(type, $0.roots) }
     }
 }
 

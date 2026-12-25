@@ -79,6 +79,15 @@ import ToolkitTestSupport
             #expect(hits.first?.path == work + "/" + name && hits.first?.level == (text == name ? 0 : 1), "\(text)")
         }
     }
+    @Test func 系统没登记的后缀也按种类找得到() async throws {
+        for name in ["main.go", "main.mkv", "main.RAR", "main.txt", "main.没有这种", "main", "main.rs/x.txt"] { world.make(work + "/" + name) }
+        world.make(work + "/链.go", .link)
+        bench.add(work)
+        #expect(try await bench.matches(work))
+        for (type, name) in [("代码", "main.go"), ("影片", "main.mkv"), ("压缩包", "main.RAR")] {
+            for text in ["种类:\(type)", "种类:\(type) main"] { #expect(try await bench.paths(text) == [work + "/" + name], "\(text)") }
+        }
+    }
     @Test func 文件夹与文件各有名额_没列全时说数不准() async throws {
         for index in 0..<30 { world.make("\(work)/报价\(index).md") }
         for index in 0..<3 { world.make("\(work)/很长的名字报价\(index)", .folder) }

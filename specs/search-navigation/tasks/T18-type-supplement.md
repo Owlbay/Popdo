@@ -11,10 +11,10 @@
 
 要点：
 
-- 次序：先照现在的办法问系统；系统**归不进任何一类**时才查清单，不论这个后缀有没有登记（`.eps`、`.ipa` 登记了但不属于哪一类）。系统归好的不被清单改掉，`.ts` 现有的判断不变。
+- 次序：先照现在的办法问系统；系统**归不进任何一类**时才查清单，不论这个后缀有没有登记（`.asf`、`.ipa` 登记了但不属于哪一类）。系统归好的不被清单改掉，`.ts` 现有的判断不变。
 - 清单一个后缀只属于一类，全小写，按类写，看得出漏了什么。收常见的：
   - 代码：`go rs kt kts scala groovy gradle dart lua jl ex erl hs ml mli clj cljs vue svelte astro cs fsx vb jsx cjs pyi fish ps1 bat cmd graphql gql thrift tf hcl nix cmake zig nim sol asm wgsl scss sass less styl jsonc json5 conf cnf env properties editorconfig ipynb coffee`
-  - 影片：`mkv vob asf`；音频：`ape alac dsf dff mka`；图片：`eps sketch fig xcf`
+  - 影片：`mkv vob asf`；音频：`ape alac dsf dff mka`；图片：`sketch fig xcf`（`.eps` 系统归文稿，照系统的）
   - 压缩包：`rar zst lz4 lzma br arj lzh apk ipa deb rpm`
   - 文稿：`rst tex adoc org mobi azw3 djvu wps et dps caj`
 - 不收一看就有歧义的：`v d r m el lock mts exs`。拿不准的不收，写进报告。

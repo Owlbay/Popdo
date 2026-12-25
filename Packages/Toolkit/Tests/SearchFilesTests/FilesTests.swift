@@ -388,6 +388,14 @@ import ToolkitTestSupport
         await inside.task?.value
         #expect(inside.items.map(\.id) == ["\(folder)/报价.md"] && bench.spotlight.get(\.searches).last?.scopes == [folder])
     }
+    @Test func 系统没登记的后缀也按种类找得到() async throws {
+        let paths = ["main.go", "main.mkv", "main.rar", "main.txt", "main.没有这种"].map { Self.work + "/" + $0 }
+        bench.spotlight.set { $0.names = [paths.map { file($0) }] }
+        for (type, name) in [("代码", "main.go"), ("影片", "main.mkv"), ("压缩包", "main.rar")] {
+            let titles = try await bench.search("种类:\(type) main").titles
+            #expect(titles == [name], "\(type)")
+        }
+    }
     @Test func 没有结果又带着筛选_清除筛选或换个目录接着找() async throws {
         try bench.addRoots()
         #expect(try await bench.search("没有的").last?.emptyActions.isEmpty == true)
