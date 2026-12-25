@@ -26,6 +26,30 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         #expect(titles(.deepL) == ["套餐", "密钥"] && titles(.youdao) == ["应用 ID", "应用密钥"] && titles(.model) == ["名称", "地址", "密钥?", "模型"])
         #expect(titles(.paddleOCR) == ["地址", "密钥?"] && titles(.whisper) == ["地址"])
     }
+    @Test func 免费额度的四家排在有道后面_说明与申请入口都在() throws {
+        let kinds = [ProviderKind.google, .azure, .niutrans, .libreTranslate]
+        let desk = Desk(.chatTranslation, silent(.libreTranslate, .translate), silent(.niutrans, .translate), silent(.azure, .translate), silent(.google, .translate), silent(.youdao, .translate), silent(.deepL, .translate))
+        #expect(desk.providers.kinds.map(\.title) == ["DeepL", "有道", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate", "模型接口"])
+        #expect(kinds.map(\.id) == ["google", "azure", "niutrans", "libretranslate"])
+        #expect(kinds.map { $0.fields.map { $0.title + ($0.isRequired ? "" : "?") } } == [["密钥"], ["密钥", "区域?"], ["应用 ID", "密钥"], ["地址", "密钥?"]])
+        #expect(kinds.map(\.address) == ["https://translation.googleapis.com", "https://api.cognitive.microsofttranslator.com", "https://api.niutrans.com", nil])
+        #expect(kinds.allSatisfy { $0.note?.isEmpty == false && $0.note?.hasSuffix("。") == false && !$0.hasModels } && ProviderKind.google.note?.contains("超出会扣费") == true)
+        for kind in kinds + [.deepL] { #expect(try #require(kind.signUp).scheme == "https") }
+        #expect(kinds.map { $0.legal != nil } == [true, false, false, false] && ProviderKind.google.legal?.hasPrefix("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE.") == true)
+        #expect(ProviderKind.youdao.note == nil && ProviderKind.model.signUp == nil)
+    }
+    @Test func 自建的可以没有密钥_本机才许用HTTP() async throws {
+        let desk = Desk(silent(.libreTranslate, .translate))
+        var draft = ProviderDraft(.libreTranslate, for: .translate)
+        for (address, problem) in [("http://localhost:5001", nil), ("https://translate.example.invalid/lt", nil), ("http://192.168.1.2:5000", "不是本机地址，要用 https")] as [(String, String?)] {
+            draft.values[.address] = address
+            #expect(desk.providers.problems(in: draft)[.address] == problem)
+        }
+        draft.values[.address] = "http://localhost:5001"
+        draft.test = await desk.providers.test(draft)
+        let entry = try desk.entry(try await desk.providers.save(draft))
+        #expect(entry.connection == .ok && entry.capability == .verified && entry.service.credential == nil)
+    }
     @Test func 地址不安全_没填的格子都说得出_且不联网() async throws {
         let desk = Desk(.chatTranslation, silent(.paddleOCR, .ocr), silent(.youdao, .translate)), providers = desk.providers
         var paddle = ProviderDraft(.paddleOCR, for: .ocr)
@@ -334,6 +358,12 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
             health.apply(ProviderTest(result: .failure(error), streams: false, connection: nil, purpose: .translate, model: "m"))
             #expect(health.connection == .ok && health.verdicts["m"] == ProviderVerdict(), "\(error)")
         }
+    }
+    @Test(arguments: [(500, true), (503, true), (599, true), (400, false), (600, false), (400074, false)]) func 只有5xx算对方一时不行(_ code: Int, _ stays: Bool) {
+        var health = Health()
+        health.connection = .ok; health.verdicts["m"] = ProviderVerdict()
+        health.apply(ProviderTest(result: .failure(.server(code)), streams: false, connection: nil, purpose: .translate, model: "m"))
+        #expect(health.connection == .ok && (health.verdicts["m"] == ProviderVerdict()) == stays)
     }
     @Test func 等结果时改了配置_迟到的不写回() async throws {
         let desk = Desk(), id = try await desk.verified(), draft = try #require(desk.providers.draft(of: id)), count = desk.sent

@@ -288,7 +288,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(await eventually { model.phase == .waiting(.confirm) })
         stage.wire.reply = .init(status: 456)
         model.press(.send)
-        #expect(await eventually { model.notice?.text == "DeepL 本月额度用完" })
+        #expect(await eventually { model.notice?.text == "DeepL 额度用完了" })
         #expect(stage.wire.requests.count == sent + 3 && stage.reviewer.asked.count == asked + 4)
     }
     @Test(arguments: [true, false]) func 点取消或关窗_一个请求都没有(_ cancels: Bool) async throws {

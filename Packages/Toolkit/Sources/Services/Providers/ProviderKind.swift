@@ -29,15 +29,22 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     /// 用户不必填的固定地址。
     public var address: String?
     public var fields: [ProviderField]
+    /// 填之前要知道的：要不要绑卡、用完怎样。
+    public var note: String?
+    /// 去哪里申请或安装。
+    public var signUp: URL?
+    /// 条款要求能看到的声明全文，逐字照抄，不翻译。
+    public var legal: String?
     /// 单张图片最多多少字节，照服务商的说明填；没有把握就留空，不猜。组件从 `ServiceConfiguration.imageLimit` 读到。
     public var imageLimit: Int?
     /// 已交付的用途，由目录填。多于一种时表单末尾单选。
     public internal(set) var uses: [ServicePurpose] = []
     /// 能不能取模型列表。
     public var hasModels: Bool { fields.contains { $0.id == .model } }
-    public init(id: ServiceKind, title: String, symbol: String, entrySymbol: String, order: Int, address: String? = nil, fields: [ProviderField]) {
+    public init(id: ServiceKind, title: String, symbol: String, entrySymbol: String, order: Int, address: String? = nil, fields: [ProviderField],
+                note: String? = nil, signUp: URL? = nil, legal: String? = nil) {
         self.id = id; self.title = title; self.symbol = symbol; self.entrySymbol = entrySymbol; self.order = order
-        self.address = address; self.fields = fields
+        self.address = address; self.fields = fields; self.note = note; self.signUp = signUp; self.legal = legal
     }
     /// 出错时红框落在哪一格；与具体字段无关的为 nil。
     public func field(for error: ExternalError) -> ProviderField.ID? {
@@ -52,10 +59,25 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     public static let deepL = ProviderKind(id: "deepl", title: "DeepL", symbol: "server.rack", entrySymbol: "server.rack", order: 10, fields: [
         ProviderField(.address, "套餐", options: [.init("Free", "https://api-free.deepl.com"), .init("Pro", "https://api.deepl.com")]),
         ProviderField(.secret, "密钥"),
-    ])
+    ], signUp: URL(string: "https://www.deepl.com/pro#api"))
     public static let youdao = ProviderKind(id: "youdao", title: "有道", symbol: "server.rack", entrySymbol: "server.rack", order: 20, address: "https://openapi.youdao.com", fields: [
         ProviderField(.account, "应用 ID"), ProviderField(.secret, "应用密钥"),
     ])
+    public static let google = ProviderKind(id: "google", title: "谷歌翻译", symbol: "server.rack", entrySymbol: "server.rack", order: 21, address: "https://translation.googleapis.com", fields: [
+        ProviderField(.secret, "密钥"),
+    ], note: "要绑卡。每月前 50 万字符免费，超出会扣费。可在谷歌云把每日上限调到约 1.6 万，但不保证完全不扣费", signUp: URL(string: "https://cloud.google.com/translate"),
+       // https://docs.cloud.google.com/translate/attribution
+       legal: "THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
+    public static let azure = ProviderKind(id: "azure", title: "微软翻译", symbol: "server.rack", entrySymbol: "server.rack", order: 22, address: "https://api.cognitive.microsofttranslator.com", fields: [
+        ProviderField(.secret, "密钥"), ProviderField(.region, "区域", isRequired: false),
+    ], note: "要绑卡。选 F0 档每月 200 万字符免费，用完即停；试用 30 天后要转成即付即用", signUp: URL(string: "https://azure.microsoft.com/products/ai-foundry/tools/translator"))
+    public static let niutrans = ProviderKind(id: "niutrans", title: "小牛翻译", symbol: "server.rack", entrySymbol: "server.rack", order: 23, address: "https://api.niutrans.com", fields: [
+        ProviderField(.account, "应用 ID"), ProviderField(.secret, "密钥"),
+    ], note: "每天 20 万字符免费。原文会在它的服务器上保留约 3 个月", signUp: URL(string: "https://niutrans.com"))
+    /// 用户自己装的，地址由用户填，通常没有密钥。
+    public static let libreTranslate = ProviderKind(id: "libretranslate", title: "LibreTranslate", symbol: "server.rack", entrySymbol: "server.rack", order: 24, fields: [
+        ProviderField(.address, "地址"), ProviderField(.secret, "密钥", isRequired: false),
+    ], note: "填自己装好的地址，如 http://localhost:5001。Mac 的 5000 端口常被隔空播放占用，启动时换一个", signUp: URL(string: "https://docs.libretranslate.com/guides/installation/"))
     /// Chat Completions 与 `/v1/audio/transcriptions` 这一类。
     public static let model = ProviderKind(id: "model", title: "模型接口", symbol: "cube", entrySymbol: "cube", order: 30, fields: [
         ProviderField(.name, "名称"), ProviderField(.address, "地址"), ProviderField(.secret, "密钥", isRequired: false), ProviderField(.model, "模型"),
