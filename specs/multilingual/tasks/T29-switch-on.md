@@ -13,6 +13,7 @@
   - 照决策 4，`Config/App.xcconfig` 加 `DEVELOPMENT_LANGUAGE = en`；定稿时若改成简体中文就不加。写在 `App-Info.plist` 里无效（试验）。加上以后查一遍：翻译表的源语言仍是 `zh-Hans`，`(ja)`、`(fr)` 启动得到英文，`(zh-Hans-CN)` 仍是中文。
   - `AppTests/NameTests.swift`、`SelectedTextServiceTests.swift`。
 - 不许碰：`App-Info.plist` 里服务菜单的 `default`；其他产品源码。
+- 主程序包必须同时声明 `zh-Hans` 和 `en`：只声明 `en` 时，底座按「什么都没声明」处理，仍显示中文。
 
 完成标准：
 

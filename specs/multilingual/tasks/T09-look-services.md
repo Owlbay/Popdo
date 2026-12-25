@@ -13,6 +13,7 @@
 - 主题名「默认、暖色、冷色」：小样宽 60，英文 Default、Warm、Cool 放得下。
 - `Look/TriggerPicker.swift` 的「按一下」不是产品名，译成 Press。
 - 选区的提示条、准备条在很窄的选区里也不能超出屏幕。
+- `Services/Selection/OverlayParts.swift:100` 有模块级的 `struct Words`，会盖住 `Words.locale`：要用时先改它的名字。
 
 完成标准（另加总览里那五条）：
 
