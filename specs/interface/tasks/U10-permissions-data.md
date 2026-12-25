@@ -33,6 +33,6 @@ BaseData、BaseDataDark。
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过，含「权限与数据」。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过，含「权限与数据」。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `git diff --stat` 里没有已有文件的改动。

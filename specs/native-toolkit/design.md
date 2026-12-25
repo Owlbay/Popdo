@@ -1,4 +1,4 @@
-# MacToolkit「截图标注版」实现设计
+# Popdo「截图标注版」实现设计
 
 供 T01、T02、T03、T04、T10、T15、T16、T17 的实现者共同遵守。需求以 `specs/native-toolkit/spec.md` 为准，本文只规定代码怎么分、接口长什么样。两者冲突时停下来问，不要自行改接口。
 
@@ -90,7 +90,7 @@ flowchart TD
 - 越界导入、未声明的服务、任何组件导入 `StillCapture`，都由 `ContractsTests/DependencyTests.swift` 检查，随每次 `swift test` 运行。不靠编译开关：实测 `--explicit-target-dependency-import-check error` 只在干净构建时拦下，紧接着的增量构建就放过，默认不开时不报错。
 
 ```text
-MacToolkit.xcodeproj/project.pbxproj     T01 建好后不再改
+Popdo.xcodeproj/project.pbxproj          T01 建好后不再改
 Config/                                  T01  Base / App / AppTests .xcconfig，Signing.local.xcconfig.example
 App/
 ├─ Shell/                                T01  main、AppDelegate、InstanceLock、MainMenu、HostComponent、菜单；Search/ 搜索面板
@@ -468,7 +468,7 @@ extension Registration {
 
 ```bash
 swift test --package-path Packages/Toolkit
-xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test
+xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test
 ```
 
 ## 10. 工程、签名与装配（T01）
@@ -493,7 +493,7 @@ flowchart LR
 
 预计 ad hoc 签名每次重建后身份都会变，屏幕录制授权可能要重新给；这一点**没有实测**。T10 开始真机测试前，建议用户先在 Xcode 里建一个个人开发证书。
 
-声明以源码为准：`MacToolkit.xcodeproj/project.pbxproj`、`Config/Base.xcconfig`、`Config/App.xcconfig`、`Config/AppTests.xcconfig`、`Config/Signing.local.xcconfig.example`、`Packages/Toolkit/Package.swift`、`App/Composition/Registration.swift`、`App/Composition/Plugins.swift`、`App/Composition/Capture/Shot+Registration.swift`、`App/Composition/Composition.swift`、`App/Shell/HostComponent.swift`、`App/Shell/AppDelegate.swift`、`App/Shell/InstanceLock.swift`、`App/Shell/MainMenu.swift`、`App/Shell/System/Prompt.swift`、`App/Shell/System/SystemPermissions.swift`。
+声明以源码为准：`Popdo.xcodeproj/project.pbxproj`、`Config/Base.xcconfig`、`Config/App.xcconfig`、`Config/AppTests.xcconfig`、`Config/Signing.local.xcconfig.example`、`Packages/Toolkit/Package.swift`、`App/Composition/Registration.swift`、`App/Composition/Plugins.swift`、`App/Composition/Capture/Shot+Registration.swift`、`App/Composition/Composition.swift`、`App/Shell/HostComponent.swift`、`App/Shell/AppDelegate.swift`、`App/Shell/InstanceLock.swift`、`App/Shell/MainMenu.swift`、`App/Shell/System/Prompt.swift`、`App/Shell/System/SystemPermissions.swift`。
 
 ## 11. 设置窗与首次打开（界面改版）
 
@@ -501,7 +501,7 @@ flowchart LR
 
 | 部分 | 代码 | 约定 |
 |---|---|---|
-| 窗口与侧栏（U07） | `App/Settings/TapSettingsWindow`、`SidebarEntry`、`SidebarModel`、`SidebarView` | 820 × 560，最小 640 × 420，自动保存名 `tapSettings`。调用方用一个闭包供页，每页一个 `SidebarEntry`（分上段、功能段，带灰显、运行中、需要处理、可查找的组件与动作）；框架管侧栏、查找、筛选。页面用 `searchMark(_:)` 标出可被查找定位的块。`isListed` 为假的页只在指定打开时出现 |
+| 窗口与侧栏（U07） | `App/Settings/PopdoSettingsWindow`、`SidebarEntry`、`SidebarModel`、`SidebarView` | 820 × 560，最小 640 × 420，自动保存名 `popdoSettings`。调用方用一个闭包供页，每页一个 `SidebarEntry`（分上段、功能段，带灰显、运行中、需要处理、可查找的组件与动作）；框架管侧栏、查找、筛选。页面用 `searchMark(_:)` 标出可被查找定位的块。`isListed` 为假的页只在指定打开时出现 |
 | 功能页与「功能」总页（U08） | `App/Settings/Features/` | `PluginCenterModel.entries(shortcuts:restart:)` 给出总页（`features`）和各功能页（编号即功能 ID） |
 | 逐项处理窗（U09） | `App/Settings/Unsaved/` | 入口 `UnsavedSheet.ask(…)`，场合（关闭功能或退出）由发起方事先记下，经 `runtime.askUnsaved` 接入 |
 | 权限与数据页（U10） | `App/Settings/PermissionsData/` | 页面编号 `permissions`；打开页面只查权限状态，不触发授权 |

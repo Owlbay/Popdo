@@ -39,6 +39,6 @@ Pins、LongPinMenu、LongPinMenuDark、LongPinOpacity、LongPinThrough、LongPin
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `grep -rn "图钉" Packages/Toolkit/Sources/Plugins/Capture/Pin` 只剩搜索别名。
 - [ ] 报告里写明：子窗口跟随拖动、悬停提示是否实测。

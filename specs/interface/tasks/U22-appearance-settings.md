@@ -47,5 +47,5 @@ BaseGeneral 的页头、卡片、行距。外观这张卡片画板没有，以�
 
 ## 完成标准
 
-- [ ] 不要屏幕：`swift test` 全部通过；`xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/外观设置 -only-testing:AppTests/通用页 -only-testing:AppTests/登记骨架` 通过，即规格 C05、C06。期间没有窗口上屏，没有改系统外观和真实偏好。
+- [ ] 不要屏幕：`swift test` 全部通过；`xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/外观设置 -only-testing:AppTests/通用页 -only-testing:AppTests/登记骨架` 通过，即规格 C05、C06。期间没有窗口上屏，没有改系统外观和真实偏好。
 - [ ] 要屏幕，由主会话在用户离开电脑后跑：应用测试全量通过。builder 不跑，在报告里写「待主会话跑」。

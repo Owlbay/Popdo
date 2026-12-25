@@ -44,6 +44,6 @@ Dialogs、DialogsDark、BaseDialogs、BaseQuit（只取单项询问与退出失�
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过（规格 B09）。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过（规格 B09）。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `grep -rn '"好"\|拷贝\|MacToolkit' App/Shell/FailureNotice.swift App/Shell/System App/PluginCenter/PluginCenterDialogs.swift` 只剩 `.MacToolkit-` 临时文件名。

@@ -6,7 +6,7 @@
 
 ```bash
 cd Packages/Toolkit && swift test
-xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test
+xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test
 ```
 
 应用测试会启动测试宿主。测试宿主一启动就返回（`AppDelegate.swift:16` 的 `guard !isTesting`），不去取单实例锁，所以用户装在 /Applications 的旧版开着也不碍事，不用让用户退出，更不要自己去退。

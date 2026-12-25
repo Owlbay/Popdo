@@ -41,7 +41,7 @@
 ## 非目标
 
 - 不实现任何新业务功能。例外只有一项：贴图的鼠标穿透（用户要求）。窗口布局面板只写进规格修订表，随 T36 之后的新卡做。
-- 不改 bundle id、PRODUCT_NAME、target、scheme、模块名、数据目录、锁路径、仓库名。
+- 本轮不改 bundle id、PRODUCT_NAME、target、scheme、模块名、数据目录、锁路径、仓库名。除仓库名外，后来由[改名规格](../rename-popdo/spec.md)改掉。
 - 不自绘系统已有的控件：提示窗、菜单、保存面板、窗口圆角都用系统的。
 - 不做：长图概览栏（随 T18）、显示器断开浮条（用提示窗代替）、「这个窗口禁止截屏」状态、快捷键页的「动作重名」状态。
 - 设计稿上有、本轮没人做的四样（失败提示里的就地重试、「全部保存」一次选好文件夹、恢复模式的「上次启动时出错」、诊断信息导出）见开放问题 4。
@@ -55,13 +55,13 @@
 - 未交付的功能不显示、不留灰色占位（PLG-06）。用户自己关掉的已交付功能在侧栏灰显。
 - 每个状态都有文字或旁白，不只靠颜色（HST-07）。被精简掉的说明保留在旁白或悬停提示里。
 - macOS 15 起。用到的 SF Symbols 要在 macOS 15 上存在；`translate` 是 14.4 起，可用。
-- 每张卡做完项目能编译、两套测试全过：`cd Packages/Toolkit && swift test` 与 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test`。
+- 每张卡做完项目能编译、两套测试全过：`cd Packages/Toolkit && swift test` 与 `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test`。
 
 ## 设计
 
 ### 1 名称与图标
 
-**名称**　显示名 Popdo，中英文同名。2026-12-25 由「一下」（Tap）改来，任务卡和画板里的「一下」都指它。只改用户看得见的地方：
+**名称**　显示名 Popdo，中英文同名。2026-12-25 由「一下」（Tap）改来，任务卡和画板里的「一下」都指它。工程名、标识和数据目录后来也改了，以[改名规格](../rename-popdo/spec.md)为准；下表是本轮改版时的范围：
 
 | 改 | 不改 |
 |---|---|
@@ -85,7 +85,7 @@
 
 **菜单栏图形**　同一个字形，完整不裁切，不带颗粒（18 点放不下），由 `BrandMark` 画。状态标记放在右下角的空处：正在录是红点，需要处理是三角；录制暂停在右边加一对竖线。旧画板（LogoA、Tray）画的还是一横一点，图形以本节为准。
 
-**安装与旧版**　U19 执行，顺序固定：
+**安装与旧版**　U19 执行时的顺序如下。换到 Popdo 时标识变了，还要搬数据，照[改名规格](../rename-popdo/spec.md)第 4 节做：
 
 ```text
 Release 构建 → codesign --verify → 告知用户并得到同意
@@ -652,7 +652,7 @@ LogoB、LogoC、NameBite、NameNear、NameDoor 是落选的名称与图标方案
 | 5 | 录完的视频不剪，只能预览、保存、转成动图。录动图和视频转成动图时可以取其中一段，最长 30 秒（画板 RecGif、RecConvert） | 用户；取段依据用户选定的画板 | 不做视频时间线；不取段的话超过 30 秒的视频转不成动图 |
 | 6 | 精简文字：可有可无的不写，留下的每个字都要有信息或引导作用 | 用户 | 用户原话 |
 | 7 | 打包好的版本装到 /Applications | 用户 | 用户要求 |
-| 8 | 只改显示名，保留 bundle id、PRODUCT_NAME、模块名、数据目录 | 默认 | 偏好、快捷键、录屏授权记录都挂在 bundle id 上，用户看不到它 |
+| 8 | 只改显示名，保留 bundle id、PRODUCT_NAME、模块名、数据目录（已由[改名规格](../rename-popdo/spec.md)替代） | 默认 | 偏好、快捷键、录屏授权记录都挂在 bundle id 上，用户看不到它 |
 | 9 | 安装包名 `/Applications/Popdo.app`；装前退出旧版并把旧包移到废纸篓 | 默认 | 两份同 id 并存时系统可能打开旧的 |
 | 10 | 命令、菜单、按钮只写「退出」「设置…」；句中提名字直接写 Popdo，不加引号 | 默认 | 旧名「一下」才会读成别的意思 |
 | 11 | 应用图标用 `.icon`；macOS 15 回退图不对就改 Asset Catalog | 默认 | 一份源同时出新旧两种 |
@@ -712,9 +712,9 @@ LogoB、LogoC、NameBite、NameNear、NameDoor 是落选的名称与图标方案
 ## 验收标准
 
 - [ ] **B01** 运行 `cd Packages/Toolkit && swift test`，期望全部通过。
-- [ ] **B02** 运行 `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test`，期望全部通过。
-- [ ] **B03** 应用测试「名称与图标」通过：`CFBundleDisplayName` 是 Popdo，`CFBundleIdentifier` 是 `local.mactoolkit.app`，`CFBundleIconName` 是 `AppIcon`，包里有 `Assets.car`。
-- [ ] **B04** 包测试「界面用词」通过：`App/` 与 `Packages/Toolkit/Sources/` 的字符串里没有「MacToolkit」（白名单：`.MacToolkit-` 临时文件名、`MACTOOLKIT_` 环境变量）、「插件中心」「图钉」「实色遮挡」「拷贝」「停用」「启用」。动作别名里的旧叫法（「图钉」「插件中心」「管理插件」）不算，按旧名搜索的入口要留着。
+- [ ] **B02** 运行 `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test`，期望全部通过。
+- [ ] **B03** 应用测试「名称与图标」通过：`CFBundleDisplayName` 是 Popdo，`CFBundleIdentifier` 是 `local.popdo.app`，`CFBundleIconName` 是 `AppIcon`，包里有 `Assets.car`。
+- [ ] **B04** 包测试「界面用词」通过：`App/` 与 `Packages/Toolkit/Sources/` 的字符串里没有「MacToolkit」、「插件中心」「图钉」「实色遮挡」「拷贝」「停用」「启用」。动作别名里的旧叫法（「图钉」「插件中心」「管理插件」）不算，按旧名搜索的入口要留着。
 - [ ] **B05** 包测试「依赖方向」通过：`Look` 不导入本仓库任何模块；Services 层只多放行 `Look`。
 - [ ] **B06** 应用测试「分层菜单」通过：首层是 常用项｜全部工具、设置…、退出；未登记或不可用的命令不出现；没有空段；除只进搜索的「首次设置…」「刷新应用列表」「管理应用别名…」「添加搜索目录…」「暂停目录索引」「继续目录索引」「恢复没录完的视频…」外，每个可用的命令都能在菜单里找到；不可用的常用项不出现，也不置灰；全部关闭时是 搜索、管理功能…｜设置…、退出；恢复模式是 恢复模式｜正常启动、设置…、退出，且「正常启动」会触发重启闭包。
 - [ ] **B07** 应用测试「菜单栏图标」通过：待命是模板图；恢复模式、设置损坏、释放失败三种情况下不是模板图且旁白名带「需要处理」；只缺权限时仍是待命；重置损坏的 `host.switches` 或 `host.hotkeys` 后图标立刻回到待命（这一条的测试归 U12）。
