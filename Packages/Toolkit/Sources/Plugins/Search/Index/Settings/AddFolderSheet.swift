@@ -15,7 +15,7 @@ struct AddFolderSheet: View {
                     label("不查找").padding(.top, 4)
                     ExcludeEditor(rules: Binding { model.draft?.excludes ?? [] } set: { model.draft?.excludes = $0 })
                 }
-                Text("「不查找」对所有目录生效。\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。").font(.system(size: 12)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                Text("「不查找」对所有目录生效。\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。" + (model.skipsCaches ? "\n开发缓存会自动略过。" : "")).font(.system(size: 12)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)

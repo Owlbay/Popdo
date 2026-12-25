@@ -3,7 +3,7 @@ import PluginRuntime
 
 /// 宿主能力的全部替身。组件与它的设置区用的是同一份，一边改了另一边看得到。
 @MainActor public final class HostFakes {
-    public let prompts = FakePrompts(), notices = FakeNotices(), reveal = FakeReveal(), files = FakeFiles()
+    public let prompts = FakePrompts(), notices = FakeNotices(), reveal = FakeReveal(), files = FakeFiles(), fileWork = FakeFileWork()
     public let shortcuts: FakeShortcuts, permissions: FakePermissionGate, folders = FakeDataFolder()
     /// 组件偏好，存在临时文件里。
     public let vault: PreferenceVault
@@ -16,7 +16,7 @@ import PluginRuntime
 }
 
 extension Bench {
-    /// 登记六项宿主能力、数据目录与偏好的替身，答案与记录在 `bench.fakes` 里。
+    /// 登记七项宿主能力、数据目录与偏好的替身，答案与记录在 `bench.fakes` 里。
     /// - Parameter missing: 不登记的几项，用来测「宿主没有提供」。
     @discardableResult public func addHostServices(without missing: Set<CapabilityID> = []) -> HostFakes {
         func add<S>(_ key: Capability<S>, _ make: @escaping (Owner) -> S) {
@@ -27,6 +27,7 @@ extension Bench {
         add(.notices) { fakes.notices.service(for: $0) }
         add(.reveal) { fakes.reveal.service(for: $0) }
         add(.files) { fakes.files.service(for: $0) }
+        add(.fileWork) { fakes.fileWork.service(for: $0) }
         add(.shortcuts) { fakes.shortcuts.service(for: $0) }
         add(.permissions) { fakes.permissions.service(for: $0) }
         add(.dataFolder) { fakes.folders.service(for: $0) }

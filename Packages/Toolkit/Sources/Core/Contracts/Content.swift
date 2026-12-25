@@ -45,10 +45,10 @@ public struct TextLine: Sendable, Hashable {
     }
 }
 
-/// 用户本次明确交入的文件，或本应用刚导出的文件。
+/// 用户本次明确交入的文件，本应用刚导出的文件，或用户从搜索结果里选中并通过复核的文件（`searchResult`）。
 /// 外部传来的路径字符串只能是 `.text`，不得转成它（CTL-08）。
 public struct FileRef: Sendable, Hashable {
-    public enum Grant: Sendable { case openPanel, drop, ownExport }
+    public enum Grant: Sendable { case openPanel, drop, ownExport, searchResult }
     public let url: URL
     public let grant: Grant
     public init(_ url: URL, grant: Grant) { self.url = url; self.grant = grant }

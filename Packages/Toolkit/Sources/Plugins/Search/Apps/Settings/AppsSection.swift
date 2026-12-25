@@ -1,8 +1,9 @@
 import Contracts
 import Look
+import SearchCommon
 import SwiftUI
 
-/// 「应用」组件行下面的两行（画板 BaseSettingsSearch）。
+/// 「应用」组件行下面的三行（画板 BaseSettingsSearch）。
 public struct AppsSection: View {
     @State private var model: AppsSettingsModel
     public init(context: SettingsContext) { _model = State(initialValue: AppsSettingsModel(context: context)) }
@@ -12,6 +13,7 @@ public struct AppsSection: View {
         VStack(spacing: 0) {
             row("应用文件夹", count: 3 + model.settings.folders.count, open: model.openFolders)
             row("别名", count: model.settings.aliases.count, open: model.openAliases)
+            OpenCountsRow("应用", isOn: $model.putsFrequentFirst, isEmpty: model.settings.opens.isEmpty, clear: model.clearOpens)
         }
         .id(AppsReveal.anchor)   // 从搜索面板跳来时页面滚到这里
         .sheet(item: $model.sheet) { sheet in

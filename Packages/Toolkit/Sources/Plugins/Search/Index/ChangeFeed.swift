@@ -1,5 +1,6 @@
 import CoreServices
 import Foundation
+import SearchCommon
 
 /// 事件只当「这个目录该重看了」，不当操作记录：整个目录移走时子项没有事件，离线期间的也可能只报旧路径。
 struct FeedEvent: Sendable, Equatable {

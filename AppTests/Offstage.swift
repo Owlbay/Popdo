@@ -23,9 +23,15 @@ import SwiftUI
             [read("accessibilityLabel", .description), read("accessibilityTitle", .title)].lazy.compactMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }.first { !$0.isEmpty }
         }
         var value: Any? { read("accessibilityValue", .value) }
+        /// 悬停文字，旁白当说明念。
+        var help: String? { read("accessibilityHelp", .help) as? String }
         /// 按不按得动。
         var isEnabled: Bool {
             node.responds(to: Selector(("isAccessibilityEnabled"))) ? node.value(forKey: "accessibilityEnabled") as? Bool ?? false : (read("accessibilityEnabled", .enabled) as? Bool ?? false)
+        }
+        /// 标成了选中，旁白会念。
+        var isSelected: Bool {
+            node.responds(to: Selector(("isAccessibilitySelected"))) ? node.value(forKey: "accessibilitySelected") as? Bool ?? false : (read("accessibilitySelected", .selected) as? Bool ?? false)
         }
         /// 左上角为原点。
         var frame: CGRect {
@@ -38,6 +44,8 @@ import SwiftUI
             guard node.responds(to: press) else { return }
             _ = unsafeBitCast(node.method(for: press), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, press)
         }
+        /// 旁白「操作」菜单里的几项。
+        var actions: [NSAccessibilityCustomAction] { node.responds(to: Selector(("accessibilityCustomActions"))) ? node.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] : [] }
         fileprivate func read(_ name: String, _ old: NSAccessibility.Attribute) -> Any? {
             if node.responds(to: Selector(name)) { return node.perform(Selector(name))?.takeUnretainedValue() }
             let legacy = NSSelectorFromString("accessibilityAttributeValue:")

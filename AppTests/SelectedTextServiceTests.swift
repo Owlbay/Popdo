@@ -2,6 +2,7 @@ import AppKit
 @testable import CapturePin
 import Contracts
 @testable import MacToolkit
+import SearchCommon
 import Testing
 import TranslateCommon
 
@@ -31,6 +32,11 @@ import TranslateCommon
     private(set) var reads = 0
     init(_ text: String) { self.text = text; super.init(); board.declareTypes([.string], owner: self) }
     @objc func pasteboard(_ sender: NSPasteboard, provideDataForType type: NSPasteboard.PasteboardType) { reads += 1; sender.setString(text, forType: type) }
+}
+@MainActor private final class Told: Notices {
+    private(set) var shown: [Notice] = []
+    func show(_ notice: Notice, onButton: (@MainActor () -> Void)?) { shown.append(notice) }
+    func dismiss(key: String) {}
 }
 /// 菜单项的方法名、它固定做的动作、调用它。
 private struct Entry: Sendable, CustomTestStringConvertible {
@@ -68,13 +74,14 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         #expect(desk.started.count == 1 && call.action == entry.action && call.source == .service && sent == text && call.target == nil && handed.reads == 1)
         #expect(desk.asked.count == 1 && desk.asked[0].0 == entry.action && desk.asked[0].1 == .text && desk.asked[0].2 == .service)
     }
-    @Test func 服务菜单只收纯文字_菜单项与处理的方法一一对应() throws {
+    @Test func 服务菜单两项只收纯文字_一项只收文件夹_菜单项与处理的方法一一对应() throws {
         let items = try #require(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
-        #expect(items.map { ($0["NSMenuItem"] as? [String: String])?["default"] } == ["翻译所选文字", "钉住所选文字"])
-        #expect(items.map { $0["NSMessage"] as? String } == Entry.all.map(\.message))
+        #expect(items.map { ($0["NSMenuItem"] as? [String: String])?["default"] } == ["翻译所选文字", "钉住所选文字", "在 Popdo 里搜索"])
+        #expect(items.map { $0["NSMessage"] as? String } == Entry.all.map(\.message) + ["searchFolder"])
         for item in items {
             #expect(item["NSPortName"] as? String == Bundle.main.executableURL?.lastPathComponent)
-            #expect(item["NSSendTypes"] as? [String] == ["public.utf8-plain-text", "NSStringPboardType"] && item["NSReturnTypes"] == nil)
+            let isFolder = item["NSMessage"] as? String == "searchFolder"
+            #expect(item["NSSendTypes"] as? [String] == (isFolder ? nil : ["public.utf8-plain-text", "NSStringPboardType"]) && item["NSSendFileTypes"] as? [String] == (isFolder ? ["public.folder"] : nil) && item["NSReturnTypes"] == nil)
         }
         // 系统按「方法名:userData:error:」找处理者，两边从实物里各取一份来比，哪边多一个都算漏。
         var count: UInt32 = 0
@@ -119,6 +126,40 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         #expect(closed.reads == 0 && pins().isEmpty && asked.map(\.text) == ["「贴图」未开启。"] && asked.first?.buttons == ["去开启", "取消"])
         #expect(app.pluginCenter.landing?.component == "capture.pin", "\(shell.calls)")
         #expect(clipboard.changeCount == untouched)
+    }
+
+    /// 正式登记交给系统的那个处理者：打开搜索并停在文件夹里，选了几个只用第一个并说明，来源关着时提示去开启。
+    @Test func 在这里搜索_经正式登记打开搜索_几个只用第一个_关着去开启() async throws {
+        let shell = RecordingShell(), notices = Told(), board = NSPasteboard(name: NSPasteboard.Name("SelectedTextServiceTests.\(UUID().uuidString)")); defer { board.releaseGlobally() }
+        let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .searchFiles, .translatePanel, Registration(services: { $0.capabilities.register(.notices) { _ in notices } })]
+        var service: SelectedTextService?, asked: [(title: String, text: String, buttons: [String])] = [], error: NSString = ""
+        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
+                              registrar: DeskKeys(), secrets: ProviderBench.Drawer(), pasteboard: Composition.deskBoard, transport: NoNetwork(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        app.dialogs.present = { alert, _ in asked.append((alert.messageText, alert.informativeText, alert.buttons.map(\.title))); return NSApplication.ModalResponse(rawValue: alert.buttons[0].tag) }
+        app.launch(); let handler = try #require(service)
+        func hand(_ names: String...) throws {
+            let urls = names.map { folder.appending(path: $0, directoryHint: .isDirectory) }
+            for url in urls { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+            board.clearContents(); board.writeObjects(urls.map { $0 as NSURL }); handler.searchFolder(board, userData: "host.quit", error: &error)
+        }
+        try hand("合同"); #expect(shell.calls == ["search:合同"] && notices.shown.isEmpty)
+        #expect(FileToken(try #require(shell.places.first)) == .place(.init(root: nil, path: folder.standardizedFileURL.appending(path: "合同").path)))
+        try hand("发票", "合同"); #expect(shell.calls == ["search:合同", "search:发票"] && notices.shown.map(\.title) == ["只在「发票」里搜索"] && notices.shown.first?.detail == "一次只能选一个文件夹" && notices.shown.first?.button == nil)
+        // 访达给的可能是按编号写的地址。
+        let url = folder.appending(path: "报 价"); try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        board.clearContents(); board.setString((try #require((url as NSURL).fileReferenceURL()) as NSURL).absoluteString!, forType: .fileURL)
+        handler.searchFolder(board, userData: nil, error: &error); #expect(shell.places.last?.title == "报 价")
+        // 只有文字、什么都没有的，不当成文件夹。
+        for text in [folder.path, nil] { board.clearContents(); if let text { board.setString(text, forType: .string) }; handler.searchFolder(board, userData: nil, error: &error) }
+        // 混着选时只认文件夹，文件不算「选了几个」；只有文件时什么也不做。
+        let file = folder.appending(path: "报价.pdf"); try Data("x".utf8).write(to: file)
+        for urls in [[file], [file, url]] { board.clearContents(); board.writeObjects(urls.map { $0 as NSURL }); handler.searchFolder(board, userData: nil, error: &error) }
+        #expect(shell.calls == ["search:合同", "search:发票", "search:报 价", "search:报 价"] && notices.shown.count == 1, "\(shell.calls)")
+        #expect(shell.places.count == 4 && asked.isEmpty && app.runtime.liveInstance(of: "search.files") == nil)
+
+        try await app.runtime.disable(["search.files"])
+        try hand("合同"); #expect(await eventually { app.pluginCenter.landing?.component == "search.files" })
+        #expect(shell.places.count == 4 && asked.map(\.text) == ["「文件」未开启。"] && asked.first?.buttons == ["去开启", "取消"])
     }
 
     @Test func 装配好以后_有引擎才可用_首选取自服务页() async throws {

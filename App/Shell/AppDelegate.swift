@@ -40,10 +40,11 @@ extension OSSignposter {
             shell: self, recovering: isRecovering, defaults: .standard, dataFolder: Self.dataFolder,
             permissions: SystemPermissions(system: .real, defaults: .standard, focus: focus, open: { NSWorkspace.shared.open($0) }), focus: focus,
             registrar: CarbonHotkeys(), secrets: KeychainStore(), pasteboard: .general, transport: SystemTransport(),
-            serviceMenu: { NSApp.servicesProvider = $0 }, loginItem: SystemLoginItem())
+            serviceMenu: { NSApp.servicesProvider = $0 }, openWeb: { NSWorkspace.shared.open($0) },
+            loginItem: SystemLoginItem())
         self.composition = composition
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
-        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), ask: { [focus] in await Prompt.show($0, focus: focus) })
+        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
         let settings = composition.makeSettings(autosaveName: TapSettingsWindow.savedName) { [weak self] in self?.restart() }
         self.settings = settings
         composition.launch()
@@ -96,10 +97,13 @@ extension OSSignposter {
 
     // MARK: Shell
     func openSearch() { searchPanel?.present() }
+    func openSearch(in place: SearchToken) { searchPanel?.present(in: place) }
     func openSettings() { settings?.present() }
     func openSettings(at page: String) { settings?.present(page) }
     func openPlugins() { settings?.present("features") }
     func openWelcome() { composition?.firstRun.present() }
+    func appearanceMode() -> AppearanceMode { composition?.appearance.mode ?? .system }
+    func chooseAppearance(_ mode: AppearanceMode) { composition?.appearance.choose(mode) }
     /// 必须离开当前主线程任务再退出：`.terminateLater` 会在 terminate 里嵌套运行循环，
     /// 若仍处在 MainActor 任务中，主队列不再前进，收尾永远跑不完（实测卡死）。
     func quit() { RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } } }

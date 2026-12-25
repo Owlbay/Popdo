@@ -70,27 +70,5 @@ def menu(T,file,title):
     bar=f'<div style="position:absolute;left:0;right:0;top:0;height:30px;background:{T["glass"]};display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:0 18px;color:{T["tx"]}"><span style="width:30px;height:24px;border-radius:6px;background:{T["ctl2"]};display:flex;align-items:center;justify-content:center">{lib.MARK(17,T["tx"])}</span>{ic("search",15)}{t("9:41",13)}</div>'
     body=f'<div role="menu" style="position:absolute;right:74px;top:36px;width:258px;box-sizing:border-box;padding:6px;border-radius:12px;background:{T["glass"]};box-shadow:{T["shadow"]};color:{T["tx"]}">{m("search","搜索","⌃⌘J")}{m("shot","区域截图","⌃⌘S",True)}{m("ocr","截图识字")}{m("trans","文字翻译")}{hr}{m("more","全部工具","›")}{m("gear","设置…")}{m("power","退出")}</div>'
     page(file,title,440,400,bar+body,'#7F95A8' if T is L else '#26313B')
-# ---- 搜索
-def find(T,file,title,q=1):
-    def r(i,n,sub='',k='',hot=False): 
-        c='#fff' if hot else T['t2']
-        return f'<div role="option" aria-selected="{str(hot).lower()}" style="height:44px;padding:0 12px;border-radius:9px;display:flex;align-items:center;gap:12px;{"background:"+T["sel"]+";color:#fff" if hot else ""}">{ic(i,19)}{t(n,15)}{t(sub,13,c)}{SP}{t(k,13,c,400,"letter-spacing:1px")}</div>'
-    box=lambda v,g:f'<div style="height:60px;padding:0 20px;display:flex;align-items:center;gap:13px;border-bottom:1px solid {T["sep"]}">{ic("search",22,T["t2"])}<span style="font-size:22px;{"color:"+T["t3"] if g else ""}">{v}</span><span style="width:2px;height:26px;background:{T["acc"]};margin-left:-9px"></span></div>'
-    fr=f'<div role="option" aria-selected="false" style="height:50px;padding:0 12px;border-radius:9px;display:flex;align-items:center;gap:12px">{ic("doc",19)}<span style="display:flex;flex-direction:column;min-width:0">{t("截图规范.pdf",14)}{t("工作目录 / 设计",12,T["t2"])}</span></div>'
-    lst=r('shot','区域截图','','⌃⌘S',True)+r('win','窗口截图')+r('screen','全屏截图')+r('timer','3 秒后区域截图')+fr
-    page(file,title,760,408,f'<div style="position:absolute;left:40px;top:40px;width:680px;border-radius:16px;overflow:hidden;background:{T["glass"]};box-shadow:{T["shadow"]};color:{T["tx"]}">{box("截图",0)}<div role="listbox" style="padding:8px">{lst}</div></div>','#8FA3B4' if T is L else '#1A2229')
-
-def findfile(T,file,title):
-    def r(n,sub,hot=False):
-        c='#fff' if hot else T['t2']
-        return f'<div role="option" aria-selected="{str(hot).lower()}" style="height:50px;padding:0 12px;border-radius:9px;display:flex;align-items:center;gap:12px;{"background:"+T["sel"]+";color:#fff" if hot else ""}">{ic("folder" if n.endswith("录") else "doc",20)}<span style="display:flex;flex-direction:column;min-width:0">{t(n,14)}{t(sub,12,c)}</span></div>'
-    chip=f'<span style="flex:none;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 10px;border-radius:7px;background:{T["ctl"]};font-size:13px">{ic("folder",14)}合同<button aria-label="去掉目录条件" style="border:0;background:transparent;color:{T["t2"]};padding:2px;display:flex">{ic("x",11)}</button></span>'
-    paper='<div style="width:128px;height:164px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2);padding:16px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px"><div style="height:8px;width:60%;background:#3B3F45"></div>'+''.join(f'<div style="height:4px;width:{x}%;background:#CDD2D8"></div>' for x in(100,92,97,70,100,88,60))+'</div>'
-    meta=lambda a,b:f'<div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:{T["t2"]}">{a}</span><span>{b}</span></div>'
-    body=f'<div style="display:flex;height:300px"><div role="listbox" style="flex:1 1 0;min-width:0;padding:8px">{r("报价单-定稿.pdf","合同 / 2026",True)}{r("报价单-二期.pdf","合同 / 2026")}{r("报价单模板.numbers","合同")}{r("报价记录","合同")}</div><div style="width:250px;box-sizing:border-box;border-left:1px solid {T["sep"]};padding:20px;display:flex;flex-direction:column;align-items:center;gap:20px">{paper}<div style="width:100%;display:flex;flex-direction:column;gap:7px">{meta("修改","12月18日")}{meta("大小","1.2 MB")}</div></div></div>'
-    head=f'<div style="height:60px;padding:0 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid {T["sep"]}">{ic("search",22,T["t2"])}{chip}<span style="font-size:22px">报价单 -草稿</span><span style="width:2px;height:26px;background:{T["acc"]};margin-left:-8px"></span></div>'
-    foot=f'<div style="height:38px;padding:0 16px;display:flex;align-items:center;gap:8px;border-top:1px solid {T["sep"]};color:{T["t2"]}">{SP}{cap("⌘K",T,False,11)}{t("更多动作",12)}</div>'
-    page(file,title,760,480,f'<div style="position:absolute;left:40px;top:40px;width:680px;border-radius:16px;overflow:hidden;background:{T["glass"]};box-shadow:{T["shadow"]};color:{T["tx"]}">{head}{body}{foot}</div>','#8FA3B4' if T is L else '#1A2229')
-
 def side(T,cur,badge=()):  # 全部设置页共用一个左侧栏
     import f_base; return f_base.side2(T,cur,badge=badge)

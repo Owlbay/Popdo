@@ -3,7 +3,7 @@ import Contracts
 /// 没有开启的动作与功能本身（QCK-04）。只在本机拿查询词比对目录：关着的组件没有实例，查询词到不了它。
 @MainActor final class FeatureSource: SearchSource {
     /// 同级时排在命令后面、应用前面。没有名字：它是命令的补充，不写进搜索框的占位字。
-    let descriptor = SearchSourceDescriptor(id: "features", title: "", order: 1)
+    let descriptor = SearchSourceDescriptor(id: "features", title: "", order: 1, categories: [.commands])
     /// 同一个组件的动作开起来是一回事，命中再多也只列这几行。
     private static let perComponent = 3
     private let center: any CommandCenter, features: PluginCenterModel

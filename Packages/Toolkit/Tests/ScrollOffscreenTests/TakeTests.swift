@@ -121,7 +121,6 @@ import ToolkitTestSupport
         #expect(desk.load.bytes <= WorkLane.longImage.maxBytes && desk.files.isEmpty)
         #expect(try await desk.take.accept(page.frame(at: 200)) == .busy)
         #expect(try await desk.take.accept(page.frame(at: 390)) == .busy)
-        #expect(await desk.take.undo() == false)
         await #expect(throws: ActionError.busy(nil, nil)) { _ = try await desk.take.finish() }
         try? await Task.sleep(for: .milliseconds(20))
         #expect(desk.load.items == 2 && gate.arrivals == 1)
@@ -241,6 +240,38 @@ import ToolkitTestSupport
         #expect(thumbnail.width == 100 && thumbnail.height == 167)
         #expect(Set(Page.read(thumbnail).joined()) == [0xFF20_4060])
         await desk.close(picture)
+    }
+
+    /// 从前这时按撤回会被悄悄丢掉。
+    @Test func 正在接时撤回_等接完就撤() async throws {
+        let gate = Gate(), desk = try Desk(gate: gate)
+        let first = Task { try await desk.take.accept(page.frame(at: 0)) }
+        #expect(await eventually { gate.arrivals == 1 && desk.load.items == 2 })
+        #expect(try await desk.take.accept(page.frame(at: 200)) == .busy)
+        var undone: Bool?
+        let undoing = Task { undone = await desk.take.undo() }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(undone == nil)
+        gate.open()
+        #expect(try await first.value == .grew)
+        await undoing.value
+        #expect(undone == true)
+        let progress = await desk.take.progress
+        #expect(progress.height == page.viewport && progress.seams.isEmpty)
+        await desk.take.discard()
+        await desk.close()
+    }
+    @Test func 正在接时撤回又放弃_都能收场() async throws {
+        let gate = Gate(), desk = try Desk(gate: gate)
+        let first = Task { try await desk.take.accept(page.frame(at: 0)) }
+        #expect(await eventually { gate.arrivals == 1 && desk.load.items == 2 })
+        let undoing = Task { await desk.take.undo() }, leaving = Task { await desk.take.discard() }
+        try? await Task.sleep(for: .milliseconds(20))
+        gate.open()
+        await leaving.value
+        #expect(await undoing.value == false)
+        await #expect(throws: ActionError.self) { _ = try await first.value }
+        await desk.close()
     }
 
     // MARK: 收尾

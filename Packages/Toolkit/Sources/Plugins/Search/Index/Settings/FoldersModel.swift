@@ -1,3 +1,4 @@
+import AppKit
 import Contracts
 import Foundation
 import Observation
@@ -7,17 +8,16 @@ import SearchCommon
 @MainActor @Observable final class FoldersModel {
     /// 正在填的「添加目录」面板。
     struct Draft {
-        var folder: Folder?
+        var folder: RootRecord?
         var excludes: [ExcludeRule]
     }
-    struct Folder: Sendable, Equatable { var title: String, path: String, volume: String, relative: String }
 
     private(set) var rows: [RootStatus] = []
     /// 组件在运行，刷新、重建这些才有用。
     private(set) var isLive = false
     var draft: Draft?
 
-    private let context: SettingsContext, volumes: any Volumes
+    private let context: SettingsContext, volumes: any Volumes, openSettings: (URL) -> Bool
     @ObservationIgnored private var settings = FilesSettings()
     @ObservationIgnored private var watching: Subscription?
     @ObservationIgnored private var following: (index: any FileIndex, token: Subscription)?
@@ -25,8 +25,8 @@ import SearchCommon
     @ObservationIgnored private var summary: [UUID: RootFacts]?
     @ObservationIgnored private(set) var work: Task<Void, Never>?
 
-    init(context: SettingsContext, volumes: any Volumes = SystemVolumes()) {
-        self.context = context; self.volumes = volumes
+    init(context: SettingsContext, volumes: any Volumes = SystemVolumes(), openSettings: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        self.context = context; self.volumes = volumes; self.openSettings = openSettings
         load()
     }
     /// 只在页面看得见时订阅。
@@ -35,8 +35,11 @@ import SearchCommon
         summary = nil
         load()
         open()
-        // 移走又移回、权限给回来，都没有通知，接上磁盘的通知也可能漏掉：打开页面时再看一次。
-        if isLive, rows.contains(where: \.display.hidesResults) { perform("search.files.sync") }
+        review()
+    }
+    /// 移走又移回、权限给回来，都没有通知，接上磁盘的通知也可能漏掉：打开页面、从别的应用回来时再看一次。
+    func review() {
+        if watching != nil, isLive, rows.contains(where: { $0.display.hidesResults || $0.display == .unreadable }) { perform("search.files.sync") }
     }
     func stop() { watching = nil; following = nil; summary = nil }
     /// 从搜索面板的「添加目录…」跳过来的。
@@ -60,6 +63,8 @@ import SearchCommon
 
     // MARK: 添加
 
+    /// 内置规则没有全关掉。
+    var skipsCaches: Bool { settings.offCacheGroups.count < CacheRule.Group.allCases.count }
     func add() { if draft == nil { draft = Draft(excludes: settings.excludes) } }
     func choose() { pick { [weak self] in self?.draft?.folder = $0 } }
     func commit() {
@@ -69,14 +74,11 @@ import SearchCommon
             settings.excludes = draft.excludes
             // 已经有了的不再加一条。
             if settings.roots.contains(where: { self.isSame($0, folder) }) { return }
-            settings.roots.append(RootRecord(title: folder.title, path: folder.path, volume: folder.volume, relative: folder.relative))
+            settings.roots.append(folder)
         }
     }
 
-    /// 添加后只改过大小写的，偏好里还是旧写法，凭它现在的位置认。
-    private func isSame(_ root: RootRecord, _ folder: Folder) -> Bool {
-        root.volume == folder.volume && (root.relative == folder.relative || rows.contains { $0.id == root.id && $0.path == folder.path })
-    }
+    private func isSame(_ root: RootRecord, _ folder: RootRecord) -> Bool { root.isSame(as: folder, at: rows.first { $0.id == root.id }?.path) }
 
     // MARK: 一行的动作
 
@@ -115,6 +117,13 @@ import SearchCommon
     }
     func reveal(_ row: RootStatus) { if let path = row.path { try? context.service(.files).reveal([URL(filePath: path)]) } }
 
+    func reveal(_ folders: [RootStatus.Unreadable.Folder]) { try? context.service(.files).reveal(folders.map { URL(filePath: $0.path) }) }
+    /// 系统设置的「文件与文件夹」；打不开就退到「隐私与安全性」。
+    func allow() {
+        let page = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+        for address in [page + "?Privacy_FilesAndFolders", page] where openSettings(URL(string: address)!) { return }
+    }
+
     // MARK: 写与问
 
     private func change(_ edit: (inout FilesSettings) -> Void) {
@@ -134,16 +143,10 @@ import SearchCommon
     private func tell(_ title: String) {
         work = Task { [context] in _ = await context.prompts.ask(Question(title: title, buttons: [.init(id: "close", title: "关闭", role: .cancel)])) }
     }
-    private func pick(_ then: @escaping @MainActor (Folder) -> Void) {
+    private func pick(_ then: @escaping @MainActor (RootRecord) -> Void) {
         work = Task { [context, volumes, weak self] in
             guard let file = try? await context.service(.files).pick(FilePick(kind: .folder)) else { return }
-            if let folder = await Self.locate(file.url.path, volumes) { then(folder) } else { self?.tell("这个目录读不了") }
+            if let folder = await RootRecord.locate(file.url.path, volumes) { then(folder) } else { self?.tell("这个目录读不了") }
         }
-    }
-    @concurrent private nonisolated static func locate(_ path: String, _ volumes: any Volumes) async -> Folder? {
-        guard let (volume, relative) = volumes.locate(path) else { return nil }
-        let real = volume.path(of: relative)
-        let title = relative.isEmpty ? (try? URL(filePath: real).resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? volume.path : (real as NSString).lastPathComponent
-        return Folder(title: title, path: real, volume: volume.key, relative: relative)
     }
 }

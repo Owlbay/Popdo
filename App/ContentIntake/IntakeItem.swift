@@ -21,12 +21,16 @@ enum IntakeParcel: Sendable {
 
 /// 认清了的一项。只读过图片头与缩略图，整张图等选了要用它的动作才解。
 struct IntakeItem: Sendable {
-    enum Kind: Sendable { case image, video, other }
+    enum Kind: Sendable {
+        case image, video
+        /// 不含应用、照片图库这类看起来是一个文件的。
+        case folder, other
+    }
     enum Origin: Sendable { case file(FileRef), data(Data) }
     var kind: Kind, name: String, detail: String?, origin: Origin, thumbnail: CGImage?
 
     var file: FileRef? { if case .file(let file) = origin { file } else { nil } }
-    var symbol: String { switch kind { case .image: "photo"; case .video: "play.rectangle"; case .other: "doc" } }
+    var symbol: String { switch kind { case .image: "photo"; case .video: "play.rectangle"; case .folder: "folder"; case .other: "doc" } }
 }
 
 enum IntakeFailure: Error, Equatable {

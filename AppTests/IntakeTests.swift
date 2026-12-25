@@ -5,6 +5,8 @@ import CommandRouting
 import Contracts
 import ImageIO
 @testable import MacToolkit
+import SearchCommon
+import SearchFiles
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -145,7 +147,15 @@ private final class Words: Taker {
         #expect(other.kind == .other && other.detail == "1.2 MB")
         let folder = bench.folder.appending(path: "合同"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(count: 99).write(to: folder.appending(path: "里面的.txt"))
-        let item = try #require(try await bench.drop(folder)); #expect(item.kind == .other && item.name == "合同" && item.detail == nil)
+        let item = try #require(try await bench.drop(folder)); #expect(item.kind == .folder && item.name == "合同" && item.detail == nil && item.symbol == "folder")
+    }
+    /// 与服务菜单收的（`public.folder`）是同一批：应用、工程、照片图库看起来是一个文件，不算文件夹。
+    @Test func 名称里带点的仍是文件夹_应用与工程不是() async throws {
+        let bench = Bench()
+        for (name, kind) in [("v1.2", IntakeItem.Kind.folder), ("报价.pdf 旧", .folder), ("空格 结尾 ", .folder), ("报价助手.app", .other), ("草稿.rtfd", .other)] {
+            let url = bench.folder.appending(path: name); try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            #expect(try await bench.drop(url)?.kind == kind, "\(name)")
+        }
     }
     @Test func 读不出头的图片与PSD_按其他文件() async throws {
         let bench = Bench(Edits.self)
@@ -244,6 +254,27 @@ private final class Words: Taker {
         // 列出来以后才被移走：原因写在面板里。
         _ = try await bench.drop(pdf); try FileManager.default.removeItem(at: pdf); await bench.enter()
         #expect(bench.model.problem == .init(text: "文件不在原处了", component: nil) && bench.finished == 4 && bench.model.isShowing)
+    }
+    @Test func 文件夹_多一项在这里搜索_标签由文件来源写_关着时没有这一项() async throws {
+        let bench = Bench(FilesComponent.self), url = bench.folder.appending(path: "工作/合同"); try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var places: [SearchToken] = []; bench.model.onSearch = { places.append($0) }
+        let item = try await bench.drop(url), changes = bench.center.changes.observe { bench.model.refresh() }; defer { changes.cancel() }
+        #expect(item?.detail == "工作" && bench.titles == ["打开", "在这里搜索", "预览"] && bench.model.rows.map(\.symbol) == ["folder", "magnifyingglass", "eye"] && bench.model.selected?.title == "打开")
+        bench.host.off = ["search.files"]; #expect(bench.titles == ["打开", "预览"] && bench.model.gap == nil)
+        bench.host.off = []; bench.model.move(1); #expect(bench.model.selected?.title == "在这里搜索")
+        #expect(bench.model.execute() && bench.model.stage == nil && bench.finished == 0)        // 回到搜索，不收起
+        let place = try #require(places.first), typed = try #require(bench.center.liftSearch("files", url.path + "/", at: nil)?.tokens.first)
+        #expect(places.count == 1 && place.isSamePlace(as: typed) && place.title == "合同" && place.trail?.last?.title == "工作" && bench.log.isUp == 0)
+        // 选着它的时候来源关了：不落到别的上面。
+        _ = try await bench.drop(url); bench.model.move(1); bench.host.off = ["search.files"]; #expect(bench.model.selected == nil && !bench.model.execute() && places.count == 1)
+    }
+    @Test func 文件夹名称里有特别的字_照样换得成标签_引号不成对的不给() throws {
+        let bench = Bench(FilesComponent.self)
+        for path in ["/", "/Volumes/备份", "/a b/ 空格 ", "/a/ext:pdf ", "/a/-草稿", "/a/“甲/乙”/丙", "/a/24\" 屏幕", "/a/~", "\(URL.homeDirectory.path)/Desktop"] {
+            #expect(try FileToken(ExternalEntry.place(of: URL(filePath: path, directoryHint: .isDirectory), in: bench.center)) == .place(.init(root: nil, path: path)), "\(path)")
+        }
+        #expect(throws: ActionError.failed(.file, "路径里有不成对的引号，先改名")) { try ExternalEntry.place(of: URL(filePath: "/a/“报价"), in: bench.center) }
+        #expect(throws: ActionError.notAccepted) { try ExternalEntry.place(of: URL(filePath: "/a"), in: Bench(Edits.self).center) }
     }
     @Test func 功能关着_去开启后列表自己变_恢复模式不劝开() async throws {
         let bench = Bench(Loops.self); bench.host.off = ["test.loops"]
@@ -413,6 +444,49 @@ private final class Gate: @unchecked Sendable {
         #expect(!model.isShowing && panel.isOpen && panel.model.query == "报价" && self.editor?.selectedRange == NSRange(location: 2, length: 0))
         #expect(bench.ledger.entries(of: .host).isEmpty)
     }
+    /// 交入时会一直退到退不动：退出文件夹是单独的一步，不能跟着被退掉。
+    @Test func 浏览中粘贴图片再Esc_还在那个文件夹里() async throws {
+        let place = SearchToken(id: "1", source: "命令", title: "合同", symbol: "folder", value: "at:/合同", trail: [])
+        panel.model.rewrite("报价", [place]); bench.put(try bench.picture("一.png")); try #require(editor).paste(nil)
+        _ = await bench.settled(); #expect(model.isShowing && panel.model.place == place)
+        key(53); #expect(!model.isShowing && panel.isOpen && panel.model.place == place && panel.field.stringValue == "报价")
+        #expect(panel.control(panel.field, textView: try #require(editor), doCommandBy: #selector(NSResponder.cancelOperation(_:))) && panel.isOpen && panel.model.place == nil && panel.model.query == "")
+    }
+    /// 不上屏：拿键盘那一步换掉了。
+    private func filesPanel(_ bench: Bench) -> SearchPanel {
+        let panel = SearchPanel(center: bench.center, sources: [ManualSource("命令"), IntakeSource(bench.model)], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), mouse: FakeMouse(), target: { nil }, ask: { _ in .cancel })
+        panel.regain = {}; panel.layoutIfNeeded()
+        return panel
+    }
+    @Test func 拖入文件夹_选在这里搜索_面板停在里面_Esc回到原来的词() async throws {
+        let bench = Bench(FilesComponent.self), panel = filesPanel(bench), drag = FakeDrag(bench.board), folder = bench.folder.appending(path: "合同"); defer { panel.dismiss() }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        panel.begin(); panel.makeFirstResponder(panel.field)
+        let editor = try #require(panel.field.currentEditor() as? NSTextView); editor.insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
+        bench.put(folder); #expect(panel.performDragOperation(drag)); panel.draggingEnded(drag); _ = await bench.settled()
+        #expect(panel.frame.height == CGFloat(76 + 44 * 3 + 16))
+        for code in [125, 36] as [UInt16] { panel.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!) }
+        #expect(!bench.model.isShowing && panel.isOpen && panel.model.place?.title == "合同" && panel.model.query == "" && panel.field.stringValue == "" && panel.field.currentEditor() != nil)
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))) && panel.isOpen && panel.model.place == nil && panel.model.query == "报价")
+    }
+    /// 服务菜单来的：面板可能关着，开着，正看着交入的内容，或正在选图。
+    @Test(arguments: ["关着", "开着", "看着内容", "正在选图", "开着动作层"]) func 带着文件夹打开(_ way: String) async throws {
+        let bench = Bench(FilesComponent.self, Edits.self), panel = filesPanel(bench); defer { panel.dismiss() }
+        let place = try ExternalEntry.place(of: URL(filePath: "/没有这个/合同"), in: bench.center)
+        var isGiven = 0; panel.regain = { isGiven += 1 }
+        if way != "关着" { panel.begin(); panel.model.type("报价") }
+        switch way {
+        case "看着内容": bench.put(try bench.picture("一.png")); panel.paste(nil); _ = await bench.settled(); #expect(bench.model.isShowing)
+        case "正在选图": bench.desk.isHeld = true; Task { await bench.model.pick() }; #expect(await eventually { !bench.desk.log.isEmpty && bench.model.isPicking })
+        case "开着动作层": panel.model.rewrite("", [try ExternalEntry.place(of: URL(filePath: "/别处"), in: bench.center)]); panel.model.toggleActions()
+        default: break
+        }
+        panel.present(in: place)
+        #expect(panel.isOpen && isGiven == 1 && panel.model.place == place && panel.model.query == "" && !bench.model.isShowing && !panel.model.isActionsOpen && panel.field.currentEditor() != nil)
+        #expect(await eventually { !bench.model.isPicking } && isGiven == 1 && panel.model.place == place)
+        #expect(panel.model.leave() && panel.model.place == nil && panel.model.query == (way == "关着" ? "" : "报价") && panel.isOpen)
+        panel.present(in: place); panel.present(); #expect(panel.isOpen && panel.model.place == place)   // 再按热键不会丢掉位置
+    }
     @Test func 粘贴文字照常进输入框_末尾多出一行() throws {
         let editor = try #require(editor)
         bench.put(text: "incorrect password"); editor.paste(nil)
@@ -536,6 +610,35 @@ private final class Gate: @unchecked Sendable {
         intake.take(.file(FileRef(movie, grant: .drop)))
         #expect(await eventually { intake.gap != nil } && intake.gap == .init(text: "动图未开启", component: "record.gif"))
         intake.close()
+    }
+}
+
+/// 系统搜索关着：什么都没收，也不答。
+private final class NoSpotlight: Spotlight {
+    func isIndexed(_ folder: String) -> Bool { false }
+    func find(_ search: SpotlightSearch) -> AsyncThrowingStream<[SpotlightFile], any Error> { AsyncThrowingStream { $0.finish() } }
+}
+/// 从服务菜单的方法一路走到面板里的结果。面板不上屏，只读自己的临时目录。
+@MainActor @Suite(.serialized) final class 访达交来的文件夹 {
+    private let folder = temporaryFolder(), handed = NSPasteboard(name: .init("intake.\(UUID().uuidString)"))
+    isolated deinit { handed.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+
+    @Test func 没添加过_系统搜索也关着_进去当场列出_写了字连下级一起找() async throws {
+        let place = folder.appending(path: "工作/合同"), registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .searchFiles,
+                                                                                       Registration(services: { $0.capabilities.register(.spotlight) { _ in NoSpotlight() } })]
+        try FileManager.default.createDirectory(at: place.appending(path: "2026/一季度"), withIntermediateDirectories: true)
+        for name in ["说明.txt", "2026/一季度/报价单.txt"] { try Data("x".utf8).write(to: place.appending(path: name)) }
+        let shell = RecordingShell(), permissions = NoPermissions()
+        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"), permissions: permissions, focus: FakeDesk().focus,
+                              registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), mouse: FakeMouse(), target: { nil }, ask: { _ in .cancel }), model = panel.model
+        panel.regain = {}; panel.layoutIfNeeded(); defer { panel.dismiss() }
+        let service = SelectedTextService(center: app.center, search: { place, _ in panel.present(in: place) }) { Issue.record("\($0) \($1)") }
+        handed.clearContents(); handed.writeObjects([place as NSURL])
+        var error: NSString = ""; service.searchFolder(handed, userData: nil, error: &error)
+        #expect(await eventually { !model.isLoading } && model.place?.title == "合同" && model.rows.map(\.item.title) == ["2026", "说明.txt"], "\(model.rows.map(\.item.title))")
+        model.type("报价"); #expect(await eventually { !model.isLoading } && model.rows.map(\.item.title) == ["报价单.txt"], "\(model.rows.map(\.item.title))")
+        #expect(permissions.asked == 0 && FilesSettings.load(app.vault.preferences("search.files", version: 1)).roots.isEmpty)   // 只是进去看，不替他添加
     }
 }
 

@@ -20,7 +20,10 @@ actor ScrollTake {
     private let format: PageFormat, limits: (height: Int, tuning: StitchTuning), store: ChunkStore, folder: Hold
     private var stitcher: Stitcher?, steps: [Step] = []
     private var held: ScrollFrame?, latest = CMTime.negativeInfinity
-    private var isWorking = false, isEnded = false
+    private var isWorking = false {
+        didSet { if !isWorking { let ready = waiters; waiters = []; ready.forEach { $0.resume() } } }
+    }
+    private var isEnded = false, waiters: [CheckedContinuation<Void, Never>] = []
     /// 成图已经交出去，占用从此归它。
     private var isHandedOver = false
     private var closing: Task<Void, Never>?
@@ -104,9 +107,10 @@ actor ScrollTake {
         if let held { return try await accept(held) }
         return await store.failure.map(Outcome.stuck) ?? .unchanged
     }
-    /// 撤回末段。不用重新采集：比对的依据也退回上一帧。正在接时不撤，返回 false。
+    /// 撤回末段。不用重新采集：比对的依据也退回上一帧。正在接时等它接完再撤，不能当没按过；没什么可撤时返回 false。
     func undo() async -> Bool {
-        guard !isWorking, !isEnded, stitcher?.undo() == true else { return false }
+        while isWorking { await withCheckedContinuation { waiters.append($0) } }
+        guard !isEnded, stitcher?.undo() == true else { return false }
         isWorking = true
         defer { isWorking = false }
         steps.removeLast()

@@ -3,20 +3,23 @@ import Contracts
 import Darwin
 
 /// 一个在线的卷。
-struct Volume: Sendable, Equatable {
+public struct Volume: Sendable, Equatable {
     /// 卷 UUID；没有的网络卷用挂载来源。同名的另一块盘因此认得出来（FIL-06）。
-    var key: String
+    public var key: String
     /// 挂在哪里。启动盘写 `/`：数据卷上的目录平时都是从那里看到的。
-    var path: String
-    var device: Int32
-    var isLocal: Bool
+    public var path: String
+    public var device: Int32
+    public var isLocal: Bool
     /// 文件号改名、移动后不变，也不会给别的文件用。
-    var hasStableIDs: Bool
-    func path(of relative: String) -> String { relative.isEmpty ? path : (path == "/" ? "" : path) + "/" + relative }
+    public var hasStableIDs: Bool
+    public init(key: String, path: String, device: Int32, isLocal: Bool, hasStableIDs: Bool) {
+        self.key = key; self.path = path; self.device = device; self.isLocal = isLocal; self.hasStableIDs = hasStableIDs
+    }
+    public func path(of relative: String) -> String { relative.isEmpty ? path : (path == "/" ? "" : path) + "/" + relative }
 }
 
 /// 在线的卷。查询可能碰到不答复的网络盘，都在后台调用。
-protocol Volumes: Sendable {
+public protocol Volumes: Sendable {
     func find(_ key: String) -> Volume?
     /// 某条路径在哪个卷的什么位置。符号链接换成实际位置。
     func locate(_ path: String) -> (volume: Volume, relative: String)?
@@ -24,11 +27,12 @@ protocol Volumes: Sendable {
     @MainActor func observe(_ body: @escaping @MainActor () -> Void) -> Subscription
 }
 
-struct SystemVolumes: Volumes {
+public struct SystemVolumes: Volumes {
+    public init() {}
     /// 启动盘分成只读的系统卷与数据卷，用户的东西都在后一个上。
     private static let data = "/System/Volumes/Data"
 
-    func find(_ key: String) -> Volume? {
+    public func find(_ key: String) -> Volume? {
         var list: UnsafeMutablePointer<statfs>?
         let count = getmntinfo_r_np(&list, MNT_NOWAIT)
         guard count > 0, let list else { return nil }
@@ -41,7 +45,7 @@ struct SystemVolumes: Volumes {
         }
         return nil
     }
-    func locate(_ path: String) -> (volume: Volume, relative: String)? {
+    public func locate(_ path: String) -> (volume: Volume, relative: String)? {
         // 不用 `resolvingSymlinksInPath`：它把 /private/tmp 写成 /tmp，与系统事件给的对不上。
         guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
@@ -52,7 +56,7 @@ struct SystemVolumes: Volumes {
         let relative = real == mount ? "" : real.hasPrefix(mount + "/") ? String(real.dropFirst(mount.count + 1)) : String(real.dropFirst())
         return (volume, relative)
     }
-    @MainActor func observe(_ body: @escaping @MainActor () -> Void) -> Subscription {
+    @MainActor public func observe(_ body: @escaping @MainActor () -> Void) -> Subscription {
         let center = NSWorkspace.shared.notificationCenter
         let tokens = [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification].map { center.addObserver(forName: $0, object: nil, queue: .main) { _ in MainActor.assumeIsolated(body) } }
         let held = Tokens(tokens)
@@ -72,4 +76,17 @@ struct SystemVolumes: Volumes {
     private static func text<T>(_ field: inout T) -> String {
         withUnsafePointer(to: &field) { $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout<T>.size) { String(cString: $0) } }
     }
+}
+
+extension RootRecord {
+    /// 把一个文件夹认成目录记录，编号是新的。读不了是 nil。
+    @concurrent public static func locate(_ path: String, _ volumes: any Volumes) async -> RootRecord? {
+        guard let (volume, relative) = volumes.locate(path) else { return nil }
+        let real = volume.path(of: relative)
+        let title = relative.isEmpty ? (try? URL(filePath: real).resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? volume.path : (real as NSString).lastPathComponent
+        return RootRecord(title: title, path: real, volume: volume.key, relative: relative)
+    }
+    /// 是不是同一个目录。
+    /// - Parameter place: 它现在在哪里：添加后只改过大小写的，记录里还是旧写法。
+    public func isSame(as other: RootRecord, at place: String?) -> Bool { volume == other.volume && (relative == other.relative || place == other.path) }
 }

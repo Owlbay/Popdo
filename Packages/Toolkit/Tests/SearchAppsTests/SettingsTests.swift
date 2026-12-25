@@ -136,9 +136,21 @@ import ToolkitTestSupport
         #expect(model.rows.count == rows)
     }
 
+    @Test func 常用的在前_能清能关_关了就不再记() async throws {
+        let shown = Offscreen.host(AppsSection(model: model), width: 588)
+        #expect(shown.labeled("清除应用的打开次数")?.isEnabled == false)
+        try await bench.act("open", on: bench.search("量时照")[0])
+        #expect(await eventually { shown.labeled("清除应用的打开次数")?.isEnabled == true })   // 设置页开着时也跟着变
+        shown.labeled("清除应用的打开次数")?.press()
+        #expect(bench.settings.opens.isEmpty && bench.settings.opens.isOn && bench.settings.aliases.count == 2)
+        try await bench.act("open", on: bench.search("量时照")[0]); #expect(!bench.settings.opens.isEmpty)
+        #expect(model.putsFrequentFirst); model.putsFrequentFirst = false
+        try await bench.act("open", on: bench.search("量时照")[0])
+        #expect(!model.putsFrequentFirst && bench.settings.opens.isEmpty && bench.settings.aliases.count == 2)
+    }
     @Test func 设置行写数量_面板的尺寸与控件照画板() {
         let section = Offscreen.host(AppsSection(context: context), width: 588)
-        #expect(section.size.height == 72)
+        #expect(section.size.height == 108)
         model.openFolders()
         let folders = Offscreen.host(AppFoldersSheet(model: model))
         #expect(folders.size.width == 460 && folders.elements.contains { $0.label == "固定，不能移除" })
