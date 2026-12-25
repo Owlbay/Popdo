@@ -15,7 +15,7 @@
 
 要点：
 
-- `shots.sh <目录> <语言> <深浅> <主题> [界面名]`，图存到 `build/languages/<语言>-<深浅>-<主题>/`，文件名是界面名。语言用环境变量传给测试进程（`TEST_RUNNER_TAP_LANGUAGE`）。
+- `shots.sh <目录> <语言> <深浅> <主题> [界面名]`，图存到 `build/languages/<语言>-<深浅>-<主题>/`，文件名是界面名。语言用环境变量传给测试进程（`TEST_RUNNER_POPDO_LANGUAGE`）。
 - 应用测试不读写源码目录，宿主会停在打开那个目录上（`WordingTests.swift` 开头的说明）。图先存到 `shots.sh` 给的临时目录，由它搬到 `build/languages/`；`unmoved.txt` 也由它读，用 `TEST_RUNNER_TAP_UNMOVED` 传进去。
 - 每个界面写明它的字来自哪几个目录，只要有一个还在清单里，漏的字就只列出、不判失败。没有传清单时显示为跳过，不算通过。
 - 另有一个比对命令：两套图逐像素比，列出不同的界面。

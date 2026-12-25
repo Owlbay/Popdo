@@ -29,7 +29,7 @@
 - [ ] `pkgtest.sh <目录> --filter '^(ContractsTests|ShortcutsMapTests)\.'` 通过；`CommandRoutingTests` 由主会话补跑（见总览「每张卡都要满足」）
 - [ ] `ContractsTests` 新用例：自造的动作，规格第 7 节规则表每一行都有「该中」和「不该中」，另测同级次序。它不依赖插件，测不了真实名称
 - [ ] 「中英互搜」：真实清单、组件都打开，用搜索面板的取法（`actions(for: .empty, from: .search)` 再排序）。中文界面 `screenshot`、`pin`、`record`、`dictation`、`OCR` 的首条正确，`pin` 的首条是「从剪贴板钉住」；设置侧栏搜 `clipboard`、`translate` 各找到自己那一页
-- [ ] 同一套件用 `TEST_RUNNER_TAP_LANGUAGE=en apptest.sh …` 再跑一次：`截图`、`jt`、`jietu` 与规格的规则一致；`an`、`c` 的条数不比只认英文时多。两次都有条数，跳过不算
+- [ ] 同一套件用 `TEST_RUNNER_POPDO_LANGUAGE=en apptest.sh …` 再跑一次：`截图`、`jt`、`jietu` 与规格的规则一致；`an`、`c` 的条数不比只认英文时多。两次都有条数，跳过不算
 - [ ] 每个改过的动作，中文标题、别名与改前逐字相同
 - [ ] `apptest.sh <目录>` 跑「筛选菜单」「搜索规则」「组件的搜索来源」「交付清单」「登记骨架」「快捷键分组」通过
 - [ ] 每次按键的耗时不超过改前（同一组动作，写出前后数值）

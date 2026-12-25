@@ -8,8 +8,8 @@
 
 - 要改
   - 新建 `App/Resources/InfoPlist.xcstrings`（显示名、麦克风用途、语音识别用途）、`App/Resources/ServicesMenu.xcstrings`（两项）。中文、英文都写明值，照抄用词表第四张表里审过的，不在这里现写。
-  - `MacToolkit.xcodeproj/project.pbxproj`：`knownRegions` 加 `en`。
-  - `MacToolkit.xcodeproj/xcshareddata/xcschemes/MacToolkit.xcscheme`：测试动作写死 `language="zh-Hans"`。
+  - `Popdo.xcodeproj/project.pbxproj`：`knownRegions` 加 `en`。
+  - `Popdo.xcodeproj/xcshareddata/xcschemes/Popdo.xcscheme`：测试动作写死 `language="zh-Hans"`。
   - 照决策 4，`Config/App.xcconfig` 加 `DEVELOPMENT_LANGUAGE = en`；定稿时若改成简体中文就不加。写在 `App-Info.plist` 里无效（试验）。加上以后查一遍：翻译表的源语言仍是 `zh-Hans`，`(ja)`、`(fr)` 启动得到英文，`(zh-Hans-CN)` 仍是中文。
   - `AppTests/NameTests.swift`、`SelectedTextServiceTests.swift`。
 - 不许碰：`App-Info.plist` 里服务菜单的 `default`；其他产品源码。
