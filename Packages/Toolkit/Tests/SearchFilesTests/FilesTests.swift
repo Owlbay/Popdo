@@ -302,13 +302,20 @@ import ToolkitTestSupport
         #expect(new.titles == ["合同.md"] && new.isDone && old.batches.count == count && bench.bench.ledger.entries().isEmpty)
     }
     @Test(arguments: [false, true]) func 收起面板或关闭组件后_查询停下_账上为零(_ disabling: Bool) async throws {
+        await #expect(processExitsWith: .success) { [disabling = disabling as Bool] in do { try await 文件检索().stops(disabling) } catch { Issue.record("\(error)") } }
+    }
+    private func stops(_ disabling: Bool) async throws {
         bench.settings.searchesContent = true
         bench.spotlight.set { $0.holdsNames = true; $0.holdsContents = true }
+        bench.freeLater()
         let session = UUID(), answer = try await bench.start("报价", session: session)
         #expect(await eventually { bench.spotlight.get(\.held).count == 2 })
-        let count = answer.batches.count
+        let count = answer.batches.count, cost = Cost()
         if disabling { try await bench.bench.runtime.disable(["search.files"]) } else { try await bench.component().searchEnded(session) }
         await answer.task?.value
+        let spent = cost.spent
+        #expect(bench.spotlight.get(\.held).count == 2)   // 那两路还停着，没有等它们
+        #expect(spent < .seconds(1), "花了 \(spent)")
         #expect(bench.spotlight.get(\.ended) == 2 && answer.batches.count == count && bench.bench.ledger.entries().isEmpty)
         #expect(disabling ? bench.index.shutdowns == 1 : bench.index.ended == 1)
     }

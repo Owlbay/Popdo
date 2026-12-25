@@ -345,10 +345,14 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
     // MARK: 读了不返回
 
     @Test func 读取永不返回_换词收起停用都不等它_同一个文件夹只读一次() async throws {
+        await #expect(processExitsWith: .success) { do { try await 逐层浏览().neverReturns() } catch { Issue.record("\(error)") } }
+    }
+    /// 读一直卡到最后，做得完就说明没有等它；等一会儿就放弃的，由花掉的时间抓。
+    private func neverReturns() async throws {
         fill(contracts, [("报价.md", facts())])
         bench.disk.stick(contracts)
-        defer { bench.disk.unstick() }
-        let session = UUID(), clock = ContinuousClock(), start = clock.now
+        bench.freeLater()
+        let session = UUID(), cost = Cost()
         let first = try await bench.start("", [token(contracts)], session: session)
         #expect(await eventually { bench.disk.stuckCalls == 1 })
         let second = try await bench.start("报", [token(contracts)], session: session)
@@ -362,7 +366,9 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         let fourth = try await bench.start("报价", [token(contracts)])
         try await bench.bench.runtime.disable(["search.files"])
         await fourth.task?.value
-        #expect(clock.now - start < .seconds(3) && [first, second, third, fourth].allSatisfy { $0.batches.count == 1 && !$0.isDone && $0.items.isEmpty } && bench.disk.opened.count { $0 == contracts } == 1 && bench.bench.ledger.entries().isEmpty)
+        let spent = cost.spent
+        #expect(bench.disk.isStuck(contracts)); #expect(spent < .seconds(1), "花了 \(spent)")
+        #expect([first, second, third, fourth].allSatisfy { $0.batches.count == 1 && !$0.isDone && $0.items.isEmpty } && bench.disk.opened.count { $0 == contracts } == 1 && bench.bench.ledger.entries().isEmpty)
     }
     @Test func 复核卡住时也收得起来() async throws {
         fill(contracts, [("报价.md", facts())])
@@ -645,23 +651,27 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
         #expect(!named.isCut && named.shown.map(\.name) == ["z刚下载.pdf"])
     }
     /// 从问到第一批给出来，规格要求不超过 150 毫秒。
-    @MainActor @Test func 两千项的文件夹很快列出() async throws {
+    @Test func 两千项的文件夹很快列出() async throws {
+        let child = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { do { try await 真的列一层().listsQuickly() } catch { Issue.record("\(error)") } }
+        print(String(decoding: child?.standardOutputContent ?? [], as: UTF8.self), terminator: "")
+    }
+    @MainActor private func listsQuickly() async throws {
         let root = root
-        try await Task.detached { for index in 1..<2000 { let path = root + "/Real Dir/报价单 第\(index)期"; if index % 4 == 0 { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false) } else { try Data().write(to: URL(filePath: path + ".md")) } } }.value   // 不占主线程，别的用例在计时
+        try await Task.detached { for index in 1..<2000 { let path = root + "/Real Dir/报价单 第\(index)期"; if index % 4 == 0 { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false) } else { try Data().write(to: URL(filePath: path + ".md")) } } }.value
         let bench = Bench(plugin: "search", FilesComponent.self), disk = disk
         bench.addHostServices(); bench.capabilities.register(.fileDisk) { _ in disk }
         // 打开次数记满了也不能拖慢它。
         _ = bench.fakes.vault.preferences("search.files", version: 1).editOpens(of: FilesSettings.self) { opens in for index in 1...500 { opens.add(root + "/Real Dir/报价单 第\(index)期.md", id: "file") } }
         _ = try await bench.router.start(Invocation(action: "search.files.sync", source: .resume)).value.get()
-        let component = try #require(bench.instance(FilesComponent.self)), clock = ContinuousClock(), token = FileToken.place(.init(root: nil, path: root + "/Real Dir")).token
+        let component = try #require(bench.instance(FilesComponent.self)), token = FileToken.place(.init(root: nil, path: root + "/Real Dir")).token
         var best = Duration.seconds(9), count = 0
         for _ in 0..<5 {
-            let start = clock.now
+            let cost = Cost()
             var first: Duration?
-            await component.search("files", SearchRequest(session: UUID(), text: "", tokens: [token])) { count = $0.items.count; first = first ?? clock.now - start }?.value
+            await component.search("files", SearchRequest(session: UUID(), text: "", tokens: [token])) { count = $0.items.count; first = first ?? cost.spent }?.value
             best = min(best, first ?? .seconds(9))
         }
         print("两千项列出 \(best)")
-        #expect(count == 2000 && best < .milliseconds(150))
+        #expect(count == 2000); #expect(best < .milliseconds(150), "最快一次 \(best)")
     }
 }

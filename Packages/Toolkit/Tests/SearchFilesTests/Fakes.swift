@@ -54,6 +54,7 @@ final class FakeDisk: FileDisk {
         guard stuck.withLock({ state in if state.paths.contains(path) { state.calls += 1; return true } else { return false } }) else { return }
         while stuck.withLock({ $0.paths.contains(path) }) { Thread.sleep(forTimeInterval: 0.02) }
     }
+    func isStuck(_ path: String) -> Bool { stuck.withLock { $0.paths.contains(path) } }
     func unstick(_ path: String) { stuck.withLock { _ = $0.paths.remove(path) } }
     func unstick() { stuck.withLock { $0.paths = [] } }
     func open(_ path: String, _ look: FolderLook) { looks.withLock { $0[path] = look } }
@@ -137,6 +138,8 @@ final class FakeDisk: FileDisk {
         bench.capabilities.register(.clipboard) { [text] _ in text }
         if hasIndex { bench.capabilities.register(.fileIndex) { [index] _ in index } }
     }
+    /// 产品真去等那些停住的，用例会挂死，占住全机的测试锁：到时候放开，由调用处断言它们本该还停着。只用在 `Cost` 说的子进程里。
+    func freeLater() { Thread.detachNewThread { [disk, spotlight] in Thread.sleep(forTimeInterval: 30); disk.unstick(); spotlight.release() } }
     /// 添加「工作目录」与它里面的「合同」。
     func addRoots(_ display: RootStatus.Display = .current) throws {
         settings.roots = [RootRecord(id: workID, title: "工作目录", path: Self.work, volume: "v", relative: "w"), RootRecord(id: contractsID, title: "合同", path: Self.contracts, volume: "v", relative: "w/c")]
@@ -191,4 +194,22 @@ final class FakeDisk: FileDisk {
 }
 func file(_ path: String, day: Double = 0, size: Int64? = nil, kind: FileHit.Kind = .file) -> SpotlightFile {
     SpotlightFile(path: path, kind: kind, modified: Date(timeIntervalSince1970: 1_790_000_000 + day * 86400), size: size)
+}
+
+/// 从建它起花掉的时间：处理器算了多久，加上什么也没在算的时候。机器空闲时不少于墙钟；机器忙时，轮不到处理器的那段不算。
+/// 数的是整个进程，所以限时的用例各在自己的子进程里跑（`processExitsWith`，里面抛出的错误要接住，不然算崩溃）：同一个进程里一百多条挤着主线程，排一次队就要几百毫秒。
+struct Cost {
+    private let start = Self.now
+    private static var now: (wall: UInt64, busy: UInt64, runnable: UInt64) {
+        var info = rusage_info_v4()
+        let code = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) } }
+        precondition(code == 0)
+        return (mach_absolute_time(), info.ri_user_time + info.ri_system_time, info.ri_runnable_time)
+    }
+    var spent: Duration {
+        let now = Self.now, wall = now.wall - start.wall, runnable = now.runnable - start.runnable   // 能跑的时间：在跑的与等处理器的
+        var base = mach_timebase_info()
+        mach_timebase_info(&base)
+        return .nanoseconds(Int64((now.busy - start.busy + (wall > runnable ? wall - runnable : 0)) * UInt64(base.numer) / UInt64(base.denom)))
+    }
 }
