@@ -269,7 +269,7 @@ import Testing
     @Test func 三角图按所在处的深浅取色() throws {
         let menu = show(launch(recovering: true)); defer { menu.remove() }
         let image = try #require(menu.item.button?.image)
-        func colors(_ name: NSAppearance.Name) throws -> (bar: [UInt8], triangle: [UInt8]) {
+        func colors(_ name: NSAppearance.Name) throws -> (letter: [UInt8], triangle: [UInt8]) {
             let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 72, pixelsHigh: 72, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB))
             rep.size = image.size
@@ -277,13 +277,13 @@ import Testing
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance { image.draw(in: CGRect(origin: .zero, size: image.size)) }
             let result = try #require(rep.cgImage)
-            return (pixel(result, 36, 22), pixel(result, 36, 52))
+            return (pixel(result, 20, 51), pixel(result, 55, 61))   // p 的竖、右下角的三角各取一点
         }
         // 同一张图先后画在浅色、深色里：不能沿用头一次的颜色。
-        for (name, bar, triangle) in [(.aqua, [0, 0, 0, 255], [0xC4, 0x6A, 0, 255]), (.darkAqua, [255, 255, 255, 255], [0xF2, 0xB0, 0x4A, 255]),
+        for (name, letter, triangle) in [(.aqua, [0, 0, 0, 255], [0xC4, 0x6A, 0, 255]), (.darkAqua, [255, 255, 255, 255], [0xF2, 0xB0, 0x4A, 255]),
                                       (.vibrantLight, [0, 0, 0, 255], [0xC4, 0x6A, 0, 255]), (.vibrantDark, [255, 255, 255, 255], [0xF2, 0xB0, 0x4A, 255])] as [(NSAppearance.Name, [UInt8], [UInt8])] {
             let found = try colors(name)
-            #expect(found.bar == bar && found.triangle == triangle, "\(name.rawValue)")
+            #expect(found.letter == letter && found.triangle == triangle, "\(name.rawValue)")
         }
     }
 }
