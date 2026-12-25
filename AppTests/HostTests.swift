@@ -129,7 +129,7 @@ extension NSMenu {
         let menu = StatusMenu(center: make().center, shortcut: { $0 == "host.search" ? KeyCombo(38, [.control, .command]) : nil })
         defer { menu.remove() }
         let button = try #require(menu.item.button)
-        #expect(button.image?.isTemplate == true && button.accessibilityLabel() == "「一下」菜单")   // 模板图随深浅外观变色
+        #expect(button.image?.isTemplate == true && button.accessibilityLabel() == "Popdo 菜单")   // 模板图随深浅外观变色
         let items = try #require(menu.item.menu)
         menu.menuNeedsUpdate(items); menu.menuNeedsUpdate(items)
         #expect(items.titles == ["搜索", "管理功能…", "-", "设置…", "退出"])

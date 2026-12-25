@@ -7,7 +7,7 @@ import StillCapture
 import Testing
 import ToolkitTestSupport
 
-/// 首层放满七项常用工具，看工具栏怎样分组、怎样收。清单里有意把两组的次序号混着写。
+/// 几类工具都有，看工具栏怎样分组、怎样收。清单里有意把几组的次序号混着写。
 final class Crowd: ScriptedComponent {
     static var script = Script()
     nonisolated static let names = ["画笔", "荧光笔", "马赛克", "遮挡", "识字", "翻译", "钉住"]
@@ -21,6 +21,9 @@ final class Crowd: ScriptedComponent {
         ActionDescriptor(id: "crowd.live", title: "录屏", symbol: "video", usesTarget: true, entries: [.selectionToolbar], controls: [.finish],
                          effects: [.startsLiveCapture], placement: .init(.more, 5)),
     ])
+    /// 选定位置后从左到右该有的，连同截图自己的。
+    nonisolated static let ids = ["crowd.0", "crowd.1", "crowd.2", "crowd.3", "crowd.arrow", "crowd.crop", "crowd.4", "crowd.5", "crowd.6", "crowd.live", "save", "retake3", "retake5"]
+    nonisolated static let titles = names[..<4] + ["箭头", "裁剪"] + names[4...] + ["录屏", "保存…", "3 秒后重拍", "5 秒后重拍"]
     let runner: ScriptRunner
     init(context: ComponentContext) throws(ActionError) { runner = ScriptRunner(context, Self.script) }
     func perform(_ call: Invocation) async throws(ActionError) -> Content { try await runner.perform(call) }
@@ -55,15 +58,14 @@ final class Crowd: ScriptedComponent {
     }
     /// 工具栏那一条从左到右，竖线记作「|」。
     var row: [String] {
-        guard let stack = buttons.first(where: { $0.menu != nil })?.enclosingRow else { return [] }
+        guard let stack = button("cancel")?.enclosingRow else { return [] }
         return stack.views.map { $0 is FloatingBarSeparator ? "|" : $0.identifier?.rawValue ?? "?" }
     }
     var ids: [String] { buttons.map { $0.identifier!.rawValue } }
-    var menu: [String] { buttons.first { $0.menu != nil }?.menu?.items.map { $0.isSeparatorItem ? "-" : $0.submenu?.items.map(\.title).joined(separator: " ") ?? $0.title } ?? [] }
-    func choose(_ title: String) throws {
-        let menu = try #require(buttons.first { $0.menu != nil }?.menu)
-        menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == title }))
-    }
+    func button(_ id: String) -> ToolButton? { buttons.first { $0.identifier?.rawValue == id } }
+    func click(_ id: String) throws { let button = try #require(button(id)); _ = button.sendAction(button.action, to: button.target) }
+    /// 「更多」里的一项一行，标注那排图标写在一行里。没有「更多」时为空。
+    var menu: [String] { button("more")?.menu?.items.map { $0.isSeparatorItem ? "-" : $0.submenu?.items.map(\.title).joined(separator: " ") ?? $0.title } ?? [] }
     var focused: String? { (panel?.firstResponder as? ToolButton)?.identifier?.rawValue }
 
     /// 空格从中央选好，工具栏随之出现。
@@ -83,6 +85,7 @@ final class Crowd: ScriptedComponent {
         }
     }
     func tab(back: Bool = false) { press(48, "\t", back ? .shift : []) }
+    func tab(to id: String) { for _ in 0..<40 where focused != id { tab() } }
     func finish(_ task: Task<Result<Content, ActionError>, Never>) async { press(53, "\u{1b}"); _ = await task.value }
 }
 
@@ -91,38 +94,40 @@ extension NSView {
 }
 
 @MainActor @Suite(.serialized) struct 截图工具栏 {
-    @Test func 标注在前_钉住与更多居中_取消与复制在后_其余进更多菜单() async throws {
+    @Test func 工具全摆在外面_按段隔开_取消与复制在后() async throws {
         let stand = Stand(Crowd.self), task = try await stand.open()
-        #expect(stand.row == ["crowd.0", "crowd.1", "crowd.2", "crowd.3", "|", "crowd.4", "crowd.5", "crowd.6", "more", "|", "cancel", "copy"])
-        #expect(stand.menu == ["箭头 裁剪", "-", "保存…", "-", "录屏", "-", "3 秒后重拍", "5 秒后重拍"])
-        let items = try #require(stand.buttons.first { $0.menu != nil }?.menu?.items)
-        #expect(items[0].submenu?.presentationStyle == .palette && items[0].submenu?.items.map(\.toolTip) == ["箭头", "裁剪"])   // 一排图标，名称在提示里
-        #expect(items[2].keyEquivalent == "s" && items[2].keyEquivalentModifierMask == .command)
-        // 别的组件都关掉，只剩一条竖线，菜单里也没有空段。
+        let groups = [Crowd.ids[..<6], Crowd.ids[6..<9], Crowd.ids[9..<10], Crowd.ids[10...], ["cancel", "copy"]]
+        #expect(stand.row == Array(groups.joined(separator: ["|"])))
+        // 别的组件都关掉，只剩一条竖线。
         try await stand.bench.runtime.disable(["test.crowd"])
-        #expect(stand.row == ["more", "|", "cancel", "copy"] && stand.menu == ["保存…", "-", "3 秒后重拍", "5 秒后重拍"])
+        #expect(stand.row == ["save", "retake3", "retake5", "|", "cancel", "copy"])
         await stand.finish(task)
     }
 
     /// 编辑关着、贴图开着：第一组空了，不画它后面的竖线。
     @Test func 没有标注工具时没有多余的竖线() async throws {
         let stand = Stand(Peer.self), task = try await stand.open()
-        #expect(stand.row == ["peer.take", "more", "|", "cancel", "copy"])
+        #expect(stand.row == ["peer.take", "peer.ask", "peer.permit", "|", "peer.live", "|", "save", "retake3", "retake5", "|", "cancel", "copy"])
         await stand.finish(task)
     }
 
-    @Test(arguments: [250, 340, 440]) func 放不下时从末尾收进更多_复制始终可见(_ width: Int) async throws {
+    @Test(arguments: [250, 340, 400]) func 放不下时从末尾收进更多_复制始终可见(_ width: Int) async throws {
         let stand = Stand(width: width, Crowd.self), task = try await stand.open()
         let container = try #require(stand.panel?.overlay.toolbar)
-        #expect(stand.ids.suffix(3) == ["more", "cancel", "copy"] && stand.ids.count < 10)
+        #expect(stand.ids.suffix(3) == ["more", "cancel", "copy"])
         let kept = stand.ids.count - 3
-        #expect(stand.ids.prefix(kept) == (0..<kept).map { "crowd.\($0)" }[...])
-        #expect(stand.menu.prefix(7 - kept) == Crowd.names[kept...] && stand.menu[7 - kept] == "-")   // 收起的还在菜单里，一项不少
+        #expect(kept > 0 && kept < 6 && stand.ids.prefix(kept) == Crowd.ids.prefix(kept))
+        // 收起的都在菜单里，一项不少，次序与分段和外面一样。
+        #expect(stand.menu == [Crowd.titles[kept..<6].joined(separator: " "), "-", "识字", "翻译", "钉住", "-", "录屏", "-", "保存…", "3 秒后重拍", "5 秒后重拍"])
+        let items = try #require(stand.button("more")?.menu?.items), save = try #require(items.first { $0.title == "保存…" })
+        #expect(items[0].submenu?.presentationStyle == .palette && items[0].submenu?.items.compactMap(\.toolTip) == Array(Crowd.titles[kept..<6]))   // 一排图标，名称在提示里
+        #expect(save.keyEquivalent == "s" && save.keyEquivalentModifierMask == .command)
+        #expect(items.flatMap { $0.submenu?.items ?? [$0] }.allSatisfy { $0.isSeparatorItem || $0.image != nil && $0.isEnabled })
         #expect(CGRect(x: 10, y: 10, width: width - 20, height: 480).contains(container.frame))
         for button in stand.buttons { #expect(container.bounds.contains(container.convert(button.bounds, from: button)), "\(button.identifier!.rawValue) 被截掉") }
-        // 组件停用后有了空位。
+        // 组件停用后有了空位；放得下就连「更多」也没有。
         try await stand.bench.runtime.disable(["test.crowd"])
-        #expect(stand.ids == ["more", "cancel", "copy"] && stand.menu.first == "保存…")
+        #expect(stand.ids == (width > 300 ? ["save", "retake3", "retake5", "cancel", "copy"] : ["save", "more", "cancel", "copy"]))
         await stand.finish(task)
     }
 
@@ -130,22 +135,22 @@ extension NSView {
         let stand = Stand(Crowd.self), task = try await stand.open()
         // 旁白实际读到的那一层。
         let read = stand.buttons.compactMap { NSAccessibility.unignoredDescendant(of: $0) as? any NSAccessibilityProtocol }
-        #expect(read.map { $0.accessibilityLabel() } == Crowd.names + ["更多", "取消", "复制"])
-        #expect(read[0].accessibilityRole() == .button && read[7].accessibilityRole() == .menuButton)
-        #expect(read[8].accessibilityHelp()?.contains("Esc") == true && read[9].accessibilityHelp()?.contains("回车") == true)
-        #expect(stand.buttons.map(\.toolTip) == Crowd.names + ["更多", "取消（Esc）", "复制（⏎）"])
-        #expect(stand.buttons.last?.title == "复制 ⏎" && stand.buttons.dropLast().allSatisfy { $0.image != nil && $0.imagePosition == .imageOnly })
-        let items = stand.buttons[7].menu?.items.flatMap { $0.submenu?.items ?? [$0] }.filter { !$0.isSeparatorItem } ?? []
-        #expect(items.count == 6 && items.allSatisfy { $0.image != nil && $0.isEnabled })
+        #expect(read.map { $0.accessibilityLabel() } == Crowd.titles + ["取消", "复制"] && read.allSatisfy { $0.accessibilityRole() == .button })
+        #expect(read.dropLast().last?.accessibilityHelp()?.contains("Esc") == true && read.last?.accessibilityHelp()?.contains("回车") == true)
+        #expect(stand.buttons.map(\.toolTip) == Crowd.titles + ["取消（Esc）", "复制（⏎）"])
+        // 只有两个重拍与复制写字，其余是图标。
+        #expect(stand.buttons.filter { $0.imagePosition == .noImage }.map(\.title) == ["3 秒", "5 秒", "复制 ⏎"])
+        #expect(stand.buttons.allSatisfy { $0.imagePosition == .noImage || $0.image != nil && $0.imagePosition == .imageOnly })
         await stand.finish(task)
     }
 
     @Test func 点更多里的图标_交给对应的工具() async throws {
-        let stand = Stand(Crowd.self), task = try await stand.open()
+        let stand = Stand(width: 340, Crowd.self), task = try await stand.open()
+        #expect(NSAccessibility.unignoredDescendant(of: try #require(stand.button("more"))).flatMap { ($0 as? any NSAccessibilityProtocol)?.accessibilityRole() } == .menuButton)
         var taken: [ActionID] = []
         Crowd.script.perform = { call, _ throws(ActionError) in taken.append(call.action); throw .cancelled }
-        let icons = try #require(stand.buttons.first { $0.menu != nil }?.menu?.items.first?.submenu)
-        for (index, action) in [ActionID("crowd.arrow"), "crowd.crop"].enumerated() {
+        let icons = try #require(stand.button("more")?.menu?.items.first?.submenu), hidden = Crowd.ids[(6 - icons.numberOfItems)..<6].map { ActionID($0) }
+        for (index, action) in hidden.enumerated() {
             icons.performActionForItem(at: index)
             #expect(await eventually { taken.count == index + 1 && stand.bar?.isBusy == false } && taken.last == action)
         }
@@ -198,12 +203,13 @@ extension NSView {
         #expect(visited == stand.ids)
         stand.tab()
         #expect(stand.focused == nil && stand.panel?.firstResponder === stand.panel?.overlay && shownName(stand) == nil)   // 转一圈回到选区
-        stand.tab(back: true); stand.tab(back: true); stand.tab(back: true); stand.tab(back: true)
+        stand.tab(back: true); stand.tab(back: true); stand.tab(back: true)
+        #expect(stand.focused == "retake5" && shownName(stand) == "5 秒后重拍")
+        for _ in 0..<4 { stand.tab(back: true) }
         #expect(stand.focused == "crowd.6" && shownName(stand) == "钉住")
         var taken: [ActionID] = []
         Crowd.script.perform = { call, _ throws(ActionError) in taken.append(call.action); throw .cancelled }
-        let pin = stand.buttons[6]
-        _ = pin.sendAction(pin.action, to: pin.target)
+        try stand.click("crowd.6")
         #expect(await eventually { taken == ["crowd.6"] && stand.bar?.isBusy == false } && stand.focused == "crowd.6")   // 没成，焦点还在原来的按钮上
         stand.press(36, "\r")
         _ = try await task.value.get()
@@ -212,17 +218,17 @@ extension NSView {
 
     @Test func 按钮增减时焦点不丢_有焦点的那个被撤走后按键仍有效() async throws {
         let stand = Stand(Crowd.self), task = try await stand.open()
-        for _ in 0..<8 { stand.tab() }
-        #expect(stand.focused == "more")
+        stand.tab(to: "save")
         try await stand.bench.runtime.disable(["test.crowd"])
-        #expect(stand.focused == "more")
+        #expect(stand.focused == "save")
         try stand.bench.runtime.enable(["test.crowd"])
-        stand.tab(back: true)
+        #expect(stand.focused == "save")
+        stand.tab(back: true); stand.tab(back: true)
         #expect(stand.focused == "crowd.6")
         try await stand.bench.runtime.disable(["test.crowd"])
         #expect(stand.focused == nil)
         stand.tab()
-        #expect(stand.focused == "more")
+        #expect(stand.focused == "save")
         await stand.finish(task)
         #expect(await task.value == .failure(.cancelled))
     }
@@ -230,17 +236,16 @@ extension NSView {
     /// 进行中时工具栏整条换掉，焦点不能就此丢了。
     @Test func 进行中只剩取消_没成时工具栏与焦点都回来() async throws {
         let stand = Stand(Crowd.self), task = try await stand.open(), gate = Gate()
-        for _ in 0..<7 { stand.tab() }
-        #expect(stand.focused == "crowd.6")
-        let before = try #require(stand.panel?.overlay.toolbar?.frame), pin = stand.buttons[6]
+        stand.tab(to: "crowd.6")
+        let before = try #require(stand.panel?.overlay.toolbar?.frame), all = stand.ids
         Crowd.script.perform = { _, _ throws(ActionError) in await gate.wait(); throw .failed(.internalError, "模拟失败") }
-        _ = pin.sendAction(pin.action, to: pin.target)
+        try stand.click("crowd.6")
         #expect(await eventually { stand.bar?.status == .working("正在处理") } && stand.ids == ["cancel"])
         stand.panel?.contentView?.layoutSubtreeIfNeeded()
         #expect(stand.panel?.overlay.toolbar?.frame == before && stand.focused == nil && shownName(stand) == nil)   // 位置与大小都不跳
         gate.open()
         #expect(await eventually { stand.bar?.status == .failed("没有完成「钉住」：模拟失败", again: .handoff("crowd.6", mayAsk: false)) })
-        #expect(stand.focused == "crowd.6" && stand.ids.count == 12)
+        #expect(stand.focused == "crowd.6" && stand.ids == all + ["again", "dismiss"])
         await stand.finish(task)
     }
 
@@ -254,7 +259,7 @@ extension NSView {
         stand.press(36, "\r")
         #expect(await eventually { stand.bar?.status != nil })
         let all = stand.ids
-        #expect(all.suffix(2) == ["again", "dismiss"] && all.dropLast(2).last == "copy" && all.count == 12)
+        #expect(all.suffix(2) == ["again", "dismiss"] && all.dropLast(2) == Crowd.ids + ["cancel", "copy"])
         let view = try #require(stand.panel?.overlay)
         view.layoutSubtreeIfNeeded()
         let after = try #require(view.toolbar?.frame), chosen = CGRect(x: 250, y: 125, width: 500, height: 250)
@@ -331,8 +336,7 @@ extension NSView {
         stand.press(36, "\r")
         #expect(await eventually { stand.bar?.status == .failed("没有复制：模拟失败", again: .copy) })
         stand.bench.clipboard.error = nil
-        let again = try #require(stand.buttons.first { $0.identifier?.rawValue == "again" })
-        _ = again.sendAction(again.action, to: again.target)
+        try stand.click("again")
         #expect(await eventually { stand.bench.clipboard.writes == [.image] && stand.panel == nil })
         await stand.finish(task)   // 若误成「重新选」，选区还开着，不收会让后面的用例一直等
     }
@@ -356,7 +360,7 @@ extension NSView {
     @Test func 保存面板期间选区层收起_取消后带着键盘回来() async throws {
         let stand = Stand(), task = try await stand.open(), gate = Gate()
         stand.bench.files.panel = gate; stand.bench.files.error = .cancelled
-        try stand.choose("保存…")
+        try stand.click("save")
         #expect(await eventually { gate.arrivals == 1 } && stand.panel == nil)
         _ = try await stand.bench.run("capture.shot.region", from: .hotkey)
         #expect(stand.panel == nil)                                      // 再按一次截图键也不会压住面板
@@ -400,7 +404,7 @@ extension NSView {
 
     @Test func 延时重拍_先收起选区再倒计时_到点才采集_倒计时可取消() async throws {
         let stand = Stand(), task = try await stand.open()
-        try stand.choose("3 秒后重拍")
+        try stand.click("retake3")
         #expect(await eventually { stand.countdown != nil } && stand.panel == nil && stand.capture.now.captured.count == 1)
         _ = try await stand.bench.run("capture.shot.region", from: .hotkey)   // 倒计时中再按不另开、不打断
         #expect(stand.countdown != nil)
@@ -415,7 +419,7 @@ extension NSView {
         #expect(await eventually { stand.panel != nil } && stand.capture.now.captured.count == 2)
         stand.press(49, " ")
         #expect(await eventually { stand.bar != nil })
-        try stand.choose("5 秒后重拍")
+        try stand.click("retake5")
         #expect(await eventually { stand.countdown != nil })
         stand.press(53, "\u{1b}")
         #expect(await task.value == .failure(.cancelled))

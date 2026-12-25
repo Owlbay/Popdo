@@ -3,7 +3,7 @@ import Darwin
 import MenuKeys
 import SystemKeys
 
-/// 能力 `.keyDirectory`。把「一下」自己的、系统的、当前应用的键合成一份条目，判出冲突与盖住，按键反查。
+/// 能力 `.keyDirectory`。把 Popdo 自己的、系统的、当前应用的键合成一份条目，判出冲突与盖住，按键反查。
 /// 分三步要，前一步的快照交给后一步，不要两步同时进行。目录自己什么都不存。
 @MainActor public protocol KeyDirectoryService: AnyObject {
     /// 第一步。只有自己的键、固定按键和快捷键中心现有的状态。同步，全在内存里：不读系统，不重新核对。

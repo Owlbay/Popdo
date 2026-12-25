@@ -15,7 +15,7 @@ struct FirstRunView: View {
             HStack(spacing: 14) {
                 // 系统应用图标四周留白约一成，放大后抵掉，底板才是画板上的 48。
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 58, height: 58).padding(-5).accessibilityHidden(true)
-                Text("一下").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text("Popdo").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 menuBar
             }

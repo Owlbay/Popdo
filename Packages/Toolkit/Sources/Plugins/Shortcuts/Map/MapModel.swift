@@ -24,7 +24,7 @@ import Observation
     @ObservationIgnored var onGo: (Destination) -> Void = { _ in }
     /// 开始等按键之前。面板在这里确认自己拿着键盘，没有就不开始。
     @ObservationIgnored var willListen: () -> Bool = { true }
-    /// 「一下」的全局键撤着的凭据，放掉就恢复。
+    /// Popdo 的全局键撤着的凭据，放掉就恢复。
     @ObservationIgnored private var pause: Subscription?
     private let directory: any KeyDirectoryService, gate: (any PermissionGate)?, shortcuts: (any Shortcuts)?, canReveal: Bool
     private var expanded: Set<MapGroup>
@@ -140,7 +140,7 @@ import Observation
     // MARK: 按键查找
 
     var canListen: Bool { shortcuts != nil }
-    /// 撤下「一下」自己的全局键，等一个键。原来查的先留着，取消了还在。
+    /// 撤下 Popdo 自己的全局键，等一个键。原来查的先留着，取消了还在。
     func listen() {
         guard let shortcuts, !isListening, willListen() else { return }
         pause = shortcuts.pauseGlobalKeys()

@@ -181,8 +181,8 @@ import Testing
     func show(_ app: Composition) -> StatusMenu { StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault) }
     func isAlerting(_ menu: StatusMenu) throws -> Bool {
         let button = try #require(menu.item.button), image = try #require(button.image), isAlerting = !image.isTemplate
-        #expect(image.size == CGSize(width: 18, height: 18) && button.toolTip == "一下")
-        #expect(button.accessibilityLabel() == (isAlerting ? "「一下」菜单，需要处理" : "「一下」菜单"))
+        #expect(image.size == CGSize(width: 18, height: 18) && button.toolTip == "Popdo")
+        #expect(button.accessibilityLabel() == (isAlerting ? "Popdo 菜单，需要处理" : "Popdo 菜单"))
         return isAlerting
     }
 

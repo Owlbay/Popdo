@@ -60,10 +60,10 @@ final class Reader: ScriptedComponent {
     var closed: Set<CGWindowID> = []
     var screens: [SelectionScreen]
 
-    init(width: CGFloat = 1000, height: CGFloat = 600, screens count: Int = 1) {
+    init(width: CGFloat = 1000, height: CGFloat = 600, screens count: Int = 1, with peer: any Component.Type = Reader.self) {
         _ = NSApplication.shared
         Reader.script = Script(); Reader.accessories = nil
-        bench = Bench(ShotComponent.self, Reader.self)
+        bench = Bench(ShotComponent.self, peer)
         screens = (0..<count).map { index in
             SelectionScreen(display: .init(id: UInt32(index + 1), uuid: "假屏\(index)", pixelWidth: Int(width) * 2, pixelHeight: Int(height) * 2, scale: 2),
                             frame: CGRect(x: CGFloat(index) * width, y: 0, width: width, height: height))
@@ -117,11 +117,6 @@ final class Reader: ScriptedComponent {
     func button(_ id: String) -> ToolButton? { buttons.first { $0.identifier?.rawValue == id } }
     var lit: [String] { buttons.filter(\.isOn).compactMap { $0.identifier?.rawValue } }
     func click(_ id: String) { if let button = button(id) { _ = button.sendAction(button.action, to: button.target) } }
-    /// 点「更多」里的一项。
-    func choose(_ title: String) {
-        guard let menu = button("more")?.menu, let index = menu.items.firstIndex(where: { $0.title == title }) else { return }
-        menu.performActionForItem(at: index)
-    }
     /// 点「识字」，等它的卡挂上、工具栏可用。
     func show(_ id: String = "reader.text") async throws {
         click(id)

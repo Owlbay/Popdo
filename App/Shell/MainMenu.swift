@@ -11,7 +11,7 @@ import AppKit
             holder.submenu = menu
             bar.addItem(holder)
         }
-        add("一下", [("退出", #selector(NSApplication.terminate(_:)), "q")])
+        add("Popdo", [("退出", #selector(NSApplication.terminate(_:)), "q")])
         add("编辑", [
             ("撤销", Selector(("undo:")), "z"), ("重做", Selector(("redo:")), "Z"),   // 大写即带 ⇧
             ("剪切", #selector(NSText.cut(_:)), "x"), ("复制", #selector(NSText.copy(_:)), "c"),

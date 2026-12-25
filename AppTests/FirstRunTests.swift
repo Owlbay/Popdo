@@ -130,7 +130,7 @@ import Testing
     @Test func 界面上的文字_开关和开始按钮都接上了() async throws {
         let (_, first) = launch()
         let (window, model) = try present(first)
-        for text in ["一下", "图标在菜单栏右侧", "推荐", "只用搜索", "截图与标注", "自选", "搜索", "区域截图", "开始", "开启搜索", "开启区域截图"] {
+        for text in ["Popdo", "图标在菜单栏右侧", "推荐", "只用搜索", "截图与标注", "自选", "搜索", "区域截图", "开始", "开启搜索", "开启区域截图"] {
             #expect(await eventually { self.texts(window).contains(text) }, "缺 \(text)")
         }
         #expect(!texts(window).contains("组合键不可用"))

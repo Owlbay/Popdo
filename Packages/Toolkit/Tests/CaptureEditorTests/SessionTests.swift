@@ -326,28 +326,19 @@ extension 画布窗口 {
         }
 
         // MARK: 顶栏与浮条
-        @Test func 顶栏排十个工具_更多里只有直线和椭圆_选中时摆到末尾() async throws {
-            let editor = try await studio.open(), ten = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "矩形", "文字", "编号", "裁剪"]
-            resize(editor, 760)
-            #expect(editor.topButtons == ten + ["撤销", "重做", "收图", "识字", "更多", "复制"])
-            #expect(editor.menu() == ["直线", "椭圆", "-", "保存…", "复制并关闭", "-", "选图片…", "打开剪贴板图片"])
-            editor.canvas.select(Tool.ellipse)
-            resize(editor, 900)
-            #expect(await eventually { editor.window.contentView?.layoutSubtreeIfNeeded(); return editor.topButtons.prefix(11) == (ten + ["椭圆"])[...] })
-            #expect(editor.window.title == "图片 1" && editor.window.titleVisibility == .hidden)
+        /// 收起的次序、拉宽拉窄在 EditorOffscreenTests；这里走真实的装配，并真的显示一次。
+        @Test func 刚打开时按钮全在外面_更多里只剩复制并关闭与换图片() async throws {
+            let editor = try await studio.open(), all = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "裁剪", "撤销", "重做", "收图", "识字", "保存", "更多", "复制"]
+            #expect(editor.topButtons == all)
+            #expect(editor.menu() == ["复制并关闭", "-", "选图片…", "打开剪贴板图片"])
+            #expect(editor.window.contentMinSize.width == 600 && editor.window.title == "图片 1" && editor.window.titleVisibility == .hidden)
             try await studio.close()
         }
-        @Test func 变窄依次收起交接_撤销重做_工具_复制与更多始终在() async throws {
+        @Test func 红绿灯再宽也不会挤掉更多_复制与正在用的工具() async throws {
             let editor = try await studio.open(tool: .crop)
-            #expect(editor.window.contentMinSize.width == 600)
-            resize(editor, 740); #expect(!editor.topButtons.contains("识字") && editor.topButtons.contains("收图"))
-            resize(editor, 700); #expect(!editor.topButtons.contains("收图") && editor.topButtons.contains("撤销"))
-            resize(editor, 600); #expect(!editor.topButtons.contains("撤销") && editor.topButtons.suffix(2) == ["更多", "复制"])
-            #expect(editor.menu() == ["直线", "椭圆", "-", "撤销", "重做", "-", "收图", "识字", "保存…", "复制并关闭", "-", "选图片…", "打开剪贴板图片"])
-            // 系统字号再大、红绿灯再宽也不会挤掉这两个；正在用的裁剪也留着。
             editor.window.contentMinSize = .zero
             resize(editor, 480)
-            #expect(editor.topButtons.suffix(3) == ["裁剪", "更多", "复制"] && !editor.topButtons.contains("编号") && editor.menu().prefix(2) != ["直线", "椭圆"])
+            #expect(editor.topButtons.suffix(3) == ["裁剪", "更多", "复制"] && !editor.topButtons.contains("编号"))
             try await studio.close()
         }
         @Test func 裁剪中复制_保存_交接与对应按键都不生效_浮条上只有取消和裁剪() async throws {
@@ -362,7 +353,7 @@ extension 画布窗口 {
             #expect(bench.clipboard.writes.isEmpty && bench.files.names.isEmpty && handed == 0 && editor.canvas.isCropping && !editor.isClosed)
             #expect(editor.stage.buttons == ["取消", "裁剪", "缩小", "缩放", "放大"])
             let off = editor.bar.menu().items.filter { !$0.isEnabled && !$0.isSeparatorItem && !$0.isSectionHeader }.map(\.title)
-            #expect(off == ["保存…", "复制并关闭", "录屏"] && editor.menu().contains("录制画面不含刚才的标注和遮挡") && !editor.enabled("复制") && !editor.enabled("收图"))
+            #expect(off == ["复制并关闭", "录屏"] && editor.menu().contains("录制画面不含刚才的标注和遮挡") && !editor.enabled("复制") && !editor.enabled("保存") && !editor.enabled("收图"))
             editor.press(.enter)
             #expect(await eventually { editor.enabled("复制") && editor.enabled("收图") })
             editor.window.copy(nil); #expect(await idle(editor)); #expect(bench.clipboard.writes == [.image])

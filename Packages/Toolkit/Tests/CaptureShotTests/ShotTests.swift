@@ -31,7 +31,7 @@ final class Peer: ScriptedComponent {
     }
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .cancelled }
 }
-private let ownButtons = ["more", "save", "retake3", "retake5", "cancel", "copy"]
+private let ownButtons = ["save", "retake3", "retake5", "cancel", "copy"]
 private func modes() -> [(ActionID, SelectionOptions)] {
     [("capture.shot.region", .init(mode: .region)), ("capture.shot.window", .init(mode: .window)), ("capture.shot.display", .init(mode: .display)),
      ("capture.shot.region.after3", .init(mode: .region, delay: .three)), ("capture.shot.region.after5", .init(mode: .region, delay: .five))]
@@ -101,9 +101,9 @@ private func modes() -> [(ActionID, SelectionOptions)] {
 
     @Test func 工具栏随选定位置与组件开关增减() async throws {
         let task = try await open()
-        #expect(selection.buttons == ["peer.take", "more", "save", "peer.ask", "peer.permit", "retake3", "retake5", "cancel", "copy"])   // 还没选定，不能录
+        #expect(selection.buttons == ["peer.take", "peer.ask", "peer.permit"] + ownButtons)   // 还没选定，不能录
         selection.select()
-        #expect(selection.buttons == ["peer.take", "more", "save", "peer.ask", "peer.permit", "peer.live", "retake3", "retake5", "cancel", "copy"])
+        #expect(selection.buttons == ["peer.take", "peer.ask", "peer.permit", "peer.live"] + ownButtons)
         try await bench.runtime.disable(["test.peer"])
         #expect(selection.buttons == ownButtons)
         try bench.runtime.enable(["test.peer"])
