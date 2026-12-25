@@ -39,7 +39,7 @@ public struct KeychainStore: SecretStore {
         }
     }
     @concurrent public func write(_ secret: Secret, _ id: String) async -> Bool {
-        SecItemAdd(item(id, [kSecValueData: Data(secret.value.utf8), kSecAttrLabel: "一下的服务密钥"]), nil) == errSecSuccess
+        SecItemAdd(item(id, [kSecValueData: Data(secret.value.utf8), kSecAttrLabel: "Popdo 的服务密钥"]), nil) == errSecSuccess
     }
     @concurrent public func delete(_ id: String) async -> Bool {
         let status = SecItemDelete(item(id))

@@ -142,7 +142,7 @@ import ToolkitTestSupport
         #expect(await insertion.check(ticket) == .secure)
     }
     @Test("目标是本应用自己时不读也不插") func ownApp() async {
-        probe.front = FrontApp(pid: getpid(), name: "一下", isSelf: true)
+        probe.front = FrontApp(pid: getpid(), name: "Popdo", isSelf: true)
         let insertion = make(), ticket = await insertion.capture()
         #expect(await insertion.check(ticket) == .notFound)
         #expect(probe.reads == 0)

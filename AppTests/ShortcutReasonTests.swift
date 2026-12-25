@@ -304,7 +304,7 @@ private struct NoSecrets: SecretStore {
 
     // MARK: 查找
 
-    @Test func 地球仪键的写法查不到一下的键() throws {
+    @Test func 地球仪键的写法查不到自己的键() throws {
         let app = try launch(["say.region": key(3)]), model = app.shortcuts
         func found(_ query: String) -> [ActionID] { model.query = query; return model.visibleGroups.flatMap(\.rows).map(\.id) }
         #expect(found("ctrl opt cmd f") == ["say.region"] && found("⌃⌘F") == ["say.region"])

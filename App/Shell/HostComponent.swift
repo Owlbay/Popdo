@@ -17,7 +17,7 @@ extension Identifier where Tag == ScopeTag {
 /// 宿主自己的动作也走命令中心，因此菜单、搜索、快捷键对它们一视同仁。没有开关，恢复启动时也可用。
 /// 顺序写在 placement 里：命令中心按它排，不按清单次序。
 final class HostComponent: Component {
-    nonisolated static let manifest = ComponentManifest(id: .host, title: "一下", enabledByDefault: true, actions: [
+    nonisolated static let manifest = ComponentManifest(id: .host, title: "Popdo", enabledByDefault: true, actions: [
         ActionDescriptor(id: "host.search", title: "搜索", aliases: ["搜索命令", "命令面板"], symbol: "magnifyingglass",
                          entries: [.menu, .hotkey], requires: [Capability.shell.id],
                          placement: .init(.more, 900), suggestedKey: KeyCombo(38, [.control, .command])),   // ⌃⌘J

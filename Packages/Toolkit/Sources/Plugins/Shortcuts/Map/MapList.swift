@@ -131,7 +131,7 @@ enum MapLayout {
         MapItem(group: group, body: .title(name, count: count, isOpen: group == .conflict || isOpen(group), isReading: group == .app && isReading), height: MapLayout.title)
     }
     private func name(of group: MapGroup) -> String {
-        switch group { case .conflict: "冲突"; case .own: "一下"; case .fixed: "固定按键"; case .app: appName ?? ""; case .system: "系统" }
+        switch group { case .conflict: "冲突"; case .own: "Popdo"; case .fixed: "固定按键"; case .app: appName ?? ""; case .system: "系统" }
     }
     private static let tail = MapItem(group: nil, body: .tail, height: MapLayout.tail)
 
@@ -173,8 +173,8 @@ enum MapLayout {
         var row = row(entry)
         row.keys = []
         switch entry.source {
-        case .own: row.detail = "一下"
-        case .fixed: row.detail = "一下 · \(entry.detail)"
+        case .own: row.detail = "Popdo"
+        case .fixed: row.detail = "Popdo · \(entry.detail)"
         case .system, .service, .appShortcut: row.detail = "系统 · \(entry.detail)"
         case .app: row.detail = [appName ?? "", entry.detail].filter { !$0.isEmpty }.joined(separator: " · ")
         case .reserved: break

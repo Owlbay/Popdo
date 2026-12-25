@@ -1,7 +1,7 @@
 import Contracts
 import Foundation
 
-/// 带不带地球仪键算两个键。「一下」自己的键 `globe` 恒为 false。
+/// 带不带地球仪键算两个键。Popdo 自己的键 `globe` 恒为 false。
 public struct Keystroke: Hashable, Sendable {
     public var combo: KeyCombo
     public var globe: Bool

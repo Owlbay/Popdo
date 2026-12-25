@@ -70,7 +70,7 @@ import Testing
     // MARK: 图标
 
     @Test func 计时_红点加时长_只在整秒变() async throws {
-        #expect(look().mark == .idle && look().time.isEmpty && look().label == "「一下」菜单" && wait() == nil)
+        #expect(look().mark == .idle && look().time.isEmpty && look().label == "Popdo 菜单" && wait() == nil)
         try await begin("reel.record")
         #expect(look().mark == .idle && wait() == nil)                    // 还在预览，没有在录
         Reel.report["reel.record"]?(running(133))
@@ -111,7 +111,7 @@ import Testing
         #expect(look().mark == .idle && wait() == nil && open().prefix(5) == ["听写 正在收尾", "取消听写", "-", "录屏 正在收尾", "取消录屏"])
     }
     @Test func 需要处理同时存在_图形让给录制_旁白两样都念() async throws {
-        #expect(look(needsAttention: true).mark == .attention && look(needsAttention: true).label == "「一下」菜单，需要处理")
+        #expect(look(needsAttention: true).mark == .attention && look(needsAttention: true).label == "Popdo 菜单，需要处理")
         try await begin("reel.record", running(134))
         #expect(look(needsAttention: true).mark == .recording && look(needsAttention: true).time == "02:14" && look(needsAttention: true).label == "正在录屏，2 分 14 秒，需要处理")
         Reel.report["reel.record"]?(paused(134))
@@ -125,7 +125,7 @@ import Testing
     @Test func 画到按钮上_图形_时长与旁白名() async throws {
         let button = NSButton(frame: CGRect(x: 0, y: 0, width: 120, height: 24))
         StatusMenu.draw(look(), on: button)
-        #expect(button.image?.isTemplate == true && button.title.isEmpty && button.accessibilityLabel() == "「一下」菜单")
+        #expect(button.image?.isTemplate == true && button.title.isEmpty && button.accessibilityLabel() == "Popdo 菜单")
         try await begin("reel.record", running(134))
         StatusMenu.draw(look(), on: button)
         let image = button.image, width = button.fittingSize.width

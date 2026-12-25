@@ -1,6 +1,6 @@
 import Contracts
 
-/// 宿主喂进来的「一下」自己的一个全局键，只转述，不判断。
+/// 宿主喂进来的 Popdo 自己的一个全局键，只转述，不判断。
 public struct OwnKey: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         /// 已注册成功。录键期间暂时撤下的也算。

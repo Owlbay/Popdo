@@ -21,7 +21,7 @@ import ToolkitTestSupport
         let directory = Self.many()
         directory.systemGate = Gate()
         let desk = try Desk(directory), model = try await desk.open(waiting: false)
-        #expect(model.lines.first == "⌄ 一下 6" && model.lines.contains("› 系统") && model.selectedTitle == "动作 1")
+        #expect(model.lines.first == "⌄ Popdo 6" && model.lines.contains("› 系统") && model.selectedTitle == "动作 1")
         #expect(await eventually { directory.systemGate!.arrivals == 1 })
         directory.systemGate!.open()
         #expect(await eventually { model.snapshot?.hasSystem == true })
@@ -55,7 +55,7 @@ import ToolkitTestSupport
         #expect(model.selectedTitle == "窗口截图" && model.offset == 0 && model.row("窗口截图")?.isConflict == true)
     }
     @Test func 选中的标题没有了_回到有行的地方_不乱滚() async throws {
-        // 唯一的键后来成了冲突，「一下」一组随之没有了。
+        // 唯一的键后来成了冲突，Popdo 一组随之没有了。
         let directory = FakeDirectory([own("窗口截图", down)], fixed: [fixed("复制", "截图选区", KeyCombo(36))], system: [system("应用程序窗口", down)])
         directory.systemGate = Gate()
         let desk = try Desk(directory), model = try await desk.open(waiting: false)
@@ -330,7 +330,7 @@ import ToolkitTestSupport
         let desk = try Desk(Self.many()), model = try await desk.open()
         model.toggle(.system); model.type("截"); model.toggle(.own)
         try desk.panel.close()
-        #expect(try await desk.open().lines.filter { $0.hasPrefix("⌄") }.count == 3)   // 冲突、一下、系统
+        #expect(try await desk.open().lines.filter { $0.hasPrefix("⌄") }.count == 3)   // 冲突、Popdo、系统
         struct Saved: Decodable { var expanded: Set<String> }
         let saved = try desk.hosts.vault.preferences("shortcuts.map", version: 1).load(Saved.self) { _, _ in throw ActionError.stale }
         #expect(saved?.expanded == ["own", "system"])
