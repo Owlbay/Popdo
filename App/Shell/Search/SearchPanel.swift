@@ -238,6 +238,7 @@ import SwiftUI
                 }
             }
             if action.staysOpen { model.closeActions() } else { dismiss() }
+        case .change, .submenu, .edit: NSSound.beep()   // 还没有来源给这三种
         }
     }
 
