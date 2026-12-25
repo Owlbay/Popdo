@@ -60,6 +60,41 @@ public struct HistorySummary: Equatable, Sendable {
         self.count = count; self.bytes = bytes; self.favorites = favorites; self.isUnreadable = isUnreadable
     }
 }
+/// 占了多少。
+struct Usage: Equatable, Sendable {
+    /// 各类型的条数与内容的字节；没有记录的类型不在里面。
+    var kinds: [HistoryKind: Quota.Sum] = [:]
+    var favorites = 0
+    /// 历史在磁盘上实际占的：图片原件与缩略图，加库里在用的页。日志与还没归还的空页不算。
+    var bytes = 0
+    /// 其中搜索用的副本与索引：在用的页减去库里存的内容。
+    var index = 0
+    /// 库在，但打不开。
+    var isUnreadable = false
+    var count: Int { kinds.values.reduce(0) { $0 + $1.count } }
+    /// 只算内容，与容量上限同一种算法。
+    var summary: HistorySummary { HistorySummary(count: count, bytes: kinds.values.reduce(0) { $0 + $1.bytes }, favorites: favorites, isUnreadable: isUnreadable) }
+}
+/// 清理条件。nil 是不限；一个类型都没有就什么也不选。
+struct Cleanup: Equatable, Sendable {
+    var kinds: Set<HistoryKind> = [], olderThanDays: Int?, largerThanMegabytes: Int?, includesFavorites = false
+}
+/// 一次预览的结果，也是删除的依据：只删这里面的。用完就放掉，十万条约 1.6 MB。
+struct CleanupPlan: Sendable {
+    fileprivate(set) var bytes = 0
+    /// 普通项在前，从 `plain` 起是收藏：是不是收藏不用每条另存。
+    fileprivate var items: [(id: Int64, time: Double)] = [], plain = 0
+    var count: Int { items.count }
+}
+/// 跨批的删除怎么和外面打交道。
+struct Pace: Sendable {
+    /// 用户点的「停止」：做完手上这一批就停。
+    var halt = Halt()
+    /// 每批之后问一次，有人在等这个库就先让出来。
+    var isAwaited: @MainActor @Sendable () -> Bool = { false }
+    /// 每批之后报一次：看过几条，真删了几条。
+    var onBatch: @MainActor @Sendable (_ seen: Int, _ removed: Int) -> Void = { _, _ in }
+}
 enum IngestOutcome: Equatable, Sendable {
     case stored(Int64)
     /// 不支持的内容。
@@ -71,8 +106,8 @@ enum IngestOutcome: Equatable, Sendable {
 
 /// 全部 SQLite 与文件操作，哈希、转码、缩略图也在这里，都不占主线程。
 /// 不带 `async` 的方法里都没有等待点，因此一次入库不会和一次删除交错。
-/// 带 `async` 的几个（清到期与超额、清普通项、核对图片文件）是跨批的：每一批是一个没有等待点的整体，自成一个事务，
-/// 批与批之间让出存储，这时可能插进新的入库、收藏、删除、清空或关库。所以每批都按那时的库重新取，不拿着旧名单往下删。
+/// 带 `async` 的几个（清到期与超额、清普通项、按名单清理、核对图片文件）是跨批的：每一批是一个没有等待点的整体，自成一个事务，
+/// 批与批之间让出存储，这时可能插进新的入库、收藏、删除、清空或关库。所以每批都按那时的库重新取；手里有名单的，删之前逐条核对。
 /// 到期与超额只认库里的策略；带 `limits` 的几个方法，不给就用它，给了是测试要用小数字。
 actor HistoryStore {
     private let folder: URL, blobs: Blobs, generation: Generation, faults: StoreFaults
@@ -137,6 +172,7 @@ actor HistoryStore {
         guard let database else { throw .closed }
         return database
     }
+    private func pragma(_ name: String) throws(StoreError) -> Int { try opened().query("PRAGMA \(name)") { Int($0.int(0)) }.first ?? 0 }
     /// 删掉的内容不留在日志里。
     private func checkpoint() throws(StoreError) { _ = try database?.query("PRAGMA wal_checkpoint(TRUNCATE)") { _ in () } }
     private func transaction<T>(_ work: (Database) throws(StoreError) -> T) throws(StoreError) -> T {
@@ -300,6 +336,35 @@ actor HistoryStore {
         let totals = try totals(limits ?? policy.limits, now: now)
         return HistorySummary(count: totals.count, bytes: totals.bytes, favorites: totals.favorites.count)
     }
+    /// 不为此遍历图片目录：图片的字节入库时就记下了。
+    func usage(now: Date) throws(StoreError) -> Usage {
+        var usage = Usage(), files = 0, content = 0
+        for part in try sums(policy.limits, now: now) where part.sum.count > 0 {
+            usage.kinds[part.kind, default: Quota.Sum()].count += part.sum.count; usage.kinds[part.kind]?.bytes += part.sum.bytes
+            if part.isFavorite { usage.favorites += part.sum.count }
+        }
+        // 到期了还没删掉的，照样占着磁盘。
+        for part in try sums(Quota.Limits(keep: [:], count: nil, bytes: nil), now: now) { if part.kind == .image { files += part.sum.bytes } else { content += part.sum.bytes } }
+        let pages = try (pragma("page_count") - pragma("freelist_count")) * pragma("page_size")
+        usage.bytes = files + pages; usage.index = max(0, pages - content)
+        return usage
+    }
+    /// 符合条件的有哪些。到期了还没清的不算：列表里已经看不见，会自己清掉。
+    func preview(_ cleanup: Cleanup, now: Date) throws(StoreError) -> CleanupPlan {
+        var plan = CleanupPlan()
+        let before = cleanup.olderThanDays.map { now.addingTimeInterval(-Double($0) * 86400).timeIntervalSince1970 } ?? .infinity
+        for isFavorite in cleanup.includesFavorites ? [false, true] : [false] {
+            for kind in HistoryKind.allCases where cleanup.kinds.contains(kind) {
+                let found = try opened().query("SELECT id, copied_at, bytes FROM entry WHERE kind = ? AND favorite = ? AND copied_at >= ? AND copied_at < ? AND bytes > ? ORDER BY copied_at", [
+                    .int(kind.rawValue), .int(isFavorite ? 1 : 0), .real(isFavorite ? -.infinity : cutoff(kind, policy.limits, now: now)), .real(before),
+                    .int(Int64(cleanup.largerThanMegabytes.map { $0 << 20 } ?? -1)),
+                ]) { (item: (id: $0.int(0), time: $0.real(1)), bytes: Int($0.int(2))) }
+                plan.items += found.map(\.item); plan.bytes += found.reduce(0) { $0 + $1.bytes }
+            }
+            if !isFavorite { plan.plain = plan.items.count }
+        }
+        return plan
+    }
     /// 最早到期的那一条何时到期。
     func nextExpiry(_ limits: Quota.Limits? = nil) throws(StoreError) -> Date? {
         var first: Date?
@@ -316,18 +381,25 @@ actor HistoryStore {
     private func cutoff(_ kind: HistoryKind, _ limits: Quota.Limits, now: Date) -> Double {
         limits.keep[kind].map { now.addingTimeInterval(-$0).timeIntervalSince1970 } ?? -.infinity
     }
-    private func totals(_ limits: Quota.Limits, now: Date) throws(StoreError) -> Quota.Totals {
+    /// 没到期的普通项与全部收藏，按类型分开。
+    private func sums(_ limits: Quota.Limits, now: Date) throws(StoreError) -> [(kind: HistoryKind, isFavorite: Bool, sum: Quota.Sum)] {
         let database = try opened()
-        var totals = Quota.Totals()
+        var sums: [(kind: HistoryKind, isFavorite: Bool, sum: Quota.Sum)] = []
         for kind in HistoryKind.allCases {
             for isFavorite in [false, true] {
-                let since = isFavorite ? -.infinity : cutoff(kind, limits, now: now), place = isFavorite ? \Quota.Totals.favorites : \.plain
-                let sum = try database.query("SELECT count(*), sum(bytes) FROM entry WHERE kind = ? AND favorite = ? AND copied_at >= ?",
-                                             [.int(kind.rawValue), .int(isFavorite ? 1 : 0), .real(since)]) { Quota.Sum(count: Int($0.int(0)), bytes: Int($0.int(1))) }
-                for sum in sum { totals[keyPath: place].count += sum.count; totals[keyPath: place].bytes += sum.bytes }
+                sums += try database.query("SELECT count(*), sum(bytes) FROM entry WHERE kind = ? AND favorite = ? AND copied_at >= ?",
+                                           [.int(kind.rawValue), .int(isFavorite ? 1 : 0), .real(isFavorite ? -.infinity : cutoff(kind, limits, now: now))]) {
+                    (kind, isFavorite, Quota.Sum(count: Int($0.int(0)), bytes: Int($0.int(1))))
+                }
             }
         }
-        return totals
+        return sums
+    }
+    private func totals(_ limits: Quota.Limits, now: Date) throws(StoreError) -> Quota.Totals {
+        try sums(limits, now: now).reduce(into: Quota.Totals()) {
+            let place = $1.isFavorite ? \Quota.Totals.favorites : \.plain
+            $0[keyPath: place].count += $1.sum.count; $0[keyPath: place].bytes += $1.sum.bytes
+        }
     }
     private static func item(_ kind: HistoryKind, _ row: Database.Row, isFavorite: Bool = false) -> Quota.Item {
         Quota.Item(id: row.int(0), kind: kind, bytes: Int(row.int(1)), copiedAt: Date(timeIntervalSince1970: row.real(2)), isFavorite: isFavorite)
@@ -427,24 +499,27 @@ actor HistoryStore {
     private func removeFiles(of items: [Quota.Item]) { for item in items where item.kind == .image { blobs.remove(item.id) } }
     private var isStopped: Bool { stopping.isSet || Task.isCancelled }
 
-    /// 一批接一批，直到 `step` 返回 0。每批之后让出存储。
+    /// 一批接一批，直到 `step` 一条也没得看。每批之后让出存储。
     /// - Parameters:
     ///   - ignoresCancel: 只在停用时停，发起它的任务被取消不算。
-    ///   - step: 做一批，自成一个事务，返回处理了几条。
-    private func inBatches(ignoresCancel: Bool = false, _ step: () throws(StoreError) -> Int) async -> (done: Int, error: StoreError?) {
+    ///   - step: 做一批，自成一个事务，返回看过几条、真删了几条。
+    private func inBatches(ignoresCancel: Bool = false, _ pace: Pace? = nil, _ step: () throws(StoreError) -> (seen: Int, removed: Int)) async -> (done: Int, error: StoreError?) {
         var done = 0
         do throws(StoreError) {
-            while !(ignoresCancel ? stopping.isSet : isStopped), case let count = try step(), count > 0 {
-                done += count
+            while !(ignoresCancel ? stopping.isSet : isStopped), pace?.halt.isSet != true, case let count = try step(), count.seen > 0 {
+                done += count.removed
+                await pace?.onBatch(count.seen, count.removed)
                 await faults.pause(.batch)
+                if await pace?.isAwaited() == true { break }
                 await Task.yield()
             }
         } catch { return (done, error) }
         return (done, nil)
     }
-    /// 归还空页，截断日志。停下、做完、出错都要做。归还也分批、批与批之间让出；被叫停的只还一批，剩下的下次清理时再还。
-    private func tidy(after done: Int) async {
-        func free() -> Int { (try? database?.query("PRAGMA freelist_count") { Int($0.int(0)) }.first) ?? 0 }
+    /// 归还空页，截断日志。停下、做完、出错都要做。归还也分批、批与批之间让出；被停用的只还一批，剩下的下次清理时再还。
+    /// 有人等着库也先还一批再让：什么都没做就让，关着时两份删除会互相让个没完。
+    private func tidy(after done: Int, _ pace: Pace? = nil) async {
+        func free() -> Int { (try? pragma("freelist_count")) ?? 0 }
         var hasChanged = done > 0, left = free()
         while left > 0, (try? database?.query("PRAGMA incremental_vacuum(\(Self.pages))") { _ in () }) != nil {
             let now = free()
@@ -453,6 +528,7 @@ actor HistoryStore {
             left = now; hasChanged = true
             if isStopped { break }
             await faults.pause(.reclaim)
+            if left > 0, await pace?.isAwaited() == true { break }
             await Task.yield()
         }
         if hasChanged { try? checkpoint() }
@@ -461,28 +537,28 @@ actor HistoryStore {
     /// 清到期的；有「没删完」的记号时，再接着删超出上限的。没有记号就不管超额，留到下次入库时淘汰：收藏超额时取消一条收藏，它不能当场就没了。
     /// 跨批。策略与记号每批重新看，中途改松了就照新的来。被取消或叫停时做完手上这一批就返回，剩下的以后接着清。
     /// - Returns: 删了几条。
-    @discardableResult func sweep(_ limits: Quota.Limits? = nil, now: Date, batch: Int = HistoryStore.batch) async throws(StoreError) -> Int {
+    @discardableResult func sweep(_ limits: Quota.Limits? = nil, now: Date, batch: Int = HistoryStore.batch, _ pace: Pace? = nil) async throws(StoreError) -> Int {
         faults.beforeSweep()
         sweeps += 1
-        let (done, error) = await inBatches { () throws(StoreError) in
+        let (done, error) = await inBatches(pace) { () throws(StoreError) in
             let limits = limits ?? policy.limits, expired = try expired(limits, now: now, atMost: batch)
             if !expired.isEmpty {
                 try transaction { database throws(StoreError) in try drop(expired, in: database) }
                 removeFiles(of: expired)
-                return expired.count
+                return (expired.count, expired.count)
             }
-            guard try isUnfinished() else { return 0 }
+            guard try isUnfinished() else { return (0, 0) }
             let excess = try Quota.excess(try totals(limits, now: now), limits) { () throws(StoreError) in try oldest(limits, now: now, atMost: batch) }
             try transaction { database throws(StoreError) in
                 try drop(excess.items, in: database)
                 try mark(unfinished: !excess.isDone, in: database)
             }
             removeFiles(of: excess.items)
-            return excess.items.count
+            return (excess.items.count, excess.items.count)
         }
         // 与最后一次看记号之间没有等待点：之后才记下的，入库那边会看到没有人在删。
         sweeps -= 1
-        await tidy(after: done)
+        await tidy(after: done, pace)
         if let error { throw error }
         return done
     }
@@ -493,7 +569,7 @@ actor HistoryStore {
         for kind in HistoryKind.allCases { rest += try items(kind, "", []) }
         let (done, error) = await inBatches(ignoresCancel: true) { () throws(StoreError) in
             let batch = Array(rest.prefix(Self.batch))
-            if batch.isEmpty { return 0 }
+            if batch.isEmpty { return (0, 0) }
             let now = try opened().query("SELECT id, copied_at FROM entry WHERE favorite = 0 AND id IN (\(batch.map { "\($0.id)" }.joined(separator: ", ")))") {
                 ($0.int(0), Date(timeIntervalSince1970: $0.real(1)))
             }
@@ -501,9 +577,30 @@ actor HistoryStore {
             try transaction { database throws(StoreError) in try drop(same, in: database) }
             removeFiles(of: same)
             rest.removeFirst(batch.count)
-            return batch.count
+            return (batch.count, same.count)
         }
         await tidy(after: done)
+        if let error { throw error }
+    }
+    /// 只删名单里的，而且到那一刻复制时间与是不是收藏都没变。跨批：又复制过的、新加收藏的、取消收藏的，还有清空之后重新用了旧编号的，都不会被带进去。
+    /// 停下的不会以后接着删：用户下次未必还想删。
+    /// - Parameter start: 从名单的第几条起；中途让出过库的，接着上次看到的地方。
+    func clean(_ plan: CleanupPlan, from start: Int = 0, _ pace: Pace = Pace()) async throws(StoreError) {
+        var place = start
+        let (done, error) = await inBatches(pace) { () throws(StoreError) in
+            let batch = place..<min(place + Self.batch, plan.count)
+            if batch.isEmpty { return (0, 0) }
+            let times = Dictionary(uniqueKeysWithValues: batch.map { (plan.items[$0].id, (time: plan.items[$0].time, isFavorite: $0 >= plan.plain)) })
+            let same = try opened().query("SELECT id, bytes, copied_at, favorite, kind FROM entry WHERE id IN (\(times.keys.map(String.init).joined(separator: ", ")))") { row -> Quota.Item? in
+                guard let old = times[row.int(0)], old.time == row.real(2), old.isFavorite == (row.int(3) != 0) else { return nil }
+                return Self.item(HistoryKind(rawValue: row.int(4)) ?? .text, row, isFavorite: old.isFavorite)
+            }.compactMap(\.self)
+            try transaction { database throws(StoreError) in try drop(same, in: database); try faults.commit() }
+            removeFiles(of: same)
+            place = batch.upperBound
+            return (batch.count, same.count)
+        }
+        await tidy(after: done, pace)
         if let error { throw error }
     }
 
@@ -530,9 +627,8 @@ actor HistoryStore {
     /// 空余磁盘不够另放一份、再经日志写回来，就不做。
     func rewrite(_ halt: Halt) throws(StoreError) {
         let database = try opened()
-        func value(_ name: String) throws(StoreError) -> Int { try database.query("PRAGMA \(name)") { Int($0.int(0)) }.first ?? 0 }
-        guard try value("auto_vacuum") != 2, !halt.isSet, !isStopped else { return }
-        let size = try value("page_count") * value("page_size")
+        guard try pragma("auto_vacuum") != 2, !halt.isSet, !isStopped else { return }
+        let size = try pragma("page_count") * pragma("page_size")
         if let free = faults.freeSpace ?? blobs.freeSpace, free < size * 2 { return }
         try database.execute("PRAGMA auto_vacuum = INCREMENTAL")
         _ = try database.query("VACUUM", until: { [faults, stopping] in faults.whileRunning(); return halt.isSet || stopping.isSet || Task.isCancelled }) { _ in () }

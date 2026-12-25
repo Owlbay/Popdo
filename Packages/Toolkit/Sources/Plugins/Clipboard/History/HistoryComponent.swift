@@ -72,6 +72,8 @@ import Foundation
     private(set) var jobs: [UUID: Task<Void, Never>] = [:]
     /// 正在用库的几处。设置区发起的不在 `jobs` 里，停用时也要等它们。
     private var inFlight = 0, onIdle: [CheckedContinuation<Void, Never>] = []
+    /// 按条件清理时上一次叫面板与设置区重读的时刻。
+    private var refreshed: ContinuousClock.Instant?
     /// 正在整理库文件的那一次，别处一要用库就叫它停下；正在取的那一页，有新的来就不要了。
     private var rewriting: Halt?, searching: Halt?
     private var panel: (any HistoryPanelShowing)?, model: HistoryPanelModel?
@@ -179,6 +181,8 @@ import Foundation
             defer { Turn.pass(folder) }
             try owner.checkActive()
             if store == nil {
+                // 关着时数据可能已经由宿主整个清掉，上次没清完的事跟着过去了。
+                if !HistoryStore.exists(in: folder) { HistoryDesk.forgetFailure(folder) }
                 let store = HistoryStore(folder: folder, generation: generation, faults: faults)
                 self.store = store
                 // 一开始停用就叫停，不等 `shutdown()`：运行时先等在途的调用结束，而清除可能正是其中一个。
@@ -381,9 +385,9 @@ import Foundation
     /// 清到期的，接着删没删完的。分批做，停用时做完手上这一批就停，剩下的下次开库接着清。
     func sweep() async throws(ActionError) {
         guard let environment else { return }
-        let now = environment.now()
+        let now = environment.now(), pace = HistoryDesk.sharing(try? dataFolder?.url(.content))
         let (removed, next) = try await use("清理到期的记录") { store throws(StoreError) in
-            (try await store.sweep(now: now), try await store.nextExpiry())
+            (try await store.sweep(now: now, pace), try await store.nextExpiry())
         }
         nextExpiry = next
         if removed > 0 { changes.send() }
@@ -426,6 +430,11 @@ import Foundation
         let now = now
         return try await use("统计历史") { store throws(StoreError) in try await store.summary(now: now) }
     }
+    func usage() async throws(ActionError) -> Usage {
+        if case .failed(.unreadable) = opening { return Usage(isUnreadable: true) }
+        let now = now
+        return try await use("统计历史") { store throws(StoreError) in try await store.usage(now: now) }
+    }
     /// 在现在的设置上改，不收整份：询问开着时用户可能刚按了暂停，那一下不能被盖掉。只改设置，不删东西。改策略要先写库，见 `apply`。
     func adopt(_ edit: (inout HistorySettings) -> Void) throws(ActionError) {
         try owner.checkActive()
@@ -439,22 +448,49 @@ import Foundation
         refresh()
         changes.send()
     }
-    /// 先写库再写偏好：写不进库就什么都不改；写进去就算生效，没删完的以后接着删。库要先开好。
-    func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) {
+    /// 先写库再写偏好：写不进库就什么都不改；写进去就算生效。库要先开好。
+    /// - Returns: 按新策略要删几条。这里不删，由 `HistoryDesk` 在后台接着做；没删完的以后也会接着删。
+    @discardableResult func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) -> Int {
         try owner.checkActive()
         var new = settings
         edit(&new)
         let policy = new.policy.normalized, now = now
-        if policy == settings.policy { return try adopt(edit) }
+        if policy == settings.policy { try adopt(edit); return 0 }
         // 按旧策略正在写的作废。
         generation.advance()
+        let removing: Int
         do throws(ActionError) {
-            try await use("更改保存策略") { store throws(StoreError) in try await store.adopt(policy, now: now) }
-        } catch { return try ignoreStop(error) }
+            (removing, nextExpiry) = try await use("更改保存策略") { store throws(StoreError) in
+                try await store.adopt(policy, now: now)
+                return ((try? await store.impact(of: policy.limits, now: now).removed) ?? 0, try? await store.nextExpiry())
+            }
+        } catch { try ignoreStop(error); return 0 }
         follow(policy)
         try adopt(edit)
-        // 策略已经生效，删到哪里都不退回。
-        try? await sweep()
+        return removing
+    }
+    /// 用户点了删除：已经看到、还没写完的复制不能再把删掉的写回来。
+    func voidLateWrites() { generation.advance() }
+    /// 跨批的删除，进度与停止归 `HistoryDesk` 管。
+    /// - Parameters:
+    ///   - clears: 用户按条件清的，不是改紧策略之后的。
+    ///   - work: 每批之后叫一次第二个参数。
+    func clean(clears: Bool, _ work: @escaping @Sendable (HistoryStore, @escaping @MainActor @Sendable () -> Void) async throws(StoreError) -> Void) async throws(ActionError) {
+        defer { refreshed = nil; changes.send() }
+        nextExpiry = try await use("清理历史") { [weak self] store throws(StoreError) in
+            try await work(store) { self?.refreshWhileCleaning() }
+            return try? await store.nextExpiry()
+        }
+        guard clears else { return }
+        told = []
+        notices?.dismiss(key: "trouble")
+    }
+    /// 面板每次都要重取已显示的，赶在它取完之前又叫就白取了，所以隔一会儿才叫一次。
+    private func refreshWhileCleaning() {
+        let now = ContinuousClock.now
+        if let refreshed, now - refreshed < .milliseconds(200) { return }
+        refreshed = now
+        changes.send()
     }
     func clear(_ scope: ClearScope) async throws(ActionError) {
         try owner.checkActive()
@@ -479,6 +515,7 @@ import Foundation
         }
         told = []
         notices?.dismiss(key: "trouble")
+        if let folder = try? dataFolder?.url(.content) { HistoryDesk.forgetFailure(folder) }
         refresh()
         changes.send()
     }

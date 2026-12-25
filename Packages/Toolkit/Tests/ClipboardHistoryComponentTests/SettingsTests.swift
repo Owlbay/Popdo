@@ -1,6 +1,7 @@
 @testable import ClipboardHistory
 import Contracts
 import Foundation
+import Synchronization
 import Testing
 import ToolkitTestSupport
 
@@ -80,6 +81,7 @@ import ToolkitTestSupport
         #expect(try await desk.impact(of: new).removed == 3)
         try await desk.apply { $0.policy.count = 100 }
         #expect(history.state == .closed && history.settings.policy == Policy(count: 100) && rig.saved.policy == Policy(count: 100))
+        #expect(await eventually { desk.cleaning == nil })
         #expect(await desk.summary()?.count == 100 && rig.isDatabaseClosed)
     }
     /// 启动后头几秒：说了要用库，库却还没开好。
@@ -97,6 +99,7 @@ import ToolkitTestSupport
         stop.open()
         try await starting.value; try await applying.value
         #expect(rig.saved.policy == Policy(count: 100) && history.settings.policy == Policy(count: 100))
+        #expect(await eventually { desk.cleaning == nil })
         #expect(try await rig.titles(history).count == 100)
     }
     @Test func 库没开成时调低上限_什么也不改() async throws {
@@ -143,6 +146,7 @@ import ToolkitTestSupport
         try database.execute("CREATE TRIGGER jam BEFORE DELETE ON entry BEGIN SELECT RAISE(ABORT, 'x'); END")
         let live = isLive ? try await rig.start() : nil
         try await desk(rig, live: live).apply { $0.policy.keepAll(1); $0.isPaused = true }
+        #expect(await eventually { self.desk(rig, live: live).cleaning == nil } && desk(rig, live: live).cleaningFailure == nil)
         #expect(rig.saved.policy == Policy(keep: 1) && rig.saved.isPaused)
         #expect(try database.query("SELECT keep_text FROM policy") { $0.int(0) } == [1])
         #expect(try database.query("SELECT count(*) FROM entry") { $0.int(0) } == [5])
@@ -462,5 +466,476 @@ import ToolkitTestSupport
         model.allowAccess()
         #expect(await settled(model, rig) { rig.feed.board.withLock { $0.openedSettings } == 1 })
         context.close()
+    }
+}
+
+/// 设置区的「占用空间」与清理：预览、开始、进度、停止，开着关着同一套。没让出目录的话会一直等，限时才说得出是哪一条。
+@MainActor @Suite(.timeLimit(.minutes(1))) struct 占用与清理 {
+    private func desk(_ rig: Rig, live: HistoryComponent? = nil) -> HistoryDesk {
+        HistoryDesk(live: live ?? rig.bench.instance(HistoryComponent.self), preferences: rig.preferences, folder: rig.fakes.folders.existing(.content, of: Rig.id), now: { [clock = rig.clock] in clock.now })
+    }
+    private func raw(_ rig: Rig, _ sql: String) throws -> Int64? { try Database(rig.folder.appending(path: "history.sqlite")).query(sql) { $0.int(0) }.first }
+    private func count(_ rig: Rig) throws -> Int64? { try raw(rig, "SELECT count(*) FROM entry") }
+    /// 库里这么多条文字，编号越小越旧。关着；给了故障就两边都用它。
+    private func rig(_ count: Int = 1600, _ policy: Policy = Policy(keep: nil, count: nil, megabytes: nil), faults: StoreFaults = StoreFaults()) async throws -> Rig {
+        let rig = try Rig { $0.policy = policy }, store = HistoryStore(folder: try rig.fakes.folders.make(.content, for: Rig.id))
+        try await store.open(policy)
+        await store.close()
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("""
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(count))
+            INSERT INTO entry(kind, hash, title, search, body, bytes, copied_at, created_at) SELECT 1, randomblob(32), '第' || i || '条', '内容', hex(zeroblob(2000)), 10, \(rig.clock.now.timeIntervalSince1970) - (\(count) - i) - 1, 0 FROM n
+            """)
+        HistoryDesk.faults[rig.folder.path] = faults
+        return rig
+    }
+    /// 停在每批之后，直到放行。
+    private func paused(at gate: Gate) -> StoreFaults { StoreFaults(pause: { if $0 == .batch { await gate.wait() } }) }
+    private let texts = Cleanup(kinds: [.text])
+    private func finished(_ rig: Rig) async -> Bool { await eventually { self.desk(rig).cleaning == nil } }
+
+    // MARK: 占用
+
+    @Test(arguments: [false, true]) func 占用按类型分开_合计是磁盘上实际占的(isLive: Bool) async throws {
+        let rig = try Rig(), history = try await rig.start()
+        #expect(await desk(rig).usage()?.count == 0)
+        await rig.copy("一"); await rig.copy("二")
+        rig.feed.copy(Rig.image()); await rig.tick()
+        try await history.setFavorite(1, true)
+        if !isLive { try await rig.bench.runtime.disable([Rig.id]) }
+        let usage = try #require(await desk(rig).usage())
+        let files = try ["blobs/3.png", "thumbs/3.jpg"].reduce(0) { try $0 + Data(contentsOf: rig.folder.appending(path: $1)).count }
+        #expect(usage.kinds == [.text: Quota.Sum(count: 2, bytes: 6), .image: Quota.Sum(count: 1, bytes: files)] && usage.favorites == 1 && usage.count == 3)
+        #expect(usage.bytes == files + 6 + usage.index && usage.index > 0)
+        #expect(await desk(rig).summary() == usage.summary && usage.summary == HistorySummary(count: 3, bytes: files + 6, favorites: 1))
+        #expect(isLive || rig.isDatabaseClosed)
+    }
+    @Test func 没有库是零_读不出来说读不出来_没有名单可删() async throws {
+        let rig = try Rig()
+        #expect(await desk(rig).usage() == Usage())
+        #expect(try await desk(rig).preview(texts).count == 0 && desk(rig).cleaning == nil)
+        _ = try rig.fakes.folders.make(.content, for: Rig.id)
+        try Data("不是库".utf8).write(to: rig.folder.appending(path: "history.sqlite"))
+        #expect(await desk(rig).usage()?.isUnreadable == true)
+        await #expect(throws: StoreError.unreadable.shown) { _ = try await desk(rig).preview(texts) }
+        // 出错也不占着目录。
+        #expect(await desk(rig).usage()?.isUnreadable == true)
+    }
+
+    // MARK: 清理，开着关着各一遍
+
+    @Test(arguments: [false, true]) func 清完条数对得上_换个设置页看到同一份进度_库文件变小(isLive: Bool) async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate)), file = rig.folder.appending(path: "history.sqlite").path
+        if isLive { _ = try await rig.start(paused(at: gate)); await rig.settle() }
+        let plan = try await desk(rig).preview(texts), changes = Mutex(0), watching = HistoryDesk.progress.observe { changes.withLock { $0 += 1 } }
+        #expect(plan.count == 1600 && plan.bytes == 16000)
+        func size() throws -> Int { try FileManager.default.attributesOfItem(atPath: file)[.size] as? Int ?? 0 }
+        let before = try size()
+        try desk(rig).clean(plan)
+        #expect(desk(rig).cleaning?.done == 0)      // 一点就有，不用等
+        #expect(await eventually { gate.arrivals == 1 })
+        // 每次都是新造的一个。
+        let cleaning = try #require(desk(rig).cleaning)
+        #expect(cleaning.done == 500 && cleaning.total == 1600 && cleaning.canStop && changes.withLock { $0 } >= 2)
+        #expect(throws: ActionError.busy(Rig.id, nil)) { try desk(rig).clean(plan) }
+        gate.open()
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try cleaning.done == 1600 && count(rig) == 0 && desk(rig).cleaningFailure == nil && size() < before / 5)
+        #expect(isLive || rig.isDatabaseClosed)
+        watching.cancel()
+    }
+    @Test(arguments: [false, true]) func 点停止_做完这一批就停_剩下的以后也不删(isLive: Bool) async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate))
+        if isLive { _ = try await rig.start(paused(at: gate)); await rig.settle() }
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        desk(rig).cleaning?.stop()
+        gate.open()
+        #expect(await finished(rig))
+        #expect(try count(rig) == 1100 && desk(rig).cleaningFailure == nil)
+        if isLive { try await rig.bench.runtime.disable([Rig.id]) }
+        await HistoryDesk.maintain(preferences: rig.preferences, folder: rig.folder, now: rig.clock.now)
+        _ = try await rig.start()
+        await rig.settle()
+        #expect(try count(rig) == 1100)
+    }
+    /// 记录途中之外的那种磁盘已满：删到一半写不下日志。
+    @Test(arguments: [false, true]) func 清理途中磁盘已满_说得出来_清除做得成(isLive: Bool) async throws {
+        let gate = Gate(), isFull = Flag(false)
+        let faults = StoreFaults(commit: { () throws(StoreError) in if isFull.isOn { throw .full } }, pause: { if $0 == .batch { await gate.wait() } })
+        let rig = try await rig(1600, faults: faults)
+        if isLive { _ = try await rig.start(faults); await rig.settle() }
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        isFull.isOn = true
+        gate.open()
+        #expect(await finished(rig))
+        #expect(try desk(rig).cleaningFailure == .failed(.diskFull, "磁盘已满") && count(rig) == 1100)
+        #expect(await desk(rig).usage()?.count == 1100)
+        try await desk(rig).clear(.everything)
+        #expect(await desk(rig).usage()?.count == 0 && desk(rig).cleaningFailure == nil)
+    }
+    @Test func 别的原因没清完_与磁盘已满分得开_再清一次就没有了() async throws {
+        let isBroken = Flag(), rig = try await rig(3, faults: StoreFaults(commit: { () throws(StoreError) in if isBroken.isOn { throw .failed } }))
+        let plan = try await desk(rig).preview(texts)
+        try desk(rig).clean(plan)
+        #expect(await finished(rig))
+        #expect(desk(rig).cleaningFailure == .failed(.file, "保存时出错"))
+        isBroken.isOn = false
+        try desk(rig).clean(plan)
+        #expect(desk(rig).cleaningFailure == nil)
+        #expect(await finished(rig))
+        #expect(try count(rig) == 0 && desk(rig).cleaningFailure == nil)
+    }
+    /// 关着时从「清除数据…」走的是宿主，直接删掉目录，不经过这里。之后的新历史不能还说没有清理完。
+    @Test(arguments: [false, true]) func 没清完之后目录被宿主删了_不再说没清完(isReopened: Bool) async throws {
+        let rig = try await rig(3, faults: StoreFaults(commit: { () throws(StoreError) in throw .full }))
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await finished(rig))
+        #expect(desk(rig).cleaningFailure != nil)
+        try FileManager.default.removeItem(at: rig.folder)
+        if isReopened { _ = try await rig.start() } else {
+            _ = try rig.fakes.folders.make(.content, for: Rig.id)
+            #expect(await desk(rig).usage()?.count == 0)
+        }
+        #expect(rig.fakes.folders.existing(.content, of: Rig.id) != nil && desk(rig).cleaningFailure == nil)
+    }
+
+    // MARK: 开着时途中来别的
+
+    @Test func 开着清理途中复制收藏重新复制_都留下() async throws {
+        let gate = Gate(), rig = try await rig(), history = try await rig.start(paused(at: gate))
+        await rig.settle()
+        try await history.setFavorite(1200, true)
+        try desk(rig).clean(await desk(rig).preview(Cleanup(kinds: [.text], includesFavorites: true)))
+        #expect(await eventually { gate.arrivals == 1 })
+        try await history.setFavorite(1000, true)
+        try await history.setFavorite(1200, false)
+        #expect(await history.copy(1100, plain: true) == nil)
+        rig.feed.copy("清理时复制的"); rig.clock.tick()
+        #expect(await eventually { (try? self.count(rig)) == 1101 })
+        gate.open()
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try await Set(rig.titles(history)) == ["清理时复制的", "第1100条", "第1000条", "第1200条"])
+        #expect(rig.fakes.notices.shown.isEmpty)
+    }
+    /// 点删除之前看到、还没写完的那次复制，不能把刚删掉的同一条写回来。
+    @Test func 迟到的旧写入写不回删掉的() async throws {
+        let stop = Stop(), rig = try Rig(), isHeld = Flag(false), history = try await rig.start(StoreFaults(beforeCommit: { if isHeld.isOn { stop.wait() } }))
+        await rig.copy("要删的")
+        let plan = try await desk(rig).preview(texts)
+        isHeld.isOn = true
+        rig.clock.advance(1)
+        rig.feed.copy("要删的"); rig.clock.tick()
+        #expect(await eventually { stop.hasArrived })
+        try desk(rig).clean(plan)
+        isHeld.isOn = false; stop.open()
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try await rig.titles(history) == [])
+        await rig.copy("要删的")
+        #expect(try await rig.titles(history) == ["要删的"])
+    }
+    @Test func 开着清理途中停用_做完这一批就停_账本归零() async throws {
+        let gate = Gate(), rig = try await rig(), history = try await rig.start(paused(at: gate))
+        await rig.settle()
+        try await history.setFavorite(1600, true)
+        try desk(rig).clean(await desk(rig).preview(Cleanup(kinds: [.text], includesFavorites: true)))
+        #expect(await eventually { gate.arrivals == 1 })
+        let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
+        #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
+        #expect(throws: ActionError.disabled(Rig.id)) { try desk(rig, live: history).clean(CleanupPlan()) }
+        gate.open()
+        try await closing.value
+        #expect(await finished(rig))
+        #expect(rig.labels == [] && rig.isDatabaseClosed && desk(rig).cleaningFailure == nil)
+        #expect(try count(rig) == 1100 && raw(rig, "SELECT count(*) FROM entry WHERE favorite = 1") == 1)
+        #expect(try Database(rig.folder.appending(path: "history.sqlite")).query("PRAGMA integrity_check") { $0.text(0) } == ["ok"])
+    }
+    @Test(arguments: [false, true]) func 清理途中全部删除_之后存的一条不少(isLive: Bool) async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate))
+        if isLive { _ = try await rig.start(paused(at: gate)); await rig.settle() }
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let clearing = Task { try await self.desk(rig).clear(.everything) }
+        if isLive {
+            try await clearing.value
+            for index in 0..<3 { rig.feed.copy("清空之后\(index)"); rig.clock.tick(); #expect(await eventually { (try? self.count(rig)) == Int64(index + 1) }) }
+        } else { for _ in 0..<10 { await Task.yield() } }
+        gate.open()
+        try await clearing.value
+        #expect(await finished(rig))
+        #expect(await desk(rig).usage()?.count == (isLive ? 3 : 0) && desk(rig).cleaningFailure == nil)
+    }
+    /// 面板开着：清掉的行跟着没有，新来的看得见。
+    @Test func 面板开着时清理_列表跟着变() async throws {
+        let rig = try await rig(), history = try await rig.start()
+        await rig.settle()
+        let opening = Task { _ = try await rig.bench.run("clipboard.history.open") }
+        #expect(await eventually { rig.panel?.model.rows.count == 200 })
+        rig.clock.advance(days: 2)
+        await rig.copy("新的")
+        try desk(rig).clean(await desk(rig).preview(Cleanup(kinds: [.text], olderThanDays: 1)))
+        #expect(await finished(rig))
+        #expect(await eventually { rig.panel?.model.rows.map(\.title) == ["新的"] } && history.state == .recording)
+        rig.panel?.close()
+        try await opening.value
+    }
+
+    // MARK: 关着时途中来别的
+
+    @Test func 关着清理途中开启_组件打得开_接着删完_进度不断() async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate))
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning), history = try rig.make(), starting = Task { try await history.begin() }
+        for _ in 0..<10 { await Task.yield() }
+        #expect(!history.isReady)       // 这一批还没做完，两边不会同时开着
+        gate.open()
+        try await starting.value
+        #expect(history.state == .recording && desk(rig).cleaning === cleaning)
+        rig.feed.copy("开启之后复制的"); rig.clock.tick()
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(cleaning.done == 1600 && desk(rig).cleaningFailure == nil)
+        #expect(try await rig.titles(history) == ["开启之后复制的"])
+    }
+    /// 删完之后归还空页也要好一会儿，有人等着就只还一批；剩下的由组件接着还。
+    @Test func 关着归还空页时开启_只等一批() async throws {
+        let gate = Gate(), batches = Mutex(0), rig = try await rig(3000, faults: StoreFaults(pause: { if $0 == .reclaim { batches.withLock { $0 += 1 }; await gate.wait() } }))
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let history = try rig.make(), starting = Task { try await history.begin() }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        try await starting.value
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try batches.withLock { $0 } == 1 && raw(rig, "PRAGMA freelist_count") == 0 && count(rig) == 0 && desk(rig).cleaningFailure == nil)
+    }
+    /// 来的不是组件：等它用完，清理自己接着删，不停在半路。
+    @Test(arguments: ["统计", "维护", "确认后取消", "只删未收藏的"]) func 关着清理途中来了别的_让它先用_再接着删完(who: String) async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate)), folder = rig.folder
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning), left = Mutex<Int64?>(nil)
+        let visiting = Task {
+            switch who {
+            case "统计": let usage = await self.desk(rig).usage(); left.withLock { $0 = usage.map { Int64($0.count) } }
+            case "维护": await HistoryDesk.maintain(preferences: rig.preferences, folder: folder, now: rig.clock.now); left.withLock { $0 = try? self.count(rig) }
+            case "确认后取消": _ = try await self.desk(rig).policy(); left.withLock { $0 = try? self.count(rig) }
+            default: try await self.desk(rig).clear(.unfavorited); left.withLock { $0 = try? self.count(rig) }
+            }
+        }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        try await visiting.value
+        #expect(left.withLock { $0 } == (who == "只删未收藏的" ? 0 : 1100), "\(left.withLock { $0 } ?? -1)")      // 只等了一批
+        #expect(await finished(rig))
+        #expect(try count(rig) == 0 && cleaning.done == (who == "只删未收藏的" ? 500 : 1600) && rig.isDatabaseClosed && desk(rig).cleaningFailure == nil)
+    }
+    /// 换页、关设置窗，那一页的上下文就作废了；清理不靠它。
+    @Test(arguments: [false, true]) func 开始之后设置页没了_照样删完(isLive: Bool) async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate))
+        if isLive { _ = try await rig.start(paused(at: gate)); await rig.settle() }
+        let context = rig.bench.settingsContext(for: Rig.id)
+        try HistoryDesk(context).clean(await HistoryDesk(context).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        context.close()
+        let visiting = isLive ? nil : Task { await self.desk(rig).usage() }     // 让出来再接着，要重新开库
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        _ = await visiting?.value
+        let next = rig.bench.settingsContext(for: Rig.id)
+        #expect(HistoryDesk(next).cleaning != nil)
+        #expect(await finished(rig))
+        #expect(try count(rig) == 0 && rig.saved.consentedAt != nil && desk(rig).cleaningFailure == nil)
+        next.close()
+    }
+    @Test func 排队等着时点停止_轮到了也不再删() async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate)), folder = rig.folder
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let holding = Task { await Turn.take(folder) }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        await holding.value
+        for _ in 0..<10 { await Task.yield() }
+        desk(rig).cleaning?.stop()
+        Turn.pass(folder)
+        #expect(await finished(rig))
+        #expect(try count(rig) == 1100)
+    }
+
+    /// 看一眼设置时顺带清到期的，几万条要清很久；有人等着就先让。
+    @Test func 关着统计正清到期的时开启_只等一批() async throws {
+        let first = Gate(), second = Gate(), rig = try await rig(1600, faults: paused(at: first))
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE policy SET keep_text = 1; UPDATE entry SET copied_at = copied_at - 864000")
+        let counting = Task { await self.desk(rig).usage() }
+        #expect(await eventually { first.arrivals == 1 })
+        let history = try rig.make(paused(at: second)), starting = Task { try await history.begin() }
+        for _ in 0..<10 { await Task.yield() }
+        first.open()
+        try await starting.value
+        #expect(await eventually { second.arrivals == 1 })
+        #expect(try count(rig) == 600 && history.state == .recording)       // 两边各清了一批
+        #expect(await counting.value?.count == 0)
+        second.open()
+        await rig.settle()
+        #expect(try count(rig) == 0)
+    }
+
+    // MARK: 清理面板留着的库
+
+    @Test func 换条件不重开库_收起就关() async throws {
+        let opens = Mutex(0), rig = try await rig(10, faults: StoreFaults(open: { opens.withLock { $0 += 1 } })), desk = desk(rig)
+        for days in [nil, 1, 7] { _ = try await desk.preview(Cleanup(kinds: [.text], olderThanDays: days)) }
+        #expect(opens.withLock { $0 } == 1 && !rig.isDatabaseClosed)
+        desk.endPreview()
+        #expect(await eventually { rig.isDatabaseClosed })
+        // 正在预览时收起：做完就关，不留着。
+        let last = Task { try await desk.preview(self.texts) }
+        for _ in 0..<2 { await Task.yield() }
+        desk.endPreview()
+        #expect(try await last.value.count == 10)
+        #expect(await eventually { rig.isDatabaseClosed })
+        await Turn.take(rig.folder); Turn.pass(rig.folder)      // 目录也让出来了
+    }
+    @Test(arguments: ["开启", "维护", "统计", "全部删除"]) func 面板闲着占着库时来了别的_马上让_下次换条件再开(who: String) async throws {
+        let opens = Mutex(0), rig = try await rig(10, faults: StoreFaults(open: { opens.withLock { $0 += 1 } }))
+        #expect(try await desk(rig).preview(texts).count == 10)
+        switch who {
+        case "开启": #expect(try await rig.start().state == .recording)
+        case "维护": await HistoryDesk.maintain(preferences: rig.preferences, folder: rig.folder, now: rig.clock.now)
+        case "统计": #expect(await desk(rig).usage()?.count == 10)
+        default: try await desk(rig).clear(.everything)
+        }
+        #expect(try await desk(rig).preview(texts).count == (who == "全部删除" ? 0 : 10))
+        if who == "全部删除" { #expect(rig.files("") == []) }       // 只是看一眼，不为它建一个新库
+        desk(rig).endPreview()
+        await rig.settle()
+        #expect(who == "开启" || rig.fakes.folders.existing(.content, of: Rig.id) == nil || rig.isDatabaseClosed)
+    }
+
+    // MARK: 改紧之后的删除
+
+    @Test(arguments: [false, true]) func 改紧马上返回_在后台删_看得见进度_停不下来(isLive: Bool) async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate))
+        if isLive { _ = try await rig.start(paused(at: gate)); await rig.settle() }
+        try await desk(rig).apply { $0.policy.count = 100 }
+        #expect(rig.saved.policy.count == 100)
+        #expect(await eventually { gate.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning)
+        #expect(cleaning.done == 500 && cleaning.total == 1500 && !cleaning.canStop)
+        // 开着时统计不插手，进度照走。
+        if isLive { #expect(await desk(rig).usage()?.count == 1100) }
+        cleaning.stop()
+        gate.open()
+        #expect(await finished(rig))
+        #expect(try cleaning.done == 1500 && count(rig) == 100 && raw(rig, "SELECT unfinished FROM policy") == 0)
+    }
+    @Test func 关着改紧途中开启_接着删到上限() async throws {
+        let gate = Gate(), rig = try await rig(1600, faults: paused(at: gate))
+        try await desk(rig).apply { $0.policy.count = 100 }
+        #expect(await eventually { gate.arrivals == 1 })
+        let history = try rig.make(), starting = Task { try await history.begin() }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        try await starting.value
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try count(rig) == 100 && raw(rig, "SELECT unfinished FROM policy") == 0 && history.state == .recording)
+    }
+    /// 改短保存时间之后，定时检查也会去清到期的，与这一次抢着删同一批；谁删的都要算进进度。
+    @Test func 改短时间途中走一次时钟_进度走到头() async throws {
+        let gate = Gate(), rig = try await rig(1600)
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET copied_at = copied_at - 864000")
+        _ = try await rig.start(paused(at: gate))
+        await rig.settle()
+        try await desk(rig).apply { $0.policy.keepAll(7) }
+        #expect(await eventually { gate.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning)
+        rig.clock.tick()
+        #expect(await eventually { gate.arrivals == 2 && cleaning.done == 1000 })       // 两处各删了一批
+        gate.open()
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try count(rig) == 0 && cleaning.done == 1600 && cleaning.total == 1600)
+    }
+    @Test(arguments: ["开启", "维护"]) func 关着改短时间途中来了也会清到期的_进度走到头(who: String) async throws {
+        let gate = Gate(), rig = try await rig(3000, faults: paused(at: gate)), folder = rig.folder
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET copied_at = copied_at - 864000")
+        try await desk(rig).apply { $0.policy.keepAll(7) }
+        #expect(await eventually { gate.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning), visiting = Task {
+            if who == "开启" { _ = try await rig.start() } else { await HistoryDesk.maintain(preferences: rig.preferences, folder: folder, now: rig.clock.now) }
+        }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        try await visiting.value
+        #expect(await finished(rig))
+        await rig.settle()
+        #expect(try count(rig) == 0 && cleaning.done == 3000 && cleaning.total == 3000)
+    }
+    /// 两份删的是同一批超出的，哪份先做完不一定；进度都不多出总数。
+    @Test func 改紧途中再改紧_按新的删完_进度不超过总数() async throws {
+        let gate = Gate(), rig = try await rig(1600)
+        _ = try await rig.start(paused(at: gate))
+        await rig.settle()
+        try await desk(rig).apply { $0.policy.count = 1000 }
+        #expect(await eventually { gate.arrivals == 1 })
+        let first = try #require(desk(rig).cleaning), isOver = Mutex(false)
+        let watching = HistoryDesk.progress.observe { if let cleaning = self.desk(rig).cleaning, cleaning.done > cleaning.total { isOver.withLock { $0 = true } } }
+        try await desk(rig).apply { $0.policy.count = 100 }
+        gate.open()
+        #expect(await finished(rig))
+        watching.cancel()
+        #expect(try count(rig) == 100 && first.done == 600 && first.total == 600 && !isOver.withLock { $0 })
+    }
+    /// 正按条件清理时又改紧：两样都做完。先显示先来的，它做完了就换成改紧的那一份，不能看着像已经结束。
+    @Test func 开着清理途中改紧_先来的做完换成改紧的() async throws {
+        let first = Gate(), second = Gate(), batches = Mutex(0), rig = try await rig(1600)
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET kind = 2 WHERE id > 500")
+        let history = try await rig.start(StoreFaults(pause: {
+            guard $0 == .batch else { return }
+            switch batches.withLock({ $0 += 1; return $0 }) { case 1: await first.wait(); case 2: await second.wait(); default: break }
+        }))
+        await rig.settle()
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { first.arrivals == 1 })
+        let cleaning = try #require(desk(rig).cleaning)
+        try await desk(rig).apply { $0.policy.count = 100 }
+        #expect(await eventually { second.arrivals == 1 })
+        #expect(desk(rig).cleaning === cleaning)
+        first.open()
+        #expect(await eventually { self.desk(rig).cleaning !== cleaning })
+        let next = try #require(desk(rig).cleaning)
+        #expect(!next.canStop && next.done == 500 && next.total == 1000 && cleaning.done == 500)
+        let again = try await desk(rig).preview(Cleanup(kinds: [.url]))
+        #expect(throws: ActionError.busy(Rig.id, nil)) { try desk(rig).clean(again) }
+        second.open()
+        #expect(await finished(rig))
+        #expect(try count(rig) == 100 && next.done == 1000)
+        #expect(try await history.rows([], nil, onlyFavorites: false).allSatisfy { $0.kind == .url })
+    }
+    /// 关着时两份轮流用库，都删完之后不能为归还空页互相让个没完。旧格式的库空页还不掉，也要能结束。
+    @Test(arguments: [false, true], [false, true]) func 关着清理途中改紧_两份都结束_中间不断(isOld: Bool, stops: Bool) async throws {
+        let gate = Gate(), opens = Mutex(0), gaps = Mutex(0)
+        let rig = try await rig(3000, faults: StoreFaults(open: { opens.withLock { $0 += 1 } }, pause: { if $0 == .batch { await gate.wait() } }))
+        try Database(rig.folder.appending(path: "history.sqlite")).execute("UPDATE entry SET kind = 2 WHERE id > 1500" + (isOld ? "; PRAGMA journal_mode = DELETE; PRAGMA auto_vacuum = NONE; VACUUM" : ""))
+        #expect(try raw(rig, "PRAGMA auto_vacuum") == (isOld ? 0 : 2))
+        try desk(rig).clean(await desk(rig).preview(texts))
+        #expect(await eventually { gate.arrivals == 1 })
+        let watching = HistoryDesk.progress.observe { if self.desk(rig).cleaning == nil, (try? self.count(rig)) != 100 { gaps.withLock { $0 += 1 } } }
+        let applying = Task { try await self.desk(rig).apply { $0.policy.count = 100 } }
+        for _ in 0..<10 { await Task.yield() }
+        if stops { desk(rig).cleaning?.stop() }
+        gate.open()
+        try await applying.value
+        #expect(await finished(rig))
+        watching.cancel()
+        #expect(try count(rig) == 100 && gaps.withLock { $0 } == 0 && opens.withLock { $0 } < 30, "开库 \(opens.withLock { $0 }) 次")
+        #expect(try rig.isDatabaseClosed && (isOld || raw(rig, "PRAGMA freelist_count") == 0) && desk(rig).cleaningFailure == nil)
     }
 }

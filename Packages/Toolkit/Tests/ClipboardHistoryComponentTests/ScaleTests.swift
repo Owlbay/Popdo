@@ -54,7 +54,7 @@ private let unlimited = Policy(keep: nil, count: nil, megabytes: nil)
     @Test func 改紧删到一半停用_关着维护后收敛到上限() async throws {
         let gate = Gate(), rig = try await rig(2100), history = try await rig.start(paused(at: gate))
         await rig.settle()
-        let applying = Task { try await history.apply { $0.policy.count = 1000 } }
+        let applying = Task { try await self.desk(rig, live: history).apply { $0.policy.count = 1000 } }
         // 第一批之后才停用：设置已经生效。
         #expect(await eventually { gate.arrivals == 1 } && rig.saved.policy == Policy(count: 1000))
         let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }

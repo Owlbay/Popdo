@@ -9,6 +9,8 @@ import Foundation
     static func take(_ folder: URL) async {
         if queues[folder.path] == nil { queues[folder.path] = [] } else { await withCheckedContinuation { queues[folder.path]?.append($0) } }
     }
+    /// 后面有没有人在等。跨批的清理每批之后看一眼，有就让。
+    static func isAwaited(_ folder: URL) -> Bool { queues[folder.path]?.isEmpty == false }
     /// 直接交给下一个，中间没有空档。
     static func pass(_ folder: URL) {
         guard let queue = queues[folder.path] else { return }

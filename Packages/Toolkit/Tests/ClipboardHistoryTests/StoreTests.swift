@@ -1,5 +1,6 @@
 @testable import ClipboardHistory
 import Foundation
+import Synchronization
 import Testing
 
 private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval = 86400, mib = 1 << 20
@@ -519,5 +520,194 @@ private let now = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval 
         }
         #expect(try await cancelled.value == 0)
         #expect(try await store.sweep(limits, now: now + 8 * day, batch: 50) == 120)
+    }
+}
+
+/// 占用，按条件预览与删除。
+@Suite final class 占用与清理 {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "HistoryStore-\(UUID().uuidString)")
+    private let next = Mutex<(@Sendable () async throws -> Void)?>(nil)
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private let none = Policy(keep: nil, count: nil, megabytes: nil)
+    private var file: URL { folder.appending(path: "history.sqlite") }
+    private func list(_ name: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: name).path)) ?? []).sorted() }
+    private func size(_ path: String) throws -> Int { try FileManager.default.attributesOfItem(atPath: folder.appending(path: path).path)[.size] as? Int ?? 0 }
+    /// 第一批之后做一次 `next`。
+    private func open(_ policy: Policy? = nil, _ edit: (inout StoreFaults) -> Void = { _ in }) async throws -> HistoryStore {
+        var faults = StoreFaults(pause: { [next = Unsafe(self)] in if $0 == .batch { await next.value?.act() } })
+        edit(&faults)
+        let store = HistoryStore(folder: folder, faults: faults)
+        try await store.open(policy ?? none)
+        return store
+    }
+    private struct Unsafe: @unchecked Sendable { weak var value: 占用与清理?; init(_ value: 占用与清理) { self.value = value } }
+    private func act() async {
+        let work = next.withLock { next in defer { next = nil }; return next }
+        do { try await work?() } catch { Issue.record(error) }
+    }
+    private func midway(_ work: @escaping @Sendable () async throws -> Void) { next.withLock { $0 = work } }
+    private static func text(_ text: String) -> Draft { .text(text, rich: [:]) }
+    /// 编号从 1 起，越小越旧，相隔一秒。
+    private func fill(_ count: Int, _ kind: HistoryKind = .text) throws {
+        try Database(file).execute("""
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(count))
+            INSERT INTO entry(kind, hash, title, search, body, bytes, copied_at, created_at, ext)
+            SELECT \(kind.rawValue), randomblob(32), '第' || i || '条', '内容', '内容', 10, \(now.timeIntervalSince1970 - 10000) + i, 0, 'png' FROM n
+            """)
+    }
+
+    // MARK: 占用
+
+    @Test func 合计等于图片文件加在用的页_不含日志与空页() async throws {
+        let store = try await open()
+        for index in 0..<200 { _ = try await store.ingest(Self.text("短文字\(index)"), now: now + Double(index), generation: 0) }
+        for shade in [0, 1.0] { _ = try await store.ingest(.image(PasteboardImage(type: "public.png", data: Sample.png(shade: shade))), now: now, generation: 0) }
+        _ = try await store.ingest(.files([URL(filePath: "/a/甲.txt")]), now: now, generation: 0)
+        _ = try await store.ingest(.url("https://a.example", rich: ["public.html": Data(count: 100)]), now: now, generation: 0)
+        try await store.setFavorite(1, true, now: now)
+        func pages(_ usage: Usage) -> Int { usage.bytes - (usage.kinds[.image]?.bytes ?? 0) }
+        let usage = try await store.usage(now: now), logged = try size("history.sqlite-wal")
+        #expect(usage.kinds.mapValues(\.count) == [.text: 200, .image: 2, .files: 1, .url: 1] && usage.favorites == 1 && usage.count == 204)
+        #expect(try usage.kinds[.image]?.bytes == ["blobs/201.png", "blobs/202.png", "thumbs/201.jpg", "thumbs/202.jpg"].reduce(0) { try $0 + size($1) })
+        #expect(usage.kinds[.url]?.bytes == 117)
+        // 日志比库还大，算进去就对不上了。
+        #expect(pages(usage) < 100_000 && logged > pages(usage) * 2, "\(logged) \(pages(usage))")
+        let content = usage.kinds.filter { $0.key != .image }.values.reduce(0) { $0 + $1.bytes }
+        #expect(usage.index == pages(usage) - content && usage.index > 0)
+        #expect(usage.summary == HistorySummary(count: 204, bytes: content + (usage.kinds[.image]?.bytes ?? 0), favorites: 1))
+        #expect(try await store.summary(now: now) == usage.summary)
+        // 日志并进库之后数字一样，正好是库文件的大小。
+        try await store.delete([204])
+        let merged = try await store.usage(now: now)
+        #expect(try size("history.sqlite-wal") == 0 && pages(merged) <= size("history.sqlite"))
+        // 删掉的留下空页，不算。
+        _ = try await store.ingest(Self.text(String(repeating: "长", count: 400_000)), now: now, generation: 0)
+        let large = try await store.usage(now: now)
+        try await store.delete([205])
+        let after = try await store.usage(now: now)
+        #expect(try pages(large) - pages(after) > 1_200_000 && size("history.sqlite") - pages(after) > 1_200_000)
+    }
+    @Test func 到期没清的不算条数_还占着的照实算进合计() async throws {
+        let store = try await open(Policy(keep: 7, count: nil, megabytes: nil)), image = Draft.image(PasteboardImage(type: "public.png", data: Sample.png()))
+        _ = try await store.ingest(image, now: now - 8 * day, generation: 0)
+        let usage = try await store.usage(now: now), files = try size("blobs/1.png") + size("thumbs/1.jpg")
+        #expect(usage.count == 0 && usage.kinds.isEmpty && usage.bytes == usage.index + files)
+        #expect(try await store.preview(Cleanup(kinds: Set(HistoryKind.allCases)), now: now).count == 0)
+    }
+
+    // MARK: 预览与删除对得上
+
+    @Test func 各种条件_预览的条数字节与实际删的一致_不该删的都在() async throws {
+        let image = PasteboardImage(type: "public.png", data: Sample.png()), all = Set(HistoryKind.allCases)
+        let cases: [(Cleanup, [Int64])] = [
+            (Cleanup(), []), (Cleanup(includesFavorites: true), []),
+            (Cleanup(kinds: [.text]), [1, 2]), (Cleanup(kinds: [.text], includesFavorites: true), [1, 2, 3]),
+            (Cleanup(kinds: [.image]), [5, 6]), (Cleanup(kinds: [.url, .files]), [4, 7]),
+            (Cleanup(kinds: all, olderThanDays: 30), [1, 5]), (Cleanup(kinds: all, olderThanDays: 30, includesFavorites: true), [1, 3, 5]),
+            (Cleanup(kinds: all, largerThanMegabytes: 1), [2]), (Cleanup(kinds: [.image], largerThanMegabytes: 1), []),
+            (Cleanup(kinds: [.text], olderThanDays: 30, largerThanMegabytes: 1), []), (Cleanup(kinds: all, includesFavorites: true), [1, 2, 3, 4, 5, 6, 7]),
+        ]
+        for (cleanup, expected) in cases {
+            let store = try await open()
+            try await store.wipe(reopening: none)
+            // 3 是收藏；1 正好 1 MB，2 多一个字节，4 正好在 30 天线上。
+            for (draft, days) in [(Self.text(String(repeating: "旧", count: mib / 3) + "a"), 40.0), (Self.text(String(repeating: "a", count: mib + 1)), 1), (Self.text("旧收藏"), 50), (.url("https://a.example", rich: [:]), 30),
+                                  (.image(image), 60), (.image(PasteboardImage(type: "public.png", data: Sample.png(shade: 1))), 0), (.files([URL(filePath: "/a/甲.txt")]), 2)] as [(Draft, Double)] {
+                _ = try await store.ingest(draft, now: now - days * day, generation: 0)
+            }
+            try await store.setFavorite(3, true, now: now)
+            let before = try await store.usage(now: now).summary, plan = try await store.preview(cleanup, now: now)
+            #expect(plan.count == expected.count, "\(cleanup)")
+            try await store.clean(plan)
+            let after = try await store.usage(now: now).summary, left = Set(Int64(1)...7).subtracting(expected)
+            #expect(before.count - after.count == plan.count && before.bytes - after.bytes == plan.bytes, "\(cleanup)")
+            #expect(try await Set(store.rows(now: now).map(\.id)) == left, "\(cleanup)")
+            #expect(list("blobs") == left.filter { [5, 6].contains($0) }.sorted().map { "\($0).png" } && list("thumbs") == left.filter { [5, 6].contains($0) }.sorted().map { "\($0).jpg" })
+            #expect(try Database(file).query("SELECT count(*) FROM file") { $0.int(0) } == [left.contains(7) ? 1 : 0])
+            await store.close()
+        }
+    }
+    /// 预览之后、删之前改的，与删到一半才改的，都一样。
+    @Test(arguments: [false, true], [false, true]) func 预览之后动过的都不删(includesFavorites: Bool, isMidway: Bool) async throws {
+        let store = try await open()
+        try fill(1600)
+        for id in [Int64(1400), 1401] { try await store.setFavorite(id, true, now: now) }
+        let plan = try await store.preview(Cleanup(kinds: [.text], includesFavorites: includesFavorites), now: now)
+        #expect(plan.count == (includesFavorites ? 1600 : 1598))
+        let change: @Sendable () async throws -> Void = {
+            #expect(try await store.ingest(Self.text("新的"), now: now, generation: 0) == .stored(1601))
+            // 时钟拨回去了，比名单里的都旧。
+            #expect(try await store.ingest(Self.text("时钟回拨之后"), now: now - 100 * day, generation: 0) == .stored(1602))
+            try await store.touch(1200, now: now)
+            try await store.touch(1201, now: now - 200 * day)
+            try await store.setFavorite(1300, true, now: now)
+            try await store.setFavorite(1400, false, now: now)
+        }
+        if isMidway { midway(change) } else { try await change() }
+        try await store.clean(plan)
+        #expect(next.withLock { $0 == nil })
+        #expect(try await Set(store.rows(now: now).map(\.id)) == Set([1200, 1201, 1300, 1400, 1601, 1602] + (includesFavorites ? [] : [1401])))
+    }
+    /// 清空之后编号从头来，旧名单上的编号正好是新记录的。
+    @Test func 途中整个清空_新存的不删() async throws {
+        let store = try await open(), none = none
+        try fill(1600)
+        let plan = try await store.preview(Cleanup(kinds: [.text]), now: now)
+        midway {
+            try await store.wipe(reopening: none)
+            for index in 0..<600 { _ = try await store.ingest(Self.text("清空之后\(index)"), now: now + Double(index), generation: 0) }
+        }
+        try await store.clean(plan)
+        #expect(try await store.rows(now: now).count == 600)
+    }
+
+    // MARK: 停下、让出、出错
+
+    @Test(arguments: ["停止", "停用", "取消", "让出", "磁盘已满"]) func 途中停下_库与原件缩略图对得上_能从那里接着(how: String) async throws {
+        let isFull = Mutex(false), pace = Pace(), reported = Mutex((seen: 0, removed: 0)), isAwaited = Mutex(false)
+        let store = try await open { $0.commit = { () throws(StoreError) in if isFull.withLock({ $0 }) { throw .full } } }
+        try fill(1200, .image)
+        for id in 1...1200 { for name in ["blobs/\(id).png", "thumbs/\(id).jpg"] { try Data().write(to: folder.appending(path: name)) } }
+        try await store.setFavorite(3, true, now: now)
+        // 名单里有一条之后动过：看过五百条，只删了四百九十九条。
+        let plan = try await store.preview(Cleanup(kinds: [.image]), now: now)
+        try await store.touch(5, now: now)
+        midway {
+            switch how {
+            case "停止": pace.halt.set()
+            case "停用": store.stopping.set()
+            case "取消": withUnsafeCurrentTask { $0?.cancel() }
+            case "让出": isAwaited.withLock { $0 = true }
+            default: isFull.withLock { $0 = true }
+            }
+        }
+        let full = Pace(halt: pace.halt, isAwaited: { isAwaited.withLock { $0 } }, onBatch: { seen, removed in reported.withLock { $0.seen += seen; $0.removed += removed } })
+        let cleaning = Task { try await store.clean(plan, full) }
+        if how == "磁盘已满" { await #expect(throws: StoreError.full) { try await cleaning.value } } else { try await cleaning.value }
+        #expect(reported.withLock { $0 == (500, 499) })
+        let left = try Database(file).query("SELECT id FROM entry") { $0.int(0) }
+        #expect(left.count == 701 && left.contains(3) && left.contains(5))
+        #expect(Set(list("blobs")) == Set(left.map { "\($0).png" }) && Set(list("thumbs")) == Set(left.map { "\($0).jpg" }))
+        #expect(try size("history.sqlite-wal") == 0 && Database(file).query("PRAGMA integrity_check") { $0.text(0) } == ["ok"])
+        guard how != "停用" else { return }
+        isFull.withLock { $0 = false }
+        try await store.clean(plan, from: 500)
+        #expect(try await Set(store.rows(now: now).map(\.id)) == [3, 5])
+        #expect(list("blobs") == ["3.png", "5.png"] && list("thumbs") == ["3.jpg", "5.jpg"])
+    }
+    @Test func 预览与清理不扫全表() async throws {
+        let log = Mutex<[String]>([]), store = try await open { $0.log = { sql in log.withLock { $0.append(sql) } } }
+        try fill(1000)
+        log.withLock { $0 = [] }
+        try await store.clean(store.preview(Cleanup(kinds: Set(HistoryKind.allCases), olderThanDays: 0, largerThanMegabytes: 0, includesFavorites: true), now: now))
+        _ = try await store.usage(now: now)
+        let plan = Set(log.withLock { $0 }.filter { ["SELECT", "DELETE"].contains($0.prefix(6)) && $0.contains(" entry ") }), database = try Database(file)
+        #expect(plan.count >= 5)
+        for sql in plan {
+            let steps = try database.query("EXPLAIN QUERY PLAN " + sql) { $0.text(3) ?? "" }
+            #expect(!steps.contains { $0.hasPrefix("SCAN entry") }, "\(sql.prefix(120)) \(steps)")
+            if !sql.contains("id IN") { #expect(steps.contains { $0.contains("COVERING INDEX entry_usage") }, "\(steps)") }
+        }
     }
 }
