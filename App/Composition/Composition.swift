@@ -20,6 +20,10 @@ import StillCapture
     let focus: FocusKeeper, dialogs: DialogHost
     /// 用户的剪贴板、网络与系统「服务」菜单，供登记取用。登记里不自己去拿系统的那一份。
     let pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: (Any) -> Void
+    /// 用默认浏览器打开。
+    private let openWeb: (URL) -> Bool
+    /// 打开网址与搜网页：搜索面板与搜索功能页用同一个。
+    private(set) lazy var webSearch = WebSearch(preferences: vault.preferences("host.search", version: 1), open: openWeb)
     /// 装进来的全部登记。设置区、开启前确认、维护从这里读。
     let registered: [Registration]
     let resumer: ResumeDriver
@@ -50,12 +54,12 @@ import StillCapture
     /// - Parameter isTargetCurrent: 目标还在不在。测试里的窗口是假的，核对也要跟着换：借真实窗口的编号，它什么时候离屏由不得测试。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults, dataFolder: URL,
          permissions: any PermissionAccess, focus: FocusKeeper, registrar: any HotkeyRegistrar, secrets: any SecretStore,
-         pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void,
+         pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void, openWeb: @escaping (URL) -> Bool,
          loginItem: (any LoginItem)? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
-        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; registered = registrations; login = loginItem.map(LoginItemModel.init)
+        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init)
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -132,11 +136,11 @@ import StillCapture
     /// 启动完成时由 AppDelegate 调一次，依次执行各登记的 `launch`。
     func launch() { registered.forEach { $0.launch(self) }; resumer.start() }
 
-    /// 搜索面板的来源：命令在前，然后是没开启的动作与功能，之后是各登记给的。
+    /// 搜索面板的来源：命令在前，然后是没开启的动作与功能，之后是各登记给的与网址。
     func makeSearchSources() -> [any SearchSource] {
         let reveal: (RevealTarget) -> Void = { [weak self] in if let self { capabilities.service(.reveal, for: ledger.host)?.reveal($0) } }
         return [CommandSource(center: center, shortcut: shortcut, favorites: favorites) { [favorites] in favorites.isOverLimit = true; reveal(.general) },
-                FeatureSource(center: center, features: pluginCenter, isOn: { [runtime] in runtime.isOn($0) }, reveal: reveal)] + registered.flatMap { $0.searchSources(self) }
+                FeatureSource(center: center, features: pluginCenter, isOn: { [runtime] in runtime.isOn($0) }, reveal: reveal)] + registered.flatMap { $0.searchSources(self) } + [WebSource(webSearch)]
     }
 
     /// 关闭、清数据的询问贴在哪个窗口上；没有就居中显示。

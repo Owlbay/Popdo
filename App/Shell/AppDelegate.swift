@@ -40,7 +40,8 @@ extension OSSignposter {
             shell: self, recovering: isRecovering, defaults: .standard, dataFolder: Self.dataFolder,
             permissions: SystemPermissions(system: .real, defaults: .standard, focus: focus, open: { NSWorkspace.shared.open($0) }), focus: focus,
             registrar: CarbonHotkeys(), secrets: KeychainStore(), pasteboard: .general, transport: SystemTransport(),
-            serviceMenu: { NSApp.servicesProvider = $0 }, loginItem: SystemLoginItem())
+            serviceMenu: { NSApp.servicesProvider = $0 }, openWeb: { NSWorkspace.shared.open($0) },
+            loginItem: SystemLoginItem())
         self.composition = composition
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
         searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })

@@ -526,6 +526,80 @@ extension 搜索规则 {
             model.move(1); #expect(model.selected?.item.title == "标题命"); #expect(try !hasHint(look), "\(look.rawValue)")
         }
     }
+
+    // MARK: 网址与搜网页（画板 SearchMaybe）
+
+    @Test func 只认http与https_没写协议的要后缀常见_补https() {
+        func open(_ text: String) -> String? { WholeInput.web(text)?.absoluteString }
+        #expect(open("example.com") == "https://example.com" && open(" Example.COM/help?a=1#b ") == "https://Example.COM/help?a=1#b" && open("a.b-c.com.cn:8080/x") == "https://a.b-c.com.cn:8080/x")
+        #expect(open("http://example.com") == "http://example.com" && open("HTTPS://例子/x") != nil && open("localhost:3000") == "https://localhost:3000" && open("localhost:3000/a") == "https://localhost:3000/a")
+        #expect(open("example.com.au") == "https://example.com.au" && open("www.a.edu.au/x") == "https://www.a.edu.au/x")
+        for text in ["报告.zip", "v2.0", "a.md", "Safari.app", "logo.ai", "main.cc", "run.sh", "localhost", "example", "1.5", "192.168.1.1", "a@example.com", "bell.au", "my.song.au", "example.com.", ".com", "例子.com", "example.com 帮助",
+                     "file:///etc/hosts", "file:/a.com", "javascript:alert(1)", "mailto:a@example.com", "popdo://x", "ftp://example.com", "https://", "https:/example.com", "example.com:99999", "example.com:+80", "合同/报价", "/example.com", ""] {
+            #expect(open(text) == nil, "\(text)")
+        }
+    }
+    @Test func 整串像网址的才不提标签() {
+        #expect(["example.com/", "example.com/help", "http:/", "https:/", "https://exam", " HTTPS://a.com/b c", "localhost:3000/"].allSatisfy(WholeInput.isWhole))
+        #expect(["合同/", "合同/报价", "a.md/", "报告.zip/1", "file:/", "javascript:/", "example.com 合同/", "看 https://a.com/"].allSatisfy { !WholeInput.isWhole($0) })
+    }
+    @Test func 搜的字照网址规则编码() {
+        #expect(WebEngine.bing.url(for: "C++ a&b=1#2 %")?.absoluteString == "https://www.bing.com/search?q=C%2B%2B%20a%26b%3D1%232%20%25")
+        #expect(WebEngine.baidu.url(for: "涂料")?.absoluteString == "https://www.baidu.com/s?wd=%E6%B6%82%E6%96%99")
+        #expect(WebEngine.google.url(for: "a/b?")?.absoluteString == "https://www.google.com/search?q=a%2Fb%3F")
+        #expect(WebEngine.allCases.map(\.title) == ["必应", "百度", "Google"])
+    }
+    private final class Browser { var opened: [String] = [] }
+    private func browsing(_ browser: Browser = Browser(), defaults: UserDefaults? = nil, folder: URL) throws -> Composition {
+        Composition(defaults: try #require(defaults ?? UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, openWeb: { browser.opened.append($0.absoluteString); return true }, registrations: [], plugins: [])
+    }
+    @Test func 打开那一行排在应用与命令后面_文件晚到不挪它_点了才交给浏览器() async throws {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let browser = Browser(), web = WebSource(try browsing(browser, folder: folder).webSearch)
+        let commands = ManualSource("命令", categories: [.commands]), apps = ManualSource("应用", order: 10, categories: [.apps])
+        let files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.files])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [commands, apps, files, web]); model.open(); model.type("example.com/help")
+        func texts() -> [String] { model.rows.map(\.item.title) }
+        #expect(texts() == ["打开 example.com/help"] && model.selection?.source == WebSource.id && model.placeholder == "命令、应用、文件" && model.blocks.map(\.heading) == [nil])
+        var command = item("命"), app = item("应"), file = item("文"); command.category = .commands; app.category = .apps; file.category = .files
+        files.update.last!(.finished([file])); #expect(texts() == ["打开 example.com/help", "标题文"] && model.blocks.map(\.heading) == [nil, "文件"] && model.selection?.source == WebSource.id)
+        commands.update.last!(.finished([command]))
+        #expect(texts() == ["标题命", "打开 example.com/help", "标题文"] && model.blocks.map(\.heading) == ["命令", nil, "文件"] && model.selection?.source == WebSource.id)
+        apps.update.last!(.finished([app]))   // 应用晚到，排到它前面，不抢选中
+        #expect(texts() == ["标题命", "标题应", "打开 example.com/help", "标题文"] && model.blocks.map(\.heading) == ["命令", "应用", nil, "文件"] && model.selection?.source == WebSource.id)
+        #expect(browser.opened.isEmpty)
+        model.select(SearchModel.RowID(source: WebSource.id, item: "open")); try await #require(model.pending).perform(); #expect(browser.opened == ["https://example.com/help"])
+        model.choose(.files); #expect(!texts().contains("打开 example.com/help"))
+    }
+    @Test func 只有打开那一行时_高44_念得出名称() throws {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let model = SearchModel(center: CommandRouter.stub(), sources: [WebSource(try browsing(folder: folder).webSearch)]); model.open(); model.type("example.com/help")
+        #expect(Int(SearchLayout.content(of: model)) == 16 + 44 && model.summary == "打开 example.com/help" && !model.isEmptyResult)
+        let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+        let row = try #require(shown.labeled("打开 example.com/help")); #expect(row.frame.height == 44 && row.isSelected)
+    }
+    @Test func 搜网页用哪一个记得住_认不出的按必应() throws {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path))
+        let first = try browsing(defaults: defaults, folder: folder)
+        #expect(first.webSearch.engine == .bing)
+        first.webSearch.choose(.baidu)
+        #expect(try browsing(defaults: defaults, folder: folder).webSearch.engine == .baidu)
+        for old in [#"{}"#, #"{"engine":"别的"}"#] {
+            struct Raw: Codable { var engine: String? }
+            try first.vault.preferences("host.search", version: 1).save(JSONDecoder().decode(Raw.self, from: Data(old.utf8)))
+            #expect(try browsing(defaults: defaults, folder: folder).webSearch.engine == .bing, "\(old)")
+        }
+    }
+    @Test func 设置的搜索页有搜网页用一行() throws {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder)
+        #expect(app.pluginCenter.sections(of: "search").contains { if case .page(order: 30) = $0.slot { true } else { false } })
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            let shown = Offstage(WebSearchRow(web: app.webSearch), width: 480, height: 60, look)
+            #expect(shown.labeled("搜网页用") != nil, "\(look.rawValue)")
+        }
+    }
 }
 
 /// 分组、类别与提示条（规格 search-navigation 第 1 节）。

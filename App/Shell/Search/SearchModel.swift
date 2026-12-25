@@ -52,6 +52,8 @@ extension SearchCategory {
         var file: URL? { item.dragFile ?? item.quickLook ?? { if case .file(let file) = item.icon { file } else { nil } }() }
         /// 算式的结果：放在最前面，画得比别的行大。
         var isAnswer: Bool { id.source == MathSource.id }
+        /// 「打开网址」那一行：排在应用与命令后面。
+        var isSite: Bool { id.source == WebSource.id }
         /// 列表里有同名的，要写出归属才分得清。
         var isAmbiguous = false
         /// 图标和灰色都不会念，名称以外的都在这里。
@@ -248,6 +250,8 @@ extension SearchCategory {
     /// 「全部」里每组至多几条。
     private static let limit = 4
     fileprivate nonisolated static let unpin = "unpin"
+    /// 文件来源「添加目录…」的编号。
+    private static let addFolder = "add"
 
     // MARK: 给界面看的
 
@@ -351,7 +355,14 @@ extension SearchCategory {
     }
     /// ↑ ↓ 走过的每一处，照画面从上到下、从左到右。
     var stops: [Stop] {
-        if isEmptyResult { return emptyActions.isEmpty ? canClear ? [.button(nil, "")] : [] : emptyActions.map { .button(nil, $0.id) } }
+        if isEmptyResult {
+            let given = emptyActions.map { Stop.button(nil, $0.id) }, buttons = given.isEmpty && canClear ? [.button(nil, "")] : given
+            guard let web = webButton else { return buttons }
+            // 「搜网页」总在最后：回车归第一个，轮不到它。前面只留一个：个人文件夹没查时来源给了「添加目录…」，
+            // 规格要它在，留它；否则留来源的第一个，没给就是「清除输入」。
+            let add = Stop.button(nil, Self.addFolder)
+            return [buttons.contains(add) ? add : buttons.first, .button(nil, web.id)].compactMap(\.self)
+        }
         return blocks.flatMap { block -> [Stop] in switch block.content { case .row(let row): [.row(row.id)]; case .strip(let strip): strip.stops } }
     }
     /// 回车、空格归哪个按钮或勾选项；停在结果行上时没有。
@@ -367,7 +378,7 @@ extension SearchCategory {
     /// 这一处的按钮。撤下了的、是勾选项的为 nil。
     func button(at stop: Stop) -> Button? {
         guard case .button(let id, let action) = stop, stops.contains(stop) else { return nil }
-        guard let id else { return emptyActions.first { $0.id == action }.map(Button.action) ?? .clear }
+        guard let id else { return (emptyActions + [webButton].compactMap(\.self)).first { $0.id == action }.map(Button.action) ?? .clear }
         guard let strip = strips.first(where: { $0.id == id }) else { return nil }
         if case .retry? = strip.button { return .retry(strip.source) }
         return (strip.ordered.right + [strip.ordered.left].compactMap(\.self)).first { $0.id == action }.map(Button.action)
@@ -389,6 +400,11 @@ extension SearchCategory {
     var canClear: Bool { !query.isEmpty || !tokens.isEmpty }
     /// 没有结果时的按钮。空的就由界面给「清除输入」。
     var emptyActions: [SearchResult.Action] { sources.lazy.compactMap { self.batches[$0.id]?.emptyActions }.first { !$0.isEmpty } ?? [] }
+    /// 「搜网页」：只在「全部」里、没有标签、全部答完、什么也没找到时给。
+    private var webButton: SearchResult.Action? {
+        guard category == nil, tokens.isEmpty, isEmptyResult else { return nil }
+        return host.lazy.compactMap { $0 as? WebSource }.first?.searchButton(for: query)
+    }
     var strips: [Strip] {
         sources.flatMap { source -> [Strip] in
             let failure: [Strip] = if case .failed(let error) = phases[source.id] { [Strip(id: source.id, source: source, symbol: "exclamationmark.triangle", text: nil, error: error, button: .retry)] } else { [] }
@@ -418,7 +434,7 @@ extension SearchCategory {
     var summary: String {
         if isStart { return "" }   // 还没找什么
         if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
-        return groups.compactMap { group in group.rows.first?.isAnswer == true ? group.rows[0].item.title : group.isGuess ? "可能是 \(group.rows.count) 项" : group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
+        return groups.compactMap { group in group.rows.first.map { $0.isAnswer || $0.isSite } == true ? group.rows[0].item.title : group.isGuess ? "可能是 \(group.rows.count) 项" : group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
     }
 
     // MARK: 查询
@@ -677,8 +693,8 @@ extension SearchCategory {
         // 猜的另放一组。命令与应用找到了就不画，但选中过的留着：命令晚到，也不能让选中的没了（HST-04）。
         let isFound = found.contains { !$0.item.isGuess && ($0.category == .commands || $0.category == .apps) }
         let guesses = guessGroup(found.filter { $0.item.isGuess && (!isFound || visited.contains($0.id)) }, seen: seen)
-        let answers = found.filter(\.isAnswer)
-        found.removeAll { $0.item.isGuess || $0.isAnswer }
+        let answers = found.filter(\.isAnswer), sites = found.filter(\.isSite)
+        found.removeAll { $0.item.isGuess || $0.isAnswer || $0.isSite }
         // 刚打开时固定的自成一组，几个来源的混在一起照固定的先后排。
         let pinned = isStart ? pinnedGroup(found.filter { $0.item.pinnedAt != nil }, seen: seen) : nil
         // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
@@ -691,7 +707,7 @@ extension SearchCategory {
         var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { category ?? $0 } }
         // 选中的若是组末一行，它那一组就一直在。
         let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
-        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled || pinned != nil || guesses != nil)
+        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled || pinned != nil || guesses != nil || !sites.isEmpty)
 
         let built = present.map { category -> Group in
             let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && pinned == nil && category != nil   // 只因为有固定的才写组名的，命令照旧全列
@@ -719,7 +735,10 @@ extension SearchCategory {
             case nil: (3, 0, 0)
             }
         }
-        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (answers.isEmpty ? [] : [Group(category: nil, rows: answers)]) + (pinned.map { [$0] } ?? []) + built.sorted { place($0) < place($1) } + (guesses.map { [$0] } ?? [])
+        // 打开网址排在命令与应用后面、文件夹与文件前面：它们晚到时，它不用挪。
+        let sorted = built.sorted { place($0) < place($1) }, named = sorted.prefix { $0.category == .commands || $0.category == .apps }
+        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (answers.isEmpty ? [] : [Group(category: nil, rows: answers)]) + (pinned.map { [$0] } ?? [])
+            + named + (sites.isEmpty ? [] : [Group(category: nil, rows: sites)]) + sorted.dropFirst(named.count) + (guesses.map { [$0] } ?? [])
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
         for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)

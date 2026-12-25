@@ -69,6 +69,32 @@ private final class Finder: Component, SearchProviding {
     private func names() -> [String] { model.rows.map(\.id.item) }
     private func files(_ items: SearchResult...) { Finder.update.last!(.finished(items)) }
 
+    /// 搜网页：只在「全部」、没有标签、全部答完、一条也没有时给，总在最后。
+    @Test func 搜网页只在什么也没找到时给_前面只留一个_有添加目录时是它() throws {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, registrations: [], plugins: [])
+        let local = ManualSource("命令")   // 套件自己那个模型也在问 `local`，最后一次问的不一定是这里的
+        let model = SearchModel(center: center, sources: [local, WebSource(app.webSearch)], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        func buttons() -> [String] { model.stops.compactMap { model.button(at: $0)?.title } }
+        func act(_ title: String) -> SearchResult.Action { .init(id: title, title: title, symbol: "folder") {} }
+        model.open(); #expect(buttons().isEmpty)
+        model.type("防水涂料对比"); local.update.last!(.finished([])); #expect(buttons().isEmpty)   // 文件还没答完
+        Finder.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [act("换个目录…"), act("看不查找的规则")]))
+        #expect(buttons() == ["换个目录…", "搜网页"] && model.focus == model.stops.first)
+        // 个人文件夹没查时来源给的第二个是「添加目录…」（编号 add），让出来的是「换个目录…」。
+        let add = SearchResult.Action(id: "add", title: "添加目录…", symbol: "folder") {}
+        Finder.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [act("换个目录…"), add]))
+        #expect(buttons() == ["添加目录…", "搜网页"] && model.focus == model.stops.first)
+        files(); #expect(buttons() == ["清除输入", "搜网页"] && model.focus == model.stops.first)
+        files(item("1")); #expect(buttons().isEmpty)
+        Finder.update.last!(SearchBatch(items: [], isFinal: true, notices: [SearchNotice(id: "off", text: "归档盘未连接", symbol: "externaldrive")])); #expect(buttons().isEmpty)
+        var guess = item("猜"); guess.isGuess = true; guess.category = .apps
+        files(guess); #expect(buttons().isEmpty)
+        model.choose(.files); Finder.update.last!(.finished([])); #expect(model.isEmptyResult && buttons() == ["清除输入"])
+        model.choose(nil); local.update.last!(.finished([])); files(); #expect(buttons() == ["清除输入", "搜网页"])
+        model.rewrite("报价", [SearchToken(id: "1", source: "files", title: "PDF", symbol: "", value: "ext:pdf", isFilter: true)]); files(); #expect(model.isEmptyResult && buttons() == ["清除输入"])
+    }
+
     @Test func 首次查询才创建实例_空输入与重查都不多问() {
         #expect(model.sources.map(\.id) == ["命令", "files"] && model.placeholder == "文件、命令")
         model.open(); model.type(" ")
@@ -1102,8 +1128,33 @@ private final class Lifter: Component, SearchProviding {
         #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         #expect(await eventually { board.string(forType: .string) == "1088" } && !panel.isOpen)
     }
+    // MARK: 网址与搜网页
+
+    @Test func 逐字打网址出打开那一行_不冒标签_没有结果时回车不开浏览器_走到搜网页才开() async throws {
+        final class Browser { var opened: [String] = [] }
+        let browser = Browser(), folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, openWeb: { browser.opened.append($0.absoluteString); return true }, registrations: [], plugins: [])
+        let panel = SearchPanel(center: CommandRouter.stub(Lifter.self), sources: [WebSource(app.webSearch)], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field); defer { panel.dismiss() }
+        let model = panel.model, editor = try #require(panel.field.currentEditor() as? NSTextView)
+        func type(_ text: String) { text.forEach { editor.insertText(String($0), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+        func press(_ command: Selector) { #expect(panel.control(panel.field, textView: editor, doCommandBy: command)) }
+        for text in ["example.com/help", "https://example.com"] {
+            model.clear(); type(text)
+            #expect(model.rows.map(\.item.title) == ["打开 \(text)"] && model.tokens.isEmpty && panel.field.stringValue == text)
+        }
+        model.clear(); type("合同/报价"); #expect(model.tokens.map(\.title) == ["合同"] && model.query == "报价")
+        // 没有结果时只有「清除输入」和「搜网页」：回车是前者。
+        model.clear(); type("对比"); #expect(model.isEmptyResult && model.stops.count == 2)
+        press(#selector(NSResponder.insertNewline(_:)))
+        #expect(model.query.isEmpty && panel.isOpen)
+        type("对比"); press(#selector(NSResponder.moveDown(_:)))
+        #expect(model.focus.flatMap(model.button(at:))?.title == "搜网页" && browser.opened.isEmpty)
+        press(#selector(NSResponder.insertNewline(_:)))
+        #expect(await eventually { browser.opened == ["https://www.bing.com/search?q=%E5%AF%B9%E6%AF%94"] } && !panel.isOpen)
+    }
     @Test func 不提标签_文件来源认出的条件一样() {
-        for text in ["2026/12", "3/4=", "１/２", "2026/", "1/2/3 "] {
+        for text in ["2026/12", "3/4=", "１/２", "2026/", "1/2/3 ", "example.com/help"] {
             let lifted = FileQuery.lift(text)
             #expect(WholeInput.isWhole(text) && lifted != nil && FileQuery(SearchRequest(session: UUID(), text: text)) == FileQuery(SearchRequest(session: UUID(), text: lifted!.rest, tokens: lifted!.tokens)), "\(text)")
         }

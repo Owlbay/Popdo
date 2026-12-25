@@ -246,7 +246,11 @@ private final class GIFStand: Stand { override nonisolated class var manifest: C
     panel.model.type(text)
     return await soon { !panel.model.isLoading }
 }
-extension SearchModel { fileprivate func titles(_ source: String) -> [String] { rows.filter { $0.id.source == source }.map(\.item.title) } }
+extension SearchModel {
+    fileprivate func titles(_ source: String) -> [String] { rows.filter { $0.id.source == source }.map(\.item.title) }
+    /// 「没有结果」下面画出来的按钮：来源给的不一定都画。
+    fileprivate var drawnActions: [SearchResult.Action] { stops.compactMap { if case .action(let action)? = button(at: $0) { action } else { nil } } }
+}
 
 @MainActor @Suite(.serialized, .timeLimit(.minutes(2))) final class 搜索接进应用 {
 
@@ -571,7 +575,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         if !apps { await app.pluginCenter.setComponent("search.apps", on: false) }
         if !files { await app.pluginCenter.setComponent("search.files", on: false) }
         let sources = (apps ? ["apps"] : []) + (files ? ["files"] : []), titles = (apps ? ["应用"] : []) + (files ? ["文件"] : []) + ["命令"]
-        #expect(model.sources.map(\.id) == ["commands", "features"] + sources && model.placeholder == titles.joined(separator: "、") && panel.field.placeholderAttributedString?.string == model.placeholder)
+        #expect(model.sources.map(\.id) == ["commands", "features"] + sources + ["web"] && model.placeholder == titles.joined(separator: "、") && panel.field.placeholderAttributedString?.string == model.placeholder)
         // 选中的那行留在原处变灰，别的跟着撤掉。
         model.clear(); #expect(await type("报价", in: panel))
         #expect(model.titles("apps") == (apps ? ["报价助手"] : []) && model.titles("files") == (files ? ["报价.txt"] : []))
@@ -668,10 +672,14 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(model.strips.map(\.text) == ["选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。"] && buttons().map(\.title) == ["开始"])
         // 没有结果：个人文件夹没查时给「添加目录…」，查过了才是「看不查找的规则」。
         panel.run(model.strips[0].moreButtons[0]); #expect(await soon { model.isEmptyResult && !model.isLoading } && bench.settings.hasDeclinedFolders)
-        #expect(model.emptyActions.map(\.title) == ["换个目录…", "添加目录…"])
+        #expect(model.drawnActions.map(\.title) == ["添加目录…", "搜网页"])
         bench.spotlight.turnOn(); panel.model.open(); model.clear(); #expect(await type("没有这个", in: panel))
-        await run(try #require(model.emptyActions.first { $0.title == "看不查找的规则" }))
+        #expect(model.drawnActions.map(\.title) == ["换个目录…", "搜网页"])
+        // 「全部」里第二个位置归了「搜网页」，规则在「文件」里。
+        model.choose(.files); #expect(await soon { model.isEmptyResult && !model.isLoading })
+        await run(try #require(model.drawnActions.first { $0.title == "看不查找的规则" }))
         #expect(landing() == SettingsLanding(page: "search", anchor: "excludes"))
+        model.choose(nil)
         // 目录不见了：「搜索范围…」。
         try FilesSettings.edit(app.vault.preferences("search.files", version: 1)) { $0.roots = [RootRecord(title: "归档", path: bench.root + "/归档", volume: SystemVolumes().locate(bench.root)!.volume.key, relative: "没有这个目录/归档")] }
         _ = try await app.center.start(Invocation(action: "search.files.sync", source: .settings)).value.get()
@@ -698,7 +706,8 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         try bench.file("工作/报价单.txt"); bench.finder.choice = bench.root + "/工作"
         panel.run(try #require(model.strips.first?.moreButtons.first { $0.title == "不用" })); #expect(await soon { bench.settings.hasDeclinedFolders && model.strips.isEmpty })
         #expect(await type("报价单", in: panel) && model.isEmptyResult)
-        panel.run(try #require(model.emptyActions.first { $0.title == "添加目录…" }))
+        #expect(model.drawnActions.map(\.title) == ["添加目录…", "搜网页"] && model.focus == model.stops.first)
+        panel.run(try #require(model.drawnActions.first))
         #expect(await soon { model.titles("files") == ["报价单.txt"] } && model.query == "报价单" && bench.settings.roots.map(\.title) == ["工作"] && bench.shell.calls.isEmpty)
     }
     @Test func 固定的刚打开就列_不看盘也不取它的图标_取消了当场没有() async throws {

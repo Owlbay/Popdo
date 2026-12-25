@@ -225,7 +225,7 @@ extension Composition {
     static let deafShell = RecordingShell()
     /// 全部用例共用的一块具名剪贴板。要看内容的用例自己传一块。
     static let deskBoard = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
-    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单，也不看用户的窗口与鼠标，不读写别的应用里的文字。
+    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单、浏览器，也不看用户的窗口与鼠标，不读写别的应用里的文字。
     /// 偏好与数据的默认位置只在 `.ownsScreen` 的套件结束时清掉，别的套件传自己的临时目录。
     /// 真要核对系统那一份的用例，把正式的明写出来，如 `registrar: CarbonHotkeys()`。
     convenience init(shell: any Shell = Composition.deafShell, recovering: Bool = false, defaults: UserDefaults = .fresh,
@@ -233,10 +233,11 @@ extension Composition {
                      permissions: any PermissionAccess = NoPermissions(), focus: FocusKeeper = FakeDesk().focus,
                      registrar: any HotkeyRegistrar = DeskKeys(), secrets: any SecretStore = DeskSecrets(),
                      pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), loginItem: (any LoginItem)? = nil,
+                     openWeb: @escaping (URL) -> Bool = { _ in false },
                      isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
                      registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.init(shell: shell, recovering: recovering, defaults: defaults, dataFolder: dataFolder, permissions: permissions, focus: focus,
-                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, loginItem: loginItem,
+                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, openWeb: openWeb, loginItem: loginItem,
                   isTargetCurrent: isTargetCurrent, registrations: registrations, plugins: plugins)
         // 正式登记里就是系统那一份：开着窗口布局会监听用户的鼠标，还能移动他的窗口。要看效果的用例再换上自己的。
         if capabilities.contains(Capability.layoutEnvironment.id) { capabilities.register(.layoutEnvironment) { _ in .none } }
