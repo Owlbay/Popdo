@@ -182,12 +182,12 @@ extension ComponentManifest {
     func row(_ id: ComponentID) -> ComponentRow? { plugins.lazy.flatMap(\.all).first { $0.id == id } }
     func title(of id: ComponentID) -> String { catalog.component(id)?.title ?? (id == .host ? catalog.host.title : id.rawValue) }
     /// 由别的组件提供的能力，以及现在有没有。宿主自带的服务总在，不列出。
-    func partners(of component: ComponentManifest) -> [(title: String, isRequired: Bool, isOn: Bool)] {
+    func partners(of component: ComponentManifest) -> [(id: CapabilityID, title: String, isRequired: Bool, isOn: Bool)] {
         let required = component.actions.reduce(into: Set<CapabilityID>()) { $0.formUnion($1.requires) }
         return component.declaredCapabilities.sorted().compactMap { id in
             let providers = catalog.components.filter { $0.provides.contains(id) && $0.id != component.id }
             guard !providers.isEmpty else { return nil }
-            return (providers.map(\.title).joined(separator: "或"), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
+            return (id, providers.map(\.title).joined(separator: "或"), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
         }
     }
     func lastFailure(of id: ComponentID) -> (action: String, error: ActionError)? {

@@ -263,7 +263,7 @@ import Testing
         bench.answer = { $0.buttons.firstIndex { $0.title == "删除" } ?? 0 }
         bench.model.sheet?.form?.remove()
         try #require(await eventually { bench.asked.count == 2 })
-        #expect(bench.model.sheet == nil && bench.model.entries.isEmpty && bench.asked[1].text == "服务已删除，密钥还在钥匙串里，下次再删。")
+        #expect(bench.model.sheet == nil && bench.model.entries.isEmpty && bench.asked[1].text == "服务已删除，密钥还在钥匙串里，下次再删")
     }
     @Test func 这个版本不支持的类型_看得到也删得掉() async throws {
         let old = ProviderBench(), id = try await old.add(.deepL, .translate), bench = ProviderBench([.chatVision], reopening: old)

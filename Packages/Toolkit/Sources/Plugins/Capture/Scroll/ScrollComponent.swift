@@ -15,8 +15,8 @@ import LiveCapture
                              failureTitle: "长截图"),
             .fixedKey("capture.scroll.save", "保存", in: .scrollResult, KeyCombo(1, .command)),
             .fixedKey("capture.scroll.copy", "复制", in: .scrollResult, KeyCombo(8, .command)),
-            .fixedKey("capture.scroll.close", "关闭", in: .scrollResult, KeyCombo(13, .command)),
-            .fixedKey("capture.scroll.escape", "关闭", in: .scrollResult, KeyCombo(53)),
+            .fixedKey("capture.scroll.close", "关闭", in: .scrollResult, KeyCombo(13, .command), group: "close"),
+            .fixedKey("capture.scroll.escape", "关闭", in: .scrollResult, KeyCombo(53), group: "close"),
         ],
         optional: [Capability.handoff.id], permissions: [.screenCapture: "拼接时才读取屏幕"], storedData: ["长截图的暂存"], symbol: "arrow.up.and.down.text.horizontal",
         data: [DataDeclaration(kind: .cache, title: "长截图的暂存")], scopeTitles: [.scrollResult: "长截图结果"])

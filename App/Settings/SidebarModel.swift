@@ -10,7 +10,8 @@ struct SidebarRow: Identifiable {
 /// 侧栏的状态：停在哪一页、查找词、筛选。页面由外面给，每次现取，取的时候读到的状态一变侧栏就跟着变。
 @MainActor @Observable final class SidebarModel {
     enum Filter: String, CaseIterable {
-        case all = "全部", enabled = "已开启", running = "运行中", attention = "需要处理"
+        case all, enabled, running, attention
+        var title: String { switch self { case .all: "全部"; case .enabled: "已开启"; case .running: "运行中"; case .attention: "需要处理" } }
         func matches(_ entry: SidebarEntry) -> Bool {
             switch self { case .all: true; case .enabled: !entry.isDimmed; case .running: entry.isRunning; case .attention: entry.needsAttention }
         }

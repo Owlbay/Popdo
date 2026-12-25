@@ -170,7 +170,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(await eventually { stage.shell.calls == ["settings:translate"] }, "\(stage.shell.calls)")
         #expect(stage.app.pluginCenter.landing == SettingsLanding(page: "translate"))
         #expect(reads == 0 && notices == [.disabled("translate.panel")] && stage.surfaces.isEmpty)
-        #expect(stage.asked.map(\.title) == ["没有翻译"] && stage.asked.first?.text == "「翻译」未开启。" && stage.asked.first?.buttons == ["去开启", "取消"])
+        #expect(stage.asked.map(\.title) == ["没有翻译"] && stage.asked.first?.text == "「翻译」未开启" && stage.asked.first?.buttons == ["去开启", "取消"])
     }
     @Test func 正式登记里_文字翻译在首层排在截图识字后面() throws {
         let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }

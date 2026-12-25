@@ -262,7 +262,7 @@ import Selection
         switch choice {
         case .copy: ("正在复制", "没有复制")
         case .save: ("正在保存", "没有保存")
-        default: ("正在处理", "没有完成" + (tools.first { $0.choice == choice }.map { "「\($0.title.replacing("…", with: ""))」" } ?? ""))
+        default: ("正在处理", "没有完成" + (tools.first { $0.choice == choice }.map { "「\($0.title.withoutEllipsis)」" } ?? ""))
         }
     }
     /// 取消是用户自己选的，不必说明。

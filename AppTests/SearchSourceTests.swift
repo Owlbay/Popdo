@@ -378,7 +378,7 @@ private final class Finder: Component, SearchProviding {
             panel.run(.init(id: "open", title: "打开", symbol: "doc", failureTitle: "没有打开") { () throws(ActionError) in throw error })
         }
         panel.run(.init(id: "x", title: "x", symbol: "doc") { () throws(ActionError) in throw .failed(.file, "原因") })
-        #expect(await eventually { alerts.shown.count == 2 } && alerts.shown == ["没有打开｜应用不在原处了。", "没有完成｜原因。"])
+        #expect(await eventually { alerts.shown.count == 2 } && alerts.shown == ["没有打开｜应用不在原处了", "没有完成｜原因"])
     }
     @Test func 改写查询时输入框跟着变_退格去掉末位标签() throws {
         let editor = try #require(panel.field.currentEditor() as? NSTextView)

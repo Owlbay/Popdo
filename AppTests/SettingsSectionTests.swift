@@ -603,7 +603,7 @@ private struct BlockView: View {
         model.wiring.hold = { _ in held += 1; return Contracts.Subscription { held -= 1 } }
         #expect(await model.open(["mix.voice"]) == false)
         #expect(on(app).isEmpty && confirmed.isEmpty && settled == [["mix.voice", "mix.common"]] && held == 0)
-        #expect(asked.map(\.title) == ["没有开启「收音」"] && asked[0].text == "正在清理到期内容，稍后再开启。")
+        #expect(asked.map(\.title) == ["没有开启「收音」"] && asked[0].text == "正在清理到期内容，稍后再开启")
         await model.clearCache("mix.voice"); #expect(asked.last?.title == "没有清除「收音」的缓存")
         #expect(model.row("mix.voice")?.isBusy == false)
     }
@@ -675,7 +675,7 @@ private struct BlockView: View {
         await model.open(["solo.one"]); await model.eraseData("solo.one")
         #expect(asked.count == 1 && part.sources == [.settings] && on(app) == ["solo.one"])
         part.error = .failed(.file, "删不掉"); await model.eraseData("solo.one")
-        #expect(asked.count == 2 && asked[1].title == "没有清除「独个」的数据" && asked[1].text == "删不掉。")
+        #expect(asked.count == 2 && asked[1].title == "没有清除「独个」的数据" && asked[1].text == "删不掉")
         part.error = .cancelled; await model.eraseData("solo.one"); #expect(asked.count == 2)
         try await app.runtime.disable(["solo.one"])
     }

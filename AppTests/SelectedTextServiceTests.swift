@@ -116,7 +116,7 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         try await app.runtime.disable(["capture.pin"])
         pin.call(service, closed.board, nil)
         #expect(await eventually { !shell.calls.isEmpty })
-        #expect(closed.reads == 0 && pins().isEmpty && asked.map(\.text) == ["「贴图」未开启。"] && asked.first?.buttons == ["去开启", "取消"])
+        #expect(closed.reads == 0 && pins().isEmpty && asked.map(\.text) == ["「贴图」未开启"] && asked.first?.buttons == ["去开启", "取消"])
         #expect(app.pluginCenter.landing?.component == "capture.pin", "\(shell.calls)")
         #expect(clipboard.changeCount == untouched)
     }

@@ -62,6 +62,29 @@ extension NSMenu {
     }
 }
 
+/// 不弹窗。标题会翻译，照动作归谁判断。
+@MainActor @Suite struct 失败说明不看标题 {
+    private let catalog = Catalog(host: HostComponent.manifest, plugins: [PluginManifest(id: "test", title: "测试", components: [
+        ComponentManifest(id: "capture.shot", title: "Screenshot", enabledByDefault: true, actions: [ActionDescriptor(id: "shot.new", title: "Capture Area…", failureTitle: "Nothing Captured")], provides: ["test.both"]),
+        ComponentManifest(id: "test.other", title: "Other", enabledByDefault: true, actions: [
+            ActionDescriptor(id: "other.same", title: "Record...", failureTitle: "没截到图"), ActionDescriptor(id: "other.dots", title: "录动图…"),
+        ], provides: ["test.both"]),
+    ])])
+    @Test func 是不是截图看归属() {
+        #expect(FailureNotice.text(for: .stale, in: catalog, action: "shot.new") == "显示器断开或屏幕已锁定" && FailureNotice.verb(for: "shot.new", in: catalog) == "截图")
+        #expect(FailureNotice.text(for: .stale, in: catalog, action: "other.same") == "内容或目标变了")
+        #expect(FailureNotice.verb(for: "other.same", in: catalog) == "Record" && FailureNotice.verb(for: "other.dots", in: catalog) == "录动图" && FailureNotice.verb(for: "没有这个", in: catalog) == nil)
+    }
+    @Test func 几个都能提供时逐个带引号() {
+        #expect(FailureNotice.text(for: .missing("test.both"), in: catalog) == "要先开启「Screenshot」或「Other」")
+    }
+    @Test func 原因照原样显示_不补句号() {
+        for text in ["Turn it on first", "先退出。", ""] { #expect(PluginCenterDialogs.failure("标题", text).informativeText == text) }
+        #expect(SystemPermissions.explanation(.microphone, reason: "Only while dictating", opensSettings: true).informativeText == "Only while dictating\n在「麦克风」里打开。")
+        #expect(SystemPermissions.explanation(.microphone, reason: "录制时才收音。", opensSettings: false).informativeText == "录制时才收音。")
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) struct 空宿主 {
     let shell = RecordingShell(), permissions = NoPermissions()
     func make(_ plugins: [PluginManifest] = [], focus: FocusKeeper = FocusKeeper()) -> Composition {
@@ -175,7 +198,8 @@ extension NSMenu {
     }
 
     @Test func 失败说明都有可读文字() {
-        let catalog = make([PluginManifest(id: "test", title: "测试", components: [Counted.manifest])]).center.catalog
+        let shot = ComponentManifest(id: "capture.shot", title: "截图", enabledByDefault: true, actions: [ActionDescriptor(id: "capture.shot.region.after5", title: "5 秒后区域截图")])
+        let catalog = make([PluginManifest(id: "test", title: "测试", components: [Counted.manifest, shot])]).center.catalog
         #expect(FailureNotice.text(for: .disabled("test.counted"), in: catalog) == "「计数」未开启")
         #expect(FailureNotice.text(for: .busy("test.counted", nil), in: catalog) == "先结束正在进行的「计数」")
         #expect(FailureNotice.text(for: .needsPermission(.screenCapture), in: catalog) == "需要「录屏」权限")

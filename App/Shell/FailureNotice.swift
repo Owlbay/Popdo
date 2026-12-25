@@ -12,23 +12,24 @@ import Contracts
         "capture.pin.fromClipboard": "没有钉住",
     ]
     private static let shotTitle = "没截到图"
+    private static func isShot(_ action: ActionID, in catalog: Catalog) -> Bool { catalog.owner(of: action) == "capture.shot" }
     static func title(for action: ActionID, in catalog: Catalog) -> String { catalog.action(action)?.failureTitle ?? titles[action] ?? "没有完成" }
 
-    /// 一句原因，不带句号，调用方自己接。
+    /// 一句原因，不带句号。
     /// - Parameter action: 失败的动作。同一个错误在截图上另有说法。
     static func text(for error: ActionError, in catalog: Catalog, action: ActionID? = nil) -> String {
         switch error {
         case .cancelled: return "已取消"
         case .disabled(let id): return "「\(catalog.component(id)?.title ?? id.rawValue)」未开启"
         case .missing(let capability):
-            let providers = catalog.components.filter { $0.provides.contains(capability) }.map(\.title)
-            return providers.isEmpty ? "缺少它需要的功能" : "要先开启「\(providers.joined(separator: "」或「"))」"
+            let providers = catalog.components.filter { $0.provides.contains(capability) }.map { "「\($0.title)」" }
+            return providers.isEmpty ? "缺少它需要的功能" : "要先开启\(providers.joined(separator: "或"))"
         case .needsSetup(let what): return what
         case .needsPermission(let permission): return "需要「\(permission.title)」权限"
         case .busy(let id, _): return id.flatMap { catalog.component($0)?.title }.map { "先结束正在进行的「\($0)」" } ?? "正在忙，稍后再试"
         case .notAccepted: return "这里不能执行这个操作"
         // 断屏、锁屏、休眠报的是同一个错误，分不出是哪一种。
-        case .stale: return action.map { title(for: $0, in: catalog) == shotTitle } == true ? "显示器断开或屏幕已锁定" : "内容或目标变了"
+        case .stale: return action.map { isShot($0, in: catalog) } == true ? "显示器断开或屏幕已锁定" : "内容或目标变了"
         case .failed(_, let message): return message
         }
     }
@@ -52,9 +53,9 @@ import Contracts
         return center?.sessions.first { $0.id == id && $0.component == component && center?.canReveal(id) == true }
     }
     /// 「停止后才能截图」里的后半句：几种截图合说成一个词，其余用动作的名字。
-    private static func verb(for action: ActionID, in catalog: Catalog) -> String? {
-        if title(for: action, in: catalog) == shotTitle { return "截图" }
-        return catalog.action(action).map { $0.title.replacing("…", with: "") }
+    static func verb(for action: ActionID, in catalog: Catalog) -> String? {
+        if isShot(action, in: catalog) { return "截图" }
+        return catalog.action(action).map { $0.title.withoutEllipsis }
     }
 
     private static let openSettings = NSApplication.ModalResponse(rawValue: 1), enable = NSApplication.ModalResponse(rawValue: 2)

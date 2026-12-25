@@ -77,6 +77,16 @@ extension View {
         #expect(marked.map(\.title) == ["需要处理"])
         if #available(macOS 27, *) { #expect(marked.allSatisfy { $0.preferredImageVisibility == .visible }) }   // 否则系统会藏起图标
     }
+    @Test func 编号是代号_菜单写的是名称_选了哪项就筛哪项() throws {
+        #expect(SidebarModel.Filter.allCases.map(\.rawValue) == ["all", "enabled", "running", "attention"])
+        let model = SidebarModel(entries: { [] })
+        #expect(model.filterMenu().items.map(\.title) == ["全部", "已开启", "运行中", "需要处理"])
+        for (index, filter) in SidebarModel.Filter.allCases.enumerated() {
+            let item = model.filterMenu().items[index]
+            _ = try #require(item.target).perform(item.action, with: item)
+            #expect(model.filter == filter && model.filterMenu().items.map { $0.state == .on } == SidebarModel.Filter.allCases.map { $0 == filter })
+        }
+    }
 }
 
 @MainActor @Suite(.serialized, .ownsScreen) final class 设置框架 {

@@ -111,7 +111,7 @@ import Testing
         bench.wire.reply.status = 401
         bench.model.choose(id, for: .translate)
         #expect(await eventually { bench.model.sheet != nil })
-        #expect(bench.asked.map(\.title) == ["「有道」没有通过测试"] && bench.asked[0].text == "密钥无效。" && bench.asked[0].buttons == ["改密钥…", "关闭"])
+        #expect(bench.asked.map(\.title) == ["「有道」没有通过测试"] && bench.asked[0].text == "密钥无效" && bench.asked[0].buttons == ["改密钥…", "关闭"])
         let form = try #require(bench.model.sheet?.form)
         #expect(bench.providers.preferred(for: .translate) == nil && form.focus == .secret && form.failure(in: .secret) == "有道不接受这个密钥" && form.wasRefused)
         // 之后它在菜单里灰显，写明原因。
@@ -124,7 +124,7 @@ import Testing
         let form = bench.form()   // 测试还没有结果
         #expect(bench.model.testing == .translate)
         try #require(await eventually { bench.asked.count == 1 && bench.model.testing == nil })
-        #expect(bench.asked[0].text == "有道不接受这个密钥。" && bench.asked[0].buttons == ["关闭"])
+        #expect(bench.asked[0].text == "有道不接受这个密钥" && bench.asked[0].buttons == ["关闭"])
         bench.model.edit(id)
         #expect(bench.model.sheet?.form === form && form.text(.secret) == ProviderBench.key && form.text(.model) == "demo-vision-7b")
     }
@@ -133,7 +133,7 @@ import Testing
         bench.wire.reply.error = URLError(.cannotConnectToHost)
         bench.model.choose(id, for: .transcribe)
         try #require(await eventually { bench.asked.count == 1 })
-        #expect(bench.asked[0].title == "「whisper.cpp」没有通过测试" && bench.asked[0].text == "whisper.cpp 连不上。" && bench.asked[0].buttons == ["关闭"])
+        #expect(bench.asked[0].title == "「whisper.cpp」没有通过测试" && bench.asked[0].text == "whisper.cpp 连不上" && bench.asked[0].buttons == ["关闭"])
         #expect(bench.model.sheet == nil && bench.providers.preferred(for: .transcribe) == nil)
     }
     @Test func 停止_换项_离开本页_都取消测试_迟到的不算() async throws {

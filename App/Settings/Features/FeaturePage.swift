@@ -207,14 +207,14 @@ struct FeaturePage: View {
             }.padding(EdgeInsets(top: 4, leading: 41, bottom: 4, trailing: 14)).frame(minHeight: 34)
                 .row(FailureID(component: row.id), cursor).id(AnyHashable(FailureID(component: row.id)))
         }
-        ForEach(optionalPartners(of: row.id), id: \.title) { partner in
+        ForEach(optionalPartners(of: row.id), id: \.id) { partner in
             // 恢复模式下全都用不了，不等于用户关掉了它。
             Text("可搭配「\(partner.title)」\(partner.isOn || model.isRecovering ? "" : "，未开启")").font(.system(size: 12)).foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).padding(EdgeInsets(top: 0, leading: 41, bottom: 0, trailing: 14))
         }
     }
     private func hasNotes(_ row: ComponentRow) -> Bool { model.failureReason(of: row.id) != nil || !optionalPartners(of: row.id).isEmpty }
-    private func optionalPartners(of id: ComponentID) -> [(title: String, isRequired: Bool, isOn: Bool)] {
+    private func optionalPartners(of id: ComponentID) -> [(id: CapabilityID, title: String, isRequired: Bool, isOn: Bool)] {
         model.catalog.component(id).map(model.partners)?.filter { !$0.isRequired } ?? []
     }
     private func allow(_ permission: Permission) -> some View {

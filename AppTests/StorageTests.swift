@@ -4,6 +4,7 @@ import Contracts
 import Foundation
 @testable import MacToolkit
 import PluginRuntime
+import SwiftUI
 import Testing
 
 /// 三类数据都有。清除走宿主的，恢复是自己的动作。
@@ -83,6 +84,24 @@ import Testing
         #expect(model.rows.map(\.title) == ["视频", "缩略图缓存", "没录完的视频"] && model.rows.map(\.bytes) == [10, 20, 30])
         #expect(model.rows.map(\.label) == ["清除…", "清除", "恢复…"] && model.rows.allSatisfy { $0.symbol == "tray" && !model.isDisabled($0) })
         #expect(Films.created == 0)
+    }
+
+    @Test func 红字看种类_换了字也一样() throws {
+        let catalog = Catalog(host: HostComponent.manifest, plugins: [PluginManifest(id: "keep", title: "存", components: [Films.manifest])])
+        let rows = StorageSnapshot.rows(usage: ["keep.films": [.content: 1, .cache: 1, .recovery: 1]], enabled: [], catalog: catalog)
+        /// 画出来的字里有没有明显偏红的点。
+        func isRed(_ row: StorageRow) throws -> Bool {
+            let page = Offstage(StorageButtonLabel(row: row, isDisabled: false).padding(4).background(.white), width: 120)
+            let image = try #require(page.view.bitmapImageRepForCachingDisplay(in: page.view.bounds))
+            page.view.cacheDisplay(in: page.view.bounds, to: image)
+            return (0..<image.pixelsWide).contains { x in
+                (0..<image.pixelsHigh).contains { image.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB).map { $0.redComponent - $0.blueComponent > 0.4 } == true }
+            }
+        }
+        #expect(rows.map(\.label) == ["清除…", "清除", "恢复…"])
+        #expect(try rows.map(isRed) == [true, false, false])
+        let renamed = zip(rows, ["Clear…", "清除…", "清除…"]).map { row, label in var row = row; row.label = label; return row }
+        #expect(try renamed.map(isRed) == [true, false, false])
     }
 
     @Test func 三类操作各管各的_清缓存不问_删内容要问_片段谁都不碰() async throws {

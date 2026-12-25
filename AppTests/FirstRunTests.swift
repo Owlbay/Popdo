@@ -275,7 +275,7 @@ import Testing
         app.firstRun.present(); app.firstRun.start()
         #expect(keys.combos == [j] && app.hotkeys.bindings == ["host.search": HotkeyBinding(j)] && isWelcomed)
         #expect(await eventually { !sheets("快捷键没有设成").isEmpty } && desk.given.isEmpty)   // 提示出来之前不交还焦点
-        try await click("关闭", in: "「区域截图」 ⌃⌘S：组合键不可用。")
+        try await click("关闭", in: "「区域截图」 ⌃⌘S：组合键不可用")
         #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
     }
 

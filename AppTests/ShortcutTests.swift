@@ -866,6 +866,16 @@ import Testing
         #expect(app.shortcuts.categories.map(\.title) == ["查找", "文字", "其他"])
     }
 
+    /// 组名会翻译，编号不会；功能自己的编号、名称与类别相同也不混。
+    @Test func 类别按代号认_同名同号的功能不混进去() {
+        #expect(ActionCategory.allCases.map(\.rawValue) == ["find", "image", "language", "record", "window", "other"])
+        #expect(ActionCategory.allCases.map(\.title) == ["查找", "图片", "语言", "录制", "窗口", "其他"])
+        let registrations = Composition.registrations(only: "capture") + [Registration(plugin: "image", components: [Reader.self, Translator.self])]
+        let model = launch(registrations, Composition.pluginHeaders + [PluginManifest(id: "image", title: "图片", components: [])]).shortcuts
+        #expect(model.categories.map(\.title) == ["查找", "图片", "图片", "其他"] && Set(model.categories.map(\.id)).count == 4)
+        #expect(model.categories.map { group in group.rows.contains { $0.id == "demo.read" } } == [false, false, true, false])
+    }
+
     /// 面板上真的那个按钮：字里写着能改几项，一项都改不了就按不动。
     @Test func 恢复默认的按钮写着数目_能改零项时按不动() throws {
         let keys = FakeKeys(); keys.reserved = [KeyCombo(17, [.control, .command])]      // 「截图翻译」的建议键，系统不给
@@ -907,6 +917,24 @@ import Testing
         #expect(rows(.selection).filter { $0 != "保存 ⌘S" } == ["复制 ⏎", "从中央开始 空格", "换屏 Tab", "移动 1 像素 ↑↓←→", "取消 Esc"])
         let listed = Set(app.center.catalog.actions.filter { $0.scope != .global && $0.isListed }.compactMap(\.suggestedKey))
         #expect(Set(model.fixed.flatMap(\.rows).flatMap(\.combos)) == listed && !listed.contains(KeyCombo(24, .command)))
+    }
+    @Test func 写明同组的名称不同也并_没写的才看名称() {
+        @MainActor final class Keys: Component {
+            nonisolated static let manifest = ComponentManifest(id: "demo.keys", title: "键", enabledByDefault: true, actions: [
+                .fixedKey("k.left", "Nudge Left", in: "demo.keys", KeyCombo(123), group: "move"), .fixedKey("k.right", "Nudge Right", in: "demo.keys", KeyCombo(124), group: "move"),
+                .fixedKey("k.close", "关闭", in: "demo.keys", KeyCombo(13, .command)), .fixedKey("k.escape", "关闭", in: "demo.keys", KeyCombo(53)),
+                .fixedKey("k.shut", "关闭", in: "demo.keys", KeyCombo(12, .command), group: "shut"),
+            ])
+            init(context: ComponentContext) throws(ActionError) {}
+            func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+            func shutdown() async throws(ActionError) {}
+        }
+        let registrations = [Registration(plugin: "demo", components: [Keys.self])]
+        let app = Composition(shell: RecordingShell(), defaults: UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)!, dataFolder: folder, permissions: NoPermissions(),
+                              focus: FakeDesk().focus, registrar: FakeKeys(), registrations: registrations,
+                              plugins: Composition.plugins(from: [PluginManifest(id: "demo", title: "演示", components: [])], registrations))
+        let rows = app.shortcuts.fixed.first { $0.id == "demo.keys" }?.rows
+        #expect(rows?.map(\.id) == ["k.left", "k.close", "k.shut"] && rows?.map(\.combos.count) == [2, 2, 1])
     }
     @Test func 两列与画板一致() {
         // 画板上只有搜索与截图的键，没有画后来的长截图。

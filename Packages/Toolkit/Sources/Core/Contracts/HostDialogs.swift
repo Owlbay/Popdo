@@ -12,7 +12,9 @@ public struct Question: Sendable {
     }
     public struct Choice: Sendable {
         public var label: String, options: [Option], selected: String
-        public init(label: String, options: [Option], selected: String) { self.label = label; self.options = options; self.selected = selected }
+        /// 并到 `rows` 的第几行（从 0 起）；nil 按名称找。名称翻译后不一定还相同，新写的都该写明。
+        public var row: Int?
+        public init(label: String, options: [Option], selected: String, row: Int? = nil) { self.label = label; self.options = options; self.selected = selected; self.row = row }
     }
     public struct Button: Sendable {
         public enum Role: Sendable { case primary, normal, destructive, cancel }
@@ -32,7 +34,7 @@ public struct Question: Sendable {
     }
     public var title: String, detail: String?
     /// 说明式的确认（「从现在起记录复制的内容？」）用得到这两项。
-    /// 两样都有时，单选是一个弹出菜单，放在 `title` 与 `label` 相同的那一行里，没有这一行就排在最后；没有说明行时逐项列出。
+    /// 两样都有时，单选是一个弹出菜单，放在 `Choice.row` 写明的那一行里，没写的放在 `title` 与 `label` 相同的那一行，没有这一行就排在最后；没有说明行时逐项列出。
     public var rows: [Row], choice: Choice?
     /// nil 是应用图标。
     public var icon: Icon?

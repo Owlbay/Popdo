@@ -63,9 +63,9 @@ import PluginRuntime
         addClose(to: alert)
         return alert
     }
-    /// 失败提示的样子：红色三角、标题、一句原因。按钮由调用方加。
+    /// 失败提示的样子：红色三角、标题、一句原因。原因照原样显示，不补标点。按钮由调用方加。
     static func warning(_ title: String, _ text: String) -> NSAlert {
-        let alert = make(title, text.isEmpty || text.hasSuffix("。") ? text : text + "。")
+        let alert = make(title, text)
         alert.icon = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "出错")?
             .withSymbolConfiguration(.init(pointSize: 40, weight: .regular).applying(.init(paletteColors: [.failure])))
         return alert

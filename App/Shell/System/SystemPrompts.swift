@@ -96,7 +96,7 @@ extension Owner {
     init(_ id: String?) { self.id = id }
 }
 
-/// 说明行与单选。有说明行时单选是一个弹出菜单，放在同名的那一行里（画板 ClipFirst）；没有时逐项列出（画板 WinDialogs）。
+/// 说明行与单选。有说明行时单选是一个弹出菜单，放在写明的或同名的那一行里（画板 ClipFirst）；没有时逐项列出（画板 WinDialogs）。
 struct QuestionDetails: View {
     let question: Question
     @Bindable var picked: QuestionChoice
@@ -112,19 +112,25 @@ struct QuestionDetails: View {
                 VStack(spacing: 0) {
                     ForEach(rows.indices, id: \.self) { index in
                         if index > 0 { Divider().padding(.horizontal, 14) }
-                        row(rows[index])
+                        row(rows[index], choice: index == choiceRow ? question.choice : nil)
                     }
                 }.frame(width: 396)
             }
         }
         .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 10))   // 不用 `CardGroup`：它的底色与提示窗的几乎一样，看不出来
     }
-    /// 单选没有同名的行时自己占最后一行。
+    /// 单选并到第几行：写明了就是那一行，没写的找同名的；都没有就自己占最后一行。
+    private var choiceRow: Int? {
+        question.choice.map { choice in
+            let index = choice.row ?? question.rows.firstIndex { $0.title == choice.label }
+            return index.flatMap { question.rows.indices.contains($0) ? $0 : nil } ?? question.rows.count
+        }
+    }
     private var rows: [Question.Row] {
-        guard let choice = question.choice, !question.rows.contains(where: { $0.title == choice.label }) else { return question.rows }
+        guard let choice = question.choice, choiceRow == question.rows.count else { return question.rows }
         return question.rows + [.init(symbol: "", title: choice.label, text: "")]
     }
-    private func row(_ row: Question.Row) -> some View {
+    private func row(_ row: Question.Row, choice: Question.Choice?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             HStack(spacing: 6) {
                 if rows.contains(where: { !$0.symbol.isEmpty }) {
@@ -132,7 +138,7 @@ struct QuestionDetails: View {
                 }
                 Text(row.title).frame(width: titleWidth, alignment: .leading)
             }.foregroundStyle(.secondary)
-            if let choice = question.choice, choice.label == row.title {
+            if let choice {
                 HStack(spacing: 10) {
                     picker(choice).pickerStyle(.menu).fixedSize()
                     Text(row.text).foregroundStyle(.secondary)

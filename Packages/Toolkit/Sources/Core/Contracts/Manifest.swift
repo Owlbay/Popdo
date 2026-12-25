@@ -149,6 +149,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public var suggestedKey: KeyCombo?
     /// 只对界面内固定键有意义：是否列在「固定按键」页。不列出的仍会拦住全局绑定。
     public var isListed = true
+    /// 只对界面内固定键有意义：同一界面里写着同一个代号的几个键并成一行，用第一个的标题。没写的按标题相同并。
+    public var keyGroup: String?
     /// 失败提示的标题；nil 用「没有完成」。
     public var failureTitle: String?
     /// 在某个入口里换一个叫法（交入列表的「作为原文翻译」、系统服务的「翻译所选文字」）；没写的用 `title`。
@@ -185,9 +187,9 @@ public struct ActionDescriptor: Sendable, Identifiable {
     }
 
     /// 界面内固定按键，例如「复制 · 截图选区 · 回车」。只展示，不经路由执行；声明的次序就是列出的次序。
-    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true, aliases: [String] = []) -> Self {
+    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true, aliases: [String] = [], group: String? = nil) -> Self {
         var action = Self(id: id, title: title, aliases: aliases, entries: [], scope: scope, suggestedKey: key)
-        action.isListed = isListed
+        action.isListed = isListed; action.keyGroup = group
         return action
     }
 }

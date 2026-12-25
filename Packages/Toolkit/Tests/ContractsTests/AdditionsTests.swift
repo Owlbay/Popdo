@@ -40,6 +40,14 @@ import ToolkitTestSupport
     func activate(_ component: ComponentID) throws(ActionError) -> (any Component, Owner) { throw .stale }
 }
 
+@Suite struct 标题去掉省略号 {
+    @Test func 只去末尾的一个_三个点也认() {
+        for (title, bare) in [("清除…", "清除"), ("Clear…", "Clear"), ("Clear...", "Clear"), ("录屏", "录屏"), ("甲…乙", "甲…乙"), ("v1.", "v1."), ("…", ""), ("", "")] {
+            #expect(title.withoutEllipsis == bare, "\(title)")
+        }
+    }
+}
+
 @MainActor @Suite struct 契约只增不改 {
     @Test func 旧写法照样能编译_新字段都是默认值() {
         let action = ActionDescriptor(id: "a.go", version: 1, formerIDs: [], title: "执行", aliases: [], symbol: "bolt", accepts: [.empty], produces: [.empty],
@@ -56,7 +64,8 @@ import ToolkitTestSupport
         #expect(status.clock == nil && !status.isFinishing && !status.isRestart)
         #expect(!SearchResult.Action(id: "a", title: "打开", symbol: "arrow.up", effect: .rewrite(text: "", tokens: [])).startsGroup)
         UnsavedItem(id: ContentSource().current, title: "图", save: {}).reveal()
-        #expect(ActionDescriptor.fixedKey("a.key", "复制", in: "窗口", KeyCombo(8, .command)).aliases.isEmpty)
+        let key = ActionDescriptor.fixedKey("a.key", "复制", in: "窗口", KeyCombo(8, .command))
+        #expect(key.aliases.isEmpty && key.keyGroup == nil && action.keyGroup == nil && Question.Choice(label: "保存", options: [], selected: "").row == nil)
         #expect(Invocation(action: "a.go", source: .menu, input: .empty, version: nil, target: nil).trigger == nil)
         #expect(contractVersion == 1)
     }

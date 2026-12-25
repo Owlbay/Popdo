@@ -28,7 +28,7 @@ struct ShortcutGroup: Identifiable, Equatable {
     /// 是否已经都是默认值。
     var isDefault: Bool { rows.allSatisfy { $0.binding == $0.suggestion } }
 }
-/// 界面内的固定键，只读。同名的几个键并成一行，编号取第一个的。
+/// 界面内的固定键，只读。同组或同名的几个键并成一行，编号取第一个的。
 struct FixedKeyGroup: Identifiable, Equatable {
     struct Row: Identifiable, Equatable { let id: ActionID, title: String; var combos: [KeyCombo] }
     let id: ScopeID
@@ -172,11 +172,11 @@ struct ShortcutBatch: Identifiable {
     /// 没有映射的功能用功能名作组名，排在「其他」之前，与菜单一致。组内按 `placement` 排，相同的保持清单次序。
     /// 宿主自己的排在功能前面，也与菜单一致：它的 `placement` 是给菜单末尾编的号，只在宿主之间比。
     private func categorized(_ features: [ShortcutGroup]) -> [ShortcutGroup] {
-        var found: [ShortcutGroup] = ActionCategory.allCases.map { ShortcutGroup(id: $0.rawValue, title: $0.rawValue, rows: []) }
+        var found: [ShortcutGroup] = ActionCategory.allCases.map { ShortcutGroup(id: Self.groupID($0), title: $0.title, rows: []) }
         for feature in features {
             for row in feature.rows {
-                let category = ActionCategory.of(row.id, in: catalog)?.rawValue
-                if let index = found.firstIndex(where: { $0.id == category ?? feature.id }) { found[index].rows.append(row) } else {
+                let category = ActionCategory.of(row.id, in: catalog).map(Self.groupID) ?? feature.id
+                if let index = found.firstIndex(where: { $0.id == category }) { found[index].rows.append(row) } else {
                     found.insert(ShortcutGroup(id: feature.id, title: feature.title, rows: [row]), at: found.count - 1)
                 }
             }
@@ -188,7 +188,13 @@ struct ShortcutBatch: Identifiable {
         for index in found.indices { found[index].rows = found[index].rows.enumerated().sorted { place($0) < place($1) }.map(\.element) }
         return found.filter { !$0.rows.isEmpty }
     }
+    /// 带前缀：没有映射的功能用自己的编号作组编号，可能恰好叫「image」。
+    private static func groupID(_ category: ActionCategory) -> String { "category.\(category.rawValue)" }
     private func fixedKeys() -> [FixedKeyGroup] {
+        func isTogether(_ row: FixedKeyGroup.Row, _ action: ActionDescriptor) -> Bool {
+            let group = catalog.action(row.id)?.keyGroup
+            return group == nil && action.keyGroup == nil ? row.title == action.title : group == action.keyGroup
+        }
         let order: [ScopeID] = [.searchPanel, .pin, .selection, .canvas]
         var scopes = order.map { FixedKeyGroup(id: $0, title: "", rows: []) }
         for action in catalog.actions where action.scope != .global && action.isListed {
@@ -196,7 +202,7 @@ struct ShortcutBatch: Identifiable {
             if !scopes.contains(where: { $0.id == action.scope }) { scopes.append(FixedKeyGroup(id: action.scope, title: "", rows: [])) }
             let index = scopes.firstIndex { $0.id == action.scope }!
             if scopes[index].rows.isEmpty { scopes[index].title = place(of: action) }
-            if let row = scopes[index].rows.firstIndex(where: { $0.title == action.title }) { scopes[index].rows[row].combos.append(combo) } else {
+            if let row = scopes[index].rows.firstIndex(where: { isTogether($0, action) }) { scopes[index].rows[row].combos.append(combo) } else {
                 scopes[index].rows.append(.init(id: action.id, title: action.title, combos: [combo]))
             }
         }

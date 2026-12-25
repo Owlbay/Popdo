@@ -14,16 +14,20 @@ struct StorageSection: View {
             Text(row.bytes.formatted(.byteCount(style: .file))).font(.system(size: 12)).monospacedDigit().foregroundStyle(.quiet)
             if let label = row.label {
                 let isDisabled = model.isDisabled(row)
-                Button { Task { await model.press(row) } } label: {
-                    // 各行的按钮一样宽，大小那一列才对得齐。
-                    ZStack { Text("清除…").hidden(); Text(label) }
-                        // 红字停用时系统不会自己变淡。
-                        .foregroundStyle(label == "清除…" ? AnyShapeStyle(.failure) : AnyShapeStyle(.primary)).opacity(isDisabled ? 0.4 : 1)
-                }
+                Button { Task { await model.press(row) } } label: { StorageButtonLabel(row: row, isDisabled: isDisabled) }
                 .controlSize(.large).fixedSize()
                 .disabled(isDisabled)
                 .accessibilityLabel(spokenButton(label, for: row.title))
             }
         }
+    }
+}
+struct StorageButtonLabel: View {
+    let row: StorageRow, isDisabled: Bool
+    var body: some View {
+        // 各行的按钮一样宽，大小那一列才对得齐。
+        ZStack { Text("清除…").hidden(); Text(row.label ?? "") }
+            // 红字停用时系统不会自己变淡。
+            .foregroundStyle(row.isDestructive ? AnyShapeStyle(.failure) : AnyShapeStyle(.primary)).opacity(isDisabled ? 0.4 : 1)
     }
 }

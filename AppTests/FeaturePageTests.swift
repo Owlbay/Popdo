@@ -70,6 +70,22 @@ extension Fake {
     let context: ComponentContext
     init(context: ComponentContext) throws(ActionError) { self.context = context }
 }
+/// 取字的两样搭配名称相同，能力不同。
+@MainActor private final class Taker: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "mate.taker", title: "取字", enabledByDefault: true, actions: [], optional: ["mate.one", "mate.two"])
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
+@MainActor private final class MateA: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "mate.a", title: "识字", enabledByDefault: true, actions: [], provides: ["mate.one"])
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
+@MainActor private final class MateB: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "mate.b", title: "识字", enabledByDefault: true, actions: [], provides: ["mate.two"])
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
 
 @MainActor private final class Permissions: PermissionAccess {
     var granted: Set<Permission> = [], asked: Set<Permission> = []
@@ -93,6 +109,23 @@ extension Fake {
             default: Text(page)
             }
         }
+    }
+    /// 名称相同的两样搭配各占一行。
+    @Test func 搭配按能力认_同名的都列出来_关掉哪个变哪行() async throws {
+        let registrations = [Registration(plugin: "mate", components: [Taker.self, MateA.self, MateB.self])]
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                              permissions: Permissions(), focus: FakeDesk().focus, registrations: registrations,
+                              plugins: Composition.plugins(from: [PluginManifest(id: "mate", title: "搭", components: [])], registrations))
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.id) == ["mate.one", "mate.two"] && app.pluginCenter.partners(of: Taker.manifest).map(\.title) == ["识字", "识字"])
+        let page = Offstage(FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "mate"), width: 636, height: 560)
+        func mates() -> [String] { page.texts.filter { $0.hasPrefix("可搭配「识字」") } }
+        #expect(mates() == ["可搭配「识字」", "可搭配「识字」"], "\(page.texts)")
+        // 编号重复要到画好之后再变才画错。
+        await app.pluginCenter.setComponent("mate.b", on: false)
+        #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.isOn) == [true, false])
+        for _ in 0..<10 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
+        #expect(mates() == ["可搭配「识字」", "可搭配「识字」，未开启"], "\(page.texts)")
     }
     @Test(arguments: [("film", "features"), ("features", "film"), ("features", "别的页")]) func 面板开着时换页_不带到别的页(from: String, to: String) async throws {
         let registrations = [Registration(plugin: "film", components: [Film.self, Translate.self])]

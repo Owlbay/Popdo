@@ -178,6 +178,9 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
         let card = size(consent), extra = size(Question(title: "", rows: [consent.rows[0]], choice: keep, buttons: consent.buttons))
         #expect(card?.width == 396 && (card?.height ?? 0) > 180 && (card?.height ?? 0) < 215)
         #expect(extra.map { $0.height > 80 && $0.height < 100 } == true)                          // 没有同名的行，单选自己占一行
+        // 写明并到哪一行的，名称换了也并得上；写错的自己占一行。
+        func renamed(_ row: Int?) -> CGSize? { var question = consent; question.choice?.label = "Keep For"; question.choice?.row = row; return size(question) }
+        #expect(renamed(2) == card && renamed(nil)!.height > card!.height + 30 && renamed(9) == renamed(nil))
         let radio = size(Question(title: "", choice: keep, buttons: consent.buttons))
         #expect(radio.map { $0.width >= 228 && $0.width < 300 && $0.height > 60 } == true && size(clear) == nil)
     }

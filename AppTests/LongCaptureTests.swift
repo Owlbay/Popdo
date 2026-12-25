@@ -165,7 +165,7 @@ import WorkBudget
         #expect(await soon { component?.run.map { $0 !== first && $0.height == 600 } == true })
         #expect(await soon { app.center.sessions.first?.status == SessionStatus("360 × 600") })
         let blocked = notice()
-        #expect(blocked.messageText == "正在长截图" && blocked.informativeText == "停止后才能截图。" && blocked.buttons.map(\.title) == ["回到长截图", "取消"])
+        #expect(blocked.messageText == "正在长截图" && blocked.informativeText == "停止后才能截图" && blocked.buttons.map(\.title) == ["回到长截图", "取消"])
         let menu = NSMenu(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime)
         content.menuNeedsUpdate(menu)
         #expect(menu.items.prefix(2).map(\.title) == ["长截图 360 × 600", "完成长截图"])

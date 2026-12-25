@@ -238,7 +238,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(await soon { bench.alerts.count == 2 && model.selected?.unavailable == "已失效，请重新选择" })
         model.select(.init(source: "files", item: kept))
         #expect(!model.rows.contains { $0.id.item == app } && bench.launches.opened.isEmpty)
-        #expect(bench.alerts.map(\.title) == ["没有打开", "没有打开"] && bench.alerts[1].text == "应用不在原处了。")
+        #expect(bench.alerts.map(\.title) == ["没有打开", "没有打开"] && bench.alerts[1].text == "应用不在原处了")
     }
     @Test func 动作照画板分组_面板的键与登记的固定按键一致() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
@@ -337,7 +337,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: library)
         defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: library) }
         bench.answer = .init(rawValue: 2); await app.pluginCenter.eraseData("search.files")
-        #expect(bench.alerts.map(\.title) == ["清除目录索引？", "没有清除「文件」的数据"] && bench.alerts.last?.text == "目录索引删不掉。" && bench.libraryID == old, "\(bench.alerts)")
+        #expect(bench.alerts.map(\.title) == ["清除目录索引？", "没有清除「文件」的数据"] && bench.alerts.last?.text == "目录索引删不掉" && bench.libraryID == old, "\(bench.alerts)")
     }
     /// 关着时宿主有两条：功能页右键的「清除数据…」先问，占用空间组的「清除」不问。
     @Test(arguments: [true, false]) func 关着时走宿主的流程_整个目录删掉_目录清单还在_再开重扫(asks: Bool) async throws {
@@ -398,7 +398,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         await app.pluginCenter.setComponent("search.files", on: false)
         bench.answer = .init(rawValue: 2); bench.alerts = []
         app.center.onFailure("search.files.addFolder", .disabled("search.files"))
-        #expect(await soon { bench.shell.calls.count == 4 } && bench.alerts.map(\.text) == ["「文件」未开启。"])
+        #expect(await soon { bench.shell.calls.count == 4 } && bench.alerts.map(\.text) == ["「文件」未开启"])
         #expect(landing() == SettingsLanding(page: "search", component: "search.files") && Set(bench.shell.calls) == ["settings:search"])
     }
     @Test func 设置页各区的次序_跳过来滚到那一组() async throws {

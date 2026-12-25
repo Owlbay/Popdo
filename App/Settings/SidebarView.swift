@@ -39,7 +39,7 @@ struct SidebarView: View {
     private var filterTag: some View {
         Button { model.filter = .all } label: {
             HStack(spacing: 0) {
-                Text(model.filter.rawValue).font(.system(size: 12, weight: .medium))
+                Text(model.filter.title).font(.system(size: 12, weight: .medium))
                 Spacer(minLength: 0)
                 Image(systemName: "xmark").font(.system(size: 10)).frame(width: 20, height: 20)
             }
@@ -47,7 +47,7 @@ struct SidebarView: View {
             .foregroundStyle(.quiet).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("取消筛选：\(model.filter.rawValue)")
+        .accessibilityLabel("取消筛选：\(model.filter.title)")
     }
     private var empty: some View {
         VStack(spacing: 10) {
@@ -205,7 +205,7 @@ private struct FilterButton: NSViewRepresentable {
             contentTintColor = isOn ? .alternateSelectedControlTextColor : .quiet
             isFiltering = isOn
             toolTip = "筛选"
-            let name = isOn ? "筛选：\(filter.rawValue)" : "筛选"
+            let name = isOn ? "筛选：\(filter.title)" : "筛选"
             setAccessibilityLabel(name); cell?.setAccessibilityLabel(name)   // 旁白读的是 cell，不设就念图标自带的「过滤」
         }
         private var isFiltering = false { didSet { needsDisplay = true } }
@@ -222,7 +222,7 @@ extension SidebarModel {
     func filterMenu() -> NSMenu {
         let menu = NSMenu(title: "筛选")
         for filter in Filter.allCases {
-            let item = FilterItem(title: filter.rawValue, action: #selector(FilterItem.choose), keyEquivalent: "")
+            let item = FilterItem(title: filter.title, action: #selector(FilterItem.choose), keyEquivalent: "")
             item.target = item; item.run = { [weak self] in self?.filter = filter }
             item.state = filter == self.filter ? .on : .off
             if filter != .all { item.badge = NSMenuItemBadge(count: count(filter)) }

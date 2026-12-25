@@ -30,6 +30,7 @@ import ToolkitTestSupport
         #expect(all.map(\.title) == ["剪贴板历史", "缩略图缓存", "目录索引", "没录完的视频", "旧组件"])
         #expect(all.map(\.bytes) == [42, 9, 18, 318, 7])
         #expect(all.map(\.label) == ["清除…", "清除", "清除", "恢复…", "清除…"])
+        #expect(all.map(\.isDestructive) == [true, false, false, false, true])                    // 红不红看删的是什么，不看字
         #expect(all.map(\.button) == [.action("clip.clear"), .clearCache("clip"), .clearCache("index"), .action("rec.recover"), .eraseContent("old")])
         #expect(Set(all.map(\.id)).count == 5 && all.allSatisfy { $0.symbol == "tray" })
         #expect(rows([:]).isEmpty && rows(["clip": [.content: 0]]).isEmpty && rows(["none": [.content: 5]]).isEmpty)
@@ -70,7 +71,7 @@ import ToolkitTestSupport
         }
         let fine = StorageSnapshot.rows(usage: ["a": [.content: 1, .cache: 1, .recovery: 1]], enabled: ["a"],
                                         catalog: Self.catalog(Self.component("a", "甲", actions: ["a.go"], data: data("a.go"))))
-        #expect(fine.map(\.button) == [.action("a.go"), .action("a.go"), .action("a.go")])
+        #expect(fine.map(\.button) == [.action("a.go"), .action("a.go"), .action("a.go")] && fine.map(\.isDestructive) == [true, true, false])   // 自己清缓存的也先问
     }
 
     @Test func 同一类声明两次_大小只算一遍() {

@@ -38,7 +38,7 @@ struct RunningPage: View {
         let isRecording = row.mark == .recording
         return SettingsRow(.item, row.title, symbol: isRecording ? nil : row.symbol) {
             if row.mark == .spinner { ProgressView().controlSize(.small).accessibilityLabel("进行中") }
-            ForEach(row.buttons, id: \.title) { labeled in
+            ForEach(row.buttons, id: \.button) { labeled in
                 Button { Task { await model.press(labeled.button, in: row) } } label: {
                     HStack(spacing: 6) {
                         if !labeled.symbol.isEmpty { Image(systemName: labeled.symbol).font(.system(size: 10)).frame(width: 14) }
@@ -70,7 +70,8 @@ extension ActivityRow.Group {
 }
 /// 行尾按钮的旁白名：同样的字在几行里都有，要带上是哪一行的。
 func spokenButton(_ title: String, for name: String) -> String {
-    title.hasSuffix("…") ? "\(title.dropLast())「\(name)」…" : "\(title)「\(name)」"
+    let bare = title.withoutEllipsis
+    return bare == title ? "\(title)「\(name)」" : "\(bare)「\(name)」…"
 }
 
 /// 会话的计时。只有正在走的那一段每秒跳一次，页面不显示时随视图一起没有。

@@ -112,10 +112,9 @@ import Speech
         let alert = NSAlert()
         alert.messageText = "允许\(permission.title)"
         alert.icon = NSApp.applicationIconImage   // macOS 27 起默认的应用图标不显示，要明给
-        // 用途来自组件清单，没写句号的在这里补上，免得和下一句连成一片。
-        let purpose = reason.isEmpty || reason.hasSuffix("。") ? reason : reason + "。"
+        // 用途来自组件清单，照原样单独占一行，不替它补标点。
         let next = opensSettings ? "在「\(permission.systemTitle)」里打开。" : ""
-        alert.informativeText = [purpose, next].filter { !$0.isEmpty }.joined(separator: "\n")
+        alert.informativeText = [reason, next].filter { !$0.isEmpty }.joined(separator: "\n")
         if opensSettings { alert.accessoryView = SwitchSample() }
         alert.addButton(withTitle: opensSettings ? "打开系统设置" : "继续").tag = proceed.rawValue
         alert.addButton(withTitle: "以后").keyEquivalent = "\u{1B}"

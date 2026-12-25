@@ -11,7 +11,7 @@ import Testing
         ActionDescriptor(id: "reel.record", title: "录屏", symbol: "video", onRepeat: .reveal, controls: [.reveal, .pause, .resume, .finish]),
         ActionDescriptor(id: "reel.dictate", title: "听写", symbol: "mic", controls: [.finish]),
         ActionDescriptor(id: "capture.scroll.start", title: "长截图", symbol: "scroll", controls: [.reveal, .finish]),
-        ActionDescriptor(id: "capture.shot.region", title: "区域截图"), ActionDescriptor(id: "reel.gif", title: "录动图…"),
+        ActionDescriptor(id: "reel.gif", title: "录动图…"),
     ])
     init(context: ComponentContext) throws(ActionError) {}
     /// 占着席位的会话；有就让截图与录动图失败。
@@ -20,7 +20,7 @@ import Testing
     static var prepares: InvocationID?
     func canReveal(_ session: InvocationID) -> Bool { session == Self.prepares }
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
-        if ["capture.shot.region", "reel.gif"].contains(call.action) { throw .busy("test.reel", Self.seat) }
+        if call.action == "reel.gif" { throw .busy("test.reel", Self.seat) }
         let (ended, end) = AsyncStream<Void>.makeStream()
         Self.report[call.action] = call.report; Self.ends[call.action] = end
         for await _ in ended {}
@@ -31,7 +31,15 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
-/// 正式的装配加一个假组件。不往菜单栏放图标，不弹窗，不录任何东西。
+/// 是不是截图看动作归谁，所以单独一个组件，借用正式的编号。
+@MainActor private final class Shooter: Component {
+    nonisolated static let manifest = ComponentManifest(id: "capture.shot", title: "截图", enabledByDefault: true, actions: [ActionDescriptor(id: "capture.shot.region", title: "区域截图")])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { throw .busy("test.reel", Reel.seat) }
+    func shutdown() async throws(ActionError) {}
+}
+
+/// 正式的装配加两个假组件。不往菜单栏放图标，不弹窗，不录任何东西。
 @MainActor @Suite(.serialized) final class 菜单栏活动状态 {
     private let folder = temporaryFolder(), desk = FakeDesk(), app: Composition, menu = NSMenu()
     private lazy var content = MenuContent(center: app.center, shortcut: { _ in nil }, runtime: app.runtime)
@@ -41,7 +49,7 @@ import Testing
     init() throws {
         desk.windows = { [] }; desk.isActive = false
         Reel.report = [:]; Reel.ends = [:]; Reel.controls = []; Reel.seat = nil; Reel.prepares = nil
-        let registrations = [Registration.hostDialogs, Registration(plugin: "record", components: [Reel.self])]
+        let registrations = [Registration.hostDialogs, Registration(plugin: "record", components: [Reel.self]), Registration(plugin: "capture", components: [Shooter.self])]
         app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
                           permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
     }
@@ -215,24 +223,24 @@ import Testing
         #expect(try await failure("capture.shot.region") == .busy("test.reel", Reel.seat))
         #expect(await eventually { asked.count == 1 && !desk.focus.isListening })
         let alert = try #require(asked.first)
-        #expect(alert.messageText == "正在录屏" && alert.informativeText == "停止后才能截图。" && alert.buttons.map(\.title) == ["回到录屏", "取消"])
+        #expect(alert.messageText == "正在录屏" && alert.informativeText == "停止后才能截图" && alert.buttons.map(\.title) == ["回到录屏", "取消"])
         #expect(alert.buttons.map(\.keyEquivalent) == ["\r", "\u{1B}"] && Reel.controls.isEmpty)
 
         reply = NSApplication.ModalResponse(rawValue: alert.buttons[0].tag)
         _ = try await failure("reel.gif")
         #expect(await eventually { Reel.controls == [.reveal] })
-        #expect(asked.last?.informativeText == "停止后才能录动图。")
+        #expect(asked.last?.informativeText == "停止后才能录动图")
     }
     @Test func 停在准备条上说正在准备_按钮回到准备条_重新录的也一样() async throws {
         app.dialogs.present = { [unowned self] alert, _ in asked.append(alert); return NSApplication.ModalResponse(rawValue: alert.buttons[0].tag) }
         Reel.seat = try await begin("reel.record"); Reel.prepares = Reel.seat
         _ = try await failure("capture.shot.region")
         #expect(await eventually { Reel.controls == [.reveal] })
-        #expect(asked.last?.messageText == "正在准备录屏" && asked.last?.informativeText == "结束后才能截图。" && asked.last?.buttons.map(\.title) == ["回到录屏", "取消"])
+        #expect(asked.last?.messageText == "正在准备录屏" && asked.last?.informativeText == "结束后才能截图" && asked.last?.buttons.map(\.title) == ["回到录屏", "取消"])
         Reel.report["reel.record"]?(running(3)); Reel.report["reel.record"]?(SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3))))
         _ = try await failure("reel.gif")
         #expect(await eventually { Reel.controls == [.reveal, .reveal] })
-        #expect(asked.last?.messageText == "正在准备录屏" && asked.last?.informativeText == "结束后才能录动图。")
+        #expect(asked.last?.messageText == "正在准备录屏" && asked.last?.informativeText == "结束后才能录动图")
     }
     @Test func 回不去_已经结束_还没开始的_照旧只说一句() async throws {
         app.dialogs.present = { [unowned self] alert, _ in asked.append(alert); return .cancel }
@@ -248,6 +256,6 @@ import Testing
         Reel.report["reel.record"]?(SessionStatus("正在生成视频", clock: SessionClock(elapsed: .seconds(3))))   // 在收尾
         _ = try await failure("capture.shot.region")
         #expect(await eventually { asked.count == 4 } && Reel.controls.isEmpty)
-        for alert in asked { #expect(alert.messageText == "没截到图" && alert.informativeText == "先结束正在进行的「视频」。" && alert.buttons.map(\.title) == ["关闭"]) }
+        for alert in asked { #expect(alert.messageText == "没截到图" && alert.informativeText == "先结束正在进行的「视频」" && alert.buttons.map(\.title) == ["关闭"]) }
     }
 }

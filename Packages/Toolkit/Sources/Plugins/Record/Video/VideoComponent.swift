@@ -20,8 +20,8 @@ import RecordCommon
                              requires: [Capability.prompts.id, Capability.files.id, Capability.dataFolder.id], onRepeat: .reveal, placement: .init(.more, 61)),
             .fixedKey("record.video.save", "保存", in: .recordResult, KeyCombo(1, .command)),
             .fixedKey("record.video.play", "播放或暂停", in: .recordResult, KeyCombo(49, [])),
-            .fixedKey("record.video.close", "关闭", in: .recordResult, KeyCombo(13, .command)),
-            .fixedKey("record.video.escape", "关闭", in: .recordResult, KeyCombo(53, [])),
+            .fixedKey("record.video.close", "关闭", in: .recordResult, KeyCombo(13, .command), group: "close"),
+            .fixedKey("record.video.escape", "关闭", in: .recordResult, KeyCombo(53, []), group: "close"),
         ],
         optional: [Capability.handoff.id], permissions: [.screenCapture: "录制时才读取屏幕。"], storedData: ["没录完的视频"], symbol: "video",
         surfaces: [.livePrep], resume: recover, data: [DataDeclaration(kind: .recovery, title: "没录完的视频", recover: recover)], scopeTitles: [.recordResult: "录制结果"])

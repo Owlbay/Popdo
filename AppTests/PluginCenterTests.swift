@@ -284,7 +284,7 @@ import Testing
         for (alert, text, expected) in [
             (PluginCenterDialogs.erase(manifest, bytes: 0, isOn: true), "会先关闭取图。", NSApplication.ModalResponse.alertSecondButtonReturn),
             (PluginCenterDialogs.reset("取图"), "设置回到默认，它的窗口会关闭。快捷键不变。", .alertSecondButtonReturn),
-            (PluginCenterDialogs.failure("没有退出", "自动测试原因"), "自动测试原因。", .alertFirstButtonReturn),
+            (PluginCenterDialogs.failure("没有退出", "自动测试原因"), "自动测试原因", .alertFirstButtonReturn),
         ] {
             let reply = Task { await Prompt.show(alert, focus: FocusKeeper()) }
             try await answer(text, 53, "\u{1B}")
