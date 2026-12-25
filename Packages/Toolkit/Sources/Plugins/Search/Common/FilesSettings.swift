@@ -14,6 +14,7 @@ public struct FilesSettings: Codable, Equatable, Sendable {
     private var sortedByTime: [String: Bool]?
     private var onlyThisLevel: Bool?
     private var declinesFolders: Bool?
+    private var terminalPath: String?
     public init() {}
 
     /// 浏览这个文件夹时按不按时间排。「下载」默认按，其他默认按名称。
@@ -28,6 +29,9 @@ public struct FilesSettings: Codable, Equatable, Sendable {
     public var staysOnLevel: Bool { get { onlyThisLevel ?? false } set { onlyThisLevel = newValue ? true : nil } }
     /// 首次选目录时点了「不用」。
     public var hasDeclinedFolders: Bool { get { declinesFolders ?? false } set { declinesFolders = newValue ? true : nil } }
+
+    /// 「在终端打开」用哪个应用；nil 是系统「终端」。
+    public var terminal: URL? { get { terminalPath.map { URL(filePath: $0) } } set { terminalPath = newValue?.path } }
 
     /// 关掉的内置规则组。
     public var offCacheGroups: Set<CacheRule.Group> {

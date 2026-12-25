@@ -61,6 +61,39 @@ import ToolkitTestSupport
         #expect(await found("合同/报价") == [inside] && world.apps.listed.isEmpty)
     }
 
+    /// 索引查到的带着文件戳，改动、撤销之后再查，各是最新的样子。
+    @Test func 改名_移到废纸篓与撤销_索引跟着变() async throws {
+        let old = try world.file("工作/流水账.txt"), new = world.root + "/工作/流水账二.txt"
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        func row(_ path: String) async throws -> SearchResult {
+            let answer = world.ask("流水账"); #expect(await soon { answer.isDone })
+            return try #require(answer.row(path))
+        }
+        func effect(_ id: String, _ row: SearchResult) throws -> SearchResult.Action.Effect { try #require(row.actions.first { $0.id == id }).effect }
+        guard case .edit(let edit) = try effect("rename", await row(old)) else { Issue.record("没有改名"); return }
+        let renamed = try await edit.commit("流水账二.txt"); #expect(renamed.text == "已改名")
+        for _ in 0..<200 where await found("流水账") != [new] { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await found("流水账") == [new])
+        guard case .change(let trash) = try effect("trash", await row(new)) else { Issue.record("没有移到废纸篓"); return }
+        let gone = try await trash()
+        for _ in 0..<200 where await found("流水账") != [] { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await found("流水账") == [])
+        try await gone.undo?()
+        for _ in 0..<200 where await found("流水账") != [new] { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(await found("流水账") == [new])
+    }
+    /// 被内置规则略过的，添加以后里面的文件马上搜得到（决策 10）。
+    @Test func 略过的文件夹添加成搜索目录_里面的搜得到_撤销又搜不到() async throws {
+        try world.file("工作/项目/Cargo.toml"); let deep = try world.file("工作/项目/target/甲/流水账.md"), folder = world.root + "/工作/项目"
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        #expect(await found("流水账") == [])
+        let answer = world.ask("\(folder)/"); #expect(await soon { answer.isDone })
+        guard case .change(let add)? = answer.row(folder + "/target")?.actions.first(where: { $0.id == "addFolder" })?.effect else { Issue.record("没有添加到搜索目录"); return }
+        let done = try await add(); #expect(done.keepsRow && world.files.roots.map(\.path) == [world.root + "/工作", folder + "/target"])
+        #expect(await soon { world.index?.isIdle == true && world.displays == [.current, .current] }); #expect(await found("流水账") == [deep])
+        try await done.undo?(); #expect(await soon { world.index?.isIdle == true && world.displays == [.current] }); #expect(await found("流水账") == [])
+    }
+
     /// 索引给略过的文件夹留了一行，会答「没有，而且数得准」；`dist` 只收了第一层。
     @Test func 系统搜索关着_进了被略过的文件夹照样往下找() async throws {
         try world.file("工作/项目/Cargo.toml"); try world.file("工作/项目/package.json")

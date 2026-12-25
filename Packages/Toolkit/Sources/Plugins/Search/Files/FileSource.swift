@@ -45,6 +45,8 @@ import SearchCommon
     private var skipped: [FileHit] = []
     /// 系统搜索给了、却被内置规则略过的。
     var skippedBySystem: [FileHit] = []
+    /// 只因为内置规则才找不到的文件夹，可以单独添加成搜索目录。
+    var cached: Set<String> = []
     /// 点过「列出来」。
     private var listsSkipped = false
     var volumes: [String] = []
@@ -212,7 +214,7 @@ import SearchCommon
     private func rows(_ actions: Actions) -> [SearchResult] {
         let skippedHere = Set(level.map { level in level.skipped.map { (level.contents.path as NSString).appendingPathComponent($0) } } ?? [])
         func row(_ hit: FileHit) -> SearchResult {
-            FileRows.row(hit, in: places, place: level?.contents.path, isSkipped: skippedHere.contains(hit.path), enter: token(for: hit.path),
+            FileRows.row(hit, in: places, place: level?.contents.path, isSkipped: skippedHere.contains(hit.path), enter: hit.kind == .folder ? token(for: hit.path) : nil,
                          actions: actions.row(hit), verify: actions.verify(hit))
         }
         switch mode {
@@ -222,7 +224,7 @@ import SearchCommon
         case .choosing: return chosenRoots(actions) + found.sorted().map(row).filter { !places.isRoot($0.id) }
         case .browsing:
             let mine = Set(here), folder = level?.contents.path
-            func isHere(_ hit: FileHit) -> Bool { (hit.path as NSString).deletingLastPathComponent == folder }
+            func isHere(_ hit: FileHit) -> Bool { hit.path.utf8.lastIndex(of: UInt8(ascii: "/")).map { hit.path[..<$0] } ?? "" == (folder == "/" ? "" : folder ?? "") }
             // 没写字时照名称或时间的次序，写了字照像不像。
             let first = hasNoText ? here.compactMap { found[$0] } + found.sorted { isHere($0) && !mine.contains($0.path) } : found.sorted(limit: FolderLevel.limit, where: isHere)
             return (first + found.sorted { !isHere($0) }).map(row)
@@ -237,12 +239,16 @@ import SearchCommon
     private var placeToken: SearchToken?
     /// 一层里可能有上千个文件夹，各从头拆一遍路径太慢：就在这一层的，从所在的那个标签往下接一段。
     private func token(for path: String) -> SearchToken? {
+        if let lastToken, lastToken.path == path { return lastToken.token }
         guard var token = placeToken, let folder = level?.contents.path, folder != "/", folder != FilePlaces.home, path.hasPrefix(folder + "/"), case let name = String(path.dropFirst(folder.count + 1)), !name.contains("/") else { return nil }
         var above = token
         above.trail = nil
         token.trail = (token.trail ?? []) + [above]; token.id = UUID().uuidString; token.title = name; token.value += "/" + name
+        lastToken = (path, token)
         return token
     }
+    /// 同一行要两次：行上的与动作「进入」的。
+    private var lastToken: (path: String, token: SearchToken)?
 
     private var spots: [(path: String, title: String, symbol: String)] {
         let home = FilePlaces.home, own = ["Desktop", "Documents", "Downloads"].map { (path: "\(home)/\($0)", title: FolderNames.home[$0]!, symbol: "folder") }
@@ -372,16 +378,13 @@ import SearchCommon
 
     /// 写完整了的筛选，末尾没打空格的也算。
     private lazy var filters = (request.tokens + (FileQuery.lift(request.text + " ", at: request.tokens.first { $0.trail != nil })?.tokens ?? [])).filter { $0.isFilter && $0.trail == nil }
-    private lazy var exclusions = FileQuery(request).excluded.map { "-\($0)" }.joined(separator: " ")
     /// 拼回文字：引号里的整句要带着引号，不然里面的空格、斜杠就不是普通字了。
     fileprivate static func text(_ words: [String], of query: FileQuery) -> String {
         words.map { !query.phrases.contains($0) ? $0 : $0.contains("\"") ? "“\($0)”" : "\"\($0)\"" }.joined(separator: " ")
     }
-    /// 只在这个目录里接着找：换成确切的这一个，筛选与排除词留着；正在换目录时放回原来的文字。
-    func narrowed(to path: String) -> SearchResult.Action.Effect {
-        let tokens = [token(for: path) ?? FileToken.place(.init(root: nil, path: path)).token] + filters
-        if case .choosing(let text) = mode { return .rewrite(text: text, tokens: tokens) }
-        return .rewrite(text: exclusions, tokens: tokens)
+    /// 进到这个文件夹里：换成确切的这一个，筛选留着，与按 Tab 一样。正在「换个目录…」时带回原来的文字。
+    func entering(_ path: String, text: String = "") -> SearchResult.Action.Effect {
+        .rewrite(text: text, tokens: [token(for: path) ?? FileToken.place(.init(root: nil, path: path)).token] + filters)
     }
 }
 extension FileQuery {

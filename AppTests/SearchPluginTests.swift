@@ -69,17 +69,44 @@ private final class Held: Spotlight {
     func open(_ app: URL, newInstance: Bool) async throws(ActionError) { opened.append(app.path) }
 }
 @MainActor private final class Board: Clipboard {
-    var written: [String] = []
-    func write(_ content: Content) async throws(ActionError) { if case .text(let text) = content { written.append(text) } }
+    var written: [String] = [], files: [String] = []
+    func write(_ content: Content) async throws(ActionError) { switch content { case .text(let text): written.append(text); case .file(let file): files.append(file.url.path); default: break } }
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
 }
 @MainActor private final class Finder: FileAccess {
     var opened: [String] = [], revealed: [String] = []
-    func pick(_ request: FilePick) async throws(ActionError) -> FileRef { throw .cancelled }
+    /// 选哪一个；nil 是取消。
+    var choice: String?
+    func pick(_ request: FilePick) async throws(ActionError) -> FileRef { if let choice { FileRef(URL(filePath: choice), grant: .openPanel) } else { throw .cancelled } }
     func save(suggestedName: String, type: String, onChosen: @escaping @MainActor () -> Void, write: @escaping @Sendable (URL) async throws -> Void) async throws(ActionError) -> FileRef { throw .cancelled }
     func open(_ file: URL) async throws(ActionError) { opened.append(file.path) }
     func reveal(_ files: [URL]) { revealed += files.map(\.path) }
     func preview(_ file: URL) {}
+}
+/// 正式的那份会碰访达与用户的废纸篓。这里只在测试自己的临时目录里挪，「废纸篓」也是其中一个文件夹。
+@MainActor private final class Hands: FileWork {
+    private let trash: String
+    var applications: [URL] = [], log: [String] = []
+    init(_ root: String) { trash = root + "/废纸篓" }
+    func applications(toOpen file: URL) -> [URL] { applications }
+    func open(_ file: URL, with application: URL) async throws(ActionError) { log.append("\(application.lastPathComponent) \(file.lastPathComponent)") }
+    func openTerminal(at folder: URL, with application: URL?) async throws(ActionError) { log.append("终端 \(folder.lastPathComponent)") }
+    func showInfo(_ file: URL) async throws(ActionError) {}
+    func share(_ file: URL) async throws(ActionError) {}
+    func trash(_ file: FileStamp) async throws(ActionError) -> FileStamp {
+        try? FileManager.default.createDirectory(atPath: trash, withIntermediateDirectories: true)
+        return try await move(file, to: URL(filePath: trash + "/" + file.url.lastPathComponent)).file
+    }
+    func move(_ file: FileStamp, to destination: URL) async throws(ActionError) -> FileMove {
+        do { try FileManager.default.moveItem(at: file.url, to: destination) } catch { throw .failed(.file, "没有做成") }
+        return FileMove(file: FileStamp(url: destination, device: file.device, inode: file.inode))
+    }
+    func copy(_ file: FileStamp, to destination: URL) async throws(ActionError) -> FileStamp {
+        var info = stat()
+        do { try FileManager.default.copyItem(at: file.url, to: destination) } catch { throw .failed(.file, "没有做成") }
+        guard lstat(destination.path, &info) == 0 else { throw .failed(.file, "没有做成") }
+        return FileStamp(url: destination, device: file.device, inode: info.st_ino)
+    }
 }
 /// 这台电脑此刻不忙，免得真的内存紧张、发热时测试跟着等。
 @MainActor private final class Calm: PressureSource {
@@ -97,21 +124,21 @@ private final class Held: Spotlight {
 
 @MainActor private final class SearchApp {
     let folder = temporaryFolder(), root: String, shell = RecordingShell(), desk = FakeDesk()
-    let folders: OwnFolders, disk: OwnDisk, spotlight = Held(), launches = Launches(), board = Board(), finder = Finder()
+    let folders: OwnFolders, disk: OwnDisk, spotlight = Held(), launches = Launches(), board = Board(), finder = Finder(), hands: Hands
     var alerts: [(title: String, text: String)] = [], answer = NSApplication.ModalResponse.cancel
     private(set) var app: Composition!
     private var following: Contracts.Subscription?
 
     init(roots: [String] = []) throws {
         root = SystemVolumes().locate(folder.path).map { $0.volume.path(of: $0.relative) }!
-        folders = OwnFolders(root); disk = OwnDisk(root)
+        folders = OwnFolders(root); disk = OwnDisk(root); hands = Hands(root)
         desk.windows = { [] }; desk.isActive = false
         app = try launch(roots: roots)
     }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
     private func launch(roots: [String]) throws -> Composition {
-        let doubles = Registration(services: { [folders, disk, spotlight, launches, board, finder] app in
+        let doubles = Registration(services: { [folders, disk, spotlight, launches, board, finder, hands] app in
             let center = WorkCenter(pressure: Calm())
             app.capabilities.register(.workload) { center.service(for: $0) }
             app.capabilities.register(.appFolders) { _ in folders }
@@ -120,6 +147,7 @@ private final class Held: Spotlight {
             app.capabilities.register(.appWorkspace) { _ in launches }
             app.capabilities.register(.clipboard) { _ in board }
             app.capabilities.register(.files) { _ in finder }
+            app.capabilities.register(.fileWork) { _ in hands }
         })
         // 与正式的同一份登记，替身排在最后盖掉。
         let own = Composition.registrations.filter { $0.plugin == "search" }, registrations = [Registration.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts] + own + [doubles]
@@ -288,8 +316,9 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(await type("报价", in: panel))
         func actions(_ id: String) throws -> [SearchResult.Action] { try #require(model.rows.first { $0.id.item == id }).item.actions }
         #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "复制路径", "设置别名…"] && actions(app).map(\.startsGroup) == [false, false, false, true])
-        #expect(try actions(file).map(\.title) == ["打开", "预览", "在访达中显示", "复制路径"] && actions(folder).map(\.title) == ["打开", "预览", "在访达中显示", "复制路径", "只在这里搜索"])
-        #expect(try actions(file).allSatisfy { !$0.startsGroup } && actions(folder).allSatisfy { !$0.startsGroup })
+        let titles = ["打开", "预览", "打开方式", "在访达中显示", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
+        #expect(try actions(file).map(\.title) == titles && actions(folder).map(\.title) == ["打开", "进入"] + titles.dropFirst())
+        #expect(try [file, folder].allSatisfy { try actions($0).filter(\.startsGroup).map(\.title) == ["复制文件", "改名…"] })
         // 每个带键的动作都登记过同名同键，反过来登记的每个键面板都认。
         let fixed = HostComponent.manifest.actions.filter { $0.scope == .searchPanel }
         var keys: [String: KeyCombo] = [:]
@@ -308,6 +337,51 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         }
         #expect(bench.finder.revealed == [app, file] && bench.board.written == [app, file])
         #expect(panel.performKeyEquivalent(with: key(16, "y", .command))); #expect(await soon { model.quickLook?.path == file } && model.back())
+    }
+    /// 每一项都从面板里走：直接按键、⌘K 的层、右键与旁白的那份清单。
+    @Test func 文件的动作从面板里走得通_按键_动作层_撤销() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model, archive = bench.root + "/归档"
+        let file = try bench.file("工作/报价.txt"); try FileManager.default.createDirectory(atPath: archive, withIntermediateDirectories: true)
+        // 选文件夹的窗口关掉后，当作还在本应用里：不看用户此刻真正在哪个应用。
+        panel.isHere = { true }; panel.regain = {}; panel.watchFront = { _ in Contracts.Subscription {} }
+        panel.begin(); defer { panel.dismiss() }
+        bench.app.launch(); #expect(await bench.scanned()); #expect(await type("报价", in: panel) && model.selected?.id.item == file)
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
+        // 撤销以后索引要过一会儿才跟上，等那一行回来再接着做。
+        func choose(_ title: String) async throws { #expect(await soon { model.selected?.unavailable == nil && model.selected?.item.actions.contains { $0.title == title } == true && !model.isWorking }); if !model.isActionsOpen { model.toggleActions() }; model.selectAction(try #require(model.actions.first { $0.title == title }).id); enter() }
+        func enter() { let field = model.isActionsOpen ? panel.layerField : panel.field; if let editor = field.currentEditor() as? NSTextView { _ = panel.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) } }
+        func undo(_ status: String) async throws { #expect(await soon { model.status == status && model.statusButton == .undo }, "\(model.status ?? "没有")"); model.undo(); #expect(await soon { !model.isWorking && exists(file) && model.selected?.isDone == false && !model.isLoading }) }
+
+        #expect(panel.performKeyEquivalent(with: key(8, "c", .command))); #expect(await soon { bench.board.files == [file] })
+        if !panel.isOpen { panel.begin(); #expect(await type("报价", in: panel)) }
+        // 层没打开时 ⌘⌫ 是删字，不碰文件。
+        #expect(model.action(for: KeyCombo(51, .command)) == nil); model.toggleActions()
+        #expect(panel.performKeyEquivalent(with: key(51, "\u{7f}", .command))); #expect(await soon { !exists(file) }); try await undo("已移到废纸篓")
+        // 改名：层里的输入框，先选中后缀前。
+        try await choose("改名…"); #expect(await soon { model.page?.title.hasPrefix("改名") == true })
+        try #require(panel.layerField.currentEditor() as? NSTextView).insertText("合同", replacementRange: NSRange(location: NSNotFound, length: 0)); enter()
+        #expect(await soon { exists(bench.root + "/工作/合同.txt") }); try await undo("已改名")
+        // 取消选文件夹：什么也不说。
+        try await choose("移动到…"); #expect(await soon { !model.isWorking && !model.isActionsOpen } && exists(file) && model.statusButton == nil && model.selected?.unavailable == nil && bench.alerts.isEmpty)
+        bench.finder.choice = archive
+        try await choose("移动到…"); #expect(await soon { exists(archive + "/报价.txt") }); try await undo("已移动到「归档」")
+        try await choose("复制到…"); #expect(await soon { model.status == "已复制到「归档」" } && exists(file) && exists(archive + "/报价.txt") && model.selected?.isDone == false)
+        model.undo(); #expect(await soon { !exists(archive + "/报价.txt") && !model.isWorking })
+        // 打开方式：⌘O 直接到那一层，默认的在前。
+        bench.hands.applications = [URL(filePath: "/应用/阅卷.app"), URL(filePath: "/应用/纸上谈.app")]
+        #expect(panel.performKeyEquivalent(with: key(31, "o", .command))); #expect(await soon { model.page?.title == "打开方式" && model.actions.map(\.title) == ["阅卷", "纸上谈", "选其他应用…"] })
+        model.move(1); enter(); #expect(await soon { bench.hands.log == ["纸上谈.app 报价.txt"] })
+        if !panel.isOpen { panel.begin(); #expect(await type("报价", in: panel)) }
+        #expect(panel.performKeyEquivalent(with: key(17, "t", [.option, .command]))); #expect(await soon { bench.hands.log.last == "终端 工作" } && bench.alerts.isEmpty)
+    }
+    @Test func 位置被同名的另一个占了_面板里不动它() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let file = try bench.file("工作/报价.txt"); panel.begin(); defer { panel.dismiss() }
+        bench.app.launch(); #expect(await bench.scanned()); #expect(await type("报价", in: panel) && model.selected?.id.item == file)
+        let trash = try #require(model.selected?.item.actions.first { $0.id == "trash" })
+        try FileManager.default.moveItem(atPath: file, toPath: bench.root + "/搬走.txt"); try bench.file("工作/报价.txt")
+        panel.perform(trash)
+        #expect(await soon { model.selected?.unavailable == "文件不在原处了" } && FileManager.default.fileExists(atPath: file) && model.statusButton == nil)
     }
     private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags) -> NSEvent {
         NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!

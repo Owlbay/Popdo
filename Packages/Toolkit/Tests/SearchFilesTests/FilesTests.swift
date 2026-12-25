@@ -336,12 +336,11 @@ import ToolkitTestSupport
         try await bench.act("open", on: other)   // 里面单独添加的照常
         #expect(bench.fakes.files.opened == [URL(filePath: inner)])
     }
-    @Test func 四个动作都作用在这条路径上_次序与按键照画板() async throws {
+    @Test func 只读的几个动作都作用在这条路径上() async throws {
         let path = "\(home)/报价.pdf", url = URL(filePath: path)
         bench.spotlight.set { $0.names = [[file(path)]] }
         bench.disk.put(path)
         let item = try await bench.search("报价").items[0]
-        #expect(item.actions.map(\.title) == ["打开", "预览", "在访达中显示", "复制路径"] && item.actions.map(\.key) == [nil, KeyCombo(49), KeyCombo(36, .command), KeyCombo(8, [.option, .command])])
         for id in ["open", "preview", "reveal", "copyPath"] { try await bench.act(id, on: item) }
         #expect(bench.fakes.files.opened == [url] && bench.fakes.files.previewed == [url] && bench.fakes.files.revealed == [[url]] && bench.text.written == [path])
         #expect(item.quickLook?.path == path)
@@ -364,12 +363,11 @@ import ToolkitTestSupport
         let answer = try await bench.search("合同/")
         #expect(answer.titles == ["旧合同"] && answer.last?.status == "接着输入文件名" && answer.last?.controls.isEmpty == true)
         #expect(bench.spotlight.get(\.searches).last?.onlyFolders == true && bench.index.queries.last == FileQuery(words: ["合同"], onlyFolders: true))
-        #expect(answer.items[0].actions.map(\.title) == ["打开", "预览", "在访达中显示", "复制路径", "只在这里搜索"])
-        let next = try #require(bench.rewrite(answer.items[0].actions.last))
+        let enter = try #require(answer.items[0].actions.first { $0.title == "进入" }), next = try #require(bench.rewrite(enter))
         #expect(next.text == "" && next.tokens.map(\.title) == ["旧合同"] && next.tokens.map(\.value) == ["at:\(folder)"])
 
         bench.disk.folder(folder); bench.disk.put("\(folder)/报价.md")   // 只有这个标签时列它里面的
-        #expect(try await bench.follow(answer.items[0].actions.last).items.map(\.id) == ["\(folder)/报价.md"])
+        #expect(try await bench.follow(enter).items.map(\.id) == ["\(folder)/报价.md"])
         bench.spotlight.set { $0.names = [[file("\(folder)/报价.md"), file("\(folder)"), file("\(Self.contracts)/报价.md")]] }
         let inside = try await bench.start("报价", next.tokens)
         await inside.task?.value

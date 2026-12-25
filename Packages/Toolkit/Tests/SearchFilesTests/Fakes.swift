@@ -109,8 +109,8 @@ final class FakeDisk: FileDisk {
 }
 
 @MainActor final class FakeTextClipboard: Clipboard {
-    private(set) var written: [String] = []
-    func write(_ content: Content) async throws(ActionError) { if case .text(let text) = content { written.append(text) } }
+    private(set) var written: [String] = [], files: [FileRef] = []
+    func write(_ content: Content) async throws(ActionError) { switch content { case .text(let text): written.append(text); case .file(let file): files.append(file); default: break } }
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
 }
 

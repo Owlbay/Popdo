@@ -1,0 +1,262 @@
+import Contracts
+import Foundation
+import SearchCommon
+
+/// 一行文件或文件夹能做的事（规格第 4 节）。执行之前由面板先复核，这里不再看一遍；改磁盘的另由 `.fileWork` 凭文件戳认。
+@MainActor final class FileActions {
+    /// 「显示简介」靠访达自带的系统服务，还没有在真机上试过调不调得起。试成了改成 true。
+    static let hasTriedInfo = false
+    /// 分享菜单还没有在真机上试过：贴着面板弹不弹得出来、关掉后键盘回不回得来。试成了改成 true。
+    static let hasTriedShare = false
+    var listsInfo = hasTriedInfo, listsShare = hasTriedShare
+    var mounts: () -> [Mount] = Mount.all
+
+    private let context: ComponentContext, lane: DiskLane
+    private lazy var hasWork = (try? context.service(.fileWork)) != nil
+    init(_ context: ComponentContext, _ lane: DiskLane) { self.context = context; self.lane = lane }
+
+    /// 一批结果共用：哪些位置不许动，哪些盘是只读的。
+    struct Site { let fixed: FixedPlaces, readOnly: Set<UInt64> }
+    /// - Parameter roots: 已添加的目录都在哪里。
+    func site(roots: [String]) -> Site {
+        let mounts = mounts()
+        return Site(fixed: FixedPlaces(roots: roots, mounts: mounts.map(\.path)), readOnly: Set(mounts.lazy.filter(\.isReadOnly).map(\.device)))
+    }
+
+    typealias Change = @MainActor @Sendable () async throws(ActionError) -> SearchOutcome
+    /// 次序、分组与按键照画板 BaseSearchFileActions、BaseSearchActionStates。
+    /// - Parameters:
+    ///   - enter: 进入这个文件夹。不是文件夹时不用给。
+    ///   - choose: 正在「换个目录…」时，选定它。
+    ///   - add: 添加到搜索目录，只给被内置规则略过的。
+    func list(_ hit: FileHit, at site: Site, enter: SearchResult.Action.Effect? = nil, choose: SearchResult.Action.Effect? = nil, add: Change? = nil) -> [SearchResult.Action] {
+        let isFolder = hit.kind == .folder && !Packages.contains(hit.name), path = hit.path, name = hit.name, url = URL(filePath: path)
+        var actions: [SearchResult.Action] = []
+        actions.reserveCapacity(18)
+        if let choose { actions.append(.init(id: "here", title: "只在这里搜索", symbol: "magnifyingglass", effect: choose)) }
+        actions.append(run("open", "打开", isFolder ? "folder" : "doc", failure: "没有打开") { this throws(ActionError) in
+            do throws(ActionError) { try await this.context.service(.files).open(url) } catch {
+                if case .failed = error, await this.isUnreadable(path) { throw .failed(.file, "没有权限打开这个文件") }
+                throw error
+            }
+        })
+        // 面板自己认 Tab，写在这里是为了看得见。
+        if isFolder, let enter { actions.append(.init(id: "enter", title: "进入", symbol: "chevron.right", key: KeyCombo(48), effect: enter)) }
+        actions.append(run("preview", "预览", "eye", key: KeyCombo(49), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).preview(url) })
+        if hasWork {
+            actions.append(.init(id: "openWith", title: "打开方式", symbol: "a.square", key: KeyCombo(31, .command), failureTitle: "没有打开", effect: .submenu { [weak self] () throws(ActionError) in
+                guard let self else { throw .stale }
+                return try applications(for: url)
+            }))
+        }
+        actions.append(run("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url]) })
+        if hasWork {
+            actions.append(run("terminal", "在终端打开", "terminal", key: KeyCombo(17, [.option, .command]), failure: "没有打开") { this throws(ActionError) in
+                try await this.context.service(.fileWork).openTerminal(at: isFolder ? url : url.deletingLastPathComponent(), with: this.terminal())
+            })
+            if listsInfo { actions.append(run("info", "显示简介", "info.circle", key: KeyCombo(34, .command)) { this throws(ActionError) in try await this.context.service(.fileWork).showInfo(url) }) }
+        }
+        if let add { actions.append(.init(id: "addFolder", title: "添加到搜索目录", symbol: "plus", failureTitle: "没有添加", effect: .change(add))) }
+
+        actions.append(run("copyFile", "复制文件", "doc.on.doc", key: KeyCombo(8, .command), startsGroup: true, failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.file(FileRef(url, grant: .searchResult))) })
+        actions.append(run("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(path)) })
+        actions.append(run("copyName", "复制名称", "doc.on.doc", failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(name)) })
+        if hasWork, listsShare { actions.append(run("share", "分享…", "square.and.arrow.up", opensWindow: true) { this throws(ActionError) in try await this.context.service(.fileWork).share(url) }) }
+
+        // 认不准是哪一个的，凡是要动磁盘的都不给。
+        guard hasWork, let device = hit.device, let inode = hit.inode else { return actions }
+        let file = FileStamp(url: url, device: device, inode: inode), first = actions.count
+        // 应用不在这里挪动或删掉，那是卸载（规格「非目标」）。
+        let isFixed = site.fixed.contains(path) || hit.kind == .folder && FileFilter.isApp(name)
+        if !isFixed {
+            actions.append(.init(id: "rename", title: "改名…", symbol: "pencil", failureTitle: "没有改名", effect: .edit(renaming(file, name, isFolder: isFolder))))
+            if !site.readOnly.contains(device) { actions.append(change("move", "移动到…", "arrow.forward.folder", failure: "没有移动", opensWindow: true) { this throws(ActionError) in try await this.move(file) }) }
+        }
+        actions.append(change("copy", "复制到…", "doc.on.doc", failure: "没有复制", opensWindow: true) { this throws(ActionError) in try await this.copy(file) })
+        if !isFixed { actions.append(change("trash", "移到废纸篓", "trash", key: KeyCombo(51, .command), needsLayer: true, failure: "没有移到废纸篓") { this throws(ActionError) in try await this.trash(file) }) }
+        actions[first].startsGroup = true
+        return actions
+    }
+
+    private func run(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, startsGroup: Bool = false, failure: String? = nil, icon: SearchResult.Icon? = nil, opensWindow: Bool = false,
+                     _ body: @escaping @MainActor @Sendable (FileActions) async throws(ActionError) -> Void) -> SearchResult.Action {
+        SearchResult.Action(id: id, title: title, symbol: symbol, key: key, failureTitle: failure, startsGroup: startsGroup, icon: icon, opensWindow: opensWindow, effect: .run { [weak self] () throws(ActionError) in
+            guard let self else { throw .stale }
+            try await body(self)
+        })
+    }
+    private func change(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, needsLayer: Bool = false, failure: String, opensWindow: Bool = false,
+                        _ body: @escaping @MainActor @Sendable (FileActions) async throws(ActionError) -> SearchOutcome) -> SearchResult.Action {
+        SearchResult.Action(id: id, title: title, symbol: symbol, key: key, failureTitle: failure, needsLayer: needsLayer, opensWindow: opensWindow, effect: .change { [weak self] () throws(ActionError) in
+            guard let self else { throw .stale }
+            return try await body(self)
+        })
+    }
+
+    // MARK: 看磁盘
+
+    func look(_ path: String) async -> FileLook? {
+        guard let disk = try? context.service(.fileDisk) else { return nil }
+        return await lane.run("look:\(path)") { disk.look(path) }
+    }
+    /// 看不到的多半是所在目录没有权限。
+    private func isUnreadable(_ path: String) async -> Bool {
+        switch await look(path) { case .found(let facts): !facts.isReadable; case .unknown: true; case .missing, nil: false }
+    }
+    /// 确实不在那里了，或已经是另一个。看不到的不算：废纸篓多半不让看。
+    private func isGone(_ file: FileStamp) async -> Bool {
+        switch await look(file.url.path) { case .missing: true; case .found(let facts): facts.device != file.device || facts.inode != file.inode; case .unknown, nil: false }
+    }
+    /// 文件夹给用户看的名称。iCloud 云盘这类在磁盘上的名称认不出来，要问系统。
+    private func title(of folder: URL) async -> String {
+        let path = folder.path, parent = (path as NSString).deletingLastPathComponent
+        if path == FilePlaces.home || parent == FilePlaces.home, let step = FolderNames.steps(path).last { return step.title }
+        return await lane.run(nil) { FileManager.default.displayName(atPath: path) } ?? folder.lastPathComponent
+    }
+
+    // MARK: 用别的应用打开
+
+    /// 设置里选的；它不在了就用系统「终端」。
+    private func terminal() async -> URL? {
+        guard let chosen = FilesSettings.load(try? context.service(.preferences)).terminal, await look(chosen.path) != .missing else { return nil }
+        return chosen
+    }
+    /// 展开时才查。默认的排第一，面板据此在行尾写「默认」。
+    private func applications(for file: URL) throws(ActionError) -> [SearchResult.Action] {
+        let found = try context.service(.fileWork).applications(toOpen: file)
+        return found.map { application in
+            let shown = FileManager.default.displayName(atPath: application.path), title = shown.lowercased().hasSuffix(".app") ? String(shown.dropLast(4)) : shown
+            return run(application.path, title, "app", failure: "没有打开", icon: .file(application)) { this throws(ActionError) in try await this.context.service(.fileWork).open(file, with: application) }
+        } + [run("other", "选其他应用…", "ellipsis", startsGroup: true, failure: "没有打开", opensWindow: true) { this throws(ActionError) in
+            let application = try await this.context.service(.files).pick(FilePick(kind: .application)).url
+            try await this.context.service(.fileWork).open(file, with: application)
+        }]
+    }
+
+    // MARK: 改名
+
+    private func renaming(_ file: FileStamp, _ old: String, isFolder: Bool) -> SearchEdit {
+        let parent = file.url.deletingLastPathComponent()
+        // 文件夹名称里的点不是后缀。
+        func suffix(_ name: String) -> String { isFolder ? "" : (name as NSString).pathExtension }
+        func place(_ name: String) -> URL { parent.appending(path: name, directoryHint: .notDirectory) }
+        let ending = suffix(old), kept = ending.isEmpty ? old.endIndex : old.index(old.endIndex, offsetBy: -(ending.count + 1))
+        return SearchEdit(text: old, selection: old.startIndex..<kept, validate: { [weak self] name in
+            if let problem = Self.problem(in: name) { return problem }
+            guard case .found(let facts)? = await self?.look(place(name).path) else { return nil }
+            // 只改大小写时，看到的就是它自己。同一个文件的另一个名称不算。
+            let isItself = facts.device == file.device && facts.inode == file.inode && name.compare(old, options: .caseInsensitive) == .orderedSame
+            return isItself ? nil : "已有同名文件"
+        }, confirm: { name in
+            switch (ending, suffix(name)) {
+            case let (a, b) where a.lowercased() == b.lowercased(): nil
+            case ("", let new): "要加上后缀 .\(new)？"
+            case (_, ""): "要去掉后缀 .\(ending)？"
+            case (_, let new): "后缀从 .\(ending) 改成 .\(new)？"
+            }
+        }, commit: { [weak self] name throws(ActionError) in
+            guard let self else { throw .stale }
+            let moved = try await context.service(.fileWork).move(file, to: place(name)).file
+            return SearchOutcome(text: "已改名") { () throws(ActionError) in
+                try await self.moveBack(moved, to: file.url, still: "改不回去，它现在叫「\(name)」", gone: "改不回去，它已经不在原处了")
+            }
+        })
+    }
+    /// 名称本身能不能用。
+    static func problem(in name: String) -> String? {
+        if name.allSatisfy(\.isWhitespace) { return "名称不能是空的" }
+        if name.contains("/") || name.contains(":") { return "名称里不能有 / 和 :" }
+        if name == "." || name == ".." { return "名称不能用" }
+        // 磁盘按 UTF-16 单位限长；按字节算会把八十几个汉字的名称误报成太长。限得更短的磁盘由改名那一步说。
+        return name.utf16.count > Int(NAME_MAX) ? "名称太长" : nil
+    }
+
+    // MARK: 移动、复制、移到废纸篓
+
+    /// 取消时窗口一关就抛出去，中间不等别的：面板凭这一刻判断用户还在不在这里。
+    private func pickPlace(for file: FileStamp) async throws(ActionError) -> (folder: URL, place: URL) {
+        let folder = try await context.service(.files).pick(FilePick(kind: .folder)).url
+        return (folder, URL(filePath: (folder.path as NSString).appendingPathComponent(file.url.lastPathComponent), directoryHint: .notDirectory))
+    }
+    private func move(_ file: FileStamp) async throws(ActionError) -> SearchOutcome {
+        let (folder, place) = try await pickPlace(for: file), moved = try await context.service(.fileWork).move(file, to: place), title = await title(of: folder)
+        // 两份都在：原来那一行还能用，撤销只收掉多出来的那份。
+        if moved.original != nil { return SearchOutcome(text: "已复制到「\(title)」，原件没能移走", keepsRow: true, undo: discarding(moved.file, in: title)) }
+        return SearchOutcome(text: "已移动到「\(title)」") { () throws(ActionError) in
+            try await self.moveBack(moved.file, to: file.url, still: "放不回去，它还在「\(title)」", gone: "放不回去，它已经不在「\(title)」了", twice: "已放回原处，「\(title)」里还留着一份")
+        }
+    }
+    private func copy(_ file: FileStamp) async throws(ActionError) -> SearchOutcome {
+        let (folder, place) = try await pickPlace(for: file), copy = try await context.service(.fileWork).copy(file, to: place), title = await title(of: folder)
+        return SearchOutcome(text: "已复制到「\(title)」", keepsRow: true, undo: discarding(copy, in: title))
+    }
+    private func trash(_ file: FileStamp) async throws(ActionError) -> SearchOutcome {
+        let gone = try await context.service(.fileWork).trash(file)
+        return SearchOutcome(text: "已移到废纸篓") { () throws(ActionError) in
+            try await self.moveBack(gone, to: file.url, still: "放不回去，它还在废纸篓", gone: "放不回去，它已经不在废纸篓了")
+        }
+    }
+    /// 撤销：移回原处。放不回去时说它现在在哪。
+    /// 几处撤销都直接握着本对象：没了它就什么也不做，会被当成已经撤销。
+    private func moveBack(_ file: FileStamp, to old: URL, still: String, gone: String, twice: String = "") async throws(ActionError) {
+        let back: FileMove
+        do throws(ActionError) { back = try await context.service(.fileWork).move(file, to: old) } catch {
+            guard case .failed = error else { throw error }
+            throw .failed(.file, await isGone(file) ? gone : still)
+        }
+        if back.original != nil { throw .failed(.file, twice) }
+    }
+    /// 撤销复制：副本移到废纸篓，不直接删。
+    private func discarding(_ copy: FileStamp, in title: String) -> @MainActor @Sendable () async throws(ActionError) -> Void {
+        { () throws(ActionError) in
+            do throws(ActionError) { _ = try await self.context.service(.fileWork).trash(copy) } catch {
+                guard case .failed = error else { throw error }
+                throw .failed(.file, await self.isGone(copy) ? "副本已经不在「\(title)」了" : "撤不掉，副本还在「\(title)」")
+            }
+        }
+    }
+}
+
+/// 挂着的一块盘。
+struct Mount: Sendable, Equatable {
+    var path: String, device: UInt64, isReadOnly: Bool
+    /// 只取系统记着的那份，不去问盘：不答复的网络盘拖不住它。
+    static func all() -> [Mount] {
+        var disks = Array(repeating: statfs(), count: Int(max(0, getfsstat(nil, 0, MNT_NOWAIT))) + 4)   // 多留几个，免得正好又挂上一块
+        let count = getfsstat(&disks, Int32(disks.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
+        return disks.prefix(Int(max(0, count))).map { disk in
+            Mount(path: withUnsafeBytes(of: disk.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) },
+                  device: UInt64(UInt32(bitPattern: disk.f_fsid.val.0)), isReadOnly: disk.f_flags & UInt32(MNT_RDONLY) != 0)
+        }
+    }
+}
+
+/// 不给改名、移动、移到废纸篓的位置：动了会坏掉一大片，或让已添加的目录找不着。一律不分大小写地比，宁可多拦。
+struct FixedPlaces {
+    /// 这几个与它们的全部上级。
+    private var places: Set<String> = []
+    /// 直接放在这几个里面的。
+    private static let parents = Set(["/", "/Users", "/Volumes", "/Library"].map(key) + ["", "/Mobile Documents", "/CloudStorage"].map { key(FilePlaces.home + "/Library" + $0) })
+    private static let own = FolderNames.home.keys.map { FilePlaces.home + "/" + $0 } + [FilePlaces.home + "/.Trash"]
+    /// 系统的，里面也不许动；后面几处是用户与应用放东西的，除外。
+    private static let system = ["/system", "/usr", "/bin", "/sbin", "/dev", "/private"], open = ["/usr/local/", "/private/tmp/", "/private/var/folders/"]
+
+    init(roots: [String], mounts: [String]) {
+        for path in roots + mounts + Self.own {
+            var path = Self.key(path)
+            while path != "/", !path.isEmpty, places.insert(path).inserted { path = (path as NSString).deletingLastPathComponent }
+        }
+    }
+    /// 一层里可能有上千项，每行都要问，所以不经 NSString 拆。
+    func contains(_ path: String) -> Bool {
+        let path = Self.key(path)
+        guard path != "/", let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")) else { return true }
+        return places.contains(path) || Self.parents.contains(slash == path.startIndex ? "/" : String(path[..<slash]))
+            || Self.system.contains { path.hasPrefix($0) && FilePlaces.contains(path, in: $0) } && !Self.open.contains(where: path.hasPrefix)
+    }
+    /// 数据卷有两种写法，换成平常那种。
+    private static func key(_ path: String) -> String {
+        let data = "/system/volumes/data", path = path.lowercased()
+        return path.hasPrefix(data + "/") ? String(path.dropFirst(data.count)) : path
+    }
+}
