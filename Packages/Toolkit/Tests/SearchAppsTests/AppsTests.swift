@@ -59,6 +59,23 @@ import ToolkitTestSupport
         #expect(found.map(\.title) == ["流水账", "量时照"] && found.map(\.level) == [0, 0])
     }
 
+    @Test func 英文缩写找得到应用_中文名的用英文名生成() async throws {
+        for name in ["Visual Studio Code", "Google Chrome", "Final Cut Pro 11", "GitHub Desktop"] { bench.disk.put("/Applications/\(name).app", id: name) }
+        bench.disk.put("/Applications/记账本.app", id: "books", others: ["Money_Book-Helper"])
+        for (text, name) in [("vsc", "Visual Studio Code"), ("VSCode", "Visual Studio Code"), ("gc", "Google Chrome"), ("gchrome", "Google Chrome"),
+                             ("fcp", "Final Cut Pro 11"), ("fcp11", "Final Cut Pro 11"), ("gd", "GitHub Desktop"), ("ghd", "GitHub Desktop"), ("mbh", "记账本")] {
+            let found = try await bench.search(text)
+            #expect(found.map(\.title) == [name] && found.map(\.level) == [2], "\(text)")
+        }
+    }
+    @Test func 缩写排在同名与开头相同后面_只认开头_要两个词两个字母() async throws {
+        for name in ["Google Chrome", "gcloud", "gc", "Visual Studio Code", "Xcode 15"] { bench.disk.put("/Applications/\(name).app", id: name) }
+        let found = try await bench.search("gc")
+        #expect(found.map(\.title) == ["gc", "gcloud", "Google Chrome"] && found.map(\.level) == [0, 1, 2])
+        #expect(try await bench.search("sc").isEmpty)
+        #expect(try await bench.search("x15").isEmpty)
+    }
+
     // MARK: 几份同时在跑（APP-04）
 
     @Test func 同一包标识已从别处在跑时带新实例打开_自己在跑就不再另起() async throws {

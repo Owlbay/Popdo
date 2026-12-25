@@ -11,6 +11,8 @@ struct InstalledApp: Sendable, Identifiable, Equatable {
     var place: String
     /// 几个名称各一份，去重。
     var keys: [NameKey]
+    /// 各名称的英文缩写。不进 `NameKey`：那是和索引库共用的，改了要整库重扫。
+    var abbreviations: [String] = []
 }
 
 /// 本次运行读到的全部应用。只在内存里，不落盘。
@@ -33,12 +35,31 @@ struct AppCatalog: Sendable, Equatable {
                     } else if let info = disk.read(found.path) {
                         var keys: [NameKey] = []
                         for key in ([info.name] + info.others).map(Names.key) where !keys.contains(key) { keys.append(key) }
-                        apps.append(InstalledApp(path: found.path, real: found.real, modified: found.modified, info: info, place: place, keys: keys))
+                        apps.append(InstalledApp(path: found.path, real: found.real, modified: found.modified, info: info, place: place, keys: keys,
+                                                 abbreviations: Set(([info.name] + info.others).flatMap(abbreviations)).sorted()))
                     }
                 }
             }
         }
         return AppCatalog(apps: apps)
+    }
+
+    /// 「Visual Studio Code」得 vsc、vscode。小写接大写处分与不分各算一次，GitHub Desktop 才 gd、ghd 都有。
+    private static func abbreviations(_ name: String) -> [String] {
+        let words = name.split { $0.isWhitespace || $0 == "-" || $0 == "_" }
+        let humps = words.flatMap { word in
+            word.reduce(into: [Substring]()) { parts, character in
+                if let last = parts.last?.last, !(last.isLowercase && character.isUppercase) { parts[parts.count - 1].append(character) }
+                else { parts.append(Substring(String(character))) }
+            }
+        }
+        return [words, humps].flatMap { split -> [String] in
+            let words = split.map { Names.fold(String($0)).filter { $0.isASCII && ($0.isLetter || $0.isNumber) } }.filter { !$0.isEmpty }
+            guard words.count > 1 else { return [] }
+            // 数字整个留下：Final Cut Pro 11 是 fcp11。
+            let initials = words.map { $0.allSatisfy(\.isNumber) ? $0 : String($0.prefix(1)) }
+            return [initials.joined(), initials.dropLast().joined() + words[words.count - 1]].filter { $0.count(where: \.isLetter) > 1 }
+        }
     }
 
     struct Match { var app: InstalledApp, level: Int; /* 靠别名命中的才有 */ var alias: String? }
@@ -55,16 +76,19 @@ struct AppCatalog: Sendable, Equatable {
     func matches(_ text: String, aliases: [AliasRecord]) -> [Match] {
         let whole = Names.fold(text), words = whole.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
-        func level(_ keys: [NameKey]) -> Int? {
-            func best(_ needle: String) -> Int? { keys.compactMap { Names.level($0, needle) }.min() }
+        func level(_ keys: [NameKey], _ abbreviations: [String]) -> Int? {
+            // 缩写只认开头，和拼音首字母前缀同级；认中间的话「sc」也会找出 Visual Studio Code。
+            func best(_ needle: String) -> Int? {
+                (keys.compactMap { Names.level($0, needle) } + (abbreviations.contains { $0.hasPrefix(needle) } ? [2] : [])).min()
+            }
             let each = words.map(best)
             return [best(whole), each.contains(nil) ? nil : each.compactMap(\.self).max()].compactMap(\.self).min()
         }
         let aliases = aliases.map { (record: $0, key: Names.key($0.alias)) }
         return apps.enumerated().compactMap { index, app -> (index: Int, match: Match)? in
-            let plain = level(app.keys)
+            let plain = level(app.keys, app.abbreviations)
             let own = aliases.first { $0.record.matches(app) }
-            if let own, let level = level(app.keys + [own.key]), level < plain ?? .max { return (index, Match(app: app, level: level, alias: own.record.alias)) }
+            if let own, let level = level(app.keys + [own.key], app.abbreviations), level < plain ?? .max { return (index, Match(app: app, level: level, alias: own.record.alias)) }
             return plain.map { (index, Match(app: app, level: $0)) }
         }
         // 名称短的在前；完全同名的按应用文件夹的次序。
