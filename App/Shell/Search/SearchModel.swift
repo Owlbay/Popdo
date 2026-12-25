@@ -24,7 +24,8 @@ extension SearchCategory {
 @MainActor @Observable final class SearchModel {
     struct RowID: Hashable { let source: String, item: String }
     struct Row: Identifiable {
-        let id: RowID, item: SearchResult
+        let id: RowID
+        fileprivate(set) var item: SearchResult
         /// 归哪一组；nil 不归类，排在最后。
         let category: SearchCategory?
         /// 非 nil 时是组末的「全部文件 200+」，执行它就只看那一类。
@@ -33,13 +34,40 @@ extension SearchCategory {
         fileprivate var isHeld = false
         /// 非 nil 时回车不执行，并显示这句原因。
         var unavailable: String?
+        /// 刚在这里处理过（移走、改名），不能再执行。
+        fileprivate(set) var isDone = false
+        /// 盖上「变灰原因」「已处理」之前来源给的那份，撤销时换回去。
+        fileprivate var original: SearchResult?
+        /// 看图标认得出是文件夹，念的时候要说。
+        var kind: String? { category == .folders && total == nil ? "文件夹" : nil }
+        /// 对应磁盘上的哪一个。悬停时写出完整路径。
+        var file: URL? { item.dragFile ?? item.quickLook ?? { if case .file(let file) = item.icon { file } else { nil } }() }
         /// 列表里有同名的，要写出归属才分得清。
         var isAmbiguous = false
         /// 图标和灰色都不会念，名称以外的都在这里。
         var spokenDetail: String {
             if total != nil { return item.origin }
             let accessories = item.accessories.map { switch $0 { case .text(let text), .symbol(_, let text), .button(let text), .tag(let text): text } }
-            return ([unavailable, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories).joined(separator: "，")
+            return ([isDone ? nil : unavailable, kind, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + (item.isRemote ? ["还在云端"] : [])).joined(separator: "，")
+        }
+    }
+    /// 动作层里的一页：最底下多半是选中行的动作，往里是「打开方式」、改名、确认。
+    struct Page {
+        struct Ask { let text: String, isDestructive: Bool, run: () -> Void }
+        enum Content { case actions, submenu([SearchResult.Action]), edit(SearchEdit, SearchResult.Action), ask(Ask) }
+        let title: String, content: Content
+        /// 每展开一页换一个，面板据此知道换了一页、该把键盘放到哪里。
+        fileprivate(set) var id = 0
+        /// 筛选动作的字；改名时是新名称。
+        fileprivate(set) var text = ""
+        /// 新名称不能用的原因。改一个字就撤下。
+        fileprivate(set) var problem: String?
+        /// 选中的动作。`index` 是它最近所在的位置，动作失效后从这里继续移动。
+        fileprivate var chosen: (id: String, index: Int)?
+        /// 列着动作的那几页，能筛选、能上下选。
+        var isMenu: Bool { switch content { case .actions, .submenu: true; case .edit, .ask: false } }
+        fileprivate init(_ title: String = "", _ content: Content = .actions, text: String = "", first: SearchResult.Action? = nil) {
+            self.title = title.filter { $0 != "…" }; self.content = content; self.text = text; chosen = first.map { ($0.id, 0) }
         }
     }
     enum Phase: Equatable { case loading, finished, failed(ActionError) }
@@ -63,7 +91,13 @@ extension SearchCategory {
         var source: String { switch self { case .row(let id): id.source; case .folder(let place): place.source } }
         func matches(_ row: Row) -> Bool { switch self { case .row(let id): row.id == id; case .folder(let place): row.item.enter?.isSamePlace(as: place) == true } }
     }
-    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [] }
+    /// 面板自己写在行上的。与结果分开记，每次重排都盖上去：下一批可能还照旧列着它，也可能已经没有了。换词才清。
+    private enum Mark { case gone(String), done }
+    /// 正在改动磁盘。
+    private struct Work { let id: Int, title: String, task: Task<Void, Never>; var isShown = false, isCancelled = false }
+    /// 改动的结果，写在底栏，下次输入时撤下。
+    private struct Outcome { let text: String; var row: RowID?, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? }
+    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount? }
     /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
     struct Block: Identifiable {
         enum Content { case row(Row), strip(Strip) }
@@ -95,8 +129,18 @@ extension SearchCategory {
     /// 按住 ⌘ 时各行的数字，按下那一刻定的，松开前不变。
     private var numbers: [RowID: Int] = [:]
     @ObservationIgnored private var isNumbering = false
-    /// ⌘K 展开的动作层里选中的动作；nil 即没有展开。`index` 是它最近所在的位置，动作失效后从这里继续移动。
-    private var action: (id: String, index: Int)?
+    /// ⌘K 展开的动作层，最后一页在最上面；空的即没有展开。
+    private var pages: [Page] = []
+    @ObservationIgnored private var marks: [RowID: Mark] = [:]
+    /// 动手前在等的一件事：复核、取下一层、查新名称。`isPreview`：只是预览要看，真要执行时让开。
+    @ObservationIgnored private var waiting: (id: Int, isPreview: Bool, task: Task<Void, Never>)?
+    /// 等得久了，要转圈。
+    private(set) var isSlow = false
+    private var work: Work?
+    private var outcome: Outcome?
+    @ObservationIgnored private var lastID = 0
+    /// 每换一次词、类别或位置加一。
+    @ObservationIgnored private(set) var round = 0
     private(set) var phases: [String: Phase] = [:]
     /// 宿主来源加已开启组件的来源，按 `order` 排好。
     private(set) var sources: [SearchSourceDescriptor] = []
@@ -108,11 +152,16 @@ extension SearchCategory {
     private var isSplit = false
     /// 这一问全部来源都答完过。只有一组时，答完才去掉组名、展开；之后重查不再收回去。
     @ObservationIgnored private var isSettled = false
-    private var isPreviewing = false
+    /// Quick Look 正在看的那个，复核过才写在这里。换到别的行后，新的复核完之前仍是它。
+    private var previewed: URL?
     private var app: TargetApp?
 
     /// 结果、选中行或动作层变了。面板当场据此改高，等 SwiftUI 通知会慢一帧。
     @ObservationIgnored var onChange: () -> Void = {}
+    /// 改动做完时面板已经收起，换个办法说。为真的是没做成。
+    @ObservationIgnored var tell: (SearchOutcome, Bool) -> Void = { _, _ in }
+    /// 旁白念一句。
+    @ObservationIgnored var say: (String) -> Void = { _ in }
     /// 可见行的图标与选中行的缩略图，收起时清空。
     let images: SearchImages
     private let center: any CommandCenter, host: [any SearchSource]
@@ -145,21 +194,41 @@ extension SearchCategory {
         return titles.isEmpty ? "搜索" : titles.joined(separator: "、")
     }
     var selected: Row? { rows.first { $0.id == selection } }
-    var isActionsOpen: Bool { action != nil }
+    var isActionsOpen: Bool { !pages.isEmpty }
+    /// 动作层现在的这一页。
+    var page: Page? { pages.last }
+    /// 这一页的全部动作，不看筛选。
+    var allActions: [SearchResult.Action] {
+        switch page?.content { case .actions: selected?.item.actions ?? []; case .submenu(let actions): actions; case .edit, .ask, nil: [] }
+    }
+    /// 这一页列着的动作：打了字就只列名称对得上的，次序不变。
+    var actions: [SearchResult.Action] {
+        guard isFiltering, let page else { return allActions }
+        return allActions.filter { !CommandSearch.ranked([ActionDescriptor(id: "action", title: $0.title)], query: page.text).isEmpty }
+    }
+    var isFiltering: Bool { page.map { $0.isMenu && !$0.text.isEmpty } ?? false }
     /// 选中的动作现在排第几。没有展开，或刷新后已没有这个动作时为 nil。
-    var actionIndex: Int? { action.flatMap { action in selected?.item.actions.firstIndex { $0.id == action.id } } }
+    var actionIndex: Int? { page?.chosen.flatMap { chosen in actions.firstIndex { $0.id == chosen.id } } }
     /// 回车不可用的原因，显示在底栏。
-    var unavailable: String? { selected.flatMap { $0.unavailable ?? (isActionsOpen && actionIndex == nil ? "这个动作已失效，请重新选择" : nil) } }
+    var unavailable: String? { selected.flatMap { $0.unavailable ?? (page?.isMenu == true && !isFiltering && actionIndex == nil ? "这个动作已失效，请重新选择" : nil) } }
     var isLoading: Bool { phases.values.contains(.loading) }
     /// 第一批结果还没到，此时没有东西可显示。
     var isWaiting: Bool { rows.isEmpty && strips.isEmpty && isLoading }
-    /// 底栏左侧：失效原因，来源自己给的状态，或还在查的来源。
+    /// 底栏左侧：正在做的改动，失效原因，改动的结果，来源自己给的状态，或还在查的来源。
     var status: String? {
-        if let unavailable { return unavailable }
+        if let work, work.isShown { return work.title }
+        if let unavailable, selected?.isDone != true || outcome == nil { return unavailable }
+        if let outcome { return outcome.text }
         if isWaiting { return nil }
         let loading = sources.filter { phases[$0.id] == .loading && batches[$0.id]?.status == nil }.map(\.title)
         let texts = sources.compactMap { batches[$0.id]?.status } + (loading.isEmpty ? [] : ["正在查\(loading.joined(separator: "、"))"])
         return texts.isEmpty ? nil : texts.joined(separator: "，")
+    }
+    /// 底栏那句话后面的按钮。
+    enum StatusButton: String { case undo = "撤销", cancel = "取消" }
+    var statusButton: StatusButton? {
+        if let work, work.isShown { return .cancel }
+        return outcome?.undo != nil && status == outcome?.text ? .undo : nil
     }
     var hasMoreActions: Bool { selected.map { $0.unavailable == nil && $0.item.actions.count > 1 } ?? false }
     /// 类别条上的各类，照画板的次序，只列有来源的。不到两类就没有可切换的，不画。
@@ -216,7 +285,15 @@ extension SearchCategory {
         return app
     }
     /// Quick Look 正在看的文件，跟着选中行走。
-    var quickLook: URL? { isPreviewing ? selected?.item.quickLook : nil }
+    var quickLook: URL? { previewed }
+    /// 选中的在哪一组；只有一组时不分，也就没有。
+    var group: SearchCategory? { isSplit ? selected?.category : nil }
+    /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
+    var summary: String {
+        if isBlank && category == nil { return "" }   // 刚打开，还没找什么
+        if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
+        return groups.compactMap { group in group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
+    }
 
     // MARK: 查询
 
@@ -282,7 +359,7 @@ extension SearchCategory {
             if tokens != self.tokens { remember(query, self.tokens, selection); category = nil }
             return search(text, tokens, selecting: tokens.first { $0.trail != nil }.flatMap(below))
         }
-        action = nil
+        stopWaiting(); pages = []
         ask(sources)
     }
     /// 可用动作或来源变了：宿主的来源原词重查，已选中的对象不换。组件的来源只管多了少了，不因为别处的变化重问。
@@ -297,13 +374,15 @@ extension SearchCategory {
     /// 不收起面板的动作做完了：重查。选中的那一行因此没有了（「去开启」由命令接手），就从头选，不停在失效的行上。
     func settle() {
         guard session != nil else { return }
-        action = nil
+        stopWaiting(); pages = []
         refresh()
         if let selected, selected.unavailable != nil, selected.item.unavailable == nil { search(query, tokens) }
     }
     func close() {
+        stopWaiting()
         asks.keys.forEach(forget)
-        query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; action = nil; numbers = [:]; isNumbering = false; isPreviewing = false
+        query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; pages = []; numbers = [:]; isNumbering = false; previewed = nil
+        marks = [:]; outcome = nil; work = nil   // 正在做的照常做完，结果由 `tell` 说
         origin = nil; wanted = nil; aliases = []; hasListed = false
         app = nil; target = nil
         images.clear()
@@ -356,7 +435,9 @@ extension SearchCategory {
 
     private func search(_ text: String, _ tokens: [SearchToken], selecting wanted: Wanted? = nil) {
         let old = place
-        query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; action = nil; numbers = [:]; isPreviewing = false; isSettled = false
+        stopWaiting(); round += 1
+        if text != query || tokens != self.tokens { marks = [:]; outcome = nil }
+        query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
         self.wanted = wanted
         if case .row(let id) = wanted { visited = [id] }   // 原来在四条之外的也列出来
         if place == nil { origin = nil }
@@ -424,7 +505,7 @@ extension SearchCategory {
 
     private func rebuild() {
         defer {
-            if quickLook == nil { isPreviewing = false }
+            if selected?.item.quickLook == nil { previewed = nil }
             onChange()
         }
         if !phases.values.contains(.loading) { isSettled = true }
@@ -452,11 +533,13 @@ extension SearchCategory {
                 let deeper = rows.firstIndex(where: \.item.isDeeper) ?? rows.count   // 不越过分界
                 rows.insert(row, at: row.item.isDeeper ? min(max(index, deeper), rows.count) : min(index, deeper))
             }
+            var sum: SearchCount?
             if let category {
                 let id = RowID(source: "", item: "all.\(category.rawValue)"), total = total(of: category, in: all)
+                if !all.isEmpty { sum = total }
                 if isCapped && total.value > count || selection == id { rows.append(Row(id: id, item: Self.all(category, total), category: category, total: total)) }
             }
-            return Group(category: category, rows: rows, strips: strips.removeValue(forKey: category) ?? [])
+            return Group(category: category, rows: rows, strips: strips.removeValue(forKey: category) ?? [], total: sum)
         }
         // 命令与应用看谁有更像的；文件夹、文件晚到，固定在后面，看见的行才不往下跳。
         func place(_ group: Group) -> (Int, Int, Int) {
@@ -470,16 +553,26 @@ extension SearchCategory {
         }
         groups = built.sorted { place($0) < place($1) }
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
-        for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1 } }
+        for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)
 
         // 动作层保持展开：收起会让回车落到默认动作上，那不是用户选的那个（HST-04）。
-        if let index = actionIndex { action?.index = index }
+        if let index = actionIndex { pages[pages.count - 1].chosen?.index = index }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
         // 垫底的几行要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」上。
         if selection == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
         if selection == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
         if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
+    }
+    private func mark(_ row: inout Row) {
+        guard let mark = marks[row.id] else { return }
+        row.original = row.item
+        // 文件已经不在那里，缩略图、预览、拖出都不给了。
+        row.item.preview = nil; row.item.quickLook = nil; row.item.dragFile = nil
+        switch mark {
+        case .gone(let reason): row.unavailable = reason
+        case .done: row.unavailable = "已处理"; row.isDone = true; row.item.accessories = [.tag("已处理")]
+        }
     }
     /// 上一次列着、这次结果里没有了，但要留在原位的行，连同在那一组里排第几。
     private func lost(from groups: [Group], seen: Set<RowID>) -> [SearchCategory?: [(index: Int, row: Row)]] {
@@ -490,13 +583,14 @@ extension SearchCategory {
                 let isLoading = phases[row.id.source] == .loading
                 // 只是被晚到的挤到后面、没列出来的不算不见，回车照样执行它（APP-03）。
                 let isUnlisted = batches[row.id.source]?.unlisted.contains(row.id.item) == true
-                guard row.id == selection || visited.contains(row.id) && (isUnlisted || isLoading) else {
+                guard row.id == selection || marks[row.id] != nil || visited.contains(row.id) && (isUnlisted || isLoading) else {
                     if row.isHeld { dropped += 1 }   // 撤掉的不再占位置，后面的跟着上移
                     continue
                 }
                 // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
                 row.unavailable = isUnlisted ? row.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
-                row.isHeld = true
+                row.isHeld = true; row.isDone = false
+                if let original = row.original { row.item = original; row.original = nil }
                 lost[group.category, default: []].append((index - dropped, row))
             }
         }
@@ -513,20 +607,24 @@ extension SearchCategory {
     }
     /// 级别垫底：它不算这一组的结果，不能把整组带到前面。
     private static func all(_ category: SearchCategory, _ total: SearchCount) -> SearchResult {
-        // 「多」只能跟在整十后面。
-        let count = total.isExact ? "\(total.value) 项" : total.value.isMultiple(of: 10) ? "\(total.value) 多项" : "至少 \(total.value) 项"
-        return SearchResult(id: category.rawValue, title: category.allTitle, icon: .symbol(""), origin: count, level: .max, actions: [])
+        SearchResult(id: category.rawValue, title: category.allTitle, icon: .symbol(""), origin: spoken(total), level: .max, actions: [])
+    }
+    /// 「多」只能跟在整十后面。
+    private static func spoken(_ count: SearchCount) -> String {
+        count.isExact ? "\(count.value) 项" : count.value.isMultiple(of: 10) ? "\(count.value) 多项" : "至少 \(count.value) 项"
     }
 
     // MARK: 键盘
 
     func move(_ step: Int) {
-        if let action {
-            guard let actions = selected?.item.actions, !actions.isEmpty else { return }
+        if let page {
+            let actions = actions
+            guard page.isMenu, !actions.isEmpty else { return }
+            stopWaiting()
             // 失效的动作已不占位置，它后面的一个正好顶到原位。
-            let target = actionIndex.map { $0 + step } ?? (step > 0 ? action.index + step - 1 : action.index + step)
+            let last = page.chosen?.index ?? 0, target = actionIndex.map { $0 + step } ?? (step > 0 ? last + step - 1 : last + step)
             let index = min(max(target, 0), actions.count - 1)
-            self.action = (actions[index].id, index)
+            pages[pages.count - 1].chosen = (actions[index].id, index)
             onChange()   // 离开失效的动作后，底栏的原因就没有了
         } else if let index = rows.firstIndex(where: { $0.id == selection }) {
             select(rows[min(max(index + step, 0), rows.count - 1)].id)
@@ -554,47 +652,229 @@ extension SearchCategory {
     func select(_ id: RowID) {
         guard rows.contains(where: { $0.id == id }) else { return }
         guard id != selection else { closeActions(); return }   // 点已选中的那行也收起动作层
-        selection = id; action = nil
+        stopWaiting()
+        selection = id; pages = []
+        if previewed != nil { if let item = selected?.item, item.quickLook != nil, !item.isRemote { look() } else { previewed = nil } }
         rebuild()   // 离开已失效的那一行后，它就不必再留着
     }
     func selectAction(_ id: String) {
-        action = (id, selected?.item.actions.firstIndex { $0.id == id } ?? 0)
+        guard page?.isMenu == true, let index = actions.firstIndex(where: { $0.id == id }) else { return }
+        if page?.chosen?.id != id { stopWaiting() }
+        pages[pages.count - 1].chosen = (id, index)
         onChange()
     }
     func toggleActions() {
-        defer { onChange() }
-        guard action == nil, let selected, selected.unavailable == nil, let first = selected.item.actions.first else { action = nil; return }
-        action = (first.id, 0)
+        if isActionsOpen { return closeActions() }
+        if let selected, selected.unavailable == nil, let first = selected.item.actions.first { push(Page(first: first)) }
     }
+    /// 整层收起。
     func closeActions() {
-        guard action != nil else { return }
-        action = nil
+        guard isActionsOpen else { return }
+        stopWaiting(); pages = []
         onChange()
+    }
+    private func push(_ page: Page) {
+        lastID += 1
+        pages.append(page); pages[pages.count - 1].id = lastID
+        onChange()
+    }
+    /// 退回上一页；只有一页时就是收起。
+    func closePage() {
+        guard isActionsOpen else { return }
+        stopWaiting(); pages.removeLast()
+        onChange()
+    }
+    /// 在动作层里打字：筛选动作，或写新名称。
+    func write(_ text: String) {
+        guard let page, text != page.text else { return }
+        stopWaiting()
+        pages[pages.count - 1].text = text; pages[pages.count - 1].problem = nil
+        if page.isMenu { pages[pages.count - 1].chosen = actions.first.map { ($0.id, 0) } }
+        onChange()
+    }
+    /// 在动作层里再确认一次。
+    func ask(_ title: String, _ text: String, isDestructive: Bool = false, run: @escaping () -> Void) {
+        let page = Page(title, .ask(.init(text: text, isDestructive: isDestructive, run: run)))
+        push(page)
+        say("\(page.title)，\(text)")   // 焦点离开了输入框，旁白自己不会念
+    }
+    func edit(_ edit: SearchEdit, _ action: SearchResult.Action) { push(Page(action.title, .edit(edit, action), text: edit.text)) }
+    /// 展开下一层。
+    func expand(_ action: SearchResult.Action, _ load: @escaping @MainActor @Sendable () async throws(ActionError) -> [SearchResult.Action]) {
+        wait { [weak self] in
+            do throws(ActionError) {
+                let actions = try await load()
+                return { if let first = actions.first { self?.push(Page(action.title, .submenu(actions), first: first)) } }
+            } catch { return { self?.report(error, action.failureTitle) } }
+        }
+    }
+    /// 新名称能不能用。不能就写在输入框下面。
+    func validate(_ edit: SearchEdit, _ text: String, then: @escaping () -> Void) {
+        wait { [weak self] in
+            let problem = await edit.validate(text)
+            return { [weak self] in
+                guard let self, let problem, !pages.isEmpty else { return then() }
+                pages[pages.count - 1].problem = problem
+                say(problem); onChange()
+            }
+        }
     }
     /// 开关 Quick Look。选中的没有可看的文件时返回 false。
     @discardableResult func togglePreview() -> Bool {
-        guard selected?.item.quickLook != nil else { return false }
-        isPreviewing.toggle()
+        guard let item = selected?.item, item.quickLook != nil else { return false }
+        if previewed != nil { previewed = nil; onChange() }
+        else if item.isRemote { ask("预览", "文件还在云端，预览会先下载。") { [weak self] in self?.look() } } else { look() }
+        return true
+    }
+    private func look() { confirm(isPreview: true) { [weak self] in self?.previewed = self?.selected?.item.quickLook; self?.onChange() } }
+    /// 返回上一层：先作废在等的，再收 Quick Look，再一页页收动作层。已在最外层时返回 false，由面板收起。
+    func back() -> Bool {
+        let wasWaiting = stopWaiting()
+        if previewed != nil { previewed = nil; onChange(); return true }
+        if wasWaiting { return true }
+        guard isActionsOpen else { return false }
+        closePage()
+        return true
+    }
+
+    // MARK: 执行之前
+
+    /// 正在等着执行，再按回车不算。预览在等的不算：真要执行时让开。
+    var isAboutToRun: Bool { waiting?.isPreview == false }
+    /// 动手之前先看选中的还是不是原来那一个。没有可复核的当场接着做；不通过就变灰、写原因，面板与词都不动。
+    func confirm(isPreview: Bool = false, _ then: @escaping () -> Void) {
+        guard !isAboutToRun, let row = selected, row.unavailable == nil else { return }
+        guard let verify = row.item.verify else { stopWaiting(); return then() }
+        wait(isPreview: isPreview) { [weak self] in
+            let reason = await verify()
+            return { [weak self] in
+                guard let self, selected?.id == row.id, selected?.unavailable == nil else { return }
+                if let reason { reject(row.id, reason) } else { then() }
+            }
+        }
+    }
+    /// 复核没有通过。
+    func reject(_ row: RowID, _ reason: String) {
+        marks[row] = .gone(reason)
+        if row == selection { stopWaiting(); pages = []; say(reason) }
+        rebuild()
+    }
+    /// 作废了的不再回来：读网络盘可能停在系统里，取消了也不返回。
+    private func wait(isPreview: Bool = false, _ body: @escaping @MainActor () async -> (@MainActor () -> Void)) {
+        stopWaiting(); lastID += 1
+        let id = lastID
+        waiting = (id, isPreview, Task { [weak self] in
+            let next = await body()
+            guard let self, waiting?.id == id else { return }
+            stopWaiting(); next()
+        })
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            if let self, waiting?.id == id { isSlow = true }
+        }
+    }
+    @discardableResult private func stopWaiting() -> Bool {
+        guard let waiting else { return false }
+        waiting.task.cancel(); self.waiting = nil
+        if isSlow { isSlow = false }
+        return true
+    }
+
+    // MARK: 改动磁盘
+
+    var isWorking: Bool { work != nil }
+    /// 做完留在面板里：底栏写结果与「撤销」，那一行写成已处理。
+    /// 一次只做一件：正在做别的时返回 false，什么也不动。
+    /// - Parameter isQuiet: 先不写「正在…」，等 `showWork()`：文件夹还没选好。
+    @discardableResult func change(_ action: SearchResult.Action, of row: RowID?, isQuiet: Bool = false, _ body: @escaping @MainActor () async throws(ActionError) -> SearchOutcome) -> Bool {
+        guard !isWorking else { return false }
+        // 「复制到…」去掉后半截，「正在复制」才是一句话。
+        let title = action.title.replacing("到…", with: "").replacing("…", with: "")
+        pages = []
+        start("正在\(title)", isQuiet: isQuiet) { [weak self] in
+            do throws(ActionError) {
+                let done = try await body()
+                return { [weak self] isHere in
+                    guard let self else { return }
+                    guard isHere else { return tell(done, false) }
+                    if let row { marks[row] = .done }
+                    outcome = Outcome(text: done.text, row: row, undo: done.undo)
+                    say(done.text); rebuild()
+                }
+            } catch { return { self?.report(error, action.failureTitle ?? "没有完成", isHere: $0) } }
+        }
         onChange()
         return true
     }
-    /// 返回上一层：先收 Quick Look，再收动作层。已在最外层时返回 false，由面板收起。
-    func back() -> Bool {
-        if isPreviewing { return togglePreview() }
-        guard isActionsOpen else { return false }
-        closeActions()
+    func undo() {
+        guard work == nil, let outcome, let undo = outcome.undo else { return }
+        start("正在撤销") { [weak self] in
+            do throws(ActionError) {
+                try await undo()
+                return { [weak self] isHere in
+                    guard let self, isHere else { return }
+                    if let row = outcome.row { marks[row] = nil }
+                    self.outcome = nil
+                    say("已撤销"); rebuild()
+                    if let row = outcome.row { askAgain(row.source) }   // 来源可能已经把它撤下了
+                }
+            } catch { return { self?.report(error, nil, isHere: $0) } }   // 它现在在哪，原因里说了
+        }
+    }
+    /// 要说给用户听的原因。自己取消的、组件已经交代过的为 nil。
+    static func reason(for error: ActionError, in catalog: Catalog) -> String? {
+        if error == .cancelled { return nil }
+        if case .failed(.told, _) = error { return nil }
+        return FailureNotice.text(for: error, in: catalog)
+    }
+    /// 没做成的原因写在底栏：弹窗会让面板失去键盘而收起。
+    func report(_ error: ActionError, _ title: String?, isHere: Bool = true) {
+        guard let reason = Self.reason(for: error, in: center.catalog) else { return onChange() }
+        let text = title.map { "\($0)：\(reason)" } ?? reason
+        guard isHere else { return tell(SearchOutcome(text: text), true) }
+        outcome = Outcome(text: text)
+        say(text); onChange()
+    }
+    private func start(_ title: String, isQuiet: Bool = false, _ body: @escaping @MainActor () async -> (@MainActor (_ isHere: Bool) -> Void)) {
+        lastID += 1
+        let id = lastID
+        work = Work(id: id, title: title, task: Task { [weak self] in
+            let finish = await body()
+            let isHere = self?.work?.id == id   // 收起后又打开的不算
+            if isHere { self?.work = nil }
+            finish(isHere)
+        })
+        if isQuiet { return }
+        // 一下就做完的不闪。
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            if self?.work?.id == id { self?.showWork() }
+        }
+    }
+    func showWork() { if work?.isShown == false { work?.isShown = true; onChange() } }
+    /// 取消正在做的。没有在做，或已经取消过、还没停下来时返回 false。
+    @discardableResult func cancelWork() -> Bool {
+        guard let work, !work.isCancelled else { return false }
+        self.work?.isCancelled = true
+        work.task.cancel()
         return true
     }
+
     /// 回车会执行的动作。没有选中，或对象、动作已失效时为 nil。
     var pending: SearchResult.Action? {
         guard let selected, unavailable == nil else { return nil }
-        return actionIndex.map { selected.item.actions[$0] } ?? selected.item.actions.first
+        guard isActionsOpen else { return selected.item.actions.first }
+        return actionIndex.map { actions[$0] }
     }
-    /// 选中的条目上，这个按键对应的动作。不带 ⌘⌥⌃ 的键平时是在打字，只有动作层展开时才算（规格 9：空格）。
+    /// 选中的条目上，这个按键对应的动作（规格第 4 节「按键在哪里有效」）。不带 ⌘⌥⌃ 的键平时是在打字，只有动作层展开、还没打字时才算。
     func action(for key: KeyCombo) -> SearchResult.Action? {
-        guard isActionsOpen || !key.modifiers.isDisjoint(with: [.command, .option, .control]), !Self.ownKeys.contains(key), let selected, selected.unavailable == nil else { return nil }
-        return selected.item.actions.first { $0.key == key }
+        guard !Self.ownKeys.contains(key), let selected, selected.unavailable == nil else { return nil }
+        let isTyping = key.modifiers.isDisjoint(with: [.command, .option, .control]) || key == Self.deleteLine
+        guard let page else { return isTyping ? nil : selected.item.actions.first { $0.key == key && !$0.needsLayer } }
+        return isTyping && isFiltering ? nil : allActions.first { $0.key == key }
     }
-    /// 执行、返回、上下选择由面板自己用，条目写了也不算。
-    private static let ownKeys: Set<KeyCombo> = [KeyCombo(36), KeyCombo(53), KeyCombo(125), KeyCombo(126)]
+    /// ⌘⌫ 在输入框里是删到行首。
+    private static let deleteLine = KeyCombo(51, .command)
+    /// 执行、返回、上下选择、进入由面板自己用，条目写了也不算。
+    private static let ownKeys: Set<KeyCombo> = [KeyCombo(36), KeyCombo(53), KeyCombo(125), KeyCombo(126), KeyCombo(48)]
 }

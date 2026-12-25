@@ -361,12 +361,14 @@ private final class Finder: Component, SearchProviding {
         model.rewrite("报价", [])
         #expect(model.tokens.isEmpty && model.query == "报价" && model.emptyActions.isEmpty && Finder.requests.last?.tokens.isEmpty == true)
     }
-    @Test func 动作层不盖住缩略图() {
+    @Test func 动作层可以盖住缩略图的下半部分_不为它多占高度() {
         model.open(); model.type("合同/")
         var row = item("1"); row.preview = .init(file: URL(filePath: "/不存在/报价单.pdf"))
         row.actions = (0..<4).map { .init(id: "\($0)", title: "\($0)", symbol: "doc") {} }
         files(row); #expect(SearchLayout.content(of: model) == 300)
-        model.toggleActions(); #expect(SearchLayout.content(of: model) == 320)     // 画板 BaseSearchFileActions
+        model.toggleActions(); #expect(SearchLayout.content(of: model) == 300)     // 画板 BaseSearchFileActions
+        row.actions = (0..<16).map { .init(id: "\($0)", title: "\($0)", symbol: "doc") {} }; files(row)
+        #expect(SearchLayout.layer(of: model) == 262 && SearchLayout.content(of: model) == 368)   // 再多就滚动，内容区也到顶
     }
     /// 画板 BaseSearchActions：线高 1、上下各留 5。
     @Test func 动作之间的分隔线占高度_上下键不停在线上_第一个前面不画() {
@@ -657,6 +659,109 @@ private final class Finder: Component, SearchProviding {
             #expect(!panel.control(panel.field, textView: editor, doCommandBy: selector))
         }
         _ = panel.performKeyEquivalent(with: key(126, "\u{F700}", .command)); #expect(model.place?.title == "合同" && editor.hasMarkedText())
+    }
+    // MARK: 按键在哪里有效（规格第 4 节那张表，一格一条）
+
+    /// 一个文件，动作的键照规格；执行过的记在 `ran`。
+    private final class Ran { var ids: [String] = [], named: [String] = [] }
+    private func fileRow(_ ran: Ran) -> SearchResult {
+        func action(_ id: String, _ key: KeyCombo? = nil, needsLayer: Bool = false) -> SearchResult.Action {
+            .init(id: id, title: id, symbol: "doc", key: key, needsLayer: needsLayer, effect: .change { ran.ids.append(id); return SearchOutcome(text: "已\(id)") })
+        }
+        var row = file(action("打开"), .init(id: "预览", title: "预览", symbol: "eye", key: KeyCombo(49)) { Issue.record("面板自己看") }, action("在访达中显示", KeyCombo(36, .command)), action("复制文件", KeyCombo(8, .command)),
+                       action("移到废纸篓", KeyCombo(51, .command), needsLayer: true),
+                       .init(id: "改名", title: "改名…", symbol: "pencil", effect: .edit(SearchEdit(text: "报价单.pdf", selection: "报价单.pdf".startIndex..<"报价单.pdf".firstIndex(of: ".")!) { name in
+                           ran.named.append(name); return SearchOutcome(text: "已改名")
+                       })))
+        row.title = "报价单.pdf"
+        return row
+    }
+    private enum Place { case list, layer, filter, naming }
+    /// 摆成表里的一列，搜索词是「报价」，光标在末尾。
+    private func at(_ place: Place, _ ran: Ran) throws {
+        try #require(panel.field.currentEditor() as? NSTextView).insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
+        source.update.last!(.finished([fileRow(ran), item("2")]))
+        if place == .naming { panel.perform(try #require(panel.model.selected?.item.actions.last)) } else if place != .list { panel.model.toggleActions() }
+        if place == .filter { try #require(layerEditor).insertText("复制", replacementRange: NSRange(location: NSNotFound, length: 0)) }
+    }
+    private var layerEditor: NSTextView? { panel.layerField.currentEditor() as? NSTextView }
+    /// 按下一个键，与系统分发的次序一样：带 ⌘ 的先问窗口，没人要才当打字。返回面板有没有自己用掉。
+    private func strike(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = []) -> Bool {
+        if modifiers.contains(.command) { return panel.performKeyEquivalent(with: key(code, characters, modifiers)) }
+        let editor = panel.firstResponder as? NSTextView, old = editor?.string
+        panel.sendEvent(key(code, characters, modifiers))
+        return editor?.string == old
+    }
+    private func enter() { _ = panel.control(panel.model.isActionsOpen ? panel.layerField : panel.field, textView: panel.firstResponder as! NSTextView, doCommandBy: #selector(NSResponder.insertNewline(_:))) }
+    private func escape() { _ = panel.control(panel.model.isActionsOpen ? panel.layerField : panel.field, textView: panel.firstResponder as! NSTextView, doCommandBy: #selector(NSResponder.cancelOperation(_:))) }
+    private func settled(_ ran: Ran, _ ids: [String]) async -> Bool { await eventually { ran.ids == ids && !panel.model.isWorking } }
+
+    @Test func 回车_列表里做默认的_层里做选中的_打了字做筛出来的第一个_改名是提交() async throws {
+        for (place, wanted) in [(Place.list, "打开"), (.layer, "打开"), (.filter, "复制文件")] {
+            let ran = Ran(); panel.model.open(); try at(place, ran); enter(); #expect(await settled(ran, [wanted]), "\(place) \(ran.ids)")
+        }
+        let ran = Ran(); panel.model.open(); try at(.naming, ran)
+        try #require(layerEditor).insertText("合同", replacementRange: NSRange(location: NSNotFound, length: 0)); enter()
+        #expect(await eventually { ran.named == ["合同.pdf"] && !panel.model.isWorking } && ran.ids.isEmpty && panel.model.status == "已改名")
+    }
+    @Test func Esc_一层一层退_改名是放弃() throws {
+        let ran = Ran()
+        try at(.filter, ran); escape(); #expect(!panel.model.isActionsOpen && panel.model.query == "报价" && panel.field.currentEditor()?.selectedRange == NSRange(location: 2, length: 0))
+        panel.model.toggleActions(); #expect(panel.model.page?.text == ""); panel.model.selectAction("改名"); enter(); #expect(!panel.model.page!.isMenu)
+        escape(); #expect(panel.model.page?.isMenu == true); escape(); #expect(!panel.model.isActionsOpen && ran.named.isEmpty)
+    }
+    @Test func 空格_列表里是打字_预览开着时关掉它() throws {
+        let ran = Ran(); try at(.list, ran)
+        #expect(!strike(49, " ") && panel.field.stringValue == "报价 ")
+        source.update.last!(.finished([fileRow(ran)])); panel.model.togglePreview(); #expect(panel.model.quickLook != nil)
+        #expect(strike(49, " ") && panel.model.quickLook == nil && panel.field.stringValue == "报价 ")
+    }
+    @Test func 空格_层里没打字是预览() throws { try at(.layer, Ran()); #expect(strike(49, " ") && panel.model.quickLook != nil && panel.model.page?.text == "") }
+    @Test func 空格_层里打了字就是打字() throws { try at(.filter, Ran()); #expect(!strike(49, " ") && panel.model.quickLook == nil && panel.model.page?.text == "复制 " && panel.model.actions.count == 1) }
+    @Test func 空格_改名时能打进名称() throws { try at(.naming, Ran()); #expect(!strike(49, " ") && panel.model.quickLook == nil && panel.model.page?.text == " .pdf") }
+
+    @Test func Cmd退格_列表里删到行首() async throws { let ran = Ran(); try at(.list, ran); #expect(!strike(51, "\u{7F}", .command)); try await nothing(ran) }
+    @Test func Cmd退格_层里没打字是移到废纸篓_按住不放不接着删搜索词() async throws {
+        let ran = Ran(); try at(.layer, ran)
+        #expect(strike(51, "\u{7F}", .command)); #expect(await settled(ran, ["移到废纸篓"]))
+        let held = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: true, keyCode: 51)!
+        #expect(panel.performKeyEquivalent(with: held) && panel.field.stringValue == "报价" && panel.model.statusButton == nil && panel.model.status == "已移到废纸篓")
+        #expect(!strike(51, "\u{7F}", .command))                                                  // 松开再按，就是删字了
+    }
+    @Test func Cmd退格_层里打了字是删到行首() async throws { let ran = Ran(); try at(.filter, ran); #expect(!strike(51, "\u{7F}", .command)); try await nothing(ran) }
+    @Test func Cmd退格_改名时不动文件() async throws { let ran = Ran(); try at(.naming, ran); #expect(!strike(51, "\u{7F}", .command)); try await nothing(ran) }
+    private func nothing(_ ran: Ran) async throws { try await Task.sleep(for: .milliseconds(20)); #expect(ran.ids.isEmpty && ran.named.isEmpty) }
+
+    @Test func CmdC_列表里没选中字复制文件_选中了就让给输入框() async throws {
+        let ran = Ran(); try at(.list, ran)
+        panel.field.currentEditor()?.selectedRange = NSRange(location: 0, length: 1); #expect(!strike(8, "c", .command)); try await nothing(ran)
+        panel.field.currentEditor()?.selectedRange = NSRange(location: 1, length: 0); #expect(strike(8, "c", .command)); #expect(await settled(ran, ["复制文件"]))
+    }
+    @Test func CmdC_层里没打字复制文件_不管搜索词是不是选中的() async throws {
+        let ran = Ran(); try at(.list, ran); panel.field.currentEditor()?.selectedRange = NSRange(location: 0, length: 2); panel.model.toggleActions()
+        #expect(strike(8, "c", .command)); #expect(await settled(ran, ["复制文件"]))
+    }
+    @Test func CmdC_层里打了字同列表() async throws {
+        let ran = Ran(); try at(.filter, ran)
+        layerEditor?.setSelectedRange(NSRange(location: 0, length: 2)); #expect(!strike(8, "c", .command)); try await nothing(ran)
+        layerEditor?.setSelectedRange(NSRange(location: 2, length: 0)); #expect(strike(8, "c", .command)); #expect(await settled(ran, ["复制文件"]))
+    }
+    @Test func CmdC_改名时复制字() async throws {
+        let ran = Ran(); try at(.naming, ran); #expect(layerEditor?.selectedRange() == NSRange(location: 0, length: 3))   // 后缀不选
+        #expect(!strike(8, "c", .command)); layerEditor?.setSelectedRange(NSRange(location: 0, length: 0)); #expect(!strike(8, "c", .command)); try await nothing(ran)
+    }
+    @Test func 其他动作键_列表与层里都有效_改名时无效() async throws {
+        for place in [Place.list, .layer, .filter] { let ran = Ran(); panel.model.open(); try at(place, ran); #expect(strike(36, "\r", .command)); #expect(await settled(ran, ["在访达中显示"]), "\(place)") }
+        let ran = Ran(); panel.model.open(); try at(.naming, ran); #expect(!strike(36, "\r", .command) && !strike(16, "y", .command) && panel.model.quickLook == nil); try await nothing(ran)
+    }
+    /// 列表里有效的那一格在上面各条。
+    @Test func 数字_换组_Tab_换类别_在层里与改名时都不起作用_也不打进去() async throws {
+        for place in [Place.layer, .filter, .naming] {
+            let ran = Ran(); panel.model.open(); try at(place, ran); let old = (panel.model.page?.id, panel.model.page?.text, panel.model.selection)
+            #expect(strike(19, "2", .command) && strike(125, "\u{F701}", .option) && strike(126, "\u{F700}", .option) && strike(48, "\t", .control))
+            for selector in [#selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:))] { #expect(panel.control(panel.layerField, textView: try #require(layerEditor), doCommandBy: selector)) }
+            #expect(old == (panel.model.page?.id, panel.model.page?.text, panel.model.selection) && panel.model.category == nil && panel.model.place == nil, "\(place)"); try await nothing(ran)
+        }
     }
     @Test func 套件在后台放掉_面板留到主线程才拆() {
         #expect(isReleasedOnMain { let suite = 搜索面板的按键(); return (suite, suite.panel) })

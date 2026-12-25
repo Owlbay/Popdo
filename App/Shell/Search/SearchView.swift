@@ -14,6 +14,10 @@ import SwiftUI
     static let actionsWidth: CGFloat = 236, action: CGFloat = 28, actionsPadding: CGFloat = 6
     /// 动作浮层里的分隔线，连上下留白。
     static let actionGap: CGFloat = 11
+    /// 动作层最高多少，再多就滚动。
+    static let maxLayer: CGFloat = 262
+    /// 改名：输入框，出错的那行小字；确认的那句话一行多高；下面的按钮；它们之间的空。
+    static let nameField: CGFloat = 28, nameProblem: CGFloat = 17, askLine: CGFloat = 18, askButtons: CGFloat = 28, askGap: CGFloat = 12
     /// 内容区上限，正好 8 个单行。
     static let maxContent: CGFloat = 368
     static let maxHeight = input + CategoryTabs<Int>.height + maxContent + footer
@@ -21,6 +25,26 @@ import SwiftUI
     static func row(_ item: SearchResult) -> CGFloat { item.subtitle == nil ? 44 : 50 }
     /// 浮层里几个动作连同分隔线的高度。
     static func actions(_ actions: [SearchResult.Action]) -> CGFloat { CGFloat(actions.count) * action + CGFloat(actions.dropFirst().count(where: \.startsGroup)) * actionGap }
+    /// 筛选的那一行，连下面的分隔线。
+    static let filter = action + actionGap
+    /// 动作层现在这一页多高。
+    static func layer(of model: SearchModel) -> CGFloat {
+        guard let page = model.page else { return 0 }
+        let body: CGFloat = switch page.content {
+        case .actions: listed(model)
+        case .submenu: action + listed(model)
+        case .edit: ask(nameField + (page.problem.map { 6 + CGFloat(lines($0, size: 12, width: askWidth)) * nameProblem } ?? 0))
+        case .ask(let ask): Self.ask(CGFloat(lines(ask.text, size: 13, width: askWidth)) * askLine)
+        }
+        return min(body + actionsPadding * 2, maxLayer)
+    }
+    private static let askWidth = actionsWidth - (actionsPadding + 10) * 2
+    private static func ask(_ content: CGFloat) -> CGFloat { action + 2 + content + askGap + askButtons + 6 }
+    private static func listed(_ model: SearchModel) -> CGFloat { model.isFiltering ? filter + (model.actions.isEmpty ? action : actions(model.actions)) : actions(model.actions) }
+    /// 在窗口里的位置，左下角为原点。
+    static func layerFrame(of model: SearchModel) -> CGRect {
+        CGRect(x: width - 12 - actionsWidth, y: (hasFooter(model) ? footer : 0) + padding, width: actionsWidth, height: layer(of: model))
+    }
     static func hasFooter(_ model: SearchModel) -> Bool { model.status != nil || model.hasMoreActions }
     static func height(of model: SearchModel) -> CGFloat { header(of: model) + content(of: model) + (hasFooter(model) ? footer : 0) }
     /// 输入行，连同下面的类别条。
@@ -63,12 +87,11 @@ import SwiftUI
         let list = list(of: model), blocks = model.blocks.enumerated().map { height(of: $0.element, isFirst: $0.offset == 0, in: list) }
         guard !blocks.isEmpty else { return 0 }
         var height = blocks.reduce(padding * 2, +)
-        if model.isActionsOpen, let selected = model.selected {
-            // 浮层整个放得下，并从第一行下面开始，免得盖住最常选中的那一行。
-            let actions = Self.actions(selected.item.actions) + actionsPadding * 2
-            height = max(height, padding + blocks[0] + 13 + actions + padding)
-            // 也不盖住预览栏里的缩略图（画板 BaseSearchFileActions）。
-            if selected.item.preview?.file != nil { height = max(height, 20 + SearchImages.thumbnailSize.height + 4 + actions + padding) }
+        if model.isActionsOpen {
+            // 浮层整个放得下，并从第一行下面开始，免得盖住最常选中的那一行。缩略图的下半部分可以盖住（画板 BaseSearchFileActions）。
+            // 打字筛选时照没筛选时留地方，免得边打字面板边缩。
+            let whole = min(actions(model.allActions) + actionsPadding * 2, maxLayer)
+            height = max(height, whole == maxLayer ? maxContent : padding + blocks[0] + 13 + max(layer(of: model), whole) + padding)
         }
         if model.selected?.item.preview != nil { height = max(height, 300) }
         return min(height, maxContent)
@@ -80,6 +103,10 @@ struct SearchView: View {
     let field: NSTextField
     /// 正在看交入的内容时盖在上面。
     var intake: IntakeModel?
+    /// 动作层里打字的地方，由面板持有。
+    var layer = NSTextField()
+    /// 在选中的那一行上做一个动作，先确认、复核。
+    var perform: (SearchResult.Action) -> Void = { _ in }
     /// 执行选中的；执行指定的一个动作，如提示条上的按钮。
     let execute: () -> Void, run: (SearchResult.Action) -> Void
 
@@ -102,7 +129,7 @@ struct SearchView: View {
                 }
                 ForEach(model.conditions, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) } }
                 FieldHost(field: field).frame(minWidth: 160).frame(height: 28)   // 标签再多也留得下打字的地方，挤的是标签
-                if model.isLoading { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel("正在查找") }
+                if model.isLoading || model.isSlow { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel(model.isLoading ? "正在查找" : "正在确认") }
                 ForEach(model.controls, id: \.control.id) { source, control in ToggleTag(control.title, isOn: control.isOn) { model.toggle(control, of: source) } }
                 if let app = model.targetApp {
                     HStack(spacing: 13) {
@@ -117,7 +144,8 @@ struct SearchView: View {
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { Divider() }
             if SearchLayout.hasFooter(model) {
-                PanelFooter(status: model.status, hints: model.hasMoreActions ? [KeyHint("⌘K", "更多动作")] : [])
+                PanelFooter(status: model.status, button: model.statusButton.map { button in .init(button.rawValue, isAccent: button == .undo) { if button == .undo { model.undo() } else { model.cancelWork() } } },
+                            hints: model.hasMoreActions ? [KeyHint("⌘K", "更多动作") { model.toggleActions() }] : [])
             }
         }
     }
@@ -139,12 +167,12 @@ struct SearchView: View {
             HStack(spacing: 0) {
                 resultList
                 if let row = model.selected, let preview = row.item.preview {
-                    PreviewPane(facts: preview.details.map { ($0.label, $0.value) }) { if let file = preview.file { Thumbnail(file: file, images: model.images) } }
+                    PreviewPane(facts: preview.details.map { ($0.label, $0.value) }) { if let file = preview.file, !row.item.isRemote { Thumbnail(file: file, images: model.images) } }
                         .frame(width: SearchLayout.preview)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if model.isActionsOpen, let row = model.selected { actionList(row).padding(.trailing, 12).padding(.bottom, SearchLayout.padding) }
+                ActionLayer(model: model, field: layer, execute: execute).padding(.trailing, 12).padding(.bottom, SearchLayout.padding)
             }
         }
     }
@@ -190,7 +218,10 @@ struct SearchView: View {
         if let total = row.total {
             TotalRow(row: row, total: total, isSelected: isSelected, leading: 24 + iconWidth, select: select, run: run)
         } else {
-            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run, enter: enter)
+            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run, enter: enter) { action in
+                model.select(row.id)
+                if model.selection == row.id { perform(action) }
+            }
         }
     }
     private func strip(_ strip: SearchModel.Strip) -> some View {
@@ -235,25 +266,6 @@ struct SearchView: View {
         .background(.page, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color(nsColor: .separatorColor)) }
         .accessibilityElement(children: .contain).accessibilityLabel(text.title)
     }
-    private func actionList(_ row: SearchModel.Row) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(row.item.actions.enumerated()), id: \.element.id) { offset, action in
-                if offset > 0, action.startsGroup { Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap) }
-                ActionRow(action: action, isDefault: offset == 0, isSelected: offset == model.actionIndex, isEnabled: row.unavailable == nil) {
-                    model.selectAction(action.id)
-                } run: { model.selectAction(action.id); execute() }
-            }
-        }
-        .padding(SearchLayout.actionsPadding).frame(width: SearchLayout.actionsWidth)
-        .background {
-            // 底板略微透明，底下正好压着列表里的字，先垫一层实色。
-            RoundedRectangle(cornerRadius: 12).fill(.page)
-            Plate()
-            RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("「\(row.item.title)」的动作")
-    }
     /// 面板里只需要一句话；需要授权、需要配置等有后续操作的失败在执行时由 `FailureNotice` 处理。
     private static func reason(_ error: ActionError) -> String {
         switch error {
@@ -269,12 +281,12 @@ private struct SearchRow: View {
     /// 预览栏在时列表变窄，日期、版本这类短字收起来（画板 SearchFile）。
     let hidesTexts: Bool
     let images: SearchImages
-    let select: () -> Void, run: () -> Void, enter: () -> Void
+    let select: () -> Void, run: () -> Void, enter: () -> Void, perform: (SearchResult.Action) -> Void
     /// 正在处理的是连点的第二下。
     private var isRepeatedClick: Bool { NSApp.currentEvent.map { $0.type == .leftMouseUp && $0.clickCount > 1 } ?? false }
 
     var body: some View {
-        let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil
+        let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.unavailable == nil ? item.actions : []
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(item), select: select, run: run) {
             Group {
                 switch item.icon {
@@ -303,6 +315,7 @@ private struct SearchRow: View {
                 case .tag(let text): RowTag(text)
                 }
             }
+            if item.isRemote { Image(systemName: "cloud").font(.system(size: 12)).frame(width: 16).rowDetail() }
             if let number { KeyCap("⌘\(number)").foregroundStyle(Color.primary) }
             if canEnter {
                 // 双击时，第二下可能落在新列表同一处的文件夹上，不能再进一层。
@@ -310,12 +323,25 @@ private struct SearchRow: View {
                     .buttonStyle(.plain).rowDetail().help("进入「\(item.title)」")
             }
         }
+        .background { RowSurface(row: row.id) }
+        .help(row.file?.path(percentEncoded: false) ?? "")
+        // 与 ⌘K 是同一份；要确认、改名、选应用的，选了以后在动作层里接着做。
+        .contextMenu {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { offset, action in
+                if offset > 0, action.startsGroup { Divider() }
+                Button(action.title, systemImage: action.symbol, role: action.isDestructive ? .destructive : nil) { perform(action) }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
         .accessibilityValue(row.spokenDetail)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
-        .accessibilityActions { if canEnter { Button("进入「\(item.title)」", action: enter) } }
+        .accessibilityActions {
+            // 倒着写：系统交给旁白的次序与写的相反（已实测）。第一个动作就是默认的那下，不重复。
+            ForEach(actions.dropFirst().reversed()) { action in Button(action.title) { perform(action) } }
+            if canEnter { Button("进入「\(item.title)」", action: enter) }
+        }
     }
 }
 /// 组末的「全部文件 200+」，名称与上面各行对齐。
@@ -336,23 +362,142 @@ private struct TotalRow: View {
         .accessibilityAction(.default, run)
     }
 }
+/// ⌘K 展开的动作层：动作、下一层、改名、确认都在这里，不弹窗。
+private struct ActionLayer: View {
+    let model: SearchModel, field: NSTextField, execute: () -> Void
+    private var isNaming: Bool { if case .edit? = model.page?.content { true } else { false } }
+
+    var body: some View {
+        // 输入框始终在这一处，只是藏起来：展开的同时就要能打字，等 SwiftUI 放进来就晚了，头一个字会丢。
+        ZStack(alignment: .topLeading) {
+            if let page = model.page { card(page) }
+            FieldHost(field: field).frame(width: model.isActionsOpen ? (isNaming ? 182 : 171) : 1, height: 17)
+                .offset(x: isNaming ? 27 : 39, y: SearchLayout.actionsPadding + (isNaming || isInner ? SearchLayout.action : 0) + (isNaming ? 7.5 : 5.5))
+                .opacity(isNaming || model.isFiltering ? 1 : 0).allowsHitTesting(isNaming || model.isFiltering).accessibilityHidden(!isNaming && !model.isFiltering)
+        }
+    }
+    private var isInner: Bool { if case .submenu? = model.page?.content { true } else { false } }
+    private func card(_ page: SearchModel.Page) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch page.content {
+            case .actions: menu(isInner: false)
+            case .submenu:
+                HStack(spacing: 5) {
+                    Button { model.closePage() } label: { Image(systemName: "chevron.left").font(.system(size: 11, weight: .medium)).frame(width: 20, height: 24).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).help("返回").accessibilityLabel("返回")
+                    title(page)
+                }.foregroundStyle(.quiet).padding(.horizontal, 4).frame(height: SearchLayout.action)
+                menu(isInner: true)
+            case .edit:
+                ask(page, isReady: page.problem == nil) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        RoundedRectangle(cornerRadius: 7).fill(.page).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(page.problem == nil ? Color.accentColor : .failure, lineWidth: 2) }
+                            .frame(height: SearchLayout.nameField)
+                        if let problem = page.problem { Text(problem).font(.system(size: 12)).foregroundStyle(.failure).fixedSize(horizontal: false, vertical: true) }
+                    }
+                }
+            case .ask(let question):
+                ask(page, isDestructive: question.isDestructive) { Text(question.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+        .padding(SearchLayout.actionsPadding).frame(width: SearchLayout.actionsWidth, height: SearchLayout.layer(of: model), alignment: .top)
+        .clipShape(.rect(cornerRadius: 12))
+        .background {
+            // 底板略微透明，底下正好压着列表里的字，先垫一层实色。
+            RoundedRectangle(cornerRadius: 12).fill(.page)
+            Plate()
+            RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(page.title.isEmpty ? "「\(model.selected?.item.title ?? "")」的动作" : page.title)
+    }
+    private func title(_ page: SearchModel.Page) -> some View { Text(page.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).lineLimit(1) }
+
+    @ViewBuilder private func menu(isInner: Bool) -> some View {
+        let actions = model.actions, first = model.allActions.first?.id, edges: Edge.Set = isInner || model.isFiltering ? .bottom : .vertical
+        if model.isFiltering {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.quiet).frame(width: 14).padding(.leading, 10).frame(height: SearchLayout.action).accessibilityHidden(true)
+            Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap)
+        }
+        if actions.isEmpty {
+            Text("没有结果").font(.system(size: 13)).foregroundStyle(.quiet).padding(.leading, 10).frame(height: SearchLayout.action)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(actions.enumerated()), id: \.element.id) { offset, action in
+                            if offset > 0, action.startsGroup { Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap) }
+                            ActionRow(action: action, hint: action.id != first ? nil : isInner ? (action.icon == nil ? nil : "默认") : "⏎", isSelected: offset == model.actionIndex, isEnabled: model.selected?.unavailable == nil, images: model.images) {
+                                model.selectAction(action.id)
+                            } run: { model.selectAction(action.id); execute() }
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .contentMargins(edges, SearchLayout.actionsPadding, for: .scrollContent).padding(edges, -SearchLayout.actionsPadding)   // 滚起来时行从边上滑过，不在留白处截断
+                .onChange(of: model.actionIndex) { if let index = model.actionIndex { proxy.scrollTo(actions[index].id) } }
+            }
+        }
+    }
+    /// 一句话或一个输入框，下面两个按钮。主按钮就是回车。
+    private func ask(_ page: SearchModel.Page, isReady: Bool = true, isDestructive: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title(page).frame(height: SearchLayout.action)
+            content().padding(.top, 2)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("取消") { model.closePage() }
+                if isDestructive { Button(action: execute) { Text(page.title).foregroundStyle(.failure) } } else { Button(page.title, action: execute).buttonStyle(.borderedProminent).disabled(!isReady) }
+            }.controlSize(.large).padding(.bottom, 6)
+        }.padding(.horizontal, 10)
+    }
+}
 private struct ActionRow: View {
-    let action: SearchResult.Action, isDefault: Bool, isSelected: Bool, isEnabled: Bool
+    let action: SearchResult.Action
+    /// 默认的那一个行尾写什么，代替它的键。
+    let hint: String?
+    let isSelected: Bool, isEnabled: Bool, images: SearchImages
     let select: () -> Void, run: () -> Void
+    private var isSubmenu: Bool { if case .submenu = action.effect { true } else { false } }
 
     var body: some View {
         ResultRow(isSelected: isSelected, isDimmed: !isEnabled, height: SearchLayout.action, leading: 10, trailing: 10, spacing: 9, radius: 6, select: select, run: run) {
-            Image(systemName: action.symbol).font(.system(size: 13)).frame(width: 16)
-            Text(action.title).font(.system(size: 13)).lineLimit(1)
+            let label = HStack(spacing: 9) {
+                Group {
+                    switch action.icon {
+                    case .file(let file):
+                        Group { if let icon = images.icons[file] { Image(nsImage: icon).resizable() } else { Color.clear } }.frame(width: 16, height: 16).onAppear { images.needIcon(file) }
+                    case .symbol(let symbol): Image(systemName: symbol).font(.system(size: 13))
+                    case nil: Image(systemName: action.symbol).font(.system(size: 13))
+                    }
+                }.frame(width: 16)
+                Text(action.title).font(.system(size: 13)).lineLimit(1)
+            }
+            if action.isDestructive, !isSelected, isEnabled { label.foregroundStyle(.failure) } else { label }
             Spacer(minLength: 0)
-            if isDefault { Text("⏎").font(.system(size: 12)).rowDetail() } else if let key = action.key { Text(key.displayText).font(.system(size: 12)).tracking(1).rowDetail() }
+            HStack(spacing: 4) {
+                if let text = hint ?? action.key?.displayText { Text(text).tracking(hint == nil ? 1 : 0) }
+                if isSubmenu { Text("›") }
+            }.font(.system(size: 12)).rowDetail().fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(action.title)
-        .accessibilityValue(isDefault ? "" : action.key?.spokenText ?? "")
+        .accessibilityValue(hint == "默认" ? "默认" : hint == nil ? action.key?.spokenText ?? "" : "")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
     }
+}
+/// 垫在一行下面，不接鼠标：面板凭它认出按下的是哪一行，按住这里也不会把窗口拖走。
+struct RowSurface: NSViewRepresentable {
+    let row: SearchModel.RowID
+    final class Surface: NSView {
+        var row: SearchModel.RowID?
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Surface { Surface() }
+    func updateNSView(_ view: Surface, context: Context) { view.row = row }
 }
 /// 选中文件的缩略图。取到之前先空着，明细不因此上下跳。
 private struct Thumbnail: View {

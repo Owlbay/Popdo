@@ -43,7 +43,7 @@ extension OSSignposter {
             serviceMenu: { NSApp.servicesProvider = $0 }, loginItem: SystemLoginItem())
         self.composition = composition
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
-        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), ask: { [focus] in await Prompt.show($0, focus: focus) })
+        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
         let settings = composition.makeSettings(autosaveName: TapSettingsWindow.savedName) { [weak self] in self?.restart() }
         self.settings = settings
         composition.launch()

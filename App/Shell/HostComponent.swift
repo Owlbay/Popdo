@@ -42,6 +42,23 @@ final class HostComponent: Component {
         .fixedKey("host.search.lookInActions", "预览", in: .searchPanel, KeyCombo(49), isListed: false, aliases: ["快速查看", "Quick Look"]),
         .fixedKey("host.search.showInFinder", "在访达中显示", in: .searchPanel, KeyCombo(36, .command), isListed: false, aliases: ["Finder", "打开所在文件夹"]),
         .fixedKey("host.search.copyPath", "复制路径", in: .searchPanel, KeyCombo(8, [.option, .command]), isListed: false, aliases: ["文件路径"]),
+        .fixedKey("host.search.openWith", "打开方式", in: .searchPanel, KeyCombo(31, .command), isListed: false, aliases: ["用其他应用打开"]),
+        .fixedKey("host.search.terminal", "在终端打开", in: .searchPanel, KeyCombo(17, [.option, .command]), isListed: false, aliases: ["命令行"]),
+        .fixedKey("host.search.info", "显示简介", in: .searchPanel, KeyCombo(34, .command), isListed: false, aliases: ["文件信息"]),
+        .fixedKey("host.search.copyFile", "复制文件", in: .searchPanel, KeyCombo(8, .command), isListed: false),
+        .fixedKey("host.search.trash", "移到废纸篓", in: .searchPanel, KeyCombo(51, .command), isListed: false, aliases: ["删除文件"]),
+        .fixedKey("host.search.quitApp", "退出", in: .searchPanel, KeyCombo(12, [.shift, .command]), isListed: false, aliases: ["退出应用"]),
+        .fixedKey("host.search.enter", "进入", in: .searchPanel, KeyCombo(48), isListed: false, aliases: ["进入文件夹"]),
+        .fixedKey("host.search.enterDown", "进入", in: .searchPanel, KeyCombo(125, .command), isListed: false, aliases: ["进入文件夹"]),
+        .fixedKey("host.search.parent", "回上一级", in: .searchPanel, KeyCombo(48, .shift), isListed: false, aliases: ["上级文件夹"]),
+        .fixedKey("host.search.parentUp", "回上一级", in: .searchPanel, KeyCombo(126, .command), isListed: false, aliases: ["上级文件夹"]),
+        .fixedKey("host.search.parentDelete", "回上一级", in: .searchPanel, KeyCombo(51), isListed: false, aliases: ["上级文件夹"]),
+        .fixedKey("host.search.category", "换类别", in: .searchPanel, KeyCombo(48, .control), isListed: false, aliases: ["下一类"]),
+        .fixedKey("host.search.groupUp", "换一组", in: .searchPanel, KeyCombo(126, .option), isListed: false, aliases: ["上一组"]),
+        .fixedKey("host.search.groupDown", "换一组", in: .searchPanel, KeyCombo(125, .option), isListed: false, aliases: ["下一组"]),
+    ] + zip([18, 19, 20, 21, 23, 22, 26, 28, 25] as [UInt16], 1...9).map { code, number in
+        .fixedKey(ActionID(rawValue: "host.search.pick\(number)"), "执行第 \(number) 条", in: .searchPanel, KeyCombo(code, .command), isListed: false, aliases: ["直达"])
+    } + [
         .fixedKey("host.window.undo", "撤销", in: .appWindow, KeyCombo(6, .command), isListed: false, aliases: ["还原"]),
         .fixedKey("host.window.redo", "重做", in: .appWindow, KeyCombo(6, [.shift, .command]), isListed: false, aliases: ["恢复"]),
         .fixedKey("host.window.cut", "剪切", in: .appWindow, KeyCombo(7, .command), isListed: false, aliases: ["剪贴"]),

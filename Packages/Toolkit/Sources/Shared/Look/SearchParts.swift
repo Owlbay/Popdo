@@ -156,18 +156,30 @@ public struct KeyHint {
     /// - Parameter run: 给了就能点。
     public init(_ key: String, _ title: String, run: (() -> Void)? = nil) { self.key = key; self.title = title; self.run = run }
 }
-/// 面板底栏：左侧一句状态，右侧几个按键提示。两边都空时使用方不画它。
+/// 面板底栏：左侧一句状态，后面可带一个按钮；右侧几个按键提示。都空时使用方不画它。
 public struct PanelFooter: View {
     public static let height: CGFloat = 38
-    private let status: String?, hints: [KeyHint]
-    public init(status: String? = nil, hints: [KeyHint]) { self.status = status; self.hints = hints }
+    /// 状态后面的按钮，如「撤销」。
+    public struct Button {
+        public var title: String, isAccent: Bool, run: () -> Void
+        /// - Parameter isAccent: 用强调色写，请用户留意；否则是普通文字色。
+        public init(_ title: String, isAccent: Bool = false, run: @escaping () -> Void) { self.title = title; self.isAccent = isAccent; self.run = run }
+    }
+    private let status: String?, button: Button?, hints: [KeyHint]
+    public init(status: String? = nil, button: Button? = nil, hints: [KeyHint]) { self.status = status; self.button = button; self.hints = hints }
 
     public var body: some View {
         HStack(spacing: 24) {
-            if let status { Text(status).lineLimit(1) }
+            HStack(spacing: 8) {
+                if let status { Text(status).lineLimit(1) }
+                if let button {
+                    SwiftUI.Button(action: button.run) { Text(button.title).fontWeight(.medium).padding(.horizontal, 4).frame(height: 24).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(button.isAccent ? Color.accentColor : .primary).fixedSize()
+                }
+            }
             Spacer(minLength: 0)
             ForEach(Array(hints.enumerated()), id: \.offset) { _, hint in
-                if let run = hint.run { Button(action: run) { label(hint).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(hint.title) } else { label(hint).accessibilityElement(children: .combine) }
+                if let run = hint.run { SwiftUI.Button(action: run) { label(hint).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(hint.title) } else { label(hint).accessibilityElement(children: .combine) }
             }
         }
         .font(.system(size: 12)).foregroundStyle(.quiet).padding(.horizontal, 16).frame(height: Self.height)

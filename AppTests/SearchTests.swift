@@ -292,7 +292,7 @@ import Testing
         files.update.last!(.finished([row("文", .folders), folder, gone]))
         let list = view(model); #expect(!list.texts.contains("所在文件夹") && !list.texts.contains { $0.hasPrefix("进入") })   // 一行念成一个，箭头不单独念
         func actions(_ name: String) -> [String]? { list.labeled(name)?.actions.map(\.name) }
-        #expect(actions("标题文") == [] && actions("标题夹") == ["进入「标题夹」"] && actions("没了") == [])
+        #expect(actions("标题文") == ["拷贝路径"] && actions("标题夹") == ["进入「标题夹」", "拷贝路径"] && actions("没了") == [])
         // 箭头画在行尾这一小块里：不能进的、失效的那里什么也没有。
         func isDrawn(_ name: String) throws -> Bool {
             let row = try #require(list.labeled(name)).frame, area = CGRect(x: row.maxX - 28, y: row.minY + 8, width: 18, height: row.height - 16), whole = list.view.bounds

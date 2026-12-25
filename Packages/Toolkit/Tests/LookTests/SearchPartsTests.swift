@@ -39,5 +39,9 @@ import ToolkitTestSupport
         let footer = Offscreen.host(PanelFooter(status: "正在查正文", hints: [KeyHint("⏎", "复制"), KeyHint("⌘K", "更多动作") { opened += 1 }]), width: 680)
         try #require(footer.elements.first { $0.label == "更多动作" }).press()
         #expect(opened == 1 && footer.size == CGSize(width: 680, height: PanelFooter.height))
+        var undone = 0
+        let done = Offscreen.host(PanelFooter(status: "已移到废纸篓", button: .init("撤销", isAccent: true) { undone += 1 }, hints: []), width: 680)
+        try #require(done.elements.first { $0.label == "撤销" }).press()
+        #expect(undone == 1 && done.size == footer.size)
     }
 }

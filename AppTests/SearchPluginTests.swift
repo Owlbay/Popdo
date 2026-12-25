@@ -452,4 +452,30 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         press(53, "\u{1B}", in: panel); #expect(!panel.model.isActionsOpen && panel.isVisible)
         press(53, "\u{1B}", in: panel); #expect(await soon { !panel.isVisible })
     }
+    /// 只有一行的替身面板，真的上屏。
+    private func panel(_ row: SearchResult) -> (SearchPanel, ManualSource) {
+        let source = ManualSource("a"), panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.present(); panel.field.stringValue = "报价"; panel.model.type("报价"); source.update.last!(.finished([row]))
+        return (panel, source)
+    }
+    @Test func 执行前已经失效_面板不收_行变灰_词还在() async throws {
+        var ran = 0, row = item("1") { ran += 1 }; row.verify = { "文件不在原处了" }
+        let (panel, _) = panel(row); defer { panel.dismiss() }
+        #expect(await soon { panel.isKeyWindow }); press(36, "\r", in: panel)
+        #expect(await soon { panel.model.selected?.unavailable == "文件不在原处了" } && panel.isVisible && panel.isKeyWindow && panel.field.stringValue == "报价" && panel.model.query == "报价" && ran == 0)
+        press(17, "t", in: panel); #expect(await soon { panel.model.query == "报价t" })   // 接着打字，光标还在末尾
+    }
+    @Test func 选文件夹的窗口取消后_键盘回到面板() async throws {
+        let other = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false); other.isReleasedWhenClosed = false
+        var row = item("1"), isDone = false
+        row.actions = [.init(id: "copy", title: "复制到…", symbol: "doc", opensWindow: true, effect: .change { () throws(ActionError) in
+            other.makeKeyAndOrderFront(nil)
+            while !isDone { try? await Task.sleep(for: .milliseconds(5)) }
+            other.close(); throw .cancelled
+        })]
+        let (panel, _) = panel(row); defer { panel.dismiss(); other.close() }
+        #expect(await soon { panel.isKeyWindow }); press(36, "\r", in: panel)
+        #expect(await soon { other.isKeyWindow } && panel.isVisible && !panel.isKeyWindow); isDone = true
+        #expect(await soon { panel.isKeyWindow } && panel.isVisible && !panel.model.isWorking); press(17, "t", in: panel); #expect(await soon { panel.model.query == "报价t" })
+    }
 }

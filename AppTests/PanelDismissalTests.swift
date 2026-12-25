@@ -141,7 +141,8 @@ import Testing
     var draggingSourceOperationMask: NSDragOperation = [.copy, .move]
     init(_ board: NSPasteboard) { draggingPasteboard = board }
     let draggingDestinationWindow: NSWindow? = nil, draggingLocation = NSPoint.zero, draggedImageLocation = NSPoint.zero, draggedImage: NSImage? = nil
-    let draggingSource: Any? = nil, draggingSequenceNumber = 1, springLoadingHighlight = NSSpringLoadingHighlight.none
+    var draggingSource: Any?
+    let draggingSequenceNumber = 1, springLoadingHighlight = NSSpringLoadingHighlight.none
     var draggingFormation = NSDraggingFormation.default, animatesToDestination = false, numberOfValidItemsForDrop = 1
     func slideDraggedImage(to screenPoint: NSPoint) {}
     func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
