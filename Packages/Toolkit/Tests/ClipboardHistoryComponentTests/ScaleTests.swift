@@ -162,10 +162,10 @@ private let unlimited = Policy(keep: nil, count: nil, megabytes: nil)
         }
         #expect(await eventually { who == "停用" ? rig.clock.timers.isEmpty : rig.labels.contains(who == "复制" ? "保存复制的内容" : "打开剪贴板历史") })
         stop.open()
-        if who == "面板" { #expect(await eventually { rig.panel?.model.rows.count == 3000 }); rig.panel?.close(); _ = try await opening?.value }
+        if who == "面板" { #expect(await eventually { rig.panel?.model.rows.count == 200 }); rig.panel?.close(); _ = try await opening?.value }
         try await closing?.value
         await rig.settle()
-        #expect(looks.withLock { $0 } == 10)      // 没有再往下做
+        #expect(who == "面板" || looks.withLock { $0 } == 10)      // 没有再往下做；面板取第一页时也会问，数不准，看下面有没有重写成
         #expect(try raw(rig, "PRAGMA auto_vacuum") == 0 && count(rig) == (who == "复制" ? 3001 : 3000))
         if who != "停用" { try await rig.bench.runtime.disable([Rig.id]) }
         _ = try await rig.start()

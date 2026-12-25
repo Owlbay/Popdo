@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor enum HistoryLayout {
     static let width: CGFloat = 720, head: CGFloat = 60, filter: CGFloat = 42, warning: CGFloat = 48, list: CGFloat = 304, failure: CGFloat = 46, footer = PanelFooter.height
     static let row: CGFloat = 40, preview: CGFloat = 264, actions: CGFloat = 240, action: CGFloat = 30, radius: CGFloat = 16
+    /// 行与行之间、列表头尾留的空。
+    static let gap: CGFloat = 1, inset: CGFloat = 8, pitch = row + gap
     /// 警告条与失败条都在时。
     static let tallest = head + filter + warning + list + failure + footer
 }
@@ -14,6 +16,7 @@ import SwiftUI
 struct HistoryPanelView: View {
     let model: HistoryPanelModel
     let field: NSTextField
+    @State private var position = ScrollPosition()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -103,19 +106,21 @@ struct HistoryPanelView: View {
         }
     }
     private var list: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 1) {
-                    ForEach(model.rows) { row in
-                        HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.select(row.id); model.runSelected() }
-                            .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
-                    }
-                }.padding(.horizontal, 8)
+        ScrollView {
+            LazyVStack(spacing: HistoryLayout.gap) {
+                ForEach(model.rows) { row in
+                    HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.select(row.id); model.runSelected() }
+                        .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .contentMargins(.vertical, 8, for: .scrollContent)
-            .onChange(of: model.selection) { if let id = model.selection { proxy.scrollTo(id) } }
+            .padding(.horizontal, 8)
+            .frame(height: max(0, CGFloat(model.rows.count) * HistoryLayout.pitch - HistoryLayout.gap), alignment: .top)   // 高度是定数，滚到哪里模型算得准
         }
+        .scrollPosition($position)
+        .scrollBounceBehavior(.basedOnSize)
+        .contentMargins(.vertical, HistoryLayout.inset, for: .scrollContent)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in model.scrolled(to: y) }
+        .onChange(of: model.scroll, initial: true) { position.scrollTo(y: model.scroll.y) }
         .accessibilityLabel("记录")
     }
 

@@ -485,6 +485,7 @@ import Foundation
     /// 已经交给存储的写入，停用要等它做完，只是结果回不来，不算没做成；分批清的停在批与批之间，剩下多少设置区照实说。开始之前就停用的，先由 `checkActive()` 拦下。
     private func ignoreStop(_ error: ActionError) throws(ActionError) { if case .disabled = error { return } else { throw error } }
 
+    /// 一次取全部，也打断不了。面板用 `page`。
     func rows(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool) async throws(ActionError) -> [HistoryRow] {
         let now = now
         return try await use("查找历史") { store throws(StoreError) in try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now) }
