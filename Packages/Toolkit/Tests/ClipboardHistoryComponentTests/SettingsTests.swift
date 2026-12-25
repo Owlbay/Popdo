@@ -50,11 +50,11 @@ import ToolkitTestSupport
             var live: HistoryComponent?
             if isLive { live = try await rig.start() }
             let desk = desk(rig, live: live)
-            var new = desk.settings(); new.keepDays = 1
+            var new = desk.settings(); new.policy.keepAll(1)
             #expect(try await desk.impact(of: new) == HistoryDesk.Impact(removed: 2, favoritesExceed: false), "\(isLive)")   // 第五天刚记，第四天正好满一天，第二三天过了，第一天是收藏
             let before = try #require(await desk.summary()?.count)
-            try await desk.apply { $0.keepDays = 1 }
-            #expect(await desk.summary()?.count == before - 2 && rig.saved.keepDays == 1, "\(isLive)")
+            try await desk.apply { $0.policy.keepAll(1) }
+            #expect(await desk.summary()?.count == before - 2 && rig.saved.policy == Policy(keep: 1), "\(isLive)")
             #expect(await desk.summary()?.favorites == 1)
         }
     }
@@ -62,11 +62,11 @@ import ToolkitTestSupport
         let stop = Stop(), rig = try Rig(), history = try await rig.start(StoreFaults(beforeCommit: { stop.wait() }))
         rig.feed.copy("按旧上限"); rig.clock.tick()
         #expect(await eventually { stop.hasArrived })
-        let applying = Task { try await history.apply { $0.maxCount = 100 } }
+        let applying = Task { try await history.apply { $0.policy.count = 100 } }
         for _ in 0..<5 { await Task.yield() }
         stop.open()
         try await applying.value
-        #expect(try await rig.titles(history) == [] && history.settings.maxCount == 100)
+        #expect(try await rig.titles(history) == [] && history.settings.policy == Policy(count: 100))
     }
     /// 菜单里点了别的动作，实例已经在，后台恢复还没轮到。
     @Test func 有实例但没开过库_说好要删的照样删() async throws {
@@ -76,10 +76,10 @@ import ToolkitTestSupport
         for index in 0..<103 { _ = try await store.ingest(.text("第\(index)条", rich: [:]), rig.saved.limits, now: rig.clock.now, generation: 0) }
         await store.close()
         let history = try rig.make(), desk = desk(rig, live: history)
-        var new = desk.settings(); new.maxCount = 100
+        var new = desk.settings(); new.policy.count = 100
         #expect(try await desk.impact(of: new).removed == 3)
-        try await desk.apply { $0.maxCount = 100 }
-        #expect(history.state == .closed && history.settings.maxCount == 100 && rig.saved.maxCount == 100)
+        try await desk.apply { $0.policy.count = 100 }
+        #expect(history.state == .closed && history.settings.policy == Policy(count: 100) && rig.saved.policy == Policy(count: 100))
         #expect(await desk.summary()?.count == 100 && rig.isDatabaseClosed)
     }
     /// 启动后头几秒：说了要用库，库却还没开好。
@@ -91,47 +91,60 @@ import ToolkitTestSupport
         await store.close()
         let history = try rig.make(StoreFaults(open: { stop.wait() })), desk = desk(rig, live: history), starting = Task { try await history.begin() }
         #expect(await eventually { stop.hasArrived } && history.isReady && !history.isOpen)
-        let applying = Task { try await desk.apply { $0.maxCount = 100 } }
+        let applying = Task { try await desk.apply { $0.policy.count = 100 } }
         for _ in 0..<5 { await Task.yield() }
-        #expect(rig.saved.maxCount == 500)      // 库还没开好，先不改
+        #expect(rig.saved.policy == Policy())      // 库还没开好，先不改
         stop.open()
         try await starting.value; try await applying.value
-        #expect(rig.saved.maxCount == 100 && history.settings.maxCount == 100)
+        #expect(rig.saved.policy == Policy(count: 100) && history.settings.policy == Policy(count: 100))
         #expect(try await rig.titles(history).count == 100)
     }
     @Test func 库没开成时调低上限_什么也不改() async throws {
         let isBroken = Flag(), rig = try Rig(), history = try rig.make(StoreFaults(open: { () throws(StoreError) in if isBroken.isOn { throw .full } }))
         _ = try? await history.begin()
         let desk = desk(rig, live: history)
-        await #expect(throws: ActionError.failed(.diskFull, "磁盘已满")) { try await desk.apply { $0.keepDays = 1 } }
-        #expect(rig.saved.keepDays == 7 && history.settings.keepDays == 7)
+        await #expect(throws: ActionError.failed(.diskFull, "磁盘已满")) { try await desk.apply { $0.policy.keepAll(1) } }
+        #expect(rig.saved.policy == Policy(keep: 7) && history.settings.policy == Policy(keep: 7))
         // 与上限无关的照样能改。
         try await desk.apply { $0.excluded = [ExcludedApp(bundleID: "com.example.vault", name: "密码")] }
         #expect(rig.saved.excluded.count == 1)
         isBroken.isOn = false
-        try await desk.apply { $0.keepDays = 1 }
-        #expect(rig.saved.keepDays == 1 && history.isOpen)
+        try await desk.apply { $0.policy.keepAll(1) }
+        #expect(rig.saved.policy == Policy(keep: 1) && history.isOpen)
     }
-    /// 存好以后才被停用：已经交给存储的那次删除照样做完，不能说没做成。
+    /// 已经交给存储的那一次照样做完，不能说没做成；偏好没来得及写，下次开库补上。
     @Test func 删到一半被停用_设置与删除都算数() async throws {
         let stop = Stop(), rig = try Rig(), history = try await rig.start()
         for index in 0..<103 { rig.feed.copy("第\(index)条"); await rig.tick() }
         let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
         #expect(await eventually { stop.hasArrived })
-        let desk = desk(rig, live: history), applying = Task { try await desk.apply { $0.maxCount = 100 } }
-        #expect(await eventually { rig.saved.maxCount == 100 })
+        let desk = desk(rig, live: history), applying = Task { try await desk.apply { $0.policy.count = 100 } }
+        #expect(await eventually { rig.labels.contains("更改保存策略") })
+        #expect(rig.saved.policy == Policy())       // 库还没写成，偏好不先动
         let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
         #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
         stop.open()
         try await applying.value; try await closing.value
         _ = try? await blocking.value
         #expect(await self.desk(rig).summary()?.count == 100 && isClosed(rig))
+        #expect(rig.saved.policy == Policy(count: 100))
     }
-    @Test func 删不成就退回原来的上限() async throws {
+    @Test func 写不进库就什么都不改() async throws {
         let rig = try Rig(), history = try await rig.start()
         try await history.use("库突然没了") { store throws(StoreError) in await store.close() }
-        await #expect(throws: ActionError.self) { try await history.apply { $0.maxCount = 100; $0.isPaused = true } }
-        #expect(rig.saved.maxCount == 500 && history.settings.maxCount == 500 && rig.saved.isPaused)
+        await #expect(throws: ActionError.self) { try await history.apply { $0.policy.count = 100; $0.isPaused = true } }
+        #expect(rig.saved.policy == Policy() && history.settings.policy == Policy() && !rig.saved.isPaused)
+    }
+    @Test(arguments: [false, true]) func 策略写进库就算生效_没删成也不退回(isLive: Bool) async throws {
+        let rig = try await closed(5), database = try Database(rig.folder.appending(path: "history.sqlite"))
+        try database.execute("CREATE TRIGGER jam BEFORE DELETE ON entry BEGIN SELECT RAISE(ABORT, 'x'); END")
+        let live = isLive ? try await rig.start() : nil
+        try await desk(rig, live: live).apply { $0.policy.keepAll(1); $0.isPaused = true }
+        #expect(rig.saved.policy == Policy(keep: 1) && rig.saved.isPaused)
+        #expect(try database.query("SELECT keep_text FROM policy") { $0.int(0) } == [1])
+        #expect(try database.query("SELECT count(*) FROM entry") { $0.int(0) } == [5])
+        try database.execute("DROP TRIGGER jam")
+        #expect(await desk(rig, live: live).summary()?.count == 3)      // 以后接着删
     }
     @Test func 正在停止时改上限与清除_什么也不动() async throws {
         let stop = Stop(), rig = try Rig(), history = try await rig.start()
@@ -141,7 +154,7 @@ import ToolkitTestSupport
         let closing = Task { try await rig.bench.runtime.disable([Rig.id]) }
         #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
         let desk = desk(rig, live: history), old = rig.saved
-        await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.apply { $0.maxCount = 100 } }
+        await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.apply { $0.policy.count = 100 } }
         await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.apply { $0.excluded = [] } }
         await #expect(throws: ActionError.disabled(Rig.id)) { try await desk.clear(.everything) }
         await #expect(throws: ActionError.disabled(Rig.id)) { _ = try await desk.impact(of: old) }
@@ -198,7 +211,7 @@ import ToolkitTestSupport
         #expect(rig.feed.board.withLock { $0.headerReads } == 0 && rig.saved.consentedAt == nil)
         rig.fakes.prompts.answer = { _ in Answer(button: "start", choice: "1") }
         #expect(await HistoryConsent.confirm(context))
-        #expect(rig.saved.keepDays == 1 && rig.saved.consentedAt == rig.clock.now && rig.feed.board.withLock { $0.dataReads } == 1)
+        #expect(rig.saved.policy == Policy(keep: 1) && rig.saved.consentedAt == rig.clock.now && rig.feed.board.withLock { $0.dataReads } == 1)
         // 关了再开不重问。
         #expect(await HistoryConsent.confirm(context) && rig.fakes.prompts.asked.count == 2)
         context.close()
@@ -249,11 +262,11 @@ import ToolkitTestSupport
         let context = rig.bench.settingsContext(for: Rig.id), model = appeared(context), window = Gate()
         rig.fakes.prompts.window = window
         rig.fakes.prompts.answer = { _ in Answer(button: "change") }
-        model.change(to: "1 天") { $0.keepDays = 1 }
+        model.change(to: "1 天") { $0.policy.keepAll(1) }
         #expect(await eventually { window.arrivals == 1 })
         try history.setPaused(true, from: .hotkey)
         window.open()
-        #expect(await settled(model, rig) { rig.saved.keepDays == 1 && model.settings.keepDays == 1 })
+        #expect(await settled(model, rig) { rig.saved.policy == Policy(keep: 1) && model.settings.policy == Policy(keep: 1) })
         #expect(rig.saved.isPaused && rig.saved.consentedAt != nil && history.settings == rig.saved)
         #expect(history.state == .paused && model.state == .paused && rig.clock.timers.isEmpty)
         context.close()
@@ -304,7 +317,7 @@ import ToolkitTestSupport
         rig.clock.advance(days: 2)
         rig.fakes.prompts.window = window
         rig.fakes.prompts.answer = { _ in Answer(button: isClearing ? "all" : "change") }
-        if isClearing { model.clear() } else { model.change(to: "1 天") { $0.keepDays = 1 } }
+        if isClearing { model.clear() } else { model.change(to: "1 天") { $0.policy.keepAll(1) } }
         #expect(await eventually { window.arrivals == 1 })
         let blocking = Task { try await history.use("挡住") { _ throws(StoreError) in stop.wait() } }
         #expect(await eventually { stop.hasArrived })
@@ -312,7 +325,7 @@ import ToolkitTestSupport
         #expect(await eventually { rig.bench.runtime.state(of: Rig.id) == .stopping })
         window.open()
         #expect(await eventually { model.problem == (isClearing ? "没有清除：历史还没停下来" : "没有更改：历史还没停下来") }, "\(model.problem ?? "")")
-        #expect(rig.saved.keepDays == 7 && model.settings.keepDays == 7)
+        #expect(rig.saved.policy == Policy(keep: 7) && model.settings.policy == Policy(keep: 7))
         if isClearing {     // 还没停下来就按，连问都不问
             model.clear()
             for _ in 0..<20 { await Task.yield() }
@@ -331,8 +344,8 @@ import ToolkitTestSupport
         #expect(await settled(model, rig) { model.state == .notOpened(isFull: true) } && model.summary == nil)
         model.retry()
         #expect(await settled(model, rig) { model.state == .notOpened(isFull: true) } && model.problem == nil)   // 状态行自己写着原因
-        model.change(to: "1 天") { $0.keepDays = 1 }
-        #expect(await settled(model, rig) { model.problem == "没有更改：磁盘已满" && model.settings.keepDays == 7 } && rig.saved.keepDays == 7)
+        model.change(to: "1 天") { $0.policy.keepAll(1) }
+        #expect(await settled(model, rig) { model.problem == "没有更改：磁盘已满" && model.settings.policy == Policy(keep: 7) } && rig.saved.policy == Policy(keep: 7))
         isBroken.isOn = false
         model.retry()
         #expect(await settled(model, rig) { model.state == .recording && model.problem == nil && model.summary == HistorySummary() })
@@ -346,17 +359,17 @@ import ToolkitTestSupport
         let context = rig.bench.settingsContext(for: Rig.id), model = appeared(context)
         #expect(await settled(model, rig) { model.summary?.count == 4 })
         #expect(model.isEnabled && model.state == .recording)
-        model.change(to: "1 天") { $0.keepDays = 1 }
-        #expect(model.settings.keepDays == 1)
-        #expect(await settled(model, rig) { rig.fakes.prompts.asked.count == 1 && model.settings.keepDays == 7 })
+        model.change(to: "1 天") { $0.policy.keepAll(1) }
+        #expect(model.settings.policy == Policy(keep: 1))
+        #expect(await settled(model, rig) { rig.fakes.prompts.asked.count == 1 && model.settings.policy == Policy(keep: 7) })
         let question = try #require(rig.fakes.prompts.asked.first)
         #expect(question.title == "只保存 1 天？" && question.detail == "会立即删除 3 条更早的记录，收藏不受影响。" && question.buttons.map(\.title) == ["取消", "删除并更改"])
         rig.fakes.prompts.answer = { _ in Answer(button: "change") }
-        model.change(to: "1 天") { $0.keepDays = 1 }
-        #expect(await settled(model, rig) { model.summary?.count == 1 && model.settings.keepDays == 1 })
+        model.change(to: "1 天") { $0.policy.keepAll(1) }
+        #expect(await settled(model, rig) { model.summary?.count == 1 && model.settings.policy == Policy(keep: 1) })
         // 不会删东西的更改不问。
-        model.change(to: "30 天") { $0.keepDays = 30 }
-        #expect(await settled(model, rig) { rig.saved.keepDays == 30 } && rig.fakes.prompts.asked.count == 2)
+        model.change(to: "30 天") { $0.policy.keepAll(30) }
+        #expect(await settled(model, rig) { rig.saved.policy == Policy(keep: 30) } && rig.fakes.prompts.asked.count == 2)
         #expect(history.settings == rig.saved)
         context.close()
     }
@@ -426,11 +439,11 @@ import ToolkitTestSupport
         let context = rig.bench.settingsContext(for: Rig.id), model = appeared(context), window = Gate()
         rig.fakes.prompts.window = window
         rig.fakes.prompts.answer = { _ in Answer(button: "change") }
-        model.change(to: "1 天") { $0.keepDays = 1 }
+        model.change(to: "1 天") { $0.policy.keepAll(1) }
         #expect(await eventually { window.arrivals == 1 })
         let history = try await rig.start()
         window.open()
-        #expect(await settled(model, rig) { rig.saved.keepDays == 1 && model.summary?.count == 0 })
+        #expect(await settled(model, rig) { rig.saved.policy == Policy(keep: 1) && model.summary?.count == 0 })
         #expect(history.settings == rig.saved)
         context.close()
     }

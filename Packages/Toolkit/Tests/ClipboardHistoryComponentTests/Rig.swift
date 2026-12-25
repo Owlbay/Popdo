@@ -156,7 +156,7 @@ final class Flag: Sendable {
         edit(&settings)
         try preferences.save(settings)
     }
-    var preferences: any Preferences { fakes.vault.preferences(Self.id, version: 1) }
+    var preferences: any Preferences { fakes.vault.preferences(Self.id, version: HistoryComponent.manifest.settingsVersion) }
     var saved: HistorySettings { HistoryDesk.load(preferences) }
     var folder: URL { fakes.folders.root.appending(path: "clipboard.history/content") }
     var panel: FakePanel? { panels.last }

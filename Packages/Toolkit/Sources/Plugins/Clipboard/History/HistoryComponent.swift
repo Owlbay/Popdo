@@ -29,7 +29,7 @@ import Foundation
         ],
         optional: [Capability.preferences.id, Capability.dataFolder.id, Capability.prompts.id, Capability.notices.id, Capability.reveal.id, Capability.files.id,
                    Capability.imageFiles.id, Capability.handoff.id, Capability.systemEvents.id, Capability.historyEnvironment.id],
-        background: "记录复制的内容，暂停或锁屏时停止", storedData: ["复制过的文本、网址、图片和文件引用"], settingsVersion: 1, symbol: "clipboard",
+        background: "记录复制的内容，暂停或锁屏时停止", storedData: ["复制过的文本、网址、图片和文件引用"], settingsVersion: 2, symbol: "clipboard",
         resume: "clipboard.history.watch", data: [DataDeclaration(kind: .content, title: "剪贴板历史", clear: "clipboard.history.clear")],
         scopeTitles: [scope: "剪贴板历史"])
     nonisolated static let scope: ScopeID = "clipboard.history.panel"
@@ -58,6 +58,8 @@ import Foundation
     private var store: HistoryStore?, recording: Hold?, events: Subscription?
     private(set) var sampler: Sampler?
     private var isLocked = false, isAsleep = false
+    /// 库没升好时按的暂停或继续，偏好还没存下。库一开好就补存，不然下次启动又变回去。
+    private var isPauseUnsaved = false
     private enum Opening { case no, done, failed(StoreError) }
     private var opening = Opening.no
     /// `refresh()` 落定的那一份：说「正在记录」时采样器一定在跑。
@@ -91,15 +93,15 @@ import Foundation
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
         switch call.action {
         case "clipboard.history.open": try await open()
-        case "clipboard.history.pause": try setPaused(true, from: call.source)
-        case "clipboard.history.resume": try setPaused(false, from: call.source)
+        case "clipboard.history.pause": try await changePaused(true, from: call.source)
+        case "clipboard.history.resume": try await changePaused(false, from: call.source)
         case "clipboard.history.toggle":
             // 后台恢复还没轮到就按了快捷键。
             if settings.consentedAt != nil, !isOpen { try await begin() }
             try setPaused(!settings.isPaused, from: call.source)
         case "clipboard.history.watch":
             // 同意可能是实例建好之后才在设置区或首次打开窗里给的。
-            if settings.consentedAt == nil, let preferences { settings = HistoryDesk.load(preferences) }
+            if settings.consentedAt == nil { reload() }
             guard settings.consentedAt != nil else { return .empty }
             // 库读不出来不在启动时弹窗，设置区与面板会说。
             do throws(ActionError) { try await begin() } catch { if state != .unreadable { throw error } }
@@ -163,7 +165,7 @@ import Foundation
     /// 假就是正在停止，或没停干净：库还在它手里，却不能再叫它做事。
     var isActive: Bool { owner.isActive }
 
-    /// 开库、清到期、开始监听；已经开始就只重试没开成的库。
+    /// 开库、开始监听，再在后台清到期：几万条到期时，不能等删完才开始记。已经开始就只重试没开成的库。
     func begin() async throws(ActionError) {
         guard let environment else { throw .missing(Capability.historyEnvironment.id) }
         if store == nil {
@@ -180,12 +182,31 @@ import Foundation
             }
         }
         defer { refresh() }
-        switch try await run("打开剪贴板历史", { store throws(StoreError) in try await store.open() }) {
-        case .success: opening = .done
+        let seed = preferences.flatMap(HistoryDesk.read)?.settings.policy
+        switch try await run("打开剪贴板历史", { store throws(StoreError) in try await store.open(seed) }) {
+        case .success(let policy):
+            // 早就开着的不用再看，之后用户可能又改过。
+            if !isOpen {
+                opening = .done
+                follow(policy)
+                keep(policy)
+            }
         case .failure(let error): opening = .failed(error); throw error.shown
         }
-        try await sweep()
+        background { try? await $0.sweep() }
     }
+    /// 库里的策略才是真的。偏好由调用的人写回。
+    func follow(_ policy: Policy) { settings.policy = policy }
+    private func keep(_ policy: Policy) { preferences.map { HistoryDesk.keep(policy, isPaused: isPauseUnsaved ? settings.isPaused : nil, in: $0) } }
+    /// 偏好在别处改过。库开着时，策略仍以库里的为准。
+    private func reload() {
+        guard let preferences else { return }
+        let policy = settings.policy
+        settings = HistoryDesk.load(preferences)
+        if isOpen { follow(policy); HistoryDesk.keep(policy, in: preferences) }
+    }
+    /// 盘上还是旧格式的库，没升级之前不能存新格式的偏好。
+    private var awaitsUpgrade: Bool { !isOpen && (try? dataFolder?.url(.content)).map(HistoryStore.isOld) == true }
     /// 重新算一遍状态；访问设置、锁屏、暂停变了都到这里。停用之后不再动。
     func refresh() {
         guard owner.isActive else { return }
@@ -227,13 +248,28 @@ import Foundation
         guard event == .unlocked || event == .didWake else { return }
         if case .notOpened = state { retry() } else { background { try? await $0.sweep() } }
     }
+    /// 库开着时用这个；没开过的走 `changePaused`。
     func setPaused(_ isPaused: Bool, from entry: EntryID) throws(ActionError) {
+        try hold(isPaused)
+        try savePaused(entry)
+    }
+    /// 同上，只是库还是旧格式时先升级再存。
+    func changePaused(_ isPaused: Bool, from entry: EntryID) async throws(ActionError) {
+        try hold(isPaused)
+        if awaitsUpgrade { try await begin() }
+        try savePaused(entry)
+    }
+    /// 存不下也先停住：宁可下次启动又开始记，也不能现在还在记。
+    private func hold(_ isPaused: Bool) throws(ActionError) {
         if let reason = availability(of: isPaused ? "clipboard.history.pause" : "clipboard.history.resume") { throw reason }
-        settings.isPaused = isPaused
+        settings.isPaused = isPaused; isPauseUnsaved = true
         if isPaused { generation.advance() }
         refresh()
-        // 存不下也先停住：宁可下次启动又开始记，也不能现在还在记。
+    }
+    private func savePaused(_ entry: EntryID) throws(ActionError) {
+        let isPaused = settings.isPaused
         try preferences?.save(settings)
+        isPauseUnsaved = false
         // 用快捷键时别处看不到发生了什么。
         if entry == .hotkey { notices?.show(Notice(title: isPaused ? "已暂停记录" : "已继续记录", tone: .done, key: "state"), onButton: nil) }
     }
@@ -256,32 +292,33 @@ import Foundation
             await retract(recorded, ifMarkedAt: change.count, environment.feed)
             return .settled
         }
-        let excluded = Set(settings.excluded.map(\.bundleID)), limits = settings.limits, now = environment.now(), feed = environment.feed
-        let result: Result<IngestOutcome?, StoreError>
+        let excluded = Set(settings.excluded.map(\.bundleID)), now = environment.now(), feed = environment.feed
+        let result: Result<(HistoryKind?, IngestOutcome)?, StoreError>
         do throws(ActionError) {
             result = try await run("保存复制的内容") { store throws(StoreError) in
                 let read = await feed.snapshot(expecting: change.count) { Screening.judge($0, seen: change.sources, excluded: excluded) == .record }
                 if read == .unsettled { return nil }
                 // 读的时候又变了就放弃，下一次检查会看到新的。
-                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return .skipped }
-                return try await store.ingest(draft, limits, now: now, generation: change.generation)
+                guard case .content(let snapshot) = read, let draft = Snapshot.sort(snapshot) else { return (nil, .skipped) }
+                return (draft.kind, try await store.ingest(draft, now: now, generation: change.generation))
             }
         } catch { return .settled }
         switch result {
         case .success(nil): return .unfinished
-        case .success(.stored(let id)):
+        case .success((let kind, .stored(let id))?):
             told = []
             notices?.dismiss(key: "trouble")
-            nextExpiry = nextExpiry ?? now.addingTimeInterval(limits.keep)
+            // 各类型保存的时间不同，新存的可能比已知的先到期。
+            if let keep = kind.flatMap({ settings.limits.keep[$0] }) { nextExpiry = min(nextExpiry ?? .distantFuture, now.addingTimeInterval(keep)) }
             changes.send()
             return .recorded(.init(id: id, at: now))
-        case .success(.refused(let reason)):
+        case .success((_, .refused(let reason))?):
             switch reason {
             case .tooLarge: tell(.tooLarge)
             case .favoritesFillBytes: tell(.favoritesFillBytes)
             case .favoritesFillCount: tell(.favoritesFillCount)
             }
-        case .success(.skipped), .success(.superseded), .failure(.superseded), .failure(.unreadable): break
+        case .success((_, .skipped)?), .success((_, .superseded)?), .failure(.superseded), .failure(.unreadable): break
         case .failure(.full): tell(.full)
         case .failure(.failed), .failure(.closed): tell(.failed)
         }
@@ -297,10 +334,10 @@ import Foundation
     }
     private func tell(_ trouble: Trouble) {
         guard told.insert(trouble).inserted else { return }
-        let capacity = "\(settings.maxMegabytes) MB", copied = "已复制，但没有存进历史", kept = "没有存进历史"
+        let policy = settings.policy, capacity = RowText.size((policy.megabytes ?? 0) << 20), copied = "已复制，但没有存进历史", kept = "没有存进历史"
         let (title, detail, button): (String, String, String?) = switch trouble {
         case .favoritesFillBytes: (copied, "收藏占满了 \(capacity)", "管理收藏")
-        case .favoritesFillCount: (copied, "收藏占满了 \(settings.maxCount) 条", "管理收藏")
+        case .favoritesFillCount: (copied, "收藏占满了 \(policy.count ?? 0) 条", "管理收藏")
         case .tooLarge: (copied, "这一项比 \(capacity) 还大", nil)
         case .full: (kept, "磁盘已满", "清除历史…")
         case .failed: (kept, "保存时出错", nil)
@@ -320,12 +357,11 @@ import Foundation
         self.nextExpiry = nil
         background { try? await $0.sweep() }
     }
-    /// - Parameter trims: 连超出上限的也删。只在用户改上限时用，那时已经问过他。
-    func sweep(trims: Bool = false) async throws(ActionError) {
+    func sweep() async throws(ActionError) {
         guard let environment else { return }
-        let limits = settings.limits, now = environment.now()
+        let now = environment.now()
         let (removed, next) = try await use("清理到期的记录") { store throws(StoreError) in
-            (try await trims ? store.trim(limits, now: now) : store.sweep(limits, now: now), try await store.nextExpiry(limits))
+            (try await store.sweep(now: now), try await store.nextExpiry())
         }
         nextExpiry = next
         if removed > 0 { changes.send() }
@@ -363,45 +399,57 @@ import Foundation
     }
     func summary() async throws(ActionError) -> HistorySummary {
         if case .failed(.unreadable) = opening { return HistorySummary(isUnreadable: true) }
-        let limits = settings.limits, now = environment?.now() ?? Date()
-        return try await use("统计历史") { store throws(StoreError) in try await store.summary(limits, now: now) }
+        let now = now
+        return try await use("统计历史") { store throws(StoreError) in try await store.summary(now: now) }
     }
-    /// 在现在的设置上改，不收整份：询问开着时用户可能刚按了暂停，那一下不能被盖掉。只改设置，不删东西。
+    /// 在现在的设置上改，不收整份：询问开着时用户可能刚按了暂停，那一下不能被盖掉。只改设置，不删东西。改策略要先写库，见 `apply`。
     func adopt(_ edit: (inout HistorySettings) -> Void) throws(ActionError) {
         try owner.checkActive()
         var new = settings
         edit(&new)
         new = new.normalized
         try preferences?.save(new)
-        settings = new
+        settings = new; isPauseUnsaved = false
         generation.advance()
         told = []
         refresh()
         changes.send()
     }
-    /// 连同新上限要删的一起删掉，删不成就退回原来的上限。库要先开好。
+    /// 先写库再写偏好：写不进库就什么都不改；写进去就算生效，没删完的以后接着删。库要先开好。
     func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) {
-        let old = settings
+        try owner.checkActive()
+        var new = settings
+        edit(&new)
+        let policy = new.policy.normalized, now = now
+        if policy == settings.policy { return try adopt(edit) }
+        // 按旧策略正在写的作废。
+        generation.advance()
+        do throws(ActionError) {
+            nextExpiry = try await use("更改保存策略") { store throws(StoreError) in
+                try await store.adopt(policy)
+                _ = try? await store.trim(now: now)
+                return (try? await store.nextExpiry()) ?? nil
+            }
+        } catch { return try ignoreStop(error) }
+        follow(policy)
         try adopt(edit)
-        do throws(ActionError) { try await sweep(trims: settings.limits != old.limits) } catch {
-            try? adopt { $0.keepDays = old.keepDays; $0.maxCount = old.maxCount; $0.maxMegabytes = old.maxMegabytes }
-            try ignoreStop(error)
-        }
     }
     func clear(_ scope: ClearScope) async throws(ActionError) {
         try owner.checkActive()
         generation.advance()
-        let result: Result<Void, StoreError>
+        let policy = settings.policy, result: Result<Void, StoreError>
         do throws(ActionError) {
             result = try await run("清除剪贴板历史") { store throws(StoreError) in
                 switch scope {
                 case .unfavorited: try await store.clearUnfavorited()
-                case .everything: try await store.wipe(reopening: true)
+                case .everything: try await store.wipe(reopening: policy)
                 }
             }
         } catch { return try ignoreStop(error) }
         switch (result, scope) {
-        case (.success, .everything): opening = .done; nextExpiry = nil
+        case (.success, .everything):
+            opening = .done; nextExpiry = nil
+            keep(policy)
         case (.success, .unfavorited): break
         // 已经关了库，没能重新建好。
         case (.failure(let error), .everything): opening = .failed(error); refresh(); throw error.shown
@@ -416,8 +464,8 @@ import Foundation
     private func ignoreStop(_ error: ActionError) throws(ActionError) { if case .disabled = error { return } else { throw error } }
 
     func rows(_ words: [String], _ kind: HistoryKind?, onlyFavorites: Bool) async throws(ActionError) -> [HistoryRow] {
-        let limits = settings.limits, now = now
-        return try await use("查找历史") { store throws(StoreError) in try await store.rows(words, kind, onlyFavorites: onlyFavorites, limits, now: now) }
+        let now = now
+        return try await use("查找历史") { store throws(StoreError) in try await store.rows(words, kind, onlyFavorites: onlyFavorites, now: now) }
     }
     /// 连同哪些文件已经不在：只在选中时查。
     func detail(_ id: Int64) async -> (HistoryDetail, missing: Set<URL>, CGImage?)? {
@@ -432,8 +480,8 @@ import Foundation
         (try? await use("读取缩略图") { store throws(StoreError) in await store.thumbnail(id, fitting: 88) }) ?? nil
     }
     func setFavorite(_ id: Int64, _ isFavorite: Bool) async throws(ActionError) {
-        let limits = settings.limits, now = now
-        try await use("更改收藏") { store throws(StoreError) in try await store.setFavorite(id, isFavorite, limits, now: now) }
+        let now = now
+        try await use("更改收藏") { store throws(StoreError) in try await store.setFavorite(id, isFavorite, now: now) }
         // 刚取消收藏的可能是最早到期的那条。
         try await sweep()
         changes.send()
@@ -494,8 +542,10 @@ import Foundation
         guard let preferences else { throw .missing(Capability.preferences.id) }
         if settings.consentedAt == nil {
             guard let prompts else { throw .missing(Capability.prompts.id) }
+            // 旧格式的库要先升级，同意才存得下；升不成就不问。
+            if awaitsUpgrade { try await begin() }
             guard await HistoryConsent.confirm(prompts, preferences, environment) else { throw .cancelled }
-            settings = HistoryDesk.load(preferences)
+            reload()
         }
         try await begin()
         if Task.isCancelled { throw .cancelled }

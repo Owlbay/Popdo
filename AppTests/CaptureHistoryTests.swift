@@ -95,7 +95,7 @@ private struct Blue: StillCapture {
 
     private func record() async throws -> HistoryComponent {
         var settings = HistorySettings(); settings.consentedAt = Date()
-        try app.vault.preferences("clipboard.history", version: 1).save(settings)
+        try app.vault.preferences("clipboard.history", version: HistoryComponent.manifest.settingsVersion).save(settings)
         try app.runtime.enable(["clipboard.history", "capture.shot", "capture.pin"])
         _ = try await app.center.start(Invocation(action: "clipboard.history.watch", source: .resume)).value.get()
         let history = try #require(app.runtime.liveInstance(of: "clipboard.history") as? HistoryComponent)

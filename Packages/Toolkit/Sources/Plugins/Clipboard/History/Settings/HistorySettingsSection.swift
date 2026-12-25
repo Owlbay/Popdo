@@ -46,8 +46,12 @@ import SwiftUI
         let number = asked
         Task { [weak self] in
             let summary = await desk.summary()
+            guard let self, number == asked else { return }
+            // 关着时开过库才知道真正的策略。
+            let settings = desk.settings()
+            if !isBusy, self.settings != settings { self.settings = settings }
             // 说不准时留着上一次的数字。
-            if let self, let summary, number == asked, self.summary != summary { self.summary = summary }
+            if let summary, self.summary != summary { self.summary = summary }
         }
     }
     func refreshRunning() {
@@ -55,7 +59,7 @@ import SwiftUI
         if apps != running { running = apps }
     }
 
-    func setPaused(_ isPaused: Bool) { attempt("没有保存") { desk throws(ActionError) in try desk.setPaused(isPaused) } }
+    func setPaused(_ isPaused: Bool) { attempt("没有保存") { desk throws(ActionError) in try await desk.setPaused(isPaused) } }
     func allowAccess() { attempt { desk throws(ActionError) in await desk.allowAccess() } }
     func retry() { attempt { desk throws(ActionError) in try await desk.retry() } }
     /// 调低上限会删东西时先问（画板 ClipDialogs）。
@@ -63,10 +67,12 @@ import SwiftUI
         var new = settings
         edit(&new)
         guard new != settings, !isBusy else { return }
-        let chosen = new
+        let chosen = new, old = settings.policy
         settings = new
         attempt("没有更改") { [context] desk throws(ActionError) in
-            if chosen.limits != desk.settings().limits {
+            if chosen.policy != old {
+                // 他看着改的那份可能还没和库里的核对过，不是真的就不算，换成真的让他重新选。
+                guard try await desk.policy() == old else { throw .stale }
                 let impact = try await desk.impact(of: chosen)
                 if impact.removed > 0, !(await HistoryQuestions.lower(to: limit, impact, context.prompts)) { return }
             }
@@ -163,9 +169,9 @@ public struct HistorySettingsSection: View {
             if let problem = model.problem { WarningBar(problem) {} }
             if model.isEnabled {
                 CardGroup("保存") {
-                    SettingsRow(.item, "保存时间", minHeight: 42) { picker("保存时间", \.keepDays, HistorySettings.days, "天") } detail: { Text("收藏除外") }
-                    SettingsRow(.item, "最多条数", minHeight: 42) { picker("最多条数", \.maxCount, HistorySettings.counts, "条") }
-                    SettingsRow(.item, "最大容量", minHeight: 42) { picker("最大容量", \.maxMegabytes, HistorySettings.megabytes, "MB") }
+                    SettingsRow(.item, "保存时间", minHeight: 42) { picker("保存时间", model.settings.policy[.text], Policy.days, "天") { $0.keepAll($1) } } detail: { Text("收藏除外") }
+                    SettingsRow(.item, "最多条数", minHeight: 42) { picker("最多条数", model.settings.policy.count, Policy.counts, "条") { $0.count = $1 } }
+                    SettingsRow(.item, "最大容量", minHeight: 42) { picker("最大容量", model.settings.policy.megabytes, Policy.megabytes, "MB") { $0.megabytes = $1 } }
                     history("")
                 }
                 CardGroup("不记录") {
@@ -175,9 +181,10 @@ public struct HistorySettingsSection: View {
             } else { CardGroup { history("，到期删除") } }
         }.onAppear { model.appear() }
     }
-    private func picker(_ name: String, _ key: WritableKeyPath<HistorySettings, Int>, _ steps: [Int], _ unit: String) -> some View {
-        Picker(name, selection: Binding { model.settings[keyPath: key] } set: { value in model.change(to: "\(value) \(unit)") { $0[keyPath: key] = value } }) {
-            ForEach(steps, id: \.self) { Text(verbatim: "\($0) \(unit)").tag($0) }
+    /// 先只列原来的三档。
+    private func picker(_ name: String, _ value: Int?, _ steps: [Int], _ unit: String, _ change: @escaping (inout Policy, Int) -> Void) -> some View {
+        Picker(name, selection: Binding { value ?? 0 } set: { value in model.change(to: "\(value) \(unit)") { change(&$0.policy, value) } }) {
+            ForEach(steps.prefix(3), id: \.self) { Text(verbatim: "\($0) \(unit)").tag($0) }
         }.labelsHidden().pickerStyle(.menu).fixedSize()
     }
     private func history(_ suffix: String) -> some View {

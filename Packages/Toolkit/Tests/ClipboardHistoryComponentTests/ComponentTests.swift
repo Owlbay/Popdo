@@ -34,7 +34,7 @@ import ToolkitTestSupport
         rig.fakes.prompts.answer = { _ in Answer(button: "start", choice: "30") }
         let opening = Task { try await rig.bench.run(open) }
         #expect(await eventually { rig.panel?.shows == 1 })
-        #expect(rig.saved.keepDays == 30 && rig.saved.consentedAt == rig.clock.now && history.state == .recording)
+        #expect(rig.saved.policy == Policy(keep: 30) && rig.saved.consentedAt == rig.clock.now && history.state == .recording)
         #expect(rig.feed.board.withLock { $0.dataReads } == 1)   // 当着用户的面试读一次，读到的丢掉
         await rig.tick()
         #expect(try await rig.titles(history) == [])

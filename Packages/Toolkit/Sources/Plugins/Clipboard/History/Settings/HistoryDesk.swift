@@ -20,22 +20,52 @@ import Foundation
         self.init(live: context.liveInstance(), preferences: context.preferences, folder: context.folder(.content),
                   now: (try? context.service(.historyEnvironment))?.now ?? { Date() })
     }
+    /// 存过而且读得出来的；nil 是没有存过或读不出来，里面的策略因此不可信。`isOld` 是还按旧格式存着。
+    static func read(_ preferences: any Preferences) -> (settings: HistorySettings, isOld: Bool)? {
+        var isOld = false
+        let found = try? preferences.load(HistorySettings.self) { version, data in isOld = true; return try .migrated(from: version, data) }
+        return found.map { ($0.normalized, isOld) }
+    }
     /// 读不出来先用默认值：没有同意，也就不会记录。
-    static func load(_ preferences: any Preferences) -> HistorySettings {
-        ((try? preferences.load(HistorySettings.self) { _, _ in throw ActionError.stale }) ?? HistorySettings()).normalized
+    static func load(_ preferences: any Preferences) -> HistorySettings { read(preferences)?.settings ?? HistorySettings() }
+    /// 库开好之后以它的策略为准，不一致就写回偏好：只写策略，同意、暂停、名单不动。旧格式的偏好也在这时换成新的。
+    /// - Parameter isPaused: 用户按过、但当时没存下的；nil 是没有这回事。
+    static func keep(_ policy: Policy, isPaused: Bool? = nil, in preferences: any Preferences) {
+        let found = read(preferences), old = found?.settings ?? HistorySettings()
+        var settings = old
+        settings.policy = policy
+        if let isPaused { settings.isPaused = isPaused }
+        guard settings != old || found?.isOld == true else { return }
+        try? preferences.save(settings)     // 存不下也不要紧，下次开库再写
+    }
+    /// 新格式的偏好要等库升级之后才能存。升不成就抛，这次什么都不存。不写偏好：首次打开窗的预演也走这里。
+    static func upgrade(_ folder: URL?, _ preferences: any Preferences) async throws(ActionError) {
+        guard let folder, HistoryStore.isOld(in: folder) else { return }
+        await Turn.take(folder)
+        defer { Turn.pass(folder) }
+        let store = HistoryStore(folder: folder)
+        do throws(StoreError) { try await store.open(read(preferences)?.settings.policy) } catch { throw error.shown }
+        await store.close()
     }
 
     /// 没有实例就没有状态可说。
     var state: HistoryComponent.State? { live?.state }
     var changes: ChangeSignal? { live?.changes }
-    func setPaused(_ isPaused: Bool) throws(ActionError) { try live?.setPaused(isPaused, from: .settings) }
+    func setPaused(_ isPaused: Bool) async throws(ActionError) { try await live?.changePaused(isPaused, from: .settings) }
     func allowAccess() async { await live?.allowAccess() }
     /// 用户可能刚在系统设置里允许了。
     func recheck() { live?.refresh() }
     /// 再开一次没开成的库。
     func retry() async throws(ActionError) { try await live?.begin() }
 
+    /// 库还没开过时，里面的策略只是偏好里那份，不一定是真的；`summary()` 或 `policy()` 之后才是。
     func settings() -> HistorySettings { live?.settings ?? Self.load(preferences) }
+    /// 真正生效的策略：有库就开库看，没有就是偏好里的。
+    func policy() async throws(ActionError) -> Policy {
+        try checkSettled()
+        return try await reach(live: { live throws(ActionError) in try await open(live); return live.settings.policy },
+                               closed: { folder throws(ActionError) in try await withStore(folder) { store throws(StoreError) in await store.policy } ?? settings().policy })
+    }
 
     /// nil 是现在说不准：组件正在停止，或库一时没开成。不能当成读不出来，那会叫用户去清除。
     public func summary() async -> HistorySummary? {
@@ -44,11 +74,11 @@ import Foundation
             try? await live.sweep()
             return try await live.summary()
         }, closed: { folder throws(ActionError) in
-            let limits = settings().limits, now = now()
+            let now = now()
             do throws(ActionError) {
                 return try await withStore(folder) { store throws(StoreError) in
-                    try await store.sweep(limits, now: now)
-                    return try await store.summary(limits, now: now)
+                    try await store.sweep(now: now)
+                    return try await store.summary(now: now)
                 } ?? HistorySummary()
             } catch {
                 if error == StoreError.unreadable.shown { return HistorySummary(isUnreadable: true) }
@@ -59,34 +89,41 @@ import Foundation
     /// 换成 `new` 会删几条。已经到期的先清掉，不算在里面。算不出来就报出去，不能当作不会删。
     func impact(of new: HistorySettings) async throws(ActionError) -> Impact {
         try checkSettled()
-        let old = settings().limits, new = new.normalized.limits, now = now()
+        let new = new.normalized.limits, now = now()
         let work: @Sendable (HistoryStore) async throws(StoreError) -> Impact = { store throws(StoreError) in
-            try await store.sweep(old, now: now)
+            try await store.sweep(now: now)
             let result = try await store.impact(of: new, now: now)
             return Impact(removed: result.removed, favoritesExceed: result.favoritesExceed)
         }
         return try await reach(live: { live throws(ActionError) in try await open(live); return try await live.use("计算会删多少", work) },
                                closed: { folder throws(ActionError) in try await withStore(folder, work) ?? Impact() })
     }
-    /// 说好要删的与新设置要么都成，要么都不动：等库能用了才存。
+    /// 改策略先写库再写偏好：写不进库就什么都不改；写进去就算生效，没删完的以后接着删。
     func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) {
         try checkSettled()
-        var new = settings()
-        edit(&new)
-        // 不动上限就没有要删的，不必等库。
-        if new.normalized.limits == settings().limits { return try save(edit) }
-        let limits = new.normalized.limits, now = now()
+        // 不动策略就没有要删的，不必等库；只有旧格式的库要先升级，不然新格式的偏好不能存。
+        if edited(edit).policy == settings().policy, live?.isOpen == true || folder().map(HistoryStore.isOld) != true { return try save(edit) }
+        let now = now()
         try await reach(live: { live throws(ActionError) in try await open(live); try await live.apply(edit) }, closed: { folder throws(ActionError) in
-            // 有实例但还没开过库也走到这里：它开库时只清到期的，说好要删的得在这里删。先删后存，删不成就还是原来的设置。
-            _ = try await withStore(folder) { store throws(StoreError) in try await store.trim(limits, now: now) }
+            // 有实例但还没开过库也走到这里：它开库时只清到期的，说好要删的得在这里删。
+            _ = try await withStore(folder) { store throws(StoreError) in
+                // 库开好了，现在的设置才是真的，在它上面改。
+                let policy = edited(edit).policy
+                if policy == settings().policy { return }
+                try await store.adopt(policy)
+                _ = try? await store.trim(now: now)
+            }
             try save(edit)
         })
     }
+    private func edited(_ edit: (inout HistorySettings) -> Void) -> HistorySettings {
+        var new = settings()
+        edit(&new)
+        return new.normalized
+    }
     private func save(_ edit: (inout HistorySettings) -> Void) throws(ActionError) {
         if let live { return try live.adopt(edit) }
-        var new = Self.load(preferences)
-        edit(&new)
-        try preferences.save(new.normalized)
+        try preferences.save(edited(edit))
     }
     /// 功能页在组件关着时给出的「清除…」也走这里。
     public func clear(_ scope: ClearScope) async throws(ActionError) {
@@ -100,15 +137,17 @@ import Foundation
             case .unfavorited: _ = try await withStore(folder) { store throws(StoreError) in try await store.clearUnfavorited() }
             case .everything:
                 guard let folder else { return }
-                do throws(StoreError) { try await HistoryStore(folder: folder).wipe(reopening: false) } catch { throw error.shown }
+                // 先开一次，把库里的策略记到偏好里：以后的新库要沿用它。打不开也照样删。
+                try? await withStore(folder) { _ in }
+                do throws(StoreError) { try await HistoryStore(folder: folder).wipe() } catch { throw error.shown }
             }
         })
     }
     /// 关着但留有数据时由宿主调用：清掉到期项，关库。每删一批看一次取消，好给开启让路。
     public static func maintain(preferences: any Preferences, folder: URL?, now: Date) async {
-        let limits = load(preferences).limits, desk = HistoryDesk(live: nil, preferences: preferences, folder: folder)
+        let desk = HistoryDesk(live: nil, preferences: preferences, folder: folder)
         try? await desk.reach(live: { _ in }, closed: { folder throws(ActionError) in
-            _ = try await desk.withStore(folder) { store throws(StoreError) in try await store.sweep(limits, now: now, batch: 50) }
+            _ = try await desk.withStore(folder) { store throws(StoreError) in try await store.sweep(now: now, batch: 50) }
         })
     }
 
@@ -132,12 +171,13 @@ import Foundation
         defer { Turn.pass(folder) }
         return try await work(folder)
     }
-    /// 只在 `reach` 里用。没有库就什么也不做，返回 nil。
-    private func withStore<T: Sendable>(_ folder: URL?, _ work: @Sendable (HistoryStore) async throws(StoreError) -> T) async throws(ActionError) -> T? {
+    /// 只在 `reach` 里用。没有库就什么也不做，返回 nil。轮到 `work` 时，`settings()` 里已经是库里的策略。
+    private func withStore<T: Sendable>(_ folder: URL?, _ work: @MainActor (HistoryStore) async throws(StoreError) -> T) async throws(ActionError) -> T? {
         guard let folder, HistoryStore.exists(in: folder) else { return nil }
         do throws(StoreError) {
             let store = HistoryStore(folder: folder)
-            try await store.open()
+            let policy = try await store.open(Self.read(preferences)?.settings.policy)
+            Self.keep(policy, in: preferences); live?.follow(policy)
             let result: Result<T, StoreError>
             do throws(StoreError) { result = .success(try await work(store)) } catch { result = .failure(error) }
             await store.close()

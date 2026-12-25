@@ -182,7 +182,7 @@ private struct NoSecrets: SecretStore {
             // 次序照画板 ClipSettings：状态行、两行动作、保存、不记录。
             let order = ["正在记录", "剪贴板历史", "暂停或继续记录", "保存时间", "最多条数", "最大容量", "历史", "不记录"].map { top($0, window) ?? -1 }
             #expect(order == order.sorted() && order[0] > 0, "\(order)")
-            #expect(HistoryDesk.load(app.vault.preferences(id, version: 1)).keepDays == 30)
+            #expect(HistoryDesk.load(app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion)).policy == Policy(keep: 30))
             try press("暂停", .button, window)
             #expect(await eventually { self.top("已暂停记录", window) != nil } && history(app)?.state == .paused)
             try press("继续", .button, window)
@@ -214,7 +214,7 @@ private struct NoSecrets: SecretStore {
         let app = try launch()
         await app.pluginCenter.open([id])
         #expect(dialogs.asked.map(\.title) == ["从现在起记录复制的内容？"] && !app.runtime.isOn(id) && history(app) == nil && feed.reads == 0)
-        #expect(HistoryDesk.load(app.vault.preferences(id, version: 1)).consentedAt == nil && app.data.existingDirectory(for: id, kind: .content) == nil)
+        #expect(HistoryDesk.load(app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion)).consentedAt == nil && app.data.existingDirectory(for: id, kind: .content) == nil)
         let question = try #require(dialogs.asked.first)
         // 画板 ClipFirst。
         #expect(question.rows.map(\.title) == ["记录", "跳过", "保存", "注意"] && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天"] && question.choice?.selected == "7")
@@ -222,7 +222,7 @@ private struct NoSecrets: SecretStore {
         dialogs.asked = []; dialogs.answer = Answer(button: "start", choice: "1")
         await app.pluginCenter.open([id])
         #expect(await eventually { self.history(app)?.state == .recording } && dialogs.asked.count == 1)
-        #expect(history(app)?.settings.keepDays == 1)
+        #expect(history(app)?.settings.policy == Policy(keep: 1))
         #expect(try await history(app)?.summary().count == 0)               // 之前复制的不补录
         try await app.runtime.disable([id])
         await app.pluginCenter.open([id])

@@ -9,12 +9,14 @@ final class Generation: Sendable {
     func advance() { value.withLock { $0 += 1 } }
 }
 
-/// 只给测试用：让开库、改名、提交失败，或停在提交前。
+/// 只给测试用：让开库、建库或升级的某一步、改名、提交失败，或停在提交前、清到期之前。
 struct StoreFaults: Sendable {
     var open: @Sendable () throws(StoreError) -> Void = {}
+    var upgrade: @Sendable (_ step: Int) throws(StoreError) -> Void = { _ in }
     var rename: @Sendable () throws(StoreError) -> Void = {}
     var commit: @Sendable () throws(StoreError) -> Void = {}
     var beforeCommit: @Sendable () -> Void = {}
+    var beforeSweep: @Sendable () -> Void = {}
 }
 
 /// 列表里的一行，不带正文与原件。
@@ -61,9 +63,12 @@ enum IngestOutcome: Equatable, Sendable {
 
 /// 全部 SQLite 与文件操作，哈希、转码、缩略图也在这里，都不占主线程。
 /// 每个方法里都没有等待点，因此一次入库不会和一次删除交错。
+/// 到期与超额只认库里的策略；带 `limits` 的几个方法，不给就用它，给了是测试要用小数字。
 actor HistoryStore {
     private let folder: URL, blobs: Blobs, generation: Generation, faults: StoreFaults
     private var database: Database?
+    /// 开库之后就是库里的那一份。
+    private(set) var policy = Policy()
     private static let file = "history.sqlite"
 
     init(folder: URL, generation: Generation = Generation(), faults: StoreFaults = StoreFaults()) {
@@ -73,19 +78,30 @@ actor HistoryStore {
     /// 只看有没有留下库，不打开。
     static func exists(in folder: URL) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: file).path) }
 
+    /// 盘上的库还没升到现在的格式：这时不能存新格式的偏好，退回旧版会按默认值删记录。只看文件头，不开库；认不出是库的不算。
+    static func isOld(in folder: URL) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: folder.appending(path: file)), let head = try? file.read(upToCount: 64),
+              head.count == 64, head.starts(with: Data("SQLite format 3\0".utf8)) else { return false }
+        return head[60..<64].reduce(0) { $0 << 8 | Int64($1) } < Schema.version
+    }
+
     // MARK: 开与关
 
-    func open() throws(StoreError) {
-        if database != nil { return }
+    /// - Parameter seed: 偏好里的策略，只在建库和升级时写进去；nil 是没有或读不出来。
+    /// - Returns: 库里的策略。
+    @discardableResult func open(_ seed: Policy? = nil) throws(StoreError) -> Policy {
+        if database != nil { return policy }
         try faults.open()
         try blobs.prepare()
         let place = folder.appending(path: Self.file)
         // 先按权限建好空文件，SQLite 给旁边两个文件用同样的权限。
         if !FileManager.default.fileExists(atPath: place.path) { FileManager.default.createFile(atPath: place.path, contents: nil, attributes: [.posixPermissions: 0o600]) }
         let database = try Database(place)
-        try Schema.prepare(database)
+        try Schema.prepare(database, seed: seed, step: faults.upgrade)
+        let policy = try Schema.policy(in: database)
         blobs.removeOrphans(keeping: Set(try database.query("SELECT id FROM entry") { $0.int(0) }))
-        self.database = database
+        self.database = database; self.policy = policy
+        return policy
     }
     var isOpen: Bool { database != nil }
     func close() {
@@ -93,12 +109,13 @@ actor HistoryStore {
         database = nil
     }
     /// 关库，把整个目录删干净。库坏了也做得成。
-    func wipe(reopening: Bool) throws(StoreError) {
+    /// - Parameter policy: 重新建一个库，沿用这份策略；nil 就不建。
+    func wipe(reopening policy: Policy? = nil) throws(StoreError) {
         database = nil
         for item in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             do { try FileManager.default.removeItem(at: item) } catch { throw .failed }
         }
-        if reopening { try open() }
+        if let policy { try open(policy) }
     }
     private func opened() throws(StoreError) -> Database {
         guard let database else { throw .closed }
@@ -122,8 +139,8 @@ actor HistoryStore {
     // MARK: 入库
 
     /// - Parameter generation: 看到这次复制时的代次。
-    func ingest(_ draft: Draft, _ limits: Quota.Limits, now: Date, generation seen: Int) throws(StoreError) -> IngestOutcome {
-        let database = try opened(), kind = Database.Value.int(draft.kind.rawValue), hash = Database.Value.blob(draft.hash)
+    func ingest(_ draft: Draft, _ limits: Quota.Limits? = nil, now: Date, generation seen: Int) throws(StoreError) -> IngestOutcome {
+        let database = try opened(), limits = limits ?? policy.limits, kind = Database.Value.int(draft.kind.rawValue), hash = Database.Value.blob(draft.hash)
         let old = try database.query("SELECT id, bytes, ext FROM entry WHERE kind = ? AND hash = ?", [kind, hash]) {
             (id: $0.int(0), bytes: Int($0.int(1)), ext: $0.text(2))
         }.first
@@ -192,9 +209,13 @@ actor HistoryStore {
     // MARK: 查询
 
     /// - Parameter words: 折叠过的词，一行要全都含有。
-    func rows(_ words: [String] = [], _ kind: HistoryKind? = nil, onlyFavorites: Bool = false, _ limits: Quota.Limits, now: Date) throws(StoreError) -> [HistoryRow] {
-        var sql = "SELECT id, kind, title, copied_at, favorite, EXISTS(SELECT 1 FROM file WHERE entry_id = id AND position = 1) FROM entry WHERE (favorite = 1 OR copied_at >= ?)"
-        var values = [Database.Value.real(now.addingTimeInterval(-limits.keep).timeIntervalSince1970)]
+    func rows(_ words: [String] = [], _ kind: HistoryKind? = nil, onlyFavorites: Bool = false, _ limits: Quota.Limits? = nil, now: Date) throws(StoreError) -> [HistoryRow] {
+        var sql = "SELECT id, kind, title, copied_at, favorite, EXISTS(SELECT 1 FROM file WHERE entry_id = id AND position = 1) FROM entry WHERE 1"
+        var values: [Database.Value] = []
+        for (kind, keep) in (limits ?? policy.limits).keep {
+            sql += " AND NOT (favorite = 0 AND kind = ? AND copied_at < ?)"
+            values += [.int(kind.rawValue), .real(now.addingTimeInterval(-keep).timeIntervalSince1970)]
+        }
         if let kind { sql += " AND kind = ?"; values.append(.int(kind.rawValue)) }
         if onlyFavorites { sql += " AND favorite = 1" }
         for word in words { sql += " AND instr(search, ?) > 0"; values.append(.text(word)) }
@@ -234,34 +255,43 @@ actor HistoryStore {
     private func files(of id: Int64) throws(StoreError) -> [URL] {
         try opened().query("SELECT path FROM file WHERE entry_id = ? ORDER BY position", [.int(id)]) { URL(filePath: $0.text(0) ?? "") }
     }
-    func summary(_ limits: Quota.Limits, now: Date) throws(StoreError) -> HistorySummary {
-        try items().filter { !Quota.isExpired($0, limits, now: now) }.reduce(into: HistorySummary()) {
+    func summary(_ limits: Quota.Limits? = nil, now: Date) throws(StoreError) -> HistorySummary {
+        let limits = limits ?? policy.limits
+        return try items().filter { !Quota.isExpired($0, limits, now: now) }.reduce(into: HistorySummary()) {
             $0.count += 1; $0.bytes += $1.bytes; $0.favorites += $1.isFavorite ? 1 : 0
         }
     }
     /// 最早到期的那一条何时到期。
-    func nextExpiry(_ limits: Quota.Limits) throws(StoreError) -> Date? {
-        try items().filter { !$0.isFavorite }.map(\.copiedAt).min()?.addingTimeInterval(limits.keep)
+    func nextExpiry(_ limits: Quota.Limits? = nil) throws(StoreError) -> Date? {
+        let keep = (limits ?? policy.limits).keep
+        return try items().filter { !$0.isFavorite }.compactMap { item in keep[item.kind].map(item.copiedAt.addingTimeInterval) }.min()
     }
     private func items() throws(StoreError) -> [Quota.Item] {
-        try opened().query("SELECT id, bytes, copied_at, favorite FROM entry") {
-            Quota.Item(id: $0.int(0), bytes: Int($0.int(1)), copiedAt: Date(timeIntervalSince1970: $0.real(2)), isFavorite: $0.int(3) != 0)
+        try opened().query("SELECT id, bytes, copied_at, favorite, kind FROM entry") {
+            Quota.Item(id: $0.int(0), kind: HistoryKind(rawValue: $0.int(4)) ?? .text, bytes: Int($0.int(1)), copiedAt: Date(timeIntervalSince1970: $0.real(2)), isFavorite: $0.int(3) != 0)
         }
     }
 
     // MARK: 修改
+
+    /// 只改策略，不删东西。
+    func adopt(_ policy: Policy) throws(StoreError) {
+        try Schema.save(policy, in: try opened())
+        self.policy = policy
+    }
 
     /// 从历史里复制了它：只更新时间。
     func touch(_ id: Int64, now: Date) throws(StoreError) {
         try opened().run("UPDATE entry SET copied_at = ? WHERE id = ?", .real(now.timeIntervalSince1970), .int(id))
     }
     /// 取消收藏时已经过了保存时间的，从现在起重新算；否则按一下键它当场就没了，找不回来。
-    func setFavorite(_ id: Int64, _ isFavorite: Bool, _ limits: Quota.Limits, now: Date) throws(StoreError) {
+    func setFavorite(_ id: Int64, _ isFavorite: Bool, _ limits: Quota.Limits? = nil, now: Date) throws(StoreError) {
         let database = try opened()
         try database.run("UPDATE entry SET favorite = ? WHERE id = ?", .int(isFavorite ? 1 : 0), .int(id))
-        if !isFavorite {
-            try database.run("UPDATE entry SET copied_at = ? WHERE id = ? AND copied_at < ?", .real(now.timeIntervalSince1970), .int(id),
-                             .real(now.addingTimeInterval(-limits.keep).timeIntervalSince1970))
+        if isFavorite { return }
+        for (kind, keep) in (limits ?? policy.limits).keep {
+            try database.run("UPDATE entry SET copied_at = ? WHERE id = ? AND kind = ? AND copied_at < ?", .real(now.timeIntervalSince1970), .int(id),
+                             .int(kind.rawValue), .real(now.addingTimeInterval(-keep).timeIntervalSince1970))
         }
     }
     func delete(_ ids: [Int64]) throws(StoreError) {
@@ -283,18 +313,19 @@ actor HistoryStore {
     func impact(of limits: Quota.Limits, now: Date) throws(StoreError) -> (removed: Int, favoritesExceed: Bool) {
         let items = try items(), favorites = items.filter(\.isFavorite)
         return (Quota.excess(among: items, limits, now: now).count,
-                favorites.count > limits.count || favorites.reduce(0) { $0 + $1.bytes } > limits.bytes)
+                Quota.exceeds(favorites.count, limits.count) || Quota.exceeds(favorites.reduce(0) { $0 + $1.bytes }, limits.bytes))
     }
     /// 按新上限删：到期的，加上超出上限的普通项。
-    @discardableResult func trim(_ limits: Quota.Limits, now: Date) throws(StoreError) -> Int {
-        let ids = Quota.excess(among: try items(), limits, now: now)
+    @discardableResult func trim(_ limits: Quota.Limits? = nil, now: Date) throws(StoreError) -> Int {
+        let ids = Quota.excess(among: try items(), limits ?? policy.limits, now: now)
         try delete(ids)
         return ids.count
     }
     /// 只清到期的。超出上限的留到下次入库时淘汰：收藏超额时取消一条收藏，它不能当场就没了。
     /// - Parameter batch: 每删这么多条查一次取消；维护时要能随时让开。
-    @discardableResult func sweep(_ limits: Quota.Limits, now: Date, batch: Int = .max) throws(StoreError) -> Int {
-        let ids = try items().filter { Quota.isExpired($0, limits, now: now) }.map(\.id)
+    @discardableResult func sweep(_ limits: Quota.Limits? = nil, now: Date, batch: Int = .max) throws(StoreError) -> Int {
+        faults.beforeSweep()
+        let limits = limits ?? policy.limits, ids = try items().filter { Quota.isExpired($0, limits, now: now) }.map(\.id)
         var done = 0
         while done < ids.count, batch == .max || !Task.isCancelled {
             let end = batch == .max ? ids.count : min(done + batch, ids.count)

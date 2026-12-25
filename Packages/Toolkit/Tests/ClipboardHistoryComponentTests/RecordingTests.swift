@@ -154,7 +154,7 @@ import ToolkitTestSupport
         #expect(try await history.summary() == HistorySummary(count: 1, bytes: 9, favorites: 1))
     }
     @Test func 收藏占满时不存_原记录不动_只提示一次() async throws {
-        let rig = try Rig { $0.maxCount = 100 }, history = try await rig.start()
+        let rig = try Rig { $0.policy.count = 100 }, history = try await rig.start()
         for index in 0..<100 { await rig.copy("第\(index)条") }
         for id in Int64(1)...100 { try await history.use("收藏") { store throws(StoreError) in try await store.setFavorite(id, true, HistorySettings().limits, now: .distantPast) } }
         await rig.copy("放不下一"); await rig.copy("放不下二")
@@ -182,7 +182,7 @@ import ToolkitTestSupport
         #expect(rig.fakes.notices.shown.map { [$0.title, $0.detail, $0.button] } == [["已复制，但没有存进历史", "收藏占满了 200 MB", "管理收藏"]])
     }
     @Test func 收藏超额时取消一条不会当场删掉() async throws {
-        let rig = try Rig { $0.maxMegabytes = 100 }, history = try await rig.start()
+        let rig = try Rig { $0.policy.megabytes = 100 }, history = try await rig.start()
         for text in ["一", "二", "三"] { await rig.copy(text) }
         let database = try Database(rig.folder.appending(path: "history.sqlite"))
         try database.run("UPDATE entry SET bytes = ?, favorite = 1", .int(60 << 20))

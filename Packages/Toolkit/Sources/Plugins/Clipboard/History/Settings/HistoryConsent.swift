@@ -5,14 +5,18 @@ import Foundation
 @MainActor public enum HistoryConsent {
     /// 已经同意过直接放行；否则问一次，同意就把时间与所选保存时间写进设置。
     public static func confirm(_ context: SettingsContext) async -> Bool {
-        await confirm(context.prompts, context.preferences, try? context.service(.historyEnvironment))
+        // 库的事归开启时去办，开不成那边会说，也能重试。
+        if HistoryDesk.load(context.preferences).consentedAt != nil { return true }
+        // 旧格式的库要先升级，同意才存得下；升不成就不问。
+        do throws(ActionError) { try await HistoryDesk.upgrade(context.folder(.content), context.preferences) } catch { return false }
+        return await confirm(context.prompts, context.preferences, try? context.service(.historyEnvironment))
     }
     static func confirm(_ prompts: any Prompts, _ preferences: any Preferences, _ environment: HistoryEnvironment?) async -> Bool {
         var settings = HistoryDesk.load(preferences)
         if settings.consentedAt != nil { return true }
         let answer = await prompts.ask(question(settings))
         guard answer.button == "start" else { return false }
-        settings.keepDays = answer.choice.flatMap(Int.init) ?? settings.keepDays
+        if let days = answer.choice.flatMap(Int.init) { settings.policy.keepAll(days) }
         settings.consentedAt = environment?.now() ?? Date()
         do { try preferences.save(settings.normalized) } catch { return false }
         if let feed = environment?.feed { await tryReading(feed) }
@@ -24,12 +28,18 @@ import Foundation
     }
 
     static func question(_ settings: HistorySettings) -> Question {
-        Question(title: "从现在起记录复制的内容？", rows: [
+        let policy = settings.policy, limit = switch (policy.count, policy.megabytes.map { RowText.size($0 << 20) }) {
+        case (let count?, let size?): "最多 \(count) 条、\(size)"
+        case (let count?, nil): "最多 \(count) 条，容量不限"
+        case (nil, let size?): "最多 \(size)，条数不限"
+        case (nil, nil): "条数、容量不限"
+        }
+        return Question(title: "从现在起记录复制的内容？", rows: [
             .init(symbol: "", title: "记录", text: "文本、网址、图片、文件"),
             .init(symbol: "", title: "跳过", text: "标为机密、来源不明的内容"),
-            .init(symbol: "", title: "保存", text: "最多 \(settings.maxCount) 条、\(settings.maxMegabytes) MB"),
+            .init(symbol: "", title: "保存", text: limit),
             .init(symbol: "", title: "注意", text: "没标为机密的密码也会记下，复制前先暂停\n连续快速复制可能漏记"),
-        ], choice: .init(label: "保存", options: HistorySettings.days.map { .init(id: "\($0)", title: "\($0) 天") }, selected: "\(settings.keepDays)"),
+        ], choice: .init(label: "保存", options: Policy.days.prefix(3).map { .init(id: "\($0)", title: "\($0) 天") }, selected: "\(policy[.text] ?? 0)"),
            buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "start", title: "开始记录", role: .primary)])
     }
 }
