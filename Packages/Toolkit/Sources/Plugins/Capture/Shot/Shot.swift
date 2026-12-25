@@ -228,7 +228,7 @@ import Selection
     // MARK: 工具栏内容
 
     private static let retakes = SelectionOptions.Delay.allCases.filter { $0 != .none }.map {
-        Tool(id: "retake\($0.rawValue)", title: "\($0.rawValue) 秒后重拍", symbol: "timer", placement: .init(.more, 0), choice: .retake($0))
+        Tool(id: "retake\($0.rawValue)", title: "\($0.rawValue) 秒后重拍", symbol: "timer", placement: .init(.more, 0), choice: .retake($0), caption: "\($0.rawValue) 秒")
     }
     private func refresh() {
         guard let session, let toolbar else { return }
@@ -245,7 +245,8 @@ import Selection
             tools += places.filter { place in !images.contains { $0.id == place.id } }.map { Tool($0, .live($0.id)) }
         }
         toolbar.lit = session.accessory?.rawValue
-        toolbar.tools = tools.sorted { ($0.placement.order, $0.id) < ($1.placement.order, $1.id) }
+        // 编辑的两层次序号重叠，先看层。
+        toolbar.tools = tools.sorted { ($0.placement.tier.rawValue, $0.placement.order, $0.id) < ($1.placement.tier.rawValue, $1.placement.order, $1.id) }
     }
     /// 对方可能先要授权、确认内容或选保存位置，那些窗口会被选区层压住。
     private static func mayAsk(_ action: ActionDescriptor) -> Bool {

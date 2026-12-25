@@ -14,13 +14,23 @@ def bar(T,inner,s=''): return f'<div role="toolbar" aria-label="截图" style="d
 # 角标整个画在选区外，不盖要截的像素
 CORN=lambda c,w=4,l=22:''.join(f'<span style="position:absolute;{a}:-{w}px;{b}:-{w}px;width:{l}px;height:{l}px;border-{a}:{w}px solid {c};border-{b}:{w}px solid {c};border-{a}-{b}-radius:6px"></span>' for a in('top','bottom') for b in('left','right'))
 def CROSS(x,y): return f'<svg aria-hidden="true" style="position:absolute;left:{x}px;top:{y}px" width="28" height="28" viewBox="0 0 28 28"><path d="M14 3v22M3 14h22" stroke="#fff" stroke-width="3.400"/><path d="M14 4v20M4 14h20" stroke="#111" stroke-width="1.400"/></svg>' # 系统十字光标
-def tools(T,busy=False):
-    return tool(T,'pen','画笔')+tool(T,'hl','荧光笔')+tool(T,'mosaic','马赛克')+tool(T,'redact','遮挡')+vr(T)+tool(T,'ocr','识字')+tool(T,'trans','翻译')+tool(T,'pin','钉住')+tool(T,'more','更多')+vr(T)+tool(T,'x','取消')+btn('复制 ⏎',T,'p',s='height:32px;margin-left:4px')
+# 直线、椭圆与录制的图标在 f_long 里，出图前它总已载入
+SHOT_TOOLS=[[('pen','画笔'),('hl','荧光笔'),('mosaic','马赛克'),('redact','遮挡'),('arrow','箭头'),('longLine','直线'),('rect','矩形'),('longOval','椭圆'),('text','文字'),('num','编号'),('crop','裁剪')],
+ [('ocr','识字'),('trans','翻译'),('pin','钉住')],[('long','长截图'),('longCam','录屏'),('longGif','录动图')],[('save','保存…'),(3,'3 秒后重拍'),(5,'5 秒后重拍')]]
+def tools(T,n=99):
+    """截图工具栏。n：摆得下几个，其余收进「更多」。"""
+    one=lambda i,a:tool(T,i,a) if isinstance(i,str) else btn(f'{i} 秒',T,'plain',aria=a,s='height:32px;padding:0 9px;border-radius:8px')
+    out=[]
+    for g in SHOT_TOOLS:
+        if g[:n]: out.append(''.join(one(*x) for x in g[:n]))
+        if n<len(g): out[-1]+=tool(T,'more','更多'); break
+        n-=len(g)
+    return vr(T).join(out)+vr(T)+tool(T,'x','取消')+btn('复制 ⏎',T,'p',s='height:32px;margin-left:4px')
 def sel_box(x,y,w,h,inner=''):
     return f'<div style="position:absolute;left:{x}px;top:{y}px;width:{w}px;height:{h}px;box-shadow:0 0 0 1.5px {BR},0 0 0 2.500px rgba(27,26,23,.55),0 0 0 4000px rgba(12,14,18,.5);border-radius:2px">{CORN(BR)}{inner}</div>'
 def capture(T,file,title):
     w,h=1200,720; x,y,ww,hh=438,212,470,120
-    page(file,title,w,h,desk(w,h)+f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden">{sel_box(x,y,ww,hh)}</div><div style="position:absolute;left:{x}px;top:{y-38}px">{badge("940 × 240",T)}</div><div style="position:absolute;left:{x}px;top:{y+hh+14}px">{bar(T,tools(T))}</div>','#7F95A8')
+    page(file,title,w,h,desk(w,h)+f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden">{sel_box(x,y,ww,hh)}</div><div style="position:absolute;left:{x}px;top:{y-38}px">{badge("940 × 240",T)}</div><div style="position:absolute;right:10px;top:{y+hh+14}px">{bar(T,tools(T))}</div>','#7F95A8')
 def capture0(T,file,title):
     w,h=1200,720
     # 放大镜：11×9 格，每格 12 点就是一个像素，黄框正好框住中心格

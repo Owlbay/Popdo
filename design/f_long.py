@@ -151,10 +151,10 @@ def ed_mosaic(T,file,title):
     ed(T,file,title,'马赛克',sty(T,seg,sz,tip),pic(raw+mz))
 # ---- 截图：更多、窗口、全屏
 def shot_more(T,file,title):
-    w,h=1200,720; x,y,ww,hh=438,212,470,120
-    tb=tools(T).replace(tool(T,'more','更多'),ptool(T,'more','更多'))
-    m=mbox(T,248,mpal(T,('arrow','箭头'),('longLine','直线'),('rect','矩形'),('longOval','椭圆'),('text','文字'),('num','编号'),('crop','裁剪')),mh(T),mi(T,'save','保存…','⌘S',True),mh(T),mi(T,'long','长截图'),mi(T,'longCam','录屏'),mi(T,'longGif','录动图'),mh(T),mi(T,'timer','3 秒后重拍'),mi(T,'timer','5 秒后重拍'))
-    page(file,title,w,h,desk(w,h)+f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden">{sel_box(x,y,ww,hh)}</div>'+at(x,y-38,badge('940 × 240',T))+at(x,y+hh+14,bar(T,tb))+at(x+282,y+hh+64,m),'#7F95A8')
+    w,h=560,760; x,y,ww,hh=208,220,340,120   # 屏幕窄到放不下才有「更多」
+    tb=tools(T,9).replace(tool(T,'more','更多'),ptool(T,'more','更多'))
+    m=mbox(T,248,mpal(T,('num','编号'),('crop','裁剪')),mh(T),mi(T,'ocr','识字'),mi(T,'trans','翻译'),mi(T,'pin','钉住'),mh(T),mi(T,'long','长截图'),mi(T,'longCam','录屏'),mi(T,'longGif','录动图'),mh(T),mi(T,'save','保存…','⌘S',True),mi(T,'timer','3 秒后重拍'),mi(T,'timer','5 秒后重拍'))
+    page(file,title,w,h,f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden">{desk(w,h)}{sel_box(x,y,ww,hh)}</div>'+at(x,y-38,badge('680 × 240',T))+f'<div style="position:absolute;right:10px;top:{y+hh+14}px">{bar(T,tb)}</div>'+f'<div style="position:absolute;right:10px;top:{y+hh+64}px">{m}</div>','#7F95A8')
 def shot_win(T,file,title):
     w,h=1200,720; x,y,ww,hh=432,144,620,380
     f=f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;left:{x}px;top:{y}px;width:{ww}px;height:{hh}px;border-radius:11px;box-shadow:0 0 0 4px {BR},0 0 0 5px rgba(27,26,23,.55),0 0 0 4000px rgba(12,14,18,.5)"></div></div>'
@@ -165,7 +165,7 @@ def shot_screen(T,file,title):
         v=f'<div style="position:absolute;inset:0;box-shadow:inset 0 0 0 4px {BR},inset 0 0 0 5px rgba(27,26,23,.55)"></div>' if sel else '<div style="position:absolute;inset:0;background:rgba(12,14,18,.5)"></div>'
         return f'<div style="position:absolute;left:{x}px;top:{y}px;width:{w}px;height:{h}px;border:8px solid #17181A;border-radius:14px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.3)">{d}{v}{inner}</div>'
     nm=lambda a,b:badge(f'{a}<span style="color:{T["t2"]}">{b}</span>',T,'height:30px;font-size:13px')
-    a=mon(40,50,640,400,.54,at(0,16,nm('内建显示器','3024 × 1964'),'width:640px;display:flex;justify-content:center')+at(0,338,bar(T,tools(T)),'width:640px;display:flex;justify-content:center'),1)
+    a=mon(40,50,640,400,.54,at(0,16,nm('内建显示器','3024 × 1964'),'width:640px;display:flex;justify-content:center')+f'<div style="position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center"><div style="flex:none;transform:scale(.54);transform-origin:50% 100%">{bar(T,tools(T))}</div></div>',1)
     b=mon(720,110,400,250,.34,f'<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px">{nm("外接显示器","2560 × 1440")}{btn("改截这块",T,s="background:"+T["glass"]+";box-shadow:0 2px 10px rgba(0,0,0,.25)")}</div>',0,f'<div data-clip="1" style="position:absolute;inset:0;background:#7F95A8">{docwin(120,80,620,420)}</div>')
     page(file,title,1180,520,a+b,BG(T))
 # ---- 贴图
@@ -226,10 +226,10 @@ ROWS=[
 [_(long_start,L,'LongStart','长截图 · 选滚动区域'),_(long_run,L,'LongRun','长截图 · 滚动中'),_(long_run,L,'LongFast','长截图 · 滚动过快',True)],
 [_(long_run,L,'LongFoot','长截图 · 有固定底栏',False,True)],
 [_(long_done,L,'LongDone','长截图 · 完成'),_(long_done,L,'LongSave','长截图 · 保存',True),_(ed_long,L,'LongEditor','编辑 · 长图')],
-[_(shot_more,L,'LongShotMore','截图 · 更多'),_(shot_win,L,'LongShotWindow','窗口截图'),_(shot_screen,L,'LongShotScreen','全屏截图 · 选屏幕')],
+[_(shot_more,L,'LongShotMore','截图 · 窄屏放不下时'),_(shot_win,L,'LongShotWindow','窗口截图'),_(shot_screen,L,'LongShotScreen','全屏截图 · 选屏幕')],
 [_(ed_more,L,'LongEditMore','编辑 · 更多'),_(ed_crop,L,'LongEditCrop','编辑 · 裁剪'),_(ed_text,L,'LongEditText','编辑 · 文字'),_(ed_num,L,'LongEditNumber','编辑 · 编号'),_(ed_mosaic,L,'LongEditMosaic','编辑 · 马赛克')],
 [_(pin_menu,L,'LongPinMenu','贴图 · 右键菜单'),_(pin_alpha,L,'LongPinOpacity','贴图 · 不透明度'),_(pin_thru,L,'LongPinThrough','贴图 · 鼠标穿透'),_(pin_hidden,L,'LongPinHidden','贴图 · 全部隐藏')],
 [_(lstates,L,'LongStates','长截图与截图的各种状态'),_(ask,L,'LongAsk','长截图与编辑的询问')],
 [_(long_run,D,'LongRunDark','长截图 · 滚动中'),_(long_done,D,'LongDoneDark','长截图 · 完成'),_(ed_long,D,'LongEditorDark','编辑 · 长图')],
-[_(shot_more,D,'LongShotMoreDark','截图 · 更多'),_(ed_crop,D,'LongEditCropDark','编辑 · 裁剪'),_(pin_menu,D,'LongPinMenuDark','贴图 · 右键菜单'),_(ask,D,'LongAskDark','长截图与编辑的询问')],
+[_(shot_more,D,'LongShotMoreDark','截图 · 窄屏放不下时'),_(ed_crop,D,'LongEditCropDark','编辑 · 裁剪'),_(pin_menu,D,'LongPinMenuDark','贴图 · 右键菜单'),_(ask,D,'LongAskDark','长截图与编辑的询问')],
 ]
