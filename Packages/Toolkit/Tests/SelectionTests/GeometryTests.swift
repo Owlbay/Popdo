@@ -35,6 +35,20 @@ import Testing
         #expect(Geometry.drag(start, .inside, by: CGPoint(x: -900, y: 900), in: limit) == .init(rect: rect(0, 70, 60, 30), isStopped: true))
     }
 
+    @Test func 指针下的区域由小到大_最后是整扇窗口() {
+        let window = rect(20, 10, 100, 60), point = CGPoint(x: 50, y: 30)
+        func levels(_ elements: [CGRect]) -> [CGRect] { Geometry.levels(elements, at: point, in: window, limit: limit, least: 8) }
+        #expect(levels([]) == [window])
+        #expect(levels([rect(45, 25, 20, 10), rect(30, 20, 60, 30)]) == [rect(45, 25, 20, 10), rect(30, 20, 60, 30), window])
+        // 不含指针的、太细的、重复的、比里层小的都不要；与窗口一样大的只算一次。
+        #expect(levels([rect(90, 20, 20, 20), rect(20, 28, 100, 4), rect(40, 20, 30, 20), rect(40, 20, 30, 20), rect(48, 28, 9, 9), window]) == [rect(40, 20, 30, 20), window])
+        // 滚动区的内容常伸出窗口，只取窗口里的部分；边取整到像素。
+        #expect(levels([rect(40.4, -500, 30.2, 2000)]) == [rect(40, 10, 31, 60), window])
+        // 窗口伸出屏幕，只取屏幕里的部分；完全在外就没有。
+        #expect(Geometry.levels([], at: point, in: rect(-30, -10, 100, 60), limit: limit, least: 8) == [rect(0, 0, 70, 50)])
+        #expect(Geometry.levels([], at: point, in: rect(300, 0, 50, 50), limit: limit, least: 8).isEmpty)
+    }
+
     @Test func 键盘逐像素移动与调整() {
         let start = rect(50, 40, 60, 30)
         #expect(Geometry.move(start, 1, 0, in: limit) == .init(rect: rect(51, 40, 60, 30), isStopped: false))
