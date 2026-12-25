@@ -324,7 +324,7 @@
 | 权限与数据 | Permissions & Data | `Composition.swift:180`、`PermissionsDataPage.swift:14`（2 处） | main | 侧栏超 12，规格第 11 节已列 |
 | 正在运行 | Running | `RunningPage.swift:15`、`Running+Registration.swift:6`（2 处） | main | — |
 | 功能 | Features | `FeaturesPage.swift:14、19、119`（3 处） | main | — |
-| 设置 | Settings | `FeatureSource.swift:45、53、70`、`TapSettingsWindow.swift:62`（4 处） | main | — |
+| 设置 | Settings | `FeatureSource.swift:45、53、70`、`PopdoSettingsWindow.swift:62`（4 处） | main | — |
 | 菜单栏常用项 | Menu Bar Favorites | `FavoritesSection.swift:8`（1 处） | main | — |
 | 图片 | Images | `Categories.swift:5`、`HistoryPanelModel.swift:10`（2 处） | main | 分组名。单张图片、访达的「图片」文件夹见第 3 节 |
 | 语言 | Language | `Categories.swift:5`、`SettingsView.swift:24`、`TranscriptionAdapters.swift:36` 等（5 处） | main | — |
