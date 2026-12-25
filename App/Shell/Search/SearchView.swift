@@ -97,7 +97,10 @@ struct SearchView: View {
             // 输入框始终在这一处：移出再放回会丢焦点，也会丢输入法正在组的词。交入的内容盖上来时也只是藏起来。
             HStack(spacing: 13) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
-                ForEach(model.tokens, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) } }
+                if let place = model.place {
+                    PathTag((place.trail ?? []).map(\.title) + [place.title], symbol: place.symbol) { model.climb(to: $0) } leave: { model.leave() }
+                }
+                ForEach(model.conditions, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) } }
                 FieldHost(field: field).frame(minWidth: 160).frame(height: 28)   // 标签再多也留得下打字的地方，挤的是标签
                 if model.isLoading { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel("正在查找") }
                 ForEach(model.controls, id: \.control.id) { source, control in ToggleTag(control.title, isOn: control.isOn) { model.toggle(control, of: source) } }
@@ -180,11 +183,14 @@ struct SearchView: View {
     }
     private func reveal(_ proxy: ScrollViewProxy) { if let id = model.selection { proxy.scrollTo(SearchModel.Block.ID.row(id)) } }
     @ViewBuilder private func row(_ row: SearchModel.Row, iconWidth: CGFloat) -> some View {
-        let isSelected = row.id == model.selection, select = { model.select(row.id) }, run = { model.select(row.id); execute() }
+        let isSelected = row.id == model.selection, select = { model.select(row.id) }
+        // 点 › 进入后这一行就没了，双击的第二下不能落到新列表的第一条上。
+        let run = { model.select(row.id); if model.selection == row.id { execute() } }
+        let enter = { model.select(row.id); if model.selection == row.id { model.enter() } }
         if let total = row.total {
             TotalRow(row: row, total: total, isSelected: isSelected, leading: 24 + iconWidth, select: select, run: run)
         } else {
-            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run)
+            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run, enter: enter)
         }
     }
     private func strip(_ strip: SearchModel.Strip) -> some View {
@@ -263,10 +269,12 @@ private struct SearchRow: View {
     /// 预览栏在时列表变窄，日期、版本这类短字收起来（画板 SearchFile）。
     let hidesTexts: Bool
     let images: SearchImages
-    let select: () -> Void, run: () -> Void
+    let select: () -> Void, run: () -> Void, enter: () -> Void
+    /// 正在处理的是连点的第二下。
+    private var isRepeatedClick: Bool { NSApp.currentEvent.map { $0.type == .leftMouseUp && $0.clickCount > 1 } ?? false }
 
     var body: some View {
-        let item = row.item, isDimmed = item.isDimmed || row.unavailable != nil
+        let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(item), select: select, run: run) {
             Group {
                 switch item.icon {
@@ -296,12 +304,18 @@ private struct SearchRow: View {
                 }
             }
             if let number { KeyCap("⌘\(number)").foregroundStyle(Color.primary) }
+            if canEnter {
+                // 双击时，第二下可能落在新列表同一处的文件夹上，不能再进一层。
+                Button { if !isRepeatedClick { enter() } } label: { Image(systemName: "chevron.right").font(.system(size: 11)).frame(width: 14).frame(maxHeight: .infinity).contentShape(Rectangle().inset(by: -8)) }
+                    .buttonStyle(.plain).rowDetail().help("进入「\(item.title)」")
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
         .accessibilityValue(row.spokenDetail)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
+        .accessibilityActions { if canEnter { Button("进入「\(item.title)」", action: enter) } }
     }
 }
 /// 组末的「全部文件 200+」，名称与上面各行对齐。

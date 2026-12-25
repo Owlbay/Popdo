@@ -413,6 +413,14 @@ private final class Gate: @unchecked Sendable {
         #expect(!model.isShowing && panel.isOpen && panel.model.query == "报价" && self.editor?.selectedRange == NSRange(location: 2, length: 0))
         #expect(bench.ledger.entries(of: .host).isEmpty)
     }
+    /// 交入时会一直退到退不动：退出文件夹是单独的一步，不能跟着被退掉。
+    @Test func 浏览中粘贴图片再Esc_还在那个文件夹里() async throws {
+        let place = SearchToken(id: "1", source: "命令", title: "合同", symbol: "folder", value: "at:/合同", trail: [])
+        panel.model.rewrite("报价", [place]); bench.put(try bench.picture("一.png")); try #require(editor).paste(nil)
+        _ = await bench.settled(); #expect(model.isShowing && panel.model.place == place)
+        key(53); #expect(!model.isShowing && panel.isOpen && panel.model.place == place && panel.field.stringValue == "报价")
+        #expect(panel.control(panel.field, textView: try #require(editor), doCommandBy: #selector(NSResponder.cancelOperation(_:))) && panel.isOpen && panel.model.place == nil && panel.model.query == "")
+    }
     @Test func 粘贴文字照常进输入框_末尾多出一行() throws {
         let editor = try #require(editor)
         bench.put(text: "incorrect password"); editor.paste(nil)

@@ -13,6 +13,19 @@ import ToolkitTestSupport
         #expect(removed == 1 && !scope.elements.contains { $0.label?.hasPrefix("去掉") == true })
         #expect(Offscreen.host(ConditionTag(String(repeating: "长", count: 80), symbol: "folder") {}, width: 200).size == CGSize(width: 200, height: 26))   // 放不下就截短
     }
+    @Test func 路径放不下时先收中间_首尾留着_各段回到自己那一层() throws {
+        var went: [Int] = [], left = 0
+        func path(_ titles: [String], _ width: CGFloat? = nil) -> Offscreen { Offscreen.host(PathTag(titles, symbol: "folder") { went.append($0) } leave: { left += 1 }, width: width) }
+        func back(_ shown: Offscreen) -> [String] { shown.elements.compactMap(\.label).filter { $0.hasPrefix("回到「") } }
+        let titles = ["个人", "工作", "项目", "合同"], full = path(titles)
+        #expect(full.size.height == 26 && back(full) == ["回到「个人」", "回到「工作」", "回到「项目」"])
+        for element in full.elements where element.label?.hasPrefix("回到") == true { element.press() }
+        #expect(went == [0, 1, 2] && left == 1)
+        let narrow = path(titles, full.size.width - 10), narrowest = path(titles, full.size.width - 50)
+        #expect(back(narrow) == ["回到「个人」", "回到「项目」"] && back(narrowest) == ["回到「个人」"])
+        narrow.elements.first { $0.label == "回到「项目」" }?.press(); #expect(went.last == 2)
+        #expect(path(["个人", String(repeating: "长", count: 80)], 200).size == CGSize(width: 200, height: 26) && back(path(["磁盘"])).isEmpty)
+    }
     @Test func 开关点了就回调_开着多一个勾() throws {
         var toggled = 0
         let off = Offscreen.host(ToggleTag("正文", isOn: false) { toggled += 1 }), on = Offscreen.host(ToggleTag("正文", isOn: true) {})

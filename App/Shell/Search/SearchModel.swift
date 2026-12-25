@@ -55,6 +55,14 @@ extension SearchCategory {
         /// 画成一张卡，不是一条。
         var isCard: Bool { !options.isEmpty || !moreButtons.isEmpty }
     }
+    /// 进入文件夹之前的搜索，Esc 原样回到这里。
+    private struct Origin { let query: String, tokens: [SearchToken], category: SearchCategory?, selection: RowID? }
+    /// 退回来以后该选中谁。
+    private enum Wanted {
+        case row(RowID), folder(SearchToken)
+        var source: String { switch self { case .row(let id): id.source; case .folder(let place): place.source } }
+        func matches(_ row: Row) -> Bool { switch self { case .row(let id): row.id == id; case .folder(let place): row.item.enter?.isSamePlace(as: place) == true } }
+    }
     private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [] }
     /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
     struct Block: Identifiable {
@@ -75,7 +83,15 @@ extension SearchCategory {
     private var groups: [Group] = []
     /// 各组的行首尾相接，↑ ↓ 照它走。
     private(set) var rows: [Row] = []
-    private(set) var selection: RowID? { didSet { if let selection { visited.insert(selection) } } }
+    private(set) var selection: RowID? { didSet { if let selection { visited.insert(selection); wanted = nil } } }
+    /// 只在浏览时有。往里走几层都不变，所以只记这一处。
+    @ObservationIgnored private var origin: Origin?
+    /// 等它的来源答完还没有这一行，才照常选第一项。
+    @ObservationIgnored private var wanted: Wanted?
+    /// 现在这个位置换成真实路径以前的标签。来源在那之前给的动作带的还是它们。
+    @ObservationIgnored private var aliases: [SearchToken] = []
+    /// 现在这个文件夹列出过，或读失败过。
+    @ObservationIgnored private var hasListed = false
     /// 按住 ⌘ 时各行的数字，按下那一刻定的，松开前不变。
     private var numbers: [RowID: Int] = [:]
     @ObservationIgnored private var isNumbering = false
@@ -125,6 +141,7 @@ extension SearchCategory {
     /// 画板 BaseSearchEmpty：组件的来源在前，宿主的在后。没有名字的来源不提。
     var placeholder: String {
         let own = Set(host.map(\.descriptor.id)), titles = (sources.filter { !own.contains($0.id) } + sources.filter { own.contains($0.id) }).map(\.title).filter { !$0.isEmpty }
+        if isBrowsing { return "" }
         return titles.isEmpty ? "搜索" : titles.joined(separator: "、")
     }
     var selected: Row? { rows.first { $0.id == selection } }
@@ -154,7 +171,13 @@ extension SearchCategory {
     var showsCategories: Bool { !categories.isEmpty && (category != nil || !isBlank) }
     private var isBlank: Bool { tokens.isEmpty && query.allSatisfy(\.isWhitespace) }
     /// 进了某个文件夹：列的是它里面的，不设上限。
-    private var isBrowsing: Bool { tokens.contains { $0.trail != nil } }
+    private var isBrowsing: Bool { place != nil }
+    /// 所在的文件夹。总在标签的最前面。
+    var place: SearchToken? { tokens.first { $0.trail != nil } }
+    /// 位置以外的标签。
+    var conditions: [SearchToken] { tokens.filter { $0.trail == nil } }
+    /// 正在等这个文件夹第一次列出。系统可能正弹着授权窗，面板这时失去键盘不是用户走开了。
+    var isListing: Bool { !hasListed && place.map { phases[$0.source] == .loading } ?? false }
     var blocks: [Block] {
         groups.flatMap { group -> [Block] in
             var blocks = group.rows.enumerated().map { index, row in
@@ -205,19 +228,37 @@ extension SearchCategory {
     }
     /// - Parameter isComposing: 输入法还在组词。组着的字照常查，但不从里面提条件。
     func type(_ text: String, isComposing: Bool = false) {
-        if !isComposing, let lifted = lift(text) { search(lifted.rest, tokens + lifted.tokens) } else if text != query { search(text, tokens) }
+        if !isComposing, let lifted = lift(text) {
+            let tokens = joined(lifted.tokens)
+            // 单独一个「/」只是被吃掉，不用重查，但输入框里的要去掉。
+            if lifted.rest == query, tokens == self.tokens { return onChange() }
+            remember("", [])   // 写路径进去的，写的是路径不是要找的词，回来时是空的
+            search(lifted.rest, tokens)
+        } else if text != query { search(text, tokens) }
     }
     private func lift(_ text: String) -> (tokens: [SearchToken], rest: String)? {
-        var found: [SearchToken] = [], rest = text
+        var found: [SearchToken] = [], rest = text, place = place
         for source in sources where source.understandsTokens {
-            if let lifted = center.liftSearch(source.id, rest), !lifted.tokens.isEmpty { found += lifted.tokens; rest = lifted.rest }
+            guard let lifted = center.liftSearch(source.id, rest, at: place), !lifted.tokens.isEmpty else { continue }
+            found += lifted.tokens; rest = lifted.rest; place = lifted.tokens.last { $0.trail != nil } ?? place
         }
         return found.isEmpty ? nil : (found, rest)
     }
+    /// 加上新提出来的。新位置替换旧的；有位置时只留筛选，「上级名称像合同」不再限制里面的东西。
+    private func joined(_ lifted: [SearchToken]) -> [SearchToken] {
+        guard let place = lifted.last(where: { $0.trail != nil }) ?? place else { return tokens + lifted }
+        return settled([place] + (tokens + lifted).filter { $0.isFilter && $0.trail == nil })
+    }
+    /// 位置排在最前；与现在是同一处的（含换成真实路径以前的）一律写成现在这个。
+    private func settled(_ tokens: [SearchToken]) -> [SearchToken] {
+        guard let given = tokens.last(where: { $0.trail != nil }) else { return tokens }
+        let isHere = place.map { ([$0] + aliases).contains(where: given.isSamePlace) } ?? false
+        return [isHere ? place! : given] + tokens.filter { $0.trail == nil }
+    }
     func remove(_ token: SearchToken) { search(query, tokens.filter { $0.id != token.id }) }
-    /// 光标在最前面时退格：去掉末位的标签。没有标签时返回 false。
+    /// 光标在最前面时退格：去掉末位的标签。位置不算，没有别的标签时返回 false。
     func removeLastToken() -> Bool {
-        guard let last = tokens.last else { return false }
+        guard let last = conditions.last else { return false }
         remove(last)
         return true
     }
@@ -236,9 +277,10 @@ extension SearchCategory {
     }
     /// 照条目动作给的改写。原样写回来的（「重试」）只是重查，选中的对象不换；换了范围的回到「全部」。
     func rewrite(_ text: String, _ tokens: [SearchToken]) {
+        let tokens = settled(tokens)
         guard text == query, tokens == self.tokens else {
-            if tokens != self.tokens { category = nil }
-            return search(text, tokens)
+            if tokens != self.tokens { remember(query, self.tokens, selection); category = nil }
+            return search(text, tokens, selecting: tokens.first { $0.trail != nil }.flatMap(below))
         }
         action = nil
         ask(sources)
@@ -262,13 +304,63 @@ extension SearchCategory {
     func close() {
         asks.keys.forEach(forget)
         query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; action = nil; numbers = [:]; isNumbering = false; isPreviewing = false
+        origin = nil; wanted = nil; aliases = []; hasListed = false
         app = nil; target = nil
         images.clear()
         if let session { center.searchEnded(session) }
         session = nil
     }
-    private func search(_ text: String, _ tokens: [SearchToken]) {
+
+    // MARK: 逐层浏览
+
+    /// 进入选中的文件夹。不能进入时返回 false。
+    @discardableResult func enter() -> Bool {
+        guard let selected, selected.unavailable == nil, let place = selected.item.enter else { return false }
+        go(to: place)
+        return true
+    }
+    /// 回上一级。没在浏览，或已在最外层时返回 false。
+    @discardableResult func leaveFolder() -> Bool {
+        guard let count = place?.trail?.count, count > 0 else { return false }
+        climb(to: count - 1)
+        return true
+    }
+    /// 回到路径里的第几段。
+    func climb(to index: Int) {
+        guard let trail = place?.trail, trail.indices.contains(index) else { return }
+        var target = trail[index]; target.trail = Array(trail[..<index])
+        go(to: target)
+    }
+    /// 回到进入前的搜索。没在浏览时返回 false。不放进 `back()`：交入内容时会反复调用它直到退不动，位置就丢了。
+    @discardableResult func leave() -> Bool {
+        guard let origin else { return false }
+        category = origin.category.flatMap { categories.contains($0) ? $0 : nil }
+        search(origin.query, origin.tokens, selecting: origin.selection.map(Wanted.row))
+        return true
+    }
+    /// 换到另一个文件夹：文字清掉，写完整的筛选留着，末尾没打空格的也算。
+    private func go(to place: SearchToken) {
+        let filters = conditions.filter(\.isFilter) + (lift(query + " ")?.tokens ?? []).filter { $0.isFilter && $0.trail == nil }
+        remember(query, tokens, selection); category = nil
+        search("", settled([place] + filters), selecting: below(place))
+    }
+    /// 进入前记下。没进成文件夹的，`search` 会清掉。
+    private func remember(_ query: String, _ tokens: [SearchToken], _ selection: RowID? = nil) {
+        if !isBrowsing { origin = Origin(query: query, tokens: tokens, category: category, selection: selection) }
+    }
+    /// 往上退到 `place` 时，刚才是从它里面的哪一个出来的。
+    private func below(_ place: SearchToken) -> Wanted? {
+        guard let old = self.place, let trail = old.trail, let index = trail.firstIndex(where: place.isSamePlace) else { return nil }
+        return .folder(index + 1 < trail.count ? trail[index + 1] : old)
+    }
+
+    private func search(_ text: String, _ tokens: [SearchToken], selecting wanted: Wanted? = nil) {
+        let old = place
         query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; action = nil; numbers = [:]; isPreviewing = false; isSettled = false
+        self.wanted = wanted
+        if case .row(let id) = wanted { visited = [id] }   // 原来在四条之外的也列出来
+        if place == nil { origin = nil }
+        if place.flatMap({ old?.isSamePlace(as: $0) }) != true { aliases = []; hasListed = false }
         ask(sources)
     }
     private func listed() -> [SearchSourceDescriptor] {
@@ -300,9 +392,20 @@ extension SearchCategory {
         let isSkipped = category.map { !source.categories.contains($0) } ?? (own == nil && isBlank)
         if isOutOfScope || isSkipped { return accept(SearchBatch(items: [], isFinal: true), from: id) }
         let request = SearchRequest(session: session ?? UUID(), text: query, tokens: tokens, category: category)
-        let update: @MainActor (SearchBatch) -> Void = { [weak self] batch in if let self, asks[id] == ask { accept(batch, from: id) } }
+        let update: @MainActor (SearchBatch) -> Void = { [weak self] batch in
+            guard let self, asks[id] == ask else { return }
+            if place?.source == id { arrive(batch) }
+            accept(batch, from: id)
+        }
         let task = if let own { own.search(request, target: target, update: update) } else { center.search(id, request, update: update) }
         if asks[id] == ask { tasks[id] = task } else { task?.cancel() }
+    }
+    /// 位置换成真实路径，不重问；更深处的先到不算列出过。
+    private func arrive(_ batch: SearchBatch) {
+        if batch.isFinal || batch.failure != nil || batch.items.contains(where: { !$0.isDeeper }) { hasListed = true }
+        guard let found = batch.place, found.trail != nil, let index = tokens.firstIndex(where: { $0.trail != nil }), tokens[index] != found else { return }
+        if !tokens[index].isSamePlace(as: found) { aliases.append(tokens[index]) }
+        tokens[index] = found
     }
     /// 只重查这一个来源，其他来源的结果不动。
     private func askAgain(_ id: String) { ask(sources.filter { $0.id == id }) }
@@ -374,7 +477,8 @@ extension SearchCategory {
         if let index = actionIndex { action?.index = index }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
         // 垫底的几行要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」上。
-        if selection == nil { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
+        if selection == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
+        if selection == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
         if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
     }
     /// 上一次列着、这次结果里没有了，但要留在原位的行，连同在那一组里排第几。

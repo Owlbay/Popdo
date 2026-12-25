@@ -108,6 +108,31 @@ import Testing
         panel.resignKey(); #expect(panel.isOpen)
         #expect(await eventually { if case .failed(.unreadable("没有.png")) = model.stage { true } else { false } } && panel.frame.height == IntakeLayout.header)
     }
+    /// 系统弹授权窗时面板会失去键盘。列完或失败后拿回来，否则 Esc 送不到，点别处也收不掉。
+    @Test func 等文件夹第一次列出时不收_列完拿回键盘_之后照旧() {
+        let source = ManualSource("文件", understandsTokens: true)
+        let panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), mouse: mouse, target: { nil }, ask: { _ in .cancel })
+        var regained = 0; panel.regain = { regained += 1 }   // 真拿会把面板显示出来
+        panel.layoutIfNeeded(); defer { panel.dismiss() }
+        for answer in [SearchBatch(items: [item("1")], isFinal: true), SearchBatch(items: [], isFinal: true, failure: .stale)] {
+            regained = 0; panel.begin(); panel.model.rewrite("", [SearchToken(id: "1", source: "文件", title: "文稿", symbol: "folder", value: "at:/文稿", trail: [])])
+            panel.resignKey(); #expect(panel.isOpen && regained == 0)
+            source.update.last!(SearchBatch(items: [], isFinal: false)); #expect(regained == 0)
+            source.update.last!(answer); #expect(regained == 1)
+            panel.model.type("词"); source.update.last!(answer); #expect(regained == 1)              // 只拿一次
+            panel.resignKey(); #expect(!panel.isOpen)                                                // 恢复原规则
+        }
+        // 写着的字与光标不动：全选了的话，接着打的字会把它换掉。
+        panel.begin(); panel.makeFirstResponder(panel.field); let editor = panel.field.currentEditor() as? NSTextView
+        panel.model.rewrite("报价", [SearchToken(id: "1", source: "文件", title: "文稿", symbol: "folder", value: "at:/文稿", trail: [])]); editor?.setSelectedRange(NSRange(location: 1, length: 0))
+        panel.resignKey(); source.update.last!(.finished([item("1")])); #expect(regained == 2 && editor?.selectedRange() == NSRange(location: 1, length: 0))
+        editor?.insertText("单", replacementRange: NSRange(location: NSNotFound, length: 0)); #expect(panel.field.stringValue == "报单价" && panel.model.query == "报单价"); panel.dismiss()
+        // 没失去过键盘的不去拿；等的时候收起了也不拿。
+        panel.begin(); panel.model.type("词"); panel.model.rewrite("", [SearchToken(id: "1", source: "文件", title: "文稿", symbol: "folder", value: "at:/文稿", trail: [])])
+        source.update.last!(.finished([])); #expect(regained == 2)
+        panel.model.rewrite("", [SearchToken(id: "2", source: "文件", title: "桌面", symbol: "folder", value: "at:/桌面", trail: [])])
+        panel.resignKey(); #expect(panel.isOpen); panel.dismiss(); source.update.last!(.finished([])); #expect(!panel.isOpen && regained == 2)
+    }
 }
 
 /// 拖动会话的替身：只有那块内容与来源许可的做法。

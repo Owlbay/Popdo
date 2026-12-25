@@ -38,6 +38,8 @@ import SwiftUI
             guard node.responds(to: press) else { return }
             _ = unsafeBitCast(node.method(for: press), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, press)
         }
+        /// 旁白「操作」菜单里的几项。
+        var actions: [NSAccessibilityCustomAction] { node.responds(to: Selector(("accessibilityCustomActions"))) ? node.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? [] : [] }
         fileprivate func read(_ name: String, _ old: NSAccessibility.Attribute) -> Any? {
             if node.responds(to: Selector(name)) { return node.perform(Selector(name))?.takeUnretainedValue() }
             let legacy = NSSelectorFromString("accessibilityAttributeValue:")

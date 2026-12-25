@@ -21,6 +21,12 @@ import SwiftUI
     var closesOnResignKey = true
     /// 旁白念一句。
     var say: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+    /// 提示音。
+    var beep: () -> Void = { NSSound.beep() }
+    /// 拿回键盘。会把面板放上屏幕，测试里换掉。
+    lazy var regain: () -> Void = { [weak self] in self?.makeKeyAndOrderFront(nil) }
+    /// 等文件夹列出时失去过键盘，列完要拿回来。
+    private var isAway = false
     /// 拖入、粘贴来的内容；没有登记这个来源就没有，面板只管搜索。
     private let intake: IntakeModel?, mouse: any MouseWatch
     private var dismissal = PanelDismissal(), release: Subscription?
@@ -107,7 +113,7 @@ import SwiftUI
     func dismiss() {
         guard isOpen else { return }
         subscription = nil
-        dismissal = PanelDismissal(); release = nil
+        dismissal = PanelDismissal(); release = nil; isAway = false
         intake?.close()
         model.close()
         quickLook?.finish(); quickLook = nil
@@ -125,6 +131,12 @@ import SwiftUI
             shown.show(file, over: self)
         } else { quickLook?.finish(); quickLook = nil }
         fit()
+        // 没有键盘，Esc 送不到，点别处也不会再失去一次键盘而收起。正看着交入的内容时本来就留着，不去抢。
+        if isAway, !model.isListing, intake?.keepsPanel != true {
+            isAway = false
+            // 还在编辑的不能重新聚焦：那样会全选，接着打的第一个字就把写好的都换掉。
+            if isOpen, !isKeyWindow { regain(); if field.currentEditor() == nil { makeFirstResponder(field) } }
+        }
     }
     /// 提走标签后光标留在原来那个字前面，其余改写一律到末尾。
     private func rewrite(_ text: String) {
@@ -224,7 +236,7 @@ import SwiftUI
 
     private func execute() {
         if let category = model.opening { return change { model.choose(category) } }
-        if let action = model.pending { run(action) } else { NSSound.beep() }
+        if let action = model.pending { run(action) } else { beep() }
     }
     func run(_ action: SearchResult.Action) {
         switch action.effect {
@@ -243,7 +255,7 @@ import SwiftUI
                 }
             }
             if action.staysOpen { model.closeActions() } else { dismiss() }
-        case .change, .submenu, .edit: NSSound.beep()   // 还没有来源给这三种
+        case .change, .submenu, .edit: beep()   // 还没有来源给这三种
         }
     }
 
@@ -256,19 +268,22 @@ import SwiftUI
         super.resignKey()
         model.number(false)   // 之后松开 ⌘ 就听不到了
         // 没有交入这一层就没有拖入可等；点的是自己的窗口（设置、编辑、贴图）也不等，那里的松手听不到。
-        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true)) }
+        isAway = isOpen && model.isListing
+        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true || model.isListing)) }
     }
-    override func becomeKey() { super.becomeKey(); receive(.becameKey) }
+    override func becomeKey() { super.becomeKey(); isAway = false; receive(.becameKey) }
     override func performClose(_ sender: Any?) { dismiss() }
     /// 组词时输入法没用掉的 Esc 会一路传到窗口，默认做法是关窗。
-    override func cancelOperation(_ sender: Any?) { if let intake, intake.isShowing { intake.clear() } else if !isComposing { dismiss() } }
+    override func cancelOperation(_ sender: Any?) { if let intake, intake.isShowing { intake.clear() } else if !isComposing { escape() } }
+    /// 一次退一步：预览、动作层、浏览的文件夹，最后收起。
+    private func escape() { if !model.back(), !model.leave() { dismiss() } }
     /// 看着交入的内容时没有输入框，↑ ↓ 回车 Esc 都到这里。
     override func keyDown(with event: NSEvent) {
         guard let intake, intake.isShowing else { return super.keyDown(with: event) }
         switch event.keyCode {
         case 125: intake.move(1)
         case 126: intake.move(-1)
-        case 36, 76: if !event.isARepeat, !intake.execute() { NSSound.beep() }
+        case 36, 76: if !event.isARepeat, !intake.execute() { beep() }
         case 53: intake.clear()
         default: super.keyDown(with: event)
         }
@@ -298,13 +313,15 @@ import SwiftUI
     }
     /// 数字键 1 至 9 的键码。按位置认，换了键盘布局也是那一排。
     private static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
-    /// 换类别、换组、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
+    /// 换类别、换组、进出文件夹、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
     private func navigate(_ event: NSEvent) -> Bool {
         let modifiers = KeyCombo.Modifiers(event.modifierFlags)
         switch event.keyCode {
         case 48 where modifiers == .control: if !model.isActionsOpen { change { model.chooseNext() } }
         case 125 where modifiers == .option: model.jump(1); announce()
         case 126 where modifiers == .option: model.jump(-1); announce()
+        case 125 where modifiers == .command: walk(model.enter)
+        case 126 where modifiers == .command: walk(model.leaveFolder)
         case let code where modifiers == .command:
             guard let number = Self.digits[code] else { return false }
             if !event.isARepeat, model.pick(number) { execute() }
@@ -322,12 +339,24 @@ import SwiftUI
         case #selector(moveUp(_:)): model.move(-1); announce()
         case #selector(moveDown(_:)): model.move(1); announce()
         // 「全部文件」之后面板还开着：按住回车不放，不能接着打开刚列出来的第一条。
-        case #selector(insertNewline(_:)): if NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) != true { execute() }
-        case #selector(cancelOperation(_:)): if !model.back() { dismiss() }
-        case #selector(deleteBackward(_:)): return textView.selectedRange() == NSRange(location: 0, length: 0) && model.removeLastToken()
+        case #selector(insertNewline(_:)): if !isRepeating { execute() }
+        case #selector(insertTab(_:)): walk(model.enter)
+        case #selector(insertBacktab(_:)): walk(model.leaveFolder)
+        case #selector(cancelOperation(_:)): escape()
+        case #selector(deleteBackward(_:)):
+            guard textView.selectedRange() == NSRange(location: 0, length: 0) else { return false }
+            if model.removeLastToken() { return true }
+            guard textView.string.isEmpty, model.place != nil else { return false }
+            if !isRepeating { model.leaveFolder() }   // 按住退格删字，删空了不能接着一层层退出去
         default: return false
         }
         return true
+    }
+    private var isRepeating: Bool { NSApp.currentEvent.map { $0.type == .keyDown && $0.isARepeat } ?? false }
+    /// 进出文件夹。走不动就响一声；动作层里按了不起作用。
+    private func walk(_ step: () -> Bool) {
+        if model.isActionsOpen { return }
+        if step() { if let place = model.place { say(place.title) } } else { beep() }
     }
     /// 焦点一直在输入框里，旁白不会自己读出列表的变化。
     private func announce() {

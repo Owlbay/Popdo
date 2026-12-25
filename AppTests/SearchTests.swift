@@ -283,6 +283,39 @@ import Testing
         #expect(["全部", "文件夹", "应用"].allSatisfy(texts.contains) && shown.labeled("全部文件")?.value as? String == "5 项")
         try #require(shown.labeled("文件夹")).press(); #expect(await eventually { model.category == .folders })
     }
+    @Test func 路径的前几段与叉能点_行尾的箭头只给能进的画() async throws {
+        let model = model()
+        for source in [commands, apps, other] { source.update.last!(.finished([])) }
+        func token(_ name: String, _ trail: [SearchToken]? = nil) -> SearchToken { SearchToken(id: name, source: "文件", title: name, symbol: "folder", value: "at:\(name)", trail: trail) }
+        var folder = row("夹", .folders); folder.enter = token("合同", [token("个人"), token("工作")])
+        var gone = folder; gone.id = "没了"; gone.title = "没了"; gone.unavailable = "文件夹不在了"
+        files.update.last!(.finished([row("文", .folders), folder, gone]))
+        let list = view(model); #expect(!list.texts.contains("所在文件夹") && !list.texts.contains { $0.hasPrefix("进入") })   // 一行念成一个，箭头不单独念
+        func actions(_ name: String) -> [String]? { list.labeled(name)?.actions.map(\.name) }
+        #expect(actions("标题文") == [] && actions("标题夹") == ["进入「标题夹」"] && actions("没了") == [])
+        // 箭头画在行尾这一小块里：不能进的、失效的那里什么也没有。
+        func isDrawn(_ name: String) throws -> Bool {
+            let row = try #require(list.labeled(name)).frame, area = CGRect(x: row.maxX - 28, y: row.minY + 8, width: 18, height: row.height - 16), whole = list.view.bounds
+            let image = try #require(list.view.bitmapImageRepForCachingDisplay(in: whole)); list.view.cacheDisplay(in: whole, to: image)
+            let scale = CGFloat(image.pixelsWide) / whole.width, xs = Int(area.minX * scale)..<Int(area.maxX * scale), ys = Int(area.minY * scale)..<Int(area.maxY * scale)
+            return Set(ys.flatMap { y in xs.map { x in image.colorAt(x: x, y: y)?.description } }).count > 1
+        }
+        for (name, drawn) in [("标题文", false), ("标题夹", true), ("没了", false)] { #expect(try isDrawn(name) == drawn, "\(name)") }
+        let enter = try #require(list.labeled("标题夹")?.actions.first?.handler)
+        #expect(enter() && model.place?.title == "合同" && model.leave())
+        // 点的那一行已经不在了，不能进现在选中的那个。
+        var other = folder; other.id = "别的"; files.update.last!(.finished([other])); #expect(model.selection?.item == "别的")
+        _ = enter(); #expect(model.place == nil)
+        model.enter()
+        let shown = view(model); #expect(["回到「个人」", "回到「工作」", "合同", "回到进入前的搜索"].allSatisfy(shown.texts.contains) && !shown.texts.contains("回到「合同」"))
+        try #require(shown.labeled("回到「个人」")).press(); #expect(await eventually { model.place?.title == "个人" && model.place?.trail == [] })
+        try #require(view(model).labeled("回到进入前的搜索")).press(); #expect(await eventually { model.place == nil && model.query == "词" })
+    }
+    @Test func 从文件夹出来_类别与来源收到的类别都恢复() {
+        let model = model(); var folder = row("夹", .folders); folder.enter = place
+        model.choose(.folders); files.update.last!(.finished([folder])); model.enter(); #expect(model.category == nil && files.requests.last?.category == nil)
+        #expect(model.leave() && model.category == .folders && files.requests.last?.category == .folders && model.query == "词")
+    }
     @Test func 选中的滚进来_一组的第一行连组名一起露出来() async throws {
         func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }
         let model = model()
@@ -377,6 +410,18 @@ import Testing
         NSApp.mainMenu = MainMenu.make()
         panel.present(); press(13, "w", .command, in: panel)
         #expect(!panel.isVisible)
+    }
+
+    /// 授权窗之类拿走键盘，列完要能接着按键。
+    @Test func 等文件夹列出时别的窗口拿走键盘_列完回到面板() async throws {
+        let source = ManualSource("文件", understandsTokens: true), panel = open(source); defer { panel.dismiss() }
+        let other = SearchPanel(center: CommandRouter.stub(), sources: []); other.closesOnResignKey = false; defer { other.dismiss() }
+        panel.model.rewrite("报价", [SearchToken(id: "1", source: "文件", title: "文稿", symbol: "folder", value: "at:/文稿", trail: [])])
+        let caret = NSRange(location: 1, length: 0); panel.field.currentEditor()?.selectedRange = caret
+        other.present(); #expect(await eventually { other.isKeyWindow && !panel.isKeyWindow } && panel.isVisible)
+        source.update.last!(.finished([item("1")])); #expect(await eventually { panel.isKeyWindow } && panel.field.stringValue == "报价" && panel.field.currentEditor()?.selectedRange == caret)
+        press(53, "\u{1B}", in: panel); #expect(panel.isVisible && panel.model.place == nil)
+        press(53, "\u{1B}", in: panel); #expect(!panel.isVisible)
     }
 
     // MARK: 高度随内容变
@@ -534,12 +579,14 @@ import Testing
     }
 
     /// 真实鼠标事件，坐标从面板左上角算起。
-    func click(_ x: CGFloat, _ y: CGFloat, in panel: SearchPanel) async {
+    func click(_ x: CGFloat, _ y: CGFloat, count: Int = 1, in panel: SearchPanel) async {
         panel.contentView?.layoutSubtreeIfNeeded()
         try? await Task.sleep(for: .milliseconds(100))                    // SwiftUI 下一轮才换上新内容的点击区域
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: panel.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: panel.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!, atStart: true)
+            // 从队列里取出来的才算当前事件，界面靠它认连点。
+            if let event = NSApp.nextEvent(matching: .init(type: type), until: .distantPast, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
         }
     }
 
@@ -558,5 +605,18 @@ import Testing
         try type("无", in: panel); source.update[2](.finished([]))
         await click(340, 60 + 77, in: panel)
         #expect(await eventually { source.asked.last == "" } && panel.field.stringValue.isEmpty && panel.firstResponder === editor && panel.isKeyWindow)
+    }
+    @Test func 点行尾的箭头进入_双击的第二下不执行也不再进一层() async throws {
+        let source = ManualSource("a", understandsTokens: true), panel = open(source); defer { panel.dismiss() }
+        let editor = try editor(panel)
+        var ran: [String] = [], row = item("夹") { ran.append("夹") }
+        row.enter = SearchToken(id: "1", source: "a", title: "合同", symbol: "folder", value: "at:/合同", trail: [])
+        var inner = row; inner.id = "里2"; inner.enter?.title = "里层"; inner.enter?.value = "at:/合同/里层"
+        source.update[0](.finished([item("1") { ran.append("1") }, row]))
+        await click(653, 60 + 8 + 44 + 22, in: panel)
+        #expect(await eventually { panel.model.place?.title == "合同" } && source.requests.last?.tokens.map(\.value) == ["at:/合同"])
+        source.update.last!(.finished([item("里1") { ran.append("里1") }, inner]))
+        await click(653, 60 + 8 + 44 + 22, count: 2, in: panel)
+        try await Task.sleep(for: .milliseconds(50)); #expect(ran.isEmpty && panel.model.place?.title == "合同" && panel.isVisible && panel.firstResponder === editor)
     }
 }

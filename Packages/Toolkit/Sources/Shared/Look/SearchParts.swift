@@ -23,6 +23,36 @@ public struct ConditionTag: View {
         .accessibilityElement(children: .contain)
     }
 }
+/// 输入行里的路径，与标签同款。前面几段能点，点了回到那一层；末段是现在所在的。放不下时中间收成「…」，首尾留着。
+public struct PathTag: View {
+    private let titles: [String], symbol: String, go: (Int) -> Void, leave: () -> Void
+    /// - Parameter titles: 从最外层到现在这一层。
+    public init(_ titles: [String], symbol: String, go: @escaping (Int) -> Void, leave: @escaping () -> Void) { self.titles = titles; self.symbol = symbol; self.go = go; self.leave = leave }
+
+    /// 从全写到只剩首尾；nil 是收起的几层。
+    private var choices: [[Int?]] { [Array(titles.indices)] + (2..<max(2, titles.count)).map { [0, nil] + Array($0..<titles.count) } }
+    public var body: some View {
+        ViewThatFits(in: .horizontal) { ForEach(choices, id: \.self) { choice in line(choice) } }
+            .frame(height: 26).accessibilityElement(children: .contain).accessibilityLabel("所在文件夹")
+    }
+    private func line(_ choice: [Int?]) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 13)).frame(width: 16).accessibilityHidden(true)
+            ForEach(Array(choice.enumerated()), id: \.offset) { offset, index in
+                if offset > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .medium)).frame(width: 10).foregroundStyle(.tertiary).accessibilityHidden(true) }
+                if let index, index < titles.count - 1 {
+                    // 都放不下时先截末段，最外层是哪里要看得见。
+                    Button { go(index) } label: { Text(titles[index]).truncationMode(.middle).frame(height: 26).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(.quiet).layoutPriority(1).help("回到「\(titles[index])」").accessibilityLabel("回到「\(titles[index])」")
+                } else { Text(index.map { titles[$0] } ?? "…").truncationMode(.middle).layoutPriority(index == nil ? 1 : 0) }
+            }
+            Button(action: leave) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
+                .buttonStyle(.plain).foregroundStyle(.quiet).help("回到进入前的搜索").accessibilityLabel("回到进入前的搜索")
+        }
+        .font(.system(size: 13)).lineLimit(1).padding(.leading, 10).padding(.trailing, 6).frame(height: 26)
+        .background(.control, in: .rect(cornerRadius: 7))
+    }
+}
 /// 输入行右侧的开关，如「正文」。开着实心带勾，关着描边。
 public struct ToggleTag: View {
     private let title: String, isOn: Bool, toggle: () -> Void
