@@ -34,6 +34,13 @@
 - 只改了插值的类型也要重新编译、跑一遍，如 `\(n)` 改成 `\(String(n))`：键从「共 %lld 项」变成「共 %@ 项」，英文要搬到新的那条，再删旧的。测试只看源码，分不出类型；忘了跑时它不报，英文界面会冒中文。
 - 不要用 `xcodebuild -exportLocalizations`，它会自己改源码里的表。
 
+## 应用里的表可能是旧的
+
+`xcodebuild` 增量编译时，改过的翻译表有时要到下一次编译才拷进应用包：编译成功，跑起来却还是旧字。测试里见过一次。
+
+- 打正式包一律用新的 `-derivedDataPath` 从头编译。
+- 打完核对：`Build/Products/<配置>/Toolkit_*.bundle` 与应用包里 `Contents/Resources` 下同名的逐个 `diff -rq`，应当没有差别。
+
 ## review.py
 
 `python3 Verification/Languages/review.py`，生成 `build/languages/review.html`。宽度按 13 号系统字体估算，界面里用的字号不同时只作参考。
