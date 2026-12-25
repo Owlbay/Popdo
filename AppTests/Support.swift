@@ -24,6 +24,10 @@ import Testing
     func openSettings(at page: String) { calls.append("settings:\(page)") }
     func openPlugins() { calls.append("plugins") }
     func openWelcome() { calls.append("welcome") }
+    /// 给了才真的换外观。
+    var appearance: AppearanceCenter?
+    func appearanceMode() -> AppearanceMode { appearance?.mode ?? .system }
+    func chooseAppearance(_ mode: AppearanceMode) { appearance?.choose(mode) }
     func quit() { calls.append("quit") }
 }
 @MainActor final class NoPermissions: PermissionAccess {

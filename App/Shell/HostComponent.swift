@@ -5,6 +5,9 @@ import Contracts
     func openSearch(); func openSettings(); func openPlugins(); func openWelcome(); func quit()
     /// 打开设置并停在这一页；还没有这一页时只打开设置。
     func openSettings(at page: String)
+    func appearanceMode() -> AppearanceMode
+    /// 当场换外观，也存偏好。
+    func chooseAppearance(_ mode: AppearanceMode)
 }
 extension Capability where Service == any Shell { static var shell: Self { Self("host.shell") } }
 
@@ -28,8 +31,18 @@ final class HostComponent: Component {
         ActionDescriptor(id: "host.welcome", title: "首次设置…", aliases: ["开始使用"], symbol: "sparkles",
                          entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 903)),
         ActionDescriptor(id: "host.quit", title: "退出", symbol: "power",
-                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 904)),
-    ] + fixedKeys)
+                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 908)),
+    ] + appearanceActions + fixedKeys)
+    /// 只进搜索。已经选着的那一种不列，所以「外观跟随系统」不能叫得出「深色」「浅色」：深色时它会排第一，回车反而变浅。
+    private nonisolated static let appearanceActions: [ActionDescriptor] = {
+        let dark = ["夜间", "暗色", "dark"], light = ["日间", "亮色", "light"]
+        return [("dark", "深色", dark), ("light", "浅色", light), ("system", "外观跟随系统", []),
+                ("theme", "更换主题…", ["外观", "皮肤", "配色", "深色"] + dark + ["浅色"] + light)].enumerated().map { index, item in
+            ActionDescriptor(id: ActionID("host.appearance.\(item.0)"), title: item.1, aliases: item.2, symbol: "switch.2",
+                             entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 904 + index))
+        }
+    }()
+    private static let modes: [ActionID: AppearanceMode] = ["host.appearance.dark": .dark, "host.appearance.light": .light, "host.appearance.system": .system]
     /// 本应用界面里写死的按键，因此不会被绑成全局键（CTL-03）。设置里只列搜索的，窗口里的是系统通用的按键。
     /// 没列出的也登记：命令、文件这些来源给动作配了键，面板就认，绑成全局键会抢走它们。
     private nonisolated static let fixedKeys: [ActionDescriptor] = [
@@ -72,6 +85,7 @@ final class HostComponent: Component {
     ]
     private let shell: any Shell
     init(context: ComponentContext) throws(ActionError) { shell = try context.service(.shell) }
+    func availability(of action: ActionID) -> ActionError? { Self.modes[action] == shell.appearanceMode() ? .notAccepted : nil }
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
         switch call.action {
         case "host.search": shell.openSearch()
@@ -79,7 +93,10 @@ final class HostComponent: Component {
         case "host.plugins": shell.openPlugins()
         case "host.welcome": shell.openWelcome()
         case "host.quit": shell.quit()
-        default: throw .notAccepted
+        case "host.appearance.theme": shell.openSettings(at: "general")   // 外观一组在通用页最上面
+        default:
+            guard let mode = Self.modes[call.action] else { throw .notAccepted }
+            shell.chooseAppearance(mode)
         }
         return .empty
     }

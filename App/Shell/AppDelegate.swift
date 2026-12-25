@@ -100,6 +100,8 @@ extension OSSignposter {
     func openSettings(at page: String) { settings?.present(page) }
     func openPlugins() { settings?.present("features") }
     func openWelcome() { composition?.firstRun.present() }
+    func appearanceMode() -> AppearanceMode { composition?.appearance.mode ?? .system }
+    func chooseAppearance(_ mode: AppearanceMode) { composition?.appearance.choose(mode) }
     /// 必须离开当前主线程任务再退出：`.terminateLater` 会在 terminate 里嵌套运行循环，
     /// 若仍处在 MainActor 任务中，主队列不再前进，收尾永远跑不完（实测卡死）。
     func quit() { RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } } }
