@@ -1,6 +1,7 @@
 import Accelerate
 import Contracts
 import CoreGraphics
+import Words
 
 /// 整张底图按格子取平均后的小图：一格一个像素。画的时候按格子放大、不做插值，就是马赛克。
 struct Pixelation: Hashable, Sendable {
@@ -29,7 +30,7 @@ struct Pixelation: Hashable, Sendable {
             guard let space = output.colorSpace, let target = output.data,
                   let band = CGContext(data: nil, width: width, height: block, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let source = band.data
-            else { throw ActionError.failed(.image, "内存不足，无法生成马赛克") }
+            else { throw ActionError.failed(.image, tr("内存不足，无法生成马赛克")) }
             band.translateBy(x: 0, y: CGFloat(block)); band.scaleBy(x: 1, y: -1)
             band.interpolationQuality = .none
             var row = [Float](repeating: 0, count: width), sums = [[Float]](repeating: row, count: 4)

@@ -1,6 +1,7 @@
 import Contracts
 import CoreGraphics
 import Foundation
+import Words
 
 /// 一张画布的全部状态：文档、撤销重做、当前工具与选中项，以及界面要显示的提示。不认识窗口与事件。
 @MainActor @Observable final class Canvas {
@@ -41,7 +42,7 @@ import Foundation
     var isCopying = false
     /// 正在交接时的说明。与复制分开记：两件事可以同时进行，先完的不能抹掉另一件的进度。
     var delivering: String?
-    var busy: String? { delivering ?? (isCopying ? "正在复制…" : nil) }
+    var busy: String? { delivering ?? (isCopying ? tr("正在复制…") : nil) }
     var zoom: CGFloat = 1
     var offers: [ActionDescriptor] = []
     var liveOffers: [ActionDescriptor] = []
@@ -334,7 +335,7 @@ import Foundation
         worker = Task { [owner, base = backdrop.base] in
             while !Task.isCancelled, let next = wantedPixelations.first(where: { pixelations[$0.block]?.key != $0 }) {
                 do throws(ActionError) {
-                    let image = try await owner.run("生成马赛克", work: { try next.render(base, owner: owner) }, commit: { $0 })
+                    let image = try await owner.run(tr("生成马赛克"), work: { try next.render(base, owner: owner) }, commit: { $0 })
                     pixelations[next.block]?.image.release()
                     pixelations[next.block] = (next, image)
                 } catch {

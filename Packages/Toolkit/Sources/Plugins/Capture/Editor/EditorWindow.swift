@@ -5,6 +5,7 @@ import ImageIO
 import Look
 import SwiftUI
 import UniformTypeIdentifiers
+import Words
 
 /// 撤销、重做、复制走响应链：主菜单的 ⌘Z、⇧⌘Z、⌘C 不论焦点在画布、输入框还是工具栏，最终都到这里。
 final class EditorWindow: NSWindow {
@@ -201,7 +202,7 @@ final class EditorWindow: NSWindow {
     // MARK: 导出
     /// 复制、保存、交接的唯一出口。文档在调用这一刻定下，之后继续画不影响这一份，也不会让它作废。
     private func compose(_ document: Document) async throws(ActionError) -> ImageRef {
-        try await services.owner.run("合成标注", work: { [owner = services.owner, base = canvas.backdrop.base] in
+        try await services.owner.run(tr("合成标注"), work: { [owner = services.owner, base = canvas.backdrop.base] in
             try Composer.make(document, base: base, owner: owner)
         }, commit: { $0 })
     }
@@ -230,7 +231,7 @@ final class EditorWindow: NSWindow {
             if Task.isCancelled { return false }
             copying = nil
             canvas.isCopying = false
-            report(error, done: "已复制", failed: "没有复制")
+            report(error, done: tr("已复制"), failed: tr("没有复制"))
             return error == nil
         }
         copying = (task, document)
@@ -255,7 +256,7 @@ final class EditorWindow: NSWindow {
     /// 窗口里另存，以及停用、退出时统一保存都走这里。只标记已保存，不关窗。
     func saveImage() async throws(ActionError) {
         guard let files = services.files else { throw .missing(Capability.imageFiles.id) }
-        guard !isSaving else { throw .failed(.file, "「\(canvas.title)」的保存面板还开着") }
+        guard !isSaving else { throw .failed(.file, tr("「\(canvas.title)」的保存面板还开着")) }
         isSaving = true
         defer { isSaving = false; if canvas.notice == Self.panelOpen { canvas.notice = nil } }   // 面板收起了，这句话就不对了
         // 裁剪框存成了才确认：先写进文档的话内容版本就变了，取消或存不进去时，逐项处理窗会找不到这一项，当成已经处理。
@@ -267,7 +268,7 @@ final class EditorWindow: NSWindow {
         canvas.markSaved(document)
         // 面板开着时只动了裁剪框，版本不会自己变；不往前走一次，存好的这一份会被说成没有保存成功。
         if canvas.isDirty, version.isCurrent { canvas.source.advance() }
-        report(nil, done: "已保存", failed: "")
+        report(nil, done: tr("已保存"), failed: "")
         update()
     }
     func handOff(_ action: ActionDescriptor) {
@@ -283,7 +284,7 @@ final class EditorWindow: NSWindow {
         let version = document == nil ? nil : canvas.source.current, target = Placement.cropped(canvas.target, to: document?.crop)
         let (accepted, accept) = AsyncStream<Never>.makeStream()
         canvas.notice = nil
-        canvas.delivering = document == nil ? "正在打开「\(action.title)」…" : "正在交给「\(action.title)」…"
+        canvas.delivering = document == nil ? tr("正在打开「\(action.title)」…") : tr("正在交给「\(action.title)」…")
         isRefused = false
         delivering = (Task {
             var error: ActionError?
@@ -295,22 +296,22 @@ final class EditorWindow: NSWindow {
                 try await handoff.perform(action.id, at: .editorToolbar, input: input, version: version, target: target).release()
             } catch let failure { error = failure }
             accept.finish()
-            if document == nil, error == .stale { error = .failed(.capture, "原来的屏幕位置已经不在") }
+            if document == nil, error == .stale { error = .failed(.capture, tr("原来的屏幕位置已经不在")) }
             delivering = nil
             canvas.delivering = nil
             isRefused = error != nil && error != .cancelled
-            if let error, !Task.isCancelled { report(error, failed: "没有完成「\(action.title)」") }   // 办成了对方自己有动静，这里不再提示
+            if let error, !Task.isCancelled { report(error, failed: tr("没有完成「\(action.title)」")) }   // 办成了对方自己有动静，这里不再提示
         }, accepted)
     }
     private func report(_ error: ActionError?, done: String = "", failed: String = "", remedy: Remedy? = nil) {
         guard error != .cancelled else { return }
-        show(.init(text: error.map { "\(failed)：\(Self.text(for: $0))" } ?? done, isFailure: error != nil), remedy)
+        show(.init(text: error.map { tr("\(failed)：\(Self.text(for: $0))") } ?? done, isFailure: error != nil), remedy)
     }
-    private static let panelOpen = Canvas.Notice(text: "保存面板还开着", isFailure: true)
+    private static let panelOpen = Canvas.Notice(text: tr("保存面板还开着"), isFailure: true)
     private func reportSaving(_ error: ActionError) {
         // 换个地方存或再试一次能解决的才给按钮。
         let isFixable = if case .failed(let code, _) = error { code == .diskFull || code == .file } else { false }
-        report(error, failed: "没有保存", remedy: isFixable ? .saveAgain : nil)
+        report(error, failed: tr("没有保存"), remedy: isFixable ? .saveAgain : nil)
     }
     private func show(_ notice: Canvas.Notice, _ remedy: Remedy? = nil) {
         self.remedy = remedy.map { (notice, $0) }
@@ -326,13 +327,13 @@ final class EditorWindow: NSWindow {
     func remedy(for notice: Canvas.Notice) -> Remedy? { remedy?.notice == notice ? remedy?.value : nil }
     private static func text(for error: ActionError) -> String {
         switch error {
-        case .failed(.diskFull, _): "磁盘已满"
+        case .failed(.diskFull, _): tr("磁盘已满")
         case .failed(_, let text), .needsSetup(let text): text
-        case .stale: "内容或目标变了"
-        case .busy: "先结束正在进行的任务"
-        case .disabled, .missing: "功能未开启"
-        case .needsPermission: "缺少权限，在「系统设置 › 隐私与安全性」里允许"
-        case .cancelled, .notAccepted: "现在不能这样做"
+        case .stale: tr("内容或目标变了")
+        case .busy: tr("先结束正在进行的任务")
+        case .disabled, .missing: tr("功能未开启")
+        case .needsPermission: tr("缺少权限，在「\(Permission.settingsPath)」里允许")
+        case .cancelled, .notAccepted: tr("现在不能这样做")
         }
     }
     private func refreshOffers() {
@@ -350,7 +351,7 @@ final class EditorWindow: NSWindow {
         opening = Task {
             defer { opening = nil }
             guard let url = await chooseFile() else { return true }
-            return await open(url.deletingPathExtension().lastPathComponent, failed: { _ in "打不开「\(url.lastPathComponent)」" }, .pickAnother) { () async throws(ActionError) in
+            return await open(url.deletingPathExtension().lastPathComponent, failed: { _ in tr("打不开「\(url.lastPathComponent)」") }, .pickAnother) { () async throws(ActionError) in
                 try await files.load(FileRef(url, grant: .openPanel))
             }
         }
@@ -360,8 +361,8 @@ final class EditorWindow: NSWindow {
         opening = Task {
             defer { opening = nil }
             // `.clipboard` 即空或类型不符。图在、只是读不出或开不了窗的，要说真正的原因。
-            return await open(nil, failed: { if case .failed(.clipboard, _) = $0 { "剪贴板里没有图片" } else { "没有打开：\(Self.text(for: $0))" } }, .pickImage) { () async throws(ActionError) in
-                guard case .image(let image) = try await clipboard.read([.image]) else { throw .failed(.clipboard, "剪贴板里没有图片") }
+            return await open(nil, failed: { if case .failed(.clipboard, _) = $0 { tr("剪贴板里没有图片") } else { tr("没有打开：\(Self.text(for: $0))") } }, .pickImage) { () async throws(ActionError) in
+                guard case .image(let image) = try await clipboard.read([.image]) else { throw .failed(.clipboard, tr("剪贴板里没有图片")) }
                 return image
             }
         }
@@ -394,7 +395,7 @@ final class EditorWindow: NSWindow {
     var unsaved: UnsavedItem? {
         guard canvas.isDirty else { return nil }
         return UnsavedItem(id: canvas.source.current, title: canvas.title, save: { [self] () async throws(ActionError) in try await saveImage() },
-                           detail: "编辑中", thumbnail: thumbnail(), savedLocation: { [self] in canvas.isDirty ? nil : savedURL },
+                           detail: tr("编辑中"), thumbnail: thumbnail(), savedLocation: { [self] in canvas.isDirty ? nil : savedURL },
                            reveal: { [weak self] in if let self, !isClosed { bringForward() } })
     }
     /// 当前画面的缩略图，盖住的内容在这里也是盖住的。清单每半秒取一次，所以缩好存着；它自带像素，不借用底图。
@@ -444,10 +445,10 @@ final class EditorWindow: NSWindow {
         guard await settleWork() else { return false }
         guard canvas.isDirty else { return true }
         let alert = NSAlert()
-        alert.messageText = "保存这张图的修改？"
-        alert.informativeText = "不保存就会丢失。"
+        alert.messageText = tr("保存这张图的修改？")
+        alert.informativeText = tr("不保存就会丢失。")
         // 系统从右往左摆：最先加的是默认按钮。
-        let save = alert.addButton(withTitle: "保存…"), cancel = alert.addButton(withTitle: "取消"), discard = alert.addButton(withTitle: "不保存")
+        let save = alert.addButton(withTitle: tr("保存…")), cancel = alert.addButton(withTitle: tr("取消")), discard = alert.addButton(withTitle: tr("不保存"))
         cancel.keyEquivalent = "\u{1b}"
         discard.hasDestructiveAction = true
         discard.keyEquivalent = "\u{8}"; discard.keyEquivalentModifierMask = .command   // 连按回车不会丢内容

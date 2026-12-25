@@ -82,11 +82,13 @@ enum Key: UInt16 {
     let changes = ChangeSignal(), images: [ActionDescriptor]
     init(_ images: [ActionDescriptor]) { self.images = images }
     private(set) var performed: [ActionID] = []
+    var error: ActionError?
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] {
         kind == .image ? images : []
     }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
         performed.append(action)
+        if let error { throw error }
         return .empty
     }
 }

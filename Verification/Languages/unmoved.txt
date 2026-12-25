@@ -10,7 +10,6 @@ App/Shell/HostComponent.swift
 App/Shell/Search
 Packages/Toolkit/Sources/Core/Contracts/FileWork.swift
 Packages/Toolkit/Sources/Core/Contracts/SearchSource.swift
-Packages/Toolkit/Sources/Plugins/Capture/Editor
 Packages/Toolkit/Sources/Plugins/Capture/Scroll
 Packages/Toolkit/Sources/Plugins/Clipboard
 Packages/Toolkit/Sources/Plugins/OCR

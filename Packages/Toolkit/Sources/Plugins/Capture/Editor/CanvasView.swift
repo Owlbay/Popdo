@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 画布视图：视图坐标就是图像像素，缩放与滚动全交给外层滚动视图。只把鼠标、按键翻译成对 `Canvas` 的操作。
 final class CanvasView: NSView, NSTextViewDelegate {
@@ -38,15 +39,16 @@ final class CanvasView: NSView, NSTextViewDelegate {
         canvas.updateGhost = { [weak self] in self?.updateGhost() }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("画布")
-        setAccessibilityHelp("Tab 进入工具栏和样式条，空格或回车执行，Esc 回到画布。")
+        setAccessibilityLabel(tr("画布"))
+        setAccessibilityHelp(tr("Tab 进入工具栏和样式条，空格或回车执行，Esc 回到画布。"))
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }   // 新系统的标题栏区域比顶栏高一截，压着画布最上面，不能把画线当成拖窗口
     override func accessibilityValue() -> Any? {
-        ["当前工具：\(canvas.tool.title)", "\(canvas.document.marks.count) 个标注", canvas.selected.map { "已选中\($0.title)" }].compactMap(\.self).joined(separator: "，")
+        let tool = canvas.tool.title, count = canvas.document.marks.count
+        return canvas.selected.map { tr("当前工具：\(tool)，\(count) 个标注，已选中\($0.title)") } ?? tr("当前工具：\(tool)，\(count) 个标注")
     }
 
     // MARK: 尺寸
@@ -379,7 +381,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         view.inlinePredictionType = .no; view.writingToolsBehavior = .none
         view.insertionPointColor = .controlAccentColor
         view.delegate = self
-        view.setAccessibilityLabel("标注文字")
+        view.setAccessibilityLabel(tr("标注文字"))
         typing = (view, layout, UndoManager())
         canvas.startTyping(mark)
         restyleTyping()
