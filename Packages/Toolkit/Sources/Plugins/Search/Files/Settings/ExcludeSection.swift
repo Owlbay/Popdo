@@ -18,6 +18,7 @@ public struct ExcludeSection: View {
             CardGroupAddButton("添加排除项") { isEditing = true }
                 .popover(isPresented: $isEditing, arrowEdge: .bottom) { ExcludePopover(rules: $model.excludes) }
         }
+        .id(FilesReveal.rulesAnchor)   // 从搜索面板跳来时页面滚到这里
         .onAppear { model.start() }
         .onDisappear { model.stop() }
     }

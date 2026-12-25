@@ -36,7 +36,7 @@ import Testing
         for name in ["a.pdf", "a.PNG", "a.heic", "a.mp4", "a.mp3", "a.docx", "a.pages", "a.key", "a.pptx", "a.numbers", "a.xlsx"] { #expect(preview(name), "\(name)") }
         for name in ["a.md", "a.txt", "a.swift", "a.json", "a.zip", "a", "a.没见过"] { #expect(!preview(name), "\(name)") }
         #expect(!preview("报价记录", .folder) && !preview("a.pdf", .link) && preview("a.numbers", .folder))
-        let row = FileRows.row(FileHit(path: "/a.pdf", kind: .file, level: 1, modified: .init(timeIntervalSince1970: 0), size: 1_200_000), in: places, isGone: false, actions: [])
+        let row = FileRows.row(FileHit(path: "/a.pdf", kind: .file, level: 1, modified: .init(timeIntervalSince1970: 0), size: 1_200_000), in: places, actions: [])
         #expect(row.preview?.details.map(\.label) == ["修改", "大小"] && row.preview?.file?.path == "/a.pdf")
     }
 }

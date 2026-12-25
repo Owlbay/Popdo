@@ -41,13 +41,42 @@ final class FakeSpotlight: Spotlight {
 /// 内存里的磁盘，记下看过、列过哪些路径。平时不该列目录，列过就数得出来。
 final class FakeDisk: FileDisk {
     private let state = Mutex<(items: [String: FileLook], looked: [String], texts: [String: String], listed: [String])>(([:], [], [:], []))
+    /// 打开文件夹时给什么；没写的照上面放进去的那些。
+    private let looks = Mutex<[String: FolderLook]>([:])
+    /// 开着时一看磁盘就再也不返回，像等授权、网络盘不答复。
+    private let stuck = Mutex<(paths: Set<String>, calls: Int)>(([], 0)), mounted = Mutex<[String]>([])
+    /// 各个文件夹打开过几次。
+    private let opens = Mutex<[String]>([])
+    var opened: [String] { opens.withLock { $0 } }
+    var stuckCalls: Int { stuck.withLock { $0.calls } }
+    func stick(_ paths: String...) { stuck.withLock { $0.paths.formUnion(paths) } }
+    private func wait(_ path: String) {
+        guard stuck.withLock({ state in if state.paths.contains(path) { state.calls += 1; return true } else { return false } }) else { return }
+        while stuck.withLock({ $0.paths.contains(path) }) { Thread.sleep(forTimeInterval: 0.02) }
+    }
+    func unstick() { stuck.withLock { $0.paths = [] } }
+    func open(_ path: String, _ look: FolderLook) { looks.withLock { $0[path] = look } }
+    func mount(_ paths: String...) { mounted.withLock { $0 = paths } }
+    func volumes() -> [String] { wait("/Volumes"); return mounted.withLock { $0 } }
+    func folder(_ path: String) { put(path, .found(FileFacts(kind: .folder, device: 1, inode: UInt64(path.utf8.reduce(7) { ($0 &* 31 &+ Int($1)) & 0xffffff })))) }
+    func list(_ folder: String, limit: Int) -> FolderLook {
+        opens.withLock { $0.append(folder) }
+        wait(folder)
+        if let look = looks.withLock({ $0[folder] }) { return look }
+        return state.withLock { state in
+            let items = state.items.filter { ($0.key as NSString).deletingLastPathComponent == folder && $0.key != folder }
+            if state.items[folder] == nil, items.isEmpty { return .missing }
+            let found = items.compactMap { path, look in if case .found(let facts) = look { FolderItem(name: (path as NSString).lastPathComponent, facts: facts) } else { nil } }
+            return .found(FolderContents(path: folder, items: Array(found.prefix(limit)), isCut: found.count > limit))
+        }
+    }
     func put(_ path: String, _ look: FileLook = .found(FileFacts(kind: .file))) { state.withLock { $0.items[path] = look } }
     func put(_ path: String, text: String) { put(path); state.withLock { $0.texts[path] = text } }
     var looked: [String] { state.withLock { $0.looked } }
     var listed: [String] { state.withLock { $0.listed } }
     func head(_ path: String, _ count: Int) -> Data? { state.withLock { Data(($0.texts[path] ?? "").utf8.prefix(count)) } }
     func names(in folder: String) -> [String]? { state.withLock { $0.listed.append(folder); return $0.items.keys.filter { ($0 as NSString).deletingLastPathComponent == folder }.map { ($0 as NSString).lastPathComponent } } }
-    func look(_ path: String) -> FileLook { state.withLock { $0.looked.append(path); return $0.items[path] ?? .missing } }
+    func look(_ path: String) -> FileLook { wait(path); return state.withLock { $0.looked.append(path); return $0.items[path] ?? .missing } }
 }
 
 @MainActor final class FakeFileIndex: FileIndex {
@@ -67,9 +96,11 @@ final class FakeDisk: FileDisk {
     }
     func isCurrent(_ hit: FileHit) -> Bool { !replaced.contains(hit.path) }
     var skipped: [CacheRule.Group: Int] = [:] { didSet { changes.send() } }
-    func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit] { [] }
+    var skippedHits: [FileHit] = []
+    func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit] { skippedHits }
     func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID] { [:] }
-    func locate(_ folder: URL) async -> RootRecord? { nil }
+    private(set) var located: [String] = []
+    func locate(_ folder: URL) async -> RootRecord? { located.append(folder.path); return RootRecord(title: folder.lastPathComponent, path: folder.path, volume: "v", relative: String(folder.path.dropFirst())) }
     func refresh(_ root: UUID) { refreshed.append(root) }
     func rebuild(_ root: UUID) { rebuilt.append(root) }
     func clear() async { cleared += 1 }
@@ -86,7 +117,8 @@ final class FakeDisk: FileDisk {
 /// 真实的运行时加本组件；系统的部分全是替身，不看真的文件，也不问真的 Spotlight。
 @MainActor final class FilesBench {
     static let home = URL.homeDirectory.path, work = home + "/Work", contracts = home + "/Work/合同"
-    let bench = Bench(plugin: "search", FilesComponent.self), spotlight = FakeSpotlight(), disk = FakeDisk(), index = FakeFileIndex(), text = FakeTextClipboard()
+    // 各用例并行时主线程排队就可能超过平时的 200 毫秒；卡住的照样会失败。
+    let bench = Bench([PluginManifest(id: "search", title: "search", components: [FilesComponent.manifest])], types: [FilesComponent.self], grace: .seconds(1)), spotlight = FakeSpotlight(), disk = FakeDisk(), index = FakeFileIndex(), text = FakeTextClipboard()
     let workID = UUID(), contractsID = UUID()
     var fakes: HostFakes { bench.fakes }
 
@@ -123,19 +155,21 @@ final class FakeDisk: FileDisk {
         var isDone: Bool { last?.isFinal == true }
         var notices: [String] { last?.notices.map(\.text) ?? [] }
     }
-    func start(_ text: String, _ tokens: [SearchToken] = [], session: UUID = UUID()) async throws -> Answer {
+    func start(_ text: String, _ tokens: [SearchToken] = [], session: UUID = UUID(), only category: SearchCategory? = nil) async throws -> Answer {
         let answer = Answer(), component = try await component()
-        answer.task = component.search("files", SearchRequest(session: session, text: text, tokens: tokens)) { answer.batches.append($0) }
+        answer.task = component.search("files", SearchRequest(session: session, text: text, tokens: tokens, category: category)) { answer.batches.append($0) }
         return answer
     }
     /// 像面板那样先提标签再查，等到查完。
-    func search(_ text: String, session: UUID = UUID()) async throws -> Answer {
+    func search(_ text: String, session: UUID = UUID(), only category: SearchCategory? = nil) async throws -> Answer {
         let lifted = FilesComponent.lift("files", text)
-        let answer = try await start(lifted?.rest ?? text, lifted?.tokens ?? [], session: session)
+        let answer = try await start(lifted?.rest ?? text, lifted?.tokens ?? [], session: session, only: category)
         await answer.task?.value
         return answer
     }
+    /// 像面板那样先复核再执行。
     func act(_ id: String, on item: SearchResult) async throws(ActionError) {
+        if let reason = await item.verify?() { throw .failed(.file, reason) }
         guard case .run(let run)? = item.actions.first(where: { $0.id == id })?.effect else { throw .notAccepted }
         try await run()
     }

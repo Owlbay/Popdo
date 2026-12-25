@@ -61,6 +61,20 @@ import ToolkitTestSupport
         #expect(await found("合同/报价") == [inside] && world.apps.listed.isEmpty)
     }
 
+    /// 索引给略过的文件夹留了一行，会答「没有，而且数得准」；`dist` 只收了第一层。
+    @Test func 系统搜索关着_进了被略过的文件夹照样往下找() async throws {
+        try world.file("工作/项目/Cargo.toml"); try world.file("工作/项目/package.json")
+        let deep = try world.file("工作/项目/target/甲/报价深.md"), top = try world.file("工作/项目/dist/报价.dmg"), inner = try world.file("工作/项目/dist/里/报价深.js"), plain = try world.file("工作/项目/普通/报价普通.md")
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        world.spotlight.turnOff()
+        let folder = world.root + "/工作/项目"
+        #expect(await found("\(folder)/target/报价") == [deep])
+        #expect(await found("\(folder)/target/甲/报价") == [deep])
+        #expect(await found("\(folder)/dist/报价") == [top, inner])
+        #expect(await found("\(folder)/普通/报价") == [plain])
+        #expect(await found("\(folder)/报价") == [top, plain])   // 从外面找，规则照旧
+    }
+
     // MARK: 后台（第 3 项）
 
     @Test func 启动后接着听已添加的目录_没人搜索也跟得上() async throws {
@@ -90,7 +104,7 @@ import ToolkitTestSupport
         let file = try world.file("资料/截图工具/PixPin.md"); try world.file("资料/别的.md"); world.spotlight.turnOff()
         let before = world.ask("PixPin")
         #expect(await soon { before.isDone } && before.ids("files").isEmpty)
-        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["系统搜索没开，添加目录后可按文件名查找"])
+        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。"])
         let context = bench.settingsContext(for: "search.files"), model = FoldersModel(context: context)
         model.start(); defer { model.stop(); context.close() }
         world.fakes.files.onPick = { [world] _ in URL(filePath: world.root + "/资料") }

@@ -45,9 +45,16 @@ actor IndexReader {
         do {
             var scan = try Scan(query, now: now, isSkipped: isSkipped, limit: limit, roots: roots, database: database)
             try database.interruptible(by: flag) { try scan.run() }
-            answer.hits = scan.hits; answer.hidden = scan.hidden; answer.stale = scan.stale; answer.counts = scan.counts
+            answer.hits = scan.hits.map { see($0, in: roots, by: flag) }; answer.hidden = scan.hidden; answer.stale = scan.stale; answer.counts = scan.counts
             return answer
         } catch { if error as? StoreFailure != .interrupted { opened = nil }; throw error }
+    }
+    /// 库里没记在哪个设备、下没下载，当场看一眼。网络盘可能不答复，不看；文件号对不上的已经换了一个，不把两个拼成一对。
+    private func see(_ hit: FileHit, in roots: [RootView], by flag: StopFlag) -> FileHit {
+        guard !flag.isRaised, roots.first(where: { $0.id == hit.root })?.isLocal == true, case .found(let item) = disk.look(hit.path), item.inode == hit.inode else { return hit }
+        var hit = hit
+        hit.device = UInt64(UInt32(bitPattern: item.device)); hit.isRemote = item.isPlaceholder
+        return hit
     }
     /// 旧版写的库还没有这张表，当成一个都没略过。
     private static func hasSkipped(_ database: Database) throws -> Bool { try database.first("select 1 from sqlite_master where name = 'skipped'") { $0.int(0) } != nil }

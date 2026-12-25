@@ -1,3 +1,4 @@
+import Contracts
 import Foundation
 import SearchCommon
 
@@ -43,6 +44,11 @@ struct FilePlaces: Sendable {
         guard let root = root(of: path), path != root.path else { return location(of: path) }
         return ([root.title] + Self.parts(parent, below: root.path)).joined(separator: " / ")
     }
+    /// 从 `folder` 往下隔着哪几级，「归档 / 付款」；就在这一层的是 nil。
+    static func steps(to path: String, from folder: String) -> String? {
+        let parts = parts((path as NSString).deletingLastPathComponent, below: folder)
+        return parts.isEmpty ? nil : parts.joined(separator: " / ")
+    }
     /// 同上，不管已添加的目录：它们自己在哪里也这样写。
     func location(of path: String) -> String { FolderNames.text((path as NSString).deletingLastPathComponent) }
     func isRoot(_ path: String) -> Bool { roots.contains { $0.path == path } }
@@ -75,6 +81,8 @@ struct FileFilter {
     /// 限定的确切目录。
     let place: String?
     let inContents: Bool
+    /// 名称正是要找的，却被内置规则略过了的文件夹。
+    private(set) var skipped: [FileHit] = []
     private let matcher: FileMatcher
     private var keys: [String: NameKey] = [:], scopes: [String: CacheScope?] = [:]
 
@@ -82,30 +90,42 @@ struct FileFilter {
         self.query = query; self.places = places; self.excludes = excludes; self.disk = disk; self.place = place; self.inContents = inContents
         matcher = FileMatcher(query, now: now)
     }
-    mutating func hit(_ file: SpotlightFile) -> FileHit? {
+    /// - Parameter facts: 已经看过盘的，不必再看。
+    mutating func hit(_ file: SpotlightFile, _ facts: FileFacts? = nil) -> FileHit? {
         let path = file.path.count > 1 && file.path.hasSuffix("/") ? String(file.path.dropLast()) : file.path
         let name = (path as NSString).lastPathComponent, isHere = place == (path as NSString).deletingLastPathComponent
         guard let level = matcher.level(name, Names.key(name), file.kind, modified: file.modified, size: file.size, isHere: isHere, inContents: inContents), !places.isHidden(path) else { return nil }
         if let place, path == place || !FilePlaces.contains(path, in: place) { return nil }
-        guard allows(path, name, isFolder: file.kind == .folder) else { return nil }
+        let verdict = verdict(path, name, isFolder: file.kind == .folder), isListed = verdict?.isListed == true
+        guard isListed || verdict?.cache != nil && level == 0 else { return nil }
         if !query.folders.isEmpty, !(isHere && matcher.named(name) != nil) {
             let ancestors = places.ancestors(of: path, from: place).map { $0.map { nameKey(of: $0) } }
             if !matcher.accepts(ancestors: ancestors) { return nil }
         }
-        return FileHit(path: path, kind: file.kind, level: level, modified: file.modified, size: file.kind == .folder ? nil : file.size)
+        // 第一次列出时就记下是哪一个，之后执行前都比它。
+        let facts = facts ?? { if case .found(let facts)? = disk?.look(path) { facts } else { nil } }()
+        let hit = FileHit(path: path, kind: facts?.kind ?? file.kind, level: level, modified: file.modified ?? facts?.modified, size: file.kind == .folder ? nil : file.size ?? facts?.size,
+                          inode: facts?.inode, device: facts?.device, isRemote: facts?.isPlaceholder ?? false)
+        if !isListed { skipped.append(hit) }
+        return isListed ? hit : nil
     }
+    /// 找东西时会不会走进这个文件夹。
+    mutating func enters(_ folder: String) -> Bool { scope(of: folder, from: places.base(of: folder, in: place)) != nil }
+    /// 浏览时列着的这个文件夹，平时找不找得到。
+    mutating func skips(_ path: String, _ name: String) -> Bool { verdict(path, name, isFolder: true)?.isListed != true && !Self.isApp(name) }
+    static func isApp(_ name: String) -> Bool { name.lowercased().hasSuffix(".app") }
     private mutating func nameKey(of name: String) -> NameKey {
         if let key = keys[name] { return key }
         let key = Names.key(name)
         keys[name] = key
         return key
     }
-    /// 与 `ExcludeFilter.allows` 一样逐段看；一批结果多半在同一些文件夹里，每个只判一次。
-    private mutating func allows(_ path: String, _ name: String, isFolder: Bool) -> Bool {
+    /// 与 `ExcludeFilter.allows` 一样逐段看；一批结果多半在同一些文件夹里，每个只判一次。走不到那里的是 nil。
+    private mutating func verdict(_ path: String, _ name: String, isFolder: Bool) -> ExcludeFilter.Verdict? {
         let base = places.base(of: path, in: place)
-        if path == base { return true }
-        guard FilePlaces.contains(path, in: base), let scope = scope(of: (path as NSString).deletingLastPathComponent, from: base) else { return false }
-        return verdict(name, at: path, isFolder: isFolder, in: scope).isListed
+        if path == base { return excludes.verdict(name, at: path, isFolder: true, isHidden: false, in: CacheScope(base: base)) }
+        guard FilePlaces.contains(path, in: base), let scope = scope(of: (path as NSString).deletingLastPathComponent, from: base) else { return nil }
+        return verdict(name, at: path, isFolder: isFolder, in: scope)
     }
     /// 进了这个文件夹以后身在何处；不许进的是 nil。
     private mutating func scope(of folder: String, from base: String) -> CacheScope? {
@@ -146,13 +166,14 @@ struct FileFilter {
     }
 }
 
-/// 两路结果按路径合并（FIL-04），不同目录的同名文件各算一项。
+/// 几路结果按路径合并（FIL-04），不同目录的同名文件各算一项。
 struct FileMerge: Sendable {
-    /// 每一路至多留多少，最后至多列多少。
-    static let kept = 200, shown = 50
+    /// 每一路至多留多少，最后至多列多少；文件夹与文件各有各的名额。
+    static let kept = 200
     private var hits: [String: FileHit] = [:]
     init(_ found: [FileHit] = []) { add(found) }
     var paths: Set<String> { Set(hits.keys) }
+    subscript(path: String) -> FileHit? { hits[path] }
     mutating func remove(_ isGone: (String) -> Bool) { hits = hits.filter { !isGone($0.key) } }
 
     mutating func add(_ found: [FileHit]) {
@@ -160,19 +181,25 @@ struct FileMerge: Sendable {
             guard var old = hits[new.path] else { hits[new.path] = new; continue }
             old.level = min(old.level, new.level)
             old.modified = old.modified ?? new.modified; old.size = old.size ?? new.size
-            // 索引给的文件号留着，执行前要凭它复核。
-            if old.root == nil { old.root = new.root; old.inode = new.inode; if new.root != nil { old.kind = new.kind } }
+            old.isRemote = old.isRemote || new.isRemote
+            old.root = old.root ?? new.root
+            // 设备号与文件号是一对，要么都用这一路的，要么都用那一路的。有一对的是当场看过盘的，种类也以它为准。
+            if old.device == nil || old.inode == nil, new.inode != nil { old.device = new.device; old.inode = new.inode; old.kind = new.kind }
             hits[new.path] = old
         }
     }
+    /// 名额已经用满的那几类，多半还有没给出来的。
+    static func cut(_ hits: [FileHit]) -> Set<SearchCategory> { Set(Dictionary(grouping: hits) { FileQuery.category(of: $0.name, $0.kind) }.filter { $0.value.count >= kept }.keys) }
     /// 级别好的在前，再是名称短的、改得晚的、路径。次序与到达先后无关。
-    func sorted(limit: Int = shown) -> [FileHit] {
-        Array(hits.values.sorted { a, b in
-            if a.level != b.level { return a.level < b.level }
-            let (x, y) = (a.name.count, b.name.count)
-            if x != y { return x < y }
-            let (s, t) = (a.modified ?? .distantPast, b.modified ?? .distantPast)
-            return s != t ? s > t : a.path < b.path
-        }.prefix(limit))
+    /// - Parameter limit: 文件夹与文件各至多这么多条。
+    func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
+        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, length: name.count, isFolder: FileQuery.category(of: name, hit.kind) == .folders) }.sorted { a, b in
+            if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
+            if a.length != b.length { return a.length < b.length }
+            let (s, t) = (a.hit.modified ?? .distantPast, b.hit.modified ?? .distantPast)
+            return s != t ? s > t : a.hit.path < b.hit.path
+        }
+        var folders = 0, files = 0
+        return all.filter { if $0.isFolder { folders += 1; return folders <= limit } else { files += 1; return files <= limit } }.map(\.hit)
     }
 }

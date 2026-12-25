@@ -12,10 +12,15 @@ public struct FileHit: Sendable, Equatable {
     public var modified: Date?
     /// 字节数，目录没有。
     public var size: Int64?
-    /// 索引命中才有：在哪个已添加的目录里，以及当时的文件号。执行前凭它们复核。
+    /// `root` 索引命中才有：在哪个已添加的目录里。`inode` 是列出时的文件号，执行前凭它复核。
     public var root: UUID?, inode: UInt64?
-    public init(path: String, kind: Kind, level: Int, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil) {
+    /// 与 `inode` 是一对，合起来认得出是不是原来那一个。没看到盘的，如网络盘里索引给的，是 nil。
+    public var device: UInt64?
+    /// 内容还在云端，没下载。
+    public var isRemote: Bool
+    public init(path: String, kind: Kind, level: Int, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil, device: UInt64? = nil, isRemote: Bool = false) {
         self.path = path; self.kind = kind; self.level = level; self.modified = modified; self.size = size; self.root = root; self.inode = inode
+        self.device = device; self.isRemote = isRemote
     }
     public var name: String { (path as NSString).lastPathComponent }
 }

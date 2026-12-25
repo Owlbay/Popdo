@@ -48,6 +48,11 @@ public protocol FileDisk: Sendable {
     func head(_ path: String, _ count: Int) -> Data?
     /// 只列一层的名称；列不全是 nil。
     func names(in folder: String) -> [String]?
+    /// 打开一个文件夹，列一层，不往里走。网络盘不答复、系统在等授权时会一直不返回，只能在 `DiskLane` 上调用。
+    /// - Parameter limit: 至多这么多项；多出来的照访达的名称次序留前面的，隐藏的另算。
+    func list(_ folder: String, limit: Int) -> FolderLook
+    /// 已连接的磁盘各挂在哪里，不含启动磁盘。
+    func volumes() -> [String]
 }
 public enum FileLook: Sendable, Equatable {
     case missing
@@ -63,8 +68,13 @@ public struct FileFacts: Sendable, Equatable {
     public var modified: Date?
     /// 云端没下载的：看里面一眼就会触发下载。
     public var isPlaceholder: Bool
-    public init(kind: FileHit.Kind, isHidden: Bool = false, isReadable: Bool = true, modified: Date? = nil, isPlaceholder: Bool = false) {
+    /// 文件夹没有。
+    public var size: Int64?
+    /// 两个是一对，认得出是不是原来那一个。
+    public var device: UInt64?, inode: UInt64?
+    public init(kind: FileHit.Kind, isHidden: Bool = false, isReadable: Bool = true, modified: Date? = nil, isPlaceholder: Bool = false, size: Int64? = nil, device: UInt64? = nil, inode: UInt64? = nil) {
         self.kind = kind; self.isHidden = isHidden; self.isReadable = isReadable; self.modified = modified; self.isPlaceholder = isPlaceholder
+        self.size = size; self.device = device; self.inode = inode
     }
 }
 extension Capability where Service == any FileDisk { public static var fileDisk: Self { Self("search.fileDisk") } }

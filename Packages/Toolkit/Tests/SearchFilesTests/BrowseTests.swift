@@ -1,0 +1,466 @@
+import Contracts
+import Foundation
+import SearchCommon
+@testable import SearchFiles
+import Synchronization
+import Testing
+import ToolkitTestSupport
+
+private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? = nil, hidden: Bool = false, remote: Bool = false, inode: UInt64 = 1) -> FileFacts {
+    FileFacts(kind: kind, isHidden: hidden, modified: Date(timeIntervalSince1970: 1_790_000_000 + day * 86400), isPlaceholder: remote, size: size, device: 1, inode: inode)
+}
+@MainActor @Suite struct 逐层浏览 {
+    let bench = FilesBench()
+    private static let home = FilesBench.home, contracts = FilesBench.contracts
+    private var home: String { Self.home }
+    private var contracts: String { Self.contracts }
+
+    private func fill(_ folder: String, _ items: [(String, FileFacts)]) {
+        bench.disk.put(folder, .found(facts(.folder)))
+        for (name, facts) in items { bench.disk.put("\(folder)/\(name)", .found(facts)) }
+    }
+    private func token(_ path: String) -> SearchToken { FileToken.place(.init(root: nil, path: path)).token }
+    private func browse(_ folder: String, _ text: String = "", _ tokens: [SearchToken] = [], only category: SearchCategory? = nil) async throws -> FilesBench.Answer {
+        let answer = try await bench.start(text, [token(folder)] + tokens, only: category)
+        await answer.task?.value
+        return answer
+    }
+    private func toggle(_ id: String, _ answer: FilesBench.Answer) throws { try #require(answer.last?.controls.first { $0.id == id }).toggle() }
+
+    // MARK: 这一层
+
+    @Test func 没写字时只列这一层_文件夹在前_名称照访达的次序_隐藏的不列() async throws {
+        fill(contracts, [("归档", facts(.folder)), ("2026", facts(.folder, day: 3)), ("第10章.md", facts()), ("第2章.md", facts(day: 5)), (".git", facts(.folder)), ("藏.md", facts(hidden: true)), ("工具.app", facts(.folder)), ("图.xcodeproj", facts(.folder)), ("云.pdf", facts(remote: true, inode: 9))])
+        let answer = try await browse(contracts)
+        #expect(answer.items.filter { $0.category == .folders }.map(\.title) == ["2026", "归档"] && answer.items.filter { $0.category == .files }.map(\.title) == ["第2章.md", "第10章.md", "图.xcodeproj", "云.pdf"])
+        #expect(answer.items.filter { $0.category == .apps }.map(\.title) == ["工具.app"])
+        #expect(answer.items.allSatisfy { !$0.isDeeper && $0.subtitle == nil && $0.verify != nil && $0.dragFile?.path == $0.id } && answer.items.filter(\.isRemote).map(\.title) == ["云.pdf"])
+        #expect(answer.items.filter { $0.enter != nil }.map(\.title) == ["2026", "归档"] && answer.items.first?.enter?.trail?.last?.title == "合同" && answer.items.first?.enter?.isSamePlace(as: token("\(contracts)/2026")) == true)
+        #expect(answer.last?.counts == [.folders: SearchCount(value: 2, isExact: true), .files: SearchCount(value: 4, isExact: true)] && answer.last?.place == nil)
+        #expect(answer.last?.controls.map(\.title) == ["按时间"] && bench.index.queries.isEmpty && bench.spotlight.get(\.probes).isEmpty && bench.disk.opened == [contracts])   // 只列一层，不问别处
+        #expect(try await browse(contracts, only: .files).items.allSatisfy { $0.category != .folders })
+    }
+    @Test func 按时间排_记住改过的文件夹_下载默认就开() async throws {
+        fill(contracts, [("甲.md", facts(day: 1)), ("乙.md", facts(day: 3)), ("丙.md", facts(day: 2))]); fill("\(home)/Downloads", [("旧.md", facts(day: 1)), ("新.md", facts(day: 2))])
+        let answer = try await browse(contracts)
+        #expect(answer.titles == ["丙.md", "甲.md", "乙.md"] && answer.last?.controls[0].isOn == false)
+        try toggle("time", answer)
+        #expect(try await browse(contracts).titles == ["乙.md", "丙.md", "甲.md"] && bench.settings.sortsByTime(contracts))
+        let downloads = try await browse("\(home)/Downloads")
+        #expect(downloads.titles == ["新.md", "旧.md"] && downloads.last?.controls[0].isOn == true)
+        try toggle("time", downloads); try toggle("time", answer)
+        #expect(!bench.settings.sortsByTime("\(home)/Downloads"))
+        #expect(try await browse(contracts, "md").last?.controls.map(\.title) == ["只看这一层"])   // 写了字就换成另一个开关
+    }
+    @Test func 点开头的只找这一层的隐藏项() async throws {
+        fill(contracts, [(".git", facts(.folder)), (".env", facts()), ("env.md", facts())])
+        let answer = try await browse(contracts, ".")
+        #expect(Set(answer.titles) == [".git", ".env"] && answer.items.first { $0.title == ".git" }?.accessories.last == .tag("不查找") && answer.last?.controls.isEmpty == true)
+        #expect(try await browse(contracts, ".en").titles == [".env"] && bench.index.queries.isEmpty && bench.spotlight.get(\.searches).isEmpty)
+    }
+    @Test func 完全相同的排第一_不受减号与筛选影响() async throws {
+        fill(contracts, [("a.swift", facts()), ("a -v2.txt", facts())])
+        #expect(try await browse(contracts, "a -v2.txt").titles.first == "a -v2.txt")
+    }
+    @Test func 略过的文件夹照列_标不查找_也能进去() async throws {
+        fill(contracts, [("build", facts(.folder)), ("CMakeCache.txt", facts()), ("node_modules", facts(.folder)), ("说明", facts(.folder)), ("好.app", facts(.folder))])
+        bench.disk.put("\(contracts)/build/CMakeCache.txt")
+        let answer = try await browse(contracts)
+        #expect(Set(answer.items.filter { $0.accessories.contains(.tag("不查找")) }.map(\.title)) == ["build", "node_modules"] && answer.items.filter { $0.category == .folders }.allSatisfy { $0.enter != nil })
+        fill("\(contracts)/node_modules", [("包", facts(.folder)), ("build", facts(.folder))])   // 用户自己进来的，里面不再套内置规则
+        #expect(try await browse("\(contracts)/node_modules").items.allSatisfy { !$0.accessories.contains(.tag("不查找")) })
+    }
+    @Test func 有个子文件夹卡住_照样列出来_标记晚到再补() async throws {
+        fill(contracts, [("DerivedData", facts(.folder)), ("说明.md", facts())])
+        bench.disk.stick("\(contracts)/DerivedData", "\(contracts)/DerivedData/CACHEDIR.TAG", "\(contracts)/DerivedData/.git")
+        let answer = try await bench.start("", [token(contracts)])
+        defer { bench.disk.unstick() }
+        #expect(await eventually { answer.isDone && answer.items.count == 2 && bench.disk.stuckCalls > 0 } && answer.items.allSatisfy { !$0.accessories.contains(.tag("不查找")) })
+        bench.disk.unstick(); await answer.task?.value
+        #expect(answer.items.filter { $0.accessories.contains(.tag("不查找")) }.map(\.title) == ["DerivedData"] && answer.items.count == 2)
+    }
+    @Test func 太多时写只列出前2000项() async throws {
+        bench.disk.open(contracts, .found(FolderContents(path: contracts, items: (0..<2000).map { FolderItem(name: "\($0).md", facts: facts()) }, isCut: true)))
+        let answer = try await browse(contracts)
+        #expect(answer.last?.status == "只列出前 2000 项" && answer.items.count == 2000 && answer.last?.counts[.files] == SearchCount(value: 2000, isExact: false))
+    }
+
+    @Test func 超过2000项_先照条件挑再截_截不到的说得准() async throws {
+        fill(contracts, (0..<2100).map { ("a\($0).md", facts()) } + [("z刚下载.pdf", facts(day: 9)), ("zz", facts(.folder))])
+        let names = try await browse(contracts)
+        #expect(names.items.count == 2000 && !names.titles.contains("z刚下载.pdf") && names.last?.status == "只列出前 2000 项" && names.last?.counts[.files]?.isExact == false)
+        #expect(try await browse(contracts, only: .folders).titles == ["zz"])
+        bench.settings.sort(contracts, byTime: true)
+        #expect(try await browse(contracts).titles.first == "z刚下载.pdf")
+        bench.settings.staysOnLevel = true
+        let one = try await browse(contracts, "z刚下载")
+        #expect(one.titles == ["z刚下载.pdf"] && one.last?.status == nil && one.last?.counts[.files] == SearchCount(value: 1, isExact: true))
+        let many = try await browse(contracts, "a")   // 太多时留最像的，不是名称靠前的
+        #expect(many.items.count == 2000 && many.last?.status == "只列出前 2000 项")
+        bench.disk.open(contracts, .found(FolderContents(path: contracts, items: [FolderItem(name: "甲.md", facts: facts())], isCut: true)))   // 连名称都没读全
+        #expect(try await browse(contracts, "甲").last?.status == "没找完")
+    }
+
+    // MARK: 更深的
+
+    @Test func 写了字时这一层先到_更深的随后到_写着在哪一级_先到的不消失() async throws {
+        fill(contracts, [("2026", facts(.folder)), ("2026 报价单.xlsx", facts())])
+        bench.spotlight.set { $0.names = [[file("\(Self.contracts)/归档/付款/付款计划 2026.md"), file("\(Self.contracts)/归档/2026 草稿", kind: .folder), file("\(Self.contracts)/2026 已删掉.md")]]; $0.holdsNames = true }
+        let answer = try await bench.start("2026", [token(contracts)])
+        #expect(await eventually { answer.items.count == 4 })
+        #expect(answer.batches[0].items.map(\.title) == ["2026", "2026 报价单.xlsx"] && answer.batches[0].items.allSatisfy { !$0.isDeeper } && !answer.batches[0].isFinal)
+        #expect(answer.titles == ["2026", "2026 报价单.xlsx", "2026 草稿", "付款计划 2026.md"] && answer.items.map(\.isDeeper) == [false, false, true, true] && answer.items.map(\.subtitle) == [nil, nil, "归档", "归档 / 付款"])
+        bench.spotlight.release(); await answer.task?.value
+        #expect(answer.isDone && answer.items.count == 4 && bench.spotlight.get(\.searches).map(\.scopes) == [[contracts]])
+        try toggle("level", answer)
+        #expect(bench.settings.staysOnLevel)
+        #expect(try await browse(contracts, "2026").titles == ["2026", "2026 报价单.xlsx"] && bench.spotlight.get(\.searches).count == 1)
+    }
+    @Test func 只写筛选不写词_全局与文件夹里都有结果() async throws {
+        fill(contracts, [("图.png", facts(size: 5)), ("字.md", facts())])
+        bench.spotlight.set { $0.names = [[file("\(Self.contracts)/里/深.png"), file("\(Self.home)/外.png"), file("\(Self.home)/外.md")]] }
+        let all = try await bench.search("种类:图片 ")
+        #expect(Set(all.titles) == ["深.png", "外.png"] && bench.spotlight.get { $0.searches.last?.types } == [.image])
+        let inside = try await browse(contracts, "", [FileToken.type(.image).token])
+        #expect(inside.titles == ["图.png", "深.png"] && inside.items.map(\.isDeeper) == [false, true])
+        #expect(try await browse(contracts, "大小:>3b").titles == ["图.png"])
+    }
+    @Test func 哪里都没有索引_当场往下找_略过缓存与云端() async throws {
+        bench.spotlight.set { $0.missing = nil }
+        fill(contracts, [("里", facts(.folder)), ("node_modules", facts(.folder)), ("云", facts(.folder, remote: true))]); fill("\(contracts)/里", [("深", facts(.folder)), ("报价一.md", facts())])
+        fill("\(contracts)/里/深", [("报价二.md", facts())]); fill("\(contracts)/node_modules", [("报价三.md", facts())]); fill("\(contracts)/云", [("报价四.md", facts())])
+        bench.disk.put("\(contracts)/云", .found(facts(.folder, remote: true)))
+        let answer = try await browse(contracts, "报价")
+        #expect(answer.titles == ["报价一.md", "报价二.md"] && answer.items.allSatisfy(\.isDeeper) && answer.last?.status == nil && answer.isDone && !bench.disk.opened.contains("\(contracts)/云"))
+        #expect(answer.last?.counts[.files] == SearchCount(value: 2, isExact: true))
+        bench.disk.stick("\(contracts)/里/深")   // 停在里面出不来：到点就说没找完
+        let stuck = try await browse(contracts, "报价")
+        #expect(stuck.titles == ["报价一.md"] && stuck.last?.status == "没找完" && stuck.isDone)
+        bench.disk.unstick()
+    }
+
+    /// 列它们会弹系统授权窗，而用户只是进了个人目录打字。
+    @Test func 往下找不自己走进受保护的文件夹_说没找完_从里面开始的与添加过的照走() async throws {
+        bench.spotlight.set { $0.missing = nil }
+        let guarded = ["Desktop", "Documents", "Downloads", "Library/Containers", "Library/Mobile Documents"].map { "\(home)/\($0)" }
+        fill(home, ["Desktop", "Documents", "Downloads", "Library", "Work"].map { ($0, facts(.folder)) })
+        fill("\(home)/Library", [("Containers", facts(.folder)), ("Mobile Documents", facts(.folder)), ("报价库.md", facts())])
+        for folder in guarded + ["\(home)/Work"] { fill(folder, [("报价.md", facts()), ("里", facts(.folder))]); fill("\(folder)/里", [("报价深.md", facts())]) }
+        let answer = try await browse(home, "报价")
+        #expect(Set(answer.items.map(\.id)) == ["\(home)/Library/报价库.md", "\(home)/Work/报价.md", "\(home)/Work/里/报价深.md"] && answer.last?.status == "没找完" && answer.last?.counts[.files] == SearchCount(value: 3, isExact: false))
+        #expect(bench.disk.opened.allSatisfy { path in !guarded.contains { FilePlaces.contains(path, in: $0) } } && bench.disk.listed.isEmpty)
+        #expect(try await browse("\(home)/Desktop", "报价").titles == ["报价.md", "报价深.md"])
+        bench.settings.roots = [RootRecord(title: "桌面", path: "\(home)/Desktop", volume: "v", relative: "d")]
+        bench.index.roots = [RootStatus(id: bench.settings.roots[0].id, title: "桌面", path: "\(home)/Desktop", display: .current)]
+        #expect(try await browse(home, "报价").items.map(\.id).filter { $0.contains("/Desktop/") }.count == 2)
+    }
+
+    // MARK: 真实路径
+
+    @Test func 显示名换成真名_真有这个名字的以真的为准() async throws {
+        fill("\(home)/Documents", [("报价", facts(.folder)), ("说明.md", facts())]); fill("\(home)/Documents/报价", [("a.md", facts())])
+        let answer = try await browse("\(home)/文稿/报价")
+        #expect(answer.titles == ["a.md"] && answer.last?.place?.isSamePlace(as: token("\(home)/Documents/报价")) == true && answer.last?.place?.trail?.map(\.title) == ["个人", "文稿"])
+        fill("\(home)/文稿", [("真的.md", facts())])
+        #expect(try await browse("\(home)/文稿").titles == ["真的.md"])
+        #expect(try await browse("\(home)/文稿/报价").last?.emptyText == "文件夹不在了")
+    }
+    @Test func 大小写不同_在已添加的目录里_换成真实路径去问索引() async throws {
+        try bench.addRoots()
+        let id = bench.contractsID, path = "\(contracts)/2026/报价.md"
+        bench.disk.open("\(home)/work/合同/2026", .found(FolderContents(path: "\(contracts)/2026", items: [FolderItem(name: "报价.md", facts: facts(inode: 7))])))
+        bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: path, kind: .file, level: 0, root: id, inode: 7), FileHit(path: "\(Self.contracts)/2026/深/报价二.md", kind: .file, level: 1, root: id, inode: 8)], counts: [.files: SearchCount(value: 2, isExact: true)]) }
+        let answer = try await browse("\(home)/work/合同/2026", "报价")
+        #expect(answer.items.map(\.id) == [path, "\(contracts)/2026/深/报价二.md"] && bench.index.queries.last?.place == .init(root: id, path: "2026") && answer.last?.place?.isSamePlace(as: token("\(contracts)/2026")) == true)
+        #expect(Set(answer.batches.compactMap { $0.place?.id }).count == 1)
+    }
+
+    // MARK: 读不了
+
+    @Test(arguments: [(FolderLook.missing, "文件夹不在了"), (.denied, "没有权限"), (.offline, "磁盘未连接"), (.remote(FilePlaces.home + "/Work/合同"), "文件夹还在云端")]) func 四种读不了各写各的(_ look: FolderLook, _ text: String) async throws {
+        bench.disk.open(contracts, look)
+        let answer = try await browse(contracts, "", [FileToken.suffix("pdf").token])
+        #expect(answer.isDone && answer.items.isEmpty && answer.last?.emptyText == text && answer.notices.isEmpty && answer.last?.emptyActions.map(\.title) == (text == "文件夹还在云端" ? ["在访达中显示", "回上一级"] : ["回上一级"]))
+        let up = try #require(bench.rewrite(answer.last?.emptyActions.last))
+        #expect(up.text == "" && up.tokens.map(\.title) == ["Work", "PDF"] && up.tokens[0].isSamePlace(as: token(FilesBench.work)))
+        #expect(bench.spotlight.get(\.probes).isEmpty)
+    }
+    @Test func 盘没接上与文件夹没了分得清() async throws {
+        #expect(try await browse("/Volumes/归档盘/甲").last?.emptyText == "磁盘未连接")
+        bench.disk.folder("/Volumes/归档盘")
+        #expect(try await browse("/Volumes/归档盘/甲").last?.emptyText == "文件夹不在了")
+    }
+    @Test func 空文件夹() async throws {
+        fill(contracts, [(".DS_Store", facts())])
+        let answer = try await browse(contracts)
+        #expect(answer.last?.emptyText == "文件夹是空的" && answer.last?.emptyActions.map(\.title) == ["回上一级"])
+    }
+
+    // MARK: 读了不返回
+
+    @Test func 读取永不返回_换词收起停用都不等它_同一个文件夹只读一次() async throws {
+        fill(contracts, [("报价.md", facts())])
+        bench.disk.stick(contracts)
+        defer { bench.disk.unstick() }
+        let session = UUID(), clock = ContinuousClock(), start = clock.now
+        let first = try await bench.start("", [token(contracts)], session: session)
+        #expect(await eventually { bench.disk.stuckCalls == 1 })
+        let second = try await bench.start("报", [token(contracts)], session: session)
+        await first.task?.value
+        fill("\(home)/别处", [("乙.md", facts())])
+        #expect(try await browse("\(home)/别处").titles == ["乙.md"])
+        await second.task?.value
+        let third = try await bench.start("报价", [token(contracts)], session: session)
+        try await bench.component().searchEnded(session)
+        await third.task?.value
+        let fourth = try await bench.start("报价", [token(contracts)])
+        try await bench.bench.runtime.disable(["search.files"])
+        await fourth.task?.value
+        #expect(clock.now - start < .seconds(3) && [first, second, third, fourth].allSatisfy { $0.batches.isEmpty } && bench.disk.opened.count { $0 == contracts } == 1 && bench.bench.ledger.entries().isEmpty)
+    }
+    @Test func 复核卡住时也收得起来() async throws {
+        fill(contracts, [("报价.md", facts())])
+        let item = try #require(try await browse(contracts).items.first)
+        bench.disk.stick(item.id)
+        defer { bench.disk.unstick() }
+        let check = Task { await item.verify!() }
+        #expect(await eventually { bench.disk.stuckCalls == 1 })
+        check.cancel()
+        #expect(await check.value != nil)
+    }
+    @Test func 换成了同名的另一个_复核不通过() async throws {
+        fill(contracts, [("报价.md", facts(inode: 5))])
+        bench.spotlight.set { $0.names = [[file("\(Self.contracts)/报价.md")]] }
+        for item in [try await browse(contracts).items[0], try await bench.search("报价").items[0]] {
+            bench.disk.put(item.id, .found(facts(inode: 5)))
+            #expect(await item.verify!() == nil)
+            bench.disk.put(item.id, .found(facts(inode: 6)))
+            #expect(await item.verify!() == "文件不在原处了")
+            bench.disk.put(item.id, .found(facts(inode: 5)))
+        }
+    }
+
+    // MARK: 合并
+
+    @Test func 几路合并_设备号与文件号是一对_云端标记留着() {
+        let index = FileHit(path: "/a", kind: .file, level: 1, root: UUID(), inode: 7), own = FileHit(path: "/a", kind: .file, level: 0, inode: 9, device: 2, isRemote: true), whole = FileHit(path: "/a", kind: .file, level: 1, root: index.root, inode: 5, device: 1)
+        for hits in [[index, own], [own, index]] {
+            let hit = FileMerge(hits).sorted()[0]
+            #expect(hit.device == 2 && hit.inode == 9 && hit.root == index.root && hit.isRemote && hit.level == 0)
+        }
+        let kept = FileMerge([whole, own]).sorted()[0]
+        #expect(kept.device == 1 && kept.inode == 5 && kept.isRemote)
+        #expect(FileMerge([FileHit(path: "/a", kind: .file, level: 1), index]).sorted()[0].inode == 7)
+    }
+    @Test func 引号里的整句换目录时带着引号() async throws {
+        try bench.addRoots()
+        let empty = try await bench.search("\"2026/12 报告\" 甲 -草稿 种类:图片")
+        let choosing = try #require(bench.rewrite(empty.last?.emptyActions.first { $0.id == "choose" }))
+        #expect(choosing.tokens.map(\.title) == ["选目录", "图片"])
+        let back = try #require(bench.rewrite(try await bench.start("", choosing.tokens).followed().items.first?.actions.first))
+        #expect(back.text == "\"2026/12 报告\" 甲 -草稿" && back.tokens.map(\.title) == ["Work", "图片"])
+        #expect(bench.rewrite(empty.last?.emptyActions.first)?.text == "\"2026/12 报告\" 甲")
+    }
+
+    // MARK: 空着时
+
+    @Test func 没写字_文件夹只列去处不看里面_文件等着输入() async throws {
+        try bench.addRoots()
+        bench.disk.mount("/Volumes/归档盘")
+        let folders = try await bench.start("", only: .folders).followed()
+        #expect(folders.titles == ["个人", "桌面", "文稿", "下载", "归档盘", "工作目录", "合同"] && folders.isDone && folders.items.allSatisfy { $0.enter != nil && $0.verify != nil && $0.subtitle == nil && $0.accessories.isEmpty })
+        #expect(folders.items.map(\.icon).prefix(5) == [.symbol("person"), .symbol("folder"), .symbol("folder"), .symbol("folder"), .symbol("externaldrive")] && bench.disk.opened.isEmpty && bench.disk.looked.isEmpty && bench.index.queries.isEmpty)
+        bench.disk.stick("/Volumes")   // 有块网络盘不答复：别的先列出来
+        defer { bench.disk.unstick() }
+        let stuck = try await bench.start("", only: .folders)
+        #expect(await eventually { stuck.titles == ["个人", "桌面", "文稿", "下载", "工作目录", "合同"] } && !stuck.isDone)
+        bench.disk.unstick(); await stuck.task?.value
+        #expect(stuck.isDone && stuck.titles == folders.titles)
+        let files = try await bench.start(" ", only: .files).followed()
+        #expect(files.isDone && files.last?.emptyText == "输入文件名" && files.last?.emptyActions.isEmpty == true)
+    }
+}
+extension FilesBench.Answer { func followed() async -> Self { await task?.value; return self } }
+
+/// 规格第 6 节的表，与第 5 节「略过之后」。
+@MainActor @Suite struct 找不到时怎么说 {
+    let bench = FilesBench()
+    private static let home = FilesBench.home
+
+    private func run(_ action: SearchResult.Action?) async throws { guard case .run(let body)? = action?.effect else { throw ActionError.notAccepted }; try await body() }
+
+    @Test func 系统搜索关着又没有目录_请用户选几个_点开始之前不扫_点了词还在() async throws {
+        bench.spotlight.set { $0.missing = nil }
+        let answer = try await bench.search("报价"), card = try #require(answer.last?.notices.first)
+        #expect(answer.last?.notices.count == 1 && answer.last?.controls.isEmpty == true && card.category == .files && card.text == "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。")
+        #expect(card.options.map(\.title) == ["桌面", "文稿", "下载"] && card.options.allSatisfy(\.isOn) && card.button?.title == "开始" && card.moreButtons.map(\.title) == ["不用", "选其他…"])
+        #expect(card.button?.staysOpen == true && card.moreButtons[0].staysOpen && card.moreButtons[1].opensWindow)
+        card.options[1].toggle()
+        bench.fakes.files.onPick = { _ in URL(filePath: FilesBench.work) }
+        try await run(card.moreButtons[1])
+        #expect(await eventually { answer.last?.notices.first?.options.map(\.title) == ["桌面", "文稿", "下载", "Work"] && answer.isDone })
+        #expect(answer.last?.notices.first?.options.map(\.isOn) == [true, false, true, true] && bench.settings.roots.isEmpty && bench.index.located.isEmpty)
+        bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: "\(Self.home)/Desktop/报价.md", kind: .file, level: 0)]) }
+        let index = bench.index
+        index.roots = [RootStatus(id: UUID(), title: "桌面", path: "\(Self.home)/Desktop", display: .scanning)]
+        try await run(answer.last?.notices.first?.button)
+        #expect(await eventually { answer.titles == ["报价.md"] && answer.isDone })
+        #expect(bench.settings.roots.map(\.title) == ["桌面", "下载", "Work"] && index.applied.last == bench.settings && index.queries.last?.words == ["报价"])
+    }
+    @Test func 选了不用_以后只在文件与文件夹里提示() async throws {
+        bench.spotlight.set { $0.missing = nil }
+        let answer = try await bench.search("报价")
+        try await run(answer.last?.notices.first?.moreButtons.first)
+        #expect(await eventually { answer.last?.notices.isEmpty == true && answer.isDone } && bench.settings.hasDeclinedFolders)
+        #expect(answer.last?.emptyText == "没有结果\n没查：个人、隐藏文件夹、开发缓存")
+        for category in [SearchCategory.files, .folders] { #expect(try await bench.search("报价", only: category).last?.notices.map(\.id) == ["setup"]) }
+    }
+    @Test func 还在扫描_写收了多少_自己补进来_扫完再推一次_收起就停() async throws {
+        try bench.addRoots()
+        let id = bench.workID, index = bench.index, session = UUID()
+        func scan(_ count: Int, isDone: Bool = false, _ names: String...) {
+            index.answer = { _ in IndexAnswer(hits: names.map { FileHit(path: "\(FilesBench.work)/\($0)", kind: .file, level: 1, root: id, inode: 1) }, incomplete: isDone ? [] : [id]) }
+            index.roots[0] = RootStatus(id: id, title: "工作目录", path: FilesBench.work, display: isDone ? .current : .scanning, count: count)
+        }
+        scan(12_400, "报价1.md")
+        let clock = ContinuousClock(), start = clock.now
+        let answer = try await bench.search("报价", session: session)
+        #expect(answer.notices == ["已收录 12,400 项，还没扫完"] && answer.last?.notices[0].symbol == "folder" && answer.last?.counts[.files]?.isExact != nil)
+        for step in 1...4 { scan(12_400 + step, "报价1.md", "报价2.md") }
+        #expect(await eventually { answer.titles == ["报价1.md", "报价2.md"] } && clock.now - start > .milliseconds(900) && index.queries.count <= 3)
+        scan(20_000, isDone: true, "报价1.md", "报价2.md", "报价3.md")
+        #expect(await eventually { answer.titles.count == 3 && answer.notices.isEmpty })
+        scan(20_001, "报价1.md"); let again = try await bench.search("报价", session: session)
+        try await bench.component().searchEnded(session)
+        let count = index.queries.count, batches = again.batches.count
+        scan(20_002); try await Task.sleep(for: .milliseconds(1200))
+        #expect(index.queries.count == count && again.batches.count == batches)
+    }
+    @Test func 只打了一个字母_说明照给_不写没有结果() async throws {
+        #expect(try await bench.search("a").last?.emptyText == "接着输入文件名")
+        #expect(bench.spotlight.get(\.searches).isEmpty)
+        bench.spotlight.set { $0.missing = nil }
+        #expect(try await bench.search("a").last?.notices.map(\.id) == ["setup"])
+        try bench.addRoots()
+        bench.index.answer = { [id = bench.workID] _ in IndexAnswer(incomplete: [id]) }
+        #expect(try await bench.search("a").notices == ["已收录 0 项，还没扫完"])
+    }
+    @Test func 几个目录查不了合成一条_放在文件一组() async throws {
+        try bench.addRoots()
+        let third = UUID(); bench.index.roots.append(RootStatus(id: third, title: "归档盘", display: .offline))
+        bench.index.answer = { [a = bench.workID, b = bench.contractsID] _ in IndexAnswer(hidden: [a: .denied, b: .missing, third: .offline]) }
+        let answer = try await bench.search("报价")
+        #expect(answer.notices == ["3 个目录查不了"] && answer.last?.notices[0].category == .files && answer.last?.notices[0].button?.title == "搜索范围…")
+    }
+    @Test func 只有略过的里面有同名的_说有几个_点了列出来() async throws {
+        try bench.addRoots()
+        let id = bench.workID
+        bench.index.skippedHits = ["记账", "官网"].map { FileHit(path: "\(FilesBench.work)/\($0)/build", kind: .folder, level: 0, root: id, inode: 3) } + [FileHit(path: "\(FilesBench.work)/builder", kind: .folder, level: 1, root: id)]
+        // 系统搜索给了、被内置规则去掉的也算。
+        bench.disk.put("\(Self.home)/旧版/build", .found(FileFacts(kind: .folder))); bench.disk.put("\(Self.home)/旧版/build/CMakeCache.txt")
+        bench.spotlight.set { $0.names = [[file("\(Self.home)/旧版/build", kind: .folder), file("\(Self.home)/甲/build.gradle")]] }
+        let answer = try await bench.search("build"), notice = try #require(answer.last?.notices.first)
+        #expect(answer.titles == ["build.gradle"] && notice.text == "略过了 3 个叫「build」的缓存文件夹" && notice.symbol == "eye.slash" && notice.category == .folders && notice.button?.title == "列出来" && notice.button?.staysOpen == true)
+        try await run(notice.button)
+        let rows = answer.items.filter { $0.category == .folders }
+        #expect(rows.count == 3 && rows.allSatisfy { $0.enter != nil && $0.accessories == [.tag("不查找")] } && answer.last?.notices.isEmpty == true)
+        // 开着正文时两路各自答，正文那一路晚到，不能把认出来的盖掉。
+        bench.settings.searchesContent = true; bench.index.skippedHits = []
+        bench.spotlight.set { $0.contents = [[file("\(Self.home)/甲/说明.md")]]; $0.holdsContents = true }
+        let both = try await bench.start("build")
+        #expect(await eventually { both.titles == ["build.gradle", "说明.md"] })
+        bench.spotlight.release([file("\(Self.home)/甲/说明二.md")]); await both.task?.value
+        #expect(both.isDone && both.titles.count == 3 && both.notices == ["略过了 1 个叫「build」的缓存文件夹"])
+        bench.settings.searchesContent = false
+        bench.spotlight.set { $0.names = [[file("\(Self.home)/甲/build", kind: .folder)]] }   // 找得到别的就不说
+        #expect(try await bench.search("build").notices.isEmpty)
+        #expect(try await bench.search("build", only: .files).notices.isEmpty)
+    }
+    @Test func 边扫边补时_略过的提示跟着变() async throws {
+        try bench.addRoots()
+        let id = bench.workID, index = bench.index
+        func scan(_ count: Int, isDone: Bool = false, _ folders: String...) {
+            index.answer = { _ in IndexAnswer(hits: folders.map { FileHit(path: "\(FilesBench.work)/\($0)", kind: .folder, level: 0, root: id, inode: 1) }, incomplete: isDone ? [] : [id]) }
+            index.roots[0] = RootStatus(id: id, title: "工作目录", path: FilesBench.work, display: isDone ? .current : .scanning, count: count)
+        }
+        scan(1)
+        let answer = try await bench.search("build")
+        #expect(answer.last?.notices.map(\.id) == ["scan"])
+        index.skippedHits = [FileHit(path: "\(FilesBench.work)/官网/build", kind: .folder, level: 0, root: id, inode: 3)]   // 后来才扫到的
+        scan(2)
+        #expect(await eventually { answer.last?.notices.map(\.id) == ["scan", "skipped"] })
+        scan(3, isDone: true, "普通/build")   // 又扫到一个正常的，就不用说了
+        #expect(await eventually { answer.last?.notices.isEmpty == true && answer.items.count == 1 })
+    }
+    @Test func 旧偏好照样读得出目录_新加的存得回来() throws {
+        let old = #"{"searchesContent":true,"excludes":[{"hidden":{}}],"roots":[{"id":"7E0B1C5E-0000-4000-8000-000000000001","title":"工作","path":"/w","volume":"v","relative":"w","isPaused":false}]}"#
+        var settings = try JSONDecoder().decode(FilesSettings.self, from: Data(old.utf8))
+        #expect(settings.roots.map(\.title) == ["工作"] && settings.searchesContent && !settings.staysOnLevel && !settings.hasDeclinedFolders && settings.sortsByTime(Self.home + "/Downloads") && !settings.sortsByTime("/w"))
+        let before = settings
+        settings.staysOnLevel = true; settings.hasDeclinedFolders = true; settings.sort("/w", byTime: true); settings.sort(Self.home + "/Downloads", byTime: false)
+        let back = try JSONDecoder().decode(FilesSettings.self, from: JSONEncoder().encode(settings))
+        #expect(back == settings && back.sortsByTime("/w") && !back.sortsByTime(Self.home + "/Downloads") && back.roots == before.roots)
+        settings.staysOnLevel = false; settings.hasDeclinedFolders = false; settings.sort("/w", byTime: false); settings.sort(Self.home + "/Downloads", byTime: true)
+        #expect(settings == before)
+    }
+}
+
+/// 正式的读法，只在自己建的临时目录里。
+@Suite final class 真的列一层 {
+    private let root: String, disk = SystemFileDisk()
+    init() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "SearchLevel-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appending(path: "Real Dir/子"), withIntermediateDirectories: true)
+        root = realpath(folder.path, nil).map { defer { free($0) }; return String(cString: $0) }!
+    }
+    deinit { try? FileManager.default.removeItem(atPath: root) }
+
+    @Test func 大小写不同_经过链接_都给真实路径_设备号与文件号对得上() throws {
+        try Data("内容".utf8).write(to: URL(filePath: root + "/Real Dir/子/报价.md"))
+        try FileManager.default.createSymbolicLink(atPath: root + "/链", withDestinationPath: root + "/Real Dir")
+        for path in ["/real dir/子", "/链/子"] {
+            guard case .found(let contents) = disk.list(root + path, limit: 10) else { Issue.record("\(path)"); continue }
+            #expect(contents.path == root + "/Real Dir/子" && contents.items.map(\.name) == ["报价.md"] && !contents.isCut)
+            guard case .found(let facts) = disk.look(contents.path + "/报价.md") else { Issue.record("看不到"); continue }
+            #expect(contents.items[0].facts.inode == facts.inode && contents.items[0].facts.device == facts.device && facts.inode != nil && contents.items[0].facts.size == 6)
+        }
+        #expect(disk.list(root + "/没有", limit: 10) == .missing && disk.list(root + "/Real Dir/子/报价.md", limit: 10) == .missing)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: root + "/Real Dir/子")
+        #expect(disk.list(root + "/Real Dir/子", limit: 10) == .denied)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root + "/Real Dir/子")
+    }
+    @Test func 超过上限的照名称留前面的_隐藏的不占名额() throws {
+        for name in ["10.md", "9.md", "1.md", ".藏"] { try Data().write(to: URL(filePath: root + "/Real Dir/子/" + name)) }
+        guard case .found(let contents) = disk.list(root + "/Real Dir/子", limit: 2) else { Issue.record("读不了"); return }
+        #expect(contents.isCut && contents.items.map(\.name) == ["1.md", "9.md", ".藏"])
+    }
+    @Test func 两千多项时_最近的与写了全名的都不会被截掉() throws {
+        let folder = root + "/Real Dir/子"
+        for index in 0..<2100 { let path = "\(folder)/a\(index).md"; try Data().write(to: URL(filePath: path)); utimes(path, [timeval(tv_sec: 1_700_000_000, tv_usec: 0), timeval(tv_sec: 1_700_000_000, tv_usec: 0)]) }
+        try Data().write(to: URL(filePath: folder + "/z刚下载.pdf"))
+        guard case .found(let contents) = FolderLevel.open(folder, disk) else { Issue.record("读不了"); return }
+        let level = FolderLevel(contents), keys = NameKeys()
+        let recent = level.hits(FileQuery(), isBare: true, showsHidden: false, byTime: true, keys)
+        #expect(recent.isCut && recent.shown.count == 2000 && recent.shown.first?.name == "z刚下载.pdf")
+        let named = level.hits(FileQuery(words: ["z刚下载"]), isBare: false, showsHidden: false, byTime: false, keys)
+        #expect(!named.isCut && named.shown.map(\.name) == ["z刚下载.pdf"])
+    }
+    /// 从问到第一批给出来，规格要求不超过 150 毫秒。
+    @MainActor @Test func 两千项的文件夹很快列出() async throws {
+        let root = root
+        try await Task.detached { for index in 1..<2000 { let path = root + "/Real Dir/报价单 第\(index)期"; if index % 4 == 0 { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false) } else { try Data().write(to: URL(filePath: path + ".md")) } } }.value   // 不占主线程，别的用例在计时
+        let bench = Bench(plugin: "search", FilesComponent.self), disk = disk
+        bench.addHostServices(); bench.capabilities.register(.fileDisk) { _ in disk }
+        _ = try await bench.router.start(Invocation(action: "search.files.sync", source: .resume)).value.get()
+        let component = try #require(bench.instance(FilesComponent.self)), clock = ContinuousClock(), token = FileToken.place(.init(root: nil, path: root + "/Real Dir")).token
+        var best = Duration.seconds(9), count = 0
+        for _ in 0..<5 {
+            let start = clock.now
+            var first: Duration?
+            await component.search("files", SearchRequest(session: UUID(), text: "", tokens: [token])) { count = $0.items.count; first = first ?? clock.now - start }?.value
+            best = min(best, first ?? .seconds(9))
+        }
+        print("两千项列出 \(best)")
+        #expect(count == 2000 && best < .milliseconds(150))
+    }
+}

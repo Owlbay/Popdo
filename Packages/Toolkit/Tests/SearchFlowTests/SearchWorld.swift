@@ -25,6 +25,8 @@ final class OwnFileDisk: FileDisk {
     func add(_ path: String) { _ = known.withLock { $0.insert(path) } }
     func look(_ path: String) -> FileLook { path.hasPrefix(root) ? disk.look(path) : known.withLock { $0.contains(path) } ? .found(FileFacts(kind: .file)) : .missing }
     func head(_ path: String, _ count: Int) -> Data? { path.hasPrefix(root) ? disk.head(path, count) : Data() }
+    func list(_ folder: String, limit: Int) -> FolderLook { folder.hasPrefix(root) ? disk.list(folder, limit: limit) : .missing }
+    func volumes() -> [String] { [] }
     func names(in folder: String) -> [String]? { folder.hasPrefix(root) ? disk.names(in: folder) : [] }
 }
 @MainActor final class NoteWorkspace: Workspace {

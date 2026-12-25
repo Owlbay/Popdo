@@ -59,7 +59,7 @@ import Testing
         let hits = (0..<50).flatMap { index in ["甲", "乙"].compactMap { filter.hit(file("\(Self.work)/\($0)/例\(index).o"))?.path } }
         #expect(hits.count == 50 && hits.allSatisfy { $0.contains("/乙/") })
         #expect(disk.listed.sorted() == [Self.work + "/乙", Self.work + "/甲"].sorted())
-        #expect(disk.looked.filter { $0 == Self.work + "/甲/CACHEDIR.TAG" }.count <= 1 && disk.looked.count < 60, "\(disk.looked.count)")
+        #expect(disk.looked.filter { $0 == Self.work + "/甲/CACHEDIR.TAG" }.count <= 1 && disk.looked.count < 110, "\(disk.looked.count)")   // 列出的 50 个各看一眼，记下是哪一个
     }
     @Test func 单独添加的与限定在里面的_不套内置规则_用户自己的照样有效() {
         for path in ["甲/Cargo.toml", "甲/target/DerivedData/例.o", "甲/target/debug/build/index.html", "甲/target/debug/package.json", "甲/target/debug/build/例.o", "甲/target/node_modules/例.js"] { put(Self.work + "/" + path) }
@@ -87,7 +87,7 @@ import Testing
         put(Self.work + "/甲/DerivedData/例.o")
         disk.put(Self.work + "/甲/DerivedData", .found(FileFacts(kind: .folder, isPlaceholder: true)))
         #expect(kept(filter(), "甲/DerivedData/例.o") == ["甲/DerivedData/例.o"])
-        #expect(!disk.looked.contains { $0.hasPrefix(Self.work + "/甲/DerivedData/") } && disk.listed.isEmpty)
+        #expect(disk.looked.filter { $0.hasPrefix(Self.work + "/甲/DerivedData/") } == [Self.work + "/甲/DerivedData/例.o"] && disk.listed.isEmpty)   // 只看列出的那一个，不去认标志
     }
     @Test func 真的磁盘_开头只读普通文件_不跟链接_列一层名称() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "SearchHead-\(UUID().uuidString)"), disk = SystemFileDisk()

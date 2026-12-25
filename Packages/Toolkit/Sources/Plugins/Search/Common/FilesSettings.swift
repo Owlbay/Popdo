@@ -10,7 +10,24 @@ public struct FilesSettings: Codable, Equatable, Sendable {
     /// 后加的字段都得可选：加必填的，旧版存下的会整份读不出来，用户的目录清单就成了空的。
     /// 存编号，不直接存 `Group`：以后表里少了一组，也不能让整份读不出来。
     private var cacheGroupsOff: [String]?
+    /// 浏览时改过排法的文件夹，值为真的按时间。没改过的不在里面。
+    private var sortedByTime: [String: Bool]?
+    private var onlyThisLevel: Bool?
+    private var declinesFolders: Bool?
     public init() {}
+
+    /// 浏览这个文件夹时按不按时间排。「下载」默认按，其他默认按名称。
+    public func sortsByTime(_ folder: String) -> Bool { sortedByTime?[folder] ?? Self.isDownloads(folder) }
+    public mutating func sort(_ folder: String, byTime isOn: Bool) {
+        var all = sortedByTime ?? [:]
+        all[folder] = isOn == Self.isDownloads(folder) ? nil : isOn
+        sortedByTime = all.isEmpty ? nil : all
+    }
+    private static func isDownloads(_ folder: String) -> Bool { folder == URL.homeDirectory.path + "/Downloads" }
+    /// 在文件夹里找时不列更深的。
+    public var staysOnLevel: Bool { get { onlyThisLevel ?? false } set { onlyThisLevel = newValue ? true : nil } }
+    /// 首次选目录时点了「不用」。
+    public var hasDeclinedFolders: Bool { get { declinesFolders ?? false } set { declinesFolders = newValue ? true : nil } }
 
     /// 关掉的内置规则组。
     public var offCacheGroups: Set<CacheRule.Group> {
@@ -57,4 +74,7 @@ public enum FilesReveal {
     public static let folders = RevealTarget.feature("search", anchor: anchor)
     /// 到了直接弹「添加目录」。
     public static let addFolder = RevealTarget.feature("search", anchor: anchor, argument: add)
+    /// 「不查找」一组。
+    public static let rulesAnchor = "excludes"
+    public static let rules = RevealTarget.feature("search", anchor: rulesAnchor)
 }

@@ -36,6 +36,13 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private var queries: [UUID: Task<Void, Never>] = [:]
     /// 这次打开面板里已经确认有系统索引的目录。没有的不记，重试时才会再问。
     private var indexed: (session: UUID, folders: Set<String>)?
+    /// 会碰磁盘的都走它，免得一块不答复的盘拖住查询、收起与停用。
+    private let lane = DiskLane(), keys = NameKeys()
+    /// 扫描中的目录又有进展，等着重问。
+    private var hasProgress = false, isFollowing = false
+    /// 首次选目录那张卡：勾没勾，与「选其他…」加进来的。
+    private var picks = ["Desktop", "Documents", "Downloads"].map { Pick(folder: URL.homeDirectory.appending(path: $0, directoryHint: .isDirectory), title: FolderNames.home[$0]!) }
+    private struct Pick { let folder: URL, title: String; var isOn = true }
 
     public init(context: ComponentContext) throws(ActionError) {
         self.context = context
@@ -71,7 +78,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     }
 
     public func shutdown() async throws(ActionError) {
-        latest = nil; watching = nil; indexed = nil
+        latest = nil; watching = nil; indexed = nil; keys.clear()
         let running = Array(queries.values)
         running.forEach { $0.cancel() }
         for query in running { await query.value }
@@ -92,9 +99,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         // 设置页开着时要跟着变。
         try? context.service(.handoff).changes.send()
     }
-    private func setPaused(_ isPaused: Bool, only root: UUID? = nil) throws(ActionError) {
+    private func setPaused(_ isPaused: Bool, only roots: [UUID]? = nil) throws(ActionError) {
         _ = try openIndex()
-        try edit { settings in for index in settings.roots.indices where root == nil || settings.roots[index].id == root { settings.roots[index].isPaused = isPaused } }
+        try edit { settings in for index in settings.roots.indices where roots?.contains(settings.roots[index].id) ?? true { settings.roots[index].isPaused = isPaused } }
     }
     private func clearIndex() async throws(ActionError) {
         let index = try openIndex(), bytes = index.roots.reduce(0) { $0 + $1.bytes }
@@ -116,7 +123,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private func watch() {
         guard let fileIndex else { return }
         watching = fileIndex.changes.observe { [weak self] in
-            guard let self, shown != activities else { return }
+            guard let self else { return }
+            follow()
+            guard shown != activities else { return }
             shown = activities
             try? context.service(.handoff).changes.send()
         }
@@ -154,7 +163,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
 
     // MARK: 查询
 
-    public nonisolated static func lift(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? { FileQuery.lift(text) }
+    public nonisolated static func lift(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? { lift(source, text, at: nil) }
+    public nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? { FileQuery.lift(text, at: place) }
 
     public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         // 换了词，上一次就没有人要了。
@@ -162,102 +172,256 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         _ = try? openIndex()
         let run = FileSearch(request, settings: settings, roots: fileIndex?.roots, update: update)
         latest = run
-        let steps = run.plan()
-        if steps.isEmpty { publish(run); return nil }
-        let id = UUID()
-        let task = Task {
-            defer { queries[id] = nil }
-            async let index: Void = steps.contains(.index) ? askIndex(run) : ()
-            async let system: Void = steps.contains(.names) ? askSystem(run) : ()
-            async let itself: Void = steps.contains(.itself) ? askItself(run) : ()
-            _ = await (index, system, itself)
+        if run.plan().isEmpty { publish(run); return nil }
+        return start { [weak self] in
+            switch run.mode {
+            case .browsing: await self?.browse(run)
+            case .spots: await self?.askVolumes(run)
+            case .files, .folders, .choosing, .blank:
+                async let index: Void? = self?.askIndex(run)
+                async let system: Void? = self?.askSystem(run)
+                _ = await (index, system)
+                await self?.askSkipped(run)
+            }
         }
+    }
+    /// 换词、收起时取消，停用时等它结束。
+    @discardableResult private func start(_ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let id = UUID(), task = Task { await body(); queries[id] = nil }
         queries[id] = task
         return task
     }
+    /// 原样再问一次：选好了目录、改了偏好。
+    private func askAgain(_ run: FileSearch) { if latest === run { _ = search(FileToken.source, run.request, update: run.update) } }
     public func searchEnded(_ session: UUID) {
         if indexed?.session == session { indexed = nil }
         guard latest?.request.session == session else { return }
-        latest = nil
+        latest = nil; keys.clear()
         queries.values.forEach { $0.cancel() }
         fileIndex?.searchEnded()
     }
 
     private func isWanted(_ run: FileSearch) -> Bool { !Task.isCancelled && owner.isActive && latest === run }
     private func finish(_ run: FileSearch, _ steps: FileSearch.Step...) {
-        guard isWanted(run) else { return }
+        guard isWanted(run), !run.pending.isDisjoint(with: steps) else { return }
         steps.forEach { run.finish($0) }
         publish(run)
     }
     private func publish(_ run: FileSearch) {
         run.publish(FileSearch.Actions(
             row: { self.actions(for: $0, in: run) },
-            setContents: { [weak self] isOn in try? self?.edit { $0.searchesContent = isOn } },
-            openFolders: go("folders", "搜索范围…", "folder", FilesReveal.folders), addFolder: go("add", "添加目录…", "folder.badge.plus", FilesReveal.addFolder),
-            resume: { [weak self] root in
-                SearchResult.Action(id: "resume", title: "继续", symbol: "play", effect: .run { () throws(ActionError) in try self?.setPaused(false, only: root.id) })
-            }))
+            verify: { hit in { [weak self] in if let self { await verify(hit) } else { FileRows.gone } } },
+            edit: { [weak self] change in try? self?.edit(change) },
+            openFolders: go("folders", "搜索范围…", "folder", FilesReveal.folders), addFolder: go("add", "添加目录…", "folder.badge.plus", FilesReveal.addFolder), openRules: go("rules", "看不查找的规则", "eye.slash", FilesReveal.rules),
+            resume: { [weak self] roots in
+                SearchResult.Action(id: "resume", title: "继续", symbol: "play", effect: .run { () throws(ActionError) in try self?.setPaused(false, only: roots.map(\.id)) })
+            },
+            showInFinder: { [weak self] path in SearchResult.Action(id: "reveal", title: "在访达中显示", symbol: "folder", effect: .run { () throws(ActionError) in try self?.context.service(.files).reveal([URL(filePath: path)]) }) },
+            setup: { self.setup(run) },
+            listSkipped: SearchResult.Action(id: "skipped", title: "列出来", symbol: "eye", staysOpen: true, effect: .run { [weak self, weak run] () throws(ActionError) in
+                guard let self, let run, latest === run else { throw .stale }
+                run.listSkipped(); publish(run)
+            })))
     }
     private func go(_ id: String, _ title: String, _ symbol: String, _ target: RevealTarget) -> SearchResult.Action {
         SearchResult.Action(id: id, title: title, symbol: symbol, effect: .run { [weak self] () throws(ActionError) in try self?.context.service(.reveal).reveal(target) })
     }
 
+    // MARK: 首次选目录
+
+    /// 点「开始」之前什么也不扫（FIL-01）。
+    private func setup(_ run: FileSearch) -> SearchNotice {
+        func act(_ id: String, _ title: String, _ symbol: String, opensWindow: Bool = false, _ body: @escaping @MainActor (FilesComponent) async throws(ActionError) -> Void) -> SearchResult.Action {
+            SearchResult.Action(id: id, title: title, symbol: symbol, failureTitle: "没有添加", staysOpen: true, opensWindow: opensWindow, effect: .run { [weak self, weak run] () throws(ActionError) in
+                guard let self, let run else { throw .stale }
+                try await body(self)
+                askAgain(run)
+            })
+        }
+        return SearchNotice(id: "setup", text: "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。", symbol: "folder", button: act("start", "开始", "checkmark") { this throws(ActionError) in try await this.addPicks() }, category: .files,
+                            options: picks.enumerated().map { index, pick in SearchControl(id: pick.folder.path, title: pick.title, isOn: pick.isOn) { [weak self] in self?.picks[index].isOn.toggle() } },
+                            moreButtons: [act("decline", "不用", "xmark") { this throws(ActionError) in try this.edit { $0.hasDeclinedFolders = true } },
+                                          act("other", "选其他…", "folder.badge.plus", opensWindow: true) { this throws(ActionError) in
+                                              let folder = try await this.context.service(.files).pick(FilePick(kind: .folder)).url
+                                              if let index = this.picks.firstIndex(where: { $0.folder.path == folder.path }) { this.picks[index].isOn = true } else { this.picks.append(Pick(folder: folder, title: folder.lastPathComponent)) }
+                                          }])
+    }
+    private func addPicks() async throws(ActionError) {
+        let index = try openIndex(), chosen = picks.filter(\.isOn)
+        if chosen.isEmpty { return }
+        var found: [RootRecord] = []
+        for pick in chosen { if let root = await index.locate(pick.folder) { var root = root; root.title = pick.title; found.append(root) } }
+        try owner.checkActive()
+        if found.isEmpty { throw .failed(.file, "这个目录读不了") }
+        try edit { settings in settings.roots += found.filter { new in !settings.roots.contains { $0.id == new.id } } }
+    }
+
+    // MARK: 浏览
+
+    /// 先读这一层，换成真实路径；更深的再去问索引与系统搜索，都没有才当场往下找。
+    private func browse(_ run: FileSearch) async {
+        guard let path = run.place else { return finish(run, .level) }
+        guard let disk = try? context.service(.fileDisk) else { run.fail(.missing(Capability.fileDisk.id)); return finish(run, .level, .index, .names, .contents, .walk) }
+        let places = run.places, excludes = ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups)
+        guard let look = await lane.run("list:\(path)", { FolderLevel.open(path, disk) }), isWanted(run) else { return }
+        guard case .found(let contents) = look else { run.open(look, hits: []); return publish(run) }
+        let work: @Sendable () -> Set<String> = {
+            var filter = FileFilter(query: FileQuery(), places: places, excludes: excludes, disk: disk, place: contents.path, inContents: false)
+            let start = contents.path == "/" ? "/" : contents.path + "/"
+            return Set(contents.items.lazy.filter { $0.facts.kind == .folder }.map(\.name).filter { filter.skips(start + $0, $0) })
+        }
+        async let early = soon("marks:\(contents.path)", work)
+        let hits = (try? await owner.run("列文件夹", work: run.hits(in: FolderLevel(contents), keys), commit: { $0 })) ?? (shown: [], isCut: false), marks = await early
+        guard isWanted(run) else { return }
+        run.open(look, hits: hits.shown, isCut: hits.isCut)
+        run.mark(marks ?? [])
+        finish(run, .level)
+        async let late: Void = marks == nil ? mark(run, work) : ()
+        await goDeeper(run, disk)
+        await late
+    }
+    /// 认哪些是缓存要看每个文件夹里面，其中一个卡住时先列出来，标记随后补。
+    private func soon<T: Sendable>(_ key: String, _ work: @escaping @Sendable () -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { [lane] group in
+            group.addTask { await lane.run(key, work) }
+            group.addTask { try? await Task.sleep(for: .milliseconds(80)); return nil }
+            defer { group.cancelAll() }
+            return await group.next() ?? nil
+        }
+    }
+    private func mark(_ run: FileSearch, _ work: @escaping @Sendable () -> Set<String>) async {
+        guard let path = run.place, let marks = await lane.run("marks:\(path)", work), isWanted(run), !marks.isEmpty else { return }
+        run.mark(marks); publish(run)
+    }
+    private func goDeeper(_ run: FileSearch, _ disk: any FileDisk) async {
+        if run.pending.isEmpty { return }
+        async let index: Void = askIndex(run)
+        async let system: Void = askSystem(run)
+        _ = await (index, system)
+        if isWanted(run), run.canWalk {
+            var isNeeded = !run.isAnswered
+            // 索引不收略过的文件夹里面，`dist` 也只收第一层，答得再肯定也不全。看不出来时宁可多找一遍。
+            if !isNeeded, let path = run.level?.contents.path {
+                let places = run.places, excludes = ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups)
+                isNeeded = await soon("skips:\(path)") {
+                    var filter = FileFilter(query: FileQuery(), places: places, excludes: excludes, disk: disk, place: nil, inContents: false)
+                    return filter.skips(path, (path as NSString).lastPathComponent)
+                } ?? true
+            }
+            if isNeeded, isWanted(run) { await walk(run, disk) }
+        }
+        finish(run, .walk)
+    }
+    private func walk(_ run: FileSearch, _ disk: any FileDisk) async {
+        guard let level = run.level?.contents else { return }
+        let walk = FolderWalk(), filter = FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: level.path, inContents: false)
+        lane.start { walk.run(from: level, filter, disk) }
+        // 停在某个文件夹里不出来时，它自己到不了点。
+        let bell = Task { try await Task.sleep(for: FolderWalk.longest + .milliseconds(300)); walk.stop() }
+        var shown = ContinuousClock.now
+        for await hits in walk.found where isWanted(run) {
+            run.add(hits)
+            if ContinuousClock.now - shown > .milliseconds(150) { publish(run); shown = .now }
+        }
+        bell.cancel()
+        run.finishWalk(isComplete: walk.isComplete)
+    }
+    private func askVolumes(_ run: FileSearch) async {
+        guard let disk = try? context.service(.fileDisk) else { return finish(run, .spots) }
+        let work: @Sendable () -> [String] = { disk.volumes() }
+        var volumes = await soon("volumes", work)
+        if volumes == nil, isWanted(run) { publish(run); volumes = await lane.run("volumes", work) }   // 有块盘不答复，别的先列出来
+        guard isWanted(run) else { return }
+        run.volumes = volumes ?? []
+        finish(run, .spots)
+    }
+
+    // MARK: 问索引与系统搜索
+
     private func askIndex(_ run: FileSearch) async {
+        if run.asksIndexNow { await query(run) }
+        finish(run, .index)
+        if isWanted(run) { follow() }   // 答复在路上时可能正好扫完了，那之后就没有通知了
+    }
+    private func query(_ run: FileSearch) async {
         do throws(ActionError) {
-            let index = try openIndex(), answer = try await index.query(run.query, limit: FileMerge.kept)
+            let index = try openIndex(), answer = try await index.query(run.indexQuery, limit: FileMerge.kept)
             if isWanted(run) { run.accept(answer, roots: index.roots) }
         } catch { if isWanted(run), error != .cancelled { run.fail(error) } }
-        finish(run, .index)
     }
-    /// 限定的目录自己。
-    private func askItself(_ run: FileSearch) async {
-        if let path = run.place, let disk = try? context.service(.fileDisk) {
-            let look = try? await owner.run("核对文件", work: { disk.look(path) }, commit: { $0 })
-            if isWanted(run), case .found(let facts)? = look, facts.kind == .folder { run.add([FileHit(path: path, kind: .folder, level: 0, modified: facts.modified)]) }
+    /// 正显示着的这次查询，有的目录还没扫完：有了进展就重问，至多每秒一次，扫完再问最后一次。
+    private func follow() {
+        guard let run = latest, run.isIncomplete else { return }
+        hasProgress = true
+        if isFollowing { return }
+        isFollowing = true
+        start { [weak self] in
+            defer { self?.isFollowing = false; if self?.hasProgress == true { self?.follow() } }   // 换了词，原来的停下以前可能又有进展
+            while let self, hasProgress, run.isIncomplete {
+                try? await Task.sleep(for: .seconds(1))
+                guard isWanted(run) else { return }
+                hasProgress = false
+                await query(run)
+                if run.asksSkipped, !run.pending.contains(.skipped) { await querySkipped(run) }
+                guard isWanted(run) else { return }
+                publish(run)
+            }
         }
-        finish(run, .itself)
+    }
+    /// 一个文件夹也没找到，看看是不是有同名的被内置规则略过了。
+    private func askSkipped(_ run: FileSearch) async {
+        guard isWanted(run), run.pending.contains(.skipped) else { return }
+        await querySkipped(run)
+        finish(run, .skipped)
+    }
+    private func querySkipped(_ run: FileSearch) async {
+        guard isWanted(run), !run.hasFolders else { return }
+        var hits = run.skippedBySystem
+        if run.hasIndex, !run.roots.isEmpty, let index = try? openIndex() { hits += (try? await index.querySkipped(run.query, limit: FileMerge.kept)) ?? [] }
+        if isWanted(run) { run.skip(hits) }
     }
     private func askSystem(_ run: FileSearch) async {
+        guard run.pending.contains(.names) else { return }
         let known = indexed.flatMap { $0.session == run.request.session ? $0.folders : nil } ?? [], scopes = run.scopes
         guard let spotlight = try? context.service(.spotlight) else { run.indexed = []; return finish(run, .names, .contents) }
-        let ready = (try? await owner.run("问系统索引", work: { scopes.filter { known.contains($0) || spotlight.isIndexed($0) } }, commit: { $0 })) ?? []
+        let ready = await lane.run("indexed:\(scopes)") { scopes.filter { known.contains($0) || spotlight.isIndexed($0) } } ?? []
         guard isWanted(run) else { return }
         indexed = (run.request.session, known.union(ready))
         run.indexed = ready
-        if ready.isEmpty { return finish(run, .names, .contents) }
+        if ready.isEmpty || run.isTooShort { return finish(run, .names, .contents) }
         async let names: Void = find(.names, in: ready, spotlight, run)
         async let contents: Void = run.pending.contains(.contents) ? find(.contents, in: ready, spotlight, run) : ()
         _ = await (names, contents)
     }
     /// 一路系统搜索。符合条件的够多了就停：系统按自己的次序给，头一批里不一定有最像的。
     /// 被过滤掉的不算数，不然前面全是 `node_modules` 时会把没看完说成没有。
-    private nonisolated static let enough = 2000
+    private static let enough = 2000
     private func find(_ step: FileSearch.Step, in scopes: [String], _ spotlight: any Spotlight, _ run: FileSearch) async {
-        let query = run.query, disk = try? context.service(.fileDisk)
-        let search = SpotlightSearch(scopes: scopes, words: query.words, extensions: query.extensions, inContents: step == .contents, onlyFolders: query.onlyFolders)
-        let deliver: @MainActor @Sendable ([FileHit]) -> Void = { [weak self] hits in
-            guard let self, isWanted(run) else { return }
-            run.add(hits); publish(run)
-        }
-        let blank = FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: run.place, inContents: step == .contents)
-        do throws(ActionError) {
-            try await owner.run(step == .names ? "查文件名" : "查正文", work: {
-                var filter = blank, best = FileMerge(), count = 0
-                for try await files in spotlight.find(search) {
-                    try Task.checkCancellation()
-                    let hits = files.compactMap { filter.hit($0) }
-                    best.add(hits)
-                    if !hits.isEmpty { await deliver(best.sorted(limit: FileMerge.kept)) }
-                    count += hits.count
-                    if count >= Self.enough { break }
-                }
-            }, commit: { _ in })
-        } catch {
-            if isWanted(run), error != .cancelled {
-                if step == .contents { run.contentsFailed = true } else { run.fail(.failed(.file, "系统搜索出错了")) }
+        let hold = owner.ledger.hold(label: step == .names ? "查文件名" : "查正文", for: owner)
+        defer { hold.release() }
+        let sieve = Sieve(FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: try? context.service(.fileDisk), place: run.level?.contents.path, inContents: step == .contents))
+        do {
+            for try await files in spotlight.find(SpotlightSearch(run.query, scopes: scopes, inContents: step == .contents)) {
+                guard let part = await lane.run(nil, { sieve.take(files) }), isWanted(run) else { return }
+                if step == .names { run.skippedBySystem = part.skipped }   // 查正文的那一路不认名称，不能拿它的盖掉
+                if part.isFresh { run.add(part.hits, cut: part.count >= Self.enough ? [.folders, .files] : part.cut); publish(run) }
+                if part.count >= Self.enough { break }
             }
+        } catch {
+            if isWanted(run) { if step == .contents { run.contentsFailed = true } else { run.fail(.failed(.file, "系统搜索出错了")) } }
         }
         finish(run, step)
+    }
+    /// 一次系统搜索的过滤，要看磁盘，在 `lane` 上做。一批做完才给下一批，不会同时进来两批。
+    private final class Sieve: @unchecked Sendable {
+        private var filter: FileFilter, best = FileMerge(), count = 0
+        init(_ filter: FileFilter) { self.filter = filter }
+        func take(_ files: [SpotlightFile]) -> (hits: [FileHit], skipped: [FileHit], cut: Set<SearchCategory>, count: Int, isFresh: Bool) {
+            let hits = files.compactMap { filter.hit($0) }
+            best.add(hits); count += hits.count
+            let sorted = hits.isEmpty ? [] : best.sorted()
+            return (sorted, filter.skipped, best.paths.count > sorted.count ? FileMerge.cut(sorted) : [], count, !hits.isEmpty)
+        }
     }
 
     // MARK: 动作
@@ -265,44 +429,46 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private func actions(for hit: FileHit, in run: FileSearch) -> [SearchResult.Action] {
         let isFolder = hit.kind == .folder && !Packages.contains(hit.name), url = URL(filePath: hit.path)
         let actions = [
-            action("open", "打开", isFolder ? "folder" : "doc", failure: "没有打开", on: hit, in: run) { this, facts throws(ActionError) in
+            action("open", "打开", isFolder ? "folder" : "doc", failure: "没有打开") { this throws(ActionError) in
                 do throws(ActionError) { try await this.context.service(.files).open(url) } catch {
-                    if case .failed = error, facts?.isReadable != true { throw .failed(.file, "没有权限打开这个文件") }
+                    if case .failed = error, await this.isUnreadable(hit.path) { throw .failed(.file, "没有权限打开这个文件") }
                     throw error
                 }
             },
-            action("preview", "预览", "eye", key: KeyCombo(49), failure: "没有打开", on: hit, in: run) { this, _ throws(ActionError) in try this.context.service(.files).preview(url) },
-            action("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开", on: hit, in: run) { this, _ throws(ActionError) in try this.context.service(.files).reveal([url]) },
-            action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制", on: hit, in: run) { this, _ throws(ActionError) in
-                try await this.context.service(.clipboard).write(.text(hit.path))
-            },
+            action("preview", "预览", "eye", key: KeyCombo(49), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).preview(url) },
+            action("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url]) },
+            action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(hit.path)) },
         ]
         if !isFolder { return actions }
         let here = SearchResult.Action(id: "here", title: "只在这里搜索", symbol: "magnifyingglass", effect: run.narrowed(to: hit.path))
         return if case .choosing = run.mode { [here] + actions } else { actions + [here] }
     }
-    private func action(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, failure: String, on hit: FileHit, in run: FileSearch,
-                        _ body: @escaping @MainActor @Sendable (FilesComponent, FileFacts?) async throws(ActionError) -> Void) -> SearchResult.Action {
-        SearchResult.Action(id: id, title: title, symbol: symbol, key: key, failureTitle: failure, effect: .run { [weak self, weak run] () throws(ActionError) in
+    private func action(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, failure: String, _ body: @escaping @MainActor @Sendable (FilesComponent) async throws(ActionError) -> Void) -> SearchResult.Action {
+        SearchResult.Action(id: id, title: title, symbol: symbol, key: key, failureTitle: failure, effect: .run { [weak self] () throws(ActionError) in
             guard let self else { throw .stale }
-            try await body(self, verify(hit, in: run))
+            try await body(self)
         })
     }
-    /// 执行前再看一眼：所在的目录仍可查，还在原处、还是原来那个。不对就停，绝不换成同名的另一个（FIL-05、FIL-06）。
-    /// - Returns: 看不到时是 nil，多半是所在目录没有权限。
-    private func verify(_ hit: FileHit, in run: FileSearch?) async throws(ActionError) -> FileFacts? {
-        // 列出以后目录可能撤了权、断了盘。两路的命中都要看，而且不再去碰它（FIL-02）。
+    private func look(_ path: String) async -> FileLook? {
+        guard let disk = try? context.service(.fileDisk) else { return nil }
+        return await lane.run("look:\(path)") { disk.look(path) }
+    }
+    /// 看不到的多半是所在目录没有权限。
+    private func isUnreadable(_ path: String) async -> Bool {
+        switch await look(path) { case .found(let facts): !facts.isReadable; case .unknown: true; case .missing, nil: false }
+    }
+    /// 执行、预览、拖出之前再看一眼：所在的目录仍可查，还在原处、还是列出时的那一个。不对就停，绝不换成同名的另一个（FIL-05、FIL-06）。
+    private func verify(_ hit: FileHit) async -> String? {
+        // 列出以后目录可能撤了权、断了盘。几路的命中都要看，而且不再去碰它（FIL-02）。
         if !FilePlaces(settings, fileIndex?.roots).isHidden(hit.path) {
-            let disk = try context.service(.fileDisk)
-            let look = try await owner.run("核对文件", work: { disk.look(hit.path) }, commit: { $0 })
-            let isSame = switch look {
-            case .missing: false
-            case .unknown: true
-            case .found(let facts): facts.kind == hit.kind
+            switch await look(hit.path) {
+            case .unknown: return hit.root == nil || fileIndex?.isCurrent(hit) == true ? nil : FileRows.gone
+            case .found(let facts) where facts.kind == hit.kind:
+                if hit.root != nil { return fileIndex?.isCurrent(hit) == true ? nil : FileRows.gone }
+                if hit.device == nil || hit.device == facts.device && hit.inode == facts.inode { return nil }
+            default: break
             }
-            if isSame, hit.root == nil || fileIndex?.isCurrent(hit) == true { return if case .found(let facts) = look { facts } else { nil } }
         }
-        if let run, latest === run { run.markGone(hit.path); publish(run) }
-        throw .failed(.file, FileRows.gone)
+        return FileRows.gone
     }
 }
