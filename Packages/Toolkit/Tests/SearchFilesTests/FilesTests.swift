@@ -42,17 +42,14 @@ import ToolkitTestSupport
         await answer.task?.value
         #expect(answer.isDone && answer.titles == ["付款方式.md", "条款.docx"] && answer.last?.status == nil)
     }
-    @Test func 正文开关改的就是设置里那一个_关着又没有结果时才出现() async throws {
-        let answer = try await bench.search("付款方式")
-        let control = try #require(answer.last?.controls.first)
-        #expect(control.title == "正文" && !control.isOn && answer.items.isEmpty)
+    @Test func 正文开关只在开着时留着_关掉改的就是设置里那一个() async throws {
+        #expect(try await bench.search("付款方式").last?.controls.isEmpty == true)   // 没有结果也不出现，从「筛选」里开
+        bench.settings.searchesContent = true
+        let answer = try await bench.search("付款方式"), control = try #require(answer.last?.controls.first)
+        #expect(control.title == "正文" && control.isOn && answer.last?.controls.count == 1 && answer.items.isEmpty)
         bench.settings.excludes.append(.suffix("tmp"))
         control.toggle()
-        #expect(bench.settings.searchesContent && bench.settings.excludes.last == .suffix("tmp"))
-        let again = try await bench.search("付款方式")
-        #expect(again.last?.controls.map(\.isOn) == [true])
-        again.last?.controls.first?.toggle()
-        #expect(!bench.settings.searchesContent)
+        #expect(!bench.settings.searchesContent && bench.settings.excludes.last == .suffix("tmp"))
     }
 
     // MARK: 两路合并（FIL-04）
@@ -408,7 +405,7 @@ import ToolkitTestSupport
         try await open()
         #expect(bench.fakes.reveal.targets == [.feature("search", anchor: "excludes")])
         let empty = try await bench.search("合同/报价单 ext:pdf -草稿")
-        #expect(empty.isDone && empty.items.isEmpty && empty.last?.emptyActions.map(\.title) == ["清除筛选", "换个目录…", "看不查找的规则"] && empty.last?.controls.map(\.isOn) == [false])
+        #expect(empty.isDone && empty.items.isEmpty && empty.last?.emptyActions.map(\.title) == ["清除筛选", "换个目录…", "看不查找的规则"] && empty.last?.controls.isEmpty == true)
         let cleared = try #require(bench.rewrite(empty.last?.emptyActions[0]))
         #expect(cleared.text == "报价单" && cleared.tokens.isEmpty)
 

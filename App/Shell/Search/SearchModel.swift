@@ -53,11 +53,16 @@ extension SearchCategory {
             return ([isDone ? nil : unavailable, kind, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + (item.isRemote ? ["还在云端"] : [])).joined(separator: "，")
         }
     }
-    /// 动作层里的一页：最底下多半是选中行的动作，往里是「打开方式」、改名、确认。
+    /// 动作层里的一页：最底下是选中行的动作，或「筛选」里的几项；往里是「打开方式」、改名、确认。
     struct Page {
         struct Ask { let text: String, isDestructive: Bool, run: () -> Void }
-        enum Content { case actions, submenu([SearchResult.Action]), edit(SearchEdit, SearchResult.Action), ask(Ask) }
-        let title: String, content: Content
+        enum Content {
+            case actions, submenu([SearchResult.Action]), edit(SearchEdit, SearchResult.Action), ask(Ask)
+            /// 输入行右侧的「筛选」展开的，记着是哪个来源的哪一个。
+            case menu(source: String, control: String, [SearchResult.Action])
+        }
+        let title: String
+        fileprivate(set) var content: Content
         /// 每展开一页换一个，面板据此知道换了一页、该把键盘放到哪里。
         fileprivate(set) var id = 0
         /// 筛选动作的字；改名时是新名称。
@@ -67,7 +72,7 @@ extension SearchCategory {
         /// 选中的动作。`index` 是它最近所在的位置，动作失效后从这里继续移动。
         fileprivate var chosen: (id: String, index: Int)?
         /// 列着动作的那几页，能筛选、能上下选。
-        var isMenu: Bool { switch content { case .actions, .submenu: true; case .edit, .ask: false } }
+        var isMenu: Bool { switch content { case .actions, .submenu, .menu: true; case .edit, .ask: false } }
         fileprivate init(_ title: String = "", _ content: Content = .actions, text: String = "", first: SearchResult.Action? = nil) {
             self.title = title.filter { $0 != "…" }; self.content = content; self.text = text; chosen = first.map { ($0.id, 0) }
         }
@@ -227,9 +232,11 @@ extension SearchCategory {
     var isActionsOpen: Bool { !pages.isEmpty }
     /// 动作层现在的这一页。
     var page: Page? { pages.last }
+    /// 展开着的是「筛选」：里面的动作改的是输入行，与选中哪一行无关。
+    var openControl: (source: String, id: String)? { if case .menu(let source, let id, _)? = pages.first?.content { (source, id) } else { nil } }
     /// 这一页的全部动作，不看筛选。
     var allActions: [SearchResult.Action] {
-        switch page?.content { case .actions: selected?.item.actions ?? []; case .submenu(let actions): actions; case .edit, .ask, nil: [] }
+        switch page?.content { case .actions: selected?.item.actions ?? []; case .submenu(let actions), .menu(_, _, let actions): actions; case .edit, .ask, nil: [] }
     }
     /// 这一页列着的动作：打了字就只列名称对得上的，次序不变。
     var actions: [SearchResult.Action] {
@@ -241,6 +248,7 @@ extension SearchCategory {
     var actionIndex: Int? { page?.chosen.flatMap { chosen in actions.firstIndex { $0.id == chosen.id } } }
     /// 回车不可用的原因，显示在底栏。
     var unavailable: String? {
+        if openControl != nil { return !isFiltering && actionIndex == nil ? Self.lostAction : nil }
         if let stop { return stop.press != nil || isLoading || stops.contains(stop.id) ? nil : Self.lostAction }
         return selected.flatMap { $0.unavailable ?? (page?.isMenu == true && !isFiltering && actionIndex == nil ? Self.lostAction : nil) }
     }
@@ -315,7 +323,7 @@ extension SearchCategory {
         return blocks.flatMap { block -> [Stop] in switch block.content { case .row(let row): [.row(row.id)]; case .strip(let strip): strip.stops } }
     }
     /// 回车、空格归哪个按钮或勾选项；停在结果行上时没有。
-    var focus: Stop? { stop?.id ?? fallback }
+    var focus: Stop? { openControl == nil ? stop?.id ?? fallback : nil }
     /// 是用户自己走到的，不是没有别的可选才轮到它。
     var isFocusChosen: Bool { stop != nil }
     /// 没有能执行的行，回车就归第一个按钮。都查完才算：结果随后就到时，不能先按下「开始」。
@@ -436,10 +444,11 @@ extension SearchCategory {
         choose(all[((all.firstIndex(of: category) ?? 0) + 1) % all.count])
     }
     /// 照条目动作给的改写。原样写回来的（「重试」）只是重查，选中的对象不换；换了范围的回到「全部」。
+    /// 只加上、换掉、去掉了筛选的不算换范围：还在原来的类别，也没有可退的一层。
     func rewrite(_ text: String, _ tokens: [SearchToken]) {
         let tokens = settled(tokens)
         guard text == query, tokens == self.tokens else {
-            if tokens != self.tokens {
+            if !tokens.filter({ !$0.isFilter }).elementsEqual(self.tokens.filter { !$0.isFilter }, by: { $0.isSamePlace(as: $1) }) {
                 remember(query, self.tokens, selection, leavingFor: tokens, tag: tokens.first { token in !token.isFilter && token.trail == nil && !self.tokens.contains(where: token.isSamePlace) })
                 category = nil
             }
@@ -459,11 +468,13 @@ extension SearchCategory {
     }
     /// 不收起面板的动作做完了：重查。选中的那一行因此没有了（「去开启」由命令接手），就从头选，不停在失效的行上。
     /// - Parameter isFailed: 没做成或取消了，来源不会再答。按钮还在的话，和没按过一样。
-    func settle(isFailed: Bool = false) {
+    /// - Parameter source: 「筛选」里的动作做完了，它的来源也重查：改的是它自己的偏好，它不会自己来说。
+    func settle(isFailed: Bool = false, of source: String? = nil) {
         guard session != nil else { return }
         stopWaiting(); pages = []
         if let old = stop, old.press != nil { stop?.press = isFailed && stops.contains(old.id) ? nil : .done }
         refresh()
+        if let source { return askAgain(source) }
         if let selected, selected.unavailable != nil, selected.item.unavailable == nil { search(query, tokens) }
     }
     func close() {
@@ -591,6 +602,8 @@ extension SearchCategory {
     func toggle(_ control: SearchControl, of source: String) { control.toggle(); askAgain(source) }
 
     private func accept(_ batch: SearchBatch, from source: String) {
+        // 只有按钮的一批是结果没到时先画的。原词重查时旧的还列着，不拿它盖掉（换词、换类别时已经清空）。
+        if !batch.isFinal, batch.failure == nil, !batch.controls.isEmpty, batch.items.isEmpty, batch.unlisted.isEmpty, batch.counts.isEmpty, batch.notices.isEmpty, batch.status == nil, batches[source] != nil { return }
         var batch = batch
         // 失败的那一批可能什么也没带（实例没建起来），已经到手的结果留着。
         if batch.failure != nil, batch.items.isEmpty, let old = batches[source] { batch.items = old.items; batch.unlisted = old.unlisted }
@@ -598,6 +611,10 @@ extension SearchCategory {
         phases[source] = batch.failure.map(Phase.failed) ?? (batch.isFinal ? .finished : .loading)
         // 做完又答过了，按钮还在：以后再撤下就不是按出来的，回车不能落到别处（HST-04）。
         if let old = stop, old.press == .done, phases[source] != .loading, strips.contains(where: { $0.source.id == source && $0.stops.contains(old.id) }) { stop?.press = nil }
+        // 「筛选」展开着时跟着换成新的；按钮撤了，它也收起。
+        if let open = openControl, open.source == source {
+            if let menu = batch.controls.first(where: { $0.id == open.id })?.menu { pages[0].content = .menu(source: source, control: open.id, menu()) } else { stopWaiting(); pages = [] }
+        }
         if !isAsking { rebuild() }
     }
 
@@ -786,10 +803,19 @@ extension SearchCategory {
         pages[pages.count - 1].chosen = (id, index)
         onChange()
     }
-    /// 改名、确认时不算：写了一半的名称不能丢。
+    /// 改名、确认时不算：写了一半的名称不能丢。展开着「筛选」的，换成它。
     func toggleActions() {
-        if isActionsOpen { if page?.isMenu == true { closeActions() }; return }
-        if let selected, selected.unavailable == nil, let first = selected.item.actions.first { push(Page(first: first)) }
+        if isActionsOpen, openControl == nil { if page?.isMenu == true { closeActions() }; return }
+        if let selected, selected.unavailable == nil, let first = selected.item.actions.first { stopWaiting(); pages = []; push(Page(first: first)) }
+    }
+    /// ⌘F、点「筛选」：展开它，已经展开就收起。展开着更多动作的，换成它；改名、确认时同上。没有这个按钮时返回 false。
+    @discardableResult func toggleMenu(_ id: String? = nil) -> Bool {
+        guard let (source, control) = controls.first(where: { $0.control.menu != nil && (id == nil || $0.control.id == id) }), let menu = control.menu else { return false }
+        if openControl?.id == control.id { closeActions() } else if page?.isMenu != false, case let actions = menu(), let first = actions.first {
+            stopWaiting(); pages = []
+            push(Page(control.title, .menu(source: source, control: control.id, actions), first: first))
+        }
+        return true
     }
     /// 整层收起。
     func closeActions() {
@@ -984,6 +1010,7 @@ extension SearchCategory {
 
     /// 回车会执行的动作。没有选中，或对象、动作已失效时为 nil。
     var pending: SearchResult.Action? {
+        if openControl != nil { return actionIndex.map { actions[$0] } }
         guard let selected, unavailable == nil else { return nil }
         guard isActionsOpen else { return selected.item.actions.first }
         return actionIndex.map { actions[$0] }

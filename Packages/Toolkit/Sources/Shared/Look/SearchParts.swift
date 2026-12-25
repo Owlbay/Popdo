@@ -23,7 +23,7 @@ public struct ConditionTag: View {
         .accessibilityElement(children: .contain)
     }
 }
-/// 输入行里的路径，与标签同款。前面几段能点，点了回到那一层；末段是现在所在的。放不下时中间收成「…」，首尾留着。
+/// 输入行里的路径，与标签同款。前面几段能点，点了回到那一层；末段是现在所在的。放不下时中间收成「…」，首尾留着；窄得连首尾都认不出时只写现在所在的。
 public struct PathTag: View {
     private let titles: [String], symbol: String, go: (Int) -> Void, leave: () -> Void
     /// - Parameter titles: 从最外层到现在这一层。
@@ -32,7 +32,13 @@ public struct PathTag: View {
     /// 从全写到只剩首尾；nil 是收起的几层。
     private var choices: [[Int?]] { [Array(titles.indices)] + (2..<max(2, titles.count)).map { [0, nil] + Array($0..<titles.count) } }
     public var body: some View {
-        ViewThatFits(in: .horizontal) { ForEach(choices, id: \.self) { choice in line(choice) } }
+        ViewThatFits(in: .horizontal) {
+            ForEach(choices, id: \.self) { choice in line(choice) }
+            if titles.count > 1 {
+                line(choices.last!).frame(idealWidth: 160)   // 再窄就只剩一串「…」
+                line([titles.count - 1])
+            }
+        }
             .frame(height: 26).accessibilityElement(children: .contain).accessibilityLabel("所在文件夹")
     }
     private func line(_ choice: [Int?]) -> some View {

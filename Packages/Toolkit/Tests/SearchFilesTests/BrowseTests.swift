@@ -37,7 +37,7 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         #expect(answer.items.allSatisfy { !$0.isDeeper && $0.subtitle == nil && $0.verify != nil && $0.dragFile?.path == $0.id } && answer.items.filter(\.isRemote).map(\.title) == ["云.pdf"])
         #expect(answer.items.filter { $0.enter != nil }.map(\.title) == ["2026", "归档"] && answer.items.first?.enter?.trail?.last?.title == "合同" && answer.items.first?.enter?.isSamePlace(as: token("\(contracts)/2026")) == true)
         #expect(answer.last?.counts == [.folders: SearchCount(value: 2, isExact: true), .files: SearchCount(value: 4, isExact: true), .apps: SearchCount(value: 1, isExact: true)] && answer.last?.place == nil)
-        #expect(answer.last?.controls.map(\.title) == ["按时间"] && bench.index.queries.isEmpty && bench.spotlight.get(\.probes).isEmpty && bench.disk.opened == [contracts])   // 只列一层，不问别处
+        #expect(answer.last?.controls.map(\.title) == ["按时间", "筛选"] && bench.index.queries.isEmpty && bench.spotlight.get(\.probes).isEmpty && bench.disk.opened == [contracts])   // 只列一层，不问别处
         #expect(try await browse(contracts, only: .files).items.allSatisfy { $0.category != .folders })
     }
     // MARK: 应用与链接
@@ -177,12 +177,12 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         #expect(downloads.titles == ["新.md", "旧.md"] && downloads.last?.controls[0].isOn == true)
         try toggle("time", downloads); try toggle("time", answer)
         #expect(!bench.settings.sortsByTime("\(home)/Downloads"))
-        #expect(try await browse(contracts, "md").last?.controls.map(\.title) == ["只看这一层"])   // 写了字就换成另一个开关
+        #expect(try await browse(contracts, "md").last?.controls.map(\.title) == ["只看这一层", "筛选"])   // 写了字就换成另一个开关
     }
     @Test func 点开头的只找这一层的隐藏项() async throws {
         fill(contracts, [(".git", facts(.folder)), (".env", facts()), ("env.md", facts())])
         let answer = try await browse(contracts, ".")
-        #expect(Set(answer.titles) == [".git", ".env"] && answer.items.first { $0.title == ".git" }?.accessories.last == .tag("不查找") && answer.last?.controls.isEmpty == true)
+        #expect(Set(answer.titles) == [".git", ".env"] && answer.items.first { $0.title == ".git" }?.accessories.last == .tag("不查找") && answer.last?.controls.map(\.title) == ["筛选"])
         #expect(try await browse(contracts, ".en").titles == [".env"] && bench.index.queries.isEmpty && bench.spotlight.get(\.searches).isEmpty)
     }
     @Test func 完全相同的排第一_不受减号与筛选影响() async throws {
@@ -242,7 +242,8 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         bench.spotlight.set { $0.names = [[file("\(Self.contracts)/归档/付款/付款计划 2026.md"), file("\(Self.contracts)/归档/2026 草稿", kind: .folder), file("\(Self.contracts)/2026 已删掉.md")]]; $0.holdsNames = true }
         let answer = try await bench.start("2026", [token(contracts)])
         #expect(await eventually { answer.items.count == 4 })
-        #expect(answer.batches[0].items.map(\.title) == ["2026", "2026 报价单.xlsx"] && answer.batches[0].items.allSatisfy { !$0.isDeeper } && !answer.batches[0].isFinal)
+        let first = try #require(answer.batches.first { !$0.items.isEmpty })
+        #expect(first.items.map(\.title) == ["2026", "2026 报价单.xlsx"] && first.items.allSatisfy { !$0.isDeeper } && !first.isFinal)
         #expect(answer.titles == ["2026", "2026 报价单.xlsx", "2026 草稿", "付款计划 2026.md"] && answer.items.map(\.isDeeper) == [false, false, true, true] && answer.items.map(\.subtitle) == [nil, nil, "归档", "归档 / 付款"])
         bench.spotlight.release(); await answer.task?.value
         #expect(answer.isDone && answer.items.count == 4 && bench.spotlight.get(\.searches).map(\.scopes) == [[contracts]])
@@ -361,7 +362,7 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         let fourth = try await bench.start("报价", [token(contracts)])
         try await bench.bench.runtime.disable(["search.files"])
         await fourth.task?.value
-        #expect(clock.now - start < .seconds(3) && [first, second, third, fourth].allSatisfy { $0.batches.isEmpty } && bench.disk.opened.count { $0 == contracts } == 1 && bench.bench.ledger.entries().isEmpty)
+        #expect(clock.now - start < .seconds(3) && [first, second, third, fourth].allSatisfy { $0.batches.count == 1 && !$0.isDone && $0.items.isEmpty } && bench.disk.opened.count { $0 == contracts } == 1 && bench.bench.ledger.entries().isEmpty)
     }
     @Test func 复核卡住时也收得起来() async throws {
         fill(contracts, [("报价.md", facts())])

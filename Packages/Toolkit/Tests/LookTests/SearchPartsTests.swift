@@ -24,6 +24,7 @@ import ToolkitTestSupport
         let narrow = path(titles, full.size.width - 10), narrowest = path(titles, full.size.width - 50)
         #expect(back(narrow) == ["回到「个人」", "回到「项目」"] && back(narrowest) == ["回到「个人」"])
         narrow.elements.first { $0.label == "回到「项目」" }?.press(); #expect(went.last == 2)
+        let least = path(titles, 100); #expect(back(least).isEmpty && least.labeled("回到进入前的搜索") != nil)   // 连首尾都认不出时只写「合同」
         #expect(path(["个人", String(repeating: "长", count: 80)], 200).size == CGSize(width: 200, height: 26) && back(path(["磁盘"])).isEmpty)
     }
     @Test func 类别点了就回调_每一类都带同一句悬停文字() throws {

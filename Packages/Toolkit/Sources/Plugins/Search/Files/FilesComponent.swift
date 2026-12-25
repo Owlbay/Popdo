@@ -197,6 +197,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         latest = run
         if isStart { return greet(run) }
         if run.plan().isEmpty { publish(run); return nil }
+        run.publishControls(actions(for: run))   // 面板还列着这一问的旧结果时，由它自己不收
         return start { [weak self] in
             switch run.mode {
             case .browsing: await self?.browse(run)
@@ -234,11 +235,22 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         steps.forEach { run.finish($0) }
         publish(run)
     }
-    private func publish(_ run: FileSearch) {
+    private func publish(_ run: FileSearch) { run.publish(actions(for: run)) }
+    private func actions(for run: FileSearch) -> FileSearch.Actions {
         let site = files.site(roots: settings.roots.map(\.path) + (fileIndex?.roots.compactMap(\.path) ?? []))
-        run.publish(FileSearch.Actions(
+        return FileSearch.Actions(
             row: { self.actions(for: $0, in: run, at: site) },
             verify: { hit in { [weak self] in if let self { await verify(hit) } else { FileRows.gone } } },
+            isSystemOn: { [weak self] in
+                guard let self else { return nil }
+                start { [weak self] in
+                    guard let self, let isOn = await probe(run.places.scopes) else { return }
+                    let isChanged = isOn != (isSystemOn ?? false)
+                    isSystemOn = isOn
+                    if isChanged, isWanted(run) { publish(run) }
+                }
+                return isSystemOn
+            },
             edit: { [weak self] change in try? self?.edit(change) },
             openFolders: go("folders", "搜索范围…", "folder", FilesReveal.folders), addFolder: pickAndAdd, openRules: go("rules", "看不查找的规则", "eye.slash", FilesReveal.rules),
             resume: { [weak self] roots in
@@ -249,7 +261,12 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             listSkipped: SearchResult.Action(id: "skipped", title: "列出来", symbol: "eye", staysOpen: true, effect: .run { [weak self, weak run] () throws(ActionError) in
                 guard let self, let run, latest === run else { throw .stale }
                 run.listSkipped(); publish(run)
-            })))
+            }))
+    }
+    /// 系统搜索开没开。
+    private func probe(_ scopes: [String]) async -> Bool? {
+        let spotlight = try? context.service(.spotlight)
+        return await lane.run("system") { spotlight.map { spotlight in scopes.contains { spotlight.isIndexed($0) } } ?? false }
     }
     private func go(_ id: String, _ title: String, _ symbol: String, _ target: RevealTarget) -> SearchResult.Action {
         SearchResult.Action(id: id, title: title, symbol: symbol, effect: .run { [weak self] () throws(ActionError) in try self?.context.service(.reveal).reveal(target) })
@@ -265,8 +282,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         guard run.mayNeedFolders else { return nil }
         return start { [weak self] in
             guard let self else { return }
-            let scopes = run.scopes, spotlight = try? context.service(.spotlight)
-            guard let isOn = await lane.run("system", { spotlight.map { spotlight in scopes.contains { spotlight.isIndexed($0) } } ?? false }) else { return }
+            let scopes = run.scopes
+            guard let isOn = await probe(scopes) else { return }
             isSystemOn = isOn
             let old = (run.needsFolders, picks)
             run.indexed = isOn ? scopes : []

@@ -70,6 +70,7 @@ final class HostComponent: Component {
         .fixedKey("host.search.parentUp", "回上一级", in: .searchPanel, KeyCombo(126, .command), isListed: false, aliases: ["上级文件夹"]),
         .fixedKey("host.search.parentDelete", "回上一级", in: .searchPanel, KeyCombo(51), isListed: false, aliases: ["上级文件夹"]),
         .fixedKey("host.search.category", "换类别", in: .searchPanel, KeyCombo(48, .control), aliases: ["下一类"]),
+        .fixedKey("host.search.filter", "筛选", in: .searchPanel, KeyCombo(3, .command), aliases: ["种类", "时间", "大小", "filter"]),
         .fixedKey("host.search.groupUp", "换一组", in: .searchPanel, KeyCombo(126, .option), isListed: false, aliases: ["上一组"]),
         .fixedKey("host.search.groupDown", "换一组", in: .searchPanel, KeyCombo(125, .option), isListed: false, aliases: ["下一组"]),
     ] + zip([18, 19, 20, 21, 23, 22, 26, 28, 25] as [UInt16], 1...9).map { code, number in

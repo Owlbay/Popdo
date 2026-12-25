@@ -562,6 +562,42 @@ private final class Finder: Component, SearchProviding {
         press(); press(); #expect(model.category == nil && panel.firstResponder === editor && panel.field.stringValue.isEmpty)
         #expect(said == ["文件夹", "文件", "全部"])   // 旁白知道换到了哪一类，没换的不念
     }
+    @Test func 只用键盘从打开到选好筛选_字与类别都在_Esc不退回选之前() async throws {
+        let source = ManualSource("a", understandsTokens: true, categories: [.files, .folders])
+        let panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field); defer { panel.dismiss() }
+        let model = panel.model, find = key(3, "f", .command); var said: [String] = [], beeps = 0, ran = 0; panel.say = { said.append($0) }; panel.beep = { beeps += 1 }; panel.pause = .seconds(60)
+        func press(_ selector: Selector) { _ = panel.control(model.isActionsOpen ? panel.layerField : panel.field, textView: panel.firstResponder as! NSTextView, doCommandBy: selector) }
+        let down = #selector(NSResponder.moveDown(_:)), enter = #selector(NSResponder.insertNewline(_:)), escape = #selector(NSResponder.cancelOperation(_:))
+        func answer(_ items: [SearchResult] = []) {
+            let request = source.requests.last!, isOn = request.tokens.map(\.value)
+            func pick(_ value: String, _ title: String) -> SearchResult.Action {
+                let token = SearchToken(id: value, source: "a", title: title, symbol: "", value: value, isFilter: true)
+                return .init(id: value, title: title, symbol: "", effect: .rewrite(text: request.text, tokens: isOn.contains(value) ? [] : [token]), isOn: isOn.contains(value))
+            }
+            source.update.last!(SearchBatch(items: items, isFinal: true, controls: request.category == nil ? [] : [SearchControl(id: "filter", title: "筛选", isOn: false, toggle: {}, symbol: "line.3.horizontal.decrease") {
+                [.init(id: "kind", title: "种类", symbol: "", effect: .submenu { [pick("kind:image", "图片"), pick("kind:movie", "影片")] }), .init(id: "contents", title: "正文", symbol: "", staysOpen: true, effect: .run { ran += 1 })]
+            }]))
+        }
+        answer(); #expect(!panel.performKeyEquivalent(with: find) && !model.isActionsOpen)               // 「全部」里没有按钮
+        try #require(panel.field.currentEditor() as? NSTextView).insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
+        panel.sendEvent(key(48, "\t", .control)); panel.sendEvent(key(48, "\t", .control)); #expect(model.category == .files); answer()
+        #expect(panel.performKeyEquivalent(with: find) && model.openControl != nil && panel.firstResponder === panel.layerField.currentEditor())
+        press(enter); #expect(await eventually { model.page?.title == "种类" })
+        press(escape); #expect(model.isActionsOpen && model.page?.title == "筛选"); press(enter); #expect(await eventually { model.page?.title == "种类" })
+        said = []; press(down); press(enter)
+        #expect(said == ["影片"] && !model.isActionsOpen && model.tokens.map(\.title) == ["影片"] && model.query == "报价" && model.category == .files)
+        #expect(panel.firstResponder === panel.field.currentEditor() && panel.field.stringValue == "报价" && source.requests.last?.category == .files)
+        // 换过一次、再点一次去掉，都还在「文件」。
+        answer([item("1")]); _ = panel.performKeyEquivalent(with: find); press(enter); #expect(await eventually { model.page?.title == "种类" })
+        press(down); #expect(said.last == "影片，已勾选"); press(enter); #expect(model.tokens.isEmpty && model.category == .files)
+        // 开关做完原词重查它的来源；空格不看文件。
+        var row = item("1"); row.quickLook = URL(filePath: "/不存在/报价单.pdf"); answer([row])
+        _ = panel.performKeyEquivalent(with: find); panel.sendEvent(key(49, " ")); #expect(model.quickLook == nil); model.write("")
+        let asked = source.requests.count; press(down); press(enter); #expect(said.last == "正文，已勾选" && !model.isActionsOpen)
+        #expect(await eventually { source.requests.count > asked } && ran == 1 && model.query == "报价" && beeps == 0)
+        #expect(panel.isOpen); press(escape); #expect(!panel.isOpen)                                      // 没有可退的一层，直接收起
+    }
     @Test func 回车在组末一行是只看那一类_面板不收() throws {
         let editor = try #require(panel.field.currentEditor() as? NSTextView)
         source.update[0](grouped())

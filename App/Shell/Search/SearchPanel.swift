@@ -269,7 +269,7 @@ import SwiftUI
         // 拖到面板上时不变矮，否则指针会落到面板外面，来回闪。
         if let intake, intake.isHovering { height = max(frame.height, IntakeLayout.hovering) } else if let intake, intake.isShowing { height = IntakeLayout.height(of: intake) } else {
             // 类别条当场就画，至少给它留出地方。
-            height = model.isWaiting ? max(frame.height, SearchLayout.header(of: model)) : SearchLayout.height(of: model)
+            height = model.isWaiting ? max(frame.height, SearchLayout.header(of: model), SearchLayout.menuReach(of: model)) : SearchLayout.height(of: model)
         }
         if height != frame.height { setFrame(CGRect(x: frame.minX, y: frame.maxY - height, width: SearchLayout.width, height: height), display: true) }
     }
@@ -398,7 +398,12 @@ import SwiftUI
         switch model.page?.content {
         case .edit(let edit, let action): return submit(edit, action)
         case .ask(let ask): model.closePage(); return ask.run()
-        case .actions, .submenu, nil: break
+        case .actions, .submenu, .menu, nil: break
+        }
+        if let source = model.openControl?.source {
+            guard let action = model.pending else { return beep() }
+            if case .run = action.effect { say("\(action.title)，\(Self.spoken(isOn: !action.isOn))") }
+            return run(action, of: source)
         }
         if let focus = model.focus {
             if !model.press(focus, run: { run($0) }) { beep() }   // 勾选项归空格；撤下了的不落到别的上面
@@ -437,8 +442,9 @@ import SwiftUI
     }
     /// 「预览」就是空格那一下，不论怎么触发都在面板上看，不收起。
     private func isPreview(_ action: SearchResult.Action) -> Bool { action.key == Self.space && model.selected?.item.quickLook != nil }
-    /// 当场就做，不复核：提示条与空状态上的按钮没有对应的行。
-    func run(_ action: SearchResult.Action, on row: SearchModel.RowID? = nil) {
+    /// 当场就做，不复核：提示条、空状态上的按钮与「筛选」没有对应的行。
+    /// - Parameter source: 「筛选」属于哪个来源，做完要它重查。
+    func run(_ action: SearchResult.Action, on row: SearchModel.RowID? = nil, of source: String? = nil) {
         switch action.effect {
         case .rewrite(let text, let tokens): model.rewrite(text, tokens)
         case .run where isPreview(action): model.togglePreview()
@@ -448,7 +454,7 @@ import SwiftUI
             // 动作得先开始并占住前台，否则焦点先还回去，动作的窗口就落到后面。
             Task { [ask, catalog = center.catalog, weak self] in
                 var isFailed = false
-                defer { if action.staysOpen { self?.model.settle(isFailed: isFailed) } }
+                defer { if action.staysOpen { self?.model.settle(isFailed: isFailed, of: source) } }
                 do throws(ActionError) { try await body(); _ = back?() } catch {
                     isFailed = true
                     if let back { self?.model.report(error, action.failureTitle ?? "没有完成", isHere: back()); return }   // 面板收起了由通知说，弹窗会抢走键盘
@@ -548,9 +554,12 @@ import SwiftUI
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.type == .keyDown, !isComposing, intake?.isShowing != true {
-            if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, event.charactersIgnoringModifiers?.lowercased() == "k" {
-                model.toggleActions()
-                return true
+            if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command {
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case "k": model.toggleActions(); return true
+                case "f": if model.toggleMenu() { return true }   // 没有「筛选」时照常往下传
+                default: break
+                }
             }
             if press(event) || navigate(event) { return true }
         }
@@ -579,7 +588,7 @@ import SwiftUI
         if key == Self.undoKey, !event.isARepeat, model.statusButton == .undo, typing?.undoManager?.canUndo != true { spent = key; model.undo(); return true }
         if key == Self.space, let option = model.option { spent = key; toggle(option); return true }
         let isLook = key == Self.quickLookKey || key == Self.space && !model.isFiltering && (model.isActionsOpen || model.quickLook != nil)
-        if isLook, model.togglePreview() { return true }
+        if isLook, model.openControl == nil, model.togglePreview() { return true }
         guard let action = model.action(for: key) else { return false }
         spent = key
         perform(action)
@@ -642,7 +651,7 @@ import SwiftUI
     }
     /// 焦点一直在输入框里，旁白不会自己读出列表的变化。换了一组先念组名，到了另一条提示先念那句话。
     private func announce() {
-        if model.isActionsOpen { if let index = model.actionIndex { say(model.actions[index].title) }; return }
+        if model.isActionsOpen { if let action = model.actionIndex.map({ model.actions[$0] }) { say(action.isOn ? "\(action.title)，\(Self.spoken(isOn: true))" : action.title) }; return }
         let focus = model.isFocusChosen ? model.focus : nil, note = focus?.strip == saidStrip ? nil : focus.flatMap(self.note)
         let group = model.group == saidGroup ? nil : model.group?.title
         saidGroup = model.group; saidStrip = focus?.strip

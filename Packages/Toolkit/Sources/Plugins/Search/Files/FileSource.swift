@@ -261,6 +261,8 @@ import SearchCommon
     @MainActor struct Actions {
         var row: (FileHit) -> [SearchResult.Action]
         var verify: (FileHit) -> @MainActor @Sendable () async -> String?
+        /// 没问过这次的范围时，系统搜索开没开。答的是上次问到的，没问过是 nil；同时去问，变了会再发布一次。
+        var isSystemOn: () -> Bool?
         /// 改完偏好，面板会重查。
         var edit: (@escaping @MainActor (inout FilesSettings) -> Void) -> Void
         var openFolders: SearchResult.Action, addFolder: SearchResult.Action, openRules: SearchResult.Action
@@ -270,6 +272,8 @@ import SearchCommon
         var setup: () -> SearchNotice
         var listSkipped: SearchResult.Action
     }
+    /// 结果还在路上就先给：每打一个字「筛选」不闪一下，刚换到「文件」就按 ⌘F 也展得开。
+    func publishControls(_ actions: Actions) { if showsFilter { update(SearchBatch(items: [], isFinal: false, controls: controls(actions))) } }
     func publish(_ actions: Actions) {
         let isDone = pending.isEmpty
         if mode == .start { return update(SearchBatch(items: [], isFinal: isDone, notices: needsFolders ? [actions.setup()] : [])) }
@@ -277,7 +281,7 @@ import SearchCommon
         var items = rows(actions)
         if listsSkipped { items += (blocked.isEmpty ? skipped : FileMerge(skipped + blocked).sorted()).map { FileRows.row($0, in: places, isSkipped: true, showsDate: false, actions: actions.row($0), verify: actions.verify($0)) } }
         let isEmpty = isDone && items.isEmpty
-        update(SearchBatch(items: items, unlisted: found.paths.subtracting(items.map(\.id)), isFinal: isDone, notices: notices(actions, isEmpty: isEmpty), controls: controls(actions, isEmpty: isEmpty),
+        update(SearchBatch(items: items, unlisted: found.paths.subtracting(items.map(\.id)), isFinal: isDone, notices: notices(actions, isEmpty: isEmpty), controls: controls(actions),
                            status: status(items), emptyActions: isEmpty ? emptyActions(actions) : [], failure: isDone ? failure : nil, counts: counts(items), emptyText: isEmpty ? emptyText : nil, place: movedPlace))
     }
     private func rows(_ actions: Actions) -> [SearchResult] {
@@ -364,17 +368,52 @@ import SearchCommon
         let parts = [pending.contains(.contents) ? "正在查正文" : mode == .folders ? "接着输入文件名" : nil, isFull ? "只列出前 \(items.count) 项，再多写几个字" : isCut ? "只列出前 \(FolderLevel.limit) 项" : nil, isPartial || pending.isEmpty && !isBare && level?.contents.isCut == true ? "没找完" : nil].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: "，")
     }
-    private func controls(_ actions: Actions, isEmpty: Bool) -> [SearchControl] {
-        if mode != .files && mode != .browsing { return [] }
+    private func controls(_ actions: Actions) -> [SearchControl] {
         var controls: [SearchControl] = []
-        // 关着时只在没有结果、打开它可能有用时才出现。
-        if case let isOn = settings.searchesContent, isOn && mayHaveContents && !query.words.isEmpty || isEmpty && !isSystemOff && !query.words.isEmpty && mayHaveContents && (mode == .files || goesDeeper) {
-            controls.append(SearchControl(id: "contents", title: "正文", isOn: isOn) { actions.edit { $0.searchesContent = !isOn } })
+        // 开着才留，一眼看得出多查了正文；要打开从「筛选」里开。
+        if settings.searchesContent, mayHaveContents, showsFilter || !query.words.isEmpty { controls.append(SearchControl(id: "contents", title: "正文", isOn: true) { actions.edit { $0.searchesContent = false } }) }
+        if let folder = level?.contents.path, !wantsHidden {
+            if hasNoText, case let isOn = settings.sortsByTime(folder) { controls.append(SearchControl(id: "time", title: "按时间", isOn: isOn) { actions.edit { $0.sort(folder, byTime: !isOn) } }) }
+            if !query.words.isEmpty || query.hasFilters, case let isOn = settings.staysOnLevel { controls.append(SearchControl(id: "level", title: "只看这一层", isOn: isOn) { actions.edit { $0.staysOnLevel = !isOn } }) }
         }
-        guard let folder = level?.contents.path, !wantsHidden else { return controls }
-        if hasNoText, case let isOn = settings.sortsByTime(folder) { controls.append(SearchControl(id: "time", title: "按时间", isOn: isOn) { actions.edit { $0.sort(folder, byTime: !isOn) } }) }
-        if !query.words.isEmpty || query.hasFilters, case let isOn = settings.staysOnLevel { controls.append(SearchControl(id: "level", title: "只看这一层", isOn: isOn) { actions.edit { $0.staysOnLevel = !isOn } }) }
+        if showsFilter { controls.append(SearchControl(id: "filter", title: "筛选", isOn: false, toggle: {}, symbol: "line.3.horizontal.decrease") { self.filterMenu(actions) }) }
         return controls
+    }
+
+    // MARK: 筛选
+
+    /// 对命令和应用没有用（决策 8）。正在选目录时也没有：那些条件是留给选好以后的。
+    private var showsFilter: Bool { switch mode { case .browsing: true; case .files, .folders, .spots, .blank: request.category != nil; case .start, .idle, .choosing: false } }
+    private func filterMenu(_ actions: Actions) -> [SearchResult.Action] {
+        func group(_ id: String, _ title: String, _ items: [SearchResult.Action]) -> SearchResult.Action { SearchResult.Action(id: id, title: title, symbol: "", effect: .submenu { items }) }
+        // 照编号取：没有这一种写法时就不列它，不会列出一个对不上的。
+        let periods = ["today", "yesterday", "7d", "month", "year"].compactMap(FilePeriod.init(rawValue:))
+        let time = group("time", "时间", periods.map { choice(.modified($0)) })
+        // 文件夹没有种类和大小，应用也不分种类。
+        guard mayHaveContents else { return [time] }
+        let sizes: [(bytes: Int64, title: String)] = [(10_000_000, "大于 10 MB"), (100_000_000, "大于 100 MB"), (1_000_000_000, "大于 1 GB")]
+        var menu = [group("kind", "种类", FileType.allCases.map { choice(.type($0)) }), time, group("size", "大小", sizes.map { choice(.size(FileSize(.more, $0.bytes)), $0.title) })]
+        if indexed.map({ !$0.isEmpty }) ?? actions.isSystemOn() ?? false {
+            let isOn = settings.searchesContent
+            menu.append(SearchResult.Action(id: "contents", title: "正文", symbol: "", startsGroup: true, staysOpen: true, effect: .run { actions.edit { $0.searchesContent = !isOn } }, isOn: isOn))
+        }
+        return menu
+    }
+    /// 与手打的一样，只是加上、换掉、去掉一个标签：文字、位置、别的标签都留着。同一项只留一个，手打的并列标签一起换掉。
+    private func choice(_ condition: FileToken, _ title: String? = nil) -> SearchResult.Action {
+        func isSameKind(_ token: SearchToken) -> Bool {
+            switch (FileToken(token), condition) { case (.type?, .type), (.modified?, .modified), (.size?, .size): true; default: false }
+        }
+        var text = request.text, tokens = request.tokens
+        // 写完整了、末尾还没打空格的，已经在起作用，只是没提成标签：同一项的不提出来就换不掉。
+        if let written = FileQuery.lift(text + " ", at: tokens.first { $0.trail != nil }), written.tokens.contains(where: isSameKind) {
+            tokens += written.tokens; text = written.rest
+            while text.last?.isWhitespace == true { text.removeLast() }
+        }
+        let token = condition.token, isOn = tokens.contains { FileToken($0) == condition }, index = tokens.firstIndex(where: isSameKind) ?? tokens.count
+        tokens.removeAll { isOn ? FileToken($0) == condition : isSameKind($0) }
+        if !isOn { tokens.insert(token, at: index) }
+        return SearchResult.Action(id: token.value, title: title ?? token.title, symbol: "", effect: .rewrite(text: text, tokens: tokens), isOn: isOn)
     }
 
     // MARK: 说明

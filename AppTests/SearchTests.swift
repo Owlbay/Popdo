@@ -209,6 +209,127 @@ import Testing
         #expect(model.leave() && model.tokens.isEmpty && model.query == "合" && !model.leave())
     }
 
+    // MARK: 筛选
+
+    @Test func 只加_换_去掉筛选的改写留在原类别_没有可退的一层_连文件夹线索一起去掉才回全部() {
+        let a = ManualSource("a", understandsTokens: true, categories: [.files, .folders]), model = SearchModel(center: CommandRouter.stub(), sources: [a]); defer { model.close() }
+        let picture = token("kind:image", isFilter: true), movie = token("kind:movie", isFilter: true), folder = token("dir:合同")
+        model.open(); model.choose(.files); model.type("报价 -草稿")
+        // 选、换、去掉，再选上以后「清除筛选」：排除词也清掉，文字因此变了，仍算只去掉了筛选。
+        for (text, tokens) in [("报价 -草稿", [picture]), ("报价 -草稿", [movie]), ("报价 -草稿", []), ("报价 -草稿", [picture]), ("报价", [])] {
+            model.rewrite(text, tokens); #expect(model.category == .files && a.requests.last?.category == .files && model.query == text && model.tokens == tokens)
+        }
+        #expect(!model.leave())
+        model.rewrite("报价", [folder, picture]); #expect(model.category == nil); model.choose(.files)            // 加了文件夹线索，照旧
+        model.rewrite("报价", [folder, movie]); #expect(model.category == .files)
+        model.rewrite("报价", []); #expect(model.category == nil && !model.leave())
+        // 在文件夹里选的，Esc 仍一次回到进来以前，不停在选筛选之前。
+        let here = token("at:/合同", trail: []); model.rewrite("", [here]); model.choose(.folders)
+        model.rewrite("", [here, picture]); #expect(model.category == .folders && model.place == here && model.tokens == [here, picture])
+        #expect(model.leave() && model.query == "报价" && model.tokens.isEmpty && !model.leave())
+    }
+    /// 带「筛选」的一批：种类里两项，外加一个开关。
+    private func filter(isOn: Bool = false, ran: @escaping @MainActor @Sendable (String) -> Void = { _ in }) -> SearchControl {
+        SearchControl(id: "filter", title: "筛选", isOn: false, toggle: { ran("不该切换") }, symbol: "line.3.horizontal.decrease") {
+            func pick(_ id: String, _ title: String, isOn: Bool = false) -> SearchResult.Action { .init(id: id, title: title, symbol: "", effect: .rewrite(text: "", tokens: [SearchToken(id: id, source: "文件", title: title, symbol: "", value: id, isFilter: true)]), isOn: isOn) }
+            return [.init(id: "kind", title: "种类", symbol: "", effect: .submenu { [pick("kind:image", "图片", isOn: true), pick("kind:movie", "影片")] }),
+                    .init(id: "contents", title: "正文", symbol: "", startsGroup: true, staysOpen: true, effect: .run { ran("正文") }, isOn: isOn)]
+        }
+    }
+    @Test func 筛选与选中哪一行无关_没有结果_选中的失效了也用得了() async {
+        let (model, source) = files()
+        #expect(!model.toggleMenu())                                                                   // 没有按钮
+        source.update.last!(SearchBatch(items: [], isFinal: false, controls: [filter()]))
+        #expect(model.isWaiting && model.toggleMenu() && model.pending?.id == "kind" && model.unavailable == nil)   // 还在查
+        var gone = item("1"); gone.unavailable = "文件不在了"
+        source.update.last!(SearchBatch(items: [gone], isFinal: true, controls: [filter()])); #expect(model.isActionsOpen && model.unavailable == nil && model.pending?.id == "kind")
+        model.type("没有的"); #expect(!model.isActionsOpen)
+        source.update.last!(SearchBatch(items: [], isFinal: true, controls: [filter()], emptyActions: [.init(id: "clear", title: "清除筛选", symbol: "xmark") {}]))
+        #expect(model.isEmptyResult && model.focus == .button(nil, "clear") && model.toggleMenu() && model.focus == nil && model.pending?.id == "kind")              // 回车归「筛选」，不归「清除筛选」
+        model.move(1); #expect(model.pending?.id == "contents" && model.actionIndex == 1)
+        source.update.last!(SearchBatch(items: [], isFinal: true, controls: [filter(isOn: true)])); #expect(model.pending?.isOn == true)   // 新的一批来了跟着换
+        source.update.last!(SearchBatch(items: [], isFinal: true)); #expect(!model.isActionsOpen)      // 按钮撤了就收起
+    }
+    @Test func 筛选与更多动作互相换_写到一半的名称不丢() {
+        let (model, source) = files(), row = item("1")
+        source.update.last!(SearchBatch(items: [row], isFinal: true, controls: [filter()]))
+        model.toggleActions(); #expect(model.openControl == nil && model.actions.map(\.id) == row.actions.map(\.id))
+        model.toggleMenu(); #expect(model.openControl?.id == "filter" && model.actions.map(\.id) == ["kind", "contents"])
+        model.toggleActions(); #expect(model.openControl == nil && model.isActionsOpen && model.back() && !model.isActionsOpen)
+        model.toggleMenu(); model.toggleMenu(); #expect(!model.isActionsOpen)
+        model.edit(SearchEdit(text: "报价.md") { _ async throws(ActionError) in throw .cancelled }, row.actions[0]); model.write("报价单.md")
+        #expect(model.toggleMenu() && model.page?.text == "报价单.md" && model.openControl == nil)
+    }
+    @Test func 筛选从按钮下面展开_结果再少也放得下_勾与念法() async throws {
+        let (model, source) = files(); var ran: [String] = []
+        source.update.last!(SearchBatch(items: [], isFinal: true, controls: [SearchControl(id: "contents", title: "正文", isOn: true) {}, filter { ran.append($0) }]))
+        let before = SearchLayout.height(of: model), closed = try #require(shown(model).labeled("筛选"))
+        #expect(closed.frame.maxX == SearchLayout.width - 20 && closed.frame.height == 26 && closed.value as? String == "已收起")
+        closed.press(); let height = SearchLayout.height(of: model)
+        #expect(model.openControl != nil && height == max(before, 52 + 79 + 8))
+        #expect(SearchLayout.layerFrame(of: model) == CGRect(x: 424, y: height - 52 - 79, width: 236, height: 79))
+        var list = shown(model)
+        #expect(list.labeled("筛选")?.value as? String == "已展开" && list.labeled("种类")?.frame == CGRect(x: 430, y: 58, width: 224, height: 28) && list.labeled("种类")?.isSelected == true)
+        guard case .submenu(let load)? = model.pending?.effect else { Issue.record("没有下一层"); return }
+        model.expand(model.pending!, load)
+        #expect(await eventually { model.page?.title == "种类" })
+        list = shown(model)
+        #expect(list.labeled("返回") != nil && list.labeled("图片")?.value as? String == "已勾选" && (list.labeled("影片")?.value as? String ?? "") == "" && list.labeled("影片")?.frame.minY == 52 + 6 + 28 * 2)
+        #expect(model.back() && model.openControl != nil && model.actionIndex == 0 && model.back() && !model.isActionsOpen && ran.isEmpty)
+    }
+
+    @Test func 筛选里打字挑_面板不跟着缩() async throws {
+        let (model, source) = files(), kinds = ["图片", "影片", "音频", "文稿", "压缩包", "代码"].map { SearchResult.Action(id: $0, title: $0, symbol: "") {} }
+        source.update.last!(SearchBatch(items: [], isFinal: true, controls: [SearchControl(id: "filter", title: "筛选", isOn: false, toggle: {}) { [.init(id: "kind", title: "种类", symbol: "", effect: .submenu { kinds })] }]))
+        model.toggleMenu(); model.expand(model.pending!) { () async throws(ActionError) in kinds }
+        #expect(await eventually { model.page?.title == "种类" })
+        let height = SearchLayout.height(of: model); #expect(height == CGFloat(268))
+        for text in ["影", "没有的", ""] { model.write(text); #expect(SearchLayout.height(of: model) == height, "\(text)") }
+    }
+    @Test func 浏览时标签与开关再多_筛选仍贴着右边_放大镜与打字的地方都在() throws {
+        func filter(_ title: String) -> SearchToken { SearchToken(id: title, source: "文件", title: title, symbol: "", value: title, isFilter: true) }
+        func toggle(_ title: String, _ isOn: Bool) -> SearchControl { SearchControl(id: title, title: title, isOn: isOn) {} }
+        let filters = ["图片", "最近 7 天", "大于 100 MB"].map(filter)
+        for path in [["个人", "合同"], ["个人", "工作", "合同"], ["个人", "工作", "很长很长很长很长的项目名称", "很长很长很长很长的合同名称"]] { for count in 0...3 { for toggles in [[], [toggle("按时间", false), toggle("只看这一层", false)], [toggle("正文", true), toggle("按时间", true), toggle("只看这一层", true)]] {
+            let (model, source) = files(), field = NSTextField(), note = Comment(rawValue: "\(path) \(count) \(toggles.map(\.title))")
+            var place = SearchToken(id: "at", source: "文件", title: path.last!, symbol: "folder", value: "at:" + path.joined(separator: "/"))
+            place.trail = path.dropLast().map { SearchToken(id: $0, source: "文件", title: $0, symbol: "folder", value: "at:\($0)") }
+            model.rewrite("", [place] + filters.prefix(count))
+            source.update.last!(SearchBatch(items: [item("1")], isFinal: true, controls: toggles + [self.filter()]))
+            let shown = Offstage(SearchView(model: model, field: field) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+            let button = try #require(shown.labeled("筛选")).frame, typing = field.convert(field.bounds, to: nil)
+            #expect(button.maxX == 660 && button.width > 50, note)
+            #expect(typing.width >= 32 && typing.maxX <= (toggles.first.flatMap { shown.labeled($0.title) }?.frame ?? button).minX - 5, note)
+            // 从左到右一个挨一个，都在打字的地方左边；放大镜占着 20 到 42。
+            let crosses = try (["回到进入前的搜索"] + filters.prefix(count).map { "去掉「\($0.title)」" }).map { try #require(shown.labeled($0), note).frame }
+            #expect(crosses[0].minX > 42 + 30 && crosses.last!.maxX <= typing.minX && zip(crosses, crosses.dropFirst()).allSatisfy { $0.maxX < $1.minX }, note)
+            #expect(shown.labeled("标题1")?.frame.minX == SearchLayout.padding && shown.labeled("标题1")?.frame.width == SearchLayout.width - SearchLayout.padding * 2, note)   // 整个面板没有被撑宽
+        } } }
+    }
+    @Test func 原词重查时_只有按钮的一批不清掉列着的_位置换成真实路径以后也一样() {
+        let source = ManualSource("a", understandsTokens: true), model = SearchModel(center: CommandRouter.stub(), sources: [source]); model.open(); defer { model.close() }
+        let typed = token("at:~/文稿/报价", trail: []), real = token("at:~/Documents/报价", trail: [])
+        model.rewrite("", [typed])
+        let buttons = SearchBatch(items: [], isFinal: false, controls: [filter()])
+        source.update.last!(buttons); #expect(model.isWaiting && model.controls.map(\.control.id) == ["filter"])
+        let level = SearchControl(id: "level", title: "只看这一层", isOn: false) {}
+        source.update.last!(SearchBatch(items: [item("1")], isFinal: true, controls: [level, filter()], place: real)); #expect(model.place == real)
+        model.toggle(level, of: "a"); #expect(source.requests.last?.tokens == [real])
+        source.update.last!(buttons); #expect(model.rows.map(\.id.item) == ["1"] && model.unavailable == nil && model.isLoading && model.controls.map(\.control.id) == ["level", "filter"])
+        source.update.last!(SearchBatch(items: [], isFinal: false, controls: [filter()], counts: [.files: SearchCount(value: 0, isExact: false)])); #expect(model.selected?.unavailable == "正在重新确认")   // 真的答了，照旧
+        model.type("词"); source.update.last!(buttons); #expect(model.rows.isEmpty)                    // 换了词，旧的不留
+    }
+    @Test func 从文件换到命令再换回来_不等结果就有筛选() {
+        let source = ManualSource("文件", understandsTokens: true, categories: [.files, .folders]), commands = ManualSource("命令", categories: [.commands])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [source, commands]); defer { model.close() }
+        let buttons = SearchBatch(items: [], isFinal: false, controls: [filter()])
+        model.open(); model.choose(.files); model.type("报价"); source.update.last!(buttons); source.update.last!(SearchBatch(items: [item("1")], isFinal: true, controls: [filter()]))
+        let asked = source.requests.count
+        model.choose(.commands); #expect(source.requests.count == asked && !model.toggleMenu())
+        model.choose(.files); #expect(source.requests.count == asked + 1 && source.requests.last?.text == "报价" && source.requests.last?.session == source.requests[asked - 1].session)   // 问的与上次一模一样
+        source.update.last!(buttons); #expect(model.isWaiting && model.toggleMenu())
+    }
+
     // MARK: 底栏的按键
 
     /// 画出来的底栏里从左到右的几个按键，连键带名称；没有列的念不到。

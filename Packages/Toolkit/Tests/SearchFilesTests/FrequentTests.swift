@@ -115,7 +115,7 @@ import ToolkitTestSupport
         opened(path("一年前.md"), 10, daysAgo: 365)
         let answer = try await bench.start(" ", only: .files).followed()
         #expect(answer.titles == ["今天很长的名称.md", "昨天.md", "前天.md"] && answer.isDone && answer.last?.counts[.files] == SearchCount(value: 3, isExact: true))
-        #expect(answer.items.allSatisfy { $0.verify != nil && $0.actions.first?.id == "open" } && answer.notices.isEmpty && answer.last?.controls.isEmpty == true)
+        #expect(answer.items.allSatisfy { $0.verify != nil && $0.actions.first?.id == "open" } && answer.notices.isEmpty && answer.last?.controls.map(\.title) == ["筛选"])
         #expect(bench.index.queries.isEmpty && bench.spotlight.get { $0.searches.isEmpty })
         #expect(try await bench.start("", only: .folders).followed().titles.first == "个人")   // 「文件夹」照旧列去处
         bench.settings.opens.clear()
