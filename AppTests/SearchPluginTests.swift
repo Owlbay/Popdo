@@ -687,7 +687,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
             if isChosen == false { throw .cancelled }
             while !isDone { try? await Task.sleep(for: .milliseconds(5)) }
             return SearchOutcome(text: "已复制", keepsRow: true)
-        })]
+        }, progressTitle: "正在复制")]
         let (panel, source) = panel(row); defer { isDone = true; panel.dismiss(); other.close() }
         #expect(await soon { panel.isKeyWindow }); press(36, "\r", in: panel)
         #expect(await soon { other.isKeyWindow && isInFront } && panel.isVisible && !panel.isKeyWindow); isChosen = false

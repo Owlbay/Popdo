@@ -261,7 +261,10 @@ extension SearchCategory {
         return texts.isEmpty ? nil : texts.joined(separator: "，")
     }
     /// 底栏那句话后面的按钮。
-    enum StatusButton: String { case undo = "撤销", cancel = "取消" }
+    enum StatusButton {
+        case undo, cancel
+        var title: String { switch self { case .undo: "撤销"; case .cancel: "取消" } }
+    }
     var statusButton: StatusButton? {
         if let work, work.isShown { return .cancel }
         return outcome?.undo != nil && status == outcome?.text ? .undo : nil
@@ -909,10 +912,8 @@ extension SearchCategory {
     /// - Parameter isQuiet: 先不写「正在…」，等 `showWork()`：文件夹还没选好。
     @discardableResult func change(_ action: SearchResult.Action, of row: RowID?, isQuiet: Bool = false, _ body: @escaping @MainActor () async throws(ActionError) -> SearchOutcome) -> Bool {
         guard !isWorking else { return false }
-        // 「复制到…」去掉后半截，「正在复制」才是一句话。
-        let title = action.title.replacing("到…", with: "").replacing("…", with: "")
         pages = []
-        start("正在\(title)", isQuiet: isQuiet) { [weak self] in
+        start(action.progressTitle ?? "正在处理", isQuiet: isQuiet) { [weak self] in
             do throws(ActionError) {
                 let done = try await body()
                 return { [weak self] isHere in

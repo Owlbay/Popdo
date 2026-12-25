@@ -133,12 +133,14 @@ public struct SearchResult: Identifiable, Sendable {
         /// 期间不因授权窗拿走键盘而收起，用户自己点走、换到别的应用仍照常收起。
         /// 与 `opensWindow` 不同：那个一拿回键盘就算窗口关了。
         public var asksSystem: Bool
+        /// 改动磁盘的（`.change`、`.edit`）做的时候底栏写的整句，如「正在移动」；nil 写「正在处理」。面板不拿 `title` 去拼。
+        public var progressTitle: String?
         public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, startsGroup: Bool = false, staysOpen: Bool = false,
                     icon: Icon? = nil, isDestructive: Bool = false, needsLayer: Bool = false, confirmation: String? = nil, opensWindow: Bool = false, effect: Effect,
-                    isOn: Bool = false, asksSystem: Bool = false) {
+                    isOn: Bool = false, asksSystem: Bool = false, progressTitle: String? = nil) {
             self.id = id; self.title = title; self.symbol = symbol; self.key = key; self.failureTitle = failureTitle; self.startsGroup = startsGroup; self.staysOpen = staysOpen
             self.icon = icon; self.isDestructive = isDestructive; self.needsLayer = needsLayer; self.confirmation = confirmation; self.opensWindow = opensWindow; self.effect = effect
-            self.isOn = isOn; self.asksSystem = asksSystem
+            self.isOn = isOn; self.asksSystem = asksSystem; self.progressTitle = progressTitle
         }
     }
 

@@ -39,8 +39,8 @@ import Testing
     }
     isolated deinit { panel.dismiss() }
 
-    private func act(_ id: String, _ title: String? = nil, key: KeyCombo? = nil, staysOpen: Bool = false, isDestructive: Bool = false, confirmation: String? = nil, opensWindow: Bool = false, as effect: SearchResult.Action.Effect? = nil) -> SearchResult.Action {
-        .init(id: id, title: title ?? id, symbol: "doc", key: key, staysOpen: staysOpen, isDestructive: isDestructive, confirmation: confirmation, opensWindow: opensWindow, effect: effect ?? .run { [log] in log.ran.append(id) })
+    private func act(_ id: String, _ title: String? = nil, key: KeyCombo? = nil, staysOpen: Bool = false, isDestructive: Bool = false, confirmation: String? = nil, opensWindow: Bool = false, progress: String? = nil, as effect: SearchResult.Action.Effect? = nil) -> SearchResult.Action {
+        .init(id: id, title: title ?? id, symbol: "doc", key: key, staysOpen: staysOpen, isDestructive: isDestructive, confirmation: confirmation, opensWindow: opensWindow, effect: effect ?? .run { [log] in log.ran.append(id) }, progressTitle: progress)
     }
     /// 一行文件。要复核的，放行之后才答复。
     private func row(_ id: String = "1", verified: Bool = false, _ actions: SearchResult.Action...) -> SearchResult {
@@ -147,11 +147,27 @@ import Testing
         #expect(await eventually { model.status == "放不回去，它还在废纸篓" } && model.statusButton == nil && model.selected?.isDone == true && log.alerts.isEmpty && panel.isOpen)
     }
     @Test func 正在做的时候Esc是取消_不收面板_再按才照常退() async {
-        fill(row("1", act("copy", "复制到…", as: .change { [gate] () throws(ActionError) in try await gate.work(); return SearchOutcome(text: "已复制") }))); enter()
+        fill(row("1", act("copy", "复制到…", progress: "正在复制", as: .change { [gate] () throws(ActionError) in try await gate.work(); return SearchOutcome(text: "已复制") }))); enter()
         #expect(await eventually { model.status == "正在复制" } && model.statusButton == .cancel && shown().labeled("取消") != nil)
         enter(); #expect(log.beeps == 1)                                                    // 一次只做一件
         escape(); #expect(await eventually { !model.isWorking } && panel.isOpen && model.status == nil && model.selected?.unavailable == nil && told.shown.isEmpty)
         escape(); #expect(!panel.isOpen)
+    }
+    /// 标题会换字、会译成别的语言，底栏那句不能从它拼出来。
+    @Test(arguments: ["移动到…", "Move to…", "换了说法"]) func 底栏正在做什么由动作给整句_与标题无关_没给的写正在处理(_ title: String) async {
+        let body: SearchResult.Action.Effect = .change { [gate] () throws(ActionError) in try await gate.work(); return SearchOutcome(text: "已移动") {} }
+        let edit: SearchResult.Action.Effect = .edit(SearchEdit(text: "甲") { [gate] _ throws(ActionError) in try await gate.work(); return SearchOutcome(text: "已改名") })
+        for (progress, shows) in [("正在移动", "正在移动"), (nil, "正在处理")] as [(String?, String)] {
+            for effect in [body, edit] {
+                gate.isOpen = false; fill(row("1", act("move", title, progress: progress, as: effect))); enter()
+                if model.isActionsOpen { model.write("乙"); enter() }
+                #expect(await eventually { model.status == shows } && model.statusButton == .cancel)
+                shown().labeled("取消")?.press(); #expect(await eventually { !model.isWorking } && model.status == nil)
+            }
+            fill(row("1", act("move", title, progress: progress, as: body))); gate.isOpen = true; enter()
+            #expect(await eventually { model.status == "已移动" } && model.statusButton == .undo); shown().labeled("撤销")?.press()
+            #expect(await eventually { !model.isWorking && model.selected?.isDone == false } && model.statusButton == nil)   // 撤销后重查，底栏写「正在查」
+        }
     }
     @Test func 做到一半收起_照常做完_结果用通知说_也能撤销() async {
         let undone = Log()
@@ -245,7 +261,7 @@ import Testing
 
     /// 复制：先选文件夹，再慢慢做。两步各自放行。
     private func copy(_ window: Gate, isCancelled: Bool = false, error: ActionError? = nil, undone: Log? = nil) -> SearchResult.Action {
-        act("copy", "复制到…", opensWindow: true, as: .change { [gate] () throws(ActionError) in
+        act("copy", "复制到…", opensWindow: true, progress: "正在复制", as: .change { [gate] () throws(ActionError) in
             await window.pass(); if isCancelled { throw .cancelled }
             try await gate.work(); if let error { throw error }
             return SearchOutcome(text: "已复制到「归档」", keepsRow: true) { undone?.ran.append("撤销") }

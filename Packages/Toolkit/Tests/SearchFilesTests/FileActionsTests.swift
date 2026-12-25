@@ -69,6 +69,16 @@ import ToolkitTestSupport
         #expect(symbols.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil } == [])
         #expect(Set(actions.map(\.id)).count == actions.count)
     }
+    /// 底栏「正在…」照抄这一句，没给的只写「正在处理」。
+    @Test func 会改磁盘的都给了正在做什么的整句_别的不给() async throws {
+        let files = try await component().files, hit = FileHit(path: root + "/报价", kind: .folder, level: 0, inode: 9, device: 2)
+        let actions = files.list(hit, at: files.site(roots: []), add: { SearchOutcome(text: "") })
+        #expect(actions.filter { $0.progressTitle != nil }.map { [$0.id, $0.progressTitle!] } == [["addFolder", "正在添加到搜索目录"], ["rename", "正在改名"], ["move", "正在移动"], ["copy", "正在复制"], ["trash", "正在移到废纸篓"]])
+        for action in actions {
+            let isShown = switch action.effect { case .change, .edit: true; case .run, .rewrite, .submenu: false }
+            #expect(isShown == (action.progressTitle != nil), "\(action.id)")
+        }
+    }
     @Test func 只打开一个常量_只多那一项() async throws {
         let path = try write("报价.pdf"), files = try await component().files
         files.listsInfo = true; #expect(try await row(path).actions.map(\.title) == Self.titles.filter { $0 != "分享…" })

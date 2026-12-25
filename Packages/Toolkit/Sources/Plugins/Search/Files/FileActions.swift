@@ -59,7 +59,7 @@ import SearchCommon
             })
             if listsInfo { actions.append(run("info", "显示简介", "info.circle", key: KeyCombo(34, .command)) { this throws(ActionError) in try await this.context.service(.fileWork).showInfo(url()) }) }
         }
-        if let add { actions.append(.init(id: "addFolder", title: "添加到搜索目录", symbol: "plus", failureTitle: "没有添加", effect: .change(add))) }
+        if let add { actions.append(.init(id: "addFolder", title: "添加到搜索目录", symbol: "plus", failureTitle: "没有添加", effect: .change(add), progressTitle: "正在添加到搜索目录")) }
 
         actions.append(run("copyFile", "复制文件", "doc.on.doc", key: KeyCombo(8, .command), startsGroup: true, failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.file(FileRef(url(), grant: .searchResult))) })
         actions.append(run("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(path)) })
@@ -73,11 +73,11 @@ import SearchCommon
         // 应用不在这里挪动或删掉，那是卸载（规格「非目标」）。
         let isFixed = site.fixed.contains(path) || category == .apps
         if !isFixed {
-            actions.append(.init(id: "rename", title: "改名…", symbol: "pencil", failureTitle: "没有改名", effect: .edit(renaming(file, name, isFolder: isFolder))))
-            if !site.readOnly.contains(device) { actions.append(change("move", "移动到…", "arrow.forward.folder", failure: "没有移动", opensWindow: true) { this throws(ActionError) in try await this.move(file()) }) }
+            actions.append(.init(id: "rename", title: "改名…", symbol: "pencil", failureTitle: "没有改名", effect: .edit(renaming(file, name, isFolder: isFolder)), progressTitle: "正在改名"))
+            if !site.readOnly.contains(device) { actions.append(change("move", "移动到…", "arrow.forward.folder", progress: "正在移动", failure: "没有移动", opensWindow: true) { this throws(ActionError) in try await this.move(file()) }) }
         }
-        actions.append(change("copy", "复制到…", "doc.on.doc", failure: "没有复制", opensWindow: true) { this throws(ActionError) in try await this.copy(file()) })
-        if !isFixed { actions.append(change("trash", "移到废纸篓", "trash", key: KeyCombo(51, .command), needsLayer: true, failure: "没有移到废纸篓") { this throws(ActionError) in try await this.trash(file()) }) }
+        actions.append(change("copy", "复制到…", "doc.on.doc", progress: "正在复制", failure: "没有复制", opensWindow: true) { this throws(ActionError) in try await this.copy(file()) })
+        if !isFixed { actions.append(change("trash", "移到废纸篓", "trash", key: KeyCombo(51, .command), needsLayer: true, progress: "正在移到废纸篓", failure: "没有移到废纸篓") { this throws(ActionError) in try await this.trash(file()) }) }
         actions[first].startsGroup = true
         return actions
     }
@@ -89,12 +89,12 @@ import SearchCommon
             try await body(self)
         })
     }
-    private func change(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, needsLayer: Bool = false, failure: String, opensWindow: Bool = false,
+    private func change(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, needsLayer: Bool = false, progress: String, failure: String, opensWindow: Bool = false,
                         _ body: @escaping @MainActor @Sendable (FileActions) async throws(ActionError) -> SearchOutcome) -> SearchResult.Action {
         SearchResult.Action(id: id, title: title, symbol: symbol, key: key, failureTitle: failure, needsLayer: needsLayer, opensWindow: opensWindow, effect: .change { [weak self] () throws(ActionError) in
             guard let self else { throw .stale }
             return try await body(self)
-        })
+        }, progressTitle: progress)
     }
 
     // MARK: 看磁盘

@@ -110,10 +110,10 @@ import ToolkitTestSupport
         #expect(SearchCategory.allCases.map(\.rawValue) == ["commands", "apps", "folders", "files"])
         let place = Self.place("at:/个人"), more = SearchResult.Action(id: "no", title: "不用", symbol: "xmark", effect: .run {})
         let action = SearchResult.Action(id: "with", title: "预览.app", symbol: "app", icon: .file(URL(filePath: "/预览.app")), isDestructive: true, needsLayer: true,
-                                         confirmation: "确定？", opensWindow: true, effect: .submenu { [more] })
+                                         confirmation: "确定？", opensWindow: true, effect: .submenu { [more] }, progressTitle: "正在打开")
         guard case .submenu(let layer) = action.effect else { Issue.record("不是下一层"); return }
         #expect(try await layer().map(\.id) == ["no"])
-        #expect(action.icon == .file(URL(filePath: "/预览.app")) && action.confirmation == "确定？")
+        #expect(action.icon == .file(URL(filePath: "/预览.app")) && action.confirmation == "确定？" && action.progressTitle == "正在打开" && more.progressTitle == nil)
         let item = SearchResult(id: "1", title: "合同", icon: .symbol("folder"), origin: "文件", level: 0, actions: [action], category: .folders,
                                 dragFile: URL(filePath: "/合同"), isRemote: true, enter: place, isDeeper: true, verify: { "不在原处了" })
         #expect(await item.verify?() == "不在原处了" && item.enter?.isSamePlace(as: place) == true)

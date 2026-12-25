@@ -172,7 +172,7 @@ struct SearchView: View {
     }
     /// 状态与按键放不下时，从左边起省掉按键，状态不截。
     private var footer: some View {
-        let button = model.statusButton.map { button in PanelFooter.Button(button.rawValue, isAccent: button == .undo) { if button == .undo { model.undo() } else { model.cancelWork() } } }
+        let button = model.statusButton.map { button in PanelFooter.Button(button.title, isAccent: button == .undo) { if button == .undo { model.undo() } else { model.cancelWork() } } }
         let hints = hints
         return ViewThatFits(in: .horizontal) {
             ForEach(0...(model.status == nil ? 0 : hints.count), id: \.self) { PanelFooter(status: model.status, button: button, hints: Array(hints[$0...])) }
