@@ -38,10 +38,14 @@ public enum Working: Sendable, Equatable { case downloading(LanguageID), sending
 public enum TranslationFailure: Error, Sendable, Equatable {
     public enum Unit: Sendable { case characters, segments, kilobytes }
     public enum Quota: Sendable { case monthly, balance }
+    /// 说清原因之后给哪个按钮：服务设置…，或换服务。
+    public enum Remedy: Sendable { case setUp, changeService }
     case cancelled, unknownLanguage, unsupported(LanguageID), sameLanguage(LanguageID)
     case tooLong(count: Int, limit: Int, unit: Unit)
     case needsSetup, badKey, forbidden, rateLimited, quota(Quota)
     case offline, unreachable, server(Int?), timeout(billed: Bool), interrupted, clockSkew, redirected, badReply
+    /// 厂商说得清、上面都装不下的原因。文字是适配器自己写的中文，不照搬回复，面板原样显示。
+    case refused(String, Remedy)
     /// 限制生效、引擎关闭：已收到的片段一并丢弃（SVC-06）。
     case systemOnly, engineClosed
 }

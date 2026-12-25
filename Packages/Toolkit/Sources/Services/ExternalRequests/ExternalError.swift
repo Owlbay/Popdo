@@ -65,7 +65,7 @@ public enum ExternalError: Error, Sendable, Equatable {
             case .transcribe: "账户没开通转写"
             }
         case .rateLimited: "\(name)\(name.gap)请求太频繁"
-        case .quotaExceeded: "\(name)\(name.gap)本月额度用完"
+        case .quotaExceeded: "\(name)\(name.gap)额度用完了"
         case .insufficientBalance: "\(name)\(name.gap)余额不足"
         case .server(let status): "\(name)\(name.gap)出错（\(status)）"
         case .noReply(mayCharge: true): "没收到结果，可能已计费"

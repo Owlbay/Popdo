@@ -8,6 +8,10 @@ public protocol TranslationVendor: Sendable {
     var kind: String { get }
     /// 收不收费。没收到结果时据此提醒可能已计费。
     var isMetered: Bool { get }
+    /// 为假时没有密钥照常进 `authenticate`，`secret` 是空串，如自建的服务。
+    var needsSecret: Bool { get }
+    /// 条款要求译文旁写明的出处。
+    var credit: VendorCredit? { get }
     /// 静态表，不联网。中文写明简繁，其余不带地区。
     var languages: (from: [LanguageID], to: [LanguageID]) { get }
     /// 发之前就知道不行的：语言、长度。`request.from` 为 nil 是交给厂商自己认。
@@ -23,21 +27,46 @@ public protocol TranslationVendor: Sendable {
     func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure>
 }
 
+extension TranslationVendor {
+    public var needsSecret: Bool { true }
+    public var credit: VendorCredit? { nil }
+}
+
+/// 译文旁必须写明的出处。
+public struct VendorCredit: Sendable, Equatable {
+    /// 旁白念它，没有图时也显示它。
+    public var text: String
+    /// 资源名；谷歌要求用它给的图。
+    public var image: String?
+    /// 点了在浏览器里打开。
+    public var link: URL?
+    /// 应用自己再把译文显示出来的地方必须带上出处，带不了就不给（目前只有贴图）。
+    /// 复制给出的是纯文字，不算显示，不带出处。
+    public var mustStay: Bool
+    public init(text: String, image: String? = nil, link: URL? = nil, mustStay: Bool = false) {
+        self.text = text; self.image = image; self.link = link; self.mustStay = mustStay
+    }
+}
+
 /// 服务配置里不保密的几项。
 public struct VendorFields: Sendable, Equatable {
     /// 主机，如 `api-free.deepl.com`。只供核对，改不了去处。
     public var host: String
     /// 应用 ID 这类账号。
     public var account: String?
-    public init(host: String, account: String? = nil) { self.host = host; self.account = account }
+    /// 用户填的区域，没填是 nil。
+    public var region: String?
+    public init(host: String, account: String? = nil, region: String? = nil) { self.host = host; self.account = account; self.region = region }
 }
 /// 一律是 POST；主机取自服务配置。
 public struct VendorCall: Sendable {
     public enum Body: Sendable { case json(Data), form([(name: String, value: String)]) }
     public var path: String
+    /// 网址参数，如接口版本。确认时一并核对，变了旧确认就失效。密钥不许放这里。
+    public var query: [(name: String, value: String)]
     /// 不含时间戳、随机数、密钥与签名。
     public var body: Body
-    public init(path: String, body: Body) { self.path = path; self.body = body }
+    public init(path: String, query: [(name: String, value: String)] = [], body: Body) { self.path = path; self.query = query; self.body = body }
 }
 public struct VendorAuth: Sendable {
     public var headers: [String: String]

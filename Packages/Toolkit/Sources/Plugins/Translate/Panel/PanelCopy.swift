@@ -71,7 +71,7 @@ package enum PanelCopy {
         case .badKey: trouble(spaced(name, "不接受这个密钥"), .editKey)
         case .forbidden: trouble("账户没开通文本翻译", .changeService)
         case .rateLimited: trouble(spaced(name, "请求太频繁"), retry)
-        case .quota(.monthly): trouble(spaced(name, "本月额度用完"), .changeService)
+        case .quota(.monthly): trouble(spaced(name, "额度用完了"), .changeService)
         case .quota(.balance): trouble(spaced(name, "余额不足"), .changeService)
         case .offline: trouble("没有网络", retry)
         case .unreachable: trouble(spaced(name, "连不上"), .changeService)
@@ -81,6 +81,7 @@ package enum PanelCopy {
         case .clockSkew: trouble("电脑时间不准，" + spaced(name, "没有接受"), retry)
         case .redirected: trouble(spaced(name, "把请求转到了别处，没有跟随"), .changeService)
         case .badReply: trouble("看不懂" + spaced(before: true, name, "的回复"), retry)
+        case .refused(let text, let remedy): trouble(text, remedy == .setUp ? .setUp : .changeService)
         case .cancelled, .systemOnly, .engineClosed: trouble(spaced(name, "用不了"), .changeService)   // 前两个到不了这里；引擎一关就按「走不了」显示
         }
     }

@@ -334,23 +334,28 @@ final class TargetPane: NSView {
     let text = makeText(ResultTextView.self)
     var pickRoute: (NSView) -> Void = { _ in }, pickLanguage: (_ isSource: Bool, _ from: NSView) -> Void = { _, _ in }
     private var notice: NoticeView?, trouble: NoticeView?
+    private let credit: CreditButton
     /// 上一次画的字与样子，没变就不重排。
     private var drawn: (text: String?, isStale: Bool) = (nil, false)
     var size = PaneSize.wide { didSet { if size != oldValue { drawn.text = nil; refresh() } } }
 
     init(_ model: PanelModel) {
         self.model = model
+        credit = CreditButton { [unowned model] in model.openCredit() }
         super.init(frame: .zero)
         scroll.documentView = page
         addSubview(scroll)
+        addSubview(credit)
         page.addSubview(text)
         text.isEditable = false
         text.setAccessibilityLabel("译文")
         follow(self) { $0.refresh() }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
 
     private func refresh() {
+        credit.credit = model.credit
         let shown = model.shown, isStale = if case .stale = model.phase { true } else { false }
         text.isHidden = shown == nil
         text.isReceiving = if case .running = model.phase { shown != nil } else { false }
@@ -387,8 +392,7 @@ final class TargetPane: NSView {
     }
     override func layout() {
         super.layout()
-        scroll.frame = bounds
-        let width = bounds.width - 2 * size.inset.width
+        let width = bounds.width - 2 * size.inset.width, rows = [notice, trouble].compactMap(\.self), line = CreditButton.height
         var y = size.inset.height
         if !text.isHidden, let manager = text.layoutManager, let container = text.textContainer {
             text.frame = CGRect(x: size.inset.width, y: y, width: width, height: text.frame.height)
@@ -398,13 +402,71 @@ final class TargetPane: NSView {
             text.frame.size.height = height
             y += height + 10
         }
-        for view in [notice, trouble].compactMap(\.self) {
+        // 出处紧跟译文；放不下时停在底边，译文在它上面滚。
+        let all = rows.reduce(y + (credit.isHidden ? 0 : line + 10)) { $0 + $1.height(width: width) + 10 } - 10 + size.inset.height
+        let isStuck = !credit.isHidden && all > bounds.height, room = bounds.height - (isStuck ? 10 + line + size.inset.height : 0)
+        scroll.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(room, 0))
+        scroll.verticalScrollElasticity = credit.isHidden || isStuck ? .automatic : .none   // 出处不在滚动的那一页里，不能让译文自己弹开
+        if !credit.isHidden {
+            credit.frame = CGRect(x: size.inset.width, y: isStuck ? room + 10 : y, width: min(credit.intrinsicContentSize.width, width), height: line)
+            if !isStuck { y += line + 10 }
+        }
+        for view in rows {
             view.frame = CGRect(x: size.inset.width, y: y, width: width, height: view.height(width: width))
             y += view.frame.height + 10
         }
-        page.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(y - 10 + size.inset.height, bounds.height))
+        page.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(y - 10 + (isStuck ? 0 : size.inset.height), room))
     }
-    var stops: [NSView] { page.keyStops }
+    override func draw(_ dirtyRect: NSRect) { NSColor.card.setFill(); bounds.fill() }
+    var stops: [NSView] { credit.keyStops + page.keyStops }
+}
+
+/// 译文下面的一行出处。有图用原图，不改颜色与比例；读不到时写字。
+final class CreditButton: NSButton {
+    static let height: CGFloat = 16
+    var credit: VendorCredit? { didSet { if credit != oldValue { refresh() } } }
+    private var picture: NSImage?
+    private let open: @MainActor () -> Void
+
+    init(open: @escaping @MainActor () -> Void) {
+        self.open = open
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryChange)
+        target = self; action = #selector(tapped)
+        refresh()
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    private func refresh() {
+        isHidden = credit == nil
+        isEnabled = credit?.link != nil
+        picture = credit?.image.flatMap(NSImage.init(named:)).flatMap { $0.size.height > 0 ? $0 : nil }
+        title = credit?.text ?? ""
+        toolTip = picture == nil ? nil : title
+        cell?.setAccessibilityRole(isEnabled ? .link : .staticText)
+        cell?.setAccessibilityLabel(title); cell?.setAccessibilityValue(isEnabled ? nil : title)
+        invalidateIntrinsicContentSize()
+        superview?.needsLayout = true
+        needsDisplay = true
+    }
+    private var text: NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        return NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.quiet, .paragraphStyle: paragraph])
+    }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: picture.map { $0.size.width * Self.height / $0.size.height } ?? ceil(text.size().width), height: Self.height)
+    }
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { bounds.fill() }
+    override func draw(_ dirtyRect: NSRect) {
+        if let picture { return picture.draw(in: CGRect(origin: .zero, size: intrinsicContentSize), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
+        let text = text, height = text.size().height
+        text.draw(with: CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+    @objc private func tapped() { open() }
 }
 
 /// 一句话和它的按钮。

@@ -27,7 +27,7 @@ public struct ServiceFee: Sendable, Equatable {
     public init(_ text: String, mayCharge: Bool) { self.text = text; self.mayCharge = mayCharge }
     public static let metered = ServiceFee("按用量计费", mayCharge: true)
     public static let byService = ServiceFee("由服务决定", mayCharge: false)
-    public static func quota(characters: Int) -> ServiceFee { ServiceFee("\(characters.formatted()) 字符，计入每月额度", mayCharge: true) }
+    public static func quota(characters: Int) -> ServiceFee { ServiceFee("\(characters.formatted()) 字符，计入免费额度", mayCharge: true) }
 }
 
 /// 确认框的全部文字与内容。只由发送边界从最终请求生成，组件不能自己拼一份。

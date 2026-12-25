@@ -1,5 +1,5 @@
+import AppKit
 import Contracts
-import Foundation
 import Selection
 import TranslateCommon
 
@@ -37,6 +37,8 @@ public final class TranslatePanelComponent: Component {
     private(set) var inline: RegionTranslation?
     /// 选区里的卡怎样念给旁白。
     var voice = RegionVoice()
+    /// 在浏览器里打开网页。测试换成只记录的。
+    var openLink: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// 已关的窗与卡里还没停下的任务，停用要连它们一起等。
     private var leaving: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// 开一扇窗。测试换成只记录、不显示的。
@@ -69,7 +71,9 @@ public final class TranslatePanelComponent: Component {
     }
     public func control(_ control: SessionControl, session: InvocationID) { if control == .reveal { region?.reveal() } }
     private func model(_ input: Content, following version: ContentVersion?) -> PanelModel {
-        PanelModel(input, following: version, target: PanelPreferences.load(preferences).target ?? Languages.system(), tools: tools)
+        let model = PanelModel(input, following: version, target: PanelPreferences.load(preferences).target ?? Languages.system(), tools: tools)
+        model.openLink = openLink
+        return model
     }
 
     // MARK: 选区

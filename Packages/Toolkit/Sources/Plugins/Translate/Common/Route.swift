@@ -23,8 +23,10 @@ public struct RouteInfo: Sendable, Identifiable, Equatable {
     /// 要离开本应用、须先确认的都算，包括本机上的模型服务。
     public var isExternal: Bool
     public var state: State
-    public init(id: TranslationRoute, title: String, symbol: String, isExternal: Bool, state: State = .ready) {
-        self.id = id; self.title = title; self.symbol = symbol; self.isExternal = isExternal; self.state = state
+    /// 译文旁要写的出处。
+    public var credit: VendorCredit?
+    public init(id: TranslationRoute, title: String, symbol: String, isExternal: Bool, state: State = .ready, credit: VendorCredit? = nil) {
+        self.id = id; self.title = title; self.symbol = symbol; self.isExternal = isExternal; self.state = state; self.credit = credit
     }
 }
 public struct LanguageOption: Sendable, Hashable {

@@ -24,7 +24,8 @@ import TranslateCommon
                 case .blocked(let reason): .issue(reason)
                 }
             }
-            return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state)
+            return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state,
+                             credit: vendors.first { $0.kind == entry.service.kind.rawValue }?.credit)
         }
     }
     private func find(_ route: TranslationRoute) -> (entry: ProviderEntry, vendor: any TranslationVendor)? {
@@ -116,7 +117,7 @@ extension ProviderDirectory {
             if isOver { break }
             // 等着的时候服务可能改过。每次都按现在的配置重新预检、重新确认，确认与发送用的是同一份。
             let (id, vendor) = try service()
-            let call = ExternalCall(VendorAdapter(vendor: vendor, request: request, detected: detected), input: (), service: id)
+            let adapter = VendorAdapter(vendor: vendor, request: request, detected: detected), call = ExternalCall(adapter, input: (), service: id)
             let approval: Approval
             do throws(ExternalError) {
                 let comeBack = stage.stepAside()
@@ -132,9 +133,7 @@ extension ProviderDirectory {
             let reply: Result<TranslationOutput, TranslationFailure>
             do throws(ExternalError) { reply = try await external.send(call, approval: approval) } catch {
                 if error == .cancelled { continue }   // 不肯给密钥也是取消，这时还没发出去
-                // 公共错误里只剩状态码，超长这类要对着原文才说得清，再问一次适配器。
-                if case .server(let status) = error, case .failure(let own) = vendor.parse(status: status, body: Data(), request: request) { throw own }
-                throw TranslationFailure(error)
+                throw adapter.failure(for: error)
             }
             var output = try reply.get()
             output.from = output.from ?? detected   // 厂商不分简繁时用本机认出的

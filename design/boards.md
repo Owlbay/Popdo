@@ -201,7 +201,7 @@
 | LangRegionOcr | 选区识字 | 1100 × 600 |
 | LangRegionTrans | 选区翻译 | 1100 × 600 |
 | LangQuick | 框选取字并复制 | 1100 × 600 |
-| LangConfirm | 发送前确认 | 916 × 752 |
+| LangConfirm | 发送前确认 | 1352 × 752 |
 | LangOcrPlain | 识字 · 外接结果 | 980 × 540 |
 | LangTransBusy | 翻译 · 接收中 | 900 × 400 |
 | LangTransBad | 翻译 · 密钥无效 | 900 × 400 |
@@ -210,7 +210,7 @@
 | LangServices | 设置 · 服务 | 900 × 720 |
 | LangServicesLocal | 服务 · 只用系统自带 | 900 × 720 |
 | LangAddModel | 添加服务 · 模型接口 | 900 × 720 |
-| LangAddForms | 添加服务 · 各种类型 | 1190 × 852 |
+| LangAddForms | 添加服务 · 各种类型 | 1570 × 1436 |
 | LangStatesOcr | 识字状态 | 1100 × 440 |
 | LangStatesTrans | 翻译状态 | 1100 × 790 |
 | LangMenus | 语言、服务与模型菜单 | 900 × 300 |
@@ -218,11 +218,16 @@
 | LangOcrDark | 深色 · 识字校对 | 980 × 540 |
 | LangTransDark | 深色 · 翻译 | 900 × 400 |
 | LangRegionTransDark | 深色 · 选区翻译 | 1100 × 600 |
-| LangConfirmDark | 深色 · 发送前确认 | 916 × 752 |
+| LangConfirmDark | 深色 · 发送前确认 | 1352 × 752 |
 | LangSetTransDark | 深色 · 设置 · 翻译 | 900 × 640 |
 | LangServicesDark | 深色 · 设置 · 服务 | 900 × 720 |
 | LangAddModelDark | 深色 · 添加服务 · 模型接口 | 900 × 720 |
 | LangStatesTransDark | 深色 · 翻译状态 | 1100 × 790 |
+| LangTransCredit | 翻译 · 谷歌的出处 | 900 × 400 |
+| LangTransCreditDark | 深色 · 翻译 · 谷歌的出处 | 900 × 400 |
+| LangRegionCredit | 选区翻译 · 小牛的出处 | 1100 × 600 |
+| LangRegionCreditDark | 深色 · 选区翻译 · 小牛的出处 | 1100 × 600 |
+| LangAddFormsDark | 深色 · 添加服务 · 各种类型 | 1570 × 1436 |
 
 ## 语音输入
 

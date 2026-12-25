@@ -9,14 +9,14 @@ import TranslateCommon
 
     @Test("每种失败的文案与出路照画板", arguments: [
         (TranslationFailure.badKey, "DeepL 不接受这个密钥", PanelNotice.Button.editKey), (.forbidden, "账户没开通文本翻译", .changeService),
-        (.rateLimited, "DeepL 请求太频繁", .retry(asks: true)), (.quota(.monthly), "DeepL 本月额度用完", .changeService), (.quota(.balance), "DeepL 余额不足", .changeService),
+        (.rateLimited, "DeepL 请求太频繁", .retry(asks: true)), (.quota(.monthly), "DeepL 额度用完了", .changeService), (.quota(.balance), "DeepL 余额不足", .changeService),
         (.offline, "没有网络", .retry(asks: true)), (.server(503), "DeepL 出错（503）", .retry(asks: true)), (.server(nil), "DeepL 出错", .retry(asks: true)),
         (.timeout(billed: true), "没收到结果，可能已计费", .retry(asks: true)), (.timeout(billed: false), "没收到完整结果，服务可能已处理过", .retry(asks: true)),
         (.tooLong(count: 5312, limit: 5000, unit: .characters), "5,312 / 5,000 字符", .pickPart), (.tooLong(count: 52, limit: 50, unit: .segments), "52 / 50 段", .pickPart),
         (.tooLong(count: 140, limit: 128, unit: .kilobytes), "140 / 128 KB", .pickPart), (.unreachable, "DeepL 连不上", .changeService),
         (.clockSkew, "电脑时间不准，DeepL 没有接受", .retry(asks: true)), (.needsSetup, "DeepL 还没配好", .setUp),
         (.redirected, "DeepL 把请求转到了别处，没有跟随", .changeService), (.badReply, "看不懂 DeepL 的回复", .retry(asks: true)),
-        (.unsupported("bo"), "DeepL 不支持藏语", .changeService),
+        (.unsupported("bo"), "DeepL 不支持藏语", .changeService), (.refused("密钥或区域不对", .setUp), "密钥或区域不对", .setUp), (.refused("内容被拦下了", .changeService), "内容被拦下了", .changeService),
     ]) func failures(_ failure: TranslationFailure, _ text: String, _ button: PanelNotice.Button) {
         #expect(PanelCopy.notice(for: .failed(failure), route: deepL, canUseSystem: true) == PanelNotice(lead: .failure, text: text, buttons: [button]))
     }

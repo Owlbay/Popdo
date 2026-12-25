@@ -277,8 +277,79 @@ import Testing
         #expect(bench.secrets.items.isEmpty && bench.asked.map(\.title) == ["删除「DeepL」？"])
     }
 
+    // MARK: 说明与入口
+
+    /// 免费额度的四家。
+    private static let free: [ProviderKind] = [.google, .azure, .niutrans, .libreTranslate]
+    /// 旁白看得到的名字与角色，从外到里。
+    private func elements(_ view: NSView) -> [(node: NSObject, name: String, role: String)] {
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))   // 没有旁白在用时 SwiftUI 不建这棵树
+        view.frame.size = view.fittingSize; view.layoutSubtreeIfNeeded()
+        func read(_ node: NSObject, _ name: String, _ old: NSAccessibility.Attribute) -> Any? {
+            if node.responds(to: Selector(name)) { return node.perform(Selector(name))?.takeUnretainedValue() }
+            let legacy = NSSelectorFromString("accessibilityAttributeValue:")
+            return node.responds(to: legacy) ? node.perform(legacy, with: old.rawValue)?.takeUnretainedValue() : nil
+        }
+        func walk(_ node: NSObject, _ depth: Int) -> [(NSObject, String, String)] {
+            if depth > 40 { return [] }
+            let name = [read(node, "accessibilityLabel", .description), read(node, "accessibilityTitle", .title), read(node, "accessibilityValue", .value)].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
+            return [(node, name, read(node, "accessibilityRole", .role) as? String ?? "")] + (read(node, "accessibilityChildren", .children) as? [NSObject] ?? []).flatMap { walk($0, depth + 1) }
+        }
+        return walk(view, 0)
+    }
+    private func press(_ name: String, in view: NSView) throws {
+        let action = Selector(("accessibilityPerformPress")), found = elements(view)
+        let node = try #require(found.last { $0.name == name && $0.role == "AXButton" && $0.node.responds(to: action) }?.node, "\(found.map { "\($0.role) \($0.name)" })")
+        _ = unsafeBitCast(node.method(for: action), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, action)
+    }
+    @Test func 说明与去申请都在_点了才打开网页() throws {
+        let kinds = [.deepL] + Self.free, bench = ProviderBench(kinds.map { ProviderBench.plain($0, .translate) })
+        bench.model.add()
+        #expect(bench.model.kinds.map(\.title) == ["DeepL", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"])
+        for kind in kinds {
+            var opened: [URL] = []
+            let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])).environment(\.openURL, OpenURLAction { opened.append($0); return .handled }))
+            let names = elements(host).map(\.name), note = try #require(kind.note)
+            #expect(names.contains(note) && names.contains("去申请") && names.contains("免责声明") == (kind.legal != nil), "\(kind.title)：\(names)")
+            #expect(opened.isEmpty)
+            try press("去申请", in: host)
+            #expect(try opened == [#require(kind.signUp)])
+        }
+        #expect(bench.sent == 0 && bench.reviewer.asked.isEmpty)
+    }
+    @Test func 免责声明默认收起_展开是全文_再点收起() async throws {
+        let bench = ProviderBench([ProviderBench.plain(.google, .translate)]), legal = try #require(ProviderKind.google.legal)
+        let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(.google, [:])))
+        func isShown() -> Bool { elements(host).contains { $0.name == legal } }
+        #expect(!isShown())
+        let height = host.fittingSize.height
+        try press("免责声明", in: host)
+        #expect(await eventually { isShown() } && host.fittingSize.height > height + 100)
+        try press("免责声明", in: host)
+        #expect(await eventually { !isShown() } && host.fittingSize.height == height)
+    }
+    @Test func 没有说明的类型_表单与原来一样() {
+        let bench = ProviderBench(ProviderBench.all + [ProviderBench.plain(.azure, .translate)])
+        for kind in [ProviderKind.youdao, .model, .paddleOCR, .whisper] {
+            let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])))
+            #expect(!elements(host).map(\.name).contains { $0 == "去申请" || $0 == "免责声明" }, "\(kind.title)")
+        }
+        // 同是两格，微软多一行说明（两行字 36、行距 12）；有道没有，也不留空位。
+        func size(_ kind: ProviderKind) -> CGSize { NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:]))).fittingSize }
+        let plain = size(.youdao), noted = size(.azure)
+        #expect(plain.width == 350 && plain.height == noted.height - 48, "\(plain) \(noted)")
+    }
+
     // MARK: 排版
 
+    @Test func 有说明的表单宽440_链接跟在说明后面_放不下才整组换行() {
+        let bench = ProviderBench(Self.free.map { ProviderBench.plain($0, .translate) })
+        func size(_ kind: ProviderKind) -> CGSize { NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:]))).fittingSize }
+        let sizes = Self.free.map(size)
+        #expect(sizes.map(\.width) == [440, 440, 440, 440])
+        // 说明加链接：谷歌三行，其余两行；谷歌比小牛少一格、多一行。
+        #expect(sizes[1].height == sizes[2].height && sizes[2].height == sizes[3].height && sizes[0].height == sizes[1].height - 40 + 18, "\(sizes)")
+    }
     @Test func 表单宽度与格高照画板() {
         let bench = ProviderBench()
         func size(_ view: some View) -> CGSize { let host = NSHostingView(rootView: view); host.layoutSubtreeIfNeeded(); return host.fittingSize }

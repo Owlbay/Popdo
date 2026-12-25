@@ -37,6 +37,16 @@ import TranslateTestSupport
         let model = await desk.done(.lines(RegionCardTests.lines()))
         #expect(await themeFaults("译文卡") { RegionCard(model) { _ in } } == [])
     }
+    @Test func 译文的出处() async throws {
+        let desk = Desk()
+        RegionCardTests.translate(desk)
+        desk.local.routes = [Credits.route(Credits.niu)]
+        let model = await desk.done(.lines(RegionCardTests.lines()))
+        #expect(await faults("短译文", model) == [])
+        #expect(await themeFaults("译文卡") { RegionCard(model) { _ in } } == [])
+        RegionCardTests.translate(desk, (0..<40).map { ("line \($0)", "第\($0)行") })
+        #expect(await faults("长译文", await desk.done(.text("a"))) == [])
+    }
     @Test func 设置区() async {
         let kit = TranslateBench([TranslatePanelComponent.self]), context = kit.bench.settingsContext(for: "translate.panel")
         #expect(await themeFaults("设置区") { Offscreen.host(TranslateDefaultsCard(context), width: 520).window } == [])

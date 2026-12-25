@@ -6,19 +6,20 @@ import TranslateCommon
 /// 贴在选区下方的译文（画板 LangRegionTrans）：译文在上、原文在下，底部是语向、服务和下一步。
 /// 还没有译文时，上面换成一句话和它的按钮（画板 LangStatesTrans）。
 final class RegionCard: FloatingPlate {
-    enum Act { case notice(PanelNotice.Button), copy, pin, open, review, settings }
+    enum Act { case notice(PanelNotice.Button), copy, pin, open, review, settings, credit }
     static let width: CGFloat = 470
     /// 再高就在里面滚动，约五行。
     private static let tallest: CGFloat = 244
-    private static let gap: CGFloat = 6, left: CGFloat = 18, right: CGFloat = 10
+    private static let gap: CGFloat = 6, left: CGFloat = 18, right: CGFloat = 10, space: CGFloat = 14
     private let model: PanelModel, act: @MainActor (Act) -> Void
     let menus: PanelMenuOpener
-    private let words = RegionText(), scroll = NSScrollView()
+    private let words = RegionText(), scroll = NSScrollView(), credit: CreditButton
     private var direction: PanelButton!, route: PanelButton!, review: PanelButton!, pin: CardButton!, open: CardButton!, copy: PanelButton!, stop: PanelButton!
     private var notice: NoticeView?, trouble: NoticeView?
 
     init(_ model: PanelModel, act: @escaping @MainActor (Act) -> Void) {
         self.model = model; self.act = act; menus = PanelMenuOpener(model)
+        credit = CreditButton { act(.credit) }
         super.init()
         menus.openServices = { act(.settings) }
         scroll.documentView = words
@@ -33,7 +34,7 @@ final class RegionCard: FloatingPlate {
         open = CardButton("在窗口中打开", symbol: "arrow.up.right.square") { act(.open) }
         copy = PanelButton(.init(title: "复制译文", style: .primary), height: 32) { _ in act(.copy) }
         stop = PanelButton(.init(title: "停止", symbol: "stop.fill"), height: 32) { _ in act(.notice(.cancel)) }
-        for view in [scroll, direction, route, review, pin, open, stop, copy] as [NSView] { addSubview(view) }
+        for view in [scroll, credit, direction, route, review, pin, open, stop, copy] as [NSView] { addSubview(view) }
         setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("翻译")
         update()
     }
@@ -47,6 +48,7 @@ final class RegionCard: FloatingPlate {
         let isReceiving = if case .running(_, partial: _?) = model.phase { true } else { false }
         words.show(isDone ? pairs.map { ($0.translation ?? "", $0.text) } : model.shown.map { [($0, nil)] } ?? [], width: Self.width - Self.left - Self.right)
         scroll.isHidden = words.isEmpty
+        credit.credit = model.credit
         show(Self.notice(of: model), scroll.isHidden ? .card : .row, in: &notice)
         show(model.trouble.map { PanelNotice(lead: .failure, text: $0, buttons: [], isAlarming: true) }, .row, in: &trouble)
         direction.face.title = PanelCopy.direction(model.from, detected: model.detected, to: model.to)
@@ -103,13 +105,17 @@ final class RegionCard: FloatingPlate {
     private var inner: CGFloat { Self.width - Self.left - Self.right }
     private var body: CGFloat { min(words.frame.height, Self.tallest) }
     override var intrinsicContentSize: NSSize {
-        let text = scroll.isHidden ? 0 : 16 + body
-        return NSSize(width: Self.width, height: rows.reduce(text) { $0 + 10 + $1.height(width: inner) } + 14 + 32 + 10)
+        let text = scroll.isHidden ? 0 : 16 + body + (credit.isHidden ? 0 : Self.space + CreditButton.height)
+        return NSSize(width: Self.width, height: rows.reduce(text) { $0 + 10 + $1.height(width: inner) } + Self.space + 32 + 10)
     }
     override func layout() {
         super.layout()
         scroll.frame = CGRect(x: Self.left, y: 16, width: inner, height: body)
         var y = scroll.isHidden ? 0 : scroll.frame.maxY
+        if !credit.isHidden {
+            credit.frame = CGRect(x: Self.left, y: y + Self.space, width: min(credit.intrinsicContentSize.width, inner), height: CreditButton.height)
+            y = credit.frame.maxY
+        }
         for row in rows {
             row.frame = CGRect(x: Self.left, y: y + 10, width: inner, height: row.height(width: inner))
             y = row.frame.maxY

@@ -199,6 +199,10 @@ import Testing
         _ = bench.form(.deepL, [.secret: ProviderBench.key])
         let form = try #require(bench.model.sheet)
         await check("服务表单") { window(ProviderSheet(model: bench.model, sheet: form)) }
+        let google = ProviderBench([ProviderBench.plain(.google, .translate)])
+        _ = google.form(.google, [:])
+        let noted = try #require(google.model.sheet)
+        await check("服务表单-说明") { window(ProviderSheet(model: google.model, sheet: noted)) }
     }
     /// 现在只有密钥那一格有占位字。
     @Test func 服务表单的占位字是主题的次要色() throws {

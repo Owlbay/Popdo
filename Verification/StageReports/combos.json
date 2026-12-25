@@ -10,7 +10,7 @@
     {"id": "ocr.text", "plugin": "ocr", "title": "识字 · 识字", "stage": "P0", "isOnByDefault": true, "modules": ["OCRVision", "OCRQuickCopy", "OCRExternal"]},
     {"id": "translate.system", "plugin": "translate", "title": "翻译 · 系统翻译", "stage": "P1", "isOnByDefault": true, "modules": ["TranslateSystem"]},
     {"id": "translate.model", "plugin": "translate", "title": "翻译 · 模型翻译", "stage": "P1", "isOnByDefault": false, "modules": ["TranslateModel"]},
-    {"id": "translate.api", "plugin": "translate", "title": "翻译 · 翻译接口", "stage": "P1", "isOnByDefault": false, "modules": ["TranslateAPI", "TranslateDeepL", "TranslateYoudao"]},
+    {"id": "translate.api", "plugin": "translate", "title": "翻译 · 翻译接口", "stage": "P1", "isOnByDefault": false, "modules": ["TranslateAPI", "TranslateDeepL", "TranslateYoudao", "TranslateGoogle", "TranslateAzure", "TranslateNiu", "TranslateLibre"]},
     {"id": "speech.dictation", "plugin": "speech", "title": "语音输入 · 听写", "stage": "P1", "isOnByDefault": false, "modules": ["SpeechDictation", "SpeechInsert", "SpeechExternal"]},
     {"id": "record.video", "plugin": "record", "title": "录制 · 视频", "stage": "P2", "isOnByDefault": false, "modules": ["RecordVideo"]},
     {"id": "record.gif", "plugin": "record", "title": "录制 · 动图", "stage": "P2", "isOnByDefault": false, "modules": ["RecordGIF"]},
