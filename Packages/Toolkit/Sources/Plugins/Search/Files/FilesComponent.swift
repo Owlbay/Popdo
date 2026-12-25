@@ -217,9 +217,10 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 async let index: Void? = self?.askIndex(run)
                 async let system: Void? = self?.askSystem(run)
                 async let opened: Void? = self?.askOpened(run)
+                async let aliases: Void? = self?.askAliases(run)
                 _ = await (index, system)
                 await self?.askSkipped(run)
-                await opened   // 可能停在一块不答复的盘上，别的不等它
+                _ = await (opened, aliases)   // 可能停在一块不答复的盘上，别的不等它们
             }
         }
     }
@@ -414,7 +415,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 先读这一层，换成真实路径；更深的再去问索引与系统搜索，都没有才当场往下找。
     private func browse(_ run: FileSearch) async {
         guard let path = run.place else { return finish(run, .level) }
-        guard let disk = try? context.service(.fileDisk) else { run.fail(.missing(Capability.fileDisk.id)); return finish(run, .level, .index, .names, .contents, .walk, .opened) }
+        guard let disk = try? context.service(.fileDisk) else { run.fail(.missing(Capability.fileDisk.id)); return finish(run, .level, .index, .names, .contents, .walk, .opened, .aliases) }
         let places = run.places, excludes = ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups)
         guard var look = await lane.run("list:\(path)", { FolderLevel.open(path, disk) }), isWanted(run) else { return }
         // 固定的文件夹可能换了挂载点。
@@ -520,6 +521,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         async let index: Void = askIndex(run)
         async let system: Void = askSystem(run)
         async let opened: Void = askOpened(run)
+        async let aliases: Void = askAliases(run)
         _ = await (index, system)
         if isWanted(run), run.canWalk {
             var isNeeded = !run.isAnswered
@@ -534,7 +536,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             if isNeeded, isWanted(run) { await walk(run, disk) }
         }
         finish(run, .walk)
-        await opened
+        _ = await (opened, aliases)
     }
     private func walk(_ run: FileSearch, _ disk: any FileDisk) async {
         guard let level = run.level?.contents else { return }
@@ -648,6 +650,33 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         finish(run, .opened)
     }
+    /// 靠别名对得上的：照存着的位置直接去找，不问索引，没加进搜索目录的也有。找不到的不列。
+    private func askAliases(_ run: FileSearch) async {
+        guard isWanted(run), run.pending.contains(.aliases) else { return }
+        guard let disk = try? context.service(.fileDisk) else { return finish(run, .aliases) }
+        let bell = start { [weak self] in   // 理由同 `askOpened`
+            try? await Task.sleep(for: .milliseconds(80))
+            self?.finish(run, .aliases)
+        }
+        defer { bell.cancel() }
+        let places = FilePlaces(settings, fileIndex?.roots)
+        await withTaskGroup(of: (FolderAlias, FileHit?).self) { [lane] group in
+            for (alias, level) in run.named {
+                // 名目固定，一块不答复的盘不会每打一个字就又停住一条线程。级别因此另给。
+                group.addTask {
+                    var hit = await lane.run("alias:\(alias.id)") { AliasedFolder.find(alias.place, in: places, disk) } ?? nil
+                    hit?.level = level
+                    return (alias, hit)
+                }
+            }
+            for await (alias, hit) in group {
+                guard let hit, isWanted(run), run.add(hit, alias: alias.alias) else { continue }
+                remember(hit.path, for: alias.id)
+                publish(run)
+            }
+        }
+        finish(run, .aliases)
+    }
     private func askSystem(_ run: FileSearch) async {
         guard run.pending.contains(.names) else { return }
         let known = indexed.flatMap { $0.session == run.request.session ? $0.folders : nil } ?? [], scopes = run.scopes
@@ -760,7 +789,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 return try await addFolder(hit.path, run)
             }
         }
-        var actions = files.list(hit, at: site, enter: isFolder ? run.entering(hit.path) : nil, choose: choose, pin: pin(hit, in: run), add: add, parent: run.parentAction(for: hit.path))
+        var actions = files.list(hit, at: site, enter: isFolder ? run.entering(hit.path) : nil, choose: choose, pin: pin(hit, in: run), alias: isFolder ? aliasing(hit) : nil, add: add, parent: run.parentAction(for: hit.path))
         if add != nil, let index = actions.firstIndex(where: { $0.id == "addFolder" }) { actions[index].asksSystem = true }
         for id in ["open", "openWith"] { if let index = actions.firstIndex(where: { $0.id == id }) { count(&actions[index], hit) } }
         return actions
@@ -811,6 +840,42 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         return FileRows.gone
     }
 
+    // MARK: 别名
+
+    private func alias(at path: String) -> FolderAlias? { settings.aliases.first { $0.place.path == path } }
+    private func aliasing(_ hit: FileHit) -> SearchResult.Action {
+        let path = hit.path
+        return .init(id: "alias", title: "设置别名…", symbol: "tag", failureTitle: "没有设置别名", effect: .edit(SearchEdit(text: alias(at: path)?.alias ?? "", validate: { [weak self] text in
+            let text = FolderAlias.trimmed(text)
+            if text.isEmpty { return nil }
+            if let problem = FolderAlias.problem(in: text) { return problem }
+            guard let self else { return nil }
+            return settings.aliases.count >= FilesSettings.aliasLimit && alias(at: path) == nil ? "先清除一个别名" : nil
+        }, commit: { [weak self] text throws(ActionError) in
+            guard let self else { throw .stale }
+            return try await setAlias(FolderAlias.trimmed(text), of: path)
+        })), progressTitle: "正在设置别名")
+    }
+    /// - Parameter alias: 空的是去掉。
+    private func setAlias(_ alias: String, of path: String) async throws(ActionError) -> SearchOutcome {
+        if alias.isEmpty { try change { $0.aliases.removeAll { $0.place.path == path } } } else {
+            let disk = try context.service(.fileDisk)
+            guard let spot = await lane.run(nil, { disk.spot(of: path) }) ?? nil else { throw .failed(.file, FileRows.gone) }
+            let new = FolderAlias(place: SavedPlace(spot, path: path, name: Self.title(of: path)), alias: alias)
+            try change { settings in
+                // 换过挂载点的那个又设了一次：认位置，不加成两条。
+                if let old = settings.aliases.firstIndex(where: { $0.id == new.id }) { settings.aliases[old] = new } else { settings.aliases.append(new) }
+            }
+        }
+        latest?.forgetAlias(of: path)
+        if let latest { publish(latest) }
+        return SearchOutcome(text: alias.isEmpty ? "已清除别名" : "已设置别名", keepsRow: true)
+        func change(_ body: (inout FilesSettings) -> Void) throws(ActionError) {
+            settings = try FilesSettings.edit(context.service(.preferences), body)
+            try? context.service(.handoff).changes.send()   // 设置页写着有几个
+        }
+    }
+
     // MARK: 固定
 
     /// 已固定的给「取消固定」。文件夹里的应用不给：固定应用是应用来源的事，两边各存一份就重了。
@@ -841,11 +906,13 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     }
     /// 查出来的不动：那一行标着「已处理」，撤销后面板会重问。「固定」一组里可能还列着它里面的，要换成新位置。
     private func follow(from old: String, to new: String) async {
-        guard !settings.pins.isEmpty, let disk = try? context.service(.fileDisk) else { return }
+        guard !settings.pins.isEmpty || !settings.aliases.isEmpty, let disk = try? context.service(.fileDisk) else { return }
         guard let (from, to) = await lane.run(nil, { (disk.spot(of: old), disk.spot(of: new)) }), let from, let to, let preferences = try? context.service(.preferences) else { return }
         var renamed: [String: String] = [:]
+        let aliases = settings.aliases
         guard let new = try? FilesSettings.edit(preferences, { renamed = $0.follow(from: from, to: to, path: new) }) else { return }
         settings = new
+        if new.aliases != aliases { try? context.service(.handoff).changes.send() }
         let rows = renamed.mapValues { rowIDs[$0] ?? $0 }
         renamed.values.forEach { rowIDs[$0] = nil }
         rowIDs.merge(rows) { $1 }
@@ -855,12 +922,15 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 存着的位置现在的路径。路径没变时只问它自己那块盘。盘没插是 nil。
     private func locate(_ place: SavedPlace) async -> String? {
         guard let disk = try? context.service(.fileDisk) else { return nil }
-        return await lane.run("locate:\(place.id)") { disk.spot(of: place.path) == place.spot ? place.path : disk.path(of: place.spot) } ?? nil
+        return await lane.run("locate:\(place.id)") { AliasedFolder.path(of: place, disk) } ?? nil
     }
     /// 路径变了就存回去。
     private func remember(_ path: String, for id: String) {
-        guard settings.pins.contains(where: { $0.id == id && $0.place.path != path }) else { return }
-        try? changePins { settings in for index in settings.pins.indices where settings.pins[index].id == id { settings.pins[index].place.path = path } }
+        guard (settings.pins.map(\.place) + settings.aliases.map(\.place)).contains(where: { $0.id == id && $0.path != path }) else { return }
+        try? changePins { settings in
+            for index in settings.pins.indices where settings.pins[index].id == id { settings.pins[index].place.path = path }
+            for index in settings.aliases.indices where settings.aliases[index].id == id { settings.aliases[index].place.path = path }
+        }
     }
     /// 要进的文件夹是固定的、在固定的里面，或正是某个固定项所在的（「看所在的文件夹」）：它现在在哪。
     private func relocated(_ path: String) async -> String? {
@@ -872,14 +942,11 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 「固定」一组里的，执行之前：先照位置找到现在的路径，再看还在不在、种类对不对。不比文件号：很多应用存盘会换掉原文件。
     private func verify(_ id: String) async -> String? {
         guard let pin = settings.pins.first(where: { rowID($0) == id }) else { return FileRows.lost }
-        /// 撤了权、不在线的目录里面的一个也不碰（FIL-02）。
         func blocked(_ path: String) -> String? {
-            guard FilePlaces(settings, fileIndex?.roots).isHidden(path) else { return nil }
-            let recorded = Dictionary(settings.roots.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
-            switch fileIndex?.roots.first(where: { root in root.display.hidesResults && (root.path ?? recorded[root.id]).map { FilePlaces.contains(path, in: $0) } == true })?.display {
-            case .offline: return FileRows.offline
-            case .denied: return FileRows.denied
-            default: return nil   // 目录自己不见了，里面的照样看得
+            switch FilePlaces(settings, fileIndex?.roots).blocker(of: path) {
+            case .offline: FileRows.offline
+            case .denied: FileRows.denied
+            default: nil
             }
         }
         if let reason = blocked(pin.place.path) { return reason }
@@ -933,4 +1000,28 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             return action
         }
     }
+}
+
+/// 照存着的位置找一个文件夹。会碰磁盘，只在 `DiskLane` 上调用；搜索与设置里的表单共用。
+enum AliasedFolder {
+    enum State: Equatable { case /* 现在的路径 */ here(String), gone, offline, denied }
+    /// - Parameter places: 撤了权、不在线的目录里面的一个也不碰（FIL-02）。
+    static func find(_ place: SavedPlace, in places: FilePlaces, _ disk: any FileDisk) -> FileHit? {
+        guard !places.isHidden(place.path), let path = path(of: place, disk), !places.isHidden(path) else { return nil }
+        return folder(at: path, disk)
+    }
+    private static func folder(at path: String, _ disk: any FileDisk) -> FileHit? {
+        guard case .found(let facts) = disk.look(path) else { return nil }
+        var hit = FileHit(path: path, kind: facts.kind, level: 0, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder)
+        if facts.kind == .link { hit.leadsToFolder = disk.leadsToFolder(path) }
+        return hit.category == .folders ? hit : nil
+    }
+    static func state(_ place: SavedPlace, in places: FilePlaces, _ disk: any FileDisk) -> State {
+        func blocked(_ path: String) -> State? { places.blocker(of: path).map { $0 == .denied ? .denied : .offline } }
+        if let state = blocked(place.path) { return state }
+        guard let path = path(of: place, disk) else { return .offline }
+        return blocked(path) ?? (disk.look(path) == .unknown || folder(at: path, disk) != nil ? .here(path) : .gone)
+    }
+    /// 路径没变时只问它自己那块盘。盘没插是 nil。
+    static func path(of place: SavedPlace, _ disk: any FileDisk) -> String? { disk.spot(of: place.path) == place.spot ? place.path : disk.path(of: place.spot) }
 }

@@ -9,22 +9,26 @@ struct FilePlaces: Sendable {
     /// 查得到的目录，里层的在前。
     private let roots: [Root]
     /// 命中要隐藏的目录：读不了、不在线。
-    private let hidden: [String]
-    init(roots: [Root], hidden: [String] = []) { self.roots = roots.sorted { $0.path.count > $1.path.count }; self.hidden = hidden }
+    private let hidden: [(path: String, display: RootStatus.Display)]
+    init(roots: [Root], hidden: [(path: String, display: RootStatus.Display)] = []) { self.roots = roots.sorted { $0.path.count > $1.path.count }; self.hidden = hidden }
     /// - Parameter known: 各目录此刻的状态；没有独立索引时是 nil，照设置里记的位置。
     init(_ settings: FilesSettings, _ known: [RootStatus]?) {
         guard let known else { self.init(roots: settings.roots.map { Root(id: $0.id, title: $0.title, path: $0.path) }); return }
         let recorded = Dictionary(settings.roots.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
         self.init(roots: known.compactMap { root in root.display.hidesResults ? nil : root.path.map { Root(id: root.id, title: root.title, path: $0) } },
-                  hidden: known.compactMap { $0.display.hidesResults ? $0.path ?? recorded[$0.id] : nil })
+                  hidden: known.compactMap { root in root.display.hidesResults ? (root.path ?? recorded[root.id]).map { ($0, root.display) } : nil })
     }
 
     static func contains(_ path: String, in folder: String) -> Bool { path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/") }
     func root(of path: String) -> Root? { roots.first { Self.contains(path, in: $0.path) } }
     func root(_ id: UUID) -> Root? { roots.first { $0.id == id } }
     func isHidden(_ path: String) -> Bool {
-        guard let cover = hidden.filter({ Self.contains(path, in: $0) }).map(\.count).max() else { return false }
+        guard let cover = hidden.lazy.filter({ Self.contains(path, in: $0.path) }).map(\.path.count).max() else { return false }
         return root(of: path).map { $0.path.count <= cover } ?? true
+    }
+    /// 盖住它的目录为什么读不了：`offline` 或 `denied`，里面的一个也不碰（FIL-02）。目录只是自己不见了的不算，里面的照样看得。
+    func blocker(of path: String) -> RootStatus.Display? {
+        isHidden(path) ? hidden.first { $0.display != .missing && Self.contains(path, in: $0.path) }?.display : nil
     }
     /// 系统搜索要查的目录：个人目录加已添加的，套在别的里面的不重复给。
     var scopes: [String] {

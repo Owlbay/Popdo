@@ -19,7 +19,7 @@ import SearchCommon
         /// 问的是「应用」，又不在文件夹里：那是应用来源的事，答空。
         case idle
     }
-    enum Step { case index, names, contents, level, walk, skipped, spots, opened }
+    enum Step { case index, names, contents, level, walk, skipped, spots, opened, aliases }
 
     let request: SearchRequest, query: FileQuery, mode: Mode
     let settings: FilesSettings
@@ -27,6 +27,10 @@ import SearchCommon
     let opens: OpenRanks
     /// 固定的。在这次查询里固定、取消了就换成新的，再发布一次。
     var pins: [PinnedFile] { didSet { found.pinned = Set(pins.map(\.place.path)) } }
+    /// 要找的字靠别名对得上的文件夹，各是第几级。
+    let named: [(alias: FolderAlias, level: Int)]
+    /// 其中找到了的，路径对别名：行尾画它。别名改了、清了就去掉。
+    private var aliases: [String: String] = [:]
     /// 各目录的状态。撤权没有通知，可能查到一半才发现，所以收到索引的答复时换成那时的。
     private(set) var places: FilePlaces, roots: [RootStatus]
     let hasIndex: Bool
@@ -89,6 +93,7 @@ import SearchCommon
             if query.words.isEmpty, let last = query.folders.popLast() { query.words = [last] }
         }
         self.query = query
+        named = Self.named(settings.aliases, query)
         found = FileMerge(pinned: Set(pins.map(\.place.path)), opens: opens, isByTime: query.isByTime)
         guard let wanted = query.place else { return }
         guard let id = wanted.root else { place = wanted.path; return }
@@ -148,8 +153,34 @@ import SearchCommon
         }
         if !known.isEmpty, mode == .blank || !query.words.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
         if pending.contains(.names), !isTooShort, searchesContents { pending.insert(.contents) }
+        if !named.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.aliases) }
         return pending
     }
+    /// 比法与应用的别名一样：几个词都要命中，级别取最差的一个；整句另比一次。名称自己就对得上、不比别名差的，不算靠别名。
+    private static func named(_ aliases: [FolderAlias], _ query: FileQuery) -> [(alias: FolderAlias, level: Int)] {
+        let needles = query.words.map(query.needle), whole = needles.joined(separator: " ")
+        if aliases.isEmpty || needles.isEmpty || query.category == .files || query.category == .apps { return [] }
+        let matcher = FileMatcher(query)
+        return aliases.compactMap { alias in
+            let own = Names.key(alias.alias)
+            if !needles.contains(where: { Names.level(own, $0) != nil }) { return nil }
+            let name = Names.key((alias.place.path as NSString).lastPathComponent), each = needles.map { needle in [own, name].compactMap { Names.level($0, needle) }.min() }
+            let level = [Names.level(own, whole), each.contains(nil) ? nil : each.compactMap(\.self).max()].compactMap(\.self).min()
+            return level.flatMap { $0 < matcher.level(name) ?? .max && matcher.accepts(name) ? (alias, $0) : nil }
+        }
+    }
+    /// 收下靠别名找到的一个。用户自己点名要的，不套「不查找」与内置规则；别的条件照看。
+    /// - Returns: 列不列它。
+    func add(_ hit: FileHit, alias: String) -> Bool {
+        let path = hit.path, folder = level?.contents.path, matcher = FileMatcher(query)
+        guard hit.category == .folders, !places.isHidden(path), folder.map({ path != $0 && FilePlaces.contains(path, in: $0) }) ?? true,
+              matcher.passes(hit.name, hit.kind, modified: hit.modified, size: hit.size), query.folders.isEmpty || matcher.accepts(ancestors: places.ancestors(of: path, from: folder).map { $0.map(Names.key) }) else { return false }
+        aliases[path] = alias
+        found.add([hit])
+        return true
+    }
+    /// 正显示着的时候改了别名。这一行留着，等重查才走。
+    func forgetAlias(of path: String) { aliases[path] = nil }
     /// 自己去看一眼的：打开过的与固定的。`id` 见 `FileHit.openID`，nil 是只认位置。
     var known: [(path: String, id: String?)] {
         let recent = opens.recent.map { (path: $0.path, id: $0.id ?? "") }
@@ -321,6 +352,7 @@ import SearchCommon
         if let unreadable { return update(SearchBatch(items: [], isFinal: true, emptyActions: emptyActions(unreadable, actions), emptyText: Self.text(unreadable), place: movedPlace)) }
         var items = rows(actions)
         if listsSkipped { items += (blocked.isEmpty ? skipped : FileMerge(skipped + blocked).sorted()).map { FileRows.row($0, in: places, isSkipped: true, showsDate: false, actions: actions.row($0), verify: actions.verify($0), container: container(of: $0.path)) } }
+        if !aliases.isEmpty { for index in items.indices { if let alias = aliases[items[index].id] { items[index].accessories.append(.tag(alias)) } } }
         if !pins.isEmpty {
             let dates = Dictionary(pins.map { ($0.place.path, $0.pinnedAt) }, uniquingKeysWith: { first, _ in first })
             for index in items.indices { if let date = dates[items[index].id] { items[index].pinnedAt = date; items[index].accessories.append(FileRows.pin) } }
@@ -380,9 +412,9 @@ import SearchCommon
     /// 正在选目录时没输入字就列全部已添加的，输入了就从里面挑。
     private func chosenRoots(_ actions: Actions) -> [SearchResult] {
         let matcher = FileMatcher(query)
-        return roots.filter { !$0.display.hidesResults && (query.words.isEmpty || matcher.level(Names.key($0.title)) != nil && query.folders.isEmpty) }.compactMap { root in
+        return roots.filter { !$0.display.hidesResults && (query.words.isEmpty || matcher.level(Names.key($0.title)) != nil && query.folders.isEmpty || $0.path.map { aliases[$0] != nil } == true) }.compactMap { root in
             guard let path = root.path else { return nil }
-            let hit = FileHit(path: path, kind: .folder, level: matcher.level(Names.key(root.title)) ?? 3)
+            let hit = FileHit(path: path, kind: .folder, level: [matcher.level(Names.key(root.title)), aliases[path].flatMap { _ in found[path]?.level }].compactMap(\.self).min() ?? 3)
             var row = FileRows.row(hit, in: places, actions: actions.row(hit), verify: actions.verify(hit), container: container(of: path))
             row.title = root.title
             row.subtitle = places.location(of: path)

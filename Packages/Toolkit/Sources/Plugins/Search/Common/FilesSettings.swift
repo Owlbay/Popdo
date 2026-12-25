@@ -18,25 +18,34 @@ public struct FilesSettings: OpenCounting, Sendable {
     /// 从 Popdo 打开过的文件与文件夹，用 `opens` 读写。
     public var openCounts: OpenCounts?
     private var pinnedFiles: LossyList<PinnedFile>?
+    private var folderAliases: LossyList<FolderAlias>?
     public init() {}
 
     /// 固定的文件与文件夹，照固定的先后。
     public static let pinLimit = 8
     public var pins: [PinnedFile] { get { pinnedFiles?.items ?? [] } set { pinnedFiles = newValue.isEmpty ? nil : LossyList(newValue) } }
+    /// 文件夹的别名，照设的先后。
+    public static let aliasLimit = 32
+    public var aliases: [FolderAlias] { get { folderAliases?.items ?? [] } set { folderAliases = newValue.isEmpty ? nil : LossyList(newValue) } }
     /// 在 Popdo 里改名、移动了：存着的位置跟着改，它里面的也一起。
     /// - Parameter path: 新的完整路径。
     /// - Returns: 改了的那几条固定，新编号对原来的编号。
     @discardableResult public mutating func follow(from old: VolumeSpot, to new: VolumeSpot, path: String) -> [String: String] {
-        let moved = pins.map { $0.place.followed(from: old, to: new, path: path) }, taken = Set(moved.compactMap { $0?.id })
-        if taken.isEmpty { return [:] }
-        let renamed = Dictionary(zip(pins, moved).compactMap { pin, place in place.map { ($0.id, pin.id) } }, uniquingKeysWith: { first, _ in first })
-        pins = zip(pins, moved).compactMap { pin, place in
-            guard let place else { return taken.contains(pin.id) ? nil : pin }   // 新位置上原来记着的那个早就不在了
-            var pin = pin
-            pin.place = place
-            return pin
-        }
+        aliases = Self.followed(aliases, \.place, from: old, to: new, path: path).items
+        let (items, renamed) = Self.followed(pins, \.place, from: old, to: new, path: path)
+        pins = items
         return renamed
+    }
+    private static func followed<Item>(_ items: [Item], _ at: WritableKeyPath<Item, SavedPlace>, from old: VolumeSpot, to new: VolumeSpot, path: String) -> (items: [Item], renamed: [String: String]) {
+        let moved = items.map { $0[keyPath: at].followed(from: old, to: new, path: path) }, taken = Set(moved.compactMap { $0?.id })
+        if taken.isEmpty { return (items, [:]) }
+        let renamed = Dictionary(zip(items, moved).compactMap { item, place in place.map { ($0.id, item[keyPath: at].id) } }, uniquingKeysWith: { first, _ in first })
+        return (zip(items, moved).compactMap { item, place in
+            guard let place else { return taken.contains(item[keyPath: at].id) ? nil : item }   // 新位置上原来记着的那个早就不在了
+            var item = item
+            item[keyPath: at] = place
+            return item
+        }, renamed)
     }
 
     /// 浏览这个文件夹时按不按时间排。「下载」默认按，其他默认按名称。
@@ -115,6 +124,26 @@ public struct PinnedFile: Codable, Equatable, Identifiable, Sendable {
     public var pinnedAt: Date
     public var id: String { place.id }
     public init(place: SavedPlace, isFolder: Bool, pinnedAt: Date = .now) { self.place = place; self.isFolder = isFolder; self.pinnedAt = pinnedAt }
+}
+/// 一个文件夹的别名。没加进搜索目录的也能有。
+public struct FolderAlias: Codable, Equatable, Identifiable, Sendable {
+    /// 至多几个字，与应用的别名一样。
+    public static let longest = 32
+    public var place: SavedPlace
+    public var alias: String
+    public var id: String { place.id }
+    public init(place: SavedPlace, alias: String) { self.place = place; self.alias = alias }
+
+    /// 存下的写法：去掉首尾空格，超长的截断。
+    public static func trimmed(_ text: String) -> String { String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(longest)) }
+    /// 不能当别名的原因：打出来会被当成路径或筛选，永远找不到它。
+    public static func problem(in text: String) -> String? {
+        let fold = Names.fold(text)
+        if fold.contains("/") { return "别名里不能有 /" }
+        /// 「种类:」后面还没写完的也算：打到一半与写完了，意思会变。各种筛选挑一个写得对的值试，不另抄一份名单。
+        let isFilter = !FileQuery.parse(text).isPlain || fold.firstIndex(of: ":").map { colon in ["a", "image", "today", ">1b"].contains { !FileQuery.parse(fold[...colon] + $0).isPlain } } == true
+        return isFilter ? "这是筛选的写法，不能当别名" : nil
+    }
 }
 /// 用户添加的一个目录。位置认「卷加相对路径」，换了挂载点也找得到，同名的另一块盘不会顶替（FIL-06）。
 public struct RootRecord: Codable, Hashable, Identifiable, Sendable {

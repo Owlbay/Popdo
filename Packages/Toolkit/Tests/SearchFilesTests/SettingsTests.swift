@@ -49,7 +49,7 @@ import ToolkitTestSupport
     @Test func 页面照画板_点标签的叉就去掉() async throws {
         bench.settings.excludes = [.hidden, .name(".git"), .name("node_modules"), .name(".build"), .suffix("tmp")]
         let context = bench.bench.settingsContext(for: "search.files")
-        #expect(Offscreen.host(FilesSection(context: context), width: 588).size.height == 108)
+        #expect(Offscreen.host(FilesSection(context: context), width: 588).size.height == 144)
         let page = Offscreen.host(ExcludeSection(context: context), width: 588)
         #expect(page.size.height == 125)   // 组名 22、间距 6、标签 46、分隔线、内置规则一行 50
         let remove = try #require(page.elements.first { $0.label == "去掉「*.tmp」" })

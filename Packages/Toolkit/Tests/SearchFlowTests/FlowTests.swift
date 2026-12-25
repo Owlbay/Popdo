@@ -1,6 +1,6 @@
 import Contracts
 import Foundation
-import SearchApps
+@testable import SearchApps
 import SearchCommon
 import SearchFiles
 @testable import SearchIndex
@@ -59,6 +59,18 @@ import ToolkitTestSupport
         let lifted = try #require(world.center.liftSearch("files", "合同/报价"))
         #expect(lifted.tokens.map(\.title) == ["合同"] && lifted.rest == "报价" && world.center.liftSearch("apps", "合同/报价") == nil)
         #expect(await found("合同/报价") == [inside] && world.apps.listed.isEmpty)
+    }
+
+    /// 没加进搜索目录，系统搜索也关着：别名照样找得到；应用用了同一个别名，两个都列。
+    @Test func 应用与文件夹用同一个别名_两个都列() async throws {
+        let app = try world.app("流水账"), folder = world.root + "/别处/合同"; try world.file("别处/合同/甲.md")
+        world.spotlight.turnOff()
+        let apps = world.fakes.vault.preferences("search.apps", version: 1); var own = AppsSettings.load(apps)
+        own.aliases = [AliasRecord(alias: "ht", path: app, name: "流水账")]; try apps.save(own)
+        let spot = try #require(world.disk.spot(of: folder))
+        try FilesSettings.edit(world.fakes.vault.preferences("search.files", version: 1)) { $0.aliases = [FolderAlias(place: SavedPlace(spot, path: folder), alias: "ht")] }
+        let answer = world.ask("ht"); #expect(await soon { answer.isDone })
+        #expect(answer.ids("apps") == [app] && answer.ids("files") == [folder] && [app, folder].allSatisfy { answer.row($0)?.level == 0 && answer.row($0)?.accessories.contains(.tag("ht")) == true })
     }
 
     /// 索引查到的带着文件戳，改动、撤销之后再查，各是最新的样子。

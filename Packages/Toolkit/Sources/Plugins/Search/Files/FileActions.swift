@@ -31,15 +31,16 @@ import SearchCommon
     ///   - enter: 进入这个文件夹。不是文件夹时不用给。
     ///   - choose: 正在「换个目录…」时，选定它。
     ///   - pin: 固定，或取消固定。
+    ///   - alias: 设置别名，只给文件夹。
     ///   - add: 添加到搜索目录，只给被内置规则略过的。
     ///   - parent: 看所在的文件夹。
-    func list(_ hit: FileHit, at site: Site, enter: SearchResult.Action.Effect? = nil, choose: SearchResult.Action.Effect? = nil, pin: SearchResult.Action? = nil, add: Change? = nil, parent: SearchResult.Action? = nil) -> [SearchResult.Action] {
+    func list(_ hit: FileHit, at site: Site, enter: SearchResult.Action.Effect? = nil, choose: SearchResult.Action.Effect? = nil, pin: SearchResult.Action? = nil, alias: SearchResult.Action? = nil, add: Change? = nil, parent: SearchResult.Action? = nil) -> [SearchResult.Action] {
         // 链接照它指向的算是不是文件夹；要动磁盘的那几项，位置与两个号都是链接自己的，不碰它指着的。
         let name = hit.name, category = FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder), isFolder = category == .folders, path = hit.path
         // 一层里可能有上千行，多半一个动作也不会执行：位置与文件戳到执行时才拼，认人的那两个号仍是列出时记下的。
         @Sendable func url() -> URL { URL(filePath: path) }
         var actions: [SearchResult.Action] = []
-        actions.reserveCapacity(22)
+        actions.reserveCapacity(23)
         if let choose { actions.append(.init(id: "here", title: "只在这里搜索", symbol: "magnifyingglass", effect: choose)) }
         actions.append(run("open", "打开", isFolder ? "folder" : "doc", failure: "没有打开") { this throws(ActionError) in
             do throws(ActionError) { try await this.context.service(.files).open(url()) } catch {
@@ -66,6 +67,7 @@ import SearchCommon
         if !receivers.isEmpty { actions[rest].startsGroup = true }
         if let parent { actions.append(parent) }
         if let pin { actions.append(pin) }
+        if let alias { actions.append(alias) }
         if hasWork {
             actions.append(run("terminal", "在终端打开", "terminal", key: KeyCombo(17, [.option, .command]), failure: "没有打开") { this throws(ActionError) in
                 try await this.context.service(.fileWork).openTerminal(at: isFolder ? url() : url().deletingLastPathComponent(), with: this.terminal())

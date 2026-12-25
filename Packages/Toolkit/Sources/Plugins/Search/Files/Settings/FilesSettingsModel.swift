@@ -6,6 +6,14 @@ import SearchCommon
 /// 文件组件的两块设置共用的读写。组件关着时照样能改，下次开启时生效。
 @MainActor @Observable final class FilesSettingsModel {
     struct Terminal: Equatable { var url: URL, title: String }
+    /// 别名表单里的一行。还没填别名的只在表单里，不存。
+    struct AliasRow: Identifiable, Equatable {
+        var id: String { place.id }
+        var place: SavedPlace
+        /// 输入框里的字。
+        var text: String
+        var state: AliasedFolder.State
+    }
 
     private(set) var settings = FilesSettings()
     /// 「在终端打开」用的应用，nil 是系统「终端」。选的那个不在了也是 nil，偏好仍留着：它可能在没接上的磁盘里。
@@ -17,6 +25,11 @@ import SearchCommon
     private(set) var isChecking = false
     /// 核对被系统暂缓的原因。
     private(set) var deferral: DeferralReason?
+    var showsAliases = false
+    var rows: [AliasRow] = []
+    /// 光标所在或刚添加的那一行。
+    var focus: String?
+    @ObservationIgnored private var aliasWork: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private let context: SettingsContext
     @ObservationIgnored private var watching: Subscription?
     @ObservationIgnored private var following: (index: any FileIndex, token: Subscription)?
@@ -32,7 +45,7 @@ import SearchCommon
         follow()
         lookForTerminal()   // 上次打开页面之后，它可能删了，也可能回来了
     }
-    func stop() { watching = nil; following = nil }
+    func stop() { watching = nil; following = nil; aliasWork.values.forEach { $0.cancel() }; aliasWork = [:] }
 
     private func load() {
         let latest = FilesSettings.load(context.preferences)
@@ -42,6 +55,7 @@ import SearchCommon
         let old = settings
         settings = new
         if new.terminal != old.terminal { lookForTerminal() }
+        if showsAliases, new.aliases != old.aliases { followAliases(from: old.aliases) }
     }
 
     var searchesContent: Bool {
@@ -93,6 +107,99 @@ import SearchCommon
         if isDone != isSettled { isSettled = isDone }
         if isBusy != isChecking { isChecking = isBusy }
         if reason != deferral { deferral = reason }
+    }
+
+    // MARK: 别名
+
+    var isAliasFull: Bool { rows.count >= FilesSettings.aliasLimit }
+    func openAliases() {
+        if showsAliases { return }
+        focus = nil
+        rows = settings.aliases.map { AliasRow(place: $0.place, text: $0.alias, state: .here($0.place.path)) }
+        showsAliases = true
+        rows.map(\.place).forEach(check)
+    }
+    func closeAliases() {
+        rows.map(\.id).forEach(commit)
+        showsAliases = false; focus = nil
+    }
+    /// 表单开着时，面板里也能改、清别名，给文件夹改名、移动：各行照新的来，否则「完成」会把旧的写回去。正在改的那一行留着用户打的字。
+    private func followAliases(from old: [FolderAlias]) {
+        let before = Dictionary(old.map { ($0.id, $0.alias) }, uniquingKeysWith: { first, _ in first }), now = settings.aliases
+        var fresh = now.filter { alias in !rows.contains { $0.id == alias.id } }, moved: [SavedPlace] = []
+        rows = rows.compactMap { row in
+            let was = before[row.id], isEdited = FolderAlias.trimmed(row.text) != was ?? ""
+            var new = now.first { $0.id == row.id }
+            // 改名、移动只换位置，别名与先后都不变。
+            if new == nil, let was, let index = fresh.firstIndex(where: { $0.alias == was }) { new = fresh.remove(at: index) }
+            guard let new else { return was == nil || isEdited ? row : nil }
+            var row = row
+            if focus == row.id { focus = new.id }
+            if row.place != new.place { row.place = new.place; row.state = .here(new.place.path); moved.append(new.place) }
+            if !isEdited { row.text = new.alias }
+            return row
+        }
+        rows += fresh.map { AliasRow(place: $0.place, text: $0.alias, state: .here($0.place.path)) }
+        (moved + fresh.map(\.place)).forEach(check)
+    }
+    private func run(_ body: @escaping @MainActor () async -> Void) {
+        let id = UUID()
+        aliasWork[id] = Task { await body(); aliasWork[id] = nil }
+    }
+    /// 看一眼还在不在。迟迟不答复的先照存下的写。
+    private func check(_ place: SavedPlace) {
+        guard let disk = try? context.service(.fileDisk) else { return }
+        let places = FilePlaces(settings, (context.liveInstance() as? FilesComponent)?.fileIndex?.roots)
+        run { [self, lane] in
+            guard let state = await lane.run("alias:\(place.id)", { AliasedFolder.state(place, in: places, disk) }), !Task.isCancelled, let index = rows.firstIndex(where: { $0.id == place.id }) else { return }
+            rows[index].state = state
+        }
+    }
+    /// 已经在表单里就把光标放过去，否则加一行空的。
+    func addAliasFolder() {
+        run { [self, lane] in
+            do throws(ActionError) {
+                let path = try await context.service(.files).pick(FilePick(kind: .folder)).url.path, disk = try context.service(.fileDisk)
+                let spot = await lane.run(nil) { disk.spot(of: path) }
+                if Task.isCancelled { return }
+                guard let spot = spot ?? nil else { throw .failed(.file, "「\((path as NSString).lastPathComponent)」读不了") }
+                let place = SavedPlace(spot, path: path)
+                if !rows.contains(where: { $0.id == place.id }) { rows.append(AliasRow(place: place, text: "", state: .here(path))) }
+                focus = place.id
+            } catch {
+                if error == .cancelled { return }
+                let detail: String? = if case .failed(_, let text) = error { text } else { nil }
+                _ = await context.prompts.ask(Question(title: "没有添加", detail: detail, buttons: [.init(id: "close", title: "关闭", role: .cancel)]))
+            }
+        }
+    }
+    /// 输入框失去焦点、按下回车或关闭表单时写。空的等于没有别名，这一行留到表单关掉；不能用的不存，原来的留着。
+    func commit(_ id: String) {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        let row = rows[index], alias = FolderAlias.trimmed(row.text)
+        rows[index].text = alias
+        if alias == settings.aliases.first(where: { $0.id == id })?.alias ?? "" || FolderAlias.problem(in: alias) != nil { return }
+        change(reconciles: false) { settings in
+            let old = settings.aliases.firstIndex { $0.id == id }
+            if alias.isEmpty { if let old { settings.aliases.remove(at: old) } }
+            else if let old { settings.aliases[old].alias = alias }
+            else if settings.aliases.count < FilesSettings.aliasLimit { settings.aliases.append(FolderAlias(place: row.place, alias: alias)) }
+        }
+    }
+    func removeAlias(_ id: String) {
+        rows.removeAll { $0.id == id }
+        if focus == id { focus = nil }
+        change(reconciles: false) { $0.aliases.removeAll { $0.id == id } }
+    }
+    /// 表单下面的一行字：不能用的说原因；重复的照存，只说明一声。先看光标所在的那一行。
+    var aliasNote: String? {
+        let order = rows.filter { $0.id == focus } + rows
+        if let problem = order.lazy.compactMap({ FolderAlias.problem(in: $0.text) }).first { return problem }
+        func counts(_ row: AliasRow) -> Bool { row.state != .gone && !Names.fold(row.text).isEmpty }
+        func others(_ row: AliasRow) -> [AliasRow] { rows.filter { $0.id != row.id && counts($0) && Names.fold($0.text) == Names.fold(row.text) } }
+        guard let row = order.first(where: { counts($0) && !others($0).isEmpty }) else { return nil }
+        let names = others(row).map { "「\($0.place.name)」" }
+        return "\(names.joined())也用 \(FolderAlias.trimmed(row.text))，搜索时\(names.count == 1 ? "两个都会列出" : "都会列出")"
     }
 
     // MARK: 终端

@@ -428,7 +428,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         func actions(_ id: String) throws -> [SearchResult.Action] { try #require(model.rows.first { $0.id.item == id }).item.actions }
         #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "固定", "复制路径", "复制名称", "显示包内容", "设置别名…"] && actions(app).allSatisfy { !$0.startsGroup })
         let titles = ["打开", "预览", "打开方式", "在访达中显示", "看所在的文件夹", "固定", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
-        #expect(try actions(file).map(\.title) == titles && actions(folder).map(\.title) == ["打开", "进入"] + titles.dropFirst())
+        #expect(try actions(file).map(\.title) == titles && actions(folder).map(\.title) == ["打开", "进入"] + titles[1...5] + ["设置别名…"] + titles[6...])
         #expect(try [file, folder].allSatisfy { try actions($0).filter(\.startsGroup).map(\.title) == ["复制文件", "改名…"] })
         // 每个带键的动作都登记过同名同键，反过来登记的每个键面板都认。
         let fixed = HostComponent.manifest.actions.filter { $0.scope == .searchPanel }
@@ -745,6 +745,21 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         try await rename()
         model.select(ids[1]); panel.perform(try #require(model.pending))
         #expect(await soon { bench.finder.opened == [bench.root + "/工作/客户二/报价.md"] } && !panel.isOpen && bench.alerts.isEmpty, "\(model.selected?.unavailable ?? "")")
+    }
+    @Test func 文件夹的别名就地设_当场找得到_清空就没了() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model, folder = (try bench.file("工作/合同/甲.md") as NSString).deletingLastPathComponent
+        panel.begin(); defer { panel.dismiss() }
+        bench.app.launch(); #expect(await bench.scanned()); #expect(await type("合同", in: panel) && model.selected?.id.item == folder)
+        func write(_ text: String) async throws {
+            model.toggleActions(); model.selectAction("alias"); panel.perform(try #require(model.pending)); #expect(await soon { model.page?.title == "设置别名" })
+            let editor = try #require(panel.layerField.currentEditor() as? NSTextView)
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+            _ = panel.control(panel.layerField, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        }
+        try await write("a/b"); #expect(await soon { model.page?.problem == "别名里不能有 /" }); _ = model.back(); _ = model.back()
+        try await write(" kk "); #expect(await soon { model.status == "已设置别名" } && model.selected?.isDone == false)
+        #expect(await type("kk", in: panel) && model.selected?.id.item == folder && model.rows.count == 1 && model.selected?.item.accessories.contains(.tag("kk")) == true)
+        try await write(""); #expect(await soon { model.status == "已清除别名" }); #expect(await type("kk ", in: panel) && model.rows.isEmpty)
     }
     /// 与一个也没固定时比。取最快的一次，免得机器忙时量到的是排队。
     @Test func 固定十六个时第一帧不慢过16毫秒() async throws {
