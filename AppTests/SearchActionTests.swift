@@ -91,6 +91,22 @@ import Testing
         }
         gate.isOpen = true; await rest(); #expect(log.ran.isEmpty && model.rows.allSatisfy { $0.unavailable == nil })
     }
+    /// 文件来源分几路查，撤销后重查时系统搜索先答完、还没有这一行，索引随后才答。
+    @Test func 重查还没答完时按键照样算_不落到别的行_真没了才停() async {
+        let next = act("打开方式", as: .submenu { [self.act("阅卷"), self.act("纸上谈")] }), own = row(verified: true, next)
+        func ask(_ isFinal: Bool = false) { model.refresh(); source.update.last!(SearchBatch(items: [row("2")], isFinal: isFinal)) }
+        fill(own, row("2")); enter(); #expect(await eventually { gate.asked == 1 })
+        ask(); #expect(model.selection?.item == "1" && model.selected?.unavailable == nil && model.isLoading)
+        gate.isOpen = true; #expect(await eventually { model.page?.title == "打开方式" })   // 按下以后才答了一半的
+        ask(); model.move(1); enter(); #expect(await eventually { log.ran == ["纸上谈"] } && log.beeps == 0)   // 答了一半以后才按的
+        // 换掉了的由复核拦下；答完仍没有它就是失效，都不落到剩下的那一行。
+        for (reason, isFinal) in [("文件不在原处了", false), (nil, true)] as [(String?, Bool)] {
+            if !panel.isOpen { panel.begin() }
+            self.reason = reason; model.type("词\(isFinal)"); fill(own, row("2")); ask(isFinal); enter()
+            #expect(await eventually { model.selected?.unavailable == reason ?? "已失效，请重新选择" } && model.selection?.item == "1")
+            await rest(); #expect(log.ran == ["纸上谈"] && !model.isActionsOpen && panel.isOpen)
+        }
+    }
     @Test func 超过200毫秒才转圈() async {
         fill(row(verified: true)); enter(); await rest(); #expect(!model.isSlow)
         #expect(await eventually { model.isSlow } && shown().labeled("正在确认") != nil)

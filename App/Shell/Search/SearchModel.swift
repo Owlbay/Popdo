@@ -779,7 +779,9 @@ extension SearchCategory {
                     continue
                 }
                 // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
-                row.unavailable = isUnlisted ? row.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
+                // 几路里先答完的那一路可能没有它。动手前会复核的，不等答完也能用：这时禁用，按下的键就白按了。
+                let isUsable = isUnlisted || isLoading && row.item.verify != nil
+                row.unavailable = isUsable ? row.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
                 row.isHeld = true; row.isDone = false; row.isGone = false
                 if let original = row.original { row.item = original; row.original = nil }
                 lost[group.category, default: []].append((index - dropped, row))
