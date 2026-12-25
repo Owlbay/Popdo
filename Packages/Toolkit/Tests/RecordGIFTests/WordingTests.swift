@@ -1,4 +1,5 @@
 import AppKit
+import Look
 @testable import RecordGIF
 import Testing
 import ToolkitTestSupport
@@ -21,6 +22,17 @@ import Words
         let percent = try #require(progress.subviews.first as? NSTextField)
         #expect(percent.frame.width >= percent.fittingSize.width)
         if ["zh-Hans_CN", "en_US"].contains(identifier) { #expect(progress.intrinsicContentSize.width == 192) }
+    }
+    /// 右侧有参数栏，窗口最窄时画面只剩 424 点。原因用应用给的最长一句的英文。
+    @Test func 窗口最窄时提示不出画面() async throws {
+        let result = try await Rig().finished(), view = try #require(result.view)
+        view.toast = .init(.failure, "Couldn’t Save: Can’t save here. Choose another folder.", buttons: [.init("Save Elsewhere…", isPrimary: false) {}])
+        func strip() throws -> StatusStrip { try #require(view.subviews.lazy.flatMap(\.subviews).compactMap { $0 as? StatusStrip }.first) }
+        for (width, height) in [(900, 40), (640, 56), (900, 40)] as [(CGFloat, CGFloat)] {
+            _ = Offscreen.host(view, width: width, height: width == 640 ? 420 : 530)
+            let strip = try strip(), canvas = try #require(strip.superview)
+            #expect(strip.frame.minX >= 12 && strip.frame.maxX <= canvas.bounds.width - 12 && strip.frame.height == height)
+        }
     }
     /// 占位填什么，译的人从键上看不出来。
     @Test func 带占位的键都有注释() throws {

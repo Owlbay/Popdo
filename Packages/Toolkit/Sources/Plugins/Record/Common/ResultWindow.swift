@@ -100,6 +100,7 @@ public final class ResultView: NSView {
         let room = canvas.bounds.insetBy(dx: 24, dy: 24), fit = min(widest, room.width, room.height * ratio)
         stage.frame = CGRect(x: ((canvas.bounds.width - fit) / 2).rounded(), y: ((canvas.bounds.height - fit / ratio) / 2).rounded(), width: fit.rounded(), height: (fit / ratio).rounded())
         if let toastView {
+            toastView.limit = canvas.bounds.width - 24
             let size = toastView.fittingSize
             toastView.frame = CGRect(x: ((canvas.bounds.width - size.width) / 2).rounded(), y: 12, width: size.width, height: size.height)
         }

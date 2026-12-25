@@ -9,7 +9,7 @@ public final class StatusStrip: FloatingPlate {
         case bar
         /// 单独出现的提示，高 48，有次要文字时 60。
         case notice
-        /// 单行的提示，高 40：次要文字跟在后面，与正文同一行。文字再长也不折行，先截次要文字。
+        /// 单行的提示，高 40：次要文字跟在后面，与正文同一行，放不下先截次要文字。正文只在超过 `limit` 时折成两行，高 56。
         case line
         /// 贴在窗口里的一条，高 48：卡片的底，没有阴影，宽度由窗口给。
         case inset
@@ -79,6 +79,8 @@ public final class StatusStrip: FloatingPlate {
     }
 
     public var content: Content { didSet { update(from: oldValue) } }
+    /// 单行的提示最宽多少，排在窗口里时给。按钮总是完整的。
+    public var limit: CGFloat? { didSet { if limit != oldValue { fold(); invalidateIntrinsicContentSize(); needsLayout = true } } }
     private let kind: Kind, width: CGFloat?
     private let text = NSTextField(wrappingLabelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
     /// `gauge` 是占满宽度的那条进度，只有 `wideProgress` 时有。
@@ -124,6 +126,7 @@ public final class StatusStrip: FloatingPlate {
             buttons = content.buttons.indices.map(button)
             buttons.forEach(addSubview)
         }
+        fold()
         if let old, window?.isVisible == true, old.words != content.words, !content.onlyCounts(from: old) { speak() }   // 没显示时不念，等 `show()`
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -198,15 +201,21 @@ public final class StatusStrip: FloatingPlate {
         let size = label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: max(20, width) + 4, height: 10000))
         return CGSize(width: ceil(size.width) - 4, height: ceil(size.height))
     }
+    /// 单行的提示超过 `limit` 时正文折成两行。
+    private func fold() {
+        guard kind == .line else { return }
+        text.maximumNumberOfLines = 1
+        if let limit, taken + measure(text, 10000).width > limit { text.maximumNumberOfLines = 2 }
+    }
     /// 单行时正文到次要文字。
     private static let detailGap: CGFloat = 10
     /// 单行时次要文字分得的宽度：正文先占。
     private func rest(of room: CGFloat, after first: CGSize) -> CGFloat { detail.isHidden ? 0 : max(0, room - first.width - Self.detailGap) }
     public override var intrinsicContentSize: NSSize {
-        let room = (width ?? 560) - taken, first = measure(text, room)
+        let room = min(width ?? 560, limit ?? .infinity) - taken, first = measure(text, room)
         if kind == .line {
             let more = detail.isHidden ? 0 : Self.detailGap + min(measure(detail, 10000).width, rest(of: room, after: first))
-            return NSSize(width: width ?? taken + first.width + more, height: kind.height)
+            return NSSize(width: width ?? taken + first.width + more, height: max(kind.height, first.height + kind.insets.text * 2))
         }
         let second = measure(detail, room), words = first.height + second.height + (detail.isHidden ? 0 : 1)
         return NSSize(width: width ?? taken + max(first.width, second.width), height: max(kind.height, words + kind.insets.text * 2))
