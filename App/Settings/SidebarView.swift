@@ -1,10 +1,12 @@
 import AppKit
+import AppWords
 import Look
 import SwiftUI
 
 /// 设置的左侧栏：查找框、筛选、页面列表。
 struct SidebarView: View {
-    static let width: CGFloat = 184
+    /// 中文是 184。别的语言里固定的几页名称更长，按最长的「快捷键」放宽；78 是图标、左右留白与警告三角。
+    static let width = max(184, ceil((tr("快捷键") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 78)
     let model: SidebarModel
     @FocusState private var isListFocused: Bool
     @State private var isFinding = false
@@ -47,12 +49,12 @@ struct SidebarView: View {
             .foregroundStyle(.quiet).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("取消筛选：\(model.filter.title)")
+        .accessibilityLabel(tr("取消筛选：\(model.filter.title)"))
     }
     private var empty: some View {
         VStack(spacing: 10) {
-            Text("没有结果").font(.system(size: 13)).foregroundStyle(.quiet)
-            Button("清除") { model.clear(); model.focusList() }
+            Text(tr("没有结果")).font(.system(size: 13)).foregroundStyle(.quiet)
+            Button(tr("清除")) { model.clear(); model.focusList() }
         }.frame(maxWidth: .infinity).padding(.top, 24)
     }
 
@@ -69,7 +71,7 @@ struct SidebarView: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1).environment(\.sidebarRowSize, .small)   // 分隔线那一行比列表默认的矮
         .focused($isListFocused)
-        .accessibilityLabel("设置分类")
+        .accessibilityLabel(tr("设置分类"))
     }
     /// 从查找框进列表。停着的页不在结果里时，直接去第一条。
     private func enterList() {
@@ -116,7 +118,8 @@ private struct SidebarRowView: View {
     private var isPage: Bool { if case .page = row.id { true } else { false } }
     private var spoken: String {
         guard isPage else { return row.title }
-        return ([row.title] + (row.entry.isDimmed ? ["已关闭"] : []) + (row.entry.needsAttention ? ["需要处理"] : [])).joined(separator: "，")
+        let states = (row.entry.isDimmed ? [tr("已关闭")] : []) + (row.entry.needsAttention ? [tr("需要处理")] : [])
+        return states.reduce(row.title) { tr("\($0)，\($1)") }
     }
 }
 
@@ -131,8 +134,8 @@ private struct FindField: NSViewRepresentable {
         let field = Field()
         field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.setPlaceholder("查找")
-        field.setAccessibilityLabel("查找"); field.cell?.setAccessibilityLabel("查找")   // 旁白读的是 cell
+        field.setPlaceholder(tr("查找"))
+        field.setAccessibilityLabel(tr("查找")); field.cell?.setAccessibilityLabel(tr("查找"))   // 旁白读的是 cell
         field.setAccessibilitySubrole(.searchField)
         field.cell?.isScrollable = true
         field.delegate = context.coordinator
@@ -204,8 +207,8 @@ private struct FilterButton: NSViewRepresentable {
             let isOn = filter != .all
             contentTintColor = isOn ? .alternateSelectedControlTextColor : .quiet
             isFiltering = isOn
-            toolTip = "筛选"
-            let name = isOn ? "筛选：\(filter.title)" : "筛选"
+            toolTip = tr("筛选")
+            let name = isOn ? tr("筛选：\(filter.title)") : tr("筛选")
             setAccessibilityLabel(name); cell?.setAccessibilityLabel(name)   // 旁白读的是 cell，不设就念图标自带的「过滤」
         }
         private var isFiltering = false { didSet { needsDisplay = true } }
@@ -220,7 +223,7 @@ private struct FilterButton: NSViewRepresentable {
 extension SidebarModel {
     /// 每次打开时现做，数字是当时的。
     func filterMenu() -> NSMenu {
-        let menu = NSMenu(title: "筛选")
+        let menu = NSMenu(title: tr("筛选"))
         for filter in Filter.allCases {
             let item = FilterItem(title: filter.title, action: #selector(FilterItem.choose), keyEquivalent: "")
             item.target = item; item.run = { [weak self] in self?.filter = filter }

@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -25,7 +26,7 @@ struct PurposeView: View {
             ForEach(model.purposes, id: \.self) { purpose in
                 let isPicked = purpose == model.purpose
                 Button { model.pick(purpose) } label: {
-                    Text(purpose.title).font(.system(size: 13, weight: isPicked ? .medium : .regular)).frame(maxWidth: .infinity).frame(height: 28)
+                    Text(purpose.title).font(.system(size: 13, weight: isPicked ? .medium : .regular)).fixedSize().padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 28)
                         .background { if isPicked { RoundedRectangle(cornerRadius: 6).fill(.segment).shadow(color: .black.opacity(0.18), radius: 1.5, y: 1) } }
                         .contentShape(.rect)
                 }
@@ -35,7 +36,7 @@ struct PurposeView: View {
         .padding(3).background(.control, in: .rect(cornerRadius: 9))
         .overlay { if isFocused { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-3).allowsHitTesting(false) } }
         .focusable().focusEffectDisabled().focused($isFocused)
-        .accessibilityElement(children: .contain).accessibilityLabel("用途")
+        .accessibilityElement(children: .contain).accessibilityLabel(tr("用途"))
         .onKeyPress(.leftArrow) { step(-1) }
         .onKeyPress(.rightArrow) { step(1) }
     }
@@ -56,32 +57,58 @@ struct PurposeView: View {
         .frame(maxWidth: .infinity).frame(height: 74)
         .background(isOn ? .page : .card, in: .rect(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(isOn ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isOn ? 2 : 1) }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(feature.title)，\(isOn ? "已选" : "未选")")   // 不是控件，写成 value 时读不出来
+        .accessibilityElement(children: .ignore).accessibilityLabel(isOn ? tr("\(feature.title)，已选") : tr("\(feature.title)，未选"))   // 不是控件，写成 value 时读不出来
     }
 }
 
 private struct PartsRow: View {
     let model: FirstRunModel, feature: PurposeFeature
+    /// 中文下是 62；别的语言按最长的功能名对齐。
+    private var nameWidth: CGFloat {
+        model.features.reduce(62) { max($0, ceil(($1.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]).width)) }
+    }
     var body: some View {
         let isOn = model.isChosen(feature)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: feature.symbol).font(.system(size: 13)).frame(width: 17).accessibilityHidden(true)
-                Text(feature.title).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(width: 62, alignment: .leading)
-                HStack(spacing: 18) {
+                Text(feature.title).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(width: nameWidth, alignment: .leading)
+                Wrapping(spacing: 18, lineSpacing: 6) {
                     ForEach(feature.parts) { part in
-                        CheckBox(title: part.title, spoken: "\(feature.title)：\(part.title)", isOn: model.isChosen(part.id)) { Task { await model.choose(part.id, on: !model.isChosen(part.id)) } }.fixedSize()
+                        CheckBox(title: part.title, spoken: tr("\(feature.title)：\(part.title)"), isOn: model.isChosen(part.id)) { Task { await model.choose(part.id, on: !model.isChosen(part.id)) } }.fixedSize()
                     }
                 }
             }
             .foregroundStyle(isOn ? Color.primary : .quiet)
-            .frame(height: 38)
+            .padding(.vertical, 8).frame(minHeight: 38)
             if let missing = model.missing(for: feature) {
-                Text(missing).font(.system(size: 12)).foregroundStyle(.quiet).padding(EdgeInsets(top: 0, leading: 99, bottom: 8, trailing: 0))
+                Text(missing).font(.system(size: 12)).foregroundStyle(.quiet).padding(EdgeInsets(top: 0, leading: nameWidth + 37, bottom: 8, trailing: 0))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
         .accessibilityElement(children: .contain).accessibilityLabel(feature.title)
+    }
+}
+
+/// 横着排，一行放不下就换行。
+private struct Wrapping: Layout {
+    let spacing: CGFloat, lineSpacing: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        frames(subviews, width: proposal.width ?? .infinity).reduce(.zero) { CGSize(width: max($0.width, $1.maxX), height: max($0.height, $1.maxY)) }
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(subviews, width: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+    private func frames(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
+        var next = CGPoint.zero, line: CGFloat = 0
+        return subviews.map { view in
+            let size = view.sizeThatFits(.unspecified)
+            if next.x > 0, next.x + size.width > width { next = CGPoint(x: 0, y: next.y + line + lineSpacing); line = 0 }
+            defer { next.x += size.width + spacing; line = max(line, size.height) }
+            return CGRect(origin: next, size: size)
+        }
     }
 }
 

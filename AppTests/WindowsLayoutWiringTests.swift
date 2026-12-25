@@ -367,17 +367,19 @@ private struct NoSecrets: SecretStore {
         }
         try await finish(app)
     }
+    /// 权限名跟系统版本走（multilingual 决策 14），不写死。
+    private var warning: String { "窗口需要「\(Permission.accessibility.shortName)」权限" }
     /// 画板 WinSetNoPerm。
     @Test func 没有权限时页头有警告条_去允许() async throws {
         let app = try launch()
         try await enable(app)
         trustChanged(app, to: false)
         try await settings(app) { _, window in
-            #expect(await eventually { self.texts(window).contains("窗口需要「辅助功能」权限") }, "\(texts(window))")
-            try press("去允许「辅助功能」", window)
+            #expect(await eventually { self.texts(window).contains(self.warning) }, "\(texts(window))")
+            try press("去允许「\(Permission.accessibility.shortName)」", window)
             #expect(await eventually { self.trust.opened == [.accessibility] })
             trustChanged(app, to: true); app.pluginCenter.permissionsChanged()      // 正式的在回到本应用时读一次
-            #expect(await eventually { !self.texts(window).contains("窗口需要「辅助功能」权限") })
+            #expect(await eventually { !self.texts(window).contains(self.warning) })
         }
         try await finish(app)
     }

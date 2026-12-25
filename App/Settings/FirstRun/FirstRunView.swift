@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -15,7 +16,7 @@ struct FirstRunView: View {
             HStack(spacing: 14) {
                 // 系统应用图标四周留白约一成，放大后抵掉，底板才是画板上的 48。
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 58, height: 58).padding(-5).accessibilityHidden(true)
-                Text("Popdo").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(verbatim: "Popdo").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 menuBar
             }
@@ -23,7 +24,7 @@ struct FirstRunView: View {
             if !model.rows.isEmpty { keys }
             HStack {
                 Spacer()
-                Button(action: start) { Text("开始").font(.system(size: 14, weight: .medium)).padding(.horizontal, 10) }
+                Button(action: start) { Text(tr("开始")).font(.system(size: 14, weight: .medium)).padding(.horizontal, 10) }
                     .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
             }
         }
@@ -38,18 +39,18 @@ struct FirstRunView: View {
             Image(nsImage: BrandMark.template(size: 16)).foregroundStyle(.brandInk)
                 .frame(width: 26, height: 22).background(.brandYellow, in: .rect(cornerRadius: 6))
             Image(systemName: "magnifyingglass").font(.system(size: 12))
-            Text("9:41").font(.system(size: 12))
+            Text(verbatim: "9:41").font(.system(size: 12))
         }
         .foregroundStyle(.quiet)
         .padding(.horizontal, 12)
         .frame(width: 190, height: 30)
         .background(.quaternary, in: .rect(cornerRadius: 8))
         .accessibilityElement()
-        .accessibilityLabel("图标在菜单栏右侧")
+        .accessibilityLabel(tr("图标在菜单栏右侧"))
     }
     /// ↑↓ 走行，空格开关，⌃⏎ 录入，⌫ 清除。回车总是「开始」。
     @ViewBuilder private var keys: some View {
-        let rows = model.rows, list = KeyboardRows(name: "快捷键", ids: rows.map { AnyHashable($0.id) }, selection: $selection, act: act) { cursor in
+        let rows = model.rows, list = KeyboardRows(name: tr("快捷键"), ids: rows.map { AnyHashable($0.id) }, selection: $selection, act: act) { cursor in
             CardGroup { ForEach(rows) { row($0).row($0.id, cursor) } }
         }
         if rows.count <= Self.shown { list } else {
@@ -73,10 +74,10 @@ struct FirstRunView: View {
         let draft = model.drafts[row.id]
         return SettingsRow(.item, row.title, minHeight: Self.height) {
             // 录入框和红框自己带说明，不再叠一句。
-            if model.isBlocked(row.id), model.recorder.recording != row.id, model.recorder.failure?.id != row.id { KeyMessage("组合键不可用") }
+            if model.isBlocked(row.id), model.recorder.recording != row.id, model.recorder.failure?.id != row.id { KeyMessage(tr("组合键不可用")) }
             KeyField(title: row.title, id: row.id, binding: draft, recorder: model.recorder,
                      menu: [[.record(row.id, row.title, isBound: draft != nil, in: model.recorder)]])
-            Toggle("开启\(row.title)", isOn: Binding(get: { model.isOn(row.id) }, set: { model.set(row.id, on: $0) }))
+            Toggle(tr("开启\(row.title)"), isOn: Binding(get: { model.isOn(row.id) }, set: { model.set(row.id, on: $0) }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
     }

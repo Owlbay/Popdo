@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -11,11 +12,11 @@ struct PermissionsDataPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader("权限与数据")
+            PageHeader(tr("权限与数据"))
             ScrollView {
                 VStack(spacing: cardGroupSpacing) {
                     if !model.permissionRows.isEmpty {
-                        CardGroup("权限") { ForEach(model.permissionRows) { permission($0) } }
+                        CardGroup(tr("权限")) { ForEach(model.permissionRows) { permission($0) } }
                     }
                     StorageSection(model: model.storage)
                 }
@@ -38,12 +39,12 @@ struct PermissionsDataPage: View {
             case .allowed:
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark").accessibilityHidden(true)
-                    Text("已允许")
+                    Text(tr("已允许"))
                 }.font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
             case .denied:
-                Button("去允许") { model.openSettings(row.id) }.controlSize(.large).accessibilityLabel("去允许「\(row.title)」")
+                Button(tr("去允许")) { model.openSettings(row.id) }.controlSize(.large).accessibilityLabel(tr("去允许「\(row.title)」"))
             case .whenUsed:
-                Text("用到时询问").font(.system(size: 12)).foregroundStyle(.quiet)
+                Text(tr("用到时询问")).font(.system(size: 12)).foregroundStyle(.quiet)
             }
         } detail: { Text(row.users) }
         .help(row.purpose)

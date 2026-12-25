@@ -63,6 +63,26 @@ import Testing
         item.refusal = .failed(code: 1); node.press()
         #expect(await eventually { page.texts.contains("没有设成") })
     }
+    /// 英文在最小窗宽下放不下时换排法。中文字短，用更窄的宽度走到同一条路。
+    @Test func 一行放不下时_外观分段按内容分宽_登录项的说明换行() throws {
+        let app = try launch(item), login = try #require(app.login)
+        func segments(in view: NSView) -> [NSSegmentedControl] { (view as? NSSegmentedControl).map { [$0] } ?? view.subviews.flatMap(segments) }
+        func picker(_ width: CGFloat) throws -> (distribution: NSSegmentedControl.Distribution, width: CGFloat) {
+            let page = Offstage(AppearanceRows(center: app.appearance), width: width, height: 200, .aqua)
+            let found = segments(in: try #require(page.window.contentView))
+            #expect(found.count == 1)
+            let one = try #require(found.first)
+            return (one.segmentDistribution, one.frame.width)
+        }
+        let wide = try picker(600)
+        #expect(wide.distribution == .fillEqually)
+        let narrow = try picker(wide.width + 60)   // 行名、两侧留白和间距要七十多
+        #expect(narrow.distribution == .fit && narrow.width < wide.width)
+
+        item.refused = .needsApproval; item.refusal = .denied; login.toggle()
+        func height(_ width: CGFloat) -> CGFloat { NSHostingView(rootView: LoginRow(model: login).frame(width: width)).fittingSize.height }
+        #expect(login.isDenied && height(600) == 44 && height(300) > 60)
+    }
     @Test func 系统不支持或没给登录项_整行不显示_侧栏也查不到() throws {
         item.isSupported = false
         for app in [try launch(item), try launch(nil)] {

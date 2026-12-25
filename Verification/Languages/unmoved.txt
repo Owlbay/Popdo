@@ -1,13 +1,10 @@
 App/ActivityInspector
-App/Appearance
 App/Composition
 App/ContentIntake
 App/FavoriteCommands
-App/Onboarding
 App/PluginCenter
 App/ProviderSettings
 App/SelectedTextService
-App/Settings
 App/Shell
 App/Shell/HostComponent.swift
 App/Shell/Search

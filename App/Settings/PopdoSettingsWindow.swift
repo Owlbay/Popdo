@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Look
 import SwiftUI
 
@@ -59,7 +60,7 @@ import SwiftUI
         window.contentMinSize = CGSize(width: 640, height: 420)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.title = model.current?.title ?? "设置"   // 不显示，给旁白和窗口菜单用
+        window.title = model.current?.title ?? tr("设置")   // 不显示，给旁白和窗口菜单用
         window.isReleasedWhenClosed = false
         window.center()
         window.setFrameAutosaveName(autosaveName)
@@ -105,6 +106,6 @@ struct PopdoSettingsView: View {
         }
         .onChange(of: model.current?.title) { if let title = model.current?.title { setTitle(title) } }
         // 与系统各应用一致的查找键。
-        .background { if model.current?.hasFind != true { Button("查找") { model.find() }.keyboardShortcut("f").hidden() } }
+        .background { if model.current?.hasFind != true { Button(tr("查找")) { model.find() }.keyboardShortcut("f").hidden() } }
     }
 }

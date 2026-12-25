@@ -1,10 +1,11 @@
+import AppWords
 import Contracts
 
 /// 首次打开的用途（QCK-01）。
 enum Purpose: CaseIterable {
     case recommended, search, shots, custom
 
-    var title: String { switch self { case .recommended: "推荐"; case .search: "只用搜索"; case .shots: "截图与标注"; case .custom: "自选" } }
+    var title: String { switch self { case .recommended: tr("推荐"); case .search: tr("只用搜索"); case .shots: tr("截图与标注"); case .custom: tr("自选") } }
 
     /// 除「自选」以外各用途选中的组件，都只取已交付的。一样也没有的、与「推荐」选出同样东西的不出现。
     static func presets(in catalog: Catalog) -> [(purpose: Purpose, components: Set<ComponentID>)] {

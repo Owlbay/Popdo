@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Observation
 
@@ -11,7 +12,7 @@ struct SidebarRow: Identifiable {
 @MainActor @Observable final class SidebarModel {
     enum Filter: String, CaseIterable {
         case all, enabled, running, attention
-        var title: String { switch self { case .all: "全部"; case .enabled: "已开启"; case .running: "运行中"; case .attention: "需要处理" } }
+        var title: String { switch self { case .all: tr("全部"); case .enabled: tr("已开启"); case .running: tr("运行中"); case .attention: tr("需要处理") } }
         func matches(_ entry: SidebarEntry) -> Bool {
             switch self { case .all: true; case .enabled: !entry.isDimmed; case .running: entry.isRunning; case .attention: entry.needsAttention }
         }

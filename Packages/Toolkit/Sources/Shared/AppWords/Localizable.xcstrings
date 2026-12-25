@@ -11,6 +11,26 @@
         }
       }
     },
+    "「%@」没有保存成功" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” wasn’t saved"
+          }
+        }
+      }
+    },
+    "「%@」没有完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” didn’t finish"
+          }
+        }
+      }
+    },
     "「%@」的固定按键" : {
       "localizations" : {
         "en" : {
@@ -43,208 +63,218 @@
     },
     "%@ 常用来%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ 常用来%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@ is often used for %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 常用来%2$@"
           }
         }
       }
     },
     "%@ 没有设成，%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ 没有设成，%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t set %1$@. %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@"
           }
         }
       }
     },
     "%@ 没有设成，%@。仍使用原来的 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ 没有设成，%2$@。仍使用原来的 %3$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t set %1$@. %2$@. Still using %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@。仍使用原来的 %3$@"
           }
         }
       }
     },
     "%@ 没有设成，%@。保留原来的 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ 没有设成，%2$@。保留原来的 %3$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t set %1$@. %2$@. Kept %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@。保留原来的 %3$@"
           }
         }
       }
     },
     "%@ 没有设成，%@。原来的 %@ 也没有生效" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t set %1$@. %2$@. The original %3$@ isn’t working either"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ 没有设成，%2$@。原来的 %3$@ 也没有生效"
           }
-        },
+        }
+      }
+    },
+    "%@ 没有设成，组合键不可用" : {
+      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Couldn’t set %1$@. %2$@. The original %3$@ isn’t working either"
+            "value" : "%@ wasn’t set. Shortcut not available"
           }
         }
       }
     },
     "%@，%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
           }
         }
       }
     },
     "%@，%@，%@，保持 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@，%3$@，保持 %4$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, %2$@, %3$@, keeps %4$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，%3$@，保持 %4$@"
           }
         }
       }
     },
     "%@，%@，%@，留空" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@，%3$@，留空"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, %2$@, %3$@, left empty"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，%3$@，留空"
           }
         }
       }
     },
     "%@，%@，固定，不能修改" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@，固定，不能修改"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, %2$@, fixed, can’t be changed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，固定，不能修改"
           }
         }
       }
     },
     "%@，%@，替换现在的 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@，替换现在的 %3$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, %2$@, replaces %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，替换现在的 %3$@"
           }
         }
       }
     },
     "%@，从 %@ 改为 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，从 %2$@ 改为 %3$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, from %2$@ to %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，从 %2$@ 改为 %3$@"
           }
         }
       }
     },
     "%@，从 %@ 改为 清除" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，从 %2$@ 改为 清除"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, from %2$@ to cleared"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，从 %2$@ 改为 清除"
           }
         }
       }
     },
     "%@，从 未设置 改为 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，从 未设置 改为 %2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%1$@, from not set to %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，从 未设置 改为 %2$@"
           }
         }
       }
@@ -255,6 +285,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@, Turn On"
+          }
+        }
+      }
+    },
+    "%@，已选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, selected"
           }
         }
       }
@@ -271,16 +311,42 @@
     },
     "%@，改不了：%@" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, can’t change: %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@，改不了：%2$@"
           }
-        },
+        }
+      }
+    },
+    "%@，未选" : {
+      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@, can’t change: %2$@"
+            "value" : "%@, not selected"
+          }
+        }
+      }
+    },
+    "%@：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@：%2$@"
           }
         }
       }
@@ -291,6 +357,42 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@ is off"
+          }
+        }
+      }
+    },
+    "%@没有保存。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not saved: %@."
+          }
+        }
+      }
+    },
+    "%@读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ can’t be read"
+          }
+        }
+      }
+    },
+    "%@需要「%@」权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ needs “%2$@” permission"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@需要「%2$@」权限"
           }
         }
       }
@@ -383,6 +485,78 @@
         }
       }
     },
+    "%lld 张编辑中的图片" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld image being edited"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld images being edited"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 张贴图" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld pin"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld pins"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项%@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld item in %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld items in %2$@"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld 项%2$@"
+          }
+        }
+      }
+    },
     "%lld 项没有恢复" : {
       "localizations" : {
         "en" : {
@@ -415,12 +589,60 @@
         }
       }
     },
+    "feature.on" : {
+      "comment" : "首次开启功能时勾完组件后的按钮",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "打开"
+          }
+        }
+      }
+    },
+    "主题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Theme"
+          }
+        }
+      }
+    },
     "也可从%@使用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Also available from %@"
+          }
+        }
+      }
+    },
+    "保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
+    "保存…「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save “%@”…"
           }
         }
       }
@@ -445,6 +667,26 @@
         }
       }
     },
+    "全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All"
+          }
+        }
+      }
+    },
+    "全部保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save All…"
+          }
+        }
+      }
+    },
     "全部快捷键" : {
       "localizations" : {
         "en" : {
@@ -465,12 +707,70 @@
         }
       }
     },
+    "全部放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discard All"
+          }
+        }
+      }
+    },
     "关闭" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Close"
+          }
+        }
+      }
+    },
+    "关闭%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Off %@"
+          }
+        }
+      }
+    },
+    "关闭%@前，处理 %lld 项未保存内容" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Review %2$lld unsaved item before turning off %1$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Review %2$lld unsaved items before turning off %1$@"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "关闭%1$@前，处理 %2$lld 项未保存内容"
+          }
+        }
+      }
+    },
+    "冲突" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Conflicts"
           }
         }
       }
@@ -495,12 +795,52 @@
         }
       }
     },
+    "功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Features"
+          }
+        }
+      }
+    },
     "动作或按键" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Action or keys"
+          }
+        }
+      }
+    },
+    "动作重复登记，已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duplicate action, turned off"
+          }
+        }
+      }
+    },
+    "去允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "去允许「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow “%@”"
           }
         }
       }
@@ -535,6 +875,86 @@
         }
       }
     },
+    "取消筛选：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove filter: %@"
+          }
+        }
+      }
+    },
+    "只用搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Only"
+          }
+        }
+      }
+    },
+    "可以关闭%@了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ready to Turn Off %@"
+          }
+        }
+      }
+    },
+    "可以退出了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ready to Quit"
+          }
+        }
+      }
+    },
+    "可搭配「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Works with “%@”"
+          }
+        }
+      }
+    },
+    "可搭配「%@」，未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Works with “%@” (off)"
+          }
+        }
+      }
+    },
+    "可选功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Optional features"
+          }
+        }
+      }
+    },
+    "固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "pinned"
+          }
+        }
+      }
+    },
     "固定按键" : {
       "localizations" : {
         "en" : {
@@ -555,12 +975,72 @@
         }
       }
     },
+    "图标在菜单栏右侧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The icon is on the right side of the menu bar"
+          }
+        }
+      }
+    },
+    "外观" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Appearance"
+          }
+        }
+      }
+    },
     "失效记录 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Leftover shortcut %@"
+          }
+        }
+      }
+    },
+    "已保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "已允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allowed"
+          }
+        }
+      }
+    },
+    "已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "已处理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resolved"
           }
         }
       }
@@ -585,12 +1065,42 @@
         }
       }
     },
+    "已开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "On"
+          }
+        }
+      }
+    },
     "已暂停" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Paused"
+          }
+        }
+      }
+    },
+    "已标记放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Marked to discard"
+          }
+        }
+      }
+    },
+    "已清除 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cleared %@"
           }
         }
       }
@@ -627,80 +1137,80 @@
     },
     "已设为 %@，%@，恢复后生效" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "已设为 %1$@，%2$@，恢复后生效"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set to %1$@. %2$@. It takes effect when you resume"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，%2$@，恢复后生效"
           }
         }
       }
     },
     "已设为 %@，%@，打开后生效" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "已设为 %1$@，%2$@，打开后生效"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set to %1$@. %2$@. It takes effect when you turn it on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，%2$@，打开后生效"
           }
         }
       }
     },
     "已设为 %@，常用来%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "已设为 %1$@，常用来%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set to %1$@, often used for %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，常用来%2$@"
           }
         }
       }
     },
     "已设为 %@，常用来%@，%@，恢复后生效" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "已设为 %1$@，常用来%2$@，%3$@，恢复后生效"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set to %1$@, often used for %2$@. %3$@. It takes effect when you resume"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，常用来%2$@，%3$@，恢复后生效"
           }
         }
       }
     },
     "已设为 %@，常用来%@，%@，打开后生效" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "已设为 %1$@，常用来%2$@，%3$@，打开后生效"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set to %1$@, often used for %2$@. %3$@. It takes effect when you turn it on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，常用来%2$@，%3$@，打开后生效"
           }
         }
       }
@@ -739,16 +1249,46 @@
     },
     "建议键 %@：%@" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suggested shortcut %1$@: %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "建议键 %1$@：%2$@"
           }
-        },
+        }
+      }
+    },
+    "开启%@" : {
+      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Suggested shortcut %1$@: %2$@"
+            "value" : "Turn On %@"
+          }
+        }
+      }
+    },
+    "开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Start"
+          }
+        }
+      }
+    },
+    "开机启动、自动启动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "launch at startup, start automatically"
           }
         }
       }
@@ -885,6 +1425,16 @@
         }
       }
     },
+    "截图与标注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot & Markup"
+          }
+        }
+      }
+    },
     "截图工具栏" : {
       "localizations" : {
         "en" : {
@@ -911,6 +1461,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Print"
+          }
+        }
+      }
+    },
+    "打开「%@」的哪些功能？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Which features of “%@” do you want to turn on?"
+          }
+        }
+      }
+    },
+    "打开系统设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open System Settings"
           }
         }
       }
@@ -975,12 +1545,82 @@
         }
       }
     },
+    "换个位置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save Elsewhere…"
+          }
+        }
+      }
+    },
+    "换个位置…「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save “%@” Elsewhere…"
+          }
+        }
+      }
+    },
+    "推荐" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recommended"
+          }
+        }
+      }
+    },
     "搜索" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Search"
+          }
+        }
+      }
+    },
+    "撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
+    "撤销放弃「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Undo discarding “%@”"
+          }
+        }
+      }
+    },
+    "放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "放弃「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discard “%@”"
           }
         }
       }
@@ -1035,6 +1675,26 @@
         }
       }
     },
+    "权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permissions"
+          }
+        }
+      }
+    },
+    "权限与数据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permissions & Data"
+          }
+        }
+      }
+    },
     "松开后生效，⌫ 清除。按了没有反应，说明组合键已被占用，换一个。" : {
       "localizations" : {
         "en" : {
@@ -1075,6 +1735,16 @@
         }
       }
     },
+    "正在停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stopping…"
+          }
+        }
+      }
+    },
     "正在录入" : {
       "localizations" : {
         "en" : {
@@ -1095,34 +1765,44 @@
         }
       }
     },
+    "正常启动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Start Normally"
+          }
+        }
+      }
+    },
     "没有改成 %@，%@，仍是 %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "没有改成 %1$@，%2$@，仍是 %3$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t change to %1$@. %2$@. Still %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有改成 %1$@，%2$@，仍是 %3$@"
           }
         }
       }
     },
     "没有改成 %@，%@，仍未设置" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "没有改成 %1$@，%2$@，仍未设置"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t change to %1$@. %2$@. Still not set"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有改成 %1$@，%2$@，仍未设置"
           }
         }
       }
@@ -1137,12 +1817,82 @@
         }
       }
     },
+    "浅色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Light"
+          }
+        }
+      }
+    },
+    "深色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dark"
+          }
+        }
+      }
+    },
+    "深色、浅色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dark, light"
+          }
+        }
+      }
+    },
     "清除" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Clear"
+          }
+        }
+      }
+    },
+    "清除「%@」的数据…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear “%@” Data…"
+          }
+        }
+      }
+    },
+    "清除数据…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Data…"
+          }
+        }
+      }
+    },
+    "版本 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "版本不兼容，已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Incompatible version, turned off"
           }
         }
       }
@@ -1157,6 +1907,26 @@
         }
       }
     },
+    "用到时询问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asked when needed"
+          }
+        }
+      }
+    },
+    "用途" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Purpose"
+          }
+        }
+      }
+    },
     "留空" : {
       "localizations" : {
         "en" : {
@@ -1167,12 +1937,62 @@
         }
       }
     },
+    "登录时启动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open at Login"
+          }
+        }
+      }
+    },
+    "知道了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "磁盘已满，没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The disk is full. Not saved."
+          }
+        }
+      }
+    },
     "窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Windows"
+          }
+        }
+      }
+    },
+    "筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filter"
+          }
+        }
+      }
+    },
+    "筛选：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filter: %@"
           }
         }
       }
@@ -1217,6 +2037,16 @@
         }
       }
     },
+    "编号被占用，已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ID already in use, turned off"
+          }
+        }
+      }
+    },
     "编辑" : {
       "localizations" : {
         "en" : {
@@ -1233,6 +2063,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Markup Toolbar"
+          }
+        }
+      }
+    },
+    "缺%@权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Missing %@ permission"
           }
         }
       }
@@ -1257,12 +2097,32 @@
         }
       }
     },
+    "自选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Custom"
+          }
+        }
+      }
+    },
     "菜单" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Menu"
+          }
+        }
+      }
+    },
+    "菜单栏常用项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menu Bar Favorites"
           }
         }
       }
@@ -1307,12 +2167,42 @@
         }
       }
     },
+    "设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
     "设置与编辑窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Settings and Editor Windows"
+          }
+        }
+      }
+    },
+    "设置分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Settings categories"
+          }
+        }
+      }
+    },
+    "设置读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Settings can’t be read"
           }
         }
       }
@@ -1357,6 +2247,26 @@
         }
       }
     },
+    "跟随系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Match System"
+          }
+        }
+      }
+    },
+    "运行中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Running"
+          }
+        }
+      }
+    },
     "返回快捷键" : {
       "localizations" : {
         "en" : {
@@ -1387,12 +2297,114 @@
         }
       }
     },
+    "退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quit"
+          }
+        }
+      }
+    },
+    "退出前，处理 %lld 项未保存内容" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Review %lld unsaved item before quitting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Review %lld unsaved items before quitting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "通用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "General"
+          }
+        }
+      }
+    },
+    "重复登记，已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duplicate, turned off"
+          }
+        }
+      }
+    },
+    "重新停止「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try stopping “%@” again"
+          }
+        }
+      }
+    },
     "重新录入" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reset…"
+          }
+        }
+      }
+    },
+    "重置「%@」的设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reset “%@” Settings…"
+          }
+        }
+      }
+    },
+    "重置%@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reset %@…"
+          }
+        }
+      }
+    },
+    "重置设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reset Settings…"
           }
         }
       }
@@ -1413,6 +2425,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Requires %@"
+          }
+        }
+      }
+    },
+    "需要处理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Needs Attention"
+          }
+        }
+      }
+    },
+    "首次设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set Up Popdo"
           }
         }
       }

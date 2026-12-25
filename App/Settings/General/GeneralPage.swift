@@ -1,4 +1,6 @@
 import AppKit
+import AppWords
+import struct Contracts.SearchNames
 import Look
 import SwiftUI
 
@@ -11,7 +13,7 @@ struct GeneralPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader("通用") { if let version { Text(version).font(.system(size: 12)).foregroundStyle(.quiet).accessibilityLabel("版本 \(version)") } }
+            PageHeader(tr("通用")) { if let version { Text(version).font(.system(size: 12)).foregroundStyle(.quiet).accessibilityLabel(tr("版本 \(version)")) } }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: cardGroupSpacing) {
@@ -31,11 +33,21 @@ struct GeneralPage: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login?.read() }
     }
 
+    private static var loginItem: SidebarEntry.Component {
+        let other = synonyms("开机启动、自动启动")
+        return .init(title: LoginRow.title, aliases: other.words, searchNames: SearchNames(LoginRow.words, other), mark: Mark.login)
+    }
+    private static var favoritesItem: SidebarEntry.Component {
+        let other = synonyms("固定")
+        return .init(title: FavoritesSection.title, aliases: other.words, searchNames: SearchNames(name("菜单栏常用项"), other), mark: Mark.favorites)
+    }
+
     static func entry(_ appearance: AppearanceCenter, login: LoginItemModel? = nil, favorites: FavoritesStore? = nil, version: String? = nil) -> SidebarEntry {
         let items = AppearanceRows.searchItems(appearance)
-            + (login?.isSupported == true ? [SidebarEntry.Component(title: LoginRow.title, aliases: ["开机启动", "自动启动"], mark: Mark.login)] : [])
-            + (favorites == nil ? [] : [SidebarEntry.Component(title: FavoritesSection.title, aliases: ["固定"], mark: Mark.favorites)])
-        return SidebarEntry("general", "通用", symbol: "gearshape", section: .general, components: items) {
+            + (login?.isSupported == true ? [loginItem] : [])
+            + (favorites == nil ? [] : [favoritesItem])
+        let page = name("通用")
+        return SidebarEntry("general", page.text, symbol: "gearshape", section: .general, searchNames: SearchNames(page), components: items) {
             GeneralPage(appearance: appearance, login: login, favorites: favorites, version: version)
         }
     }

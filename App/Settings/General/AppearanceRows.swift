@@ -1,4 +1,6 @@
 import AppKit
+import AppWords
+import struct Contracts.SearchNames
 @_spi(Appearance) import Look
 import SwiftUI
 
@@ -9,28 +11,35 @@ struct AppearanceRows: View {
 
     var body: some View {
         CardGroup {
-            SettingsRow(.item, "外观") {
-                ModePicker(selection: center.mode, choose: center.choose).fixedSize()
+            SettingsRow(.item, tr("外观")) {
+                // 窄窗里译文长时，三段等宽放不下，改成按内容分宽。优先级与行名相同，量的才是这一行真正剩下的宽。
+                ViewThatFits(in: .horizontal) {
+                    ForEach([NSSegmentedControl.Distribution.fillEqually, .fit], id: \.self) {
+                        ModePicker(selection: center.mode, distribution: $0, choose: center.choose).fixedSize()
+                    }
+                }.layoutPriority(1)
             }.searchMark(Mark.appearance)
             if center.themes.count > 1 {
-                SettingsRow(.item, "主题", minHeight: 76) {
+                SettingsRow(.item, tr("主题"), minHeight: 76) {
                     ThemePicker(themes: center.themes, selection: center.theme.id, choose: center.choose).fixedSize().padding(-ThemePicker.Swatches.rim)
                 }.searchMark(Mark.theme)
             }
         }
     }
     static func searchItems(_ center: AppearanceCenter) -> [SidebarEntry.Component] {
-        [SidebarEntry.Component(title: "外观", aliases: ["深色", "浅色"], mark: Mark.appearance)]
-            + (center.themes.count > 1 ? [SidebarEntry.Component(title: "主题", mark: Mark.theme)] : [])
+        let look = name("外观"), modes = synonyms("深色、浅色"), theme = name("主题")
+        return [SidebarEntry.Component(title: look.text, aliases: modes.words, searchNames: SearchNames(look, modes), mark: Mark.appearance)]
+            + (center.themes.count > 1 ? [SidebarEntry.Component(title: theme.text, searchNames: SearchNames(theme), mark: Mark.theme)] : [])
     }
 }
 
 /// 用 AppKit 的：SwiftUI 的分段给不出每段的位置；系统自带的在没开「键盘导航」时停不了 Tab，也不理左右键（实测）。
 private struct ModePicker: NSViewRepresentable {
-    let selection: AppearanceMode, choose: (AppearanceMode, AppearanceOrigin) -> Void
+    let selection: AppearanceMode, distribution: NSSegmentedControl.Distribution, choose: (AppearanceMode, AppearanceOrigin) -> Void
     func makeNSView(context: Context) -> Segments { Segments() }
     func updateNSView(_ view: Segments, context: Context) {
         view.choose = choose
+        view.segmentDistribution = distribution
         view.selectedSegment = AppearanceMode.allCases.firstIndex(of: selection)!
     }
 
@@ -41,10 +50,9 @@ private struct ModePicker: NSViewRepresentable {
             super.init(frame: .zero)
             segmentCount = AppearanceMode.allCases.count
             for (index, mode) in AppearanceMode.allCases.enumerated() { setLabel(mode.title, forSegment: index) }
-            segmentDistribution = .fillEqually
             controlSize = .large
             target = self; action = #selector(pick)
-            setAccessibilityLabel("外观"); cell?.setAccessibilityLabel("外观")   // 旁白读的是 cell
+            setAccessibilityLabel(tr("外观")); cell?.setAccessibilityLabel(tr("外观"))   // 旁白读的是 cell
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
@@ -86,7 +94,7 @@ private struct ThemePicker: NSViewRepresentable {
         init(_ themes: [Theme]) {
             self.themes = themes
             super.init(frame: .zero)
-            setAccessibilityElement(true); setAccessibilityRole(.radioGroup); setAccessibilityLabel("主题")
+            setAccessibilityElement(true); setAccessibilityRole(.radioGroup); setAccessibilityLabel(tr("主题"))
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 

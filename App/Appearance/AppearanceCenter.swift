@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Combine
 import Contracts
 @_spi(Appearance) import Look
@@ -8,7 +9,7 @@ import SwiftUI
 enum AppearanceMode: String, Codable, CaseIterable {
     case system, light, dark
 
-    var title: String { switch self { case .system: "跟随系统"; case .light: "浅色"; case .dark: "深色" } }
+    var title: String { switch self { case .system: tr("跟随系统"); case .light: tr("浅色"); case .dark: tr("深色") } }
     /// 设给整个应用的；跟随系统时为空。
     var appearance: NSAppearance? {
         switch self { case .system: nil; case .light: NSAppearance(named: .aqua); case .dark: NSAppearance(named: .darkAqua) }

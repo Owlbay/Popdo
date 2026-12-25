@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -25,7 +26,7 @@ struct FeaturePage: View {
                     ScrollView {
                         VStack(spacing: cardGroupSpacing) {
                             ForEach(Permission.allCases.filter { permission in plugin.all.contains { model.deniedPermissions(of: $0).contains(permission) } }, id: \.self) { permission in
-                                WarningBar("\(plugin.title)需要「\(permission.title)」权限") { allow(permission) }
+                                WarningBar(tr("\(plugin.title)需要「\(permission.shortName)」权限")) { allow(permission) }
                             }
                             // 键帽全由设置区摆的功能一张卡都没有（画板 WinSetLayout），那时也不留间距。
                             // 公共部分没有组件行，只有状态时不算有东西可摆。
@@ -106,15 +107,15 @@ struct FeaturePage: View {
     @ViewBuilder private func header(_ plugin: PluginRow) -> some View {
         // 公共部分没有组件行，该在行上说的、点的都放到页头。
         let faults = plugin.shared.compactMap { row in model.fault(of: row).map { (row: row, fault: $0) } }
-        let resets = plugin.all.compactMap { row in reset(row, title: plugin.isSingle && !plugin.shared.contains(row) ? "重置设置…" : "重置「\(row.title)」的设置…") }
-        let erases = plugin.shared.compactMap { erase($0, title: "清除「\($0.title)」的数据…") }
+        let resets = plugin.all.compactMap { row in reset(row, title: plugin.isSingle && !plugin.shared.contains(row) ? tr("重置设置…") : tr("重置「\(row.title)」的设置…")) }
+        let erases = plugin.shared.compactMap { erase($0, title: tr("清除「\($0.title)」的数据…")) }
         PageHeader(plugin.title) {
             ForEach(faults, id: \.row.id) { row, fault in
                 FaultText(fault.text)
                 FaultButton(fault: fault, isDisabled: row.isBusy)
             }
             if !(resets + erases).isEmpty { MoreButton(sections: [resets, erases].filter { !$0.isEmpty }) }
-            HeaderSwitch(name: "开启\(plugin.title)", isOn: plugin.isOn, isEnabled: plugin.canSwitch) { Task { await model.togglePlugin(id) } }
+            HeaderSwitch(name: tr("开启\(plugin.title)"), isOn: plugin.isOn, isEnabled: plugin.canSwitch) { Task { await model.togglePlugin(id) } }
                 .fixedSize()
         }
         .contentShape(.rect)
@@ -176,14 +177,14 @@ struct FeaturePage: View {
         return SettingsRow(.component, row.title, symbol: model.symbol(of: row.id), isDimmed: row.state == .off) {
             if row.state == .stopping { StoppingLabel() }
             ForEach(model.deniedPermissions(of: row), id: \.self) { permission in
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(.warning).accessibilityLabel("缺\(permission.title)权限")
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(.warning).accessibilityLabel(tr("缺\(permission.shortName)权限"))
                 allow(permission)
             }
             if let fault { FaultButton(fault: fault, isDisabled: row.isBusy) }
             ForEach(sections.trailing(row.id)) { placed($0) }
             // 没停干净时开关拨不动，画板上也不画。
             if hasSwitch, !isUnreleased {
-                Toggle("开启\(row.title)", isOn: Binding(get: { row.isOn }, set: { _ in Task { await model.toggleComponent(row.id) } }))
+                Toggle(tr("开启\(row.title)"), isOn: Binding(get: { row.isOn }, set: { _ in Task { await model.toggleComponent(row.id) } }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!row.canSwitch)
             }
         } detail: { if let fault { FaultText(fault.text) } }
@@ -201,15 +202,15 @@ struct FeaturePage: View {
     @ViewBuilder private func notes(_ row: ComponentRow, _ cursor: RowCursor) -> some View {
         if let reason = model.failureReason(of: row.id) {
             HStack(spacing: 10) {
-                Text(reason).font(.system(size: 12)).foregroundStyle(.failure).help(model.lastFailure(of: row.id).map { "「\($0.action)」没有完成" } ?? "")
+                Text(reason).font(.system(size: 12)).foregroundStyle(.failure).help(model.lastFailure(of: row.id).map { tr("「\($0.action)」没有完成") } ?? "")
                 Spacer(minLength: 0)
-                Button { model.clearFailure(of: row.id) } label: { Text("知道了").font(.system(size: 12)) }
+                Button { model.clearFailure(of: row.id) } label: { Text(tr("知道了")).font(.system(size: 12)) }
             }.padding(EdgeInsets(top: 4, leading: 41, bottom: 4, trailing: 14)).frame(minHeight: 34)
                 .row(FailureID(component: row.id), cursor).id(AnyHashable(FailureID(component: row.id)))
         }
         ForEach(optionalPartners(of: row.id), id: \.id) { partner in
             // 恢复模式下全都用不了，不等于用户关掉了它。
-            Text("可搭配「\(partner.title)」\(partner.isOn || model.isRecovering ? "" : "，未开启")").font(.system(size: 12)).foregroundStyle(.quiet)
+            Text(partner.isOn || model.isRecovering ? tr("可搭配「\(partner.title)」") : tr("可搭配「\(partner.title)」，未开启")).font(.system(size: 12)).foregroundStyle(.quiet)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).padding(EdgeInsets(top: 0, leading: 41, bottom: 0, trailing: 14))
         }
     }
@@ -218,7 +219,7 @@ struct FeaturePage: View {
         model.catalog.component(id).map(model.partners)?.filter { !$0.isRequired } ?? []
     }
     private func allow(_ permission: Permission) -> some View {
-        Button("去允许") { model.openSettings(permission) }.buttonStyle(.borderedProminent).controlSize(.large).accessibilityLabel("去允许「\(permission.title)」")
+        Button(tr("去允许")) { model.openSettings(permission) }.buttonStyle(.borderedProminent).controlSize(.large).accessibilityLabel(tr("去允许「\(permission.shortName)」"))
     }
 
     // MARK: 动作
@@ -233,7 +234,7 @@ struct FeaturePage: View {
             if case .paused(let reason?, let provider) = action.status, provider != row.id {
                 Text(reason).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1)
                 if let provider {
-                    Button { Task { await model.setComponent(provider, on: true) } } label: { Text("去开启").font(.system(size: 12)) }.accessibilityLabel("\(reason)，去开启")
+                    Button { Task { await model.setComponent(provider, on: true) } } label: { Text(tr("去开启")).font(.system(size: 12)) }.accessibilityLabel(tr("\(reason)，去开启"))
                 }
             }
             ShortcutKeyField(model: shortcuts, row: action)
@@ -246,7 +247,7 @@ struct FeaturePage: View {
     // MARK: 菜单
 
     private func menu(_ row: ComponentRow) -> [[KeyCommand]] {
-        let commands = [reset(row, title: "重置设置…"), erase(row, title: "清除数据…")].compactMap(\.self)
+        let commands = [reset(row, title: tr("重置设置…")), erase(row, title: tr("清除数据…"))].compactMap(\.self)
         return commands.isEmpty ? [] : [commands]
     }
     /// 没有存数据的组件返回 nil。

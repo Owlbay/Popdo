@@ -102,12 +102,14 @@ struct Screen {
         for (name, screen) in pages { pages[name.replacingOccurrences(of: "设置-", with: "设置整页-")] = screen }
         return pages.merging([
             "功能总页": Screen(["App/Settings", "App/Composition"], made: ["架子"]), "选择功能": Screen(["App/Settings"] + plugin("Search")), "选中的行": Screen([look], made: ["区域截图", "没有生效"]),
+            "设置状态": Screen(["App/Settings", "App/Onboarding", "App/Appearance", "App/Composition", "App/FavoriteCommands", "App/Shell", shortcuts, contracts] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout"),
+                               made: ["架子", "图板", "显示", "登录报错.png", "贴图 2", "编辑中", "截图", "Popdo", "测试用途", "取字", "磁盘没有连接", "显示菜单"] + keys),
             "快捷键": Screen([shortcuts, "App/Shell", host] + capture, made: ["架子", "显示", "没有这个词"]),
             "恢复默认": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
             "应用预设": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
             "快捷键状态": Screen([shortcuts, contracts, "App/Shell", host] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Shortcuts/Map", "Windows/Layout"), made: ["gone.action"] + keys),
             "录入中": Screen([shortcuts]), "常用键": Screen([shortcuts], made: ["Command R"] + keys), "没录成": Screen([shortcuts], made: ["「搜索」在用"] + keys),
-            "首次打开": Screen(["App/Settings", "App/Onboarding", "App/Composition", shortcuts] + capture, made: ["Popdo", "架子", "显示"] + keys),
+            "首次打开": Screen(["App/Settings", "App/Onboarding", "App/Composition", shortcuts] + capture, made: ["Popdo", "架子", "显示", "搜索"] + keys),
             "服务页": Screen(["App/ProviderSettings"] + engines, made: ["Mac", "DeepL", "api-free.deepl.com", "视觉模型", "vision.example.invalid"]),
             "选类型": Screen(["App/ProviderSettings", providers], made: ["DeepL", "PaddleOCR", "whisper.cpp"]),
             "服务表单": Screen(["App/ProviderSettings", providers], made: ["DeepL", "Free", "Pro", "api-free.deepl.com"]),
@@ -191,6 +193,28 @@ struct Screen {
     init(context: ComponentContext) throws(ActionError) {}
     func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
     func shutdown() async throws(ActionError) { try? await Task.sleep(for: .seconds(30)) }
+}
+
+/// 停不下来、动作会失败的组件。
+@MainActor private final class Stuck: Component {
+    nonisolated static let manifest = ComponentManifest(id: "state.stuck", title: "架子", enabledByDefault: true,
+                                                        actions: [ActionDescriptor(id: "state.show", title: "显示"), ActionDescriptor(id: "state.fail", title: "取字"), ActionDescriptor(id: "state.draw", title: "显示", requires: ["state.drawing"])],
+                                                        optional: [Capability.preferences.id, "state.drawing"], storedData: ["记录"])
+    private let context: ComponentContext
+    private var hold: Hold?
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        if call.action == "state.fail" { throw .failed(.file, "磁盘没有连接") }
+        hold = context.owner.ledger.hold(label: "图板", for: context.owner)
+        return .empty
+    }
+    func shutdown() async throws(ActionError) {}
+}
+@MainActor private final class Board: Component {
+    nonisolated static let manifest = ComponentManifest(id: "state.board", title: "图板", enabledByDefault: false, actions: [], provides: ["state.drawing"])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func shutdown() async throws(ActionError) {}
 }
 
 /// 「各主题出图」里没有的界面，与查漏的规则。画图的几条只在用 `shots.sh` 时跑。
@@ -347,6 +371,81 @@ struct Screen {
         }
         try await batch("恢复") { app.shortcuts.previewDefaults() }
         try await batch("预设") { app.shortcuts.previewPreset(of: "windows.layout") }
+    }
+    /// 设置、首次打开里平时出不来的样子。
+    @Test(drawing) func 设置的各种状态() async throws {
+        final class Asked: PermissionAccess {
+            func isGranted(_ permission: Permission) -> Bool { permission == .microphone }
+            func request(_ permission: Permission, reason: String) async -> Bool { false }
+            func openSettings(_ permission: Permission) {}
+            func wasAsked(_ permission: Permission) -> Bool { permission != .speechRecognition }
+        }
+        /// 系统自己占着的几个键。
+        final class Reserving: HotkeyRegistrar {
+            var reserved: Set<KeyCombo> = []
+            func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) {}
+            func unregister(_ combo: KeyCombo) {}
+        }
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), registrar = Reserving()
+        // 总页上的三样：开关设置读不出来、重复登记的两种、恢复模式。
+        let damaged = try #require(UserDefaults(suiteName: folder.appending(path: "damaged").path))
+        try PreferenceVault(defaults: damaged).preferences("host.switches", version: 1).save("坏了")
+        func launch(_ defaults: UserDefaults, recovering: Bool, _ extra: [Registration]) -> Composition {
+            let registrations = Composition.registrations + extra
+            return Composition(shell: RecordingShell(), recovering: recovering, defaults: defaults, dataFolder: folder.appending(path: "Data"), permissions: Asked(), focus: FakeDesk().focus,
+                               registrar: registrar, secrets: ProviderBench.Drawer(), registrations: registrations,
+                               plugins: Composition.plugins(from: Composition.pluginHeaders + [PluginManifest(id: "state", title: "架子", symbol: "tray", components: [])], registrations))
+        }
+        let broken = launch(damaged, recovering: true, [Registration(plugin: "state", components: [Stuck.self]), Registration(plugin: "state", components: [Stuck.self])])
+        broken.pluginCenter.start(); defer { broken.pluginCenter.stop() }
+        await stage.check("设置状态-总页") { stage.page(FeaturesPage(model: broken.pluginCenter) {}, CGSize(width: 636, height: 900)) }
+
+        let app = launch(defaults, recovering: false, [Registration(plugin: "state", components: [Stuck.self, Board.self])])
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        // 没停干净与最近一次没完成。失败只记到页面上：原来的处理会弹真的提示窗、把应用带到前台。
+        app.center.onFailure = { [weak app] in app?.pluginCenter.record($0, $1) }
+        _ = try? await app.center.start(Invocation(action: "state.show", source: .menu)).value.get()
+        _ = try? await app.center.start(Invocation(action: "state.fail", source: .menu)).value.get()
+        try? await app.runtime.disable(["state.stuck"])   // 不经页面的开关：那条路会弹真的提示窗
+        await stage.check("设置状态-功能页") { stage.page(FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "state").shortcutControls(app.shortcuts), CGSize(width: 636, height: 700)) }
+        await stage.check("设置状态-缺权限") { stage.page(FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "capture").shortcutControls(app.shortcuts), CGSize(width: 636, height: 900)) }
+        let data = PermissionsDataModel(center: app.pluginCenter, commands: app.center, permissions: Asked())
+        data.readPermissions()
+        await stage.check("设置状态-权限") { stage.page(PermissionsDataPage(model: data), CGSize(width: 636, height: 420)) }
+
+        let desk = LoginDesk()
+        desk.status = .needsApproval
+        let denied = LoginItemModel(desk), other = LoginDesk()
+        denied.read()
+        other.refusal = .failed(code: 1)
+        let failed = LoginItemModel(other)
+        failed.toggle()
+        await stage.check("设置状态-登录项") { stage.page(CardGroup { LoginRow(model: denied); LoginRow(model: failed) }.padding(24), CGSize(width: 636, height: 180)) }
+
+        // 窗口缩到最小时的通用页：内容区最窄。
+        await stage.check("设置状态-最小宽通用") { stage.page(GeneralPage(appearance: app.appearance, login: denied, version: "0.1.0"), CGSize(width: 640 - SidebarView.width, height: 420)) }
+
+
+        // 首次打开：勾了缺搭档的、建议键被系统占着。
+        if let search = app.hotkeys.suggested(for: "capture.shot.region") { registrar.reserved = [search.combo] }
+        let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: { _ in false })
+        first.pick(.custom)
+        for feature in first.features { for part in feature.parts where part.id == "state.stuck" || part.id.rawValue.hasPrefix("capture.") { await first.choose(part.id, on: true) } }
+        await stage.check("设置状态-首次打开") { let window = stage.window(FirstRunView(model: first) {}); window.backgroundColor = .page; return window }
+
+        // 逐项处理：退出时，和全部处理完以后。
+        let source = ContentSource(), second = ContentSource()
+        let items = zip([source, second], ["登录报错.png", "贴图 2"]).map { one, title in
+            (component: ComponentID("capture.pin"), item: UnsavedItem(id: one.current, title: title, save: {}, detail: "编辑中"))
+        }
+        func unsaved(_ occasion: UnsavedOccasion) -> UnsavedModel { UnsavedModel(items, for: occasion, in: app.center.catalog) { _ in items.map(\.item) } }
+        let quitting = unsaved(.quitting), closing = unsaved(.closing("截图")), done = unsaved(.quitting)
+        closing.setDiscarded(true, items[0].item.id); done.discardAll()
+        let closed = unsaved(.closing("截图")); closed.discardAll()
+        for (name, model) in [("退出", quitting), ("关闭", closing), ("可以退出", done), ("可以关闭", closed)] {
+            await stage.check("设置状态-逐项处理\(name)") { UnsavedSheet.makeWindow(model) }
+        }
     }
     @Test(drawing) func 带按钮的提示() async {
         func show(_ name: String, _ notice: Notice) async {

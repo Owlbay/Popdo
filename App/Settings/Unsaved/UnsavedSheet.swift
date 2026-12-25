@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import PluginRuntime
@@ -58,13 +59,13 @@ import SwiftUI
     /// 退出前总的问一句用的话：「1 张编辑中的图片、2 张贴图没有保存。」
     static func summary(_ items: [Unsaved], in catalog: Catalog) -> String {
         let kinds = items.map(\.component).reduce(into: [ComponentID]()) { if !$0.contains($1) { $0.append($1) } }
-        return kinds.map { kind in "\(items.count { $0.component == kind }) \(noun(kind, in: catalog))" }.joined(separator: "、") + "没有保存。"
+        return tr("\(Words.list(kinds.map { kind in counted(items.count { $0.component == kind }, of: kind, in: catalog) }))没有保存。")
     }
-    private static func noun(_ id: ComponentID, in catalog: Catalog) -> String {
+    private static func counted(_ count: Int, of id: ComponentID, in catalog: Catalog) -> String {
         switch id {
-        case "capture.editor": "张编辑中的图片"
-        case "capture.pin": "张贴图"
-        default: "项\(catalog.component(id)?.title ?? id.rawValue)"
+        case "capture.editor": tr("\(count) 张编辑中的图片")
+        case "capture.pin": tr("\(count) 张贴图")
+        default: tr("\(count) 项\(catalog.component(id)?.title ?? id.rawValue)")
         }
     }
 }
@@ -81,12 +82,10 @@ struct UnsavedView: View {
                 // 常驻的滚动条会把卡片挤窄，与底部按钮对不齐。
                 ScrollView { list }.scrollIndicators(.never).frame(height: Self.rowHeight * Self.limit).clipShape(.rect(cornerRadius: 10))
             } else { list }
-            HStack(spacing: 8) {
-                destructive("全部放弃", run: model.discardAll).disabled(model.isSettled)
-                Button("全部保存…", action: model.saveAll).disabled(model.isSettled)
-                Spacer()
-                Button("取消", action: model.cancel).keyboardShortcut(.cancelAction)
-                Button(model.occasion.action, action: model.confirm).keyboardShortcut(.defaultAction).disabled(!model.isSettled)
+            // 别的语言里四个按钮排不下时分两行，不截字。
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { bulk; Spacer(); answers }
+                VStack(spacing: 8) { HStack(spacing: 8) { bulk; Spacer() }; HStack(spacing: 8) { Spacer(); answers } }
             }
         }
         .controlSize(.large)
@@ -98,6 +97,14 @@ struct UnsavedView: View {
             // 没有现成的通知可等：贴图让层时不接键盘，关掉它这扇窗收不到焦点变化；写文件也晚于保存面板收起。
             while !Task.isCancelled { model.refresh(); try? await Task.sleep(for: .milliseconds(500)) }
         }
+    }
+    @ViewBuilder private var bulk: some View {
+        destructive(tr("全部放弃"), run: model.discardAll).disabled(model.isSettled)
+        Button(tr("全部保存…"), action: model.saveAll).disabled(model.isSettled)
+    }
+    @ViewBuilder private var answers: some View {
+        Button(tr("取消"), action: model.cancel).keyboardShortcut(.cancelAction)
+        Button(model.occasion.action, action: model.confirm).keyboardShortcut(.defaultAction).disabled(!model.isSettled)
     }
     private var list: some View { CardGroup { ForEach(model.rows) { row($0).frame(height: Self.rowHeight) } } }
 
@@ -116,15 +123,15 @@ struct UnsavedView: View {
             Spacer(minLength: 0)
             Group {
                 if row.isSaved {
-                    Label("已保存", systemImage: "checkmark").labelStyle(Tight(spacing: 4)).font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
+                    Label(tr("已保存"), systemImage: "checkmark").labelStyle(Tight(spacing: 4)).font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
                 } else if row.isGone {
                 } else if row.isDiscarded {
-                    Button { model.setDiscarded(false, row.id) } label: { Label("撤销", systemImage: "arrow.uturn.backward").labelStyle(Tight(spacing: 6)) }
-                        .accessibilityLabel("撤销放弃「\(row.item.title)」")
+                    Button { model.setDiscarded(false, row.id) } label: { Label(tr("撤销"), systemImage: "arrow.uturn.backward").labelStyle(Tight(spacing: 6)) }
+                        .accessibilityLabel(tr("撤销放弃「\(row.item.title)」"))
                 } else {
-                    destructive("放弃") { model.setDiscarded(true, row.id) }.accessibilityLabel("放弃「\(row.item.title)」")
-                    let save = row.failure == nil ? "保存…" : "换个位置…"
-                    Button(save) { model.save(row.id) }.accessibilityLabel("\(save)「\(row.item.title)」")
+                    destructive(tr("放弃")) { model.setDiscarded(true, row.id) }.accessibilityLabel(tr("放弃「\(row.item.title)」"))
+                    let isFirst = row.failure == nil
+                    Button(isFirst ? tr("保存…") : tr("换个位置…")) { model.save(row.id) }.accessibilityLabel(isFirst ? tr("保存…「\(row.item.title)」") : tr("换个位置…「\(row.item.title)」"))
                 }
             }
             .fixedSize()

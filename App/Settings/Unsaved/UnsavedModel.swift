@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Foundation
 import Observation
@@ -9,9 +10,14 @@ enum UnsavedOccasion: Equatable {
     case closing(String)
     case quitting
 
-    func title(remaining: Int) -> String { remaining == 0 ? "可以\(action)了" : "\(self == .quitting ? "退出" : action)前，处理 \(remaining) 项未保存内容" }
+    func title(remaining: Int) -> String {
+        switch self {
+        case .closing(let name): remaining == 0 ? tr("可以关闭\(name)了") : tr("关闭\(name)前，处理 \(remaining) 项未保存内容")
+        case .quitting: remaining == 0 ? tr("可以退出了") : tr("退出前，处理 \(remaining) 项未保存内容")
+        }
+    }
     /// 主按钮的字。
-    var action: String { switch self { case .closing(let name): "关闭\(name)"; case .quitting: "退出" } }
+    var action: String { switch self { case .closing(let name): tr("关闭\(name)"); case .quitting: tr("退出") } }
 }
 
 /// 逐项处理未保存内容（PLG-03）。「放弃」在这里只是标记，真正丢弃由运行时在全部处理完之后做，因此取消能回到原状。
@@ -27,7 +33,7 @@ enum UnsavedOccasion: Equatable {
         fileprivate(set) var location: String?
         var id: ContentVersion { item.id }
         var isSettled: Bool { isSaved || isDiscarded || isGone }
-        var detail: String? { isSaved ? location : isGone ? "已处理" : isDiscarded ? "已标记放弃" : failure ?? item.detail }
+        var detail: String? { isSaved ? location : isGone ? tr("已处理") : isDiscarded ? tr("已标记放弃") : failure ?? item.detail }
     }
     let occasion: UnsavedOccasion
     private(set) var rows: [Row]
@@ -44,7 +50,7 @@ enum UnsavedOccasion: Equatable {
             let own = catalog.component(entry.component)?.symbol ?? ""
             return Row(component: entry.component, item: entry.item, symbol: own.isEmpty ? catalog.plugin(of: entry.component).flatMap(catalog.plugin)?.symbol ?? "" : own)
         }
-        explain = { if case .failed(.diskFull, _) = $0 { "磁盘已满，没有保存" } else { FailureNotice.text(for: $0, in: catalog) } }
+        explain = { if case .failed(.diskFull, _) = $0 { tr("磁盘已满，没有保存") } else { FailureNotice.text(for: $0, in: catalog) } }
     }
 
     var title: String { occasion.title(remaining: rows.count { !$0.isSettled }) }
@@ -72,7 +78,7 @@ enum UnsavedOccasion: Equatable {
                 do throws(ActionError) {
                     try await row.item.save()
                     // 与运行时一致：声称成功却仍是未保存，按失败处理。
-                    if pending()[row.component]?.contains(id) == true { throw .failed(.file, "「\(row.item.title)」没有保存成功") }
+                    if pending()[row.component]?.contains(id) == true { throw .failed(.file, tr("「\(row.item.title)」没有保存成功")) }
                     let url = row.item.savedLocation()   // 存完才有值
                     update(id) { $0.isSaved = true; $0.location = url.map(Self.place) }
                 } catch .cancelled { break } catch { update(id) { $0.failure = explain(error) } }
