@@ -96,9 +96,9 @@ final class EditorWindow: NSWindow {
         window.collectionBehavior = [.fullScreenPrimary]
         view.onEscape = { [weak self] in self?.requestClose() }
         scroll.onZoom = { [weak canvas] in if canvas?.zoom != $0 { canvas?.zoom = $0 } }
+        refreshOffers()   // 先问清有哪些去处再搭界面：默认宽按顶栏上的按钮算
         layOut()
         offerChanges = services.handoff?.changes.observe { [weak self] in self?.refreshOffers() }
-        refreshOffers()
     }
     private func layOut() {
         // 空的统一工具栏把红绿灯放到 52 点顶栏的中线上，不必去挪它们。
@@ -136,7 +136,7 @@ final class EditorWindow: NSWindow {
     func show(cascade: Int) {
         var image = CGSize(width: canvas.area.width / canvas.backdrop.base.scale, height: canvas.area.height / canvas.backdrop.base.scale)
         func place() {
-            window.setFrame(Placement.frame(image: image, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
+            window.setFrame(Placement.frame(image: image, bar: topBar.fullWidth, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
                                             screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) { [window] in window.frameRect(forContentRect: $0) }, display: false)
             window.contentView?.layoutSubtreeIfNeeded()
         }
@@ -496,11 +496,13 @@ final class EditorWindow: NSWindow {
     static let minimum = CGSize(width: 600, height: 360)
     private static let margins = CanvasScrollView.margins
 
-    /// - Parameter target: 原位置，AppKit 全局坐标。
-    static func frame(image: CGSize, target: CGRect?, cascade: Int, screens: [(frame: CGRect, visible: CGRect)], outer: (CGRect) -> CGRect) -> CGRect {
+    /// - Parameters:
+    ///   - bar: 顶栏的按钮全部摆在外面要多宽。
+    ///   - target: 原位置，AppKit 全局坐标。
+    static func frame(image: CGSize, bar: CGFloat, target: CGRect?, cascade: Int, screens: [(frame: CGRect, visible: CGRect)], outer: (CGRect) -> CGRect) -> CGRect {
         let center = target.map { CGPoint(x: $0.midX, y: $0.midY) }
         let room = (screens.first { screen in center.map(screen.frame.contains) == true } ?? screens.first)?.visible ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
-        let content = CGSize(width: max(760, image.width + margins.left + margins.right), height: max(minimum.height, image.height + TopBar.height + margins.top + margins.bottom))
+        let content = CGSize(width: max(bar, image.width + margins.left + margins.right), height: max(minimum.height, image.height + TopBar.height + margins.top + margins.bottom))
         var frame = outer(CGRect(origin: .zero, size: content))
         frame.size = CGSize(width: min(frame.width, room.width), height: min(frame.height, room.height))
         if let center {

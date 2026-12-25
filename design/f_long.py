@@ -94,11 +94,11 @@ def long_done(T,file,title,save=False):
     if save: inner=inner.replace(f'background:{T["acc"]};color:{T["onacc"]}',f'background:{T["ctl"]};color:{T["tx"]}',1)
     page(file,title,980,660,window(T,inner,W,H,40,44)+sh,BG(T))
 # ---- 编辑窗口
-TOOLS=[('ptr','选择'),('pen','画笔'),('hl','荧光笔'),('mosaic','马赛克'),('redact','遮挡'),('arrow','箭头'),('rect','矩形'),('text','文字'),('num','编号'),('crop','裁剪')]
+TOOLS=[('ptr','选择'),('pen','画笔'),('hl','荧光笔'),('mosaic','马赛克'),('redact','遮挡'),('arrow','箭头'),('longLine','直线'),('rect','矩形'),('longOval','椭圆'),('text','文字'),('num','编号'),('crop','裁剪')]
 def edtop(T,on,main='p',more=False):
     off=lambda x:x if main else x.replace('<button ','<button disabled ',1).replace('style="','style="opacity:.4;',1) # 裁剪中停用
     m=off(btn('复制',T,main,s='height:32px;margin-left:6px'))
-    return f'<div role="toolbar" aria-label="工具" style="height:52px;flex:none;background:{T["bar"]};border-bottom:1px solid {T["sep"]};display:flex;align-items:center;gap:2px;padding:0 12px 0 16px;box-sizing:border-box">{lights(T)}<span style="width:14px"></span>'+''.join(tool(T,i,n,n==on) for i,n in TOOLS)+SP+tool(T,'undo','撤销')+tool(T,'redo','重做')+vr(T)+off(tool(T,'pin','钉住'))+off(tool(T,'ocr','识字'))+(ptool(T,'more','更多') if more else tool(T,'more','更多'))+m+'</div>'
+    return f'<div role="toolbar" aria-label="工具" style="height:52px;flex:none;background:{T["bar"]};border-bottom:1px solid {T["sep"]};display:flex;align-items:center;gap:2px;padding:0 12px 0 16px;box-sizing:border-box">{lights(T)}<span style="width:14px"></span>'+''.join(tool(T,i,n,n==on) for i,n in TOOLS)+SP+tool(T,'undo','撤销')+tool(T,'redo','重做')+vr(T)+''.join(off(tool(T,i,n)) for i,n in [('ocr','识字'),('trans','翻译'),('pin','钉住'),('save','保存')])+(ptool(T,'more','更多') if more else tool(T,'more','更多'))+m+'</div>'
 def colors(T,cur=0):
     cols=['#E5352B','#F28C18','#F5C400','#22A352','#1F6FE5','#8A3FD1','#111111','#FFFFFF']
     return row(*[f'<button aria-label="{n}" aria-pressed="{str(i==cur).lower()}" style="flex:none;width:22px;height:22px;border-radius:50%;border:1px solid {T["t3"]};padding:0;background:{c};{"box-shadow:0 0 0 2px "+T["win"]+",0 0 0 4px "+T["acc"] if i==cur else ""}"></button>' for i,(c,n) in enumerate(zip(cols,'红 橙 黄 绿 蓝 紫 黑 白'.split()))],gap=9)
@@ -112,8 +112,8 @@ def sty(T,*a):
 def zoomp(T,v): return f'<div style="position:absolute;right:14px;bottom:14px;display:flex;align-items:center;height:32px;border-radius:9px;background:{T["glass"]};box-shadow:0 2px 10px rgba(0,0,0,.16),0 0 0 1px {T["sep"]};color:{T["tx"]}">{tool(T,"minus","缩小",s=14,w=30)}<span style="font-size:12px;width:40px;text-align:center;font-variant-numeric:tabular-nums">{v}</span>{tool(T,"plus","放大",s=14,w=30)}</div>'
 def ed(T,file,title,on,style,img,main='p',more=False,after='',zoom=True):
     inner=f'<div style="display:flex;flex-direction:column;width:100%">{edtop(T,on,main,more)}<div style="flex:1 1 0;position:relative;background:{T["canvas"]}">{img}{style}{zoomp(T,"100%") if zoom else ""}</div></div>'
-    page(file,title,980,600,window(T,inner,900,500,40,44)+after,BG(T))
-def pic(x): return f'<div style="position:absolute;left:120px;top:92px;width:660px;height:240px;box-shadow:0 2px 14px rgba(0,0,0,.2)">{x}</div>'
+    page(file,title,980,600,window(T,inner,914,500,33,44)+after,BG(T))
+def pic(x): return f'<div style="position:absolute;left:127px;top:92px;width:660px;height:240px;box-shadow:0 2px 14px rgba(0,0,0,.2)">{x}</div>'
 def knob(x,y): return f'<span style="position:absolute;left:{x-5}px;top:{y-5}px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid #1F6FE5"></span>'
 def ed_long(T,file,title):
     bh=448; k=(bh-40)/LTOT; y=1560; pw,ph=700,364
@@ -124,10 +124,10 @@ def ed_long(T,file,title):
     ov=f'<div role="img" aria-label="整张长图" style="position:relative;box-shadow:0 1px 8px rgba(0,0,0,.3)">{longimg(k,extra=marks)}<span style="position:absolute;left:-3px;right:-3px;top:{y*k:.0f}px;height:{bh*k:.0f}px;box-shadow:0 0 0 2px {BR},0 0 0 3px rgba(27,26,23,.5);border-radius:2px"></span></div>'
     big=f'<div style="position:absolute;left:0;right:0;top:0;bottom:0;display:flex;justify-content:center">{longimg(1,LW,bh,y,extra=marks+knob(16,off(n)-1)+knob(432,off(n)-1)+knob(16,off(n+4)+1)+knob(432,off(n+4)+1))}</div>'
     inner=f'<div style="display:flex;flex-direction:column;width:100%">{edtop(T,"矩形")}<div style="flex:1 1 0;display:flex;min-height:0"><div style="width:150px;flex:none;box-sizing:border-box;border-right:1px solid {T["sep"]};background:{T["side"]};display:flex;align-items:center;justify-content:center">{ov}</div><div style="position:relative;flex:1 1 0;background:{T["canvas"]}">{big}{sty(T,colors(T),widths(T))}{zoomp(T,"100%")}</div></div></div>'
-    page(file,title,980,600,window(T,inner,900,500,40,44),BG(T))
+    page(file,title,980,600,window(T,inner,914,500,33,44),BG(T))
 def ed_more(T,file,title):
-    m=mbox(T,226,mi(T,'longLine','直线','L'),mi(T,'longOval','椭圆','O'),mh(T),mi(T,'trans','翻译'),mi(T,'save','保存…','⌘S',True),mi(T,'copy','复制并关闭','⌘⏎'),mh(T),mi(T,'folder','选图片…','⌘O'),mi(T,'clip','打开剪贴板图片'))
-    ed(T,file,title,'选择','',pic(shot_img()),more=True,after=at(652,92,m))
+    m=mbox(T,226,mi(T,'copy','复制并关闭','⌘⏎',True),mh(T),mi(T,'folder','选图片…','⌘O'),mi(T,'clip','打开剪贴板图片'))
+    ed(T,file,title,'选择','',pic(shot_img()),more=True,after=at(659,92,m))
 def ed_crop(T,file,title):
     x,y,w,h=18,16,420,136
     g=''.join(f'<span style="position:absolute;{a}:{p}%;{b}:0;{c}:0;border-{a}:1px solid rgba(110,114,120,.5)"></span>' for a,b,c in(('left','top','bottom'),('top','left','right')) for p in(33.3,66.6))

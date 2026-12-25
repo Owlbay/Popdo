@@ -116,12 +116,11 @@ enum Tool: String, CaseIterable, Sendable {
         case .arrow: ("A", 0); case .rectangle: ("R", 15); case .ellipse: ("O", 31); case .text: ("T", 17); case .number: ("N", 45); case .crop: ("C", 8)
         }
     }
-    /// 首层只放最常用的，其余进「更多」（spec 第 4 节）。
+    /// 截图选区上各动作的 `placement` 由这两份决定。
     static let primary: [Tool] = [.select, .pen, .highlight, .mosaic, .redact]
     static let more: [Tool] = [.arrow, .line, .rectangle, .ellipse, .text, .number, .crop]
-    /// 编辑窗口顶栏自己的次序，其余的在它的「更多」里。
-    static let bar: [Tool] = [.select, .pen, .highlight, .mosaic, .redact, .arrow, .rectangle, .text, .number, .crop]
-    static let rest: [Tool] = [.line, .ellipse]
+    /// 编辑窗口顶栏从左到右，与截图选区同一次序。
+    static let bar = primary + more
 }
 
 /// 工具的当前样式。尺寸以「单位」计，画到图上时乘以画布的单位换成像素：同一支笔在大图、小图上看起来差不多粗。
