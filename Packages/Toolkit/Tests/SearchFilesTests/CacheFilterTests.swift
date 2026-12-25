@@ -1,3 +1,4 @@
+import Contracts
 import Foundation
 import SearchCommon
 @testable import SearchFiles
@@ -31,6 +32,25 @@ import Testing
         #expect(kept(filter(settings), "甲/target/例.o", "甲/dist/里/例.js") == ["甲/target/例.o"])
         // 看不到盘：不知道，都不略过。
         #expect(kept(filter(hasDisk: false), "甲/target/例.o") == ["甲/target/例.o"])
+    }
+    @Test func 筛选_整句_完全相同的名称在这里再判一次() {
+        let folder = Self.work + "/甲", now = Date(timeIntervalSince1970: 1_790_000_000), old = now.addingTimeInterval(-86400 * 800)
+        func item(_ path: String, _ kind: FileHit.Kind = .file, _ modified: Date? = nil, _ size: Int64? = 10) -> SpotlightFile { SpotlightFile(path: folder + "/" + path, kind: kind, modified: modified ?? now, size: size) }
+        let files = [item("图.png"), item("旧图.png", .file, old), item("大图.png", .file, nil, 5_000_000), item("图", .folder), item("图.png.txt"), item("a -v2.png"), item("里/a -v2.png"), item("图集.rtfd", .folder), item("图链.png", .link), item("2026:12 会议.md"), item("2026-12 会议.md")]
+        func kept(_ text: String, category: SearchCategory? = nil, contents: Bool = false) -> [String] {
+            let query = FileQuery(SearchRequest(session: UUID(), text: text, tokens: [FileToken.place(.init(root: nil, path: folder)).token], category: category))
+            var filter = FileFilter(query: query, places: FilePlaces(FilesSettings(), nil), excludes: ExcludeFilter([]), disk: disk, place: folder, inContents: contents, now: now)
+            return files.compactMap { filter.hit($0) }.map { "\($0.path.dropFirst(folder.count + 1))=\($0.level)" }
+        }
+        // 剩下的字与「图」这个文件夹完全相同，筛选管不着它。
+        #expect(kept("种类:图片 图") == ["图.png=2", "旧图.png=3", "大图.png=3", "图=1"])
+        #expect(kept("种类:图片 图. 改于:今天") == ["图.png=2", "大图.png=3"] && kept("大 大小:>1mb") == ["大图.png=1"])
+        #expect(kept("图.png") == ["图.png=0", "旧图.png=3", "大图.png=3", "图.png.txt=0"])
+        #expect(kept("\"图.png\"") == ["图.png=1", "旧图.png=3", "大图.png=3", "图.png.txt=1"])
+        #expect(kept("b -v2.png").isEmpty && kept("a -v2.png") == ["大图.png=3", "a -v2.png=0", "图链.png=3"])   // 拼音里有 a
+        #expect(kept("\"2026/12 会议\"") == ["2026:12 会议.md=1"])
+        #expect(kept("图", category: .folders) == ["图=0"] && kept("图", category: .files).count == 6)
+        #expect(kept("种类:音频").isEmpty && kept("种类:图片 正文里的", contents: true) == ["图.png=4", "旧图.png=4", "大图.png=4", "a -v2.png=4", "里/a -v2.png=4"])
     }
     @Test func 只在命中后要排除带星号的写法时才列一次_同一个文件夹只判一次() {
         put(Self.work + "/甲/ModuleCache.noindex/a"); put(Self.work + "/甲/例.o")

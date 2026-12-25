@@ -46,7 +46,7 @@ import ToolkitTestSupport
         #expect(total == count + count / 10_000)
 
         var times: [Duration] = []
-        let words = ["合同", "htcg", "zhoubao", "report", "module_12", "img", "照片整理99", "a", "找不到的", "project-7"]
+        let words = ["合同", "htcg", "zhoubao", "report", "module_12", "img", "照片整理99", "a", "找不到的", "project-7", "种类:图片", "种类:音频", "改于:今天 合同", "大小:>100mb", "\"周报-1\" *.docx"]
         for _ in 0..<10 {
             for word in words {
                 let from = clock.now

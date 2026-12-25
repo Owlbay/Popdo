@@ -68,6 +68,19 @@ import Testing
         #expect(text([], ["pdf"]) == #"kMDItemFSName LIKE[c] "*.pdf""#)
         #expect(text(["a"], ["pdf", "md"], folders: true) == #"kMDItemFSName LIKE[cd] "*a*" AND (kMDItemFSName LIKE[c] "*.pdf" OR kMDItemFSName LIKE[c] "*.md") AND kMDItemContentTypeTree == "public.folder""#)
     }
+    @Test func 筛选也写进条件_一个条件都没有时不给空的() throws {
+        func text(_ query: FileQuery, contents: Bool = false) -> String { SystemSpotlight.predicate(for: SpotlightSearch(query, scopes: [], inContents: contents)).predicateFormat }
+        #expect(text(.parse("种类:图片 a")) == #"kMDItemFSName LIKE[cd] "*a*" AND kMDItemContentTypeTree == "public.image""#)
+        #expect(text(.parse("大小:>1mb 大小:<=1gb")) == "kMDItemFSSize > 1000000 AND kMDItemFSSize <= 1000000000")
+        let today = FilePeriod.today.range()
+        #expect(SystemSpotlight.predicate(for: SpotlightSearch(.parse("改于:今天"), scopes: [], inContents: false)) == NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "kMDItemFSContentChangeDate >= %@", today.lowerBound as NSDate), NSPredicate(format: "kMDItemFSContentChangeDate < %@", today.upperBound as NSDate)]))
+        #expect(text(FileQuery()) == #"kMDItemFSName LIKE "*""#)
+        // 与名称完全相同的那一个，不管别的条件都要；正文一路不管。
+        let query = FileQuery.parse("~/Desktop/大小:>1mb a.txt")
+        #expect(text(query) == #"(kMDItemFSName LIKE[cd] "*a?txt*" AND kMDItemFSSize > 1000000) OR kMDItemFSName LIKE[cd] "大小??1mb?a?txt" OR kMDItemFSName LIKE[cd] "a?txt""#)
+        #expect(text(query, contents: true) == #"kMDItemTextContent CONTAINS[cd] "a.txt" AND kMDItemFSSize > 1000000"#)
+    }
     @Test func 真的查一次能结束_不再读就停() async throws {
         let search = SpotlightSearch(scopes: [root.path], words: ["没有这个文件"], extensions: [], inContents: false, onlyFolders: false), spotlight = SystemSpotlight()
         // 系统对条件的写法很挑，不认得就抛异常，所以每种都真的问一次。
@@ -76,6 +89,9 @@ import Testing
         all[2].words = []; all[2].extensions = ["pdf"]
         all[3].words = ["a*(b", "\"x\""]; all[3].extensions = ["pdf", "tar.gz"]
         all[4].onlyFolders = true
+        all += ["种类:图片", "种类:代码 种类:文稿 a", "改于:今天", "改于:今天 改于:昨天 大小:>1mb 大小:<1gb *.pdf,md", "大小:>=0b \"a/b\"", "\(root.path)/x", "\(root.path)/种类:图片 x", "\(root.path)/-x"].map { SpotlightSearch(.parse($0), scopes: [root.path], inContents: false) }
+        all.append(SpotlightSearch(.parse("种类:文稿 a"), scopes: [root.path], inContents: true))
+        all.append(all[5]); all[all.count - 1].onlyFolders = true
         var count = 0
         for search in all { for try await files in spotlight.find(search) { count += files.count } }
         #expect(count == 0)

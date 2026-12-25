@@ -329,7 +329,7 @@ import SearchCommon
         }
     }
     private func find(_ query: FileQuery, limit: Int, isSkipped: Bool) async throws(ActionError) -> Found {
-        let found = try await read { try await $0.find(query, limit: limit, isSkipped: isSkipped, in: $1, by: $2) }
+        let found = try await read { [now = now()] in try await $0.find(query, limit: limit, isSkipped: isSkipped, now: now, in: $1, by: $2) }
         if !found.lost.isEmpty {
             for (key, display) in found.lost { places[key]?.plan.reach = display == .missing ? .missing : .denied }
             announce(now: true)
@@ -351,7 +351,8 @@ import SearchCommon
         // 查的时候目录可能刚断开、撤了权。
         let now = Dictionary(settings.roots.map { ($0.id, display($0)) }, uniquingKeysWith: { first, _ in first })
         func isHidden(_ id: UUID) -> Bool { now[id]?.hidesResults ?? true }
-        var answer = IndexAnswer(hits: found.hits.filter { !isHidden($0.root!) }, stale: found.stale.filter { !isHidden($0) })
+        var answer = IndexAnswer(hits: found.hits.filter { !isHidden($0.root!) }, stale: found.stale.filter { !isHidden($0) }, counts: found.counts)
+        for hit in found.hits where isHidden(hit.root!) { answer.counts[FileQuery.category(of: hit.name, hit.kind)]?.value -= 1 }
         for id in found.hidden.union(found.hits.compactMap(\.root)) where isHidden(id) { answer.hidden[id] = now[id] }
         // 限定的目录里面单独添加的，结果也算在内，没扫完一样要说。
         let outer = query.place?.root.flatMap { places[$0]?.plan }
@@ -366,6 +367,7 @@ import SearchCommon
             // 没扫完又看不到的，不能说成没有这个文件。
             if isHidden(root.id) { answer.hidden[root.id] = now[root.id] } else { answer.incomplete.insert(root.id) }
         }
+        if !answer.incomplete.isEmpty || !answer.stopped.isEmpty { for category in answer.counts.keys { answer.counts[category]?.isExact = false } }
         return answer
     }
     public func isCurrent(_ hit: FileHit) -> Bool {

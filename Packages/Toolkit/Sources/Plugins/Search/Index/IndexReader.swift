@@ -1,3 +1,4 @@
+import Contracts
 import Foundation
 import SearchCommon
 
@@ -6,7 +7,7 @@ struct RootView: Sendable {
     var id: UUID, title: String, path: String?, display: RootStatus.Display, isPaused: Bool, isLocal: Bool
 }
 struct Found: Sendable {
-    var hits: [FileHit] = [], hidden: Set<UUID> = [], stale: Set<UUID> = []
+    var hits: [FileHit] = [], hidden: Set<UUID> = [], stale: Set<UUID> = [], counts: [SearchCategory: SearchCount] = [:]
     /// 查之前看了一眼，发现已经进不去的。
     var lost: [UUID: RootStatus.Display] = [:]
 }
@@ -26,8 +27,10 @@ actor IndexReader {
     }
     func close() { opened = nil }
 
-    /// - Parameter isSkipped: 找的是被内置规则略过的文件夹。
-    func find(_ query: FileQuery, limit: Int, isSkipped: Bool = false, in roots: [RootView], by flag: StopFlag) throws -> Found {
+    /// - Parameters:
+    ///   - limit: 文件夹与文件各至多这么多条。
+    ///   - isSkipped: 找的是被内置规则略过的文件夹。
+    func find(_ query: FileQuery, limit: Int, isSkipped: Bool = false, now: Date = .now, in roots: [RootView], by flag: StopFlag) throws -> Found {
         if flag.isRaised { throw StoreFailure.interrupted }
         var answer = Found(), roots = roots
         // 权限可能刚被收回，那没有通知：查之前先看进不进得去，里面的名称当场不再出现（FIL-02）。网络盘可能不答复，不等它。
@@ -40,9 +43,9 @@ actor IndexReader {
         if opened == nil { opened = try Self.open(in: folder) }
         guard let database = opened, try !isSkipped || Self.hasSkipped(database) else { return answer }
         do {
-            var scan = try Scan(query, isSkipped: isSkipped, limit: limit, roots: roots, database: database)
+            var scan = try Scan(query, now: now, isSkipped: isSkipped, limit: limit, roots: roots, database: database)
             try database.interruptible(by: flag) { try scan.run() }
-            answer.hits = scan.hits; answer.hidden = scan.hidden; answer.stale = scan.stale
+            answer.hits = scan.hits; answer.hidden = scan.hidden; answer.stale = scan.stale; answer.counts = scan.counts
             return answer
         } catch { if error as? StoreFailure != .interrupted { opened = nil }; throw error }
     }
@@ -113,20 +116,27 @@ private struct Scan {
     /// 在限定的目录里面、却有自己一棵树的根目录：从限定的那一行往下走不到它们。
     private var inPlace: Set<Int64> = []
     private var folders: [Int64: Folder] = [:]
-    private var best: [Candidate] = []
+    /// 一类里最好的那几条；`isCut` 是还有别的没留下。
+    private struct Board { var best: [Candidate] = [], isCut = false }
+    /// 文件夹、文件各一份，互不占名额。
+    private var boards = [Board(), Board()]
     /// 还要接着找「有命中但被隐藏」的根目录。
     private var unseen: Set<UUID>
     private(set) var hidden: Set<UUID> = [], stale: Set<UUID> = []
     var hits: [FileHit] {
-        best.map { found in
-            FileHit(path: found.path, kind: found.kind == Schema.Kind.folder || isSkipped ? .folder : found.kind == Schema.Kind.link ? .link : .file, level: Int(found.level),
-                    modified: Date(timeIntervalSince1970: Double(found.modified) / 1_000_000), size: found.kind == Schema.Kind.folder || isSkipped ? nil : found.size, root: found.root, inode: found.inode)
+        boards.flatMap(\.best).sorted { Self.isBetter(($0.level, $0.length, $0.modified), than: $1) }.map { found in
+            FileHit(path: found.path, kind: Self.kind(found.kind), level: Int(found.level),
+                    modified: Date(timeIntervalSince1970: Double(found.modified) / 1_000_000), size: Self.kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
         }
     }
 
-    init(_ query: FileQuery, isSkipped: Bool, limit: Int, roots: [RootView], database: Database) throws {
+    var counts: [SearchCategory: SearchCount] {
+        [SearchCategory.folders: boards[0], .files: boards[1]].filter { query.category == nil || query.category == $0.key }.mapValues { SearchCount(value: $0.best.count, isExact: !$0.isCut) }
+    }
+
+    init(_ query: FileQuery, now: Date, isSkipped: Bool, limit: Int, roots: [RootView], database: Database) throws {
         self.query = query; self.isSkipped = isSkipped; self.limit = limit; self.roots = roots; self.database = database
-        matcher = FileMatcher(query)
+        matcher = FileMatcher(query, now: now)
         titles = Dictionary(roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title) } }, uniquingKeysWith: { first, _ in first })
         unseen = Set(roots.filter(\.display.hidesResults).map(\.id))
         placePath = query.place.flatMap { wanted in roots.first { $0.id == wanted.root }?.path.map { wanted.path.isEmpty ? $0 : ($0 as NSString).appendingPathComponent(wanted.path) } }
@@ -141,37 +151,61 @@ private struct Scan {
     }
 
     mutating func run() throws {
-        // 限定的目录索引里没有，或条件写不成：没有可找的。
+        // 限定的目录索引里没有：没有可找的，也就说不准有几条。
+        if query.place != nil, place == nil { for board in boards.indices { boards[board].isCut = true } }
         if limit < 1 || query.place != nil && place == nil && inPlace.isEmpty { return }
         var values: [Database.Value] = [], tests: [String] = [], levels: [String] = []
         func bind(_ value: Database.Value) -> String { values.append(value); return "?\(values.count)" }
-        for word in query.words.map(Names.fold) where !word.isEmpty {
-            let text = bind(.text(word)), sound = bind(.text(Names.spelling(word))), length = bind(.int(Int64(word.unicodeScalars.count)))
-            tests.append("(instr(fold, \(text)) or instr(py, \(sound)) or instr(ini, \(text)))")
-            levels.append("case when substr(fold, 1, \(length)) = \(text) then case when stem = \(length) or fold = \(text) then 0 else 1 end when substr(ini, 1, \(length)) = \(text) then 2 else 3 end")
+        // 与 `FileQuery.slashed` 同一个换法。
+        func name(for needle: String) -> String { needle.contains("/") ? "replace(fold, ':', '/')" : "fold" }
+        for written in query.words {
+            let word = query.needle(written), isPhrase = query.phrases.contains(written)
+            if word.isEmpty { continue }
+            let fold = name(for: word), text = bind(.text(word)), length = bind(.int(Int64(word.unicodeScalars.count)))
+            tests.append(isPhrase ? "instr(\(fold), \(text))" : "(instr(\(fold), \(text)) or instr(py, \(bind(.text(Names.spelling(word))))) or instr(ini, \(text)))")
+            levels.append("case when substr(\(fold), 1, \(length)) = \(text) then case when stem = \(length) or \(fold) = \(text) then 0 else 1 end \(isPhrase ? "" : "when substr(ini, 1, \(length)) = \(text) then 2 ")else 3 end")
         }
         if !query.extensions.isEmpty {
             tests.append("(" + query.extensions.map { suffix in "substr(fold, \(bind(.int(-Int64(suffix.unicodeScalars.count + 1))))) = \(bind(.text(".\(suffix)")))" }.joined(separator: " or ") + ")")
         }
-        for word in query.excluded.map(Names.fold) where !word.isEmpty { tests.append("not instr(fold, \(bind(.text(word))))") }
-        tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.onlyFolders ? "kind = 1" : "kind <> 3")
-        let level = levels.isEmpty ? "3" : levels.count == 1 ? levels[0] : "max(\(levels.joined(separator: ", ")))"
+        for word in query.excluded.map(query.needle) where !word.isEmpty { tests.append("not instr(\(name(for: word)), \(bind(.text(word))))") }
+        for size in query.sizes { tests.append("kind = 0 and size \(size.relation.rawValue) \(bind(.int(size.bytes)))") }
+        if !matcher.periods.isEmpty {
+            func time(_ date: Date) -> String { bind(.int(Int64((date.timeIntervalSince1970 * 1_000_000).rounded()))) }
+            tests.append("(" + matcher.periods.map { "mtime >= \(time($0.lowerBound)) and mtime < \(time($0.upperBound))" }.joined(separator: " or ") + ")")
+        }
+        // 种类要看系统的文件类型，写不成 SQL，留给 `consider`；没有后缀的先去掉。
+        if !query.types.isEmpty { tests.append("kind <> 2 and instr(fold, '.')") }
+        var level = levels.isEmpty ? "3" : levels.count == 1 ? levels[0] : "max(\(levels.joined(separator: ", ")))", named = "0"
+        // 同一个名称可能有两种编码写法，盘上是哪种都要对上。
+        if let place, !query.literals.isEmpty {
+            let here = "parent = \(bind(.int(place)))", same = query.literals.map { text in "name in (" + [text, text.precomposedStringWithCanonicalMapping, text.decomposedStringWithCanonicalMapping].map { bind(.text($0)) }.joined(separator: ", ") + ")" }
+            named = "(\(here) and (\(same.joined(separator: " or "))))"
+            level = "case \(same.enumerated().map { "when \(here) and \($0.element) then \($0.offset)" }.joined(separator: " ")) else max(\(level), \(matcher.best)) end"
+            if !tests.isEmpty { tests = ["(\(named) or \(tests.joined(separator: " and ")))"] }
+        }
+        // 看起来像一个文件的文件夹归文件，名称里都有点。
+        tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.category == .folders ? "kind = 1" : query.category == .files ? "(kind in (0, 2) or kind = 1 and instr(fold, '.'))" : "kind <> 3")
         // `id > 0` 按编号走整张表；不写的话优化器会去用 `tree` 上的索引，反而更慢。
-        try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
+        try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named) from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
             let level = row.int(2), length = row.int(3), modified = row.int(4)
-            let isGood = best.count < limit || Self.isBetter((level, length, modified), than: best[best.count - 1])
-            if isGood || !unseen.isEmpty { try consider(row, level, length, modified, isGood: isGood) }
+            let isFolder = isSkipped || row.int(5) == Schema.Kind.folder && !Packages.contains(row.text(8)), board = isFolder ? 0 : 1
+            if let category = query.category, (category == .folders) != isFolder { return true }
+            let isGood = boards[board].best.count < limit || Self.isBetter((level, length, modified), than: boards[board].best[limit - 1])
+            if !isGood { boards[board].isCut = true }
+            if isGood || !unseen.isEmpty { try consider(row, level, length, modified, isGood: isGood, board) }
             return true
         }
     }
     private static func isBetter(_ new: (Int64, Int64, Int64), than old: Candidate) -> Bool { (new.0, new.1, -new.2) < (old.level, old.length, -old.modified) }
 
-    private mutating func consider(_ row: Database.Row, _ level: Int64, _ length: Int64, _ modified: Int64, isGood: Bool) throws {
-        let id = row.int(0), kind = row.int(5), name = row.text(8)
-        if id == place || query.onlyFolders && Packages.contains(name) { return }
+    private mutating func consider(_ row: Database.Row, _ level: Int64, _ length: Int64, _ modified: Int64, isGood: Bool, _ board: Int) throws {
+        let id = row.int(0), kind = row.int(5), name = row.text(8), isNamed = row.int(9) != 0
+        if id == place { return }
+        if !isNamed, !matcher.passes(name, Self.kind(kind), modified: Date(timeIntervalSince1970: Double(modified) / 1_000_000), size: row.int(6)) { return }
         guard let (folder, path) = try spot(id, parent: row.int(1), name), !folder.covers.isEmpty, query.place == nil || folder.isInPlace else { return }
         let own = roots[folder.covers[0]]
-        guard matcher.hasAllClues(folder.clues) || path == nil else { return }
+        guard isNamed || matcher.hasAllClues(folder.clues) || path == nil else { return }
         guard let path, let root = seen(folder.covers) else {
             if unseen.remove(own.id) != nil { hidden.insert(own.id) }
             return
@@ -180,10 +214,12 @@ private struct Scan {
         // 套着的几个都暂停了才会过期；有一个在听就是新的。
         if folder.covers.allSatisfy({ roots[$0].isPaused }) { stale.insert(root.id) }
         let new = Candidate(level: level, length: length, modified: modified, id: id, path: path, kind: kind, size: row.int(6), inode: UInt64(bitPattern: row.int(7)), root: root.id)
-        let index = best.firstIndex { Self.isBetter((level, length, modified), than: $0) } ?? best.count
-        best.insert(new, at: index)
-        if best.count > limit { best.removeLast() }
+        let index = boards[board].best.firstIndex { Self.isBetter((level, length, modified), than: $0) } ?? boards[board].best.count
+        boards[board].best.insert(new, at: index)
+        if boards[board].best.count > limit { boards[board].best.removeLast(); boards[board].isCut = true }
     }
+    /// 略过的文件夹也是文件夹。
+    private static func kind(_ stored: Int64) -> FileHit.Kind { switch stored { case Schema.Kind.file: .file; case Schema.Kind.link: .link; default: .folder } }
     /// 套着的几个里最里层、现在看得到的那个。
     private func seen(_ covers: [Int]) -> RootView? { covers.first { !roots[$0].display.hidesResults }.map { roots[$0] } }
     /// 一项的上级情况与它自己的路径。根目录自己按它所在的位置算。

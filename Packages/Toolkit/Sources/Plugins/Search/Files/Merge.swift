@@ -78,18 +78,17 @@ struct FileFilter {
     private let matcher: FileMatcher
     private var keys: [String: NameKey] = [:], scopes: [String: CacheScope?] = [:]
 
-    init(query: FileQuery, places: FilePlaces, excludes: ExcludeFilter, disk: (any FileDisk)?, place: String?, inContents: Bool) {
+    init(query: FileQuery, places: FilePlaces, excludes: ExcludeFilter, disk: (any FileDisk)?, place: String?, inContents: Bool, now: Date = .now) {
         self.query = query; self.places = places; self.excludes = excludes; self.disk = disk; self.place = place; self.inContents = inContents
-        matcher = FileMatcher(query)
+        matcher = FileMatcher(query, now: now)
     }
     mutating func hit(_ file: SpotlightFile) -> FileHit? {
         let path = file.path.count > 1 && file.path.hasSuffix("/") ? String(file.path.dropLast()) : file.path
-        let name = (path as NSString).lastPathComponent, key = Names.key(name)
-        guard let level = matcher.level(key) ?? (inContents && matcher.accepts(key) ? 4 : nil), !places.isHidden(path) else { return nil }
+        let name = (path as NSString).lastPathComponent, isHere = place == (path as NSString).deletingLastPathComponent
+        guard let level = matcher.level(name, Names.key(name), file.kind, modified: file.modified, size: file.size, isHere: isHere, inContents: inContents), !places.isHidden(path) else { return nil }
         if let place, path == place || !FilePlaces.contains(path, in: place) { return nil }
-        if query.onlyFolders, file.kind != .folder || Packages.contains(name) { return nil }
         guard allows(path, name, isFolder: file.kind == .folder) else { return nil }
-        if !query.folders.isEmpty {
+        if !query.folders.isEmpty, !(isHere && matcher.named(name) != nil) {
             let ancestors = places.ancestors(of: path, from: place).map { $0.map { nameKey(of: $0) } }
             if !matcher.accepts(ancestors: ancestors) { return nil }
         }

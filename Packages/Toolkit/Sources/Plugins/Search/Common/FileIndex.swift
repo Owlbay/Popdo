@@ -66,8 +66,10 @@ public struct IndexAnswer: Sendable {
     public var incomplete: Set<UUID>
     /// 索引写不进去、或来自新版本，停在那里等用户处理：里面的可能查不到。
     public var stopped: Set<UUID>
-    public init(hits: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = [], stopped: Set<UUID> = []) {
-        self.hits = hits; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete; self.stopped = stopped
+    /// 问到的每一类各有几条，含因为条数上限没给出来的。数到上限、还没扫完、索引停了，都算不准。没有索引可查时是空的。
+    public var counts: [SearchCategory: SearchCount]
+    public init(hits: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = [], stopped: Set<UUID> = [], counts: [SearchCategory: SearchCount] = [:]) {
+        self.hits = hits; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete; self.stopped = stopped; self.counts = counts
     }
 }
 
@@ -80,6 +82,7 @@ public struct IndexAnswer: Sendable {
     /// 照新的目录清单、暂停与「不查找」对账。排好就返回，不等做完。
     func apply(_ settings: FilesSettings)
     /// 在后台执行，响应取消。级别照 `FileMatcher`，好的在前。
+    /// - Parameter limit: 文件夹与文件各至多这么多条。
     func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer
     /// 执行前复核：所在的目录仍可查，文件号没变（卷不支持持久编号时不看）。
     func isCurrent(_ hit: FileHit) -> Bool

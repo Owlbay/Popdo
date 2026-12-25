@@ -12,6 +12,16 @@ public struct SpotlightSearch: Sendable, Equatable {
     /// true 查正文，false 查名称。
     public var inContents: Bool
     public var onlyFolders: Bool
+    public var types: [FileType] = [], periods: [FilePeriod] = [], sizes: [FileSize] = []
+    /// 名称与其中一个相同的，不管别的条件都要。
+    public var literals: [String] = []
+}
+extension SpotlightSearch {
+    /// 照一次查询写全条件。给回来的只会多不会少，多的由 `FileFilter` 去掉。
+    init(_ query: FileQuery, scopes: [String], inContents: Bool) {
+        self.init(scopes: scopes, words: query.words, extensions: query.extensions, inContents: inContents, onlyFolders: query.onlyFolders,
+                  types: query.types, periods: query.periods, sizes: query.sizes, literals: query.literals)
+    }
 }
 public struct SpotlightFile: Sendable, Equatable {
     public var path: String

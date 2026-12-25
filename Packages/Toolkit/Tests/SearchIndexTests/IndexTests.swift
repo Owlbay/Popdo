@@ -30,10 +30,76 @@ import ToolkitTestSupport
         #expect(try await bench.paths("合同", place: .init(root: id, path: "合同/2026")) == [work + "/合同/2026/租赁合同.pdf"])
         #expect(try await bench.paths("合同/租赁", place: .init(root: id, path: "合同/2026")).isEmpty)   // 限定以外的上级不算线索
         #expect(try await bench.paths("2026/租赁", place: .init(root: id, path: "合同/2026")).count == 1)
-        #expect(try await bench.query("合同", limit: 2).hits.map(\.level) == [0, 0])
+        #expect(try await bench.query("合同", limit: 1).hits.map(\.path) == [work + "/合同", work + "/合同.md"])   // 文件夹与文件各有名额
         let hit = try #require(try await bench.query("报价").hits.first)
         #expect(hit.kind == .file && hit.size == 10 && hit.root == id && bench.index.isCurrent(hit))
         #expect(bench.status(id).display == .current && bench.status(id).count == 10 && bench.status(id).checkedAt != nil && bench.status(id).isWatched)
+    }
+    /// 索引与系统搜索看同一批文件，结论必须一样。
+    @Test func 筛选_整句_完全相同的名称_与共用规则一致() async throws {
+        let calendar = Calendar.current, now = Date(timeIntervalSince1970: 1_790_000_000), today = calendar.startOfDay(for: now)
+        let names = ["图.png", "图 2.JPG", "片.mov", "报告 2026-12.pdf", "2026-12 报告.docx", "说明.txt", "a -v2.txt", "a.swift", "无后缀", "包.zip", "大小:>1mb 说明.txt", "baogao.md", "\"旧\" 报告.md", "Cafe\u{301} -旧.txt", "里/a -v2.txt", "里/图.png", "里/报告.key", "目录.png/x.txt", "说明.rtfd/a.txt", "里/更里/图 3.heic", "2026:12 报告.md", "里/旧 2026／12 报告.md", "a.txt"]
+        for (index, name) in names.enumerated() {
+            world.make(work + "/" + name)
+            world.change(work + "/" + name) { $0.size = [0, 999_999, 1_000_000, 1_000_001, 5_000_000_000][index % 5]; $0.modified = Int64(today.timeIntervalSince1970 * 1_000_000) + [0, -1, -86_400_000_000, 86_400_000_000 - 1, -400 * 86_400_000_000][index % 5] }
+        }
+        world.make(work + "/链.png", .link)
+        let id = bench.add(work, "工作目录")
+        #expect(try await bench.matches(work))
+        let all = world.everything(below: work).filter { !$0.path.hasPrefix(work + "/说明.rtfd/") }
+        let texts = ["种类:图片", "kind:code", "种类:文稿 报告", "种类:图片 种类:影片", "改于:今天", "改于:昨天 改于:本周", "dm:month", "改于:今年 图", "大小:>1mb", "大小:>=1mb 大小:<1gb", "大小:<=999.999kb", "ext:png,jpg", "*.pdf", "\"-12 报告\"", "\"2026-12\" 报告", "\"baogao\"",
+                     "baogao", "种类:图片 大小:<1mb 改于:今天 -2", "a -v2.txt", "大小:>1mb 说明.txt", "\"旧\" 报告.md", "Caf\u{E9} -旧.txt", "-旧", "无后缀 种类:文稿", "\"2026/12 报告\"", "\"2026:12\"", "\"2026/12\" 种类:文稿", "报告 -2026/12", "ext:txt a -v2.txt"]
+        for text in texts {
+            for (place, folder) in [(nil, nil), (FileQuery.Place(root: id, path: ""), work), (FileQuery.Place(root: id, path: "里"), work + "/里")] as [(FileQuery.Place?, String?)] {
+                for category in [nil, SearchCategory.folders, .files] {
+                    var query = FileQuery(SearchRequest(session: UUID(), text: text, tokens: place.map { [FileToken.place($0).token] } ?? [], category: category))
+                    if !query.isSearchable { query.words = [] }
+                    let matcher = FileMatcher(query, now: now)
+                    var expected: [String: Int] = [:]
+                    for path in all.map(\.path) + (folder == nil ? [work] : []) {
+                        guard folder.map({ path.hasPrefix($0 + "/") }) ?? true, let item = world.node(path) else { continue }
+                        let kind: FileHit.Kind = switch item.kind { case .folder: .folder; case .link: .link; default: .file }
+                        let isHere = (path as NSString).deletingLastPathComponent == folder
+                        expected[path] = matcher.level(item.name, Names.key(item.name), kind, modified: Date(timeIntervalSince1970: Double(item.modified) / 1_000_000), size: kind == .folder ? nil : item.size, isHere: isHere)
+                    }
+                    let answer = try await bench.index.query(query, limit: 200)
+                    #expect(Dictionary(uniqueKeysWithValues: answer.hits.map { ($0.path, $0.level) }) == expected, "\(text)，\(folder ?? "不限定")，\(category.map { "\($0)" } ?? "全部")")
+                    let folders = answer.hits.count { FileQuery.category(of: $0.name, $0.kind) == .folders }
+                    #expect(answer.counts == [SearchCategory.folders: SearchCount(value: folders, isExact: true), .files: SearchCount(value: answer.hits.count - folders, isExact: true)].filter { category == nil || category == $0.key })
+                }
+            }
+        }
+        // 真的有东西可比，不是两边都空。
+        #expect(try await Set(bench.paths("种类:图片")) == Set(["图.png", "图 2.JPG", "里/图.png", "里/更里/图 3.heic"].map { work + "/" + $0 }))
+        #expect(try await Set(bench.paths("\"2026/12 报告\"")) == [work + "/2026:12 报告.md", work + "/里/旧 2026／12 报告.md"])
+        for text in ["改于:昨天", "大小:>1gb"] { #expect(try await !bench.query(text).hits.isEmpty) }
+        // 末一个前面写了筛选：更短的 a.txt 也不能排到它前面。
+        for (text, name) in [("a -v2.txt", "a -v2.txt"), ("大小:>1mb 说明.txt", "大小:>1mb 说明.txt"), ("Caf\u{E9} -旧.txt", "Caf\u{E9} -旧.txt"), ("ext:txt a -v2.txt", "a -v2.txt")] {
+            let hits = try await bench.index.query(FileQuery(SearchRequest(session: UUID(), text: text, tokens: [FileToken.place(.init(root: id, path: "")).token])), limit: 200).hits
+            #expect(hits.first?.path == work + "/" + name && hits.first?.level == (text == name ? 0 : 1), "\(text)")
+        }
+    }
+    @Test func 文件夹与文件各有名额_没列全时说数不准() async throws {
+        for index in 0..<30 { world.make("\(work)/报价\(index).md") }
+        for index in 0..<3 { world.make("\(work)/很长的名字报价\(index)", .folder) }
+        let id = bench.add(work)
+        #expect(try await bench.matches(work))
+        func counts(_ category: SearchCategory?, _ limit: Int) async throws -> (hits: Int, counts: [SearchCategory: SearchCount]) {
+            let answer = try await bench.index.query(FileQuery(words: ["报价"], category: category), limit: limit)
+            return (answer.hits.count, answer.counts)
+        }
+        let all = try await counts(nil, 10)
+        #expect(all.hits == 13 && all.counts == [.folders: SearchCount(value: 3, isExact: true), .files: SearchCount(value: 10, isExact: false)])
+        #expect(try await counts(.folders, 10).counts == [.folders: SearchCount(value: 3, isExact: true)])
+        #expect(try await counts(.files, 30).counts == [.files: SearchCount(value: 30, isExact: true)])
+        #expect(try await counts(.files, 29).counts == [.files: SearchCount(value: 29, isExact: false)])
+        // 限定的地方索引里没有，说不准有几条，不能答「正好 0 条」。
+        #expect(try await bench.query("报价", place: .init(root: id, path: "没收录"), onlyFolders: true).counts == [.folders: SearchCount(value: 0, isExact: false)])
+        // 没扫完的也数不准。
+        bench.pressure.set([.memory])
+        bench.index.rebuild(id)
+        #expect(await bench.until { bench.status(id).display != .current })
+        #expect(try await counts(.folders, 10).counts[.folders]?.isExact == false)
     }
     @Test func 不查找的都不收_改了规则跟着变_隐藏标志也认() async throws {
         for path in [".git/config", "node_modules/a.js", "源码/主.swift", "工具.app/Contents/Info.plist", "藏着/里面.txt", "临时.tmp", "云端/没下载.mov", "挂着的盘/别人的.txt"] { world.make(work + "/" + path) }

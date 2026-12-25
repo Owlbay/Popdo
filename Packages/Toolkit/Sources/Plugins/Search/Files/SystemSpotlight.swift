@@ -25,6 +25,13 @@ public struct SystemSpotlight: Spotlight {
         if !search.extensions.isEmpty {
             parts.append(join(search.extensions.map { NSPredicate(format: "%K LIKE[c] %@", NSMetadataItemFSNameKey, "*.\(pattern($0))") }, .or))
         }
+        func date(_ relation: String, _ date: Date) -> NSPredicate { NSPredicate(format: "%K \(relation) %@", NSMetadataItemFSContentChangeDateKey, date as NSDate) }
+        if !search.types.isEmpty { parts.append(join(search.types.flatMap(\.identifiers).map { NSPredicate(format: "%K == %@", NSMetadataItemContentTypeTreeKey, $0) }, .or)) }
+        if !search.periods.isEmpty { parts.append(join(search.periods.map { let range = $0.range(); return join([date(">=", range.lowerBound), date("<", range.upperBound)], .and) }, .or)) }
+        parts += search.sizes.map { NSPredicate(format: "%K \($0.relation.rawValue) %@", NSMetadataItemFSSizeKey, NSNumber(value: $0.bytes)) }
+        // 一个条件都没有时也要给一句，系统不认空的。
+        if parts.isEmpty { parts.append(NSPredicate(format: "%K LIKE %@", NSMetadataItemFSNameKey, "*")) }
+        if !search.inContents, !search.literals.isEmpty { parts = [join([join(parts, .and)] + search.literals.map { NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, pattern($0)) }, .or)] }
         if search.onlyFolders { parts.append(NSPredicate(format: "%K == %@", NSMetadataItemContentTypeTreeKey, "public.folder")) }
         return join(parts, .and)
     }
