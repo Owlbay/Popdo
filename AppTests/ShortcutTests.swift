@@ -263,7 +263,7 @@ import Testing
 
     @Test func 失效的键说清是谁占着() throws {
         keys.reserved = [t]; keys.occupied = [j]
-        let app = try launch(["host.search": j, "demo.shot": t, "demo.read": KeyCombo(8, .command)]), model = app.shortcuts
+        let app = try launch(["host.search": j, "demo.shot": t, "demo.read": KeyCombo(13, .command)]), model = app.shortcuts
         app.useSystemKeys(); model.stop(); model.start()                                                 // 原因出自快捷键目录，这里的登记表里没有它
         #expect(model.row("host.search")?.status == .conflicted("已被占用") && model.row("demo.shot")?.status == .conflicted("系统快捷键在用"))
         #expect(model.row("demo.read")?.status == .conflicted("「设置与编辑窗口」的固定按键"))               // 后来新增的固定按键，不能说成系统
@@ -499,7 +499,7 @@ import Testing
 
     @Test func 固定键只读列出_不能绑成全局键_失效记录可清除() throws {
         let app = try launch(["demo.old": r, "host.search": j]), model = app.shortcuts
-        #expect(model.fixed.map(\.title) == ["搜索", "翻译"] && model.fixed[0].rows.flatMap(\.combos).map(\.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc"])
+        #expect(model.fixed.map(\.title) == ["搜索", "翻译"] && model.fixed[0].rows.flatMap(\.combos).map(\.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "Tab", "⇧Tab", "⌃Tab", "⌘F"])
         #expect(model.row("demo.close") == nil && model.row("host.search.run") == nil)
         #expect(throws: BindFailure.fixedKey("demo.close")) { try app.hotkeys.bind("demo.read", to: HotkeyBinding(KeyCombo(2, [.option, .command]))) }
         #expect(throws: BindFailure.fixedKey("host.window.paste")) { try app.hotkeys.bind("demo.read", to: HotkeyBinding(KeyCombo(9, .command))) }
