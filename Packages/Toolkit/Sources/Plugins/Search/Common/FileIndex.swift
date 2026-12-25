@@ -54,6 +54,18 @@ public struct RootStatus: Sendable, Identifiable, Equatable {
         case current
         public var hidesResults: Bool { [.offline, .denied, .missing].contains(self) }
     }
+    /// 里面读不了的子目录。
+    public struct Unreadable: Sendable, Equatable {
+        public enum Reason: Sendable { case /* 系统没授权 */ unauthorized, /* 文件夹自己不让读 */ forbidden, /* 盘出错 */ failed }
+        public struct Folder: Sendable, Equatable {
+            public var path: String, reason: Reason
+            public init(path: String, reason: Reason) { self.path = path; self.reason = reason }
+        }
+        public var count: Int
+        /// 前 5 个。
+        public var folders: [Folder]
+        public init(count: Int, folders: [Folder]) { self.count = count; self.folders = folders }
+    }
     public var id: UUID
     public var title: String
     /// 文件夹或磁盘。
@@ -68,10 +80,12 @@ public struct RootStatus: Sendable, Identifiable, Equatable {
     public var checkedAt: Date?
     /// 有没有在监听它的改动。
     public var isWatched: Bool
+    /// 只在 `display` 是 `.unreadable` 时有。
+    public var unreadable: Unreadable?
     public init(id: UUID, title: String, symbol: String = "folder", path: String? = nil, display: Display, count: Int = 0, total: Int? = nil,
-                bytes: Int64 = 0, checkedAt: Date? = nil, isWatched: Bool = false) {
+                bytes: Int64 = 0, checkedAt: Date? = nil, isWatched: Bool = false, unreadable: Unreadable? = nil) {
         self.id = id; self.title = title; self.symbol = symbol; self.path = path; self.display = display; self.count = count; self.total = total
-        self.bytes = bytes; self.checkedAt = checkedAt; self.isWatched = isWatched
+        self.bytes = bytes; self.checkedAt = checkedAt; self.isWatched = isWatched; self.unreadable = unreadable
     }
 }
 

@@ -45,6 +45,7 @@ import ToolkitTestSupport
         chmod(root + "/锁着", 0)
         defer { chmod(root + "/锁着", 0o755) }
         #expect(disk.list(root + "/锁着") == .denied && !disk.canEnter(root + "/锁着") && disk.look(root + "/锁着/三.txt") == .denied)
+        #expect(disk.obstacle(root + "/锁着") == .forbidden && disk.obstacle(root + "/甲") == nil && disk.obstacle(root + "/没有") == .failed)
         #expect(disk.list(root + "/没有") == .missing && disk.look(root + "/没有") == .missing && disk.list(root + "/甲/一.txt") == .missing)
     }
     @Test func 系统事件从上次听到的地方接着来_里外的改动一条不漏() async throws {
@@ -94,6 +95,24 @@ import ToolkitTestSupport
         chmod(root, 0)
         #expect(await names("改了名").isEmpty)
         chmod(root, 0o755)
+        await index.shutdown()
+        #expect(bench.held.isEmpty)
+    }
+    @Test func 关掉一个文件夹的读权限_报出的是它_恢复后重看就消失() async throws {
+        let bench = IndexBench(), index = DirectoryIndex(context: bench.bench.capabilities.context(for: bench.owner, manifest: Holder.manifest))
+        try write("合同/甲.txt"); try write("锁着/乙.txt")
+        chmod(root + "/锁着", 0)
+        defer { chmod(root + "/锁着", 0o755) }
+        let (volume, relative) = try #require(SystemVolumes().locate(root))
+        bench.settings.roots = [RootRecord(title: "临时", path: root, volume: volume.key, relative: relative)]
+        index.apply(bench.settings)
+        #expect(await bench.until { index.roots[0].display == .unreadable })
+        #expect(index.roots[0].unreadable == .init(count: 1, folders: [.init(path: root + "/锁着", reason: .forbidden)]))
+        chmod(root + "/锁着", 0o755)
+        index.apply(bench.settings)
+        #expect(await bench.until { index.isIdle && index.roots[0].display == .current })
+        let hits = try await index.query(FileQuery(words: ["乙"]), limit: 9).hits
+        #expect(index.roots[0].unreadable == nil && hits.map(\.path) == [root + "/锁着/乙.txt"])
         await index.shutdown()
         #expect(bench.held.isEmpty)
     }

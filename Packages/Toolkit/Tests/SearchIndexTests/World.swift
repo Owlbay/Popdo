@@ -9,7 +9,9 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
     final class Node {
         let inode: UInt64
         var name: String, kind: DiskItem.Kind, modified: Int64, size: Int64, children: [String: Node] = [:]
-        var text = "", isDenied = false, isHidden = false, isPlaceholder = false, device: Int32?
+        var text = "", obstacle: RootStatus.Unreadable.Reason?, isHidden = false, isPlaceholder = false, /* 打得开，列到一半出错 */ breaksHalfway = false, device: Int32?
+        /// 不让进。盘出错的不算：属性看得到，只是列不出来。
+        var isDenied: Bool { get { obstacle == .forbidden || obstacle == .unauthorized } set { obstacle = newValue ? .forbidden : nil } }
         init(_ name: String, _ kind: DiskItem.Kind, _ inode: UInt64, _ modified: Int64, _ size: Int64 = 0) { self.name = name; self.kind = kind; self.inode = inode; self.modified = modified; self.size = size }
     }
     struct Disk { var volume: Volume, root: Node, isMounted = true, history: String? = "h1" }
@@ -18,7 +20,7 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private var disks: [String: Disk] = [:], log: [(id: UInt64, volume: String, event: FeedEvent)] = [], streams: [UUID: Stream] = [:]
     private var lastInode: UInt64 = 100, lastEvent: UInt64 = 1000, clock: Int64 = 1_790_000_000_000_000
-    private(set) var listed: [String] = []
+    private(set) var listed: [String] = [], probed: [String] = []
     private let mounts = ChangeSignal()
     /// 系统丢了细节，只说某个目录下面要重看。
     var losesDetails = false
@@ -34,7 +36,7 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
     init() { addDisk("主盘", at: "/") }
     func locked<T>(_ body: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try body() }
     var streamCount: Int { locked { streams.count } }
-    func forget() { locked { listed = []; starts = [] } }
+    func forget() { locked { listed = []; probed = []; starts = [] } }
 
     // MARK: 盘
 
@@ -85,7 +87,8 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
     func look(_ path: String) -> DiskLook {
         locked { switch walk(path) { case .missing: .missing; case .denied: .denied; case .found(let node): .found(item(node, on: path)) } }
     }
-    func canEnter(_ path: String) -> Bool { locked { onEnter }?(); return locked { if case .found(let node) = walk(path) { node.kind == .folder && !node.isDenied } else { false } } }
+    func canEnter(_ path: String) -> Bool { locked { onEnter }?(); return locked { if case .found(let node) = walk(path) { node.kind == .folder && node.obstacle == nil } else { false } } }
+    func obstacle(_ path: String) -> RootStatus.Unreadable.Reason? { locked { probed.append(path); return if case .found(let node) = walk(path) { node.obstacle } else { .failed } } }
     func list(_ path: String) -> DiskListing {
         locked { onList }?(path)
         return locked {
@@ -95,6 +98,7 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
             case .denied: return .denied
             case .found(let node):
                 if node.isDenied { return .denied }
+                if node.obstacle == .failed || node.breaksHalfway { return .failed }
                 return node.kind == .folder ? .items(node.children.values.map { item($0, on: path) }) : .missing
             }
         }

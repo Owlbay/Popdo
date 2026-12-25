@@ -26,6 +26,8 @@ protocol FileTree: Sendable {
     func look(_ path: String) -> DiskLook
     /// 进不进得去这个目录。不列内容。
     func canEnter(_ path: String) -> Bool
+    /// 为什么进不去这个目录；进得去是 nil。
+    func obstacle(_ path: String) -> RootStatus.Unreadable.Reason?
     /// 只列一层。
     func list(_ path: String) -> DiskListing
     /// 只给认标志文件用，读法见 `FileHead`。
@@ -39,10 +41,12 @@ struct SystemFileTree: FileTree {
         guard lstat(path, &info) == 0 else { return Self.explain(errno, missing: .missing, denied: .denied, failed: .failed) }
         return .found(Self.item((path as NSString).lastPathComponent, info))
     }
-    func canEnter(_ path: String) -> Bool {
-        guard let folder = opendir(path) else { return false }
+    func canEnter(_ path: String) -> Bool { obstacle(path) == nil }
+    func obstacle(_ path: String) -> RootStatus.Unreadable.Reason? {
+        // 系统的隐私保护拦下的给 EPERM，文件夹自己的权限与访问控制列表不许的给 EACCES。
+        guard let folder = opendir(path) else { return errno == EPERM ? .unauthorized : errno == EACCES ? .forbidden : .failed }
         closedir(folder)
-        return true
+        return nil
     }
     func list(_ path: String) -> DiskListing {
         guard let folder = opendir(path) else { return Self.explain(errno, missing: .missing, denied: .denied, failed: .failed) }

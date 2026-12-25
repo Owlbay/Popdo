@@ -29,7 +29,8 @@ struct RootFacts: Sendable, Equatable {
     var bytes: Int64 = 0
     var checkedAt: Date?
     var isBusy = true
-    var hasUnreadable = false
+    /// 做完了才有。
+    var unreadable: RootStatus.Unreadable?
 }
 struct StoreReport: Sendable {
     /// 库里的先后。主线程收到的次序不一定一样，凭它丢掉旧的。
@@ -157,6 +158,7 @@ actor IndexStore {
                 try database.run("insert into meta values('excludes', ?) on conflict(key) do update set value = excluded.value", .text(rules))
             }
             try reviewRules(off: off, database)
+            try retryUnreadable(database)
             let starts = try start(feeds, database)
             return (try report(database, isFull: true), starts)
         }
@@ -588,6 +590,8 @@ actor IndexStore {
     private func empty(_ id: Int64, volume: Int64, _ database: Database) throws {
         for kid in try database.all("select id from entry where parent = ?", .int(id), read: { $0.int(0) }) { try discard(kid, volume: volume, database) }
         try database.run("delete from pending where entry = ?", .int(id))
+        // 不往里走的，读不读得了都不必说；真读不了的随后再记。
+        try database.run("delete from unreadable where entry = ?", .int(id))
     }
     /// 连同里面的一切换一棵树、换一个上级。`tree` 为负是暂存。
     private func relocate(_ id: Int64, tree: Int64, parent: Int64, kind: Int64?, keepsWork: Bool, _ database: Database) throws {
@@ -669,18 +673,54 @@ actor IndexStore {
         return found
     }
 
+    /// 每个根目录里读不了的都有哪些行。套着的两边都算。
+    private func unreadableEntries(_ database: Database) throws -> [Int64: [Int64]] {
+        let tops = try located(database).roots, list = tops.keys.map(String.init).joined(separator: ",")
+        var found: [Int64: [Int64]] = [:]
+        for (top, entry) in try database.all("""
+            with recursive up(id, entry) as (select entry, entry from unreadable union select e.parent, up.entry from entry e join up on e.id = up.id where e.parent > 0)
+            select id, entry from up where id in (\(list)) order by entry
+            """, read: { ($0.int(0), $0.int(1)) }) { for root in tops[top] ?? [] { found[root, default: []].append(entry) } }
+        return found
+    }
+    /// 库里只记了读不了，原因现看；只看前 5 个。
+    private func unreadable(except busy: Set<Int64>, _ database: Database) throws -> [Int64: RootStatus.Unreadable] {
+        var seen: [Int64: RootStatus.Unreadable.Folder] = [:], found: [Int64: RootStatus.Unreadable] = [:]
+        for (root, entries) in try unreadableEntries(database) where !busy.contains(root) {
+            let folders = try entries.prefix(5).compactMap { entry in
+                if let folder = seen[entry] { return folder }
+                guard let path = try spot(of: entry, database)?.path else { return RootStatus.Unreadable.Folder?.none }
+                // 现在又进得去的，是当时没列完，或刚放开还没重扫：都是再试一次就好。
+                let folder = RootStatus.Unreadable.Folder(path: path, reason: disk.obstacle(path) ?? .failed)
+                seen[entry] = folder
+                return folder
+            }
+            found[root] = RootStatus.Unreadable(count: entries.count, folders: folders)
+        }
+        return found
+    }
+    /// 权限给回来没有通知。写着的那几个里有一个进得去了，这个根目录里读不了的就都重看：一次授权往往放开好几个。
+    /// 只在对账时做：打得开、却总是列不完的，每次汇报都重看就停不下来。
+    private func retryUnreadable(_ database: Database) throws {
+        for entries in try unreadableEntries(database).values {
+            guard try entries.prefix(5).contains(where: { entry in try spot(of: entry, database).map { disk.canEnter($0.path) } ?? false }) else { continue }
+            for entry in entries { try put(entry, deep: true, database) }
+        }
+    }
+
     private func report(_ database: Database, isFull: Bool) throws -> StoreReport {
         var facts: [UUID: RootFacts]?, skipped: [CacheRule.ID: Int]?
         if isFull {
-            let busy = try covers(of: "pending", database), unreadable = try covers(of: "unreadable", database)
+            let busy = try covers(of: "pending", database)
             try finish(busy: busy, database)
+            let unreadable = try unreadable(except: busy, database)
             let size = Schema.bytes(in: folder), all = max(1, roots.values.reduce(0) { $0 + ($1.entry != 0 ? $1.count : 0) })
             facts = [:]
             for root in roots.values {
                 let isRebuilding = root.mode == Schema.Mode.rebuilding
                 facts![root.key] = RootFacts(mode: root.mode, count: Int(isRebuilding ? try below(root.id, pass: root.pass, database) : root.count), total: isRebuilding ? root.total.map(Int.init) : nil,
                                              bytes: Int64(Double(size) * Double(min(root.count, all)) / Double(all)), checkedAt: root.checkedAt.map(Date.init(timeIntervalSince1970:)),
-                                             isBusy: busy.contains(root.id), hasUnreadable: unreadable.contains(root.id))
+                                             isBusy: busy.contains(root.id), unreadable: unreadable[root.id])
             }
             skipped = Dictionary(uniqueKeysWithValues: try database.all("select rule, count(*) from skipped group by rule") { ($0.text(0), Int($0.int(1))) })
             reported = ContinuousClock().now

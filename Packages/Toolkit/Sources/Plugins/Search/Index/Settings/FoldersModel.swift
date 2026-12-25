@@ -1,3 +1,4 @@
+import AppKit
 import Contracts
 import Foundation
 import Observation
@@ -16,7 +17,7 @@ import SearchCommon
     private(set) var isLive = false
     var draft: Draft?
 
-    private let context: SettingsContext, volumes: any Volumes
+    private let context: SettingsContext, volumes: any Volumes, openSettings: (URL) -> Bool
     @ObservationIgnored private var settings = FilesSettings()
     @ObservationIgnored private var watching: Subscription?
     @ObservationIgnored private var following: (index: any FileIndex, token: Subscription)?
@@ -24,8 +25,8 @@ import SearchCommon
     @ObservationIgnored private var summary: [UUID: RootFacts]?
     @ObservationIgnored private(set) var work: Task<Void, Never>?
 
-    init(context: SettingsContext, volumes: any Volumes = SystemVolumes()) {
-        self.context = context; self.volumes = volumes
+    init(context: SettingsContext, volumes: any Volumes = SystemVolumes(), openSettings: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        self.context = context; self.volumes = volumes; self.openSettings = openSettings
         load()
     }
     /// 只在页面看得见时订阅。
@@ -34,8 +35,11 @@ import SearchCommon
         summary = nil
         load()
         open()
-        // 移走又移回、权限给回来，都没有通知，接上磁盘的通知也可能漏掉：打开页面时再看一次。
-        if isLive, rows.contains(where: \.display.hidesResults) { perform("search.files.sync") }
+        review()
+    }
+    /// 移走又移回、权限给回来，都没有通知，接上磁盘的通知也可能漏掉：打开页面、从别的应用回来时再看一次。
+    func review() {
+        if watching != nil, isLive, rows.contains(where: { $0.display.hidesResults || $0.display == .unreadable }) { perform("search.files.sync") }
     }
     func stop() { watching = nil; following = nil; summary = nil }
     /// 从搜索面板的「添加目录…」跳过来的。
@@ -112,6 +116,13 @@ import SearchCommon
         }
     }
     func reveal(_ row: RootStatus) { if let path = row.path { try? context.service(.files).reveal([URL(filePath: path)]) } }
+
+    func reveal(_ folders: [RootStatus.Unreadable.Folder]) { try? context.service(.files).reveal(folders.map { URL(filePath: $0.path) }) }
+    /// 系统设置的「文件与文件夹」；打不开就退到「隐私与安全性」。
+    func allow() {
+        let page = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+        for address in [page + "?Privacy_FilesAndFolders", page] where openSettings(URL(string: address)!) { return }
+    }
 
     // MARK: 写与问
 

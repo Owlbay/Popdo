@@ -1,3 +1,4 @@
+import AppKit
 import Contracts
 import Look
 import SearchCommon
@@ -20,6 +21,8 @@ public struct FoldersSection: View {
         .sheet(isPresented: Binding { model.draft != nil } set: { if !$0 { model.draft = nil } }) { AddFolderSheet(model: model) }
         .onAppear { model.start() }
         .onDisappear { model.stop() }
+        // 用户去系统设置允许以后再回来，页面一直开着。
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.review() }
     }
 }
 
@@ -35,7 +38,7 @@ struct FolderRow: View {
             }
             .lineLimit(1).accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            HStack(spacing: 10) { trailing }.fixedSize()
+            HStack(spacing: 10) { trailing }.fixedSize(horizontal: row.display != .unreadable, vertical: true)   // 写着文件夹名称的可能很长，要让它截短
         }
         .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)).frame(minHeight: 50)
         .contentShape(.rect).contextMenu { menu }
@@ -53,7 +56,12 @@ struct FolderRow: View {
         case .scanning: StatusMark(.busy); pause("暂停扫描"); more
         case .rebuilding: progress; pause("暂停重建"); more
         case .checking: StatusMark(.busy, "正在核对改动"); more
-        case .unreadable: StatusMark(.failure, "有文件夹读不了"); retry
+        case .unreadable:
+            let places = FolderText.places(row.unreadable)
+            StatusMark(.failure, FolderText.unreadable(row.unreadable)).truncationMode(.middle).accessibilityHint(places)
+                .overlay { Color.clear.contentShape(.rect).help(places) }   // 标记自己的提示只有那一句，盖住它
+            unreadableButton.fixedSize()
+            more
         case .full: StatusMark(.failure, "磁盘已满，索引停了"); retry
         case .failed: StatusMark(.failure, "索引写不进去"); retry
         case .newer:
@@ -71,6 +79,13 @@ struct FolderRow: View {
     }
     private var relink: some View { Button("重新选择…") { model.relink(row.id) }.controlSize(.large) }
     private var retry: some View { Button("重试") { model.refresh(row.id) }.controlSize(.large) }
+    /// 几种原因都有时，一个按钮管不全，只能再试。
+    @ViewBuilder private var unreadableButton: some View {
+        let folders = row.unreadable?.folders ?? [], reasons = Set(folders.map(\.reason))
+        if reasons == [.unauthorized] { Button("去允许") { model.allow() }.controlSize(.large) }
+        else if reasons == [.forbidden] { Button("在访达中显示") { model.reveal(folders) }.controlSize(.large) }
+        else { retry }
+    }
     private func pause(_ name: String) -> some View {
         Button { model.setPaused(row.id, true) } label: { icon("pause") }.buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
@@ -107,6 +122,21 @@ enum FolderText {
         case .current: row.bytes > 0 ? count + "，" + size(row.bytes) : count
         default: count
         }
+    }
+    static func unreadable(_ found: RootStatus.Unreadable?) -> String {
+        guard let found, let first = found.folders.first else { return "有文件夹读不了" }
+        return found.count > 1 ? "\(found.count.formatted()) 个文件夹读不了" : "「\(FolderNames.steps(first.path).last?.title ?? first.path)」读不了"
+    }
+    /// 悬停时列出来的，一行一个。
+    static func places(_ found: RootStatus.Unreadable?) -> String {
+        (found?.folders ?? []).map { folder in
+            let place = FolderNames.text(folder.path)
+            return switch folder.reason {
+            case .unauthorized: "\(place)：系统没允许"
+            case .forbidden: "\(place)：没有权限"
+            case .failed: "\(place)：磁盘出错"
+            }
+        }.joined(separator: "\n")
     }
     /// 不到 1 MB 也写成「0.4 MB」，各行因此好比。
     static func size(_ bytes: Int64) -> String {

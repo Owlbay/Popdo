@@ -47,7 +47,7 @@ import SearchCommon
         settings.roots.map { record in
             let place = places[record.id], facts = facts[record.id], display = display(record)
             return RootStatus(id: record.id, title: record.title, symbol: record.symbol, path: place?.plan.path, display: display, count: facts?.count ?? 0,
-                              total: facts?.total, bytes: facts?.bytes ?? 0, checkedAt: facts?.checkedAt, isWatched: isWatched(record))
+                              total: facts?.total, bytes: facts?.bytes ?? 0, checkedAt: facts?.checkedAt, isWatched: isWatched(record), unreadable: display == .unreadable ? facts?.unreadable : nil)
         }
     }
     /// 先说要用户处理的，再说正在做的。
@@ -66,7 +66,7 @@ import SearchCommon
             if case .deferred(let reason)? = job?.state { return .deferred(reason) }
             return facts.mode == Schema.Mode.scanning ? .scanning : facts.mode == Schema.Mode.rebuilding ? .rebuilding : .checking
         }
-        return facts.hasUnreadable ? .unreadable : .current
+        return facts.unreadable != nil ? .unreadable : .current
     }
     private func isWatched(_ record: RootRecord) -> Bool {
         let relative = places[record.id]?.plan.relative ?? record.relative

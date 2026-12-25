@@ -254,6 +254,88 @@ import ToolkitTestSupport
         #expect(try await bench.matches(work, "/资料/别处"))
         #expect(await bench.until { bench.status(id).display == .current })
     }
+    @Test func 说得出哪几个读不了_各是什么原因_放开后对一次账就消失() async throws {
+        world.make(work + "/合同/甲.txt"); world.make(work + "/设计/图.png"); world.make(work + "/归档/旧.txt"); world.make(work + "/好的/乙.txt")
+        let id = bench.add(work)
+        #expect(try await bench.matches())
+        #expect(bench.status(id).unreadable == nil && world.probed.isEmpty)   // 没有读不了的就不看
+        func found() -> [String: RootStatus.Unreadable.Reason] {
+            Dictionary(uniqueKeysWithValues: bench.status(id).unreadable?.folders.map { (String($0.path.dropFirst(work.count + 1)), $0.reason) } ?? [])
+        }
+        world.change(work + "/合同") { $0.obstacle = .unauthorized }
+        #expect(await bench.until { bench.status(id).display == .unreadable })
+        #expect(bench.status(id).unreadable == .init(count: 1, folders: [.init(path: work + "/合同", reason: .unauthorized)]))
+        world.change(work + "/设计") { $0.obstacle = .forbidden }; world.change(work + "/归档") { $0.obstacle = .failed }
+        #expect(await bench.until { bench.status(id).unreadable?.count == 3 && bench.status(id).display == .unreadable })
+        #expect(found() == ["合同": .unauthorized, "设计": .forbidden, "归档": .failed])
+        #expect(try await bench.paths("旧") == [work + "/归档/旧.txt"])   // 盘出错的，里面的还留着
+        // 查询不去看。
+        world.forget()
+        _ = try await bench.query("乙")
+        #expect(world.probed.isEmpty)
+        // 没有变化时对账不重扫。
+        bench.index.apply(bench.settings); await bench.settled()
+        #expect(world.listed.isEmpty && bench.status(id).unreadable?.count == 3)
+        // 都放开了，没有通知：打开设置时对一次账就回来。
+        for name in ["合同", "设计", "归档"] { world.change("\(work)/\(name)", quietly: true) { $0.obstacle = nil } }
+        bench.index.apply(bench.settings)
+        #expect(try await bench.matches())
+        #expect(await bench.until { bench.status(id).display == .current } && bench.status(id).unreadable == nil)
+        #expect(!world.listed.contains(work + "/好的"))
+    }
+    @Test func 系统没授权的重启后还说得出来_放开后重启就好() async throws {
+        world.make(work + "/合同/甲.txt")
+        world.change(work + "/合同") { $0.obstacle = .unauthorized }
+        let id = bench.add(work)
+        #expect(await bench.until { bench.status(id).display == .unreadable })
+        await bench.restart()
+        #expect(await bench.until { bench.status(id).unreadable?.folders.map(\.reason) == [.unauthorized] })
+        await bench.restart { world.change(work + "/合同", quietly: true) { $0.obstacle = nil } }
+        #expect(try await bench.matches())
+        #expect(await bench.until { bench.status(id).display == .current })
+    }
+    @Test func 读不了的一千个_只拼五个_一个放开就全部重看() async throws {
+        for index in 0..<1000 { world.make("\(work)/锁着\(index)", .folder).isDenied = true }
+        let id = bench.add(work)
+        #expect(await bench.until { bench.status(id).display == .unreadable })
+        await bench.settled()
+        #expect(bench.status(id).unreadable?.count == 1000 && bench.status(id).unreadable?.folders.count == 5)
+        #expect(Set(world.probed) == Set(bench.status(id).unreadable!.folders.map(\.path)))
+        world.forget()
+        bench.index.apply(bench.settings); await bench.settled()
+        #expect(world.probed.count <= 10 && world.listed.isEmpty)
+        let first = bench.status(id).unreadable!.folders[0].path
+        world.change(first, quietly: true) { $0.isDenied = false }
+        world.change(work + "/锁着999", quietly: true) { $0.isDenied = false }
+        bench.index.apply(bench.settings)
+        #expect(await bench.until { bench.status(id).unreadable?.count == 998 })
+    }
+    @Test func 套着的目录各报各的_不再往里走的不再报() async throws {
+        world.make(work + "/合同/锁着/甲.txt"); world.make(work + "/别的/乙.txt")
+        let outer = bench.add(work), inner = bench.add(work + "/合同")
+        #expect(try await bench.matches())
+        world.change(work + "/合同/锁着") { $0.isDenied = true }; world.change(work + "/别的") { $0.isDenied = true }
+        #expect(await bench.until { bench.status(outer).unreadable?.count == 2 && bench.status(inner).unreadable?.count == 1 })
+        #expect(bench.status(inner).unreadable?.folders.map(\.path) == [work + "/合同/锁着"])
+        // 换成云端占位：不进去列，也就无所谓读不读得了。
+        world.change(work + "/别的") { $0.isPlaceholder = true }
+        #expect(await bench.until { bench.status(outer).unreadable?.count == 1 })
+        bench.settings.excludes.append(.name("锁着")); bench.index.apply(bench.settings)
+        #expect(await bench.until { bench.status(outer).display == .current && bench.status(inner).display == .current })
+        #expect(try await bench.matches())
+    }
+    /// 打得开、却总是列不完的：对完账就停，不反复重看。
+    @Test func 打得开却列不完的_给重试_不空转() async throws {
+        world.make(work + "/合同/甲.txt")
+        world.change(work + "/合同") { $0.breaksHalfway = true }
+        let id = bench.add(work)
+        #expect(await bench.until { bench.status(id).display == .unreadable })
+        #expect(bench.status(id).unreadable?.folders == [.init(path: work + "/合同", reason: .failed)])
+        await bench.settled(); world.forget()
+        bench.index.apply(bench.settings)
+        #expect(await bench.settled())
+        #expect(world.listed == [work + "/合同"] && bench.status(id).display == .unreadable)
+    }
     @Test func 拔盘就隐藏_同名的另一块不顶替_插回来补上改动() async throws {
         world.addDisk("甲盘", at: "/Volumes/归档")
         world.make("/Volumes/归档/照片/海边.jpg"); world.make("/Volumes/归档/账本.txt")
