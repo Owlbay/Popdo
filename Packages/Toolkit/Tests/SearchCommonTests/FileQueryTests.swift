@@ -9,6 +9,13 @@ import UniformTypeIdentifiers
     private func shape(_ query: FileQuery) -> String {
         [query.words, query.folders, query.extensions, query.excluded].map { $0.joined(separator: ",") }.joined(separator: "|")
     }
+    @Test func 只写条件才照时间排_写了词_只有线索_在文件夹里的都不算() {
+        for text in ["种类:图片", "改于:今天 大小:>1mb", "*.pdf", "种类:图片 -草稿", "合同/种类:图片"] { #expect(FileQuery.parse(text).isByTime, "\(text)") }
+        for text in ["", "图", "图 种类:图片", "\"图\" 种类:图片", "合同/", "合同/ -草稿", "-草稿", "/资料/ 种类:图片"] { #expect(!FileQuery.parse(text).isByTime, "\(text)") }
+        let old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
+        #expect(FileQuery.isNewer(new, than: old, names: ("长长的", "短")) == true && FileQuery.isNewer(nil, than: old, names: ("短", "长长的")) == false && FileQuery.isNewer(old, than: nil, names: ("", "")) == true)
+        #expect(FileQuery.isNewer(old, than: old, names: ("图9", "图10")) == true && FileQuery.isNewer(nil, than: nil, names: ("乙", "甲")) == ("乙" < "甲") && FileQuery.isNewer(old, than: old, names: ("图", "图")) == nil)
+    }
     @Test func 语法表逐行() {
         let table = [
             ("合同/报价 ext:pdf -草稿", "报价|合同|pdf|草稿"),

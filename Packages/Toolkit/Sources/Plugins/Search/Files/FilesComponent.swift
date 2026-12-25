@@ -647,37 +647,84 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         async let contents: Void = run.pending.contains(.contents) ? find(.contents, in: ready, spotlight, run) : ()
         _ = await (names, contents)
     }
-    /// 一路系统搜索。符合条件的够多了就停：系统按自己的次序给，头一批里不一定有最像的。
+    /// 一路系统搜索。符合条件的够多了就停：系统按自己的次序给，头一批里不一定有最像的。只写条件时不停，最近的可能在最后一批。
     /// 被过滤掉的不算数，不然前面全是 `node_modules` 时会把没看完说成没有。
     private static let enough = 2000
     private func find(_ step: FileSearch.Step, in scopes: [String], _ spotlight: any Spotlight, _ run: FileSearch) async {
         let hold = owner.ledger.hold(label: step == .names ? "查文件名" : "查正文", for: owner)
         defer { hold.release() }
-        let sieve = Sieve(FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: try? context.service(.fileDisk), place: run.level?.contents.path, inContents: step == .contents), run.opens)
+        let sieve = Sieve(FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: try? context.service(.fileDisk), place: run.level?.contents.path, inContents: step == .contents), run.opens), isByTime = run.query.isByTime
+        func give(_ part: Sieve.Part) async { await add(part.hits, cut: !isByTime && part.count >= Self.enough ? [.apps, .folders, .files] : part.cut, to: run) }
+        var shown: ContinuousClock.Instant?
         var search = SpotlightSearch(run.query, scopes: scopes, inContents: step == .contents)
         if run.query.category == .apps, search.extensions.isEmpty { search.extensions = ["app"] }   // 让系统先挑出来，不必把别的都看一遍
         do {
             for try await files in spotlight.find(search) {
-                guard let part = await lane.run(nil, { sieve.take(files) }), isWanted(run) else { return }
+                // 要收完的可能有几百批，不必批批都画。
+                let isDue = !isByTime || shown.map { ContinuousClock.now - $0 > .milliseconds(150) } ?? true
+                guard let part = await lane.run(nil, { isByTime ? sieve.sift(files, gives: isDue) : sieve.take(files) }), isWanted(run) else { return }
                 if step == .names { run.skippedBySystem = part.skipped; run.blocked = part.blocked }   // 查正文的那一路不认名称，不能拿它的盖掉
-                if part.isFresh { await add(part.hits, cut: part.count >= Self.enough ? [.apps, .folders, .files] : part.cut, to: run); publish(run) }
-                if part.count >= Self.enough { break }
+                if part.isFresh { await give(part); publish(run); shown = .now }
+                if !isByTime, part.count >= Self.enough { break }
             }
         } catch {
             if isWanted(run) { if step == .contents { run.contentsFailed = true } else { run.fail(.failed(.file, "系统搜索出错了")) } }
         }
+        // 攒着没画的，出了错也给。
+        if isByTime, isWanted(run), let rest = await lane.run(nil, { sieve.sift([], gives: true) }), rest.isFresh { await give(rest) }
         finish(run, step)
     }
     /// 一次系统搜索的过滤，要看磁盘，在 `lane` 上做。一批做完才给下一批，不会同时进来两批。
     private final class Sieve: @unchecked Sendable {
+        typealias Part = (hits: [FileHit], skipped: [FileHit], blocked: [FileHit], cut: Set<SearchCategory>, count: Int, isFresh: Bool)
         private var filter: FileFilter, best: FileMerge, count = 0
-        init(_ filter: FileFilter, _ opens: OpenRanks) { self.filter = filter; best = FileMerge(opens: opens) }
-        func take(_ files: [SpotlightFile]) -> (hits: [FileHit], skipped: [FileHit], blocked: [FileHit], cut: Set<SearchCategory>, count: Int, isFresh: Bool) {
+        /// 以下只有 `sift` 用。链接归哪一类还不知道，自己一份名额。
+        private var links = FileMerge(isByTime: true), waiting: Set<String> = [], cut: Set<SearchCategory> = [], isFresh = false
+        /// 名额满了的，留着的最后一条是什么时候改的。链接记在 nil 名下。
+        private var last: [SearchCategory?: Date] = [:]
+        init(_ filter: FileFilter, _ opens: OpenRanks) { self.filter = filter; best = FileMerge(opens: opens, isByTime: filter.query.isByTime) }
+        func take(_ files: [SpotlightFile]) -> Part {
             let hits = files.compactMap { filter.hit($0) }, links = hits.filter { $0.kind == .link }
             // 链接归哪一类还不知道，不占名额，只给一次。
             best.add(hits.filter { $0.kind != .link }); count += hits.count
             let sorted = hits.isEmpty ? [] : best.sorted()
             return (sorted + links, filter.skipped, filter.blocked, best.paths.count > sorted.count ? FileMerge.cut(sorted) : [], count, !hits.isEmpty)
+        }
+        /// 只写条件时：每一批都看，各类只留最新的。
+        /// - Parameter gives: 为假时先攒着，下次一起给。
+        func sift(_ files: [SpotlightFile], gives: Bool) -> Part {
+            // 一批里也从新的看起，分成小段：名额一满，剩下更旧的就不必去看盘。系统没说时间的要看了盘才知道，不跳过。
+            let files = files.sorted { $0.modified ?? .distantFuture > $1.modified ?? .distantFuture }
+            for start in stride(from: 0, to: files.count, by: FileMerge.kept) {
+                let hits = files[start..<min(start + FileMerge.kept, files.count)].compactMap { isTooOld($0) ? nil : filter.hit($0) }
+                if hits.isEmpty { continue }
+                let new = hits.filter { $0.kind == .link }
+                best.add(hits.filter { $0.kind != .link }); links.add(new); waiting.formUnion(new.map(\.path))
+                isFresh = true
+                for (category, oldest) in trim(&best) { last[category] = oldest }
+                for oldest in trim(&links).values { last[.none] = oldest }
+            }
+            guard gives, isFresh else { return ([], filter.skipped, filter.blocked, cut, 0, false) }
+            defer { waiting = []; isFresh = false }
+            return (best.sorted() + links.sorted().filter { waiting.contains($0.path) }, filter.skipped, filter.blocked, cut, 0, true)
+        }
+        /// 比留着的最后一条还旧的。没看它合不合条件，也算还有。
+        private func isTooOld(_ file: SpotlightFile) -> Bool {
+            guard let modified = file.modified else { return false }
+            let category = file.kind == .link ? nil : FileHit.category(of: file.kind == .folder ? (file.path as NSString).lastPathComponent : "", file.kind)
+            guard let oldest = last[category], modified < oldest else { return false }
+            drop(category)
+            return true
+        }
+        private func drop(_ category: SearchCategory?) {
+            let missing = Set(category.map { [$0] } ?? [.folders, .files]).subtracting(cut)
+            if !missing.isEmpty { cut.formUnion(missing); isFresh = true }
+        }
+        /// 名额以外的去掉。答已经满了的几类各留到什么时候。
+        private func trim(_ merge: inout FileMerge) -> [SearchCategory: Date] {
+            let kept = merge.sorted()
+            if merge.count > kept.count { FileMerge.cut(kept).forEach { drop(kept[0].kind == .link ? nil : $0) }; merge = FileMerge(kept, isByTime: true) }
+            return Dictionary(grouping: kept, by: \.category).filter { $0.value.count >= FileMerge.kept }.compactMapValues { $0.last?.modified }
         }
     }
 

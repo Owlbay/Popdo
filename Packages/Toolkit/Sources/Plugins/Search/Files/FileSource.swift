@@ -64,7 +64,7 @@ import SearchCommon
 
     init(_ request: SearchRequest, settings: FilesSettings, roots: [RootStatus]?, update: @escaping @MainActor (SearchBatch) -> Void) {
         self.request = request; self.settings = settings; self.update = update
-        opens = settings.opens.ranks(); found = FileMerge(opens: opens)
+        opens = settings.opens.ranks()
         hasIndex = roots != nil; self.roots = roots ?? []
         places = FilePlaces(settings, roots)
 
@@ -85,6 +85,7 @@ import SearchCommon
             if query.words.isEmpty, let last = query.folders.popLast() { query.words = [last] }
         }
         self.query = query
+        found = FileMerge(opens: opens, isByTime: query.isByTime)
         guard let wanted = query.place else { return }
         guard let id = wanted.root else { place = wanted.path; return }
         if let root = places.root(id) { place = wanted.path.isEmpty ? root.path : (root.path as NSString).appendingPathComponent(wanted.path) } else {

@@ -197,9 +197,11 @@ struct FileMerge: Sendable {
     /// 每一路至多留多少，最后至多列多少；各类有各类的名额。
     static let kept = 200
     private var hits: [String: FileHit] = [:]
-    private let opens: OpenRanks
-    /// - Parameter opens: 同一级别里常打开的在前。
-    init(_ found: [FileHit] = [], opens: OpenRanks = OpenRanks()) { self.opens = opens; add(found) }
+    private let opens: OpenRanks, isByTime: Bool
+    /// - Parameters:
+    ///   - opens: 同一级别里常打开的在前。
+    ///   - isByTime: 照 `FileQuery.isByTime` 排，别的都不看。
+    init(_ found: [FileHit] = [], opens: OpenRanks = OpenRanks(), isByTime: Bool = false) { self.opens = opens; self.isByTime = isByTime; add(found) }
     var paths: Set<String> { Set(hits.keys) }
     var count: Int { hits.count }
     subscript(path: String) -> FileHit? { hits[path] }
@@ -210,7 +212,9 @@ struct FileMerge: Sendable {
         for new in found {
             guard var old = hits.updateValue(new, forKey: new.path) else { continue }
             if new.level < old.level { old.level = new.level; old.isReworded = new.isReworded }
-            old.modified = old.modified ?? new.modified; old.size = old.size ?? new.size
+            // 几路记的时间不一样时，旧的那个多半是还没跟上。照时间排就得取定一个，不然次序看谁先到。
+            old.modified = isByTime ? [old.modified, new.modified].compactMap(\.self).max() : old.modified ?? new.modified
+            old.size = old.size ?? new.size
             old.isRemote = old.isRemote || new.isRemote; old.leadsToFolder = old.leadsToFolder || new.leadsToFolder
             old.root = old.root ?? new.root
             // 设备号与文件号是一对，要么都用这一路的，要么都用那一路的。有一对的是当场看过盘的，种类也以它为准。
@@ -223,7 +227,8 @@ struct FileMerge: Sendable {
     /// 级别好的在前，再是照原字对上的、常打开的、名称短的、改得晚的、路径。次序与到达先后无关。
     /// - Parameter limit: 每一类各至多这么多条。
     func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
-        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, score: opens.score(hit.path, id: hit.openID), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
+        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, name: name, score: opens.score(hit.path, id: hit.openID), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
+            if isByTime { return FileQuery.isNewer(a.hit.modified, than: b.hit.modified, names: (a.name, b.name)) ?? (a.hit.path < b.hit.path) }
             if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
             if a.hit.isReworded != b.hit.isReworded { return b.hit.isReworded }
             if a.score != b.score { return a.score > b.score }

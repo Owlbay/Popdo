@@ -115,7 +115,7 @@ private struct RootRow {
 private struct Scan {
     /// 先后照它，名额也照它给。`reworded` 是 1 的换成同义词才对上，排在照原字对上的后面，次序与 `FileMerge` 一致。
     private typealias Rank = (level: Int64, reworded: Int64, length: Int64, modified: Int64)
-    private struct Candidate { var rank: Rank, id: Int64, path: String, kind: Int64, size: Int64, inode: UInt64, root: UUID }
+    private struct Candidate { var rank: Rank, id: Int64, name: String, path: String, kind: Int64, size: Int64, inode: UInt64, root: UUID }
     /// 一个目录：在哪里、归哪个根目录、对上了几条线索。
     private struct Folder {
         var path: String?
@@ -123,7 +123,7 @@ private struct Scan {
         var covers: [Int]
         var clues = 0, isInPlace = false
     }
-    private let query: FileQuery, isSkipped: Bool, limit: Int, roots: [RootView], database: Database, matcher: FileMatcher, titles: [String: String]
+    private let query: FileQuery, isByTime, isSkipped: Bool, limit: Int, roots: [RootView], database: Database, matcher: FileMatcher, titles: [String: String]
     private var tops: [Int64: [Int]] = [:], place: Int64?
     /// 限定的目录现在在哪里。
     private let placePath: String?
@@ -134,15 +134,17 @@ private struct Scan {
     private struct Board { var best: [Candidate] = [], isCut = false }
     /// 文件夹、文件各一份，互不占名额；末一份是只要文件夹时的链接，见 `IndexAnswer.links`。
     private var boards = [Board(), Board(), Board()]
+    /// 只写条件时，文件的名额满了以后：改得比这还早的一定列不上，也已经记下「没列全」。
+    private var floor = Int64.min
     /// 还要接着找「有命中但被隐藏」的根目录。
     private var unseen: Set<UUID>
     private(set) var hidden: Set<UUID> = [], stale: Set<UUID> = []
-    var hits: [FileHit] { Self.hits(boards[0].best + boards[1].best) }
-    var links: [FileHit] { Self.hits(boards[2].best) }
-    private static func hits(_ found: [Candidate]) -> [FileHit] {
-        found.sorted { isBetter($0.rank, than: $1) }.map { found in
-            FileHit(path: found.path, kind: kind(found.kind), level: Int(found.rank.level), isReworded: found.rank.reworded != 0,
-                    modified: Date(timeIntervalSince1970: Double(found.rank.modified) / 1_000_000), size: kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
+    var hits: [FileHit] { hits(boards[0].best + boards[1].best) }
+    var links: [FileHit] { hits(boards[2].best) }
+    private func hits(_ found: [Candidate]) -> [FileHit] {
+        found.sorted { isBetter($0.rank, $0.name, than: $1) }.map { found in
+            FileHit(path: found.path, kind: Self.kind(found.kind), level: Int(found.rank.level), isReworded: found.rank.reworded != 0,
+                    modified: Self.date(found.rank.modified), size: Self.kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
         }
     }
 
@@ -151,7 +153,7 @@ private struct Scan {
     }
 
     init(_ query: FileQuery, now: Date, isSkipped: Bool, limit: Int, roots: [RootView], database: Database) throws {
-        self.query = query; self.isSkipped = isSkipped; self.limit = limit; self.roots = roots; self.database = database
+        self.query = query; isByTime = query.isByTime; self.isSkipped = isSkipped; self.limit = limit; self.roots = roots; self.database = database
         matcher = FileMatcher(query, now: now)
         titles = Dictionary(roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title) } }, uniquingKeysWith: { first, _ in first })
         unseen = Set(roots.filter(\.display.hidesResults).map(\.id))
@@ -209,21 +211,33 @@ private struct Scan {
         tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.category == .folders ? "kind in (1, 2)" : query.category == .files ? "(kind in (0, 2) or kind = 1 and instr(fold, '.'))" : "kind <> 3")
         // `id > 0` 按编号走整张表；不写的话优化器会去用 `tree` 上的索引，反而更慢。
         try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named), \(reworded) from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
+            // 只写条件时几乎行行都对得上：比留着的最后一条还旧的文件，别的不必再读。
+            if row.int(4) < floor, row.int(5) == Schema.Kind.file { return true }
             let rank: Rank = (row.int(2), row.int(10), row.int(3), row.int(4))
             let isFolder = isSkipped || row.int(5) == Schema.Kind.folder && !Packages.contains(row.text(8)), isLink = query.category == .folders && row.int(5) == Schema.Kind.link, board = isFolder ? 0 : isLink ? 2 : 1
             if let category = query.category, (category == .folders) != isFolder, !isLink { return true }
-            let isGood = boards[board].best.count < limit || Self.isBetter(rank, than: boards[board].best[limit - 1])
-            if !isGood { boards[board].isCut = true }
+            let isGood = boards[board].best.count < limit || isBetter(rank, row.text(8), than: boards[board].best[limit - 1])
+            if !isGood {
+                boards[board].isCut = true
+                if isByTime, board == 1, unseen.isEmpty { floor = boards[1].best[limit - 1].rank.modified }
+            }
             if isGood || !unseen.isEmpty { try consider(row, rank, isGood: isGood, board) }
             return true
         }
     }
-    private static func isBetter(_ new: Rank, than old: Candidate) -> Bool { (new.level, new.reworded, new.length, -new.modified) < (old.rank.level, old.rank.reworded, old.rank.length, -old.rank.modified) }
+    private static func date(_ modified: Int64) -> Date { Date(timeIntervalSince1970: Double(modified) / 1_000_000) }
+    private func isBetter(_ new: Rank, _ name: @autoclosure () -> String, than old: Candidate) -> Bool {
+        if !isByTime { return (new.level, new.reworded, new.length, -new.modified) < (old.rank.level, old.rank.reworded, old.rank.length, -old.rank.modified) }
+        // 十几万行都要比：先比存着的整数，同时改的才换成日期。
+        if new.modified != old.rank.modified { return new.modified > old.rank.modified }
+        let same = Self.date(new.modified)
+        return FileQuery.isNewer(same, than: same, names: (name(), old.name)) ?? false
+    }
 
     private mutating func consider(_ row: Database.Row, _ rank: Rank, isGood: Bool, _ board: Int) throws {
         let id = row.int(0), kind = row.int(5), name = row.text(8), isNamed = row.int(9) != 0
         if id == place { return }
-        if !isNamed, !matcher.passes(name, Self.kind(kind), modified: Date(timeIntervalSince1970: Double(rank.modified) / 1_000_000), size: row.int(6)) { return }
+        if !isNamed, !matcher.passes(name, Self.kind(kind), modified: Self.date(rank.modified), size: row.int(6)) { return }
         guard let (folder, path) = try spot(id, parent: row.int(1), name), !folder.covers.isEmpty, query.place == nil || folder.isInPlace else { return }
         let own = roots[folder.covers[0]]
         guard isNamed || matcher.hasAllClues(folder.clues) || path == nil else { return }
@@ -234,8 +248,9 @@ private struct Scan {
         guard isGood else { return }
         // 套着的几个都暂停了才会过期；有一个在听就是新的。
         if folder.covers.allSatisfy({ roots[$0].isPaused }) { stale.insert(root.id) }
-        let new = Candidate(rank: rank, id: id, path: path, kind: kind, size: row.int(6), inode: UInt64(bitPattern: row.int(7)), root: root.id)
-        let index = boards[board].best.firstIndex { Self.isBetter(rank, than: $0) } ?? boards[board].best.count
+        let new = Candidate(rank: rank, id: id, name: name, path: path, kind: kind, size: row.int(6), inode: UInt64(bitPattern: row.int(7)), root: root.id)
+        var index = 0, end = boards[board].best.count
+        while index < end { let middle = (index + end) / 2; if isBetter(rank, name, than: boards[board].best[middle]) { end = middle } else { index = middle + 1 } }
         boards[board].best.insert(new, at: index)
         if boards[board].best.count > limit { boards[board].best.removeLast(); boards[board].isCut = true }
     }

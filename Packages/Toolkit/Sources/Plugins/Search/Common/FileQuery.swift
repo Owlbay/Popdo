@@ -46,6 +46,14 @@ public struct FileQuery: Sendable, Equatable {
     public var hasFilters: Bool { !extensions.isEmpty || !types.isEmpty || !periods.isEmpty || !sizes.isEmpty }
     /// 有没有能拿去找的条件。只写了排除词不算：那等于列出全部文件。
     public var isSearchable: Bool { !words.isEmpty || hasFilters || !folders.isEmpty || place != nil }
+    /// 只写了条件、没写要找的字：最近改的在前，不管常不常用。只有上级线索不算；在文件夹里的照那里自己的次序。
+    public var isByTime: Bool { place == nil && words.isEmpty && hasFilters }
+    /// 上面那种次序：改得晚的在前，不知道时间的最后；同时改的再比名称，短的在前。索引挑名额、几路合并、最后列出都用它。分不出先后的是 nil。
+    public static func isNewer(_ a: Date?, than b: Date?, names: @autoclosure () -> (String, String)) -> Bool? {
+        if a != b { return (a ?? .distantPast) > (b ?? .distantPast) }
+        let (s, t) = names()
+        return s.count != t.count ? s.count < t.count : s == t ? nil : s < t
+    }
     /// 没有任何限定，只有词。
     public var isPlain: Bool { folders.isEmpty && !hasFilters && excluded.isEmpty && place == nil }
     /// `words`、`excluded` 里的一个拿去比名称时的写法。引号里两头的空格也算数，`Names.fold` 会把它去掉，所以垫一下。里面有斜杠的，名称也要先过一遍 `slashed`。

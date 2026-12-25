@@ -96,6 +96,23 @@ import ToolkitTestSupport
         // 几个词里有一个换了字就算；拼音对上的是原字。
         for (text, isReworded) in [("批注 截屏", true), ("批注 截图", false), ("批注 jietu", false)] { #expect(try await bench.query(text).hits.map(\.isReworded) == [isReworded], "\(text)") }
     }
+    @Test func 只写条件时最近改的在前_名额也照时间挑() async throws {
+        let long = work + "/很久以前就起好的一个特别特别长的图片名称.png", hour = Int64(3_600_000_000), start = Int64(1_780_000_000_000_000)
+        // 名称越短的改得越早；中间几张同时改的。
+        for index in 0..<300 { world.make("\(work)/夹\(index % 7)/图\(index).png"); world.change("\(work)/夹\(index % 7)/图\(index).png") { $0.modified = start + Int64(index / 3) * hour } }
+        world.make(long); world.change(long) { $0.modified = start + 1000 * hour }
+        world.make(work + "/最新的说明.md"); world.change(work + "/最新的说明.md") { $0.modified = start + 2000 * hour }
+        let id = bench.add(work)
+        #expect(try await bench.matches(work))
+        let answer = try await bench.query("种类:图片"), names = answer.hits.map(\.name)
+        #expect(names.first == (long as NSString).lastPathComponent && names.dropFirst().prefix(4) == ["图297.png", "图298.png", "图299.png", "图294.png"])
+        #expect(answer.hits.count == 200 && answer.counts[.files] == SearchCount(value: 200, isExact: false))
+        #expect(try await bench.query("种类:图片", limit: 2).hits.map(\.name) == Array(names.prefix(2)))
+        #expect(try await bench.query("夹3/种类:图片", limit: 1).hits.map(\.name) == ["图297.png"])   // 带着上级线索也照时间
+        // 写了词的、限定在文件夹里的照旧先比长短。
+        #expect(try await bench.query("图 种类:图片", limit: 1).hits.map(\.name) == ["图9.png"])
+        #expect(try await bench.query("种类:图片", place: .init(root: id, path: ""), limit: 1).hits.map(\.name) == ["图9.png"])
+    }
     @Test func 只要文件夹时_链接另外给_不混进命中与条数() async throws {
         world.make(work + "/报价夹", .folder); world.make(work + "/报价链", .link); world.make(work + "/报价.md")
         let id = bench.add(work)

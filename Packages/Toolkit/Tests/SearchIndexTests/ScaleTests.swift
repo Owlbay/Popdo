@@ -58,6 +58,10 @@ import ToolkitTestSupport
         var shots: [Duration] = []
         for _ in 0..<40 { let from = clock.now; #expect(try await !index.query(.parse("截图"), limit: 200).hits.isEmpty); shots.append(clock.now - from) }
         shots.sort()
+        // 只写条件的最重：对得上的最多，「改于:今天」就是全部。
+        var filters: [Duration] = []
+        for round in 0..<60 { let from = clock.now; #expect(try await !index.query(.parse(["种类:图片", "改于:今天", "改于:今天 种类:代码"][round % 3]), limit: 200).hits.isEmpty); filters.append(clock.now - from) }
+        filters.sort()
         var seen: [Duration] = []
         for round in 0..<10 {
             let old = root + "/分区0/project-\(round)/module_\(round * 100 + 5).swift", new = "改名\(round)号.swift"
@@ -79,9 +83,9 @@ import ToolkitTestSupport
         while !index.isIdle || !index.roots.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         let removal = clock.now - clearing
         await index.shutdown()
-        print("规模 \(total) 项｜首扫 \(scan)，处理器 \(String(format: "%.1f", after.processor - before.processor)) 秒｜库 \(bytes >> 20) MB｜查询 P50 \(times[times.count / 2]) P95 \(times[times.count * 95 / 100]) 最慢 \(times.last!)｜「截图」 P50 \(shots[20]) P95 \(shots[38])｜改名可见 中位 \(seen[5]) 最慢 \(seen.last!)｜内存 扫前 \(before.memory) 扫后空闲 \(idle.memory) 峰值 \(after.peak) MB｜空闲两秒处理器 \(String(format: "%.3f", still.processor - idle.processor)) 秒｜移除 \(removal)")
+        print("规模 \(total) 项｜首扫 \(scan)，处理器 \(String(format: "%.1f", after.processor - before.processor)) 秒｜库 \(bytes >> 20) MB｜查询 P50 \(times[times.count / 2]) P95 \(times[times.count * 95 / 100]) 最慢 \(times.last!)｜「截图」 P50 \(shots[20]) P95 \(shots[38])｜只写条件 P50 \(filters[30]) P95 \(filters[57])｜改名可见 中位 \(seen[5]) 最慢 \(seen.last!)｜内存 扫前 \(before.memory) 扫后空闲 \(idle.memory) 峰值 \(after.peak) MB｜空闲两秒处理器 \(String(format: "%.3f", still.processor - idle.processor)) 秒｜移除 \(removal)")
         #expect(seen.last! < .seconds(2))
-        if count <= 100_000 { #expect(times[times.count * 95 / 100] <= .milliseconds(100)); #expect(shots[38] <= .milliseconds(100)) }
+        if count <= 100_000 { #expect(times[times.count * 95 / 100] <= .milliseconds(100)); #expect(shots[38] <= .milliseconds(100)); #expect(filters[57] <= .milliseconds(100)) }
     }
 }
 
