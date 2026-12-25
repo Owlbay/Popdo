@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import Synchronization
 import UniformTypeIdentifiers
+import Words
 
 /// 一位持有者手里的**一份**合成图。
 ///
@@ -33,12 +34,12 @@ public final class ImageRef: Sendable {
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { throw .failed(.image, "图像尺寸无效或内存不足") }
+        else { throw .failed(.image, tr("图像尺寸无效或内存不足")) }
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
-        do { try draw(context) } catch let error as ActionError { throw error } catch { throw .failed(.image, "图像合成失败") }
-        guard let image = context.makeImage() else { throw .failed(.image, "图像合成失败") }
-        let hold = owner.ledger.hold(label: "图像 \(width)×\(height)", bytes: image.bytesPerRow * height,
+        do { try draw(context) } catch let error as ActionError { throw error } catch { throw .failed(.image, tr("图像合成失败")) }
+        guard let image = context.makeImage() else { throw .failed(.image, tr("图像合成失败")) }
+        let hold = owner.ledger.hold(label: tr("图像 \(String(width))×\(String(height))"), bytes: image.bytesPerRow * height,
                                      for: owner, cleanup: cleanup)
         self.init(image: image, scale: scale, hold: hold)
     }
@@ -47,7 +48,7 @@ public final class ImageRef: Sendable {
     public convenience init(copying source: CGImage, crop: CGRect? = nil, scale: CGFloat, owner: Owner) throws(ActionError) {
         let full = CGRect(x: 0, y: 0, width: source.width, height: source.height)
         let area = (crop ?? full).integral.intersection(full)
-        guard !area.isEmpty else { throw .failed(.image, "裁剪范围为空") }
+        guard !area.isEmpty else { throw .failed(.image, tr("裁剪范围为空")) }
         try self.init(width: Int(area.width), height: Int(area.height), scale: scale,
                       wideGamut: source.colorSpace?.isWideGamutRGB ?? false, owner: owner) { context in
             context.interpolationQuality = .none
@@ -79,11 +80,11 @@ public final class ImageRef: Sendable {
     public func pngData() throws(ActionError) -> Data {
         let image = try cgImage(), data = NSMutableData()
         guard let out = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
-        else { throw .failed(.image, "无法编码 PNG") }
+        else { throw .failed(.image, tr("无法编码 PNG")) }
         let dpi = 72 * scale
         CGImageDestinationAddImage(out, image,
             [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
-        guard CGImageDestinationFinalize(out) else { throw .failed(.image, "无法编码 PNG") }
+        guard CGImageDestinationFinalize(out) else { throw .failed(.image, tr("无法编码 PNG")) }
         return data as Data
     }
 }

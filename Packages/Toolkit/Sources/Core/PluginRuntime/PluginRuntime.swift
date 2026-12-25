@@ -1,5 +1,6 @@
 import CapabilityAccess
 import Contracts
+import Words
 
 extension PluginManifest {
     /// 有自己开关的组件，不含公共部分。
@@ -260,7 +261,7 @@ public enum UnsavedDecision: Sendable { case save, discard }
                 guard isUnsaved(item, in: id) else { continue }
                 try await item.save()
                 // 声称保存成功却仍是未保存：按失败处理，避免反复询问。
-                if isUnsaved(item, in: id) { throw .failed(.file, "「\(item.title)」没有保存成功") }
+                if isUnsaved(item, in: id) { throw .failed(.file, tr("「\(item.title)」没有保存成功")) }
             }
         }
     }
@@ -295,7 +296,7 @@ public enum UnsavedDecision: Sendable { case save, discard }
 
     private func finish(_ id: ComponentID) async throws(ActionError) {
         do throws(ActionError) { try await cleanUp(id) } catch {
-            let text = if case .failed(_, let text) = error { text } else { "资源未能释放" }
+            let text = if case .failed(_, let text) = error { text } else { tr("资源未能释放") }
             transitions[id] = .releaseFailed(text)
             changes.send()
             throw .failed(.release, text)
@@ -306,7 +307,7 @@ public enum UnsavedDecision: Sendable { case save, discard }
     private func cleanUp(_ id: ComponentID) async throws(ActionError) {
         let drained = await withinGrace { await self.drain(id) } != nil
         if let earlier = shutdowns[id] {
-            guard await withinGrace({ await earlier.value }) != nil else { throw .failed(.release, "收尾没有结束") }
+            guard await withinGrace({ await earlier.value }) != nil else { throw .failed(.release, tr("收尾没有结束")) }
         }
         // 在途调用没结束也照样收尾：先把窗口关掉、图像放掉，再如实报告。
         guard let instance = running[id]?.instance else { return }
@@ -314,10 +315,10 @@ public enum UnsavedDecision: Sendable { case save, discard }
             do throws(ActionError) { try await instance.shutdown(); return .success(()) } catch { return .failure(error) }
         }
         shutdowns[id] = work
-        guard let result = await withinGrace({ await work.value }) else { throw .failed(.release, "收尾没有结束") }
+        guard let result = await withinGrace({ await work.value }) else { throw .failed(.release, tr("收尾没有结束")) }
         shutdowns[id] = nil
         try result.get()
-        guard drained else { throw .failed(.release, "仍有操作没有结束") }
+        guard drained else { throw .failed(.release, tr("仍有操作没有结束")) }
 
         ledger.retryCleanup(of: id)
         // 后台线程上放手的最后一份可能还在清理，等它有结果再下结论。
@@ -326,7 +327,7 @@ public enum UnsavedDecision: Sendable { case save, discard }
             try? await Task.sleep(for: .milliseconds(10))
         }
         let left = Set(ledger.entries(of: id).map(\.label)).sorted()
-        if !left.isEmpty { throw .failed(.release, "仍占用：" + left.joined(separator: "、")) }
+        if !left.isEmpty { throw .failed(.release, tr("仍占用：\(Words.list(left))")) }
     }
 
     /// 超过宽限返回 nil，`work` 继续在后台跑：不响应取消的代码不能让停用或退出一直卡住。

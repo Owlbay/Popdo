@@ -120,8 +120,8 @@ import Testing
     // MARK: 设置
 
     /// - Parameter isFormal: 正式清单里的插件一个不少。
-    func launch(isFormal: Bool = false) throws -> Composition {
-        let registrations = (isFormal ? Composition.registrations : Composition.registrations(only: "capture")) + [Registration(plugin: "theme", components: [Shelf.self])]
+    func launch(isFormal: Bool = false, extra: [any Component.Type] = []) throws -> Composition {
+        let registrations = (isFormal ? Composition.registrations : Composition.registrations(only: "capture")) + [Registration(plugin: "theme", components: [Shelf.self] + extra)]
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: NoPermissions(), focus: FakeDesk().focus, registrar: NoKeys(), secrets: ProviderBench.Drawer(), registrations: registrations,
                               plugins: Composition.plugins(from: Composition.pluginHeaders + [PluginManifest(id: "theme", title: "架子", symbol: "tray", components: [])], registrations))

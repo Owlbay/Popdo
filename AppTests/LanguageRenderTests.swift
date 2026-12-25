@@ -109,6 +109,8 @@ struct Screen {
             "服务表单": Screen(["App/ProviderSettings", providers], made: ["DeepL", "Free", "Pro", "api-free.deepl.com"]),
             "占用空间": Screen(["App/ActivityInspector"], made: ["架子", "kB"]), "没有任务": Screen(["App/ActivityInspector"]),
             "正在运行": Screen(["App/ActivityInspector"], made: ["架子", "显示", "3 张贴图", "2 张隐藏"]),
+            "正在运行-各状态": Screen(["App/ActivityInspector", "\(sources)/Core/ActivityLedger", contracts], made: ["架子", "记录", "目录", "监听", "登录报错.png"]),
+            "正在运行-停不下来": Screen(["App/ActivityInspector", "\(sources)/Core/ActivityLedger", "\(sources)/Core/PluginRuntime", contracts], made: ["架子", "记录", "目录", "监听", "显示", "Clipboard History"]),
             "逐项处理": Screen(["App/Settings", "App/Shell"] + plugin("Capture/Pin"), made: ["登录报错.png", "贴图 2", "贴图 3", "贴图 4", "编辑中", "截图"]),
             "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"]),
             // 「警告」「简介」是系统给图标的名字。
@@ -121,6 +123,70 @@ struct Screen {
             "交入": Screen(["App/ContentIntake"] + panel + plugin("Capture/Editor", "Capture/Pin", "OCR", "Record/GIF"), made: drop),
         ]) { $1 }
     }()
+}
+
+/// 后台的事与没保存的东西各一样：「正在运行」页里由账本给字的那几种状态。
+@MainActor private final class Busy: Component {
+    nonisolated static let manifest = ComponentManifest(id: "theme.busy", title: "监听", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "busy.toggle", title: "记录", entries: [.settings], isToggle: true),
+        ActionDescriptor(id: "busy.pause", title: "目录", entries: [.settings]),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    var activities: [Activity] {
+        [Activity(id: "a", title: "监听", symbol: "ear", state: .listening, control: "busy.pause"),
+         Activity(id: "b", title: "记录", symbol: "doc", state: .listening, control: "busy.toggle"),
+         Activity(id: "c", title: "目录", symbol: "folder", state: .paused, control: "busy.pause"),
+         Activity(id: "d", title: "记录", symbol: "doc", state: .deferred(.thermal)),
+         Activity(id: "e", title: "目录", symbol: "folder", state: .deferred(.disk))]
+    }
+    var unsaved: [UnsavedItem] { [UnsavedItem(id: ContentSource().current, title: "登录报错.png", save: {})] }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func shutdown() async throws(ActionError) {}
+}
+
+/// 四种会话各停在账本给字的一步上：还没报告、收尾、暂停中、可以结束。
+@MainActor private final class Takes: Component {
+    nonisolated static let manifest = ComponentManifest(id: "theme.takes", title: "监听", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "takes.wait", title: "监听", controls: [.finish]), ActionDescriptor(id: "takes.end", title: "记录", controls: [.finish]),
+        ActionDescriptor(id: "takes.pause", title: "目录", controls: [.pause, .resume]), ActionDescriptor(id: "takes.stop", title: "监听", controls: [.finish]),
+    ])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        switch call.action {
+        case "takes.end": call.report(SessionStatus("", clock: SessionClock(elapsed: .seconds(12))))
+        case "takes.pause": call.report(SessionStatus("目录", paused: true, clock: SessionClock(elapsed: .seconds(12))))
+        case "takes.stop": call.report(SessionStatus("", clock: SessionClock(elapsed: .seconds(83), runningSince: .now)))
+        default: break
+        }
+        try? await Task.sleep(for: .seconds(60))
+        return .empty
+    }
+    func shutdown() async throws(ActionError) {}
+}
+
+/// 收尾后还占着两样东西：停用失败的那一行。占用名取账本里会有的两种，组件名用最长的英文功能名。
+@MainActor private final class Jam: Component {
+    nonisolated static let manifest = ComponentManifest(id: "theme.jam", title: "Clipboard History", enabledByDefault: true,
+                                                        actions: [ActionDescriptor(id: "jam.show", title: "显示")], optional: [Capability<any Workload>.workload.id])
+    private let owner: Owner, workload: any Workload
+    private var kept: [Any] = []
+    init(context: ComponentContext) throws(ActionError) { owner = context.owner; workload = try context.service(.workload) }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        let job = try workload.begin("jam", .foreground)
+        if let hold = try job.offer(.textRecognition, bytes: 1) { kept.append(hold) }
+        job.finish()
+        kept.append(try ImageRef(width: 64, height: 64, scale: 1, owner: owner) { _ in })
+        return .empty
+    }
+    func shutdown() async throws(ActionError) {}
+}
+
+/// 收尾迟迟不返回：「正在停止」那一行。
+@MainActor private final class Hang: Component {
+    nonisolated static let manifest = ComponentManifest(id: "theme.hang", title: "记录", enabledByDefault: true, actions: [ActionDescriptor(id: "hang.show", title: "显示")])
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func shutdown() async throws(ActionError) { try? await Task.sleep(for: .seconds(30)) }
 }
 
 /// 「各主题出图」里没有的界面，与查漏的规则。画图的几条只在用 `shots.sh` 时跑。
@@ -161,6 +227,30 @@ struct Screen {
             let more = hidden(on: page)
             if more > 0 { await stage.check("设置整页-\(page)") { stage.settings(app, height: 560 + more) { $0.open(page) } } }
         }
+    }
+    @Test(drawing) func 正在运行的各状态() async throws {
+        let app = try stage.launch(extra: [Busy.self])
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        _ = try await app.center.start(Invocation(action: "busy.pause", source: .settings)).value.get()
+        let running = RunningModel(center: app.center, runtime: app.runtime, ledger: app.ledger, features: app.pluginCenter)
+        running.read(); #expect(running.rows.count == 6)
+        await stage.check("正在运行-各状态") { stage.page(RunningPage(model: running)) }
+    }
+    @Test(drawing) func 正在运行里停不下来的与会话() async throws {
+        let app = try stage.launch(extra: [Takes.self, Jam.self, Hang.self])
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        for action: ActionID in ["jam.show", "hang.show"] { _ = try await app.center.start(Invocation(action: action, source: .menu)).value.get() }
+        await #expect(throws: ActionError.self) { try await app.runtime.disable(["theme.jam"]) }
+        for action: ActionID in ["takes.wait", "takes.end", "takes.pause", "takes.stop"] { _ = try app.center.start(Invocation(action: action, source: .menu)) }
+        defer { for session in app.center.sessions { app.center.cancel(session.id) } }
+        while app.center.sessions.filter({ $0.status != nil }).count < 3 { await Task.yield() }
+        let stopping = Task { try await app.runtime.disable(["theme.hang"]) }
+        defer { stopping.cancel() }
+        while app.runtime.state(of: "theme.hang") != .stopping { await Task.yield() }
+        let running = RunningModel(center: app.center, runtime: app.runtime, ledger: app.ledger, features: app.pluginCenter)
+        running.read()
+        #expect(running.rows.map(\.buttons.count) == [1, 0, 1, 0, 2, 1])
+        await stage.check("正在运行-停不下来") { stage.page(RunningPage(model: running)) }
     }
     @Test(drawing) func 提示窗() async throws {
         let app = try stage.launch(isFormal: true), catalog = app.center.catalog, version = ContentSource().current

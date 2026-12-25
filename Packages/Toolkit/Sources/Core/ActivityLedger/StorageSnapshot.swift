@@ -1,4 +1,5 @@
 import Contracts
+import Words
 
 /// 占用空间组的一行：一个组件的一类数据。
 public struct StorageRow: Identifiable, Equatable, Sendable {
@@ -53,10 +54,10 @@ public enum StorageSnapshot {
         switch data.kind {
         case .recovery:
             guard let recover = usable(data.recover) else { return (nil, nil, false) }
-            return ("恢复…", isOn ? .action(recover) : .enableThenAction(id, recover), false)
+            return (tr("恢复…"), isOn ? .action(recover) : .enableThenAction(id, recover), false)
         case .content, .cache:
-            if isOn, let clear = usable(data.clear) { return ("清除…", .action(clear), true) }
-            return data.kind == .content ? ("清除…", .eraseContent(id), true) : ("清除", .clearCache(id), false)
+            if isOn, let clear = usable(data.clear) { return (tr("清除…"), .action(clear), true) }
+            return data.kind == .content ? (tr("清除…"), .eraseContent(id), true) : (tr("清除"), .clearCache(id), false)
         }
     }
 }

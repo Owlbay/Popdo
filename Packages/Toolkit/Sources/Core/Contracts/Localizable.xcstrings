@@ -19,6 +19,162 @@
         }
       }
     },
+    "上箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Up Arrow"
+          }
+        }
+      }
+    },
+    "上翻页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Page Up"
+          }
+        }
+      }
+    },
+    "下箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Down Arrow"
+          }
+        }
+      }
+    },
+    "下翻页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Page Down"
+          }
+        }
+      }
+    },
+    "内存紧张，稍后继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Low memory, will resume later"
+          }
+        }
+      }
+    },
+    "删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "右箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Right Arrow"
+          }
+        }
+      }
+    },
+    "向后删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Forward Delete"
+          }
+        }
+      }
+    },
+    "回车" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Return"
+          }
+        }
+      }
+    },
+    "图像 %@×%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Image %1$@×%2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "图像 %1$@×%2$@"
+          }
+        }
+      }
+    },
+    "图像合成失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t build the image"
+          }
+        }
+      }
+    },
+    "图像尺寸无效或内存不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Invalid image size or not enough memory"
+          }
+        }
+      }
+    },
+    "小键盘 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keypad %@"
+          }
+        }
+      }
+    },
+    "小键盘回车" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keypad Enter"
+          }
+        }
+      }
+    },
+    "左箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Left Arrow"
+          }
+        }
+      }
+    },
     "录屏与系统录音" : {
       "localizations" : {
         "en" : {
@@ -29,12 +185,82 @@
         }
       }
     },
+    "录屏结束后继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resumes after screen recording"
+          }
+        }
+      }
+    },
+    "操作没有完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The action didn’t finish"
+          }
+        }
+      }
+    },
+    "无法编码 PNG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t create the PNG"
+          }
+        }
+      }
+    },
     "无障碍" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "正在处理别的，稍后继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busy, will resume later"
+          }
+        }
+      }
+    },
+    "电脑发热，稍后继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Your Mac is hot, will resume later"
+          }
+        }
+      }
+    },
+    "磁盘空间不足，稍后继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Low disk space, will resume later"
+          }
+        }
+      }
+    },
+    "空格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Space"
           }
         }
       }
@@ -59,6 +285,16 @@
         }
       }
     },
+    "裁剪范围为空" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The crop area is empty"
+          }
+        }
+      }
+    },
     "语音识别" : {
       "localizations" : {
         "en" : {
@@ -75,6 +311,27 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "键 %@" : {
+      "comment" : "认不出名字的键盘按键，%@ 是键码数字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Key %@"
+          }
+        }
+      }
+    },
+    "长截图结束后继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resumes after scrolling capture"
           }
         }
       }
