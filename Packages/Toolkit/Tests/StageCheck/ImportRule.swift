@@ -29,6 +29,9 @@ public enum ImportRule {
     /// - Parameter manifest: `Package.swift` 的全文，组件能用哪些服务以它声明的为准。
     public static func allows(_ module: String, importing used: String, modules: [String: String], manifest: String) -> Bool {
         guard let path = modules[module], let target = modules[used], used != module else { return true }
+        if used == "Words" { return true }
+        // App 自己的字，包里谁都不用；取字这两个目标也不依赖别的。
+        if used == "AppWords" || module == "Words" || module == "AppWords" { return false }
         if path.hasPrefix("Core/") { return target.hasPrefix("Core/") && module != "Contracts" }
         if path.hasPrefix("Services/") { return used == "Contracts" || used == "Look" || target.hasPrefix("Services/") }
         if path.hasPrefix("Shared/") { return used == "Contracts" || target.hasPrefix("Services/") || target.hasPrefix("Shared/") }

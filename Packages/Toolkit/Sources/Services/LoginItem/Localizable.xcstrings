@@ -1,0 +1,26 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "没有设成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t change"
+          }
+        }
+      }
+    },
+    "系统未允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not allowed by macOS"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -3,6 +3,7 @@ import Foundation
 import ServiceManagement
 import Testing
 import ToolkitTestSupport
+import Words
 
 /// 系统登记的替身。这里绝不能用 `SystemLoginItem()`：那会改用户真实的登录项。
 private final class FakeRegistry: LoginRegistry {
@@ -141,6 +142,11 @@ private final class FakeRegistry: LoginRegistry {
     @Test func 失败的说法() {
         #expect(LoginItemError.denied.text == "系统未允许")
         #expect(LoginItemError.failed(code: 2).text == "没有设成")
+    }
+    /// 只查这个模块的表接上了；英文怎么写由通审定，不在这里写死。
+    @Test func 失败的说法有英文() {
+        #expect(Words.text("系统未允许", in: .module, language: .en) != "系统未允许")
+        #expect(Words.text("没有设成", in: .module, language: .en) != "没有设成")
     }
 
     /// 通用页的测试只用替身，它与正式实现不一致时那些测试就白做了。

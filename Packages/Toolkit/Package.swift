@@ -3,14 +3,14 @@ import PackageDescription
 
 // 目录即目标：新增一张卡 = 新目录 + targets 一行 + library 里一个名字。
 func core(_ name: String, _ deps: [Target.Dependency] = ["Contracts"]) -> Target {
-    .target(name: name, dependencies: deps, path: "Sources/Core/\(name)")
+    .target(name: name, dependencies: ["Words"] + deps, path: "Sources/Core/\(name)")
 }
 func service(_ name: String, _ deps: [Target.Dependency] = []) -> Target {
-    .target(name: name, dependencies: ["Contracts"] + deps, path: "Sources/Services/\(name)")
+    .target(name: name, dependencies: ["Words", "Contracts"] + deps, path: "Sources/Services/\(name)")
 }
 /// 组件只准依赖契约、所需服务、共享外观和本插件公共部分，不得出现别的组件。services 就是它可以导入的全部服务与共享目标，由 DependencyTests 核对。
 func component(_ name: String, path: String, services: [Target.Dependency] = []) -> Target {
-    .target(name: name, dependencies: ["Contracts"] + services, path: "Sources/Plugins/\(path)")
+    .target(name: name, dependencies: ["Words", "Contracts"] + services, path: "Sources/Plugins/\(path)")
 }
 func tests(_ name: String, _ deps: [Target.Dependency]) -> Target {
     .testTarget(name: name, dependencies: ["Contracts", "ToolkitTestSupport"] + deps, path: "Tests/\(name)")
@@ -18,6 +18,7 @@ func tests(_ name: String, _ deps: [Target.Dependency]) -> Target {
 
 let package = Package(
     name: "Toolkit",
+    defaultLocalization: "zh-Hans",
     platforms: [.macOS(.v15)],
     products: [
         // App 只链接这一个产品，工程文件以后不必再改。
@@ -28,6 +29,7 @@ let package = Package(
             "MenuKeys",
             "SystemKeys",
             "WorkBudget", "ResourcePressure",
+            "Words", "AppWords",
             "Look",
             "Hotkeys",
             "ExternalRequests", "RequestReview",
@@ -56,8 +58,11 @@ let package = Package(
         core("CapabilityAccess"),
         core("CommandRouting", ["Contracts", "CapabilityAccess"]),
         core("PluginRuntime", ["Contracts", "CapabilityAccess"]),
-        // 共享外观。只用系统框架，不依赖契约，所以不走上面几个写法。
-        .target(name: "Look", path: "Sources/Shared/Look"),
+        // 取字，谁都能用，上面三个写法已统一带上。App 自己的字放在 AppWords 里，只给 App 用。
+        .target(name: "Words", path: "Sources/Shared/Words"),
+        .target(name: "AppWords", dependencies: ["Words"], path: "Sources/Shared/AppWords"),
+        // 共享外观。除 Words 外只用系统框架，不依赖契约，所以不走上面几个写法。
+        .target(name: "Look", dependencies: ["Words"], path: "Sources/Shared/Look"),
         service("StillCapture"),
         service("Selection", ["StillCapture", "Look"]),
         service("MicrophoneAccess"),
@@ -66,7 +71,7 @@ let package = Package(
         core("Hotkeys"),
         service("ExternalRequests"),
         // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
-        .target(name: "RequestReview", dependencies: ["Contracts", "ExternalRequests", "Look"], path: "Sources/Shared/RequestReview"),
+        .target(name: "RequestReview", dependencies: ["Words", "Contracts", "ExternalRequests", "Look"], path: "Sources/Shared/RequestReview"),
         core("WorkBudget"),
         service("ResourcePressure"),
         service("Providers", ["ExternalRequests"]),
@@ -124,6 +129,7 @@ let package = Package(
         tests("ContractsTests", ["StageCheck"]),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
         tests("PluginRuntimeTests", ["PluginRuntime"]),
+        tests("WordsTests", ["Words"]),
         tests("LookTests", ["Look"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
@@ -157,7 +163,7 @@ let package = Package(
         tests("CaptureFlowTests", ["CaptureShot", "CaptureEditor", "CapturePin", "Hotkeys"]),
         tests("LiveCaptureTests", ["LiveCapture", "StillCapture", "MicrophoneAccess", "Look"]),
         tests("ActivityLedgerTests", ["ActivityLedger"]),
-        tests("LoginItemTests", ["LoginItem"]),
+        tests("LoginItemTests", ["LoginItem", "Words"]),
         tests("KeyDirectoryTests", ["KeyDirectory", "SystemKeys", "MenuKeys"]),
         tests("SearchCommonTests", ["SearchCommon", "Look"]),
         tests("SearchAppsTests", ["SearchApps", "SearchCommon", "Look"]),
