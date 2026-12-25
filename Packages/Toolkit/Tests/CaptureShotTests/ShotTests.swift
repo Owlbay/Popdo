@@ -236,7 +236,7 @@ private func modes() -> [(ActionID, SelectionOptions)] {
         let task = try await open()
         selection.select()
         for (error, words) in [(ActionError.needsSetup("还没有选择服务"), "还没有选择服务"), (.busy(nil, nil), "先结束正在进行的任务"),
-                               (.needsPermission(.accessibility), "缺少权限，在「系统设置 › 隐私与安全性」里允许")] {
+                               (.needsPermission(.accessibility), "缺少权限，在「\(Permission.settingsPath)」里允许")] {
             Peer.script.perform = { _, _ throws(ActionError) in throw error }
             selection.click("peer.take")
             #expect(await eventually { line == "没有完成「收图」：\(words)" } && selection.isOpen && !selection.isAside)

@@ -1,0 +1,16 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "整张长图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entire scrolling capture"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

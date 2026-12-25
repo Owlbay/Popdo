@@ -1,12 +1,112 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%lld 张贴图" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld pin"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld pins"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 张隐藏" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld hidden"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld hidden"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "view.zoomIn" : {
+      "comment" : "看图时放大",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "放大"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom In"
+          }
+        }
+      }
+    },
+    "view.zoomOut" : {
+      "comment" : "看图时缩小",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "缩小"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom Out"
+          }
+        }
+      }
+    },
+    "不透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Opacity"
+          }
+        }
+      }
+    },
     "从剪贴板钉住" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pin from Clipboard"
+          }
+        }
+      }
+    },
+    "保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save…"
           }
         }
       }
@@ -21,12 +121,52 @@
         }
       }
     },
+    "全部关闭…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close All…"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      }
+    },
     "关闭全部贴图…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Close All Pins…"
+          }
+        }
+      }
+    },
+    "原尺寸" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Actual Size"
+          }
+        }
+      }
+    },
+    "取消穿透" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Off Click-Through"
           }
         }
       }
@@ -51,6 +191,66 @@
         }
       }
     },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Failed"
+          }
+        }
+      }
+    },
+    "存为图片…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save as Image…"
+          }
+        }
+      }
+    },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "已保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
     "恢复全部贴图、显示贴图、显示图钉" : {
       "localizations" : {
         "en" : {
@@ -61,12 +261,102 @@
         }
       }
     },
+    "把图片或文字钉在最前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keep images and text on top of other windows"
+          }
+        }
+      }
+    },
+    "文字太长，存不成一张图片，请改用复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The text is too long to save as one image. Copy it instead."
+          }
+        }
+      }
+    },
+    "方向键移动，Tab 换下一张，⌘K 打开菜单，Esc 交还键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use the arrow keys to move, Tab for the next pin, ⌘K for the menu, and Esc to go back to your app"
+          }
+        }
+      }
+    },
+    "显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show"
+          }
+        }
+      }
+    },
     "显示隐藏的贴图" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Show Hidden Pins"
+          }
+        }
+      }
+    },
+    "更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "有贴图时留意锁屏和显示器变化，关掉最后一张即停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Watches for screen lock and display changes while pins are open, and stops when the last one closes"
+          }
+        }
+      }
+    },
+    "正在忙，稍后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busy. Try again in a moment."
+          }
+        }
+      }
+    },
+    "没有可以钉住的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "There’s no text to pin"
+          }
+        }
+      }
+    },
+    "没有完成，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t finish. Try again."
           }
         }
       }
@@ -91,6 +381,48 @@
         }
       }
     },
+    "贴图 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin %@"
+          }
+        }
+      }
+    },
+    "贴图 %@（%@ × %@）" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "贴图 %1$@（%2$@ × %3$@）"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin %1$@ (%2$@ × %3$@)"
+          }
+        }
+      }
+    },
+    "贴图 %@（%@）" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "贴图 %1$@（%2$@）"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin %1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "贴图、图钉、钉图、置顶" : {
       "localizations" : {
         "en" : {
@@ -107,6 +439,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "pin, pin clipboard, stick, keep on top"
+          }
+        }
+      }
+    },
+    "还没有得到系统授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permission hasn’t been granted yet"
+          }
+        }
+      }
+    },
+    "这个功能现在不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This feature isn’t available right now"
           }
         }
       }
@@ -131,6 +483,26 @@
         }
       }
     },
+    "钉在最前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "On top"
+          }
+        }
+      }
+    },
+    "隐藏中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hidden"
+          }
+        }
+      }
+    },
     "隐藏全部贴图" : {
       "localizations" : {
         "en" : {
@@ -147,6 +519,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "hide pins"
+          }
+        }
+      }
+    },
+    "鼠标穿透" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Click-Through"
           }
         }
       }

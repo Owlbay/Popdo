@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Selection
+import Words
 
 /// 一次截图：从选区出现，到复制、保存、交出去或取消。
 @MainActor final class Shot {
@@ -94,7 +95,7 @@ import Selection
                 if end != nil { throw error }
                 // 选区还在：重试、换一个动作或重新选（CAP-03、CAP-04）。
                 if let reason = Self.reason(error) {
-                    explain(isMissed ? .failed("没截到这个窗口", again: .retake(.none)) : .failed("\(words.failed)：\(reason)", again: choice), about: target, session, toolbar)
+                    explain(isMissed ? .failed(tr("没截到这个窗口"), again: .retake(.none)) : .failed(tr("\(words.failed)：\(reason)"), again: choice), about: target, session, toolbar)
                 }
             }
         }
@@ -228,7 +229,7 @@ import Selection
     // MARK: 工具栏内容
 
     private static let retakes = SelectionOptions.Delay.allCases.filter { $0 != .none }.map {
-        Tool(id: "retake\($0.rawValue)", title: "\($0.rawValue) 秒后重拍", symbol: "timer", placement: .init(.more, 0), choice: .retake($0), caption: "\($0.rawValue) 秒")
+        Tool(id: "retake\($0.rawValue)", title: tr("\($0.rawValue) 秒后重拍"), symbol: "timer", placement: .init(.more, 0), choice: .retake($0), caption: tr("\($0.rawValue) 秒"))
     }
     private func refresh() {
         guard let session, let toolbar else { return }
@@ -236,7 +237,7 @@ import Selection
         if session.target == nil { choice = .copy; toolbar.status = nil }
 
         var tools: [Tool] = []
-        if services.files != nil { tools.append(Tool(id: "save", title: "保存…", symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
+        if services.files != nil { tools.append(Tool(id: "save", title: tr("保存…"), symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
         let images = services.handoff?.actions(at: .selectionToolbar, for: .image, target: nil) ?? []
         // 留在选区里的，要弹窗时由对方经自己的卡让开；挂卡之前只有路由的授权说明会弹出来。
         tools += images.map { Tool($0, $0.staysInSelection ? .stay($0.id, asks: !$0.permissions.isEmpty) : .handoff($0.id, mayAsk: Self.mayAsk($0))) }
@@ -252,29 +253,29 @@ import Selection
     private static func mayAsk(_ action: ActionDescriptor) -> Bool {
         !action.permissions.isEmpty || !action.effects.isDisjoint(with: [.sendsNetwork, .writesFile])
     }
-    private static func fileName() -> String {
+    static func fileName() -> String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")   // 不随系统历法变，文件名才能按时间排序
         format.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "截图 \(format.string(from: Date()))"
+        return tr("截图 \(format.string(from: Date()))")
     }
     private static func words(for choice: Tool.Choice, in tools: [Tool]) -> (doing: String, failed: String) {
         switch choice {
-        case .copy: ("正在复制", "没有复制")
-        case .save: ("正在保存", "没有保存")
-        default: ("正在处理", "没有完成" + (tools.first { $0.choice == choice }.map { "「\($0.title.withoutEllipsis)」" } ?? ""))
+        case .copy: (tr("正在复制"), tr("没有复制"))
+        case .save: (tr("正在保存"), tr("没有保存"))
+        default: (tr("正在处理"), tools.first { $0.choice == choice }.map { tr("没有完成「\($0.title.withoutEllipsis)」") } ?? tr("没有完成"))
         }
     }
     /// 取消是用户自己选的，不必说明。
     private static func reason(_ error: ActionError) -> String? {
         switch error {
         case .cancelled: nil
-        case .disabled, .missing: "功能未开启"
+        case .disabled, .missing: tr("功能未开启")
         case .needsSetup(let what): what
-        case .needsPermission: "缺少权限，在「系统设置 › 隐私与安全性」里允许"
-        case .busy: "先结束正在进行的任务"
-        case .notAccepted: "现在不能这样做"
-        case .stale: "内容或目标变了"
+        case .needsPermission: tr("缺少权限，在「\(Permission.settingsPath)」里允许")
+        case .busy: tr("先结束正在进行的任务")
+        case .notAccepted: tr("现在不能这样做")
+        case .stale: tr("内容或目标变了")
         case .failed(_, let message): message
         }
     }

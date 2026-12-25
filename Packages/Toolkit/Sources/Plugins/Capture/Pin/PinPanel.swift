@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 一张贴图的浮窗。显示时不抢键盘；用户点它、或用「用键盘操作贴图」后才接收按键，原应用始终是前台。
 package final class PinPanel: NSPanel {
@@ -268,7 +269,7 @@ final class PinMenuItem: NSMenuItem {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: 12); label.isSelectable = false
         label.preferredMaxLayoutWidth = 260
-        let icon = NSImageView(image: NSImage(systemSymbolName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill", accessibilityDescription: isError ? "失败" : "完成") ?? NSImage())
+        let icon = NSImageView(image: NSImage(systemSymbolName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill", accessibilityDescription: isError ? tr("失败") : tr("完成")) ?? NSImage())
         icon.contentTintColor = isError ? .failure : .success
         let row = NSStackView(views: [icon, label])
         row.spacing = 6; row.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)

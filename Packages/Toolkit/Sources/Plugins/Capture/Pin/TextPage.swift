@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 /// 文字贴图的一页：排好的段落。显示和存成图片共用同一份绘制，尺寸都按 100% 计。
 @MainActor struct TextPage {
@@ -67,7 +68,7 @@ import Contracts
     /// 存成图片时用：整页、浅色、2 倍，与窗口的缩放和透明度无关。
     func image(owner: Owner) throws(ActionError) -> ImageRef {
         let scale: CGFloat = 2
-        guard size.width * size.height * scale * scale < 200_000_000 else { throw .failed(.image, "文字太长，存不成一张图片，请改用复制") }
+        guard size.width * size.height * scale * scale < 200_000_000 else { throw .failed(.image, tr("文字太长，存不成一张图片，请改用复制")) }
         return try ImageRef(width: Int((size.width * scale).rounded(.up)), height: Int((size.height * scale).rounded(.up)), scale: scale, owner: owner) { context in
             context.scaleBy(x: scale, y: scale)
             paint(CGRect(origin: .zero, size: size), in: context)

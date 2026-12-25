@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import Selection
+import Words
 
 /// 工具栏上的一项。别的组件的动作与自己的复制、保存一视同仁，不认动作 ID。
 struct Tool: Equatable {
@@ -108,7 +109,7 @@ final class ShotToolbar: NSStackView {
     /// 离屏幕边的空隙与底板留白之外还能用多宽。
     private var room: CGFloat { window?.contentView.map { $0.safeAreaRect.width - 2 * (10 + FloatingBar.inset) } ?? .infinity }
 
-    private func cancel() -> ToolButton { dress(ToolButton("取消", symbol: "xmark", key: "Esc") { [choose] in choose(.cancel) }, "cancel", "放弃这次截图，也可以按 Esc") }
+    private func cancel() -> ToolButton { dress(ToolButton(tr("取消"), symbol: "xmark", key: "Esc") { [choose] in choose(.cancel) }, "cancel", tr("放弃这次截图，也可以按 Esc")) }
     private func dress(_ button: ToolButton, _ id: String, _ help: String? = nil) -> ToolButton {
         button.identifier = NSUserInterfaceItemIdentifier(id)
         button.focusRingType = NSApp.isFullKeyboardAccessEnabled ? .default : .none   // 没开「键盘导航」时由选区服务画，免得画两个
@@ -124,12 +125,12 @@ final class ShotToolbar: NSStackView {
             if tool.id == lit { button.isOn = true }
             return button
         }
-        let menu = dress(ToolButton("更多", symbol: "ellipsis") { [weak self] in self?.openMenu() }, "more")
+        let menu = dress(ToolButton(tr("更多"), symbol: "ellipsis") { [weak self] in self?.openMenu() }, "more")
         menu.menu = more
         menu.cell?.setAccessibilityRole(.menuButton)
         let cancel = cancel()
-        let copies = [dress(ToolButton("复制", title: "复制 ⏎", key: "⏎") { [choose] in choose(.copy) }, "copy", "复制到剪贴板并结束，也可以按回车"),
-                      dress(ToolButton("复制图片", isPrimary: false) { [choose] in choose(.copy) }, "copy", "复制到剪贴板并结束")]
+        let copies = [dress(ToolButton(tr("复制"), title: tr("复制 ⏎"), key: "⏎") { [choose] in choose(.copy) }, "copy", tr("复制到剪贴板并结束，也可以按回车")),
+                      dress(ToolButton(tr("复制图片"), isPrimary: false) { [choose] in choose(.copy) }, "copy", tr("复制到剪贴板并结束"))]
         let copy = copies[lit == nil ? 0 : 1]
 
         let all = Tool.Section.allCases.flatMap { section in (tools + retakes).filter { $0.section == section } }
@@ -173,8 +174,8 @@ final class ShotToolbar: NSStackView {
             guard !items.isEmpty else { continue }
             if more.numberOfItems > 0 { more.addItem(.separator()) }
             guard section == .markup else { items.forEach(more.addItem); continue }
-            let palette = NSMenuItem(title: "标注", action: nil, keyEquivalent: "")
-            palette.submenu = NSMenu(title: "标注")
+            let palette = NSMenuItem(title: tr("标注"), action: nil, keyEquivalent: "")
+            palette.submenu = NSMenu(title: tr("标注"))
             palette.submenu?.presentationStyle = .palette
             palette.submenu?.items = items
             more.addItem(palette)
@@ -223,7 +224,7 @@ final class ShotToolbar: NSStackView {
                 triangle.contentTintColor = .failure
                 triangle.setAccessibilityElement(false)
                 icon = triangle
-                buttons = [dress(ToolButton(again == .retake(.none) ? "重新选" : "重试", height: 28) { [choose] in choose(again) }, "again"), dismiss()]
+                buttons = [dress(ToolButton(again == .retake(.none) ? tr("重新选") : tr("重试"), height: 28) { [choose] in choose(again) }, "again"), dismiss()]
             case .notice(let text)?: words = text; buttons = [dismiss()]
             }
             let text = NSTextField(wrappingLabelWithString: words)
@@ -241,7 +242,7 @@ final class ShotToolbar: NSStackView {
             statusBar.isHidden = status == nil
         }
     }
-    private func dismiss() -> ToolButton { dress(ToolButton("收起", symbol: "xmark") { [weak self] in self?.status = nil }, "dismiss") }
+    private func dismiss() -> ToolButton { dress(ToolButton(tr("收起"), symbol: "xmark") { [weak self] in self?.status = nil }, "dismiss") }
     private func announceStatus() {
         switch status { case .working(let words)?, .failed(let words, _)?, .notice(let words)?: announce(words); case nil: break }
     }

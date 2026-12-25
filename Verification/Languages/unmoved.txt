@@ -14,11 +14,8 @@ App/Shell/Search
 App/ShortcutSettings
 Packages/Toolkit/Sources/Core/Contracts/FileWork.swift
 Packages/Toolkit/Sources/Core/Contracts/SearchSource.swift
-Packages/Toolkit/Sources/Plugins/Capture/Common
 Packages/Toolkit/Sources/Plugins/Capture/Editor
-Packages/Toolkit/Sources/Plugins/Capture/Pin
 Packages/Toolkit/Sources/Plugins/Capture/Scroll
-Packages/Toolkit/Sources/Plugins/Capture/Shot
 Packages/Toolkit/Sources/Plugins/Clipboard
 Packages/Toolkit/Sources/Plugins/OCR
 Packages/Toolkit/Sources/Plugins/Record/Common

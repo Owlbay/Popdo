@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 长图概览栏：整张缩略图、黄框标出正文正在看的位置、右侧的接缝刻度。点或拖即跳转。
 /// 长截图完成窗与编辑窗口共用；编辑窗口不给接缝。
@@ -26,7 +27,7 @@ public final class LongOverview: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("整张长图")
+        setAccessibilityLabel(tr("整张长图"))
     }
     @available(*, unavailable) public required init?(coder: NSCoder) { fatalError() }
     public override var isFlipped: Bool { true }
