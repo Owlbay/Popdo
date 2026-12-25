@@ -21,7 +21,7 @@ import ToolkitTestSupport
         #expect(request.httpBody.map { String(decoding: $0, as: UTF8.self) } == "m-1|cn|简体中文|Permission denied")
         #expect([Desk.text, "m-1", "简体中文"].allSatisfy(request.carries))
         // 除必要的鉴权外，不带应用、系统和用户语言这些没说过的东西。
-        #expect(request.allHTTPHeaderFields == ["Authorization": "Bearer \(Desk.secret)", "Content-Type": "application/json", "User-Agent": "Tap", "Accept-Language": "*"])
+        #expect(request.allHTTPHeaderFields == ["Authorization": "Bearer \(Desk.secret)", "Content-Type": "application/json", "User-Agent": "Popdo", "Accept-Language": "*"])
         #expect(!request.httpShouldHandleCookies)
         #expect(desk.ledger.entries().isEmpty && desk.center.runningCount == 0)
     }

@@ -139,6 +139,88 @@ import TranslateTestSupport
         screen.button("改密钥…")?.performClick(nil)
         #expect(desk.bench.fakes.reveal.targets == [.services(purpose: "translate")])
     }
+    @Test("说清原因的错误原样写出，按钮照它带的给") func refused() async throws {
+        for (remedy, title) in [(TranslationFailure.Remedy.setUp, "服务设置…"), (.changeService, "换服务")] {
+            let desk = Desk(), (model, run) = try await desk.sending(), screen = Screen(desk, model)
+            run.send(.failed(.refused("密钥或区域不对", remedy)))
+            #expect(await eventually { screen.words.contains("密钥或区域不对") && screen.button(title) != nil })
+            #expect(["服务设置…", "换服务"].filter { screen.button($0) != nil } == [title])
+        }
+    }
+
+    // MARK: 出处
+
+    private func credited(_ credit: VendorCredit = Credits.niu, _ text: String = "one", _ size: CGSize = PanelLayout.standard) async throws -> (Screen, CreditButton) {
+        let desk = Desk()
+        desk.local.routes = [Credits.route(credit)]
+        let screen = Screen(desk, await desk.done(.text(text)), size)
+        #expect(await eventually { screen.button(credit.text) != nil })
+        screen.layOut()
+        return (screen, try #require(screen.button(credit.text) as? CreditButton))
+    }
+    @Test("出处紧跟译文，左边对齐，高 16；原文改了，「原文已改」排在它下面") func creditUnderText() async throws {
+        let (screen, credit) = try await credited(), text = screen.view.target.text
+        #expect(credit.frame.height == 16 && screen.frame(credit).minY == screen.frame(text).maxY + 10 && screen.frame(credit).minX == screen.frame(text).minX)
+        #expect(credit.focusRingMaskBounds == credit.bounds && screen.view.stops.contains(credit))
+        screen.model.edit("two")
+        #expect(await eventually { screen.button("翻译") != nil && screen.words.contains("原文已改") })
+        screen.layOut()
+        let notice = try #require(screen.controls(screen.view.target).first { ($0 as? NSButton)?.cell?.accessibilityLabel() == "翻译" })
+        #expect(!credit.isHidden && screen.frame(notice).minY >= screen.frame(credit).maxY + 10)
+        screen.model.edit("")
+        #expect(await eventually { credit.isHidden })
+    }
+    @Test("译文很长时出处停在底边，不跟着滚，也不压住译文", arguments: [PanelLayout.standard, CGSize(width: 360, height: 360)]) func creditStays(_ size: CGSize) async throws {
+        let (screen, credit) = try await credited(Credits.google, (0..<60).map { "line \($0)" }.joined(separator: "\n"), size)
+        let pane = screen.view.target, scroll = try #require(screen.view.target.text.enclosingScrollView), place = screen.frame(credit), inset = pane.size.inset.height
+        #expect(place.maxY == screen.frame(pane).maxY - inset && screen.frame(scroll).maxY == place.minY - 10 && scroll.frame.minY == 0)
+        let page = try #require(scroll.documentView)
+        #expect(page.frame.height > scroll.frame.height)
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: page.frame.height - scroll.frame.height))
+        screen.layOut()
+        #expect(screen.frame(credit) == place && screen.frame(pane.text).maxY <= screen.frame(scroll).maxY)   // 滚到头，最后一行完整露出
+        // 短译文又回到紧跟着的位置。
+        screen.model.edit("short"); screen.model.translate()
+        #expect(await eventually { screen.model.shown == "译short" && pane.text.string == "译short" })
+        screen.layOut()
+        #expect(screen.frame(credit).minY == screen.frame(pane.text).maxY + 10 && scroll.frame == pane.bounds)
+    }
+    @Test("没有出处时与原来一样，不留空位") func noCredit() async throws {
+        let desk = Desk(), screen = Screen(desk, await desk.done(.text("one")))
+        await desk.settle()
+        screen.layOut()
+        let credit = try #require(screen.view.target.subviews.compactMap { $0 as? CreditButton }.first)
+        #expect(credit.isHidden && screen.view.target.text.enclosingScrollView?.frame == screen.view.target.bounds && !screen.view.stops.contains(credit))
+    }
+    @Test("点出处才打开网页，用键盘也行；谷歌的没有「钉住」") func creditOpens() async throws {
+        let (screen, credit) = try await credited(Credits.google)
+        var opened: [URL] = []
+        screen.model.openLink = { opened.append($0) }
+        #expect(screen.button("钉住译文") == nil && opened.isEmpty)
+        credit.performClick(nil)
+        #expect(opened == [Credits.google.link])
+        screen.press(48, "\t")
+        #expect(screen.focus == Credits.google.text)
+        screen.press(49, " ")
+        #expect(opened.count == 2)
+    }
+    @Test("有图时高 16、按原比例，悬停与旁白说得出是什么；读不到就写字，没有链接就点不动") func creditPicture() throws {
+        let name = "test-credit-\(UUID())", picture = NSImage(size: CGSize(width: 244, height: 32), flipped: false) { NSColor.systemRed.setFill(); $0.fill(); return true }
+        #expect(picture.setName(name))
+        defer { picture.setName(nil) }
+        let button = CreditButton {}
+        #expect(button.isHidden)
+        button.credit = VendorCredit(text: "由 Google 翻译提供支持", image: name, link: URL(string: "https://a.example.invalid"))
+        #expect(!button.isHidden && button.isEnabled && button.intrinsicContentSize == CGSize(width: 122, height: 16))
+        #expect(button.toolTip == "由 Google 翻译提供支持" && button.cell?.accessibilityLabel() == "由 Google 翻译提供支持")
+        let drawn = Offscreen.image(of: Offscreen.host(button, width: 122, height: 16).view)
+        #expect(Array(TestImage.pixel(drawn, drawn.width / 2, drawn.height / 2).prefix(3)) != Array(TestImage.pixel(Offscreen.image(of: Offscreen.host(NSView(), width: 122, height: 16).view), 122, 16).prefix(3)))
+        button.credit = VendorCredit(text: "由 Google 翻译提供支持", image: "没有这张图")
+        #expect(button.toolTip == nil && !button.isEnabled && button.intrinsicContentSize.height == 16 && button.intrinsicContentSize.width > 100 && button.intrinsicContentSize.width != 122)
+        button.credit = nil
+        #expect(button.isHidden)
+    }
+
     @Test("关窗只收一次，引擎借来的视图也撤走") func closing() async throws {
         let desk = Desk(), model = await desk.done()
         var closes = 0

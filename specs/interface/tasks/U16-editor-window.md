@@ -38,6 +38,6 @@ Editor、EditorDark、EditorBad、LongEditMore、LongEditMosaic（浮条）、Lo
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `grep -n "实色遮挡\|拷贝\|标注图片\|可以继续编辑\|没有启用\|还原整张图" Packages/Toolkit/Sources/Plugins/Capture/Editor/*.swift` 无输出。
 - [ ] 报告里写明顶栏小样用的做法，以及哪些情况没能实测。

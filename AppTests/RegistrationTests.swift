@@ -1,6 +1,6 @@
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Selection
 import SwiftUI
 import Testing
@@ -76,7 +76,7 @@ private struct Text: ExternalAdapter {
         app.liveOccupancy = { .cancelled }
         #expect(model.entries.map(\.id) == general + features)   // 每次现取，页面能随状态进出
         let sources = app.makeSearchSources()
-        #expect(sources.count == 4 && sources[0] is CommandSource && sources[1] is FeatureSource && sources[2] is IntakeSource && sources[3].descriptor.id == "extra")
+        #expect(sources.count == 5 && sources[0] is CommandSource && sources[1] is FeatureSource && sources[2] is IntakeSource && sources[3].descriptor.id == "extra" && sources[4] is WebSource)   // 网址总在最后
     }
 
     @Test func 登记的页面按规格的次序插进上段() throws {

@@ -358,7 +358,7 @@ struct Health: Codable, Sendable {
         // 没发出去、没连上或对方一时不行，说明不了什么，原来的结论留着。
         case .failure(.cancelled), .failure(.disabled), .failure(.systemOnly), .failure(.stale), .failure(.noService), .failure(.noSecret), .failure(.badAddress),
              .failure(.insecureAddress), .failure(.unsuitable), .failure(.malformed), .failure(.offline), .failure(.unreachable), .failure(.noReply), .failure(.rateLimited), .failure(.quotaExceeded), .failure(.insufficientBalance): break
-        case .failure(.server(let status)) where status >= 500: break
+        case .failure(.server(let status)) where 500..<600 ~= status: break
         case .failure: verdicts[test.model ?? ""] = nil
         }
     }

@@ -43,7 +43,7 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
     // 两边都要看的。
     private struct Intake { var isOpen = true; var isFirst = true; var audioBacklog = 0.0 }
     private let intake = Mutex(Intake())
-    private let queue = DispatchQueue(label: "local.mactoolkit.clip", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "local.popdo.clip", qos: .userInitiated)
     private let url: URL, fps: Int, job: any WorkJob, patience: Patience
     private let sources: @MainActor @Sendable () -> Set<LiveSource>, room: @Sendable () async -> Int64?, send: @MainActor @Sendable (Event) -> Void
     private let make: @Sendable (Set<LiveSource>) throws -> any ClipFile

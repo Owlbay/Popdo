@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-enum HistoryKind: Int64, Sendable { case text = 1, url, image, files }
+enum HistoryKind: Int64, CaseIterable, Sendable { case text = 1, url, image, files }
 
 /// 归好类、等着入库的一次复制。
 enum Draft: Equatable, Sendable {

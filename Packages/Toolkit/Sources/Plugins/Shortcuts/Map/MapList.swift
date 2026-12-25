@@ -3,7 +3,7 @@ import CoreGraphics
 import KeyDirectory
 
 /// 列表里的组，次序就是显示的次序。原始值存在偏好里。
-enum MapGroup: String, Codable, CaseIterable { case conflict, own, fixed, app, system }
+enum MapGroup: String, Codable, CaseIterable { case conflict, app, own, fixed, system }
 
 /// 选中一行能去哪里（规格第 6 节）。
 enum Destination: Equatable {

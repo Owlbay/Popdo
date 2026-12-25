@@ -42,17 +42,14 @@ import ToolkitTestSupport
         await answer.task?.value
         #expect(answer.isDone && answer.titles == ["付款方式.md", "条款.docx"] && answer.last?.status == nil)
     }
-    @Test func 正文开关改的就是设置里那一个_关着又没有结果时才出现() async throws {
-        let answer = try await bench.search("付款方式")
-        let control = try #require(answer.last?.controls.first)
-        #expect(control.title == "正文" && !control.isOn && answer.items.isEmpty)
+    @Test func 正文开关只在开着时留着_关掉改的就是设置里那一个() async throws {
+        #expect(try await bench.search("付款方式").last?.controls.isEmpty == true)   // 没有结果也不出现，从「筛选」里开
+        bench.settings.searchesContent = true
+        let answer = try await bench.search("付款方式"), control = try #require(answer.last?.controls.first)
+        #expect(control.title == "正文" && control.isOn && answer.last?.controls.count == 1 && answer.items.isEmpty)
         bench.settings.excludes.append(.suffix("tmp"))
         control.toggle()
-        #expect(bench.settings.searchesContent && bench.settings.excludes.last == .suffix("tmp"))
-        let again = try await bench.search("付款方式")
-        #expect(again.last?.controls.map(\.isOn) == [true])
-        again.last?.controls.first?.toggle()
-        #expect(!bench.settings.searchesContent)
+        #expect(!bench.settings.searchesContent && bench.settings.excludes.last == .suffix("tmp"))
     }
 
     // MARK: 两路合并（FIL-04）
@@ -76,7 +73,26 @@ import ToolkitTestSupport
             hits.shuffled().forEach { merge.add([$0]) }
             #expect(merge.sorted().map(\.path) == ["/c/报价单.pdf", "/a/报价单.pdf", "/b/报价单.pdf", "/a/报价单-二期.pdf", "/a/旧报价单.pdf"])
         }
-        #expect(FileMerge((0..<80).map { FileHit(path: "/\($0)", kind: .file, level: 1) }).sorted().count == 50)
+        #expect(FileMerge((0..<80).map { FileHit(path: "/\($0)", kind: .file, level: 1) } + (0..<260).map { FileHit(path: "/夹\($0)", kind: .folder, level: 1) }).sorted().count == 280)   // 文件夹与文件各有各的名额
+    }
+    @Test func 换字才对上的再多_照原字对上的也先占名额() async throws {
+        let long = "\(FilesBench.work)/项目评审会议界面截图（最终修订版第三稿）带批注.png", shots = (0..<250).map { "\(FilesBench.work)/截屏\($0).png" }
+        let hits = shots.map { FileHit(path: $0, kind: .file, level: 3, isReworded: true) } + [FileHit(path: long, kind: .file, level: 3)]
+        for found in [hits, hits.reversed()] {
+            let sorted = FileMerge(found).sorted()
+            #expect(sorted.count == 200 && sorted[0].path == long)
+        }
+        // 常打开的也不越过照原字对上的；级别不同的仍照级别。
+        var opens = OpenCounts()
+        opens.add(shots[7], id: "7", now: .now)
+        let ranked = FileMerge([FileHit(path: shots[7], kind: .file, level: 3, isReworded: true, inode: 7), FileHit(path: shots[8], kind: .file, level: 3, isReworded: true), hits[250], FileHit(path: "/正文.md", kind: .file, level: 4)], opens: opens.ranks()).sorted()
+        #expect(ranked.map(\.path) == [long, shots[7], shots[8], "/正文.md"])
+        // 几路给的是同一个时，标记跟着级别好的那一路。
+        for found in [[hits[0], FileHit(path: shots[0], kind: .file, level: 4)], [FileHit(path: shots[0], kind: .file, level: 4), hits[0]]] { #expect(FileMerge(found).sorted().map(\.isReworded) == [true]) }
+        // 系统搜索那一路从头走一遍。
+        bench.spotlight.set { $0.names = [(shots + [long]).map { file($0) }] }
+        let answer = try await bench.search("截图")
+        #expect(answer.items.count == 200 && answer.items.first?.id == long)
     }
     @Test func 看过两千个就停_最像的留得住() async throws {
         bench.spotlight.set { state in
@@ -85,20 +101,19 @@ import ToolkitTestSupport
             state.names[3].append(file("\(Self.home)/报价单.pdf"))
         }
         let answer = try await bench.search("报价单")
-        #expect(answer.isDone && answer.items.count == 50 && answer.titles.first == "报价单.pdf" && bench.spotlight.get(\.ended) == 1)
+        #expect(answer.isDone && answer.items.count == 200 && answer.last?.counts[.files] == SearchCount(value: 200, isExact: false) && answer.titles.first == "报价单.pdf" && bench.spotlight.get(\.ended) == 1)
     }
 
     /// 面板靠这份清单分清「挤到后面」和「没了」。
-    @Test func 列出过的被挤出前50行_仍报有效_执行时发现没了就不报() async throws {
+    @Test func 列出过的被挤出前200行_仍报有效_复核说得出没了() async throws {
         let old = "\(home)/旧报价单.pdf"
         bench.spotlight.set { $0.holdsNames = true; $0.names = [[file(old)]] }
         let answer = try await bench.start("报价单")
         #expect(await eventually { answer.items.map(\.id) == [old] && bench.spotlight.get { !$0.held.isEmpty } } && answer.last?.unlisted.isEmpty == true)
         let row = answer.items[0]
-        bench.spotlight.release((0..<60).map { file("\(home)/报价单\($0).pdf") }); await answer.task?.value
-        #expect(answer.isDone && answer.items.count == 50 && answer.last?.unlisted.count == 11 && answer.last?.unlisted.contains(old) == true)
+        bench.spotlight.release((0..<210).map { file("\(home)/报价单\($0).pdf") }); await answer.task?.value
+        #expect(answer.isDone && answer.items.count == 200 && answer.last?.unlisted.count == 1 && answer.last?.unlisted.contains(old) == true)
         await #expect(throws: ActionError.failed(.file, "文件不在原处了")) { try await bench.act("open", on: row) }
-        #expect(answer.last?.unlisted.count == 10 && answer.last?.unlisted.contains(old) == false)
     }
     @Test func 前两千条全被过滤_后面的仍找得到() async throws {
         bench.spotlight.set { state in
@@ -154,37 +169,23 @@ import ToolkitTestSupport
         let again = try await bench.follow(answer.last?.notices.first?.button)
         #expect(again.titles == ["付款方式.md", "条款.docx"] && again.notices.isEmpty)
     }
-    @Test func 系统搜索没开又没有添加目录_指路去添加() async throws {
-        bench.spotlight.set { $0.missing = nil }
-        bench.settings.searchesContent = true
-        let answer = try await bench.search("报价")
-        #expect(answer.notices == ["系统搜索没开，添加目录后可按文件名查找"] && answer.isDone && answer.last?.failure == nil)
-        guard case .run(let run)? = answer.last?.notices[0].button?.effect else { Issue.record("没有按钮"); return }
-        try await run()
-        #expect(bench.fakes.reveal.targets == [.feature("search", anchor: "folders", argument: "add")])
-    }
-    @Test(arguments: [false, true]) func 系统搜索没开又没有结果_说明只找了已添加的目录(_ searchesContent: Bool) async throws {
+    /// 只在个人目录没查到时说；限定在已添加的目录里、已添加的盖住了个人目录，都不必。
+    @Test(arguments: [false, true]) func 系统搜索没开又没有结果_写明没查个人(_ searchesContent: Bool) async throws {
         try bench.addRoots()
         bench.settings.searchesContent = searchesContent
-        let id = bench.workID, text = "系统搜索没开，只找了已添加的目录"
+        let id = bench.workID, text = "没有结果\n查了：工作目录、合同\n没查：个人、隐藏文件夹、开发缓存"
         bench.spotlight.set { $0.missing = nil }
         let answer = try await bench.search("报价")
-        #expect(answer.isDone && answer.items.isEmpty && answer.notices == [text] && answer.last?.notices[0].button?.title == "添加目录…")
+        #expect(answer.isDone && answer.items.isEmpty && answer.last?.emptyText == text)
         bench.spotlight.set { $0.missing = [Self.home] }   // 别的盘有系统索引，个人目录没有
         bench.index.roots.append(RootStatus(id: UUID(), title: "归档盘", path: "/Volumes/归档盘", display: .current))
-        #expect(try await bench.search("报价").notices == [text])
-        bench.spotlight.set { $0.missing = nil }
-
-        // 限定在已添加的目录里、已添加的盖住了个人目录、找到了东西：都不必说。
+        #expect(try await bench.search("报价").last?.emptyText == "没有结果\n查了：工作目录、合同、归档盘\n没查：个人、隐藏文件夹、开发缓存")
+        bench.disk.folder(work)
         let inside = try await bench.start("报价", [FileToken.place(.init(root: id, path: "")).token])
         await inside.task?.value
-        #expect(inside.isDone && !inside.notices.contains(text))
-        bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: "\(Self.work)/报价.md", kind: .file, level: 0, root: id, inode: 1)]) }
-        let found = try await bench.search("报价")
-        #expect(found.titles == ["报价.md"] && !found.notices.contains(text))
-        bench.index.answer = { _ in IndexAnswer() }
+        #expect(inside.isDone && inside.last?.emptyText == "没有结果\n查了：Work\n没查：隐藏文件夹、开发缓存")
         bench.index.roots.append(RootStatus(id: UUID(), title: "个人", path: home, display: .current))
-        #expect(try await !bench.search("报价").notices.contains(text))
+        #expect(try await bench.search("报价").last?.emptyText?.contains("没查：隐藏文件夹") == true)
     }
     @Test func 查询出错_正文出提示_名称算失败_到手的都留着() async throws {
         bench.settings.searchesContent = true
@@ -250,7 +251,19 @@ import ToolkitTestSupport
         bench.index.roots[0] = RootStatus(id: bench.workID, title: "工作目录", display: .offline)
         let answer = try await bench.start("报价", [FileToken.place(.init(root: bench.workID, path: "甲")).token])
         await answer.task?.value
-        #expect(answer.isDone && answer.notices == ["工作目录未连接"] && bench.spotlight.get(\.searches).isEmpty)
+        #expect(answer.isDone && answer.last?.emptyText == "磁盘未连接" && bench.spotlight.get(\.searches).isEmpty)
+    }
+    @Test func 限定在外层_不查找的里面单独添加的_两路都列() async throws {
+        try bench.addRoots()
+        bench.disk.folder(Self.work); bench.spotlight.set { $0.missing = [] }
+        let id = UUID(), inner = "\(work)/node_modules/包", work = bench.workID, paths = ["\(inner)/报价.md", "\(inner)/报价2.md"]
+        bench.settings.roots.append(RootRecord(id: id, title: "包", path: inner, volume: "v", relative: "w/node_modules/包"))
+        bench.index.roots.append(RootStatus(id: id, title: "包", path: inner, display: .current))
+        bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: paths[0], kind: .file, level: 1, root: id, inode: 1)]) }
+        bench.spotlight.set { $0.names = [[file(paths[1]), file("\(Self.work)/node_modules/报价3.md")]] }
+        let answer = try await bench.start("报价", [FileToken.place(.init(root: work, path: "")).token])
+        await answer.task?.value
+        #expect(answer.items.map(\.id) == paths)
     }
     @Test func 暂停与没扫完的目录照常列出_暂停的能就地继续() async throws {
         try bench.addRoots(.paused)
@@ -258,7 +271,7 @@ import ToolkitTestSupport
         let work = bench.workID, contracts = bench.contractsID
         bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: "\(Self.work)/报价.md", kind: .file, level: 1, root: work, inode: 1)], stale: [work], incomplete: [contracts]) }
         let answer = try await bench.search("报价")
-        #expect(answer.titles == ["报价.md"] && answer.notices == ["工作目录已暂停，结果可能过期", "合同还没扫描完，结果可能不全"] && answer.last?.notices[1].button == nil)
+        #expect(answer.titles == ["报价.md"] && answer.notices == ["工作目录已暂停，结果可能过期", "已收录 0 项，还没扫完"] && answer.last?.notices[1].button == nil)
         guard case .run(let run)? = answer.last?.notices[0].button?.effect else { Issue.record("没有按钮"); return }
         try await run()
         #expect(bench.settings.roots.map(\.isPaused) == [false, true] && bench.index.applied.last == bench.settings)
@@ -289,13 +302,20 @@ import ToolkitTestSupport
         #expect(new.titles == ["合同.md"] && new.isDone && old.batches.count == count && bench.bench.ledger.entries().isEmpty)
     }
     @Test(arguments: [false, true]) func 收起面板或关闭组件后_查询停下_账上为零(_ disabling: Bool) async throws {
+        await #expect(processExitsWith: .success) { [disabling = disabling as Bool] in do { try await 文件检索().stops(disabling) } catch { Issue.record("\(error)") } }
+    }
+    private func stops(_ disabling: Bool) async throws {
         bench.settings.searchesContent = true
         bench.spotlight.set { $0.holdsNames = true; $0.holdsContents = true }
+        bench.freeLater()
         let session = UUID(), answer = try await bench.start("报价", session: session)
         #expect(await eventually { bench.spotlight.get(\.held).count == 2 })
-        let count = answer.batches.count
+        let count = answer.batches.count, cost = Cost()
         if disabling { try await bench.bench.runtime.disable(["search.files"]) } else { try await bench.component().searchEnded(session) }
         await answer.task?.value
+        let spent = cost.spent
+        #expect(bench.spotlight.get(\.held).count == 2)   // 那两路还停着，没有等它们
+        #expect(spent < .seconds(1), "花了 \(spent)")
         #expect(bench.spotlight.get(\.ended) == 2 && answer.batches.count == count && bench.bench.ledger.entries().isEmpty)
         #expect(disabling ? bench.index.shutdowns == 1 : bench.index.ended == 1)
     }
@@ -315,11 +335,12 @@ import ToolkitTestSupport
         for look in [FileLook.missing, .found(FileFacts(kind: .folder))] {
             let bench = FilesBench(), path = "\(home)/报价.md"
             bench.spotlight.set { $0.names = [[file(path), file("\(Self.home)/报价二.md")]] }
-            bench.disk.put(path, look)
+            bench.disk.put(path)
             let answer = try await bench.search("报价")
+            bench.disk.put(path, look)
             await #expect(throws: ActionError.failed(.file, "文件不在原处了")) { try await bench.act(action, on: answer.items[0]) }
             #expect(bench.fakes.files.opened.isEmpty && bench.fakes.files.previewed.isEmpty && bench.fakes.files.revealed.isEmpty && bench.text.written.isEmpty)
-            #expect(answer.titles == ["报价.md", "报价二.md"] && answer.items.map(\.unavailable) == ["文件不在原处了", nil] && answer.items[0].actions.isEmpty && answer.isDone)
+            #expect(answer.titles == ["报价.md", "报价二.md"] && answer.isDone)   // 变灰由面板来做
         }
     }
     @Test(arguments: [RootStatus.Display.denied, .offline]) func 列出以后目录撤了权或断开_系统搜索给的也不能执行(_ display: RootStatus.Display) async throws {
@@ -334,16 +355,15 @@ import ToolkitTestSupport
             await #expect(throws: ActionError.failed(.file, "文件不在原处了")) { try await bench.act(action, on: item) }
         }
         #expect(bench.fakes.files.opened.isEmpty && bench.fakes.files.previewed.isEmpty && bench.fakes.files.revealed.isEmpty && bench.text.written.isEmpty)
-        #expect(bench.disk.looked.count == looked && answer.items.first { $0.id == path }?.actions.isEmpty == true)   // 撤了权就不再碰它
+        #expect(bench.disk.looked.count == looked)   // 撤了权就不再碰它
         try await bench.act("open", on: other)   // 里面单独添加的照常
         #expect(bench.fakes.files.opened == [URL(filePath: inner)])
     }
-    @Test func 四个动作都作用在这条路径上_次序与按键照画板() async throws {
+    @Test func 只读的几个动作都作用在这条路径上() async throws {
         let path = "\(home)/报价.pdf", url = URL(filePath: path)
         bench.spotlight.set { $0.names = [[file(path)]] }
         bench.disk.put(path)
         let item = try await bench.search("报价").items[0]
-        #expect(item.actions.map(\.title) == ["打开", "预览", "在访达中显示", "复制路径"] && item.actions.map(\.key) == [nil, KeyCombo(49), KeyCombo(36, .command), KeyCombo(8, [.option, .command])])
         for id in ["open", "preview", "reveal", "copyPath"] { try await bench.act(id, on: item) }
         #expect(bench.fakes.files.opened == [url] && bench.fakes.files.previewed == [url] && bench.fakes.files.revealed == [[url]] && bench.text.written == [path])
         #expect(item.quickLook?.path == path)
@@ -366,31 +386,42 @@ import ToolkitTestSupport
         let answer = try await bench.search("合同/")
         #expect(answer.titles == ["旧合同"] && answer.last?.status == "接着输入文件名" && answer.last?.controls.isEmpty == true)
         #expect(bench.spotlight.get(\.searches).last?.onlyFolders == true && bench.index.queries.last == FileQuery(words: ["合同"], onlyFolders: true))
-        #expect(answer.items[0].actions.map(\.title) == ["打开", "预览", "在访达中显示", "复制路径", "只在这里搜索"])
-        let next = try #require(bench.rewrite(answer.items[0].actions.last))
-        #expect(next.text == "" && next.tokens.map(\.title) == ["旧合同"] && next.tokens.map(\.value) == ["at:\(bench.contractsID)/旧合同"])
+        let enter = try #require(answer.items[0].actions.first { $0.title == "进入" }), next = try #require(bench.rewrite(enter))
+        #expect(next.text == "" && next.tokens.map(\.title) == ["旧合同"] && next.tokens.map(\.value) == ["at:\(folder)"])
 
-        bench.disk.put(folder, .found(FileFacts(kind: .folder)))   // 只有这个标签时列它自己
-        #expect(try await bench.follow(answer.items[0].actions.last).items.map(\.id) == [folder])
+        bench.disk.folder(folder); bench.disk.put("\(folder)/报价.md")   // 只有这个标签时列它里面的
+        #expect(try await bench.follow(enter).items.map(\.id) == ["\(folder)/报价.md"])
         bench.spotlight.set { $0.names = [[file("\(folder)/报价.md"), file("\(folder)"), file("\(Self.contracts)/报价.md")]] }
         let inside = try await bench.start("报价", next.tokens)
         await inside.task?.value
         #expect(inside.items.map(\.id) == ["\(folder)/报价.md"] && bench.spotlight.get(\.searches).last?.scopes == [folder])
     }
-    @Test func 没有结果又带着筛选_清除筛选或换个目录接着找() async throws {
+    @Test func 系统没登记的后缀也按种类找得到() async throws {
+        let paths = ["main.go", "main.mkv", "main.rar", "main.txt", "main.没有这种"].map { Self.work + "/" + $0 }
+        bench.spotlight.set { $0.names = [paths.map { file($0) }] }
+        for (type, name) in [("代码", "main.go"), ("影片", "main.mkv"), ("压缩包", "main.rar")] {
+            let titles = try await bench.search("种类:\(type) main").titles
+            #expect(titles == [name], "\(type)")
+        }
+    }
+    @Test func 没有结果_写明查了哪里_清除筛选或换个目录接着找() async throws {
         try bench.addRoots()
-        #expect(try await bench.search("没有的").last?.emptyActions.isEmpty == true)
+        let plain = try await bench.search("没有的")
+        #expect(plain.last?.emptyActions.map(\.title) == ["换个目录…", "看不查找的规则"] && plain.last?.emptyText == "没有结果\n查了：工作目录、合同、个人\n没查：隐藏文件夹、开发缓存")
+        guard case .run(let open)? = plain.last?.emptyActions[1].effect else { Issue.record("没有按钮"); return }
+        try await open()
+        #expect(bench.fakes.reveal.targets == [.feature("search", anchor: "excludes")])
         let empty = try await bench.search("合同/报价单 ext:pdf -草稿")
-        #expect(empty.isDone && empty.items.isEmpty && empty.last?.emptyActions.map(\.title) == ["清除筛选", "换个目录…"] && empty.last?.controls.map(\.isOn) == [false])
+        #expect(empty.isDone && empty.items.isEmpty && empty.last?.emptyActions.map(\.title) == ["清除筛选", "换个目录…"] && empty.last?.controls.isEmpty == true)
         let cleared = try #require(bench.rewrite(empty.last?.emptyActions[0]))
         #expect(cleared.text == "报价单" && cleared.tokens.isEmpty)
 
         let choosing = try #require(bench.rewrite(empty.last?.emptyActions[1]))
-        #expect(choosing.text == "" && choosing.tokens.map(\.title) == ["选目录"])
+        #expect(choosing.text == "" && choosing.tokens.map(\.title) == ["选目录", "PDF"])
         let list = try await bench.follow(empty.last?.emptyActions[1])
         #expect(list.titles == ["工作目录", "合同"] && list.items.map(\.subtitle) == ["个人", "个人 / Work"] && list.items[0].actions.first?.title == "只在这里搜索" && list.last?.controls.isEmpty == true)
         let back = try #require(bench.rewrite(list.items[0].actions.first))   // 原来的词、排除与后缀都放回来，目录换成选的这个
-        #expect(back.text == "报价单 -草稿" && back.tokens.map(\.title) == ["工作目录", "PDF"] && back.tokens[0].value == "at:\(bench.workID)/")
+        #expect(back.text == "报价单 -草稿" && back.tokens.map(\.title) == ["Work", "PDF"] && back.tokens[0].value == "at:\(work)")
 
         bench.spotlight.set { $0.names = [[file("\(Self.home)/工作旧", kind: .folder), file(Self.work, kind: .folder)]] }
         let typed = try await bench.start("工作", choosing.tokens)

@@ -4,7 +4,7 @@ import AppKit
 @testable import ClipboardHistory
 import Contracts
 import Hotkeys
-@testable import MacToolkit
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Synchronization
@@ -60,7 +60,7 @@ private struct Blue: StillCapture {
 
 /// A04、HIS-06：截图写剪贴板的那一头与历史看剪贴板的这一头接在同一块私有剪贴板上。截图、贴图、历史与选区都是正式的，全程不上屏。
 @MainActor @Suite(.serialized) final class 截图进历史 {
-    private let app: Composition, folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    private let app: Composition, folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private let clock = Clock(), files = Files()
     private var session: ActiveSelection?
     private final class Spy: SelectionService {
@@ -95,7 +95,7 @@ private struct Blue: StillCapture {
 
     private func record() async throws -> HistoryComponent {
         var settings = HistorySettings(); settings.consentedAt = Date()
-        try app.vault.preferences("clipboard.history", version: 1).save(settings)
+        try app.vault.preferences("clipboard.history", version: HistoryComponent.manifest.settingsVersion).save(settings)
         try app.runtime.enable(["clipboard.history", "capture.shot", "capture.pin"])
         _ = try await app.center.start(Invocation(action: "clipboard.history.watch", source: .resume)).value.get()
         let history = try #require(app.runtime.liveInstance(of: "clipboard.history") as? HistoryComponent)

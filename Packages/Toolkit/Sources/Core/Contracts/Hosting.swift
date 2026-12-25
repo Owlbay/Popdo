@@ -46,6 +46,8 @@ extension ComponentHost {
     func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>?
     /// 转给这个来源的 `SearchProviding.lift`，不创建实例。
     func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)?
+    /// 同上，带上现在的位置标签，转给带位置的那个 `lift`。默认调用不带位置的。
+    func liftSearch(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)?
     /// 面板收起。只通知已有实例的来源。
     func searchEnded(_ session: UUID)
 }
@@ -56,5 +58,6 @@ extension CommandCenter {
     public var searchSources: [(component: ComponentID, source: SearchSourceDescriptor)] { [] }
     public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { nil }
     public func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? { nil }
+    public func liftSearch(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? { liftSearch(source, text) }
     public func searchEnded(_ session: UUID) {}
 }

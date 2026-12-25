@@ -33,5 +33,5 @@ Search、BaseSearchEmpty、BaseSearchEmptyDark、BaseSearchNone、BaseSearchBusy
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过，「搜索规则」套件一条未改。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过，「搜索规则」套件一条未改。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。

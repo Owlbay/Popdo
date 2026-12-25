@@ -65,6 +65,25 @@ import ToolkitTestSupport
         #expect(try press(14, "e", .command)); await rig.settle()
         #expect(rig.handoff.performed.map(\.action) == ["capture.editor.open"])
     }
+    /// 结果没回来时按键都不算，但也不能漏进输入框：⌘⌫ 在那里会删掉搜索词。回车等结果。
+    @Test func 换词后马上按键_不落在旧行上_搜索词还在() async throws {
+        let (history, _) = try await open()
+        model.type("第一")
+        for (code, characters) in [(UInt16(51), "\u{7F}"), (2, "d"), (14, "e"), (40, "k")] { #expect(try press(code, characters, .command)) }
+        try press(36, "\r", .shift)
+        #expect(model.query == "第一" && model.actionIndex == nil)
+        await rig.settle()
+        #expect(try await history.rows([], nil, onlyFavorites: false).map(\.isFavorite) == [false, false, false])
+        #expect(closed == 0 && written.isEmpty && model.rows.map(\.title) == ["第一条"])
+        model.type("第"); try press(36, "\r"); await rig.settle()
+        #expect(closed == 1 && written.map { $0.map { $0.data["public.utf8-plain-text"] } } == [[Data("第二条".utf8)]])
+    }
+    @Test func 换词后按回车再按Esc_不复制() async throws {
+        _ = try await open()
+        model.type("第一"); try press(36, "\r"); try press(53, "\u{1B}")
+        await rig.settle()
+        #expect(closed == 1 && written.isEmpty)
+    }
     @Test func CmdK展开后上下键走动作_Esc先收动作再收面板() async throws {
         _ = try await open()
         #expect(try press(40, "k", .command) && model.actionIndex == 0)

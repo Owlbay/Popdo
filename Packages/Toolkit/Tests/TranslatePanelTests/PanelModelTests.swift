@@ -546,3 +546,89 @@ import TranslateTestSupport
         #expect(model.phase != .outdated && lines == [TextLine("one", translation: "译one")])
     }
 }
+
+/// 出处跟着译文走，不看眼下选着哪条路线。
+@MainActor @Suite struct PanelCreditTests {
+    private func desk(_ credit: VendorCredit) -> Desk {
+        let desk = Desk()
+        desk.local.routes = [Credits.route(credit)]
+        return desk
+    }
+    @Test("等着确认、发送中、出错时没有出处，译好了才有；收到一半停下的也有") func followsText() async throws {
+        let desk = Desk()
+        var route = TranslateBench.deepL
+        route.credit = Credits.niu
+        desk.remote.routes = [route]
+        desk.kit.prefer(route)
+        let model = desk.open(.text("one"))
+        #expect(await eventually { model.phase == .waiting(.confirm) } && model.credit == nil)
+        model.press(.send)
+        #expect(await eventually { model.phase == .running(.sending, partial: nil) } && model.credit == nil)
+        desk.remote.last?.send(.failed(.badKey))
+        #expect(await eventually { model.phase == .failed(.badKey) } && model.credit == nil)
+        model.translate()
+        #expect(await eventually { model.phase == .running(.sending, partial: nil) })
+        desk.remote.last?.finish()
+        #expect(await eventually { model.isDone } && model.credit == Credits.niu)
+        // 服务删了、引擎关了，译文还在，出处也在。
+        desk.remote.routes = []
+        try await desk.bench.runtime.disable(["translate.remote"])
+        await desk.settle()
+        #expect(model.isDone && model.credit == Credits.niu)
+
+        desk.remote.routes = [route]
+        try desk.bench.runtime.enable(["translate.remote"])
+        let (cut, run) = try await desk.sending("two")
+        run.send(.partial("译"), .failed(.interrupted))
+        #expect(await eventually { cut.phase == .unfinished("译") } && cut.credit == Credits.niu)
+    }
+    @Test("出处非写不可的没有「钉住」，换成别的服务就回来；可以不带走的照样能钉") func pinning() async throws {
+        let desk = desk(Credits.google), model = await desk.done()
+        #expect(model.credit == Credits.google && !model.canPin && model.pin() == nil && desk.kit.handoff.performed.isEmpty)
+        model.setRoute(TranslateBench.deepL)
+        #expect(await eventually { model.phase == .waiting(.confirm) } && model.credit == nil)
+        model.press(.send)
+        #expect(await eventually { model.phase == .running(.sending, partial: nil) })
+        desk.remote.last?.finish()
+        #expect(await eventually { model.isDone } && model.credit == nil && model.canPin)
+        #expect(await model.pin()?.value == true)
+        let niu = await self.desk(Credits.niu).done()
+        #expect(niu.credit == Credits.niu && niu.canPin)
+    }
+    @Test("复制只有译文，不带出处") func copying() async throws {
+        let desk = desk(Credits.google), model = await desk.done(.text("one"))
+        #expect(await model.copy()?.value == true && desk.kit.clipboard.texts == ["译one"])
+    }
+    @Test("对调后那段字成了原文，不再写出处；新译文出来又有") func swapping() async throws {
+        let desk = desk(Credits.google), model = await desk.done(.text("one"))
+        desk.local.onStart = { _ in }
+        model.swap()
+        #expect(model.text == "译one" && model.credit == nil)
+        await desk.settle()
+        #expect(model.credit == nil)
+        desk.local.last?.finish(from: "zh-Hans")
+        #expect(await eventually { model.shown == "译译one" } && model.credit == Credits.google)
+    }
+    @Test("改了原文，旧译文划着线时出处照旧") func editing() async throws {
+        let desk = desk(Credits.niu), model = await desk.done(.text("one"))
+        model.edit("two")
+        #expect(model.phase == .stale("译one") && model.credit == Credits.niu)
+        model.edit("")
+        #expect(model.phase == .idle && model.credit == nil)
+    }
+    @Test("点了才打开网页；没有链接、没有译文时什么也不做") func opening() async throws {
+        let desk = desk(Credits.niu), model = desk.open()
+        var opened: [URL] = []
+        model.openLink = { opened.append($0) }
+        model.openCredit()
+        model.edit("one"); model.translate()
+        #expect(await eventually { model.isDone } && opened.isEmpty)
+        model.openCredit()
+        #expect(opened == [Credits.niu.link])
+        desk.local.routes = [Credits.route(VendorCredit(text: "由微软机器翻译"))]
+        model.translate()
+        #expect(await eventually { model.isDone && model.credit?.link == nil })
+        model.openCredit()
+        #expect(opened.count == 1)
+    }
+}

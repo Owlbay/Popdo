@@ -56,7 +56,7 @@ import Testing
         ("let hold = FocusKeeper.shared.hold()", ["焦点"]),
         ("ExternalCenter(directory: relay, transport: SystemTransport(), reviewer: reviewer)", ["网络"]),
         ("NSApp.servicesProvider = provider", ["服务菜单"]),
-        ("func makeSettings(autosaveName: String = \"tapSettings\") {", ["窗口位置"]),
+        ("func makeSettings(autosaveName: String = \"popdoSettings\") {", ["窗口位置"]),
         // 不是正式值的相近写法。
         ("/// 用 `UserDefaults = .standard` 会碰到真的", []),
         ("SidebarEntry(\"general\", \"通用\", section: .general)", []),

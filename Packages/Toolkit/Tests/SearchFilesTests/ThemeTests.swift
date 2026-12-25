@@ -16,6 +16,10 @@ import ToolkitTestSupport
         func field(_ view: NSView) -> NSTextField? { view as? NSTextField ?? view.subviews.lazy.compactMap(field).first }
         let input = try #require(field(shown.view))
         #expect(input.placeholderAttributedString?.string == "目录名或 *.后缀" && placeholderFaults(input) == [])
+        // 只画面板里的一行，字最全的那种。十个开关一起画太久，会挤到并行着的、掐时间的测试。
+        let model = FilesSettingsModel(context: context)
+        model.excludes.append(.name("vendor")); model.set(.go, false)
+        #expect(await themeFaults("开发缓存") { Offscreen.host(CacheGroupRow(model: model, group: .go, isOpen: .constant(true)), width: 420).window } == [])
         context.close()
     }
 }

@@ -37,6 +37,6 @@ BaseKeysConflict、BaseKeysConflictDark、BaseKeysMore、BaseKeysReset、BaseKey
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `grep -n "MacToolkit\|插件中心\|标注画布\|前往启用" App/ShortcutSettings/*.swift` 无输出（`openPlugins` 这个标识符除外；建议键提示条里的「还没启用」随提示条由 U12 去掉）。

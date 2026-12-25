@@ -5642,5 +5642,484 @@
     ]
    }
   ]
+ },
+ {
+  "group": "搜索：分类、浏览与文件操作（2026-12-25 新增）",
+  "surfaces": [
+   {
+    "name": "类别条与分组",
+    "files": [
+     "App/Shell/Search/SearchView.swift",
+     "App/Shell/Search/SearchModel.swift",
+     "Packages/Toolkit/Sources/Shared/Look/SearchParts.swift"
+    ],
+    "size": "类别条高 36，在输入行下面，不算进内容区；类别按钮高 24、字 13。组名高 28、字 12 中粗。组末一行高 36，名称与上面各行对齐。内容区最高 368，组名算在内。",
+    "layout": "输入行、类别条、分组的列表、底栏。只有一组时不画组名。",
+    "states": [
+     "空输入：没有类别条，与以前一样矮",
+     "有输入、有标签或选了类别：出现类别条",
+     "按住 ⌘：行尾多出数字",
+     "超过 368：滚动"
+    ],
+    "strings": [
+     {
+      "at": "画板 BaseSearchAll",
+      "now": "",
+      "verdict": "增",
+      "next": "全部、应用、文件夹、文件、命令",
+      "why": "类别名，同时是组名"
+     },
+     {
+      "at": "画板 Search",
+      "now": "",
+      "verdict": "增",
+      "next": "全部命令 7",
+      "why": "数得准写确切数"
+     },
+     {
+      "at": "画板 BaseSearchNumbers",
+      "now": "",
+      "verdict": "增",
+      "next": "全部文件 200+",
+      "why": "数不准写 200+；回车切到这一类"
+     },
+     {
+      "at": "画板 BaseSearchNumbers",
+      "now": "",
+      "verdict": "增",
+      "next": "⌘1 至 ⌘9",
+      "why": "按住 ⌘ 时才显示"
+     },
+     {
+      "at": "画板 BaseSearchAll",
+      "now": "",
+      "verdict": "增",
+      "next": "正在运行（圆点，旁白）",
+      "why": "只画圆点，字留给旁白"
+     },
+     {
+      "at": "画板 BaseSearchFiles",
+      "now": "",
+      "verdict": "增",
+      "next": "还在云端（云朵，旁白）",
+      "why": "只画云朵，字留给旁白"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "输入文件名",
+      "why": "「文件」没写字、也没打开过时，列表是空的"
+     }
+    ],
+    "weak": []
+   },
+   {
+    "name": "逐层浏览",
+    "files": [
+     "App/Shell/Search/SearchView.swift",
+     "App/Shell/Search/SearchModel.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Files/FileRows.swift"
+    ],
+    "size": "路径与标签同高 26，圆角 7，放在输入框左边。这一层的行高 44，只写名称；更深的行高 50，第二行写在哪一层。",
+    "layout": "输入行：路径、输入框、开关。没写字时开关是「按时间」，写了字是「只看这一层」。这一层与更深的之间一条细线。",
+    "states": [
+     "路径太长：中间收成 …，首尾留着",
+     "进入文件夹后输入框没有占位文字",
+     "读不了：居中写原因，下面给按钮"
+    ],
+    "strings": [
+     {
+      "at": "画板 BaseSearchBrowse",
+      "now": "",
+      "verdict": "增",
+      "next": "按时间",
+      "why": "开关"
+     },
+     {
+      "at": "画板 BaseSearchBrowseFind",
+      "now": "",
+      "verdict": "增",
+      "next": "只看这一层",
+      "why": "开关"
+     },
+     {
+      "at": "画板 BaseSearchBrowse",
+      "now": "",
+      "verdict": "增",
+      "next": "不查找",
+      "why": "略过的文件夹仍列出，要说明搜不到它"
+     },
+     {
+      "at": "画板 BaseSearchBrowse",
+      "now": "",
+      "verdict": "增",
+      "next": "进入「名称」、回到「名称」、回到进入前的搜索（旁白与悬停提示）",
+      "why": "只有图形的按钮要有名称"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "文件夹不在了",
+      "why": "原因"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "没有权限",
+      "why": "原因"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "磁盘未连接",
+      "why": "原因，与设置页同一句"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "文件夹还在云端",
+      "why": "原因；列出它会触发下载，所以不列"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "回上一级",
+      "why": "下一步"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "只列出前 2000 项",
+      "why": "不写就以为只有这些"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "没找完",
+      "why": "不写就以为没有"
+     }
+    ],
+    "weak": []
+   },
+   {
+    "name": "动作层",
+    "files": [
+     "App/Shell/Search/SearchView.swift",
+     "App/Shell/Search/SearchModel.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Files/FileActions.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Apps/AppsComponent.swift"
+    ],
+    "size": "宽 236，最高 262，行高 28；超过就滚。",
+    "layout": "动作按「打开与查看、复制、会改磁盘的」分组。打了字，最上面多一行筛选。打开方式、改名与确认都在层里，不弹窗。",
+    "states": [
+     "没打字：全部动作",
+     "打了字：只列名称对得上的",
+     "下一层：左上角返回",
+     "改名：先只选中后缀前的部分",
+     "确认：取消加动作名"
+    ],
+    "strings": [
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "打开方式、默认、选其他应用…",
+      "why": "默认的在第一个"
+     },
+     {
+      "at": "画板 BaseSearchFileActions",
+      "now": "",
+      "verdict": "增",
+      "next": "预览、在访达中显示、在终端打开、显示简介",
+      "why": "动作名"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "复制文件、复制路径、复制名称、复制到…",
+      "why": "四个写全，才分得清复制的是什么"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "分享…、改名…、移动到…、移到废纸篓",
+      "why": "动作名；会再弹面板的带「…」"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "进入、添加到搜索目录",
+      "why": "只给文件夹；后一个只给略过的"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "显示包内容、隐藏、退出、强制退出…",
+      "why": "应用的动作；后三个只给正在运行的"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "已有同名文件",
+      "why": "原因；不覆盖"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "后缀从 .pdf 改成 .txt？",
+      "why": "只在改了后缀时问"
+     },
+     {
+      "at": "画板 BaseSearchActionStates",
+      "now": "",
+      "verdict": "增",
+      "next": "没保存的内容会丢失。",
+      "why": "后果；动作名写在上面和按钮上"
+     },
+     {
+      "at": "画板 BaseSearchUndo",
+      "now": "",
+      "verdict": "增",
+      "next": "已移到废纸篓、撤销",
+      "why": "结果与反悔的办法"
+     },
+     {
+      "at": "画板 BaseSearchUndo",
+      "now": "",
+      "verdict": "增",
+      "next": "已处理",
+      "why": "说明这一行不能再执行"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "正在复制到「归档盘」、取消",
+      "why": "大文件要等"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "已复制到「归档盘」，原件没能移走",
+      "why": "两份都在，要说清"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "放不回去，它还在废纸篓",
+      "why": "撤销失败时说明它在哪"
+     }
+    ],
+    "weak": []
+   },
+   {
+    "name": "找不到时",
+    "files": [
+     "App/Shell/Search/SearchView.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Files/FileSource.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Apps/AppsComponent.swift"
+    ],
+    "size": "没有结果的内容区高 176。提示条高 44，放在所属的组里。选目录的卡高 156。",
+    "layout": "没有结果时居中写查了哪里、没查哪里，下面是按钮。emptyText 与带勾选项的提示条都只有一个字符串：第一行是标题，换行之后是 12 号次要色。标题在 emptyText 里是 15 号次要色，在卡里是 14 号中粗。只有一行就只有标题。",
+    "states": [
+     "首次选目录：文件一组的位置放一张卡",
+     "还在扫描",
+     "有目录查不了",
+     "略过了同名的缓存文件夹"
+    ],
+    "strings": [
+     {
+      "at": "画板 BaseSearchNone",
+      "now": "",
+      "verdict": "增",
+      "next": "查了：工作、个人",
+      "why": "不写就不知道漏了哪里"
+     },
+     {
+      "at": "画板 BaseSearchNone",
+      "now": "",
+      "verdict": "增",
+      "next": "没查：隐藏文件夹、开发缓存",
+      "why": "同上"
+     },
+     {
+      "at": "画板 BaseSearchNone",
+      "now": "",
+      "verdict": "增",
+      "next": "看不查找的规则",
+      "why": "下一步"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "添加应用文件夹…",
+      "why": "「应用」没有结果时的下一步"
+     },
+     {
+      "at": "画板 BaseSearchFirst",
+      "now": "",
+      "verdict": "增",
+      "next": "选几个文件夹，就能按名称找文件",
+      "why": "为什么没有文件，怎么才有"
+     },
+     {
+      "at": "画板 BaseSearchFirst",
+      "now": "",
+      "verdict": "增",
+      "next": "会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。",
+      "why": "点「开始」之前要知道会记什么"
+     },
+     {
+      "at": "画板 BaseSearchFirst",
+      "now": "",
+      "verdict": "增",
+      "next": "选其他…、不用、开始",
+      "why": "按钮"
+     },
+     {
+      "at": "画板 BaseDropStates",
+      "now": "添加目录…（还没有添加目录时的一行）",
+      "verdict": "删",
+      "next": "",
+      "why": "换成选目录的卡，不用离开面板"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "已收录 12,400 项，还没扫完",
+      "why": "说明结果还会变多"
+     },
+     {
+      "at": "画板 BaseSearchStates",
+      "now": "",
+      "verdict": "增",
+      "next": "3 个目录查不了",
+      "why": "同类问题合成一条"
+     },
+     {
+      "at": "画板 BaseSearchSkipped",
+      "now": "",
+      "verdict": "增",
+      "next": "略过了 3 个叫「build」的缓存文件夹",
+      "why": "说明为什么没列"
+     },
+     {
+      "at": "画板 BaseSearchSkipped",
+      "now": "",
+      "verdict": "增",
+      "next": "列出来",
+      "why": "下一步"
+     },
+     {
+      "at": "画板 BaseDropStates",
+      "now": "",
+      "verdict": "增",
+      "next": "在这里搜索",
+      "why": "拖入文件夹时多的一项"
+     }
+    ],
+    "weak": []
+   },
+   {
+    "name": "设置：搜索",
+    "files": [
+     "Packages/Toolkit/Sources/Plugins/Search/Apps/Settings/AppsSection.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Files/Settings/FilesSection.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Files/Settings/ExcludeSection.swift",
+     "Packages/Toolkit/Sources/Plugins/Search/Index/Settings/AddFolderSheet.swift"
+    ],
+    "size": "「常用的在前」「终端应用」行高 36；「开发缓存与构建产物」行高 50，在「不查找」一组的标签下面。面板宽 460，每组行高 38，带小字的 50。",
+    "layout": "点「管理…」打开面板，十组各一行：展开箭头、名称、略过的数量、开关。",
+    "states": [
+     "展开一组：写认哪些名称、要什么标志",
+     "关掉的组不写数量",
+     "刚开关过：正在核对"
+    ],
+    "strings": [
+     {
+      "at": "画板 BaseSettingsSearch",
+      "now": "",
+      "verdict": "增",
+      "next": "常用的在前、清除",
+      "why": "应用与文件各一行，各管各的"
+     },
+     {
+      "at": "画板 BaseSettingsSearch",
+      "now": "",
+      "verdict": "增",
+      "next": "终端应用",
+      "why": "「在终端打开」用哪个"
+     },
+     {
+      "at": "画板 BaseSettingsSearch",
+      "now": "",
+      "verdict": "增",
+      "next": "开发缓存与构建产物",
+      "why": "一组规则的名字"
+     },
+     {
+      "at": "画板 BaseSettingsSearch",
+      "now": "",
+      "verdict": "增",
+      "next": "略过了 312 个文件夹",
+      "why": "看得见它在起作用"
+     },
+     {
+      "at": "画板 BaseFolderStates",
+      "now": "",
+      "verdict": "增",
+      "next": "正在核对",
+      "why": "开关一组以后要等一会儿"
+     },
+     {
+      "at": "画板 BaseSettingsCaches",
+      "now": "",
+      "verdict": "增",
+      "next": "网页前端、Python、Rust、Go、Java 与安卓、苹果平台、C 与 C++、Flutter、游戏引擎、其他工具",
+      "why": "组名，与规则表一致"
+     },
+     {
+      "at": "画板 BaseSettingsCaches",
+      "now": "",
+      "verdict": "增",
+      "next": "target：旁边有 Cargo.toml，或里面有 .rustc_info.json",
+      "why": "认什么、要什么标志"
+     },
+     {
+      "at": "画板 BaseSettingsCaches",
+      "now": "",
+      "verdict": "增",
+      "next": "你自己的规则也在挡它",
+      "why": "不写的话，关掉以后像没起作用"
+     },
+     {
+      "at": "画板 BaseFolderAdd",
+      "now": "",
+      "verdict": "增",
+      "next": "开发缓存会自动略过。",
+      "why": "添加前要知道哪些不收"
+     }
+    ],
+    "weak": []
+   }
+  ]
  }
 ]

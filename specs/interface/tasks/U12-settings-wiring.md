@@ -49,7 +49,7 @@ SettingsShot、SettingsShotDark、BaseRecovery、BaseQuit、BaseStopUnsaved、Fi
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `ls App/Shell/Settings App/PluginCenter/PluginCenterPage.swift App/PluginCenter/ComponentDetailView.swift 2>&1` 都提示不存在。
 - [ ] `grep -rn --include='*.swift' '"[^"]*\(插件中心\|MacToolkit\|停用\|启用\|重新释放\)' App` 只剩别名里的「插件中心」、`.MacToolkit-` 临时文件名和 `MACTOOLKIT_` 环境变量（这条只查字符串，注释不算）。

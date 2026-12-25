@@ -138,8 +138,8 @@ import Testing
         let map = """
         # Object files:
         [  0] linker synthesized
-        [  1] /b/MacToolkit.build/Objects-normal/arm64/Pin+Registration.o
-        [  2] /b/MacToolkit.build/Objects-normal/arm64/main.o
+        [  1] /b/Popdo.build/Objects-normal/arm64/Pin+Registration.o
+        [  2] /b/Popdo.build/Objects-normal/arm64/main.o
         [  3] /b/Products/Release/CapturePin.o
         [  4] /SDK/usr/lib/libobjc.tbd
         # Sections:

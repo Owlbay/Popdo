@@ -37,6 +37,6 @@ SettingsShot、SettingsShotDark、NoPermission、BasePluginStates、States 上�
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过，含「功能页」；「插件中心」套件一条未改。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过，含「功能页」；「插件中心」套件一条未改。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `git diff App/PluginCenter/PluginCenterModel.swift` 只有新增行。

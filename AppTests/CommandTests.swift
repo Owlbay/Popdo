@@ -5,7 +5,7 @@ import Contracts
 import Foundation
 import Speech
 import SwiftUI
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 录制：收到「结束」才返回，取消即停。
@@ -353,7 +353,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     }
 
     @Test func 首次授权时设置还开着_不交还() async throws {
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") { [SidebarEntry("a", "测试", symbol: "gear", section: .general) { EmptyView() }] }
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") { [SidebarEntry("a", "测试", symbol: "gear", section: .general) { EmptyView() }] }
         settings.present(); defer { settings.window?.close() }
         let task = try run("asking.capture")
         try await click("继续", in: Asking.reason)

@@ -200,7 +200,7 @@ private final class InMemory: UserDefaults {
         let whole = Set(list.components.map { Set($0.modules) } + combos), cuts = Set(parts.map { [$0] }).union(whole).union([Cutout.removed(keeping: [], modules: modules)])
         #expect(combos.count == 5)
         // 只有单独去掉这两个目标时，靠它才有用的跟着走。
-        let followers: [Set<String>: Set<String>] = [["SearchFiles"]: ["SearchIndex"], ["TranslateAPI"]: ["TranslateDeepL", "TranslateYoudao"]]
+        let followers: [Set<String>: Set<String>] = [["SearchFiles"]: ["SearchIndex"], ["TranslateAPI"]: ["TranslateDeepL", "TranslateYoudao", "TranslateGoogle", "TranslateAzure", "TranslateNiu", "TranslateLibre"]]
         for gone in cuts {
             let copy = files.temporaryDirectory.appending(path: "ReleaseMatrix-\(UUID().uuidString)"), name = gone.sorted().joined(separator: " ")
             defer { try? files.removeItem(at: copy) }

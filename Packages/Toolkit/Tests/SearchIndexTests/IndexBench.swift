@@ -73,32 +73,40 @@ final class Holder: Component, FileIndexHolder {
         }
     }
     /// 库里现在收着的全部路径。凡是有环、断线、重名的都会露出来。
-    func stored() throws -> [String] {
-        guard let database = try IndexReader.open(in: folder) else { return [] }
+    func stored() throws -> [String] { try rows().listed }
+    /// 收着的，以及记着略过的。记号对不上普通的行、或指着没有的行，都算出错。
+    func rows() throws -> (listed: [String], skipped: [String]) {
+        guard let database = try IndexReader.open(in: folder) else { return ([], []) }
+        let marked = Set(try database.all("select entry from skipped") { $0.int(0) }), sound = try database.first("select count(*) from skipped s join entry e on e.id = s.entry where e.tree > 0 and e.kind = 3 and s.rule <> ''") { Int($0.int(0)) }
+        if sound != marked.count { return (["略过的记号对不上行"], []) }
         let rows = try database.all("select id, parent, name, kind, tree from entry where tree > 0") { ($0.int(0), $0.int(1), $0.text(2), $0.int(3), $0.int(4)) }
         let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.0, $0) })
         let tops = Dictionary(uniqueKeysWithValues: try database.all("select r.entry, v.key, r.relative from root r join volume v on v.id = r.volume where r.entry <> 0") { ($0.int(0), ($0.text(1), $0.text(2))) })
-        return rows.compactMap { row in
-            if row.1 == 0 { return nil }
+        var listed: [String] = [], skipped: [String] = []
+        for row in rows {
+            if row.1 == 0 { continue }
             var names = [row.2], parent = row.1
-            while let up = byID[parent], up.1 != 0 { names.append(up.2); parent = up.1; if names.count > 100 { return "有环" } }
-            guard let (volume, relative) = tops[parent] else { return "断线：\(names)" }
-            if row.3 == Schema.Kind.passage { return nil }
-            return (world.find(volume)?.path(of: relative) ?? "离线/\(relative)") + "/" + names.reversed().joined(separator: "/")
+            while let up = byID[parent], up.1 != 0 { names.append(up.2); parent = up.1; if names.count > 100 { return (["有环"], []) } }
+            guard let (volume, relative) = tops[parent] else { return (["断线：\(names)"], []) }
+            let path = (world.find(volume)?.path(of: relative) ?? "离线/\(relative)") + "/" + names.reversed().joined(separator: "/")
+            if marked.contains(row.0) { skipped.append(path) } else if row.3 != Schema.Kind.passage { listed.append(path) }
         }
+        return (listed, skipped)
     }
     /// 等到与全量枚举一致。
+    /// - Parameter roots: 不写就是全部已添加的。
     func matches(_ roots: String..., file: String = #fileID, line: Int = #line) async throws -> Bool {
         await settled()
-        let expected = roots.reduce(into: Set<String>()) { $0.formUnion(world.expected($1, settings.excludes)) }
-        var found: [String] = []
+        let all = settings.roots.map(\.path), surveys = (roots.isEmpty ? all : roots).map { world.survey($0, settings.excludes, off: settings.offCacheGroups, added: all) }
+        let expected = surveys.reduce(into: Set<String>()) { $0.formUnion($1.listed) }, caches = surveys.reduce(into: Set<String>()) { $0.formUnion($1.skipped) }
+        var found: [String] = [], marked: [String] = []
         for _ in 0..<200 {
-            found = try stored()
-            if Set(found) == expected, found.count == expected.count { return true }
+            (found, marked) = try rows()
+            if Set(found) == expected, found.count == expected.count, marked.sorted() == caches.sorted() { return true }
             try await Task.sleep(for: .milliseconds(10))
             await settled()
         }
-        Issue.record("多出 \(Set(found).subtracting(expected).sorted().prefix(8))，缺 \(expected.subtracting(found).sorted().prefix(8))，重复 \(found.count - Set(found).count)，\(index.roots.map(\.display))，\(index.failure.map { "\($0)" } ?? "没有出错")，监听 \(world.streamCount)",
+        Issue.record("多出 \(Set(found).subtracting(expected).sorted().prefix(8))，缺 \(expected.subtracting(found).sorted().prefix(8))，重复 \(found.count - Set(found).count)，略过的多出 \(Set(marked).subtracting(caches).sorted().prefix(8))，缺 \(caches.subtracting(marked).sorted().prefix(8))，\(index.roots.map(\.display))，\(index.failure.map { "\($0)" } ?? "没有出错")，监听 \(world.streamCount)",
                      sourceLocation: SourceLocation(fileID: file, filePath: file, line: line, column: 1))
         return false
     }

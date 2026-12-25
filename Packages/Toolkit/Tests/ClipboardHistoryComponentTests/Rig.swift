@@ -75,6 +75,26 @@ final class FakePasteboardFeed: PasteboardFeed {
     func app(at url: URL) -> ExcludedApp? { url.pathExtension == "app" ? ExcludedApp(bundleID: "com.example.picked", name: url.deletingPathExtension().lastPathComponent) : nil }
 }
 
+/// 磁盘还剩多少由测试说了算，nil 是读不到。
+final class FakeDisk: Sendable {
+    private let state = Mutex<(free: Int?, reads: Int, onMain: Int, stop: Stop?)>((nil, 0, 0, nil))
+    var free: Int? { get { state.withLock { $0.free } } set { state.withLock { $0.free = newValue } } }
+    var reads: Int { state.withLock { $0.reads } }
+    var readsOnMain: Int { state.withLock { $0.onMain } }
+    /// 下一次读停在这里，读到的是停之前的数。
+    func block() -> Stop { let stop = Stop(); state.withLock { $0.stop = stop }; return stop }
+    func read() -> Int? {
+        let isMain = Thread.isMainThread
+        let (free, stop) = state.withLock { state in
+            defer { state.stop = nil }
+            state.reads += 1; if isMain { state.onMain += 1 }
+            return (state.free, state.stop)
+        }
+        stop?.wait()
+        return free
+    }
+}
+
 /// 手动走的时钟与定时器。
 final class FakeClock: Sendable {
     private let time = Mutex(Date(timeIntervalSince1970: 1_798_000_000))
@@ -135,7 +155,7 @@ final class Flag: Sendable {
 /// 一个装好替身的组件：真实的登记、运行时与 SQLite，剪贴板、前台应用、时钟都是假的。
 @MainActor final class Rig {
     static let id: ComponentID = "clipboard.history"
-    let bench: Bench, fakes: HostFakes, feed = FakePasteboardFeed(), front = FakeFrontApps(), clock = FakeClock(), handoff = FakeHandoff()
+    let bench: Bench, fakes: HostFakes, feed = FakePasteboardFeed(), front = FakeFrontApps(), clock = FakeClock(), disk = FakeDisk(), handoff = FakeHandoff()
     let missingFiles = MissingFiles()
     private weak var component: HistoryComponent?
     private(set) var panels: [FakePanel] = []
@@ -145,10 +165,10 @@ final class Flag: Sendable {
         // 这里没有测试靠它超时。正式的 3 秒在几十个测试抢主线程时也会用完，误报「收尾没有结束」。
         bench = Bench([PluginManifest(id: "clipboard", title: "剪贴板", components: [HistoryComponent.manifest])], types: [HistoryComponent.self], grace: .seconds(30))
         fakes = bench.addHostServices()
-        let feed = feed, front = front, clock = clock, missing = missingFiles, handoff = handoff
+        let feed = feed, front = front, clock = clock, disk = disk, missing = missingFiles, handoff = handoff
         bench.capabilities.register(.historyEnvironment) { _ in
             HistoryEnvironment(feed: feed, frontApps: front, fileExists: { url in !missing.paths.withLock { $0.contains(url.path) } },
-                               now: { clock.now }, every: { _, _, body in clock.every(body) })
+                               now: { clock.now }, freeSpace: { _ in disk.read() }, every: { _, _, body in clock.every(body) })
         }
         bench.capabilities.register(.handoff) { _ in handoff }
         var settings = HistorySettings()
@@ -156,7 +176,7 @@ final class Flag: Sendable {
         edit(&settings)
         try preferences.save(settings)
     }
-    var preferences: any Preferences { fakes.vault.preferences(Self.id, version: 1) }
+    var preferences: any Preferences { fakes.vault.preferences(Self.id, version: HistoryComponent.manifest.settingsVersion) }
     var saved: HistorySettings { HistoryDesk.load(preferences) }
     var folder: URL { fakes.folders.root.appending(path: "clipboard.history/content") }
     var panel: FakePanel? { panels.last }

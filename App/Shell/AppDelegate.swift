@@ -8,7 +8,7 @@ import Providers
 
 extension OSSignposter {
     /// 检查工具从应用外读的路标（T07）。应用自己不计时，也不记任何内容。
-    static let stage = OSSignposter(subsystem: "local.mactoolkit.app", category: "stage")
+    static let stage = OSSignposter(subsystem: "local.popdo.app", category: "stage")
 }
 
 /// 正式的偏好、数据目录、权限、全局键、钥匙串、剪贴板与网络只在这一个文件里出现，别处都由参数收下（包测试「正式值」逐个文件核对）。
@@ -18,11 +18,11 @@ extension OSSignposter {
     private let focus = FocusKeeper()
     private var statusMenu: StatusMenu?
     private var searchPanel: SearchPanel?
-    private var settings: TapSettingsWindow?
+    private var settings: PopdoSettingsWindow?
     private var isQuitting = false
 
-    static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.mactoolkit.app/Data")
-    static let lockFile = URL.applicationSupportDirectory.appending(path: "local.mactoolkit.app/instance.lock")
+    static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.popdo.app/Data")
+    static let lockFile = URL.applicationSupportDirectory.appending(path: "local.popdo.app/instance.lock")
 
     /// 应用测试跑在本进程里，偏好域也与正式的相同。此时不启动外壳，测试自己装配所需对象。
     private var isTesting: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
@@ -40,11 +40,12 @@ extension OSSignposter {
             shell: self, recovering: isRecovering, defaults: .standard, dataFolder: Self.dataFolder,
             permissions: SystemPermissions(system: .real, defaults: .standard, focus: focus, open: { NSWorkspace.shared.open($0) }), focus: focus,
             registrar: CarbonHotkeys(), secrets: KeychainStore(), pasteboard: .general, transport: SystemTransport(),
-            serviceMenu: { NSApp.servicesProvider = $0 }, loginItem: SystemLoginItem())
+            serviceMenu: { NSApp.servicesProvider = $0 }, openWeb: { NSWorkspace.shared.open($0) },
+            loginItem: SystemLoginItem())
         self.composition = composition
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
-        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), ask: { [focus] in await Prompt.show($0, focus: focus) })
-        let settings = composition.makeSettings(autosaveName: TapSettingsWindow.savedName) { [weak self] in self?.restart() }
+        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
+        let settings = composition.makeSettings(autosaveName: PopdoSettingsWindow.savedName) { [weak self] in self?.restart() }
         self.settings = settings
         composition.launch()
         composition.openAtLaunch(settings, atLogin: isAtLogin)
@@ -96,10 +97,13 @@ extension OSSignposter {
 
     // MARK: Shell
     func openSearch() { searchPanel?.present() }
+    func openSearch(in place: SearchToken) { searchPanel?.present(in: place) }
     func openSettings() { settings?.present() }
     func openSettings(at page: String) { settings?.present(page) }
     func openPlugins() { settings?.present("features") }
     func openWelcome() { composition?.firstRun.present() }
+    func appearanceMode() -> AppearanceMode { composition?.appearance.mode ?? .system }
+    func chooseAppearance(_ mode: AppearanceMode) { composition?.appearance.choose(mode) }
     /// 必须离开当前主线程任务再退出：`.terminateLater` 会在 terminate 里嵌套运行循环，
     /// 若仍处在 MainActor 任务中，主队列不再前进，收尾永远跑不完（实测卡死）。
     func quit() { RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } } }

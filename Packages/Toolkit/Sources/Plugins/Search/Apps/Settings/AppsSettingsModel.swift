@@ -64,6 +64,8 @@ import SearchCommon
         settings = new
         (context.liveInstance() as? AppsComponent)?.reload()
     }
+    var putsFrequentFirst: Bool { get { settings.opens.isOn } set { change { $0.opens.isOn = newValue } } }
+    func clearOpens() { change { $0.opens.clear() } }
     private func pick(_ kind: FilePick.Kind, _ use: @escaping @MainActor (String) -> Void) {
         run { [self] in
             do throws(ActionError) {

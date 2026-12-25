@@ -163,7 +163,7 @@ extension Capability where Service == ExternalClient {
         request.httpMethod = draft.method.rawValue
         request.httpShouldHandleCookies = false
         // 不指明的话，系统会带上应用名、系统版本和用户的语言列表，确认框里没说过要发这些。
-        request.setValue("Tap", forHTTPHeaderField: "User-Agent")
+        request.setValue("Popdo", forHTTPHeaderField: "User-Agent")
         request.setValue("*", forHTTPHeaderField: "Accept-Language")
         for (name, value) in draft.headers { request.setValue(value, forHTTPHeaderField: name) }
         switch draft.body {

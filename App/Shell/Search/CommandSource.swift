@@ -3,7 +3,7 @@ import Contracts
 /// 命令来源：只读描述，不创建任何业务实例（MOD-01）。
 @MainActor final class CommandSource: SearchSource {
     static let id = "commands"
-    let descriptor = SearchSourceDescriptor(id: CommandSource.id, title: "命令", order: 0)
+    let descriptor = SearchSourceDescriptor(id: CommandSource.id, title: "命令", order: 0, categories: [.commands])
     private let center: any CommandCenter
     private let shortcut: (ActionID) -> KeyCombo?
     private let favorites: FavoritesStore?, onFull: () -> Void

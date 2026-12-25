@@ -53,7 +53,7 @@ struct Job {
 
     /// 提交号，加上会影响结果的未提交改动的指纹。报告自己也在仓库里，不能算进去。
     private func revision() throws -> String {
-        let paths = ["App", "Config", "MacToolkit.xcodeproj", "Packages/Toolkit", "Verification/StageReports/combos.json"]
+        let paths = ["App", "Config", "Popdo.xcodeproj", "Packages/Toolkit", "Verification/StageReports/combos.json"]
         var changes = try Data(shell("/usr/bin/git", ["diff", "HEAD", "--binary", "--no-ext-diff", "--"] + paths, in: root).utf8)
         for path in try shell("/usr/bin/git", ["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--"] + paths, in: root).split(separator: "\n") {
             changes += Data(path.utf8) + (try Data(contentsOf: root.appending(path: path)))
@@ -82,14 +82,14 @@ struct Job {
     /// 用构建设置里的 Release，并带出链接映射。`folder` 之外不写任何东西。
     @discardableResult private func release(of source: URL, into folder: URL, xcconfig: String? = nil) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try shell("/usr/bin/xcodebuild", ["-project", "MacToolkit.xcodeproj", "-scheme", "MacToolkit", "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
+        try shell("/usr/bin/xcodebuild", ["-project", "Popdo.xcodeproj", "-scheme", "Popdo", "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
                                           "-derivedDataPath", folder.path] + (xcconfig.map { ["-xcconfig", $0] } ?? []) + ["-jobs", "6", "ARCHS=arm64", "LD_GENERATE_MAP_FILE=YES", "build"],
                   in: source, log: folder.appending(path: "build.log"))
-        return folder.appending(path: "Build/Products/Release/MacToolkit.app")
+        return folder.appending(path: "Build/Products/Release/Popdo.app")
     }
     private func size(of app: URL, in folder: URL) throws -> BundleSize {
         var size = try BundleSize.measure(app)
-        let map = folder.appending(path: "Build/Intermediates.noindex/MacToolkit.build/Release/MacToolkit.build/MacToolkit-LinkMap-normal-arm64.txt")
+        let map = folder.appending(path: "Build/Intermediates.noindex/Popdo.build/Release/Popdo.build/Popdo-LinkMap-normal-arm64.txt")
         size.modules = try BundleSize.modules(linkMap: String(decoding: Data(contentsOf: map), as: UTF8.self))
         return size
     }
@@ -180,7 +180,7 @@ struct Job {
     }
     private func copyProject(to folder: URL) throws {
         try FileManager.default.createDirectory(at: folder.appending(path: "Packages/Toolkit"), withIntermediateDirectories: true)
-        for path in ["App", "Config", "MacToolkit.xcodeproj", "Packages/Toolkit/Package.swift", "Packages/Toolkit/Sources", "Packages/Toolkit/Tests"] {
+        for path in ["App", "Config", "Popdo.xcodeproj", "Packages/Toolkit/Package.swift", "Packages/Toolkit/Sources", "Packages/Toolkit/Tests"] {
             try FileManager.default.copyItem(at: root.appending(path: path), to: folder.appending(path: path))
         }
     }

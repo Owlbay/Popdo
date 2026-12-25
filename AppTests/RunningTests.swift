@@ -3,8 +3,8 @@ import AppKit
 @testable import CapturePin
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -77,7 +77,7 @@ import Testing
         defer { app.pluginCenter.stop() }
         try #require(app.capabilities.service(.reveal, for: app.ledger.host)).reveal(.running)
         #expect(shell.calls == ["settings:running"])
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
         defer { window.contentView = nil }
         settings.open("running")
         #expect(settings.current?.id == "running" && settings.current?.title == "正在运行")
@@ -90,7 +90,7 @@ import Testing
         let (app, _) = try launch(), settings = app.makeSettings(autosaveName: "").model
         defer { app.pluginCenter.stop() }
         try await wake(app)
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
         defer { window.contentView = nil }
         func grows(_ change: () -> Void) async throws -> Bool {
             for _ in 0..<10 { view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }

@@ -1,8 +1,8 @@
 import CapabilityAccess
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 
 /// 默认关着、也提供搜索来源：关着时不许见到查询词，也不许有实例。

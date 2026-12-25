@@ -2,10 +2,10 @@ import AppKit
 import Contracts
 import CoreText
 import Look
-@testable import MacToolkit
 import OCRCommon
 @testable import OCRVision
 import PluginRuntime
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Testing
@@ -66,7 +66,7 @@ private struct Written: StillCapture {
 
 /// 真的选区层、鼠标事件与系统识别；画面、提示与剪贴板的名字是假的。
 @MainActor @Suite(.serialized, .ownsScreen) struct 取字接入 {
-    private let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), notes = Notes(), permissions = NoPermissions()
+    private let app: Composition, board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), notes = Notes(), permissions = NoPermissions()
     init() {
         permissions.granted = [.screenCapture]
         let mine: [Registration] = [.ocrVision, .ocrQuickCopy]

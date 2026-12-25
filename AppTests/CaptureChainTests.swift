@@ -6,10 +6,10 @@ import Contracts
 import CoreText
 import ExternalRequests
 import Hotkeys
-@testable import MacToolkit
 @testable import OCRCommon
 @testable import OCRVision
 import PluginRuntime
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Testing
@@ -65,7 +65,7 @@ private func picture(_ lines: [String], _ width: Int = 900, _ height: Int = 220)
 
 /// 正式的编辑、识字、翻译、贴图与截图接在一起。识别是真的系统识别；翻译引擎、网络、屏幕画面与剪贴板的名字是替身。一扇窗都不上屏。
 @MainActor @Suite(.serialized) final class 几个功能接着用 {
-    private let folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    private let folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private let wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), app: Composition
     /// 贴图靠幕布不上屏。只有确知一张都不该露面时才拉开。
     private let lift: () -> Void

@@ -3,7 +3,7 @@ import AppKit
 import Contracts
 import Foundation
 import ImageIO
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 import UniformTypeIdentifiers
 

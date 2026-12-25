@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Foundation
 import Testing
 import ToolkitTestSupport
 import TranslateCommon
@@ -318,6 +319,22 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         spot.desk.surfaces.first?.close()
         #expect(await spot.isClean())
     }
+    @Test("点出处：先转进窗口、收起选区，再打开网页；没点不打开", arguments: Place.allCases) func credit(_ place: Place) async throws {
+        let spot = try Spot(place), link = try #require(URL(string: "https://niu.example.invalid"))
+        spot.desk.local.routes = [RouteInfo(id: .system, title: "小牛翻译", symbol: "server.rack", isExternal: false, credit: VendorCredit(text: "由小牛翻译提供技术支持", link: link))]
+        var opened: [URL] = [], wasReady: [Bool] = []
+        spot.desk.panel.openLink = { [unowned spot] in opened.append($0); wasReady.append(!spot.selection.isOpen && spot.desk.surfaces.count == 1) }
+        try await spot.start()
+        try await spot.done()
+        let model = try #require(spot.model)
+        #expect(opened.isEmpty && spot.titles == ["由小牛翻译提供技术支持"] + Self.done)
+        try spot.click("由小牛翻译提供技术支持")
+        #expect(opened == [link] && wasReady == [true] && spot.desk.surfaces.first?.model === model)
+        await spot.desk.settle()
+        #expect(model.isDone && model.credit?.link == link && spot.desk.local.runs.count == 1 && opened.count == 1)
+        spot.desk.surfaces.first?.close()
+        #expect(await spot.isClean())
+    }
     @Test("系统翻译译到一半进窗口：借的视图没了，在窗里重来一次") func movesWhileRunning() async throws {
         let spot = try Spot(.shot)
         spot.desk.local.onStart = { _ in }
@@ -359,7 +376,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         #expect(await eventually { model.phase == .running(.downloading("ja"), partial: nil) } && spot.desk.local.runs.count == 1)
         #expect((stage as? RegionStage)?.moved === spot.desk.surfaces.first)
     }
-    @Test("改密钥、选一段：换到窗口里", arguments: [TranslationFailure.badKey, .tooLong(count: 52, limit: 50, unit: .segments)]) func moves(_ failure: TranslationFailure) async throws {
+    @Test("改密钥、选一段：换到窗口里", arguments: [TranslationFailure.badKey, .refused("密钥或区域不对", .setUp), .tooLong(count: 52, limit: 50, unit: .segments)]) func moves(_ failure: TranslationFailure) async throws {
         let spot = try Spot(.shot)
         spot.desk.local.onStart = { $0.send(.failed(failure)) }
         try await spot.start()
@@ -367,7 +384,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         await spot.desk.settle()
         spot.selection.pressReturn()
         #expect(!spot.selection.isOpen && spot.desk.surfaces.count == 1)
-        #expect(spot.bench.fakes.reveal.targets == (failure == .badKey ? [.services(purpose: "translate")] : []))
+        #expect(spot.bench.fakes.reveal.targets == (failure.isTooLong ? [] : [.services(purpose: "translate")]))
     }
 
     // MARK: 收场与开关
@@ -413,4 +430,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         #expect(open() == [false, false, false])
         #expect(router.availability(of: "translate.image", kind: .image, from: .menu) != nil)   // 只在截图工具栏里
     }
+}
+extension TranslationFailure {
+    fileprivate var isTooLong: Bool { if case .tooLong = self { true } else { false } }
 }

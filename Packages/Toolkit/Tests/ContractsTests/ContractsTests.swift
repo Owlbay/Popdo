@@ -129,6 +129,19 @@ private struct CleanupFailure: Error {}
         #expect(CommandSearch.rank(all, query: "").count == 4)
         #expect(CommandSearch.rank(all, query: "录屏").isEmpty)
     }
+
+    @Test func 命令整句搜不到时按空格分词() {
+        func action(_ id: ActionID, _ title: String, _ aliases: String...) -> ActionDescriptor { .init(id: id, title: title, aliases: aliases) }
+        let all = [action("a", "截图识字", "OCR"), action("b", "区域截图"), action("c", "识字 截图说明")]
+        #expect(CommandSearch.rank(all, query: "识字 截图").map(\.id) == ["c"])   // 整句命中就不分词
+        #expect(CommandSearch.rank(all, query: "截图 识字").map(\.id) == ["a", "c"])
+        #expect(CommandSearch.rank([all[0]], query: "识字　 截图").map(\.id) == ["a"])   // 全角空格、连着几个空格
+        #expect(CommandSearch.ranked(all, query: "截图 ocr").map(\.level) == [1])   // 词可以各命中名称与叫法，取最差的一级
+        // 功能名命中固定算 3 级：另一个词取前缀 1 级，3 只能来自功能名。
+        #expect(CommandSearch.ranked([all[1]], query: "区域 工具", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
+        #expect(CommandSearch.ranked([all[1]], query: "工具箱", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
+        #expect(CommandSearch.rank(all, query: "截图 录屏").isEmpty)
+    }
 }
 
 /// 多语言规格第 7 节。真实的名称在应用测试「中英互搜」里查。
@@ -168,6 +181,13 @@ private struct CleanupFailure: Error {}
         #expect(CommandSearch.ranked(both, query: "shot").map(\.action.id) == ["丙", "甲", "乙"] && CommandSearch.ranked(both, query: "shot").allSatisfy { $0.level == 0 })
         // 插件名是当前语言的。
         #expect(CommandSearch.ranked([Self.action("甲", "一", others: ["大截图"]), Self.action("乙", "二")], query: "截图") { $0 == "乙" ? "截图" : nil }.map(\.action.id) == ["乙", "甲"])
+    }
+
+    @Test func 按空格分词时每个词各认各的语言() {
+        let all = [Self.action("甲", "区域截图", others: ["Capture Area"]), Self.action("乙", "录屏", others: ["Record Screen"]), Self.action("丙", "Area 截图")]
+        #expect(CommandSearch.ranked(all, query: "area capture").map(\.action.id) == ["甲"])                 // 整句不中，词序也不对
+        #expect(CommandSearch.ranked(all, query: "截图 area").map(\.action.id) == ["丙", "甲"])               // 全靠当前语言命中的在前
+        #expect(CommandSearch.rank(all, query: "录屏 s").isEmpty && CommandSearch.rank(all, query: "截图 rea").map(\.id) == ["丙"])   // 分开以后照样收紧
     }
 
     @Test func 其他语言的字不进别名_没写就没有() {

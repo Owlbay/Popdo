@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import LiveCapture
-@testable import MacToolkit
+@testable import Popdo
 @testable import RecordCommon
 @testable import RecordVideo
 import Testing

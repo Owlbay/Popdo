@@ -6,7 +6,7 @@ import Testing
 
     @Test func 显示名改了_标识符不动() {
         #expect(info("CFBundleDisplayName") == "Popdo")
-        #expect(info("CFBundleIdentifier") == "local.mactoolkit.app")
+        #expect(info("CFBundleIdentifier") == "local.popdo.app")
     }
 
     /// 没有它，第一次请求麦克风时系统会直接结束应用。

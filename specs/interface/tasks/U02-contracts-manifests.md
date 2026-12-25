@@ -46,6 +46,6 @@
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `git diff Packages/Toolkit/Sources/Core/Contracts` 里没有删除或改动已有的公开声明，只有新增。
 - [ ] 报告里列出每个新增项的最终名字，供后面的卡引用。

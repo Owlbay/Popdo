@@ -36,5 +36,5 @@ Capture、CaptureDark、LongShotMore、LongShotMoreDark、States、LongStates。
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `grep -n "插件中心\|启用\|重新截图\|esc\b" Packages/Toolkit/Sources/Plugins/Capture/Shot/*.swift` 无输出。

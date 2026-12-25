@@ -41,6 +41,7 @@ public struct SearchNames: Sendable {
 
 /// 命令搜索的排序（HST-02、APP-03、QCK-04）。纯函数，只看描述，不碰业务实例。
 /// 顺序：别名或全名完全相同 → 前缀 → 拼音首字母 → 包含（含插件名、全拼）。同级时当前语言命中的在前，再保持传入顺序。
+/// 整句没有命中任何一条时按空格分词，每个词都要命中。
 /// 其他语言的名称也认，但收紧，不然误中太多（多语言规格第 7 节）。
 public enum CommandSearch {
     public static func rank(_ actions: [ActionDescriptor], query: String,
@@ -50,17 +51,30 @@ public enum CommandSearch {
     /// 同上，另给出匹配级别 0 至 3，与 `SearchResult.level` 同一把尺。空输入全部算 0。
     public static func ranked(_ actions: [ActionDescriptor], query: String,
                               pluginTitle: (ActionID) -> String? = { _ in nil }) -> [(action: ActionDescriptor, level: Int)] {
-        let needle = Needle(query)
-        guard !needle.text.isEmpty else { return actions.map { ($0, 0) } }
-        return actions.enumerated().compactMap { index, action -> (Int, Int, Int, ActionDescriptor)? in
-            // 只记清单里的名称：别处临时拼来比的字（别的应用的菜单）不能一直留着。
-            let keeps = !action.searchNames.isEmpty
-            var own = ([action.title] + action.aliases).compactMap { score(spelling(of: $0, keeps: keeps), needle) }.min()
-            if own == nil, let plugin = pluginTitle(action.id), score(spelling(of: plugin, keeps: keeps), needle) != nil { own = 3 }
-            let other = own == 0 ? nil : (action.searchNames.title + action.searchNames.aliases).compactMap { strictScore(spelling(of: $0, keeps: true), needle) }.min()
-            guard let level = [own, other].compactMap(\.self).min() else { return nil }
-            return (level, own == level ? 0 : 1, index, action)
-        }.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map { ($0.3, $0.0) }
+        let whole = Needle(query)
+        guard !whole.text.isEmpty else { return actions.map { ($0, 0) } }
+        // 先整句比；一条都没有才按空格分词，原来搜得到的输入因此一条不变。
+        func matches(_ needles: [Needle]) -> [(action: ActionDescriptor, level: Int)] {
+            actions.enumerated().compactMap { index, action -> (Int, Int, Int, ActionDescriptor)? in
+                // 只记清单里的名称：别处临时拼来比的字（别的应用的菜单）不能一直留着。
+                let keeps = !action.searchNames.isEmpty
+                let names = ([action.title] + action.aliases).map { spelling(of: $0, keeps: keeps) }
+                let plugin = pluginTitle(action.id).map { spelling(of: $0, keeps: keeps) }
+                // 每个词都要命中名称、叫法、功能名或其他语言的名称之一，整条取最差的那一级。
+                var level = 0, isForeign = 0
+                for needle in needles {
+                    var own = names.compactMap { score($0, needle) }.min()
+                    if own == nil, let plugin, score(plugin, needle) != nil { own = 3 }
+                    let other = own == 0 ? nil : (action.searchNames.title + action.searchNames.aliases).compactMap { strictScore(spelling(of: $0, keeps: true), needle) }.min()
+                    guard let best = [own, other].compactMap(\.self).min() else { return nil }
+                    level = max(level, best); isForeign = max(isForeign, own == best ? 0 : 1)
+                }
+                return (level, isForeign, index, action)
+            }.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map { ($0.3, $0.0) }
+        }
+        let all = matches([whole])
+        let words = whole.text.split(whereSeparator: \.isWhitespace).map { Needle(String($0)) }
+        return all.isEmpty && words.count > 1 ? matches(words) : all
     }
 
     /// 一个名称查找时用的几种样子。转写慢，所以记住。

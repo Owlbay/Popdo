@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Testing
@@ -165,9 +165,9 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) final class 服务页上屏 {
     private let folder = temporaryFolder(), desk = FakeDesk(), bench = ProviderBench()
     deinit { try? FileManager.default.removeItem(at: folder) }
-    private func present() throws -> (TapSettingsWindow, NSWindow) {
+    private func present() throws -> (PopdoSettingsWindow, NSWindow) {
         let app = Composition(shell: RecordingShell(), defaults: UserDefaults.fresh, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, secrets: bench.secrets), model = bench.model
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") {
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") {
             [SidebarEntry("services", "服务", symbol: "server.rack", section: .general) { ServicesPage(model, center: app.pluginCenter) }]
         }
         settings.present("services")

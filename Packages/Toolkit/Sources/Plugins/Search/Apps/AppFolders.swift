@@ -28,6 +28,8 @@ public protocol AppFolders: Sendable {
     func real(_ path: String) -> String
     /// 访达里显示的目录名，如「实用工具」。
     func title(of folder: String) -> String
+    /// 包里实际在的一项，访达定位到它，窗口就停在包内。不是每种包都有 `Contents`；什么也没有返回 nil。
+    func contents(_ path: String) -> String?
 }
 extension Capability where Service == any AppFolders { public static var appFolders: Self { Self("search.appFolders") } }
 
@@ -122,6 +124,10 @@ public struct SystemAppFolders: AppFolders {
     }
     public func real(_ path: String) -> String { Self.real(path) }
     public func title(of folder: String) -> String { FileManager.default.displayName(atPath: folder) }
+    public func contents(_ path: String) -> String? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.real(path))) ?? []
+        return (["Contents", "WrappedBundle"].first(where: names.contains) ?? names.filter { !$0.hasPrefix(".") }.min()).map { "\(path)/\($0)" }
+    }
 
     /// 访达里开着「显示所有文件扩展名」时，系统给的名称带着 .app。
     private static func bare(_ name: String) -> String { name.lowercased().hasSuffix(".app") ? String(name.dropLast(4)) : name }

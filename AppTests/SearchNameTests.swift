@@ -1,7 +1,7 @@
 import AppWords
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 真实的清单，组件都打开。清单只算一次，同一个进程换不了语言，所以分两次跑：第二次在命令前面加 `TEST_RUNNER_POPDO_LANGUAGE=en`。

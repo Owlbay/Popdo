@@ -45,7 +45,7 @@ import UniformTypeIdentifiers
         guard let url = await choose(panel) else { throw .cancelled }
         onChosen()
 
-        let partial = url.deletingLastPathComponent().appending(path: ".MacToolkit-\(UUID().uuidString).partial")
+        let partial = url.deletingLastPathComponent().appending(path: ".Popdo-\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: partial) }   // 替换成功后它已不在，这里只清失败与取消留下的
         // 替换放在 commit 里：取消或停用都在它之前判定，因此不会出现「报了取消、文件却已改掉」。
         return try await owner.run("保存图片", work: {

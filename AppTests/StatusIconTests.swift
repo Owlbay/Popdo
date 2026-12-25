@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 会话开着不走，报什么由测试给。三个动作可以同时进行；长截图借用正式的编号，结束动词按它查。

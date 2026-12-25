@@ -2,7 +2,7 @@ import AppKit
 @testable import CaptureEditor
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 保存面板的结果由测试给定。

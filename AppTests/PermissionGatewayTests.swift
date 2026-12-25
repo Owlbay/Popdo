@@ -1,7 +1,7 @@
 import AppKit
 import CapabilityAccess
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 不受取消影响的一次等待，系统的弹窗就是这样。

@@ -1,6 +1,6 @@
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import SpeechCommon
 import SpeechInsert
 import Testing

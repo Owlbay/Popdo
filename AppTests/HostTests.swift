@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 清单含一个组件；创建实例即计数。
@@ -97,7 +97,7 @@ extension NSMenu {
         let center = make().center
         #expect(center.catalog.plugins.isEmpty && center.catalog.conflicts.isEmpty)
         #expect(center.actions(for: .empty, target: nil, from: .menu).map(\.id) == ["host.search", "host.settings", "host.plugins", "host.quit"])
-        #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.welcome", "host.quit"])   // 不含再开搜索
+        #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.welcome", "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme", "host.quit"])   // 不含再开搜索
         for (action, entry) in [("host.search", EntryID.menu), ("host.settings", .search), ("host.plugins", .search), ("host.welcome", .search), ("host.quit", .menu)] as [(ActionID, EntryID)] {
             _ = try await center.start(Invocation(action: action, source: entry)).value.get()
         }

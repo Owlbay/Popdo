@@ -3,7 +3,7 @@ import AppKit
 import Contracts
 import ExternalRequests
 import Hotkeys
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Synchronization
@@ -137,7 +137,7 @@ private struct NoSecrets: SecretStore {
     private func settings(_ app: Composition, _ body: (SidebarModel, NSWindow) async throws -> Void) async throws {
         let model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start()
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 680))
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 680))
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)      // 像旁白那样声明一声，SwiftUI 才建无障碍树
         defer {
             NSApp.accessibilitySetValue(false, forAttribute: .enhanced)
@@ -179,10 +179,13 @@ private struct NoSecrets: SecretStore {
             dialogs.answer = Answer(button: "start", choice: "30")
             try press("开启剪贴板", .checkBox, window)
             #expect(await eventually { self.top("正在记录", window) != nil && self.top("保存时间", window) != nil })
-            // 次序照画板 ClipSettings：状态行、两行动作、保存、不记录。
-            let order = ["正在记录", "剪贴板历史", "暂停或继续记录", "保存时间", "最多条数", "最大容量", "历史", "不记录"].map { top($0, window) ?? -1 }
+            #expect(top("占用空间", window) == nil)          // 还没有记录
+            try await copy(PasteboardSnapshot(text: "一条"), #require(history(app)))
+            #expect(await eventually { self.top("清理…", window) != nil })
+            // 次序照画板 ClipSettings：状态行、两行动作、保存、占用空间、不记录。
+            let order = ["正在记录", "剪贴板历史", "暂停或继续记录", "保存时间", "最多条数", "最大容量", "占用空间", "清理…", "不记录"].map { top($0, window) ?? -1 }
             #expect(order == order.sorted() && order[0] > 0, "\(order)")
-            #expect(HistoryDesk.load(app.vault.preferences(id, version: 1)).keepDays == 30)
+            #expect(HistoryDesk.load(app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion)).policy == Policy(keep: 30))
             try press("暂停", .button, window)
             #expect(await eventually { self.top("已暂停记录", window) != nil } && history(app)?.state == .paused)
             try press("继续", .button, window)
@@ -214,20 +217,53 @@ private struct NoSecrets: SecretStore {
         let app = try launch()
         await app.pluginCenter.open([id])
         #expect(dialogs.asked.map(\.title) == ["从现在起记录复制的内容？"] && !app.runtime.isOn(id) && history(app) == nil && feed.reads == 0)
-        #expect(HistoryDesk.load(app.vault.preferences(id, version: 1)).consentedAt == nil && app.data.existingDirectory(for: id, kind: .content) == nil)
+        #expect(HistoryDesk.load(app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion)).consentedAt == nil && app.data.existingDirectory(for: id, kind: .content) == nil)
         let question = try #require(dialogs.asked.first)
         // 画板 ClipFirst。
-        #expect(question.rows.map(\.title) == ["记录", "跳过", "保存", "注意"] && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天"] && question.choice?.selected == "7")
+        #expect(question.rows.map(\.title) == ["记录", "跳过", "保存", "注意"] && question.choice?.options.map(\.title) == ["1 天", "7 天", "30 天", "90 天", "1 年", "不限时间"] && question.choice?.selected == "7")
         #expect(question.buttons.map(\.title) == ["取消", "开始记录"])
         dialogs.asked = []; dialogs.answer = Answer(button: "start", choice: "1")
         await app.pluginCenter.open([id])
         #expect(await eventually { self.history(app)?.state == .recording } && dialogs.asked.count == 1)
-        #expect(history(app)?.settings.keepDays == 1)
+        #expect(history(app)?.settings.policy == Policy(keep: 1))
         #expect(try await history(app)?.summary().count == 0)               // 之前复制的不补录
         try await app.runtime.disable([id])
         await app.pluginCenter.open([id])
         #expect(await eventually { self.history(app)?.state == .recording } && dialogs.asked.count == 1)
         try await finish(app)
+    }
+
+    @Test func 正式的环境读得到磁盘余量() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        #expect(try #require(HistoryEnvironment.system(Composition.deskBoard).freeSpace(folder)) > 0)
+    }
+    /// 开关没关，设置重置过，再从菜单打开：有记录就沿用库里的策略，不给选。
+    @Test func 开着时重置设置_再从菜单打开_看到现有策略_同意后不变() async throws {
+        let app = try launch(), first = try await enable(app), mine = Policy(keep: 365, count: 5000, megabytes: nil)
+        var alerts: [String] = []
+        app.dialogs.present = { alert, _ in alerts.append(alert.informativeText); return .alertFirstButtonReturn }
+        try await HistoryDesk(live: first, preferences: app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion), folder: app.data.existingDirectory(for: self.id, kind: .content)).apply { $0.policy = mine }
+        try await copy(PasteboardSnapshot(text: "重置前就有的"), first)
+        await app.pluginCenter.resetPreferences(id)
+        #expect(app.runtime.isOn(id) && !app.vault.hasSaved(id))
+        // 说清楚哪些不变，别的功能没有后半句。
+        #expect(alerts == ["设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。"])
+        #expect(PluginCenterDialogs.reset("capture.shot", "截图").informativeText == "设置回到默认，它的窗口会关闭。快捷键不变。")
+        let history = try #require(try app.runtime.activate(id).0 as? HistoryComponent)
+        #expect(history !== first && history.state == .needsConsent)
+        var panel: UnseenPanel?
+        history.makePanel = { let new = UnseenPanel($0); panel = new; return new }
+        dialogs.answer = Answer(button: "start", choice: "7")
+        let opening = Task { try await app.center.start(Invocation(action: "clipboard.history.open", source: .menu)).value.get() }
+        #expect(await eventually { panel?.model.rows.map(\.title) == ["重置前就有的"] })
+        #expect(dialogs.asked.count == 1 && dialogs.asked.first?.choice == nil && dialogs.asked.first?.rows[2].text == "1 年，最多 5,000 条，容量不限，已有 1 条")
+        #expect(history.state == .recording && history.settings.policy == mine && history.settings.consentedAt != nil)
+        panel?.close()
+        _ = try await opening.value
+        try await finish(app)
+        let store = HistoryStore(folder: try #require(app.data.existingDirectory(for: id, kind: .content)))
+        #expect(try await store.open() == mine)
+        await store.close()
     }
 
     // MARK: 菜单与搜索
@@ -269,15 +305,15 @@ private struct NoSecrets: SecretStore {
 
     // MARK: 定位
 
-    @Test func 去开启与清除历史停在各自那一行() async throws {
+    @Test func 去开启与清理历史停在各自那一行() async throws {
         let app = try launch(), reveal = try #require(app.capabilities.service(.reveal, for: app.ledger.host))
         reveal.reveal(.component(id))
         #expect(shell.calls == ["settings:clipboard"] && app.pluginCenter.landing == SettingsLanding(page: "clipboard", component: id))
         let history = try await enable(app)
-        try await copy(PasteboardSnapshot(text: "有记录才有「清除…」"), history)
+        try await copy(PasteboardSnapshot(text: "有记录才有「清理…」"), history)
         history.goToClear()
         #expect(shell.calls.count == 2 && shell.calls.last == "settings:clipboard" && app.pluginCenter.landing == SettingsLanding(page: "clipboard", anchor: "clear"))
-        let window = UnseenWindow(size: CGSize(width: 636, height: 300))       // 矮到「清除」那行在屏幕外
+        let window = UnseenWindow(size: CGSize(width: 636, height: 300))       // 矮到「占用空间」在屏幕外
         app.pluginCenter.start(); app.shortcuts.start()
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)
         defer {
@@ -287,9 +323,9 @@ private struct NoSecrets: SecretStore {
         let view = NSHostingView(rootView: FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "clipboard").shortcutControls(app.shortcuts))
         window.contentView = view
         func scrolls(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
-        /// 「清除…」与页面看得见的那一段，都是屏幕坐标。
+        /// 「清理…」与页面看得见的那一段，都是屏幕坐标。
         func places() -> (row: CGRect, page: CGRect)? {
-            guard let row = frame("清除…", window), let page = scrolls(view).first else { return nil }
+            guard let row = frame("清理…", window), let page = scrolls(view).first else { return nil }
             return (row, window.convertToScreen(page.convert(page.bounds, to: nil)))
         }
         // 看得见，而且停在中间，不是碰巧露出来。滚动认的是这一格上沿的分隔线，所以会低半行。

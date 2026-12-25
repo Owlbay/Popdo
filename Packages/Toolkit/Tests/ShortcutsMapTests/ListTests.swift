@@ -20,7 +20,7 @@ import ToolkitTestSupport
 
     @Test func 冲突组在最前_成对_不在原组重复_两行各有去处() async throws {
         let desk = try Desk(Self.clash()), model = try await desk.open()
-        #expect(model.lines == ["⌄ 冲突 2", "窗口截图", "应用程序窗口", "剪贴板历史", "⌄ Popdo 3", "搜索", "区域截图", "截图翻译", "› 固定按键 3", "› 画板", "› 系统 3", MapList.blind])
+        #expect(model.lines == ["⌄ 冲突 2", "窗口截图", "应用程序窗口", "剪贴板历史", "› 画板", "⌄ Popdo 3", "搜索", "区域截图", "截图翻译", "› 固定按键 3", "› 系统 3", MapList.blind])
         let own = try #require(model.row("窗口截图")), other = try #require(model.row("应用程序窗口")), alone = try #require(model.row("剪贴板历史"))
         #expect(own.reason == "「应用程序窗口」在用" && own.isConflict && own.keys == [Keystroke(down)] && own.destination == .edit("demo.窗口截图"))
         #expect(other.detail == "系统 · 调度中心" && other.keys.isEmpty && other.reason == nil && other.destination?.title == "打开系统设置")
@@ -40,12 +40,12 @@ import ToolkitTestSupport
     }
     @Test func 没有冲突时没有这一组() async throws {
         let model = try await Desk(FakeDirectory([own("搜索", jay)], system: [system("应用程序窗口", down)])).open()
-        #expect(model.lines == ["⌄ Popdo 1", "搜索", "› 画板", "› 系统 1", MapList.blind])
+        #expect(model.lines == ["› 画板", "⌄ Popdo 1", "搜索", "› 系统 1", MapList.blind])
         #expect(!model.lines.contains { $0.contains("冲突") || $0.contains("可用") })
     }
     @Test func 没设过快捷键_只有一行_去设置() async throws {
         let desk = try Desk(FakeDirectory()), model = try await desk.open()
-        #expect(model.lines.prefix(2) == ["⌄ Popdo", "还没有设置快捷键"] && model.destination == .bind)
+        #expect(model.lines.prefix(3) == ["› 画板", "⌄ Popdo", "还没有设置快捷键"] && model.destination == .bind)
         model.go()
         #expect(desk.hosts.reveal.targets == [.shortcuts] && desk.component.panel == nil)
     }
@@ -55,7 +55,7 @@ import ToolkitTestSupport
     }
     @Test func 没在生效又没有原因的_留在原组_键帽半透明() async throws {
         let model = try await Desk(FakeDirectory([own("搜索", jay), own("窗口截图", down, .idle)], system: [system("应用程序窗口", down)])).open()
-        #expect(model.lines.prefix(3) == ["⌄ Popdo 2", "搜索", "窗口截图"])
+        #expect(model.lines.prefix(4) == ["› 画板", "⌄ Popdo 2", "搜索", "窗口截图"])
         let idle = try #require(model.row("窗口截图")), plain = try #require(model.row("搜索"))
         #expect(idle.isCapDimmed && idle.reason == nil && !idle.isConflict && idle.destination == .edit("demo.窗口截图"))
         #expect(!plain.isCapDimmed && !plain.isDimmed)

@@ -2,8 +2,8 @@ import AppKit
 import Combine
 import Contracts
 @_spi(Appearance) import Look
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -113,6 +113,53 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
         #expect(app.pluginCenter.damagedHostItems.isEmpty && !app.pluginCenter.showsOverview)
     }
 
+    /// 宿主组件在场的应用。搜索里换的那一下交给用替身系统的这一份，不动真的应用。
+    /// 不走 `launch()`：那会让一份真的外观管理在挂起期间盯着整个应用，别的用例跟着受影响；接线在「接在启动里」看。
+    private func host() throws -> (app: Composition, shell: RecordingShell, center: AppearanceCenter, commands: CommandSource) {
+        let shell = RecordingShell(), center = make()
+        shell.appearance = center
+        let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
+                              registrations: [.hostAppearance], plugins: [])
+        _ = try app.runtime.activate(.host)
+        return (app, shell, center, try #require(app.makeSearchSources().first as? CommandSource))
+    }
+    private func run(_ action: ActionID, in app: Composition) async throws {
+        _ = try await app.center.start(Invocation(action: action, source: .search)).value.get()
+    }
+
+    @Test(arguments: [(AppearanceMode.dark, "深色"), (.light, "浅色"), (.system, "外观跟随系统")])
+    func 搜索里换外观_当场换并存下_重开仍是它_之后不再列(_ mode: AppearanceMode, _ title: String) async throws {
+        let (app, _, center, commands) = try host()
+        if mode == .system { restoring { center.choose(.dark) } }
+        #expect(commands.rows(title).contains { $0.title == title })
+        try await run(ActionID("host.appearance.\(mode.rawValue)"), in: app)
+        #expect(center.mode == mode && desk.set.last == (mode == .system ? "跟随" : mode == .dark ? dark : light))
+        #expect(make().mode == mode)                                                                  // 重开应用
+        #expect(!commands.rows(title).contains { $0.title == title })
+        #expect(app.center.availability(of: ActionID("host.appearance.\(mode.rawValue)"), from: .search) == .notAccepted)
+    }
+
+    @Test func 搜索里更换主题_打开通用页() async throws {
+        let (app, shell, _, _) = try host()
+        try await run("host.appearance.theme", in: app)
+        #expect(shell.calls == ["settings:general"])
+    }
+
+    @Test func 外观命令的叫法_选着深色时搜深色只有更换主题() throws {
+        let (app, _, center, commands) = try host()
+        func titles(_ query: String) -> [String] { commands.rows(query).map(\.title) }
+        #expect(titles("") == ["设置…", "管理功能…", "首次设置…", "深色", "浅色", "更换主题…", "退出"] && titles("tc") == ["退出"])   // 新命令不挤掉「退出」的末位，也不撞它的首字母
+        for query in ["深色", "夜间", "暗色", "dark"] { #expect(titles(query) == ["深色", "更换主题…"], "\(query)") }
+        for query in ["浅色", "日间", "亮色", "light"] { #expect(titles(query) == ["浅色", "更换主题…"], "\(query)") }
+        for query in ["主题", "皮肤", "配色"] { #expect(titles(query) == ["更换主题…"], "\(query)") }
+        #expect(titles("外观") == ["更换主题…"])                                                           // 已经跟随系统，不列它
+        restoring { center.choose(.dark) }
+        for query in ["深色", "夜间", "暗色", "dark"] { #expect(titles(query) == ["更换主题…"], "\(query)") }
+        #expect(titles("外观") == ["更换主题…", "外观跟随系统"])
+        for entry in [EntryID.menu, .hotkey] { #expect(app.center.actions(for: .empty, from: entry).allSatisfy { !$0.id.rawValue.hasPrefix("host.appearance") }) }
+        #expect(!app.favorites.canPin("host.appearance.light") && app.hotkeys.bindings.isEmpty)
+    }
+
     @Test func 套件在后台放掉_窗口留到主线程才拆() {
         #expect(isReleasedOnMain {
             let suite = 外观设置(), window = Stage(NSHostingView(rootView: Fill()))
@@ -209,13 +256,15 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
     }
 
     @Test func 接在启动里() throws {
-        let app = Composition(shell: RecordingShell(), defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
+        let shell = RecordingShell()
+        let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
                               registrations: [.hostAppearance], plugins: [])
         restoring {
             LookState.apply(LookState(theme: warm, increasesContrast: false, reducesTransparency: false))
             app.launch()
             #expect(LookState.current.theme.id == "default" && NSApp.appearance == nil)
         }
+        #expect(app.runtime.liveInstance(of: .host) != nil)                                           // 搜索第一次打开就分得出哪种不列
         #expect(app.registered[0].pages(app).map(\.id) == ["general"])
     }
 }
@@ -287,7 +336,7 @@ private struct Fill: View {
         let center = try make(), isDrawn = !NSApp.isFullKeyboardAccessEnabled                          // 开了由系统画
         let model = SidebarModel { [GeneralPage.entry(center)] }
         model.open(nil); defer { model.close() }
-        let window = show(TapSettingsView(model: model) { _ in }, size: CGSize(width: 820, height: 560))
+        let window = show(PopdoSettingsView(model: model) { _ in }, size: CGSize(width: 820, height: 560))
         func focus() -> String { (window.firstResponder as? NSControl)?.accessibilityLabel() ?? "" }
         func ringed() -> String { func find(_ view: NSView) -> NSView? { view is FocusRing ? view.superview : view.subviews.lazy.compactMap(find).first }
             return (find(window.contentView!) as? NSControl)?.accessibilityLabel() ?? "" }
@@ -378,7 +427,7 @@ private struct Fill: View {
     /// 应用的外观用替身，不真的换。
     @Test func 设置窗里从侧栏按Tab走到两行_左右键换选() async throws {
         let desk = Desk(), center = AppearanceCenter(preferences: PreferenceVault(defaults: .fresh).preferences("host.appearance", version: 1), system: desk.system)
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [GeneralPage.entry(center)] }
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [GeneralPage.entry(center)] }
         settings.present()
         let window = try #require(settings.window); defer { window.close() }
         try #require(await eventually { window.isKeyWindow && window.firstResponder is NSTableView })

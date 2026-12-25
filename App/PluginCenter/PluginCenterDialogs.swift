@@ -52,7 +52,11 @@ import PluginRuntime
         addCancel(to: alert)
         return alert
     }
-    static func reset(_ name: String) -> NSAlert { reset("「\(name)」的设置", keeps: "设置回到默认，它的窗口会关闭。快捷键不变。") }
+    static func reset(_ id: ComponentID, _ name: String) -> NSAlert {
+        // 它的保存时间和上限跟着历史库走，有历史时重置改不了，不说就与「回到默认」相反。
+        let isKept = id == "clipboard.history"
+        return reset("「\(name)」的设置", keeps: "设置回到默认，它的窗口会关闭。快捷键不变\(isKept ? "，已有历史的保存时间和上限不变" : "")。")
+    }
     static func reset(_ title: String, keeps: String) -> NSAlert {
         let alert = make("重置\(title)？", keeps)
         addDestructive("重置", to: alert)

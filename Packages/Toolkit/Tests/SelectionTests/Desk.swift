@@ -15,6 +15,11 @@ import ToolkitTestSupport
     /// 问过多少次「它还在吗」。
     private(set) var checks = 0
     var live: ActionError?
+    /// 各窗口里有哪些控件，由内到外。不管指针在哪都照样报，筛选归选区。
+    var elements: [CGWindowID: [CGRect]] = [:]
+    /// 问控件时停在这道闸上。
+    var elementGate: Gate?
+    private(set) var lookups = 0
     /// 倒计时每睡一次停在一道闸上，由测试放行。
     private(set) var ticks: [(length: Duration, gate: Gate)] = []
     /// 旁白念过的话。
@@ -39,7 +44,14 @@ import ToolkitTestSupport
                 }
             },
             sleep: { [unowned self] in let gate = Gate(); ticks.append(($0, gate)); await gate.wait() },
-            windowCheck: .milliseconds(5), noticeTime: noticeTime, announce: { [unowned self] in said.append($0) }))
+            windowCheck: .milliseconds(5), noticeTime: noticeTime, announce: { [unowned self] in said.append($0) },
+            elements: { [unowned self] _, window, _ in await look(into: window) }))
+    }
+    private func look(into window: ScreenTarget.Window) async -> [CGRect] {
+        lookups += 1
+        let found = elements[window.number] ?? []
+        await elementGate?.wait()
+        return found
     }
     static func screen(_ id: CGDirectDisplayID = 1, scale: CGFloat = 2, width: Int = 200, height: Int = 100, at origin: CGPoint = CGPoint(x: 60, y: 60)) -> SelectionScreen {
         SelectionScreen(display: .init(id: id, uuid: "屏\(id)", pixelWidth: width, pixelHeight: height, scale: scale),
@@ -67,6 +79,10 @@ extension Stage {
     func hover(_ x: CGFloat, _ y: CGFloat) {
         view.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: CGPoint(x: x / screen.display.scale, y: screen.frame.height - y / screen.display.scale), modifierFlags: [], timestamp: 0,
                                                  windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+    }
+    /// 普通滚轮一格，正数向上。
+    func wheel(_ lines: Int32) {
+        view.scrollWheel(with: NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0)!)!)
     }
     func click(_ x: CGFloat, _ y: CGFloat) { mouse(.leftMouseDown, x, y); mouse(.leftMouseUp, x, y) }
     func drag(_ x: CGFloat, _ y: CGFloat, to endX: CGFloat, _ endY: CGFloat, release: Bool = true) {

@@ -1,7 +1,7 @@
 import AppKit
 @testable import ClipboardHistory
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 装配后的真实应用里走一遍：真的面板、键盘与按键分发。剪贴板是自己命名的，不碰用户的。
@@ -17,7 +17,7 @@ import Testing
         init(_ root: URL) { self.root = root }
         func url(_ kind: DataClass) throws(ActionError) -> URL { root }
     }
-    private let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), folder = temporaryFolder()
+    private let app: Composition, board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), folder = temporaryFolder()
     private let front = NSWorkspace.shared.frontmostApplication
     private var history: HistoryComponent? { app.runtime.liveInstance(of: "clipboard.history") as? HistoryComponent }
     private var panel: HistoryPanel? { NSApp.windows.lazy.compactMap { $0 as? HistoryPanel }.first { $0.isVisible } }
@@ -32,7 +32,7 @@ import Testing
         }
         var settings = HistorySettings()
         settings.consentedAt = Date()
-        try app.vault.preferences("clipboard.history", version: 1).save(settings)
+        try app.vault.preferences("clipboard.history", version: HistoryComponent.manifest.settingsVersion).save(settings)
         try app.runtime.enable(["clipboard.history"])
     }
     isolated deinit { board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }

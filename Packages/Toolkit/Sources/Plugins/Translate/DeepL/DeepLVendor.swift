@@ -33,15 +33,14 @@ public struct DeepLVendor: TranslationVendor {
     public func call(_ request: TranslationRequest, fields: VendorFields) -> VendorCall { VendorCall(path: "v2/translate", body: .json(body(request))) }
 
     public func authenticate(_ call: VendorCall, fields: VendorFields, secret: String, now: Date, salt: String) throws(VendorMismatch) -> VendorAuth {
-        // 免费密钥以 `:fx` 结尾。发错主机必然被拒，也不去试另一个（API-01）。
-        let isFreeKey = secret.hasSuffix(":fx"), isFreePlan = fields.host == Self.freeHost
-        if isFreeKey != isFreePlan { throw VendorMismatch(isFreeKey ? "密钥是 Free 的，套餐选了 Pro" : "密钥是 Pro 的，套餐选了 Free") }
+        // 以 `:fx` 结尾的一定是免费密钥，发给 Pro 必然被拒。不带它的说不准：官方没说新的免费档带不带，照发；被拒了也不去试另一个主机（API-01）。
+        if secret.hasSuffix(":fx"), fields.host != Self.freeHost { throw VendorMismatch("密钥是 Free 的，套餐选了 Pro") }
         return VendorAuth(headers: ["Authorization": "DeepL-Auth-Key \(secret)"])
     }
     /// 按 Unicode 码点计费。
     public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String {
         let count = request.segments.joined(separator: "\n").unicodeScalars.count
-        return "\(count.formatted()) 字符，" + (fields.host == Self.freeHost ? "计入每月额度" : "按用量计费")
+        return "\(count.formatted()) 字符，" + (fields.host == Self.freeHost ? "计入免费额度" : "按用量计费")
     }
     public func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure> {
         switch status {

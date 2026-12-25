@@ -1,24 +1,24 @@
 import AppKit
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 @testable import Selection
 @testable import StillCapture
 import Testing
 
-/// 真机采集。需要屏幕录制授权，默认跳过；测试自己不请求授权、不弹窗。先在系统设置里允许 MacToolkit，再运行：
+/// 真机采集。需要屏幕录制授权，默认跳过；测试自己不请求授权、不弹窗。先在系统设置里允许 Popdo，再运行：
 ///
-///     TEST_RUNNER_MACTOOLKIT_REAL_CAPTURE=1 xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' \
+///     TEST_RUNNER_POPDO_REAL_CAPTURE=1 xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' \
 ///         -derivedDataPath build/DerivedData test -only-testing:AppTests/真机采集
 ///
 /// 只拍自己开的几扇小窗，每块连着的屏幕各走一遍。要覆盖两种缩放，先接好一块 1 倍屏和一块 2 倍屏。
-@MainActor @Suite(.serialized, .ownsScreen, .enabled(if: ProcessInfo.processInfo.environment["MACTOOLKIT_REAL_CAPTURE"] == "1"))
+@MainActor @Suite(.serialized, .ownsScreen, .enabled(if: ProcessInfo.processInfo.environment["POPDO_REAL_CAPTURE"] == "1"))
 struct 真机采集 {
     /// 不排除任何应用，才能拿自己的窗口当目标。
     let any = SystemStillCapture(ownProcess: 0)
     let screens = SelectionEnvironment.system.screens()
 
     init() throws {
-        try #require(CGPreflightScreenCaptureAccess(), "没有屏幕录制授权：在「系统设置 › 隐私与安全性 › 录屏与系统录音」里允许 MacToolkit 后重试")
+        try #require(CGPreflightScreenCaptureAccess(), "没有屏幕录制授权：在「系统设置 › 隐私与安全性 › 录屏与系统录音」里允许 Popdo 后重试")
         print("覆盖的缩放：", Set(screens.map(\.display.scale)).sorted())
     }
 

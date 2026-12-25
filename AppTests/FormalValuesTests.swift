@@ -1,6 +1,6 @@
 import AppKit
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SpeechCommon
 import Testing
@@ -13,9 +13,9 @@ import Testing
         #expect(delegate.composition == nil)
     }
     @Test func 正式的位置没有变() {
-        let home = URL.homeDirectory.path + "/Library/Application Support/local.mactoolkit.app"
+        let home = URL.homeDirectory.path + "/Library/Application Support/local.popdo.app"
         #expect(AppDelegate.dataFolder.path == home + "/Data" && AppDelegate.lockFile.path == home + "/instance.lock")
-        #expect(Bundle.main.bundleIdentifier == "local.mactoolkit.app")   // `UserDefaults.standard` 的域
+        #expect(Bundle.main.bundleIdentifier == "local.popdo.app")   // `UserDefaults.standard` 的域
     }
     /// 什么都不传，按正式的整张登记表装配并启动一次。
     @Test func 不传就是替身() async throws {

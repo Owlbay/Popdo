@@ -48,6 +48,25 @@ import TranslateTestSupport
         #expect(await eventually { if case .failed = model.phase { true } else { false } })
         #expect(laid(model).main?.face.title == "改密钥…")
     }
+    @Test("出处在译文与底栏之间，上下各 14；译文再长它也在滚动的外面") func credit() async throws {
+        let desk = Desk()
+        Self.translate(desk)
+        desk.local.routes = [Credits.route(Credits.niu)]
+        var acts: [String] = []
+        let card = laid(await desk.done(.lines(Self.lines()))) { acts.append("\($0)") }, credit = try #require(shown(card).first { $0 is CreditButton })
+        #expect(card.frame.size == CGSize(width: 470, height: 194) && name(credit) == "由小牛翻译提供技术支持")
+        #expect(frame(credit, in: card).minX == 18 && frame(credit, in: card).minY == 122 && credit.frame.height == 16)
+        #expect(shown(card).filter { $0 is PanelButton }.map { frame($0, in: card).midY }.allSatisfy { $0 == 168 })
+        #expect(card.keyStops.map(name) == ["由小牛翻译提供技术支持", "翻译方向", "这次用的翻译服务", "钉住译文", "在窗口中打开", "复制译文"] && card.main?.face.title == "复制译文")
+        credit.sendAction(credit.action, to: credit.target)
+        #expect(acts == ["credit"])
+
+        let many = (0..<40).map { ("line \($0)", "第\($0)行") }
+        Self.translate(desk, many)
+        desk.local.routes = [Credits.route(Credits.google, "谷歌翻译")]
+        let long = laid(await desk.done(.lines(Self.lines(many)))), stuck = try #require(shown(long).first { $0 is CreditButton })
+        #expect(long.frame.height == 346 && frame(stuck, in: long).minY == 274 && !shown(long).map(name).contains("钉住译文"))
+    }
     @Test("段数对不上时整块译文在上、整块原文在下，不伪造对应") func unmatched() async throws {
         let desk = Desk()
         desk.local.onStart = { $0.send(.finished(TranslationOutput(text: "合成一段", segments: ["合成一段"], from: "en"))) }

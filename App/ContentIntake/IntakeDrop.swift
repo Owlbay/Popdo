@@ -13,6 +13,10 @@ import Contracts
 
     /// 只读原件，所以要「拷贝」；对方不给时退到不动原件的另外两种。都不给就不收，绝不认「移动」。
     static func operation(_ mask: NSDragOperation) -> NSDragOperation { [.copy, .generic, .link].first(where: mask.contains) ?? [] }
+    /// 同上；面板自己拖出去的结果又经过它时不收，那不是交来的东西。
+    static func operation(_ drag: any NSDraggingInfo, on panel: AnyObject) -> NSDragOperation {
+        drag.draggingSource.map { $0 as AnyObject === panel } == true ? [] : operation(drag.draggingSourceOperationMask)
+    }
 
     /// 次序：文件、图片、只许诺了文件、文字。没有认得的返回 nil。
     /// - Parameter imageName: 没有文件名的图片叫什么。

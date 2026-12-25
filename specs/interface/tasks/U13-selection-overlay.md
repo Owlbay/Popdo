@@ -37,5 +37,5 @@ CaptureStart、Capture、CaptureDark、LongShotWindow、LongShotScreen、LongSta
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] 报告里写明：悬停提示在选区面板上是否实测出得来（没法实测就写没测，U14 据此决定要不要自画名称牌）。

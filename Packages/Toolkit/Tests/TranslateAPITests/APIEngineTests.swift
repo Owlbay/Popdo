@@ -64,7 +64,7 @@ import TranslateTestSupport
         #expect(shown.title == "测试测试厂商？" && shown.content == .text("Hello, world.") && shown.confirm == "测试")
         #expect(shown.rows == [ReviewRow("地址", "api.example.invalid"), ReviewRow("费用", "1 段")])
         #expect(request.url?.absoluteString == "https://api.example.invalid/translate" && request.carries("Hello, world."))
-        #expect(desk.providers.kinds.map(\.id) == ["fake", "stamp", "model"] && !ProviderKind.fake.hasModels)
+        #expect(desk.providers.kinds.map(\.id) == ["fake", "stamp", "extra", "model"] && !ProviderKind.fake.hasModels)
     }
     @Test("密钥与套餐对不上：写明是哪一项，请求没有发出；存下也不能用") func mismatch() async throws {
         let desk = try await APIDesk(empty: true)
@@ -104,6 +104,46 @@ import TranslateTestSupport
         #expect(first["q"] == "denied" && first["app"] == "demo-app" && first["sign"] == "6-demo-app-stamp-secret-true" && first.count == 4)
         #expect(first["salt"]?.isEmpty == false && first["salt"] != last["salt"])   // 每次确认后都是新的
         #expect(!"\(desk.asked)".contains(APIDesk.stampKey) && !"\(desk.asked)".contains("salt"))
+    }
+
+    // MARK: 网址参数、区域、没有密钥
+
+    @Test("没有密钥也能测试、能翻译；区域填了才带；网址参数照样发出，加号不走样") func keyless() async throws {
+        let desk = try await APIDesk(), plain = try await desk.addExtra(), regional = try await desk.addExtra(region: " eastasia ")
+        #expect(desk.routes.map(\.state) == [.ready, .ready, .ready])
+        for id in [plain, regional] {
+            let log = try await desk.sending("denied", from: "en", by: id)
+            #expect(await eventually { log.events.last == .finished(TranslationOutput(text: "译", segments: ["译"], from: "en")) })
+        }
+        #expect(desk.sent.map { $0.url?.absoluteString } == Array(repeating: "https://extra.example.invalid/translate?api-version=1&note=a%2Bb", count: 2))
+        #expect(desk.sent.map { $0.value(forHTTPHeaderField: "X-Key") } == [nil, nil] && desk.sent.map { $0.value(forHTTPHeaderField: "X-Region") } == [nil, "eastasia"])
+    }
+    @Test("要密钥的没有密钥时照旧报密钥无效；不要的收到空串") func secrets() throws {
+        let service = ServiceConfiguration(id: "x", name: "x", kind: "x", purpose: .translate, endpoint: try ServiceEndpoint(APIDesk.address), region: "eastasia")
+        let request = TranslationRequest(segments: ["a"], from: "en", to: "zh-Hans", route: TranslationRoute(engine: "translate.api"))
+        func headers(_ vendor: any TranslationVendor, _ secret: Secret?) throws(ExternalError) -> [String: String] {
+            let adapter = VendorAdapter(vendor: vendor, request: request)
+            return try adapter.authentication(for: try adapter.draft((), for: service), service: service, secret: secret, at: .distantPast).headers
+        }
+        #expect(throws: ExternalError.unauthorized) { try headers(FakeVendor(), nil) }
+        #expect(try headers(ExtraVendor(), nil) == ["X-Region": "eastasia"])
+        #expect(try headers(ExtraVendor(), Secret("k")) == ["X-Region": "eastasia", "X-Key": "k"])
+    }
+    @Test("网址参数算在确认的内容里：换了参数，旧确认失效，什么都不发") func query() async throws {
+        let desk = try await APIDesk(), id = try await desk.addExtra(), client = desk.center.client(for: desk.bench.ledger.host)
+        func call(_ version: String) -> ExternalCall<VendorAdapter> {
+            ExternalCall(VendorAdapter(vendor: ExtraVendor(version: version), request: TranslationRequest(segments: ["a"], from: "en", to: "zh-Hans", route: desk.route(of: id))), input: (), service: id)
+        }
+        for (version, sent) in [("2", 0), ("1", 1)] {
+            guard case .approved(let approval) = try await client.confirm(call("1")) else { Issue.record("没有确认"); return }
+            if sent == 0 { await #expect(throws: ExternalError.stale) { try await client.send(call(version), approval: approval) } } else { _ = try await client.send(call(version), approval: approval) }
+            #expect(desk.sent.count == sent)
+        }
+    }
+    @Test("出处跟着路线，没有的是空") func credit() async throws {
+        let desk = try await APIDesk()
+        _ = try await desk.addExtra()
+        #expect(desk.routes.map(\.credit) == [nil, ExtraVendor.credit])
     }
 
     // MARK: 预检与语言
@@ -193,6 +233,36 @@ import TranslateTestSupport
         #expect(await log.reaches(.detected("en"), .waiting(.confirm), .working(.sending), .failed(expected)))
         await desk.settle()
         #expect(desk.sent.count == 1 && desk.asked.count == 1 && desk.kit.remote.runs.isEmpty)
+    }
+    @Test("厂商说得清的，非 2xx 也整路到面板，不变成「出错（400）」", arguments: [
+        (400, "language", "附加厂商不支持日语", .changeService), (200, "language", "附加厂商不支持日语", .changeService), (400, "long", "5,312 / 5,000 字符", .pickPart),
+        (403, "off", "没开启这个接口", .setUp), (200, "off", "没开启这个接口", .setUp), (400, "blocked", "内容被拦下了", .changeService), (500, "unknown", "认不出语言", .pickSource),
+        (400, "400074", "附加厂商出错（400074）", .retry(asks: true)), (503, "503000", "附加厂商出错（503000）", .retry(asks: true)), (400, "<html>", "附加厂商出错（400）", .retry(asks: true)),
+        (402, "402", "附加厂商余额不足", .changeService), (402, "402001", "附加厂商出错（402001）", .retry(asks: true)),
+    ] as [(Int, String, String, PanelNotice.Button)]) func spoken(_ status: Int, _ body: String, _ text: String, _ button: PanelNotice.Button) async throws {
+        let desk = try await APIDesk(), id = try await desk.addExtra(), model = desk.open("denied", by: id)
+        #expect(await eventually { model.phase == .waiting(.confirm) })
+        desk.transport.script = .init(status: status, text: body)
+        model.press(.send)
+        #expect(await eventually { model.notice?.text == text })
+        #expect(model.notice?.buttons == [button] && desk.sent.count == 1 && desk.asked.count == 1)
+    }
+    @Test("记下的只配它自己那次回复：取消、限制、过期、断网照公共错误走；钥匙串与电脑时间的原因原样给出") func heard() {
+        let adapter = VendorAdapter(vendor: ExtraVendor(), request: TranslationRequest(segments: ["a"], from: "en", to: "zh-Hans", route: TranslationRoute(engine: "translate.api")))
+        let error = adapter.failure(status: 400, body: Data("language".utf8))
+        #expect(error == .server(400) && adapter.failure(for: error) == .unsupported("ja"))
+        for (error, expected) in [(.cancelled, .cancelled), (.systemOnly, .systemOnly), (.stale, .engineClosed), (.offline, .offline), (.noReply(mayCharge: true), .timeout(billed: true)), (.noSecret, .refused("钥匙串没有给出密钥", .setUp))] as [(ExternalError, TranslationFailure)] {
+            #expect(adapter.failure(for: error) == expected)
+        }
+    }
+    @Test("测试时遇到：说清的原因原样给表单；六位业务码撤掉「已验证」，对方一时故障留着", arguments: [
+        (403, "off", .rejected("没开启这个接口"), false), (200, "off", .rejected("没开启这个接口"), false), (400, "400074", .server(400074), false), (503, "503000", .server(503), true), (500, "off", .server(500), true),
+    ] as [(Int, String, ExternalError, Bool)]) func verdict(_ status: Int, _ body: String, _ expected: ExternalError, _ stays: Bool) async throws {
+        let desk = try await APIDesk(), id = try await desk.addExtra()
+        desk.transport.script = .init(status: status, text: body)
+        let test = await desk.providers.test(try #require(desk.providers.draft(of: id)))
+        #expect(throws: expected) { try test.result.get() }
+        #expect(desk.routes.last?.state == (stays ? .ready : .issue("要先测试")))
     }
     @Test("超时按收不收费分两句；重试要重新确认，没确认就没有第二次请求；原文还在", arguments: [(true, "没收到结果，可能已计费"), (false, "没收到完整结果，服务可能已处理过")])
     func timeout(_ metered: Bool, _ text: String) async throws {

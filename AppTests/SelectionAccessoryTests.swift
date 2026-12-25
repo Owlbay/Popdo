@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 import ExternalRequests
 import Hotkeys
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import Selection
 import Testing

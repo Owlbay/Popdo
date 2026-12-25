@@ -16,7 +16,7 @@ import Testing
         throw HotkeyRejection.occupied
     }
     func send(_ kind: Int, id: UInt32) -> OSStatus {
-        var event: EventRef?, key = EventHotKeyID(signature: 0x4D54_4B54, id: id)
+        var event: EventRef?, key = EventHotKeyID(signature: 0x5050_444F, id: id)
         CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kind), 0, 0, &event)
         SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &key)
         defer { ReleaseEvent(event) }

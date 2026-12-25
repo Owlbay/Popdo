@@ -56,12 +56,20 @@ flowchart TD
     App --> API[TranslateAPI]
     App --> DeepL[TranslateDeepL]
     App --> Youdao[TranslateYoudao]
+    App --> Google[TranslateGoogle]
+    App --> Azure[TranslateAzure]
+    App --> Niu[TranslateNiu]
+    App --> Libre[TranslateLibre]
     Panel --> Common[TranslateCommon]
     System --> Common
     Model --> Common
     API --> Common
     DeepL --> Common
     Youdao --> Common
+    Google --> Common
+    Azure --> Common
+    Niu --> Common
+    Libre --> Common
     Panel --> Look
     Panel --> Selection
     Model --> Ext["ExternalRequests（T13）· Providers（T14）"]
@@ -78,6 +86,10 @@ flowchart TD
 | `API` | `TranslateAPI` | T29 | 组件 `translate.api`，把厂商协议接到外接出口 |
 | `DeepL` | `TranslateDeepL` | T29 | DeepL 适配器，纯函数 |
 | `Youdao` | `TranslateYoudao` | T30 | 有道适配器，纯函数 |
+| `Google` | `TranslateGoogle` | [免费额度的翻译服务](../../free-translation/spec.md) T03 | 谷歌翻译适配器，纯函数 |
+| `Azure` | `TranslateAzure` | [免费额度的翻译服务](../../free-translation/spec.md) T04 | 微软翻译适配器，纯函数 |
+| `Niu` | `TranslateNiu` | [免费额度的翻译服务](../../free-translation/spec.md) T05 | 小牛翻译适配器，纯函数 |
+| `Libre` | `TranslateLibre` | [免费额度的翻译服务](../../free-translation/spec.md) T06 | LibreTranslate 适配器，纯函数 |
 
 - **与任务索引的两处出入。** 索引写的是 `API/Core`、`API/DeepL`、`API/Youdao` 三层目录；`DependencyTests` 只认两层，三层目录里的目标它看不见，互相导入也不会报。所以摊平成 `API`、`DeepL`、`Youdao`，厂商协议按 MOD-06 的原话放进公共部分 `Common`。适配器因此只导入 `TranslateCommon`，连 `TranslateAPI` 都不导入。
 - `App/Info.plist` 改放 `Config/App-Info.plist`：`App/` 是同步文件夹，放进去会被当成资源再拷一次，要改工程文件才能排除；放 `Config/` 只需在 `App.xcconfig` 加一行 `INFOPLIST_FILE`（这一行与空属性表由框架卡 F03 加好，T26 只往表里填 `NSServices`）。它与 `GENERATE_INFOPLIST_FILE = YES` 合并生效，F03 已实测。
@@ -91,11 +103,16 @@ component("TranslateModel", path: "Translate/Model", services: ["TranslateCommon
 component("TranslateAPI", path: "Translate/API", services: ["TranslateCommon", "ExternalRequests", "Providers"]),      // T29
 component("TranslateDeepL", path: "Translate/DeepL", services: ["TranslateCommon"]),      // T29
 component("TranslateYoudao", path: "Translate/Youdao", services: ["TranslateCommon"]),    // T30
+// 下面四行随「免费额度的翻译服务」加
+component("TranslateGoogle", path: "Translate/Google", services: ["TranslateCommon"]),
+component("TranslateAzure", path: "Translate/Azure", services: ["TranslateCommon"]),
+component("TranslateNiu", path: "Translate/Niu", services: ["TranslateCommon"]),
+component("TranslateLibre", path: "Translate/Libre", services: ["TranslateCommon"]),
 ```
 
 `ExternalRequests` 是 T13 已落地的目标名（能力 `.external`）；`Providers` 是 T14 的目标名（能力 `.providers`，`ProviderDirectory` 继承 T13 的 `ServiceDirectory`，用途用 `ServicePurpose.translate`，编号用 `ServiceID`），见[框架扩展设计](framework.md)第 4 节。
 
-**去掉一个引擎**：删它的目录、登记文件、`Plugins.swift` 里的名字和 `Package.swift` 里的行，其余不动。DeepL 与有道没有各自的登记文件，共用 `App/Composition/Translate/Vendors+Registration.swift`（登记名 `.translateVendors`），去掉其中一家是删那里它的导入与它那一行；去掉翻译接口时这份文件连同 `.translateVendors` 一起去掉，它导入了 `TranslateAPI`。三个真实引擎全去掉后，`TranslatePanelTests` 用测试引擎照跑（T26 完成标准、A32）。
+**去掉一个引擎**：删它的目录、登记文件、`Plugins.swift` 里的名字和 `Package.swift` 里的行，其余不动。各家厂商没有各自的登记文件，共用 `App/Composition/Translate/Vendors+Registration.swift`（登记名 `.translateVendors`），去掉其中一家是删那里它的导入与它那一行；去掉翻译接口时这份文件连同 `.translateVendors` 一起去掉，它导入了 `TranslateAPI`。三个真实引擎全去掉后，`TranslatePanelTests` 用测试引擎照跑（T26 完成标准、A32）。
 
 顺序：T26 → T27；T28、T29 等 T14；T30 等 T29；TR 等 T26、T27、T23 与选区那两项框架能力。T27、T28、T29 可并行，T30 与 T28 可并行。
 
@@ -136,6 +153,7 @@ public struct RouteInfo: Sendable, Identifiable {
     public var title: String, symbol: String
     public var isExternal: Bool
     public var state: State
+    public var credit: VendorCredit?          // 译文旁要写的出处，默认 nil
 }
 public struct LanguageOption: Sendable, Hashable { public var id: LanguageID; public var needsDownload: Bool }
 
@@ -163,8 +181,9 @@ public enum Working: Sendable, Equatable { case downloading(LanguageID), sending
 public enum TranslationFailure: Error, Sendable, Equatable {
     case cancelled, unknownLanguage, unsupported(LanguageID), sameLanguage(LanguageID)
     case tooLong(count: Int, limit: Int, unit: Unit)          // Unit: characters, segments, kilobytes
-    case needsSetup, badKey, forbidden, rateLimited, quota(Quota)   // Quota: monthly, balance
+    case needsSetup, badKey, forbidden, rateLimited, quota(Quota)   // Quota: monthly, balance；monthly 指免费额度用完，不一定按月
     case offline, unreachable, server(Int?), timeout(billed: Bool), interrupted, clockSkew, redirected, badReply
+    case refused(String, Remedy)              // 厂商说得清、上面装不下的原因，原样显示。Remedy: setUp（服务设置…）、changeService（换服务）
     case systemOnly, engineClosed
 }
 
@@ -231,11 +250,17 @@ public enum TranslationFailure: Error, Sendable, Equatable {
 public struct VendorCall: Sendable {
     public enum Body: Sendable { case json(Data), form([(name: String, value: String)]) }
     public var path: String                                   // 一律是 POST；主机取自服务配置，适配器不给
+    public var query: [(name: String, value: String)]         // 网址参数，默认空，如微软的 api-version；算在确认的内容里，不许放密钥
     public var body: Body                                     // 不含时间戳、随机数、密钥与签名
 }
 public struct VendorFields: Sendable, Equatable {             // 服务配置里不保密的几项
     public var host: String                                   // 只供核对，改不了去处
     public var account: String?                               // 应用 ID 这类账号
+    public var region: String?                                // 用户填的区域，没填是 nil
+}
+public struct VendorCredit: Sendable, Equatable {             // 译文旁必须写明的出处
+    public var text: String, image: String?, link: URL?       // 没有图时显示文字；点了在浏览器里打开
+    public var mustStay: Bool                                 // 带不了出处的地方不给，目前只有贴图
 }
 public struct VendorMismatch: Error, Sendable, Equatable { public var text: String }   // 密钥与配置对不上，不得带密钥
 public struct VendorAuth: Sendable {
@@ -243,15 +268,17 @@ public struct VendorAuth: Sendable {
     public var fields: [(name: String, value: String)]        // 有道：应用编号、盐、时间戳、签名；出口追加在 form 正文之后，不许与正文字段重名
 }
 public protocol TranslationVendor: Sendable {
-    var kind: String { get }                                  // 与 T14 的服务类型编号一致："deepl"、"youdao"
+    var kind: String { get }                                  // 与 T14 的服务类型编号一致，如 "deepl"、"youdao"
     var isMetered: Bool { get }                               // 超时文案分两句的依据
+    var needsSecret: Bool { get }                             // 默认 true；为 false 时没有密钥照常进 authenticate，secret 是空串
+    var credit: VendorCredit? { get }                         // 默认 nil
     var languages: (from: [LanguageID], to: [LanguageID]) { get }   // 静态表，不联网
     /// 本地预检，不外发：语言、长度、配置缺项。
     func check(_ request: TranslationRequest, fields: VendorFields) -> TranslationFailure?
     func call(_ request: TranslationRequest, fields: VendorFields) -> VendorCall
     /// 只有这时拿得到密钥。时间戳、随机数、签名都在这里算；密钥与配置对不上就抛出，请求不会发出。
     func authenticate(_ call: VendorCall, fields: VendorFields, secret: String, now: Date, salt: String) throws(VendorMismatch) -> VendorAuth
-    func costNote(_ request: TranslationRequest, fields: VendorFields) -> String   // 确认框「费用」一行，如「62 字符，计入每月额度」
+    func costNote(_ request: TranslationRequest, fields: VendorFields) -> String   // 确认框「费用」一行，如「62 字符，计入免费额度」
     /// HTTP 状态和业务码都看（API-03）。
     func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure>
 }
@@ -368,7 +395,7 @@ sequenceDiagram
 | 请求 | `POST /v2/translate`，JSON：`text` 数组、`target_lang`、可选 `source_lang`；密钥在 `Authorization: DeepL-Auth-Key` 头 | `POST /api`（`openapi.youdao.com`），表单：`q`、`from`、`to`、`strict=true`（不带它时遇到中文、英文会自己换方向）、`appKey`、`salt`、`curtime`、`signType=v3`、`sign` |
 | 分段 | 一行一个 `text`，结果逐段对齐 | 各行用换行连成一个 `q`；回来按换行拆，行数对得上才算对齐 |
 | 预检 | 超过 50 段；编码后整个请求体超过 128 KiB；不在语言表里 | 超过 5,000 字符；应用 ID 为空；不在语言表里 |
-| 发出前核对密钥 | 套餐与密钥对不上 | 应用密钥为空 |
+| 发出前核对密钥 | 密钥带 `:fx`，套餐却选了 Pro | 应用密钥为空 |
 | 签名 | 无 | `sha256(应用ID + input + salt + curtime + 密钥)`；`q` 长度大于 20 时 `input` = 前 10 + 长度 + 后 10 |
 | 计费标记 | `isMetered = true` | `isMetered = true` |
 | 错误 | 401、403 → `badKey`；456 → `quota(.monthly)`；429、529 → `rateLimited`；413 → `tooLong`（没超过已知上限时 → `server`）；5xx → `server` | 业务码 108、202 → `badKey`；206 → `clockSkew`；401 → `quota(.balance)`；411、412 → `rateLimited`；102 → `unsupported`（说不准是哪一门时 → `server`）；103 → `tooLong`（没超过已知上限时 → `server`）；110 → `forbidden`；其余非 0 → `server` |
@@ -376,7 +403,10 @@ sequenceDiagram
 - 上表的端点、语言代码、业务码取自 [analysis/08](../../../analysis/08-translation-apis.md)，T29、T30 已对着官方公开文档逐项核对（规格 5.5 节要求），没有真的调用过。DeepL 的更新日志写明 50 段上限 2022 年已取消，规格 API-02 仍写着，照规格拦。
 - 不带任何附加上下文字段（DeepL 的 `context` 不用）。DeepL 目标语要带变体：英语按系统地区取 `EN-US` 或 `EN-GB`，葡萄牙语同理，中文是 `ZH-HANS`、`ZH-HANT`。
 - 有道的「长度」按 UTF-16 码元数算，签名截取与 5,000 上限用同一个算法；理由是三种算法里它最大，用它卡上限不会放过超长输入。官方没写单位，签名处的**待真实联调**（含表情与组合字符的 21 字符样本），算法集中在一个函数里，换单位只改一处。
-- 套餐与密钥对不上（DeepL Free 的密钥以 `:fx` 结尾）在确认之后、发出之前拦下，写「〈名〉还没配好」加「服务设置…」，不去试另一个主机（API-01）。
+- DeepL 的密钥带 `:fx`（一定是免费的）、套餐却选了 Pro 时，在确认之后、发出之前拦下，写「密钥是 Free 的，套餐选了 Pro」加「服务设置…」。选了 Free、密钥不带 `:fx` 时照发：官方没说新的免费档带不带。被拒了也不去试另一个主机（API-01）。
+- 厂商说得清、现有类别装不下的原因走 `.refused(文字, 按钮)`：文字由适配器用中文写，不照搬回复，面板与服务表单都原样显示，不加服务名。它对应公共出口的 `ExternalError.rejected`，由后者翻回来的一律给「服务设置…」。
+- 非 2xx 时，适配器记下自己解析出的失败，引擎优先用它，公共错误只作后备；「语言不支持」「太长」因此不会变成「出错（400）」。
+- 谷歌、微软、小牛、LibreTranslate 的请求、上限、错误归类与出处见 [free-translation](../../free-translation/spec.md)，这里不重复。
 
 ### 5.3 系统翻译（T27）
 
@@ -458,7 +488,7 @@ sequenceDiagram
 
 - 方法名到动作编号的对应写死在代码里；`userData` 与文字内容都不参与选动作，文字只作为 `.text` 交出去（CTL-08、A38）。
 - 这是系统交来的专用粘贴板，不是通用剪贴板；不读、不写通用剪贴板。
-- `Config/App-Info.plist` 的 `NSServices` 两项：「翻译所选文字」→ `translateSelection`，「钉住所选文字」→ `pinSelection`；`NSPortName` 是 `MacToolkit`（可执行文件名），`NSSendTypes` 只收纯文字，没有 `NSReturnTypes`。第二项用的是贴图的「钉住」，它的 `entries` 含 `.service`。
+- `Config/App-Info.plist` 的 `NSServices` 两项：「翻译所选文字」→ `translateSelection`，「钉住所选文字」→ `pinSelection`；`NSPortName` 是 `Popdo`（可执行文件名），`NSSendTypes` 只收纯文字，没有 `NSReturnTypes`。第二项用的是贴图的「钉住」，它的 `entries` 含 `.service`。
 - 启动完成时登记处理者：`Translate/Panel+Registration.swift` 的 `launch` 闭包把它交给 `app.serviceMenu`。`NSApp.servicesProvider` 由 `AppDelegate` 传给装配，测试因此不碰系统的服务菜单。
 - 菜单项不能随开关隐藏（见验证状态），所以规格写的是「无处理者时只展示开启提示」，本设计照做。
 
@@ -498,7 +528,8 @@ sequenceDiagram
 | `badKey` | 〈名〉不接受这个密钥 | 改密钥… |
 | `forbidden` | 账户没开通文本翻译 | 换服务 |
 | `rateLimited` | 〈名〉请求太频繁 | 重试… |
-| `quota(.monthly)` / `quota(.balance)` | 〈名〉本月额度用完 / 〈名〉余额不足 | 换服务 |
+| `quota(.monthly)` / `quota(.balance)` | 〈名〉额度用完了 / 〈名〉余额不足 | 换服务 |
+| `refused(文字, setUp / changeService)` | 〈文字〉 | 服务设置… / 换服务 |
 | `offline` | 没有网络 | 重试… |
 | `server(503)` / `server(nil)` | 〈名〉出错（503）/ 〈名〉出错 | 重试… |
 | `timeout(billed: true)` | 没收到结果，可能已计费 | 重试… |

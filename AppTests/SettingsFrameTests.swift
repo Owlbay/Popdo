@@ -1,6 +1,6 @@
 import AppKit
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -92,7 +92,7 @@ extension View {
 @MainActor @Suite(.serialized, .ownsScreen) final class 设置框架 {
     private let pages = Pages(), desk = FakeDesk()
     private var presented: [Bool] = []
-    private lazy var settings = TapSettingsWindow(focus: desk.focus, autosaveName: "", onPresented: { [unowned self] in presented.append($0) }) { [pages] in pages.entries }
+    private lazy var settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "", onPresented: { [unowned self] in presented.append($0) }) { [pages] in pages.entries }
     isolated deinit {}   // 见 `isReleasedOnMain`
     private var model: SidebarModel { settings.model }
 
@@ -134,7 +134,7 @@ extension View {
     // MARK: 窗口
 
     @Test func 窗口尺寸_标题_自动保存名() throws {
-        #expect(TapSettingsWindow(focus: desk.focus, autosaveName: TapSettingsWindow.savedName, entries: { [] }).autosaveName == "tapSettings")   // 换了名字才不会沿用旧窗口的尺寸
+        #expect(PopdoSettingsWindow(focus: desk.focus, autosaveName: PopdoSettingsWindow.savedName, entries: { [] }).autosaveName == "popdoSettings")   // 换了名字才不会沿用旧窗口的尺寸
         let window = try open(); defer { window.close() }
         #expect(window.frame.size == CGSize(width: 820, height: 560))
         #expect(window.contentMinSize == CGSize(width: 640, height: 420))
@@ -382,7 +382,7 @@ extension View {
             window.close()
         }
         for _ in 0..<5 {
-            let fresh = TapSettingsWindow(focus: desk.focus, autosaveName: "") { [pages] in pages.entries }
+            let fresh = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") { [pages] in pages.entries }
             fresh.present()
             let window = try #require(fresh.window)
             #expect(await eventually { window.isKeyWindow && self.isInList(window) }, "\(String(describing: window.firstResponder))")

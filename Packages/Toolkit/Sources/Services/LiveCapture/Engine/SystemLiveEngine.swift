@@ -60,7 +60,7 @@ struct SystemLiveEngine: LiveEngine {
 
     /// 一个开着的流。可变的两样都在锁里，`SCStream` 只在 `begin` 里写一次。
     private final class Running: NSObject, EngineStream, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-        private let output: any EngineOutput, queue = DispatchQueue(label: "local.mactoolkit.live", qos: .userInteractive)
+        private let output: any EngineOutput, queue = DispatchQueue(label: "local.popdo.live", qos: .userInteractive)
         private var stream: SCStream?
         private let isOver = Mutex(false), unplugged = Mutex<Token?>(nil)
         init(_ output: any EngineOutput) { self.output = output }

@@ -10,7 +10,7 @@ struct ProviderFormSheet: View {
     @State private var place = MenuAnchor.Place()
 
     var body: some View {
-        FormSheet(form.title, width: form.kind.hasModels ? 440 : 350) {
+        FormSheet(form.title, width: form.kind.hasModels || form.kind.note != nil ? 440 : 350) {
             Group {
                 ForEach(form.fields) { field in
                     if field.id == .model { model(field) } else { row(field) }
@@ -22,6 +22,7 @@ struct ProviderFormSheet: View {
                     }
                 }
             }.disabled(form.isSaving)
+            if KindNote.isNeeded(for: form.kind) { FieldRow("") { KindNote(kind: form.kind) } }
             if let failure = form.failure { FieldRow("") { FieldFailure(failure) } }
         } footer: { footer }
         .background { MenuAnchor(place: place) }
@@ -100,5 +101,59 @@ struct ProviderFormSheet: View {
             Button("取消", action: form.cancel).keyboardShortcut(.cancelAction).disabled(form.isSaving)
         }
         Button(form.isEditing ? "保存" : "添加", action: form.save).keyboardShortcut(.defaultAction).disabled(!form.canSave)
+    }
+}
+
+/// 字段下面的说明、去哪里申请、条款要求能看到的声明（画板 LangAddForms）。
+private struct KindNote: View {
+    let kind: ProviderKind
+    @State private var showsLegal = false
+    @Environment(\.openURL) private var openURL
+    /// 12 点的字行高 18，多出的 3 点上下各半；`lineSpacing` 只管行与行之间，首尾两行要自己补。
+    private static let lead: CGFloat = 1.5
+    static func isNeeded(for kind: ProviderKind) -> Bool { kind.note != nil || kind.signUp != nil || kind.legal != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let note = kind.note { text(note) } else { links }
+            if showsLegal, let legal = kind.legal {
+                Text(legal).font(.system(size: 12)).lineSpacing(2 * Self.lead).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9 + Self.lead).padding(.horizontal, 12).background(.control, in: .rect(cornerRadius: 7))
+            }
+        }
+    }
+    /// 链接跟在说明末尾，几个算一组，整组放不下才一起换行：末尾留一块一样宽的空白随字折行，再把链接摆上去。
+    private func text(_ note: String) -> some View {
+        let gap = Text(" ").kerning(7), room = Image(nsImage: NSImage(size: CGSize(width: linksWidth, height: 1), flipped: false) { _ in true })
+        return Text("\(note)\(gap)\(room)").font(.system(size: 12)).lineSpacing(2 * Self.lead).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, Self.lead)
+            .accessibilityLabel(note)
+            .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                GeometryReader { proxy in
+                    if let text = texts.first, let line = text.layout.last, let room = line.last {
+                        let origin = proxy[text.origin]
+                        links.offset(x: origin.x + room.typographicBounds.rect.minX, y: origin.y + line.typographicBounds.rect.midY - 9)
+                    }
+                }
+            }
+    }
+    private var linksWidth: CGFloat {
+        func width(_ text: String) -> CGFloat { ceil(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).size().width) }
+        let widths = [kind.signUp.map { _ in width("去申请") }, kind.legal.map { _ in width("免责声明") + 14 }].compactMap(\.self)
+        return max(widths.reduce(-14) { $0 + 14 + $1 }, 1)
+    }
+    private var links: some View {
+        HStack(spacing: 14) {
+            if let url = kind.signUp { Button("去申请") { openURL(url) } }
+            if kind.legal != nil {
+                Button { showsLegal.toggle() } label: {
+                    HStack(spacing: 2) {
+                        Text("免责声明")
+                        Image(systemName: showsLegal ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .semibold)).frame(width: 12).accessibilityHidden(true)
+                    }
+                }.accessibilityValue(showsLegal ? "已展开" : "已收起")
+            }
+        }
+        .font(.system(size: 12, weight: .medium)).foregroundStyle(.tint).buttonStyle(.plain).frame(height: 18).fixedSize()
     }
 }

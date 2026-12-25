@@ -21,28 +21,39 @@
 |---|---|---|
 | First | 首次打开 | 600 × 560 |
 | Menu | 菜单栏 | 440 × 400 |
-| Search | 搜索命令 | 760 × 408 |
-| SearchFile | 搜索文件 | 760 × 480 |
+| Search | 搜索命令 | 760 × 549 |
+| SearchFile | 搜索文件 | 760 × 515 |
 | SettingsShot | 设置 · 截图 | 900 × 640 |
 | SettingsKeys | 设置 · 快捷键 | 900 × 640 |
 | States | 各种状态 | 1100 × 620 |
 | Dialogs | 需要你决定时 | 876 × 460 |
 | NoPermission | 缺少权限 | 900 × 640 |
 | BaseSearchEmpty | 搜索 | 760 × 422 |
-| BaseSearchApp | 搜索应用 | 760 × 396 |
-| BaseSearchActions | 应用的更多动作 | 760 × 422 |
-| BaseSearchFileActions | 文件的更多动作 | 760 × 508 |
+| BaseSearchAll | 搜索 · 全部 | 760 × 583 |
+| BaseSearchFiles | 搜索 · 只看文件 | 760 × 583 |
+| BaseSearchNumbers | 搜索 · 按住 ⌘ | 760 × 573 |
+| BaseSearchApp | 搜索应用 | 760 × 487 |
+| BaseSearchBrowse | 搜索 · 浏览 | 760 × 583 |
+| BaseSearchBrowseFind | 搜索 · 在文件夹里找 | 760 × 545 |
+| BaseSearchSkipped | 搜索 · 略过的缓存文件夹 | 760 × 435 |
+| BaseSearchActions | 应用的更多动作 | 760 × 583 |
+| BaseSearchFileActions | 文件的更多动作 | 760 × 583 |
+| BaseSearchUndo | 搜索 · 做完后撤销 | 760 × 381 |
+| BaseSearchFirst | 搜索 · 首次选目录 | 760 × 497 |
+| BaseSearchActionStates | 动作层的状态 | 1388 × 580 |
 | BaseDrop | 拖入图片 | 760 × 310 |
-| BaseSearchBody | 搜索正文 | 760 × 346 |
+| BaseSearchBody | 搜索正文 | 760 × 381 |
 | BaseServicesMenu | 选中文字的服务菜单 | 720 × 400 |
-| BaseSearchBusy | 搜索 · 正在查找 | 760 × 296 |
-| BaseSearchNone | 搜索 · 没有结果 | 760 × 290 |
-| BaseSearchFail | 搜索 · 一处来源失败 | 760 × 394 |
-| BaseDropStates | 搜索面板的状态 | 1180 × 920 |
-| BaseSettingsSearch | 设置 · 搜索 | 900 × 720 |
-| BaseFolderAdd | 添加目录 | 900 × 720 |
-| BaseAlias | 别名 | 900 × 720 |
-| BaseAppFolders | 应用文件夹 | 900 × 720 |
+| BaseSearchBusy | 搜索 · 正在查找 | 760 × 359 |
+| BaseSearchNone | 搜索 · 没有结果 | 760 × 352 |
+| BaseSearchFail | 搜索 · 一处来源失败 | 760 × 427 |
+| BaseSearchStates | 查找时的状态 | 1180 × 1581 |
+| BaseDropStates | 搜索面板的状态 | 1180 × 988 |
+| BaseSettingsSearch | 设置 · 搜索 | 900 × 850 |
+| BaseFolderAdd | 添加目录 | 900 × 850 |
+| BaseAlias | 别名 | 900 × 850 |
+| BaseAppFolders | 应用文件夹 | 900 × 850 |
+| BaseSettingsCaches | 开发缓存与构建产物 | 900 × 850 |
 | BaseFolderStates | 目录的状态 | 1180 × 586 |
 | BaseData | 设置 · 权限与数据 | 900 × 640 |
 | BaseRunning | 设置 · 正在运行 | 900 × 640 |
@@ -70,9 +81,14 @@
 | BaseDialogs | 清除、重置与中断 | 876 × 561 |
 | BasePluginStates | 功能的状态 | 1180 × 470 |
 | BaseSearchEmptyDark | 深色 · 搜索 | 760 × 422 |
-| BaseSearchActionsDark | 深色 · 应用的更多动作 | 760 × 422 |
+| BaseSearchAllDark | 深色 · 搜索 · 全部 | 760 × 583 |
+| BaseSearchBrowseDark | 深色 · 搜索 · 浏览 | 760 × 583 |
+| BaseSearchBrowseFindDark | 深色 · 搜索 · 在文件夹里找 | 760 × 545 |
+| BaseSearchActionsDark | 深色 · 应用的更多动作 | 760 × 583 |
+| BaseSearchFileActionsDark | 深色 · 文件的更多动作 | 760 × 583 |
 | BaseDropDark | 深色 · 拖入图片 | 760 × 310 |
-| BaseSettingsSearchDark | 深色 · 设置 · 搜索 | 900 × 720 |
+| BaseSearchActionStatesDark | 深色 · 动作层的状态 | 1388 × 580 |
+| BaseSettingsSearchDark | 深色 · 设置 · 搜索 | 900 × 850 |
 | BaseDataDark | 深色 · 设置 · 权限与数据 | 900 × 640 |
 | BaseRunningDark | 深色 · 设置 · 正在运行 | 900 × 640 |
 | BaseFilterDark | 深色 · 只看需要处理的 | 900 × 730 |
@@ -81,9 +97,21 @@
 | BaseFirstCustomDark | 深色 · 首次打开 · 自选 | 600 × 730 |
 | BaseStopUnsavedDark | 深色 · 关闭功能前保存 | 900 × 640 |
 | BaseRecoveryDark | 深色 · 恢复模式 | 900 × 640 |
+| SearchSetup | 搜索 · 刚打开 · 还没选目录 | 760 × 559 |
+| SearchPinned | 搜索 · 固定的东西 | 760 × 563 |
+| SearchFilter | 搜索 · 筛选 | 760 × 531 |
+| SearchImage | 搜索 · 图片的更多动作 | 760 × 583 |
+| SearchExtraStates | 搜索补充的状态 | 1180 × 1907 |
+| SearchMaybe | 搜索 · 算数与网页 | 1180 × 369 |
+| SearchSetupDark | 深色 · 搜索 · 刚打开 · 还没选目录 | 760 × 559 |
+| SearchPinnedDark | 深色 · 搜索 · 固定的东西 | 760 × 563 |
+| SearchFilterDark | 深色 · 搜索 · 筛选 | 760 × 531 |
+| SearchImageDark | 深色 · 搜索 · 图片的更多动作 | 760 × 583 |
+| SearchExtraStatesDark | 深色 · 搜索补充的状态 | 1180 × 1907 |
+| SearchMaybeDark | 深色 · 搜索 · 算数与网页 | 1180 × 369 |
 | FirstDark | 深色 · 首次打开 | 600 × 560 |
 | MenuDark | 深色 · 菜单栏 | 440 × 400 |
-| SearchFileDark | 深色 · 搜索文件 | 760 × 480 |
+| SearchFileDark | 深色 · 搜索文件 | 760 × 515 |
 | DialogsDark | 深色 · 需要你决定时 | 876 × 460 |
 | SettingsShotDark | 深色 · 设置 · 截图 | 900 × 640 |
 | SettingsKeysDark | 深色 · 设置 · 快捷键 | 900 × 640 |
@@ -139,20 +167,28 @@
 | ClipHistoryImageActions | 剪贴板历史 · 图片的更多动作 | 800 × 530 |
 | ClipHistoryFiles | 剪贴板历史 · 文件 | 800 × 530 |
 | ClipHistoryStarred | 剪贴板历史 · 收藏 | 800 × 530 |
-| ClipFirst | 首次开启剪贴板 | 900 × 760 |
-| ClipSettings | 剪贴板设置 | 900 × 760 |
-| ClipSettingsExclude | 剪贴板设置 · 添加不记录的应用 | 900 × 760 |
-| ClipSettingsPaused | 剪贴板设置 · 已暂停 | 900 × 760 |
-| ClipSettingsOff | 剪贴板设置 · 关闭 | 900 × 760 |
+| ClipFirst | 首次开启剪贴板 | 900 × 640 |
+| ClipSettings | 剪贴板设置 | 900 × 916 |
+| ClipSettingsExclude | 剪贴板设置 · 添加不记录的应用 | 900 × 916 |
+| ClipSettingsPaused | 剪贴板设置 · 已暂停 | 900 × 916 |
+| ClipSettingsOff | 剪贴板设置 · 关闭 | 900 × 640 |
+| ClipSettingsUnlimited | 剪贴板设置 · 不限 | 900 × 640 |
+| ClipSettingsByKind | 剪贴板设置 · 按类型保存 | 900 × 1070 |
+| ClipCleanup | 剪贴板设置 · 清理 | 900 × 640 |
+| ClipCleanupStates | 剪贴板清理与档位 | 1420 × 1080 |
+| ClipFirstForever | 首次开启剪贴板 | 900 × 640 |
+| ClipFirstAgain | 留有历史时再次开启 | 900 × 640 |
 | ClipHistoryPaused | 剪贴板历史 · 已暂停 | 800 × 578 |
 | ClipMenu | 菜单 · 暂停剪贴板历史 | 440 × 400 |
 | ClipMenuPaused | 菜单 · 继续剪贴板历史 | 440 × 400 |
-| ClipDialogs | 清除与缩短保存时间 | 876 × 220 |
-| ClipStates | 剪贴板状态 | 1180 × 470 |
+| ClipDialogs | 清除、缩短保存时间与重置 | 1292 × 440 |
+| ClipStates | 剪贴板状态 | 1180 × 560 |
 | ClipHistoryDark | 深色 · 剪贴板历史 | 800 × 530 |
 | ClipHistoryActionsDark | 深色 · 剪贴板历史 · 更多动作 | 800 × 530 |
-| ClipSettingsDark | 深色 · 剪贴板设置 | 900 × 760 |
-| ClipFirstDark | 深色 · 首次开启剪贴板 | 900 × 760 |
+| ClipSettingsDark | 深色 · 剪贴板设置 | 900 × 916 |
+| ClipSettingsUnlimitedDark | 深色 · 剪贴板设置 · 不限 | 900 × 916 |
+| ClipCleanupDark | 深色 · 剪贴板设置 · 清理 | 900 × 640 |
+| ClipFirstDark | 深色 · 首次开启剪贴板 | 900 × 640 |
 | ClipMenuDark | 深色 · 菜单 · 继续剪贴板历史 | 440 × 400 |
 
 ## 识字与翻译
@@ -165,7 +201,7 @@
 | LangRegionOcr | 选区识字 | 1100 × 600 |
 | LangRegionTrans | 选区翻译 | 1100 × 600 |
 | LangQuick | 框选取字并复制 | 1100 × 600 |
-| LangConfirm | 发送前确认 | 916 × 752 |
+| LangConfirm | 发送前确认 | 1352 × 752 |
 | LangOcrPlain | 识字 · 外接结果 | 980 × 540 |
 | LangTransBusy | 翻译 · 接收中 | 900 × 400 |
 | LangTransBad | 翻译 · 密钥无效 | 900 × 400 |
@@ -174,7 +210,7 @@
 | LangServices | 设置 · 服务 | 900 × 720 |
 | LangServicesLocal | 服务 · 只用系统自带 | 900 × 720 |
 | LangAddModel | 添加服务 · 模型接口 | 900 × 720 |
-| LangAddForms | 添加服务 · 各种类型 | 1190 × 852 |
+| LangAddForms | 添加服务 · 各种类型 | 1570 × 1436 |
 | LangStatesOcr | 识字状态 | 1100 × 440 |
 | LangStatesTrans | 翻译状态 | 1100 × 790 |
 | LangMenus | 语言、服务与模型菜单 | 900 × 300 |
@@ -182,11 +218,16 @@
 | LangOcrDark | 深色 · 识字校对 | 980 × 540 |
 | LangTransDark | 深色 · 翻译 | 900 × 400 |
 | LangRegionTransDark | 深色 · 选区翻译 | 1100 × 600 |
-| LangConfirmDark | 深色 · 发送前确认 | 916 × 752 |
+| LangConfirmDark | 深色 · 发送前确认 | 1352 × 752 |
 | LangSetTransDark | 深色 · 设置 · 翻译 | 900 × 640 |
 | LangServicesDark | 深色 · 设置 · 服务 | 900 × 720 |
 | LangAddModelDark | 深色 · 添加服务 · 模型接口 | 900 × 720 |
 | LangStatesTransDark | 深色 · 翻译状态 | 1100 × 790 |
+| LangTransCredit | 翻译 · 谷歌的出处 | 900 × 400 |
+| LangTransCreditDark | 深色 · 翻译 · 谷歌的出处 | 900 × 400 |
+| LangRegionCredit | 选区翻译 · 小牛的出处 | 1100 × 600 |
+| LangRegionCreditDark | 深色 · 选区翻译 · 小牛的出处 | 1100 × 600 |
+| LangAddFormsDark | 深色 · 添加服务 · 各种类型 | 1570 × 1436 |
 
 ## 语音输入
 
@@ -286,7 +327,7 @@
 
 | 名称 | 内容 | 尺寸 |
 |---|---|---|
-| KeysPanel | 全部快捷键 | 760 × 588 |
+| KeysPanel | 全部快捷键 | 760 × 700 |
 | KeysConflict | 全部快捷键 · 有冲突 | 760 × 662 |
 | KeysFind | 按名称查找 | 760 × 700 |
 | KeysLookup | 按键反查 | 760 × 332 |
@@ -299,7 +340,7 @@
 | KeysMenu | 菜单里的入口 | 620 × 560 |
 | KeysSearch | 搜索里的入口 | 760 × 288 |
 | KeysMore | 快捷键页里的入口 | 900 × 640 |
-| KeysPanelDark | 深色 · 全部快捷键 | 760 × 588 |
+| KeysPanelDark | 深色 · 全部快捷键 | 760 × 700 |
 | KeysConflictDark | 深色 · 全部快捷键 · 有冲突 | 760 × 662 |
 | KeysAppDark | 深色 · 当前应用一组 | 1200 × 720 |
 | KeysLookupDark | 深色 · 按键反查 | 760 × 332 |

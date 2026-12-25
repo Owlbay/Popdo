@@ -36,5 +36,5 @@ Tray（品牌图形）、SettingsShot、SettingsKeys（卡片组、行、键帽�
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过，其中「依赖方向」套件通过（规格 B05）。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] `grep -rn "^import" Packages/Toolkit/Sources/Shared/Look` 只出现 AppKit、SwiftUI、Foundation、CoreGraphics。

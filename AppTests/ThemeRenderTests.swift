@@ -3,7 +3,7 @@ import CommandRouting
 import Contracts
 import Hotkeys
 @_spi(Appearance) import Look
-@testable import MacToolkit
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -124,7 +124,7 @@ import Testing
     private func settings(_ app: Composition, _ change: (SidebarModel) -> Void) -> NSWindow {
         let model = app.makeSettings(autosaveName: "").model
         change(model)
-        return window(TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts), CGSize(width: 820, height: 560))
+        return window(PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts), CGSize(width: 820, height: 560))
     }
 
     @Test func 设置窗的每一页() async throws {
@@ -199,6 +199,10 @@ import Testing
         _ = bench.form(.deepL, [.secret: ProviderBench.key])
         let form = try #require(bench.model.sheet)
         await check("服务表单") { window(ProviderSheet(model: bench.model, sheet: form)) }
+        let google = ProviderBench([ProviderBench.plain(.google, .translate)])
+        _ = google.form(.google, [:])
+        let noted = try #require(google.model.sheet)
+        await check("服务表单-说明") { window(ProviderSheet(model: google.model, sheet: noted)) }
     }
     /// 现在只有密钥那一格有占位字。
     @Test func 服务表单的占位字是主题的次要色() throws {

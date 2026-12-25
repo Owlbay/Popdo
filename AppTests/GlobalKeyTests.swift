@@ -2,8 +2,8 @@ import AppKit
 import CommandRouting
 import Contracts
 import Hotkeys
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import StillCapture
 import SwiftUI
 import Testing
@@ -183,13 +183,14 @@ import Testing
         #expect([36, 1, 31].allSatisfy { KeyCombo($0, .command).commonUse == nil })                      // 录不进来的不必有提醒
     }
 
-    /// F11 的面板认得的键：自己的六个，加上来源给动作配的几个。
+    /// F11 的面板认得的键：自己的，加上来源给动作配的。
     @Test func 搜索面板的固定键登记齐了_页上只列常用的_别名查得到() throws {
         let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys), model = app.shortcuts
         model.start(); defer { model.stop() }
         let own = app.center.catalog.actions.filter { $0.scope == .searchPanel }
-        #expect(own.compactMap(\.suggestedKey?.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "⌘Y", "空格", "⌘⏎", "⌥⌘C"])
-        #expect(own.filter(\.isListed).map(\.title) == ["选择", "选择", "执行", "更多动作", "返回"])
+        #expect(own.compactMap(\.suggestedKey?.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "⌘Y", "空格", "⌘⏎", "⌥⌘C", "⌘O", "⌥⌘T", "⌘I", "⌘C", "⌘⌫", "⌘Z", "⇧⌘Q",
+                                                                  "Tab", "⌘↓", "⇧Tab", "⌘↑", "⌘↑", "⌫", "⌃Tab", "⌘F", "⌥↑", "⌥↓"] + (1...9).map { "⌘\($0)" })
+        #expect(own.filter(\.isListed).map(\.title) == ["选择", "选择", "执行", "更多动作", "返回", "进入", "回上一级", "换类别", "筛选"])
         for combo in [KeyCombo(16, .command), KeyCombo(8, [.option, .command])] {                       // ⌘⏎ 别的界面列出了，点名那一个，见上一例
             model.begin("host.search"); model.recorder.press(combo); model.recorder.release()
             #expect(model.recorder.failure?.reason == "「搜索」的固定按键", "\(combo.displayText)")

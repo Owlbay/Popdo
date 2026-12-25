@@ -1,7 +1,7 @@
 import Contracts
 import Foundation
-@testable import MacToolkit
 import MicrophoneAccess
+@testable import Popdo
 import Testing
 
 /// 只核对接线，规则在包测试里。不列真实设备，不碰授权。
