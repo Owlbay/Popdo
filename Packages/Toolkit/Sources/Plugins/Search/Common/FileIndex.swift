@@ -83,6 +83,14 @@ public struct IndexAnswer: Sendable {
     func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer
     /// 执行前复核：所在的目录仍可查，文件号没变（卷不支持持久编号时不看）。
     func isCurrent(_ hit: FileHit) -> Bool
+    /// 内置规则略过了多少个文件夹，按组。立即返回；变了也发 `changes`。
+    var skipped: [CacheRule.Group: Int] { get }
+    /// 名称、上级都对得上，却被内置规则略过的文件夹。好的在前，里面的不找。
+    func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit]
+    /// 这些绝对路径里，哪些被内置规则略过了：它自己，或它的某个上级。值是命中的规则。不在已添加目录里的、还没扫到的都不答。
+    func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID]
+    /// 把一个文件夹认成目录记录；已经添加过的给原来那条。读不了是 nil。在后台看，不写任何东西。
+    func locate(_ folder: URL) async -> RootRecord?
     func refresh(_ root: UUID)
     func rebuild(_ root: UUID)
     /// 整份索引删掉，随即照目录清单从头扫描；暂停着的等继续之后。返回时旧的已经删了；删不掉就抛出，旧的留着。
@@ -96,3 +104,27 @@ extension Capability where Service == any FileIndex { public static var fileInde
 
 /// 设置区凭它从活着的文件组件上取到索引，不必认识那个组件。
 @MainActor public protocol FileIndexHolder: AnyObject { var fileIndex: (any FileIndex)? { get } }
+
+// MARK: 认缓存文件夹，独立索引与系统搜索共用
+
+extension ExcludeFilter {
+    /// 用户自己添加的这个目录正是缓存文件夹：里面不再套内置规则。默认「不查找」里的三个名称也算。
+    public func isCache(_ folder: String, signs: CacheSigns) -> Bool {
+        ExcludeRule.folderNames.contains(.name((folder as NSString).lastPathComponent.lowercased())) || caches.rule(at: folder, signs: signs) != nil
+    }
+}
+public enum FileHead {
+    /// 一个普通文件开头的几个字节。不是普通文件的答空的；云端没下载的、读不了的是 nil。不跟随链接。
+    public static func read(_ path: String, _ count: Int) -> Data? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        if info.st_mode & S_IFMT != S_IFREG { return Data() }
+        guard info.st_flags & UInt32(SF_DATALESS) == 0 else { return nil }
+        let file = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        defer { close(file) }
+        var data = Data(count: count)
+        let got = data.withUnsafeMutableBytes { Darwin.read(file, $0.baseAddress, count) }
+        return got < 0 ? nil : data.prefix(got)
+    }
+}

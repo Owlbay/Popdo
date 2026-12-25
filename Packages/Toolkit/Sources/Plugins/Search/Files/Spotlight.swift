@@ -31,9 +31,13 @@ public protocol Spotlight: Sendable {
 }
 extension Capability where Service == any Spotlight { public static var spotlight: Self { Self("search.spotlight") } }
 
-/// 看一眼某条路径，不列目录、不读内容。
+/// 看一眼某条路径。后两个只为认内置规则的标志，平时不列目录、不读内容。
 public protocol FileDisk: Sendable {
     func look(_ path: String) -> FileLook
+    /// 普通文件开头的几个字节，读法见 `FileHead`。
+    func head(_ path: String, _ count: Int) -> Data?
+    /// 只列一层的名称；列不全是 nil。
+    func names(in folder: String) -> [String]?
 }
 public enum FileLook: Sendable, Equatable {
     case missing
@@ -47,8 +51,10 @@ public struct FileFacts: Sendable, Equatable {
     public var isHidden: Bool
     public var isReadable: Bool
     public var modified: Date?
-    public init(kind: FileHit.Kind, isHidden: Bool = false, isReadable: Bool = true, modified: Date? = nil) {
-        self.kind = kind; self.isHidden = isHidden; self.isReadable = isReadable; self.modified = modified
+    /// 云端没下载的：看里面一眼就会触发下载。
+    public var isPlaceholder: Bool
+    public init(kind: FileHit.Kind, isHidden: Bool = false, isReadable: Bool = true, modified: Date? = nil, isPlaceholder: Bool = false) {
+        self.kind = kind; self.isHidden = isHidden; self.isReadable = isReadable; self.modified = modified; self.isPlaceholder = isPlaceholder
     }
 }
 extension Capability where Service == any FileDisk { public static var fileDisk: Self { Self("search.fileDisk") } }

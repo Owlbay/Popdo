@@ -38,11 +38,15 @@ final class FakeSpotlight: Spotlight {
     }
 }
 
-/// 内存里的磁盘，记下看过哪些路径。没有列目录这回事，所以也数不出来。
+/// 内存里的磁盘，记下看过、列过哪些路径。平时不该列目录，列过就数得出来。
 final class FakeDisk: FileDisk {
-    private let state = Mutex<(items: [String: FileLook], looked: [String])>(([:], []))
+    private let state = Mutex<(items: [String: FileLook], looked: [String], texts: [String: String], listed: [String])>(([:], [], [:], []))
     func put(_ path: String, _ look: FileLook = .found(FileFacts(kind: .file))) { state.withLock { $0.items[path] = look } }
+    func put(_ path: String, text: String) { put(path); state.withLock { $0.texts[path] = text } }
     var looked: [String] { state.withLock { $0.looked } }
+    var listed: [String] { state.withLock { $0.listed } }
+    func head(_ path: String, _ count: Int) -> Data? { state.withLock { Data(($0.texts[path] ?? "").utf8.prefix(count)) } }
+    func names(in folder: String) -> [String]? { state.withLock { $0.listed.append(folder); return $0.items.keys.filter { ($0 as NSString).deletingLastPathComponent == folder }.map { ($0 as NSString).lastPathComponent } } }
     func look(_ path: String) -> FileLook { state.withLock { $0.looked.append(path); return $0.items[path] ?? .missing } }
 }
 
@@ -62,6 +66,10 @@ final class FakeDisk: FileDisk {
         return answer(query)
     }
     func isCurrent(_ hit: FileHit) -> Bool { !replaced.contains(hit.path) }
+    var skipped: [CacheRule.Group: Int] = [:] { didSet { changes.send() } }
+    func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit] { [] }
+    func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID] { [:] }
+    func locate(_ folder: URL) async -> RootRecord? { nil }
     func refresh(_ root: UUID) { refreshed.append(root) }
     func rebuild(_ root: UUID) { rebuilt.append(root) }
     func clear() async { cleared += 1 }

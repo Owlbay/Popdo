@@ -9,7 +9,7 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
     final class Node {
         let inode: UInt64
         var name: String, kind: DiskItem.Kind, modified: Int64, size: Int64, children: [String: Node] = [:]
-        var isDenied = false, isHidden = false, isPlaceholder = false, device: Int32?
+        var text = "", isDenied = false, isHidden = false, isPlaceholder = false, device: Int32?
         init(_ name: String, _ kind: DiskItem.Kind, _ inode: UInt64, _ modified: Int64, _ size: Int64 = 0) { self.name = name; self.kind = kind; self.inode = inode; self.modified = modified; self.size = size }
     }
     struct Disk { var volume: Volume, root: Node, isMounted = true, history: String? = "h1" }
@@ -22,6 +22,8 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
     private let mounts = ChangeSignal()
     /// 系统丢了细节，只说某个目录下面要重看。
     var losesDetails = false
+    /// 丢得更多时，并到这个目录上：真实的系统多半只说监听的最外层。
+    var losesUpTo: String?
     /// 每列一次目录前调用，在后台线程。
     var onList: (@Sendable (String) -> Void)?
     /// 每看一次进不进得去之前调用，在后台线程。
@@ -97,6 +99,7 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
             }
         }
     }
+    func head(_ path: String, _ count: Int) -> Data? { locked { if case .found(let node) = walk(path), node.kind == .file { Data(node.text.utf8.prefix(count)) } else { Data() } } }
     func find(_ key: String) -> Volume? { locked { disks[key].flatMap { $0.isMounted ? $0.volume : nil } } }
     func locate(_ path: String) -> (volume: Volume, relative: String)? { locked { resolve(path).map { (disks[$0.disk]!.volume, spelled($0.relative, on: $0.disk)) } } }
     @MainActor func observe(_ body: @escaping @MainActor () -> Void) -> Subscription { mounts.observe(body) }
@@ -120,7 +123,10 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
         guard let (disk, relative) = resolve(path) else { return }
         lastEvent += 1
         var event = FeedEvent(path: relative, isFolder: isFolder)
-        if losesDetails { event = FeedEvent(path: relative.split(separator: "/").dropLast().joined(separator: "/"), isFolder: true, isDeep: true) }
+        if losesDetails {
+            let outer = losesUpTo.flatMap(resolve).flatMap { $0.disk == disk && Relative.parts(relative, below: $0.relative) != nil ? $0.relative : nil }
+            event = FeedEvent(path: outer ?? relative.split(separator: "/").dropLast().joined(separator: "/"), isFolder: true, isDeep: true)
+        }
         log.append((lastEvent, disk, event))
         for stream in streams.values where stream.volume == disk {
             if Relative.parts(event.path, below: stream.relative) != nil || event.isDeep && Relative.parts(stream.relative, below: event.path) != nil { stream.send.yield(FeedBatch(events: [event], last: lastEvent)) }
@@ -164,22 +170,37 @@ final class World: FileTree, Volumes, ChangeFeed, @unchecked Sendable {
 
     // MARK: 对照
 
+    /// 一个文件夹旁边与里面的情况，逐个去看。
+    func signs(_ path: String) -> CacheSigns {
+        let parent = (path as NSString).deletingLastPathComponent
+        func has(_ path: String) -> Bool? { switch look(path) { case .found: true; case .missing: false; case .denied, .failed: nil } }
+        let isPlaceholder = node(path)?.isPlaceholder == true
+        return CacheSigns(beside: { has("\(parent)/\($0)") }, inside: { isPlaceholder ? nil : has("\(path)/\($0)") }, names: { self.node(path).map { Array($0.children.keys) } }, head: { self.head("\(path)/\($0)", $1) })
+    }
     /// 照规则完整走一遍该收的全部路径，与索引的写法无关。
-    func expected(_ root: String, _ rules: [ExcludeRule] = ExcludeRule.defaults) -> Set<String> {
+    /// - Parameter added: 另外单独添加过的目录：走到那里就照它自己的来。
+    func expected(_ root: String, _ rules: [ExcludeRule] = ExcludeRule.defaults, off: Set<CacheRule.Group> = [], added: [String] = []) -> Set<String> { survey(root, rules, off: off, added: added).listed }
+    /// 该收的，以及被内置规则略过的文件夹。
+    func survey(_ root: String, _ rules: [ExcludeRule], off: Set<CacheRule.Group> = [], added: [String] = []) -> (listed: Set<String>, skipped: Set<String>) {
         locked {
-            let filter = ExcludeFilter(rules)
-            guard case .found(let top) = walk(root), !top.isDenied else { return [] }
-            var found: Set<String> = []
-            func visit(_ node: Node, _ path: String) {
+            let filter = ExcludeFilter(rules, off: off)
+            guard case .found(let folder) = walk(root), !folder.isDenied else { return ([], []) }
+            var found: Set<String> = [], skipped: Set<String> = []
+            func top(_ root: String) -> CacheScope { CacheScope(base: root, isCache: filter.isCache(root, signs: signs(root))) }
+            func visit(_ node: Node, _ path: String, _ scope: CacheScope) {
                 for child in node.children.values {
                     let own = path == "/" ? "/" + child.name : path + "/" + child.name
-                    let verdict = filter.verdict(child.name, at: own, isFolder: child.kind == .folder, isHidden: child.isHidden)
+                    let isAdded = added.contains(own), inner = isAdded ? top(own) : scope
+                    let verdict = filter.verdict(child.name, at: own, isFolder: child.kind == .folder, isHidden: child.isHidden, in: scope, signs: child.kind == .folder && !isAdded ? signs(own) : nil)
+                    // 单独添加、自己又是缓存的，外层不收它。
+                    if isAdded, inner.isCache { continue }
                     if verdict.isListed { found.insert(own) }
-                    if verdict.isEntered, !child.isDenied, !child.isPlaceholder, child.device == nil { visit(child, own) }
+                    if verdict.cache != nil { skipped.insert(own) }
+                    if verdict.isEntered, !child.isDenied, !child.isPlaceholder, child.device == nil { visit(child, own, CacheScope(base: inner.base, isCache: inner.isCache, parent: verdict.cache)) }
                 }
             }
-            visit(top, root)
-            return found
+            visit(folder, root, top(root))
+            return (found, skipped)
         }
     }
     /// 除了根目录，全部目录与文件。

@@ -7,10 +7,9 @@ import SearchCommon
 @MainActor @Observable final class FoldersModel {
     /// 正在填的「添加目录」面板。
     struct Draft {
-        var folder: Folder?
+        var folder: RootRecord?
         var excludes: [ExcludeRule]
     }
-    struct Folder: Sendable, Equatable { var title: String, path: String, volume: String, relative: String }
 
     private(set) var rows: [RootStatus] = []
     /// 组件在运行，刷新、重建这些才有用。
@@ -69,14 +68,11 @@ import SearchCommon
             settings.excludes = draft.excludes
             // 已经有了的不再加一条。
             if settings.roots.contains(where: { self.isSame($0, folder) }) { return }
-            settings.roots.append(RootRecord(title: folder.title, path: folder.path, volume: folder.volume, relative: folder.relative))
+            settings.roots.append(folder)
         }
     }
 
-    /// 添加后只改过大小写的，偏好里还是旧写法，凭它现在的位置认。
-    private func isSame(_ root: RootRecord, _ folder: Folder) -> Bool {
-        root.volume == folder.volume && (root.relative == folder.relative || rows.contains { $0.id == root.id && $0.path == folder.path })
-    }
+    private func isSame(_ root: RootRecord, _ folder: RootRecord) -> Bool { root.isSame(as: folder, at: rows.first { $0.id == root.id }?.path) }
 
     // MARK: 一行的动作
 
@@ -134,16 +130,10 @@ import SearchCommon
     private func tell(_ title: String) {
         work = Task { [context] in _ = await context.prompts.ask(Question(title: title, buttons: [.init(id: "close", title: "关闭", role: .cancel)])) }
     }
-    private func pick(_ then: @escaping @MainActor (Folder) -> Void) {
+    private func pick(_ then: @escaping @MainActor (RootRecord) -> Void) {
         work = Task { [context, volumes, weak self] in
             guard let file = try? await context.service(.files).pick(FilePick(kind: .folder)) else { return }
-            if let folder = await Self.locate(file.url.path, volumes) { then(folder) } else { self?.tell("这个目录读不了") }
+            if let folder = await RootRecord.locate(file.url.path, volumes) { then(folder) } else { self?.tell("这个目录读不了") }
         }
-    }
-    @concurrent private nonisolated static func locate(_ path: String, _ volumes: any Volumes) async -> Folder? {
-        guard let (volume, relative) = volumes.locate(path) else { return nil }
-        let real = volume.path(of: relative)
-        let title = relative.isEmpty ? (try? URL(filePath: real).resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? volume.path : (real as NSString).lastPathComponent
-        return Folder(title: title, path: real, volume: volume.key, relative: relative)
     }
 }

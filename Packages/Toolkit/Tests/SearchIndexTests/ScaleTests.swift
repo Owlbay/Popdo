@@ -81,3 +81,39 @@ import ToolkitTestSupport
         if count <= 100_000 { #expect(times[times.count * 95 / 100] <= .milliseconds(100)) }
     }
 }
+
+/// 拿真的代码仓库量一量，平时不跑：`SEARCH_REPO=<仓库>` 才开，只读它，库建在自己的临时目录里。
+@MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SEARCH_REPO"] != nil)) struct 目录索引真仓库 {
+    @Test func 扫描本仓库_开发缓存一行不收() async throws {
+        let (volume, relative) = try #require(SystemVolumes().locate(ProcessInfo.processInfo.environment["SEARCH_REPO"] ?? "")), root = volume.path(of: relative)
+        var results: [(count: Int, bytes: Int)] = []
+        for off in [Set(CacheRule.Group.allCases), []] {
+            let bench = IndexBench(), index = DirectoryIndex(context: bench.bench.capabilities.context(for: bench.owner, manifest: Holder.manifest)), clock = ContinuousClock()
+            bench.settings.offCacheGroups = off
+            bench.settings.roots = [RootRecord(title: "仓库", path: root, volume: volume.key, relative: relative)]
+            let started = clock.now
+            index.apply(bench.settings)
+            while !(index.isIdle && index.roots.first?.display == .current) { try await Task.sleep(for: .milliseconds(20)); try #require(clock.now - started < .seconds(300)) }
+            let scan = clock.now - started, skipped = index.skipped, count = index.roots[0].count
+            await index.shutdown()   // 收尾时把日志并回库里，大小才准
+            let bytes = Int(Schema.bytes(in: bench.folder))
+            results.append((count, bytes))
+            print("仓库 \(off.isEmpty ? "略过开发缓存" : "关掉全部规则组")：\(count) 项｜库 \(bytes >> 10) KB｜扫描 \(scan)｜略过 \(skipped.map { "\($0.key.title) \($0.value)" }.sorted().joined(separator: "、"))")
+            guard off.isEmpty else { continue }
+            #expect(!skipped.isEmpty)
+            let database = try #require(try IndexReader.open(in: bench.folder))
+            let rows = try database.all("""
+                with recursive below(id, path, kind) as (select id, '', kind from entry where tree > 0 and parent = 0
+                  union all select e.id, b.path || '/' || e.name, e.kind from entry e join below b on e.parent = b.id where e.tree > 0)
+                select path, kind from below where path <> ''
+                """) { (path: $0.text(0), kind: $0.int(1)) }
+            #expect(rows.count >= count)
+            let bad = rows.filter { row in ["DerivedData", "node_modules", "ModuleCache.noindex"].contains { row.path.dropLast((row.path as NSString).lastPathComponent.count).contains("/\($0)/") } }
+            #expect(bad.isEmpty, "\(bad.prefix(5))")
+            let folders = Set(rows.filter { access(root + $0.path + "/ModuleCache.noindex", F_OK) == 0 }.map(\.path))
+            let within = rows.filter { row in folders.contains { row.path.hasPrefix($0 + "/") } }
+            #expect(within.isEmpty, "\(within.prefix(5))")
+        }
+        #expect(results[1].count < results[0].count && results[1].bytes < results[0].bytes)
+    }
+}

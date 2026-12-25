@@ -94,6 +94,8 @@ public struct SystemFileDisk: FileDisk {
         guard lstat(path, &info) == 0 else { return errno == ENOENT || errno == ENOTDIR ? .missing : .unknown }
         let kind: FileHit.Kind = switch info.st_mode & S_IFMT { case S_IFDIR: .folder; case S_IFLNK: .link; default: .file }
         return .found(FileFacts(kind: kind, isHidden: info.st_flags & UInt32(UF_HIDDEN) != 0, isReadable: access(path, R_OK) == 0,
-                                modified: Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))))
+                                modified: Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)), isPlaceholder: info.st_flags & UInt32(SF_DATALESS) != 0))
     }
+    public func head(_ path: String, _ count: Int) -> Data? { FileHead.read(path, count) }
+    public func names(in folder: String) -> [String]? { try? FileManager.default.contentsOfDirectory(atPath: folder) }
 }

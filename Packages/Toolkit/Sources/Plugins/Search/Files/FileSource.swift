@@ -86,8 +86,8 @@ import SearchCommon
         places = FilePlaces(settings, roots)
         found.remove { places.isHidden($0) }
         // 刚改过的「不查找」当场生效，不等索引对完账。隐藏标志它自己记着。
-        let excludes = ExcludeFilter(settings.excludes)
-        found.add(answer.hits.filter { hit in excludes.allows(hit.path, under: place ?? places.base(of: hit.path), isFolder: hit.kind == .folder) { _ in false } })
+        let excludes = ExcludeFilter(settings.excludes, off: settings.offCacheGroups)
+        found.add(answer.hits.filter { hit in excludes.allows(hit.path, under: places.base(of: hit.path, in: place), isFolder: hit.kind == .folder) { _ in false } })
     }
     func fail(_ error: ActionError) { failure = failure ?? error }
     func finish(_ steps: Step...) { pending.subtract(steps) }

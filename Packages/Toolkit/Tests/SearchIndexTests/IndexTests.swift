@@ -454,28 +454,42 @@ import ToolkitTestSupport
     }
 
     /// 几百步随机改动，夹着丢细节、暂停、重启、换记录，每一段之后都与全量枚举逐条对。
-    @Test(arguments: [1, 2, 3, 4, 5, 6]) func 随机改动之后与全量一致(seed: UInt64) async throws {
+    @Test(arguments: 1...12) func 随机改动之后与全量一致(seed: UInt64) async throws {
         var random = Dice(seed: seed), made = 0
-        let names = ["合同", "设计", "报价", "node_modules", ".藏", "工具.app", "a", "b", "图.png", "临时"]
+        bench.settings.excludes = [ExcludeRule.defaults, [], ExcludeRule.defaults.filter { $0 != .packages }][Int(seed % 3)]
+        // 后两行是内置规则认的文件夹与标志。
+        let names = ["合同", "设计", "报价", "node_modules", ".藏", "工具.app", "a", "b", "图.png", "临时",
+                     "target", "build", "dist", "vendor", "out", "DerivedData", "Pods", "ProjectSettings",
+                     "Cargo.toml", "package.json", "index.html", "go.mod", "modules.txt", "CMakeCache.txt", "conda-meta", "history", "ModuleCache.noindex", "App.xcodeproj", ".git", "CACHEDIR.TAG"]
+        let tag = try #require(CacheRule.named("tagged")?.cases[0].signs[0].tag?.prefix)
         for _ in 0..<40 { made += 1; world.make(work + "/起始\(Int.random(in: 0..<6, using: &random))/\(names.randomElement(using: &random)!)\(made)/文件.txt") }
         bench.add(work)
         let inner = bench.add(work + "/起始1", "内层")
-        var isInnerThere = true
+        var isInnerThere = true, caches: [UUID: String] = [:]
+        /// 单独添加的目录和它的上级不能动，动了就要重新选。
+        func isKept(_ path: String) -> Bool { ([work + "/起始1"] + caches.values).contains { $0 == path || $0.hasPrefix(path + "/") } }
         for step in 0..<400 {
             let all = world.everything(below: work), folders = [work] + all.filter(\.isFolder).map(\.path)
             made += 1
             let name = Bool.random(using: &random) ? names.randomElement(using: &random)! : "\(names.randomElement(using: &random)!)\(made)"
-            switch Int.random(in: 0..<20, using: &random) {
+            switch Int.random(in: 0..<24, using: &random) {
             case 0..<7: world.make(folders.randomElement(using: &random)! + "/" + name)
             case 7..<10: world.make(folders.randomElement(using: &random)! + "/" + name + "/深\(made)/里.txt")
             case 10..<16:
-                guard let from = all.randomElement(using: &random), from.path != work + "/起始1" else { break }
+                guard let from = all.randomElement(using: &random), !isKept(from.path) else { break }
                 let folder = folders.randomElement(using: &random)!, to = folder + "/" + name
-                if folder == from.path || folder.hasPrefix(from.path + "/") || (work + "/起始1").hasPrefix(from.path + "/") || world.node(to) != nil { break }
+                if folder == from.path || folder.hasPrefix(from.path + "/") || world.node(to) != nil { break }
                 world.move(from.path, to: to)
-            case 16..<18: if let gone = all.randomElement(using: &random), !(work + "/起始1").hasPrefix(gone.path) { world.remove(gone.path) }
-            case 18: world.change(folders.randomElement(using: &random)!) { if $0.name != "工作" && $0.name != "起始1" { $0.isHidden.toggle() } }
-            default: world.losesDetails.toggle()
+            case 16..<18: if let gone = all.randomElement(using: &random), !isKept(gone.path) { world.remove(gone.path) }
+            case 18: world.change(folders.randomElement(using: &random)!) { if $0.name != "工作" && $0.name != "起始1" && !names[18...].contains($0.name) { $0.isHidden.toggle() } }   // 标志藏起来就不在库里，开关规则组时认不出，要等下次核对到那里
+            case 19..<22:
+                // 标志在文件夹旁边或里面冒出来，或者没了。
+                let folder = folders.randomElement(using: &random)!, sign = names[18...].randomElement(using: &random)!
+                if world.node(folder + "/" + sign) != nil { if !isKept(folder + "/" + sign) { world.remove(folder + "/" + sign) } } else if sign == "conda-meta" { world.make(folder + "/conda-meta/history") } else {
+                    world.make(folder + "/" + sign).text = Bool.random(using: &random) ? tag : ""
+                }
+            case 22: world.make(folders.randomElement(using: &random)! + "/" + names[10..<18].randomElement(using: &random)! + "/深\(made)/里.txt")
+            default: world.losesDetails.toggle(); world.losesUpTo = Bool.random(using: &random) ? work : nil
             }
             if step % 7 == 0 { await Task.yield() }
             switch step {
@@ -484,18 +498,30 @@ import ToolkitTestSupport
             case 150: await bench.restart()
             case 200: await bench.restart { world.loseHistory() }
             case 300 where seed % 2 == 0: bench.remove(inner); isInnerThere = false
+            // 单独添加一个缓存里的、一个缓存自己，过一阵移除。
+            case 100, 170, 270:
+                let marked = Set(world.survey(work, bench.settings.excludes, off: bench.settings.offCacheGroups, added: bench.settings.roots.map(\.path)).skipped).sorted()
+                for path in [marked.randomElement(using: &random), folders.filter { folder in marked.contains { folder.hasPrefix($0 + "/") } }.randomElement(using: &random)] {
+                    if let path, !Packages.contains(path), !bench.settings.roots.contains(where: { $0.path == path }), world.node(path) != nil { caches[bench.add(path)] = path }
+                }
+            case 220, 340: if let id = caches.keys.sorted(by: { $0.uuidString < $1.uuidString }).first { caches[id] = nil; bench.remove(id) }
+            case 130, 210, 280: bench.settings.offCacheGroups = Set(CacheRule.Group.allCases.filter { _ in Int.random(in: 0..<4, using: &random) == 0 }); bench.index.apply(bench.settings)
             case 320: bench.index.rebuild(bench.settings.roots[0].id)
-            case 60, 140, 230, 299, 350: #expect(try await bench.matches(work), "第 \(step) 步")
+            case 60, 125, 140, 180, 230, 275, 299, 350: #expect(try await bench.matches(), "种子 \(seed) 第 \(step) 步")
             default: break
             }
         }
-        #expect(try await bench.matches(work))
-        #expect(bench.status(bench.settings.roots[0].id).count == world.expected(work).count)
-        if isInnerThere { #expect(await bench.until { bench.status(inner).count == world.expected(work + "/起始1").count }) }
+        #expect(try await bench.matches())
+        func expected(_ root: String) -> Set<String> { world.expected(root, bench.settings.excludes, off: bench.settings.offCacheGroups, added: bench.settings.roots.map(\.path)) }
+        #expect(await bench.until { bench.status(bench.settings.roots[0].id).count == expected(work).count })
+        if isInnerThere { #expect(await bench.until { bench.status(inner).count == expected(work + "/起始1").count }) }
+        let all = bench.settings.roots.reduce(into: Set<String>()) { $0.formUnion(expected($1.path)) }.union(caches.values)
         for (path, _) in world.everything(below: work).shuffled(using: &random).prefix(30) {
             let name = (path as NSString).lastPathComponent
-            let isThere = try await bench.query(name, limit: 5000).hits.contains { $0.path == path }
-            #expect(isThere == world.expected(work).contains(path), "\(path)")
+            for place in [nil, FileQuery.Place(root: bench.settings.roots[0].id, path: "")] {   // 都在最外层里面，限定不限定应当一样
+                let isThere = try await bench.index.query(FileQuery(words: [name], place: place), limit: 5000).hits.contains { $0.path == path }
+                #expect(isThere == all.contains(path), "\(path)")
+            }
         }
     }
 }

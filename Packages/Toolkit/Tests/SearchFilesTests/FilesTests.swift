@@ -252,6 +252,17 @@ import ToolkitTestSupport
         await answer.task?.value
         #expect(answer.isDone && answer.notices == ["工作目录未连接"] && bench.spotlight.get(\.searches).isEmpty)
     }
+    @Test func 限定在外层_不查找的里面单独添加的_两路都列() async throws {
+        try bench.addRoots()
+        let id = UUID(), inner = "\(work)/node_modules/包", work = bench.workID, paths = ["\(inner)/报价.md", "\(inner)/报价2.md"]
+        bench.settings.roots.append(RootRecord(id: id, title: "包", path: inner, volume: "v", relative: "w/node_modules/包"))
+        bench.index.roots.append(RootStatus(id: id, title: "包", path: inner, display: .current))
+        bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: paths[0], kind: .file, level: 1, root: id, inode: 1)]) }
+        bench.spotlight.set { $0.names = [[file(paths[1]), file("\(Self.work)/node_modules/报价3.md")]] }
+        let answer = try await bench.start("报价", [FileToken.place(.init(root: work, path: "")).token])
+        await answer.task?.value
+        #expect(answer.items.map(\.id) == paths)
+    }
     @Test func 暂停与没扫完的目录照常列出_暂停的能就地继续() async throws {
         try bench.addRoots(.paused)
         bench.settings.roots[0].isPaused = true; bench.settings.roots[1].isPaused = true

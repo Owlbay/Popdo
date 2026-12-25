@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Darwin
+import SearchCommon
 
 /// 一个在线的卷。
 struct Volume: Sendable, Equatable {
@@ -72,4 +73,17 @@ struct SystemVolumes: Volumes {
     private static func text<T>(_ field: inout T) -> String {
         withUnsafePointer(to: &field) { $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout<T>.size) { String(cString: $0) } }
     }
+}
+
+extension RootRecord {
+    /// 把一个文件夹认成目录记录，编号是新的。读不了是 nil。
+    @concurrent static func locate(_ path: String, _ volumes: any Volumes) async -> RootRecord? {
+        guard let (volume, relative) = volumes.locate(path) else { return nil }
+        let real = volume.path(of: relative)
+        let title = relative.isEmpty ? (try? URL(filePath: real).resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? volume.path : (real as NSString).lastPathComponent
+        return RootRecord(title: title, path: real, volume: volume.key, relative: relative)
+    }
+    /// 是不是同一个目录。
+    /// - Parameter place: 它现在在哪里：添加后只改过大小写的，记录里还是旧写法。
+    func isSame(as other: RootRecord, at place: String?) -> Bool { volume == other.volume && (relative == other.relative || place == other.path) }
 }

@@ -31,7 +31,11 @@ struct FilePlaces: Sendable {
         return all.enumerated().filter { index, path in !all.enumerated().contains { $0.offset != index && Self.contains(path, in: $0.element) && ($0.element != path || $0.offset < index) } }.map(\.element)
     }
     /// `path` 从哪里往下算：最里层的已添加目录，其次个人目录，都不是就从磁盘根。
-    func base(of path: String) -> String { root(of: path)?.path ?? (Self.contains(path, in: Self.home) ? Self.home : "/") }
+    /// - Parameter place: 限定的确切目录：从它往下算，除非里面还有更里层的已添加目录。
+    func base(of path: String, in place: String? = nil) -> String {
+        if let root = root(of: path)?.path, place.map({ Self.contains(root, in: $0) }) ?? true { return root }
+        return place ?? (Self.contains(path, in: Self.home) ? Self.home : "/")
+    }
 
     /// 「合同 / 2026」：根目录的显示名加相对的上级目录。
     func subtitle(of path: String) -> String {
@@ -65,14 +69,14 @@ struct FilePlaces: Sendable {
     }
 }
 
-/// 系统搜索给的每一项在这里过一遍：条件、「不查找」、隐藏的目录。在后台用，同一次查询里记住看过的目录。
+/// 系统搜索给的每一项在这里过一遍：条件、「不查找」、内置规则、隐藏的目录。在后台用，同一次查询里记住看过的目录。
 struct FileFilter {
     let query: FileQuery, places: FilePlaces, excludes: ExcludeFilter, disk: (any FileDisk)?
     /// 限定的确切目录。
     let place: String?
     let inContents: Bool
     private let matcher: FileMatcher
-    private var keys: [String: NameKey] = [:], flags: [String: Bool] = [:]
+    private var keys: [String: NameKey] = [:], scopes: [String: CacheScope?] = [:]
 
     init(query: FileQuery, places: FilePlaces, excludes: ExcludeFilter, disk: (any FileDisk)?, place: String?, inContents: Bool) {
         self.query = query; self.places = places; self.excludes = excludes; self.disk = disk; self.place = place; self.inContents = inContents
@@ -84,8 +88,7 @@ struct FileFilter {
         guard let level = matcher.level(key) ?? (inContents && matcher.accepts(key) ? 4 : nil), !places.isHidden(path) else { return nil }
         if let place, path == place || !FilePlaces.contains(path, in: place) { return nil }
         if query.onlyFolders, file.kind != .folder || Packages.contains(name) { return nil }
-        let excludes = excludes
-        guard excludes.allows(path, under: place ?? places.base(of: path), isFolder: file.kind == .folder, isHidden: { isHidden($0) }) else { return nil }
+        guard allows(path, name, isFolder: file.kind == .folder) else { return nil }
         if !query.folders.isEmpty {
             let ancestors = places.ancestors(of: path, from: place).map { $0.map { nameKey(of: $0) } }
             if !matcher.accepts(ancestors: ancestors) { return nil }
@@ -98,11 +101,49 @@ struct FileFilter {
         keys[name] = key
         return key
     }
-    private mutating func isHidden(_ path: String) -> Bool {
-        if let flag = flags[path] { return flag }
-        let flag = if case .found(let facts)? = disk?.look(path) { facts.isHidden } else { false }
-        flags[path] = flag
-        return flag
+    /// 与 `ExcludeFilter.allows` 一样逐段看；一批结果多半在同一些文件夹里，每个只判一次。
+    private mutating func allows(_ path: String, _ name: String, isFolder: Bool) -> Bool {
+        let base = places.base(of: path, in: place)
+        if path == base { return true }
+        guard FilePlaces.contains(path, in: base), let scope = scope(of: (path as NSString).deletingLastPathComponent, from: base) else { return false }
+        return verdict(name, at: path, isFolder: isFolder, in: scope).isListed
+    }
+    /// 进了这个文件夹以后身在何处；不许进的是 nil。
+    private mutating func scope(of folder: String, from base: String) -> CacheScope? {
+        if let known = scopes[folder] { return known }
+        var scope: CacheScope?
+        if folder == base { scope = CacheScope(base: base, isCache: isInCache(base)) } else if folder != "/", folder.count > base.count {
+            scope = self.scope(of: (folder as NSString).deletingLastPathComponent, from: base)
+            if let above = scope {
+                let verdict = verdict((folder as NSString).lastPathComponent, at: folder, isFolder: true, in: above)
+                if verdict.isEntered { scope?.parent = verdict.cache } else { scope = nil }
+            }
+        }
+        scopes[folder] = .some(scope)
+        return scope
+    }
+    /// 从哪里算起的那个文件夹就是缓存，或限定的目录在缓存里面：用户自己要看的，里面不套内置规则。
+    private func isInCache(_ base: String) -> Bool {
+        if excludes.isCache(base, signs: signs(of: base)) { return true }
+        guard let place else { return false }
+        let outer = places.base(of: place)
+        var current = place
+        while current.count > outer.count { if excludes.isCache(current, signs: signs(of: current)) { return true }; current = (current as NSString).deletingLastPathComponent }
+        return excludes.isCache(outer, signs: signs(of: outer))
+    }
+    private func verdict(_ name: String, at path: String, isFolder: Bool, in scope: CacheScope) -> ExcludeFilter.Verdict {
+        excludes.verdict(name, at: path, isFolder: isFolder, isHidden: { if case .found(let facts)? = disk?.look(path) { facts.isHidden } else { false } }(), in: scope, signs: isFolder ? signs(of: path) : nil)
+    }
+    /// 一个文件夹旁边与里面的情况。看不到盘就都是不知道，不套内置规则。
+    private func signs(of path: String) -> CacheSigns {
+        let disk = disk, parent = (path as NSString).deletingLastPathComponent
+        func has(_ name: String, in folder: String) -> Bool? {
+            switch disk?.look((folder as NSString).appendingPathComponent(name)) { case .found: true; case .missing: false; case .unknown, nil: nil }
+        }
+        // 云端没下载的文件夹，看里面一眼就会触发下载。用到才问。
+        func reachable() -> (any FileDisk)? { if case .found(let facts)? = disk?.look(path), !facts.isPlaceholder { disk } else { nil } }
+        return CacheSigns(beside: { has($0, in: parent) }, inside: { reachable() == nil ? nil : has($0, in: path) }, names: { reachable()?.names(in: path) },
+                          head: { reachable()?.head((path as NSString).appendingPathComponent($0), $1) })
     }
 }
 

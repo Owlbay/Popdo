@@ -239,7 +239,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             guard let self, isWanted(run) else { return }
             run.add(hits); publish(run)
         }
-        let blank = FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes), disk: disk, place: run.place, inContents: step == .contents)
+        let blank = FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: run.place, inContents: step == .contents)
         do throws(ActionError) {
             try await owner.run(step == .names ? "查文件名" : "查正文", work: {
                 var filter = blank, best = FileMerge(), count = 0

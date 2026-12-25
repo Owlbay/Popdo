@@ -23,6 +23,10 @@ import ToolkitTestSupport
     func apply(_ settings: FilesSettings) {}
     func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer { IndexAnswer() }
     func isCurrent(_ hit: FileHit) -> Bool { true }
+    let skipped: [CacheRule.Group: Int] = [:]
+    func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit] { [] }
+    func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID] { [:] }
+    func locate(_ folder: URL) async -> RootRecord? { nil }
     func refresh(_ root: UUID) {}
     func rebuild(_ root: UUID) {}
     func clear() async {}

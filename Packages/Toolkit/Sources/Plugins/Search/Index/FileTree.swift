@@ -1,6 +1,7 @@
 import Foundation
+import SearchCommon
 
-/// 磁盘上的一项，只看属性，不读内容。
+/// 磁盘上的一项，只看属性。
 struct DiskItem: Sendable, Equatable {
     enum Kind: Sendable { case file, folder, link }
     var name: String
@@ -27,9 +28,12 @@ protocol FileTree: Sendable {
     func canEnter(_ path: String) -> Bool
     /// 只列一层。
     func list(_ path: String) -> DiskListing
+    /// 只给认标志文件用，读法见 `FileHead`。
+    func head(_ path: String, _ count: Int) -> Data?
 }
 
 struct SystemFileTree: FileTree {
+    func head(_ path: String, _ count: Int) -> Data? { FileHead.read(path, count) }
     func look(_ path: String) -> DiskLook {
         var info = stat()
         guard lstat(path, &info) == 0 else { return Self.explain(errno, missing: .missing, denied: .denied, failed: .failed) }
