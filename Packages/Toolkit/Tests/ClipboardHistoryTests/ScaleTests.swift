@@ -215,6 +215,32 @@ private final class Log: Sendable {
         #expect(try await store.sweep(now: now) == 0)
         #expect(try await count(store) == 102)
     }
+    /// 别的上限早就超了（取消过收藏），改松不能反而把它们删掉。
+    @Test func 改松时_原来没有记号的不新记_一条不少() async throws {
+        let store = try await store(150, Policy(keep: 7, count: 100, megabytes: 200))
+        #expect(try await store.adopt(Policy(keep: nil, count: 100, megabytes: 200), now: now) == 0)
+        #expect(try raw("SELECT unfinished FROM policy") == [0])
+        #expect(try await store.sweep(now: now) == 0)
+        #expect(try await count(store) == 150)
+        // 有一项紧了就照紧的算。
+        #expect(try await store.adopt(Policy(keep: nil, count: 500, megabytes: 100), now: now) == 0)
+        #expect(try await store.adopt(Policy(keep: nil, count: 100, megabytes: nil), now: now) == 50)
+        #expect(try raw("SELECT unfinished FROM policy") == [1])
+    }
+    @Test func 没删完时改松_还超的接着删完() async throws {
+        let store = try await store(2100)
+        #expect(try await store.adopt(Policy(keep: nil, count: 100, megabytes: nil), now: now) == 2000)
+        #expect(try await store.adopt(Policy(keep: nil, count: 1000, megabytes: nil), now: now) == 1100)
+        #expect(try await store.sweep(now: now) == 1100)
+        #expect(try await count(store) == 1000 && raw("SELECT unfinished FROM policy") == [0])
+    }
+    @Test func 有一项变紧才算改紧() {
+        let old = Policy(keep: 30, count: 500, megabytes: nil)
+        var mixed = old
+        mixed.keepAll(nil); mixed[.image] = 7
+        #expect([Policy(keep: 7, count: 500, megabytes: nil), Policy(keep: 30, count: 100, megabytes: nil), Policy(keep: 30, count: 500, megabytes: 20480), mixed].allSatisfy { $0.isTighter(than: old) })
+        #expect([old, Policy(keep: 90, count: 500, megabytes: nil), Policy(keep: nil, count: nil, megabytes: nil), Policy(keep: 30, count: 1000, megabytes: nil)].allSatisfy { !$0.isTighter(than: old) })
+    }
 
     // MARK: 归还空间
 

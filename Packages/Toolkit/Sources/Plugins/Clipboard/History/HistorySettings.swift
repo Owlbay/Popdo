@@ -38,6 +38,9 @@ struct Policy: Equatable, Sendable {
         Quota.Limits(keep: HistoryKind.allCases.reduce(into: [:]) { $0[$1] = self[$1].map { TimeInterval($0) * 86400 } }, count: count, bytes: megabytes.map { $0 << 20 })
     }
 
+    /// 至少有一项比 `old` 紧。全是放宽时，不问也不删。
+    func isTighter(than old: Policy) -> Bool { zip(stored, old.stored).contains { $0 != 0 && ($1 == 0 || $0 < $1) } }
+
     // MARK: 存盘
 
     /// 不限写成明确的 0，次序同 `Field.allCases`。

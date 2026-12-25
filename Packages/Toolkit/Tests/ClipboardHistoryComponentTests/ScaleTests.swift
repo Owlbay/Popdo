@@ -52,7 +52,7 @@ private let unlimited = Policy(keep: nil, count: nil, megabytes: nil)
         #expect(try count(rig) == 1)
     }
     @Test func 改紧删到一半停用_关着维护后收敛到上限() async throws {
-        let gate = Gate(), rig = try await rig(2100), history = try await rig.start(paused(at: gate))
+        let gate = Gate(), rig = try await rig(2100, Policy(count: 5000)), history = try await rig.start(paused(at: gate))
         await rig.settle()
         let applying = Task { try await self.desk(rig, live: history).apply { $0.policy.count = 1000 } }
         // 第一批之后才停用：设置已经生效。
@@ -73,6 +73,20 @@ private let unlimited = Policy(keep: nil, count: nil, megabytes: nil)
         let history = try await rig.start()
         await rig.settle()
         #expect(try await history.summary().count == 100)
+    }
+    /// 早就超过最多条数的（取消过收藏），改松保存时间时不问、也一条不删。
+    @Test(arguments: [true, false]) func 早已超过上限时改松_不问也不删(isLive: Bool) async throws {
+        let rig = try await rig(600)
+        if isLive { _ = try await rig.start(); await rig.settle() }
+        let context = rig.bench.settingsContext(for: Rig.id), model = HistorySettingsModel(context)
+        model.appear()
+        #expect(await eventually { model.summary?.count == 600 })
+        model.keepAll(nil)
+        #expect(await eventually { rig.saved.policy == Policy(keep: nil) })
+        await rig.settle()
+        #expect(rig.fakes.prompts.asked.isEmpty && model.problem == nil && model.progress == nil)
+        #expect(try count(rig) == 600 && raw(rig, "SELECT unfinished FROM policy") == 0)
+        context.close()
     }
     /// 改紧时没删成，下一次复制只带走一批，剩下的在后台接着删。
     @Test func 复制顺带删一批_其余在后台接着删() async throws {

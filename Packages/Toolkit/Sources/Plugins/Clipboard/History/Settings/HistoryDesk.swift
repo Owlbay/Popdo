@@ -273,8 +273,7 @@ import Foundation
                 // 库开好了，现在的设置才是真的，在它上面改。
                 let policy = edited(edit).policy
                 if policy == settings().policy { return 0 }
-                try await store.adopt(policy, now: now)
-                return (try? await store.impact(of: policy.limits, now: now).removed) ?? 0
+                return try await store.adopt(policy, now: now)
             }
             sweep(removing ?? 0)
             try save(edit)

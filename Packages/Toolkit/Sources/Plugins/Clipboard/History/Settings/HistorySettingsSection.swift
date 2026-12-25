@@ -126,8 +126,10 @@ import SwiftUI
             if chosen.policy != old {
                 // 他看着改的那份可能还没和库里的核对过，不是真的就不算，换成真的让他重新选。
                 guard try await desk.policy() == old else { throw .stale }
-                let impact = try await desk.impact(of: chosen)
-                if impact.removed > 0, !(await HistoryQuestions.lower(to: limit, of: kind, impact, context.prompts)) { return }
+                if chosen.policy.isTighter(than: old) {
+                    let impact = try await desk.impact(of: chosen)
+                    if impact.removed > 0, !(await HistoryQuestions.lower(to: limit, of: kind, impact, context.prompts)) { return }
+                }
             }
             try await desk.apply(edit)
             isChanged = true

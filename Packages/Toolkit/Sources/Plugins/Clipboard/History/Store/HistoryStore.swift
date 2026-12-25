@@ -438,14 +438,18 @@ actor HistoryStore {
 
     // MARK: 修改
 
-    /// 只改策略，不删东西。按它还有要淘汰的，在同一个事务里记下没删完：删到一半退出了，以后也会接着删。
-    func adopt(_ policy: Policy, now: Date) throws(StoreError) {
-        let limits = policy.limits, isOver = Quota.isOver(try totals(limits, now: now), limits)
+    /// 只改策略，不删东西。改紧之后还有要淘汰的，在同一个事务里记下没删完：删到一半退出了，以后也会接着删。
+    /// 改松时只留原来的记号，不新记：别的上限可能早就超了（取消过收藏），那些不能因为改松反而被删。
+    /// - Returns: 接着要删几条。
+    @discardableResult func adopt(_ policy: Policy, now: Date) throws(StoreError) -> Int {
+        let limits = policy.limits, wasUnfinished = try isUnfinished(), removes = wasUnfinished || policy.isTighter(than: self.policy)
+        let isOver = removes ? Quota.isOver(try totals(limits, now: now), limits) : false
         try transaction { database throws(StoreError) in
             try Schema.save(policy, in: database)
             try mark(unfinished: isOver, in: database)
         }
         self.policy = policy
+        return removes ? (try? impact(of: limits, now: now).removed) ?? 0 : 0
     }
 
     /// 从历史里复制了它：只更新时间。

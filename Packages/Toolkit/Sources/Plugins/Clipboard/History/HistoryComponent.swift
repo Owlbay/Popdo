@@ -449,7 +449,7 @@ import Foundation
         changes.send()
     }
     /// 先写库再写偏好：写不进库就什么都不改；写进去就算生效。库要先开好。
-    /// - Returns: 按新策略要删几条。这里不删，由 `HistoryDesk` 在后台接着做；没删完的以后也会接着删。
+    /// - Returns: 改紧之后要删几条。这里不删，由 `HistoryDesk` 在后台接着做；没删完的以后也会接着删。
     @discardableResult func apply(_ edit: (inout HistorySettings) -> Void) async throws(ActionError) -> Int {
         try owner.checkActive()
         var new = settings
@@ -461,8 +461,7 @@ import Foundation
         let removing: Int
         do throws(ActionError) {
             (removing, nextExpiry) = try await use("更改保存策略") { store throws(StoreError) in
-                try await store.adopt(policy, now: now)
-                return ((try? await store.impact(of: policy.limits, now: now).removed) ?? 0, try? await store.nextExpiry())
+                (try await store.adopt(policy, now: now), try? await store.nextExpiry())
             }
         } catch { try ignoreStop(error); return 0 }
         follow(policy)
