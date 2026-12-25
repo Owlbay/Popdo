@@ -101,14 +101,14 @@
 | SearchPinned | 搜索 · 固定的东西 | 760 × 563 |
 | SearchFilter | 搜索 · 筛选 | 760 × 531 |
 | SearchImage | 搜索 · 图片的更多动作 | 760 × 583 |
-| SearchExtraStates | 搜索补充的状态 | 1180 × 1979 |
-| SearchMaybe | 可选 · 算数与网页 | 1180 × 351 |
+| SearchExtraStates | 搜索补充的状态 | 1180 × 1907 |
+| SearchMaybe | 搜索 · 算数与网页 | 1180 × 369 |
 | SearchSetupDark | 深色 · 搜索 · 刚打开 · 还没选目录 | 760 × 559 |
 | SearchPinnedDark | 深色 · 搜索 · 固定的东西 | 760 × 563 |
 | SearchFilterDark | 深色 · 搜索 · 筛选 | 760 × 531 |
 | SearchImageDark | 深色 · 搜索 · 图片的更多动作 | 760 × 583 |
-| SearchExtraStatesDark | 深色 · 搜索补充的状态 | 1180 × 1979 |
-| SearchMaybeDark | 深色 · 可选 · 算数与网页 | 1180 × 351 |
+| SearchExtraStatesDark | 深色 · 搜索补充的状态 | 1180 × 1907 |
+| SearchMaybeDark | 深色 · 搜索 · 算数与网页 | 1180 × 369 |
 | FirstDark | 深色 · 首次打开 | 600 × 560 |
 | MenuDark | 深色 · 菜单栏 | 440 × 400 |
 | SearchFileDark | 深色 · 搜索文件 | 760 × 515 |
