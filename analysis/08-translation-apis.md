@@ -53,3 +53,31 @@
 | 未来质量比较 | 相同语向各取 5 条界面消息、5 条技术报错、5 条自然语言，每次确认后送测，隐藏品牌交叉评分 | 分列误译、漏译、型号保留、换行保留和响应时间。未开通或不可达的服务单列，避免把覆盖不足当成质量差 |
 
 上线前按实际账号重新核对服务协议、地区可用性、数据处理与保留政策、配额和价格。配置区域本身不能证明所有处理都留在当地。
+
+## 2026-12-25 复核
+
+只记这次在官方页面上查到的，与上文不一致时以这里为准。没有调用任何翻译接口。怎么接见[免费额度的翻译服务](../specs/free-translation/spec.md)。
+
+| 服务 | 查到的 | 来源 |
+|---|---|---|
+| 谷歌 Cloud Translation | 每月前 50 万字符免费，以最多 10 美元抵扣发放，Basic 与 Advanced 共用，不结转。超出后每 100 万字符 20 美元。必须开结算 | [定价](https://cloud.google.com/translate/pricing)、[设置](https://docs.cloud.google.com/translate/docs/setup) |
+| 同上，每日上限 | 默认不限，可以调低，改了最长 24 小时后才生效。到了上限报 403 `Daily Limit Exceeded`。另一页提醒：封顶有延迟，应留余量 | [配额](https://docs.cloud.google.com/translate/quotas)、[封顶](https://docs.cloud.google.com/apis/docs/capping-api-usage) |
+| 同上，署名 | 译文旁必须放它提供的「由 Google 翻译提供支持」图，不得改动。应用说明里要写明用了谷歌翻译 | [署名要求](https://docs.cloud.google.com/translate/attribution) |
+| 微软 Azure Translator | F0 档每月 200 万字符免费，标准翻译与自定义训练合计。用完返回 403001。国际版定价页没有写超出后收不收费 | [定价](https://azure.microsoft.com/en-us/pricing/details/translator/)、[错误码](https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/status-response-codes) |
+| 同上，账号 | 注册要电话和信用卡或借记卡。试用 30 天后要转成即付即用，否则停用 | [Azure 账户](https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account) |
+| 同上，接口 | 2026-06-06 版已正式发布，与 v3 不兼容，有迁移说明。单次最多 1,000 段、50,000 字符 | [接口](https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/2026-06-06/translate-api)、[迁移](https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/how-to/migrate-to-2026-06-06)、[限制](https://learn.microsoft.com/en-us/azure/ai-services/translator/service-limits) |
+| 小牛翻译 | 每天免费 100 积分，约 20 万字符，当天有效。用完要另买积分或流量包，不足时返回 13001。单次最多 5,000 字符。原文一般在它的服务器上保留 3 个月 | [价格](https://niutrans.com/price/)、[接口](https://niutrans.com/documents/contents/transapi_text_v2)、[常见问题](https://niutrans.com/documents/contents/question/9) |
+| LibreTranslate | 自己装的默认不限次数与长度，密钥选填，默认端口 5000。官方的托管服务收费 | [接口](https://docs.libretranslate.com/api/operations/translate/)、[安装](https://docs.libretranslate.com/guides/installation/)、[托管服务](https://portal.libretranslate.com/) |
+| DeepL | 免费档 API Developer 是累计 100 万字符，用完不重置，要继续用须升级到 Growth。API Free（每月 50 万字符）与 API Pro 已不能再购买。免费档的条款保留永久存储原文与译文的权利 | [方案](https://support.deepl.com/hc/en-us/articles/360021200939-DeepL-API-plans)（正文 2026-10-02，取自帮助中心的[公开 JSON](https://support.deepl.com/api/v2/help_center/en-us/articles/360021200939.json)）、[条款](https://www.deepl.com/en/pro-license) |
+| 同上，密钥 | 文档写 API Free 的密钥以 `:fx` 结尾，用 `api-free.deepl.com`。没有提到 Developer 的密钥带不带、用哪个主机 | [鉴权](https://developers.deepl.com/docs/getting-started/auth) |
+
+**腾讯云旧接口（TMT 文本翻译）正在退市，不接。** 上文「待核实」的部分已查到：
+
+| 日期 | 变化 | 来源 |
+|---|---|---|
+| 2026-07-08 | 接口文档删除 `TextTranslate` | [更新历史](https://cloud.tencent.com/document/product/551/17231) |
+| 2026-10-01 | 停发免费资源包，已领的在有效期内仍可用。每秒请求数上限开始逐月缩减 | [公告 2448](https://cloud.tencent.com/announce/detail/2448) |
+| 2027-01-31 | 文本翻译停售 | [公告 2482](https://cloud.tencent.com/announce/detail/2482) |
+| 2027-07-31 | 停止全面支持 | 公告 2482 |
+| 2027-10-01 | 每秒请求数上限归零，接口不可用 | 公告 2448 |
+| 2030-12-31 | 停止所有服务。与上一行说法不一，两份公告都没有解释 | 公告 2482 |
