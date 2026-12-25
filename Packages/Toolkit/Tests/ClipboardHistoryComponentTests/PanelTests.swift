@@ -190,7 +190,8 @@ final class Midway: Sendable {
     func open() { stop.open() }
 }
 
-@MainActor @Suite struct 面板分页 {
+/// 一个接一个跑：停在半路的查询各占一条线程，一起跑会把线程占满，谁也走不下去。
+@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct 面板分页 {
     private static let unlimited = Policy(keep: nil, count: nil, megabytes: nil)
     private let midway = Midway()
     private func open(_ count: Int = 1000) async throws -> (Rig, HistoryComponent, HistoryPanelModel) {
