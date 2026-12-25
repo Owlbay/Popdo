@@ -783,7 +783,7 @@ extension SearchCategory {
     // MARK: 改动磁盘
 
     var isWorking: Bool { work != nil }
-    /// 做完留在面板里：底栏写结果与「撤销」，那一行写成已处理。
+    /// 做完留在面板里：底栏写结果与「撤销」，那一行写成已处理，除非结果说它还能用。
     /// 一次只做一件：正在做别的时返回 false，什么也不动。
     /// - Parameter isQuiet: 先不写「正在…」，等 `showWork()`：文件夹还没选好。
     @discardableResult func change(_ action: SearchResult.Action, of row: RowID?, isQuiet: Bool = false, _ body: @escaping @MainActor () async throws(ActionError) -> SearchOutcome) -> Bool {
@@ -797,7 +797,7 @@ extension SearchCategory {
                 return { [weak self] isHere in
                     guard let self else { return }
                     guard isHere else { return tell(done, false) }
-                    if let row { marks[row] = .done }
+                    if let row, !done.keepsRow { marks[row] = .done }
                     outcome = Outcome(text: done.text, row: row, undo: done.undo)
                     say(done.text); rebuild()
                 }
@@ -813,7 +813,7 @@ extension SearchCategory {
                 try await undo()
                 return { [weak self] isHere in
                     guard let self, isHere else { return }
-                    if let row = outcome.row { marks[row] = nil }
+                    if let row = outcome.row, case .done = marks[row] { marks[row] = nil }   // 复制后原件又不见了的，还是灰的
                     self.outcome = nil
                     say("已撤销"); rebuild()
                     if let row = outcome.row { askAgain(row.source) }   // 来源可能已经把它撤下了

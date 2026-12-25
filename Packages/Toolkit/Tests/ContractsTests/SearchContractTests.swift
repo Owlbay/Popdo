@@ -107,7 +107,7 @@ import ToolkitTestSupport
         guard case .change(let run) = change else { Issue.record("不是改动"); return }
         let outcome = try await run()
         try await outcome.undo?()
-        #expect(outcome.text == "已移到废纸篓" && undone == 1 && SearchOutcome(text: "已复制").undo == nil)
+        #expect(outcome.text == "已移到废纸篓" && undone == 1 && SearchOutcome(text: "已复制").undo == nil && !outcome.keepsRow && SearchOutcome(text: "已复制", keepsRow: true).keepsRow)
 
         let name = "报价单👨‍👩‍👧.xlsx", stem = name.startIndex..<name.lastIndex(of: ".")!
         let edit = SearchEdit(text: name, selection: stem, validate: { $0.isEmpty ? "名称不能是空的" : nil }, confirm: { $0.hasSuffix(".xlsx") ? nil : "改后缀？" }) { SearchOutcome(text: $0) }

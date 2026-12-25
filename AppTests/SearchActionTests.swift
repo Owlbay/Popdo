@@ -24,7 +24,7 @@ import Testing
 
 /// 动手之前与之后：复核、确认、撤销、打开别的窗口、拖出。面板造出来、打开，但不上屏。
 @MainActor @Suite(.serialized) final class 搜索面板的动作 {
-    private final class Log { var ran: [String] = [], said: [String] = [], alerts: [String] = [], raised = 0, beeps = 0 }
+    private final class Log { var ran: [String] = [], said: [String] = [], alerts: [String] = [], raised = 0, beeps = 0, watching = 0, isHere = false, front: ((Bool) -> Void)? }
     private let source = ManualSource("a", understandsTokens: true, categories: [.files, .folders]), log = Log(), gate = Gate(), told = Told(), panel: SearchPanel
     private var model: SearchModel { panel.model }
     private var reason: String?
@@ -32,6 +32,7 @@ import Testing
         panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), mouse: FakeMouse(), target: { nil }, notices: told,
                             ask: { [log] in log.alerts.append($0.messageText); return .cancel })
         panel.say = { [log] in log.said.append($0) }; panel.beep = { [log] in log.beeps += 1 }; panel.regain = { [log] in log.raised += 1 }
+        panel.watchFront = { [log] body in log.watching += 1; log.front = body; return Subscription { log.watching -= 1 } }; panel.isHere = { [log] in log.isHere }
         panel.pause = .seconds(60)
         panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field)
         try! #require(panel.field.currentEditor() as? NSTextView).insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -242,19 +243,88 @@ import Testing
 
     // MARK: 打开别的窗口
 
-    @Test func 选文件夹时失去键盘不收_取消后拿回来_选好才写正在() async {
-        let window = Gate()
-        fill(row("1", act("copy", "复制到…", opensWindow: true, as: .change { [gate] () throws(ActionError) in await window.pass(); try await gate.work(); return SearchOutcome(text: "已复制") }))); enter()
-        #expect(await eventually { window.asked == 1 }); panel.resignKey(); #expect(panel.isOpen)
-        try? await Task.sleep(for: .milliseconds(250)); #expect(model.statusButton == nil)                          // 还在选，不写「正在复制」
-        window.isOpen = true; #expect(await eventually { gate.asked == 1 }); panel.becomeKey(); #expect(model.status == "正在复制"); panel.resignKey(); #expect(panel.isOpen); escape()
-        #expect(await eventually { log.raised == 1 } && panel.isOpen && panel.firstResponder === panel.field.currentEditor() && !model.isWorking)
+    /// 复制：先选文件夹，再慢慢做。两步各自放行。
+    private func copy(_ window: Gate, isCancelled: Bool = false, error: ActionError? = nil, undone: Log? = nil) -> SearchResult.Action {
+        act("copy", "复制到…", opensWindow: true, as: .change { [gate] () throws(ActionError) in
+            await window.pass(); if isCancelled { throw .cancelled }
+            try await gate.work(); if let error { throw error }
+            return SearchOutcome(text: "已复制到「归档」", keepsRow: true) { undone?.ran.append("撤销") }
+        })
+    }
+    /// 开始选文件夹：本应用到前台，面板失去键盘。
+    private func choose(_ window: Gate) async { enter(); #expect(await eventually { window.asked == 1 }); log.front?(true); panel.resignKey(); #expect(panel.isOpen) }
+
+    @Test(arguments: [[], [true], [true, false, true]]) func 取消选文件夹_键盘回到面板_词和选中都在(switches: [Bool]) async {
+        let window = Gate(); fill(row("1"), row("2", copy(window, isCancelled: true))); press(#selector(NSResponder.moveDown(_:)))
+        enter(); #expect(await eventually { window.asked == 1 } && log.watching == 1); panel.resignKey(); #expect(panel.isOpen)
+        log.isHere = switches.isEmpty; switches.forEach { log.front?($0) }                                           // 没激活过，键盘在我们的窗口里；激活了，窗口关掉时键盘不在谁那里；中途去别处看了一眼又回来
+        try? await Task.sleep(for: .milliseconds(250)); #expect(model.statusButton == nil && log.raised == 0)        // 还在选，不写「正在复制」
+        window.isOpen = true; #expect(await eventually { log.raised == 1 && !model.isWorking } && log.watching == 0)
+        #expect(panel.isOpen && panel.firstResponder === panel.field.currentEditor() && model.query == "报价" && panel.field.stringValue == "报价" && model.selection?.item == "2" && model.selected?.unavailable == nil && model.status == nil && told.shown.isEmpty)
         panel.resignKey(); #expect(!panel.isOpen)                                                                    // 之后就照常了
+    }
+    @Test func 拿回键盘后再失去就收起_照常做完_通知里能撤销() async {
+        let window = Gate(), undone = Log(); fill(row("1", copy(window, undone: undone))); await choose(window)
+        window.isOpen = true; #expect(await eventually { gate.asked == 1 }); panel.becomeKey(); #expect(model.status == "正在复制" && model.statusButton == .cancel && log.watching == 0)
+        log.front = nil; panel.resignKey(); #expect(!panel.isOpen && told.shown.isEmpty); gate.isOpen = true
+        #expect(await eventually { told.shown.count == 1 } && told.shown[0].notice.title == "已复制到「归档」" && told.shown[0].notice.button == "撤销" && log.raised == 0)
+        told.shown.first?.press?(); #expect(await eventually { undone.ran == ["撤销"] })
+    }
+    @Test func 拿回键盘后还开着_结果写在底栏_Esc是取消() async {
+        let window = Gate(); fill(row("1", copy(window))); await choose(window); window.isOpen = true
+        #expect(await eventually { gate.asked == 1 }); panel.becomeKey(); escape(); #expect(await eventually { !model.isWorking } && panel.isOpen && model.status == nil)
+        enter(); #expect(await eventually { gate.asked == 2 }); panel.resignKey(); #expect(panel.isOpen); panel.becomeKey(); gate.isOpen = true
+        #expect(await eventually { model.status == "已复制到「归档」" } && model.statusButton == .undo && told.shown.isEmpty && panel.isOpen)
+    }
+    /// 激活本应用时系统可能对还握着键盘的面板再说一遍，那时窗口还没出来。
+    @Test func 没失去过键盘_又说拿到了_不算窗口关了() async {
+        let window = Gate(); fill(row("1", copy(window, isCancelled: true))); enter(); #expect(await eventually { window.asked == 1 })
+        panel.becomeKey(); log.front?(true); panel.resignKey(); #expect(panel.isOpen); window.isOpen = true; #expect(await eventually { log.raised == 1 } && panel.isOpen)
+    }
+    @Test func 返回时在别的应用里_不抢键盘_面板收起_有结果或出错由通知说() async {
+        let errors: [(ActionError?, String)] = [(nil, "已复制到「归档」"), (.failed(.file, "磁盘满了"), "没有完成：磁盘满了")]; gate.isOpen = true
+        for (index, (error, text)) in errors.enumerated() {
+            if !panel.isOpen { panel.begin() }
+            let window = Gate(); told.shown = []; model.type("词\(index)"); fill(row("1", copy(window, error: error))); await choose(window)
+            log.front?(false); window.isOpen = true
+            #expect(await eventually { told.shown.map(\.notice.title) == [text] } && !panel.isOpen && log.watching == 0 && told.shown[0].notice.button == (error == nil ? "撤销" : nil))
+        }
+        // 「选其他应用…」：新打开的应用到了前面。
+        for (index, error) in [nil, ActionError.failed(.file, "它打不开这个文件")].enumerated() {
+            let window = Gate(); told.shown = []; panel.begin(); model.type("应用\(index)")
+            fill(row("1", act("选其他应用…", opensWindow: true, as: .run { [log] () throws(ActionError) in await window.pass(); log.front?(false); if let error { throw error }; log.ran.append("打开") }))); await choose(window)
+            window.isOpen = true; #expect(await eventually { !panel.isOpen }); await rest()
+            #expect(log.ran == ["打开"] && told.shown.map(\.notice.title) == (error == nil ? [] : ["没有完成：它打不开这个文件"]))
+        }
+        #expect(log.raised == 0 && log.alerts.isEmpty)
+    }
+    /// 分享菜单不激活本应用，原来的应用一直在前台，点回去时没有通知。
+    @Test func 从没激活过本应用_点回原来的应用_不抢键盘_面板收起() async {
+        for error in [nil, ActionError.failed(.file, "它打不开这个文件")] {
+            let menu = Gate(); told.shown = []; if !panel.isOpen { panel.begin(); model.type("词") }
+            fill(row("1", act("分享…", opensWindow: true, as: .run { [log] () throws(ActionError) in await menu.pass(); log.ran.append("分享"); if let error { throw error } }))); enter()
+            #expect(await eventually { menu.asked == 1 }); log.isHere = true; panel.resignKey(); #expect(panel.isOpen)   // 菜单出来了，键盘在它那里
+            log.isHere = false; menu.isOpen = true; #expect(await eventually { !panel.isOpen } && log.watching == 0); await rest()
+            #expect(told.shown.map(\.notice.title) == (error == nil ? [] : ["没有完成：它打不开这个文件"]))
+        }
+        #expect(log.ran == ["分享", "分享"] && log.raised == 0 && log.alerts.isEmpty)
     }
     @Test func 打开窗口的动作返回前收起了_就不拿回键盘() async {
         fill(row("1", act("分享…", opensWindow: true, as: .run { [gate, log] in await gate.pass(); log.ran.append("分享") }))); enter()
-        #expect(await eventually { gate.asked == 1 } && panel.isOpen); panel.dismiss(); panel.begin(); gate.isOpen = true
-        #expect(await eventually { log.ran == ["分享"] }); await rest(); #expect(log.raised == 0)
+        #expect(await eventually { gate.asked == 1 } && panel.isOpen); panel.dismiss(); #expect(log.watching == 0); panel.begin(); gate.isOpen = true
+        #expect(await eventually { log.ran == ["分享"] }); await rest(); #expect(log.raised == 0 && panel.isOpen)
+    }
+    @Test func 原来那一行还能用的_不标已处理_照常打开预览拖出() async {
+        let undone = Log(); reason = nil; gate.isOpen = true
+        func fill() { self.fill(row("1", verified: true, act("打开"), act("复制", as: .change { SearchOutcome(text: "已复制到「归档」", keepsRow: true) { undone.ran.append("撤销") } })), row("2")) }
+        func copy() async { panel.perform(model.selected!.item.actions[1]); #expect(await eventually { model.status == "已复制到「归档」" } && model.statusButton == .undo) }
+        fill(); await copy()
+        #expect(model.selected?.isDone == false && model.selected?.unavailable == nil && model.selected?.item.accessories.isEmpty == true && model.hasMoreActions && model.selected?.item.quickLook != nil && model.selected?.item.dragFile != nil)
+        #expect(model.togglePreview()); #expect(await eventually { model.quickLook != nil }); model.togglePreview()
+        model.undo(); #expect(await eventually { undone.ran == ["撤销"] && !model.isWorking } && model.statusButton == nil); fill()
+        await copy(); reason = "文件不在原处了"; enter(); #expect(await eventually { model.selected?.unavailable == "文件不在原处了" } && log.ran.isEmpty)
+        model.undo(); #expect(await eventually { undone.ran.count == 2 && !model.isWorking }); fill(); #expect(model.selected?.unavailable == "文件不在原处了")   // 原件没了，撤销复制也变不回来
+        model.type("词"); reason = nil; fill(); await copy(); enter(); #expect(await eventually { log.ran == ["打开"] } && !panel.isOpen)
     }
 
     // MARK: 拖出

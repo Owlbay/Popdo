@@ -34,8 +34,23 @@ import SwiftUI
     }
     /// 等文件夹列出时失去过键盘，列完要拿回来。
     private var isAway = false
-    /// 动作打开着别的窗口、还没返回的有几个；第几次打开。
-    private var errands = 0, visit = 0
+    /// 用户换了应用时通知，换到本应用的为真。测试里换掉。
+    var watchFront: (@escaping @MainActor (Bool) -> Void) -> Subscription = { body in
+        let center = NSWorkspace.shared.notificationCenter
+        nonisolated(unsafe) let token = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { body(app == .current) }
+        }
+        return Subscription { center.removeObserver(token) }
+    }
+    /// 本应用在前台，或键盘在它的窗口里。测试里换掉。
+    var isHere: () -> Bool = { NSApp.isActive || NSApp.keyWindow != nil }
+    /// 动作打开着别的窗口、还没返回的那几个。面板拿回过键盘就当窗口都关了，不再算。
+    private var errands: Set<Int> = [] { didSet { if errands.isEmpty { front = nil } } }
+    /// 第几次打开；第几次为动作让开。
+    private var visit = 0, lastErrand = 0
+    /// 让开以后：键盘真的交出去过；用户换到了别的应用，没换过为空。面板不激活本应用，一开始前台就可能是别人，所以只看之后换没换，不看是谁。
+    private var hasLetGo = false, isElsewhere: Bool?, front: Subscription?
     /// 键盘现在给了动作层的哪一页，搜索框里的光标原来在哪。
     private var shownPage: Int?, caret: NSRange?
     /// 刚执行过动作的键。按住不放时后面的重复一律吃掉：⌘⌫ 移走文件后动作层就收了，接着会删掉搜索词。
@@ -155,7 +170,7 @@ import SwiftUI
     func dismiss() {
         guard isOpen else { return }
         subscription = nil
-        dismissal = PanelDismissal(); release = nil; isAway = false; errands = 0; grip = nil; summing?.cancel()
+        dismissal = PanelDismissal(); release = nil; isAway = false; errands = []; grip = nil; summing?.cancel()
         intake?.close()
         model.close()
         quickLook?.finish(); quickLook = nil
@@ -406,7 +421,7 @@ import SwiftUI
             Task { [ask, catalog = center.catalog, weak self] in
                 defer { if action.staysOpen { self?.model.settle() } }
                 do throws(ActionError) { try await body(); _ = back?() } catch {
-                    if back?() == true { self?.model.report(error, action.failureTitle ?? "没有完成"); return }
+                    if let back { self?.model.report(error, action.failureTitle ?? "没有完成", isHere: back()); return }   // 面板收起了由通知说，弹窗会抢走键盘
                     guard let reason = SearchModel.reason(for: error, in: catalog) else { return }
                     _ = await ask(PluginCenterDialogs.failure(action.failureTitle ?? "没有完成", reason))
                 }
@@ -423,13 +438,17 @@ import SwiftUI
         case .edit(let edit): model.edit(edit, action)
         }
     }
-    /// 动作要打开别的窗口：返回之前面板不收起。调用结果即它返回了：面板还开着就拿回键盘，并返回 true。
+    /// 动作要打开别的窗口：那个窗口还在时面板不收起。调用结果即动作返回了，面板还开着时返回 true。
+    /// 没拿回过键盘的，用户还在这里就拿回来；已经在别的应用里就不抢，收起。
     private func leaveForWindow() -> @MainActor () -> Bool {
-        errands += 1
-        return { [weak self, visit] in
+        if errands.isEmpty { hasLetGo = false; isElsewhere = nil; front = watchFront { [weak self] in self?.isElsewhere = !$0 } }
+        lastErrand += 1; errands.insert(lastErrand)
+        return { [weak self, visit, errand = lastErrand] in
             guard let self, isOpen, self.visit == visit else { return false }
-            errands -= 1
-            if errands == 0, !isKeyWindow { takeKeyboard() }
+            guard errands.remove(errand) != nil, errands.isEmpty, !isKeyWindow else { return true }
+            // 分享菜单不激活本应用，用户点回原来的应用时系统不通知：它一直在前台。只能看键盘还在不在我们这里。
+            if isElsewhere ?? !isHere() { dismiss(); return false }
+            takeKeyboard()
             return true
         }
     }
@@ -445,12 +464,13 @@ import SwiftUI
         super.resignKey()
         model.number(false)   // 之后松开 ⌘ 就听不到了
         // 没有交入这一层就没有拖入可等；点的是自己的窗口（设置、编辑、贴图）也不等，那里的松手听不到。
-        isAway = isOpen && model.isListing
-        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true || model.isListing || errands > 0)) }
+        isAway = isOpen && model.isListing; hasLetGo = true
+        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true || model.isListing || !errands.isEmpty)) }
     }
     override func becomeKey() {
         super.becomeKey(); isAway = false; receive(.becameKey)
-        if errands > 0 { model.showWork() }   // 文件夹选好了，才真的开始复制
+        // 激活本应用时系统可能对还握着键盘的面板再说一遍，那不是窗口关了。
+        if !errands.isEmpty, hasLetGo { errands = []; model.showWork() }   // 文件夹选好了，才真的开始复制
     }
     override func performClose(_ sender: Any?) { dismiss() }
     /// 组词时输入法没用掉的 Esc 会一路传到窗口，默认做法是关窗。

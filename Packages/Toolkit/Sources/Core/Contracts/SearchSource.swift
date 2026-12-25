@@ -120,7 +120,7 @@ public struct SearchResult: Identifiable, Sendable {
         public var needsLayer: Bool
         /// 非 nil 时先在动作层里用这句话再确认一次。
         public var confirmation: String?
-        /// 会打开别的窗口（选文件夹、选应用、分享）：从开始到返回，面板不因失去键盘收起。
+        /// 会打开别的窗口（选文件夹、选应用、分享）：那个窗口还在时，面板不因失去键盘收起；面板拿回键盘后照常。
         public var opensWindow: Bool
         public var effect: Effect
         public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, startsGroup: Bool = false, staysOpen: Bool = false,
@@ -181,9 +181,11 @@ public struct SearchResult: Identifiable, Sendable {
 public struct SearchOutcome: Sendable {
     /// 底栏写的一句，如「已移到废纸篓」。
     public var text: String
+    /// 原来那一行还能用：原件没动，如「复制到…」。为假时那一行标「已处理」，不能再打开。
+    public var keepsRow: Bool
     /// nil 是不能撤销。放不回去就抛错，说明它现在在哪。
     public var undo: (@MainActor @Sendable () async throws(ActionError) -> Void)?
-    public init(text: String, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? = nil) { self.text = text; self.undo = undo }
+    public init(text: String, keepsRow: Bool = false, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? = nil) { self.text = text; self.keepsRow = keepsRow; self.undo = undo }
 }
 /// 就地改一段文字。次序：`validate` 通过，`confirm` 有话就再问一次，然后 `commit`。
 public struct SearchEdit: Sendable {

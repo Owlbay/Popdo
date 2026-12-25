@@ -465,17 +465,25 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(await soon { panel.model.selected?.unavailable == "文件不在原处了" } && panel.isVisible && panel.isKeyWindow && panel.field.stringValue == "报价" && panel.model.query == "报价" && ran == 0)
         press(17, "t", in: panel); #expect(await soon { panel.model.query == "报价t" })   // 接着打字，光标还在末尾
     }
-    @Test func 选文件夹的窗口取消后_键盘回到面板() async throws {
-        let other = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false); other.isReleasedWhenClosed = false
-        var row = item("1"), isDone = false
+    /// 次序与 `Prompt.show` 一样：先占用前台，窗口关掉再结束占用。
+    @Test func 选文件夹的窗口取消后_键盘回到面板_选好后点别处就收起() async throws {
+        let focus = FocusKeeper(), other = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false); other.isReleasedWhenClosed = false
+        var row = item("1"), isChosen: Bool?, isDone = false
         row.actions = [.init(id: "copy", title: "复制到…", symbol: "doc", opensWindow: true, effect: .change { () throws(ActionError) in
-            other.makeKeyAndOrderFront(nil)
+            let hold = focus.hold(); NSApp.comeForward(); other.makeKeyAndOrderFront(nil)
+            while isChosen == nil { try? await Task.sleep(for: .milliseconds(5)) }
+            other.close(); hold.end()
+            if isChosen == false { throw .cancelled }
             while !isDone { try? await Task.sleep(for: .milliseconds(5)) }
-            other.close(); throw .cancelled
+            return SearchOutcome(text: "已复制", keepsRow: true)
         })]
-        let (panel, _) = panel(row); defer { panel.dismiss(); other.close() }
+        let (panel, source) = panel(row); defer { isDone = true; panel.dismiss(); other.close() }
         #expect(await soon { panel.isKeyWindow }); press(36, "\r", in: panel)
-        #expect(await soon { other.isKeyWindow } && panel.isVisible && !panel.isKeyWindow); isDone = true
-        #expect(await soon { panel.isKeyWindow } && panel.isVisible && !panel.model.isWorking); press(17, "t", in: panel); #expect(await soon { panel.model.query == "报价t" })
+        #expect(await soon { other.isKeyWindow && isInFront } && panel.isVisible && !panel.isKeyWindow); isChosen = false
+        #expect(await soon { panel.isKeyWindow && !panel.model.isWorking } && panel.isVisible); press(17, "t", in: panel); #expect(await soon { panel.model.query == "报价t" })
+        isChosen = nil; source.update.last!(.finished([row])); press(36, "\r", in: panel)
+        #expect(await soon { other.isKeyWindow } && panel.isVisible); isChosen = true
+        #expect(await soon { panel.isKeyWindow } && panel.model.isWorking && panel.model.status == "正在复制")   // 还在复制，键盘已经回来
+        other.makeKeyAndOrderFront(nil); #expect(await soon { !panel.isVisible && !panel.isOpen })
     }
 }
