@@ -214,15 +214,17 @@ public struct SearchEdit: Sendable {
     public let text: String
     /// 一开始选中 `text` 的哪一段，如后缀前的部分。
     public let selection: Range<String.Index>
+    /// 提交按钮写什么；nil 用动作的名称。
+    public let button: String?
     /// 返回不能提交的原因；nil 是可以。
     public var validate: @MainActor @Sendable (String) async -> String?
     /// 返回提交前要再问的那句话；nil 是不用问。
     public var confirm: @MainActor @Sendable (String) -> String?
     public var commit: @MainActor @Sendable (String) async throws(ActionError) -> SearchOutcome
     /// - Parameter selection: `text` 自己的下标；nil 是全选。
-    public init(text: String, selection: Range<String.Index>? = nil, validate: @escaping @MainActor @Sendable (String) async -> String? = { _ in nil },
+    public init(text: String, selection: Range<String.Index>? = nil, button: String? = nil, validate: @escaping @MainActor @Sendable (String) async -> String? = { _ in nil },
                 confirm: @escaping @MainActor @Sendable (String) -> String? = { _ in nil }, commit: @escaping @MainActor @Sendable (String) async throws(ActionError) -> SearchOutcome) {
-        self.text = text; self.selection = selection ?? text.startIndex..<text.endIndex; self.validate = validate; self.confirm = confirm; self.commit = commit
+        self.text = text; self.selection = selection ?? text.startIndex..<text.endIndex; self.button = button; self.validate = validate; self.confirm = confirm; self.commit = commit
     }
 }
 

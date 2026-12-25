@@ -515,8 +515,8 @@ private struct ActionLayer: View {
                     title(page)
                 }.foregroundStyle(.quiet).padding(.horizontal, 4).frame(height: SearchLayout.action)
                 menu(isInner: true)
-            case .edit:
-                ask(page, isReady: page.problem == nil) {
+            case .edit(let edit, _):
+                ask(page, button: edit.button, isReady: page.problem == nil) {
                     VStack(alignment: .leading, spacing: 6) {
                         RoundedRectangle(cornerRadius: 7).fill(.page).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(page.problem == nil ? Color.accentColor : .failure, lineWidth: 2) }
                             .frame(height: SearchLayout.nameField)
@@ -567,7 +567,7 @@ private struct ActionLayer: View {
         }
     }
     /// 一句话或一个输入框，下面两个按钮。主按钮就是回车。
-    private func ask(_ page: SearchModel.Page, isReady: Bool = true, isDestructive: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+    private func ask(_ page: SearchModel.Page, button: String? = nil, isReady: Bool = true, isDestructive: Bool = false, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             title(page).frame(height: SearchLayout.action)
             content().padding(.top, 2)
@@ -575,7 +575,7 @@ private struct ActionLayer: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 Button("取消") { model.closePage() }
-                if isDestructive { Button(action: execute) { Text(page.title).foregroundStyle(.failure) } } else { Button(page.title, action: execute).buttonStyle(.borderedProminent).disabled(!isReady) }
+                if isDestructive { Button(action: execute) { Text(page.title).foregroundStyle(.failure) } } else { Button(button ?? page.title, action: execute).buttonStyle(.borderedProminent).disabled(!isReady) }
             }.controlSize(.large).padding(.bottom, 6)
         }.padding(.horizontal, 10)
     }

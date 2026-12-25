@@ -751,7 +751,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         panel.begin(); defer { panel.dismiss() }
         bench.app.launch(); #expect(await bench.scanned()); #expect(await type("合同", in: panel) && model.selected?.id.item == folder)
         func write(_ text: String) async throws {
-            model.toggleActions(); model.selectAction("alias"); panel.perform(try #require(model.pending)); #expect(await soon { model.page?.title == "设置别名" })
+            model.toggleActions(); model.selectAction("alias"); panel.perform(try #require(model.pending)); #expect(await soon { if case .edit(let edit, _)? = model.page?.content { model.page?.title == "设置别名" && edit.button == "完成" } else { false } })
             let editor = try #require(panel.layerField.currentEditor() as? NSTextView)
             editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
             _ = panel.control(panel.layerField, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))

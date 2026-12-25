@@ -159,7 +159,7 @@ import ToolkitTestSupport
         #expect(await edit.validate("") == "名称不能是空的")
         #expect(try await edit.commit("甲.xlsx").text == "甲.xlsx")
         let plain = SearchEdit(text: name) { SearchOutcome(text: $0) }
-        #expect(await plain.validate("") == nil && plain.confirm("") == nil && plain.text[plain.selection] == name)
+        #expect(await plain.validate("") == nil && plain.confirm("") == nil && plain.text[plain.selection] == name && plain.button == nil)
     }
 
     @Test func 文件能力的钥匙与文件戳() {

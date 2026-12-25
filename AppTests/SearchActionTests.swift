@@ -242,6 +242,13 @@ import Testing
         panel.keyDown(with: key(36, repeats: true)); await rest(); #expect(log.ran.isEmpty)     // 按着不放的不算
         enter(); #expect(await eventually { model.status == "已改名" } && log.ran == ["二期.txt"] && model.selected?.isDone == true && !model.isActionsOpen && panel.isOpen)
     }
+    @Test func 就地填的能自己定提交按钮写什么() async throws {
+        fill(row("1", act("设置别名", as: .edit(SearchEdit(text: "", button: "完成") { [log] in log.ran.append($0); return SearchOutcome(text: "已设置别名") })))); enter()
+        let buttons = shown().elements.filter { $0.role == "AXButton" }.map(\.label)
+        #expect(model.page?.title == "设置别名" && buttons.contains("完成") && !buttons.contains("设置别名"))
+        try #require(panel.layerField.currentEditor() as? NSTextView).insertText("ht", replacementRange: NSRange(location: NSNotFound, length: 0)); enter()
+        #expect(await eventually { log.ran == ["ht"] && model.status == "已设置别名" })
+    }
     @Test func 拖来的文件不写进动作层的输入框() throws {
         fill(row("1", act("打开"), act("改名", as: .edit(SearchEdit(text: "a.pdf") { _ in SearchOutcome(text: "") })))); model.toggleActions()
         for title in ["", "改名"] {   // 筛选，改名

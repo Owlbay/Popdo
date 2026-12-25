@@ -845,7 +845,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private func alias(at path: String) -> FolderAlias? { settings.aliases.first { $0.place.path == path } }
     private func aliasing(_ hit: FileHit) -> SearchResult.Action {
         let path = hit.path
-        return .init(id: "alias", title: "设置别名…", symbol: "tag", failureTitle: "没有设置别名", effect: .edit(SearchEdit(text: alias(at: path)?.alias ?? "", validate: { [weak self] text in
+        return .init(id: "alias", title: "设置别名…", symbol: "tag", failureTitle: "没有设置别名", effect: .edit(SearchEdit(text: alias(at: path)?.alias ?? "", button: "完成", validate: { [weak self] text in
             let text = FolderAlias.trimmed(text)
             if text.isEmpty { return nil }
             if let problem = FolderAlias.problem(in: text) { return problem }
