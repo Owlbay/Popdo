@@ -578,7 +578,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let places = FilePlaces(settings, fileIndex?.roots)
         return items.filter { !places.isHidden($0.path) }
     }
-    /// 打开过的自己去看：索引每类只给前 200 条，名称长的常用文件可能不在里面。换掉了的、被略过的不要。
+    /// 打开过的自己去看：索引每类只给前 200 条，名称长的常用文件可能不在里面。变成了文件夹的（或反过来）、被略过的不要。
     private func askOpened(_ run: FileSearch) async {
         guard isWanted(run), run.pending.contains(.opened) else { return }
         guard let disk = try? context.service(.fileDisk) else { return finish(run, .opened) }
@@ -602,8 +602,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                     return await lane.run(nil) {
                         var filter = filter
                         return items.compactMap { item in
-                            guard case .found(let facts) = disk.look(item.path), facts.inode.map(String.init) == item.id else { return nil }
-                            return filter.hit(SpotlightFile(path: item.path, kind: facts.kind, modified: facts.modified, size: facts.size), facts)
+                            guard case .found(let facts) = disk.look(item.path) else { return nil }
+                            return filter.hit(SpotlightFile(path: item.path, kind: facts.kind, modified: facts.modified, size: facts.size), facts).flatMap { $0.openID == item.id ? $0 : nil }
                         }
                     } ?? []
                 }
@@ -679,20 +679,19 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         var actions = files.list(hit, at: site, enter: isFolder ? run.entering(hit.path) : nil, choose: choose, add: add)
         if add != nil, let index = actions.firstIndex(where: { $0.id == "addFolder" }) { actions[index].asksSystem = true }
-        // 认不准是哪一个的不记。
-        if let inode = hit.inode { for id in ["open", "openWith"] { if let index = actions.firstIndex(where: { $0.id == id }) { count(&actions[index], hit.path, inode) } } }
+        for id in ["open", "openWith"] { if let index = actions.firstIndex(where: { $0.id == id }) { count(&actions[index], hit) } }
         return actions
     }
     /// 真的打开了才记一次，用「打开方式」里的也算。
-    private func count(_ action: inout SearchResult.Action, _ path: String, _ inode: UInt64) {
+    private func count(_ action: inout SearchResult.Action, _ hit: FileHit) {
         switch action.effect {
         case .run(let open): action.effect = .run { [weak self] () throws(ActionError) in
             try await open()
-            self?.changeOpens { $0.add(path, id: String(inode)) }
+            self?.changeOpens { $0.add(hit.path, id: hit.openID) }
         }
         case .submenu(let list): action.effect = .submenu { [weak self] () throws(ActionError) in
             var actions = try await list()
-            if let self { for index in actions.indices { count(&actions[index], path, inode) } }
+            if let self { for index in actions.indices { count(&actions[index], hit) } }
             return actions
         }
         default: break

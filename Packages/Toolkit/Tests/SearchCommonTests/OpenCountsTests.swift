@@ -70,6 +70,15 @@ import ToolkitTestSupport
         #expect(read == new && read.opens.ranks().score("/w/工作/甲.txt", id: "7") > 0.99)
         read.opens.clear(); #expect(read == before)
     }
+    /// T13 记的是文件号。
+    @Test func 从前记着文件号的读得出来_目录清单还在_再打开时从头记() throws {
+        let item = #"{"path":"/w/工作/甲.txt","id":"7","count":5,"last":\#(Date.now.timeIntervalSinceReferenceDate)}"#
+        let data = Data((#"{"openCounts":{"items":["# + item + "]}," + String(decoding: old, as: UTF8.self).dropFirst()).utf8)
+        let preferences = MemoryPreferences(data), read = FilesSettings.load(preferences)
+        #expect(read.roots.map(\.path) == ["/w/工作"] && read.offCacheGroups == [.web] && read.opens.items.count == 1 && read.opens.ranks().score("/w/工作/甲.txt", id: "file") == 0)
+        let new = try #require(preferences.editOpens(of: FilesSettings.self) { $0.add("/w/工作/甲.txt", id: "file") })
+        #expect(new.roots == read.roots && new.opens.items.count == 1 && (0.99...1).contains(new.opens.ranks().score("/w/工作/甲.txt", id: "file")))
+    }
     @Test func 次数那一段坏了只丢它自己() throws {
         for bad in [#""坏了""#, #"{"items":[{"path":1}],"isOff":true}"#, #"{"items":"?","isOff":"?"}"#] {
             let data = Data((#"{"openCounts":"# + bad + "," + String(decoding: old, as: UTF8.self).dropFirst()).utf8)

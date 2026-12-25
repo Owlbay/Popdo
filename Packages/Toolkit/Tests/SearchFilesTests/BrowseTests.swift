@@ -639,7 +639,7 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
         let bench = Bench(plugin: "search", FilesComponent.self), disk = disk
         bench.addHostServices(); bench.capabilities.register(.fileDisk) { _ in disk }
         // 打开次数记满了也不能拖慢它。
-        _ = bench.fakes.vault.preferences("search.files", version: 1).editOpens(of: FilesSettings.self) { opens in for index in 1...500 { opens.add(root + "/Real Dir/报价单 第\(index)期.md", id: "\(index)") } }
+        _ = bench.fakes.vault.preferences("search.files", version: 1).editOpens(of: FilesSettings.self) { opens in for index in 1...500 { opens.add(root + "/Real Dir/报价单 第\(index)期.md", id: "file") } }
         _ = try await bench.router.start(Invocation(action: "search.files.sync", source: .resume)).value.get()
         let component = try #require(bench.instance(FilesComponent.self)), clock = ContinuousClock(), token = FileToken.place(.init(root: nil, path: root + "/Real Dir")).token
         var best = Duration.seconds(9), count = 0

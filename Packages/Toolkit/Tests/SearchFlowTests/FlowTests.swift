@@ -253,7 +253,10 @@ import ToolkitTestSupport
         #expect(await soon { next.isDone } && next.ids("files") == [long, short] && next.ids("apps") == [app, other])
         let blank = world.ask("", only: .files)
         #expect(await soon { blank.batches["files"]?.last?.isFinal == true } && blank.ids("files") == [long])
-        try FileManager.default.removeItem(atPath: long); try world.file("工作/甲方的最终版.txt")   // 换成了另一个
+        try FileManager.default.removeItem(atPath: long); try world.file("工作/甲方的最终版.txt")   // 文件号变了，位置没变
+        let saved = world.ask("", only: .files)
+        #expect(await soon { saved.batches["files"]?.last?.isFinal == true } && saved.ids("files") == [long])
+        try FileManager.default.removeItem(atPath: long); try FileManager.default.createDirectory(atPath: long, withIntermediateDirectories: false)
         let gone = world.ask("", only: .files)
         #expect(await soon { gone.batches["files"]?.last?.isFinal == true } && gone.ids("files").isEmpty)
         #expect(world.files.roots.count == 1 && world.files.opens.ranks().recent.map(\.path) == [long])

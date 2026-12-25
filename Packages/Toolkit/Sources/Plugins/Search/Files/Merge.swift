@@ -186,6 +186,12 @@ struct FileFilter {
     }
 }
 
+extension FileHit {
+    /// 打开次数认位置加它，不认文件号：存盘换了文件，次数接着算（决策 17）。照名称归，能存成单个文件也能存成包的文稿，换了存法仍是文件。
+    /// 链接算文件：它指向哪里可能要问一块不答复的盘。
+    var openID: String { Self.category(of: name, kind) == .folders ? "folder" : "file" }
+}
+
 /// 几路结果按路径合并（FIL-04），不同目录的同名文件各算一项。
 struct FileMerge: Sendable {
     /// 每一路至多留多少，最后至多列多少；各类有各类的名额。
@@ -217,7 +223,7 @@ struct FileMerge: Sendable {
     /// 级别好的在前，再是常打开的、名称短的、改得晚的、路径。次序与到达先后无关。
     /// - Parameter limit: 每一类各至多这么多条。
     func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
-        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, score: opens.score(hit.path, id: hit.inode.map(String.init)), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
+        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, score: opens.score(hit.path, id: hit.openID), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
             if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
             if a.score != b.score { return a.score > b.score }
             if a.length != b.length { return a.length < b.length }

@@ -11,7 +11,8 @@ public struct OpenCounts: Codable, Equatable, Sendable {
 
     public struct Item: Codable, Equatable, Sendable {
         public var path: String
-        /// 应用是包标识，文件是文件号。同一位置换了别的，就不算同一个。
+        /// 应用是包标识，文件是「文件」或「文件夹」。同一位置换了别的，就不算同一个。
+        /// 不存文件号：很多应用存盘会用新文件换掉旧的。存过文件号的照样读得出来，对不上，再打开时从头记。
         public var id: String?
         /// 到 `last` 为止、已经衰减过的次数。之后的衰减用到时才算，不用定时器。
         var count: Double
