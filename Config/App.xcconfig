@@ -17,3 +17,5 @@ ENABLE_HARDENED_RUNTIME = YES
 // Release 不注入 get-task-allow，否则等于没有加固。
 CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
+// 编译时把 App 里取字的句子抽出来，Verification/Languages/sync.sh 靠它把句子并进翻译表。包里的目标本来就会抽。
+SWIFT_EMIT_LOC_STRINGS = YES
