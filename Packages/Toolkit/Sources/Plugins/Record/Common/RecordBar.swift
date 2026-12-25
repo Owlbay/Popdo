@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import LiveCapture
 import Look
+import Words
 
 /// 录制控制条，经 `session.attach(_:at: .below)` 贴在目标下方。状态变了改 `content`；时长自己走，定时器只在录制中才有。
 public final class RecordBar: FloatingBar {
@@ -35,7 +36,7 @@ public final class RecordBar: FloatingBar {
         self.content = content; self.run = run
         row = Self.row()
         super.init(row)
-        setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel("录制")
+        setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel(tr("录制"))
         time.setContentHuggingPriority(.required, for: .horizontal)
         rebuild(from: nil)
     }
@@ -56,22 +57,22 @@ public final class RecordBar: FloatingBar {
         case .recording:
             let elapsed: NSView = content.limit == nil ? Dot() : ring
             if let minutes = content.minutes {
-                add([group([elapsed, time]), group([recordIcon("exclamationmark.triangle", 17, .warning), recordLabel("还能录约 \(minutes) 分钟", 13)]), icon("暂停", "pause.fill", .pause), stop(isPrimary: true)])
+                add([group([elapsed, time]), group([recordIcon("exclamationmark.triangle", 17, .warning), recordLabel(tr("还能录约 \(minutes) 分钟"), 13)]), icon(tr("暂停"), "pause.fill", .pause), stop(isPrimary: true)])
             } else {
                 var sounds: [NSView] = []
-                if let name = content.audio.system { sounds.append(recordIcon("speaker.wave.2", 17, name: "系统声音：\(name)")) }
-                if let name = content.audio.microphone { sounds += [recordIcon("mic", 17, name: "麦克风：\(name)"), meter] }
+                if let name = content.audio.system { sounds.append(recordIcon("speaker.wave.2", 17, name: tr("系统声音：\(name)"))) }
+                if let name = content.audio.microphone { sounds += [recordIcon("mic", 17, name: tr("麦克风：\(name)")), meter] }
                 add([group([elapsed, time])] + (sounds.isEmpty ? [] : [FloatingBarSeparator(), group(sounds, spacing: 10)])
-                    + (content.limit == nil ? [FloatingBarSeparator()] : []) + [icon("暂停", "pause.fill", .pause), icon("放弃", "trash", .discard), stop(isPrimary: true)])
+                    + (content.limit == nil ? [FloatingBarSeparator()] : []) + [icon(tr("暂停"), "pause.fill", .pause), icon(tr("放弃"), "trash", .discard), stop(isPrimary: true)])
             }
         case .paused:
-            let play = LabeledButton("继续", symbol: "play.fill", size: 11, isPrimary: true) { [run] in run(.resume) }
+            let play = LabeledButton(tr("继续"), symbol: "play.fill", size: 11, isPrimary: true) { [run] in run(.resume) }
             play.identifier = .init("resume")
-            add([group([time, recordLabel("已暂停", 13, .regular, .quiet)]), FloatingBarSeparator(), icon("放弃", "trash", .discard), stop(isPrimary: false), play], beforeLast: 6)
+            add([group([time, recordLabel(tr("已暂停"), 13, .regular, .quiet)]), FloatingBarSeparator(), icon(tr("放弃"), "trash", .discard), stop(isPrimary: false), play], beforeLast: 6)
         case .reframed(let what):
-            let end = FloatingBarButton("停止", isPrimary: false) { [run] in run(.stop) }, again = FloatingBarButton("重新预览") { [run] in run(.reconfirm) }
+            let end = FloatingBarButton(tr("停止"), isPrimary: false) { [run] in run(.stop) }, again = FloatingBarButton(tr("重新预览")) { [run] in run(.reconfirm) }
             end.identifier = .init("stop"); again.identifier = .init("reconfirm")
-            add([group([recordIcon("exclamationmark.triangle", 17, .warning), recordLabel("\(what)，已暂停", 13)]), end, again], beforeLast: 6)
+            add([group([recordIcon("exclamationmark.triangle", 17, .warning), recordLabel(tr("\(what)，已暂停"), 13)]), end, again], beforeLast: 6)
         }
     }
     private func add(_ views: [NSView], beforeLast: CGFloat = 2) {
@@ -92,7 +93,7 @@ public final class RecordBar: FloatingBar {
         return button
     }
     private func stop(isPrimary: Bool) -> NSView {
-        let button = LabeledButton("停止", symbol: "stop.fill", size: 10, isPrimary: isPrimary) { [run] in run(.stop) }
+        let button = LabeledButton(tr("停止"), symbol: "stop.fill", size: 10, isPrimary: isPrimary) { [run] in run(.stop) }
         button.identifier = .init("stop")
         return button
     }
@@ -105,7 +106,7 @@ public final class RecordBar: FloatingBar {
     private func tick() {
         let elapsed = elapsed, text = elapsed.clockText
         if let limit = content.limit {
-            time.stringValue = "\(min(Int(elapsed.seconds), Int(limit.seconds))) / \(Int(limit.seconds)) 秒"
+            time.stringValue = tr("\(String(min(Int(elapsed.seconds), Int(limit.seconds)))) / \(String(Int(limit.seconds))) 秒")
             ring.fraction = elapsed / limit
         } else if time.stringValue != text {
             let isWider = text.count != time.stringValue.count
@@ -130,7 +131,7 @@ public final class RecordBar: FloatingBar {
     ///   - appear: 上屏的那一步，测试换掉。
     public static func show(at place: CGRect?, appear: @MainActor (FloatingPanel) -> Void = { $0.show() }) async {
         guard let place, (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
-        let panel = FloatingPanel(content: StatusStrip(.init(.busy, "正在生成视频")))
+        let panel = FloatingPanel(content: StatusStrip(.init(.busy, tr("正在生成视频"))))
         panel.place { size in CGRect(x: place.midX - size.width / 2, y: place.minY, width: size.width, height: size.height) }
         appear(panel)
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
@@ -140,7 +141,7 @@ public final class RecordBar: FloatingBar {
 
 /// 正在录制的红点。
 private final class Dot: NSView {
-    init() { super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel("正在录制") }
+    init() { super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel(tr("正在录制")) }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var intrinsicContentSize: NSSize { NSSize(width: 10, height: 10) }
     override func draw(_ dirtyRect: NSRect) { NSColor.failure.setFill(); NSBezierPath(ovalIn: CGRect(x: (bounds.width - 10) / 2, y: (bounds.height - 10) / 2, width: 10, height: 10)).fill() }
@@ -148,7 +149,7 @@ private final class Dot: NSView {
 /// 离上限还有多远。
 private final class Ring: NSView {
     var fraction = 0.0 { didSet { needsDisplay = true; setAccessibilityValue(Int(min(1, fraction) * 100)) } }
-    init() { super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.progressIndicator); setAccessibilityLabel("录制进度") }
+    init() { super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.progressIndicator); setAccessibilityLabel(tr("录制进度")) }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var intrinsicContentSize: NSSize { NSSize(width: 18, height: 18) }
     override func draw(_ dirtyRect: NSRect) {
@@ -162,7 +163,7 @@ private final class Ring: NSView {
 private final class Meter: NSView {
     private static let shape: [CGFloat] = [6, 12, 16, 9, 5]
     var level: Float = 0 { didSet { needsDisplay = true; setAccessibilityValue(Int(min(1, level) * 100)) } }
-    init() { super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.levelIndicator); setAccessibilityLabel("麦克风音量") }
+    init() { super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.levelIndicator); setAccessibilityLabel(tr("麦克风音量")) }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var intrinsicContentSize: NSSize { NSSize(width: 23, height: 18) }
     override func draw(_ dirtyRect: NSRect) {

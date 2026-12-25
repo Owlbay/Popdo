@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 结果窗的一扇窗。组件只认它，测试给不显示的替身。
 @MainActor public protocol ResultPresenting: AnyObject {
@@ -40,7 +41,7 @@ public final class ResultView: NSView {
         [Fill(.stage)].forEach(canvas.addSubview)
         canvas.addSubview(stage)
         canvas.clipsToBounds = true
-        head.setAccessibilityElement(true); head.setAccessibilityRole(.toolbar); head.setAccessibilityLabel("录制结果")
+        head.setAccessibilityElement(true); head.setAccessibilityRole(.toolbar); head.setAccessibilityLabel(tr("录制结果"))
         [Fill(.topBar), self.title, self.detail].forEach(head.addSubview)
         self.detail.lineBreakMode = .byTruncatingTail
         ([canvas, head, footPlate, foot] + [side].compactMap(\.self) + lines).forEach(addSubview)

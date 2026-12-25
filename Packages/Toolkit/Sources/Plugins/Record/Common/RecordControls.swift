@@ -36,9 +36,9 @@ public struct CountdownRow: View {
         _countdown = State(initialValue: service?.countdown ?? .three)
     }
     public var body: some View {
-        SettingsRow(.item, "倒计时", minHeight: 40) {
-            Picker("倒计时", selection: $countdown) { ForEach(LiveCountdown.allCases, id: \.self) { Text($0.title).tag($0) } }
-                .labelsHidden().fixedSize().accessibilityLabel("倒计时").accessibilityIdentifier("record.countdown")
+        SettingsRow(.item, tr("倒计时"), minHeight: 40) {
+            Picker(tr("倒计时"), selection: $countdown) { ForEach(LiveCountdown.allCases, id: \.self) { Text($0.title).tag($0) } }
+                .labelsHidden().fixedSize().accessibilityLabel(tr("倒计时")).accessibilityIdentifier("record.countdown")
         }
         .onChange(of: countdown) { service?.countdown = $1 }
         .disabled(service == nil)

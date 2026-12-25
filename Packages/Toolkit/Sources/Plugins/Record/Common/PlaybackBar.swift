@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Contracts
 import Look
+import Words
 
 /// 结果窗里的播放。没在播放时没有定时器，也不解码。
 @MainActor public final class ClipPlayer {
@@ -63,7 +64,7 @@ public final class PlayerView: NSView {
         video.videoGravity = .resizeAspect
         video.cornerRadius = 10; video.masksToBounds = true
         layer?.addSublayer(video)
-        setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel("录到的画面")
+        setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel(tr("录到的画面"))
     }
     @available(*, unavailable) public required init?(coder: NSCoder) { fatalError() }
     public override func layout() {
@@ -83,17 +84,17 @@ public final class PlaybackBar: NSView {
 
     public init(_ clip: ClipPlayer, hasAudio: Bool) {
         self.clip = clip
-        play = FloatingBarButton("播放", symbol: "play.fill", key: "空格") { [unowned clip] in clip.toggle() }
-        pause = FloatingBarButton("暂停", symbol: "pause.fill", key: "空格") { [unowned clip] in clip.toggle() }
-        sound = FloatingBarButton("静音", symbol: "speaker.wave.2") { [unowned clip] in clip.isMuted = true }
-        muted = FloatingBarButton("取消静音", symbol: "speaker.slash") { [unowned clip] in clip.isMuted = false }
+        play = FloatingBarButton(tr("播放"), symbol: "play.fill", key: tr("空格")) { [unowned clip] in clip.toggle() }
+        pause = FloatingBarButton(tr("暂停"), symbol: "pause.fill", key: tr("空格")) { [unowned clip] in clip.toggle() }
+        sound = FloatingBarButton(tr("静音"), symbol: "speaker.wave.2") { [unowned clip] in clip.isMuted = true }
+        muted = FloatingBarButton(tr("取消静音"), symbol: "speaker.slash") { [unowned clip] in clip.isMuted = false }
         total = recordLabel(clip.duration.clockText, 12, .regular, .quiet)
         super.init(frame: .zero)
         slider.cell = ThinSliderCell()
         slider.minValue = 0; slider.maxValue = max(0.001, clip.duration.seconds)
         slider.isContinuous = true
         slider.target = self; slider.action = #selector(moved)
-        slider.setAccessibilityLabel("播放位置")
+        slider.setAccessibilityLabel(tr("播放位置"))
         slider.heightAnchor.constraint(equalToConstant: 32).isActive = true
         slider.setContentHuggingPriority(.init(1), for: .horizontal)
         let row = NSStackView(views: [play, pause, now, slider, total] + (hasAudio ? [sound, muted] : []))
@@ -115,7 +116,7 @@ public final class PlaybackBar: NSView {
         sound.isHidden = clip.isMuted; muted.isHidden = !clip.isMuted
         now.stringValue = clip.position.clockText
         slider.doubleValue = clip.position.seconds
-        slider.setAccessibilityValueDescription("\(clip.position.clockText)，共 \(clip.duration.clockText)")
+        slider.setAccessibilityValueDescription(tr("\(clip.position.clockText)，共 \(clip.duration.clockText)"))
         // 换了图标的是另一个按钮，焦点跟过去。
         for (from, to) in [(play, pause), (sound, muted)] where focused != nil {
             if focused === from, from.isHidden { window?.makeFirstResponder(to) } else if focused === to, to.isHidden { window?.makeFirstResponder(from) }

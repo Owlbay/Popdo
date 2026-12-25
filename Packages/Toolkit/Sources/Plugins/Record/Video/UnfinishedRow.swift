@@ -22,9 +22,9 @@ public struct UnfinishedRow: View {
         Group {
             if usage.count > 0 {
                 CardGroup {
-                    SettingsRow(.item, "没录完的视频") {
-                        Button("恢复…") { Task { await Self.recover(context); usage = Self.usage(context) } }.accessibilityIdentifier("record.recover")
-                    } detail: { Text("\(usage.count) 个，\(Words.size(usage.bytes))") }
+                    SettingsRow(.item, tr("没录完的视频")) {
+                        Button(tr("恢复…")) { Task { await Self.recover(context); usage = Self.usage(context) } }.accessibilityIdentifier("record.recover")
+                    } detail: { Text(tr("\(usage.count) 个，\(Words.size(usage.bytes))")) }
                 }
             }
         }

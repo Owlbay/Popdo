@@ -3,6 +3,7 @@ import Contracts
 import LiveCapture
 import Look
 import RecordCommon
+import Words
 
 /// 为什么停的，用在询问里。用户自己停的没有。
 enum Ended: Equatable {
@@ -13,24 +14,27 @@ enum Ended: Equatable {
     var elapsed: Duration { switch self { case .live(_, let elapsed), .writer(_, let elapsed): elapsed } }
     var isFull: Bool { if case .writer(.diskFull, _) = self { true } else { false } }
     var title: String {
-        let what = switch self {
-        case .live(.targetClosed, _): "窗口关闭"
-        case .live(.locked, _): "屏幕已锁定"
-        case .live(.sleeping, _): "电脑睡眠"
-        case .live(.microphoneLost, _): "麦克风断开"
-        case .live(.permissionRevoked, _): "录屏权限被关闭"
-        case .live(.displayRemoved, _): "显示器断开"
-        case .writer(.overloaded, _): "处理不过来"
-        case .writer(.diskFull, _): "磁盘已满"
-        case .live, .writer(.broken, _): "录制出错"
+        let what: String? = switch self {
+        case .live(.targetClosed, _): tr("窗口关闭")
+        case .live(.locked, _): tr("屏幕已锁定")
+        case .live(.sleeping, _): tr("电脑睡眠")
+        case .live(.microphoneLost, _): tr("麦克风断开")
+        case .live(.permissionRevoked, _): tr("录屏权限被关闭")
+        case .live(.displayRemoved, _): tr("显示器断开")
+        case .writer(.overloaded, _): tr("处理不过来")
+        case .writer(.diskFull, _): tr("磁盘已满")
+        case .live, .writer(.broken, _): nil
         }
-        return "\(what)，录制停了"
+        // 说不出原因的整句另写：把「录制出错」套进插值，英文会把同一件事说两遍。
+        return what.map { tr("\($0)，录制停了") } ?? tr("录制出错，录制停了")
     }
     var detail: String {
-        let kept = "前 \(elapsed.clockText) 已保留。"
-        return if case .writer(.overloaded, _) = self { kept + "缩小范围可避免。" } else { kept }
+        return if case .writer(.overloaded, _) = self { tr("前 \(elapsed.clockText) 已保留。缩小范围可避免。") } else { tr("前 \(elapsed.clockText) 已保留。") }
     }
 }
+
+/// 录下的内容，或正在进行的那件事；不是命令「录屏」。
+var screenRecording: String { tr(key: .init("recording.screen", defaultValue: "录屏", comment: "录下的内容，或正在进行的那件事，不是命令")) }
 
 /// 一次录制，从准备条收起到文件封装好。
 @MainActor final class Take {
@@ -63,7 +67,7 @@ enum Ended: Equatable {
         let id = try library.begin(session.geometry, session.target, hasAudio: !session.audio.isSilent)
         clip = id
         do throws(ActionError) {
-            let job = try workload.begin("录屏", .recording), folder = library.movie(id).deletingLastPathComponent()
+            let job = try workload.begin(screenRecording, .recording), folder = library.movie(id).deletingLastPathComponent()
             do throws(ActionError) {
                 writer = try await ClipWriter(url: library.movie(id), geometry: session.geometry, sources: { [session] in session.audio.sources }, job: job,
                                               room: { await ClipWriter.room(at: folder, workload) }) { [weak self] in self?.receive($0) }
@@ -91,8 +95,8 @@ enum Ended: Equatable {
     func finish(_ ending: LiveEnding) async throws(ActionError) -> Clip {
         watch = nil
         asking?.cancel()   // 已经停了，「放弃这段录制？」没得选了
-        call.report(SessionStatus("正在生成视频", clock: SessionClock(elapsed: ending.elapsed)))
-        guard let writer, let clip else { throw .failed(.internalError, "录制出错") }
+        call.report(SessionStatus(tr("正在生成视频"), clock: SessionClock(elapsed: ending.elapsed)))
+        guard let writer, let clip else { throw .failed(.internalError, tr("录制出错")) }
         if isDiscarded { await writer.cancel(); drop(); throw .cancelled }
         let waiting = Task { [place] in await RecordFinishing.show(at: place) }
         defer { waiting.cancel() }
@@ -135,8 +139,8 @@ enum Ended: Equatable {
     private func discard() {
         guard asking == nil else { return }
         asking = Task {
-            let answer = await prompts.ask(Question(title: "放弃这段录制？", detail: "已录 \(elapsed.clockText)，放弃后无法找回。",
-                                                    buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "keep", title: "继续录制", role: .primary, isEscape: true)]))
+            let answer = await prompts.ask(Question(title: tr("放弃这段录制？"), detail: tr("已录 \(elapsed.clockText)，放弃后无法找回。"),
+                                                    buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "keep", title: tr("继续录制"), role: .primary, isEscape: true)]))
             if answer.button == "discard", !Task.isCancelled { isUnwanted = true; isDiscarded = true; await stop() }
             asking = nil
         }
@@ -152,7 +156,7 @@ enum Ended: Equatable {
     // MARK: 显示
 
     private var content: RecordBar.Content {
-        let what = if case .window = session.target { "窗口大小变了" } else { "分辨率变了" }
+        let what = if case .window = session.target { tr("窗口大小变了") } else { tr("分辨率变了") }
         let phase: RecordBar.Phase = switch session.state {
         case .paused(.framingChanged): .reframed(what)
         case .paused: .paused
@@ -190,7 +194,7 @@ enum Ended: Equatable {
     func save() async throws(ActionError) {
         await stop()
         await settled()
-        guard let result else { throw .failed(.capture, "没有录到画面") }
+        guard let result else { throw .failed(.capture, tr("没有录到画面")) }
         try await result.saveNow()
     }
 }

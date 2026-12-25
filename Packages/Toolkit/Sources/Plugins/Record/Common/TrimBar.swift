@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 取段条：一排画面缩略图，黄色的两头框住要留的一段，中间一根播放头。三者都能拖，也都能用旁白和方向键调。
 public final class TrimBar: NSControl {
@@ -151,14 +152,14 @@ public final class TrimBar: NSControl {
             self.bar = bar; self.handle = handle
             super.init()
             setAccessibilityRole(.slider)
-            let name = switch handle { case .start: "起点"; case .end: "终点"; case .playhead: "播放位置" }
+            let name = switch handle { case .start: tr("起点"); case .end: tr("终点"); case .playhead: tr("播放位置") }
             setAccessibilityLabel(name)
             setAccessibilityParent(bar)
         }
         // 旁白只在主线程上问。
         private func onBar<Value: Sendable>(_ body: @MainActor (TrimBar, Handle) -> Value) -> Value? { let bar = bar, handle = handle; return MainActor.assumeIsolated { bar.map { body($0, handle) } } }
         override func accessibilityFrame() -> NSRect { onBar { bar, handle in bar.window?.convertToScreen(bar.convert(bar.rect(handle), to: nil)) ?? .zero } ?? .zero }
-        override func accessibilityValue() -> Any? { let text = onBar { bar, handle in String(format: "%.1f 秒", bar.value(handle).seconds) }; return text }
+        override func accessibilityValue() -> Any? { let text = onBar { bar, handle in tr("\(bar.value(handle).seconds.formatted(.number.precision(.fractionLength(1)).grouping(.never).locale(Words.locale))) 秒") }; return text }
         override func accessibilityPerformIncrement() -> Bool { onBar { $0.nudge($1, by: .milliseconds(100)); return true } ?? false }
         override func accessibilityPerformDecrement() -> Bool { onBar { $0.nudge($1, by: .milliseconds(-100)); return true } ?? false }
     }

@@ -204,16 +204,20 @@ import ToolkitTestSupport
         full.release(); other.finish()
         #expect(rig.bench.ledger.entries().isEmpty)
     }
-    /// 按种类说原因，不认字：三句换成别的字照样说得出，听着像原因却没有种类的不说。
+    /// 按种类说原因，不认字：错误里换成别的字照样说得出整句，听着像原因却没有种类的不说。
     @Test(arguments: [ClipWriter.Failure.overloaded, .diskFull, .broken]) func 原因换了说法_照样说得出(_ failure: ClipWriter.Failure) async throws {
         let task = try await rig.prepare(), component = rig.component   // 停在准备条上，组件才在
         #expect(try await component.askAgain(FakeLiveCapture.region, .failed(failure == .diskFull ? .diskFull : .capture, "换了说法"), failure) == nil)
         #expect(try await component.askAgain(FakeLiveCapture.region, .failed(.capture, "录制出错"), nil) == nil)
-        #expect(rig.fakes.prompts.asked.map(\.detail) == ["换了说法。", "开始后马上就停止了。"])
+        let why = [ClipWriter.Failure.overloaded: "处理不过来。", .diskFull: "磁盘已满。", .broken: "录制出错。"][failure]
+        #expect(rig.fakes.prompts.asked.map(\.detail) == [why, "开始后马上就停止了。"])
+        // 写入的一方报过故障，抛出来的却是存盘那一步的错：说存盘的。
+        #expect(try await component.askAgain(FakeLiveCapture.region, .failed(.file, "换了说法"), failure) == nil)
+        #expect(rig.fakes.prompts.asked.last?.detail == "存不到这里，换个文件夹。")
         rig.live.cancel()
         #expect(await task.value.error == .cancelled)
     }
-    @Test(arguments: [(LiveFault.broken, "换了说法", "换了说法。"), (.systemAudio, "系统声音中断", "开始后马上就停止了。")])
+    @Test(arguments: [(LiveFault.broken, "换了说法", "录制出错。"), (.systemAudio, "系统声音中断", "开始后马上就停止了。")])
     func 采集没开始_流断了才说原因(_ fault: LiveFault, _ text: String, _ detail: String) async throws {
         let task = try await rig.prepare()
         rig.live.nextStartError = .failed(.capture, text); rig.live.nextStartFault = fault
