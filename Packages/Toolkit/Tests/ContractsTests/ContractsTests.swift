@@ -129,6 +129,19 @@ private struct CleanupFailure: Error {}
         #expect(CommandSearch.rank(all, query: "").count == 4)
         #expect(CommandSearch.rank(all, query: "录屏").isEmpty)
     }
+
+    @Test func 命令整句搜不到时按空格分词() {
+        func action(_ id: ActionID, _ title: String, _ aliases: String...) -> ActionDescriptor { .init(id: id, title: title, aliases: aliases) }
+        let all = [action("a", "截图识字", "OCR"), action("b", "区域截图"), action("c", "识字 截图说明")]
+        #expect(CommandSearch.rank(all, query: "识字 截图").map(\.id) == ["c"])   // 整句命中就不分词
+        #expect(CommandSearch.rank(all, query: "截图 识字").map(\.id) == ["a", "c"])
+        #expect(CommandSearch.rank([all[0]], query: "识字　 截图").map(\.id) == ["a"])   // 全角空格、连着几个空格
+        #expect(CommandSearch.ranked(all, query: "截图 ocr").map(\.level) == [1])   // 词可以各命中名称与叫法，取最差的一级
+        // 功能名命中固定算 3 级：另一个词取前缀 1 级，3 只能来自功能名。
+        #expect(CommandSearch.ranked([all[1]], query: "区域 工具", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
+        #expect(CommandSearch.ranked([all[1]], query: "工具箱", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
+        #expect(CommandSearch.rank(all, query: "截图 录屏").isEmpty)
+    }
 }
 
 @Suite struct 清单默认值 {
