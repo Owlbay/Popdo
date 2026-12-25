@@ -27,7 +27,7 @@ import TranslateTestSupport
     }
 
     @Test("套餐决定主机；不要求模型名；测试通过后翻译，恰好一次请求", arguments: [
-        ("Free", "demo:fx", "api-free.deepl.com", "计入每月额度"), ("Pro", "demo", "api.deepl.com", "按用量计费"),
+        ("Free", "demo:fx", "api-free.deepl.com", "计入免费额度"), ("Free", "demo", "api-free.deepl.com", "计入免费额度"), ("Pro", "demo", "api.deepl.com", "按用量计费"),
     ]) func send(_ plan: String, _ key: String, _ host: String, _ fee: String) async throws {
         var draft = try draft(plan, key)
         #expect(providers.problems(in: draft).isEmpty)
@@ -47,11 +47,16 @@ import TranslateTestSupport
         #expect(request.value(forHTTPHeaderField: "Authorization") == "DeepL-Auth-Key \(key)" && request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         #expect(String(decoding: request.httpBody ?? Data(), as: UTF8.self) == #"{"source_lang":"EN","target_lang":"ZH-HANS","text":["Hello"]}"#)
     }
-    @Test("套餐与密钥对不上：两个主机都没有请求，写明对不上的是哪一项", arguments: [("Free", "demo", "密钥是 Pro 的，套餐选了 Free"), ("Pro", "demo:fx", "密钥是 Free 的，套餐选了 Pro")])
-    func mismatch(_ plan: String, _ key: String, _ text: String) async throws {
-        let test = await providers.test(try draft(plan, key))
-        #expect(throws: ExternalError.rejected(text)) { try test.result.get() }
+    @Test("免费密钥选了 Pro：两个主机都没有请求，写明对不上的是哪一项") func mismatch() async throws {
+        let test = await providers.test(try draft("Pro", "demo:fx"))
+        #expect(throws: ExternalError.rejected("密钥是 Free 的，套餐选了 Pro")) { try test.result.get() }
         #expect(transport.requests.isEmpty)
+    }
+    @Test("选了 Free、密钥不带 :fx 被拒：说密钥无效，只发一次，不去试 Pro 的主机") func refused() async throws {
+        transport.script = .init(status: 403)
+        let test = await providers.test(try draft("Free", "demo"))
+        #expect(throws: ExternalError.unauthorized) { try test.result.get() }
+        #expect(transport.requests.map { $0.url?.host() } == ["api-free.deepl.com"])
     }
     @Test("放行过的原文 DeepL 仍嫌太大：只说出错，不写成没超的「1 / 128 KB」") func tooLarge() async throws {
         var draft = try draft("Free", "demo:fx")

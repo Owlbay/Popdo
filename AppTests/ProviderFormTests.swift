@@ -303,10 +303,10 @@ import Testing
         _ = unsafeBitCast(node.method(for: action), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, action)
     }
     @Test func 说明与去申请都在_点了才打开网页() throws {
-        let bench = ProviderBench(Self.free.map { ProviderBench.plain($0, .translate) })
+        let kinds = [.deepL] + Self.free, bench = ProviderBench(kinds.map { ProviderBench.plain($0, .translate) })
         bench.model.add()
-        #expect(bench.model.kinds.map(\.title) == ["谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"])
-        for kind in Self.free {
+        #expect(bench.model.kinds.map(\.title) == ["DeepL", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"])
+        for kind in kinds {
             var opened: [URL] = []
             let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])).environment(\.openURL, OpenURLAction { opened.append($0); return .handled }))
             let names = elements(host).map(\.name), note = try #require(kind.note)

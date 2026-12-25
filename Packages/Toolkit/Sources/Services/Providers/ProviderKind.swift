@@ -59,7 +59,7 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     public static let deepL = ProviderKind(id: "deepl", title: "DeepL", symbol: "server.rack", entrySymbol: "server.rack", order: 10, fields: [
         ProviderField(.address, "套餐", options: [.init("Free", "https://api-free.deepl.com"), .init("Pro", "https://api.deepl.com")]),
         ProviderField(.secret, "密钥"),
-    ], signUp: URL(string: "https://www.deepl.com/pro#api"))
+    ], note: "免费档会保存原文和译文，别翻译隐私内容。提示密钥无效时，换另一个套餐再测", signUp: URL(string: "https://www.deepl.com/pro#api"))
     public static let youdao = ProviderKind(id: "youdao", title: "有道", symbol: "server.rack", entrySymbol: "server.rack", order: 20, address: "https://openapi.youdao.com", fields: [
         ProviderField(.account, "应用 ID"), ProviderField(.secret, "应用密钥"),
     ])

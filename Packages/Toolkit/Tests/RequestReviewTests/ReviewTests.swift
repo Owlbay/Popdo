@@ -50,9 +50,9 @@ private let words = "Login failed: incorrect password\nPermission denied (public
         func check(_ summary: RequestSummary, _ title: String, _ rows: [(String, String)]) {
             #expect(summary.title == title && summary.rows == rows.map { ReviewRow($0.0, $0.1) })
         }
-        check(try await deepL, "发送给 DeepL？", [("地址", "api-free.deepl.com"), ("语言", "英语 → 简体中文"), ("费用", "62 字符，计入每月额度")])
+        check(try await deepL, "发送给 DeepL？", [("地址", "api-free.deepl.com"), ("语言", "英语 → 简体中文"), ("费用", "62 字符，计入免费额度")])
         check(try await local, "发送给本机模型？", [("地址", "127.0.0.1:11434，可能再转发到别处"), ("模型", "demo-text-3b"), ("指令", "译成简体中文，保留代码和数字"), ("费用", "由服务决定")])
-        check(try await test, "测试 DeepL？", [("地址", "api-free.deepl.com"), ("费用", "13 字符，计入每月额度")])
+        check(try await test, "测试 DeepL？", [("地址", "api-free.deepl.com"), ("费用", "13 字符，计入免费额度")])
         check(try await recording("云端转写", "https://asr.example.invalid", "transcribe-1", .metered), "发送录音给云端转写？",
               [("地址", "asr.example.invalid"), ("模型", "transcribe-1"), ("语言", "中文（普通话）"), ("大小", "384 KB"), ("费用", "按用量计费")])
         #expect(try await recording("whisper.cpp", "http://127.0.0.1:8080", "whisper-small", .byService).title == "发送录音给 whisper.cpp？")
