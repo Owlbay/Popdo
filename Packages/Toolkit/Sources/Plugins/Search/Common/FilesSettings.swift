@@ -7,7 +7,19 @@ public struct FilesSettings: Codable, Equatable, Sendable {
     public var searchesContent = false
     public var excludes = ExcludeRule.defaults
     public var roots: [RootRecord] = []
+    /// 后加的字段都得可选：加必填的，旧版存下的会整份读不出来，用户的目录清单就成了空的。
+    /// 存编号，不直接存 `Group`：以后表里少了一组，也不能让整份读不出来。
+    private var cacheGroupsOff: [String]?
     public init() {}
+
+    /// 关掉的内置规则组。
+    public var offCacheGroups: Set<CacheRule.Group> {
+        get { Set((cacheGroupsOff ?? []).compactMap(CacheRule.Group.init)) }
+        set {
+            let ids = (cacheGroupsOff ?? []).filter { CacheRule.Group(rawValue: $0) == nil } + newValue.map(\.rawValue)
+            cacheGroupsOff = ids.isEmpty ? nil : ids.sorted()
+        }
+    }
 
     /// 没存过、读不出来都是默认值。
     @MainActor public static func load(_ preferences: (any Preferences)?) -> FilesSettings {
