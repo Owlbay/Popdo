@@ -1,4 +1,5 @@
 import Contracts
+import Foundation
 import Observation
 import TranslateCommon
 
@@ -28,7 +29,13 @@ import TranslateCommon
     package private(set) var routes: [RouteInfo] = []
     /// 这一扇窗用的路线，只管这一次（SVC-01）。用不了时仍是它，名称照样显示。
     package private(set) var route: RouteInfo
-    package private(set) var canPin = false
+    /// 这份译文是谁译的就写谁的，不看眼下选着哪条路线。
+    private var author: VendorCredit?
+    /// 译文旁要写明的出处，没有译文时为 nil。
+    package var credit: VendorCredit? { shown == nil ? nil : author }
+    private var hasPin = false
+    /// 贴图上写不下出处，非写不可的就不给钉。
+    package var canPin: Bool { hasPin && credit?.mustStay != true }
     private var canReview = false
     /// 刚复制成功，按钮上写 1.5 秒「已复制」。
     package private(set) var hasCopied = false
@@ -41,6 +48,8 @@ import TranslateCommon
     @ObservationIgnored package var focusSource: () -> Void = {}
     /// 把原文框连同撤销记录当场清空，不等界面下一次刷新。
     @ObservationIgnored package var eraseSource: () -> Void = {}
+    /// 在浏览器里打开出处。
+    @ObservationIgnored package var openLink: (URL) -> Void = { _ in }
 
     @ObservationIgnored private let tools: Tools
     /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。
@@ -245,6 +254,7 @@ import TranslateCommon
         self.asksAtOnce = asksAtOnce
         let request = TranslationRequest(segments: Segments.split(input), from: from, to: to, route: route.id), version = source.current
         phase = .running(nil, partial: nil)
+        author = route.credit
         let run = engine.start(request, on: stage)
         self.run = run; self.request = request
         hold = tools.owner.ledger.hold(label: "翻译", for: tools.owner)
@@ -336,7 +346,7 @@ import TranslateCommon
     private func refreshOffers() {
         let offers = Set((tools.handoff?.actions(at: .resultPanel, for: .lines, target: nil) ?? []).map(\.id))
         // 任何会话的动静都会通知到这里，没变就不刷新界面。
-        if canPin != offers.contains(Self.pin) { canPin.toggle() }
+        if hasPin != offers.contains(Self.pin) { hasPin.toggle() }
         if canReview != offers.contains(Self.review) { canReview.toggle() }
     }
     /// 贴出去的是独立的一份。
@@ -388,6 +398,7 @@ import TranslateCommon
         case .changeService, .pickSource, .pickTarget: break
         }
     }
+    package func openCredit() { if let link = credit?.link { openLink(link) } }
     package func openServices() { tools.reveal?.reveal(.services(purpose: "translate")) }
 
     // MARK: 收场

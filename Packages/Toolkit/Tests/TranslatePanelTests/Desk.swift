@@ -1,4 +1,5 @@
 import Contracts
+import Foundation
 import Testing
 import ToolkitTestSupport
 import TranslateCommon
@@ -43,6 +44,12 @@ import TranslateTestSupport
     }
     /// 让主线程上排着的任务都走一遍，用来确认「什么也没发生」。
     func settle() async { for _ in 0..<50 { await Task.yield() } }
+}
+/// 要写出处的两家：一家非写不可，一家可以不带走。本机引擎换上它就当场译好。
+enum Credits {
+    static let google = VendorCredit(text: "由 Google 翻译提供支持", image: "没有这张图", link: URL(string: "https://google.example.invalid"), mustStay: true)
+    static let niu = VendorCredit(text: "由小牛翻译提供技术支持", link: URL(string: "https://niu.example.invalid"))
+    static func route(_ credit: VendorCredit, _ title: String = "小牛翻译") -> RouteInfo { RouteInfo(id: .system, title: title, symbol: "server.rack", isExternal: false, credit: credit) }
 }
 extension PanelModel {
     var isDone: Bool { if case .done = phase { true } else { false } }
