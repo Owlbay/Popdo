@@ -174,7 +174,7 @@ import Testing
         func shown() -> NSWindow { page(ShortcutsPage(model: model)) }
         model.selection = try #require(model.categories.first?.rows.first?.id); await check("快捷键-选中") { shown() }
         model.query = "没有这个词"; await check("快捷键-查不到") { shown() }; model.query = ""
-        model.isShowingFixed = true; await check("快捷键-固定按键") { shown() }; model.isShowingFixed = false
+        await check("快捷键-固定按键") { page(FixedKeysPage(groups: model.fixed) {}) }   // 直接画：换窗口时页面会退回主列表
         let s = KeyCombo(1, [.control, .command]), j = KeyCombo(38, [.control, .command]), items = [
             ShortcutBatch.Item(id: "a", title: "区域截图", symbol: "crop", old: s, new: j), .init(id: "b", title: "窗口截图", symbol: "macwindow", old: nil, new: s, failure: "「搜索」在用"),
             .init(id: "c", title: "全屏截图", symbol: "display", old: j, new: nil), .init(id: "d", title: "钉住", symbol: "pin", old: j, new: s, failure: "系统在用")]

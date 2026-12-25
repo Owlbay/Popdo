@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Look
 import SwiftUI
 
@@ -13,8 +14,8 @@ struct ShortcutSearchField: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
         field.controlSize = .large
-        field.setPlaceholder("动作或按键")
-        field.setAccessibilityLabel("查找快捷键"); field.cell?.setAccessibilityLabel("查找快捷键")   // 旁白读的是 cell
+        field.setPlaceholder(tr("动作或按键"))
+        field.setAccessibilityLabel(tr("查找快捷键")); field.cell?.setAccessibilityLabel(tr("查找快捷键"))   // 旁白读的是 cell
         field.delegate = context.coordinator
         return field
     }

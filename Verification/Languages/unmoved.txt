@@ -11,7 +11,6 @@ App/Settings
 App/Shell
 App/Shell/HostComponent.swift
 App/Shell/Search
-App/ShortcutSettings
 Packages/Toolkit/Sources/Core/Contracts/FileWork.swift
 Packages/Toolkit/Sources/Core/Contracts/SearchSource.swift
 Packages/Toolkit/Sources/Plugins/Capture/Editor

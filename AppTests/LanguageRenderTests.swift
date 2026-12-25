@@ -1,9 +1,12 @@
 import AppKit
 import AppWords
 import Contracts
+import Hotkeys
+import PluginRuntime
 @_spi(Appearance) import Look
 @testable import Popdo
 import RequestReview
+import SystemKeys
 import SwiftUI
 import Testing
 
@@ -102,7 +105,8 @@ struct Screen {
             "快捷键": Screen([shortcuts, "App/Shell", host] + capture, made: ["架子", "显示", "没有这个词"]),
             "恢复默认": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
             "应用预设": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
-            "录入中": Screen([shortcuts]), "常用键": Screen([shortcuts], made: keys), "没录成": Screen([shortcuts], made: ["「搜索」在用"] + keys),
+            "快捷键状态": Screen([shortcuts, contracts, "App/Shell", host] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Shortcuts/Map", "Windows/Layout"), made: ["gone.action"] + keys),
+            "录入中": Screen([shortcuts]), "常用键": Screen([shortcuts], made: ["Command R"] + keys), "没录成": Screen([shortcuts], made: ["「搜索」在用"] + keys),
             "首次打开": Screen(["App/Settings", "App/Onboarding", "App/Composition", shortcuts] + capture, made: ["Popdo", "架子", "显示"] + keys),
             "服务页": Screen(["App/ProviderSettings"] + engines, made: ["Mac", "DeepL", "api-free.deepl.com", "视觉模型", "vision.example.invalid"]),
             "选类型": Screen(["App/ProviderSettings", providers], made: ["DeepL", "PaddleOCR", "whisper.cpp"]),
@@ -208,6 +212,21 @@ struct Screen {
         // 上级搬完了，只剩单列的那几个：引用上级的不再等它们。
         #expect(!Gallery.isWaiting(["App/Shell", "App/SettingsReveal"], list) && !Gallery.isWaiting([], list))
     }
+    /// 「used for」写在句子里；写进那四个词的话，别的键会读成病句。一个进程换不了语言，所以直接读应用包里的英文表。
+    @Test func 常用键的提醒在英文里成句() throws {
+        let words = try #require(Bundle.main.url(forResource: "Toolkit_AppWords", withExtension: "bundle").flatMap(Bundle.init(url:)))
+        let english = try #require(words.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        func en(_ key: String) -> String { english.localizedString(forKey: key, value: nil, table: nil) }
+        let uses = ["新建", "打印", "新建标签页", "刷新"].map(en)
+        #expect(uses == ["New", "Print", "New Tab", "Refresh"])
+        for use in uses {
+            #expect(String(format: en("%@ 常用来%@"), "⌘R", use) == "⌘R is often used for \(use)")
+            #expect(String(format: en("已设为 %@，常用来%@"), "Command R", use) == "Set to Command R, often used for \(use)")
+            for key in ["已设为 %@，常用来%@，%@，恢复后生效", "已设为 %@，常用来%@，%@，打开后生效"] {
+                #expect(String(format: en(key), "Command R", use, "X").hasPrefix("Set to Command R, often used for \(use). X. "))
+            }
+        }
+    }
 
     /// 设置窗里要往下滚才看得全的那几页，照内容的高度再画一张。
     @Test(drawing) func 设置窗的整页() async throws {
@@ -279,6 +298,55 @@ struct Screen {
         await show("删除服务") { removal }
         _ = await ProviderDialogs.testFailed("DeepL", "", isKeyInvalid: true, ask); let invalid = try #require(shown)
         await show("密钥无效") { invalid }
+    }
+    /// 快捷键页里平时出不来的样子：没生效、停用、失效记录、顶上的两条提示，和批量修改的结果。
+    @Test(drawing) func 快捷键页的状态() async throws {
+        /// 系统不给的那一个键。
+        final class Picky: HotkeyRegistrar {
+            var reserved: Set<KeyCombo> { [KeyCombo(18, [.control, .command])] }
+            private var taken: Set<KeyCombo> = [KeyCombo(19, [.control, .command])]   // 当作别的应用占着
+            func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) { if !taken.insert(combo).inserted { throw .occupied } }
+            func unregister(_ combo: KeyCombo) { taken.remove(combo) }
+        }
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), taken = KeyCombo(1, [.control, .command])
+        try PreferenceVault(defaults: defaults).preferences("host.hotkeys", version: 1).save([
+            "capture.shot.region": HotkeyBinding(taken), "capture.shot.window": HotkeyBinding(taken), "capture.shot.display": HotkeyBinding(KeyCombo(19, [.control, .command])),
+            "speech.dictation.start": HotkeyBinding(KeyCombo(2, [.control, .command]), hold: true), "gone.action": HotkeyBinding(KeyCombo(3, [.control, .command])),
+        ] as [ActionID: HotkeyBinding])
+        let app = Composition(shell: RecordingShell(), defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus, registrar: Picky(), secrets: ProviderBench.Drawer())
+        app.useSystemKeys { SystemKeyList() }
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        app.hotkeys.setPaused(true, for: "capture.pin")
+        let damaged = ShortcutModel(hotkeys: app.hotkeys, center: app.center, isRecovering: false) { true }
+        damaged.start(); defer { damaged.stop() }
+        await stage.check("快捷键状态") { stage.page(ShortcutsPage(model: damaged), CGSize(width: 636, height: 2600)) }
+        // 直接画子页：经 `isShowingFixed` 画出来的是主列表。
+        await stage.check("快捷键状态-固定按键") {
+            let window = stage.page(FixedKeysPage(groups: app.shortcuts.fixed) {}, CGSize(width: 636, height: 1400))
+            #expect(Offstage(window).words.contains { $0.contains(tr("返回快捷键")) })
+            return window
+        }
+        // ⌘R 与 ⌘N 的用法在英文里词性不同，各看一张。
+        let recorder = KeyRecorder(), r = KeyCombo(15, .command)
+        recorder.begin("a", "搜索"); recorder.press(r); recorder.release(); #expect(recorder.reminded == "a")
+        await stage.check("常用键-刷新") { stage.page(HStack { KeyField(title: "搜索", id: "a", binding: HotkeyBinding(r), recorder: recorder, menu: []) }.padding(20).frame(width: 360), nil) }
+        func batch(_ name: String, _ prepare: () -> Void) async throws {
+            prepare()
+            var shown = try #require(app.shortcuts.batch)
+            func view() -> NSWindow {
+                switch shown.kind {
+                case .defaults: stage.window(ShortcutBatchView(model: app.shortcuts, batch: shown))
+                case .preset: stage.window(ShortcutPresetView(model: app.shortcuts, batch: shown))
+                }
+            }
+            await stage.check("快捷键状态-\(name)") { view() }
+            shown.isDone = true
+            for index in shown.items.indices.prefix(2) where shown.items[index].failure == nil { shown.items[index].failure = app.shortcuts.text(for: .reservedBySystem) }
+            await stage.check("快捷键状态-\(name)结果") { view() }
+        }
+        try await batch("恢复") { app.shortcuts.previewDefaults() }
+        try await batch("预设") { app.shortcuts.previewPreset(of: "windows.layout") }
     }
     @Test(drawing) func 带按钮的提示() async {
         func show(_ name: String, _ notice: Notice) async {

@@ -1,12 +1,774 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "「%@」在用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Used by “%@”"
+          }
+        }
+      }
+    },
+    "「%@」的固定按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fixed key in “%@”"
+          }
+        }
+      }
+    },
+    "「%@」的快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shortcut for “%@”"
+          }
+        }
+      }
+    },
+    "「%@」的按键方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Key behavior for “%@”"
+          }
+        }
+      }
+    },
+    "%@ 常用来%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 常用来%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ is often used for %2$@"
+          }
+        }
+      }
+    },
+    "%@ 没有设成，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t set %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "%@ 没有设成，%@。仍使用原来的 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@。仍使用原来的 %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t set %1$@. %2$@. Still using %3$@"
+          }
+        }
+      }
+    },
+    "%@ 没有设成，%@。保留原来的 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@。保留原来的 %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t set %1$@. %2$@. Kept %3$@"
+          }
+        }
+      }
+    },
+    "%@ 没有设成，%@。原来的 %@ 也没有生效" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 没有设成，%2$@。原来的 %3$@ 也没有生效"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t set %1$@. %2$@. The original %3$@ isn’t working either"
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@，%@，%@，保持 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，%3$@，保持 %4$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@, %3$@, keeps %4$@"
+          }
+        }
+      }
+    },
+    "%@，%@，%@，留空" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，%3$@，留空"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@, %3$@, left empty"
+          }
+        }
+      }
+    },
+    "%@，%@，固定，不能修改" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，固定，不能修改"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@, fixed, can’t be changed"
+          }
+        }
+      }
+    },
+    "%@，%@，替换现在的 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，替换现在的 %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@, replaces %3$@"
+          }
+        }
+      }
+    },
+    "%@，从 %@ 改为 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，从 %2$@ 改为 %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, from %2$@ to %3$@"
+          }
+        }
+      }
+    },
+    "%@，从 %@ 改为 清除" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，从 %2$@ 改为 清除"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, from %2$@ to cleared"
+          }
+        }
+      }
+    },
+    "%@，从 未设置 改为 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，从 未设置 改为 %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, from not set to %2$@"
+          }
+        }
+      }
+    },
+    "%@，去开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, Turn On"
+          }
+        }
+      }
+    },
+    "%@，按住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, hold"
+          }
+        }
+      }
+    },
+    "%@，改不了：%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，改不了：%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, can’t change: %2$@"
+          }
+        }
+      }
+    },
+    "%@未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ is off"
+          }
+        }
+      }
+    },
+    "%lld 个可用" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld available"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld available"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个已应用" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld applied"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld applied"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个没有设成" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Shortcut Not Set"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Shortcuts Not Set"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个被占用" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld in use"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld in use"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项没有恢复" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Shortcut Not Restored"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Shortcuts Not Restored"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Esc 取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esc to Cancel"
+          }
+        }
+      }
+    },
+    "也可从%@使用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Also available from %@"
+          }
+        }
+      }
+    },
+    "保持" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keep"
+          }
+        }
+      }
+    },
+    "全局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Global"
+          }
+        }
+      }
+    },
+    "全部快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Shortcuts"
+          }
+        }
+      }
+    },
+    "全部恢复默认…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore All Defaults…"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "刷新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
     "剪贴板" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Clipboard"
+          }
+        }
+      }
+    },
+    "动作或按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Action or keys"
+          }
+        }
+      }
+    },
+    "去处理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fix"
+          }
+        }
+      }
+    },
+    "去开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn On"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "固定按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fixed Keys"
+          }
+        }
+      }
+    },
+    "固定按键 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fixed Keys · %@"
+          }
+        }
+      }
+    },
+    "失效记录 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leftover shortcut %@"
+          }
+        }
+      }
+    },
+    "已失效的记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leftover Shortcuts"
+          }
+        }
+      }
+    },
+    "已失效的记录 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leftover shortcut %@"
+          }
+        }
+      }
+    },
+    "已暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Paused"
+          }
+        }
+      }
+    },
+    "已清除 %@，菜单和搜索里仍可使用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cleared %@. You can still use it from the menu and Search."
+          }
+        }
+      }
+    },
+    "已被占用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Already in use"
+          }
+        }
+      }
+    },
+    "已设为 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to %@"
+          }
+        }
+      }
+    },
+    "已设为 %@，%@，恢复后生效" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，%2$@，恢复后生效"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to %1$@. %2$@. It takes effect when you resume"
+          }
+        }
+      }
+    },
+    "已设为 %@，%@，打开后生效" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，%2$@，打开后生效"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to %1$@. %2$@. It takes effect when you turn it on"
+          }
+        }
+      }
+    },
+    "已设为 %@，常用来%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，常用来%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to %1$@, often used for %2$@"
+          }
+        }
+      }
+    },
+    "已设为 %@，常用来%@，%@，恢复后生效" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，常用来%2$@，%3$@，恢复后生效"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to %1$@, often used for %2$@. %3$@. It takes effect when you resume"
+          }
+        }
+      }
+    },
+    "已设为 %@，常用来%@，%@，打开后生效" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已设为 %1$@，常用来%2$@，%3$@，打开后生效"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to %1$@, often used for %2$@. %3$@. It takes effect when you turn it on"
+          }
+        }
+      }
+    },
+    "应用 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Apply %lld Shortcut"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Apply %lld Shortcuts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "应用预设快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apply Preset Shortcuts"
+          }
+        }
+      }
+    },
+    "建议键 %@：%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "建议键 %1$@：%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suggested shortcut %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "录入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Shortcut"
+          }
+        }
+      }
+    },
+    "录入快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Shortcut"
           }
         }
       }
@@ -21,12 +783,194 @@
         }
       }
     },
+    "快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "快捷键已更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shortcuts updated"
+          }
+        }
+      }
+    },
+    "快捷键设置读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t read shortcut settings"
+          }
+        }
+      }
+    },
+    "恢复 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Restore %lld Shortcut"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Restore %lld Shortcuts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "恢复一项功能的默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Defaults for a Feature"
+          }
+        }
+      }
+    },
+    "恢复模式，功能都没有运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recovery mode: no features are running"
+          }
+        }
+      }
+    },
+    "恢复默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default"
+          }
+        }
+      }
+    },
+    "恢复默认快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default Shortcuts"
+          }
+        }
+      }
+    },
     "截图" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Screenshot"
+          }
+        }
+      }
+    },
+    "截图工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot Toolbar"
+          }
+        }
+      }
+    },
+    "截图选区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot Selection"
+          }
+        }
+      }
+    },
+    "打印" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Print"
+          }
+        }
+      }
+    },
+    "拖入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag and Drop"
+          }
+        }
+      }
+    },
+    "按一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Press"
+          }
+        }
+      }
+    },
+    "按下组合键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Press shortcut"
+          }
+        }
+      }
+    },
+    "按住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold"
+          }
+        }
+      }
+    },
+    "按住 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold %@"
+          }
+        }
+      }
+    },
+    "按键方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Key Behavior"
           }
         }
       }
@@ -41,12 +985,184 @@
         }
       }
     },
+    "新建" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "New"
+          }
+        }
+      }
+    },
+    "新建标签页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "New Tab"
+          }
+        }
+      }
+    },
+    "更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "替换现在的 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Replaces %@"
+          }
+        }
+      }
+    },
+    "未设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not Set"
+          }
+        }
+      }
+    },
+    "松开后生效，⌫ 清除。按了没有反应，说明组合键已被占用，换一个。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Takes effect when you let go. ⌫ clears. If nothing happens, the shortcut is already in use. Try another."
+          }
+        }
+      }
+    },
     "查快捷键" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Shortcut Lookup"
+          }
+        }
+      }
+    },
+    "查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Find"
+          }
+        }
+      }
+    },
+    "查找快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Find Shortcuts"
+          }
+        }
+      }
+    },
+    "正在录入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recording"
+          }
+        }
+      }
+    },
+    "正在录入「%@」的快捷键。按下新的组合键，Esc 取消，删除键清除。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recording a shortcut for “%@”. Press a new shortcut, Esc to cancel, or Delete to clear."
+          }
+        }
+      }
+    },
+    "没有改成 %@，%@，仍是 %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有改成 %1$@，%2$@，仍是 %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t change to %1$@. %2$@. Still %3$@"
+          }
+        }
+      }
+    },
+    "没有改成 %@，%@，仍未设置" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有改成 %1$@，%2$@，仍未设置"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t change to %1$@. %2$@. Still not set"
+          }
+        }
+      }
+    },
+    "没有结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Results"
+          }
+        }
+      }
+    },
+    "清除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "现在从空白开始，原来的设置还留着。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Starting blank for now. Your previous settings are kept."
+          }
+        }
+      }
+    },
+    "留空" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Left empty"
           }
         }
       }
@@ -61,12 +1177,142 @@
         }
       }
     },
+    "系统不接受" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The system rejected it"
+          }
+        }
+      }
+    },
+    "系统快捷键在用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Used by a system shortcut"
+          }
+        }
+      }
+    },
+    "系统服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Services Menu"
+          }
+        }
+      }
+    },
+    "组合键不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shortcut not available"
+          }
+        }
+      }
+    },
+    "编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markup"
+          }
+        }
+      }
+    },
+    "编辑工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markup Toolbar"
+          }
+        }
+      }
+    },
+    "缺少它需要的功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A feature it needs is missing"
+          }
+        }
+      }
+    },
     "翻译" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Translate"
+          }
+        }
+      }
+    },
+    "菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menu"
+          }
+        }
+      }
+    },
+    "被占用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In use"
+          }
+        }
+      }
+    },
+    "被占用，保留原键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In use, old one kept"
+          }
+        }
+      }
+    },
+    "要带 ⌃、⌥ 或 ⌘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Needs ⌃, ⌥, or ⌘"
+          }
+        }
+      }
+    },
+    "设成「%@」后，其他应用收不到它。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Once set for “%@”, other apps won’t receive it."
+          }
+        }
+      }
+    },
+    "设置与编辑窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Settings and Editor Windows"
           }
         }
       }
@@ -87,6 +1333,86 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "贴图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
+    "贴图菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin Menu"
+          }
+        }
+      }
+    },
+    "返回快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Back to Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "这个动作已经不存在，快捷键不起作用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This action no longer exists, so the shortcut does nothing."
+          }
+        }
+      }
+    },
+    "这个快捷键没有生效，菜单和搜索照常可用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This shortcut isn’t working. The menu and Search still work."
+          }
+        }
+      }
+    },
+    "重新录入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "需要%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Requires %@"
           }
         }
       }

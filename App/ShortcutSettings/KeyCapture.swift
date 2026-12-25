@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Hotkeys
 import Look
@@ -30,7 +31,7 @@ import SwiftUI
         willBegin()
         recording = id
         onRecording(id)
-        Self.announce("正在录入「\(title)」的快捷键。按下新的组合键，Esc 取消，删除键清除。")
+        Self.announce(tr("正在录入「\(title)」的快捷键。按下新的组合键，Esc 取消，删除键清除。"))
     }
     /// 结束录入，已经显示的失败原因留着。
     func end() {
@@ -76,7 +77,7 @@ struct KeyCommand: Identifiable {
     var id: String { title }
 
     @MainActor static func record(_ id: ActionID, _ title: String, isBound: Bool, in recorder: KeyRecorder) -> Self {
-        Self(title: isBound ? "重新录入" : "录入", symbol: "pencil") { recorder.begin(id, title) }
+        Self(title: isBound ? tr("重新录入") : tr("录入"), symbol: "pencil") { recorder.begin(id, title) }
     }
 }
 /// 同一份菜单，键帽和行的右键菜单都用它。每个子数组一段。
@@ -111,38 +112,39 @@ struct KeyField: View {
         if let failure = recorder.failure, failure.id == id {
             KeyMessage(failure.reason, isFailure: true)
             Button { recorder.begin(id, title) } label: { KeyFrame(.failure) { Text(failure.combo.displayText).tracking(1) } }
-                .help("重新录入")
+                .help(tr("重新录入"))
                 .accessibilityLabel(label)
-                .accessibilityValue("没有改成 \(failure.combo.spokenText)，\(failure.reason)，\(binding.map { "仍是 \($0.combo.spokenText)" } ?? "仍未设置")")
+                .accessibilityValue(binding.map { tr("没有改成 \(failure.combo.spokenText)，\(failure.reason)，仍是 \($0.combo.spokenText)") }
+                    ?? tr("没有改成 \(failure.combo.spokenText)，\(failure.reason)，仍未设置"))
                 .buttonStyle(.plain)
         } else if recorder.recording == id {
             Button { recorder.cancel() } label: {
                 KeyFrame(.tint) {
                     if let pending = recorder.pending { Text(pending.displayText).tracking(1) } else {
-                        Text("按下组合键")
-                        Text("Esc 取消").foregroundStyle(.quiet)
+                        Text(tr("按下组合键"))
+                        Text(tr("Esc 取消")).foregroundStyle(.quiet)
                     }
                 }
             }
-            .help("松开后生效，⌫ 清除。按了没有反应，说明组合键已被占用，换一个。")
-            .accessibilityLabel(label).accessibilityValue("正在录入")
+            .help(tr("松开后生效，⌫ 清除。按了没有反应，说明组合键已被占用，换一个。"))
+            .accessibilityLabel(label).accessibilityValue(tr("正在录入"))
             .buttonStyle(.plain)
         } else if let binding {
             if recorder.reminded == id, let use = binding.combo.commonUse {
-                Text("\(binding.combo.displayText) 常用来\(use)").font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1).fixedSize()
-                    .help("设成「\(title)」后，其他应用收不到它。")
+                Text(tr("\(binding.combo.displayText) 常用来\(use)")).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1).fixedSize()
+                    .help(tr("设成「\(title)」后，其他应用收不到它。"))
             }
-            KeyMenu(text: binding.hold ? "按住 \(binding.combo.displayText)" : binding.combo.displayText, menu: menu)
+            KeyMenu(text: binding.hold ? tr("按住 \(binding.combo.displayText)") : binding.combo.displayText, menu: menu)
                 .opacity(isPaused ? 0.55 : 1)
-                .accessibilityLabel(label).accessibilityValue(binding.combo.spokenText + (binding.hold ? "，按住" : ""))
+                .accessibilityLabel(label).accessibilityValue(binding.hold ? tr("\(binding.combo.spokenText)，按住") : binding.combo.spokenText)
         } else if !isPaused {
             Button { recorder.begin(id, title) } label: { EmptyKeyCap() }
-                .help("录入快捷键")
-                .accessibilityLabel(label).accessibilityValue("未设置")
+                .help(tr("录入快捷键"))
+                .accessibilityLabel(label).accessibilityValue(tr("未设置"))
                 .buttonStyle(.plain)
         }
     }
-    private var label: String { "「\(title)」的快捷键" }
+    private var label: String { tr("「\(title)」的快捷键") }
 }
 /// 点了弹菜单的键帽。
 struct KeyMenu: View {
@@ -192,7 +194,7 @@ struct KeyCapture: NSViewRepresentable {
         self.recorder = recorder; self.comeForward = comeForward
         super.init(frame: .zero)
     }
-    required init?(coder: NSCoder) { fatalError("不从 nib 创建") }
+    required init?(coder: NSCoder) { fatalError("不从 nib 创建") } // 不译：内部
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -259,7 +261,7 @@ struct KeyCapture: NSViewRepresentable {
 extension KeyCombo {
     /// 各个应用里通行的用法，设成全局键后别的应用就收不到了。只列能录进来的：⌘⏎、⌘S、⌘O 这些已是本应用界面里的固定按键，录入时就会被拦下。
     @MainActor var commonUse: String? { modifiers == .command ? Self.commonUses[keyText] : nil }
-    private static let commonUses = ["N": "新建", "P": "打印", "T": "新建标签页", "R": "刷新"]
+    private static let commonUses = ["N": tr("新建"), "P": tr("打印"), "T": tr("新建标签页"), "R": tr("刷新")]
 }
 extension KeyCombo.Modifiers {
     init(_ flags: NSEvent.ModifierFlags) {
