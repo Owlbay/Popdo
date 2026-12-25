@@ -8,12 +8,12 @@ import ToolkitTestSupport
 @MainActor private final class Guest: Component {
     nonisolated static let manifest = ComponentManifest(id: "guest", title: "用户", enabledByDefault: true, actions: [ActionDescriptor(id: "guest.go", title: "执行")],
         optional: [Capability.prompts.id, Capability.notices.id, Capability.reveal.id, Capability.files.id, Capability.shortcuts.id, Capability.permissions.id,
-                   Capability.dataFolder.id, Capability.preferences.id, Capability.curtain.id], permissions: [.microphone: "听写"], settingsVersion: 2)
-    let owner: Owner, prompts: any Prompts, notices: any Notices, reveal: any Revealing, files: any FileAccess
+                   Capability.dataFolder.id, Capability.preferences.id, Capability.curtain.id, Capability.fileWork.id], permissions: [.microphone: "听写"], settingsVersion: 2)
+    let owner: Owner, prompts: any Prompts, notices: any Notices, reveal: any Revealing, files: any FileAccess, work: any FileWork
     let shortcuts: any Shortcuts, permissions: any PermissionGate, folder: any DataFolder, preferences: any Preferences
     init(context: ComponentContext) throws(ActionError) {
         owner = context.owner
-        prompts = try context.service(.prompts); notices = try context.service(.notices); reveal = try context.service(.reveal); files = try context.service(.files)
+        prompts = try context.service(.prompts); notices = try context.service(.notices); reveal = try context.service(.reveal); files = try context.service(.files); work = try context.service(.fileWork)
         shortcuts = try context.service(.shortcuts); permissions = try context.service(.permissions)
         folder = try context.service(.dataFolder); preferences = try context.service(.preferences)
     }
@@ -192,6 +192,72 @@ private let question = Question(title: "清除？", choice: .init(label: "范围
         second.open()
         #expect(await left.value == .disabled("guest"))
         #expect(try untouched() && bench.ledger.entries().isEmpty)
+    }
+
+    /// 与正式实现 `SystemFileWork` 的约定相同（T06）。
+    @Test func 文件操作真的动手_认得准才动_不覆盖_废纸篓是自己的() async throws {
+        let guest = try await start(), work = fakes.fileWork, folder = fakes.files.folder, manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        func write(_ name: String) throws -> FileStamp {
+            try Data(name.utf8).write(to: folder.appending(path: name))
+            return try #require(FakeFileWork.stamp(folder.appending(path: name)))
+        }
+        func names() throws -> [String] { try manager.contentsOfDirectory(atPath: folder.path).sorted() }
+        let old = try write("a"), other = try write("b"), place = folder.appending(path: "c")
+        await #expect(throws: ActionError.self) { try await guest.work.move(old, to: other.url) }
+        let moved = try await guest.work.move(old, to: place)
+        #expect(moved == FileMove(file: FileStamp(url: place, device: old.device, inode: old.inode)))
+        await #expect(throws: ActionError.failed(.file, "文件不在原处了")) { try await guest.work.trash(old) }
+        await #expect(throws: ActionError.self) { try await guest.work.trash(FileStamp(url: place, device: old.device, inode: other.inode)) }
+        // 这几样正式实现动手前就停下，替身不能放过。
+        await #expect(throws: ActionError.failed(.file, "「c」已经在这里了")) { try await guest.work.move(moved.file, to: place) }
+        let box = folder.appending(path: "夹"), link = folder.appending(path: "绕"), inside = ActionError.failed(.file, "不能放进它自己里面")
+        try manager.createDirectory(at: box.appending(path: "里"), withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: link, withDestinationURL: box.appending(path: "里"))
+        let whole = try #require(FakeFileWork.stamp(box))
+        for to in [box.appending(path: "副本"), link.appending(path: "副本")] {
+            await #expect(throws: inside) { try await guest.work.move(whole, to: to) }
+            await #expect(throws: inside) { try await guest.work.copy(whole, to: to) }
+        }
+        #expect(try manager.subpathsOfDirectory(atPath: box.path) == ["里"])
+        try manager.removeItem(at: link); try manager.removeItem(at: box)
+        let late = Task { withUnsafeCurrentTask { $0?.cancel() }; return try await guest.work.trash(moved.file) }
+        await #expect(throws: ActionError.cancelled) { try await late.value }
+        #expect(try names() == ["b", "c"])
+        let gone = try await guest.work.trash(moved.file)
+        #expect(try names() == ["b"] && gone.url.path.hasPrefix(work.trashFolder.path))
+        #expect(try await guest.work.move(gone, to: old.url).file == old)                          // 撤销
+        work.keepsOriginal = true
+        #expect(try await guest.work.move(old, to: place).original == old)
+        #expect(try names() == ["a", "b", "c"])
+        _ = try await guest.work.copy(old, to: folder.appending(path: "d"))
+        #expect(work.events == [.move(old.url, to: place), .trash(place), .move(gone.url, to: old.url), .move(old.url, to: place), .copy(old.url, to: folder.appending(path: "d"))])
+
+        work.working = Gate()
+        let copying = Task { () -> ActionError? in do throws(ActionError) { _ = try await guest.work.copy(old, to: folder.appending(path: "e")); return nil } catch { return error } }
+        #expect(await eventually { work.working?.arrivals == 1 })
+        copying.cancel()
+        #expect(await copying.value == .cancelled)
+        #expect(try names() == ["a", "b", "c", "d"])
+    }
+
+    @Test func 交给别的应用的只记录_分享停在菜单开着() async throws {
+        let guest = try await start(), work = fakes.fileWork, file = URL(filePath: "/没有/a.txt"), app = URL(filePath: "/没有/编辑.app")
+        #expect(guest.work.applications(toOpen: file).isEmpty)
+        work.applications = { _ in [app] }
+        #expect(guest.work.applications(toOpen: file) == [app])
+        try await guest.work.open(file, with: app); try await guest.work.openTerminal(at: file, with: nil); try await guest.work.showInfo(file)
+        #expect(work.events == [.open(file, with: app), .terminal(file, with: nil), .info(file)])
+        work.error = .failed(.file, "打不开")
+        await #expect(throws: ActionError.failed(.file, "打不开")) { try await guest.work.open(file, with: app) }
+        work.error = nil; work.menu = Gate()
+        let sharing = Task { () -> ActionError? in do throws(ActionError) { try await guest.work.share(file); return nil } catch { return error } }
+        #expect(await eventually { work.menu?.arrivals == 1 } && work.events.count == 3)
+        work.menu?.open()
+        #expect(await sharing.value == nil && work.events.last == .share(file))
+        try await bench.runtime.disable(["guest"])
+        await #expect(throws: ActionError.disabled("guest")) { try await guest.work.showInfo(file) }
+        #expect(guest.work.applications(toOpen: file).isEmpty)
     }
 
     @Test func 全局键的查询与整体暂停() async throws {
