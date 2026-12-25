@@ -427,7 +427,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(await type("报价", in: panel))
         func actions(_ id: String) throws -> [SearchResult.Action] { try #require(model.rows.first { $0.id.item == id }).item.actions }
         #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "固定", "复制路径", "复制名称", "显示包内容", "设置别名…"] && actions(app).allSatisfy { !$0.startsGroup })
-        let titles = ["打开", "预览", "打开方式", "在访达中显示", "固定", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
+        let titles = ["打开", "预览", "打开方式", "在访达中显示", "看所在的文件夹", "固定", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
         #expect(try actions(file).map(\.title) == titles && actions(folder).map(\.title) == ["打开", "进入"] + titles.dropFirst())
         #expect(try [file, folder].allSatisfy { try actions($0).filter(\.startsGroup).map(\.title) == ["复制文件", "改名…"] })
         // 每个带键的动作都登记过同名同键，反过来登记的每个键面板都认。

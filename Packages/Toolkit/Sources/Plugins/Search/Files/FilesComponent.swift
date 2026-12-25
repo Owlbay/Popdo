@@ -201,6 +201,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         if !isStart { _ = try? openIndex() }   // 刚打开时只看偏好
         let run = FileSearch(request, settings: settings, roots: isStart ? fileIndex.map { _ in [] } : fileIndex?.roots, update: update)
         let isAgain = latest?.mode == .start && latest?.request.session == request.session
+        if run.mode == .browsing, let latest, let folder = run.place { run.keeping = latest.names(in: folder) }
         latest = run
         if isStart {
             if !isAgain { located = [:]; rowIDs = [:] }
@@ -252,7 +253,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             row: { self.actions(for: $0, in: run, at: site) },
             pinned: { pin in
                 let id = self.rowID(pin)
-                return FileRows.pinned(pin, id: id, isSure: self.located[id] != nil, in: run.places, actions: self.actions(for: pin, in: run, at: site)) { [weak self] in if let self { await verify(id) } else { FileRows.lost } }
+                return FileRows.pinned(pin, id: id, isSure: self.located[id] != nil, in: run.places, actions: self.actions(for: pin, in: run, at: site), container: run.container(of: pin.place.path)) { [weak self] in if let self { await verify(id) } else { FileRows.lost } }
             },
             verify: { hit in { [weak self] in if let self { await verify(hit) } else { FileRows.gone } } },
             isSystemOn: { [weak self] in
@@ -759,7 +760,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 return try await addFolder(hit.path, run)
             }
         }
-        var actions = files.list(hit, at: site, enter: isFolder ? run.entering(hit.path) : nil, choose: choose, pin: pin(hit, in: run), add: add)
+        var actions = files.list(hit, at: site, enter: isFolder ? run.entering(hit.path) : nil, choose: choose, pin: pin(hit, in: run), add: add, parent: run.parentAction(for: hit.path))
         if add != nil, let index = actions.firstIndex(where: { $0.id == "addFolder" }) { actions[index].asksSystem = true }
         for id in ["open", "openWith"] { if let index = actions.firstIndex(where: { $0.id == id }) { count(&actions[index], hit) } }
         return actions
@@ -861,11 +862,12 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         guard settings.pins.contains(where: { $0.id == id && $0.place.path != path }) else { return }
         try? changePins { settings in for index in settings.pins.indices where settings.pins[index].id == id { settings.pins[index].place.path = path } }
     }
-    /// 要进的文件夹是固定的，或在固定的里面：它现在在哪。
+    /// 要进的文件夹是固定的、在固定的里面，或正是某个固定项所在的（「看所在的文件夹」）：它现在在哪。
     private func relocated(_ path: String) async -> String? {
-        guard let pin = settings.pins.filter({ $0.isFolder && FilePlaces.contains(path, in: $0.place.path) }).max(by: { $0.place.path.count < $1.place.path.count }), let now = await locate(pin.place) else { return nil }
+        let inside = settings.pins.filter({ $0.isFolder && FilePlaces.contains(path, in: $0.place.path) }).max(by: { $0.place.path.count < $1.place.path.count })
+        guard let pin = inside ?? settings.pins.first(where: { FilePlaces.parent(of: $0.place.path) == path }), let now = await locate(pin.place) else { return nil }
         remember(now, for: pin.id)
-        return now + path.dropFirst(pin.place.path.count)
+        return inside == nil ? FilePlaces.parent(of: now) : now + path.dropFirst(pin.place.path.count)
     }
     /// 「固定」一组里的，执行之前：先照位置找到现在的路径，再看还在不在、种类对不对。不比文件号：很多应用存盘会换掉原文件。
     private func verify(_ id: String) async -> String? {

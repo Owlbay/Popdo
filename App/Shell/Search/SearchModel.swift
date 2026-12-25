@@ -121,9 +121,16 @@ extension SearchCategory {
     private struct Origin { let query: String, tokens: [SearchToken], category: SearchCategory?, selection: RowID?; var tag: SearchToken? }
     /// 退回来以后该选中谁。
     private enum Wanted {
-        case row(RowID), folder(SearchToken)
-        var source: String { switch self { case .row(let id): id.source; case .folder(let place): place.source } }
-        func matches(_ row: Row) -> Bool { switch self { case .row(let id): row.id == id; case .folder(let place): row.item.enter?.isSamePlace(as: place) == true } }
+        /// `file` 按这一层里的名称认：固定的行号不是路径，进到它那一层以后行号换了；盘换了挂载点，路径也换了。
+        case row(RowID), folder(SearchToken), file(source: String, name: String)
+        var source: String { switch self { case .row(let id): id.source; case .folder(let place): place.source; case .file(let source, _): source } }
+        func matches(_ row: Row) -> Bool {
+            switch self {
+            case .row(let id): row.id == id
+            case .folder(let place): row.item.enter?.isSamePlace(as: place) == true
+            case .file(let source, let name): row.id.source == source && !row.item.isDeeper && row.item.quickLook?.lastPathComponent == name
+            }
+        }
     }
     /// 面板自己写在行上的。与结果分开记，每次重排都盖上去：下一批可能还照旧列着它，也可能已经没有了。换词才清。
     private enum Mark { case gone(String), done }
@@ -468,7 +475,12 @@ extension SearchCategory {
                 remember(query, self.tokens, selection, leavingFor: tokens, tag: tokens.first { token in !token.isFilter && token.trail == nil && !self.tokens.contains(where: token.isSamePlace) })
                 category = nil
             }
-            return search(text, tokens, selecting: tokens.first { $0.trail != nil }.flatMap(below))
+            // 换到选中行所在的文件夹（「看所在的文件夹」）：进去以后还选中它。本来就在那一层的（加、换筛选）不算。
+            let chosen: Wanted? = selected.flatMap { row in
+                guard let container = row.item.container, place.map(container.isSamePlace) != true, let file = row.item.quickLook, tokens.contains(where: container.isSamePlace) else { return nil }
+                return .file(source: row.id.source, name: file.lastPathComponent)
+            }
+            return search(text, tokens, selecting: chosen ?? tokens.first { $0.trail != nil }.flatMap(below))
         }
         stopWaiting(); pages = []
         ask(sources)

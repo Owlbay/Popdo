@@ -37,6 +37,8 @@ import SearchCommon
     private(set) var level: FolderLevel?
     /// 这一层里符合条件的，已经排好。
     private var here: [String] = []
+    /// 这一层里上一次查询列着过的名称：「看所在的文件夹」进来的，排在上限以外也要选得到它。
+    var keeping: Set<String> = []
     /// 这一层没列全。
     private var isCut = false
     private var unreadable: FolderLook?
@@ -195,8 +197,8 @@ import SearchCommon
     /// 这一层里哪些文件夹被规则略过。
     func mark(_ skipped: Set<String>) { level?.skipped = skipped }
     func hits(in level: FolderLevel, _ keys: NameKeys) -> @Sendable () -> (shown: [FileHit], isCut: Bool) {
-        let query = query, isBare = isBare, showsHidden = wantsHidden, byTime = sortsByTime(level.contents.path)
-        return { level.hits(query, isBare: isBare, showsHidden: showsHidden, byTime: byTime, keys) }
+        let query = query, isBare = isBare, showsHidden = wantsHidden, byTime = sortsByTime(level.contents.path), keeping = keeping
+        return { level.hits(query, isBare: isBare, showsHidden: showsHidden, byTime: byTime, keeping: keeping, keys) }
     }
     private func sortsByTime(_ folder: String) -> Bool { hasNoText && settings.sortsByTime(folder) }
 
@@ -266,6 +268,33 @@ import SearchCommon
     func fail(_ error: ActionError) { failure = failure ?? error }
     func finish(_ steps: Step...) { pending.subtract(steps) }
 
+    // MARK: 所在的文件夹
+
+    /// 下一次查的是 `folder` 这一层时要留住的名称。面板不说选中的是哪一行，直接在里面的都留着；还在同一层的照旧。
+    func names(in folder: String) -> Set<String> {
+        if mode == .browsing, place == folder { return keeping }
+        let paths = Array(found.paths) + pins.map(\.place.path) + (skipped + blocked).map(\.path)
+        return Set(paths.filter { FilePlaces.isDirectly($0, in: folder) }.map { ($0 as NSString).lastPathComponent })
+    }
+    /// 一层里可能有上千行同一个上级：造过的记着。
+    private var containers: [String: SearchToken] = [:]
+    /// 所在文件夹的位置标签。已在最外层的（个人、磁盘根、别的盘的盘名）没有。
+    func container(of path: String) -> SearchToken? {
+        let parent = FilePlaces.parent(of: path)
+        guard path != "/", path != FilePlaces.home, parent != "/Volumes" else { return nil }
+        if let known = containers[parent] { return known }
+        let token = FileToken.place(.init(root: nil, path: parent)).token
+        containers[parent] = token
+        return token
+    }
+    /// 「看所在的文件夹」。就在正浏览的这一层的不给。浏览中 ⌘↑ 是回上一级，面板又先问选中行的动作，所以那时一律不带键。
+    func parentAction(for path: String) -> SearchResult.Action? {
+        if mode == .browsing, let level, FilePlaces.isDirectly(path, in: level.contents.path) { return nil }
+        guard let container = container(of: path) else { return nil }
+        return SearchResult.Action(id: "container", title: "看所在的文件夹", symbol: "folder", key: mode == .browsing ? nil : KeyCombo(126, .command),
+                                   effect: .rewrite(text: "", tokens: [container] + filters))
+    }
+
     // MARK: 交给面板
 
     @MainActor struct Actions {
@@ -291,7 +320,7 @@ import SearchCommon
         if mode == .start { return update(SearchBatch(items: pins.map(actions.pinned), isFinal: isDone, notices: needsFolders ? [actions.setup()] : [])) }
         if let unreadable { return update(SearchBatch(items: [], isFinal: true, emptyActions: emptyActions(unreadable, actions), emptyText: Self.text(unreadable), place: movedPlace)) }
         var items = rows(actions)
-        if listsSkipped { items += (blocked.isEmpty ? skipped : FileMerge(skipped + blocked).sorted()).map { FileRows.row($0, in: places, isSkipped: true, showsDate: false, actions: actions.row($0), verify: actions.verify($0)) } }
+        if listsSkipped { items += (blocked.isEmpty ? skipped : FileMerge(skipped + blocked).sorted()).map { FileRows.row($0, in: places, isSkipped: true, showsDate: false, actions: actions.row($0), verify: actions.verify($0), container: container(of: $0.path)) } }
         if !pins.isEmpty {
             let dates = Dictionary(pins.map { ($0.place.path, $0.pinnedAt) }, uniquingKeysWith: { first, _ in first })
             for index in items.indices { if let date = dates[items[index].id] { items[index].pinnedAt = date; items[index].accessories.append(FileRows.pin) } }
@@ -304,12 +333,12 @@ import SearchCommon
         let skippedHere = Set(level.map { level in level.skipped.map { (level.contents.path as NSString).appendingPathComponent($0) } } ?? [])
         func row(_ hit: FileHit) -> SearchResult {
             FileRows.row(hit, in: places, place: level?.contents.path, isSkipped: skippedHere.contains(hit.path), enter: hit.category == .folders ? token(for: hit.path) : nil,
-                         actions: actions.row(hit), verify: actions.verify(hit))
+                         actions: actions.row(hit), verify: actions.verify(hit), container: container(of: hit.path))
         }
         switch mode {
         case .idle, .start: return []
         case .blank: return opens.recent.compactMap { found[$0.path] }.map(row)
-        case .spots: return spots.map { FileRows.spot($0.path, $0.title, $0.symbol, actions: actions.row(FileHit(path: $0.path, kind: .folder, level: 3)), verify: actions.verify(FileHit(path: $0.path, kind: .folder, level: 3))) }
+        case .spots: return spots.map { FileRows.spot($0.path, $0.title, $0.symbol, actions: actions.row(FileHit(path: $0.path, kind: .folder, level: 3)), container: container(of: $0.path), verify: actions.verify(FileHit(path: $0.path, kind: .folder, level: 3))) }
         case .files, .folders: return found.sorted().map(row)
         case .choosing: return chosenRoots(actions) + found.sorted().map(row).filter { !places.isRoot($0.id) }
         case .browsing:
@@ -354,7 +383,7 @@ import SearchCommon
         return roots.filter { !$0.display.hidesResults && (query.words.isEmpty || matcher.level(Names.key($0.title)) != nil && query.folders.isEmpty) }.compactMap { root in
             guard let path = root.path else { return nil }
             let hit = FileHit(path: path, kind: .folder, level: matcher.level(Names.key(root.title)) ?? 3)
-            var row = FileRows.row(hit, in: places, actions: actions.row(hit), verify: actions.verify(hit))
+            var row = FileRows.row(hit, in: places, actions: actions.row(hit), verify: actions.verify(hit), container: container(of: path))
             row.title = root.title
             row.subtitle = places.location(of: path)
             return row

@@ -68,6 +68,8 @@ final class HostComponent: Component {
         .fixedKey("host.search.enterDown", "进入", in: .searchPanel, KeyCombo(125, .command), isListed: false, aliases: ["进入文件夹"]),
         .fixedKey("host.search.parent", "回上一级", in: .searchPanel, KeyCombo(48, .shift), aliases: ["上级文件夹"]),
         .fixedKey("host.search.parentUp", "回上一级", in: .searchPanel, KeyCombo(126, .command), isListed: false, aliases: ["上级文件夹"]),
+        // 不在浏览时 ⌘↑ 是这个。
+        .fixedKey("host.search.container", "看所在的文件夹", in: .searchPanel, KeyCombo(126, .command), isListed: false),
         .fixedKey("host.search.parentDelete", "回上一级", in: .searchPanel, KeyCombo(51), isListed: false, aliases: ["上级文件夹"]),
         .fixedKey("host.search.category", "换类别", in: .searchPanel, KeyCombo(48, .control), aliases: ["下一类"]),
         .fixedKey("host.search.filter", "筛选", in: .searchPanel, KeyCombo(3, .command), aliases: ["种类", "时间", "大小", "filter"]),

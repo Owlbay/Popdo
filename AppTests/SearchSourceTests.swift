@@ -1003,6 +1003,67 @@ private final class Finder: Component, SearchProviding {
         escape(); #expect(panel.isOpen && panel.field.stringValue == "报价" && model.tokens.isEmpty && source.requests.last?.text == "报价")
         escape(); #expect(!panel.isOpen)
     }
+    // MARK: 看所在的文件夹
+
+    /// 照文件来源给的样子：名称是路径最后一段，⌘↑ 的键浏览时不带。
+    private func found(_ path: String, hasKey: Bool = true, isDeeper: Bool = false) -> SearchResult {
+        var row = item(path)
+        row.quickLook = URL(filePath: path); row.isDeeper = isDeeper
+        row.container = Finder.place((path as NSString).deletingLastPathComponent)
+        row.actions.append(.init(id: "container", title: "看所在的文件夹", symbol: "folder", key: hasKey ? KeyCombo(126, .command) : nil, effect: .rewrite(text: "", tokens: [row.container!])))
+        return row
+    }
+    private func folders() throws -> (panel: SearchPanel, source: ManualSource, up: () -> Void, escape: () -> Void) {
+        let source = ManualSource("files", understandsTokens: true), panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field)
+        panel.say = { _ in }; panel.beep = { Issue.record("不该响提示音") }
+        panel.model.open()
+        let editor = try #require(panel.field.currentEditor() as? NSTextView), event = key(126, "\u{F700}", .command)
+        return (panel, source, { #expect(panel.performKeyEquivalent(with: event)) },
+                { #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))) })
+    }
+    @Test func 搜到更深处的文件_按Cmd上进到它那一层_还选中它_按Esc回到原来的搜索与选中() throws {
+        let (panel, source, up, escape) = try folders(), model = panel.model
+        model.type("票")
+        source.update.last!(.finished([found("/甲/一票"), found("/甲/乙/丙/票")]))
+        model.move(1)
+        #expect(model.selection?.item == "/甲/乙/丙/票")
+        up()
+        #expect(model.place?.value == "/甲/乙/丙" && model.query == "" && model.selection == nil)
+        source.update.last!(.partial([found("/甲/乙/丙/别的", hasKey: false), found("/甲/乙/丙/票", hasKey: false)]))
+        #expect(model.selection?.item == "/甲/乙/丙/票")
+        escape()
+        #expect(model.place == nil && model.query == "票")
+        source.update.last!(.finished([found("/甲/一票"), found("/甲/乙/丙/票")]))
+        #expect(model.selection?.item == "/甲/乙/丙/票")
+    }
+    @Test func 浏览中选中更深处的文件_按Cmd上去的是上一级() throws {
+        let (panel, source, up, _) = try folders(), model = panel.model
+        model.rewrite("", [Finder.place("/甲/乙")])
+        source.update.last!(.finished([found("/甲/乙/丙/丁/票", hasKey: false, isDeeper: true)]))
+        #expect(model.selection?.item == "/甲/乙/丙/丁/票" && model.action(for: KeyCombo(126, .command)) == nil)
+        up()
+        #expect(model.place?.value == "/甲")
+    }
+    @Test func 浏览中加一个筛选不是看所在的文件夹_第一批没有原来那一行也当场选第一行() throws {
+        let (panel, source, _, _) = try folders(), model = panel.model, here = Finder.place("/合同")
+        model.rewrite("", [here])
+        source.update.last!(.finished([found("/合同/a.pdf", hasKey: false)]))
+        #expect(model.selection?.item == "/合同/a.pdf")
+        model.rewrite("", [here, SearchToken(id: "f", source: "files", title: "图片", symbol: "", value: "kind:image", isFilter: true)])
+        source.update.last!(.partial([found("/合同/b.png", hasKey: false), found("/合同/c.png", hasKey: false)]))
+        #expect(model.selection?.item == "/合同/b.png")
+    }
+    @Test func 进去以后那一层换了挂载点_仍选中原来那一项_更深处同名的不算() throws {
+        let (panel, source, up, _) = try folders(), model = panel.model
+        model.type("票")
+        source.update.last!(.finished([found("/甲/票")]))
+        up()
+        var batch = SearchBatch.partial([found("/甲 1/别的", hasKey: false), found("/甲 1/乙/票", hasKey: false, isDeeper: true), found("/甲 1/票", hasKey: false)])
+        batch.place = Finder.place("/甲 1")
+        source.update.last!(batch)
+        #expect(model.place?.value == "/甲 1" && model.selection?.item == "/甲 1/票")
+    }
     @Test func 套件在后台放掉_面板留到主线程才拆() {
         #expect(isReleasedOnMain { let suite = 搜索面板的按键(); return (suite, suite.panel) })
     }

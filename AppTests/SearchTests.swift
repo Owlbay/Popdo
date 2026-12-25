@@ -344,6 +344,23 @@ import Testing
         var row = item(id); row.enter = token(id); row.enter?.trail = trail.map(token)
         return row
     }
+    /// 去的正是选中行所在的文件夹：进去以后选中原来那一项。固定的行号不是路径，按文件认。
+    @Test func 改写到选中行所在的文件夹_等那一层列出来才选_用户先动了就不抢() {
+        let (model, source) = files()
+        let place = SearchToken(id: "夹", source: "文件", title: "夹", symbol: "folder", value: "at:/夹", trail: [])
+        func row(_ id: String, _ path: String) -> SearchResult { var row = item(id); row.quickLook = URL(filePath: path); row.container = place; return row }
+        let listing = [row("/夹/甲", "/夹/甲"), row("/夹/乙", "/夹/乙")]
+        func go() { source.update.last!(.finished([row("固定", "/夹/乙")])); model.rewrite("", [place]) }
+        go(); #expect(model.selection == nil)
+        source.update.last!(.partial([])); #expect(model.selection == nil)          // 浏览先交一批空的
+        source.update.last!(.partial([listing[0]])); #expect(model.selection == nil)
+        source.update.last!(.finished(listing)); #expect(model.selection?.item == "/夹/乙")
+        #expect(model.leave()); source.update.last!(.finished([row("别的", "/别的"), row("固定", "/夹/乙")])); #expect(model.selection?.item == "固定")
+        go(); source.update.last!(.partial([listing[0]])); model.move(1)
+        source.update.last!(.finished(listing)); #expect(model.selection?.item == "/夹/甲")
+        // 那一层里没有它：列完照常选第一项。
+        model.leave(); go(); source.update.last!(.finished([listing[0]])); #expect(model.selection?.item == "/夹/甲")
+    }
     private func files() -> (model: SearchModel, source: ManualSource) {
         let source = ManualSource("文件", understandsTokens: true), model = SearchModel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
         model.open()

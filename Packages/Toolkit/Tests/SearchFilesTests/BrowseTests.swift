@@ -40,6 +40,45 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         #expect(answer.last?.controls.map(\.title) == ["按时间", "筛选"] && bench.index.queries.isEmpty && bench.spotlight.get(\.probes).isEmpty && bench.disk.opened == [contracts])   // 只列一层，不问别处
         #expect(try await browse(contracts, only: .files).items.allSatisfy { $0.category != .folders })
     }
+    // MARK: 看所在的文件夹
+
+    @Test func 搜到的每一行都带所在的文件夹_不在浏览时带Cmd上_筛选留着_已在最外层的没有() async throws {
+        let path = "\(contracts)/归档/报价.md"
+        bench.spotlight.set { $0.names = [[file(path, day: 1)]] }
+        let row = try #require(try await bench.search("报价 ext:md ").items.first { $0.id == path }), container = try #require(row.container)
+        #expect(container.isSamePlace(as: token("\(contracts)/归档")) && container.trail?.last?.title == "合同")
+        let action = try #require(row.actions.first { $0.title == "看所在的文件夹" }), next = try #require(bench.rewrite(action))
+        #expect(action.key == KeyCombo(126, .command) && next.text == "" && next.tokens.first?.isSamePlace(as: container) == true && next.tokens.map(\.isFilter) == [false, true])
+        // 「文件夹」里的去处：「个人」已在最外层，「桌面」的上面是它。
+        let spots = try await bench.search("", only: .folders).items
+        let own = try #require(spots.first { $0.id == home }), desktop = try #require(spots.first { $0.id == home + "/Desktop" })
+        #expect(own.container == nil && !own.actions.contains { $0.id == "container" })
+        #expect(desktop.container?.isSamePlace(as: token(home)) == true && desktop.container?.trail == [] && desktop.actions.contains { $0.id == "container" })
+    }
+    @Test func 浏览时就在这一层的不列_更深处的照列但不带键() async throws {
+        fill(contracts, [("报价.md", facts()), ("归档", facts(.folder))])
+        fill("\(contracts)/归档", [("旧报价.md", facts(inode: 2))])
+        bench.spotlight.set { $0.names = [[file("\(FilesBench.contracts)/归档/旧报价.md")]] }
+        let answer = try await browse(contracts, "报价")
+        let here = try #require(answer.items.first { $0.title == "报价.md" }), deep = try #require(answer.items.first { $0.title == "旧报价.md" })
+        #expect(here.container?.isSamePlace(as: token(contracts)) == true && !here.actions.contains { $0.id == "container" })
+        let action = try #require(deep.actions.first { $0.id == "container" })
+        #expect(deep.isDeeper && action.key == nil && bench.rewrite(action)?.tokens.first?.isSamePlace(as: token("\(contracts)/归档")) == true)
+        #expect(answer.items.flatMap(\.actions).allSatisfy { $0.key != KeyCombo(126, .command) })
+    }
+
+    @Test func 看所在的文件夹_原来那一项排在2000项以外也列出来() async throws {
+        fill(contracts, (0..<2100).map { ("a\($0).md", facts()) } + [("z报价.md", facts())])
+        bench.spotlight.set { $0.names = [[file("\(FilesBench.contracts)/z报价.md")]] }
+        let found = try await bench.search("z报价"), row = try #require(found.items.first)
+        let inside = try await bench.follow(row.actions.first { $0.id == "container" })
+        #expect(inside.items.count == 2001 && inside.titles.last == "z报价.md" && inside.last?.status == "只列出前 2000 项")
+        // 还在这一层时再查（加筛选、重试）照样留着。
+        let again = try await bench.start("", [token(contracts)])
+        await again.task?.value
+        #expect(again.titles.last == "z报价.md")
+    }
+
     // MARK: 应用与链接
 
     @Test func 在文件夹里选应用_列这一层与更深处的_给条数_别处答空() async throws {

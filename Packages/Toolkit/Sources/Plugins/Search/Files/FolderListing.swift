@@ -87,7 +87,8 @@ struct FolderLevel: Sendable {
     /// - Parameters:
     ///   - isBare: 没有写字也没有筛选：全都要。
     ///   - showsHidden: 只要隐藏的；为假时不列，除非写的就是它的全名。
-    func hits(_ query: FileQuery, isBare: Bool, showsHidden: Bool, byTime: Bool, _ keys: NameKeys) -> (shown: [FileHit], isCut: Bool) {
+    ///   - keeping: 排在上限以外也要列出的名称。
+    func hits(_ query: FileQuery, isBare: Bool, showsHidden: Bool, byTime: Bool, keeping: Set<String> = [], _ keys: NameKeys) -> (shown: [FileHit], isCut: Bool) {
         // 归哪一类要看链接指向哪里，自己判。
         var anything = query; anything.category = nil
         let matcher = FileMatcher(anything), isHome = contents.path == FilePlaces.home, start = contents.path == "/" ? "/" : contents.path + "/"
@@ -106,7 +107,7 @@ struct FolderLevel: Sendable {
             return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, isReworded: isReworded, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder, leadsToFolder: leads) }
         }
         func cut(_ hits: [FileHit]) -> ([FileHit], Bool) {
-            let shown = Array(hits.prefix(Self.limit))
+            let shown = Array(hits.prefix(Self.limit)) + hits.dropFirst(Self.limit).filter { keeping.contains($0.name) }
             shown.forEach { _ = $0.size.map(FileRows.size) }   // 画行时要用，趁还在后台先算好
             return (shown, hits.count > Self.limit)
         }

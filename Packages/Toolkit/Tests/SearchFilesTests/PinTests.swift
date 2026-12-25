@@ -33,7 +33,7 @@ import ToolkitTestSupport
         #expect(answer.batches.count == 1 && answer.isDone && answer.titles == ["客户", "报价.md", "合同", "文稿"])
         #expect(answer.items.map(\.subtitle) == ["工作目录", "工作目录", "归档盘", "个人"] && answer.items.map(\.pinnedAt) == [1, 2, 3, 4].map { Date(timeIntervalSince1970: $0) })
         #expect(answer.items.map(\.icon) == [.symbol("folder"), .symbol("doc"), .symbol("folder"), .symbol("folder")] && answer.items.map { $0.enter != nil } == [true, false, true, true])
-        #expect(answer.items.allSatisfy { $0.accessories.isEmpty && $0.preview == nil && $0.actions.contains { $0.id == "unpin" } } && answer.items.map(\.category) == [.folders, .files, .folders, .folders])
+        #expect(answer.items.allSatisfy { $0.accessories.isEmpty && $0.preview == nil && $0.actions.contains { $0.id == "unpin" } && $0.actions.contains { $0.id == "container" && $0.key != nil } && $0.container != nil } && answer.items.map(\.category) == [.folders, .files, .folders, .folders])
         #expect(bench.disk.looked.isEmpty && bench.disk.opened.isEmpty && bench.disk.asked.isEmpty && bench.disk.listed.isEmpty && bench.spotlight.get { $0.probes.isEmpty } && bench.index.queries.isEmpty)
         // 外接盘上的没核对过，不给拖。
         #expect(answer.items.map { $0.dragFile != nil } == [true, true, false, true])
@@ -53,7 +53,7 @@ import ToolkitTestSupport
     @Test func 动作齐全_固定排在访达后面_打开也记一次() async throws {
         pin(Self.price)
         let row = try #require(try await blank().items.first), titles = row.actions.map(\.title)
-        #expect(titles == ["打开", "预览", "打开方式", "在访达中显示", "取消固定", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"])
+        #expect(titles == ["打开", "预览", "打开方式", "在访达中显示", "看所在的文件夹", "取消固定", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"])
         try await bench.act("open", on: row); #expect(bench.fakes.files.opened == [URL(filePath: Self.price)] && bench.settings.opens.ranks().recent.map(\.path) == [Self.price])
     }
     /// 与面板同序：排上动作，当场收起，动作才开始做。
@@ -103,6 +103,13 @@ import ToolkitTestSupport
         let inside = try await bench.start("", [try #require(fresh.enter)]).followed()
         #expect(inside.titles == ["甲.txt"] && inside.last?.place?.value.hasSuffix("/Volumes/归档盘 2/合同") == true && bench.settings.pins.map(\.place.path) == ["/Volumes/归档盘 2/合同"])
     }
+    @Test func 固定文件的盘换了挂载点_看所在的文件夹进到现在的位置() async throws {
+        pin(Self.far + "/甲.txt", volume: "盘")
+        let row = try #require(try await blank().items.first), now = "/Volumes/归档盘 1/合同"
+        bench.disk.plug("盘", at: "/Volumes/归档盘 1"); bench.disk.folder(now); bench.disk.put(now + "/甲.txt"); bench.disk.open(Self.far, .offline)
+        let inside = try await bench.follow(row.actions.first { $0.id == "container" })
+        #expect(inside.titles == ["甲.txt"] && inside.last?.place?.value.hasSuffix(now) == true && bench.settings.pins.map(\.place.path) == [now + "/甲.txt"])
+    }
     @Test func 盘没插写磁盘未连接_不去看它() async throws {
         pin(Self.far, isFolder: true, volume: "盘"); bench.disk.plug("盘", at: nil)
         let row = try #require(try await blank().items.first)
@@ -130,7 +137,7 @@ import ToolkitTestSupport
     @Test func 查找时画图钉_当场换_取消了就没有() async throws {
         bench.spotlight.set { $0.names = [[file(Self.price)]] }
         let answer = try await bench.search("报价"), row = try #require(answer.items.first)
-        #expect(row.pinnedAt == nil && row.actions.map(\.title).firstIndex(of: "固定") == 4 && row.actions.first { $0.id == "pin" }?.staysOpen == true)
+        #expect(row.pinnedAt == nil && row.actions.map(\.title).firstIndex(of: "固定") == 5 && row.actions.first { $0.id == "pin" }?.staysOpen == true)
         try await bench.act("pin", on: row)
         let pinned = try #require(answer.items.first)
         #expect(pinned.pinnedAt != nil && pinned.accessories.last == .symbol("pin.fill", name: "已固定") && pinned.actions.contains { $0.title == "取消固定" } && answer.isDone)

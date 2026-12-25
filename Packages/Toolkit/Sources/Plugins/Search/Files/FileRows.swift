@@ -18,7 +18,7 @@ enum FileRows {
     ///   - enter: 进去后的位置标签，不给就照路径造。
     ///   - showsDate: 列「略过了的」时不写日期（画板「列出略过的」）。
     static func row(_ hit: FileHit, in places: FilePlaces, place: String? = nil, isSkipped: Bool = false, enter: SearchToken? = nil, showsDate: Bool = true, now: Date = .now, actions: [SearchResult.Action],
-                    verify: (@MainActor @Sendable () async -> String?)? = nil) -> SearchResult {
+                    verify: (@MainActor @Sendable () async -> String?)? = nil, container: SearchToken? = nil) -> SearchResult {
         let name = hit.name, category = FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder), isFolder = category == .folders, url = URL(filePath: hit.path, directoryHint: hit.kind == .folder ? .isDirectory : .notDirectory)
         let day = hit.modified.map { date($0, now: now) }, steps = place.flatMap { FilePlaces.steps(to: hit.path, from: $0) }
         let details = [day.map { SearchResult.Detail(label: "修改", value: $0) }, hit.leadsToFolder ? nil : hit.size.map { SearchResult.Detail(label: "大小", value: size($0)) }].compactMap(\.self)
@@ -28,23 +28,23 @@ enum FileRows {
                             accessories: [showsDate ? day.map { .text($0) } : nil, isSkipped ? .tag("不查找") : nil, hit.level == 4 ? .tag("正文") : nil].compactMap(\.self),
                             preview: hasPreview(hit) ? SearchResult.Preview(file: url, details: details) : nil, quickLook: url, details: details, actions: actions,
                             category: category, dragFile: url, isRemote: hit.isRemote,
-                            enter: isFolder ? enter ?? FileToken.place(.init(root: nil, path: hit.path)).token : nil, isDeeper: steps != nil, verify: verify)
+                            enter: isFolder ? enter ?? FileToken.place(.init(root: nil, path: hit.path)).token : nil, isDeeper: steps != nil, verify: verify, container: container)
     }
     /// 空着时「文件夹」一类里的一个去处：只写名字，不去看里面，连图标也不向磁盘要。
-    static func spot(_ path: String, _ title: String, _ symbol: String, actions: [SearchResult.Action], verify: @escaping @MainActor @Sendable () async -> String?) -> SearchResult {
+    static func spot(_ path: String, _ title: String, _ symbol: String, actions: [SearchResult.Action], container: SearchToken?, verify: @escaping @MainActor @Sendable () async -> String?) -> SearchResult {
         let url = URL(filePath: path, directoryHint: .isDirectory)
         return SearchResult(id: path, title: title, icon: .symbol(symbol), origin: "文件", level: 3, quickLook: url, actions: actions, category: .folders, dragFile: url,
-                            enter: FileToken.place(.init(root: nil, path: path)).token, verify: verify)
+                            enter: FileToken.place(.init(root: nil, path: path)).token, verify: verify, container: container)
     }
     /// 刚打开时「固定」一组里的一行，全照存下的写，不去看盘（决策 11）。找到新路径以后还是这一行。
     /// - Parameters:
     ///   - id: 行号，列着的时候不变。
     ///   - isSure: 路径刚核对过。外接盘上的没核对过不给拖：同一处可能已经挂着另一块盘。
-    static func pinned(_ pin: PinnedFile, id: String, isSure: Bool, in places: FilePlaces, actions: [SearchResult.Action], verify: @escaping @MainActor @Sendable () async -> String?) -> SearchResult {
+    static func pinned(_ pin: PinnedFile, id: String, isSure: Bool, in places: FilePlaces, actions: [SearchResult.Action], container: SearchToken?, verify: @escaping @MainActor @Sendable () async -> String?) -> SearchResult {
         let path = pin.place.path, url = URL(filePath: path, directoryHint: pin.isFolder ? .isDirectory : .notDirectory)
         return SearchResult(id: id, title: pin.place.name, icon: .symbol(pin.isFolder ? "folder" : "doc"), subtitle: places.subtitle(of: path), origin: "文件", level: 0, quickLook: url, actions: actions,
                             category: pin.isFolder ? .folders : .files, dragFile: isSure || !path.hasPrefix("/Volumes/") ? url : nil,
-                            enter: pin.isFolder ? FileToken.place(.init(root: nil, path: path)).token : nil, verify: verify, pinnedAt: pin.pinnedAt)
+                            enter: pin.isFolder ? FileToken.place(.init(root: nil, path: path)).token : nil, verify: verify, container: container, pinnedAt: pin.pinnedAt)
     }
 
     /// 「12月20日」，不是今年的带年份。
