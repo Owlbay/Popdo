@@ -273,6 +273,17 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         bench.disk.unstick()
     }
 
+    @Test func 截图与截屏_这一层与往下找都互相找得到_原字开头的在前() async throws {
+        bench.spotlight.set { $0.missing = nil }
+        fill(contracts, [("里", facts(.folder)), ("截屏1.png", facts()), ("截图说明.md", facts()), ("别的.md", facts())]); fill("\(contracts)/里", [("截屏2.png", facts()), ("截图二.md", facts())])
+        #expect(try await browse(contracts, "截图").titles == ["截图说明.md", "截屏1.png", "截图二.md", "截屏2.png"])
+        #expect(try await browse(contracts, "\"截图\"").titles == ["截图说明.md", "截图二.md"])
+        #expect(try await browse(contracts, "ext:png -截图 ").titles.isEmpty)
+        // 都是「包含」时，照原字对上的也在前，再长也是。
+        fill(contracts, [("微信里存的一张截图.png", facts())]); fill("\(contracts)/里", [("会议上用过的截图二.md", facts())])
+        #expect(try await browse(contracts, "截图").titles == ["截图说明.md", "微信里存的一张截图.png", "截屏1.png", "截图二.md", "会议上用过的截图二.md", "截屏2.png"])
+    }
+
     /// 列它们会弹系统授权窗，而用户只是进了个人目录打字。
     @Test func 往下找不自己走进受保护的文件夹_说没找完_从里面开始的与添加过的照走() async throws {
         bench.spotlight.set { $0.missing = nil }

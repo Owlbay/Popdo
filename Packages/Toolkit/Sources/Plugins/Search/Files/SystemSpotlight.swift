@@ -20,7 +20,8 @@ public struct SystemSpotlight: Spotlight {
     static func predicate(for search: SpotlightSearch) -> NSPredicate {
         var parts: [NSPredicate] = search.words.map { word in
             search.inContents ? NSPredicate(format: "%K CONTAINS[cd] %@", NSMetadataItemTextContentKey, word)
-                : NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, "*\(pattern(word))*")
+                // 引号里的整句也换着问：多给的由 `FileFilter` 去掉。
+                : join(FileQuery.spellings(word).map { NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, "*\(pattern($0))*") }, .or)
         }
         if !search.extensions.isEmpty {
             parts.append(join(search.extensions.map { NSPredicate(format: "%K LIKE[c] %@", NSMetadataItemFSNameKey, "*.\(pattern($0))") }, .or))

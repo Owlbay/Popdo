@@ -113,7 +113,9 @@ private struct RootRow {
 
 /// 一次查询。条件里能写成 SQL 的都写进去，要看上级目录的留给够格上榜的那几百个。
 private struct Scan {
-    private struct Candidate { var level: Int64, length: Int64, modified: Int64, id: Int64, path: String, kind: Int64, size: Int64, inode: UInt64, root: UUID }
+    /// 先后照它，名额也照它给。`reworded` 是 1 的换成同义词才对上，排在照原字对上的后面，次序与 `FileMerge` 一致。
+    private typealias Rank = (level: Int64, reworded: Int64, length: Int64, modified: Int64)
+    private struct Candidate { var rank: Rank, id: Int64, path: String, kind: Int64, size: Int64, inode: UInt64, root: UUID }
     /// 一个目录：在哪里、归哪个根目录、对上了几条线索。
     private struct Folder {
         var path: String?
@@ -138,9 +140,9 @@ private struct Scan {
     var hits: [FileHit] { Self.hits(boards[0].best + boards[1].best) }
     var links: [FileHit] { Self.hits(boards[2].best) }
     private static func hits(_ found: [Candidate]) -> [FileHit] {
-        found.sorted { isBetter(($0.level, $0.length, $0.modified), than: $1) }.map { found in
-            FileHit(path: found.path, kind: kind(found.kind), level: Int(found.level),
-                    modified: Date(timeIntervalSince1970: Double(found.modified) / 1_000_000), size: kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
+        found.sorted { isBetter($0.rank, than: $1) }.map { found in
+            FileHit(path: found.path, kind: kind(found.kind), level: Int(found.rank.level), isReworded: found.rank.reworded != 0,
+                    modified: Date(timeIntervalSince1970: Double(found.rank.modified) / 1_000_000), size: kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
         }
     }
 
@@ -168,7 +170,7 @@ private struct Scan {
         // 限定的目录索引里没有：没有可找的，也就说不准有几条。
         if query.place != nil, place == nil { for board in boards.indices { boards[board].isCut = true } }
         if limit < 1 || query.place != nil && place == nil && inPlace.isEmpty { return }
-        var values: [Database.Value] = [], tests: [String] = [], levels: [String] = []
+        var values: [Database.Value] = [], tests: [String] = [], levels: [String] = [], originals: [String] = []
         func bind(_ value: Database.Value) -> String { values.append(value); return "?\(values.count)" }
         // 与 `FileQuery.slashed` 同一个换法。
         func name(for needle: String) -> String { needle.contains("/") ? "replace(fold, ':', '/')" : "fold" }
@@ -176,13 +178,17 @@ private struct Scan {
             let word = query.needle(written), isPhrase = query.phrases.contains(written)
             if word.isEmpty { continue }
             let fold = name(for: word), text = bind(.text(word)), length = bind(.int(Int64(word.unicodeScalars.count)))
-            tests.append(isPhrase ? "instr(\(fold), \(text))" : "(instr(\(fold), \(text)) or instr(py, \(bind(.text(Names.spelling(word))))) or instr(ini, \(text)))")
+            let original = isPhrase ? "instr(\(fold), \(text))" : "instr(\(fold), \(text)) or instr(py, \(bind(.text(Names.spelling(word))))) or instr(ini, \(text))"
+            // 换成同义词才对上的，下面落到「包含」那一级。
+            let others = isPhrase ? [] : FileQuery.spellings(word).dropFirst().map { "instr(\(fold), \(bind(.text($0))))" }
+            if !others.isEmpty { originals.append("(\(original))") }
+            tests.append("(\(([original] + others).joined(separator: " or ")))")
             levels.append("case when substr(\(fold), 1, \(length)) = \(text) then case when stem = \(length) or \(fold) = \(text) then 0 else 1 end \(isPhrase ? "" : "when substr(ini, 1, \(length)) = \(text) then 2 ")else 3 end")
         }
         if !query.extensions.isEmpty {
             tests.append("(" + query.extensions.map { suffix in "substr(fold, \(bind(.int(-Int64(suffix.unicodeScalars.count + 1))))) = \(bind(.text(".\(suffix)")))" }.joined(separator: " or ") + ")")
         }
-        for word in query.excluded.map(query.needle) where !word.isEmpty { tests.append("not instr(\(name(for: word)), \(bind(.text(word))))") }
+        for word in query.excluded.flatMap({ FileQuery.spellings(query.needle($0)) }) where !word.isEmpty { tests.append("not instr(\(name(for: word)), \(bind(.text(word))))") }
         for size in query.sizes { tests.append("kind = 0 and size \(size.relation.rawValue) \(bind(.int(size.bytes)))") }
         if !matcher.periods.isEmpty {
             func time(_ date: Date) -> String { bind(.int(Int64((date.timeIntervalSince1970 * 1_000_000).rounded()))) }
@@ -198,25 +204,26 @@ private struct Scan {
             level = "case \(same.enumerated().map { "when \(here) and \($0.element) then \($0.offset)" }.joined(separator: " ")) else max(\(level), \(matcher.best)) end"
             if !tests.isEmpty { tests = ["(\(named) or \(tests.joined(separator: " and ")))"] }
         }
+        let reworded = originals.isEmpty ? "0" : "not (\(originals.joined(separator: " and ")))"
         // 看起来像一个文件的文件夹归文件，名称里都有点。
         tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.category == .folders ? "kind in (1, 2)" : query.category == .files ? "(kind in (0, 2) or kind = 1 and instr(fold, '.'))" : "kind <> 3")
         // `id > 0` 按编号走整张表；不写的话优化器会去用 `tree` 上的索引，反而更慢。
-        try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named) from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
-            let level = row.int(2), length = row.int(3), modified = row.int(4)
+        try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named), \(reworded) from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
+            let rank: Rank = (row.int(2), row.int(10), row.int(3), row.int(4))
             let isFolder = isSkipped || row.int(5) == Schema.Kind.folder && !Packages.contains(row.text(8)), isLink = query.category == .folders && row.int(5) == Schema.Kind.link, board = isFolder ? 0 : isLink ? 2 : 1
             if let category = query.category, (category == .folders) != isFolder, !isLink { return true }
-            let isGood = boards[board].best.count < limit || Self.isBetter((level, length, modified), than: boards[board].best[limit - 1])
+            let isGood = boards[board].best.count < limit || Self.isBetter(rank, than: boards[board].best[limit - 1])
             if !isGood { boards[board].isCut = true }
-            if isGood || !unseen.isEmpty { try consider(row, level, length, modified, isGood: isGood, board) }
+            if isGood || !unseen.isEmpty { try consider(row, rank, isGood: isGood, board) }
             return true
         }
     }
-    private static func isBetter(_ new: (Int64, Int64, Int64), than old: Candidate) -> Bool { (new.0, new.1, -new.2) < (old.level, old.length, -old.modified) }
+    private static func isBetter(_ new: Rank, than old: Candidate) -> Bool { (new.level, new.reworded, new.length, -new.modified) < (old.rank.level, old.rank.reworded, old.rank.length, -old.rank.modified) }
 
-    private mutating func consider(_ row: Database.Row, _ level: Int64, _ length: Int64, _ modified: Int64, isGood: Bool, _ board: Int) throws {
+    private mutating func consider(_ row: Database.Row, _ rank: Rank, isGood: Bool, _ board: Int) throws {
         let id = row.int(0), kind = row.int(5), name = row.text(8), isNamed = row.int(9) != 0
         if id == place { return }
-        if !isNamed, !matcher.passes(name, Self.kind(kind), modified: Date(timeIntervalSince1970: Double(modified) / 1_000_000), size: row.int(6)) { return }
+        if !isNamed, !matcher.passes(name, Self.kind(kind), modified: Date(timeIntervalSince1970: Double(rank.modified) / 1_000_000), size: row.int(6)) { return }
         guard let (folder, path) = try spot(id, parent: row.int(1), name), !folder.covers.isEmpty, query.place == nil || folder.isInPlace else { return }
         let own = roots[folder.covers[0]]
         guard isNamed || matcher.hasAllClues(folder.clues) || path == nil else { return }
@@ -227,8 +234,8 @@ private struct Scan {
         guard isGood else { return }
         // 套着的几个都暂停了才会过期；有一个在听就是新的。
         if folder.covers.allSatisfy({ roots[$0].isPaused }) { stale.insert(root.id) }
-        let new = Candidate(level: level, length: length, modified: modified, id: id, path: path, kind: kind, size: row.int(6), inode: UInt64(bitPattern: row.int(7)), root: root.id)
-        let index = boards[board].best.firstIndex { Self.isBetter((level, length, modified), than: $0) } ?? boards[board].best.count
+        let new = Candidate(rank: rank, id: id, path: path, kind: kind, size: row.int(6), inode: UInt64(bitPattern: row.int(7)), root: root.id)
+        let index = boards[board].best.firstIndex { Self.isBetter(rank, than: $0) } ?? boards[board].best.count
         boards[board].best.insert(new, at: index)
         if boards[board].best.count > limit { boards[board].best.removeLast(); boards[board].isCut = true }
     }

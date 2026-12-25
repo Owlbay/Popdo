@@ -122,7 +122,7 @@ struct FileFilter {
         }
         // 第一次列出时就记下是哪一个，之后执行前都比它。
         let facts = facts ?? self.facts(of: path)
-        let hit = FileHit(path: path, kind: facts?.kind ?? file.kind, level: level, modified: file.modified ?? facts?.modified, size: file.kind == .folder ? nil : file.size ?? facts?.size,
+        let hit = FileHit(path: path, kind: facts?.kind ?? file.kind, level: level, isReworded: matcher.isReworded(key, level: level), modified: file.modified ?? facts?.modified, size: file.kind == .folder ? nil : file.size ?? facts?.size,
                           inode: facts?.inode, device: facts?.device, isRemote: facts?.isPlaceholder ?? false)
         if isBlocked { blocked.append(hit) } else if !isListed { skipped.append(hit) }
         return isListed ? hit : nil
@@ -209,7 +209,7 @@ struct FileMerge: Sendable {
         hits.reserveCapacity(hits.count + found.count)
         for new in found {
             guard var old = hits.updateValue(new, forKey: new.path) else { continue }
-            old.level = min(old.level, new.level)
+            if new.level < old.level { old.level = new.level; old.isReworded = new.isReworded }
             old.modified = old.modified ?? new.modified; old.size = old.size ?? new.size
             old.isRemote = old.isRemote || new.isRemote; old.leadsToFolder = old.leadsToFolder || new.leadsToFolder
             old.root = old.root ?? new.root
@@ -220,11 +220,12 @@ struct FileMerge: Sendable {
     }
     /// 名额已经用满的那几类，多半还有没给出来的。
     static func cut(_ hits: [FileHit]) -> Set<SearchCategory> { Set(Dictionary(grouping: hits, by: \.category).filter { $0.value.count >= kept }.keys) }
-    /// 级别好的在前，再是常打开的、名称短的、改得晚的、路径。次序与到达先后无关。
+    /// 级别好的在前，再是照原字对上的、常打开的、名称短的、改得晚的、路径。次序与到达先后无关。
     /// - Parameter limit: 每一类各至多这么多条。
     func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
         let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, score: opens.score(hit.path, id: hit.openID), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
             if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
+            if a.hit.isReworded != b.hit.isReworded { return b.hit.isReworded }
             if a.score != b.score { return a.score > b.score }
             if a.length != b.length { return a.length < b.length }
             let (s, t) = (a.hit.modified ?? .distantPast, b.hit.modified ?? .distantPast)

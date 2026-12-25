@@ -96,12 +96,14 @@ struct FolderLevel: Sendable {
             guard isHidden == showsHidden || !showsHidden && matcher.named(item.name) != nil else { return nil }
             let leads = facts.kind == .link && leading.contains(item.name)
             if let category = query.category, category != FileHit.category(of: item.name, facts.kind, leadsToFolder: leads) { return nil }
-            var level: Int? = 3
+            var level: Int? = 3, isReworded = false
             if !isBare {
-                level = matcher.level(item.name, keys.key(item.name), facts.kind, modified: facts.modified, size: facts.size, isHere: true)
+                let key = keys.key(item.name)
+                level = matcher.level(item.name, key, facts.kind, modified: facts.modified, size: facts.size, isHere: true)
+                isReworded = level.map { matcher.isReworded(key, level: $0) } ?? false
                 if level == nil, isHome, facts.kind == .folder, let title = FolderNames.home[item.name] { level = matcher.level(item.name, keys.key(title), facts.kind, modified: facts.modified, size: nil, isHere: true) }
             }
-            return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder, leadsToFolder: leads) }
+            return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, isReworded: isReworded, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder, leadsToFolder: leads) }
         }
         func cut(_ hits: [FileHit]) -> ([FileHit], Bool) {
             let shown = Array(hits.prefix(Self.limit))

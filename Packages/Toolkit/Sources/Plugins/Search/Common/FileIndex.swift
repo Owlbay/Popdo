@@ -16,13 +16,15 @@ public struct FileHit: Sendable, Equatable {
     public var root: UUID?, inode: UInt64?
     /// 与 `inode` 是一对，合起来认得出是不是原来那一个。没看到盘的，如网络盘里索引给的，是 nil。
     public var device: UInt64?
+    /// 换成同义词才对上的，见 `FileQuery.spellings`。同一级别里排在照原字对上的后面，名额也让它们先占。
+    public var isReworded: Bool
     /// 内容还在云端，没下载。
     public var isRemote: Bool
     /// 是链接，指向一个文件夹。断掉的、还没看过的是假。
     public var leadsToFolder: Bool
-    public init(path: String, kind: Kind, level: Int, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil, device: UInt64? = nil, isRemote: Bool = false, leadsToFolder: Bool = false) {
+    public init(path: String, kind: Kind, level: Int, isReworded: Bool = false, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil, device: UInt64? = nil, isRemote: Bool = false, leadsToFolder: Bool = false) {
         self.path = path; self.kind = kind; self.level = level; self.modified = modified; self.size = size; self.root = root; self.inode = inode
-        self.device = device; self.isRemote = isRemote; self.leadsToFolder = leadsToFolder
+        self.isReworded = isReworded; self.device = device; self.isRemote = isRemote; self.leadsToFolder = leadsToFolder
     }
     /// 一层里可能有上千项，每项都要问好几次，所以不经 NSString 拆：拆出来的是 UTF-16 的，之后每次比、每次截都慢。
     public var name: String {

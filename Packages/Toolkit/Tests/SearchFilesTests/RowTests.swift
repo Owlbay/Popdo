@@ -71,6 +71,8 @@ import Testing
         }
         #expect(text(["报价", "a*(b"]) == #"kMDItemFSName LIKE[cd] "*报价*" AND kMDItemFSName LIKE[cd] "*a??b*""#)
         #expect(text(["付款 \"x"], contents: true) == #"kMDItemTextContent CONTAINS[cd] "付款 \"x""#)
+        #expect(text(["截图"]) == #"kMDItemFSName LIKE[cd] "*截图*" OR kMDItemFSName LIKE[cd] "*截屏*""# && text(["截屏", "a"]) == #"(kMDItemFSName LIKE[cd] "*截屏*" OR kMDItemFSName LIKE[cd] "*截图*") AND kMDItemFSName LIKE[cd] "*a*""#)
+        #expect(text(["截图"], contents: true) == #"kMDItemTextContent CONTAINS[cd] "截图""#)
         #expect(text([], ["pdf"]) == #"kMDItemFSName LIKE[c] "*.pdf""#)
         #expect(text(["a"], ["pdf", "md"], folders: true) == #"kMDItemFSName LIKE[cd] "*a*" AND (kMDItemFSName LIKE[c] "*.pdf" OR kMDItemFSName LIKE[c] "*.md") AND (kMDItemContentTypeTree == "public.folder" OR kMDItemContentTypeTree == "public.symlink")"#)
     }

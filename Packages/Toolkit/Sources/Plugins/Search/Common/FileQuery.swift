@@ -55,6 +55,11 @@ public struct FileQuery: Sendable, Equatable {
     }
     /// 访达里名称的「/」在磁盘上存成「:」，全角的「／」折叠后才是「/」。要找的字里有斜杠时两边都这样换，两种都对得上。
     static func slashed(_ fold: String) -> String { fold.replacingOccurrences(of: ":", with: "/") }
+    /// 名称里含哪一种写法都算：「截图」与「截屏」是一回事（决策 16），只这一对。头一个是原字；没写这两个词的只有它。
+    public static func spellings(_ word: String) -> [String] {
+        guard word.contains("截图") || word.contains("截屏") else { return [word] }
+        return [word, word.components(separatedBy: "截图").map { $0.replacingOccurrences(of: "截屏", with: "截图") }.joined(separator: "截屏")]
+    }
     /// 看起来像一个文件的文件夹归文件。
     public static func category(of name: String, _ kind: FileHit.Kind) -> SearchCategory { kind == .folder && !Packages.contains(name) ? .folders : .files }
 }
@@ -84,10 +89,12 @@ public enum FileType: String, Sendable, CaseIterable {
                                          "com.apple.xcode.strings-text", "com.apple.xcode.configsettings", "public.patch-file"]
 
     init?(written text: String) {
-        if text == "video" { self = .movie; return }
-        guard let type = Self.allCases.first(where: { $0.rawValue == text || $0.title == text }) else { return nil }
+        guard let type = Self.allCases.first(where: { $0.rawValue == text || $0.title == text }) ?? Self.spoken[text] else { return nil }
         self = type
     }
+    /// 日常的叫法。
+    private static let spoken: [String: FileType] = ["照片": .image, "图像": .image, "视频": .movie, "录像": .movie, "video": .movie, "音乐": .audio, "录音": .audio,
+                                                     "文档": .document, "压缩文件": .archive, "源码": .code]
     private struct Suffix: Hashable { var text: String, isFolder: Bool }
     private static let known = Mutex<[Suffix: FileType?]>([:])
     /// 只看名称，不读文件。文件夹与链接不属于任何一类，照片图库这类包照它的类型。
@@ -110,19 +117,28 @@ public enum FileType: String, Sendable, CaseIterable {
     }
 }
 
-/// 什么时候改的。
+/// 什么时候改的。标签里存的就是 `rawValue`，认之前会折叠，所以一律小写。
 public enum FilePeriod: String, Sendable, CaseIterable {
-    case today, yesterday, week, month, year
-    public var title: String { switch self { case .today: "今天"; case .yesterday: "昨天"; case .week: "本周"; case .month: "本月"; case .year: "今年" } }
+    case today, yesterday, dayBefore = "daybefore", sevenDays = "7d", week, lastWeek = "lastweek", month, year
+    public var title: String {
+        switch self {
+        case .today: "今天"; case .yesterday: "昨天"; case .dayBefore: "前天"; case .sevenDays: "最近 7 天"
+        case .week: "本周"; case .lastWeek: "上周"; case .month: "本月"; case .year: "今年"
+        }
+    }
     init?(written text: String) {
-        guard let period = Self.allCases.first(where: { $0.rawValue == text || $0.title == text }) else { return nil }
+        // 空格是分词用的，「最近 7 天」要连着写。
+        guard let period = Self.allCases.first(where: { $0.rawValue == text || $0.title.replacing(" ", with: "") == text }) ?? (text == "7天" ? .sevenDays : nil) else { return nil }
         self = period
     }
     /// 一周从哪天起、一天从几点起，都照用户的日历与时区。
     public func range(_ now: Date = .now, _ calendar: Calendar = .current) -> Range<Date> {
-        let unit: Calendar.Component = switch self { case .today, .yesterday: .day; case .week: .weekOfYear; case .month: .month; case .year: .year }
-        let day = self == .yesterday ? calendar.date(byAdding: .day, value: -1, to: now) ?? now : now
-        return calendar.dateInterval(of: unit, for: day).map { $0.start..<$0.end } ?? now..<now
+        let (unit, back): (Calendar.Component, Int) = switch self {
+        case .today: (.day, 0); case .yesterday: (.day, 1); case .dayBefore: (.day, 2); case .sevenDays: (.day, 6)
+        case .week: (.weekOfYear, 0); case .lastWeek: (.weekOfYear, 1); case .month: (.month, 0); case .year: (.year, 0)
+        }
+        guard let day = calendar.date(byAdding: unit, value: -back, to: now), let found = calendar.dateInterval(of: unit, for: day) else { return now..<now }
+        return found.start..<(self == .sevenDays ? now : found.end)
     }
 }
 
@@ -365,15 +381,20 @@ public enum FileToken: Equatable, Sendable {
 
 /// 拿一个名称和它的各级上级目录与 `FileQuery` 比，独立索引与系统搜索共用。折叠与日期的起止只算一次。
 public struct FileMatcher: Sendable {
-    private let query: FileQuery, words: [(needle: String, isPhrase: Bool)], folders, suffixes, excluded: [String]
+    /// `other` 是换成同义词的写法。
+    private let query: FileQuery, words: [(needle: String, isPhrase: Bool, other: String?)], folders, suffixes, excluded: [String]
     /// 改于哪几段时间，任一段都行。
     public let periods: [Range<Date>]
     /// 名称不是 `literals` 里的，级别最好到这里。写着「a -v2.txt」时「a.swift」也算完全相同，不压下去就会排到真正那一个的前面。
     public let best: Int
     public init(_ query: FileQuery, now: Date = .now, calendar: Calendar = .current) {
         self.query = query
-        words = query.words.map { (query.needle($0), query.phrases.contains($0)) }; folders = query.folders.map(Names.fold)
-        suffixes = query.extensions.map { ".\($0)" }; excluded = query.excluded.map(query.needle)
+        words = query.words.map { word in
+            let needle = query.needle(word), isPhrase = query.phrases.contains(word)
+            return (needle, isPhrase, isPhrase ? nil : FileQuery.spellings(needle).dropFirst().first)
+        }
+        folders = query.folders.map(Names.fold)
+        suffixes = query.extensions.map { ".\($0)" }; excluded = query.excluded.flatMap { FileQuery.spellings(query.needle($0)) }
         periods = query.periods.map { $0.range(now, calendar) }
         best = query.literals.contains { [$0.trimmingCharacters(in: .whitespaces)] != query.words } ? query.literals.count : 0
     }
@@ -399,10 +420,16 @@ public struct FileMatcher: Sendable {
         guard accepts(key) else { return nil }
         var worst = words.isEmpty ? 3 : 0
         for word in words {
-            guard let level = Names.level(NameKey(fold: Self.written(key, for: word.needle), py: word.isPhrase ? "" : key.py, ini: word.isPhrase ? "" : key.ini), word.needle) else { return nil }
+            let fold = Self.written(key, for: word.needle)
+            // 换了字才对上的一律算「包含」。
+            guard let level = Names.level(NameKey(fold: fold, py: word.isPhrase ? "" : key.py, ini: word.isPhrase ? "" : key.ini), word.needle) ?? word.other.flatMap({ fold.contains($0) ? 3 : nil }) else { return nil }
             worst = max(worst, level)
         }
         return worst
+    }
+    /// `level` 给出的这一级，是不是靠换成同义词才对上的：几个词里有一个是就算。
+    public func isReworded(_ key: NameKey, level: Int) -> Bool {
+        level == 3 && words.contains { word in word.other != nil && Names.level(NameKey(fold: Self.written(key, for: word.needle), py: key.py, ini: key.ini), word.needle) == nil }
     }
     /// 只看后缀与排除词。正文命中的名称不必含有要找的词。
     public func accepts(_ key: NameKey) -> Bool {

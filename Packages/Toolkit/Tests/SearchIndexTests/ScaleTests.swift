@@ -17,7 +17,7 @@ import ToolkitTestSupport
             mkdir("\(root)/分区\(index / 100)", 0o755); mkdir(folder, 0o755)
             for item in 0..<99 {
                 let number = index * 100 + item
-                let name = switch item % 10 { case 0: "合同草稿 \(number).pdf"; case 1: "项目周报-\(number).docx"; case 2: "照片整理\(number).jpg"; case 3: "IMG_\(number).HEIC"; case 4: "report-\(number).xlsx"; default: "module_\(number).swift" }
+                let name = switch item % 10 { case 0: "合同草稿 \(number).pdf"; case 1: "项目周报-\(number).docx"; case 2: "照片整理\(number).jpg"; case 3: "IMG_\(number).HEIC"; case 4: "report-\(number).xlsx"; case 9: "截屏2026-12-25 \(number).png"; default: "module_\(number).swift" }
                 close(open(folder + "/" + name, O_CREAT | O_WRONLY, 0o644))
             }
         }
@@ -46,7 +46,7 @@ import ToolkitTestSupport
         #expect(total == count + count / 10_000)
 
         var times: [Duration] = []
-        let words = ["合同", "htcg", "zhoubao", "report", "module_12", "img", "照片整理99", "a", "找不到的", "project-7", "种类:图片", "种类:音频", "改于:今天 合同", "大小:>100mb", "\"周报-1\" *.docx"]
+        let words = ["合同", "htcg", "zhoubao", "report", "module_12", "img", "照片整理99", "a", "找不到的", "project-7", "种类:图片", "种类:音频", "改于:今天 合同", "大小:>100mb", "\"周报-1\" *.docx", "截图", "报告 -截图"]
         for _ in 0..<10 {
             for word in words {
                 let from = clock.now
@@ -55,6 +55,9 @@ import ToolkitTestSupport
             }
         }
         times.sort()
+        var shots: [Duration] = []
+        for _ in 0..<40 { let from = clock.now; #expect(try await !index.query(.parse("截图"), limit: 200).hits.isEmpty); shots.append(clock.now - from) }
+        shots.sort()
         var seen: [Duration] = []
         for round in 0..<10 {
             let old = root + "/分区0/project-\(round)/module_\(round * 100 + 5).swift", new = "改名\(round)号.swift"
@@ -76,9 +79,9 @@ import ToolkitTestSupport
         while !index.isIdle || !index.roots.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         let removal = clock.now - clearing
         await index.shutdown()
-        print("规模 \(total) 项｜首扫 \(scan)，处理器 \(String(format: "%.1f", after.processor - before.processor)) 秒｜库 \(bytes >> 20) MB｜查询 P50 \(times[times.count / 2]) P95 \(times[times.count * 95 / 100]) 最慢 \(times.last!)｜改名可见 中位 \(seen[5]) 最慢 \(seen.last!)｜内存 扫前 \(before.memory) 扫后空闲 \(idle.memory) 峰值 \(after.peak) MB｜空闲两秒处理器 \(String(format: "%.3f", still.processor - idle.processor)) 秒｜移除 \(removal)")
+        print("规模 \(total) 项｜首扫 \(scan)，处理器 \(String(format: "%.1f", after.processor - before.processor)) 秒｜库 \(bytes >> 20) MB｜查询 P50 \(times[times.count / 2]) P95 \(times[times.count * 95 / 100]) 最慢 \(times.last!)｜「截图」 P50 \(shots[20]) P95 \(shots[38])｜改名可见 中位 \(seen[5]) 最慢 \(seen.last!)｜内存 扫前 \(before.memory) 扫后空闲 \(idle.memory) 峰值 \(after.peak) MB｜空闲两秒处理器 \(String(format: "%.3f", still.processor - idle.processor)) 秒｜移除 \(removal)")
         #expect(seen.last! < .seconds(2))
-        if count <= 100_000 { #expect(times[times.count * 95 / 100] <= .milliseconds(100)) }
+        if count <= 100_000 { #expect(times[times.count * 95 / 100] <= .milliseconds(100)); #expect(shots[38] <= .milliseconds(100)) }
     }
 }
 

@@ -63,6 +63,36 @@ import UniformTypeIdentifiers
         #expect(tokens.map(\.isFilter) == [false, true, true, true, true] && tokens.map(\.title) == ["合同", "PDF", "代码", "昨天", ">=1.5 GB"] && tokens.allSatisfy { $0.trail == nil })
         #expect(FileToken.place(.init(root: nil, path: "/甲")).token.isFilter == false && FileToken.choosing(text: "ext:pdf").token.isFilter == false)
     }
+    /// 叫法、提出来的标签、标签上写的。
+    private static let spoken: [(text: String, value: String, title: String)] = [
+        ("种类:照片", "kind:image", "图片"), ("种类:图像", "kind:image", "图片"), ("种类:视频", "kind:movie", "影片"), ("种类:录像", "kind:movie", "影片"), ("kind:video", "kind:movie", "影片"),
+        ("种类:音乐", "kind:audio", "音频"), ("种类:录音", "kind:audio", "音频"), ("种类:文档", "kind:document", "文稿"), ("种类:压缩文件", "kind:archive", "压缩包"), ("种类:源码", "kind:code", "代码"),
+        ("改于:前天", "dm:daybefore", "前天"), ("改于:上周", "dm:lastweek", "上周"), ("改于:最近7天", "dm:7d", "最近 7 天"), ("改于:7天", "dm:7d", "最近 7 天"), ("dm:7d", "dm:7d", "最近 7 天"),
+        ("DM:7D", "dm:7d", "最近 7 天"), ("改于：最近７天", "dm:7d", "最近 7 天"),
+    ]
+    @Test(arguments: spoken.indices) func 日常叫法提成标签后写标准叫法(_ index: Int) throws {
+        let (text, value, title) = Self.spoken[index], token = try #require(FileQuery.lift(text + " ")?.tokens.first)
+        #expect(token.value == value && token.title == title && token.isFilter && FileToken(token)?.token.value == value)
+        #expect(FileQuery.parse(text) == FileQuery(SearchRequest(session: UUID(), text: "", tokens: [token])))
+    }
+    @Test func 最近七天中间有空格的不认_照旧当普通文字() {
+        #expect(FileQuery.lift("改于:最近 7 天 ") == nil && FileQuery.parse("改于:最近 7 天").words == ["改于:最近", "7", "天"] && !FileQuery.parse("改于:最近 7 天").hasFilters)
+        for text in ["改于:最近", "改于:8天", "种类:相", "种类:压缩"] { #expect(FileQuery.lift(text + " ") == nil && FileQuery.parse(text).words == [text], "\(text)") }
+    }
+    @Test func 标签存的值都是小写() {
+        for value in FilePeriod.allCases.map(\.rawValue) + FileType.allCases.map(\.rawValue) { #expect(value == value.lowercased()) }
+    }
+    @Test func 截图与截屏互相找得到_换字的一律算包含() {
+        func level(_ text: String, _ name: String) -> Int? { FileMatcher(.parse(text)).level(Names.key(name)) }
+        #expect(level("截图", "截图.png") == 0 && level("截图", "截图 1.png") == 1 && level("截图", "旧截图.png") == 3)
+        #expect(level("截图", "截屏.png") == 3 && level("截图", "截屏2026-12-25.png") == 3 && level("截图", "旧截屏.png") == 3 && level("截图", "截取.png") == nil)
+        #expect(level("截屏", "截屏.png") == 0 && level("截屏", "截图.png") == 3 && level("截屏2026", "截图2026-12.png") == 3 && level("2026 -截图/12", "2026 截屏:12.png") == nil && level("2026 -截图/12", "2026 截屏 12.png") == 1)
+        #expect(level("截图 12", "截屏2026-12-25.png") == 3 && level("截图 报价", "截屏.png") == nil && level("jietu", "截屏.png") == nil)
+        // 引号里的不换，排除的两种都去掉。
+        #expect(level("\"截图\"", "截屏.png") == nil && level("\"截图\"", "截图.png") == 0)
+        for text in ["2026 -截图", "2026 -截屏"] { #expect(level(text, "截图2026.png") == nil && level(text, "截屏2026.png") == nil && level(text, "2026.png") == 0, "\(text)") }
+        #expect(FileQuery.spellings("报价") == ["报价"] && FileQuery.spellings("截图") == ["截图", "截屏"] && FileQuery.spellings("旧截屏1") == ["旧截屏1", "旧截图1"] && FileQuery.spellings("截图截屏") == ["截图截屏", "截屏截图"])
+    }
     @Test func 整句原样比_不看拼音_两头的空格也算() {
         func level(_ text: String, _ name: String) -> Int? { FileMatcher(.parse(text)).level(Names.key(name)) }
         // 访达里的「/」在磁盘上是「:」；全角的斜杠照原样存。
@@ -130,12 +160,28 @@ import UniformTypeIdentifiers
         let now = try date("2026-03-01T00:30:00")   // 周日，刚过零点
         let table: [(FilePeriod, String, String)] = [(.today, "2026-03-01", "2026-03-02"), (.yesterday, "2026-02-28", "2026-03-01"), (.week, "2026-02-23", "2026-03-02"), (.month, "2026-03-01", "2026-04-01"), (.year, "2026-01-01", "2027-01-01")]
         for (period, start, end) in table { #expect(try period.range(now, calendar) == date(start + "T00:00:00")..<date(end + "T00:00:00"), "\(period)") }
+        let more: [(FilePeriod, String, String)] = [(.dayBefore, "2026-02-27", "2026-02-28"), (.lastWeek, "2026-02-16", "2026-02-23")]
+        for (period, start, end) in more { #expect(try period.range(now, calendar) == date(start + "T00:00:00")..<date(end + "T00:00:00"), "\(period)") }
+        #expect(try FilePeriod.sevenDays.range(now, calendar) == date("2026-02-23T00:00:00")..<now)
         calendar.firstWeekday = 1
+        #expect(try FilePeriod.lastWeek.range(now, calendar) == date("2026-02-22T00:00:00")..<date("2026-03-01T00:00:00"))
         #expect(try FilePeriod.week.range(now, calendar).lowerBound == date("2026-03-01T00:00:00"))
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         #expect(try FilePeriod.today.range(now, calendar).lowerBound == date("2026-02-28T08:00:00"))
         let matcher = FileMatcher(.parse("改于:昨天"), now: now, calendar: calendar)
         #expect(try matcher.passes("a", .file, modified: date("2026-02-28T07:59:59"), size: 1) && !matcher.passes("a", .file, modified: date("2026-02-28T08:00:00"), size: 1) && !matcher.passes("a", .file, modified: nil, size: 1))
+    }
+    /// 纽约 2026 年 3 月 8 日只有 23 小时，11 月 1 日有 25 小时。
+    @Test func 夏令时那几天_起止仍是当地的零点() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York")); calendar.firstWeekday = 1
+        func date(_ text: String) throws -> Date { try Date(text, strategy: .iso8601) }
+        let spring = try date("2026-03-10T00:30:00-04:00"), autumn = try date("2026-11-03T23:30:00-05:00")
+        #expect(try FilePeriod.dayBefore.range(spring, calendar) == date("2026-03-08T00:00:00-05:00")..<date("2026-03-09T00:00:00-04:00"))
+        #expect(try FilePeriod.sevenDays.range(spring, calendar) == date("2026-03-04T00:00:00-05:00")..<spring)
+        #expect(try FilePeriod.lastWeek.range(date("2026-03-15T00:30:00-04:00"), calendar) == date("2026-03-08T00:00:00-05:00")..<date("2026-03-15T00:00:00-04:00"))
+        #expect(try FilePeriod.dayBefore.range(autumn, calendar) == date("2026-11-01T00:00:00-04:00")..<date("2026-11-02T00:00:00-05:00"))
+        #expect(try FilePeriod.sevenDays.range(autumn, calendar) == date("2026-10-28T00:00:00-04:00")..<autumn)
     }
     @Test func 大小照十进制_文件夹与链接没有大小_几个条件要都满足() {
         func passes(_ text: String, _ size: Int64?, _ kind: FileHit.Kind = .file) -> Bool { FileMatcher(.parse(text)).passes("a", kind, modified: nil, size: size) }

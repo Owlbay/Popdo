@@ -38,7 +38,7 @@ import ToolkitTestSupport
     /// 索引与系统搜索看同一批文件，结论必须一样。
     @Test func 筛选_整句_完全相同的名称_与共用规则一致() async throws {
         let calendar = Calendar.current, now = Date(timeIntervalSince1970: 1_790_000_000), today = calendar.startOfDay(for: now)
-        let names = ["图.png", "图 2.JPG", "片.mov", "报告 2026-12.pdf", "2026-12 报告.docx", "说明.txt", "a -v2.txt", "a.swift", "无后缀", "包.zip", "大小:>1mb 说明.txt", "baogao.md", "\"旧\" 报告.md", "Cafe\u{301} -旧.txt", "里/a -v2.txt", "里/图.png", "里/报告.key", "目录.png/x.txt", "说明.rtfd/a.txt", "里/更里/图 3.heic", "2026:12 报告.md", "里/旧 2026／12 报告.md", "a.txt"]
+        let names = ["图.png", "图 2.JPG", "片.mov", "报告 2026-12.pdf", "2026-12 报告.docx", "说明.txt", "a -v2.txt", "a.swift", "无后缀", "包.zip", "大小:>1mb 说明.txt", "baogao.md", "\"旧\" 报告.md", "Cafe\u{301} -旧.txt", "里/a -v2.txt", "里/图.png", "里/报告.key", "目录.png/x.txt", "说明.rtfd/a.txt", "里/更里/图 3.heic", "2026:12 报告.md", "里/旧 2026／12 报告.md", "a.txt", "截图说明.md", "里/截屏2026-12-25.png"]
         for (index, name) in names.enumerated() {
             world.make(work + "/" + name)
             world.change(work + "/" + name) { $0.size = [0, 999_999, 1_000_000, 1_000_001, 5_000_000_000][index % 5]; $0.modified = Int64(today.timeIntervalSince1970 * 1_000_000) + [0, -1, -86_400_000_000, 86_400_000_000 - 1, -400 * 86_400_000_000][index % 5] }
@@ -48,7 +48,8 @@ import ToolkitTestSupport
         #expect(try await bench.matches(work))
         let all = world.everything(below: work).filter { !$0.path.hasPrefix(work + "/说明.rtfd/") }
         let texts = ["种类:图片", "kind:code", "种类:文稿 报告", "种类:图片 种类:影片", "改于:今天", "改于:昨天 改于:本周", "dm:month", "改于:今年 图", "大小:>1mb", "大小:>=1mb 大小:<1gb", "大小:<=999.999kb", "ext:png,jpg", "*.pdf", "\"-12 报告\"", "\"2026-12\" 报告", "\"baogao\"",
-                     "baogao", "种类:图片 大小:<1mb 改于:今天 -2", "a -v2.txt", "大小:>1mb 说明.txt", "\"旧\" 报告.md", "Caf\u{E9} -旧.txt", "-旧", "无后缀 种类:文稿", "\"2026/12 报告\"", "\"2026:12\"", "\"2026/12\" 种类:文稿", "报告 -2026/12", "ext:txt a -v2.txt"]
+                     "baogao", "种类:图片 大小:<1mb 改于:今天 -2", "a -v2.txt", "大小:>1mb 说明.txt", "\"旧\" 报告.md", "Caf\u{E9} -旧.txt", "-旧", "无后缀 种类:文稿", "\"2026/12 报告\"", "\"2026:12\"", "\"2026/12\" 种类:文稿", "报告 -2026/12", "ext:txt a -v2.txt",
+                     "截图", "截屏", "截图 12", "\"截图\"", "图 -截图", "2026 -截图/12", "种类:照片 截图", "改于:前天", "改于:上周", "改于:最近7天"]
         for text in texts {
             for (place, folder) in [(nil, nil), (FileQuery.Place(root: id, path: ""), work), (FileQuery.Place(root: id, path: "里"), work + "/里")] as [(FileQuery.Place?, String?)] {
                 for category in [nil, SearchCategory.folders, .files] {
@@ -70,7 +71,9 @@ import ToolkitTestSupport
             }
         }
         // 真的有东西可比，不是两边都空。
-        #expect(try await Set(bench.paths("种类:图片")) == Set(["图.png", "图 2.JPG", "里/图.png", "里/更里/图 3.heic"].map { work + "/" + $0 }))
+        #expect(try await bench.query("截图").hits.map { [$0.name, "\($0.level)"] } == [["截图说明.md", "1"], ["截屏2026-12-25.png", "3"]])
+        #expect(try await bench.paths("\"截屏\"") == [work + "/里/截屏2026-12-25.png"])
+        #expect(try await Set(bench.paths("种类:图片")) == Set(["图.png", "图 2.JPG", "里/图.png", "里/更里/图 3.heic", "里/截屏2026-12-25.png"].map { work + "/" + $0 }))
         #expect(try await Set(bench.paths("\"2026/12 报告\"")) == [work + "/2026:12 报告.md", work + "/里/旧 2026／12 报告.md"])
         for text in ["改于:昨天", "大小:>1gb"] { #expect(try await !bench.query(text).hits.isEmpty) }
         // 末一个前面写了筛选：更短的 a.txt 也不能排到它前面。
@@ -78,6 +81,20 @@ import ToolkitTestSupport
             let hits = try await bench.index.query(FileQuery(SearchRequest(session: UUID(), text: text, tokens: [FileToken.place(.init(root: id, path: "")).token])), limit: 200).hits
             #expect(hits.first?.path == work + "/" + name && hits.first?.level == (text == name ? 0 : 1), "\(text)")
         }
+    }
+    /// 系统截屏的名称短，按长短挑的话会占满名额，把真的写着「截图」的挤掉。
+    @Test func 换字才对上的再多_照原字对上的也先占名额() async throws {
+        let long = work + "/项目评审会议界面截图（最终修订版第三稿）带批注.png"
+        for index in 0..<30 { world.make("\(work)/截屏\(index).png"); world.make("\(work)/截屏夹\(index)", .folder) }
+        world.make(long); world.make(work + "/很长的名字里也有截图的文件夹", .folder)
+        bench.add(work)
+        #expect(try await bench.matches(work))
+        let answer = try await bench.query("截图", limit: 10), files = answer.hits.filter { $0.kind == .file }, folders = answer.hits.filter { $0.kind == .folder }
+        #expect(files.first?.path == long && files.map(\.isReworded) == [false] + Array(repeating: true, count: 9) && files.allSatisfy { $0.level == 3 })
+        #expect(folders.first?.name == "很长的名字里也有截图的文件夹" && folders.count == 10)
+        #expect(answer.hits.prefix(2).allSatisfy { !$0.isReworded } && answer.counts[.files] == SearchCount(value: 10, isExact: false))
+        // 几个词里有一个换了字就算；拼音对上的是原字。
+        for (text, isReworded) in [("批注 截屏", true), ("批注 截图", false), ("批注 jietu", false)] { #expect(try await bench.query(text).hits.map(\.isReworded) == [isReworded], "\(text)") }
     }
     @Test func 只要文件夹时_链接另外给_不混进命中与条数() async throws {
         world.make(work + "/报价夹", .folder); world.make(work + "/报价链", .link); world.make(work + "/报价.md")

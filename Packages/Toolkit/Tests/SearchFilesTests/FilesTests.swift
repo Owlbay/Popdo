@@ -78,6 +78,25 @@ import ToolkitTestSupport
         }
         #expect(FileMerge((0..<80).map { FileHit(path: "/\($0)", kind: .file, level: 1) } + (0..<260).map { FileHit(path: "/夹\($0)", kind: .folder, level: 1) }).sorted().count == 280)   // 文件夹与文件各有各的名额
     }
+    @Test func 换字才对上的再多_照原字对上的也先占名额() async throws {
+        let long = "\(FilesBench.work)/项目评审会议界面截图（最终修订版第三稿）带批注.png", shots = (0..<250).map { "\(FilesBench.work)/截屏\($0).png" }
+        let hits = shots.map { FileHit(path: $0, kind: .file, level: 3, isReworded: true) } + [FileHit(path: long, kind: .file, level: 3)]
+        for found in [hits, hits.reversed()] {
+            let sorted = FileMerge(found).sorted()
+            #expect(sorted.count == 200 && sorted[0].path == long)
+        }
+        // 常打开的也不越过照原字对上的；级别不同的仍照级别。
+        var opens = OpenCounts()
+        opens.add(shots[7], id: "7", now: .now)
+        let ranked = FileMerge([FileHit(path: shots[7], kind: .file, level: 3, isReworded: true, inode: 7), FileHit(path: shots[8], kind: .file, level: 3, isReworded: true), hits[250], FileHit(path: "/正文.md", kind: .file, level: 4)], opens: opens.ranks()).sorted()
+        #expect(ranked.map(\.path) == [long, shots[7], shots[8], "/正文.md"])
+        // 几路给的是同一个时，标记跟着级别好的那一路。
+        for found in [[hits[0], FileHit(path: shots[0], kind: .file, level: 4)], [FileHit(path: shots[0], kind: .file, level: 4), hits[0]]] { #expect(FileMerge(found).sorted().map(\.isReworded) == [true]) }
+        // 系统搜索那一路从头走一遍。
+        bench.spotlight.set { $0.names = [(shots + [long]).map { file($0) }] }
+        let answer = try await bench.search("截图")
+        #expect(answer.items.count == 200 && answer.items.first?.id == long)
+    }
     @Test func 看过两千个就停_最像的留得住() async throws {
         bench.spotlight.set { state in
             state.holdsNames = true
