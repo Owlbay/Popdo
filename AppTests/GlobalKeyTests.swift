@@ -188,7 +188,7 @@ import Testing
         let app = Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, registrar: keys), model = app.shortcuts
         model.start(); defer { model.stop() }
         let own = app.center.catalog.actions.filter { $0.scope == .searchPanel }
-        #expect(own.compactMap(\.suggestedKey?.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "⌘Y", "空格", "⌘⏎", "⌥⌘C", "⌘O", "⌥⌘T", "⌘I", "⌘C", "⌘⌫", "⇧⌘Q",
+        #expect(own.compactMap(\.suggestedKey?.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "⌘Y", "空格", "⌘⏎", "⌥⌘C", "⌘O", "⌥⌘T", "⌘I", "⌘C", "⌘⌫", "⌘Z", "⇧⌘Q",
                                                                   "Tab", "⌘↓", "⇧Tab", "⌘↑", "⌫", "⌃Tab", "⌥↑", "⌥↓"] + (1...9).map { "⌘\($0)" })
         #expect(own.filter(\.isListed).map(\.title) == ["选择", "选择", "执行", "更多动作", "返回"])
         for combo in [KeyCombo(16, .command), KeyCombo(8, [.option, .command])] {                       // ⌘⏎ 别的界面列出了，点名那一个，见上一例

@@ -34,6 +34,8 @@ extension SearchCategory {
         fileprivate var isHeld = false
         /// 非 nil 时回车不执行，并显示这句原因。
         var unavailable: String?
+        /// 回车在它上面有事可做。
+        fileprivate var canRun: Bool { unavailable == nil && (total != nil || !item.actions.isEmpty) }
         /// 刚在这里处理过（移走、改名），不能再执行。
         fileprivate(set) var isDone = false
         /// 盖上「变灰原因」「已处理」之前来源给的那份，撤销时换回去。
@@ -82,9 +84,29 @@ extension SearchCategory {
         var options: [SearchControl] = [], moreButtons: [SearchResult.Action] = []
         /// 画成一张卡，不是一条。
         var isCard: Bool { !options.isEmpty || !moreButtons.isEmpty }
+        /// 卡里的按钮从左到右：`button` 在最右，其余依次往左；多于一个时最后那个单独靠左。
+        var ordered: (left: SearchResult.Action?, right: [SearchResult.Action]) {
+            let left = moreButtons.count > 1 ? moreButtons.last : nil, main: [SearchResult.Action] = if case .action(let action) = button { [action] } else { [] }
+            return (left, moreButtons.prefix(left == nil ? 1 : moreButtons.count - 1).reversed() + main)
+        }
+        /// 没有别的可选时回车按的那个：`button`，没有才是后面的第一个。
+        var main: Stop? { switch button { case .retry: .button(id, ""); case .action(let action): .button(id, action.id); case nil: moreButtons.first.map { .button(id, $0.id) } } }
+        var stops: [Stop] {
+            guard isCard else { return main.map { [$0] } ?? [] }
+            return options.map { .option(id, $0.id) } + ([ordered.left].compactMap(\.self) + ordered.right).map { .button(id, $0.id) }
+        }
     }
-    /// 进入文件夹之前的搜索，Esc 原样回到这里。
-    private struct Origin { let query: String, tokens: [SearchToken], category: SearchCategory?, selection: RowID? }
+    /// ↑ ↓ 停得住的一处。按钮前一个参数是哪一条提示，nil 是「没有结果」下面的；编号空着的是「重试」「清除输入」。
+    enum Stop: Hashable {
+        case row(RowID), option(String, String), button(String?, String)
+        var strip: String? { switch self { case .row: nil; case .option(let strip, _): strip; case .button(let strip, _): strip } }
+    }
+    enum Button {
+        case retry(SearchSourceDescriptor), clear, action(SearchResult.Action)
+        var title: String { switch self { case .retry(let source): "重试\(source.title)"; case .clear: "清除输入"; case .action(let action): action.title } }
+    }
+    /// 换到别的范围之前的搜索，Esc 原样回到这里。`tag` 是换上的那个目录标签，如「选目录」；进了文件夹的没有。
+    private struct Origin { let query: String, tokens: [SearchToken], category: SearchCategory?, selection: RowID?; var tag: SearchToken? }
     /// 退回来以后该选中谁。
     private enum Wanted {
         case row(RowID), folder(SearchToken)
@@ -117,9 +139,15 @@ extension SearchCategory {
     private var groups: [Group] = []
     /// 各组的行首尾相接，↑ ↓ 照它走。
     private(set) var rows: [Row] = []
-    private(set) var selection: RowID? { didSet { if let selection { visited.insert(selection); wanted = nil } } }
-    /// 只在浏览时有。往里走几层都不变，所以只记这一处。
-    @ObservationIgnored private var origin: Origin?
+    private(set) var selection: RowID? { didSet { if selection != oldValue { couldRun = false }; if let selection { visited.insert(selection); wanted = nil; stop = nil } } }
+    /// 选中的这一行，选中期间有过能执行的时候。
+    @ObservationIgnored private var couldRun = false
+    /// 停在按钮或勾选项上，这时没有选中的行。`index` 是它最近所在的位置，撤下以后从这里继续移动；`press`：按过了，撤下是应该的。
+    private var stop: (id: Stop, index: Int, press: Press?)?
+    /// 按下的动作还在做，或已经做完、等来源再答一次。
+    private enum Press { case running, done }
+    /// 进文件夹、换上「选目录」这类标签之前的搜索。往里走几层都不变；在文件夹里「换个目录…」时才有两处。
+    @ObservationIgnored private var origins: [Origin] = []
     /// 等它的来源答完还没有这一行，才照常选第一项。
     @ObservationIgnored private var wanted: Wanted?
     /// 现在这个位置换成真实路径以前的标签。来源在那之前给的动作带的还是它们。
@@ -210,7 +238,11 @@ extension SearchCategory {
     /// 选中的动作现在排第几。没有展开，或刷新后已没有这个动作时为 nil。
     var actionIndex: Int? { page?.chosen.flatMap { chosen in actions.firstIndex { $0.id == chosen.id } } }
     /// 回车不可用的原因，显示在底栏。
-    var unavailable: String? { selected.flatMap { $0.unavailable ?? (page?.isMenu == true && !isFiltering && actionIndex == nil ? "这个动作已失效，请重新选择" : nil) } }
+    var unavailable: String? {
+        if let stop { return stop.press != nil || isLoading || stops.contains(stop.id) ? nil : Self.lostAction }
+        return selected.flatMap { $0.unavailable ?? (page?.isMenu == true && !isFiltering && actionIndex == nil ? Self.lostAction : nil) }
+    }
+    private static let lostAction = "这个动作已失效，请重新选择"
     var isLoading: Bool { phases.values.contains(.loading) }
     /// 第一批结果还没到，此时没有东西可显示。
     var isWaiting: Bool { rows.isEmpty && strips.isEmpty && isLoading }
@@ -256,6 +288,34 @@ extension SearchCategory {
             return blocks
         }
     }
+    /// ↑ ↓ 走过的每一处，照画面从上到下、从左到右。
+    var stops: [Stop] {
+        if isEmptyResult { return emptyActions.isEmpty ? canClear ? [.button(nil, "")] : [] : emptyActions.map { .button(nil, $0.id) } }
+        return blocks.flatMap { block -> [Stop] in switch block.content { case .row(let row): [.row(row.id)]; case .strip(let strip): strip.stops } }
+    }
+    /// 回车、空格归哪个按钮或勾选项；停在结果行上时没有。
+    var focus: Stop? { stop?.id ?? fallback }
+    /// 是用户自己走到的，不是没有别的可选才轮到它。
+    var isFocusChosen: Bool { stop != nil }
+    /// 没有能执行的行，回车就归第一个按钮。都查完才算：结果随后就到时，不能先按下「开始」。
+    /// 选中的行后来才失效的不算，回车不能落到用户没选的东西上（HST-04）。
+    private var fallback: Stop? {
+        guard !isLoading, !isActionsOpen, !couldRun, selected.map({ $0.item.unavailable != nil }) ?? true, !rows.contains(where: \.canRun) else { return nil }
+        return isEmptyResult ? stops.first : blocks.lazy.compactMap { if case .strip(let strip) = $0.content { strip.main } else { nil } }.first
+    }
+    /// 这一处的按钮。撤下了的、是勾选项的为 nil。
+    func button(at stop: Stop) -> Button? {
+        guard case .button(let id, let action) = stop, stops.contains(stop) else { return nil }
+        guard let id else { return emptyActions.first { $0.id == action }.map(Button.action) ?? .clear }
+        guard let strip = strips.first(where: { $0.id == id }) else { return nil }
+        if case .retry? = strip.button { return .retry(strip.source) }
+        return (strip.ordered.right + [strip.ordered.left].compactMap(\.self)).first { $0.id == action }.map(Button.action)
+    }
+    /// 停着的勾选项，连同它属于哪个来源。
+    var option: (source: String, control: SearchControl)? {
+        guard case .option(let id, let option)? = focus, let strip = strips.first(where: { $0.id == id }) else { return nil }
+        return strip.options.first { $0.id == option }.map { (strip.source.id, $0) }
+    }
     /// 选中的是组末的「全部文件」：执行它就只看这一类。
     var opening: SearchCategory? { selected.flatMap { $0.total == nil ? nil : $0.category } }
     /// 行尾的 ⌘ 数字。动作层里它们不起作用，也就不画。
@@ -287,7 +347,7 @@ extension SearchCategory {
     /// Quick Look 正在看的文件，跟着选中行走。
     var quickLook: URL? { previewed }
     /// 选中的在哪一组；只有一组时不分，也就没有。
-    var group: SearchCategory? { isSplit ? selected?.category : nil }
+    var group: SearchCategory? { isSplit ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
     /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
     var summary: String {
         if isBlank && category == nil { return "" }   // 刚打开，还没找什么
@@ -309,7 +369,7 @@ extension SearchCategory {
             let tokens = joined(lifted.tokens)
             // 单独一个「/」只是被吃掉，不用重查，但输入框里的要去掉。
             if lifted.rest == query, tokens == self.tokens { return onChange() }
-            remember("", [])   // 写路径进去的，写的是路径不是要找的词，回来时是空的
+            remember("", [], leavingFor: tokens)   // 写路径进去的，写的是路径不是要找的词，回来时是空的
             search(lifted.rest, tokens)
         } else if text != query { search(text, tokens) }
     }
@@ -332,11 +392,13 @@ extension SearchCategory {
         let isHere = place.map { ([$0] + aliases).contains(where: given.isSamePlace) } ?? false
         return [isHere ? place! : given] + tokens.filter { $0.trail == nil }
     }
-    func remove(_ token: SearchToken) { search(query, tokens.filter { $0.id != token.id }) }
+    /// 点标签上的 ×。换上来的那个目录标签去掉后回到原处。
+    func remove(_ token: SearchToken) { if origins.last?.tag?.isSamePlace(as: token) != true || !leave() { drop(token) } }
+    private func drop(_ token: SearchToken) { search(query, tokens.filter { $0.id != token.id }) }
     /// 光标在最前面时退格：去掉末位的标签。位置不算，没有别的标签时返回 false。
     func removeLastToken() -> Bool {
         guard let last = conditions.last else { return false }
-        remove(last)
+        drop(last)
         return true
     }
     /// 清除输入，连同标签。
@@ -356,7 +418,10 @@ extension SearchCategory {
     func rewrite(_ text: String, _ tokens: [SearchToken]) {
         let tokens = settled(tokens)
         guard text == query, tokens == self.tokens else {
-            if tokens != self.tokens { remember(query, self.tokens, selection); category = nil }
+            if tokens != self.tokens {
+                remember(query, self.tokens, selection, leavingFor: tokens, tag: tokens.first { token in !token.isFilter && token.trail == nil && !self.tokens.contains(where: token.isSamePlace) })
+                category = nil
+            }
             return search(text, tokens, selecting: tokens.first { $0.trail != nil }.flatMap(below))
         }
         stopWaiting(); pages = []
@@ -372,18 +437,20 @@ extension SearchCategory {
         ask(sources.filter { own.contains($0.id) || !old.contains($0.id) })
     }
     /// 不收起面板的动作做完了：重查。选中的那一行因此没有了（「去开启」由命令接手），就从头选，不停在失效的行上。
-    func settle() {
+    /// - Parameter isFailed: 没做成或取消了，来源不会再答。按钮还在的话，和没按过一样。
+    func settle(isFailed: Bool = false) {
         guard session != nil else { return }
         stopWaiting(); pages = []
+        if let old = stop, old.press != nil { stop?.press = isFailed && stops.contains(old.id) ? nil : .done }
         refresh()
         if let selected, selected.unavailable != nil, selected.item.unavailable == nil { search(query, tokens) }
     }
     func close() {
         stopWaiting()
         asks.keys.forEach(forget)
-        query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; pages = []; numbers = [:]; isNumbering = false; previewed = nil
+        query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; stop = nil; pages = []; numbers = [:]; isNumbering = false; previewed = nil
         marks = [:]; outcome = nil; work = nil   // 正在做的照常做完，结果由 `tell` 说
-        origin = nil; wanted = nil; aliases = []; hasListed = false
+        origins = []; wanted = nil; aliases = []; hasListed = false
         app = nil; target = nil
         images.clear()
         if let session { center.searchEnded(session) }
@@ -410,9 +477,9 @@ extension SearchCategory {
         var target = trail[index]; target.trail = Array(trail[..<index])
         go(to: target)
     }
-    /// 回到进入前的搜索。没在浏览时返回 false。不放进 `back()`：交入内容时会反复调用它直到退不动，位置就丢了。
+    /// 回到进入文件夹、换上「选目录」之前的搜索。没有换过时返回 false。不放进 `back()`：交入内容时会反复调用它直到退不动，位置就丢了。
     @discardableResult func leave() -> Bool {
-        guard let origin else { return false }
+        guard let origin = origins.popLast() else { return false }
         category = origin.category.flatMap { categories.contains($0) ? $0 : nil }
         search(origin.query, origin.tokens, selecting: origin.selection.map(Wanted.row))
         return true
@@ -420,12 +487,17 @@ extension SearchCategory {
     /// 换到另一个文件夹：文字清掉，写完整的筛选留着，末尾没打空格的也算。
     private func go(to place: SearchToken) {
         let filters = conditions.filter(\.isFilter) + (lift(query + " ")?.tokens ?? []).filter { $0.isFilter && $0.trail == nil }
-        remember(query, tokens, selection); category = nil
+        remember(query, tokens, selection, leavingFor: [place]); category = nil
         search("", settled([place] + filters), selecting: below(place))
     }
-    /// 进入前记下。没进成文件夹的，`search` 会清掉。
-    private func remember(_ query: String, _ tokens: [SearchToken], _ selection: RowID? = nil) {
-        if !isBrowsing { origin = Origin(query: query, tokens: tokens, category: category, selection: selection) }
+    /// 换范围之前记下。Esc 一次回到最初，所以进了文件夹只留最早的一处；自己写出来的「合同/」不是换了地方，不记。
+    /// - Parameter tag: 动作换上的目录标签。已经换上过一个的，原处不变。
+    private func remember(_ query: String, _ tokens: [SearchToken], _ selection: RowID? = nil, leavingFor new: [SearchToken], tag: SearchToken? = nil) {
+        let isEntering = new.contains { $0.trail != nil }
+        guard isEntering || tag != nil else { return }
+        if isEntering { origins = Array(origins.prefix(1)) }
+        if isEntering ? origins.isEmpty : origins.last?.tag == nil { origins.append(Origin(query: query, tokens: tokens, category: category, selection: selection)) }
+        origins[origins.count - 1].tag = isEntering ? nil : tag
     }
     /// 往上退到 `place` 时，刚才是从它里面的哪一个出来的。
     private func below(_ place: SearchToken) -> Wanted? {
@@ -437,10 +509,10 @@ extension SearchCategory {
         let old = place
         stopWaiting(); round += 1
         if text != query || tokens != self.tokens { marks = [:]; outcome = nil }
-        query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
+        query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; stop = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
         self.wanted = wanted
         if case .row(let id) = wanted { visited = [id] }   // 原来在四条之外的也列出来
-        if place == nil { origin = nil }
+        if place == nil, origins.last?.tag.map({ tag in tokens.contains(where: tag.isSamePlace) }) != true { origins = [] }
         if place.flatMap({ old?.isSamePlace(as: $0) }) != true { aliases = []; hasListed = false }
         ask(sources)
     }
@@ -500,6 +572,8 @@ extension SearchCategory {
         if batch.failure != nil, batch.items.isEmpty, let old = batches[source] { batch.items = old.items; batch.unlisted = old.unlisted }
         batches[source] = batch
         phases[source] = batch.failure.map(Phase.failed) ?? (batch.isFinal ? .finished : .loading)
+        // 做完又答过了，按钮还在：以后再撤下就不是按出来的，回车不能落到别处（HST-04）。
+        if let old = stop, old.press == .done, phases[source] != .loading, strips.contains(where: { $0.source.id == source && $0.stops.contains(old.id) }) { stop?.press = nil }
         if !isAsking { rebuild() }
     }
 
@@ -508,7 +582,7 @@ extension SearchCategory {
             if selected?.item.quickLook == nil { previewed = nil }
             onChange()
         }
-        if !phases.values.contains(.loading) { isSettled = true }
+        if !isLoading { isSettled = true }
         var seen: Set<RowID> = []
         let found = sources.flatMap { source in
             (batches[source.id]?.items ?? []).map {
@@ -558,10 +632,13 @@ extension SearchCategory {
 
         // 动作层保持展开：收起会让回车落到默认动作上，那不是用户选的那个（HST-04）。
         if let index = actionIndex { pages[pages.count - 1].chosen?.index = index }
+        // 停着的按钮撤下了：按过的回到默认的选中；没按过的还占着，回车不能落到别的上面。
+        if let old = stop { if let index = stops.firstIndex(of: old.id) { stop?.index = index } else if old.press != nil, !isLoading { stop = nil } }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
         // 垫底的几行要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」上。
-        if selection == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
-        if selection == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
+        if selection == nil, stop == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
+        if selection == nil, stop == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
+        if selected?.canRun == true { couldRun = true }
         if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
     }
     private func mark(_ row: inout Row) {
@@ -626,16 +703,36 @@ extension SearchCategory {
             let index = min(max(target, 0), actions.count - 1)
             pages[pages.count - 1].chosen = (actions[index].id, index)
             onChange()   // 离开失效的动作后，底栏的原因就没有了
-        } else if let index = rows.firstIndex(where: { $0.id == selection }) {
-            select(rows[min(max(index + step, 0), rows.count - 1)].id)
-        // 只有垫底的几行、别的还在查：不替用户选，但他自己可以选。
-        } else if selection == nil, let row = step > 0 ? rows.first : rows.last { select(row.id) }
+        } else {
+            let stops = stops, current = stop?.id ?? selection.map(Stop.row) ?? fallback
+            guard !stops.isEmpty else { return }
+            // 撤下的按钮已不占位置，后面的一个正好顶到原位。按过才撤下的，列表是新的，从头走。
+            // 只有垫底的几行、别的还在查：不替用户选，但他自己可以选。
+            let target = if let index = current.flatMap(stops.firstIndex) { index + step } else if let stop, stop.press == nil { stop.index + (step > 0 ? step - 1 : step) } else { step > 0 ? 0 : stops.count - 1 }
+            stay(at: stops[min(max(target, 0), stops.count - 1)])
+        }
+    }
+    private func stay(at new: Stop) {
+        if case .row(let id) = new { return select(id) }
+        guard new != stop?.id else { return }
+        stopWaiting()
+        stop = (new, 0, nil); selection = nil; wanted = nil; pages = []; previewed = nil
+        rebuild()
+    }
+    /// 按下一个按钮，鼠标点的也走这里。它随后撤下时，选中照常从头定。已经撤下的返回 false。
+    @discardableResult func press(_ button: Stop, run: (SearchResult.Action) -> Void) -> Bool {
+        guard let found = self.button(at: button) else { return false }
+        // 只有 `.run` 做完会来 `settle`，别的当场就算做完。
+        if stop?.id == button { stop?.press = if case .action(let action) = found, case .run = action.effect { .running } else { .done } }
+        switch found { case .retry(let source): retry(source.id); case .clear: clear(); case .action(let action): run(action) }
+        return true
     }
     /// ⌥↑ ⌥↓：到上一组、下一组的第一行。到头就不动。
     func jump(_ step: Int) {
-        let filled = groups.filter { !$0.rows.isEmpty }
-        guard !isActionsOpen, let index = filled.firstIndex(where: { $0.rows.contains { $0.id == selection } }), filled.indices.contains(index + step) else { return }
-        select(filled[index + step].rows[0].id)
+        let filled = groups.filter { group in !group.rows.isEmpty || group.strips.contains { $0.id == stop?.id.strip } }
+        guard !isActionsOpen, let index = filled.firstIndex(where: { group in group.rows.contains { $0.id == selection } || group.strips.contains { $0.id == stop?.id.strip } }),
+              filled.indices.contains(index + step), let row = filled[index + step].rows.first else { return }
+        select(row.id)
     }
     /// 按下 ⌘ 时给前九行编号，松开时撤掉。其间不重排：来了新结果，数字对应的还是那一行。
     func number(_ isHeld: Bool) {

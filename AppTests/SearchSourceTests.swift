@@ -763,6 +763,105 @@ private final class Finder: Component, SearchProviding {
             #expect(old == (panel.model.page?.id, panel.model.page?.text, panel.model.selection) && panel.model.category == nil && panel.model.place == nil, "\(place)"); try await nothing(ran)
         }
     }
+    // MARK: 按钮、卡片与撤销只用键盘
+
+    private func command(_ selector: Selector) { _ = panel.control(panel.field, textView: panel.field.currentEditor() as! NSTextView, doCommandBy: selector) }
+    private func down(_ count: Int = 1) { for _ in 0..<count { command(#selector(NSResponder.moveDown(_:))) } }
+    private func write(_ text: String) { (panel.field.currentEditor() as! NSTextView).insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+
+    /// 第一次用：从写词到选好文件夹开始收录，一次鼠标也不碰。
+    @Test func 选目录的卡从头到尾只用键盘() async throws {
+        var said: [String] = [], beeps = 0, ran: [String] = [], isOn = ["桌面": true, "文稿": true]; panel.say = { said.append($0) }; panel.beep = { beeps += 1 }
+        func fill(isDone: Bool = false) {
+            func act(_ id: String) -> SearchResult.Action { .init(id: id, title: id, symbol: "folder", staysOpen: true, effect: .run { ran.append(id) }) }
+            let card = SearchNotice(id: "卡", text: "选几个文件夹，就能按名称找文件\n只记文件名", button: act("开始"), options: ["桌面", "文稿"].map { name in SearchControl(id: name, title: name, isOn: isOn[name]!) { isOn[name]!.toggle() } }, moreButtons: [act("不用"), act("选其他…")])
+            source.update.last!(SearchBatch(items: [item("1") { ran.append("应用") }], isFinal: true, notices: isDone ? [] : [card]))
+        }
+        write("报价"); fill()
+        #expect(!strike(49, " ") && panel.field.stringValue == "报价 "); fill()                       // 停在结果行上，空格是打字
+        down(); #expect(said == ["选几个文件夹，就能按名称找文件，桌面，已勾选"])
+        #expect(strike(49, " ") && isOn["桌面"] == false && said.last == "桌面，未勾选" && panel.field.stringValue == "报价 ")
+        let held = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: true, keyCode: 49)!
+        panel.sendEvent(held); #expect(isOn["桌面"] == false)                                      // 按住不放只算一次
+        fill(); enter(); #expect(beeps == 1 && ran.isEmpty)   // 勾选项上回车不开始
+        down(2); #expect(said.last == "选其他…，按钮"); enter(); #expect(await eventually { ran == ["选其他…"] })
+        fill(); #expect(panel.model.focus == .button("a/卡", "选其他…")); down(2); enter(); #expect(await eventually { ran == ["选其他…", "开始"] })
+        fill(isDone: true); #expect(panel.model.selection?.item == "1" && isOn == ["桌面": false, "文稿": true] && panel.firstResponder === panel.field.currentEditor())
+    }
+    @Test func 没有结果时回车按第一个按钮_上下键换到别的_空格仍是打字() async {
+        var ran: [String] = [], beeps = 0; panel.beep = { beeps += 1 }
+        func act(_ id: String) -> SearchResult.Action { .init(id: id, title: id, symbol: "folder", staysOpen: true, effect: .run { ran.append(id) }) }
+        write("词"); enter(); #expect(beeps == 1)                                                   // 还在查
+        let none = SearchBatch(items: [], isFinal: true, emptyActions: [act("换个目录…"), act("看不查找的规则")])
+        source.update.last!(none); enter(); #expect(await eventually { ran == ["换个目录…"] })
+        source.update.last!(none); down(); enter(); #expect(await eventually { ran == ["换个目录…", "看不查找的规则"] })
+        source.update.last!(none); #expect(!strike(49, " ") && panel.field.stringValue == "词 ")
+    }
+    @Test func 停着的按钮与勾选项有一圈框_也标成选中() async throws {
+        let model = panel.model, card = SearchNotice(id: "卡", text: "选几个文件夹", button: .init(id: "开始", title: "开始", symbol: "", run: {}), options: [SearchControl(id: "桌面", title: "桌面", isOn: true) {}], moreButtons: [.init(id: "不用", title: "不用", symbol: "", run: {})])
+        source.update.last!(SearchBatch(items: [item("1")], isFinal: true, notices: [card]))
+        /// 控件外面那一圈里有没有焦点框的颜色。
+        func isRinged(_ name: String) throws -> Bool {
+            let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model)), whole = shown.view.bounds
+            let area = try #require(shown.labeled(name)).frame, image = try #require(shown.view.bitmapImageRepForCachingDisplay(in: whole)); shown.view.cacheDisplay(in: whole, to: image)
+            let scale = CGFloat(image.pixelsWide) / whole.width, color = try #require(image.colorAt(x: Int((area.minX - 1.5) * scale), y: Int(area.midY * scale))?.usingColorSpace(.sRGB))
+            return color.blueComponent - color.redComponent > 0.15
+        }
+        let names = ["桌面", "不用", "开始"]
+        func marked() -> [String] { let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model)); return names.filter { shown.labeled($0)?.isSelected == true } }
+        #expect(marked().isEmpty)
+        for name in names {
+            #expect(try !isRinged(name), "\(name)"); model.move(1); #expect(try isRinged(name) && marked() == [name], "\(name)")
+        }
+    }
+    @Test func 回车归了按钮时_念完条数接着念是哪一个_自己走到的不重念() async {
+        var said: [String] = []; panel.say = { said.append($0) }; panel.pause = .zero
+        func act(_ id: String) -> SearchResult.Action { .init(id: id, title: id, symbol: "", run: {}) }
+        let card = SearchNotice(id: "卡", text: "选几个文件夹，就能按名称找文件\n只记文件名", button: act("开始"), options: [SearchControl(id: "桌面", title: "桌面", isOn: true) {}], moreButtons: [act("不用")])
+        func hears(_ text: String, _ batch: SearchBatch) async { said = []; write("词"); source.update.last!(batch); #expect(await eventually { !said.isEmpty } && said == [text]) }
+        await hears("选几个文件夹，就能按名称找文件，开始，按钮", SearchBatch(items: [], isFinal: true, notices: [card]))
+        command(#selector(NSResponder.moveUp(_:))); #expect(said.last == "不用，按钮")                  // 那句话刚念过
+        var off = item("1"); off.unavailable = "没有开启"; off.category = .commands
+        await hears("命令 1 项，选几个文件夹，就能按名称找文件，开始，按钮", SearchBatch(items: [off], isFinal: true, notices: [card]))
+        await hears("没有结果，换个目录…，按钮", SearchBatch(items: [], isFinal: true, emptyActions: [act("换个目录…")]))
+        await hears("没有结果，清除输入，按钮", .finished([]))
+        await hears("重试a，按钮", .failed(.stale))
+        var on = off; on.unavailable = nil; await hears("命令 1 项", SearchBatch(items: [on], isFinal: true, notices: [card]))
+    }
+    @Test func 选文件夹时取消了_卡过后自己撤下_回车不落到第一条结果上() async {
+        var ran: [String] = [], beeps = 0; panel.beep = { beeps += 1 }
+        let pick = SearchResult.Action(id: "选其他…", title: "选其他…", symbol: "", staysOpen: true, effect: .run { () throws(ActionError) in ran.append("选"); throw .cancelled })
+        write("词"); source.update.last!(SearchBatch(items: [item("1") { ran.append("应用") }], isFinal: true, notices: [SearchNotice(id: "卡", text: "选几个文件夹", moreButtons: [pick])]))
+        down(); enter(); #expect(await eventually { ran == ["选"] }); for _ in 0..<20 { await Task.yield() }
+        source.update.last!(.finished([item("1") { ran.append("应用") }])); #expect(panel.model.selection == nil && panel.model.unavailable != nil)
+        enter(); #expect(beeps == 1); down(); #expect(panel.model.selection?.item == "1" && ran == ["选"])
+    }
+    @Test func CmdZ_有打过的字就撤销打字_没有才按底栏的撤销_改名时只管字() async throws {
+        var undone = 0
+        func done() async throws {
+            var row = item("1"); row.actions = [.init(id: "移走", title: "移走", symbol: "", effect: .change { SearchOutcome(text: "已移走") { undone += 1 } })]
+            var other = fileRow(Ran()); other.id = "2"
+            source.update.last!(.finished([row, other])); panel.model.select(panel.model.rows[0].id); panel.perform(row.actions[0]); #expect(await eventually { panel.model.statusButton == .undo })
+        }
+        write("报价"); #expect(!strike(6, "z", .command))                                              // 底栏没有「撤销」
+        try await done(); #expect(!strike(6, "z", .command) && undone == 0)                          // 刚打的字还能撤销，归输入框
+        panel.model.select(panel.model.rows[1].id); panel.model.toggleActions(); panel.model.closeActions()   // 开过动作层，打字的记录就断了
+        let held = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "z", charactersIgnoringModifiers: "z", isARepeat: true, keyCode: 6)!
+        _ = panel.performKeyEquivalent(with: held); #expect(undone == 0 && panel.model.statusButton == .undo)   // 按住撤字的，撤完不接着撤文件
+        panel.perform(try #require(panel.model.selected?.item.actions.last)); #expect(panel.model.page?.isMenu == false && !strike(6, "z", .command) && undone == 0)
+        escape(); #expect(strike(6, "z", .command)); #expect(await eventually { undone == 1 && !panel.model.isWorking } && panel.model.statusButton == nil && panel.field.stringValue == "报价")
+        #expect(!strike(6, "z", .command) && undone == 1)
+    }
+    @Test func 换个目录后按Esc回到原来的词_再按才收起() throws {
+        let (panel, source, editor) = try browsing(), model = panel.model
+        func escape() { #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))) }
+        editor.insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let pick = SearchToken(id: "1", source: "a", title: "选目录", symbol: "folder", value: "pick:报价")
+        source.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [.init(id: "choose", title: "换个目录…", symbol: "folder", effect: .rewrite(text: "", tokens: [pick]))]))
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) && model.tokens == [pick] && panel.field.stringValue.isEmpty)
+        escape(); #expect(panel.isOpen && panel.field.stringValue == "报价" && model.tokens.isEmpty && source.requests.last?.text == "报价")
+        escape(); #expect(!panel.isOpen)
+    }
     @Test func 套件在后台放掉_面板留到主线程才拆() {
         #expect(isReleasedOnMain { let suite = 搜索面板的按键(); return (suite, suite.panel) })
     }

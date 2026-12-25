@@ -157,11 +157,8 @@ struct SearchView: View {
                 Text(text.title).font(.system(size: 15)).foregroundStyle(.quiet)
                 if let detail = text.detail { Text(detail).font(.system(size: 12)).lineSpacing(3).multilineTextAlignment(.center).foregroundStyle(.quiet).padding(.horizontal, 20) }
                 HStack(spacing: 8) {
-                    if model.emptyActions.isEmpty, model.canClear { Button("清除输入") { model.clear() }.buttonStyle(.borderedProminent) }
-                    ForEach(Array(model.emptyActions.enumerated()), id: \.element.id) { offset, action in
-                        if offset == 0 { Button(action.title) { run(action) }.buttonStyle(.borderedProminent) } else { Button(action.title) { run(action) } }
-                    }
-                }.controlSize(.large)
+                    ForEach(Array(model.stops.enumerated()), id: \.element) { offset, stop in button(at: stop, isMain: offset == 0) }
+                }
             }
         } else {
             HStack(spacing: 0) {
@@ -203,13 +200,25 @@ struct SearchView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .contentMargins(.vertical, SearchLayout.padding, for: .scrollContent)   // 滚到首行、末行时留白也在
-            .onChange(of: model.selection) { reveal(proxy) }
+            .onChange(of: model.selection) { reveal(proxy) }.onChange(of: model.focus) { reveal(proxy) }
             // 结果到的时候面板可能还是矮的，那时滚动会滚过头，长高后要再滚一次。
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in reveal(proxy) }
         }
         .accessibilityLabel("搜索结果")
     }
-    private func reveal(_ proxy: ScrollViewProxy) { if let id = model.selection { proxy.scrollTo(SearchModel.Block.ID.row(id)) } }
+    private func reveal(_ proxy: ScrollViewProxy) { if let id = model.selection.map(SearchModel.Block.ID.row) ?? model.focus?.strip.map(SearchModel.Block.ID.strip) { proxy.scrollTo(id) } }
+    /// 高 28 的按钮，圆角随系统：26 起两头是半圆。
+    private static let buttonRadius: CGFloat = if #available(macOS 26, *) { 14 } else { 6 }
+    /// 提示条、卡片与没有结果时的按钮。键盘一直在输入框里，系统不会给它们画焦点框，停在上面时自己画。
+    /// - Parameter isMain: 本来就是醒目的，没有别的可选、回车轮到它时不再加框。
+    @ViewBuilder private func button(_ title: String? = nil, at stop: SearchModel.Stop, isMain: Bool = false) -> some View {
+        if let name = model.button(at: stop)?.title {
+            let isFocused = model.focus == stop, button = Button(title ?? name) { model.press(stop, run: run) }
+            Group { if isMain { button.buttonStyle(.borderedProminent) } else { button } }.controlSize(.large)
+                .accessibilityLabel(name).accessibilityAddTraits(isFocused ? .isSelected : [])
+                .overlay { StopRing(isShown: isFocused && (model.isFocusChosen || !isMain), radius: Self.buttonRadius) }
+        }
+    }
     @ViewBuilder private func row(_ row: SearchModel.Row, iconWidth: CGFloat) -> some View {
         let isSelected = row.id == model.selection, select = { model.select(row.id) }
         // 点 › 进入后这一行就没了，双击的第二下不能落到新列表的第一条上。
@@ -229,11 +238,7 @@ struct SearchView: View {
             Image(systemName: strip.symbol).font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
             Text(strip.text ?? "\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")").font(.system(size: 13)).lineLimit(2)
             Spacer(minLength: 0)
-            switch strip.button {
-            case .retry: Button("重试") { model.retry(strip.source.id) }.controlSize(.large).accessibilityLabel("重试\(strip.source.title)")
-            case .action(let action): Button(action.title) { run(action) }.controlSize(.large)
-            case nil: EmptyView()
-            }
+            if let stop = strip.stops.first { button(strip.error == nil ? nil : "重试", at: stop) }
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip)
         .background(.warningFill, in: .rect(cornerRadius: 9))
@@ -241,25 +246,25 @@ struct SearchView: View {
     /// 要先做选择的提示：勾选项加几个按钮（画板 BaseSearchFirst）。
     private func card(_ strip: SearchModel.Strip) -> some View {
         let text = SearchLayout.split(strip.text ?? ""), size = SearchLayout.card(strip, in: SearchLayout.list(of: model))
-        // 主按钮在最右，其余依次往左；多于一个时最后那个单独靠左。
-        let last = strip.moreButtons.count > 1 ? strip.moreButtons.last : nil, rest = strip.moreButtons.prefix(last == nil ? 1 : strip.moreButtons.count - 1).reversed()
+        let buttons = strip.ordered
         return VStack(alignment: .leading, spacing: 0) {
             Text(text.title).font(.system(size: 14, weight: .medium)).frame(height: size.title)
             if !strip.options.isEmpty {
                 HStack(spacing: 22) {
                     ForEach(strip.options) { option in
+                        let isFocused = model.focus == .option(strip.id, option.id)
                         Toggle(option.title, isOn: Binding(get: { option.isOn }, set: { _ in model.toggle(option, of: strip.source.id) })).toggleStyle(.checkbox).font(.system(size: 13)).lineLimit(1)
+                            .accessibilityAddTraits(isFocused ? .isSelected : []).overlay { StopRing(isShown: isFocused, radius: 4) }
                     }
                 }.frame(height: SearchLayout.cardOptions).padding(.top, SearchLayout.cardGap)
             }
             if let detail = text.detail { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet).frame(height: size.detail).padding(.top, SearchLayout.cardGap) }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                if let last { Button(last.title) { run(last) } }
+                if let left = buttons.left { button(at: .button(strip.id, left.id)) }
                 Spacer(minLength: 0)
-                ForEach(rest) { action in Button(action.title) { run(action) } }
-                if case .action(let action) = strip.button { Button(action.title) { run(action) }.buttonStyle(.borderedProminent) }
-            }.controlSize(.large)
+                ForEach(buttons.right) { action in button(at: .button(strip.id, action.id), isMain: strip.button != nil && .button(strip.id, action.id) == strip.main) }
+            }
         }
         .padding(.horizontal, SearchLayout.cardPadding).padding(.top, SearchLayout.cardPadding).padding(.bottom, SearchLayout.cardGap)
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: size.height)
@@ -276,6 +281,13 @@ struct SearchView: View {
     }
 }
 
+/// 停在按钮、勾选项上的那一圈，与系统的焦点框同色。
+private struct StopRing: View {
+    let isShown: Bool, radius: CGFloat
+    var body: some View {
+        if isShown { RoundedRectangle(cornerRadius: radius + 3, style: .circular).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-3).allowsHitTesting(false).accessibilityHidden(true) }
+    }
+}
 private struct SearchRow: View {
     let row: SearchModel.Row, isSelected: Bool, number: Int?, iconWidth: CGFloat
     /// 预览栏在时列表变窄，日期、版本这类短字收起来（画板 SearchFile）。

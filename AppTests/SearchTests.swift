@@ -99,6 +99,115 @@ import Testing
         model.refresh(); #expect(a.tasks.map(\.isCancelled) == [true, true, false])
         model.close(); #expect((a.tasks + b.tasks).allSatisfy { $0.isCancelled })
     }
+
+    // MARK: 只用键盘走到按钮（HST-07）
+
+    private func act(_ id: String, _ effect: SearchResult.Action.Effect = .run {}) -> SearchResult.Action { .init(id: id, title: id, symbol: "doc", staysOpen: true, effect: effect) }
+    /// 首次选目录的卡。
+    private func card() -> SearchNotice {
+        SearchNotice(id: "卡", text: "选几个文件夹", button: act("开始"), options: [SearchControl(id: "桌面", title: "桌面", isOn: true) {}, SearchControl(id: "文稿", title: "文稿", isOn: true) {}], moreButtons: [act("不用"), act("选其他…")])
+    }
+    private func batch(_ ids: [String], isFinal: Bool = true, notices: [SearchNotice] = []) -> SearchBatch { SearchBatch(items: ids.map { item($0) }, isFinal: isFinal, notices: notices) }
+    private func at(_ model: SearchModel) -> String? {
+        switch model.stops.first(where: { $0 == model.focus && model.isFocusChosen || $0 == model.selection.map(SearchModel.Stop.row) }) { case .row(let id): id.item; case .option(_, let id), .button(_, let id): id; case nil: nil }
+    }
+
+    @Test func 上下键照画面次序走过行_提示条与卡里的每一处_到头不动() {
+        let model = model()
+        a.update[0](batch(["1", "2"], notices: [SearchNotice(id: "没有按钮", text: "还没扫完"), SearchNotice(id: "条", text: "查不了", button: act("搜索范围…")), card()])); b.update[0](.failed(.stale))
+        #expect(at(model) == "1" && model.focus == nil)                                          // 有结果时默认还是第一条
+        var seen: [String?] = []; for _ in 0..<9 { model.move(1); seen.append(at(model)) }
+        #expect(seen == ["2", "搜索范围…", "桌面", "文稿", "选其他…", "不用", "开始", "", ""])           // 最后是失败那一条的「重试」
+        #expect(model.focus == .button("b", "") && model.selected == nil && model.pending == nil && !model.hasMoreActions && !model.enter())
+        for _ in 0..<7 { model.move(-1) }; #expect(at(model) == "2" && model.focus == nil && model.pending != nil)
+        model.move(1); model.type("词"); a.update[1](batch(["1"], notices: [card()])); b.update[1](.finished([])); #expect(at(model) == "1")   // 换了词从头选
+    }
+    @Test func 没有能执行的行时回车归第一个按钮_还在查时不算_有结果就不归它() {
+        let model = model()
+        model.type("词"); a.update[1](batch([], notices: [SearchNotice(id: "没有按钮", text: "还没扫完"), card()])); #expect(model.focus == nil)   // 应用随后就到，不能先按下「开始」
+        b.update[1](.finished([])); #expect(model.focus == .button("a/卡", "开始") && !model.isFocusChosen)
+        model.move(-1); #expect(model.focus == .button("a/卡", "不用") && model.isFocusChosen)
+        var off = item("1"); off.unavailable = "没有开启"
+        model.type("词二"); a.update[2](SearchBatch(items: [off], isFinal: true, notices: [card()])); b.update[2](.finished([]))
+        #expect(model.selection?.item == "1" && model.unavailable == "没有开启" && model.focus == .button("a/卡", "开始"))
+        model.move(1); #expect(model.focus == .option("a/卡", "桌面"))                              // 从选中的那行接着走
+        model.type("词三"); a.update[3](batch(["1"], notices: [card()])); b.update[3](.finished([])); #expect(model.selection?.item == "1" && model.focus == nil)
+        model.reject(model.rows[0].id, "文件不在了"); #expect(model.focus == nil && model.unavailable == "文件不在了")   // 选好的才失效：回车不落到按钮上
+        model.type("词四"); a.update[4](batch(["1"], notices: [card()])); b.update[4](.finished([])); a.update[4](SearchBatch(items: [off], isFinal: true, notices: [card()]))
+        #expect(model.selection?.item == "1" && model.unavailable == "没有开启" && model.focus == nil)   // 来源自己改口的也一样
+    }
+    @Test func 停在按钮上_晚到的结果不抢_撤下了回车不落到别处_按过的才从头选() {
+        let model = model(); var ran: [String] = []
+        func press() -> Bool { model.focus.map { model.press($0) { ran.append($0.id) } } ?? false }
+        model.type("词"); a.update[1](batch([], isFinal: false, notices: [card()])); model.move(1); model.move(1); #expect(at(model) == "文稿")
+        b.update[1](.finished([item("1"), item("2")])); a.update[1](batch(["3"], notices: [card()])); #expect(at(model) == "文稿" && model.selection == nil && model.unavailable == nil)
+        model.move(1); #expect(at(model) == "选其他…"); a.update[1](batch(["3"]))
+        #expect(!press() && ran.isEmpty && model.selection == nil && model.unavailable == "这个动作已失效，请重新选择")
+        a.update[1](batch(["3"], notices: [card()])); #expect(model.unavailable == nil && press() && ran == ["选其他…"])   // 又回来了还是它
+        a.update[1](batch(["3"], isFinal: false)); #expect(model.selection == nil && model.unavailable == nil)             // 按过了：查完再定
+        a.update[1](batch(["3"])); #expect(model.selection?.item == "3" && !model.isFocusChosen)
+        model.move(-1); model.move(-1); #expect(model.selection?.item == "3")
+        // 重试又失败的还停在它上面。
+        a.update[1](.failed(.stale)); for _ in 0..<4 { model.move(1) }; #expect(model.focus == .button("a", "") && press() && a.asked == ["", "词", "词"])
+        a.update[2](.failed(.stale)); #expect(model.focus == .button("a", "") && model.isFocusChosen)
+        a.update[2](batch(["3"])); #expect(!press() && model.selection == nil && model.unavailable == "这个动作已失效，请重新选择")   // 又失败过，之后自己好的不算按出来的
+    }
+    @Test func 按过的按钮撤下_还在查时从头走_不落到中间某一行() {
+        let model = model(), many = (1...8).map(String.init)
+        for (step, wanted) in [(1, "1"), (-1, "8")] {
+            model.type("词\(step)"); b.update.last!(.finished([])); a.update.last!(batch([], notices: [card()])); model.move(-1); model.move(1); #expect(at(model) == "开始")
+            #expect(model.press(model.focus!) { _ in }); a.update.last!(batch(many, isFinal: false)); #expect(model.selection == nil && model.unavailable == nil)
+            model.move(step); #expect(model.selection?.item == wanted)
+        }
+    }
+    @Test func 按过的按钮还在_没做成或答完以后就和没按过一样() {
+        let model = model()
+        /// 停在「选其他…」按下。
+        func press() { model.type(model.query + "词"); b.update.last!(.finished([])); a.update.last!(batch(["1"], notices: [card()])); for _ in 0..<3 { model.move(1) }; #expect(at(model) == "选其他…" && model.press(model.focus!) { _ in }) }
+        func isLost() -> Bool { b.update.last!(.finished([])); a.update.last!(batch(["1", "2"])); return model.selection == nil && model.unavailable == "这个动作已失效，请重新选择" }
+        press(); model.settle(isFailed: true); #expect(at(model) == "选其他…" && isLost())                                // 选文件夹时取消了，卡过后自己撤下
+        press(); model.settle(); a.update.last!(batch(["1"], notices: [card()])); #expect(at(model) == "选其他…" && isLost())   // 加了一个，卡还在
+        press(); model.settle(); a.update.last!(batch(["1"], isFinal: false, notices: [card()])); #expect(!isLost() && model.selection?.item == "1")   // 答到一半还带着卡
+        press(); a.update.last!(batch(["1"], notices: [card()])); model.settle(); #expect(!isLost() && model.selection?.item == "1")                     // 做完以前答的不算
+    }
+    @Test func 没有结果时的按钮也走得到_没有给按钮的是清除输入() {
+        let model = model(); var ran: [String] = []
+        model.type("词"); a.update[1](SearchBatch(items: [], isFinal: true, emptyActions: [act("清除筛选"), act("换个目录…")])); b.update[1](.finished([]))
+        #expect(model.stops == [.button(nil, "清除筛选"), .button(nil, "换个目录…")] && model.focus == model.stops[0] && !model.isFocusChosen)
+        model.move(1); #expect(model.press(model.focus!) { ran.append($0.id) } && ran == ["换个目录…"])
+        model.type("词二"); a.update[2](.finished([])); b.update[2](.finished([])); #expect(model.press(model.focus!) { _ in } && model.query == "")
+        a.update[3](.finished([])); b.update[3](.finished([])); #expect(model.stops.isEmpty && model.focus == nil); model.move(1)
+    }
+
+    // MARK: 换个目录
+
+    private func token(_ value: String, trail: [SearchToken]? = nil, isFilter: Bool = false) -> SearchToken { SearchToken(id: UUID().uuidString, source: "a", title: value, symbol: "folder", value: value, trail: trail, isFilter: isFilter) }
+
+    @Test func 换个目录之后_Esc与叉都放回原来的字_标签与类别_再按就没有可退的() {
+        let a = ManualSource("a", understandsTokens: true, categories: [.files, .folders]), model = SearchModel(center: CommandRouter.stub(), sources: [a])
+        let filter = token("ext:pdf", isFilter: true), pick = token("pick:报价")
+        for way in ["Esc", "叉", "先筛选", "选好文件夹"] {
+            model.open(); model.choose(.files); model.type("报"); model.rewrite("报价", [filter]); model.choose(.files); #expect(!model.leave())
+            model.rewrite("", [pick, filter]); #expect(model.category == nil && model.query == "")
+            switch way {
+            case "叉": model.remove(filter); model.type("合"); model.remove(model.tokens[0])               // 去掉别的标签只是去掉
+            case "先筛选": model.type("合"); #expect(model.leave())
+            case "选好文件夹": model.rewrite("报价", [token("at:/合同", trail: []), filter]); #expect(model.place != nil && model.leave())
+            default: #expect(model.leave())
+            }
+            #expect(model.query == "报价" && model.tokens == [filter] && model.category == .files && a.requests.last?.category == .files && !model.leave(), "\(way)"); model.close()
+        }
+        // 自己去掉了标签、清空了，就没有原处可回。
+        model.open(); model.type("报价"); model.rewrite("", [pick]); #expect(model.removeLastToken() && model.query == "" && !model.leave())
+    }
+    @Test func 在文件夹里换个目录_先回到那个文件夹_再回到最初_选好了别处就一次回到最初() {
+        let a = ManualSource("a", understandsTokens: true), model = SearchModel(center: CommandRouter.stub(), sources: [a])
+        let here = token("at:/合同", trail: []), pick = token("pick:报价"); defer { model.close() }
+        model.open(); model.type("合"); model.rewrite("", [here]); model.type("报价"); model.rewrite("", [pick]); #expect(model.place == nil)
+        #expect(model.leave() && model.tokens == [here] && model.query == "报价" && model.leave() && model.tokens.isEmpty && model.query == "合" && !model.leave())
+        model.rewrite("", [here]); model.rewrite("", [pick]); model.rewrite("报价", [token("at:/别处", trail: [])]); model.rewrite("", [pick]); #expect(model.leave() && model.place?.value == "at:/别处")
+        #expect(model.leave() && model.tokens.isEmpty && model.query == "合" && !model.leave())
+    }
 }
 
 /// 分组、类别与提示条（规格 search-navigation 第 1 节）。
@@ -402,8 +511,8 @@ import Testing
         panel.present()
         try type("不存在的命令", in: panel)
         #expect(panel.model.isEmptyResult && panel.model.pending == nil)
-        press(36, "\r", in: panel); #expect(panel.isVisible)              // 没有可执行的对象，回车不做事
-        panel.model.type(""); #expect(!panel.model.rows.isEmpty)           // 「清除输入」
+        press(36, "\r", in: panel)                                          // 没有可执行的行，回车按「清除输入」
+        #expect(panel.isVisible && panel.model.query.isEmpty && panel.field.stringValue.isEmpty && !panel.model.rows.isEmpty)
         panel.closesOnResignKey = false; panel.resignKey(); #expect(panel.isVisible)
         panel.closesOnResignKey = true; panel.resignKey()
         #expect(!panel.isVisible && panel.model.phases.isEmpty)

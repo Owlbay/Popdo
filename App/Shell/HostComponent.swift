@@ -47,6 +47,7 @@ final class HostComponent: Component {
         .fixedKey("host.search.info", "显示简介", in: .searchPanel, KeyCombo(34, .command), isListed: false, aliases: ["文件信息"]),
         .fixedKey("host.search.copyFile", "复制文件", in: .searchPanel, KeyCombo(8, .command), isListed: false),
         .fixedKey("host.search.trash", "移到废纸篓", in: .searchPanel, KeyCombo(51, .command), isListed: false, aliases: ["删除文件"]),
+        .fixedKey("host.search.undo", "撤销", in: .searchPanel, KeyCombo(6, .command), isListed: false, aliases: ["还原"]),
         .fixedKey("host.search.quitApp", "退出", in: .searchPanel, KeyCombo(12, [.shift, .command]), isListed: false, aliases: ["退出应用"]),
         .fixedKey("host.search.enter", "进入", in: .searchPanel, KeyCombo(48), isListed: false, aliases: ["进入文件夹"]),
         .fixedKey("host.search.enterDown", "进入", in: .searchPanel, KeyCombo(125, .command), isListed: false, aliases: ["进入文件夹"]),

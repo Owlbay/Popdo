@@ -64,7 +64,7 @@ import SwiftUI
     private var grip: Grip?
     /// 结果到齐后停多久才念。
     var pause = Duration.milliseconds(500)
-    private var summed = 0, summing: Task<Void, Never>?, saidGroup: SearchCategory?
+    private var summed = 0, summing: Task<Void, Never>?, saidGroup: SearchCategory?, saidStrip: String?
     /// 拖入、粘贴来的内容；没有登记这个来源就没有，面板只管搜索。
     private let intake: IntakeModel?, mouse: any MouseWatch
     private var dismissal = PanelDismissal(), release: Subscription?
@@ -161,7 +161,7 @@ import SwiftUI
     /// 打开但还没上屏。
     func begin() {
         let target = target()   // 面板自己上来之前取
-        visit += 1; saidGroup = nil
+        visit += 1; saidGroup = nil; saidStrip = nil
         subscription = center.changes.observe { [weak self] in self?.model.refresh(); self?.intake?.refresh() }
         field.stringValue = ""; typed = ""
         place()
@@ -228,7 +228,10 @@ import SwiftUI
         summing = Task { [weak self, pause, round = summed] in
             try? await Task.sleep(for: pause)
             guard let self, !Task.isCancelled, model.round == round else { return }
-            let text = model.summary
+            var parts = [model.summary]
+            // 没有能执行的行，回车已经归了一个按钮：先说清是哪一个，免得没听见就按下「开始」。
+            if !model.isFocusChosen, let focus = model.focus { parts += [note(focus), name(focus)].compactMap(\.self); saidStrip = focus.strip }
+            let text = parts.filter { !$0.isEmpty }.joined(separator: "，")
             if !text.isEmpty { say(text) }
         }
     }
@@ -376,6 +379,10 @@ import SwiftUI
         case .ask(let ask): model.closePage(); return ask.run()
         case .actions, .submenu, nil: break
         }
+        if let focus = model.focus {
+            if !model.press(focus, run: { run($0) }) { beep() }   // 勾选项归空格；撤下了的不落到别的上面
+            return
+        }
         if let category = model.opening { return change { model.choose(category) } }
         if let action = model.pending { perform(action) } else { beep() }
     }
@@ -419,8 +426,10 @@ import SwiftUI
             // 收起后才轮到它执行，动作打开的窗口才能拿到焦点。但要在收起之前排上：收起时 `FocusKeeper` 也排了一步交还焦点，
             // 动作得先开始并占住前台，否则焦点先还回去，动作的窗口就落到后面。
             Task { [ask, catalog = center.catalog, weak self] in
-                defer { if action.staysOpen { self?.model.settle() } }
+                var isFailed = false
+                defer { if action.staysOpen { self?.model.settle(isFailed: isFailed) } }
                 do throws(ActionError) { try await body(); _ = back?() } catch {
+                    isFailed = true
                     if let back { self?.model.report(error, action.failureTitle ?? "没有完成", isHere: back()); return }   // 面板收起了由通知说，弹窗会抢走键盘
                     guard let reason = SearchModel.reason(for: error, in: catalog) else { return }
                     _ = await ask(PluginCenterDialogs.failure(action.failureTitle ?? "没有完成", reason))
@@ -455,7 +464,7 @@ import SwiftUI
 
     // MARK: 按键。输入法组词期间一律先交给输入法。
 
-    private static let space = KeyCombo(49), quickLookKey = KeyCombo(16, .command), copyKey = KeyCombo(8, .command)   // ⌘Y、⌘C
+    private static let space = KeyCombo(49), quickLookKey = KeyCombo(16, .command), copyKey = KeyCombo(8, .command), undoKey = KeyCombo(6, .command)   // ⌘Y、⌘C、⌘Z
     /// 正在打字的那个输入框的编辑器：搜索的，或动作层里的。
     private var typing: NSTextView? { firstResponder as? NSTextView }
     private var isComposing: Bool { typing?.hasMarkedText() == true }
@@ -525,6 +534,9 @@ import SwiftUI
         if let page = model.page, !page.isMenu { return false }   // 改名时都是在打字
         // 选中了字，要复制的是字。动作层刚打开、还没打字时不算：那时选中的是搜索词，不是要复制的。
         if key == Self.copyKey, !model.isActionsOpen || model.isFiltering, (typing?.selectedRange().length ?? 0) > 0 { return false }
+        // 有打过的字可撤销时归输入框。按住不放把字撤完了，不接着撤销文件。
+        if key == Self.undoKey, !event.isARepeat, model.statusButton == .undo, typing?.undoManager?.canUndo != true { spent = key; model.undo(); return true }
+        if key == Self.space, let option = model.option { spent = key; toggle(option); return true }
         let isLook = key == Self.quickLookKey || key == Self.space && !model.isFiltering && (model.isActionsOpen || model.quickLook != nil)
         if isLook, model.togglePreview() { return true }
         guard let action = model.action(for: key) else { return false }
@@ -532,6 +544,11 @@ import SwiftUI
         perform(action)
         return true
     }
+    private func toggle(_ option: (source: String, control: SearchControl)) {
+        say("\(option.control.title)，\(Self.spoken(isOn: !option.control.isOn))")
+        model.toggle(option.control, of: option.source)
+    }
+    private static func spoken(isOn: Bool) -> String { isOn ? "已勾选" : "未勾选" }
     /// 数字键 1 至 9 的键码。按位置认，换了键盘布局也是那一排。
     private static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
     /// 换类别、换组、进出文件夹、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
@@ -582,14 +599,19 @@ import SwiftUI
         if model.isActionsOpen { return }
         if step() { if let place = model.place { say(place.title) } } else { beep() }
     }
-    /// 焦点一直在输入框里，旁白不会自己读出列表的变化。换了一组先念组名。
+    /// 焦点一直在输入框里，旁白不会自己读出列表的变化。换了一组先念组名，到了另一条提示先念那句话。
     private func announce() {
         if model.isActionsOpen { if let index = model.actionIndex { say(model.actions[index].title) }; return }
-        guard let row = model.selected else { return }
+        let focus = model.isFocusChosen ? model.focus : nil, note = focus?.strip == saidStrip ? nil : focus.flatMap(self.note)
         let group = model.group == saidGroup ? nil : model.group?.title
-        saidGroup = model.group
+        saidGroup = model.group; saidStrip = focus?.strip
+        if let focus { return say([group, note, name(focus)].compactMap(\.self).joined(separator: "，")) }
+        guard let row = model.selected else { return }
         say([group, row.item.title, model.unavailable, group == nil ? row.kind : nil, row.item.subtitle, row.item.origin].compactMap(\.self).joined(separator: "，"))
     }
+    /// 按钮、勾选项所在的那条提示说了什么。
+    private func note(_ focus: SearchModel.Stop) -> String? { model.strips.first { $0.id == focus.strip }?.text.map { SearchLayout.split($0).title } }
+    private func name(_ focus: SearchModel.Stop) -> String? { model.option.map { "\($0.control.title)，\(Self.spoken(isOn: $0.control.isOn))" } ?? model.button(at: focus).map { "\($0.title)，按钮" } }
     /// 换类别，换到了哪一类也要念。
     private func change(_ choose: () -> Void) {
         let old = model.category

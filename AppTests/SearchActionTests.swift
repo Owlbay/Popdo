@@ -362,7 +362,7 @@ import Testing
         source.update.last!(SearchBatch(items: [folder, row()], isFinal: true, counts: [.folders: SearchCount(value: 3, isExact: true), .files: SearchCount(value: 200, isExact: false)]))
         #expect(await eventually { log.said == ["文件夹 3 项，文件 200 多项"] })
         source.update.last!(.finished([folder, row()])); await rest(); await rest(); #expect(log.said.count == 1)
-        model.type("词词"); fill(); #expect(await eventually { log.said.count == 2 } && log.said[1] == "没有结果")
+        model.type("词词"); fill(); #expect(await eventually { log.said.count == 2 } && log.said[1] == "没有结果，清除输入，按钮")
     }
     @Test func 跨组时先念组名_文件夹念文件夹() {
         var a = row("夹"), b = row("夹二"); a.category = .folders; b.category = .folders; a.subtitle = nil

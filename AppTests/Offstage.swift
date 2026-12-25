@@ -27,6 +27,10 @@ import SwiftUI
         var isEnabled: Bool {
             node.responds(to: Selector(("isAccessibilityEnabled"))) ? node.value(forKey: "accessibilityEnabled") as? Bool ?? false : (read("accessibilityEnabled", .enabled) as? Bool ?? false)
         }
+        /// 标成了选中，旁白会念。
+        var isSelected: Bool {
+            node.responds(to: Selector(("isAccessibilitySelected"))) ? node.value(forKey: "accessibilitySelected") as? Bool ?? false : (read("accessibilitySelected", .selected) as? Bool ?? false)
+        }
         /// 左上角为原点。
         var frame: CGRect {
             guard let screen = (node.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return .null }
