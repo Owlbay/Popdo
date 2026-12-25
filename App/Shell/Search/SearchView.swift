@@ -6,31 +6,67 @@ import SwiftUI
 /// 面板各部分的尺寸。视图照它画，面板照它算高度，两边必须一致。
 @MainActor enum SearchLayout {
     static let width: CGFloat = 680, input: CGFloat = 60, footer = PanelFooter.height, preview: CGFloat = 250
-    static let padding: CGFloat = 8, strip: CGFloat = 44, stripGap: CGFloat = 4, empty: CGFloat = 150
+    static let padding: CGFloat = 8, strip: CGFloat = 44, stripGap: CGFloat = 4
+    /// 组末的「全部文件」；这一层与更深处的分界，连上下留白。
+    static let total: CGFloat = 36, line: CGFloat = 13
+    /// 选目录那样的卡（画板 BaseSearchFirst）：标题与说明按行算，按钮上面多空一截。
+    static let cardPadding: CGFloat = 14, cardGap: CGFloat = 12, cardTitle: CGFloat = 20, cardOptions: CGFloat = 18, cardDetail: CGFloat = 17, cardButtons: CGFloat = 28, cardButtonGap: CGFloat = 23
     static let actionsWidth: CGFloat = 236, action: CGFloat = 28, actionsPadding: CGFloat = 6
     /// 动作浮层里的分隔线，连上下留白。
     static let actionGap: CGFloat = 11
     /// 内容区上限，正好 8 个单行。
     static let maxContent: CGFloat = 368
-    static let maxHeight = input + maxContent + footer
+    static let maxHeight = input + CategoryTabs<Int>.height + maxContent + footer
 
     static func row(_ item: SearchResult) -> CGFloat { item.subtitle == nil ? 44 : 50 }
     /// 浮层里几个动作连同分隔线的高度。
     static func actions(_ actions: [SearchResult.Action]) -> CGFloat { CGFloat(actions.count) * action + CGFloat(actions.dropFirst().count(where: \.startsGroup)) * actionGap }
     static func hasFooter(_ model: SearchModel) -> Bool { model.status != nil || model.hasMoreActions }
-    static func height(of model: SearchModel) -> CGFloat { input + content(of: model) + (hasFooter(model) ? footer : 0) }
+    static func height(of model: SearchModel) -> CGFloat { header(of: model) + content(of: model) + (hasFooter(model) ? footer : 0) }
+    /// 输入行，连同下面的类别条。
+    static func header(of model: SearchModel) -> CGFloat { input + (model.showsCategories ? CategoryTabs<Int>.height : 0) }
+    /// 列表的宽度，预览栏在时窄一些。
+    static func list(of model: SearchModel) -> CGFloat { width - (model.selected?.item.preview == nil ? 0 : preview) }
+
+    /// 契约里只有一个字符串：第一行是标题，换行之后是小字。
+    static func split(_ text: String) -> (title: String, detail: String?) {
+        let parts = text.split(separator: "\n", maxSplits: 1).map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : nil)
+    }
+    static func lines(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, width: CGFloat) -> Int {
+        func height(_ text: String) -> CGFloat {
+            NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)])
+                .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        }
+        return max(1, Int((height(text) / height("字A")).rounded()))
+    }
+    static func card(_ strip: SearchModel.Strip, in list: CGFloat) -> (title: CGFloat, detail: CGFloat, height: CGFloat) {
+        let text = split(strip.text ?? ""), inner = list - (padding + cardPadding) * 2
+        let title = CGFloat(lines(text.title, size: 14, weight: .medium, width: inner)) * cardTitle, detail = text.detail.map { CGFloat(lines($0, size: 12, width: inner)) * cardDetail } ?? 0
+        let height = cardPadding + title + (strip.options.isEmpty ? 0 : cardGap + cardOptions) + (detail > 0 ? cardGap + detail : 0)
+            + (strip.button == nil && strip.moreButtons.isEmpty ? 0 : cardButtonGap + cardButtons) + cardGap
+        return (title, detail, height)
+    }
+    static func height(of block: SearchModel.Block, isFirst: Bool, in list: CGFloat) -> CGFloat {
+        let content = switch block.content {
+        case .row(let row): row.total == nil ? Self.row(row.item) : total
+        case .strip(let strip): (strip.isCard ? card(strip, in: list).height : Self.strip) + gap(above: block, isFirst: isFirst)
+        }
+        return content + (block.title == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0)
+    }
+    /// 提示条与上面隔开一点，排在最前面时不用。
+    static func gap(above block: SearchModel.Block, isFirst: Bool) -> CGFloat { isFirst && block.title == nil ? 0 : stripGap }
+    static func empty(_ text: String) -> CGFloat { split(text).detail.map { 140 + 18 * CGFloat(lines($0, size: 12, width: width - 40)) } ?? 116 }
 
     static func content(of model: SearchModel) -> CGFloat {
-        if model.isEmptyResult { return empty }
-        var blocks = model.rows.map { row($0.item) }
-        let strips = model.strips.count
-        if strips > 0 { blocks.append(CGFloat(strips) * (strip + stripGap) - (model.rows.isEmpty ? stripGap : 0)) }
+        if model.isEmptyResult { return empty(model.emptyText) }
+        let list = list(of: model), blocks = model.blocks.enumerated().map { height(of: $0.element, isFirst: $0.offset == 0, in: list) }
         guard !blocks.isEmpty else { return 0 }
         var height = blocks.reduce(padding * 2, +)
-        if model.isActionsOpen, let selected = model.selected, let first = model.rows.first {
+        if model.isActionsOpen, let selected = model.selected {
             // 浮层整个放得下，并从第一行下面开始，免得盖住最常选中的那一行。
             let actions = Self.actions(selected.item.actions) + actionsPadding * 2
-            height = max(height, padding + row(first.item) + 13 + actions + padding)
+            height = max(height, padding + blocks[0] + 13 + actions + padding)
             // 也不盖住预览栏里的缩略图（画板 BaseSearchFileActions）。
             if selected.item.preview?.file != nil { height = max(height, 20 + SearchImages.thumbnailSize.height + 4 + actions + padding) }
         }
@@ -73,6 +109,9 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, 20).frame(height: SearchLayout.input)
+            if model.showsCategories {
+                CategoryTabs([(nil, "全部")] + model.categories.map { ($0, $0.title) }, selection: model.category) { model.choose($0) }
+            }
             content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { Divider() }
             if SearchLayout.hasFooter(model) {
                 PanelFooter(status: model.status, hints: model.hasMoreActions ? [KeyHint("⌘K", "更多动作")] : [])
@@ -82,10 +121,12 @@ struct SearchView: View {
 
     @ViewBuilder private var content: some View {
         if model.isEmptyResult {
+            let text = SearchLayout.split(model.emptyText)
             VStack(spacing: 16) {
-                Text("没有结果").font(.system(size: 15)).foregroundStyle(.quiet)
+                Text(text.title).font(.system(size: 15)).foregroundStyle(.quiet)
+                if let detail = text.detail { Text(detail).font(.system(size: 12)).lineSpacing(3).multilineTextAlignment(.center).foregroundStyle(.quiet).padding(.horizontal, 20) }
                 HStack(spacing: 8) {
-                    if model.emptyActions.isEmpty { Button("清除输入") { model.clear() }.buttonStyle(.borderedProminent) }
+                    if model.emptyActions.isEmpty, model.canClear { Button("清除输入") { model.clear() }.buttonStyle(.borderedProminent) }
                     ForEach(Array(model.emptyActions.enumerated()), id: \.element.id) { offset, action in
                         if offset == 0 { Button(action.title) { run(action) }.buttonStyle(.borderedProminent) } else { Button(action.title) { run(action) } }
                     }
@@ -106,17 +147,23 @@ struct SearchView: View {
     }
 
     private var resultList: some View {
-        // 有文件图标时，别的行的图标也占同样宽，名称才对得齐。
-        let hasFiles = model.rows.contains { if case .file = $0.item.icon { true } else { false } }
+        // 有应用、文件时，别的行的图标也占同样宽，名称才对得齐。
+        let isWide = model.rows.contains { row in if case .file = row.item.icon { true } else { row.category.map { $0 != .commands } ?? false } }
+        let blocks = model.blocks, first = blocks.first?.id, iconWidth: CGFloat = isWide ? 26 : 19
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(model.rows) { row in
-                        SearchRow(row: row, isSelected: row.id == model.selection, iconWidth: hasFiles ? 26 : 19, hidesTexts: model.selected?.item.preview != nil, images: model.images) {
-                            model.select(row.id)
-                        } run: { model.select(row.id); execute() }
+                    ForEach(blocks) { block in
+                        VStack(spacing: 0) {
+                            if let title = block.title { GroupTitle(title.title) }
+                            if block.isFirstDeeper { Divider().padding(.horizontal, 12).frame(height: SearchLayout.line) }
+                            switch block.content {
+                            case .row(let row): self.row(row, iconWidth: iconWidth)
+                            case .strip(let strip):
+                                Group { if strip.isCard { card(strip) } else { self.strip(strip) } }.padding(.top, SearchLayout.gap(above: block, isFirst: block.id == first))
+                            }
+                        }
                     }
-                    if !model.strips.isEmpty { stripList.padding(.top, model.rows.isEmpty ? 0 : SearchLayout.stripGap) }
                 }
                 .padding(.horizontal, SearchLayout.padding)
                 // 撑满内容区，点空白处也收起浮层。
@@ -131,24 +178,56 @@ struct SearchView: View {
         }
         .accessibilityLabel("搜索结果")
     }
-    private func reveal(_ proxy: ScrollViewProxy) { if let id = model.selection { proxy.scrollTo(id) } }
-    private var stripList: some View {
-        VStack(spacing: SearchLayout.stripGap) {
-            ForEach(model.strips) { strip in
-                HStack(spacing: 10) {
-                    Image(systemName: strip.symbol).font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
-                    Text(strip.text ?? "\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")").font(.system(size: 13)).lineLimit(2)
-                    Spacer(minLength: 0)
-                    switch strip.button {
-                    case .retry: Button("重试") { model.retry(strip.source.id) }.controlSize(.large).accessibilityLabel("重试\(strip.source.title)")
-                    case .action(let action): Button(action.title) { run(action) }.controlSize(.large)
-                    case nil: EmptyView()
-                    }
-                }
-                .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip)
-                .background(.warningFill, in: .rect(cornerRadius: 9))
+    private func reveal(_ proxy: ScrollViewProxy) { if let id = model.selection { proxy.scrollTo(SearchModel.Block.ID.row(id)) } }
+    @ViewBuilder private func row(_ row: SearchModel.Row, iconWidth: CGFloat) -> some View {
+        let isSelected = row.id == model.selection, select = { model.select(row.id) }, run = { model.select(row.id); execute() }
+        if let total = row.total {
+            TotalRow(row: row, total: total, isSelected: isSelected, leading: 24 + iconWidth, select: select, run: run)
+        } else {
+            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run)
+        }
+    }
+    private func strip(_ strip: SearchModel.Strip) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: strip.symbol).font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
+            Text(strip.text ?? "\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")").font(.system(size: 13)).lineLimit(2)
+            Spacer(minLength: 0)
+            switch strip.button {
+            case .retry: Button("重试") { model.retry(strip.source.id) }.controlSize(.large).accessibilityLabel("重试\(strip.source.title)")
+            case .action(let action): Button(action.title) { run(action) }.controlSize(.large)
+            case nil: EmptyView()
             }
         }
+        .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip)
+        .background(.warningFill, in: .rect(cornerRadius: 9))
+    }
+    /// 要先做选择的提示：勾选项加几个按钮（画板 BaseSearchFirst）。
+    private func card(_ strip: SearchModel.Strip) -> some View {
+        let text = SearchLayout.split(strip.text ?? ""), size = SearchLayout.card(strip, in: SearchLayout.list(of: model))
+        // 主按钮在最右，其余依次往左；多于一个时最后那个单独靠左。
+        let last = strip.moreButtons.count > 1 ? strip.moreButtons.last : nil, rest = strip.moreButtons.prefix(last == nil ? 1 : strip.moreButtons.count - 1).reversed()
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(text.title).font(.system(size: 14, weight: .medium)).frame(height: size.title)
+            if !strip.options.isEmpty {
+                HStack(spacing: 22) {
+                    ForEach(strip.options) { option in
+                        Toggle(option.title, isOn: Binding(get: { option.isOn }, set: { _ in model.toggle(option, of: strip.source.id) })).toggleStyle(.checkbox).font(.system(size: 13)).lineLimit(1)
+                    }
+                }.frame(height: SearchLayout.cardOptions).padding(.top, SearchLayout.cardGap)
+            }
+            if let detail = text.detail { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet).frame(height: size.detail).padding(.top, SearchLayout.cardGap) }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                if let last { Button(last.title) { run(last) } }
+                Spacer(minLength: 0)
+                ForEach(rest) { action in Button(action.title) { run(action) } }
+                if case .action(let action) = strip.button { Button(action.title) { run(action) }.buttonStyle(.borderedProminent) }
+            }.controlSize(.large)
+        }
+        .padding(.horizontal, SearchLayout.cardPadding).padding(.top, SearchLayout.cardPadding).padding(.bottom, SearchLayout.cardGap)
+        .frame(maxWidth: .infinity, alignment: .leading).frame(height: size.height)
+        .background(.page, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color(nsColor: .separatorColor)) }
+        .accessibilityElement(children: .contain).accessibilityLabel(text.title)
     }
     private func actionList(_ row: SearchModel.Row) -> some View {
         VStack(spacing: 0) {
@@ -180,7 +259,7 @@ struct SearchView: View {
 }
 
 private struct SearchRow: View {
-    let row: SearchModel.Row, isSelected: Bool, iconWidth: CGFloat
+    let row: SearchModel.Row, isSelected: Bool, number: Int?, iconWidth: CGFloat
     /// 预览栏在时列表变窄，日期、版本这类短字收起来（画板 SearchFile）。
     let hidesTexts: Bool
     let images: SearchImages
@@ -216,9 +295,28 @@ private struct SearchRow: View {
                 case .tag(let text): RowTag(text)
                 }
             }
+            if let number { KeyCap("⌘\(number)").foregroundStyle(Color.primary) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
+        .accessibilityValue(row.spokenDetail)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, run)
+    }
+}
+/// 组末的「全部文件 200+」，名称与上面各行对齐。
+private struct TotalRow: View {
+    let row: SearchModel.Row, total: SearchCount, isSelected: Bool, leading: CGFloat
+    let select: () -> Void, run: () -> Void
+
+    var body: some View {
+        ResultRow(isSelected: isSelected, height: SearchLayout.total, leading: leading, spacing: 10, select: select, run: run) {
+            Text(row.item.title)
+            Text(verbatim: "\(total.value)\(total.isExact ? "" : "+")").rowDetail()
+        }
+        .font(.system(size: 13))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.item.title)
         .accessibilityValue(row.spokenDetail)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)

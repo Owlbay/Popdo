@@ -19,6 +19,8 @@ import SwiftUI
     private var typed = ""
     /// 失去键盘就收起。
     var closesOnResignKey = true
+    /// 旁白念一句。
+    var say: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     /// 拖入、粘贴来的内容；没有登记这个来源就没有，面板只管搜索。
     private let intake: IntakeModel?, mouse: any MouseWatch
     private var dismissal = PanelDismissal(), release: Subscription?
@@ -136,8 +138,8 @@ import SwiftUI
         let height: CGFloat
         // 拖到面板上时不变矮，否则指针会落到面板外面，来回闪。
         if let intake, intake.isHovering { height = max(frame.height, IntakeLayout.hovering) } else if let intake, intake.isShowing { height = IntakeLayout.height(of: intake) } else {
-            guard !model.isWaiting else { return }
-            height = SearchLayout.height(of: model)
+            // 类别条当场就画，至少给它留出地方。
+            height = model.isWaiting ? max(frame.height, SearchLayout.header(of: model)) : SearchLayout.height(of: model)
         }
         if height != frame.height { setFrame(CGRect(x: frame.minX, y: frame.maxY - height, width: SearchLayout.width, height: height), display: true) }
     }
@@ -220,7 +222,10 @@ import SwiftUI
 
     // MARK: 执行
 
-    private func execute() { if let action = model.pending { run(action) } else { NSSound.beep() } }
+    private func execute() {
+        if let category = model.opening { return change { model.choose(category) } }
+        if let action = model.pending { run(action) } else { NSSound.beep() }
+    }
     func run(_ action: SearchResult.Action) {
         switch action.effect {
         case .rewrite(let text, let tokens): model.rewrite(text, tokens)
@@ -249,6 +254,7 @@ import SwiftUI
 
     override func resignKey() {
         super.resignKey()
+        model.number(false)   // 之后松开 ⌘ 就听不到了
         // 没有交入这一层就没有拖入可等；点的是自己的窗口（设置、编辑、贴图）也不等，那里的松手听不到。
         if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true)) }
     }
@@ -273,13 +279,14 @@ import SwiftUI
                 model.toggleActions()
                 return true
             }
-            if press(event) { return true }
+            if press(event) || navigate(event) { return true }
         }
         return super.performKeyEquivalent(with: event)
     }
-    /// 不带修饰键的动作键（空格）也会打进输入框，要在分发之前拦下。
+    /// 不带 ⌘ 的键（空格、⌥↑、⌃Tab）系统不一定先问 `performKeyEquivalent`，会打进输入框或移走焦点，要在分发之前拦下。
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, !isComposing, intake?.isShowing != true, event.modifierFlags.isDisjoint(with: [.command, .option, .control]), press(event) { return }
+        if event.type == .flagsChanged { model.number(event.modifierFlags.contains(.command)) }
+        if event.type == .keyDown, !isComposing, intake?.isShowing != true, !event.modifierFlags.contains(.command), press(event) || navigate(event) { return }
         super.sendEvent(event)
     }
     private func press(_ event: NSEvent) -> Bool {
@@ -287,6 +294,22 @@ import SwiftUI
         if key == Self.quickLookKey || key == Self.space && (model.isActionsOpen || model.quickLook != nil), model.togglePreview() { return true }
         guard let action = model.action(for: key) else { return false }
         run(action)
+        return true
+    }
+    /// 数字键 1 至 9 的键码。按位置认，换了键盘布局也是那一排。
+    private static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
+    /// 换类别、换组、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
+    private func navigate(_ event: NSEvent) -> Bool {
+        let modifiers = KeyCombo.Modifiers(event.modifierFlags)
+        switch event.keyCode {
+        case 48 where modifiers == .control: if !model.isActionsOpen { change { model.chooseNext() } }
+        case 125 where modifiers == .option: model.jump(1); announce()
+        case 126 where modifiers == .option: model.jump(-1); announce()
+        case let code where modifiers == .command:
+            guard let number = Self.digits[code] else { return false }
+            if !event.isARepeat, model.pick(number) { execute() }
+        default: return false
+        }
         return true
     }
     func controlTextDidChange(_ notification: Notification) {
@@ -298,7 +321,8 @@ import SwiftUI
         switch selector {
         case #selector(moveUp(_:)): model.move(-1); announce()
         case #selector(moveDown(_:)): model.move(1); announce()
-        case #selector(insertNewline(_:)): execute()
+        // 「全部文件」之后面板还开着：按住回车不放，不能接着打开刚列出来的第一条。
+        case #selector(insertNewline(_:)): if NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) != true { execute() }
         case #selector(cancelOperation(_:)): if !model.back() { dismiss() }
         case #selector(deleteBackward(_:)): return textView.selectedRange() == NSRange(location: 0, length: 0) && model.removeLastToken()
         default: return false
@@ -309,7 +333,13 @@ import SwiftUI
     private func announce() {
         guard let row = model.selected else { return }
         let text = model.actionIndex.map { row.item.actions[$0].title } ?? [row.item.title, model.unavailable, row.item.subtitle, row.item.origin].compactMap(\.self).joined(separator: "，")
-        AccessibilityNotification.Announcement(text).post()
+        say(text)
+    }
+    /// 换类别，换到了哪一类也要念。
+    private func change(_ choose: () -> Void) {
+        let old = model.category
+        choose()
+        if model.category != old { say(model.category?.title ?? "全部") }
     }
 }
 

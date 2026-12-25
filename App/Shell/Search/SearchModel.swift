@@ -14,34 +14,71 @@ import Observation
 /// 目标窗口所属的应用，显示在输入行右侧。
 struct TargetApp { let name: String, icon: NSImage? }
 
+extension SearchCategory {
+    /// 类别按钮与组名。
+    var title: String { switch self { case .commands: "命令"; case .apps: "应用"; case .folders: "文件夹"; case .files: "文件" } }
+    fileprivate var allTitle: String { switch self { case .commands: "全部命令"; case .apps: "全部应用"; case .folders: "全部文件夹"; case .files: "全部文件" } }
+}
+
 /// 搜索面板的全部状态与规则，不涉及窗口（HST-02 至 HST-05）。
 @MainActor @Observable final class SearchModel {
     struct RowID: Hashable { let source: String, item: String }
     struct Row: Identifiable {
         let id: RowID, item: SearchResult
+        /// 归哪一组；nil 不归类，排在最后。
+        let category: SearchCategory?
+        /// 非 nil 时是组末的「全部文件 200+」，执行它就只看那一类。
+        var total: SearchCount?
+        /// 结果里没有它了，只是留着位置。
+        fileprivate var isHeld = false
         /// 非 nil 时回车不执行，并显示这句原因。
         var unavailable: String?
         /// 列表里有同名的，要写出归属才分得清。
         var isAmbiguous = false
         /// 图标和灰色都不会念，名称以外的都在这里。
         var spokenDetail: String {
+            if total != nil { return item.origin }
             let accessories = item.accessories.map { switch $0 { case .text(let text), .symbol(_, let text), .button(let text), .tag(let text): text } }
             return ([unavailable, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories).joined(separator: "，")
         }
     }
     enum Phase: Equatable { case loading, finished, failed(ActionError) }
-    /// 列表末尾的一条提示：来源查失败了，或来源自己要说的话。
+    /// 一条提示：来源查失败了，或来源自己要说的话。
     struct Strip: Identifiable {
         enum Button { case retry, action(SearchResult.Action) }
         let id: String, source: SearchSourceDescriptor, symbol: String
         /// 失败时是 nil，由界面按原因写。
         let text: String?, error: ActionError?, button: Button?
+        /// 放在哪一组；nil 在列表末尾。
+        var category: SearchCategory?
+        var options: [SearchControl] = [], moreButtons: [SearchResult.Action] = []
+        /// 画成一张卡，不是一条。
+        var isCard: Bool { !options.isEmpty || !moreButtons.isEmpty }
+    }
+    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [] }
+    /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
+    struct Block: Identifiable {
+        enum Content { case row(Row), strip(Strip) }
+        enum ID: Hashable { case row(RowID), strip(String) }
+        let content: Content
+        /// 画在它上面的组名，与它是一块：滚到一组的第一行时组名也露出来。
+        var title: SearchCategory?
+        /// 它上面是这一层，从它开始是更深处的，中间一道分界。
+        var isFirstDeeper = false
+        var id: ID { switch content { case .row(let row): .row(row.id); case .strip(let strip): .strip(strip.id) } }
     }
 
     private(set) var query = ""
     private(set) var tokens: [SearchToken] = []
+    /// 只看哪一类；nil 是「全部」。换词不丢，收起才回到「全部」。
+    private(set) var category: SearchCategory?
+    private var groups: [Group] = []
+    /// 各组的行首尾相接，↑ ↓ 照它走。
     private(set) var rows: [Row] = []
-    private(set) var selection: RowID?
+    private(set) var selection: RowID? { didSet { if let selection { visited.insert(selection) } } }
+    /// 按住 ⌘ 时各行的数字，按下那一刻定的，松开前不变。
+    private var numbers: [RowID: Int] = [:]
+    @ObservationIgnored private var isNumbering = false
     /// ⌘K 展开的动作层里选中的动作；nil 即没有展开。`index` 是它最近所在的位置，动作失效后从这里继续移动。
     private var action: (id: String, index: Int)?
     private(set) var phases: [String: Phase] = [:]
@@ -49,8 +86,12 @@ struct TargetApp { let name: String, icon: NSImage? }
     private(set) var sources: [SearchSourceDescriptor] = []
     /// 各来源最近一批的全部内容。
     private var batches: [String: SearchBatch] = [:]
-    /// 选中时从结果里不见、因而留在原位的行。只要没确定失效，移开后也留着，↑ ↓ 才回得去；换词时清空。
-    @ObservationIgnored private var kept: Set<RowID> = []
+    /// 选中过的行。只要没确定失效，被更像的挤到后面、挤出结果也一直列着，↑ ↓ 才回得去；换词、换类别时清空。
+    @ObservationIgnored private var visited: Set<RowID> = []
+    /// 分成几组画：组名、每组的上限都看它。
+    private var isSplit = false
+    /// 这一问全部来源都答完过。只有一组时，答完才去掉组名、展开；之后重查不再收回去。
+    @ObservationIgnored private var isSettled = false
     private var isPreviewing = false
     private var app: TargetApp?
 
@@ -76,6 +117,8 @@ struct TargetApp { let name: String, icon: NSImage? }
 
     /// 比任何匹配都靠后，留给刚粘贴的文字能做的事：普通结果在前，它们垫底。
     static let lastLevel = 5
+    /// 「全部」里每组至多几条。
+    private static let limit = 4
 
     // MARK: 给界面看的
 
@@ -102,15 +145,43 @@ struct TargetApp { let name: String, icon: NSImage? }
         return texts.isEmpty ? nil : texts.joined(separator: "，")
     }
     var hasMoreActions: Bool { selected.map { $0.unavailable == nil && $0.item.actions.count > 1 } ?? false }
+    /// 类别条上的各类，照画板的次序，只列有来源的。不到两类就没有可切换的，不画。
+    var categories: [SearchCategory] {
+        let given = sources.reduce(into: Set<SearchCategory>()) { $0.formUnion($1.categories) }, listed = [SearchCategory.apps, .folders, .files, .commands].filter(given.contains)
+        return listed.count > 1 ? listed : []
+    }
+    /// 空输入与以前一样矮；选了类别，或写了什么，才有类别条。
+    var showsCategories: Bool { !categories.isEmpty && (category != nil || !isBlank) }
+    private var isBlank: Bool { tokens.isEmpty && query.allSatisfy(\.isWhitespace) }
+    /// 进了某个文件夹：列的是它里面的，不设上限。
+    private var isBrowsing: Bool { tokens.contains { $0.trail != nil } }
+    var blocks: [Block] {
+        groups.flatMap { group -> [Block] in
+            var blocks = group.rows.enumerated().map { index, row in
+                Block(content: .row(row), isFirstDeeper: index > 0 && row.item.isDeeper && !group.rows[index - 1].item.isDeeper)
+            } + group.strips.map { Block(content: .strip($0)) }
+            if isSplit, !blocks.isEmpty { blocks[0].title = group.category }
+            return blocks
+        }
+    }
+    /// 选中的是组末的「全部文件」：执行它就只看这一类。
+    var opening: SearchCategory? { selected.flatMap { $0.total == nil ? nil : $0.category } }
+    /// 行尾的 ⌘ 数字。动作层里它们不起作用，也就不画。
+    func number(of row: RowID) -> Int? { isActionsOpen ? nil : numbers[row] }
     /// 全部来源都查完、没有失败，也没有来源要说明什么，才能说「没有结果」。
     var isEmptyResult: Bool { rows.isEmpty && strips.isEmpty && !phases.isEmpty && phases.values.allSatisfy { $0 == .finished } }
+    /// 没有结果时写什么。第一行是标题，换行之后是小字。
+    var emptyText: String { sources.lazy.compactMap { self.batches[$0.id]?.emptyText }.first ?? "没有结果" }
+    /// 写了什么，「清除输入」才有用。
+    var canClear: Bool { !query.isEmpty || !tokens.isEmpty }
     /// 没有结果时的按钮。空的就由界面给「清除输入」。
     var emptyActions: [SearchResult.Action] { sources.lazy.compactMap { self.batches[$0.id]?.emptyActions }.first { !$0.isEmpty } ?? [] }
     var strips: [Strip] {
         sources.flatMap { source -> [Strip] in
             let failure: [Strip] = if case .failed(let error) = phases[source.id] { [Strip(id: source.id, source: source, symbol: "exclamationmark.triangle", text: nil, error: error, button: .retry)] } else { [] }
             return failure + (batches[source.id]?.notices ?? []).map {
-                Strip(id: "\(source.id)/\($0.id)", source: source, symbol: $0.symbol, text: $0.text, error: nil, button: $0.button.map(Strip.Button.action))
+                Strip(id: "\(source.id)/\($0.id)", source: source, symbol: $0.symbol, text: $0.text, error: nil, button: $0.button.map(Strip.Button.action),
+                      category: $0.category, options: $0.options, moreButtons: $0.moreButtons)
             }
         }
     }
@@ -152,9 +223,23 @@ struct TargetApp { let name: String, icon: NSImage? }
     }
     /// 清除输入，连同标签。
     func clear() { search("", []) }
-    /// 照条目动作给的改写。原样写回来的（「重试」）只是重查，选中的对象不换。
+    /// 只看这一类。来源各类的名额不同，要重新问。
+    func choose(_ category: SearchCategory?) {
+        guard category != self.category else { return }
+        self.category = category
+        search(query, tokens)
+    }
+    /// ⌃Tab：照类别条的次序换下一类，到头回到「全部」。
+    func chooseNext() {
+        let all: [SearchCategory?] = [nil] + categories
+        choose(all[((all.firstIndex(of: category) ?? 0) + 1) % all.count])
+    }
+    /// 照条目动作给的改写。原样写回来的（「重试」）只是重查，选中的对象不换；换了范围的回到「全部」。
     func rewrite(_ text: String, _ tokens: [SearchToken]) {
-        guard text == query, tokens == self.tokens else { return search(text, tokens) }
+        guard text == query, tokens == self.tokens else {
+            if tokens != self.tokens { category = nil }
+            return search(text, tokens)
+        }
         action = nil
         ask(sources)
     }
@@ -164,6 +249,7 @@ struct TargetApp { let name: String, icon: NSImage? }
         let old = Set(sources.map(\.id)), own = Set(host.map(\.descriptor.id))
         sources = listed()
         old.subtracting(sources.map(\.id)).forEach(forget)
+        if let category, !categories.contains(category) { return choose(nil) }   // 这一类的来源关掉了
         ask(sources.filter { own.contains($0.id) || !old.contains($0.id) })
     }
     /// 不收起面板的动作做完了：重查。选中的那一行因此没有了（「去开启」由命令接手），就从头选，不停在失效的行上。
@@ -175,14 +261,14 @@ struct TargetApp { let name: String, icon: NSImage? }
     }
     func close() {
         asks.keys.forEach(forget)
-        query = ""; tokens = []; rows = []; batches = [:]; kept = []; phases = [:]; selection = nil; action = nil; isPreviewing = false
+        query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; action = nil; numbers = [:]; isNumbering = false; isPreviewing = false
         app = nil; target = nil
         images.clear()
         if let session { center.searchEnded(session) }
         session = nil
     }
     private func search(_ text: String, _ tokens: [SearchToken]) {
-        query = text; self.tokens = tokens; batches = [:]; kept = []; rows = []; selection = nil; action = nil; isPreviewing = false
+        query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; action = nil; numbers = [:]; isPreviewing = false; isSettled = false
         ask(sources)
     }
     private func listed() -> [SearchSourceDescriptor] {
@@ -210,10 +296,10 @@ struct TargetApp { let name: String, icon: NSImage? }
         asks[id] = ask
         // 不认标签的来源答不了带标签的问题，留着它的结果就是上一个范围的残留（FIL-03）。
         let isOutOfScope = !tokens.isEmpty && !source.understandsTokens
-        // 空输入只列宿主的，不为它创建组件（APP-03）。
-        let isBlank = own == nil && tokens.isEmpty && query.allSatisfy(\.isWhitespace)
-        if isOutOfScope || isBlank { return accept(SearchBatch(items: [], isFinal: true), from: id) }
-        let request = SearchRequest(session: session ?? UUID(), text: query, tokens: tokens)
+        // 「全部」里空输入只列宿主的，不为它创建组件（APP-03）。
+        let isSkipped = category.map { !source.categories.contains($0) } ?? (own == nil && isBlank)
+        if isOutOfScope || isSkipped { return accept(SearchBatch(items: [], isFinal: true), from: id) }
+        let request = SearchRequest(session: session ?? UUID(), text: query, tokens: tokens, category: category)
         let update: @MainActor (SearchBatch) -> Void = { [weak self] batch in if let self, asks[id] == ask { accept(batch, from: id) } }
         let task = if let own { own.search(request, target: target, update: update) } else { center.search(id, request, update: update) }
         if asks[id] == ask { tasks[id] = task } else { task?.cancel() }
@@ -235,38 +321,97 @@ struct TargetApp { let name: String, icon: NSImage? }
 
     private func rebuild() {
         defer {
-            let counts = Dictionary(grouping: rows, by: \.item.title).mapValues(\.count)
-            for index in rows.indices { rows[index].isAmbiguous = counts[rows[index].item.title]! > 1 }
             if quickLook == nil { isPreviewing = false }
             onChange()
         }
-        let previous = rows
+        if !phases.values.contains(.loading) { isSettled = true }
         var seen: Set<RowID> = []
         let found = sources.flatMap { source in
-            (batches[source.id]?.items ?? []).map { Row(id: RowID(source: source.id, item: $0.id), item: $0, unavailable: $0.unavailable) }
-        }.filter { seen.insert($0.id).inserted }
-        // 先按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
-        rows = found.enumerated().sorted { ($0.element.item.level, $0.offset) < ($1.element.item.level, $1.offset) }.map(\.element)
+            (batches[source.id]?.items ?? []).map {
+                Row(id: RowID(source: source.id, item: $0.id), item: $0, category: $0.category ?? (source.categories.count == 1 ? source.categories.first : nil), unavailable: $0.unavailable)
+            }
+        }.filter { (category == nil || $0.category == category) && seen.insert($0.id).inserted }
+        // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
+        let listed = Dictionary(grouping: found.enumerated(), by: \.element.category).mapValues { rows in
+            rows.sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
+        }
+        let lost = lost(from: groups, seen: seen)
+        var strips = Dictionary(grouping: strips) { strip in strip.category.map { category ?? $0 } }
+        // 选中的若是组末一行，它那一组就一直在。
+        let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
+        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled)
+
+        let built = present.map { category -> Group in
+            let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && category != nil
+            var rows = isCapped ? all.enumerated().filter { $0.offset < Self.limit || visited.contains($0.element.id) }.map(\.element) : all
+            let count = rows.count
+            for (index, row) in lost[category] ?? [] {
+                let deeper = rows.firstIndex(where: \.item.isDeeper) ?? rows.count   // 不越过分界
+                rows.insert(row, at: row.item.isDeeper ? min(max(index, deeper), rows.count) : min(index, deeper))
+            }
+            if let category {
+                let id = RowID(source: "", item: "all.\(category.rawValue)"), total = total(of: category, in: all)
+                if isCapped && total.value > count || selection == id { rows.append(Row(id: id, item: Self.all(category, total), category: category, total: total)) }
+            }
+            return Group(category: category, rows: rows, strips: strips.removeValue(forKey: category) ?? [])
+        }
+        // 命令与应用看谁有更像的；文件夹、文件晚到，固定在后面，看见的行才不往下跳。
+        func place(_ group: Group) -> (Int, Int, Int) {
+            switch group.category {
+            case .commands: (0, group.rows.map(\.item.level).min() ?? .max, 0)
+            case .apps: (0, group.rows.map(\.item.level).min() ?? .max, 1)
+            case .folders: (1, 0, 0)
+            case .files: (2, 0, 0)
+            case nil: (3, 0, 0)
+            }
+        }
+        groups = built.sorted { place($0) < place($1) }
+        let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
+        for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1 } }
+        rows = groups.flatMap(\.rows)
 
         // 动作层保持展开：收起会让回车落到默认动作上，那不是用户选的那个（HST-04）。
         if let index = actionIndex { action?.index = index }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
         // 垫底的几行要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」上。
-        guard let selection else { self.selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id; return }
-        var dropped = 0
-        for (index, var lost) in previous.enumerated() where !seen.contains(lost.id) {
-            let id = lost.id, isLoading = phases[id.source] == .loading
-            // 只是被晚到的挤到后面、没列出来的不算不见，回车照样执行它（APP-03）。
-            let isUnlisted = batches[id.source]?.unlisted.contains(id.item) == true
-            if id == selection { kept.insert(id) }
-            guard id == selection || kept.contains(id) && (isUnlisted || isLoading) else {
-                if kept.remove(id) != nil { dropped += 1 }   // 撤掉的不再占位置，后面的跟着上移
-                continue
+        if selection == nil { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
+        if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
+    }
+    /// 上一次列着、这次结果里没有了，但要留在原位的行，连同在那一组里排第几。
+    private func lost(from groups: [Group], seen: Set<RowID>) -> [SearchCategory?: [(index: Int, row: Row)]] {
+        var lost: [SearchCategory?: [(index: Int, row: Row)]] = [:]
+        for group in groups {
+            var dropped = 0
+            for (index, var row) in group.rows.enumerated() where row.total == nil && !seen.contains(row.id) {
+                let isLoading = phases[row.id.source] == .loading
+                // 只是被晚到的挤到后面、没列出来的不算不见，回车照样执行它（APP-03）。
+                let isUnlisted = batches[row.id.source]?.unlisted.contains(row.id.item) == true
+                guard row.id == selection || visited.contains(row.id) && (isUnlisted || isLoading) else {
+                    if row.isHeld { dropped += 1 }   // 撤掉的不再占位置，后面的跟着上移
+                    continue
+                }
+                // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
+                row.unavailable = isUnlisted ? row.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
+                row.isHeld = true
+                lost[group.category, default: []].append((index - dropped, row))
             }
-            // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
-            lost.unavailable = isUnlisted ? lost.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
-            rows.insert(lost, at: min(index - dropped, rows.count))
         }
+        return lost
+    }
+    /// 来源没给条数的，只知道列出来的这些。宿主的来源有几条给几条，答完就数得准；组件的可能截断了没说，列出来的只能算「至少这么多」。
+    private func total(of category: SearchCategory, in listed: [Row]) -> SearchCount {
+        let counts = Dictionary(grouping: listed, by: \.id.source).mapValues(\.count), own = Set(host.map(\.descriptor.id))
+        return sources.filter { counts[$0.id] != nil || $0.categories.contains(category) }.reduce(SearchCount(value: 0, isExact: true)) { sum, source in
+            let count = counts[source.id] ?? 0, batch = batches[source.id]
+            let given = batch?.counts[category] ?? SearchCount(value: count, isExact: phases[source.id] == .finished && batch?.unlisted.isEmpty != false && (count == 0 || own.contains(source.id)))
+            return SearchCount(value: sum.value + max(given.value, count), isExact: sum.isExact && given.isExact)
+        }
+    }
+    /// 级别垫底：它不算这一组的结果，不能把整组带到前面。
+    private static func all(_ category: SearchCategory, _ total: SearchCount) -> SearchResult {
+        // 「多」只能跟在整十后面。
+        let count = total.isExact ? "\(total.value) 项" : total.value.isMultiple(of: 10) ? "\(total.value) 多项" : "至少 \(total.value) 项"
+        return SearchResult(id: category.rawValue, title: category.allTitle, icon: .symbol(""), origin: count, level: .max, actions: [])
     }
 
     // MARK: 键盘
@@ -283,6 +428,24 @@ struct TargetApp { let name: String, icon: NSImage? }
             select(rows[min(max(index + step, 0), rows.count - 1)].id)
         // 只有垫底的几行、别的还在查：不替用户选，但他自己可以选。
         } else if selection == nil, let row = step > 0 ? rows.first : rows.last { select(row.id) }
+    }
+    /// ⌥↑ ⌥↓：到上一组、下一组的第一行。到头就不动。
+    func jump(_ step: Int) {
+        let filled = groups.filter { !$0.rows.isEmpty }
+        guard !isActionsOpen, let index = filled.firstIndex(where: { $0.rows.contains { $0.id == selection } }), filled.indices.contains(index + step) else { return }
+        select(filled[index + step].rows[0].id)
+    }
+    /// 按下 ⌘ 时给前九行编号，松开时撤掉。其间不重排：来了新结果，数字对应的还是那一行。
+    func number(_ isHeld: Bool) {
+        isNumbering = isHeld
+        if !isHeld { numbers = [:] } else if numbers.isEmpty { numbers = Dictionary(uniqueKeysWithValues: zip(rows.lazy.filter { $0.total == nil }.map(\.id), 1...9)) }
+    }
+    /// 选中这个数字的那一行。那一行没了，数字就不起作用。
+    func pick(_ number: Int) -> Bool {
+        self.number(true)   // 面板打开前就按着 ⌘ 的，这时才编号
+        guard let row = rows.first(where: { self.number(of: $0.id) == number }), row.unavailable == nil else { return false }
+        select(row.id)
+        return true
     }
     func select(_ id: RowID) {
         guard rows.contains(where: { $0.id == id }) else { return }

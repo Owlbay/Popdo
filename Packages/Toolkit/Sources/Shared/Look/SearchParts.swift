@@ -43,6 +43,38 @@ public struct ToggleTag: View {
         .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
     }
 }
+/// 输入行下面的一排类别，选中的垫灰底。
+public struct CategoryTabs<ID: Hashable>: View {
+    public static var height: CGFloat { 36 }
+    private let items: [(id: ID, title: String)], selection: ID, select: (ID) -> Void
+    public init(_ items: [(id: ID, title: String)], selection: ID, select: @escaping (ID) -> Void) { self.items = items; self.selection = selection; self.select = select }
+
+    public var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items, id: \.id) { item in
+                let isSelected = item.id == selection
+                Button { select(item.id) } label: {
+                    Text(item.title).font(.system(size: 13, weight: isSelected ? .medium : .regular)).foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.quiet))
+                        .padding(.horizontal, 10).frame(height: 24).background(isSelected ? Color.controlStrong : .clear, in: .rect(cornerRadius: 6)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height, alignment: .top)
+        .accessibilityElement(children: .contain).accessibilityLabel("类别")
+    }
+}
+/// 列表里一组的名称。
+public struct GroupTitle: View {
+    public static let height: CGFloat = 28
+    private let title: String
+    public init(_ title: String) { self.title = title }
+
+    public var body: some View {
+        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).padding(.top, 4)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height).accessibilityAddTraits(.isHeader)
+    }
+}
 
 /// 一行结果，也用来画动作层里的一行。选中时整行用系统的选中色；里面的次要文字、图标要加 `rowDetail()` 才跟着变。
 /// 单击选中，双击执行。旁白怎么念由使用方加。

@@ -55,6 +55,16 @@ private final class Finder: Component, SearchProviding {
         #expect(Finder.requests.count == 1 && local.asked.count == 5 && Finder.tasks[0].isCancelled == false)
     }
 
+    @Test func 组件没给条数_答完了也只写至少这么多_给了才写确切数() {
+        model.open(); model.type("合同")
+        var command = item("命"); command.category = .commands; local.update.last!(.finished([command]))
+        let rows = (0..<6).map { var row = item("文\($0)"); row.category = .files; return row }
+        Finder.update.last!(.finished(rows))
+        #expect(!model.isLoading && model.rows.last?.total == SearchCount(value: 6, isExact: false) && model.rows.last?.spokenDetail == "至少 6 项")
+        Finder.update.last!(SearchBatch(items: rows, isFinal: true, counts: [.files: SearchCount(value: 6, isExact: true)]))
+        #expect(model.rows.last?.total == SearchCount(value: 6, isExact: true) && model.rows.last?.spokenDetail == "6 项")
+    }
+
     @Test func 组件关掉就撤下它的结果_重开再问_旧批次不收() {
         model.open(); model.type("合同")
         local.update.last!(.finished([item("x")])); files(item("1"))
@@ -142,12 +152,13 @@ private final class Finder: Component, SearchProviding {
         model.open(); model.type("合同"); local.update.last!(.finished([]))
         Finder.update[0](.partial([item("1", level: 3), item("2", level: 3)])); model.move(1)
         Finder.update[0](SearchBatch(items: [item("a"), item("b")], unlisted: ["1", "2"], isFinal: false))
-        #expect(names() == ["a", "2", "b"] && model.selection?.item == "2" && model.selected?.unavailable == nil && model.pending?.id == "open")
+        // 「1」默认选中过，也留着：↑ 要回得去。
+        #expect(names() == ["1", "2", "a", "b"] && model.selection?.item == "2" && model.selected?.unavailable == nil && model.pending?.id == "open")
         Finder.update[0](SearchBatch(items: [], isFinal: true, failure: .stale))   // 查到一半失败：到手的都留着
-        #expect(names() == ["a", "2", "b"] && model.pending?.id == "open")
+        #expect(names() == ["1", "2", "a", "b"] && model.pending?.id == "open")
         model.retry("files"); Finder.update[1](SearchBatch(items: [item("a"), item("b")], unlisted: ["1"], isFinal: true))
         #expect(model.selected?.unavailable == "已失效，请重新选择" && model.pending == nil)
-        model.move(1); #expect(names() == ["a", "b"] && model.selection?.item == "b")
+        model.move(1); #expect(names() == ["1", "a", "b"] && model.selection?.item == "a")
     }
     @Test func 被挤出的那行移开后还在原位_按回去执行的还是它_真没了才撤掉() async {
         var ran: [String] = []
@@ -217,7 +228,7 @@ private final class Finder: Component, SearchProviding {
         #expect(!model.isEmptyResult && model.strips.map(\.text) == ["归档盘未连接"] && model.strips[0].button == nil)
         #expect(SearchLayout.content(of: model) == 60)
         Finder.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [rewrite("清除筛选", "报价")]))
-        #expect(model.isEmptyResult && model.emptyActions.map(\.id) == ["清除筛选"] && SearchLayout.content(of: model) == 150)
+        #expect(model.isEmptyResult && model.emptyActions.map(\.id) == ["清除筛选"] && SearchLayout.content(of: model) == 116)
         model.rewrite("报价", [])
         #expect(model.tokens.isEmpty && model.query == "报价" && model.emptyActions.isEmpty && Finder.requests.last?.tokens.isEmpty == true)
     }
@@ -361,6 +372,69 @@ private final class Finder: Component, SearchProviding {
         #expect(returned["b1", default: 0] > 0, "\(returned)")   // 从被挤出去的那行离开再回来的，确实走到过
         model.close()
     }
+    // MARK: 类别、换组与直达
+
+    /// 两组各几条，都带类别。
+    private func grouped(_ ran: @escaping @MainActor @Sendable (String) -> Void = { _ in }) -> SearchBatch {
+        func row(_ id: String, _ category: SearchCategory) -> SearchResult { var row = item(id) { ran(id) }; row.category = category; return row }
+        return .finished([row("夹1", .folders), row("夹2", .folders)] + (1...6).map { row("文\($0)", .files) })
+    }
+    private func flags(_ modifiers: NSEvent.ModifierFlags) {
+        panel.sendEvent(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55)!)
+    }
+    @Test func 选项上下跳一组_动作层里不起作用() {
+        source.update[0](grouped())
+        let model = panel.model
+        panel.sendEvent(key(125, "\u{F701}", .option)); #expect(model.selection?.item == "文1")
+        panel.sendEvent(key(125, "\u{F701}", .option)); #expect(model.selection?.item == "文1")   // 到头不动
+        model.move(1); panel.sendEvent(key(126, "\u{F700}", .option)); #expect(model.selection?.item == "夹1")
+        model.toggleActions(); panel.sendEvent(key(125, "\u{F701}", .option))
+        #expect(model.selection?.item == "夹1" && model.actionIndex == 0)
+    }
+    @Test func Cmd数字执行第几条_按住时显示编号_组末一行不编号() async {
+        var ran: [String] = []
+        source.update[0](grouped { ran.append($0) })
+        let model = panel.model
+        #expect(model.rows.map(\.id.item) == ["夹1", "夹2", "文1", "文2", "文3", "文4", "all.files"] && model.rows.allSatisfy { model.number(of: $0.id) == nil })
+        flags(.command); #expect(model.rows.map { model.number(of: $0.id) } == [1, 2, 3, 4, 5, 6, nil])
+        flags([]); #expect(model.rows.allSatisfy { model.number(of: $0.id) == nil })
+        #expect(panel.performKeyEquivalent(with: key(22, "6", .command)))
+        #expect(await eventually { ran == ["文4"] })
+        #expect(panel.performKeyEquivalent(with: key(26, "7", .command)))   // 没有第七条，也不漏给别处
+        model.toggleActions(); #expect(model.number(of: model.rows[0].id) == nil && panel.performKeyEquivalent(with: key(18, "1", .command)))
+        try? await Task.sleep(for: .milliseconds(20)); #expect(ran == ["文4"])
+    }
+    @Test func 动作自己占了那个键就归动作() async {
+        var ran: [String] = [], first = item("1") { ran.append("打开1") }
+        first.actions.append(.init(id: "own", title: "自己的", symbol: "doc", key: KeyCombo(19, .command)) { ran.append("自己的") })
+        source.update[0](.finished([first, item("2") { ran.append("打开2") }]))
+        #expect(panel.performKeyEquivalent(with: key(19, "2", .command)))
+        #expect(await eventually { !ran.isEmpty } && ran == ["自己的"])
+    }
+    @Test func 控制Tab换类别_不移走焦点_动作层里不换() {
+        let source = ManualSource("a", categories: [.files, .folders])
+        let panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field); panel.begin(); defer { panel.dismiss() }
+        var said: [String] = []; panel.say = { said.append($0) }
+        let editor = panel.field.currentEditor(), model = panel.model
+        func press() { panel.sendEvent(key(48, "\t", .control)) }
+        #expect(!model.showsCategories && panel.frame.height == 60)
+        press(); #expect(model.category == .folders && source.requests.last?.category == .folders && panel.frame.height >= 96)   // 还没有结果，类别条也放得下
+        source.update.last!(grouped()); #expect(model.rows.map(\.id.item) == ["夹1", "夹2"] && panel.frame.height == 60 + 36 + 16 + 88 + 38)
+        model.toggleActions(); press(); #expect(model.category == .folders && model.isActionsOpen); model.closeActions()
+        press(); press(); #expect(model.category == nil && panel.firstResponder === editor && panel.field.stringValue.isEmpty)
+        #expect(said == ["文件夹", "文件", "全部"])   // 旁白知道换到了哪一类，没换的不念
+    }
+    @Test func 回车在组末一行是只看那一类_面板不收() throws {
+        let editor = try #require(panel.field.currentEditor() as? NSTextView)
+        source.update[0](grouped())
+        var said: [String] = []; panel.say = { said.append($0) }
+        let model = panel.model
+        model.select(model.rows.last!.id)
+        #expect(model.opening == .files && model.pending == nil && !model.hasMoreActions)
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) && model.category == .files && said == ["文件"])
+    }
+
     @Test func 空格与CmdY看文件_Esc先收预览() {
         let look = SearchResult.Action(id: "preview", title: "预览", symbol: "eye", key: KeyCombo(49)) { Issue.record("面板自己看") }
         var plain = item("2"); plain.actions.removeLast()

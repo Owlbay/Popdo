@@ -164,7 +164,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
 
     // MARK: 面板（第 1、2 项）
 
-    @Test func 三类混排_先级别再命令应用文件_空输入只有命令() async throws {
+    @Test func 三类分组_命令在前文件在后_组内先级别_空输入只有命令() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
         let same = try bench.bundle("设置"), helper = try bench.bundle("设置助手"), old = try bench.bundle("旧设置")
         let file = try bench.file("工作/设置.txt"), draft = try bench.file("工作/设置草稿.txt"), last = try bench.file("工作/旧设置.txt")
@@ -175,11 +175,17 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         bench.app.launch(); #expect(await bench.scanned())
         #expect(await type("设置", in: panel))
         let ids = model.rows.map(\.id.item)
-        #expect(ids.first == "host.settings" && Array(ids.dropFirst().prefix(4)) == [same, file, helper, draft], "\(ids)")
-        // 只是包含的在后面，同样先命令。
-        let rest = Array(ids.dropFirst(5))
-        #expect(rest.contains("host.welcome") && rest.suffix(2) == [old, last], "\(rest)")
+        #expect(ids.first == "host.settings" && model.blocks.compactMap(\.title) == [.commands, .apps, .files], "\(ids)")
+        // 组内完全同名的在前，只是包含的在后。
+        #expect(ids.suffix(6) == [same, helper, old, file, draft, last], "\(ids)")
         #expect(model.selection == model.rows.first?.id)
+    }
+    @Test func 应用多到列不全_组末不写成确切的20() async throws {
+        let bench = try SearchApp(), panel = bench.panel(), model = panel.model
+        for index in 0..<21 { try bench.bundle("设置\(index)") }
+        #expect(await type("设置", in: panel))
+        let total = try #require(model.rows.first { $0.total != nil && $0.category == .apps }?.total)
+        #expect(total == SearchCount(value: 20, isExact: false) || total == SearchCount(value: 21, isExact: true), "\(total)")
     }
     @Test func 边查边出_旧词的结果晚到也不进来_选中的不被抢() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
@@ -227,7 +233,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
         let app = try bench.bundle("报价助手"), file = try bench.file("工作/报价.txt"), kept = try bench.file("工作/报价二.txt")
         bench.app.launch(); #expect(await bench.scanned())
-        #expect(await type("报价", in: panel) && model.rows.map(\.id.item) == [file, app, kept], "\(model.rows.map(\.id.item))")
+        #expect(await type("报价", in: panel) && model.rows.map(\.id.item) == [app, file, kept], "\(model.rows.map(\.id.item))")
         try FileManager.default.removeItem(atPath: app); try FileManager.default.removeItem(atPath: file)
         // 另有一份同名的，也不许顶上去。
         try bench.file("工作/别处/报价.txt")

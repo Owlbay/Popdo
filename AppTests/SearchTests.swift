@@ -101,6 +101,205 @@ import Testing
     }
 }
 
+/// 分组、类别与提示条（规格 search-navigation 第 1 节）。
+@MainActor @Suite struct 搜索分组 {
+    let commands = ManualSource("命令", categories: [.commands]), apps = ManualSource("应用", order: 10, categories: [.apps])
+    let files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.folders, .files]), other = ManualSource("交入", order: 5)
+    let place = SearchToken(id: "1", source: "文件", title: "合同", symbol: "folder", value: "at:/合同", trail: [])
+    func model(_ text: String = "词") -> SearchModel {
+        let model = SearchModel(center: CommandRouter.stub(), sources: [commands, apps, files, other], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        model.open(); model.type(text)
+        return model
+    }
+    func row(_ id: String, _ category: SearchCategory? = nil, level: Int = 0, isDeeper: Bool = false, run: @escaping @MainActor @Sendable () -> Void = {}) -> SearchResult {
+        var row = item(id, level: level, run: run); row.category = category; row.isDeeper = isDeeper
+        return row
+    }
+    func ids(_ model: SearchModel) -> [String] { model.rows.map(\.id.item) }
+    func titles(_ model: SearchModel) -> [SearchCategory] { model.blocks.compactMap(\.title) }
+    /// 取整数，见 `搜索面板`。
+    func height(_ model: SearchModel) -> Int { Int(SearchLayout.content(of: model)) }
+
+    @Test func 命令与应用看谁更像_文件夹与文件固定在后_交入的不归类垫底() {
+        let model = model()
+        files.update.last!(.finished([row("文", .files), row("夹", .folders), row("没给")])); other.update.last!(.finished([row("交")]))
+        commands.update.last!(.finished([row("命", level: 1)])); apps.update.last!(.finished([row("应", level: 1)]))
+        #expect(ids(model) == ["命", "应", "夹", "文", "交", "没给"] && titles(model) == [.commands, .apps, .folders, .files])
+        model.type("词二")
+        commands.update.last!(.finished((0..<6).map { row("命\($0)", level: 3) }))
+        apps.update.last!(.finished([row("应", level: 2)])); #expect(titles(model) == [.apps, .commands] && model.selection?.item == "命0")   // 组末一行不把命令带到前面
+    }
+    @Test func 每组至多四条_其余收成一行_执行它只看那一类() {
+        let model = model()
+        commands.update.last!(.finished((0..<7).map { row("命\($0)") })); apps.update.last!(.finished((0..<4).map { row("应\($0)") }))
+        files.update.last!(SearchBatch(items: (0..<50).map { row("文\($0)", .files) }, isFinal: true, counts: [.files: SearchCount(value: 200, isExact: false)])); other.update.last!(.finished([]))
+        let totals = model.rows.filter { $0.total != nil }
+        #expect(totals.map(\.item.title) == ["全部命令", "全部文件"] && totals.map(\.total) == [SearchCount(value: 7, isExact: true), SearchCount(value: 200, isExact: false)])   // 正好四条的没有
+        #expect(totals.map(\.spokenDetail) == ["7 项", "200 多项"] && model.rows.count == 5 + 4 + 5)
+        model.select(totals[1].id); #expect(model.opening == .files)
+        model.choose(.files)
+        #expect(files.requests.last?.category == .files && files.requests.last?.text == "词" && commands.requests.count == 2 && apps.requests.count == 2)   // 没有这一类的不问
+        files.update.last!(.finished((0..<50).map { row("文\($0)", .files) } + [row("夹", .folders)]))
+        #expect(ids(model).count == 50 && titles(model).isEmpty && !model.isLoading && model.selection?.item == "文0")
+    }
+    @Test func 数不准的写至少这么多_没答完或有没列的() {
+        let model = model()
+        files.update.last!(.partial((0..<5).map { row("文\($0)", .files) })); #expect(model.rows.last?.total == SearchCount(value: 5, isExact: false))
+        files.update.last!(SearchBatch(items: (0..<5).map { row("文\($0)", .files) }, unlisted: ["更多"], isFinal: true)); #expect(model.rows.last?.total?.isExact == false)
+        files.update.last!(.finished((0..<5).map { row("文\($0)", .files) })); #expect(model.rows.last?.total?.isExact == true)
+    }
+    @Test func 只有一组时不画组名也不限条数_全部答完才展开_之后不再收回() {
+        let model = model()
+        commands.update.last!(.finished([])); other.update.last!(.finished([])); files.update.last!(.finished((0..<9).map { row("文\($0)", .files) }))
+        #expect(model.rows.count == 5 && titles(model) == [.files])
+        apps.update.last!(.finished([])); #expect(model.rows.count == 9 && titles(model).isEmpty && model.rows.allSatisfy { $0.total == nil })
+        model.refresh(); #expect(model.isLoading && model.rows.count == 9 && titles(model).isEmpty)
+    }
+    @Test func 先到的被选中_又来60条更像的_移开再按回去还是它() async {
+        let model = model()
+        var ran: [String] = []
+        for source in [commands, apps, other] { source.update.last!(.finished([])) }
+        let old = row("旧", .files, level: 3) { ran.append("旧") }, better = (0..<60).map { row("新\($0)", .files) }
+        files.update.last!(.partial([old])); #expect(model.selection?.item == "旧")
+        files.update.last!(.partial(better + [old]))
+        #expect(ids(model) == ["新0", "新1", "新2", "新3", "旧", "all.files"] && model.selection?.item == "旧")
+        model.move(-1); #expect(ids(model).contains("旧") && model.selection?.item == "新3")
+        model.move(1); #expect(model.selection?.item == "旧" && model.selected?.unavailable == nil)
+        // 挤出了结果也一样，而且不占那四条的名额。
+        files.update.last!(SearchBatch(items: Array(better.prefix(50)), unlisted: Set(better.suffix(10).map(\.id) + ["旧"]), isFinal: false))
+        model.move(-1); model.move(1)
+        #expect(model.selection?.item == "旧" && ids(model).count == 6)
+        try? await model.pending?.perform(); #expect(ran == ["旧"])
+        model.type("换词"); files.update.last!(.partial(better + [old])); #expect(!ids(model).contains("旧"))
+    }
+    @Test func 失效的行留在自己那组的原位() {
+        let model = model(), folders = [row("夹1", .folders), row("夹2", .folders)], texts = [row("文1", .files), row("文2", .files)]
+        for source in [apps, other] { source.update.last!(.finished([])) }
+        commands.update.last!(.finished([])); files.update.last!(.finished(folders + texts))
+        model.select(.init(source: "文件", item: "夹2")); model.rewrite("词", [])
+        files.update.last!(.finished([folders[0]] + texts)); commands.update.last!(.finished([row("命1"), row("命2")]))   // 上面多出一组，它也不掉进别的组
+        for source in [apps, other] { source.update.last!(.finished([])) }
+        #expect(ids(model) == ["命1", "命2", "夹1", "夹2", "文1", "文2"] && model.selected?.unavailable == "已失效，请重新选择" && model.pending == nil)
+        // 整组都没有了，它还在。
+        model.rewrite("词", []); files.update.last!(.finished(texts)); commands.update.last!(.finished([]))
+        for source in [apps, other] { source.update.last!(.finished([])) }
+        #expect(ids(model) == ["夹2", "文1", "文2"] && titles(model) == [.folders, .files])
+    }
+    @Test func 按住Cmd时来了新结果_数字对应的行不变_那行没了就不起作用() {
+        let model = model()
+        commands.update.last!(.finished([])); files.update.last!(.partial([row("文1", .files, level: 1), row("文2", .files, level: 1), row("文3", .files, level: 1)]))
+        model.number(true)
+        func numbers() -> [String: Int] { model.rows.reduce(into: [:]) { $0[$1.id.item] = model.number(of: $1.id) } }
+        #expect(numbers() == ["文1": 1, "文2": 2, "文3": 3])
+        apps.update.last!(.finished([row("应")])); files.update.last!(.finished([row("文0", .files), row("文1", .files, level: 1), row("文3", .files, level: 1)]))
+        model.number(true)   // 又按下 ⇧ 之类，⌘ 没松开过
+        #expect(numbers() == ["文1": 1, "文3": 3] && !model.pick(2) && !model.pick(4))
+        #expect(model.pick(3) && model.selection?.item == "文3")
+        model.number(false); model.number(true); #expect(numbers()["应"] == 1)
+    }
+    @Test func 按着Cmd粘贴或换类别_新列表重新编号_编好后同样不变() {
+        let model = model()
+        func numbers() -> [String: Int] { model.rows.reduce(into: [:]) { $0[$1.id.item] = model.number(of: $1.id) } }
+        commands.update.last!(.finished([row("旧1"), row("旧2"), row("旧3")])); model.number(true); #expect(numbers()["旧3"] == 3)
+        model.type("粘贴的"); #expect(!model.pick(1))   // 还没有结果
+        commands.update.last!(.finished([row("新1"), row("旧3")])); #expect(numbers() == ["新1": 1, "旧3": 2])
+        apps.update.last!(.finished([row("应")])); files.update.last!(.partial([row("文", .files)])); #expect(numbers() == ["新1": 1, "旧3": 2])
+        #expect(model.pick(2) && model.selection?.item == "旧3" && model.pick(1) && model.selection?.item == "新1")
+        model.choose(.files); files.update.last!(.finished([row("文", .files)])); #expect(numbers() == ["文": 1])
+        model.number(false); model.type("又换"); commands.update.last!(.finished([row("命")])); #expect(numbers().isEmpty)
+        model.number(true); model.close(); model.open(); commands.update.last!(.finished([row("命")])); #expect(numbers().isEmpty)   // 收起后听不到松开
+    }
+    @Test func 浏览时各十个全都列出_这一层在前_中间一道分界() {
+        let model = model("")
+        model.rewrite("", [place])
+        files.update.last!(.finished((0..<10).map { row("夹\($0)", .folders) } + (0..<10).map { row("文\($0)", .files) }))
+        #expect(ids(model).count == 20 && titles(model) == [.folders, .files] && model.rows.allSatisfy { $0.total == nil } && !model.blocks.contains(where: \.isFirstDeeper))
+        model.type("2")
+        files.update.last!(.finished([row("深", .files, isDeeper: true), row("浅", .files, level: 3), row("深2", .files, level: 1, isDeeper: true), row("夹深", .folders, isDeeper: true)]))
+        #expect(ids(model) == ["夹深", "浅", "深", "深2"] && model.blocks.filter(\.isFirstDeeper).map(\.id) == [.row(.init(source: "文件", item: "深"))])   // 没有这一层的，上面不画线
+        #expect(height(model) == 16 + 28 * 2 + 44 * 4 + 13)
+    }
+    @Test func 类别换词不丢_改写成别的范围与收起才回到全部_原词重试不变() {
+        let model = model()
+        #expect(model.categories == [.apps, .folders, .files, .commands] && model.showsCategories)
+        model.choose(.files); model.type("另一个词"); #expect(model.category == .files && files.requests.last?.category == .files)
+        model.rewrite("另一个词", []); #expect(model.category == .files)
+        model.rewrite("", [place]); #expect(model.category == nil && files.requests.last?.category == nil)
+        model.choose(.folders); model.close(); #expect(model.category == nil)
+        model.open(); #expect(!model.showsCategories && files.requests.last?.category == nil)   // 空输入与以前一样矮
+        for wanted in [SearchCategory.apps, .folders, .files, .commands, nil] { model.chooseNext(); #expect(model.category == wanted) }
+    }
+    @Test func 提示条放进所属的组_没写类别的在末尾() {
+        let model = model()
+        for source in [commands, other] { source.update.last!(.finished([])) }
+        apps.update.last!(.finished([row("应")]))
+        files.update.last!(SearchBatch(items: [row("文", .files)], isFinal: true, notices: [SearchNotice(id: "末", text: "末尾"), SearchNotice(id: "夹", text: "略过了 3 个", category: .folders)]))
+        #expect(model.blocks.map(\.id) == [.row(.init(source: "应用", item: "应")), .strip("文件/夹"), .row(.init(source: "文件", item: "文")), .strip("文件/末")] && titles(model) == [.apps, .folders, .files])
+        #expect(height(model) == 16 + (28 + 44) * 2 + (28 + 48) + 48)
+    }
+
+    func view(_ model: SearchModel, _ run: @escaping (SearchResult.Action) -> Void = { _ in }) -> Offstage {
+        Offstage(SearchView(model: model, field: NSTextField()) {} run: { run($0) }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+    }
+    @Test func 选目录的卡能勾_三个按钮都在_高度照实算() async throws {
+        let model = model()
+        var isOn = true, ran: [String] = []
+        func card(_ text: String) -> SearchBatch {
+            func button(_ title: String) -> SearchResult.Action { .init(id: title, title: title, symbol: "folder", effect: .run {}) }
+            return SearchBatch(items: [], isFinal: true, notices: [SearchNotice(id: "first", text: text, button: button("开始"), category: .files,
+                options: [SearchControl(id: "desktop", title: "桌面", isOn: isOn) { isOn.toggle() }, SearchControl(id: "documents", title: "文稿", isOn: true) {}, SearchControl(id: "downloads", title: "下载", isOn: true) {}],
+                moreButtons: [button("不用"), button("选其他…")])])
+        }
+        for source in [commands, other] { source.update.last!(.finished([])) }
+        var app = row("应"); app.subtitle = "应用程序"
+        apps.update.last!(.finished([app])); files.update.last!(card("选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。"))
+        #expect(height(model) == 16 + 28 + 50 + 28 + 160 && !model.isEmptyResult)   // 画板 BaseSearchFirst
+        let shown = view(model) { ran.append($0.id) }
+        for title in ["不用", "选其他…", "开始"] { try #require(shown.labeled(title)).press() }
+        #expect(ran == ["不用", "选其他…", "开始"])
+        let box = try #require(shown.labeled("桌面")), asked = files.requests.count
+        #expect((box.value as? Int) == 1); box.press()
+        #expect(await eventually { !isOn } && files.requests.count == asked + 1 && commands.requests.count == 2)
+        files.update.last!(card("选几个文件夹\n" + String(repeating: "说明很长，要折行。", count: 9)))
+        #expect(height(model) == 16 + 28 + 50 + 28 + 160 + 17)
+        #expect(await eventually { (shown.labeled("桌面")?.value as? Int) == 0 })
+    }
+    @Test func 没有结果写来源给的话_高度跟着行数() {
+        let model = model()
+        for source in [commands, apps, other] { source.update.last!(.finished([])) }
+        files.update.last!(.finished([])); #expect(model.emptyText == "没有结果" && SearchLayout.height(of: model) == 60 + 36 + 116 && view(model).texts.contains("清除输入"))
+        files.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [.init(id: "x", title: "换个目录…", symbol: "folder", effect: .run {})], emptyText: "没有结果\n查了：工作、个人\n没查：隐藏文件夹、开发缓存"))
+        #expect(model.isEmptyResult && SearchLayout.content(of: model) == 176)
+        let texts = view(model).texts
+        #expect(texts.contains("查了：工作、个人\n没查：隐藏文件夹、开发缓存") && texts.contains("换个目录…") && !texts.contains("清除输入"))
+        model.clear(); model.choose(.files); files.update.last!(SearchBatch(items: [], isFinal: true, emptyText: "输入文件名"))
+        #expect(model.isEmptyResult && !view(model).texts.contains("清除输入"))   // 没有可清除的
+    }
+    @Test func 类别条能点_组名是标题_总数念得出() async throws {
+        let model = model()
+        for source in [commands, apps, other] { source.update.last!(.finished([row(source.descriptor.id)])) }
+        files.update.last!(.finished((0..<5).map { row("文\($0)", .files) }))
+        let shown = view(model), texts = shown.texts
+        #expect(["全部", "文件夹", "应用"].allSatisfy(texts.contains) && shown.labeled("全部文件")?.value as? String == "5 项")
+        try #require(shown.labeled("文件夹")).press(); #expect(await eventually { model.category == .folders })
+    }
+    @Test func 选中的滚进来_一组的第一行连组名一起露出来() async throws {
+        func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }
+        let model = model()
+        commands.update.last!(.finished((0..<4).map { row("命\($0)") })); apps.update.last!(.finished((0..<4).map { row("应\($0)") })); other.update.last!(.finished([]))
+        files.update.last!(.finished((0..<4).map { row("文\($0)", .files) }))
+        let shown = view(model), clip = try #require(find(shown.view)).contentView
+        /// 等到这一段都露出来。纵坐标从第一个组名算起。
+        func isShown(_ top: CGFloat, _ bottom: CGFloat) async -> Bool {
+            await eventually { shown.view.layoutSubtreeIfNeeded(); return clip.documentVisibleRect.minY <= top && clip.documentVisibleRect.maxY >= bottom }
+        }
+        #expect(await isShown(0, 204))
+        model.select(model.rows[11].id); #expect(await isShown(568, 612), "\(clip.documentVisibleRect)")
+        model.select(model.rows[4].id); #expect(await isShown(204, 276), "\(clip.documentVisibleRect)")   // 组名 28，行 44
+        model.select(model.rows[0].id); #expect(await isShown(0, 72), "\(clip.documentVisibleRect)")
+    }
+}
+
 /// 真实面板加真实按键事件。
 @MainActor @Suite(.serialized, .ownsScreen) struct 搜索面板 {
     let shell = RecordingShell()
@@ -201,7 +400,7 @@ import Testing
             #expect(panel.frame == CGRect(x: left, y: top - height, width: 680, height: height), sourceLocation: line)
         }
         check(1, 60 + 16 + 44); check(8, 60 + 368); check(11, 60 + 368)
-        try type("无", in: panel); #expect(panel.frame.height == 428); check(0, 60 + 150)
+        try type("无", in: panel); #expect(panel.frame.height == 428); check(0, 60 + 116)
         #expect(panel.model.isEmptyResult && !SearchLayout.hasFooter(panel.model))
         check(2, 60 + 16 + 88)
         try type("词", in: panel)
@@ -357,7 +556,7 @@ import Testing
         panel.model.toggleActions(); await click(100, 60 + 8 + 88 + 15, in: panel)     // 列表下方的空白
         #expect(await eventually { !panel.model.isActionsOpen } && panel.model.selection?.item == "2")
         try type("无", in: panel); source.update[2](.finished([]))
-        await click(340, 60 + 92, in: panel)
+        await click(340, 60 + 77, in: panel)
         #expect(await eventually { source.asked.last == "" } && panel.field.stringValue.isEmpty && panel.firstResponder === editor && panel.isKeyWindow)
     }
 }

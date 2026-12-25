@@ -16,7 +16,8 @@ enum FileRows {
                             accessories: [day.map { .text($0) }, hit.level == 4 ? .tag("正文") : nil].compactMap(\.self),
                             isDimmed: isGone, unavailable: isGone ? gone : nil,
                             preview: !isGone && hasPreview(hit) ? SearchResult.Preview(file: url, details: details) : nil,
-                            quickLook: isGone ? nil : url, details: details, actions: isGone ? [] : actions)
+                            quickLook: isGone ? nil : url, details: details, actions: isGone ? [] : actions,
+                            category: hit.kind == .folder && !Packages.contains(hit.name) ? .folders : .files)
     }
 
     /// 「12月20日」，不是今年的带年份。

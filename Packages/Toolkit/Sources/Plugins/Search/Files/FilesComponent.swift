@@ -22,7 +22,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                    Capability.dataFolder.id, Capability.workload.id],
         background: "监听已添加目录里的改动", storedData: ["目录索引（只有文件名与位置，没有正文）"], symbol: "doc",
         resume: "search.files.sync", data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")],
-        sources: [SearchSourceDescriptor(id: FileToken.source, title: "文件", order: 20, understandsTokens: true)])
+        sources: [SearchSourceDescriptor(id: FileToken.source, title: "文件", order: 20, understandsTokens: true, categories: [.folders, .files])])
 
     private let context: ComponentContext
     private var owner: Owner { context.owner }

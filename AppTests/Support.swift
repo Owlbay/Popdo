@@ -42,7 +42,9 @@ import Testing
     private(set) var update: [(SearchBatch) -> Void] = []
     /// 每次查询交出的任务，只等着被取消。
     private(set) var tasks: [Task<Void, Never>] = []
-    init(_ id: String, order: Int = 0, understandsTokens: Bool = false) { descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens) }
+    init(_ id: String, order: Int = 0, understandsTokens: Bool = false, categories: Set<SearchCategory> = []) {
+        descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens, categories: categories)
+    }
     func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         requests.append(request); targets.append(target); self.update.append(update)
         let task = Task { _ = try? await Task.sleep(for: .seconds(60)) }

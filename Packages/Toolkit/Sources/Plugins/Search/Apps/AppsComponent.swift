@@ -12,7 +12,7 @@ public final class AppsComponent: SearchProviding {
         ],
         optional: [Capability.appFolders.id, Capability.appWorkspace.id, Capability.preferences.id, Capability.clipboard.id, Capability.files.id, Capability.reveal.id],
         symbol: "a.square",
-        sources: [SearchSourceDescriptor(id: "apps", title: "应用", order: 10)])
+        sources: [SearchSourceDescriptor(id: "apps", title: "应用", order: 10, categories: [.apps])])
 
     private let context: ComponentContext
     private var owner: Owner { context.owner }
