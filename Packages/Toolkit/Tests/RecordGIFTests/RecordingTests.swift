@@ -217,6 +217,7 @@ import ToolkitTestSupport
         try FileManager.default.removeItem(at: try #require(rig.fakes.folders.existing(.cache, of: rig.id)))
         rig.bar.press("停止")
         #expect(await soon { rig.asked == ["没有录到画面"] })
+        #expect(rig.fakes.prompts.asked[0].detail == "录制出错。")
         #expect(rig.component.unsaved.isEmpty && rig.results.isEmpty)
         // 停用时已经在存这一段的，当场知道没有了。
         var error: ActionError?
@@ -226,6 +227,33 @@ import ToolkitTestSupport
         await saving.value
         #expect(await task.value.isSuccess)
         #expect(rig.asked == ["没有录到画面"] && rig.bench.ledger.entries().isEmpty)
+    }
+    /// 按种类说原因，不认字：三句换成别的字照样说得出，听着像原因却没有种类的不说。
+    @Test(arguments: [ClipWriter.Failure.overloaded, .diskFull, .broken]) func 原因换了说法_照样说得出(_ failure: ClipWriter.Failure) async throws {
+        let task = try await rig.prepare(), component = rig.component   // 停在准备条上，组件才在
+        #expect(try await component.askAgain(FakeLiveCapture.region, .failed(failure == .diskFull ? .diskFull : .capture, "换了说法"), failure) == nil)
+        #expect(try await component.askAgain(FakeLiveCapture.region, .failed(.capture, "录制出错"), nil) == nil)
+        #expect(rig.fakes.prompts.asked.map(\.detail) == ["换了说法。", "开始后马上就停止了。"])
+        rig.live.cancel()
+        #expect(await task.value.error == .cancelled)
+    }
+    @Test(arguments: [(LiveFault.broken, "换了说法", "换了说法。"), (.systemAudio, "系统声音中断", "开始后马上就停止了。")])
+    func 采集没开始_流断了才说原因(_ fault: LiveFault, _ text: String, _ detail: String) async throws {
+        let task = try await rig.prepare()
+        rig.live.nextStartError = .failed(.capture, text); rig.live.nextStartFault = fault
+        rig.live.begin()
+        #expect(await task.value.isSuccess)
+        #expect(rig.asked == ["没有录到画面"] && rig.fakes.prompts.asked[0].detail == detail)
+    }
+    /// 一帧没写成就停了，写入器说得出为什么。
+    @Test(arguments: [(false, "处理不过来。"), (true, "磁盘已满。")]) func 一帧没写成_说写入器停下的原因(_ isFull: Bool, _ detail: String) async throws {
+        // 别处把画面的额度占满了。
+        let work = try #require(rig.bench.capabilities.service(.workload, for: rig.bench.ledger.host)), other = try work.begin("占满额度", .foreground), full = try #require(try other.offer(.videoFrames, bytes: WorkLane.videoFrames.maxBytes))
+        let task = try await rig.record(1)
+        if isFull { rig.pressure.setFree(1000); rig.session.send(at: 5.5) } else { for time in stride(from: 1.2, through: 4, by: 0.2) { rig.session.send(at: time) } }
+        #expect(await task.value.isSuccess)
+        #expect(rig.asked == ["没有录到画面"] && rig.fakes.prompts.asked[0].detail == detail)
+        full.release(); other.finish()
     }
     /// 不论先用到哪一个，包括只是转换一个文件。
     @Test(arguments: [true, false]) func 上次意外退出留下的_第一次用到时清掉(records: Bool) async throws {

@@ -38,7 +38,7 @@ enum Ended: Equatable {
     private let library: ClipLibrary, prompts: any Prompts
     /// 恢复目录里的编号；没留下东西时为 nil。
     private(set) var clip: UUID?
-    /// 写入一方要求停下的原因。
+    /// 写入一方要求停下的原因，或采集自己断了。
     private(set) var failure: ClipWriter.Failure?
     /// 起步了，首帧还没到。
     private(set) var isStarting = true
@@ -73,6 +73,7 @@ enum Ended: Equatable {
             try await session.start(delivering: writer!)
         } catch {
             isStarting = false
+            if session.fault == .broken { failure = .broken }
             await writer?.cancel()
             drop()
             throw isUnwanted ? .cancelled : error

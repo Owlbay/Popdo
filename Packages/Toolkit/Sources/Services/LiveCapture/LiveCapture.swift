@@ -44,6 +44,8 @@ public enum LiveOutcome: Sendable {
     var clock: SessionClock { get }
     /// `state` 变化时发；不随帧发。
     var changes: ChangeSignal { get }
+    /// 以 `.failed` 结束的是哪一种毛病。那句说明只给人看，要判断就看这里。
+    var fault: LiveFault? { get }
     /// 建流并开始送帧，首个完整帧送到 `sink` 之后返回。只能调用一次。抛错即会话已经结束，席位与窗口都已放掉。
     func start(delivering sink: any LiveSink) async throws(ActionError)
     /// 立即停采集与收音：调用之后不会再有一帧送到 `sink`。席位与麦克风占用保留。
@@ -66,6 +68,8 @@ public enum LiveOutcome: Sendable {
     /// 等到会话结束并收完尾，主动或被动都算。Task 取消不会提前返回。
     func ended() async -> LiveEnding
 }
+
+extension LiveSession { public var fault: LiveFault? { nil } }
 
 /// 收帧的一方。依次调用，不会同时进来两次；每段的首帧在主线程上，其余在采集队列上。不得阻塞，也不得反过来等主线程或会话的方法。
 /// 时间都在会话时间轴上：首个完整帧为 0，暂停不占时间，也不会倒退。继续后的首帧可能与暂停前最后一帧同一时刻，写入器要求严格递增的自己错开。
@@ -151,6 +155,13 @@ public enum LiveState: Sendable, Equatable {
     case ready, running
     case paused(LivePause)
     case ended(LiveEnding.Reason)
+}
+public enum LiveFault: Sendable, Equatable {
+    /// 首帧之前窗口大小就变了。
+    case framingChanged
+    case systemAudio
+    /// 流自己断了或起不来，系统没说出更具体的原因。
+    case broken
 }
 public enum LivePause: Sendable, Equatable {
     case byUser

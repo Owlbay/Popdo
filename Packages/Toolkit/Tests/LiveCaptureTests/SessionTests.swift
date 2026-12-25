@@ -302,7 +302,13 @@ import ToolkitTestSupport
         studio.engine.last.output.stopped(.other(1))
         studio.engine.frame()
         #expect(await session.ended() == LiveEnding(reason, elapsed: .seconds(1)))
+        #expect(session.fault == (reason == .failed("录制出错") ? .broken : nil))
         #expect(tape.times == [0] && studio.isClean)
+    }
+    @Test func 录着时系统声音断了_与流断了分得开() async throws {
+        let (session, _) = try await studio.running(system: true)
+        studio.engine.last.output.stopped(.systemAudio)
+        #expect(await session.ended().reason == .failed("系统声音中断") && session.fault == .systemAudio && studio.isClean)
     }
     /// 撤权时的错误码没有承诺，按预检的结果算。
     @Test(arguments: [EngineFailure.permission, .other(-3821), .other(-3805)]) func 流停时权限已收回算撤权(_ failure: EngineFailure) async throws {
@@ -398,7 +404,7 @@ import ToolkitTestSupport
         resize(CGSize(width: 150, height: 100))
         if isPolled { await studio.look() } else { studio.engine.frame(shape: .init(content: CGRect(x: 0, y: 0, width: 60, height: 40), scale: 0.8)) }
         #expect(await starting.value == .failed(.capture, "窗口大小变了"))
-        #expect(await session.ended() == LiveEnding(.failed("窗口大小变了"), elapsed: .zero))
+        #expect(await session.ended() == LiveEnding(.failed("窗口大小变了"), elapsed: .zero) && session.fault == .framingChanged)
         #expect(tape.times.isEmpty && studio.engine.log == ["建流", "停流"] && studio.isClean)
     }
     /// 目标此刻的大小没变，只有帧的样子不同：靠比对样子拦下。
@@ -592,6 +598,6 @@ import ToolkitTestSupport
         let session = try await studio.ready()
         studio.engine.state.withLock { $0.failures = [.other(-3802)] }
         #expect(await thrown { try await session.start(delivering: Tape()) } == .failed(.capture, "录制出错"))
-        #expect(session.state == .ended(.failed("录制出错")) && studio.isClean)
+        #expect(session.state == .ended(.failed("录制出错")) && session.fault == .broken && studio.isClean)
     }
 }

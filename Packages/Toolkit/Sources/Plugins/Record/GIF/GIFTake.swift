@@ -47,6 +47,7 @@ private final class Capped: LiveSink {
     let call: Invocation, session: any LiveSession, source = ContentSource()
     private let library: ClipLibrary, prompts: any Prompts
     private(set) var clip: UUID?
+    /// 写入一方要求停下的原因，或采集自己断了、录好的读不出来。
     private(set) var failure: ClipWriter.Failure?
     /// 结尾缺了什么。
     private(set) var gap: String?
@@ -80,6 +81,7 @@ private final class Capped: LiveSink {
             try await session.start(delivering: Capped(writer!, limit: GIFExport.longest) { [weak self] in self?.fill() })
         } catch {
             isStarting = false
+            if session.fault == .broken { failure = .broken }
             await writer?.cancel()
             drop()
             throw isUnwanted ? .cancelled : error
@@ -102,14 +104,20 @@ private final class Capped: LiveSink {
         if isDiscarded { await writer.cancel(); drop(); throw .cancelled }
         let waiting = Task { [place] in await RecordFinishing.show(at: place) }
         defer { waiting.cancel() }
+        let summary: ClipWriter.Summary
+        do throws(ActionError) { summary = try await writer.finish(at: elapsed) } catch { drop(); throw error }
         do throws(ActionError) {
-            let summary = try await writer.finish(at: elapsed), done = try await library.finish(clip)
+            let done = try await library.finish(clip)
             gap = summary.gap(in: done)
             return done
-        } catch { drop(); throw error }
+        } catch { drop(.broken); throw error }
     }
     /// 动图不做恢复，没用上的当场删。
-    func drop() { if let clip { try? library.remove(clip) }; clip = nil }
+    func drop(_ failure: ClipWriter.Failure? = nil) {
+        if let failure { self.failure = failure }
+        if let clip { try? library.remove(clip) }
+        clip = nil
+    }
 
     // MARK: 控制
 

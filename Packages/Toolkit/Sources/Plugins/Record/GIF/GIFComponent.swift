@@ -86,14 +86,14 @@ import RecordCommon
             await session.stop()
             // 写入的一方备好了却开始不了：没有画面，或目标刚好不在了。
             switch error {
-            case .failed where take.isReady, .stale where take.isReady: return try await askAgain(session.target, error)
+            case .failed where take.isReady, .stale where take.isReady: return try await askAgain(session.target, error, take.failure)
             default: throw error
             }
         }
         do throws(ActionError) {
             let clip = try await take.finish(ending)
             guard context.owner.isActive, !Task.isCancelled, let video = await VideoFile.open(clip.url) else {
-                take.drop()
+                take.drop(.broken)
                 throw context.owner.isActive && !Task.isCancelled ? .failed(.capture, "录制出错") : .cancelled
             }
             // 打开文件时可能刚好停用。
@@ -106,7 +106,7 @@ import RecordCommon
         } catch {
             guard case .failed = error, take.clip == nil, context.owner.isActive, !Task.isCancelled else { throw error }
             take.settle(nil)   // 片段已经没了：问的时候不能还算「录制中」，否则停用、退出会去保存它，一直等到这里答完
-            return try await askAgain(session.target, error)
+            return try await askAgain(session.target, error, take.failure)
         }
     }
     /// 停在准备条上，直到开始或离开。
@@ -133,9 +133,10 @@ import RecordCommon
             leaving[id] = nil
         }
     }
-    private func askAgain(_ target: ScreenTarget, _ error: ActionError) async throws(ActionError) -> ScreenTarget? {
-        // 写入的一方说得出原因就照说。
-        let why: String? = if case .failed(_, let text) = error, ["磁盘已满", "处理不过来", "录制出错"].contains(text) { text } else { nil }
+    /// - Parameter failure: 哪一种毛病；说不出原因的是 nil。
+    func askAgain(_ target: ScreenTarget, _ error: ActionError, _ failure: ClipWriter.Failure?) async throws(ActionError) -> ScreenTarget? {
+        // 说得出原因就照说。看种类，不认字：字会跟着界面语言变。
+        let why: String? = if failure != nil, case .failed(_, let text) = error { text } else { nil }
         let answer = await (try context.service(.prompts)).ask(Question(title: "没有录到画面", detail: why.map { "\($0)。" } ?? "开始后马上就停止了。", icon: .recordFailure,
                                                                         buttons: [.init(id: "close", title: "关闭", role: .cancel), .init(id: "again", title: "重新录", role: .primary)]))
         if Task.isCancelled { throw .cancelled }

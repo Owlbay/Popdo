@@ -9,6 +9,7 @@ import CoreGraphics
     private(set) var state = LiveState.ready
     private(set) var clock = SessionClock()
     let changes = ChangeSignal()
+    private(set) var fault: LiveFault?
 
     /// 正在开或开着的一段。
     private struct Run {
@@ -83,7 +84,7 @@ import CoreGraphics
     }
     /// 取景变了：停在这里，等 `reconfirm()`。第一段还没有首帧就变了，没有可留的，直接结束。
     private func reframe() {
-        if state == .ready { finish(.failed("窗口大小变了")) } else { abandon(); enter(.paused(.framingChanged)) }
+        if state == .ready { finish(.failed("窗口大小变了"), .framingChanged) } else { abandon(); enter(.paused(.framingChanged)) }
     }
 
     // MARK: 一段的开与停
@@ -131,7 +132,7 @@ import CoreGraphics
                 run.arrive.yield(.running)
             }
         case .reframed: reframe()
-        case .stopped(let failure): if state == .running { finish(reason(for: failure)) } else { run.arrive.yield(.failed(failure)) }
+        case .stopped(let failure): if state == .running { finish(for: failure) } else { run.arrive.yield(.failed(failure)) }
         }
     }
     /// 立即停：返回时不会再有一帧送出去，计时也停在这一刻。流本身稍后才停完，由 `draining` 记着。
@@ -172,7 +173,7 @@ import CoreGraphics
                 case .microphone where microphone != nil: .microphoneFailed
                 default: nil
                 }
-                guard let question else { finish(reason(for: failure)); throw refusal }
+                guard let question else { finish(for: failure); throw refusal }
                 let asking = Task { [kit] in await kit.ask(question) }
                 mine.asking = asking
                 let answer = await withTaskCancellationHandler { await asking.value } onCancel: { asking.cancel() }
@@ -186,16 +187,20 @@ import CoreGraphics
     private func drop(_ failure: EngineFailure) {
         if failure == .systemAudio { audio.system = nil } else { audio.microphone = nil; microphone = nil; seat.releaseMicrophone() }
     }
-    private func reason(for failure: EngineFailure) -> LiveEnding.Reason {
+    private func finish(for failure: EngineFailure) {
+        let (reason, fault) = cause(of: failure)
+        finish(reason, fault)
+    }
+    private func cause(of failure: EngineFailure) -> (LiveEnding.Reason, LiveFault?) {
         // 撤权时的错误码没有承诺，录制中途一律以再问一次系统的结果为准；建流时就说没有权限的，照它说的算。
-        if !kit.permissions.isGranted(.screenCapture) || failure == .permission && state != .running { return .permissionRevoked }
-        if failure == .stoppedByUser { return .stopped }
-        if case .gone(let reason) = look() { return reason }
+        if !kit.permissions.isGranted(.screenCapture) || failure == .permission && state != .running { return (.permissionRevoked, nil) }
+        if failure == .stoppedByUser { return (.stopped, nil) }
+        if case .gone(let reason) = look() { return (reason, nil) }
         return switch failure {
-        case .targetGone: .targetClosed
-        case .microphone: .microphoneLost
-        case .systemAudio: .failed("系统声音中断")
-        case .permission, .stoppedByUser, .other: .failed("录制出错")
+        case .targetGone: (.targetClosed, nil)
+        case .microphone: (.microphoneLost, nil)
+        case .systemAudio: (.failed("系统声音中断"), .systemAudio)
+        case .permission, .stoppedByUser, .other: (.failed("录制出错"), .broken)
         }
     }
     /// 会话已经结束时，等在 `start`、`resume` 里的一方收到什么。没有结束的，是取景变了，或被后来的暂停顶掉。
@@ -261,11 +266,11 @@ import CoreGraphics
         return await withCheckedContinuation { waiters.append($0) }
     }
     /// 唯一的收尾。先到的原因算数，后来的只等同一个结果。
-    @discardableResult private func finish(_ reason: LiveEnding.Reason) -> Task<LiveEnding, Never> {
+    @discardableResult private func finish(_ reason: LiveEnding.Reason, _ fault: LiveFault? = nil) -> Task<LiveEnding, Never> {
         if let closing { return closing }
         abandon()
         let ending = LiveEnding(reason, elapsed: clock.elapsed)
-        self.ending = ending
+        self.ending = ending; self.fault = fault
         watches = []; looking?.cancel(); sink = nil
         let task = Task { [seat, draining] in
             // 流真的停了才放麦克风与席位，否则下一位会和它撞上。
