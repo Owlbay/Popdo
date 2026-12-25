@@ -5,6 +5,12 @@ import Contracts
 import SwiftUI
 import Testing
 
+/// 空输入也问的来源替身。
+@MainActor private final class BlankSource: SearchSource {
+    let descriptor = SearchSourceDescriptor(id: "文件", title: "文件", order: 20, understandsTokens: true, categories: [.folders, .files], answersBlank: true)
+    private(set) var requests: [SearchRequest] = [], update: [(SearchBatch) -> Void] = []
+    func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { requests.append(request); self.update.append(update); return nil }
+}
 /// 组件里的来源替身：结果由测试送。不在文件夹里时 `甲/` 提成目录标签，路径与筛选照规格 search-navigation 第 2、3 节。
 private final class Finder: Component, SearchProviding {
     static var created = 0, ended: [UUID] = [], error: ActionError?
@@ -788,6 +794,71 @@ private final class Finder: Component, SearchProviding {
         fill(); #expect(panel.model.focus == .button("a/卡", "选其他…")); down(2); enter(); #expect(await eventually { ran == ["选其他…", "开始"] })
         fill(isDone: true); #expect(panel.model.selection?.item == "1" && isOn == ["桌面": false, "文稿": true] && panel.firstResponder === panel.field.currentEditor())
     }
+    /// 选目录后系统一个个问：面板与词都留着，用户走开了才收。
+    private func ask(_ body: @escaping @MainActor () async -> Void) -> SearchResult.Action { .init(id: "开始", title: "开始", symbol: "checkmark", staysOpen: true, effect: .run { await body() }, asksSystem: true) }
+    /// 打开着、写了「报价」的面板，鼠标是假的。
+    private func asking() throws -> (panel: SearchPanel, mouse: FakeMouse) {
+        let mouse = FakeMouse(), panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), mouse: mouse, target: { nil }, ask: { _ in .cancel })
+        panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field)
+        try #require(panel.field.currentEditor() as? NSTextView).insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
+        return (panel, mouse)
+    }
+    @Test func 等授权时失去键盘不收_连着几次_答完拿回键盘() async throws {
+        let (panel, _) = try asking(); defer { panel.dismiss() }
+        var isDone = false, regained = 0, tell: ((SearchPanel.FrontApp) -> Void)?; panel.regain = { regained += 1 }
+        panel.watchSwitches = { body in tell = body; body(.init(id: 7, isOurs: false, isRegular: true)); return Subscription { tell = nil } }
+        panel.run(ask { while !isDone { try? await Task.sleep(for: .milliseconds(1)) } })
+        for _ in 0..<3 {
+            panel.resignKey(); tell?(.init(id: 9, isOurs: false, isRegular: false)); #expect(panel.isOpen && panel.model.query == "报价")   // 授权窗
+            tell?(.init(id: 7, isOurs: false, isRegular: true)); panel.becomeKey(); #expect(panel.isOpen && panel.field.stringValue == "报价")   // 关掉后前台还给原来的
+        }
+        panel.resignKey(); #expect(regained == 0); isDone = true
+        #expect(await eventually { regained == 1 } && panel.isOpen && panel.model.query == "报价" && tell == nil)
+        panel.resignKey(); #expect(!panel.isOpen)   // 之后照常
+    }
+    @Test(arguments: ["换到别的应用", "点了原来的应用", "鼠标按着失去键盘"]) func 等授权时走开就收起_照样加完(way: String) async throws {
+        let (panel, mouse) = try asking(); defer { panel.dismiss() }
+        var isGoing = false, isDone = false, regained = 0, tell: ((SearchPanel.FrontApp) -> Void)?; panel.regain = { regained += 1 }
+        panel.watchSwitches = { body in tell = body; body(.init(id: 7, isOurs: false, isRegular: true)); return Subscription { tell = nil } }
+        panel.run(ask { while !isGoing { try? await Task.sleep(for: .milliseconds(1)) }; isDone = true })
+        switch way {
+        case "换到别的应用": panel.resignKey(); #expect(panel.isOpen); tell?(.init(id: 8, isOurs: false, isRegular: true))
+        case "点了原来的应用": panel.resignKey(); tell?(.init(id: 9, isOurs: false, isRegular: false)); mouse.isDown = true; tell?(.init(id: 7, isOurs: false, isRegular: true))
+        default: mouse.isDown = true; panel.resignKey(); mouse.release()
+        }
+        #expect(!panel.isOpen && tell == nil); isGoing = true; #expect(await eventually { isDone }); try? await Task.sleep(for: .milliseconds(20)); #expect(regained == 0 && !panel.isOpen)
+    }
+    /// 选好文件夹后键盘先回到面板，授权窗再把它拿走，`FocusKeeper` 趁机把前台还给原来的应用。
+    @Test func 就地选文件夹后接着问授权_面板还在_没加上的写在底栏() async throws {
+        let (panel, _) = try asking(); defer { panel.dismiss() }
+        var step = 0, regained = 0, tell: ((SearchPanel.FrontApp) -> Void)?, front: ((Bool) -> Void)?; panel.regain = { regained += 1 }
+        panel.watchFront = { front = $0; return Subscription { front = nil } }
+        panel.watchSwitches = { body in tell = body; body(.init(id: 7, isOurs: false, isRegular: true)); return Subscription { tell = nil } }
+        func arrive(_ id: pid_t, isOurs: Bool = false, isRegular: Bool = true) { front?(isOurs); tell?(.init(id: id, isOurs: isOurs, isRegular: isRegular)) }
+        panel.run(.init(id: "add", title: "添加目录…", symbol: "folder", failureTitle: "没有添加", staysOpen: true, opensWindow: true, effect: .run { () throws(ActionError) in
+            while step == 0 { try? await Task.sleep(for: .milliseconds(1)) }; throw .failed(.file, "「归档盘」读不了")
+        }, asksSystem: true))
+        arrive(1, isOurs: true); panel.resignKey(); #expect(panel.isOpen); panel.becomeKey()
+        panel.resignKey(); arrive(7); #expect(panel.isOpen && panel.model.query == "报价"); step = 1
+        #expect(await eventually { regained == 1 } && panel.isOpen && panel.model.status == "没有添加：「归档盘」读不了")
+    }
+    /// 刚打开时的卡：在最上面，选中的是命令，回车不会碰到它；晚到时也不换选中。
+    @Test func 刚打开的卡在最上面_晚到也不换选中_写了字照旧在组末() throws {
+        let commands = ManualSource("命令"), files = BlankSource()
+        let model = SearchModel(center: CommandRouter.stub(), sources: [commands, files], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        let card = SearchNotice(id: "卡", text: "选几个文件夹\n说明", button: ask {}, category: .files, options: [SearchControl(id: "a", title: "整个个人文件夹", isOn: true) {}])
+        func command(_ id: String) -> SearchResult { var row = item(id); row.category = .commands; return row }
+        model.open(); #expect(files.requests.count == 1)
+        commands.update.last!(.finished([command("一"), command("二")])); files.update.last!(SearchBatch(items: [], isFinal: false))
+        #expect(!model.isLoading && model.status == nil && model.selection?.item == "一" && model.blocks.allSatisfy { $0.title == nil }); let bare = SearchLayout.content(of: model)
+        files.update.last!(SearchBatch(items: [], isFinal: true, notices: [card]))
+        #expect(model.blocks.map(\.id) == [.strip("文件/卡"), .row(.init(source: "命令", item: "一")), .row(.init(source: "命令", item: "二"))] && model.blocks.allSatisfy { $0.title == nil })
+        #expect(model.selection?.item == "一" && model.focus == nil && SearchLayout.content(of: model) == bare + SearchLayout.card(model.strips[0], in: SearchLayout.width - 16).height + 4)
+        model.move(-1); #expect(model.focus == .button("文件/卡", "开始")); model.move(-1); #expect(model.focus == .option("文件/卡", "a")); model.move(2); #expect(model.selection?.item == "一" && model.focus == nil)   // 往上就走得到
+        files.update.last!(.finished([])); #expect(model.strips.isEmpty && model.selection?.item == "一")   // 系统搜索开了，撤下
+        model.type("报"); files.update.last!(SearchBatch(items: [], isFinal: true, notices: [card])); commands.update.last!(.finished([command("一")]))
+        #expect(model.blocks.last?.id == .strip("文件/卡"))
+    }
     @Test func 没有结果时回车按第一个按钮_上下键换到别的_空格仍是打字() async {
         var ran: [String] = [], beeps = 0; panel.beep = { beeps += 1 }
         func act(_ id: String) -> SearchResult.Action { .init(id: id, title: id, symbol: "folder", staysOpen: true, effect: .run { ran.append(id) }) }
@@ -799,6 +870,7 @@ private final class Finder: Component, SearchProviding {
     }
     @Test func 停着的按钮与勾选项有一圈框_也标成选中() async throws {
         let model = panel.model, card = SearchNotice(id: "卡", text: "选几个文件夹", button: .init(id: "开始", title: "开始", symbol: "", run: {}), options: [SearchControl(id: "桌面", title: "桌面", isOn: true) {}], moreButtons: [.init(id: "不用", title: "不用", symbol: "", run: {})])
+        model.type("词")
         source.update.last!(SearchBatch(items: [item("1")], isFinal: true, notices: [card]))
         /// 控件外面那一圈里有没有焦点框的颜色。
         func isRinged(_ name: String) throws -> Bool {

@@ -119,7 +119,7 @@ extension SearchCategory {
     private struct Work { let id: Int, title: String, task: Task<Void, Never>; var isShown = false, isCancelled = false }
     /// 改动的结果，写在底栏，下次输入时撤下。
     private struct Outcome { let text: String; var row: RowID?, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? }
-    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount? }
+    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false }
     /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
     struct Block: Identifiable {
         enum Content { case row(Row), strip(Strip) }
@@ -129,6 +129,8 @@ extension SearchCategory {
         var title: SearchCategory?
         /// 它上面是这一层，从它开始是更深处的，中间一道分界。
         var isFirstDeeper = false
+        /// 刚打开时放在最上面的卡，下面隔开一点才是别的。
+        var isLead = false
         var id: ID { switch content { case .row(let row): .row(row.id); case .strip(let strip): .strip(strip.id) } }
     }
 
@@ -243,7 +245,9 @@ extension SearchCategory {
         return selected.flatMap { $0.unavailable ?? (page?.isMenu == true && !isFiltering && actionIndex == nil ? Self.lostAction : nil) }
     }
     private static let lostAction = "这个动作已失效，请重新选择"
-    var isLoading: Bool { phases.values.contains(.loading) }
+    var isLoading: Bool { !loading.isEmpty }
+    /// 刚打开时，组件的来源只是在后台看要不要请用户先做什么，不是在找东西：不转圈，也不写「正在查…」。
+    private var loading: [SearchSourceDescriptor] { sources.filter { phases[$0.id] == .loading && !(isStart && $0.answersBlank) } }
     /// 第一批结果还没到，此时没有东西可显示。
     var isWaiting: Bool { rows.isEmpty && strips.isEmpty && isLoading }
     /// 底栏左侧：正在做的改动，失效原因，改动的结果，来源自己给的状态，或还在查的来源。
@@ -252,7 +256,7 @@ extension SearchCategory {
         if let unavailable, selected?.isDone != true || outcome == nil { return unavailable }
         if let outcome { return outcome.text }
         if isWaiting { return nil }
-        let loading = sources.filter { phases[$0.id] == .loading && batches[$0.id]?.status == nil }.map(\.title)
+        let loading = loading.filter { batches[$0.id]?.status == nil }.map(\.title)
         let texts = sources.compactMap { batches[$0.id]?.status } + (loading.isEmpty ? [] : ["正在查\(loading.joined(separator: "、"))"])
         return texts.isEmpty ? nil : texts.joined(separator: "，")
     }
@@ -277,6 +281,8 @@ extension SearchCategory {
     /// 空输入与以前一样矮；选了类别，或写了什么，才有类别条。
     var showsCategories: Bool { !categories.isEmpty && (category != nil || !isBlank) }
     private var isBlank: Bool { tokens.isEmpty && query.allSatisfy(\.isWhitespace) }
+    /// 刚打开的样子：「全部」里还没写字。
+    private var isStart: Bool { isBlank && category == nil }
     /// 进了某个文件夹：列的是它里面的，不设上限。
     private var isBrowsing: Bool { place != nil }
     /// 所在的文件夹。总在标签的最前面。
@@ -289,7 +295,7 @@ extension SearchCategory {
         groups.flatMap { group -> [Block] in
             var blocks = group.rows.enumerated().map { index, row in
                 Block(content: .row(row), isFirstDeeper: index > 0 && row.item.isDeeper && !group.rows[index - 1].item.isDeeper)
-            } + group.strips.map { Block(content: .strip($0)) }
+            } + group.strips.map { Block(content: .strip($0), isLead: group.isLead) }
             if isSplit, !blocks.isEmpty { blocks[0].title = group.category }
             return blocks
         }
@@ -356,7 +362,7 @@ extension SearchCategory {
     var group: SearchCategory? { isSplit ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
     /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
     var summary: String {
-        if isBlank && category == nil { return "" }   // 刚打开，还没找什么
+        if isStart { return "" }   // 还没找什么
         if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
         return groups.compactMap { group in group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
     }
@@ -549,8 +555,8 @@ extension SearchCategory {
         asks[id] = ask
         // 不认标签的来源答不了带标签的问题，留着它的结果就是上一个范围的残留（FIL-03）。
         let isOutOfScope = !tokens.isEmpty && !source.understandsTokens
-        // 「全部」里空输入只列宿主的，不为它创建组件（APP-03）。
-        let isSkipped = category.map { !answers(source, $0, tokens) } ?? (own == nil && isBlank)
+        // 「全部」里空输入只问宿主的，和说了只看偏好就能当场答的，不为别的创建组件（APP-03）。
+        let isSkipped = category.map { !answers(source, $0, tokens) } ?? (own == nil && isBlank && !source.answersBlank)
         if isOutOfScope || isSkipped { return accept(SearchBatch(items: [], isFinal: true), from: id) }
         let request = SearchRequest(session: session ?? UUID(), text: query, tokens: tokens, category: category)
         let update: @MainActor (SearchBatch) -> Void = { [weak self] batch in
@@ -602,7 +608,9 @@ extension SearchCategory {
             rows.sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
         }
         let lost = lost(from: groups, seen: seen)
-        var strips = Dictionary(grouping: strips) { strip in strip.category.map { category ?? $0 } }
+        // 刚打开时要先做选择的卡放在最上面，不算哪一组；选中的仍是下面第一条。
+        let cards = isStart ? strips.filter(\.isCard) : []
+        var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { category ?? $0 } }
         // 选中的若是组末一行，它那一组就一直在。
         let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
         isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled)
@@ -633,7 +641,7 @@ extension SearchCategory {
             case nil: (3, 0, 0)
             }
         }
-        groups = built.sorted { place($0) < place($1) }
+        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + built.sorted { place($0) < place($1) }
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
         for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)

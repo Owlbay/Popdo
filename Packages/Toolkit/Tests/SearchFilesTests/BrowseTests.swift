@@ -425,15 +425,18 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
 
     @Test func 系统搜索关着又没有目录_请用户选几个_点开始之前不扫_点了词还在() async throws {
         bench.spotlight.set { $0.missing = nil }
-        let answer = try await bench.search("报价"), card = try #require(answer.last?.notices.first)
-        #expect(answer.last?.notices.count == 1 && answer.last?.controls.isEmpty == true && card.category == .files && card.text == "选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。")
-        #expect(card.options.map(\.title) == ["桌面", "文稿", "下载"] && card.options.allSatisfy(\.isOn) && card.button?.title == "开始" && card.moreButtons.map(\.title) == ["不用", "选其他…"])
-        #expect(card.button?.staysOpen == true && card.moreButtons[0].staysOpen && card.moreButtons[1].opensWindow)
-        card.options[1].toggle()
+        let first = try await bench.search("报价"), card = try #require(first.last?.notices.first)
+        #expect(first.last?.notices.count == 1 && first.last?.controls.isEmpty == true && card.category == .files && card.text == "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。")
+        #expect(card.options.map(\.title) == ["整个个人文件夹"] && card.options.allSatisfy(\.isOn) && card.button?.title == "开始" && card.moreButtons.map(\.title) == ["不用", "选其他…"])
+        #expect(card.button?.staysOpen == true && card.button?.asksSystem == true && card.moreButtons[0].staysOpen && card.moreButtons[1].opensWindow && !card.moreButtons[1].asksSystem)
+        card.options[0].toggle()
+        let open = try await bench.search("报价").last?.notices.first?.options   // 勾选以后面板照原词重查
+        #expect(open?.map(\.title) == ["整个个人文件夹", "桌面", "文稿", "下载"] && open?.map(\.isOn) == [false, true, true, true])
+        open?[2].toggle(); let answer = try await bench.search("报价")
         bench.fakes.files.onPick = { _ in URL(filePath: FilesBench.work) }
         try await run(card.moreButtons[1])
-        #expect(await eventually { answer.last?.notices.first?.options.map(\.title) == ["桌面", "文稿", "下载", "Work"] && answer.isDone })
-        #expect(answer.last?.notices.first?.options.map(\.isOn) == [true, false, true, true] && bench.settings.roots.isEmpty && bench.index.located.isEmpty)
+        #expect(await eventually { answer.last?.notices.first?.options.map(\.title) == ["整个个人文件夹", "桌面", "文稿", "下载", "Work"] && answer.isDone })
+        #expect(answer.last?.notices.first?.options.map(\.isOn) == [false, true, false, true, true] && bench.fakes.files.picks.map(\.message) == ["会收录 Spotlight 里排除的位置"] && bench.settings.roots.isEmpty && bench.index.located.isEmpty)
         bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: "\(Self.home)/Desktop/报价.md", kind: .file, level: 0)]) }
         let index = bench.index
         index.roots = [RootStatus(id: UUID(), title: "桌面", path: "\(Self.home)/Desktop", display: .scanning)]

@@ -53,6 +53,7 @@ private final class Held: Spotlight {
     var ended: Int { state.withLock { $0.ended } }
     func hold() { state.withLock { $0.holds = true } }
     func turnOff() { state.withLock { $0.isOff = true } }
+    func turnOn() { state.withLock { $0.isOff = false } }
     func isIndexed(_ folder: String) -> Bool { state.withLock { $0.probes += 1; return !$0.isOff } }
     func find(_ search: SpotlightSearch) -> AsyncThrowingStream<[SpotlightFile], any Error> {
         AsyncThrowingStream { continuation in
@@ -224,9 +225,9 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         let same = try bench.bundle("设置"), helper = try bench.bundle("设置助手"), old = try bench.bundle("旧设置")
         let file = try bench.file("工作/设置.txt"), draft = try bench.file("工作/设置草稿.txt"), last = try bench.file("工作/旧设置.txt")
         #expect(model.placeholder == "应用、文件、命令")
-        // 空输入：不列目录、不问系统、不建实例。
+        // 空输入：不列目录、不问系统，应用的实例也不建。文件的只看了偏好，索引没开。
         #expect(await type("  ", in: panel) && !model.rows.isEmpty && model.rows.allSatisfy { $0.id.source == "commands" })
-        #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.app.runtime.liveInstance(of: "search.apps") == nil && bench.app.runtime.liveInstance(of: "search.files") == nil)
+        #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.app.runtime.liveInstance(of: "search.apps") == nil && bench.libraryID == nil)
         bench.app.launch(); #expect(await bench.scanned())
         #expect(await type("设置", in: panel))
         let ids = model.rows.map(\.id.item)
@@ -579,9 +580,11 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         // 没有系统索引、也没添加目录：提示条上的「添加目录…」。
         model.clear(); #expect(await type("没有这个", in: panel))
         func buttons() -> [SearchResult.Action] { model.strips.compactMap { if case .action(let action)? = $0.button { action } else { nil } } }
-        #expect(model.strips.map(\.text) == ["选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。"] && buttons().map(\.title) == ["开始"])
-        // 没有结果：「看不查找的规则」。
+        #expect(model.strips.map(\.text) == ["选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。"] && buttons().map(\.title) == ["开始"])
+        // 没有结果：个人文件夹没查时给「添加目录…」，查过了才是「看不查找的规则」。
         panel.run(model.strips[0].moreButtons[0]); #expect(await soon { model.isEmptyResult && !model.isLoading } && bench.settings.hasDeclinedFolders)
+        #expect(model.emptyActions.map(\.title) == ["换个目录…", "添加目录…"])
+        bench.spotlight.turnOn(); panel.model.open(); model.clear(); #expect(await type("没有这个", in: panel))
         await run(try #require(model.emptyActions.first { $0.title == "看不查找的规则" }))
         #expect(landing() == SettingsLanding(page: "search", anchor: "excludes"))
         // 目录不见了：「搜索范围…」。
@@ -597,6 +600,21 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         app.center.onFailure("search.files.addFolder", .disabled("search.files"))
         #expect(await soon { bench.shell.calls.count == 4 } && bench.alerts.map(\.text) == ["「文件」未开启。"])
         #expect(landing() == SettingsLanding(page: "search", component: "search.files") && Set(bench.shell.calls) == ["settings:search"])
+    }
+    /// 用户的系统搜索是关着的，这是第一次用时看到的样子。
+    @Test func 系统搜索关着_刚打开有卡_回车是命令_开了系统搜索就没有_加上目录当场能搜() async throws {
+        let bench = try SearchApp(); bench.spotlight.turnOff(); let panel = bench.panel(), model = panel.model
+        panel.isHere = { true }; panel.regain = {}; panel.watchFront = { _ in Contracts.Subscription {} }; panel.watchSwitches = { _ in Contracts.Subscription {} }
+        #expect(await soon { model.strips.first?.options.map(\.title) == ["整个个人文件夹"] } && model.blocks.first?.isLead == true)
+        #expect(model.selection == model.rows.first?.id && model.rows.allSatisfy { $0.id.source == "commands" } && bench.libraryID == nil && bench.settings.roots.isEmpty)
+        // 系统设置里打开了系统搜索，再打开面板：先照上次的画，问到以后撤下，下次就不画了。
+        model.close(); bench.spotlight.turnOn(); model.open(); #expect(await soon { model.strips.isEmpty }); model.close(); model.open(); #expect(model.strips.isEmpty && !model.rows.isEmpty)
+        model.close(); bench.spotlight.turnOff(); model.open(); #expect(await soon { model.strips.count == 1 })
+        try bench.file("工作/报价单.txt"); bench.finder.choice = bench.root + "/工作"
+        panel.run(try #require(model.strips.first?.moreButtons.first { $0.title == "不用" })); #expect(await soon { bench.settings.hasDeclinedFolders && model.strips.isEmpty })
+        #expect(await type("报价单", in: panel) && model.isEmptyResult)
+        panel.run(try #require(model.emptyActions.first { $0.title == "添加目录…" }))
+        #expect(await soon { model.titles("files") == ["报价单.txt"] } && model.query == "报价单" && bench.settings.roots.map(\.title) == ["工作"] && bench.shell.calls.isEmpty)
     }
     @Test func 设置页各区的次序_跳过来滚到那一组() async throws {
         let bench = try SearchApp(roots: ["工作"]), app = bench.app!

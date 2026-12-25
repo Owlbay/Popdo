@@ -35,11 +35,20 @@ import SwiftUI
     /// 等文件夹列出时失去过键盘，列完要拿回来。
     private var isAway = false
     /// 用户换了应用时通知，换到本应用的为真。测试里换掉。
-    var watchFront: (@escaping @MainActor (Bool) -> Void) -> Subscription = { body in
+    var watchFront: (@escaping @MainActor (Bool) -> Void) -> Subscription = { body in SearchPanel.watchApps { body($0 == .current) } }
+    /// 到了前台的一个应用。`isRegular`：普通应用；授权窗属于系统的后台程序，不是。
+    struct FrontApp { let id: pid_t, isOurs: Bool, isRegular: Bool }
+    /// 同上，说明是哪一个；等授权时用，先给一次此刻在前台的。测试里换掉。
+    var watchSwitches: (@escaping @MainActor (FrontApp) -> Void) -> Subscription = { body in
+        let tell = { @MainActor (app: NSRunningApplication?) in if let app { body(FrontApp(id: app.processIdentifier, isOurs: app == .current, isRegular: app.activationPolicy == .regular)) } }
+        tell(NSWorkspace.shared.frontmostApplication)
+        return SearchPanel.watchApps(tell)
+    }
+    private static func watchApps(_ body: @escaping @MainActor (NSRunningApplication?) -> Void) -> Subscription {
         let center = NSWorkspace.shared.notificationCenter
         nonisolated(unsafe) let token = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated { body(app == .current) }
+            MainActor.assumeIsolated { body(app) }
         }
         return Subscription { center.removeObserver(token) }
     }
@@ -47,6 +56,10 @@ import SwiftUI
     var isHere: () -> Bool = { NSApp.isActive || NSApp.keyWindow != nil }
     /// 动作打开着别的窗口、还没返回的那几个。面板拿回过键盘就当窗口都关了，不再算。
     private var errands: Set<Int> = [] { didSet { if errands.isEmpty { front = nil } } }
+    /// 系统可能正一个个弹授权窗的动作，还没返回的那几个。
+    private var consents: Set<Int> = [] { didSet { if consents.isEmpty { switches = nil } } }
+    /// 等授权时听谁到了前台；一开始在前台的；授权窗盖上来以前在前台的；授权窗正盖着。
+    private var switches: Subscription?, origin: FrontApp?, lastFront: FrontApp?, isPrompted = false
     /// 第几次打开；第几次为动作让开。
     private var visit = 0, lastErrand = 0
     /// 让开以后：键盘真的交出去过；用户换到了别的应用，没换过为空。面板不激活本应用，一开始前台就可能是别人，所以只看之后换没换，不看是谁。
@@ -178,7 +191,7 @@ import SwiftUI
     func dismiss() {
         guard isOpen else { return }
         subscription = nil
-        dismissal = PanelDismissal(); release = nil; isAway = false; errands = []; grip = nil; summing?.cancel()
+        dismissal = PanelDismissal(); release = nil; isAway = false; errands = []; consents = []; grip = nil; summing?.cancel()
         intake?.close()
         model.close()
         quickLook?.finish(); quickLook = nil
@@ -430,7 +443,7 @@ import SwiftUI
         case .rewrite(let text, let tokens): model.rewrite(text, tokens)
         case .run where isPreview(action): model.togglePreview()
         case .run(let body):
-            let back = action.opensWindow ? leaveForWindow() : nil
+            let back = stay(for: action)
             // 收起后才轮到它执行，动作打开的窗口才能拿到焦点。但要在收起之前排上：收起时 `FocusKeeper` 也排了一步交还焦点，
             // 动作得先开始并占住前台，否则焦点先还回去，动作的窗口就落到后面。
             Task { [ask, catalog = center.catalog, weak self] in
@@ -443,10 +456,10 @@ import SwiftUI
                     _ = await ask(PluginCenterDialogs.failure(action.failureTitle ?? "没有完成", reason))
                 }
             }
-            if action.staysOpen || action.opensWindow { model.closeActions() } else { dismiss() }
+            if action.staysOpen || back != nil { model.closeActions() } else { dismiss() }
         case .change(let body):
             guard !model.isWorking else { return beep() }   // 先看，别白白打开选文件夹的窗口
-            let back = action.opensWindow ? leaveForWindow() : nil
+            let back = stay(for: action)
             model.change(action, of: row, isQuiet: action.opensWindow) { () async throws(ActionError) in
                 defer { _ = back?() }
                 return try await body()
@@ -455,19 +468,39 @@ import SwiftUI
         case .edit(let edit): model.edit(edit, action)
         }
     }
-    /// 动作要打开别的窗口：那个窗口还在时面板不收起。调用结果即动作返回了，面板还开着时返回 true。
-    /// 没拿回过键盘的，用户还在这里就拿回来；已经在别的应用里就不抢，收起。
-    private func leaveForWindow() -> @MainActor () -> Bool {
-        if errands.isEmpty { hasLetGo = false; isElsewhere = nil; front = watchFront { [weak self] in self?.isElsewhere = !$0 } }
-        lastErrand += 1; errands.insert(lastErrand)
+    /// 动作要打开别的窗口：那个窗口还在时面板不收起。系统可能接连弹授权窗的，动作返回以前都不收起。别的动作是 nil。
+    /// 调用结果即动作返回了，面板还开着时返回 true。没拿回过键盘的，用户还在这里就拿回来；已经在别的应用里就不抢，收起。
+    private func stay(for action: SearchResult.Action) -> (@MainActor () -> Bool)? {
+        guard action.opensWindow || action.asksSystem else { return nil }
+        lastErrand += 1
+        if action.asksSystem {
+            if consents.isEmpty { origin = nil; lastFront = nil; isPrompted = false; switches = watchSwitches { [weak self] in self?.arrive($0) } }
+            consents.insert(lastErrand)
+        }
+        if action.opensWindow {
+            // 授权窗到了前台不算用户换了应用，那时另由 `arrive` 看。
+            if errands.isEmpty { hasLetGo = false; isElsewhere = nil; front = watchFront { [weak self] in if $0 || self?.consents.isEmpty == true { self?.isElsewhere = !$0 } } }
+            errands.insert(lastErrand)
+        }
         return { [weak self, visit, errand = lastErrand] in
             guard let self, isOpen, self.visit == visit else { return false }
-            guard errands.remove(errand) != nil, errands.isEmpty, !isKeyWindow else { return true }
+            let wasAsking = consents.remove(errand) != nil, hadWindow = errands.remove(errand) != nil
+            guard wasAsking || hadWindow, errands.isEmpty, consents.isEmpty, !isKeyWindow else { return true }
             // 分享菜单不激活本应用，用户点回原来的应用时系统不通知：它一直在前台。只能看键盘还在不在我们这里。
-            if isElsewhere ?? !isHere() { dismiss(); return false }
+            if hadWindow, isElsewhere ?? !isHere() { dismiss(); return false }
             takeKeyboard()
             return true
         }
+    }
+    /// 等授权时谁到了前台。换到别的普通应用就是用户走开了；没按鼠标、前台自己还给原来的应用不算：授权窗关掉后系统会还，
+    /// 选完文件夹后授权窗拿走键盘时 `FocusKeeper` 也会还。
+    private func arrive(_ app: FrontApp) {
+        guard let old = lastFront else { origin = app; lastFront = app; return }
+        guard app.isOurs || app.isRegular else { isPrompted = true; return }
+        let isReturned = !mouse.isDown && (isPrompted && app.id == old.id || old.isOurs && app.id == origin?.id)
+        lastFront = app; isPrompted = false
+        if app.isOurs { return }
+        if !errands.isEmpty { isElsewhere = true } else if !isReturned { dismiss() }   // 选文件夹的窗口还开着，关了再说
     }
 
     // MARK: 按键。输入法组词期间一律先交给输入法。
@@ -482,7 +515,7 @@ import SwiftUI
         model.number(false)   // 之后松开 ⌘ 就听不到了
         // 没有交入这一层就没有拖入可等；点的是自己的窗口（设置、编辑、贴图）也不等，那里的松手听不到。
         isAway = isOpen && model.isListing; hasLetGo = true
-        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true || model.isListing || !errands.isEmpty)) }
+        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true || model.isListing || !errands.isEmpty || !consents.isEmpty && !mouse.isDown)) }
     }
     override func becomeKey() {
         super.becomeKey(); isAway = false; receive(.becameKey)

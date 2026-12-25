@@ -14,6 +14,8 @@ import SearchCommon
         case choosing(String)
         /// 什么都没写：「文件夹」列几个去处，「文件」列最近打开的。
         case spots, blank
+        /// 刚打开，「全部」里还没写字：只看要不要请用户选几个文件夹。
+        case start
         /// 问的是「应用」，又不在文件夹里：那是应用来源的事，答空。
         case idle
     }
@@ -53,6 +55,8 @@ import SearchCommon
     var cached: Set<String> = []
     /// 系统搜索给了、名称却写在用户的「不查找」里的。索引里没有它们。
     var blocked: [FileHit] = []
+    /// 这次查询里刚加进目录清单的，状态还没跟上。
+    var added: [String] = []
     /// 点过「列出来」。
     private var listsSkipped = false
     var volumes: [String] = []
@@ -73,7 +77,7 @@ import SearchCommon
         } else if query.place != nil {
             mode = .browsing
             if request.category == .apps { query.category = .apps }   // 只有这里的应用归本来源
-        } else if request.category == .apps { mode = .idle }
+        } else if Self.isStart(request) { mode = .start } else if request.category == .apps { mode = .idle }
         else if request.tokens.isEmpty, request.text.allSatisfy(\.isWhitespace), let category = query.category { mode = category == .folders ? .spots : .blank }
         else { mode = query.words.isEmpty && !query.hasFilters && !query.folders.isEmpty && query.category != .files ? .folders : .files }
         if mode == .folders || choosing != nil {
@@ -87,6 +91,8 @@ import SearchCommon
             unreadable = switch self.roots.first(where: { $0.id == id })?.display { case .offline: .offline; case .denied: .denied; default: .missing }
         }
     }
+
+    static func isStart(_ request: SearchRequest) -> Bool { request.category == nil && request.tokens.isEmpty && request.text.allSatisfy(\.isWhitespace) }
 
     // MARK: 问哪几路
 
@@ -117,11 +123,14 @@ import SearchCommon
     /// 文件夹与应用没有正文可查。
     private var mayHaveContents: Bool { query.category == nil || query.category == .files }
     /// 从没选过目录、系统搜索又没开，要请用户选几个。
-    private var needsFolders: Bool { mode != .browsing && isSystemOff && hasIndex && roots.isEmpty && (request.category != nil || !settings.hasDeclinedFolders) }
+    var needsFolders: Bool { mayNeedFolders && isSystemOff }
+    /// 只差系统搜索开没开。看的都是偏好。
+    var mayNeedFolders: Bool { mode != .browsing && hasIndex && roots.isEmpty && settings.roots.isEmpty && (request.category != nil || !settings.hasDeclinedFolders) }
 
     func plan() -> Set<Step> {
         switch mode {
         case .idle: return []
+        case .start: if mayNeedFolders, indexed == nil { pending = [.names] }; return pending
         case .blank: break
         case .spots: pending = [.spots]
         case .browsing: if unreadable == nil { pending = goesDeeper ? [.level, .index, .names, .walk] : [.level] }
@@ -231,6 +240,19 @@ import SearchCommon
     private var tellsBlocked: Bool { asksSkipped && !blocked.isEmpty && !pending.contains(.skipped) && !hasFolders }
     /// 系统搜索不是每处都查了、没看完，或本来就不收（点开头的），只能说「以上」。
     private var knowsAllBlocked: Bool { indexed?.count == scopes.count && failure == nil && !cut.contains(.folders) && blocked.count < FileMerge.kept && blocked.first?.name.hasPrefix(".") == false }
+    /// 能单独添加成搜索目录的：只因内置规则才被略过的，和不在任何已加目录里的。被「不查找」挡下的加了也搜不到。
+    func isAddable(_ hit: FileHit) -> Bool {
+        let path = hit.path
+        if hit.category != .folders || added.contains(where: { FilePlaces.contains(path, in: $0) }) { return false }
+        if cached.contains(path) { return true }
+        if places.root(of: path) != nil || places.isHidden(path) || blocked.contains(where: { $0.path == path }) { return false }
+        // 一层里可能有上千个：就在这一层的，规则已经看过了，只差它们共同的上级。
+        guard let level else { return allows(path) }
+        return isPlaceAllowed && (FilePlaces.isDirectly(path, in: level.contents.path) ? !level.skipped.contains(hit.name) : allows(path))
+    }
+    /// 正在浏览的这一层没被「不查找」挡下。先只照名称看，看过磁盘再换成准的。
+    lazy var isPlaceAllowed = level.map { allows($0.contents.path) } ?? true
+    private func allows(_ path: String) -> Bool { ExcludeFilter(settings.excludes).allows(path, under: places.base(of: path), isFolder: true) { _ in false } }
     func fail(_ error: ActionError) { failure = failure ?? error }
     func finish(_ steps: Step...) { pending.subtract(steps) }
 
@@ -250,6 +272,7 @@ import SearchCommon
     }
     func publish(_ actions: Actions) {
         let isDone = pending.isEmpty
+        if mode == .start { return update(SearchBatch(items: [], isFinal: isDone, notices: needsFolders ? [actions.setup()] : [])) }
         if let unreadable { return update(SearchBatch(items: [], isFinal: true, emptyActions: emptyActions(unreadable, actions), emptyText: Self.text(unreadable), place: movedPlace)) }
         var items = rows(actions)
         if listsSkipped { items += (blocked.isEmpty ? skipped : FileMerge(skipped + blocked).sorted()).map { FileRows.row($0, in: places, isSkipped: true, showsDate: false, actions: actions.row($0), verify: actions.verify($0)) } }
@@ -264,7 +287,7 @@ import SearchCommon
                          actions: actions.row(hit), verify: actions.verify(hit))
         }
         switch mode {
-        case .idle: return []
+        case .idle, .start: return []
         case .blank: return opens.recent.compactMap { found[$0.path] }.map(row)
         case .spots: return spots.map { FileRows.spot($0.path, $0.title, $0.symbol, actions: actions.row(FileHit(path: $0.path, kind: .folder, level: 3)), verify: actions.verify(FileHit(path: $0.path, kind: .folder, level: 3))) }
         case .files, .folders: return found.sorted().map(row)
@@ -396,7 +419,7 @@ import SearchCommon
     private var emptyText: String? {
         switch mode {
         case .blank: return "输入文件名"
-        case .choosing, .spots, .idle: return nil
+        case .choosing, .spots, .idle, .start: return nil
         case .browsing where hasNoText && !query.hasFilters:
             if level?.contents.items.contains(where: { !$0.name.hasPrefix(".") && !$0.facts.isHidden }) != true { return "文件夹是空的" }
         case .browsing, .files, .folders: break
@@ -423,7 +446,9 @@ import SearchCommon
         // `query` 里目录线索可能已经当成要找的词，所以看原来写的。
         let hasFilters = !written.folders.isEmpty || written.hasFilters || !written.excluded.isEmpty, own = request.tokens.filter { if case .place? = FileToken($0) { true } else { false } }
         return (hasFilters ? [SearchResult.Action(id: "clear", title: "清除筛选", symbol: "xmark", effect: .rewrite(text: Self.text(written.words, of: written), tokens: own))] : [])
-            + [SearchResult.Action(id: "choose", title: "换个目录…", symbol: "folder", effect: .rewrite(text: "", tokens: [FileToken.choosing(text: written.text).token] + filters)), actions.openRules]
+            + [SearchResult.Action(id: "choose", title: "换个目录…", symbol: "folder", effect: .rewrite(text: "", tokens: [FileToken.choosing(text: written.text).token] + filters)),
+               // 个人文件夹没查时，多半是差一个目录。按钮至多两个，规则让出来。
+               missesHome && hasIndex ? actions.addFolder : actions.openRules]
     }
     private static func text(_ look: FolderLook) -> String {
         switch look { case .missing, .found: "文件夹不在了"; case .denied: "没有权限"; case .offline: "磁盘未连接"; case .remote: "文件夹还在云端" }

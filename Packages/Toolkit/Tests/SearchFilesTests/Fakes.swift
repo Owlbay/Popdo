@@ -54,6 +54,7 @@ final class FakeDisk: FileDisk {
         guard stuck.withLock({ state in if state.paths.contains(path) { state.calls += 1; return true } else { return false } }) else { return }
         while stuck.withLock({ $0.paths.contains(path) }) { Thread.sleep(forTimeInterval: 0.02) }
     }
+    func unstick(_ path: String) { stuck.withLock { _ = $0.paths.remove(path) } }
     func unstick() { stuck.withLock { $0.paths = [] } }
     func open(_ path: String, _ look: FolderLook) { looks.withLock { $0[path] = look } }
     func mount(_ paths: String...) { mounted.withLock { $0 = paths } }
@@ -104,7 +105,9 @@ final class FakeDisk: FileDisk {
     func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit] { skippedHits }
     func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID] { [:] }
     private(set) var located: [String] = []
-    func locate(_ folder: URL) async -> RootRecord? { located.append(folder.path); return RootRecord(title: folder.lastPathComponent, path: folder.path, volume: "v", relative: String(folder.path.dropFirst())) }
+    /// 加不上的。
+    var lost: Set<String> = []
+    func locate(_ folder: URL) async -> RootRecord? { located.append(folder.path); return lost.contains(folder.path) ? nil : RootRecord(title: folder.lastPathComponent, path: folder.path, volume: "v", relative: String(folder.path.dropFirst())) }
     func refresh(_ root: UUID) { refreshed.append(root) }
     func rebuild(_ root: UUID) { rebuilt.append(root) }
     func clear() async { cleared += 1 }

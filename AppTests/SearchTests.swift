@@ -113,14 +113,14 @@ import Testing
     }
 
     @Test func 上下键照画面次序走过行_提示条与卡里的每一处_到头不动() {
-        let model = model()
-        a.update[0](batch(["1", "2"], notices: [SearchNotice(id: "没有按钮", text: "还没扫完"), SearchNotice(id: "条", text: "查不了", button: act("搜索范围…")), card()])); b.update[0](.failed(.stale))
+        let model = model(); model.type("字")   // 没写字时卡在最上面
+        a.update[1](batch(["1", "2"], notices: [SearchNotice(id: "没有按钮", text: "还没扫完"), SearchNotice(id: "条", text: "查不了", button: act("搜索范围…")), card()])); b.update[1](.failed(.stale))
         #expect(at(model) == "1" && model.focus == nil)                                          // 有结果时默认还是第一条
         var seen: [String?] = []; for _ in 0..<9 { model.move(1); seen.append(at(model)) }
         #expect(seen == ["2", "搜索范围…", "桌面", "文稿", "选其他…", "不用", "开始", "", ""])           // 最后是失败那一条的「重试」
         #expect(model.focus == .button("b", "") && model.selected == nil && model.pending == nil && !model.hasMoreActions && !model.enter())
         for _ in 0..<7 { model.move(-1) }; #expect(at(model) == "2" && model.focus == nil && model.pending != nil)
-        model.move(1); model.type("词"); a.update[1](batch(["1"], notices: [card()])); b.update[1](.finished([])); #expect(at(model) == "1")   // 换了词从头选
+        model.move(1); model.type("词"); a.update[2](batch(["1"], notices: [card()])); b.update[2](.finished([])); #expect(at(model) == "1")   // 换了词从头选
     }
     @Test func 没有能执行的行时回车归第一个按钮_还在查时不算_有结果就不归它() {
         let model = model()
@@ -361,8 +361,8 @@ import Testing
         }
         for source in [commands, other] { source.update.last!(.finished([])) }
         var app = row("应"); app.subtitle = "应用程序"
-        apps.update.last!(.finished([app])); files.update.last!(card("选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。"))
-        #expect(height(model) == 16 + 28 + 50 + 28 + 160 && !model.isEmptyResult)   // 画板 BaseSearchFirst
+        apps.update.last!(.finished([app])); files.update.last!(card("选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。"))
+        #expect(height(model) == 16 + 28 + 50 + 28 + 148 + 4 && !model.isEmptyResult)   // 画板 SearchSetup：卡高 148
         let shown = view(model) { ran.append($0.id) }
         for title in ["不用", "选其他…", "开始"] { try #require(shown.labeled(title)).press() }
         #expect(ran == ["不用", "选其他…", "开始"])
@@ -370,8 +370,25 @@ import Testing
         #expect((box.value as? Int) == 1); box.press()
         #expect(await eventually { !isOn } && files.requests.count == asked + 1 && commands.requests.count == 2)
         files.update.last!(card("选几个文件夹\n" + String(repeating: "说明很长，要折行。", count: 9)))
-        #expect(height(model) == 16 + 28 + 50 + 28 + 160 + 17)
+        #expect(height(model) == 16 + 28 + 50 + 28 + 148 + 4 + 17)
         #expect(await eventually { (shown.labeled("桌面")?.value as? Int) == 0 })
+    }
+    @Test func 勾选项放不下就换行_长名字折行不截_高度与画出来一致() throws {
+        let long = String(repeating: "很长的外接盘名字", count: 3), endless = String(repeating: "一整行也放不下的盘", count: 12)
+        let names = ["整个个人文件夹", "桌面", "文稿", "下载", "iCloud 云盘", "归档盘", long + "甲", long + "乙", endless]
+        func act(_ id: String) -> SearchResult.Action { .init(id: id, title: id, symbol: "folder", effect: .run {}) }
+        for count in [1, 6, 8, 9] {
+            let model = model(), options = names.prefix(count).map { SearchControl(id: $0, title: $0, isOn: true) {} }
+            for source in [commands, apps, other] { source.update.last!(.finished([])) }
+            files.update.last!(SearchBatch(items: [], isFinal: true, notices: [SearchNotice(id: "卡", text: "选几个文件夹\n说明", button: act("开始"), category: .files, options: Array(options), moreButtons: [act("不用"), act("选其他…")])]))
+            let shown = view(model), inner = SearchLayout.width - 16 - (SearchLayout.padding + SearchLayout.cardPadding) * 2, rows = SearchLayout.optionRows(Array(options), in: inner)
+            #expect(rows.flatMap(\.options).map(\.title) == Array(names.prefix(count)) && rows.count == [1: 1, 6: 1, 8: 3, 9: 4][count], "\(rows.map { $0.options.count })")
+            let boxes = try rows.map { row in try row.options.map { try #require(shown.labeled($0.title)).frame } }
+            for (row, frames) in zip(rows, boxes) { for frame in frames { #expect(frame.maxX <= SearchLayout.width - SearchLayout.padding - SearchLayout.cardPadding && frame.height <= row.height + 2, "\(frame) \(row.height)") } }
+            for (upper, lower) in zip(boxes, boxes.dropFirst()) { #expect(upper.map(\.maxY).max()! <= lower.map(\.minY).min()!) }
+            let start = try #require(shown.labeled("开始")).frame, last = try #require(boxes.last?.first)
+            #expect(start.minY > last.maxY && start.maxY <= SearchLayout.height(of: model) - (SearchLayout.hasFooter(model) ? SearchLayout.footer : 0), "\(start)")
+        }
     }
     @Test func 没有结果写来源给的话_高度跟着行数() {
         let model = model()

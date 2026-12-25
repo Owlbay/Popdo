@@ -9,8 +9,10 @@ import SwiftUI
     static let padding: CGFloat = 8, strip: CGFloat = 44, stripGap: CGFloat = 4
     /// 组末的「全部文件」；这一层与更深处的分界，连上下留白。
     static let total: CGFloat = 36, line: CGFloat = 13
-    /// 选目录那样的卡（画板 BaseSearchFirst）：标题与说明按行算，按钮上面多空一截。
-    static let cardPadding: CGFloat = 14, cardGap: CGFloat = 12, cardTitle: CGFloat = 20, cardOptions: CGFloat = 18, cardDetail: CGFloat = 17, cardButtons: CGFloat = 28, cardButtonGap: CGFloat = 23
+    /// 选目录那样的卡（画板 SearchSetup）：标题、勾选项与说明按行算，按钮上面多空一截。
+    static let cardPadding: CGFloat = 14, cardGap: CGFloat = 10, cardTitle: CGFloat = 20, cardDetail: CGFloat = 17, cardButtons: CGFloat = 28, cardButtonGap: CGFloat = 20, cardBottom: CGFloat = 11
+    /// 勾选项：一行多高、行与行之间、左右两项之间，方框连同它与字之间。
+    static let option: CGFloat = 18, optionLine: CGFloat = 8, optionGap: CGFloat = 22, optionBox: CGFloat = 22
     static let actionsWidth: CGFloat = 236, action: CGFloat = 28, actionsPadding: CGFloat = 6
     /// 动作浮层里的分隔线，连上下留白。
     static let actionGap: CGFloat = 11
@@ -64,19 +66,29 @@ import SwiftUI
         }
         return max(1, Int((height(text) / height("字A")).rounded()))
     }
-    static func card(_ strip: SearchModel.Strip, in list: CGFloat) -> (title: CGFloat, detail: CGFloat, height: CGFloat) {
-        let text = split(strip.text ?? ""), inner = list - (padding + cardPadding) * 2
+    /// 勾选项从左到右放，放不下就换行。一个比一整行还长的独占一行，字在里面折行，不截。
+    static func optionRows(_ options: [SearchControl], in inner: CGFloat) -> [(options: [SearchControl], height: CGFloat)] {
+        var rows: [(options: [SearchControl], height: CGFloat)] = [], used: CGFloat = 0
+        for control in options {
+            let width = optionBox + ceil(NSAttributedString(string: control.title, attributes: [.font: NSFont.systemFont(ofSize: 13)]).size().width)
+            if !rows.isEmpty, used + optionGap + width <= inner { rows[rows.count - 1].options.append(control); used += optionGap + width; continue }
+            rows.append(([control], width <= inner ? option : CGFloat(lines(control.title, size: 13, width: inner - optionBox)) * option)); used = width
+        }
+        return rows
+    }
+    static func card(_ strip: SearchModel.Strip, in list: CGFloat) -> (title: CGFloat, options: [(options: [SearchControl], height: CGFloat)], detail: CGFloat, height: CGFloat) {
+        let text = split(strip.text ?? ""), inner = list - (padding + cardPadding) * 2, options = optionRows(strip.options, in: inner)
         let title = CGFloat(lines(text.title, size: 14, weight: .medium, width: inner)) * cardTitle, detail = text.detail.map { CGFloat(lines($0, size: 12, width: inner)) * cardDetail } ?? 0
-        let height = cardPadding + title + (strip.options.isEmpty ? 0 : cardGap + cardOptions) + (detail > 0 ? cardGap + detail : 0)
-            + (strip.button == nil && strip.moreButtons.isEmpty ? 0 : cardButtonGap + cardButtons) + cardGap
-        return (title, detail, height)
+        let height = cardPadding + title + (options.isEmpty ? 0 : cardGap + options.map(\.height).reduce(0, +) + CGFloat(options.count - 1) * optionLine) + (detail > 0 ? cardGap + detail : 0)
+            + (strip.button == nil && strip.moreButtons.isEmpty ? 0 : cardButtonGap + cardButtons) + cardBottom
+        return (title, options, detail, height)
     }
     static func height(of block: SearchModel.Block, isFirst: Bool, in list: CGFloat) -> CGFloat {
         let content = switch block.content {
         case .row(let row): row.total == nil ? Self.row(row.item) : total
         case .strip(let strip): (strip.isCard ? card(strip, in: list).height : Self.strip) + gap(above: block, isFirst: isFirst)
         }
-        return content + (block.title == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0)
+        return content + (block.title == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0) + (block.isLead ? stripGap : 0)
     }
     /// 提示条与上面隔开一点，排在最前面时不用。
     static func gap(above block: SearchModel.Block, isFirst: Bool) -> CGFloat { isFirst && block.title == nil ? 0 : stripGap }
@@ -188,7 +200,7 @@ struct SearchView: View {
                             switch block.content {
                             case .row(let row): self.row(row, iconWidth: iconWidth)
                             case .strip(let strip):
-                                Group { if strip.isCard { card(strip) } else { self.strip(strip) } }.padding(.top, SearchLayout.gap(above: block, isFirst: block.id == first))
+                                Group { if strip.isCard { card(strip) } else { self.strip(strip) } }.padding(.top, SearchLayout.gap(above: block, isFirst: block.id == first)).padding(.bottom, block.isLead ? SearchLayout.stripGap : 0)
                             }
                         }
                     }
@@ -243,20 +255,25 @@ struct SearchView: View {
         .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip)
         .background(.warningFill, in: .rect(cornerRadius: 9))
     }
-    /// 要先做选择的提示：勾选项加几个按钮（画板 BaseSearchFirst）。
+    /// 要先做选择的提示：勾选项加几个按钮（画板 SearchSetup）。
     private func card(_ strip: SearchModel.Strip) -> some View {
         let text = SearchLayout.split(strip.text ?? ""), size = SearchLayout.card(strip, in: SearchLayout.list(of: model))
         let buttons = strip.ordered
         return VStack(alignment: .leading, spacing: 0) {
             Text(text.title).font(.system(size: 14, weight: .medium)).frame(height: size.title)
             if !strip.options.isEmpty {
-                HStack(spacing: 22) {
-                    ForEach(strip.options) { option in
-                        let isFocused = model.focus == .option(strip.id, option.id)
-                        Toggle(option.title, isOn: Binding(get: { option.isOn }, set: { _ in model.toggle(option, of: strip.source.id) })).toggleStyle(.checkbox).font(.system(size: 13)).lineLimit(1)
-                            .accessibilityAddTraits(isFocused ? .isSelected : []).overlay { StopRing(isShown: isFocused, radius: 4) }
+                VStack(alignment: .leading, spacing: SearchLayout.optionLine) {
+                    ForEach(size.options, id: \.options[0].id) { row in
+                        HStack(spacing: SearchLayout.optionGap) {
+                            ForEach(row.options) { option in
+                                let isFocused = model.focus == .option(strip.id, option.id)
+                                Toggle(option.title, isOn: Binding(get: { option.isOn }, set: { _ in model.toggle(option, of: strip.source.id) })).toggleStyle(.checkbox).font(.system(size: 13))
+                                    .fixedSize(horizontal: row.height == SearchLayout.option, vertical: false)
+                                    .accessibilityAddTraits(isFocused ? .isSelected : []).overlay { StopRing(isShown: isFocused, radius: 4) }
+                            }
+                        }.frame(height: row.height)
                     }
-                }.frame(height: SearchLayout.cardOptions).padding(.top, SearchLayout.cardGap)
+                }.padding(.top, SearchLayout.cardGap)
             }
             if let detail = text.detail { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet).frame(height: size.detail).padding(.top, SearchLayout.cardGap) }
             Spacer(minLength: 0)
@@ -266,7 +283,7 @@ struct SearchView: View {
                 ForEach(buttons.right) { action in button(at: .button(strip.id, action.id), isMain: strip.button != nil && .button(strip.id, action.id) == strip.main) }
             }
         }
-        .padding(.horizontal, SearchLayout.cardPadding).padding(.top, SearchLayout.cardPadding).padding(.bottom, SearchLayout.cardGap)
+        .padding(.horizontal, SearchLayout.cardPadding).padding(.top, SearchLayout.cardPadding).padding(.bottom, SearchLayout.cardBottom)
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: size.height)
         .background(.page, in: .rect(cornerRadius: 9)).overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color(nsColor: .separatorColor)) }
         .accessibilityElement(children: .contain).accessibilityLabel(text.title)

@@ -82,6 +82,15 @@ import ToolkitTestSupport
         for _ in 0..<200 where await found("流水账") != [new] { try await Task.sleep(for: .milliseconds(50)) }
         #expect(await found("流水账") == [new])
     }
+    /// 加整个个人文件夹时，资源库带着隐藏标志，由「隐藏文件夹」规则挡下，里面一行也不收。
+    @Test func 带隐藏标志的资源库_里面一行也没有() async throws {
+        let note = try world.file("个人/文稿/流水账.md")
+        try world.file("个人/Library/流水账.db"); try world.file("个人/Library/Mobile Documents/云端/流水账.md")
+        #expect(chflags(world.root + "/个人/Library", UInt32(UF_HIDDEN)) == 0)
+        try world.remember("个人"); try await resume(); #expect(await scanned())
+        #expect(world.index?.roots.first?.count == 2 && world.index?.skipped.isEmpty == true)   // 「文稿」与里面那个
+        #expect(await found("流水账") == [note]); #expect(await found("Library") == [])
+    }
     /// 被内置规则略过的，添加以后里面的文件马上搜得到（决策 10）。
     @Test func 略过的文件夹添加成搜索目录_里面的搜得到_撤销又搜不到() async throws {
         try world.file("工作/项目/Cargo.toml"); let deep = try world.file("工作/项目/target/甲/流水账.md"), folder = world.root + "/工作/项目"
@@ -154,7 +163,7 @@ import ToolkitTestSupport
         let file = try world.file("资料/截图工具/PixPin.md"); try world.file("资料/别的.md"); world.spotlight.turnOff()
         let before = world.ask("PixPin")
         #expect(await soon { before.isDone } && before.ids("files").isEmpty)
-        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。"])
+        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。"])
         let context = bench.settingsContext(for: "search.files"), model = FoldersModel(context: context)
         model.start(); defer { model.stop(); context.close() }
         world.fakes.files.onPick = { [world] _ in URL(filePath: world.root + "/资料") }
