@@ -26,7 +26,7 @@ import ToolkitTestSupport
         func write(_ items: [PasteboardWrite]) async -> Int? { await real.write(items) }
         func openPrivacySettings() {}
     }
-    private nonisolated(unsafe) let board = NSPasteboard(name: .init("local.mactoolkit.tests.\(UUID().uuidString)"))
+    private nonisolated(unsafe) let board = NSPasteboard(name: .init("local.popdo.tests.\(UUID().uuidString)"))
     private let feed: Stepped, rig: Rig
     init() throws {
         feed = Stepped(board); rig = try Rig()

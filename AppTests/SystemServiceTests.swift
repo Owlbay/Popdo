@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 import UniformTypeIdentifiers
 
@@ -13,7 +13,7 @@ private final class RefusingPasteboard: NSPasteboard {
     let ledger = Ledger()
     /// 自己命名的剪贴板，不碰用户的。
     func withClipboard(_ body: @MainActor (SystemClipboard, NSPasteboard) async throws -> Void) async throws {
-        let board = NSPasteboard(name: .init("MacToolkitTests.\(UUID().uuidString)"))
+        let board = NSPasteboard(name: .init("PopdoTests.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
         try await body(SystemClipboard(owner: ledger.host, pasteboard: board), board)
     }

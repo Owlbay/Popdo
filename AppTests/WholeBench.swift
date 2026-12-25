@@ -4,8 +4,8 @@ import Contracts
 import CoreMedia
 import Hotkeys
 @testable import LiveCapture
-@testable import MacToolkit
 import MicrophoneAccess
+@testable import Popdo
 @testable import RecordCommon
 @testable import RecordGIF
 @testable import RecordVideo
@@ -139,7 +139,7 @@ final class Camera: LiveEngine {
 /// 一次「打开应用」，只装给出的几个插件。登记、路由、开关、数据目录、询问、席位、后台退让与存文件都是正式的那一份。
 @MainActor final class WholeApp {
     let app: Composition, camera = Camera(), strain = Strain(), works: WorkCenter, talker = Talker(), desk: QuietDesk, folder: URL
-    let board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    let board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private(set) var surfaces: [UnseenSurface] = [], asked: [String] = []
     /// 询问窗的标题到要按的按钮；没给的按 Esc。
     var answers: [String: String] = [:]

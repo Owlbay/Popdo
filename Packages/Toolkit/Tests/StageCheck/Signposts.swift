@@ -2,7 +2,7 @@ import Foundation
 
 /// 应用里留的路标（`log stream --style ndjson` 的一行）。时刻与 `mach_absolute_time` 是同一把钟，实测相差几微秒。
 public struct Signpost: Sendable, Equatable {
-    public static let subsystem = "local.mactoolkit.app", category = "stage"
+    public static let subsystem = "local.popdo.app", category = "stage"
     /// 菜单栏图标可用；一段唤起的起止。
     public static let menuReady = "menuReady", wake = "wake"
     public var name: String, type: String, pid: Int32, time: UInt64

@@ -4,7 +4,7 @@ import Foundation
 
 /// Carbon 实现，不需要任何系统授权。回调在主线程事件循环中到达。
 @MainActor public final class CarbonHotkeys: HotkeyRegistrar {
-    private static let signature: OSType = 0x4D54_4B54 // 'MTKT'
+    private static let signature: OSType = 0x5050_444F // 'PPDO'
     private struct Entry { let id: UInt32; let reference: EventHotKeyRef; let handler: @MainActor (Bool) -> Void }
     private var entries: [KeyCombo: Entry] = [:]
     /// 只增不复用，注销后迟到的事件找不到处理者。

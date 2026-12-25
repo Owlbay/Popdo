@@ -4,7 +4,7 @@ import CommandRouting
 import Contracts
 import ExternalRequests
 import Look
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Testing
@@ -49,7 +49,7 @@ private struct Local: SystemTranslator {
 @MainActor private final class Stage {
     static let text = "Login failed: incorrect password", engines: [ComponentID] = ["translate.system", "translate.model", "translate.api"], action: ActionID = "translate.text"
     let folder = temporaryFolder(), shell = RecordingShell(), wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), secrets = ProviderBench.Drawer()
-    let board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    let board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     let app: Composition
     /// 弹过的提示：标题、正文、按钮。
     private(set) var asked: [(title: String, text: String, buttons: [String])] = []
@@ -497,7 +497,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         // 正式的设置内容，窗口从不显示。
         let settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), window = UnseenWindow(view, size: CGSize(width: 820, height: 760))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), window = UnseenWindow(view, size: CGSize(width: 820, height: 760))
         defer { window.contentView = nil }
         var landing: SettingsLanding?   // 页面一出现就会取走，在开窗那一刻记下
         stage.shell.onCall = { [unowned stage] in

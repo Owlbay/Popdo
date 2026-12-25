@@ -6,9 +6,9 @@ import CommandRouting
 import Contracts
 import Hotkeys
 import Look
-@testable import MacToolkit
 import OCRVision
 import PluginRuntime
+@testable import Popdo
 import RecordGIF
 @testable import SearchApps
 import SearchCommon

@@ -4,8 +4,8 @@ import CommandRouting
 import Contracts
 import Foundation
 import Hotkeys
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Synchronization
 import Testing

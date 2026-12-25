@@ -1,7 +1,7 @@
 import AppKit
 import CommandRouting
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import SwiftUI
 import Testing
 

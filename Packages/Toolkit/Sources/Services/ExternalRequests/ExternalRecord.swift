@@ -13,7 +13,7 @@ public struct ExternalRecord: Sendable, Equatable {
     public var milliseconds: Int
     public var sentBytes: Int, receivedBytes: Int
 
-    private static let logger = Logger(subsystem: "local.mactoolkit.app", category: "external")
+    private static let logger = Logger(subsystem: "local.popdo.app", category: "external")
     public static func write(_ record: ExternalRecord) {
         logger.info("""
             \(record.kind.rawValue, privacy: .public) \(record.component.rawValue, privacy: .public) \(record.outcome, privacy: .public) \

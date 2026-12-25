@@ -3,8 +3,8 @@ import AppKit
 @testable import CapturePin
 @testable import CaptureShot
 import Contracts
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Testing
@@ -36,7 +36,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
 /// 截图、编辑、图钉一起走完整条流程。正式登记表里的截图功能（别的功能不装，菜单与账上就只有它的）、真实的屏幕与选区层、画布、贴图、按键分发与编码；
 /// 只有画面、授权与剪贴板的名字是假的，偏好与数据目录是全新的。各组件自己的细节在各自的套件里，这里不重复。
 @MainActor @Suite(.serialized, .ownsScreen) final class 截图标注版整条流程 {
-    private let folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), permissions = NoPermissions(), desk = FakeDesk()
+    private let folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), permissions = NoPermissions(), desk = FakeDesk()
     private let menuBefore = NSApp.mainMenu
     private let app: Composition
 

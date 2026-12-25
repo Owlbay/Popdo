@@ -1,5 +1,5 @@
-PRODUCT_NAME = MacToolkit
-PRODUCT_BUNDLE_IDENTIFIER = local.mactoolkit.app
+PRODUCT_NAME = Popdo
+PRODUCT_BUNDLE_IDENTIFIER = local.popdo.app
 // 自动生成的键放不下嵌套字典，另写一份，构建时合并。
 INFOPLIST_FILE = Config/App-Info.plist
 INFOPLIST_KEY_LSUIElement = YES
@@ -17,7 +17,7 @@ INFOPLIST_KEY_NSNetworkVolumesUsageDescription = 列出你打开的文件夹里�
 ENABLE_APP_SANDBOX = NO
 CODE_SIGN_ENTITLEMENTS = Config/App.entitlements
 // 两种配置都写 YES。ad hoc 的 Debug 构建里 Xcode 会自动关掉它（日志有 Disabling hardened runtime），
-// 不要用 OTHER_CODE_SIGN_FLAGS 强开：实测库校验会拦下 MacToolkit.debug.dylib，应用起不来。
+// 不要用 OTHER_CODE_SIGN_FLAGS 强开：实测库校验会拦下 Popdo.debug.dylib，应用起不来。
 ENABLE_HARDENED_RUNTIME = YES
 // Release 不注入 get-task-allow，否则等于没有加固。
 CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO

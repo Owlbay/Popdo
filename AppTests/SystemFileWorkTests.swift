@@ -2,7 +2,7 @@ import AppKit
 import CapabilityAccess
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Synchronization
 import Testing
 

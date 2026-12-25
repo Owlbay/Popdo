@@ -133,7 +133,7 @@ private struct FakeProbe: ProcessProbe {
 
 @Suite struct 路标 {
     @Test func 读得出名称_类型_进程与时刻_别的行跳过() {
-        let line = #"{"signpostName":"wake","signpostType":"end","processID":96750,"machTimestamp":17792038907715,"subsystem":"local.mactoolkit.app","eventMessage":""}"#
+        let line = #"{"signpostName":"wake","signpostType":"end","processID":96750,"machTimestamp":17792038907715,"subsystem":"local.popdo.app","eventMessage":""}"#
         #expect(Signpost(line: line) == Signpost(name: "wake", type: "end", pid: 96750, time: 17_792_038_907_715))
         #expect(Signpost(line: "Filtering the log data using \"subsystem\"") == nil && Signpost(line: "{\"a\":1}") == nil)
     }

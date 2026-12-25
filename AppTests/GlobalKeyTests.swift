@@ -2,8 +2,8 @@ import AppKit
 import CommandRouting
 import Contracts
 import Hotkeys
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import StillCapture
 import SwiftUI
 import Testing

@@ -1,7 +1,7 @@
 import AppKit
 import CommandRouting
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 @Suite struct 面板收不收起 {

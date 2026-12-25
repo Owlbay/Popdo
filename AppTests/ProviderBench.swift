@@ -2,7 +2,7 @@ import AppKit
 import CapabilityAccess
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Synchronization

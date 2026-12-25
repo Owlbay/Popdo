@@ -2,8 +2,8 @@ import AppKit
 import Combine
 import Contracts
 @_spi(Appearance) import Look
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -288,7 +288,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
 
     @Test func 设置窗装在容器里_尺寸与焦点照旧() throws {
         var isPresented = false
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "", onPresented: { isPresented = $0 }) {
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "", onPresented: { isPresented = $0 }) {
             [SidebarEntry("a", "甲", symbol: "gear", section: .general) { Text("甲") }, SidebarEntry("b", "乙", symbol: "gear", section: .general) { Text("乙") }]
         }
         settings.model.open(nil); defer { settings.model.close() }
@@ -306,7 +306,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
 
     /// 打开时一建好窗口就要焦点，那时还没轮到系统来画。
     @Test(arguments: [false, true]) func 设置窗刚建好就要焦点_不丢(_ isFinding: Bool) async throws {
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [SidebarEntry("a", "甲", symbol: "gear", section: .general) { Text("甲") }] }
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [SidebarEntry("a", "甲", symbol: "gear", section: .general) { Text("甲") }] }
         let window = settings.prepare(); defer { settings.model.close(); window.contentView = nil }
         if isFinding { settings.model.find() } else { settings.model.focusList() }
         func isThere() -> Bool {
@@ -319,7 +319,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
 
     /// 窗口一显示就算 Tab 的次序，页面要在那之前摆好：晚了的话，从列表按 Tab 会绕回查找框。
     @Test func 设置窗一备好_从列表按Tab就进内容区() throws {
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [SidebarEntry("a", "甲", symbol: "gear", section: .general) { TextField("页内", text: .constant("")) }] }
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [SidebarEntry("a", "甲", symbol: "gear", section: .general) { TextField("页内", text: .constant("")) }] }
         for time in ["第一次", "关掉再开"] {
             let window = settings.prepare(); defer { settings.model.close() }
             window.recalculateKeyViewLoop()
@@ -331,7 +331,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
     }
 
     @Test func 设置窗换过页后_从列表按Tab仍进内容区() async throws {
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") {
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") {
             ["甲", "乙"].map { name in SidebarEntry(name, name, symbol: "gear", section: .general) { TextField(name, text: .constant("")) } }
         }
         let window = settings.prepare(); defer { settings.model.close(); window.contentView = nil }
@@ -346,7 +346,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
 
     /// 列表刚接到焦点时，SwiftUI 还没记下焦点在哪，Esc 没人接，会一直传到窗口。
     @Test func 设置窗里焦点刚进列表就按Esc_也管用_一次只清一样() async throws {
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") {
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") {
             ["甲", "乙"].map { name in SidebarEntry(name, name, symbol: "gear", section: .feature) { List { Text("页内") } } }
         }
         let window = settings.prepare(), model = settings.model; defer { model.close(); window.contentView = nil }
@@ -371,7 +371,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
 
     @Test func 真的设置窗里铺开() throws {
         var center: AppearanceCenter?
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { center.map { [GeneralPage.entry($0)] } ?? [] }
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { center.map { [GeneralPage.entry($0)] } ?? [] }
         // 等上屏才真的建的窗口里动画不走，搬到已经建好的窗口里看。
         let made = settings.make(), content = try #require(made.contentView); made.contentView = nil
         let window = UnseenWindow(content, size: content.frame.size), room = try Room(window); defer { window.contentView = nil }
@@ -387,7 +387,7 @@ private enum Page: Int, CaseIterable { case light = 0xFFFFFF, dark = 0x1F1F21, w
 
     @Test func 真的设置窗里_盖上与移走时焦点都不动_按键换选后仍在那一行() async throws {
         var center: AppearanceCenter?
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { center.map { [GeneralPage.entry($0)] } ?? [] }
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { center.map { [GeneralPage.entry($0)] } ?? [] }
         let made = settings.make(), content = try #require(made.contentView); made.contentView = nil
         let window = UnseenWindow(content, size: content.frame.size), room = try Room(window); defer { window.contentView = nil }
         center = room.center

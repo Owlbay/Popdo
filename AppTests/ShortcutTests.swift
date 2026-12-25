@@ -4,7 +4,7 @@ import CapabilityAccess
 import CommandRouting
 import Contracts
 import Hotkeys
-@testable import MacToolkit
+@testable import Popdo
 import Observation
 import PluginRuntime
 import SwiftUI
@@ -152,7 +152,7 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) final class 快捷键设置 {
     let shell = RecordingShell(), defaults = UserDefaults.fresh, folder = temporaryFolder(), desk = FakeDesk()
     private let keys = FakeKeys()
-    private var settings: TapSettingsWindow?
+    private var settings: PopdoSettingsWindow?
     let j = KeyCombo(38, [.control, .command]), r = KeyCombo(15, [.control, .command]), t = KeyCombo(17, [.control, .command]), free = KeyCombo(5, [.control, .option, .command])
     init() { Translator.performed = []; Translator.controls = [] }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
@@ -306,7 +306,7 @@ import Testing
         #expect(app.hotkeys.state(of: "host.search") == .active)
         #expect(throws: HotkeyRejection.occupied) { try other.register(combo) { _ in } }
         for kind in [kEventHotKeyPressed, kEventHotKeyReleased] {
-            var event: EventRef?, id = EventHotKeyID(signature: 0x4D54_4B54, id: 1)       // 'MTKT'，这份注册的第一个编号
+            var event: EventRef?, id = EventHotKeyID(signature: 0x5050_444F, id: 1)       // 'PPDO'，这份注册的第一个编号
             CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kind), 0, 0, &event)
             SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &id)
             #expect(SendEventToEventTarget(event, GetApplicationEventTarget()) == noErr)

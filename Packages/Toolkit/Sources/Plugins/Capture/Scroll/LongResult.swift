@@ -176,7 +176,7 @@ import Synchronization
         let place = try await services.files.pick(FilePick(kind: .folder)).url
         folder.note(place)
         say(.init(.busy, "正在保存"))
-        let drafts = parts.map { _ in place.appending(path: ".MacToolkit-\(UUID().uuidString).partial") }
+        let drafts = parts.map { _ in place.appending(path: ".Popdo-\(UUID().uuidString).partial") }
         defer { drafts.forEach { try? FileManager.default.removeItem(at: $0) } }   // 改好名的已经不在，这里只清没用上的
         return try await services.owner.run("保存图片", work: { [picture, workload = services.workload] in
             do { for (rows, draft) in zip(parts, drafts) { try await Self.encode(picture, rows, to: draft, folder, workload) } } catch { throw Self.explain(error) }

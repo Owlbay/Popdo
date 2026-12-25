@@ -1,8 +1,8 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 
 /// 存数据的组件；创建过几次实例单独记着。

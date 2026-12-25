@@ -3,7 +3,7 @@ import Contracts
 import ExternalRequests
 import Hotkeys
 import KeyDirectory
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Synchronization
@@ -203,7 +203,7 @@ private struct NoSecrets: SecretStore {
     private func settings(_ app: Composition, _ body: (SidebarModel, NSWindow) async throws -> Void) async throws {
         let model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start()
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 760))
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 760))
         window.hasKeyboard = true   // 没有键盘时一录键就会激活本应用，抢走前台：打扰用户，也搅乱同时在跑的真窗口用例
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)      // 像旁白那样声明一声，SwiftUI 才建无障碍树
         defer {

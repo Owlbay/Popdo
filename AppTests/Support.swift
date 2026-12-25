@@ -6,7 +6,7 @@ import ExternalRequests
 import Hotkeys
 @testable import KeyDirectory
 import LoginItem
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SpeechCommon
 import SpeechInsert
@@ -224,7 +224,7 @@ extension Composition {
     /// 没人听的外壳。装配只弱引用它，所以由这里留着。
     static let deafShell = RecordingShell()
     /// 全部用例共用的一块具名剪贴板。要看内容的用例自己传一块。
-    static let deskBoard = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    static let deskBoard = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单、浏览器，也不看用户的窗口与鼠标，不读写别的应用里的文字。
     /// 偏好与数据的默认位置只在 `.ownsScreen` 的套件结束时清掉，别的套件传自己的临时目录。
     /// 真要核对系统那一份的用例，把正式的明写出来，如 `registrar: CarbonHotkeys()`。
@@ -269,7 +269,7 @@ extension UserDefaults {
     }
 }
 func temporaryFolder() -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "MacToolkitTests-\(UUID().uuidString)")
+    let url = FileManager.default.temporaryDirectory.appending(path: "PopdoTests-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }

@@ -83,9 +83,7 @@ import Testing
     }
 
     static func offences(in literal: Literal) -> [String] {
-        // 保存用的临时文件名不给人看。环境变量 MACTOOLKIT_ 全大写，本来就匹配不上。
-        let text = literal.text.replacingOccurrences(of: ".MacToolkit-", with: "")
-        return banned.filter { text.contains($0) && !(literal.isAlias && oldNames.contains($0)) }
+        banned.filter { literal.text.contains($0) && !(literal.isAlias && oldNames.contains($0)) }
     }
 
     @Test func 扫描认得注释插值与别名() {
@@ -100,7 +98,7 @@ import Testing
         #expect(found.map(\.line) == [3, 3, 4, 4, 4])
         #expect(found.map(\.isAlias) == [false, false, true, true, false])
         #expect(found.map { Self.offences(in: $0) } == [[], [], [], ["停用"], ["图钉"]])
-        #expect(Self.offences(in: Literal(line: 1, text: ".MacToolkit-.partial", isAlias: false)).isEmpty)
+        #expect(Self.offences(in: Literal(line: 1, text: ".MacToolkit-.partial", isAlias: false)) == ["MacToolkit"])
         #expect(Self.literals(in: "#\"井号\"里的引号\"#\n\"\"\"\n多行\n\"\"\"").map(\.text) == ["井号\"里的引号", "\n多行\n"])
     }
 

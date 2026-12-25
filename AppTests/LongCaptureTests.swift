@@ -5,8 +5,8 @@ import AppKit
 import Contracts
 import CoreMedia
 import LiveCapture
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 import UniformTypeIdentifiers
 import WorkBudget
@@ -94,7 +94,7 @@ import WorkBudget
 
 /// 正式登记表里的全部功能一起装上，长截图从触发走到复制、保存与停用。规则在包测试里。不采屏、不要权限、不显示窗口。
 @MainActor @Suite final class 长截图接入 {
-    private let folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), permissions = NoPermissions()
+    private let folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), permissions = NoPermissions()
     private let reel = Reel(), asker = Asker(), drawer: Drawer, app: Composition
 
     init() throws {

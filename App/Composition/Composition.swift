@@ -173,10 +173,10 @@ import StillCapture
     /// 设置窗口与它的全部页面：固定的几页加各登记的 `pages`。
     /// - Parameter autosaveName: 窗口位置存进应用自己的偏好域，测试也在同一个域里，所以测试给空的。
     /// - Parameter restart: 恢复模式里的「正常启动」。
-    func makeSettings(autosaveName: String, restart: @escaping () -> Void = {}) -> TapSettingsWindow {
+    func makeSettings(autosaveName: String, restart: @escaping () -> Void = {}) -> PopdoSettingsWindow {
         let data = PermissionsDataModel(center: pluginCenter, commands: center, permissions: permissions)
         // 两个模型由窗口启停，不由各页：换到别的页时侧栏的计数和三角还要靠它们更新。
-        let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in
+        let settings = PopdoSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in
             if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
         }) { [self, pluginCenter, shortcuts] in
             Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
@@ -204,7 +204,7 @@ import StillCapture
 
     /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
     /// - Parameter atLogin: 登录时由系统带起来的，只出现菜单栏图标，有事也只靠它提醒（QCK-02）。
-    func openAtLaunch(_ settings: TapSettingsWindow, atLogin: Bool = false) {
+    func openAtLaunch(_ settings: PopdoSettingsWindow, atLogin: Bool = false) {
         guard !atLogin else { return }
         if pluginCenter.showsOverview { settings.present("features") } else if !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
     }

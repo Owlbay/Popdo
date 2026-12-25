@@ -1,6 +1,6 @@
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Selection
 import SwiftUI
 import Testing

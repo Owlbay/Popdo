@@ -3,10 +3,10 @@ import Contracts
 import CoreText
 import ExternalRequests
 import Hotkeys
-@testable import MacToolkit
 @testable import OCRCommon
 @testable import OCRVision
 import PluginRuntime
+@testable import Popdo
 import Providers
 import Selection
 import SwiftUI
@@ -364,7 +364,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
     private func settings(_ app: Composition, _ body: (SidebarModel, NSWindow) async throws -> Void) async throws {
         let model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start()
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 560))
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 560))
         NSApp.accessibilitySetValue(true, forAttribute: Self.enhanced)      // 像旁白那样声明一声，SwiftUI 才建无障碍树
         defer {
             NSApp.accessibilitySetValue(false, forAttribute: Self.enhanced)

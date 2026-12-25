@@ -1,6 +1,6 @@
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 只核对接线，规则在包测试里。不录屏、不要权限、不显示窗口。

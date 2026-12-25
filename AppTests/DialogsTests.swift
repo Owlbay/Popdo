@@ -3,7 +3,7 @@ import AppKit
 import CommandRouting
 import Contracts
 import Look
-@testable import MacToolkit
+@testable import Popdo
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers

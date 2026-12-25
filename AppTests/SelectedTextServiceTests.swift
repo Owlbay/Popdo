@@ -1,7 +1,7 @@
 import AppKit
 @testable import CapturePin
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import SearchCommon
 import Testing
 import TranslateCommon

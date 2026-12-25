@@ -1,8 +1,8 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -115,7 +115,7 @@ extension Fake {
     private let folder = temporaryFolder(), defaults = UserDefaults.fresh, desk = FakeDesk(), permissions = Permissions(), shell = RecordingShell()
     private let shoot: Part, board: Part, reader: Part
     private var restarts = 0
-    private var settings: TapSettingsWindow?
+    private var settings: PopdoSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("page.shoot"); board = Part.of("page.board"); reader = Part.of("page.reader") }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -130,7 +130,7 @@ extension Fake {
         return app
     }
     private func present(_ app: Composition, _ page: String) throws -> NSWindow {
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") { [weak self] in app.pluginCenter.entries(shortcuts: app.shortcuts) { self?.restarts += 1 } }
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") { [weak self] in app.pluginCenter.entries(shortcuts: app.shortcuts) { self?.restarts += 1 } }
         self.settings = settings
         app.attachDialogs { [weak settings] in settings?.window }
         settings.present(page)

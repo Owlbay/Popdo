@@ -21,7 +21,7 @@ extension ExternalError {
 /// 登录钥匙串。数据保护钥匙串要 Team ID 签名的权利，ad hoc 构建用不了。
 public struct KeychainStore: SecretStore {
     private let service: String
-    public init(service: String = "local.mactoolkit.app.providers") { self.service = service }
+    public init(service: String = "local.popdo.app.providers") { self.service = service }
 
     private func item(_ id: String, _ more: [CFString: Any] = [:]) -> CFDictionary {
         ([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: id] as [CFString: Any]).merging(more) { $1 } as CFDictionary

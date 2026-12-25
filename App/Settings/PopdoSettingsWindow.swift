@@ -3,14 +3,14 @@ import Look
 import SwiftUI
 
 /// 设置窗口：左侧栏加一页内容。首次打开时才创建内容，关闭后交还焦点。
-@MainActor final class TapSettingsWindow: NSObject, NSWindowDelegate {
+@MainActor final class PopdoSettingsWindow: NSObject, NSWindowDelegate {
     let model: SidebarModel
     private(set) var window: NSWindow?
     let autosaveName: String
     private let focus: FocusKeeper, shortcuts: ShortcutModel?, onPresented: (Bool) -> Void
     private var hold: FocusKeeper.Hold?
     /// 正式的那扇用的名字。不能用旧窗口的 `settings`，否则老用户会沿用它的 780 × 580。
-    static let savedName = "tapSettings"
+    static let savedName = "popdoSettings"
 
     /// - Parameters:
     ///   - autosaveName: 窗口位置存在这个名字下；测试给空的。
@@ -46,7 +46,7 @@ import SwiftUI
     /// 只建好，不显示。
     func make() -> NSWindow {
         let size = CGSize(width: 820, height: 560)
-        let content = NSHostingView(rootView: TapSettingsView(model: model) { [weak self] in self?.window?.title = $0 }.shortcutControls(shortcuts))
+        let content = NSHostingView(rootView: PopdoSettingsView(model: model) { [weak self] in self?.window?.title = $0 }.shortcutControls(shortcuts))
         content.safeAreaRegions = []   // 内容铺到窗口顶边
         content.sizingOptions = []     // 大小由窗口定
         // 先画一遍侧栏（页面还没打开，见 `prepare`）：侧栏靠「次数变了」知道要接焦点，第一遍还没画时发的请求会被当成起点，焦点就丢了（实测）。
@@ -86,7 +86,7 @@ private final class SidebarWindow: NSWindow {
     }
 }
 
-struct TapSettingsView: View {
+struct PopdoSettingsView: View {
     let model: SidebarModel
     /// 不用 `navigationTitle`：它会把藏起来的标题栏文字又显示出来。
     let setTitle: (String) -> Void

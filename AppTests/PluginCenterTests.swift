@@ -3,8 +3,8 @@ import CapabilityAccess
 import CommandRouting
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 
 /// 测试插件的两个组件共用的行为。只在测试里，不进正式应用。
@@ -83,7 +83,7 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) final class 功能管理 {
     let folder = temporaryFolder(), defaults = UserDefaults.fresh, desk = FakeDesk(), permissions = NoPermissions(), shell = RecordingShell()
     private let shoot: Part, board: Part
-    private var settings: TapSettingsWindow?
+    private var settings: PopdoSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("demo.shoot"); board = Part.of("demo.board") }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
 

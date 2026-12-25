@@ -17,8 +17,8 @@
 		200000000000000000000031 = {isa = XCSwiftPackageProductDependency; productName = Toolkit;};
 		200000000000000000000032 = {isa = PBXBuildFile; productRef = 200000000000000000000031;};
 		/* 应用 */
-		200000000000000000000001 = {isa = PBXNativeTarget; name = MacToolkit; productName = MacToolkit; productType = "com.apple.product-type.application"; productReference = 200000000000000000000003; buildConfigurationList = 200000000000000000000010; buildPhases = (200000000000000000000020, 200000000000000000000021, 200000000000000000000022); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (200000000000000000000002); packageProductDependencies = (200000000000000000000031);};
-		200000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacToolkit.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		200000000000000000000001 = {isa = PBXNativeTarget; name = Popdo; productName = Popdo; productType = "com.apple.product-type.application"; productReference = 200000000000000000000003; buildConfigurationList = 200000000000000000000010; buildPhases = (200000000000000000000020, 200000000000000000000021, 200000000000000000000022); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (200000000000000000000002); packageProductDependencies = (200000000000000000000031);};
+		200000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Popdo.app; sourceTree = BUILT_PRODUCTS_DIR;};
 		200000000000000000000020 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
 		200000000000000000000021 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (200000000000000000000032); runOnlyForDeploymentPostprocessing = 0;};
 		200000000000000000000022 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
@@ -28,7 +28,7 @@
 		300000000000000000000020 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
 		300000000000000000000021 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
 		300000000000000000000040 = {isa = PBXTargetDependency; target = 200000000000000000000001; targetProxy = 300000000000000000000041;};
-		300000000000000000000041 = {isa = PBXContainerItemProxy; containerPortal = 100000000000000000000001; proxyType = 1; remoteGlobalIDString = 200000000000000000000001; remoteInfo = MacToolkit;};
+		300000000000000000000041 = {isa = PBXContainerItemProxy; containerPortal = 100000000000000000000001; proxyType = 1; remoteGlobalIDString = 200000000000000000000001; remoteInfo = Popdo;};
 		/* 设置全部来自 Config/*.xcconfig */
 		100000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (100000000000000000000011, 100000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
 		100000000000000000000011 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReferenceAnchor = 100000000000000000000004; baseConfigurationReferenceRelativePath = Base.xcconfig; buildSettings = {};};

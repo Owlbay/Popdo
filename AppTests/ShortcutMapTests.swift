@@ -4,9 +4,9 @@ import ExternalRequests
 import Hotkeys
 @testable import KeyDirectory
 @testable import Look
-@testable import MacToolkit
 import MenuKeys
 import PluginRuntime
+@testable import Popdo
 import Providers
 @testable import ShortcutsMap
 import SystemKeys

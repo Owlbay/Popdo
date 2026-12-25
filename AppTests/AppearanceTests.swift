@@ -2,8 +2,8 @@ import AppKit
 import Combine
 import Contracts
 @_spi(Appearance) import Look
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -336,7 +336,7 @@ private struct Fill: View {
         let center = try make(), isDrawn = !NSApp.isFullKeyboardAccessEnabled                          // 开了由系统画
         let model = SidebarModel { [GeneralPage.entry(center)] }
         model.open(nil); defer { model.close() }
-        let window = show(TapSettingsView(model: model) { _ in }, size: CGSize(width: 820, height: 560))
+        let window = show(PopdoSettingsView(model: model) { _ in }, size: CGSize(width: 820, height: 560))
         func focus() -> String { (window.firstResponder as? NSControl)?.accessibilityLabel() ?? "" }
         func ringed() -> String { func find(_ view: NSView) -> NSView? { view is FocusRing ? view.superview : view.subviews.lazy.compactMap(find).first }
             return (find(window.contentView!) as? NSControl)?.accessibilityLabel() ?? "" }
@@ -427,7 +427,7 @@ private struct Fill: View {
     /// 应用的外观用替身，不真的换。
     @Test func 设置窗里从侧栏按Tab走到两行_左右键换选() async throws {
         let desk = Desk(), center = AppearanceCenter(preferences: PreferenceVault(defaults: .fresh).preferences("host.appearance", version: 1), system: desk.system)
-        let settings = TapSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [GeneralPage.entry(center)] }
+        let settings = PopdoSettingsWindow(focus: FakeDesk().focus, autosaveName: "") { [GeneralPage.entry(center)] }
         settings.present()
         let window = try #require(settings.window); defer { window.close() }
         try #require(await eventually { window.isKeyWindow && window.firstResponder is NSTableView })

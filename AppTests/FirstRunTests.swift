@@ -3,8 +3,8 @@ import CommandRouting
 import Contracts
 import Foundation
 import Hotkeys
-@testable import MacToolkit
 import Observation
+@testable import Popdo
 import Testing
 
 /// 内存里的系统注册表。

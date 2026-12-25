@@ -2,8 +2,8 @@ import AppKit
 import CapabilityAccess
 @testable import CapturePin
 import Contracts
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 
 /// 一份假的未保存内容：保存成不成、停在哪里都由测试定。
@@ -408,7 +408,7 @@ import Testing
     }
 
     @Test(arguments: [false, true]) func 窗开着时贴图不盖住它(_ hasSettings: Bool) async throws {
-        let folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+        let folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: folder); board.releaseGlobally() }
         let app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus,
                               registrations: [.pin], plugins: Composition.plugins(from: Composition.pluginHeaders, [.pin]))

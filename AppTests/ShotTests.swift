@@ -1,7 +1,7 @@
 import AppKit
 @testable import CaptureShot
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Testing
@@ -39,7 +39,7 @@ private struct TwoTone: StillCapture {
 
 /// 在跑着的应用里走完整条链路：真实的装配、路由、选区界面、剪贴板编码与存盘。只有屏幕内容、授权与剪贴板的名字是假的。
 @MainActor @Suite(.serialized, .ownsScreen) final class 截图接入 {
-    private let name = "MacToolkitTests-\(UUID().uuidString)", folder = temporaryFolder()
+    private let name = "PopdoTests-\(UUID().uuidString)", folder = temporaryFolder()
     private lazy var pasteboard = NSPasteboard(name: .init(name))
     private let shell = RecordingShell(), permissions = NoPermissions()
     /// 保存面板的替身；nil 即弹出真的面板。

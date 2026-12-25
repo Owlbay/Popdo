@@ -20,7 +20,7 @@
 			<key>NSMessage</key>
 			<string>translateSelection</string>
 			<key>NSPortName</key>
-			<string>MacToolkit</string>
+			<string>Popdo</string>
 			<key>NSSendTypes</key>
 			<array>
 				<string>public.utf8-plain-text</string>
@@ -36,7 +36,7 @@
 			<key>NSMessage</key>
 			<string>pinSelection</string>
 			<key>NSPortName</key>
-			<string>MacToolkit</string>
+			<string>Popdo</string>
 			<key>NSSendTypes</key>
 			<array>
 				<string>public.utf8-plain-text</string>
@@ -52,7 +52,7 @@
 			<key>NSMessage</key>
 			<string>searchFolder</string>
 			<key>NSPortName</key>
-			<string>MacToolkit</string>
+			<string>Popdo</string>
 			<key>NSSendFileTypes</key>
 			<array>
 				<string>public.folder</string>

@@ -8,7 +8,7 @@ import Foundation
 /// 没有声明分类、直接写在组件目录下的旧组件因此整个算内容。
 @MainActor public final class DataVault {
     private let root: URL
-    /// - Parameter root: 正式为 Application Support/local.mactoolkit.app/Data；测试给临时目录。
+    /// - Parameter root: 正式为 Application Support/local.popdo.app/Data；测试给临时目录。
     public init(root: URL) { self.root = root }
 
     public func directory(for id: ComponentID) throws(ActionError) -> URL {

@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 清单含一个组件；创建实例即计数。

@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
         guard let url, owner.isActive, !Task.isCancelled else { throw .cancelled }
         onChosen()
         // 与 `SystemImageFiles` 同一写法：临时文件放在同一个文件夹里，才一定同卷、能一步替换；替换放在 commit 里，取消或停用都在它之前判定。
-        let partial = url.deletingLastPathComponent().appending(path: ".MacToolkit-\(UUID().uuidString).partial")
+        let partial = url.deletingLastPathComponent().appending(path: ".Popdo-\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: partial) }
         return try await owner.run("保存文件", work: {
             do {

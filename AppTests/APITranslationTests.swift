@@ -1,7 +1,7 @@
 import Contracts
 import ExternalRequests
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import Testing
 import TranslateCommon

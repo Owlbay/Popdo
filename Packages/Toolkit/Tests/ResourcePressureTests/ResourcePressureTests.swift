@@ -8,7 +8,7 @@ import ToolkitTestSupport
 @MainActor @Suite struct 系统压力 {
     private final class Readings { var thermal = ProcessInfo.ThermalState.nominal, isMemoryTight = false, thermalReads = 0 }
     private let local = NotificationCenter(), workspace = NotificationCenter(), readings = Readings()
-    private let lowDisk = "local.mactoolkit.test.\(UUID().uuidString)"
+    private let lowDisk = "local.popdo.test.\(UUID().uuidString)"
     private func source() -> SystemPressure {
         SystemPressure(local: local, workspace: workspace, lowDisk: lowDisk,
                        thermal: { [readings] in readings.thermalReads += 1; return readings.thermal }, isMemoryTightNow: { [readings] in readings.isMemoryTight })

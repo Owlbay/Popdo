@@ -4,8 +4,8 @@ import Contracts
 import Foundation
 import Hotkeys
 import Look
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -240,7 +240,7 @@ private struct BlockView: View {
     @Test func 整个设置窗的内容_打开_切换_关闭都不创建实例_关上就关掉上下文() async throws {
         let app = try launch(), settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
         let window = UnseenWindow(view, size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         for round in 1...3 {
             for page in ["mix", "solo", "hotkeys"] {
@@ -294,7 +294,7 @@ private struct BlockView: View {
     @Test func 定位之后再查找_标的是新命中的() async throws {
         let app = try launch(), settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         app.pluginCenter.landing = SettingsLanding(page: "mix", component: "mix.voice", anchor: "页一"); settings.open("mix")
         #expect(await eventually { self.notes.marks["页一"] == AnyHashable(ComponentID("mix.voice")) && self.notes.anchors["页一"] == "页一" })
         settings.query = "插进去"
@@ -425,7 +425,7 @@ private struct BlockView: View {
         let app = try launch(sections: [block("mix.voice", .page(order: 0), "垫高", 1500), block("mix.voice", .page(order: 1), "键帽", 300, actions: ["mix.talk"])])
         let settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
         let window = UnseenWindow(view, size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         /// 那一块整个露在页面里。
         func isShown() -> Bool { view.layoutSubtreeIfNeeded(); return notes.frames["键帽"].map { $0.minY >= 0 && $0.maxY <= window.frame.height } == true }   // 全局坐标从标题栏算起

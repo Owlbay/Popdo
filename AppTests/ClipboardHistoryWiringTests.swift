@@ -3,7 +3,7 @@ import AppKit
 import Contracts
 import ExternalRequests
 import Hotkeys
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Synchronization
@@ -137,7 +137,7 @@ private struct NoSecrets: SecretStore {
     private func settings(_ app: Composition, _ body: (SidebarModel, NSWindow) async throws -> Void) async throws {
         let model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start()
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 680))
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 680))
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)      // 像旁白那样声明一声，SwiftUI 才建无障碍树
         defer {
             NSApp.accessibilitySetValue(false, forAttribute: .enhanced)

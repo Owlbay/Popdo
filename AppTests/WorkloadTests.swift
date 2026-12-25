@@ -1,6 +1,6 @@
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 @MainActor @Suite struct 后台退让接入 {

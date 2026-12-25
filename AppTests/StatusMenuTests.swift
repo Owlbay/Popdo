@@ -3,8 +3,8 @@ import AppKit
 import CommandRouting
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import StillCapture
 import Testing
 

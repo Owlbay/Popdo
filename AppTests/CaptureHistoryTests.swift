@@ -4,7 +4,7 @@ import AppKit
 @testable import ClipboardHistory
 import Contracts
 import Hotkeys
-@testable import MacToolkit
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Synchronization
@@ -60,7 +60,7 @@ private struct Blue: StillCapture {
 
 /// A04、HIS-06：截图写剪贴板的那一头与历史看剪贴板的这一头接在同一块私有剪贴板上。截图、贴图、历史与选区都是正式的，全程不上屏。
 @MainActor @Suite(.serialized) final class 截图进历史 {
-    private let app: Composition, folder = temporaryFolder(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    private let app: Composition, folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private let clock = Clock(), files = Files()
     private var session: ActiveSelection?
     private final class Spy: SelectionService {

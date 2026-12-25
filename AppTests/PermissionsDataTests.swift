@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 测试插件：一个组件要两项权限、存数据，另一个什么都没有。
@@ -37,7 +37,7 @@ import Testing
     private let folder = temporaryFolder(), desk = FakeDesk(), permissions = Permissions(), shell = RecordingShell()
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private func launch(_ types: [any Component.Type] = [Keeper.self, Viewer.self]) -> (Composition, PermissionsDataModel, TapSettingsWindow) {
+    private func launch(_ types: [any Component.Type] = [Keeper.self, Viewer.self]) -> (Composition, PermissionsDataModel, PopdoSettingsWindow) {
         Keeper.work = {}
         let registrations = [Registration(plugin: "data", components: types)]
         let headers = [PluginManifest(id: "data", title: "资料", symbol: "camera", components: [])]
@@ -45,7 +45,7 @@ import Testing
                               registrations: registrations, plugins: Composition.plugins(from: headers, registrations))
         app.pluginCenter.start()
         let model = PermissionsDataModel(center: app.pluginCenter, commands: app.center, permissions: permissions)
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") {
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") {
             [SidebarEntry("data", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: model) }]
         }
         app.attachDialogs { [weak settings] in settings?.window }

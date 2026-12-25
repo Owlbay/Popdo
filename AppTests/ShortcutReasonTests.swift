@@ -4,8 +4,8 @@ import Contracts
 import ExternalRequests
 import Hotkeys
 import KeyDirectory
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Providers
 import SwiftUI
 import SystemKeys

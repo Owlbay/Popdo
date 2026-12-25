@@ -4,7 +4,7 @@ import AppKit
 final class SystemPasteboardFeed: PasteboardFeed, @unchecked Sendable {
     /// 类型与内容只在 `queue` 上碰；计数与访问设置在主线程读，都只是取一个数。
     private let pasteboard: NSPasteboard
-    private let queue = DispatchQueue(label: "local.mactoolkit.clipboard-history", qos: .utility)
+    private let queue = DispatchQueue(label: "local.popdo.clipboard-history", qos: .utility)
 
     /// - Parameter pasteboard: 测试给自己命名的私有剪贴板。
     init(_ pasteboard: NSPasteboard) { self.pasteboard = pasteboard }

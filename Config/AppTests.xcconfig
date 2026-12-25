@@ -1,5 +1,5 @@
 PRODUCT_NAME = AppTests
-PRODUCT_BUNDLE_IDENTIFIER = local.mactoolkit.app.tests
-TEST_HOST = $(BUILT_PRODUCTS_DIR)/MacToolkit.app/Contents/MacOS/MacToolkit
+PRODUCT_BUNDLE_IDENTIFIER = local.popdo.app.tests
+TEST_HOST = $(BUILT_PRODUCTS_DIR)/Popdo.app/Contents/MacOS/Popdo
 BUNDLE_LOADER = $(TEST_HOST)
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @loader_path/../Frameworks @executable_path/../Frameworks

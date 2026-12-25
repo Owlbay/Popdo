@@ -303,7 +303,7 @@ struct FileMover: Sendable {
                 throw .failed(.file, "这个磁盘不能同时存下「\(name.dropFirst(2))」和「\(name)」")
             }
         }
-        let part = (target.folder == "/" ? "" : target.folder) + "/.MacToolkit-\(UUID().uuidString).partial"
+        let part = (target.folder == "/" ? "" : target.folder) + "/.Popdo-\(UUID().uuidString).partial"
         var isLoosened = false
         do throws(ActionError) {
             try fill(part, from, items, verb, target, stop)

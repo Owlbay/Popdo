@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 import Foundation
 import LoginItem
-@testable import MacToolkit
+@testable import Popdo
 import SwiftUI
 import Testing
 

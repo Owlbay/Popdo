@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import Look
-@testable import MacToolkit
+@testable import Popdo
 @testable import Selection
 @testable import StillCapture
 import Testing

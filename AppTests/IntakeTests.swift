@@ -4,7 +4,7 @@ import CapabilityAccess
 import CommandRouting
 import Contracts
 import ImageIO
-@testable import MacToolkit
+@testable import Popdo
 import SearchCommon
 import SearchFiles
 import SwiftUI
