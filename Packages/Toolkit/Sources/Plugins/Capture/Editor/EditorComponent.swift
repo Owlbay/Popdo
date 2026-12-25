@@ -1,16 +1,17 @@
 import Contracts
 import Foundation
+import Words
 
 /// 标注与裁剪。每张图一扇窗口，窗口就绪即返回；对外只交合成后的新图。
 public final class EditorComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "capture.editor", title: "编辑", summary: "标注、遮挡与裁剪图片", enabledByDefault: true,
+        id: "capture.editor", title: name("编辑"), summary: "标注、遮挡与裁剪图片", enabledByDefault: true,
         actions: toolActions + [
-            ActionDescriptor(id: "capture.editor.open", title: "编辑", aliases: ["标注", "裁剪", "打码"], symbol: "pencil",
+            ActionDescriptor(id: "capture.editor.open", title: name("编辑"), aliases: synonyms("标注、裁剪、打码"), symbol: "pencil",
                              accepts: [.image, .file], entries: [.pinMenu, .resultPanel, .intake], placement: .init(.primary, 5)),
-            ActionDescriptor(id: "capture.editor.openClipboard", title: "编辑剪贴板图片", aliases: ["标注剪贴板", "打码", "遮挡", "裁剪"], symbol: "pencil",
+            ActionDescriptor(id: "capture.editor.openClipboard", title: name("编辑剪贴板图片"), aliases: synonyms("标注剪贴板、打码、遮挡、裁剪"), symbol: "pencil",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard]),
-            ActionDescriptor(id: "capture.editor.openFile", title: "打开图片编辑…", aliases: ["标注图片", "打码", "遮挡", "裁剪"], symbol: "folder",
+            ActionDescriptor(id: "capture.editor.openFile", title: name("打开图片编辑…"), aliases: synonyms("标注图片、打码、遮挡、裁剪"), symbol: "folder",
                              requires: [Capability.imageFiles.id]),
             .fixedKey("capture.editor.key.undo", "撤销", in: .canvas, KeyCombo(6, .command)),
             .fixedKey("capture.editor.key.redo", "重做", in: .canvas, KeyCombo(6, [.command, .shift])),

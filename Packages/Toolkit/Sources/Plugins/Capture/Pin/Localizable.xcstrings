@@ -1,0 +1,156 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "从剪贴板钉住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin from Clipboard"
+          }
+        }
+      }
+    },
+    "全部关闭、关闭贴图、关闭图钉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "close pins, remove pins"
+          }
+        }
+      }
+    },
+    "关闭全部贴图…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close All Pins…"
+          }
+        }
+      }
+    },
+    "取消穿透、鼠标穿透、贴图点不到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "click-through, make pins clickable, pins not clickable"
+          }
+        }
+      }
+    },
+    "取消鼠标穿透" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Off Click-Through"
+          }
+        }
+      }
+    },
+    "恢复全部贴图、显示贴图、显示图钉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "show pins, restore pins, unhide"
+          }
+        }
+      }
+    },
+    "显示隐藏的贴图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Hidden Pins"
+          }
+        }
+      }
+    },
+    "用键盘操作贴图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Control Pins with Keyboard"
+          }
+        }
+      }
+    },
+    "贴图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
+    "贴图、图钉、钉图、置顶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stick, keep on top, always on top, float"
+          }
+        }
+      }
+    },
+    "贴图、图钉、钉图、置顶、钉住剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "pin, pin clipboard, stick, keep on top"
+          }
+        }
+      }
+    },
+    "选中贴图、切换贴图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "select pin, switch pins, focus pins"
+          }
+        }
+      }
+    },
+    "钉住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
+    "隐藏全部贴图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hide All Pins"
+          }
+        }
+      }
+    },
+    "隐藏图钉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "hide pins"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

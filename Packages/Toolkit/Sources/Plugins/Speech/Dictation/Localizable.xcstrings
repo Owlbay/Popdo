@@ -1,0 +1,26 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "听写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "按住说话、语音输入、说话转文字、语音转文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "voice typing, speech to text, voice input, hold to talk"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

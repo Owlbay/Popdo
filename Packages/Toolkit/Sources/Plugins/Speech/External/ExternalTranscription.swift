@@ -3,11 +3,12 @@ import ExternalRequests
 import Foundation
 import Providers
 import SpeechCommon
+import Words
 
 /// 把听写的录音交给 whisper.cpp 或云端转写。不留录音：片段由听写拿着，这里用完即放。
 @MainActor public final class ExternalTranscription: ClipTranscription {
     /// 领 `.external` 用的清单。
-    public nonisolated static let manifest = ComponentManifest(id: "speech.transcription", title: "外接转写", enabledByDefault: true, actions: [], optional: [Capability.external.id])
+    public nonisolated static let manifest = ComponentManifest(id: "speech.transcription", title: name("外接转写"), enabledByDefault: true, actions: [], optional: [Capability.external.id])
     private let owner: Owner, providers: any ProviderDirectory, context: ComponentContext
     public init(context: ComponentContext, providers: any ProviderDirectory) { owner = context.owner; self.context = context; self.providers = providers }
 

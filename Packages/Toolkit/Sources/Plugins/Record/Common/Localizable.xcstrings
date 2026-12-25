@@ -1,0 +1,56 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "停止录屏、停止录制、结束录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stop recording, end recording, finish recording"
+          }
+        }
+      }
+    },
+    "录制控制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recording Controls"
+          }
+        }
+      }
+    },
+    "暂停录屏、继续录屏、暂停录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "pause recording, resume recording"
+          }
+        }
+      }
+    },
+    "暂停或继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pause or Resume"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

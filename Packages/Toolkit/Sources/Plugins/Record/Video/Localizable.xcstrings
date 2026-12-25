@@ -1,0 +1,56 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "录制屏幕、录视频、屏幕录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "record, screen recording, record video, capture video"
+          }
+        }
+      }
+    },
+    "录屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Screen"
+          }
+        }
+      }
+    },
+    "恢复录屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "recover recording, restore recording"
+          }
+        }
+      }
+    },
+    "恢复没录完的视频…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recover Unfinished Recordings…"
+          }
+        }
+      }
+    },
+    "视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Video"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

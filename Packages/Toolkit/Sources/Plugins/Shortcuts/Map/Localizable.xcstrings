@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "全部快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Shortcuts"
+          }
+        }
+      }
+    },
+    "查快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shortcut Lookup"
+          }
+        }
+      }
+    },
+    "查快捷键、键位、按键、冲突、热键、shortcut、hotkey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "keyboard shortcuts, hotkeys, key bindings, shortcut conflicts, cheat sheet"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

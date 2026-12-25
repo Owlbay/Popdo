@@ -1,3 +1,4 @@
+import struct Contracts.SearchNames   // 整个导入的话，下面的 Content 会与契约里的同名
 import SwiftUI
 
 /// 设置里的一页：侧栏怎么列它、能查到它的什么、内容是什么。框架只认这个值，不认识具体页面。
@@ -7,12 +8,15 @@ struct SidebarEntry: Identifiable {
     struct Action {
         let title: String
         var aliases: [String] = []
+        /// 其他界面语言里的叫法，下同。
+        var searchNames = SearchNames()
         /// 命中后标出页面里的哪一块，与页面上 `searchMark(_:)` 用的是同一个值。直接用 `ComponentID`、`ActionID`，两者原文相同也不会混。
         let mark: AnyHashable
     }
     struct Component {
         let title: String
         var aliases: [String] = []
+        var searchNames = SearchNames()
         let mark: AnyHashable
         var actions: [Action] = []
         /// false：页面上没有它的行（功能的公共部分），只能查到它的动作。
@@ -20,6 +24,7 @@ struct SidebarEntry: Identifiable {
     }
 
     let id: String, title: String, symbol: String, section: Section
+    var searchNames = SearchNames()
     /// 用户关掉的功能。
     var isDimmed = false
     /// 有进行中的任务或占着资源，不是「有实例」。
@@ -33,10 +38,10 @@ struct SidebarEntry: Identifiable {
     let content: @MainActor () -> AnyView
 
     init(_ id: String, _ title: String, symbol: String, section: Section, isDimmed: Bool = false, isRunning: Bool = false, needsAttention: Bool = false,
-         isListed: Bool = true, hasFind: Bool = false, components: [Component] = [], @ViewBuilder content: @escaping @MainActor () -> some View) {
+         isListed: Bool = true, hasFind: Bool = false, searchNames: SearchNames = SearchNames(), components: [Component] = [], @ViewBuilder content: @escaping @MainActor () -> some View) {
         self.id = id; self.title = title; self.symbol = symbol; self.section = section
         self.isDimmed = isDimmed; self.isRunning = isRunning; self.needsAttention = needsAttention; self.isListed = isListed
-        self.hasFind = hasFind
+        self.hasFind = hasFind; self.searchNames = searchNames
         self.components = components
         self.content = { AnyView(content()) }
     }

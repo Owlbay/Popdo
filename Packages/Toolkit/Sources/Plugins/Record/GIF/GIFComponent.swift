@@ -2,21 +2,22 @@ import Contracts
 import Foundation
 import LiveCapture
 import RecordCommon
+import Words
 
 /// 动图：录一段无声的，或从视频里取一段，在同一扇窗里选尺寸、帧率再导出。转换不碰屏幕，录屏组件关着也能用。
 @MainActor public final class RecordGIF: Component {
     public nonisolated static let start: ActionID = "record.gif.start", convert: ActionID = "record.gif.convert", openFile: ActionID = "record.gif.openFile"
     private nonisolated static let needs: Set<CapabilityID> = [Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id]
     public nonisolated static let manifest = ComponentManifest(
-        id: "record.gif", title: "动图", summary: "无声，最长 30 秒", enabledByDefault: false,
+        id: "record.gif", title: name("动图"), summary: "无声，最长 30 秒", enabledByDefault: false,
         actions: [
-            ActionDescriptor(id: start, title: "录动图", aliases: ["录制动图", "GIF"], symbol: "play.square.stack", produces: [.empty], usesTarget: true,
+            ActionDescriptor(id: start, title: name("录动图"), aliases: synonyms("录制动图、GIF"), symbol: "play.square.stack", produces: [.empty], usesTarget: true,
                              entries: [.menu, .search, .hotkey, .selectionToolbar, .livePrep], requires: needs.union([Capability.liveCapture.id]),
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .pause, .resume, .finish],
                              effects: [.capturesScreen, .startsLiveCapture, .writesFile], placement: .init(.more, 62), failureTitle: "录动图", entryTitles: [.livePrep: "动图"]),
             // 只打开一扇窗，写文件是用户在窗里点了「保存…」才有的事，所以外部入口也能用。
-            ActionDescriptor(id: convert, title: "转成动图", symbol: "play.square.stack", accepts: [.video, .file], entries: [.resultPanel, .intake], requires: needs, onRepeat: .startAnother),
-            ActionDescriptor(id: openFile, title: "视频转成动图…", aliases: ["视频转 GIF", "转 GIF"], symbol: "film", entries: [.menu, .search, .hotkey, .livePrep], requires: needs, onRepeat: .startAnother,
+            ActionDescriptor(id: convert, title: name("转成动图"), symbol: "play.square.stack", accepts: [.video, .file], entries: [.resultPanel, .intake], requires: needs, onRepeat: .startAnother),
+            ActionDescriptor(id: openFile, title: name("视频转成动图…"), aliases: synonyms("视频转 GIF、转 GIF"), symbol: "film", entries: [.menu, .search, .hotkey, .livePrep], requires: needs, onRepeat: .startAnother,
                              effects: [.writesFile], placement: .init(.more, 63), entryTitles: [.livePrep: "打开视频…"]),
             // 与视频的结果窗是同一套键，固定按键页上由那边列出，这里再列就成了两遍。
             .fixedKey("record.gif.save", "保存", in: .recordResult, KeyCombo(1, .command), isListed: false),

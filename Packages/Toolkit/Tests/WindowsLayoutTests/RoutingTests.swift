@@ -34,7 +34,9 @@ import ToolkitTestSupport
         }
         let sorted = actions.sorted { $0.placement.order < $1.placement.order }
         #expect(sorted.map(\.placement.section) == sorted.map(\.placement.section).sorted() && sorted.last?.title == "还原")
-        #expect(actions.first { $0.id == "windows.firstThird" }?.aliases.contains("上三分之一") == true)
+        // 竖屏的叫法也搜得到。
+        let turned = LayoutAction.allCases.filter { $0.title(isPortrait: true) != $0.title() }
+        #expect(turned.count == 4 && turned.allSatisfy { one in actions.first { $0.id == one.id }?.aliases == ["窗口布局", one.title(isPortrait: true)] })
     }
     @Test func 默认关闭_不占键() async throws {
         #expect(!LayoutComponent.manifest.enabledByDefault)

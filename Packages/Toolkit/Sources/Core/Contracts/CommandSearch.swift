@@ -1,7 +1,47 @@
 import Foundation
+import Synchronization
+import Words
+
+/// 名称与别名在其他界面语言里的字，只供搜索：不显示，也不念。用到才读表，读过就记住。
+public struct SearchNames: Sendable {
+    private final class Page: Sendable {
+        private let read: @Sendable () -> [String], kept = Mutex<[String]?>(nil)
+        init(_ read: @escaping @Sendable () -> [String]) { self.read = read }
+        var words: [String] {
+            kept.withLock { kept in
+                if let kept { return kept }
+                let words = read()
+                kept = words
+                return words
+            }
+        }
+    }
+    private var titlePages: [Page] = [], aliasPages: [Page] = []
+
+    public init(title: [String] = [], aliases: [String] = []) {
+        if !title.isEmpty { titlePages = [Page { title }] }
+        if !aliases.isEmpty { aliasPages = [Page { aliases }] }
+    }
+    public init(_ title: Name, _ aliases: Synonyms? = nil) {
+        titlePages = [Page { title.others }]
+        if let aliases { aliasPages = [Page { aliases.others }] }
+    }
+    /// 再加上另几份的别名，不加它们的名称。这时还不读表。
+    public func adding(aliasesOf others: [SearchNames]) -> SearchNames {
+        var all = self
+        all.aliasPages += others.flatMap(\.aliasPages)
+        return all
+    }
+
+    public var title: [String] { titlePages.flatMap(\.words) }
+    public var aliases: [String] { aliasPages.flatMap(\.words) }
+    /// 没有带着其他语言的字。问它不会去读表。
+    var isEmpty: Bool { titlePages.isEmpty && aliasPages.isEmpty }
+}
 
 /// 命令搜索的排序（HST-02、APP-03、QCK-04）。纯函数，只看描述，不碰业务实例。
-/// 顺序：别名或全名完全相同 → 前缀 → 拼音首字母 → 包含（含插件名、全拼）。同级保持传入顺序。
+/// 顺序：别名或全名完全相同 → 前缀 → 拼音首字母 → 包含（含插件名、全拼）。同级时当前语言命中的在前，再保持传入顺序。
+/// 其他语言的名称也认，但收紧，不然误中太多（多语言规格第 7 节）。
 public enum CommandSearch {
     public static func rank(_ actions: [ActionDescriptor], query: String,
                             pluginTitle: (ActionID) -> String? = { _ in nil }) -> [ActionDescriptor] {
@@ -10,27 +50,65 @@ public enum CommandSearch {
     /// 同上，另给出匹配级别 0 至 3，与 `SearchResult.level` 同一把尺。空输入全部算 0。
     public static func ranked(_ actions: [ActionDescriptor], query: String,
                               pluginTitle: (ActionID) -> String? = { _ in nil }) -> [(action: ActionDescriptor, level: Int)] {
-        let needle = fold(query)
-        guard !needle.isEmpty else { return actions.map { ($0, 0) } }
-        return actions.enumerated().compactMap { index, action -> (Int, Int, ActionDescriptor)? in
-            let names = [action.title] + action.aliases
-            let extra = pluginTitle(action.id).map { [$0] } ?? []
-            guard let level = (names.map { score($0, needle) } + extra.map { score($0, needle) == nil ? nil : 3 })
-                .compactMap({ $0 }).min() else { return nil }
-            return (level, index, action)
-        }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map { ($0.2, $0.0) }
+        let needle = Needle(query)
+        guard !needle.text.isEmpty else { return actions.map { ($0, 0) } }
+        return actions.enumerated().compactMap { index, action -> (Int, Int, Int, ActionDescriptor)? in
+            // 只记清单里的名称：别处临时拼来比的字（别的应用的菜单）不能一直留着。
+            let keeps = !action.searchNames.isEmpty
+            var own = ([action.title] + action.aliases).compactMap { score(spelling(of: $0, keeps: keeps), needle) }.min()
+            if own == nil, let plugin = pluginTitle(action.id), score(spelling(of: plugin, keeps: keeps), needle) != nil { own = 3 }
+            let other = own == 0 ? nil : (action.searchNames.title + action.searchNames.aliases).compactMap { strictScore(spelling(of: $0, keeps: true), needle) }.min()
+            guard let level = [own, other].compactMap(\.self).min() else { return nil }
+            return (level, own == level ? 0 : 1, index, action)
+        }.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map { ($0.3, $0.0) }
     }
-    private static func score(_ name: String, _ needle: String) -> Int? {
-        let folded = fold(name)
-        if folded == needle { return 0 }
-        if folded.hasPrefix(needle) { return 1 }
-        let syllables = (name.applyingTransform(.toLatin, reverse: false) ?? name)
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).split(separator: " ")
-        if syllables.compactMap(\.first).map(String.init).joined().hasPrefix(needle) { return 2 }
-        return folded.contains(needle) || syllables.joined().contains(needle) ? 3 : nil
+
+    /// 一个名称查找时用的几种样子。转写慢，所以记住。
+    private struct Spelling: Sendable {
+        /// `words` 是每个单词前都有一个空格的写法，标点也换成空格。它和 `hasHan` 只有比其他语言的名称时用，那些都是记住的。
+        let folded: String, initials: String, full: String, words: String, hasHan: Bool
+        init(_ name: String, keeps: Bool) {
+            folded = fold(name); words = keeps ? spaced(folded) : ""; hasHan = keeps && containsHan(name)
+            let syllables = (name.applyingTransform(.toLatin, reverse: false) ?? name)
+                .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).split(separator: " ")
+            initials = String(syllables.compactMap(\.first)); full = syllables.joined()
+        }
     }
+    private static let kept = Mutex<[String: Spelling]>([:])
+    private static func spelling(of name: String, keeps: Bool) -> Spelling {
+        guard keeps else { return Spelling(name, keeps: false) }
+        if let known = kept.withLock({ $0[name] }) { return known }
+        let new = Spelling(name, keeps: true)
+        kept.withLock { $0[name] = new }
+        return new
+    }
+    private struct Needle {
+        let text: String, words: String, hasHan: Bool, letters: Int
+        init(_ query: String) { text = fold(query); words = spaced(text); hasHan = containsHan(text); letters = text.count(where: isWordLetter) }
+    }
+
+    private static func score(_ name: Spelling, _ needle: Needle) -> Int? {
+        if name.folded == needle.text { return 0 }
+        if name.folded.hasPrefix(needle.text) { return 1 }
+        if name.initials.hasPrefix(needle.text) { return 2 }
+        return name.folded.contains(needle.text) || name.full.contains(needle.text) ? 3 : nil
+    }
+    /// 其他语言的名称：打汉字照常比原文；打字母的，首字母与英文单词至少 2 个、全拼至少 3 个，都只从头算起。
+    private static func strictScore(_ name: Spelling, _ needle: Needle) -> Int? {
+        guard needle.hasHan || needle.letters >= 2 else { return nil }
+        if name.folded == needle.text { return 0 }
+        if name.folded.hasPrefix(needle.text) { return 1 }
+        if needle.hasHan { return name.folded.contains(needle.text) ? 3 : nil }
+        if name.hasHan, name.initials.hasPrefix(needle.text) { return 2 }
+        if name.hasHan, needle.letters >= 3, name.full.hasPrefix(needle.text) { return 3 }
+        return name.words.contains(needle.words) ? 3 : nil
+    }
+
     private static func fold(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespaces)
             .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
     }
+    private static func containsHan(_ text: String) -> Bool { text.unicodeScalars.contains(where: \.properties.isIdeographic) }
+    private static func isWordLetter(_ character: Character) -> Bool { character.isASCII && (character.isLetter || character.isNumber) }
+    private static func spaced(_ text: String) -> String { " " + String(text.map { isWordLetter($0) ? $0 : " " }) }
 }

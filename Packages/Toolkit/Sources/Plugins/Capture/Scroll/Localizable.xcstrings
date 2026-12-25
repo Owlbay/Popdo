@@ -1,0 +1,26 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "滚动截图、长图、滚动长图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "scrolling screenshot, long screenshot, full page capture"
+          }
+        }
+      }
+    },
+    "长截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scrolling Capture"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

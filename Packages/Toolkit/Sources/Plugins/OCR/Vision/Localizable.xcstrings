@@ -1,0 +1,106 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "OCR、提取文字、识别文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OCR, extract text, text recognition, live text, read text"
+          }
+        }
+      }
+    },
+    "剪贴板识字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OCR clipboard, clipboard text"
+          }
+        }
+      }
+    },
+    "取字、快速取字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "grab text, quick OCR, OCR to clipboard"
+          }
+        }
+      }
+    },
+    "取消识字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel Text Recognition"
+          }
+        }
+      }
+    },
+    "截图识字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognize Text in Area"
+          }
+        }
+      }
+    },
+    "校对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Review Text"
+          }
+        }
+      }
+    },
+    "框选取字并复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Text from Area"
+          }
+        }
+      }
+    },
+    "识别剪贴板图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognize Clipboard Image"
+          }
+        }
+      }
+    },
+    "识别文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognize Text"
+          }
+        }
+      }
+    },
+    "识字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Text Recognition"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

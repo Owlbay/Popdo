@@ -1,19 +1,20 @@
 import Contracts
 import CoreGraphics
+import Words
 
 /// 窗口布局：把别的应用的窗口放到分区里。只认调用带来的目标窗口，自己不找「当前窗口」，所以菜单、搜索、快捷键作用于同一扇（A33）。
 public final class LayoutComponent: Component {
     static let sync: ActionID = "windows.sync", snapToggle: ActionID = "windows.snapToggle", panel: ActionID = "windows.panel"
     private nonisolated static let snapSymbol = "macwindow.and.cursorarrow"
     public nonisolated static let manifest = ComponentManifest(
-        id: "windows.layout", title: "窗口布局", summary: "把窗口放到半屏、四角或三分之一", enabledByDefault: false,
+        id: "windows.layout", title: name("窗口布局"), summary: "把窗口放到半屏、四角或三分之一", enabledByDefault: false,
         actions: LayoutAction.allCases.map(\.descriptor) + [
-            ActionDescriptor(id: "windows.snapToggle", title: "拖动吸附", aliases: ["窗口吸附", "拖到边缘"], symbol: snapSymbol, permissions: [.accessibility],
+            ActionDescriptor(id: "windows.snapToggle", title: name("拖动吸附"), aliases: synonyms("窗口吸附、拖到边缘"), symbol: snapSymbol, permissions: [.accessibility],
                              placement: .init(.more, 400, section: 6), isToggle: true),
             // 不写权限：没给时照样打开，在面板里说明。
-            ActionDescriptor(id: "windows.panel", title: "布局面板", aliases: ["窗口布局"], symbol: "square.grid.2x2", usesTarget: true, placement: .init(.more, 410, section: 6)),
+            ActionDescriptor(id: "windows.panel", title: name("布局面板"), aliases: synonyms("布局面板、窗口布局"), symbol: "square.grid.2x2", usesTarget: true, placement: .init(.more, 410, section: 6)),
             // 开启后、启动后、设置改动后由宿主发起，不出现在任何界面上。
-            ActionDescriptor(id: "windows.sync", title: "窗口布局", symbol: "rectangle.split.2x1", entries: [.resume, .settings]),
+            ActionDescriptor(id: "windows.sync", title: name("窗口布局"), symbol: "rectangle.split.2x1", entries: [.resume, .settings]),
         ],
         optional: [Capability.handoff.id, Capability.preferences.id, Capability.notices.id, Capability.permissions.id,
                    Capability.systemEvents.id, Capability.curtain.id, Capability.captureProbe.id, Capability.prompts.id, Capability.layoutEnvironment.id, Capability.keyConflicts.id,

@@ -1,25 +1,26 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 贴图：每张一扇浮窗，各自持有自己的内容，来源关掉或停用都不受影响（PIN-01）。
 public final class PinComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "capture.pin", title: "贴图", summary: "把图片或文字钉在最前", enabledByDefault: true,
+        id: "capture.pin", title: name("贴图"), summary: "把图片或文字钉在最前", enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: "capture.pin.pin", title: "钉住", aliases: ["贴图", "图钉", "钉图", "置顶"], symbol: "pin",
+            ActionDescriptor(id: "capture.pin.pin", title: name("钉住"), aliases: synonyms("贴图、图钉、钉图、置顶"), symbol: "pin",
                              accepts: [.image, .text, .lines],
                              entries: [.selectionToolbar, .editorToolbar, .resultPanel, .intake, .service], placement: .init(.primary, 70)),
-            ActionDescriptor(id: "capture.pin.fromClipboard", title: "从剪贴板钉住", aliases: ["贴图", "图钉", "钉图", "置顶", "钉住剪贴板"], symbol: "pin",
+            ActionDescriptor(id: "capture.pin.fromClipboard", title: name("从剪贴板钉住"), aliases: synonyms("贴图、图钉、钉图、置顶、钉住剪贴板"), symbol: "pin",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 70)),
-            ActionDescriptor(id: "capture.pin.hideAll", title: "隐藏全部贴图", aliases: ["隐藏图钉"], symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
-            ActionDescriptor(id: "capture.pin.restoreAll", title: "显示隐藏的贴图", aliases: ["恢复全部贴图", "显示贴图", "显示图钉"], symbol: "eye", role: .whileLive, placement: .init(.more, 72), entryTitles: [.settings: "显示"]),
+            ActionDescriptor(id: "capture.pin.hideAll", title: name("隐藏全部贴图"), aliases: synonyms("隐藏图钉"), symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
+            ActionDescriptor(id: "capture.pin.restoreAll", title: name("显示隐藏的贴图"), aliases: synonyms("恢复全部贴图、显示贴图、显示图钉"), symbol: "eye", role: .whileLive, placement: .init(.more, 72), entryTitles: [.settings: "显示"]),
             // 贴图从不主动拿键盘，没有它，只用键盘或旁白的人够不到贴图（HST-07）。
-            ActionDescriptor(id: "capture.pin.focus", title: "用键盘操作贴图", aliases: ["选中贴图", "切换贴图"], symbol: "keyboard", role: .whileLive, placement: .init(.more, 73)),
+            ActionDescriptor(id: "capture.pin.focus", title: name("用键盘操作贴图"), aliases: synonyms("选中贴图、切换贴图"), symbol: "keyboard", role: .whileLive, placement: .init(.more, 73)),
             // 穿透的贴图鼠标点不到，角上的按钮也可能被挡住，所以要有一条不靠鼠标的路（PIN-05）。
-            ActionDescriptor(id: "capture.pin.cancelThrough", title: "取消鼠标穿透", aliases: ["取消穿透", "鼠标穿透", "贴图点不到"], symbol: "cursorarrow.and.square.on.square.dashed", role: .whileLive, placement: .init(.more, 74)),
+            ActionDescriptor(id: "capture.pin.cancelThrough", title: name("取消鼠标穿透"), aliases: synonyms("取消穿透、鼠标穿透、贴图点不到"), symbol: "cursorarrow.and.square.on.square.dashed", role: .whileLive, placement: .init(.more, 74)),
             // 还在问的时候再按不另开一扇窗，把开着的那扇带回来。
-            ActionDescriptor(id: "capture.pin.closeAll", title: "关闭全部贴图…", aliases: ["全部关闭", "关闭贴图", "关闭图钉"], symbol: "xmark", role: .whileLive, onRepeat: .reveal,
+            ActionDescriptor(id: "capture.pin.closeAll", title: name("关闭全部贴图…"), aliases: synonyms("全部关闭、关闭贴图、关闭图钉"), symbol: "xmark", role: .whileLive, onRepeat: .reveal,
                              placement: .init(.more, 75), entryTitles: [.settings: "全部关闭…"]),
             .fixedKey("capture.pin.key.close", "关闭", in: .pin, KeyCombo(13, .command)),
             .fixedKey("capture.pin.key.copy", "复制", in: .pin, KeyCombo(8, .command)),

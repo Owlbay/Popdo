@@ -1,0 +1,66 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GIF"
+          }
+        }
+      }
+    },
+    "录制动图、GIF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GIF, animated GIF, screen to GIF"
+          }
+        }
+      }
+    },
+    "录动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record GIF"
+          }
+        }
+      }
+    },
+    "视频转 GIF、转 GIF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "video to GIF, make GIF"
+          }
+        }
+      }
+    },
+    "视频转成动图…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Convert Video to GIF…"
+          }
+        }
+      }
+    },
+    "转成动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Convert to GIF"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

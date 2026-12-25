@@ -1,0 +1,106 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "3 秒后区域截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Capture Area in 3 Seconds"
+          }
+        }
+      }
+    },
+    "5 秒后区域截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Capture Area in 5 Seconds"
+          }
+        }
+      }
+    },
+    "全屏截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Capture Screen"
+          }
+        }
+      }
+    },
+    "区域截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Capture Area"
+          }
+        }
+      }
+    },
+    "延时截图、倒计时截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "delayed screenshot, timer, countdown"
+          }
+        }
+      }
+    },
+    "截取整屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "full screen screenshot, whole screen, entire screen"
+          }
+        }
+      }
+    },
+    "截取窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window screenshot, snip window"
+          }
+        }
+      }
+    },
+    "截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot"
+          }
+        }
+      }
+    },
+    "截图、截屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "screenshot, screen capture, snip, screen shot, grab"
+          }
+        }
+      }
+    },
+    "窗口截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Capture Window"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,516 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "上一屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Previous Display"
+          }
+        }
+      }
+    },
+    "上三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Top Third"
+          }
+        }
+      }
+    },
+    "上三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Top Two Thirds"
+          }
+        }
+      }
+    },
+    "上半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Top Half"
+          }
+        }
+      }
+    },
+    "下一屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Next Display"
+          }
+        }
+      }
+    },
+    "下三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Third"
+          }
+        }
+      }
+    },
+    "下三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Two Thirds"
+          }
+        }
+      }
+    },
+    "下半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Half"
+          }
+        }
+      }
+    },
+    "中三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Center Third"
+          }
+        }
+      }
+    },
+    "中三分之一、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "middle third"
+          }
+        }
+      }
+    },
+    "右三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Right Third"
+          }
+        }
+      }
+    },
+    "右三分之一、窗口布局、下三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "last third, Bottom Third"
+          }
+        }
+      }
+    },
+    "右三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Right Two Thirds"
+          }
+        }
+      }
+    },
+    "右三分之二、窗口布局、下三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "last two thirds, Bottom Two Thirds"
+          }
+        }
+      }
+    },
+    "右上角" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Top Right"
+          }
+        }
+      }
+    },
+    "右上角、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "top right quarter, upper right"
+          }
+        }
+      }
+    },
+    "右下角" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Right"
+          }
+        }
+      }
+    },
+    "右下角、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "bottom right quarter, lower right"
+          }
+        }
+      }
+    },
+    "右半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Right Half"
+          }
+        }
+      }
+    },
+    "居中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Center"
+          }
+        }
+      }
+    },
+    "居中、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "center window"
+          }
+        }
+      }
+    },
+    "左三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Left Third"
+          }
+        }
+      }
+    },
+    "左三分之一、窗口布局、上三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "first third, Top Third"
+          }
+        }
+      }
+    },
+    "左三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Left Two Thirds"
+          }
+        }
+      }
+    },
+    "左三分之二、窗口布局、上三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "first two thirds, Top Two Thirds"
+          }
+        }
+      }
+    },
+    "左上角" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Top Left"
+          }
+        }
+      }
+    },
+    "左上角、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "top left quarter, upper left"
+          }
+        }
+      }
+    },
+    "左下角" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Left"
+          }
+        }
+      }
+    },
+    "左下角、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "bottom left quarter, lower left"
+          }
+        }
+      }
+    },
+    "左半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Left Half"
+          }
+        }
+      }
+    },
+    "布局面板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Layout Panel"
+          }
+        }
+      }
+    },
+    "布局面板、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window layout, layout grid, tile windows"
+          }
+        }
+      }
+    },
+    "拖动吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag to Snap"
+          }
+        }
+      }
+    },
+    "撑满高度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "full height, stretch vertically"
+          }
+        }
+      }
+    },
+    "放大" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Make Larger"
+          }
+        }
+      }
+    },
+    "放大、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "bigger window, grow window"
+          }
+        }
+      }
+    },
+    "最大化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Maximize"
+          }
+        }
+      }
+    },
+    "最大高度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Maximize Height"
+          }
+        }
+      }
+    },
+    "移到上一个显示器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "move to previous display, other monitor"
+          }
+        }
+      }
+    },
+    "移到下一个显示器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "move to next display, other monitor"
+          }
+        }
+      }
+    },
+    "窗口吸附、拖到边缘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window snapping, snap to edge, edge snapping"
+          }
+        }
+      }
+    },
+    "窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window Layout"
+          }
+        }
+      }
+    },
+    "窗口靠上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window top, snap top, tile top"
+          }
+        }
+      }
+    },
+    "窗口靠下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window bottom, snap bottom, tile bottom"
+          }
+        }
+      }
+    },
+    "窗口靠右、右分屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window right, snap right, tile right, split right"
+          }
+        }
+      }
+    },
+    "窗口靠左、左分屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "window left, snap left, tile left, split left"
+          }
+        }
+      }
+    },
+    "缩小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Make Smaller"
+          }
+        }
+      }
+    },
+    "缩小、窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "smaller window, shrink window"
+          }
+        }
+      }
+    },
+    "还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
+    "还原窗口、撤销布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "restore window, undo layout, original size"
+          }
+        }
+      }
+    },
+    "铺满屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "fill screen, zoom window"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

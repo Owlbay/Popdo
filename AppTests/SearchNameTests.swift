@@ -1,0 +1,71 @@
+import AppWords
+import Contracts
+import Foundation
+@testable import MacToolkit
+import Testing
+
+/// 真实的清单，组件都打开。清单只算一次，同一个进程换不了语言，所以分两次跑：第二次在命令前面加 `TEST_RUNNER_POPDO_LANGUAGE=en`。
+@MainActor @Suite(.serialized) final class 中英互搜 {
+    private let folder = temporaryFolder(), app: Composition
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    init() throws {
+        app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"))
+        try app.runtime.enable(Set(app.center.catalog.components.filter { !$0.isShared }.map(\.id)))
+    }
+
+    /// 搜索面板的取法。
+    private var actions: [ActionDescriptor] { app.center.actions(for: .empty, from: .search) }
+    private func rows(_ query: String) -> [SearchResult] { CommandSource(center: app.center, shortcut: { _ in nil }).rows(query) }
+    /// 在设置侧栏里查：列出来的页，与页下面的行。
+    private func pages(_ query: String) -> [String] { sidebar(query).compactMap { if case .page(let page) = $0.id { page } else { nil } } }
+    private func sidebar(_ query: String) -> [SidebarRow] {
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let model = SidebarModel { [app] in app.pluginCenter.entries(shortcuts: app.shortcuts) {} }
+        model.query = query
+        return model.rows
+    }
+
+    @Test(.enabled(if: Words.language == .zhHans), arguments: [
+        ("screenshot", "capture.shot.region"), ("pin", "capture.pin.fromClipboard"), ("record", "record.video.start"), ("dictation", "speech.dictation.start"), ("OCR", "ocr.text.region"),
+        ("record gif", "record.gif.start"), ("shortcuts", "shortcuts.map.show"), ("left half", "windows.leftHalf"), ("scrolling", "capture.scroll.start"), ("annotate image", "capture.editor.openFile"),
+    ]) func 中文界面里英文的首条(_ query: String, _ id: String) { #expect(rows(query).first?.id == id, "\(rows(query).map(\.title))") }
+
+    @Test(.enabled(if: Words.language == .zhHans)) func 中文界面里英文不显示也不念() throws {
+        let row = try #require(rows("screenshot").first)
+        #expect(row.title == "区域截图" && row.details.first { $0.label == "也叫" }?.value == "截图、截屏")
+    }
+    @Test(.enabled(if: Words.language == .zhHans)) func 中文界面里中文的结果与只认中文时一样() {
+        for query in ["截图", "jt", "jietu", "录屏", "钉", "c", "zuo", "窗口"] {
+            #expect(CommandSearch.rank(actions, query: query).map(\.id) == CommandSearch.rank(actions.map(Self.ownOnly), query: query).map(\.id), "\(query)")
+        }
+    }
+    @Test(.enabled(if: Words.language == .zhHans)) func 中文界面里侧栏按英文找得到那一页() {
+        let clipboard = pages("clipboard"), translate = pages("translate")
+        #expect(clipboard.contains("clipboard") && translate == ["translate"], "\(clipboard) \(translate)")
+        // 组件与动作的英文名也带过去了，别名命中时标的是动作自己那一行。
+        #expect(pages("dictation") == ["speech"] && sidebar("snip").contains { $0.title == "区域截图" } && sidebar("zoology").isEmpty)
+    }
+
+    /// 名称已经配了两种语言的动作。别的几组还没搬，英文界面里仍是中文。
+    private var moved: [ActionDescriptor] { actions.filter { !$0.title.unicodeScalars.contains(where: \.properties.isIdeographic) } }
+    private static func ownOnly(_ action: ActionDescriptor) -> ActionDescriptor { var action = action; action.searchNames = SearchNames(); return action }
+    private func found(_ query: String) -> Set<String> { Set(CommandSearch.rank(moved, query: query).map(\.id.rawValue)) }
+
+    @Test(.enabled(if: Words.language == .en)) func 英文界面里中文与拼音都找得到() {
+        let shots: Set = ["capture.shot.region", "capture.shot.window", "capture.shot.display", "capture.shot.region.after3", "capture.shot.region.after5", "capture.scroll.start", "ocr.text.region"]
+        #expect(moved.first { $0.id == "capture.shot.region" }?.title == "Capture Area" && moved.count > 30)
+        #expect(found("截图") == shots)
+        // 拼音只从头算起：窗口截图、全屏截图、延时截图不算。「剪贴板识字」的首字母也是 jt 开头。
+        #expect(found("jt") == ["capture.shot.region", "ocr.text.region", "ocr.text.clipboard"] && found("jietu") == ["capture.shot.region", "ocr.text.region"])
+        #expect(CommandSearch.rank(moved, query: "截图").first?.id == "capture.shot.region" && CommandSearch.rank(moved, query: "图钉").first?.id == "capture.pin.fromClipboard")
+    }
+    @Test(.enabled(if: Words.language == .en)) func 英文界面里短的不多出来() {
+        for query in ["an", "c", "s", "re"] {
+            let own = CommandSearch.rank(moved.map(Self.ownOnly), query: query).map(\.id.rawValue)
+            #expect(!own.isEmpty && found(query) == Set(own), "\(query)")
+        }
+    }
+    @Test(.enabled(if: Words.language == .en)) func 英文界面里侧栏按中文找得到那一页() {
+        #expect(pages("剪贴板").contains("clipboard") && pages("fanyi").contains("translate") && pages("听写") == ["speech"])
+    }
+}

@@ -1,14 +1,15 @@
 import Contracts
 import Foundation
 import LiveCapture
+import Words
 
 /// 长截图：框一块要滚动的内容，用户自己往下滚，停稳一次接一段。不依赖普通截图与编辑，它们开着才多出那几个按钮。
 @MainActor public final class ScrollComponent: Component {
     public nonisolated static let start: ActionID = "capture.scroll.start"
     public nonisolated static let manifest = ComponentManifest(
-        id: "capture.scroll", title: "长截图", summary: "向下滚动，拼成一张长图", enabledByDefault: false,
+        id: "capture.scroll", title: name("长截图"), summary: "向下滚动，拼成一张长图", enabledByDefault: false,
         actions: [
-            ActionDescriptor(id: start, title: "长截图", aliases: ["滚动截图", "长图", "滚动长图"], symbol: "arrow.up.and.down.text.horizontal", usesTarget: true,
+            ActionDescriptor(id: start, title: name("长截图"), aliases: synonyms("滚动截图、长图、滚动长图"), symbol: "arrow.up.and.down.text.horizontal", usesTarget: true,
                              entries: [.menu, .search, .hotkey, .selectionToolbar],
                              requires: [Capability.liveCapture.id, Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id, Capability.clipboard.id],
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .finish], effects: [.capturesScreen, .startsLiveCapture], placement: .init(.more, 50),

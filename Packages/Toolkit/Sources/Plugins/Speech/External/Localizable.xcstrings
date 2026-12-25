@@ -1,0 +1,16 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "外接转写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "External Transcription"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

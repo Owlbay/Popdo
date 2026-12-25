@@ -1,0 +1,66 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "打开图片编辑…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mark Up Image…"
+          }
+        }
+      }
+    },
+    "标注、裁剪、打码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "annotate, edit image, crop, pixelate, redact"
+          }
+        }
+      }
+    },
+    "标注剪贴板、打码、遮挡、裁剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "annotate clipboard, edit clipboard image, crop, pixelate, redact"
+          }
+        }
+      }
+    },
+    "标注图片、打码、遮挡、裁剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "annotate image, edit image, open image, crop, pixelate, redact"
+          }
+        }
+      }
+    },
+    "编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markup"
+          }
+        }
+      }
+    },
+    "编辑剪贴板图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mark Up Clipboard Image"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

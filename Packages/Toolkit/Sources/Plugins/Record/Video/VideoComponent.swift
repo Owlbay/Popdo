@@ -3,20 +3,21 @@ import Foundation
 import LiveCapture
 import Look
 import RecordCommon
+import Words
 
 /// 录屏：预览、倒计时、录制、出一个 MP4。录好的先放在恢复目录里，用户存走或明说不要才删。
 @MainActor public final class RecordVideo: Component {
     public nonisolated static let start: ActionID = "record.video.start", recover: ActionID = "record.video.recover"
     public nonisolated static let manifest = ComponentManifest(
-        id: "record.video", title: "视频", summary: "可录声音", enabledByDefault: false,
+        id: "record.video", title: name("视频"), summary: "可录声音", enabledByDefault: false,
         actions: [
-            ActionDescriptor(id: start, title: "录屏", aliases: ["录制屏幕", "录视频", "屏幕录制"], symbol: "video", produces: [.empty], usesTarget: true,
+            ActionDescriptor(id: start, title: name("录屏"), aliases: synonyms("录制屏幕、录视频、屏幕录制"), symbol: "video", produces: [.empty], usesTarget: true,
                              entries: [.menu, .search, .hotkey, .selectionToolbar, .livePrep],
                              requires: [Capability.liveCapture.id, Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id],
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .pause, .resume, .finish],
                              effects: [.capturesScreen, .recordsAudio, .startsLiveCapture, .writesFile], placement: .init(.more, 60),
                              failureTitle: "录屏", entryTitles: [.livePrep: "视频"]),
-            ActionDescriptor(id: recover, title: "恢复没录完的视频…", aliases: ["恢复录屏"], symbol: "clock.arrow.circlepath", entries: [.search, .settings, .resume],
+            ActionDescriptor(id: recover, title: name("恢复没录完的视频…"), aliases: synonyms("恢复录屏"), symbol: "clock.arrow.circlepath", entries: [.search, .settings, .resume],
                              requires: [Capability.prompts.id, Capability.files.id, Capability.dataFolder.id], onRepeat: .reveal, placement: .init(.more, 61)),
             .fixedKey("record.video.save", "保存", in: .recordResult, KeyCombo(1, .command)),
             .fixedKey("record.video.play", "播放或暂停", in: .recordResult, KeyCombo(49, [])),

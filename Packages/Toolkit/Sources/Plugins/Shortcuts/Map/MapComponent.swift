@@ -1,14 +1,15 @@
 import AppKit
 import Contracts
 import KeyDirectory
+import Words
 
 /// 查快捷键：把快捷键目录给的条目排成一扇临时面板。自己不读系统、不注册任何键，面板收起后什么都不留。
 public final class MapComponent: Component {
     /// 用途说明写在清单与功能页两处，是同一句。
     nonisolated static let purpose = "列出当前应用的快捷键"
     public nonisolated static let manifest = ComponentManifest(
-        id: "shortcuts.map", title: "查快捷键", enabledByDefault: true,
-        actions: [ActionDescriptor(id: "shortcuts.map.show", title: "全部快捷键", aliases: ["查快捷键", "键位", "按键", "冲突", "热键", "shortcut", "hotkey"],
+        id: "shortcuts.map", title: name("查快捷键"), enabledByDefault: true,
+        actions: [ActionDescriptor(id: "shortcuts.map.show", title: name("全部快捷键"), aliases: synonyms("查快捷键、键位、按键、冲突、热键、shortcut、hotkey"),
                                    symbol: "command", requires: [Capability.keyDirectory.id]),
                   .fixedKey("shortcuts.map.key.retry", "重试", in: "shortcuts.map.panel", retryKey, isListed: false)],
         optional: [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id],

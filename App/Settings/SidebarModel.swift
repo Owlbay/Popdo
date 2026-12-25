@@ -49,17 +49,21 @@ struct SidebarRow: Identifiable {
             let row = SidebarRow(id: .page(entry.id), title: entry.title, entry: entry)
             guard isSearching else { return [row] }
             let hits = hits(in: entry)
-            return hits.isEmpty && !matches([entry.title]) ? [] : [row] + hits
+            return hits.isEmpty && !matches([entry.title], entry.searchNames) ? [] : [row] + hits
         }
     }
     private func hits(in entry: SidebarEntry) -> [SidebarRow] {
         func row(_ title: String, _ mark: AnyHashable) -> SidebarRow { SidebarRow(id: .hit(page: entry.id, mark: mark), title: title, entry: entry) }
         // 组件没有自己的别名：旧叫法只记在动作上，命中时组件也要能找到。
-        return entry.components.filter { $0.isListed && matches([$0.title] + $0.aliases + $0.actions.flatMap(\.aliases)) }.map { row($0.title, $0.mark) }
-            + entry.components.flatMap(\.actions).filter { matches([$0.title] + $0.aliases) }.map { row($0.title, $0.mark) }
+        return entry.components.filter {
+            $0.isListed && matches([$0.title] + $0.aliases + $0.actions.flatMap(\.aliases), $0.searchNames.adding(aliasesOf: $0.actions.map(\.searchNames)))
+        }.map { row($0.title, $0.mark) }
+            + entry.components.flatMap(\.actions).filter { matches([$0.title] + $0.aliases, $0.searchNames) }.map { row($0.title, $0.mark) }
     }
-    private func matches(_ names: [String]) -> Bool {
-        !CommandSearch.rank([ActionDescriptor(id: "", title: names[0], aliases: Array(names.dropFirst()))], query: query).isEmpty
+    private func matches(_ names: [String], _ searchNames: SearchNames) -> Bool {
+        var one = ActionDescriptor(id: "", title: names[0], aliases: Array(names.dropFirst()))
+        one.searchNames = searchNames
+        return !CommandSearch.rank([one], query: query).isEmpty
     }
 
     /// 筛选项旁边的数，按功能计。
@@ -84,7 +88,7 @@ struct SidebarRow: Identifiable {
     var mark: AnyHashable? {
         guard isSearching, let current else { return nil }
         if let hit { return hit }
-        guard case .hit(_, let first)? = hits(in: current).first?.id, !matches([current.title]) else { return nil }
+        guard case .hit(_, let first)? = hits(in: current).first?.id, !matches([current.title], current.searchNames) else { return nil }
         return first
     }
     private func dropMissingHit() { if hit != nil, selection == nil { hit = nil } }

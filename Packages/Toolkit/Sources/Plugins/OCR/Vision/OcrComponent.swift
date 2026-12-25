@@ -2,26 +2,27 @@ import Contracts
 import Foundation
 import OCRCommon
 import Selection
+import Words
 
 /// 识字。框选与截图工具栏的结果留在选区里，剪贴板图片和其他地方交来的图开校对窗口；另给「截图翻译」一个不带界面的识别。
 public final class OcrComponent: Component, OcrDesk {
     public nonisolated static let manifest = ComponentManifest(
-        id: OcrID.component, title: "识字", enabledByDefault: true,
+        id: OcrID.component, title: name("识字"), enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: OcrID.region, title: "截图识字", aliases: ["OCR", "提取文字", "识别文字"], symbol: "text.viewfinder",
+            ActionDescriptor(id: OcrID.region, title: name("截图识字"), aliases: synonyms("OCR、提取文字、识别文字"), symbol: "text.viewfinder",
                              requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,
                              effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 10), failureTitle: "没有识字"),
-            ActionDescriptor(id: OcrID.quickCopy, title: "框选取字并复制", aliases: ["取字", "快速取字"], symbol: "doc.on.doc",
+            ActionDescriptor(id: OcrID.quickCopy, title: name("框选取字并复制"), aliases: synonyms("取字、快速取字"), symbol: "doc.on.doc",
                              requires: [Capability.selection.id, Capability.clipboard.id, Capability.ocrQuickCopy.id], permissions: [.screenCapture], onRepeat: .reveal,
                              effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 20), failureTitle: "没有识字"),
-            ActionDescriptor(id: OcrID.clipboard, title: "识别剪贴板图片", aliases: ["剪贴板识字"], symbol: "clipboard",
+            ActionDescriptor(id: OcrID.clipboard, title: name("识别剪贴板图片"), aliases: synonyms("剪贴板识字"), symbol: "clipboard",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 30), failureTitle: "没有识字"),
-            ActionDescriptor(id: OcrID.recognize, title: "识字", symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
+            ActionDescriptor(id: OcrID.recognize, title: name("识字"), symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
                              entries: [.selectionToolbar, .editorToolbar, .pinMenu, .intake, .resultPanel], placement: .init(.primary, 50), failureTitle: "没有识字", staysInSelection: true),
-            ActionDescriptor(id: OcrID.review, title: "校对", symbol: "text.viewfinder", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
-            ActionDescriptor(id: OcrID.lines, title: "识别文字", symbol: "text.viewfinder", accepts: [.image], produces: [.lines], followsSource: true, entries: [.pipeline]),
+            ActionDescriptor(id: OcrID.review, title: name("校对"), symbol: "text.viewfinder", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
+            ActionDescriptor(id: OcrID.lines, title: name("识别文字"), symbol: "text.viewfinder", accepts: [.image], produces: [.lines], followsSource: true, entries: [.pipeline]),
             // 只给「正在运行」页的那一行当按钮。
-            ActionDescriptor(id: OcrID.stop, title: "取消识字", symbol: "xmark", entries: [.settings], role: .whileLive, entryTitles: [.settings: "取消"]),
+            ActionDescriptor(id: OcrID.stop, title: name("取消识字"), symbol: "xmark", entries: [.settings], role: .whileLive, entryTitles: [.settings: "取消"]),
             .fixedKey("ocr.text.key.copy", "复制", in: .ocrReview, KeyCombo(36, .command)),
         ],
         optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id, Capability.preferences.id, Capability.workload.id,

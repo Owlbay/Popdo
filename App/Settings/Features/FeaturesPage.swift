@@ -120,13 +120,15 @@ extension PluginCenterModel {
             + plugins.map { plugin in
                 SidebarEntry(plugin.id.rawValue, plugin.title, symbol: plugin.symbol, section: .feature, isDimmed: !plugin.isOn,
                              isRunning: plugin.all.contains(where: isActive), needsAttention: plugin.all.contains(where: needsAttention),
+                             searchNames: catalog.plugin(plugin.id)?.searchNames ?? SearchNames(),
                              components: plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
             }
     }
     /// 页面上有行的动作才能单独命中；其余的（如「钉住」）把别名算在组件上。
     private func findable(_ row: ComponentRow, isListed: Bool = true) -> SidebarEntry.Component {
-        let actions = catalog.component(row.id)?.actions.filter { $0.scope == .global } ?? []
-        return .init(title: row.title, aliases: actions.filter { !hotkeys.isBindable($0) }.flatMap(\.aliases), mark: row.id,
-                     actions: actions.filter(hotkeys.isBindable).map { .init(title: $0.title, aliases: $0.aliases, mark: $0.id) }, isListed: isListed)
+        let manifest = catalog.component(row.id), actions = manifest?.actions.filter { $0.scope == .global } ?? [], unlisted = actions.filter { !hotkeys.isBindable($0) }
+        return .init(title: row.title, aliases: unlisted.flatMap(\.aliases),
+                     searchNames: (manifest?.searchNames ?? SearchNames()).adding(aliasesOf: unlisted.map(\.searchNames)), mark: row.id,
+                     actions: actions.filter(hotkeys.isBindable).map { .init(title: $0.title, aliases: $0.aliases, searchNames: $0.searchNames, mark: $0.id) }, isListed: isListed)
     }
 }
