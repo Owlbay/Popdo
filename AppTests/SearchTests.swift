@@ -373,6 +373,15 @@ import Testing
         model.type("词"); files.update.last!(miss()); var off = item("关"); off.unavailable = "没有开启"; apps.update.last!(.finished([off]))
         #expect(model.strips.count == 1 && model.focus == nil && model.selection?.item == "关"); model.move(1); #expect(model.focus == .button("文件/miss", "add"))
     }
+    @Test func 写算式和网址时不画那行小字_有应用时照画() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString); defer { try? FileManager.default.removeItem(at: folder) }
+        let apps = ManualSource("应用", categories: [.apps]), files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.folders, .files])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { NSPasteboard.withUniqueName() }, WebSource(try browsing(folder: folder).webSearch), apps, files], images: SearchImages(icon: { _ in nil }, preview: { _ in nil })); model.open()
+        for (text, title) in [("1280*0.85", "1,088"), ("example.com", "打开 example.com")] {
+            model.type(text); files.update.last!(miss()); apps.update.last!(.finished([])); #expect(model.rows.map(\.item.title) == [title] && model.strips.isEmpty)
+            apps.update.last!(.finished([item("账")])); #expect(model.rows.count == 2 && model.strips.count == 1)
+        }
+    }
     /// 画板 SearchExtraStates「没查个人文件夹」：组名下面紧接 44 高的一行，按钮靠右，离边 8。
     @Test func 那行小字的尺寸照画板() throws {
         let (model, apps, files) = finder(); apps.update.last!(.finished([item("账")])); func height() -> Int { Int(SearchLayout.content(of: model)) }   // 取整数，见 `搜索面板`
@@ -503,7 +512,7 @@ extension 搜索规则 {
     }
     /// 画板 SearchMaybe。
     @Test func 结果那一行高56_念得出() throws {
-        let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { .withUniqueName() }]); model.open(); model.type("1280*0.85")
+        let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { NSPasteboard.withUniqueName() }]); model.open(); model.type("1280*0.85")
         #expect(Int(SearchLayout.content(of: model)) == 16 + 56)
         let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
         let row = try #require(shown.labeled("1,088")); #expect(row.frame.height == 56 && row.isSelected && row.actions.map(\.name) == ["复制算式和结果"])

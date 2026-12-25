@@ -414,9 +414,9 @@ extension SearchCategory {
             }
         }
     }
-    /// 它自己一条也没有、别的来源有，才画的那行小字。猜的不算有。
+    /// 它自己一条也没有、别的来源有，才画的那行小字。猜的、算出来的、网址都不算有：写这些不是在找文件。
     private func miss(_ source: SearchSourceDescriptor) -> [Strip] {
-        guard let batch = batches[source.id], batch.items.isEmpty, let notice = batch.missNotice, batches.contains(where: { $0.key != source.id && $0.value.items.contains { !$0.isGuess } }) else { return [] }
+        guard let batch = batches[source.id], batch.items.isEmpty, let notice = batch.missNotice, batches.contains(where: { ![source.id, MathSource.id, WebSource.id].contains($0.key) && $0.value.items.contains { !$0.isGuess } }) else { return [] }
         return [Strip(id: "\(source.id)/\(notice.id)", source: source, symbol: notice.symbol, text: notice.text, error: nil, button: notice.button.map(Strip.Button.action), category: notice.category, isQuiet: true)]
     }
     /// 输入行右侧的开关，连同它属于哪个来源。
