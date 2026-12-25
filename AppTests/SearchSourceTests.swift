@@ -555,8 +555,8 @@ private final class Finder: Component, SearchProviding {
         var said: [String] = []; panel.say = { said.append($0) }
         let editor = panel.field.currentEditor(), model = panel.model
         func press() { panel.sendEvent(key(48, "\t", .control)) }
-        #expect(!model.showsCategories && panel.frame.height == 60)
-        press(); #expect(model.category == .folders && source.requests.last?.category == .folders && panel.frame.height >= 96)   // 还没有结果，类别条也放得下
+        #expect(model.showsCategories && panel.frame.height == 60 + 36)   // 还没写字、没有结果就有
+        press(); #expect(model.category == .folders && source.requests.last?.category == .folders && panel.frame.height == 60 + 36)
         source.update.last!(grouped()); #expect(model.rows.map(\.id.item) == ["夹1", "夹2"] && panel.frame.height == 60 + 36 + 16 + 88 + 38)
         model.toggleActions(); press(); #expect(model.category == .folders && model.isActionsOpen); model.closeActions()
         press(); press(); #expect(model.category == nil && panel.firstResponder === editor && panel.field.stringValue.isEmpty)
@@ -632,6 +632,39 @@ private final class Finder: Component, SearchProviding {
         #expect(panel.performKeyEquivalent(with: key(126, "\u{F700}", .command)) && beeps == 4 && model.place?.title == "个人")   // 最外层
         model.leave(); fill(); #expect(panel.performKeyEquivalent(with: key(125, "\u{F701}", .command)) && model.place?.title == "合同" && beeps == 4)
         #expect(said == ["合同", "工作", "个人", "合同"] && panel.firstResponder === editor)
+    }
+    @Test func 点底栏的按键与按下去一样() throws {
+        let (panel, source, _) = try browsing(), model = panel.model; defer { panel.dismiss() }
+        var said: [String] = [], beeps = 0; panel.say = { said.append($0) }; panel.beep = { beeps += 1 }
+        let walk = try #require(panel.contentView as? NSHostingView<SearchView>).rootView.walk
+        func shown() -> Offstage { Offstage(SearchView(model: model, field: NSTextField(), walk: walk) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model)) }
+        var row = item("夹"); row.enter = place("合同", in: "个人"); source.update.last!(.finished([row]))
+        try #require(shown().labeled("进入")).press(); #expect(model.place?.title == "合同")
+        source.update.last!(.finished([item("文")])); try #require(shown().labeled("上一级")).press()
+        #expect(model.place?.title == "个人" && said == ["合同", "个人"] && beeps == 0); walk(model.leaveFolder); #expect(beeps == 1)   // 已在最外层
+        source.update.last!(.finished([item("文")])); try #require(shown().labeled("更多动作")).press(); #expect(model.isActionsOpen)
+        model.edit(SearchEdit(text: "文") { _ in SearchOutcome(text: "") }, item("文").actions[0]); model.write("新名")
+        try #require(shown().labeled("更多动作")).press(); #expect(model.page?.text == "新名" && panel.performKeyEquivalent(with: key(40, "k", .command)) && model.page?.text == "新名")
+    }
+    /// 进出以后底栏同一处换成了另一个按键：第二下不能退到别处，也不能多进一层。
+    @Test func 双击底栏的按键_第二下不算() throws {
+        /// 从队列里取出来的才算当前事件，界面靠它认连点。不分发，窗口不必上屏。
+        func now(_ type: NSEvent.EventType, _ count: Int = 0) {
+            let event = type == .applicationDefined ? NSEvent.otherEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
+                : NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: count, pressure: 1)
+            NSApp.postEvent(event!, atStart: true); _ = NSApp.nextEvent(matching: .init(type: type), until: .distantPast, inMode: .default, dequeue: true)
+        }
+        let (panel, source, _) = try browsing(), model = panel.model; defer { panel.dismiss(); now(.applicationDefined) }
+        func click(_ name: String, _ count: Int) throws {
+            let list = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+            now(.leftMouseUp, count); try #require(NSApp.currentEvent?.clickCount == count); try #require(list.labeled(name)).press()
+        }
+        var row = item("夹"), inner = item("里"); row.enter = place("合同", in: "个人"); inner.enter = place("里层", in: "个人", "合同")
+        source.update.last!(.finished([row])); try click("进入", 1); #expect(model.place?.title == "合同")
+        source.update.last!(.finished([item("文"), inner])); try click("上一级", 2); #expect(model.place?.title == "合同")
+        model.move(1); try click("进入", 2); #expect(model.place?.title == "合同")
+        model.move(-1); try click("上一级", 1); #expect(model.place?.title == "个人")
+        source.update.last!(.finished([row])); try click("进入", 2); #expect(model.place?.title == "个人")
     }
     @Test func 退格先删字_再去筛选_最后才回上一级() throws {
         let (panel, source, editor) = try browsing(), model = panel.model; defer { panel.dismiss() }

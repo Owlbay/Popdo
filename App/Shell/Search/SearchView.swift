@@ -47,7 +47,7 @@ import SwiftUI
     static func layerFrame(of model: SearchModel) -> CGRect {
         CGRect(x: width - 12 - actionsWidth, y: (hasFooter(model) ? footer : 0) + padding, width: actionsWidth, height: layer(of: model))
     }
-    static func hasFooter(_ model: SearchModel) -> Bool { model.status != nil || model.hasMoreActions }
+    static func hasFooter(_ model: SearchModel) -> Bool { model.status != nil || !model.hints.isEmpty }
     static func height(of model: SearchModel) -> CGFloat { header(of: model) + content(of: model) + (hasFooter(model) ? footer : 0) }
     /// 输入行，连同下面的类别条。
     static func header(of model: SearchModel) -> CGFloat { input + (model.showsCategories ? CategoryTabs<Int>.height : 0) }
@@ -119,6 +119,8 @@ struct SearchView: View {
     var layer = NSTextField()
     /// 在选中的那一行上做一个动作，先确认、复核。
     var perform: (SearchResult.Action) -> Void = { _ in }
+    /// 进出文件夹，走不动就响，与按键同一段。
+    var walk: (() -> Bool) -> Void = { _ = $0() }
     /// 执行选中的；执行指定的一个动作，如提示条上的按钮。
     let execute: () -> Void, run: (SearchResult.Action) -> Void
 
@@ -152,13 +154,28 @@ struct SearchView: View {
             }
             .padding(.horizontal, 20).frame(height: SearchLayout.input)
             if model.showsCategories {
-                CategoryTabs([(nil, "全部")] + model.categories.map { ($0, $0.title) }, selection: model.category) { model.choose($0) }
+                CategoryTabs([(nil, "全部")] + model.categories.map { ($0, $0.title) }, selection: model.category, help: "⌃Tab 换类别") { model.choose($0) }
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { Divider() }
-            if SearchLayout.hasFooter(model) {
-                PanelFooter(status: model.status, button: model.statusButton.map { button in .init(button.rawValue, isAccent: button == .undo) { if button == .undo { model.undo() } else { model.cancelWork() } } },
-                            hints: model.hasMoreActions ? [KeyHint("⌘K", "更多动作") { model.toggleActions() }] : [])
+            if SearchLayout.hasFooter(model) { footer }
+        }
+    }
+    /// 底栏右侧的按键。进出以后同一处可能换成另一个按键，双击的第二下不算。
+    var hints: [KeyHint] {
+        model.hints.map { hint in
+            switch hint {
+            case .enter: KeyHint("Tab", "进入") { if !isRepeatedClick { walk(model.enter) } }
+            case .up: KeyHint("⇧Tab", "上一级") { if !isRepeatedClick { walk(model.leaveFolder) } }
+            case .actions: KeyHint("⌘K", "更多动作") { model.toggleActions() }
             }
+        }
+    }
+    /// 状态与按键放不下时，从左边起省掉按键，状态不截。
+    private var footer: some View {
+        let button = model.statusButton.map { button in PanelFooter.Button(button.rawValue, isAccent: button == .undo) { if button == .undo { model.undo() } else { model.cancelWork() } } }
+        let hints = hints
+        return ViewThatFits(in: .horizontal) {
+            ForEach(0...(model.status == nil ? 0 : hints.count), id: \.self) { PanelFooter(status: model.status, button: button, hints: Array(hints[$0...])) }
         }
     }
 
@@ -305,17 +322,18 @@ private struct StopRing: View {
         if isShown { RoundedRectangle(cornerRadius: radius + 3, style: .circular).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(-3).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
+/// 正在处理的是连点的第二下。
+@MainActor private var isRepeatedClick: Bool { NSApp.currentEvent.map { $0.type == .leftMouseUp && $0.clickCount > 1 } ?? false }
 private struct SearchRow: View {
     let row: SearchModel.Row, isSelected: Bool, number: Int?, iconWidth: CGFloat
     /// 预览栏在时列表变窄，日期、版本这类短字收起来（画板 SearchFile）。
     let hidesTexts: Bool
     let images: SearchImages
     let select: () -> Void, run: () -> Void, enter: () -> Void, perform: (SearchResult.Action) -> Void
-    /// 正在处理的是连点的第二下。
-    private var isRepeatedClick: Bool { NSApp.currentEvent.map { $0.type == .leftMouseUp && $0.clickCount > 1 } ?? false }
 
     var body: some View {
         let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.unavailable == nil ? item.actions : []
+        let enterTitle = "进入「\(item.title)」Tab"
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(item), select: select, run: run) {
             Group {
                 switch item.icon {
@@ -349,7 +367,7 @@ private struct SearchRow: View {
             if canEnter {
                 // 双击时，第二下可能落在新列表同一处的文件夹上，不能再进一层。
                 Button { if !isRepeatedClick { enter() } } label: { Image(systemName: "chevron.right").font(.system(size: 11)).frame(width: 14).frame(maxHeight: .infinity).contentShape(Rectangle().inset(by: -8)) }
-                    .buttonStyle(.plain).rowDetail().help("进入「\(item.title)」")
+                    .buttonStyle(.plain).rowDetail().help(enterTitle)
             }
         }
         .background { RowSurface(row: row.id) }
@@ -369,7 +387,7 @@ private struct SearchRow: View {
         .accessibilityActions {
             // 倒着写：系统交给旁白的次序与写的相反（已实测）。第一个动作就是默认的那下，不重复。
             ForEach(actions.dropFirst().reversed()) { action in Button(action.title) { perform(action) } }
-            if canEnter { Button("进入「\(item.title)」", action: enter) }
+            if canEnter { Button(enterTitle, action: enter) }
         }
     }
 }

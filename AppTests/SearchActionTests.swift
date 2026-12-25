@@ -374,7 +374,7 @@ import Testing
     @Test func 动作是旁白的自定操作_与动作层同一份() async throws {
         var folder = row("1", act("打开"), act("复制文件"), act("复制路径"), act("改名", "改名…", as: .edit(SearchEdit(text: "a") { _ in SearchOutcome(text: "") })))
         folder.enter = SearchToken(id: "1", source: "a", title: "标题1", symbol: "folder", value: "at:1", trail: []); fill(folder); let list = shown()
-        let actions = try #require(list.labeled("标题1")).actions; #expect(actions.map(\.name) == ["进入「标题1」", "复制文件", "复制路径", "改名…"], "\(actions.map(\.name))")
+        let actions = try #require(list.labeled("标题1")).actions; #expect(actions.map(\.name) == ["进入「标题1」Tab", "复制文件", "复制路径", "改名…"], "\(actions.map(\.name))")
         _ = actions[3].handler?(); #expect(await eventually { model.page?.title == "改名" })
     }
     @Test func 底栏的更多动作能点() throws {

@@ -26,6 +26,16 @@ import ToolkitTestSupport
         narrow.elements.first { $0.label == "回到「项目」" }?.press(); #expect(went.last == 2)
         #expect(path(["个人", String(repeating: "长", count: 80)], 200).size == CGSize(width: 200, height: 26) && back(path(["磁盘"])).isEmpty)
     }
+    @Test func 类别点了就回调_每一类都带同一句悬停文字() throws {
+        var chosen = 0
+        let tabs = Offscreen.host(CategoryTabs([(0, "全部"), (1, "应用")], selection: 0, help: "⌃Tab 换类别") { chosen = $0 })
+        try #require(tabs.labeled("应用")).press(); #expect(chosen == 1)
+        func helps(_ node: NSObject) -> [String] {
+            func read(_ name: String) -> Any? { node.responds(to: Selector(name)) ? node.perform(Selector(name))?.takeUnretainedValue() : nil }
+            return [read("accessibilityHelp") as? String].compactMap(\.self).filter { !$0.isEmpty } + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(helps)
+        }
+        #expect(helps(tabs.view) == ["⌃Tab 换类别", "⌃Tab 换类别"])
+    }
     @Test func 开关点了就回调_开着多一个勾() throws {
         var toggled = 0
         let off = Offscreen.host(ToggleTag("正文", isOn: false) { toggled += 1 }), on = Offscreen.host(ToggleTag("正文", isOn: true) {})

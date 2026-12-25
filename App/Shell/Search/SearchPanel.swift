@@ -131,7 +131,7 @@ import SwiftUI
         layerField.isBordered = false; layerField.drawsBackground = false; layerField.focusRingType = .none
         layerField.font = .systemFont(ofSize: 13); layerField.cell?.isScrollable = true
         layerField.delegate = self
-        let content = NSHostingView(rootView: SearchView(model: model, field: field, intake: intake, layer: layerField, perform: { [weak self] in self?.perform($0) }) { [weak self] in self?.execute() } run: { [weak self] in self?.run($0) })
+        let content = NSHostingView(rootView: SearchView(model: model, field: field, intake: intake, layer: layerField, perform: { [weak self] in self?.perform($0) }, walk: { [weak self] in self?.walk($0) }) { [weak self] in self?.execute() } run: { [weak self] in self?.run($0) })
         content.sizingOptions = []   // 尺寸由面板按行数定，不靠内容反推
         contentView = content
         model.onChange = { [weak self] in self?.follow() }
@@ -549,7 +549,7 @@ import SwiftUI
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.type == .keyDown, !isComposing, intake?.isShowing != true {
             if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, event.charactersIgnoringModifiers?.lowercased() == "k" {
-                if model.page?.isMenu != false { model.toggleActions() }
+                model.toggleActions()
                 return true
             }
             if press(event) || navigate(event) { return true }

@@ -23,6 +23,8 @@ import SwiftUI
             [read("accessibilityLabel", .description), read("accessibilityTitle", .title)].lazy.compactMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }.first { !$0.isEmpty }
         }
         var value: Any? { read("accessibilityValue", .value) }
+        /// 悬停文字，旁白当说明念。
+        var help: String? { read("accessibilityHelp", .help) as? String }
         /// 按不按得动。
         var isEnabled: Bool {
             node.responds(to: Selector(("isAccessibilityEnabled"))) ? node.value(forKey: "accessibilityEnabled") as? Bool ?? false : (read("accessibilityEnabled", .enabled) as? Bool ?? false)

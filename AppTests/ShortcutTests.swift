@@ -902,7 +902,7 @@ import Testing
     private func rows(_ scope: ScopeID) -> [String] { model.fixed.first { $0.id == scope }?.rows.map { "\($0.title) \($0.combos.map(\.displayText).joined())" } ?? [] }
 
     @Test func 只有标为列出的_同名并成一行_次序照清单() {
-        #expect(rows(.searchPanel) == ["选择 ↑↓", "执行 ⏎", "更多动作 ⌘K", "返回 Esc"])
+        #expect(rows(.searchPanel) == ["选择 ↑↓", "执行 ⏎", "更多动作 ⌘K", "返回 Esc", "进入 Tab", "回上一级 ⇧Tab", "换类别 ⌃Tab"])   // 每件事只列一个键
         #expect(rows(.pin) == ["关闭 ⌘W", "复制 ⌘C"] && rows(.canvas) == ["撤销 ⌘Z", "重做 ⇧⌘Z", "复制 ⌘C", "保存 ⌘S"])
         #expect(rows(.selection).filter { $0 != "保存 ⌘S" } == ["复制 ⏎", "从中央开始 空格", "换屏 Tab", "移动 1 像素 ↑↓←→", "取消 Esc"])
         let listed = Set(app.center.catalog.actions.filter { $0.scope != .global && $0.isListed }.compactMap(\.suggestedKey))

@@ -208,6 +208,59 @@ import Testing
         model.rewrite("", [here]); model.rewrite("", [pick]); model.rewrite("报价", [token("at:/别处", trail: [])]); model.rewrite("", [pick]); #expect(model.leave() && model.place?.value == "at:/别处")
         #expect(model.leave() && model.tokens.isEmpty && model.query == "合" && !model.leave())
     }
+
+    // MARK: 底栏的按键
+
+    /// 画出来的底栏里从左到右的几个按键，连键带名称；没有列的念不到。
+    private func hints(_ model: SearchModel) -> [String] {
+        let list = shown(model)
+        return view(model).hints.compactMap { hint in list.labeled(hint.title).map { ($0.frame.minX, "\(hint.key) \(hint.title)") } }.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+    private func view(_ model: SearchModel) -> SearchView { SearchView(model: model, field: NSTextField()) {} run: { _ in } }
+    private func shown(_ model: SearchModel) -> Offstage { Offstage(view(model), width: SearchLayout.width, height: SearchLayout.height(of: model)) }
+    private func folder(_ id: String, in trail: String...) -> SearchResult {
+        func token(_ name: String) -> SearchToken { SearchToken(id: name, source: "文件", title: name, symbol: "folder", value: "at:\(name)") }
+        var row = item(id); row.enter = token(id); row.enter?.trail = trail.map(token)
+        return row
+    }
+    private func files() -> (model: SearchModel, source: ManualSource) {
+        let source = ManualSource("文件", understandsTokens: true), model = SearchModel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        model.open()
+        return (model, source)
+    }
+    @Test func 底栏_选中的能进入_写Tab进入_失效的与展开动作层时不写() {
+        let (model, source) = files()
+        source.update.last!(.finished([folder("夹", in: "个人")])); #expect(hints(model) == ["Tab 进入", "⌘K 更多动作"])
+        model.toggleActions(); #expect(hints(model) == ["⌘K 更多动作"]); model.toggleActions()
+        var gone = folder("夹", in: "个人"); gone.unavailable = "文件夹不在了"; source.update.last!(.finished([gone])); #expect(hints(model).isEmpty)
+        var bare = folder("夹", in: "个人"); bare.actions.removeLast(); source.update.last!(.finished([bare]))
+        #expect(hints(model) == ["Tab 进入"] && SearchLayout.hasFooter(model))                               // 只有一个动作也有底栏
+    }
+    @Test func 底栏_浏览时选中的不能进入_写上一级_最外层与没有选中时不写() {
+        let (model, source) = files()
+        source.update.last!(.finished([folder("合同", in: "个人")])); model.enter()
+        source.update.last!(.finished([item("文"), folder("里层", in: "个人", "合同")])); #expect(hints(model) == ["⇧Tab 上一级", "⌘K 更多动作"])
+        model.move(1); #expect(hints(model) == ["Tab 进入", "⌘K 更多动作"]); model.move(-1)
+        model.leaveFolder(); source.update.last!(.finished([item("文")])); #expect(model.place?.title == "个人" && hints(model) == ["⌘K 更多动作"])
+        model.leave(); model.rewrite("", [folder("合同", in: "个人").enter!]); source.update.last!(.finished([])); #expect(!SearchLayout.hasFooter(model))
+    }
+    @Test func 底栏_其他与以前一样_只有一个动作时没有() {
+        let (model, source) = files()
+        source.update.last!(.finished([item("1")])); #expect(hints(model) == ["⌘K 更多动作"])
+        var single = item("1"); single.actions.removeLast(); source.update.last!(.finished([single])); #expect(!SearchLayout.hasFooter(model))
+    }
+    @Test func 底栏放不下时从左边省掉按键_状态不截() throws {
+        let (model, source) = files()
+        func status(_ count: Int) throws -> (hints: [String], isWhole: Bool) {
+            let text = String(repeating: "字", count: count)
+            source.update.last!(SearchBatch(items: [folder("夹", in: "个人")], isFinal: true, status: text))
+            let shown = shown(model), all = shown.elements
+            let whole = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12)]).size().width
+            return (hints(model), try #require(all.first { $0.value as? String == text || $0.label == text }).frame.width >= whole - 1)
+        }
+        #expect(try status(10).hints == ["Tab 进入", "⌘K 更多动作"])
+        for (count, kept) in [(39, ["⌘K 更多动作"]), (50, [])] { let found = try status(count); #expect(found.hints == kept && found.isWhole, "\(count) \(found)") }
+    }
 }
 
 /// 分组、类别与提示条（规格 search-navigation 第 1 节）。
@@ -335,7 +388,7 @@ import Testing
         model.rewrite("另一个词", []); #expect(model.category == .files)
         model.rewrite("", [place]); #expect(model.category == nil && files.requests.last?.category == nil)
         model.choose(.folders); model.close(); #expect(model.category == nil)
-        model.open(); #expect(!model.showsCategories && files.requests.last?.category == nil)   // 空输入与以前一样矮
+        model.open(); #expect(model.showsCategories && files.requests.last?.category == nil)
         for wanted in [SearchCategory.apps, .folders, .files, .commands, nil] { model.chooseNext(); #expect(model.category == wanted) }
     }
     @Test func 提示条放进所属的组_没写类别的在末尾() {
@@ -407,6 +460,8 @@ import Testing
         files.update.last!(.finished((0..<5).map { row("文\($0)", .files) }))
         let shown = view(model), texts = shown.texts
         #expect(["全部", "文件夹", "应用"].allSatisfy(texts.contains) && shown.labeled("全部文件")?.value as? String == "5 项")
+        let tabs = shown.elements.filter { $0.role == "AXButton" && ["全部", "应用", "文件夹", "文件", "命令"].contains($0.label) }
+        #expect(tabs.count == 5 && tabs.allSatisfy { $0.help == "⌃Tab 换类别" })
         try #require(shown.labeled("文件夹")).press(); #expect(await eventually { model.category == .folders })
     }
     @Test func 路径的前几段与叉能点_行尾的箭头只给能进的画() async throws {
@@ -418,7 +473,7 @@ import Testing
         files.update.last!(.finished([row("文", .folders), folder, gone]))
         let list = view(model); #expect(!list.texts.contains("所在文件夹") && !list.texts.contains { $0.hasPrefix("进入") })   // 一行念成一个，箭头不单独念
         func actions(_ name: String) -> [String]? { list.labeled(name)?.actions.map(\.name) }
-        #expect(actions("标题文") == ["拷贝路径"] && actions("标题夹") == ["进入「标题夹」", "拷贝路径"] && actions("没了") == [])
+        #expect(actions("标题文") == ["拷贝路径"] && actions("标题夹") == ["进入「标题夹」Tab", "拷贝路径"] && actions("没了") == [])
         // 箭头画在行尾这一小块里：不能进的、失效的那里什么也没有。
         func isDrawn(_ name: String) throws -> Bool {
             let row = try #require(list.labeled(name)).frame, area = CGRect(x: row.maxX - 28, y: row.minY + 8, width: 18, height: row.height - 16), whole = list.view.bounds
@@ -769,5 +824,22 @@ import Testing
         source.update.last!(.finished([item("里1") { ran.append("里1") }, inner]))
         await click(653, 60 + 8 + 44 + 22, count: 2, in: panel)
         try await Task.sleep(for: .milliseconds(50)); #expect(ran.isEmpty && panel.model.place?.title == "合同" && panel.isVisible && panel.firstResponder === editor)
+    }
+    @Test func 点底栏进入_双击的第二下不回上一级_也不再进一层() async throws {
+        let source = ManualSource("a", understandsTokens: true), panel = open(source); defer { panel.dismiss() }
+        func folder(_ name: String, in trail: String...) -> SearchResult {
+            func token(_ name: String) -> SearchToken { SearchToken(id: name, source: "a", title: name, symbol: "folder", value: "at:\(name)") }
+            var row = item(name); row.enter = token(name); row.enter?.trail = trail.map(token)
+            return row
+        }
+        func click(_ count: Int) async throws { await self.click(510, panel.frame.height - 19, count: count, in: panel); try await Task.sleep(for: .milliseconds(50)) }   // 「Tab 进入」与「⇧Tab 上一级」都盖着这一点
+        let model = panel.model
+        for offset in [0, 1] {                                              // 进入后选中的不能再进，与能再进
+            source.update.last!(.finished([folder("合同", in: "个人")])); try await click(1); #expect(model.place?.title == "合同")
+            source.update.last!(.finished([item("文"), folder("里层", in: "个人", "合同")])); model.move(offset); try await click(2); #expect(model.place?.title == "合同")
+            model.move(-offset); try await click(1); #expect(model.place?.title == "个人")
+            source.update.last!(.finished([folder("合同", in: "个人")])); try await click(2); #expect(model.place?.title == "个人" && panel.isVisible)
+            model.leave()
+        }
     }
 }

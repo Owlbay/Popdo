@@ -267,6 +267,13 @@ extension SearchCategory {
         return outcome?.undo != nil && status == outcome?.text ? .undo : nil
     }
     var hasMoreActions: Bool { selected.map { $0.unavailable == nil && $0.item.actions.count > 1 } ?? false }
+    /// 底栏右侧写的按键。
+    enum Hint { case enter, up, actions }
+    /// 此刻用得上的几个，从左到右。动作层展开时 Tab 不起作用，不写。
+    var hints: [Hint] {
+        let step: Hint? = isActionsOpen ? nil : selected.flatMap { entrance(of: $0) != nil ? .enter : place?.trail?.isEmpty == false ? .up : nil }
+        return [step, hasMoreActions ? .actions : nil].compactMap(\.self)
+    }
     /// 类别条上的各类，照画板的次序，只列有来源答得了的。不到两类就没有可切换的，不画。
     var categories: [SearchCategory] { categories(with: tokens) }
     private func categories(with tokens: [SearchToken]) -> [SearchCategory] {
@@ -278,8 +285,7 @@ extension SearchCategory {
         guard source.categories.contains(category), tokens.isEmpty || source.understandsTokens else { return false }
         return category != .apps || !source.understandsTokens || tokens.contains { $0.trail != nil }
     }
-    /// 空输入与以前一样矮；选了类别，或写了什么，才有类别条。
-    var showsCategories: Bool { !categories.isEmpty && (category != nil || !isBlank) }
+    var showsCategories: Bool { !categories.isEmpty }
     private var isBlank: Bool { tokens.isEmpty && query.allSatisfy(\.isWhitespace) }
     /// 刚打开的样子：「全部」里还没写字。
     private var isStart: Bool { isBlank && category == nil }
@@ -473,10 +479,11 @@ extension SearchCategory {
 
     /// 进入选中的文件夹。不能进入时返回 false。
     @discardableResult func enter() -> Bool {
-        guard let selected, selected.unavailable == nil, let place = selected.item.enter else { return false }
+        guard let place = selected.flatMap(entrance) else { return false }
         go(to: place)
         return true
     }
+    private func entrance(of row: Row) -> SearchToken? { row.unavailable == nil ? row.item.enter : nil }
     /// 回上一级。没在浏览，或已在最外层时返回 false。
     @discardableResult func leaveFolder() -> Bool {
         guard let count = place?.trail?.count, count > 0 else { return false }
@@ -776,8 +783,9 @@ extension SearchCategory {
         pages[pages.count - 1].chosen = (id, index)
         onChange()
     }
+    /// 改名、确认时不算：写了一半的名称不能丢。
     func toggleActions() {
-        if isActionsOpen { return closeActions() }
+        if isActionsOpen { if page?.isMenu == true { closeActions() }; return }
         if let selected, selected.unavailable == nil, let first = selected.item.actions.first { push(Page(first: first)) }
     }
     /// 整层收起。

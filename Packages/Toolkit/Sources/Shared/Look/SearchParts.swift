@@ -76,8 +76,9 @@ public struct ToggleTag: View {
 /// 输入行下面的一排类别，选中的垫灰底。
 public struct CategoryTabs<ID: Hashable>: View {
     public static var height: CGFloat { 36 }
-    private let items: [(id: ID, title: String)], selection: ID, select: (ID) -> Void
-    public init(_ items: [(id: ID, title: String)], selection: ID, select: @escaping (ID) -> Void) { self.items = items; self.selection = selection; self.select = select }
+    private let items: [(id: ID, title: String)], selection: ID, help: String, select: (ID) -> Void
+    /// - Parameter help: 停在哪一类上都写这句，如换类别的按键。
+    public init(_ items: [(id: ID, title: String)], selection: ID, help: String = "", select: @escaping (ID) -> Void) { self.items = items; self.selection = selection; self.help = help; self.select = select }
 
     public var body: some View {
         HStack(spacing: 2) {
@@ -87,7 +88,7 @@ public struct CategoryTabs<ID: Hashable>: View {
                     Text(item.title).font(.system(size: 13, weight: isSelected ? .medium : .regular)).foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.quiet))
                         .padding(.horizontal, 10).frame(height: 24).background(isSelected ? Color.controlStrong : .clear, in: .rect(cornerRadius: 6)).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(isSelected ? .isSelected : [])
+                .buttonStyle(.plain).help(help).accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height, alignment: .top)
