@@ -459,7 +459,8 @@
 | 中文 | 英文 | 用在哪 | 来源 | 备注 |
 |---|---|---|---|---|
 | 麦克风 | Microphone | `PermissionsDataModel.swift:45`、`FailureNotice.swift:117`、`HistoryComponent.swift:548` 等（6 处） | main | 已在本机系统设置的对照表里核对 |
-| 辅助功能 | Accessibility | `PermissionsDataModel.swift:44`、`FailureNotice.swift:119`、`HistoryComponent.swift:550` 等（4 处） | main | 英文已核对。本机系统的中文已改叫「无障碍」，见文末 |
+| 辅助功能 | Accessibility | `PermissionsDataModel.swift:44`、`FailureNotice.swift:119`、`HistoryComponent.swift:550` 等（4 处） | main | 已核对。macOS 26 及更早的叫法 |
+| 无障碍 | Accessibility | T06 新加 | — | 已核对。macOS 27 起的叫法，与上一行是同一项 |
 | 语音识别 | Speech Recognition | `PermissionsDataModel.swift:46`、`FailureNotice.swift:118`、`HistoryComponent.swift:549`（3 处） | main | 已核对 |
 | 录屏与系统录音 | Screen & System Audio Recording | `FailureNotice.swift:123`（1 处） | main | 已核对。只在指路时用全名，平时用短名，见第 3 节 |
 
@@ -468,8 +469,10 @@
 | 中文 | 英文 | 用在哪 | 来源 | 备注 |
 |---|---|---|---|---|
 | 系统设置 | System Settings | `LoginRow.swift`（句子里） | main | 已核对 |
-| 隐私与安全性 | Privacy & Security | `EditorWindow.swift`（句子里） | main | 英文已核对。本机系统的中文是「隐私与安全」，见文末 |
-| 系统设置 › 隐私与安全性 | System Settings › Privacy & Security | `EditorWindow.swift`（句子里） | main | 由上面两个拼成，› 两边各一个空格 |
+| 隐私与安全性 | Privacy & Security | `EditorWindow.swift`（句子里） | main | 已核对。macOS 26 及更早的叫法 |
+| 隐私与安全 | Privacy & Security | T06 新加 | — | 已核对。macOS 27 起的叫法，与上一行是同一项 |
+| 系统设置 › 隐私与安全性 | System Settings › Privacy & Security | `EditorWindow.swift`（句子里） | main | macOS 26 及更早。由上面两个拼成，› 两边各一个空格 |
+| 系统设置 › 隐私与安全 | System Settings › Privacy & Security | T06 新加 | — | macOS 27 起 |
 
 ## 3 易混的
 
@@ -616,5 +619,5 @@ T29 只照抄这张表。中文是 `Config/App.xcconfig` 与 `Config/App-Info.pl
 ## 7 核对到哪一步
 
 - 权限名和路径的英文，在本机 macOS 27.3 系统设置自带的对照表里逐条查过，都对。备注写「系统同名命令」的，取自访达、预览、AppKit 的对照表。
-- 同一份对照表里，两个中文名已经和代码里的不一样：「辅助功能」现在叫「无障碍」，「隐私与安全性」现在叫「隐私与安全」。中文不归这张表改，要不要跟着改由用户定。
-- 没验证：macOS 15、26 上的叫法；英文在真实界面里的样子；「服务」菜单和授权窗实际显示哪种语言。
+- 两个中文名从 macOS 27 起变了：「辅助功能」改叫「无障碍」，「隐私与安全性」改叫「隐私与安全」。用户 2026-12-25 定跟着系统版本写，见规格决策 14。查过苹果手册的 15、26、27 三版和本机 27.3 的对照表；录屏与系统录音、麦克风、语音识别没有变。
+- 没验证：macOS 15、26 真机上的显示；英文在真实界面里的样子；「服务」菜单和授权窗实际显示哪种语言。
