@@ -56,7 +56,10 @@ import Observation
     }
     func conflict(of action: LayoutAction) -> KeyConflict? { conflicts?.find(action.id) }
 
-    enum Spacing: String, CaseIterable { case margin = "屏幕边距", gap = "窗口间距" }
+    enum Spacing: CaseIterable {
+        case margin, gap
+        var title: String { switch self { case .margin: "屏幕边距"; case .gap: "窗口间距" } }
+    }
     func value(of spacing: Spacing) -> Int { spacing == .margin ? settings.screenMargin : settings.windowGap }
     /// 在每一块屏上都放得下的最大值。
     func limit(of spacing: Spacing) -> Int {

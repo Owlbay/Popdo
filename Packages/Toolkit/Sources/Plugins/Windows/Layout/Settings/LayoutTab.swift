@@ -100,13 +100,13 @@ private struct SpacingRow: View {
     @FocusState private var isEditing: Bool
 
     var body: some View {
-        SettingsRow(.item, spacing.rawValue) {
+        SettingsRow(.item, spacing.title) {
             HStack(spacing: 10) {
                 if let most { Text("最多 \(most) 点").font(.system(size: 12, weight: .medium)).foregroundStyle(.failure).accessibilityIdentifier("windows.\(spacing).limit") }
                 HStack(spacing: 0) {
                     step("minus", "减小", by: -1)
                     HStack(spacing: 3) {
-                        TextField(spacing.rawValue, text: Binding { draft ?? "\(value)" } set: { type($0.filter { "0"..."9" ~= $0 }) })
+                        TextField(spacing.title, text: Binding { draft ?? "\(value)" } set: { type($0.filter { "0"..."9" ~= $0 }) })
                             .textFieldStyle(.plain).labelsHidden().multilineTextAlignment(.trailing).focused($isEditing).fixedSize()
                             .onSubmit { commit() }.accessibilityIdentifier("windows.\(spacing).value")
                         Text("点").accessibilityHidden(true)
@@ -136,6 +136,6 @@ private struct SpacingRow: View {
             draft = nil
             most = model.set(spacing, to: max(0, value + delta))
         } label: { Image(systemName: symbol).font(.system(size: 11)).frame(width: 26, height: 24).contentShape(.rect) }
-            .buttonStyle(.plain).buttonRepeatBehavior(.enabled).help(name + spacing.rawValue).accessibilityLabel(name + spacing.rawValue).accessibilityIdentifier("windows.\(spacing).\(symbol)")
+            .buttonStyle(.plain).buttonRepeatBehavior(.enabled).help(name + spacing.title).accessibilityLabel(name + spacing.title).accessibilityIdentifier("windows.\(spacing).\(symbol)")
     }
 }

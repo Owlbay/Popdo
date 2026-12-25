@@ -3,7 +3,10 @@ import CoreGraphics
 
 /// 结果提示。成功不提示；没做成的都在这里说清楚，宿主不再弹窗。
 struct LayoutNotice: Equatable {
-    enum Remedy: String { case exclude = "排除", restore = "还原", retry = "重试" }
+    enum Remedy {
+        case exclude, restore, retry
+        var title: String { switch self { case .exclude: "排除"; case .restore: "还原"; case .retry: "重试" } }
+    }
     var title: String, isWarning = true, remedy: Remedy?
     /// 窗口已经改了，只是没完全照做：调用仍算成功。
     var isFailure = true
@@ -33,6 +36,6 @@ struct LayoutNotice: Equatable {
     /// 同一时刻只留最近一条。
     static let key = "windows.result"
     func notice(near frame: CGRect?) -> Notice {
-        Notice(title: title, tone: isWarning ? .warning : .plain, place: frame.map(Notice.Place.near) ?? .pointer, button: remedy?.rawValue, key: Self.key)
+        Notice(title: title, tone: isWarning ? .warning : .plain, place: frame.map(Notice.Place.near) ?? .pointer, button: remedy?.title, key: Self.key)
     }
 }
