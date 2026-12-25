@@ -25,6 +25,8 @@ import SearchCommon
     let settings: FilesSettings
     /// 这次查询开始时的打开次数。
     let opens: OpenRanks
+    /// 固定的。在这次查询里固定、取消了就换成新的，再发布一次。
+    var pins: [PinnedFile] { didSet { found.pinned = Set(pins.map(\.place.path)) } }
     /// 各目录的状态。撤权没有通知，可能查到一半才发现，所以收到索引的答复时换成那时的。
     private(set) var places: FilePlaces, roots: [RootStatus]
     let hasIndex: Bool
@@ -64,9 +66,9 @@ import SearchCommon
 
     init(_ request: SearchRequest, settings: FilesSettings, roots: [RootStatus]?, update: @escaping @MainActor (SearchBatch) -> Void) {
         self.request = request; self.settings = settings; self.update = update
-        opens = settings.opens.ranks()
+        opens = settings.opens.ranks(); pins = settings.pins
         hasIndex = roots != nil; self.roots = roots ?? []
-        places = FilePlaces(settings, roots)
+        places = FilePlaces(settings, Self.isStart(request) ? nil : roots)   // 刚打开时没问过索引，照设置里记的位置
 
         var query = FileQuery(request)
         let choosing = request.tokens.lazy.compactMap(FileToken.init).compactMap { if case .choosing(let text) = $0 { text } else { nil } }.first
@@ -85,7 +87,7 @@ import SearchCommon
             if query.words.isEmpty, let last = query.folders.popLast() { query.words = [last] }
         }
         self.query = query
-        found = FileMerge(opens: opens, isByTime: query.isByTime)
+        found = FileMerge(pinned: Set(pins.map(\.place.path)), opens: opens, isByTime: query.isByTime)
         guard let wanted = query.place else { return }
         guard let id = wanted.root else { place = wanted.path; return }
         if let root = places.root(id) { place = wanted.path.isEmpty ? root.path : (root.path as NSString).appendingPathComponent(wanted.path) } else {
@@ -142,9 +144,16 @@ import SearchCommon
             if !isTooShort || roots.isEmpty { pending.insert(.names) }
             if asksSkipped { pending.insert(.skipped) }
         }
-        if !opens.recent.isEmpty, mode == .blank || !query.words.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
+        if !known.isEmpty, mode == .blank || !query.words.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
         if pending.contains(.names), !isTooShort, searchesContents { pending.insert(.contents) }
         return pending
+    }
+    /// 自己去看一眼的：打开过的与固定的。`id` 见 `FileHit.openID`，nil 是只认位置。
+    var known: [(path: String, id: String?)] {
+        let recent = opens.recent.map { (path: $0.path, id: $0.id ?? "") }
+        if mode == .blank { return recent }
+        let fixed = Set(pins.map(\.place.path))
+        return pins.map { (path: $0.place.path, id: nil) } + recent.filter { !fixed.contains($0.path) }
     }
     /// 读到了这一层以后，哪几路还问得成。
     var asksIndexNow: Bool { pending.contains(.index) && asksIndex }
@@ -261,6 +270,8 @@ import SearchCommon
 
     @MainActor struct Actions {
         var row: (FileHit) -> [SearchResult.Action]
+        /// 「固定」一组里的一行。
+        var pinned: (PinnedFile) -> SearchResult
         var verify: (FileHit) -> @MainActor @Sendable () async -> String?
         /// 没问过这次的范围时，系统搜索开没开。答的是上次问到的，没问过是 nil；同时去问，变了会再发布一次。
         var isSystemOn: () -> Bool?
@@ -277,10 +288,14 @@ import SearchCommon
     func publishControls(_ actions: Actions) { if showsFilter { update(SearchBatch(items: [], isFinal: false, controls: controls(actions))) } }
     func publish(_ actions: Actions) {
         let isDone = pending.isEmpty
-        if mode == .start { return update(SearchBatch(items: [], isFinal: isDone, notices: needsFolders ? [actions.setup()] : [])) }
+        if mode == .start { return update(SearchBatch(items: pins.map(actions.pinned), isFinal: isDone, notices: needsFolders ? [actions.setup()] : [])) }
         if let unreadable { return update(SearchBatch(items: [], isFinal: true, emptyActions: emptyActions(unreadable, actions), emptyText: Self.text(unreadable), place: movedPlace)) }
         var items = rows(actions)
         if listsSkipped { items += (blocked.isEmpty ? skipped : FileMerge(skipped + blocked).sorted()).map { FileRows.row($0, in: places, isSkipped: true, showsDate: false, actions: actions.row($0), verify: actions.verify($0)) } }
+        if !pins.isEmpty {
+            let dates = Dictionary(pins.map { ($0.place.path, $0.pinnedAt) }, uniquingKeysWith: { first, _ in first })
+            for index in items.indices { if let date = dates[items[index].id] { items[index].pinnedAt = date; items[index].accessories.append(FileRows.pin) } }
+        }
         let isEmpty = isDone && items.isEmpty
         update(SearchBatch(items: items, unlisted: found.paths.subtracting(items.map(\.id)), isFinal: isDone, notices: notices(actions, isEmpty: isEmpty), controls: controls(actions),
                            status: status(items), emptyActions: isEmpty ? emptyActions(actions) : [], failure: isDone ? failure : nil, counts: counts(items), emptyText: isEmpty ? emptyText : nil, place: movedPlace))

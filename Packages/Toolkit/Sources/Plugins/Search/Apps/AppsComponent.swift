@@ -13,7 +13,7 @@ public final class AppsComponent: SearchProviding {
         optional: [Capability.appFolders.id, Capability.appWorkspace.id, Capability.preferences.id, Capability.clipboard.id, Capability.files.id, Capability.reveal.id,
                    Capability.fileWork.id, Capability.handoff.id],
         symbol: "a.square",
-        sources: [SearchSourceDescriptor(id: "apps", title: "应用", order: 10, categories: [.apps])])
+        sources: [SearchSourceDescriptor(id: "apps", title: "应用", order: 10, categories: [.apps], answersBlank: true)])
 
     /// 「显示简介」靠访达自带的系统服务，还没有在真机上试过调不调得起。试成了改成 true。
     static let hasTriedInfo = false
@@ -67,9 +67,10 @@ public final class AppsComponent: SearchProviding {
 
     public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         latest = nil
-        // 「全部」里空输入只列命令（APP-03），也就不用读目录；「应用」类别里空输入列全部。
-        guard request.tokens.isEmpty, request.category == .apps || !request.text.allSatisfy(\.isWhitespace) else { update(SearchBatch(items: [], isFinal: true)); return nil }
+        guard request.tokens.isEmpty else { update(SearchBatch(items: [], isFinal: true)); return nil }
         latest = (request, update)
+        // 刚打开时只列固定的（APP-03），也就不用读目录；「应用」类别里空输入列全部。
+        if Self.isStart(request) { publish(isFinal: true); return nil }
         let isChecked = checked == request.session && catalog != nil
         if catalog != nil { publish(isFinal: isChecked) }
         if isChecked { return nil }
@@ -87,14 +88,21 @@ public final class AppsComponent: SearchProviding {
         queries[id] = task
         return task
     }
+    private static func isStart(_ request: SearchRequest) -> Bool { request.category == nil && request.text.allSatisfy(\.isWhitespace) }
     /// 照目录与此刻谁在运行，给正显示着的那次查询一批结果。
     private func publish(isFinal: Bool, failure: ActionError? = nil) {
         guard let (request, update) = latest else { return }
+        // 全照存下的写，不看它还在不在（决策 11）。
+        if Self.isStart(request) {
+            return update(SearchBatch(items: settings.pins.map { pin in
+                row(AppCatalog.Match(app: InstalledApp(path: pin.path, real: pin.path, info: AppInfo(bundleID: pin.bundleID, name: pin.name), place: "", keys: []), level: 0), isRunning: false, pin: pin, isStart: true)
+            }, isFinal: true))
+        }
         let isBlank = request.text.allSatisfy(\.isWhitespace), isApps = request.category == .apps
-        let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases, opens: settings.opens.ranks())) ?? []
+        let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases, pins: settings.pins, opens: settings.opens.ranks())) ?? []
         let running = found.isEmpty ? [] : (try? context.service(.appWorkspace))?.runningApps() ?? []
         // 全给：分组时面板自己收成几条加组末一行，只有应用一组时要能全部展开。
-        update(SearchBatch(items: found.map { row($0, isRunning: running.contains($0.app.real)) }, isFinal: isFinal, emptyActions: isApps && isFinal && found.isEmpty ? [addFolder] : [], failure: failure,
+        update(SearchBatch(items: found.map { match in row(match, isRunning: running.contains(match.app.real), pin: settings.pins.first { $0.matches(match.app) }) }, isFinal: isFinal, emptyActions: isApps && isFinal && found.isEmpty ? [addFolder] : [], failure: failure,
                            counts: [.apps: SearchCount(value: found.count, isExact: isFinal)]))
     }
     /// 「应用」没有结果时：要找的可能在别的文件夹里。
@@ -126,14 +134,22 @@ public final class AppsComponent: SearchProviding {
         self.reading = nil
     }
 
-    private func row(_ match: AppCatalog.Match, isRunning: Bool) -> SearchResult {
+    /// - Parameter isStart: 在「固定」一组里：组名说了，不再画图钉。
+    private func row(_ match: AppCatalog.Match, isRunning: Bool, pin: PinnedApp?, isStart: Bool = false) -> SearchResult {
         let app = match.app, url = URL(filePath: app.path)
         var actions = [
             action("open", "打开", "a.square", failure: "没有打开") { this throws(ActionError) in
+                var app = app
+                // 存下的可能是链接；不给真实路径，已经在跑的会被当成别处的那一份，又另起一个（APP-04）。
+                if isStart {
+                    let disk = try this.context.service(.appFolders), path = app.path
+                    app.real = try await this.owner.run("核对应用", work: { disk.real(path) }, commit: { $0 })
+                }
                 try await AppLauncher.open(app, with: this.context.service(.appWorkspace))
                 this.changeOpens { $0.add(app.path, id: app.info.bundleID) }
             },
             action("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url]) },
+            self.pin(app, as: pin),
             action("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in
                 try await this.context.service(.clipboard).write(.text(app.path))
             },
@@ -159,9 +175,28 @@ public final class AppsComponent: SearchProviding {
         }
         var accessories: [SearchResult.Accessory] = [app.info.version.map { .text($0) }, match.alias.map { .tag($0) }].compactMap(\.self)
         if isRunning { accessories.append(.symbol("circlebadge.fill", name: "正在运行")) }
-        return SearchResult(id: app.path, title: app.info.name, icon: .file(url), subtitle: app.place, origin: "应用", level: match.level,
+        if pin != nil, !isStart { accessories.append(.symbol("pin.fill", name: "已固定")) }
+        let lost = isStart ? "不在了" : "应用不在原处了"
+        return SearchResult(id: app.path, title: app.info.name, icon: .file(url), subtitle: isStart ? nil : app.place, origin: "应用", level: match.level,
                             accessories: accessories, actions: actions, dragFile: url,
-                            verify: { [weak self] in if let self { await check(app) } else { "应用不在原处了" } })
+                            verify: { [weak self] in if let self { await check(app, lost) } else { lost } }, pinnedAt: pin?.pinnedAt)
+    }
+    private func pin(_ app: InstalledApp, as pin: PinnedApp?) -> SearchResult.Action {
+        if let pin { return .init(id: "unpin", title: "取消固定", symbol: "pin.slash", staysOpen: true, effect: .run { [weak self] () throws(ActionError) in try self?.changePins { $0.removeAll { $0.path == pin.path && $0.bundleID == pin.bundleID } } }) }
+        // 满了的写在底栏：`.run` 没做成会弹窗。
+        if settings.pins.count >= AppsSettings.pinLimit { return .init(id: "pin", title: "固定", symbol: "pin", effect: .change { SearchOutcome(text: "先取消固定一个", keepsRow: true) }, progressTitle: "正在固定") }
+        return .init(id: "pin", title: "固定", symbol: "pin", failureTitle: "没有固定", staysOpen: true, effect: .run { [weak self] () throws(ActionError) in
+            try self?.changePins { pins in if !pins.contains(where: { $0.matches(app) }) { pins.append(PinnedApp(path: app.path, name: app.info.name, bundleID: app.info.bundleID)) } }
+        })
+    }
+    /// 与应用列表无关，不重读目录。正显示着的跟着换。
+    private func changePins(_ change: (inout [PinnedApp]) -> Void) throws(ActionError) {
+        let preferences = try context.service(.preferences)
+        var new = AppsSettings.load(preferences)
+        change(&new.pins)
+        try preferences.save(new)
+        settings = new
+        publish(isFinal: reading == nil)
     }
     private func action(_ id: String, _ title: String, _ symbol: String, key: KeyCombo? = nil, failure: String? = nil,
                         _ run: @escaping @MainActor @Sendable (AppsComponent) async throws(ActionError) -> Void) -> SearchResult.Action {
@@ -190,7 +225,7 @@ public final class AppsComponent: SearchProviding {
         }
     }
     /// 执行、预览、拖出之前再看一眼：还在原处、还是原来那个应用。不对就停，绝不换成同名的另一份（APP-04）。
-    private func check(_ app: InstalledApp) async -> String? {
+    private func check(_ app: InstalledApp, _ lost: String) async -> String? {
         do throws(ActionError) {
             let disk = try context.service(.appFolders)
             let info = try await owner.run("核对应用", work: { disk.read(app.path) }, commit: { $0 })
@@ -199,7 +234,7 @@ public final class AppsComponent: SearchProviding {
         // 面板自己把这一行变灰；下一次查询不再列它。
         catalog?.apps.removeAll { $0.path == app.path }
         checked = nil
-        return "应用不在原处了"
+        return lost
     }
 
     // MARK: 目录

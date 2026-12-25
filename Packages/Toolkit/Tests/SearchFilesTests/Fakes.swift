@@ -60,6 +60,22 @@ final class FakeDisk: FileDisk {
     func open(_ path: String, _ look: FolderLook) { looks.withLock { $0[path] = look } }
     func mount(_ paths: String...) { mounted.withLock { $0 = paths } }
     func volumes() -> [String] { wait("/Volumes"); return mounted.withLock { $0 } }
+    /// 插着的盘：编号与挂在哪里；问过哪些位置。
+    private let drives = Mutex<(mounts: [String: String], asked: [String])>((["boot": "/"], []))
+    var asked: [String] { drives.withLock { $0.asked } }
+    func plug(_ volume: String, at path: String?) { drives.withLock { $0.mounts[volume] = path } }
+    func spot(of path: String) -> VolumeSpot? {
+        drives.withLock { drives in
+            drives.asked.append(path)
+            return drives.mounts.filter { FilePlaces.contains(path, in: $0.value) }.max { $0.value.count < $1.value.count }.map { VolumeSpot(volume: $0.key, relative: String(path.dropFirst($0.value.count).drop { $0 == "/" })) }
+        }
+    }
+    func path(of spot: VolumeSpot) -> String? {
+        drives.withLock { drives in
+            drives.asked.append(spot.relative)
+            return drives.mounts[spot.volume].map { spot.relative.isEmpty ? $0 : ($0 == "/" ? "" : $0) + "/" + spot.relative }
+        }
+    }
     /// 指向文件夹的链接；卡住的写成「→路径」。
     private let leading = Mutex<Set<String>>([])
     func lead(_ paths: String...) { leading.withLock { $0.formUnion(paths) } }

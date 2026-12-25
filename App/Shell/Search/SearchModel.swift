@@ -40,6 +40,12 @@ extension SearchCategory {
         fileprivate(set) var isDone = false
         /// 盖上「变灰原因」「已处理」之前来源给的那份，撤销时换回去。
         fileprivate var original: SearchResult?
+        /// 复核时发现它不在了。
+        fileprivate var isGone = false
+        /// 不在了的固定的，仍能取消固定。
+        var leftover: [SearchResult.Action] { isGone && item.pinnedAt != nil ? item.actions.filter { $0.id == SearchModel.unpin } : [] }
+        /// 更多动作里能做的。
+        var offered: [SearchResult.Action] { unavailable == nil ? total == nil ? item.actions : [] : leftover }
         /// 看图标认得出是文件夹，念的时候要说。
         var kind: String? { category == .folders && total == nil ? "文件夹" : nil }
         /// 对应磁盘上的哪一个。悬停时写出完整路径。
@@ -50,7 +56,8 @@ extension SearchCategory {
         var spokenDetail: String {
             if total != nil { return item.origin }
             let accessories = item.accessories.map { switch $0 { case .text(let text), .symbol(_, let text), .button(let text), .tag(let text): text } }
-            return ([isDone ? nil : unavailable, kind, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + (item.isRemote ? ["还在云端"] : [])).joined(separator: "，")
+            let pinned = item.pinnedAt != nil && !accessories.contains("已固定") ? ["已固定"] : []   // 「固定」一组里不画图钉
+            return ([isDone ? nil : unavailable, kind, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + pinned + (item.isRemote ? ["还在云端"] : [])).joined(separator: "，")
         }
     }
     /// 动作层里的一页：最底下是选中行的动作，或「筛选」里的几项；往里是「打开方式」、改名、确认。
@@ -124,7 +131,7 @@ extension SearchCategory {
     private struct Work { let id: Int, title: String, task: Task<Void, Never>; var isShown = false, isCancelled = false }
     /// 改动的结果，写在底栏，下次输入时撤下。
     private struct Outcome { let text: String; var row: RowID?, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? }
-    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false }
+    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false, isPinned = false }
     /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
     struct Block: Identifiable {
         enum Content { case row(Row), strip(Strip) }
@@ -132,6 +139,10 @@ extension SearchCategory {
         let content: Content
         /// 画在它上面的组名，与它是一块：滚到一组的第一行时组名也露出来。
         var title: SearchCategory?
+        /// 是「固定」一组的第一行。
+        var isFirstPinned = false
+        /// 画出来的组名。
+        var heading: String? { isFirstPinned ? "固定" : title?.title }
         /// 它上面是这一层，从它开始是更深处的，中间一道分界。
         var isFirstDeeper = false
         /// 刚打开时放在最上面的卡，下面隔开一点才是别的。
@@ -185,6 +196,8 @@ extension SearchCategory {
     @ObservationIgnored private var visited: Set<RowID> = []
     /// 分成几组画：组名、每组的上限都看它。
     private var isSplit = false
+    /// 「全部固定」执行过，收起面板才恢复。
+    @ObservationIgnored private var showsAllPinned = false
     /// 这一问全部来源都答完过。只有一组时，答完才去掉组名、展开；之后重查不再收回去。
     @ObservationIgnored private var isSettled = false
     /// Quick Look 正在看的那个，复核过才写在这里。换到别的行后，新的复核完之前仍是它。
@@ -219,6 +232,7 @@ extension SearchCategory {
     static let lastLevel = 5
     /// 「全部」里每组至多几条。
     private static let limit = 4
+    fileprivate nonisolated static let unpin = "unpin"
 
     // MARK: 给界面看的
 
@@ -236,7 +250,7 @@ extension SearchCategory {
     var openControl: (source: String, id: String)? { if case .menu(let source, let id, _)? = pages.first?.content { (source, id) } else { nil } }
     /// 这一页的全部动作，不看筛选。
     var allActions: [SearchResult.Action] {
-        switch page?.content { case .actions: selected?.item.actions ?? []; case .submenu(let actions), .menu(_, _, let actions): actions; case .edit, .ask, nil: [] }
+        switch page?.content { case .actions: selected.map { $0.leftover.isEmpty ? $0.item.actions : $0.leftover } ?? []; case .submenu(let actions), .menu(_, _, let actions): actions; case .edit, .ask, nil: [] }
     }
     /// 这一页列着的动作：打了字就只列名称对得上的，次序不变。
     var actions: [SearchResult.Action] {
@@ -277,7 +291,9 @@ extension SearchCategory {
         if let work, work.isShown { return .cancel }
         return outcome?.undo != nil && status == outcome?.text ? .undo : nil
     }
-    var hasMoreActions: Bool { selected.map { $0.unavailable == nil && $0.item.actions.count > 1 } ?? false }
+    var hasMoreActions: Bool { selected.map { $0.offered.count > 1 || !$0.leftover.isEmpty } ?? false }
+    /// 选中的这一行，动作层里的能不能按。
+    var canAct: Bool { selected.map { $0.unavailable == nil || !$0.leftover.isEmpty } ?? false }
     /// 底栏右侧写的按键。
     enum Hint { case enter, up, actions }
     /// 此刻用得上的几个，从左到右。动作层展开时 Tab 不起作用，不写。
@@ -313,7 +329,7 @@ extension SearchCategory {
             var blocks = group.rows.enumerated().map { index, row in
                 Block(content: .row(row), isFirstDeeper: index > 0 && row.item.isDeeper && !group.rows[index - 1].item.isDeeper)
             } + group.strips.map { Block(content: .strip($0), isLead: group.isLead) }
-            if isSplit, !blocks.isEmpty { blocks[0].title = group.category }
+            if isSplit, !blocks.isEmpty { blocks[0].title = group.category; blocks[0].isFirstPinned = group.isPinned }
             return blocks
         }
     }
@@ -376,7 +392,7 @@ extension SearchCategory {
     /// Quick Look 正在看的文件，跟着选中行走。
     var quickLook: URL? { previewed }
     /// 选中的在哪一组；只有一组时不分，也就没有。
-    var group: SearchCategory? { isSplit ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
+    var group: SearchCategory? { isSplit && !groups.contains { $0.isPinned && $0.rows.contains { $0.id == selection } } ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
     /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
     var summary: String {
         if isStart { return "" }   // 还没找什么
@@ -482,6 +498,7 @@ extension SearchCategory {
         asks.keys.forEach(forget)
         query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; stop = nil; pages = []; numbers = [:]; isNumbering = false; previewed = nil
         marks = [:]; outcome = nil; work = nil   // 正在做的照常做完，结果由 `tell` 说
+        showsAllPinned = false
         origins = []; wanted = nil; aliases = []; hasListed = false
         app = nil; target = nil
         images.clear()
@@ -630,20 +647,22 @@ extension SearchCategory {
                 Row(id: RowID(source: source.id, item: $0.id), item: $0, category: $0.category ?? (source.categories.count == 1 ? source.categories.first : nil), unavailable: $0.unavailable)
             }
         }.filter { (category == nil || $0.category == category) && seen.insert($0.id).inserted }
+        // 刚打开时固定的自成一组，几个来源的混在一起照固定的先后排。
+        let pinned = isStart ? pinnedGroup(found.filter { $0.item.pinnedAt != nil }, seen: seen) : nil
         // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
-        let listed = Dictionary(grouping: found.enumerated(), by: \.element.category).mapValues { rows in
+        let listed = Dictionary(grouping: (pinned == nil ? found : found.filter { $0.item.pinnedAt == nil }).enumerated(), by: \.element.category).mapValues { rows in
             rows.sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
         }
-        let lost = lost(from: groups, seen: seen)
+        let lost = lost(from: groups.filter { !$0.isPinned }, seen: seen)
         // 刚打开时要先做选择的卡放在最上面，不算哪一组；选中的仍是下面第一条。
         let cards = isStart ? strips.filter(\.isCard) : []
         var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { category ?? $0 } }
         // 选中的若是组末一行，它那一组就一直在。
         let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
-        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled)
+        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled || pinned != nil)
 
         let built = present.map { category -> Group in
-            let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && category != nil
+            let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && pinned == nil && category != nil   // 只因为有固定的才写组名的，命令照旧全列
             var rows = isCapped ? all.enumerated().filter { $0.offset < Self.limit || visited.contains($0.element.id) }.map(\.element) : all
             let count = rows.count
             for (index, row) in lost[category] ?? [] {
@@ -668,7 +687,7 @@ extension SearchCategory {
             case nil: (3, 0, 0)
             }
         }
-        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + built.sorted { place($0) < place($1) }
+        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (pinned.map { [$0] } ?? []) + built.sorted { place($0) < place($1) }
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
         for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)
@@ -684,13 +703,35 @@ extension SearchCategory {
         if selected?.canRun == true { couldRun = true }
         if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
     }
+    private func pinnedGroup(_ found: [Row], seen: Set<RowID>) -> Group? {
+        let all = found.sorted { $0.item.pinnedAt! < $1.item.pinnedAt! }
+        var rows = showsAllPinned ? all : all.enumerated().filter { $0.offset < Self.limit || visited.contains($0.element.id) }.map(\.element)
+        let count = rows.count
+        for (index, row) in lost(from: groups.filter(\.isPinned), seen: seen)[nil] ?? [] { rows.insert(row, at: min(index, rows.count)) }
+        if rows.isEmpty { return nil }
+        if count < all.count {
+            let total = SearchCount(value: all.count, isExact: true)
+            let open = SearchResult.Action(id: "all", title: "全部固定", symbol: "pin", staysOpen: true, effect: .run { [weak self] in self?.showAllPinned() })
+            rows.append(Row(id: Self.allPinned, item: SearchResult(id: "pinned", title: "全部固定", icon: .symbol(""), origin: Self.spoken(total), level: .max, actions: [open]), category: nil, total: total))
+        }
+        return Group(category: nil, rows: rows, isPinned: true)
+    }
+    private static let allPinned = RowID(source: "", item: "all.pinned")
+    /// 就地展开，接着选中刚露出来的第一个。
+    private func showAllPinned() {
+        guard session != nil, let group = groups.first(where: \.isPinned) else { return }
+        let shown = Set(group.rows.map(\.id)), isHere = selection == Self.allPinned
+        showsAllPinned = true
+        rebuild()
+        if isHere, let row = groups.first(where: \.isPinned)?.rows.first(where: { !shown.contains($0.id) }) { select(row.id) }
+    }
     private func mark(_ row: inout Row) {
         guard let mark = marks[row.id] else { return }
         row.original = row.item
         // 文件已经不在那里，缩略图、预览、拖出都不给了。
         row.item.preview = nil; row.item.quickLook = nil; row.item.dragFile = nil
         switch mark {
-        case .gone(let reason): row.unavailable = reason
+        case .gone(let reason): row.unavailable = reason; row.isGone = true
         case .done: row.unavailable = "已处理"; row.isDone = true; row.item.accessories = [.tag("已处理")]
         }
     }
@@ -709,7 +750,7 @@ extension SearchCategory {
                 }
                 // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
                 row.unavailable = isUnlisted ? row.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
-                row.isHeld = true; row.isDone = false
+                row.isHeld = true; row.isDone = false; row.isGone = false
                 if let original = row.original { row.item = original; row.original = nil }
                 lost[group.category, default: []].append((index - dropped, row))
             }
@@ -806,7 +847,7 @@ extension SearchCategory {
     /// 改名、确认时不算：写了一半的名称不能丢。展开着「筛选」的，换成它。
     func toggleActions() {
         if isActionsOpen, openControl == nil { if page?.isMenu == true { closeActions() }; return }
-        if let selected, selected.unavailable == nil, let first = selected.item.actions.first { stopWaiting(); pages = []; push(Page(first: first)) }
+        if let first = selected?.offered.first { stopWaiting(); pages = []; push(Page(first: first)) }
     }
     /// ⌘F、点「筛选」：展开它，已经展开就收起。展开着更多动作的，换成它；改名、确认时同上。没有这个按钮时返回 false。
     @discardableResult func toggleMenu(_ id: String? = nil) -> Bool {
@@ -893,7 +934,9 @@ extension SearchCategory {
     var isAboutToRun: Bool { waiting?.isPreview == false }
     /// 动手之前先看选中的还是不是原来那一个。没有可复核的当场接着做；不通过就变灰、写原因，面板与词都不动。
     func confirm(isPreview: Bool = false, _ then: @escaping () -> Void) {
-        guard !isAboutToRun, let row = selected, row.unavailable == nil else { return }
+        guard !isAboutToRun, let row = selected else { return }
+        if !row.leftover.isEmpty { stopWaiting(); return then() }   // 只剩「取消固定」，它在不在都行
+        guard row.unavailable == nil else { return }
         guard let verify = row.item.verify else { stopWaiting(); return then() }
         wait(isPreview: isPreview) { [weak self] in
             let reason = await verify()
@@ -905,8 +948,10 @@ extension SearchCategory {
     }
     /// 复核没有通过。
     func reject(_ row: RowID, _ reason: String) {
+        // 正要取消固定的，动作层留着，再按一次就行。
+        let isUnpinning = isActionsOpen && pending?.id == Self.unpin
         marks[row] = .gone(reason)
-        if row == selection { stopWaiting(); pages = []; say(reason) }
+        if row == selection { stopWaiting(); if !isUnpinning { pages = [] }; say(reason) }
         rebuild()
     }
     /// 作废了的不再回来：读网络盘可能停在系统里，取消了也不返回。
@@ -1011,7 +1056,7 @@ extension SearchCategory {
     /// 回车会执行的动作。没有选中，或对象、动作已失效时为 nil。
     var pending: SearchResult.Action? {
         if openControl != nil { return actionIndex.map { actions[$0] } }
-        guard let selected, unavailable == nil else { return nil }
+        guard let selected, unavailable == nil || isActionsOpen && !selected.leftover.isEmpty else { return nil }
         guard isActionsOpen else { return selected.item.actions.first }
         return actionIndex.map { actions[$0] }
     }

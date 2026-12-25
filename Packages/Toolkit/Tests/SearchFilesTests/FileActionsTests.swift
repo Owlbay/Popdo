@@ -53,7 +53,7 @@ import ToolkitTestSupport
 
     // MARK: 列哪些
 
-    private static let titles = ["打开", "预览", "打开方式", "在访达中显示", "在终端打开", "显示简介", "复制文件", "复制路径", "复制名称", "分享…", "改名…", "移动到…", "复制到…", "移到废纸篓"]
+    private static let titles = ["打开", "预览", "打开方式", "在访达中显示", "固定", "在终端打开", "显示简介", "复制文件", "复制路径", "复制名称", "分享…", "改名…", "移动到…", "复制到…", "移到废纸篓"]
     @Test func 文件的次序_分组与按键照画板_没试过的两项先不列() async throws {
         let path = try write("报价.pdf"), plain = try await row(path).actions
         #expect(plain.map(\.title) == Self.titles.filter { $0 != "显示简介" && $0 != "分享…" })
@@ -62,7 +62,7 @@ import ToolkitTestSupport
         let actions = try await row(path).actions
         #expect(actions.map(\.title) == Self.titles && actions.filter(\.startsGroup).map(\.title) == ["复制文件", "改名…"])
         let command: KeyCombo.Modifiers = .command
-        let keys: [KeyCombo?] = [nil, KeyCombo(49), KeyCombo(31, command), KeyCombo(36, command), KeyCombo(17, [.option, .command]), KeyCombo(34, command), KeyCombo(8, command), KeyCombo(8, [.option, .command]), nil, nil, nil, nil, nil, KeyCombo(51, command)]
+        let keys: [KeyCombo?] = [nil, KeyCombo(49), KeyCombo(31, command), KeyCombo(36, command), nil, KeyCombo(17, [.option, .command]), KeyCombo(34, command), KeyCombo(8, command), KeyCombo(8, [.option, .command]), nil, nil, nil, nil, nil, KeyCombo(51, command)]
         #expect(actions.map(\.key) == keys)
         #expect(actions.filter(\.needsLayer).map(\.title) == ["移到废纸篓"] && actions.filter(\.opensWindow).map(\.title) == ["分享…", "移动到…", "复制到…"] && actions.allSatisfy { $0.confirmation == nil && !$0.isDestructive })
         let symbols = actions.map(\.symbol) + ["a.square", "chevron.right", "plus", "ellipsis", "app"]
@@ -99,7 +99,7 @@ import ToolkitTestSupport
     @Test func 没有文件戳的不列改磁盘的几项_宿主没有这项能力时一项都不多() async throws {
         let bench = FilesBench(), path = FilesBench.home + "/报价.pdf"
         bench.spotlight.set { $0.names = [[file(path)]] }; bench.disk.put(path)
-        #expect(try await bench.search("报价").items[0].actions.map(\.id) == ["open", "preview", "openWith", "reveal", "terminal", "copyFile", "copyPath", "copyName"])
+        #expect(try await bench.search("报价").items[0].actions.map(\.id) == ["open", "preview", "openWith", "reveal", "pin", "terminal", "copyFile", "copyPath", "copyName"])
         bench.disk.put(path, .found(FileFacts(kind: .file, inode: 7)))   // 两个号缺一个也不行
         #expect(try await !bench.search("报价").items[0].actions.contains { $0.id == "trash" })
         let hit = FileHit(path: path, kind: .file, level: 0, inode: 7, device: 1), bare = FileActions(ComponentContext(owner: Owner(component: "search.files", epoch: 0, ledger: Ledger())) { _ in nil }, DiskLane())

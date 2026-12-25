@@ -7,6 +7,10 @@ import UniformTypeIdentifiers
 /// 把一项命中写成面板里的一行：名称、在哪里、日期（画板 SearchFile、BaseSearchBody）。
 enum FileRows {
     static let gone = "文件不在原处了"
+    /// 「固定」一组里的：不在了，盘没插，不让看。
+    static let lost = "不在了", offline = "磁盘未连接", denied = "没有权限"
+    /// 固定的行查找时在行尾画图钉，与命令的一样。
+    static let pin = SearchResult.Accessory.symbol("pin.fill", name: "已固定")
 
     /// - Parameters:
     ///   - place: 正在浏览的文件夹。就在这一层的不写在哪里，更深的从它往下写。
@@ -31,6 +35,16 @@ enum FileRows {
         let url = URL(filePath: path, directoryHint: .isDirectory)
         return SearchResult(id: path, title: title, icon: .symbol(symbol), origin: "文件", level: 3, quickLook: url, actions: actions, category: .folders, dragFile: url,
                             enter: FileToken.place(.init(root: nil, path: path)).token, verify: verify)
+    }
+    /// 刚打开时「固定」一组里的一行，全照存下的写，不去看盘（决策 11）。找到新路径以后还是这一行。
+    /// - Parameters:
+    ///   - id: 行号，列着的时候不变。
+    ///   - isSure: 路径刚核对过。外接盘上的没核对过不给拖：同一处可能已经挂着另一块盘。
+    static func pinned(_ pin: PinnedFile, id: String, isSure: Bool, in places: FilePlaces, actions: [SearchResult.Action], verify: @escaping @MainActor @Sendable () async -> String?) -> SearchResult {
+        let path = pin.place.path, url = URL(filePath: path, directoryHint: pin.isFolder ? .isDirectory : .notDirectory)
+        return SearchResult(id: id, title: pin.place.name, icon: .symbol(pin.isFolder ? "folder" : "doc"), subtitle: places.subtitle(of: path), origin: "文件", level: 0, quickLook: url, actions: actions,
+                            category: pin.isFolder ? .folders : .files, dragFile: isSure || !path.hasPrefix("/Volumes/") ? url : nil,
+                            enter: pin.isFolder ? FileToken.place(.init(root: nil, path: path)).token : nil, verify: verify, pinnedAt: pin.pinnedAt)
     }
 
     /// 「12月20日」，不是今年的带年份。

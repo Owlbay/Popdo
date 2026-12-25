@@ -30,6 +30,9 @@ final class OwnFileDisk: FileDisk {
     func volumes() -> [String] { [] }
     func leadsToFolder(_ path: String) -> Bool { path.hasPrefix(root) && disk.leadsToFolder(path) }
     func names(in folder: String) -> [String]? { folder.hasPrefix(root) ? disk.names(in: folder) : [] }
+    /// 别处的盘认得出，只是不看上面有什么。
+    func spot(of path: String) -> VolumeSpot? { path.hasPrefix(root) ? disk.spot(of: path) : nil }
+    func path(of spot: VolumeSpot) -> String? { disk.path(of: spot) }
 }
 @MainActor final class NoteWorkspace: Workspace {
     private(set) var opened: [String] = []

@@ -10,6 +10,8 @@ import SearchCommon
     static let hasTriedShare = false
     var listsInfo = hasTriedInfo, listsShare = hasTriedShare
     var mounts: () -> [Mount] = Mount.all
+    /// 在这里改名、移动了一个，撤销时再反过来报一次：存着它位置的都跟着改。
+    var moved: @MainActor (_ old: String, _ new: String) async -> Void = { _, _ in }
 
     private let context: ComponentContext, lane: DiskLane
     private lazy var hasWork = (try? context.service(.fileWork)) != nil
@@ -28,8 +30,9 @@ import SearchCommon
     /// - Parameters:
     ///   - enter: 进入这个文件夹。不是文件夹时不用给。
     ///   - choose: 正在「换个目录…」时，选定它。
+    ///   - pin: 固定，或取消固定。
     ///   - add: 添加到搜索目录，只给被内置规则略过的。
-    func list(_ hit: FileHit, at site: Site, enter: SearchResult.Action.Effect? = nil, choose: SearchResult.Action.Effect? = nil, add: Change? = nil) -> [SearchResult.Action] {
+    func list(_ hit: FileHit, at site: Site, enter: SearchResult.Action.Effect? = nil, choose: SearchResult.Action.Effect? = nil, pin: SearchResult.Action? = nil, add: Change? = nil) -> [SearchResult.Action] {
         // 链接照它指向的算是不是文件夹；要动磁盘的那几项，位置与两个号都是链接自己的，不碰它指着的。
         let name = hit.name, category = FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder), isFolder = category == .folders, path = hit.path
         // 一层里可能有上千行，多半一个动作也不会执行：位置与文件戳到执行时才拼，认人的那两个号仍是列出时记下的。
@@ -60,6 +63,7 @@ import SearchCommon
         }
         actions.append(run("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url()]) })
         if !receivers.isEmpty { actions[rest].startsGroup = true }
+        if let pin { actions.append(pin) }
         if hasWork {
             actions.append(run("terminal", "在终端打开", "terminal", key: KeyCombo(17, [.option, .command]), failure: "没有打开") { this throws(ActionError) in
                 try await this.context.service(.fileWork).openTerminal(at: isFolder ? url() : url().deletingLastPathComponent(), with: this.terminal())
@@ -178,6 +182,7 @@ import SearchCommon
         }, commit: { [weak self] name throws(ActionError) in
             guard let self else { throw .stale }
             let file = file(), moved = try await context.service(.fileWork).move(file, to: place(name, file)).file
+            await self.moved(file.url.path, moved.url.path)
             return SearchOutcome(text: "已改名") { () throws(ActionError) in
                 try await self.moveBack(moved, to: file.url, still: "改不回去，它现在叫「\(name)」", gone: "改不回去，它已经不在原处了")
             }
@@ -203,6 +208,7 @@ import SearchCommon
         let (folder, place) = try await pickPlace(for: file), moved = try await context.service(.fileWork).move(file, to: place), title = await title(of: folder)
         // 两份都在：原来那一行还能用，撤销只收掉多出来的那份。
         if moved.original != nil { return SearchOutcome(text: "已复制到「\(title)」，原件没能移走", keepsRow: true, undo: discarding(moved.file, in: title)) }
+        await self.moved(file.url.path, moved.file.url.path)
         return SearchOutcome(text: "已移动到「\(title)」") { () throws(ActionError) in
             try await self.moveBack(moved.file, to: file.url, still: "放不回去，它还在「\(title)」", gone: "放不回去，它已经不在「\(title)」了", twice: "已放回原处，「\(title)」里还留着一份")
         }
@@ -225,6 +231,7 @@ import SearchCommon
             guard case .failed = error else { throw error }
             throw .failed(.file, await isGone(file) ? gone : still)
         }
+        await moved(file.url.path, old.path)
         if back.original != nil { throw .failed(.file, twice) }
     }
     /// 撤销复制：副本移到废纸篓，不直接删。

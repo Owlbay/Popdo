@@ -55,6 +55,10 @@ public protocol FileDisk: Sendable {
     func list(_ folder: String, limit: Int) -> FolderLook
     /// 已连接的磁盘各挂在哪里，不含启动磁盘。
     func volumes() -> [String]
+    /// 这条路径在哪个卷的什么位置，不看它还在不在。链接说的是它自己，不是它指着的。所在的文件夹也没有了是 nil。只能在 `DiskLane` 上调用。
+    func spot(of path: String) -> VolumeSpot?
+    /// 那个位置现在的完整路径，不看上面还有没有东西。盘没插是 nil。只能在 `DiskLane` 上调用。
+    func path(of spot: VolumeSpot) -> String?
 }
 public enum FileLook: Sendable, Equatable {
     case missing

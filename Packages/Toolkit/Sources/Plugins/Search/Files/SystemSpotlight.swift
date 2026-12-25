@@ -114,6 +114,16 @@ public struct SystemFileDisk: FileDisk {
     public func volumes() -> [String] {
         (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: .skipHiddenVolumes) ?? []).map(\.path).filter { $0.hasPrefix("/Volumes/") }
     }
+    public func spot(of path: String) -> VolumeSpot? {
+        let disks = SystemVolumes()
+        var info = stat()
+        let isLink = lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK
+        // 一整块盘没有「所在的文件夹」。
+        if !isLink, let (disk, relative) = disks.locate(path), relative.isEmpty { return VolumeSpot(volume: disk.key, relative: "") }
+        guard let (disk, above) = disks.locate((path as NSString).deletingLastPathComponent) else { return nil }
+        return VolumeSpot(volume: disk.key, relative: (above.isEmpty ? "" : above + "/") + (path as NSString).lastPathComponent)
+    }
+    public func path(of spot: VolumeSpot) -> String? { SystemVolumes().find(spot.volume)?.path(of: spot.relative) }
 
     /// 一个文件夹里至多看这么多个名称。
     private static let most = 50_000

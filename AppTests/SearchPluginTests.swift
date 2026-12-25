@@ -37,12 +37,17 @@ private final class OwnFolders: AppFolders {
 private final class OwnDisk: FileDisk {
     private let root: String, disk = SystemFileDisk(), home = URL.homeDirectory.path
     init(_ root: String) { self.root = root }
+    /// 问过几次某条路径。
+    private let count = Mutex(0)
+    var asked: Int { count.withLock { $0 } }
     private func own(_ path: String) -> String? { path == home || path.hasPrefix(home + "/") ? root + "/家" + path.dropFirst(home.count) : path.hasPrefix(root) ? path : nil }
-    func look(_ path: String) -> FileLook { own(path).map(disk.look) ?? .missing }
+    func look(_ path: String) -> FileLook { count.withLock { $0 += 1 }; return own(path).map(disk.look) ?? .missing }
     func head(_ path: String, _ count: Int) -> Data? { own(path).flatMap { disk.head($0, count) } }
     func names(in folder: String) -> [String]? { own(folder).flatMap(disk.names) }
     func volumes() -> [String] { [] }
     func leadsToFolder(_ path: String) -> Bool { own(path).map(disk.leadsToFolder) ?? false }
+    func spot(of path: String) -> VolumeSpot? { count.withLock { $0 += 1 }; return own(path).flatMap(disk.spot) }
+    func path(of spot: VolumeSpot) -> String? { count.withLock { $0 += 1 }; return disk.path(of: spot) }
     func list(_ folder: String, limit: Int) -> FolderLook {
         guard let own = own(folder) else { return .missing }
         guard case .found(let contents) = disk.list(own, limit: limit), contents.path.hasPrefix(root + "/家") else { return disk.list(own, limit: limit) }
@@ -252,9 +257,9 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         let same = try bench.bundle("设置"), helper = try bench.bundle("设置助手"), old = try bench.bundle("旧设置")
         let file = try bench.file("工作/设置.txt"), draft = try bench.file("工作/设置草稿.txt"), last = try bench.file("工作/旧设置.txt")
         #expect(model.placeholder == "应用、文件、命令")
-        // 空输入：不列目录、不问系统，应用的实例也不建。文件的只看了偏好，索引没开。
+        // 空输入：不列目录、不问系统。两个来源都只看了偏好，索引没开。
         #expect(await type("  ", in: panel) && !model.rows.isEmpty && model.rows.allSatisfy { $0.id.source == "commands" })
-        #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.app.runtime.liveInstance(of: "search.apps") == nil && bench.libraryID == nil)
+        #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.libraryID == nil)
         bench.app.launch(); #expect(await bench.scanned())
         #expect(await type("设置", in: panel))
         let ids = model.rows.map(\.id.item)
@@ -289,7 +294,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
             model.selectAction(action.id); panel.perform(action)
         }
         model.toggleActions()
-        #expect(model.actions.map(\.title) == ["打开", "在访达中显示", "复制路径", "复制名称", "显示包内容", "设置别名…", "隐藏", "退出", "强制退出…"])
+        #expect(model.actions.map(\.title) == ["打开", "在访达中显示", "固定", "复制路径", "复制名称", "显示包内容", "设置别名…", "隐藏", "退出", "强制退出…"])
         #expect(model.action(for: KeyCombo(12, [.command, .shift])) == nil)
         model.toggleActions()
         try await choose("显示包内容"); #expect(await soon { bench.finder.revealed == [paths[1] + "/Contents"] })
@@ -421,8 +426,8 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         bench.app.launch(); #expect(await bench.scanned())
         #expect(await type("报价", in: panel))
         func actions(_ id: String) throws -> [SearchResult.Action] { try #require(model.rows.first { $0.id.item == id }).item.actions }
-        #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "复制路径", "复制名称", "显示包内容", "设置别名…"] && actions(app).allSatisfy { !$0.startsGroup })
-        let titles = ["打开", "预览", "打开方式", "在访达中显示", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
+        #expect(try actions(app).map(\.title) == ["打开", "在访达中显示", "固定", "复制路径", "复制名称", "显示包内容", "设置别名…"] && actions(app).allSatisfy { !$0.startsGroup })
+        let titles = ["打开", "预览", "打开方式", "在访达中显示", "固定", "在终端打开", "复制文件", "复制路径", "复制名称", "改名…", "移动到…", "复制到…", "移到废纸篓"]
         #expect(try actions(file).map(\.title) == titles && actions(folder).map(\.title) == ["打开", "进入"] + titles.dropFirst())
         #expect(try [file, folder].allSatisfy { try actions($0).filter(\.startsGroup).map(\.title) == ["复制文件", "改名…"] })
         // 每个带键的动作都登记过同名同键，反过来登记的每个键面板都认。
@@ -695,6 +700,70 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(await type("报价单", in: panel) && model.isEmptyResult)
         panel.run(try #require(model.emptyActions.first { $0.title == "添加目录…" }))
         #expect(await soon { model.titles("files") == ["报价单.txt"] } && model.query == "报价单" && bench.settings.roots.map(\.title) == ["工作"] && bench.shell.calls.isEmpty)
+    }
+    @Test func 固定的刚打开就列_不看盘也不取它的图标_取消了当场没有() async throws {
+        let bench = try SearchApp(roots: ["工作"]), app = try bench.bundle("流水账"), path = try bench.file("工作/付款方式.md"), panel = bench.panel(), model = panel.model
+        bench.app.launch(); #expect(await bench.scanned())
+        func pin(_ text: String, _ source: String, _ id: String) async throws {
+            #expect(await type(text, in: panel)); model.select(.init(source: source, item: id))
+            panel.perform(try #require(model.selected?.item.actions.first { $0.id == "pin" })); #expect(await soon { model.selected?.item.pinnedAt != nil })
+        }
+        try await pin("付款方式", "files", path); try await pin("流水账", "apps", app)
+        #expect(await type("付款方式", in: panel) && model.selected?.item.accessories.contains(.symbol("pin.fill", name: "已固定")) == true)
+        let listed = bench.folders.listed, looked = bench.disk.asked; model.close(); panel.begin(); defer { panel.dismiss() }
+        #expect(!model.isLoading && model.rows.prefix(2).map(\.item.title) == ["付款方式.md", "流水账"] && model.selection == model.rows.first?.id && model.blocks.first?.heading == "固定")
+        #expect(bench.folders.listed == listed && bench.disk.asked == looked && model.rows[0].item.icon == .symbol("doc") && model.rows[1].item.icon == .file(URL(filePath: app)))
+        // 与真用时一样先收起再做。
+        panel.perform(try #require(model.selected?.item.actions.first)); #expect(await soon { bench.finder.opened == [path] } && !panel.isOpen && bench.alerts.isEmpty)
+        panel.begin(); model.select(.init(source: "apps", item: app)); panel.perform(try #require(model.selected?.item.actions.first)); #expect(await soon { bench.launches.opened == [app] } && !panel.isOpen && bench.alerts.isEmpty)
+        panel.begin(); model.toggleActions(); model.selectAction("unpin"); panel.perform(try #require(model.pending))
+        #expect(await soon { model.rows.first?.item.title == "流水账" && model.selection == model.rows.first?.id } && bench.settings.pins.isEmpty)
+        await bench.app.pluginCenter.setComponent("search.apps", on: false); model.close(); model.open()
+        #expect(model.rows.allSatisfy { $0.id.source == "commands" } && model.blocks.allSatisfy { $0.heading == nil })
+        await bench.app.pluginCenter.setComponent("search.apps", on: true); model.close(); model.open(); #expect(model.rows.first?.item.title == "流水账")   // 关掉来源，记录留着
+    }
+    @Test func 在固定一组里给文件夹改名_它里面固定的接着打得开_撤销也回去() async throws {
+        let bench = try SearchApp(roots: ["工作"]), path = try bench.file("工作/客户/报价.md"), folder = (path as NSString).deletingLastPathComponent
+        try FilesSettings.edit(bench.app.vault.preferences("search.files", version: 1)) { settings in
+            settings.pins = [(folder, true), (path, false)].map { path, isFolder in
+                let (disk, relative) = SystemVolumes().locate(path)!
+                return PinnedFile(place: SavedPlace(VolumeSpot(volume: disk.key, relative: relative), path: path), isFolder: isFolder)
+            }
+        }
+        let panel = bench.panel(), model = panel.model; model.close(); panel.begin(); defer { panel.dismiss() }
+        let ids = model.rows.prefix(2).map(\.id); #expect(model.rows.prefix(2).map(\.item.title) == ["客户", "报价.md"] && model.selection == ids[0])
+        func rename() async throws {
+            model.toggleActions(); model.selectAction("rename"); panel.perform(try #require(model.pending)); #expect(await soon { model.page?.title.hasPrefix("改名") == true })
+            let editor = try #require(panel.layerField.currentEditor() as? NSTextView)
+            editor.insertText("客户二", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+            _ = panel.control(panel.layerField, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+            #expect(await soon { model.status == "已改名" && !model.isWorking })
+        }
+        try await rename()
+        #expect(model.rows.prefix(2).map(\.id) == ids && model.rows[0].isDone && model.rows[1].unavailable == nil && model.rows.count { $0.id.source == "files" } == 2)
+        model.undo(); #expect(await soon { !model.isWorking && !model.isLoading && FileManager.default.fileExists(atPath: path) } && model.rows.prefix(2).map(\.id) == ids && !model.rows[0].isDone)
+        try await rename()
+        model.select(ids[1]); panel.perform(try #require(model.pending))
+        #expect(await soon { bench.finder.opened == [bench.root + "/工作/客户二/报价.md"] } && !panel.isOpen && bench.alerts.isEmpty, "\(model.selected?.unavailable ?? "")")
+    }
+    /// 与一个也没固定时比。取最快的一次，免得机器忙时量到的是排队。
+    @Test func 固定十六个时第一帧不慢过16毫秒() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        func first() -> Duration {
+            (0..<12).map { _ in
+                model.close(); panel.layoutIfNeeded()
+                return ContinuousClock().measure { model.open(); panel.layoutIfNeeded(); panel.contentView.map { view in view.bitmapImageRepForCachingDisplay(in: view.bounds).map { view.cacheDisplay(in: view.bounds, to: $0) } } }
+            }.min()!
+        }
+        let bare = first()
+        let (disk, relative) = try #require(SystemVolumes().locate(bench.root))
+        try FilesSettings.edit(bench.app.vault.preferences("search.files", version: 1)) { settings in
+            settings.pins = (0..<8).map { PinnedFile(place: SavedPlace(VolumeSpot(volume: disk.key, relative: "\(relative)/工作/\($0).pdf"), path: "\(bench.root)/工作/\($0).pdf"), isFolder: $0 % 2 == 0) }
+        }
+        let preferences = bench.app.vault.preferences("search.apps", version: 1)
+        var apps = AppsSettings.load(preferences); apps.pins = (0..<8).map { PinnedApp(path: "\(bench.root)/应用/\($0).app", name: "应用\($0)") }; try preferences.save(apps)
+        for id: ComponentID in ["search.apps", "search.files"] { await bench.app.pluginCenter.setComponent(id, on: false); await bench.app.pluginCenter.setComponent(id, on: true) }
+        let full = first(); #expect(model.rows.first { $0.total != nil }?.total?.value == 16 && full - bare < .milliseconds(16), "\(bare) \(full)")
     }
     @Test func 设置页各区的次序_跳过来滚到那一组() async throws {
         let bench = try SearchApp(roots: ["工作"]), app = bench.app!

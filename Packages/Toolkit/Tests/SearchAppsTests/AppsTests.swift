@@ -34,8 +34,8 @@ import ToolkitTestSupport
     }
     @Test func 动作的次序_按键与图标() async throws {
         let actions = try await bench.search("量时照")[0].actions
-        #expect(actions.map(\.title) == ["打开", "在访达中显示", "复制路径", "复制名称", "显示包内容", "设置别名…"])
-        #expect(actions.map(\.key) == [nil, KeyCombo(36, .command), KeyCombo(8, [.option, .command]), nil, nil, nil])
+        #expect(actions.map(\.title) == ["打开", "在访达中显示", "固定", "复制路径", "复制名称", "显示包内容", "设置别名…"])
+        #expect(actions.map(\.key) == [nil, KeyCombo(36, .command), nil, KeyCombo(8, [.option, .command]), nil, nil, nil])
         #expect(actions.allSatisfy { !$0.startsGroup })
         bench.workspace.live = ["/Applications/量时照.app"]
         let running = try await bench.search("量时照")[0]
@@ -120,6 +120,50 @@ import ToolkitTestSupport
         #expect(preferences.editOpens(of: AppsSettings.self) { $0.add(shared, id: "ledger") } != nil)
         let after = AppsSettings.load(preferences)
         #expect(after.folders == before.folders && after.aliases == before.aliases && !after.opens.isEmpty)
+    }
+
+    // MARK: 固定（规格 search-extras 第 2 节）
+
+    @Test func 固定的刚打开就列_不读应用文件夹_照存下的写() async throws {
+        let item = try await bench.search("量时照")[0]; try await bench.act("pin", on: item)
+        #expect(bench.settings.pins.map(\.path) == [item.id] && bench.settings.pins.map(\.name) == ["量时照"] && bench.settings.pins.map(\.bundleID) == ["meter"])
+        let fresh = AppsBench(); fresh.settings = bench.settings; fresh.workspace.live = [item.id]
+        let answer = try fresh.start("  "), row = try #require(answer.items.first)
+        #expect(answer.isDone && answer.batches.count == 1 && answer.task == nil && fresh.disk.listed.isEmpty && fresh.disk.reads.isEmpty)
+        #expect(row.title == "量时照" && row.subtitle == nil && row.accessories.isEmpty && row.pinnedAt != nil && row.icon == .file(URL(filePath: item.id)))
+        #expect(row.actions.map(\.title) == ["打开", "在访达中显示", "取消固定", "复制路径", "复制名称", "显示包内容", "设置别名…"])
+        #expect(await row.verify?() == nil); try await fresh.act("open", on: row); #expect(fresh.workspace.calls == [.open(item.id, newInstance: false)])
+        fresh.disk.remove(item.id); #expect(await row.verify?() == "不在了")
+        try await fresh.act("unpin", on: row); #expect(answer.items.isEmpty && fresh.settings.pins.isEmpty)
+    }
+    /// 「Safari 浏览器」就是这样：应用程序文件夹里的是链接，在跑的那一份在别处。
+    @Test func 固定的是链接_已经在跑就不另起() async throws {
+        let real = "/Cryptex/浏览.app"
+        bench.disk.put("/Applications/浏览.app", id: "browser", real: real); bench.workspace.copies["browser"] = [real]
+        try await bench.act("pin", on: try await bench.search("浏览")[0])
+        let row = try #require(try bench.start("").items.first); #expect(row.id == "/Applications/浏览.app")
+        #expect(await row.verify?() == nil); try await bench.act("open", on: row)
+        #expect(bench.workspace.calls == [.open(real, newInstance: false)] && bench.settings.opens.ranks().recent.map(\.path) == [row.id])
+        // 在跑的是别处的另一份，仍要另起。
+        bench.workspace.copies["browser"] = ["/别处/浏览.app"]; try await bench.act("open", on: row)
+        #expect(bench.workspace.calls.last == .open(real, newInstance: true))
+    }
+    @Test func 查找时固定的在同级最前_画图钉_当场换() async throws {
+        for name in ["照", "照片", "照相机大全", "照相机大师"] { bench.disk.put("/Applications/\(name).app", id: name) }
+        bench.settings.opens.add("/Applications/照相机大全.app", id: "照相机大全")
+        let answer = try bench.start("照"); await answer.task?.value
+        try await bench.act("pin", on: try #require(answer.items.first { $0.title == "照相机大师" }))
+        #expect(answer.items.map(\.title) == ["照", "照相机大师", "照相机大全", "照片", "量时照"] && answer.isDone)
+        #expect(answer.items.map { $0.accessories.contains(.symbol("pin.fill", name: "已固定")) } == [false, true, false, false, false] && answer.items.map { $0.pinnedAt != nil } == [false, true, false, false, false])
+    }
+    @Test func 满八个不顶掉别的_底栏写先取消一个() async throws {
+        bench.settings.pins = (0..<8).map { PinnedApp(path: "/Applications/\($0).app", name: "\($0)") }
+        guard case .change(let body)? = try await bench.search("量时照")[0].actions.first(where: { $0.id == "pin" })?.effect else { return #expect(Bool(false)) }
+        let outcome = try await body(); #expect(outcome.text == "先取消固定一个" && outcome.keepsRow && bench.settings.pins.count == 8)
+    }
+    @Test func 固定的缺字段只丢那一条_别名还在() throws {
+        let data = Data(#"{"aliases":[{"alias":"zst","path":"/Applications/纸上谈.app","name":"纸上谈"}],"folders":[],"pinnedApps":[{"path":"/甲.app","name":"甲","pinnedAt":5},{"path":"/乙.app","pinnedAt":6},{"path":"/丙.app","name":"丙","bundleID":"c","pinnedAt":7}]}"#.utf8)
+        let read = AppsSettings.load(MemoryPreferences(data)); #expect(read.pins.map(\.name) == ["甲", "丙"] && read.aliases.count == 1)
     }
 
     // MARK: 几份同时在跑（APP-04）

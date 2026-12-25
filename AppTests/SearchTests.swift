@@ -521,6 +521,70 @@ import Testing
         #expect(height(model) == 16 + (28 + 44) * 2 + (28 + 48) + 48)
     }
 
+    // MARK: 固定（规格 search-extras 第 2 节）
+
+    func pin(_ id: String, _ category: SearchCategory, at time: Double) -> SearchResult {
+        var row = row(id, category); row.pinnedAt = Date(timeIntervalSince1970: time)
+        if category != .apps { row.subtitle = "工作" }
+        row.actions.append(.init(id: "unpin", title: "取消固定", symbol: "pin.slash", staysOpen: true, effect: .run {}))
+        return row
+    }
+    /// 刚打开：应用 4 个、文件 5 个，固定的先后是交错的。
+    func opened(_ apps: [SearchResult], _ files: [SearchResult], _ notices: [SearchNotice] = []) -> SearchModel {
+        let model = model(""); fill(model, apps, files, notices)
+        return model
+    }
+    func fill(_ model: SearchModel, _ apps: [SearchResult], _ files: [SearchResult], _ notices: [SearchNotice] = []) {
+        self.files.update.last!(SearchBatch(items: files, isFinal: true, notices: notices)); self.apps.update.last!(.finished(apps))
+        commands.update.last!(.finished((0..<6).map { row("命\($0)") })); other.update.last!(.finished([]))
+    }
+    @Test func 固定九个只画四行加全部固定_命令露得出来_执行就地展开_收起后恢复() async throws {
+        let nine = (0..<9).map { pin("固\($0)", $0 % 2 == 0 ? .files : .apps, at: Double($0)) }, some = nine.filter { $0.category == .apps }, others = nine.filter { $0.category == .files }
+        let model = opened(some, others.reversed())
+        #expect(ids(model).prefix(6) == ["固0", "固1", "固2", "固3", "all.pinned", "命0"] && model.rows.count == 11 && model.selection?.item == "固0")   // 命令照旧全列
+        #expect(model.blocks.compactMap(\.heading) == ["固定", "命令"] && titles(model) == [.commands])
+        let total = model.rows[4]; #expect(total.item.title == "全部固定" && total.total == SearchCount(value: 9, isExact: true) && total.spokenDetail == "9 项")
+        #expect(28 + 50 * 2 + 44 * 2 + 36 + 28 + 44 < Int(SearchLayout.maxContent) && model.summary.isEmpty)
+        #expect(view(model).texts.contains("固定") && view(model).labeled("全部固定")?.value as? String == "9 项")
+        model.select(total.id); #expect(model.opening == nil && !model.hasMoreActions); model.toggleActions(); #expect(!model.isActionsOpen)
+        try await model.pending?.perform()
+        #expect(ids(model).prefix(10) == nine.map(\.id)[...] + ["命0"] && model.selection?.item == "固4")
+        model.close(); model.open(); fill(model, some, others); #expect(ids(model)[4] == "all.pinned")
+        model.type("词"); fill(model, some, others); #expect(model.blocks.allSatisfy { $0.heading != "固定" })   // 查找时在各自的组里
+    }
+    @Test func 正好四个没有全部固定_没有固定的不画组名() {
+        let model = opened([pin("甲", .apps, at: 1)], [pin("乙", .files, at: 2), pin("丙", .folders, at: 3), pin("丁", .files, at: 0)])
+        #expect(ids(model).prefix(5) == ["丁", "甲", "乙", "丙", "命0"] && model.rows.allSatisfy { $0.total == nil })
+        let bare = opened([], []); #expect(ids(bare) == (0..<6).map { "命\($0)" } && bare.blocks.allSatisfy { $0.heading == nil } && height(bare) == 16 + 44 * 6)
+    }
+    @Test func 有选目录卡又有固定的_卡在最上_默认选中第一个固定的() {
+        let card = SearchNotice(id: "卡", text: "选几个文件夹", button: .init(id: "开始", title: "开始", symbol: "", run: {}), category: .files, options: [SearchControl(id: "a", title: "桌面", isOn: true) {}])
+        let model = opened([], [pin("乙", .files, at: 2)], [card])
+        #expect(model.blocks.prefix(2).map(\.id) == [.strip("文件/卡"), .row(.init(source: "文件", item: "乙"))] && model.blocks[1].heading == "固定" && model.selection?.item == "乙" && model.focus == nil)
+    }
+    @Test func 固定的旁白都念已固定_换组只念命令() {
+        let model = opened([pin("甲", .apps, at: 1)], []); #expect(model.selected?.spokenDetail.contains("已固定") == true && model.group == nil)
+        model.move(1); #expect(model.group == .commands)
+        var drawn = pin("乙", .files, at: 2); drawn.accessories = [.symbol("pin.fill", name: "已固定")]
+        model.type("词"); fill(model, [], [drawn]); #expect(model.rows.first { $0.id.item == "乙" }!.spokenDetail.components(separatedBy: "已固定").count == 2)
+    }
+    @Test func 不在了的变灰_更多动作里只剩取消固定() async throws {
+        var lost = pin("乙", .files, at: 1); lost.verify = { "不在了" }
+        let model = opened([], [lost])
+        var ran = 0; model.confirm { ran += 1 }
+        #expect(await eventually { model.status == "不在了" } && ran == 0 && model.pending == nil && model.hasMoreActions)
+        #expect(view(model).labeled("标题乙")?.actions.map(\.name) == ["取消固定"])
+        model.toggleActions(); #expect(model.actions.map(\.title) == ["取消固定"] && model.canAct && model.pending?.id == "unpin")
+        model.confirm { ran += 1 }; #expect(ran == 1)
+        // 按下「取消固定」才发现不在了：动作层留着，再按一次就行。
+        model.close(); model.open(); fill(model, [], [lost]); model.toggleActions(); model.selectAction("unpin"); model.confirm { ran += 1 }
+        #expect(await eventually { model.status == "不在了" } && ran == 1 && model.pending?.id == "unpin")
+        // 没有固定的照旧什么也不给。
+        var plain = row("丙", .files); plain.verify = { "文件不在原处了" }
+        model.type("词"); fill(model, [], [plain]); model.select(.init(source: "文件", item: "丙")); model.confirm {}
+        #expect(await eventually { model.status == "文件不在原处了" } && !model.hasMoreActions); model.toggleActions(); #expect(!model.isActionsOpen)
+    }
+
     func view(_ model: SearchModel, _ run: @escaping (SearchResult.Action) -> Void = { _ in }) -> Offstage {
         Offstage(SearchView(model: model, field: NSTextField()) {} run: { run($0) }, width: SearchLayout.width, height: SearchLayout.height(of: model))
     }

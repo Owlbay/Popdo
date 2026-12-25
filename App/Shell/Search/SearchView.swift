@@ -98,10 +98,10 @@ import SwiftUI
         case .row(let row): row.total == nil ? Self.row(row.item) : total
         case .strip(let strip): (strip.isCard ? card(strip, in: list).height : Self.strip) + gap(above: block, isFirst: isFirst)
         }
-        return content + (block.title == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0) + (block.isLead ? stripGap : 0)
+        return content + (block.heading == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0) + (block.isLead ? stripGap : 0)
     }
     /// 提示条与上面隔开一点，排在最前面时不用。
-    static func gap(above block: SearchModel.Block, isFirst: Bool) -> CGFloat { isFirst && block.title == nil ? 0 : stripGap }
+    static func gap(above block: SearchModel.Block, isFirst: Bool) -> CGFloat { isFirst && block.heading == nil ? 0 : stripGap }
     static func empty(_ text: String) -> CGFloat { split(text).detail.map { 140 + 18 * CGFloat(lines($0, size: 12, width: width - 40)) } ?? 116 }
 
     static func content(of model: SearchModel) -> CGFloat {
@@ -231,7 +231,7 @@ struct SearchView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(blocks) { block in
                         VStack(spacing: 0) {
-                            if let title = block.title { GroupTitle(title.title) }
+                            if let heading = block.heading { GroupTitle(heading) }
                             if block.isFirstDeeper { Divider().padding(.horizontal, 12).frame(height: SearchLayout.line) }
                             switch block.content {
                             case .row(let row): self.row(row, iconWidth: iconWidth)
@@ -388,7 +388,7 @@ private struct SearchRow: View {
     let select: () -> Void, run: () -> Void, enter: () -> Void, perform: (SearchResult.Action) -> Void
 
     var body: some View {
-        let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.unavailable == nil ? item.actions : []
+        let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.offered
         let enterTitle = "进入「\(item.title)」Tab"
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(item), select: select, run: run) {
             Group {
@@ -442,7 +442,7 @@ private struct SearchRow: View {
         .accessibilityAction(.default, run)
         .accessibilityActions {
             // 倒着写：系统交给旁白的次序与写的相反（已实测）。第一个动作就是默认的那下，不重复。
-            ForEach(actions.dropFirst().reversed()) { action in Button(action.title) { perform(action) } }
+            ForEach(actions.dropFirst(row.unavailable == nil ? 1 : 0).reversed()) { action in Button(action.title) { perform(action) } }
             if canEnter { Button(enterTitle, action: enter) }
         }
     }
@@ -549,7 +549,7 @@ private struct ActionLayer: View {
                     VStack(spacing: 0) {
                         ForEach(Array(actions.enumerated()), id: \.element.id) { offset, action in
                             if offset > 0, action.startsGroup { Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap) }
-                            ActionRow(action: action, hint: action.id != first || !isRow ? nil : isInner ? (action.icon == nil ? nil : "默认") : "⏎", isSelected: offset == model.actionIndex, isEnabled: !isRow || model.selected?.unavailable == nil, runsOnClick: !isRow, images: model.images) {
+                            ActionRow(action: action, hint: action.id != first || !isRow ? nil : isInner ? (action.icon == nil ? nil : "默认") : "⏎", isSelected: offset == model.actionIndex, isEnabled: !isRow || model.canAct, runsOnClick: !isRow, images: model.images) {
                                 model.selectAction(action.id)
                             } run: { model.selectAction(action.id); execute() }
                         }
