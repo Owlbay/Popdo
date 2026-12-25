@@ -67,6 +67,34 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         #expect(answer.items.flatMap(\.actions).allSatisfy { $0.key != KeyCombo(126, .command) })
     }
 
+    // MARK: iCloud 云盘
+
+    private static let apps = home + "/Library/Mobile Documents", cloud = apps + "/com~apple~CloudDocs"
+
+    @Test func 云盘是最外层_里面一层回得到它() async throws {
+        fill(Self.cloud, [("合同", facts(.folder)), ("说明.md", facts())]); fill(Self.cloud + "/合同", [])
+        let top = try await browse(Self.cloud), inner = try #require(top.items.first?.enter)
+        #expect(top.titles == ["合同", "说明.md"] && inner.title == "合同" && inner.trail?.map(\.title) == ["iCloud 云盘"] && inner.isSamePlace(as: token(Self.cloud + "/合同")))
+        #expect(top.items.allSatisfy { $0.container?.title == "iCloud 云盘" && $0.container?.trail == [] })
+        let empty = try await browse(Self.cloud + "/合同"), up = try #require(empty.last?.emptyActions.first)
+        #expect(up.title == "回上一级"); let back = try #require(bench.rewrite(up)?.tokens.first)
+        #expect(back.title == "iCloud 云盘" && back.trail == [] && back.isSamePlace(as: token(Self.cloud)))
+        bench.disk.open(Self.cloud, .denied); let denied = try await browse(Self.cloud)
+        #expect(denied.last?.emptyText == "没有权限" && denied.last?.emptyActions.isEmpty == true)
+    }
+    /// 就在这一层的，标签是从所在的那个往下接的，不经 `FolderNames`。
+    @Test func 从上面一层走进云盘_也从它自己写起_别的应用的照旧() async throws {
+        fill(Self.apps, [("com~apple~CloudDocs", facts(.folder)), ("iCloud~md~别家", facts(.folder))])
+        let answer = try await browse(Self.apps), row = try #require(answer.items.first { $0.id == Self.cloud }), other = try #require(answer.items.first { $0.id != Self.cloud })
+        #expect(row.enter?.title == "iCloud 云盘" && row.enter?.trail == [] && row.enter?.isSamePlace(as: token(Self.cloud)) == true && row.container == nil)
+        #expect(other.enter?.title == "iCloud~md~别家" && other.enter?.trail?.map(\.title) == ["个人", "资源库", "Mobile Documents"] && other.container?.title == "Mobile Documents")
+    }
+    @Test func 去处里的云盘与别的盘一样_没有所在的文件夹() async throws {
+        bench.disk.lead(Self.cloud); bench.disk.mount("/Volumes/归档盘")
+        let spots = try await bench.search("", only: .folders).items.filter { [Self.cloud, "/Volumes/归档盘"].contains($0.id) }
+        #expect(spots.map { $0.enter?.title } == ["iCloud 云盘", "归档盘"] && spots.allSatisfy { $0.enter?.trail == [] && $0.container == nil && !$0.actions.contains { $0.id == "container" } })
+    }
+
     @Test func 看所在的文件夹_原来那一项排在2000项以外也列出来() async throws {
         fill(contracts, (0..<2100).map { ("a\($0).md", facts()) } + [("z报价.md", facts())])
         bench.spotlight.set { $0.names = [[file("\(FilesBench.contracts)/z报价.md")]] }

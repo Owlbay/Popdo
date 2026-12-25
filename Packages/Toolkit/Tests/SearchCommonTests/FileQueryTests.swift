@@ -277,6 +277,18 @@ import UniformTypeIdentifiers
         #expect(token.trail?.allSatisfy { $0.trail == nil && !$0.isFilter } == true && Set((token.trail! + [token]).map(\.id)).count == 3)
         #expect(FolderNames.text("\(home)/Desktop/合同") == "个人 / 桌面 / 合同" && FolderNames.text("/Volumes/盘/a") == "盘 / a" && FolderNames.text("/usr/local") == "usr / local" && FolderNames.text("/") == "/" && FolderNames.text(home) == "个人")
     }
+    /// 上面三层（资源库、Mobile Documents）是系统的安排，访达里看不到。
+    @Test func iCloud云盘从它自己写起_名称像的与别的应用的照旧() throws {
+        let apps = "\(Self.home)/Library/Mobile Documents", cloud = "\(apps)/com~apple~CloudDocs", above = "个人 / 资源库 / Mobile Documents"
+        for (path, text) in [(cloud, "iCloud 云盘"), ("\(cloud)/合同/2026", "iCloud 云盘 / 合同 / 2026"), ("\(cloud)/Desktop", "iCloud 云盘 / Desktop"),
+                             (apps, above), ("\(cloud)2/合同", "\(above) / com~apple~CloudDocs2 / 合同"), ("\(apps)/iCloud~md~别家/甲", "\(above) / iCloud~md~别家 / 甲"), ("\(Self.home)/com~apple~CloudDocs", "个人 / com~apple~CloudDocs")] {
+            #expect(FolderNames.text(path) == text)
+        }
+        #expect(FolderNames.steps(cloud).map(\.path) == [cloud] && FolderNames.steps("\(cloud)/合同/2026").map(\.path) == [cloud, "\(cloud)/合同", "\(cloud)/合同/2026"])
+        // 逐字打出完整路径，进去以后也这样写。
+        let token = try #require(FileQuery.lift("~/Library/Mobile Documents/com~apple~CloudDocs/合同/")?.tokens.first)
+        #expect(token.title == "合同" && token.value == "at:\(cloud)/合同" && token.trail?.map(\.title) == ["iCloud 云盘"] && token.trail?.map(\.value) == ["at:\(cloud)"])
+    }
     /// 名称里碰巧有减号、引号、筛选的写法，照样是第一条。
     @Test(arguments: ["a -v2.txt", "\"旧\" 报价.txt", "大小:>1mb 说明.txt", "报告 种类:图片 kind:audio 定稿.txt", "ext:pdf,md 改于:今天 甲.txt", "-草稿.txt"]) func 与名称完全相同的排第一_逐字打也一样(_ name: String) {
         for typed in [type(["~/Desktop/" + name]), type(("~/Desktop/" + name).map(String.init)), type(name.map(String.init), from: Self.home + "/Desktop")] {

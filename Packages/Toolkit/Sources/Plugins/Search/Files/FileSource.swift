@@ -314,10 +314,10 @@ import SearchCommon
     }
     /// 一层里可能有上千行同一个上级：造过的记着。
     private var containers: [String: SearchToken] = [:]
-    /// 所在文件夹的位置标签。已在最外层的（个人、磁盘根、别的盘的盘名）没有。
+    /// 所在文件夹的位置标签。已在最外层的（个人、iCloud 云盘、磁盘根、别的盘的盘名）没有。
     func container(of path: String) -> SearchToken? {
         let parent = FilePlaces.parent(of: path)
-        guard path != "/", path != FilePlaces.home, parent != "/Volumes" else { return nil }
+        guard path != "/", path != FilePlaces.home, path != FolderNames.cloud, parent != "/Volumes" else { return nil }
         if let known = containers[parent] { return known }
         let token = FileToken.place(.init(root: nil, path: parent)).token
         containers[parent] = token
@@ -395,10 +395,10 @@ import SearchCommon
     }
     /// 每批都给同一个，编号不变。
     private var placeToken: SearchToken?
-    /// 一层里可能有上千个文件夹，各从头拆一遍路径太慢：就在这一层的，从所在的那个标签往下接一段。
+    /// 一层里可能有上千个文件夹，各从头拆一遍路径太慢：就在这一层的，从所在的那个标签往下接一段。iCloud 云盘自己是最外层，不接。
     private func token(for path: String) -> SearchToken? {
         if let lastToken, lastToken.path == path { return lastToken.token }
-        guard var token = placeToken, let folder = level?.contents.path, folder != "/", folder != FilePlaces.home, path.hasPrefix(folder + "/"), case let name = String(path.dropFirst(folder.count + 1)), !name.contains("/") else { return nil }
+        guard var token = placeToken, let folder = level?.contents.path, folder != "/", folder != FilePlaces.home, path != FolderNames.cloud, path.hasPrefix(folder + "/"), case let name = String(path.dropFirst(folder.count + 1)), !name.contains("/") else { return nil }
         var above = token
         above.trail = nil
         token.trail = (token.trail ?? []) + [above]; token.id = UUID().uuidString; token.title = name; token.value += "/" + name
@@ -411,7 +411,7 @@ import SearchCommon
     private var spots: [(path: String, title: String, symbol: String)] {
         let home = FilePlaces.home, own = ["Desktop", "Documents", "Downloads"].map { (path: "\(home)/\($0)", title: FolderNames.home[$0]!, symbol: "folder") }
         var seen: Set<String> = []
-        return ([(home, "个人", "person")] + own + (hasCloud ? [(FilesComponent.cloud, FilesComponent.title(of: FilesComponent.cloud), "cloud")] : []) + volumes.map { ($0, ($0 as NSString).lastPathComponent, "externaldrive") } + roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title, root.symbol) } })
+        return ([(home, "个人", "person")] + own + (hasCloud ? [(FolderNames.cloud, FolderNames.title(of: FolderNames.cloud), "cloud")] : []) + volumes.map { ($0, ($0 as NSString).lastPathComponent, "externaldrive") } + roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title, root.symbol) } })
             .filter { seen.insert($0.0).inserted }
     }
     /// 正在选目录时没输入字就列全部已添加的，输入了就从里面挑。
@@ -543,8 +543,8 @@ import SearchCommon
         // 要有一个目录是从 `area` 里面加起的：个人文件夹带不上资源库，磁盘根带不上别的盘。
         func isAdded(_ path: String, in area: String) -> Bool { known.contains { FilePlaces.contains($0, in: area) && FilePlaces.contains(path, in: $0) } }
         // 关掉了「隐藏文件夹」这条规则，资源库就跟着个人文件夹一起查。
-        let hasCloud = hasCloud && !isAdded(FilesComponent.cloud, in: library) && (missesHome || settings.excludes.contains(.hidden))
-        return (missesHome ? [home] : []) + (hasCloud ? [FilesComponent.cloud] : []) + volumes.filter { !isAdded($0, in: "/Volumes") }
+        let hasCloud = hasCloud && !isAdded(FolderNames.cloud, in: library) && (missesHome || settings.excludes.contains(.hidden))
+        return (missesHome ? [home] : []) + (hasCloud ? [FolderNames.cloud] : []) + volumes.filter { !isAdded($0, in: "/Volumes") }
     }
     /// 写的全是英文字母，个人文件夹却只有系统搜索在查，它不认拼音。
     private var missesPinyin: Bool {
@@ -569,8 +569,8 @@ import SearchCommon
         // 只打了一个字母，还没有真的去找。
         if isTooShort, !query.words.isEmpty || mode != .browsing { return "接着输入文件名" }
         let unsearched = unsearched
-        var asked: [String] = [], missed = unsearched.map(FilesComponent.title)
-        if mode == .browsing { asked = place.map { [FilesComponent.title(of: $0)] } ?? [] } else {
+        var asked: [String] = [], missed = unsearched.map(FolderNames.title)
+        if mode == .browsing { asked = place.map { [FolderNames.title(of: $0)] } ?? [] } else {
             if asksIndex { asked = roots.filter { !$0.display.hidesResults }.map(\.title) }
             // 目录在查个人文件夹时，上面已经写了它。
             if !missesHome, !asksIndex || places.root(of: FilePlaces.home) == nil { asked.append("个人") }

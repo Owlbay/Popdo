@@ -56,7 +56,6 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private var choices: [String: Bool] = [:]
     /// 按了「开始」，系统还在一个个问：问的是哪几处。做完自己清掉。
     private var adding: (id: UUID, folders: [String], task: Task<ActionError?, Never>)?
-    nonisolated static let cloud = FilePlaces.home + "/Library/Mobile Documents/com~apple~CloudDocs"
     /// 个人文件夹里系统要单独问的三处。
     private static let guarded = ["Desktop", "Documents", "Downloads"].map { "\(FilePlaces.home)/\($0)" }
 
@@ -315,7 +314,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     @discardableResult private func askPlaces(_ run: FileSearch) async -> [Task<Void, Never>] {
         guard let disk = try? context.service(.fileDisk) else { return [] }
         async let drives = ask("volumes", run, { disk.volumes() }) { $0.volumes = $1; run.volumes = $1 }
-        async let cloud = ask("cloud", run, { disk.leadsToFolder(Self.cloud) }) { $0.hasCloud = $1; run.hasCloud = $1 }
+        async let cloud = ask("cloud", run, { disk.leadsToFolder(FolderNames.cloud) }) { $0.hasCloud = $1; run.hasCloud = $1 }
         return await [drives, cloud].compactMap(\.self)
     }
     private func ask<T: Sendable>(_ key: String, _ run: FileSearch, _ work: @escaping @Sendable () -> T, _ take: @escaping @MainActor (FilesComponent, T) -> Void) async -> Task<Void, Never>? {
@@ -331,10 +330,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 卡上列出的位置。勾着整个个人文件夹时，里面的三处不必再列。
     private var picks: [String] {
         var seen: Set<String> = []
-        return ([FilePlaces.home] + (isPicked(FilePlaces.home) ? [] : Self.guarded) + (hasCloud ? [Self.cloud] : []) + volumes + others).filter { seen.insert($0).inserted }
+        return ([FilePlaces.home] + (isPicked(FilePlaces.home) ? [] : Self.guarded) + (hasCloud ? [FolderNames.cloud] : []) + volumes + others).filter { seen.insert($0).inserted }
     }
     private func isPicked(_ path: String) -> Bool { choices[path] ?? (path == FilePlaces.home || Self.guarded.contains(path)) }
-    static func title(of path: String) -> String { path == cloud ? "iCloud 云盘" : FolderNames.steps(path).last?.title ?? path }
 
     /// 点「开始」之前什么也不扫（FIL-01）。
     private func setup() -> SearchNotice {
@@ -346,7 +344,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         return SearchNotice(id: "setup", text: "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。", symbol: "folder",
                             button: act("start", "开始", "checkmark", asksSystem: true) { this throws(ActionError) in try await this.addPicks() }, category: .files,
-                            options: picks.map { path in SearchControl(id: path, title: path == FilePlaces.home ? "整个个人文件夹" : Self.title(of: path), isOn: isPicked(path)) { [weak self] in if let self { choices[path] = !isPicked(path) } } },
+                            options: picks.map { path in SearchControl(id: path, title: path == FilePlaces.home ? "整个个人文件夹" : FolderNames.title(of: path), isOn: isPicked(path)) { [weak self] in if let self { choices[path] = !isPicked(path) } } },
                             moreButtons: [act("decline", "不用", "xmark") { this throws(ActionError) in try this.edit { $0.hasDeclinedFolders = true }; this.askAgain() },
                                           act("other", "选其他…", "folder.badge.plus", opensWindow: true) { this throws(ActionError) in
                                               let path = try await this.pickFolder()
@@ -403,9 +401,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         for folder in folders {
             try check()
-            guard var root = await index.locate(URL(filePath: folder, directoryHint: .isDirectory)) else { lost.append("「\(Self.title(of: folder))」"); continue }
+            guard var root = await index.locate(URL(filePath: folder, directoryHint: .isDirectory)) else { lost.append("「\(FolderNames.title(of: folder))」"); continue }
             // 个人文件夹里的照访达的叫法，不写 `Desktop`、用户名。
-            if FilePlaces.contains(folder, in: FilePlaces.home) { root.title = Self.title(of: folder) }
+            if FilePlaces.contains(folder, in: FilePlaces.home) { root.title = FolderNames.title(of: folder) }
             found.append(root)
         }
         try check()
@@ -868,7 +866,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         if alias.isEmpty { try change { $0.aliases.removeAll { $0.place.path == path } } } else {
             let disk = try context.service(.fileDisk)
             guard let spot = await lane.run(nil, { disk.spot(of: path) }) ?? nil else { throw .failed(.file, FileRows.gone) }
-            let new = FolderAlias(place: SavedPlace(spot, path: path, name: Self.title(of: path)), alias: alias)
+            let new = FolderAlias(place: SavedPlace(spot, path: path, name: FolderNames.title(of: path)), alias: alias)
             try change { settings in
                 // 换过挂载点的那个又设了一次：认位置，不加成两条。
                 if let old = settings.aliases.firstIndex(where: { $0.id == new.id }) { settings.aliases[old] = new } else { settings.aliases.append(new) }
@@ -896,7 +894,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             guard let self else { throw .stale }
             let disk = try context.service(.fileDisk)
             guard let spot = await lane.run(nil, { disk.spot(of: path) }) ?? nil else { throw .failed(.file, FileRows.gone) }
-            let new = PinnedFile(place: SavedPlace(spot, path: path, name: Self.title(of: path)), isFolder: isFolder)
+            let new = PinnedFile(place: SavedPlace(spot, path: path, name: FolderNames.title(of: path)), isFolder: isFolder)
             try changePins { settings in
                 // 换过挂载点的那个又固定了一次：只记下新路径。
                 if let old = settings.pins.firstIndex(where: { $0.id == new.id }) { settings.pins[old].place = new.place } else { settings.pins.append(new) }

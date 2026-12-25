@@ -8,7 +8,7 @@ import ToolkitTestSupport
 /// 找不到时怎么说（规格 search-extras 第 6 节）。
 @MainActor @Suite struct 没查的地方 {
     private let bench = FilesBench()
-    private static let home = FilesBench.home, cloud = FilesComponent.cloud, drive = "/Volumes/归档盘"
+    private static let home = FilesBench.home, cloud = FolderNames.cloud, drive = "/Volumes/归档盘"
     private var disk: FakeDisk { bench.disk }
     private func lines(_ answer: FilesBench.Answer) -> [String] { answer.last?.emptyText?.split(separator: "\n").map(String.init) ?? [] }
     private func buttons(_ answer: FilesBench.Answer) -> [String] { answer.last?.emptyActions.map(\.title) ?? [] }

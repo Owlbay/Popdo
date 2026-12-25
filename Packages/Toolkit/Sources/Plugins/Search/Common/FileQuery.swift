@@ -458,18 +458,22 @@ public enum FolderNames {
     /// 家目录里系统自带的几个，访达里显示的是中文名。不问系统：那要读这些受保护的目录。
     public static let home = ["Desktop": "桌面", "Documents": "文稿", "Downloads": "下载", "Movies": "影片", "Music": "音乐", "Pictures": "图片",
                               "Public": "公共", "Library": "资源库", "Applications": "应用程序"]
-    /// 从最外层到它自己，一段一个。个人目录里从「个人」起，别的盘从盘名起，其余从磁盘根起。
+    /// iCloud 云盘。上面三层在访达里看不到，所以与别的盘一样当最外层。
+    public static let cloud = URL.homeDirectory.path + "/Library/Mobile Documents/com~apple~CloudDocs"
+    /// 从最外层到它自己，一段一个。iCloud 云盘里从它起，个人目录里从「个人」起，别的盘从盘名起，其余从磁盘根起。
     public static func steps(_ path: String) -> [(path: String, title: String)] {
-        let user = URL.homeDirectory.path, isInHome = path == user || path.hasPrefix(user + "/"), isOnVolume = path.hasPrefix("/Volumes/") && path.split(separator: "/").count > 1
-        var current = isInHome ? user : isOnVolume ? "/Volumes" : ""
-        var steps = isInHome ? [(path: user, title: "个人")] : isOnVolume ? [] : [(path: "/", title: "/")]
+        let user = URL.homeDirectory.path, isInCloud = path == cloud || path.hasPrefix(cloud + "/"), isInHome = path == user || path.hasPrefix(user + "/"), isOnVolume = path.hasPrefix("/Volumes/") && path.split(separator: "/").count > 1
+        var current = isInCloud ? cloud : isInHome ? user : isOnVolume ? "/Volumes" : ""
+        var steps = isInCloud ? [(path: cloud, title: "iCloud 云盘")] : isInHome ? [(path: user, title: "个人")] : isOnVolume ? [] : [(path: "/", title: "/")]
         for part in path.dropFirst(current.count).split(separator: "/").map(String.init) {
             steps.append((current + "/" + part, (current == user ? home[part] : nil) ?? part))
             current += "/" + part
         }
         return steps
     }
-    /// 「个人 / 文稿 / 合同」；别的盘从盘名写起。
+    /// 它自己给用户看的名称。
+    public static func title(of path: String) -> String { steps(path).last?.title ?? path }
+    /// 「个人 / 文稿 / 合同」；iCloud 云盘与别的盘从自己的名称写起。
     public static func text(_ path: String) -> String {
         let titles = steps(path).map(\.title)
         return titles.dropFirst(titles.count > 1 && titles[0] == "/" ? 1 : 0).joined(separator: " / ")

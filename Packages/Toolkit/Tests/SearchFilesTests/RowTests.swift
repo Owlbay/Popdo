@@ -11,7 +11,8 @@ import Testing
     @Test func 副标题从最里层的已添加目录写起_不在里面的从个人目录写起() {
         let table = [("\(home)/Work/说明/a.md", "工作目录 / 说明"), ("\(home)/Work/a.md", "工作目录"), ("\(home)/Work/Contracts/2026/a.pdf", "合同 / 2026"), ("\(home)/Work/Contracts", "个人 / Work"),
                      ("\(home)/Documents/甲/a.md", "个人 / 文稿 / 甲"), ("\(home)/a.md", "个人"), ("\(home)/甲/Documents/a.md", "个人 / 甲 / Documents"),
-                     ("/Volumes/A/甲/a.md", "归档盘 / 甲"), ("/Volumes/B/甲/a.md", "B / 甲"), ("/opt/x/a.md", "opt / x"), ("/a.md", "/")]
+                     ("/Volumes/A/甲/a.md", "归档盘 / 甲"), ("/Volumes/B/甲/a.md", "B / 甲"), ("/opt/x/a.md", "opt / x"), ("/a.md", "/"),
+                     ("\(home)/Library/Mobile Documents/com~apple~CloudDocs/a.md", "iCloud 云盘"), ("\(home)/Library/Mobile Documents/com~apple~CloudDocs/甲/a.md", "iCloud 云盘 / 甲")]
         for (path, expected) in table { #expect(places.subtitle(of: path) == expected, "\(path)") }
     }
     @Test func 目录线索认得显示名_也认得已添加目录上面的几级() {
