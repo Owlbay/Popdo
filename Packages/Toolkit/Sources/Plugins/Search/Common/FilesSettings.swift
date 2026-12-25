@@ -15,7 +15,7 @@ public struct FilesSettings: OpenCounting, Sendable {
     private var onlyThisLevel: Bool?
     private var declinesFolders: Bool?
     private var terminalPath: String?
-    /// 从「一下」打开过的文件与文件夹，用 `opens` 读写。
+    /// 从 Popdo 打开过的文件与文件夹，用 `opens` 读写。
     public var openCounts: OpenCounts?
     public init() {}
 

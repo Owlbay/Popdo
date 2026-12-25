@@ -47,7 +47,7 @@
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
-				<string>在「一下」里搜索</string>
+				<string>在 Popdo 里搜索</string>
 			</dict>
 			<key>NSMessage</key>
 			<string>searchFolder</string>

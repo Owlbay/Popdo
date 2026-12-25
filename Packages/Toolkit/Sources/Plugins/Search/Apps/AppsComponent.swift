@@ -18,7 +18,7 @@ public final class AppsComponent: SearchProviding {
     /// 「显示简介」靠访达自带的系统服务，还没有在真机上试过调不调得起。试成了改成 true。
     static let hasTriedInfo = false
     var listsInfo = hasTriedInfo
-    /// 访达与本应用不给隐藏和退出：退掉它们，用户会以为电脑或「一下」坏了。
+    /// 访达与本应用不给隐藏和退出：退掉它们，用户会以为电脑或 Popdo 坏了。
     var ownID = Bundle.main.bundleIdentifier
     /// 请求退出后盯多久（每次 100 毫秒）。到时还在，多半是在问要不要保存，不算失败。
     var quitChecks = 30

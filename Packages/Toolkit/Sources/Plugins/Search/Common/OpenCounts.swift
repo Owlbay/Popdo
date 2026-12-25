@@ -3,7 +3,7 @@ import Foundation
 import Look
 import SwiftUI
 
-/// 从「一下」打开过什么、多常打开（规格第 7 节）。只存在本机的偏好里，不记输入过什么。
+/// 从 Popdo 打开过什么、多常打开（规格第 7 节）。只存在本机的偏好里，不记输入过什么。
 public struct OpenCounts: Codable, Equatable, Sendable {
     static let limit = 500, longest: TimeInterval = 90 * 86400
     /// 隔这么久没打开，次数只算一半。

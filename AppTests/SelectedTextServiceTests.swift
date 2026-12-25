@@ -76,7 +76,7 @@ private struct Entry: Sendable, CustomTestStringConvertible {
     }
     @Test func 服务菜单两项只收纯文字_一项只收文件夹_菜单项与处理的方法一一对应() throws {
         let items = try #require(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
-        #expect(items.map { ($0["NSMenuItem"] as? [String: String])?["default"] } == ["翻译所选文字", "钉住所选文字", "在「一下」里搜索"])
+        #expect(items.map { ($0["NSMenuItem"] as? [String: String])?["default"] } == ["翻译所选文字", "钉住所选文字", "在 Popdo 里搜索"])
         #expect(items.map { $0["NSMessage"] as? String } == Entry.all.map(\.message) + ["searchFolder"])
         for item in items {
             #expect(item["NSPortName"] as? String == Bundle.main.executableURL?.lastPathComponent)

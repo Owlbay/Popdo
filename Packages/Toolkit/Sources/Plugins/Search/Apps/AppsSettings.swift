@@ -16,7 +16,7 @@ struct AppsSettings: OpenCounting {
     /// 用户添加的应用文件夹，绝对路径；固定的三个不存。
     var folders: [String] = []
     var aliases: [AliasRecord] = []
-    /// 从「一下」打开过的应用，用 `opens` 读写。后加的字段都得可选：加必填的，旧版存下的会整份读不出来，别名就没了。
+    /// 从 Popdo 打开过的应用，用 `opens` 读写。后加的字段都得可选：加必填的，旧版存下的会整份读不出来，别名就没了。
     var openCounts: OpenCounts?
 
     @MainActor static func load(_ preferences: (any Preferences)?) -> AppsSettings {
