@@ -302,7 +302,11 @@ import ToolkitTestSupport
         #expect(await desk.failure(.restore) == told("没有可还原的布局"))
         #expect(desk.frame() == left)
     }
+    /// 停用只等收尾一小会儿。整组并行时排队等主线程就能把它用完，所以放在自己的进程里跑。
     @Test func 写到一半关闭_不再接着写() async throws {
+        await #expect(processExitsWith: .success) { do { try await 执行布局().stopsHalfway() } catch { Issue.record("\(error)") } }
+    }
+    private func stopsHalfway() async throws {
         let desk = try await Desk(), hold = DispatchSemaphore(value: 0)
         desk.windows.state.withLock { $0.hold = hold }
         async let running = desk.failure(.leftHalf)
