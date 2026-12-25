@@ -108,7 +108,7 @@ import ToolkitTestSupport
         let desk = try Desk(Self.many(), expanded: nil)
         desk.hosts.permissions.access.granted = []
         let model = try await desk.open()
-        #expect(model.row("需要「辅助功能」权限") != nil && desk.directory.reads == 0 && desk.hosts.permissions.access.asked.isEmpty)
+        #expect(model.row("需要「\(Permission.accessibility.shortName)」权限") != nil && desk.directory.reads == 0 && desk.hosts.permissions.access.asked.isEmpty)
     }
     @Test func 以前存的没有当前应用_升级后展开一次_再收起就记住() async throws {
         struct Old: Encodable { var expanded = ["own", "system"] }
@@ -151,7 +151,7 @@ import ToolkitTestSupport
         let model = try await desk.open()
         model.toggle(.app)
         let index = try #require(model.lines.firstIndex(of: "⌄ 画板"))
-        #expect(model.lines[index + 1] == "需要「辅助功能」权限" && model.lines[index + 2].hasPrefix("⌄ Popdo") && model.destination == .allow)
+        #expect(model.lines[index + 1] == "需要「\(Permission.accessibility.shortName)」权限" && model.lines[index + 2].hasPrefix("⌄ Popdo") && model.destination == .allow)
         #expect(desk.directory.reads == 0 && access.asked.isEmpty)
         model.go()
         #expect(desk.component.panel == nil)
@@ -195,7 +195,7 @@ import ToolkitTestSupport
     }
     private static func long() -> FakeDirectory { many(menu: (0..<30).map { menu("菜单项 \($0)", "文件", KeyCombo(UInt16($0), [.option, .command])) }) }
     @Test func 滚到下面重试_行变少了_面板不缩没_选中回到同组() async throws {
-        for (title, isPicked) in [("读不了「画板」的菜单", true), ("读不了「画板」的菜单", false), ("需要「辅助功能」权限", true), ("需要「辅助功能」权限", false)] {
+        for (title, isPicked) in [("读不了「画板」的菜单", true), ("读不了「画板」的菜单", false), ("需要「\(Permission.accessibility.shortName)」权限", true), ("需要「\(Permission.accessibility.shortName)」权限", false)] {
             for isGate in title.hasPrefix("需要") ? [false, true] : [false] {   // 权限没了：目录说的，或去读之前就知道
                 let directory = Self.long(), desk = try Desk(directory), model = try await deep(directory, desk), panel = try desk.panel
                 if isPicked { for _ in 0..<28 { model.move(1) } } else { try model.pick("动作 1"); model.scrolled(to: 700) }
@@ -415,7 +415,7 @@ import ToolkitTestSupport
         gate.access.askedBefore = [.accessibility]
         let page = show()
         try #require(button(page)).press()
-        #expect(button(page)?.label == "去允许「辅助功能」")
+        #expect(button(page)?.label == "去允许「\(Permission.accessibility.shortName)」")
         #expect(desk.hosts.reveal.targets == [.permission(.accessibility)] && gate.access.asked.isEmpty && gate.reasons.isEmpty)
     }
     @Test func 授权变了跟着变() async {

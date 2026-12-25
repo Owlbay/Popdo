@@ -69,6 +69,10 @@ public enum Words {
     static func systemText(_ value: String.LocalizationValue, in bundle: Bundle, system: [String], interface: Language) -> String {
         text(value, in: bundle, language: systemLanguage(system, interface: interface))
     }
+    static func systemName(system: [String], interface: Language, _ text: @escaping @Sendable (Language) -> String) -> Name {
+        let language = systemLanguage(system, interface: interface)
+        return Name(text: shown(text(language))) { others(than: language, text) }
+    }
 
     static func shown(_ text: String, long: Bool = isLong) -> String { long ? "［\(text)\(text)］" : text }
     static func split(_ text: String) -> [String] {

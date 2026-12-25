@@ -23,7 +23,7 @@ extension OwnKeys {
         let catalog = app.center.catalog, hotkeys = app.hotkeys
         self.init(global: app.shortcuts.order.compactMap { id in
             guard let action = catalog.action(id), let binding = hotkeys.bindings[id], let state = OwnKey.State(hotkeys.state(of: id), in: catalog) else { return nil }
-            return OwnKey(id: id, title: action.title, aliases: action.aliases, symbol: action.symbol, combo: binding.combo, state: state)
+            return OwnKey(id: id, title: action.title, aliases: action.aliases, symbol: action.symbol, combo: binding.combo, state: state, searchNames: action.searchNames)
         }, fixed: app.shortcuts.everyFixed)
     }
 }

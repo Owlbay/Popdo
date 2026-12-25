@@ -93,6 +93,16 @@ import ToolkitTestSupport
         model.type("排列")
         #expect(model.rows.map(\.title) == ["下移一层"])
     }
+    @Test func 按另一种语言的名称查() async throws {
+        var capture = own("区域截图", area), minimize = system("最小化", down, "窗口")
+        capture.searchNames = SearchNames(title: ["Capture Area"])
+        minimize.searchNames = SearchNames(title: ["Minimize"], aliases: ["Windows"])
+        let model = try await Desk(FakeDirectory([capture], system: [minimize])).open()
+        for (query, title) in [("minimize", "最小化"), ("windows", "最小化"), ("capture", "区域截图")] {
+            model.type(query)
+            #expect(model.rows.map(\.title) == [title], "\(query)")
+        }
+    }
     @Test func 只写修饰键是筛选() async throws {
         let model = try await Desk(Self.clash()).open()
         model.type("⌃⌘")
@@ -210,8 +220,8 @@ import ToolkitTestSupport
         #expect(model.destination?.title == "打开系统设置")
         desk.directory.outcome = .needsPermission
         model.toggle(.app)
-        #expect(await eventually { model.row("需要「辅助功能」权限") != nil && !model.isReading })
-        #expect(model.selectedTitle == "需要「辅助功能」权限" && model.destination == nil)
+        #expect(await eventually { model.row("需要「\(Permission.accessibility.shortName)」权限") != nil && !model.isReading })
+        #expect(model.selectedTitle == "需要「\(Permission.accessibility.shortName)」权限" && model.destination == nil)
     }
     @Test func 旁白念名称_键_原因() async throws {
         let model = try await Desk(Self.clash()).open()

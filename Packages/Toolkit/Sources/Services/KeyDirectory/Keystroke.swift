@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 带不带地球仪键算两个键。Popdo 自己的键 `globe` 恒为 false。
 public struct Keystroke: Hashable, Sendable {
@@ -9,7 +10,7 @@ public struct Keystroke: Hashable, Sendable {
 
     /// 地球仪键写在最前，如「🌐⌃F」。
     @MainActor public var displayText: String { (globe ? "🌐" : "") + combo.displayText }
-    @MainActor public var spokenText: String { (globe ? "地球仪 " : "") + combo.spokenText }
+    @MainActor public var spokenText: String { globe ? tr("地球仪 \(combo.spokenText)") : combo.spokenText }
 }
 
 /// 查找词里写的键。

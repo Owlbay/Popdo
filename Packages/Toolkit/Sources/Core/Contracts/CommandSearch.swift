@@ -3,8 +3,10 @@ import Synchronization
 import Words
 
 /// 名称与别名在其他界面语言里的字，只供搜索：不显示，也不念。用到才读表，读过就记住。
-public struct SearchNames: Sendable {
-    private final class Page: Sendable {
+/// 相等是指同一份，不为比较去读表。
+public struct SearchNames: Sendable, Equatable {
+    private final class Page: Sendable, Equatable {
+        static func == (a: Page, b: Page) -> Bool { a === b }
         private let read: @Sendable () -> [String], kept = Mutex<[String]?>(nil)
         init(_ read: @escaping @Sendable () -> [String]) { self.read = read }
         var words: [String] {

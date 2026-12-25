@@ -1,12 +1,304 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      },
+      "comment" : "旁白依次念的两段"
+    },
+    "%@，已展开" : {
+      "comment" : "旁白：收展一组之后",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, expanded"
+          }
+        }
+      }
+    },
+    "%@，已收起" : {
+      "comment" : "旁白：收展一组之后",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, collapsed"
+          }
+        }
+      }
+    },
+    "%@，正在读取" : {
+      "comment" : "旁白：组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, loading"
+          }
+        }
+      }
+    },
+    "Esc 取消" : {
+      "comment" : "等用户按键时输入框右边",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esc to Cancel"
+          }
+        }
+      }
+    },
     "全部快捷键" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "All Shortcuts"
+          }
+        }
+      }
+    },
+    "其他应用的全局快捷键查不到" : {
+      "comment" : "列表末尾的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Global shortcuts from other apps can’t be detected"
+          }
+        }
+      }
+    },
+    "冲突" : {
+      "comment" : "组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Conflicts"
+          }
+        }
+      }
+    },
+    "列出当前应用的快捷键" : {
+      "comment" : "辅助功能权限的用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lists the current app’s shortcuts"
+          }
+        }
+      }
+    },
+    "动作或按键" : {
+      "comment" : "输入框的提示字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Action or keys"
+          }
+        }
+      }
+    },
+    "去修改" : {
+      "comment" : "底栏动作：到设置里改这个快捷键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change"
+          }
+        }
+      }
+    },
+    "去允许" : {
+      "comment" : "按钮：请求权限",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "去允许「%@」" : {
+      "comment" : "旁白念的按钮名；空位是权限名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow “%@”"
+          }
+        }
+      }
+    },
+    "去开启" : {
+      "comment" : "底栏动作：到设置里打开需要的功能",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn On"
+          }
+        }
+      }
+    },
+    "去设置" : {
+      "comment" : "底栏动作：还没有快捷键时到设置里设",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set Up"
+          }
+        }
+      }
+    },
+    "各组是否展开" : {
+      "comment" : "设置里「保存的数据」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Which groups are expanded"
+          }
+        }
+      }
+    },
+    "固定按键" : {
+      "comment" : "组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fixed Keys"
+          }
+        }
+      }
+    },
+    "已允许" : {
+      "comment" : "权限状态",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allowed"
+          }
+        }
+      }
+    },
+    "已展开" : {
+      "comment" : "旁白：组标题的状态",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Expanded"
+          }
+        }
+      }
+    },
+    "已收起" : {
+      "comment" : "旁白：组标题的状态",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Collapsed"
+          }
+        }
+      }
+    },
+    "当前应用" : {
+      "comment" : "拿不到前台应用的名称时代替它",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Current App"
+          }
+        }
+      }
+    },
+    "快捷键" : {
+      "comment" : "旁白：列表的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "打开系统设置" : {
+      "comment" : "底栏动作",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open System Settings"
+          }
+        }
+      }
+    },
+    "按下组合键" : {
+      "comment" : "等用户按键时的提示字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Press shortcut"
+          }
+        }
+      }
+    },
+    "按下组合键，Esc 取消" : {
+      "comment" : "旁白：开始等用户按键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Press a shortcut, or Esc to cancel"
+          }
+        }
+      }
+    },
+    "按键查找" : {
+      "comment" : "按钮：按一个键查它是谁的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Find by Pressing Keys"
+          }
+        }
+      }
+    },
+    "权限" : {
+      "comment" : "设置里的一节",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Permissions"
           }
         }
       }
@@ -27,6 +319,138 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "keyboard shortcuts, hotkeys, key bindings, shortcut conflicts, cheat sheet"
+          }
+        }
+      }
+    },
+    "没有结果" : {
+      "comment" : "按名称没找到",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Results"
+          }
+        }
+      }
+    },
+    "没查到" : {
+      "comment" : "按一个键没查到谁在用",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nothing Found"
+          }
+        }
+      }
+    },
+    "没读完「%@」的菜单" : {
+      "comment" : "底栏提示；空位是应用名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t read all menus in “%@”"
+          }
+        }
+      }
+    },
+    "清除这个键" : {
+      "comment" : "按钮：去掉输入框里要查的键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear This Key"
+          }
+        }
+      }
+    },
+    "用到时询问" : {
+      "comment" : "权限状态",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asked when needed"
+          }
+        }
+      }
+    },
+    "系统" : {
+      "comment" : "组标题",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System"
+          }
+        }
+      }
+    },
+    "系统 · %@" : {
+      "comment" : "查找时一行的来源；空位是系统设置里的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System · %@"
+          }
+        }
+      }
+    },
+    "被盖住" : {
+      "comment" : "反查时的原因：这个键先给了排在前面的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Overridden"
+          }
+        }
+      }
+    },
+    "读不了「%@」的菜单" : {
+      "comment" : "当前应用一组里唯一的一行；空位是应用名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t read the menus in “%@”"
+          }
+        }
+      }
+    },
+    "还没有设置快捷键" : {
+      "comment" : "应用自己一组里唯一的一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No shortcuts set"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "comment" : "按钮：再读一遍当前应用的菜单",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "需要「%@」权限" : {
+      "comment" : "当前应用一组里唯一的一行；空位是权限名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” permission is needed"
           }
         }
       }

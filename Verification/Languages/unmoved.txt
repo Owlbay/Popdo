@@ -14,7 +14,6 @@ Packages/Toolkit/Sources/Plugins/Capture/Scroll
 Packages/Toolkit/Sources/Plugins/Clipboard
 Packages/Toolkit/Sources/Plugins/OCR
 Packages/Toolkit/Sources/Plugins/Search
-Packages/Toolkit/Sources/Plugins/Shortcuts/Map
 Packages/Toolkit/Sources/Plugins/Speech/Common
 Packages/Toolkit/Sources/Plugins/Speech/Dictation
 Packages/Toolkit/Sources/Plugins/Speech/External
@@ -22,7 +21,5 @@ Packages/Toolkit/Sources/Plugins/Speech/Insert
 Packages/Toolkit/Sources/Plugins/Translate
 Packages/Toolkit/Sources/Plugins/Windows/Layout
 Packages/Toolkit/Sources/Services/ExternalRequests
-Packages/Toolkit/Sources/Services/KeyDirectory
 Packages/Toolkit/Sources/Services/Providers
-Packages/Toolkit/Sources/Services/SystemKeys
 Packages/Toolkit/Sources/Shared/Look/SearchParts.swift

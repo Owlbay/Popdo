@@ -1,0 +1,1230 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "App 快捷键" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "App Shortcuts"
+          }
+        }
+      }
+    },
+    "system.zoomIn" : {
+      "comment" : "系统快捷键的名称",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "放大"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom in"
+          }
+        }
+      }
+    },
+    "system.zoomOut" : {
+      "comment" : "系统快捷键的名称",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "缩小"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom out"
+          }
+        }
+      }
+    },
+    "上和下排列" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrange Top and Bottom"
+          }
+        }
+      }
+    },
+    "下和上排列" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrange Bottom and Top"
+          }
+        }
+      }
+    },
+    "全屏幕平铺到右侧" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Full Screen Tile Right"
+          }
+        }
+      }
+    },
+    "全屏幕平铺到左侧" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Full Screen Tile Left"
+          }
+        }
+      }
+    },
+    "最小化" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Minimize"
+          }
+        }
+      }
+    },
+    "切换到桌面1" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 1"
+          }
+        }
+      }
+    },
+    "切换到桌面2" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 2"
+          }
+        }
+      }
+    },
+    "切换到桌面3" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 3"
+          }
+        }
+      }
+    },
+    "切换到桌面4" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 4"
+          }
+        }
+      }
+    },
+    "切换到桌面5" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 5"
+          }
+        }
+      }
+    },
+    "切换到桌面6" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 6"
+          }
+        }
+      }
+    },
+    "切换到桌面7" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 7"
+          }
+        }
+      }
+    },
+    "切换到桌面8" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 8"
+          }
+        }
+      }
+    },
+    "切换到桌面9" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 9"
+          }
+        }
+      }
+    },
+    "切换到桌面10" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 10"
+          }
+        }
+      }
+    },
+    "切换到桌面11" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 11"
+          }
+        }
+      }
+    },
+    "切换到桌面12" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 12"
+          }
+        }
+      }
+    },
+    "切换到桌面13" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 13"
+          }
+        }
+      }
+    },
+    "切换到桌面14" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 14"
+          }
+        }
+      }
+    },
+    "切换到桌面15" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 15"
+          }
+        }
+      }
+    },
+    "切换到桌面16" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch to Desktop 16"
+          }
+        }
+      }
+    },
+    "反转颜色" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Invert colors"
+          }
+        }
+      }
+    },
+    "取消语音" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel speech"
+          }
+        }
+      }
+    },
+    "右和左排列" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrange Right and Left"
+          }
+        }
+      }
+    },
+    "向右移动一个空间" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move right a Space"
+          }
+        }
+      }
+    },
+    "向左移动一个空间" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move left a Space"
+          }
+        }
+      }
+    },
+    "四分排列" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrange in Quarters"
+          }
+        }
+      }
+    },
+    "在转写电脑音频和麦克风之间切换" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch between transcribing computer audio and microphone"
+          }
+        }
+      }
+    },
+    "填充" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fill"
+          }
+        }
+      }
+    },
+    "增强对比度" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Increase contrast"
+          }
+        }
+      }
+    },
+    "将屏幕图片保存为文件" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save picture of screen as a file"
+          }
+        }
+      }
+    },
+    "将屏幕图片复制到剪贴板" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy picture of screen to the clipboard"
+          }
+        }
+      }
+    },
+    "将所选区域的图片保存为文件" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save picture of selected area as a file"
+          }
+        }
+      }
+    },
+    "将所选区域的图片复制到剪贴板" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy picture of selected area to the clipboard"
+          }
+        }
+      }
+    },
+    "将焦点移到下一个窗口" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to next window"
+          }
+        }
+      }
+    },
+    "将焦点移到活跃窗口或下一个窗口" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to active or next window"
+          }
+        }
+      }
+    },
+    "将焦点移到浮动窗口" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to the floating window"
+          }
+        }
+      }
+    },
+    "将焦点移到状态菜单" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to status menus"
+          }
+        }
+      }
+    },
+    "将焦点移到程序坞" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to the Dock"
+          }
+        }
+      }
+    },
+    "将焦点移到窗口工具栏" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to the window toolbar"
+          }
+        }
+      }
+    },
+    "将焦点移到菜单栏" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move focus to the menu bar"
+          }
+        }
+      }
+    },
+    "将触控栏的图片保存为文件" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save picture of the Touch Bar as a file"
+          }
+        }
+      }
+    },
+    "将触控栏的图片复制到剪贴板" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy picture of the Touch Bar to the clipboard"
+          }
+        }
+      }
+    },
+    "居中" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Center"
+          }
+        }
+      }
+    },
+    "左和右排列" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrange Left and Right"
+          }
+        }
+      }
+    },
+    "平铺上半部" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Top Half"
+          }
+        }
+      }
+    },
+    "平铺下半部" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Bottom Half"
+          }
+        }
+      }
+    },
+    "平铺右上角四分之一" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Top Right Quarter"
+          }
+        }
+      }
+    },
+    "平铺右下角四分之一" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Bottom Right Quarter"
+          }
+        }
+      }
+    },
+    "平铺右半部" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Right Half"
+          }
+        }
+      }
+    },
+    "平铺左上角四分之一" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Top Left Quarter"
+          }
+        }
+      }
+    },
+    "平铺左下角四分之一" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Bottom Left Quarter"
+          }
+        }
+      }
+    },
+    "平铺左半部" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tile Left Half"
+          }
+        }
+      }
+    },
+    "应用程序窗口" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Application windows"
+          }
+        }
+      }
+    },
+    "开关可见性" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Toggle visibility"
+          }
+        }
+      }
+    },
+    "快速备忘录" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quick Note"
+          }
+        }
+      }
+    },
+    "恢复上一个大小" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Return to Previous Size"
+          }
+        }
+      }
+    },
+    "截屏" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshots"
+          }
+        }
+      }
+    },
+    "截屏和录制选项" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot and recording options"
+          }
+        }
+      }
+    },
+    "打开/关闭勿扰模式" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Do Not Disturb on/off"
+          }
+        }
+      }
+    },
+    "打开/关闭台前调度" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Stage Manager on/off"
+          }
+        }
+      }
+    },
+    "打开/关闭隐藏程序坞" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Dock hiding on/off"
+          }
+        }
+      }
+    },
+    "打开或关闭在屏幕上保留" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn keep onscreen on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭实时字幕" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Live Captions on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭实时语音" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Live Speech on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭平滑图像" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn image smoothing on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭旁白" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn VoiceOver on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭朗读所选内容" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn speak selection on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭朗读指针下方的项目" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn speak item under the pointer on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭演讲者前置（大）" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Presenter Overlay (large) on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭演讲者前置（小）" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Presenter Overlay (small) on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭焦点跟随" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn focus following on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭缩放" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn zoom on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭键入以说话" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn type to speak on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭键入反馈" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn typing feedback on or off"
+          }
+        }
+      }
+    },
+    "打开或关闭键盘访问" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn keyboard access on or off"
+          }
+        }
+      }
+    },
+    "提高显示器亮度" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Increase display brightness"
+          }
+        }
+      }
+    },
+    "搜索引擎" : {
+      "comment" : "系统服务「用“搜索引擎”搜索」里代替用户选的搜索引擎",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Engine"
+          }
+        }
+      }
+    },
+    "显示“聚焦”搜索" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Spotlight search"
+          }
+        }
+      }
+    },
+    "显示“访达”搜索窗口" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Finder search window"
+          }
+        }
+      }
+    },
+    "显示/隐藏手写输入" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show/Hide Trackpad Handwriting"
+          }
+        }
+      }
+    },
+    "显示App" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Apps"
+          }
+        }
+      }
+    },
+    "显示关联菜单" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show contextual menu"
+          }
+        }
+      }
+    },
+    "显示器" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Display"
+          }
+        }
+      }
+    },
+    "显示帮助菜单" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Help menu"
+          }
+        }
+      }
+    },
+    "显示无障碍控制" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Accessibility controls"
+          }
+        }
+      }
+    },
+    "显示桌面" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Desktop"
+          }
+        }
+      }
+    },
+    "显示通知中心" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Notification Center"
+          }
+        }
+      }
+    },
+    "暂停或恢复语音" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pause or resume speech"
+          }
+        }
+      }
+    },
+    "暂停或继续转写文本" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pause or resume transcription"
+          }
+        }
+      }
+    },
+    "更改Tab键移动焦点的方式" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change the way Tab moves focus"
+          }
+        }
+      }
+    },
+    "游戏叠层" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Game Overlay"
+          }
+        }
+      }
+    },
+    "演讲者前置" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Presenter Overlay"
+          }
+        }
+      }
+    },
+    "程序坞" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dock"
+          }
+        }
+      }
+    },
+    "窗口" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Windows"
+          }
+        }
+      }
+    },
+    "缩放" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zoom"
+          }
+        }
+      }
+    },
+    "聚焦" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spotlight"
+          }
+        }
+      }
+    },
+    "调度中心" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mission Control"
+          }
+        }
+      }
+    },
+    "输入法" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Input Sources"
+          }
+        }
+      }
+    },
+    "选择“输入法”菜单中的下一个输入法" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select next source in Input menu"
+          }
+        }
+      }
+    },
+    "选择上一个输入法" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select the previous input source"
+          }
+        }
+      }
+    },
+    "键盘" : {
+      "comment" : "系统快捷键的分类",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keyboard"
+          }
+        }
+      }
+    },
+    "问问Siri有关所选区域的信息" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ask Siri about selected area"
+          }
+        }
+      }
+    },
+    "问问Siri有关活跃窗口的信息" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ask Siri about active window"
+          }
+        }
+      }
+    },
+    "降低对比度" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Decrease contrast"
+          }
+        }
+      }
+    },
+    "降低显示器亮度" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Decrease display brightness"
+          }
+        }
+      }
+    },
+    "隐藏或显示短语" : {
+      "comment" : "系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hide or show phrases"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -91,6 +91,8 @@ private let isChinese = Words.language == .zhHans && !Words.isLong
     func 系统设置里的名字跟系统语言(system: [String], interface: Language, expected: Language, text: String) {
         #expect(Words.systemLanguage(system, interface: interface) == expected)
         #expect(Words.systemText("辅助功能", in: .module, system: system, interface: interface) == text)
+        let name = Words.systemName(system: system, interface: interface) { Words.text("辅助功能", in: .module, language: $0) }
+        #expect(name.text == text && Set([name.text] + name.others) == ["辅助功能", "Accessibility"])
     }
 }
 

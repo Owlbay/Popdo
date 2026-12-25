@@ -8,11 +8,14 @@ public struct SystemKeyList: Sendable, Equatable {
     public struct Shortcut: Sendable, Equatable, Identifiable {
         /// 系统给它的编号，改键后不变。
         public let id: Int
+        /// 跟系统语言，用户要拿它去系统设置里找。
         public let title: String
         /// 系统设置左栏的那一组，如「调度中心」。
         public let section: String
         public let combo: KeyCombo
         public let usesGlobe: Bool
+        /// 名称与分类在其他语言里的叫法，由编号定。
+        public var searchNames: SearchNames { SystemKeyTable.searchNames[id] ?? SearchNames() }
         public init(id: Int, title: String, section: String, combo: KeyCombo, usesGlobe: Bool) {
             self.id = id; self.title = title; self.section = section; self.combo = combo; self.usesGlobe = usesGlobe
         }

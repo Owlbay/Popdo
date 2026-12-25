@@ -2,6 +2,7 @@ import Contracts
 import Darwin
 import MenuKeys
 import SystemKeys
+import Words
 
 /// 能力 `.keyDirectory`。把 Popdo 自己的、系统的、当前应用的键合成一份条目，判出冲突与盖住，按键反查。
 /// 分三步要，前一步的快照交给后一步，不要两步同时进行。目录自己什么都不存。
@@ -77,8 +78,8 @@ extension KeyEntry {
             KeyEntry(id: "\(prefix):\(key.id)", title: key.title, detail: detail, keys: [Keystroke(key.combo, globe: key.usesGlobe)], source: source)
         }
         return list.shortcuts.map {
-            KeyEntry(id: "system:\($0.id)", title: $0.title, detail: $0.section, keys: [Keystroke($0.combo, globe: $0.usesGlobe)], source: .system(section: $0.section))
-        } + list.services.map { entry($0, "service", "服务", .service) } + list.appShortcuts.map { entry($0, "appShortcut", "App 快捷键", .appShortcut) }
+            KeyEntry(id: "system:\($0.id)", title: $0.title, detail: $0.section, keys: [Keystroke($0.combo, globe: $0.usesGlobe)], source: .system(section: $0.section), searchNames: $0.searchNames)
+        } + list.services.map { entry($0, "service", systemName("服务"), .service) } + list.appShortcuts.map { entry($0, "appShortcut", systemName("App 快捷键"), .appShortcut) }
     }
     /// 菜单项没有编号，用菜单名、标题与键拼，重复的补序号：同一份菜单再读一遍，编号不变。
     static func entries(from keys: [MenuKey]) -> [KeyEntry] {

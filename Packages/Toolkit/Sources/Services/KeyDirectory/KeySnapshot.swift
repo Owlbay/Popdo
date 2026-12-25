@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 public struct KeyEntry: Identifiable, Sendable, Equatable {
     /// 系统快捷键、服务、App 快捷键要分开：它们谁先收到各不相同，只有系统快捷键才会让 Popdo 的键成冲突。
@@ -51,9 +52,11 @@ public struct KeyEntry: Identifiable, Sendable, Equatable {
     public var keys: [Keystroke]
     public var source: Source
     public var trouble: Trouble?
-    public init(id: String, title: String, aliases: [String] = [], symbol: String = "", detail: String = "", keys: [Keystroke], source: Source, trouble: Trouble? = nil) {
+    /// 其他语言的名称，不显示。系统快捷键还靠它认出应用菜单里的同一项。
+    public var searchNames: SearchNames
+    public init(id: String, title: String, aliases: [String] = [], symbol: String = "", detail: String = "", keys: [Keystroke], source: Source, trouble: Trouble? = nil, searchNames: SearchNames = SearchNames()) {
         self.id = id; self.title = title; self.aliases = aliases; self.symbol = symbol; self.detail = detail
-        self.keys = keys; self.source = source; self.trouble = trouble
+        self.keys = keys; self.source = source; self.trouble = trouble; self.searchNames = searchNames
     }
     /// Popdo 的这个键现在按了没用。
     public var isConflict: Bool {
@@ -122,7 +125,7 @@ extension KeySnapshot {
             }
         }
         let global = own.global.map {
-            KeyEntry(id: $0.entryID, title: $0.title, aliases: $0.aliases, symbol: $0.symbol, keys: [Keystroke($0.combo)], source: .own($0.id), trouble: trouble(of: $0))
+            KeyEntry(id: $0.entryID, title: $0.title, aliases: $0.aliases, symbol: $0.symbol, keys: [Keystroke($0.combo)], source: .own($0.id), trouble: trouble(of: $0), searchNames: $0.searchNames)
         }
         let fixed = own.fixed.filter(\.isListed).map { key in
             let keys = key.combos.map { Keystroke($0) }
@@ -189,16 +192,18 @@ extension KeySnapshot {
     public func reason(for entry: KeyEntry) -> String? {
         func owner(_ id: KeyEntry.ID) -> KeyEntry? { entries.first { $0.id == id } }
         switch entry.trouble {
-        case .usedBy(let id): return owner(id).map { "「\($0.title)」在用" } ?? "已被占用"
-        case .fixedKey(let id): return "「\(places[id] ?? "")」的固定按键"
-        case .reservedBySystem: return "系统快捷键在用"
-        case .occupied: return "已被占用"
-        case .refusedBySystem: return "系统不接受"
-        case .unusable: return "组合键不可用"
-        case .maybeSystem: return "系统可能在用"
-        case .coveredBy(let id): return owner(id).map { $0.isSystem ? "被系统盖住" : "被「\($0.title)」盖住" }
-        case .featureOff(let id): return "\(features[id] ?? "")未开启"
-        case .needs(let ids): return ids.isEmpty ? "缺少它需要的功能" : "需要" + ids.map { features[$0] ?? "" }.joined(separator: "或")
+        case .usedBy(let id): return owner(id).map { tr("「\($0.title)」在用") } ?? tr("已被占用")
+        case .fixedKey(let id): return tr("「\(places[id] ?? "")」的固定按键")
+        case .reservedBySystem: return tr("系统快捷键在用")
+        case .occupied: return tr("已被占用")
+        case .refusedBySystem: return tr("系统不接受")
+        case .unusable: return tr("组合键不可用")
+        case .maybeSystem: return tr("系统可能在用")
+        case .coveredBy(let id): return owner(id).map { $0.isSystem ? tr("被系统盖住") : tr("被「\($0.title)」盖住") }
+        case .featureOff(let id): return tr("\(features[id] ?? "")未开启")
+        case .needs(let ids):
+            let names = ids.map { features[$0] ?? "" }.formatted(.list(type: .or).locale(Words.locale))
+            return ids.isEmpty ? tr("缺少它需要的功能") : tr("需要\(names)")
         case .idle, nil: return nil
         }
     }
@@ -207,14 +212,17 @@ extension KeySnapshot {
 extension KeyEntry {
     /// 没有名称的保留键在系统设置里也找不到，只为反查临时造一行。
     static func reserved(_ key: Keystroke) -> KeyEntry {
-        KeyEntry(id: "reserved:\(key.code)", title: "系统快捷键", detail: "系统设置里没有这一项", keys: [key], source: .reserved)
+        KeyEntry(id: "reserved:\(key.code)", title: tr("系统快捷键"), detail: tr("系统设置里没有这一项"), keys: [key], source: .reserved)
     }
     var isSystem: Bool { if case .system = source { true } else { false } }
     var isApp: Bool { if case .app = source { true } else { false } }
     var isFixed: Bool { if case .fixed = source { true } else { false } }
     /// 系统把「窗口」菜单里的几项也列成了系统快捷键，与菜单里同名的那一项是同一件事（决策 31）。键相同由调用处比过。
+    /// 系统快捷键的名称跟系统语言，菜单跟那个应用自己的语言，所以每种语言的名称都比。
     fileprivate func isSameThing(as item: KeyEntry) -> Bool {
-        isSystem && item.isApp && title.trimmingCharacters(in: .whitespacesAndNewlines) == item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isSystem, item.isApp else { return false }
+        let name = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.trimmingCharacters(in: .whitespacesAndNewlines) == name || searchNames.title.contains(name)
     }
 }
 extension Keystroke {

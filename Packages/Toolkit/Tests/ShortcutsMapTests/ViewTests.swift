@@ -78,4 +78,16 @@ import ToolkitTestSupport
         let normal = try darkest("甲"), dimmed = try darkest("乙")
         #expect(normal < 0.35 && dimmed > normal + 0.2, "正常 \(normal)，变淡 \(dimmed)")
     }
+    @Test func 名称与第二段字_悬停都给两段的全文() async throws {
+        let model = try await Desk(FakeDirectory([own("区域截图", area)], menu: [menu("合并所选图层", "排列 › 图层", down)]), expanded: [.app, .own]).open()
+        for (title, hint, parts) in [("合并所选图层", "合并所选图层\n排列 › 图层", 2), ("区域截图", "区域截图", 1)] {
+            let row = try #require(model.row(title)), page = Offscreen.host(HStack { RowText(row: row, isSelected: false) })
+            _ = page.elements   // 看过一次才建旁白的树
+            #expect(helps(page.view) == Array(repeating: hint, count: parts), "\(title)")
+        }
+    }
+    private func helps(_ node: NSObject) -> [String] {
+        func read(_ name: String) -> Any? { node.responds(to: Selector((name))) ? node.value(forKey: name) : nil }
+        return [read("accessibilityHelp") as? String].compactMap(\.self).filter { !$0.isEmpty } + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(helps)
+    }
 }

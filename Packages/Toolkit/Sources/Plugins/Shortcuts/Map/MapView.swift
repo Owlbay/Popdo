@@ -1,6 +1,7 @@
 import KeyDirectory
 import Look
 import SwiftUI
+import Words
 
 struct MapView: View {
     let model: MapModel
@@ -13,11 +14,11 @@ struct MapView: View {
                 Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
                 if let key = model.key, !model.isListening { KeyBlock(key: key) { model.type("") } }
                 // 等按键时只是看不见：移出再放回会丢焦点。
-                FieldHost(field: field, placeholder: model.key == nil ? "动作或按键" : "").frame(height: 28).opacity(model.isListening ? 0 : 1).accessibilityHidden(model.isListening)
+                FieldHost(field: field, placeholder: model.key == nil ? tr("动作或按键") : "").frame(height: 28).opacity(model.isListening ? 0 : 1).accessibilityHidden(model.isListening)
                     .overlay(alignment: .leading) {
-                        if model.isListening { Text("按下组合键").font(.system(size: 22)).foregroundStyle(.quiet).fixedSize() }
+                        if model.isListening { Text(tr("按下组合键")).font(.system(size: 22)).foregroundStyle(.quiet).fixedSize() }
                     }
-                if model.isListening { Text("Esc 取消").font(.system(size: 13)).foregroundStyle(.quiet).fixedSize() }
+                if model.isListening { Text(tr("Esc 取消")).font(.system(size: 13)).foregroundStyle(.quiet).fixedSize() }
                 if model.canListen { ListenButton(isOn: model.isListening) { if model.isListening { model.stopListening() } else { model.listen() } } }
             }
             .padding(.horizontal, 20).frame(height: MapLayout.input)
@@ -48,7 +49,7 @@ struct MapView: View {
             .scrollBounceBehavior(.basedOnSize)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in model.scrolled(to: y) }
             .onChange(of: model.scroll) { position.scrollTo(y: model.scroll.y) }
-            .accessibilityLabel("快捷键")
+            .accessibilityLabel(tr("快捷键"))
         }
     }
     private func select(_ item: MapItem) {
@@ -59,8 +60,8 @@ struct MapView: View {
         HStack(spacing: 8) {
             if let name = model.unfinished {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(.warning).accessibilityHidden(true)
-                Text("没读完「\(name)」的菜单").foregroundStyle(Color.primary).lineLimit(1)
-                Button { model.retry() } label: { Text("重试").font(.system(size: 12)) }.help(MapComponent.retryKey.displayText)
+                Text(tr("没读完「\(name)」的菜单")).foregroundStyle(Color.primary).lineLimit(1)
+                Button { model.retry() } label: { Text(tr("重试")).font(.system(size: 12)) }.help(MapComponent.retryKey.displayText)
             }
             Spacer(minLength: 0)
             if let destination = model.destination {
@@ -94,7 +95,7 @@ private struct ItemView: View {
         return RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top)
     }
     @ViewBuilder private func title(_ name: String, _ count: Int?, _ isOpen: Bool, _ isReading: Bool) -> some View {
-        let isConflict = item.group == .conflict
+        let isConflict = item.group == .conflict, spoken = MapList.spoken([name] + (count.map { [String($0)] } ?? []))
         let row = HStack(spacing: 10) {
             Image(systemName: isConflict ? "exclamationmark.triangle" : isOpen ? "chevron.down" : "chevron.right").font(.system(size: isConflict ? 12 : 9, weight: isConflict ? .regular : .medium)).frame(width: 16)
             if item.group == .app, let appIcon { Image(nsImage: appIcon).resizable().frame(width: 16, height: 16) }
@@ -108,9 +109,9 @@ private struct ItemView: View {
         .padding(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10)).frame(height: MapLayout.title)
         .picked(isSelected)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([name, count.map(String.init), isReading ? "正在读取" : nil].compactMap(\.self).joined(separator: "，"))
+        .accessibilityLabel(isReading ? tr("\(spoken)，正在读取") : spoken)
         .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
-        if isConflict { row } else { row.onTapGesture(perform: select).accessibilityValue(isOpen ? "已展开" : "已收起").accessibilityAction(.default, select) }
+        if isConflict { row } else { row.onTapGesture(perform: select).accessibilityValue(isOpen ? tr("已展开") : tr("已收起")).accessibilityAction(.default, select) }
     }
 }
 
@@ -121,15 +122,18 @@ private struct RowView: View {
     var body: some View {
         HStack(spacing: 10) {
             icon.frame(width: 16, height: 16)
-            Text(row.title).font(.system(size: 13)).lineLimit(1).layoutPriority(1)
-            if !row.detail.isEmpty { Text(row.detail).font(.system(size: 12)).tinted(isSelected, .quiet).opacity(isSelected ? 0.82 : 1).lineLimit(1) }
+            RowText(row: row, isSelected: isSelected)
             Spacer(minLength: 0)
             if let reason = row.reason {
                 HStack(spacing: 5) {
                     if row.isConflict { Image(systemName: "exclamationmark.triangle").font(.system(size: 12)) }
-                    Text(reason).font(.system(size: 12, weight: row.isConflict ? .medium : .regular)).lineLimit(1)
+                    ViewThatFits(in: .horizontal) {
+                        Text(reason).lineLimit(1)
+                        Text(reason).lineLimit(2).multilineTextAlignment(.trailing).frame(minWidth: narrowest(reason), alignment: .trailing)
+                    }
+                    .font(.system(size: 12, weight: row.isConflict ? .medium : .regular)).help(reason)
                 }
-                .foregroundStyle(isSelected ? .selectedText : row.isConflict ? .warning : .quiet).layoutPriority(2)
+                .foregroundStyle(isSelected ? .selectedText : row.isConflict ? .warning : .quiet).layoutPriority(1)
             }
             ForEach(row.keys, id: \.self) { key in
                 if isSelected { PickedCap(text: key.plainText) } else { KeyCap(key.plainText).foregroundStyle(Color.primary).opacity(row.isCapDimmed ? 0.55 : 1) }
@@ -146,12 +150,25 @@ private struct RowView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
     }
+    /// 放不下时名称写全，原因折成两行。名称再长（别的应用的菜单项）也给原因留这么宽，短的原因按它自己的宽。
+    private func narrowest(_ reason: String) -> CGFloat {
+        min(150, (reason as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: row.isConflict ? .medium : .regular)]).width.rounded(.up) + 1)
+    }
     @ViewBuilder private var icon: some View {
         switch row.icon {
         case .symbol(let name): Image(systemName: name).font(.system(size: 13)).tinted(isSelected, .quiet)
         case .app: if let appIcon { Image(nsImage: appIcon).resizable() } else { Color.clear }
         case .none: Color.clear
         }
+    }
+}
+/// 一行里的名称与第二段字，两段各自排进那一行。单独一个视图：行上的旁白把悬停说明盖住了，测试从这里看。
+struct RowText: View {
+    let row: MapRow, isSelected: Bool
+    var body: some View {
+        // 名称太长时第二段只剩一点，悬在哪一段上都给两段的全文。
+        Text(row.title).font(.system(size: 13)).lineLimit(1).help(row.hint).layoutPriority(2)
+        if !row.detail.isEmpty { Text(row.detail).font(.system(size: 12)).tinted(isSelected, .quiet).opacity(isSelected ? 0.82 : 1).lineLimit(1).help(row.hint) }
     }
 }
 /// 「按键查找」收到的键，整块的。
@@ -161,7 +178,7 @@ private struct KeyBlock: View {
         HStack(spacing: 8) {
             Text(key.plainText).font(.system(size: 17)).tracking(2).lineLimit(1).fixedSize().accessibilityLabel(key.spokenText)
             Button(action: clear) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 16, height: 30).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.quiet).help("清除这个键").accessibilityLabel("清除这个键")
+                .buttonStyle(.plain).foregroundStyle(.quiet).help(tr("清除这个键")).accessibilityLabel(tr("清除这个键"))
         }
         .padding(.leading, 11).padding(.trailing, 4).frame(height: 30)
         .background(.control, in: .rect(cornerRadius: 8)).padding(.trailing, 2)
@@ -175,7 +192,7 @@ private struct ListenButton: View {
                 .foregroundStyle(isOn ? .selectedText : Color.primary)
                 .background(isOn ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 8)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("按键查找").accessibilityLabel("按键查找").accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+        .buttonStyle(.plain).help(tr("按键查找")).accessibilityLabel(tr("按键查找")).accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
     }
 }
 extension Keystroke {

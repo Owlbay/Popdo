@@ -1,6 +1,7 @@
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 功能页上「权限」那一组：可选权限的三态。只显示和指路，从不发起请求。
 public struct MapPermissionSection: View {
@@ -8,13 +9,13 @@ public struct MapPermissionSection: View {
     public init(_ context: SettingsContext) { _model = State(initialValue: PermissionModel(context)) }
 
     public var body: some View {
-        CardGroup("权限") {
-            SettingsRow(.item, "辅助功能", symbol: "macwindow", minHeight: 42) {
+        CardGroup(tr("权限")) {
+            SettingsRow(.item, Permission.accessibility.nameInSettings, symbol: "macwindow", minHeight: 42) {
                 switch model.access {
                 case .allowed:
-                    HStack(spacing: 4) { Image(systemName: "checkmark").accessibilityHidden(true); Text("已允许") }.font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
-                case .denied: Button("去允许") { model.openSettings() }.controlSize(.large).accessibilityLabel("去允许「辅助功能」")
-                case .whenUsed: Text("用到时询问").font(.system(size: 12)).foregroundStyle(.quiet)
+                    HStack(spacing: 4) { Image(systemName: "checkmark").accessibilityHidden(true); Text(tr("已允许")) }.font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
+                case .denied: Button(tr("去允许")) { model.openSettings() }.controlSize(.large).accessibilityLabel(tr("去允许「\(Permission.accessibility.nameInSettings)」"))
+                case .whenUsed: Text(tr("用到时询问")).font(.system(size: 12)).foregroundStyle(.quiet)
                 }
             } detail: { Text(MapComponent.purpose) }
         }

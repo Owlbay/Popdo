@@ -28,6 +28,15 @@ public func systemName(_ value: String.LocalizationValue, in bundle: Bundle = #b
     Words.shown(Words.systemText(value, in: bundle, system: Words.systemLanguages, interface: Words.language))
 }
 
+/// 同上，另带其他语言的：别的应用照它自己的语言写同一个名字，比对和查找时都要认。平时用收 `String` 的那个，要 `Name` 的地方才选到它。
+@_disfavoredOverload public func systemName(_ value: String.LocalizationValue, in bundle: Bundle = #bundle) -> Name {
+    Words.systemName(system: Words.systemLanguages, interface: Words.language) { Words.text(value, in: bundle, language: $0) }
+}
+/// 同上，同一个中文、别处的英文不一样时另起键名。
+public func systemName(key resource: LocalizedStringResource, in bundle: Bundle = #bundle) -> Name {
+    Words.systemName(system: Words.systemLanguages, interface: Words.language) { Words.text(key: resource, in: bundle, language: $0) }
+}
+
 public struct Name: Sendable {
     public let text: String
     private let read: @Sendable () -> [String]

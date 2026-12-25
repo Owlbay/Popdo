@@ -1,6 +1,7 @@
 import Contracts
 import CoreGraphics
 import KeyDirectory
+import Words
 
 /// 列表里的组，次序就是显示的次序。原始值存在偏好里。
 enum MapGroup: String, Codable, CaseIterable { case conflict, app, own, fixed, system }
@@ -11,11 +12,11 @@ enum Destination: Equatable {
 
     var title: String {
         switch self {
-        case .bind: "去设置"
-        case .edit: "去修改"
-        case .enable: "去开启"
-        case .systemSettings: "打开系统设置"
-        case .allow: "去允许"
+        case .bind: tr("去设置")
+        case .edit: tr("去修改")
+        case .enable: tr("去开启")
+        case .systemSettings: tr("打开系统设置")
+        case .allow: tr("去允许")
         }
     }
 }
@@ -29,8 +30,10 @@ struct MapRow: Equatable {
     var isDimmed = false, isCapDimmed = false
     var destination: Destination?
 
+    /// 悬停看的全文。
+    var hint: String { detail.isEmpty ? title : "\(title)\n\(detail)" }
     /// 旁白念的：名称，键，原因。
-    @MainActor var spoken: String { ([title] + (keys.isEmpty ? [] : [keys.map(\.spokenText).joined(separator: "、")]) + (reason.map { [$0] } ?? [])).joined(separator: "，") }
+    @MainActor var spoken: String { MapList.spoken([title] + (keys.isEmpty ? [] : [Words.list(keys.map(\.spokenText))]) + (reason.map { [$0] } ?? [])) }
 }
 
 /// 从上到下的一格。全部拉平成一列：冲突行换了组也还是同一列里的同一项，不必重建。
@@ -64,7 +67,9 @@ enum MapLayout {
     /// 没有权限，菜单没去读。
     var needsPermission = false, isReading = false
     var isOpen: (MapGroup) -> Bool
-    static let blind = "其他应用的全局快捷键查不到"
+    static let blind = tr("其他应用的全局快捷键查不到")
+    /// 旁白依次念的几样。
+    nonisolated static func spoken(_ parts: [String]) -> String { parts.dropFirst().reduce(parts.first ?? "") { tr("\($0)，\($1)") } }
 
     // MARK: 分组
 
@@ -74,7 +79,7 @@ enum MapLayout {
         var items: [MapItem] = []
         // 冲突是一件事：命中任一方就整块留下。
         let shown = hits.map { hits in blocks.filter { $0.contains(where: hits) } } ?? blocks
-        if !shown.isEmpty { items.append(title(.conflict, "冲突", count: shown.count)) }
+        if !shown.isEmpty { items.append(title(.conflict, tr("冲突"), count: shown.count)) }
         for (index, block) in shown.enumerated() {
             for entry in block {
                 var edges: MapItem.Edges = []
@@ -96,15 +101,15 @@ enum MapLayout {
             switch group {
             case .conflict: break
             case .own:
-                if all.isEmpty { add(group, name(of: group), [MapRow(id: "notice:own", title: "还没有设置快捷键", destination: .bind)], count: nil) }
+                if all.isEmpty { add(group, name(of: group), [MapRow(id: "notice:own", title: tr("还没有设置快捷键"), destination: .bind)], count: nil) }
                 else if !rows.isEmpty { add(group, name(of: group), rows, count: rows.count) }   // 全在冲突组里就没有这一组
             case .fixed: if !rows.isEmpty { add(group, name(of: group), rows, count: rows.count) }
             case .app:
                 guard appName != nil else { break }
                 if needsPermission || snapshot.app == .needsPermission {
-                    add(group, name(of: group), [MapRow(id: "notice:app", title: "需要「辅助功能」权限", destination: .allow)], count: nil)
+                    add(group, name(of: group), [MapRow(id: "notice:app", title: tr("需要「\(Permission.accessibility.nameInSettings)」权限"), destination: .allow)], count: nil)
                 } else if case .unreadable(let name) = snapshot.app, !isReading {
-                    add(group, self.name(of: group), [MapRow(id: "notice:app", title: "读不了「\(name)」的菜单", isDimmed: true)], count: nil)
+                    add(group, self.name(of: group), [MapRow(id: "notice:app", title: tr("读不了「\(name)」的菜单"), isDimmed: true)], count: nil)
                 } else if case .loaded = snapshot.app { add(group, name(of: group), rows, count: rows.count) }
                 else { add(group, name(of: group), [], count: nil) }
             case .system:
@@ -131,7 +136,7 @@ enum MapLayout {
         MapItem(group: group, body: .title(name, count: count, isOpen: group == .conflict || isOpen(group), isReading: group == .app && isReading), height: MapLayout.title)
     }
     private func name(of group: MapGroup) -> String {
-        switch group { case .conflict: "冲突"; case .own: "Popdo"; case .fixed: "固定按键"; case .app: appName ?? ""; case .system: "系统" }
+        switch group { case .conflict: tr("冲突"); case .own: "Popdo"; case .fixed: tr("固定按键"); case .app: appName ?? ""; case .system: tr("系统") }
     }
     private static let tail = MapItem(group: nil, body: .tail, height: MapLayout.tail)
 
@@ -143,7 +148,7 @@ enum MapLayout {
             let entry = owner.entry, isOurs = entry.group == .own || entry.group == .fixed
             var row = rival(entry)
             // 自己的行有自己的原因时写那一句；别人的只说有没有被盖住，盖住它的就在上面。
-            row.reason = (isOurs ? row.reason : nil) ?? (owner.isCovered ? "被盖住" : nil)
+            row.reason = (isOurs ? row.reason : nil) ?? (owner.isCovered ? tr("被盖住") : nil)
             row.isDimmed = owner.isCovered && !entry.isConflict
             if entry.group == .app { row.icon = .app }
             return row
@@ -175,7 +180,7 @@ enum MapLayout {
         switch entry.source {
         case .own: row.detail = "Popdo"
         case .fixed: row.detail = "Popdo · \(entry.detail)"
-        case .system, .service, .appShortcut: row.detail = "系统 · \(entry.detail)"
+        case .system, .service, .appShortcut: row.detail = tr("系统 · \(entry.detail)")
         case .app: row.detail = [appName ?? "", entry.detail].filter { !$0.isEmpty }.joined(separator: " · ")
         case .reserved: break
         }

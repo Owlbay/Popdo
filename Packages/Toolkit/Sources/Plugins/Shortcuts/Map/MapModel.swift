@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import KeyDirectory
 import Observation
+import Words
 
 /// 面板的状态：读到了什么、在查什么、选中哪一行、滚到哪里。一次打开一份，收起就丢。
 @MainActor @Observable final class MapModel {
@@ -134,7 +135,7 @@ import Observation
     /// 没有一行时写什么。
     var message: (title: String, detail: String?)? {
         guard items.isEmpty, key != nil || !needle.isEmpty else { return nil }
-        return lookup == nil ? ("没有结果", nil) : ("没查到", MapList.blind)
+        return lookup == nil ? (tr("没有结果"), nil) : (tr("没查到"), MapList.blind)
     }
 
     // MARK: 按键查找
@@ -168,8 +169,10 @@ import Observation
         else {
             let keys = KeyQuery(needle)
             fresh = list.grouped { entry in
-                // 与快捷键页同一套名称查找，拼音首字母也认。
-                !CommandSearch.rank([ActionDescriptor(id: "", title: entry.title, aliases: entry.aliases + [entry.detail])], query: needle).isEmpty || entry.keys.contains(where: keys.matches)
+                // 与快捷键页同一套名称查找，拼音首字母、另一种语言的名称也认。
+                var action = ActionDescriptor(id: "", title: entry.title, aliases: entry.aliases + [entry.detail])
+                action.searchNames = entry.searchNames
+                return !CommandSearch.rank([action], query: needle).isEmpty || entry.keys.contains(where: keys.matches)
             }
         }
         if fresh != items { items = fresh }
