@@ -1,4 +1,4 @@
-import Contracts
+@testable import Contracts
 import KeyDirectory
 import Testing
 
@@ -52,6 +52,14 @@ import Testing
                               (116, ["page up", "上翻页"]), (83, ["小键盘 1"]), (96, ["f5"])] as [(UInt16, [String])] {
             for name in names { #expect(matches("ctrl+" + name, code, .control) && matches(name, code), "\(name)") }
         }
+    }
+    /// 界面换了语言，旁白念的会变，用户打的字不变。
+    @Test func 旁白换了叫法_照样找得到() {
+        let old = KeyCombo.spoken
+        defer { KeyCombo.spoken = old }
+        KeyCombo.spoken[36] = "Return Key"
+        #expect(KeyCombo(36).spokenText == "Return Key")
+        for text in ["回车", "回车键", "return", "↩"] { #expect(KeyQuery(text).stroke == Keystroke(KeyCombo(36)) && KeyQuery(text).matches(Keystroke(KeyCombo(36, .command))), "\(text)") }
     }
     @Test func 写了地球仪键的只筛出带它的() {
         let query = KeyQuery("fn " + f.keyText)

@@ -53,7 +53,7 @@ import Testing
     @Test func 键帽文字不变() {
         #expect(KeyCombo(38, [.control, .command]).displayText.hasPrefix("⌃⌘") && KeyCombo(36, .command).displayText == "⌘⏎")
         #expect(KeyCombo(123, [.control, .option]).spokenText == "Control Option 左箭头" && KeyCombo(49).keyText == "空格" && KeyCombo(96).keyText == "F5")
-        #expect(KeyCombo(83).keyText == "小键盘 1" && KeyCombo(71).keyText == "键 71" && KeyCombo(83).searchNames == ["小键盘1"])
+        #expect(KeyCombo(83).keyText == "小键盘 1" && KeyCombo(71).keyText == "键 71" && KeyCombo(83).searchNames == ["小键盘1"] && KeyCombo(71).searchNames == ["键71"])
     }
     /// 不写死是哪个键：有的布局里两个键打出同一个字，也有「ß」这样转成大写就变成两个字的。
     @Test func 键帽上的字反查得到打出它的键() {
