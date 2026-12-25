@@ -410,6 +410,14 @@ import Testing
         #expect(wrong.isEmpty, "改用 tr 等写法与 Words.locale；确实不该改的，行尾写「// 不译：原因」：\n\(wrong.sorted().joined(separator: "\n"))")
     }
 
+    /// 应用里选了语言后它只剩那一种，「译成」与听写的默认会跟着界面走。测试进程里两者相同，比值查不出，只能查源码；没搬完的目录也查。
+    static func readsAppLanguages(_ source: String) -> Bool { 界面颜色.code(source).contains(/\bLocale\s*\.\s*preferredLanguages\b/.wordBoundaryKind(.simple)) }
+    @Test func 系统首选语言只从一处读() {
+        #expect(Self.readsAppLanguages("{ Locale.preferredLanguages }") && !Self.readsAppLanguages("// Locale.preferredLanguages\nenvironment.preferredLanguages()"))
+        let users = Self.modules.flatMap(\.files).filter { Self.readsAppLanguages($0.text) }.map(\.path)
+        #expect(users == [Self.sources + "Shared/Words/Words.swift"], "改用 Words.systemLanguages")
+    }
+
     @Test func 代码里的每句都在表里_表里的每条都在用() throws {
         var wrong: [String] = [], count = 0
         for module in Self.modules {

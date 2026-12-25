@@ -1,5 +1,6 @@
 import Testing
-import TranslateCommon
+@testable import TranslateCommon
+@testable import Words
 
 @Suite struct LanguagesTests {
     @Test("语言编号只留语言与文字，中文总写明简繁", arguments: [
@@ -12,8 +13,20 @@ import TranslateCommon
         #expect(Languages.system(["zh-Hans-CN"]) == "zh-Hans")
         #expect(Languages.system([]) == "zh-Hans")
     }
-    @Test("名称固定用中文，系统首选语言排最前") func namesAndOrder() {
-        #expect(["en", "zh-Hans", "zh-Hant", "ja"].map(Languages.name) == ["英语", "简体中文", "繁体中文", "日语"])
+    @Test("界面选了英文、系统首选日文时，「译成」默认仍是日文") func systemLanguageIgnoresInterface() {
+        // 应用里选的语言只写在应用自己的域。
+        let system = Words.systemLanguages(otherwise: []) { _, domain in domain == kCFPreferencesAnyApplication ? ["ja-JP", "en-JP"] : ["en"] }
+        #expect(Languages.system(system) == "ja" && Languages.system() == Languages.system(Words.systemLanguages))
+    }
+    @Test("显示的名称跟界面语言，写进模型指令的固定中文") func names() {
+        let ids = ["en", "zh-Hans", "zh-Hant", "ja"], chinese = ["英语", "简体中文", "繁体中文", "日语"], english = ["English", "Chinese, Simplified", "Chinese, Traditional", "Japanese"]
+        #expect(ids.map { Languages.name($0, in: Locale(identifier: "zh-Hans_JP")) } == chinese && ids.map { Languages.name($0, in: Locale(identifier: "en_JP")) } == english)
+        #expect(ids.map(Languages.name) == (Words.language == .en ? english : chinese))
+        #expect(ids.map(Languages.promptName) == chinese)
+    }
+    @Test("系统首选语言排最前，其余按界面语言的名称排") func order() {
+        #expect(Languages.sorted(["zh-Hans", "ja", "en", "fr", "de", "ar"], system: "ja", locale: Locale(identifier: "zh-Hans_JP")) == ["ja", "ar", "de", "fr", "zh-Hans", "en"])
+        #expect(Languages.sorted(["zh-Hans", "ja", "en", "fr", "de", "ar"], system: "ja", locale: Locale(identifier: "en_JP")) == ["ja", "ar", "zh-Hans", "en", "fr", "de"])
         let sorted = Languages.sorted(Languages.all, system: "ja")
         #expect(sorted.first == "ja")
         #expect(Set(sorted) == Set(Languages.all) && sorted.count == Languages.all.count)

@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import RecordCommon
+import Words
 
 /// 动图窗：看一段视频，选取哪一段、多大、每秒几帧、循环不循环，存成动图。
 @MainActor final class GIFResult: ResultCommands {
@@ -130,7 +131,7 @@ import RecordCommon
             await last?.value   // 前一次要解完手上那帧才停；排着来，关窗时等最后一个就够了
             guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
             try? await owner.run("预估动图大小", work: { try await export.estimate() }) { bytes in
-                if let self, !Task.isCancelled { self.guess = bytes; self.panel?.size = "约 \(bytes.formatted(.byteCount(style: .file)))" }
+                if let self, !Task.isCancelled { self.guess = bytes; self.panel?.size = "约 \(Words.size(bytes))" }
             }
         }
     }
@@ -190,7 +191,7 @@ import RecordCommon
             savedURL = file.url; isFailed = false
             hold?.release(); hold = nil
             guessing?.cancel()
-            if let bytes = (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.size] as? NSNumber { panel?.size = bytes.int64Value.formatted(.byteCount(style: .file)) }
+            if let bytes = (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.size] as? NSNumber { panel?.size = Words.size(bytes.int64Value) }
             view?.toast = .init(.done, "已保存", buttons: [.init("在访达中显示", isPrimary: false) { [files] in files.reveal([file.url]) }])
             return .success(())
         } catch {

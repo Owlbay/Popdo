@@ -104,7 +104,7 @@ extension ProviderDirectory {
             if isOver { break }
             // 等着的时候服务可能改过。每次都按现在的配置重新确认，确认与发送用的是同一份。
             let entry = try service()
-            let call = ExternalCall(ChatCompletions(), input: .init(instruction: "译成\(Languages.name(to))，保留代码和数字，只输出译文", content: .text(text), streams: entry.streams), service: entry.id)
+            let call = ExternalCall(ChatCompletions(), input: .init(instruction: "译成\(Languages.promptName(to))，保留代码和数字，只输出译文", content: .text(text), streams: entry.streams), service: entry.id)
             let approval: Approval
             do throws(ExternalError) {
                 let comeBack = stage.stepAside()

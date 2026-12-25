@@ -1,5 +1,6 @@
 import ActivityLedger
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -87,8 +88,5 @@ struct ClockText: View {
     private func text(_ elapsed: Duration) -> some View {
         Text([Self.text(elapsed), detail].compactMap(\.self).joined(separator: "，")).monospacedDigit()
     }
-    static func text(_ elapsed: Duration) -> String {
-        elapsed.formatted(.time(pattern: elapsed < .seconds(3600) ? .minuteSecond(padMinuteToLength: 2, fractionalSecondsLength: 0, roundFractionalSeconds: .down)
-            : .hourMinuteSecond(padHourToLength: 1, fractionalSecondsLength: 0, roundFractionalSeconds: .down)))
-    }
+    static func text(_ elapsed: Duration) -> String { Words.clock(elapsed) }
 }

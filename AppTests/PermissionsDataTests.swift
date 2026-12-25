@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Foundation
 @testable import MacToolkit
@@ -143,7 +144,7 @@ import Testing
         #expect(await shows("占用空间", window))
         #expect(model.storage.rows.map(\.title) == ["存档"] && model.storage.rows[0].symbol == "camera")
         #expect(await eventually { self.bytes(model) == 10 })
-        #expect(await shows(10.formatted(.byteCount(style: .file)), window))
+        #expect(await shows(Words.size(10), window))
         #expect(await canPress("清除「存档」…", window))
         try pressButton("清除「存档」…", in: window)
         try await click("取消", in: "清除「存档」")

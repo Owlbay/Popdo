@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import PluginRuntime
@@ -171,7 +172,7 @@ import PluginRuntime
         guard let status = session.status else { return [row("尚未开始"), cancel] }
         // 收尾可能卡住（如导出），此时「停止」「暂停」都不再起作用，只留取消。
         guard !session.isWindingUp else { return [row("正在收尾"), cancel] }
-        var entries = [row([status.text, status.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }].compactMap(\.self).joined(separator: " · "))]
+        var entries = [row([status.text, status.fraction.map { $0.formatted(.percent.precision(.fractionLength(0)).locale(Words.locale)) }].compactMap(\.self).joined(separator: " · "))]
         if let text = Self.clockText(of: session) {
             Self.write(text, on: entries[0])
             clocks.append((entries[0], id))

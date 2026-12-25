@@ -126,7 +126,7 @@ let package = Package(
         // 插件自己的替身，几个测试目标共用。ToolkitTestSupport 不依赖任何插件，所以另放。
         .target(name: "OCRTestSupport", dependencies: ["Contracts", "ToolkitTestSupport", "OCRCommon"], path: "Tests/OCRTestSupport"),
         .target(name: "TranslateTestSupport", dependencies: ["Contracts", "ToolkitTestSupport", "TranslateCommon"], path: "Tests/TranslateTestSupport"),
-        tests("ContractsTests", ["StageCheck"]),
+        tests("ContractsTests", ["StageCheck", "Words"]),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
         tests("PluginRuntimeTests", ["PluginRuntime"]),
         tests("WordsTests", ["Words"]),
@@ -184,7 +184,7 @@ let package = Package(
         tests("OCRExternalTests", ["OCRExternal", "OCRCommon", "OCRTestSupport", "ExternalRequests", "Providers"]),
         // 同上：拼在一起的只有这一处。
         tests("OCRFlowTests", ["OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal", "OCRTestSupport", "Selection", "ExternalRequests", "Providers"]),
-        tests("TranslateCommonTests", ["TranslateCommon", "TranslateTestSupport"]),
+        tests("TranslateCommonTests", ["TranslateCommon", "TranslateTestSupport", "Words"]),
         tests("TranslatePanelTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport", "Selection", "Look"]),
         // 会造出面板组件实例的几条：组件默认会开真窗口，与只碰状态和离屏视图的分开放。
         tests("TranslatePanelComponentTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport"]),
@@ -196,7 +196,7 @@ let package = Package(
         // 两家真实厂商拼在一起的只有这一处。
         tests("TranslateFlowTests", ["TranslateDeepL", "TranslateYoudao", "TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("SpeechCommonTests", ["SpeechCommon"]),
-        tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys"]),
+        tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys", "Words"]),
         tests("SpeechInsertTests", ["SpeechInsert", "SpeechCommon"]),
         tests("SpeechExternalTests", ["SpeechExternal", "SpeechDictation", "SpeechCommon", "MicrophoneAccess", "ExternalRequests", "Providers"]),
         tests("RecordCommonTests", ["RecordCommon", "LiveCapture", "Look"]),

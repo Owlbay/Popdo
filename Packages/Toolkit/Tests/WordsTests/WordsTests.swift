@@ -78,11 +78,13 @@ private let isChinese = Words.language == .zhHans && !Words.isLong
 
     /// 启动参数和应用内选择都落在应用自己的域或参数域，全局域不变。
     @Test func 系统首选语言只读全局域() {
-        let read = Words.systemLanguages { key, domain in
+        let read = Words.systemLanguages(otherwise: []) { key, domain in
             key != "AppleLanguages" ? nil : domain == kCFPreferencesAnyApplication ? ["ja-JP", "en-JP"] : ["en"]
         }
         #expect(read == ["ja-JP", "en-JP"])
-        #expect(Words.systemLanguages { _, _ in nil }.isEmpty)
+    }
+    @Test func 全局域没写时用备用的() {
+        #expect(Words.systemLanguages(otherwise: ["fr-FR"]) { _, _ in nil } == ["fr-FR"] && Words.systemLanguages(otherwise: ["fr-FR"]) { _, _ in [String]() } == ["fr-FR"])
     }
     @Test(arguments: [(["en-US", "zh-Hans-US"], Language.zhHans, Language.en, "Accessibility"), (["zh-Hans-CN", "en-CN"], .en, .zhHans, "辅助功能"),
                       (["ja-JP", "en-JP"], .zhHans, .zhHans, "辅助功能"), (["ja-JP"], .en, .en, "Accessibility")])

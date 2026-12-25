@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 /// 系统的东西都从这里进来，测试换成替身：不碰麦克风、不建识别器、不显示窗口、不等真实时间。
 @MainActor struct DictationEnvironment {
@@ -28,7 +29,7 @@ import Contracts
                  }
              },
              wait: { try? await Task.sleep(for: $0) },
-             preferredLanguages: { Locale.preferredLanguages },
+             preferredLanguages: { Words.systemLanguages },
              frontChanges: { body in
                  let center = NSWorkspace.shared.notificationCenter
                  // 凭据只在主线程取用一次，用来撤销。

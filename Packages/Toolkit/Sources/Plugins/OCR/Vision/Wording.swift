@@ -1,6 +1,7 @@
 import Contracts
 import Foundation
 import OCRCommon
+import Words
 
 /// 界面上出现的全部句子。要改文字只改这里，`WordingTests` 逐条核对。
 enum Wording {
@@ -23,7 +24,7 @@ enum Wording {
     static func unavailable(_ service: String) -> String { service.isEmpty ? "识字服务用不了" : "「\(service)」用不了" }
     static func tooLarge(_ bytes: Int, limit: Int?) -> String {
         // 超出一点点时也要看得出超了，所以大小往上取。
-        func size(_ bytes: Int, _ rule: FloatingPointRoundingRule) -> String { (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0...1)).rounded(rule: rule)) }
+        func size(_ bytes: Int, _ rule: FloatingPointRoundingRule) -> String { (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0...1)).rounded(rule: rule).locale(Words.locale)) }
         return "\(size(bytes, .up)) MB，" + (limit.map { "服务上限 \(size($0, .down)) MB" } ?? "超过服务上限")
     }
     static func style(_ style: OcrPreferences.CopyStyle) -> String { switch style { case .keepLines: "保留换行"; case .mergeParagraphs: "合并段落" } }

@@ -1,0 +1,114 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "permission.screen" : {
+      "comment" : "权限的短名",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screen Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录屏"
+          }
+        }
+      }
+    },
+    "录屏与系统录音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screen & System Audio Recording"
+          }
+        }
+      }
+    },
+    "无障碍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "系统设置 › 隐私与安全" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Settings › Privacy & Security"
+          }
+        }
+      }
+    },
+    "系统设置 › 隐私与安全性" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Settings › Privacy & Security"
+          }
+        }
+      }
+    },
+    "语音识别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Speech Recognition"
+          }
+        }
+      }
+    },
+    "辅助功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "隐私与安全" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Privacy & Security"
+          }
+        }
+      }
+    },
+    "隐私与安全性" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Privacy & Security"
+          }
+        }
+      }
+    },
+    "麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

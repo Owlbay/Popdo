@@ -7,6 +7,7 @@ import SpeechCommon
 import SwiftUI
 import Testing
 import ToolkitTestSupport
+import Words
 
 @MainActor @Suite("听写：设置区") struct SettingsTests {
     private func model(_ desk: Desk) -> (DictationSettingsModel, SettingsContext) {
@@ -36,6 +37,14 @@ import ToolkitTestSupport
         #expect(desk.engine.begun == ["en-US"])
         desk.engine.supports["en-US"] = nil
         #expect(model.languages.contains { $0.isOn && $0.title == DictationSettingsModel.name("en-US") })
+    }
+    @Test("语言名跟界面语言，按它排") func languageNames() async throws {
+        let desk = try await Desk(), (model, context) = model(desk)
+        defer { context.close() }
+        desk.engine.languages = ["zh-CN", "ja-JP", "en-US", "fr-FR", "de-DE"]
+        for id in desk.engine.languages { desk.engine.supports[id] = .ready }
+        #expect(model.languages.dropFirst().map(\.title) == (Words.language == .en ? ["Chinese (China mainland)", "English (United States)", "French (France)", "German (Germany)", "Japanese (Japan)"]
+            : ["德语（德国）", "法语（法国）", "日语（日本）", "英语（美国）", "中文（中国大陆）"]))
     }
     @Test("麦克风：跟随系统与各设备；拔掉的仍列着叫得出名字") func microphone() async throws {
         let desk = try await Desk(), (model, context) = model(desk)

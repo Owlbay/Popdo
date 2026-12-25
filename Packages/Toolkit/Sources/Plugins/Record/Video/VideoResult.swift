@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import RecordCommon
+import Words
 
 /// 录好的一段：给它一扇窗，存走、转成动图或不要。没存之前片段一直在恢复目录里。
 @MainActor final class VideoResult: ResultCommands {
@@ -34,7 +35,7 @@ import RecordCommon
         if window == nil {
             guard let video = LocalVideo(clip.url) else { return }   // 片段都在恢复目录里，不会不是
             let player = ClipPlayer(video, duration: clip.elapsed)
-            let view = ResultView(title: "视频", detail: "\(clip.width) × \(clip.height)，\(clip.bytes.formatted(.byteCount(style: .file)))", stage: PlayerView(player.player),
+            let view = ResultView(title: "视频", detail: "\(clip.width) × \(clip.height)，\(Words.size(clip.bytes))", stage: PlayerView(player.player),
                                   ratio: CGFloat(clip.width) / CGFloat(max(1, clip.height)), foot: PlaybackBar(player, hasAudio: clip.hasAudio))
             self.player = player; self.view = view
             if let gap { view.toast = .init(.warning, gap) }

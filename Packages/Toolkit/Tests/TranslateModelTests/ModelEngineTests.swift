@@ -60,6 +60,21 @@ import TranslateTestSupport
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(ModelDesk.key)")
         #expect(!String(decoding: data, as: UTF8.self).contains(ModelDesk.key) && !"\(desk.asked)".contains(ModelDesk.key))
     }
+    /// 界面语言一个进程只定一次，中文进程里又分不出用的是哪个语言名，所以另起一个英文的。
+    @Test("界面是英文时，确认框里与发出去的指令仍是原来的中文") func instructionInEnglish() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Languages.name("zh-Hans") == "Chinese, Simplified")   // 确实是英文界面
+            try await 模型翻译.sendsChineseInstruction()
+        }
+    }
+    private static func sendsChineseInstruction() async throws {
+        let desk = try await ModelDesk()
+        _ = try await desk.sending()
+        let data = try #require(desk.sent.first?.httpBody), body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect((body["messages"] as? [[String: String]])?.first == ["role": "system", "content": ModelDesk.instruction])
+        #expect(desk.asked.first?.rows.contains { $0.value == ModelDesk.instruction } == true)
+    }
     @Test("确认框写的就是要发的：原文、地址、模型、指令、费用", arguments: [
         ("http://127.0.0.1:11434", "127.0.0.1:11434，可能再转发到别处", "由服务决定"), ("https://llm.example.invalid/v1", "llm.example.invalid", "按用量计费"),
     ]) func summary(_ address: String, _ host: String, _ fee: String) async throws {

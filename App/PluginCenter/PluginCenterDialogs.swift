@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import PluginRuntime
@@ -45,7 +46,7 @@ import PluginRuntime
     }
 
     static func erase(_ component: ComponentManifest, bytes: Int, isOn: Bool) -> NSAlert {
-        let scope = "\(component.erasable.joined(separator: "、"))，共 \(bytes.formatted(.byteCount(style: .file)))。"
+        let scope = "\(component.erasable.joined(separator: "、"))，共 \(Words.size(bytes))。"
         let alert = make("清除「\(component.title)」的数据？", scope + (isOn ? "会先关闭\(component.title)。" : ""))
         addDestructive("清除", to: alert)
         addCancel(to: alert)

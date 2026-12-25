@@ -11,8 +11,8 @@ public enum Words {
     /// 界面语言加上用户的地区、历法、12 或 24 小时制。日期、大小、数量、排序都用它，不用 `Locale.current`：后者的语言由系统另算，可能与界面不同。
     public static var locale: Locale { locale(language, from: .current) }
 
-    /// 系统真正的首选语言，不受应用内选择影响。`Locale.preferredLanguages` 在应用里选了语言后只剩那一种。读不到时为空。
-    public static let systemLanguages = systemLanguages { CFPreferencesCopyValue($0 as CFString, $1, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) }
+    /// 系统真正的首选语言，不受应用内选择影响。`Locale.preferredLanguages` 在应用里选了语言后只剩那一种。
+    public static let systemLanguages = systemLanguages(otherwise: Locale.preferredLanguages) { CFPreferencesCopyValue($0 as CFString, $1, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) }
 
     /// 直接指定语言取一句，查不到就是中文。界面里用 `tr`；这里供测试核对译文。
     public static func text(_ value: String.LocalizationValue, in bundle: Bundle, language: Language) -> String {
@@ -55,9 +55,12 @@ public enum Words {
         return Locale(components: parts)
     }
 
-    /// - Parameter read: 按键名和域读偏好。
-    static func systemLanguages(_ read: (_ key: String, _ domain: CFString) -> Any?) -> [String] {
-        read("AppleLanguages", kCFPreferencesAnyApplication) as? [String] ?? []
+    /// - Parameters:
+    ///   - otherwise: 全局域里没写时用它：空着的话听写会说不支持、「译成」会变成中文。
+    ///   - read: 按键名和域读偏好。
+    static func systemLanguages(otherwise: [String], _ read: (_ key: String, _ domain: CFString) -> Any?) -> [String] {
+        let languages = read("AppleLanguages", kCFPreferencesAnyApplication) as? [String] ?? []
+        return languages.isEmpty ? otherwise : languages
     }
     /// 系统设置里的名字用哪种语言：系统是两种之一就用那种，否则用界面语言，因为没有对应的字。
     static func systemLanguage(_ languages: [String], interface: Language) -> Language {

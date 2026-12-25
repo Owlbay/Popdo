@@ -1,4 +1,5 @@
 import ActivityLedger
+import AppWords
 import Look
 import SwiftUI
 
@@ -11,7 +12,7 @@ struct StorageSection: View {
     }
     private func line(_ row: StorageRow) -> some View {
         SettingsRow(.item, row.title, symbol: row.symbol) {
-            Text(row.bytes.formatted(.byteCount(style: .file))).font(.system(size: 12)).monospacedDigit().foregroundStyle(.quiet)
+            Text(Words.size(row.bytes)).font(.system(size: 12)).monospacedDigit().foregroundStyle(.quiet)
             if let label = row.label {
                 let isDisabled = model.isDisabled(row)
                 Button { Task { await model.press(row) } } label: { StorageButtonLabel(row: row, isDisabled: isDisabled) }

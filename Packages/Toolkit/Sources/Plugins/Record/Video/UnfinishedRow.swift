@@ -3,6 +3,7 @@ import Foundation
 import Look
 import RecordCommon
 import SwiftUI
+import Words
 
 /// 功能页上「没录完的视频」一块；没有就不出现。组件关着时照常显示，点「恢复…」先去开启。
 public struct UnfinishedRow: View {
@@ -23,7 +24,7 @@ public struct UnfinishedRow: View {
                 CardGroup {
                     SettingsRow(.item, "没录完的视频") {
                         Button("恢复…") { Task { await Self.recover(context); usage = Self.usage(context) } }.accessibilityIdentifier("record.recover")
-                    } detail: { Text("\(usage.count) 个，\(usage.bytes.formatted(.byteCount(style: .file)))") }
+                    } detail: { Text("\(usage.count) 个，\(Words.size(usage.bytes))") }
                 }
             }
         }

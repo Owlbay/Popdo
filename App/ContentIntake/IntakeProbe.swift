@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import CoreServices
 import Foundation
@@ -34,7 +35,7 @@ enum IntakeProbe {
         if type?.conforms(to: .movie) == true { return item(.video, duration(of: file.url)) }
         if type?.conforms(to: .image) == true, type?.conforms(to: photoshop) != true,
            let picture = CGImageSourceCreateWithURL(file.url as CFURL, nil).flatMap(picture) { return item(.image, picture.size, picture.thumbnail) }
-        return item(.other, values.fileSize.map { $0.formatted(.byteCount(style: .file).locale(Locale(identifier: "zh-Hans"))) })
+        return item(.other, values.fileSize.map { Words.size($0) })
     }
 
     private static func picture(_ source: CGImageSource) -> (size: String, thumbnail: CGImage?)? {

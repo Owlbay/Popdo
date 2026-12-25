@@ -4,6 +4,7 @@ import Look
 import MicrophoneAccess
 import Observation
 import SpeechCommon
+import Words
 
 /// 设置页里的行，「更换…」「选麦克风…」打开设置时停在它们上面。
 enum DictationAnchor { static let language = "language", microphone = "microphone" }
@@ -61,15 +62,15 @@ struct MenuChoice {
     // MARK: 语言与麦克风
 
     static let standard = "跟随系统"
-    static func name(_ language: String) -> String { Locale(identifier: "zh-Hans").localizedString(forIdentifier: language) ?? language }
-    var language: String { settings.language.map(Self.name) ?? Self.standard }
+    static func name(_ language: String, in locale: Locale = Words.locale) -> String { locale.localizedString(forIdentifier: language) ?? language }
+    var language: String { settings.language.map { Self.name($0) } ?? Self.standard }
     /// 菜单打开时才查：要给每个语言建一个识别器。用外接服务时系统识别得了什么不相干，全部列出，也不建识别器。
     var languages: [MenuChoice] {
         let isSystem = transcription.map { $0.choice == .system } ?? true, chosen = settings.language
         var ids = engine.languages.filter { !isSystem || $0 == chosen || engine.support($0) != .unsupported }
         if let chosen, !ids.contains(chosen) { ids.append(chosen) }
         return [MenuChoice(title: Self.standard, isOn: chosen == nil) { [weak self] in self?.change { $0.language = nil } }]
-            + ids.map { ($0, Self.name($0)) }.sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }.map { id, name in
+            + ids.map { ($0, Self.name($0)) }.sorted { Words.compare($0.1, $1.1) == .orderedAscending }.map { id, name in
                 MenuChoice(title: name, isOn: id == chosen) { [weak self] in self?.change { $0.language = id } }
             }
     }
