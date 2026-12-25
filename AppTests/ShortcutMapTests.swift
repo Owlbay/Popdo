@@ -271,9 +271,8 @@ private final class PretendPanel: MapPanel {
         #expect(shell.calls == ["settings:hotkeys"] && app.shortcuts.selection == "map.a" && app.shortcuts.recording == nil && map.panel == nil)
         try go("文字翻译", await open())
         #expect(shell.calls.last == "settings:demo" && app.pluginCenter.landing?.component == "map.words")
-        // 没有权限：展开「当前应用」只有一行，点了才走宿主的说明与请求，不读菜单。
+        // 没有权限：「当前应用」只有一行，点了才走宿主的说明与请求，不读菜单。
         let model = try await open()
-        model.toggle(.app)
         try go("需要「辅助功能」权限", model)
         #expect(await eventually { self.permissions.requests == ["列出当前应用的快捷键"] } && permissions.opened.isEmpty)
         try await app.runtime.disable(["shortcuts.map"])

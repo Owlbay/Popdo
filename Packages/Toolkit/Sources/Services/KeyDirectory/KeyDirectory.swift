@@ -10,7 +10,7 @@ import SystemKeys
     func ownSnapshot() -> KeySnapshot
     /// 第二步。后台读系统快捷键、服务、App 快捷键，再让快捷键中心重新核对一次，然后并入、判出冲突。
     func addingSystem(to snapshot: KeySnapshot) async -> KeySnapshot
-    /// 第三步，用户点开才有。再读一个应用的菜单，换掉上次读到的。可取消；超时只有已读到的部分。
+    /// 第三步，「当前应用」展开着才有。再读一个应用的菜单，换掉上次读到的。可取消；超时只有已读到的部分。
     /// 应用是本应用自己时不读，原样返回。
     func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot
     /// 自己的绑定变了：重取自己的键，用快照里已有的系统数据重判。不读系统，不重新核对。
