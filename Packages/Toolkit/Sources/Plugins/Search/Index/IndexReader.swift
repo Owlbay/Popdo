@@ -43,8 +43,11 @@ actor IndexReader {
         if opened == nil { opened = try Self.open(in: folder) }
         guard let database = opened, try !isSkipped || Self.hasSkipped(database) else { return answer }
         do {
-            var scan = try Scan(query, now: now, isSkipped: isSkipped, limit: limit, roots: roots, database: database)
-            try database.interruptible(by: flag) { try scan.run() }
+            let scan = try database.snapshot {
+                var scan = try Scan(query, now: now, isSkipped: isSkipped, limit: limit, roots: roots, database: database)
+                try database.interruptible(by: flag) { try scan.run() }
+                return scan
+            }
             answer.hits = scan.hits.map { see($0, in: roots, by: flag) }; answer.hidden = scan.hidden; answer.stale = scan.stale; answer.counts = scan.counts
             return answer
         } catch { if error as? StoreFailure != .interrupted { opened = nil }; throw error }
@@ -63,21 +66,23 @@ actor IndexReader {
         if opened == nil { opened = try Self.open(in: folder) }
         guard let database = opened else { return [:] }
         do {
-            guard try Self.hasSkipped(database) else { return [:] }
-            let tops = try RootRow.tops(of: roots, RootRow.all(in: database), in: database)
-            var found: [String: CacheRule.ID] = [:]
-            for path in paths {
-                // 最里层的那个已添加目录说了算，它自己从不略过。
-                guard let (index, names) = roots.indices.compactMap({ index in roots[index].path.flatMap { Relative.parts(path, below: $0) }.map { (index, $0) } }).min(by: { $0.1.count < $1.1.count }), var current = tops[index] else { continue }
-                var above: CacheRule.ID?
-                for (depth, name) in names.enumerated() {
-                    guard let next = try database.child(name, of: current) else { found[path] = above; break }
-                    current = next
-                    above = try database.first("select rule from skipped where entry = ?", .int(current)) { $0.text(0) }
-                    if depth == names.count - 1 { found[path] = above }
+            return try database.snapshot {
+                guard try Self.hasSkipped(database) else { return [:] }
+                let tops = try RootRow.tops(of: roots, RootRow.all(in: database), in: database)
+                var found: [String: CacheRule.ID] = [:]
+                for path in paths {
+                    // 最里层的那个已添加目录说了算，它自己从不略过。
+                    guard let (index, names) = roots.indices.compactMap({ index in roots[index].path.flatMap { Relative.parts(path, below: $0) }.map { (index, $0) } }).min(by: { $0.1.count < $1.1.count }), var current = tops[index] else { continue }
+                    var above: CacheRule.ID?
+                    for (depth, name) in names.enumerated() {
+                        guard let next = try database.child(name, of: current) else { found[path] = above; break }
+                        current = next
+                        above = try database.first("select rule from skipped where entry = ?", .int(current)) { $0.text(0) }
+                        if depth == names.count - 1 { found[path] = above }
+                    }
                 }
+                return found
             }
-            return found
         } catch { opened = nil; throw error }
     }
 }

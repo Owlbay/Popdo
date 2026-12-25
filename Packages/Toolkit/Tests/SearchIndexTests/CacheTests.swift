@@ -401,6 +401,35 @@ import ToolkitTestSupport
         #expect(try await bench.matches())
         #expect(world.listed.isEmpty)
     }
+    /// 外层略过的那一批提交时，里面单独添加的从共用外层的行变成自己一棵树。查询要问库好几句，前后两种样子不能各看一半。
+    @Test func 查到一半_里面单独添加的正好分出去_照样查得到() async throws {
+        OldIndex.build(in: world)
+        try OldIndex.data().write(to: bench.folder.appending(path: Schema.file))
+        let folder = bench.folder, isDone = StopFlag(), reader = IndexReader(folder: folder, disk: world)
+        let views = OldIndex.roots.map { RootView(id: $0.id, title: $0.title, path: $0.path, display: .current, isPaused: false, isLocal: true) }
+        // 两句之间的空档很短，撞一次多半撞不上：来回分出去、并回来，一边不停地查。
+        let writer = Task.detached {
+            defer { isDone.raise() }
+            let database = try Schema.open(in: folder), outer = OldIndex.roots[0].id.uuidString, inner = OldIndex.roots[1].id.uuidString
+            func root(_ key: String) throws -> Int64 { try #require(try database.first("select id from root where key = ?", .text(key)) { $0.int(0) }) }
+            let (shared, own) = (try root(outer), try root(inner))
+            let (entry, parent) = try #require(try database.first("select id, parent from entry where name = '成品' and kind = 1") { ($0.int(0), $0.int(1)) })
+            for round in 0..<4000 {
+                let isApart = round % 2 == 0
+                try database.transaction {
+                    try database.run("update entry set parent = ?, tree = ? where id = ?", .int(isApart ? 0 : parent), .int(isApart ? own : shared), .int(entry))
+                    try database.run("update root set entry = ? where id = ?", .int(isApart ? entry : 0), .int(own))
+                }
+            }
+        }
+        var asked = 0, missed = 0
+        while !isDone.isRaised {
+            asked += 1
+            if try await reader.find(.parse("图.png"), limit: 9, in: views, by: StopFlag()).hits.map(\.path) != [OldIndex.inner + "/图.png"] { missed += 1 }
+        }
+        try await writer.value
+        #expect(missed == 0, "查了 \(asked) 次")
+    }
     @Test func 升级时用户自己挡着标志文件_照样认得() async throws {
         make("缓存/a.o", "缓存/里/b.o")
         world.make(work + "/缓存/CACHEDIR.TAG").text = Self.tag

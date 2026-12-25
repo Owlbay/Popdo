@@ -118,6 +118,12 @@ final class Database {
             throw error
         }
     }
+    /// 里面的几句看到的是同一刻的库：各查各的话，写入的一方可能正好在两句之间提交，前后对不上。
+    func snapshot<T>(_ body: () throws -> T) throws -> T {
+        try run("begin")
+        defer { sqlite3_exec(handle, "rollback", nil, nil, nil) }
+        return try body()
+    }
     /// 每执行一小段就问一次要不要停；停下时正在跑的那句抛 `.interrupted`。凭每次查询自己的旗子，晚到的取消打断不了下一次查询。
     func interruptible<T>(by flag: StopFlag, _ body: () throws -> T) rethrows -> T {
         sqlite3_progress_handler(handle, 2000, { Unmanaged<StopFlag>.fromOpaque($0!).takeUnretainedValue().isRaised ? 1 : 0 }, Unmanaged.passUnretained(flag).toOpaque())
