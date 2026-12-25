@@ -77,6 +77,90 @@ import ToolkitTestSupport
         #expect(try await bench.search("x15").isEmpty)
     }
 
+    // MARK: 打错字（规格 search-extras 第 5 节）
+
+    private func install(_ names: String...) { for name in names { bench.disk.put("/Applications/\(name).app", id: name) } }
+    /// 猜的那几个的名称。混进正常命中的算错。
+    private func guesses(_ text: String) async throws -> [String] {
+        let found = try await bench.search(text)
+        #expect(found.allSatisfy { $0.isGuess }, "\(text)")
+        return found.map(\.title)
+    }
+    @Test func 打错一两处也猜得到_全名_每个词_全拼与它们的开头() async throws {
+        install("WeChat", "Visual Studio Code", "Google Chrome", "Final_Cut-Pro")
+        bench.disk.put("/Applications/记账本.app", id: "books", others: ["Moneybook"])
+        for (text, name) in [("wecaht", "WeChat"), ("WECAHT", "WeChat"), ("wechqt", "WeChat"), ("wechhat", "WeChat"), ("wecat", "WeChat"),   // 打反、换、多、少
+                             ("wehca", "WeChat"), ("visaul studio", "Visual Studio Code"), ("vsiual studoi", "Visual Studio Code"),   // 开头
+                             ("stduio", "Visual Studio Code"), ("chrmoe", "Google Chrome"), ("fianl", "Final_Cut-Pro"),   // 每个词
+                             ("liangshizhoa", "量时照"), ("liangshzi", "量时照"), ("mnoeybook", "记账本")] {   // 全拼与别的叫法
+            #expect(try await guesses(text) == [name], "\(text)")
+        }
+        #expect(try await guesses("ledegr") == ["流水账"])   // 画板 SearchExtraStates「打错了」
+    }
+    @Test func 三个字母不猜_四到七个容一处_八个起容两处() async throws {
+        install("Maps", "Abcdefgh", "Zoom")
+        for text in ["map1", "mpa", "mxp", "zom", "2026", "  "] { #expect(try await bench.search(text).allSatisfy { !$0.isGuess }, "\(text)") }
+        #expect(try await guesses("mpas") == ["Maps"])
+        #expect(try await guesses("mxxs").isEmpty)
+        #expect(try await guesses("xbcdefy").isEmpty)          // 七个字母，两处
+        #expect(try await guesses("xbcdefgy") == ["Abcdefgh"])   // 八个字母，两处
+        #expect(try await guesses("xbcyefgz").isEmpty)         // 三处
+    }
+    @Test func 缩写与别名不容错_有正常命中就不猜() async throws {
+        install("Visual Studio Code", "Slack", "Slock")
+        bench.settings = AppsSettings(aliases: [alias("jizhang", shared)])
+        #expect(try await guesses("vscdoe").isEmpty)
+        #expect(try await guesses("jizhnag").isEmpty)
+        let found = try await bench.search("slack"); #expect(found.map(\.title) == ["Slack"] && !found[0].isGuess)
+        #expect(try await guesses("流水帐本子").isEmpty)
+    }
+    @Test func 至多三个_差得少的在前_再是常打开的() async throws {
+        install("Notable", "Notably", "Notabla", "Notabel")
+        #expect(try await guesses("notabxe") == ["Notable"])
+        bench.settings.opens.add("/Applications/Notably.app", id: "Notably")
+        #expect(try await guesses("notabqq").isEmpty)
+        #expect(try await guesses("notabl1") == ["Notably", "Notabla", "Notable"])
+        install("Notablexy")   // 八个字母，差一处的在差两处、常打开的前面
+        #expect(try await guesses("notablxey").first == "Notablexy")
+    }
+    @Test func 猜的不算条数_照样打得开_没有猜的才给添加应用文件夹() async throws {
+        install("WeChat")
+        func answer(_ text: String, _ category: SearchCategory?) async throws -> SearchBatch {
+            let answer = AppsBench.Answer()
+            await (try bench.component.search("apps", SearchRequest(session: UUID(), text: text, category: category)) { answer.batches.append($0) })?.value
+            return try #require(answer.batches.last)
+        }
+        for category in [nil, SearchCategory.apps] {
+            let batch = try await answer("wecaht", category)
+            #expect(batch.items.map(\.title) == ["WeChat"] && batch.items[0].isGuess && batch.emptyActions.isEmpty && batch.isFinal && batch.counts == [.apps: SearchCount(value: 0, isExact: true)])
+        }
+        #expect(try await answer("qqqqqq", .apps).emptyActions.count == 1)
+        #expect(try await answer("", .apps).items.allSatisfy { !$0.isGuess })
+        let row = try #require(try await bench.search("wecaht").first)
+        #expect(await row.verify?() == nil); try await bench.act("open", on: row)
+        #expect(bench.workspace.calls == [.open("/Applications/WeChat.app", newInstance: false)])
+    }
+    @Test func 三百个应用猜一次不过5毫秒() async {
+        let child = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { do { try await 应用搜索().guessesQuickly() } catch { Issue.record("\(error)") } }
+        print(String(decoding: child?.standardOutputContent ?? [], as: UTF8.self), terminator: "")
+    }
+    private func guessesQuickly() async throws {
+        let words = ["Visual", "Studio", "Photo", "Music", "Final", "Office", "Remote", "Desktop", "Player", "Editor", "Manager", "Browser"], han = ["微信", "照片", "音乐", "日历", "备忘"]
+        for index in 0..<300 {
+            let name = index % 3 == 0 ? "\(han[index % 5])\(han[index / 5 % 5])\(index)" : "\(words[index % 12]) \(words[index / 12 % 12]) \(index)"
+            bench.disk.put("/Applications/\(name).app", id: name, others: ["\(words[index / 7 % 12]) App \(index)"])
+        }
+        let catalog = try AppCatalog.read(adding: [], from: bench.disk, reusing: nil)
+        #expect(catalog.apps.count >= 300)
+        // 字母多的容两处，比得最多；头几个字母与很多应用相同的，走得最远。
+        for text in ["visaul stduio", "zhoapian", "ofifce manaegr", "qqqqqqqqqqqqqqqqqqq", "phtoo"] {
+            var best = Duration.seconds(9)
+            for _ in 0..<5 { let cost = Cost(); _ = catalog.guesses(text); best = min(best, cost.spent) }
+            print("\(catalog.apps.count) 个应用，猜「\(text)」一次 \(best)")
+            #expect(best <= .milliseconds(5), "\(text) \(best)")
+        }
+    }
+
     // MARK: 常用的在前
 
     @Test func 同一级别里常打开的在前_不越过完全同名的_打开成功才记() async throws {

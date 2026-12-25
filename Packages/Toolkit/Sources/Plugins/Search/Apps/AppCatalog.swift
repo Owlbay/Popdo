@@ -62,7 +62,7 @@ struct AppCatalog: Sendable, Equatable {
         }
     }
 
-    struct Match { var app: InstalledApp, level: Int; /* 靠别名命中的才有 */ var alias: String? }
+    struct Match { var app: InstalledApp, level: Int; /* 靠别名命中的才有 */ var alias: String?; /* 打错了字猜的 */ var isGuess = false }
 
     /// 空输入的「应用」：全部，按名称排，数字照访达的次序。
     func all() -> [Match] {
@@ -99,5 +99,56 @@ struct AppCatalog: Sendable, Equatable {
             return (a.match.level, a.rest, -a.score, x.count, x, a.index) < (b.match.level, b.rest, -b.score, y.count, y, b.index)
         }
         .map(\.match)
+    }
+
+    /// 打错字时猜的，至多三个，差得少的在前，再是常打开的。只在 `matches` 一个也没有时用。
+    /// 比名称、名称里的每个词、全拼，以及它们同样长的开头；缩写与别名太短，不比。
+    func guesses(_ text: String, opens: OpenRanks = OpenRanks()) -> [Match] {
+        let whole = Names.fold(text), needle = Array(whole.utf8), spelled = Array(Names.spelling(whole).utf8)
+        let letters = needle.count { Self.isLetter($0) }, limit = letters < 4 ? 0 : letters < 8 ? 1 : 2
+        guard limit > 0, needle.allSatisfy({ $0 < 0x80 }) else { return [] }
+        return apps.enumerated().compactMap { index, app -> (index: Int, typos: Int, score: Double, match: Match)? in
+            var best = limit + 1
+            func compare(_ needle: [UInt8], _ name: [UInt8], _ start: Int, _ end: Int) {
+                if best > 0, let typos = Self.typos(needle, 0, name, start, end, limit: best - 1) { best = typos }
+                if best > 0, end - start > needle.count, let typos = Self.typos(needle, 0, name, start, start + needle.count, limit: best - 1) { best = typos }
+            }
+            for key in app.keys {
+                let name = Array(key.fold.utf8)
+                compare(needle, name, 0, name.count)
+                var start = 0, end = 0
+                while end <= name.count {
+                    if end == name.count || !Self.isWord(name[end]) {
+                        if start < end, end - start < name.count { compare(needle, name, start, end) }
+                        start = end + 1
+                    }
+                    end += 1
+                }
+                if !key.py.isEmpty { compare(spelled, Array(key.py.utf8), 0, key.py.utf8.count) }
+            }
+            return best > limit ? nil : (index, best, opens.score(app.path, id: app.info.bundleID), Match(app: app, level: 3, isGuess: true))
+        }
+        .sorted { a, b in
+            let (x, y) = (a.match.app.info.name, b.match.app.info.name)
+            return (a.typos, -a.score, x.count, x, a.index) < (b.typos, -b.score, y.count, y, b.index)
+        }
+        .prefix(3).map(\.match)
+    }
+    private static func isLetter(_ byte: UInt8) -> Bool { byte >= 0x61 && byte <= 0x7A }
+    /// 汉字等也算在词里，不从中间断开。
+    private static func isWord(_ byte: UInt8) -> Bool { isLetter(byte) || byte >= 0x30 && byte <= 0x39 || byte >= 0x80 }
+    /// `a` 从第 `i` 个起，与 `b` 从第 `j` 个到 `end` 之前，差几处：换、多、少一个字母，或相邻两个打反，各算一处。超过 `limit` 是 nil。
+    /// 传下标不切片：每打一个字都要比几千次。
+    private static func typos(_ a: [UInt8], _ i: Int, _ b: [UInt8], _ j: Int, _ end: Int, limit: Int) -> Int? {
+        guard limit >= 0, abs((a.count - i) - (end - j)) <= limit else { return nil }
+        var i = i, j = j
+        while i < a.count, j < end, a[i] == b[j] { i += 1; j += 1 }
+        if i == a.count || j == end { return a.count - i + end - j }
+        guard limit > 0 else { return nil }
+        var best = limit + 1
+        func skip(_ x: Int, _ y: Int) { if let rest = typos(a, i + x, b, j + y, end, limit: best - 2) { best = rest + 1 } }
+        if i + 1 < a.count, j + 1 < end, a[i] == b[j + 1], a[i + 1] == b[j] { skip(2, 2) }
+        skip(1, 1); skip(1, 0); skip(0, 1)
+        return best > limit ? nil : best
     }
 }

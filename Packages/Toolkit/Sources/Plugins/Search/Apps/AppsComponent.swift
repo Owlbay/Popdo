@@ -100,9 +100,11 @@ public final class AppsComponent: SearchProviding {
         }
         let isBlank = request.text.allSatisfy(\.isWhitespace), isApps = request.category == .apps
         let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases, pins: settings.pins, opens: settings.opens.ranks())) ?? []
-        let running = found.isEmpty ? [] : (try? context.service(.appWorkspace))?.runningApps() ?? []
+        // 一个也没有才猜。条数不算它们：那不是找到的。
+        let listed = found.isEmpty && !isBlank ? catalog?.guesses(request.text, opens: settings.opens.ranks()) ?? [] : found
+        let running = listed.isEmpty ? [] : (try? context.service(.appWorkspace))?.runningApps() ?? []
         // 全给：分组时面板自己收成几条加组末一行，只有应用一组时要能全部展开。
-        update(SearchBatch(items: found.map { match in row(match, isRunning: running.contains(match.app.real), pin: settings.pins.first { $0.matches(match.app) }) }, isFinal: isFinal, emptyActions: isApps && isFinal && found.isEmpty ? [addFolder] : [], failure: failure,
+        update(SearchBatch(items: listed.map { match in row(match, isRunning: running.contains(match.app.real), pin: settings.pins.first { $0.matches(match.app) }) }, isFinal: isFinal, emptyActions: isApps && isFinal && listed.isEmpty ? [addFolder] : [], failure: failure,
                            counts: [.apps: SearchCount(value: found.count, isExact: isFinal)]))
     }
     /// 「应用」没有结果时：要找的可能在别的文件夹里。
@@ -179,7 +181,7 @@ public final class AppsComponent: SearchProviding {
         let lost = isStart ? "不在了" : "应用不在原处了"
         return SearchResult(id: app.path, title: app.info.name, icon: .file(url), subtitle: isStart ? nil : app.place, origin: "应用", level: match.level,
                             accessories: accessories, actions: actions, dragFile: url,
-                            verify: { [weak self] in if let self { await check(app, lost) } else { lost } }, pinnedAt: pin?.pinnedAt)
+                            verify: { [weak self] in if let self { await check(app, lost) } else { lost } }, isGuess: match.isGuess, pinnedAt: pin?.pinnedAt)
     }
     private func pin(_ app: InstalledApp, as pin: PinnedApp?) -> SearchResult.Action {
         if let pin { return .init(id: "unpin", title: "取消固定", symbol: "pin.slash", staysOpen: true, effect: .run { [weak self] () throws(ActionError) in try self?.changePins { $0.removeAll { $0.path == pin.path && $0.bundleID == pin.bundleID } } }) }

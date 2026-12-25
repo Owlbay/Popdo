@@ -387,6 +387,11 @@ import Testing
         #expect(log.said == ["文件夹，标题夹二，测试", "文件，标题文，测试", "标题文二，测试", "标题文，测试"])
         #expect((shown().labeled("标题夹")?.value as? String)?.contains("文件夹") == true)
     }
+    @Test func 走到猜的应用时念可能是() {
+        var guess = row("猜"); guess.category = .apps; guess.isGuess = true
+        fill(row("文"), guess); press(#selector(NSResponder.moveDown(_:))); press(#selector(NSResponder.moveUp(_:)))
+        #expect(log.said == ["标题猜，可能是，测试", "文件，标题文，测试"])
+    }
     @Test func 动作是旁白的自定操作_与动作层同一份() async throws {
         var folder = row("1", act("打开"), act("复制文件"), act("复制路径"), act("改名", "改名…", as: .edit(SearchEdit(text: "a") { _ in SearchOutcome(text: "") })))
         folder.enter = SearchToken(id: "1", source: "a", title: "标题1", symbol: "folder", value: "at:1", trail: []); fill(folder); let list = shown()

@@ -108,3 +108,21 @@ final class FakeAppFolders: AppFolders {
     func write(_ content: Content) async throws(ActionError) { if case .text(let text) = content { written.append(text) } }
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
 }
+
+/// 从建它起花掉的时间：处理器算了多久，加上什么也没在算的时候。机器空闲时不少于墙钟；机器忙时，轮不到处理器的那段不算。
+/// 数的是整个进程，所以限时的用例各在自己的子进程里跑（`processExitsWith`，里面抛出的错误要接住，不然算崩溃）。与 `SearchFilesTests` 里的是同一份：两个测试目标互相看不到。
+struct Cost {
+    private let start = Self.now
+    private static var now: (wall: UInt64, busy: UInt64, runnable: UInt64) {
+        var info = rusage_info_v4()
+        let code = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) } }
+        precondition(code == 0)
+        return (mach_absolute_time(), info.ri_user_time + info.ri_system_time, info.ri_runnable_time)
+    }
+    var spent: Duration {
+        let now = Self.now, wall = now.wall - start.wall, runnable = now.runnable - start.runnable   // 能跑的时间：在跑的与等处理器的
+        var base = mach_timebase_info()
+        mach_timebase_info(&base)
+        return .nanoseconds(Int64((now.busy - start.busy + (wall > runnable ? wall - runnable : 0)) * UInt64(base.numer) / UInt64(base.denom)))
+    }
+}

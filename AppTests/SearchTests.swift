@@ -602,6 +602,60 @@ import Testing
         #expect(await eventually { model.status == "文件不在原处了" } && !model.hasMoreActions); model.toggleActions(); #expect(!model.isActionsOpen)
     }
 
+    // MARK: 可能是（规格 search-extras 第 5 节）
+
+    func guess(_ id: String) -> SearchResult { var row = row(id, level: 3); row.subtitle = "应用程序"; row.isGuess = true; return row }
+    /// 除了 `names` 里的，都答「没有」。
+    func answerNothing(except names: String...) { for source in [commands, apps, files, other] where !names.contains(source.descriptor.id) { source.update.last!(.finished([])) } }
+    @Test func 只有猜的_全部答完才选中第一个_组名写可能是_不写没有结果() {
+        let model = model()
+        apps.update.last!(.finished([guess("甲"), guess("乙")])); commands.update.last!(.finished([])); other.update.last!(.finished([]))
+        #expect(ids(model) == ["甲", "乙"] && model.selection == nil && model.pending == nil && model.focus == nil)   // 文件还在查
+        files.update.last!(.finished([]))
+        #expect(model.selection?.item == "甲" && model.pending != nil && !model.isEmptyResult && model.blocks.map(\.heading) == ["可能是", nil] && titles(model).isEmpty)
+        #expect(height(model) == 16 + 28 + 50 * 2 && model.summary == "可能是 2 项" && model.group == nil && model.selected?.spokenDetail.hasPrefix("可能是，") == true)
+        #expect(model.selected?.kind == "可能是" && model.selected?.spokenDetail.components(separatedBy: "可能是").count == 2)   // 走到这一行时念的是 kind，没有组名可念
+        let texts = view(model).texts
+        #expect(texts.contains("可能是") && !texts.contains("应用 2 项") && !texts.contains("没有结果"))
+    }
+    @Test func 命令或应用找到了就不画猜的_只有文件时画在最后_不抢选中() {
+        let model = model()
+        apps.update.last!(.finished([guess("猜")])); commands.update.last!(.finished([row("命")])); files.update.last!(.finished([])); other.update.last!(.finished([]))
+        #expect(ids(model) == ["命"] && titles(model).isEmpty && model.selection?.item == "命")
+        model.type("词二"); apps.update.last!(.finished([row("应"), guess("猜")])); answerNothing(except: "应用"); #expect(ids(model) == ["应"])
+        model.type("词三"); apps.update.last!(.finished([guess("猜")])); commands.update.last!(.finished([])); other.update.last!(.finished([row("交", level: SearchModel.lastLevel)]))
+        files.update.last!(.finished((0..<6).map { row("文\($0)", .files) } + [row("夹", .folders)]))
+        #expect(ids(model) == ["夹", "文0", "文1", "文2", "文3", "all.files", "交", "猜"] && model.blocks.compactMap(\.heading) == ["文件夹", "文件", "可能是"] && model.selection?.item == "夹")
+        #expect(model.summary == "文件夹 1 项，文件 6 项，可能是 1 项")
+    }
+    @Test func 已选中的猜的_文件与命令晚到也不变() {
+        let model = model()
+        apps.update.last!(.finished([guess("甲"), guess("乙")])); other.update.last!(.finished([]))
+        model.move(1); model.move(1); #expect(model.selection?.item == "乙")   // 没答完不替他选，他自己可以选
+        files.update.last!(.finished([row("文", .files)])); #expect(ids(model) == ["文", "甲", "乙"] && model.selection?.item == "乙" && model.pending != nil)
+        commands.update.last!(.finished([row("命")])); #expect(ids(model) == ["命", "文", "甲", "乙"] && model.selection?.item == "乙" && model.pending != nil)
+        // 默认选中的也一样：重查时命令多出一条，回车还是它。
+        model.type("词二"); apps.update.last!(.finished([guess("甲"), guess("乙")])); answerNothing(except: "应用"); #expect(model.selection?.item == "甲")
+        model.refresh(); commands.update.last!(.finished([row("命")]))
+        #expect(ids(model).prefix(2) == ["命", "甲"] && model.selection?.item == "甲" && !ids(model).contains("乙"))
+    }
+    @Test func 猜的后来真找到了就回到应用一组_没有了就留在原位变灰() {
+        let model = model()
+        apps.update.last!(.partial([guess("甲"), guess("乙")])); model.move(1); model.move(1); #expect(model.selection?.item == "乙")
+        apps.update.last!(.finished([row("乙")])); #expect(ids(model) == ["乙"] && model.blocks.first?.heading == "应用" && model.selected?.unavailable == nil)
+        model.type("词二"); apps.update.last!(.partial([guess("甲"), guess("乙")])); model.move(1); model.move(1)
+        apps.update.last!(.finished([guess("甲")])); #expect(ids(model) == ["甲", "乙"] && model.selected?.unavailable == "已失效，请重新选择" && model.blocks.compactMap(\.heading) == ["可能是"])
+    }
+    @Test func 只看应用时同样有_文件_文件夹_命令里没有() {
+        let model = model(); model.choose(.apps); apps.update.last!(.finished([guess("猜")]))
+        #expect(ids(model) == ["猜"] && model.blocks.map(\.heading) == ["可能是"] && model.selection?.item == "猜" && !model.isEmptyResult)
+        let asked = apps.requests.count
+        for category in [SearchCategory.files, .folders, .commands] {
+            model.choose(category); (category == .commands ? commands : files).update.last!(.finished([]))
+            #expect(model.isEmptyResult && apps.requests.count == asked)
+        }
+    }
+
     func view(_ model: SearchModel, _ run: @escaping (SearchResult.Action) -> Void = { _ in }) -> Offstage {
         Offstage(SearchView(model: model, field: NSTextField()) {} run: { run($0) }, width: SearchLayout.width, height: SearchLayout.height(of: model))
     }

@@ -46,8 +46,8 @@ extension SearchCategory {
         var leftover: [SearchResult.Action] { isGone && item.pinnedAt != nil ? item.actions.filter { $0.id == SearchModel.unpin } : [] }
         /// 更多动作里能做的。
         var offered: [SearchResult.Action] { unavailable == nil ? total == nil ? item.actions : [] : leftover }
-        /// 看图标认得出是文件夹，念的时候要说。
-        var kind: String? { category == .folders && total == nil ? "文件夹" : nil }
+        /// 看图标认得出是文件夹，看组名知道是猜的，念的时候要说。
+        var kind: String? { item.isGuess ? "可能是" : category == .folders && total == nil ? "文件夹" : nil }
         /// 对应磁盘上的哪一个。悬停时写出完整路径。
         var file: URL? { item.dragFile ?? item.quickLook ?? { if case .file(let file) = item.icon { file } else { nil } }() }
         /// 列表里有同名的，要写出归属才分得清。
@@ -138,7 +138,7 @@ extension SearchCategory {
     private struct Work { let id: Int, title: String, task: Task<Void, Never>; var isShown = false, isCancelled = false }
     /// 改动的结果，写在底栏，下次输入时撤下。
     private struct Outcome { let text: String; var row: RowID?, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? }
-    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false, isPinned = false }
+    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false, isPinned = false, isGuess = false }
     /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
     struct Block: Identifiable {
         enum Content { case row(Row), strip(Strip) }
@@ -148,8 +148,10 @@ extension SearchCategory {
         var title: SearchCategory?
         /// 是「固定」一组的第一行。
         var isFirstPinned = false
+        /// 是「可能是」一组的第一行。
+        var isFirstGuess = false
         /// 画出来的组名。
-        var heading: String? { isFirstPinned ? "固定" : title?.title }
+        var heading: String? { isFirstPinned ? "固定" : isFirstGuess ? "可能是" : title?.title }
         /// 它上面是这一层，从它开始是更深处的，中间一道分界。
         var isFirstDeeper = false
         /// 刚打开时放在最上面的卡，下面隔开一点才是别的。
@@ -337,6 +339,7 @@ extension SearchCategory {
                 Block(content: .row(row), isFirstDeeper: index > 0 && row.item.isDeeper && !group.rows[index - 1].item.isDeeper)
             } + group.strips.map { Block(content: .strip($0), isLead: group.isLead) }
             if isSplit, !blocks.isEmpty { blocks[0].title = group.category; blocks[0].isFirstPinned = group.isPinned }
+            if group.isGuess { blocks[0].isFirstGuess = true }   // 只有这一组也要写，免得看成找到了
             return blocks
         }
     }
@@ -399,12 +402,12 @@ extension SearchCategory {
     /// Quick Look 正在看的文件，跟着选中行走。
     var quickLook: URL? { previewed }
     /// 选中的在哪一组；只有一组时不分，也就没有。
-    var group: SearchCategory? { isSplit && !groups.contains { $0.isPinned && $0.rows.contains { $0.id == selection } } ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
+    var group: SearchCategory? { isSplit && !groups.contains { ($0.isPinned || $0.isGuess) && $0.rows.contains { $0.id == selection } } ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
     /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
     var summary: String {
         if isStart { return "" }   // 还没找什么
         if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
-        return groups.compactMap { group in group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
+        return groups.compactMap { group in group.isGuess ? "可能是 \(group.rows.count) 项" : group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
     }
 
     // MARK: 查询
@@ -654,24 +657,28 @@ extension SearchCategory {
         }
         if !isLoading { isSettled = true }
         var seen: Set<RowID> = []
-        let found = sources.flatMap { source in
+        var found = sources.flatMap { source in
             (batches[source.id]?.items ?? []).map {
                 Row(id: RowID(source: source.id, item: $0.id), item: $0, category: $0.category ?? (source.categories.count == 1 ? source.categories.first : nil), unavailable: $0.unavailable)
             }
         }.filter { (category == nil || $0.category == category) && seen.insert($0.id).inserted }
+        // 猜的另放一组。命令与应用找到了就不画，但选中过的留着：命令晚到，也不能让选中的没了（HST-04）。
+        let isFound = found.contains { !$0.item.isGuess && ($0.category == .commands || $0.category == .apps) }
+        let guesses = guessGroup(found.filter { $0.item.isGuess && (!isFound || visited.contains($0.id)) }, seen: seen)
+        found.removeAll(where: \.item.isGuess)
         // 刚打开时固定的自成一组，几个来源的混在一起照固定的先后排。
         let pinned = isStart ? pinnedGroup(found.filter { $0.item.pinnedAt != nil }, seen: seen) : nil
         // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
         let listed = Dictionary(grouping: (pinned == nil ? found : found.filter { $0.item.pinnedAt == nil }).enumerated(), by: \.element.category).mapValues { rows in
             rows.sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
         }
-        let lost = lost(from: groups.filter { !$0.isPinned }, seen: seen)
+        let lost = lost(from: groups.filter { !$0.isPinned && !$0.isGuess }, seen: seen)
         // 刚打开时要先做选择的卡放在最上面，不算哪一组；选中的仍是下面第一条。
         let cards = isStart ? strips.filter(\.isCard) : []
         var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { category ?? $0 } }
         // 选中的若是组末一行，它那一组就一直在。
         let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
-        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled || pinned != nil)
+        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled || pinned != nil || guesses != nil)
 
         let built = present.map { category -> Group in
             let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && pinned == nil && category != nil   // 只因为有固定的才写组名的，命令照旧全列
@@ -699,7 +706,7 @@ extension SearchCategory {
             case nil: (3, 0, 0)
             }
         }
-        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (pinned.map { [$0] } ?? []) + built.sorted { place($0) < place($1) }
+        groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (pinned.map { [$0] } ?? []) + built.sorted { place($0) < place($1) } + (guesses.map { [$0] } ?? [])
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
         for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)
@@ -709,11 +716,16 @@ extension SearchCategory {
         // 停着的按钮撤下了：按过的回到默认的选中；没按过的还占着，回车不能落到别的上面。
         if let old = stop { if let index = stops.firstIndex(of: old.id) { stop?.index = index } else if old.press != nil, !isLoading { stop = nil } }
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
-        // 垫底的几行要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」上。
+        // 垫底的几行与猜的要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」或猜的应用上。
         if selection == nil, stop == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
-        if selection == nil, stop == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel } ?? (isLoading ? nil : rows.first))?.id }
+        if selection == nil, stop == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel && !$0.item.isGuess } ?? (isLoading ? nil : rows.first))?.id }
         if selected?.canRun == true { couldRun = true }
         if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
+    }
+    private func guessGroup(_ found: [Row], seen: Set<RowID>) -> Group? {
+        var rows = found
+        for (index, row) in lost(from: groups.filter(\.isGuess), seen: seen)[nil] ?? [] { rows.insert(row, at: min(index, rows.count)) }
+        return rows.isEmpty ? nil : Group(category: nil, rows: rows, isGuess: true)
     }
     private func pinnedGroup(_ found: [Row], seen: Set<RowID>) -> Group? {
         let all = found.sorted { $0.item.pinnedAt! < $1.item.pinnedAt! }
