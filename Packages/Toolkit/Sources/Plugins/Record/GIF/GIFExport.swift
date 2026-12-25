@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 用户在窗口里选的，存进偏好下次沿用。
 struct GIFOptions: Codable, Equatable, Sendable {
@@ -101,12 +102,12 @@ struct GIFExport: Sendable {
 
     // MARK: 出错
 
-    static func explain(_ error: any Error, else text: String = "导出出错") -> ActionError {
-        if let error = error as? ActionError { if case .failed(.diskFull, _) = error { return .failed(.diskFull, "磁盘已满") }; return error }
+    static func explain(_ error: any Error, else text: String = tr("导出出错")) -> ActionError {
+        if let error = error as? ActionError { if case .failed(.diskFull, _) = error { return .failed(.diskFull, tr("磁盘已满")) }; return error }
         if error is CancellationError { return .cancelled }
         var next: NSError? = error as NSError
         while let error = next {
-            if (error.domain, error.code) == (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue) || (error.domain, error.code) == (NSPOSIXErrorDomain, Int(ENOSPC)) { return .failed(.diskFull, "磁盘已满") }
+            if (error.domain, error.code) == (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue) || (error.domain, error.code) == (NSPOSIXErrorDomain, Int(ENOSPC)) { return .failed(.diskFull, tr("磁盘已满")) }
             next = error.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return .failed(.file, text)

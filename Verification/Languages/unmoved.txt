@@ -13,7 +13,6 @@ Packages/Toolkit/Sources/Core/Contracts/SearchSource.swift
 Packages/Toolkit/Sources/Plugins/Capture/Scroll
 Packages/Toolkit/Sources/Plugins/Clipboard
 Packages/Toolkit/Sources/Plugins/OCR
-Packages/Toolkit/Sources/Plugins/Record/GIF
 Packages/Toolkit/Sources/Plugins/Search
 Packages/Toolkit/Sources/Plugins/Shortcuts/Map
 Packages/Toolkit/Sources/Plugins/Speech/Common

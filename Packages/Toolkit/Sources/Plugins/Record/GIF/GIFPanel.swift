@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import RecordCommon
+import Words
 
 /// 一行字，数字等宽。
 @MainActor private func label(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular, _ color: NSColor = .labelColor) -> NSTextField {
@@ -15,12 +16,12 @@ import RecordCommon
 final class GIFPanel: NSView {
     private static let width: CGFloat = 216
     private let video: VideoFile, onChoose: (GIFOptions) -> Void
-    private let edge = GIFControl(.pop, name: "尺寸"), rate = GIFControl(.pop, name: "每秒"), forever = GIFControl(.segment, name: "循环", words: "循环"), once = GIFControl(.segment, name: "一次", words: "一次")
+    private let edge = GIFControl(.pop, name: tr("尺寸")), rate = GIFControl(.pop, name: tr("每秒")), forever = GIFControl(.segment, name: tr("循环"), words: tr("循环")), once = GIFControl(.segment, name: tr("一次"), words: tr("一次"))
     private let total = label("", 15, .semibold), choices = NSStackView()
     /// 改它不叫 `onChoose`。
     var options = GIFOptions() { didSet { refresh() } }
     /// 「约 3.2 MB」；还不知道时空着。
-    var size: String { get { total.stringValue } set { total.stringValue = newValue; total.setAccessibilityLabel(newValue.isEmpty ? "" : "大小 \(newValue)") } }
+    var size: String { get { total.stringValue } set { total.stringValue = newValue; total.setAccessibilityLabel(newValue.isEmpty ? "" : tr("大小 \(newValue)")) } }
     var isEnabled = true {
         didSet {
             choices.alphaValue = isEnabled ? 1 : 0.45
@@ -32,15 +33,17 @@ final class GIFPanel: NSView {
         self.video = video; self.onChoose = onChoose
         super.init(frame: .zero)
         edge.run = { [unowned self] in edge.offer(edges.map { edge in (words(edge), edge == current, { [unowned self] in choose { $0.longEdge = edge } }) }) }
-        rate.run = { [unowned self] in rate.offer(GIFOptions.rates.map { fps in ("\(fps) 帧", fps == options.fps, { [unowned self] in choose { $0.fps = fps } }) }) }
+        rate.run = { [unowned self] in rate.offer(GIFOptions.rates.map { fps in (tr("\(String(fps)) 帧"), fps == options.fps, { [unowned self] in choose { $0.fps = fps } }) }) }
         forever.run = { [unowned self] in choose { $0.loops = true } }
         once.run = { [unowned self] in choose { $0.loops = false } }
-        for row in [row("尺寸", edge), row("每秒", rate), row("播放", GIFSegments("播放", [forever, once]))] { choices.addArrangedSubview(row) }
+        let playback = tr(key: .init("gif.playback", defaultValue: "播放", comment: "动图循环还是只放一遍"))
+        for row in [row(tr("尺寸"), edge), row(tr("每秒"), rate), row(playback, GIFSegments(playback, [forever, once]))] { choices.addArrangedSubview(row) }
         choices.orientation = .vertical; choices.spacing = 12
-        let line = NSBox(), sum = row("大小", total)
+        let line = NSBox(), sum = row(tr("大小"), total)
         line.boxType = .separator
         for view in [choices, line, sum] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: Self.width),
+        // 分段控件不收缩，别的语言放不下时整栏加宽。
+        NSLayoutConstraint.activate([widthAnchor.constraint(greaterThanOrEqualToConstant: Self.width),
                                      choices.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 17), choices.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),   // 左边多一点是分隔线
                                      choices.topAnchor.constraint(equalTo: topAnchor, constant: 18),
                                      line.leadingAnchor.constraint(equalTo: choices.leadingAnchor), line.trailingAnchor.constraint(equalTo: choices.trailingAnchor), line.bottomAnchor.constraint(equalTo: sum.topAnchor, constant: -12),
@@ -55,7 +58,7 @@ final class GIFPanel: NSView {
     private func row(_ title: String, _ control: NSView) -> NSView {
         let row = NSView(), title = label(title, 13, .regular, .quiet)
         for view in [title, control] { view.translatesAutoresizingMaskIntoConstraints = false; row.addSubview(view); view.centerYAnchor.constraint(equalTo: row.centerYAnchor).isActive = true }
-        NSLayoutConstraint.activate([row.heightAnchor.constraint(equalToConstant: 28), title.leadingAnchor.constraint(equalTo: row.leadingAnchor), control.trailingAnchor.constraint(equalTo: row.trailingAnchor)])
+        NSLayoutConstraint.activate([row.heightAnchor.constraint(equalToConstant: 28), title.leadingAnchor.constraint(equalTo: row.leadingAnchor), title.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor, constant: -8), control.trailingAnchor.constraint(equalTo: row.trailingAnchor)])
         return row
     }
     /// 源比某一档小就没有那一档，但总有一个能选：源自己的大小。
@@ -74,7 +77,7 @@ final class GIFPanel: NSView {
         onChoose(chosen)
     }
     private func refresh() {
-        edge.words = words(current); rate.words = "\(options.fps) 帧"
+        edge.words = words(current); rate.words = tr("\(String(options.fps)) 帧")
         forever.isOn = options.loops; once.isOn = !options.loops
     }
 }
@@ -189,15 +192,15 @@ final class GIFFoot: NSView {
     }
 
     init(_ duration: Duration, toggle: @escaping () -> Void, onChange: @escaping (Range<Duration>) -> Void, onSeek: @escaping (Duration) -> Void) {
-        play = FloatingBarButton("播放", symbol: "play.fill", key: "空格", run: toggle)
-        stop = FloatingBarButton("暂停", symbol: "pause.fill", key: "空格", run: toggle)
+        play = FloatingBarButton(tr("播放"), symbol: "play.fill", key: tr("空格"), run: toggle)
+        stop = FloatingBarButton(tr("暂停"), symbol: "pause.fill", key: tr("空格"), run: toggle)
         trim = TrimBar(duration: duration, longest: GIFExport.longest, shortest: .milliseconds(500))
-        let isLong = duration > GIFExport.longest, words = NSStackView(views: [length] + (isLong ? [label("最长 30 秒", 12, .regular, .quiet)] : []))
+        let isLong = duration > GIFExport.longest, words = NSStackView(views: [length] + (isLong ? [label(tr("最长 30 秒"), 12, .regular, .quiet)] : []))
         row = NSStackView(views: [play, stop, trim, words])
         super.init(frame: .zero)
         stop.isHidden = true
         words.orientation = .vertical; words.alignment = .trailing; words.spacing = 0
-        words.widthAnchor.constraint(equalToConstant: isLong ? 84 : 56).isActive = true
+        words.widthAnchor.constraint(greaterThanOrEqualToConstant: isLong ? 84 : 56).isActive = true
         length.alignment = .right
         trim.onChange = onChange; trim.onSeek = onSeek
         trim.setContentHuggingPriority(.init(1), for: .horizontal)
@@ -210,7 +213,10 @@ final class GIFFoot: NSView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { isEnabled ? super.hitTest(point) : nil }   // 取段条自己不看能不能用
-    func show(_ range: Range<Duration>) { length.stringValue = String(format: "%.1f 秒", (range.upperBound - range.lowerBound) / .seconds(1)) }
+    func show(_ range: Range<Duration>) {
+        let seconds = ((range.upperBound - range.lowerBound) / .seconds(1)).formatted(.number.precision(.fractionLength(1)).grouping(.never).locale(Words.locale))
+        length.stringValue = tr("\(seconds) 秒")
+    }
 }
 
 /// 顶栏里的导出进度；在排队时写明等的是什么。
@@ -218,23 +224,31 @@ final class GIFProgress: NSView {
     private let percent = label("0%", 12)
     /// nil 即还在排队。
     var part: Double? { didSet { refresh() } }
-    init() { super.init(frame: .zero); addSubview(percent); percent.alignment = .right; refresh() }
+    private let locale: Locale, box: CGFloat
+    init(locale: Locale = Words.locale) {
+        self.locale = locale
+        // 有的地区百分号前有空格（「100 %」），比画板定的 38 宽。
+        box = max(38, ceil(label(Self.words(1, locale), 12).fittingSize.width))
+        super.init(frame: .zero)
+        addSubview(percent); percent.alignment = .right; refresh()
+    }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-    private static let bar: CGFloat = 150, gap: CGFloat = 4, box: CGFloat = 38
-    override var intrinsicContentSize: NSSize { NSSize(width: part == nil ? ceil(percent.fittingSize.width) : Self.bar + Self.gap + Self.box, height: 32) }
+    private static let bar: CGFloat = 150, gap: CGFloat = 4
+    private static func words(_ part: Double, _ locale: Locale) -> String { part.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down).locale(locale)) }
+    override var intrinsicContentSize: NSSize { NSSize(width: part == nil ? ceil(percent.fittingSize.width) : Self.bar + Self.gap + box, height: 32) }
     private func refresh() {
-        percent.stringValue = part.map { "\(Int($0 * 100))%" } ?? "另一个动图正在导出"
+        percent.stringValue = part.map { Self.words($0, locale) } ?? tr("另一个动图正在导出")
         percent.textColor = part == nil ? .quiet : .labelColor
         setAccessibilityElement(true)
         setAccessibilityRole(part == nil ? .staticText : .progressIndicator)
-        setAccessibilityLabel(part == nil ? percent.stringValue : "正在导出")
+        setAccessibilityLabel(part == nil ? percent.stringValue : tr("正在导出"))
         setAccessibilityValue(part.map { NSNumber(value: $0) })
         invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true
     }
     override func layout() {
         super.layout()
         let height = percent.fittingSize.height
-        percent.frame = CGRect(x: part == nil ? 0 : Self.bar + Self.gap, y: ((bounds.height - height) / 2).rounded(), width: part == nil ? bounds.width : Self.box, height: height)
+        percent.frame = CGRect(x: part == nil ? 0 : Self.bar + Self.gap, y: ((bounds.height - height) / 2).rounded(), width: part == nil ? bounds.width : box, height: height)
     }
     override func draw(_ dirtyRect: NSRect) {
         guard let part else { return }

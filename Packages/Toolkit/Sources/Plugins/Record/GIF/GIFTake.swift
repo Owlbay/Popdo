@@ -4,6 +4,7 @@ import CoreMedia
 import LiveCapture
 import Look
 import RecordCommon
+import Words
 import Synchronization
 
 /// 为什么停的，用在询问里。用户自己停的、录满了的没有。
@@ -13,23 +14,27 @@ enum Ended: Equatable {
         if let failure { self = .writer(failure, ending.elapsed) } else if ending.reason != .stopped { self = .live(ending.reason, ending.elapsed) } else { return nil }
     }
     var title: String {
-        let what = switch self {
-        case .live(.targetClosed, _): "窗口关闭"
-        case .live(.locked, _): "屏幕已锁定"
-        case .live(.sleeping, _): "电脑睡眠"
-        case .live(.permissionRevoked, _): "录屏权限被关闭"
-        case .live(.displayRemoved, _): "显示器断开"
-        case .writer(.overloaded, _): "处理不过来"
-        case .writer(.diskFull, _): "磁盘已满"
-        case .live, .writer(.broken, _): "录制出错"
+        let what: String? = switch self {
+        case .live(.targetClosed, _): tr("窗口关闭")
+        case .live(.locked, _): tr("屏幕已锁定")
+        case .live(.sleeping, _): tr("电脑睡眠")
+        case .live(.permissionRevoked, _): tr("录屏权限被关闭")
+        case .live(.displayRemoved, _): tr("显示器断开")
+        case .writer(.overloaded, _): tr("处理不过来")
+        case .writer(.diskFull, _): tr("磁盘已满")
+        case .live, .writer(.broken, _): nil
         }
-        return "\(what)，录制停了"
+        // 说不出原因的整句另写：把「录制出错」套进插值，英文会把同一件事说两遍。
+        return what.map { tr("\($0)，录制停了") } ?? tr("录制出错，录制停了")
     }
     var detail: String {
-        let elapsed = switch self { case .live(_, let elapsed), .writer(_, let elapsed): elapsed }, kept = "前 \(elapsed.clockText) 已保留。"
-        return if case .writer(.overloaded, _) = self { kept + "缩小范围可避免。" } else { kept }
+        let elapsed = switch self { case .live(_, let elapsed), .writer(_, let elapsed): elapsed }
+        return if case .writer(.overloaded, _) = self { tr("前 \(elapsed.clockText) 已保留。缩小范围可避免。") } else { tr("前 \(elapsed.clockText) 已保留。") }
     }
 }
+
+/// 还没录完时的名字；录完的那一份叫「动图」。
+var gifRecording: String { tr(key: .init("recording.gif", defaultValue: "录动图", comment: "正在录、还没录完的那一份的名字，不是命令")) }
 
 /// 只收上限以内的画面，头一次超出时说一声。
 private final class Capped: LiveSink {
@@ -72,7 +77,7 @@ private final class Capped: LiveSink {
         let id = try library.begin(session.geometry, session.target, hasAudio: false)
         clip = id
         do throws(ActionError) {
-            let job = try workload.begin("录动图", .recording), folder = library.movie(id).deletingLastPathComponent()
+            let job = try workload.begin(gifRecording, .recording), folder = library.movie(id).deletingLastPathComponent()
             do throws(ActionError) {
                 writer = try await ClipWriter(url: library.movie(id), geometry: session.geometry, sources: { [] }, job: job, room: { await ClipWriter.room(at: folder, workload) }) { [weak self] in self?.receive($0) }
             } catch { job.finish(); throw error }
@@ -99,8 +104,8 @@ private final class Capped: LiveSink {
         watch = nil; limit?.cancel(); limit = nil
         asking?.cancel()   // 已经停了，「放弃这段录制？」没得选了
         let elapsed = min(ending.elapsed, GIFExport.longest)
-        call.report(SessionStatus("正在生成视频", clock: SessionClock(elapsed: elapsed)))
-        guard let writer, let clip else { throw .failed(.internalError, "录制出错") }
+        call.report(SessionStatus(tr("正在生成视频"), clock: SessionClock(elapsed: elapsed)))
+        guard let writer, let clip else { throw .failed(.internalError, tr("录制出错")) }
         if isDiscarded { await writer.cancel(); drop(); throw .cancelled }
         let waiting = Task { [place] in await RecordFinishing.show(at: place) }
         defer { waiting.cancel() }
@@ -160,8 +165,8 @@ private final class Capped: LiveSink {
     private func discard() {
         guard asking == nil else { return }
         asking = Task {
-            let answer = await prompts.ask(Question(title: "放弃这段录制？", detail: "已录 \(elapsed.clockText)，放弃后无法找回。",
-                                                    buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "keep", title: "继续录制", role: .primary, isEscape: true)]))
+            let answer = await prompts.ask(Question(title: tr("放弃这段录制？"), detail: tr("已录 \(elapsed.clockText)，放弃后无法找回。"),
+                                                    buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "keep", title: tr("继续录制"), role: .primary, isEscape: true)]))
             if answer.button == "discard", !Task.isCancelled { isUnwanted = true; isDiscarded = true; await stop() }
             asking = nil
         }
@@ -177,7 +182,7 @@ private final class Capped: LiveSink {
     // MARK: 显示
 
     private var content: RecordBar.Content {
-        let what = if case .window = session.target { "窗口大小变了" } else { "分辨率变了" }
+        let what = if case .window = session.target { tr("窗口大小变了") } else { tr("分辨率变了") }
         let phase: RecordBar.Phase = switch session.state {
         case .paused(.framingChanged): .reframed(what)
         case .paused: .paused
@@ -213,7 +218,7 @@ private final class Capped: LiveSink {
     func save() async throws(ActionError) {
         await stop()
         await settled()
-        guard let result else { throw .failed(.capture, "没有录到画面") }
+        guard let result else { throw .failed(.capture, tr("没有录到画面")) }
         try await result.saveNow()
     }
 }

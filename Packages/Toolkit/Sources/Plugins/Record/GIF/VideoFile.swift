@@ -82,7 +82,7 @@ final class Frames: @unchecked Sendable {   // `next` 只在队列上碰
     /// 测试用：每次解码之前调用，假装卡住。
     @TaskLocal static var beforeDecoding: @Sendable () -> Void = {}
 
-    private let reader: AVAssetReader, output: AVAssetReaderTrackOutput, queue = DispatchQueue(label: "动图取帧", autoreleaseFrequency: .workItem)
+    private let reader: AVAssetReader, output: AVAssetReaderTrackOutput, queue = DispatchQueue(label: "动图取帧", autoreleaseFrequency: .workItem)   // 不译：内部
     private let patience = Frames.patience, beforeDecoding = Frames.beforeDecoding
     private var next: CMSampleBuffer?, hasBegun = false
 

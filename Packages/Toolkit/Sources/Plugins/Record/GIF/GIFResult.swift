@@ -7,7 +7,7 @@ import Words
 /// 动图窗：看一段视频，选取哪一段、多大、每秒几帧、循环不循环，存成动图。
 @MainActor final class GIFResult: ResultCommands {
     /// 正式的窗口；测试换成不显示的。
-    static var makeWindow: @MainActor (ResultView, any ResultCommands) -> any ResultPresenting = { ResultWindow($0, title: "动图", commands: $1) }
+    static var makeWindow: @MainActor (ResultView, any ResultCommands) -> any ResultPresenting = { ResultWindow($0, title: tr("动图"), commands: $1) }
 
     /// 片段是自己的一份，关窗时删；用户自己的文件没有这个，从不动它。
     struct Kept { let id: UUID, bytes: Int64, library: ClipLibrary }
@@ -41,7 +41,7 @@ import Words
         self.video = video; self.kept = kept; self.startedAt = startedAt; self.source = source; self.options = options; self.owner = owner; self.files = files; self.prompts = prompts; self.workload = workload
         self.onChoose = onChoose; self.onClose = onClose
         range = .zero..<min(video.duration, GIFExport.longest)
-        if let kept { hold = owner.ledger.hold(label: "未保存的录制", bytes: Int(kept.bytes), for: owner) }
+        if let kept { hold = owner.ledger.hold(label: tr("未保存的录制"), bytes: Int(kept.bytes), for: owner) }
     }
 
     // MARK: 窗口
@@ -52,7 +52,7 @@ import Words
         if window == nil {
             let player = ClipPlayer(video.file, duration: video.duration), panel = GIFPanel(video) { [weak self] in self?.choose($0) }
             let foot = GIFFoot(video.duration, toggle: { [weak self] in self?.togglePlay() }, onChange: { [weak self] in self?.cut($0) }, onSeek: { [weak self] in self?.seek($0) })
-            let view = ResultView(title: kept == nil ? video.file.url.lastPathComponent : "动图", detail: kept == nil ? video.duration.clockText : "", stage: PlayerView(player.player),
+            let view = ResultView(title: kept == nil ? video.file.url.lastPathComponent : tr("动图"), detail: kept == nil ? video.duration.clockText : "", stage: PlayerView(player.player),
                                   ratio: CGFloat(video.width) / CGFloat(video.height), widest: kept == nil ? 560 : 620, side: panel, foot: foot, footHeight: GIFFoot.height)
             player.isMuted = true
             player.onChange = { [weak self] in self?.played() }
@@ -63,7 +63,7 @@ import Words
             if let gap { view.toast = .init(.warning, gap) }
             window = Self.makeWindow(view, self)
         }
-        if isFull, gap == nil { view?.toast = .init(.symbol("timer", .quiet), "到 30 秒，自动停止") }
+        if isFull, gap == nil { view?.toast = .init(.symbol("timer", .quiet), tr("到 30 秒，自动停止")) }
         window?.show()
     }
     private func arrange() {
@@ -71,14 +71,14 @@ import Words
         let isBusy = export != .none
         switch export {
         case .none, .choosing:
-            let save = FloatingBarButton(isFailed ? "重试" : "保存…", height: 32) { [weak self] in self?.save() }
+            let save = FloatingBarButton(isFailed ? tr("重试") : tr("保存…"), height: 32) { [weak self] in self?.save() }
             save.isEnabled = export == .none
-            view.buttons = (kept != nil && savedURL == nil ? [FloatingBarButton("放弃", symbol: "trash") { [weak self] in self?.askDiscard() }] : []) + [save]
+            view.buttons = (kept != nil && savedURL == nil ? [FloatingBarButton(tr("放弃"), symbol: "trash") { [weak self] in self?.askDiscard() }] : []) + [save]
         case .waiting, .writing:
             // 只是百分比变了就不重建，免得「取消」丢了键盘焦点。
             let progress = view.buttons.first as? GIFProgress ?? GIFProgress()
             progress.part = if case .writing(let part) = export { part } else { nil }
-            if view.buttons.first !== progress { view.buttons = [progress, FloatingBarButton("取消", isPrimary: false, height: 32) { [weak self] in self?.saving?.cancel() }] } else { view.needsLayout = true }
+            if view.buttons.first !== progress { view.buttons = [progress, FloatingBarButton(tr("取消"), isPrimary: false, height: 32) { [weak self] in self?.saving?.cancel() }] } else { view.needsLayout = true }
         }
         panel?.isEnabled = !isBusy; foot?.isEnabled = !isBusy
     }
@@ -130,8 +130,8 @@ import Words
         guessing = Task { [weak self, owner] in
             await last?.value   // 前一次要解完手上那帧才停；排着来，关窗时等最后一个就够了
             guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
-            try? await owner.run("预估动图大小", work: { try await export.estimate() }) { bytes in
-                if let self, !Task.isCancelled { self.guess = bytes; self.panel?.size = "约 \(Words.size(bytes))" }
+            try? await owner.run(tr("预估动图大小"), work: { try await export.estimate() }) { bytes in
+                if let self, !Task.isCancelled { self.guess = bytes; self.panel?.size = tr("约 \(Words.size(bytes))") }
             }
         }
     }
@@ -139,7 +139,7 @@ import Words
     private func sample() {
         let count = max(4, min(16, Int((720 / (42 * Double(video.width) / Double(video.height))).rounded()))), video = video
         sampling = Task { [weak self, owner] in
-            try? await owner.run("读视频画面", work: {
+            try? await owner.run(tr("读视频画面"), work: {
                 let stills = video.stills(longEdge: 240)
                 var frames: [CGImage] = []
                 for index in 0..<count {
@@ -174,7 +174,7 @@ import Words
             let workload = workload
             let file = try await files.save(suggestedName: name, type: "com.compuserve.gif", onChosen: { [weak self] in self?.view?.toast = nil; self?.export = .writing(0) }) { [weak self] place in
                 do {
-                    let job = try await MainActor.run { try workload.begin("正在导出动图", .foreground) }
+                    let job = try await MainActor.run { try workload.begin(tr("正在导出动图"), .foreground) }
                     defer { job.finish() }
                     // 一次只导一个；轮不到就说清楚在等什么。
                     var slot = try job.offer(.gifExport, bytes: work.workingBytes)
@@ -192,23 +192,23 @@ import Words
             hold?.release(); hold = nil
             guessing?.cancel()
             if let bytes = (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.size] as? NSNumber { panel?.size = Words.size(bytes.int64Value) }
-            view?.toast = .init(.done, "已保存", buttons: [.init("在访达中显示", isPrimary: false) { [files] in files.reveal([file.url]) }])
+            view?.toast = .init(.done, tr("已保存"), buttons: [.init(tr("在访达中显示"), isPrimary: false) { [files] in files.reveal([file.url]) }])
             return .success(())
         } catch {
             if case .failed(_, let text) = error {
                 isFailed = true
-                view?.toast = .init(.failure, "没有保存：\(text)", buttons: [.init("换个位置…", isPrimary: false) { [weak self] in self?.save() }])
+                view?.toast = .init(.failure, tr("没有保存：\(text)"), buttons: [.init(tr("换个位置…"), isPrimary: false) { [weak self] in self?.save() }])
             }
             return .failure(error)
         }
     }
     /// 迟到的不算。
     private func advance(to part: Double) { if case .writing(let old) = export, part > old { export = .writing(part) } }
-    /// 「动图 12-24 09.41.gif」。冒号在访达里不能用。
+    /// 「动图 12-24 09.41.gif」，前两个字跟界面语言。冒号在访达里不能用。
     var name: String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX"); format.dateFormat = "MM-dd HH.mm"
-        return "动图 \(format.string(from: startedAt)).gif"
+        return tr("动图 \(format.string(from: startedAt)).gif")
     }
 
     // MARK: 问
@@ -216,22 +216,22 @@ import Words
     /// 自己停下的：先说清为什么停、保住了多少。
     func tell(_ ended: Ended) {
         let isFull = if case .writer(.diskFull, _) = ended { true } else { false }
-        ask(Question(title: ended.title, detail: ended.detail, icon: .recordFailure, buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "open", title: isFull ? "换个位置…" : "查看", role: .primary, isEscape: true)])) { [weak self] in
+        ask(Question(title: ended.title, detail: ended.detail, icon: .recordFailure, buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "open", title: isFull ? tr("换个位置…") : tr("查看"), role: .primary, isEscape: true)])) { [weak self] in
             if $0 == "discard" { await self?.discard(); return }
             self?.show()
             if isFull { self?.save() }
         }
     }
     private func askDiscard() {
-        ask(Question(title: "放弃这段录制？", detail: "已录 \(video.duration.clockText)，放弃后无法找回。", buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "cancel", title: "取消", role: .cancel)])) { [weak self] in
+        ask(Question(title: tr("放弃这段录制？"), detail: tr("已录 \(video.duration.clockText)，放弃后无法找回。"), buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "cancel", title: tr("取消"), role: .cancel)])) { [weak self] in
             if $0 == "discard" { await self?.discard() }
         }
     }
     func requestClose() {
         guard saving == nil else { return }   // 导完或取消了再关
         guard isUnsaved else { Task { await discard() }; return }
-        ask(Question(title: "保存这段录制？", detail: "不保存就会丢失。",
-                     buttons: [.init(id: "discard", title: "不保存", role: .destructive), .init(id: "cancel", title: "取消", role: .cancel), .init(id: "save", title: "保存…", role: .primary)])) { [weak self] in
+        ask(Question(title: tr("保存这段录制？"), detail: tr("不保存就会丢失。"),
+                     buttons: [.init(id: "discard", title: tr("不保存"), role: .destructive), .init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "save", title: tr("保存…"), role: .primary)])) { [weak self] in
             if $0 == "discard" { await self?.discard() }
             guard $0 == "save", let self, (try? await saveNow()) != nil else { return }
             await discard()

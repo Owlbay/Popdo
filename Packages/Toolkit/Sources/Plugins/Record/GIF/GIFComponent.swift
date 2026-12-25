@@ -9,24 +9,24 @@ import Words
     public nonisolated static let start: ActionID = "record.gif.start", convert: ActionID = "record.gif.convert", openFile: ActionID = "record.gif.openFile"
     private nonisolated static let needs: Set<CapabilityID> = [Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id]
     public nonisolated static let manifest = ComponentManifest(
-        id: "record.gif", title: name("动图"), summary: "无声，最长 30 秒", enabledByDefault: false,
+        id: "record.gif", title: name("动图"), summary: tr("无声，最长 30 秒"), enabledByDefault: false,
         actions: [
             ActionDescriptor(id: start, title: name("录动图"), aliases: synonyms("录制动图、GIF"), symbol: "play.square.stack", produces: [.empty], usesTarget: true,
                              entries: [.menu, .search, .hotkey, .selectionToolbar, .livePrep], requires: needs.union([Capability.liveCapture.id]),
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .pause, .resume, .finish],
-                             effects: [.capturesScreen, .startsLiveCapture, .writesFile], placement: .init(.more, 62), failureTitle: "录动图", entryTitles: [.livePrep: "动图"]),
+                             effects: [.capturesScreen, .startsLiveCapture, .writesFile], placement: .init(.more, 62), failureTitle: tr("录动图"), entryTitles: [.livePrep: tr("动图")]),
             // 只打开一扇窗，写文件是用户在窗里点了「保存…」才有的事，所以外部入口也能用。
             ActionDescriptor(id: convert, title: name("转成动图"), symbol: "play.square.stack", accepts: [.video, .file], entries: [.resultPanel, .intake], requires: needs, onRepeat: .startAnother),
             ActionDescriptor(id: openFile, title: name("视频转成动图…"), aliases: synonyms("视频转 GIF、转 GIF"), symbol: "film", entries: [.menu, .search, .hotkey, .livePrep], requires: needs, onRepeat: .startAnother,
-                             effects: [.writesFile], placement: .init(.more, 63), entryTitles: [.livePrep: "打开视频…"]),
+                             effects: [.writesFile], placement: .init(.more, 63), entryTitles: [.livePrep: tr("打开视频…")]),
             // 与视频的结果窗是同一套键，固定按键页上由那边列出，这里再列就成了两遍。
-            .fixedKey("record.gif.save", "保存", in: .recordResult, KeyCombo(1, .command), isListed: false),
-            .fixedKey("record.gif.play", "播放或暂停", in: .recordResult, KeyCombo(49, []), isListed: false),
-            .fixedKey("record.gif.close", "关闭", in: .recordResult, KeyCombo(13, .command), isListed: false),
-            .fixedKey("record.gif.escape", "关闭", in: .recordResult, KeyCombo(53, []), isListed: false),
+            .fixedKey("record.gif.save", tr("保存"), in: .recordResult, KeyCombo(1, .command), isListed: false),
+            .fixedKey("record.gif.play", tr("播放或暂停"), in: .recordResult, KeyCombo(49, []), isListed: false),
+            .fixedKey("record.gif.close", tr("关闭"), in: .recordResult, KeyCombo(13, .command), isListed: false),
+            .fixedKey("record.gif.escape", tr("关闭"), in: .recordResult, KeyCombo(53, []), isListed: false),
         ],
-        optional: [Capability.handoff.id, Capability.preferences.id], permissions: [.screenCapture: "录制时才读取屏幕。"], storedData: ["录动图的暂存"], symbol: "play.square.stack",
-        surfaces: [.livePrep], data: [DataDeclaration(kind: .cache, title: "录动图的暂存")], scopeTitles: [.recordResult: "录制结果"])
+        optional: [Capability.handoff.id, Capability.preferences.id], permissions: [.screenCapture: tr("录制时才读取屏幕。")], storedData: [tr("录动图的暂存")], symbol: "play.square.stack",
+        surfaces: [.livePrep], data: [DataDeclaration(kind: .cache, title: tr("录动图的暂存"))], scopeTitles: [.recordResult: tr("录制结果")])
 
     private let context: ComponentContext
     private(set) var take: GIFTake?
@@ -95,7 +95,7 @@ import Words
             let clip = try await take.finish(ending)
             guard context.owner.isActive, !Task.isCancelled, let video = await VideoFile.open(clip.url) else {
                 take.drop(.broken)
-                throw context.owner.isActive && !Task.isCancelled ? .failed(.capture, "录制出错") : .cancelled
+                throw context.owner.isActive && !Task.isCancelled ? .failed(.capture, tr("录制出错")) : .cancelled
             }
             // 打开文件时可能刚好停用。
             guard context.owner.isActive, !Task.isCancelled else { take.drop(); throw .cancelled }
@@ -120,11 +120,11 @@ import Words
     private func plan(_ call: Invocation, _ target: ScreenTarget?) -> LivePlan {
         // 录屏组件开着才查得到，它排在前面。
         let other = (try? context.service(.handoff))?.actions(at: .livePrep, for: .empty, target: nil).first { $0.usesTarget }
-        let kinds: [LiveBarItem] = other.map { [.segment(label: "输出", options: [.init(id: $0.id.rawValue, title: $0.entryTitles[.livePrep] ?? $0.title), .init(id: Self.start.rawValue, title: "动图")],
+        let kinds: [LiveBarItem] = other.map { [.segment(label: tr("输出"), options: [.init(id: $0.id.rawValue, title: $0.entryTitles[.livePrep] ?? $0.title), .init(id: Self.start.rawValue, title: tr("动图"))],
                                                           selected: Self.start.rawValue)] } ?? []
         // 成品长边至多 960，留两倍供缩小时取样。
-        return LivePlan(title: "录动图", target: target, frame: LiveFrameSpec(fps: 15, maxLongEdge: 1920), items: kinds + [.button(id: Self.openFile.rawValue, title: "打开视频…", symbol: "film")],
-                        note: call.source == .selectionToolbar ? "不含刚才的标注和遮挡" : nil, refusal: { ClipWriter.takes($0) ? nil : "范围太大，缩小后再录" })
+        return LivePlan(title: gifRecording, target: target, frame: LiveFrameSpec(fps: 15, maxLongEdge: 1920), items: kinds + [.button(id: Self.openFile.rawValue, title: tr("打开视频…"), symbol: "film")],
+                        note: call.source == .selectionToolbar ? tr("不含刚才的标注和遮挡") : nil, refusal: { ClipWriter.takes($0) ? nil : tr("范围太大，缩小后再录") })
     }
     /// 离开准备条去做别的。不等它：这次调用不结束，用户在那边切回来就只会回到这一次。
     private func leave(for next: @escaping @MainActor (RecordGIF) async throws(ActionError) -> Void) {
@@ -136,10 +136,17 @@ import Words
     }
     /// - Parameter failure: 哪一种毛病；说不出原因的是 nil。
     func askAgain(_ target: ScreenTarget, _ error: ActionError, _ failure: ClipWriter.Failure?) async throws(ActionError) -> ScreenTarget? {
-        // 说得出原因就照说。看种类，不认字：字会跟着界面语言变。
-        let why: String? = if failure != nil, case .failed(_, let text) = error { text } else { nil }
-        let answer = await (try context.service(.prompts)).ask(Question(title: "没有录到画面", detail: why.map { "\($0)。" } ?? "开始后马上就停止了。", icon: .recordFailure,
-                                                                        buttons: [.init(id: "close", title: "关闭", role: .cancel), .init(id: "again", title: "重新录", role: .primary)]))
+        // 说得出原因就照说。看种类，不认字：字会跟着界面语言变。磁盘和存盘的错可能出在别的环节，以错误码为准。
+        let why: String? = switch (error, failure) {
+        case (_, nil): nil
+        case (.failed(.diskFull, _), _): tr("磁盘已满。")
+        case (.failed(.file, _), _): tr("存不到这里，换个文件夹。")
+        case (.failed, .overloaded?): tr("处理不过来。")
+        case (.failed, _): tr("录制出错。")
+        default: nil
+        }
+        let answer = await (try context.service(.prompts)).ask(Question(title: tr("没有录到画面"), detail: why ?? tr("开始后马上就停止了。"), icon: .recordFailure,
+                                                                        buttons: [.init(id: "close", title: tr("关闭"), role: .cancel), .init(id: "again", title: tr("重新录"), role: .primary)]))
         if Task.isCancelled { throw .cancelled }
         return answer.button == "again" ? target : nil
     }
@@ -170,8 +177,8 @@ import Words
             let video = await VideoFile.open(picked.url)
             if Task.isCancelled { throw .cancelled }
             if let video { try open(video, nil, startedAt: Date(), source: ContentSource()).show(); return }
-            let answer = await prompts.ask(Question(title: "打不开「\(picked.url.lastPathComponent)」", detail: "文件损坏或格式不支持。", icon: .recordFailure,
-                                                    buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "again", title: "换一个视频…", role: .primary)]))
+            let answer = await prompts.ask(Question(title: tr("打不开「\(picked.url.lastPathComponent)」"), detail: tr("文件损坏或格式不支持。"), icon: .recordFailure,
+                                                    buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "again", title: tr("换一个视频…"), role: .primary)]))
             guard answer.button == "again", !Task.isCancelled else { throw .cancelled }
             file = nil
         }
@@ -181,15 +188,15 @@ import Words
         let library = try library(), id = UUID(), place = library.movie(id)
         var video: VideoFile?
         do throws(ActionError) {
-            try await context.owner.run("复制视频", work: {
+            try await context.owner.run(tr("复制视频"), work: {
                 do {
                     try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                     try FileManager.default.copyItem(at: file.url, to: place)   // 同一个卷上是克隆，不占空间
-                } catch { throw GIFExport.explain(error, else: "视频打不开") }
+                } catch { throw GIFExport.explain(error, else: tr("视频打不开")) }
             }) { _ in }
             video = await VideoFile.open(place)
             if Task.isCancelled { throw .cancelled }
-            guard let video else { throw .failed(.capture, "视频打不开") }
+            guard let video else { throw .failed(.capture, tr("视频打不开")) }
             let bytes = ((try? FileManager.default.attributesOfItem(atPath: place.path))?[.size] as? NSNumber)?.int64Value ?? 0
             try open(video, .init(id: id, bytes: bytes, library: library), startedAt: Date(), source: ContentSource()).show()
         } catch {
@@ -213,10 +220,10 @@ import Words
 
     public var unsaved: [UnsavedItem] {
         let recording = take.flatMap { take in
-            take.isLive ? UnsavedItem(id: take.source.current, title: "录动图", save: { () throws(ActionError) in try await take.save() }, detail: "录制中，已录 \(take.elapsed.clockText)", savedLocation: { take.result?.savedURL }) : nil
+            take.isLive ? UnsavedItem(id: take.source.current, title: gifRecording, save: { () throws(ActionError) in try await take.save() }, detail: tr("录制中，已录 \(take.elapsed.clockText)"), savedLocation: { take.result?.savedURL }) : nil
         }
         return [recording].compactMap(\.self) + results.filter { $0.isUnsaved }.map { result in
-            UnsavedItem(id: result.source.current, title: "动图", save: { () throws(ActionError) in try await result.saveNow() }, detail: "\(result.video.duration.clockText)，未保存", savedLocation: { result.savedURL })
+            UnsavedItem(id: result.source.current, title: tr("动图"), save: { () throws(ActionError) in try await result.saveNow() }, detail: tr("\(result.video.duration.clockText)，未保存"), savedLocation: { result.savedURL })
         }
     }
     public func shutdown() async throws(ActionError) {
