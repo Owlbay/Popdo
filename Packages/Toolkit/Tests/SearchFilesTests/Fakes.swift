@@ -58,6 +58,10 @@ final class FakeDisk: FileDisk {
     func open(_ path: String, _ look: FolderLook) { looks.withLock { $0[path] = look } }
     func mount(_ paths: String...) { mounted.withLock { $0 = paths } }
     func volumes() -> [String] { wait("/Volumes"); return mounted.withLock { $0 } }
+    /// 指向文件夹的链接；卡住的写成「→路径」。
+    private let leading = Mutex<Set<String>>([])
+    func lead(_ paths: String...) { leading.withLock { $0.formUnion(paths) } }
+    func leadsToFolder(_ path: String) -> Bool { wait("→" + path); return leading.withLock { $0.contains(path) } }
     func folder(_ path: String) { put(path, .found(FileFacts(kind: .folder, device: 1, inode: UInt64(path.utf8.reduce(7) { ($0 &* 31 &+ Int($1)) & 0xffffff })))) }
     func list(_ folder: String, limit: Int) -> FolderLook {
         opens.withLock { $0.append(folder) }

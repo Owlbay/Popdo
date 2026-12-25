@@ -49,7 +49,8 @@ import Testing
         #expect(kept("\"图.png\"") == ["图.png=1", "旧图.png=3", "大图.png=3", "图.png.txt=1"])
         #expect(kept("b -v2.png").isEmpty && kept("a -v2.png") == ["大图.png=3", "a -v2.png=0", "图链.png=3"])   // 拼音里有 a
         #expect(kept("\"2026/12 会议\"") == ["2026:12 会议.md=1"])
-        #expect(kept("图", category: .folders) == ["图=0"] && kept("图", category: .files).count == 6)
+        // 链接指向哪里这里不看，两类都先给，由收下的人归类。
+        #expect(kept("图", category: .folders) == ["图=0", "图链.png=1"] && kept("图", category: .files).count == 6)
         #expect(kept("种类:音频").isEmpty && kept("种类:图片 正文里的", contents: true) == ["图.png=4", "旧图.png=4", "大图.png=4", "a -v2.png=4", "里/a -v2.png=4"])
     }
     @Test func 只在命中后要排除带星号的写法时才列一次_同一个文件夹只判一次() {

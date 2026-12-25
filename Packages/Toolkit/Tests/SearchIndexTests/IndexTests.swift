@@ -79,6 +79,18 @@ import ToolkitTestSupport
             #expect(hits.first?.path == work + "/" + name && hits.first?.level == (text == name ? 0 : 1), "\(text)")
         }
     }
+    @Test func 只要文件夹时_链接另外给_不混进命中与条数() async throws {
+        world.make(work + "/报价夹", .folder); world.make(work + "/报价链", .link); world.make(work + "/报价.md")
+        let id = bench.add(work)
+        #expect(try await bench.matches(work))
+        let folders = try await bench.index.query(FileQuery(words: ["报价"], category: .folders), limit: 10)
+        #expect(folders.hits.map(\.path) == [work + "/报价夹"] && folders.counts == [.folders: SearchCount(value: 1, isExact: true)])
+        #expect(folders.links.map(\.path) == [work + "/报价链"] && folders.links[0].kind == .link && folders.links[0].root == id)
+        for category in [nil, SearchCategory.files] {
+            let answer = try await bench.index.query(FileQuery(words: ["报价"], category: category), limit: 10)
+            #expect(answer.links.isEmpty && answer.hits.contains { $0.path == work + "/报价链" })
+        }
+    }
     @Test func 系统没登记的后缀也按种类找得到() async throws {
         for name in ["main.go", "main.mkv", "main.RAR", "main.txt", "main.没有这种", "main", "main.rs/x.txt"] { world.make(work + "/" + name) }
         world.make(work + "/链.go", .link)

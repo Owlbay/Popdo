@@ -44,6 +44,8 @@ extension Capability where Service == any Spotlight { public static var spotligh
 /// 看一眼某条路径。后两个只为认内置规则的标志，平时不列目录、不读内容。
 public protocol FileDisk: Sendable {
     func look(_ path: String) -> FileLook
+    /// 这个链接跟到底是不是文件夹。断掉的、看不到的答不是。目标可能在不答复的盘上，只能在 `DiskLane` 上调用。
+    func leadsToFolder(_ path: String) -> Bool
     /// 普通文件开头的几个字节，读法见 `FileHead`。
     func head(_ path: String, _ count: Int) -> Data?
     /// 只列一层的名称；列不全是 nil。

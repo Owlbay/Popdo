@@ -36,9 +36,136 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         #expect(answer.items.filter { $0.category == .apps }.map(\.title) == ["工具.app"])
         #expect(answer.items.allSatisfy { !$0.isDeeper && $0.subtitle == nil && $0.verify != nil && $0.dragFile?.path == $0.id } && answer.items.filter(\.isRemote).map(\.title) == ["云.pdf"])
         #expect(answer.items.filter { $0.enter != nil }.map(\.title) == ["2026", "归档"] && answer.items.first?.enter?.trail?.last?.title == "合同" && answer.items.first?.enter?.isSamePlace(as: token("\(contracts)/2026")) == true)
-        #expect(answer.last?.counts == [.folders: SearchCount(value: 2, isExact: true), .files: SearchCount(value: 4, isExact: true)] && answer.last?.place == nil)
+        #expect(answer.last?.counts == [.folders: SearchCount(value: 2, isExact: true), .files: SearchCount(value: 4, isExact: true), .apps: SearchCount(value: 1, isExact: true)] && answer.last?.place == nil)
         #expect(answer.last?.controls.map(\.title) == ["按时间"] && bench.index.queries.isEmpty && bench.spotlight.get(\.probes).isEmpty && bench.disk.opened == [contracts])   // 只列一层，不问别处
         #expect(try await browse(contracts, only: .files).items.allSatisfy { $0.category != .folders })
+    }
+    // MARK: 应用与链接
+
+    @Test func 在文件夹里选应用_列这一层与更深处的_给条数_别处答空() async throws {
+        fill(contracts, [("工具.app", facts(.folder)), ("归档", facts(.folder)), ("报价.md", facts())])
+        fill("\(contracts)/归档", [("旧工具.app", facts(.folder)), ("工具说明.md", facts()), ("node_modules", facts(.folder))]); fill("\(contracts)/归档/node_modules", [("工具三.app", facts(.folder))])
+        bench.spotlight.set { $0.missing = nil }
+        func one(_ count: Int) -> [SearchCategory: SearchCount] { [.apps: SearchCount(value: count, isExact: true)] }
+        let level = try await browse(contracts, only: .apps)
+        #expect(level.titles == ["工具.app"] && level.last?.counts == one(1) && level.isDone)
+        let deep = try await browse(contracts, "工具", only: .apps)
+        #expect(deep.titles == ["工具.app", "旧工具.app"] && deep.items.map(\.isDeeper) == [false, true] && deep.items.allSatisfy { $0.category == .apps && $0.enter == nil } && deep.last?.counts == one(2))
+        // 索引答「没有」不算数：它从不收应用。
+        try bench.addRoots()
+        bench.index.answer = { _ in IndexAnswer(counts: [.folders: SearchCount(value: 0, isExact: true), .files: SearchCount(value: 0, isExact: true)]) }
+        #expect(try await browse(contracts, "旧工具", only: .apps).titles == ["旧工具.app"] && bench.index.queries.isEmpty)
+        // 没选「应用」时照旧：索引答得确切，就不再往下读盘。
+        let opened = bench.disk.opened.count, sure = try await browse(contracts, "旧工具")
+        #expect(sure.isDone && sure.items.isEmpty && sure.last?.status == nil && bench.disk.opened.dropFirst(opened) == [contracts])
+        // 有系统搜索时只让它挑应用。
+        bench.spotlight.set { $0.missing = []; $0.names = [[file("\(FilesBench.contracts)/归档/旧工具.app", kind: .folder), file("\(FilesBench.contracts)/归档/工具说明.md")]] }
+        #expect(try await browse(contracts, "工具", only: .apps).titles == ["工具.app", "旧工具.app"] && bench.spotlight.get(\.searches).last?.extensions == ["app"])
+        // 不在文件夹里：那是应用来源的事。
+        let asked = bench.spotlight.get(\.searches).count, away = try await bench.search("工具", only: .apps)
+        #expect(away.items.isEmpty && away.isDone && away.last?.counts == one(0) && away.last?.emptyText == nil && away.last?.emptyActions.isEmpty == true && away.notices.isEmpty && bench.spotlight.get(\.searches).count == asked)
+        #expect(try await bench.search("工具").items.allSatisfy { $0.category != .apps })
+    }
+    @Test func 链接指向文件夹的归文件夹能进去_指向应用的归应用_断掉的归文件() async throws {
+        fill(contracts, [("链夹", facts(.link)), ("链用.app", facts(.link)), ("断.app", facts(.link)), ("链文.md", facts(.link))])
+        bench.disk.lead("\(contracts)/链夹", "\(contracts)/链用.app")
+        let answer = try await browse(contracts)
+        func titles(_ category: SearchCategory) -> Set<String> { Set(answer.items.filter { $0.category == category }.map(\.title)) }
+        #expect(titles(.folders) == ["链夹"] && titles(.apps) == ["链用.app"] && titles(.files) == ["断.app", "链文.md"])
+        #expect(answer.items.filter { $0.enter != nil }.map(\.title) == ["链夹"] && answer.last?.failure == nil)
+        #expect(try await browse(contracts, only: .folders).titles == ["链夹"]); #expect(try await browse(contracts, only: .apps).titles == ["链用.app"])
+        // 索引与系统搜索给的也一样。
+        try bench.addRoots()
+        let id = bench.workID, work = FilesBench.work
+        for name in ["链目录", "链坏", "链件.app"] { bench.disk.put("\(work)/\(name)", .found(facts(.link))) }
+        bench.disk.lead("\(work)/链目录", "\(work)/链件.app")
+        bench.index.answer = { query in
+            let links = ["链目录", "链坏", "链件.app"].map { FileHit(path: "\(work)/\($0)", kind: .link, level: 1, root: id) }
+            return query.category == .folders ? IndexAnswer(links: links) : IndexAnswer(hits: links)
+        }
+        let all = try await bench.search("链")
+        #expect(all.items.map(\.title) == ["链坏", "链目录"] && all.items.map(\.category) == [.files, .folders] && all.items[1].enter != nil)   // 指向应用的归应用来源
+        #expect(try await bench.search("链", only: .folders).titles == ["链目录"]); #expect(try await bench.search("链", only: .files).titles == ["链坏"])
+        bench.index.answer = { _ in IndexAnswer() }
+        bench.spotlight.set { $0.names = [["链目录", "链坏"].map { file("\(work)/\($0)", kind: .link) }] }
+        #expect(try await bench.search("链", only: .folders).titles == ["链目录"])
+    }
+    @Test func 链接的目标不答复时_先都列出来_知道了再归类() async throws {
+        fill(contracts, [("链夹", facts(.link)), ("报价.md", facts())])
+        bench.disk.lead("\(contracts)/链夹"); bench.disk.stick("→\(contracts)/链夹")
+        let answer = try await bench.start("", [token(contracts)])
+        #expect(await eventually { answer.isDone && Set(answer.titles) == ["链夹", "报价.md"] } && answer.items.allSatisfy { $0.category == .files })
+        bench.disk.unstick()
+        #expect(await eventually { answer.items.first { $0.title == "链夹" }?.category == .folders } && answer.isDone && answer.items.count == 2)
+    }
+    @Test func 一个链接的目标不答复_同一层的好链接照样归类() async throws {
+        fill(contracts, [("坏链", facts(.link)), ("好链", facts(.link)), ("x.md", facts())])
+        bench.disk.lead("\(contracts)/坏链", "\(contracts)/好链"); bench.disk.stick("→\(contracts)/坏链")
+        defer { bench.disk.unstick() }
+        let folders = try await bench.start("", [token(contracts)], only: .folders)
+        #expect(await eventually { folders.isDone && folders.titles == ["好链"] })
+        let answer = try await bench.start("", [token(contracts)])
+        func titles(_ answer: FilesBench.Answer) -> [String] { answer.items.filter { $0.category == .folders }.map(\.title) }
+        #expect(await eventually { answer.isDone && titles(answer) == ["好链"] } && answer.items.count == 3)
+        // 索引那一路也一样。
+        try bench.addRoots()
+        let id = bench.workID
+        bench.index.answer = { query in IndexAnswer(hits: ["坏链", "好链"].filter { $0.contains(query.words[0]) }.map { FileHit(path: "\(FilesBench.contracts)/\($0)", kind: .link, level: 1, root: id) }) }
+        let indexed = try await bench.start("链")
+        #expect(await eventually { indexed.isDone && titles(indexed) == ["好链"] } && indexed.items.count == 2)
+        // 接着打字不会每次都在那个链接上多停一条线程。
+        let stuck = bench.disk.stuckCalls
+        for text in ["坏", "坏链"] { let next = try await bench.start(text); #expect(await eventually { next.isDone && next.titles == ["坏链"] }) }
+        #expect(bench.disk.stuckCalls == stuck)
+    }
+    @Test func 系统搜索与当场往下找_链接的目标不答复时别的照样列出() async throws {
+        let link = "\(contracts)/里/报价链"
+        fill(contracts, [("里", facts(.folder))]); fill("\(contracts)/里", [("报价链", facts(.link)), ("报价.md", facts())])
+        bench.disk.lead(link); bench.disk.stick("→" + link)
+        defer { bench.disk.unstick() }
+        bench.spotlight.set { $0.names = [[file(link, kind: .link), file("\(FilesBench.contracts)/里/报价.md")]] }
+        func category(_ answer: FilesBench.Answer) -> SearchCategory? { answer.items.first { $0.title == "报价链" }?.category }
+        let system = try await bench.start("报价")
+        #expect(await eventually { system.isDone && Set(system.titles) == ["报价链", "报价.md"] } && category(system) == .files)
+        bench.disk.unstick()
+        #expect(await eventually { category(system) == .folders } && system.isDone && system.items.count == 2)
+        bench.spotlight.set { $0.missing = nil }
+        bench.disk.stick("→" + link)
+        let walked = try await bench.start("报价", [token(contracts)])
+        #expect(await eventually { walked.isDone && Set(walked.titles) == ["报价链", "报价.md"] } && walked.last?.status == nil && category(walked) == .files)
+        bench.disk.unstick()
+        #expect(await eventually { category(walked) == .folders } && walked.last?.status == nil)
+    }
+    @Test func 换个目录时列出的每一个_回车都是选中它() async throws {
+        try bench.addRoots()
+        let id = bench.workID, work = FilesBench.work
+        for name in ["链真", "链目录", "链系统", "链坏", "链断", "链用.app"] { bench.disk.put("\(work)/\(name)", .found(facts(name == "链真" ? .folder : .link))) }
+        bench.disk.lead("\(work)/链目录", "\(work)/链系统", "\(work)/链用.app")
+        bench.index.answer = { _ in IndexAnswer(hits: [FileHit(path: "\(work)/链真", kind: .folder, level: 1, root: id)], links: ["链目录", "链坏", "链用.app"].map { FileHit(path: "\(work)/\($0)", kind: .link, level: 1, root: id) }) }
+        bench.spotlight.set { $0.names = [["链系统", "链断"].map { file("\(work)/\($0)", kind: .link) }] }
+        let answer = try await bench.start("链", [FileToken.choosing(text: "报价").token])
+        await answer.task?.value
+        // 指向文件夹的链接也能选；断掉的、指向应用的不是文件夹，不列。
+        #expect(Set(answer.titles) == ["链真", "链目录", "链系统"] && answer.items.count == 3 && answer.items.allSatisfy { $0.category == .folders && $0.actions.first?.title == "只在这里搜索" })
+        for item in answer.items {
+            let next = try #require(bench.rewrite(item.actions.first)), place = try #require(item.enter)
+            #expect(next.text == "报价" && next.tokens.count == 1 && next.tokens[0].isSamePlace(as: place))
+        }
+        // 选中以后与进入一样，换成真实路径。
+        let real = "\(work)/实际"
+        bench.disk.open("\(work)/链目录", .found(FolderContents(path: real, items: [FolderItem(name: "报价.md", facts: facts())])))
+        let chosen = try await bench.follow(answer.items.first { $0.title == "链目录" }?.actions.first)
+        #expect(chosen.items.map(\.id) == ["\(real)/报价.md"] && chosen.last?.place?.isSamePlace(as: token(real)) == true)
+    }
+    @Test func 换个目录时_链接的目标不答复就先不列_知道了再列出来能选() async throws {
+        let link = "\(FilesBench.work)/链目录"
+        bench.disk.put(link, .found(facts(.link))); bench.disk.lead(link); bench.disk.stick("→" + link)
+        defer { bench.disk.unstick() }
+        bench.spotlight.set { $0.names = [[file(link, kind: .link), file("\(FilesBench.work)/链真", kind: .folder)]] }
+        let answer = try await bench.start("链", [FileToken.choosing(text: "").token])
+        #expect(await eventually { answer.isDone && answer.titles == ["链真"] })
+        bench.disk.unstick()
+        #expect(await eventually { Set(answer.titles) == ["链真", "链目录"] } && answer.items.allSatisfy { $0.actions.first?.title == "只在这里搜索" })
     }
     @Test func 按时间排_记住改过的文件夹_下载默认就开() async throws {
         fill(contracts, [("甲.md", facts(day: 1)), ("乙.md", facts(day: 3)), ("丙.md", facts(day: 2))]); fill("\(home)/Downloads", [("旧.md", facts(day: 1)), ("新.md", facts(day: 2))])
@@ -299,7 +426,7 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
     @Test func 系统搜索关着又没有目录_请用户选几个_点开始之前不扫_点了词还在() async throws {
         bench.spotlight.set { $0.missing = nil }
         let answer = try await bench.search("报价"), card = try #require(answer.last?.notices.first)
-        #expect(answer.last?.notices.count == 1 && answer.last?.controls.isEmpty == true && card.category == .files && card.text == "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。")
+        #expect(answer.last?.notices.count == 1 && answer.last?.controls.isEmpty == true && card.category == .files && card.text == "选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。")
         #expect(card.options.map(\.title) == ["桌面", "文稿", "下载"] && card.options.allSatisfy(\.isOn) && card.button?.title == "开始" && card.moreButtons.map(\.title) == ["不用", "选其他…"])
         #expect(card.button?.staysOpen == true && card.moreButtons[0].staysOpen && card.moreButtons[1].opensWindow)
         card.options[1].toggle()
@@ -383,6 +510,48 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
         #expect(try await bench.search("build").notices.isEmpty)
         #expect(try await bench.search("build", only: .files).notices.isEmpty)
     }
+    @Test func 要找的正是写在不查找里的_说略过了几个_点了列出来() async throws {
+        let home = Self.home
+        let paths = ["\(home)/甲/node_modules", "\(home)/乙/node_modules"]
+        for path in paths { bench.disk.put(path, .found(FileFacts(kind: .folder))) }
+        bench.spotlight.set { $0.names = [paths.map { file($0, kind: .folder) } + [file("\(home)/甲/node_modules/丙/node_modules", kind: .folder), file("\(home)/甲/node_modules.md")]] }
+        let answer = try await bench.search("node_modules"), notice = try #require(answer.last?.notices.first)
+        #expect(answer.titles == ["node_modules.md"] && notice.text == "「不查找」略过了 2 个叫「node_modules」的文件夹" && notice.symbol == "eye.slash" && notice.category == .folders)
+        #expect(notice.button?.title == "列出来" && notice.moreButtons.map(\.title) == ["看不查找的规则"])
+        try await run(notice.moreButtons.first); #expect(bench.fakes.reveal.targets.last == FilesReveal.rules)
+        try await run(notice.button)
+        let rows = answer.items.filter { $0.category == .folders }
+        #expect(Set(rows.map(\.id)) == Set(paths) && rows.allSatisfy { $0.enter != nil && $0.accessories == [.tag("不查找")] } && answer.last?.notices.isEmpty == true)
+        #expect(try await bench.search("NODE_modules").notices == [notice.text]); #expect(try await bench.search("node_mod").notices.isEmpty); #expect(try await bench.search("node_modules", only: .files).notices.isEmpty)
+        // 有别的文件夹叫这个名字的一部分，就不说。
+        bench.spotlight.set { $0.names[0].append(file("\(home)/我的node_modules", kind: .folder)) }
+        #expect(try await bench.search("node_modules").notices.isEmpty)
+        // 点开头的系统搜索多半不收，数不准。
+        bench.spotlight.set { $0.names = [[file("\(home)/甲/.git", kind: .folder)]] }
+        #expect(try await bench.search(".git").notices == ["「不查找」略过了 1 个以上叫「.git」的文件夹"])
+        // 有的目录没有系统索引，也数不准。
+        try bench.addRoots()
+        bench.settings.roots.append(RootRecord(title: "盘", path: "/Volumes/盘", volume: "x", relative: ""))
+        bench.index.roots.append(RootStatus(id: bench.settings.roots.last!.id, title: "盘", path: "/Volumes/盘", display: .current))
+        bench.spotlight.set { $0.missing = ["/Volumes/盘"]; $0.names = [paths.map { file($0, kind: .folder) }] }
+        #expect(try await bench.search("node_modules").notices == ["「不查找」略过了 2 个以上叫「node_modules」的文件夹"])
+    }
+    @Test func 只看一类而名额用满_底栏请再多写几个字() async throws {
+        let home = Self.home
+        func give(_ count: Int) { bench.spotlight.set { $0.names = [(0..<count).map { file("\(home)/甲/报价\($0).md") }] } }
+        give(201)
+        #expect(try await bench.search("报价", only: .files).last?.status == "只列出前 200 项，再多写几个字")
+        #expect(try await bench.search("报价").last?.status == nil); #expect(try await bench.search("报价", only: .folders).last?.status == nil)   // 分着组时组末有「200+」
+        give(200); #expect(try await bench.search("报价", only: .files).last?.status == nil)
+        // 索引自己只给前 200 条，并说后面还有。
+        bench.spotlight.set { $0.names = [] }
+        try bench.addRoots()
+        let id = bench.workID
+        for isExact in [true, false] {
+            bench.index.answer = { _ in IndexAnswer(hits: (0..<200).map { FileHit(path: "\(FilesBench.work)/报价\($0).md", kind: .file, level: 1, root: id) }, counts: [.files: SearchCount(value: 200, isExact: isExact)]) }
+            #expect(try await bench.search("报价", only: .files).last?.status == (isExact ? nil : "只列出前 200 项，再多写几个字"))
+        }
+    }
     @Test func 边扫边补时_略过的提示跟着变() async throws {
         try bench.addRoots()
         let id = bench.workID, index = bench.index
@@ -435,6 +604,14 @@ extension FilesBench.Answer { func followed() async -> Self { await task?.value;
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: root + "/Real Dir/子")
         #expect(disk.list(root + "/Real Dir/子", limit: 10) == .denied)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root + "/Real Dir/子")
+    }
+    @Test func 链接跟到底才知道是不是文件夹_断掉的绕圈的都不是() throws {
+        let real = root + "/Real Dir", manager = FileManager.default
+        try manager.createDirectory(atPath: real + "/真.app/Contents", withIntermediateDirectories: true); try Data().write(to: URL(filePath: real + "/文.md"))
+        for (name, target) in [("夹", "Real Dir/子"), ("用.app", "Real Dir/真.app"), ("再转", "夹"), ("文.md", "Real Dir/文.md"), ("断", "没有"), ("圈", "圈")] { try manager.createSymbolicLink(atPath: root + "/" + name, withDestinationPath: target) }
+        #expect(["夹", "用.app", "再转", "文.md", "断", "圈"].map { disk.leadsToFolder(root + "/" + $0) } == [true, true, true, false, false, false])
+        guard case .found(let contents) = disk.list(root, limit: 10) else { Issue.record("读不了"); return }
+        #expect(contents.items.count == 7 && contents.items.count { $0.facts.kind == .link } == 6)
     }
     @Test func 超过上限的照名称留前面的_隐藏的不占名额() throws {
         for name in ["10.md", "9.md", "1.md", ".藏"] { try Data().write(to: URL(filePath: root + "/Real Dir/子/" + name)) }

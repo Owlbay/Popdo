@@ -15,15 +15,15 @@ enum FileRows {
     ///   - showsDate: 列「略过了的」时不写日期（画板「列出略过的」）。
     static func row(_ hit: FileHit, in places: FilePlaces, place: String? = nil, isSkipped: Bool = false, enter: SearchToken? = nil, showsDate: Bool = true, now: Date = .now, actions: [SearchResult.Action],
                     verify: (@MainActor @Sendable () async -> String?)? = nil) -> SearchResult {
-        let name = hit.name, isFolder = hit.kind == .folder && !Packages.contains(name), url = URL(filePath: hit.path, directoryHint: hit.kind == .folder ? .isDirectory : .notDirectory)
+        let name = hit.name, category = FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder), isFolder = category == .folders, url = URL(filePath: hit.path, directoryHint: hit.kind == .folder ? .isDirectory : .notDirectory)
         let day = hit.modified.map { date($0, now: now) }, steps = place.flatMap { FilePlaces.steps(to: hit.path, from: $0) }
-        let details = [day.map { SearchResult.Detail(label: "修改", value: $0) }, hit.size.map { SearchResult.Detail(label: "大小", value: size($0)) }].compactMap(\.self)
+        let details = [day.map { SearchResult.Detail(label: "修改", value: $0) }, hit.leadsToFolder ? nil : hit.size.map { SearchResult.Detail(label: "大小", value: size($0)) }].compactMap(\.self)
         // 浏览个人目录时与访达、与上面那条路径写得一样。
         let title = place == FilePlaces.home && steps == nil && isFolder ? FolderNames.home[name] : nil
         return SearchResult(id: hit.path, title: title ?? name, icon: .file(url), subtitle: place == nil ? places.subtitle(of: hit.path) : steps, origin: "文件", level: hit.level,
                             accessories: [showsDate ? day.map { .text($0) } : nil, isSkipped ? .tag("不查找") : nil, hit.level == 4 ? .tag("正文") : nil].compactMap(\.self),
                             preview: hasPreview(hit) ? SearchResult.Preview(file: url, details: details) : nil, quickLook: url, details: details, actions: actions,
-                            category: hit.kind == .folder && FileFilter.isApp(name) ? .apps : isFolder ? .folders : .files, dragFile: url, isRemote: hit.isRemote,
+                            category: category, dragFile: url, isRemote: hit.isRemote,
                             enter: isFolder ? enter ?? FileToken.place(.init(root: nil, path: hit.path)).token : nil, isDeeper: steps != nil, verify: verify)
     }
     /// 空着时「文件夹」一类里的一个去处：只写名字，不去看里面，连图标也不向磁盘要。

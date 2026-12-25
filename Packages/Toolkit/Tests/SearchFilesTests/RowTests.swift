@@ -72,7 +72,7 @@ import Testing
         #expect(text(["报价", "a*(b"]) == #"kMDItemFSName LIKE[cd] "*报价*" AND kMDItemFSName LIKE[cd] "*a??b*""#)
         #expect(text(["付款 \"x"], contents: true) == #"kMDItemTextContent CONTAINS[cd] "付款 \"x""#)
         #expect(text([], ["pdf"]) == #"kMDItemFSName LIKE[c] "*.pdf""#)
-        #expect(text(["a"], ["pdf", "md"], folders: true) == #"kMDItemFSName LIKE[cd] "*a*" AND (kMDItemFSName LIKE[c] "*.pdf" OR kMDItemFSName LIKE[c] "*.md") AND kMDItemContentTypeTree == "public.folder""#)
+        #expect(text(["a"], ["pdf", "md"], folders: true) == #"kMDItemFSName LIKE[cd] "*a*" AND (kMDItemFSName LIKE[c] "*.pdf" OR kMDItemFSName LIKE[c] "*.md") AND (kMDItemContentTypeTree == "public.folder" OR kMDItemContentTypeTree == "public.symlink")"#)
     }
     @Test func 筛选也写进条件_一个条件都没有时不给空的() throws {
         func text(_ query: FileQuery, contents: Bool = false) -> String { SystemSpotlight.predicate(for: SpotlightSearch(query, scopes: [], inContents: contents)).predicateFormat }

@@ -195,7 +195,7 @@ def s_undo(T,file,title):
     sb(T,file,title,qh(T,'报价单',cat='文件'),body(T,fo(T,'报价单.md','工作 / 合同',True,tag='已处理'),fo(T,'报价单-定稿.pdf','工作 / 合同 / 2026',right='12月18日'),fo(T,'报价单-二期.pdf','工作 / 合同 / 2026',right='12月12日')),left=u,hint=False)
 def s_first(T,file,title):
     c=lambda x:row(chk(T,1,x),t(x),gap=8)
-    card=f'<div role="group" aria-label="选文件夹" style="height:156px;box-sizing:border-box;margin:4px 0 0;padding:14px;border-radius:9px;border:1px solid {T["sep"]};background:{T["win"]};display:flex;flex-direction:column;gap:12px">{t("选几个文件夹，就能按名称找文件",14,"",500)}{row(c("桌面"),c("文稿"),c("下载"),gap=22)}{t("只记文件名，不记正文。开发缓存会自动略过。",12,T["t2"])}{SP}{row(btn("选其他…",T),SP,btn("不用",T),btn("开始",T,"p"))}</div>'
+    card=f'<div role="group" aria-label="选文件夹" style="height:156px;box-sizing:border-box;margin:4px 0 0;padding:14px;border-radius:9px;border:1px solid {T["sep"]};background:{T["win"]};display:flex;flex-direction:column;gap:12px">{t("选几个文件夹，就能按名称找文件",14,"",500)}{row(c("桌面"),c("文稿"),c("下载"),gap=22)}{t("会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。",12,T["t2"])}{SP}{row(btn("选其他…",T),SP,btn("不用",T),btn("开始",T,"p"))}</div>'
     sb(T,file,title,qh(T,'报价',cat='全部'),body(T,gh_(T,'应用'),fo(T,'报价助手','应用程序',True,ico=app(T,'价','#7A5A1E')),gh_(T,'文件'),(card,160)))
 W_=lambda T,*b:t('没有结果',15,T['t2'])+f'<div style="display:flex;flex-direction:column;align-items:center;gap:2px">{t("查了：工作、个人",12,T["t2"])}{t("没查：隐藏文件夹、开发缓存",12,T["t2"])}</div>'+row(*b)
 def mid(x,h=150,gap=16): return f'<div style="height:{h}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:{gap}px">{x}</div>',h

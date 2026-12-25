@@ -55,6 +55,9 @@ public struct ExcludeFilter: Sendable {
         public var isEntered: Bool
         /// 命中了哪条内置规则。要不要重看比的是它：`dist` 命中前后都能进，只比能不能进会漏。
         public var cache: CacheRule.ID?
+        /// 不列的另外两种缘由：名称写在「不查找」里；是应用，别的条件都合格。
+        public enum Reason: Sendable { case named, app }
+        public var reason: Reason?
         static let blocked = Verdict(isListed: false, isEntered: false)
     }
     private let skipsHidden, skipsPackages: Bool
@@ -77,14 +80,16 @@ public struct ExcludeFilter: Sendable {
         let lower = name.lowercased(), parent = scope.isCache ? nil : scope.parent.flatMap(CacheRule.named)
         guard isFolder else { return Verdict(isListed: parent?.keepsTopFiles != false && !suffixes.contains(where: lower.hasSuffix), isEntered: false) }
         if path == scope.base { return Verdict(isListed: true, isEntered: true) }
-        if names.contains(lower) || !paths.isEmpty && paths.contains(path.lowercased()) || skipsHidden && (lower.hasPrefix(".") || isHidden()) { return .blocked }
+        if names.contains(lower) { return Verdict(isListed: false, isEntered: false, reason: .named) }
+        if !paths.isEmpty && paths.contains(path.lowercased()) || skipsHidden && (lower.hasPrefix(".") || isHidden()) { return .blocked }
         guard Packages.contains(name) else {
             if parent != nil { return .blocked }
             if let signs, let rule = caches.rule(at: path, in: scope, moment: moment, signs: signs) { return Verdict(isListed: false, isEntered: rule.keepsTopFiles, cache: rule.id) }
             return Verdict(isListed: true, isEntered: true)
         }
         // 应用由应用来源列出，文件来源从不列它（APP-01）。
-        return Verdict(isListed: parent?.keepsTopFiles != false && !lower.hasSuffix(".app") && !suffixes.contains(where: lower.hasSuffix), isEntered: parent == nil && !skipsPackages)
+        let isAllowed = parent?.keepsTopFiles != false && !suffixes.contains(where: lower.hasSuffix), isApp = lower.hasSuffix(".app")
+        return Verdict(isListed: isAllowed && !isApp, isEntered: parent == nil && !skipsPackages, reason: isAllowed && isApp ? .app : nil)
     }
     /// 从 `base` 往下逐段看。`base` 是用户自己选的目录，它本身和它的上级不受规则约束。
     /// - Parameters:

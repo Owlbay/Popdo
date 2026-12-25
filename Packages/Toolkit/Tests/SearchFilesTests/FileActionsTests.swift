@@ -308,6 +308,52 @@ import ToolkitTestSupport
         #expect(text(path) == "甲" && work.events.count == 1 && bench.text.files.isEmpty)
     }
 
+    // MARK: 链接
+
+    /// 「实际」里有一份报价，「链接夹」指向它。
+    private func symlink(_ name: String = "链接夹", to target: String = "实际") throws -> String {
+        try write("实际/报价.md", "甲")
+        try FileManager.default.createSymbolicLink(atPath: root + "/" + name, withDestinationPath: root + "/" + target)
+        return root + "/" + name
+    }
+    private func target(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
+    @Test func 指向文件夹的链接多一项进入_终端开在里面_指向应用的不在这里挪动_断掉的照文件() async throws {
+        let path = try symlink(), item = try await row(path, kind: .link), place = try #require(item.enter)
+        #expect(item.category == .folders && Array(item.actions.map(\.title).prefix(3)) == ["打开", "进入", "预览"] && item.actions[1].key == KeyCombo(48))
+        #expect(bench.rewrite(item.actions[1])?.tokens.first?.isSamePlace(as: place) == true)
+        try await run(action("terminal", item)); #expect(work.events == [.terminal(URL(filePath: path), with: nil)])
+        let broken = try await row(symlink("断", to: "没有"), kind: .link)
+        #expect(broken.category == .files && broken.enter == nil && !broken.actions.contains { $0.id == "enter" } && broken.actions.contains { $0.id == "trash" })
+        try make("助手.app"); _ = try symlink("用.app", to: "助手.app")
+        let app = try #require(try await bench.search("\(root)/用").items.first { $0.title == "用.app" })
+        #expect(app.category == .apps && app.enter == nil && app.actions.map(\.id).filter(["enter", "rename", "move", "copy", "trash"].contains) == ["copy"])
+        // 浏览时列出的也一样。
+        let here = try #require(try await bench.search("\(root)/").items.first { $0.id == path })
+        #expect(here.actions.map(\.id) == item.actions.map(\.id) && bench.rewrite(here.actions[1])?.tokens.first?.isSamePlace(as: place) == true)
+    }
+    /// 链接与它指着的文件夹是两样东西：动的只能是链接。
+    @Test(arguments: [false, true]) func 改名移动复制与移到废纸篓_动的是链接自己_指着的文件夹不动(_ isBrowsing: Bool) async throws {
+        let path = try symlink(), real = root + "/实际", folder = try make("归档"), before = FakeFileWork.stamp(URL(filePath: real))
+        bench.fakes.files.onPick = { _ in URL(filePath: folder) }
+        func item() async throws -> SearchResult { try await isBrowsing ? #require(bench.search("\(root)/").items.first { $0.id == path }) : row(path, kind: .link) }
+        func isWhole() -> Bool { FakeFileWork.stamp(URL(filePath: real)) == before && text("实际/报价.md") == "甲" }
+        // 看起来是文件夹，改名时点后面的也不当后缀。
+        let edit = try edit(await item()); #expect(edit.confirm("链.二") == nil)
+        let renamed = try await edit.commit("链.二"); #expect(target(root + "/链.二") == real && target(path) == nil && isWhole())
+        try await renamed.undo?(); #expect(target(path) == real && isWhole())
+        let moved = try await change("move", item()); #expect(target(folder + "/链接夹") == real && target(path) == nil && isWhole())
+        try await moved.undo?(); #expect(target(path) == real && target(folder + "/链接夹") == nil && isWhole())
+        let copied = try await change("copy", item()); #expect(target(folder + "/链接夹") == real && target(path) == real && isWhole())
+        try await copied.undo?(); #expect(target(folder + "/链接夹") == nil && target(path) == real && isWhole())
+        let trashed = try await change("trash", item()); #expect(target(path) == nil && !exists(path) && isWhole())
+        try await trashed.undo?(); #expect(target(path) == real && isWhole())
+        // 原处换成了真的文件夹，里面的东西不能跟着没了。
+        let old = try await item()
+        try FileManager.default.removeItem(atPath: path); try write("链接夹/别人的.md", "乙")
+        #expect(await old.verify?() == "文件不在原处了")
+        #expect(await reason { _ = try await self.change("trash", old) } == "「链接夹」已经不是原来那个了" && text("链接夹/别人的.md") == "乙")
+    }
+
     // MARK: 添加到搜索目录
 
     @Test func 浏览时被内置规则略过的能添加_自己加的规则挡住的不给() async throws {
@@ -336,6 +382,15 @@ import ToolkitTestSupport
         #expect(bench.settings.roots.map(\.path) == [root, path] && bench.index.queries.count == queries + 1)   // 当场再问一次，之后边扫边出
         let bare = FilesBench(hasIndex: false), files = try await bare.component().files
         #expect(!files.list(FileHit(path: path, kind: .folder, level: 0), at: files.site(roots: [])).contains { $0.id == "addFolder" })
+    }
+    /// 用户自己写进「不查找」的，添加了也还是找不到。
+    @Test func 不查找的列出来以后_能进入_不给添加到搜索目录() async throws {
+        let path = try make("项目/node_modules")
+        bench.spotlight.set { $0.names = [[file(path, kind: .folder)]] }
+        let answer = try await bench.search("node_modules")
+        try await run(try #require(answer.last?.notices.first { $0.id == "skipped" }?.button))
+        let ids = try #require(answer.items.first { $0.id == path }).actions.map(\.id)
+        #expect(ids.contains("enter") && ids.contains("trash") && !ids.contains("addFolder"))
     }
     @Test func 终端应用是后加的可选字段_旧偏好照读() throws {
         var settings = FilesSettings(); settings.searchesContent = true

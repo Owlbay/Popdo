@@ -61,6 +61,8 @@ struct FolderLevel: Sendable {
     var contents: FolderContents
     /// 哪些文件夹被规则略过了。
     var skipped: Set<String> = []
+    /// 哪些链接指向文件夹。
+    var leading: Set<String> = []
     private let names: Set<String>
     init(_ contents: FolderContents) { self.contents = contents; names = Set(contents.items.map(\.name)) }
     /// 没读全的说不准。
@@ -86,16 +88,20 @@ struct FolderLevel: Sendable {
     ///   - isBare: 没有写字也没有筛选：全都要。
     ///   - showsHidden: 只要隐藏的；为假时不列，除非写的就是它的全名。
     func hits(_ query: FileQuery, isBare: Bool, showsHidden: Bool, byTime: Bool, _ keys: NameKeys) -> (shown: [FileHit], isCut: Bool) {
-        let matcher = FileMatcher(query), isHome = contents.path == FilePlaces.home, start = contents.path == "/" ? "/" : contents.path + "/"
+        // 归哪一类要看链接指向哪里，自己判。
+        var anything = query; anything.category = nil
+        let matcher = FileMatcher(anything), isHome = contents.path == FilePlaces.home, start = contents.path == "/" ? "/" : contents.path + "/"
         let found = contents.items.compactMap { item -> FileHit? in
             let facts = item.facts, isHidden = facts.isHidden || item.name.hasPrefix(".")
             guard isHidden == showsHidden || !showsHidden && matcher.named(item.name) != nil else { return nil }
-            var level: Int? = query.category.map { $0 == FileQuery.category(of: item.name, facts.kind) } ?? true ? 3 : nil
+            let leads = facts.kind == .link && leading.contains(item.name)
+            if let category = query.category, category != FileHit.category(of: item.name, facts.kind, leadsToFolder: leads) { return nil }
+            var level: Int? = 3
             if !isBare {
                 level = matcher.level(item.name, keys.key(item.name), facts.kind, modified: facts.modified, size: facts.size, isHere: true)
                 if level == nil, isHome, facts.kind == .folder, let title = FolderNames.home[item.name] { level = matcher.level(item.name, keys.key(title), facts.kind, modified: facts.modified, size: nil, isHere: true) }
             }
-            return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder) }
+            return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder, leadsToFolder: leads) }
         }
         func cut(_ hits: [FileHit]) -> ([FileHit], Bool) {
             let shown = Array(hits.prefix(Self.limit))

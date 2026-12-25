@@ -304,6 +304,19 @@ private func marked(_ url: URL, _ name: String = "com.example.note") -> String? 
         for place in [root, copy] { try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: place.appending(path: "里").path) }
     }
 
+    @Test func 指向文件夹的链接_改名移动复制与移到废纸篓都只动它自己() async throws {
+        let root = try tree("合同"), kept = try stamp(root), link = folder.appending(path: "链"), place = folder.appending(path: "归档")
+        try manager.createSymbolicLink(atPath: link.path, withDestinationPath: root.path); try manager.createDirectory(at: place, withIntermediateDirectories: true)
+        let mine = try stamp(link); #expect(mine.inode != kept.inode)
+        func target(_ url: URL) -> String? { try? manager.destinationOfSymbolicLink(atPath: url.path) }
+        let renamed = try await work().move(mine, to: folder.appending(path: "链二")).file
+        let moved = try await work().move(renamed, to: place.appending(path: "链")).file
+        #expect(moved.inode == mine.inode && target(moved.url) == root.path && target(link) == nil)
+        let copy = try await work().copy(moved, to: link); #expect(copy.inode != mine.inode && target(link) == root.path)
+        for file in [moved, copy] { let gone = try await work().trash(file); #expect(gone.inode == file.inode && target(gone.url) == root.path && target(file.url) == nil) }
+        #expect(try stamp(root) == kept); try expectTree(root)
+    }
+
     @Test func 锁定的不移动不进废纸篓_复制后仍是锁定的() async throws {
         let a = try write("a"), locked = ActionError.failed(.file, "「a」已锁定"), copy = folder.appending(path: "b")
         chflags(a.path, UInt32(UF_IMMUTABLE)); defer { chflags(a.path, 0); chflags(copy.path, 0) }

@@ -30,7 +30,8 @@ import SearchCommon
     ///   - choose: 正在「换个目录…」时，选定它。
     ///   - add: 添加到搜索目录，只给被内置规则略过的。
     func list(_ hit: FileHit, at site: Site, enter: SearchResult.Action.Effect? = nil, choose: SearchResult.Action.Effect? = nil, add: Change? = nil) -> [SearchResult.Action] {
-        let name = hit.name, isFolder = hit.kind == .folder && !Packages.contains(name), path = hit.path
+        // 链接照它指向的算是不是文件夹；要动磁盘的那几项，位置与两个号都是链接自己的，不碰它指着的。
+        let name = hit.name, category = FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder), isFolder = category == .folders, path = hit.path
         // 一层里可能有上千行，多半一个动作也不会执行：位置与文件戳到执行时才拼，认人的那两个号仍是列出时记下的。
         @Sendable func url() -> URL { URL(filePath: path) }
         var actions: [SearchResult.Action] = []
@@ -70,7 +71,7 @@ import SearchCommon
         @Sendable func file() -> FileStamp { FileStamp(url: url(), device: device, inode: inode) }
         let first = actions.count
         // 应用不在这里挪动或删掉，那是卸载（规格「非目标」）。
-        let isFixed = site.fixed.contains(path) || hit.kind == .folder && FileFilter.isApp(name)
+        let isFixed = site.fixed.contains(path) || category == .apps
         if !isFixed {
             actions.append(.init(id: "rename", title: "改名…", symbol: "pencil", failureTitle: "没有改名", effect: .edit(renaming(file, name, isFolder: isFolder))))
             if !site.readOnly.contains(device) { actions.append(change("move", "移动到…", "arrow.forward.folder", failure: "没有移动", opensWindow: true) { this throws(ActionError) in try await this.move(file()) }) }

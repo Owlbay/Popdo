@@ -263,10 +263,16 @@ extension SearchCategory {
         return outcome?.undo != nil && status == outcome?.text ? .undo : nil
     }
     var hasMoreActions: Bool { selected.map { $0.unavailable == nil && $0.item.actions.count > 1 } ?? false }
-    /// 类别条上的各类，照画板的次序，只列有来源的。不到两类就没有可切换的，不画。
-    var categories: [SearchCategory] {
-        let given = sources.reduce(into: Set<SearchCategory>()) { $0.formUnion($1.categories) }, listed = [SearchCategory.apps, .folders, .files, .commands].filter(given.contains)
+    /// 类别条上的各类，照画板的次序，只列有来源答得了的。不到两类就没有可切换的，不画。
+    var categories: [SearchCategory] { categories(with: tokens) }
+    private func categories(with tokens: [SearchToken]) -> [SearchCategory] {
+        let listed = [SearchCategory.apps, .folders, .files, .commands].filter { category in sources.contains { answers($0, category, tokens) } }
         return listed.count > 1 ? listed : []
+    }
+    /// 带着标签时只有认标签的来源答得了。它们的应用是文件夹里的 `.app`，不在文件夹里就没有：那是应用来源的事。
+    private func answers(_ source: SearchSourceDescriptor, _ category: SearchCategory, _ tokens: [SearchToken]) -> Bool {
+        guard source.categories.contains(category), tokens.isEmpty || source.understandsTokens else { return false }
+        return category != .apps || !source.understandsTokens || tokens.contains { $0.trail != nil }
     }
     /// 空输入与以前一样矮；选了类别，或写了什么，才有类别条。
     var showsCategories: Bool { !categories.isEmpty && (category != nil || !isBlank) }
@@ -480,7 +486,7 @@ extension SearchCategory {
     /// 回到进入文件夹、换上「选目录」之前的搜索。没有换过时返回 false。不放进 `back()`：交入内容时会反复调用它直到退不动，位置就丢了。
     @discardableResult func leave() -> Bool {
         guard let origin = origins.popLast() else { return false }
-        category = origin.category.flatMap { categories.contains($0) ? $0 : nil }
+        category = origin.category.flatMap { categories(with: origin.tokens).contains($0) ? $0 : nil }
         search(origin.query, origin.tokens, selecting: origin.selection.map(Wanted.row))
         return true
     }
@@ -509,7 +515,9 @@ extension SearchCategory {
         let old = place
         stopWaiting(); round += 1
         if text != query || tokens != self.tokens { marks = [:]; outcome = nil }
-        query = text; self.tokens = tokens; batches = [:]; visited = []; groups = []; rows = []; selection = nil; stop = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
+        query = text; self.tokens = tokens
+        if let category, !tokens.isEmpty, !categories.contains(category) { self.category = nil }   // 写出来的标签让这一类没有来源答得了
+        batches = [:]; visited = []; groups = []; rows = []; selection = nil; stop = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
         self.wanted = wanted
         if case .row(let id) = wanted { visited = [id] }   // 原来在四条之外的也列出来
         if place == nil, origins.last?.tag.map({ tag in tokens.contains(where: tag.isSamePlace) }) != true { origins = [] }
@@ -542,7 +550,7 @@ extension SearchCategory {
         // 不认标签的来源答不了带标签的问题，留着它的结果就是上一个范围的残留（FIL-03）。
         let isOutOfScope = !tokens.isEmpty && !source.understandsTokens
         // 「全部」里空输入只列宿主的，不为它创建组件（APP-03）。
-        let isSkipped = category.map { !source.categories.contains($0) } ?? (own == nil && isBlank)
+        let isSkipped = category.map { !answers(source, $0, tokens) } ?? (own == nil && isBlank)
         if isOutOfScope || isSkipped { return accept(SearchBatch(items: [], isFinal: true), from: id) }
         let request = SearchRequest(session: session ?? UUID(), text: query, tokens: tokens, category: category)
         let update: @MainActor (SearchBatch) -> Void = { [weak self] batch in
@@ -676,7 +684,7 @@ extension SearchCategory {
     /// 来源没给条数的，只知道列出来的这些。宿主的来源有几条给几条，答完就数得准；组件的可能截断了没说，列出来的只能算「至少这么多」。
     private func total(of category: SearchCategory, in listed: [Row]) -> SearchCount {
         let counts = Dictionary(grouping: listed, by: \.id.source).mapValues(\.count), own = Set(host.map(\.descriptor.id))
-        return sources.filter { counts[$0.id] != nil || $0.categories.contains(category) }.reduce(SearchCount(value: 0, isExact: true)) { sum, source in
+        return sources.filter { counts[$0.id] != nil || answers($0, category, tokens) }.reduce(SearchCount(value: 0, isExact: true)) { sum, source in
             let count = counts[source.id] ?? 0, batch = batches[source.id]
             let given = batch?.counts[category] ?? SearchCount(value: count, isExact: phases[source.id] == .finished && batch?.unlisted.isEmpty != false && (count == 0 || own.contains(source.id)))
             return SearchCount(value: sum.value + max(given.value, count), isExact: sum.isExact && given.isExact)

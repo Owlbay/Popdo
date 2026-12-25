@@ -298,7 +298,7 @@ private final class Finder: Component, SearchProviding {
         model.leave(); #expect(model.query == "词")
     }
     @Test func 选了类别再写路径_出来还是那一类() {
-        let model = SearchModel(center: center, sources: [ManualSource("应用", categories: [.apps]), ManualSource("命令", categories: [.commands])], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        let model = SearchModel(center: center, sources: [ManualSource("应用", categories: [.apps]), ManualSource("命令", categories: [.commands]), ManualSource("文件夹里的", understandsTokens: true, categories: [.apps, .files])], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
         for goesDeeper in [false, true] {
             model.open(); model.choose(.apps); model.type("/甲/"); #expect(model.place?.value == "/甲" && model.category == .apps)
             if goesDeeper { model.choose(nil); files(folder("/甲/乙")); model.enter(); #expect(model.place?.value == "/甲/乙" && model.category == nil) }

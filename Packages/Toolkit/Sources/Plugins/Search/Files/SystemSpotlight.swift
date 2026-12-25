@@ -32,7 +32,8 @@ public struct SystemSpotlight: Spotlight {
         // 一个条件都没有时也要给一句，系统不认空的。
         if parts.isEmpty { parts.append(NSPredicate(format: "%K LIKE %@", NSMetadataItemFSNameKey, "*")) }
         if !search.inContents, !search.literals.isEmpty { parts = [join([join(parts, .and)] + search.literals.map { NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, pattern($0)) }, .or)] }
-        if search.onlyFolders { parts.append(NSPredicate(format: "%K == %@", NSMetadataItemContentTypeTreeKey, "public.folder")) }
+        // 链接指向哪里系统搜索不说，先都要来。
+        if search.onlyFolders { parts.append(join(["public.folder", "public.symlink"].map { NSPredicate(format: "%K == %@", NSMetadataItemContentTypeTreeKey, $0) }, .or)) }
         return join(parts, .and)
     }
     /// 只有一条时不能再包一层，系统查询遇到会直接抛异常。
@@ -102,6 +103,10 @@ public struct SystemFileDisk: FileDisk {
         var facts = Self.facts(info)
         facts.isReadable = access(path, R_OK) == 0
         return .found(facts)
+    }
+    public func leadsToFolder(_ path: String) -> Bool {
+        var info = stat()
+        return stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
     public func head(_ path: String, _ count: Int) -> Data? { FileHead.read(path, count) }
     public func names(in folder: String) -> [String]? { try? FileManager.default.contentsOfDirectory(atPath: folder) }

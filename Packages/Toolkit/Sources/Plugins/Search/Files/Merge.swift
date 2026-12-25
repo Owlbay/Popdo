@@ -92,23 +92,30 @@ struct FileFilter {
     /// 限定的确切目录。
     let place: String?
     let inContents: Bool
-    /// 名称正是要找的，却被内置规则略过了的文件夹。
-    private(set) var skipped: [FileHit] = []
+    /// 名称正是要找的，却被内置规则略过了的文件夹；名称写在用户的「不查找」里的。
+    private(set) var skipped: [FileHit] = [], blocked: [FileHit] = []
     private let matcher: FileMatcher
     private var keys: [String: NameKey] = [:], scopes: [String: CacheScope?] = [:]
 
     init(query: FileQuery, places: FilePlaces, excludes: ExcludeFilter, disk: (any FileDisk)?, place: String?, inContents: Bool, now: Date = .now) {
         self.query = query; self.places = places; self.excludes = excludes; self.disk = disk; self.place = place; self.inContents = inContents
-        matcher = FileMatcher(query, now: now)
+        // 归哪一类要看链接指向哪里，自己判。
+        var anything = query; anything.category = nil
+        matcher = FileMatcher(anything, now: now)
     }
+    /// 不看链接指向哪里：目标可能在不答复的盘上，会拖住一整批。两种可能里有一种归这一类就给，由收下的人再看。
     /// - Parameter facts: 已经看过盘的，不必再看。
     mutating func hit(_ file: SpotlightFile, _ facts: FileFacts? = nil) -> FileHit? {
         let path = file.path.count > 1 && file.path.hasSuffix("/") ? String(file.path.dropLast()) : file.path
         let name = (path as NSString).lastPathComponent, isHere = place == (path as NSString).deletingLastPathComponent
-        guard let level = matcher.level(name, Names.key(name), file.kind, modified: file.modified, size: file.size, isHere: isHere, inContents: inContents), !places.isHidden(path) else { return nil }
+        func isWanted(_ category: SearchCategory) -> Bool { query.category.map { $0 == category } ?? (category != .apps || place != nil) }   // 别处的应用归应用来源
+        guard isWanted(FileHit.category(of: name, file.kind)) || file.kind == .link && isWanted(FileHit.category(of: name, .link, leadsToFolder: true)) else { return nil }
+        let key = Names.key(name)
+        guard let level = matcher.level(name, key, file.kind, modified: file.modified, size: file.size, isHere: isHere, inContents: inContents), !places.isHidden(path) else { return nil }
         if let place, path == place || !FilePlaces.contains(path, in: place) { return nil }
-        let verdict = verdict(path, name, isFolder: file.kind == .folder, facts), isListed = verdict?.isListed == true
-        guard isListed || verdict?.cache != nil && level == 0 else { return nil }
+        let verdict = verdict(path, name, isFolder: file.kind == .folder, facts), isListed = verdict?.isListed == true || verdict?.reason == .app
+        let isBlocked = file.kind == .folder && verdict?.reason == .named && query.words.count == 1 && key.fold == query.needle(query.words[0])
+        guard isListed || isBlocked || verdict?.cache != nil && level == 0 else { return nil }
         if !query.folders.isEmpty, !(isHere && matcher.named(name) != nil) {
             let ancestors = places.ancestors(of: path, from: place).map { $0.map { nameKey(of: $0) } }
             if !matcher.accepts(ancestors: ancestors) { return nil }
@@ -117,7 +124,7 @@ struct FileFilter {
         let facts = facts ?? self.facts(of: path)
         let hit = FileHit(path: path, kind: facts?.kind ?? file.kind, level: level, modified: file.modified ?? facts?.modified, size: file.kind == .folder ? nil : file.size ?? facts?.size,
                           inode: facts?.inode, device: facts?.device, isRemote: facts?.isPlaceholder ?? false)
-        if !isListed { skipped.append(hit) }
+        if isBlocked { blocked.append(hit) } else if !isListed { skipped.append(hit) }
         return isListed ? hit : nil
     }
     /// 找东西时会不会走进这个文件夹。
@@ -181,7 +188,7 @@ struct FileFilter {
 
 /// 几路结果按路径合并（FIL-04），不同目录的同名文件各算一项。
 struct FileMerge: Sendable {
-    /// 每一路至多留多少，最后至多列多少；文件夹与文件各有各的名额。
+    /// 每一路至多留多少，最后至多列多少；各类有各类的名额。
     static let kept = 200
     private var hits: [String: FileHit] = [:]
     init(_ found: [FileHit] = []) { add(found) }
@@ -196,7 +203,7 @@ struct FileMerge: Sendable {
             guard var old = hits.updateValue(new, forKey: new.path) else { continue }
             old.level = min(old.level, new.level)
             old.modified = old.modified ?? new.modified; old.size = old.size ?? new.size
-            old.isRemote = old.isRemote || new.isRemote
+            old.isRemote = old.isRemote || new.isRemote; old.leadsToFolder = old.leadsToFolder || new.leadsToFolder
             old.root = old.root ?? new.root
             // 设备号与文件号是一对，要么都用这一路的，要么都用那一路的。有一对的是当场看过盘的，种类也以它为准。
             if old.device == nil || old.inode == nil, new.inode != nil { old.device = new.device; old.inode = new.inode; old.kind = new.kind }
@@ -204,17 +211,17 @@ struct FileMerge: Sendable {
         }
     }
     /// 名额已经用满的那几类，多半还有没给出来的。
-    static func cut(_ hits: [FileHit]) -> Set<SearchCategory> { Set(Dictionary(grouping: hits) { FileQuery.category(of: $0.name, $0.kind) }.filter { $0.value.count >= kept }.keys) }
+    static func cut(_ hits: [FileHit]) -> Set<SearchCategory> { Set(Dictionary(grouping: hits, by: \.category).filter { $0.value.count >= kept }.keys) }
     /// 级别好的在前，再是名称短的、改得晚的、路径。次序与到达先后无关。
-    /// - Parameter limit: 文件夹与文件各至多这么多条。
+    /// - Parameter limit: 每一类各至多这么多条。
     func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
-        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, length: name.count, isFolder: FileQuery.category(of: name, hit.kind) == .folders) }.sorted { a, b in
+        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
             if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
             if a.length != b.length { return a.length < b.length }
             let (s, t) = (a.hit.modified ?? .distantPast, b.hit.modified ?? .distantPast)
             return s != t ? s > t : a.hit.path < b.hit.path
         }
-        var folders = 0, files = 0
-        return all.filter { if $0.isFolder { folders += 1; return folders <= limit } else { files += 1; return files <= limit } }.map(\.hit)
+        var counts: [SearchCategory: Int] = [:]
+        return all.filter { counts[$0.category, default: 0] += 1; return counts[$0.category]! <= limit }.map(\.hit)
     }
 }

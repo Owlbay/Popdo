@@ -18,14 +18,22 @@ public struct FileHit: Sendable, Equatable {
     public var device: UInt64?
     /// 内容还在云端，没下载。
     public var isRemote: Bool
-    public init(path: String, kind: Kind, level: Int, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil, device: UInt64? = nil, isRemote: Bool = false) {
+    /// 是链接，指向一个文件夹。断掉的、还没看过的是假。
+    public var leadsToFolder: Bool
+    public init(path: String, kind: Kind, level: Int, modified: Date? = nil, size: Int64? = nil, root: UUID? = nil, inode: UInt64? = nil, device: UInt64? = nil, isRemote: Bool = false, leadsToFolder: Bool = false) {
         self.path = path; self.kind = kind; self.level = level; self.modified = modified; self.size = size; self.root = root; self.inode = inode
-        self.device = device; self.isRemote = isRemote
+        self.device = device; self.isRemote = isRemote; self.leadsToFolder = leadsToFolder
     }
     /// 一层里可能有上千项，每项都要问好几次，所以不经 NSString 拆：拆出来的是 UTF-16 的，之后每次比、每次截都慢。
     public var name: String {
         guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")), case let start = path.utf8.index(after: slash), start != path.endIndex else { return (path as NSString).lastPathComponent }
         return String(path[start...])
+    }
+    /// 在面板里归哪一类。链接照它指向的算。多半是文件，不必为它拆名称。
+    public var category: SearchCategory { kind == .folder || leadsToFolder ? Self.category(of: name, kind, leadsToFolder: leadsToFolder) : .files }
+    public static func category(of name: String, _ kind: Kind, leadsToFolder: Bool = false) -> SearchCategory {
+        guard kind == .folder || leadsToFolder else { return .files }
+        return !Packages.contains(name) ? .folders : name.lowercased().hasSuffix(".app") ? .apps : .files
     }
 }
 
@@ -67,6 +75,8 @@ public struct RootStatus: Sendable, Identifiable, Equatable {
 
 public struct IndexAnswer: Sendable {
     public var hits: [FileHit]
+    /// 只要文件夹时，名称对得上的链接。索引不看它们指向哪里，由问的人看；不算在 `counts` 里。
+    public var links: [FileHit]
     /// 有命中，但整个目录被隐藏了：离线、无权访问、不见了。
     public var hidden: [UUID: RootStatus.Display]
     /// 命中里有来自这些暂停目录的。
@@ -77,8 +87,8 @@ public struct IndexAnswer: Sendable {
     public var stopped: Set<UUID>
     /// 问到的每一类各有几条，含因为条数上限没给出来的。数到上限、还没扫完、索引停了，都算不准。没有索引可查时是空的。
     public var counts: [SearchCategory: SearchCount]
-    public init(hits: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = [], stopped: Set<UUID> = [], counts: [SearchCategory: SearchCount] = [:]) {
-        self.hits = hits; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete; self.stopped = stopped; self.counts = counts
+    public init(hits: [FileHit] = [], links: [FileHit] = [], hidden: [UUID: RootStatus.Display] = [:], stale: Set<UUID> = [], incomplete: Set<UUID> = [], stopped: Set<UUID> = [], counts: [SearchCategory: SearchCount] = [:]) {
+        self.hits = hits; self.links = links; self.hidden = hidden; self.stale = stale; self.incomplete = incomplete; self.stopped = stopped; self.counts = counts
     }
 }
 

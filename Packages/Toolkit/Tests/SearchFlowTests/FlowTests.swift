@@ -108,6 +108,23 @@ import ToolkitTestSupport
         #expect(await found("\(folder)/报价") == [top, plain])   // 从外面找，规则照旧
     }
 
+    /// 系统搜索关着，全靠独立索引与当场往下找。
+    @Test func 真的链接_指向文件夹的能进_指向应用的归应用_断掉的归文件() async throws {
+        try world.file("工作/实际/报价.md"); try world.file("工作/里/助手.app/Contents/Info.plist")
+        let work = world.root + "/工作"
+        for (name, target) in [("链接夹", "实际"), ("链接用.app", "里/助手.app"), ("链接断", "没有这个")] { try FileManager.default.createSymbolicLink(atPath: "\(work)/\(name)", withDestinationPath: target) }
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        world.spotlight.turnOff()
+        let answer = world.ask("链接"); #expect(await soon { answer.isDone })
+        #expect(answer.ids("files") == ["\(work)/链接断", "\(work)/链接夹"] && answer.row("\(work)/链接断")?.category == .files && answer.row("\(work)/链接夹")?.category == .folders)
+        #expect(answer.row("\(work)/链接断")?.enter == nil && answer.row("\(work)/链接夹")?.enter != nil)
+        #expect(await found("\(work)/链接夹/") == ["\(work)/实际/报价.md"])
+        let here = world.ask("\(work)/链接"); #expect(await soon { here.isDone })
+        #expect(here.row("\(work)/链接用.app")?.category == .apps && here.row("\(work)/链接夹")?.category == .folders && here.row("\(work)/链接断")?.category == .files)
+        let apps = world.ask("\(work)/助手", only: .apps); #expect(await soon { apps.isDone })
+        #expect(apps.ids("files") == ["\(work)/里/助手.app"])
+    }
+
     // MARK: 后台（第 3 项）
 
     @Test func 启动后接着听已添加的目录_没人搜索也跟得上() async throws {
@@ -137,7 +154,7 @@ import ToolkitTestSupport
         let file = try world.file("资料/截图工具/PixPin.md"); try world.file("资料/别的.md"); world.spotlight.turnOff()
         let before = world.ask("PixPin")
         #expect(await soon { before.isDone } && before.ids("files").isEmpty)
-        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。"])
+        #expect(before.batches["files"]?.last?.notices.map(\.text) == ["选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。"])
         let context = bench.settingsContext(for: "search.files"), model = FoldersModel(context: context)
         model.start(); defer { model.stop(); context.close() }
         world.fakes.files.onPick = { [world] _ in URL(filePath: world.root + "/资料") }

@@ -38,6 +38,7 @@ private final class OwnDisk: FileDisk {
     func head(_ path: String, _ count: Int) -> Data? { own(path).flatMap { disk.head($0, count) } }
     func names(in folder: String) -> [String]? { own(folder).flatMap(disk.names) }
     func volumes() -> [String] { [] }
+    func leadsToFolder(_ path: String) -> Bool { own(path).map(disk.leadsToFolder) ?? false }
     func list(_ folder: String, limit: Int) -> FolderLook {
         guard let own = own(folder) else { return .missing }
         guard case .found(let contents) = disk.list(own, limit: limit), contents.path.hasPrefix(root + "/家") else { return disk.list(own, limit: limit) }
@@ -326,6 +327,21 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         #expect(await soon { bench.finder.opened == [old] })
     }
+    @Test func 选着命令或应用时写出标签_这一类答不了就回到全部_文件夹里能只看应用() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/工具/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
+        bench.spotlight.turnOff(); bench.app.launch(); #expect(await bench.scanned())
+        #expect(await type("设置", in: panel) && model.categories == [.apps, .folders, .files, .commands])
+        for category in [SearchCategory.commands, .apps] {
+            model.choose(category); #expect(await soon { !model.isLoading } && model.category == category)
+            #expect(await type("设置 种类:图片 ", in: panel) && model.tokens.count == 1)
+            #expect(model.category == nil && model.categories == [.folders, .files] && model.rows.map(\.id.item) == [image], "\(category)")
+            model.clear(); #expect(await type("设置", in: panel))
+        }
+        #expect(await type("\(bench.root)/工作/设置", in: panel) && model.categories == [.apps, .folders, .files])
+        model.choose(.apps)
+        #expect(await soon { !model.isLoading } && model.rows.map(\.id.item) == [app] && model.category == .apps, "\(model.rows.map(\.id.item))")
+    }
     @Test func 目录提成标签_只剩那个目录里的文件_应用不掺进来_去掉又回来() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
         let inside = try bench.file("工作/合同/报价.txt"), outside = try bench.file("工作/发票/报价.txt"), app = try bench.bundle("报价助手")
@@ -563,7 +579,7 @@ extension SearchModel { fileprivate func titles(_ source: String) -> [String] { 
         // 没有系统索引、也没添加目录：提示条上的「添加目录…」。
         model.clear(); #expect(await type("没有这个", in: panel))
         func buttons() -> [SearchResult.Action] { model.strips.compactMap { if case .action(let action)? = $0.button { action } else { nil } } }
-        #expect(model.strips.map(\.text) == ["选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。"] && buttons().map(\.title) == ["开始"])
+        #expect(model.strips.map(\.text) == ["选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。"] && buttons().map(\.title) == ["开始"])
         // 没有结果：「看不查找的规则」。
         panel.run(model.strips[0].moreButtons[0]); #expect(await soon { model.isEmptyResult && !model.isLoading } && bench.settings.hasDeclinedFolders)
         await run(try #require(model.emptyActions.first { $0.title == "看不查找的规则" }))

@@ -361,7 +361,7 @@ import Testing
         }
         for source in [commands, other] { source.update.last!(.finished([])) }
         var app = row("应"); app.subtitle = "应用程序"
-        apps.update.last!(.finished([app])); files.update.last!(card("选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。"))
+        apps.update.last!(.finished([app])); files.update.last!(card("选几个文件夹，就能按名称找文件\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。开发缓存会自动略过。"))
         #expect(height(model) == 16 + 28 + 50 + 28 + 160 && !model.isEmptyResult)   // 画板 BaseSearchFirst
         let shown = view(model) { ran.append($0.id) }
         for title in ["不用", "选其他…", "开始"] { try #require(shown.labeled(title)).press() }
@@ -424,6 +424,31 @@ import Testing
         let model = model(); var folder = row("夹", .folders); folder.enter = place
         model.choose(.folders); files.update.last!(.finished([folder])); model.enter(); #expect(model.category == nil && files.requests.last?.category == nil)
         #expect(model.leave() && model.category == .folders && files.requests.last?.category == .folders && model.query == "词")
+    }
+    @Test func 带着标签时_没有来源答得了的类别不列() {
+        let files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.apps, .folders, .files])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [commands, apps, files]); model.open(); model.type("词")
+        #expect(model.categories == [.apps, .folders, .files, .commands])
+        // 文件来源的应用是文件夹里的，不在里面时不问它，也不算进条数。
+        let asked = files.requests.count
+        model.choose(.apps); #expect(files.requests.count == asked && apps.requests.last?.category == .apps)
+        model.choose(nil)
+        var folder = row("夹", .folders); folder.enter = place
+        files.update.last!(.finished([folder])); commands.update.last!(.finished([])); apps.update.last!(.finished([]))
+        model.select(.init(source: "文件", item: "夹")); model.enter()
+        #expect(model.place?.title == "合同" && model.categories == [.apps, .folders, .files])
+        model.choose(.apps); #expect(model.category == .apps && files.requests.last?.category == .apps)
+        #expect(model.leave() && model.category == nil && model.categories.count == 4)
+        // 别的标签：连应用也答不了。
+        model.rewrite("", [SearchToken(id: "2", source: "文件", title: "种类", symbol: "tag", value: "kind:pdf")])
+        #expect(model.categories == [.folders, .files])
+    }
+    @Test func 选着命令进了文件夹_出来还是命令() {
+        let model = model(); model.choose(.commands)
+        var folder = row("夹"); folder.enter = place
+        commands.update.last!(.finished([folder])); model.enter()
+        #expect(model.place?.title == "合同" && model.category == nil && model.categories == [.folders, .files])
+        #expect(model.leave() && model.category == .commands && commands.requests.last?.category == .commands)
     }
     @Test func 选中的滚进来_一组的第一行连组名一起露出来() async throws {
         func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }

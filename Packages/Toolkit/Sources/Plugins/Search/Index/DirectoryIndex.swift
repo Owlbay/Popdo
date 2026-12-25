@@ -351,7 +351,7 @@ import SearchCommon
         // 查的时候目录可能刚断开、撤了权。
         let now = Dictionary(settings.roots.map { ($0.id, display($0)) }, uniquingKeysWith: { first, _ in first })
         func isHidden(_ id: UUID) -> Bool { now[id]?.hidesResults ?? true }
-        var answer = IndexAnswer(hits: found.hits.filter { !isHidden($0.root!) }, stale: found.stale.filter { !isHidden($0) }, counts: found.counts)
+        var answer = IndexAnswer(hits: found.hits.filter { !isHidden($0.root!) }, links: found.links.filter { !isHidden($0.root!) }, stale: found.stale.filter { !isHidden($0) }, counts: found.counts)
         for hit in found.hits where isHidden(hit.root!) { answer.counts[FileQuery.category(of: hit.name, hit.kind)]?.value -= 1 }
         for id in found.hidden.union(found.hits.compactMap(\.root)) where isHidden(id) { answer.hidden[id] = now[id] }
         // 限定的目录里面单独添加的，结果也算在内，没扫完一样要说。

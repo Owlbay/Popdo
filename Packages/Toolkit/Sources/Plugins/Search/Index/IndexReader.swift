@@ -7,7 +7,7 @@ struct RootView: Sendable {
     var id: UUID, title: String, path: String?, display: RootStatus.Display, isPaused: Bool, isLocal: Bool
 }
 struct Found: Sendable {
-    var hits: [FileHit] = [], hidden: Set<UUID> = [], stale: Set<UUID> = [], counts: [SearchCategory: SearchCount] = [:]
+    var hits: [FileHit] = [], links: [FileHit] = [], hidden: Set<UUID> = [], stale: Set<UUID> = [], counts: [SearchCategory: SearchCount] = [:]
     /// 查之前看了一眼，发现已经进不去的。
     var lost: [UUID: RootStatus.Display] = [:]
 }
@@ -48,7 +48,7 @@ actor IndexReader {
                 try database.interruptible(by: flag) { try scan.run() }
                 return scan
             }
-            answer.hits = scan.hits.map { see($0, in: roots, by: flag) }; answer.hidden = scan.hidden; answer.stale = scan.stale; answer.counts = scan.counts
+            answer.hits = scan.hits.map { see($0, in: roots, by: flag) }; answer.links = scan.links.map { see($0, in: roots, by: flag) }; answer.hidden = scan.hidden; answer.stale = scan.stale; answer.counts = scan.counts
             return answer
         } catch { if error as? StoreFailure != .interrupted { opened = nil }; throw error }
     }
@@ -130,15 +130,17 @@ private struct Scan {
     private var folders: [Int64: Folder] = [:]
     /// 一类里最好的那几条；`isCut` 是还有别的没留下。
     private struct Board { var best: [Candidate] = [], isCut = false }
-    /// 文件夹、文件各一份，互不占名额。
-    private var boards = [Board(), Board()]
+    /// 文件夹、文件各一份，互不占名额；末一份是只要文件夹时的链接，见 `IndexAnswer.links`。
+    private var boards = [Board(), Board(), Board()]
     /// 还要接着找「有命中但被隐藏」的根目录。
     private var unseen: Set<UUID>
     private(set) var hidden: Set<UUID> = [], stale: Set<UUID> = []
-    var hits: [FileHit] {
-        boards.flatMap(\.best).sorted { Self.isBetter(($0.level, $0.length, $0.modified), than: $1) }.map { found in
-            FileHit(path: found.path, kind: Self.kind(found.kind), level: Int(found.level),
-                    modified: Date(timeIntervalSince1970: Double(found.modified) / 1_000_000), size: Self.kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
+    var hits: [FileHit] { Self.hits(boards[0].best + boards[1].best) }
+    var links: [FileHit] { Self.hits(boards[2].best) }
+    private static func hits(_ found: [Candidate]) -> [FileHit] {
+        found.sorted { isBetter(($0.level, $0.length, $0.modified), than: $1) }.map { found in
+            FileHit(path: found.path, kind: kind(found.kind), level: Int(found.level),
+                    modified: Date(timeIntervalSince1970: Double(found.modified) / 1_000_000), size: kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
         }
     }
 
@@ -197,12 +199,12 @@ private struct Scan {
             if !tests.isEmpty { tests = ["(\(named) or \(tests.joined(separator: " and ")))"] }
         }
         // 看起来像一个文件的文件夹归文件，名称里都有点。
-        tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.category == .folders ? "kind = 1" : query.category == .files ? "(kind in (0, 2) or kind = 1 and instr(fold, '.'))" : "kind <> 3")
+        tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.category == .folders ? "kind in (1, 2)" : query.category == .files ? "(kind in (0, 2) or kind = 1 and instr(fold, '.'))" : "kind <> 3")
         // `id > 0` 按编号走整张表；不写的话优化器会去用 `tree` 上的索引，反而更慢。
         try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named) from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
             let level = row.int(2), length = row.int(3), modified = row.int(4)
-            let isFolder = isSkipped || row.int(5) == Schema.Kind.folder && !Packages.contains(row.text(8)), board = isFolder ? 0 : 1
-            if let category = query.category, (category == .folders) != isFolder { return true }
+            let isFolder = isSkipped || row.int(5) == Schema.Kind.folder && !Packages.contains(row.text(8)), isLink = query.category == .folders && row.int(5) == Schema.Kind.link, board = isFolder ? 0 : isLink ? 2 : 1
+            if let category = query.category, (category == .folders) != isFolder, !isLink { return true }
             let isGood = boards[board].best.count < limit || Self.isBetter((level, length, modified), than: boards[board].best[limit - 1])
             if !isGood { boards[board].isCut = true }
             if isGood || !unseen.isEmpty { try consider(row, level, length, modified, isGood: isGood, board) }

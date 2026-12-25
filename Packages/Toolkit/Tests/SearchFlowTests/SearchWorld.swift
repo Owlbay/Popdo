@@ -28,6 +28,7 @@ final class OwnFileDisk: FileDisk {
     func head(_ path: String, _ count: Int) -> Data? { path.hasPrefix(root) ? disk.head(path, count) : Data() }
     func list(_ folder: String, limit: Int) -> FolderLook { folder.hasPrefix(root) ? disk.list(folder, limit: limit) : .missing }
     func volumes() -> [String] { [] }
+    func leadsToFolder(_ path: String) -> Bool { path.hasPrefix(root) && disk.leadsToFolder(path) }
     func names(in folder: String) -> [String]? { folder.hasPrefix(root) ? disk.names(in: folder) : [] }
 }
 @MainActor final class NoteWorkspace: Workspace {
@@ -122,11 +123,11 @@ final class HeldSpotlight: Spotlight {
         var isDone: Bool { batches.count == asked && batches.values.allSatisfy { $0.last?.isFinal == true } }
         func row(_ id: String) -> SearchResult? { batches.values.compactMap(\.last).flatMap(\.items).first { $0.id == id } }
     }
-    func ask(_ text: String, session: UUID = UUID()) -> Answer {
+    func ask(_ text: String, session: UUID = UUID(), only category: SearchCategory? = nil) -> Answer {
         let answer = Answer(), lifted = center.liftSearch("files", text)
         for source in center.searchSources.map(\.source) {
             answer.asked += 1
-            _ = center.search(source.id, SearchRequest(session: session, text: lifted?.rest ?? text, tokens: lifted?.tokens ?? [])) { answer.batches[source.id, default: []].append($0) }
+            _ = center.search(source.id, SearchRequest(session: session, text: lifted?.rest ?? text, tokens: lifted?.tokens ?? [], category: category)) { answer.batches[source.id, default: []].append($0) }
         }
         return answer
     }
