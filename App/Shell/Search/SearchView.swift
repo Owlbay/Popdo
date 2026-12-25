@@ -102,8 +102,11 @@ import SwiftUI
         }
         return content + (block.heading == nil ? 0 : GroupTitle.height) + (block.isFirstDeeper ? line : 0) + (block.isLead ? stripGap : 0)
     }
-    /// 提示条与上面隔开一点，排在最前面时不用。
-    static func gap(above block: SearchModel.Block, isFirst: Bool) -> CGFloat { isFirst && block.heading == nil ? 0 : stripGap }
+    /// 提示条与上面隔开一点，排在最前面时、只是一行小字时不用。
+    static func gap(above block: SearchModel.Block, isFirst: Bool) -> CGFloat {
+        if case .strip(let strip) = block.content, strip.isQuiet { return 0 }
+        return isFirst && block.heading == nil ? 0 : stripGap
+    }
     static func empty(_ text: String) -> CGFloat { split(text).detail.map { 140 + 18 * CGFloat(lines($0, size: 12, width: width - 40)) } ?? 116 }
 
     static func content(of model: SearchModel) -> CGFloat {
@@ -285,13 +288,13 @@ struct SearchView: View {
     }
     private func strip(_ strip: SearchModel.Strip) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: strip.symbol).font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
-            Text(strip.text ?? "\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")").font(.system(size: 13)).lineLimit(2)
+            if !strip.isQuiet { Image(systemName: strip.symbol).font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true) }
+            Text(strip.text ?? "\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")").font(.system(size: 13)).lineLimit(2).foregroundStyle(strip.isQuiet ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
             Spacer(minLength: 0)
             if let stop = strip.stops.first { button(strip.error == nil ? nil : "重试", at: stop) }
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip)
-        .background(.warningFill, in: .rect(cornerRadius: 9))
+        .background(strip.isQuiet ? AnyShapeStyle(.clear) : AnyShapeStyle(.warningFill), in: .rect(cornerRadius: 9))
     }
     /// 要先做选择的提示：勾选项加几个按钮（画板 SearchSetup）。
     private func card(_ strip: SearchModel.Strip) -> some View {

@@ -412,7 +412,7 @@ import ToolkitTestSupport
         try await open()
         #expect(bench.fakes.reveal.targets == [.feature("search", anchor: "excludes")])
         let empty = try await bench.search("合同/报价单 ext:pdf -草稿")
-        #expect(empty.isDone && empty.items.isEmpty && empty.last?.emptyActions.map(\.title) == ["清除筛选", "换个目录…", "看不查找的规则"] && empty.last?.controls.isEmpty == true)
+        #expect(empty.isDone && empty.items.isEmpty && empty.last?.emptyActions.map(\.title) == ["清除筛选", "换个目录…"] && empty.last?.controls.isEmpty == true)
         let cleared = try #require(bench.rewrite(empty.last?.emptyActions[0]))
         #expect(cleared.text == "报价单" && cleared.tokens.isEmpty)
 

@@ -73,6 +73,16 @@ import ToolkitTestSupport
         #expect(answer.ids("apps") == [app] && answer.ids("files") == [folder] && [app, folder].allSatisfy { answer.row($0)?.level == 0 && answer.row($0)?.accessories.contains(.tag("ht")) == true })
     }
 
+    /// 没加过目录的不多出一行；加过别的，开应用时说一句个人文件夹没查；文件找到了就不说。
+    @Test func 系统搜索关着_应用命中而文件没有_加过别的目录才说个人文件夹没查() async throws {
+        let app = try world.app("流水账"); try world.file("工作/报价.txt"); world.spotlight.turnOff()
+        try FilesSettings.edit(world.fakes.vault.preferences("search.files", version: 1)) { $0.hasDeclinedFolders = true }
+        let bare = world.ask("流水账"); #expect(await soon { bare.isDone } && bare.ids("apps") == [app] && bare.batches["files"]?.last?.missNotice == nil && bare.batches["files"]?.last?.notices.isEmpty == true)
+        try world.remember("工作"); try await resume(); #expect(await scanned())
+        let answer = world.ask("流水账"); #expect(await soon { answer.isDone } && answer.ids("apps") == [app] && answer.batches["files"]?.last?.missNotice?.text == "没找到文件，个人文件夹没查")
+        let found = world.ask("报价"); #expect(await soon { found.isDone } && found.ids("files").count == 1 && found.batches["files"]?.last?.missNotice == nil)
+    }
+
     /// 索引查到的带着文件戳，改动、撤销之后再查，各是最新的样子。
     @Test func 改名_移到废纸篓与撤销_索引跟着变() async throws {
         let old = try world.file("工作/流水账.txt"), new = world.root + "/工作/流水账二.txt"

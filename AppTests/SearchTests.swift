@@ -344,6 +344,43 @@ import Testing
         var row = item(id); row.enter = token(id); row.enter?.trail = trail.map(token)
         return row
     }
+
+    // MARK: 没找到文件的那行小字（规格 search-extras 第 6 节）
+
+    private func miss(_ run: @escaping @MainActor @Sendable () -> Void = {}) -> SearchBatch {
+        SearchBatch(items: [], isFinal: true, emptyText: "没有结果\n查了：工作目录\n没查：个人", missNotice: SearchNotice(id: "miss", text: "没找到文件，个人文件夹没查", symbol: "", button: .init(id: "add", title: "添加目录…", symbol: "", staysOpen: true, effect: .run { run() }), category: .files))
+    }
+    private func finder() -> (model: SearchModel, apps: ManualSource, files: ManualSource) {
+        let apps = ManualSource("应用", categories: [.apps]), files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.folders, .files])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [apps, files], images: SearchImages(icon: { _ in nil }, preview: { _ in nil })); model.open(); model.type("流水")
+        return (model, apps, files)
+    }
+    @Test func 别的来源有结果才画那行小字_不算结果_不抢选中_键盘走得到按钮() async {
+        let (model, apps, files) = finder(), add = SearchModel.Stop.button("文件/miss", "add"); var ran = 0
+        files.update.last!(miss()); #expect(model.strips.isEmpty && model.rows.isEmpty && model.selection == nil)                        // 应用还没答
+        apps.update.last!(.finished([])); #expect(model.isEmptyResult && model.emptyText.hasPrefix("没有结果") && model.strips.isEmpty)   // 都没有，才是「没有结果」
+        model.type("流水账"); files.update.last!(miss { ran += 1 }); apps.update.last!(.finished([item("账")]))
+        #expect(model.blocks.map(\.heading) == ["应用", "文件"] && model.blocks.last?.id == .strip("文件/miss") && model.rows.count == 1 && model.selection?.item == "账" && model.focus == nil && model.summary == "应用 1 项")
+        model.move(1); #expect(model.focus == add && model.selection == nil)
+        #expect(model.press(add) { action in Task { guard case .run(let run) = action.effect else { return }; try await run() } }); #expect(await eventually { ran == 1 })
+        model.move(-1); #expect(model.selection?.item == "账" && model.focus == nil)
+        files.update.last!(.finished([item("文")])); #expect(model.strips.isEmpty && model.selection?.item == "账")
+        model.choose(.files); files.update.last!(miss()); #expect(model.isEmptyResult && model.strips.isEmpty)                           // 只看文件时没有别的来源
+    }
+    @Test func 只有猜的应用不画那行小字_应用用不了时回车也不落到它的按钮上() {
+        let (model, apps, files) = finder(); files.update.last!(miss())
+        var guess = item("猜"); guess.isGuess = true; apps.update.last!(.finished([guess])); #expect(model.strips.isEmpty)
+        model.type("词"); files.update.last!(miss()); var off = item("关"); off.unavailable = "没有开启"; apps.update.last!(.finished([off]))
+        #expect(model.strips.count == 1 && model.focus == nil && model.selection?.item == "关"); model.move(1); #expect(model.focus == .button("文件/miss", "add"))
+    }
+    /// 画板 SearchExtraStates「没查个人文件夹」：组名下面紧接 44 高的一行，按钮靠右，离边 8。
+    @Test func 那行小字的尺寸照画板() throws {
+        let (model, apps, files) = finder(); apps.update.last!(.finished([item("账")])); func height() -> Int { Int(SearchLayout.content(of: model)) }   // 取整数，见 `搜索面板`
+        #expect(height() == 16 + 28 + 44); files.update.last!(miss()); #expect(height() == 16 + 28 + 44 + 28 + 44)
+        let shown = shown(model), button = try #require(shown.labeled("添加目录…")).frame, bottom = SearchLayout.height(of: model) - SearchLayout.footer - SearchLayout.padding
+        #expect(shown.texts.contains("没找到文件，个人文件夹没查") && abs(button.maxX - (SearchLayout.width - 16)) < 1 && abs(button.midY - (bottom - 22)) < 1, "\(button)")
+    }
+
     /// 去的正是选中行所在的文件夹：进去以后选中原来那一项。固定的行号不是路径，按文件认。
     @Test func 改写到选中行所在的文件夹_等那一层列出来才选_用户先动了就不抢() {
         let (model, source) = files()

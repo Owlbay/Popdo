@@ -56,7 +56,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private var choices: [String: Bool] = [:]
     /// 按了「开始」，系统还在一个个问：问的是哪几处。做完自己清掉。
     private var adding: (id: UUID, folders: [String], task: Task<ActionError?, Never>)?
-    private nonisolated static let cloud = FilePlaces.home + "/Library/Mobile Documents/com~apple~CloudDocs"
+    nonisolated static let cloud = FilePlaces.home + "/Library/Mobile Documents/com~apple~CloudDocs"
     /// 个人文件夹里系统要单独问的三处。
     private static let guarded = ["Desktop", "Documents", "Downloads"].map { "\(FilePlaces.home)/\($0)" }
 
@@ -212,7 +212,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         return start { [weak self] in
             switch run.mode {
             case .browsing: await self?.browse(run)
-            case .spots: await self?.askVolumes(run)
+            case .spots: await self?.askSpots(run)
             case .files, .folders, .choosing, .blank, .idle, .start:
                 async let index: Void? = self?.askIndex(run)
                 async let system: Void? = self?.askSystem(run)
@@ -220,6 +220,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 async let aliases: Void? = self?.askAliases(run)
                 _ = await (index, system)
                 await self?.askSkipped(run)
+                await self?.askMissed(run)
                 _ = await (opened, aliases)   // 可能停在一块不答复的盘上，别的不等它们
             }
         }
@@ -245,6 +246,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private func finish(_ run: FileSearch, _ steps: FileSearch.Step...) {
         guard isWanted(run), !run.pending.isDisjoint(with: steps) else { return }
         steps.forEach { run.finish($0) }
+        if run.pending == [.places] { return }   // 马上就问完，先不说「没有结果」
         publish(run)
     }
     private func publish(_ run: FileSearch) { run.publish(actions(for: run)) }
@@ -308,16 +310,18 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             if run.pending.isEmpty { if isWanted(run), old != (run.needsFolders, picks) { publish(run) } } else { finish(run, .names) }
         }
     }
-    /// 要画选目录卡时才问有哪些盘、iCloud 云盘在不在。答得慢的先不画，答了再补。
-    private func askPlaces(_ run: FileSearch) async {
-        guard let disk = try? context.service(.fileDisk) else { return }
-        async let drives: Void = ask("volumes", run, { disk.volumes() }) { $0.volumes = $1 }
-        async let cloud: Void = ask("cloud", run, { disk.leadsToFolder(Self.cloud) }) { $0.hasCloud = $1 }
-        _ = await (drives, cloud)
+    /// 有哪些盘、iCloud 云盘在不在：要画选目录卡、列去处、说哪里没查时才问。答得慢的先不写，答了再补。
+    /// - Returns: 还没答的。
+    @discardableResult private func askPlaces(_ run: FileSearch) async -> [Task<Void, Never>] {
+        guard let disk = try? context.service(.fileDisk) else { return [] }
+        async let drives = ask("volumes", run, { disk.volumes() }) { $0.volumes = $1; run.volumes = $1 }
+        async let cloud = ask("cloud", run, { disk.leadsToFolder(Self.cloud) }) { $0.hasCloud = $1; run.hasCloud = $1 }
+        return await [drives, cloud].compactMap(\.self)
     }
-    private func ask<T: Sendable>(_ key: String, _ run: FileSearch, _ work: @escaping @Sendable () -> T, _ take: @escaping @MainActor (FilesComponent, T) -> Void) async {
-        if let found = await soon(key, work) { return take(self, found) }
-        start { [weak self, lane] in
+    private func ask<T: Sendable>(_ key: String, _ run: FileSearch, _ work: @escaping @Sendable () -> T, _ take: @escaping @MainActor (FilesComponent, T) -> Void) async -> Task<Void, Never>? {
+        if let found = await soon(key, work) { take(self, found); return nil }
+        guard isWanted(run) else { return nil }   // 是取消了，不是答得慢：停用时已经点过要等谁，再开一个就取消不到
+        return start { [weak self, lane] in
             guard let found = await lane.run(key, work), let self else { return }
             take(self, found)
             if isWanted(run) { publish(run) }
@@ -330,7 +334,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         return ([FilePlaces.home] + (isPicked(FilePlaces.home) ? [] : Self.guarded) + (hasCloud ? [Self.cloud] : []) + volumes + others).filter { seen.insert($0).inserted }
     }
     private func isPicked(_ path: String) -> Bool { choices[path] ?? (path == FilePlaces.home || Self.guarded.contains(path)) }
-    private static func title(of path: String) -> String { path == cloud ? "iCloud 云盘" : FolderNames.steps(path).last?.title ?? path }
+    static func title(of path: String) -> String { path == cloud ? "iCloud 云盘" : FolderNames.steps(path).last?.title ?? path }
 
     /// 点「开始」之前什么也不扫（FIL-01）。
     private func setup() -> SearchNotice {
@@ -552,14 +556,17 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         bell.cancel()
         run.finishWalk(isComplete: walk.isComplete)
     }
-    private func askVolumes(_ run: FileSearch) async {
-        guard let disk = try? context.service(.fileDisk) else { return finish(run, .spots) }
-        let work: @Sendable () -> [String] = { disk.volumes() }
-        var volumes = await soon("volumes", work)
-        if volumes == nil, isWanted(run) { publish(run); volumes = await lane.run("volumes", work) }   // 有块盘不答复，别的先列出来
-        guard isWanted(run) else { return }
-        run.volumes = volumes ?? []
+    private func askSpots(_ run: FileSearch) async {
+        let late = await askPlaces(run)
+        if !late.isEmpty, isWanted(run) { publish(run) }   // 有块盘不答复，别的先列出来
+        for task in late { await task.value }
         finish(run, .spots)
+    }
+    /// 什么也没找到：说得出哪里没查。要请用户选目录的已经问过了。
+    private func askMissed(_ run: FileSearch) async {
+        guard isWanted(run), run.pending.contains(.places) else { return }
+        if run.isNothing, !run.needsFolders { await askPlaces(run) }
+        finish(run, .places)
     }
 
     // MARK: 问索引与系统搜索

@@ -96,6 +96,8 @@ extension SearchCategory {
         /// 放在哪一组；nil 在列表末尾。
         var category: SearchCategory?
         var options: [SearchControl] = [], moreButtons: [SearchResult.Action] = []
+        /// 只是一行小字（`missNotice`）：不算结果，回车也不会自己落到它的按钮上。
+        var isQuiet = false
         /// 画成一张卡，不是一条。
         var isCard: Bool { !options.isEmpty || !moreButtons.isEmpty }
         /// 卡里的按钮从左到右：`button` 在最右，其余依次往左；多于一个时最后那个单独靠左。
@@ -360,7 +362,7 @@ extension SearchCategory {
     /// 选中的行后来才失效的不算，回车不能落到用户没选的东西上（HST-04）。
     private var fallback: Stop? {
         guard !isLoading, !isActionsOpen, !couldRun, selected.map({ $0.item.unavailable != nil }) ?? true, !rows.contains(where: \.canRun) else { return nil }
-        return isEmptyResult ? stops.first : blocks.lazy.compactMap { if case .strip(let strip) = $0.content { strip.main } else { nil } }.first
+        return isEmptyResult ? stops.first : blocks.lazy.compactMap { if case .strip(let strip) = $0.content, !strip.isQuiet { strip.main } else { nil } }.first
     }
     /// 这一处的按钮。撤下了的、是勾选项的为 nil。
     func button(at stop: Stop) -> Button? {
@@ -390,11 +392,16 @@ extension SearchCategory {
     var strips: [Strip] {
         sources.flatMap { source -> [Strip] in
             let failure: [Strip] = if case .failed(let error) = phases[source.id] { [Strip(id: source.id, source: source, symbol: "exclamationmark.triangle", text: nil, error: error, button: .retry)] } else { [] }
-            return failure + (batches[source.id]?.notices ?? []).map {
+            return failure + miss(source) + (batches[source.id]?.notices ?? []).map {
                 Strip(id: "\(source.id)/\($0.id)", source: source, symbol: $0.symbol, text: $0.text, error: nil, button: $0.button.map(Strip.Button.action),
                       category: $0.category, options: $0.options, moreButtons: $0.moreButtons)
             }
         }
+    }
+    /// 它自己一条也没有、别的来源有，才画的那行小字。猜的不算有。
+    private func miss(_ source: SearchSourceDescriptor) -> [Strip] {
+        guard let batch = batches[source.id], batch.items.isEmpty, let notice = batch.missNotice, batches.contains(where: { $0.key != source.id && $0.value.items.contains { !$0.isGuess } }) else { return [] }
+        return [Strip(id: "\(source.id)/\(notice.id)", source: source, symbol: notice.symbol, text: notice.text, error: nil, button: notice.button.map(Strip.Button.action), category: notice.category, isQuiet: true)]
     }
     /// 输入行右侧的开关，连同它属于哪个来源。
     var controls: [(source: String, control: SearchControl)] { sources.flatMap { source in (batches[source.id]?.controls ?? []).map { (source.id, $0) } } }

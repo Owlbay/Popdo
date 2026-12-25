@@ -19,7 +19,8 @@ import SearchCommon
         /// 问的是「应用」，又不在文件夹里：那是应用来源的事，答空。
         case idle
     }
-    enum Step { case index, names, contents, level, walk, skipped, spots, opened, aliases }
+    /// `places`：别的都没找到，去问还有哪些地方没查。
+    enum Step { case index, names, contents, level, walk, skipped, spots, opened, aliases, places }
 
     let request: SearchRequest, query: FileQuery, mode: Mode
     let settings: FilesSettings
@@ -67,7 +68,8 @@ import SearchCommon
     var added: [String] = []
     /// 点过「列出来」。
     private var listsSkipped = false
-    var volumes: [String] = []
+    /// 插着的盘；有没有 iCloud 云盘。去处与没有结果时才问，没问到以前是空的。
+    var volumes: [String] = [], hasCloud = false
     private(set) var failure: ActionError?
 
     init(_ request: SearchRequest, settings: FilesSettings, roots: [RootStatus]?, update: @escaping @MainActor (SearchBatch) -> Void) {
@@ -150,6 +152,7 @@ import SearchCommon
             // 太短的不查，但一个目录都没有时仍要知道系统搜索开没开。
             if !isTooShort || roots.isEmpty { pending.insert(.names) }
             if asksSkipped { pending.insert(.skipped) }
+            if !isChoosing, !isTooShort { pending.insert(.places) }
         }
         if !known.isEmpty, mode == .blank || !query.words.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
         if pending.contains(.names), !isTooShort, searchesContents { pending.insert(.contents) }
@@ -297,7 +300,9 @@ import SearchCommon
     lazy var isPlaceAllowed = level.map { allows($0.contents.path) } ?? true
     private func allows(_ path: String) -> Bool { ExcludeFilter(settings.excludes).allows(path, under: places.base(of: path), isFolder: true) { _ in false } }
     func fail(_ error: ActionError) { failure = failure ?? error }
-    func finish(_ steps: Step...) { pending.subtract(steps) }
+    /// 找到了就不必问哪里没查，不为它多等。
+    func finish(_ steps: Step...) { pending.subtract(steps); if !isNothing { pending.remove(.places) } }
+    var isNothing: Bool { found.count == 0 }
 
     // MARK: 所在的文件夹
 
@@ -359,7 +364,7 @@ import SearchCommon
         }
         let isEmpty = isDone && items.isEmpty
         update(SearchBatch(items: items, unlisted: found.paths.subtracting(items.map(\.id)), isFinal: isDone, notices: notices(actions, isEmpty: isEmpty), controls: controls(actions),
-                           status: status(items), emptyActions: isEmpty ? emptyActions(actions) : [], failure: isDone ? failure : nil, counts: counts(items), emptyText: isEmpty ? emptyText : nil, place: movedPlace))
+                           status: status(items), emptyActions: isEmpty ? emptyActions(actions) : [], failure: isDone ? failure : nil, counts: counts(items), emptyText: isEmpty ? emptyText : nil, place: movedPlace, missNotice: isEmpty ? missNotice(actions) : nil))
     }
     private func rows(_ actions: Actions) -> [SearchResult] {
         let skippedHere = Set(level.map { level in level.skipped.map { (level.contents.path as NSString).appendingPathComponent($0) } } ?? [])
@@ -406,7 +411,7 @@ import SearchCommon
     private var spots: [(path: String, title: String, symbol: String)] {
         let home = FilePlaces.home, own = ["Desktop", "Documents", "Downloads"].map { (path: "\(home)/\($0)", title: FolderNames.home[$0]!, symbol: "folder") }
         var seen: Set<String> = []
-        return ([(home, "个人", "person")] + own + volumes.map { ($0, ($0 as NSString).lastPathComponent, "externaldrive") } + roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title, root.symbol) } })
+        return ([(home, "个人", "person")] + own + (hasCloud ? [(FilesComponent.cloud, FilesComponent.title(of: FilesComponent.cloud), "cloud")] : []) + volumes.map { ($0, ($0 as NSString).lastPathComponent, "externaldrive") } + roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title, root.symbol) } })
             .filter { seen.insert($0.0).inserted }
     }
     /// 正在选目录时没输入字就列全部已添加的，输入了就从里面挑。
@@ -531,6 +536,27 @@ import SearchCommon
     }
     private var isChoosing: Bool { if case .choosing = mode { true } else { false } }
 
+    /// 没查、又能添加成搜索目录的位置。
+    private var unsearched: [String] {
+        if mode == .browsing { return [] }
+        let known = Set(settings.roots.map(\.path) + roots.compactMap(\.path)), home = FilePlaces.home, library = home + "/Library"
+        // 要有一个目录是从 `area` 里面加起的：个人文件夹带不上资源库，磁盘根带不上别的盘。
+        func isAdded(_ path: String, in area: String) -> Bool { known.contains { FilePlaces.contains($0, in: area) && FilePlaces.contains(path, in: $0) } }
+        // 关掉了「隐藏文件夹」这条规则，资源库就跟着个人文件夹一起查。
+        let hasCloud = hasCloud && !isAdded(FilesComponent.cloud, in: library) && (missesHome || settings.excludes.contains(.hidden))
+        return (missesHome ? [home] : []) + (hasCloud ? [FilesComponent.cloud] : []) + volumes.filter { !isAdded($0, in: "/Volumes") }
+    }
+    /// 写的全是英文字母，个人文件夹却只有系统搜索在查，它不认拼音。
+    private var missesPinyin: Bool {
+        mode != .browsing && hasIndex && indexed?.contains(FilePlaces.home) == true && places.root(of: FilePlaces.home) == nil
+            && !query.words.isEmpty && query.words.allSatisfy { $0.allSatisfy { $0.isASCII && $0.isLetter } }
+    }
+    /// 别的来源有结果、这里一条也没有时的那行小字。一个目录都没加的不说：那时有选目录的卡，点过「不用」的只在「文件」「文件夹」里提示。
+    private func missNotice(_ actions: Actions) -> SearchNotice? {
+        guard request.category == nil, mode == .files, !isTooShort, missesHome, hasIndex, !roots.isEmpty, failure == nil, answer.incomplete.isEmpty else { return nil }
+        return SearchNotice(id: "miss", text: "没找到文件，个人文件夹没查", symbol: "", button: actions.addFolder, category: .files)
+    }
+
     /// 没有结果时写什么。第一行是标题，后面是小字。
     private var emptyText: String? {
         switch mode {
@@ -542,16 +568,21 @@ import SearchCommon
         }
         // 只打了一个字母，还没有真的去找。
         if isTooShort, !query.words.isEmpty || mode != .browsing { return "接着输入文件名" }
-        var asked: [String] = [], missed: [String] = []
-        if mode == .browsing { asked = place.map { [FolderNames.steps($0).last!.title] } ?? [] } else {
+        let unsearched = unsearched
+        var asked: [String] = [], missed = unsearched.map(FilesComponent.title)
+        if mode == .browsing { asked = place.map { [FilesComponent.title(of: $0)] } ?? [] } else {
             if asksIndex { asked = roots.filter { !$0.display.hidesResults }.map(\.title) }
-            if missesHome { missed.append("个人") } else { asked.append("个人") }
+            // 目录在查个人文件夹时，上面已经写了它。
+            if !missesHome, !asksIndex || places.root(of: FilePlaces.home) == nil { asked.append("个人") }
         }
         if mode != .browsing || goesDeeper {
             if settings.excludes.contains(.hidden) { missed.append("隐藏文件夹") }
             if settings.offCacheGroups.count < CacheRule.Group.allCases.count { missed.append("开发缓存") }
         }
-        return (["没有结果"] + (asked.isEmpty ? [] : ["查了：" + asked.joined(separator: "、")]) + (missed.isEmpty ? [] : ["没查：" + missed.joined(separator: "、")])).joined(separator: "\n")
+        // 差的只是拼音时，规则略过的不必再说（画板「用拼音找，目录没添加」）。
+        if missesPinyin, unsearched.isEmpty { missed = [] }
+        return (["没有结果"] + (asked.isEmpty ? [] : ["查了：" + asked.joined(separator: "、")]) + (missed.isEmpty ? [] : ["没查：" + missed.prefix(3).joined(separator: "、") + (missed.count > 3 ? "等" : "")])
+            + (missesPinyin ? ["拼音只能在添加过的目录里用"] : [])).joined(separator: "\n")
     }
     private func emptyActions(_ actions: Actions) -> [SearchResult.Action] {
         if isChoosing { return roots.isEmpty && hasIndex ? [actions.addFolder] : [] }
@@ -561,10 +592,10 @@ import SearchCommon
         if isTooShort, mode != .browsing, written.isPlain { return [] }
         // `query` 里目录线索可能已经当成要找的词，所以看原来写的。
         let hasFilters = !written.folders.isEmpty || written.hasFilters || !written.excluded.isEmpty, own = request.tokens.filter { if case .place? = FileToken($0) { true } else { false } }
-        return (hasFilters ? [SearchResult.Action(id: "clear", title: "清除筛选", symbol: "xmark", effect: .rewrite(text: Self.text(written.words, of: written), tokens: own))] : [])
-            + [SearchResult.Action(id: "choose", title: "换个目录…", symbol: "folder", effect: .rewrite(text: "", tokens: [FileToken.choosing(text: written.text).token] + filters)),
-               // 个人文件夹没查时，多半是差一个目录。按钮至多两个，规则让出来。
-               missesHome && hasIndex ? actions.addFolder : actions.openRules]
+        let choose = SearchResult.Action(id: "choose", title: "换个目录…", symbol: "folder", effect: .rewrite(text: "", tokens: [FileToken.choosing(text: written.text).token] + filters))
+        // 按钮至多两个，靠前的更可能管用：差一个目录时，规则让出来；差的是拼音时，先加目录。
+        let more = missesPinyin ? [actions.addFolder, choose] : [choose, !unsearched.isEmpty && hasIndex ? actions.addFolder : actions.openRules]
+        return Array(((hasFilters ? [SearchResult.Action(id: "clear", title: "清除筛选", symbol: "xmark", effect: .rewrite(text: Self.text(written.words, of: written), tokens: own))] : []) + more).prefix(2))
     }
     private static func text(_ look: FolderLook) -> String {
         switch look { case .missing, .found: "文件夹不在了"; case .denied: "没有权限"; case .offline: "磁盘未连接"; case .remote: "文件夹还在云端" }
