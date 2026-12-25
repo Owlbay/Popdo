@@ -1,6 +1,7 @@
 import Contracts
 import CoreGraphics
 import MicrophoneAccess
+import Words
 
 /// 全应用唯一的实时采集中心。按 Owner 各发一份门面，在 App 的 `LiveCapture+Registration.swift` 里登记。
 @MainActor public final class LiveCaptureCenter {
@@ -47,7 +48,7 @@ import MicrophoneAccess
         if let occupancy { throw .busy(occupancy.component, occupancy.invocation) }
         if !permissions.isGranted(.screenCapture) { throw .needsPermission(.screenCapture) }
         let screens = environment.screens()
-        guard !screens.isEmpty, let first = plan.modes.first else { throw .failed(.capture, "没有可以录的屏幕") }
+        guard !screens.isEmpty, let first = plan.modes.first else { throw .failed(.capture, tr("没有可以录的屏幕")) }
         if let target = plan.target, environment.place(target) == nil { throw .stale }
         // 路由已经答应取消的，不再闪一下取景层。
         if Task.isCancelled { throw .cancelled }

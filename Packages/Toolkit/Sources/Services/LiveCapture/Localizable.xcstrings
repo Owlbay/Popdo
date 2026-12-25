@@ -1,0 +1,520 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@，%@" : {
+      "comment" : "旁白：正文，次要文字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        }
+      }
+    },
+    "%@正在用麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ Is Using the Microphone"
+          }
+        }
+      }
+    },
+    "%lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld sec"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld sec"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 秒后录制" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Recording in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Recording in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "window.one" : {
+      "comment" : "单独一扇窗",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "窗口"
+          }
+        }
+      }
+    },
+    "不录系统声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Don’t Record System Audio"
+          }
+        }
+      }
+    },
+    "不录麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Don’t Record Microphone"
+          }
+        }
+      }
+    },
+    "倒计时：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Countdown: %@"
+          }
+        }
+      }
+    },
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "全屏" : {
+      "comment" : "录制整块屏幕",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entire Screen"
+          }
+        }
+      }
+    },
+    "全部应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Apps"
+          }
+        }
+      }
+    },
+    "关" : {
+      "comment" : "倒计时的一档",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "别的功能" : {
+      "comment" : "拼进「%@正在用麦克风」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Another Feature"
+          }
+        }
+      }
+    },
+    "区域" : {
+      "comment" : "录制框出来的一块",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Area"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "实时采集" : {
+      "comment" : "占用屏幕画面的那件事，只在它停不下来时露出",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Live capture"
+          }
+        }
+      }
+    },
+    "尚未选定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nothing selected"
+          }
+        }
+      }
+    },
+    "屏幕：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Display: %@"
+          }
+        }
+      }
+    },
+    "开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Start"
+          }
+        }
+      }
+    },
+    "录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recording"
+          }
+        }
+      }
+    },
+    "录制出错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recording failed"
+          }
+        }
+      }
+    },
+    "录制时才收音。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Audio is picked up only while you’re recording."
+          }
+        }
+      }
+    },
+    "打开系统设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open System Settings"
+          }
+        }
+      }
+    },
+    "拖动框选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag to select"
+          }
+        }
+      }
+    },
+    "没有可以录的屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "There’s no display to record"
+          }
+        }
+      }
+    },
+    "点按窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Click a window"
+          }
+        }
+      }
+    },
+    "空格选定，方向键移动区域，Option 加方向键调整大小，再加 Shift 每次 10 像素。Tab 进入准备条，回车开始，Esc 取消。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Press Space to select. Use the arrow keys to move the area, Option with the arrow keys to resize it, and add Shift to go 10 pixels at a time. Press Tab to go to the recording bar, Return to start, or Esc to cancel."
+          }
+        }
+      }
+    },
+    "窗口大小变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The window size changed"
+          }
+        }
+      }
+    },
+    "窗口已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The window was closed"
+          }
+        }
+      }
+    },
+    "立即开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Start Now"
+          }
+        }
+      }
+    },
+    "系统声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Audio"
+          }
+        }
+      }
+    },
+    "系统声音：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Audio: %@"
+          }
+        }
+      }
+    },
+    "系统声音：关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Audio: Off"
+          }
+        }
+      }
+    },
+    "系统声音中断" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System audio was interrupted"
+          }
+        }
+      }
+    },
+    "系统声音无法录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Record System Audio"
+          }
+        }
+      }
+    },
+    "继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resume"
+          }
+        }
+      }
+    },
+    "返回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "选择录制范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose What to Record"
+          }
+        }
+      }
+    },
+    "通知和新窗口也会录进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notifications and new windows are recorded too"
+          }
+        }
+      }
+    },
+    "重新选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select Again"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
+    "麦克风：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone: %@"
+          }
+        }
+      }
+    },
+    "麦克风：关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone: Off"
+          }
+        }
+      }
+    },
+    "麦克风断开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The microphone was disconnected"
+          }
+        }
+      }
+    },
+    "麦克风没有权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Microphone Access"
+          }
+        }
+      }
+    },
+    "麦克风用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,121 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld sec"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld sec"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "停止正在进行的 %lld 个外接请求。发出的内容无法撤回。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "This stops %lld external request in progress. Anything already sent can’t be recalled."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "This stops %lld external requests in progress. Anything already sent can’t be recalled."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "只用系统自带" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use Built-In Only"
+          }
+        }
+      }
+    },
+    "只用系统自带？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use Built-In Only?"
+          }
+        }
+      }
+    },
+    "将发送的图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Image to send"
+          }
+        }
+      }
+    },
+    "录音波形" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recording waveform"
+          }
+        }
+      }
+    },
+    "试听" : {
+      "comment" : "放一遍录音",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Play"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

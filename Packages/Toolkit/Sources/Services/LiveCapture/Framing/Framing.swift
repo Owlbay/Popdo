@@ -1,6 +1,7 @@
 import Contracts
 import CoreGraphics
 import MicrophoneAccess
+import Words
 
 /// 取景层与准备条的全部状态。界面照着它画，鼠标与按键换算成像素后交进来；自己不碰窗口，也不做要等的事。
 @MainActor final class Framing {
@@ -98,7 +99,7 @@ import MicrophoneAccess
     }
     static func text(_ size: CGSize) -> String { "\(Int(size.width)) × \(Int(size.height))" }
     /// 系统声音录到的是谁的。
-    var systemRange: String { mode == .window ? window?.app ?? "系统声音" : "全部应用" }
+    var systemRange: String { mode == .window ? window?.app ?? tr("系统声音") : tr("全部应用") }
     var audio: LiveAudio { LiveAudio(system: system ? systemRange : nil, microphone: microphone?.name) }
 
     // MARK: 准备条

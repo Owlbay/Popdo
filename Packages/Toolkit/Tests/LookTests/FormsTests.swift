@@ -16,6 +16,15 @@ import ToolkitTestSupport
         #expect(texts.contains("不接受这个密钥") && !texts.contains("说明"))
     }
 
+    /// 英文的「Application ID」比 60 宽。
+    @Test func 标签列随同一张表单里最长的那个加宽() async throws {
+        func row(_ label: String) -> some View { FieldRow(label) { Color.clear.frame(height: 28).accessibilityElement().accessibilityIdentifier(label) } }
+        let page = Offscreen.host(FormSheet("DeepL") { row("Key"); row("Application ID") } footer: { EmptyView() })
+        let width = ceil(("Application ID" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width)
+        #expect(await eventually { page.find("Key")?.frame.minX == 32 + width && page.find("Application ID")?.frame.minX == 32 + width })
+        #expect(width > 60 && page.find("Key")?.frame.maxX == 330)
+    }
+
     private func button(in view: NSView) -> ChoiceButton? { view as? ChoiceButton ?? view.subviews.lazy.compactMap { button(in: $0) }.first }
     @Test func 不能选的灰显_右侧写原因_没采纳就回到原来那项() throws {
         var chosen: [String] = [], byHand = 0

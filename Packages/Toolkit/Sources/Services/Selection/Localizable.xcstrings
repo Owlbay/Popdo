@@ -1,0 +1,386 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@ 像素" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ pixels"
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "comment" : "旁白：正文，次要文字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        }
+      }
+    },
+    "%@，%@，第 %@ 扇，共 %@ 扇" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@, window %3$@ of %4$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@，第 %3$@ 扇，共 %4$@ 扇"
+          }
+        }
+      }
+    },
+    "%@，左 %@，上 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@ from left, %3$@ from top"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，左 %2$@，上 %3$@"
+          }
+        }
+      }
+    },
+    "%@，第 %@ 扇，共 %@ 扇" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, window %2$@ of %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，第 %2$@ 扇，共 %3$@ 扇"
+          }
+        }
+      }
+    },
+    "%lld 秒后截图" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Capturing in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Capturing in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Esc 取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esc to Cancel"
+          }
+        }
+      }
+    },
+    "一次只能选一块屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select on one display at a time"
+          }
+        }
+      }
+    },
+    "冻结画面 %@×%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Frozen screen %1$@×%2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "冻结画面 %1$@×%2$@"
+          }
+        }
+      }
+    },
+    "区域截图时点一下选中指针下圈出的窗口或控件，滚轮换大小。空格从中央开始选择。方向键移动或切换，Option 加方向键调整大小，再加 Shift 每次 10 像素。选定后 Tab 进入工具栏；截取区域且有多块屏幕时，选定前 Tab 换屏幕。回车确认，Esc 取消。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "When capturing an area, click to select the outlined window or control, and scroll to change how much is outlined. Press Space to start from the center. Use the arrow keys to move or switch, Option with the arrow keys to resize, and add Shift to go 10 pixels at a time. Press Tab to go to the toolbar once something is selected, or to switch displays before you select an area. Press Return to confirm or Esc to cancel."
+          }
+        }
+      }
+    },
+    "取消截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel Capture"
+          }
+        }
+      }
+    },
+    "合成截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preparing capture"
+          }
+        }
+      }
+    },
+    "回车确认，Esc 取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Return to confirm, Esc to cancel"
+          }
+        }
+      }
+    },
+    "尚未选定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nothing selected"
+          }
+        }
+      }
+    },
+    "已到屏幕边缘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "At the edge of the display"
+          }
+        }
+      }
+    },
+    "已选定整块屏幕，%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entire display selected, %@"
+          }
+        }
+      }
+    },
+    "已选定窗口，%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window selected, %@"
+          }
+        }
+      }
+    },
+    "截图倒计时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot Countdown"
+          }
+        }
+      }
+    },
+    "截图工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot Toolbar"
+          }
+        }
+      }
+    },
+    "截图选区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot Selection"
+          }
+        }
+      }
+    },
+    "截图选区，画面已冻结" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot selection, screen frozen"
+          }
+        }
+      }
+    },
+    "拖动框选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag to select"
+          }
+        }
+      }
+    },
+    "改截这块" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Capture This Display"
+          }
+        }
+      }
+    },
+    "方向键换屏，回车确认，Esc 取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrow keys to switch displays, Return to confirm, Esc to cancel"
+          }
+        }
+      }
+    },
+    "方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrow keys to move · ⌥ to resize · ⇧ for 10 pixels"
+          }
+        }
+      }
+    },
+    "没有可以截取的屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "There’s no display to capture"
+          }
+        }
+      }
+    },
+    "没有可截的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No windows to capture"
+          }
+        }
+      }
+    },
+    "滚轮换大小 · Esc 取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scroll to include more or less · Esc to Cancel"
+          }
+        }
+      }
+    },
+    "点按窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Click a window"
+          }
+        }
+      }
+    },
+    "点按窗口重选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Click another window"
+          }
+        }
+      }
+    },
+    "点按选中 · 拖动框选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Click or drag to select"
+          }
+        }
+      }
+    },
+    "窗口已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The window was closed"
+          }
+        }
+      }
+    },
+    "第 %@ 块屏幕，共 %@ 块，%@" : {
+      "comment" : "后一处是像素尺寸",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Display %1$@ of %2$@, %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$@ 块屏幕，共 %2$@ 块，%3$@"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

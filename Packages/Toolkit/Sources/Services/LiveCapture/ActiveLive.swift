@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import CoreGraphics
+import Words
 
 /// 一次会话的状态机。每一段（开始、每次继续）各用一个新的流与 `LivePipe`：旧的一段关上以后，它迟到的帧、错误与首帧都不算数。
 @MainActor final class ActiveLive: LiveSession {
@@ -84,7 +85,7 @@ import CoreGraphics
     }
     /// 取景变了：停在这里，等 `reconfirm()`。第一段还没有首帧就变了，没有可留的，直接结束。
     private func reframe() {
-        if state == .ready { finish(.failed("窗口大小变了"), .framingChanged) } else { abandon(); enter(.paused(.framingChanged)) }
+        if state == .ready { finish(.failed(tr("窗口大小变了")), .framingChanged) } else { abandon(); enter(.paused(.framingChanged)) }
     }
 
     // MARK: 一段的开与停
@@ -199,8 +200,8 @@ import CoreGraphics
         return switch failure {
         case .targetGone: (.targetClosed, nil)
         case .microphone: (.microphoneLost, nil)
-        case .systemAudio: (.failed("系统声音中断"), .systemAudio)
-        case .permission, .stoppedByUser, .other: (.failed("录制出错"), .broken)
+        case .systemAudio: (.failed(tr("系统声音中断")), .systemAudio)
+        case .permission, .stoppedByUser, .other: (.failed(tr("录制出错")), .broken)
         }
     }
     /// 会话已经结束时，等在 `start`、`resume` 里的一方收到什么。没有结束的，是取景变了，或被后来的暂停顶掉。
@@ -210,7 +211,7 @@ import CoreGraphics
         case .stopped: .cancelled
         case .locked, .sleeping, .displayRemoved, .targetClosed: .stale
         case .permissionRevoked: .needsPermission(.screenCapture)
-        case .microphoneLost: .failed(.capture, "麦克风断开")
+        case .microphoneLost: .failed(.capture, tr("麦克风断开"))
         case .ownerDeactivated: .disabled(seat.owner.component)
         case .failed(let text): .failed(.capture, text)
         }

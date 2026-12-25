@@ -1,4 +1,5 @@
 import SwiftUI
+import Words
 
 /// 页面里的警告条：一句话加右侧的按钮，按钮的大小由这里定。
 public struct WarningBar<Actions: View>: View {
@@ -168,7 +169,7 @@ public struct StatusMark: View {
         .foregroundStyle(kind == .warning ? AnyShapeStyle(.warning) : kind == .failure ? AnyShapeStyle(.failure) : AnyShapeStyle(.quiet))
         .help(isTrouble ? text : "")   // 放不下时截断，全文在提示里
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text.isEmpty && kind == .busy ? "进行中" : text)
+        .accessibilityLabel(text.isEmpty && kind == .busy ? tr("进行中") : text)
     }
     private var isTrouble: Bool { kind == .warning || kind == .failure }
 }

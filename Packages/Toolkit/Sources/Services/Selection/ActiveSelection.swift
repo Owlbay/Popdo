@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import StillCapture
+import Words
 
 /// 一块屏幕上的冻结画面与盖在上面的窗口。
 @MainActor final class Stage {
@@ -34,14 +35,14 @@ import StillCapture
         case region, caught, window, noWindow, keys, edge, oneScreen, windowClosed
         var text: Words {
             switch self {
-            case .region: Words(main: "拖动框选", detail: "Esc 取消")
-            case .caught: Words(main: "点按选中 · 拖动框选", detail: "滚轮换大小 · Esc 取消")
-            case .window: Words(main: "点按窗口", detail: "Esc 取消")
-            case .noWindow: Words(main: "没有可截的窗口", detail: "Esc 取消")
-            case .keys: Words(main: "方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素")
-            case .edge: Words(main: "已到屏幕边缘")
-            case .oneScreen: Words(main: "一次只能选一块屏幕")
-            case .windowClosed: Words(main: "窗口已关闭", detail: "点按窗口重选")
+            case .region: Words(main: tr("拖动框选"), detail: tr("Esc 取消"))
+            case .caught: Words(main: tr("点按选中 · 拖动框选"), detail: tr("滚轮换大小 · Esc 取消"))
+            case .window: Words(main: tr("点按窗口"), detail: tr("Esc 取消"))
+            case .noWindow: Words(main: tr("没有可截的窗口"), detail: tr("Esc 取消"))
+            case .keys: Words(main: tr("方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素"))
+            case .edge: Words(main: tr("已到屏幕边缘"))
+            case .oneScreen: Words(main: tr("一次只能选一块屏幕"))
+            case .windowClosed: Words(main: tr("窗口已关闭"), detail: tr("点按窗口重选"))
             }
         }
         var isEdge: Bool { self == .edge || self == .oneScreen }
@@ -112,7 +113,7 @@ import StillCapture
         render()
         show()
         announceHint()
-        if options.mode == .display { announce(stages.count > 1 ? "方向键换屏，回车确认，Esc 取消" : "回车确认，Esc 取消") }   // 屏幕上不写
+        if options.mode == .display { announce(stages.count > 1 ? tr("方向键换屏，回车确认，Esc 取消") : tr("回车确认，Esc 取消")) }   // 屏幕上不写
     }
 
     // MARK: SelectionSession
@@ -212,7 +213,7 @@ import StillCapture
     private func compose(_ frame: HeldFrame?, crop: CGRect?) async throws(ActionError) -> ImageRef {
         guard let frame, let source = frame.image else { throw .stale }
         let scale = frame.scale, owner = owner
-        let image = try await owner.run("合成截图") { try ImageRef(copying: source, crop: crop, scale: scale, owner: owner) } commit: { $0 }
+        let image = try await owner.run(tr("合成截图")) { try ImageRef(copying: source, crop: crop, scale: scale, owner: owner) } commit: { $0 }
         // 合成期间按了 Esc 或锁了屏：图不能再交出去，否则调用方会接着写剪贴板。
         do throws(ActionError) { try checkOpen() } catch { image.release(); throw error }
         return image
@@ -368,7 +369,8 @@ import StillCapture
         isKeyboardHover = true
         spot.stage = all[index].stage
         let size = all[index].window.frame.size, app = NSRunningApplication(processIdentifier: all[index].window.window.processID)?.localizedName
-        announce([app, Self.spoken(size), "第 \(index + 1) 扇，共 \(all.count) 扇"].compactMap(\.self).joined(separator: "，"))
+        let place = String(index + 1), count = String(all.count)
+        announce(app.map { tr("\($0)，\(Self.spoken(size))，第 \(place) 扇，共 \(count) 扇") } ?? tr("\(Self.spoken(size))，第 \(place) 扇，共 \(count) 扇"))
     }
 
     // MARK: 输入
@@ -496,7 +498,7 @@ import StillCapture
         spot = (stage, CGPoint(x: stage.screen.limit.midX, y: stage.screen.limit.midY))
         loupe = nil
         caught = nil   // 指针不在这块屏，没有东西可圈
-        announce("第 \(next + 1) 块屏幕，共 \(stages.count) 块，\(Self.spoken(stage.screen.limit.size))")
+        announce(tr("第 \(String(next + 1)) 块屏幕，共 \(String(stages.count)) 块，\(Self.spoken(stage.screen.limit.size))"))
     }
     /// 键盘焦点与提示一起移过去，空格会在哪块屏新建选区因此看得见。
     private func enter(_ stage: Stage) {
@@ -589,18 +591,18 @@ import StillCapture
         return .cross
     }
     static func text(_ size: CGSize) -> String { "\(Int(size.width)) × \(Int(size.height))" }
-    static func spoken(_ size: CGSize) -> String { "\(text(size)) 像素" }
+    static func spoken(_ size: CGSize) -> String { tr("\(text(size)) 像素") }
     private static func label(_ name: String?, _ size: CGSize) -> Words { name.map { Words(main: $0, detail: text(size)) } ?? Words(main: text(size)) }
     /// 写窗口的完整尺寸，伸出屏幕的部分也算。
     private func label(_ candidate: WindowCandidate) -> Words {
         Self.label(NSRunningApplication(processIdentifier: candidate.window.processID)?.localizedName, candidate.frame.size)
     }
     private func value(on stage: Stage) -> String {
-        guard stage === active, let choice else { return "尚未选定" }
+        guard stage === active, let choice else { return tr("尚未选定") }
         return switch choice {
-        case .region(let rect): "\(Self.spoken(rect.size))，左 \(Int(rect.minX))，上 \(Int(rect.minY))"
-        case .window(let candidate): "已选定窗口，\(Self.spoken(candidate.frame.size))"
-        case .display: "已选定整块屏幕，\(Self.spoken(stage.screen.limit.size))"
+        case .region(let rect): tr("\(Self.spoken(rect.size))，左 \(String(Int(rect.minX)))，上 \(String(Int(rect.minY)))")
+        case .window(let candidate): tr("已选定窗口，\(Self.spoken(candidate.frame.size))")
+        case .display: tr("已选定整块屏幕，\(Self.spoken(stage.screen.limit.size))")
         }
     }
     private func set(_ new: Hint, on stage: Stage) {

@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 倒计时小窗。放在屏幕下方，把上方留给用户展开菜单。
 /// 一开始就能收键盘，按 Esc 即可取消；用户去点别的应用后仍可点按钮取消。
@@ -17,7 +18,7 @@ final class CountdownPanel: NSPanel {
     init(on screen: CGRect, onCancel: @escaping () -> Void) {
         self.onCancel = onCancel
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = "截图倒计时"
+        title = tr("截图倒计时")
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isReleasedWhenClosed = false
@@ -28,7 +29,7 @@ final class CountdownPanel: NSPanel {
         animationBehavior = .none
         allowsToolTipsWhenApplicationIsInactive = true
 
-        let plate = FloatingPlate(radius: 28), cancel = FloatingBarButton("取消截图", symbol: "xmark", key: "Esc", run: onCancel)
+        let plate = FloatingPlate(radius: 28), cancel = FloatingBarButton(tr("取消截图"), symbol: "xmark", key: "Esc", run: onCancel)
         let room = NSView(), margin = NSEdgeInsets(top: 20, left: 28, bottom: 36, right: 28)   // 给阴影留的地方
         for view in [ring, cancel] { view.translatesAutoresizingMaskIntoConstraints = false; plate.addSubview(view) }
         plate.translatesAutoresizingMaskIntoConstraints = false
@@ -46,7 +47,7 @@ final class CountdownPanel: NSPanel {
         setFrameOrigin(CGPoint(x: (screen.midX - frame.width / 2).rounded(), y: (screen.minY + screen.height * 0.12 - margin.bottom).rounded()))
     }
     override var canBecomeKey: Bool { true }
-    static func text(_ seconds: Int) -> String { "\(seconds) 秒后截图" }
+    static func text(_ seconds: Int) -> String { tr("\(seconds) 秒后截图") }
 
     func show(_ seconds: Int) {
         ring.show(seconds, of: total ?? seconds)

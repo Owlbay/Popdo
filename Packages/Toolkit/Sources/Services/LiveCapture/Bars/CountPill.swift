@@ -1,12 +1,13 @@
 import AppKit
 import Look
+import Words
 
 /// 倒计时：剩下的时间、「立即开始」、取消。放在目标正中，取景框与压暗都还在。
 final class CountPill: FloatingPlate {
     private let ring = CountRing()
     init(skip: @escaping () -> Void, cancel: @escaping () -> Void) {
         super.init(radius: 28)
-        let start = FloatingBarButton("立即开始", isPrimary: false, height: 28, run: skip), cancel = FloatingBarButton("取消", symbol: "xmark", key: "Esc", run: cancel)
+        let start = FloatingBarButton(tr("立即开始"), isPrimary: false, height: 28, run: skip), cancel = FloatingBarButton(tr("取消"), symbol: "xmark", key: "Esc", run: cancel)
         start.identifier = .init("skip"); cancel.identifier = .init("cancel")
         for view in [ring, start, cancel] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -21,7 +22,7 @@ final class CountPill: FloatingPlate {
             trailingAnchor.constraint(equalTo: cancel.trailingAnchor, constant: 10),
         ])
     }
-    static func text(_ seconds: Int) -> String { "\(seconds) 秒后录制" }
+    static func text(_ seconds: Int) -> String { tr("\(seconds) 秒后录制") }
     func show(_ seconds: Int, of total: Int) { ring.show(seconds, of: total) }
 }
 

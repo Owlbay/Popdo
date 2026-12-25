@@ -1,4 +1,5 @@
 import AppKit
+import Words
 
 /// 一块屏幕上的选区界面。只做两件事：把 `scene` 画出来，把鼠标与按键换算成像素事件交出去。
 final class OverlayView: NSView {
@@ -58,8 +59,8 @@ final class OverlayView: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("截图选区，画面已冻结")
-        setAccessibilityHelp("区域截图时点一下选中指针下圈出的窗口或控件，滚轮换大小。空格从中央开始选择。方向键移动或切换，Option 加方向键调整大小，再加 Shift 每次 10 像素。选定后 Tab 进入工具栏；截取区域且有多块屏幕时，选定前 Tab 换屏幕。回车确认，Esc 取消。")
+        setAccessibilityLabel(tr("截图选区，画面已冻结"))
+        setAccessibilityHelp(tr("区域截图时点一下选中指针下圈出的窗口或控件，滚轮换大小。空格从中央开始选择。方向键移动或切换，Option 加方向键调整大小，再加 Shift 每次 10 像素。选定后 Tab 进入工具栏；截取区域且有多块屏幕时，选定前 Tab 换屏幕。回车确认，Esc 取消。"))
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 

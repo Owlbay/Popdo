@@ -10,12 +10,12 @@ final class PrepButton: NSButton {
         case pop(isFilled: Bool)
         case plain, start
     }
-    private let look: Look, words: String?, symbol: String?, run: (PrepButton) -> Void
+    private let look: Look, name: String, words: String?, symbol: String?, run: (PrepButton) -> Void
     private var isHovered = false { didSet { needsDisplay = true } }
 
     /// - Parameter name: 旁白与悬停提示里的名称。
     init(_ look: Look, name: String, words: String? = nil, symbol: String? = nil, id: String, run: @escaping (PrepButton) -> Void) {
-        self.look = look; self.words = words; self.symbol = symbol; self.run = run
+        self.look = look; self.name = name; self.words = words; self.symbol = symbol; self.run = run
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier(id)
         isBordered = false
@@ -41,7 +41,19 @@ final class PrepButton: NSButton {
         switch look { case .segment: (12, 12); case .icon: (9, 9); case .pop(let isFilled): (isFilled ? 9 : 10, 6); case .plain: (8, 8); case .start: (words ?? "").count > 2 ? (12, 12) : (16, 16) }
     }
     private static let gap: CGFloat = 6, icon: CGFloat = 18, arrows: CGFloat = 14
+    /// 写的是应用或麦克风的名称。
+    var isNamed: Bool { look == .pop(isFilled: true) }
     private var isPop: Bool { if case .pop = look { true } else { false } }
+    /// 条上的字全写出来有多宽。
+    var wordsWidth: CGFloat { ceil(label.size().width) }
+    /// 字最宽多少，再长就从末尾截断，全名放进悬停提示。
+    var limit: CGFloat = .infinity {
+        didSet {
+            guard limit != oldValue else { return }
+            toolTip = wordsWidth > limit ? name : nil
+            invalidateIntrinsicContentSize(); needsDisplay = true
+        }
+    }
     private var label: NSAttributedString {
         let weight: NSFont.Weight = switch look { case .segment(true), .plain, .start: .medium; default: .regular }
         let color: NSColor = if look == .start { isEnabled ? .alternateSelectedControlTextColor : .quiet } else { .labelColor }
@@ -49,7 +61,7 @@ final class PrepButton: NSButton {
     }
     override var intrinsicContentSize: NSSize {
         if case .icon = look { return NSSize(width: 36, height: 32) }
-        let inner = [symbol == nil ? nil : Self.icon, words == nil ? nil : ceil(label.size().width), isPop ? Self.arrows : nil].compactMap(\.self)
+        let inner = [symbol == nil ? nil : Self.icon, words == nil ? nil : min(wordsWidth, limit), isPop ? Self.arrows : nil].compactMap(\.self)
         let height: CGFloat = if case .segment = look { 28 } else { 32 }
         return NSSize(width: insets.left + insets.right + inner.reduce(0, +) + Self.gap * CGFloat(max(0, inner.count - 1)), height: height)
     }
@@ -83,9 +95,9 @@ final class PrepButton: NSButton {
         var x = insets.left
         if let symbol { Self.mark(symbol, .labelColor, in: CGRect(x: x, y: 0, width: Self.icon, height: bounds.height)); x += Self.icon + Self.gap }
         if words != nil {
-            let label = label, size = label.size()
-            label.draw(at: CGPoint(x: x, y: ((bounds.height - size.height) / 2).rounded()))
-            x += ceil(size.width) + Self.gap
+            let label = label, size = label.size(), width = min(ceil(size.width), limit)
+            label.draw(with: CGRect(x: x, y: ((bounds.height - size.height) / 2).rounded(), width: width, height: ceil(size.height)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            x += width + Self.gap
         }
         if isPop { Self.mark("chevron.up.chevron.down", .labelColor, points: 9, in: CGRect(x: x, y: 0, width: Self.arrows, height: bounds.height)) }
     }

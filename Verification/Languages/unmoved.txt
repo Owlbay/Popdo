@@ -27,12 +27,6 @@ Packages/Toolkit/Sources/Plugins/Translate
 Packages/Toolkit/Sources/Plugins/Windows/Layout
 Packages/Toolkit/Sources/Services/ExternalRequests
 Packages/Toolkit/Sources/Services/KeyDirectory
-Packages/Toolkit/Sources/Services/LiveCapture
-Packages/Toolkit/Sources/Services/MicrophoneAccess
 Packages/Toolkit/Sources/Services/Providers
-Packages/Toolkit/Sources/Services/Selection
-Packages/Toolkit/Sources/Services/StillCapture
 Packages/Toolkit/Sources/Services/SystemKeys
-Packages/Toolkit/Sources/Shared/Look
 Packages/Toolkit/Sources/Shared/Look/SearchParts.swift
-Packages/Toolkit/Sources/Shared/RequestReview

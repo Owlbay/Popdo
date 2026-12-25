@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 /// 屏幕上的全部东西：取景层、准备条、倒计时、黄框、贴着目标的控制条。每个席位一份。
 /// 测试给一个只记调用的替身，服务的状态机因此不开窗口就能测。
@@ -30,7 +31,7 @@ import Contracts
     private let hold: Hold, onFree: () -> Void
     init(owner: Owner, session: InvocationID, surface: any LiveSurface, onFree: @escaping () -> Void) {
         self.owner = owner; self.session = session; self.surface = surface; self.onFree = onFree
-        hold = owner.ledger.hold(label: "实时采集", for: owner)
+        hold = owner.ledger.hold(label: tr("实时采集"), for: owner)
     }
     func releaseMicrophone() { microphone?.release(); microphone = nil }
     func free() {

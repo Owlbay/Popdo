@@ -3,6 +3,7 @@ import AVFoundation
 import ExternalRequests
 import Look
 import SwiftUI
+import Words
 
 /// 发送前的确认框（画板 LangConfirm、MicSend）。文字全部来自 `RequestSummary`，这里不加一句。
 struct RequestReviewView: View {
@@ -27,7 +28,7 @@ struct RequestReviewView: View {
             HStack(spacing: 8) {
                 if let alternative = summary.alternative { Button(alternative) { answer(.alternative) } }
                 Spacer(minLength: 0)
-                Button("取消") { answer(.cancel) }.keyboardShortcut(.cancelAction)
+                Button(tr("取消")) { answer(.cancel) }.keyboardShortcut(.cancelAction)
                 Button(summary.confirm) { answer(.confirm) }.keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
@@ -48,7 +49,7 @@ struct RequestReviewView: View {
                     // 只缩不放：小图放大了看不出实际发的是什么。
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
                         .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, Self.contentLimit))
-                        .accessibilityLabel("将发送的图片")
+                        .accessibilityLabel(tr("将发送的图片"))
                 }
             }
             .padding(14).frame(maxWidth: .infinity)
@@ -68,7 +69,7 @@ struct RequestReviewView: View {
         Grid(alignment: .topLeading, horizontalSpacing: isAudio ? 12 : 14, verticalSpacing: isAudio ? 9.5 : 10) {
             ForEach(Array(summary.rows.enumerated()), id: \.offset) { _, row in
                 GridRow {
-                    Text(row.title).foregroundStyle(.quiet).frame(width: isAudio ? 44 : nil, alignment: .leading)
+                    Text(row.title).foregroundStyle(.quiet).lineLimit(1).fixedSize().frame(minWidth: isAudio ? 44 : nil, alignment: .leading)
                     capped(Self.rowLimit, Text(row.value).frame(maxWidth: .infinity, alignment: .leading))
                 }
                 .accessibilityElement(children: .combine)
@@ -89,13 +90,14 @@ private struct AudioReview: View {
                 Image(systemName: player.isPlaying ? "stop.fill" : "play.fill").font(.system(size: 13))
                     .frame(width: 36, height: 36).background(.page, in: .circle).contentShape(.circle)
             }
-            .buttonStyle(.plain).help(player.isPlaying ? "停止" : "试听").accessibilityLabel(player.isPlaying ? "停止" : "试听")
+            .buttonStyle(.plain).help(player.isPlaying ? tr("停止") : tr("试听")).accessibilityLabel(player.isPlaying ? tr("停止") : tr("试听"))
             HStack(spacing: 3) {
                 ForEach(Array(bars.enumerated()), id: \.offset) { _, level in Capsule().frame(width: 3, height: 5 + 19 * level) }
             }
-            .frame(height: 34).accessibilityElement().accessibilityLabel("录音波形")
-            Spacer(minLength: 0)
-            Text("\(Int(audio.seconds.rounded())) 秒").font(.system(size: 13, weight: .medium)).monospacedDigit()
+            .frame(height: 34).accessibilityElement().accessibilityLabel(tr("录音波形"))
+            // 不另放 `Spacer`，省下一份间距给更长的「12 sec」。
+            Text(tr("\(Int(audio.seconds.rounded())) 秒")).font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.leading, 8).padding(.trailing, 14).frame(height: 52)
         .background(.fill.tertiary, in: .rect(cornerRadius: 10))

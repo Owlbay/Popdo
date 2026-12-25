@@ -1,4 +1,5 @@
 import AppKit
+import Words
 
 /// 一条状态：开头一个标记，一句话，一句次要文字，至多三个按钮。
 /// 自带底板，可以整条交给 `FloatingPanel`，也可以排在窗口里。直接改 `content` 就地更新，按钮没变时不重建，焦点不丢。
@@ -71,7 +72,7 @@ public final class StatusStrip: FloatingPlate {
         public init(_ lead: Lead, _ text: String, detail: String? = nil, buttons: [Button] = []) {
             self.lead = lead; self.text = text; self.detail = detail; self.buttons = Array(buttons.prefix(3))
         }
-        fileprivate var words: String { spoken ?? [text, detail].compactMap(\.self).joined(separator: "，") }
+        fileprivate var words: String { spoken ?? detail.map { tr("\(text)，\($0)") } ?? text }
         fileprivate func onlyCounts(from old: Content) -> Bool {
             lead.isAdvanced(from: old.lead) && words.filter { !$0.isNumber } == old.words.filter { !$0.isNumber }
         }
@@ -140,7 +141,7 @@ public final class StatusStrip: FloatingPlate {
         indicator.controlSize = .small
         indicator.isIndeterminate = false
         indicator.maxValue = 1; indicator.doubleValue = value
-        indicator.setAccessibilityLabel("进度")
+        indicator.setAccessibilityLabel(tr("进度"))
         return indicator
     }
     private static func mark(_ lead: Lead) -> NSView {

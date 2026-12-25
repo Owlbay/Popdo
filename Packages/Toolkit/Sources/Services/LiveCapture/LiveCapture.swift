@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import CoreMedia
 import CoreVideo
+import Words
 
 /// 能力 `.liveCapture`。登记时按 Owner 各发一份门面；全应用同时只有一个实时席位，准备、录制与暂停期间都占着（SES-01）。
 /// 不登记 `status`：可用性判断在 `onRepeat` 之前，报了占用，再按一次同一个键就回不到已有的控制条。
@@ -99,10 +100,10 @@ public struct LivePlan: Sendable {
     public var note: String?
     /// 这么大能不能录。返回原因（如「范围太大，缩小后再录」）时写在准备条上，「开始」不可点。选定的范围每次变化都会问，要立即返回。
     public var refusal: @MainActor @Sendable (LiveGeometry) -> String?
-    public init(title: String, startTitle: String = "开始", modes: [LiveMode] = LiveMode.allCases, target: ScreenTarget? = nil,
+    public init(title: String, startTitle: String? = nil, modes: [LiveMode] = LiveMode.allCases, target: ScreenTarget? = nil,
                 audio: Set<LiveSource> = [], countsDown: Bool = true, frame: LiveFrameSpec, items: [LiveBarItem] = [], note: String? = nil,
                 refusal: @escaping @MainActor @Sendable (LiveGeometry) -> String? = { _ in nil }) {
-        self.title = title; self.startTitle = startTitle; self.modes = modes; self.target = target; self.audio = audio
+        self.title = title; self.startTitle = startTitle ?? tr("开始"); self.modes = modes; self.target = target; self.audio = audio
         self.countsDown = countsDown; self.frame = frame; self.items = items; self.note = note; self.refusal = refusal
     }
 }
@@ -110,7 +111,7 @@ public enum LiveMode: String, Sendable, Codable, CaseIterable { case display, wi
 public enum LiveSource: Sendable, Hashable { case system, microphone }
 public enum LiveCountdown: Int, Sendable, Codable, CaseIterable {
     case off = 0, three = 3, five = 5, ten = 10
-    public var title: String { self == .off ? "关" : "\(rawValue) 秒" }
+    public var title: String { self == .off ? tr("关") : tr("\(rawValue) 秒") }
 }
 public struct LiveFrameSpec: Sendable, Equatable {
     public enum PixelFormat: Sendable { case video420, bgra }

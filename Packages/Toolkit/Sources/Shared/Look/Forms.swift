@@ -4,6 +4,7 @@ import SwiftUI
 /// 挂在窗口上的一张表单：标题、若干行、底部一排按钮。
 public struct FormSheet<Content: View, Footer: View>: View {
     private let title: String, width: CGFloat, content: Content, footer: Footer
+    @State private var labelWidth = FieldLabelWidth.defaultValue
     public init(_ title: String, width: CGFloat = 350, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.title = title; self.width = width; self.content = content(); self.footer = footer()
     }
@@ -11,17 +12,25 @@ public struct FormSheet<Content: View, Footer: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 12) { content }
+            VStack(alignment: .leading, spacing: 12) { content }.environment(\.fieldLabelWidth, labelWidth)
             HStack(spacing: 8) { footer }.controlSize(.large).padding(.top, 2)
         }
         .padding(20)
         .frame(width: width)
+        .onPreferenceChange(FieldLabelWidth.self) { [$labelWidth] in $labelWidth.wrappedValue = $0 }
     }
 }
+/// 标签列的宽：至少 60，同一张表单里随最长的那个标签。
+private struct FieldLabelWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 60
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+extension EnvironmentValues { @Entry fileprivate var fieldLabelWidth = FieldLabelWidth.defaultValue }
 
 /// 表单里的一行：右对齐的标签、控件，下面可以有一句原因或说明。
 public struct FieldRow<Content: View>: View {
     private let label: String, failure: String?, note: String?, content: Content
+    @Environment(\.fieldLabelWidth) private var labelWidth
     /// `failure` 与 `note` 都有时只写 `failure`。
     public init(_ label: String, failure: String? = nil, note: String? = nil, @ViewBuilder content: () -> Content) {
         self.label = label; self.failure = failure; self.note = note; self.content = content()
@@ -30,7 +39,8 @@ public struct FieldRow<Content: View>: View {
     public var body: some View {
         HStack(alignment: .top, spacing: 12) {
             // 控件自己带旁白名，标签不再念一遍。
-            Text(label).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1).frame(width: 60, height: 28, alignment: .trailing).accessibilityHidden(true)
+            Text(label).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1).frame(width: labelWidth, height: 28, alignment: .trailing).accessibilityHidden(true)
+                .preference(key: FieldLabelWidth.self, value: ceil((label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width))
             VStack(alignment: .leading, spacing: 6) {
                 content.controlSize(.large).frame(minHeight: 28)
                 if let failure { FieldFailure(failure) } else if let note { Text(note).font(.system(size: 12)).foregroundStyle(.quiet) }

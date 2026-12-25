@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import StillCapture
+import Words
 
 /// 全应用唯一的选区中心。按 Owner 各发一份门面，在 App 的 `Selection+Registration.swift` 里登记。
 @MainActor public final class SelectionCenter {
@@ -70,7 +71,7 @@ import StillCapture
     private func freeze(_ options: SelectionOptions, _ owner: Owner, hideFloats: () -> Void) async throws(ActionError) -> [Stage] {
         let environment = environment, capture = capture, waiting = Waiting()
         let before = environment.screens()
-        guard !before.isEmpty else { throw .failed(.capture, "没有可以截取的屏幕") }
+        guard !before.isEmpty else { throw .failed(.capture, tr("没有可以截取的屏幕")) }
         var stopped: ActionError?
         func stop(_ reason: ActionError) { stopped = stopped ?? reason; waiting.wake() }
         func wait<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async throws(ActionError) -> Value {
@@ -157,7 +158,7 @@ import StillCapture
     private let hold: Hold
     init(_ frame: CapturedFrame, owner: Owner) {
         image = frame.image; scale = frame.scale
-        hold = owner.ledger.hold(label: "冻结画面 \(frame.image.width)×\(frame.image.height)", bytes: frame.image.bytesPerRow * frame.image.height, for: owner)
+        hold = owner.ledger.hold(label: tr("冻结画面 \(String(frame.image.width))×\(String(frame.image.height))"), bytes: frame.image.bytesPerRow * frame.image.height, for: owner)
     }
     func release() { image = nil; hold.release() }
 }

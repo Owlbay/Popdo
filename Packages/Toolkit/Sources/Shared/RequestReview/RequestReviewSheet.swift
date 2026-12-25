@@ -3,6 +3,7 @@ import Contracts
 import ExternalRequests
 import Look
 import SwiftUI
+import Words
 
 /// 把确认框贴在发起的窗口上，没有就单独居中。Task 取消即收起，按「取消」返回。
 @MainActor public final class RequestReviewSheet: RequestReviewer {
@@ -58,11 +59,11 @@ import SwiftUI
     /// 打开「只用系统自带」前的询问（画板 LangDialogs），第一颗按钮是确定。没有正在进行的请求时不必问。
     public static func systemOnlyAlert(running count: Int) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "只用系统自带？"
-        alert.informativeText = "停止正在进行的 \(count) 个外接请求。发出的内容无法撤回。"
+        alert.messageText = tr("只用系统自带？")
+        alert.informativeText = tr("停止正在进行的 \(count) 个外接请求。发出的内容无法撤回。")
         alert.icon = NSApp.applicationIconImage   // macOS 27 起默认的应用图标不显示，要明给
-        alert.addButton(withTitle: "只用系统自带")
-        alert.addButton(withTitle: "取消").keyEquivalent = "\u{1B}"
+        alert.addButton(withTitle: tr("只用系统自带"))
+        alert.addButton(withTitle: tr("取消")).keyEquivalent = "\u{1B}"
         return alert
     }
 }

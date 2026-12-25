@@ -1,5 +1,6 @@
 import AVFoundation
 import Contracts
+import Words
 
 /// 全应用唯一的一份占用记录。按 Owner 各发一份门面，在 App 的 `Microphone+Registration.swift` 里登记。
 @MainActor public final class MicrophoneCenter {
@@ -25,7 +26,7 @@ import Contracts
         func acquire(as title: String, for session: InvocationID) throws(ActionError) -> Hold {
             try owner.checkActive()
             if let user { throw .busy(user.component, user.session) }
-            let hold = owner.ledger.hold(label: "麦克风", for: owner)
+            let hold = owner.ledger.hold(label: tr("麦克风"), for: owner)
             center.last = (MicrophoneUser(component: owner.component, session: session, title: title), hold.resource, owner.ledger)
             return hold
         }

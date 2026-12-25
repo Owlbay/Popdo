@@ -1,4 +1,5 @@
 import AppKit
+import Words
 
 /// 浮在画面上的底板，跟随浅色、深色。阴影画在边界以外，放它的窗口四周要留出地方，外层也不能裁切。
 open class FloatingPlate: NSView {
@@ -132,7 +133,7 @@ open class FloatingBarButton: NSButton {
         target = self; action = #selector(tapped)
         // 旁白读的是 cell，写在视图上不起作用（已实测）。
         cell?.setAccessibilityLabel(name)
-        toolTip = key.map { "\(name)（\($0)）" } ?? name
+        toolTip = key.map { tr("\(name)（\($0)）") } ?? name
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self))
         tint()
     }
