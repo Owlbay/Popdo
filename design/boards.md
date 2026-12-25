@@ -104,7 +104,7 @@
 | LongDone | 长截图 · 完成 | 980 × 660 |
 | LongSave | 长截图 · 保存 | 980 × 660 |
 | LongEditor | 编辑 · 长图 | 980 × 600 |
-| LongShotMore | 截图 · 更多 | 1200 × 720 |
+| LongShotMore | 截图 · 窄屏放不下时 | 560 × 760 |
 | LongShotWindow | 窗口截图 | 1200 × 720 |
 | LongShotScreen | 全屏截图 · 选屏幕 | 1180 × 520 |
 | LongEditMore | 编辑 · 更多 | 980 × 600 |
@@ -121,7 +121,7 @@
 | LongRunDark | 深色 · 长截图 · 滚动中 | 1200 × 640 |
 | LongDoneDark | 深色 · 长截图 · 完成 | 980 × 660 |
 | LongEditorDark | 深色 · 编辑 · 长图 | 980 × 600 |
-| LongShotMoreDark | 深色 · 截图 · 更多 | 1200 × 720 |
+| LongShotMoreDark | 深色 · 截图 · 窄屏放不下时 | 560 × 760 |
 | LongEditCropDark | 深色 · 编辑 · 裁剪 | 980 × 600 |
 | LongPinMenuDark | 深色 · 贴图 · 右键菜单 | 720 × 460 |
 | LongAskDark | 深色 · 长截图与编辑的询问 | 876 × 380 |

@@ -58,19 +58,19 @@ private final class ClosureItem: NSMenuItem {
 
 // MARK: 顶栏
 
-/// 与红绿灯同一行的工具栏。变窄时依次收进「更多」：交接、撤销重做、工具（从末尾往前）；正在用的工具、更多、复制始终在。
+/// 与红绿灯同一行的工具栏。变窄时依次收进「更多」：保存、交接、撤销重做、工具（从末尾往前）；正在用的工具、更多、复制始终在。
 final class TopBar: NSView {
     static let height: CGFloat = 52
-    private static let gap: CGFloat = 2, margin: CGFloat = 12, beforeCopy: CGFloat = 8
+    private static let gap: CGFloat = 2, margin: CGFloat = 12, beforeCopy: CGFloat = 8, spacer: CGFloat = 14
     private let canvas: Canvas
     private unowned let commands: any EditorCommands
     private var tools: [Tool: FloatingBarButton] = [:]
     private let undo: FloatingBarButton, redo: FloatingBarButton, separator = FloatingBarSeparator(), copy: FloatingBarButton
-    private let more: FloatingBarButton
+    private let save: FloatingBarButton, more: FloatingBarButton
     private var offers: [(action: ActionDescriptor, button: FloatingBarButton)] = []
     private weak var openMenu: NSMenu?
     /// 这个宽度下收进「更多」的。
-    private var folded: (tools: [Tool], hasHistory: Bool, offers: [ActionDescriptor]) = ([], false, [])
+    private var folded: (tools: [Tool], hasHistory: Bool, offers: [ActionDescriptor], hasSave: Bool) = ([], false, [], false)
     /// 全屏时红绿灯不在这一行，空位收掉。
     var hasLights = true { didSet { needsLayout = true } }
 
@@ -79,18 +79,19 @@ final class TopBar: NSView {
         undo = FloatingBarButton("撤销", symbol: "arrow.uturn.backward", key: "⌘Z") { [unowned commands] in commands.undo() }
         redo = FloatingBarButton("重做", symbol: "arrow.uturn.forward", key: "⇧⌘Z") { [unowned commands] in commands.redo() }
         copy = FloatingBarButton("复制", key: "⌘C") { [unowned commands] in commands.copyImage() }
+        save = FloatingBarButton("保存", symbol: "square.and.arrow.down", key: "⌘S") { [unowned commands] in commands.save() }
         var open: () -> Void = {}
         more = FloatingBarButton("更多", symbol: "ellipsis") { open() }
         super.init(frame: .zero)
         open = { [weak self] in self?.showMenu() }
         more.cell?.setAccessibilityRole(.menuButton)
-        for tool in Tool.bar + Tool.rest {
+        for tool in Tool.bar {
             let button = FloatingBarButton(tool.title, symbol: tool.symbol, key: tool.key.name) { [unowned canvas] in canvas.select(tool) }
             button.cell?.setAccessibilityHelp(tool.hint)
             tools[tool] = button
             addSubview(button)
         }
-        [undo, redo, separator, more, copy].forEach(addSubview)
+        [undo, redo, separator, save, more, copy].forEach(addSubview)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel("标注工具栏")
@@ -103,13 +104,13 @@ final class TopBar: NSView {
         undo.isEnabled = canvas.canUndo
         redo.isEnabled = canvas.canRedo
         copy.isEnabled = !canvas.isCropping
+        save.isEnabled = !canvas.isCropping
         // 按钮不跟着变宽，免得每复制一次整排都挪一下。
         let caption = canvas.isCopying ? "复制中" : "复制"
         if copy.title != caption { copy.attributedTitle = NSAttributedString(string: caption, attributes: copy.attributedTitle.attributes(at: 0, effectiveRange: nil)) }
-        let primary = canvas.offers.filter { $0.placement.tier == .primary }
-        if primary.map(\.id) != offers.map(\.action.id) {
+        if canvas.offers.map(\.id) != offers.map(\.action.id) {
             offers.forEach { $0.button.removeFromSuperview() }
-            offers = primary.map { action in (action, FloatingBarButton(action.title, symbol: action.symbol) { [unowned commands] in commands.handOff(action) }) }
+            offers = canvas.offers.map { action in (action, FloatingBarButton(action.title, symbol: action.symbol) { [unowned commands] in commands.handOff(action) }) }
             offers.forEach { addSubview($0.button) }
         }
         for (action, button) in offers {
@@ -120,35 +121,48 @@ final class TopBar: NSView {
     }
     private var canHandOff: Bool { !canvas.isCropping && canvas.delivering == nil }
 
+    /// 工具从哪里开始排。
+    private var left: CGFloat {
+        let lights = hasLights ? window?.standardWindowButton(.zoomButton) : nil
+        return lights.map { convert($0.bounds, from: $0).maxX + 18 } ?? Self.margin
+    }
+    /// 「复制」左边的，从左到右。
+    private func trailing(_ hasHistory: Bool, _ handoffs: [NSView], _ hasSave: Bool) -> [NSView] {
+        let outputs = handoffs + (hasSave ? [save] : [])
+        return (hasHistory ? [undo, redo] : []) + (hasHistory && !outputs.isEmpty ? [separator] : []) + outputs + [more]
+    }
+    private func needed(_ views: [NSView]) -> CGFloat {
+        views.reduce(left + Self.beforeCopy + copy.intrinsicContentSize.width + Self.margin) { $0 + $1.intrinsicContentSize.width + Self.gap }
+    }
+    /// 全部按钮都摆在外面要多宽，工具与右侧之间留一段空。
+    var fullWidth: CGFloat { (needed(Tool.bar.map { tools[$0]! } + trailing(true, offers.map(\.button), true)) + Self.spacer).rounded(.up) }
+
     override func layout() {
         super.layout()
-        let lights = hasLights ? window?.standardWindowButton(.zoomButton) : nil
-        let left = lights.map { convert($0.bounds, from: $0).maxX + 18 } ?? Self.margin
-        // 不在首层的工具选中时临时摆到末尾，当前工具始终看得见。
-        var shown = Tool.bar + Tool.rest.filter { $0 == canvas.tool }, handoffs = offers, hasHistory = true
-        func trailing() -> [NSView] {
-            (hasHistory ? [undo, redo] : []) + (hasHistory && !handoffs.isEmpty ? [separator] : []) + handoffs.map(\.button) + [more]
-        }
-        func width(_ views: [NSView]) -> CGFloat { views.reduce(0) { $0 + $1.intrinsicContentSize.width + Self.gap } }
-        while left + width(shown.map { tools[$0]! }) + width(trailing()) + Self.beforeCopy + copy.intrinsicContentSize.width + Self.margin > bounds.width {
-            if !handoffs.isEmpty { handoffs.removeLast() }
+        var shown = Tool.bar, handoffs = offers, hasHistory = true, hasSave = true
+        func right() -> [NSView] { trailing(hasHistory, handoffs.map(\.button), hasSave) }
+        while needed(shown.map { tools[$0]! } + right()) > bounds.width {
+            if hasSave { hasSave = false }
+            // 结果还跟着原图的先收，交出去就独立的（钉住）留到最后。
+            else if !handoffs.isEmpty { handoffs.remove(at: handoffs.lastIndex { $0.action.followsSource } ?? handoffs.count - 1) }
             else if hasHistory { hasHistory = false }
             else if let last = shown.lastIndex(where: { $0 != canvas.tool }) { shown.remove(at: last) }
             else { break }
         }
-        folded = (Tool.bar.filter { !shown.contains($0) }, !hasHistory, offers.map(\.action).filter { action in !handoffs.contains { $0.action.id == action.id } })
+        folded = (Tool.bar.filter { !shown.contains($0) }, !hasHistory, offers.map(\.action).filter { action in !handoffs.contains { $0.action.id == action.id } }, !hasSave)
 
         func place(_ view: NSView, _ x: CGFloat) {
             let size = view.intrinsicContentSize
             view.frame = CGRect(x: x, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
         }
         var x = left
+        let rest = right()
         for tool in shown { place(tools[tool]!, x); x += tools[tool]!.frame.width + Self.gap }
         x = bounds.width - Self.margin - copy.intrinsicContentSize.width
         place(copy, x)
         x -= Self.beforeCopy
-        for view in trailing().reversed() { x -= view.intrinsicContentSize.width; place(view, x); x -= Self.gap }
-        let visible = shown.map { tools[$0]! } + trailing() + [copy]
+        for view in rest.reversed() { x -= view.intrinsicContentSize.width; place(view, x); x -= Self.gap }
+        let visible = shown.map { tools[$0]! } + rest + [copy]
         for view in subviews where view.isHidden != !visible.contains(view) { view.isHidden.toggle() }
     }
 
@@ -161,17 +175,16 @@ final class TopBar: NSView {
             items.forEach(menu.addItem)
         }
         func offer(_ action: ActionDescriptor) -> NSMenuItem { menuItem(action.title, symbol: action.symbol, isEnabled: canHandOff) { [commands] in commands.handOff(action) } }
-        add((folded.tools + Tool.rest).map { tool in
+        add(folded.tools.map { tool in
             menuItem(tool.title, symbol: tool.symbol, key: tool.key.name.lowercased(), [], isOn: canvas.tool == tool) { [canvas] in canvas.select(tool) }
         })
         if folded.hasHistory {
             add([menuItem("撤销", symbol: "arrow.uturn.backward", key: "z", isEnabled: canvas.canUndo) { [commands] in commands.undo() },
                  menuItem("重做", symbol: "arrow.uturn.forward", key: "z", [.command, .shift], isEnabled: canvas.canRedo) { [commands] in commands.redo() }])
         }
-        add((folded.offers + canvas.offers.filter { $0.placement.tier == .more }).map(offer) + [
-            menuItem("保存…", symbol: "square.and.arrow.down", key: "s", isEnabled: canExport) { [commands] in commands.save() },
-            menuItem("复制并关闭", symbol: "doc.on.doc", key: "\r", isEnabled: canExport) { [commands] in commands.copyAndClose() },
-        ])
+        add(folded.offers.map(offer)
+            + (folded.hasSave ? [menuItem("保存…", symbol: "square.and.arrow.down", key: "s", isEnabled: canExport) { [commands] in commands.save() }] : [])
+            + [menuItem("复制并关闭", symbol: "doc.on.doc", key: "\r", isEnabled: canExport) { [commands] in commands.copyAndClose() }])
         add([menuItem("选图片…", symbol: "folder", key: "o") { [commands] in commands.pickImage() },
              menuItem("打开剪贴板图片", symbol: "list.clipboard") { [commands] in commands.openClipboard() }])
         if !canvas.liveOffers.isEmpty {

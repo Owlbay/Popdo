@@ -164,6 +164,8 @@ flowchart LR
 | [U25](U25-plugin-colors.md) | 各插件换用颜色名 | sonnet | U24，全部插件已合入 | `Plugins`、`Services/LiveCapture` |
 | [U26](U26-theme-acceptance.md) | 外观与主题验收 | opus | U21–U25 | 只写验收记录 |
 | [U27](U27-placeholder-colors.md) | 查找框的占位字跟主题 | opus | U25 | `App/Shell/Search`、`App/ShortcutSettings`、`Plugins/Clipboard` 各一处 |
+| [U28](U28-selection-all-tools.md) | 截图工具条全部摆出来 | opus | U14 | `Plugins/Capture/Shot`、截图的画板 |
+| [U29](U29-editor-all-tools.md) | 编辑窗口顶栏全部摆出来 | opus | U16 | `Plugins/Capture/Editor`、编辑的画板 |
 
 ```mermaid
 flowchart LR
