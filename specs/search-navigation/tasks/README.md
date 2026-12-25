@@ -20,6 +20,7 @@
 | T14 | [设置：开发缓存与终端](T14-settings.md) | T13 | sonnet |
 | T15 | [从访达过来](T15-from-finder.md) | T14 | opus |
 | T17 | [面板：选好文件夹后放手](T17-panel-errands.md) | T05 | opus |
+| T18 | [种类的补充清单](T18-type-supplement.md) | T09 | opus |
 | T16 | [条款、设计文档与验收](T16-docs-and-audit.md) | 全部 | opus |
 
 ```mermaid
@@ -32,6 +33,7 @@ flowchart LR
     T01 --> T06[T06 文件能力]
     T05 & T09 --> T10[T10 文件来源]
     T05 --> T17[T17 放手]
+    T09 --> T18[T18 种类补充] --> T16
     T10 & T06 & T17 --> T11[T11 文件操作] --> T12[T12 应用] --> T13[T13 常用] --> T14[T14 设置] --> T15[T15 访达] --> T16[T16 验收]
 ```
 
