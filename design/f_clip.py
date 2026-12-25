@@ -171,7 +171,8 @@ def dlg(T,f):
     a=alert(T,APPICON(44),'清除剪贴板历史？','共 128 条，其中 6 条收藏。删除后无法找回。',[btn('取消',T),btn('全部删除',T,'bad'),btn('只删未收藏的',T,'bad')])
     b=alert(T,APPICON(44),'只保存 1 天？','会立即删除 96 条更早的记录，收藏不受影响。',[btn('取消',T),btn('删除并更改',T,'bad')])
     c=alert(T,APPICON(44),'图片只保存 30 天？','会立即删除 1,092 条更早的记录，收藏不受影响。',[btn('取消',T),btn('删除并更改',T,'bad')])
-    page(f,'清除与缩短保存时间',1292,240,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(3,380px);gap:36px;align-items:start">{a}{b}{c}</div>',BACK(T))
+    d=alert(T,APPICON(44),'重置「历史」的设置？','设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。',[btn('取消',T),btn('重置',T,'bad')])
+    page(f,'清除、缩短保存时间与重置',1292,440,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(3,380px);gap:36px;align-items:start">{a}{b}{c}{d}</div>',BACK(T))
 # ---- 状态
 def st(T,f):
     cell=lambda n,x,s='':f'<div style="display:flex;flex-direction:column;gap:10px;min-width:0;{s}"><span style="font-size:12px;color:#4C4F55">{n}</span>{x}</div>'

@@ -153,7 +153,7 @@
 | ClipHistoryPaused | 剪贴板历史 · 已暂停 | 800 × 578 |
 | ClipMenu | 菜单 · 暂停剪贴板历史 | 440 × 400 |
 | ClipMenuPaused | 菜单 · 继续剪贴板历史 | 440 × 400 |
-| ClipDialogs | 清除与缩短保存时间 | 1292 × 240 |
+| ClipDialogs | 清除、缩短保存时间与重置 | 1292 × 440 |
 | ClipStates | 剪贴板状态 | 1180 × 560 |
 | ClipHistoryDark | 深色 · 剪贴板历史 | 800 × 530 |
 | ClipHistoryActionsDark | 深色 · 剪贴板历史 · 更多动作 | 800 × 530 |

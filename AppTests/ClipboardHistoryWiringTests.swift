@@ -240,11 +240,15 @@ private struct NoSecrets: SecretStore {
     /// 开关没关，设置重置过，再从菜单打开：有记录就沿用库里的策略，不给选。
     @Test func 开着时重置设置_再从菜单打开_看到现有策略_同意后不变() async throws {
         let app = try launch(), first = try await enable(app), mine = Policy(keep: 365, count: 5000, megabytes: nil)
-        app.dialogs.present = { _, _ in .alertFirstButtonReturn }
+        var alerts: [String] = []
+        app.dialogs.present = { alert, _ in alerts.append(alert.informativeText); return .alertFirstButtonReturn }
         try await HistoryDesk(live: first, preferences: app.vault.preferences(id, version: HistoryComponent.manifest.settingsVersion), folder: app.data.existingDirectory(for: self.id, kind: .content)).apply { $0.policy = mine }
         try await copy(PasteboardSnapshot(text: "重置前就有的"), first)
         await app.pluginCenter.resetPreferences(id)
         #expect(app.runtime.isOn(id) && !app.vault.hasSaved(id))
+        // 说清楚哪些不变，别的功能没有后半句。
+        #expect(alerts == ["设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。"])
+        #expect(PluginCenterDialogs.reset("capture.shot", "截图").informativeText == "设置回到默认，它的窗口会关闭。快捷键不变。")
         let history = try #require(try app.runtime.activate(id).0 as? HistoryComponent)
         #expect(history !== first && history.state == .needsConsent)
         var panel: UnseenPanel?
