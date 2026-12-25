@@ -23,6 +23,7 @@
 | T18 | [种类的补充清单](T18-type-supplement.md) | T09 | opus |
 | T19 | [面板：只用键盘也走得通](T19-panel-keyboard.md) | T05 | opus |
 | T20 | [文件来源：补上没接通的几处](T20-files-loose-ends.md) | T10、T19 | opus |
+| T21 | [编辑过的文件仍算同一个常用文件](T21-same-place.md) | T13，排在 E02 之后 | opus |
 | T16 | [条款、设计文档与验收](T16-docs-and-audit.md) | 全部 | opus |
 
 ```mermaid
@@ -37,6 +38,7 @@ flowchart LR
     T05 --> T17[T17 放手]
     T09 --> T18[T18 种类补充] --> T16
     T05 --> T19[T19 键盘] --> T20[T20 补漏] --> T16
+    T13 --> T21[T21 认位置] --> T16
     T10 & T06 & T17 --> T11[T11 文件操作] --> T12[T12 应用] --> T13[T13 常用] --> T14[T14 设置] --> T15[T15 访达] --> T16[T16 验收]
 ```
 
