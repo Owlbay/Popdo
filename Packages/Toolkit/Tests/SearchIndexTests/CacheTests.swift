@@ -116,6 +116,20 @@ import ToolkitTestSupport
         #expect(try await bench.matches())
         #expect(try skipped().isEmpty)
     }
+    /// 设置页的「正在核对」凭目录的状态写，所以开关之后它要真的变过去再变回来。
+    @Test func 关掉一组_目录先是正在核对_做完数量才变() async throws {
+        make("引擎/target/debug/库.rlib", "引擎/Cargo.toml")
+        let root = bench.add(work)
+        await bench.settled()
+        #expect(bench.status(root).display == .current && bench.index.skipped == [.rust: 1])
+        var seen: [RootStatus.Display] = []
+        let watching = bench.index.changes.observe { seen.append(bench.status(root).display) }
+        off([.rust])
+        await bench.settled()
+        #expect(await bench.until { bench.index.skipped.isEmpty && seen.last == .current })
+        #expect(seen.contains(.checking))
+        watching.cancel()
+    }
     @Test func 里面的标志出现与消失_两段路径_整个文件夹移进来() async throws {
         make("编译/build/a.o", "环境/python/bin/python", "旧的/a.pcm", "游戏/Library/a.bin", "游戏/Assets/图.png")
         world.make("/外面/conda-meta/history"); world.make("/外面/ProjectSettings/ProjectVersion.txt"); world.make("/外面/build/CMakeCache.txt"); world.make("/外面/build/b.o")

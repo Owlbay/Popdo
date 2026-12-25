@@ -87,6 +87,14 @@ import ToolkitTestSupport
         context.deliver(FilesReveal.add)
         #expect(model.draft != nil)
     }
+    @Test func 内置规则全关了就不说会自动略过() throws {
+        #expect(model.skipsCaches)
+        var settings = saved
+        settings.offCacheGroups = [.web]; try context.preferences.save(settings)
+        #expect(FoldersModel(context: context, volumes: world).skipsCaches)
+        settings.offCacheGroups = Set(CacheRule.Group.allCases); try context.preferences.save(settings)
+        #expect(!FoldersModel(context: context, volumes: world).skipsCaches)
+    }
     @Test func 移除与重建先问_说清数量与留下的() async {
         model.start()
         await add("/资料/工作"); await add("/资料/工作/合同")
@@ -213,7 +221,8 @@ import ToolkitTestSupport
         #expect(page.elements.contains { $0.label == "添加目录" && $0.role == .button })
         model.add()
         let sheet = Offscreen.host(AddFolderSheet(model: model))
-        #expect(sheet.size.width == 460 && abs(sheet.size.height - 323) <= 6, "\(sheet.size)")
+        #expect(sheet.size.width == 460 && abs(sheet.size.height - 338) <= 6, "\(sheet.size)")
+        #expect(sheet.elements.contains { ($0.value as? String ?? $0.label)?.hasSuffix("不记正文。\n开发缓存会自动略过。") == true })
         #expect(sheet.elements.first { $0.label == "添加并扫描" }?.isEnabled == false)
         fakes.files.onPick = { _ in URL(filePath: "/资料/工作") }
         sheet.elements.first { $0.label == "目录" && $0.role == .button }?.press()

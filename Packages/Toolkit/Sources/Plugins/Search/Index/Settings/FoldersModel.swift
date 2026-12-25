@@ -59,6 +59,8 @@ import SearchCommon
 
     // MARK: 添加
 
+    /// 内置规则没有全关掉。
+    var skipsCaches: Bool { settings.offCacheGroups.count < CacheRule.Group.allCases.count }
     func add() { if draft == nil { draft = Draft(excludes: settings.excludes) } }
     func choose() { pick { [weak self] in self?.draft?.folder = $0 } }
     func commit() {
