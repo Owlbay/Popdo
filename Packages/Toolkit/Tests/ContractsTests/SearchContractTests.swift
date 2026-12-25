@@ -56,6 +56,50 @@ import ToolkitTestSupport
         #expect(SearchSourceDescriptor(id: "files", title: "文件", order: 20).categories.isEmpty && SearchRequest(session: UUID(), text: "").category == nil)
     }
 
+    /// 搜索补充加的字段：旧写法造出来的都等于「没有」。
+    @Test func 旧写法的来源声明_刚打开时不问它() {
+        #expect(!SearchSourceDescriptor(id: "files", title: "文件", order: 20).answersBlank)
+        #expect(!SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true, categories: [.files]).answersBlank)
+        #expect(Plain.manifest.sources.map(\.answersBlank) == [false])
+    }
+    @Test func 旧写法的结果_没有所在文件夹() { #expect(Self.old.container == nil) }
+    @Test func 旧写法的结果_不是猜的() { #expect(!Self.old.isGuess) }
+    @Test func 旧写法的结果_没固定() { #expect(Self.old.pinnedAt == nil) }
+    @Test func 旧写法的动作_不画勾() { #expect(!Self.act.isOn) }
+    @Test func 旧写法的动作_不弹授权窗() { #expect(!Self.act.asksSystem) }
+    @Test func 旧写法的开关_没有图标() { #expect(SearchControl(id: "body", title: "正文", isOn: true) {}.symbol == nil) }
+    @Test func 旧写法的开关_尾随闭包仍是切换_不会当成下一层() {
+        var count = 0
+        let control = SearchControl(id: "body", title: "正文", isOn: false) { count += 1 }
+        control.toggle()
+        #expect(count == 1 && control.menu == nil)
+    }
+    @Test func 旧写法的一批答复_没有那行小字() { #expect(SearchBatch(items: [Self.old], isFinal: true).missNotice == nil) }
+
+    static var act: SearchResult.Action { .init(id: "open", title: "打开", symbol: "doc", opensWindow: true, effect: .run {}) }
+    static var old: SearchResult { .init(id: "1", title: "合同", icon: .symbol("doc"), origin: "文件", level: 0, actions: [act], isDeeper: true, verify: { nil }) }
+
+    @Test func 搜索补充的新字段写什么就是什么() {
+        #expect(SearchSourceDescriptor(id: "apps", title: "应用", order: 10, answersBlank: true).answersBlank)
+        #expect(SearchSourceDescriptor(id: "apps", title: "应用", order: 10, answersBlank: true) != .init(id: "apps", title: "应用", order: 10))
+        let place = Self.place("at:/个人/合同"), time = Date(timeIntervalSince1970: 1)
+        func item(guess: Bool = false, deeper: Bool = false) -> SearchResult {
+            .init(id: "1", title: "报价", icon: .symbol("doc"), origin: "文件", level: 0, actions: [], isDeeper: deeper, container: place, isGuess: guess, pinnedAt: time)
+        }
+        #expect(item().container?.isSamePlace(as: place) == true && item().enter == nil && item().pinnedAt == time)
+        // 每次只开一个：同是 Bool 的接反了照样能编译。
+        #expect(item(guess: true).isGuess && !item(guess: true).isDeeper && !item(deeper: true).isGuess)
+        func flags(on: Bool = false, asks: Bool = false, opens: Bool = false) -> [Bool] {
+            let action = SearchResult.Action(id: "image", title: "图片", symbol: "photo", opensWindow: opens, effect: .run {}, isOn: on, asksSystem: asks)
+            return [action.isOn, action.asksSystem, action.opensWindow]
+        }
+        #expect(flags(on: true) == [true, false, false] && flags(asks: true) == [false, true, false] && flags(opens: true) == [false, false, true])
+        let filter = SearchControl(id: "filter", title: "筛选", isOn: false, toggle: {}, symbol: "line.3.horizontal.decrease", menu: { [Self.act] })
+        #expect(filter.symbol == "line.3.horizontal.decrease" && filter.menu?().map(\.id) == ["open"])
+        let batch = SearchBatch(items: [], isFinal: true, missNotice: SearchNotice(id: "miss", text: "没找到文件，个人文件夹没查", category: .files))
+        #expect(batch.missNotice?.category == .files && batch.notices.isEmpty)
+    }
+
     @Test func 旧来源与旧的命令中心带着位置来问_等于没有位置() {
         #expect(Plain.lift("files", "合同/", at: Self.place("at:/个人"))?.rest == "files:合同/")
         let center: any CommandCenter = PlainCenter()

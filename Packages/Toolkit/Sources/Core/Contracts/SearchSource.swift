@@ -21,8 +21,12 @@ public struct SearchSourceDescriptor: Sendable, Identifiable, Equatable {
     public var understandsTokens: Bool
     /// 会给出哪几类结果，面板据此画类别、决定换类别时问不问它。空的不归类。
     public var categories: Set<SearchCategory>
-    public init(id: String, title: String, order: Int, understandsTokens: Bool = false, categories: Set<SearchCategory> = []) {
+    /// 来源声明：刚打开、「全部」里还没输入时，面板也问它。为真的要在 `search` 返回前给出最终一批，只看自己的偏好，不读用户的文件。
+    /// 唯一例外是第一次探测系统搜索开没开：先当场给一批不算答完的，探测在后台做，有了答案再给最终一批。
+    public var answersBlank: Bool
+    public init(id: String, title: String, order: Int, understandsTokens: Bool = false, categories: Set<SearchCategory> = [], answersBlank: Bool = false) {
         self.id = id; self.title = title; self.order = order; self.understandsTokens = understandsTokens; self.categories = categories
+        self.answersBlank = answersBlank
     }
 }
 
@@ -123,10 +127,18 @@ public struct SearchResult: Identifiable, Sendable {
         /// 会打开别的窗口（选文件夹、选应用、分享）：那个窗口还在时，面板不因失去键盘收起；面板拿回键盘后照常。
         public var opensWindow: Bool
         public var effect: Effect
+        /// 来源填：这一项正选着，如筛选里的「图片」。面板在前面画勾。
+        public var isOn: Bool
+        /// 来源填：做的时候系统可能接连弹几个授权窗。只用于这种动作。面板等动作返回才算做完，中间拿回键盘也不算；
+        /// 期间不因授权窗拿走键盘而收起，用户自己点走、换到别的应用仍照常收起。
+        /// 与 `opensWindow` 不同：那个一拿回键盘就算窗口关了。
+        public var asksSystem: Bool
         public init(id: String, title: String, symbol: String, key: KeyCombo? = nil, failureTitle: String? = nil, startsGroup: Bool = false, staysOpen: Bool = false,
-                    icon: Icon? = nil, isDestructive: Bool = false, needsLayer: Bool = false, confirmation: String? = nil, opensWindow: Bool = false, effect: Effect) {
+                    icon: Icon? = nil, isDestructive: Bool = false, needsLayer: Bool = false, confirmation: String? = nil, opensWindow: Bool = false, effect: Effect,
+                    isOn: Bool = false, asksSystem: Bool = false) {
             self.id = id; self.title = title; self.symbol = symbol; self.key = key; self.failureTitle = failureTitle; self.startsGroup = startsGroup; self.staysOpen = staysOpen
             self.icon = icon; self.isDestructive = isDestructive; self.needsLayer = needsLayer; self.confirmation = confirmation; self.opensWindow = opensWindow; self.effect = effect
+            self.isOn = isOn; self.asksSystem = asksSystem
         }
     }
 
@@ -165,15 +177,23 @@ public struct SearchResult: Identifiable, Sendable {
     public var isDeeper: Bool
     /// 执行、预览、拖出之前问一次还是不是原来那一个；返回不通过的原因，nil 是通过。
     public var verify: (@MainActor @Sendable () async -> String?)?
+    /// 来源填：所在文件夹的位置标签，`trail` 不能是 nil；已在最外层的不填。动作改写到这里时，面板去了以后选中原来那一行。
+    public var container: SearchToken?
+    /// 来源填：不是正常命中，是猜的，如打错字时。面板放到最后「可能是」一组；命令与应用有正常命中时不画。
+    public var isGuess: Bool
+    /// 来源填：固定的时间，nil 是没固定。刚打开时面板把非 nil 的归到「固定」一组，照它从早到晚排。
+    public var pinnedAt: Date?
     public init(id: String, title: String, icon: Icon, subtitle: String? = nil, origin: String, level: Int,
                 shortcut: String? = nil, accessories: [Accessory] = [], isDimmed: Bool = false, unavailable: String? = nil,
                 preview: Preview? = nil, quickLook: URL? = nil, details: [Detail] = [], actions: [Action],
                 category: SearchCategory? = nil, dragFile: URL? = nil, isRemote: Bool = false, enter: SearchToken? = nil, isDeeper: Bool = false,
-                verify: (@MainActor @Sendable () async -> String?)? = nil) {
+                verify: (@MainActor @Sendable () async -> String?)? = nil,
+                container: SearchToken? = nil, isGuess: Bool = false, pinnedAt: Date? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.subtitle = subtitle; self.origin = origin; self.level = level
         self.shortcut = shortcut; self.accessories = accessories; self.isDimmed = isDimmed; self.unavailable = unavailable
         self.preview = preview; self.quickLook = quickLook; self.details = details; self.actions = actions
         self.category = category; self.dragFile = dragFile; self.isRemote = isRemote; self.enter = enter; self.isDeeper = isDeeper; self.verify = verify
+        self.container = container; self.isGuess = isGuess; self.pinnedAt = pinnedAt
     }
 }
 
@@ -229,8 +249,13 @@ public struct SearchControl: Identifiable, Sendable {
     public var isOn: Bool
     /// 来源改完自己的状态后返回，面板随即原词重查。
     public var toggle: @MainActor @Sendable () -> Void
-    public init(id: String, title: String, isOn: Bool, toggle: @escaping @MainActor @Sendable () -> Void) {
-        self.id = id; self.title = title; self.isOn = isOn; self.toggle = toggle
+    /// 来源填：画在名称前的图标，如「筛选」的漏斗。nil 只画名称。
+    public var symbol: String?
+    /// 来源填：非 nil 时点它展开这一层动作，不调用 `toggle`。面板每次展开时才取。
+    public var menu: (@MainActor @Sendable () -> [SearchResult.Action])?
+    public init(id: String, title: String, isOn: Bool, toggle: @escaping @MainActor @Sendable () -> Void,
+                symbol: String? = nil, menu: (@MainActor @Sendable () -> [SearchResult.Action])? = nil) {
+        self.id = id; self.title = title; self.isOn = isOn; self.toggle = toggle; self.symbol = symbol; self.menu = menu
     }
 }
 
@@ -255,12 +280,14 @@ public struct SearchBatch: Sendable {
     public var emptyText: String?
     /// 换成真实路径后的位置标签。面板拿它替换现在那个，不重问。
     public var place: SearchToken?
+    /// 来源填：自己一条也没有、别的来源有时，面板在它那一组（`category`）画成一行小字，可带按钮。不算结果，不能选中。
+    public var missNotice: SearchNotice?
     public init(items: [SearchResult], unlisted: Set<String> = [], isFinal: Bool, notices: [SearchNotice] = [], controls: [SearchControl] = [],
                 status: String? = nil, emptyActions: [SearchResult.Action] = [], failure: ActionError? = nil,
-                counts: [SearchCategory: SearchCount] = [:], emptyText: String? = nil, place: SearchToken? = nil) {
+                counts: [SearchCategory: SearchCount] = [:], emptyText: String? = nil, place: SearchToken? = nil, missNotice: SearchNotice? = nil) {
         self.items = items; self.unlisted = unlisted; self.isFinal = isFinal; self.notices = notices; self.controls = controls
         self.status = status; self.emptyActions = emptyActions; self.failure = failure
-        self.counts = counts; self.emptyText = emptyText; self.place = place
+        self.counts = counts; self.emptyText = emptyText; self.place = place; self.missNotice = missNotice
     }
 }
 
