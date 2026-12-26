@@ -1,6 +1,7 @@
 import AppKit
 import Look
 import SwiftUI
+import Words
 
 /// 布局面板的窗口。不激活本应用，目标应用一直在前台，收起后键盘自然回到它那里。
 final class LayoutPanel: FloatingPanel, PanelSurface {
@@ -9,7 +10,7 @@ final class LayoutPanel: FloatingPanel, PanelSurface {
     init(_ model: PanelModel) {
         self.model = model
         super.init(content: NSHostingView(rootView: PanelView(model: model)), style: .init(takesKeyboard: true, closesOnEscape: true, closesOnResign: true))
-        title = "窗口布局"
+        title = tr("窗口布局")
         onClose = { [weak model] in model?.close() }
     }
     var closesOnResign: Bool { get { style.closesOnResign } set { style.closesOnResign = newValue } }

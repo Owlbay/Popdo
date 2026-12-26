@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 struct AppIdentity: Equatable, Sendable {
     /// 没有打包的程序没有标识，也就没法排除。
@@ -26,7 +27,7 @@ struct AppIdentity: Equatable, Sendable {
 @MainActor struct SystemApps: AppDirectory {
     private static let own = ProcessInfo.processInfo.processIdentifier
     private static func identity(_ app: NSRunningApplication) -> AppIdentity? {
-        app.processIdentifier == own ? nil : AppIdentity(bundleID: app.bundleIdentifier, name: app.localizedName ?? app.bundleIdentifier ?? "应用")
+        app.processIdentifier == own ? nil : AppIdentity(bundleID: app.bundleIdentifier, name: app.localizedName ?? app.bundleIdentifier ?? tr(key: .init("app.one", defaultValue: "应用", comment: "取不到名字的应用")))
     }
     func identity(of process: Int32) -> AppIdentity? { NSRunningApplication(processIdentifier: process).flatMap(Self.identity) }
     var front: AppIdentity? { NSWorkspace.shared.frontmostApplication.flatMap(Self.identity) }

@@ -1,6 +1,7 @@
 import Contracts
 import CoreGraphics
 import Synchronization
+import Words
 
 /// 拖动吸附松手到执行之间记下的事：放到指针所在的屏，还原点是拖动之前的位置。
 struct PendingDrop: Equatable, Sendable {
@@ -51,7 +52,7 @@ struct LayoutReport: Equatable, Sendable {
         let stop = StopFlag(), owner = owner, system = environment.windows
         let task = Task { [weak self] () -> Result<LayoutReport, ActionError> in
             do throws(ActionError) {
-                return .success(try await owner.run("排窗", work: { try job.carryOut(on: system) { stop.isSet } }, commit: { self?.keep($0, of: window); return $0 }))
+                return .success(try await owner.run(tr("排窗"), work: { try job.carryOut(on: system) { stop.isSet } }, commit: { self?.keep($0, of: window); return $0 }))
             } catch { return .failure(error) }
         }
         running = task

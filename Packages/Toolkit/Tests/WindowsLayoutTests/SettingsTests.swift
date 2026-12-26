@@ -183,13 +183,30 @@ import ToolkitTestSupport
         try #require(opened.find("windows.seam")).press()
         #expect(await eventually { desk.saved.seamSnap })
     }
-    /// 窗口缩到最窄，十个按钮仍都在图里、互不重叠。
+    /// 英文的侧栏宽一些，窗口缩到最窄时卡片只有 378。名称折成两行、减列，格与格不压在一起；中文照旧一行 7 格。
+    @Test func 英文下最窄的设置窗_每一格名称不重叠() async throws {
+        let desk = try await Desk(isReady: false), model = LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment)
+        let english = LayoutAction.allCases.map { $0.label().others[0] }, chinese = LayoutAction.allCases.map { $0.title() }
+        let tab = LayoutTab(model: model) { english[LayoutAction.allCases.firstIndex(of: $0)!] }
+        let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: 378, height: 900)
+        func names() -> [CGRect] { page.elements.compactMap { element in (element.value as? String).flatMap { english.contains($0) ? element.frame : nil } } }
+        #expect(await eventually { let frames = names(); return frames.count == 21 && Set(frames.map { $0.midX.rounded() }).count < 7 })
+        let frames = names()
+        for (index, frame) in frames.enumerated() {
+            #expect(frame.minX >= 0 && frame.maxX <= 378 && !frames[(index + 1)...].contains { $0.intersects(frame) }, "\(english[index]) \(frame)")
+        }
+        func fit(_ titles: [String], _ width: CGFloat) -> (columns: Int, lines: Int) { LayoutTab.fitting(titles.map { ($0, 0) }, in: width) }
+        #expect(fit(english, 362) == (6, 2) && fit(chinese, 392) == (7, 1) && fit(chinese, 542) == (7, 1) && fit(english, 542) == (7, 2))
+    }
+    /// 窗口缩到最窄，十个按钮仍都在图里、互不重叠。侧栏随语言变宽：中文卡片剩 408，英文只剩 378。
     @Test func 设置窗缩窄时示意图放得下() async throws {
         let desk = try await Desk(isReady: false), page = page(desk, .snap)
-        page.layOut(width: 408, height: 700)
-        let frames = HotZone.allCases.compactMap { page.find("windows.zone.\($0.rawValue)")?.frame }
-        #expect(frames.count == 10 && frames.allSatisfy { CGRect(x: 14, y: 0, width: 380, height: 700).contains($0) })
-        for (index, frame) in frames.enumerated() { #expect(!frames[(index + 1)...].contains { $0.intersects(frame) }) }
+        for width: CGFloat in [408, 378] {
+            page.layOut(width: width, height: 700)
+            let frames = HotZone.allCases.compactMap { page.find("windows.zone.\($0.rawValue)")?.frame }
+            #expect(frames.count == 10 && frames.allSatisfy { CGRect(x: 14, y: 0, width: width - 28, height: 700).contains($0) }, "\(width)")
+            for (index, frame) in frames.enumerated() { #expect(!frames[(index + 1)...].contains { $0.intersects(frame) }, "\(width) \(HotZone.allCases[index]) \(frame)") }
+        }
     }
     @Test func 同类工具与系统平铺的提示_只在吸附开着时() async throws {
         let desk = try await Desk(isReady: false)

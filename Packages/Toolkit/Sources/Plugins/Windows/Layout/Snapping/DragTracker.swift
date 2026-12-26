@@ -1,5 +1,6 @@
 import Contracts
 import CoreGraphics
+import Words
 
 /// 跟着一次拖动：先确认真的在移动窗口，再看指针在不在热区，松手时交出去（WIN-09、WIN-10）。
 /// 只读窗口列表、只画落点框，从不在拖动途中改窗口。
@@ -53,7 +54,7 @@ import CoreGraphics
         reset()
         kinds = wanted
         watch = environment().pointer.watch(wanted) { [weak self] in self?.receive($0) }
-        if hold == nil { hold = owner.ledger.hold(label: "拖动吸附", for: owner) }
+        if hold == nil { hold = owner.ledger.hold(label: tr("拖动吸附"), for: owner) }
     }
     func stop() {
         guard watch != nil else { return }
@@ -175,7 +176,7 @@ import CoreGraphics
         let environment = environment(), system = environment.windows, mine = serial, owner = owner, earlier = probe
         probe = Task { [weak self] in
             await earlier?.value
-            let found = try? await owner.run("查看窗口", work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
+            let found = try? await owner.run(tr("查看窗口"), work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
             guard let self, let found, serial == mine, case .dragging(var drag) = phase else { return }
             switch found {
             case .movable: break

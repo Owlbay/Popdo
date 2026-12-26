@@ -1,6 +1,150 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "「%@」也在吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” is also snapping"
+          }
+        }
+      }
+    },
+    "「%@」也在管理窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” also manages windows"
+          }
+        }
+      }
+    },
+    "「%@」的窗口不能移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” windows can’t be moved"
+          }
+        }
+      }
+    },
+    "「%@」窗口大小固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” has a fixed window size"
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@：%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@：%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "app.one" : {
+      "comment" : "取不到名字的应用",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "应用"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "App"
+          }
+        }
+      }
+    },
+    "feature.on" : {
+      "comment" : "开启功能前那一问的确认按钮",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "打开"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn On"
+          }
+        }
+      }
+    },
+    "state.off" : {
+      "comment" : "拖动吸附的选项：关着",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "关闭"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "window.one" : {
+      "comment" : "一扇窗",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "窗口"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window"
+          }
+        }
+      }
+    },
     "上一屏" : {
       "localizations" : {
         "en" : {
@@ -37,6 +181,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Top Half"
+          }
+        }
+      }
+    },
+    "上边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Top Edge"
           }
         }
       }
@@ -81,6 +235,56 @@
         }
       }
     },
+    "下边中段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Edge, Middle"
+          }
+        }
+      }
+    },
+    "下边右段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Edge, Right"
+          }
+        }
+      }
+    },
+    "下边左段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bottom Edge, Left"
+          }
+        }
+      }
+    },
+    "不吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Don’t Snap"
+          }
+        }
+      }
+    },
+    "两屏接缝也吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Snap Where Displays Meet"
+          }
+        }
+      }
+    },
     "中三分之一" : {
       "localizations" : {
         "en" : {
@@ -97,6 +301,158 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "middle third"
+          }
+        }
+      }
+    },
+    "使用方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use"
+          }
+        }
+      }
+    },
+    "关闭吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn Off Snapping"
+          }
+        }
+      }
+    },
+    "其他布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Other Layouts"
+          }
+        }
+      }
+    },
+    "最多 %lld 点" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Max %lld pt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Max %lld pt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "最大化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Maximize"
+          }
+        }
+      }
+    },
+    "最大高度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Maximize Height"
+          }
+        }
+      }
+    },
+    "减小屏幕边距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Decrease Screen Margin"
+          }
+        }
+      }
+    },
+    "减小窗口间距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Decrease Window Gap"
+          }
+        }
+      }
+    },
+    "原来的屏幕已断开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The original display was disconnected"
+          }
+        }
+      }
+    },
+    "去允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "取消排除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop Excluding"
+          }
+        }
+      }
+    },
+    "只用菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menu Only"
+          }
+        }
+      }
+    },
+    "只还原了位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Only the position was restored"
           }
         }
       }
@@ -191,6 +547,56 @@
         }
       }
     },
+    "右边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Right Edge"
+          }
+        }
+      }
+    },
+    "同时使用会重复响应。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Using both will run each action twice."
+          }
+        }
+      }
+    },
+    "吸附方式、每个角和边的布局、间距、排除的应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Snapping mode, layouts for each corner and edge, spacing, and excluded apps"
+          }
+        }
+      }
+    },
+    "增大屏幕边距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Increase Screen Margin"
+          }
+        }
+      }
+    },
+    "增大窗口间距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Increase Window Gap"
+          }
+        }
+      }
+    },
     "居中" : {
       "localizations" : {
         "en" : {
@@ -207,6 +613,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "center window"
+          }
+        }
+      }
+    },
+    "屏幕的角和边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screen corners and edges"
+          }
+        }
+      }
+    },
+    "屏幕边距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screen Margin"
           }
         }
       }
@@ -301,6 +727,46 @@
         }
       }
     },
+    "左边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Left Edge"
+          }
+        }
+      }
+    },
+    "已排除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Excluded"
+          }
+        }
+      }
+    },
+    "已达到窗口尺寸限制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reached the window’s size limit"
+          }
+        }
+      }
+    },
+    "布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Layout"
+          }
+        }
+      }
+    },
     "布局面板" : {
       "localizations" : {
         "en" : {
@@ -321,12 +787,124 @@
         }
       }
     },
+    "应用预设…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apply Preset…"
+          }
+        }
+      }
+    },
+    "开着拖动吸附时，留意鼠标的按下、拖动和松开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "While Drag to Snap is on, watches for mouse presses, drags, and releases."
+          }
+        }
+      }
+    },
+    "快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keyboard Shortcuts"
+          }
+        }
+      },
+      "comment" : "设置页卡片的标题"
+    },
+    "快捷键没有生效：%@。菜单和搜索照常可用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This shortcut isn’t working: %@. The menu and Search still work."
+          }
+        }
+      }
+    },
+    "把窗口放到半屏、四角或三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Place windows in halves, corners, or thirds"
+          }
+        }
+      }
+    },
     "拖动吸附" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Drag to Snap"
+          }
+        }
+      }
+    },
+    "拖移到屏幕边缘来平铺" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag windows to left or right edge of screen to tile"
+          }
+        }
+      }
+    },
+    "按住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold"
+          }
+        }
+      },
+      "comment" : "按住某个修饰键才吸附"
+    },
+    "按住按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold a Key"
+          }
+        }
+      }
+    },
+    "排窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arranging window"
+          }
+        }
+      }
+    },
+    "排除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exclude"
+          }
+        }
+      }
+    },
+    "排除的应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Excluded Apps"
           }
         }
       }
@@ -361,22 +939,83 @@
         }
       }
     },
-    "最大化" : {
+    "查看窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Maximize"
+            "value" : "Checking window"
           }
         }
       }
     },
-    "最大高度" : {
+    "没有可移动的窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Maximize Height"
+            "value" : "No window to move"
+          }
+        }
+      }
+    },
+    "没有可还原的布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No layout to restore"
+          }
+        }
+      }
+    },
+    "没有完全还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not fully restored"
+          }
+        }
+      }
+    },
+    "添加应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add App"
+          }
+        }
+      }
+    },
+    "点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "pt"
+          }
+        }
+      },
+      "comment" : "间距的单位：屏幕上的点"
+    },
+    "用来移动窗口，不读取屏幕。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Used to move windows. It doesn’t read your screen."
+          }
+        }
+      }
+    },
+    "直接拖动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Just Drag"
           }
         }
       }
@@ -401,6 +1040,36 @@
         }
       }
     },
+    "移动窗口需要「%@」权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Moving windows needs “%@” permission"
+          }
+        }
+      }
+    },
+    "移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "移除「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove “%@”"
+          }
+        }
+      }
+    },
     "窗口吸附、拖到边缘" : {
       "localizations" : {
         "en" : {
@@ -411,12 +1080,62 @@
         }
       }
     },
+    "窗口大小固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fixed window size"
+          }
+        }
+      }
+    },
     "窗口布局" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Window Layout"
+          }
+        }
+      }
+    },
+    "窗口快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window Shortcuts"
+          }
+        }
+      }
+    },
+    "窗口落点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Snap Preview"
+          }
+        }
+      }
+    },
+    "窗口设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window Settings"
+          }
+        }
+      }
+    },
+    "窗口间距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Window Gap"
           }
         }
       }
@@ -461,6 +1180,16 @@
         }
       }
     },
+    "系统的「%@」也开着，两边会同时出现落点。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The system’s “%@” is also on, so both will show drop previews."
+          }
+        }
+      }
+    },
     "缩小" : {
       "localizations" : {
         "en" : {
@@ -481,6 +1210,36 @@
         }
       }
     },
+    "菜单、快捷键和拖动吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menu, Shortcuts, and Drag to Snap"
+          }
+        }
+      }
+    },
+    "菜单和快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menu and Shortcuts"
+          }
+        }
+      }
+    },
+    "设置没有保存成功" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Settings weren’t saved"
+          }
+        }
+      }
+    },
     "还原" : {
       "localizations" : {
         "en" : {
@@ -491,12 +1250,52 @@
         }
       }
     },
+    "还原到这块屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore to This Display"
+          }
+        }
+      }
+    },
     "还原窗口、撤销布局" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "restore window, undo layout, original size"
+          }
+        }
+      }
+    },
+    "这个应用的窗口不能移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This app’s windows can’t be moved"
+          }
+        }
+      }
+    },
+    "连按切换大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cycle Sizes on Repeat"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
           }
         }
       }

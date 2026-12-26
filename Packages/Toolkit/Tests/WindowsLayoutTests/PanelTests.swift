@@ -419,7 +419,7 @@ import ToolkitTestSupport
     @Test func 各种状态的头部() async throws {
         var excluded = LayoutSettings(); excluded.exclude(AppIdentity(bundleID: "test.writing", name: "写作"))
         let cases: [(PanelModel.State, LayoutSettings?, [String], String)] = [
-            (.noWindow, nil, ["没有可移动的窗口"], "窗口设置"), (.needsPermission, nil, ["移动窗口需要「辅助功能」权限"], "去允许"),
+            (.noWindow, nil, ["没有可移动的窗口"], "窗口设置"), (.needsPermission, nil, ["移动窗口需要「\(Permission.accessibility.shortName)」权限"], "去允许"),
             (.sizeFixed, nil, ["写作", "窗口大小固定"], "窗口设置"), (.excluded, excluded, ["写作", "已排除"], "取消排除"),
         ]
         for (state, settings, words, button) in cases {

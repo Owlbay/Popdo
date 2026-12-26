@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Observation
+import Words
 
 /// 布局面板那扇窗在状态眼里的样子。测试换成不开窗的替身。
 @MainActor protocol PanelSurface: AnyObject {
@@ -63,7 +64,7 @@ import Observation
         // 从搜索打开时，原来的应用会重新到前台，那不算换了应用。
         let home = app ?? environment.apps.front
         frontWatch = environment.apps.onFrontChange { [weak self] in if $0 != home { self?.close() } }
-        hold = owner.ledger.hold(label: "布局面板", for: owner)
+        hold = owner.ledger.hold(label: tr("布局面板"), for: owner)
         refresh()
         let surface = environment.panel(self)
         self.surface = surface
@@ -129,7 +130,7 @@ import Observation
         let system = environment.windows, displays = environment.displays.layout(), owner = owner, earlier = probe
         probe = Task { [weak self] in
             await earlier?.value
-            let found = try? await owner.run("查看窗口", work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
+            let found = try? await owner.run(tr("查看窗口"), work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
             guard let self, let found else { return }
             verdict = found
             refresh()
@@ -141,13 +142,13 @@ import Observation
     /// 一格的名字：动作名，绑了键的带上键。
     func spoken(_ action: LayoutAction) -> String {
         let title = action.title(isPortrait: isPortrait)
-        return enabled.contains(action) ? keys[action].map { "\(title)，\($0.spokenText)" } ?? title : title
+        return enabled.contains(action) ? keys[action].map { tr("\(title)，\($0.spokenText)") } ?? title : title
     }
     var buttonTitle: String {
         switch state {
-        case .needsPermission: "去允许"
-        case .excluded: "取消排除"
-        case .ready, .sizeFixed, .noWindow: "窗口设置"
+        case .needsPermission: tr("去允许")
+        case .excluded: tr("取消排除")
+        case .ready, .sizeFixed, .noWindow: tr("窗口设置")
         }
     }
     private var spokenFocus: String? {

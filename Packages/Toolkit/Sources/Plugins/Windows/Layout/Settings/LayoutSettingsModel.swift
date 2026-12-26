@@ -1,5 +1,6 @@
 import Contracts
 import Observation
+import Words
 
 /// 设置页的状态。只读写设置，不为了画自己去创建组件实例。
 @MainActor @Observable final class LayoutSettingsModel {
@@ -58,7 +59,9 @@ import Observation
 
     enum Spacing: CaseIterable {
         case margin, gap
-        var title: String { switch self { case .margin: "屏幕边距"; case .gap: "窗口间距" } }
+        var title: String { switch self { case .margin: tr("屏幕边距"); case .gap: tr("窗口间距") } }
+        var decrease: String { switch self { case .margin: tr("减小屏幕边距"); case .gap: tr("减小窗口间距") } }
+        var increase: String { switch self { case .margin: tr("增大屏幕边距"); case .gap: tr("增大窗口间距") } }
     }
     func value(of spacing: Spacing) -> Int { spacing == .margin ? settings.screenMargin : settings.windowGap }
     /// 在每一块屏上都放得下的最大值。

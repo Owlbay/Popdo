@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 落点框的那扇窗：不激活、不接鼠标、不进截图。用到时才建，之后反复用同一扇。
 @MainActor final class PreviewPresenter: PreviewPresenting {
@@ -20,7 +21,7 @@ import Look
     private func make() -> NSPanel {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.contentView = LandingView()
-        panel.title = "窗口落点"
+        panel.title = tr("窗口落点")
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false
