@@ -76,7 +76,7 @@ public final class FakeRemoteEngine: TranslationEngineSource {
     public init(_ components: [any Component.Type] = [], others: [any Component.Type] = [], engines: [any Component.Type] = [FakeLocalEngine.self, FakeRemoteEngine.self]) {
         let types = components + engines
         bench = Bench([PluginManifest(id: "translate", title: "翻译", components: types.map { $0.manifest })]
-            + others.map { PluginManifest(id: PluginID($0.manifest.id.rawValue + ".plugin"), title: $0.manifest.title, components: [$0.manifest]) }, types: types + others)
+            + others.map { PluginManifest(id: PluginID($0.manifest.id.rawValue + ".plugin"), title: $0.manifest.title, components: [$0.manifest]) }, types: types + others, grace: .seconds(3))   // 与正式的一样：同批用例抢着主线程时，200 毫秒收不完
         directory = LiveEngineDirectory(catalog: bench.router.catalog, host: bench.runtime)
         let (local, remote, directory, preference, clipboard, handoff) = (local, remote, directory, preference, clipboard, handoff)
         bench.addHostServices()
