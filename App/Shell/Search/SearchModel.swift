@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Observation
 
@@ -16,8 +17,13 @@ struct TargetApp { let name: String, icon: NSImage? }
 
 extension SearchCategory {
     /// 类别按钮与组名。
-    var title: String { switch self { case .commands: "命令"; case .apps: "应用"; case .folders: "文件夹"; case .files: "文件" } }
-    fileprivate var allTitle: String { switch self { case .commands: "全部命令"; case .apps: "全部应用"; case .folders: "全部文件夹"; case .files: "全部文件" } }
+    var title: String { switch self { case .commands: tr("命令"); case .apps: tr("应用"); case .folders: tr("文件夹"); case .files: tr("文件") } }
+    fileprivate var allTitle: String { switch self { case .commands: tr("全部命令"); case .apps: tr("全部应用"); case .folders: tr("全部文件夹"); case .files: tr("全部文件") } }
+}
+
+/// 旁白一口气念的几样，如「标题，来源，日期」。中文一直是逗号到底，系统的列表会写成「甲、乙和丙」。
+func spoken(_ parts: [String]) -> String {
+    Words.language == .zhHans ? parts.joined(separator: "，") : parts.formatted(.list(type: .and, width: .narrow).locale(Words.locale))   // 不译：只在中文里用
 }
 
 /// 搜索面板的全部状态与规则，不涉及窗口（HST-02 至 HST-05）。
@@ -47,7 +53,7 @@ extension SearchCategory {
         /// 更多动作里能做的。
         var offered: [SearchResult.Action] { unavailable == nil ? total == nil ? item.actions : [] : leftover }
         /// 看图标认得出是文件夹，看组名知道是猜的，念的时候要说。
-        var kind: String? { item.isGuess ? "可能是" : category == .folders && total == nil ? "文件夹" : nil }
+        var kind: String? { item.isGuess ? tr(key: .init("guess.one", defaultValue: "可能是", comment: "旁白：这一条是猜的，不是正好对上的")) : category == .folders && total == nil ? tr(key: .init("kind.folder", defaultValue: "文件夹", comment: "旁白：这一条是文件夹")) : nil }
         /// 对应磁盘上的哪一个。悬停时写出完整路径。
         var file: URL? { item.dragFile ?? item.quickLook ?? { if case .file(let file) = item.icon { file } else { nil } }() }
         /// 算式的结果：放在最前面，画得比别的行大。
@@ -62,8 +68,8 @@ extension SearchCategory {
             let accessories = item.accessories.map { switch $0 { case .text(let text), .symbol(_, let text), .button(let text), .tag(let text): text } }
             // 「固定」一组里不画图钉。画了的看图标认：那句话是来源写的，字可能不一样。
             let isDrawn = item.accessories.contains { if case .symbol("pin.fill", _) = $0 { true } else { false } }
-            let pinned = item.pinnedAt != nil && !isDrawn ? ["已固定"] : []
-            return ([isDone ? nil : unavailable, kind, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + pinned + (item.isRemote ? ["还在云端"] : [])).joined(separator: "，")
+            let pinned = item.pinnedAt != nil && !isDrawn ? [tr("已固定")] : []
+            return spoken([isDone ? nil : unavailable, kind, item.subtitle, tr("来源 \(item.origin)")].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + pinned + (item.isRemote ? [tr("还在云端")] : []))
         }
     }
     /// 动作层里的一页：最底下是选中行的动作，或「筛选」里的几项；往里是「打开方式」、改名、确认。
@@ -123,7 +129,7 @@ extension SearchCategory {
     }
     enum Button {
         case retry(SearchSourceDescriptor), clear, action(SearchResult.Action)
-        var title: String { switch self { case .retry(let source): "重试\(source.title)"; case .clear: "清除输入"; case .action(let action): action.title } }
+        var title: String { switch self { case .retry(let source): tr("重试\(source.title)"); case .clear: tr("清除输入"); case .action(let action): action.title } }
     }
     /// 换到别的范围之前的搜索，Esc 原样回到这里。`tag` 是换上的那个目录标签，如「选目录」；进了文件夹的没有。
     private struct Origin { let query: String, tokens: [SearchToken], category: SearchCategory?, selection: RowID?; var tag: SearchToken? }
@@ -159,7 +165,7 @@ extension SearchCategory {
         /// 是「可能是」一组的第一行。
         var isFirstGuess = false
         /// 画出来的组名。
-        var heading: String? { isFirstPinned ? "固定" : isFirstGuess ? "可能是" : title?.title }
+        var heading: String? { isFirstPinned ? tr(key: .init("group.pinned", defaultValue: "固定", comment: "搜索面板刚打开时，固定的那一组的组名")) : isFirstGuess ? tr("可能是") : title?.title }
         /// 它上面是这一层，从它开始是更深处的，中间一道分界。
         var isFirstDeeper = false
         /// 刚打开时放在最上面的卡，下面隔开一点才是别的。
@@ -261,7 +267,7 @@ extension SearchCategory {
     var placeholder: String {
         let own = Set(host.map(\.descriptor.id)), titles = (sources.filter { !own.contains($0.id) } + sources.filter { own.contains($0.id) }).map(\.title).filter { !$0.isEmpty }
         if isBrowsing { return "" }
-        return titles.isEmpty ? "搜索" : titles.joined(separator: "、")
+        return titles.isEmpty ? tr("搜索") : Words.list(titles)
     }
     var selected: Row? { rows.first { $0.id == selection } }
     var isActionsOpen: Bool { !pages.isEmpty }
@@ -287,7 +293,7 @@ extension SearchCategory {
         if let stop { return stop.press != nil || isLoading || stops.contains(stop.id) ? nil : Self.lostAction }
         return selected.flatMap { $0.unavailable ?? (page?.isMenu == true && !isFiltering && actionIndex == nil ? Self.lostAction : nil) }
     }
-    private static let lostAction = "这个动作已失效，请重新选择"
+    private static let lostAction = tr("这个动作已失效，请重新选择")
     var isLoading: Bool { !loading.isEmpty }
     /// 刚打开时，组件的来源只是在后台看要不要请用户先做什么，不是在找东西：不转圈，也不写「正在查…」。
     private var loading: [SearchSourceDescriptor] { sources.filter { phases[$0.id] == .loading && !(isStart && $0.answersBlank) } }
@@ -300,13 +306,13 @@ extension SearchCategory {
         if let outcome { return outcome.text }
         if isWaiting { return nil }
         let loading = loading.filter { batches[$0.id]?.status == nil }.map(\.title)
-        let texts = sources.compactMap { batches[$0.id]?.status } + (loading.isEmpty ? [] : ["正在查\(loading.joined(separator: "、"))"])
-        return texts.isEmpty ? nil : texts.joined(separator: "，")
+        let texts = sources.compactMap { batches[$0.id]?.status } + (loading.isEmpty ? [] : [tr("正在查\(Words.list(loading))")])
+        return texts.isEmpty ? nil : texts.joined(separator: Words.language == .zhHans ? "，" : " · ")   // 不译：英文里每段是一句，逗号连不起来
     }
     /// 底栏那句话后面的按钮。
     enum StatusButton {
         case undo, cancel
-        var title: String { switch self { case .undo: "撤销"; case .cancel: "取消" } }
+        var title: String { switch self { case .undo: tr("撤销"); case .cancel: tr("取消") } }
     }
     var statusButton: StatusButton? {
         if let work, work.isShown { return .cancel }
@@ -397,7 +403,7 @@ extension SearchCategory {
     /// 全部来源都查完、没有失败，也没有来源要说明什么，才能说「没有结果」。
     var isEmptyResult: Bool { rows.isEmpty && strips.isEmpty && !phases.isEmpty && phases.values.allSatisfy { $0 == .finished } }
     /// 没有结果时写什么。第一行是标题，换行之后是小字。
-    var emptyText: String { sources.lazy.compactMap { self.batches[$0.id]?.emptyText }.first ?? "没有结果" }
+    var emptyText: String { sources.lazy.compactMap { self.batches[$0.id]?.emptyText }.first ?? tr("没有结果") }
     /// 写了什么，「清除输入」才有用。
     var canClear: Bool { !query.isEmpty || !tokens.isEmpty }
     /// 没有结果时的按钮。空的就由界面给「清除输入」。
@@ -436,7 +442,7 @@ extension SearchCategory {
     var summary: String {
         if isStart { return "" }   // 还没找什么
         if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
-        return groups.compactMap { group in group.rows.first.map { $0.isAnswer || $0.isSite } == true ? group.rows[0].item.title : group.isGuess ? "可能是 \(group.rows.count) 项" : group.category.flatMap { category in group.total.map { "\(category.title) \(Self.spoken($0))" } } }.joined(separator: "，")
+        return spoken(groups.compactMap { group in group.rows.first.map { $0.isAnswer || $0.isSite } == true ? group.rows[0].item.title : group.isGuess ? tr("可能是 \(group.rows.count) 项") : group.category.flatMap { category in group.total.map { tr("\(category.title) \(Self.count($0))") } } })
     }
 
     // MARK: 查询
@@ -769,8 +775,8 @@ extension SearchCategory {
         if rows.isEmpty { return nil }
         if count < all.count {
             let total = SearchCount(value: all.count, isExact: true)
-            let open = SearchResult.Action(id: "all", title: "全部固定", symbol: "pin", staysOpen: true, effect: .run { [weak self] in self?.showAllPinned() })
-            rows.append(Row(id: Self.allPinned, item: SearchResult(id: "pinned", title: "全部固定", icon: .symbol(""), origin: Self.spoken(total), level: .max, actions: [open]), category: nil, total: total))
+            let open = SearchResult.Action(id: "all", title: tr("全部固定"), symbol: "pin", staysOpen: true, effect: .run { [weak self] in self?.showAllPinned() })
+            rows.append(Row(id: Self.allPinned, item: SearchResult(id: "pinned", title: tr("全部固定"), icon: .symbol(""), origin: Self.count(total), level: .max, actions: [open]), category: nil, total: total))
         }
         return Group(category: nil, rows: rows, isPinned: true)
     }
@@ -790,7 +796,9 @@ extension SearchCategory {
         row.item.preview = nil; row.item.quickLook = nil; row.item.dragFile = nil
         switch mark {
         case .gone(let reason): row.unavailable = reason; row.isGone = true
-        case .done: row.unavailable = "已处理"; row.isDone = true; row.item.accessories = [.tag("已处理")]
+        case .done:
+            let done = tr(key: .init("row.done", defaultValue: "已处理", comment: "搜索结果行尾：刚在这里移走、改名过，不能再执行"))
+            row.unavailable = done; row.isDone = true; row.item.accessories = [.tag(done)]
         }
     }
     /// 上一次列着、这次结果里没有了，但要留在原位的行，连同在那一组里排第几。
@@ -809,7 +817,7 @@ extension SearchCategory {
                 // 选中的对象不见了：留在原位并禁用，不能让回车落到顶上来的另一个对象（HST-04）。
                 // 几路里先答完的那一路可能没有它。动手前会复核的，不等答完也能用：这时禁用，按下的键就白按了。
                 let isUsable = isUnlisted || isLoading && row.item.verify != nil
-                row.unavailable = isUsable ? row.item.unavailable : isLoading ? "正在重新确认" : "已失效，请重新选择"
+                row.unavailable = isUsable ? row.item.unavailable : isLoading ? tr("正在重新确认") : tr("已失效，请重新选择")
                 row.isHeld = true; row.isDone = false; row.isGone = false
                 if let original = row.original { row.item = original; row.original = nil }
                 lost[group.category, default: []].append((index - dropped, row))
@@ -828,11 +836,11 @@ extension SearchCategory {
     }
     /// 级别垫底：它不算这一组的结果，不能把整组带到前面。
     private static func all(_ category: SearchCategory, _ total: SearchCount) -> SearchResult {
-        SearchResult(id: category.rawValue, title: category.allTitle, icon: .symbol(""), origin: spoken(total), level: .max, actions: [])
+        SearchResult(id: category.rawValue, title: category.allTitle, icon: .symbol(""), origin: count(total), level: .max, actions: [])
     }
     /// 「多」只能跟在整十后面。
-    private static func spoken(_ count: SearchCount) -> String {
-        count.isExact ? "\(count.value) 项" : count.value.isMultiple(of: 10) ? "\(count.value) 多项" : "至少 \(count.value) 项"
+    private static func count(_ count: SearchCount) -> String {
+        count.isExact ? tr("\(count.value) 项") : count.value.isMultiple(of: 10) ? tr("\(count.value) 多项") : tr("至少 \(count.value) 项")
     }
 
     // MARK: 键盘
@@ -947,7 +955,7 @@ extension SearchCategory {
     func ask(_ title: String, _ text: String, isDestructive: Bool = false, run: @escaping () -> Void) {
         let page = Page(title, .ask(.init(text: text, isDestructive: isDestructive, run: run)))
         push(page)
-        say("\(page.title)，\(text)")   // 焦点离开了输入框，旁白自己不会念
+        say(spoken([page.title, text]))   // 焦点离开了输入框，旁白自己不会念
     }
     func edit(_ edit: SearchEdit, _ action: SearchResult.Action) { push(Page(action.title, .edit(edit, action), text: edit.text)) }
     /// 展开下一层。
@@ -974,7 +982,7 @@ extension SearchCategory {
     @discardableResult func togglePreview() -> Bool {
         guard let item = selected?.item, item.quickLook != nil else { return false }
         if previewed != nil { previewed = nil; onChange() }
-        else if item.isRemote { ask("预览", "文件还在云端，预览会先下载。") { [weak self] in self?.look() } } else { look() }
+        else if item.isRemote { ask(tr("预览"), tr("文件还在云端，预览会先下载。")) { [weak self] in self?.look() } } else { look() }
         return true
     }
     private func look() { confirm(isPreview: true) { [weak self] in self?.previewed = self?.selected?.item.quickLook; self?.onChange() } }
@@ -1044,7 +1052,7 @@ extension SearchCategory {
     @discardableResult func change(_ action: SearchResult.Action, of row: RowID?, isQuiet: Bool = false, _ body: @escaping @MainActor () async throws(ActionError) -> SearchOutcome) -> Bool {
         guard !isWorking else { return false }
         pages = []
-        start(action.progressTitle ?? "正在处理", isQuiet: isQuiet) { [weak self] in
+        start(action.progressTitle ?? tr("正在处理"), isQuiet: isQuiet) { [weak self] in
             do throws(ActionError) {
                 let done = try await body()
                 return { [weak self] isHere in
@@ -1054,21 +1062,21 @@ extension SearchCategory {
                     outcome = Outcome(text: done.text, row: row, undo: done.undo)
                     say(done.text); rebuild()
                 }
-            } catch { return { self?.report(error, action.failureTitle ?? "没有完成", isHere: $0) } }
+            } catch { return { self?.report(error, action.failureTitle ?? tr("没有完成"), isHere: $0) } }
         }
         onChange()
         return true
     }
     func undo() {
         guard work == nil, let outcome, let undo = outcome.undo else { return }
-        start("正在撤销") { [weak self] in
+        start(tr("正在撤销")) { [weak self] in
             do throws(ActionError) {
                 try await undo()
                 return { [weak self] isHere in
                     guard let self, isHere else { return }
                     if let row = outcome.row, case .done = marks[row] { marks[row] = nil }   // 复制后原件又不见了的，还是灰的
                     self.outcome = nil
-                    say("已撤销"); rebuild()
+                    say(tr("已撤销")); rebuild()
                     if let row = outcome.row { askAgain(row.source) }   // 来源可能已经把它撤下了
                 }
             } catch { return { self?.report(error, nil, isHere: $0) } }   // 它现在在哪，原因里说了
@@ -1083,7 +1091,7 @@ extension SearchCategory {
     /// 没做成的原因写在底栏：弹窗会让面板失去键盘而收起。
     func report(_ error: ActionError, _ title: String?, isHere: Bool = true) {
         guard let reason = Self.reason(for: error, in: center.catalog) else { return onChange() }
-        let text = title.map { "\($0)：\(reason)" } ?? reason
+        let text = title.map { tr("\($0)：\(reason)") } ?? reason
         guard isHere else { return tell(SearchOutcome(text: text), true) }
         outcome = Outcome(text: text)
         say(text); onChange()

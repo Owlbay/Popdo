@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import os
@@ -106,7 +107,7 @@ import SwiftUI
         model = SearchModel(center: center, sources: sources, images: images)
         super.init(contentRect: CGRect(x: 0, y: 0, width: SearchLayout.width, height: SearchLayout.input),
                    styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
-        title = "搜索"
+        title = tr("搜索")
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         // 可关闭才能响应主菜单的 ⌘W；按钮本身不显示。
@@ -126,7 +127,7 @@ import SwiftUI
         field.font = .systemFont(ofSize: 22)
         field.cell?.isScrollable = true   // 长词横向滚动，默认会折到看不见的第二行
         field.setPlaceholder(model.placeholder)
-        field.setAccessibilityLabel("搜索")
+        field.setAccessibilityLabel(tr("搜索"))
         field.delegate = self
         layerField.isBordered = false; layerField.drawsBackground = false; layerField.focusRingType = .none
         layerField.font = .systemFont(ofSize: 13); layerField.cell?.isScrollable = true
@@ -149,7 +150,7 @@ import SwiftUI
     }
     private static func tell(_ done: SearchOutcome, _ isFailure: Bool, _ notices: any Notices, _ center: any CommandCenter) {
         guard let undo = done.undo else { return notices.show(Notice(title: done.text, tone: isFailure ? .warning : .done), onButton: nil) }
-        notices.show(Notice(title: done.text, tone: .done, button: "撤销")) {
+        notices.show(Notice(title: done.text, tone: .done, button: tr("撤销"))) {
             Task { do throws(ActionError) { try await undo() } catch { if let reason = SearchModel.reason(for: error, in: center.catalog) { notices.show(Notice(title: reason, tone: .warning), onButton: nil) } } }
         }
     }
@@ -236,7 +237,7 @@ import SwiftUI
         }
         if case .ask = page.content { makeFirstResponder(nil); return }   // 没有可写的，回车、Esc 由面板自己接
         layerField.stringValue = page.text
-        layerField.setAccessibilityLabel(page.isMenu ? "筛选动作" : "名称")
+        layerField.setAccessibilityLabel(page.isMenu ? tr("筛选动作") : tr("名称"))
         makeFirstResponder(layerField)
         var range = NSRange(location: (page.text as NSString).length, length: 0)
         if case .edit(let edit, _) = page.content, edit.text == page.text { range = NSRange(edit.selection, in: edit.text) }
@@ -252,7 +253,7 @@ import SwiftUI
             var parts = [model.summary]
             // 没有能执行的行，回车已经归了一个按钮：先说清是哪一个，免得没听见就按下「开始」。
             if !model.isFocusChosen, let focus = model.focus { parts += [note(focus), name(focus)].compactMap(\.self); saidStrip = focus.strip }
-            let text = parts.filter { !$0.isEmpty }.joined(separator: "，")
+            let text = spoken(parts.filter { !$0.isEmpty })
             if !text.isEmpty { say(text) }
         }
     }
@@ -402,7 +403,7 @@ import SwiftUI
         }
         if let source = model.openControl?.source {
             guard let action = model.pending else { return beep() }
-            if case .run = action.effect { say("\(action.title)，\(Self.spoken(isOn: !action.isOn))") }
+            if case .run = action.effect { say(Self.checked(action.title, isOn: !action.isOn)) }
             return run(action, of: source)
         }
         if let focus = model.focus {
@@ -457,9 +458,9 @@ import SwiftUI
                 defer { if action.staysOpen { self?.model.settle(isFailed: isFailed, of: source) } }
                 do throws(ActionError) { try await body(); _ = back?() } catch {
                     isFailed = true
-                    if let back { self?.model.report(error, action.failureTitle ?? "没有完成", isHere: back()); return }   // 面板收起了由通知说，弹窗会抢走键盘
+                    if let back { self?.model.report(error, action.failureTitle ?? tr("没有完成"), isHere: back()); return }   // 面板收起了由通知说，弹窗会抢走键盘
                     guard let reason = SearchModel.reason(for: error, in: catalog) else { return }
-                    _ = await ask(PluginCenterDialogs.failure(action.failureTitle ?? "没有完成", reason))
+                    _ = await ask(PluginCenterDialogs.failure(action.failureTitle ?? tr("没有完成"), reason))
                 }
             }
             if action.staysOpen || back != nil { model.closeActions() } else { dismiss() }
@@ -595,10 +596,10 @@ import SwiftUI
         return true
     }
     private func toggle(_ option: (source: String, control: SearchControl)) {
-        say("\(option.control.title)，\(Self.spoken(isOn: !option.control.isOn))")
+        say(Self.checked(option.control.title, isOn: !option.control.isOn))
         model.toggle(option.control, of: option.source)
     }
-    private static func spoken(isOn: Bool) -> String { isOn ? "已勾选" : "未勾选" }
+    private static func checked(_ title: String, isOn: Bool) -> String { spoken([title, isOn ? tr("已勾选") : tr("未勾选")]) }
     /// 数字键 1 至 9 的键码。按位置认，换了键盘布局也是那一排。
     private static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
     /// 换类别、换组、进出文件夹、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
@@ -651,22 +652,22 @@ import SwiftUI
     }
     /// 焦点一直在输入框里，旁白不会自己读出列表的变化。换了一组先念组名，到了另一条提示先念那句话。
     private func announce() {
-        if model.isActionsOpen { if let action = model.actionIndex.map({ model.actions[$0] }) { say(action.isOn ? "\(action.title)，\(Self.spoken(isOn: true))" : action.title) }; return }
+        if model.isActionsOpen { if let action = model.actionIndex.map({ model.actions[$0] }) { say(action.isOn ? Self.checked(action.title, isOn: true) : action.title) }; return }
         let focus = model.isFocusChosen ? model.focus : nil, note = focus?.strip == saidStrip ? nil : focus.flatMap(self.note)
         let group = model.group == saidGroup ? nil : model.group?.title
         saidGroup = model.group; saidStrip = focus?.strip
-        if let focus { return say([group, note, name(focus)].compactMap(\.self).joined(separator: "，")) }
+        if let focus { return say(spoken([group, note, name(focus)].compactMap(\.self))) }
         guard let row = model.selected else { return }
-        say([group, row.item.title, model.unavailable, group == nil ? row.kind : nil, row.item.subtitle, row.item.origin].compactMap(\.self).joined(separator: "，"))
+        say(spoken([group, row.item.title, model.unavailable, group == nil ? row.kind : nil, row.item.subtitle, row.item.origin].compactMap(\.self)))
     }
     /// 按钮、勾选项所在的那条提示说了什么。
     private func note(_ focus: SearchModel.Stop) -> String? { model.strips.first { $0.id == focus.strip }?.text.map { SearchLayout.split($0).title } }
-    private func name(_ focus: SearchModel.Stop) -> String? { model.option.map { "\($0.control.title)，\(Self.spoken(isOn: $0.control.isOn))" } ?? model.button(at: focus).map { "\($0.title)，按钮" } }
+    private func name(_ focus: SearchModel.Stop) -> String? { model.option.map { Self.checked($0.control.title, isOn: $0.control.isOn) } ?? model.button(at: focus).map { tr("\($0.title)，按钮") } }
     /// 换类别，换到了哪一类也要念。
     private func change(_ choose: () -> Void) {
         let old = model.category
         choose()
-        if model.category != old { say(model.category?.title ?? "全部") }
+        if model.category != old { say(model.category?.title ?? tr("全部")) }
     }
 }
 

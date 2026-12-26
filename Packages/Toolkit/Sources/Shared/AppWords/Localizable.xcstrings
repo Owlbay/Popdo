@@ -195,6 +195,17 @@
         }
       }
     },
+    "「%@」的动作" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Actions for “%@”"
+          }
+        }
+      },
+      "comment" : "旁白：按 ⌘K 展开的那一层，占位是选中那一行的名称"
+    },
     "「%@」没有通过测试" : {
       "comment" : "提示窗标题，空位是服务名",
       "localizations" : {
@@ -587,6 +598,17 @@
         }
       }
     },
+    "%@，按钮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, button"
+          }
+        }
+      },
+      "comment" : "旁白：停在按钮上时念的，占位是按钮的字"
+    },
     "%@，改不了：%@" : {
       "localizations" : {
         "en" : {
@@ -874,6 +896,29 @@
         }
       }
     },
+    "%lld 多项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "More than %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "More than %lld items"
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "旁白：一类里的条数，只知道至少有这么多，数字是整十"
+    },
     "%lld 张编辑中的图片" : {
       "localizations" : {
         "en" : {
@@ -917,6 +962,29 @@
           }
         }
       }
+    },
+    "%lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "旁白：一类里的条数"
     },
     "%lld 项%@" : {
       "localizations" : {
@@ -968,6 +1036,16 @@
         }
       }
     },
+    "⌃Tab 换类别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "⌃Tab to switch category"
+          }
+        }
+      }
+    },
     "Esc 取消" : {
       "localizations" : {
         "en" : {
@@ -996,6 +1074,106 @@
         }
       }
     },
+    "file.one" : {
+      "comment" : "单个文件",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "File"
+          }
+        }
+      }
+    },
+    "Finder、打开所在文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "reveal in Finder, open enclosing folder"
+          }
+        }
+      }
+    },
+    "group.pinned" : {
+      "comment" : "搜索面板刚打开时，固定的那一组的组名",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "固定"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
+    "guess.one" : {
+      "comment" : "旁白：这一条是猜的，不是正好对上的",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "可能是"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Possible match"
+          }
+        }
+      }
+    },
+    "image.one" : {
+      "comment" : "单张图片",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "图片"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Image"
+          }
+        }
+      }
+    },
+    "kind.folder" : {
+      "comment" : "旁白：这一条是文件夹",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件夹"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder"
+          }
+        }
+      }
+    },
     "menu.edit" : {
       "comment" : "菜单栏的「编辑」菜单",
       "extractionState" : "extracted_with_value",
@@ -1014,12 +1192,66 @@
         }
       }
     },
+    "pin.add" : {
+      "comment" : "把一条固定住，动作",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "固定"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
     "Popdo 菜单" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Popdo menu"
+          }
+        }
+      }
+    },
+    "row.done" : {
+      "comment" : "搜索结果行尾：刚在这里移走、改名过，不能再执行",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已处理"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "shortcut.one" : {
+      "comment" : "搜索结果里单个组合键的标签",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "快捷键"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shortcut"
           }
         }
       }
@@ -1060,6 +1292,16 @@
         }
       }
     },
+    "一次只能放一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add one item at a time"
+          }
+        }
+      }
+    },
     "一次只能选一个文件夹" : {
       "localizations" : {
         "en" : {
@@ -1080,6 +1322,87 @@
         }
       },
       "comment" : "「正在运行」页的分组：剪贴板监听这类"
+    },
+    "上一个、下一个、移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "previous, next, move"
+          }
+        }
+      }
+    },
+    "上一级" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enclosing Folder"
+          }
+        }
+      },
+      "comment" : "搜索面板底栏里 ⇧Tab 旁边的字：去上一级文件夹"
+    },
+    "上一组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "previous group"
+          }
+        }
+      }
+    },
+    "上移" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move Up"
+          }
+        }
+      }
+    },
+    "上级文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "parent folder, up one level"
+          }
+        }
+      }
+    },
+    "下一类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "next category"
+          }
+        }
+      }
+    },
+    "下一组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "next group"
+          }
+        }
+      }
+    },
+    "下移" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move Down"
+          }
+        }
+      }
     },
     "不保存" : {
       "localizations" : {
@@ -1121,6 +1444,17 @@
         }
       }
     },
+    "也叫" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Also known as"
+          }
+        }
+      },
+      "comment" : "旁白：后面接一串别名"
+    },
     "也可从%@使用" : {
       "localizations" : {
         "en" : {
@@ -1137,6 +1471,27 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Later"
+          }
+        }
+      }
+    },
+    "作用于%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Acts on %@"
+          }
+        }
+      },
+      "comment" : "旁白：回车会作用到哪个应用的窗口，占位是应用名"
+    },
+    "使用剪贴板图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use Clipboard Image"
           }
         }
       }
@@ -1304,6 +1659,16 @@
         }
       }
     },
+    "全选、选择全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select All"
+          }
+        }
+      }
+    },
     "全部" : {
       "localizations" : {
         "en" : {
@@ -1324,12 +1689,42 @@
         }
       }
     },
+    "全部命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Commands"
+          }
+        }
+      }
+    },
+    "全部固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Pinned"
+          }
+        }
+      }
+    },
     "全部工具" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "All Tools"
+          }
+        }
+      }
+    },
+    "全部应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Apps"
           }
         }
       }
@@ -1360,6 +1755,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Discard All"
+          }
+        }
+      }
+    },
+    "全部文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Files"
+          }
+        }
+      }
+    },
+    "全部文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All Folders"
           }
         }
       }
@@ -1422,6 +1837,16 @@
         }
       }
     },
+    "关闭窗口、关窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close Window"
+          }
+        }
+      }
+    },
     "其他" : {
       "localizations" : {
         "en" : {
@@ -1441,6 +1866,29 @@
           }
         }
       }
+    },
+    "最多 %lld 个，先移走一个" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Up to %lld favorite. Remove one first."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Up to %lld favorites. Remove one first."
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "菜单栏常用项已经满了"
     },
     "冲突" : {
       "localizations" : {
@@ -1462,6 +1910,16 @@
         }
       },
       "comment" : "提示窗图标的旁白"
+    },
+    "删除文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "delete file"
+          }
+        }
+      }
     },
     "列表更新于%@" : {
       "comment" : "空位是时间，如 Yesterday at 6:20 PM",
@@ -1525,6 +1983,16 @@
         }
       }
     },
+    "剪切、剪贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cut"
+          }
+        }
+      }
+    },
     "剪贴板" : {
       "localizations" : {
         "en" : {
@@ -1534,6 +2002,17 @@
           }
         }
       }
+    },
+    "剪贴板图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clipboard Image"
+          }
+        }
+      },
+      "comment" : "从剪贴板交入的图片没有文件名，用这个"
     },
     "剪贴板里有多个文件，一次只能用一个" : {
       "localizations" : {
@@ -1747,6 +2226,27 @@
         }
       }
     },
+    "取消固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unpin"
+          }
+        }
+      }
+    },
+    "取消固定「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unpin “%@”"
+          }
+        }
+      },
+      "comment" : "旁白：占位是动作的名称"
+    },
     "取消筛选：%@" : {
       "localizations" : {
         "en" : {
@@ -1848,6 +2348,40 @@
         }
       }
     },
+    "可能是" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Possible Matches"
+          }
+        }
+      },
+      "comment" : "搜索面板里的组名：没有正好对上的，下面几条是猜的"
+    },
+    "可能是 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld possible match"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld possible matches"
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "旁白：没有正好对上的，猜了几条"
+    },
     "可选功能" : {
       "localizations" : {
         "en" : {
@@ -1884,6 +2418,46 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The name is too long"
+          }
+        }
+      }
+    },
+    "后退、取消、关闭搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "cancel, close search"
+          }
+        }
+      }
+    },
+    "命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Commands"
+          }
+        }
+      }
+    },
+    "命令行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "command line, shell"
+          }
+        }
+      }
+    },
+    "回上一级" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enclosing Folder"
           }
         }
       }
@@ -1968,6 +2542,36 @@
         }
       }
     },
+    "在终端打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open in Terminal"
+          }
+        }
+      }
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "在这里搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Here"
+          }
+        }
+      }
+    },
     "复制" : {
       "localizations" : {
         "en" : {
@@ -1988,12 +2592,74 @@
         }
       }
     },
+    "复制算式和结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy with Equation"
+          }
+        }
+      },
+      "comment" : "算式结果的第二个动作，如 12*32 = 384"
+    },
+    "复制路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Path"
+          }
+        }
+      }
+    },
     "外观" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Appearance"
+          }
+        }
+      }
+    },
+    "外观、皮肤、配色、深色、夜间、暗色、dark、浅色、日间、亮色、light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "theme, appearance, skin, colors, dark, light"
+          }
+        }
+      }
+    },
+    "外观跟随系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Match System Appearance"
+          }
+        }
+      }
+    },
+    "外观跟随系统、" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "auto appearance, system theme"
+          }
+        }
+      },
+      "comment" : "中文没有别名，只写英文的"
+    },
+    "夜间、暗色、dark" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "night, dark mode, dark theme"
           }
         }
       }
@@ -2098,6 +2764,17 @@
         }
       }
     },
+    "已勾选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Checked"
+          }
+        }
+      },
+      "comment" : "旁白：勾选项的状态"
+    },
     "已取消" : {
       "localizations" : {
         "en" : {
@@ -2108,12 +2785,32 @@
         }
       }
     },
+    "已固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
     "已处理" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Resolved"
+          }
+        }
+      }
+    },
+    "已失效，请重新选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No longer available. Choose again."
           }
         }
       }
@@ -2154,6 +2851,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "On"
+          }
+        }
+      }
+    },
+    "已撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Undone"
           }
         }
       }
@@ -2319,6 +3026,16 @@
         }
       }
     },
+    "应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apps"
+          }
+        }
+      }
+    },
     "已设为只用系统自带" : {
       "localizations" : {
         "en" : {
@@ -2407,6 +3124,16 @@
         }
       }
     },
+    "开始使用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "setup, welcome, getting started, onboarding"
+          }
+        }
+      }
+    },
     "开机启动、自动启动" : {
       "localizations" : {
         "en" : {
@@ -2457,6 +3184,16 @@
         }
       }
     },
+    "必应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bing"
+          }
+        }
+      }
+    },
     "快捷键" : {
       "localizations" : {
         "en" : {
@@ -2503,6 +3240,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t read shortcut settings"
+          }
+        }
+      }
+    },
+    "快速查看、Quick Look" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quick Look"
           }
         }
       }
@@ -2659,12 +3406,63 @@
         }
       }
     },
+    "打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "打开 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open %@"
+          }
+        }
+      },
+      "comment" : "占位是网址"
+    },
+    "打开、运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "open, launch"
+          }
+        }
+      }
+    },
     "打开「%@」的哪些功能？" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Which features of “%@” do you want to turn on?"
+          }
+        }
+      }
+    },
+    "打开图片…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open Image…"
+          }
+        }
+      }
+    },
+    "打开方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open With"
           }
         }
       }
@@ -2678,6 +3476,27 @@
           }
         }
       }
+    },
+    "执行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Run"
+          }
+        }
+      }
+    },
+    "执行第 %@ 条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Run Result %@"
+          }
+        }
+      },
+      "comment" : "固定按键 ⌘1 到 ⌘9 的名称"
     },
     "找不到「终端」" : {
       "localizations" : {
@@ -2695,6 +3514,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Drag and Drop"
+          }
+        }
+      }
+    },
+    "拖动排序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag to reorder"
           }
         }
       }
@@ -2749,6 +3578,16 @@
         }
       }
     },
+    "换一组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch Group"
+          }
+        }
+      }
+    },
     "换个位置…" : {
       "localizations" : {
         "en" : {
@@ -2769,12 +3608,32 @@
         }
       }
     },
+    "换类别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Switch Category"
+          }
+        }
+      }
+    },
     "推荐" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Recommended"
+          }
+        }
+      }
+    },
+    "插件中心、管理插件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "features, extensions, add-ons"
           }
         }
       }
@@ -2789,7 +3648,58 @@
         }
       }
     },
+    "搜索命令、命令面板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "find, command palette, launcher, spotlight"
+          }
+        }
+      }
+    },
+    "搜索结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Results"
+          }
+        }
+      }
+    },
+    "搜网页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search the Web"
+          }
+        }
+      }
+    },
+    "搜网页用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search the Web With"
+          }
+        }
+      },
+      "comment" : "设置行的标题，后面是选哪个搜索引擎"
+    },
     "撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
+    "撤销、还原" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2839,12 +3749,62 @@
         }
       }
     },
+    "文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Files"
+          }
+        }
+      }
+    },
     "文件不在原处了" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The file has moved"
+          }
+        }
+      }
+    },
+    "文件信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "file info"
+          }
+        }
+      }
+    },
+    "文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folders"
+          }
+        }
+      }
+    },
+    "文件路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "file path, copy as pathname"
+          }
+        }
+      }
+    },
+    "文件还在云端，预览会先下载。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This file is still in the cloud. Previewing downloads it first."
           }
         }
       }
@@ -2865,6 +3825,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "New Tab"
+          }
+        }
+      }
+    },
+    "日间、亮色、light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "day, light mode, light theme"
           }
         }
       }
@@ -2890,6 +3860,16 @@
         }
       }
     },
+    "显示简介" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Get Info"
+          }
+        }
+      }
+    },
     "暂停%@" : {
       "localizations" : {
         "en" : {
@@ -2900,12 +3880,52 @@
         }
       }
     },
+    "暂时无法搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t search right now"
+          }
+        }
+      }
+    },
     "更多" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "More"
+          }
+        }
+      }
+    },
+    "更多动作" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "More Actions"
+          }
+        }
+      }
+    },
+    "更多操作、动作菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "actions menu"
+          }
+        }
+      }
+    },
+    "更换主题…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change Theme…"
           }
         }
       }
@@ -2950,6 +3970,17 @@
         }
       }
     },
+    "未勾选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not checked"
+          }
+        }
+      },
+      "comment" : "旁白：勾选项的状态"
+    },
     "未测试" : {
       "localizations" : {
         "en" : {
@@ -2990,12 +4021,33 @@
         }
       }
     },
+    "来源 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "From %@"
+          }
+        }
+      },
+      "comment" : "旁白：这一条来自哪个功能"
+    },
     "松开后生效，⌫ 清除。按了没有反应，说明组合键已被占用，换一个。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Takes effect when you let go. ⌫ clears. If nothing happens, the shortcut is already in use. Try another."
+          }
+        }
+      }
+    },
+    "松手放入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drop Here"
           }
         }
       }
@@ -3076,6 +4128,16 @@
         }
       }
     },
+    "正在处理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Working…"
+          }
+        }
+      }
+    },
     "正在录入" : {
       "localizations" : {
         "en" : {
@@ -3106,12 +4168,43 @@
         }
       }
     },
+    "正在撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Undoing…"
+          }
+        }
+      }
+    },
     "正在收尾" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Finishing…"
+          }
+        }
+      }
+    },
+    "正在查%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Searching %@…"
+          }
+        }
+      },
+      "comment" : "占位是来源的名称，如「应用、文件」"
+    },
+    "正在查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Searching…"
           }
         }
       }
@@ -3132,6 +4225,26 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Expired items are being removed. Clear it in a moment."
+          }
+        }
+      }
+    },
+    "正在确认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
+    "正在读取" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reading…"
           }
         }
       }
@@ -3162,6 +4275,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Popdo is quitting."
+          }
+        }
+      }
+    },
+    "正在重新确认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Checking again…"
           }
         }
       }
@@ -3216,6 +4339,16 @@
         }
       }
     },
+    "没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
     "没有存成" : {
       "localizations" : {
         "en" : {
@@ -3232,6 +4365,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t Finish"
+          }
+        }
+      }
+    },
+    "没有常用项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Favorites"
           }
         }
       }
@@ -3404,6 +4547,16 @@
         }
       }
     },
+    "没有能用的功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No feature can use this"
+          }
+        }
+      }
+    },
     "没有退出" : {
       "localizations" : {
         "en" : {
@@ -3471,6 +4624,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Couldn’t copy “%@”"
+          }
+        }
+      }
+    },
+    "没能打开浏览器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t open the browser"
           }
         }
       }
@@ -3566,6 +4729,16 @@
         }
       }
     },
+    "添加常用项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Favorite"
+          }
+        }
+      }
+    },
     "添加" : {
       "localizations" : {
         "en" : {
@@ -3646,6 +4819,16 @@
         }
       }
     },
+    "清除输入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Search"
+          }
+        }
+      }
+    },
     "版本 %@" : {
       "localizations" : {
         "en" : {
@@ -3672,6 +4855,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Starting blank for now. Your previous settings are kept."
+          }
+        }
+      }
+    },
+    "用其他应用打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "other app, choose app"
           }
         }
       }
@@ -3749,6 +4942,36 @@
         }
       }
     },
+    "百度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Baidu"
+          }
+        }
+      }
+    },
+    "直达" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "run result"
+          }
+        }
+      }
+    },
+    "看所在的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Enclosing Folder"
+          }
+        }
+      }
+    },
     "知道了" : {
       "localizations" : {
         "en" : {
@@ -3809,6 +5032,16 @@
         }
       }
     },
+    "种类、时间、大小、filter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "kind, date, size"
+          }
+        }
+      }
+    },
     "移到废纸篓" : {
       "localizations" : {
         "en" : {
@@ -3830,6 +5063,16 @@
       },
       "comment" : "占用名，出现在「仍占用：…」里"
     },
+    "移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
     "窗口" : {
       "localizations" : {
         "en" : {
@@ -3839,6 +5082,17 @@
           }
         }
       }
+    },
+    "第 %@ 项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Item %@"
+          }
+        }
+      },
+      "comment" : "旁白：常用项挪到了第几个"
     },
     "筛选" : {
       "localizations" : {
@@ -3856,6 +5110,38 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Filter: %@"
+          }
+        }
+      }
+    },
+    "筛选动作" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filter Actions"
+          }
+        }
+      },
+      "comment" : "旁白：动作层里打字的地方"
+    },
+    "算数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Calculator"
+          }
+        }
+      },
+      "comment" : "旁白：算式结果的来源"
+    },
+    "管理功能…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage Features…"
           }
         }
       }
@@ -3880,12 +5166,42 @@
         }
       }
     },
+    "粘贴、贴上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Paste"
+          }
+        }
+      }
+    },
+    "粘贴图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "paste image"
+          }
+        }
+      }
+    },
     "系统不接受" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The system rejected it"
+          }
+        }
+      }
+    },
+    "系统不让读剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "macOS isn’t allowing access to the clipboard"
           }
         }
       }
@@ -4012,6 +5328,17 @@
         }
       }
     },
+    "网页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web"
+          }
+        }
+      },
+      "comment" : "旁白：打开网址那一行的来源"
+    },
     "翻译" : {
       "localizations" : {
         "en" : {
@@ -4022,6 +5349,17 @@
         }
       }
     },
+    "能做的事" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "What you can do"
+          }
+        }
+      },
+      "comment" : "旁白：交入一样东西以后，列着的动作"
+    },
     "自选" : {
       "localizations" : {
         "en" : {
@@ -4031,6 +5369,29 @@
           }
         }
       }
+    },
+    "至少 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "At least %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "At least %lld items"
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "旁白：同上，数字不是整十"
     },
     "获取模型列表" : {
       "localizations" : {
@@ -4143,6 +5504,26 @@
         }
       }
     },
+    "设置、打开设置、偏好设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "preferences, options, open settings"
+          }
+        }
+      }
+    },
+    "设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Settings…"
+          }
+        }
+      }
+    },
     "设置与编辑窗口" : {
       "localizations" : {
         "en" : {
@@ -4234,6 +5615,17 @@
         }
       }
     },
+    "读不了「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t read “%@”"
+          }
+        }
+      },
+      "comment" : "占位是文件名"
+    },
     "请手动打开。" : {
       "comment" : "「没有重新打开」下面的说明，关掉后应用退出",
       "localizations" : {
@@ -4296,6 +5688,16 @@
         }
       }
     },
+    "路径里有不成对的引号，先改名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The path has an unmatched quotation mark. Rename it first."
+          }
+        }
+      }
+    },
     "运行中" : {
       "localizations" : {
         "en" : {
@@ -4306,12 +5708,43 @@
         }
       }
     },
+    "返回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Back"
+          }
+        }
+      }
+    },
     "返回快捷键" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Back to Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "还在云端" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Still in the cloud"
+          }
+        }
+      },
+      "comment" : "旁白：文件还没下载到本机"
+    },
+    "这个动作已失效，请重新选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This action is no longer available. Choose another."
           }
         }
       }
@@ -4382,6 +5815,47 @@
         }
       }
     },
+    "这里收不了，先存成文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This can’t be dropped here. Save it as a file first."
+          }
+        }
+      }
+    },
+    "进入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Go Into Folder"
+          }
+        }
+      }
+    },
+    "进入「%@」Tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Go Into “%@” (Tab)"
+          }
+        }
+      },
+      "comment" : "悬停提示，Tab 是按键"
+    },
+    "进入文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "open folder, enter folder"
+          }
+        }
+      }
+    },
     "进行中" : {
       "localizations" : {
         "en" : {
@@ -4401,6 +5875,17 @@
           }
         }
       }
+    },
+    "退出、" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "exit, close app"
+          }
+        }
+      },
+      "comment" : "中文没有别名，只写英文的"
     },
     "退出前，处理 %lld 项未保存内容" : {
       "localizations" : {
@@ -4430,6 +5915,36 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Save Before Quitting?"
+          }
+        }
+      }
+    },
+    "退出应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "exit, close app"
+          }
+        }
+      }
+    },
+    "选图片…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Image…"
+          }
+        }
+      }
+    },
+    "选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select"
           }
         }
       }
@@ -4465,6 +5980,16 @@
       }
     },
     "重做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Redo"
+          }
+        }
+      }
+    },
+    "重做、恢复" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4616,6 +6141,17 @@
         }
       }
     },
+    "重试%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again for %@"
+          }
+        }
+      },
+      "comment" : "旁白：占位是来源的名称"
+    },
     "需要「%@」权限" : {
       "localizations" : {
         "en" : {
@@ -4646,12 +6182,52 @@
         }
       }
     },
+    "预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
     "首次设置" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set Up Popdo"
+          }
+        }
+      }
+    },
+    "首次设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set Up Popdo…"
+          }
+        }
+      }
+    },
+    "默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Default"
+          }
+        }
+      }
+    },
+    "打开图片…、选图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "choose image, pick image"
           }
         }
       }

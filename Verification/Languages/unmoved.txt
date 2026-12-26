@@ -1,5 +1,0 @@
-App/ContentIntake
-App/FavoriteCommands
-App/Shell/HostComponent.swift
-App/Shell/Search
-Packages/Toolkit/Sources/Shared/Look/SearchParts.swift

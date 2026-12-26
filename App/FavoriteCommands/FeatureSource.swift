@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 
 /// 没有开启的动作与功能本身（QCK-04）。只在本机拿查询词比对目录：关着的组件没有实例，查询词到不了它。
@@ -42,21 +43,21 @@ import Contracts
             let parts = plugin.components.filter { !$0.isShared }
             guard !parts.isEmpty else { return [] }
             var found: [SearchResult] = []
-            let isListed = matches(plugin.title, query)
+            let isListed = matches(plugin.title, plugin.searchNames, query)
             if isListed {
                 let id = "plugin.\(plugin.id)"
                 if parts.contains(where: { isOn($0.id) }) || features.isRecovering { found.append(open(id, plugin.title, plugin.symbol, .feature(plugin.id))) } else {
-                    found.append(closed(id, plugin.title, plugin.symbol, origin: "设置", level: 3) { [self] in await enable(plugin.id) })
+                    found.append(closed(id, plugin.title, plugin.symbol, origin: tr("设置"), level: 3) { [self] in await enable(plugin.id) })
                 }
             }
-            for part in parts where !Self.wholeFeature.contains(part.id) && matches(part.title, query) {
+            for part in parts where !Self.wholeFeature.contains(part.id) && matches(part.title, part.searchNames, query) {
                 // 中文分得开的两个名称可能译成同一个词：功能那一行已经在了，再列就是分不出的两行。
                 if isListed && part.title == plugin.title { continue }
                 let id = "component.\(part.id)", symbol = features.symbol(of: part.id)
                 if isOn(part.id) || features.isRecovering { found.append(open(id, part.title, symbol, .component(part.id))) }
                 // 那个动作已经有一行，做的是同一件事。
                 else if !part.actions.contains(where: { $0.id == Self.wholeComponent[part.id] && $0.entries.contains(.search) }) {
-                    found.append(closed(id, part.title, symbol, origin: "设置", level: 3) { [self] in await enable(part.id) })
+                    found.append(closed(id, part.title, symbol, origin: tr("设置"), level: 3) { [self] in await enable(part.id) })
                 }
             }
             return found
@@ -70,14 +71,18 @@ import Contracts
         await features.setPlugin(id, on: true)
         if features.choosing != nil { reveal(.feature(id)) }   // 没有默认项，要用户先勾
     }
-    private func matches(_ title: String, _ query: String) -> Bool { !CommandSearch.rank([ActionDescriptor(id: "", title: title)], query: query).isEmpty }
+    private func matches(_ title: String, _ names: SearchNames, _ query: String) -> Bool {
+        var one = ActionDescriptor(id: "", title: title)
+        one.searchNames = names
+        return !CommandSearch.rank([one], query: query).isEmpty
+    }
 
     private func open(_ id: String, _ title: String, _ symbol: String, _ place: RevealTarget) -> SearchResult {
-        SearchResult(id: id, title: title, icon: .symbol(symbol), origin: "设置", level: 3,
-                     actions: [.init(id: "open", title: "打开", symbol: symbol, effect: .run { [reveal] in reveal(place) })])
+        SearchResult(id: id, title: title, icon: .symbol(symbol), origin: tr("设置"), level: 3,
+                     actions: [.init(id: "open", title: tr("打开"), symbol: symbol, effect: .run { [reveal] in reveal(place) })])
     }
     private func closed(_ id: String, _ title: String, _ symbol: String, origin: String, level: Int, enable: @escaping @MainActor @Sendable () async -> Void) -> SearchResult {
-        SearchResult(id: id, title: title, icon: .symbol(symbol), origin: origin, level: level, accessories: [.button("去开启")], isDimmed: true,
-                     actions: [.init(id: "enable", title: "去开启", symbol: "switch.2", staysOpen: true, effect: .run { await enable() })])
+        SearchResult(id: id, title: title, icon: .symbol(symbol), origin: origin, level: level, accessories: [.button(tr("去开启"))], isDimmed: true,
+                     actions: [.init(id: "enable", title: tr("去开启"), symbol: "switch.2", staysOpen: true, effect: .run { await enable() })])
     }
 }

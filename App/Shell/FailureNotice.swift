@@ -117,8 +117,3 @@ import Contracts
         }
     }
 }
-
-extension Permission {
-    /// 只剩搜索面板还在用，它搬文字时直接写 `shortName`，这一行就删掉。
-    var title: String { shortName }
-}

@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import CoreGraphics
 import Foundation
@@ -38,11 +39,11 @@ enum IntakeFailure: Error, Equatable {
 
     var text: String {
         switch self {
-        case .many: "一次只能放一个"
-        case .unreadable(let name): "读不了「\(name)」"
-        case .promise: "这里收不了，先存成文件"
-        case .noImage: "剪贴板里没有图片"
-        case .denied: "系统不让读剪贴板"
+        case .many: tr("一次只能放一个")
+        case .unreadable(let name): tr("读不了「\(name)」")
+        case .promise: tr("这里收不了，先存成文件")
+        case .noImage: tr("剪贴板里没有图片")
+        case .denied: tr("系统不让读剪贴板")
         }
     }
     /// 换一张图片就能接着做的，给「选图片…」。

@@ -1,4 +1,5 @@
 import SwiftUI
+import Words
 
 // 输入一行字、下面列结果的面板（搜索、剪贴板历史）共用的外观。只管样子与点按；选中谁、面板多高、按键怎么走归各自的面板。
 
@@ -14,7 +15,7 @@ public struct ConditionTag: View {
             Text(title).font(.system(size: 13, weight: remove == nil ? .medium : .regular)).lineLimit(1).truncationMode(.middle)
             if let remove {
                 Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(.quiet).help("去掉「\(title)」").accessibilityLabel("去掉「\(title)」")
+                    .buttonStyle(.plain).foregroundStyle(.quiet).help(tr("去掉「\(title)」")).accessibilityLabel(tr("去掉「\(title)」"))
             }
         }
         .padding(.leading, remove == nil ? 9 : 10).padding(.trailing, remove == nil ? 11 : 6)
@@ -39,7 +40,7 @@ public struct PathTag: View {
                 line([titles.count - 1])
             }
         }
-            .frame(height: 26).accessibilityElement(children: .contain).accessibilityLabel("所在文件夹")
+            .frame(height: 26).accessibilityElement(children: .contain).accessibilityLabel(tr("所在文件夹"))
     }
     private func line(_ choice: [Int?]) -> some View {
         HStack(spacing: 6) {
@@ -49,11 +50,11 @@ public struct PathTag: View {
                 if let index, index < titles.count - 1 {
                     // 都放不下时先截末段，最外层是哪里要看得见。
                     Button { go(index) } label: { Text(titles[index]).truncationMode(.middle).frame(height: 26).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).foregroundStyle(.quiet).layoutPriority(1).help("回到「\(titles[index])」").accessibilityLabel("回到「\(titles[index])」")
+                        .buttonStyle(.plain).foregroundStyle(.quiet).layoutPriority(1).help(tr("回到「\(titles[index])」")).accessibilityLabel(tr("回到「\(titles[index])」"))
                 } else { Text(index.map { titles[$0] } ?? "…").truncationMode(.middle).layoutPriority(index == nil ? 1 : 0) }
             }
             Button(action: leave) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.quiet).help("回到进入前的搜索").accessibilityLabel("回到进入前的搜索")
+                .buttonStyle(.plain).foregroundStyle(.quiet).help(tr("回到进入前的搜索")).accessibilityLabel(tr("回到进入前的搜索"))
         }
         .font(.system(size: 13)).lineLimit(1).padding(.leading, 10).padding(.trailing, 6).frame(height: 26)
         .background(.control, in: .rect(cornerRadius: 7))
@@ -98,7 +99,7 @@ public struct CategoryTabs<ID: Hashable>: View {
             }
         }
         .padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height, alignment: .top)
-        .accessibilityElement(children: .contain).accessibilityLabel("类别")
+        .accessibilityElement(children: .contain).accessibilityLabel(tr("类别"))
     }
 }
 /// 列表里一组的名称。

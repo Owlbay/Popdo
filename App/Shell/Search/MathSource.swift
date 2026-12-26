@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 
 /// 算数来源：输入是算式就当场给出结果。全在本机，不联网。
@@ -17,14 +18,14 @@ import Contracts
     private func item(for text: String, _ value: Decimal) -> SearchResult {
         var written = text.trimmingCharacters(in: .whitespaces)
         if written.last.map(WholeInput.plain) == "=" { written = written.dropLast().trimmingCharacters(in: .whitespaces) }
-        return SearchResult(id: "result", title: Arithmetic.grouped(value), icon: .symbol("equal"), origin: "算数", level: 0,
-                            actions: [copy("copy", "复制", "\(value)"), copy("copyAll", "复制算式和结果", "\(written) = \(value)")])
+        return SearchResult(id: "result", title: Arithmetic.grouped(value), icon: .symbol("equal"), origin: tr("算数"), level: 0,
+                            actions: [copy("copy", tr("复制"), "\(value)"), copy("copyAll", tr("复制算式和结果"), "\(written) = \(value)")])
     }
     private func copy(_ id: String, _ title: String, _ text: String) -> SearchResult.Action {
-        .init(id: id, title: title, symbol: "doc.on.doc", failureTitle: "没有复制", effect: .run { [board] () throws(ActionError) in
+        .init(id: id, title: title, symbol: "doc.on.doc", failureTitle: tr("没有复制"), effect: .run { [board] () throws(ActionError) in
             let board = board()
             board.clearContents()
-            guard board.setString(text, forType: .string) else { throw .failed(.clipboard, "没能写入剪贴板，再试一次") }
+            guard board.setString(text, forType: .string) else { throw .failed(.clipboard, tr("没能写入剪贴板，再试一次")) }
         })
     }
 }

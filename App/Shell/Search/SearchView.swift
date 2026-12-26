@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -76,7 +77,7 @@ import SwiftUI
             NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)])
                 .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         }
-        return max(1, Int((height(text) / height("字A")).rounded()))
+        return max(1, Int((height(text) / height("字A")).rounded()))   // 不译：只拿来量一行多高
     }
     /// 勾选项从左到右放，放不下就换行。一个比一整行还长的独占一行，字在里面折行，不截。
     static func optionRows(_ options: [SearchControl], in inner: CGFloat) -> [(options: [SearchControl], height: CGFloat)] {
@@ -142,7 +143,8 @@ struct SearchView: View {
     var body: some View {
         let isHovering = intake?.isHovering == true, isCovered = isHovering || intake?.isShowing == true
         ZStack(alignment: .top) {
-            search.opacity(isCovered ? 0 : 1).allowsHitTesting(!isCovered).accessibilityHidden(isCovered)
+            // 全透明的旁白本来就不念。不能再写 accessibilityHidden(isCovered)：传 false 会把里面各自藏好的（放大镜、收着的输入框）又露出来。
+            search.opacity(isCovered ? 0 : 1).allowsHitTesting(!isCovered)
             if let intake, !isHovering { IntakeView(model: intake) }
             if isHovering { DropZone() }
         }
@@ -158,7 +160,7 @@ struct SearchView: View {
                 }
                 ForEach(model.conditions, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) }.layoutValue(key: InputRow.Give.self, value: .tag) }
                 FieldHost(field: field).frame(maxWidth: .infinity).frame(height: 28).layoutValue(key: InputRow.Give.self, value: .field)
-                if model.isLoading || model.isSlow { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel(model.isLoading ? "正在查找" : "正在确认") }
+                if model.isLoading || model.isSlow { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel(model.isLoading ? tr("正在查找") : tr("正在确认")) }
                 ForEach(model.controls, id: \.control.id) { source, control in
                     if control.menu == nil { ToggleTag(control.title, isOn: control.isOn) { model.toggle(control, of: source) } } else {
                         MenuTag(title: control.title, symbol: control.symbol, isOpen: model.openControl?.id == control.id) { model.toggleMenu(control.id) }
@@ -168,12 +170,12 @@ struct SearchView: View {
                     HStack(spacing: 13) {
                         if let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
                         Text(app.name).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1)
-                    }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel("作用于\(app.name)")
+                    }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel(tr("作用于\(app.name)"))
                 }
             }
             .padding(.horizontal, 20).frame(height: SearchLayout.input)
             if model.showsCategories {
-                CategoryTabs([(nil, "全部")] + model.categories.map { ($0, $0.title) }, selection: model.category, help: "⌃Tab 换类别") { model.choose($0) }
+                CategoryTabs([(nil, tr("全部"))] + model.categories.map { ($0, $0.title) }, selection: model.category, help: tr("⌃Tab 换类别")) { model.choose($0) }
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { Divider() }
             if SearchLayout.hasFooter(model) { footer }
@@ -190,9 +192,9 @@ struct SearchView: View {
     var hints: [KeyHint] {
         model.hints.map { hint in
             switch hint {
-            case .enter: KeyHint("Tab", "进入") { if !isRepeatedClick { walk(model.enter) } }
-            case .up: KeyHint("⇧Tab", "上一级") { if !isRepeatedClick { walk(model.leaveFolder) } }
-            case .actions: KeyHint("⌘K", "更多动作") { model.toggleActions() }
+            case .enter: KeyHint("Tab", tr("进入")) { if !isRepeatedClick { walk(model.enter) } }
+            case .up: KeyHint("⇧Tab", tr("上一级")) { if !isRepeatedClick { walk(model.leaveFolder) } }
+            case .actions: KeyHint("⌘K", tr("更多动作")) { model.toggleActions() }
             }
         }
     }
@@ -257,7 +259,7 @@ struct SearchView: View {
             // 结果到的时候面板可能还是矮的，那时滚动会滚过头，长高后要再滚一次。
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in reveal(proxy) }
         }
-        .accessibilityLabel("搜索结果")
+        .accessibilityLabel(tr("搜索结果"))
     }
     private func reveal(_ proxy: ScrollViewProxy) { if let id = model.selection.map(SearchModel.Block.ID.row) ?? model.focus?.strip.map(SearchModel.Block.ID.strip) { proxy.scrollTo(id) } }
     /// 高 28 的按钮，圆角随系统：26 起两头是半圆。
@@ -289,9 +291,9 @@ struct SearchView: View {
     private func strip(_ strip: SearchModel.Strip) -> some View {
         HStack(spacing: 10) {
             if !strip.isQuiet { Image(systemName: strip.symbol).font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true) }
-            Text(strip.text ?? "\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")").font(.system(size: 13)).lineLimit(2).foregroundStyle(strip.isQuiet ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
+            Text(strip.text ?? tr("\(strip.source.title)：\(strip.error.map(Self.reason) ?? "")")).font(.system(size: 13)).lineLimit(2).foregroundStyle(strip.isQuiet ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
             Spacer(minLength: 0)
-            if let stop = strip.stops.first { button(strip.error == nil ? nil : "重试", at: stop) }
+            if let stop = strip.stops.first { button(strip.error == nil ? nil : tr("重试"), at: stop) }
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip)
         .background(strip.isQuiet ? AnyShapeStyle(.clear) : AnyShapeStyle(.warningFill), in: .rect(cornerRadius: 9))
@@ -333,8 +335,8 @@ struct SearchView: View {
     private static func reason(_ error: ActionError) -> String {
         switch error {
         case .failed(_, let message), .needsSetup(let message): message
-        case .needsPermission(let permission): "需要「\(permission.title)」权限"
-        default: "暂时无法搜索"
+        case .needsPermission(let permission): tr("需要「\(permission.shortName)」权限")
+        default: tr("暂时无法搜索")
         }
     }
 }
@@ -394,7 +396,7 @@ private struct SearchRow: View {
 
     var body: some View {
         let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.offered
-        let enterTitle = "进入「\(item.title)」Tab"
+        let enterTitle = tr("进入「\(item.title)」Tab")
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(row), select: select, run: run) {
             if row.isAnswer { Text(item.title).font(.system(size: 20, weight: .medium)).lineLimit(1).truncationMode(.middle) } else {
                 Group {
@@ -471,7 +473,7 @@ private struct MenuTag: View {
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.controlStrong) }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(isOpen ? "已展开" : "已收起")
+        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(isOpen ? tr("已展开") : tr("已收起"))
     }
 }
 /// 组末的「全部文件 200+」，名称与上面各行对齐。
@@ -514,7 +516,7 @@ private struct ActionLayer: View {
             case .submenu:
                 HStack(spacing: 5) {
                     Button { model.closePage() } label: { Image(systemName: "chevron.left").font(.system(size: 11, weight: .medium)).frame(width: 20, height: 24).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).help("返回").accessibilityLabel("返回")
+                        .buttonStyle(.plain).help(tr("返回")).accessibilityLabel(tr("返回"))
                     title(page)
                 }.foregroundStyle(.quiet).padding(.horizontal, 4).frame(height: SearchLayout.action)
                 menu(isInner: true)
@@ -539,7 +541,7 @@ private struct ActionLayer: View {
             RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(page.title.isEmpty ? "「\(model.selected?.item.title ?? "")」的动作" : page.title)
+        .accessibilityLabel(page.title.isEmpty ? tr("「\(model.selected?.item.title ?? "")」的动作") : page.title)
     }
     private func title(_ page: SearchModel.Page) -> some View { Text(page.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).lineLimit(1) }
 
@@ -550,14 +552,14 @@ private struct ActionLayer: View {
             Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap)
         }
         if actions.isEmpty {
-            Text("没有结果").font(.system(size: 13)).foregroundStyle(.quiet).padding(.leading, 10).frame(height: SearchLayout.action)
+            Text(tr("没有结果")).font(.system(size: 13)).foregroundStyle(.quiet).padding(.leading, 10).frame(height: SearchLayout.action)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(Array(actions.enumerated()), id: \.element.id) { offset, action in
                             if offset > 0, action.startsGroup { Divider().padding(.horizontal, 10).frame(height: SearchLayout.actionGap) }
-                            ActionRow(action: action, hint: action.id != first || !isRow ? nil : isInner ? (action.icon == nil ? nil : "默认") : "⏎", isSelected: offset == model.actionIndex, isEnabled: !isRow || model.canAct, runsOnClick: !isRow, images: model.images) {
+                            ActionRow(action: action, hint: action.id != first || !isRow ? nil : isInner ? (action.icon == nil ? nil : tr("默认")) : ActionRow.enter, isSelected: offset == model.actionIndex, isEnabled: !isRow || model.canAct, runsOnClick: !isRow, images: model.images) {
                                 model.selectAction(action.id)
                             } run: { model.selectAction(action.id); execute() }
                         }
@@ -577,7 +579,7 @@ private struct ActionLayer: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Button("取消") { model.closePage() }
+                Button(tr("取消")) { model.closePage() }
                 if isDestructive { Button(action: execute) { Text(page.title).foregroundStyle(.failure) } } else { Button(button ?? page.title, action: execute).buttonStyle(.borderedProminent).disabled(!isReady) }
             }.controlSize(.large).padding(.bottom, 6)
         }.padding(.horizontal, 10)
@@ -585,6 +587,7 @@ private struct ActionLayer: View {
 }
 private struct ActionRow: View {
     let action: SearchResult.Action
+    static let enter = "⏎"
     /// 默认的那一个行尾写什么，代替它的键。
     let hint: String?
     let isSelected: Bool, isEnabled: Bool
@@ -616,7 +619,7 @@ private struct ActionRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(action.title)
-        .accessibilityValue(action.isOn ? "已勾选" : hint == "默认" ? "默认" : hint == nil ? action.key?.spokenText ?? "" : "")
+        .accessibilityValue(action.isOn ? tr("已勾选") : hint == Self.enter ? "" : hint ?? action.key?.spokenText ?? "")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
     }

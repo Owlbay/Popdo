@@ -61,7 +61,7 @@ import Testing
         #expect(rows(app, "").isEmpty && rows(app, "  ").isEmpty && rows(app, "没有这个").isEmpty)
         for query in ["假开始", "听一段", "假旧称", "jks"] {
             let row = try #require(rows(app, query).first, "\(query)")
-            #expect(row.title == "假开始" && row.isDimmed && row.accessories == [.button("去开启")] && row.origin == "假语音" && row.actions.map(\.title) == ["去开启"], "\(query)")
+            #expect(row.title == "假开始" && row.isDimmed && row.accessories == [.button(tr("去开启"))] && row.origin == "假语音" && row.actions.map(\.title) == [tr("去开启")], "\(query)")
         }
         // 只在菜单里的、要有实例才有的不列；一个组件最多三行。
         #expect(rows(app, "假").filter { $0.id.hasPrefix("action.") }.map(\.title) == ["假开始", "假二", "假三"])
@@ -70,9 +70,9 @@ import Testing
     @Test func 回车走唯一的开启入口_没答应就不开_开了由命令接手() async throws {
         let app = try launch(), model = SearchModel(center: app.center, sources: app.makeSearchSources())
         model.open(); model.type("假开始")
-        #expect(model.pending?.title == "去开启" && Closed.asked.isEmpty && Closed.created == 0)
+        #expect(model.pending?.title == tr("去开启") && Closed.asked.isEmpty && Closed.created == 0)
         agrees = false; try await #require(model.pending).perform(); model.settle()
-        #expect(confirmed == 1 && !app.runtime.isOn("test.closed") && model.pending?.title == "去开启")
+        #expect(confirmed == 1 && !app.runtime.isOn("test.closed") && model.pending?.title == tr("去开启"))
         agrees = true; try await #require(model.pending).perform(); model.settle()
         #expect(confirmed == 2 && app.runtime.isOn("test.closed"))
         // 停在接手的那条命令上，不停在失效的行上。
@@ -86,18 +86,18 @@ import Testing
         #expect(app.ledger.entries().isEmpty)
         model.close()
     }
-    /// 用中文词搜；英文界面里功能名还不认中文。
-    @Test(.enabled(if: Words.language == .zhHans)) func 功能名与组件名_开着的去它的页_关着的去开启_排在动作后面() async throws {
+    /// 两种界面里都用中文词搜。
+    @Test func 功能名与组件名_开着的去它的页_关着的去开启_排在动作后面() async throws {
         let app = try launch()
         // 名字里带「截图」、还没开的动作（如长截图）排在前面；同名的组件不再列一行。
-        let found = rows(app, "截图"), shots = found.filter { $0.title == "截图" }, shot = try #require(shots.first)
-        #expect(shot.id == "plugin.capture" && shot.origin == "设置" && !shot.isDimmed && shot.level == 3 && shots.count == 1 && found.last?.id == shot.id)
+        let found = rows(app, "截图"), title = app.center.catalog.plugins.first { $0.id == "capture" }?.title, shots = found.filter { $0.title == title }, shot = try #require(shots.first)
+        #expect(shot.id == "plugin.capture" && shot.origin == tr("设置") && !shot.isDimmed && shot.level == 3 && shots.count == 1 && found.last?.id == shot.id)
         #expect(found.dropLast().allSatisfy { $0.isDimmed && $0.id.hasPrefix("action.") })
         try await #require(shot.actions.first).perform(); #expect(shell.calls == ["settings:capture"])
         let pin = try #require(rows(app, "贴图").first { $0.id == "component.capture.pin" })
         try await #require(pin.actions.first).perform(); #expect(shell.calls.last == "settings:capture" && app.pluginCenter.landing?.component == "capture.pin")
         let voice = try #require(rows(app, "假语音").first)
-        #expect(voice.id == "plugin.test" && voice.isDimmed && voice.accessories == [.button("去开启")])
+        #expect(voice.id == "plugin.test" && voice.isDimmed && voice.accessories == [.button(tr("去开启"))])
         try await #require(voice.actions.first).perform()
         #expect(app.runtime.isOn("test.closed") && confirmed == 1 && rows(app, "假语音").first?.isDimmed == false)
         try await app.runtime.disable(["test.closed"])

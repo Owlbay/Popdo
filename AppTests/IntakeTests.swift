@@ -570,6 +570,20 @@ private final class Gate: @unchecked Sendable {
         panel.resignKey(); #expect(panel.isOpen)
         panel.present(); #expect(!panel.isOpen && model.stage == nil)
     }
+    /// 底下的搜索只是藏起来，没有移出：旁白不能还走得到它。
+    @Test(arguments: ["看着内容", "拖在上面"]) func 盖住时旁白不念底下的搜索(_ way: String) async throws {
+        commands.update.last?(.finished([item("1")]))
+        func below() -> [String] {
+            panel.layoutIfNeeded()
+            let elements = Offstage(panel).elements
+            return ["搜索结果", "标题1"].filter { name in elements.contains { $0.label == name } } + (elements.contains { $0.role == "AXTextField" } ? ["输入框"] : [])
+        }
+        #expect(below() == ["搜索结果", "标题1", "输入框"])
+        if way == "看着内容" { bench.put(try bench.picture("一.png")); panel.paste(nil); _ = await bench.settled() } else { model.isHovering = true }
+        #expect(below().isEmpty && Offstage(panel).texts.contains(way == "看着内容" ? "能做的事" : "松手放入"))
+        if way == "看着内容" { model.clear() } else { model.isHovering = false }
+        #expect(below() == ["搜索结果", "标题1", "输入框"])
+    }
     @Test func 各状态的高度() async throws {
         bench.put(try bench.picture("一.png"), try bench.picture("二.png")); editor?.paste(nil)
         #expect(bench.failure == .many && panel.frame.height == 76)

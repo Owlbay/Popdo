@@ -45,6 +45,49 @@
         }
       }
     },
+    "去掉「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove “%@”"
+          }
+        }
+      },
+      "comment" : "旁白与悬停提示：占位是输入框里一个条件标签的名称"
+    },
+    "回到「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Go Back to “%@”"
+          }
+        }
+      },
+      "comment" : "旁白与悬停提示：占位是上面某一级文件夹的名称"
+    },
+    "回到进入前的搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Back to Previous Search"
+          }
+        }
+      }
+    },
+    "所在文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Current folder"
+          }
+        }
+      },
+      "comment" : "旁白：搜索框里那段路径"
+    },
     "按一下" : {
       "localizations" : {
         "en" : {
@@ -84,6 +127,17 @@
           }
         }
       }
+    },
+    "类别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Categories"
+          }
+        }
+      },
+      "comment" : "旁白：全部、应用、文件夹这一排"
     },
     "进度" : {
       "localizations" : {

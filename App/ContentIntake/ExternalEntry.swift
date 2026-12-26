@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Foundation
 
@@ -32,7 +33,7 @@ enum ExternalEntry {
     @MainActor static func place(of folder: URL, in center: any CommandCenter) throws(ActionError) -> SearchToken {
         let source = try folderSource(in: center), path = folder.path
         guard let (tokens, rest) = center.liftSearch(source, path.hasSuffix("/") ? path : path + "/", at: nil), rest.isEmpty,
-              let place = tokens.last(where: { $0.trail != nil }) else { throw .failed(.file, "路径里有不成对的引号，先改名") }   // 引号没收尾，后面的斜杠都不算
+              let place = tokens.last(where: { $0.trail != nil }) else { throw .failed(.file, tr("路径里有不成对的引号，先改名")) }   // 引号没收尾，后面的斜杠都不算
         return place
     }
 }

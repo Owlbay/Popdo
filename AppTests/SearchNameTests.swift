@@ -25,6 +25,31 @@ import Testing
         return model.rows
     }
 
+    @Test(arguments: [("settings", "host.settings"), ("设置", "host.settings"), ("sz", "host.settings"), ("preferences", "host.settings"), ("偏好设置", "host.settings"),
+                      ("quit", "host.quit"), ("退出", "host.quit"), ("dark mode", "host.appearance.dark"), ("夜间", "host.appearance.dark"),
+                      ("clipboard", "clipboard.history.open"), ("剪贴板", "clipboard.history.open"), ("translate", "translate.text"), ("翻译", "translate.text")]) func 两种界面里两种语言都搜得到(_ query: String, _ id: String) {
+        #expect(rows(query).contains { $0.id == id }, "\(rows(query).map(\.title))")
+    }
+    /// 名称里没有这个词的动作，按所在功能的名称也找得到，但排在名称对得上的后面。
+    @Test(arguments: [("screenshot", "截图")]) func 功能名的另一种语言也算(_ english: String, _ chinese: String) throws {
+        for query in [english, chinese] {
+            let found = rows(query), own = try #require(app.center.catalog.plugins.first { $0.id == "capture" }).components.flatMap(\.actions).map(\.id.rawValue)
+            let shown = Set(actions.map(\.id.rawValue))
+            #expect(Set(found.map(\.id)).isSuperset(of: Set(own).intersection(shown)) && Set(found.map(\.id)).count == found.count, "\(found.map(\.title))")
+            #expect(found.first?.id == "capture.shot.region" && found.map(\.level) == found.map(\.level).sorted())
+        }
+    }
+    /// 「搜索」就在搜索面板里，面板不列它；快捷键页按同一份名称查。
+    @Test(arguments: ["search", "搜索", "ss", "command palette", "命令面板"]) func 打开搜索的动作两种语言都对得上(_ query: String) {
+        #expect(CommandSearch.rank(app.center.catalog.host.actions.filter { $0.scope == .global }, query: query).first?.id == "host.search")
+    }
+    /// 改过的旧叫法只留在中文别名里。
+    @Test func 旧叫法按中文找得到_英文里没有() throws {
+        #expect(rows("插件中心").contains { $0.id == "host.plugins" })
+        let one = try #require(actions.first { $0.id == "host.plugins" })
+        #expect(!(one.aliases + one.searchNames.title + one.searchNames.aliases).contains { $0.lowercased().contains("plugin") })
+    }
+
     @Test(.enabled(if: Words.language == .zhHans), arguments: [
         ("screenshot", "capture.shot.region"), ("pin", "capture.pin.fromClipboard"), ("record", "record.video.start"), ("dictation", "speech.dictation.start"), ("OCR", "ocr.text.region"),
         ("record gif", "record.gif.start"), ("shortcuts", "shortcuts.map.show"), ("left half", "windows.leftHalf"), ("scrolling", "capture.scroll.start"), ("annotate image", "capture.editor.openFile"),

@@ -510,6 +510,12 @@ extension 搜索规则 {
         #expect(model.placeholder == "命令" && !model.rows.contains(where: \.isAnswer)); model.type("1280/4")
         try await #require(model.pending).perform(); #expect(model.selected?.item.title == "320" && board.string(forType: .string) == "320")
     }
+    /// 藏好的又露出来过：旁白多念一个「搜索」，用的还是系统的语言。
+    @Test func 输入行的放大镜不念() {
+        let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { NSPasteboard.withUniqueName() }]); model.open()
+        let shown = Offstage(SearchView(model: model, field: NSTextField()) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+        #expect(!shown.elements.isEmpty && !shown.elements.contains { $0.role == "AXImage" })
+    }
     /// 画板 SearchMaybe。
     @Test func 结果那一行高56_念得出() throws {
         let model = SearchModel(center: CommandRouter.stub(), sources: [MathSource { NSPasteboard.withUniqueName() }]); model.open(); model.type("1280*0.85")

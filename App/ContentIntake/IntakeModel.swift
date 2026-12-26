@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Observation
 import SwiftUI
@@ -95,7 +96,7 @@ import SwiftUI
     }
     func useClipboard() {
         if access.isDenied() { reset(); return show(.failed(.denied)) }
-        switch IntakeDrop.accept(pasteboard: board, imageName: "剪贴板图片") {
+        switch IntakeDrop.accept(pasteboard: board, imageName: tr("剪贴板图片")) {
         case nil, .text: reset(); show(.failed(.noImage))
         case let parcel?: take(parcel, needsImage: true)
         }
@@ -149,21 +150,21 @@ import SwiftUI
         if old.isEmpty { selection = rows.first?.id } else if selected == nil { selection = nil }
     }
     private func offer(for item: IntakeItem) -> ([Row], Gap?) {
-        let plain = item.file == nil ? [] : [Row(id: "open", title: "打开", symbol: item.symbol, job: .open), Row(id: "preview", title: "预览", symbol: "eye", job: .preview)]
+        let plain = item.file == nil ? [] : [Row(id: "open", title: tr("打开"), symbol: item.symbol, job: .open), Row(id: "preview", title: tr("预览"), symbol: "eye", job: .preview)]
         let kind: Content.Kind
         switch item.kind {
         case .image: kind = .image
         case .video: kind = .video
-        case .folder: return (plain.prefix(1) + (place(of: item).map { [Row(id: "search", title: "在这里搜索", symbol: "magnifyingglass", job: .search($0))] } ?? []) + plain.dropFirst(), nil)
+        case .folder: return (plain.prefix(1) + (place(of: item).map { [Row(id: "search", title: tr("在这里搜索"), symbol: "magnifyingglass", job: .search($0))] } ?? []) + plain.dropFirst(), nil)
         case .other: return (plain, nil)
         }
         switch ExternalEntry.answer(for: kind, from: .intake, in: center) {
         case .ready(let actions):
-            let reveal = item.kind == .video ? [Row(id: "reveal", title: "在访达中显示", symbol: "folder", job: .reveal)] : []
+            let reveal = item.kind == .video ? [Row(id: "reveal", title: tr("在访达中显示"), symbol: "folder", job: .reveal)] : []
             return (actions.map { Row(id: $0.id.rawValue, title: $0.entryTitles[.intake] ?? $0.title, symbol: $0.symbol, job: .start($0)) } + reveal, nil)
         // 恢复模式下开了也不运行。
-        case .closed(let id) where !access.isRecovering(): return ([], Gap(text: "\(title(of: id))未开启", component: id))
-        case .closed, .none: return (plain, plain.isEmpty ? Gap(text: "没有能用的功能", component: nil) : nil)
+        case .closed(let id) where !access.isRecovering(): return ([], Gap(text: tr("\(title(of: id))未开启"), component: id))
+        case .closed, .none: return (plain, plain.isEmpty ? Gap(text: tr("没有能用的功能"), component: nil) : nil)
         }
     }
     /// 不是文件夹，或文件来源关着，是 nil。
@@ -253,7 +254,7 @@ import SwiftUI
             guard let images = access.images() else { throw .missing(Capability.imageFiles.id) }
             return try await images.load(file)
         case .data(let data):
-            return try await owner.run("读取图片", work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 })
+            return try await owner.run(tr("读取图片"), work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 })
         }
     }
     private func files() throws(ActionError) -> any FileAccess { if let files = access.files() { files } else { throw .missing(Capability.files.id) } }
@@ -262,7 +263,7 @@ import SwiftUI
     /// 焦点不在任何控件上，旁白不会自己读出换上来的内容。
     private func announce() {
         let text: String? = switch stage {
-        case .item(let item): [item.name, item.detail, gap?.text ?? selected?.title].compactMap(\.self).joined(separator: "，")
+        case .item(let item): spoken([item.name, item.detail, gap?.text ?? selected?.title].compactMap(\.self))
         case .failed(let failure): failure.text
         default: nil
         }

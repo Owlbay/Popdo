@@ -1,6 +1,7 @@
 import AppKit
 import AppWords
 @testable import ClipboardHistory
+import CommandRouting
 import Contracts
 import ExternalRequests
 import Hotkeys
@@ -130,7 +131,9 @@ struct Screen {
             "正在运行-各状态": Screen(["App/ActivityInspector", "\(sources)/Core/ActivityLedger", contracts], made: ["架子", "记录", "目录", "监听", "登录报错.png"]),
             "正在运行-停不下来": Screen(["App/ActivityInspector", "\(sources)/Core/ActivityLedger", "\(sources)/Core/PluginRuntime", contracts], made: ["架子", "记录", "目录", "监听", "显示", "Clipboard History"]),
             "逐项处理": Screen(["App/Settings", "App/Shell"] + plugin("Capture/Pin"), made: ["登录报错.png", "贴图 2", "贴图 3", "贴图 4", "编辑中", "截图"]),
-            "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"]),
+            "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"] + ["Drive", "Ledger", "Meter", "Q4", "Q5", "Contracts", "Archive", "PDF", "pdf", "Report", "Open", "With", "Show", "Move", "Rename", "zzzz", "example.com", "Command"]),
+            "搜索-命令": Screen(panel + ["App/FavoriteCommands", host, contracts] + capture, made: ["Popdo", "架子", "显示", "钉住"]),
+            "常用项": Screen(["App/FavoriteCommands", look, host] + capture + record + plugin("Clipboard", "OCR", "Translate"), made: ["架子", "显示"]),
             "搜索插件": Screen(panel + plugin("Search"), made: ["Q4 Report.pdf", "Q4.md", "Q4", "Budget.xlsx", "notes.txt", "Contracts", "Archive", "Empty", "Nothing", "node_modules", "Ledger", "Meter", "zzzz", "zzz", "PDF", "MB"]),
             // 「警告」「简介」是系统给图标的名字。
             "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
@@ -145,7 +148,7 @@ struct Screen {
             "菜单-主菜单": Screen(["App/Shell/MainMenu.swift"], made: ["Popdo", "q", "z", "Z", "x", "c", "v", "a", "w"]),
             "提示窗-只用系统自带": Screen(["\(sources)/Shared/RequestReview"]),
             "提示窗-删除服务": alert(["App/ProviderSettings"], made: ["DeepL"]), "提示窗-密钥无效": alert(["App/ProviderSettings"], made: ["DeepL"]),
-            "交入": Screen(["App/ContentIntake"] + panel + plugin("Capture/Editor", "Capture/Pin", "OCR", "Record/GIF"), made: drop),
+            "交入": Screen(["App/ContentIntake"] + panel + plugin("Capture/Editor", "Capture/Pin", "OCR", "Record/GIF"), made: drop + ["Drive", "Q4 Report.pdf", "Contracts"]), "交入-别的文件-没做成": Screen(["App/ContentIntake", "App/Shell"] + panel, made: ["Drive", "Q4 Report.pdf", "MB"]),
         ]) { $1 }
     }()
 }
@@ -769,6 +772,152 @@ struct Screen {
         await show("视频", .success(item(.video, "演示.mov", "18.4 MB")))
         await show("读不了", .failure(.unreadable("登录报错.png")))
         await show("松手放入", .success(item(.image, "登录报错.png", nil))) { $0.isHovering = true }
+    }
+    /// 搜索面板自己写的字，各种样子。结果、标签、来源的名字都是造的，两种语言里一样。
+    @Test(drawing) func 搜索面板各状态() async throws {
+        let files = ManualSource("Drive", order: 20, understandsTokens: true, categories: [.folders, .files]), apps = ManualSource("Ledger", order: 10, categories: [.apps]), app = try stage.launch(), web = WebSource(WebSearch(preferences: app.vault.preferences("host.search", version: 1)) { _ in true })
+        func built(_ sources: [any SearchSource]) -> SearchPanel {
+            let panel = SearchPanel(center: CommandRouter.stub(), sources: sources, images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })
+            panel.layoutIfNeeded(); panel.model.open()
+            return panel
+        }
+        func shoot(_ name: String, _ panel: SearchPanel) async {
+            await stage.check("搜索-\(name)") { panel.setFrame(CGRect(x: 0, y: 0, width: SearchLayout.width, height: SearchLayout.height(of: panel.model)), display: false); return panel }
+        }
+        func place(_ path: String) -> SearchToken {
+            let parts = path.split(separator: "/").map(String.init), all = parts.indices.map { SearchToken(id: "p\($0)", source: "Drive", title: parts[$0], symbol: "folder", value: "/" + parts[...$0].joined(separator: "/")) }
+            var last = all.last!; last.trail = Array(all.dropLast()); return last
+        }
+        let open = SearchResult.Action(id: "open", title: "Open", symbol: "return", run: {})
+        func row(_ title: String, _ category: SearchCategory, _ actions: [SearchResult.Action]? = nil) -> SearchResult {
+            SearchResult(id: title, title: title, icon: .symbol(category == .folders ? "folder" : "doc"), subtitle: category == .apps ? nil : "~/Contracts", origin: "Drive", level: 0, actions: actions ?? [open, .init(id: "show", title: "Show", symbol: "folder", run: {})], category: category)
+        }
+        var folder = row("Q4", .folders); folder.enter = place("/Contracts/Q4")
+        var cloud = row("Q4 Report.pdf", .files); cloud.isRemote = true; cloud.pinnedAt = .now; cloud.quickLook = URL(filePath: "/Q4 Report.pdf")
+        let many = (1...6).map { row("Q4-\($0).pdf", .files) }
+
+        // 各类分组：组末「全部」、进入与回上一级、还在查、来源自己说的状态。
+        let panel = built([apps, files]), model = panel.model
+        model.type("Q4"); apps.update.last?(.finished([row("Q4 Ledger", .apps)] + (1...5).map { row("Q4 Meter \($0)", .apps) }))
+        files.update.last?(SearchBatch(items: [folder, cloud] + many, isFinal: false, counts: [.files: .init(value: 200, isExact: false)]))
+        await shoot("分组", panel)
+        model.select(.init(source: "Drive", item: "Q4")); files.update.last?(SearchBatch(items: [folder] + many, isFinal: true, status: "Archive", counts: [.files: .init(value: 203, isExact: false)]))
+        await shoot("可以进入", panel)
+        model.rewrite("Q4", [place("/Contracts/Archive/Q4"), SearchToken(id: "f", source: "Drive", title: "PDF", symbol: "doc", value: "ext:pdf", isFilter: true)]); files.update.last?(.finished(many))
+        await shoot("路径与条件", panel)
+
+        // 提示条四种原因，没有结果。
+        for (name, error) in [("没有权限", .needsPermission(.accessibility)), ("查不了", .stale)] as [(String, ActionError)] {
+            model.clear(); model.type("Q4"); apps.update.last?(.finished([row("Q4 Ledger", .apps)])); files.update.last?(.failed(error))
+            await shoot(name, panel)
+        }
+        model.close()
+        let bare = built([apps, web]); bare.model.type("Q4"); apps.update.last?(.finished([]))
+        await shoot("没有结果-搜网页", bare)
+        bare.model.type("example.com"); apps.update.last?(.finished([]))
+        await shoot("网址", bare)
+        var guess = row("Q4 Ledger", .apps); guess.isGuess = true
+        bare.model.type("Q5"); apps.update.last?(.finished([guess]))
+        await shoot("可能是", bare)
+        let board = NSPasteboard(name: .init("shots.\(UUID().uuidString)")); defer { board.releaseGlobally() }
+        let sums = built([MathSource { board }]); sums.model.type("12*32")
+        await shoot("算式", sums); sums.model.toggleActions(); await shoot("算式-动作", sums)
+
+        // 刚打开时的「固定」一组。
+        let start = ManualSource("Drive", categories: [.files]), pinned = built([start])
+        start.update.last?(.finished((1...6).map { var one = row("Q4-\($0).pdf", .files); one.pinnedAt = Date(timeIntervalSince1970: Double($0)); return one }))
+        await shoot("固定", pinned)
+
+        // 交入的两行只在没打字时都在；命令、文件夹的组末一行。
+        let intake = IntakeModel(center: app.center, owner: app.ledger.host, focus: FakeDesk().focus, access: .init(files: { nil }, images: { nil }, board: { board }, isDenied: { false }, enable: { _ in }))
+        let tools = ManualSource("Ledger", categories: [.commands]), entry = built([tools, IntakeSource(intake)])
+        tools.update.last?(.finished([row("Q4 Ledger", .commands)]))
+        await shoot("交入的两行", entry)
+        for (name, meters, folders) in [("全部命令", 6, 1), ("全部文件夹", 1, 6)] {   // 分两张：两组都满时后一组在图外
+            let places = ManualSource("Drive", order: 20, categories: [.folders]), ends = built([tools, places])
+            ends.model.type("Q4"); tools.update.last?(.finished((1...meters).map { row("Q4 Meter \($0)", .commands) })); places.update.last?(.finished((1...folders).map { row("Q4-\($0)", .folders) }))
+            await shoot(name, ends)
+        }
+        let engine = WebSearch(preferences: app.vault.preferences("host.search", version: 1)) { _ in true }; engine.choose(.baidu)
+        await stage.check("搜索-搜网页用百度") { stage.page(WebSearchRow(web: engine).padding(20), CGSize(width: 636, height: 90)) }
+
+        // 动作层：筛选动作、下一层、改名、确认；底栏的改动与撤销。
+        let deed = SearchResult.Action(id: "move", title: "Move", symbol: "folder", effect: .change { () throws(ActionError) in SearchOutcome(text: "") })
+        let one = ManualSource("Drive", categories: [.files]), acts = built([one]), layer = acts.model
+        func fresh() { layer.clear(); layer.type("Q4"); one.update.last?(.finished([many[0], cloud, many[1]])) }
+        fresh(); layer.toggleActions(); layer.write("zzzz")
+        await shoot("动作-没有这个", acts)
+        fresh(); layer.toggleActions(); layer.expand(.init(id: "with", title: "Open With…", symbol: "", run: {})) { [.init(id: "a", title: "Ledger", symbol: "", icon: .symbol("app"), effect: .rewrite(text: "", tokens: [])), .init(id: "b", title: "Meter", symbol: "", icon: .symbol("app"), effect: .rewrite(text: "", tokens: []))] }
+        #expect(await eventually { layer.page?.title == "Open With" })
+        await shoot("动作-下一层", acts)
+        fresh(); layer.toggleActions(); layer.edit(SearchEdit(text: "Q4 Report.pdf") { _ throws(ActionError) in SearchOutcome(text: "") }, .init(id: "rename", title: "Rename…", symbol: "", run: {}))
+        await shoot("动作-改名", acts)
+        fresh(); layer.select(.init(source: "Drive", item: "Q4 Report.pdf")); layer.togglePreview()
+        await shoot("动作-云端预览", acts)
+        fresh(); layer.change(deed, of: nil) { () throws(ActionError) in try? await Task.sleep(for: .seconds(60)); throw .cancelled }; layer.showWork()
+        await shoot("正在处理", acts)
+        layer.cancelWork(); #expect(await eventually { !layer.isWorking })
+        fresh(); layer.change(deed, of: .init(source: "Drive", item: "Q4-1.pdf")) { () throws(ActionError) in SearchOutcome(text: "Archive", undo: {}) }
+        #expect(await eventually { !layer.isWorking })
+        await shoot("可以撤销", acts)
+        fresh(); layer.change(deed, of: nil) { () throws(ActionError) in throw .failed(.file, "Archive") }
+        #expect(await eventually { !layer.isWorking })
+        await shoot("没有完成", acts)
+        fresh(); one.update.last?(.finished([many[1]]))
+        await shoot("已失效", acts)
+
+        // 真的命令与没开启的功能，只登记截图那一组。
+        let commands = CommandSource(center: app.center, shortcut: app.shortcut, favorites: app.favorites), rest = FeatureSource(center: app.center, features: app.pluginCenter, isOn: { app.runtime.isOn($0) }, reveal: { _ in })
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        app.favorites.pin("capture.shot.region")
+        func real() -> SearchPanel { SearchPanel(center: app.center, sources: [commands, rest], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel }) }
+        let list = real(); list.layoutIfNeeded(); list.model.open()
+        await shoot("命令", list)
+        list.model.toggleActions(); await shoot("命令-动作", list)
+        list.model.select(try #require(list.model.rows.first { $0.item.accessories.isEmpty }?.id)); list.model.toggleActions()
+        await shoot("命令-动作-没固定", list)
+        try await app.runtime.disable(["capture.pin"])
+        list.model.type(Words.language == .en ? "pin" : "钉住"); await shoot("命令-没开启", list)
+    }
+    /// 交入以后另外几种样子：读着、文件夹、别的文件、没开启、做不成。
+    @Test(drawing) func 交入各状态() async throws {
+        let app = try stage.launch(), other = 各主题出图(), full = try other.launch(isFormal: true), board = NSPasteboard(name: .init("shots.\(UUID().uuidString)")), file = FileRef(URL(filePath: "/Q4 Report.pdf"), grant: .openPanel)
+        defer { board.releaseGlobally() }
+        func show(_ name: String, _ result: Result<IntakeItem, IntakeFailure>?, in app: Composition, _ change: (IntakeModel) async -> Void = { _ in }) async {
+            let model = IntakeModel(center: app.center, owner: app.ledger.host, focus: FakeDesk().focus, access: .init(files: { nil }, images: { nil }, board: { board }, isDenied: { false }, enable: { _ in }, look: { _ in
+                if let result { return result }
+                try? await Task.sleep(for: .seconds(60)); return .failure(.many)
+            }))
+            model.take(.image(Data(), name: "Q4 Report.pdf"))
+            if result != nil { #expect(await eventually { if case .reading = model.stage { false } else { true } }) }
+            await change(model)
+            await stage.check("交入-\(name)") {
+                let panel = SearchPanel(center: app.center, sources: [ManualSource("Drive"), IntakeSource(model)], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })
+                panel.layoutIfNeeded(); panel.model.open()
+                panel.setFrame(CGRect(x: 0, y: 0, width: SearchLayout.width, height: IntakeLayout.height(of: model)), display: false)
+                return panel
+            }
+            model.close()
+        }
+        func item(_ kind: IntakeItem.Kind, file: FileRef? = nil) -> IntakeItem { IntakeItem(kind: kind, name: "Q4 Report.pdf", detail: "18.4 MB", origin: file.map(IntakeItem.Origin.file) ?? .data(Data()), thumbnail: nil) }
+        await show("正在读取", nil, in: app)
+        await show("文件夹", .success(item(.folder, file: FileRef(URL(filePath: "/Contracts"), grant: .openPanel))), in: full)
+        await show("别的文件", .success(item(.other, file: file)), in: app)
+        await show("别的文件-没做成", .success(item(.other, file: file)), in: app) { model in model.execute(); #expect(await eventually { model.problem != nil }) }
+        await show("影片-没有能用的", .success(item(.video)), in: app)
+        for (name, failure) in [("一次一个", .many), ("收不了", .promise), ("没有图片", .noImage), ("不让读", .denied)] as [(String, IntakeFailure)] { await show(name, .failure(failure), in: app) }
+        try await app.runtime.disable(Set(app.center.catalog.components.filter { $0.id != .host }.map(\.id)))
+        await show("图片-没开启", .success(item(.image)), in: app)
+    }
+    @Test(drawing) func 常用项各状态() async throws {
+        let app = try stage.launch(isFormal: true), other = 各主题出图(), empty = try other.launch()
+        for one in [app, empty] { one.favorites.start() }
+        defer { app.favorites.stop(); empty.favorites.stop() }
+        for id in empty.favorites.visible { empty.favorites.unpin(id) }
+        await stage.check("常用项-空") { stage.page(FavoritesSection(store: empty.favorites).padding(20), CGSize(width: 636, height: 140)) }
+        for action in app.favorites.candidates { app.favorites.pin(action.id) }
+        app.favorites.isOverLimit = true
+        await stage.check("常用项-满") { stage.page(FavoritesSection(store: app.favorites).padding(20), CGSize(width: 636, height: 460)) }
     }
 }
 
