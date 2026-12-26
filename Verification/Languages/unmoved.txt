@@ -1,11 +1,6 @@
-App/ActivityInspector
-App/Composition
 App/ContentIntake
 App/FavoriteCommands
-App/PluginCenter
 App/ProviderSettings
-App/SelectedTextService
-App/Shell
 App/Shell/HostComponent.swift
 App/Shell/Search
 Packages/Toolkit/Sources/Core/Contracts/FileWork.swift

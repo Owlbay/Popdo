@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Synchronization
 
@@ -29,32 +30,32 @@ import Synchronization
     private func open(_ item: URL, _ application: URL, _ owner: Owner) async throws(ActionError) {
         try owner.checkActive()
         try Self.checkExists(item)
-        guard FileManager.default.fileExists(atPath: application.path) else { throw .failed(.file, "「\(FileManager.default.displayName(atPath: application.path))」不在了") }
-        do { try await desk.open(item, with: application) } catch { throw .failed(.file, "打不开「\(item.lastPathComponent)」") }
+        guard FileManager.default.fileExists(atPath: application.path) else { throw .failed(.file, tr("「\(FileManager.default.displayName(atPath: application.path))」不在了")) }
+        do { try await desk.open(item, with: application) } catch { throw .failed(.file, tr("打不开「\(item.lastPathComponent)」")) }
     }
     private func openTerminal(_ folder: URL, _ application: URL?, _ owner: Owner) async throws(ActionError) {
         try owner.checkActive()
         try Self.checkExists(folder)
         // 只交文件夹。交文件过去，终端会把它当脚本执行。
         var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else { throw .failed(.file, "只能在终端打开文件夹") }
-        guard let application = application ?? desk.application("com.apple.Terminal") else { throw .failed(.file, "找不到「终端」") }
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else { throw .failed(.file, tr("只能在终端打开文件夹")) }
+        guard let application = application ?? desk.application("com.apple.Terminal") else { throw .failed(.file, tr("找不到「终端」")) }
         try await open(folder, application, owner)
     }
     private func showInfo(_ file: URL, _ owner: Owner) throws(ActionError) {
         try owner.checkActive()
         try Self.checkExists(file)
-        guard desk.showInfo(file) else { throw .failed(.file, "没有打开简介") }
+        guard desk.showInfo(file) else { throw .failed(.file, tr("没有打开简介")) }
     }
     private func share(_ file: URL, _ owner: Owner) async throws(ActionError) {
         try owner.checkActive()
         try Self.checkExists(file)
         let isShown = await owner.untilRevoked { [desk] in await desk.share(file) }
         guard owner.isActive, !Task.isCancelled else { throw .cancelled }
-        guard isShown else { throw .failed(.file, "没有打开分享菜单") }
+        guard isShown else { throw .failed(.file, tr("没有打开分享菜单")) }
     }
     private static func checkExists(_ file: URL) throws(ActionError) {
-        guard FileManager.default.fileExists(atPath: file.path) else { throw .failed(.file, "文件不在原处了") }
+        guard FileManager.default.fileExists(atPath: file.path) else { throw .failed(.file, tr("文件不在原处了")) }
     }
 
     /// 改磁盘的都从这里走。不用 `owner.run`：它在做完之后还会看一次取消与停用，已经移走的文件会被报成「取消」，撤销就无从谈起。
@@ -84,13 +85,13 @@ import Synchronization
         func showInfo(_ file: URL) async throws(ActionError) { try center.showInfo(file, owner) }
         func share(_ file: URL) async throws(ActionError) { try await center.share(file, owner) }
         func trash(_ file: FileStamp) async throws(ActionError) -> FileStamp {
-            try await center.run("移到废纸篓", owner) { [mover = center.mover] stop throws(ActionError) in try mover.trash(file, stop) }
+            try await center.run(tr("移到废纸篓"), owner) { [mover = center.mover] stop throws(ActionError) in try mover.trash(file, stop) }
         }
         func move(_ file: FileStamp, to destination: URL) async throws(ActionError) -> FileMove {
-            try await center.run("移动文件", owner) { [mover = center.mover] stop throws(ActionError) in try mover.move(file, to: destination, stop) }
+            try await center.run(tr("移动文件"), owner) { [mover = center.mover] stop throws(ActionError) in try mover.move(file, to: destination, stop) }
         }
         func copy(_ file: FileStamp, to destination: URL) async throws(ActionError) -> FileStamp {
-            try await center.run("复制文件", owner) { [mover = center.mover] stop throws(ActionError) in try mover.copy(file, to: destination, stop) }
+            try await center.run(tr("复制文件"), owner) { [mover = center.mover] stop throws(ActionError) in try mover.copy(file, to: destination, stop) }
         }
     }
 }
@@ -174,7 +175,7 @@ extension stat {
 /// 移到废纸篓、移动与复制的规矩：不覆盖、认得准才动、不留半份。都在后台线程上执行。
 struct FileMover: Sendable {
     var steps = DiskSteps()
-    private enum Verb: String { case move = "移动", copy = "复制" }
+    private enum Verb { case move, copy }
     /// 源里的一项。复制前记下，复制后再看一遍，有一样变了就作废。
     private struct Item {
         /// 相对于源的位置，以斜杠开头；源自己是空的。
@@ -191,10 +192,10 @@ struct FileMover: Sendable {
         try stop.check()
         let place: URL
         do { place = try steps.trash(file.url) } catch {
-            if (error as? CocoaError)?.code == .featureUnsupported { throw .failed(.file, "这个磁盘没有废纸篓") }
+            if (error as? CocoaError)?.code == .featureUnsupported { throw .failed(.file, tr("这个磁盘没有废纸篓")) }
             let chain = sequence(first: error as NSError) { $0.userInfo[NSUnderlyingErrorKey] as? NSError }.prefix(5)
             let isDenied = chain.contains { $0.domain == NSPOSIXErrorDomain && [EPERM, EACCES, EROFS].contains(Int32($0.code)) || $0.domain == NSCocoaErrorDomain && $0.code == CocoaError.fileWriteNoPermission.rawValue }
-            throw isDenied ? Self.denied([parent(file.url.path)], or: "没能把「\(name)」移到废纸篓") : .failed(.file, "没能把「\(name)」移到废纸篓")
+            throw isDenied ? Self.denied([parent(file.url.path)], or: tr("没能把「\(name)」移到废纸篓")) : .failed(.file, tr("没能把「\(name)」移到废纸篓"))
         }
         // 废纸篓里可能看不到。移进去是同一个盘上的改名，还是那一个，照样能凭它认。
         return FileStamp(at: place) ?? FileStamp(url: place, device: file.device, inode: file.inode)
@@ -204,7 +205,7 @@ struct FileMover: Sendable {
         let info = try check(file), from = file.url.path
         if info.isLocked { throw Self.locked(file) }
         let target = try target(destination, for: file, info)
-        if resolve(parent(from)) == target.folder, file.url.lastPathComponent == destination.lastPathComponent { throw .failed(.file, "「\(destination.lastPathComponent)」已经在这里了") }
+        if resolve(parent(from)) == target.folder, file.url.lastPathComponent == destination.lastPathComponent { throw .failed(.file, tr("「\(destination.lastPathComponent)」已经在这里了")) }
         try stop.check()
         if target.device == info.st_dev {
             let code = settle(from, target.path, isFolder: info.isFolder)
@@ -229,27 +230,27 @@ struct FileMover: Sendable {
 
     private func check(_ file: FileStamp) throws(ActionError) -> stat {
         guard let info = look(file.url.path) else {
-            if [EPERM, EACCES].contains(errno) { throw .failed(.file, "没有权限读取「\(Self.name(parent(file.url.path)))」") }
-            throw .failed(.file, "文件不在原处了")
+            if [EPERM, EACCES].contains(errno) { throw .failed(.file, tr("没有权限读取「\(Self.name(parent(file.url.path)))」")) }
+            throw .failed(.file, tr("文件不在原处了"))
         }
-        guard file.matches(info) else { throw .failed(.file, "「\(file.url.lastPathComponent)」已经不是原来那个了") }
+        guard file.matches(info) else { throw .failed(.file, tr("「\(file.url.lastPathComponent)」已经不是原来那个了")) }
         return info
     }
     /// 去处所在的文件夹先换成真实路径，之后都在那里动手，途中链接改指别处也不受影响。
     private func target(_ destination: URL, for file: FileStamp, _ info: stat) throws(ActionError) -> Target {
         let name = destination.lastPathComponent, asked = parent(destination.path)
         errno = 0
-        guard !["", "/", ".", ".."].contains(name) else { throw .failed(.file, "名称不能用") }
+        guard !["", "/", ".", ".."].contains(name) else { throw .failed(.file, tr("名称不能用")) }
         guard let folder = resolve(asked), let place = look(folder), place.isFolder else {
-            if [EPERM, EACCES].contains(errno) { throw .failed(.file, "没有权限读取「\(Self.name(asked))」") }
-            throw .failed(.file, "「\(Self.name(asked))」不在了")
+            if [EPERM, EACCES].contains(errno) { throw .failed(.file, tr("没有权限读取「\(Self.name(asked))」")) }
+            throw .failed(.file, tr("「\(Self.name(asked))」不在了"))
         }
         if info.isFolder {
             // 逐级比是不是同一个，不比路径文字：同一个文件夹可以有几种写法。系统只拦同盘移动，复制进自己里面会一直抄到磁盘写满。
             var here = folder
             while true {
-                guard let now = look(here) else { throw .failed(.file, "没有权限读取「\(Self.name(here))」") }
-                if file.matches(now) { throw .failed(.file, "不能放进它自己里面") }
+                guard let now = look(here) else { throw .failed(.file, tr("没有权限读取「\(Self.name(here))」")) }
+                if file.matches(now) { throw .failed(.file, tr("不能放进它自己里面")) }
                 if here == "/" { break }
                 here = parent(here)
             }
@@ -257,7 +258,7 @@ struct FileMover: Sendable {
         return Target(path: folder == "/" ? "/" + name : folder + "/" + name, folder: folder, device: place.st_dev)
     }
     private func stamp(_ target: Target, _ destination: URL) throws(ActionError) -> FileStamp {
-        guard let info = look(target.path) else { throw .failed(.file, "「\(destination.lastPathComponent)」刚放好就不见了") }
+        guard let info = look(target.path) else { throw .failed(.file, tr("「\(destination.lastPathComponent)」刚放好就不见了")) }
         return FileStamp(url: destination, info)
     }
 
@@ -300,7 +301,7 @@ struct FileMover: Sendable {
             let paths = Set(items.map { $0.path.lowercased() })
             if let split = items.first(where: { mate($0.path).map(paths.contains) ?? false }) {
                 let name = (split.path as NSString).lastPathComponent
-                throw .failed(.file, "这个磁盘不能同时存下「\(name.dropFirst(2))」和「\(name)」")
+                throw .failed(.file, tr("这个磁盘不能同时存下「\(name.dropFirst(2))」和「\(name)」"))
             }
         }
         let part = (target.folder == "/" ? "" : target.folder) + "/.Popdo-\(UUID().uuidString).partial"
@@ -335,11 +336,11 @@ struct FileMover: Sendable {
             try stop.check()
             let item = items[next]; next += 1
             guard item.info.isFolder else {
-                guard [S_IFREG, S_IFLNK].contains(item.info.type) else { throw .failed(.file, "「\(((from + item.path) as NSString).lastPathComponent)」不能复制") }   // 管道、套接字：打开它会一直等
+                guard [S_IFREG, S_IFLNK].contains(item.info.type) else { throw .failed(.file, tr("「\(((from + item.path) as NSString).lastPathComponent)」不能复制")) }   // 管道、套接字：打开它会一直等
                 continue
             }
             guard let names = entries(from + item.path) else {
-                throw look(from + item.path) == nil ? Self.changed(from, verb) : .failed(.file, "没有权限读取「\(Self.name(from + item.path))」")
+                throw look(from + item.path) == nil ? Self.changed(from, verb) : .failed(.file, tr("没有权限读取「\(Self.name(from + item.path))」"))
             }
             // 系统拆出来的「._名称」，复制那个文件时已经带上，再照抄一份会多出来，到了同类的盘还会撞名。文件夹不会是拆出来的。
             let own = isSplit ? Set(names.map { $0.lowercased() }) : []
@@ -369,9 +370,9 @@ struct FileMover: Sendable {
             let old = from + item.path, new = part + item.path, name = (old as NSString).lastPathComponent
             guard let info = look(new), info.type == item.info.type, info.type != S_IFREG || info.st_size == item.info.st_size,
                   info.type != S_IFLNK || (try? FileManager.default.destinationOfSymbolicLink(atPath: old)) == (try? FileManager.default.destinationOfSymbolicLink(atPath: new)),
-                  let wanted = attributes(old) else { throw .failed(.file, "「\(name)」没有复制完整") }
+                  let wanted = attributes(old) else { throw .failed(.file, tr("「\(name)」没有复制完整")) }
             let got = attributes(new) ?? [:]
-            guard wanted.allSatisfy({ got[$0.key] == $0.value }) else { throw .failed(.file, "这个磁盘存不下「\(name)」的附加信息") }
+            guard wanted.allSatisfy({ got[$0.key] == $0.value }) else { throw .failed(.file, tr("这个磁盘存不下「\(name)」的附加信息")) }
         }
     }
     private func isUnchanged(_ from: String, _ items: [Item]) -> Bool { items.allSatisfy { item in look(from + item.path).map(item.isUnchanged) ?? false } }
@@ -425,14 +426,17 @@ struct FileMover: Sendable {
     // MARK: 说清楚哪里不行
 
     private static func name(_ path: String) -> String { FileManager.default.displayName(atPath: path) }
-    private static func locked(_ file: FileStamp) -> ActionError { .failed(.file, "「\(file.url.lastPathComponent)」已锁定") }
-    private static func changed(_ from: String, _ verb: Verb) -> ActionError { .failed(.file, "「\((from as NSString).lastPathComponent)」刚刚有变化，没有\(verb.rawValue)") }
+    private static func locked(_ file: FileStamp) -> ActionError { .failed(.file, tr("「\(file.url.lastPathComponent)」已锁定")) }
+    private static func changed(_ from: String, _ verb: Verb) -> ActionError {
+        let name = (from as NSString).lastPathComponent
+        return .failed(.file, verb == .move ? tr("「\(name)」刚刚有变化，没有移动") : tr("「\(name)」刚刚有变化，没有复制"))
+    }
     /// 系统只说「不允许」，不说是哪一头，所以逐个去试。
     private static func denied(_ folders: [String], or otherwise: String) -> ActionError {
         for folder in folders {
-            if access(folder, W_OK) != 0 { return .failed(.file, errno == EROFS ? "「\(name(folder))」所在的磁盘是只读的" : "没有权限改动「\(name(folder))」") }
+            if access(folder, W_OK) != 0 { return .failed(.file, errno == EROFS ? tr("「\(name(folder))」所在的磁盘是只读的") : tr("没有权限改动「\(name(folder))」")) }
             // 没有得到系统授权的文件夹（如「文稿」），权限位看着正常，打开才知道。
-            guard let opened = opendir(folder) else { return .failed(.file, "没有权限改动「\(name(folder))」") }
+            guard let opened = opendir(folder) else { return .failed(.file, tr("没有权限改动「\(name(folder))」")) }
             closedir(opened)
         }
         return .failed(.file, otherwise)
@@ -440,21 +444,21 @@ struct FileMover: Sendable {
     private func explain(_ code: Int32, _ verb: Verb, _ from: String, _ target: Target, isReading: Bool = false, isRename: Bool = false) -> ActionError {
         let name = (from as NSString).lastPathComponent
         switch code {
-        case EEXIST where look(target.path) != nil, ENOTEMPTY: return .failed(.file, "「\(Self.name(target.folder))」里已有同名文件")
-        case ENOSPC, EDQUOT: return .failed(.diskFull, "磁盘空间不足，没有\(verb.rawValue)")
-        case EFBIG: return .failed(.file, "「\(name)」太大，这个磁盘存不下")
-        case ENAMETOOLONG: return .failed(.file, "名称太长")
-        case ENOENT: return look(from) == nil ? Self.changed(from, verb) : .failed(.file, "「\(Self.name(target.folder))」不在了")
+        case EEXIST where look(target.path) != nil, ENOTEMPTY: return .failed(.file, tr("「\(Self.name(target.folder))」里已有同名文件"))
+        case ENOSPC, EDQUOT: return .failed(.diskFull, verb == .move ? tr("磁盘空间不足，没有移动") : tr("磁盘空间不足，没有复制"))
+        case EFBIG: return .failed(.file, tr("「\(name)」太大，这个磁盘存不下"))
+        case ENAMETOOLONG: return .failed(.file, tr("名称太长"))
+        case ENOENT: return look(from) == nil ? Self.changed(from, verb) : .failed(.file, tr("「\(Self.name(target.folder))」不在了"))
         case EPERM, EACCES, EROFS:
             if isReading, code != EROFS {
                 let file = open(from, O_RDONLY | O_NONBLOCK | O_SYMLINK)
-                guard file >= 0 else { return .failed(.file, "没有权限读取「\(Self.name(parent(from)))」里的「\(name)」") }
+                guard file >= 0 else { return .failed(.file, tr("没有权限读取「\(Self.name(parent(from)))」里的「\(name)」")) }
                 close(file)
             }
             // 只读的文件夹换上级时要改它自己。
             let itself = look(from)?.isFolder == true ? [from] : []
-            return Self.denied(isRename ? [target.folder, parent(from)] + itself : [target.folder], or: "没有权限\(verb.rawValue)「\(name)」")
-        default: return .failed(.file, "没能\(verb.rawValue)「\(name)」")
+            return Self.denied(isRename ? [target.folder, parent(from)] + itself : [target.folder], or: verb == .move ? tr("没有权限移动「\(name)」") : tr("没有权限复制「\(name)」"))
+        default: return .failed(.file, verb == .move ? tr("没能移动「\(name)」") : tr("没能复制「\(name)」"))
         }
     }
 }

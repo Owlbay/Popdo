@@ -5,8 +5,8 @@ import SwiftUI
 
 /// 设置的左侧栏：查找框、筛选、页面列表。
 struct SidebarView: View {
-    /// 中文是 184。别的语言里固定的几页名称更长，按最长的「快捷键」放宽；78 是图标、左右留白与警告三角。
-    static let width = max(184, ceil((tr("快捷键") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 78)
+    /// 中文是 184。别的语言里固定的几页名称更长，按最长的「快捷键」放宽；94 是图标、左右留白、警告三角，和接着鼠标时一直占着宽的滚动条。
+    static let width = max(184, ceil((tr("快捷键") as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 94)
     let model: SidebarModel
     @FocusState private var isListFocused: Bool
     @State private var isFinding = false

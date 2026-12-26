@@ -371,7 +371,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
         #expect(sample.accessibilityLabel() == "在系统设置里把 Popdo 的开关打开" && sample.hitTest(NSPoint(x: 200, y: 26)) == nil)
         for permission in Permission.allCases {
             let alert = SystemPermissions.explanation(permission, reason: "", opensSettings: true)
-            #expect(alert.messageText == "允许\(permission.title)" && alert.informativeText == "在「\(permission.systemTitle)」里打开。")
+            #expect(alert.messageText == "允许\(permission.shortName)" && alert.informativeText == "在「\(permission.nameInSettings)」里打开。")
         }
     }
 

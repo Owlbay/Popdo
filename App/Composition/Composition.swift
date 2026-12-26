@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import CapabilityAccess
 import CommandRouting
 import Contracts
@@ -93,12 +94,12 @@ import StillCapture
         self.dialogs = dialogs
         let pluginCenter = PluginCenterModel(runtime: runtime, center: center, ledger: ledger, vault: vault, data: data, permissions: permissions,
                                              hotkeys: hotkeys,
-                                             hostItems: [HostPreference(id: "host.switches", title: "功能开关设置") { [unowned runtime] in runtime.persist(runtime.switches) },
-                                                         HostPreference(id: "host.hotkeys", title: "快捷键设置") { [unowned hotkeys] in
+                                             hostItems: [HostPreference(id: "host.switches", title: tr("功能开关设置")) { [unowned runtime] in runtime.persist(runtime.switches) },
+                                                         HostPreference(id: "host.hotkeys", title: tr("快捷键设置")) { [unowned hotkeys] in
                                                              hotkeys.persist(hotkeys.bindings)
                                                              hotkeys.changes.send()   // 绑定没变，快捷键页的提示要靠它收起
                                                          },
-                                                         HostPreference(id: "host.providers", title: "服务设置") { [unowned providers] in providers.finishReset() }],
+                                                         HostPreference(id: "host.providers", title: tr("服务设置")) { [unowned providers] in providers.finishReset() }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
         resumer = ResumeDriver(runtime: runtime, center: center, vault: vault) { [data] in data.existingDirectory(for: $0, kind: $1) }
@@ -179,9 +180,12 @@ import StillCapture
         let settings = PopdoSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in
             if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
         }) { [self, pluginCenter, shortcuts] in
-            Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
-                SidebarEntry("hotkeys", "快捷键", symbol: "keyboard", section: .general, needsAttention: shortcuts.hasConflict, hasFind: true) { ShortcutsPage(model: shortcuts) },
-                SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
+            let keys = name("快捷键"), access = name("权限与数据")
+            return Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
+                SidebarEntry("hotkeys", keys.text, symbol: "keyboard", section: .general, needsAttention: shortcuts.hasConflict, hasFind: true,
+                             searchNames: SearchNames(keys)) { ShortcutsPage(model: shortcuts) },
+                SidebarEntry("permissions", access.text, symbol: "lock", section: .general,
+                             searchNames: SearchNames(access).adding(aliasesOf: [SearchNames(aliases: Permission.allCases.flatMap(\.searchNames) + Permission.settingsSearchNames)])) { PermissionsDataPage(model: data) },
             ] + registered.flatMap { $0.pages(self) })
         }
         attachDialogs { [weak self, weak settings] in DialogHost.parent(among: [self?.firstRun.window, settings?.window]) }
@@ -234,13 +238,15 @@ import StillCapture
                 let left = pluginCenter.closed(in: chosen)
                 failures.merge(hotkeys.apply(chosen.filter { !now.keys.contains($0.key) && !waits($0.key, for: left) })) { $1 }
             }
-            if !failures.isEmpty { _ = await dialogs.show(PluginCenterDialogs.failure("快捷键没有设成", text(for: failures, of: chosen))) }
+            if !failures.isEmpty { _ = await dialogs.show(PluginCenterDialogs.failure(tr("快捷键没有设成"), text(for: failures, of: chosen))) }
             hold.end()
         }
     }
     private func text(for failures: [ActionID: BindFailure], of changes: [ActionID: HotkeyBinding?]) -> String {
         failures.sorted { $0.key < $1.key }.map { id, failure in
-            "「\(center.catalog.action(id)?.title ?? id.rawValue)」\(changes[id].flatMap { $0 }.map { " \($0.combo.displayText)" } ?? "")：\(shortcuts.text(for: failure))"
+            let title = center.catalog.action(id)?.title ?? id.rawValue, reason = shortcuts.text(for: failure)
+            guard let combo = changes[id].flatMap({ $0 })?.combo.displayText else { return tr("「\(title)」：\(reason)") }
+            return tr("「\(title)」 \(combo)：\(reason)")
         }.joined(separator: "\n")
     }
 }

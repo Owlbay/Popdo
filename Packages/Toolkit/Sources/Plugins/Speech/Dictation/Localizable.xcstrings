@@ -238,7 +238,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Back to %@"
+            "value" : "Back to “%@”"
           }
         }
       },

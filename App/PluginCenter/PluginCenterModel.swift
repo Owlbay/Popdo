@@ -1,5 +1,6 @@
 import ActivityLedger
 import AppKit
+import AppWords
 import Contracts
 import Hotkeys
 import PluginRuntime
@@ -187,7 +188,7 @@ extension ComponentManifest {
         return component.declaredCapabilities.sorted().compactMap { id in
             let providers = catalog.components.filter { $0.provides.contains(id) && $0.id != component.id }
             guard !providers.isEmpty else { return nil }
-            return (id, providers.map(\.title).joined(separator: "或"), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
+            return (id, FailureNotice.anyOf(providers.map(\.title)), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
         }
     }
     func lastFailure(of id: ComponentID) -> (action: String, error: ActionError)? {
@@ -252,7 +253,7 @@ extension ComponentManifest {
             let ids = runtime.switches.selection(opening: plugin)
             if !ids.isEmpty { await open(ids, name: plugin.title) } else if busy.isDisjoint(with: plugin.components.map(\.id)) { choosing = row(for: plugin) }
         } else {
-            await run(Set(plugin.components.map(\.id)), "没有关闭「\(plugin.title)」", closing: plugin.title) { [runtime] () throws(ActionError) in try await runtime.disable(plugin: id) }
+            await run(Set(plugin.components.map(\.id)), tr("没有关闭「\(plugin.title)」"), closing: plugin.title) { [runtime] () throws(ActionError) in try await runtime.disable(plugin: id) }
         }
     }
     /// 公共部分没有自己的开关，开它就是开所在的功能。
@@ -260,7 +261,7 @@ extension ComponentManifest {
         if catalog.component(id)?.isShared == true { if on, let plugin = catalog.plugin(of: id) { await setPlugin(plugin, on: true) } } else if on {
             await open([id])
         } else {
-            await run([id], "没有关闭「\(title(of: id))」", closing: title(of: id)) { [runtime] () throws(ActionError) in try await runtime.disable([id]) }
+            await run([id], tr("没有关闭「\(title(of: id))」"), closing: title(of: id)) { [runtime] () throws(ActionError) in try await runtime.disable([id]) }
         }
     }
     /// 页面上的开关与空格都用它：轮到执行时才看现在是开是关，连按的两下排着队也各算各的。这时已不能开关的不做，与停用的开关一致。
@@ -284,8 +285,8 @@ extension ComponentManifest {
         let name = name ?? (closed.count == 1 ? title(of: closed.first!) : nil)
         // 公共部分跟着一起变成开着，它的维护也要先退出。
         let shared = closed.compactMap(catalog.plugin(of:)).compactMap(catalog.plugin).flatMap(\.components).filter(\.isShared).map(\.id)
-        await run(closed, "没有开启\(name.map { "「\($0)」" } ?? "")") { [self] () throws(ActionError) in
-            try await whileSettled(closed.union(shared), "开启") { () throws(ActionError) in
+        await run(closed, name.map { tr("没有开启「\($0)」") } ?? tr("没有开启")) { [self] () throws(ActionError) in
+            try await whileSettled(closed.union(shared), else: tr("正在清理到期内容，稍后再开启")) { () throws(ActionError) in
                 var agreed = closed
                 for id in closed.sorted() { if await !confirms(id, known[id]) { agreed.remove(id) } }
                 if !agreed.isEmpty { try runtime.enable(agreed) }
@@ -297,8 +298,8 @@ extension ComponentManifest {
     func agrees(to id: ComponentID) async -> Consent? {
         guard let ask = wiring.beforeEnable[id] else { return Consent() }
         var consent: Consent?
-        await run([id], "没有开启「\(title(of: id))」") { [self] () throws(ActionError) in
-            try await whileSettled([id], "开启") { () throws(ActionError) in if let context = wiring.context(id) { consent = await Consent.rehearse(context, ask) } }
+        await run([id], tr("没有开启「\(title(of: id))」")) { [self] () throws(ActionError) in
+            try await whileSettled([id], else: tr("正在清理到期内容，稍后再开启")) { () throws(ActionError) in if let context = wiring.context(id) { consent = await Consent.rehearse(context, ask) } }
         }
         return consent
     }
@@ -311,10 +312,10 @@ extension ComponentManifest {
         return await ask(context)
     }
     /// 关着时的维护也在动这些数据：不让它再开始，并等正在做的退出。
-    private func whileSettled(_ ids: Set<ComponentID>, _ later: String, _ work: () async throws(ActionError) -> Void) async throws(ActionError) {
+    private func whileSettled(_ ids: Set<ComponentID>, else reason: String, _ work: () async throws(ActionError) -> Void) async throws(ActionError) {
         let hold = wiring.hold(ids)
         defer { hold.cancel() }
-        guard await wiring.settle(ids) else { throw .failed(.internalError, "正在清理到期内容，稍后再\(later)") }
+        guard await wiring.settle(ids) else { throw .failed(.internalError, reason) }
         try await work()
     }
     /// 停下实例、不动开关。做没做成都要接着干活：开关还开着。
@@ -348,14 +349,14 @@ extension ComponentManifest {
     /// 清数据：先列范围，确认后关闭，停干净了才删（PLG-04）。公共部分关不掉，停下实例删完再继续。
     func eraseData(_ id: ComponentID) async {
         guard let component = catalog.component(id), !busy.contains(id) else { return }
-        let failed = "没有清除「\(component.title)」的数据"
+        let failed = tr("没有清除「\(component.title)」的数据")
         // 开着、又自己写了清除动作的：怎么问、留下什么由它定（E5）。动作用不了时走下面宿主的，与占用空间组同一个判断。
         if runtime.admission(of: id) == nil, let clear = (component.data.first { $0.kind == .content } ?? component.data.first { $0.kind == .cache })?.clear,
            catalog.owner(of: clear) == id, catalog.action(clear)?.entries.contains(.settings) == true { return await start(clear, failed: failed) }
         let bytes = await data.usage(of: id).filter { $0.key != .recovery }.values.reduce(0, +), isShared = component.isShared
         guard await ask(PluginCenterDialogs.erase(component, bytes: bytes, isOn: !isShared && runtime.isOn(id))) == .alertFirstButtonReturn else { return }
         await run([id], failed, closing: component.title, reportsRelease: true) { [self] () throws(ActionError) in
-            try await whileSettled([id], "清除") { () throws(ActionError) in
+            try await whileSettled([id], else: tr("正在清理到期内容，稍后再清除")) { () throws(ActionError) in
                 if isShared { return try await whileStopped(id) { () throws(ActionError) in try await data.erase(id) } }
                 try await runtime.disable([id])
                 defer { center.changes.send() }
@@ -365,8 +366,8 @@ extension ComponentManifest {
     }
     /// 缓存能再生成，不用确认，开关也不动。有会话在跑就不做：它正在写的内容也在缓存里，停下实例会中断它。
     func clearCache(_ id: ComponentID) async {
-        await run([id], "没有清除「\(title(of: id))」的缓存", closing: title(of: id), reportsRelease: true) { [self] () throws(ActionError) in
-            try await whileSettled([id], "清除") { () throws(ActionError) in
+        await run([id], tr("没有清除「\(title(of: id))」的缓存"), closing: title(of: id), reportsRelease: true) { [self] () throws(ActionError) in
+            try await whileSettled([id], else: tr("正在清理到期内容，稍后再清除")) { () throws(ActionError) in
                 // 等维护退出期间也可能刚开始录，所以到要停的这一刻才查。按钮此时已经停用，不另弹提示。
                 if center.sessions.contains(where: { $0.component == id }) { throw .cancelled }
                 try await whileStopped(id) { () throws(ActionError) in try await data.erase(id, kind: .cache) }
@@ -378,13 +379,13 @@ extension ComponentManifest {
         guard !busy.contains(id) else { return }
         let name = title(of: id)
         guard await ask(PluginCenterDialogs.reset(id, name)) == .alertFirstButtonReturn else { return }
-        await run([id], "没有重置「\(name)」的设置", closing: name, reportsRelease: true) { [self] () throws(ActionError) in
+        await run([id], tr("没有重置「\(name)」的设置"), closing: name, reportsRelease: true) { [self] () throws(ActionError) in
             // 正在运行的实例手里还有旧值，不先停下，它下次保存就会写回来。
             try await whileStopped(id) { () throws(ActionError) in vault.reset(id) }
         }
     }
     func resetHostPreference(_ item: HostPreference) async {
-        guard await ask(PluginCenterDialogs.reset(item.title, keeps: "原来那份读不出来的数据会删掉，现在显示的状态保留。")) == .alertFirstButtonReturn else { return }
+        guard await ask(PluginCenterDialogs.reset(tr("重置\(item.title)？"), keeps: tr("原来那份读不出来的数据会删掉，现在显示的状态保留。"))) == .alertFirstButtonReturn else { return }
         vault.reset(item.id)
         item.saveCurrent()
         readDamaged()
@@ -423,10 +424,12 @@ extension ComponentManifest {
         switch failure {
         case nil, .cancelled: return
         case .failed(.release, let text):
-            if reportsRelease { _ = await ask(PluginCenterDialogs.failure(failed, "\(text)。\(ids.contains(where: runtime.isOn) ? "" : "功能已关闭，")数据和设置没有改动。先点「重试」，再试一次。")) }
+            guard reportsRelease else { return }
+            _ = await ask(PluginCenterDialogs.failure(failed, ids.contains(where: runtime.isOn) ? tr("\(text)。数据和设置没有改动。先点「重试」，再试一次。")
+                : tr("\(text)。功能已关闭，数据和设置没有改动。先点「重试」，再试一次。")))
         case .busy(let id?, _):
-            _ = await ask(PluginCenterDialogs.failure(failed, "「\(title(of: id))」还没有停干净，先点「重试」。"))
-        case .busy(nil, _): _ = await ask(PluginCenterDialogs.failure(failed, "正在退出。"))
+            _ = await ask(PluginCenterDialogs.failure(failed, tr("「\(title(of: id))」还没有停干净，先点「重试」。")))
+        case .busy(nil, _): _ = await ask(PluginCenterDialogs.failure(failed, tr("正在退出。")))
         case let error?: _ = await ask(PluginCenterDialogs.failure(failed, FailureNotice.text(for: error, in: catalog)))
         }
     }

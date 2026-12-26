@@ -85,6 +85,7 @@ struct Screen {
     private static func settings(_ sources: [String], made: [String] = []) -> Screen { Screen(["App/Settings", "App/Composition"] + sources, made: ["架子", "显示菜单"] + made) }
     private static func feature(_ sources: [String], made: [String] = []) -> Screen { settings([shortcuts, look] + sources, made: made) }
     private static func alert(_ sources: [String], made: [String] = []) -> Screen { Screen(["App/PluginCenter"] + sources, made: made) }
+    private static let film = ["Record Screen", "Record GIF"]
     private static let keys = ["Control Command S", "Control Command J", "Command N"], drop = ["登录报错.png", "演示.mov", "MB"]
 
     static let all: [String: Screen] = {
@@ -124,6 +125,12 @@ struct Screen {
             "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),
             "提示窗-清除数据": alert(plugin("Clipboard"), made: ["MB"]), "提示窗-重置设置": alert(plugin("Clipboard")),
             "提示窗-失败": alert(["App/Shell"] + plugin("Capture/Pin", "Record/Video")), "提示窗-失败-没有权限": alert(["App/Shell", contracts]),
+            "提示窗-允许": Screen(["App/Shell", contracts], made: ["测试用途", "Popdo"]), "提示窗-占着": alert(["App/Shell", host], made: film),
+            "提示窗-重置宿主": alert(["App/Composition"]), "提示窗-没停干净": alert([], made: ["Clipboard History", "记录", "kB"]),
+            "提示窗-失败-要先开启": alert(["App/Shell"] + plugin("OCR")), "提示窗-失败-先结束": alert(["App/Shell"], made: film), "提示窗-失败-不能执行": alert(["App/Shell"]),
+            "提示窗-失败-内容变了": alert(["App/Shell"]), "提示窗-失败-缺能力": alert(["App/Shell"]), "提示窗-重置设置-没有历史": alert([], made: film),
+            "菜单": Screen(["App/Shell", host, "App/Composition"] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout"), made: film + ["3 张贴图", "2 张隐藏", "架子", "显示", "报价单.pdf", "Popdo"]),
+            "菜单-主菜单": Screen(["App/Shell/MainMenu.swift"], made: ["Popdo", "q", "z", "Z", "x", "c", "v", "a", "w"]),
             "提示窗-只用系统自带": Screen(["\(sources)/Shared/RequestReview"]),
             "提示窗-删除服务": alert(["App/ProviderSettings"], made: ["DeepL"]), "提示窗-密钥无效": alert(["App/ProviderSettings"], made: ["DeepL"]),
             "交入": Screen(["App/ContentIntake"] + panel + plugin("Capture/Editor", "Capture/Pin", "OCR", "Record/GIF"), made: drop),
@@ -173,7 +180,7 @@ struct Screen {
 /// 收尾后还占着两样东西：停用失败的那一行。占用名取账本里会有的两种，组件名用最长的英文功能名。
 @MainActor private final class Jam: Component {
     nonisolated static let manifest = ComponentManifest(id: "theme.jam", title: "Clipboard History", enabledByDefault: true,
-                                                        actions: [ActionDescriptor(id: "jam.show", title: "显示")], optional: [Capability<any Workload>.workload.id])
+                                                        actions: [ActionDescriptor(id: "jam.show", title: "显示")], optional: [Capability<any Workload>.workload.id], storedData: ["记录"])
     private let owner: Owner, workload: any Workload
     private var kept: [Any] = []
     init(context: ComponentContext) throws(ActionError) { owner = context.owner; workload = try context.service(.workload) }
@@ -217,6 +224,25 @@ struct Screen {
     func shutdown() async throws(ActionError) {}
 }
 
+/// 菜单与占席位的提示窗要的：几种会话、留着的东西，和一个被占着就做不了的动作。名称用英文，看带名称的句子在英文里成不成句。
+@MainActor private final class Film: Component {
+    nonisolated static let manifest = ComponentManifest(id: "theme.film", title: "Record Screen", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "film.record", title: "Record Screen", symbol: "record.circle", controls: [.pause, .resume, .finish, .reveal]),
+        ActionDescriptor(id: "film.gif", title: "Record GIF…", symbol: "photo.stack", controls: [.finish]),
+        ActionDescriptor(id: "film.show", title: "3 张贴图", symbol: "pin", entries: [.menu]),
+    ])
+    static var status: SessionStatus?, isPreparing = false
+    init(context: ComponentContext) throws(ActionError) {}
+    var holdings: [Holding] { [Holding(title: "3 张贴图", symbol: "pin", count: 0, action: "film.show", detail: "2 张隐藏")] }
+    func canReveal(_ session: InvocationID) -> Bool { Self.isPreparing }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content {
+        if let status = Self.status { call.report(status) }
+        try? await Task.sleep(for: .seconds(60))
+        return .empty
+    }
+    func shutdown() async throws(ActionError) {}
+}
+
 /// 「各主题出图」里没有的界面，与查漏的规则。画图的几条只在用 `shots.sh` 时跑。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canJudge, "拉长版要传还没搬的目录")) final class 各语言出图 {
     private let stage = 各主题出图()
@@ -250,6 +276,20 @@ struct Screen {
                 #expect(String(format: en(key), "Command R", use, "X").hasPrefix("Set to Command R, often used for \(use). X. "))
             }
         }
+    }
+
+    /// 动作名原样放进句子：加引号、不变形，任意功能名都读得通。
+    @Test func 带动作名的提示在英文里成句() throws {
+        let words = try #require(Bundle.main.url(forResource: "Toolkit_AppWords", withExtension: "bundle").flatMap(Bundle.init(url:)))
+        let english = try #require(words.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        func en(_ key: String, _ parts: String...) -> String { String(format: english.localizedString(forKey: key, value: nil, table: nil), arguments: parts) }
+        #expect(en("正在%@", "Record Screen") == "“Record Screen” Is in Progress" && en("停止后才能%@", "Screenshot") == "Stop it before you use “Screenshot”")
+        #expect(en("正在准备%@", "Record Screen") == "“Record Screen” Is Getting Ready" && en("结束后才能%@", "Record GIF") == "End it before you use “Record GIF”" && en("回到%@", "Record Screen") == "Back to “Record Screen”")
+        #expect(["停止%@", "暂停%@", "继续%@", "取消%@"].map { en($0, "Record Screen") } == ["Stop", "Pause", "Resume", "Cancel"].map { "\($0) “Record Screen”" } && en("完成%@", "Scrolling Capture") == "Finish “Scrolling Capture”")
+        #expect(en("%@ %@，已暂停", "Record Screen", "02:14") == "Record Screen: 02:14, paused" && en("%@ %@", "Record Screen", "Not started") == "Record Screen: Not started")
+        #expect(en("%@，需要处理", en("正在%@，%@", "Record Screen", "2 minutes, 14 seconds")) == "“Record Screen” in progress, 2 minutes, 14 seconds, needs attention")
+        // 前半句说的是设置，后半句要写明关的是功能的窗口。
+        #expect(["设置回到默认，它的窗口会关闭。快捷键不变。", "设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。"].allSatisfy { en($0).contains("the feature’s windows close") })
     }
 
     /// 设置窗里要往下滚才看得全的那几页，照内容的高度再画一张。
@@ -294,6 +334,8 @@ struct Screen {
         running.read()
         #expect(running.rows.map(\.buttons.count) == [1, 0, 1, 0, 2, 1])
         await stage.check("正在运行-停不下来") { stage.page(RunningPage(model: running)) }
+        // 窗口缩到最小时的内容区。
+        await stage.check("正在运行-停不下来-最窄") { stage.page(RunningPage(model: running), CGSize(width: 640 - SidebarView.width, height: 560)) }
     }
     @Test(drawing) func 提示窗() async throws {
         let app = try stage.launch(isFormal: true), catalog = app.center.catalog, version = ContentSource().current
@@ -322,6 +364,101 @@ struct Screen {
         await show("删除服务") { removal }
         _ = await ProviderDialogs.testFailed("DeepL", "", isKeyInvalid: true, ask); let invalid = try #require(shown)
         await show("密钥无效") { invalid }
+    }
+    /// 要先有权限、有会话在跑、或做到一半失败才弹的提示窗。
+    @Test(drawing) func 平时出不来的提示窗() async throws {
+        func show(_ name: String, _ alert: NSAlert) async { await stage.check("提示窗-\(name)") { alert.layout(); return alert.window } }
+        for permission in Permission.allCases {
+            await show("允许-\(permission.rawValue)-去系统设置", SystemPermissions.explanation(permission, reason: "测试用途", opensSettings: true))
+        }
+        await show("允许-第一次", SystemPermissions.explanation(.accessibility, reason: "测试用途", opensSettings: false))
+
+        let app = try stage.launch(isFormal: true, extra: [Film.self, Jam.self]), catalog = app.center.catalog
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        func start(_ status: SessionStatus?) async throws -> InvocationID {
+            Film.status = status; Film.isPreparing = status == nil
+            let call = Invocation(action: "film.record", source: .menu)
+            _ = try app.center.start(call)
+            while !app.center.canReveal(call.id) { await Task.yield() }
+            return call.id
+        }
+        for (name, status) in [("录着", SessionStatus("", clock: SessionClock(elapsed: .seconds(12), runningSince: .now))), ("准备着", nil)] {
+            let seat = try await start(status)
+            for action: ActionID in ["capture.shot.region", "film.gif"] {
+                let notice = FailureNotice.make(action, .busy("theme.film", seat), catalog: catalog, openPlugins: {}, center: app.center)
+                #expect(notice.enable != nil)
+                await show("占着-\(name)-\(action.rawValue)", notice.alert)
+            }
+            app.center.cancel(seat)
+            while !app.center.sessions.isEmpty { await Task.yield() }
+        }
+        func failed(_ name: String, _ action: ActionID, _ error: ActionError) async { await show("失败-\(name)", FailureNotice.make(action, error, catalog: catalog, openPlugins: {}).alert) }
+        await failed("缺能力", "capture.editor.openFile", .missing("没有这个"))
+        await failed("要先开启", "ocr.capture.region", .missing(.translateEngine))
+        await failed("先结束", "film.gif", .busy("theme.film", nil))
+        await failed("不能执行", "film.gif", .notAccepted)
+        await failed("内容变了", "capture.pin.fromClipboard", .stale)
+        await show("清除数据-关着", PluginCenterDialogs.erase(try #require(catalog.component("clipboard.history")), bytes: 18_400_000, isOn: false))
+        await show("重置设置-没有历史", PluginCenterDialogs.reset("capture.shot", "Record Screen"))
+
+        // 走真的接线，只把弹窗那一步换成记账的。
+        var shown: [NSAlert] = []
+        app.dialogs.present = { alert, _ in shown.append(alert); return .alertFirstButtonReturn }
+        for item in app.pluginCenter.hostItems { await app.pluginCenter.resetHostPreference(item) }
+        #expect(shown.count == 3)
+        for (item, alert) in zip(app.pluginCenter.hostItems, shown) { await show("重置宿主-\(item.id.rawValue)", alert) }
+        shown = []
+        _ = try await app.center.start(Invocation(action: "jam.show", source: .menu)).value.get()
+        await app.pluginCenter.resetPreferences("theme.jam")
+        await app.pluginCenter.setComponent("theme.jam", on: false)
+        await app.pluginCenter.eraseData("theme.jam")
+        for (index, alert) in shown.enumerated() { await show("没停干净-\(index + 1)", alert) }
+    }
+    /// 菜单由系统画，离屏出不来：把菜单项的字和行尾照次序列出来，只看字。
+    @Test(drawing) func 菜单里的字() async throws {
+        func board(_ menu: NSMenu, _ icon: StatusIcon? = nil) -> NSWindow {
+            func rows(_ menu: NSMenu, _ level: CGFloat) -> [(String, String, CGFloat)] {
+                menu.items.flatMap { item in item.isSeparatorItem ? [("—", "", level)] : [(level == 0 && item.title == "NSMenuItem" ? item.submenu?.title ?? "" : item.title, item.badge?.stringValue ?? item.keyEquivalent, level)] + (item.submenu.map { rows($0, level + 1) } ?? []) }
+            }
+            let all = rows(menu, 0)
+            return stage.window(VStack(alignment: .leading, spacing: 4) {
+                if let icon { Text(verbatim: icon.label).bold() }
+                ForEach(all.indices, id: \.self) { index in
+                    HStack { Text(verbatim: all[index].0); Spacer(minLength: 24); Text(verbatim: all[index].1).foregroundStyle(.secondary) }.padding(.leading, all[index].2 * 20)
+                }
+            }.padding(16).fixedSize())
+        }
+        await stage.check("菜单-主菜单") { board(MainMenu.make()) }
+
+        let app = try stage.launch(isFormal: true, extra: [Film.self]), menu = NSMenu()
+        let content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault, favorites: app.favorites)
+        func check(_ name: String, attention: Bool = false) async {
+            content.menuNeedsUpdate(menu)
+            await stage.check("菜单-\(name)") { board(menu, StatusIcon(sessions: app.center.sessions, needsAttention: attention)) }
+        }
+        await check("平时")
+        let clock = SessionClock(elapsed: .seconds(7384))
+        for (name, status) in [("还没开始", nil), ("录着", SessionStatus("", clock: SessionClock(elapsed: .seconds(134.2), runningSince: .now))), ("暂停", SessionStatus("", paused: true, clock: clock)),
+                               ("比例", SessionStatus("报价单.pdf", fraction: 0.4)), ("收尾", SessionStatus("", isFinishing: true))] as [(String, SessionStatus?)] {
+            Film.status = status
+            let call = Invocation(action: "film.record", source: .menu)
+            _ = try app.center.start(call)
+            while app.center.sessions.first(where: { $0.id == call.id }).map({ ($0.status == nil) == (status == nil) }) != true { await Task.yield() }
+            await check(name, attention: name == "暂停")
+            app.center.cancel(call.id)
+            while !app.center.sessions.isEmpty { await Task.yield() }
+        }
+        final class Unbound: HotkeyRegistrar {
+            let reserved: Set<KeyCombo> = []
+            func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) {}
+            func unregister(_ combo: KeyCombo) {}
+        }
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let recovering = Composition(shell: RecordingShell(), recovering: true, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, permissions: NoPermissions(),
+                                     focus: FakeDesk().focus, registrar: Unbound(), secrets: ProviderBench.Drawer())
+        let quiet = MenuContent(center: recovering.center, shortcut: { _ in nil }, runtime: recovering.runtime)
+        quiet.menuNeedsUpdate(menu)
+        await stage.check("菜单-恢复模式") { board(menu) }
     }
     /// 快捷键页里平时出不来的样子：没生效、停用、失效记录、顶上的两条提示，和批量修改的结果。
     @Test(drawing) func 快捷键页的状态() async throws {

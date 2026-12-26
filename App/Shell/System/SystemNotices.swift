@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 
@@ -99,7 +100,7 @@ private final class NoticeWork: Sendable {
         }
         var buttons = notice.button.map { [StatusStrip.Button($0, isPrimary: false, run: onButton)] } ?? []
         // 常驻的不会自己走，要给用户一个收起它的办法。
-        if notice.stays { buttons.append(.init("关闭", symbol: "xmark", run: onClose)) }
+        if notice.stays { buttons.append(.init(tr("关闭"), symbol: "xmark", run: onClose)) }
         var content = StatusStrip.Content(lead, notice.title, detail: notice.detail, buttons: buttons)
         content.isDetailCode = notice.isDetailCode; content.spoken = notice.spoken
         return content

@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import ExternalRequests
 import Hotkeys
@@ -70,14 +71,14 @@ extension OSSignposter {
             isQuitting = false
             sender.reply(toApplicationShouldTerminate: reason == nil)
             if let reason, reason != .cancelled {
-                _ = await Prompt.show(PluginCenterDialogs.failure("没有退出", Self.text(for: reason, in: composition.center.catalog)), focus: focus)
+                _ = await Prompt.show(PluginCenterDialogs.failure(tr("没有退出"), Self.text(for: reason, in: composition.center.catalog)), focus: focus)
             }
             hold.end()
         }
         return .terminateLater
     }
     private static func text(for reason: ActionError, in catalog: Catalog) -> String {
-        if case .busy = reason { return "有功能正在关闭，结束后再退出" }
+        if case .busy = reason { return tr("有功能正在关闭，结束后再退出") }
         return FailureNotice.text(for: reason, in: catalog)
     }
     /// 退出恢复模式。先让出单实例锁，新的一份起来后自己再退出；恢复模式下没有组件在运行，短暂并存没有副作用。
@@ -90,7 +91,7 @@ extension OSSignposter {
             Task { @MainActor in
                 if isOpened { self.quit(); return }
                 self.lock = InstanceLock(at: Self.lockFile)
-                _ = await Prompt.show(PluginCenterDialogs.failure("没有重新启动", "先退出，再手动打开。"), focus: self.focus)
+                _ = await Prompt.show(PluginCenterDialogs.failure(tr("没有重新启动"), tr("先退出，再手动打开。")), focus: self.focus)
             }
         }
     }

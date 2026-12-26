@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Observation
 import SwiftUI
@@ -11,7 +12,7 @@ import SwiftUI
 
     func ask(_ question: Question) async -> Answer {
         let escape = question.escape
-        assert(escape != nil, "「\(question.title)」：至多三个按钮，恰好一个 .cancel；没有的话要两个按钮、其中的 .primary 写明 isEscape")
+        assert(escape != nil, "「\(question.title)」：至多三个按钮，恰好一个 .cancel；没有的话要两个按钮、其中的 .primary 写明 isEscape")   // 不译：内部
         let cancel = Answer(button: escape?.id ?? "", choice: question.choice?.selected)
         guard owner.isActive, !Task.isCancelled else { return cancel }
         let picked = QuestionChoice(question.choice?.selected), alert = Self.alert(for: question, picked: picked)
@@ -55,7 +56,7 @@ import SwiftUI
     }
     /// 与出错说明窗（`PluginCenterDialogs.warning`）的图标同样大小。
     private static func image(_ icon: Question.Icon) -> NSImage? {
-        let (color, name): (NSColor, String?) = switch icon.tone { case .plain: (.quiet, nil); case .warning: (.warning, "注意"); case .failure: (.failure, "出错") }
+        let (color, name): (NSColor, String?) = switch icon.tone { case .plain: (.quiet, nil); case .warning: (.warning, tr("注意")); case .failure: (.failure, tr("出错")) }
         guard let shape = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 40, weight: .regular).applying(.preferringMonochrome())) else { return nil }
         // 自己上色：用符号的调色，分层的（显示器、键盘）会连里面也填满，画板是线条。
         let image = NSImage(size: shape.size, flipped: false) { shape.draw(in: $0); color.set(); $0.fill(using: .sourceAtop); return true }

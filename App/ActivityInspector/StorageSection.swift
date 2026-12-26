@@ -8,7 +8,7 @@ struct StorageSection: View {
     let model: StorageModel
     var body: some View {
         let rows = model.rows
-        if !rows.isEmpty { CardGroup("占用空间") { ForEach(rows) { line($0) } } }
+        if !rows.isEmpty { CardGroup(tr("占用空间")) { ForEach(rows) { line($0) } } }
     }
     private func line(_ row: StorageRow) -> some View {
         SettingsRow(.item, row.title, symbol: row.symbol) {
@@ -27,7 +27,7 @@ struct StorageButtonLabel: View {
     let row: StorageRow, isDisabled: Bool
     var body: some View {
         // 各行的按钮一样宽，大小那一列才对得齐。
-        ZStack { Text("清除…").hidden(); Text(row.label ?? "") }
+        ZStack { Text(tr("清除…")).hidden(); Text(row.label ?? "") }
             // 红字停用时系统不会自己变淡。
             .foregroundStyle(row.isDestructive ? AnyShapeStyle(.failure) : AnyShapeStyle(.primary)).opacity(isDisabled ? 0.4 : 1)
     }

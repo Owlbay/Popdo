@@ -46,6 +46,23 @@ import Testing
         #expect(pages("dictation") == ["speech"] && sidebar("snip").contains { $0.title == "区域截图" } && sidebar("zoology").isEmpty)
     }
 
+    /// macOS 27 把两个中文名改了：新旧两个叫法、中英文，都要找得到「权限与数据」那一页。
+    @Test(arguments: ["权限", "无障碍", "辅助功能", "隐私与安全", "隐私与安全性", "录屏", "录屏与系统录音", "麦克风", "语音识别", "accessibility", "screen recording", "privacy"]) func 权限的新旧名字都找得到权限页(_ query: String) {
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let model = app.makeSettings(autosaveName: "").model
+        model.query = query
+        #expect(model.rows.contains { $0.id == .page("permissions") }, "\(model.rows.map(\.title))")
+        model.query = "没有这个词"; #expect(model.rows.isEmpty)
+    }
+
+    @Test(arguments: [("快捷键", "hotkeys"), ("keyboard shortcuts", "hotkeys"), ("权限与数据", "permissions"), ("permissions", "permissions"),
+                      ("服务", "services"), ("services", "services"), ("正在运行", "running"), ("running", "running")]) func 固定的几页两种语言都找得到(_ query: String, _ id: String) {
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let model = app.makeSettings(autosaveName: "").model
+        model.query = query
+        #expect(model.rows.contains { $0.id == .page(id) }, "\(model.rows.map(\.title))")
+    }
+
     /// 名称已经配了两种语言的动作。别的几组还没搬，英文界面里仍是中文。
     private var moved: [ActionDescriptor] { actions.filter { !$0.title.unicodeScalars.contains(where: \.properties.isIdeographic) } }
     private static func ownOnly(_ action: ActionDescriptor) -> ActionDescriptor { var action = action; action.searchNames = SearchNames(); return action }

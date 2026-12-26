@@ -98,7 +98,7 @@ import Testing
         state.click = "以后"
         #expect(await ask(asker, .accessibility).value == .success(false))
         #expect(await ask(mover, .accessibility).value == .success(false))
-        #expect(state.explained.map(\.informativeText) == ["写进输入框。", "移动窗口。"] && state.explained.allSatisfy { $0.messageText == "允许辅助功能" })
+        #expect(state.explained.map(\.informativeText) == ["写进输入框。", "移动窗口。"] && state.explained.allSatisfy { $0.messageText == "允许\(Permission.accessibility.shortName)" })
         #expect(state.requested.isEmpty && !asker.wasAsked(.accessibility))   // 只看了说明，还没向系统请求
         end()
         #expect(await ask(asker, .accessibility).value == .failure(.disabled(.host)) && state.explained.count == 2)

@@ -197,6 +197,16 @@ import Testing
         #expect(spokenButton("清除…", for: "视频") == "清除「视频」…" && spokenButton("Clear...", for: "视频") == "Clear「视频」…" && spokenButton("停止", for: "录屏") == "停止「录屏」")
     }
 
+    /// 说明已在计时后面念过，给鼠标看的悬停说明再念就是两遍。
+    @Test func 会话的说明旁白只念一遍() async throws {
+        let (app, model) = try launch(); defer { app.pluginCenter.stop(); model.stop() }
+        Desk.status = SessionStatus("目录", paused: true, clock: SessionClock(elapsed: .seconds(12))); defer { Desk.status = SessionStatus("", clock: SessionClock(runningSince: .now)) }
+        _ = try app.center.start(Invocation(action: "run.record", source: .menu)); defer { for session in app.center.sessions { app.center.cancel(session.id) } }
+        #expect(await eventually { app.center.sessions.first?.status != nil }); model.start()
+        let detail = try #require(model.rows.first?.detail), page = Offstage(RunningPage(model: model), width: 636, height: 560)
+        #expect(page.words.filter { $0.contains(detail) } == ["00:12，\(detail)"], "\(page.words)")
+    }
+
     @Test func 关不干净留一行重试_重试成了才消失_期间没有第二份() async throws {
         let (app, model) = try launch(); defer { app.pluginCenter.stop(); model.stop() }
         try await wake(app)
