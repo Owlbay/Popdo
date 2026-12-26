@@ -60,7 +60,9 @@ extension SearchCategory {
         var spokenDetail: String {
             if total != nil { return item.origin }
             let accessories = item.accessories.map { switch $0 { case .text(let text), .symbol(_, let text), .button(let text), .tag(let text): text } }
-            let pinned = item.pinnedAt != nil && !accessories.contains("已固定") ? ["已固定"] : []   // 「固定」一组里不画图钉
+            // 「固定」一组里不画图钉。画了的看图标认：那句话是来源写的，字可能不一样。
+            let isDrawn = item.accessories.contains { if case .symbol("pin.fill", _) = $0 { true } else { false } }
+            let pinned = item.pinnedAt != nil && !isDrawn ? ["已固定"] : []
             return ([isDone ? nil : unavailable, kind, item.subtitle, "来源 \(item.origin)"].compactMap(\.self) + item.details.map { "\($0.label) \($0.value)" } + accessories + pinned + (item.isRemote ? ["还在云端"] : [])).joined(separator: "，")
         }
     }
@@ -85,7 +87,7 @@ extension SearchCategory {
         /// 列着动作的那几页，能筛选、能上下选。
         var isMenu: Bool { switch content { case .actions, .submenu, .menu: true; case .edit, .ask: false } }
         fileprivate init(_ title: String = "", _ content: Content = .actions, text: String = "", first: SearchResult.Action? = nil) {
-            self.title = title.filter { $0 != "…" }; self.content = content; self.text = text; chosen = first.map { ($0.id, 0) }
+            self.title = title.withoutEllipsis; self.content = content; self.text = text; chosen = first.map { ($0.id, 0) }
         }
     }
     enum Phase: Equatable { case loading, finished, failed(ActionError) }

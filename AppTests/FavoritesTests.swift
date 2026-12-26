@@ -97,6 +97,12 @@ import Testing
         store.move(search, to: 0)
         #expect(try saved(next) == [search, "gone.go", "rolling.new"])
     }
+    @Test func 上一版存下的原样读得出来() throws {
+        defaults.set(stored(#"{"order":["capture.shot.window","host.search","ocr.text.region","translate.text"]}"#), forKey: "preferences.host.favorites")
+        let app = launch()
+        #expect(app.favorites.visible == [window, search, ocr, translate] && menu(app).titles.prefix(4) == ["窗口截图", "搜索", "截图识字", "文字翻译"] && !app.vault.hasBackup("host.favorites"))
+        defaults.set(stored("{}"), forKey: "preferences.host.favorites"); #expect(launch().favorites.visible == [search, shot, ocr, translate])   // 没定制过
+    }
     @Test func 读不出来就按没定制过_改了才存_原数据另存着() throws {
         defaults.set(Data("坏的".utf8), forKey: "preferences.host.favorites")
         let app = launch()

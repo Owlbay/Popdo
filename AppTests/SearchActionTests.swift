@@ -65,6 +65,13 @@ import Testing
     private func shown() -> Offstage { Offstage(SearchView(model: model, field: NSTextField(), perform: { [panel] in panel.perform($0) }) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model)) }
     private func rest() async { try? await Task.sleep(for: .milliseconds(20)) }
 
+    @Test func 动作层的标题只去掉末尾的省略号() {
+        for (title, shown) in [("强制退出…", "强制退出"), ("用「a…b」打开…", "用「a…b」打开"), ("Quit...", "Quit"), ("预览", "预览")] {
+            model.ask(title, "要继续吗？") {}
+            #expect(model.page?.title == shown && log.said.last == "\(shown)，要继续吗？")
+        }
+    }
+
     // MARK: 复核
 
     @Test func 复核通过才执行并收起_等着时再按回车不算() async {

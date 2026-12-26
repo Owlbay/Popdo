@@ -137,6 +137,8 @@ extension SearchResult.Action {
         .init(id: "open", title: "打开", symbol: "return", run: run), .init(id: "copy", title: "拷贝路径", symbol: "doc.on.doc", run: {}),
     ])
 }
+/// 一条偏好在磁盘上的样子，按上一版的写法拼：用现在的类型存一遍再读，看不出格式变了。
+func stored(_ payload: String) -> Data { Data(#"{"version":1,"payload":"\#(Data(payload.utf8).base64EncodedString())"}"#.utf8) }
 @MainActor func eventually(_ condition: () -> Bool) async -> Bool {
     for _ in 0..<3000 { if condition() { return true }; try? await Task.sleep(for: .milliseconds(1)) }
     return condition()

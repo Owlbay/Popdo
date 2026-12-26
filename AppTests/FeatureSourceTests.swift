@@ -1,3 +1,4 @@
+import AppWords
 import CapabilityAccess
 import Contracts
 import Foundation
@@ -35,15 +36,19 @@ import Testing
     deinit { try? FileManager.default.removeItem(at: folder) }
     init() { Closed.created = 0; Closed.asked = [] }
 
-    private func launch(recovering: Bool = false) throws -> Composition {
+    private func launch(recovering: Bool = false, edit: (inout PluginManifest) -> Void = { _ in }) throws -> Composition {
         let own = Registration(plugin: "test", components: [Closed.self], beforeEnable: ["test.closed": { await $0.prompts.ask(Question(title: "开吗？", buttons: [])).button == "yes" }])
         let registrations = Composition.registrations(only: "capture", "translate") + [own]
+        var plugins = Composition.plugins(from: Composition.pluginHeaders + [PluginManifest(id: "test", title: "假语音", symbol: "waveform", order: 99, components: [])], registrations)
+        for index in plugins.indices { edit(&plugins[index]) }
         let app = Composition(shell: shell, recovering: recovering, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder,
-                           permissions: NoPermissions(), focus: desk.focus, registrations: registrations,
-                           plugins: Composition.plugins(from: Composition.pluginHeaders + [PluginManifest(id: "test", title: "假语音", symbol: "waveform", order: 99, components: [])], registrations))
+                           permissions: NoPermissions(), focus: desk.focus, registrations: registrations, plugins: plugins)
         app.dialogs.present = { _, _ in .cancel }   // 接线走全，但绝不真的弹窗
         app.capabilities.register(.prompts) { [dialogs] _ in dialogs }
         return app
+    }
+    private func launchAll(recovering: Bool = false) throws -> Composition {
+        Composition(shell: shell, recovering: recovering, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder, permissions: NoPermissions(), focus: desk.focus)
     }
     private func rows(_ app: Composition, _ query: String) -> [SearchResult] {
         var items: [SearchResult] = []
@@ -81,7 +86,8 @@ import Testing
         #expect(app.ledger.entries().isEmpty)
         model.close()
     }
-    @Test func 功能名与组件名_开着的去它的页_关着的去开启_排在动作后面() async throws {
+    /// 用中文词搜；英文界面里功能名还不认中文。
+    @Test(.enabled(if: Words.language == .zhHans)) func 功能名与组件名_开着的去它的页_关着的去开启_排在动作后面() async throws {
         let app = try launch()
         // 名字里带「截图」、还没开的动作（如长截图）排在前面；同名的组件不再列一行。
         let found = rows(app, "截图"), shots = found.filter { $0.title == "截图" }, shot = try #require(shots.first)
@@ -95,6 +101,41 @@ import Testing
         try await #require(voice.actions.first).perform()
         #expect(app.runtime.isOn("test.closed") && confirmed == 1 && rows(app, "假语音").first?.isDimmed == false)
         try await app.runtime.disable(["test.closed"])
+    }
+    /// 译名各写各的，差一点、碰巧相同都可能：前者看编号，后者与功能那一行分不出，不再列。
+    @Test func 是一回事的译名不同也不多一行_与功能碰巧同名的不列两行() throws {
+        let titles: [ComponentID: String] = ["capture.shot": "Capture Screen", "capture.scroll": "Capture Scrolling", "capture.pin": "Capture"]
+        let app = try launch { plugin in
+            guard plugin.id == "capture" else { return }
+            plugin.title = "Capture"
+            for index in plugin.components.indices { if let title = titles[plugin.components[index].id] { plugin.components[index].title = title } }
+        }
+        #expect(rows(app, "capture").map(\.id) == ["action.capture.scroll.start", "plugin.capture"])
+    }
+    /// 「语音输入」与「听写」英文都是 Dictation；中文是两个词，各有一行。恢复模式里每个组件都按开着的列。
+    @Test func 听写开着_译成同一个词只列功能_中文搜听写仍有组件那一行() throws {
+        let app = try launchAll(recovering: true)
+        if Words.language == .en { #expect(rows(app, "dictation").map(\.id) == ["plugin.speech"]) } else {
+            #expect(rows(app, "听写").map(\.id) == ["component.speech.dictation"] && rows(app, "语音输入").map(\.id) == ["plugin.speech"])
+        }
+    }
+    /// 真实清单，两种语言各跑一次（见「中英互搜」）。
+    @Test(arguments: [false, true]) func 用任何名称搜都没有分不出的两行(recovering: Bool) throws {
+        let app = try launchAll(recovering: recovering), catalog = app.center.catalog
+        for title in Set(catalog.plugins.map(\.title) + catalog.components.map(\.title) + catalog.components.flatMap(\.actions).map(\.title)) {
+            let seen = rows(app, title).map { [$0.title, $0.origin] + $0.actions.map(\.title) }
+            #expect(Set(seen).count == seen.count, "\(title)：\(seen)")
+        }
+    }
+    /// 新加的组件与功能、动作同名而没写进名单，会多列一行；名单里的编号改了也在这里失败。
+    @Test(.enabled(if: Words.language == .zhHans)) func 一回事的名单与中文名称对得上() {
+        var features: Set<ComponentID> = [], components: [ComponentID: ActionID] = [:]
+        for plugin in Composition.plugins {
+            for part in plugin.components where !part.isShared {
+                if part.title == plugin.title { features.insert(part.id) } else { components[part.id] = part.actions.first { $0.title == part.title && $0.entries.contains(.search) }?.id }
+            }
+        }
+        #expect(FeatureSource.wholeFeature == features && FeatureSource.wholeComponent == components)
     }
     /// 首次打开窗的次序：勾选时问，点「开始」不再问第二遍；没问过的照问。
     @Test func 勾选时答应过的_开启时不再问() async throws {
@@ -124,7 +165,7 @@ import Testing
     }
     /// 规格点名的叫法，用正式清单查。
     @Test func 常见叫法都找得到() throws {
-        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "all").path)), dataFolder: folder, permissions: NoPermissions(), focus: desk.focus)
+        let app = try launchAll()
         for (query, id) in [("钉图", "capture.pin.fromClipboard"), ("置顶", "capture.pin.fromClipboard"), ("图钉", "capture.pin.fromClipboard"), ("插件中心", "host.plugins"), ("管理插件", "host.plugins"), ("听写", "action.speech.dictation.start"), ("分屏", "action.windows.leftHalf")] {
             let found = app.makeSearchSources().flatMap { source in
                 var items: [SearchResult] = []; _ = source.search(SearchRequest(session: UUID(), text: query), target: nil) { items = $0.items }; return items

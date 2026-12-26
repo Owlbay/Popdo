@@ -48,8 +48,8 @@ final class HostComponent: Component {
     /// 本应用界面里写死的按键，因此不会被绑成全局键（CTL-03）。设置里只列搜索的，窗口里的是系统通用的按键。
     /// 没列出的也登记：命令、文件这些来源给动作配了键，面板就认，绑成全局键会抢走它们。
     private nonisolated static let fixedKeys: [ActionDescriptor] = [
-        .fixedKey("host.search.up", "选择", in: .searchPanel, KeyCombo(126), aliases: ["上一个", "下一个", "移动"]),
-        .fixedKey("host.search.down", "选择", in: .searchPanel, KeyCombo(125), aliases: ["上一个", "下一个", "移动"]),
+        .fixedKey("host.search.up", "选择", in: .searchPanel, KeyCombo(126), aliases: ["上一个", "下一个", "移动"], group: "select"),
+        .fixedKey("host.search.down", "选择", in: .searchPanel, KeyCombo(125), aliases: ["上一个", "下一个", "移动"], group: "select"),
         .fixedKey("host.search.run", "执行", in: .searchPanel, KeyCombo(36), aliases: ["打开", "运行"]),
         .fixedKey("host.search.actions", "更多动作", in: .searchPanel, KeyCombo(40, .command), aliases: ["更多操作", "动作菜单"]),
         .fixedKey("host.search.back", "返回", in: .searchPanel, KeyCombo(53), aliases: ["后退", "取消", "关闭搜索"]),

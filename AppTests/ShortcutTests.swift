@@ -918,6 +918,11 @@ import Testing
         let listed = Set(app.center.catalog.actions.filter { $0.scope != .global && $0.isListed }.compactMap(\.suggestedKey))
         #expect(Set(model.fixed.flatMap(\.rows).flatMap(\.combos)) == listed && !listed.contains(KeyCombo(24, .command)))
     }
+    /// 名称相同才并的，两处译名一不同就散成两行。
+    @Test func 宿主同名的几个键都写明同组() {
+        let same = Dictionary(grouping: HostComponent.manifest.actions.filter { $0.scope != .global && $0.isListed }) { "\($0.scope) \($0.title)" }.values.filter { $0.count > 1 }
+        #expect(same.map { $0.map(\.id) } == [["host.search.up", "host.search.down"]] && same.allSatisfy { Set($0.map(\.keyGroup)) == ["select"] })
+    }
     @Test func 写明同组的名称不同也并_没写的才看名称() {
         @MainActor final class Keys: Component {
             nonisolated static let manifest = ComponentManifest(id: "demo.keys", title: "键", enabledByDefault: true, actions: [

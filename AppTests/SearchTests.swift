@@ -599,6 +599,8 @@ extension 搜索规则 {
             try first.vault.preferences("host.search", version: 1).save(JSONDecoder().decode(Raw.self, from: Data(old.utf8)))
             #expect(try browsing(defaults: defaults, folder: folder).webSearch.engine == .bing, "\(old)")
         }
+        defaults.set(stored(#"{"engine":"baidu"}"#), forKey: "preferences.host.search")   // 上一版存下的原样
+        #expect(try browsing(defaults: defaults, folder: folder).webSearch.engine == .baidu)
     }
     @Test func 设置的搜索页有搜网页用一行() throws {
         let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
@@ -794,6 +796,8 @@ extension 搜索规则 {
         model.move(1); #expect(model.group == .commands)
         var drawn = pin("乙", .files, at: 2); drawn.accessories = [.symbol("pin.fill", name: "已固定")]
         model.type("词"); fill(model, [], [drawn]); #expect(model.rows.first { $0.id.item == "乙" }!.spokenDetail.components(separatedBy: "已固定").count == 2)
+        drawn.accessories = [.symbol("pin.fill", name: "Pinned")]   // 看图标认，来源写的是别的字也不再念一遍
+        fill(model, [], [drawn]); let spoken = model.rows.first { $0.id.item == "乙" }!.spokenDetail; #expect(spoken.contains("Pinned") && !spoken.contains("已固定"))
     }
     @Test func 不在了的变灰_更多动作里只剩取消固定() async throws {
         var lost = pin("乙", .files, at: 1); lost.verify = { "不在了" }
