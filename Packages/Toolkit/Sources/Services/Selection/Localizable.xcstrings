@@ -5,7 +5,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ pixels"
           }
         }
@@ -16,7 +16,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, %2$@"
           }
         },
@@ -32,7 +32,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, %2$@, window %3$@ of %4$@"
           }
         },
@@ -48,7 +48,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, %2$@ from left, %3$@ from top"
           }
         },
@@ -64,7 +64,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, window %2$@ of %3$@"
           }
         },
@@ -83,13 +83,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Capturing in %lld second"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Capturing in %lld seconds"
                 }
               }
@@ -102,7 +102,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Esc to Cancel"
           }
         }
@@ -112,7 +112,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Select on one display at a time"
           }
         }
@@ -122,7 +122,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Frozen screen %1$@×%2$@"
           }
         },
@@ -138,7 +138,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "When capturing an area, click to select the outlined window or control, and scroll to change how much is outlined. Press Space to start from the center. Use the arrow keys to move or switch, Option with the arrow keys to resize, and add Shift to go 10 pixels at a time. Press Tab to go to the toolbar once something is selected, or to switch displays before you select an area. Press Return to confirm or Esc to cancel."
           }
         }
@@ -148,7 +148,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Cancel Capture"
           }
         }
@@ -158,7 +158,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Preparing capture"
           }
         }
@@ -168,7 +168,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Return to confirm, Esc to cancel"
           }
         }
@@ -178,7 +178,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nothing selected"
           }
         }
@@ -188,7 +188,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "At the edge of the display"
           }
         }
@@ -198,7 +198,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Entire display selected, %@"
           }
         }
@@ -208,7 +208,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Window selected, %@"
           }
         }
@@ -218,7 +218,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Screenshot Countdown"
           }
         }
@@ -228,7 +228,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Screenshot Toolbar"
           }
         }
@@ -238,7 +238,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Screenshot Selection"
           }
         }
@@ -248,7 +248,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Screenshot selection, screen frozen"
           }
         }
@@ -258,7 +258,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Drag to select"
           }
         }
@@ -268,7 +268,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Capture This Display"
           }
         }
@@ -278,7 +278,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Arrow keys to switch displays, Return to confirm, Esc to cancel"
           }
         }
@@ -288,7 +288,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Arrow keys to move · ⌥ to resize · ⇧ for 10 pixels"
           }
         }
@@ -298,7 +298,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "There’s no display to capture"
           }
         }
@@ -308,7 +308,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No windows to capture"
           }
         }
@@ -318,7 +318,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scroll to include more or less · Esc to Cancel"
           }
         }
@@ -328,7 +328,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Click a window"
           }
         }
@@ -338,7 +338,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Click another window"
           }
         }
@@ -348,7 +348,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Click or drag to select"
           }
         }
@@ -358,7 +358,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The window was closed"
           }
         }
@@ -369,7 +369,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Display %1$@ of %2$@, %3$@"
           }
         },

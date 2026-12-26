@@ -299,7 +299,7 @@ struct Screen {
         let english = try #require(words.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
         func en(_ key: String, _ parts: String...) -> String { String(format: english.localizedString(forKey: key, value: nil, table: nil), arguments: parts) }
         #expect(en("正在%@", "Record Screen") == "“Record Screen” Is in Progress" && en("停止后才能%@", "Screenshot") == "Stop it before you use “Screenshot”")
-        #expect(en("正在准备%@", "Record Screen") == "“Record Screen” Is Getting Ready" && en("结束后才能%@", "Record GIF") == "End it before you use “Record GIF”" && en("回到%@", "Record Screen") == "Back to “Record Screen”")
+        #expect(en("正在准备%@", "Record Screen") == "Setting Up “Record Screen”" && en("结束后才能%@", "Record GIF") == "End it before you use “Record GIF”" && en("回到%@", "Record Screen") == "Back to “Record Screen”")
         #expect(["停止%@", "暂停%@", "继续%@", "取消%@"].map { en($0, "Record Screen") } == ["Stop", "Pause", "Resume", "Cancel"].map { "\($0) “Record Screen”" } && en("完成%@", "Scrolling Capture") == "Finish “Scrolling Capture”")
         #expect(en("%@ %@，已暂停", "Record Screen", "02:14") == "Record Screen: 02:14, paused" && en("%@ %@", "Record Screen", "Not started") == "Record Screen: Not started")
         #expect(en("%@，需要处理", en("正在%@，%@", "Record Screen", "2 minutes, 14 seconds")) == "“Record Screen” in progress, 2 minutes, 14 seconds, needs attention")

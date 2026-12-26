@@ -8,14 +8,14 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "%lld character. You’re charged after 500,000 a month."
+                  "state" : "translated",
+                  "value" : "%lld character, billed beyond 500,000 a month"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "%lld characters. You’re charged after 500,000 a month."
+                  "state" : "translated",
+                  "value" : "%lld characters, billed beyond 500,000 a month"
                 }
               }
             }
@@ -28,8 +28,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "You’ve reached the daily limit you set"
+            "state" : "translated",
+            "value" : "You’ve reached the daily limit you set in Google Cloud"
           }
         }
       }
@@ -39,8 +39,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Cloud Translation isn’t turned on"
+            "state" : "translated",
+            "value" : "Cloud Translation isn’t turned on in Google Cloud"
           }
         }
       }
@@ -50,7 +50,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Powered by Google Translate"
           }
         }
@@ -61,8 +61,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Billing isn’t turned on, or the billing account is closed"
+            "state" : "translated",
+            "value" : "Google Cloud billing is off, or the billing account is closed"
           }
         }
       }
@@ -71,8 +71,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "This API key isn’t allowed for translation"
+            "state" : "translated",
+            "value" : "This API key isn’t allowed to use Cloud Translation"
           }
         }
       }

@@ -6,8 +6,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ / %2$@ KB"
+            "state" : "translated",
+            "value" : "%1$@ KB. The limit is %2$@ KB."
           }
         },
         "zh-Hans" : {
@@ -23,8 +23,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ / %2$@ characters"
+            "state" : "translated",
+            "value" : "%1$@ characters. The limit is %2$@."
           }
         },
         "zh-Hans" : {
@@ -40,8 +40,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ / %2$@ paragraphs"
+            "state" : "translated",
+            "value" : "%1$@ paragraphs. The limit is %2$@."
           }
         },
         "zh-Hans" : {
@@ -56,7 +56,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ didn’t accept this API key"
           }
         }
@@ -67,7 +67,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ doesn’t support %2$@"
           }
         },
@@ -83,8 +83,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The %@ account balance is too low"
+            "state" : "translated",
+            "value" : "Your %@ account balance is too low"
           }
         }
       }
@@ -93,7 +93,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ returned an error"
           }
         }
@@ -104,7 +104,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ returned an error (%2$@)"
           }
         },
@@ -120,8 +120,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Stopped because %@ redirected the request elsewhere"
+            "state" : "translated",
+            "value" : "Stopped because %@ redirected the request"
           }
         }
       }
@@ -130,7 +130,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ is unavailable"
           }
         }
@@ -140,7 +140,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Too many requests to %@"
           }
         }
@@ -151,7 +151,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ isn’t set up yet"
           }
         }
@@ -161,7 +161,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t connect to %@"
           }
         }
@@ -171,8 +171,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The %@ quota is used up"
+            "state" : "translated",
+            "value" : "Your %@ quota is used up"
           }
         }
       }
@@ -182,7 +182,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ (Detected)"
           }
         }
@@ -193,7 +193,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, %2$@"
           }
         },
@@ -210,7 +210,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@, needs to be downloaded"
           }
         }
@@ -223,13 +223,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld line"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld lines"
                 }
               }
@@ -244,7 +244,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Service"
           }
         },
@@ -262,7 +262,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translation"
           }
         },
@@ -278,7 +278,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "“%@” is off"
           }
         }
@@ -288,7 +288,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Download…"
           }
         }
@@ -298,7 +298,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Just This Once"
           }
         }
@@ -308,7 +308,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translate as Source Text"
           }
         }
@@ -318,7 +318,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Stop"
           }
         }
@@ -328,7 +328,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Source Text"
           }
         }
@@ -339,7 +339,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The text changed"
           }
         }
@@ -350,7 +350,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The text is already in %@"
           }
         }
@@ -360,7 +360,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Turn On"
           }
         }
@@ -370,7 +370,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Send…"
           }
         }
@@ -380,7 +380,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Cancel"
           }
         }
@@ -390,7 +390,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The image changed"
           }
         }
@@ -400,7 +400,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Open in Window"
           }
         }
@@ -410,7 +410,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copy"
           }
         }
@@ -420,7 +420,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copy Translation"
           }
         }
@@ -430,7 +430,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Swap Languages"
           }
         }
@@ -441,7 +441,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Tools"
           }
         }
@@ -451,7 +451,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copied"
           }
         }
@@ -461,8 +461,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Set to use built-in only"
+            "state" : "translated",
+            "value" : "Set to use built-in services only"
           }
         }
       }
@@ -471,7 +471,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translate Text in Area"
           }
         }
@@ -481,7 +481,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Reads the screen only when you translate text in an area"
           }
         }
@@ -491,7 +491,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Change Service"
           }
         }
@@ -501,7 +501,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Change API Key…"
           }
         }
@@ -511,7 +511,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translate Text"
           }
         }
@@ -521,7 +521,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Service Settings…"
           }
         }
@@ -531,8 +531,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not finished"
+            "state" : "translated",
+            "value" : "Incomplete"
           }
         }
       }
@@ -541,7 +541,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Review Text"
           }
         }
@@ -551,7 +551,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "translate screenshot, screen translation, translate image"
           }
         }
@@ -562,7 +562,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Downloading %@…"
           }
         }
@@ -572,8 +572,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Didn’t receive a complete result. The service may have already processed it."
+            "state" : "translated",
+            "value" : "Didn’t receive a complete result. The service may have already processed the request."
           }
         }
       }
@@ -582,7 +582,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Didn’t receive a result. You may have been charged."
           }
         }
@@ -592,7 +592,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Copy"
           }
         }
@@ -602,7 +602,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Open the Review Window"
           }
         }
@@ -612,7 +612,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No text"
           }
         }
@@ -622,7 +622,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No internet connection"
           }
         }
@@ -632,7 +632,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Translate"
           }
         }
@@ -642,7 +642,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Pin"
           }
         }
@@ -652,7 +652,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Source Language"
           }
         }
@@ -663,7 +663,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Use System Translation"
           }
         }
@@ -674,7 +674,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ didn’t accept the request because your Mac’s clock is wrong"
           }
         }
@@ -684,7 +684,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Target Language"
           }
         }
@@ -695,8 +695,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t read the reply from %@"
+            "state" : "translated",
+            "value" : "%@ returned an unexpected response"
           }
         }
       }
@@ -705,7 +705,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "System Translation"
           }
         }
@@ -716,7 +716,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ needs to be downloaded"
           }
         }
@@ -726,7 +726,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translate"
           }
         }
@@ -736,7 +736,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "translation, translate selection, translate selected text"
           }
         }
@@ -746,7 +746,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translate Selected Text"
           }
         }
@@ -756,7 +756,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translation Direction"
           }
         }
@@ -766,7 +766,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "All translation methods are off"
           }
         }
@@ -776,7 +776,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Detect Language"
           }
         }
@@ -786,7 +786,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t detect the language"
           }
         }
@@ -796,7 +796,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Recognizing…"
           }
         }
@@ -806,7 +806,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translate To"
           }
         }
@@ -816,7 +816,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Translation"
           }
         }
@@ -826,7 +826,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Text translation isn’t activated for this account"
           }
         }
@@ -836,7 +836,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Match System"
           }
         }
@@ -847,7 +847,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Enter text"
           }
         }
@@ -858,7 +858,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Service for This Translation"
           }
         }
@@ -868,7 +868,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "In Progress"
           }
         }
@@ -879,8 +879,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Select Part"
+            "state" : "translated",
+            "value" : "Select Part of Text"
           }
         }
       }
@@ -889,7 +889,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Choose Language"
           }
         }
@@ -899,7 +899,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Try Again"
           }
         }
@@ -910,7 +910,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Try Again…"
           }
         }
@@ -920,7 +920,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Pin Translation"
           }
         }
@@ -930,7 +930,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Your preferred translation service is unavailable"
           }
         }

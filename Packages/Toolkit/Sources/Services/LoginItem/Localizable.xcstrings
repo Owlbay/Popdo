@@ -5,8 +5,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t change"
+            "state" : "translated",
+            "value" : "Couldn’t change this setting"
           }
         }
       }
@@ -15,8 +15,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not allowed by macOS"
+            "state" : "translated",
+            "value" : "Needs your approval"
           }
         }
       }

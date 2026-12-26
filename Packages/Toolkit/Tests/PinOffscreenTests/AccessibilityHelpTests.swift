@@ -22,7 +22,7 @@ import ToolkitTestSupport
         await #expect(processExitsWith: .success) {
             setenv("POPDO_LANGUAGE", "en", 1)
             let help = try await Self.help()
-            #expect(help?.hasSuffix("Esc to go back to your app") == true)
+            #expect(help?.hasSuffix("Esc to return to the previous app") == true)
         }
     }
 }

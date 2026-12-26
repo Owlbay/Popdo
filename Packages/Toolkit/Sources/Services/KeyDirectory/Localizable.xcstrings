@@ -6,7 +6,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Used by “%@”"
           }
         }
@@ -17,7 +17,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Fixed key in “%@”"
           }
         }
@@ -28,8 +28,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ is off"
+            "state" : "translated",
+            "value" : "“%@” is off"
           }
         }
       }
@@ -39,7 +39,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "App Shortcuts"
           }
         }
@@ -50,7 +50,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Globe %@"
           }
         }
@@ -61,7 +61,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Already in use"
           }
         }
@@ -72,7 +72,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Services"
           }
         }
@@ -83,8 +83,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The system rejected it"
+            "state" : "translated",
+            "value" : "macOS didn’t accept it"
           }
         }
       }
@@ -94,8 +94,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "May be in use by the system"
+            "state" : "translated",
+            "value" : "May be in use by macOS"
           }
         }
       }
@@ -105,7 +105,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "System Shortcut"
           }
         }
@@ -116,7 +116,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Used by a system shortcut"
           }
         }
@@ -127,7 +127,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Not listed in System Settings"
           }
         }
@@ -138,7 +138,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Shortcut not available"
           }
         }
@@ -149,7 +149,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "A feature it needs is missing"
           }
         }
@@ -160,7 +160,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Overridden by “%@”"
           }
         }
@@ -171,8 +171,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Overridden by the system"
+            "state" : "translated",
+            "value" : "Overridden by macOS"
           }
         }
       }
@@ -182,7 +182,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Requires %@"
           }
         }

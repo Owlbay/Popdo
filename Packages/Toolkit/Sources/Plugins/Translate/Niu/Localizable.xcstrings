@@ -8,13 +8,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld character, counted toward the daily quota"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld characters, counted toward the daily quota"
                 }
               }
@@ -28,7 +28,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "NiuTrans blocked this text"
           }
         }
@@ -38,7 +38,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No API key"
           }
         }
@@ -48,7 +48,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No app ID"
           }
         }
@@ -58,7 +58,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The request format is invalid"
           }
         }
@@ -68,8 +68,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The quota is too low, or text translation isn’t activated"
+            "state" : "translated",
+            "value" : "Not enough quota left, or text translation isn’t activated"
           }
         }
       }

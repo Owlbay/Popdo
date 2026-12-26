@@ -29,8 +29,8 @@ import Words
             try await Task { @MainActor in
                 // 原因本身就是「录制出错」时不说两遍。
                 for ended in [Ended.writer(.broken, .seconds(1)), .live(.failed("说明"), .seconds(1))] { #expect(ended.title == "Recording Failed") }
-                #expect(Ended.writer(.diskFull, .seconds(1)).title == "The disk is full. Recording stopped")
-                #expect(RecordVideo.manifest.permissions[.screenCapture] == "Reads the screen only while you’re recording.")
+                #expect(Ended.writer(.diskFull, .seconds(1)).title == "Recording Stopped: The disk is full")
+                #expect(RecordVideo.manifest.permissions[.screenCapture] == "Reads the screen only while you’re recording")
                 let parts = try #require(TrimBar(duration: .seconds(5)).accessibilityChildren() as? [NSAccessibilityElement])
                 #expect(parts.map { $0.accessibilityLabel() } == ["Trim Start", "Trim End", "Playback position"])
 

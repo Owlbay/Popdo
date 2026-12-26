@@ -6,7 +6,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ (%#@n@)"
           },
           "substitutions" : {
@@ -17,13 +17,13 @@
                 "plural" : {
                   "one" : {
                     "stringUnit" : {
-                      "state" : "needs_review",
+                      "state" : "translated",
                       "value" : "%arg item"
                     }
                   },
                   "other" : {
                     "stringUnit" : {
-                      "state" : "needs_review",
+                      "state" : "translated",
                       "value" : "%arg items"
                     }
                   }
@@ -45,7 +45,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, %2$@"
           }
         },
@@ -62,7 +62,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ · %2$@ · %3$@ saved"
           }
         },
@@ -79,7 +79,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@. Try again."
           }
         }
@@ -90,8 +90,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, deleted when they expire"
+            "state" : "translated",
+            "value" : "%@, deleted when expired"
           }
         }
       }
@@ -101,7 +101,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@, Starred, %2$@"
           }
         },
@@ -118,7 +118,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@: %2$@"
           }
         },
@@ -135,8 +135,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@: The history can’t be read"
+            "state" : "translated",
+            "value" : "%@: Clipboard history can’t be read"
           }
         }
       }
@@ -146,8 +146,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@: The history is still stopping"
+            "state" : "translated",
+            "value" : "%@: History is still turning off. Try again in a moment."
           }
         }
       }
@@ -157,7 +157,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Over %@ ago"
           }
         }
@@ -168,7 +168,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Keep %@ For"
           }
         }
@@ -179,8 +179,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@: keep only %2$@?"
+            "state" : "translated",
+            "value" : "Keep %1$@ for only %2$@?"
           }
         },
         "zh-Hans" : {
@@ -198,13 +198,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld day"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld days"
                 }
               }
@@ -220,13 +220,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld item"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld items"
                 }
               }
@@ -239,7 +239,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "10,000 items"
           }
         }
@@ -249,7 +249,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "1 year"
           }
         }
@@ -261,7 +261,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Starred"
           }
         },
@@ -279,7 +279,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "File"
           }
         },
@@ -297,7 +297,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Keep"
           }
         },
@@ -315,7 +315,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "History"
           }
         },
@@ -333,7 +333,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ at %2$@"
           }
         },
@@ -351,7 +351,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Note"
           }
         },
@@ -369,7 +369,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Record"
           }
         },
@@ -387,7 +387,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Image"
           }
         },
@@ -403,7 +403,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Excluded Apps"
           }
         }
@@ -413,7 +413,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No Limit"
           }
         }
@@ -423,7 +423,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No Time Limit"
           }
         }
@@ -433,8 +433,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Delete too"
+            "state" : "translated",
+            "value" : "Also delete"
           }
         }
       }
@@ -443,7 +443,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Today at %@"
           }
         }
@@ -453,7 +453,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Start recording what you copy?"
           }
         }
@@ -463,7 +463,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Everything will be deleted. This can’t be undone."
           }
         }
@@ -473,7 +473,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "This will delete %@ right away, oldest first. Starred items aren’t affected."
           }
         }
@@ -483,7 +483,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "This will delete %@ right away, oldest first. Starred items aren’t affected. They already exceed this limit, so new copies won’t be saved to history."
           }
         }
@@ -493,7 +493,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Saving copied content"
           }
         }
@@ -503,7 +503,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Something went wrong while saving"
           }
         }
@@ -513,8 +513,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Keep For"
+            "state" : "translated",
+            "value" : "Keep Items For"
           }
         }
       }
@@ -523,7 +523,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Stop"
           }
         }
@@ -533,7 +533,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "All"
           }
         }
@@ -543,7 +543,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Delete All"
           }
         }
@@ -554,7 +554,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ total"
           }
         }
@@ -564,7 +564,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ total (%2$@ starred). This can’t be undone."
           }
         },
@@ -581,7 +581,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ total (%2$@ starred)"
           }
         },
@@ -597,8 +597,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ total. This can’t be undone."
+            "state" : "translated",
+            "value" : "%@ will be deleted. This can’t be undone."
           }
         }
       }
@@ -607,7 +607,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Close"
           }
         }
@@ -617,7 +617,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Other…"
           }
         }
@@ -627,7 +627,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Up to %@, no size limit"
           }
         }
@@ -637,7 +637,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Up to %@, no item limit"
           }
         }
@@ -647,7 +647,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Up to %1$@ or %2$@"
           }
         },
@@ -663,7 +663,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Maximum Items"
           }
         }
@@ -673,7 +673,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Maximum Size"
           }
         }
@@ -683,7 +683,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Delete"
           }
         }
@@ -694,7 +694,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Delete %@"
           }
         }
@@ -704,7 +704,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Deleting a history item"
           }
         }
@@ -714,7 +714,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Delete and Change"
           }
         }
@@ -724,7 +724,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Delete Item"
           }
         }
@@ -734,7 +734,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clipboard History"
           }
         }
@@ -744,7 +744,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Storage"
           }
         }
@@ -754,7 +754,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "History"
           }
         }
@@ -764,8 +764,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t open the history. Try again."
+            "state" : "translated",
+            "value" : "Couldn’t open clipboard history. Try again."
           }
         }
       }
@@ -774,8 +774,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The history can’t be read"
+            "state" : "translated",
+            "value" : "Clipboard history can’t be read"
           }
         }
       }
@@ -784,8 +784,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The history can’t be read, so all of it will be deleted. This can’t be undone."
+            "state" : "translated",
+            "value" : "Clipboard history can’t be read, so all of it will be deleted. This can’t be undone."
           }
         }
       }
@@ -794,8 +794,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The history can’t be read. Clear it in Settings to start over."
+            "state" : "translated",
+            "value" : "Clipboard history can’t be read. Clear it in Settings to start over."
           }
         }
       }
@@ -804,7 +804,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Allow"
           }
         }
@@ -814,7 +814,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Cancel"
           }
         }
@@ -824,7 +824,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Unstar"
           }
         }
@@ -835,8 +835,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Keep only %@?"
+            "state" : "translated",
+            "value" : "Limit history to %@?"
           }
         }
       }
@@ -845,8 +845,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Delete Unstarred Only"
+            "state" : "translated",
+            "value" : "Delete Unstarred Items"
           }
         }
       }
@@ -855,7 +855,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Show Starred Only"
           }
         }
@@ -866,7 +866,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Includes %@ of search index"
           }
         }
@@ -876,7 +876,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Images"
           }
         }
@@ -886,7 +886,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copy"
           }
         }
@@ -896,7 +896,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copy as Plain Text"
           }
         }
@@ -906,7 +906,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Date Copied"
           }
         }
@@ -917,7 +917,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "copy history, paste history, clipboard manager, copied items"
           }
         }
@@ -928,7 +928,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "When Copying"
           }
         }
@@ -938,7 +938,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copied text, links, images, and file references"
           }
         }
@@ -949,8 +949,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Larger Than %@"
+            "state" : "translated",
+            "value" : "Over %@"
           }
         }
       }
@@ -959,7 +959,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Size"
           }
         }
@@ -969,7 +969,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Characters"
           }
         }
@@ -979,7 +979,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Dimensions"
           }
         }
@@ -990,7 +990,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Deleted %1$@ / %2$@"
           }
         },
@@ -1006,7 +1006,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copied, but not saved to history"
           }
         }
@@ -1016,7 +1016,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Paused"
           }
         }
@@ -1026,7 +1026,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clipboard history paused"
           }
         }
@@ -1036,7 +1036,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clipboard history resumed"
           }
         }
@@ -1046,7 +1046,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Start Clipboard History"
           }
         }
@@ -1057,7 +1057,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "restart clipboard history"
           }
         }
@@ -1067,8 +1067,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Opening Clipboard History"
+            "state" : "translated",
+            "value" : "Opening clipboard history"
           }
         }
       }
@@ -1077,7 +1077,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Original file not found"
           }
         }
@@ -1087,7 +1087,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "By Type"
           }
         }
@@ -1097,7 +1097,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Search"
           }
         }
@@ -1107,7 +1107,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Search Clipboard History"
           }
         }
@@ -1117,7 +1117,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Star"
           }
         }
@@ -1128,7 +1128,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Starred items already fill the limit of %@"
           }
         }
@@ -1138,8 +1138,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Delete starred items too"
+            "state" : "translated",
+            "value" : "Also delete starred items"
           }
         }
       }
@@ -1148,7 +1148,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Except starred"
           }
         }
@@ -1158,7 +1158,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Organizing history"
           }
         }
@@ -1168,7 +1168,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Files"
           }
         }
@@ -1178,8 +1178,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Only the records of files are deleted, not the originals"
+            "state" : "translated",
+            "value" : "Original files won’t be deleted"
           }
         }
       }
@@ -1188,7 +1188,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Text"
           }
         }
@@ -1198,7 +1198,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Text, links, images, and files"
           }
         }
@@ -1208,7 +1208,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Yesterday"
           }
         }
@@ -1218,7 +1218,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Yesterday at %@"
           }
         }
@@ -1228,7 +1228,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Pause"
           }
         }
@@ -1239,7 +1239,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "stop recording clipboard"
           }
         }
@@ -1249,7 +1249,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Pause or Resume Clipboard History"
           }
         }
@@ -1259,7 +1259,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Pause Clipboard History"
           }
         }
@@ -1269,7 +1269,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "More Actions"
           }
         }
@@ -1279,8 +1279,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Changing how long history is kept"
+            "state" : "translated",
+            "value" : "Updating history limits"
           }
         }
       }
@@ -1289,8 +1289,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Changing Starred"
+            "state" : "translated",
+            "value" : "Updating starred items"
           }
         }
       }
@@ -1299,8 +1299,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Updating the time"
+            "state" : "translated",
+            "value" : "Updating the date copied"
           }
         }
       }
@@ -1309,7 +1309,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Some files are missing"
           }
         }
@@ -1319,7 +1319,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No item or size limit"
           }
         }
@@ -1329,7 +1329,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Searching history"
           }
         }
@@ -1339,7 +1339,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Checking disk space"
           }
         }
@@ -1349,8 +1349,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Content marked confidential or of unknown origin"
+            "state" : "translated",
+            "value" : "Content marked confidential or from an unknown source"
           }
         }
       }
@@ -1359,7 +1359,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Checking image files"
           }
         }
@@ -1369,7 +1369,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Searching…"
           }
         }
@@ -1379,7 +1379,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Recording"
           }
         }
@@ -1389,7 +1389,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Save"
           }
         }
@@ -1399,8 +1399,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t Pause or Resume"
+            "state" : "translated",
+            "value" : "Couldn’t Pause or Resume Clipboard History"
           }
         }
       }
@@ -1409,7 +1409,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t delete. Try again."
           }
         }
@@ -1419,7 +1419,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No matching items"
           }
         }
@@ -1429,7 +1429,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Not recording"
           }
         }
@@ -1439,8 +1439,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not recording: couldn’t open the history"
+            "state" : "translated",
+            "value" : "Not recording: Couldn’t open clipboard history"
           }
         }
       }
@@ -1449,8 +1449,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not recording: less than 1 GB of disk space left"
+            "state" : "translated",
+            "value" : "Not recording: Less than 1 GB of disk space left"
           }
         }
       }
@@ -1459,8 +1459,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not recording: disk is full"
+            "state" : "translated",
+            "value" : "Not recording: The disk is full"
           }
         }
       }
@@ -1469,7 +1469,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Copy: The image can’t be read"
           }
         }
@@ -1482,13 +1482,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Couldn’t Copy: %lld file is missing"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Couldn’t Copy: %lld files are missing"
                 }
               }
@@ -1501,7 +1501,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Not saved to history"
           }
         }
@@ -1511,7 +1511,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Finish"
           }
         }
@@ -1521,7 +1521,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Open: The image can’t be read"
           }
         }
@@ -1531,7 +1531,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Open Clipboard History"
           }
         }
@@ -1541,8 +1541,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t Pause"
+            "state" : "translated",
+            "value" : "Couldn’t Pause Clipboard History"
           }
         }
       }
@@ -1551,8 +1551,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t Change"
+            "state" : "translated",
+            "value" : "Couldn’t Change Setting"
           }
         }
       }
@@ -1561,8 +1561,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t change Starred. Try again."
+            "state" : "translated",
+            "value" : "Couldn’t star or unstar the item. Try again."
           }
         }
       }
@@ -1571,7 +1571,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Add"
           }
         }
@@ -1581,7 +1581,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Clean Up"
           }
         }
@@ -1591,7 +1591,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Finish Cleaning Up"
           }
         }
@@ -1601,8 +1601,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t Clear"
+            "state" : "translated",
+            "value" : "Couldn’t Clear History"
           }
         }
       }
@@ -1611,7 +1611,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Clear Clipboard History"
           }
         }
@@ -1621,7 +1621,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No matching items"
           }
         }
@@ -1631,8 +1631,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t Resume"
+            "state" : "translated",
+            "value" : "Couldn’t Resume Clipboard History"
           }
         }
       }
@@ -1641,7 +1641,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No items"
           }
         }
@@ -1651,7 +1651,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No permission to read the clipboard"
           }
         }
@@ -1661,8 +1661,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Passwords not marked confidential are recorded too. Pause before copying.\nQuick back-to-back copies may be missed."
+            "state" : "translated",
+            "value" : "Passwords not marked confidential are recorded too. Pause before copying one.\nQuick back-to-back copies may be missed."
           }
         }
       }
@@ -1671,7 +1671,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t write to the clipboard. Try again."
           }
         }
@@ -1681,7 +1681,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Add App"
           }
         }
@@ -1691,7 +1691,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clean Up…"
           }
         }
@@ -1701,7 +1701,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Cleaning up expired items"
           }
         }
@@ -1711,7 +1711,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clean Up Clipboard History"
           }
         }
@@ -1721,7 +1721,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Cleaning up history"
           }
         }
@@ -1731,7 +1731,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clean Up History…"
           }
         }
@@ -1741,7 +1741,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clear…"
           }
         }
@@ -1751,7 +1751,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clear Clipboard History"
           }
         }
@@ -1761,8 +1761,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Clear clipboard history?"
+            "state" : "translated",
+            "value" : "Clear Clipboard History?"
           }
         }
       }
@@ -1771,7 +1771,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clear History…"
           }
         }
@@ -1781,7 +1781,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clear Search"
           }
         }
@@ -1791,7 +1791,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Clear Filters"
           }
         }
@@ -1801,7 +1801,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Less than 1 GB of disk space left"
           }
         }
@@ -1811,7 +1811,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The disk is full"
           }
         }
@@ -1822,7 +1822,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Remove %@"
           }
         }
@@ -1832,7 +1832,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Manage Starred"
           }
         }
@@ -1842,7 +1842,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Type"
           }
         }
@@ -1852,8 +1852,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Counting history"
+            "state" : "translated",
+            "value" : "Counting history items"
           }
         }
       }
@@ -1862,7 +1862,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Resume"
           }
         }
@@ -1872,7 +1872,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Resume Clipboard History"
           }
         }
@@ -1882,7 +1882,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Markup"
           }
         }
@@ -1892,7 +1892,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Links"
           }
         }
@@ -1903,8 +1903,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Frees %@. This can’t be undone."
+            "state" : "translated",
+            "value" : "Frees up %@. This can’t be undone."
           }
         }
       }
@@ -1913,7 +1913,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Calculating what to delete"
           }
         }
@@ -1923,7 +1923,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Record Clipboard"
           }
         }
@@ -1933,8 +1933,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Records what you copy. Stops while paused or the screen is locked."
+            "state" : "translated",
+            "value" : "Records what you copy. Stops when paused or when the screen is locked."
           }
         }
       }
@@ -1943,7 +1943,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Can’t be read"
           }
         }
@@ -1953,7 +1953,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Reading a history item"
           }
         }
@@ -1963,7 +1963,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Reading thumbnails"
           }
         }
@@ -1973,7 +1973,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Skip"
           }
         }
@@ -1983,7 +1983,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "No items yet"
           }
         }
@@ -1994,8 +1994,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "This item is larger than %@"
+            "state" : "translated",
+            "value" : "This item is larger than the %@ limit"
           }
         }
       }
@@ -2004,7 +2004,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "This feature isn’t available right now"
           }
         }
@@ -2014,7 +2014,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "This app can’t be added"
           }
         }
@@ -2024,7 +2024,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Choose an app to exclude"
           }
         }
@@ -2034,7 +2034,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Try Again"
           }
         }
@@ -2044,7 +2044,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "“%@” permission is needed"
           }
         }
@@ -2054,7 +2054,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Previewing a history item"
           }
         }
@@ -2064,7 +2064,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Previewing cleanup"
           }
         }

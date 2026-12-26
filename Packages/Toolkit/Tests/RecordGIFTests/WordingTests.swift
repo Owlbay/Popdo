@@ -49,7 +49,7 @@ import Words
                 #expect(try await Self.matches("GIF"))
                 for ended in [Ended.writer(.broken, .seconds(1)), .live(.failed("说明"), .seconds(1))] { #expect(ended.title == "Recording Failed") }
                 #expect(Ended.writer(.overloaded, .seconds(5)).detail == "The first 00:05 was kept. Select a smaller area to avoid this.")
-                #expect(RecordGIF.manifest.permissions[.screenCapture] == "Reads the screen only while you’re recording.")
+                #expect(RecordGIF.manifest.permissions[.screenCapture] == "Reads the screen only while you’re recording")
                 let rig = try Rig(), result = try await rig.finished()
                 #expect(await soon { result.panel?.size.hasPrefix("About ") == true })
                 #expect(result.names == ["Discard", "Save…", "Dimensions", "Frame Rate", "Loop", "Once", "Play"])

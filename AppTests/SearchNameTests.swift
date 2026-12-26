@@ -94,11 +94,12 @@ import Testing
     private func found(_ query: String) -> Set<String> { Set(CommandSearch.rank(moved, query: query).map(\.id.rawValue)) }
 
     @Test(.enabled(if: Words.language == .en)) func 英文界面里中文与拼音都找得到() {
-        let shots: Set = ["capture.shot.region", "capture.shot.window", "capture.shot.display", "capture.shot.region.after3", "capture.shot.region.after5", "capture.scroll.start", "ocr.text.region"]
+        let shots: Set = ["capture.shot.region", "capture.shot.window", "capture.shot.display", "capture.shot.region.after3", "capture.shot.region.after5", "capture.scroll.start", "ocr.text.region", "translate.shot"]
         #expect(moved.first { $0.id == "capture.shot.region" }?.title == "Capture Area" && moved.count > 30)
         #expect(found("截图") == shots)
-        // 拼音只从头算起：窗口截图、全屏截图、延时截图不算。「剪贴板识字」的首字母也是 jt 开头。
-        #expect(found("jt") == ["capture.shot.region", "ocr.text.region", "ocr.text.clipboard"] && found("jietu") == ["capture.shot.region", "ocr.text.region"])
+        // 拼音只从头算起：窗口截图、全屏截图、延时截图不算。「剪贴板识字」「剪贴板历史」的首字母也是 jt 开头。
+        #expect(found("jt") == ["capture.shot.region", "ocr.text.region", "translate.shot", "ocr.text.clipboard", "clipboard.history.open"])
+        #expect(found("jietu") == ["capture.shot.region", "ocr.text.region", "translate.shot"])
         #expect(CommandSearch.rank(moved, query: "截图").first?.id == "capture.shot.region" && CommandSearch.rank(moved, query: "图钉").first?.id == "capture.pin.fromClipboard")
     }
     @Test(.enabled(if: Words.language == .en)) func 英文界面里短的不多出来() {

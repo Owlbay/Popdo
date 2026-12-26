@@ -6,8 +6,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t save to “%@”. The long image is still here."
+            "state" : "translated",
+            "value" : "Couldn’t save to “%@”. Your scrolling capture is still here."
           }
         }
       }
@@ -17,8 +17,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not enough space in “%@”. The long image is still here."
+            "state" : "translated",
+            "value" : "Not enough space in “%@”. Your scrolling capture is still here."
           }
         }
       }
@@ -28,7 +28,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ pixels tall, not saved"
           }
         }
@@ -39,8 +39,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The long image is still here: %@"
+            "state" : "translated",
+            "value" : "Your scrolling capture is still here. Reason: %@"
           }
         }
       }
@@ -50,8 +50,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Scrolling capture stopped: %@"
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: %@"
           }
         }
       }
@@ -61,7 +61,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@: %2$@"
           }
         },
@@ -85,7 +85,7 @@
         },
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Can’t make the PNG"
           }
         }
@@ -95,7 +95,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Don’t Save"
           }
         }
@@ -105,7 +105,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "It will be lost if you don’t save it."
           }
         }
@@ -115,7 +115,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Your markup and redactions aren’t included"
           }
         }
@@ -126,7 +126,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t write the file"
           }
         }
@@ -136,7 +136,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Save"
           }
         }
@@ -146,7 +146,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Save…"
           }
         }
@@ -157,7 +157,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Save Image"
           }
         }
@@ -167,7 +167,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Save This Scrolling Capture?"
           }
         }
@@ -177,7 +177,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Finish the current task first"
           }
         }
@@ -187,7 +187,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Close"
           }
         }
@@ -197,7 +197,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Not enough memory"
           }
         }
@@ -207,7 +207,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Repeated content"
           }
         }
@@ -221,13 +221,13 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Save as %lld Image?"
                 }
               },
               "other" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Save as %lld Images?"
                 }
               }
@@ -240,7 +240,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Save in Parts…"
           }
         }
@@ -250,8 +250,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The resolution changed. Paused"
+            "state" : "translated",
+            "value" : "Paused: The resolution changed"
           }
         }
       }
@@ -260,7 +260,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Length limit reached"
           }
         }
@@ -270,7 +270,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "This feature is off"
           }
         }
@@ -280,7 +280,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Cancel"
           }
         }
@@ -291,8 +291,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Assembling the long image"
+            "state" : "translated",
+            "value" : "Assembling scrolling capture"
           }
         }
       }
@@ -301,7 +301,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scroll down"
           }
         }
@@ -311,7 +311,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scroll down to build one long image"
           }
         }
@@ -321,7 +321,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scroll down to continue"
           }
         }
@@ -331,7 +331,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t build the image"
           }
         }
@@ -341,7 +341,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Show in Finder"
           }
         }
@@ -351,7 +351,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copy"
           }
         }
@@ -361,7 +361,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Done"
           }
         }
@@ -371,8 +371,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The screen was locked. Scrolling capture stopped"
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: The screen was locked"
           }
         }
       }
@@ -381,7 +381,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Saved"
           }
         }
@@ -391,7 +391,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Copied"
           }
         }
@@ -402,8 +402,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ pixels stitched so far. You can’t get it back after discarding."
+            "state" : "translated",
+            "value" : "%@ pixels tall so far. You can’t get it back after discarding."
           }
         }
       }
@@ -413,8 +413,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The %@ pixels stitched so far were kept."
+            "state" : "translated",
+            "value" : "The part captured so far was kept: %@ pixels tall."
           }
         }
       }
@@ -423,7 +423,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "It stopped right after it started."
           }
         }
@@ -433,7 +433,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Start Scrolling Capture"
           }
         }
@@ -443,7 +443,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Recording failed."
           }
         }
@@ -453,8 +453,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Screen recording permission was turned off. Scrolling capture stopped"
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: Screen recording permission was turned off"
           }
         }
       }
@@ -463,8 +463,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Scrolling capture failed"
+            "state" : "translated",
+            "value" : "Scrolling Capture Failed"
           }
         }
       }
@@ -474,8 +474,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Stitching, %@ pixels so far"
+            "state" : "translated",
+            "value" : "Stitching, %@ pixels tall so far"
           }
         }
       }
@@ -484,8 +484,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Reads the screen only while stitching"
+            "state" : "translated",
+            "value" : "Reads the screen only during a scrolling capture"
           }
         }
       }
@@ -494,7 +494,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Stitching preview"
           }
         }
@@ -504,7 +504,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Save Elsewhere…"
           }
         }
@@ -514,7 +514,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Undo Last Part"
           }
         }
@@ -524,7 +524,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Dismiss"
           }
         }
@@ -534,7 +534,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Discard"
           }
         }
@@ -544,7 +544,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Discard This Scrolling Capture?"
           }
         }
@@ -554,7 +554,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t create a temporary folder"
           }
         }
@@ -564,7 +564,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t create a temporary folder."
           }
         }
@@ -574,7 +574,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t create the PNG"
           }
         }
@@ -584,8 +584,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The display was disconnected. Scrolling capture stopped"
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: The display was disconnected"
           }
         }
       }
@@ -595,7 +595,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Unsaved scrolling capture"
           }
         }
@@ -605,7 +605,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "View"
           }
         }
@@ -615,7 +615,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Saving…"
           }
         }
@@ -626,7 +626,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Preparing “%@”…"
           }
         }
@@ -636,7 +636,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Stitching…"
           }
         }
@@ -646,8 +646,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Stitching. Don’t scroll yet"
+            "state" : "translated",
+            "value" : "Stitching. Don’t scroll yet."
           }
         }
       }
@@ -656,7 +656,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Save"
           }
         }
@@ -666,7 +666,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Copy"
           }
         }
@@ -676,8 +676,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Couldn’t save the file"
+            "state" : "translated",
+            "value" : "Couldn’t write the file"
           }
         }
       }
@@ -687,7 +687,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t Finish “%@”"
           }
         }
@@ -697,7 +697,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nothing Was Captured"
           }
         }
@@ -707,7 +707,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Nothing was captured."
           }
         }
@@ -717,7 +717,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "scrolling screenshot, long screenshot, full page capture"
           }
         }
@@ -727,8 +727,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Scrolling too fast. Scroll back a bit"
+            "state" : "translated",
+            "value" : "Scrolling too fast. Scroll back a bit."
           }
         }
       }
@@ -737,7 +737,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Can’t do that right now"
           }
         }
@@ -747,8 +747,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The Mac went to sleep. Scrolling capture stopped"
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: Your Mac went to sleep"
           }
         }
       }
@@ -757,8 +757,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "View keeps moving"
+            "state" : "translated",
+            "value" : "Content keeps moving"
           }
         }
       }
@@ -767,8 +767,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Bad frame format"
+            "state" : "translated",
+            "value" : "Bad image format"
           }
         }
       }
@@ -777,8 +777,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Bad frame format."
+            "state" : "translated",
+            "value" : "The screen image format isn’t supported."
           }
         }
       }
@@ -787,7 +787,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The disk is full"
           }
         }
@@ -797,7 +797,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Not enough disk space"
           }
         }
@@ -807,8 +807,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Not enough space. The long image is still here."
+            "state" : "translated",
+            "value" : "Not enough space. Your scrolling capture is still here."
           }
         }
       }
@@ -817,8 +817,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "The window was closed. Scrolling capture stopped"
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: The window was closed"
           }
         }
       }
@@ -827,7 +827,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The window size changed."
           }
         }
@@ -837,7 +837,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Keep Capturing"
           }
         }
@@ -848,7 +848,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Shrink Area"
           }
         }
@@ -858,7 +858,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Permission needed"
           }
         }
@@ -868,7 +868,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Can’t read the screen"
           }
         }
@@ -878,7 +878,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Can’t read the screen."
           }
         }
@@ -889,8 +889,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Reading the long image"
+            "state" : "translated",
+            "value" : "Reading scrolling capture"
           }
         }
       }
@@ -899,7 +899,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Too tall for one image. Save it in parts."
           }
         }
@@ -909,7 +909,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Capture Again"
           }
         }
@@ -919,7 +919,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Preview Again"
           }
         }
@@ -929,7 +929,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Try Again"
           }
         }
@@ -940,8 +940,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Long image overview"
+            "state" : "translated",
+            "value" : "Scrolling capture overview"
           }
         }
       }
@@ -950,7 +950,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scrolling Capture"
           }
         }
@@ -961,7 +961,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scrolling Capture %@"
           }
         }
@@ -972,7 +972,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Writing capture data"
           }
         }
@@ -983,7 +983,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scrolling capture temporary files"
           }
         }
@@ -993,7 +993,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t write the file"
           }
         }
@@ -1003,7 +1003,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Can’t read the file"
           }
         }
@@ -1013,8 +1013,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Scrolling capture cache"
+            "state" : "translated",
+            "value" : "Scrolling Capture Cache"
           }
         }
       }
@@ -1023,7 +1023,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Scrolling Capture Result"
           }
         }
@@ -1034,7 +1034,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%1$@ pixels tall. Each image can be up to %2$@."
           }
         },

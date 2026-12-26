@@ -311,7 +311,7 @@
 | 添加排除项 | Add Exclusion | `ExcludeEditor.swift:19`、`ExcludeSection.swift:18`（3 处） | main | — |
 | 取消穿透 | Turn Off Click-Through | `PinComponent.swift:139`、`PinMarks.swift:49`（2 处） | main | 「取消鼠标穿透」的短写 |
 | 不录麦克风 | Don’t Record Microphone | `PrepBar.swift:92`、`LivePreparing.swift:23、24、26`（4 处） | main | — |
-| 只用系统自带 | Use Built-In Only | `ServicesPage.swift:27、28`、`RequestReviewSheet.swift:64`（3 处） | main | 不外发，只用 macOS 自带的 |
+| 只用系统自带 | Use Built-In Services Only | `ServicesPage.swift:27、28`、`RequestReviewSheet.swift:64`（3 处） | main | 不外发，只用 macOS 自带的 |
 | Esc 取消 | Esc to Cancel | `KeyCapture.swift:123`、`MapView.swift:20`、`ActiveSelection.swift:37、38、39`（5 处） | main | — |
 
 ### 页面、分组与设置项
@@ -397,15 +397,15 @@
 | 要先测试 | Needs testing | `ExternalEngine.swift:86`、`ExternalTranscription.swift:36`、`APIEngine.swift:23` 等（5 处） | main | — |
 | 密钥无效 | Invalid API key | `ProviderDialogs.swift:23`、`ServicesPage.swift:99`、`ProviderCenter.swift:90`（3 处） | main | — |
 | 服务已删除 | Service was deleted | `ExternalError.swift:52`、`ProviderCenter.swift:97、208`（3 处） | main | — |
-| 已设为只用系统自带 | Set to use built-in only | `ProviderFormModel.swift:118`、`ProviderFormSheet.swift:38`、`PanelCopy.swift:54` 等（5 处） | main | — |
+| 已设为只用系统自带 | Set to use built-in services only | `ProviderFormModel.swift:118`、`ProviderFormSheet.swift:38`、`PanelCopy.swift:54` 等（5 处） | main | — |
 | 已暂停记录 | Clipboard history paused | `HistoryComponent.swift:238`、`HistoryPanelView.swift:76`、`HistorySettingsSection.swift:136`（3 处） | main | — |
-| 没有在记录：磁盘已满 | Not recording: disk is full | `HistorySettingsSection.swift:139`（1 处） | main | — |
+| 没有在记录：磁盘已满 | Not recording: The disk is full | `HistorySettingsSection.swift:139`（1 处） | main | — |
 | 没有结果 | No Results | `SidebarView.swift:54`、`SearchView.swift:86`、`ShortcutsPage.swift:34` 等（4 处） | main | — |
 | 没有文字 | No text | `Wording.swift:6、8`、`PanelComponent.swift:89`、`RegionFlow.swift:172`（4 处） | main | — |
 | 剪贴板里没有图片 | No image on the clipboard | `IntakeItem.swift:40`、`EditorComponent.swift:76`、`EditorWindow.swift:363、364` 等（5 处） | main | — |
 | 磁盘未连接 | Disk not connected | `FilesComponent.swift:142`、`FoldersSection.swift:46`（2 处） | main | — |
 | 功能未开启 | This feature is off | `EditorWindow.swift:333`、`LongResult.swift:107`、`Shot.swift:272` 等（4 处） | main | — |
-| %@未开启 | %@ is off | `IntakeModel.swift:160`、`ShortcutModel.swift:238`、`KeySnapshot.swift:200`（3 处） | main | %@ 是功能名 |
+| %@未开启 | “%@” is off | `IntakeModel.swift:160`、`ShortcutModel.swift:238`、`KeySnapshot.swift:200`（3 处） | main | %@ 是功能名 |
 | 缺少它需要的功能 | A feature it needs is missing | `FailureNotice.swift:25`、`ShortcutModel.swift:241`、`KeySnapshot.swift:201`（3 处） | main | — |
 | 需要「%@」权限 | “%@” permission is needed | `FailureNotice.swift:27`、`SearchView.swift:176`、`HistoryComponent.swift:483`（3 处） | main | %@ 是权限名；「录屏」用短名，见第 3 节 |
 | 现在不能这样做 | Can’t do that right now | `EditorWindow.swift:335`、`LongResult.swift:109`、`Shot.swift:276` 等（5 处） | main | — |
@@ -444,7 +444,7 @@
 | 文件不在原处了 | The file has moved | `SystemFiles.swift:66`、`FileRows.swift:8`（2 处） | main | — |
 | 没有权限读取「%@」 | No permission to read “%@” | `SystemFileWork.swift`（4 处） | feat/search-navigation | — |
 | 屏幕已锁定 | The screen was locked | `ScrollRun.swift:14`、`GIFTake.swift:18`、`Take.swift:18`（3 处） | main | — |
-| 电脑睡眠 | The Mac went to sleep | `ScrollRun.swift:15`、`GIFTake.swift:19`、`Take.swift:19`（3 处） | main | — |
+| 电脑睡眠 | Your Mac went to sleep | `ScrollRun.swift:15`、`GIFTake.swift:19`、`Take.swift:19`（3 处） | main | — |
 | 显示器断开 | The display was disconnected | `ScrollRun.swift:16`、`GIFTake.swift:21`、`Take.swift:22`（3 处） | main | — |
 | 窗口关闭 | The window was closed | `ScrollRun.swift:17`、`GIFTake.swift:17`、`Take.swift:17`（3 处） | main | — |
 | 窗口大小变了 | The window size changed | `GIFTake.swift:172`、`Take.swift:154`、`ActiveLive.swift:86`（3 处） | main | — |
@@ -496,6 +496,7 @@
 | 图片 | Pictures | `folder.pictures` | `FileQuery.swift:180` | 访达里的「图片」文件夹 |
 | 应用 | App | `app.one` | `AppDirectory.swift:29` | 取不到名字的应用 |
 | 服务 | Service | `service.one` | `TranslateDefaultsCard.swift:29` | 选哪一家服务 |
+| 区域 | Region | `service.region` | `Services/Providers`（微软翻译那一格） | 云服务所在的地区，如 eastasia；与截图、录制框出的 Area 不同 |
 | 目录 | Folder | `folder.one` | `AddFolderSheet.swift:13、38` | 一个目录 |
 | 识别 | Recognition | `dictation.recognition` | `SettingsView.swift:19、20`（听写） | 听写用哪一家识别 |
 | 播放 | Playback | `gif.playback` | `GIFPanel.swift:38` | 动图循环还是只放一遍 |

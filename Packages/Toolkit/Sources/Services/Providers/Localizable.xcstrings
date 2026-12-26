@@ -7,7 +7,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Region"
           }
         },
@@ -24,8 +24,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "DeepL keeps text and translations on the Free plan, so don’t translate anything private. If the API key is invalid, switch plans and test again."
+            "state" : "translated",
+            "value" : "DeepL keeps text and translations on the Free plan, so don’t translate anything private. If your API key is rejected, select the other plan and test again."
           }
         }
       }
@@ -34,7 +34,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Name"
           }
         }
@@ -44,7 +44,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Address"
           }
         }
@@ -54,7 +54,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Invalid address"
           }
         }
@@ -65,8 +65,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Use an address such as http://localhost:5001 for your own server. AirPlay often uses port 5000 on a Mac, so start the server on a different port."
+            "state" : "translated",
+            "value" : "Enter your server’s address, such as http://localhost:5001. AirPlay often uses port 5000 on a Mac, so start the server on a different port."
           }
         }
       }
@@ -76,7 +76,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Plan"
           }
         }
@@ -86,7 +86,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "API Key"
           }
         }
@@ -96,7 +96,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Invalid API key"
           }
         }
@@ -106,7 +106,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t save the API key to the keychain"
           }
         }
@@ -116,7 +116,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "NiuTrans"
           }
         }
@@ -127,7 +127,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Deleted"
           }
         }
@@ -137,7 +137,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Deleted Service"
           }
         }
@@ -147,8 +147,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Set to use built-in only"
+            "state" : "translated",
+            "value" : "Set to use built-in services only"
           }
         }
       }
@@ -157,7 +157,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "App ID"
           }
         }
@@ -168,7 +168,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "App Secret"
           }
         }
@@ -178,7 +178,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Microsoft Translator"
           }
         }
@@ -189,7 +189,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Instructions"
           }
         }
@@ -200,7 +200,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Purpose changed"
           }
         }
@@ -210,7 +210,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Youdao"
           }
         }
@@ -220,7 +220,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Service was deleted"
           }
         }
@@ -230,7 +230,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "The service was deleted, but its API key is still in the keychain. Popdo will try to delete it again later."
           }
         }
@@ -240,7 +240,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Model"
           }
         }
@@ -251,7 +251,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Model API"
           }
         }
@@ -262,7 +262,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "200,000 characters a day are free. NiuTrans keeps your text on its servers for about 3 months."
           }
         }
@@ -272,7 +272,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "System"
           }
         }
@@ -282,7 +282,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "System Translation"
           }
         }
@@ -292,7 +292,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Needs testing"
           }
         }
@@ -303,7 +303,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "%@ is required"
           }
         }
@@ -314,7 +314,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Requires a payment card. The first 500,000 characters each month are free, and you’re charged for the rest. You can lower the daily limit to about 16,000 in Google Cloud, but you might still be charged."
           }
         }
@@ -325,7 +325,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Requires a payment card. On the F0 tier, 2 million characters a month are free, and translation stops when you use them up. After the 30-day trial, switch to pay-as-you-go."
           }
         }
@@ -335,7 +335,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Google Translate"
           }
         }
@@ -345,7 +345,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "This service doesn’t have a model list"
           }
         }
@@ -355,7 +355,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Not supported in this version"
           }
         }
@@ -365,7 +365,7 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Couldn’t get the API key from the keychain"
           }
         }
