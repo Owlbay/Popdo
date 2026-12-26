@@ -648,7 +648,7 @@ import TranslateTestSupport
         #expect(await eventually { model.isDone } && opened.isEmpty)
         model.openCredit()
         #expect(opened == [Credits.niu.link])
-        desk.local.routes = [Credits.route(VendorCredit(text: "由微软机器翻译"))]
+        desk.local.routes = [Credits.route(VendorCredit(text: "由示例厂商提供技术支持"))]
         model.translate()
         #expect(await eventually { model.isDone && model.credit?.link == nil })
         model.openCredit()

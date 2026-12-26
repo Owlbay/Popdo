@@ -14,6 +14,7 @@ import SpeechExternal
 import SystemKeys
 import SwiftUI
 import Testing
+import TranslateCommon
 
 /// 只出图、列文字的走法，由 `Verification/Languages/shots.sh` 用环境变量打开；「各主题出图」的 `check` 也走它。没打开时 `current` 是 nil，一切照旧。
 /// 包测试里有同样的一份（`Sources/TestSupport/Offscreen.swift`），存出来的两种文件要一样，脚本一起读。
@@ -147,6 +148,7 @@ struct Screen {
             "菜单": Screen(["App/Shell", host, "App/Composition"] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout"), made: film + ["3 张贴图", "2 张隐藏", "架子", "显示", "报价单.pdf", "Popdo"]),
             "菜单-主菜单": Screen(["App/Shell/MainMenu.swift"], made: ["Popdo", "q", "z", "Z", "x", "c", "v", "a", "w"]),
             "提示窗-只用系统自带": Screen(["\(sources)/Shared/RequestReview"]),
+            "译文出处": Screen(plugin("Translate"), made: ["Login failed: incorrect password", "登录失败：密码不正确", "Google Translate", "谷歌翻译"] + ["en", "zh-Hans"].map(Languages.name)),   // 语言名是系统给的
             "提示窗-删除服务": alert(["App/ProviderSettings"], made: ["DeepL"]), "提示窗-密钥无效": alert(["App/ProviderSettings"], made: ["DeepL"]),
             "交入": Screen(["App/ContentIntake"] + panel + plugin("Capture/Editor", "Capture/Pin", "OCR", "Record/GIF"), made: drop + ["Drive", "Q4 Report.pdf", "Contracts"]), "交入-别的文件-没做成": Screen(["App/ContentIntake", "App/Shell"] + panel, made: ["Drive", "Q4 Report.pdf", "MB"]),
         ]) { $1 }
@@ -262,8 +264,8 @@ struct Screen {
 
 /// 「各主题出图」里没有的界面，与查漏的规则。画图的几条只在用 `shots.sh` 时跑。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canJudge, "拉长版要传还没搬的目录")) final class 各语言出图 {
-    private let stage = 各主题出图()
-    nonisolated private static let drawing: ConditionTrait = .enabled(if: Gallery.current != nil, "用 shots.sh 出图时才跑")
+    let stage = 各主题出图()
+    nonisolated static let drawing: ConditionTrait = .enabled(if: Gallery.current != nil, "用 shots.sh 出图时才跑")
 
     @Test(arguments: [("［截图截图］", false), ("［截图截图］、［录屏录屏］", false), ("［共 ［两项两项］ 共 ［两项两项］］", false), ("［保存保存］ ⌘⌫ 40%", false), ("报价单.pdf ［打开打开］", false),
                       ("截图", true), ("［截图截图］，已选", true), ("Hello", true), ("报价单.pdf 的副本", true)])

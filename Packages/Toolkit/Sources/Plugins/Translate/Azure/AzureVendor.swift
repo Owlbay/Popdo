@@ -4,6 +4,7 @@ import Words
 
 /// `POST /translate?api-version=2026-06-06`。一段一个 `inputs` 项，译文逐段对齐。
 /// 不写部署、语气等选项：它们按别的方式收费。
+/// 没有 `credit`：条款不强制写出处，写了就得配它的标志。
 public struct AzureVendor: TranslationVendor {
     private let systemRegion: String?
     /// - Parameter systemRegion: 系统地区，决定葡萄牙语用哪种变体；与服务里填的 Azure 区域无关。
@@ -11,8 +12,6 @@ public struct AzureVendor: TranslationVendor {
 
     public var kind: String { "azure" }
     public var isMetered: Bool { true }
-    /// 条款只要求让人看出是自动翻译。
-    public var credit: VendorCredit? { VendorCredit(text: tr("由微软机器翻译"), link: URL(string: "https://www.microsoft.com/translator/")) }
     public var languages: (from: [LanguageID], to: [LanguageID]) { (AzureLanguages.all, AzureLanguages.all) }
 
     private static let segmentLimit = 1000, characterLimit = 50_000

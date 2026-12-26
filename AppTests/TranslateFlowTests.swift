@@ -241,7 +241,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
     // MARK: 译文的出处
 
     @Test(arguments: [
-        (ProviderKind.google, "translation.googleapis.com", "由 Google 翻译提供支持", false), (.azure, "api.cognitive.microsofttranslator.com", "由微软机器翻译", true),
+        (ProviderKind.google, "translation.googleapis.com", "由 Google 翻译提供支持", false), (.azure, "api.cognitive.microsofttranslator.com", nil, true),
         (.niutrans, "api.niutrans.com", "由小牛翻译提供技术支持", true), (.libreTranslate, "localhost", nil, true),
     ] as [(ProviderKind, String, String?, Bool)])
     func 出处随服务出现_换回系统翻译就没有_谷歌的不能钉住(_ kind: ProviderKind, _ host: String, _ credit: String?, _ pins: Bool) async throws {

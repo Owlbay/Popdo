@@ -33,17 +33,6 @@
         }
       }
     },
-    "由微软机器翻译" : {
-      "comment" : "译文旁的出处。英文是官方的说法，原文以商标收尾，这里写成字：microsoft.com/translator/business/attribution",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Translated by Microsoft"
-          }
-        }
-      }
-    },
     "这是语音服务的密钥" : {
       "localizations" : {
         "en" : {

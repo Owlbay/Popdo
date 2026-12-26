@@ -300,7 +300,7 @@ App 自己没有英文表时，应用一直是中文，不管包里译了多少�
 | 同上 | `SearchModel.swift:792-794` | 从标题截掉「到…」再拼「正在…」 |
 | 同上 | 规格的约束「新增文字照现有写法写中文」 | 补「并守[多语言第 10 节](spec.md)的规矩」 |
 | free-translation | 各家 `costNote` 的裸 `.formatted()` | 移到一处 |
-| 同上 | 谷歌、小牛、微软的署名 | 注明不译，英文用厂商给的原文 |
+| 同上 | 谷歌、小牛的署名 | 注明不译，英文用厂商给的原文 |
 | clipboard-unlimited | `HistorySettingsSection.swift` 的 `picker(…, unit:)` | 数字加单位改成整句，C05 正好要改 |
 
 ### 11. 写死宽度的界面

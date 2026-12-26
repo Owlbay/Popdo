@@ -49,13 +49,13 @@ import TranslateTestSupport
         return model
     }
 
-    @Test("表单只有密钥与选填的区域；测试只发样句；路线带出处") func sample() async throws {
+    @Test("表单只有密钥与选填的区域；测试只发样句；路线不带出处：条款不强制，写了就要配它的标志") func sample() async throws {
         #expect(ProviderKind.azure.fields.map(\.title) == ["密钥", "区域"] && providers.problems(in: draft()).isEmpty)
         let route = try await add()
         #expect(reviewer.asked.map(\.title) == ["测试微软翻译？"] && reviewer.asked[0].content == .text("Hello, world."))
         #expect(reviewer.asked[0].rows == [ReviewRow("地址", Self.host), ReviewRow("费用", "13 字符，F0 档免费，其他档按量计费")])
-        #expect(transport.requests.count == 1 && kit.directory.routes == [RouteInfo(id: route, title: "微软翻译", symbol: "server.rack", isExternal: true, credit: AzureVendor().credit)])
-        #expect(AzureVendor().credit == VendorCredit(text: "由微软机器翻译", link: URL(string: "https://www.microsoft.com/translator/")))
+        #expect(transport.requests.count == 1 && kit.directory.routes == [RouteInfo(id: route, title: "微软翻译", symbol: "server.rack", isExternal: true)])
+        #expect(AzureVendor().credit == nil)
     }
     @Test("确认之后恰好一次请求；区域头填了才带，密钥只在头里", arguments: [(nil, nil), ("  eastasia ", "eastasia")] as [(String?, String?)])
     func send(_ region: String?, _ header: String?) async throws {
