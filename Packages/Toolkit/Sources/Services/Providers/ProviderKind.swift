@@ -114,6 +114,11 @@ extension ServiceKind {
     public var hasAppSecret: Bool { self == ProviderKind.youdao.id }
 }
 
+extension ProviderKind {
+    /// 在设置里查这家服务时认的叫法。微软那家英文叫 Azure Translator，照旧名也要找得到。
+    public var searchNames: [String] { [title] + otherTitles + (id == Self.azure.id ? ["Microsoft Translator"] : []) }
+}
+
 /// 一次测试看出了什么。
 public struct ProviderVerdict: Codable, Equatable, Sendable {
     public var state: CapabilityState, streams: Bool
