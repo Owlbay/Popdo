@@ -43,11 +43,13 @@ import ExternalRequests
 
     public var isSystemOnly: Bool { state.isSystemOnly }
     public var inFlight: Int { runningCount() }
-    public func configuration(of id: ServiceID) -> ServiceConfiguration? { (record(id)?.service).map(limited) }
-    /// 图片上限随种类走，不存盘，每次交出去时照登记的填。按用途取：同一种服务的几种用途可以各由一个组件登记。
-    private func limited(_ service: ServiceConfiguration) -> ServiceConfiguration {
+    public func configuration(of id: ServiceID) -> ServiceConfiguration? { (record(id)?.service).map(current) }
+    /// 图片上限与默认名随种类走，每次交出去时照登记的填：上限不存盘，没改过的名称存着的可能是换语言之前的。
+    /// 上限按用途取：同一种服务的几种用途可以各由一个组件登记。
+    private func current(_ service: ServiceConfiguration) -> ServiceConfiguration {
         var service = service
         service.imageLimit = support(service.kind, service.purpose)?.kind.imageLimit
+        if let kind = kind(service.kind) { service.name = kind.shownName(service.name) }
         return service
     }
     public func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret { throw .unauthorized }
@@ -66,7 +68,7 @@ import ExternalRequests
 
     public var entries: [ProviderEntry] {
         state.records.map { record in
-            let service = limited(record.service), verdict = record.health.verdict(service.model, service.purpose)
+            let service = current(record.service), verdict = record.health.verdict(service.model, service.purpose)
             return ProviderEntry(service: service, symbol: kind(service.kind)?.entrySymbol ?? "server.rack", connection: record.health.connection, capability: verdict.state, streams: verdict.streams,
                                  models: record.health.options(service.model, service.purpose), modelsUpdated: record.health.updated)
         }
@@ -88,7 +90,7 @@ import ExternalRequests
         if isSystemOnly { return .blocked("已设为只用系统自带") }
         if support(entry.service.kind, entry.service.purpose) == nil { return .blocked("这个版本不支持") }
         if entry.connection == .invalidKey { return .blocked("密钥无效") }
-        if case .incompatible(let reason) = entry.capability { return .blocked(reason) }
+        if case .incompatible(let reason) = entry.capability { return .blocked(reason.text) }
         return entry.connection == .ok && entry.capability == .verified ? .ready : .needsTest
     }
     public func preferred(for purpose: ServicePurpose) -> ServiceID? { isSystemOnly ? nil : state.preferred[purpose] }
@@ -115,7 +117,7 @@ import ExternalRequests
     // MARK: 表单
 
     public func draft(of id: ServiceID) -> ProviderDraft? {
-        guard let service = record(id)?.service else { return nil }
+        guard let service = configuration(of: id) else { return nil }
         let values: [ProviderField.ID: String?] = [.name: service.name, .address: service.endpoint.text, .region: service.region, .account: service.account, .model: service.model]
         return ProviderDraft(id: id, kind: service.kind, purpose: service.purpose, values: values.compactMapValues(\.self))
     }
@@ -150,11 +152,11 @@ import ExternalRequests
         func value(_ field: ProviderField.ID) -> String? { kind.fields.contains { $0.id == field } ? draft.text(field) : nil }
         let service = ServiceConfiguration(id: id, name: draft.text(.name) ?? defaultName(kind, except: draft.id), kind: kind.id, purpose: draft.purpose, endpoint: endpoint,
                                            region: value(.region), account: value(.account), credential: typed == nil ? kept(draft, endpoint) : nil, model: value(.model))
-        return (limited(service), Connection(service, typed: typed))
+        return (current(service), Connection(service, typed: typed))
     }
     /// 没有名称一格的类型用类型名，重了就编号。
     private func defaultName(_ kind: ProviderKind, except id: ServiceID?) -> String {
-        let taken = Set(state.records.filter { $0.service.id != id }.map(\.service.name))
+        let taken = Set(state.records.filter { $0.service.id != id }.map { current($0.service).name })
         return ([kind.title] + (2...).prefix(taken.count + 1).map { "\(kind.title) \($0)" }).first { !taken.contains($0) } ?? kind.title
     }
     /// 草稿此刻若存下来会是什么状态。表单里显示的与真正存下的因此一致。
@@ -344,7 +346,7 @@ struct Health: Codable, Sendable {
         if let verdict = verdicts[model ?? ""] { return verdict }
         // 列表里写明的只说得清收不收图片，别的用途都要测。
         guard purpose == .ocr, let accepts = models.first(where: { $0.id == model })?.acceptsImages else { return ProviderVerdict(.untested) }
-        return ProviderVerdict(accepts ? .claimed : .incompatible("不收图片"))
+        return ProviderVerdict(accepts ? .claimed : .incompatible(.noImages))
     }
     func options(_ current: String?, _ purpose: ServicePurpose) -> [ModelOption] {
         var ids = models.map(\.id)

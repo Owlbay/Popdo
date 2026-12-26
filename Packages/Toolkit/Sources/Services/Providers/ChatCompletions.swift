@@ -24,7 +24,7 @@ public struct ChatCompletions: ExternalAdapter {
     public init(sendsImage: Bool = false) { self.sendsImage = sendsImage }
 
     public func draft(_ input: Input, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft {
-        guard let model = service.model, !model.isEmpty else { throw .unsuitable("没有选模型") }
+        guard let model = service.model, !model.isEmpty else { throw .unsuitable(.noModel) }
         let messages: [Message]
         switch input.content {
         // 原文单独一条，指令里的话和原文里的话对方分得开。
@@ -47,7 +47,7 @@ public struct ChatCompletions: ExternalAdapter {
     public func failure(status: Int, body: Data) -> ExternalError {
         let text = String(decoding: body, as: UTF8.self)
         if sendsImage, [400, 404, 415, 422].contains(status), Self.refusals.contains(where: { text.contains($0) }) {
-            return .unsuitable("不收图片")
+            return .unsuitable(.noImages)
         }
         return ExternalError(status: status)
     }

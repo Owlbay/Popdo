@@ -98,7 +98,7 @@ struct ProviderStatus: View {
         switch (connection, capability) {
         case (.invalidKey, _): StatusMark(.failure, "密钥无效")
         case (.needsRetest, _): plain("要重新测试")
-        case (_, .incompatible(let reason)): plain(reason)
+        case (_, .incompatible(let reason)): plain(reason.text)
         case (_, .verified): VerifiedMark()
         case (_, .claimed): plain("厂商称支持")
         case (_, .untested): plain("未测试")

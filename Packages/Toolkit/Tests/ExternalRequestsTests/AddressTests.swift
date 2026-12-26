@@ -61,6 +61,23 @@ import Testing
         #expect(text(.forbidden) == "账户没开通文本翻译" && text(.systemOnly) == "已设为只用系统自带" && text(.insecureAddress) == "不是本机地址，要用 https")
         #expect(text(.noReply(mayCharge: true)) == "没收到结果，可能已计费" && text(.noReply(mayCharge: false)) == "没收到完整结果，服务可能已处理过")
     }
+    @Test func 分两行写的由错误自己给_合起来就是那一句() {
+        let twoLines = [ExternalError.noReply(mayCharge: true), .noReply(mayCharge: false)].map { $0.lines(service: "DeepL", purpose: .transcribe) }
+        #expect(twoLines.map(\.title) == ["没收到结果", "没收到完整结果"] && twoLines.map(\.detail) == ["可能已计费", "服务可能已处理过"])
+        for error in [ExternalError.noReply(mayCharge: true), .noReply(mayCharge: false), .unauthorized, .redirected, .server(503), .forbidden, .rejected("甲，乙"), .unsuitable(.noModel)] {
+            let lines = error.lines(service: "DeepL", purpose: .transcribe)
+            #expect([lines.title, lines.detail].compactMap(\.self).joined(separator: "，") == error.text(service: "DeepL", purpose: .transcribe))
+            if case .noReply = error {} else { #expect(lines.detail == nil, "句子里有逗号的也不拆") }
+        }
+    }
+    @Test func 做不了的原因存代号_旧版存的句子认得_认不出的原样() throws {
+        func read(_ stored: String) throws -> UnsuitableReason { try JSONDecoder().decode([UnsuitableReason].self, from: try JSONEncoder().encode([stored]))[0] }
+        for (reason, code, text) in [(UnsuitableReason.noImages, "noImages", "不收图片"), (.sampleUnread, "sampleUnread", "认不出样图"), (.noModel, "noModel", "没有选模型"), (.other("图太大"), "图太大", "图太大")] {
+            #expect(try String(decoding: JSONEncoder().encode([reason]), as: UTF8.self) == "[\"\(code)\"]")
+            #expect(try read(code) == reason && read(text) == reason && reason.text == text)
+            #expect(ExternalError.unsuitable(reason).text(service: "DeepL", purpose: .ocr) == text)
+        }
+    }
     @Test func 系统网络错误只留类别() {
         let url = URL(string: "https://a.invalid/secret")!
         func map(_ code: URLError.Code) -> ExternalError { ExternalError(URLError(code, userInfo: [NSURLErrorFailingURLErrorKey: url]), mayCharge: true) }

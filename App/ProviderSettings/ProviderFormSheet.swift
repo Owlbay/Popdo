@@ -83,7 +83,7 @@ struct ProviderFormSheet: View {
         case .verified: ChoiceItem(model.id, model.id, note: "已验证")
         case .claimed: ChoiceItem(model.id, model.id, note: "厂商称支持")
         case .untested: ChoiceItem(model.id, model.id, note: "未测试")
-        case .incompatible(let reason): ChoiceItem(model.id, model.id, note: reason, isEnabled: false)
+        case .incompatible(let reason): ChoiceItem(model.id, model.id, note: reason.text, isEnabled: false)
         }
     }
 

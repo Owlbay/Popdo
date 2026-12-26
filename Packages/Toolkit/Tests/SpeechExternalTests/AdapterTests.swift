@@ -48,7 +48,7 @@ import ToolkitTestSupport
             #expect(try AudioTranscriptions().authentication(for: draft, service: service, secret: Secret("k"), at: .now).headers == ["Authorization": "Bearer k"])
             #expect(try AudioTranscriptions().authentication(for: draft, service: service, secret: nil, at: .now).headers.isEmpty)
         }
-        #expect(throws: ExternalError.unsuitable("没有选模型")) { try AudioTranscriptions().draft(.init(clip, language: "zh-CN"), for: try service("model", "https://asr.example.invalid")) }
+        #expect(throws: ExternalError.unsuitable(.noModel)) { try AudioTranscriptions().draft(.init(clip, language: "zh-CN"), for: try service("model", "https://asr.example.invalid")) }
     }
     @Test("同一段重新生成逐字节相同；换了录音、语言或模型就不同") func stable() throws {
         let service = try service("model", "https://asr.example.invalid", model: "m"), adapter = AudioTranscriptions()

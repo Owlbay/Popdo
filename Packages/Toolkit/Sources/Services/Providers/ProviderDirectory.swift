@@ -12,8 +12,7 @@ public enum ConnectionState: String, Codable, Sendable { case untested, ok, inva
 /// 能力状态：这个模型能不能做这种用途。只来自测试结果或厂商列表里写明的字段，不看名字。
 public enum CapabilityState: Codable, Hashable, Sendable {
     case verified, claimed, untested
-    /// 原因，如「不收图片」。
-    case incompatible(String)
+    case incompatible(UnsuitableReason)
 }
 public struct ModelOption: Identifiable, Hashable, Sendable {
     public var id: String, state: CapabilityState

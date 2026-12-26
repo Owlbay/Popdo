@@ -13,7 +13,7 @@ extension ProviderSupport {
     public static let chatVision = ProviderSupport(.model, for: .ocr, adapter: ChatCompletions(sendsImage: true), sample: {
         .init(instruction: "识别图中全部文字，只输出文字", content: .image(ProviderSample.png))
     }) { reply throws(ExternalError) in
-        ProviderVerdict(reply.text.filter { !$0.isWhitespace }.contains(ProviderSample.digits) ? .verified : .incompatible("认不出样图"))
+        ProviderVerdict(reply.text.filter { !$0.isWhitespace }.contains(ProviderSample.digits) ? .verified : .incompatible(.sampleUnread))
     }
 }
 /// 测试识字用的合成图。PaddleOCR 等别的识字适配器也用它。

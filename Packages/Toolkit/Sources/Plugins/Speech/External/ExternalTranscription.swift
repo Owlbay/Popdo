@@ -58,13 +58,11 @@ import Words
             onSend()
             return .text(try await external.send(call, approval: approval))
         } catch {
-            let text = error.text(service: service.name, purpose: .transcribe)
             switch error {
             case .cancelled, .disabled: throw error.actionError(service: service.name, purpose: .transcribe)
-            case .noReply:   // 「没收到完整结果」与「服务可能已处理过」分两行
-                let lines = text.split(separator: "，", maxSplits: 1).map(String.init)
-                return .failed(title: lines[0], detail: lines.dropFirst().first, canResend: true)
-            default: return .failed(title: text, detail: nil, canResend: true)
+            default:
+                let lines = error.lines(service: service.name, purpose: .transcribe)
+                return .failed(title: lines.title, detail: lines.detail, canResend: true)
             }
         }
     }

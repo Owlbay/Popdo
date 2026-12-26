@@ -182,7 +182,7 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         var draft = desk.draft(.ocr)
         draft.models = try await desk.providers.refreshModels(for: draft)
         #expect(desk.providers.models(for: draft).map(\.id) == ["demo-vision-7b", "demo-vision-mini", "demo-text-3b", "m-4"])
-        #expect(desk.providers.models(for: draft).map(\.state) == [.untested, .claimed, .incompatible("不收图片"), .claimed])
+        #expect(desk.providers.models(for: draft).map(\.state) == [.untested, .claimed, .incompatible(.noImages), .claimed])
         draft.purpose = .translate   // 换用途重新标，不必再取
         #expect(desk.providers.models(for: draft).allSatisfy { $0.state == .untested })
         let request = try #require(desk.transport.requests.first)
@@ -269,8 +269,8 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
     }
     @Test func 看不见图的模型不算数() async throws {
         let desk = Desk(), draft = desk.draft(.ocr)
-        for (script, state) in [(Desk.answer("TAP 2468"), CapabilityState.verified), (Desk.answer("图里有一只猫"), .incompatible("认不出样图")),
-                                (.init(status: 400, text: #"{"error":"this model does not support image input"}"#), .incompatible("不收图片"))] {
+        for (script, state) in [(Desk.answer("TAP 2468"), CapabilityState.verified), (Desk.answer("图里有一只猫"), .incompatible(.sampleUnread)),
+                                (.init(status: 400, text: #"{"error":"this model does not support image input"}"#), .incompatible(.noImages))] {
             desk.transport.script = script
             #expect(await desk.providers.test(draft).state == state)
         }
@@ -352,7 +352,7 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         desk.secrets.canRead = false
         #expect(await desk.providers.test(draft).error == .noSecret && desk.sent == sent)
         #expect(try desk.entry(id).capability == .verified && desk.entry(id).connection == .ok && desk.providers.choices(for: .translate).last?.state == .ready)
-        for error in [ExternalError.malformed, .unsuitable("太长"), .badAddress, .insecureAddress] {
+        for error in [ExternalError.malformed, .unsuitable(.other("太长")), .badAddress, .insecureAddress] {
             var health = Health()
             health.connection = .ok; health.verdicts["m"] = ProviderVerdict()
             health.apply(ProviderTest(result: .failure(error), streams: false, connection: nil, purpose: .translate, model: "m"))

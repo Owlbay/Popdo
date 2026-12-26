@@ -23,6 +23,8 @@ public struct ProviderField: Identifiable, Equatable, Sendable {
 public struct ProviderKind: Identifiable, Equatable, Sendable {
     public var id: ServiceKind
     public var title: String
+    /// 别的语言里的 `title`，只用来认出没改过的默认名。
+    public var otherTitles: [String] = []
     /// 选类型时的图标，与「已添加」里的图标。
     public var symbol: String, entrySymbol: String
     public var order: Int
@@ -45,6 +47,16 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
                 note: String? = nil, signUp: URL? = nil, legal: String? = nil) {
         self.id = id; self.title = title; self.symbol = symbol; self.entrySymbol = entrySymbol; self.order = order
         self.address = address; self.fields = fields; self.note = note; self.signUp = signUp; self.legal = legal
+    }
+    /// 服务的名称该怎么显示。等于任一语言默认名（可带编号）的就是没改过，照现在的类型名写；改过的原样返回。
+    /// 名称必填的类型没有默认名，都是用户写的。
+    func shownName(_ saved: String) -> String {
+        guard !fields.contains(where: { $0.id == .name && $0.isRequired }) else { return saved }
+        for title in otherTitles where saved.hasPrefix(title) {
+            let number = saved.dropFirst(title.count)
+            if number.isEmpty || number.wholeMatch(of: /\ ([2-9]|[1-9][0-9]+)/) != nil { return self.title + number }
+        }
+        return saved
     }
     /// 出错时红框落在哪一格；与具体字段无关的为 nil。
     public func field(for error: ExternalError) -> ProviderField.ID? {

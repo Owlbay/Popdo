@@ -49,7 +49,7 @@ struct WhisperServer: ExternalAdapter {
 /// 模型接口的 `/v1/audio/transcriptions`。
 struct AudioTranscriptions: ExternalAdapter {
     func draft(_ input: TranscriptionInput, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft {
-        guard let model = service.model, !model.isEmpty else { throw .unsuitable("没有选模型") }
+        guard let model = service.model, !model.isEmpty else { throw .unsuitable(.noModel) }
         return input.draft(path: service.endpoint.modelPath("audio/transcriptions"), model: model, fee: service.endpoint.isLoopback ? .byService : .metered)
     }
     func authentication(for draft: RequestDraft, service: ServiceConfiguration, secret: Secret?, at date: Date) throws(ExternalError) -> Authentication { .bearer(secret) }

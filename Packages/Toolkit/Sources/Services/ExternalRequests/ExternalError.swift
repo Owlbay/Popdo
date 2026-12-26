@@ -1,6 +1,44 @@
 import Contracts
 import Foundation
 
+/// 这个服务或模型做不了的原因。它会随测试结论存进配置，所以存代号，显示时才变成字。
+public enum UnsuitableReason: Hashable, Sendable, Codable {
+    case noImages, sampleUnread, noModel
+    /// 没有代号的：适配器当场算出来的，如「5,312 / 5,000 字符」；或存着却认不出的。原样显示。
+    case other(String)
+
+    public var text: String {
+        switch self {
+        case .noImages: "不收图片"
+        case .sampleUnread: "认不出样图"
+        case .noModel: "没有选模型"
+        case .other(let text): text
+        }
+    }
+    private var stored: String {
+        switch self {
+        case .noImages: "noImages"
+        case .sampleUnread: "sampleUnread"
+        case .noModel: "noModel"
+        case .other(let text): text
+        }
+    }
+    /// 落盘仍是一个字符串，外面的结构不变：旧版存的读得出，换回旧版也不会整份读不出。
+    public init(from decoder: any Decoder) throws {
+        let stored = try decoder.singleValueContainer().decode(String.self)
+        self = switch stored {
+        case "noImages", "不收图片": .noImages   // 不译：旧版存的就是这几句
+        case "sampleUnread", "认不出样图": .sampleUnread   // 不译：同上
+        case "noModel", "没有选模型": .noModel   // 不译：同上
+        default: .other(stored)
+        }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var box = encoder.singleValueContainer()
+        try box.encode(stored)
+    }
+}
+
 /// 外接请求的非成功终态。带文字的几种由适配器给出界面文案，不得放进厂商返回的原文。
 public enum ExternalError: Error, Sendable, Equatable {
     case cancelled
@@ -12,8 +50,8 @@ public enum ExternalError: Error, Sendable, Equatable {
     /// 服务已删除。
     case noService
     case badAddress, insecureAddress
-    /// 发送前就不合适，如「5,312 / 5,000 字符」。
-    case unsuitable(String)
+    /// 发送前就不合适，或对方说做不了。
+    case unsuitable(UnsuitableReason)
     /// 适配器给的请求不合规则，没有发送。
     case malformed
     case offline
@@ -52,7 +90,8 @@ public enum ExternalError: Error, Sendable, Equatable {
         case .noService: "服务已删除"
         case .badAddress: "地址无效"
         case .insecureAddress: "不是本机地址，要用 https"
-        case .unsuitable(let text), .rejected(let text): text
+        case .unsuitable(let reason): reason.text
+        case .rejected(let text): text
         case .malformed: "没有发送：请求格式不对"
         case .offline: "没有网络"
         case .unreachable: "\(name)\(name.gap)连不上"
@@ -71,6 +110,14 @@ public enum ExternalError: Error, Sendable, Equatable {
         case .noReply(mayCharge: true): "没收到结果，可能已计费"
         case .noReply(mayCharge: false): "没收到完整结果，服务可能已处理过"
         case .badResponse: "\(name)\(name.gap)出错（返回格式不对）"
+        }
+    }
+    /// 分两行写时的标题与说明。一句就说完的没有说明。
+    public func lines(service name: String, purpose: ServicePurpose) -> (title: String, detail: String?) {
+        switch self {
+        case .noReply(mayCharge: true): ("没收到结果", "可能已计费")
+        case .noReply(mayCharge: false): ("没收到完整结果", "服务可能已处理过")
+        default: (text(service: name, purpose: purpose), nil)
         }
     }
     /// 组件的 `perform` 只能抛契约里的错误。

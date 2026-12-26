@@ -165,7 +165,7 @@ import Testing
         form.refresh()
         #expect(form.isListing && !form.canRefresh)
         #expect(await eventually { form.showsModelMenu && !form.isListing })
-        #expect(bench.reviewer.asked.isEmpty && bench.sent == 1 && form.models.map(\.state) == [.untested, .claimed, .incompatible("不收图片")])
+        #expect(bench.reviewer.asked.isEmpty && bench.sent == 1 && form.models.map(\.state) == [.untested, .claimed, .incompatible(.noImages)])
         form.purpose = .translate
         #expect(form.models.allSatisfy { $0.state == .untested } && bench.sent == 1)
         form.fillByHand()

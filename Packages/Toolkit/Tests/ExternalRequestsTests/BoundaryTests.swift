@@ -193,7 +193,7 @@ import ToolkitTestSupport
     enum Exit: CaseIterable { case finished, stale, systemOnly, deleted, cancelled, tooLarge, badFormat, longFailure, redirected }
     @Test func 超过上限时不弹确认框() async throws {
         let desk = try Desk()
-        #expect(await failure { try await desk.approve(desk.call(String(repeating: "长", count: 101))) } == .unsuitable("101 / 100 字符"))
+        #expect(await failure { try await desk.approve(desk.call(String(repeating: "长", count: 101))) } == .unsuitable(.other("101 / 100 字符")))
         #expect(desk.reviewer.asked.isEmpty)
     }
 }
