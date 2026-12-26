@@ -37,6 +37,8 @@
 | **第四步** | **打开英文** | | |
 | T28 | [语言选项与重新打开](T28-language-option.md) | T06、T21、T22，`search-navigation` 合入 | opus |
 | T30 | [译文通审](T30-review.md)，**用户过目** | T09 至 T28 | opus（没写过译文的） |
+| T33 | [通审查出的代码问题](T33-english-fixes.md) | T30 | opus |
+| T34 | [用户定的四件](T34-user-choices.md) | T30、T33 | opus |
 | T29 | [总开关](T29-switch-on.md) | T30 | opus |
 | T31 | [全部出图](T31-all-screens.md) | T29 | opus |
 | T32 | [条款、说明与真机验收](T32-acceptance.md) | T31 | 主会话与用户 |
