@@ -480,6 +480,7 @@ xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test
 | 沙盒 | 不开 | 后续要操作其他应用的窗口与读取任意目录 |
 | hardened runtime | 两种配置都写 YES | Release 按加固运行，实测 ad hoc 签名能启动。ad hoc 的 Debug 构建里 Xcode 会自动关掉；强行打开时库校验拦下调试动态库，应用起不来 |
 | `get-task-allow` | Release 不注入 | 否则任何调试器都能附加，加固失去意义 |
+| 符号表 | Release 从可执行文件里去掉，另存在 `Popdo.app.dSYM`；Debug 保留 | 带着它应用有 36.94 MiB，超过 35 MiB，去掉后 17.62 MiB。崩溃记录要用同一次构建的 dSYM 才能还原出函数名，发出去的每一版都要留着 |
 | 默认签名 | ad hoc（`-`） | 本机目前没有代码签名证书 |
 
 ```mermaid

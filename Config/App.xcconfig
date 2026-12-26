@@ -23,6 +23,10 @@ CODE_SIGN_ENTITLEMENTS = Config/App.entitlements
 ENABLE_HARDENED_RUNTIME = YES
 // Release 不注入 get-task-allow，否则等于没有加固。
 CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
+// Release 去掉可执行文件里的符号表（函数和类型的名字，约 19 MiB），否则超过 35 MiB 的上限。Xcode 先取出 dSYM，再去符号，最后签名。
+// 运行时按名字找类、找方法读的是另外的元数据，不受影响。崩溃记录里只剩地址，要用同一次构建的 Popdo.app.dSYM 还原，发出去的每一版都要留着它。
+// 只写给应用：测试要链接应用里的符号，而且只用 Debug。
+DEPLOYMENT_POSTPROCESSING[config=Release] = YES
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
 // 编译时把 App 里取字的句子抽出来，Verification/Languages/sync.sh 靠它把句子并进翻译表。包里的目标本来就会抽。
 SWIFT_EMIT_LOC_STRINGS = YES
