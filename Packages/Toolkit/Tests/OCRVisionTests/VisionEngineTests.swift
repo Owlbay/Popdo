@@ -59,12 +59,20 @@ private final class Meter: Sendable {
         #expect(meter.total == 2 && meter.now == 0 && bench.ledger.entries().isEmpty)
     }
     @Test func 图中途释放就停下_不给半份结果() async throws {
-        let picture = try image(3000, 5000), meter = Meter(), engine = engine(meter, nil)
-        let task = Task { try await engine.recognize(picture, region: nil, following: ContentSource().current) { _, _ in } }
+        let picture = try image(3000, 5000), meter = Meter(), isReleased = Mutex(false)
+        var engine = engine(meter, nil)
+        // 图释放以后这两块才做完：靠碰巧看到「正在识别」的话，机器忙时会先全部做完。
+        engine.read = { _, _ in
+            meter.enter(0)
+            defer { meter.leave(0) }
+            while !isReleased.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+            return []
+        }
+        let task = Task { [engine] in try await engine.recognize(picture, region: nil, following: ContentSource().current) { _, _ in } }
         #expect(await eventually { meter.now == 2 })
-        picture.release()
+        picture.release(); isReleased.withLock { $0 = true }
         await #expect(throws: OcrFailure.stale) { try await task.value }
-        #expect(meter.total < 28)
+        #expect(meter.total == 2 && meter.now == 0)
     }
     @Test func 只识别一块时_位置仍是整张图的() async throws {
         let meter = Meter(), region = CGRect(x: 100, y: 50, width: 300, height: 200)
