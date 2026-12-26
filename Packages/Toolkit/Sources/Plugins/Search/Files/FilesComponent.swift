@@ -53,6 +53,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 列着的时候改名、移动过的，行号不跟着变：现在的编号对行号。
     private var rowIDs: [String: String] = [:]
     private func rowID(_ pin: PinnedFile) -> String { rowIDs[pin.id] ?? pin.id }
+    /// 这次打开面板里放回、改名、移动到的位置。撤销后面板马上重查，索引与系统搜索这时可能只知道它没了，还不知道它回来了，所以自己去看。
+    private var placed: Set<String> = []
     /// 勾选改过的。收起面板后还记得，退出后不记。
     private var choices: [String: Bool] = [:]
     /// 按了「开始」，系统还在一个个问：问的是哪几处。做完自己清掉。
@@ -96,7 +98,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     }
 
     public func shutdown() async throws(ActionError) {
-        latest = nil; watching = nil; indexed = nil; located = [:]; rowIDs = [:]; keys.clear()
+        latest = nil; watching = nil; indexed = nil; located = [:]; rowIDs = [:]; placed = []; keys.clear()
         adding?.task.cancel()   // 剩下的不再问用户要授权
         let running = Array(queries.values)
         running.forEach { $0.cancel() }
@@ -202,6 +204,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let run = FileSearch(request, settings: settings, roots: isStart ? fileIndex.map { _ in [] } : fileIndex?.roots, update: update)
         let isAgain = latest?.mode == .start && latest?.request.session == request.session
         if run.mode == .browsing, let latest, let folder = run.place { run.keeping = latest.names(in: folder) }
+        run.placed = placed
+        // 只有正文对得上的，名称认不出来：原来列着它的还是这几个字，就照样要。
+        if let latest, latest.request.text == request.text, run.searchesContents { run.placedByText = placed.filter { latest.found[$0]?.level == 4 } }
         latest = run
         if isStart {
             if !isAgain { located = [:]; rowIDs = [:] }
@@ -236,6 +241,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     public func searchEnded(_ session: UUID) {
         if settings.opens.hasExpired() { changeOpens { $0.prune() } }
         if indexed?.session == session { indexed = nil }
+        placed = []
         guard latest?.request.session == session else { return }
         latest = nil; keys.clear()
         queries.values.forEach { $0.cancel() }
@@ -622,18 +628,21 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let places = FilePlaces(settings, fileIndex?.roots)
         return items.filter { !places.isHidden($0.path) }
     }
-    /// 打开过的、固定的自己去看：索引每类只给前 200 条，名称长的常用文件可能不在里面。变成了文件夹的（或反过来）、被略过的不要。
+    /// 打开过的、固定的、刚放好的自己去看：索引每类只给前 200 条，名称长的常用文件可能不在里面。变成了文件夹的（或反过来）、被略过的不要。
     private func askOpened(_ run: FileSearch) async {
         guard isWanted(run), run.pending.contains(.opened) else { return }
         guard let disk = try? context.service(.fileDisk) else { return finish(run, .opened) }
-        let matcher = FileMatcher(run.query), place = run.level?.contents.path, known = run.known.filter { item in place.map { FilePlaces.contains(item.path, in: $0) } ?? true }, mounts = files.mounts().map(\.path)
-        let named = await lane.run(nil) { [keys] in known.filter { matcher.level(keys.key(($0.path as NSString).lastPathComponent)) != nil } } ?? []
+        let matcher = FileMatcher(run.query), place = run.level?.contents.path, known = run.known.filter { item in place.map { FilePlaces.contains(item.path, in: $0) } ?? true }, mounts = files.mounts().map(\.path), byText = run.placedByText
+        let named = await lane.run(nil) { [keys] in known.filter { byText.contains($0.path) || matcher.level(keys.key(($0.path as NSString).lastPathComponent)) != nil } } ?? []
         guard isWanted(run) else { return }
-        let filter = FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: place, inContents: false)
+        func filter(inContents: Bool) -> FileFilter { FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: place, inContents: inContents) }
+        let filters = (name: filter(inContents: false), text: filter(inContents: true))
         let disks = Dictionary(grouping: reachable(named)) { item in mounts.filter { FilePlaces.contains(item.path, in: $0) }.max { $0.count < $1.count } ?? "/" }
         // 只是补上名额以外的，盘不答复时不能让这次查询一直答不完：等一小会儿就先算答完，答了再补。
         let bell = start { [weak self] in
             try? await Task.sleep(for: .milliseconds(80))
+            // 要看的里面有刚放好的就多等一会儿：先算答完，选中的那一行会被说成失效，按下的键就白按了。
+            if named.contains(where: { run.placed.contains($0.path) }) { try? await Task.sleep(for: .seconds(2)) }
             self?.finish(run, .opened)
         }
         defer { bell.cancel() }
@@ -644,10 +653,11 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                     guard await files.look(mount) != nil else { return [] }
                     let items = await self.reachable(items)   // 等的时候可能撤了权
                     return await lane.run(nil) {
-                        var filter = filter
+                        var filters = filters
                         return items.compactMap { item in
                             guard case .found(let facts) = disk.look(item.path) else { return nil }
-                            return filter.hit(SpotlightFile(path: item.path, kind: facts.kind, modified: facts.modified, size: facts.size), facts).flatMap { item.id == nil || $0.openID == item.id ? $0 : nil }
+                            let file = SpotlightFile(path: item.path, kind: facts.kind, modified: facts.modified, size: facts.size)
+                            return (byText.contains(item.path) ? filters.text.hit(file, facts) : filters.name.hit(file, facts)).flatMap { item.id == nil || $0.openID == item.id ? $0 : nil }
                         }
                     } ?? []
                 }
@@ -912,6 +922,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     }
     /// 查出来的不动：那一行标着「已处理」，撤销后面板会重问。「固定」一组里可能还列着它里面的，要换成新位置。
     private func follow(from old: String, to new: String) async {
+        placed.remove(old); placed.insert(new)
+        // 放回的是文件夹：正列着的、在它里面的也跟着回来了，索引同样还不知道。
+        if let latest { placed.formUnion(latest.found.sorted { FilePlaces.contains($0.path, in: new) }.map(\.path)) }
         guard !settings.pins.isEmpty || !settings.aliases.isEmpty, let disk = try? context.service(.fileDisk) else { return }
         guard let (from, to) = await lane.run(nil, { (disk.spot(of: old), disk.spot(of: new)) }), let from, let to, let preferences = try? context.service(.preferences) else { return }
         var renamed: [String: String] = [:]

@@ -228,6 +228,17 @@ private final class GIFStand: Stand { override nonisolated class var manifest: C
     var held: [String] { ["search.apps", "search.files"].flatMap { app.ledger.entries(of: $0).map(\.label) } }
     func scanned(_ count: Int = 1) async -> Bool { await soon { index?.isIdle == true && index?.roots.count == count && index?.roots.allSatisfy { $0.display == .current } == true } }
 
+    func isIndexed(_ path: String) async -> Bool? {
+        let query = FileQuery(SearchRequest(session: UUID(), text: ((path as NSString).lastPathComponent as NSString).deletingPathExtension))
+        return try? await index?.query(query, limit: 200).hits.contains { $0.path == path }
+    }
+    /// 等选中的这一行能做 `title`。等不到就说停在哪里。
+    func ready(_ title: String, _ path: String, in model: SearchModel) async throws {
+        if await soon({ model.selected?.unavailable == nil && model.selected?.item.actions.contains { $0.title == title } == true && !model.isWorking }) { return }
+        let row = model.selected, isIndexed = await isIndexed(path)
+        try #require(Bool(false), "等不到「\(title)」：选中 \(row?.id.item ?? "没有")，unavailable \(row?.unavailable ?? "nil")，动作 \(row?.item.actions.map(\.title) ?? [])，isLoading \(model.isLoading)，isWorking \(model.isWorking)，底栏 \(model.status ?? "nil")，磁盘上\(FileManager.default.fileExists(atPath: path) ? "有" : "没有")，索引里\(isIndexed.map { $0 ? "有" : "没有" } ?? "问不出来")")
+    }
+
     /// 正式的面板，造出来但不显示。
     func panel() -> SearchPanel {
         let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: app.dialogs.show)
@@ -462,8 +473,8 @@ extension SearchModel {
         panel.begin(); defer { panel.dismiss() }
         bench.app.launch(); #expect(await bench.scanned()); #expect(await type("报价", in: panel) && model.selected?.id.item == file)
         func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
-        // 撤销以后索引要过一会儿才跟上，等那一行回来再接着做。
-        func choose(_ title: String) async throws { #expect(await soon { model.selected?.unavailable == nil && model.selected?.item.actions.contains { $0.title == title } == true && !model.isWorking }); if !model.isActionsOpen { model.toggleActions() }; model.selectAction(try #require(model.actions.first { $0.title == title }).id); enter() }
+        // 撤销以后面板要重查，等那一行答回来再接着做。
+        func choose(_ title: String) async throws { try await bench.ready(title, file, in: model); if !model.isActionsOpen { model.toggleActions() }; model.selectAction(try #require(model.actions.first { $0.title == title }).id); enter() }
         func enter() { let field = model.isActionsOpen ? panel.layerField : panel.field; if let editor = field.currentEditor() as? NSTextView { _ = panel.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) } }
         func undo(_ status: String) async throws { #expect(await soon { model.status == status && model.statusButton == .undo }, "\(model.status ?? "没有")"); model.undo(); #expect(await soon { !model.isWorking && exists(file) && model.selected?.isDone == false && !model.isLoading }) }
 
@@ -488,6 +499,18 @@ extension SearchModel {
         model.move(1); enter(); #expect(await soon { bench.hands.log == ["纸上谈.app 报价.txt"] })
         if !panel.isOpen { panel.begin(); #expect(await type("报价", in: panel)) }
         #expect(panel.performKeyEquivalent(with: key(17, "t", [.option, .command]))); #expect(await soon { bench.hands.log.last == "终端 工作" } && bench.alerts.isEmpty)
+    }
+    /// 用户看一眼「已移到废纸篓」再按撤销，索引早就记下它不在了；放回来的要再过一会儿才知道。
+    @Test func 撤销时索引还当它不在_那一行照样能接着用() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
+        let file = try bench.file("工作/报价.txt"); panel.begin(); defer { panel.dismiss() }
+        bench.app.launch(); #expect(await bench.scanned()); #expect(await type("报价", in: panel) && model.selected?.id.item == file)
+        panel.perform(try #require(model.selected?.item.actions.first { $0.id == "trash" })); #expect(await soon { model.statusButton == .undo })
+        // 不等系统的通知，直接让索引重看一遍。
+        let index = try #require(bench.index); index.refresh(try #require(index.roots.first?.id)); #expect(await bench.scanned())
+        #expect(await bench.isIndexed(file) == false)
+        model.undo(); #expect(await soon { !model.isWorking && model.selected?.isDone == false && !model.isLoading } && FileManager.default.fileExists(atPath: file))
+        try await bench.ready("移动到…", file, in: model)
     }
     @Test func 位置被同名的另一个占了_面板里不动它() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model

@@ -155,7 +155,7 @@ import Words
             if asksSkipped { pending.insert(.skipped) }
             if !isChoosing, !isTooShort { pending.insert(.places) }
         }
-        if !known.isEmpty, mode == .blank || !query.words.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
+        if !known.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
         if pending.contains(.names), !isTooShort, searchesContents { pending.insert(.contents) }
         if !named.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.aliases) }
         return pending
@@ -185,12 +185,16 @@ import Words
     }
     /// 正显示着的时候改了别名。这一行留着，等重查才走。
     func forgetAlias(of path: String) { aliases[path] = nil }
-    /// 自己去看一眼的：打开过的与固定的。`id` 见 `FileHit.openID`，nil 是只认位置。
+    /// 刚在这里放回、改名、移动到的位置，索引与系统搜索可能还不知道。`placedByText` 是其中原来只有正文对得上的。
+    var placed: Set<String> = [], placedByText: Set<String> = []
+    /// 自己去看一眼的：打开过的、固定的与刚放好的。`id` 见 `FileHit.openID`，nil 是只认位置。
     var known: [(path: String, id: String?)] {
+        if mode == .spots { return [] }
         let recent = opens.recent.map { (path: $0.path, id: $0.id ?? "") }
         if mode == .blank { return recent }
-        let fixed = Set(pins.map(\.place.path))
-        return pins.map { (path: $0.place.path, id: nil) } + recent.filter { !fixed.contains($0.path) }
+        // 只写条件时不看打开过的与固定的。
+        let own = query.words.isEmpty ? placed : placed.union(pins.map(\.place.path))
+        return own.map { (path: $0, id: nil) } + (query.words.isEmpty ? [] : recent.filter { !own.contains($0.path) })
     }
     /// 读到了这一层以后，哪几路还问得成。
     var asksIndexNow: Bool { pending.contains(.index) && asksIndex }

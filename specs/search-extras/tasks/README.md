@@ -25,6 +25,7 @@
 | E19 | [可选：锁屏与睡眠](E19-lock-sleep.md) | 用户定：不做 | opus |
 | E20 | [可选：给应用或文件夹绑全局快捷键](E20-target-hotkeys.md) | 用户定：这批不做，另写规格 | opus |
 | E21 | [条款与验收](E21-docs-and-audit.md) | 全部选了要做的卡、T16 | opus |
+| E22 | [撤销后那一行偶尔一直不能用](E22-undo-row-stuck.md)，后补 | 无 | opus |
 
 ```mermaid
 flowchart LR

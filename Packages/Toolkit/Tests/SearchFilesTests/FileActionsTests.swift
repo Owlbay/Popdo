@@ -289,6 +289,45 @@ import ToolkitTestSupport
         try FileManager.default.removeItem(at: work.trashFolder)
         #expect(await reason { try await again.undo?() } == "放不回去，它已经不在废纸篓了")
     }
+    /// 撤销后面板马上重查，索引与系统搜索这时只知道它没了，还不知道它回来了。
+    @Test(arguments: ["trash", "rename", "move"]) func 撤销后几路都还当它不在_重查照样有它_接着能用(_ id: String) async throws {
+        let path = try write("工作/报价.pdf", "付款"), folder = try make("归档"), session = UUID()
+        bench.settings.searchesContent = true; bench.fakes.files.onPick = { _ in URL(filePath: folder) }
+        func found(_ text: String) async throws -> [SearchResult] { let answer = try await bench.search(text, session: session); #expect(answer.isDone); return answer.items }
+        // 靠名称、只写条件、只有正文对得上。
+        for (text, isInText) in [("报价", false), ("ext:pdf ", false), ("付款", true)] {
+            bench.spotlight.set { $0.names = isInText ? [] : [[file(path)]]; $0.contents = isInText ? [[file(path)]] : [] }
+            let row = try #require(try await found(text).first), done = id == "rename" ? try await edit(row).commit("合同.md") : try await change(id, row)
+            bench.spotlight.set { $0.names = []; $0.contents = [] }
+            try await done.undo?()
+            let again = try await found(text); #expect(again.map(\.id) == [path], "\(text)")
+            #expect(await again.first?.verify?() == nil)
+            let twice = try await change("trash", try #require(again.first)); #expect(try await found(text).isEmpty)   // 真没了的不列
+            try await twice.undo?()
+        }
+        #expect(try await found("报价").count == 1); #expect(try await found("合同").isEmpty)
+        try await component().searchEnded(session); #expect(try await found("报价").isEmpty)   // 收起面板就不再替它们说
+    }
+    /// 面板只留选中的那一行，别的不在答复里就从列表里撤掉了。
+    @Test(arguments: ["trash", "rename", "move"]) func 撤销的是文件夹_原来列着的_在它里面的也都还在(_ id: String) async throws {
+        let folder = try make("报价"), inner = try write("报价/2026/报价单.pdf"), byText = try write("报价/合同.md", "报价"), gone = try write("报价/报价旧.md"), other = try write("报价表.pdf"), target = try make("归档")
+        bench.settings.searchesContent = true; bench.fakes.files.onPick = { _ in URL(filePath: target) }
+        bench.spotlight.set { $0.names = [[file(folder, kind: .folder), file(inner), file(gone), file(other)]]; $0.contents = [[file(byText)]] }
+        let rows = try await bench.search("报价").items, row = try #require(rows.first { $0.id == folder }); #expect(Set(rows.map(\.id)) == [folder, inner, byText, gone, other])
+        let done = id == "rename" ? try await edit(row).commit("改过") : try await change(id, row)
+        bench.spotlight.set { $0.names = [[file(other)]]; $0.contents = [] }
+        try await done.undo?(); try FileManager.default.removeItem(atPath: gone)
+        for _ in 0..<2 {
+            let again = try await bench.search("报价"); #expect(again.isDone && Set(again.items.map(\.id)) == [folder, inner, byText, other])   // 真没了的不列
+            for item in again.items { #expect(await item.verify?() == nil) }
+        }
+    }
+    @Test func 撤销后磁盘答得慢_没看到之前不说没有() async throws {
+        let path = try write("报价.pdf"), done = try await change("trash", row(path)); try await done.undo?()
+        bench.spotlight.set { $0.names = [] }; bench.bench.capabilities.register(.fileDisk) { _ in SlowDisk(path) }
+        let answer = try await bench.search("报价")
+        #expect(answer.items.map(\.id) == [path] && !answer.batches.contains { $0.isFinal && $0.items.isEmpty })
+    }
     @Test func 取消选文件夹_取消复制_都只是取消_什么也不留() async throws {
         let path = try write("报价.pdf", "甲"), folder = try make("归档"), item = try await row(path)
         for id in ["move", "copy"] { await #expect(throws: ActionError.cancelled) { _ = try await self.change(id, item) } }
@@ -408,4 +447,18 @@ import ToolkitTestSupport
         #expect(try JSONDecoder().decode(FilesSettings.self, from: old) == settings && settings.terminal == nil)
         settings.terminal = URL(filePath: "/应用/甲.app"); #expect(try JSONDecoder().decode(FilesSettings.self, from: JSONEncoder().encode(settings)).terminal?.path == "/应用/甲.app")
     }
+}
+
+/// 看 `slow` 要等一会儿的磁盘。
+private struct SlowDisk: FileDisk {
+    let slow: String, disk = SystemFileDisk()
+    init(_ slow: String) { self.slow = slow }
+    func look(_ path: String) -> FileLook { if path == slow { Thread.sleep(forTimeInterval: 0.3) }; return disk.look(path) }
+    func head(_ path: String, _ count: Int) -> Data? { disk.head(path, count) }
+    func list(_ folder: String, limit: Int) -> FolderLook { disk.list(folder, limit: limit) }
+    func volumes() -> [String] { [] }
+    func leadsToFolder(_ path: String) -> Bool { disk.leadsToFolder(path) }
+    func names(in folder: String) -> [String]? { disk.names(in: folder) }
+    func spot(of path: String) -> VolumeSpot? { disk.spot(of: path) }
+    func path(of spot: VolumeSpot) -> String? { disk.path(of: spot) }
 }

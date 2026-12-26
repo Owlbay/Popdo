@@ -167,6 +167,17 @@ import ToolkitTestSupport
         bench.disk.unstick(); await answer.task?.value
         #expect(answer.isDone && answer.titles == ["远.md"] && answer.last?.emptyText == nil)
     }
+    /// 只有要看的正是刚放好的，才值得多等那 2 秒。
+    @Test func 刚改过别的名称_不答复的盘不让这次多等() async throws {
+        try await mount(Self.far); let new = Self.work + "/合同.md"
+        put(new, 1); opened(Self.far + "/远.md", 2); await (try await bench.component()).files.moved(Self.work + "/旧.md", new)
+        bench.disk.stick(Self.far); defer { bench.disk.unstick() }
+        for (text, category) in [("远", nil), ("", SearchCategory.files)] {
+            let begun = ContinuousClock.now, answer = try await bench.start(text, only: category)
+            #expect(await eventually { answer.isDone } && ContinuousClock.now - begun < .seconds(2), "「\(text)」")
+        }
+        #expect(try await bench.start("合同").followed().titles == ["合同.md"])
+    }
     @Test func 在文件夹里找_更深处的盘不答复_照样答完_答了再补() async throws {
         let inner = Self.work + "/甲"
         try await mount(inner)
