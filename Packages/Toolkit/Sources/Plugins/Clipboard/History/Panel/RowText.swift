@@ -1,36 +1,39 @@
 import Foundation
+import Words
 
 /// 时间、大小与命中词的写法。纯函数。
 enum RowText {
     /// 列表行尾：今天 9:32、昨天、七天内写周几、更早写日期，跨年带年份。
-    static func time(_ date: Date, now: Date, _ calendar: Calendar = .current) -> String {
+    static func time(_ date: Date, now: Date, _ calendar: Calendar = .current, locale: Locale = Words.locale) -> String {
         switch days(date, now, calendar) {
-        case 0: clock(date, calendar)
-        case 1: "昨天"
-        default: day(date, now, calendar)
+        case 0: clock(date, calendar, locale)
+        case 1: tr("昨天")
+        default: day(date, now, calendar, locale)
         }
     }
     /// 预览栏：同一套日子的写法，都带上几点几分。
-    static func moment(_ date: Date, now: Date, _ calendar: Calendar = .current) -> String {
-        let day = switch days(date, now, calendar) {
-        case 0: "今天"
-        case 1: "昨天"
-        default: day(date, now, calendar)
+    static func moment(_ date: Date, now: Date, _ calendar: Calendar = .current, locale: Locale = Words.locale) -> String {
+        let clock = clock(date, calendar, locale)
+        return switch days(date, now, calendar) {
+        case 0: tr("今天 \(clock)")
+        case 1: tr("昨天 \(clock)")
+        // 预览栏窄，英文 12 小时制下「Dec 23, 2025 at 12:26 PM」放不下：跨年的日期写成数字。
+        default: String(format: tr(key: .init("history.moment", defaultValue: "%1$@ %2$@", comment: "哪一天、几点几分复制的")), day(date, now, calendar, locale, isNumeric: locale.language.languageCode == .english), clock)
         }
-        return "\(day) \(clock(date, calendar))"
     }
     private static func days(_ date: Date, _ now: Date, _ calendar: Calendar) -> Int {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
     }
-    private static func clock(_ date: Date, _ calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    private static func style(_ calendar: Calendar, _ locale: Locale) -> Date.FormatStyle { Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone) }
+    /// 小时不补零，12 或 24 小时制跟用户。
+    private static func clock(_ date: Date, _ calendar: Calendar, _ locale: Locale) -> String {
+        style(calendar, locale).hour(.defaultDigits(amPM: .abbreviated)).minute(.twoDigits).format(date)
     }
-    private static func day(_ date: Date, _ now: Date, _ calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
-        if (2...6).contains(days(date, now, calendar)) { return "周" + ["日", "一", "二", "三", "四", "五", "六"][(parts.weekday ?? 1) - 1] }
-        let text = "\(parts.month ?? 0)月\(parts.day ?? 0)日"
-        return parts.year == calendar.component(.year, from: now) ? text : "\(parts.year ?? 0)年\(text)"
+    private static func day(_ date: Date, _ now: Date, _ calendar: Calendar, _ locale: Locale, isNumeric: Bool = false) -> String {
+        let style = style(calendar, locale)
+        if (2...6).contains(days(date, now, calendar)) { return style.weekday(.abbreviated).format(date) }
+        if calendar.component(.year, from: date) == calendar.component(.year, from: now) { return style.month().day().format(date) }
+        return (isNumeric ? style.year(.twoDigits).month(.defaultDigits).day() : style.year().month().day()).format(date)
     }
 
     /// 1 MB = 1024 × 1024 字节，1 GB = 1024 MB，与容量上限同一种算法。
@@ -39,17 +42,17 @@ enum RowText {
         let (value, unit) = bytes < 1 << 30 ? (Double(bytes) / Double(1 << 20), "MB") : (Double(bytes) / Double(1 << 30), "GB")
         return (value < 9.95 && (value * 10).rounded().truncatingRemainder(dividingBy: 10) != 0 ? String(format: "%.1f ", value) : "\(Int(value.rounded())) ") + unit
     }
-    /// 满千加千分位，不随系统的地区变。
-    static func grouped(_ number: Int) -> String { number.formatted(.number.locale(Locale(identifier: "zh-Hans"))) }
-    static func count(_ count: Int) -> String { "\(grouped(count)) 条" }
+    /// 满千加千分位。
+    static func grouped(_ number: Int) -> String { number.formatted(.number.locale(Words.locale)) }
+    static func count(_ count: Int) -> String { tr("\(count) 条") }
     /// 「12,480 条，8.6 GB」，大小是磁盘上实际占的。
-    static func amount(_ usage: Usage) -> String { "\(count(usage.count))，\(size(usage.bytes))" }
+    static func amount(_ usage: Usage) -> String { tr("\(count(usage.count))，\(size(usage.bytes))") }
 
     // MARK: 保存策略的档位。「不限」由用的地方写：开启前确认里是「不限时间」
 
-    static func days(_ days: Int) -> String { days == 365 ? "1 年" : "\(days) 天" }
+    static func days(_ days: Int) -> String { days == 365 ? tr("1 年") : tr("\(days) 天") }
     /// 只有档位菜单里写「1 万条」，别处都用 `count(_:)`。
-    static func countStep(_ count: Int) -> String { count == 10_000 ? "1 万条" : Self.count(count) }
+    static func countStep(_ count: Int) -> String { count == 10_000 ? tr("1 万条") : Self.count(count) }
     static func capacity(_ megabytes: Int) -> String { size(megabytes << 20) }
 
     /// 所在文件夹的末两级：「二期 / 验收」。
@@ -69,5 +72,5 @@ enum RowText {
     }
 }
 extension HistoryKind {
-    var title: String { switch self { case .text: "文本"; case .url: "网址"; case .image: "图片"; case .files: "文件" } }
+    var title: String { switch self { case .text: tr("文本"); case .url: tr("网址"); case .image: tr("图片"); case .files: tr("文件") } }
 }

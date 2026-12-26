@@ -2,12 +2,13 @@ import CoreGraphics
 import Contracts
 import Foundation
 import Observation
+import Words
 
 /// 面板的全部状态与规则，不涉及窗口。
 @MainActor @Observable final class HistoryPanelModel {
     enum Filter: CaseIterable {
         case all, text, url, image, files
-        var title: String { switch self { case .all: "全部"; case .text: "文本"; case .url: "网址"; case .image: "图片"; case .files: "文件" } }
+        var title: String { kind?.title ?? tr("全部") }
         var kind: HistoryKind? { switch self { case .all: nil; case .text: .text; case .url: .url; case .image: .image; case .files: .files } }
     }
     struct Action: Identifiable {
@@ -289,16 +290,16 @@ import Observation
     var actions: [Action] {
         guard let row = selected else { return [] }
         typealias Keys = HistoryComponent.Keys
-        var actions = [Action(id: "copy", title: "复制", symbol: "square.on.square", key: Keys.copy, kind: .copy)]
+        var actions = [Action(id: "copy", title: tr("复制"), symbol: "square.on.square", key: Keys.copy, kind: .copy)]
         switch row.kind {
-        case .text, .url: actions.append(Action(id: "copyPlain", title: "复制为纯文本", symbol: "t.square", key: Keys.copyPlain, kind: .copyPlain))
+        case .text, .url: actions.append(Action(id: "copyPlain", title: tr("复制为纯文本"), symbol: "t.square", key: Keys.copyPlain, kind: .copyPlain))
         // 「编辑」按动作编号认；它没开就没有这个键。
         case .image: actions += imageActions.map { Action(id: $0.id.rawValue, title: $0.title, symbol: $0.symbol, key: $0.id == Self.edit ? Keys.edit : nil, kind: .hand($0)) }
         case .files: break
         }
         return actions + [
-            Action(id: "favorite", title: row.isFavorite ? "取消收藏" : "收藏", symbol: row.isFavorite ? "star.fill" : "star", key: Keys.favorite, kind: .favorite, isApart: true),
-            Action(id: "delete", title: "删除", symbol: "trash", key: Keys.delete, kind: .delete, isApart: true, isDestructive: true),
+            Action(id: "favorite", title: row.isFavorite ? tr("取消收藏") : tr("收藏"), symbol: row.isFavorite ? "star.fill" : "star", key: Keys.favorite, kind: .favorite, isApart: true),
+            Action(id: "delete", title: tr("删除"), symbol: "trash", key: Keys.delete, kind: .delete, isApart: true, isDestructive: true),
         ]
     }
     private static let edit: ActionID = "capture.editor.open"
@@ -359,12 +360,12 @@ import Observation
                 refused = (await history.copy(row.id, plain: isPlain)).map { ($0.text, $0.isPermanent) }
                 if refused == nil { self?.onFinish() }
             case .hand(let target):
-                refused = (await history.hand(row.id, to: target)).map { _ in ("没有打开：图片读不出来", true) }
+                refused = (await history.hand(row.id, to: target)).map { _ in (tr("没有打开：图片读不出来"), true) }
             case .favorite:
                 // 选中移到下一行；到了末行就留在原处。
-                do throws(ActionError) { try await history.setFavorite(row.id, !row.isFavorite); self?.leave(row.id); refused = nil } catch { refused = ("没有更改收藏，再试一次", false) }
+                do throws(ActionError) { try await history.setFavorite(row.id, !row.isFavorite); self?.leave(row.id); refused = nil } catch { refused = (tr("没有更改收藏，再试一次"), false) }
             case .delete:
-                do throws(ActionError) { try await history.delete(row.id); refused = nil } catch { refused = ("没有删除，再试一次", false) }
+                do throws(ActionError) { try await history.delete(row.id); refused = nil } catch { refused = (tr("没有删除，再试一次"), false) }
             }
             guard let self else { return }
             isBusy = false

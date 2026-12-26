@@ -12,7 +12,17 @@ import Testing
             (date(2026, 12, 24, 9, 5), "9:05", "今天 9:05"), (date(2026, 12, 23, 23, 59), "昨天", "昨天 23:59"), (date(2026, 12, 22, 16, 40), "周二", "周二 16:40"),
             (date(2026, 12, 18, 0, 0), "周五", "周五 0:00"), (date(2026, 12, 17, 23, 0), "12月17日", "12月17日 23:00"), (date(2025, 11, 30, 8, 0), "2025年11月30日", "2025年11月30日 8:00"),
         ]
-        for (time, row, moment) in cases { #expect((RowText.time(time, now: now, calendar), RowText.moment(time, now: now, calendar)) == (row, moment)) }
+        // 地区与小时制写明，不跟跑测试的这台机器。
+        let china = Locale(identifier: "zh_CN")
+        for (time, row, moment) in cases { #expect((RowText.time(time, now: now, calendar, locale: china), RowText.moment(time, now: now, calendar, locale: china)) == (row, moment)) }
+    }
+    @Test func 时间_十二小时制与英文地区() {
+        let now = date(2026, 12, 24, 10, 0), today = date(2026, 12, 24, 9, 5), lastYear = date(2025, 11, 30, 20, 0)
+        let american = Locale(identifier: "zh-Hans_US"), english = Locale(identifier: "en_US")
+        #expect(RowText.time(today, now: now, calendar, locale: american) == "上午9:05" && RowText.moment(lastYear, now: now, calendar, locale: american) == "2025年11月30日 晚上8:00")
+        // 系统在上午、下午前放的是窄的不换行空格。
+        #expect(RowText.time(today, now: now, calendar, locale: english) == "9:05\u{202F}AM" && RowText.time(lastYear, now: now, calendar, locale: english) == "Nov 30, 2025")
+        #expect(RowText.moment(lastYear, now: now, calendar, locale: english) == "11/30/25 8:00\u{202F}PM")
     }
     @Test func 大小() {
         #expect([0, 1, 214 * 1024, 1 << 20, 3 << 19, 42 << 20].map(RowText.size) == ["0 KB", "1 KB", "214 KB", "1 MB", "1.5 MB", "42 MB"])

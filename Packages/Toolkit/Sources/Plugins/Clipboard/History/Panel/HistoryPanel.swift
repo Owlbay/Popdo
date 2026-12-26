@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 组件只经它开关面板；测试换成不显示的。
 @MainActor protocol HistoryPanelShowing: AnyObject {
@@ -19,7 +20,7 @@ final class HistoryPanel: FloatingPanel, HistoryPanelShowing, NSTextFieldDelegat
         self.model = model
         field = Self.makeField()
         super.init(content: NSHostingView(rootView: HistoryPanelView(model: model, field: field)), style: Style(takesKeyboard: true, closesOnResign: true, radius: HistoryLayout.radius))
-        title = "剪贴板历史"
+        title = tr("剪贴板历史")
         field.delegate = self
         placeAsPanel(tallest: HistoryLayout.tallest)
     }
@@ -29,8 +30,8 @@ final class HistoryPanel: FloatingPanel, HistoryPanelShowing, NSTextFieldDelegat
         field.focusRingType = .none   // 面板里唯一的焦点，光标就是标记
         field.font = .systemFont(ofSize: 20)
         field.cell?.isScrollable = true
-        field.setPlaceholder("搜索")
-        field.setAccessibilityLabel("搜索剪贴板历史"); field.cell?.setAccessibilityLabel("搜索剪贴板历史")   // 旁白读的是 cell
+        field.setPlaceholder(tr("搜索"))
+        field.setAccessibilityLabel(tr("搜索剪贴板历史")); field.cell?.setAccessibilityLabel(tr("搜索剪贴板历史"))   // 旁白读的是 cell
         return field
     }
     override func becomeKey() {
@@ -74,7 +75,8 @@ final class HistoryPanel: FloatingPanel, HistoryPanelShowing, NSTextFieldDelegat
     /// 焦点一直在输入框里，旁白不会自己读出列表的变化。
     private func announce() {
         guard let row = model.selected else { return }
-        let line = [row.title, row.isFavorite ? "收藏" : "", RowText.time(row.copiedAt, now: model.now)].filter { !$0.isEmpty }.joined(separator: "，")
+        let time = RowText.time(row.copiedAt, now: model.now)
+        let line = row.isFavorite ? tr("\(row.title)，收藏，\(time)") : tr("\(row.title)，\(time)")
         let text = model.actionIndex.map { model.actions[$0].title } ?? line
         AccessibilityNotification.Announcement(text).post()
     }

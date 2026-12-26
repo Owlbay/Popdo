@@ -1,5 +1,6 @@
 import AppKit
 import AppWords
+@testable import ClipboardHistory
 import Contracts
 import Hotkeys
 import PluginRuntime
@@ -124,7 +125,7 @@ struct Screen {
             // 「警告」「简介」是系统给图标的名字。
             "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
             "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),
-            "提示窗-清除数据": alert(plugin("Clipboard"), made: ["MB"]), "提示窗-重置设置": alert(plugin("Clipboard")),
+            "提示窗-清除数据": alert(plugin("Clipboard"), made: ["MB"]), "提示窗-剪贴板": Screen(plugin("Clipboard")), "提示窗-重置设置": alert(plugin("Clipboard")),
             "提示窗-失败": alert(["App/Shell"] + plugin("Capture/Pin", "Record/Video")), "提示窗-失败-没有权限": alert(["App/Shell", contracts]),
             "提示窗-允许": Screen(["App/Shell", contracts], made: ["测试用途", "Popdo"]), "提示窗-占着": alert(["App/Shell", host], made: film),
             "提示窗-重置宿主": alert(["App/Composition"]), "提示窗-没停干净": alert([], made: ["Clipboard History", "记录", "kB"]),
@@ -365,6 +366,18 @@ struct Screen {
         await show("删除服务") { removal }
         _ = await ProviderDialogs.testFailed("DeepL", "", isKeyInvalid: true, ask); let invalid = try #require(shown)
         await show("密钥无效") { invalid }
+    }
+    /// 剪贴板历史的三种询问（开启前、清除、调低），提示窗由宿主画。
+    @Test(drawing) func 剪贴板的提示窗() async throws {
+        let app = try stage.launch(isFormal: true)
+        func show(_ name: String, _ question: Question) async { await stage.check("提示窗-剪贴板-\(name)") { let alert = SystemPrompts.alert(for: question, picked: QuestionChoice(nil)); alert.layout(); return alert.window } }
+        await show("开启", HistoryConsent.question(Policy(), count: 0))
+        await show("开启-已有记录", HistoryConsent.question(Policy(), count: 1280))
+        let prompts = AskedPrompts()
+        _ = await HistoryQuestions.clear(HistorySummary(count: 1280, bytes: 1, favorites: 6), prompts)
+        _ = await HistoryQuestions.lower(to: RowText.days(30), of: .url, .init(removed: 1200, favoritesExceed: true), prompts)
+        await show("清除", prompts.asked[0])
+        await show("调低", prompts.asked[1])
     }
     /// 要先有权限、有会话在跑、或做到一半失败才弹的提示窗。
     @Test(drawing) func 平时出不来的提示窗() async throws {
@@ -620,4 +633,9 @@ struct Screen {
         await show("读不了", .failure(.unreadable("登录报错.png")))
         await show("松手放入", .success(item(.image, "登录报错.png", nil))) { $0.isHovering = true }
     }
+}
+
+@MainActor private final class AskedPrompts: Prompts {
+    var asked: [Question] = []
+    func ask(_ question: Question) async -> Answer { asked.append(question); return Answer(button: "cancel") }
 }

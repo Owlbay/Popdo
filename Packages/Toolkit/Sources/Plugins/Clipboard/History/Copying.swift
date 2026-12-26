@@ -1,4 +1,5 @@
 import Foundation
+import Words
 
 /// 把一条历史放回剪贴板。先备齐再写，备不齐就不碰剪贴板（HIS-05）。
 enum Copying {
@@ -6,9 +7,9 @@ enum Copying {
         case imageUnreadable, filesMissing(Int), notWritten
         var text: String {
             switch self {
-            case .imageUnreadable: "没有复制：图片读不出来"
-            case .filesMissing(let count): "没有复制：有 \(count) 个文件找不到"
-            case .notWritten: "没能写入剪贴板，再试一次"
+            case .imageUnreadable: tr("没有复制：图片读不出来")
+            case .filesMissing(let count): tr("没有复制：有 \(count) 个文件找不到")
+            case .notWritten: tr("没能写入剪贴板，再试一次")
             }
         }
         /// 再试也没用，只能删掉这一条。

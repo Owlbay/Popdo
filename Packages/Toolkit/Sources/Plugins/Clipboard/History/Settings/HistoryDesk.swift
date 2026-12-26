@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 正在进行的一次删除：按条件清理的，或改紧策略之后的。按目录存一份，不归设置页：换页、关设置窗都接着做。
 @MainActor final class Cleaning {
@@ -144,7 +145,7 @@ import Foundation
         let now = now()
         func ask(_ live: HistoryComponent) async throws(ActionError) -> CleanupPlan {
             try await open(live)
-            return try await live.use("预览清理") { store throws(StoreError) in try await store.preview(cleanup, now: now) }
+            return try await live.use(tr("预览清理")) { store throws(StoreError) in try await store.preview(cleanup, now: now) }
         }
         if let live, live.isReady { return try await ask(live) }
         guard let folder = folder() else { return CleanupPlan() }
@@ -248,7 +249,7 @@ import Foundation
             let result = try await store.impact(of: new, now: now)
             return Impact(removed: result.removed, favoritesExceed: result.favoritesExceed)
         }
-        return try await reach(live: { live throws(ActionError) in try await open(live); return try await live.use("计算会删多少", work) },
+        return try await reach(live: { live throws(ActionError) in try await open(live); return try await live.use(tr("计算会删多少"), work) },
                                closed: { folder throws(ActionError) in try await withStore(folder, work) ?? Impact() })
     }
     /// 改策略先写库再写偏好：写不进库就什么都不改；写进去就算生效，没删完的以后接着删。
@@ -370,9 +371,9 @@ extension StoreError {
     /// 给用户看的说法。
     var shown: ActionError {
         switch self {
-        case .unreadable: .failed(.file, "历史读不出来，可以在设置里清除后重新开始")
-        case .full: .failed(.diskFull, "磁盘已满")
-        case .failed: .failed(.file, "保存时出错")
+        case .unreadable: .failed(.file, tr("历史读不出来，可以在设置里清除后重新开始"))
+        case .full: .failed(.diskFull, tr("磁盘已满"))
+        case .failed: .failed(.file, tr("保存时出错"))
         case .closed, .superseded: .stale
         case .interrupted: .cancelled
         }

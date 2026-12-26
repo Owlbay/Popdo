@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 设置区的状态与规则。数据全部经 `HistoryDesk`，不创建实例。
 @MainActor @Observable final class HistorySettingsModel {
@@ -35,7 +36,7 @@ import SwiftUI
     /// 没有清理完，或一条也没清。条数数不出来时照样要说：磁盘满着时按条件一条都删不掉，只有直接删文件的「清除…」有用。
     var stuck: (text: String, isFull: Bool)? {
         guard progress == nil, usage.map({ $0.count > 0 && !$0.isUnreadable }) ?? true, let error = missed ?? failure,
-              let text = Self.sentence(error, missed == nil ? "没有清理完" : "没有清理") else { return nil }
+              let text = Self.sentence(error, missed == nil ? tr("没有清理完") : tr("没有清理")) else { return nil }
         return (text, error.isDiskFull)
     }
     /// 「历史」一行只剩「清除…」：条数不知道，别处又没有给「清除…」。
@@ -106,14 +107,14 @@ import SwiftUI
         if apps != running { running = apps }
     }
 
-    func setPaused(_ isPaused: Bool) { attempt("没有保存") { desk throws(ActionError) in try await desk.setPaused(isPaused) } }
+    func setPaused(_ isPaused: Bool) { attempt(tr("没有保存")) { desk throws(ActionError) in try await desk.setPaused(isPaused) } }
     func allowAccess() { attempt { desk throws(ActionError) in await desk.allowAccess() } }
     func retry() { attempt { desk throws(ActionError) in try await desk.retry() } }
     /// 展开四行，各自沿用原来的值，什么都不改。
     func split() { isSplit = true }
     /// 换回一个统一的档位，四行收起。
-    func keepAll(_ days: Int?) { change(to: days.map(RowText.days) ?? "不限", isSplit: false) { $0.policy.keepAll(days) } }
-    func keep(_ kind: HistoryKind, _ days: Int?) { change(to: days.map(RowText.days) ?? "不限", of: kind) { $0.policy[kind] = days } }
+    func keepAll(_ days: Int?) { change(to: days.map(RowText.days) ?? tr("不限"), isSplit: false) { $0.policy.keepAll(days) } }
+    func keep(_ kind: HistoryKind, _ days: Int?) { change(to: days.map(RowText.days) ?? tr("不限"), of: kind) { $0.policy[kind] = days } }
     /// 改紧策略会删东西时先问（画板 ClipDialogs）。
     /// - Parameters:
     ///   - limit: 改成什么，写在询问的标题里。
@@ -127,7 +128,7 @@ import SwiftUI
         if let isSplit { self.isSplit = isSplit }
         guard new != settings else { return }
         settings = new
-        attempt("没有更改") { [weak self, context] desk throws(ActionError) in
+        attempt(tr("没有更改")) { [weak self, context] desk throws(ActionError) in
             var isChanged = false
             defer { if !isChanged { self?.isSplit = wasSplit } }
             if chosen.policy != old {
@@ -143,7 +144,7 @@ import SwiftUI
         }
     }
     func clear() {
-        attempt("没有清除") { [context] desk throws(ActionError) in
+        attempt(tr("没有清除")) { [context] desk throws(ActionError) in
             try desk.checkSettled()   // 清不了就不必问
             guard let scope = await HistoryQuestions.clear(await desk.summary() ?? self.summary, context.prompts) else { return }
             try await desk.clear(scope)
@@ -157,14 +158,14 @@ import SwiftUI
         problem = nil; missed = nil
         cleaner = CleanupModel { [context] in HistoryDesk(context) } onFailure: { [weak self] in
             self?.closeCleanup()
-            if $0.isDiskFull { self?.missed = $0 } else { self?.report($0, "没有清理") }
+            if $0.isDiskFull { self?.missed = $0 } else { self?.report($0, tr("没有清理")) }
         }
     }
     func closeCleanup() { cleaner?.close(); cleaner = nil }
     /// 删预览到的那些，收起面板，之后看进度。
     func clean() {
         guard let plan = cleaner?.plan, plan.count > 0 else { return }
-        do throws(ActionError) { try HistoryDesk(context).clean(plan) } catch { report(error, "没有清理") }
+        do throws(ActionError) { try HistoryDesk(context).clean(plan) } catch { report(error, tr("没有清理")) }
         closeCleanup()
     }
     /// 每次现取：先来的做完了会换成另一份。
@@ -181,9 +182,9 @@ import SwiftUI
     func pickApp() {
         Task {
             do throws(ActionError) {
-                let file = try await context.service(.files).pick(FilePick(kind: .application, message: "选择不记录的应用"))
-                if let app = environment?.frontApps.app(at: file.url) { exclude(app) } else { problem = "这个应用加不进来" }
-            } catch { report(error, "没有添加") }
+                let file = try await context.service(.files).pick(FilePick(kind: .application, message: tr("选择不记录的应用")))
+                if let app = environment?.frontApps.app(at: file.url) { exclude(app) } else { problem = tr("这个应用加不进来") }
+            } catch { report(error, tr("没有添加")) }
         }
     }
     /// - Parameter failed: 没做成时怎么说，后面跟上原因。不给就不说：状态行自己写着。
@@ -202,10 +203,10 @@ import SwiftUI
     static func sentence(_ error: ActionError, _ failed: String) -> String? {
         switch error {
         case .cancelled: nil
-        case .disabled: "\(failed)：历史还没停下来"
-        case StoreError.unreadable.shown: "\(failed)：历史读不出来"
-        case .failed(_, let text), .needsSetup(let text): "\(failed)：\(text)"
-        default: "\(failed)，再试一次"
+        case .disabled: tr("\(failed)：历史还没停下来")
+        case StoreError.unreadable.shown: tr("\(failed)：历史读不出来")
+        case .failed(_, let text), .needsSetup(let text): tr("\(failed)：\(text)")
+        default: tr("\(failed)，再试一次")
         }
     }
 }
@@ -236,22 +237,22 @@ public struct HistoryStatusRow: View {
     @ViewBuilder private var content: some View {
         if model.isEnabled, let state = model.state {
             switch state {
-            case .recording, .locked: StateRow("clipboard", "正在记录") { Button { model.setPaused(true) } label: { Label("暂停", systemImage: "pause") } }
-            case .paused: StateRow("pause", "已暂停记录", isWarning: true) { Button { model.setPaused(false) } label: { Label("继续", systemImage: "play") }.buttonStyle(.borderedProminent) }
-            case .noAccess: StateRow("exclamationmark.triangle", "没有读取剪贴板的权限", isWarning: true) { Button("去允许") { model.allowAccess() }.buttonStyle(.borderedProminent) }
-            case .unreadable: StateRow("exclamationmark.triangle", "历史读不出来", isWarning: true) { clearButton }.landing()
+            case .recording, .locked: StateRow("clipboard", tr("正在记录")) { Button { model.setPaused(true) } label: { Label(tr("暂停"), systemImage: "pause") } }
+            case .paused: StateRow("pause", tr("已暂停记录"), isWarning: true) { Button { model.setPaused(false) } label: { Label(tr("继续"), systemImage: "play") }.buttonStyle(.borderedProminent) }
+            case .noAccess: StateRow("exclamationmark.triangle", tr("没有读取剪贴板的权限"), isWarning: true) { Button(tr("去允许")) { model.allowAccess() }.buttonStyle(.borderedProminent) }
+            case .unreadable: StateRow("exclamationmark.triangle", tr("历史读不出来"), isWarning: true) { clearButton }.landing()
             case .notOpened(let isFull):
-                StateRow("exclamationmark.triangle", isFull ? "没有在记录：磁盘已满" : "没有在记录：历史打不开", isWarning: true) {
-                    Button("重试") { model.retry() }.buttonStyle(.borderedProminent)
+                StateRow("exclamationmark.triangle", isFull ? tr("没有在记录：磁盘已满") : tr("没有在记录：历史打不开"), isWarning: true) {
+                    Button(tr("重试")) { model.retry() }.buttonStyle(.borderedProminent)
                     if isFull { clearButton }
                 }.landing(isFull)
-            case .diskFull: StateRow("exclamationmark.triangle", "没有在记录：磁盘已满", isWarning: true) { clearButton }.landing()
-            case .diskLow: StateRow("exclamationmark.triangle", "没有在记录：磁盘剩余不到 1 GB", isWarning: true) {}
+            case .diskFull: StateRow("exclamationmark.triangle", tr("没有在记录：磁盘已满"), isWarning: true) { clearButton }.landing()
+            case .diskLow: StateRow("exclamationmark.triangle", tr("没有在记录：磁盘剩余不到 1 GB"), isWarning: true) {}
             case .needsConsent, .closed: EmptyView()
             }
         }
     }
-    private var clearButton: some View { Button { model.clear() } label: { Text("清除历史…").foregroundStyle(.failure) } }
+    private var clearButton: some View { Button { model.clear() } label: { Text(tr("清除历史…")).foregroundStyle(.failure) } }
 }
 /// 图标、一句话、右边的按钮。
 private struct StateRow<Actions: View>: View {
@@ -291,35 +292,35 @@ public struct HistorySettingsSection: View {
         VStack(alignment: .leading, spacing: cardGroupSpacing) {
             if let problem = model.problem { WarningBar(problem) {} }
             if model.isEnabled {
-                CardGroup("保存") {
+                CardGroup(tr(key: .init("history.keep", defaultValue: "保存", comment: "保存多久、保存多少条"))) {
                     VStack(spacing: 0) {
-                        SettingsRow(.item, "保存时间", minHeight: 42) { keeping } detail: { if isExpiring { Text("收藏除外") } }
+                        SettingsRow(.item, tr("保存时间"), minHeight: 42) { keeping } detail: { if isExpiring { Text(tr("收藏除外")) } }
                         if model.isByKind {
                             ForEach(HistoryKind.allCases, id: \.self) { kind in
                                 HStack(spacing: 10) {
                                     Text(kind.title).font(.system(size: 13)).foregroundStyle(.quiet)
                                     Spacer(minLength: 0)
-                                    picker("\(kind.title)保存时间", model.settings.policy[kind], Policy.days, RowText.days) { model.keep(kind, $0) }
+                                    picker(tr("\(kind.title)保存时间"), model.settings.policy[kind], Policy.days, RowText.days) { model.keep(kind, $0) }
                                 }.padding(EdgeInsets(top: 6, leading: 28, bottom: 6, trailing: 14)).frame(minHeight: 36)
                             }
                             Color.clear.frame(height: 4)
                         }
                     }
-                    SettingsRow(.item, "最多条数", minHeight: 42) {
-                        picker("最多条数", model.settings.policy.count, Policy.counts, RowText.countStep) { count in model.change(to: count.map(RowText.count) ?? "不限") { $0.policy.count = count } }
+                    SettingsRow(.item, tr("最多条数"), minHeight: 42) {
+                        picker(tr("最多条数"), model.settings.policy.count, Policy.counts, RowText.countStep) { count in model.change(to: count.map(RowText.count) ?? tr("不限")) { $0.policy.count = count } }
                     }
-                    SettingsRow(.item, "最大容量", minHeight: 42) {
-                        picker("最大容量", model.settings.policy.megabytes, Policy.megabytes, RowText.capacity) { size in model.change(to: size.map(RowText.capacity) ?? "不限") { $0.policy.megabytes = size } }
+                    SettingsRow(.item, tr("最大容量"), minHeight: 42) {
+                        picker(tr("最大容量"), model.settings.policy.megabytes, Policy.megabytes, RowText.capacity) { size in model.change(to: size.map(RowText.capacity) ?? tr("不限")) { $0.policy.megabytes = size } }
                     }
                 }.disabled(model.progress?.canStop == false)
                 if showsUsage {
-                    CardGroup("占用空间") {
+                    CardGroup(tr("占用空间")) {
                         total
                         stuck
                         ForEach(HistoryKind.allCases.filter { model.usage?.kinds[$0] != nil }, id: \.self) { kind in part(kind, model.usage?.kinds[kind] ?? Quota.Sum()) }
                     }
                 }
-                CardGroup("不记录") {
+                CardGroup(tr("不记录")) {
                     ForEach(model.settings.excluded) { app in excluded(app) }
                     adding
                 }
@@ -335,21 +336,27 @@ public struct HistorySettingsSection: View {
     // MARK: 保存
 
     private enum Keeping: Hashable { case all(Int?), byKind }
+    /// 这一列弹出按钮一样宽：最少 100，最长的那一档放不下时放宽。36 是按钮里字以外占的。
+    private var pickerWidth: CGFloat {
+        let titles = [tr("不限"), tr("按类型")] + Policy.days.map(RowText.days) + Policy.counts.map(RowText.countStep) + Policy.megabytes.map(RowText.capacity)
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        return max(100, titles.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) + 36 }.max() ?? 0)
+    }
     private var keeping: some View {
-        Picker("保存时间", selection: Binding { model.isByKind ? Keeping.byKind : .all(model.settings.policy[.text]) } set: {
+        Picker(tr("保存时间"), selection: Binding { model.isByKind ? Keeping.byKind : .all(model.settings.policy[.text]) } set: {
             switch $0 { case .all(let days): model.keepAll(days); case .byKind: model.split() }
         }) {
             ForEach(Policy.days, id: \.self) { Text(RowText.days($0)).tag(Keeping.all($0)) }
-            Text("不限").tag(Keeping.all(nil))
+            Text(tr("不限")).tag(Keeping.all(nil))
             Divider()
-            Text("按类型").tag(Keeping.byKind)
-        }.popUp(width: 100)
+            Text(tr("按类型")).tag(Keeping.byKind)
+        }.popUp(width: pickerWidth)
     }
     private func picker(_ name: String, _ value: Int?, _ steps: [Int], _ title: @escaping (Int) -> String, _ change: @escaping (Int?) -> Void) -> some View {
         Picker(name, selection: Binding { value } set: { change($0) }) {
             ForEach(steps, id: \.self) { Text(title($0)).tag(Int?.some($0)) }
-            Text("不限").tag(Int?.none)
-        }.popUp(width: 100)
+            Text(tr("不限")).tag(Int?.none)
+        }.popUp(width: pickerWidth)
     }
     /// 有一种类型会到期。
     private var isExpiring: Bool { HistoryKind.allCases.contains { model.settings.policy[$0] != nil } }
@@ -365,51 +372,58 @@ public struct HistorySettingsSection: View {
         HStack(spacing: 10) {
             HStack(spacing: 10) {
                 if let usage = model.usage {
-                    Text("共 \(RowText.count(usage.count))" + (usage.favorites > 0 ? "，收藏 \(RowText.count(usage.favorites))" : "")).font(.system(size: 13, weight: .medium)).monospacedDigit()
+                    Text(total(usage)).font(.system(size: 13, weight: .medium)).monospacedDigit()
                     Spacer(minLength: 0)
                     if model.progress == nil { number(RowText.size(usage.bytes), 58) }
                 } else { Spacer(minLength: 0) }
-            }.contentShape(.rect).accessibilityElement(children: .combine).help(model.usage.map { $0.index > 0 ? "含搜索索引 \(RowText.size($0.index))" : "" } ?? "")
+            }.contentShape(.rect).accessibilityElement(children: .combine).help(model.usage.map { $0.index > 0 ? tr("含搜索索引 \(RowText.size($0.index))") : "" } ?? "")
             if let progress = model.progress { deleting(progress) } else if model.usage != nil { cleanupButton }
         }
         .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44)
         .landing(!model.clearsInStatus)
     }
+    private func total(_ usage: Usage) -> String {
+        let count = RowText.count(usage.count)
+        return usage.favorites > 0 ? tr("共 \(count)，收藏 \(RowText.count(usage.favorites))") : tr("共 \(count)")
+    }
     private func part(_ kind: HistoryKind, _ sum: Quota.Sum) -> some View {
         let all = model.usage?.summary.bytes ?? 0
         return HStack(spacing: 10) {
-            Text(kind.title).font(.system(size: 13)).frame(width: 44, alignment: .leading)
+            // 几行要对齐：各按最长的那个占位。
+            widest(kind.title, among: HistoryKind.allCases.map(\.title), min: 44, alignment: .leading) { Text($0).font(.system(size: 13)) }
             GeometryReader { place in
                 Capsule().fill(.quiet).frame(width: max(3, place.size.width * (all > 0 ? Double(sum.bytes) / Double(all) : 0)))
             }.frame(height: 5).background(.controlStrong, in: .capsule).accessibilityHidden(true)
-            number(RowText.count(sum.count), 64).foregroundStyle(.quiet)
+            widest(RowText.count(sum.count), among: (model.usage?.kinds.values).map { $0.map { RowText.count($0.count) } } ?? [], min: 64, alignment: .trailing) { number($0, 0) }.foregroundStyle(.quiet)
             number(RowText.size(sum.bytes), 58)
         }
         .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 34).accessibilityElement(children: .combine)
     }
     private func number(_ text: String, _ width: CGFloat) -> some View { Text(text).font(.system(size: 12)).monospacedDigit().fixedSize().frame(minWidth: width, alignment: .trailing) }
     @ViewBuilder private func deleting(_ progress: HistorySettingsModel.Progress) -> some View {
-        number("已删 \(RowText.grouped(progress.done)) / \(RowText.grouped(progress.total))", 120).foregroundStyle(.quiet)
+        number(tr("已删 \(RowText.grouped(progress.done)) / \(RowText.grouped(progress.total))"), 120).foregroundStyle(.quiet)
         StatusMark(.busy)
-        if progress.canStop { Button("停止") { model.stop() }.controlSize(.large) }
+        if progress.canStop { Button(tr("停止")) { model.stop() }.controlSize(.large) }
     }
-    private var cleanupButton: some View { Button { model.openCleanup() } label: { Text("清理…").foregroundStyle(.failure) }.controlSize(.large) }
-    private var clearButton: some View { Button { model.clear() } label: { Text("清除…").foregroundStyle(.failure) }.controlSize(.large) }
+    private var cleanupButton: some View { Button { model.openCleanup() } label: { Text(tr("清理…")).foregroundStyle(.failure) }.controlSize(.large) }
+    private var clearButton: some View { Button { model.clear() } label: { Text(tr("清除…")).foregroundStyle(.failure) }.controlSize(.large) }
     @ViewBuilder private var stuck: some View {
         if let stuck = model.stuck { StateRow("exclamationmark.triangle", stuck.text, isWarning: true) { if stuck.isFull { clearButton } } }
     }
     /// 关着时的一行。
     private var closed: some View {
-        SettingsRow(.item, "历史") {
+        SettingsRow(.item, tr("历史")) {
             if let progress = model.progress { deleting(progress) } else if let usage = model.usage {
                 if usage.isUnreadable { clearButton } else if usage.count > 0 { cleanupButton }
             } else if model.isOnlyClearable { clearButton }
         } detail: {
             if model.progress == nil, let usage = model.usage {
-                Text(usage.isUnreadable ? "读不出来" : usage.count == 0 ? "没有记录" : RowText.amount(usage) + (isExpiring ? "，到期删除" : "")).monospacedDigit()
-            } else if model.isOnlyClearable { Text("磁盘已满") }
+                Text(usage.isUnreadable ? tr("读不出来") : usage.count == 0 ? tr("没有记录") : kept(usage)).monospacedDigit()
+            } else if model.isOnlyClearable { Text(tr("磁盘已满")) }
         }.landing()
     }
+
+    private func kept(_ usage: Usage) -> String { isExpiring ? tr("\(RowText.amount(usage))，到期删除") : RowText.amount(usage) }
 
     // MARK: 不记录
 
@@ -419,7 +433,7 @@ public struct HistorySettingsSection: View {
             Text(app.name).font(.system(size: 13))
             Spacer(minLength: 0)
             Button { model.include(app) } label: { Image(systemName: "minus").font(.system(size: 13)).frame(width: 28, height: 28).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.quiet).help("移除\(app.name)").accessibilityLabel("移除\(app.name)")
+                .buttonStyle(.plain).foregroundStyle(.quiet).help(tr("移除\(app.name)")).accessibilityLabel(tr("移除\(app.name)"))
         }.padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 40)
     }
     private var adding: some View {
@@ -427,12 +441,12 @@ public struct HistorySettingsSection: View {
             Group {
                 ForEach(model.running) { app in Button { model.exclude(app) } label: { Label { Text(app.name) } icon: { icon(app, 20) } } }
                 if !model.running.isEmpty { Divider() }
-                Button { model.pickApp() } label: { Label("其他…", systemImage: "ellipsis") }
+                Button { model.pickApp() } label: { Label(tr("其他…"), systemImage: "ellipsis") }
             }.labelStyle(.titleAndIcon)   // 写在 Menu 外面时 macOS 27 仍把图标藏起来
         } label: {
-            HStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 13)).frame(width: 15); Text("添加应用").font(.system(size: 13)) }.contentShape(Rectangle())
+            HStack(spacing: 10) { Image(systemName: "plus").font(.system(size: 13)).frame(width: 15); Text(tr("添加应用")).font(.system(size: 13)) }.contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("添加应用")
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel(tr("添加应用"))
         .onHover { if $0 { model.refreshRunning() } }
         .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
     }
@@ -446,4 +460,12 @@ public struct HistorySettingsSection: View {
         copy.size = NSSize(width: size, height: size)
         return copy
     }
+}
+
+/// 一列里的一格：按这一列最长的那句占宽，至少 `min`。
+@MainActor func widest<Label: View>(_ text: String, among all: [String], min: CGFloat, alignment: Alignment, @ViewBuilder label: @escaping (String) -> Label) -> some View {
+    ZStack(alignment: alignment) {
+        ForEach(Array(all.enumerated()), id: \.offset) { label($0.element).hidden() }
+        label(text)
+    }.frame(minWidth: min, alignment: alignment).fixedSize()
 }

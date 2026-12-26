@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 /// 组件碰得到的系统，合成一把钥匙。测试登记替身。
 public struct HistoryEnvironment: Sendable {
@@ -107,7 +108,7 @@ public protocol PasteboardFeed: Sendable {
             guard app.activationPolicy == .regular, let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return nil }
             return ExcludedApp(bundleID: id, name: app.localizedName ?? id)
         }
-        return Dictionary(apps.map { ($0.bundleID, $0) }) { first, _ in first }.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return Dictionary(apps.map { ($0.bundleID, $0) }) { first, _ in first }.values.sorted { Words.compare($0.name, $1.name) == .orderedAscending }
     }
     func icon(of bundleID: String) -> NSImage? {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }

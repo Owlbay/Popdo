@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Words
 
 enum HistoryKind: Int64, CaseIterable, Sendable { case text = 1, url, image, files }
 
@@ -60,9 +61,10 @@ enum Snapshot {
         let line = text.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
         return String((line ?? "").prefix(200))
     }
+    /// 多个文件的标题存进库里，语言是复制那一刻的，之后不改。
     static func title(of files: [URL]) -> String {
         let first = files.first?.lastPathComponent ?? ""
-        return files.count > 1 ? "\(first) 等 \(files.count) 个" : first
+        return files.count > 1 ? tr("\(first) 等 \(files.count) 个") : first
     }
     /// 折叠大小写、全半角和变音，库里存的与用户输入的走同一遍。
     static func fold(_ text: String) -> String {
