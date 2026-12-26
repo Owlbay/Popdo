@@ -18,16 +18,6 @@
         }
       }
     },
-    "%@正在用麦克风" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is using the microphone"
-          }
-        }
-      }
-    },
     "%lld 秒" : {
       "localizations" : {
         "en" : {
@@ -68,6 +58,24 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "microphone.busy" : {
+      "comment" : "询问窗的标题，英文每个实词大写。占位是正在用的功能",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ Is Using the Microphone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@正在用麦克风"
           }
         }
       }
@@ -168,7 +176,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Another feature"
+            "value" : "Another Feature"
           }
         }
       }

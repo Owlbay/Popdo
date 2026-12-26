@@ -14,6 +14,7 @@ struct LayoutNotice: Equatable {
 
     /// 平时用询问窗问；宿主没给询问能力时退成提示。
     static var displayGone: String { tr("原来的屏幕已断开") }
+    static var displayGoneTitle: String { tr(key: .init("display.gone", defaultValue: "原来的屏幕已断开", comment: "询问窗的标题，英文每个实词大写")) }
     static let noWindow = Self(title: tr("没有可移动的窗口"), isWarning: false)
 
     /// - Parameter canRestore: 有没有还原记录。

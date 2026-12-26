@@ -5,6 +5,7 @@ import PluginRuntime
 @testable import Popdo
 import SwiftUI
 import Testing
+import Words
 
 /// 测试组件共用的行为，按组件编号取。
 @MainActor private final class Part {
@@ -126,6 +127,19 @@ extension Fake {
         #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.isOn) == [true, false])
         for _ in 0..<10 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
         #expect(mates() == ["可搭配「识字」", "可搭配「识字」，未开启"], "\(page.texts)")
+    }
+    /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。名称放进句子里只大写句首，作标题时每个实词大写。
+    @Test(.enabled(if: Words.language == .en)) func 英文里设置读不出来是整句_勾选面板的标题大写() async throws {
+        let registrations = [Registration(plugin: "film", components: [Film.self, Translate.self])]
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                              permissions: Permissions(), focus: FakeDesk().focus, registrations: registrations,
+                              plugins: Composition.plugins(from: [PluginManifest(id: "film", title: "Record", symbol: "record.circle", components: [])], registrations))
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        #expect(app.pluginCenter.hostItems.map(\.damaged) == ["Feature switches can’t be read", "Couldn’t read shortcut settings", "Service settings can’t be read"])
+        #expect(app.pluginCenter.hostItems.map(\.title) == ["Feature Switches", "Shortcut Settings", "Service Settings"])
+        await app.pluginCenter.setPlugin("film", on: true)
+        let sheet = Offstage(ChooseComponentsView(plugin: try #require(app.pluginCenter.choosing)) { _ in }, width: 420)
+        #expect(sheet.texts.contains("Which Features of “Record” Do You Want to Turn On?"), "\(sheet.texts)")
     }
     @Test(arguments: [("film", "features"), ("features", "film"), ("features", "别的页")]) func 面板开着时换页_不带到别的页(from: String, to: String) async throws {
         let registrations = [Registration(plugin: "film", components: [Film.self, Translate.self])]

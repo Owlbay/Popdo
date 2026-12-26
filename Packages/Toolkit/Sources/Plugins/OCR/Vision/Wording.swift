@@ -12,7 +12,8 @@ enum Wording {
     static let recognize = tr("识别"), retry = tr("重试"), send = tr("发送…"), stop = tr("停止"), narrow = tr("缩小范围"), whole = tr("识别整张"), useSystem = tr("用系统识别"), dismiss = tr("关闭"), cancel = tr("取消")
     static let again = tr("重新选"), copyText = tr("复制文字"), review = tr("校对"), reviewInWindow = tr("在窗口中校对")
     static let copy = tr("复制"), copied = tr("已复制"), translate = tr("翻译")
-    static let engine = tr("识别服务"), system = tr("系统"), services = tr("服务"), unusable = tr("用不了"), serviceSettings = tr("服务设置…")
+    static let engine = tr("识别服务"), system = tr("系统"), unusable = tr("用不了"), serviceSettings = tr("服务设置…")
+    static let service = tr(key: .init("service.one", defaultValue: "服务", comment: "识字用哪一家服务，右边写着它的名字"))
     static let selectAll = tr("全选"), copyStyle = tr("复制时"), original = tr("原图"), list = tr("识别出的文字"), progressName = tr("识别进度")
 
     static func progress(_ done: Int, _ total: Int) -> String { "\(done) / \(total)" }

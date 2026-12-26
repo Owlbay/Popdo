@@ -876,6 +876,22 @@ import Testing
         #expect(model.categories.map { group in group.rows.contains { $0.id == "demo.read" } } == [false, false, true, false])
     }
 
+    /// 这一批里每行的名称一样宽，后面几列才对得齐；中文的短名照画板的 96。
+    @Test func 恢复默认的名称一列照最长的定宽() {
+        func item(_ title: String, _ failure: String? = nil, old: KeyCombo? = nil) -> ShortcutBatch.Item {
+            .init(id: ActionID(rawValue: title), title: title, symbol: "", old: old, new: KeyCombo(17, [.control, .command]), failure: failure)
+        }
+        let longest = "Capture Area in 3 Seconds", needed = textWidth(longest, .systemFont(ofSize: 13))
+        #expect(ShortcutBatchView.nameWidth([item("搜索"), item("区域截图")]) == 96 && ShortcutBatchView.nameWidth([]) == 96)
+        #expect(needed > 96 && ShortcutBatchView.nameWidth([item("Search"), item(longest)]) == needed)
+        // 有一行写着「被占用，保留原键」时让出地方，名称折行；画出来的整行仍在 432 以内（窗宽 500，两边各 34）。
+        let full = longest + " and Copy It to the Clipboard"
+        let items = [item("Search", "Taken", old: KeyCombo(17, [.control, .option, .shift, .command])), item(full)], tight = ShortcutBatchView.nameWidth(items)
+        #expect(tight > 96 && tight < textWidth(full, .systemFont(ofSize: 13)))
+        let page = Offstage(ShortcutBatchView(model: launch([]).shortcuts, batch: ShortcutBatch(kind: .defaults, changes: [:], items: items)), width: 500)
+        let rows = page.elements.filter { row in items.contains { row.label?.hasPrefix($0.title) == true } }.map(\.frame)
+        #expect(rows.count == 2 && rows.allSatisfy { $0.minX > 33.5 && $0.maxX < 466.5 }, "\(rows)")
+    }
     /// 面板上真的那个按钮：字里写着能改几项，一项都改不了就按不动。
     @Test func 恢复默认的按钮写着数目_能改零项时按不动() throws {
         let keys = FakeKeys(); keys.reserved = [KeyCombo(17, [.control, .command])]      // 「截图翻译」的建议键，系统不给

@@ -82,6 +82,8 @@ final class PanelBar: NSView {
     private let model: PanelModel
     var pickRoute: (NSView) -> Void = { _ in }
     private let mark = symbolView("text.viewfinder", 13, .quiet), count = NSTextField(labelWithString: "")
+    /// 原文是认出来的，才有行数。
+    private var isRecognized = false
     private var route: PanelButton!, pin: FloatingBarButton!, main: PanelButton!
     /// 全屏时红绿灯不在这一行，空位收掉。
     var hasLights = true { didSet { needsLayout = true } }
@@ -102,7 +104,7 @@ final class PanelBar: NSView {
 
     private func refresh() {
         count.stringValue = model.recognized.map { tr("\($0) 行") } ?? ""
-        mark.isHidden = model.recognized == nil; count.isHidden = mark.isHidden
+        isRecognized = model.recognized != nil
         route.face = .init(title: model.route.title, symbol: model.route.symbol, style: .popup)
         let isDone = if case .done = model.phase { true } else { false }
         pin.isHidden = !(isDone && model.canPin)
@@ -126,12 +128,13 @@ final class PanelBar: NSView {
         put(mark, x: start, NSSize(width: 15, height: 15))
         var x = bounds.width - Self.margin
         for view in [main, pin] as [NSControl] where !view.isHidden { x -= view.intrinsicContentSize.width; put(view, x: x, view.intrinsicContentSize); x -= Self.gap }
-        // 行数让着服务名，至少给它留 60。标签自报的大小不算左右各 2 的留白，照它给会切掉最后一笔。
+        // 标签自报的大小不算左右各 2 的留白，照它给会切掉最后一笔。
         var text = count.intrinsicContentSize
         text.width = ceil(text.width) + 4
-        let room = max(min(text.width, x - 60 - Self.gap - start - 20 + 4), 0)
-        put(count, x: start + 20, NSSize(width: room, height: text.height))
-        count.toolTip = room < text.width ? count.stringValue : nil
+        put(count, x: start + 20, text)
+        // 行数是次要的：服务名写不全就先不显示它。
+        let fits = route.leastWidth <= x - (count.frame.maxX - 4) - Self.gap
+        for view in [mark, count] as [NSView] { view.isHidden = !isRecognized || !fits }
         // 服务的名字可以很长，放不下时收短。
         let size = route.intrinsicContentSize, width = min(size.width, max(x - leftEnd - Self.gap - middle, 60))
         put(route, x: x - width, NSSize(width: width, height: size.height))
@@ -198,13 +201,14 @@ final class LanguageRow: NSView {
     override func layout() {
         super.layout()
         let height = bounds.height - (isInBar ? 0 : 1), views = [from, swap, to] as [NSControl]
-        // 两个名字都长时一起收短。
-        let over = max(fittingWidth - bounds.width, 0) / 2
-        var x = max((bounds.width - fittingWidth) / 2, 0).rounded()
+        // 自成一行时左右至少各留 12。放不下先收「对调」两边的空，还不够再把两个名字一起收短。
+        let edge: CGFloat = isInBar ? 0 : 12, isTight = fittingWidth > bounds.width - 2 * edge, gap: CGFloat = isTight ? 2 : 4, middle: CGFloat = isTight ? 24 : 30
+        let total = views.reduce(2 * gap) { $0 + ($1 === swap ? middle : $1.intrinsicContentSize.width) }, over = max(total - bounds.width + 2 * edge, 0) / 2
+        var x = max((bounds.width - total) / 2, edge).rounded()
         for view in views {
-            let size = view.intrinsicContentSize, width = view === swap ? size.width : max(size.width - over, 40)
+            let size = view.intrinsicContentSize, width = view === swap ? middle : max(size.width - over, 40)
             view.frame = CGRect(x: x, y: ((height - size.height) / 2).rounded(), width: width, height: size.height)
-            x += width + 4
+            x += width + gap
         }
     }
     override func draw(_ dirtyRect: NSRect) {

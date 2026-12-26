@@ -22,12 +22,12 @@ extension PluginCenterModel {
 
 /// 名称后面的红字。放不下时截断，全文在悬停提示里。
 struct FaultText: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+    let text: String, lines: Int
+    init(_ text: String, lines: Int = 1) { self.text = text; self.lines = lines }
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).accessibilityHidden(true)
-            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(lines)
         }.foregroundStyle(.failure).help(text)
     }
 }

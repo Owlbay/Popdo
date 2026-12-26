@@ -94,6 +94,14 @@ import TranslateTestSupport
             for (index, one) in frames.enumerated() { #expect(!frames.dropFirst(index + 1).contains(where: one.intersects), "\(width)") }
             for case let button as PanelButton in buttons where button.frame.width < button.intrinsicContentSize.width { #expect(button.toolTip == button.face.title, "\(width)") }
         }
+        // 最窄时语言那一行左右各留 12，最常见的一对不收短；服务名写得全，行数让出来。
+        screen.panel.setContentSize(CGSize(width: 360, height: 420))
+        screen.layOut()
+        let row = try ["Source Language", "Target Language"].map { try #require(screen.button($0) as? PanelButton, "\(screen.controls().compactMap { $0.cell?.accessibilityLabel() })") }
+        #expect(screen.frame(row[0]).minX >= 12 && screen.frame(row[1]).maxX <= 348, "\(row.map(screen.frame))")
+        for button in row { #expect(button.frame.width >= button.leastWidth, "\(button.face.title)") }
+        let route = try #require(screen.button("Service for This Translation") as? PanelButton)
+        #expect(route.frame.width >= route.leastWidth && screen.words.contains("1,234 lines") == false, "\(route.frame) \(route.leastWidth) \(screen.words)")
         // 默认大小下一样都不用收短，语言选择就在顶栏里。
         screen.panel.setContentSize(PanelLayout.standard)
         screen.layOut()

@@ -189,7 +189,7 @@ private struct HistoryRowView: View {
     @ViewBuilder private var lead: some View {
         switch row.kind {
         case .text: Image(systemName: "text.alignleft").font(.system(size: 14)).accessibilityLabel(HistoryKind.text.title)
-        case .url: Image(systemName: "link").font(.system(size: 14)).accessibilityLabel(HistoryKind.url.title)
+        case .url: Image(systemName: "link").font(.system(size: 14)).accessibilityLabel(tr(key: .init("link.one", defaultValue: "网址", comment: "单条网址")))
         case .files: Image(systemName: row.isGroup ? "doc.on.doc" : "doc").font(.system(size: 14)).accessibilityLabel(tr(key: .init("file.one", defaultValue: "文件", comment: "单个文件")))
         case .image:
             Group {

@@ -562,3 +562,18 @@ private final class Scan: Sendable {
         #expect(desk.ledger.entries().isEmpty && desk.center.jobs.isEmpty && desk.pressure.observerCount == 0)
     }
 }
+
+/// 拼在「仍占用：…」后面，英文是句子中间的词。
+@MainActor @Suite struct 占用的名字 {
+    @Test func 英文里句首不大写() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Task { @MainActor in
+                let desk = Desk(), job = try desk.work.begin("a", .longCapture)
+                let slot = try await job.take(.gifExport, bytes: 1)
+                #expect(desk.ledger.entries().map(\.label).contains("work in progress"))
+                slot.release()
+            }.value
+        }
+    }
+}

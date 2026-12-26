@@ -169,7 +169,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep %1$@ for only %2$@?"
+            "value" : "Keep %1$@ for Only %2$@?"
           }
         },
         "zh-Hans" : {
@@ -424,6 +424,24 @@
         }
       }
     },
+    "link.one" : {
+      "comment" : "单条网址",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "网址"
+          }
+        }
+      }
+    },
     "不记录" : {
       "localizations" : {
         "en" : {
@@ -479,7 +497,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start recording what you copy?"
+            "value" : "Start Recording What You Copy?"
           }
         }
       }
@@ -926,7 +944,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limit history to %@?"
+            "value" : "Limit History to %@?"
           }
         }
       }

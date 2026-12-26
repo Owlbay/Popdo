@@ -210,10 +210,11 @@ private struct FixedKeyCard: View {
 struct ShortcutBatchView: View {
     let model: ShortcutModel, batch: ShortcutBatch
     var body: some View {
+        let width = Self.nameWidth(batch.items)
         VStack(alignment: .leading, spacing: 16) {
             Text(batch.title).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
             // 每行 42 加分隔线，最多露出 8 行，其余滚动。
-            ScrollView { CardGroup { ForEach(batch.items, content: row) } }.frame(height: CGFloat(min(batch.items.count, 8)) * 43 - 1)
+            ScrollView { CardGroup { ForEach(batch.items) { row($0, name: width) } } }.frame(height: CGFloat(min(batch.items.count, 8)) * 43 - 1)
             HStack(spacing: 8) {
                 Spacer()
                 if batch.isDone {
@@ -226,20 +227,31 @@ struct ShortcutBatchView: View {
         }
         .padding(20).frame(width: 500).background(.page)
     }
-    private func row(_ item: ShortcutBatch.Item) -> some View {
+    private func row(_ item: ShortcutBatch.Item, name: CGFloat) -> some View {
         HStack(spacing: 10) {
             // 英文名挨着「被占用」那一句时放不下一行，折行不截断。
-            Text(item.title).font(.system(size: 13)).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(minWidth: 96, alignment: .leading)
+            Text(item.title).font(.system(size: 13)).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(width: name, alignment: .leading)
             Group { if let old = item.old { KeyCap(old.displayText) } else { Text(tr("未设置")).foregroundStyle(.quiet) } }.frame(minWidth: 72, alignment: .leading)
             Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(.quiet).frame(width: 14)
             if let new = item.new { KeyCap(new.displayText) } else { Text(tr(key: .init("shortcut.none", defaultValue: "清除", comment: "批量改键的新值：改完就没有快捷键了，不是按钮"))).foregroundStyle(.quiet) }
             Spacer(minLength: 0)
-            if let failure = item.failure { KeyMessage(item.old == nil ? tr("被占用") : tr("被占用，保留原键")).help(failure) }
+            if let failure = item.failure { KeyMessage(Self.taken(item)).help(failure) }
         }
         .font(.system(size: 12)).padding(.horizontal, 14).frame(minHeight: 42)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(item))
     }
+    /// 名称一列有多宽：照这一批最长的，各行后面几列才对得齐。最少 96；后面几样放不下时让出来，名称折行。
+    static func nameWidth(_ items: [ShortcutBatch.Item]) -> CGFloat {
+        func width(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular) -> CGFloat { textWidth(text, .systemFont(ofSize: size, weight: weight)) }
+        func cap(_ combo: KeyCombo?) -> CGFloat { combo.map { width($0.displayText, 12) + CGFloat($0.displayText.count) + 16 } ?? 0 }
+        // 432 是一行里能放东西的宽，54 是箭头与各样之间的空，图标与它后面的空占 20。
+        let rest = items.map { item in
+            max(cap(item.old), 72) + max(cap(item.new), 40) + (item.failure == nil ? 0 : width(Self.taken(item), 12, .medium) + 20 + 10)
+        }.max() ?? 0
+        return max(96, min(items.map { width($0.title, 13) }.max() ?? 0, 432 - 54 - rest))
+    }
+    private static func taken(_ item: ShortcutBatch.Item) -> String { item.old == nil ? tr("被占用") : tr("被占用，保留原键") }
     /// 一种情形一整句：「未设置」「清除」拼进别的句子里译不通。
     private func spoken(_ item: ShortcutBatch.Item) -> String {
         let change = if let new = item.new?.spokenText {

@@ -879,16 +879,6 @@
         }
       }
     },
-    "%@读不出来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ can’t be read"
-          }
-        }
-      }
-    },
     "%@需要「%@」权限" : {
       "localizations" : {
         "en" : {
@@ -2043,6 +2033,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The content or target changed"
+          }
+        }
+      }
+    },
+    "功能开关设置读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feature switches can’t be read"
           }
         }
       }
@@ -3622,7 +3622,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Which features of “%@” do you want to turn on?"
+            "value" : "Which Features of “%@” Do You Want to Turn On?"
           }
         }
       }
@@ -4146,6 +4146,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Service Settings"
+          }
+        }
+      }
+    },
+    "服务设置读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service settings can’t be read"
           }
         }
       }

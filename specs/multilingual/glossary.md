@@ -321,7 +321,7 @@
 |---|---|---|---|---|
 | 通用 | General | `GeneralPage.swift:14、38`（2 处） | main | — |
 | 快捷键 | Keyboard Shortcuts | `Composition.swift:179`、`FirstRunView.swift:52`、`ShortcutsPage.swift:54、98` 等（6 处） | main | 不单写 Shortcuts：那是苹果的「快捷指令」。侧栏可用 106，它要 120，超 14，由 T21 处理。单说一个组合键见第 3 节 |
-| 服务 | Services | `Services+Registration.swift:6`、`ServicesPage.swift:21`、`Wording.swift:14` 等（4 处） | main | 单说一家服务见第 3 节 |
+| 服务 | Services | `Services+Registration.swift:6`、`ServicesPage.swift:21` 等（3 处） | main | 单说一家服务见第 3 节 |
 | 微软翻译 | Azure Translator | `ProviderKind.swift:90`（1 处） | main | 不写 Microsoft Translator。没改过名的服务靠这个译名认，英文发布以后别再改 |
 | 权限与数据 | Permissions & Data | `Composition.swift:180`、`PermissionsDataPage.swift:14`（2 处） | main | 侧栏超 12，规格第 11 节已列 |
 | 正在运行 | Running | `RunningPage.swift:15`、`Running+Registration.swift:6`（2 处） | main | — |
@@ -441,7 +441,7 @@
 | 存不到这里，换个文件夹 | Can’t save here. Choose another folder. | `SystemFiles.swift:61`、`SystemImageFiles.swift:61`、`ClipLibrary.swift:110`（3 处） | main | 两句，中间的句号要留 |
 | 图像合成失败 | Couldn’t build the image | `ImageRef.swift:39、40`、`ScrollTake.swift:174、223`（4 处） | main | — |
 | 无法编码 PNG | Couldn’t create the PNG | `ImageRef.swift:82、86`、`ChunkStore.swift:99、101`、`LongPNG.swift:54、74、87`（7 处） | main | — |
-| 打不开「%@」 | Couldn’t open “%@” | `SystemFiles.swift:67`、`EditorWindow.swift:353`、`GIFComponent.swift:171`（3 处） | main | — |
+| 打不开「%@」 | Couldn’t open “%@” | `SystemFiles.swift:67`、`EditorWindow.swift:353`（2 处） | main | 是原因和提示。作提示窗标题的见第 3 节 |
 | 「%@」不在了 | “%@” is gone | `SystemFileWork.swift`（3 处） | feat/search-navigation | — |
 | 文件不在原处了 | The file has moved | `SystemFiles.swift:66`、`FileRows.swift:8`（2 处） | main | — |
 | 没有权限读取「%@」 | No permission to read “%@” | `SystemFileWork.swift`（4 处） | feat/search-navigation | — |
@@ -494,10 +494,11 @@
 | 缩小 | Zoom Out | `view.zoomOut` | `EditorBars.swift:494`、`EditorComponent.swift:27`、`PinComponent.swift:401`（固定键 `capture.editor.key.zoomOut`） | 看图时缩小 |
 | 窗口 | Window | `window.one` | `MainMenu.swift:20`、`PanelView.swift:27`、`PrepBar.swift:55`、`LiveTargets.swift:66` | 菜单栏的「窗口」菜单，或单独一扇窗 |
 | 文件 | File | `file.one` | `HistoryPanelView.swift:174` | 单个文件 |
+| 网址 | Link | `link.one` | `HistoryPanelView.swift` | 单条网址的旁白 |
 | 图片 | Image | `image.one` | `IntakeDrop.swift:19`、`HistoryPanelView.swift:181`、`RequestSummary.swift:48、55` | 单张图片 |
 | 图片 | Pictures | `folder.pictures` | `FileQuery.swift:180` | 访达里的「图片」文件夹 |
 | 应用 | App | `app.one` | `AppDirectory.swift:29` | 取不到名字的应用 |
-| 服务 | Service | `service.one` | `TranslateDefaultsCard.swift:29` | 选哪一家服务 |
+| 服务 | Service | `service.one` | `TranslateDefaultsCard.swift:29`、`Vision/Wording.swift`（识字设置） | 选哪一家服务 |
 | 区域 | Region | `service.region` | `Services/Providers`（微软翻译那一格） | 云服务所在的地区，如 eastasia；与截图、录制框出的 Area 不同 |
 | 目录 | Folder | `folder.one` | `AddFolderSheet.swift:13、38` | 一个目录 |
 | 识别 | Recognition | `dictation.recognition` | `SettingsView.swift:19、20`（听写） | 听写用哪一家识别 |
@@ -515,6 +516,9 @@
 | 录屏 | Couldn’t Record Screen | `record.video.failed` | `VideoComponent.swift` | 没录成时提示的标题 |
 | 录动图 | Couldn’t Record GIF | `record.gif.failed` | `GIFComponent.swift` | 同上 |
 | 长截图 | Couldn’t Capture | `capture.scroll.failed` | `ScrollComponent.swift` | 没截成时提示的标题 |
+| 打不开「%1$@」 | Couldn’t Open “%1$@” | `gif.unopened` | `GIFComponent.swift` | 提示窗的标题，每个实词大写 |
+| %1$@正在用麦克风 | %1$@ Is Using the Microphone | `microphone.busy` | `LivePreparing.swift` | 同上；听写浮条里的那一句仍只大写句首 |
+| 原来的屏幕已断开 | The Original Display Was Disconnected | `display.gone` | `LayoutNotice.swift` | 同上；没动成时的提示仍只大写句首 |
 | 录制出错。 | Screen capture failed. | `scroll.failed` | `ScrollComponent.swift` | 长截图没截到的原因 |
 | 没有保存：%1$@ | %1$@ | `save.failed.file` | `VideoResult.swift`、`GIFResult.swift` | 原因自己就说没存成，英文不再说一遍 |
 | 不保存就会丢失。 | Your changes will be lost if you don’t save them. | `editor.unsaved.detail` | `EditorWindow.swift` | 丢的是修改，不是图片 |

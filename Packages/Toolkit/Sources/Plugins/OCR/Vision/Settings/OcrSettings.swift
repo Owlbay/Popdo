@@ -25,7 +25,7 @@ public struct OcrSettings: View {
             }
             if source != nil {
                 Button(action: openServices) {
-                    SettingsRow(.item, Wording.services) {
+                    SettingsRow(.item, Wording.service) {
                         HStack(spacing: 8) {
                             Text(service)
                             Image(systemName: "chevron.right").font(.system(size: 11)).accessibilityHidden(true)

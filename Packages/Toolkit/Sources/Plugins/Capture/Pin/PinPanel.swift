@@ -278,6 +278,10 @@ final class PinMenuItem: NSMenuItem {
         back.addSubview(row)
         NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: back.leadingAnchor), row.trailingAnchor.constraint(equalTo: back.trailingAnchor),
                                      row.topAnchor.constraint(equalTo: back.topAnchor), row.bottomAnchor.constraint(equalTo: back.bottomAnchor)])
+        // 上下的 `edgeInsets` 撑不高它，折行的字会贴着边。一行的高度照画板，不动。
+        if label.intrinsicContentSize.height > label.font!.pointSize * 2 {
+            NSLayoutConstraint.activate([label.topAnchor.constraint(greaterThanOrEqualTo: back.topAnchor, constant: 6), label.bottomAnchor.constraint(lessThanOrEqualTo: back.bottomAnchor, constant: -6)])
+        }
         return back
     }
     /// 窗口与底板一样大，阴影交给系统，理由同贴图控制条的底板。

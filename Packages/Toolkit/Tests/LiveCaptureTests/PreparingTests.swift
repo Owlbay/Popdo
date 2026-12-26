@@ -249,6 +249,21 @@ import ToolkitTestSupport
         #expect(studio.prompts.asked[0].title == "麦克风没有权限" && studio.prompts.asked[0].buttons.map(\.title) == ["不录麦克风", "打开系统设置"] && studio.prompts.asked[0].icon?.symbol == "mic.slash")
         #expect(studio.permissions.asked.count == 1 && studio.framing.microphone == nil && studio.microphoneUser == nil)
     }
+    @Test func 英文的占用者写成标题() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Task { @MainActor in
+                let studio = Studio()
+                studio.permissions.granted.insert(.microphone)
+                let hold = try studio.microphone.service(for: Owner(component: "test.dictation", ledger: studio.ledger)).acquire(as: "Dictation", for: InvocationID())
+                _ = try await studio.prepare(Studio.plan())
+                studio.framing.send(.defaultMicrophone)
+                #expect(await eventually { !studio.prompts.asked.isEmpty })
+                #expect(studio.prompts.asked.first?.title == "Dictation Is Using the Microphone")
+                hold.release()
+            }.value
+        }
+    }
     @Test func 听写占着时说明占用者_不打断它() async throws {
         studio.permissions.granted.insert(.microphone)
         let dictation = Owner(component: "test.dictation", ledger: studio.ledger), hold = try studio.microphone.service(for: dictation).acquire(as: "听写", for: InvocationID())

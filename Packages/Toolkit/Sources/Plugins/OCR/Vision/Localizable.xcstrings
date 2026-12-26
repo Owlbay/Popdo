@@ -125,6 +125,24 @@
         }
       }
     },
+    "service.one" : {
+      "comment" : "识字用哪一家服务，右边写着它的名字",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "服务"
+          }
+        }
+      }
+    },
     "保留换行" : {
       "localizations" : {
         "en" : {
@@ -399,17 +417,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Some lines may be split"
-          }
-        }
-      }
-    },
-    "服务" : {
-      "comment" : "设置里通往「服务」页的一行",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Services"
           }
         }
       }

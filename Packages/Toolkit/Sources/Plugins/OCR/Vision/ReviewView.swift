@@ -2,6 +2,13 @@ import AppKit
 import Look
 import OCRCommon
 
+/// 来源。剩下的地方写不出几个字时整个不显示，不留孤零零一个「…」；字还在，悬停与旁白照旧。
+final class OriginLabel: NSTextField {
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        textColor = size.width < min(intrinsicContentSize.width.rounded(.down), 36) ? .clear : .quiet
+    }
+}
 /// 顶栏：标题与来源、识别服务、缩小范围、翻译、复制。
 final class ReviewTopBar: NSView {
     static let height: CGFloat = 52
@@ -22,9 +29,8 @@ final class ReviewTopBar: NSView {
         wantsLayer = true
         let title = NSTextField(labelWithString: Wording.title)
         title.font = .systemFont(ofSize: 14, weight: .semibold)
-        let detail = NSTextField(labelWithString: Wording.origin(model.origin) ?? "")
+        let detail = OriginLabel(labelWithString: Wording.origin(model.origin) ?? "")
         detail.font = .systemFont(ofSize: 12)
-        detail.textColor = .quiet
         detail.lineBreakMode = .byTruncatingMiddle
         detail.toolTip = detail.stringValue
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

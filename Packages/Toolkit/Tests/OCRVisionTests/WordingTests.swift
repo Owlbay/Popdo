@@ -1,5 +1,6 @@
+import AppKit
 import Contracts
-import Foundation
+import Look
 import OCRCommon
 @testable import OCRVision
 import Testing
@@ -40,5 +41,25 @@ import Words
         #expect([OcrOrigin.screenshot, .clipboard, .file("a.png"), .pin, .editor, .other].map(Wording.origin) == ["截图", "剪贴板", "a.png", "贴图", "编辑", nil])
         #expect([OcrOrigin.pin, .file("a.png"), .other].map(Wording.windowTitle) == ["识字 贴图", "识字 a.png", "识字"])
         #expect(Wording.text(for: .cancelled) == nil && Wording.text(for: .failed(.clipboard, "原因")) == "原因")
+    }
+}
+
+@MainActor @Suite struct 最窄的来源 {
+    /// 剩下的地方写不出几个字时整个不显示，不留一个「…」；悬停照旧说得全。
+    @Test func 剩不下几个字就不显示() {
+        let label = OriginLabel(labelWithString: "Screenshot"), whole = label.intrinsicContentSize.width
+        for (width, isShown) in [(whole, true), (whole - 1, true), (40, true), (30, false), (8, false)] {
+            label.setFrameSize(NSSize(width: width, height: 16))
+            #expect((label.textColor == .quiet) == isShown && (label.textColor == .clear) != isShown, "\(width)")
+        }
+        let short = OriginLabel(labelWithString: "Pin")
+        short.setFrameSize(short.intrinsicContentSize)
+        #expect(short.textColor == .quiet)
+    }
+    @Test func 英文里服务一项用单数() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Wording.service == "Service")
+        }
     }
 }

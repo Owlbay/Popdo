@@ -29,11 +29,13 @@ import Words
         let page = Offscreen.host(HistorySettingsSection(model: model), width: 394)
         func buttons() -> [Offscreen.Element] { page.elements.filter { $0.role == .popUpButton } }
         #expect(await eventually { page.layOut(width: 394); return buttons().contains { $0.value as? String == "10,000 items" } })
-        // 36 是按钮里字以外占的：固定 100 时「1,000 items」起就截掉了。
+        // 比系统按钮自己要的窄，字不截断，但会往左挤，三个的字对不齐。
         for button in buttons() {
-            let title = try #require(button.value as? String)
-            #expect(button.frame.width >= (title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width + 36, "\(title)")
+            let title = try #require(button.value as? String), plain = NSPopUpButton()
+            plain.addItem(withTitle: title)
+            #expect(button.frame.width >= plain.fittingSize.width, "\(title)")
         }
+        #expect(buttons().count == 3 && Set(buttons().map(\.frame.width)).count == 1)
         context.close()
     }
     /// 每件没做成的事接「再试一次」：中文与原来拼出来的一样，英文是整句，不混用标题的大小写。
@@ -70,6 +72,30 @@ import Words
             #expect(await shows("Delete 1,203 Items", on: sheet))
             context.close()
         }
+    }
+    @Test func 英文的询问与面板里的一条() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Self.asking()
+        }
+    }
+    private static func asking() async throws {
+        // 标题每个实词大写；数字和单位不会拆到两行。
+        let start = HistoryConsent.question(Policy(), count: 0)
+        #expect(start.title == "Start Recording What You Copy?")
+        #expect(start.rows.contains { $0.text.contains("500\u{A0}items") && $0.text.contains("200\u{A0}MB") }, "\(start.rows.map(\.text))")
+        let prompts = FakePrompts(), desk = prompts.service(for: Owner(component: Rig.id, ledger: Ledger())), impact = HistoryDesk.Impact(removed: 3, favoritesExceed: false)
+        for (limit, kind) in [("30 days", HistoryKind.image), ("1,000 items", nil), ("200 MB", nil)] as [(String, HistoryKind?)] { _ = await HistoryQuestions.lower(to: limit, of: kind, impact, desk) }
+        #expect(prompts.asked.map(\.title) == ["Keep Images for Only 30 Days?", "Limit History to 1,000 Items?", "Limit History to 200 MB?"])
+        // 旁白念的是这一条，不是「网址」那一类。
+        let rig = try Rig(), _ = try await rig.start()
+        rig.feed.copy(PasteboardSnapshot(text: "https://example.com/a")); await rig.tick()
+        Task { try? await rig.bench.run("clipboard.history.open") }
+        #expect(await eventually { rig.panel?.model.isLoaded == true })
+        await rig.settle()
+        let screen = Offscreen.host(HistoryPanelView(model: rig.panel!.model, field: HistoryPanel.makeField()), width: HistoryLayout.width)
+        #expect(await eventually { screen.layOut(); return screen.elements.contains { $0.label?.hasPrefix("Link, ") == true } }, "\(screen.elements.compactMap(\.label))")
+        rig.panel?.close(); await rig.settle()
     }
     /// 预览栏一行放得下「标签　时间」：栏宽 264，两边各 18，两处间距各 12。
     @Test func 英文十二小时制的复制时间放得下() async {

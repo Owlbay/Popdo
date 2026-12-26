@@ -236,6 +236,15 @@ import ToolkitTestSupport
         #expect(await ask(desk).0 && !context.shortcuts.isOwnPaused)
         #expect(!desk.isLive)
     }
+    /// 询问窗的标题每个实词大写；同一句作提示时只大写句首。
+    @Test func 英文的标题与提示() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            await MainActor.run {
+                #expect(LayoutNotice.displayGoneTitle == "The Original Display Was Disconnected" && LayoutNotice.displayGone == "The original display was disconnected")
+            }
+        }
+    }
     @Test func 有同类工具_问一次_默认只用菜单() async throws {
         let desk = try await Desk(isReady: false)
         desk.apps.running = ["com.knollsoft.Rectangle", "com.apple.finder"]

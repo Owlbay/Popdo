@@ -177,7 +177,7 @@ import Words
             let video = await VideoFile.open(picked.url)
             if Task.isCancelled { throw .cancelled }
             if let video { try open(video, nil, startedAt: Date(), source: ContentSource()).show(); return }
-            let answer = await prompts.ask(Question(title: tr("打不开「\(picked.url.lastPathComponent)」"), detail: tr("文件损坏或格式不支持。"), icon: .recordFailure,
+            let answer = await prompts.ask(Question(title: String(format: tr(key: .init("gif.unopened", defaultValue: "打不开「%1$@」", comment: "提示窗的标题，英文每个实词大写。占位是文件名")), picked.url.lastPathComponent), detail: tr("文件损坏或格式不支持。"), icon: .recordFailure,
                                                     buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "again", title: tr("换一个视频…"), role: .primary)]))
             guard answer.button == "again", !Task.isCancelled else { throw .cancelled }
             file = nil

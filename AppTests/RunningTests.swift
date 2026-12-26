@@ -225,6 +225,24 @@ import Testing
         #expect(!app.runtime.isOn("run.desk"))
     }
 
+    /// 最窄时一行放不下：折成两行，看得到开头。
+    @Test func 停不下来的原因折成两行() async throws {
+        let (app, model) = try launch(); defer { app.pluginCenter.stop(); model.stop() }
+        try await wake(app)
+        Desk.doing = [Activity(id: "watch", title: "记录", symbol: "", state: .listening)]
+        Desk.stuck = "Still in use: work in progress, a very long name here"
+        model.start()
+        try await press("关闭", model)
+        #expect(await eventually { model.rows.map(\.id) == [.release("run.desk")] })
+        func height(_ width: CGFloat) throws -> CGFloat {
+            let page = Offstage(RunningPage(model: model), width: width, height: 560)
+            return try #require(page.elements.first { ($0.value as? String ?? $0.label) == Desk.stuck && $0.role == NSAccessibility.Role.staticText.rawValue }, "\(page.texts)").frame.height
+        }
+        #expect(try height(900) < 20)
+        #expect(try height(640 - SidebarView.width) > 26)
+        Desk.stuck = nil
+    }
+
     @Test func 侧栏的运行中跟着账本变_关窗后不再跟() async throws {
         let (app, _) = try launch(), center = app.pluginCenter
         func isActive() throws -> Bool { center.isActive(try #require(center.row("run.desk"))) }

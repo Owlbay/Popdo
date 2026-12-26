@@ -24,7 +24,7 @@ extension Question {
     static var microphoneFailed: Question { .sound(tr("麦克风用不了"), tr("不录麦克风"), tr("重试"), icon: "mic.slash") }
     static var microphoneDenied: Question { .sound(tr("麦克风没有权限"), tr("不录麦克风"), tr("打开系统设置"), icon: "mic.slash") }
     static func microphoneBusy(_ user: String) -> Question {
-        Question(title: tr("\(user)正在用麦克风"), icon: .init("mic"), buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "refuse", title: tr("不录麦克风"), role: .primary)])
+        Question(title: String(format: tr(key: .init("microphone.busy", defaultValue: "%1$@正在用麦克风", comment: "询问窗的标题，英文每个实词大写。占位是正在用的功能")), user), icon: .init("mic"), buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "refuse", title: tr("不录麦克风"), role: .primary)])
     }
 }
 

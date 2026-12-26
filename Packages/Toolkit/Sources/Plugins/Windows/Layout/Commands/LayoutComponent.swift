@@ -97,7 +97,7 @@ public final class LayoutComponent: Component {
         guard let record = engine.book[window], asking.insert(window).inserted else { throw .cancelled }   // 已经问着了，不再叠一个
         defer { asking.remove(window) }
         notices?.dismiss(key: LayoutNotice.key)
-        let answer = await prompts.ask(Question(title: LayoutNotice.displayGone, icon: .init("display"), buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "restore", title: tr("还原到这块屏幕"), role: .primary)]))
+        let answer = await prompts.ask(Question(title: LayoutNotice.displayGoneTitle, icon: .init("display"), buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "restore", title: tr("还原到这块屏幕"), role: .primary)]))
         guard answer.button == "restore", !Task.isCancelled else { throw .cancelled }
         if settings.excludes(app) { throw .notAccepted }
         return try await engine.apply(.restore, to: window, accepting: record) { self.settings }

@@ -23,7 +23,7 @@ struct FeaturesPage: View {
                                         WarningBar(tr("恢复模式，功能都没有运行")) { Button(tr("正常启动"), action: restart).buttonStyle(.borderedProminent) }.bar(.recovery, cursor)
                                     }
                                     ForEach(damaged) { item in
-                                        WarningBar(tr("\(item.title)读不出来")) {
+                                        WarningBar(item.damaged) {
                                             Button(tr("重置…")) { Task { await model.resetHostPreference(item) } }.accessibilityLabel(tr("重置\(item.title)…"))
                                         }.bar(.damaged(item.id), cursor)
                                     }

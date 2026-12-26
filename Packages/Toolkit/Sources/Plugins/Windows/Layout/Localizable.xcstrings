@@ -16,7 +16,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” also manages windows"
+            "value" : "“%@” Also Manages Windows"
           }
         }
       }
@@ -87,6 +87,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App"
+          }
+        }
+      }
+    },
+    "display.gone" : {
+      "comment" : "询问窗的标题，英文每个实词大写",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Original Display Was Disconnected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "原来的屏幕已断开"
           }
         }
       }

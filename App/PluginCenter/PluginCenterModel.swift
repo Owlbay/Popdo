@@ -44,7 +44,8 @@ struct PluginRow: Identifiable, Equatable {
 
 /// 宿主自己的一项设置，读不出来时在「功能」总页提示。
 struct HostPreference: Identifiable {
-    let id: ComponentID, title: String
+    /// `damaged` 是读不出来时说的整句：名称放进英文句子里，大小写不一样。
+    let id: ComponentID, title: String, damaged: String
     /// 重置后立即把当前状态存回去。
     let saveCurrent: @MainActor () -> Void
 }

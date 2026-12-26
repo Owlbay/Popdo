@@ -63,6 +63,24 @@
         }
       }
     },
+    "gif.unopened" : {
+      "comment" : "提示窗的标题，英文每个实词大写。占位是文件名",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Open “%1$@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "打不开「%1$@」"
+          }
+        }
+      }
+    },
     "record.gif.failed" : {
       "comment" : "没录成时提示的标题，英文要说没做成",
       "extractionState" : "extracted_with_value",
@@ -542,17 +560,6 @@
       },
       "comment" : "循环与否分段控件的第一格"
     },
-    "打不开「%@」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t open “%@”"
-          }
-        }
-      },
-      "comment" : "占位是文件名"
-    },
     "打开视频…" : {
       "localizations" : {
         "en" : {
@@ -689,7 +696,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exporting"
+            "value" : "Exporting…"
           }
         }
       },

@@ -82,10 +82,13 @@ final class PanelButton: NSButton {
         let isPopup = face.style == .popup
         return (isPopup ? (symbol == nil ? 11 : 8) : 12, symbol == nil ? 0 : 21, isPopup ? 21 : 0, isPopup ? 6 : 12)
     }
-    override var intrinsicContentSize: NSSize {
-        let metrics = metrics(face.symbol)
-        return NSSize(width: ceil(text.size().width) + metrics.left + metrics.icon + metrics.chevron + metrics.right, height: height)
+    private func width(_ symbol: String?) -> CGFloat {
+        let metrics = metrics(symbol)
+        return ceil(text.size().width) + metrics.left + metrics.icon + metrics.chevron + metrics.right
     }
+    override var intrinsicContentSize: NSSize { NSSize(width: width(face.symbol), height: height) }
+    /// 图标让出来以后，字还完整的最小宽度。
+    var leastWidth: CGFloat { width(nil) }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseEntered(with event: NSEvent) { isHovered = true }

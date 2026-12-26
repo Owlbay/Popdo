@@ -36,6 +36,18 @@ import ToolkitTestSupport
         guard cancelled.error == .cancelled, case .file(["public.movie"])? = rig.fakes.files.picks.first?.kind else { Issue.record("选取不对"); return }
         #expect(rig.results.isEmpty && rig.asked.isEmpty)
     }
+    @Test func 英文的打不开_标题每个实词大写() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Task { @MainActor in
+                let rig = try Rig(), bad = rig.desk.appending(path: "a.mov")
+                try FileManager.default.createDirectory(at: rig.desk, withIntermediateDirectories: true)
+                try Data("x".utf8).write(to: bad)
+                _ = try await rig.drop(bad)
+                #expect(rig.fakes.prompts.asked.first?.title == "Couldn’t Open “a.mov”")
+            }.value
+        }
+    }
     @Test func 打不开_问要不要换一个() async throws {
         let bad = rig.desk.appending(path: "坏的.mov"), good = try await rig.movie()
         try Data("不是视频".utf8).write(to: bad)

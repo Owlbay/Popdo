@@ -271,6 +271,20 @@ import ToolkitTestSupport
             #expect(asked == expected)
         }
     }
+    /// 提示窗只有标题，没有说明；英文每个实词大写。
+    @Test func 选的目录读不了_英文写成标题() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            await Task { @MainActor in
+                let page = 目录设置区()
+                page.model.start(); page.model.add()
+                page.world.mount("主盘", false)                                // 选好以后盘断开了，认不出它在哪
+                page.fakes.files.onPick = { _ in URL(filePath: "/资料/工作") }
+                page.model.choose(); await page.done(); await page.done()      // 选完一件，提示另起一件
+                #expect(page.fakes.prompts.asked.map(\.title) == ["This Folder Can’t Be Read"] && page.model.draft?.folder == nil)
+            }.value
+        }
+    }
     @Test func 换主题跟得上() async {
         model.start()
         await add("/资料/工作"); await add("/资料/设计")

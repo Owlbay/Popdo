@@ -59,7 +59,8 @@ struct RunningPage: View {
         }
     }
     @ViewBuilder private func detail(_ row: ActivityRow) -> some View {
-        if case .release = row.id, row.mark == .warning { FaultText(row.detail ?? "") }
+        // 停不下来的原因先折成两行，还放不下从末尾截：开头才说得出是什么事。
+        if case .release = row.id, row.mark == .warning { FaultText(row.detail ?? "", lines: 2).truncationMode(.tail) }
         else if row.mark == .warning { StatusMark(.warning, row.detail ?? "") }
         // 窗口最窄时中间会截掉，悬停看得到。正文旁白已念过，悬停的不再念。
         else if let clock = row.clock { ClockText(clock: clock, detail: row.detail).help(row.detail ?? "").accessibilityHint("") }

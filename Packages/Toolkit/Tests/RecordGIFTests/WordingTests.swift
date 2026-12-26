@@ -52,6 +52,9 @@ import Words
                 #expect(Ended.writer(.overloaded, .seconds(5)).detail == "The first 00:05 was kept. Select a smaller area to avoid this.")
                 #expect(RecordGIF.manifest.permissions[.screenCapture] == "Reads the screen only while you’re recording")
                 let start = try #require(RecordGIF.manifest.actions.first { $0.id == RecordGIF.start })
+                // 提示窗的标题每个实词大写；进度条旁白说的是正在做什么。
+                let progress = GIFProgress(locale: Locale(identifier: "en_US")); progress.part = 0.5
+                #expect(progress.accessibilityLabel() == "Exporting…")
                 #expect(start.title == "Record GIF" && start.failureTitle == "Couldn’t Record GIF")
                 let rig = try Rig(), result = try await rig.finished()
                 #expect(await soon { result.panel?.size.hasPrefix("About ") == true })

@@ -68,7 +68,9 @@ import Words
 
     /// - Parameter count: 已有几条。有就沿用库里的策略，不给选：要改到设置里改，那里会说清楚要删几条。
     static func question(_ policy: Policy, count: Int) -> Question {
-        let limit = switch (policy.count.map(RowText.count), policy.megabytes.map(RowText.capacity)) {
+        // 英文这句会折行，数字和单位拆在两行看不懂。中文一行放得下，照旧。
+        func whole(_ amount: String) -> String { Words.language == .zhHans ? amount : amount.replacingOccurrences(of: " ", with: "\u{A0}") }
+        let limit = switch (policy.count.map { whole(RowText.count($0)) }, policy.megabytes.map { whole(RowText.capacity($0)) }) {
         case (let count?, let size?): tr("最多 \(count)、\(size)")
         case (let count?, nil): tr("最多 \(count)，容量不限")
         case (nil, let size?): tr("最多 \(size)，条数不限")
@@ -122,6 +124,8 @@ public enum ClearScope: Sendable { case unfavorited, everything }
     static func lower(to limit: String, of kind: HistoryKind? = nil, _ impact: HistoryDesk.Impact, _ prompts: any Prompts) async -> Bool {
         let removed = RowText.count(impact.removed)
         let detail = impact.favoritesExceed ? tr("会立即删除 \(removed)更早的记录，收藏不受影响。收藏已经超过这个上限，新复制的内容不会存进历史。") : tr("会立即删除 \(removed)更早的记录，收藏不受影响。")
+        // 英文标题每个实词大写，「30 days」在这里要写成「30 Days」。
+        let limit = Words.language == .en ? limit.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ") : limit
         let title = kind.map { tr("\($0.title)只保存 \(limit)？") } ?? tr("只保存 \(limit)？")
         return await prompts.ask(Question(title: title, detail: detail, buttons: [
             .init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "change", title: tr("删除并更改"), role: .destructive),

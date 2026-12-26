@@ -84,7 +84,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter your server’s address, such as http://localhost:5001. AirPlay often uses port 5000 on a Mac, so start the server on a different port."
+            "value" : "Enter your server’s address, such as http://⁠localhost:5001. AirPlay often uses port 5000 on a Mac, so start the server on a different port."
           }
         }
       }

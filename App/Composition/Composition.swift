@@ -96,12 +96,12 @@ import StillCapture
         self.dialogs = dialogs
         let pluginCenter = PluginCenterModel(runtime: runtime, center: center, ledger: ledger, vault: vault, data: data, permissions: permissions,
                                              hotkeys: hotkeys,
-                                             hostItems: [HostPreference(id: "host.switches", title: tr("功能开关设置")) { [unowned runtime] in runtime.persist(runtime.switches) },
-                                                         HostPreference(id: "host.hotkeys", title: tr("快捷键设置")) { [unowned hotkeys] in
+                                             hostItems: [HostPreference(id: "host.switches", title: tr("功能开关设置"), damaged: tr("功能开关设置读不出来")) { [unowned runtime] in runtime.persist(runtime.switches) },
+                                                         HostPreference(id: "host.hotkeys", title: tr("快捷键设置"), damaged: tr("快捷键设置读不出来")) { [unowned hotkeys] in
                                                              hotkeys.persist(hotkeys.bindings)
                                                              hotkeys.changes.send()   // 绑定没变，快捷键页的提示要靠它收起
                                                          },
-                                                         HostPreference(id: "host.providers", title: tr("服务设置")) { [unowned providers] in providers.finishReset() }],
+                                                         HostPreference(id: "host.providers", title: tr("服务设置"), damaged: tr("服务设置读不出来")) { [unowned providers] in providers.finishReset() }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
         resumer = ResumeDriver(runtime: runtime, center: center, vault: vault) { [data] in data.existingDirectory(for: $0, kind: $1) }

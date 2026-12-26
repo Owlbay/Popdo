@@ -1,4 +1,5 @@
 import Contracts
+import CoreText
 import ExternalRequests
 import Foundation
 @testable import Providers
@@ -37,6 +38,23 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         for kind in kinds + [.deepL] { #expect(try #require(kind.signUp).scheme == "https") }
         #expect(kinds.map { $0.legal != nil } == [true, false, false, false] && ProviderKind.google.legal?.hasPrefix("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE.") == true)
         #expect(ProviderKind.youdao.note == nil && ProviderKind.model.signUp == nil)
+    }
+    /// 网址不在「//」后面断开，哪种宽度都一样。
+    @Test func 英文说明里的网址不拆开() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            let note = try #require(ProviderKind.libreTranslate.note), text = NSAttributedString(string: note, attributes: [.font: CTFontCreateUIFontForLanguage(.system, 12, nil)!])
+            #expect(note.contains("localhost:5001"))
+            let setter = CTTypesetterCreateWithAttributedString(text)
+            for width in stride(from: 120.0, through: 600, by: 2) {
+                var start = 0
+                while start < text.length {
+                    let count = max(CTTypesetterSuggestLineBreak(setter, start, width), 1), line = (note as NSString).substring(with: NSRange(location: start, length: count))
+                    #expect(!line.trimmingCharacters(in: ["\u{2060}"]).hasSuffix("//"), "\(width) \(line)")
+                    start += count
+                }
+            }
+        }
     }
     @Test func 自建的可以没有密钥_本机才许用HTTP() async throws {
         let desk = Desk(silent(.libreTranslate, .translate))

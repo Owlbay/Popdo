@@ -352,11 +352,12 @@ public struct HistorySettingsSection: View {
     // MARK: 保存
 
     private enum Keeping: Hashable { case all(Int?), byKind }
-    /// 这一列弹出按钮一样宽：最少 100，最长的那一档放不下时放宽。36 是按钮里字以外占的。
+    /// 这一列弹出按钮一样宽：最少 100，最长的那一档放不下时放宽。加的是按钮里字以外占的：系统要 48，少了字会往左挤，几个按钮的字对不齐。
+    /// 中文照画板的 100，只留到不截断。
     private var pickerWidth: CGFloat {
         let titles = [tr("不限"), tr("按类型")] + Policy.days.map(RowText.days) + Policy.counts.map(RowText.countStep) + Policy.megabytes.map(RowText.capacity)
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return max(100, titles.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) + 36 }.max() ?? 0)
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize), rest: CGFloat = Words.language == .zhHans ? 36 : 48
+        return max(100, titles.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) + rest }.max() ?? 0)
     }
     private var keeping: some View {
         Picker(tr("保存时间"), selection: Binding { model.isByKind ? Keeping.byKind : .all(model.settings.policy[.text]) } set: {
