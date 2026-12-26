@@ -241,8 +241,10 @@ struct Screen {
 
 /// 菜单与占席位的提示窗要的：几种会话、留着的东西，和一个被占着就做不了的动作。名称用英文，看带名称的句子在英文里成不成句。
 @MainActor private final class Film: Component {
-    nonisolated static let manifest = ComponentManifest(id: "theme.film", title: "Record Screen", enabledByDefault: true, actions: [
-        ActionDescriptor(id: "film.record", title: "Record Screen", symbol: "record.circle", controls: [.pause, .resume, .finish, .reveal]),
+    /// 正在进行时叫什么按编号查，所以英文图借用正式的编号（正式的那个组件让位，见 `launch`），句子才与产品一样。中文图照旧，好与留底比。
+    nonisolated static let id: ComponentID = Words.language == .en ? "record.video" : "theme.film", take: ActionID = Words.language == .en ? "record.video.start" : "film.record"
+    nonisolated static let manifest = ComponentManifest(id: id, title: "Record Screen", enabledByDefault: true, actions: [
+        ActionDescriptor(id: take, title: "Record Screen", symbol: "record.circle", controls: [.pause, .resume, .finish, .reveal]),
         ActionDescriptor(id: "film.gif", title: "Record GIF…", symbol: "photo.stack", controls: [.finish]),
         ActionDescriptor(id: "film.show", title: "3 张贴图", symbol: "pin", entries: [.menu]),
     ])
@@ -293,16 +295,41 @@ struct Screen {
         }
     }
 
+    /// 正在进行的事不说成命令。编号或中文名改了，这里先知道。
+    @Test func 进行中的事用名词_中文与动作名组件名同字() throws {
+        let app = try stage.launch(isFormal: true), catalog = app.center.catalog
+        let words = try #require(Bundle.main.url(forResource: "Toolkit_AppWords", withExtension: "bundle").flatMap(Bundle.init(url:)))
+        let english = try #require(words.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for (id, key, noun) in [("record.video.start", "recording.screen", "Screen Recording"), ("record.gif.start", "recording.gif", "GIF Recording")] as [(ActionID, String, String)] {
+            let action = try #require(catalog.action(id))
+            #expect(english.localizedString(forKey: key, value: nil, table: nil) == noun)
+            #expect(Session.noun(of: action) == (Words.language == .en ? noun : action.title))
+        }
+        for (id, key, noun) in [("record.video", "busy.video", "Screen Recording"), ("record.gif", "busy.gif", "GIF Recording")] as [(ComponentID, String, String)] {
+            #expect(english.localizedString(forKey: key, value: nil, table: nil) == noun)
+            #expect(FailureNotice.nouns[id] == (Words.language == .en ? noun : catalog.component(id)?.title))
+        }
+        let other = try #require(catalog.action("capture.scroll.start"))
+        #expect(Session.noun(of: other) == other.title)
+    }
+    @Test func 单独一格与按钮的旁白在英文里成句() throws {
+        let words = try #require(Bundle.main.url(forResource: "Toolkit_AppWords", withExtension: "bundle").flatMap(Bundle.init(url:)))
+        let english = try #require(words.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        func en(_ key: String, _ parts: String...) -> String { String(format: english.localizedString(forKey: key, value: nil, table: nil), arguments: parts) }
+        #expect(en("重试「%@」", "Clipboard History") == "Try Again for “Clipboard History”" && en("完成「%@」", "Screen Recording") == "Finish “Screen Recording”")
+        #expect(en("shortcut.none") == "None" && en("清除") == "Clear" && en("intake.unreadableFile") == "Can’t read the file")
+    }
+
     /// 动作名原样放进句子：加引号、不变形，任意功能名都读得通。
     @Test func 带动作名的提示在英文里成句() throws {
         let words = try #require(Bundle.main.url(forResource: "Toolkit_AppWords", withExtension: "bundle").flatMap(Bundle.init(url:)))
         let english = try #require(words.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
         func en(_ key: String, _ parts: String...) -> String { String(format: english.localizedString(forKey: key, value: nil, table: nil), arguments: parts) }
-        #expect(en("正在%@", "Record Screen") == "“Record Screen” Is in Progress" && en("停止后才能%@", "Screenshot") == "Stop it before you use “Screenshot”")
-        #expect(en("正在准备%@", "Record Screen") == "Setting Up “Record Screen”" && en("结束后才能%@", "Record GIF") == "End it before you use “Record GIF”" && en("回到%@", "Record Screen") == "Back to “Record Screen”")
-        #expect(["停止%@", "暂停%@", "继续%@", "取消%@"].map { en($0, "Record Screen") } == ["Stop", "Pause", "Resume", "Cancel"].map { "\($0) “Record Screen”" } && en("完成%@", "Scrolling Capture") == "Finish “Scrolling Capture”")
-        #expect(en("%@ %@，已暂停", "Record Screen", "02:14") == "Record Screen: 02:14, paused" && en("%@ %@", "Record Screen", "Not started") == "Record Screen: Not started")
-        #expect(en("%@，需要处理", en("正在%@，%@", "Record Screen", "2 minutes, 14 seconds")) == "“Record Screen” in progress, 2 minutes, 14 seconds, needs attention")
+        #expect(en("正在%@", "Screen Recording") == "“Screen Recording” Is in Progress" && en("停止后才能%@", "Screenshot") == "Stop it before you use “Screenshot”")
+        #expect(en("正在准备%@", "Screen Recording") == "Setting Up “Screen Recording”" && en("结束后才能%@", "Record GIF") == "End it before you use “Record GIF”" && en("回到%@", "Screen Recording") == "Back to “Screen Recording”")
+        #expect(["停止%@", "暂停%@", "继续%@", "取消%@"].map { en($0, "Screen Recording") } == ["Stop", "Pause", "Resume", "Cancel"].map { "\($0) “Screen Recording”" } && en("完成%@", "Scrolling Capture") == "Finish “Scrolling Capture”")
+        #expect(en("%@ %@，已暂停", "Screen Recording", "02:14") == "Screen Recording: 02:14, paused" && en("%@ %@", "Screen Recording", "Not started") == "Screen Recording: Not started")
+        #expect(en("%@，需要处理", en("正在%@，%@", "Screen Recording", "2 minutes, 14 seconds")) == "“Screen Recording” in progress, 2 minutes, 14 seconds, needs attention")
         // 前半句说的是设置，后半句要写明关的是功能的窗口。
         #expect(["设置回到默认，它的窗口会关闭。快捷键不变。", "设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。"].allSatisfy { en($0).contains("the feature’s windows close") })
     }
@@ -405,7 +432,7 @@ struct Screen {
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         func start(_ status: SessionStatus?) async throws -> InvocationID {
             Film.status = status; Film.isPreparing = status == nil
-            let call = Invocation(action: "film.record", source: .menu)
+            let call = Invocation(action: Film.take, source: .menu)
             _ = try app.center.start(call)
             while !app.center.canReveal(call.id) { await Task.yield() }
             return call.id
@@ -413,7 +440,7 @@ struct Screen {
         for (name, status) in [("录着", SessionStatus("", clock: SessionClock(elapsed: .seconds(12), runningSince: .now))), ("准备着", nil)] {
             let seat = try await start(status)
             for action: ActionID in ["capture.shot.region", "film.gif"] {
-                let notice = FailureNotice.make(action, .busy("theme.film", seat), catalog: catalog, openPlugins: {}, center: app.center)
+                let notice = FailureNotice.make(action, .busy(Film.id, seat), catalog: catalog, openPlugins: {}, center: app.center)
                 #expect(notice.enable != nil)
                 await show("占着-\(name)-\(action.rawValue)", notice.alert)
             }
@@ -423,7 +450,7 @@ struct Screen {
         func failed(_ name: String, _ action: ActionID, _ error: ActionError) async { await show("失败-\(name)", FailureNotice.make(action, error, catalog: catalog, openPlugins: {}).alert) }
         await failed("缺能力", "capture.editor.openFile", .missing("没有这个"))
         await failed("要先开启", "ocr.capture.region", .missing(.translateEngine))
-        await failed("先结束", "film.gif", .busy("theme.film", nil))
+        await failed("先结束", "film.gif", .busy(Film.id, nil))
         await failed("不能执行", "film.gif", .notAccepted)
         await failed("内容变了", "capture.pin.fromClipboard", .stale)
         await show("清除数据-关着", PluginCenterDialogs.erase(try #require(catalog.component("clipboard.history")), bytes: 18_400_000, isOn: false))
@@ -585,7 +612,7 @@ struct Screen {
         for (name, status) in [("还没开始", nil), ("录着", SessionStatus("", clock: SessionClock(elapsed: .seconds(134.2), runningSince: .now))), ("暂停", SessionStatus("", paused: true, clock: clock)),
                                ("比例", SessionStatus("报价单.pdf", fraction: 0.4)), ("收尾", SessionStatus("", isFinishing: true))] as [(String, SessionStatus?)] {
             Film.status = status
-            let call = Invocation(action: "film.record", source: .menu)
+            let call = Invocation(action: Film.take, source: .menu)
             _ = try app.center.start(call)
             while app.center.sessions.first(where: { $0.id == call.id }).map({ ($0.status == nil) == (status == nil) }) != true { await Task.yield() }
             await check(name, attention: name == "暂停")

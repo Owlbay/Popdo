@@ -19,7 +19,8 @@ private let layout = "Packages/Toolkit/Sources/Plugins/Windows/Layout"
         #expect(try Gallery.draw("WindowsLayoutTests-\(name)", from: [layout], made: made, make) == [])
     }
     /// 设置页：588 是默认窗宽下的内容区。先排一遍、走一拍，量到了格子宽再画。
-    private func page(_ desk: Desk, _ tab: LayoutSettingsView.Tab, _ width: CGFloat, then act: (Offscreen) -> Void = { _ in }) -> Offscreen {
+    private func page(_ desk: Desk, _ tab: LayoutSettingsView.Tab, _ width: CGFloat, conflict: KeyConflict? = nil, then act: (Offscreen) -> Void = { _ in }) -> Offscreen {
+        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts(find: { _ in conflict }, combo: { _ in KeyCombo(0x7B, [.control, .option, .shift]) }) }   // 与下面画的键帽一致
         let view = LayoutSettingsView(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment, tab: tab)
         let page = Offscreen.host(view.environment(\.shortcutCap) { _ in AnyView(KeyCap("⌃⌥⇧←")) }.frame(maxHeight: .infinity, alignment: .top).padding(.vertical, 8).background(.page), width: width, height: Words.language == .zhHans && !Words.isLong ? 620 : 760)   // 长文字要折行，给高一些
         settle(page); act(page); settle(page)
@@ -40,8 +41,7 @@ private let layout = "Packages/Toolkit/Sources/Plugins/Windows/Layout"
         }
         for (suffix, width) in [("", 588.0), ("-最窄", narrowest)] {
             let desk = try await Desk(isReady: false)
-            desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts { _ in KeyConflict(combo: KeyCombo(0x7B, [.control, .option]), reason: "⌥ Option") } }
-            try draw("布局-没生效\(suffix)") { page(desk, .layout, width) }
+            try draw("布局-没生效\(suffix)") { page(desk, .layout, width, conflict: KeyConflict(combo: KeyCombo(0x7B, [.control, .option, .shift]), reason: "⌥ Option")) }
         }
     }
     @Test func 拖动吸附页() async throws {

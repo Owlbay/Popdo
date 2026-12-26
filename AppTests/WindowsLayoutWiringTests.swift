@@ -304,6 +304,27 @@ private struct NoSecrets: SecretStore {
         }
         try await finish(app)
     }
+    /// 英文最窄的设置窗，换屏那两个挨着的四键键帽。功能一开一关，列数不变，键帽都不重叠；只有一块屏时换屏的键也用不了，同样照画。
+    @Test func 功能关着_只有一块屏时_淡下去的键帽也算宽() async throws {
+        let app = try launch()
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        save(app) { $0.didSetUpKeys = true }
+        for (action, key) in [(LayoutAction.previousDisplay, 0x7B), (.nextDisplay, 0x7C)] as [(LayoutAction, UInt16)] { try app.hotkeys.bind(action.id, to: HotkeyBinding(KeyCombo(key, [.control, .option, .shift]))) }
+        let context = try #require(app.settingsContext(id)), names = [KeyCombo(0x7B, [.control, .option, .shift]), KeyCombo(0x7C, [.control, .option, .shift])].map(\.spokenText)
+        defer { context.close() }
+        func look() async throws -> [CGRect] {
+            let model = LayoutSettingsModel(context: context, environment: app.capabilities.service(.layoutEnvironment, for: app.ledger.host)!)
+            #expect(model.isKeysOn && LayoutAction.allCases.allSatisfy { context.shortcuts.combo(for: $0.id) == nil })
+            let page = Offstage(LayoutTab(model: model) { $0.label().others[0] }.shortcutControls(app.shortcuts).frame(maxHeight: .infinity, alignment: .top), width: 378, height: 900)
+            func caps() -> [CGRect] { names.compactMap { name in page.elements.last { $0.value as? String == name }?.frame } }
+            #expect(await eventually { let caps = caps(); return caps.count == 2 && !caps[0].intersects(caps[1]) }, "\(caps())")
+            return caps()
+        }
+        let closed = try await look()
+        try await enable(app)
+        #expect(try await look() == closed)
+        try await finish(app)
+    }
     /// 功能没开时也看得到、改得了，改动不把组件拉起来。
     @Test func 组件关着时设置页照样能用() async throws {
         let app = try launch()

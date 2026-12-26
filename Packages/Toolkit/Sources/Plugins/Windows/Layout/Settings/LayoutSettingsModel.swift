@@ -56,6 +56,8 @@ import Words
         reload()
     }
     func conflict(of action: LayoutAction) -> KeyConflict? { conflicts?.find(action.id) }
+    /// 格子里的键帽上写着的键，算格子要多宽用。
+    func combo(of action: LayoutAction) -> KeyCombo? { conflicts?.combo(action.id) }
 
     enum Spacing: CaseIterable {
         case margin, gap
@@ -83,9 +85,11 @@ public struct KeyConflict: Sendable {
     let combo: KeyCombo, reason: String
     public init(combo: KeyCombo, reason: String) { self.combo = combo; self.reason = reason }
 }
-/// 某个动作的键有没有生效，由登记处从快捷键页那份状态接上。宿主的键帽把原因写在键的左边，格子里放不下，要知道了自己摆。
+/// 某个动作的键帽上写着什么、有没有生效，由登记处从快捷键页那份状态接上。宿主的键帽把原因写在键的左边，格子里放不下，要知道了自己摆。
 public struct KeyConflicts: Sendable {
     let find: @MainActor @Sendable (ActionID) -> KeyConflict?
-    public init(find: @escaping @MainActor @Sendable (ActionID) -> KeyConflict?) { self.find = find }
+    /// 绑着的组合，生效与否都给。不能问 `Shortcuts.combo(for:)`：功能关着、只有一块屏时它是 nil，淡下去的键帽却照样画着。
+    let combo: @MainActor @Sendable (ActionID) -> KeyCombo?
+    public init(find: @escaping @MainActor @Sendable (ActionID) -> KeyConflict?, combo: @escaping @MainActor @Sendable (ActionID) -> KeyCombo?) { self.find = find; self.combo = combo }
 }
 extension Capability where Service == KeyConflicts { public static var keyConflicts: Self { Self("windows.keyConflicts") } }

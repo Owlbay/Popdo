@@ -35,12 +35,13 @@ struct IntakeItem: Sendable {
 }
 
 enum IntakeFailure: Error, Equatable {
-    case many, unreadable(String), promise, noImage, denied
+    case many, unreadable(String?), promise, noImage, denied
 
     var text: String {
         switch self {
         case .many: tr("一次只能放一个")
-        case .unreadable(let name): tr("读不了「\(name)」")
+        case .unreadable(let name?): tr("读不了「\(name)」")
+        case .unreadable(nil): tr(key: .init("intake.unreadableFile", defaultValue: "读不了「文件」", comment: "不知道文件名时"))
         case .promise: tr("这里收不了，先存成文件")
         case .noImage: tr("剪贴板里没有图片")
         case .denied: tr("系统不让读剪贴板")

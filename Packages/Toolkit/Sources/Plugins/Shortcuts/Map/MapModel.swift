@@ -108,7 +108,7 @@ import Words
         if within(target) != offset { jump(to: target) }
         if selection != anchor { showSelection() }
     }
-    /// 「没读完」时再读一次。
+    /// 没读完或读不了时再读一次。
     func retry() {
         isTouched = true
         keepingPlace { wantMenu() }   // 权限刚被收回时，菜单的行这一下就没了
@@ -116,6 +116,8 @@ import Words
     }
     /// 底栏左边：菜单没读完的是哪个应用。
     var unfinished: String? { if !isReading, case .loaded(let name, partial: true) = snapshot?.app { name } else { nil } }
+
+    var canRetry: Bool { if isReading { false } else { switch snapshot?.app { case .loaded(_, partial: true), .unreadable: true; default: false } } }
 
     // MARK: 查找
 
@@ -197,10 +199,10 @@ import Words
         switch destination {
         case .bind, .edit, .enable: return canReveal ? destination : nil
         case .allow: return gate == nil ? nil : destination
-        case .systemSettings: return destination
+        case .systemSettings, .retry: return destination
         }
     }
-    func go() { if let destination { onGo(destination) } }
+    func go() { if let destination { if destination == .retry { retry() } else { onGo(destination) } } }
     func select(_ id: MapItem.ID) { isTouched = true; selection = id }
     func move(_ step: Int) {
         isTouched = true

@@ -226,6 +226,17 @@ import ToolkitTestSupport
         }
         #expect([time(12, 24, 9), time(12, 23, 21), time(12, 20, 1), time(3, 1, 8, year: 2025)] == ["今天 9:05", "昨天 21:05", "12月20日", "2025年3月1日"])
     }
+    /// 英文最窄 362：放不下时状态挪到名称下面，仍放得下的不变高；不许挪时（中文）一向 50。
+    @Test func 放不下时状态挪到第二行_按钮不出界() throws {
+        let long = row(.unreadable) { $0.unreadable = .init(count: 1, folders: [.init(path: "/资料/" + String(repeating: "很长的名称", count: 4), reason: .failed)]) }
+        for (row, isTall) in [(long, true), (row(.current), false)] {
+            func page(_ canStack: Bool) -> Offscreen { Offscreen.host(FolderRow(row: row, model: model, canStack: canStack).frame(width: 362)) }
+            #expect(page(false).size.height == 50 && (page(true).size.height > 50) == isTall, "\(row.display) \(page(true).size)")
+            #expect(page(true).elements.filter { [.button, .menuButton].contains($0.role) }.allSatisfy { $0.frame.maxX <= 348 })
+            #expect(!isTall || page(true).labels.contains(FolderText.unreadable(row.unreadable)))
+        }
+        #expect(Offscreen.host(FolderRow(row: row(.full), model: model, canStack: true), width: 588).size.height == 50)
+    }
     @Test func 写出哪个文件夹读不了_按钮随原因变() async throws {
         let home = URL.homeDirectory.path
         func row(_ count: Int, _ folders: (String, RootStatus.Unreadable.Reason)...) -> RootStatus {

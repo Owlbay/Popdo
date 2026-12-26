@@ -14,7 +14,7 @@ struct StatusIcon: Equatable {
     /// 有几个会话在计时，取排在最前的那个，次序由 `StatusTicker` 按开始计时的先后排好。在录比「需要处理」要紧，图形让给它，旁白两样都念。
     init(sessions: [Session], needsAttention: Bool, now: ContinuousClock.Instant = .now) {
         if let session = sessions.first(where: { $0.elapsed(at: now) != nil }), let elapsed = session.elapsed(at: now) {
-            let isPaused = session.status?.paused == true, title = session.action.title
+            let isPaused = session.status?.paused == true, title = session.noun
             mark = isPaused ? .paused : .recording
             time = ClockText.text(elapsed)
             label = isPaused ? tr("\(title)已暂停，\(Self.spoken(elapsed))") : tr("正在\(title)，\(Self.spoken(elapsed))")
@@ -36,6 +36,14 @@ struct StatusIcon: Equatable {
 }
 
 extension Session {
+    /// 动作名是命令，英文的「Record Screen」不能说成一件正在进行的事；命令与名词同字的（长截图、听写）不列。中文两边一样。
+    private static let nouns: [ActionID: String] = [
+        "record.video.start": tr(key: .init("recording.screen", defaultValue: "录屏", comment: "正在进行的那件事，不是命令")),
+        "record.gif.start": tr(key: .init("recording.gif", defaultValue: "录动图", comment: "正在进行的那件事，不是命令")),
+    ]
+    /// 菜单、图标旁白和提示窗里，进行中的这件事叫什么。
+    var noun: String { Self.noun(of: action) }
+    static func noun(of action: ActionDescriptor) -> String { nouns[action.id] ?? action.title }
     /// 计时到了多少；暂停时停在原处。没有计时、已在收尾的是 nil：红点只在真的在录时亮。
     func elapsed(at now: ContinuousClock.Instant = .now) -> Duration? {
         guard !isWindingUp, let status, let clock = status.clock else { return nil }

@@ -230,13 +230,28 @@ import ToolkitTestSupport
         #expect(await eventually { model.snapshot?.hasSystem == true })
         #expect(model.lines.first == "⌄ 冲突 23" && model.selectedTitle == "动作 1" && model.listHeight == 522)
     }
-    @Test func 读不了写一行_没有去处() async throws {
+    @Test func 读不了写一行_底栏能重试_面板不收起() async throws {
         let directory = Self.many()
         directory.outcome = .unreadable(name: "画板")
-        let model = try await Desk(directory).open()
+        let desk = try Desk(directory), model = try await desk.open()
         model.toggle(.app)
         #expect(await eventually { !model.isReading })
-        #expect(model.lines.contains("⌄ 画板") && model.selectedTitle == "读不了「画板」的菜单" && model.destination == nil && model.selected?.row?.isDimmed == true)
+        #expect(model.lines.contains("⌄ 画板") && model.selectedTitle == "读不了「画板」的菜单" && model.destination == .retry && model.destination?.title == "重试" && model.selected?.row?.isDimmed == true)
+        directory.outcome = nil
+        #expect(model.canRetry)
+        model.go()
+        #expect(model.isReading && !model.canRetry && desk.component.panel != nil)
+        #expect(await eventually { !model.isReading })
+        #expect(directory.reads == 2 && model.row("新建") != nil && !model.canRetry && desk.hosts.reveal.targets.isEmpty)
+    }
+    @Test func 读不了时重试键也管用() async throws {
+        let directory = Self.many()
+        directory.outcome = .unreadable(name: "画板")
+        let desk = try Desk(directory), model = try await desk.open(), panel = try desk.panel
+        model.toggle(.app)
+        #expect(await eventually { !model.isReading })
+        #expect(try panel.performKeyEquivalent(with: command("r", MapComponent.retryKey.keyCode)) && model.isReading)
+        #expect(await eventually { !model.isReading } && directory.reads == 2)
     }
 
     // MARK: 键盘

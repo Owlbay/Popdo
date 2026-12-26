@@ -74,6 +74,7 @@ public final class MapComponent: Component {
         case .allow:
             asking?.cancel()
             asking = Task { [gate] in _ = try? await gate?.request(.accessibility) }
+        case .retry: return   // 面板自己做，不收起
         }
         panel?.close()
     }

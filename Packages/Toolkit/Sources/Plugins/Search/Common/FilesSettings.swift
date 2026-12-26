@@ -148,11 +148,11 @@ public struct FolderAlias: Codable, Equatable, Identifiable, Sendable {
         return isFilter ? tr("这是筛选的写法，不能当别名") : nil
     }
 }
-/// 几个名称连着写，各带引号：「合同」「发票」。
+/// 几个名称连着写，各带引号：「合同」「发票」，英文是 “A” and “B”。
 public enum QuotedNames {
     public static func text(_ names: [String]) -> String {
         let quoted = names.map { tr("「\($0)」") }
-        return quoted.dropFirst().reduce(quoted.first ?? "") { tr("\($0)\($1)") }
+        return Words.language == .zhHans ? quoted.joined() : Words.list(quoted)
     }
     /// 别名和 `names` 重复了。
     public static func shared(_ names: [String], alias: String) -> String {

@@ -109,7 +109,7 @@ import ToolkitTestSupport
     /// 宿主的键帽把原因写在左边，会伸到前一格的键帽上：裁掉的那截不能还挡着点击。
     @Test func 键没生效时_前一格的键帽仍点得到() async throws {
         let desk = try await Desk(isReady: false), arrow = KeyCombo(0x7B, [.control, .option])
-        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts { _ in KeyConflict(combo: arrow, reason: "已被占用") } }
+        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts(find: { _ in KeyConflict(combo: arrow, reason: "已被占用") }, combo: { _ in arrow }) }
         let view = LayoutSettingsView(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment).environment(\.shortcutCap) { id in
             AnyView(HStack(spacing: 10) { Text("一段很长的没有生效的原因").fixedSize(); Key(id: id).frame(width: 54, height: 22) })
         }
@@ -197,6 +197,24 @@ import ToolkitTestSupport
         }
         func fit(_ titles: [String], _ width: CGFloat) -> (columns: Int, lines: Int) { LayoutTab.fitting(titles.map { ($0, 0) }, in: width) }
         #expect(fit(english, 362) == (6, 2) && fit(chinese, 392) == (7, 1) && fit(chinese, 542) == (7, 1) && fit(english, 542) == (7, 2))
+        // 键帽比格子宽时英文再减列，键帽整个放得下；中文不减。
+        let wide = ["⌃⌥⇧←", "⌃⌥⇧→"], cap = Offscreen.host(KeyCap("⌃⌥⇧→")).size.width
+        let fitted = LayoutTab.fitting(english.map { ($0, 0) }, caps: wide, in: 362).columns
+        #expect(fitted < 6 && cap <= (362 - 2 * CGFloat(fitted - 1)) / CGFloat(fitted) && cap > (362 - 2 * CGFloat(fitted)) / CGFloat(fitted + 1), "\(fitted) 列，键帽 \(cap)")
+        #expect(LayoutTab.fitting(english.map { ($0, 0) }, caps: ["⌃⌥←"], in: 542) == (7, 2) && LayoutTab.fitting(chinese.map { ($0, 0) }, caps: wide, in: 392) == (7, 1))
+    }
+    /// 功能关着、只有一块屏时没有一个「现在有用的键」，淡下去的键帽却照样画着：列数要按画着的算。
+    @Test func 英文下最窄的设置窗_键都没有用时键帽也不重叠() async throws {
+        let desk = try await Desk(isReady: false)
+        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts(find: { _ in nil }, combo: { _ in KeyCombo(0x7C, [.control, .option, .shift]) }) }
+        let model = LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment)
+        #expect(model.isKeysOn && LayoutAction.allCases.allSatisfy { model.context.shortcuts.combo(for: $0.id) == nil })
+        let tab = LayoutTab(model: model) { $0.label().others[0] }.environment(\.shortcutCap) { id in AnyView(KeyCap("⌃⌥⇧→").accessibilityElement().accessibilityIdentifier("cap." + id)) }
+        let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: 378, height: 900)
+        func caps() -> [CGRect] { LayoutAction.allCases.compactMap { page.find("cap." + $0.id.rawValue)?.frame } }
+        #expect(await eventually { let caps = caps(); return caps.count == 21 && Set(caps.map { $0.midX.rounded() }).count < 6 }, "\(caps())")
+        let frames = caps()
+        for (index, frame) in frames.enumerated() { #expect(frame.width > 60 && frame.minX >= 0 && frame.maxX <= 378 && !frames[(index + 1)...].contains { $0.intersects(frame) }, "\(LayoutAction.allCases[index]) \(frame)") }
     }
     /// 窗口缩到最窄，十个按钮仍都在图里、互不重叠。侧栏随语言变宽：中文卡片剩 408，英文只剩 378。
     @Test func 设置窗缩窄时示意图放得下() async throws {

@@ -8,7 +8,7 @@ enum MapGroup: String, Codable, CaseIterable { case conflict, app, own, fixed, s
 
 /// 选中一行能去哪里（规格第 6 节）。
 enum Destination: Equatable {
-    case bind, edit(ActionID), enable(ComponentID), systemSettings(KeyEntry), allow
+    case bind, edit(ActionID), enable(ComponentID), systemSettings(KeyEntry), allow, retry
 
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum Destination: Equatable {
         case .enable: tr("去开启")
         case .systemSettings: tr("打开系统设置")
         case .allow: tr("去允许")
+        case .retry: tr("重试")
         }
     }
 }
@@ -109,7 +110,7 @@ enum MapLayout {
                 if needsPermission || snapshot.app == .needsPermission {
                     add(group, name(of: group), [MapRow(id: "notice:app", title: tr("需要「\(Permission.accessibility.nameInSettings)」权限"), destination: .allow)], count: nil)
                 } else if case .unreadable(let name) = snapshot.app, !isReading {
-                    add(group, self.name(of: group), [MapRow(id: "notice:app", title: tr("读不了「\(name)」的菜单"), isDimmed: true)], count: nil)
+                    add(group, self.name(of: group), [MapRow(id: "notice:app", title: tr("读不了「\(name)」的菜单"), isDimmed: true, destination: .retry)], count: nil)
                 } else if case .loaded = snapshot.app { add(group, name(of: group), rows, count: rows.count) }
                 else { add(group, name(of: group), [], count: nil) }
             case .system:

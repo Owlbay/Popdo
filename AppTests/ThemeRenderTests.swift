@@ -121,7 +121,12 @@ import Testing
 
     /// - Parameter isFormal: 正式清单里的插件一个不少。
     func launch(isFormal: Bool = false, extra: [any Component.Type] = []) throws -> Composition {
-        let registrations = (isFormal ? Composition.registrations : Composition.registrations(only: "capture")) + [Registration(plugin: "theme", components: [Shelf.self] + extra)]
+        let formal = (isFormal ? Composition.registrations : Composition.registrations(only: "capture")).map { registration in
+            var registration = registration   // 假组件借用了正式编号的，正式的那个让位
+            registration.components.removeAll { type in extra.contains { $0.manifest.id == type.manifest.id } }
+            return registration
+        }
+        let registrations = formal + [Registration(plugin: "theme", components: [Shelf.self] + extra)]
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: NoPermissions(), focus: FakeDesk().focus, registrar: NoKeys(), secrets: ProviderBench.Drawer(), registrations: registrations,
                               plugins: Composition.plugins(from: Composition.pluginHeaders + [PluginManifest(id: "theme", title: "架子", symbol: "tray", components: [])], registrations))

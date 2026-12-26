@@ -48,7 +48,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" { close(); return true }
         // 与登记、提示同一个键码：比字母的话，R 不在这个位置的键盘布局上会对不上。
-        if modifiers == .command, KeyCombo(event.keyCode, .command) == MapComponent.retryKey, model.unfinished != nil { model.retry(); return true }
+        if modifiers == .command, KeyCombo(event.keyCode, .command) == MapComponent.retryKey, model.canRetry { model.retry(); return true }
         return super.performKeyEquivalent(with: event)
     }
     func controlTextDidChange(_ notification: Notification) { model.type(field.stringValue) }

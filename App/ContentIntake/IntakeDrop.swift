@@ -29,7 +29,7 @@ import Contracts
         let item = items[0]
         if item.types.contains(.fileURL) {
             // 有的应用给的是按编号写的地址，要换成路径才有文件名。
-            guard let text = item.string(forType: .fileURL), let url = NSURL(string: text), url.isFileURL, let file = url.filePathURL else { return .failure(.unreadable(tr(key: .init("file.one", defaultValue: "文件", comment: "单个文件")))) }
+            guard let text = item.string(forType: .fileURL), let url = NSURL(string: text), url.isFileURL, let file = url.filePathURL else { return .failure(.unreadable(nil)) }
             return .file(FileRef(file.standardizedFileURL, grant: .drop))
         }
         if let data = item.availableType(from: images).flatMap(item.data) { return .image(data, name: imageName) }

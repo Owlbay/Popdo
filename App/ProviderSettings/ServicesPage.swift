@@ -86,7 +86,7 @@ struct ServicesPage: View {
                     .frame(width: max(24, 58 - (statusWidth - 76)), alignment: .leading).accessibilityLabel(tr("用于\(entry.service.purpose.title)"))
                 ProviderStatus(connection: entry.connection, capability: entry.capability).frame(width: statusWidth, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.quiet).frame(width: 14, alignment: .trailing).accessibilityHidden(true)
-            } detail: { Text(entry.service.endpoint.host) }
+            } detail: { HostText(host: entry.service.endpoint.host) }
                 .lineLimit(1).contentShape(.rect)
                 .background { if cursor.current == AnyHashable(entry.id) { SelectedRowFill(isFocused: true).padding(2) } }
         }
@@ -98,6 +98,21 @@ struct ServicesPage: View {
         guard press.key == .return || press.key == .space, let id = id.base as? ServiceID else { return false }
         model.edit(id)
         return true
+    }
+}
+
+/// 名称后面的网址。英文的名称与状态都长，窗口窄时只剩一丝，露半个字不如不画，全文在整行的提示里。中文照旧截断。
+struct HostText: View {
+    let host: String
+    var canHide = Words.language != .zhHans
+    var body: some View {
+        if canHide {
+            ViewThatFits(in: .horizontal) {
+                Text(host)
+                Text(host).frame(minWidth: 40, idealWidth: 40, maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: 0, height: 0).accessibilityElement().accessibilityLabel(host)   // 不画也照念
+            }
+        } else { Text(host) }
     }
 }
 

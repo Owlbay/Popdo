@@ -1,6 +1,114 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "busy.gif" : {
+      "comment" : "正在进行的录动图，放进「先结束正在进行的「动图」」",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "动图"
+          }
+        }
+      }
+    },
+    "busy.video" : {
+      "comment" : "正在进行的录屏，放进「先结束正在进行的「视频」」",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "视频"
+          }
+        }
+      }
+    },
+    "intake.unreadableFile" : {
+      "comment" : "不知道文件名时",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read the file"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "读不了「文件」"
+          }
+        }
+      }
+    },
+    "recording.gif" : {
+      "comment" : "正在进行的那件事，不是命令",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录动图"
+          }
+        }
+      }
+    },
+    "recording.screen" : {
+      "comment" : "正在进行的那件事，不是命令",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录屏"
+          }
+        }
+      }
+    },
+    "shortcut.none" : {
+      "comment" : "批量改键的新值：改完就没有快捷键了，不是按钮",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "清除"
+          }
+        }
+      }
+    },
     "「%@」" : {
       "localizations" : {
         "en" : {
@@ -1074,24 +1182,6 @@
         }
       }
     },
-    "file.one" : {
-      "comment" : "单个文件",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "文件"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "File"
-          }
-        }
-      }
-    },
     "Finder、打开所在文件夹" : {
       "localizations" : {
         "en" : {
@@ -1917,6 +2007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The content or target changed"
+          }
+        }
+      }
+    },
+    "完成「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish “%@”"
           }
         }
       }
@@ -6205,6 +6305,16 @@
         }
       },
       "comment" : "旁白：占位是来源的名称"
+    },
+    "重试「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again for “%@”"
+          }
+        }
+      }
     },
     "需要「%@」权限" : {
       "localizations" : {

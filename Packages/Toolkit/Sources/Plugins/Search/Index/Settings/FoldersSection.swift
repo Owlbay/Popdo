@@ -29,54 +29,78 @@ public struct FoldersSection: View {
 
 struct FolderRow: View {
     let row: RootStatus, model: FoldersModel
+    /// 英文的状态长，窗口窄时挪到名称下面，数量折行。中文一向排成一行。
+    var canStack = Words.language != .zhHans
 
     var body: some View {
-        let detail = FolderText.detail(row)
+        Group { if canStack { ViewThatFits(in: .horizontal) { line; stacked } } else { line } }
+            .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)).frame(minHeight: 50)
+            .contentShape(.rect).contextMenu { menu }
+    }
+    private var line: some View {
         HStack(spacing: 10) {
-            Image(systemName: row.symbol).font(.system(size: 13)).frame(width: 17).foregroundStyle(.quiet).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(.system(size: 13)).truncationMode(.middle)
-                if !detail.isEmpty { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet) }
-            }
-            .lineLimit(1).accessibilityElement(children: .combine)
-            .overlay { Color.clear.contentShape(.rect).help(detail.isEmpty ? row.title : "\(row.title)\n\(detail)").accessibilityHidden(true) }   // 窗口最小时两行都可能截断
+            symbol
+            names(lines: 1)
             Spacer(minLength: 0)
-            HStack(spacing: 10) { trailing }.fixedSize(horizontal: !canShorten, vertical: true)
+            HStack(spacing: 10) { status; controls }.fixedSize(horizontal: !canShorten, vertical: true)
         }
-        .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)).frame(minHeight: 50)
-        .contentShape(.rect).contextMenu { menu }
+    }
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                symbol
+                names(lines: 2)
+                Spacer(minLength: 0)
+                HStack(spacing: 10) { controls }.fixedSize()
+            }
+            status.padding(.leading, 27)   // 与名称对齐
+        }
+    }
+    private var symbol: some View { Image(systemName: row.symbol).font(.system(size: 13)).frame(width: 17).foregroundStyle(.quiet).accessibilityHidden(true) }
+    private func names(lines: Int) -> some View {
+        let detail = FolderText.detail(row)
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(row.title).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+            if !detail.isEmpty { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(lines) }
+        }
+        .accessibilityElement(children: .combine)
+        .overlay { Color.clear.contentShape(.rect).help(detail.isEmpty ? row.title : "\(row.title)\n\(detail)").accessibilityHidden(true) }   // 窗口最小时两行都可能截断
     }
 
     /// 说明可能很长的几种：截短说明，不能把目录名挤没。
     private var canShorten: Bool { switch row.display { case .unreadable, .full, .failed, .newer: true; default: false } }
-    /// 读不了的说明截中间，留住末尾的文件夹名。英文只写个数时末尾没有要紧的，截中间会只剩「1,…e」。
-    private var keepsEnd: Bool { Words.language == .zhHans || row.unreadable.map { $0.count < 2 && !$0.folders.isEmpty } ?? false }
-    @ViewBuilder private var trailing: some View {
+    @ViewBuilder private var status: some View {
         switch row.display {
-        case .offline: StatusMark(.warning, tr("磁盘未连接")); more
-        case .denied: StatusMark(.warning, tr("无权访问")); relink
-        case .missing: StatusMark(.warning, tr("目录不见了")); relink
+        case .offline: StatusMark(.warning, tr("磁盘未连接"))
+        case .denied: StatusMark(.warning, tr("无权访问"))
+        case .missing: StatusMark(.warning, tr("目录不见了"))
+        case .paused: EmptyView()
+        case .deferred(let reason): StatusMark(.normal, reason.text)
+        case .scanning: StatusMark(.busy)
+        case .rebuilding: progress
+        case .checking: StatusMark(.busy, tr("正在核对改动"))
+        case .unreadable:
+            // 截中间，留住末尾的文件夹名。
+            StatusMark(.failure, FolderText.unreadable(row.unreadable)).truncationMode(.middle).accessibilityHint(FolderText.places(row.unreadable))
+                .overlay { Color.clear.contentShape(.rect).help(FolderText.hover(row.unreadable)) }   // 标记自己的提示只有那一句，盖住它
+        case .full: StatusMark(.failure, tr("磁盘已满，索引停了"))
+        case .failed: StatusMark(.failure, tr("索引写不进去"))
+        case .newer: StatusMark(.failure, tr("索引来自新版本"))
+        case .current: if let date = row.checkedAt { StatusMark(.normal, FolderText.time(date)).help(tr("上次检查")) }
+        }
+    }
+    @ViewBuilder private var controls: some View {
+        switch row.display {
+        case .offline, .deferred, .checking, .current: more
+        case .denied, .missing: relink
         case .paused:
             Button { model.setPaused(row.id, false) } label: { Label(tr("继续"), systemImage: "play") }.controlSize(.large)
             more
-        case .deferred(let reason): StatusMark(.normal, reason.text); more
-        case .scanning: StatusMark(.busy); pause(tr("暂停扫描")); more
-        case .rebuilding: progress; pause(tr("暂停重建")); more
-        case .checking: StatusMark(.busy, tr("正在核对改动")); more
-        case .unreadable:
-            let places = FolderText.places(row.unreadable)
-            StatusMark(.failure, FolderText.unreadable(row.unreadable)).truncationMode(keepsEnd ? .middle : .tail).accessibilityHint(places)
-                .overlay { Color.clear.contentShape(.rect).help(FolderText.hover(row.unreadable)) }   // 标记自己的提示只有那一句，盖住它
-            unreadableButton.fixedSize()
-            more
-        case .full: StatusMark(.failure, tr("磁盘已满，索引停了")); retry.fixedSize()
-        case .failed: StatusMark(.failure, tr("索引写不进去")); retry.fixedSize()
-        case .newer:
-            StatusMark(.failure, tr("索引来自新版本"))
-            Button(tr("重建…")) { model.rebuild(row) }.controlSize(.large).fixedSize()
-        case .current:
-            if let date = row.checkedAt { StatusMark(.normal, FolderText.time(date)).help(tr("上次检查")) }
-            more
+        case .scanning: pause(tr("暂停扫描")); more
+        case .rebuilding: pause(tr("暂停重建")); more
+        case .unreadable: unreadableButton.fixedSize(); more
+        case .full, .failed: retry.fixedSize()
+        case .newer: Button(tr("重建…")) { model.rebuild(row) }.controlSize(.large).fixedSize()
         }
     }
     private var progress: some View {

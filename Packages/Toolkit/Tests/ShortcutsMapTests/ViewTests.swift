@@ -86,6 +86,13 @@ import ToolkitTestSupport
             #expect(helps(page.view) == Array(repeating: hint, count: parts), "\(title)")
         }
     }
+    /// 名称占满了，第二段只剩一丝时整段不画；还写得出几个字就照常截断。
+    @Test func 第二段放不下几个字就不画() async throws {
+        let model = try await Desk(FakeDirectory([], menu: [menu("合并所选图层", "排列 › 对齐与分布 › 所选对象", down)]), expanded: [.app]).open()
+        let row = try #require(model.row("合并所选图层")), title = Offscreen.host(Text(row.title).font(.system(size: 13)).fixedSize()).size.width
+        func shows(_ rest: CGFloat) -> Bool { Offscreen.host(HStack(spacing: 8) { RowText(row: row, isSelected: false) }, width: title + 8 + rest).elements.contains { $0.value as? String == row.detail } }
+        #expect([12, 30, 60, 400].map(shows) == [false, false, true, true])
+    }
     private func helps(_ node: NSObject) -> [String] {
         func read(_ name: String) -> Any? { node.responds(to: Selector((name))) ? node.value(forKey: name) : nil }
         return [read("accessibilityHelp") as? String].compactMap(\.self).filter { !$0.isEmpty } + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(helps)

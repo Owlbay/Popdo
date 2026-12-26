@@ -22,8 +22,11 @@ extension SearchCategory {
 }
 
 /// 旁白一口气念的几样，如「标题，来源，日期」。中文一直是逗号到底，系统的列表会写成「甲、乙和丙」。
-func spoken(_ parts: [String]) -> String {
-    Words.language == .zhHans ? parts.joined(separator: "，") : parts.formatted(.list(type: .and, width: .narrow).locale(Words.locale))   // 不译：只在中文里用
+func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
+    guard Language(identifier: locale.identifier) != .zhHans else { return parts.joined(separator: "，") }   // 不译：只在中文里用
+    // 有的一项是整句，英文带句号，后面不能再跟逗号。
+    let parts = parts.enumerated().map { index, part in index + 1 < parts.count && part.hasSuffix(".") ? String(part.dropLast()) : part }
+    return parts.formatted(.list(type: .and, width: .narrow).locale(locale))
 }
 
 /// 搜索面板的全部状态与规则，不涉及窗口（HST-02 至 HST-05）。

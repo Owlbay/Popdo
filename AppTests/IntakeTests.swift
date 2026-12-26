@@ -170,6 +170,9 @@ private final class Words: Taker {
         #expect(try await bench.drop(bench.folder.appending(path: "没有了.png")) == nil && bench.failure?.text == "读不了「没有了.png」")
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: one.path)
         #expect(try await bench.drop(one) == nil && bench.failure == .unreadable("一.png"))
+        bench.board.clearContents(); bench.board.setString("不是地址", forType: .fileURL)   // 连文件名都不知道
+        bench.model.take(try #require(IntakeDrop.accept(pasteboard: bench.board)))
+        #expect(bench.failure == .unreadable(nil) && bench.failure?.text == "读不了「文件」")
         bench.board.clearContents(); bench.board.setData(Data(), forType: .init(NSFilePromiseReceiver.readableDraggedTypes[0]))
         bench.model.take(try #require(IntakeDrop.accept(pasteboard: bench.board)))
         #expect(bench.failure == .promise && bench.failure?.text == "这里收不了，先存成文件" && bench.failure?.offersPick == false && !bench.model.execute())

@@ -185,6 +185,16 @@ import Testing
         let (find, menu) = try row(), trouble = try #require(find("密钥无效"))
         #expect(trouble.width >= textWidth("密钥无效", .systemFont(ofSize: 12, weight: .medium)) + 17 && trouble.maxX <= menu.minX && menu.width >= 88 && menu.maxX <= 426 - 38, "\(trouble) \(menu)")
     }
+    /// 离屏画出来有没有字：放不下几个字时整段不画，旁白照念。中文不走这条。
+    @Test func 网址只剩一丝时不画_旁白照念() throws {
+        func page(_ width: CGFloat, _ canHide: Bool = true) -> Offstage { Offstage(HostText(host: "api.example.invalid", canHide: canHide).font(.system(size: 12)).lineLimit(1).frame(width: width, alignment: .leading), width: width, height: 20) }
+        func isDrawn(_ page: Offstage) throws -> Bool {
+            let image = try #require(page.view.bitmapImageRepForCachingDisplay(in: page.view.bounds)); page.view.cacheDisplay(in: page.view.bounds, to: image)
+            return (0..<image.pixelsWide).contains { x in (0..<image.pixelsHigh).contains { (image.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.3 } }
+        }
+        #expect(try [12, 30, 60, 300].map { try isDrawn(page($0)) } == [false, false, true, true] && isDrawn(page(30, false)))
+        #expect([12, 60, 300].allSatisfy { page($0).texts.contains { $0.contains("api.example.invalid") } })
+    }
     /// 整行的悬停提示写着名称与地址，旁白已经念过，不再念一遍。
     @Test func 已添加的一行_旁白不重复念名称与地址() async throws {
         let bench = ProviderBench(), app = app(bench.secrets)

@@ -12,23 +12,6 @@
       },
       "comment" : "一个名称加引号，拼进别的句子"
     },
-    "%@%@" : {
-      "comment" : "几个名称连着写：前面的几个，再接一个，都已带引号",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@, %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@%2$@"
-          }
-        }
-      }
-    },
     "%@也用 %@，搜索时两个都会列出" : {
       "localizations" : {
         "zh-Hans" : {

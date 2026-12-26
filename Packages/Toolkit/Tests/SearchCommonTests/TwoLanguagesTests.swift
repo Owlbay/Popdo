@@ -1,6 +1,7 @@
 import Foundation
 @testable import SearchCommon
 import Testing
+import Words
 
 /// 不认界面语言的那一半：中英两种界面下都要过。英文的照 `Verification/Languages/README.md` 设 `POPDO_LANGUAGE=en` 再跑一遍。
 @Suite struct 两种语言 {
@@ -29,6 +30,10 @@ import Testing
         #expect(FilePeriod.allCases.allSatisfy { FileQuery.parse("dm:\($0.title.filter { !$0.isWhitespace })").periods == [$0] })
     }
 
+    @Test func 几个名称连着写_中文挨着_英文用列举() {
+        #expect(QuotedNames.text([]) == "" && !QuotedNames.text(["甲"]).contains("乙"))
+        #expect(QuotedNames.text(["甲", "乙", "丙"]) == (Words.language == .zhHans ? "「甲」「乙」「丙」" : "“甲”, “乙”, and “丙”"))
+    }
     @Test func 自带文件夹存着的名称_换了语言照现在的写_自己起的不动() {
         let home = URL.homeDirectory.path, desktop = home + "/Desktop"
         for saved in ["桌面", "Desktop"] { #expect(SavedPlace(VolumeSpot(volume: "v", relative: "d"), path: desktop, name: saved).title == FolderNames.home["Desktop"]) }

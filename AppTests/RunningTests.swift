@@ -287,5 +287,6 @@ import Testing
     @Test func 计时的写法() {
         #expect([0, 5.9, 134, 3599.99, 3600, 36_061].map { ClockText.text(.seconds($0)) } == ["00:00", "00:05", "02:14", "59:59", "1:00:00", "10:01:01"])
         #expect(spokenButton("停止", for: "录屏") == "停止「录屏」" && spokenButton("全部关闭…", for: "3 张贴图") == "全部关闭「3 张贴图」…")
+        #expect(spokenButton("重试", for: "剪贴板历史") == "重试「剪贴板历史」" && spokenButton("完成", for: "录屏") == "完成「录屏」")   // 英文另写成整句，中文与别的按钮一样
     }
 }

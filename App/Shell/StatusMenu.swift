@@ -132,7 +132,7 @@ import PluginRuntime
     }
     private static func clockText(of session: Session) -> String? {
         session.elapsed().map {
-            let title = session.action.title, clock = ClockText.text($0)
+            let title = session.noun, clock = ClockText.text($0)
             return session.status?.paused == true ? tr("\(title) \(clock)，已暂停") : tr("\(title) \(clock)")
         }
     }
@@ -164,7 +164,7 @@ import PluginRuntime
     }
     /// 进行中的任务：一行状态，下面是它支持的控制。每一项都认准会话编号，菜单开着时会话换了也不会停错。
     private func entries(for session: Session) -> [NSMenuItem] {
-        let id = session.id, title = session.action.title, controls = session.action.controls
+        let id = session.id, title = session.noun, controls = session.action.controls
         func send(_ control: SessionControl) -> () -> Void { { [center] in center.control(control, session: id) } }
         func row(_ status: String) -> NSMenuItem {
             line(tr("\(title) \(status)"), symbol: session.action.symbol, run: controls.contains(.reveal) || session.action.onRepeat == .reveal ? send(.reveal) : nil)

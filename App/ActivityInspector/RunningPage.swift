@@ -72,6 +72,9 @@ extension ActivityRow.Group {
 }
 /// 行尾按钮的旁白名：同样的字在几行里都有，要带上是哪一行的。
 func spokenButton(_ title: String, for name: String) -> String {
+    // 这两个英文后面不能直接跟名称，各写一整句。
+    if title == tr("重试") { return tr("重试「\(name)」") }
+    if title == tr("完成") { return tr("完成「\(name)」") }
     let bare = title.withoutEllipsis
     return bare == title ? tr("\(title)「\(name)」") : tr("\(bare)「\(name)」…")
 }

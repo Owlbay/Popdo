@@ -168,7 +168,11 @@ struct RowText: View {
     var body: some View {
         // 名称太长时第二段只剩一点，悬在哪一段上都给两段的全文。
         Text(row.title).font(.system(size: 13)).lineLimit(1).help(row.hint).layoutPriority(2)
-        if !row.detail.isEmpty { Text(row.detail).font(.system(size: 12)).tinted(isSelected, .quiet).opacity(isSelected ? 0.82 : 1).lineLimit(1).help(row.hint) }
+        if !row.detail.isEmpty {
+            // 剩下的地方写不出几个字时整段不画，不露半个字。
+            let detail = Text(row.detail).font(.system(size: 12)).tinted(isSelected, .quiet).opacity(isSelected ? 0.82 : 1).lineLimit(1).help(row.hint)
+            ViewThatFits(in: .horizontal) { detail; detail.frame(minWidth: 40, idealWidth: 40, maxWidth: .infinity, alignment: .leading); Color.clear.frame(width: 0, height: 0) }
+        }
     }
 }
 /// 「按键查找」收到的键，整块的。

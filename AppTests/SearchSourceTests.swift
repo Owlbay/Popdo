@@ -95,6 +95,11 @@ private final class Finder: Component, SearchProviding {
         model.rewrite("报价", [SearchToken(id: "1", source: "files", title: "PDF", symbol: "", value: "ext:pdf", isFilter: true)]); files(); #expect(model.isEmptyResult && buttons() == ["清除输入"])
     }
 
+    @Test func 旁白把几段连着念_英文的整句后面不再跟逗号() {
+        #expect(spoken(["甲", "已失效，请重新选择", "来源 乙"], locale: Locale(identifier: "zh-Hans")) == "甲，已失效，请重新选择，来源 乙")
+        let said = spoken(["The disk isn’t connected.", "File", "Opened 3 times."], locale: Locale(identifier: "en"))
+        #expect(said == "The disk isn’t connected, File, Opened 3 times.")
+    }
     @Test func 首次查询才创建实例_空输入与重查都不多问() {
         #expect(model.sources.map(\.id) == ["命令", "files"] && model.placeholder == "文件、命令")
         model.open(); model.type(" ")

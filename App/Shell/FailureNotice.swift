@@ -12,6 +12,11 @@ import Contracts
         "capture.editor.openFile": tr("没有打开"), "capture.editor.openClipboard": tr("没有打开"),
         "capture.pin.fromClipboard": tr("没有钉住"),
     ]
+    /// 组件名说的是录出来的东西，英文的「Finish “Video”」读成了把视频做完。中文照组件名。
+    static let nouns: [ComponentID: String] = [
+        "record.video": tr(key: .init("busy.video", defaultValue: "视频", comment: "正在进行的录屏，放进「先结束正在进行的「视频」」")),
+        "record.gif": tr(key: .init("busy.gif", defaultValue: "动图", comment: "正在进行的录动图，放进「先结束正在进行的「动图」」")),
+    ]
     private static let shotTitle = tr("没截到图")
     private static func isShot(_ action: ActionID, in catalog: Catalog) -> Bool { catalog.owner(of: action) == "capture.shot" }
     static func title(for action: ActionID, in catalog: Catalog) -> String { catalog.action(action)?.failureTitle ?? titles[action] ?? tr("没有完成") }
@@ -27,7 +32,7 @@ import Contracts
             return providers.isEmpty ? tr("缺少它需要的功能") : tr("要先开启\(anyOf(providers))")
         case .needsSetup(let what): return what
         case .needsPermission(let permission): return tr("需要「\(permission.shortName)」权限")
-        case .busy(let id, _): return id.flatMap { catalog.component($0)?.title }.map { tr("先结束正在进行的「\($0)」") } ?? tr("正在忙，稍后再试")
+        case .busy(let id, _): return id.flatMap { nouns[$0] ?? catalog.component($0)?.title }.map { tr("先结束正在进行的「\($0)」") } ?? tr("正在忙，稍后再试")
         case .notAccepted: return tr("这里不能执行这个操作")
         // 断屏、锁屏、休眠报的是同一个错误，分不出是哪一种。
         case .stale: return action.map { isShot($0, in: catalog) } == true ? tr("显示器断开或屏幕已锁定") : tr("内容或目标变了")
@@ -71,7 +76,7 @@ import Contracts
                      openComponent: (@MainActor (ComponentID) -> Void)? = nil, center: (any CommandCenter)? = nil) -> (alert: NSAlert, enable: (@MainActor () -> Void)?) {
         if let center, let session = occupant(error, in: center) {
             // 停在准备条上的（含没录到、正要重新录）还没有在录，没有什么可「停止」。
-            let name = session.action.title, isUnderway = session.isUnderway
+            let name = session.noun, isUnderway = session.isUnderway
             let alert = PluginCenterDialogs.warning(isUnderway ? tr("正在\(name)") : tr("正在准备\(name)"),
                                                     verb(for: action, in: catalog).map { isUnderway ? tr("停止后才能\($0)") : tr("结束后才能\($0)") } ?? "")
             alert.icon = NSApp.applicationIconImage   // 不是出错

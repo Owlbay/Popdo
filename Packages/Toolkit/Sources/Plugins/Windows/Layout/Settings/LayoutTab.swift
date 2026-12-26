@@ -23,7 +23,8 @@ struct LayoutTab: View {
                         Toggle(tr("窗口快捷键"), isOn: Binding { model.isKeysOn } set: { model.setKeysOn($0) })
                             .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("windows.keys")
                     }.padding(.horizontal, 14).frame(minHeight: 44)
-                    let fit = Self.fitting(LayoutAction.allCases.map { (title($0), model.isKeysOn && model.conflict(of: $0) != nil ? ActionCell.markWidth : 0) }, in: gridWidth)
+                    let fit = Self.fitting(LayoutAction.allCases.map { (title($0), model.isKeysOn && model.conflict(of: $0) != nil ? ActionCell.markWidth : 0) },
+                                           caps: model.isKeysOn ? LayoutAction.allCases.compactMap { model.combo(of: $0)?.displayText } : [], in: gridWidth)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: fit.columns), spacing: 8) {
                         ForEach(LayoutAction.allCases, id: \.self) { ActionCell(model: model, action: $0, name: title($0), gridWidth: gridWidth, lines: fit.lines) }
                     }
@@ -49,8 +50,8 @@ struct LayoutTab: View {
 
     /// 现有最长的中文名（五个字）也就这么宽。不超过它又没有空格的名称照原样排一行，所以中文一向 7 列。
     private static let unsplit: CGFloat = 64
-    /// 一行几格、名称几行。英文与拉长版的名称先折成两行，两行还放不下就减列。`extra` 是名称旁三角占的宽。
-    static func fitting(_ names: [(title: String, extra: CGFloat)], in width: CGFloat) -> (columns: Int, lines: Int) {
+    /// 一行几格、名称几行。英文与拉长版的名称先折成两行，两行还放不下、或键帽比格子宽就减列。`extra` 是名称旁三角占的宽。
+    static func fitting(_ names: [(title: String, extra: CGFloat)], caps: [String] = [], in width: CGFloat) -> (columns: Int, lines: Int) {
         func measure(_ text: some StringProtocol) -> CGFloat { ceil((String(text) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width) }
         /// 整行的宽，和折成两行后较宽那一行的宽。没有空格的长串（拉长版）从中间断。
         let long = names.compactMap { name -> (full: CGFloat, folded: CGFloat)? in
@@ -62,7 +63,9 @@ struct LayoutTab: View {
         }
         guard width > 0, !long.isEmpty else { return (7, 1) }
         func cell(_ columns: Int) -> CGFloat { (width - 2 * CGFloat(columns - 1)) / CGFloat(columns) }
-        let columns = (2...7).reversed().first { count in long.allSatisfy { $0.folded <= cell(count) } } ?? 1
+        // `KeyCap`：12 号字，每个字后面多 1，两边各 8。
+        let cap = caps.map { measure($0) + CGFloat($0.count) + 16 }.max() ?? 0
+        let columns = (2...7).reversed().first { count in cap <= cell(count) && long.allSatisfy { $0.folded <= cell(count) } } ?? 1
         return (columns, long.contains { $0.full > cell(columns) } ? 2 : 1)
     }
 }

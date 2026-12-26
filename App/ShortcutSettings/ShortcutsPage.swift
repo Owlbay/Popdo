@@ -232,7 +232,7 @@ struct ShortcutBatchView: View {
             Text(item.title).font(.system(size: 13)).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(minWidth: 96, alignment: .leading)
             Group { if let old = item.old { KeyCap(old.displayText) } else { Text(tr("未设置")).foregroundStyle(.quiet) } }.frame(minWidth: 72, alignment: .leading)
             Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(.quiet).frame(width: 14)
-            if let new = item.new { KeyCap(new.displayText) } else { Text(tr("清除")).foregroundStyle(.quiet) }
+            if let new = item.new { KeyCap(new.displayText) } else { Text(tr(key: .init("shortcut.none", defaultValue: "清除", comment: "批量改键的新值：改完就没有快捷键了，不是按钮"))).foregroundStyle(.quiet) }
             Spacer(minLength: 0)
             if let failure = item.failure { KeyMessage(item.old == nil ? tr("被占用") : tr("被占用，保留原键")).help(failure) }
         }

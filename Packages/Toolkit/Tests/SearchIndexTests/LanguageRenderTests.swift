@@ -41,7 +41,7 @@ private let index = "Packages/Toolkit/Sources/Plugins/Search/Index", common = "P
         let dates = groups.flatMap(\.1).compactMap(\.checkedAt).map { FolderText.time($0) }.filter { !$0.contains(":") }
         for (name, rows) in groups {
             for (suffix, width) in [("", CGFloat(588)), ("-最窄", 362)] {
-                try draw("目录-\(name)\(suffix)", made: dates) { Offscreen.host(VStack(spacing: 0) { ForEach(rows) { FolderRow(row: $0, model: model) } }, width: width) }
+                try draw("目录-\(name)\(suffix)", made: dates) { Offscreen.host(VStack(spacing: 0) { ForEach(rows) { FolderRow(row: $0, model: model) } }.frame(width: width)) }
             }
         }
         try draw("没有目录") { Offscreen.host(FoldersSection(model), width: 588) }
