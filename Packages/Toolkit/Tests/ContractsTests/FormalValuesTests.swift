@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// 用户真的偏好、数据目录、剪贴板、钥匙串、全局键、授权、焦点、网络与服务菜单，只由 `AppDelegate` 取得再往下传。
+/// 用户真的偏好、数据目录、剪贴板、钥匙串、全局键、授权、焦点、网络、服务菜单与界面语言，只由 `AppDelegate` 取得再往下传。
 /// 别处备一份默认值，测试少传一个参数就会读写用户真实的东西，所以逐个文件核对。
 @Suite struct 正式值 {
     static let owner = "AppDelegate.swift"
@@ -17,6 +17,8 @@ import Testing
         ("网络", /\bSystemTransport\s*\(|\bURLSession\b/),
         ("服务菜单", /\bservicesProvider\b|\bNSRegisterServicesProvider\b/),
         ("登录项", /\bSystemLoginItem\s*\(|\bSMAppService\b/),
+        ("界面语言", /\bAppleLanguages\b/),
+        ("另开一份", /\bopenApplication\s*\(/),
         ("窗口位置", /autosaveName:\s*String\s*=/),
     ]
     /// 包里只管参数的默认值：正式的实现本来就写在那里。
@@ -56,6 +58,8 @@ import Testing
         ("let hold = FocusKeeper.shared.hold()", ["焦点"]),
         ("ExternalCenter(directory: relay, transport: SystemTransport(), reviewer: reviewer)", ["网络"]),
         ("NSApp.servicesProvider = provider", ["服务菜单"]),
+        ("defaults.set([\"en\"], forKey: \"AppleLanguages\")", ["界面语言"]),
+        ("NSWorkspace.shared.openApplication(at: url, configuration: configuration)", ["另开一份"]),
         ("func makeSettings(autosaveName: String = \"popdoSettings\") {", ["窗口位置"]),
         // 不是正式值的相近写法。
         ("/// 用 `UserDefaults = .standard` 会碰到真的", []),

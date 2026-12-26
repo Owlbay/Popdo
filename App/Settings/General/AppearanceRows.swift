@@ -4,10 +4,14 @@ import struct Contracts.SearchNames
 @_spi(Appearance) import Look
 import SwiftUI
 
-/// 「通用」页最上面的一张卡片：外观、主题。点一下就生效。
+/// 「通用」页最上面的一张卡片：外观、主题，点一下就生效；语言，重新打开才生效。
 struct AppearanceRows: View {
-    private enum Mark { case appearance, theme }
+    private enum Mark { case appearance, theme, language }
+    /// 连英文一起写：看不懂中文的人也认得出。
+    private static let languageWords = name("语言 Language")
     let center: AppearanceCenter
+    /// 没有给，或只有一种语言时不显示。
+    var language: LanguageCenter?
 
     var body: some View {
         CardGroup {
@@ -24,12 +28,20 @@ struct AppearanceRows: View {
                     ThemePicker(themes: center.themes, selection: center.theme.id, choose: center.choose).fixedSize().padding(-ThemePicker.Swatches.rim)
                 }.searchMark(Mark.theme)
             }
+            if let language, language.canChoose {
+                SettingsRow(.item, Self.languageWords.text) {
+                    ChoiceMenu(Self.languageWords.text, [ChoiceItem(nil, tr("跟随系统"))] + language.languages.map { ChoiceItem($0, $0.ownName) }, selection: .some(language.selection), choose: language.choose)
+                        .controlSize(.large).fixedSize().accessibilityLabel(Self.languageWords.text)   // 控件自己写的名字旁白念不到（实测）
+                }.searchMark(Mark.language)
+                if language.needsReopen { SettingsRow(.item, tr("重新打开后生效")) { Button(tr("重新打开"), action: language.reopen).controlSize(.large) } }
+            }
         }
     }
-    static func searchItems(_ center: AppearanceCenter) -> [SidebarEntry.Component] {
+    static func searchItems(_ center: AppearanceCenter, language: LanguageCenter? = nil) -> [SidebarEntry.Component] {
         let look = name("外观"), modes = synonyms("深色、浅色"), theme = name("主题")
         return [SidebarEntry.Component(title: look.text, aliases: modes.words, searchNames: SearchNames(look, modes), mark: Mark.appearance)]
             + (center.themes.count > 1 ? [SidebarEntry.Component(title: theme.text, searchNames: SearchNames(theme), mark: Mark.theme)] : [])
+            + (language?.canChoose == true ? [SidebarEntry.Component(title: languageWords.text, searchNames: SearchNames(languageWords), mark: Mark.language)] : [])
     }
 }
 

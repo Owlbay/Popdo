@@ -3424,6 +3424,17 @@
         }
       }
     },
+    "没有重新打开" : {
+      "comment" : "提示窗标题：换语言后新的一份没开成",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Reopen"
+          }
+        }
+      }
+    },
     "没有重置「%@」的设置" : {
       "localizations" : {
         "en" : {
@@ -4202,12 +4213,34 @@
         }
       }
     },
+    "语言 Language" : {
+      "comment" : "设置里选界面语言的那一行；中文界面连英文一起写，看不懂中文的人也认得出",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Language"
+          }
+        }
+      }
+    },
     "语音输入" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "请手动打开。" : {
+      "comment" : "「没有重新打开」下面的说明，关掉后应用退出",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open Popdo again."
           }
         }
       }
@@ -4467,6 +4500,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重新打开" : {
+      "comment" : "按钮：退出应用再打开，让新选的界面语言生效",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reopen"
+          }
+        }
+      }
+    },
+    "重新打开后生效" : {
+      "comment" : "换了界面语言还没重新打开时，语言下面那一行的字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Takes effect after reopening"
           }
         }
       }

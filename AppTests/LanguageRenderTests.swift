@@ -111,7 +111,7 @@ struct Screen {
         return pages.merging([
             "功能总页": Screen(["App/Settings", "App/Composition"], made: ["架子"]), "选择功能": Screen(["App/Settings"] + plugin("Search")), "选中的行": Screen([look], made: ["区域截图", "没有生效"]),
             "设置状态": Screen(["App/Settings", "App/Onboarding", "App/Appearance", "App/Composition", "App/FavoriteCommands", "App/Shell", shortcuts, contracts] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout"),
-                               made: ["架子", "图板", "显示", "登录报错.png", "贴图 2", "编辑中", "截图", "Popdo", "测试用途", "取字", "磁盘没有连接", "显示菜单"] + keys),
+                               made: ["简体中文", "English", "架子", "图板", "显示", "登录报错.png", "贴图 2", "编辑中", "截图", "Popdo", "测试用途", "取字", "磁盘没有连接", "显示菜单"] + keys),
             "快捷键": Screen([shortcuts, "App/Shell", host] + capture, made: ["架子", "显示", "没有这个词"]),
             "恢复默认": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
             "应用预设": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
@@ -138,7 +138,7 @@ struct Screen {
             "提示窗-清除数据": alert(plugin("Clipboard"), made: ["MB"]), "提示窗-剪贴板": Screen(plugin("Clipboard")), "提示窗-重置设置": alert(plugin("Clipboard")),
             "提示窗-失败": alert(["App/Shell"] + plugin("Capture/Pin", "Record/Video")), "提示窗-失败-没有权限": alert(["App/Shell", contracts]),
             "提示窗-允许": Screen(["App/Shell", contracts], made: ["测试用途", "Popdo"]), "提示窗-占着": alert(["App/Shell", host], made: film),
-            "提示窗-重置宿主": alert(["App/Composition"]), "提示窗-没停干净": alert([], made: ["Clipboard History", "记录", "kB"]),
+            "提示窗-重置宿主": alert(["App/Composition"]), "提示窗-没有重新打开": alert(["App/Shell"]), "提示窗-没停干净": alert([], made: ["Clipboard History", "记录", "kB"]),
             "提示窗-失败-要先开启": alert(["App/Shell"] + plugin("OCR")), "提示窗-失败-先结束": alert(["App/Shell"], made: film), "提示窗-失败-不能执行": alert(["App/Shell"]),
             "提示窗-失败-内容变了": alert(["App/Shell"]), "提示窗-失败-缺能力": alert(["App/Shell"]), "提示窗-重置设置-没有历史": alert([], made: film),
             "菜单": Screen(["App/Shell", host, "App/Composition"] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout"), made: film + ["3 张贴图", "2 张隐藏", "架子", "显示", "报价单.pdf", "Popdo"]),
@@ -352,6 +352,7 @@ struct Screen {
     @Test(drawing) func 提示窗() async throws {
         let app = try stage.launch(isFormal: true), catalog = app.center.catalog, version = ContentSource().current
         func show(_ name: String, _ make: () -> NSAlert) async { await stage.check("提示窗-\(name)") { let alert = make(); alert.layout(); return alert.window } }
+        await show("没有重新打开") { PluginCenterDialogs.failure(tr("没有重新打开"), tr("请手动打开。")) }
         func item(_ title: String) -> PluginCenterDialogs.Unsaved { (component: "capture.pin", item: UnsavedItem(id: version, title: title, save: {})) }
         func asked(_ items: [PluginCenterDialogs.Unsaved]) async -> NSAlert {
             var shown: NSAlert?
@@ -702,6 +703,16 @@ struct Screen {
 
         // 窗口缩到最小时的通用页：内容区最窄。
         await stage.check("设置状态-最小宽通用") { stage.page(GeneralPage(appearance: app.appearance, login: denied, version: "0.1.0"), CGSize(width: 640 - SidebarView.width, height: 420)) }
+        // 语言一行：没选过，和选了别的、等重新打开。
+        func language(_ chosen: Language?) -> LanguageCenter {
+            var stored: [String]?   // 页面出现时会重读，要真的记住
+            let center = LanguageCenter(declared: ["zh-Hans", "en"], load: { stored }, save: { stored = $0 }, reopen: {})
+            if let chosen { center.choose(chosen) }
+            return center
+        }
+        for (name, chosen, width) in [("语言", nil, 636), ("语言改了", Language.en, 636), ("最小宽语言", .en, 640 - SidebarView.width)] as [(String, Language?, CGFloat)] {
+            await stage.check("设置状态-\(name)") { stage.page(GeneralPage(appearance: app.appearance, login: denied, language: language(chosen), version: "0.1.0"), CGSize(width: width, height: 420)) }
+        }
 
 
         // 首次打开：勾了缺搭档的、建议键被系统占着。

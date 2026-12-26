@@ -41,6 +41,8 @@ import StillCapture
     private(set) lazy var favorites = FavoritesStore(center: center, preferences: vault.preferences("host.favorites", version: 1), shortcut: shortcut)
     /// 登录时启动。没给登录项时没有这一行。
     let login: LoginItemModel?
+    /// 语言选项。没给时没有这一行。
+    let language: LanguageCenter?
     /// 页头写的版本号。
     let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     private let actionFocus: ActionFocus, defaults: UserDefaults
@@ -51,16 +53,16 @@ import StillCapture
     /// 测试走 `AppTests/Support.swift` 里的同名构造，没写的都是替身。
     /// - Parameter serviceMenu: 把处理者交给系统的「服务」菜单。端口名与用户正在用的那份应用相同，测试不能去登记。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
-    /// - Parameter loginItem: 系统的登录项，只有真的应用才给，测试因此不会碰到它。
+    /// - Parameter loginItem: 系统的登录项，只有真的应用才给，测试因此不会碰到它。`language` 相同。
     /// - Parameter isTargetCurrent: 目标还在不在。测试里的窗口是假的，核对也要跟着换：借真实窗口的编号，它什么时候离屏由不得测试。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults, dataFolder: URL,
          permissions: any PermissionAccess, focus: FocusKeeper, registrar: any HotkeyRegistrar, secrets: any SecretStore,
          pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void, openWeb: @escaping (URL) -> Bool,
-         loginItem: (any LoginItem)? = nil,
+         loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
-        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init)
+        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -208,9 +210,15 @@ import StillCapture
 
     /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
     /// - Parameter atLogin: 登录时由系统带起来的，只出现菜单栏图标，有事也只靠它提醒（QCK-02）。
-    func openAtLaunch(_ settings: PopdoSettingsWindow, atLogin: Bool = false) {
-        guard !atLogin else { return }
-        if pluginCenter.showsOverview { settings.present("features") } else if !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
+    /// - Parameter reopened: 换了语言重新打开的。
+    func openAtLaunch(_ settings: PopdoSettingsWindow, atLogin: Bool = false, reopened: Bool = false) {
+        if let page = pageAtLaunch(atLogin: atLogin, reopened: reopened) { settings.present(page) } else if !atLogin, !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
+    }
+    /// 启动时打开设置的哪一页，空就是不开设置。
+    func pageAtLaunch(atLogin: Bool, reopened: Bool) -> String? {
+        // 平时启动什么窗都不开，这时不开，用户会以为没换成功。别的事留到下一次启动再提。
+        if reopened { return "general" }
+        return !atLogin && pluginCenter.showsOverview ? "features" : nil
     }
     func finishFirstRun(_ outcome: FirstRunOutcome) {
         defaults.set(true, forKey: Self.welcomed)
