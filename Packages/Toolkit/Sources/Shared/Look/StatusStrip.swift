@@ -201,18 +201,20 @@ public final class StatusStrip: FloatingPlate {
         let size = label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: max(20, width) + 4, height: 10000))
         return CGSize(width: ceil(size.width) - 4, height: ceil(size.height))
     }
-    /// 单行的提示超过 `limit` 时正文折成两行。
+    /// 自己封顶 560，外面限得更窄就听外面的。
+    private var cap: CGFloat { min(width ?? 560, limit ?? .infinity) }
+    /// 给了 `limit` 的单行提示放不下时，正文折成两行。
     private func fold() {
         guard kind == .line else { return }
         text.maximumNumberOfLines = 1
-        if let limit, taken + measure(text, 10000).width > limit { text.maximumNumberOfLines = 2 }
+        if limit != nil, taken + measure(text, 10000).width > cap { text.maximumNumberOfLines = 2 }
     }
     /// 单行时正文到次要文字。
     private static let detailGap: CGFloat = 10
     /// 单行时次要文字分得的宽度：正文先占。
     private func rest(of room: CGFloat, after first: CGSize) -> CGFloat { detail.isHidden ? 0 : max(0, room - first.width - Self.detailGap) }
     public override var intrinsicContentSize: NSSize {
-        let room = min(width ?? 560, limit ?? .infinity) - taken, first = measure(text, room)
+        let room = cap - taken, first = measure(text, room)
         if kind == .line {
             let more = detail.isHidden ? 0 : Self.detailGap + min(measure(detail, 10000).width, rest(of: room, after: first))
             return NSSize(width: width ?? taken + first.width + more, height: max(kind.height, first.height + kind.insets.text * 2))
