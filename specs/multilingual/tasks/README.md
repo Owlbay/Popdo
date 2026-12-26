@@ -42,6 +42,9 @@
 | T29 | [总开关](T29-switch-on.md) | T30 | opus |
 | T35 | [安装包降到 35 MiB 以内](T35-release-size.md) | 无 | opus |
 | T36 | [看图找出的小毛病](T36-screen-fixes.md) | T34 | opus |
+| T37 | [输入框与侧栏选中行跟主题](T37-themed-fields.md) | T36 | opus |
+| T38 | [布局格子减列，反查的行变灰](T38-grid-and-rows.md) | T36 | opus |
+| T39 | [大小统一写 KB，可点的不发灰](T39-units-and-states.md) | T36 | opus |
 | T31 | [全部出图](T31-all-screens.md) | T29 | opus |
 | T32 | [条款、说明与真机验收](T32-acceptance.md) | T31 | 主会话与用户 |
 
