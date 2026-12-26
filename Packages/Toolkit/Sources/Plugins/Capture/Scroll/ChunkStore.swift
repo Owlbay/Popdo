@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import Synchronization
 import UniformTypeIdentifiers
+import Words
 
 /// 成图的宽度、缩放与色彩，一次长截图里不变。
 struct PageFormat: Sendable {
@@ -24,7 +25,7 @@ final class Chunk: Sendable {
 
     init(name: String, rows: Int, format: PageFormat, hold: Hold) throws(ActionError) {
         guard let context = CGContext(data: nil, width: format.width, height: rows, bitsPerComponent: 8, bytesPerRow: 0, space: format.space, bitmapInfo: PageFormat.bitmap)
-        else { hold.release(); throw .failed(.image, "内存不足") }
+        else { hold.release(); throw .failed(.image, tr("内存不足")) }
         self.name = name; capacity = rows
         content = Mutex(.memory(Buffer(context: context, hold: hold)))
     }
@@ -50,7 +51,7 @@ final class Chunk: Sendable {
             }
         }
         guard let whole, let part = whole.cropping(to: CGRect(x: 0, y: rows.lowerBound, width: whole.width, height: rows.count)), part.height == rows.count
-        else { throw .failed(.file, "长截图的临时文件读不出来") }
+        else { throw .failed(.file, tr("长截图的临时文件读不出来")) }
         return part
     }
     fileprivate func stored(at url: URL) { settle(.file(url)) }
@@ -95,10 +96,12 @@ actor ChunkStore {
         rows = chunkRows ?? ScrollLimits.chunkRows(width: format.width)
     }
     static let png: Write = { image, url in
+        // 这一句只露在 318 宽的提示条上，别处那句「无法编码 PNG」的英文在这里放不下，所以单独一个键。
+        let failed = ActionError.failed(.image, tr(key: .init("scroll.chunk.png", defaultValue: "无法编码 PNG", comment: "长截图提示条上停住的原因，地方很窄，英文要短")))
         let data = NSMutableData()
-        guard let out = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { throw ActionError.failed(.image, "无法编码 PNG") }
+        guard let out = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { throw failed }
         CGImageDestinationAddImage(out, image, nil)
-        guard CGImageDestinationFinalize(out) else { throw ActionError.failed(.image, "无法编码 PNG") }
+        guard CGImageDestinationFinalize(out) else { throw failed }
         try (data as Data).write(to: url, options: .atomic)
     }
 
@@ -151,8 +154,8 @@ actor ChunkStore {
         do throws(ActionError) {
             try await workload.ensureSpace(Int64(format.bytes(used)), at: folder)
             let image = try chunk.image(0..<used)
-            try await owner.run("长截图分块") {
-                do { try await write(image, url) } catch let error as CocoaError where error.code == .fileWriteOutOfSpace { throw ActionError.failed(.diskFull, "磁盘已满") } catch let error as ActionError { throw error } catch { throw ActionError.failed(.file, "长截图的临时文件没有写成") }
+            try await owner.run(tr("长截图分块")) {
+                do { try await write(image, url) } catch let error as CocoaError where error.code == .fileWriteOutOfSpace { throw ActionError.failed(.diskFull, tr("磁盘已满")) } catch let error as ActionError { throw error } catch { throw ActionError.failed(.file, tr("长截图的临时文件没有写成")) }
             } commit: { }
             chunk.stored(at: url)
         } catch { failure = error; stuck = chunk }
@@ -179,7 +182,7 @@ actor ChunkStore {
         await sealing?.value
         if isClosed { return [] }
         for chunk in [filling, stuck].compactMap(\.self) {
-            if pieces.contains(where: { $0.chunk === chunk }) { chunk.keep(owner.ledger.hold(label: "未存盘的长截图", bytes: format.bytes(rows), for: owner)) } else { chunk.drop() }
+            if pieces.contains(where: { $0.chunk === chunk }) { chunk.keep(owner.ledger.hold(label: tr("未存盘的长截图"), bytes: format.bytes(rows), for: owner)) } else { chunk.drop() }
         }
         filling = nil; stuck = nil
         return pieces

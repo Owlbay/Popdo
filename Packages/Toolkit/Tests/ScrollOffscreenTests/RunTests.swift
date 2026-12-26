@@ -393,10 +393,40 @@ import WorkBudget
         rig.live.nextStartError = .failed(.capture, "系统没有给画面")
         rig.press("again", on: "没有截到画面")
         rig.live.begin()
-        #expect(await eventually { rig.live.plans.count == 2 } && rig.asked == ["没有截到画面"] && rig.fakes.prompts.asked[0].detail == "系统没有给画面。" && rig.live.plans[1].target == Rig.region)
+        #expect(await eventually { rig.live.plans.count == 2 } && rig.asked == ["没有截到画面"] && rig.fakes.prompts.asked[0].detail == "录制出错。" && rig.live.plans[1].target == Rig.region)
         rig.live.cancel()
         #expect(await task.value.error == .cancelled)
         await rig.close()
+    }
+    /// 走得到这里的每一种原因各是一整句，和改取字之前的中文一样。
+    @Test(arguments: [(Missed.badFormat.error, nil, "画面格式不对。"), (Missed.unreadable.error, nil, "读不到画面。"), (Missed.nothing.error, nil, "没有截到画面。"),
+                      (ActionError.failed(.capture, "窗口大小变了"), LiveFault.framingChanged, "窗口大小变了。")])
+    func 没截到画面的原因各写整句(_ error: ActionError, _ fault: LiveFault?, _ sentence: String) async throws {
+        let rig = try Rig(), task = try await rig.prepare()
+        rig.live.nextStartError = error; rig.live.nextStartFault = fault
+        rig.live.begin()
+        #expect(await soon { rig.asked == ["没有截到画面"] } && rig.fakes.prompts.asked[0].detail == sentence)
+        _ = await task.value
+    }
+    @Test func 临时文件夹建不了_照实说() async throws {
+        let rig = try Rig(), task = try await rig.prepare()
+        // 缓存目录换成一个普通文件，里面就建不了文件夹。
+        let cache = try rig.fakes.folders.make(.cache, for: rig.id)
+        try FileManager.default.removeItem(at: cache)
+        try Data().write(to: cache)
+        rig.live.begin()
+        #expect(await soon { rig.asked == ["没有截到画面"] } && rig.fakes.prompts.asked[0].detail == "无法创建临时文件夹。")
+        _ = await task.value
+    }
+    @Test func 首帧读不出来_说画面格式不对() async throws {
+        let rig = try Rig()
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 360, 600, kCVPixelFormatType_32ARGB, nil, &buffer)
+        rig.live.firstFrame = try #require(buffer)
+        let task = try await rig.prepare()
+        rig.live.begin()
+        #expect(await soon { rig.asked == ["没有截到画面"] } && rig.fakes.prompts.asked[0].detail == "画面格式不对。")
+        _ = await task.value
     }
     @Test func 分辨率变了先停下_重新预览后接着拼_不预览就完成() async throws {
         let rig = try Rig(), task = try await rig.begin()

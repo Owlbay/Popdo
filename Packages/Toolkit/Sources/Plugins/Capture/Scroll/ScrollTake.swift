@@ -2,6 +2,7 @@ import Contracts
 import CoreGraphics
 import CoreMedia
 import Foundation
+import Words
 
 /// 一次长截图：停稳的帧进来，确认过的行接进成图。规则归 `Stitcher`，像素归 `ChunkStore`，这里让两边始终一致。
 ///
@@ -34,9 +35,9 @@ actor ScrollTake {
          maxHeight: Int = ScrollLimits.maxHeight, chunkRows: Int? = nil, tuning: StitchTuning = .init(), write: @escaping ChunkStore.Write = ChunkStore.png) throws(ActionError) {
         try owner.checkActive()
         let url = root.appending(path: UUID().uuidString)
-        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) } catch { throw .failed(.file, "无法创建临时文件夹") }
+        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) } catch { throw .failed(.file, tr("无法创建临时文件夹")) }
         self.format = format; limits = (maxHeight, tuning)
-        folder = owner.ledger.hold(label: "长截图暂存", for: owner) {
+        folder = owner.ledger.hold(label: tr("长截图暂存"), for: owner) {
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         }
         store = ChunkStore(format: format, folder: url, owner: owner, workload: workload, job: job, chunkRows: chunkRows, write: write)
@@ -136,7 +137,7 @@ actor ScrollTake {
     func finish() async throws(ActionError) -> LongPicture {
         guard !isEnded else { throw .stale }
         guard !isWorking else { throw .busy(nil, nil) }
-        guard let stitcher, let footer = steps.last.map(\.footer) else { throw .failed(.capture, "没有截到画面") }
+        guard let stitcher, let footer = steps.last.map(\.footer) else { throw Missed.nothing.error }
         isEnded = true; held = nil
         let pieces = await store.finish()
         if let closing { await closing.value; throw .cancelled }
@@ -167,7 +168,7 @@ struct Footer: Equatable, Sendable {
         guard !rows.isEmpty else { return nil }
         var raw = Data(capacity: format.bytes(rows.count))
         try frame.readRows(rows) { _, bytes in raw.append(bytes.assumingMemoryBound(to: UInt8.self), count: format.bytes(1)) }
-        guard let packed = try? (raw as NSData).compressed(using: .lz4) as Data else { throw .failed(.image, "内存不足") }
+        guard let packed = try? (raw as NSData).compressed(using: .lz4) as Data else { throw .failed(.image, tr("内存不足")) }
         self.rows = rows.count; self.format = format
         self.packed = packed == last?.packed ? last!.packed : packed
     }
@@ -175,7 +176,7 @@ struct Footer: Equatable, Sendable {
         guard let raw = try? (packed as NSData).decompressed(using: .lz4), let provider = CGDataProvider(data: raw),
               let image = CGImage(width: format.width, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: format.bytes(1), space: format.space,
                                   bitmapInfo: CGBitmapInfo(rawValue: PageFormat.bitmap), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        else { throw .failed(.image, "图像合成失败") }
+        else { throw .failed(.image, tr("图像合成失败")) }
         return image
     }
 }
@@ -220,11 +221,11 @@ final class LongPicture: Sendable {
     func thumbnail(_ rows: Range<Int>, width: Int) throws(ActionError) -> CGImage {
         let size = (width: max(1, width), height: max(1, Int((Double(rows.count) * Double(width) / Double(self.width)).rounded())))
         guard let context = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0, space: format.space, bitmapInfo: PageFormat.bitmap)
-        else { throw .failed(.image, "内存不足") }
+        else { throw .failed(.image, tr("内存不足")) }
         context.translateBy(x: 0, y: CGFloat(size.height)); context.scaleBy(x: 1, y: -1)
         context.interpolationQuality = .high
         try draw(rows, in: context, area: CGRect(x: 0, y: 0, width: size.width, height: size.height))
-        guard let image = context.makeImage() else { throw .failed(.image, "图像合成失败") }
+        guard let image = context.makeImage() else { throw .failed(.image, tr("图像合成失败")) }
         return image
     }
     /// 其中一张，供复制、交接与保存。它是独立的副本，不依赖临时文件。

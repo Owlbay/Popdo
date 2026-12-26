@@ -106,7 +106,7 @@ import WorkBudget
     func finished(to row: Int = 400) async throws -> LongResult {
         let count = results.count, task = try await begin()
         for next in Array(stride(from: 300, to: row, by: 300)) + [row] { await grow(to: next) }
-        side.press("完成")
+        side.buttons.last?.performClick(nil)   // 按位置找「完成」：英文界面下名字不同
         #expect(await task.value.isSuccess)
         #expect(results.count == count + 1)
         return try #require(results.last)

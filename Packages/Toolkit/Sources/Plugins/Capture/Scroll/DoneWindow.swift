@@ -2,6 +2,7 @@ import AppKit
 import CaptureCommon
 import Contracts
 import Look
+import Words
 
 /// 完成窗的一扇窗。组件只认它，测试给不显示的替身。
 @MainActor protocol DonePresenting: AnyObject {
@@ -31,7 +32,7 @@ final class DoneView: NSView {
         page = LongPage(picture, owner: owner)
         size = Self.label("\(picture.width) × \(picture.height)"); self.note = note.map(Self.label)
         super.init(frame: CGRect(origin: .zero, size: Self.size))
-        head.setAccessibilityElement(true); head.setAccessibilityRole(.toolbar); head.setAccessibilityLabel("长截图")
+        head.setAccessibilityElement(true); head.setAccessibilityRole(.toolbar); head.setAccessibilityLabel(tr("长截图"))
         ([Fill(.topBar), size] + [self.note].compactMap(\.self) + [headLine]).forEach(head.addSubview)
         self.note?.lineBreakMode = .byTruncatingTail
         overview.imageSize = CGSize(width: picture.width, height: picture.height); overview.seams = picture.seams
@@ -101,6 +102,7 @@ final class DoneView: NSView {
             left += fitting.width + 10
         }
         if let strip {
+            strip.limit = bounds.width - side - 24
             let size = strip.intrinsicContentSize
             strip.frame = CGRect(x: side + ((bounds.width - side - size.width) / 2).rounded(), y: bounds.height - 14 - size.height, width: size.width, height: size.height)
         }
@@ -126,7 +128,7 @@ final class DoneWindow: NSWindow, NSWindowDelegate, DonePresenting {
     init(_ view: DoneView, commands: any DoneCommands) {
         self.view = view; self.commands = commands
         super.init(contentRect: CGRect(origin: .zero, size: DoneView.size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        title = "长截图"
+        title = tr("长截图")
         delegate = self
         isReleasedWhenClosed = false
         isRestorable = false   // 否则系统会把画面存进「已保存的应用程序状态」

@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import Synchronization
+import Words
 
 /// 拼好的一张：给它一扇窗，复制、保存、交给别的工具或不要。没有保存也没有复制过就算没处理完。
 @MainActor final class LongResult: DoneCommands {
@@ -30,7 +31,7 @@ import Synchronization
     func show() {
         guard !isClosed else { return }
         if window == nil {
-            let view = DoneView(picture, owner: services.owner, note: isSingle ? nil : "超过单张上限，只能分段保存")
+            let view = DoneView(picture, owner: services.owner, note: isSingle ? nil : tr("超过单张上限，只能分段保存"))
             self.view = view
             watch = services.handoff?.changes.observe { [weak self] in self?.arrange() }
             arrange()
@@ -38,7 +39,7 @@ import Synchronization
             drawing = Task { [picture] in
                 // 概览至多 120 点宽、一扇窗高，再大也看不出来。
                 let width = max(1, min(240, 2400 * picture.width / picture.height))
-                _ = try? await services.owner.run("长图概览", work: { try picture.thumbnail(width: width) }) { image in view.overview.thumbnail = image; view.page.thumbnail = image }
+                _ = try? await services.owner.run(tr("长图概览"), work: { try picture.thumbnail(width: width) }) { image in view.overview.thumbnail = image; view.page.thumbnail = image }
             }
         }
         window?.show()
@@ -49,9 +50,9 @@ import Synchronization
         let found = isSingle ? services.handoff?.actions(at: .resultPanel, for: .image, target: nil) ?? [] : [], others = found.filter(Self.isOwn) + found.filter { !Self.isOwn($0) }
         guard others.map(\.id) != offered else { return }   // 不相干的变化不重建，免得丢了键盘焦点
         offered = others.map(\.id)
-        guard isSingle else { view?.buttons = [FloatingBarButton("分段保存…", key: "⌘S") { [weak self] in self?.save() }]; return }
+        guard isSingle else { view?.buttons = [FloatingBarButton(tr("分段保存…"), key: "⌘S") { [weak self] in self?.save() }]; return }
         view?.buttons = others.map { action in FloatingBarButton(action.entryTitles[.resultPanel] ?? action.title, symbol: action.symbol) { [weak self] in self?.handOff(action) } }
-            + [FloatingBarButton("保存", symbol: "square.and.arrow.down", key: "⌘S") { [weak self] in self?.save() }, FloatingBarButton("复制", key: "⌘C") { [weak self] in self?.copyImage() }]
+            + [FloatingBarButton(tr("保存"), symbol: "square.and.arrow.down", key: "⌘S") { [weak self] in self?.save() }, FloatingBarButton(tr("复制"), key: "⌘C") { [weak self] in self?.copyImage() }]
     }
     private static func isOwn(_ action: ActionDescriptor) -> Bool { action.id.rawValue.hasPrefix("capture.") }
     private func say(_ content: StatusStrip.Content?, fades: Bool = false) {
@@ -64,7 +65,7 @@ import Synchronization
 
     /// 复制与交接要的是一整张图，这时它整张在内存里；用完就放。
     private func compose() async throws(ActionError) -> ImageRef {
-        try await services.owner.run("合成长截图", work: { [picture, owner = services.owner] in try picture.image(0..<picture.height, for: owner) }) { $0 }
+        try await services.owner.run(tr("合成长截图"), work: { [picture, owner = services.owner] in try picture.image(0..<picture.height, for: owner) }) { $0 }
     }
     func copyImage() {
         guard isSingle, copying == nil, !isClosed else { return }
@@ -74,8 +75,8 @@ import Synchronization
                 defer { image.release() }
                 try await services.clipboard.write(.image(image))
                 isCopied = true
-                say(.init(.done, "已复制"), fades: true)
-            } catch { fail("没有复制", error) }
+                say(.init(.done, tr("已复制")), fades: true)
+            } catch { fail(tr("没有复制"), error) }
             copying = nil
         }
     }
@@ -83,7 +84,7 @@ import Synchronization
         // 合成一张要几十到几百 MiB，等久了多半会再点：同时只交一次。
         guard let handoff = services.handoff, handing == nil, !isClosed else { return }
         say(nil)
-        let busy = "正在准备「\(action.title)」", waiting = ScrollRun.later { [weak self] in self?.say(.init(.busy, busy)) }
+        let busy = tr("正在准备「\(action.title)」"), waiting = ScrollRun.later { [weak self] in self?.say(.init(.busy, busy)) }
         handing = Task {
             var failure: ActionError?
             do throws(ActionError) {
@@ -93,7 +94,7 @@ import Synchronization
             } catch { failure = error }
             waiting.cancel()
             if view?.toast?.text == busy { say(nil) }   // 其间可能换成了保存的那一句
-            if let failure { fail("没有完成「\(action.title)」", failure) }
+            if let failure { fail(tr("没有完成「\(action.title)」"), failure) }
             handing = nil
         }
     }
@@ -103,12 +104,12 @@ import Synchronization
         switch error {
         case .cancelled, .failed(.told, _): return
         case .failed(_, let text), .needsSetup(let text): why = text
-        case .busy: why = "先结束正在进行的任务"
-        case .disabled, .missing: why = "功能未开启"
-        case .needsPermission: why = "缺少权限"
-        default: why = "现在不能这样做"
+        case .busy: why = tr("先结束正在进行的任务")
+        case .disabled, .missing: why = tr("功能未开启")
+        case .needsPermission: why = tr("缺少权限")
+        default: why = tr("现在不能这样做")
         }
-        say(.init(.failure, "\(what)：\(why)", buttons: [.init("收起", symbol: "xmark") { [weak self] in self?.say(nil) }]))
+        say(.init(.failure, tr("\(what)：\(why)"), buttons: [.init(tr("收起"), symbol: "xmark") { [weak self] in self?.say(nil) }]))
     }
 
     // MARK: 存
@@ -128,8 +129,8 @@ import Synchronization
     private func write() async -> Result<Void, ActionError> {
         let parts = picture.parts
         if !isSingle {
-            let answer = await services.prompts.ask(Question(title: "分成 \(parts.count) 张保存？", detail: "高 \(picture.height) 像素，单张最高 \(ScrollLimits.maxPart)。",
-                                                             buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "save", title: "分段保存…", role: .primary)]))
+            let answer = await services.prompts.ask(Question(title: tr("分成 \(parts.count) 张保存？"), detail: tr("高 \(String(picture.height)) 像素，单张最高 \(String(ScrollLimits.maxPart))。"),
+                                                             buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "save", title: tr("分段保存…"), role: .primary)]))
             guard answer.button == "save" else { return .failure(.cancelled) }
         }
         while true {
@@ -137,16 +138,21 @@ import Synchronization
             do throws(ActionError) {
                 let saved = isSingle ? [try await saveOne(folder)] : try await saveParts(parts, folder)
                 savedURL = saved[0]
-                say(.init(.done, "已保存", buttons: [.init("在访达中显示", isPrimary: false) { [files = services.files] in files.reveal(saved) }]))
+                say(.init(.done, tr("已保存"), buttons: [.init(tr("在访达中显示"), isPrimary: false) { [files = services.files] in files.reveal(saved) }]))
                 return .success(())
             } catch {
                 say(nil)
                 guard case .failed(let code, let text) = error, services.owner.isActive, !Task.isCancelled else { return .failure(error) }
                 // 分块读不出来、内存不足：换到哪里都没用，照实说。
-                if folder.isOurs { fail("没有保存", error); return .failure(.failed(.told, text)) }
-                let place = folder.name.map { "「\($0)」" } ?? ""
-                let answer = await services.prompts.ask(Question(title: "没有保存", detail: "\(code == .diskFull ? "\(place)空间不足" : place.isEmpty ? text : "\(place)存不进去")，长图还在。", icon: .init("exclamationmark.triangle", tone: .failure),
-                                                                 buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "again", title: "换个位置…", role: .primary)]))
+                if folder.isOurs { fail(tr("没有保存"), error); return .failure(.failed(.told, text)) }
+                // 有没有文件夹名、是不是空间不足，四种各一整句。
+                let detail = if let place = folder.name {
+                    code == .diskFull ? tr("「\(place)」空间不足，长图还在。") : tr("「\(place)」存不进去，长图还在。")
+                } else {
+                    code == .diskFull ? tr("空间不足，长图还在。") : tr("\(text)，长图还在。")
+                }
+                let answer = await services.prompts.ask(Question(title: tr("没有保存"), detail: detail, icon: .init("exclamationmark.triangle", tone: .failure),
+                                                                 buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "again", title: tr("换个位置…"), role: .primary)]))
                 if answer.button != "again" || Task.isCancelled { return .failure(.failed(.told, text)) }
             }
         }
@@ -161,7 +167,7 @@ import Synchronization
         func blameUs() { ours.withLock { $0 = true } }
     }
     private func saveOne(_ folder: Place) async throws(ActionError) -> URL {
-        try await services.files.save(suggestedName: "\(name).png", type: "public.png", onChosen: { [weak self] in self?.say(.init(.busy, "正在保存")) }) { [picture, workload = services.workload] url in
+        try await services.files.save(suggestedName: "\(name).png", type: "public.png", onChosen: { [weak self] in self?.say(.init(.busy, tr("正在保存"))) }) { [picture, workload = services.workload] url in
             folder.note(url.deletingLastPathComponent())
             try await Self.encode(picture, 0..<picture.height, to: url, folder, workload)
         }.url
@@ -175,10 +181,10 @@ import Synchronization
     private func saveParts(_ parts: [Range<Int>], _ folder: Place) async throws(ActionError) -> [URL] {
         let place = try await services.files.pick(FilePick(kind: .folder)).url
         folder.note(place)
-        say(.init(.busy, "正在保存"))
+        say(.init(.busy, tr("正在保存")))
         let drafts = parts.map { _ in place.appending(path: ".Popdo-\(UUID().uuidString).partial") }
         defer { drafts.forEach { try? FileManager.default.removeItem(at: $0) } }   // 改好名的已经不在，这里只清没用上的
-        return try await services.owner.run("保存图片", work: { [picture, workload = services.workload] in
+        return try await services.owner.run(tr("保存图片"), work: { [picture, workload = services.workload] in
             do { for (rows, draft) in zip(parts, drafts) { try await Self.encode(picture, rows, to: draft, folder, workload) } } catch { throw Self.explain(error) }
         }, commit: { [name] () -> Result<[URL], ActionError> in
             // 没有系统的重名确认，所以从不覆盖：有一张重名就整批换个名字。
@@ -197,28 +203,28 @@ import Synchronization
         if error is CancellationError { return .cancelled }
         let chain = sequence(first: error as NSError) { $0.userInfo[NSUnderlyingErrorKey] as? NSError }.prefix(5)
         let isFull = chain.contains { $0.domain == NSPOSIXErrorDomain && [Int(ENOSPC), Int(EDQUOT)].contains($0.code) || $0.domain == NSCocoaErrorDomain && $0.code == CocoaError.fileWriteOutOfSpace.rawValue }
-        return isFull ? .failed(.diskFull, "磁盘空间不足") : .failed(.file, "没有存成")
+        return isFull ? .failed(.diskFull, tr("磁盘空间不足")) : .failed(.file, tr("没有存成"))
     }
     /// 「长截图 12-24 09.41」。冒号在访达里不能用。
     var name: String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX"); format.dateFormat = "MM-dd HH.mm"
-        return "长截图 \(format.string(from: startedAt))"
+        return tr("长截图 \(format.string(from: startedAt))")
     }
 
     // MARK: 问
 
     /// 自己停下的：先说清为什么停、保住了多少。
     func tell(_ ended: Ended) {
-        ask(Question(title: ended.title, detail: ended.detail, buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "open", title: "查看", role: .primary, isEscape: true)])) { [weak self] in
+        ask(Question(title: ended.title, detail: ended.detail, buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "open", title: tr("查看"), role: .primary, isEscape: true)])) { [weak self] in
             if $0 == "discard" { await self?.discard() } else { self?.show() }
         }
     }
     func requestClose() {
         guard saving == nil else { return }   // 存完再关
         guard isUnsaved else { Task { await discard() }; return }
-        ask(Question(title: "保存这张长截图？", detail: "不保存就会丢失。",
-                     buttons: [.init(id: "discard", title: "不保存", role: .destructive), .init(id: "cancel", title: "取消", role: .cancel), .init(id: "save", title: "保存…", role: .primary)])) { [weak self] in
+        ask(Question(title: tr("保存这张长截图？"), detail: tr("不保存就会丢失。"),
+                     buttons: [.init(id: "discard", title: tr("不保存"), role: .destructive), .init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "save", title: tr("保存…"), role: .primary)])) { [weak self] in
             if $0 == "discard" { await self?.discard() }
             guard $0 == "save", let self, (try? await saveNow()) != nil else { return }
             await discard()

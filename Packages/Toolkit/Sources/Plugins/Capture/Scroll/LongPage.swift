@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 /// 完成窗的正文：滚到哪里才在后台读哪几块，读到之前先垫着缩略图。整张从不进内存。
 final class LongPage: NSView {
@@ -15,7 +16,7 @@ final class LongPage: NSView {
         self.picture = picture; self.owner = owner
         step = max(256, ScrollLimits.chunkRows(width: picture.width) / 2)
         super.init(frame: .zero)
-        setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel("长截图")
+        setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel(tr("长截图"))
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -77,7 +78,7 @@ final class LongPage: NSView {
             while !isClosed, let next = self.wanted.first(where: { tiles[$0] == nil && !broken.contains($0) }) {
                 let rows = rows(next)
                 do throws(ActionError) {
-                    try await owner.run("读取长截图", work: { try picture.thumbnail(rows, width: picture.width) }) { image in
+                    try await owner.run(tr("读取长截图"), work: { try picture.thumbnail(rows, width: picture.width) }) { image in
                         if self.wanted.contains(next) { tiles[next] = image }
                         setNeedsDisplay(rect(rows))
                     }

@@ -2,6 +2,7 @@ import Contracts
 import CoreMedia
 import CoreVideo
 import Foundation
+import Words
 
 /// 比对用的各个阈值。真机实测后只改这一处。
 struct StitchTuning: Sendable {
@@ -31,9 +32,9 @@ struct ScrollFrame: @unchecked Sendable {
     /// 从上到下逐行给出像素。
     func readRows(_ rows: Range<Int>, _ body: (Int, UnsafeRawPointer) -> Void) throws(ActionError) {
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA, CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess
-        else { throw .failed(.capture, "画面格式不对") }
+        else { throw Missed.badFormat.error }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { throw .failed(.capture, "读不到画面") }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { throw Missed.unreadable.error }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
         for row in rows { body(row, UnsafeRawPointer(base) + row * stride) }
     }

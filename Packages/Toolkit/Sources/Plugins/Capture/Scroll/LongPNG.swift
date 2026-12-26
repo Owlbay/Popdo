@@ -2,6 +2,7 @@ import Contracts
 import CoreGraphics
 import Foundation
 import zlib
+import Words
 
 /// 把长图的一段直接编码进文件，一次只有一条在内存里。系统的编码器会先把整张读进来（已实测：5120 × 16384 要三百多 MiB），所以自己写。
 /// 像素逐个照原样，只另写色彩空间与像素密度，与 `ImageRef.pngData()` 一致。
@@ -20,7 +21,7 @@ enum LongPNG {
         // 与分块一样高，每个分块至多读两遍。
         let step = min(rows.count, ScrollLimits.chunkRows(width: width)), line = width * 3
         guard let strip = CGContext(data: nil, width: width, height: step, bitsPerComponent: 8, bytesPerRow: width * 4, space: format.space, bitmapInfo: PageFormat.bitmap), let pixels = strip.data
-        else { throw ActionError.failed(.image, "内存不足") }
+        else { throw ActionError.failed(.image, tr("内存不足")) }
         strip.translateBy(x: 0, y: CGFloat(step)); strip.scaleBy(x: 1, y: -1)
         strip.interpolationQuality = .none
         let packer = try Packer(file)
@@ -51,7 +52,7 @@ enum LongPNG {
     private static func big(_ value: Int) -> Data { withUnsafeBytes(of: UInt32(value).bigEndian) { Data($0) } }
     private static func deflated(_ data: Data) throws -> Data {
         var length = compressBound(uLong(data.count)), out = [UInt8](repeating: 0, count: Int(length))
-        guard data.withUnsafeBytes({ compress(&out, &length, $0.bindMemory(to: UInt8.self).baseAddress, uLong(data.count)) }) == Z_OK else { throw ActionError.failed(.image, "无法编码 PNG") }
+        guard data.withUnsafeBytes({ compress(&out, &length, $0.bindMemory(to: UInt8.self).baseAddress, uLong(data.count)) }) == Z_OK else { throw ActionError.failed(.image, tr("无法编码 PNG")) }
         return Data(out.prefix(Int(length)))
     }
 
@@ -71,7 +72,7 @@ enum LongPNG {
         init(_ file: Output) throws {
             self.file = file
             stream.initialize(to: z_stream())
-            guard deflateInit_(stream, 6, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { throw ActionError.failed(.image, "无法编码 PNG") }
+            guard deflateInit_(stream, 6, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { throw ActionError.failed(.image, tr("无法编码 PNG")) }
         }
         deinit { deflateEnd(stream); stream.deallocate() }
         func add(_ line: inout [UInt8]) throws { try line.withUnsafeMutableBufferPointer { try push($0.baseAddress, $0.count, Z_NO_FLUSH) } }
@@ -84,7 +85,7 @@ enum LongPNG {
                     stream.pointee.next_out = buffer.baseAddress! + used; stream.pointee.avail_out = uInt(room)
                     return deflate(stream, mode)
                 }
-                guard status != Z_STREAM_ERROR else { throw ActionError.failed(.image, "无法编码 PNG") }
+                guard status != Z_STREAM_ERROR else { throw ActionError.failed(.image, tr("无法编码 PNG")) }
                 used = out.count - Int(stream.pointee.avail_out)
                 if used == out.count { try flush(); continue }
                 if mode == Z_FINISH ? status == Z_STREAM_END : stream.pointee.avail_in == 0 { return }
