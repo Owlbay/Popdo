@@ -1238,6 +1238,60 @@
         }
       }
     },
+    "secret.app.change" : {
+      "comment" : "有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change App Secret…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "改密钥…"
+          }
+        }
+      }
+    },
+    "secret.app.invalid" : {
+      "comment" : "有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid app secret"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "密钥无效"
+          }
+        }
+      }
+    },
+    "service.install" : {
+      "comment" : "LibreTranslate 要自己装，点开的是安装说明",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation Guide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "去申请"
+          }
+        }
+      }
+    },
     "shortcut.one" : {
       "comment" : "搜索结果里单个组合键的标签",
       "extractionState" : "extracted_with_value",

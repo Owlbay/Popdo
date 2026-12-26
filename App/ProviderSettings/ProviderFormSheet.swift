@@ -145,14 +145,15 @@ private struct KindNote: View {
                 }
             }
     }
+    private var signUp: String { kind.id == ProviderKind.libreTranslate.id ? tr(key: .init("service.install", defaultValue: "去申请", comment: "LibreTranslate 要自己装，点开的是安装说明")) : tr("去申请") }
     private var linksWidth: CGFloat {
         func width(_ text: String) -> CGFloat { textWidth(text, .systemFont(ofSize: 12, weight: .medium)) }
-        let widths = [kind.signUp.map { _ in width(tr("去申请")) }, kind.legal.map { _ in width(tr("免责声明")) + 14 }].compactMap(\.self)
+        let widths = [kind.signUp.map { _ in width(signUp) }, kind.legal.map { _ in width(tr("免责声明")) + 14 }].compactMap(\.self)
         return max(widths.reduce(-14) { $0 + 14 + $1 }, 1)
     }
     private var links: some View {
         HStack(spacing: 14) {
-            if let url = kind.signUp { Button(tr("去申请")) { openURL(url) } }
+            if let url = kind.signUp { Button(signUp) { openURL(url) } }
             if kind.legal != nil {
                 Button { showsLegal.toggle() } label: {
                     HStack(spacing: 2) {

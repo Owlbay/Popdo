@@ -109,6 +109,11 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     ])
 }
 
+extension ServiceKind {
+    /// 密钥那一格叫 App Secret（有道）：说它不对时照这个叫，不叫 API key。中文都叫密钥。
+    public var hasAppSecret: Bool { self == ProviderKind.youdao.id }
+}
+
 /// 一次测试看出了什么。
 public struct ProviderVerdict: Codable, Equatable, Sendable {
     public var state: CapabilityState, streams: Bool

@@ -70,7 +70,7 @@ import TranslateCommon
         case .settings: move(); model.openServices()
         case .credit: move(); model.openCredit()   // 浏览器也会被选区层压住
         // 下面几样都要在别的窗里接着做，那些窗会被选区层压住。
-        case .notice(let button) where [.download, .editKey, .setUp, .openFeature, .pickPart].contains(button): move(); model.press(button)
+        case .notice(let button) where [.download, .editKey, .editSecret, .setUp, .openFeature, .pickPart].contains(button): move(); model.press(button)
         case .notice(let button): model.press(button)
         }
     }

@@ -258,7 +258,7 @@ import Words
         author = route.credit
         let run = engine.start(request, on: stage)
         self.run = run; self.request = request
-        hold = tools.owner.ledger.hold(label: tr("翻译"), for: tools.owner)
+        hold = tools.owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: tools.owner)
         task = Task { [weak self, events = run.events] in
             for await event in events {
                 guard let self, version.isCurrent, checkOrigin() else { return }
@@ -334,7 +334,7 @@ import Words
             let failure: ActionError?
             do throws(ActionError) { try await clipboard.write(.text(text)); failure = nil } catch { failure = error }
             guard let self, version.isCurrent else { return failure == nil }
-            if let failure { trouble = PanelCopy.reason(failure, or: tr("没有复制")); return false }
+            if let failure { trouble = PanelCopy.reason(failure, or: tr(key: .init("translate.copyFailed", defaultValue: "没有复制", comment: "译文下面的一句原因，不是标题"))); return false }
             hasCopied = true
             copied?.cancel()
             copied = Task { [weak self] in
@@ -353,7 +353,7 @@ import Words
     /// 贴出去的是独立的一份。
     @discardableResult package func pin() -> Task<Bool, Never>? {
         let lines = pairs
-        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: tr("没有钉住")) : nil
+        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: tr(key: .init("translate.pinFailed", defaultValue: "没有钉住", comment: "译文下面的一句原因，不是标题"))) : nil
     }
     /// 有拿不准的行，又开着识字的校对窗口。没有评分的也算拿不准；改过原文就不是那几行了。
     package var needsReview: Bool { recognized != nil && canReview && lines.contains { ($0.confidence ?? 0) < 0.9 } }
@@ -394,7 +394,7 @@ import Words
         case .copy: copy()
         case .pickPart: focusSource()
         case .useSystem: if let system = routes.first(where: { !$0.isExternal }) { setRoute(system) }
-        case .editKey, .setUp: openServices()
+        case .editKey, .editSecret, .setUp: openServices()
         case .openFeature: tools.reveal?.reveal(tools.directory?.engines.first.map { .component($0.id) } ?? .feature("translate"))
         case .changeService, .pickSource, .pickTarget: break
         }

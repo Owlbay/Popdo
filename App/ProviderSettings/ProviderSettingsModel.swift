@@ -82,13 +82,13 @@ import Providers
             switch test.result {
             case .success: do throws(ActionError) { try directory.setPreferred(id, for: purpose) } catch { await explain(ProviderDialogs.text(for: error)) }
             case .failure(.cancelled), .failure(.systemOnly): break   // 用户自己停的
-            case .failure(let error): await explain(error.text(service: choice.title, purpose: purpose), isKeyInvalid: error == .unauthorized)
+            case .failure(let error): await explain(error.text(service: choice.title, purpose: purpose, hasAppSecret: draft.kind.hasAppSecret), isKeyInvalid: error == .unauthorized)
             }
             if !Task.isCancelled { trial = nil }
         }
         func explain(_ reason: String, isKeyInvalid: Bool = false) async {
             // 等结果时用户可能已经在填别的表单，那就只说原因。
-            if await ProviderDialogs.testFailed(choice.title, reason, isKeyInvalid: isKeyInvalid && sheet == nil, ask), !Task.isCancelled { edit(id, focus: .secret) }
+            if await ProviderDialogs.testFailed(choice.title, reason, isKeyInvalid: isKeyInvalid && sheet == nil, hasAppSecret: draft.kind.hasAppSecret, ask), !Task.isCancelled { edit(id, focus: .secret) }
         }
     }
     func cancelTrial() { trial?.cancel(); trial = nil; testing = nil }

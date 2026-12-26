@@ -61,6 +61,14 @@ import Testing
         #expect(text(.forbidden) == "账户没开通文本翻译" && text(.systemOnly) == "已设为只用系统自带" && text(.insecureAddress) == "不是本机地址，要用 https")
         #expect(text(.noReply(mayCharge: true)) == "没收到结果，可能已计费" && text(.noReply(mayCharge: false)) == "没收到完整结果，服务可能已处理过")
     }
+    @Test func 有道的那一格英文叫AppSecret_报错也这么叫() async {
+        #expect(ExternalError.unauthorized.text(service: "有道", purpose: .translate, hasAppSecret: true) == "有道不接受这个密钥")
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(ExternalError.unauthorized.text(service: "Youdao", purpose: .translate, hasAppSecret: true) == "Youdao didn’t accept this app secret")
+            #expect(ExternalError.unauthorized.text(service: "DeepL", purpose: .translate) == "DeepL didn’t accept this API key")
+        }
+    }
     @Test func 分两行写的由错误自己给_合起来就是那一句() {
         let twoLines = [ExternalError.noReply(mayCharge: true), .noReply(mayCharge: false)].map { $0.lines(service: "DeepL", purpose: .transcribe) }
         #expect(twoLines.map(\.title) == ["没收到结果", "没收到完整结果"] && twoLines.map(\.detail) == ["可能已计费", "服务可能已处理过"])

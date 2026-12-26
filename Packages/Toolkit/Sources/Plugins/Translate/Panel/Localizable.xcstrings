@@ -62,6 +62,23 @@
         }
       }
     },
+    "%@不接受这个%@" : {
+      "comment" : "前一个空位是服务名，后一个是 app secret",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn’t accept this %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@不接受这个%2$@"
+          }
+        }
+      }
+    },
     "%@不支持%@" : {
       "comment" : "哪一家服务，哪种语言",
       "localizations" : {
@@ -256,8 +273,98 @@
         }
       }
     },
+    "secret.app" : {
+      "comment" : "放在句子里；有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app secret"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "密钥"
+          }
+        }
+      }
+    },
+    "secret.app.change" : {
+      "comment" : "有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change App Secret…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "改密钥…"
+          }
+        }
+      }
+    },
     "translate.card" : {
       "comment" : "旁白念的：贴在选区下方、写着译文的这张卡",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "翻译"
+          }
+        }
+      }
+    },
+    "translate.copyFailed" : {
+      "comment" : "译文下面的一句原因，不是标题",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t copy the translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有复制"
+          }
+        }
+      }
+    },
+    "translate.pinFailed" : {
+      "comment" : "译文下面的一句原因，不是标题",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t pin the translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有钉住"
+          }
+        }
+      }
+    },
+    "translate.task" : {
+      "comment" : "正在译的这件事，名词：停不下来时写在「仍占用：」后面",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -588,22 +695,12 @@
         }
       }
     },
-    "没有复制" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t Copy"
-          }
-        }
-      }
-    },
     "没有打开校对" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t Open the Review Window"
+            "value" : "Couldn’t open the review window"
           }
         }
       }
@@ -634,16 +731,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Translate"
-          }
-        }
-      }
-    },
-    "没有钉住" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t Pin"
           }
         }
       }

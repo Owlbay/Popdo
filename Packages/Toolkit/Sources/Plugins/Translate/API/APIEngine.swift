@@ -26,7 +26,7 @@ import Words
                 }
             }
             return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state,
-                             credit: vendors.first { $0.kind == entry.service.kind.rawValue }?.credit)
+                             credit: vendors.first { $0.kind == entry.service.kind.rawValue }?.credit, hasAppSecret: entry.service.kind.hasAppSecret)
         }
     }
     private func find(_ route: TranslationRoute) -> (entry: ProviderEntry, vendor: any TranslationVendor)? {
@@ -45,7 +45,7 @@ import Words
             guard let self else { throw .engineClosed }
             return try usable(request)
         }
-        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr("翻译"), for: owner)
+        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()

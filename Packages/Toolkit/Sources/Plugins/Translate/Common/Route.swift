@@ -25,8 +25,10 @@ public struct RouteInfo: Sendable, Identifiable, Equatable {
     public var state: State
     /// 译文旁要写的出处。
     public var credit: VendorCredit?
-    public init(id: TranslationRoute, title: String, symbol: String, isExternal: Bool, state: State = .ready, credit: VendorCredit? = nil) {
-        self.id = id; self.title = title; self.symbol = symbol; self.isExternal = isExternal; self.state = state; self.credit = credit
+    /// 密钥那一格叫 App Secret：说它不对时照这个叫。中文都叫密钥。
+    public var hasAppSecret: Bool
+    public init(id: TranslationRoute, title: String, symbol: String, isExternal: Bool, state: State = .ready, credit: VendorCredit? = nil, hasAppSecret: Bool = false) {
+        self.id = id; self.title = title; self.symbol = symbol; self.isExternal = isExternal; self.state = state; self.credit = credit; self.hasAppSecret = hasAppSecret
     }
 }
 public struct LanguageOption: Sendable, Hashable {

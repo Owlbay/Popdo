@@ -101,12 +101,21 @@ import TranslateTestSupport
         let model = await desk.done(.lines(Self.lines(confidence: 0.5)))
         let plain = shown(laid(model)).compactMap { $0 as? PanelButton }
         #expect(plain.count == 3 && plain.allSatisfy { $0.frame.width == $0.intrinsicContentSize.width })
-        // 再多一个「校对」、一个「钉住」，就要收短了。
+        // 再多一个「校对」、一个「钉住」，语向与服务就另占一行，都不收短：收短了分不出简繁。
         desk.kit.handoff.offers = [FakeResultHandoff.pin, ActionDescriptor(id: "ocr.text.review", title: "校对", accepts: [.lines], entries: [.resultPanel])]
         #expect(await eventually { model.needsReview })
         let card = laid(model), buttons = shown(card).filter { $0 is NSButton }, frames = buttons.map { frame($0, in: card) }
-        #expect(buttons.count == 6 && zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX } && frames.allSatisfy { $0.minX >= 10 && $0.maxX <= RegionCard.width - 10 })
-        for case let button as PanelButton in buttons where button.frame.width < button.intrinsicContentSize.width { #expect(button.toolTip == button.face.title) }
+        #expect(buttons.count == 6 && zip(frames.dropFirst(2), frames.dropFirst(3)).allSatisfy { $0.maxX <= $1.minX } && frames[0].maxX <= frames[1].minX && frames.allSatisfy { $0.minX >= 10 && $0.maxX <= RegionCard.width - 10 })
+        #expect(buttons.allSatisfy { $0.frame.width == $0.intrinsicContentSize.width } && (buttons[1] as? PanelButton)?.face.symbol == "display")
+        #expect(Set(frames.prefix(2).map(\.midY)).count == 1 && Set(frames.dropFirst(2).map(\.midY)).count == 1 && frames[0].maxY < frames[2].minY)
+        #expect(card.frame.height == laid(await desk.done(.lines(Self.lines()))).frame.height + 38)
+        model.setTarget("zh-Hant")
+        #expect(await eventually { model.isDone && model.needsReview })
+        #expect(shown(laid(model)).allSatisfy { $0.frame.width == $0.intrinsicContentSize.width })
+        // 服务的名字长到一整行也放不下，才收短，悬停看得到全文。
+        desk.local.routes = [RouteInfo(id: .system, title: String(repeating: "Long Name ", count: 12), symbol: "display", isExternal: false)]
+        let named = await desk.done(.lines(Self.lines(confidence: 0.5))), long = shown(laid(named)).compactMap { $0 as? PanelButton }
+        #expect(long[1].frame.maxX == RegionCard.width - 10 && long[1].frame.minX > long[0].frame.maxX && long[1].toolTip == long[1].face.title)
         for notice in [PanelNotice.reading, .noText, .moved] {
             let bar = RegionBar(notice) { _ in }, home = Offscreen.host(bar)
             home.layOut(width: bar.intrinsicContentSize.width, height: bar.intrinsicContentSize.height)

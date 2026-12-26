@@ -85,7 +85,7 @@ import Providers
     /// 这次测试没通过的原因与它该落的格子；nil 是哪一格都不是。
     private var refusal: (field: ProviderField.ID?, text: String)? {
         let name = text(.name).allSatisfy(\.isWhitespace) ? kind.title : text(.name)
-        if let error = testFailure ?? (status.connection == .invalidKey ? .unauthorized : nil) { return (kind.field(for: error), error.text(service: name, purpose: purpose)) }
+        if let error = testFailure ?? (status.connection == .invalidKey ? .unauthorized : nil) { return (kind.field(for: error), error.text(service: name, purpose: purpose, hasAppSecret: kind.id.hasAppSecret)) }
         if case .incompatible(let reason) = status.capability { return (kind.hasModels ? .model : nil, reason.text) }
         return nil
     }

@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "secret.app.invalid" : {
+      "comment" : "有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid app secret"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "密钥无效"
+          }
+        }
+      }
+    },
     "service.region" : {
       "comment" : "云服务所在的地区，如 eastasia",
       "extractionState" : "extracted_with_value",

@@ -40,6 +40,23 @@
         }
       }
     },
+    "%@不接受这个%@" : {
+      "comment" : "前一个空位是服务名，后一个是 app secret",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn’t accept this %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@不接受这个%2$@"
+          }
+        }
+      }
+    },
     "%@余额不足" : {
       "comment" : "空位是服务名",
       "localizations" : {
@@ -160,6 +177,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "图片"
+          }
+        }
+      }
+    },
+    "secret.app" : {
+      "comment" : "放在句子里；有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app secret"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "密钥"
           }
         }
       }

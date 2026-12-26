@@ -7,7 +7,7 @@ import Words
 package struct PanelNotice: Equatable {
     package enum Lead: Equatable { case none, busy, failure, symbol(String) }
     package enum Button: Equatable {
-        case changeService, download, send, cancel, editKey, retry(asks: Bool), pickPart, openFeature, useSystem, setUp, copy, translate, pickSource, pickTarget
+        case changeService, download, send, cancel, editKey, editSecret, retry(asks: Bool), pickPart, openFeature, useSystem, setUp, copy, translate, pickSource, pickTarget
         package var title: String {
             switch self {
             case .changeService: tr("换服务")
@@ -15,6 +15,7 @@ package struct PanelNotice: Equatable {
             case .send: tr("发送…")
             case .cancel: tr("取消")
             case .editKey: tr("改密钥…")
+            case .editSecret: tr(key: .init("secret.app.change", defaultValue: "改密钥…", comment: "有道的那一格叫 App Secret"))
             case .retry(let asks): asks ? tr("重试…") : tr("重试")
             case .pickPart: tr("选一段")
             case .openFeature: tr("去开启")
@@ -29,7 +30,7 @@ package struct PanelNotice: Equatable {
         package var isPopup: Bool { self == .pickSource || self == .pickTarget }
         package var isPrimary: Bool { !isPopup && self != .cancel && self != .copy }
         /// 要跳到设置里去。
-        var needsReveal: Bool { [.editKey, .openFeature, .setUp].contains(self) }
+        var needsReveal: Bool { [.editKey, .editSecret, .openFeature, .setUp].contains(self) }
     }
     package var lead: Lead, text: String, buttons: [Button]
     /// 文字也用错误色，如「未完成」。
@@ -53,7 +54,7 @@ package enum PanelCopy {
         case .stale: PanelNotice(lead: .none, text: tr("原文已改"), buttons: [.translate])
         case .outdated: .outdated
         case .failed(.systemOnly), .blocked(.systemOnly): PanelNotice(lead: .none, text: tr("已设为只用系统自带"), buttons: canUseSystem ? [.useSystem] : [])
-        case .failed(let failure): failed(failure, route.title, retry)
+        case .failed(let failure): failed(failure, route, retry)
         case .blocked(.allOff): PanelNotice(lead: .none, text: tr("翻译方式全关了"), buttons: [.openFeature])
         case .blocked(.noService(let engine)): PanelNotice(lead: .none, text: tr("\(engine)还没配好"), buttons: [.setUp])
         case .blocked(.closed(let engine)): PanelNotice(lead: .none, text: tr("「\(engine)」未开启"), buttons: [.changeService])
@@ -61,7 +62,9 @@ package enum PanelCopy {
         case .blocked(.gone(let service)): PanelNotice(lead: .failure, text: tr("\(service.spaced)用不了"), buttons: [.changeService])
         }
     }
-    private static func failed(_ failure: TranslationFailure, _ name: String, _ retry: PanelNotice.Button) -> PanelNotice {
+    private static var appSecret: String { tr(key: .init("secret.app", defaultValue: "密钥", comment: "放在句子里；有道的那一格叫 App Secret")) }
+    private static func failed(_ failure: TranslationFailure, _ route: RouteInfo, _ retry: PanelNotice.Button) -> PanelNotice {
+        let name = route.title
         func trouble(_ text: String, _ button: PanelNotice.Button) -> PanelNotice { PanelNotice(lead: .failure, text: text, buttons: [button]) }
         return switch failure {
         case .unknownLanguage: PanelNotice(lead: .none, text: tr("认不出语言"), buttons: [.pickSource])
@@ -69,6 +72,7 @@ package enum PanelCopy {
         case .unsupported(let language): trouble(tr("\(name.spaced)不支持\(Languages.name(language))"), .changeService)
         case .tooLong(let count, let limit, let unit): trouble(tooLong(number(count), number(limit), unit), .pickPart)
         case .needsSetup: trouble(tr("\(name.spaced)还没配好"), .setUp)
+        case .badKey where route.hasAppSecret: trouble(tr("\(name.spaced)不接受这个\(appSecret)"), .editSecret)
         case .badKey: trouble(tr("\(name.spaced)不接受这个密钥"), .editKey)
         case .forbidden: trouble(tr("账户没开通文本翻译"), .changeService)
         case .rateLimited: trouble(tr("\(name.spaced)请求太频繁"), retry)

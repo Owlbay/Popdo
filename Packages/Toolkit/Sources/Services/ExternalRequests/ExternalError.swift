@@ -81,8 +81,10 @@ public enum ExternalError: Error, Sendable, Equatable {
         }
     }
 
+    private static var appSecret: String { tr(key: .init("secret.app", defaultValue: "密钥", comment: "放在句子里；有道的那一格叫 App Secret")) }
     /// 一句原因，不带句号。
-    public func text(service name: String, purpose: ServicePurpose) -> String {
+    /// - Parameter hasAppSecret: 密钥那一格叫 App Secret（有道），报错也这么叫。
+    public func text(service name: String, purpose: ServicePurpose, hasAppSecret: Bool = false) -> String {
         switch self {
         case .cancelled: tr("已取消")
         case .disabled: tr("功能未开启")
@@ -97,6 +99,7 @@ public enum ExternalError: Error, Sendable, Equatable {
         case .offline: tr("没有网络")
         case .unreachable: tr("\(name.spaced)连不上")
         case .redirected: tr("\(name.spaced)要转到别的地址，没有继续")
+        case .unauthorized where hasAppSecret: tr("\(name.spaced)不接受这个\(Self.appSecret)")
         case .unauthorized: tr("\(name.spaced)不接受这个密钥")
         case .forbidden:
             switch purpose {

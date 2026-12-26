@@ -103,6 +103,7 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         #expect(desk.sent == sent + 1 && desk.providers.status(of: saved).connection == .ok)
     }
     @Test func 出错落在哪一格() {
+        #expect(ProviderKind.youdao.id.hasAppSecret && ![ProviderKind.deepL, .google, .azure, .niutrans, .libreTranslate, .model].contains { $0.id.hasAppSecret })   // 与表单里那一格的名字一致
         #expect(ProviderKind.model.field(for: .unauthorized) == .secret && ProviderKind.model.field(for: .unreachable) == .address)
         #expect(ProviderKind.whisper.field(for: .unauthorized) == nil && ProviderKind.youdao.field(for: .unreachable) == nil && ProviderKind.model.field(for: .rateLimited) == nil)
     }

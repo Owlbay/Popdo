@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import ExternalRequests
 @testable import Popdo
@@ -318,6 +319,27 @@ import Testing
             #expect(try opened == [#require(kind.signUp)])
         }
         #expect(bench.sent == 0 && bench.reviewer.asked.isEmpty)
+    }
+    /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。
+    @Test(.enabled(if: Words.language == .en)) func 英文里LibreTranslate的链接写安装说明_有道的密钥叫AppSecret() async throws {
+        let bench = ProviderBench(ProviderBench.all + [ProviderBench.plain(.libreTranslate, .translate)])
+        func names(_ form: ProviderFormModel) -> [String] { elements(NSHostingView(rootView: ProviderFormSheet(form: form))).map(\.name) }
+        #expect(names(bench.form(.libreTranslate, [:])).contains("Installation Guide") && names(bench.form(.deepL, [:])).contains("Get Started"))
+        let youdao = try await bench.add(.youdao, .translate, [.account: "demo-app"])
+        bench.model.close(); bench.wire.reply.status = 401
+        bench.model.choose(youdao, for: .translate)
+        #expect(await eventually { !bench.asked.isEmpty })
+        #expect(bench.asked.first?.text == "Invalid app secret" && bench.asked.first?.buttons.first == "Change App Secret…")
+        #expect(await eventually { bench.model.sheet?.form?.failure(in: .secret) == "Youdao didn’t accept this app secret" })
+    }
+    /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。正在填别的表单时，提示窗只说原因，那一句也要叫 app secret。
+    @Test(.enabled(if: Words.language == .en)) func 英文里正在填别的表单_有道的原因也叫AppSecret() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.youdao, .translate, [.account: "demo-app"])
+        bench.wire.reply.status = 401
+        bench.model.choose(id, for: .translate)
+        _ = bench.form()   // 测试还没有结果
+        #expect(await eventually { !bench.asked.isEmpty })
+        #expect(bench.asked.first?.text == "Youdao didn’t accept this app secret" && bench.asked.first?.buttons == ["Close"])
     }
     @Test func 免责声明默认收起_展开是全文_再点收起() async throws {
         let bench = ProviderBench([ProviderBench.plain(.google, .translate)]), legal = try #require(ProviderKind.google.legal)

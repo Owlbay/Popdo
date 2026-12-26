@@ -31,12 +31,20 @@
         }
       }
     },
-    "翻译" : {
+    "translate.task" : {
+      "comment" : "正在译的这件事，名词：停不下来时写在「仍占用：」后面",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate"
+            "value" : "Translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "翻译"
           }
         }
       }

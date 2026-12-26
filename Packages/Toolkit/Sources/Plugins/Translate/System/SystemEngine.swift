@@ -27,7 +27,7 @@ import Words
         return (options, options)
     }
     func start(_ request: TranslationRequest, on stage: any TranslationStage) -> any TranslationRun {
-        let run = SystemRun(request, translator, home: home()), id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr("翻译"), for: owner)
+        let run = SystemRun(request, translator, home: home()), id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()

@@ -18,11 +18,11 @@ import RequestReview
         return await ask(alert, window).rawValue == 2   // `SystemPrompts` 按次序从 1 标起
     }
     /// - Returns: 用户点了「改密钥…」。
-    static func testFailed(_ name: String, _ reason: String, isKeyInvalid: Bool, _ ask: Ask) async -> Bool {
+    static func testFailed(_ name: String, _ reason: String, isKeyInvalid: Bool, hasAppSecret: Bool = false, _ ask: Ask) async -> Bool {
         let title = tr("「\(name)」没有通过测试")
         guard isKeyInvalid else { _ = await ask(PluginCenterDialogs.failure(title, reason), nil); return false }
-        let alert = PluginCenterDialogs.warning(title, tr("密钥无效"))
-        alert.addButton(withTitle: tr("改密钥…"))
+        let alert = PluginCenterDialogs.warning(title, hasAppSecret ? tr(key: .init("secret.app.invalid", defaultValue: "密钥无效", comment: "有道的那一格叫 App Secret")) : tr("密钥无效"))
+        alert.addButton(withTitle: hasAppSecret ? tr(key: .init("secret.app.change", defaultValue: "改密钥…", comment: "有道的那一格叫 App Secret")) : tr("改密钥…"))
         alert.addButton(withTitle: tr("关闭")).keyEquivalent = "\u{1B}"
         return await ask(alert, nil) == .alertFirstButtonReturn
     }

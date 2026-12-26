@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import TranslateCommon
 @testable import TranslatePanel
@@ -19,6 +20,21 @@ import TranslateCommon
         (.unsupported("bo"), "DeepL 不支持藏语", .changeService), (.refused("密钥或区域不对", .setUp), "密钥或区域不对", .setUp), (.refused("内容被拦下了", .changeService), "内容被拦下了", .changeService),
     ]) func failures(_ failure: TranslationFailure, _ text: String, _ button: PanelNotice.Button) {
         #expect(PanelCopy.notice(for: .failed(failure), route: deepL, canUseSystem: true) == PanelNotice(lead: .failure, text: text, buttons: [button]))
+    }
+    @Test("有道的那一格英文叫 App Secret，报错与按钮也这么叫；中文不变") func appSecret() async {
+        let youdao = RouteInfo(id: TranslationRoute(engine: "translate.api", service: "y"), title: "有道", symbol: "server.rack", isExternal: true, hasAppSecret: true)
+        let notice = PanelCopy.notice(for: .failed(.badKey), route: youdao, canUseSystem: true)
+        #expect(notice?.text == "有道不接受这个密钥" && notice?.buttons == [.editSecret] && notice?.buttons.first?.title == "改密钥…")
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            func said(_ title: String, _ hasAppSecret: Bool) -> [String?] {
+                let route = RouteInfo(id: TranslationRoute(engine: "translate.api", service: "y"), title: title, symbol: "server.rack", isExternal: true, hasAppSecret: hasAppSecret)
+                let notice = PanelCopy.notice(for: .failed(.badKey), route: route, canUseSystem: true)
+                return [notice?.text, notice?.buttons.first?.title]
+            }
+            #expect(said("Youdao", true) == ["Youdao didn’t accept this app secret", "Change App Secret…"])
+            #expect(said("DeepL", false) == ["DeepL didn’t accept this API key", "Change API Key…"])
+        }
     }
     @Test("中文名称后面不空格") func spacing() {
         #expect(words(.unsupported("bo"), system) == "系统翻译不支持藏语")

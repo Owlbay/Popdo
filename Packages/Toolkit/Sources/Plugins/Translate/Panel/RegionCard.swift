@@ -9,7 +9,8 @@ import Words
 final class RegionCard: FloatingPlate {
     enum Act { case notice(PanelNotice.Button), copy, pin, open, review, settings, credit }
     /// 英文的语言名与按钮都长，照中文的宽度底部每样都要收短。
-    static let width: CGFloat = Words.language == .en || Words.isLong ? 640 : 470
+    static let width: CGFloat = isWide ? 640 : 470
+    private static let isWide = Words.language == .en || Words.isLong
     /// 再高就在里面滚动，约五行。
     private static let tallest: CGFloat = 244
     private static let gap: CGFloat = 6, left: CGFloat = 18, right: CGFloat = 10, space: CGFloat = 14
@@ -18,6 +19,8 @@ final class RegionCard: FloatingPlate {
     private let words = RegionText(), scroll = NSScrollView(), credit: CreditButton
     private var direction: PanelButton!, route: PanelButton!, review: PanelButton!, pin: CardButton!, open: CardButton!, copy: PanelButton!, stop: PanelButton!
     private var notice: NoticeView?, trouble: NoticeView?
+    /// 语向与服务单独占一行，按钮在它们下面。
+    private var isStacked = false
 
     init(_ model: PanelModel, act: @escaping @MainActor (Act) -> Void) {
         self.model = model; self.act = act; menus = PanelMenuOpener(model)
@@ -58,10 +61,12 @@ final class RegionCard: FloatingPlate {
         pin.isHidden = !(isDone && model.canPin)
         copy.isHidden = !isDone
         stop.isHidden = !isReceiving
-        // 放不下时先省掉服务的图标，再收短文字。
-        var face = PanelButton.Face(title: model.route.title, symbol: model.route.symbol, style: .popup)
-        route.face = face
-        if over > 0 { face.symbol = nil; route.face = face }
+        // 放不下时先省掉服务的图标，再收短文字。英文的语言名收短了分不出简繁，改成两行。
+        let bare = PanelButton.Face(title: model.route.title, style: .popup), full = PanelButton.Face(title: model.route.title, symbol: model.route.symbol, style: .popup)
+        func fit() { route.face = full; if over > 0 { route.face = bare } }
+        isStacked = false
+        fit()
+        if over > 0, Self.isWide { isStacked = true; fit() }
         invalidateIntrinsicContentSize()
         needsLayout = true
     }
@@ -98,9 +103,9 @@ final class RegionCard: FloatingPlate {
     // MARK: 排版
 
     private var foot: [NSControl] { [review, pin, open, stop, copy].filter { !$0.isHidden } }
-    /// 底部比卡宽多出多少。
+    /// 语向与服务那一行比卡宽多出多少。
     private var over: CGFloat {
-        let widths = ([direction, route] + foot).map(\.intrinsicContentSize.width)
+        let widths = ([direction, route] + (isStacked ? [] : foot)).map(\.intrinsicContentSize.width)
         return widths.reduce(-Self.gap) { $0 + $1 + Self.gap } - (Self.width - 2 * Self.right)
     }
     private var rows: [NoticeView] { [notice, trouble].compactMap(\.self) }
@@ -108,7 +113,7 @@ final class RegionCard: FloatingPlate {
     private var body: CGFloat { min(words.frame.height, Self.tallest) }
     override var intrinsicContentSize: NSSize {
         let text = scroll.isHidden ? 0 : 16 + body + (credit.isHidden ? 0 : Self.space + CreditButton.height)
-        return NSSize(width: Self.width, height: rows.reduce(text) { $0 + 10 + $1.height(width: inner) } + Self.space + 32 + 10)
+        return NSSize(width: Self.width, height: rows.reduce(text) { $0 + 10 + $1.height(width: inner) } + Self.space + (isStacked ? 32 + Self.gap : 0) + 32 + 10)
     }
     override func layout() {
         super.layout()
@@ -122,13 +127,14 @@ final class RegionCard: FloatingPlate {
             row.frame = CGRect(x: Self.left, y: y + 10, width: inner, height: row.height(width: inner))
             y = row.frame.maxY
         }
-        let line = bounds.height - 10 - 32
+        var line = bounds.height - 10 - 32
         func put(_ view: NSControl, x: CGFloat, _ width: CGFloat) {
             let height = view.intrinsicContentSize.height
             view.frame = CGRect(x: x, y: line + (32 - height) / 2, width: width, height: height)
         }
         var x = bounds.width - Self.right
         for view in foot.reversed() { let width = view.intrinsicContentSize.width; x -= width; put(view, x: x, width); x -= Self.gap }
+        if isStacked { line -= 32 + Self.gap; x = bounds.width - Self.right }
         // 放不下时先收服务的名字，再收语向。
         let room = x - Self.right - Self.gap, wanted = (direction.intrinsicContentSize.width, route.intrinsicContentSize.width)
         let second = min(wanted.1, max(room - wanted.0, 100)), first = min(wanted.0, max(room - second, 60))

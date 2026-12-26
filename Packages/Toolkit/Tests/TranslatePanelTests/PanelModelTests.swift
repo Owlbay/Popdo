@@ -450,6 +450,29 @@ import TranslateTestSupport
         model.pin()
         #expect(await eventually { model.trouble == "没有钉住" })
     }
+    /// 界面语言一个进程只定一次，所以另起一个英文的。
+    @Test("英文里原因写成一句话，不用标题的大小写；占用名是名词") func english() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await PanelResultTests().saysInEnglish()
+        }
+    }
+    private func saysInEnglish() async throws {
+        let desk = Desk()
+        desk.kit.handoff.offers = [FakeResultHandoff.pin, ActionDescriptor(id: "ocr.text.review", title: "校对", accepts: [.lines], entries: [.resultPanel])]
+        let model = await desk.done(.lines([TextLine("a", confidence: 0.5)]))
+        desk.kit.clipboard.error = .notAccepted; desk.kit.handoff.error = .stale
+        _ = await model.copy()?.value
+        #expect(model.trouble == "Couldn’t copy the translation")
+        _ = await model.pin()?.value
+        #expect(model.trouble == "Couldn’t pin the translation")
+        _ = await model.review()?.value
+        #expect(model.trouble == "Couldn’t open the review window")
+        desk.local.onStart = { _ in }
+        let running = desk.open(.text("a"))
+        #expect(desk.kit.bench.ledger.entries().map(\.label) == ["Translation"])
+        await running.close()?.value
+    }
 }
 
 /// 原文从识字来时跟着那张图走（XFR-05）。

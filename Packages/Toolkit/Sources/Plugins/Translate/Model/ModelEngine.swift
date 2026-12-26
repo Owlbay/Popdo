@@ -35,7 +35,7 @@ import Words
             guard let self else { throw .engineClosed }
             return try usable(request.route)
         }
-        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr("翻译"), for: owner)
+        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()

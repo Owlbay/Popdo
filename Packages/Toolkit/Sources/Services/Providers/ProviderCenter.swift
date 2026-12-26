@@ -90,7 +90,7 @@ import Words
     private func choiceState(_ entry: ProviderEntry) -> ProviderChoice.State {
         if isSystemOnly { return .blocked(tr("已设为只用系统自带")) }
         if support(entry.service.kind, entry.service.purpose) == nil { return .blocked(tr("这个版本不支持")) }
-        if entry.connection == .invalidKey { return .blocked(tr("密钥无效")) }
+        if entry.connection == .invalidKey { return .blocked(entry.service.kind.hasAppSecret ? tr(key: .init("secret.app.invalid", defaultValue: "密钥无效", comment: "有道的那一格叫 App Secret")) : tr("密钥无效")) }
         if case .incompatible(let reason) = entry.capability { return .blocked(reason.text) }
         return entry.connection == .ok && entry.capability == .verified ? .ready : .needsTest
     }
