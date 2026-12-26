@@ -2,6 +2,7 @@ import Contracts
 import Look
 import SearchCommon
 import SwiftUI
+import Words
 
 /// 「不查找」一组（画板 BaseSettingsSearch）：每条规则一个可去掉的标签，加号弹出编辑控件；内置规则收成末尾一行。
 public struct ExcludeSection: View {
@@ -11,13 +12,13 @@ public struct ExcludeSection: View {
     public init(context: SettingsContext) { _model = State(initialValue: FilesSettingsModel(context: context)) }
 
     public var body: some View {
-        CardGroup("不查找") {
+        CardGroup(tr("不查找")) {
             Flow(spacing: 8) { ForEach(model.excludes, id: \.self) { rule in ConditionTag(rule.title) { model.excludes.removeAll { $0 == rule } } } }
                 .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
             CachesRow(model: model) { showsCaches = true }
         } accessory: {
-            CardGroupAddButton("添加排除项") { isEditing = true }
+            CardGroupAddButton(tr("添加排除项")) { isEditing = true }
                 .popover(isPresented: $isEditing, arrowEdge: .bottom) { ExcludePopover(rules: $model.excludes) }
         }
         .sheet(isPresented: $showsCaches) { CachesSheet(model: model) { showsCaches = false } }

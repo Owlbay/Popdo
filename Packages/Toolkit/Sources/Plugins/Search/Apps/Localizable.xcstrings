@@ -1,0 +1,667 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@的别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alias for %@"
+          }
+        }
+      },
+      "comment" : "旁白：别名输入框"
+    },
+    "%lld 个" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld"
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "别名、缓存文件夹、应用文件夹的个数，写在一行右边"
+    },
+    "%lld 个应用" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld app"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld apps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "pin.add" : {
+      "comment" : "动作：把这个文件、文件夹或应用固定在搜索面板里",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "固定"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
+    "不在了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Missing"
+          }
+        }
+      },
+      "comment" : "固定的文件或应用已经找不到"
+    },
+    "不在应用文件夹里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not in an app folder"
+          }
+        }
+      }
+    },
+    "个人 / 应用程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Home / Applications"
+          }
+        }
+      },
+      "comment" : "应用文件夹：个人文件夹里的「应用程序」"
+    },
+    "先取消固定一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unpin one first"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aliases"
+          }
+        }
+      }
+    },
+    "别名、管理应用别名…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "alias, nickname, app nicknames"
+          }
+        }
+      },
+      "comment" : "搜索时也认的说法"
+    },
+    "刷新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "刷新应用列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Refresh App List"
+          }
+        }
+      }
+    },
+    "刷新应用列表、" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "reload apps, rescan apps"
+          }
+        }
+      },
+      "comment" : "搜索时也认的说法"
+    },
+    "取消固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unpin"
+          }
+        }
+      }
+    },
+    "固定，不能移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Built in and can’t be removed"
+          }
+        }
+      },
+      "comment" : "旁白：锁的图标"
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "复制名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Name"
+          }
+        }
+      }
+    },
+    "复制路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "已固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
+    "应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apps"
+          }
+        }
+      }
+    },
+    "应用不在原处了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The app has moved"
+          }
+        }
+      }
+    },
+    "应用已移走" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "App has moved"
+          }
+        }
+      }
+    },
+    "应用文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "App Folders"
+          }
+        }
+      }
+    },
+    "应用程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Applications"
+          }
+        }
+      }
+    },
+    "应用里没有可显示的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This app has no contents to show"
+          }
+        }
+      }
+    },
+    "强制退出…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Force Quit…"
+          }
+        }
+      }
+    },
+    "打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "按名称、拼音或别名打开应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open apps by name, pinyin, or alias"
+          }
+        }
+      }
+    },
+    "显示包内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Package Contents"
+          }
+        }
+      }
+    },
+    "显示简介" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Get Info"
+          }
+        }
+      }
+    },
+    "核对应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Check App"
+          }
+        }
+      }
+    },
+    "正在固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinning…"
+          }
+        }
+      }
+    },
+    "正在运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Running"
+          }
+        }
+      }
+    },
+    "没保存的内容会丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unsaved changes will be lost."
+          }
+        }
+      }
+    },
+    "没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Save"
+          }
+        }
+      }
+    },
+    "没有固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Pin"
+          }
+        }
+      }
+    },
+    "没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "没有打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Open"
+          }
+        }
+      }
+    },
+    "没有添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Add"
+          }
+        }
+      }
+    },
+    "没有退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Quit"
+          }
+        }
+      }
+    },
+    "没有隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Hide"
+          }
+        }
+      }
+    },
+    "添加…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add…"
+          }
+        }
+      }
+    },
+    "添加应用…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add App…"
+          }
+        }
+      }
+    },
+    "添加应用文件夹…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add App Folder…"
+          }
+        }
+      }
+    },
+    "清除「%@」的别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear the alias for “%@”"
+          }
+        }
+      }
+    },
+    "清除应用的打开次数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear open counts for apps"
+          }
+        }
+      }
+    },
+    "现在核对不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t check right now"
+          }
+        }
+      }
+    },
+    "移除「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove “%@”"
+          }
+        }
+      }
+    },
+    "管理…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage…"
+          }
+        }
+      }
+    },
+    "管理别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage aliases"
+          }
+        }
+      }
+    },
+    "管理应用别名…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage App Aliases…"
+          }
+        }
+      }
+    },
+    "管理应用文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage app folders"
+          }
+        }
+      }
+    },
+    "系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System"
+          }
+        }
+      },
+      "comment" : "应用文件夹：系统自带的应用"
+    },
+    "系统没有接受" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "macOS didn’t accept the request"
+          }
+        }
+      }
+    },
+    "设置别名…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set Alias…"
+          }
+        }
+      }
+    },
+    "读包内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Read App Contents"
+          }
+        }
+      }
+    },
+    "读应用列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Read App List"
+          }
+        }
+      }
+    },
+    "退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Quit"
+          }
+        }
+      }
+    },
+    "重新关联…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Relink…"
+          }
+        }
+      },
+      "comment" : "应用移走后，给它的别名重新选应用"
+    },
+    "隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hide"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

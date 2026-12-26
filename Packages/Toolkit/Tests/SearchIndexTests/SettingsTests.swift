@@ -239,11 +239,12 @@ import ToolkitTestSupport
             (row(1200, ("/资料/工作/合同", .forbidden), (home + "/Desktop", .unauthorized)), "1,200 个文件夹读不了", "重试", "资料 / 工作 / 合同：没有权限\n个人 / 桌面：系统没允许"),
         ]
         for (row, text, button, places) in states {
-            #expect(FolderText.unreadable(row.unreadable) == text && FolderText.places(row.unreadable) == places)
+            #expect(FolderText.unreadable(row.unreadable) == text && FolderText.places(row.unreadable) == places && FolderText.hover(row.unreadable) == text + "\n" + places)
             let page = Offscreen.host(FolderRow(row: row, model: model), width: 588)
             #expect(page.size.height == 50 && page.labels.contains(text))
             #expect(page.elements.filter { [.button, .popUpButton, .menuButton].contains($0.role) }.map { $0.role == .menuButton ? "更多" : $0.label ?? "" } == [button, "更多"])
         }
+        #expect(FolderText.hover(nil) == "有文件夹读不了" && FolderText.hover(.init(count: 2, folders: [])) == "有文件夹读不了")
         // 名称再长，按钮也不被挤出去。
         let long = Offscreen.host(FolderRow(row: row(1, ("/资料/" + String(repeating: "很长的名称", count: 20), .forbidden)), model: model), width: 588)
         #expect(try #require(long.labeled("在访达中显示")).frame.maxX < 560 && long.size == CGSize(width: 588, height: 50))

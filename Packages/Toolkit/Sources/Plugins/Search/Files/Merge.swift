@@ -13,7 +13,7 @@ struct FilePlaces: Sendable {
     init(roots: [Root], hidden: [(path: String, display: RootStatus.Display)] = []) { self.roots = roots.sorted { $0.path.count > $1.path.count }; self.hidden = hidden }
     /// - Parameter known: 各目录此刻的状态；没有独立索引时是 nil，照设置里记的位置。
     init(_ settings: FilesSettings, _ known: [RootStatus]?) {
-        guard let known else { self.init(roots: settings.roots.map { Root(id: $0.id, title: $0.title, path: $0.path) }); return }
+        guard let known else { self.init(roots: settings.roots.map { Root(id: $0.id, title: $0.shownTitle, path: $0.path) }); return }
         let recorded = Dictionary(settings.roots.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
         self.init(roots: known.compactMap { root in root.display.hidesResults ? nil : root.path.map { Root(id: root.id, title: root.title, path: $0) } },
                   hidden: known.compactMap { root in root.display.hidesResults ? (root.path ?? recorded[root.id]).map { ($0, root.display) } : nil })
@@ -81,8 +81,7 @@ struct FilePlaces: Sendable {
     private func names(_ path: String, isTop: Bool) -> [String] {
         let name = (path as NSString).lastPathComponent
         var all = [name]
-        if let title = roots.first(where: { $0.path == path })?.title, title != name { all.append(title) }
-        if isTop, let title = FolderNames.home[name] { all.append(title) }
+        if let title = roots.first(where: { $0.path == path })?.title { all += FolderNames.others(title, at: path) } else if isTop, let titles = FolderNames.aliases[name] { all += titles }
         return all
     }
     private static func parts(_ path: String, below base: String) -> [String] {

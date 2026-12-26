@@ -248,7 +248,7 @@ actor IndexStore {
     }
     /// 名称对得上这几条的文件夹，各自重判一次。什么名称都认的，看里面有没有标志。
     private func reviewFolders(of rules: Set<CacheRule.ID>, _ database: Database) throws {
-        let signs = Set(filter.caches.candidates(at: "/一个普通名称").filter { rules.contains($0.rule.id) }.flatMap(\.cases).flatMap(\.signs).flatMap { $0.inside + ($0.tag.map { [$0.file] } ?? []) }
+        let signs = Set(filter.caches.candidates(at: "/一个普通名称").filter { rules.contains($0.rule.id) }.flatMap(\.cases).flatMap(\.signs).flatMap { $0.inside + ($0.tag.map { [$0.file] } ?? []) }   // 不译：内部
             .map { $0.split(separator: "/")[0].lowercased() })
         // 用户自己不收这样的名称时，库里看不出哪些有标志，只好都看一遍。
         let isBlind = signs.contains { name in [true, false].contains { !filter.verdict(name, at: "/" + name, isFolder: $0, isHidden: false).isListed } }

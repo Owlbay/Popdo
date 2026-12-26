@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import Synchronization
 import UniformTypeIdentifiers
+import Words
 
 /// 一次文件查询要满足的条件（FIL-03）。界面上的标签与输入框里剩下的文字合在一起就是它。
 public struct FileQuery: Sendable, Equatable {
@@ -65,8 +66,8 @@ public struct FileQuery: Sendable, Equatable {
     static func slashed(_ fold: String) -> String { fold.replacingOccurrences(of: ":", with: "/") }
     /// 名称里含哪一种写法都算：「截图」与「截屏」是一回事（决策 16），只这一对。头一个是原字；没写这两个词的只有它。
     public static func spellings(_ word: String) -> [String] {
-        guard word.contains("截图") || word.contains("截屏") else { return [word] }
-        return [word, word.components(separatedBy: "截图").map { $0.replacingOccurrences(of: "截屏", with: "截图") }.joined(separator: "截屏")]
+        guard word.contains("截图") || word.contains("截屏") else { return [word] }   // 不译：认用户打的字
+        return [word, word.components(separatedBy: "截图").map { $0.replacingOccurrences(of: "截屏", with: "截图") }.joined(separator: "截屏")]   // 不译：认用户打的字
     }
     /// 看起来像一个文件的文件夹归文件。
     public static func category(of name: String, _ kind: FileHit.Kind) -> SearchCategory { kind == .folder && !Packages.contains(name) ? .folders : .files }
@@ -77,7 +78,7 @@ public struct FileQuery: Sendable, Equatable {
 /// 文件的种类。先照系统登记的文件类型认，系统归不进任何一类的后缀再查 `extras`。
 public enum FileType: String, Sendable, CaseIterable {
     case image, movie, audio, document, archive, code
-    public var title: String { switch self { case .image: "图片"; case .movie: "影片"; case .audio: "音频"; case .document: "文稿"; case .archive: "压缩包"; case .code: "代码" } }
+    public var title: String { switch self { case .image: tr("图片"); case .movie: tr("影片"); case .audio: tr("音频"); case .document: tr("文稿"); case .archive: tr("压缩包"); case .code: tr("代码") } }
     /// 属于这一类的系统类型，下级的也算。系统搜索拿它当条件，只会多给，多的由 `FileMatcher` 去掉。
     public var identifiers: [String] { roots + (Self.extraIdentifiers[self] ?? []) }
     /// 只有系统自己分好的，认种类时用。
@@ -97,12 +98,18 @@ public enum FileType: String, Sendable, CaseIterable {
                                          "com.apple.xcode.strings-text", "com.apple.xcode.configsettings", "public.patch-file"]
 
     init?(written text: String) {
-        guard let type = Self.allCases.first(where: { $0.rawValue == text || $0.title == text }) ?? Self.spoken[text] else { return nil }
+        guard let type = Self(rawValue: text) ?? Self.spoken[text] else { return nil }
         self = type
     }
-    /// 日常的叫法。
-    private static let spoken: [String: FileType] = ["照片": .image, "图像": .image, "视频": .movie, "录像": .movie, "video": .movie, "音乐": .audio, "录音": .audio,
-                                                     "文档": .document, "压缩文件": .archive, "源码": .code]
+    /// 界面上的写法与日常的叫法。中文、英文都认，与界面是什么语言无关，所以不从翻译表里取。
+    private static let spoken: [String: FileType] = [
+        "图片": .image, "照片": .image, "图像": .image, "images": .image, "photo": .image, "photos": .image, "picture": .image, "pictures": .image,   // 不译：认用户打的字
+        "影片": .movie, "视频": .movie, "录像": .movie, "movies": .movie, "video": .movie, "videos": .movie,   // 不译：认用户打的字
+        "音频": .audio, "音乐": .audio, "录音": .audio, "music": .audio, "recording": .audio, "recordings": .audio,   // 不译：认用户打的字
+        "文稿": .document, "文档": .document, "documents": .document, "doc": .document, "docs": .document,   // 不译：认用户打的字
+        "压缩包": .archive, "压缩文件": .archive, "archives": .archive,   // 不译：认用户打的字
+        "代码": .code, "源码": .code, "source": .code,   // 不译：认用户打的字
+    ]
     private struct Suffix: Hashable { var text: String, isFolder: Bool }
     private static let known = Mutex<[Suffix: FileType?]>([:])
     /// 只看名称，不读文件。文件夹与链接不属于任何一类，照片图库这类包照它的类型。
@@ -130,15 +137,20 @@ public enum FilePeriod: String, Sendable, CaseIterable {
     case today, yesterday, dayBefore = "daybefore", sevenDays = "7d", week, lastWeek = "lastweek", month, year
     public var title: String {
         switch self {
-        case .today: "今天"; case .yesterday: "昨天"; case .dayBefore: "前天"; case .sevenDays: "最近 7 天"
-        case .week: "本周"; case .lastWeek: "上周"; case .month: "本月"; case .year: "今年"
+        case .today: tr("今天"); case .yesterday: tr("昨天"); case .dayBefore: tr("前天"); case .sevenDays: tr("最近 7 天")
+        case .week: tr("本周"); case .lastWeek: tr("上周"); case .month: tr("本月"); case .year: tr("今年")
         }
     }
     init?(written text: String) {
-        // 空格是分词用的，「最近 7 天」要连着写。
-        guard let period = Self.allCases.first(where: { $0.rawValue == text || $0.title.replacing(" ", with: "") == text }) ?? (text == "7天" ? .sevenDays : nil) else { return nil }
+        guard let period = Self(rawValue: text) ?? Self.spoken[text] else { return nil }
         self = period
     }
+    /// 界面上的写法，同 `FileType.spoken`。空格是分词用的，「最近 7 天」要连着写。
+    private static let spoken: [String: FilePeriod] = [
+        "今天": .today, "昨天": .yesterday, "前天": .dayBefore, "daybeforeyesterday": .dayBefore, "2daysago": .dayBefore,   // 不译：认用户打的字
+        "最近7天": .sevenDays, "7天": .sevenDays, "last7days": .sevenDays, "7days": .sevenDays,   // 不译：认用户打的字
+        "本周": .week, "thisweek": .week, "上周": .lastWeek, "本月": .month, "thismonth": .month, "今年": .year, "thisyear": .year,   // 不译：认用户打的字
+    ]
     /// 一周从哪天起、一天从几点起，都照用户的日历与时区。
     public func range(_ now: Date = .now, _ calendar: Calendar = .current) -> Range<Date> {
         let (unit, back): (Calendar.Component, Int) = switch self {
@@ -166,7 +178,7 @@ public struct FileSize: Sendable, Hashable {
         self.init(relation, Int64(bytes))
     }
     public func accepts(_ size: Int64) -> Bool { switch relation { case .atLeast: size >= bytes; case .atMost: size <= bytes; case .more: size > bytes; case .less: size < bytes } }
-    var title: String { relation.rawValue + bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "zh-Hans"))) }
+    var title: String { relation.rawValue + Words.size(bytes) }
 }
 
 // MARK: 语法
@@ -267,7 +279,7 @@ extension FileQuery {
         var phrase: String? { isClosed ? String(text.dropFirst().dropLast()) : nil }
         /// 不是引号开头，或引号里什么都没有的，是 nil。只由同一种引号收尾，里面的另一种是普通字；弯引号不分左右，输入法会打反。
         init?(_ rest: Substring) {
-            guard let first = rest.first, let own = ["\"", "＂", "“”"].first(where: { $0.contains(first) }) else { return nil }
+            guard let first = rest.first, let own = ["\"", "＂", "“”"].first(where: { $0.contains(first) }) else { return nil }   // 不译：认用户打的字
             guard let end = rest.dropFirst().firstIndex(where: own.contains) else { text = rest; isClosed = false; return }
             if rest[..<end].dropFirst().allSatisfy(\.isWhitespace) { return nil }
             text = rest[...end]; isClosed = true
@@ -289,7 +301,7 @@ extension FileQuery {
             }
             if found.last.map({ !$0.space.isEmpty || !$0.quoted.isEmpty }) ?? true { found.append(Term()) }
             let last = found.count - 1, before = found[last].text
-            if before.isEmpty || "/／".contains(before.last!) && exclusion(before) == nil && !before.contains("://"), let quote = Quote(rest) {
+            if before.isEmpty || "/／".contains(before.last!) && exclusion(before) == nil && !before.contains("://"), let quote = Quote(rest) {   // 不译：认用户打的字
                 found[last].quoted = String(quote.text); found[last].phrase = quote.phrase; found[last].isOpen = !quote.isClosed
                 rest = rest[quote.text.endIndex...]
                 continue
@@ -301,7 +313,7 @@ extension FileQuery {
     /// 斜杠前面的几段与最后一段。排除词里的斜杠不算路径；网址原样当文字。
     private static func split(_ term: String) -> (folders: [String], last: String) {
         if exclusion(term) != nil || term.contains("://") { return ([], term) }
-        var parts = term.split(omittingEmptySubsequences: false) { $0 == "/" || $0 == "／" }.map(String.init)
+        var parts = term.split(omittingEmptySubsequences: false) { $0 == "/" || $0 == "／" }.map(String.init)   // 不译：认用户打的字
         guard parts.count > 1 else { return ([], term) }
         let last = parts.removeLast()
         return (parts.filter { !$0.isEmpty && $0 != "~" }, last)
@@ -314,9 +326,12 @@ extension FileQuery {
         let value = String(folded[folded.index(after: colon)...])
         return switch folded[..<colon] {
         case "ext": suffixes(value)
-        case "种类", "kind": FileType(written: value).map { [.type($0)] }
-        case "改于", "dm": FilePeriod(written: value).map { [.modified($0)] }
-        case "大小", "size": FileSize(written: value).map { [.size($0)] }
+        case "种类", "kind":   // 不译：认用户打的字
+            FileType(written: value).map { [.type($0)] }
+        case "改于", "dm":   // 不译：认用户打的字
+            FilePeriod(written: value).map { [.modified($0)] }
+        case "大小", "size":   // 不译：认用户打的字
+            FileSize(written: value).map { [.size($0)] }
         default: nil
         }
     }
@@ -373,7 +388,7 @@ public enum FileToken: Equatable, Sendable {
         case .type(let type): return make(type.title, "kind:\(type.rawValue)")
         case .modified(let period): return make(period.title, "dm:\(period.rawValue)")
         case .size(let size): return make(size.title, "size:\(size.relation.rawValue)\(size.bytes)b")
-        case .choosing(let text): return make("选目录", "pick:\(text)", symbol: "folder")
+        case .choosing(let text): return make(tr("选目录"), "pick:\(text)", symbol: "folder")
         case .place(let place):
             if let root = place.root { return make(title ?? (place.path as NSString).lastPathComponent, "at:\(root)/\(place.path)", symbol: "folder") }
             var steps = FolderNames.steps(place.path).map { make($0.title, "at:\($0.path)", symbol: "folder") }, last = steps.removeLast()
@@ -455,16 +470,50 @@ public struct FileMatcher: Sendable {
 
 /// 路径给人看的写法。「添加目录」面板与结果行的副标题要一致。
 public enum FolderNames {
-    /// 家目录里系统自带的几个，访达里显示的是中文名。不问系统：那要读这些受保护的目录。
-    public static let home = ["Desktop": "桌面", "Documents": "文稿", "Downloads": "下载", "Movies": "影片", "Music": "音乐", "Pictures": "图片",
-                              "Public": "公共", "Library": "资源库", "Applications": "应用程序"]
+    /// 一个文件夹在界面上的写法，和它在各种界面语言里的写法。
+    private struct Title {
+        var text: String, all: [String]
+        /// 中文的写法。
+        var chinese: String
+        init(_ name: Name) { text = name.text; all = [name.text] + name.others; chinese = Words.language == .zhHans ? name.text : name.others.first ?? name.text }
+        init(text: String, all: [String]) { self.text = text; self.all = all; chinese = all.first ?? text }
+    }
+    /// 家目录里系统自带的几个：磁盘上是英文名，访达里照系统语言显示。不问系统：那要读这些受保护的目录。
+    private static let known = [
+        "Desktop": Title(name("桌面")), "Documents": Title(name("文稿")), "Downloads": Title(name("下载")), "Movies": Title(name("影片")), "Music": Title(name("音乐")),
+        "Pictures": Title(text: tr(key: .init("folder.pictures", defaultValue: "图片", comment: "访达里个人文件夹下的「图片」文件夹")), all: Language.allCases.map {
+            Words.text(key: .init("folder.pictures", defaultValue: "图片", comment: "访达里个人文件夹下的「图片」文件夹"), in: #bundle, language: $0)   // 不译：已经按键名取字
+        }),
+        "Public": Title(name("公共")), "Library": Title(name("资源库")), "Applications": Title(name("应用程序")),
+    ]
+    private static let user = Title(name("个人")), drive = Title(name("iCloud 云盘"))
+    /// 磁盘上的名称对界面上的写法。
+    public static let home = known.mapValues(\.text)
+    /// 磁盘上的名称对它在各种界面语言里的写法，查找时都认。先算好：扫索引、逐项比时每个文件夹都要问。
+    public static let aliases = known.reduce(into: [String: [String]]()) { all, entry in all[entry.key] = entry.value.all.filter { $0 != entry.key } }
+    /// 我们给它起过名字的那几个文件夹，别的是 nil。
+    private static func own(_ path: String) -> Title? {
+        let folder = path as NSString
+        return path == URL.homeDirectory.path ? user : path == cloud ? drive : folder.deletingLastPathComponent == URL.homeDirectory.path ? known[folder.lastPathComponent] : nil
+    }
+    /// 偏好里存着的是当时界面上的写法，换了语言就照现在的写；别的文件夹照存下的写。
+    /// - Parameter keepsDiskName: 存的就是磁盘上的名称时不换。
+    static func current(_ saved: String, at path: String, keepsDiskName: Bool) -> String {
+        guard let own = own(path), own.all.contains(saved) || saved == (path as NSString).lastPathComponent, !keepsDiskName || saved != (path as NSString).lastPathComponent else { return saved }
+        return own.text
+    }
+    /// 除了磁盘上的名称，还能照哪些写法找到它：存下的，和各种界面语言里的。
+    public static func others(_ saved: String, at path: String) -> [String] {
+        let name = (path as NSString).lastPathComponent
+        return ([saved] + (own(path)?.all ?? [])).reduce(into: []) { if $1 != name, !$0.contains($1) { $0.append($1) } }
+    }
     /// iCloud 云盘。上面三层在访达里看不到，所以与别的盘一样当最外层。
     public static let cloud = URL.homeDirectory.path + "/Library/Mobile Documents/com~apple~CloudDocs"
     /// 从最外层到它自己，一段一个。iCloud 云盘里从它起，个人目录里从「个人」起，别的盘从盘名起，其余从磁盘根起。
     public static func steps(_ path: String) -> [(path: String, title: String)] {
         let user = URL.homeDirectory.path, isInCloud = path == cloud || path.hasPrefix(cloud + "/"), isInHome = path == user || path.hasPrefix(user + "/"), isOnVolume = path.hasPrefix("/Volumes/") && path.split(separator: "/").count > 1
         var current = isInCloud ? cloud : isInHome ? user : isOnVolume ? "/Volumes" : ""
-        var steps = isInCloud ? [(path: cloud, title: "iCloud 云盘")] : isInHome ? [(path: user, title: "个人")] : isOnVolume ? [] : [(path: "/", title: "/")]
+        var steps = isInCloud ? [(path: cloud, title: drive.text)] : isInHome ? [(path: user, title: self.user.text)] : isOnVolume ? [] : [(path: "/", title: "/")]
         for part in path.dropFirst(current.count).split(separator: "/").map(String.init) {
             steps.append((current + "/" + part, (current == user ? home[part] : nil) ?? part))
             current += "/" + part
@@ -473,6 +522,8 @@ public enum FolderNames {
     }
     /// 它自己给用户看的名称。
     public static func title(of path: String) -> String { steps(path).last?.title ?? path }
+    /// 替用户起目录名时存下的：一律存中文的。英文的写法多半就是磁盘上的名称，存了它，换回中文时分不清是不是用户要的（见 `current`）。
+    public static func savedTitle(of path: String) -> String { own(path)?.chinese ?? title(of: path) }
     /// 「个人 / 文稿 / 合同」；iCloud 云盘与别的盘从自己的名称写起。
     public static func text(_ path: String) -> String {
         let titles = steps(path).map(\.title)

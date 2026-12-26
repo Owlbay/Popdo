@@ -2,11 +2,12 @@ import Contracts
 import Look
 import SearchCommon
 import SwiftUI
+import Words
 
 /// 「不查找」里的一行「开发缓存与构建产物」（画板 BaseSettingsSearch、BaseFolderStates）。
 struct CachesRow: View {
     let model: FilesSettingsModel, open: () -> Void
-    static let title = "开发缓存与构建产物"
+    static let title = tr("开发缓存与构建产物")
 
     var body: some View {
         HStack(spacing: 10) {
@@ -16,12 +17,12 @@ struct CachesRow: View {
             }.lineLimit(1).accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if model.isChecking { StatusMark(.busy) }
-            Button("管理…", action: open).controlSize(.large).accessibilityLabel("管理\(Self.title)")
+            Button(tr("管理…"), action: open).controlSize(.large).accessibilityLabel(tr("管理开发缓存与构建产物"))
         }
         .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)).frame(minHeight: 50)
     }
     private var detail: String? {
-        model.isChecking ? "正在核对" : model.deferral?.text ?? model.skippedTotal.map { "略过了 \($0.formatted()) 个文件夹" }
+        model.isChecking ? tr("正在核对") : model.deferral?.text ?? model.skippedTotal.map { tr("略过了 \($0) 个文件夹") }
     }
 }
 
@@ -42,7 +43,7 @@ struct CachesSheet: View {
                     }
                 }
             }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: 520).fixedSize(horizontal: false, vertical: true)
-            HStack { Spacer(minLength: 0); Button("完成", action: close).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }.controlSize(.large)
+            HStack { Spacer(minLength: 0); Button(tr("完成"), action: close).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }.controlSize(.large)
         }
         .padding(20).frame(width: 460).background(.page)
         .onExitCommand(perform: close)
@@ -51,10 +52,10 @@ struct CachesSheet: View {
 struct CacheGroupRow: View {
     let model: FilesSettingsModel, group: CacheRule.Group
     @Binding var isOpen: Bool
-    private static let blocked = "你自己的规则也在挡它"
+    private static let blocked = tr("你自己的规则也在挡它")
 
     var body: some View {
-        let title = CacheRuleText.title(group), isOn = model.isOn(group), isBlocked = model.isStillBlocked(group)
+        let title = CacheRuleText.title(group), isOn = model.isOn(group), isBlocked = model.isStillBlocked(group), state = isOpen ? tr("已展开") : tr("已收起")
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Button { isOpen.toggle() } label: {
@@ -66,8 +67,8 @@ struct CacheGroupRow: View {
                         }
                         Spacer(minLength: 0)
                     }.frame(minHeight: 28).contentShape(.rect)
-                }.buttonStyle(.plain).accessibilityLabel("\(title)的规则").accessibilityValue((isOpen ? "已展开" : "已收起") + (isBlocked ? "，\(Self.blocked)" : ""))
-                if let skipped = model.skipped(by: group) { Text("\(skipped.formatted()) 个").font(.system(size: 12)).monospacedDigit().foregroundStyle(.quiet) }
+                }.buttonStyle(.plain).accessibilityLabel(tr("\(title)的规则")).accessibilityValue(isBlocked ? tr("\(state)，\(Self.blocked)") : state)
+                if let skipped = model.skipped(by: group) { Text(tr("\(skipped) 个")).font(.system(size: 12)).monospacedDigit().foregroundStyle(.quiet) }
                 Toggle(title, isOn: Binding { isOn } set: { model.set(group, $0) }).labelsHidden().toggleStyle(.switch).controlSize(.small)
             }.frame(minHeight: isBlocked ? 50 : 40)
             if isOpen {

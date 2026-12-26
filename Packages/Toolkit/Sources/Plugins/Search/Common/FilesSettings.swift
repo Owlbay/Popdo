@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// `search.files` 的偏好。写法只有一种：`edit` 里先读最新的，改一个字段，当场存，谁也不拿旧值整份覆盖。
 public struct FilesSettings: OpenCounting, Sendable {
@@ -104,7 +105,9 @@ public struct SavedPlace: Codable, Hashable, Identifiable, Sendable {
     public var volume: String, relative: String
     /// 上次的完整路径，换了挂载点就不对了：只用于显示，执行前先找现在的。
     public var path: String
+    /// 存的时候界面上怎么写它。给人看用 `title`。
     public var name: String
+    public var title: String { FolderNames.current(name, at: path, keepsDiskName: false) }
     public var id: String { "\(volume)/\(relative)" }
     public var spot: VolumeSpot { VolumeSpot(volume: volume, relative: relative) }
     public init(_ spot: VolumeSpot, path: String, name: String? = nil) {
@@ -139,17 +142,30 @@ public struct FolderAlias: Codable, Equatable, Identifiable, Sendable {
     /// 不能当别名的原因：打出来会被当成路径或筛选，永远找不到它。
     public static func problem(in text: String) -> String? {
         let fold = Names.fold(text)
-        if fold.contains("/") { return "别名里不能有 /" }
+        if fold.contains("/") { return tr("别名里不能有 /") }
         /// 「种类:」后面还没写完的也算：打到一半与写完了，意思会变。各种筛选挑一个写得对的值试，不另抄一份名单。
         let isFilter = !FileQuery.parse(text).isPlain || fold.firstIndex(of: ":").map { colon in ["a", "image", "today", ">1b"].contains { !FileQuery.parse(fold[...colon] + $0).isPlain } } == true
-        return isFilter ? "这是筛选的写法，不能当别名" : nil
+        return isFilter ? tr("这是筛选的写法，不能当别名") : nil
+    }
+}
+/// 几个名称连着写，各带引号：「合同」「发票」。
+public enum QuotedNames {
+    public static func text(_ names: [String]) -> String {
+        let quoted = names.map { tr("「\($0)」") }
+        return quoted.dropFirst().reduce(quoted.first ?? "") { tr("\($0)\($1)") }
+    }
+    /// 别名和 `names` 重复了。
+    public static func shared(_ names: [String], alias: String) -> String {
+        let all = text(names)
+        return names.count == 1 ? tr("\(all)也用 \(alias)，搜索时两个都会列出") : tr("\(all)也用 \(alias)，搜索时都会列出")
     }
 }
 /// 用户添加的一个目录。位置认「卷加相对路径」，换了挂载点也找得到，同名的另一块盘不会顶替（FIL-06）。
 public struct RootRecord: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
-    /// 显示名，添加时取目录名。
+    /// 添加时的名称，多半就是目录名。给人看用 `shownTitle`。
     public var title: String
+    public var shownTitle: String { FolderNames.current(title, at: path, keepsDiskName: true) }
     /// 添加时的绝对路径，只用于显示和「重新选择…」。
     public var path: String
     /// 卷 UUID；没有的网络卷用挂载来源。

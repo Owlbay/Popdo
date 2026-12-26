@@ -1,6 +1,7 @@
 import CoreServices
 import Foundation
 import SearchCommon
+import Words
 
 public struct SystemSpotlight: Spotlight {
     /// 连着打字时只查停下来的那一次。
@@ -149,7 +150,7 @@ public struct SystemFileDisk: FileDisk {
         }
         if errno != 0 { return Self.explain(errno, folder) }
         if names.count > limit {
-            let sorted = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }, shown = sorted.filter { !$0.hasPrefix(".") }, hidden = sorted.filter { $0.hasPrefix(".") }
+            let locale = Words.locale, sorted = names.sorted { Words.compare($0, $1, locale: locale) == .orderedAscending }, shown = sorted.filter { !$0.hasPrefix(".") }, hidden = sorted.filter { $0.hasPrefix(".") }
             names = Array(shown.prefix(limit)) + hidden.prefix(limit)
             isCut = isCut || shown.count > limit || hidden.count > limit
         }

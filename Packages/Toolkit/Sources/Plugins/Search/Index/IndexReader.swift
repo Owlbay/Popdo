@@ -123,7 +123,7 @@ private struct Scan {
         var covers: [Int]
         var clues = 0, isInPlace = false
     }
-    private let query: FileQuery, isByTime, isSkipped: Bool, limit: Int, roots: [RootView], database: Database, matcher: FileMatcher, titles: [String: String]
+    private let query: FileQuery, isByTime, isSkipped: Bool, limit: Int, roots: [RootView], database: Database, matcher: FileMatcher, titles: [String: [String]]
     private var tops: [Int64: [Int]] = [:], place: Int64?
     /// 限定的目录现在在哪里。
     private let placePath: String?
@@ -155,7 +155,7 @@ private struct Scan {
     init(_ query: FileQuery, now: Date, isSkipped: Bool, limit: Int, roots: [RootView], database: Database) throws {
         self.query = query; isByTime = query.isByTime; self.isSkipped = isSkipped; self.limit = limit; self.roots = roots; self.database = database
         matcher = FileMatcher(query, now: now)
-        titles = Dictionary(roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title) } }, uniquingKeysWith: { first, _ in first })
+        titles = Dictionary(roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, FolderNames.others(root.title, at: $0)) } }, uniquingKeysWith: { first, _ in first })
         unseen = Set(roots.filter(\.display.hidesResults).map(\.id))
         placePath = query.place.flatMap { wanted in roots.first { $0.id == wanted.root }?.path.map { wanted.path.isEmpty ? $0 : ($0 as NSString).appendingPathComponent(wanted.path) } }
         let stored = try RootRow.all(in: database)
@@ -313,8 +313,7 @@ private struct Scan {
         if query.folders.isEmpty || path == Self.home && query.place == nil { return [] }
         let name = (path as NSString).lastPathComponent
         var all = [name]
-        if let title = titles[path], title != name { all.append(title) }
-        if let title = FolderNames.home[name], (path as NSString).deletingLastPathComponent == Self.home { all.append(title) }
+        if let titles = titles[path] { all += titles } else if let titles = FolderNames.aliases[name], (path as NSString).deletingLastPathComponent == Self.home { all += titles }
         return all.map(Names.key)
     }
 }

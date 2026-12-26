@@ -1,28 +1,29 @@
 import Contracts
 import Foundation
 import SearchCommon
+import Words
 
 /// 文件检索（FIL-01 至 FIL-07）：系统搜索与独立索引两路合一。自己不列目录、不监听；那是索引的事。
 public final class FilesComponent: SearchProviding, FileIndexHolder {
     public nonisolated static let manifest = ComponentManifest(
-        id: "search.files", title: "文件", summary: "按名称、所在目录或正文找文件", enabledByDefault: true,
+        id: "search.files", title: name("文件"), summary: tr("按名称、所在目录或正文找文件"), enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: "search.files.addFolder", title: "添加搜索目录…", symbol: "folder.badge.plus", entries: [.search], requires: [Capability.fileIndex.id]),
-            ActionDescriptor(id: "search.files.sync", title: "核对搜索目录", symbol: "arrow.clockwise", entries: [.settings, .resume]),
-            ActionDescriptor(id: "search.files.refresh", title: "刷新搜索目录", symbol: "arrow.clockwise", accepts: [.text], entries: [.settings], requires: [Capability.fileIndex.id]),
-            ActionDescriptor(id: "search.files.rebuild", title: "重建目录索引", symbol: "arrow.uturn.backward", accepts: [.text], entries: [.settings], requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.addFolder", title: name("添加搜索目录…"), aliases: synonyms("添加搜索目录…、"), symbol: "folder.badge.plus", entries: [.search], requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.sync", title: name("核对搜索目录"), symbol: "arrow.clockwise", entries: [.settings, .resume]),
+            ActionDescriptor(id: "search.files.refresh", title: name("刷新搜索目录"), symbol: "arrow.clockwise", accepts: [.text], entries: [.settings], requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.rebuild", title: name("重建目录索引"), symbol: "arrow.uturn.backward", accepts: [.text], entries: [.settings], requires: [Capability.fileIndex.id]),
             // 有目录就有实例（启动后由 `sync` 建起来），所以没有实例时这两项本来就用不上。
-            ActionDescriptor(id: "search.files.pauseIndex", title: "暂停目录索引", symbol: "pause", entries: [.search, .settings], role: .whileLive, requires: [Capability.fileIndex.id]),
-            ActionDescriptor(id: "search.files.resumeIndex", title: "继续目录索引", symbol: "play", entries: [.search, .settings], role: .whileLive, requires: [Capability.fileIndex.id]),
-            ActionDescriptor(id: "search.files.clearIndex", title: "清除目录索引", symbol: "trash", entries: [.settings], requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.pauseIndex", title: name("暂停目录索引"), aliases: synonyms("暂停目录索引、"), symbol: "pause", entries: [.search, .settings], role: .whileLive, requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.resumeIndex", title: name("继续目录索引"), aliases: synonyms("继续目录索引、"), symbol: "play", entries: [.search, .settings], role: .whileLive, requires: [Capability.fileIndex.id]),
+            ActionDescriptor(id: "search.files.clearIndex", title: name("清除目录索引"), symbol: "trash", entries: [.settings], requires: [Capability.fileIndex.id]),
         ],
         optional: [Capability.fileIndex.id, Capability.spotlight.id, Capability.fileDisk.id, Capability.preferences.id, Capability.clipboard.id,
                    Capability.files.id, Capability.imageFiles.id, Capability.reveal.id, Capability.handoff.id, Capability.prompts.id, Capability.fileWork.id,
                    // 索引替本组件存盘、排队，用的是本组件名下的这两项。
                    Capability.dataFolder.id, Capability.workload.id],
-        background: "监听已添加目录里的改动", storedData: ["目录索引（只有文件名与位置，没有正文）"], symbol: "doc",
-        resume: "search.files.sync", data: [DataDeclaration(kind: .cache, title: "目录索引", clear: "search.files.clearIndex")],
-        sources: [SearchSourceDescriptor(id: FileToken.source, title: "文件", order: 20, understandsTokens: true, categories: [.apps, .folders, .files], answersBlank: true)])
+        background: tr("监听已添加目录里的改动"), storedData: [tr("目录索引（只有文件名与位置，没有正文）")], symbol: "doc",
+        resume: "search.files.sync", data: [DataDeclaration(kind: .cache, title: tr("目录索引"), clear: "search.files.clearIndex")],
+        sources: [SearchSourceDescriptor(id: FileToken.source, title: tr("文件"), order: 20, understandsTokens: true, categories: [.apps, .folders, .files], answersBlank: true)])
 
     private let context: ComponentContext
     private var owner: Owner { context.owner }
@@ -132,8 +133,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     }
     private func clearIndex() async throws(ActionError) {
         let index = try openIndex(), bytes = index.roots.reduce(0) { $0 + $1.bytes }
-        let question = Question(title: "清除目录索引？", detail: "释放 \(FileRows.size(bytes))。下次搜索要重新扫描 \(settings.roots.count) 个目录，文件不受影响。",
-                                buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "clear", title: "清除", role: .destructive)])
+        let question = Question(title: tr("清除目录索引？"), detail: tr("释放 \(FileRows.size(bytes))。下次搜索要重新扫描 \(settings.roots.count) 个目录，文件不受影响。"),
+                                buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "clear", title: tr("清除"), role: .destructive)])
         guard try await context.service(.prompts).ask(question).button == "clear" else { throw .cancelled }
         try await index.clear()
     }
@@ -164,24 +165,24 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         var found: [Activity] = []
         let waiting = roots.lazy.compactMap { root -> (RootStatus, DeferralReason)? in if case .deferred(let reason) = root.display { (root, reason) } else { nil } }.first
         if let root = roots.first(where: { [.scanning, .rebuilding, .checking].contains($0.display) }) {
-            found.append(Activity(id: "scan", title: "目录扫描", symbol: "folder", detail: "\(root.title)　\(root.count.formatted()) 项",
+            found.append(Activity(id: "scan", title: tr("目录扫描"), symbol: "folder", detail: tr("\(root.title)　\(root.count) 项"),
                                   fraction: root.total.map { $0 > 0 ? min(1, Double(root.count) / Double($0)) : 0 }, state: .running, control: "search.files.pauseIndex"))
         } else if let (root, reason) = waiting {
-            found.append(Activity(id: "scan", title: "目录扫描", symbol: "folder", detail: "\(root.title)　\(root.count.formatted()) 项", state: .deferred(reason), control: "search.files.pauseIndex"))
+            found.append(Activity(id: "scan", title: tr("目录扫描"), symbol: "folder", detail: tr("\(root.title)　\(root.count) 项"), state: .deferred(reason), control: "search.files.pauseIndex"))
         } else if roots.allSatisfy({ $0.display == .paused }) {
-            found.append(Activity(id: "scan", title: "目录索引", symbol: "folder", detail: "\(roots.count) 个目录", state: .paused, control: "search.files.resumeIndex"))
+            found.append(Activity(id: "scan", title: tr("目录索引"), symbol: "folder", detail: tr("\(roots.count) 个目录"), state: .paused, control: "search.files.resumeIndex"))
         } else if case let count = roots.count(where: \.isWatched), count > 0 {
-            found.append(Activity(id: "watch", title: "目录监听", symbol: "folder", detail: "\(count) 个目录", state: .listening))
+            found.append(Activity(id: "watch", title: tr("目录监听"), symbol: "folder", detail: tr("\(count) 个目录"), state: .listening))
         }
         return found + roots.compactMap { root in
             let reason: String? = switch root.display {
-            case .offline: "磁盘未连接"
-            case .denied: "无权访问"
-            case .missing: "目录不见了"
-            case .unreadable: "有文件夹读不了"
-            case .full: "磁盘已满，索引停了"
-            case .failed: "索引写不进去"
-            case .newer: "索引来自新版本"
+            case .offline: tr("磁盘未连接")
+            case .denied: tr("无权访问")
+            case .missing: tr("目录不见了")
+            case .unreadable: tr("有文件夹读不了")
+            case .full: tr("磁盘已满，索引停了")
+            case .failed: tr("索引写不进去")
+            case .newer: tr("索引来自新版本")
             default: nil
             }
             return reason.map { Activity(id: "root.\(root.id)", title: root.title, symbol: root.symbol, state: .attention($0)) }
@@ -269,13 +270,13 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 return isSystemOn
             },
             edit: { [weak self] change in try? self?.edit(change) },
-            openFolders: go("folders", "搜索范围…", "folder", FilesReveal.folders), addFolder: pickAndAdd, openRules: go("rules", "看不查找的规则", "eye.slash", FilesReveal.rules),
+            openFolders: go("folders", tr("搜索范围…"), "folder", FilesReveal.folders), addFolder: pickAndAdd, openRules: go("rules", tr("看不查找的规则"), "eye.slash", FilesReveal.rules),
             resume: { [weak self] roots in
-                SearchResult.Action(id: "resume", title: "继续", symbol: "play", effect: .run { () throws(ActionError) in try self?.setPaused(false, only: roots.map(\.id)) })
+                SearchResult.Action(id: "resume", title: tr("继续"), symbol: "play", effect: .run { () throws(ActionError) in try self?.setPaused(false, only: roots.map(\.id)) })
             },
-            showInFinder: { [weak self] path in SearchResult.Action(id: "reveal", title: "在访达中显示", symbol: "folder", effect: .run { () throws(ActionError) in try self?.context.service(.files).reveal([URL(filePath: path)]) }) },
+            showInFinder: { [weak self] path in SearchResult.Action(id: "reveal", title: tr("在访达中显示"), symbol: "folder", effect: .run { () throws(ActionError) in try self?.context.service(.files).reveal([URL(filePath: path)]) }) },
             setup: { self.setup() },
-            listSkipped: SearchResult.Action(id: "skipped", title: "列出来", symbol: "eye", staysOpen: true, effect: .run { [weak self, weak run] () throws(ActionError) in
+            listSkipped: SearchResult.Action(id: "skipped", title: tr("列出来"), symbol: "eye", staysOpen: true, effect: .run { [weak self, weak run] () throws(ActionError) in
                 guard let self, let run, latest === run else { throw .stale }
                 run.listSkipped(); publish(run)
             }))
@@ -337,27 +338,27 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 点「开始」之前什么也不扫（FIL-01）。
     private func setup() -> SearchNotice {
         func act(_ id: String, _ title: String, _ symbol: String, opensWindow: Bool = false, asksSystem: Bool = false, _ body: @escaping @MainActor (FilesComponent) async throws(ActionError) -> Void) -> SearchResult.Action {
-            SearchResult.Action(id: id, title: title, symbol: symbol, failureTitle: "没有添加", staysOpen: true, opensWindow: opensWindow, effect: .run { [weak self] () throws(ActionError) in
+            SearchResult.Action(id: id, title: title, symbol: symbol, failureTitle: tr("没有添加"), staysOpen: true, opensWindow: opensWindow, effect: .run { [weak self] () throws(ActionError) in
                 guard let self else { throw .stale }
                 try await body(self)
             }, asksSystem: asksSystem)
         }
-        return SearchNotice(id: "setup", text: "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。", symbol: "folder",
-                            button: act("start", "开始", "checkmark", asksSystem: true) { this throws(ActionError) in try await this.addPicks() }, category: .files,
-                            options: picks.map { path in SearchControl(id: path, title: path == FilePlaces.home ? "整个个人文件夹" : FolderNames.title(of: path), isOn: isPicked(path)) { [weak self] in if let self { choices[path] = !isPicked(path) } } },
-                            moreButtons: [act("decline", "不用", "xmark") { this throws(ActionError) in try this.edit { $0.hasDeclinedFolders = true }; this.askAgain() },
-                                          act("other", "选其他…", "folder.badge.plus", opensWindow: true) { this throws(ActionError) in
+        return SearchNotice(id: "setup", text: tr("选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。"), symbol: "folder",
+                            button: act("start", tr("开始"), "checkmark", asksSystem: true) { this throws(ActionError) in try await this.addPicks() }, category: .files,
+                            options: picks.map { path in SearchControl(id: path, title: path == FilePlaces.home ? tr("整个个人文件夹") : FolderNames.title(of: path), isOn: isPicked(path)) { [weak self] in if let self { choices[path] = !isPicked(path) } } },
+                            moreButtons: [act("decline", tr("不用"), "xmark") { this throws(ActionError) in try this.edit { $0.hasDeclinedFolders = true }; this.askAgain() },
+                                          act("other", tr("选其他…"), "folder.badge.plus", opensWindow: true) { this throws(ActionError) in
                                               let path = try await this.pickFolder()
                                               this.others.append(path); this.choices[path] = true
                                               this.askAgain()
                                           }])
     }
     private func pickFolder() async throws(ActionError) -> String {
-        try await context.service(.files).pick(FilePick(kind: .folder, message: "会收录 Spotlight 里排除的位置")).url.path
+        try await context.service(.files).pick(FilePick(kind: .folder, message: tr("会收录 Spotlight 里排除的位置"))).url.path
     }
     /// 没有结果时就地加一个目录。
     private var pickAndAdd: SearchResult.Action {
-        SearchResult.Action(id: "add", title: "添加目录…", symbol: "folder.badge.plus", failureTitle: "没有添加", staysOpen: true, opensWindow: true, effect: .run { [weak self] () throws(ActionError) in
+        SearchResult.Action(id: "add", title: tr("添加目录…"), symbol: "folder.badge.plus", failureTitle: tr("没有添加"), staysOpen: true, opensWindow: true, effect: .run { [weak self] () throws(ActionError) in
             guard let self else { throw .stale }
             try await include([pickFolder()])
         }, asksSystem: true)
@@ -401,15 +402,15 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         for folder in folders {
             try check()
-            guard var root = await index.locate(URL(filePath: folder, directoryHint: .isDirectory)) else { lost.append("「\(FolderNames.title(of: folder))」"); continue }
+            guard var root = await index.locate(URL(filePath: folder, directoryHint: .isDirectory)) else { lost.append(FolderNames.title(of: folder)); continue }
             // 个人文件夹里的照访达的叫法，不写 `Desktop`、用户名。
-            if FilePlaces.contains(folder, in: FilePlaces.home) { root.title = FolderNames.title(of: folder) }
+            if FilePlaces.contains(folder, in: FilePlaces.home) { root.title = FolderNames.savedTitle(of: folder) }
             found.append(root)
         }
         try check()
         let new = found.filter { new in !settings.roots.contains { $0.id == new.id } }
         if !new.isEmpty { try edit { $0.roots += new } }
-        return (new, lost.isEmpty ? nil : .failed(.file, lost.joined() + "读不了"))
+        return (new, lost.isEmpty ? nil : .failed(.file, tr("\(QuotedNames.text(lost))读不了")))
     }
 
     // MARK: 浏览
@@ -460,7 +461,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private func list(_ contents: FolderContents, _ leading: Set<String>, _ run: FileSearch) async -> (shown: [FileHit], isCut: Bool) {
         var level = FolderLevel(contents)
         level.leading = leading
-        return (try? await owner.run("列文件夹", work: run.hits(in: level, keys), commit: { $0 })) ?? (shown: [], isCut: false)
+        return (try? await owner.run(tr("列文件夹"), work: run.hits(in: level, keys), commit: { $0 })) ?? (shown: [], isCut: false)
     }
     /// 认哪些是缓存要看每个文件夹里面，其中一个卡住时先列出来，标记随后补。
     private func soon<T: Sendable>(_ key: String, _ work: @escaping @Sendable () -> T) async -> T? {
@@ -704,7 +705,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 被过滤掉的不算数，不然前面全是 `node_modules` 时会把没看完说成没有。
     private static let enough = 2000
     private func find(_ step: FileSearch.Step, in scopes: [String], _ spotlight: any Spotlight, _ run: FileSearch) async {
-        let hold = owner.ledger.hold(label: step == .names ? "查文件名" : "查正文", for: owner)
+        let hold = owner.ledger.hold(label: step == .names ? tr("查文件名") : tr("查正文"), for: owner)
         defer { hold.release() }
         let sieve = Sieve(FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: try? context.service(.fileDisk), place: run.level?.contents.path, inContents: step == .contents), run.found.pinned, run.opens), isByTime = run.query.isByTime
         func give(_ part: Sieve.Part) async { await add(part.hits, cut: !isByTime && part.count >= Self.enough ? [.apps, .folders, .files] : part.cut, to: run) }
@@ -721,7 +722,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 if !isByTime, part.count >= Self.enough { break }
             }
         } catch {
-            if isWanted(run) { if step == .contents { run.contentsFailed = true } else { run.fail(.failed(.file, "系统搜索出错了")) } }
+            if isWanted(run) { if step == .contents { run.contentsFailed = true } else { run.fail(.failed(.file, tr("系统搜索出错了"))) } }
         }
         // 攒着没画的，出了错也给。
         if isByTime, isWanted(run), let rest = await lane.run(nil, { sieve.sift([], gives: true) }), rest.isFresh { await give(rest) }
@@ -823,7 +824,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             if run.mode == .browsing { run.mark((run.level?.skipped ?? []).subtracting([(path as NSString).lastPathComponent])) } else if run.mode != .spots { await query(run) }   // 边扫边出
             if latest === run { publish(run) }
         }
-        var done = SearchOutcome(text: "已添加到搜索目录", keepsRow: true)
+        var done = SearchOutcome(text: tr("已添加到搜索目录"), keepsRow: true)
         if let root = new.first { done.undo = { [weak self] () throws(ActionError) in
             guard let self else { throw .stale }
             try edit { $0.roots.removeAll { $0.id == root.id } }
@@ -850,16 +851,16 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private func alias(at path: String) -> FolderAlias? { settings.aliases.first { $0.place.path == path } }
     private func aliasing(_ hit: FileHit) -> SearchResult.Action {
         let path = hit.path
-        return .init(id: "alias", title: "设置别名…", symbol: "tag", failureTitle: "没有设置别名", effect: .edit(SearchEdit(text: alias(at: path)?.alias ?? "", button: "完成", validate: { [weak self] text in
+        return .init(id: "alias", title: RowWords.setAlias, symbol: "tag", failureTitle: RowWords.noAlias, effect: .edit(SearchEdit(text: alias(at: path)?.alias ?? "", button: RowWords.done, validate: { [weak self] text in
             let text = FolderAlias.trimmed(text)
             if text.isEmpty { return nil }
             if let problem = FolderAlias.problem(in: text) { return problem }
             guard let self else { return nil }
-            return settings.aliases.count >= FilesSettings.aliasLimit && alias(at: path) == nil ? "先清除一个别名" : nil
+            return settings.aliases.count >= FilesSettings.aliasLimit && alias(at: path) == nil ? tr("先清除一个别名") : nil
         }, commit: { [weak self] text throws(ActionError) in
             guard let self else { throw .stale }
             return try await setAlias(FolderAlias.trimmed(text), of: path)
-        })), progressTitle: "正在设置别名")
+        })), progressTitle: RowWords.settingAlias)
     }
     /// - Parameter alias: 空的是去掉。
     private func setAlias(_ alias: String, of path: String) async throws(ActionError) -> SearchOutcome {
@@ -874,7 +875,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         latest?.forgetAlias(of: path)
         if let latest { publish(latest) }
-        return SearchOutcome(text: alias.isEmpty ? "已清除别名" : "已设置别名", keepsRow: true)
+        return SearchOutcome(text: alias.isEmpty ? tr("已清除别名") : tr("已设置别名"), keepsRow: true)
         func change(_ body: (inout FilesSettings) -> Void) throws(ActionError) {
             settings = try FilesSettings.edit(context.service(.preferences), body)
             try? context.service(.handoff).changes.send()   // 设置页写着有几个
@@ -889,8 +890,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         if let old = run.pins.first(where: { $0.place.path == path }) { return unpin(old.id) }
         if hit.category == .apps { return nil }
         // 满了的写在底栏：`.run` 没做成会弹窗。
-        if run.pins.count >= FilesSettings.pinLimit { return .init(id: "pin", title: "固定", symbol: "pin", effect: .change { SearchOutcome(text: "先取消固定一个", keepsRow: true) }, progressTitle: "正在固定") }
-        return .init(id: "pin", title: "固定", symbol: "pin", failureTitle: "没有固定", staysOpen: true, effect: .run { [weak self] () throws(ActionError) in
+        if run.pins.count >= FilesSettings.pinLimit { return .init(id: "pin", title: RowWords.pin, symbol: "pin", effect: .change { SearchOutcome(text: tr("先取消固定一个"), keepsRow: true) }, progressTitle: RowWords.pinning) }
+        return .init(id: "pin", title: RowWords.pin, symbol: "pin", failureTitle: RowWords.notPinned, staysOpen: true, effect: .run { [weak self] () throws(ActionError) in
             guard let self else { throw .stale }
             let disk = try context.service(.fileDisk)
             guard let spot = await lane.run(nil, { disk.spot(of: path) }) ?? nil else { throw .failed(.file, FileRows.gone) }
@@ -902,7 +903,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         })
     }
     private func unpin(_ id: String) -> SearchResult.Action {
-        .init(id: "unpin", title: "取消固定", symbol: "pin.slash", staysOpen: true, effect: .run { [weak self] () throws(ActionError) in try self?.changePins { $0.pins.removeAll { $0.id == id } } })
+        .init(id: "unpin", title: RowWords.unpin, symbol: "pin.slash", staysOpen: true, effect: .run { [weak self] () throws(ActionError) in try self?.changePins { $0.pins.removeAll { $0.id == id } } })
     }
     /// 与索引、设置页无关，不对账。正显示着的跟着换，不重查。
     private func changePins(_ change: (inout FilesSettings) -> Void) throws(ActionError) {

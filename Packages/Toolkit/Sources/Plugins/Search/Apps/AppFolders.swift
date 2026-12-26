@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 目录里看到的一个应用包，还没读它的信息。
 public struct FoundApp: Sendable, Hashable {
@@ -43,9 +44,9 @@ struct AppFolder: Sendable, Identifiable, Equatable {
     var isFixed = true
 
     static func all(adding folders: [String], disk: any AppFolders) -> [AppFolder] {
-        [AppFolder(id: "system", title: "系统", roots: ["/System/Applications", "/System/Library/CoreServices/Applications", "/System/Library/CoreServices/Finder.app"]),
-         AppFolder(id: "shared", title: "应用程序", roots: ["/Applications"]),
-         AppFolder(id: "personal", title: "个人 / 应用程序", roots: [URL.homeDirectory.appending(path: "Applications").path])]
+        [AppFolder(id: "system", title: tr("系统"), roots: ["/System/Applications", "/System/Library/CoreServices/Applications", "/System/Library/CoreServices/Finder.app"]),
+         AppFolder(id: "shared", title: tr("应用程序"), roots: ["/Applications"]),
+         AppFolder(id: "personal", title: tr("个人 / 应用程序"), roots: [URL.homeDirectory.appending(path: "Applications").path])]
             + folders.map { AppFolder(id: $0, title: title($0, disk), roots: [$0], isFixed: false) }
     }
     /// 上级 / 目录名。直接在磁盘根上的只写目录名。

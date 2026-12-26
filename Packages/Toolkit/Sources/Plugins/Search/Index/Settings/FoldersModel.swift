@@ -3,6 +3,7 @@ import Contracts
 import Foundation
 import Observation
 import SearchCommon
+import Words
 
 /// 「目录」一组的读写。目录清单在偏好里，改完发一次 `search.files.sync`；数量与状态来自活着的实例，没有实例时只读一眼索引库。
 @MainActor @Observable final class FoldersModel {
@@ -54,7 +55,7 @@ import SearchCommon
         let rows = settings.roots.map { root -> RootStatus in
             if let status = known[root.id] { return status }
             let facts = summary?[root.id]
-            return RootStatus(id: root.id, title: root.title, symbol: root.symbol, path: root.path, display: root.isPaused ? .paused : .current, count: facts?.count ?? 0,
+            return RootStatus(id: root.id, title: root.shownTitle, symbol: root.symbol, path: root.path, display: root.isPaused ? .paused : .current, count: facts?.count ?? 0,
                               bytes: facts?.bytes ?? 0, checkedAt: facts?.checkedAt)
         }
         if rows != self.rows { self.rows = rows }
@@ -100,18 +101,19 @@ import SearchCommon
     func refresh(_ id: UUID) { perform("search.files.refresh", .text(id.uuidString)) }
     func rebuild(_ row: RootStatus) {
         // 新版本写的库读不出数量，而且分不出单个目录，重建的是全部。
-        let scope = row.display == .newer && rows.count > 1 ? "\(rows.count) 个目录" : row.display == .newer || row.count == 0 ? "这个目录" : "\(row.count.formatted()) 项"
-        ask("重建「\(row.title)」的索引？", "重新扫描\(scope == "这个目录" ? "" : " ")\(scope)，期间结果可能不全。", Question.Button(id: "ok", title: "重建", role: .primary)) { [weak self] in
+        let detail = row.display == .newer && rows.count > 1 ? tr("重新扫描 \(rows.count) 个目录，期间结果可能不全。")
+            : row.display == .newer || row.count == 0 ? tr("重新扫描这个目录，期间结果可能不全。") : tr("重新扫描 \(row.count) 项，期间结果可能不全。")
+        ask(tr("重建「\(row.title)」的索引？"), detail, Question.Button(id: "ok", title: tr("重建"), role: .primary)) { [weak self] in
             self?.perform("search.files.rebuild", .text(row.id.uuidString))
         }
     }
     func remove(_ row: RootStatus) {
-        var text = "删除它的索引，文件不受影响。"
+        var text = tr("删除它的索引，文件不受影响。")
         if let own = settings.roots.first(where: { $0.id == row.id }) {
             let inner = settings.roots.filter { $0.id != own.id && $0.volume == own.volume && Relative.parts($0.relative, below: own.relative) != nil }
-            if !inner.isEmpty { text += inner.map { "「\($0.title)」" }.joined() + "单独添加过，继续保留。" }
+            if !inner.isEmpty { text = tr("删除它的索引，文件不受影响。\(QuotedNames.text(inner.map(\.shownTitle)))单独添加过，继续保留。") }
         }
-        ask("移除「\(row.title)」？", text, Question.Button(id: "ok", title: "移除", role: .destructive)) { [weak self] in
+        ask(tr("移除「\(row.title)」？"), text, Question.Button(id: "ok", title: tr("移除"), role: .destructive)) { [weak self] in
             self?.change { $0.roots.removeAll { $0.id == row.id } }
         }
     }
@@ -127,7 +129,7 @@ import SearchCommon
     // MARK: 写与问
 
     private func change(_ edit: (inout FilesSettings) -> Void) {
-        do throws(ActionError) { settings = try FilesSettings.edit(context.preferences, edit) } catch { return tell("没有保存") }
+        do throws(ActionError) { settings = try FilesSettings.edit(context.preferences, edit) } catch { return tell(tr("没有保存")) }
         load()
         perform("search.files.sync")
     }
@@ -137,16 +139,16 @@ import SearchCommon
     }
     private func ask(_ title: String, _ detail: String, _ button: Question.Button, _ then: @escaping @MainActor () -> Void) {
         work = Task { [context] in
-            if await context.prompts.ask(Question(title: title, detail: detail, buttons: [.init(id: "cancel", title: "取消", role: .cancel), button])).button == button.id { then() }
+            if await context.prompts.ask(Question(title: title, detail: detail, buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), button])).button == button.id { then() }
         }
     }
     private func tell(_ title: String) {
-        work = Task { [context] in _ = await context.prompts.ask(Question(title: title, buttons: [.init(id: "close", title: "关闭", role: .cancel)])) }
+        work = Task { [context] in _ = await context.prompts.ask(Question(title: title, buttons: [.init(id: "close", title: tr("关闭"), role: .cancel)])) }
     }
     private func pick(_ then: @escaping @MainActor (RootRecord) -> Void) {
         work = Task { [context, volumes, weak self] in
             guard let file = try? await context.service(.files).pick(FilePick(kind: .folder)) else { return }
-            if let folder = await RootRecord.locate(file.url.path, volumes) { then(folder) } else { self?.tell("这个目录读不了") }
+            if let folder = await RootRecord.locate(file.url.path, volumes) { then(folder) } else { self?.tell(tr("这个目录读不了")) }
         }
     }
 }

@@ -1,0 +1,826 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "「%@」更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "More options for “%@”"
+          }
+        }
+      }
+    },
+    "「不查找」对所有目录生效。\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“Excluded” applies to all folders.\nLocations excluded from Spotlight are included. Only file names are indexed, not contents."
+          }
+        }
+      }
+    },
+    "「不查找」对所有目录生效。\n会收录 Spotlight 里排除的位置。只记文件名，不记正文。\n开发缓存会自动略过。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“Excluded” applies to all folders.\nLocations excluded from Spotlight are included. Only file names are indexed, not contents.\nDeveloper caches are skipped automatically."
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      },
+      "comment" : "两个状态连着写"
+    },
+    "%@，可能过期" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, may be outdated"
+          }
+        }
+      },
+      "comment" : "占位是「1,200 项」"
+    },
+    "%@：没有权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@: no permission"
+          }
+        }
+      },
+      "comment" : "占位是文件夹位置"
+    },
+    "%@：磁盘出错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@: disk error"
+          }
+        }
+      },
+      "comment" : "占位是文件夹位置"
+    },
+    "%@：系统没允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@: not allowed by macOS"
+          }
+        }
+      },
+      "comment" : "占位是文件夹位置"
+    },
+    "%@读不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t read %@"
+          }
+        }
+      },
+      "comment" : "占位是带引号的名称，可能有几个"
+    },
+    "%lld / %lld 项" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld / %2$lld 项"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%#@done@ of %#@total@"
+          },
+          "substitutions" : {
+            "done" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            },
+            "total" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "扫描进度：已扫，估计总数"
+    },
+    "%lld 个文件夹读不了" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folder unreadable"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folders unreadable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "folder.one" : {
+      "comment" : "「添加目录」里选哪一个文件夹",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "目录"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder"
+          }
+        }
+      }
+    },
+    "上次检查" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Last checked"
+          }
+        }
+      }
+    },
+    "不查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Excluded"
+          }
+        }
+      },
+      "comment" : "「不查找」一组的名称，也是结果上的标签"
+    },
+    "今天 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Today at %@"
+          }
+        }
+      }
+    },
+    "修复目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Repair Folder Index"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "删除它的索引，文件不受影响。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This deletes its index. Your files aren’t affected."
+          }
+        }
+      }
+    },
+    "删除它的索引，文件不受影响。%@单独添加过，继续保留。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This deletes its index. Your files aren’t affected. Folders added separately will stay: %@."
+          }
+        }
+      },
+      "comment" : "占位是带引号的目录名，可能有几个"
+    },
+    "刷新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "刷新目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Refresh Folder"
+          }
+        }
+      }
+    },
+    "去允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "扫描目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scan Folder"
+          }
+        }
+      }
+    },
+    "无权访问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No access"
+          }
+        }
+      }
+    },
+    "昨天 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Yesterday at %@"
+          }
+        }
+      }
+    },
+    "暂停扫描" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pause Scan"
+          }
+        }
+      }
+    },
+    "暂停重建" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pause Rebuild"
+          }
+        }
+      }
+    },
+    "更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "有文件夹读不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Some folders unreadable"
+          }
+        }
+      }
+    },
+    "查目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Folder Index"
+          }
+        }
+      }
+    },
+    "查看目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "View Folders"
+          }
+        }
+      }
+    },
+    "核对目录清单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Check Folder List"
+          }
+        }
+      }
+    },
+    "正在核对改动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Checking for changes…"
+          }
+        }
+      }
+    },
+    "正在重建" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebuilding…"
+          }
+        }
+      }
+    },
+    "没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Save"
+          }
+        }
+      }
+    },
+    "没有添加目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No folders added"
+          }
+        }
+      }
+    },
+    "没有选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "None chosen"
+          }
+        }
+      },
+      "comment" : "旁白：还没选目录"
+    },
+    "添加并扫描" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add and Scan"
+          }
+        }
+      }
+    },
+    "添加目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Folder"
+          }
+        }
+      }
+    },
+    "清除目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Folder Index"
+          }
+        }
+      }
+    },
+    "目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folders"
+          }
+        }
+      }
+    },
+    "目录不见了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder missing"
+          }
+        }
+      }
+    },
+    "目录监听" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder Watching"
+          }
+        }
+      }
+    },
+    "目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder Index"
+          }
+        }
+      }
+    },
+    "目录索引删不掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t delete the folder index"
+          }
+        }
+      }
+    },
+    "目录索引读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t read the folder index"
+          }
+        }
+      }
+    },
+    "磁盘已满，索引停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disk full. Indexing stopped."
+          }
+        }
+      }
+    },
+    "磁盘未连接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disk not connected"
+          }
+        }
+      }
+    },
+    "移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "移除…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove…"
+          }
+        }
+      }
+    },
+    "移除「%@」？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove “%@”?"
+          }
+        }
+      }
+    },
+    "索引写不进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t write the index"
+          }
+        }
+      }
+    },
+    "索引来自新版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Index from a newer version"
+          }
+        }
+      }
+    },
+    "结果已隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Results hidden"
+          }
+        }
+      }
+    },
+    "继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resume"
+          }
+        }
+      }
+    },
+    "记下改动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Changes"
+          }
+        }
+      }
+    },
+    "这个目录读不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This folder can’t be read"
+          }
+        }
+      }
+    },
+    "选择…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose…"
+          }
+        }
+      }
+    },
+    "重建" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebuild"
+          }
+        }
+      }
+    },
+    "重建…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebuild…"
+          }
+        }
+      }
+    },
+    "重建「%@」的索引？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebuild the index for “%@”?"
+          }
+        }
+      }
+    },
+    "重建目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebuild Folder Index"
+          }
+        }
+      }
+    },
+    "重新扫描 %lld 个目录，期间结果可能不全。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folder will be rescanned. Results may be incomplete until then."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folders will be rescanned. Results may be incomplete until then."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "重新扫描 %lld 项，期间结果可能不全。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld item will be rescanned. Results may be incomplete until then."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld items will be rescanned. Results may be incomplete until then."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "重新扫描这个目录，期间结果可能不全。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This folder will be rescanned. Results may be incomplete until then."
+          }
+        }
+      }
+    },
+    "重新选择…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose…"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

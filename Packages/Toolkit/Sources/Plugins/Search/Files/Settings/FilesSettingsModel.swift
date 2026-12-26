@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import Observation
 import SearchCommon
+import Words
 
 /// 文件组件的两块设置共用的读写。组件关着时照样能改，下次开启时生效。
 @MainActor @Observable final class FilesSettingsModel {
@@ -71,7 +72,7 @@ import SearchCommon
     /// - Parameter reconciles: 与索引有关，要它照新的对账。
     private func change(reconciles: Bool = true, _ edit: (inout FilesSettings) -> Void) {
         do throws(ActionError) { accept(try FilesSettings.edit(context.preferences, edit)) } catch {
-            work = Task { [context] in _ = await context.prompts.ask(Question(title: "没有保存", buttons: [.init(id: "close", title: "关闭", role: .cancel)])) }
+            work = Task { [context] in _ = await context.prompts.ask(Question(title: tr("没有保存"), buttons: [.init(id: "close", title: tr("关闭"), role: .cancel)])) }
             return
         }
         // 没有实例时不为改一条规则去建：下次用到会照新的来。有目录却没有实例只会是组件关着。
@@ -162,14 +163,14 @@ import SearchCommon
                 let path = try await context.service(.files).pick(FilePick(kind: .folder)).url.path, disk = try context.service(.fileDisk)
                 let spot = await lane.run(nil) { disk.spot(of: path) }
                 if Task.isCancelled { return }
-                guard let spot = spot ?? nil else { throw .failed(.file, "「\((path as NSString).lastPathComponent)」读不了") }
+                guard let spot = spot ?? nil else { throw .failed(.file, tr("\(QuotedNames.text([(path as NSString).lastPathComponent]))读不了")) }
                 let place = SavedPlace(spot, path: path)
                 if !rows.contains(where: { $0.id == place.id }) { rows.append(AliasRow(place: place, text: "", state: .here(path))) }
                 focus = place.id
             } catch {
                 if error == .cancelled { return }
                 let detail: String? = if case .failed(_, let text) = error { text } else { nil }
-                _ = await context.prompts.ask(Question(title: "没有添加", detail: detail, buttons: [.init(id: "close", title: "关闭", role: .cancel)]))
+                _ = await context.prompts.ask(Question(title: tr("没有添加"), detail: detail, buttons: [.init(id: "close", title: tr("关闭"), role: .cancel)]))
             }
         }
     }
@@ -198,8 +199,7 @@ import SearchCommon
         func counts(_ row: AliasRow) -> Bool { row.state != .gone && !Names.fold(row.text).isEmpty }
         func others(_ row: AliasRow) -> [AliasRow] { rows.filter { $0.id != row.id && counts($0) && Names.fold($0.text) == Names.fold(row.text) } }
         guard let row = order.first(where: { counts($0) && !others($0).isEmpty }) else { return nil }
-        let names = others(row).map { "「\($0.place.name)」" }
-        return "\(names.joined())也用 \(FolderAlias.trimmed(row.text))，搜索时\(names.count == 1 ? "两个都会列出" : "都会列出")"
+        return QuotedNames.shared(others(row).map(\.place.title), alias: FolderAlias.trimmed(row.text))
     }
 
     // MARK: 终端

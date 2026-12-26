@@ -1,5 +1,6 @@
 import Foundation
 import SearchCommon
+import Words
 
 /// 一份装着的应用。同名、同包标识的不同路径各算一份（APP-02）。
 struct InstalledApp: Sendable, Identifiable, Equatable {
@@ -66,8 +67,9 @@ struct AppCatalog: Sendable, Equatable {
 
     /// 空输入的「应用」：全部，按名称排，数字照访达的次序。
     func all() -> [Match] {
-        apps.enumerated().sorted { a, b in
-            let order = a.element.info.name.localizedStandardCompare(b.element.info.name)
+        let locale = Words.locale
+        return apps.enumerated().sorted { a, b in
+            let order = Words.compare(a.element.info.name, b.element.info.name, locale: locale)
             return order == .orderedSame ? a.offset < b.offset : order == .orderedAscending
         }.map { Match(app: $0.element, level: 0) }
     }

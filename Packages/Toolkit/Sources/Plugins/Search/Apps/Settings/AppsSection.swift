@@ -2,6 +2,7 @@ import Contracts
 import Look
 import SearchCommon
 import SwiftUI
+import Words
 
 /// 「应用」组件行下面的三行（画板 BaseSettingsSearch）。
 public struct AppsSection: View {
@@ -11,9 +12,9 @@ public struct AppsSection: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            row("应用文件夹", count: 3 + model.settings.folders.count, open: model.openFolders)
-            row("别名", count: model.settings.aliases.count, open: model.openAliases)
-            OpenCountsRow("应用", isOn: $model.putsFrequentFirst, isEmpty: model.settings.opens.isEmpty, clear: model.clearOpens)
+            row(tr("应用文件夹"), manage: tr("管理应用文件夹"), count: 3 + model.settings.folders.count, open: model.openFolders)
+            row(tr("别名"), manage: tr("管理别名"), count: model.settings.aliases.count, open: model.openAliases)
+            OpenCountsRow(clearLabel: tr("清除应用的打开次数"), isOn: $model.putsFrequentFirst, isEmpty: model.settings.opens.isEmpty, clear: model.clearOpens)
         }
         .id(AppsReveal.anchor)   // 从搜索面板跳来时页面滚到这里
         .sheet(item: $model.sheet) { sheet in
@@ -25,10 +26,10 @@ public struct AppsSection: View {
         .onAppear { model.start() }
         .onDisappear { model.stop() }
     }
-    private func row(_ title: String, count: Int, open: @escaping () -> Void) -> some View {
+    private func row(_ title: String, manage: String, count: Int, open: @escaping () -> Void) -> some View {
         SettingsRow(.action, title, minHeight: 36) {
-            Text("\(count) 个").foregroundStyle(.quiet)
-            Button("管理…", action: open).controlSize(.large).accessibilityLabel("管理\(title)")
+            Text(tr("\(count) 个")).foregroundStyle(.quiet)
+            Button(tr("管理…"), action: open).controlSize(.large).accessibilityLabel(manage)
         }
         .accessibilityElement(children: .contain).accessibilityLabel(title)
     }

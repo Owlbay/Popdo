@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import UniformTypeIdentifiers
+import Words
 
 /// 一条「不查找」规则（FIL-02）。全局只有一份，独立索引与系统搜索都照它。
 public enum ExcludeRule: Codable, Hashable, Sendable {
@@ -37,8 +38,8 @@ public enum ExcludeRule: Codable, Hashable, Sendable {
     }
     public var title: String {
         switch self {
-        case .hidden: "隐藏文件夹"
-        case .packages: "应用包内部"
+        case .hidden: tr("隐藏文件夹")
+        case .packages: tr("应用包内部")
         case .name(let name): name
         case .suffix(let suffix): "*.\(suffix)"
         case .path(let path): path.hasPrefix(URL.homeDirectory.path + "/") ? "~" + path.dropFirst(URL.homeDirectory.path.count) : path

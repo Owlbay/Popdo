@@ -1,6 +1,7 @@
 import Foundation
 import SearchCommon
 import Synchronization
+import Words
 
 /// 打开一个文件夹看到的。
 public enum FolderLook: Sendable, Equatable {
@@ -47,7 +48,7 @@ final class DiskLane: Sendable {
             setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
             work()
         }
-        thread.name = "搜索看磁盘"; thread.qualityOfService = .userInitiated
+        thread.name = "搜索看磁盘"; thread.qualityOfService = .userInitiated   // 不译：内部
         thread.start()
     }
     /// 名目留着：活还在做，再来问的接着等它，不另开线程。
@@ -80,7 +81,7 @@ struct FolderLevel: Sendable {
     private static func spelled(_ path: String) -> String? {
         guard path.hasPrefix(FilePlaces.home + "/") else { return nil }
         let rest = path.dropFirst(FilePlaces.home.count + 1), title = rest.prefix { $0 != "/" }
-        return FolderNames.home.first { $0.value == title }.map { FilePlaces.home + "/" + $0.key + rest.dropFirst(title.count) }
+        return FolderNames.aliases.first { $0.value.contains(String(title)) }.map { FilePlaces.home + "/" + $0.key + rest.dropFirst(title.count) }
     }
 
     /// 这一层里符合条件的，写了字照像不像排，没写照访达的名称次序或时间排；太多时只留前面的。
@@ -102,7 +103,9 @@ struct FolderLevel: Sendable {
                 let key = keys.key(item.name)
                 level = matcher.level(item.name, key, facts.kind, modified: facts.modified, size: facts.size, isHere: true)
                 isReworded = level.map { matcher.isReworded(key, level: $0) } ?? false
-                if level == nil, isHome, facts.kind == .folder, let title = FolderNames.home[item.name] { level = matcher.level(item.name, keys.key(title), facts.kind, modified: facts.modified, size: nil, isHere: true) }
+                if level == nil, isHome, facts.kind == .folder, let titles = FolderNames.aliases[item.name] {
+                    level = titles.compactMap { matcher.level(item.name, keys.key($0), facts.kind, modified: facts.modified, size: nil, isHere: true) }.min()
+                }
             }
             return level.map { FileHit(path: start + item.name, kind: facts.kind, level: $0, isReworded: isReworded, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder, leadsToFolder: leads) }
         }
@@ -112,11 +115,10 @@ struct FolderLevel: Sendable {
             return (shown, hits.count > Self.limit)
         }
         if !query.words.isEmpty || !query.excluded.isEmpty { return cut(FileMerge(found).sorted(limit: .max)) }
-        // 系统的比法认 NSString，每比一次现换一遍太慢。
-        let named = found.map { (hit: $0, name: ($0.path as NSString).lastPathComponent as NSString) }
+        let locale = Words.locale, named = found.map { (hit: $0, name: $0.name) }
         return cut(named.sorted { a, b in
             if byTime, a.hit.modified != b.hit.modified { return a.hit.modified ?? .distantPast > b.hit.modified ?? .distantPast }
-            let order = a.name.localizedStandardCompare(b.name as String)
+            let order = Words.compare(a.name, b.name, locale: locale)
             return order == .orderedSame ? a.hit.name < b.hit.name : order == .orderedAscending
         }.map(\.hit))
     }

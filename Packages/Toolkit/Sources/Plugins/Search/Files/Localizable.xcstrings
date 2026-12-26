@@ -1,0 +1,2336 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "、" : {
+      "comment" : "缓存规则：三个以上文件名，最后两个之前的几个之间",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : ", "
+          }
+        }
+      }
+    },
+    "「不查找」略过了 %lld 个以上叫「%@」的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "“Excluded” skipped at least %1$lld folder named “%2$@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "“Excluded” skipped at least %1$lld folders named “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "「不查找」略过了 %1$lld 个以上叫「%2$@」的文件夹"
+          }
+        }
+      }
+    },
+    "「不查找」略过了 %lld 个叫「%@」的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "“Excluded” skipped %1$lld folder named “%2$@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "“Excluded” skipped %1$lld folders named “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "「不查找」略过了 %1$lld 个叫「%2$@」的文件夹"
+          }
+        }
+      }
+    },
+    "%@　%lld 项" : {
+      "comment" : "正在扫描的目录：名称，已收录的项数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@: %2$lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@: %2$lld items"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@　%2$lld 项"
+          }
+        }
+      }
+    },
+    "%@ 和 %@" : {
+      "comment" : "缓存规则：两个文件名要同时有",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ and %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 和 %2$@"
+          }
+        }
+      }
+    },
+    "%@ 或 %@" : {
+      "comment" : "缓存规则：两个文件名，有一个就行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ or %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 或 %2$@"
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "comment" : "两个状态连着写",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        }
+      }
+    },
+    "%@，不含 %@ 自己" : {
+      "comment" : "缓存规则：文件夹名，例外的文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, but not %2$@ itself"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，不含 %2$@ 自己"
+          }
+        }
+      }
+    },
+    "%@，且%@" : {
+      "comment" : "缓存规则：两个条件都要",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, and %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，且%2$@"
+          }
+        }
+      }
+    },
+    "%@，或%@" : {
+      "comment" : "缓存规则：两个条件有一个就行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, or %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，或%2$@"
+          }
+        }
+      }
+    },
+    "%@，第一层的文件照收" : {
+      "comment" : "缓存规则：文件夹名；它直接放的文件仍能搜到",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, except top-level files"
+          }
+        }
+      }
+    },
+    "%@、%@ 或 %@" : {
+      "comment" : "缓存规则：三个以上文件名，有一个就行。前面几个已经连好",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@, or %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@、%2$@ 或 %3$@"
+          }
+        }
+      }
+    },
+    "%@：%@" : {
+      "comment" : "缓存规则：文件夹名，条件",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@：%2$@"
+          }
+        }
+      }
+    },
+    "%@（分大小写）" : {
+      "comment" : "缓存规则：文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (case-sensitive)"
+          }
+        }
+      }
+    },
+    "%@不见了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ is missing"
+          }
+        }
+      }
+    },
+    "%@已暂停，结果可能过期" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ is paused. Results may be out of date."
+          }
+        }
+      }
+    },
+    "%@无权访问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No access to %@"
+          }
+        }
+      }
+    },
+    "%@未连接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ isn’t connected"
+          }
+        }
+      }
+    },
+    "%@的别名" : {
+      "comment" : "旁白：别名输入框",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alias for %@"
+          }
+        }
+      }
+    },
+    "%@的索引停了，结果可能不全" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indexing stopped for %@. Results may be incomplete."
+          }
+        }
+      }
+    },
+    "%@的规则" : {
+      "comment" : "旁白：展开一组缓存规则",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rules for %@"
+          }
+        }
+      }
+    },
+    "%@读不了" : {
+      "comment" : "占位是带引号的名称，可能有几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t read %@"
+          }
+        }
+      }
+    },
+    "%lld 个" : {
+      "comment" : "别名、缓存文件夹、应用文件夹的个数，写在一行右边",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个目录" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folder"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个目录已暂停，结果可能过期" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folder is paused. Results may be out of date."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folders are paused. Results may be out of date."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个目录查不了" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folder can’t be searched"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld folders can’t be searched"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 个目录的索引停了，结果可能不全" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Indexing stopped for %lld folder. Results may be incomplete."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Indexing stopped for %lld folders. Results may be incomplete."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "pin.add" : {
+      "comment" : "动作：把这个文件、文件夹或应用固定在搜索面板里",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "固定"
+          }
+        }
+      }
+    },
+    "不在了" : {
+      "comment" : "固定的文件或应用已经找不到",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Missing"
+          }
+        }
+      }
+    },
+    "不查找" : {
+      "comment" : "「不查找」一组的名称，也是结果上的标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Excluded"
+          }
+        }
+      }
+    },
+    "不用" : {
+      "comment" : "不添加推荐的搜索目录",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Thanks"
+          }
+        }
+      }
+    },
+    "任意名称" : {
+      "comment" : "缓存规则：文件夹叫什么都算",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Any name"
+          }
+        }
+      }
+    },
+    "会收录 Spotlight 里排除的位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Includes locations excluded from Spotlight"
+          }
+        }
+      }
+    },
+    "你自己的规则也在挡它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Also blocked by your own rules"
+          }
+        }
+      }
+    },
+    "修改" : {
+      "comment" : "详情里的修改日期",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modified"
+          }
+        }
+      }
+    },
+    "先取消固定一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unpin one first"
+          }
+        }
+      }
+    },
+    "先清除一个别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear an alias first"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "分享…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Share…"
+          }
+        }
+      }
+    },
+    "列出来" : {
+      "comment" : "把被略过的缓存文件夹也列进结果",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Them"
+          }
+        }
+      }
+    },
+    "列文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "List Folder"
+          }
+        }
+      }
+    },
+    "别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aliases"
+          }
+        }
+      }
+    },
+    "刷新搜索目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Refresh Search Folder"
+          }
+        }
+      }
+    },
+    "副本已经不在「%@」了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The copy is no longer in “%@”"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "取消固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unpin"
+          }
+        }
+      }
+    },
+    "只列出前 %@ 项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "First %@ items shown"
+          }
+        }
+      }
+    },
+    "只列出前 %@ 项，再多写几个字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "First %@ items shown. Type more to narrow."
+          }
+        }
+      }
+    },
+    "只列出前 %@ 项，再多写几个字，没找完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "First %@ items shown. Type more to narrow. Search incomplete."
+          }
+        }
+      }
+    },
+    "只列出前 %@ 项，没找完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "First %@ items shown. Search incomplete."
+          }
+        }
+      }
+    },
+    "只在这里搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Only Here"
+          }
+        }
+      }
+    },
+    "只看这一层" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This Folder Only"
+          }
+        }
+      }
+    },
+    "同时查正文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Also Search File Contents"
+          }
+        }
+      }
+    },
+    "名称不能是空的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The name can’t be empty"
+          }
+        }
+      }
+    },
+    "名称不能用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This name can’t be used"
+          }
+        }
+      }
+    },
+    "名称太长" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The name is too long"
+          }
+        }
+      }
+    },
+    "名称里不能有 / 和 :" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The name can’t contain / or :"
+          }
+        }
+      }
+    },
+    "后缀从 .%@ 改成 .%@？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change the extension from .%1$@ to .%2$@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "后缀从 .%1$@ 改成 .%2$@？"
+          }
+        }
+      }
+    },
+    "回上一级" : {
+      "comment" : "去上一级文件夹",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enclosing Folder"
+          }
+        }
+      }
+    },
+    "在终端打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open in Terminal"
+          }
+        }
+      }
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "复制到…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy To…"
+          }
+        }
+      }
+    },
+    "复制名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Name"
+          }
+        }
+      }
+    },
+    "复制文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy File"
+          }
+        }
+      }
+    },
+    "复制路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "大于 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Larger Than %@"
+          }
+        }
+      }
+    },
+    "大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Size"
+          }
+        }
+      }
+    },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "已固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
+    "已复制到「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copied to “%@”"
+          }
+        }
+      }
+    },
+    "已复制到「%@」，原件没能移走" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copied to “%@”, but the original couldn’t be removed"
+          }
+        }
+      }
+    },
+    "已展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Expanded"
+          }
+        }
+      }
+    },
+    "已收录 %lld 项，还没扫完" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld item indexed. Still scanning."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld items indexed. Still scanning."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Collapsed"
+          }
+        }
+      }
+    },
+    "已改名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Renamed"
+          }
+        }
+      }
+    },
+    "已放回原处，「%@」里还留着一份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Put back, but a copy remains in “%@”"
+          }
+        }
+      }
+    },
+    "已有同名文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "A file with this name already exists"
+          }
+        }
+      }
+    },
+    "已添加到搜索目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Added to search folders"
+          }
+        }
+      }
+    },
+    "已清除别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alias cleared"
+          }
+        }
+      }
+    },
+    "已移到废纸篓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Moved to Trash"
+          }
+        }
+      }
+    },
+    "已移动到「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Moved to “%@”"
+          }
+        }
+      }
+    },
+    "已设置别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alias set"
+          }
+        }
+      }
+    },
+    "开发缓存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Developer Caches"
+          }
+        }
+      }
+    },
+    "开发缓存与构建产物" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Developer Caches & Builds"
+          }
+        }
+      }
+    },
+    "开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Start"
+          }
+        }
+      }
+    },
+    "打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "打开方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open With"
+          }
+        }
+      }
+    },
+    "拼音只能在添加过的目录里用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinyin works only in folders you’ve added"
+          }
+        }
+      }
+    },
+    "按名称、所在目录或正文找文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Find files by name, folder, or contents"
+          }
+        }
+      }
+    },
+    "按时间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "By Date"
+          }
+        }
+      }
+    },
+    "换个目录…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Another Folder…"
+          }
+        }
+      }
+    },
+    "接着输入文件名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keep typing a file name"
+          }
+        }
+      }
+    },
+    "接着输入文件名，%@" : {
+      "comment" : "占位是另一整句：只列出前几项、没找完",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keep typing a file name. %@"
+          }
+        }
+      }
+    },
+    "搜索范围…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search Locations…"
+          }
+        }
+      }
+    },
+    "撤不掉，副本还在「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t undo. The copy is still in “%@”."
+          }
+        }
+      }
+    },
+    "改不回去，它已经不在原处了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t undo. The file has moved."
+          }
+        }
+      }
+    },
+    "改不回去，它现在叫「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t undo. It’s now named “%@”."
+          }
+        }
+      }
+    },
+    "改名…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rename…"
+          }
+        }
+      }
+    },
+    "放不回去，它已经不在「%@」了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t put it back. It’s no longer in “%@”."
+          }
+        }
+      }
+    },
+    "放不回去，它已经不在废纸篓了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t put it back. It’s no longer in the Trash."
+          }
+        }
+      }
+    },
+    "放不回去，它还在「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t put it back. It’s still in “%@”."
+          }
+        }
+      }
+    },
+    "放不回去，它还在废纸篓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t put it back. It’s still in the Trash."
+          }
+        }
+      }
+    },
+    "整个个人文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entire Home Folder"
+          }
+        }
+      }
+    },
+    "文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Files"
+          }
+        }
+      }
+    },
+    "文件不在原处了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The file has moved"
+          }
+        }
+      }
+    },
+    "文件夹不在了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The folder is gone"
+          }
+        }
+      }
+    },
+    "文件夹别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder Aliases"
+          }
+        }
+      }
+    },
+    "文件夹是空的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This folder is empty"
+          }
+        }
+      }
+    },
+    "文件夹还在云端" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This folder is still in the cloud"
+          }
+        }
+      }
+    },
+    "旁边有 %@" : {
+      "comment" : "缓存规则的条件，接在冒号后：同一层有这个文件",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "next to %@"
+          }
+        }
+      }
+    },
+    "无权访问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No access"
+          }
+        }
+      }
+    },
+    "时间" : {
+      "comment" : "筛选：改动时间",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Date"
+          }
+        }
+      }
+    },
+    "显示简介" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Get Info"
+          }
+        }
+      }
+    },
+    "暂停目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pause Folder Indexing"
+          }
+        }
+      }
+    },
+    "暂停目录索引、" : {
+      "comment" : "搜索时也认的说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "pause indexing"
+          }
+        }
+      }
+    },
+    "有文件夹读不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Some folders unreadable"
+          }
+        }
+      }
+    },
+    "查了：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Searched: %@"
+          }
+        }
+      }
+    },
+    "查文件名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search File Names"
+          }
+        }
+      }
+    },
+    "查正文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search File Contents"
+          }
+        }
+      }
+    },
+    "核对搜索目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Check Search Folders"
+          }
+        }
+      }
+    },
+    "正在固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pinning…"
+          }
+        }
+      }
+    },
+    "正在复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copying…"
+          }
+        }
+      }
+    },
+    "正在改名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Renaming…"
+          }
+        }
+      }
+    },
+    "正在查正文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Searching file contents…"
+          }
+        }
+      }
+    },
+    "正在查正文，%@" : {
+      "comment" : "占位是另一整句：只列出前几项、没找完",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Searching file contents… %@"
+          }
+        }
+      }
+    },
+    "正在核对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
+    "正在添加到搜索目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adding to search folders…"
+          }
+        }
+      }
+    },
+    "正在移到废纸篓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Moving to Trash…"
+          }
+        }
+      }
+    },
+    "正在移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Moving…"
+          }
+        }
+      }
+    },
+    "正在设置别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Setting alias…"
+          }
+        }
+      }
+    },
+    "正文" : {
+      "comment" : "只查正文的开关，也是结果上的标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Contents"
+          }
+        }
+      }
+    },
+    "没找到文件，个人文件夹没查" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No files found. Your home folder wasn’t searched."
+          }
+        }
+      }
+    },
+    "没找完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Search incomplete"
+          }
+        }
+      }
+    },
+    "没有 %@" : {
+      "comment" : "缓存规则的条件，接在「里面有…，且」后",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "without %@"
+          }
+        }
+      }
+    },
+    "没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Save"
+          }
+        }
+      }
+    },
+    "没有固定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Pin"
+          }
+        }
+      }
+    },
+    "没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "没有打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Open"
+          }
+        }
+      }
+    },
+    "没有改名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Rename"
+          }
+        }
+      }
+    },
+    "没有权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No permission"
+          }
+        }
+      }
+    },
+    "没有权限打开这个文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No permission to open this file"
+          }
+        }
+      }
+    },
+    "没有添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Add"
+          }
+        }
+      }
+    },
+    "没有移到废纸篓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Move to Trash"
+          }
+        }
+      }
+    },
+    "没有移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Move"
+          }
+        }
+      }
+    },
+    "没有结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Results"
+          }
+        }
+      }
+    },
+    "没有设置别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Set Alias"
+          }
+        }
+      }
+    },
+    "没查：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not searched: %@"
+          }
+        }
+      }
+    },
+    "没查：%@等" : {
+      "comment" : "占位是前三个目录名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not searched: %@, among others"
+          }
+        }
+      }
+    },
+    "添加到搜索目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add to Search Folders"
+          }
+        }
+      }
+    },
+    "添加排除项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Exclusion"
+          }
+        }
+      }
+    },
+    "添加搜索目录…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Search Folder…"
+          }
+        }
+      }
+    },
+    "添加搜索目录…、" : {
+      "comment" : "搜索时也认的说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "add folder, index folder"
+          }
+        }
+      }
+    },
+    "添加文件夹…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Folder…"
+          }
+        }
+      }
+    },
+    "添加目录…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Folder…"
+          }
+        }
+      }
+    },
+    "清除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "清除「%@」的别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear the alias for “%@”"
+          }
+        }
+      }
+    },
+    "清除文件的打开次数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear open counts for files"
+          }
+        }
+      }
+    },
+    "清除目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Folder Index"
+          }
+        }
+      }
+    },
+    "清除目录索引？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Folder Index?"
+          }
+        }
+      }
+    },
+    "清除筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Filters"
+          }
+        }
+      }
+    },
+    "现在查不了正文，文件名仍可搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "File contents can’t be searched right now. File names still can."
+          }
+        }
+      }
+    },
+    "略过了 %lld 个叫「%@」的缓存文件夹" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Skipped %1$lld cache folder named “%2$@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Skipped %1$lld cache folders named “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "略过了 %1$lld 个叫「%2$@」的缓存文件夹"
+          }
+        }
+      }
+    },
+    "略过了 %lld 个文件夹" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Skipped %lld folder"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Skipped %lld folders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "略过了 %lld 多个叫「%@」的缓存文件夹" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Skipped more than %1$lld cache folder named “%2$@”"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Skipped more than %1$lld cache folders named “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "略过了 %1$lld 多个叫「%2$@」的缓存文件夹"
+          }
+        }
+      }
+    },
+    "监听已添加目录里的改动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Watches added folders for changes"
+          }
+        }
+      }
+    },
+    "目录不见了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder missing"
+          }
+        }
+      }
+    },
+    "目录扫描" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder Scan"
+          }
+        }
+      }
+    },
+    "目录监听" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder Watching"
+          }
+        }
+      }
+    },
+    "目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder Index"
+          }
+        }
+      }
+    },
+    "目录索引（只有文件名与位置，没有正文）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder index (file names and locations only, no contents)"
+          }
+        }
+      }
+    },
+    "看不查找的规则" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "View Exclusions"
+          }
+        }
+      }
+    },
+    "看所在的文件夹" : {
+      "comment" : "在搜索面板里列出它所在的文件夹",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Show Enclosing Folder"
+          }
+        }
+      }
+    },
+    "磁盘已满，索引停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disk full. Indexing stopped."
+          }
+        }
+      }
+    },
+    "磁盘未连接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disk not connected"
+          }
+        }
+      }
+    },
+    "种类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kind"
+          }
+        }
+      }
+    },
+    "移到废纸篓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move to Trash"
+          }
+        }
+      }
+    },
+    "移动到…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move To…"
+          }
+        }
+      }
+    },
+    "筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filter"
+          }
+        }
+      }
+    },
+    "管理…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage…"
+          }
+        }
+      }
+    },
+    "管理开发缓存与构建产物" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage developer caches and builds"
+          }
+        }
+      }
+    },
+    "管理文件夹别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Manage folder aliases"
+          }
+        }
+      }
+    },
+    "系统搜索出错了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spotlight ran into a problem"
+          }
+        }
+      }
+    },
+    "系统搜索没开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spotlight is off"
+          }
+        }
+      }
+    },
+    "索引写不进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t write the index"
+          }
+        }
+      }
+    },
+    "索引来自新版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Index from a newer version"
+          }
+        }
+      }
+    },
+    "终端" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal"
+          }
+        }
+      }
+    },
+    "终端应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terminal App"
+          }
+        }
+      }
+    },
+    "继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resume"
+          }
+        }
+      }
+    },
+    "继续目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Resume Folder Indexing"
+          }
+        }
+      }
+    },
+    "继续目录索引、" : {
+      "comment" : "搜索时也认的说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "resume indexing"
+          }
+        }
+      }
+    },
+    "要加上后缀 .%@？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add the extension .%@?"
+          }
+        }
+      }
+    },
+    "要去掉后缀 .%@？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove the extension .%@?"
+          }
+        }
+      }
+    },
+    "设置别名…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set Alias…"
+          }
+        }
+      }
+    },
+    "输入文件名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Type a file name"
+          }
+        }
+      }
+    },
+    "进入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Go Into Folder"
+          }
+        }
+      }
+    },
+    "选其他…" : {
+      "comment" : "选推荐以外的文件夹",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Other…"
+          }
+        }
+      }
+    },
+    "选其他应用…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Another App…"
+          }
+        }
+      }
+    },
+    "选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose folders to find files by name\nOnly file names are indexed, not contents. Developer caches are skipped automatically. Locations excluded from Spotlight are included."
+          }
+        }
+      }
+    },
+    "释放 %@。下次搜索要重新扫描 %lld 个目录，文件不受影响。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Frees %1$@. Your next search will rescan %2$lld folder. Your files aren’t affected."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Frees %1$@. Your next search will rescan %2$lld folders. Your files aren’t affected."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "释放 %1$@。下次搜索要重新扫描 %2$lld 个目录，文件不受影响。"
+          }
+        }
+      }
+    },
+    "里面有 %@" : {
+      "comment" : "缓存规则的条件，接在冒号后",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "containing %@"
+          }
+        }
+      }
+    },
+    "重建目录索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebuild Folder Index"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "隐藏文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hidden Folders"
+          }
+        }
+      }
+    },
+    "预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preview"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

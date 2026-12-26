@@ -120,6 +120,7 @@ struct Screen {
             "正在运行-停不下来": Screen(["App/ActivityInspector", "\(sources)/Core/ActivityLedger", "\(sources)/Core/PluginRuntime", contracts], made: ["架子", "记录", "目录", "监听", "显示", "Clipboard History"]),
             "逐项处理": Screen(["App/Settings", "App/Shell"] + plugin("Capture/Pin"), made: ["登录报错.png", "贴图 2", "贴图 3", "贴图 4", "编辑中", "截图"]),
             "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"]),
+            "搜索插件": Screen(panel + plugin("Search"), made: ["Q4 Report.pdf", "Q4.md", "Q4", "Budget.xlsx", "notes.txt", "Contracts", "Archive", "Empty", "Nothing", "node_modules", "Ledger", "Meter", "zzzz", "zzz", "PDF", "MB"]),
             // 「警告」「简介」是系统给图标的名字。
             "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
             "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),

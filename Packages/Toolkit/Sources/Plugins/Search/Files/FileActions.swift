@@ -1,6 +1,7 @@
 import Contracts
 import Foundation
 import SearchCommon
+import Words
 
 /// 一行文件或文件夹能做的事（规格第 4 节）。执行之前由面板先复核，这里不再看一遍；改磁盘的另由 `.fileWork` 凭文件戳认。
 @MainActor final class FileActions {
@@ -41,16 +42,16 @@ import SearchCommon
         @Sendable func url() -> URL { URL(filePath: path) }
         var actions: [SearchResult.Action] = []
         actions.reserveCapacity(23)
-        if let choose { actions.append(.init(id: "here", title: "只在这里搜索", symbol: "magnifyingglass", effect: choose)) }
-        actions.append(run("open", "打开", isFolder ? "folder" : "doc", failure: "没有打开") { this throws(ActionError) in
+        if let choose { actions.append(.init(id: "here", title: RowWords.here, symbol: "magnifyingglass", effect: choose)) }
+        actions.append(run("open", RowWords.open, isFolder ? "folder" : "doc", failure: RowWords.notOpened) { this throws(ActionError) in
             do throws(ActionError) { try await this.context.service(.files).open(url()) } catch {
-                if case .failed = error, await this.isUnreadable(path) { throw .failed(.file, "没有权限打开这个文件") }
+                if case .failed = error, await this.isUnreadable(path) { throw .failed(.file, tr("没有权限打开这个文件")) }
                 throw error
             }
         })
         // 面板自己认 Tab，写在这里是为了看得见。
-        if isFolder, let enter { actions.append(.init(id: "enter", title: "进入", symbol: "chevron.right", key: KeyCombo(48), effect: enter)) }
-        actions.append(run("preview", "预览", "eye", key: KeyCombo(49), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).preview(url()) })
+        if isFolder, let enter { actions.append(.init(id: "enter", title: RowWords.enter, symbol: "chevron.right", key: KeyCombo(48), effect: enter)) }
+        actions.append(run("preview", RowWords.preview, "eye", key: KeyCombo(49), failure: RowWords.notOpened) { this throws(ActionError) in try this.context.service(.files).preview(url()) })
         // 还在云端的不列：一点就要下载。照片图库这类包是文件夹，不算图片。
         let media = hit.kind == .file && !hit.isRemote ? FileType.of(name, .file) : nil, receivers = media.map(site.receivers.actions) ?? []
         for action in receivers {
@@ -58,28 +59,28 @@ import SearchCommon
         }
         let rest = actions.count
         if hasWork {
-            actions.append(.init(id: "openWith", title: "打开方式", symbol: "a.square", key: KeyCombo(31, .command), failureTitle: "没有打开", effect: .submenu { [weak self] () throws(ActionError) in
+            actions.append(.init(id: "openWith", title: RowWords.openWith, symbol: "a.square", key: KeyCombo(31, .command), failureTitle: RowWords.notOpened, effect: .submenu { [weak self] () throws(ActionError) in
                 guard let self else { throw .stale }
                 return try applications(for: url())
             }))
         }
-        actions.append(run("reveal", "在访达中显示", "folder", key: KeyCombo(36, .command), failure: "没有打开") { this throws(ActionError) in try this.context.service(.files).reveal([url()]) })
+        actions.append(run("reveal", RowWords.reveal, "folder", key: KeyCombo(36, .command), failure: RowWords.notOpened) { this throws(ActionError) in try this.context.service(.files).reveal([url()]) })
         if !receivers.isEmpty { actions[rest].startsGroup = true }
         if let parent { actions.append(parent) }
         if let pin { actions.append(pin) }
         if let alias { actions.append(alias) }
         if hasWork {
-            actions.append(run("terminal", "在终端打开", "terminal", key: KeyCombo(17, [.option, .command]), failure: "没有打开") { this throws(ActionError) in
+            actions.append(run("terminal", RowWords.terminal, "terminal", key: KeyCombo(17, [.option, .command]), failure: RowWords.notOpened) { this throws(ActionError) in
                 try await this.context.service(.fileWork).openTerminal(at: isFolder ? url() : url().deletingLastPathComponent(), with: this.terminal())
             })
-            if listsInfo { actions.append(run("info", "显示简介", "info.circle", key: KeyCombo(34, .command)) { this throws(ActionError) in try await this.context.service(.fileWork).showInfo(url()) }) }
+            if listsInfo { actions.append(run("info", RowWords.info, "info.circle", key: KeyCombo(34, .command)) { this throws(ActionError) in try await this.context.service(.fileWork).showInfo(url()) }) }
         }
-        if let add { actions.append(.init(id: "addFolder", title: "添加到搜索目录", symbol: "plus", failureTitle: "没有添加", effect: .change(add), progressTitle: "正在添加到搜索目录")) }
+        if let add { actions.append(.init(id: "addFolder", title: RowWords.addFolder, symbol: "plus", failureTitle: RowWords.notAdded, effect: .change(add), progressTitle: RowWords.addingFolder)) }
 
-        actions.append(run("copyFile", "复制文件", "doc.on.doc", key: KeyCombo(8, .command), startsGroup: true, failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.file(FileRef(url(), grant: .searchResult))) })
-        actions.append(run("copyPath", "复制路径", "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(path)) })
-        actions.append(run("copyName", "复制名称", "doc.on.doc", failure: "没有复制") { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(name)) })
-        if hasWork, listsShare { actions.append(run("share", "分享…", "square.and.arrow.up", opensWindow: true) { this throws(ActionError) in try await this.context.service(.fileWork).share(url()) }) }
+        actions.append(run("copyFile", RowWords.copyFile, "doc.on.doc", key: KeyCombo(8, .command), startsGroup: true, failure: RowWords.notCopied) { this throws(ActionError) in try await this.context.service(.clipboard).write(.file(FileRef(url(), grant: .searchResult))) })
+        actions.append(run("copyPath", RowWords.copyPath, "doc.on.doc", key: KeyCombo(8, [.option, .command]), failure: RowWords.notCopied) { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(path)) })
+        actions.append(run("copyName", RowWords.copyName, "doc.on.doc", failure: RowWords.notCopied) { this throws(ActionError) in try await this.context.service(.clipboard).write(.text(name)) })
+        if hasWork, listsShare { actions.append(run("share", RowWords.share, "square.and.arrow.up", opensWindow: true) { this throws(ActionError) in try await this.context.service(.fileWork).share(url()) }) }
 
         // 认不准是哪一个的，凡是要动磁盘的都不给。
         guard hasWork, let device = hit.device, let inode = hit.inode else { return actions }
@@ -88,11 +89,11 @@ import SearchCommon
         // 应用不在这里挪动或删掉，那是卸载（规格「非目标」）。
         let isFixed = site.fixed.contains(path) || category == .apps
         if !isFixed {
-            actions.append(.init(id: "rename", title: "改名…", symbol: "pencil", failureTitle: "没有改名", effect: .edit(renaming(file, name, isFolder: isFolder)), progressTitle: "正在改名"))
-            if !site.readOnly.contains(device) { actions.append(change("move", "移动到…", "arrow.forward.folder", progress: "正在移动", failure: "没有移动", opensWindow: true) { this throws(ActionError) in try await this.move(file()) }) }
+            actions.append(.init(id: "rename", title: RowWords.rename, symbol: "pencil", failureTitle: RowWords.notRenamed, effect: .edit(renaming(file, name, isFolder: isFolder)), progressTitle: RowWords.renaming))
+            if !site.readOnly.contains(device) { actions.append(change("move", RowWords.move, "arrow.forward.folder", progress: RowWords.moving, failure: RowWords.notMoved, opensWindow: true) { this throws(ActionError) in try await this.move(file()) }) }
         }
-        actions.append(change("copy", "复制到…", "doc.on.doc", progress: "正在复制", failure: "没有复制", opensWindow: true) { this throws(ActionError) in try await this.copy(file()) })
-        if !isFixed { actions.append(change("trash", "移到废纸篓", "trash", key: KeyCombo(51, .command), needsLayer: true, progress: "正在移到废纸篓", failure: "没有移到废纸篓") { this throws(ActionError) in try await this.trash(file()) }) }
+        actions.append(change("copy", RowWords.copy, "doc.on.doc", progress: RowWords.copying, failure: RowWords.notCopied, opensWindow: true) { this throws(ActionError) in try await this.copy(file()) })
+        if !isFixed { actions.append(change("trash", RowWords.trash, "trash", key: KeyCombo(51, .command), needsLayer: true, progress: RowWords.trashing, failure: RowWords.notTrashed) { this throws(ActionError) in try await this.trash(file()) }) }
         actions[first].startsGroup = true
         return actions
     }
@@ -155,8 +156,8 @@ import SearchCommon
         let found = try context.service(.fileWork).applications(toOpen: file)
         return found.map { application in
             let shown = FileManager.default.displayName(atPath: application.path), title = shown.lowercased().hasSuffix(".app") ? String(shown.dropLast(4)) : shown
-            return run(application.path, title, "app", failure: "没有打开", icon: .file(application)) { this throws(ActionError) in try await this.context.service(.fileWork).open(file, with: application) }
-        } + [run("other", "选其他应用…", "ellipsis", startsGroup: true, failure: "没有打开", opensWindow: true) { this throws(ActionError) in
+            return run(application.path, title, "app", failure: tr("没有打开"), icon: .file(application)) { this throws(ActionError) in try await this.context.service(.fileWork).open(file, with: application) }
+        } + [run("other", tr("选其他应用…"), "ellipsis", startsGroup: true, failure: tr("没有打开"), opensWindow: true) { this throws(ActionError) in
             let application = try await this.context.service(.files).pick(FilePick(kind: .application)).url
             try await this.context.service(.fileWork).open(file, with: application)
         }]
@@ -175,30 +176,30 @@ import SearchCommon
             guard case .found(let facts)? = await self?.look(place(name, file).path) else { return nil }
             // 只改大小写时，看到的就是它自己。同一个文件的另一个名称不算。
             let isItself = facts.device == file.device && facts.inode == file.inode && name.compare(old, options: .caseInsensitive) == .orderedSame
-            return isItself ? nil : "已有同名文件"
+            return isItself ? nil : tr("已有同名文件")
         }, confirm: { name in
             switch (ending, suffix(name)) {
             case let (a, b) where a.lowercased() == b.lowercased(): nil
-            case ("", let new): "要加上后缀 .\(new)？"
-            case (_, ""): "要去掉后缀 .\(ending)？"
-            case (_, let new): "后缀从 .\(ending) 改成 .\(new)？"
+            case ("", let new): tr("要加上后缀 .\(new)？")
+            case (_, ""): tr("要去掉后缀 .\(ending)？")
+            case (_, let new): tr("后缀从 .\(ending) 改成 .\(new)？")
             }
         }, commit: { [weak self] name throws(ActionError) in
             guard let self else { throw .stale }
             let file = file(), moved = try await context.service(.fileWork).move(file, to: place(name, file)).file
             await self.moved(file.url.path, moved.url.path)
-            return SearchOutcome(text: "已改名") { () throws(ActionError) in
-                try await self.moveBack(moved, to: file.url, still: "改不回去，它现在叫「\(name)」", gone: "改不回去，它已经不在原处了")
+            return SearchOutcome(text: tr("已改名")) { () throws(ActionError) in
+                try await self.moveBack(moved, to: file.url, still: tr("改不回去，它现在叫「\(name)」"), gone: tr("改不回去，它已经不在原处了"))
             }
         })
     }
     /// 名称本身能不能用。
     static func problem(in name: String) -> String? {
-        if name.allSatisfy(\.isWhitespace) { return "名称不能是空的" }
-        if name.contains("/") || name.contains(":") { return "名称里不能有 / 和 :" }
-        if name == "." || name == ".." { return "名称不能用" }
+        if name.allSatisfy(\.isWhitespace) { return tr("名称不能是空的") }
+        if name.contains("/") || name.contains(":") { return tr("名称里不能有 / 和 :") }
+        if name == "." || name == ".." { return tr("名称不能用") }
         // 磁盘按 UTF-16 单位限长；按字节算会把八十几个汉字的名称误报成太长。限得更短的磁盘由改名那一步说。
-        return name.utf16.count > Int(NAME_MAX) ? "名称太长" : nil
+        return name.utf16.count > Int(NAME_MAX) ? tr("名称太长") : nil
     }
 
     // MARK: 移动、复制、移到废纸篓
@@ -211,20 +212,20 @@ import SearchCommon
     private func move(_ file: FileStamp) async throws(ActionError) -> SearchOutcome {
         let (folder, place) = try await pickPlace(for: file), moved = try await context.service(.fileWork).move(file, to: place), title = await title(of: folder)
         // 两份都在：原来那一行还能用，撤销只收掉多出来的那份。
-        if moved.original != nil { return SearchOutcome(text: "已复制到「\(title)」，原件没能移走", keepsRow: true, undo: discarding(moved.file, in: title)) }
+        if moved.original != nil { return SearchOutcome(text: tr("已复制到「\(title)」，原件没能移走"), keepsRow: true, undo: discarding(moved.file, in: title)) }
         await self.moved(file.url.path, moved.file.url.path)
-        return SearchOutcome(text: "已移动到「\(title)」") { () throws(ActionError) in
-            try await self.moveBack(moved.file, to: file.url, still: "放不回去，它还在「\(title)」", gone: "放不回去，它已经不在「\(title)」了", twice: "已放回原处，「\(title)」里还留着一份")
+        return SearchOutcome(text: tr("已移动到「\(title)」")) { () throws(ActionError) in
+            try await self.moveBack(moved.file, to: file.url, still: tr("放不回去，它还在「\(title)」"), gone: tr("放不回去，它已经不在「\(title)」了"), twice: tr("已放回原处，「\(title)」里还留着一份"))
         }
     }
     private func copy(_ file: FileStamp) async throws(ActionError) -> SearchOutcome {
         let (folder, place) = try await pickPlace(for: file), copy = try await context.service(.fileWork).copy(file, to: place), title = await title(of: folder)
-        return SearchOutcome(text: "已复制到「\(title)」", keepsRow: true, undo: discarding(copy, in: title))
+        return SearchOutcome(text: tr("已复制到「\(title)」"), keepsRow: true, undo: discarding(copy, in: title))
     }
     private func trash(_ file: FileStamp) async throws(ActionError) -> SearchOutcome {
         let gone = try await context.service(.fileWork).trash(file)
-        return SearchOutcome(text: "已移到废纸篓") { () throws(ActionError) in
-            try await self.moveBack(gone, to: file.url, still: "放不回去，它还在废纸篓", gone: "放不回去，它已经不在废纸篓了")
+        return SearchOutcome(text: tr("已移到废纸篓")) { () throws(ActionError) in
+            try await self.moveBack(gone, to: file.url, still: tr("放不回去，它还在废纸篓"), gone: tr("放不回去，它已经不在废纸篓了"))
         }
     }
     /// 撤销：移回原处。放不回去时说它现在在哪。
@@ -243,7 +244,7 @@ import SearchCommon
         { () throws(ActionError) in
             do throws(ActionError) { _ = try await self.context.service(.fileWork).trash(copy) } catch {
                 guard case .failed = error else { throw error }
-                throw .failed(.file, await self.isGone(copy) ? "副本已经不在「\(title)」了" : "撤不掉，副本还在「\(title)」")
+                throw .failed(.file, await self.isGone(copy) ? tr("副本已经不在「\(title)」了") : tr("撤不掉，副本还在「\(title)」"))
             }
         }
     }

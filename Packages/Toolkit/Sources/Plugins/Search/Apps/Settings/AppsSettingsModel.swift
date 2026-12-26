@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import Observation
 import SearchCommon
+import Words
 
 /// 应用设置区与它的两扇面板。组件关着时照样能用，所以自己读目录，不借组件的实例。
 @MainActor @Observable final class AppsSettingsModel {
@@ -60,7 +61,7 @@ import SearchCommon
         let old = AppsSettings.load(context.preferences)
         var new = old
         edit(&new)
-        if new != old { do throws(ActionError) { try context.preferences.save(new) } catch { return explain("没有保存", error) } }
+        if new != old { do throws(ActionError) { try context.preferences.save(new) } catch { return explain(tr("没有保存"), error) } }
         settings = new
         (context.liveInstance() as? AppsComponent)?.reload()
     }
@@ -71,13 +72,13 @@ import SearchCommon
             do throws(ActionError) {
                 let file = try await context.service(.files).pick(FilePick(kind: kind))
                 if !Task.isCancelled { use(file.url.path) }
-            } catch { explain("没有添加", error) }
+            } catch { explain(tr("没有添加"), error) }
         }
     }
     private func explain(_ title: String, _ error: ActionError) {
         if error == .cancelled { return }
         let detail: String? = if case .failed(_, let text) = error { text } else { nil }
-        run { [context] in _ = await context.prompts.ask(Question(title: title, detail: detail, buttons: [.init(id: "close", title: "关闭", role: .cancel)])) }
+        run { [context] in _ = await context.prompts.ask(Question(title: title, detail: detail, buttons: [.init(id: "close", title: tr("关闭"), role: .cancel)])) }
     }
     private var disk: (any AppFolders)? { try? context.service(.appFolders) }
 
@@ -227,7 +228,6 @@ import SearchCommon
         func others(_ row: AliasRow) -> [AliasRow] { live.filter { $0.path != row.path && Names.fold($0.text) == Names.fold(row.text) } }
         let order = live.filter { $0.path == focus } + live
         guard let row = order.first(where: { !others($0).isEmpty }) else { return nil }
-        let names = others(row).map { "「\($0.name)」" }
-        return "\(names.joined())也用 \(row.text.trimmingCharacters(in: .whitespacesAndNewlines))，搜索时\(names.count == 1 ? "两个都会列出" : "都会列出")"
+        return QuotedNames.shared(others(row).map(\.name), alias: row.text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Words
 
 /// 内置过滤规则表的一行，照抄 `specs/search-navigation/rules.md`，要增减先改表。编号发布后不改。
 public struct CacheRule: Sendable, Identifiable {
@@ -8,16 +9,16 @@ public struct CacheRule: Sendable, Identifiable {
         case web, python, rust, go, jvm, apple, cpp, dart, game, other
         public var title: String {
             switch self {
-            case .web: "网页前端"
+            case .web: tr("网页前端")
             case .python: "Python"
             case .rust: "Rust"
             case .go: "Go"
-            case .jvm: "Java 与安卓"
-            case .apple: "苹果平台"
-            case .cpp: "C 与 C++"
-            case .dart: "Flutter 与 Dart"
-            case .game: "游戏引擎"
-            case .other: "其他工具"
+            case .jvm: tr("Java 与安卓")
+            case .apple: tr("苹果平台")
+            case .cpp: tr("C 与 C++")
+            case .dart: tr("Flutter 与 Dart")
+            case .game: tr("游戏引擎")
+            case .other: tr("其他工具")
             }
         }
     }

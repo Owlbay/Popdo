@@ -1,0 +1,481 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@”"
+          }
+        }
+      },
+      "comment" : "一个名称加引号，拼进别的句子"
+    },
+    "%@%@" : {
+      "comment" : "几个名称连着写：前面的几个，再接一个，都已带引号",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "%@也用 %@，搜索时两个都会列出" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@也用 %2$@，搜索时两个都会列出"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ also uses %2$@. Both will appear in results."
+          }
+        }
+      },
+      "comment" : "别名重复的提示：一个带引号的名称，别名"
+    },
+    "%@也用 %@，搜索时都会列出" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@也用 %2$@，搜索时都会列出"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ also use %2$@. All will appear in results."
+          }
+        }
+      },
+      "comment" : "别名重复的提示：几个带引号的名称，别名"
+    },
+    "C 与 C++" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "C & C++"
+          }
+        }
+      }
+    },
+    "Flutter 与 Dart" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Flutter & Dart"
+          }
+        }
+      }
+    },
+    "folder.pictures" : {
+      "comment" : "访达里个人文件夹下的「图片」文件夹",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "图片"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pictures"
+          }
+        }
+      }
+    },
+    "iCloud 云盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iCloud Drive"
+          }
+        }
+      }
+    },
+    "Java 与安卓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Java & Android"
+          }
+        }
+      }
+    },
+    "上周" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Last Week"
+          }
+        }
+      }
+    },
+    "下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Downloads"
+          }
+        }
+      }
+    },
+    "个人" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Home"
+          }
+        }
+      },
+      "comment" : "个人文件夹"
+    },
+    "今天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Today"
+          }
+        }
+      },
+      "comment" : "筛选：改动时间"
+    },
+    "今年" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This Year"
+          }
+        }
+      }
+    },
+    "代码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Code"
+          }
+        }
+      }
+    },
+    "公共" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Public"
+          }
+        }
+      }
+    },
+    "其他工具" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Other Tools"
+          }
+        }
+      }
+    },
+    "最近 7 天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Last 7 Days"
+          }
+        }
+      }
+    },
+    "别名里不能有 /" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "An alias can’t contain /"
+          }
+        }
+      }
+    },
+    "前天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2 Days Ago"
+          }
+        }
+      }
+    },
+    "压缩包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Archives"
+          }
+        }
+      }
+    },
+    "图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Images"
+          }
+        }
+      },
+      "comment" : "文件的种类"
+    },
+    "常用的在前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Frequently Used First"
+          }
+        }
+      }
+    },
+    "应用包内部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inside App Bundles"
+          }
+        }
+      }
+    },
+    "应用程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Applications"
+          }
+        }
+      }
+    },
+    "影片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Movies"
+          }
+        }
+      },
+      "comment" : "文件的种类，也是访达里的「影片」文件夹"
+    },
+    "排除项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exclusion"
+          }
+        }
+      }
+    },
+    "文稿" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Documents"
+          }
+        }
+      }
+    },
+    "昨天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Yesterday"
+          }
+        }
+      }
+    },
+    "本周" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This Week"
+          }
+        }
+      }
+    },
+    "本月" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This Month"
+          }
+        }
+      }
+    },
+    "桌面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desktop"
+          }
+        }
+      }
+    },
+    "添加排除项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Exclusion"
+          }
+        }
+      }
+    },
+    "清除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "游戏引擎" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Game Engines"
+          }
+        }
+      }
+    },
+    "目录名或 *.后缀" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Folder name or *.extension"
+          }
+        }
+      }
+    },
+    "网页前端" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web Front End"
+          }
+        }
+      }
+    },
+    "苹果平台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apple Platforms"
+          }
+        }
+      }
+    },
+    "资源库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Library"
+          }
+        }
+      }
+    },
+    "这是筛选的写法，不能当别名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This is a filter, so it can’t be an alias"
+          }
+        }
+      }
+    },
+    "选目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Folder"
+          }
+        }
+      },
+      "comment" : "换目录时输入框里的占位"
+    },
+    "隐藏文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hidden Folders"
+          }
+        }
+      }
+    },
+    "音乐" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Music"
+          }
+        }
+      }
+    },
+    "音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Audio"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

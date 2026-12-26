@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import Look
 import SwiftUI
+import Words
 
 /// 从 Popdo 打开过什么、多常打开（规格第 7 节）。只存在本机的偏好里，不记输入过什么。
 public struct OpenCounts: Codable, Equatable, Sendable {
@@ -97,15 +98,15 @@ extension Preferences {
 /// 「常用的在前」一行（画板 BaseSettingsSearch）。应用与文件各有一行：一个设置区只拿得到自己组件的偏好。
 public struct OpenCountsRow: View {
     @Binding private var isOn: Bool
-    private let noun: String, isEmpty: Bool, clear: () -> Void
-    /// - Parameter noun: 「应用」或「文件」，旁白靠它分清两个「清除」。
-    public init(_ noun: String, isOn: Binding<Bool>, isEmpty: Bool, clear: @escaping () -> Void) { self.noun = noun; _isOn = isOn; self.isEmpty = isEmpty; self.clear = clear }
+    private let clearLabel: String, isEmpty: Bool, clear: () -> Void
+    /// - Parameter clearLabel: 「清除」按钮念什么，旁白靠它分清应用与文件的两个。
+    public init(clearLabel: String, isOn: Binding<Bool>, isEmpty: Bool, clear: @escaping () -> Void) { self.clearLabel = clearLabel; _isOn = isOn; self.isEmpty = isEmpty; self.clear = clear }
 
     public var body: some View {
-        SettingsRow(.action, "常用的在前", minHeight: 36) {
-            Button("清除", action: clear).controlSize(.large).disabled(isEmpty).accessibilityLabel("清除\(noun)的打开次数")
-            Toggle("常用的在前", isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        SettingsRow(.action, tr("常用的在前"), minHeight: 36) {
+            Button(tr("清除"), action: clear).controlSize(.large).disabled(isEmpty).accessibilityLabel(clearLabel)
+            Toggle(tr("常用的在前"), isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
-        .accessibilityElement(children: .contain).accessibilityLabel("常用的在前")
+        .accessibilityElement(children: .contain).accessibilityLabel(tr("常用的在前"))
     }
 }

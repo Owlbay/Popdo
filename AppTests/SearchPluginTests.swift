@@ -871,3 +871,79 @@ extension SearchModel {
         other.makeKeyAndOrderFront(nil); #expect(await soon { !panel.isVisible && !panel.isOpen })
     }
 }
+
+/// 面板里的字来自这两个来源的几种样子：真的组件，替身的磁盘与系统搜索。文件名是测试造的，两种语言里一样。
+extension 各语言出图 {
+    @Test(.enabled(if: Gallery.current != nil, "用 shots.sh 出图时才跑")) func 搜索插件() async throws {
+        let stage = 各主题出图()
+        func shoot(_ name: String, _ panel: SearchPanel) async {
+            await stage.check("搜索插件-\(name)") {
+                panel.setFrame(CGRect(x: 0, y: 0, width: SearchLayout.width, height: SearchLayout.height(of: panel.model)), display: false)
+                return panel
+            }
+        }
+        /// 修改日期固定，图才比得出来。
+        func file(_ bench: SearchApp, _ path: String, _ year: Int = 2025) throws {
+            try FileManager.default.setAttributes([.modificationDate: DateComponents(calendar: .current, year: year, month: 12, day: 20, hour: 12).date!], ofItemAtPath: bench.file(path))
+        }
+
+        // 系统搜索关着，也没加过目录。
+        let bare = try SearchApp(), first = bare.panel()
+        bare.spotlight.turnOff(); first.model.close(); first.model.open()
+        #expect(await soon { !first.model.strips.isEmpty })
+        await shoot("选目录", first)
+        #expect(await type("Q4", in: first) && first.model.strips.count == 1)
+        first.model.choose(.files); #expect(await soon { !first.model.isLoading })
+        await shoot("选目录-文件", first)
+        #expect(await type("\(URL.homeDirectory.path)/", in: first) == true)
+        first.model.close()
+
+        // 浏览、动作、筛选。
+        let bench = try SearchApp(roots: ["Contracts"]), panel = bench.panel(), model = panel.model
+        for name in ["Q4 Report.pdf", "Budget.xlsx", "notes.txt"] { try file(bench, "家/Documents/\(name)") }
+        try file(bench, "家/Documents/Contracts/Q4.md"); try file(bench, "家/Desktop/a.txt"); try file(bench, "Contracts/Q4 Report.pdf"); try file(bench, "Contracts/Archive/Q4.md"); try file(bench, "Contracts/node_modules/x/y.js"); try file(bench, "Contracts/package.json")
+        try FileManager.default.createDirectory(atPath: bench.root + "/家/Documents/Empty", withIntermediateDirectories: true)
+        try bench.bundle("Ledger"); try bench.bundle("Meter")
+        bench.spotlight.turnOff(); bench.app.launch(); #expect(await bench.scanned())
+        func goTo(_ path: String) async { model.clear(); #expect(await type(path, in: panel)) }
+        await goTo("~/")
+        await shoot("个人", panel)
+        await goTo("~/Documents/")
+        await shoot("文件夹", panel)
+        for (name, file) in [("动作-文件", "Q4 Report.pdf"), ("动作-文件夹", "Contracts")] {
+            model.select(try #require(model.rows.first { $0.item.title == file }?.id)); model.toggleActions()
+            await shoot(name, panel)
+            model.toggleActions()
+        }
+        await goTo("~/Documents/Empty/")
+        await shoot("空文件夹", panel)
+        await goTo("~/Documents/Nothing/")
+        await shoot("不在了", panel)
+        await goTo("~/Documents/zzz")
+        await shoot("文件夹里没有", panel)
+        await goTo("node_modules")
+        await shoot("略过", panel)
+        await goTo("zzzz kind:image ")
+        await shoot("没有结果", panel)
+        await goTo("Q4 kind:document dm:7d size:>1mb Contracts/")
+        await shoot("条件", panel)
+        model.clear(); #expect(await type("Q4", in: panel)); model.choose(.files); #expect(await soon { !model.isLoading })
+        await shoot("文件", panel)
+        #expect(model.toggleMenu("filter"))
+        await shoot("筛选", panel)
+        model.closeActions(); try FilesSettings.edit(bench.app.vault.preferences("search.files", version: 1)) { $0.roots[0].isPaused = true }
+        _ = try await bench.app.center.start(Invocation(action: "search.files.sync", source: .settings)).value.get()
+        model.clear(); #expect(await type("Q4", in: panel))
+        await shoot("暂停", panel)
+        model.clear(); model.choose(.folders); #expect(await type("", in: panel))
+        await shoot("去处", panel)
+        model.clear(); model.choose(.apps); #expect(await type("", in: panel))
+        await shoot("应用", panel)
+        bench.launches.live = [bench.root + "/应用/Ledger.app"]
+        #expect(await type("led", in: panel)); model.toggleActions()
+        await shoot("动作-应用", panel)
+        model.toggleActions(); #expect(await type("zzzz", in: panel))
+        await shoot("应用-没有", panel)
+        model.close()
+    }
+}
