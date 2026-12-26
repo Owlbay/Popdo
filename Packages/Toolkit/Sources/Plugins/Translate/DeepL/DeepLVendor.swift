@@ -1,11 +1,12 @@
 import Foundation
 import TranslateCommon
+import Words
 
 /// `POST /v2/translate`。一行一段，译文逐段对齐。不带上下文、术语表等附加参数。
 public struct DeepLVendor: TranslationVendor {
     private let region: String?
     /// - Parameter region: 系统地区，决定英语、葡萄牙语用哪种变体。
-    public init(region: String? = Locale.current.region?.identifier) { self.region = region }
+    public init(region: String? = Locale.current.region?.identifier) { self.region = region }   // 不译：系统地区决定译成哪种变体，与界面语言无关
 
     public var kind: String { "deepl" }
     public var isMetered: Bool { true }
@@ -34,13 +35,13 @@ public struct DeepLVendor: TranslationVendor {
 
     public func authenticate(_ call: VendorCall, fields: VendorFields, secret: String, now: Date, salt: String) throws(VendorMismatch) -> VendorAuth {
         // 以 `:fx` 结尾的一定是免费密钥，发给 Pro 必然被拒。不带它的说不准：官方没说新的免费档带不带，照发；被拒了也不去试另一个主机（API-01）。
-        if secret.hasSuffix(":fx"), fields.host != Self.freeHost { throw VendorMismatch("密钥是 Free 的，套餐选了 Pro") }
+        if secret.hasSuffix(":fx"), fields.host != Self.freeHost { throw VendorMismatch(tr("密钥是 Free 的，套餐选了 Pro")) }
         return VendorAuth(headers: ["Authorization": "DeepL-Auth-Key \(secret)"])
     }
     /// 按 Unicode 码点计费。
     public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String {
         let count = request.segments.joined(separator: "\n").unicodeScalars.count
-        return "\(count.formatted()) 字符，" + (fields.host == Self.freeHost ? "计入免费额度" : "按用量计费")
+        return fields.host == Self.freeHost ? tr("\(count) 字符，计入免费额度") : tr("\(count) 字符，按用量计费")
     }
     public func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure> {
         switch status {

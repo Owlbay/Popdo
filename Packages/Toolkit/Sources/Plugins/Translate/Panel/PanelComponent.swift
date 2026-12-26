@@ -2,27 +2,28 @@ import AppKit
 import Contracts
 import Selection
 import TranslateCommon
+import Words
 
 /// 文字翻译与截图翻译。前者每份内容一扇窗，窗口就绪即返回；后者的译文留在选区里。翻译由各引擎组件做，识字由识字组件做，这里一个都不认识。
 public final class TranslatePanelComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "translate.panel", title: "翻译", enabledByDefault: true,
+        id: "translate.panel", title: name("翻译"), enabledByDefault: true,
         actions: [
             // `effects` 为空是有意的：它只开窗，外发要等用户在窗里点「发送…」。系统选词、拖入这两个外部入口因此才进得来。
-            ActionDescriptor(id: "translate.text", title: "文字翻译", aliases: ["翻译", "翻译所选文字", "作为原文翻译"], symbol: "translate",
+            ActionDescriptor(id: "translate.text", title: name("文字翻译"), aliases: synonyms("翻译、翻译所选文字、作为原文翻译"), symbol: "translate",
                              accepts: [.empty, .text, .lines], followsSource: true, entries: [.menu, .search, .hotkey, .service, .intake, .resultPanel],
-                             requires: [.translateEngine], failureTitle: "没有翻译",
-                             entryTitles: [.intake: "作为原文翻译", .service: "翻译所选文字"]),
-            ActionDescriptor(id: "translate.shot", title: "截图翻译", aliases: ["框选翻译"], symbol: "translate",
+                             requires: [.translateEngine], failureTitle: tr("没有翻译"),
+                             entryTitles: [.intake: tr("作为原文翻译"), .service: tr("翻译所选文字")]),
+            ActionDescriptor(id: "translate.shot", title: name("截图翻译"), aliases: synonyms("框选翻译"), symbol: "translate",
                              requires: [Capability.selection.id, Capability.handoff.id, TranslatePanelComponent.reader, .translateEngine], permissions: [.screenCapture], onRepeat: .reveal,
-                             effects: [.capturesScreen], placement: .init(.more, 110), failureTitle: "没有翻译"),
-            ActionDescriptor(id: "translate.image", title: "翻译", symbol: "translate", accepts: [.image], followsSource: true, entries: [.selectionToolbar],
+                             effects: [.capturesScreen], placement: .init(.more, 110), failureTitle: tr("没有翻译")),
+            ActionDescriptor(id: "translate.image", title: name("翻译"), symbol: "translate", accepts: [.image], followsSource: true, entries: [.selectionToolbar],
                              requires: [Capability.handoff.id, Capability.selectionAccessory.id, TranslatePanelComponent.reader, .translateEngine], placement: .init(.primary, 60),
-                             failureTitle: "没有翻译", staysInSelection: true),
-            .fixedKey("translate.key.run", "翻译", in: .translatePanel, KeyCombo(36, .command)),
+                             failureTitle: tr("没有翻译"), staysInSelection: true),
+            .fixedKey("translate.key.run", tr("翻译"), in: .translatePanel, KeyCombo(36, .command)),
         ],
         optional: [Capability.handoff.id, Capability.clipboard.id, Capability.preferences.id, Capability.translationDirectory.id, Capability.routePreference.id, Capability.reveal.id],
-        permissions: [.screenCapture: "截图翻译时才读取屏幕"], symbol: "translate", isShared: true)
+        permissions: [.screenCapture: tr("截图翻译时才读取屏幕")], symbol: "translate", isShared: true)
     /// 识字组件开着才有的记号。
     private nonisolated static let reader: CapabilityID = "ocr.text"
 
@@ -90,7 +91,7 @@ public final class TranslatePanelComponent: Component {
         guard case .image(let image) = call.input else { throw .notAccepted }
         guard let accessories, let version = call.version else { image.release(); throw .stale }
         let lines = try await read(image, version)
-        if lines.isEmpty { throw .failed(.image, "没有文字") }
+        if lines.isEmpty { throw .failed(.image, tr("没有文字")) }
         let mount = SlotMount(accessories, for: call), next = translation(of: lines, following: version, on: mount)
         mount.onEnd = { [weak next] in next?.end() }
         do throws(ActionError) { try next.begin() } catch { next.end(); throw error }

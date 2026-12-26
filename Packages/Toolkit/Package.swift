@@ -190,7 +190,7 @@ let package = Package(
         // 同上：拼在一起的只有这一处。
         tests("OCRFlowTests", ["OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal", "OCRTestSupport", "Selection", "ExternalRequests", "Providers"]),
         tests("TranslateCommonTests", ["TranslateCommon", "TranslateTestSupport", "Words"]),
-        tests("TranslatePanelTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport", "Selection", "Look"]),
+        tests("TranslatePanelTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport", "Selection", "Look", "Words"]),
         // 会造出面板组件实例的几条：组件默认会开真窗口，与只碰状态和离屏视图的分开放。
         tests("TranslatePanelComponentTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport"]),
         tests("TranslateSystemTests", ["TranslateSystem", "TranslateCommon", "TranslateTestSupport"]),
@@ -202,8 +202,9 @@ let package = Package(
         tests("TranslateAzureTests", ["TranslateAzure", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateNiuTests", ["TranslateNiu", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateLibreTests", ["TranslateLibre", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
-        // 两家真实厂商拼在一起的只有这一处。
-        tests("TranslateFlowTests", ["TranslateDeepL", "TranslateYoudao", "TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        // 几家真实厂商、几个引擎拼在一起的只有这一处。
+        tests("TranslateFlowTests", ["TranslateDeepL", "TranslateYoudao", "TranslateGoogle", "TranslateAzure", "TranslateNiu", "TranslateLibre", "TranslateAPI", "TranslateModel", "TranslateSystem", "TranslatePanel", "TranslateCommon",
+                                     "TranslateTestSupport", "ExternalRequests", "Providers", "RequestReview", "Look", "Words"]),
         tests("SpeechCommonTests", ["SpeechCommon"]),
         tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys", "Words"]),
         tests("SpeechInsertTests", ["SpeechInsert", "SpeechCommon"]),

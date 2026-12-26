@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import Observation
 import TranslateCommon
+import Words
 
 /// 一扇窗的全部状态。不碰窗口，所以选区里的译文卡也用它，换一个 `stage` 就能从卡片搬进窗口。
 @MainActor @Observable package final class PanelModel {
@@ -81,7 +82,7 @@ import TranslateCommon
         case .lines(let lines): text = lines.map(\.text).joined(separator: "\n"); recognized = lines.count; self.lines = lines
         default: text = ""
         }
-        route = RouteInfo(id: .system, title: "系统翻译", symbol: "display", isExternal: false)
+        route = RouteInfo(id: .system, title: tr("系统翻译"), symbol: "display", isExternal: false)
         followPreference()
         watches = [tools.directory?.observe { [weak self] in self?.refresh() }, tools.preference?.changes.observe { [weak self] in self?.refresh() },
                    tools.handoff?.changes.observe { [weak self] in self?.refreshOffers() }].compactMap(\.self)
@@ -120,7 +121,7 @@ import TranslateCommon
         let found = routes.first { if case .service(let id) = wanted { $0.id.service == id } else { $0.id == .system } }
         if let found { route = found; return }
         switch wanted {
-        case .builtIn: route = RouteInfo(id: .system, title: engine(of: .system)?.title ?? "系统翻译", symbol: "display", isExternal: false)
+        case .builtIn: route = RouteInfo(id: .system, title: engine(of: .system)?.title ?? tr("系统翻译"), symbol: "display", isExternal: false)
         case .service(route.id.service): break   // 刚才还在，知道它属于哪个引擎，原因能说得更准
         case .service(let id): route = RouteInfo(id: TranslationRoute(engine: "", service: id), title: tools.preference?.title ?? "", symbol: "server.rack", isExternal: true)
         }
@@ -257,7 +258,7 @@ import TranslateCommon
         author = route.credit
         let run = engine.start(request, on: stage)
         self.run = run; self.request = request
-        hold = tools.owner.ledger.hold(label: "翻译", for: tools.owner)
+        hold = tools.owner.ledger.hold(label: tr("翻译"), for: tools.owner)
         task = Task { [weak self, events = run.events] in
             for await event in events {
                 guard let self, version.isCurrent, checkOrigin() else { return }
@@ -333,7 +334,7 @@ import TranslateCommon
             let failure: ActionError?
             do throws(ActionError) { try await clipboard.write(.text(text)); failure = nil } catch { failure = error }
             guard let self, version.isCurrent else { return failure == nil }
-            if let failure { trouble = PanelCopy.reason(failure, or: "没有复制"); return false }
+            if let failure { trouble = PanelCopy.reason(failure, or: tr("没有复制")); return false }
             hasCopied = true
             copied?.cancel()
             copied = Task { [weak self] in
@@ -352,12 +353,12 @@ import TranslateCommon
     /// 贴出去的是独立的一份。
     @discardableResult package func pin() -> Task<Bool, Never>? {
         let lines = pairs
-        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: "没有钉住") : nil
+        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: tr("没有钉住")) : nil
     }
     /// 有拿不准的行，又开着识字的校对窗口。没有评分的也算拿不准；改过原文就不是那几行了。
     package var needsReview: Bool { recognized != nil && canReview && lines.contains { ($0.confidence ?? 0) < 0.9 } }
     /// 校对窗口拿到的是独立的一份，改了也不影响这里。
-    package func review() -> Task<Bool, Never>? { checkOrigin() && needsReview ? hand(lines, to: Self.review, or: "没有打开校对") : nil }
+    package func review() -> Task<Bool, Never>? { checkOrigin() && needsReview ? hand(lines, to: Self.review, or: tr("没有打开校对")) : nil }
     private func hand(_ lines: [TextLine], to action: ActionID, or other: String) -> Task<Bool, Never>? {
         guard let handoff = tools.handoff else { return nil }
         trouble = nil

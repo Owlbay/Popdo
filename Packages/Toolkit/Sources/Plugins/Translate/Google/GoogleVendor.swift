@@ -1,5 +1,6 @@
 import Foundation
 import TranslateCommon
+import Words
 
 /// Cloud Translation Basic，`POST /language/translate/v2`。一行一段，译文逐段对齐。
 /// 不带 `model`：免费的只有默认模型。
@@ -11,7 +12,7 @@ public struct GoogleVendor: TranslationVendor {
     public var languages: (from: [LanguageID], to: [LanguageID]) { (GoogleLanguages.all, GoogleLanguages.all) }
     /// 条款要求它给的图紧挨任何译文，图与链接都是署名页指定的。
     public var credit: VendorCredit? {
-        VendorCredit(text: "由 Google 翻译提供支持", image: "GoogleTranslateCredit", link: URL(string: "http://translate.google.com"), mustStay: true)
+        VendorCredit(text: tr("由 Google 翻译提供支持"), image: "GoogleTranslateCredit", link: URL(string: "http://translate.google.com"), mustStay: true)
     }
 
     private static let segmentLimit = 128, byteLimit = 100_000
@@ -42,7 +43,7 @@ public struct GoogleVendor: TranslationVendor {
     }
     /// 按 Unicode 码点计费，空格也算；各行分开发，换行没有发出去。
     public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String {
-        "\(request.segments.reduce(0) { $0 + $1.unicodeScalars.count }.formatted()) 字符，每月超出 50 万会扣费"
+        tr("\(request.segments.reduce(0) { $0 + $1.unicodeScalars.count }) 字符，每月超出 50 万会扣费")
     }
     public func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure> {
         guard 200..<300 ~= status else { return .failure(failure(status, body, request)) }
@@ -65,15 +66,15 @@ public struct GoogleVendor: TranslationVendor {
         let reasons = (error?["details"] as? [Any] ?? []).compactMap { ($0 as? [String: Any])?["reason"] as? String }
         func says(_ text: String) -> Bool { status == 403 && (error?["message"] as? String)?.contains(text) == true }
         // 这个上限是用户自己在谷歌云设的，不是免费额度用完：超出免费额度它照常翻译、照常扣费。
-        if says("Daily Limit Exceeded") { return .refused("到了你设的每日上限", .setUp) }
+        if says("Daily Limit Exceeded") { return .refused(tr("到了你设的每日上限"), .setUp) }
         // 文档说限流用 403，实际也有 429。
         if status == 429 || reasons.contains("RATE_LIMIT_EXCEEDED") || says("User Rate Limit Exceeded") { return .rateLimited }
         for reason in reasons {
             switch reason {
             case "API_KEY_INVALID": return .badKey
-            case "SERVICE_DISABLED": return .refused("没开启 Cloud Translation", .setUp)
-            case "BILLING_DISABLED": return .refused("结算账号没开或已关闭", .setUp)
-            case "API_KEY_SERVICE_BLOCKED": return .refused("这个密钥不许用于翻译", .setUp)
+            case "SERVICE_DISABLED": return .refused(tr("没开启 Cloud Translation"), .setUp)
+            case "BILLING_DISABLED": return .refused(tr("结算账号没开或已关闭"), .setUp)
+            case "API_KEY_SERVICE_BLOCKED": return .refused(tr("这个密钥不许用于翻译"), .setUp)
             default: continue
             }
         }

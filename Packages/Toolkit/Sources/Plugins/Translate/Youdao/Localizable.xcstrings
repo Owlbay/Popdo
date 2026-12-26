@@ -1,0 +1,58 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 字符，按用量计费" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld character, billed by usage"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld characters, billed by usage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "没有应用 ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No app ID"
+          }
+        }
+      }
+    },
+    "没有应用密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No app secret"
+          }
+        }
+      }
+    },
+    "请求格式不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The request format is invalid"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

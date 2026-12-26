@@ -1,5 +1,6 @@
 import Foundation
 import TranslateCommon
+import Words
 
 /// 用户自己装的 LibreTranslate，`POST /translate`，表单。地址由用户填，密钥可以没有。
 public struct LibreVendor: TranslationVendor {
@@ -22,7 +23,7 @@ public struct LibreVendor: TranslationVendor {
     public func authenticate(_ call: VendorCall, fields: VendorFields, secret: String, now: Date, salt: String) throws(VendorMismatch) -> VendorAuth {
         VendorAuth(fields: secret.isEmpty ? [] : [("api_key", secret)])
     }
-    public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String { "由这台服务器决定" }
+    public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String { tr("由这台服务器决定") }
 
     public func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure> {
         guard 200..<300 ~= status else { return .failure(failure(status, body, request)) }

@@ -1,0 +1,82 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 字符，每月超出 50 万会扣费" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld character. You’re charged after 500,000 a month."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld characters. You’re charged after 500,000 a month."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "到了你设的每日上限" : {
+      "comment" : "上限是用户在谷歌云里自己设的",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "You’ve reached the daily limit you set"
+          }
+        }
+      }
+    },
+    "没开启 Cloud Translation" : {
+      "comment" : "Cloud Translation 是谷歌云里那项服务的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cloud Translation isn’t turned on"
+          }
+        }
+      }
+    },
+    "由 Google 翻译提供支持" : {
+      "comment" : "译文旁的出处，读不到图时才写成字。英文是官方的说法：docs.cloud.google.com/translate/attribution",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Powered by Google Translate"
+          }
+        }
+      }
+    },
+    "结算账号没开或已关闭" : {
+      "comment" : "谷歌云的结算账号",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Billing isn’t turned on, or the billing account is closed"
+          }
+        }
+      }
+    },
+    "这个密钥不许用于翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This API key isn’t allowed for translation"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

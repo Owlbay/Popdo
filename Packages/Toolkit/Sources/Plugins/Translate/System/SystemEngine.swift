@@ -1,5 +1,6 @@
 import Contracts
 import TranslateCommon
+import Words
 
 /// 设备端翻译。缺语言包时停下等用户，不自己下载，也不转给别的引擎。
 @MainActor final class SystemEngine: TranslationEngine {
@@ -26,7 +27,7 @@ import TranslateCommon
         return (options, options)
     }
     func start(_ request: TranslationRequest, on stage: any TranslationStage) -> any TranslationRun {
-        let run = SystemRun(request, translator, home: home()), id = ObjectIdentifier(run), hold = owner.ledger.hold(label: "翻译", for: owner)
+        let run = SystemRun(request, translator, home: home()), id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr("翻译"), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()

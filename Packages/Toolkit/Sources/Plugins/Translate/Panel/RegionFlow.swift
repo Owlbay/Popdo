@@ -162,15 +162,15 @@ import TranslateCommon
         watch = version.onOutdated { [weak self, weak session] in
             guard let self, let session else { return }
             drop()
-            show(PanelNotice(lead: .none, text: "图片改过了", buttons: [.cancel, .translate]), in: session)
+            show(.moved, in: session)
         }
-        show(PanelNotice(lead: .busy, text: "识别中", buttons: [.cancel]), in: session)
+        show(.reading, in: session)
         reading = Task { [reading] in
             await reading?.value   // 上一块取消后马上就停，等它放掉图
             do throws(ActionError) {
                 let lines = try await read(try await session.image(), version)
                 if Task.isCancelled || !version.isCurrent { return }
-                if lines.isEmpty { return show(PanelNotice(lead: .none, text: "没有文字", buttons: [.cancel]), in: session) }
+                if lines.isEmpty { return show(.noText, in: session) }
                 let translation = make(lines, version, SessionMount(session) { [weak self] in self?.outcome = .success(()); session.close() })
                 self.translation = translation
                 try translation.begin()

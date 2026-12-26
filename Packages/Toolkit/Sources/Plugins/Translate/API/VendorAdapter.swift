@@ -3,6 +3,7 @@ import Foundation
 import Providers
 import Synchronization
 import TranslateCommon
+import Words
 
 /// 把任何一家 `TranslationVendor` 接到公共出口上。请求记在自己身上，不走 `Input`：解析回复时要对着它看。
 struct VendorAdapter: ExternalAdapter {
@@ -23,9 +24,9 @@ struct VendorAdapter: ExternalAdapter {
         case .json(let data): .data(data, contentType: "application/json")
         case .form(let fields): .form(fields.map(FormField.init))
         }
-        let source = request.from.map(Languages.name) ?? detected.map { "\(Languages.name($0))（自动）" } ?? "自动检测"
+        let source = request.from.map(Languages.name) ?? detected.map { tr("\(Languages.name($0))（自动）") } ?? tr("自动检测")
         return RequestDraft(path: call.path, query: call.query.map { URLQueryItem(name: $0.name, value: $0.value) }, body: body, content: .text(request.segments.joined(separator: "\n")),
-                            details: isSample ? [] : [ReviewRow("语言", "\(source) → \(Languages.name(request.to))")],
+                            details: isSample ? [] : [ReviewRow(tr("语言"), "\(source) → \(Languages.name(request.to))")],
                             fee: ServiceFee(vendor.costNote(request, fields: fields), mayCharge: vendor.isMetered))
     }
     func authentication(for draft: RequestDraft, service: ServiceConfiguration, secret: Secret?, at date: Date) throws(ExternalError) -> Authentication {
@@ -74,7 +75,7 @@ extension ExternalError {
         case .rateLimited: .rateLimited
         case .quota(.monthly): .quotaExceeded
         case .quota(.balance): .insufficientBalance
-        case .clockSkew: .rejected("电脑时间不准")
+        case .clockSkew: .rejected(tr("电脑时间不准"))
         case .refused(let text, _): .rejected(text)
         case .server(let code?): .server(code)
         default: 200..<300 ~= status ? .badResponse : .server(status)

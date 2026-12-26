@@ -1,5 +1,6 @@
 import Foundation
 import TranslateCommon
+import Words
 
 /// 有道智云文本翻译，`POST /api`，表单。各行用换行连成一个 `q`。不带术语表、领域、发音等附加参数。
 public struct YoudaoVendor: TranslationVendor {
@@ -26,14 +27,14 @@ public struct YoudaoVendor: TranslationVendor {
         VendorCall(path: "api", body: .form([("q", text(request)), ("from", request.from.map(YoudaoLanguages.code) ?? "auto"), ("to", YoudaoLanguages.code(request.to)), ("strict", "true")]))
     }
     public func authenticate(_ call: VendorCall, fields: VendorFields, secret: String, now: Date, salt: String) throws(VendorMismatch) -> VendorAuth {
-        guard let account = fields.account, !account.isEmpty else { throw VendorMismatch("没有应用 ID") }
-        guard !secret.isEmpty else { throw VendorMismatch("没有应用密钥") }
-        guard case .form(let form) = call.body, let text = form.first(where: { $0.name == "q" })?.value else { throw VendorMismatch("请求格式不对") }
+        guard let account = fields.account, !account.isEmpty else { throw VendorMismatch(tr("没有应用 ID")) }
+        guard !secret.isEmpty else { throw VendorMismatch(tr("没有应用密钥")) }
+        guard case .form(let form) = call.body, let text = form.first(where: { $0.name == "q" })?.value else { throw VendorMismatch(tr("请求格式不对")) }
         let time = "\(Int(now.timeIntervalSince1970))"
         return VendorAuth(fields: [("appKey", account), ("salt", salt), ("curtime", time), ("signType", "v3"),
                                    ("sign", YoudaoSign.sign(text, account: account, secret: secret, salt: salt, time: time))])
     }
-    public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String { "\(YoudaoSign.length(text(request)).formatted()) 字符，按用量计费" }
+    public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String { tr("\(YoudaoSign.length(text(request))) 字符，按用量计费") }
 
     /// 业务错误也是 HTTP 200，看 `errorCode`。
     public func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure> {

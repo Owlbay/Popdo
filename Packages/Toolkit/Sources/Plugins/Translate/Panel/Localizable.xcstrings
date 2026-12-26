@@ -1,0 +1,941 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@ / %@ KB" : {
+      "comment" : "现有多少 / 上限多少",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ / %2$@ KB"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@ KB"
+          }
+        }
+      }
+    },
+    "%@ / %@ 字符" : {
+      "comment" : "现有多少 / 上限多少",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ / %2$@ characters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@ 字符"
+          }
+        }
+      }
+    },
+    "%@ / %@ 段" : {
+      "comment" : "现有多少 / 上限多少",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ / %2$@ paragraphs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@ 段"
+          }
+        }
+      }
+    },
+    "%@不接受这个密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ didn’t accept this API key"
+          }
+        }
+      }
+    },
+    "%@不支持%@" : {
+      "comment" : "哪一家服务，哪种语言",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ doesn’t support %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@不支持%2$@"
+          }
+        }
+      }
+    },
+    "%@余额不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The %@ account balance is too low"
+          }
+        }
+      }
+    },
+    "%@出错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ returned an error"
+          }
+        }
+      }
+    },
+    "%@出错（%@）" : {
+      "comment" : "哪一家服务，错误码",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ returned an error (%2$@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@出错（%2$@）"
+          }
+        }
+      }
+    },
+    "%@把请求转到了别处，没有跟随" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stopped because %@ redirected the request elsewhere"
+          }
+        }
+      }
+    },
+    "%@用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ is unavailable"
+          }
+        }
+      }
+    },
+    "%@请求太频繁" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Too many requests to %@"
+          }
+        }
+      }
+    },
+    "%@还没配好" : {
+      "comment" : "哪一家服务，或「翻译接口」这类组件",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ isn’t set up yet"
+          }
+        }
+      }
+    },
+    "%@连不上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t connect to %@"
+          }
+        }
+      }
+    },
+    "%@额度用完了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The %@ quota is used up"
+          }
+        }
+      }
+    },
+    "%@（自动）" : {
+      "comment" : "语言名，自动认出来的，如「英语（自动）」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (Detected)"
+          }
+        }
+      }
+    },
+    "%@，%@" : {
+      "comment" : "旁白念的：哪一家服务，为什么用不了",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        }
+      }
+    },
+    "%@，需要下载语言包" : {
+      "comment" : "旁白念的，前面是语言名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, needs to be downloaded"
+          }
+        }
+      }
+    },
+    "%lld 行" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "service.one" : {
+      "comment" : "翻译用哪一家服务，右边写着它的名字",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "服务"
+          }
+        }
+      }
+    },
+    "translate.card" : {
+      "comment" : "旁白念的：贴在选区下方、写着译文的这张卡",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "翻译"
+          }
+        }
+      }
+    },
+    "「%@」未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” is off"
+          }
+        }
+      }
+    },
+    "下载…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Download…"
+          }
+        }
+      }
+    },
+    "仅这次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Just This Once"
+          }
+        }
+      }
+    },
+    "作为原文翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate as Source Text"
+          }
+        }
+      }
+    },
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "原文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Source Text"
+          }
+        }
+      }
+    },
+    "原文已改" : {
+      "comment" : "原文改过，下面的译文已经对不上",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The text changed"
+          }
+        }
+      }
+    },
+    "原文已经是%@" : {
+      "comment" : "语言名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The text is already in %@"
+          }
+        }
+      }
+    },
+    "去开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turn On"
+          }
+        }
+      }
+    },
+    "发送…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Send…"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "图片改过了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The image changed"
+          }
+        }
+      }
+    },
+    "在窗口中打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open in Window"
+          }
+        }
+      }
+    },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "复制译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Translation"
+          }
+        }
+      }
+    },
+    "对调" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Swap Languages"
+          }
+        }
+      }
+    },
+    "工具" : {
+      "comment" : "旁白念的，窗口顶上那一条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tools"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "已设为只用系统自带" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to use built-in only"
+          }
+        }
+      }
+    },
+    "截图翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate Text in Area"
+          }
+        }
+      }
+    },
+    "截图翻译时才读取屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reads the screen only when you translate text in an area"
+          }
+        }
+      }
+    },
+    "换服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change Service"
+          }
+        }
+      }
+    },
+    "改密钥…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change API Key…"
+          }
+        }
+      }
+    },
+    "文字翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate Text"
+          }
+        }
+      }
+    },
+    "服务设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Service Settings…"
+          }
+        }
+      }
+    },
+    "未完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not finished"
+          }
+        }
+      }
+    },
+    "校对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Review Text"
+          }
+        }
+      }
+    },
+    "框选翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "translate screenshot, screen translation, translate image"
+          }
+        }
+      }
+    },
+    "正在下载%@语言包" : {
+      "comment" : "语言名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Downloading %@…"
+          }
+        }
+      }
+    },
+    "没收到完整结果，服务可能已处理过" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Didn’t receive a complete result. The service may have already processed it."
+          }
+        }
+      }
+    },
+    "没收到结果，可能已计费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Didn’t receive a result. You may have been charged."
+          }
+        }
+      }
+    },
+    "没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "没有打开校对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Open the Review Window"
+          }
+        }
+      }
+    },
+    "没有文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No text"
+          }
+        }
+      }
+    },
+    "没有网络" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No internet connection"
+          }
+        }
+      }
+    },
+    "没有翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Translate"
+          }
+        }
+      }
+    },
+    "没有钉住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Pin"
+          }
+        }
+      }
+    },
+    "源语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Source Language"
+          }
+        }
+      }
+    },
+    "用系统翻译" : {
+      "comment" : "按钮：这一次改用系统翻译",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use System Translation"
+          }
+        }
+      }
+    },
+    "电脑时间不准，%@没有接受" : {
+      "comment" : "哪一家服务",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ didn’t accept the request because your Mac’s clock is wrong"
+          }
+        }
+      }
+    },
+    "目标语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Target Language"
+          }
+        }
+      }
+    },
+    "看不懂%@的回复" : {
+      "comment" : "哪一家服务",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t read the reply from %@"
+          }
+        }
+      }
+    },
+    "系统翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Translation"
+          }
+        }
+      }
+    },
+    "缺%@语言包" : {
+      "comment" : "语言名。右边是「下载…」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ needs to be downloaded"
+          }
+        }
+      }
+    },
+    "翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate"
+          }
+        }
+      }
+    },
+    "翻译、翻译所选文字、作为原文翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "translation, translate selection, translate selected text"
+          }
+        }
+      }
+    },
+    "翻译所选文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate Selected Text"
+          }
+        }
+      }
+    },
+    "翻译方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translation Direction"
+          }
+        }
+      }
+    },
+    "翻译方式全关了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "All translation methods are off"
+          }
+        }
+      }
+    },
+    "自动检测" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Detect Language"
+          }
+        }
+      }
+    },
+    "认不出语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t detect the language"
+          }
+        }
+      }
+    },
+    "识别中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognizing…"
+          }
+        }
+      }
+    },
+    "译成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate To"
+          }
+        }
+      }
+    },
+    "译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translation"
+          }
+        }
+      }
+    },
+    "账户没开通文本翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Text translation isn’t activated for this account"
+          }
+        }
+      }
+    },
+    "跟随系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Match System"
+          }
+        }
+      }
+    },
+    "输入文字" : {
+      "comment" : "原文框空着时的占位字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enter text"
+          }
+        }
+      }
+    },
+    "这次用的翻译服务" : {
+      "comment" : "旁白与悬停说明，按钮上是服务的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Service for This Translation"
+          }
+        }
+      }
+    },
+    "进行中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In Progress"
+          }
+        }
+      }
+    },
+    "选一段" : {
+      "comment" : "按钮：原文太长，回到原文框里选出一段，只译它",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select Part"
+          }
+        }
+      }
+    },
+    "选择语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Language"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "重试…" : {
+      "comment" : "会先弹确认框",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again…"
+          }
+        }
+      }
+    },
+    "钉住译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin Translation"
+          }
+        }
+      }
+    },
+    "首选的翻译服务用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Your preferred translation service is unavailable"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

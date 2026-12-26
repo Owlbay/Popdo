@@ -133,7 +133,7 @@ import TranslateCommon
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
             let imports = text.split(separator: "\n").filter { $0.hasPrefix("import ") }.map { $0.dropFirst(7) }
-            #expect(Set(imports).isSubset(of: ["CryptoKit", "Foundation", "TranslateCommon"]))
+            #expect(Set(imports).isSubset(of: ["CryptoKit", "Foundation", "TranslateCommon", "Words"]))
             for word in ["URLSession", "URLRequest", "Logger", "os_log", "print(", "NSPasteboard"] { #expect(!text.contains(word), "\(file.lastPathComponent)：\(word)") }
         }
     }

@@ -2,12 +2,14 @@ import AppKit
 import Contracts
 import Look
 import TranslateCommon
+import Words
 
 /// 贴在选区下方的译文（画板 LangRegionTrans）：译文在上、原文在下，底部是语向、服务和下一步。
 /// 还没有译文时，上面换成一句话和它的按钮（画板 LangStatesTrans）。
 final class RegionCard: FloatingPlate {
     enum Act { case notice(PanelNotice.Button), copy, pin, open, review, settings, credit }
-    static let width: CGFloat = 470
+    /// 英文的语言名与按钮都长，照中文的宽度底部每样都要收短。
+    static let width: CGFloat = Words.language == .en || Words.isLong ? 640 : 470
     /// 再高就在里面滚动，约五行。
     private static let tallest: CGFloat = 244
     private static let gap: CGFloat = 6, left: CGFloat = 18, right: CGFloat = 10, space: CGFloat = 14
@@ -27,15 +29,15 @@ final class RegionCard: FloatingPlate {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
-        direction = PanelButton(.init(title: "", style: .popup), name: "翻译方向") { [menus] in menus.direction(from: $0) }
-        route = PanelButton(.init(title: "", style: .popup), name: "这次用的翻译服务") { [menus] in menus.routes(from: $0) }
-        review = PanelButton(.init(title: "校对"), height: 32) { _ in act(.review) }
-        pin = CardButton("钉住译文", symbol: "pin") { act(.pin) }
-        open = CardButton("在窗口中打开", symbol: "arrow.up.right.square") { act(.open) }
-        copy = PanelButton(.init(title: "复制译文", style: .primary), height: 32) { _ in act(.copy) }
-        stop = PanelButton(.init(title: "停止", symbol: "stop.fill"), height: 32) { _ in act(.notice(.cancel)) }
+        direction = PanelButton(.init(title: "", style: .popup), name: tr("翻译方向")) { [menus] in menus.direction(from: $0) }
+        route = PanelButton(.init(title: "", style: .popup), name: tr("这次用的翻译服务")) { [menus] in menus.routes(from: $0) }
+        review = PanelButton(.init(title: tr("校对")), height: 32) { _ in act(.review) }
+        pin = CardButton(tr("钉住译文"), symbol: "pin") { act(.pin) }
+        open = CardButton(tr("在窗口中打开"), symbol: "arrow.up.right.square") { act(.open) }
+        copy = PanelButton(.init(title: tr("复制译文"), style: .primary), height: 32) { _ in act(.copy) }
+        stop = PanelButton(.init(title: tr("停止"), symbol: "stop.fill"), height: 32) { _ in act(.notice(.cancel)) }
         for view in [scroll, credit, direction, route, review, pin, open, stop, copy] as [NSView] { addSubview(view) }
-        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("翻译")
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(tr(key: .init("translate.card", defaultValue: "翻译", comment: "旁白念的：贴在选区下方、写着译文的这张卡")))
         update()
     }
     override var isFlipped: Bool { true }
@@ -127,9 +129,11 @@ final class RegionCard: FloatingPlate {
         }
         var x = bounds.width - Self.right
         for view in foot.reversed() { let width = view.intrinsicContentSize.width; x -= width; put(view, x: x, width); x -= Self.gap }
-        let cut = max(over, 0) / 2, first = max(direction.intrinsicContentSize.width - cut, 60)
+        // 放不下时先收服务的名字，再收语向。
+        let room = x - Self.right - Self.gap, wanted = (direction.intrinsicContentSize.width, route.intrinsicContentSize.width)
+        let second = min(wanted.1, max(room - wanted.0, 100)), first = min(wanted.0, max(room - second, 60))
         put(direction, x: Self.right, first)
-        put(route, x: Self.right + first + Self.gap, min(route.intrinsicContentSize.width, max(x - Self.right - first - Self.gap, 60)))
+        put(route, x: Self.right + first + Self.gap, second)
     }
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
@@ -149,7 +153,7 @@ final class RegionBar: FloatingPlate {
         super.init()
         addSubview(self.notice)
     }
-    override var intrinsicContentSize: NSSize { NSSize(width: 318, height: FloatingBar.height) }
+    override var intrinsicContentSize: NSSize { NSSize(width: max(318, 14 + notice.fittingWidth + 8), height: FloatingBar.height) }
     override func layout() {
         super.layout()
         notice.frame = CGRect(x: 14, y: 8, width: bounds.width - 14 - 8, height: 28)
@@ -182,7 +186,7 @@ private final class RegionText: NSView {
         words = text
         frame = CGRect(x: 0, y: 0, width: width, height: ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height))
         needsDisplay = true
-        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel("译文"); setAccessibilityValue(text.string)
+        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(tr("译文")); setAccessibilityValue(text.string)
     }
     override func draw(_ dirtyRect: NSRect) { words.draw(with: bounds, options: [.usesLineFragmentOrigin]) }
 }

@@ -1,0 +1,59 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 字符，F0 档免费，其他档按量计费" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld character, free on the F0 tier, billed by usage on other tiers"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld characters, free on the F0 tier, billed by usage on other tiers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "密钥或区域不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The API key or region is wrong"
+          }
+        }
+      }
+    },
+    "由微软机器翻译" : {
+      "comment" : "译文旁的出处。英文是官方的说法，原文以商标收尾，这里写成字：microsoft.com/translator/business/attribution",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translated by Microsoft"
+          }
+        }
+      }
+    },
+    "这是语音服务的密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This API key is for the Speech service"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

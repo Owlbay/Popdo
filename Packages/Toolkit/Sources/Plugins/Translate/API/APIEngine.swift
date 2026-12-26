@@ -3,6 +3,7 @@ import ExternalRequests
 import Foundation
 import Providers
 import TranslateCommon
+import Words
 
 /// 每份装着适配器的翻译服务是一条路线。请求都经公共出口：这里不联网、不重发、不换目的地。
 @MainActor final class APIEngine: TranslationEngine {
@@ -20,7 +21,7 @@ import TranslateCommon
             let state: RouteInfo.State = if providers.isSystemOnly { .systemOnly } else {
                 switch choices.first(where: { $0.id == entry.id })?.state {
                 case .ready: .ready
-                case .needsTest, nil: .issue("要先测试")   // 没测过、换过套餐或密钥的都不能直接拿来用（SVC-04）
+                case .needsTest, nil: .issue(tr("要先测试"))   // 没测过、换过套餐或密钥的都不能直接拿来用（SVC-04）
                 case .blocked(let reason): .issue(reason)
                 }
             }
@@ -44,7 +45,7 @@ import TranslateCommon
             guard let self else { throw .engineClosed }
             return try usable(request)
         }
-        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: "翻译", for: owner)
+        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr("翻译"), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()

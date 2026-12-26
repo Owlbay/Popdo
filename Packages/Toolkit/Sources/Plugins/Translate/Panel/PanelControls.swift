@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import TranslateCommon
+import Words
 
 /// 读到的可观察状态一变就再跑一遍，直到 `target` 没了。
 @MainActor func follow<Target: AnyObject & Sendable>(_ target: Target, _ update: @escaping @MainActor (Target) -> Void) {
@@ -23,10 +24,12 @@ private func symbolImage(_ name: String, _ size: CGFloat, _ color: NSColor) -> N
         return true
     }
 }
+/// 只是装饰，旁边的字说得清：旁白跳过，不然会念系统给这张图写的英文。
 @MainActor func symbolView(_ name: String, _ size: CGFloat, _ color: NSColor) -> NSImageView {
     let view = NSImageView()
     view.image = plainSymbol(name, size)
     view.contentTintColor = color
+    view.cell?.setAccessibilityElement(false)
     return view
 }
 
@@ -36,16 +39,18 @@ final class PanelButton: NSButton {
     struct Face: Equatable { var title: String, symbol: String? = nil, style = Style.plain }
     var face: Face { didSet { if face != oldValue { refresh() } } }
     private let height: CGFloat, name: String?, run: (PanelButton) -> Void
+    /// 给的地方不够宽，字要收短。图标先让出来，全文在悬停说明里。
+    private var isCut: Bool { bounds.width < intrinsicContentSize.width }
+    private var symbol: String? { isCut ? nil : face.symbol }
     private var isHovered = false { didSet { needsDisplay = true } }
 
     /// - Parameter name: 旁白念的名称；不给就念按钮上的字。
-    init(_ face: Face, name: String? = nil, height: CGFloat = 28, key: String? = nil, run: @escaping (PanelButton) -> Void) {
+    init(_ face: Face, name: String? = nil, height: CGFloat = 28, run: @escaping (PanelButton) -> Void) {
         self.face = face; self.name = name; self.height = height; self.run = run
         super.init(frame: .zero)
         isBordered = false
         setButtonType(.momentaryChange)
         target = self; action = #selector(tapped)
-        toolTip = (name ?? key).map { name in key.map { "\(name)（\($0)）" } ?? name }
         if face.style == .popup { cell?.setAccessibilityRole(.popUpButton) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self))
         refresh()
@@ -59,7 +64,10 @@ final class PanelButton: NSButton {
         invalidateIntrinsicContentSize()
         superview?.needsLayout = true
         needsDisplay = true
+        explain()
     }
+    private func explain() { toolTip = isCut ? face.title : name }
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); explain() }
 
     private var text: NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
@@ -70,12 +78,12 @@ final class PanelButton: NSButton {
     }
     private var ink: NSColor { face.style == .primary ? .alternateSelectedControlTextColor : .labelColor }
     /// 左右留白、图标占位、上下箭头占位。
-    private var metrics: (left: CGFloat, icon: CGFloat, chevron: CGFloat, right: CGFloat) {
+    private func metrics(_ symbol: String?) -> (left: CGFloat, icon: CGFloat, chevron: CGFloat, right: CGFloat) {
         let isPopup = face.style == .popup
-        return (isPopup ? (face.symbol == nil ? 11 : 8) : 12, face.symbol == nil ? 0 : 21, isPopup ? 21 : 0, isPopup ? 6 : 12)
+        return (isPopup ? (symbol == nil ? 11 : 8) : 12, symbol == nil ? 0 : 21, isPopup ? 21 : 0, isPopup ? 6 : 12)
     }
     override var intrinsicContentSize: NSSize {
-        let metrics = metrics
+        let metrics = metrics(face.symbol)
         return NSSize(width: ceil(text.size().width) + metrics.left + metrics.icon + metrics.chevron + metrics.right, height: height)
     }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
@@ -92,13 +100,13 @@ final class PanelButton: NSButton {
         defer { context.endTransparencyLayer() }
         (face.style == .primary ? NSColor.controlAccentColor : .control).setFill(); shape.fill()
         if isEnabled, isHighlighted || isHovered { (isHighlighted ? NSColor.secondarySystemFill : .tertiarySystemFill).setFill(); shape.fill() }
-        let metrics = metrics, text = text, size = text.size()
+        let symbol = symbol, metrics = metrics(symbol), text = text, size = text.size()
         func icon(_ name: String, _ color: NSColor, _ points: CGFloat, in box: CGRect) {
             guard let image = symbolImage(name, points, color) else { return }
             image.draw(in: CGRect(x: box.midX - image.size.width / 2, y: box.midY - image.size.height / 2, width: image.size.width, height: image.size.height),
                        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        if let symbol = face.symbol { icon(symbol, ink, symbol == "stop.fill" ? 9 : 12, in: CGRect(x: metrics.left, y: 0, width: 15, height: bounds.height)) }
+        if let symbol { icon(symbol, ink, symbol == "stop.fill" ? 9 : 12, in: CGRect(x: metrics.left, y: 0, width: 15, height: bounds.height)) }
         let x = metrics.left + metrics.icon
         text.draw(with: CGRect(x: x, y: (bounds.height - size.height) / 2, width: max(bounds.width - x - metrics.chevron - metrics.right, 0), height: size.height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         if metrics.chevron > 0 { icon("chevron.up.chevron.down", .quiet, 9, in: CGRect(x: bounds.width - metrics.right - 15, y: 0, width: 15, height: bounds.height)) }
@@ -122,7 +130,7 @@ enum PanelMenus {
         let menu = NSMenu(), known = Dictionary(options.map { ($0.id, $0) }) { first, _ in first }
         menu.autoenablesItems = false
         if hasAuto {
-            menu.addItem(MenuItem("自动检测", isOn: selected == nil) { choose(nil) })
+            menu.addItem(MenuItem(tr("自动检测"), isOn: selected == nil) { choose(nil) })
             menu.addItem(.separator())
         }
         let font = menu.font ?? .menuFont(ofSize: 0)
@@ -133,7 +141,7 @@ enum PanelMenus {
                 let icon = NSTextAttachment()
                 icon.image = symbolImage("arrow.down.to.line", 11, .quiet)
                 item.trail(NSAttributedString(attachment: icon), width: 14, after: edge, font)
-                item.setAccessibilityLabel("\(Languages.name(id))，需要下载语言包")
+                item.setAccessibilityLabel(tr("\(Languages.name(id))，需要下载语言包"))
             }
             menu.addItem(item)
         }
@@ -142,14 +150,14 @@ enum PanelMenus {
     /// 选区里的卡把两边的语言并成一个按钮。
     @MainActor static func direction(from: NSMenu, to: NSMenu) -> NSMenu {
         let menu = NSMenu()
-        for (title, languages) in [("源语言", from), ("目标语言", to)] { menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = languages }
+        for (title, languages) in [(tr("源语言"), from), (tr("目标语言"), to)] { menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = languages }
         return menu
     }
     /// 「仅这次」的几条路线。
     @MainActor static func routes(_ model: PanelModel, settings: (@MainActor () -> Void)? = nil) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        if !model.routes.isEmpty { menu.addItem(.sectionHeader(title: "仅这次")) }
+        if !model.routes.isEmpty { menu.addItem(.sectionHeader(title: tr("仅这次"))) }
         let font = menu.font ?? .menuFont(ofSize: 0)
         let edge = model.routes.map { NSAttributedString(string: $0.title, attributes: [.font: font]).size().width }.max() ?? 0
         for route in model.routes {
@@ -158,13 +166,13 @@ enum PanelMenus {
             if case .issue(let reason) = route.state {
                 let text = NSAttributedString(string: reason, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.failure])
                 item.trail(text, width: ceil(text.size().width), after: edge, font, .disabledControlTextColor)
-                item.setAccessibilityLabel("\(route.title)，\(reason)")
+                item.setAccessibilityLabel(tr("\(route.title)，\(reason)"))
             }
             menu.addItem(item)
         }
         if model.canReveal {
             if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-            menu.addItem(MenuItem("服务设置…", run: settings ?? { [weak model] in model?.openServices() }))
+            menu.addItem(MenuItem(tr("服务设置…"), run: settings ?? { [weak model] in model?.openServices() }))
         }
         return menu
     }

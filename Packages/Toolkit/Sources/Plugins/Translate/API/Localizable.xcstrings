@@ -1,0 +1,88 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@（自动）" : {
+      "comment" : "语言名，自动认出来的，如「英语（自动）」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (Detected)"
+          }
+        }
+      }
+    },
+    "添加服务…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Service…"
+          }
+        }
+      }
+    },
+    "电脑时间不准" : {
+      "comment" : "有道不接受时间差太多的请求。写在「服务」表单里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Your Mac’s clock is wrong"
+          }
+        }
+      }
+    },
+    "翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate"
+          }
+        }
+      }
+    },
+    "翻译接口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translation API"
+          }
+        }
+      }
+    },
+    "自动检测" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Detect Language"
+          }
+        }
+      }
+    },
+    "要先测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Needs testing"
+          }
+        }
+      }
+    },
+    "语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Language"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

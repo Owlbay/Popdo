@@ -1,0 +1,79 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 字符，计入每天额度" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld character, counted toward the daily quota"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld characters, counted toward the daily quota"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "内容被小牛拦下了" : {
+      "comment" : "原文没过它的内容审查",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "NiuTrans blocked this text"
+          }
+        }
+      }
+    },
+    "没有密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No API key"
+          }
+        }
+      }
+    },
+    "没有应用 ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No app ID"
+          }
+        }
+      }
+    },
+    "请求格式不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The request format is invalid"
+          }
+        }
+      }
+    },
+    "额度不足，或没开通文本翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The quota is too low, or text translation isn’t activated"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

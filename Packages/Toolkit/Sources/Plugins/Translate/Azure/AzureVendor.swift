@@ -1,17 +1,18 @@
 import Foundation
 import TranslateCommon
+import Words
 
 /// `POST /translate?api-version=2026-06-06`。一段一个 `inputs` 项，译文逐段对齐。
 /// 不写部署、语气等选项：它们按别的方式收费。
 public struct AzureVendor: TranslationVendor {
     private let systemRegion: String?
     /// - Parameter systemRegion: 系统地区，决定葡萄牙语用哪种变体；与服务里填的 Azure 区域无关。
-    public init(systemRegion: String? = Locale.current.region?.identifier) { self.systemRegion = systemRegion }
+    public init(systemRegion: String? = Locale.current.region?.identifier) { self.systemRegion = systemRegion }   // 不译：系统地区决定译成哪种变体，与界面语言无关
 
     public var kind: String { "azure" }
     public var isMetered: Bool { true }
     /// 条款只要求让人看出是自动翻译。
-    public var credit: VendorCredit? { VendorCredit(text: "由微软机器翻译", link: URL(string: "https://www.microsoft.com/translator/")) }
+    public var credit: VendorCredit? { VendorCredit(text: tr("由微软机器翻译"), link: URL(string: "https://www.microsoft.com/translator/")) }
     public var languages: (from: [LanguageID], to: [LanguageID]) { (AzureLanguages.all, AzureLanguages.all) }
 
     private static let segmentLimit = 1000, characterLimit = 50_000
@@ -44,7 +45,7 @@ public struct AzureVendor: TranslationVendor {
         if let region = fields.region?.trimmingCharacters(in: .whitespacesAndNewlines), !region.isEmpty { headers["Ocp-Apim-Subscription-Region"] = region }
         return VendorAuth(headers: headers)
     }
-    public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String { "\(characters(request).formatted()) 字符，F0 档免费，其他档按量计费" }
+    public func costNote(_ request: TranslationRequest, fields: VendorFields) -> String { tr("\(characters(request)) 字符，F0 档免费，其他档按量计费") }
 
     public func parse(status: Int, body: Data, request: TranslationRequest) -> Result<TranslationOutput, TranslationFailure> {
         guard 200..<300 ~= status else { return .failure(failure(status, body, request)) }
@@ -73,8 +74,8 @@ public struct AzureVendor: TranslationVendor {
         let code = try? JSONDecoder().decode(Reply.self, from: body).error.code
         let unlisted = TranslationFailure.server(code ?? status)
         switch code {
-        case 401000: return .refused("密钥或区域不对", .setUp)
-        case 401015: return .refused("这是语音服务的密钥", .setUp)
+        case 401000: return .refused(tr("密钥或区域不对"), .setUp)
+        case 401015: return .refused(tr("这是语音服务的密钥"), .setUp)
         case 403000: return .forbidden
         case 403001: return .quota(.monthly)
         case 400050, 400072, 400077: return tooLong(request) ?? unlisted   // 没超过已知的上限，就不能写成「300 / 50,000 字符」
@@ -83,7 +84,7 @@ public struct AzureVendor: TranslationVendor {
         case 400036: return .unsupported(request.to)
         case let code? where code / 1000 == 429: return .rateLimited
         // 没有业务码时只能看状态。401 分不出是密钥错还是区域错。
-        case nil where status == 401: return .refused("密钥或区域不对", .setUp)
+        case nil where status == 401: return .refused(tr("密钥或区域不对"), .setUp)
         case nil where status == 429: return .rateLimited
         default: return unlisted
         }

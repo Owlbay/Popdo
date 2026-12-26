@@ -75,6 +75,53 @@ import TranslateTestSupport
         let row = screen.view.bar.subviews.filter { !$0.isHidden }.map(\.frame).sorted { $0.minX < $1.minX }
         for (left, right) in zip(row, row.dropFirst()) { #expect(left.maxX <= right.minX) }
     }
+    /// 界面语言一个进程只定一次，所以另起一个英文的。
+    @Test("英文的字长：各种宽度下顶栏与语言都不出界、不相叠，收短的看得到全文") func english() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Languages.name("zh-Hans") == "Chinese, Simplified")   // 确实是英文界面
+            try await PanelViewTests.fitsEnglish()
+        }
+    }
+    private static func fitsEnglish() async throws {
+        let desk = Desk(), model = await desk.done(.lines(Array(repeating: TextLine("a"), count: 1234))), screen = Screen(desk, model)
+        desk.kit.handoff.offers = [FakeResultHandoff.pin]
+        for width in stride(from: 360, through: 1000, by: 20) {
+            screen.panel.setContentSize(CGSize(width: CGFloat(width), height: 420))
+            screen.layOut()
+            let buttons = screen.controls().filter { $0 is NSButton || $0 === screen.view.bar.subviews[1] }, frames = buttons.map(screen.frame)
+            #expect(frames.allSatisfy(screen.view.bounds.contains), "\(width)")
+            for (index, one) in frames.enumerated() { #expect(!frames.dropFirst(index + 1).contains(where: one.intersects), "\(width)") }
+            for case let button as PanelButton in buttons where button.frame.width < button.intrinsicContentSize.width { #expect(button.toolTip == button.face.title, "\(width)") }
+        }
+        // 默认大小下一样都不用收短，语言选择就在顶栏里。
+        screen.panel.setContentSize(PanelLayout.standard)
+        screen.layOut()
+        let count = try #require(screen.controls().first { ($0 as? NSTextField)?.stringValue == "1,234 lines" })
+        #expect(count.toolTip == nil && count.frame.width >= count.cell!.cellSize.width)
+        #expect(screen.controls().allSatisfy { !($0 is PanelButton) || $0.frame.width == $0.intrinsicContentSize.width } && screen.view.languages.isInBar)
+    }
+    @Test("从宽拖窄：语言选择离开顶栏后，不再给它留地方，与直接开成那么窄的一样") func narrowing() async throws {
+        try await PanelViewTests.narrows()
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Languages.name("zh-Hans") == "Chinese, Simplified")
+            try await PanelViewTests.narrows()
+        }
+    }
+    private static func narrows() async throws {
+        let desk = Desk(), screen = Screen(desk, await desk.done())
+        for width in [500, 360] as [CGFloat] {
+            let size = CGSize(width: width, height: 420), other = Desk(), fresh = Screen(other, await other.done(), size)
+            screen.panel.setContentSize(PanelLayout.standard)
+            screen.layOut()
+            #expect(screen.view.languages.isInBar)
+            screen.panel.setContentSize(size)
+            screen.layOut()
+            #expect(!screen.view.languages.isInBar && screen.view.bar.subviews.map(\.frame) == fresh.view.bar.subviews.map(\.frame), "\(width)")
+            if width == 500 { #expect(screen.controls().allSatisfy { !($0 is PanelButton) || $0.frame.width == $0.intrinsicContentSize.width }) }
+        }
+    }
     @Test("打字改的是原文，译文随即过期并划掉") func typing() async throws {
         let desk = Desk(), model = await desk.done(.text("one")), screen = Screen(desk, model)
         screen.view.source.text.insertText("!", replacementRange: NSRange(location: 3, length: 0))

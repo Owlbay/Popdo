@@ -87,6 +87,37 @@ import TranslateTestSupport
         model.edit("x")
         #expect(!model.needsReview)
     }
+    /// 界面语言一个进程只定一次，所以另起一个英文的。
+    @Test("英文的字长：卡与自己开的选区里那一条都放得下，收短的看得到全文") func english() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Languages.name("zh-Hans") == "Chinese, Simplified")   // 确实是英文界面
+            try await RegionCardTests().fitsEnglish()
+        }
+    }
+    private func fitsEnglish() async throws {
+        let desk = Desk()
+        Self.translate(desk)
+        let model = await desk.done(.lines(Self.lines(confidence: 0.5)))
+        let plain = shown(laid(model)).compactMap { $0 as? PanelButton }
+        #expect(plain.count == 3 && plain.allSatisfy { $0.frame.width == $0.intrinsicContentSize.width })
+        // 再多一个「校对」、一个「钉住」，就要收短了。
+        desk.kit.handoff.offers = [FakeResultHandoff.pin, ActionDescriptor(id: "ocr.text.review", title: "校对", accepts: [.lines], entries: [.resultPanel])]
+        #expect(await eventually { model.needsReview })
+        let card = laid(model), buttons = shown(card).filter { $0 is NSButton }, frames = buttons.map { frame($0, in: card) }
+        #expect(buttons.count == 6 && zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX } && frames.allSatisfy { $0.minX >= 10 && $0.maxX <= RegionCard.width - 10 })
+        for case let button as PanelButton in buttons where button.frame.width < button.intrinsicContentSize.width { #expect(button.toolTip == button.face.title) }
+        for notice in [PanelNotice.reading, .noText, .moved] {
+            let bar = RegionBar(notice) { _ in }, home = Offscreen.host(bar)
+            home.layOut(width: bar.intrinsicContentSize.width, height: bar.intrinsicContentSize.height)
+            withExtendedLifetime(home) {}
+            let frames = shown(bar).map { frame($0, in: bar) }.sorted { $0.minX < $1.minX }
+            #expect(frames.allSatisfy(bar.bounds.contains) && zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX })
+        }
+    }
+    @Test("选区里那一条，中文仍是 318 宽") func bar() {
+        #expect([PanelNotice.reading, .noText, .moved].map { RegionBar($0) { _ in }.intrinsicContentSize } == Array(repeating: CGSize(width: 318, height: 44), count: 3))
+    }
     @Test("语向按钮里分源语言与目标语言两栏") func direction() {
         let options = [LanguageOption(id: "en"), LanguageOption(id: "zh-Hans")]
         let menu = PanelMenus.direction(from: PanelMenus.languages(options, selected: nil, hasAuto: true) { _ in }, to: PanelMenus.languages(options, selected: "zh-Hans", hasAuto: false) { _ in })
