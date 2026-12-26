@@ -38,8 +38,9 @@ import ToolkitTestSupport
     let bench: Bench, engine: FakeOcrEngine, clipboard = TextClipboard(), handoff: FakeHandoff, fakes: HostFakes
     let selection: FakeSelection?
     /// - Parameter hasSelection: 假即没有截图那一套，也没有剪贴板历史。
-    init(_ result: Recognition = .of(["one", "two", "three"]), offers: [ActionDescriptor] = [], source: FakeEngineSource? = nil, hasSelection: Bool = true) {
-        engine = FakeOcrEngine(); engine.result = .success(result)
+    /// - Parameter system: 系统引擎的替身。出图时用正式引擎的名字。
+    init(_ result: Recognition = .of(["one", "two", "three"]), offers: [ActionDescriptor] = [], source: FakeEngineSource? = nil, hasSelection: Bool = true, system: FakeOcrEngine = FakeOcrEngine()) {
+        engine = system; engine.result = .success(result)
         OcrStandIn.engine = engine
         // 别的套件同时在主线程上建窗口，默认的 200 毫秒机器忙时不够停用收场。
         bench = Bench([PluginManifest(id: "ocr", title: "ocr", components: [OcrStandIn.manifest])], types: [OcrStandIn.self], grace: .seconds(3))

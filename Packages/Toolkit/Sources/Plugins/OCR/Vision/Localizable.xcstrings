@@ -1,12 +1,197 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "「%@」用不了" : {
+      "comment" : "识别服务用不了；%@ 是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” is unavailable"
+          }
+        }
+      }
+    },
+    "%@ / %lld 段" : {
+      "comment" : "长图识别进度：已认段数 / 总段数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@ / %2$lld part"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@ / %2$lld parts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$lld 段"
+          }
+        }
+      }
+    },
+    "%@ / %lld 行" : {
+      "comment" : "校对窗口：勾选行数 / 总行数",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@ / %2$lld line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@ / %2$lld lines"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$lld 行"
+          }
+        }
+      }
+    },
+    "%@ %lld 行" : {
+      "comment" : "按钮：动词（复制、翻译）加勾选的行数。最窄的顶栏放不下写全的 Lines",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ (%2$lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$lld 行"
+          }
+        }
+      }
+    },
+    "%@ MB，服务上限 %@ MB" : {
+      "comment" : "图太大：图的大小，服务收得下的大小",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ MB (limit %2$@ MB)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ MB，服务上限 %2$@ MB"
+          }
+        }
+      }
+    },
+    "%@ MB，超过服务上限" : {
+      "comment" : "图太大：图的大小",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ MB, over limit"
+          }
+        }
+      }
+    },
     "OCR、提取文字、识别文字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "OCR, extract text, text recognition, live text, read text"
+          }
+        }
+      }
+    },
+    "仅这次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Just This Once"
+          }
+        }
+      }
+    },
+    "保留换行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keep Line Breaks"
+          }
+        }
+      }
+    },
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "先结束正在进行的任务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Finish the current task first"
+          }
+        }
+      }
+    },
+    "全选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select All"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "剪贴板" : {
+      "comment" : "校对窗口标题旁：图从哪里来",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clipboard"
           }
         }
       }
@@ -21,12 +206,53 @@
         }
       }
     },
+    "剪贴板里没有图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No image on the clipboard"
+          }
+        }
+      }
+    },
+    "原图" : {
+      "comment" : "旁白：左边的原图",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Original image"
+          }
+        }
+      }
+    },
+    "发送…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Send…"
+          }
+        }
+      }
+    },
     "取字、快速取字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "grab text, quick OCR, OCR to clipboard"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
           }
         }
       }
@@ -41,12 +267,169 @@
         }
       }
     },
+    "可能认错" : {
+      "comment" : "行尾警告的旁白与悬停提示",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "May be wrong"
+          }
+        }
+      }
+    },
+    "合并段落" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Merge Paragraphs"
+          }
+        }
+      }
+    },
+    "图片改过了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The image changed"
+          }
+        }
+      }
+    },
+    "在窗口中校对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Review in Window"
+          }
+        }
+      }
+    },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "复制 %lld 行" : {
+      "comment" : "按钮的悬停提示与旁白名称，写全是几行",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Copy %lld Line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Copy %lld Lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "复制文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Text"
+          }
+        }
+      }
+    },
+    "复制时" : {
+      "comment" : "「保留换行／合并段落」这一项的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "When Copying"
+          }
+        }
+      }
+    },
+    "多栏，顺序可能不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Multiple columns. The order may be off"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "截图" : {
+      "comment" : "校对窗口标题旁：图从哪里来",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot"
+          }
+        }
+      }
+    },
     "截图识字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Recognize Text in Area"
+          }
+        }
+      }
+    },
+    "有几行可能断开了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Some lines may be split"
+          }
+        }
+      }
+    },
+    "服务" : {
+      "comment" : "设置里通往「服务」页的一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Services"
+          }
+        }
+      }
+    },
+    "服务设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Service Settings…"
           }
         }
       }
@@ -71,12 +454,200 @@
         }
       }
     },
+    "框选识字时才读取屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reads the screen only while you select an area to recognize"
+          }
+        }
+      }
+    },
+    "没有文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No text"
+          }
+        }
+      }
+    },
+    "没有认完，后面还有文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not all of the text was recognized"
+          }
+        }
+      }
+    },
+    "没有识字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Recognize Text"
+          }
+        }
+      }
+    },
+    "现在不能这样做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t do that right now"
+          }
+        }
+      }
+    },
+    "用不了" : {
+      "comment" : "设置里首选识别服务找不到时",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Unavailable"
+          }
+        }
+      }
+    },
+    "用系统识别" : {
+      "comment" : "按钮：改用系统自带的识别",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use System"
+          }
+        }
+      }
+    },
+    "系统" : {
+      "comment" : "系统自带的识别服务",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System"
+          }
+        }
+      }
+    },
+    "编辑" : {
+      "comment" : "校对窗口标题旁：图来自编辑",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markup"
+          }
+        }
+      }
+    },
+    "缩小范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Shrink Area"
+          }
+        }
+      }
+    },
+    "翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate"
+          }
+        }
+      }
+    },
+    "翻译 %lld 行" : {
+      "comment" : "按钮的悬停提示与旁白名称，写全是几行",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Translate %lld Line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Translate %lld Lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "识别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognize"
+          }
+        }
+      }
+    },
+    "识别中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognizing…"
+          }
+        }
+      }
+    },
+    "识别出的文字" : {
+      "comment" : "旁白：认出的文字列表",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognized text"
+          }
+        }
+      }
+    },
     "识别剪贴板图片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Recognize Clipboard Image"
+          }
+        }
+      }
+    },
+    "识别失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognition failed"
+          }
+        }
+      }
+    },
+    "识别整张" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognize Whole Image"
           }
         }
       }
@@ -91,12 +662,106 @@
         }
       }
     },
+    "识别服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognition Service"
+          }
+        }
+      }
+    },
+    "识别进度" : {
+      "comment" : "旁白：进度条",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognition progress"
+          }
+        }
+      }
+    },
     "识字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Text Recognition"
+          }
+        }
+      }
+    },
+    "识字服务用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Text recognition is unavailable"
+          }
+        }
+      }
+    },
+    "识字校对" : {
+      "comment" : "固定按键页的界面名：校对窗口",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Text Review"
+          }
+        }
+      }
+    },
+    "贴图" : {
+      "comment" : "校对窗口标题旁：图来自贴图",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
+    "还没发送" : {
+      "comment" : "外接服务要用户点了才发",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not sent yet"
+          }
+        }
+      }
+    },
+    "选文件…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose File…"
+          }
+        }
+      }
+    },
+    "重新选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select Again"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
           }
         }
       }

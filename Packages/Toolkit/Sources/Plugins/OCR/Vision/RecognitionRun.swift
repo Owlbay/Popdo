@@ -31,7 +31,7 @@ import OCRCommon
         // 单独放进一个任务，「正在运行」页才停得了它；调用方自己取消照样传进来。
         let work = Task { [owner] () -> Result<Recognition, OcrFailure> in
             do throws(ActionError) {
-                return try await owner.run("识字", following: version, work: {
+                return try await owner.run(Wording.title, following: version, work: {
                     do throws(OcrFailure) {
                         return Result<Recognition, OcrFailure>.success(try await engine.recognize(image, region: region, following: version) { done, total in Task { @MainActor in report(done, total) } })
                     } catch { return .failure(error) }

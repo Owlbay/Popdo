@@ -2,6 +2,7 @@ import Contracts
 import OCRCommon
 @testable import OCRVision
 import Testing
+import Words
 
 @Suite struct 文案 {
     @Test func 与设计逐条相同() {
@@ -20,6 +21,12 @@ import Testing
         #expect(Wording.tooLarge(10 << 20 + 1, limit: 10 << 20) != "10 MB，服务上限 10 MB")
         #expect(Wording.tooLarge(12 << 20, limit: nil) == "12 MB，超过服务上限")
         #expect(Wording.unavailable("视觉模型") == "「视觉模型」用不了")
+    }
+    /// 同一句里的两个数写法要一样，过千时才看得出。
+    @Test func 过千的两个数() {
+        let thousands = { (n: Int) in n.formatted(.number.locale(Words.locale)) }
+        #expect(Wording.count(1200, of: 1500) == "\(thousands(1200)) / \(thousands(1500)) 行")
+        #expect(Wording.parts(1200, 1500) == "\(thousands(1200)) / \(thousands(1500)) 段")
     }
     @Test func 来源与原因() {
         #expect([OcrOrigin.screenshot, .clipboard, .file("a.png"), .pin, .editor, .other].map(Wording.origin) == ["截图", "剪贴板", "a.png", "贴图", "编辑", nil])

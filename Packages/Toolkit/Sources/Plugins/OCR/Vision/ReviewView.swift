@@ -33,6 +33,9 @@ final class ReviewTopBar: NSView {
         engine.autoenablesItems = false
         engine.target = self; engine.action = #selector(chosen)
         engine.cell?.setAccessibilityLabel(Wording.engine)
+        // 窗口最窄时按钮和标题都让不出来：先让来源，再让这里的服务名，悬停看得到全名。
+        engine.cell?.lineBreakMode = .byTruncatingTail
+        engine.setContentCompressionResistancePriority(.init(260), for: .horizontal)
         let room = NSView()
         room.setContentHuggingPriority(.init(1), for: .horizontal)
         for view in [title, detail, room, engine, narrow, rule, translate, copy] { row.addArrangedSubview(view) }
@@ -59,12 +62,13 @@ final class ReviewTopBar: NSView {
         if narrow.toolTip != name { narrow.toolTip = name; narrow.cell?.setAccessibilityLabel(name) }
         let count = model.engine.info.givesLines ? model.chosen.count : 0
         translate.isHidden = model.translation == nil
-        translate.say(Wording.button(Wording.translate, count))
-        copy.say(model.isCopied ? Wording.copied : Wording.button(Wording.copy, count))
+        translate.say(Wording.button(Wording.translate, count), full: Wording.translateFull(count))
+        copy.say(model.isCopied ? Wording.copied : Wording.button(Wording.copy, count), full: model.isCopied ? Wording.copied : Wording.copyFull(count))
         for button in [translate, copy] { button.isEnabled = model.canSend }
     }
     private func fillEngines() {
         engine.list(model, withSettings: model.canOpenServices)
+        engine.toolTip = engine.titleOfSelectedItem
     }
     @objc private func chosen() {
         if let id = engine.chosenEngine { model.choose(id) } else {

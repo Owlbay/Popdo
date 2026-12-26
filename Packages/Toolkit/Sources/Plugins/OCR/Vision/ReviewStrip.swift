@@ -191,7 +191,7 @@ final class ReviewStripView: NSView {
         case .progress(let value):
             indicator.isIndeterminate = false
             indicator.maxValue = 1; indicator.doubleValue = value
-            indicator.setAccessibilityLabel("识别进度")
+            indicator.setAccessibilityLabel(Wording.progressName)
             bar = indicator
         }
         return indicator
@@ -219,11 +219,12 @@ final class LabelButton: FloatingBarButton {
         return image
     }
     /// 旁白与提示一起换。
-    func say(_ words: String) {
+    /// - Parameter full: 按钮上写不下的完整说法，只给旁白与悬停提示。
+    func say(_ words: String, full: String? = nil) {
         guard title != words else { return }
         attributedTitle = NSAttributedString(string: words, attributes: [.font: Self.words, .foregroundColor: isPrimary ? NSColor.alternateSelectedControlTextColor : .labelColor])
-        cell?.setAccessibilityLabel(words)
-        toolTip = words
+        cell?.setAccessibilityLabel(full ?? words)
+        toolTip = full ?? words
         invalidateIntrinsicContentSize()
     }
     override var intrinsicContentSize: NSSize {

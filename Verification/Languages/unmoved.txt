@@ -6,7 +6,6 @@ App/Shell/Search
 Packages/Toolkit/Sources/Core/Contracts/FileWork.swift
 Packages/Toolkit/Sources/Core/Contracts/SearchSource.swift
 Packages/Toolkit/Sources/Plugins/Clipboard
-Packages/Toolkit/Sources/Plugins/OCR
 Packages/Toolkit/Sources/Plugins/Search
 Packages/Toolkit/Sources/Plugins/Speech/External
 Packages/Toolkit/Sources/Plugins/Translate
