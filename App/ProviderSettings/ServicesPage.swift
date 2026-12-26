@@ -78,13 +78,13 @@ struct ServicesPage: View {
     // MARK: 已添加
 
     /// 状态列随最宽的那个字放宽，中文都在 76 以内。再宽就截断，免得挤掉名称，全文在提示里。
-    private var statusWidth: CGFloat { model.entries.map { ProviderStatus(connection: $0.connection, capability: $0.capability).width }.reduce(76, max) }
+    private var statusWidth: CGFloat { model.entries.map { ProviderStatus(connection: $0.connection, capability: $0.capability, hasAppSecret: $0.service.kind.hasAppSecret).width }.reduce(76, max) }
     private func entry(_ entry: ProviderEntry, _ cursor: RowCursor) -> some View {
         Button { model.edit(entry.id) } label: {
             SettingsRow(.component, entry.service.name, symbol: entry.symbol) {
                 Image(systemName: entry.service.purpose.symbol).font(.system(size: 12)).foregroundStyle(.quiet)
                     .frame(width: max(24, 58 - (statusWidth - 76)), alignment: .leading).accessibilityLabel(tr("用于\(entry.service.purpose.title)"))
-                ProviderStatus(connection: entry.connection, capability: entry.capability).frame(width: statusWidth, alignment: .leading)
+                ProviderStatus(connection: entry.connection, capability: entry.capability, hasAppSecret: entry.service.kind.hasAppSecret).frame(width: statusWidth, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.quiet).frame(width: 14, alignment: .trailing).accessibilityHidden(true)
             } detail: { HostText(host: entry.service.endpoint.host) }
                 .lineLimit(1).contentShape(.rect)
@@ -129,9 +129,11 @@ private struct Shrinkable: Layout {
 /// 一份服务现在的状态，只显示一个。连接在前：密钥不对时，能不能用无从谈起。
 struct ProviderStatus: View {
     let connection: ConnectionState, capability: CapabilityState
+    var hasAppSecret = false
+    private var invalidKey: String { hasAppSecret ? tr(key: .init("secret.app.invalid", defaultValue: "密钥无效", comment: "有道的那一格叫 App Secret")) : tr("密钥无效") }
     var body: some View {
         switch (connection, capability) {
-        case (.invalidKey, _): StatusMark(.failure, tr("密钥无效"))
+        case (.invalidKey, _): StatusMark(.failure, invalidKey)
         case (.needsRetest, _): plain(tr("要重新测试"))
         case (_, .incompatible(let reason)): plain(reason.text)
         case (_, .verified): VerifiedMark()
@@ -142,7 +144,7 @@ struct ProviderStatus: View {
     /// 一行写得下要多宽，最多 124。认不出的旧原因不知道多长，不算。
     var width: CGFloat {
         let (text, mark): (String, CGFloat) = switch (connection, capability) {
-        case (.invalidKey, _): (tr("密钥无效"), 20)
+        case (.invalidKey, _): (invalidKey, 20)
         case (.needsRetest, _): (tr("要重新测试"), 0)
         case (_, .incompatible(.other)): ("", 0)
         case (_, .incompatible(let reason)): (reason.text, 0)

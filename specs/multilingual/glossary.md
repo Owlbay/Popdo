@@ -485,13 +485,13 @@
 | 关闭 | Turn Off | `feature.off` | `ActivitySnapshot.swift:86、93` | 关掉一项功能的按钮。照第 8 节草案；规格第 1 节举例写的是 Off，但这两处是按钮，要动词 |
 | 关闭 | Off | `state.off` | `SnapTab.swift:20` | 选项「关闭 / 直接拖动 / 按住按键」，说的是状态 |
 | 打开 | Turn On | `feature.on` | `ChooseComponentsView.swift:30` | 首次打开功能时勾完组件的按钮；中文虽写「打开」，做的是开启 |
-| 保存 | Keep | `history.keep` | `HistoryConsent.swift:30、32`、`HistorySettingsSection.swift:165`；`feat/clipboard-unlimited` 的 `HistoryConsent.swift:78、83`、`HistorySettingsSection.swift:294` | 保存多久、保存多少条 |
+| 保存 | Keep | `history.keep` | `HistoryConsent.swift:30、32`、`feat/clipboard-unlimited` 的 `HistoryConsent.swift:78、83` | 开启确认里：保存多久、保存多少条 |
 | 继续 | Continue | `step.continue` | `KindPickerSheet.swift:30`、`SystemPermissions.swift:120` | 进入下一步 |
 | 编辑 | Edit | `menu.edit` | `MainMenu.swift:15` | 菜单栏的「编辑」菜单 |
 | 放大 | Zoom In | `view.zoomIn` | `EditorBars.swift:495`、`EditorComponent.swift:26`、`PinComponent.swift:401`（固定键 `capture.editor.key.zoomIn`） | 看图时放大 |
 | 缩小 | Zoom Out | `view.zoomOut` | `EditorBars.swift:494`、`EditorComponent.swift:27`、`PinComponent.swift:401`（固定键 `capture.editor.key.zoomOut`） | 看图时缩小 |
 | 窗口 | Window | `window.one` | `MainMenu.swift:20`、`PanelView.swift:27`、`PrepBar.swift:55`、`LiveTargets.swift:66` | 菜单栏的「窗口」菜单，或单独一扇窗 |
-| 文件 | File | `file.one` | `HistoryPanelView.swift:174`、`IntakeDrop.swift:27` | 单个文件；后一处拼进「读不了「文件」」 |
+| 文件 | File | `file.one` | `HistoryPanelView.swift:174` | 单个文件 |
 | 图片 | Image | `image.one` | `IntakeDrop.swift:19`、`HistoryPanelView.swift:181`、`RequestSummary.swift:48、55` | 单张图片 |
 | 图片 | Pictures | `folder.pictures` | `FileQuery.swift:180` | 访达里的「图片」文件夹 |
 | 应用 | App | `app.one` | `AppDirectory.swift:29` | 取不到名字的应用 |
@@ -505,6 +505,25 @@
 | 录屏 | Screen Recording | `permission.screen` | `PermissionsDataModel.swift:43`、`FailureNotice.swift:116`、`HistoryComponent.swift:547` | 权限的短名，跟界面语言，照 T06 用 `tr(key:)`；T06 给一份，T22、T25 把三处换成引用 |
 | 录屏 | Screen Recording | `recording.screen` | `VideoComponent.swift:100、178、181`、`Take.swift:66`、`DictationSession.swift:107` | 录下的内容，或正在进行的那件事：未保存列表、「录屏正在用麦克风」「回到录屏」。不是命令 |
 | 录动图 | GIF Recording | `recording.gif` | `GIFComponent.swift:125、214`、`GIFTake.swift:74` | 同上，还没录完时的名字；录完的那一处写「动图」，照第 1 节的 GIF |
+| 视频 | Screen Recording | `busy.video` | `FailureNotice.swift` | 「先结束正在进行的「视频」」，说的是正在录的屏 |
+| 动图 | GIF Recording | `busy.gif` | 同上 | 同上，正在录的动图 |
+| 录屏 | Couldn’t Record Screen | `record.video.failed` | `VideoComponent.swift` | 没录成时提示的标题 |
+| 录动图 | Couldn’t Record GIF | `record.gif.failed` | `GIFComponent.swift` | 同上 |
+| 长截图 | Couldn’t Capture | `capture.scroll.failed` | `ScrollComponent.swift` | 没截成时提示的标题 |
+| 录制出错。 | Screen capture failed. | `scroll.failed` | `ScrollComponent.swift` | 长截图没截到的原因 |
+| 没有保存：%1$@ | %1$@ | `save.failed.file` | `VideoResult.swift`、`GIFResult.swift` | 原因自己就说没存成，英文不再说一遍 |
+| 不保存就会丢失。 | Your changes will be lost if you don’t save them. | `editor.unsaved.detail` | `EditorWindow.swift` | 丢的是修改，不是图片 |
+| 保存 | History Limits | `history.limits` | `HistorySettingsSection.swift` | 分组标题：保存时间、最多条数、最大容量 |
+| 不限 | Any | `cleanup.any` | `CleanupSheet.swift` | 清理的条件：什么时间、多大都算 |
+| 清除 | None | `shortcut.none` | `ShortcutsPage.swift` | 批量改键的新值：改完就没有快捷键了 |
+| 读不了「文件」 | Can’t read the file | `intake.unreadableFile` | `IntakeItem.swift` | 不知道文件名时 |
+| 翻译 | Translation | `translate.task` | 翻译的四处占用名 | 正在译的这件事 |
+| 没有复制 | Couldn’t copy the translation | `translate.copyFailed` | `PanelModel.swift` | 译文下面的一句原因，不是标题 |
+| 没有钉住 | Couldn’t pin the translation | `translate.pinFailed` | `PanelModel.swift` | 同上 |
+| 密钥 | app secret | `secret.app` | `ExternalError.swift`、`PanelCopy.swift` | 有道那一格叫 App Secret；放在句子里小写 |
+| 密钥无效 | Invalid app secret | `secret.app.invalid` | 服务页、服务菜单、提示窗 | 同上 |
+| 改密钥… | Change App Secret… | `secret.app.change` | `ProviderDialogs.swift`、`PanelCopy.swift` | 同上，按钮 |
+| 去申请 | Installation Guide | `service.install` | `ProviderFormSheet.swift` | LibreTranslate 要自己装，点开的是安装说明 |
 | 快捷键 | Shortcut | `shortcut.one` | `CommandSource.swift:32` | 搜索结果详情里单个组合键的标签：快捷键 ⌃⌘S |
 
 规格第 1 节点名的五个字，`关闭`、`打开`、`保存` 在上面。另外两个现在不用另起键名：整条就是「录制」的四处都是名词 Recording；整条就是「中」的四处都是中等 Medium，「居中」是另一个词。

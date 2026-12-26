@@ -331,6 +331,9 @@ import Testing
         #expect(await eventually { !bench.asked.isEmpty })
         #expect(bench.asked.first?.text == "Invalid app secret" && bench.asked.first?.buttons.first == "Change App Secret…")
         #expect(await eventually { bench.model.sheet?.form?.failure(in: .secret) == "Youdao didn’t accept this app secret" })
+        // 服务页那一行也这么叫，而且写得下。
+        let mark = ProviderStatus(connection: .invalidKey, capability: .untested, hasAppSecret: true), host = NSHostingView(rootView: mark)
+        #expect(elements(host).map(\.name).contains("Invalid app secret") && host.fittingSize.width <= mark.width)
     }
     /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。正在填别的表单时，提示窗只说原因，那一句也要叫 app secret。
     @Test(.enabled(if: Words.language == .en)) func 英文里正在填别的表单_有道的原因也叫AppSecret() async throws {
