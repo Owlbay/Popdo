@@ -103,7 +103,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esc to Cancel"
+            "value" : "Esc to cancel"
           }
         }
       }
@@ -319,7 +319,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scroll to include more or less · Esc to Cancel"
+            "value" : "Scroll to include more or less · Esc to cancel"
           }
         }
       }

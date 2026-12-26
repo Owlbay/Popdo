@@ -1159,7 +1159,61 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esc to Cancel"
+            "value" : "Esc to cancel"
+          }
+        }
+      }
+    },
+    "favorites.add" : {
+      "comment" : "动作：把命令放进菜单栏的常用项。文件、应用的「固定」是另一回事",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Favorites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "固定"
+          }
+        }
+      }
+    },
+    "favorites.on" : {
+      "comment" : "旁白：这条命令已在菜单栏的常用项里",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Favorites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已固定"
+          }
+        }
+      }
+    },
+    "favorites.remove" : {
+      "comment" : "动作：把命令移出菜单栏的常用项",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Favorites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "取消固定"
           }
         }
       }
@@ -1278,24 +1332,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit"
-          }
-        }
-      }
-    },
-    "pin.add" : {
-      "comment" : "把一条固定住，动作",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "固定"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pin"
           }
         }
       }
@@ -2380,22 +2416,12 @@
         }
       }
     },
-    "取消固定" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin"
-          }
-        }
-      }
-    },
     "取消固定「%@」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unpin “%@”"
+            "value" : "Remove “%@” from Favorites"
           }
         }
       },

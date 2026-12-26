@@ -1,6 +1,6 @@
 # 用词表
 
-状态：已定。用户 2026-12-25 看过需要拿主意的 12 个名字，全部按推荐定；其余照规格草案与苹果的说法。以后要改先问用户。
+状态：已定。用户 2026-12-25 看过需要拿主意的 12 个名字，全部按推荐定；其余照规格草案与苹果的说法。看过中英对照页后，用户 2026-12-26 又定了三处：微软翻译、命令的「固定」、Esc 取消。以后要改先问用户。
 
 规格第 8 节的用词从这里取。写英文之前先查这张表：表里有的整条照抄，没有的照文末「写法」自己写，不另起叫法。
 
@@ -307,12 +307,13 @@
 | 服务设置… | Service Settings… | `Wording.swift:14、60`、`SettingsView.swift:21`、`PanelControls.swift:167` 等（5 处） | main | — |
 | 添加服务… | Add Service… | `Wording.swift:59`、`AddServiceAccessory.swift:23、21`（3 处） | main | — |
 | 添加应用 | Add App | `HistorySettingsSection.swift:214、216`、`ExcludedTab.swift:14、21`（4 处） | main | — |
-| 添加常用项 | Add Favorite | `FavoritesSection.swift:125、126、134`（4 处） | main | — |
+| 添加常用项 | Add Favorite | `FavoritesSection.swift:126、127、135`（4 处） | main | — |
+| 取消固定「%@」 | Remove “%@” from Favorites | `FavoritesSection.swift:59`（1 处） | main | 旁白；%@ 是命令的名称。其余「固定」见第 3 节 |
 | 添加排除项 | Add Exclusion | `ExcludeEditor.swift:19`、`ExcludeSection.swift:18`（3 处） | main | — |
 | 取消穿透 | Turn Off Click-Through | `PinComponent.swift:139`、`PinMarks.swift:49`（2 处） | main | 「取消鼠标穿透」的短写 |
 | 不录麦克风 | Don’t Record Microphone | `PrepBar.swift:92`、`LivePreparing.swift:23、24、26`（4 处） | main | — |
 | 只用系统自带 | Use Built-In Services Only | `ServicesPage.swift:27、28`、`RequestReviewSheet.swift:64`（3 处） | main | 不外发，只用 macOS 自带的 |
-| Esc 取消 | Esc to Cancel | `KeyCapture.swift:123`、`MapView.swift:20`、`ActiveSelection.swift:37、38、39`（5 处） | main | — |
+| Esc 取消 | Esc to cancel | `KeyCapture.swift:125`、`MapView.swift:21`、`ActiveSelection.swift:38、40、41`（5 处） | main | 是提示不是按钮，只大写句首；放在别的提示后面也这样写 |
 
 ### 页面、分组与设置项
 
@@ -321,11 +322,12 @@
 | 通用 | General | `GeneralPage.swift:14、38`（2 处） | main | — |
 | 快捷键 | Keyboard Shortcuts | `Composition.swift:179`、`FirstRunView.swift:52`、`ShortcutsPage.swift:54、98` 等（6 处） | main | 不单写 Shortcuts：那是苹果的「快捷指令」。侧栏可用 106，它要 120，超 14，由 T21 处理。单说一个组合键见第 3 节 |
 | 服务 | Services | `Services+Registration.swift:6`、`ServicesPage.swift:21`、`Wording.swift:14` 等（4 处） | main | 单说一家服务见第 3 节 |
+| 微软翻译 | Azure Translator | `ProviderKind.swift:90`（1 处） | main | 不写 Microsoft Translator。没改过名的服务靠这个译名认，英文发布以后别再改 |
 | 权限与数据 | Permissions & Data | `Composition.swift:180`、`PermissionsDataPage.swift:14`（2 处） | main | 侧栏超 12，规格第 11 节已列 |
 | 正在运行 | Running | `RunningPage.swift:15`、`Running+Registration.swift:6`（2 处） | main | — |
 | 功能 | Features | `FeaturesPage.swift:14、19、119`（3 处） | main | — |
 | 设置 | Settings | `FeatureSource.swift:45、53、70`、`PopdoSettingsWindow.swift:62`（4 处） | main | — |
-| 菜单栏常用项 | Menu Bar Favorites | `FavoritesSection.swift:8`（1 处） | main | — |
+| 菜单栏常用项 | Menu Bar Favorites | `FavoritesSection.swift:9`、`GeneralPage.swift:42`（2 处） | main | — |
 | 图片 | Images | `Categories.swift:5`、`HistoryPanelModel.swift:10`（2 处） | main | 分组名。单张图片、访达的「图片」文件夹见第 3 节 |
 | 语言 | Language | `Categories.swift:5`、`SettingsView.swift:24`、`TranscriptionAdapters.swift:36` 等（5 处） | main | — |
 | 其他 | Other | `Categories.swift:5`（1 处） | main | — |
@@ -501,6 +503,9 @@
 | 识别 | Recognition | `dictation.recognition` | `SettingsView.swift:19、20`（听写） | 听写用哪一家识别 |
 | 播放 | Playback | `gif.playback` | `GIFPanel.swift:38` | 动图循环还是只放一遍 |
 | 收藏 | Starred | `clip.starred` | `HistoryPanel.swift:77`、`HistoryPanelView.swift:162`；`feat/clipboard-unlimited` 的 `CleanupSheet.swift:69` | 表示这一条已收藏 |
+| 固定 | Add to Favorites | `favorites.add` | `CommandSource.swift:53` | 把命令放进菜单栏的常用项。文件、应用的「固定」仍是 Pin，键名 `pin.add` |
+| 取消固定 | Remove from Favorites | `favorites.remove` | `FavoritesSection.swift:9`，`CommandSource.swift:51` 也用它 | 同上，移出常用项。文件、应用的仍是 Unpin |
+| 已固定 | In Favorites | `favorites.on` | `CommandSource.swift:44` | 旁白：这条命令已在常用项里。文件、应用的仍是 Pinned |
 | 没有保存 | Not Saved | `state.unsaved` | `ActivitySnapshot.swift:30` | 「正在运行」页里还没保存的东西 |
 | 录屏 | Screen Recording | `permission.screen` | `PermissionsDataModel.swift:43`、`FailureNotice.swift:116`、`HistoryComponent.swift:547` | 权限的短名，跟界面语言，照 T06 用 `tr(key:)`；T06 给一份，T22、T25 把三处换成引用 |
 | 录屏 | Screen Recording | `recording.screen` | `VideoComponent.swift:100、178、181`、`Take.swift:66`、`DictationSession.swift:107` | 录下的内容，或正在进行的那件事：未保存列表、「录屏正在用麦克风」「回到录屏」。不是命令 |
@@ -584,7 +589,7 @@
 | 按键组合 | Shortcut | Hotkey、Key Binding | 页名写全称 Keyboard Shortcuts |
 | 用户选的文件夹 | Folder | Directory | 中文「目录」「文件夹」都是它 |
 | 屏幕设备 / 屏幕内容 | Display / Screen | Monitor | Previous Display、Capture Screen |
-| 菜单里固定的命令 | Favorites | Pinned | 中文「常用」 |
+| 菜单里固定的命令 | Favorites、Add to Favorites、Remove from Favorites | Pin、Unpin、Pinned | 中文「常用」「固定」。Pin 留给贴图，和固定在搜索里的文件、应用 |
 | 剪贴板里收藏的 | Star、Starred | Favorite、Pinned | 与上一行分开 |
 | 从列表去掉 / 删掉东西 / 丢掉没保存的 | Remove / Delete / Discard | Erase | — |
 | 接着做 / 下一步 / 再来一次 | Resume / Continue / Try Again | Retry | — |

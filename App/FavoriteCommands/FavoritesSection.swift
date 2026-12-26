@@ -6,7 +6,7 @@ import SwiftUI
 
 /// 通用页的「菜单栏常用项」（画板 BaseGeneral、BaseGeneralAdd）。
 struct FavoritesSection: View {
-    static let title = tr("菜单栏常用项")
+    static let title = tr("菜单栏常用项"), remove = tr(key: .init("favorites.remove", defaultValue: "取消固定", comment: "动作：把命令移出菜单栏的常用项"))
     private static let height: CGFloat = 40, step = height + 1   // 连同行间的线
     let store: FavoritesStore
     @State private var selection: AnyHashable?
@@ -56,7 +56,7 @@ struct FavoritesSection: View {
                 Text(combo.displayText).font(.system(size: 12)).tracking(1).foregroundStyle(.quiet).accessibilityLabel(combo.spokenText)
             }
             Button { store.unpin(action.id) } label: { Image(systemName: "minus").font(.system(size: 12)).frame(width: 28, height: 28).contentShape(.rect) }
-                .buttonStyle(.plain).help(tr("取消固定")).accessibilityLabel(tr("取消固定「\(action.title)」"))
+                .buttonStyle(.plain).help(Self.remove).accessibilityLabel(tr("取消固定「\(action.title)」"))
         }
         .padding(.horizontal, 14).frame(height: Self.height)
         .row(action.id, cursor)

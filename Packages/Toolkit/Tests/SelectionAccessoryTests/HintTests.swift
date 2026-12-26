@@ -7,11 +7,11 @@ import Words
     private static let hints: [ActiveSelection.Hint] = [.region, .caught, .window, .noWindow, .keys, .edge, .oneScreen, .windowClosed]
     private func english(_ chinese: String) -> String? { chinese.isEmpty ? "" : name(.init(chinese), in: .module).others.first }
 
-    /// 用词表第 2 节：提示只大写句首。「Esc to Cancel」是表里定死的一条。
+    /// 用词表第 2 节：提示只大写句首。
     @Test func 只大写句首() throws {
         for hint in Self.hints {
             for text in try [#require(english(hint.text.main)), #require(english(hint.text.detail))] {
-                for part in text.components(separatedBy: " · ") where part != "Esc to Cancel" {
+                for part in text.components(separatedBy: " · ") {
                     #expect(!part.split(separator: " ").dropFirst().contains { $0.first!.isUppercase }, "\(part)")
                 }
             }

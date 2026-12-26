@@ -197,7 +197,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Microsoft Translator"
+            "value" : "Azure Translator"
           }
         }
       }

@@ -6,6 +6,7 @@ import PluginRuntime
 @testable import Popdo
 import SwiftUI
 import Testing
+import Words
 
 /// 正在录：停止要一直在菜单里。
 @MainActor private final class Rolling: Component {
@@ -158,6 +159,17 @@ import Testing
         try await act(shot).perform(); #expect(!app.favorites.isPinned(shot) && !app.favorites.isOverLimit)
         #expect(try act(window).staysOpen)
         try await act(window).perform(); #expect(app.favorites.visible == [search, ocr, translate, window])
+    }
+    /// 命令进的是「常用」，英文不说 Pin：那是贴图，和把文件、应用固定在搜索里。
+    @Test(.enabled(if: Words.language == .en)) func 命令的固定在英文里说成常用() async throws {
+        let app = launch(), source = try source(app), store = app.favorites
+        func row(_ id: ActionID) throws -> SearchResult { try #require(source.rows("").first { $0.id == id.rawValue }) }
+        #expect(try row(shot).actions.last?.title == "Remove from Favorites" && row(shot).accessories == [.symbol("pin.fill", name: "In Favorites")])
+        #expect(try row(window).actions.last?.title == "Add to Favorites" && row(window).accessories.isEmpty)
+        store.start(); defer { store.stop() }
+        let page = Offstage(FavoritesSection(store: store), width: 588), remove = try #require(page.labeled("Remove “Capture Area” from Favorites"))
+        #expect(page.words.contains("Remove from Favorites") && !page.words.contains { $0.contains("Unpin") })
+        remove.press(); #expect(store.visible == [search, ocr, translate])
     }
     @Test func 面板里固定后不收起_就地看得见() async throws {
         let app = launch(); app.favorites.unpin(search)

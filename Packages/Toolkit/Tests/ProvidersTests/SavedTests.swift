@@ -89,8 +89,18 @@ private struct Plain: ExternalAdapter {
     /// 译名在翻译表里，改了那边，用旧名存下的就认不出了。
     @Test func 名字随语言变的类型_都带着另一种语言的名字() {
         let kinds: [ProviderKind] = [.youdao, .google, .azure, .niutrans]
-        #expect(kinds.map(\.title) == ["有道", "谷歌翻译", "微软翻译", "小牛翻译"] && kinds.map(\.otherTitles) == [["Youdao"], ["Google Translate"], ["Microsoft Translator"], ["NiuTrans"]])
+        #expect(kinds.map(\.title) == ["有道", "谷歌翻译", "微软翻译", "小牛翻译"] && kinds.map(\.otherTitles) == [["Youdao"], ["Google Translate"], ["Azure Translator"], ["NiuTrans"]])
         #expect([ProviderKind.deepL, .libreTranslate, .paddleOCR, .whisper].flatMap(\.otherTitles) == [])
+    }
+    /// 存下的配置里只有名称是字，英文名换过也不影响中文的：原样读出，不改存着的。
+    @Test func 微软的英文名换了_中文存下的照旧() async throws {
+        let saved = old.replacing("谷歌翻译", with: "微软翻译").replacing(#""kind":"google""#, with: #""kind":"azure""#).replacing("translation.googleapis.com", with: "api.cognitive.microsofttranslator.com")
+        func desk(_ kind: ProviderKind) -> Desk { Desk(ProviderSupport(kind, for: .translate, adapter: Plain()) {}, preferences: MemoryPreferences(Data(saved.utf8))) }
+        let chinese = desk(.azure), other = desk(english(.azure, "Azure Translator")), ids = ["g1", "g2", "g3"] as [ServiceID]
+        #expect(try ids.map { try chinese.entry($0).service.name } == ["微软翻译", "微软翻译 2", "微软翻译（工作）"])
+        #expect(try ids.allSatisfy { try chinese.entry($0).capability == .verified && chinese.entry($0).connection == .ok })
+        #expect(try ids.map { try other.entry($0).service.name } == ["Azure Translator", "Azure Translator 2", "微软翻译（工作）"])
+        #expect(chinese.isSaved("微软翻译 2") && other.isSaved("微软翻译 2"))
     }
     @Test func 改了名就不再跟着走_清空就回到默认名() async throws {
         let desk = Desk(ProviderSupport(english(.google, "Google Translate"), for: .translate, adapter: Plain()) {}, preferences: MemoryPreferences(Data(old.utf8)))

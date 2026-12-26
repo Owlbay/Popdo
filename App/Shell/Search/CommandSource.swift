@@ -41,15 +41,15 @@ import Contracts
         var details: [SearchResult.Detail] = []
         if let combo { details.append(.init(label: tr(key: .init("shortcut.one", defaultValue: "快捷键", comment: "搜索结果里单个组合键的标签")), value: combo.spokenText)) }
         if !action.aliases.isEmpty { details.append(.init(label: tr("也叫"), value: Words.list(action.aliases))) }
-        return SearchResult(id: action.id.rawValue, title: action.title, icon: .symbol(action.symbol), origin: origin, level: level, shortcut: combo?.displayText, accessories: isPinned ? [.symbol("pin.fill", name: tr("已固定"))] : [], details: details,
+        return SearchResult(id: action.id.rawValue, title: action.title, icon: .symbol(action.symbol), origin: origin, level: level, shortcut: combo?.displayText, accessories: isPinned ? [.symbol("pin.fill", name: tr(key: .init("favorites.on", defaultValue: "已固定", comment: "旁白：这条命令已在菜单栏的常用项里")))] : [], details: details,
                             actions: [.init(id: "run", title: tr("执行"), symbol: action.symbol, effect: .run { [center] in
                                 _ = try? center.start(call)   // 失败由 onFailure 统一提示
                             })] + pin(action, isPinned: isPinned))
     }
     private func pin(_ action: ActionDescriptor, isPinned: Bool) -> [SearchResult.Action] {
         guard let favorites, favorites.canPin(action.id) else { return [] }
-        if isPinned { return [.init(id: "unpin", title: tr("取消固定"), symbol: "pin.slash", startsGroup: true, staysOpen: true, effect: .run { favorites.unpin(action.id) })] }
+        if isPinned { return [.init(id: "unpin", title: FavoritesSection.remove, symbol: "pin.slash", startsGroup: true, staysOpen: true, effect: .run { favorites.unpin(action.id) })] }
         // 浮层里不放点不了的，满了也能点，由通用页说明。
-        return [.init(id: "pin", title: tr(key: .init("pin.add", defaultValue: "固定", comment: "把一条固定住，动作")), symbol: "pin", startsGroup: true, staysOpen: !favorites.isFull, effect: .run { [onFull] in if !favorites.pin(action.id) { onFull() } })]
+        return [.init(id: "pin", title: tr(key: .init("favorites.add", defaultValue: "固定", comment: "动作：把命令放进菜单栏的常用项。文件、应用的「固定」是另一回事")), symbol: "pin", startsGroup: true, staysOpen: !favorites.isFull, effect: .run { [onFull] in if !favorites.pin(action.id) { onFull() } })]
     }
 }
