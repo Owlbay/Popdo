@@ -41,6 +41,7 @@
 | T34 | [用户定的四件](T34-user-choices.md) | T30、T33 | opus |
 | T29 | [总开关](T29-switch-on.md) | T30 | opus |
 | T35 | [安装包降到 35 MiB 以内](T35-release-size.md) | 无 | opus |
+| T36 | [看图找出的小毛病](T36-screen-fixes.md) | T34 | opus |
 | T31 | [全部出图](T31-all-screens.md) | T29 | opus |
 | T32 | [条款、说明与真机验收](T32-acceptance.md) | T31 | 主会话与用户 |
 
