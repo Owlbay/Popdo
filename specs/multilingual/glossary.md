@@ -615,6 +615,8 @@ T29 只照抄这张表。中文是 `Config/App.xcconfig` 与 `Config/App-Info.pl
 | 在这台电脑上把你说的话转成文字，不会上传。 | Popdo turns your speech into text on this Mac. Nothing is uploaded. | 授权窗里语音识别的用途 | `INFOPLIST_KEY_NSSpeechRecognitionUsageDescription` | `InfoPlist.xcstrings` 的 `NSSpeechRecognitionUsageDescription` | 同上 |
 | 翻译所选文字 | Translate Selected Text | 系统「服务」菜单 | `App-Info.plist` 的 `NSServices`，`translateSelection` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
 | 钉住所选文字 | Pin Selected Text | 系统「服务」菜单 | `App-Info.plist` 的 `NSServices`，`pinSelection` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
+| 在 Popdo 里搜索 | Search in Popdo | 访达里选中文件夹时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`searchFolder` | `ServicesMenu.xcstrings` | 搜索合进来后加的，T29 补 |
+| 列出你打开的文件夹里有什么，不上传。 | Popdo lists what’s in the folders you open. Nothing is uploaded. | 授权窗里访问桌面、文稿、下载、外置磁盘、网络磁盘的用途 | `INFOPLIST_KEY_NS…UsageDescription` 五条 | `InfoPlist.xcstrings` 的五个同名键 | 同上，五处同一句 |
 
 ## 5 与规格草案不同的地方
 

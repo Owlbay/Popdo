@@ -91,6 +91,14 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         #expect(handled.sorted() == items.compactMap { $0["NSMessage"] as? String }.map { $0 + suffix }.sorted())
     }
 
+    /// 键就是 `default`：系统按它记住用户改过的快捷键，英文只写在这张表里。菜单项从实物里取全，以后新加一项忘了写英文就会在这里失败。
+    @Test func 服务菜单每一项都有中英两份() throws {
+        let items = try #require(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]]).compactMap { ($0["NSMenuItem"] as? [String: String])?["default"] }
+        let zh = try #require(systemText("ServicesMenu", "zh-Hans")), en = try #require(systemText("ServicesMenu", "en"))
+        #expect(items.filter { zh[$0] != $0 || en[$0] == nil }.isEmpty)
+        #expect(en == ["翻译所选文字": "Translate Selected Text", "钉住所选文字": "Pin Selected Text", "在 Popdo 里搜索": "Search in Popdo"])
+    }
+
     /// 真的贴图、路由、设置定位与失败提示。全程拉着幕布，贴图不上屏幕；剪贴板是具名的，提示只记不弹。
     @Test func 钉住所选文字_开着钉成一张文字_关着一次都不读_提示去开启() async throws {
         let shell = RecordingShell(), clipboard = NSPasteboard(name: NSPasteboard.Name("SelectedTextServiceTests.\(UUID().uuidString)"))

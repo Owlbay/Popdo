@@ -1,0 +1,60 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "在 Popdo 里搜索" : {
+      "comment" : "访达里选中文件夹时，右键「服务」菜单里的一项。键就是 App-Info.plist 里的 default，不能改",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search in Popdo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Popdo 里搜索"
+          }
+        }
+      }
+    },
+    "翻译所选文字" : {
+      "comment" : "访达等应用右键「服务」菜单里的一项。键就是 App-Info.plist 里的 default，不能改",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate Selected Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译所选文字"
+          }
+        }
+      }
+    },
+    "钉住所选文字" : {
+      "comment" : "访达等应用右键「服务」菜单里的一项。键就是 App-Info.plist 里的 default，不能改",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin Selected Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钉住所选文字"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
