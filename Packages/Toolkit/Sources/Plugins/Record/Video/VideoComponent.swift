@@ -174,7 +174,8 @@ import Words
         if Task.isCancelled { throw .cancelled }
         // 问的时候可能又从别处打开了。
         switch answer {
-        case "delete": for id in clips.map(\.id) + broken where !busy.contains(id) { try? library.remove(id) }
+        // 两种都有时，问的那句说的是「无法恢复的已可删除」：只删那些，能恢复的留着，下次再问。
+        case "delete": for id in broken.isEmpty ? clips.map(\.id) : broken where !busy.contains(id) { try? library.remove(id) }
         case "recover": for clip in clips where !busy.contains(clip.id) { try open(clip, ContentSource()).show() }
         default: break
         }

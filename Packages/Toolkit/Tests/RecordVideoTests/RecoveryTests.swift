@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Contracts
 import CoreMedia
 import Foundation
@@ -59,7 +60,7 @@ import ToolkitTestSupport
         try await result.saveNow()
         #expect(result.savedURL != nil)
     }
-    @Test func 几段一起问_以后就留着_删除就都删() async throws {
+    @Test func 几段一起问_以后就留着_剩下无法恢复的删得掉() async throws {
         try await leave(2); try await leave(1)
         let broken = try leaveBroken()
         try await rig.bench.run(RecordVideo.recover, from: .search)
@@ -70,6 +71,45 @@ import ToolkitTestSupport
         rig.press("delete", on: "没录完的视频无法恢复")
         try await rig.bench.run(RecordVideo.recover, from: .search)
         #expect(rig.fakes.prompts.asked.last?.detail == "文件没有写完。" && !rig.clips.contains(broken) && rig.clips.count == 2)
+    }
+    /// 正文只说无法恢复的已可删除，能恢复的就不能跟着没了：一个字节都不动，下次照样问、照样恢复得出来。
+    @Test func 两种都有时删除_只删无法恢复的_能恢复的原样还在也还能恢复() async throws {
+        let whole = try await leave(2), cut = try await leave(5, isWhole: false), broken = [try leaveBroken(), try leaveBroken()]
+        let folder = try #require(rig.fakes.folders.existing(.recovery, of: rig.id))
+        /// 盘上真的有什么：文件的相对路径与内容。
+        func files() throws -> [String: Data] {
+            try FileManager.default.subpathsOfDirectory(atPath: folder.path).reduce(into: [:]) { found, path in
+                var isFolder: ObjCBool = false
+                let url = folder.appending(path: path)
+                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue { found[path] = try Data(contentsOf: url) }
+            }
+        }
+        let kept = try files().filter { file in [whole, cut].contains { file.key.hasPrefix($0.uuidString) } }
+        #expect(kept.count == 4 && rig.clips.count == 4)
+        rig.press("delete", on: "恢复没录完的视频？")
+        try await rig.bench.run(RecordVideo.recover, from: .search)
+        let question = try #require(rig.fakes.prompts.asked.last)
+        #expect(question.detail?.hasPrefix("有 2 个，共 ") == true && question.detail?.hasSuffix("。另有 2 个无法恢复，已可删除。") == true && question.buttons.map(\.title) == ["删除", "以后", "恢复"])
+        #expect(Set(rig.clips) == [whole, cut] && rig.clips.allSatisfy { !broken.contains($0) })
+        #expect(try files() == kept)
+        // 下次还问，只剩能恢复的，真的恢复得出来、存得走。
+        rig.press("recover", on: "恢复没录完的视频？")
+        try await rig.bench.run(RecordVideo.recover, from: .search)
+        #expect(rig.fakes.prompts.asked.count == 2 && rig.fakes.prompts.asked[1].detail?.contains("另有") == false && Set(rig.results.map(\.clip.id)) == [whole, cut])
+        for result in rig.results {
+            try await result.saveNow()
+            #expect(try await AVURLAsset(url: #require(result.savedURL)).load(.duration).seconds > 1.9)
+        }
+    }
+    @Test func 都能恢复或都不能恢复时_删除照旧全删() async throws {
+        try await leave(1); try await leave(1)
+        rig.press("delete", on: "恢复没录完的视频？")
+        try await rig.bench.run(RecordVideo.recover, from: .search)
+        #expect(rig.clips.isEmpty)
+        _ = try leaveBroken(); _ = try leaveBroken()
+        rig.press("delete", on: "没录完的视频无法恢复")
+        try await rig.bench.run(RecordVideo.recover, from: .search)
+        #expect(rig.clips.isEmpty && rig.asked == ["恢复没录完的视频？", "没录完的视频无法恢复"])
     }
     @Test func 封装好了没存的_不说最后几秒缺失_删除就删掉() async throws {
         try await leave(2)
