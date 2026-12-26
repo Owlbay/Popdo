@@ -1,0 +1,376 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "service.region" : {
+      "comment" : "云服务所在的地区，如 eastasia",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Region"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "区域"
+          }
+        }
+      }
+    },
+    "免费档会保存原文和译文，别翻译隐私内容。提示密钥无效时，换另一个套餐再测" : {
+      "comment" : "DeepL 表单里的说明，后面跟「去申请」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "DeepL keeps text and translations on the Free plan, so don’t translate anything private. If the API key is invalid, switch plans and test again."
+          }
+        }
+      }
+    },
+    "名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Address"
+          }
+        }
+      }
+    },
+    "地址无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Invalid address"
+          }
+        }
+      }
+    },
+    "填自己装好的地址，如 http://localhost:5001。Mac 的 5000 端口常被隔空播放占用，启动时换一个" : {
+      "comment" : "LibreTranslate 表单里的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use an address such as http://localhost:5001 for your own server. AirPlay often uses port 5000 on a Mac, so start the server on a different port."
+          }
+        }
+      }
+    },
+    "套餐" : {
+      "comment" : "DeepL 的 Free 与 Pro",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plan"
+          }
+        }
+      }
+    },
+    "密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API Key"
+          }
+        }
+      }
+    },
+    "密钥无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Invalid API key"
+          }
+        }
+      }
+    },
+    "密钥没有存进钥匙串" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t save the API key to the keychain"
+          }
+        }
+      }
+    },
+    "小牛翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "NiuTrans"
+          }
+        }
+      }
+    },
+    "已删除" : {
+      "comment" : "首选的服务删掉了，写在首选那一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deleted"
+          }
+        }
+      }
+    },
+    "已删除的服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deleted Service"
+          }
+        }
+      }
+    },
+    "已设为只用系统自带" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to use built-in only"
+          }
+        }
+      }
+    },
+    "应用 ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "App ID"
+          }
+        }
+      }
+    },
+    "应用密钥" : {
+      "comment" : "有道的 appSecret",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "App Secret"
+          }
+        }
+      }
+    },
+    "微软翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microsoft Translator"
+          }
+        }
+      }
+    },
+    "指令" : {
+      "comment" : "确认框里的一行：发给模型的话",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instructions"
+          }
+        }
+      }
+    },
+    "换了用途" : {
+      "comment" : "首选的服务改去做别的事，不能再用在这里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Purpose changed"
+          }
+        }
+      }
+    },
+    "有道" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Youdao"
+          }
+        }
+      }
+    },
+    "服务已删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Service was deleted"
+          }
+        }
+      }
+    },
+    "服务已删除，密钥还在钥匙串里，下次再删" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The service was deleted, but its API key is still in the keychain. Popdo will try to delete it again later."
+          }
+        }
+      }
+    },
+    "模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "模型接口" : {
+      "comment" : "服务类型：用户自己填地址的大模型服务",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Model API"
+          }
+        }
+      }
+    },
+    "每天 20 万字符免费。原文会在它的服务器上保留约 3 个月" : {
+      "comment" : "小牛翻译表单里的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "200,000 characters a day are free. NiuTrans keeps your text on its servers for about 3 months."
+          }
+        }
+      }
+    },
+    "系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System"
+          }
+        }
+      }
+    },
+    "系统翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System Translation"
+          }
+        }
+      }
+    },
+    "要先测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Needs testing"
+          }
+        }
+      }
+    },
+    "要填%@" : {
+      "comment" : "空位是一格的名称，如密钥、地址",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ is required"
+          }
+        }
+      }
+    },
+    "要绑卡。每月前 50 万字符免费，超出会扣费。可在谷歌云把每日上限调到约 1.6 万，但不保证完全不扣费" : {
+      "comment" : "谷歌翻译表单里的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Requires a payment card. The first 500,000 characters each month are free, and you’re charged for the rest. You can lower the daily limit to about 16,000 in Google Cloud, but you might still be charged."
+          }
+        }
+      }
+    },
+    "要绑卡。选 F0 档每月 200 万字符免费，用完即停；试用 30 天后要转成即付即用" : {
+      "comment" : "微软翻译表单里的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Requires a payment card. On the F0 tier, 2 million characters a month are free, and translation stops when you use them up. After the 30-day trial, switch to pay-as-you-go."
+          }
+        }
+      }
+    },
+    "谷歌翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Google Translate"
+          }
+        }
+      }
+    },
+    "这个服务没有模型列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This service doesn’t have a model list"
+          }
+        }
+      }
+    },
+    "这个版本不支持" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not supported in this version"
+          }
+        }
+      }
+    },
+    "钥匙串没有给出密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t get the API key from the keychain"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

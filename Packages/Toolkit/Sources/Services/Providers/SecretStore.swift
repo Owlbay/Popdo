@@ -1,6 +1,7 @@
 import ExternalRequests
 import Foundation
 import Security
+import Words
 
 /// 专属密钥的存放处。偏好里只有编号；测试换成内存替身，不碰用户的钥匙串。
 public protocol SecretStore: Sendable {
@@ -15,7 +16,7 @@ public protocol SecretStore: Sendable {
 }
 extension ExternalError {
     /// 钥匙串不给，请求没有发出。与密钥不对是两回事，不能记成「密钥无效」，也不推翻原来的验证。
-    public static let noSecret = ExternalError.rejected("钥匙串没有给出密钥")
+    public static let noSecret = ExternalError.rejected(tr("钥匙串没有给出密钥"))
 }
 
 /// 登录钥匙串。数据保护钥匙串要 Team ID 签名的权利，ad hoc 构建用不了。
@@ -39,7 +40,7 @@ public struct KeychainStore: SecretStore {
         }
     }
     @concurrent public func write(_ secret: Secret, _ id: String) async -> Bool {
-        SecItemAdd(item(id, [kSecValueData: Data(secret.value.utf8), kSecAttrLabel: "Popdo 的服务密钥"]), nil) == errSecSuccess
+        SecItemAdd(item(id, [kSecValueData: Data(secret.value.utf8), kSecAttrLabel: "Popdo 的服务密钥"]), nil) == errSecSuccess   // 不译：已存进钥匙串的标签
     }
     @concurrent public func delete(_ id: String) async -> Bool {
         let status = SecItemDelete(item(id))

@@ -1,5 +1,6 @@
 import ExternalRequests
 import Foundation
+import Words
 
 extension ServiceEndpoint {
     /// 模型接口的路径。地址只写到主机时补上 `v1/`，自带路径的照原样接在后面。
@@ -36,7 +37,7 @@ public struct ChatCompletions: ExternalAdapter {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let body = try? encoder.encode(Body(model: model, stream: input.streams, messages: messages)) else { throw .malformed }
         return RequestDraft(path: service.endpoint.modelPath("chat/completions"), body: .data(body, contentType: "application/json"),
-                            content: input.content, details: [ReviewRow("指令", input.instruction)],
+                            content: input.content, details: [ReviewRow(tr("指令"), input.instruction)],
                             fee: service.endpoint.isLoopback ? .byService : .metered)
     }
     public func authentication(for draft: RequestDraft, service: ServiceConfiguration, secret: Secret?, at date: Date) throws(ExternalError) -> Authentication {

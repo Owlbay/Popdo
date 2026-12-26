@@ -83,10 +83,14 @@ private struct Plain: ExternalAdapter {
         let id = try await providers.save(draft)
         #expect(try desk.entry(id).service.name == "Google Translate 3" && desk.isSaved("Google Translate 3"))
         // 用英文存下的，换回中文也认得。
-        var chinese = ProviderKind.google
-        chinese.otherTitles = ["Google Translate"]
-        let back = Desk(ProviderSupport(chinese, for: .translate, adapter: Plain()) {}, preferences: MemoryPreferences(desk.preferences.data), secrets: desk.secrets)
+        let back = Desk(ProviderSupport(.google, for: .translate, adapter: Plain()) {}, preferences: MemoryPreferences(desk.preferences.data), secrets: desk.secrets)
         #expect(try back.entry(id).service.name == "谷歌翻译 3" && back.entry("g2").service.name == "谷歌翻译 2" && back.entry(id).connection == .untested)
+    }
+    /// 译名在翻译表里，改了那边，用旧名存下的就认不出了。
+    @Test func 名字随语言变的类型_都带着另一种语言的名字() {
+        let kinds: [ProviderKind] = [.youdao, .google, .azure, .niutrans]
+        #expect(kinds.map(\.title) == ["有道", "谷歌翻译", "微软翻译", "小牛翻译"] && kinds.map(\.otherTitles) == [["Youdao"], ["Google Translate"], ["Microsoft Translator"], ["NiuTrans"]])
+        #expect([ProviderKind.deepL, .libreTranslate, .paddleOCR, .whisper].flatMap(\.otherTitles) == [])
     }
     @Test func 改了名就不再跟着走_清空就回到默认名() async throws {
         let desk = Desk(ProviderSupport(english(.google, "Google Translate"), for: .translate, adapter: Plain()) {}, preferences: MemoryPreferences(Data(old.utf8)))

@@ -202,6 +202,8 @@ import Testing
         form.refresh()
         #expect(await eventually { form.listFailure != nil })
         #expect(form.listStatus(now: now)?.text == "没连上，列表是昨天 18:20 的" && form.listStatus(now: now)?.isFailure == true && form.showsModelMenu && form.models.count == 3)
+        // 原因自带句号的（英文有三种），接上列表时间后不能连着两个。
+        #expect(ProviderFormModel.stale("No result. You may have been charged.", "18:20") == "No result. You may have been charged，列表是18:20 的")
         #expect(ProviderFormModel.time(at(2026, 11, 3, 9, 5), now: now) == "11月3日 9:05" && ProviderFormModel.time(at(2025, 1, 2, 9, 5), now: now) == "2025年1月2日 9:05")
     }
     @Test func 取列表时换地址或收起_迟到的不写回() async throws {
@@ -356,5 +358,11 @@ import Testing
         #expect(size(ProviderFormSheet(form: bench.form())).width == 440 && size(ProviderFormSheet(form: bench.form(.whisper, [:]))).width == 350)
         bench.model.add()
         #expect(size(KindPickerSheet(model: bench.model, sheet: bench.model.sheet!)).width == 350)
+        // 服务页的状态列，中文都不超过画板的 76；认不出的旧原因再长也不撑宽。
+        let states: [CapabilityState] = [.verified, .claimed, .untested, .incompatible(.noImages), .incompatible(.sampleUnread), .incompatible(.noModel), .incompatible(.other(String(repeating: "长", count: 20)))]
+        let marks = states.map { ProviderStatus(connection: .ok, capability: $0) } + [.init(connection: .invalidKey, capability: .untested), .init(connection: .needsRetest, capability: .verified)]
+        #expect(marks.allSatisfy { $0.width <= 76 })
+        // 列宽是估出来的，估小了，最宽的那个自己就截断。
+        for mark in marks where mark.capability != states.last { #expect(mark.width >= size(mark).width, "\(mark.connection) \(mark.capability)") }
     }
 }

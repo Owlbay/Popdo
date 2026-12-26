@@ -10,6 +10,57 @@
           }
         }
       }
+    },
+    "模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "由服务决定" : {
+      "comment" : "确认框里「模型」和「费用」两行都用它",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Depends on the service"
+          }
+        }
+      }
+    },
+    "要先测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Needs testing"
+          }
+        }
+      }
+    },
+    "语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Language"
+          }
+        }
+      }
+    },
+    "重录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Again"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

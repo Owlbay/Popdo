@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Foundation
 import Synchronization
+import Words
 
 extension Capability where Service == ExternalClient {
     /// 外接请求。组件在动作的 `requires` 或清单的 `optional` 里声明才领得到。
@@ -147,7 +148,7 @@ extension Capability where Service == ExternalClient {
     /// 登记在案期间，限制与配置的变化能随时了结它；账本上也记一笔，停用后还没放手就看得见。
     private func run<Value>(_ operation: Operation<Value>, _ owner: Owner,
                             _ work: @escaping @MainActor (Operation<Value>) async throws(ExternalError) -> Value) async throws(ExternalError) -> Value {
-        let id = ObjectIdentifier(operation), hold = owner.ledger.hold(label: operation.isRequest ? "外接请求" : "外接请求确认", for: owner)
+        let id = ObjectIdentifier(operation), hold = owner.ledger.hold(label: operation.isRequest ? tr("外接请求") : tr("外接请求确认"), for: owner)
         operations[id] = operation
         defer { operations[id] = nil; hold.release() }
         return try await operation.run(work).get()

@@ -195,6 +195,17 @@
         }
       }
     },
+    "「%@」没有通过测试" : {
+      "comment" : "提示窗标题，空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” Didn’t Pass the Test"
+          }
+        }
+      }
+    },
     "「%@」的固定按键" : {
       "localizations" : {
         "en" : {
@@ -529,6 +540,23 @@
         }
       }
     },
+    "%@，列表是%@ 的" : {
+      "comment" : "没取到新的模型列表：原因，和手上这份是什么时候的，如 Yesterday at 6:20 PM",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@. List updated: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，列表是%2$@ 的"
+          }
+        }
+      }
+    },
     "%@，去开启" : {
       "localizations" : {
         "en" : {
@@ -581,6 +609,23 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@, not selected"
+          }
+        }
+      }
+    },
+    "%@，用于%@" : {
+      "comment" : "选类型那一行的旁白：类型名与用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, for %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，用于%2$@"
           }
         }
       }
@@ -726,6 +771,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@需要「%2$@」权限"
+          }
+        }
+      }
+    },
+    "%@首选服务" : {
+      "comment" : "菜单的旁白，空位是用途：识字、翻译、语音输入",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preferred Service for %@"
           }
         }
       }
@@ -1085,6 +1141,16 @@
         }
       }
     },
+    "保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Save"
+          }
+        }
+      }
+    },
     "保存…" : {
       "localizations" : {
         "en" : {
@@ -1147,6 +1213,16 @@
         }
       }
     },
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
     "停止%@" : {
       "localizations" : {
         "en" : {
@@ -1194,6 +1270,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Quit, then open Popdo again."
+          }
+        }
+      }
+    },
+    "免责声明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disclaimer"
           }
         }
       }
@@ -1377,6 +1463,48 @@
       },
       "comment" : "提示窗图标的旁白"
     },
+    "列表更新于%@" : {
+      "comment" : "空位是时间，如 Yesterday at 6:20 PM",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "List updated: %@"
+          }
+        }
+      }
+    },
+    "删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "删除…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Delete…"
+          }
+        }
+      }
+    },
+    "删除「%@」？" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Delete “%@”?"
+          }
+        }
+      }
+    },
     "刷新" : {
       "localizations" : {
         "en" : {
@@ -1527,6 +1655,17 @@
         }
       }
     },
+    "厂商称支持" : {
+      "comment" : "模型列表说它能看图，没有实测过",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Claimed by vendor"
+          }
+        }
+      }
+    },
     "原来那份读不出来的数据会删掉，现在显示的状态保留。" : {
       "localizations" : {
         "en" : {
@@ -1573,6 +1712,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Turn On"
+          }
+        }
+      }
+    },
+    "去申请" : {
+      "comment" : "链接：去服务的网站申请密钥或看怎么安装",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Get Access"
           }
         }
       }
@@ -1627,12 +1777,33 @@
         }
       }
     },
+    "只用系统自带" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use Built-In Only"
+          }
+        }
+      }
+    },
     "只能在终端打开文件夹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Only folders can be opened in Terminal"
+          }
+        }
+      }
+    },
+    "可不填" : {
+      "comment" : "输入框里的占位字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Optional"
           }
         }
       }
@@ -1683,6 +1854,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Optional features"
+          }
+        }
+      }
+    },
+    "名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Name"
           }
         }
       }
@@ -1857,6 +2038,26 @@
         }
       }
     },
+    "密钥和测试结果一起删除。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Its API key and test results will also be deleted."
+          }
+        }
+      }
+    },
+    "密钥无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Invalid API key"
+          }
+        }
+      }
+    },
     "尚未开始" : {
       "localizations" : {
         "en" : {
@@ -1937,12 +2138,32 @@
         }
       }
     },
+    "已展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Expanded"
+          }
+        }
+      }
+    },
     "已开启" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "On"
+          }
+        }
+      }
+    },
+    "已收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Collapsed"
           }
         }
       }
@@ -1963,6 +2184,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Marked to discard"
+          }
+        }
+      }
+    },
+    "已添加" : {
+      "comment" : "服务页里的一组：添加过的服务",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Added"
           }
         }
       }
@@ -2083,6 +2315,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "已设为 %1$@，常用来%2$@，%3$@，打开后生效"
+          }
+        }
+      }
+    },
+    "已设为只用系统自带" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Set to use built-in only"
+          }
+        }
+      }
+    },
+    "已验证" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verified"
           }
         }
       }
@@ -2367,6 +2619,16 @@
         }
       }
     },
+    "手动填写…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enter Manually…"
+          }
+        }
+      }
+    },
     "打不开「%@」" : {
       "localizations" : {
         "en" : {
@@ -2547,6 +2809,16 @@
         }
       }
     },
+    "改密钥…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change API Key…"
+          }
+        }
+      }
+    },
     "放弃" : {
       "localizations" : {
         "en" : {
@@ -2593,6 +2865,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "New Tab"
+          }
+        }
+      }
+    },
+    "昨天 %@" : {
+      "comment" : "空位是几点几分",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Yesterday at %@"
           }
         }
       }
@@ -2663,6 +2946,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Service Settings"
+          }
+        }
+      }
+    },
+    "未测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not tested"
           }
         }
       }
@@ -2839,6 +3132,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Expired items are being removed. Clear it in a moment."
+          }
+        }
+      }
+    },
+    "正在获取模型列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Getting model list…"
           }
         }
       }
@@ -3181,6 +3484,16 @@
         }
       }
     },
+    "没连上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t connect"
+          }
+        }
+      }
+    },
     "注意" : {
       "localizations" : {
         "en" : {
@@ -3202,6 +3515,26 @@
         }
       }
     },
+    "测试中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Testing…"
+          }
+        }
+      }
+    },
+    "测试连接…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Test Connection…"
+          }
+        }
+      }
+    },
     "深色" : {
       "localizations" : {
         "en" : {
@@ -3218,6 +3551,36 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "dark, light"
+          }
+        }
+      }
+    },
+    "添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "添加…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add…"
+          }
+        }
+      }
+    },
+    "添加服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Service"
           }
         }
       }
@@ -3298,6 +3661,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Starting blank for now. Your previous settings are kept."
+          }
+        }
+      }
+    },
+    "用于" : {
+      "comment" : "表单里单选用途的标签",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use For"
+          }
+        }
+      }
+    },
+    "用于%@" : {
+      "comment" : "图标的旁白，空位是用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "For %@"
           }
         }
       }
@@ -3464,6 +3849,16 @@
         }
       }
     },
+    "类型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Type"
+          }
+        }
+      }
+    },
     "粘贴" : {
       "localizations" : {
         "en" : {
@@ -3626,6 +4021,16 @@
         }
       }
     },
+    "获取模型列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Get Model List"
+          }
+        }
+      }
+    },
     "菜单" : {
       "localizations" : {
         "en" : {
@@ -3682,6 +4087,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Needs ⌃, ⌥, or ⌘"
+          }
+        }
+      }
+    },
+    "要重新测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Needs retesting"
           }
         }
       }
@@ -3986,6 +4401,16 @@
         }
       }
     },
+    "选择模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Model"
+          }
+        }
+      }
+    },
     "逐项保存…" : {
       "localizations" : {
         "en" : {
@@ -4042,6 +4467,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重新测试…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Test Again…"
           }
         }
       }
@@ -4162,6 +4597,17 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Set Up Popdo"
+          }
+        }
+      }
+    },
+    "首选" : {
+      "comment" : "服务页里的一组：每种用途先用哪一家",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Preferred"
           }
         }
       }

@@ -159,6 +159,41 @@ import Testing
         let row = try #require(bench.model.preferences.first { $0.id == .translate })
         #expect(row.selected == id && row.trouble == "已删除")
     }
+    /// 名称长得放不下时收的是菜单，状态与「停止」要完整。英文界面用的就是这一条，中文里拿长名字代替。
+    @Test func 首选一行放不下时_先收菜单() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        /// 旁白树里按名字找的一处，与「翻译」那一行的菜单。
+        func row() throws -> (find: (String) -> CGRect?, menu: CGRect) {
+            let page = Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 426, height: 700), elements = page.elements
+            func menus(_ view: NSView) -> [NSPopUpButton] { (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(menus) }
+            let menu = try #require(menus(page.view).first { $0.titleOfSelectedItem?.hasPrefix("很长") == true })
+            return ({ label in withExtendedLifetime(page) { elements.first { $0.label == label }?.frame } }, menu.convert(menu.bounds, to: nil))
+        }
+        let long = try await bench.add(.youdao, .translate, [.name: String(repeating: "很长的名称", count: 8), .account: "demo-app"], tested: true)
+        try bench.providers.setPreferred(long, for: .translate)
+        let other = try await bench.add(.deepL, .translate)
+        bench.wire.reply.isHeld = true
+        bench.model.choose(other, for: .translate)
+        do {
+            let (find, menu) = try row(), stop = try #require(find("停止"))
+            let natural = NSHostingView(rootView: Button("停止") {}.controlSize(.large)).fittingSize.width
+            #expect(find("测试中") != nil && abs(stop.width - natural) < 1 && stop.maxX <= menu.minX && menu.width >= 100 && menu.maxX <= 426 - 38, "\(stop) \(natural) \(menu)")
+        }
+        bench.model.cancelTrial(); bench.model.start(); bench.wire.reply = .init(status: 401)
+        var draft = try #require(bench.providers.draft(of: long)); draft.secret = Secret("\(ProviderBench.key)2")
+        draft.test = await bench.providers.test(draft, on: nil); try await bench.providers.save(draft)
+        let (find, menu) = try row(), trouble = try #require(find("密钥无效"))
+        #expect(trouble.width >= textWidth("密钥无效", .systemFont(ofSize: 12, weight: .medium)) + 17 && trouble.maxX <= menu.minX && menu.width >= 88 && menu.maxX <= 426 - 38, "\(trouble) \(menu)")
+    }
+    /// 整行的悬停提示写着名称与地址，旁白已经念过，不再念一遍。
+    @Test func 已添加的一行_旁白不重复念名称与地址() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        try await bench.add(.deepL, .translate, tested: true)
+        let page = Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 636, height: 700)
+        #expect(page.texts.contains { $0.contains("DeepL") && $0.contains("api-free.deepl.com") && $0.contains("已验证") })
+        let helps = page.elements.compactMap(\.help)
+        #expect(!helps.contains { $0.contains("api-free.deepl.com") || $0 == "系统翻译" }, "\(helps)")
+    }
 }
 
 /// 要屏幕：表单挂在真的设置窗上，按键走系统的分发。

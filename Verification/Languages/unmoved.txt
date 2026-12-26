@@ -1,10 +1,6 @@
 App/ContentIntake
 App/FavoriteCommands
-App/ProviderSettings
 App/Shell/HostComponent.swift
 App/Shell/Search
-Packages/Toolkit/Sources/Plugins/Speech/External
 Packages/Toolkit/Sources/Plugins/Translate
-Packages/Toolkit/Sources/Services/ExternalRequests
-Packages/Toolkit/Sources/Services/Providers
 Packages/Toolkit/Sources/Shared/Look/SearchParts.swift

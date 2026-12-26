@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import CryptoKit
 import ExternalRequests
+import Words
 
 /// 全应用一份。配置存偏好，密钥存钥匙串，偏好里只有引用。
 @MainActor public final class ProviderCenter: ProviderDirectory {
@@ -77,29 +78,29 @@ import ExternalRequests
     // MARK: 首选
 
     public func choices(for purpose: ServicePurpose) -> [ProviderChoice] {
-        var choices = [ProviderChoice(id: nil, title: purpose == .translate ? "系统翻译" : "系统", symbol: "display", state: .ready)]
+        var choices = [ProviderChoice(id: nil, title: purpose == .translate ? tr("系统翻译") : tr("系统"), symbol: "display", state: .ready)]
         choices += entries.filter { $0.service.purpose == purpose }.map { ProviderChoice(id: $0.id, title: $0.service.name, symbol: $0.symbol, state: choiceState($0)) }
         if let id = state.preferred[purpose], !choices.contains(where: { $0.id == id }) {
             let service = configuration(of: id)
-            choices.append(ProviderChoice(id: id, title: service?.name ?? "已删除的服务", symbol: service.flatMap { kind($0.kind)?.entrySymbol } ?? "server.rack",
-                                          state: .blocked(service == nil ? "已删除" : "换了用途")))
+            choices.append(ProviderChoice(id: id, title: service?.name ?? tr("已删除的服务"), symbol: service.flatMap { kind($0.kind)?.entrySymbol } ?? "server.rack",
+                                          state: .blocked(service == nil ? tr("已删除") : tr("换了用途"))))
         }
         return choices
     }
     private func choiceState(_ entry: ProviderEntry) -> ProviderChoice.State {
-        if isSystemOnly { return .blocked("已设为只用系统自带") }
-        if support(entry.service.kind, entry.service.purpose) == nil { return .blocked("这个版本不支持") }
-        if entry.connection == .invalidKey { return .blocked("密钥无效") }
+        if isSystemOnly { return .blocked(tr("已设为只用系统自带")) }
+        if support(entry.service.kind, entry.service.purpose) == nil { return .blocked(tr("这个版本不支持")) }
+        if entry.connection == .invalidKey { return .blocked(tr("密钥无效")) }
         if case .incompatible(let reason) = entry.capability { return .blocked(reason.text) }
         return entry.connection == .ok && entry.capability == .verified ? .ready : .needsTest
     }
     public func preferred(for purpose: ServicePurpose) -> ServiceID? { isSystemOnly ? nil : state.preferred[purpose] }
     public func setPreferred(_ id: ServiceID?, for purpose: ServicePurpose) throws(ActionError) {
         if let id {
-            guard let choice = choices(for: purpose).first(where: { $0.id == id }) else { throw .needsSetup("服务已删除") }
+            guard let choice = choices(for: purpose).first(where: { $0.id == id }) else { throw .needsSetup(tr("服务已删除")) }
             switch choice.state {
             case .ready: break
-            case .needsTest: throw .needsSetup("要先测试")
+            case .needsTest: throw .needsSetup(tr("要先测试"))
             case .blocked(let reason): throw .needsSetup(reason)
             }
         } else if isSystemOnly { return }   // 本来就显示系统，存着的首选留给关掉以后
@@ -123,15 +124,15 @@ import ExternalRequests
     }
     public func problems(in draft: ProviderDraft) -> [ProviderField.ID: String] {
         var problems = connectionProblems(in: draft)
-        for field in kind(draft.kind)?.fields ?? [] where [.name, .model].contains(field.id) && field.isRequired && draft.text(field.id) == nil { problems[field.id] = "要填\(field.title)" }
+        for field in kind(draft.kind)?.fields ?? [] where [.name, .model].contains(field.id) && field.isRequired && draft.text(field.id) == nil { problems[field.id] = tr("要填\(field.title)") }
         return problems
     }
     /// 取列表用不着名称与模型。
     private func connectionProblems(in draft: ProviderDraft) -> [ProviderField.ID: String] {
-        guard let kind = kind(draft.kind) else { return [.address: "这个版本不支持"] }
+        guard let kind = kind(draft.kind) else { return [.address: tr("这个版本不支持")] }
         var problems: [ProviderField.ID: String] = [:]
         for field in kind.fields where field.isRequired && ![.name, .model].contains(field.id) {
-            if field.id == .secret ? draft.typed == nil && !keepsSecret(draft) : draft.text(field.id) == nil { problems[field.id] = "要填\(field.title)" }
+            if field.id == .secret ? draft.typed == nil && !keepsSecret(draft) : draft.text(field.id) == nil { problems[field.id] = tr("要填\(field.title)") }
         }
         if problems[.address] == nil {
             do throws(ExternalError) { _ = try endpoint(of: draft, kind) } catch { problems[.address] = error.text(service: kind.title, purpose: draft.purpose) }
@@ -197,7 +198,7 @@ import ExternalRequests
         if let typed = draft.typed, let kind = kind(draft.kind), let endpoint = try? endpoint(of: draft, kind) {
             let new = CredentialReference(id: UUID().uuidString, version: (record(draft.id)?.service.credential?.version ?? 0) + 1, origin: endpoint.origin)
             reference = new; writing.insert(new.id)
-            guard await secrets.write(typed, new.id) else { throw .failed(.internalError, "密钥没有存进钥匙串") }
+            guard await secrets.write(typed, new.id) else { throw .failed(.internalError, tr("密钥没有存进钥匙串")) }
         }
         // 从这里到存下没有等待：写钥匙串期间这份可能已被删掉或改过，全部按此刻的重新算。
         do throws(ActionError) { return try store(draft, reference) } catch {
@@ -207,8 +208,8 @@ import ExternalRequests
     }
     private func store(_ draft: ProviderDraft, _ reference: CredentialReference?) throws(ActionError) -> ServiceID {
         let id = draft.id ?? ServiceID(UUID().uuidString), index = state.records.firstIndex { $0.service.id == id }
-        guard draft.id == nil || index != nil else { throw .needsSetup("服务已删除") }
-        guard let target = try? resolve(draft, as: id) else { throw .needsSetup("地址无效") }
+        guard draft.id == nil || index != nil else { throw .needsSetup(tr("服务已删除")) }
+        guard let target = try? resolve(draft, as: id) else { throw .needsSetup(tr("地址无效")) }
         var service = target.service
         let health = health(of: draft, service, target.connection)
         if let reference { service.credential = reference }
@@ -231,7 +232,7 @@ import ExternalRequests
         staged = staged.filter { $0.value.origin != id }
         do throws(ActionError) { try commit(new) } catch { staged = kept; throw error }
         await emptyTrash()
-        if let credential = old.credential, state.trash.contains(credential.id) { throw .failed(.internalError, "服务已删除，密钥还在钥匙串里，下次再删") }
+        if let credential = old.credential, state.trash.contains(credential.id) { throw .failed(.internalError, tr("服务已删除，密钥还在钥匙串里，下次再删")) }
     }
     /// 没删掉的记着编号，下次保存或删除时再试。
     private func emptyTrash() async {
@@ -265,10 +266,10 @@ import ExternalRequests
             do throws(ExternalError) { return try await client.list(ExternalCall(ModelNames(), input: (), service: id)) } catch {
                 guard case .server(404) = error else { throw error }
                 // 旧版 Ollama 只有自己的那个接口。地址带着路径的不是它。
-                guard service.endpoint.url.path().split(separator: "/").isEmpty else { throw .rejected("这个服务没有模型列表") }
+                guard service.endpoint.url.path().split(separator: "/").isEmpty else { throw .rejected(tr("这个服务没有模型列表")) }
             }
             do throws(ExternalError) { return try await client.list(ExternalCall(ModelNames(style: .ollama), input: (), service: id)) } catch {
-                throw error == .server(404) ? .rejected("这个服务没有模型列表") : error
+                throw error == .server(404) ? .rejected(tr("这个服务没有模型列表")) : error
             }
         }
         let list = ModelList(updated: now(), models: models, connection: connection)

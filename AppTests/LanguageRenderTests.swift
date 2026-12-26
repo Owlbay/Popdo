@@ -2,11 +2,14 @@ import AppKit
 import AppWords
 @testable import ClipboardHistory
 import Contracts
+import ExternalRequests
 import Hotkeys
 import PluginRuntime
 @_spi(Appearance) import Look
 @testable import Popdo
-import RequestReview
+import Providers
+@testable import RequestReview
+import SpeechExternal
 import SystemKeys
 import SwiftUI
 import Testing
@@ -77,7 +80,7 @@ struct Screen {
         }
     }
     private static let sources = "Packages/Toolkit/Sources", plugins = "\(sources)/Plugins"
-    private static let look = "\(sources)/Shared/Look", contracts = "\(sources)/Core/Contracts", providers = "\(sources)/Services/Providers", shortcuts = "App/ShortcutSettings"
+    private static let look = "\(sources)/Shared/Look", contracts = "\(sources)/Core/Contracts", providers = "\(sources)/Services/Providers", requests = "\(sources)/Services/ExternalRequests", shortcuts = "App/ShortcutSettings"
     private static let host = "App/Shell/HostComponent.swift", panel = ["App/Shell/Search", "\(sources)/Shared/Look/SearchParts.swift"]
     private static func plugin(_ paths: String...) -> [String] { paths.map { "\(plugins)/\($0)" } }
     private static let capture = plugin("Capture/Shot", "Capture/Editor", "Capture/Pin", "Capture/Scroll"), record = plugin("Record/Common", "Record/Video", "Record/GIF")
@@ -87,6 +90,9 @@ struct Screen {
     private static func feature(_ sources: [String], made: [String] = []) -> Screen { settings([shortcuts, look] + sources, made: made) }
     private static func alert(_ sources: [String], made: [String] = []) -> Screen { Screen(["App/PluginCenter"] + sources, made: made) }
     private static let film = ["Record Screen", "Record GIF"]
+    /// 产品名、测试里的服务名与地址。
+    private static let vendors = ["DeepL", "LibreTranslate", "PaddleOCR", "whisper.cpp", "看图", "视觉模型", "https://vision.example.invalid/v1", "vision.example.invalid", "demo-vision-7b", "demo-vision-mini", "demo-text-3b",
+                                  "http://ocr.example.invalid/ocr", "openapi.youdao.com", "api.cognitive.microsofttranslator.com", "api-free.deepl.com"]
     private static let keys = ["Control Command S", "Control Command J", "Command N"], drop = ["登录报错.png", "演示.mov", "MB"]
 
     static let all: [String: Screen] = {
@@ -114,7 +120,11 @@ struct Screen {
             "首次打开": Screen(["App/Settings", "App/Onboarding", "App/Composition", shortcuts] + capture, made: ["Popdo", "架子", "显示", "搜索"] + keys),
             "服务页": Screen(["App/ProviderSettings"] + engines, made: ["Mac", "DeepL", "api-free.deepl.com", "视觉模型", "vision.example.invalid"]),
             "选类型": Screen(["App/ProviderSettings", providers], made: ["DeepL", "PaddleOCR", "whisper.cpp"]),
-            "服务表单": Screen(["App/ProviderSettings", providers], made: ["DeepL", "Free", "Pro", "api-free.deepl.com"]),
+            "服务表单": Screen(["App/ProviderSettings", providers, requests], made: vendors + ["Free", "Pro", "demo-app", "http://127.0.0.1:8080"]),
+            "服务页-各状态": Screen(["App/ProviderSettings", providers, requests], made: vendors + ["Mac", "服务器机架"]), "服务页-只用系统自带": Screen(["App/ProviderSettings", providers, requests], made: vendors + ["Mac", "服务器机架"]),
+            "确认框": Screen([requests, "\(sources)/Shared/RequestReview", providers, "\(plugins)/Speech/External"],
+                          made: vendors + ["api-free.deepl.com", "Hello, world.", "译成简体中文，保留代码和数字，只输出译文", "识别图中全部文字，只输出文字", "KB", "transcribe-1", "asr.example.invalid", "云端转写", "中文"]),
+            "提示窗-没通过测试": alert(["App/ProviderSettings", requests], made: ["DeepL"]), "提示窗-密钥没删掉": alert(["App/ProviderSettings", providers]),
             "占用空间": Screen(["App/ActivityInspector"], made: ["架子", "kB"]), "没有任务": Screen(["App/ActivityInspector"]),
             "正在运行": Screen(["App/ActivityInspector"], made: ["架子", "显示", "3 张贴图", "2 张隐藏"]),
             "正在运行-各状态": Screen(["App/ActivityInspector", "\(sources)/Core/ActivityLedger", contracts], made: ["架子", "记录", "目录", "监听", "登录报错.png"]),
@@ -427,6 +437,122 @@ struct Screen {
         await app.pluginCenter.setComponent("theme.jam", on: false)
         await app.pluginCenter.eraseData("theme.jam")
         for (index, alert) in shown.enumerated() { await show("没停干净-\(index + 1)", alert) }
+    }
+    /// 服务页里平时出不来的样子，各种类型的表单，和表单填到一半的几种情形。
+    @Test(drawing) func 服务的各种状态() async throws {
+        let free: [ProviderKind] = [.google, .azure, .niutrans, .libreTranslate], bench = ProviderBench(ProviderBench.all + free.map { ProviderBench.plain($0, .translate) })
+        let list = #"{"data":[{"id":"demo-vision-7b"},{"id":"demo-vision-mini","input_modalities":["image"]},{"id":"demo-text-3b","input_modalities":["text"]}]}"#
+        let vision: [ProviderField.ID: String] = [.name: "看图", .address: "https://vision.example.invalid/v1"], calendar = Calendar.current
+        bench.clock = try #require(calendar.date(bySettingHour: 18, minute: 20, second: 0, of: calendar.date(byAdding: .day, value: -1, to: .now)!))
+        // 首选的那一家删掉了。
+        let gone = try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil, tested: true)
+        try bench.providers.setPreferred(gone, for: .transcribe); try await bench.providers.remove(gone)
+        let deepL = try await bench.add(.deepL, .translate, tested: true)
+        let azure = try await bench.add(.azure, .translate, tested: true)
+        var moved = try #require(bench.providers.draft(of: azure)); moved.values[.region] = "eastasia"; try await bench.providers.save(moved)
+        bench.wire.reply.status = 401
+        let youdao = try await bench.add(.youdao, .translate, [.account: "demo-app"], tested: true)
+        bench.wire.reply = .init(text: #"{"choices":[{"message":{"content":"看不见"},"finish_reason":"stop"}]}"#)
+        let unread = try await bench.add(.model, .ocr, vision.merging([.model: "demo-vision-7b"]) { $1 }, tested: true)
+        bench.wire.reply = .init(text: list)
+        for model in ["demo-text-3b", "demo-vision-mini"] {
+            var draft = ProviderDraft(.model, for: .ocr)
+            draft.values = vision.merging([.model: model]) { $1 }; draft.secret = Secret(ProviderBench.key); draft.models = try await bench.providers.refreshModels(for: draft)
+            try await bench.providers.save(draft)
+        }
+        let speech = try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil)
+        #expect(bench.model.entries.count == 7)
+
+        func form(_ name: String) async throws { let sheet = try #require(bench.model.sheet); await stage.check("服务表单-\(name)") { stage.window(ProviderSheet(model: bench.model, sheet: sheet)) } }
+        bench.model.add(); let picker = try #require(bench.model.sheet)
+        await stage.check("选类型-全部") { stage.window(ProviderSheet(model: bench.model, sheet: picker)) }
+        for kind in bench.model.kinds { _ = bench.form(kind, [:]); try await form(kind.id.rawValue) }
+        for (name, id) in [("编辑", deepL), ("密钥无效", youdao), ("认不出样图", unread), ("没测试", speech)] { bench.model.close(); bench.model.edit(id); try await form(name) }
+        let bad = bench.form(.paddleOCR, [.address: "http://ocr.example.invalid/ocr"]); bad.settle(.address); try await form("地址不对")
+        bench.secrets.canWrite = false
+        let unsaved = bench.form(.niutrans, [.account: "demo-app", .secret: ProviderBench.key]); unsaved.save(); #expect(await eventually { unsaved.failure != nil }); try await form("没存上")
+        bench.secrets.canWrite = true
+        let listed = bench.form(.model, vision.merging([.secret: ProviderBench.key, .model: "demo-vision-7b"]) { $1 })
+        listed.refresh(); #expect(await eventually { listed.showsModelMenu }); try await form("列表")
+        bench.wire.reply.error = URLError(.cannotConnectToHost)
+        listed.refresh(); #expect(await eventually { listed.listFailure != nil }); try await form("列表没取到")
+        bench.wire.reply = .init(isHeld: true)
+        listed.test(); #expect(listed.isTesting); try await form("测试中"); listed.stopTest()
+        bench.wire.reply = .init(error: URLError(.timedOut))
+        listed.refresh(); #expect(await eventually { listed.listFailure == .noReply(mayCharge: false) }); try await form("列表没收全")
+        bench.wire.reply = .init(isHeld: true)
+
+        // 画完的那页收起得晚，会把正在进行的测试停掉，所以每张各用一份。
+        func testing(_ bench: ProviderBench, _ id: ServiceID, for purpose: ServicePurpose, width: CGFloat) -> NSWindow {
+            let model = ProviderSettingsModel(directory: bench.providers, ask: { _, _ in .cancel }, window: { nil })
+            model.start(); model.choose(id, for: purpose); #expect(model.testing == purpose)
+            let window = stage.page(ServicesPage(model, center: try! stage.launch().pluginCenter), CGSize(width: width, height: 760))
+            #expect(Offstage(window).texts.contains(tr("测试中")))
+            return window
+        }
+        let narrow = 640 - SidebarView.width
+        bench.model.close()
+        for (name, width) in [("各状态", 636), ("各状态-最窄", narrow)] as [(String, CGFloat)] { await stage.check("服务页-\(name)") { testing(bench, speech, for: .transcribe, width: width) } }
+        // 首选的那一家名字长、密钥又失效了；名字最长的用途正在测试。
+        let tight = ProviderBench([ProviderBench.plain(.azure, .translate), .chatVision]), long = try await tight.add(.azure, .translate, tested: true)
+        try tight.providers.setPreferred(long, for: .translate)
+        var expired = try #require(tight.providers.draft(of: long)); expired.secret = Secret("\(ProviderBench.key)2"); tight.wire.reply.status = 401
+        expired.test = await tight.providers.test(expired, on: nil); try await tight.providers.save(expired)
+        #expect(tight.model.preferences.first { $0.id == .translate }?.trouble != nil)
+        let untested = try await tight.add(.model, .ocr, vision.merging([.model: "demo-vision-7b"]) { $1 })
+        tight.wire.reply = .init(isHeld: true)
+        await stage.check("服务页-各状态-首选-最窄") { testing(tight, untested, for: .ocr, width: narrow) }
+        // 换成翻译在测试：用着的是系统翻译，菜单里的字最长。
+        let system = ProviderBench([ProviderBench.plain(.azure, .translate), .chatVision]), other = try await system.add(.azure, .translate)
+        system.wire.reply = .init(isHeld: true)
+        await stage.check("服务页-各状态-换首选-最窄") { testing(system, other, for: .translate, width: narrow) }
+        bench.model.cancelTrial(); bench.model.start()
+        bench.providers.setSystemOnly(true)
+        await stage.check("服务页-只用系统自带") { stage.page(ServicesPage(bench.model, center: try! stage.launch().pluginCenter), CGSize(width: 636, height: 760)) }
+        bench.model.start(); bench.model.close(); bench.model.edit(unread); try await form("只用系统自带")
+        _ = bench.form(.deepL, [:]); try await form("只用系统自带-新添加")
+        bench.providers.setSystemOnly(false)
+        let old = ProviderBench([.chatVision], reopening: bench)
+        old.model.edit(deepL); let unsupported = try #require(old.model.sheet)
+        await stage.check("服务表单-不支持") { stage.window(ProviderSheet(model: old.model, sheet: unsupported)) }
+
+        // 每种没成的原因，按表单里控件那一列的宽度排。
+        let errors: [ExternalError] = [.cancelled, .disabled("a"), .systemOnly, .stale, .noService, .badAddress, .insecureAddress, .unsuitable(.noImages), .unsuitable(.sampleUnread), .unsuitable(.noModel), .malformed, .offline, .unreachable,
+                                       .redirected, .unauthorized, .forbidden, .rateLimited, .quotaExceeded, .insufficientBalance, .server(503), .noReply(mayCharge: true), .noReply(mayCharge: false), .badResponse, .noSecret]
+        for (name, purpose) in [("DeepL", ServicePurpose.translate), ("看图", .ocr), ("whisper.cpp", .transcribe)] {
+            await stage.check("服务表单-原因-\(purpose.rawValue)") {
+                stage.window(VStack(alignment: .leading, spacing: 8) { ForEach(errors.indices, id: \.self) { FieldFailure(errors[$0].text(service: name, purpose: purpose)) } }.frame(width: 238, alignment: .leading).padding(20))
+            }
+        }
+        var shown: NSAlert?
+        let ask: ProviderDialogs.Ask = { alert, _ in shown = alert; return .cancel }
+        func alert(_ name: String) async throws { let alert = try #require(shown); await stage.check("提示窗-\(name)") { alert.layout(); return alert.window } }
+        _ = await ProviderDialogs.testFailed("DeepL", ExternalError.unreachable.text(service: "DeepL", purpose: .translate), isKeyInvalid: false, ask); try await alert("没通过测试")
+        bench.secrets.canDelete = false
+        do throws(ActionError) { try await bench.providers.remove(deepL) } catch { await ProviderDialogs.failed(ProviderDialogs.text(for: error), ask) }
+        try await alert("密钥没删掉")
+    }
+    /// 真的发送边界生成的确认框：测试用的样本，与带免费额度、发往本机的正文。
+    @Test(drawing) func 发送前的确认() async throws {
+        struct Quota: ExternalAdapter {
+            func draft(_ input: String, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft { RequestDraft(body: .data(Data(input.utf8), contentType: "text/plain"), content: .text(input), fee: .quota(characters: input.count)) }
+            func authentication(for draft: RequestDraft, service: ServiceConfiguration, secret: Secret?, at date: Date) throws(ExternalError) -> Authentication { Authentication() }
+            func reader() -> WholeResponse<String> { WholeResponse { String(decoding: $0, as: UTF8.self) } }
+        }
+        let bench = ProviderBench([.chatVision, .chatTranslation, .whisperTranscription, .modelTranscription, ProviderBench.plain(.deepL, .translate)]), client = bench.center.client(for: bench.ledger.host)
+        func show(_ name: String) async throws {
+            let summary = try #require(bench.reviewer.asked.last)
+            await stage.check("确认框-\(name)") { stage.window(RequestReviewView(summary: summary) { _ in }.background(.page)) }
+        }
+        let model: [ProviderField.ID: String] = [.name: "看图", .address: "https://vision.example.invalid/v1", .model: "demo-vision-7b"]
+        try await bench.add(.model, .translate, model, tested: true); try await show("测试-翻译")
+        try await bench.add(.model, .ocr, model, tested: true); try await show("测试-识字")
+        try await bench.add(.model, .transcribe, [.name: "云端转写", .address: "https://asr.example.invalid", .model: "transcribe-1"], tested: true); try await show("测试-转写")
+        try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil, tested: true); try await show("测试-本机转写")
+        let id = try await bench.add(.deepL, .translate)
+        _ = try await client.confirm(ExternalCall(Quota(), input: "Hello, world.", service: id)); try await show("文字")
+        let local = try await bench.add(.model, .translate, [.name: "DeepL", .address: "http://127.0.0.1:11434", .model: "demo-text-3b"])
+        _ = try await client.confirm(ExternalCall(Quota(), input: "Hello, world.", service: local)); try await show("本机")
     }
     /// 菜单由系统画，离屏出不来：把菜单项的字和行尾照次序列出来，只看字。
     @Test(drawing) func 菜单里的字() async throws {

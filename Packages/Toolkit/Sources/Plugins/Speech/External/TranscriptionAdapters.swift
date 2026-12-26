@@ -2,6 +2,7 @@ import ExternalRequests
 import Foundation
 import Providers
 import SpeechCommon
+import Words
 
 /// 要转写的一段：编好的 WAV 与语言代码。
 struct TranscriptionInput: Sendable, Equatable {
@@ -31,16 +32,16 @@ struct TranscriptionInput: Sendable, Equatable {
     fileprivate func draft(path: String, model: String? = nil, notes: [ReviewRow] = [], fee: ServiceFee) -> RequestDraft {
         let fields = [("model", model), ("language", language), ("response_format", "json")].compactMap { name, value in value.map { (name: name, value: $0) } }
         // 确认框写的是真正发出去的那个代码的名字，不是设置里带地区的那一个。
-        let name = Locale(identifier: "zh-Hans").localizedString(forLanguageCode: language) ?? language
+        let name = Words.locale.localizedString(forLanguageCode: language) ?? language
         return RequestDraft(path: path, body: Multipart.body(wav: audio.data, fields: fields), content: .audio(audio),
-                            details: notes + [ReviewRow("语言", name)], fee: fee, timeout: .seconds(30))
+                            details: notes + [ReviewRow(tr("语言"), name)], fee: fee, timeout: .seconds(30))
     }
 }
 
 /// 本机 whisper.cpp 的 `/inference`。没有鉴权；用哪个模型由它启动时决定，请求和返回里都没有，确认框照实写。
 struct WhisperServer: ExternalAdapter {
     func draft(_ input: TranscriptionInput, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft {
-        input.draft(path: "inference", notes: [ReviewRow("模型", "由服务决定")], fee: .byService)
+        input.draft(path: "inference", notes: [ReviewRow(tr("模型"), tr("由服务决定"))], fee: .byService)
     }
     func authentication(for draft: RequestDraft, service: ServiceConfiguration, secret: Secret?, at date: Date) throws(ExternalError) -> Authentication { Authentication() }
     func reader() -> WholeResponse<String> { WholeResponse(Transcript.text) }

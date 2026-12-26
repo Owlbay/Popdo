@@ -34,7 +34,7 @@ import Words
         choice.id.flatMap(providers.configuration).flatMap { $0.purpose == .transcribe ? $0 : nil }
     }
     private func reason(_ choice: ProviderChoice) -> String? {
-        switch choice.state { case .ready: nil; case .needsTest: "要先测试"; case .blocked(let reason): reason }
+        switch choice.state { case .ready: nil; case .needsTest: tr("要先测试"); case .blocked(let reason): reason }
     }
 
     public func transcribe(_ clip: AudioClip, language: String, onSend: @escaping @MainActor () -> Void) async throws(ActionError) -> TranscriptionOutcome {
@@ -52,7 +52,7 @@ import Words
     /// 确认一次、发一次。重发是再调用一次 `transcribe`，重新确认。
     private func run<A: ExternalAdapter>(_ adapter: A, _ speech: TranscriptionInput, _ service: ServiceConfiguration, _ external: ExternalClient,
                                          _ onSend: @MainActor () -> Void) async throws(ActionError) -> TranscriptionOutcome where A.Input == TranscriptionInput, A.Reader.Output == String {
-        let call = ExternalCall(adapter, input: speech, service: service.id, alternative: "重录")
+        let call = ExternalCall(adapter, input: speech, service: service.id, alternative: tr("重录"))
         do throws(ExternalError) {
             guard case .approved(let approval) = try await external.confirm(call) else { return .rerecord }
             onSend()

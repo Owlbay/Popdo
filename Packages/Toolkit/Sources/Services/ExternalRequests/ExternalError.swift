@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 这个服务或模型做不了的原因。它会随测试结论存进配置，所以存代号，显示时才变成字。
 public enum UnsuitableReason: Hashable, Sendable, Codable {
@@ -9,9 +10,9 @@ public enum UnsuitableReason: Hashable, Sendable, Codable {
 
     public var text: String {
         switch self {
-        case .noImages: "不收图片"
-        case .sampleUnread: "认不出样图"
-        case .noModel: "没有选模型"
+        case .noImages: tr("不收图片")
+        case .sampleUnread: tr("认不出样图")
+        case .noModel: tr("没有选模型")
         case .other(let text): text
         }
     }
@@ -83,40 +84,40 @@ public enum ExternalError: Error, Sendable, Equatable {
     /// 一句原因，不带句号。
     public func text(service name: String, purpose: ServicePurpose) -> String {
         switch self {
-        case .cancelled: "已取消"
-        case .disabled: "功能未开启"
-        case .systemOnly: "已设为只用系统自带"
-        case .stale: "内容或服务变了"
-        case .noService: "服务已删除"
-        case .badAddress: "地址无效"
-        case .insecureAddress: "不是本机地址，要用 https"
+        case .cancelled: tr("已取消")
+        case .disabled: tr("功能未开启")
+        case .systemOnly: tr("已设为只用系统自带")
+        case .stale: tr("内容或服务变了")
+        case .noService: tr("服务已删除")
+        case .badAddress: tr("地址无效")
+        case .insecureAddress: tr("不是本机地址，要用 https")
         case .unsuitable(let reason): reason.text
         case .rejected(let text): text
-        case .malformed: "没有发送：请求格式不对"
-        case .offline: "没有网络"
-        case .unreachable: "\(name)\(name.gap)连不上"
-        case .redirected: "\(name)\(name.gap)要转到别的地址，没有继续"
-        case .unauthorized: "\(name)\(name.gap)不接受这个密钥"
+        case .malformed: tr("没有发送：请求格式不对")
+        case .offline: tr("没有网络")
+        case .unreachable: tr("\(name.spaced)连不上")
+        case .redirected: tr("\(name.spaced)要转到别的地址，没有继续")
+        case .unauthorized: tr("\(name.spaced)不接受这个密钥")
         case .forbidden:
             switch purpose {
-            case .ocr: "账户没开通识字"
-            case .translate: "账户没开通文本翻译"
-            case .transcribe: "账户没开通转写"
+            case .ocr: tr("账户没开通识字")
+            case .translate: tr("账户没开通文本翻译")
+            case .transcribe: tr("账户没开通转写")
             }
-        case .rateLimited: "\(name)\(name.gap)请求太频繁"
-        case .quotaExceeded: "\(name)\(name.gap)额度用完了"
-        case .insufficientBalance: "\(name)\(name.gap)余额不足"
-        case .server(let status): "\(name)\(name.gap)出错（\(status)）"
-        case .noReply(mayCharge: true): "没收到结果，可能已计费"
-        case .noReply(mayCharge: false): "没收到完整结果，服务可能已处理过"
-        case .badResponse: "\(name)\(name.gap)出错（返回格式不对）"
+        case .rateLimited: tr("\(name.spaced)请求太频繁")
+        case .quotaExceeded: tr("\(name.spaced)额度用完了")
+        case .insufficientBalance: tr("\(name.spaced)余额不足")
+        case .server(let status): tr("\(name.spaced)出错（\(String(status))）")
+        case .noReply(mayCharge: true): tr("没收到结果，可能已计费")
+        case .noReply(mayCharge: false): tr("没收到完整结果，服务可能已处理过")
+        case .badResponse: tr("\(name.spaced)出错（返回格式不对）")
         }
     }
     /// 分两行写时的标题与说明。一句就说完的没有说明。
     public func lines(service name: String, purpose: ServicePurpose) -> (title: String, detail: String?) {
         switch self {
-        case .noReply(mayCharge: true): ("没收到结果", "可能已计费")
-        case .noReply(mayCharge: false): ("没收到完整结果", "服务可能已处理过")
+        case .noReply(mayCharge: true): (tr("没收到结果"), tr("可能已计费"))
+        case .noReply(mayCharge: false): (tr("没收到完整结果"), tr("服务可能已处理过"))
         default: (text(service: name, purpose: purpose), nil)
         }
     }
@@ -173,6 +174,6 @@ public enum ExternalError: Error, Sendable, Equatable {
 }
 
 extension String {
-    /// 中文与西文之间空一格：「DeepL 出错」「本机模型出错」。
-    var gap: String { last?.isASCII == true ? " " : "" }
+    /// 放在中文前的名字。中文与西文之间空一格：「DeepL 出错」「本机模型出错」；别的语言由句子自己空。
+    var spaced: String { Words.language == .zhHans && last?.isASCII == true ? self + " " : self }
 }

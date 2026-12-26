@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import ExternalRequests
 import Look
 import Providers
@@ -18,20 +19,20 @@ struct ServicesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader("服务") {
-                Button { model.add() } label: { Label("添加…", systemImage: "plus") }.controlSize(.large).disabled(model.kinds.isEmpty)
+            PageHeader(tr("服务")) {
+                Button { model.add() } label: { Label(tr("添加…"), systemImage: "plus") }.controlSize(.large).disabled(model.kinds.isEmpty)
             }
             ScrollView {
                 VStack(spacing: cardGroupSpacing) {
                     CardGroup {
-                        SettingsRow(.item, "只用系统自带") {
-                            HeaderSwitch(name: "只用系统自带", isOn: model.isSystemOnly, isEnabled: true) { model.setSystemOnly(!model.isSystemOnly) }.fixedSize()
-                        } detail: { Text(model.purposes.map(\.title).joined(separator: "、")) }
+                        SettingsRow(.item, tr("只用系统自带")) {
+                            HeaderSwitch(name: tr("只用系统自带"), isOn: model.isSystemOnly, isEnabled: true) { model.setSystemOnly(!model.isSystemOnly) }.fixedSize()
+                        } detail: { Text(Words.list(model.purposes.map(\.title))) }
                     }
-                    if !model.preferences.isEmpty { CardGroup("首选") { ForEach(model.preferences) { preference($0) } } }
+                    if !model.preferences.isEmpty { CardGroup(tr("首选")) { ForEach(model.preferences) { preference($0) } } }
                     if !model.entries.isEmpty {
-                        KeyboardRows(name: "已添加", ids: model.entries.map(\.id), selection: $selection, act: act) { cursor in
-                            CardGroup("已添加") { ForEach(model.entries) { entry($0, cursor) } }
+                        KeyboardRows(name: tr("已添加"), ids: model.entries.map(\.id), selection: $selection, act: act) { cursor in
+                            CardGroup(tr("已添加")) { ForEach(model.entries) { entry($0, cursor) } }
                         }
                     }
                 }
@@ -53,12 +54,18 @@ struct ServicesPage: View {
 
     private func preference(_ row: ProviderSettingsModel.Preference) -> some View {
         let isTesting = model.testing == row.id
+        // 放不下时先收菜单，再省「测试中」的字：状态与「停止」比名称要紧。
         return SettingsRow(.item, row.id.title, symbol: row.id.symbol, minHeight: 42) {
             if isTesting {
-                StatusMark(.busy, "测试中")
-                Button("停止", action: model.cancelTrial).controlSize(.large)
-            } else if let trouble = row.trouble { StatusMark(.failure, trouble) }
-            ChoiceMenu("\(row.id.title)首选服务", row.choices.map(item), selection: .some(row.selected)) { model.choose($0, for: row.id) }.controlSize(.large).fixedSize().disabled(isTesting)
+                ViewThatFits(in: .horizontal) {
+                    StatusMark(.busy, tr("测试中")).fixedSize()
+                    StatusMark(.busy).help(tr("测试中")).accessibilityLabel(tr("测试中")).accessibilityHint("")
+                }.layoutPriority(0.5)
+                Button(tr("停止"), action: model.cancelTrial).controlSize(.large).fixedSize().layoutPriority(0.5)
+            } else if let trouble = row.trouble { StatusMark(.failure, trouble).layoutPriority(0.5) }
+            Shrinkable(least: isTesting ? 100 : 88) {
+                ChoiceMenu(tr("\(row.id.title)首选服务"), row.choices.map(item), selection: .some(row.selected)) { model.choose($0, for: row.id) }.controlSize(.large).disabled(isTesting)
+            }.layoutPriority(0.25).help(row.choices.first { $0.id == row.selected }?.title ?? "").accessibilityHint("")
         }
         .overlay { if model.revealed == row.id { RoundedRectangle(cornerRadius: 10).strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false) } }
     }
@@ -70,19 +77,22 @@ struct ServicesPage: View {
 
     // MARK: 已添加
 
+    /// 状态列随最宽的那个字放宽，中文都在 76 以内。再宽就截断，免得挤掉名称，全文在提示里。
+    private var statusWidth: CGFloat { model.entries.map { ProviderStatus(connection: $0.connection, capability: $0.capability).width }.reduce(76, max) }
     private func entry(_ entry: ProviderEntry, _ cursor: RowCursor) -> some View {
         Button { model.edit(entry.id) } label: {
             SettingsRow(.component, entry.service.name, symbol: entry.symbol) {
                 Image(systemName: entry.service.purpose.symbol).font(.system(size: 12)).foregroundStyle(.quiet)
-                    .frame(width: 58, alignment: .leading).accessibilityLabel("用于\(entry.service.purpose.title)")
-                ProviderStatus(connection: entry.connection, capability: entry.capability).frame(width: 76, alignment: .leading)
+                    .frame(width: max(24, 58 - (statusWidth - 76)), alignment: .leading).accessibilityLabel(tr("用于\(entry.service.purpose.title)"))
+                ProviderStatus(connection: entry.connection, capability: entry.capability).frame(width: statusWidth, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.quiet).frame(width: 14, alignment: .trailing).accessibilityHidden(true)
             } detail: { Text(entry.service.endpoint.host) }
                 .lineLimit(1).contentShape(.rect)
                 .background { if cursor.current == AnyHashable(entry.id) { SelectedRowFill(isFocused: true).padding(2) } }
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .help("\(entry.service.name)\n\(entry.service.endpoint.host)")   // 窗口窄时两样都可能截断
+        .accessibilityElement(children: .combine).accessibilityHint("")   // 悬停的字旁白已经念过
     }
     private func act(_ press: KeyPress, _ id: AnyHashable) -> Bool {
         guard press.key == .return || press.key == .space, let id = id.base as? ServiceID else { return false }
@@ -91,18 +101,41 @@ struct ServicesPage: View {
     }
 }
 
+/// 平时照内容的宽，放不下就收窄，最窄到 `least`。系统的弹出菜单自己会撑满给它的宽，只能 `fixedSize`，收不了。
+private struct Shrinkable: Layout {
+    let least: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews[0].sizeThatFits(.unspecified)
+        return CGSize(width: min(ideal.width, max(least, proposal.width ?? .infinity)), height: ideal.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+}
+
 /// 一份服务现在的状态，只显示一个。连接在前：密钥不对时，能不能用无从谈起。
 struct ProviderStatus: View {
     let connection: ConnectionState, capability: CapabilityState
     var body: some View {
         switch (connection, capability) {
-        case (.invalidKey, _): StatusMark(.failure, "密钥无效")
-        case (.needsRetest, _): plain("要重新测试")
+        case (.invalidKey, _): StatusMark(.failure, tr("密钥无效"))
+        case (.needsRetest, _): plain(tr("要重新测试"))
         case (_, .incompatible(let reason)): plain(reason.text)
         case (_, .verified): VerifiedMark()
-        case (_, .claimed): plain("厂商称支持")
-        case (_, .untested): plain("未测试")
+        case (_, .claimed): plain(tr("厂商称支持"))
+        case (_, .untested): plain(tr("未测试"))
         }
+    }
+    /// 一行写得下要多宽，最多 124。认不出的旧原因不知道多长，不算。
+    var width: CGFloat {
+        let (text, mark): (String, CGFloat) = switch (connection, capability) {
+        case (.invalidKey, _): (tr("密钥无效"), 20)
+        case (.needsRetest, _): (tr("要重新测试"), 0)
+        case (_, .incompatible(.other)): ("", 0)
+        case (_, .incompatible(let reason)): (reason.text, 0)
+        case (_, .verified): (tr("已验证"), 17)
+        case (_, .claimed): (tr("厂商称支持"), 0)
+        case (_, .untested): (tr("未测试"), 0)
+        }
+        return min(textWidth(text, .systemFont(ofSize: 12, weight: .medium)) + mark, 124)
     }
     private func plain(_ text: String) -> some View { Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).lineLimit(1).help(text) }
 }
@@ -110,7 +143,7 @@ struct VerifiedMark: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "checkmark").accessibilityHidden(true)
-            Text("已验证")
+            Text(tr("已验证"))
         }.font(.system(size: 12, weight: .medium)).foregroundStyle(.success)
     }
 }
