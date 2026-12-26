@@ -40,7 +40,7 @@ struct Gallery: Sendable {
     /// 存一张图、一份文字；拉长版里漏了的，这个界面的目录都搬完了才算失败。
     @MainActor func keep(_ name: String, _ window: NSWindow, _ image: CGImage) {
         guard let screen = Screen.of(name) else { Issue.record("「\(name)」没有写明字来自哪几个目录，加进 `Screen.all`"); return }
-        let words = Offstage(window).words, leaks = Words.isLong ? words.filter { Self.isLeak($0, except: screen.made) } : []
+        let stage = Offstage(window), words = stage.words, leaks = Words.isLong ? Self.leaks(in: stage.ownWords, except: screen.made) : []
         do {
             // 垫上窗口的底：提示窗的底是系统另外画的，不垫就是透明的。
             let whole = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: image.width, pixelsHigh: image.height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -59,10 +59,29 @@ struct Gallery: Sendable {
     }
     /// 这几个目录里还有没搬的。
     static func isWaiting(_ sources: [String], _ unmoved: [String]) -> Bool { sources.contains { source in unmoved.contains { source == $0 || source.hasPrefix("\($0)/") } } }
+    /// 一组界面文字里漏了的。说得出来源的几种不算：整条就是一个组合键的读法，和被换行分成两段的一句。
+    @MainActor static func leaks(in words: [String], except made: [String]) -> [String] {
+        let halves = halves(of: words)
+        return words.filter { !combos.contains($0) && !halves.contains($0) && isLeak($0, except: made) }
+    }
+    /// 带修饰键的组合键念什么，由产品自己的 `spokenText` 算出来。修饰键两种语言都念英文，不取字；键名要取，写死的（「Command 回车」）对不上。
+    @MainActor private static let combos: Set<String> = Set((UInt16(0)..<128).flatMap { code in (1..<16).map { KeyCombo(code, .init(rawValue: $0)).spokenText } })
+    /// 搜索面板把一句话在换行处分成标题与小字，拉长版的两个方括号就各在一段。拼回去正好是「［同一句同一句］」的才算取过字。
+    static func halves(of words: [String]) -> Set<String> {
+        var found: Set<String> = []
+        for title in words where title.hasPrefix("［") {
+            for detail in words where detail.hasSuffix("］") {
+                let whole = "\(title)\n\(detail)".dropFirst().dropLast(), half = whole.prefix(whole.count / 2)
+                if whole == half + half { found.formUnion([title, detail]) }
+            }
+        }
+        return found
+    }
     /// 去掉方括号里的和测试自己造的，还剩字的就是漏了。数字、标点、按键符号不算字。
     static func isLeak(_ text: String, except made: [String]) -> Bool {
         var rest = text
         while let part = rest.firstMatch(of: /［[^［］]*］/) { rest.removeSubrange(part.range) }   // 句子套着句子时从里往外去
+        rest.replace(/PopdoTests-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}/, with: "")   // `temporaryFolder()` 的名字，每次不同，写不进清单
         for one in made.sorted(by: { $0.count > $1.count }) { rest = rest.replacingOccurrences(of: one, with: "") }
         return rest.contains(where: \.isLetter)
     }
@@ -97,6 +116,14 @@ struct Screen {
                                   "http://ocr.example.invalid/ocr", "openapi.youdao.com", "api.cognitive.microsofttranslator.com", "api-free.deepl.com"]
     private static let keys = ["Control Command S", "Control Command J", "Command N"], drop = ["登录报错.png", "演示.mov", "MB"]
 
+    /// 「搜索插件」那几张里测试造的文件，和它们的大小与日期：文件写死是 2025 年 12 月 20 日、6 字节，文件夹是当天建的。日期与大小用产品的写法算出来，不写成通配。
+    private static func found(_ more: String...) -> Screen {
+        let day = DateComponents(calendar: .current, year: 2025, month: 12, day: 20, hour: 12).date!
+        return Screen(panel + plugin("Search"), made: ["Q4 Report.pdf", "Q4.md", "Q4", "Budget.xlsx", "notes.txt", "Contracts", "Archive", "Empty", "Nothing", "node_modules", "Ledger", "Meter", "zzzz", "zzz", "PDF", "MB",
+                                                       Words.date(day, .dateTime.year().month().day()), Words.date(.now, .dateTime.month().day()), Words.size(6)] + more)
+    }
+    private static let states = ["App/Settings", "App/Onboarding", "App/Appearance", "App/Composition", "App/FavoriteCommands", "App/Shell", shortcuts, contracts] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout")
+
     static let all: [String: Screen] = {
         let general = settings(["App/Appearance", "App/FavoriteCommands", look, host] + plugin("Capture/Shot", "OCR", "Translate"), made: ["没有这个词"])
         var pages: [String: Screen] = [
@@ -112,7 +139,8 @@ struct Screen {
         for (name, screen) in pages { pages[name.replacingOccurrences(of: "设置-", with: "设置整页-")] = screen }
         return pages.merging([
             "功能总页": Screen(["App/Settings", "App/Composition"], made: ["架子"]), "选择功能": Screen(["App/Settings"] + plugin("Search")), "选中的行": Screen([look], made: ["区域截图", "没有生效"]),
-            "设置状态": Screen(["App/Settings", "App/Onboarding", "App/Appearance", "App/Composition", "App/FavoriteCommands", "App/Shell", shortcuts, contracts] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Search", "Shortcuts/Map", "Windows/Layout"),
+            "设置状态-总页": Screen(states, made: ["架子", "state/架子", "state/state.stuck", "state.stuck", "state.show", "state.fail", "state.draw"]),   // 重复登记的那几行写编号
+            "设置状态": Screen(states,
                                made: ["简体中文", "English", "架子", "图板", "显示", "登录报错.png", "贴图 2", "编辑中", "截图", "Popdo", "测试用途", "取字", "磁盘没有连接", "显示菜单"] + keys),
             "快捷键": Screen([shortcuts, "App/Shell", host] + capture, made: ["架子", "显示", "没有这个词"]),
             "恢复默认": Screen([shortcuts], made: ["区域截图", "窗口截图", "全屏截图", "钉住", "「搜索」在用", "系统在用"] + keys),
@@ -135,7 +163,8 @@ struct Screen {
             "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"] + ["Drive", "Ledger", "Meter", "Q4", "Q5", "Contracts", "Archive", "PDF", "pdf", "Report", "Open", "With", "Show", "Move", "Rename", "zzzz", "example.com", "Command"]),
             "搜索-命令": Screen(panel + ["App/FavoriteCommands", host, contracts] + capture, made: ["Popdo", "架子", "显示", "钉住"]),
             "常用项": Screen(["App/FavoriteCommands", look, host] + capture + record + plugin("Clipboard", "OCR", "Translate"), made: ["架子", "显示"]),
-            "搜索插件": Screen(panel + plugin("Search"), made: ["Q4 Report.pdf", "Q4.md", "Q4", "Budget.xlsx", "notes.txt", "Contracts", "Archive", "Empty", "Nothing", "node_modules", "Ledger", "Meter", "zzzz", "zzz", "PDF", "MB"]),
+            // 「Tab」是进入文件夹的键帽，「led」是打进去的字，「/ 应用」是测试的应用文件夹。
+            "搜索插件": found(), "搜索插件-动作-文件夹": found("Tab"), "搜索插件-应用": found("/ 应用"), "搜索插件-动作-应用": found("/ 应用", "led"),
             // 「警告」「简介」是系统给图标的名字。
             "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
             "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),
@@ -270,6 +299,39 @@ struct Screen {
     @Test(arguments: [("［截图截图］", false), ("［截图截图］、［录屏录屏］", false), ("［共 ［两项两项］ 共 ［两项两项］］", false), ("［保存保存］ ⌘⌫ 40%", false), ("报价单.pdf ［打开打开］", false),
                       ("截图", true), ("［截图截图］，已选", true), ("Hello", true), ("报价单.pdf 的副本", true)])
     func 没有方括号的就是漏了(_ text: String, _ isLeak: Bool) { #expect(Gallery.isLeak(text, except: ["报价单.pdf"]) == isLeak) }
+    /// 界面上写着这几条，其余都有来源。
+    @Test(arguments: [
+        (["Command O", "Control Command 2", "Command F5"], []), (["Command Palette", "Option", "Tab"], ["Command Palette", "Option", "Tab"]),
+        (["按 Command O", "Command O 打开"], ["按 Command O", "Command O 打开"]),
+        (["［标题", "小字标题\n小字］"], []), (["［标题", "小字"], ["［标题", "小字"]), (["［标题", "写死标题\n小字］"], ["［标题", "写死标题\n小字］"]), (["标题", "小字"], ["标题", "小字"]),
+        (["PopdoTests-16A8A9E1-3AB5-49F9-96BA-08BC23FA6864 / 甲.txt"], []), (["PopdoTests", "PopdoTests-16A8A9E1-3AB5-49F9-96BA-08BC23FA6864 / 应用"], ["PopdoTests", "PopdoTests-16A8A9E1-3AB5-49F9-96BA-08BC23FA6864 / 应用"]),
+    ] as [([String], [String])]) func 说得出来源的才放行(_ words: [String], _ leaks: [String]) { #expect(Gallery.leaks(in: words, except: ["甲.txt"]) == leaks) }
+    /// 只有拉长版判漏，那时键名念「［回车回车］」。
+    @Test(.enabled(if: Words.isLong, "只在拉长版里判")) func 组合键里写死的键名抓得住() {
+        #expect(Gallery.leaks(in: ["Command 回车", "Command Return", "Command \(tr("回车"))"], except: []) == ["Command 回车", "Command Return"])
+    }
+    @Test(.enabled(if: Words.language == .zhHans, "拉长版按中文写日期")) func 搜索插件里写死的日期与大小照样抓得住() throws {
+        func left(_ text: String, on name: String) throws -> Bool { try Gallery.leaks(in: [text], except: #require(Screen.of(name)).made) != [] }
+        #expect(try !left("［修改修改］ 2025年12月20日，［大小大小］ 6字节", on: "搜索插件-文件"))
+        for text in ["2025年12月21日", "昨天", "修改 2025年12月20日", "7字节", "6 bytes", "Dec 20, 2025", "Tab", "led", "来源 应用"] { #expect(try left(text, on: "搜索插件-文件"), "\(text)") }
+        #expect(try left("应用", on: "搜索插件-应用") && !left("Contracts / 应用", on: "搜索插件-应用"))
+        #expect(try left("state.other", on: "设置状态-总页") && left("state.stuck", on: "设置状态-功能页"))
+    }
+    /// 系统的两个按钮不算；同一个字写死在别处、或给系统的按钮另起了名字，都还在。
+    @Test func 系统查找框自带的按钮不算漏() throws {
+        func words(_ change: (NSSearchField) -> Void = { _ in }, beside text: String? = nil) -> [String] {
+            let field = NSSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 28)), room = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 80))
+            field.stringValue = "1"; change(field); room.addSubview(field)
+            if let text { let label = NSTextField(labelWithString: text); label.frame = CGRect(x: 0, y: 40, width: 200, height: 20); room.addSubview(label) }
+            return Offstage(UnseenWindow(room, size: room.frame.size)).ownWords
+        }
+        let cell = try #require(NSSearchField().cell as? NSSearchFieldCell), names = [cell.searchButtonCell, cell.cancelButtonCell].compactMap { $0?.accessibilityLabel() }
+        #expect(names.count == 2 && names.allSatisfy { !$0.isEmpty })
+        #expect(!words().contains(where: names.contains))
+        for name in names { #expect(words(beside: name).contains(name)) }
+        let renamed = words { ($0.cell as? NSSearchFieldCell)?.searchButtonCell?.setAccessibilityLabel("写死的") }
+        #expect(renamed.contains("写死的"))
+    }
     @Test func 拉长版没有清单就整套跳过() {
         let shots = ["POPDO_SHOTS": "/", "POPDO_THEME": "default"], listed = shots.merging(["POPDO_UNMOVED": "App/Settings"]) { $1 }
         #expect(!Gallery.canJudge(isLong: true, nil) && !Gallery.canJudge(isLong: true, Gallery(shots)) && Gallery.canJudge(isLong: true, Gallery(listed)))

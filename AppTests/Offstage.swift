@@ -68,7 +68,15 @@ import SwiftUI
     var texts: [String] { elements.flatMap { [$0.label, $0.value as? String] }.compactMap(\.self).filter { !$0.isEmpty } }
     /// 查漏用的全部文字，同一句只留一次：除了 `texts`，还有悬停说明、占位字、旁白「操作」里的几项、弹出菜单里的各项。
     /// 旁白看不到的不在里面：标了不念的，被别的名字盖住的，没打开的菜单。
-    var words: [String] {
+    var words: [String] { words(of: elements) }
+    /// 同上，去掉系统查找框自带的「搜索」「关闭」两个按钮：名字由系统给，取不了字。按元素去掉而不按字，别处写死的「搜索」才留得下来。
+    var ownWords: [String] { words(of: elements.filter { !Self.isSystemButton($0) }) }
+    /// 产品给它另起了名字的不算。
+    private static func isSystemButton(_ element: Element) -> Bool {
+        guard element.role == NSAccessibility.Role.button.rawValue, element.read("accessibilityParent", .parent) is NSSearchFieldCell, let plain = NSSearchField().cell as? NSSearchFieldCell else { return false }
+        return [plain.searchButtonCell, plain.cancelButtonCell].contains { $0?.accessibilityLabel() == element.label }
+    }
+    private func words(of elements: [Element]) -> [String] {
         func inside(_ view: NSView) -> [String?] {
             var found = [view.toolTip]
             for item in (view as? NSPopUpButton)?.itemArray ?? [] { found += [item.title, item.badge?.stringValue] }
