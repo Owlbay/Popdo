@@ -14,7 +14,7 @@ import Words
             ActionDescriptor(id: start, title: name("录动图"), aliases: synonyms("录制动图、GIF"), symbol: "play.square.stack", produces: [.empty], usesTarget: true,
                              entries: [.menu, .search, .hotkey, .selectionToolbar, .livePrep], requires: needs.union([Capability.liveCapture.id]),
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .pause, .resume, .finish],
-                             effects: [.capturesScreen, .startsLiveCapture, .writesFile], placement: .init(.more, 62), failureTitle: tr("录动图"), entryTitles: [.livePrep: tr("动图")]),
+                             effects: [.capturesScreen, .startsLiveCapture, .writesFile], placement: .init(.more, 62), failureTitle: tr(key: .init("record.gif.failed", defaultValue: "录动图", comment: "没录成时提示的标题，英文要说没做成")), entryTitles: [.livePrep: tr("动图")]),
             // 只打开一扇窗，写文件是用户在窗里点了「保存…」才有的事，所以外部入口也能用。
             ActionDescriptor(id: convert, title: name("转成动图"), symbol: "play.square.stack", accepts: [.video, .file], entries: [.resultPanel, .intake], requires: needs, onRepeat: .startAnother),
             ActionDescriptor(id: openFile, title: name("视频转成动图…"), aliases: synonyms("视频转 GIF、转 GIF"), symbol: "film", entries: [.menu, .search, .hotkey, .livePrep], requires: needs, onRepeat: .startAnother,

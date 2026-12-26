@@ -36,7 +36,7 @@
 8. `ExternalError.swift`：有道那一格叫 App Secret，报错也要这么叫，不说 API key。
 9. `ReviewWindow.swift` 的窗口标题英文用「 — 」连接，中文不变。
 10. `RegionCard.swift`：带 Review Text 时语言与服务名被截，分不出简繁。先让按钮收成图标，或换行。
-11. 小事：`PanelModel.swift` 三处 Couldn’t Copy 当原因用；`VideoResult.swift`、`GIFResult.swift` 存不到时一件事说两遍；`ScrollRun` 像素数没有千分位（中文也跟着有，规格允许）；LibreTranslate 的「去申请」其实是安装说明，英文另起键名写 Installation Guide；`OCR/Vision/Wording.swift` 没用到的 `engineOnce` 删掉。
+11. 小事：`PanelModel.swift` 三处 Couldn’t Copy 当原因用；`VideoResult.swift`、`GIFResult.swift` 存不到时一件事说两遍；`ScrollRun` 像素数不加千分位（规格第 5 节，保持原样）；LibreTranslate 的「去申请」其实是安装说明，英文另起键名写 Installation Guide；`OCR/Vision/Wording.swift` 没用到的 `engineOnce` 删掉。
 
 不做：`ReviewStrip.swift` 的 `.changed` 补下一步（中文也没有，等用户定）；菜单栏常用命令的 Pin 改叫 Favorites（等用户定）。
 

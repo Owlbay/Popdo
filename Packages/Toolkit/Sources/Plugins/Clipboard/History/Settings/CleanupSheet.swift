@@ -81,7 +81,7 @@ struct CleanupSheet: View {
                 Spacer(minLength: 0)
                 Button(tr("取消"), action: cancel).keyboardShortcut(.cancelAction)
                 // 不配回车：清掉的找不回来。⌫ 实际送来的是 U+007F，写 `.delete`（U+0008）时真键盘按了没反应。
-                Button(action: delete) { Text(count > 0 ? tr("删除 \(RowText.count(count))") : tr("删除")).monospacedDigit().foregroundStyle(.failure).opacity(count > 0 ? 1 : 0.45) }
+                Button(action: delete) { Text(count > 0 ? tr("删除 \(count) 条") : tr("删除")).monospacedDigit().foregroundStyle(.failure).opacity(count > 0 ? 1 : 0.45) }
                     .keyboardShortcut("\u{7F}", modifiers: .command).disabled(count == 0).help("⌘⌫")
             }.controlSize(.large)
         }
@@ -96,7 +96,7 @@ struct CleanupSheet: View {
     }
     private func picker(_ name: String, _ value: Binding<Int?>, _ steps: [Int], _ title: @escaping (Int) -> String) -> some View {
         Picker(name, selection: value) {
-            Text(tr("不限")).tag(Int?.none)
+            Text(tr(key: .init("cleanup.any", defaultValue: "不限", comment: "清理的条件：什么时间、多大都算"))).tag(Int?.none)
             ForEach(steps, id: \.self) { Text(title($0)).tag(Int?.some($0)) }
         }.popUp(width: 150)
     }

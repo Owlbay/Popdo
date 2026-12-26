@@ -121,6 +121,24 @@
       },
       "comment" : "无法恢复的录屏询问正文：占位是坏掉的个数"
     },
+    "record.video.failed" : {
+      "comment" : "没录成时提示的标题，英文要说没做成",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Record Screen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录屏"
+          }
+        }
+      }
+    },
     "recording.screen" : {
       "comment" : "录下的内容，或正在进行的那件事，不是命令",
       "extractionState" : "extracted_with_value",
@@ -135,6 +153,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screen Recording"
+          }
+        }
+      }
+    },
+    "save.failed.file" : {
+      "comment" : "占位是原因，如「存不到这里，换个文件夹」；英文的原因自己就是整句，只写它",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有保存：%1$@"
           }
         }
       }
@@ -415,7 +451,7 @@
           }
         }
       },
-      "comment" : "命令名与失败提示标题（动作，不是录下的内容）"
+      "comment" : "命令名（动作，不是录下的内容）"
     },
     "录屏 %@.mp4" : {
       "localizations" : {
@@ -647,7 +683,7 @@
           }
         }
       },
-      "comment" : "结果窗里存盘失败的提示：占位是原因"
+      "comment" : "结果窗里存盘失败的提示：占位是原因（如「磁盘已满」）"
     },
     "没有录到画面" : {
       "localizations" : {

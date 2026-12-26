@@ -1383,7 +1383,7 @@ extension Rig {
         isBroken.isOn = true
         gate.open()
         #expect(await finished(model))
-        #expect(model.failure.flatMap { HistorySettingsModel.sentence($0, "没有清理完") } == cause.text && model.problem == nil)
+        #expect(model.failure.flatMap { HistorySettingsModel.sentence($0, .cleaningUp) } == cause.text && model.problem == nil)
         #expect(await eventually { model.usage?.count == 1100 })
         rig.fakes.prompts.answer = { _ in Answer(button: "all") }
         model.clear()

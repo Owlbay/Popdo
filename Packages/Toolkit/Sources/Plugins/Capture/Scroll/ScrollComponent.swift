@@ -13,7 +13,7 @@ import Words
                              entries: [.menu, .search, .hotkey, .selectionToolbar],
                              requires: [Capability.liveCapture.id, Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id, Capability.clipboard.id],
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .finish], effects: [.capturesScreen, .startsLiveCapture], placement: .init(.more, 50),
-                             failureTitle: tr("长截图")),
+                             failureTitle: tr(key: .init("capture.scroll.failed", defaultValue: "长截图", comment: "没截成时提示的标题，英文要说没做成"))),
             .fixedKey("capture.scroll.save", tr("保存"), in: .scrollResult, KeyCombo(1, .command)),
             .fixedKey("capture.scroll.copy", tr("复制"), in: .scrollResult, KeyCombo(8, .command)),
             .fixedKey("capture.scroll.close", tr("关闭"), in: .scrollResult, KeyCombo(13, .command), group: "close"),
@@ -96,7 +96,7 @@ import Words
         let why: String? = switch error {
         case .failed(.file, _): tr("无法创建临时文件夹。")   // 走到这里的文件错误只有这一种
         case .failed where fault == .framingChanged: tr("窗口大小变了。")
-        case .failed: Missed.allCases.first { $0.error == error }?.sentence ?? tr("录制出错。")   // 采集起不来时给的就是这一句
+        case .failed: Missed.allCases.first { $0.error == error }?.sentence ?? tr(key: .init("scroll.failed", defaultValue: "录制出错。", comment: "长截图没截到的原因，英文不说录制"))   // 采集起不来时给的就是这一句
         default: nil
         }
         let answer = await (try context.service(.prompts)).ask(Question(title: tr("没有截到画面"), detail: why ?? tr("开始后马上就停止了。"),

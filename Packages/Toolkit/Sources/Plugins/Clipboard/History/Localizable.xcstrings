@@ -74,17 +74,6 @@
         }
       }
     },
-    "%@，再试一次" : {
-      "comment" : "没做成的事，接「再试一次」",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@. Try again."
-          }
-        }
-      }
-    },
     "%@，到期删除" : {
       "comment" : "占用情况后面接「到期删除」",
       "localizations" : {
@@ -255,6 +244,24 @@
         }
       }
     },
+    "cleanup.any" : {
+      "comment" : "清理的条件：什么时间、多大都算",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "不限"
+          }
+        }
+      }
+    },
     "clip.starred" : {
       "comment" : "这一条已收藏",
       "extractionState" : "extracted_with_value",
@@ -299,6 +306,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "保存"
+          }
+        }
+      }
+    },
+    "history.limits" : {
+      "comment" : "分组标题：下面是保存时间、最多条数、最大容量",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History Limits"
           }
         },
         "zh-Hans" : {
@@ -549,17 +574,6 @@
         }
       }
     },
-    "共 %@" : {
-      "comment" : "条数",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ total"
-          }
-        }
-      }
-    },
     "共 %@，其中 %@收藏。删除后无法找回。" : {
       "localizations" : {
         "en" : {
@@ -576,29 +590,93 @@
         }
       }
     },
-    "共 %@，收藏 %@" : {
-      "comment" : "总条数、收藏条数",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ total (%2$@ starred)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "共 %1$@，收藏 %2$@"
-          }
-        }
-      }
-    },
     "共 %@。删除后无法找回。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ will be deleted. This can’t be undone."
+          }
+        }
+      }
+    },
+    "共 %lld 条" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "共 %lld 条，收藏 %lld 条" : {
+      "comment" : "总条数、收藏条数",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@total@ (%#@starred@)"
+          },
+          "substitutions" : {
+            "total" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            },
+            "starred" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg starred"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg starred"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "共 %1$lld 条，收藏 %2$lld 条"
           }
         }
       }
@@ -689,13 +767,25 @@
         }
       }
     },
-    "删除 %@" : {
-      "comment" : "清理面板的按钮，空位是「12 条」",
+    "删除 %lld 条" : {
+      "comment" : "清理面板的按钮",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete %@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld Item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld Items"
+                }
+              }
+            }
           }
         }
       }
@@ -1395,6 +1485,16 @@
         }
       }
     },
+    "没有保存，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save. Try again."
+          }
+        }
+      }
+    },
     "没有切换记录状态" : {
       "localizations" : {
         "en" : {
@@ -1557,6 +1657,16 @@
         }
       }
     },
+    "没有更改，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t change the setting. Try again."
+          }
+        }
+      }
+    },
     "没有更改收藏，再试一次" : {
       "localizations" : {
         "en" : {
@@ -1577,12 +1687,32 @@
         }
       }
     },
+    "没有添加，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t add the app. Try again."
+          }
+        }
+      }
+    },
     "没有清理" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Clean Up"
+          }
+        }
+      }
+    },
+    "没有清理，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t clean up. Try again."
           }
         }
       }
@@ -1597,12 +1727,32 @@
         }
       }
     },
+    "没有清理完，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t finish cleaning up. Try again."
+          }
+        }
+      }
+    },
     "没有清除" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Clear History"
+          }
+        }
+      }
+    },
+    "没有清除，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t clear history. Try again."
           }
         }
       }

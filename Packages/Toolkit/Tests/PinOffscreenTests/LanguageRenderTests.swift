@@ -34,6 +34,7 @@ private let pinned = "Packages/Toolkit/Sources/Plugins/Capture/Pin"
         for isError in [false, true] {
             #expect(try Gallery.draw("PinOffscreenTests-贴图提示\(isError ? "失败" : "")", from: [pinned], made: ["样子"]) { Offscreen.host(PinToast.plate("样子", isError: isError)) } == [])
         }
+        #expect(try Gallery.draw("PinOffscreenTests-贴图提示没有权限", from: [pinned], made: ["warning"]) { Offscreen.host(PinToast.plate(PinComponent.text(for: .needsPermission(.screenCapture)), isError: true)) } == [])
         component.pins.forEach(component.close)
     }
 

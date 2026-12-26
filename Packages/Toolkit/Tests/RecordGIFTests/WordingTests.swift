@@ -1,4 +1,5 @@
 import AppKit
+import Contracts
 import Look
 @testable import RecordGIF
 import Testing
@@ -50,11 +51,19 @@ import Words
                 for ended in [Ended.writer(.broken, .seconds(1)), .live(.failed("说明"), .seconds(1))] { #expect(ended.title == "Recording Failed") }
                 #expect(Ended.writer(.overloaded, .seconds(5)).detail == "The first 00:05 was kept. Select a smaller area to avoid this.")
                 #expect(RecordGIF.manifest.permissions[.screenCapture] == "Reads the screen only while you’re recording")
+                let start = try #require(RecordGIF.manifest.actions.first { $0.id == RecordGIF.start })
+                #expect(start.title == "Record GIF" && start.failureTitle == "Couldn’t Record GIF")
                 let rig = try Rig(), result = try await rig.finished()
                 #expect(await soon { result.panel?.size.hasPrefix("About ") == true })
                 #expect(result.names == ["Discard", "Save…", "Dimensions", "Frame Rate", "Loop", "Once", "Play"])
                 // 右侧栏没有被撑宽：英文放得进画板定的宽度。
                 #expect(result.panel?.fittingSize.width == 216)
+                // 存不到时一件事不说两遍；别的原因照旧接在标题后面。
+                for (error, text) in [(ActionError.failed(.file, "Can’t save here. Choose another folder."), "Can’t save here. Choose another folder."), (.failed(.diskFull, "The disk is full"), "Couldn’t Save: The disk is full")] {
+                    rig.fakes.files.error = error
+                    try? await result.saveNow()
+                    #expect(result.view?.toast?.text == text)
+                }
             }.value
         }
     }

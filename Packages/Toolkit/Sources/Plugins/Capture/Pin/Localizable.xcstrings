@@ -371,6 +371,16 @@
         }
       }
     },
+    "缺少权限，在「%@」里允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permission needed. Allow it in %@."
+          }
+        }
+      }
+    },
     "贴图" : {
       "localizations" : {
         "en" : {
@@ -439,16 +449,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pin, pin clipboard, stick, keep on top"
-          }
-        }
-      }
-    },
-    "还没有得到系统授权" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permission hasn’t been granted yet"
           }
         }
       }

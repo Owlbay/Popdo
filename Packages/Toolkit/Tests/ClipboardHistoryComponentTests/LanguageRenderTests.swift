@@ -203,9 +203,7 @@ private let files = [URL(filePath: "/Users/a/二期/验收/二期报价单.pdf")
         words += rig.fakes.notices.shown.flatMap { [$0.title, $0.detail, $0.button].compactMap(\.self) }
         words += [Copying.Refusal.imageUnreadable, .filesMissing(1), .filesMissing(3), .notWritten].map(\.text)
         words += [StoreError.unreadable, .full, .failed].map { if case .failed(_, let text) = $0.shown { text } else { "" } }
-        // 取字的是模块自己，这里给一句现成的：清单只为看句子怎么接。
-        let failed = Words.language == .en ? "Couldn’t Clean Up" : "没有清理"
-        words += [ActionError.disabled(Rig.id), .stale, StoreError.unreadable.shown].compactMap { HistorySettingsModel.sentence($0, failed) }
+        words += [ActionError.disabled(Rig.id), .stale, StoreError.unreadable.shown].compactMap { HistorySettingsModel.sentence($0, .cleanup) }
         // 询问。
         let asked = [Policy(), Policy(keep: 30, count: 10_000, megabytes: 1024), Policy(keep: nil, count: nil, megabytes: nil), Policy(count: nil), Policy(megabytes: nil), policyByKind]
         var questions = asked.map { HistoryConsent.question($0, count: 0) } + [HistoryConsent.question(Policy(), count: 1), HistoryConsent.question(policyByKind, count: 1280)]

@@ -16,7 +16,7 @@ import Words
                              requires: [Capability.liveCapture.id, Capability.prompts.id, Capability.files.id, Capability.dataFolder.id, Capability.workload.id],
                              permissions: [.screenCapture], onRepeat: .reveal, controls: [.reveal, .pause, .resume, .finish],
                              effects: [.capturesScreen, .recordsAudio, .startsLiveCapture, .writesFile], placement: .init(.more, 60),
-                             failureTitle: tr("录屏"), entryTitles: [.livePrep: tr("视频")]),
+                             failureTitle: tr(key: .init("record.video.failed", defaultValue: "录屏", comment: "没录成时提示的标题，英文要说没做成")), entryTitles: [.livePrep: tr("视频")]),
             ActionDescriptor(id: recover, title: name("恢复没录完的视频…"), aliases: synonyms("恢复录屏"), symbol: "clock.arrow.circlepath", entries: [.search, .settings, .resume],
                              requires: [Capability.prompts.id, Capability.files.id, Capability.dataFolder.id], onRepeat: .reveal, placement: .init(.more, 61)),
             .fixedKey("record.video.save", tr("保存"), in: .recordResult, KeyCombo(1, .command)),

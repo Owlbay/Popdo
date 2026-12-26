@@ -36,7 +36,7 @@ import Words
     /// 没有清理完，或一条也没清。条数数不出来时照样要说：磁盘满着时按条件一条都删不掉，只有直接删文件的「清除…」有用。
     var stuck: (text: String, isFull: Bool)? {
         guard progress == nil, usage.map({ $0.count > 0 && !$0.isUnreadable }) ?? true, let error = missed ?? failure,
-              let text = Self.sentence(error, missed == nil ? tr("没有清理完") : tr("没有清理")) else { return nil }
+              let text = Self.sentence(error, missed == nil ? .cleaningUp : .cleanup) else { return nil }
         return (text, error.isDiskFull)
     }
     /// 「历史」一行只剩「清除…」：条数不知道，别处又没有给「清除…」。
@@ -107,7 +107,7 @@ import Words
         if apps != running { running = apps }
     }
 
-    func setPaused(_ isPaused: Bool) { attempt(tr("没有保存")) { desk throws(ActionError) in try await desk.setPaused(isPaused) } }
+    func setPaused(_ isPaused: Bool) { attempt(.saving) { desk throws(ActionError) in try await desk.setPaused(isPaused) } }
     func allowAccess() { attempt { desk throws(ActionError) in await desk.allowAccess() } }
     func retry() { attempt { desk throws(ActionError) in try await desk.retry() } }
     /// 展开四行，各自沿用原来的值，什么都不改。
@@ -128,7 +128,7 @@ import Words
         if let isSplit { self.isSplit = isSplit }
         guard new != settings else { return }
         settings = new
-        attempt(tr("没有更改")) { [weak self, context] desk throws(ActionError) in
+        attempt(.change) { [weak self, context] desk throws(ActionError) in
             var isChanged = false
             defer { if !isChanged { self?.isSplit = wasSplit } }
             if chosen.policy != old {
@@ -144,7 +144,7 @@ import Words
         }
     }
     func clear() {
-        attempt(tr("没有清除")) { [context] desk throws(ActionError) in
+        attempt(.clearing) { [context] desk throws(ActionError) in
             try desk.checkSettled()   // 清不了就不必问
             guard let scope = await HistoryQuestions.clear(await desk.summary() ?? self.summary, context.prompts) else { return }
             try await desk.clear(scope)
@@ -158,14 +158,14 @@ import Words
         problem = nil; missed = nil
         cleaner = CleanupModel { [context] in HistoryDesk(context) } onFailure: { [weak self] in
             self?.closeCleanup()
-            if $0.isDiskFull { self?.missed = $0 } else { self?.report($0, tr("没有清理")) }
+            if $0.isDiskFull { self?.missed = $0 } else { self?.report($0, .cleanup) }
         }
     }
     func closeCleanup() { cleaner?.close(); cleaner = nil }
     /// 删预览到的那些，收起面板，之后看进度。
     func clean() {
         guard let plan = cleaner?.plan, plan.count > 0 else { return }
-        do throws(ActionError) { try HistoryDesk(context).clean(plan) } catch { report(error, tr("没有清理")) }
+        do throws(ActionError) { try HistoryDesk(context).clean(plan) } catch { report(error, .cleanup) }
         closeCleanup()
     }
     /// 每次现取：先来的做完了会换成另一份。
@@ -184,11 +184,11 @@ import Words
             do throws(ActionError) {
                 let file = try await context.service(.files).pick(FilePick(kind: .application, message: tr("选择不记录的应用")))
                 if let app = environment?.frontApps.app(at: file.url) { exclude(app) } else { problem = tr("这个应用加不进来") }
-            } catch { report(error, tr("没有添加")) }
+            } catch { report(error, .adding) }
         }
     }
     /// - Parameter failed: 没做成时怎么说，后面跟上原因。不给就不说：状态行自己写着。
-    private func attempt(_ failed: String? = nil, _ work: @escaping @MainActor (HistoryDesk) async throws(ActionError) -> Void) {
+    private func attempt(_ failed: Undone? = nil, _ work: @escaping @MainActor (HistoryDesk) async throws(ActionError) -> Void) {
         guard !isBusy else { return }
         isBusy = true
         problem = nil
@@ -198,15 +198,31 @@ import Words
             reload()
         }
     }
-    private func report(_ error: ActionError, _ failed: String) { if let text = Self.sentence(error, failed) { problem = text } }
+    private func report(_ error: ActionError, _ failed: Undone) { if let text = Self.sentence(error, failed) { problem = text } }
+    /// 没做成的是哪件事。后面跟原因时 `title` 是标题；「再试一次」另写整句，英文两种的大小写不同。
+    enum Undone: CaseIterable {
+        case saving, change, clearing, cleanup, cleaningUp, adding
+        var title: String {
+            switch self {
+            case .saving: tr("没有保存"); case .change: tr("没有更改"); case .clearing: tr("没有清除")
+            case .cleanup: tr("没有清理"); case .cleaningUp: tr("没有清理完"); case .adding: tr("没有添加")
+            }
+        }
+        var again: String {
+            switch self {
+            case .saving: tr("没有保存，再试一次"); case .change: tr("没有更改，再试一次"); case .clearing: tr("没有清除，再试一次")
+            case .cleanup: tr("没有清理，再试一次"); case .cleaningUp: tr("没有清理完，再试一次"); case .adding: tr("没有添加，再试一次")
+            }
+        }
+    }
     /// 没做成的一句话，用户自己取消的没有。
-    static func sentence(_ error: ActionError, _ failed: String) -> String? {
+    static func sentence(_ error: ActionError, _ failed: Undone) -> String? {
         switch error {
         case .cancelled: nil
-        case .disabled: tr("\(failed)：历史还没停下来")
-        case StoreError.unreadable.shown: tr("\(failed)：历史读不出来")
-        case .failed(_, let text), .needsSetup(let text): tr("\(failed)：\(text)")
-        default: tr("\(failed)，再试一次")
+        case .disabled: tr("\(failed.title)：历史还没停下来")
+        case StoreError.unreadable.shown: tr("\(failed.title)：历史读不出来")
+        case .failed(_, let text), .needsSetup(let text): tr("\(failed.title)：\(text)")
+        default: failed.again
         }
     }
 }
@@ -292,7 +308,7 @@ public struct HistorySettingsSection: View {
         VStack(alignment: .leading, spacing: cardGroupSpacing) {
             if let problem = model.problem { WarningBar(problem) {} }
             if model.isEnabled {
-                CardGroup(tr(key: .init("history.keep", defaultValue: "保存", comment: "保存多久、保存多少条"))) {
+                CardGroup(tr(key: .init("history.limits", defaultValue: "保存", comment: "分组标题：下面是保存时间、最多条数、最大容量"))) {
                     VStack(spacing: 0) {
                         SettingsRow(.item, tr("保存时间"), minHeight: 42) { keeping } detail: { if isExpiring { Text(tr("收藏除外")) } }
                         if model.isByKind {
@@ -383,8 +399,7 @@ public struct HistorySettingsSection: View {
         .landing(!model.clearsInStatus)
     }
     private func total(_ usage: Usage) -> String {
-        let count = RowText.count(usage.count)
-        return usage.favorites > 0 ? tr("共 \(count)，收藏 \(RowText.count(usage.favorites))") : tr("共 \(count)")
+        usage.favorites > 0 ? tr("共 \(usage.count) 条，收藏 \(usage.favorites) 条") : tr("共 \(usage.count) 条")
     }
     private func part(_ kind: HistoryKind, _ sum: Quota.Sum) -> some View {
         let all = model.usage?.summary.bytes ?? 0

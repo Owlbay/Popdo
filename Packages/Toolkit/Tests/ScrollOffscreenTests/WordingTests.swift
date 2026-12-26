@@ -64,6 +64,33 @@ import Words
         }
     }
 
+    @Test(.enabled(if: Words.language == .zhHans && !Words.isLong)) func 像素数满千不加千分位() async throws {
+        #expect(Ended(.locked, failure: nil, height: 12_480)?.detail == "已拼的 12480 像素高已保留。")
+        let rig = try Rig(), task = try await rig.begin()
+        await rig.grow(to: 300)
+        await rig.grow(to: 500)
+        rig.press("discard", on: "放弃这张长截图？")
+        rig.side.press("取消")
+        #expect(await task.value.error == .cancelled)
+        #expect(rig.fakes.prompts.asked.map(\.detail) == ["已拼 1100 像素高，放弃后无法找回。"])
+        await rig.close()
+    }
+    @Test func 英文的失败标题与原因() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Task { @MainActor in
+                let start = try #require(ScrollComponent.manifest.actions.first { $0.id == ScrollComponent.start })
+                #expect(start.title == "Scrolling Capture" && start.failureTitle == "Couldn’t Capture")
+                #expect(Ended(.locked, failure: nil, height: 12_480)?.detail.contains("12480 pixels tall") == true)
+                let rig = try Rig(), task = try await rig.prepare()
+                rig.live.nextStartError = .failed(.capture, "No picture")
+                rig.live.begin()
+                #expect(await task.value.isSuccess && rig.fakes.prompts.asked.map(\.detail) == ["Screen capture failed."])
+                await rig.close()
+            }.value
+        }
+    }
+
     /// 默认与最窄的完成窗：最长的一句结果都折成两行，按钮完整；顶栏旁注写全。
     @Test func 英文的完成窗() async {
         await #expect(processExitsWith: .success) {

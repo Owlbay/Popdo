@@ -195,9 +195,11 @@ import Words
             view?.toast = .init(.done, tr("已保存"), buttons: [.init(tr("在访达中显示"), isPrimary: false) { [files] in files.reveal([file.url]) }])
             return .success(())
         } catch {
-            if case .failed(_, let text) = error {
+            if case .failed(let code, let text) = error {
                 isFailed = true
-                view?.toast = .init(.failure, tr("没有保存：\(text)"), buttons: [.init(tr("换个位置…"), isPrimary: false) { [weak self] in self?.save() }])
+                // 文件出错的原因本身就是「没存成」，英文不再说一遍。
+                let title = code == .file ? String(format: tr(key: .init("save.failed.file", defaultValue: "没有保存：%1$@", comment: "占位是原因，如「存不到这里，换个文件夹」；英文的原因自己就是整句，只写它")), text) : tr("没有保存：\(text)")
+                view?.toast = .init(.failure, title, buttons: [.init(tr("换个位置…"), isPrimary: false) { [weak self] in self?.save() }])
             }
             return .failure(error)
         }

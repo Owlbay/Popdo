@@ -34,6 +34,10 @@ import Words
                 let parts = try #require(TrimBar(duration: .seconds(5)).accessibilityChildren() as? [NSAccessibilityElement])
                 #expect(parts.map { $0.accessibilityLabel() } == ["Trim Start", "Trim End", "Playback position"])
 
+                // 失败提示的标题要说没做成，动作名照旧。
+                let start = try #require(RecordVideo.manifest.actions.first { $0.id == RecordVideo.start })
+                #expect(start.title == "Record Screen" && start.failureTitle == "Couldn’t Record Screen")
+
                 let rig = try Rig(), library = try rig.library
                 for _ in 0...1 {
                     let id = try library.begin(LiveGeometry(width: 120, height: 80, scale: 2, fps: 30), FakeLiveCapture.region, hasAudio: false)
@@ -48,6 +52,14 @@ import Words
                 #expect(rig.fakes.prompts.asked.last?.detail == "Your Mac couldn’t keep up.")
                 rig.live.cancel()
                 _ = await task.value
+
+                // 存不到时一件事不说两遍；别的原因照旧接在标题后面。
+                let result = try await rig.finished()
+                for (error, text) in [(ActionError.failed(.file, "Can’t save here. Choose another folder."), "Can’t save here. Choose another folder."), (.failed(.diskFull, "The disk is full"), "Couldn’t Save: The disk is full")] {
+                    rig.fakes.files.error = error
+                    try? await result.saveNow()
+                    #expect(result.view?.toast?.text == text)
+                }
             }.value
         }
     }

@@ -443,12 +443,12 @@ public final class PinComponent: Component {
         if pin.panel.isVisible { return pin.panel.notify(text, isError: true) }
         notice.show(text, over: place, in: areas.first { $0.intersects(place) } ?? areas.first ?? place, isError: true)
     }
-    private static func text(for error: ActionError) -> String {
+    static func text(for error: ActionError) -> String {
         switch error {
         case .failed(_, let text), .needsSetup(let text): text
         case .disabled, .missing, .notAccepted: tr("这个功能现在不可用")
         case .busy: tr("正在忙，稍后再试")
-        case .needsPermission: tr("还没有得到系统授权")
+        case .needsPermission: tr("缺少权限，在「\(Permission.settingsPath)」里允许")
         case .cancelled, .stale: tr("没有完成，再试一次")
         }
     }

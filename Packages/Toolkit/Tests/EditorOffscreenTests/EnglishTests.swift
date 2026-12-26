@@ -76,6 +76,15 @@ import Words
         }
     }
 
+    /// 关窗要丢的是修改，不是图片。
+    @Test(.enabled(if: Words.language == .zhHans && !Words.isLong)) func 中文关窗的询问() { #expect(EditorController.unsavedDetail == "不保存就会丢失。") }
+    @Test func 英文关窗的询问() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            await MainActor.run { #expect(EditorController.unsavedDetail == "Your changes will be lost if you don’t save them.") }
+        }
+    }
+
     /// 默认文件名跟界面语言，日期部分不变。
     private static func isNamed(_ prefix: String) throws -> Bool { EditorComponent.fileName().wholeMatch(of: try Regex("\(prefix) \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\.\\d\\d")) != nil }
     @Test(.enabled(if: Words.language == .zhHans && !Words.isLong)) func 中文文件名() throws { #expect(try Self.isNamed("截图")) }

@@ -63,6 +63,24 @@
         }
       }
     },
+    "record.gif.failed" : {
+      "comment" : "没录成时提示的标题，英文要说没做成",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Record GIF"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录动图"
+          }
+        }
+      }
+    },
     "recording.gif" : {
       "comment" : "正在录、还没录完的那一份的名字，不是命令",
       "extractionState" : "extracted_with_value",
@@ -77,6 +95,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF Recording"
+          }
+        }
+      }
+    },
+    "save.failed.file" : {
+      "comment" : "占位是原因，如「存不到这里，换个文件夹」；英文的原因自己就是整句，只写它",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有保存：%1$@"
           }
         }
       }
@@ -472,7 +508,7 @@
           }
         }
       },
-      "comment" : "命令名与失败提示标题（动作，不是还没录完的那一份）"
+      "comment" : "命令名（动作，不是还没录完的那一份）"
     },
     "录动图的暂存" : {
       "localizations" : {
@@ -700,7 +736,7 @@
           }
         }
       },
-      "comment" : "结果窗里存盘失败的提示：占位是原因"
+      "comment" : "结果窗里存盘失败的提示：占位是原因（如「磁盘已满」）"
     },
     "没有录到画面" : {
       "localizations" : {

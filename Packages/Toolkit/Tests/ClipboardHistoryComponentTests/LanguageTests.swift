@@ -36,6 +36,41 @@ import Words
         }
         context.close()
     }
+    /// 每件没做成的事接「再试一次」：中文与原来拼出来的一样，英文是整句，不混用标题的大小写。
+    @Test(.enabled(if: Words.language == .zhHans && !Words.isLong)) func 中文没做成的几句() {
+        #expect(HistorySettingsModel.Undone.allCases.map(\.title) == ["没有保存", "没有更改", "没有清除", "没有清理", "没有清理完", "没有添加"])
+        for one in HistorySettingsModel.Undone.allCases { #expect(HistorySettingsModel.sentence(.stale, one) == "\(one.title)，再试一次") }
+    }
+    @Test func 英文的设置区与清理面板() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Self.wording()
+        }
+    }
+    private static func wording() async throws {
+        #expect(HistorySettingsModel.Undone.allCases.map { HistorySettingsModel.sentence(.stale, $0) } == [
+            "Couldn’t save. Try again.", "Couldn’t change the setting. Try again.", "Couldn’t clear history. Try again.",
+            "Couldn’t clean up. Try again.", "Couldn’t finish cleaning up. Try again.", "Couldn’t add the app. Try again.",
+        ])
+        #expect(HistorySettingsModel.sentence(.failed(.diskFull, "The disk is full"), .change) == "Couldn’t Change Setting: The disk is full")
+        for (favorites, total) in [(1, "1,203 items (1 starred)"), (0, "1,203 items")] {
+            let rig = try await Rig.stocked([Stock(count: 1203, favorites: favorites)])
+            _ = try await rig.start(); await rig.settle()
+            let context = rig.bench.settingsContext(for: Rig.id), model = HistorySettingsModel(context)
+            model.appear()
+            let page = Offscreen.host(HistorySettingsSection(model: model), width: 394)
+            func shows(_ text: String, on page: Offscreen) async -> Bool { await eventually { page.layOut(); return page.elements.contains { $0.label?.contains(text) == true || ($0.value as? String)?.contains(text) == true } } }
+            #expect(await shows("History Limits", on: page))
+            #expect(await shows(total, on: page))
+            #expect(HistoryConsent.question(Policy(), count: 0).rows.map(\.title).contains("Keep"))   // 开启确认里那一行不跟着改
+            model.openCleanup()
+            let cleaner = try #require(model.cleaner), sheet = Offscreen.host(CleanupSheet(model: cleaner, hasFavorites: favorites > 0, delete: {}, cancel: {}))
+            #expect(sheet.elements.filter { $0.role == .popUpButton }.map { $0.value as? String } == ["Any", "Any"])
+            cleaner.cleanup.includesFavorites = true; cleaner.cleanup.kinds = [.text]
+            #expect(await shows("Delete 1,203 Items", on: sheet))
+            context.close()
+        }
+    }
     /// 预览栏一行放得下「标签　时间」：栏宽 264，两边各 18，两处间距各 12。
     @Test func 英文十二小时制的复制时间放得下() async {
         await #expect(processExitsWith: .success) {

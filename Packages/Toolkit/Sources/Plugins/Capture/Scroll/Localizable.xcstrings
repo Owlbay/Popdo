@@ -73,6 +73,24 @@
         }
       }
     },
+    "capture.scroll.failed" : {
+      "comment" : "没截成时提示的标题，英文要说没做成",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Capture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "长截图"
+          }
+        }
+      }
+    },
     "scroll.chunk.png" : {
       "comment" : "长截图提示条上停住的原因，地方很窄，英文要短",
       "extractionState" : "extracted_with_value",
@@ -87,6 +105,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can’t make the PNG"
+          }
+        }
+      }
+    },
+    "scroll.failed" : {
+      "comment" : "长截图没截到的原因，英文不说录制",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen capture failed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录制出错。"
           }
         }
       }
@@ -435,16 +471,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start Scrolling Capture"
-          }
-        }
-      }
-    },
-    "录制出错。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recording failed."
           }
         }
       }

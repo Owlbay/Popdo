@@ -440,13 +440,14 @@ final class EditorWindow: NSWindow {
         }
         return true
     }
+    static let unsavedDetail = tr(key: .init("editor.unsaved.detail", defaultValue: "不保存就会丢失。", comment: "关编辑窗时的询问，丢的是修改，不是图片"))
     private func mayClose() async -> Bool {
         canvas.settle()
         guard await settleWork() else { return false }
         guard canvas.isDirty else { return true }
         let alert = NSAlert()
         alert.messageText = tr("保存这张图的修改？")
-        alert.informativeText = tr("不保存就会丢失。")
+        alert.informativeText = Self.unsavedDetail
         // 系统从右往左摆：最先加的是默认按钮。
         let save = alert.addButton(withTitle: tr("保存…")), cancel = alert.addButton(withTitle: tr("取消")), discard = alert.addButton(withTitle: tr("不保存"))
         cancel.keyEquivalent = "\u{1b}"

@@ -197,6 +197,12 @@ import ToolkitTestSupport
         result.requestClose()
         #expect(await eventually { window.isClosed && rig.clips.isEmpty } && rig.asked.isEmpty && rig.saved.count == 1)
     }
+    @Test func 写不进那个文件夹_照旧说没有保存和原因() async throws {
+        let result = try await rig.finished()
+        rig.fakes.files.error = .failed(.file, "存不到这里，换个文件夹")
+        try? await result.saveNow()
+        #expect(result.view?.texts.contains("没有保存：存不到这里，换个文件夹") == true && result.names.contains("换个位置…"))
+    }
     @Test func 磁盘已满_片段还在_可以重试() async throws {
         let result = try await rig.finished()
         #expect(await result.estimated())
