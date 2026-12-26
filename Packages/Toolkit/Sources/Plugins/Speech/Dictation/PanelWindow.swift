@@ -1,12 +1,13 @@
 import AppKit
 import Look
 import SwiftUI
+import Words
 
 /// 把 `PanelState` 投到屏幕上：一条浮条、一扇结果面板。
 final class PanelWindows: PanelSurface {
     var send: (PanelCommand) -> Void = { _ in }
     private let model = PanelModel()
-    private var strip: FloatingPanel?, notice: StatusStrip?
+    private var strip: FloatingPanel?, notice: StatusStrip?, noticeWidth: CGFloat = 0
     var review: ReviewPanel?
     private enum Kind { case live, notice }
     private var kind: Kind?, spoken = ""
@@ -26,7 +27,7 @@ final class PanelWindows: PanelSurface {
         if state.isHidden { review?.orderOut(nil); return }
         if let review { if !review.isVisible { review.show() }; return }
         let panel = ReviewPanel(content: PanelHost(rootView: ReviewView(model: model)), style: .init(takesKeyboard: true))
-        panel.title = "听写结果"
+        panel.title = tr("听写结果")
         panel.send = { [weak self] in self?.send($0) }
         panel.place { Self.spot($0, above: nil) }
         panel.show()
@@ -40,9 +41,11 @@ final class PanelWindows: PanelSurface {
         case .none: spoken = ""
         case .notice(let tip, let hasButton):
             let content = Self.content(tip, hasButton) { [weak self] in self?.send($0) }
-            if let notice { notice.content = content } else { let made = StatusStrip(content, kind: .notice, width: 340); notice = made; open(made) }
-        case .listening: if strip == nil { open(PanelHost(rootView: StripView(model: model))) }; speak("正在听")
-        case .transcribing: if strip == nil { open(PanelHost(rootView: StripView(model: model))) }; speak("正在转写")
+            let width = Self.noticeWidth(content)
+            if let notice, width == noticeWidth { notice.content = content }
+            else { strip?.close(); let made = StatusStrip(content, kind: .notice, width: width); notice = made; noticeWidth = width; open(made) }
+        case .listening: if strip == nil { open(PanelHost(rootView: StripView(model: model))) }; speak(tr("正在听"))
+        case .transcribing: if strip == nil { open(PanelHost(rootView: StripView(model: model))) }; speak(tr("正在转写"))
         }
     }
     private func open(_ content: NSView) {
@@ -57,6 +60,19 @@ final class PanelWindows: PanelSurface {
         spoken = text
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
+    /// 照画板是 340。按钮长短随语言和功能名变，字折成两行还放不下时才加宽，最宽与 `StatusStrip` 自定宽时一样。
+    static func noticeWidth(_ content: StatusStrip.Content) -> CGFloat {
+        stride(from: CGFloat(340), to: 560, by: 10).first { !isCut(StatusStrip(content, kind: .notice, width: $0)) } ?? 560
+    }
+    static func isCut(_ strip: StatusStrip) -> Bool {
+        strip.frame.size = strip.intrinsicContentSize
+        strip.layout()
+        return strip.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.contains { label in
+            let whole = NSTextField(wrappingLabelWithString: label.stringValue)
+            whole.font = label.font
+            return whole.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: 10000)).height > label.frame.height + 1
+        }
+    }
     static func content(_ tip: Tip, _ hasButton: Bool, _ send: @escaping (PanelCommand) -> Void) -> StatusStrip.Content {
         let lead: StatusStrip.Lead = switch tip.mark {
         case .microphoneOff: .symbol("mic.slash", .warning)
@@ -65,7 +81,7 @@ final class PanelWindows: PanelSurface {
         case .failure: .failure
         }
         let act = hasButton ? tip.button.map { StatusStrip.Button($0) { send(.act) } } : nil
-        return .init(lead, tip.text, detail: tip.detail, buttons: [act, StatusStrip.Button("关闭", symbol: "xmark") { send(.dismiss) }].compactMap(\.self))
+        return .init(lead, tip.text, detail: tip.detail, buttons: [act, StatusStrip.Button(tr("关闭"), symbol: "xmark") { send(.dismiss) }].compactMap(\.self))
     }
     /// 有键盘焦点的那块屏里水平居中，底边离可见区域底部 140；结果面板还开着时让到它上面。
     private static func spot(_ size: CGSize, above panel: NSWindow?) -> CGRect {

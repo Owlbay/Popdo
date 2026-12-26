@@ -54,14 +54,14 @@ struct MenuChoice {
     /// 现在不能用的也列着，灰掉并写明原因，免得像是没添加上。
     var recognitions: [ChoiceItem<RecognitionChoice>] {
         _ = turn
-        return [ChoiceItem(.system, "系统", note: "不联网")]
+        return [ChoiceItem(.system, tr("系统"), note: tr("不联网"))]
             + (transcription?.services ?? []).map { ChoiceItem(.service($0.id), $0.title, note: $0.problem ?? $0.detail, isEnabled: $0.problem == nil) }
     }
     func openServices() { context.reveal.reveal(.services(purpose: "transcribe")) }
 
     // MARK: 语言与麦克风
 
-    static let standard = "跟随系统"
+    static let standard = tr("跟随系统")
     static func name(_ language: String, in locale: Locale = Words.locale) -> String { locale.localizedString(forIdentifier: language) ?? language }
     var language: String { settings.language.map { Self.name($0) } ?? Self.standard }
     /// 菜单打开时才查：要给每个语言建一个识别器。用外接服务时系统识别得了什么不相干，全部列出，也不建识别器。

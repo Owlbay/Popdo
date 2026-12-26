@@ -1,6 +1,7 @@
 import AppKit
 import Look
 import SwiftUI
+import Words
 
 /// 结果面板。
 struct ReviewView: View {
@@ -12,30 +13,38 @@ struct ReviewView: View {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 4) {
                     ReviewText(model: model, text: review.text, isEditable: !review.isBusy).padding(.top, 4)
-                    PanelButtonView(look: .icon, title: "放弃", symbol: "xmark") { model.send(.discard) }
+                    PanelButtonView(look: .icon, title: tr("放弃"), symbol: "xmark") { model.send(.discard) }
                 }
                 .padding(EdgeInsets(top: 14, leading: 18, bottom: 0, trailing: 8))
                 if let note = review.note { bar(note) }
                 Divider()
                 HStack(spacing: 8) {
                     HStack(spacing: 2) {
-                        if review.canTranslate { PanelButtonView(look: .bare, title: "翻译", symbol: "translate", isEnabled: review.canDeliver) { model.send(.translate) } }
-                        PanelButtonView(look: .bare, title: "重录", isEnabled: review.canRedo && !review.isBusy) { model.send(.redo) }
+                        if review.canTranslate { PanelButtonView(look: .bare, title: tr("翻译"), symbol: "translate", isEnabled: review.canDeliver) { model.send(.translate) } }
+                        PanelButtonView(look: .bare, title: tr("重录"), isEnabled: review.canRedo && !review.isBusy) { model.send(.redo) }
                     }
                     Spacer(minLength: 0)
-                    if review.target != nil, !review.hasCopyFailed { PanelButtonView(look: .plain, title: "复制", isEnabled: review.canDeliver) { model.send(.copy) } }
-                    PanelButtonView(look: .primary, title: review.primary, isEnabled: review.canDeliver) { model.send(.deliver) }.identified
+                    if review.target != nil, !review.hasCopyFailed { PanelButtonView(look: .plain, title: tr("复制"), isEnabled: review.canDeliver) { model.send(.copy) } }
+                    primary(review).layoutPriority(-1)
                 }
                 .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 12)).frame(height: 51)
             }
             .frame(width: Self.width)
         }
     }
+    /// 应用名长得放不下时只写「插入」，整句仍给旁白和悬停提示。两种写法一样时只放一个：`ViewThatFits` 里重名会崩。
+    @ViewBuilder private func primary(_ review: PanelState.Review) -> some View {
+        if review.shortPrimary == review.primary { deliver(review, review.primary) }
+        else { ViewThatFits(in: .horizontal) { deliver(review, review.primary); deliver(review, review.shortPrimary) } }
+    }
+    private func deliver(_ review: PanelState.Review, _ title: String) -> some View {
+        PanelButtonView(look: .primary, title: title, name: review.primary, isEnabled: review.canDeliver) { model.send(.deliver) }.identified
+    }
     private func bar(_ note: Note) -> some View {
         HStack(spacing: 9) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
             Text(note.text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-            if note.hasAllow { PanelButtonView(look: .plain, title: "去允许") { model.send(.allow) } }
+            if note.hasAllow { PanelButtonView(look: .plain, title: tr("去允许")) { model.send(.allow) } }
         }
         .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 6)).frame(minHeight: 40)
         .background(.warningFill, in: .rect(cornerRadius: 9))
@@ -121,7 +130,7 @@ final class ReviewTextView: NSTextView {
         // 听写得到的就是要交付的字，不替用户改标点。
         isAutomaticQuoteSubstitutionEnabled = false; isAutomaticDashSubstitutionEnabled = false; isAutomaticTextReplacementEnabled = false
         typingAttributes = Self.look
-        setAccessibilityLabel("听写文字")
+        setAccessibilityLabel(tr("听写文字"))
     }
     /// 换成组件给的文字，光标到末尾。正在组的词已经算在 `text` 里，先收掉，免得再写一遍。
     func replace(with text: String) {

@@ -16,14 +16,14 @@ public final class DictationComponent: Component {
                              entries: [.menu, .search, .hotkey, .resultPanel], triggers: [.press, .hold],
                              requires: [Capability.microphone.id, Capability.clipboard.id, Capability.preferences.id, Capability.systemEvents.id],
                              onRepeat: .finish, controls: [.finish, .reveal], effects: [.recordsAudio, .writesClipboard], prefersHold: true),
-            .fixedKey("speech.dictation.key.deliver", "复制或插入", in: "speech.result", KeyCombo(36)),
-            .fixedKey("speech.dictation.key.discard", "放弃", in: "speech.result", KeyCombo(53)),
+            .fixedKey("speech.dictation.key.deliver", tr("复制或插入"), in: "speech.result", KeyCombo(36)),
+            .fixedKey("speech.dictation.key.discard", tr("放弃"), in: "speech.result", KeyCombo(53)),
         ],
         optional: [Capability.handoff.id, Capability.textInsertion.id, Capability.clipTranscription.id,
                    Capability.permissions.id, Capability.shortcuts.id, Capability.reveal.id],
-        permissions: [.microphone: "听写时用麦克风收音，说完就停", .speechRecognition: "在这台电脑上把你说的话转成文字",
-                      .accessibility: "把听写的文字写进你正在用的输入框"],
-        symbol: "mic", scopeTitles: ["speech.result": "听写结果"], optionalPermissions: [.speechRecognition, .accessibility])
+        permissions: [.microphone: tr("听写时用麦克风收音，说完就停"), .speechRecognition: tr("在这台电脑上把你说的话转成文字"),
+                      .accessibility: tr("把听写的文字写进你正在用的输入框")],
+        symbol: "mic", scopeTitles: ["speech.result": tr("听写结果")], optionalPermissions: [.speechRecognition, .accessibility])
 
     var environment = DictationEnvironment.system { didSet { surface = nil } }
 

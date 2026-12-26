@@ -1,15 +1,16 @@
 import Contracts
 import SpeechCommon
+import Words
 
 /// 收音为什么中途停了。照常可以校对、复制、翻译，但不再插入（MIC-03）。
 enum Interruption: Equatable {
     case locked, asleep, disconnected, revoked
     var text: String {
         switch self {
-        case .locked: "锁屏后停止录音，后面的没录上"
-        case .asleep: "电脑休眠后停止录音，后面的没录上"
-        case .disconnected: "麦克风断开，后面的没录上"
-        case .revoked: "麦克风权限关了，后面的没录上"
+        case .locked: tr("锁屏后停止录音，后面的没录上")
+        case .asleep: tr("电脑休眠后停止录音，后面的没录上")
+        case .disconnected: tr("麦克风断开，后面的没录上")
+        case .revoked: tr("麦克风权限关了，后面的没录上")
         }
     }
 }
@@ -31,19 +32,19 @@ enum Tip: Equatable {
 
     var text: String {
         switch self {
-        case .denied(.speechRecognition): "没有语音识别权限"
-        case .denied: "没有麦克风权限"
-        case .busy(let user): "\(user)正在用麦克风"
-        case .noSound: "没听到声音"
-        case .noMicrophone: "没有可用的麦克风"
-        case .unsupported: "系统识别不了这种语言"
-        case .unavailable: "系统识别现在用不了"
-        case .noResult: "没有转写出来"
-        case .noService: "还没有转写服务"
+        case .denied(.speechRecognition): tr("没有语音识别权限")
+        case .denied: tr("没有麦克风权限")
+        case .busy(let user): tr("\(user)正在用麦克风")
+        case .noSound: tr("没听到声音")
+        case .noMicrophone: tr("没有可用的麦克风")
+        case .unsupported: tr("系统识别不了这种语言")
+        case .unavailable: tr("系统识别现在用不了")
+        case .noResult: tr("没有转写出来")
+        case .noService: tr("还没有转写服务")
         case .blocked(let service, _): service
         case .failed(let title, _, _): title
         case .unsent(let why): why.text
-        case .pressAgain(let key): "重新按住\(key.map { " \($0) " } ?? "快捷键")说话"
+        case .pressAgain(let key): key.map { tr("重新按住 \($0) 说话") } ?? tr("重新按住快捷键说话")
         }
     }
     var detail: String? {
@@ -51,15 +52,15 @@ enum Tip: Equatable {
     }
     var button: String? {
         switch self {
-        case .denied: "去允许"
-        case .busy(let user): "回到\(user)"
-        case .noSound, .noResult: "重录"
-        case .noMicrophone: "选麦克风…"
-        case .unsupported, .unavailable: "更换…"
-        case .noService: "添加服务…"
-        case .blocked: "服务设置…"
-        case .failed(_, _, let canResend): canResend ? "重新发送…" : "重录"
-        case .unsent: "发送…"
+        case .denied: tr("去允许")
+        case .busy(let user): tr("回到\(user)")
+        case .noSound, .noResult: tr("重录")
+        case .noMicrophone: tr("选麦克风…")
+        case .unsupported, .unavailable: tr("更换…")
+        case .noService: tr("添加服务…")
+        case .blocked: tr("服务设置…")
+        case .failed(_, _, let canResend): canResend ? tr("重新发送…") : tr("重录")
+        case .unsent: tr("发送…")
         case .pressAgain: nil
         }
     }
@@ -88,7 +89,7 @@ enum Tip: Equatable {
     var error: ActionError {
         switch self {
         case .busy, .pressAgain: .cancelled
-        case .blocked(let service, let reason): .failed(.told, "\(service)：\(reason)")
+        case .blocked(let service, let reason): .failed(.told, tr("\(service)：\(reason)"))
         default: .failed(.told, text)
         }
     }
@@ -101,32 +102,32 @@ struct Note: Equatable {
 
     static func blocked(_ block: InsertionBlock) -> Self {
         switch block {
-        case .changed: Note(text: "输入位置已改变，文字还在这里")
-        case .secure: Note(text: "密码框里不能插入")
-        case .terminal: Note(text: "终端里不能插入")
-        case .hasSelection: Note(text: "插入会盖掉选中的文字")
-        case .notFound: Note(text: "没找到输入位置")
-        case .needsPermission: Note(text: "插入需要「辅助功能」权限", hasAllow: true)
+        case .changed: Note(text: tr("输入位置已改变，文字还在这里"))
+        case .secure: Note(text: tr("密码框里不能插入"))
+        case .terminal: Note(text: tr("终端里不能插入"))
+        case .hasSelection: Note(text: tr("插入会盖掉选中的文字"))
+        case .notFound: Note(text: tr("没找到输入位置"))
+        case .needsPermission: Note(text: tr("插入需要「\(Permission.accessibility.shortName)」权限"), hasAllow: true)
         }
     }
-    static func unverified(_ app: String?) -> Self { Note(text: "可能已插入，先看看\(app.map { "「\($0)」" } ?? "原来的位置")") }
-    static let copyFailed = Self(text: "没有复制，剪贴板写不进去")
-    static let translateFailed = Self(text: "现在翻译不了")
-    static let redoFailed = Self(text: "现在录不了")
+    static func unverified(_ app: String?) -> Self { Note(text: app.map { tr("可能已插入，先看看「\($0)」") } ?? tr("可能已插入，先看看原来的位置")) }
+    static let copyFailed = Self(text: tr("没有复制，剪贴板写不进去"))
+    static let translateFailed = Self(text: tr("现在翻译不了"))
+    static let redoFailed = Self(text: tr("现在录不了"))
 }
 
 enum Wording {
-    static let title = "听写"
+    static let title = tr("听写")
     static let limit = 45, countdown = 5
 
     /// 时长那一格：第一秒内「正在听」，之后是时长，最后 5 秒倒数。
     static func clock(_ seconds: Int) -> (text: String, isUrgent: Bool) {
-        if seconds <= 0 { return ("正在听", false) }
-        if seconds >= limit - countdown { return ("还剩 \(max(1, limit - seconds)) 秒", true) }
-        return (seconds < 10 ? "00:0\(seconds)" : "00:\(seconds)", false)
+        if seconds <= 0 { return (tr("正在听"), false) }
+        if seconds >= limit - countdown { return (tr("还剩 \(max(1, limit - seconds)) 秒"), true) }
+        return (Words.clock(.seconds(seconds)), false)
     }
     /// 点按模式的主按钮。
-    static func stop(_ key: String?) -> String { key.map { "停止 \($0)" } ?? "停止" }
+    static func stop(_ key: String?) -> String { key.map { tr("停止 \($0)") } ?? tr("停止") }
 
     /// 听写结果是一段话：换行一律变成空格，写进别的应用时就不会替用户按下回车（MIC-06）。
     static func oneLine(_ text: String) -> String {

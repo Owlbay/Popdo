@@ -251,7 +251,7 @@ import ToolkitTestSupport
     }
     @Test("六种原因各只留复制", arguments: [
         (InsertionBlock.changed, "输入位置已改变，文字还在这里"), (.secure, "密码框里不能插入"), (.terminal, "终端里不能插入"),
-        (.hasSelection, "插入会盖掉选中的文字"), (.notFound, "没找到输入位置"), (.needsPermission, "插入需要「辅助功能」权限"),
+        (.hasSelection, "插入会盖掉选中的文字"), (.notFound, "没找到输入位置"), (.needsPermission, "插入需要「\(Permission.accessibility.shortName)」权限"),
     ]) func blocked(_ block: InsertionBlock, _ text: String) async throws {
         let insertion = FakeInsertion(), desk = try await Desk(insertion: insertion)
         insertion.block = block

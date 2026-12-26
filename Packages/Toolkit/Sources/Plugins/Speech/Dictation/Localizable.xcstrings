@@ -1,6 +1,176 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@正在用麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ Is Using the Microphone"
+          }
+        }
+      }
+    },
+    "%@：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      },
+      "comment" : "服务名：它现在用不了的原因"
+    },
+    "dictation.recognition" : {
+      "comment" : "听写用哪一家识别",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recognition"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "识别"
+          }
+        }
+      }
+    },
+    "recording.screen" : {
+      "comment" : "占着麦克风的那件事，认不出是谁时的叫法",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screen Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录屏"
+          }
+        }
+      }
+    },
+    "不联网" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Offline"
+          }
+        }
+      },
+      "comment" : "跟在「系统」后面的说明"
+    },
+    "停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "停止 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stop %@"
+          }
+        }
+      },
+      "comment" : "%@ 是快捷键"
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Close"
+          }
+        }
+      },
+      "comment" : "提示右上角的 ×"
+    },
+    "再复制一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Again"
+          }
+        }
+      }
+    },
+    "去允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "去允许「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Allow “%@”"
+          }
+        }
+      }
+    },
+    "发送…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Send…"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "可能已插入，先看看「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "It may already be inserted. Check “%@” first."
+          }
+        }
+      }
+    },
+    "可能已插入，先看看原来的位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "It may already be inserted. Check where you were typing."
+          }
+        }
+      }
+    },
     "听写" : {
       "localizations" : {
         "en" : {
@@ -11,12 +181,599 @@
         }
       }
     },
+    "听写录音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dictation recording"
+          }
+        }
+      },
+      "comment" : "正在运行页里占着内存的项"
+    },
+    "听写文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dictated text"
+          }
+        }
+      }
+    },
+    "听写时用麦克风收音，说完就停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Uses the microphone while you dictate, and stops when you’re done"
+          }
+        }
+      }
+    },
+    "听写结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dictation Result"
+          }
+        }
+      }
+    },
+    "听写转写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dictation transcription"
+          }
+        }
+      },
+      "comment" : "正在运行页里停不下来时的项"
+    },
+    "回到%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Back to %@"
+          }
+        }
+      },
+      "comment" : "%@ 是正占着麦克风的那件事，如录屏"
+    },
+    "在这台电脑上把你说的话转成文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turns your speech into text on this Mac"
+          }
+        }
+      }
+    },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "复制或插入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy or Insert"
+          }
+        }
+      }
+    },
+    "密码框里不能插入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t insert into a password field"
+          }
+        }
+      }
+    },
+    "把听写的文字写进你正在用的输入框" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Types dictated text into the field you’re using"
+          }
+        }
+      }
+    },
+    "按住说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold to Talk"
+          }
+        }
+      }
+    },
     "按住说话、语音输入、说话转文字、语音转文字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "voice typing, speech to text, voice input, hold to talk"
+          }
+        }
+      }
+    },
+    "按键方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Key Behavior"
+          }
+        }
+      }
+    },
+    "插入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Insert"
+          }
+        }
+      }
+    },
+    "插入会盖掉选中的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inserting would replace the selected text"
+          }
+        }
+      }
+    },
+    "插入到「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Insert into “%@”"
+          }
+        }
+      }
+    },
+    "插入到其他应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Insert into Other Apps"
+          }
+        }
+      }
+    },
+    "插入需要「%@」权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inserting needs “%@” permission"
+          }
+        }
+      }
+    },
+    "放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "更换…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Change…"
+          }
+        }
+      }
+    },
+    "服务设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Service Settings…"
+          }
+        }
+      }
+    },
+    "松开停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Release to stop"
+          }
+        }
+      }
+    },
+    "正在听" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Listening…"
+          }
+        }
+      }
+    },
+    "正在收音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone on"
+          }
+        }
+      },
+      "comment" : "浮条左边红色话筒的旁白名"
+    },
+    "正在转写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Transcribing…"
+          }
+        }
+      }
+    },
+    "没听到声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No sound was heard"
+          }
+        }
+      }
+    },
+    "没找到输入位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No insertion point found"
+          }
+        }
+      }
+    },
+    "没有可用的麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No microphone available"
+          }
+        }
+      }
+    },
+    "没有复制，剪贴板写不进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t copy. The clipboard can’t be written to."
+          }
+        }
+      }
+    },
+    "没有语音识别权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Speech Recognition access"
+          }
+        }
+      }
+    },
+    "没有转写出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nothing was transcribed"
+          }
+        }
+      }
+    },
+    "没有麦克风权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No Microphone access"
+          }
+        }
+      }
+    },
+    "添加服务…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Service…"
+          }
+        }
+      }
+    },
+    "点按开始和停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Press to Start and Stop"
+          }
+        }
+      }
+    },
+    "现在录不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t record right now"
+          }
+        }
+      }
+    },
+    "现在翻译不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t translate right now"
+          }
+        }
+      }
+    },
+    "电脑休眠后停止录音，后面的没录上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mac went to sleep. The rest wasn’t recorded."
+          }
+        }
+      }
+    },
+    "系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System"
+          }
+        }
+      },
+      "comment" : "识别方式：用系统自带的"
+    },
+    "系统识别不了这种语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System recognition doesn’t support this language"
+          }
+        }
+      }
+    },
+    "系统识别现在用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "System recognition is unavailable right now"
+          }
+        }
+      }
+    },
+    "终端里不能插入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t insert into a terminal"
+          }
+        }
+      }
+    },
+    "缺「%@」权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Missing “%@” permission"
+          }
+        }
+      }
+    },
+    "翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Translate"
+          }
+        }
+      }
+    },
+    "语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Language"
+          }
+        }
+      }
+    },
+    "跟随系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Match System"
+          }
+        }
+      }
+    },
+    "输入位置已改变，文字还在这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The insertion point moved. Your text is still here."
+          }
+        }
+      }
+    },
+    "还剩 %lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld sec left"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld sec left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "还没有转写服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No transcription service yet"
+          }
+        }
+      }
+    },
+    "选麦克风…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choose Microphone…"
+          }
+        }
+      }
+    },
+    "重录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重新发送…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Send Again…"
+          }
+        }
+      }
+    },
+    "重新按住 %@ 说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold %@ again to speak"
+          }
+        }
+      }
+    },
+    "重新按住快捷键说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold the shortcut again to speak"
+          }
+        }
+      }
+    },
+    "锁屏后停止录音，后面的没录上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screen locked. The rest wasn’t recorded."
+          }
+        }
+      }
+    },
+    "麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone"
+          }
+        }
+      }
+    },
+    "麦克风断开，后面的没录上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone disconnected. The rest wasn’t recorded."
+          }
+        }
+      }
+    },
+    "麦克风权限关了，后面的没录上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Microphone access turned off. The rest wasn’t recorded."
           }
         }
       }

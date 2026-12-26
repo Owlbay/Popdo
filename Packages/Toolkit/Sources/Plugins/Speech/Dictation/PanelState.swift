@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 屏幕上该有什么。窗口只是它的投影，规则都在这里和 `Wording` 里查。
 struct PanelState: Equatable {
@@ -34,7 +35,13 @@ struct PanelState: Equatable {
         /// 插入时让开，免得挡着或抢走键盘。
         var isHidden = false
 
-        var primary: String { hasCopyFailed ? "再复制一次" : target == nil ? "复制" : target == "" ? "插入" : "插入到「\(target!)」" }
+        var primary: String {
+            if hasCopyFailed { return tr("再复制一次") }
+            guard let target else { return tr("复制") }
+            return target.isEmpty ? tr("插入") : tr("插入到「\(target)」")
+        }
+        /// 主按钮放不下整句时的写法。
+        var shortPrimary: String { !hasCopyFailed && target?.isEmpty == false ? tr("插入") : primary }
         var canDeliver: Bool { !isBusy && !text.allSatisfy(\.isWhitespace) }
     }
     var strip = Strip.none

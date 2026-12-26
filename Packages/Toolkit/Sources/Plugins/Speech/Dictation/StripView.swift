@@ -1,6 +1,7 @@
 import AppKit
 import Look
 import SwiftUI
+import Words
 
 /// 浮条与结果面板的按钮。`FloatingBarButton` 之外还要两种：主按钮带图标，次要按钮不带底色。
 final class PanelButton: FloatingBarButton {
@@ -67,7 +68,7 @@ struct StripView: View {
         case .listening(let state): frame(state.draft) { listening(state) }
         case .transcribing(let draft): frame(draft) {
             ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityHidden(true)
-            words("正在转写")
+            words(tr("正在转写"))
             Spacer(minLength: 0)
             cancel
         }
@@ -87,33 +88,44 @@ struct StripView: View {
         }
         .frame(width: Self.width(hasDraft: !draft.isEmpty))
     }
-    static func width(hasDraft: Bool) -> CGFloat { hasDraft ? 420 : 340 }
+    /// 按住时那一行里「松开停止」和倒数都不能缩。译文放不下就整条加宽；按最长的那种状态算，收音中途和转写时宽度都不跳。
+    static func width(hasDraft: Bool) -> CGFloat {
+        func measure(_ text: String, _ weight: NSFont.Weight) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: weight)]).width) }
+        let base: CGFloat = hasDraft ? 420 : 340
+        // 时长那一格取开头的「正在听」与倒数里宽的那个。
+        let clock = max(measure(Wording.clock(0).text, .medium), measure(Wording.clock(Wording.limit - Wording.countdown + 1).text, .semibold))
+        let words = measure(tr("松开停止"), .medium) + clock
+        // 两样加起来不超过这么宽时（中文），照画板的宽度。
+        if words <= 108 { return base }
+        // 其余的宽：图标、波形、按钮与间距。有草稿时波形长。
+        return max(base, words + (hasDraft ? 321 : 231))
+    }
 
     @ViewBuilder private func listening(_ state: PanelState.Listening) -> some View {
         let clock = Wording.clock(state.seconds)
         Image(systemName: "mic").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
             .frame(width: 28, height: 28)
             .background(.recordingRed, in: .circle)
-            .accessibilityElement().accessibilityLabel("正在收音")
+            .accessibilityElement().accessibilityLabel(tr("正在收音"))
         WaveView(levels: state.levels, bars: state.draft.isEmpty ? 12 : PanelState.Listening.bars)
         words(clock.text).monospacedDigit().fontWeight(clock.isUrgent ? .semibold : .medium)
             .foregroundStyle(clock.isUrgent ? AnyShapeStyle(.failure) : AnyShapeStyle(.primary))
         Spacer(minLength: 0)
         if state.isHold {
-            words("松开停止")
+            words(tr("松开停止"))
             // 窄条里两个图标钮挨近些，倒数时才放得下。
-            PanelButtonView(look: .icon, title: "停止", symbol: "stop.fill") { model.send(.stop) }.padding(.trailing, state.draft.isEmpty ? -6 : 0)
+            PanelButtonView(look: .icon, title: tr("停止"), symbol: "stop.fill") { model.send(.stop) }.padding(.trailing, state.draft.isEmpty ? -6 : 0)
         } else if let key = state.key {
             // 窄条里放不下长组合时只留动词。
-            ViewThatFits(in: .horizontal) { stop(Wording.stop(key), nil); stop("停止", "stop.fill") }.layoutPriority(-1)
-        } else { stop("停止", "stop.fill") }
+            ViewThatFits(in: .horizontal) { stop(Wording.stop(key), nil); stop(tr("停止"), "stop.fill") }.layoutPriority(-1)
+        } else { stop(tr("停止"), "stop.fill") }
         cancel
     }
     private func stop(_ title: String, _ symbol: String?) -> some View {
-        PanelButtonView(look: .primary, title: title, name: "停止", symbol: symbol) { model.send(.stop) }.identified
+        PanelButtonView(look: .primary, title: title, name: tr("停止"), symbol: symbol) { model.send(.stop) }.identified
     }
     private func words(_ text: String) -> some View { Text(text).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize() }
-    private var cancel: some View { PanelButtonView(look: .icon, title: "取消", symbol: "xmark") { model.send(.cancel) } }
+    private var cancel: some View { PanelButtonView(look: .icon, title: tr("取消"), symbol: "xmark") { model.send(.cancel) } }
 }
 
 /// 最近几下的音量，从左往右填，满了往左推。没到的是一排点。
