@@ -58,6 +58,9 @@ import Words
     func conflict(of action: LayoutAction) -> KeyConflict? { conflicts?.find(action.id) }
     /// 格子里的键帽上写着的键，算格子要多宽用。
     func combo(of action: LayoutAction) -> KeyCombo? { conflicts?.combo(action.id) }
+    /// 绑着的组合、现在按下有没有用、功能开没开。录入期间三样都不变；改绑、重试成功、关掉功能都会变。
+    struct KeyState: Equatable { let combo, usable: KeyCombo?, isEnabled: Bool }
+    func keyState(of action: LayoutAction) -> KeyState { KeyState(combo: combo(of: action), usable: context.shortcuts.combo(for: action.id), isEnabled: context.isEnabled) }
 
     enum Spacing: CaseIterable {
         case margin, gap

@@ -9,6 +9,8 @@ struct LayoutTab: View {
     /// 格子里的名称。测试换成别的语言来量。
     var title: (LayoutAction) -> String = { $0.title() }
     @State private var gridWidth: CGFloat = 0
+    /// 有过三角的格子，和那时键的状况。正在录入或没录成时不报冲突，键却没有变：照样留着三角的宽，免得一点录入整张网格就重排。
+    @State private var marked: [LayoutAction: LayoutSettingsModel.KeyState] = [:]
     @Environment(\.revealAnchor) private var anchor
 
     var body: some View {
@@ -23,12 +25,14 @@ struct LayoutTab: View {
                         Toggle(tr("窗口快捷键"), isOn: Binding { model.isKeysOn } set: { model.setKeysOn($0) })
                             .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("windows.keys")
                     }.padding(.horizontal, 14).frame(minHeight: 44)
-                    let fit = Self.fitting(LayoutAction.allCases.map { (title($0), model.isKeysOn && model.conflict(of: $0) != nil ? ActionCell.markWidth : 0) },
+                    let conflicts = conflicts
+                    let fit = Self.fitting(LayoutAction.allCases.map { (title($0), conflicts[$0] != nil || model.isKeysOn && marked[$0] == model.keyState(of: $0) ? ActionCell.markWidth : 0) },
                                            caps: model.isKeysOn ? LayoutAction.allCases.compactMap { model.combo(of: $0)?.displayText } : [], in: gridWidth)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: fit.columns), spacing: 8) {
                         ForEach(LayoutAction.allCases, id: \.self) { ActionCell(model: model, action: $0, name: title($0), gridWidth: gridWidth, lines: fit.lines) }
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+                    .onChange(of: conflicts, initial: true) { marked.merge(conflicts) { $1 } }
                     .coordinateSpace(.named(ActionCell.grid))
                     .padding(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
                 }
@@ -48,25 +52,29 @@ struct LayoutTab: View {
         }
     }
 
-    /// 现有最长的中文名（五个字）也就这么宽。不超过它又没有空格的名称照原样排一行，所以中文一向 7 列。
+    private var conflicts: [LayoutAction: LayoutSettingsModel.KeyState] {
+        guard model.isKeysOn else { return [:] }
+        return Dictionary(uniqueKeysWithValues: LayoutAction.allCases.filter { model.conflict(of: $0) != nil }.map { ($0, model.keyState(of: $0)) })
+    }
+
+    /// 现有最长的中文名（五个字）也就这么宽。不超过它又没有空格的名称不折行。
     private static let unsplit: CGFloat = 64
-    /// 一行几格、名称几行。英文与拉长版的名称先折成两行，两行还放不下、或键帽比格子宽就减列。`extra` 是名称旁三角占的宽。
+    /// 一行几格、名称几行。最多 7 格；能折的名称先折成两行，名称还放不下、或键帽比格子宽就减列。`extra` 是名称旁三角占的宽。
     static func fitting(_ names: [(title: String, extra: CGFloat)], caps: [String] = [], in width: CGFloat) -> (columns: Int, lines: Int) {
+        guard width > 0 else { return (7, 1) }
         func measure(_ text: some StringProtocol) -> CGFloat { ceil((String(text) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)]).width) }
-        /// 整行的宽，和折成两行后较宽那一行的宽。没有空格的长串（拉长版）从中间断。
-        let long = names.compactMap { name -> (full: CGFloat, folded: CGFloat)? in
+        /// 整行的宽，和折成两行后较宽那一行的宽，不能折的两样相同。没有空格的长串（拉长版）从中间断。
+        let sizes = names.map { name -> (full: CGFloat, folded: CGFloat) in
             let full = measure(name.title), words = name.title.split(separator: " ")
-            guard words.count > 1 || full > unsplit else { return nil }
             let folded = words.count > 1 ? (1..<words.count).map { max(measure(words[..<$0].joined(separator: " ")), measure(words[$0...].joined(separator: " "))) }.min()!
-                : measure(name.title.prefix((name.title.count + 1) / 2))
+                : full > unsplit ? measure(name.title.prefix((name.title.count + 1) / 2)) : full
             return (full + name.extra, folded + name.extra)
         }
-        guard width > 0, !long.isEmpty else { return (7, 1) }
         func cell(_ columns: Int) -> CGFloat { (width - 2 * CGFloat(columns - 1)) / CGFloat(columns) }
         // `KeyCap`：12 号字，每个字后面多 1，两边各 8。
         let cap = caps.map { measure($0) + CGFloat($0.count) + 16 }.max() ?? 0
-        let columns = (2...7).reversed().first { count in cap <= cell(count) && long.allSatisfy { $0.folded <= cell(count) } } ?? 1
-        return (columns, long.contains { $0.full > cell(columns) } ? 2 : 1)
+        let columns = (2...7).reversed().first { count in cap <= cell(count) && sizes.allSatisfy { $0.folded <= cell(count) } } ?? 1
+        return (columns, sizes.contains { $0.full > cell(columns) } ? 2 : 1)
     }
 }
 

@@ -325,6 +325,34 @@ private struct NoSecrets: SecretStore {
         #expect(try await look() == closed)
         try await finish(app)
     }
+    /// 设置窗最窄、「左三分之一」没有生效：点「重新录入」、没录成、取消，整张网格都停在原处；录成能用的键才重排。
+    @Test func 最窄的设置窗里录入没生效的键_网格不重排() async throws {
+        let app = try launch(), mine = LayoutAction.firstThird.id, next = KeyCombo(0x7C, [.control, .option])
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        try await enable(app)
+        try app.hotkeys.bind(mine, to: HotkeyBinding(Self.arrow))
+        keys.occupied = [Self.arrow]
+        app.hotkeys.setPaused(false, for: id)
+        let context = try #require(app.settingsContext(id)), recorder = app.shortcuts.recorder
+        defer { context.close() }
+        let find = try #require(app.capabilities.service(.keyConflicts, for: app.ledger.host)).find
+        let page = Offstage(LayoutTab(model: LayoutSettingsModel(context: context, environment: app.capabilities.service(.layoutEnvironment, for: app.ledger.host)!))
+            .shortcutControls(app.shortcuts).frame(maxHeight: .infinity, alignment: .top), width: 408, height: 900)
+        func caps() -> [CGRect] { LayoutAction.allCases.filter { $0.id != mine }.compactMap { action in page.elements.last { $0.label == "「\(action.title())」的快捷键" }?.frame } }
+        #expect(await eventually { find(mine) != nil && caps().count == 20 && Set(caps().map { $0.midX.rounded() }).count == 4 }, "\(caps())")
+        let before = caps()
+        func stays(_ step: String) async throws {
+            for _ in 0..<5 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+            #expect(caps() == before, "\(step) \(caps())")
+        }
+        recorder.begin(mine, "左三分之一"); #expect(find(mine) == nil); try await stays("录入")
+        recorder.press(Self.arrow); try await stays("按着"); recorder.release(); #expect(recorder.failure != nil && find(mine) == nil); try await stays("没录成")
+        recorder.cancel(); #expect(find(mine) != nil); try await stays("取消")
+        recorder.begin(mine, "左三分之一"); recorder.press(next); recorder.release()
+        #expect(app.hotkeys.bindings[mine]?.combo == next && find(mine) == nil)
+        #expect(await eventually { Set(caps().map { $0.midX.rounded() }).count == 6 }, "\(caps())")
+        try await finish(app)
+    }
     /// 功能没开时也看得到、改得了，改动不把组件拉起来。
     @Test func 组件关着时设置页照样能用() async throws {
         let app = try launch()
