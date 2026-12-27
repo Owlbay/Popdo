@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import ExternalRequests
 import Observation
@@ -49,7 +50,7 @@ import Providers
     var isLocked: Bool { isEditing && isSystemOnly }
     /// 没有名称一格的类型，编辑时也要能改名。
     var fields: [ProviderField] {
-        let fields = (isEditing && !kind.fields.contains { $0.id == .name } ? [ProviderField(.name, "名称", isRequired: false)] : []) + kind.fields
+        let fields = (isEditing && !kind.fields.contains { $0.id == .name } ? [ProviderField(.name, tr("名称"), isRequired: false)] : []) + kind.fields
         return isLocked ? fields.filter { [.name, .model].contains($0.id) } : fields
     }
     func text(_ field: ProviderField.ID) -> String { (field == .secret ? draft.secret?.value : draft.values[field]) ?? "" }
@@ -72,8 +73,8 @@ import Providers
         set { if newValue != draft.purpose { draft.purpose = newValue; stopTest(); testFailure = nil; saveFailure = nil } }
     }
     func placeholder(_ field: ProviderField) -> String {
-        if field.id == .secret, keepsSecret { return "已保存" }
-        return field.isRequired || field.id == .name ? "" : "可不填"
+        if field.id == .secret, keepsSecret { return tr("已保存") }
+        return field.isRequired || field.id == .name ? "" : tr("可不填")
     }
     private var keepsSecret: Bool { _ = revision; return directory.keepsSecret(draft) }
     private var problems: [ProviderField.ID: String] { _ = revision; return directory.problems(in: draft) }
@@ -84,8 +85,8 @@ import Providers
     /// 这次测试没通过的原因与它该落的格子；nil 是哪一格都不是。
     private var refusal: (field: ProviderField.ID?, text: String)? {
         let name = text(.name).allSatisfy(\.isWhitespace) ? kind.title : text(.name)
-        if let error = testFailure ?? (status.connection == .invalidKey ? .unauthorized : nil) { return (kind.field(for: error), error.text(service: name, purpose: purpose)) }
-        if case .incompatible(let reason) = status.capability { return (kind.hasModels ? .model : nil, reason) }
+        if let error = testFailure ?? (status.connection == .invalidKey ? .unauthorized : nil) { return (kind.field(for: error), error.text(service: name, purpose: purpose, hasAppSecret: kind.id.hasAppSecret)) }
+        if case .incompatible(let reason) = status.capability { return (kind.hasModels ? .model : nil, reason.text) }
         return nil
     }
     func failure(in field: ProviderField.ID) -> String? {
@@ -115,18 +116,26 @@ import Providers
     func fillByHand() { isManual = true }
     /// 列表什么时候取的，或这次为什么没取到。
     func listStatus(now: Date = .now) -> (text: String, isFailure: Bool)? {
-        if isSystemOnly { return ("已设为只用系统自带", false) }
-        let time = directory.modelsUpdated(for: draft).map { Self.time($0, now: now) }
-        guard let listFailure else { return time.map { ("列表更新于\($0.first!.isNumber ? " " : "")\($0)", false) } }
-        let reason = listFailure == .unreachable ? "没连上" : listFailure.text(service: text(.name).isEmpty ? kind.title : text(.name), purpose: purpose)
-        return (reason + (time.map { "，列表是\($0.first!.isNumber ? " " : "")\($0) 的" } ?? ""), true)
+        if isSystemOnly { return (tr("已设为只用系统自带"), false) }
+        let time = directory.modelsUpdated(for: draft).map { date in
+            let time = Self.time(date, now: now)
+            return Words.language == .zhHans && time.first?.isNumber == true ? " " + time : time   // 中文与数字之间空一格，别的语言由句子自己空
+        }
+        guard let listFailure else { return time.map { (tr("列表更新于\($0)"), false) } }
+        let reason = listFailure == .unreachable ? tr("没连上") : listFailure.text(service: text(.name).isEmpty ? kind.title : text(.name), purpose: purpose)
+        return (time.map { Self.stale(reason, $0) } ?? reason, true)
     }
+    /// 英文里有几种原因是两句，自带句号；后面还有话，去掉免得连写两个。
+    static func stale(_ reason: String, _ time: String) -> String { let reason = reason.hasSuffix(".") ? String(reason.dropLast()) : reason; return tr("\(reason)，列表是\(time) 的") }
     /// 今天只写几点几分。
     static func time(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date), clock = String(format: "%d:%02d", parts.hour!, parts.minute!)
+        func write(_ style: Date.FormatStyle) -> String { var style = style; style.calendar = calendar; style.timeZone = calendar.timeZone; return Words.date(date, style) }
+        let clock = write(.init(time: .shortened))
         if calendar.isDate(date, inSameDayAs: now) { return clock }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "昨天 \(clock)" }
-        return (parts.year == calendar.component(.year, from: now) ? "" : "\(parts.year!)年") + "\(parts.month!)月\(parts.day!)日 \(clock)"
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return tr("昨天 \(clock)") }
+        guard calendar.isDate(date, equalTo: now, toGranularity: .year) else { return write(.init(date: .abbreviated, time: .shortened)) }
+        // 中文连在一起写时，系统把钟点补成「09:05」，与上面几种不一样。
+        return Words.language == .zhHans ? "\(write(.dateTime.month().day())) \(clock)" : write(.dateTime.month().day().hour().minute())
     }
     /// 只在用户点了刷新时联网（SVC-03）。
     func refresh() {

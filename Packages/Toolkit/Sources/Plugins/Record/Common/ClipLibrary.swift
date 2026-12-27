@@ -1,6 +1,7 @@
 import AVFoundation
 import Contracts
 import LiveCapture
+import Words
 
 /// 一段录好、还没存到用户那里的视频。
 public struct Clip: Sendable, Identifiable, Equatable {
@@ -57,7 +58,7 @@ public struct ClipLibrary: Sendable {
     }
     /// 封装完改清单，并从文件里读出实际的样子。读不出来抛 `.failed(.capture, …)`，目录留着。
     @concurrent public func finish(_ id: UUID) async throws(ActionError) -> Clip {
-        guard let clip = await read(id) else { throw .failed(.capture, "录制出错") }
+        guard let clip = await read(id) else { throw .failed(.capture, tr("录制出错")) }
         if var manifest = manifest(id) {
             manifest.state = .finished; manifest.elapsed = clip.elapsed / .seconds(1); manifest.hasAudio = clip.hasAudio
             try? write(manifest)   // 盘满时改不了，不影响这段视频：恢复时一律以文件为准
@@ -106,8 +107,8 @@ public struct ClipLibrary: Sendable {
             guard let video = LocalVideo(clip.url), let export = AVAssetExportSession(asset: video.asset, presetName: AVAssetExportPresetPassthrough) else { throw CocoaError(.fileWriteUnknown) }
             try await export.export(to: place, as: .mp4)
         } catch is CancellationError { throw ActionError.cancelled } catch {
-            if ClipWriter.reason(for: error) == .diskFull { throw ActionError.failed(.diskFull, "磁盘已满") }
-            throw ActionError.failed(.file, "存不到这里，换个文件夹")
+            if ClipWriter.reason(for: error) == .diskFull { throw ActionError.failed(.diskFull, tr("磁盘已满")) }
+            throw ActionError.failed(.file, tr("存不到这里，换个文件夹"))
         }
     }
 

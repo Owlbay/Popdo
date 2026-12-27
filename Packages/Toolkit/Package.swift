@@ -3,14 +3,14 @@ import PackageDescription
 
 // 目录即目标：新增一张卡 = 新目录 + targets 一行 + library 里一个名字。
 func core(_ name: String, _ deps: [Target.Dependency] = ["Contracts"]) -> Target {
-    .target(name: name, dependencies: deps, path: "Sources/Core/\(name)")
+    .target(name: name, dependencies: ["Words"] + deps, path: "Sources/Core/\(name)")
 }
 func service(_ name: String, _ deps: [Target.Dependency] = []) -> Target {
-    .target(name: name, dependencies: ["Contracts"] + deps, path: "Sources/Services/\(name)")
+    .target(name: name, dependencies: ["Words", "Contracts"] + deps, path: "Sources/Services/\(name)")
 }
 /// 组件只准依赖契约、所需服务、共享外观和本插件公共部分，不得出现别的组件。services 就是它可以导入的全部服务与共享目标，由 DependencyTests 核对。
 func component(_ name: String, path: String, services: [Target.Dependency] = []) -> Target {
-    .target(name: name, dependencies: ["Contracts"] + services, path: "Sources/Plugins/\(path)")
+    .target(name: name, dependencies: ["Words", "Contracts"] + services, path: "Sources/Plugins/\(path)")
 }
 func tests(_ name: String, _ deps: [Target.Dependency]) -> Target {
     .testTarget(name: name, dependencies: ["Contracts", "ToolkitTestSupport"] + deps, path: "Tests/\(name)")
@@ -18,6 +18,7 @@ func tests(_ name: String, _ deps: [Target.Dependency]) -> Target {
 
 let package = Package(
     name: "Toolkit",
+    defaultLocalization: "zh-Hans",
     platforms: [.macOS(.v15)],
     products: [
         // App 只链接这一个产品，工程文件以后不必再改。
@@ -28,6 +29,7 @@ let package = Package(
             "MenuKeys",
             "SystemKeys",
             "WorkBudget", "ResourcePressure",
+            "Words", "AppWords",
             "Look",
             "Hotkeys",
             "ExternalRequests", "RequestReview",
@@ -44,6 +46,7 @@ let package = Package(
             "ClipboardHistory",
             "OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal",
             "TranslateCommon", "TranslatePanel", "TranslateSystem", "TranslateModel", "TranslateAPI", "TranslateDeepL", "TranslateYoudao",
+            "TranslateGoogle", "TranslateAzure", "TranslateNiu", "TranslateLibre",
             "SpeechCommon", "SpeechDictation", "SpeechInsert", "SpeechExternal",
             "RecordCommon", "RecordVideo", "RecordGIF",
             "WindowsLayout",
@@ -56,8 +59,11 @@ let package = Package(
         core("CapabilityAccess"),
         core("CommandRouting", ["Contracts", "CapabilityAccess"]),
         core("PluginRuntime", ["Contracts", "CapabilityAccess"]),
-        // 共享外观。只用系统框架，不依赖契约，所以不走上面几个写法。
-        .target(name: "Look", path: "Sources/Shared/Look"),
+        // 取字，谁都能用，上面三个写法已统一带上。App 自己的字放在 AppWords 里，只给 App 用。
+        .target(name: "Words", path: "Sources/Shared/Words"),
+        .target(name: "AppWords", dependencies: ["Words"], path: "Sources/Shared/AppWords"),
+        // 共享外观。除 Words 外只用系统框架，不依赖契约，所以不走上面几个写法。
+        .target(name: "Look", dependencies: ["Words"], path: "Sources/Shared/Look"),
         service("StillCapture"),
         service("Selection", ["StillCapture", "Look"]),
         service("MicrophoneAccess"),
@@ -66,7 +72,7 @@ let package = Package(
         core("Hotkeys"),
         service("ExternalRequests"),
         // 发送确认框。用到它的只有 App 的登记，组件经 ExternalRequests 弹出。
-        .target(name: "RequestReview", dependencies: ["Contracts", "ExternalRequests", "Look"], path: "Sources/Shared/RequestReview"),
+        .target(name: "RequestReview", dependencies: ["Words", "Contracts", "ExternalRequests", "Look"], path: "Sources/Shared/RequestReview"),
         core("WorkBudget"),
         service("ResourcePressure"),
         service("Providers", ["ExternalRequests"]),
@@ -96,6 +102,10 @@ let package = Package(
         component("TranslateAPI", path: "Translate/API", services: ["TranslateCommon", "ExternalRequests", "Providers"]),
         component("TranslateDeepL", path: "Translate/DeepL", services: ["TranslateCommon"]),
         component("TranslateYoudao", path: "Translate/Youdao", services: ["TranslateCommon"]),
+        component("TranslateGoogle", path: "Translate/Google", services: ["TranslateCommon"]),
+        component("TranslateAzure", path: "Translate/Azure", services: ["TranslateCommon"]),
+        component("TranslateNiu", path: "Translate/Niu", services: ["TranslateCommon"]),
+        component("TranslateLibre", path: "Translate/Libre", services: ["TranslateCommon"]),
         component("SpeechCommon", path: "Speech/Common"),
         component("SpeechDictation", path: "Speech/Dictation", services: ["SpeechCommon", "MicrophoneAccess", "Look"]),
         component("SpeechInsert", path: "Speech/Insert", services: ["SpeechCommon"]),
@@ -121,9 +131,10 @@ let package = Package(
         // 插件自己的替身，几个测试目标共用。ToolkitTestSupport 不依赖任何插件，所以另放。
         .target(name: "OCRTestSupport", dependencies: ["Contracts", "ToolkitTestSupport", "OCRCommon"], path: "Tests/OCRTestSupport"),
         .target(name: "TranslateTestSupport", dependencies: ["Contracts", "ToolkitTestSupport", "TranslateCommon"], path: "Tests/TranslateTestSupport"),
-        tests("ContractsTests", ["StageCheck"]),
+        tests("ContractsTests", ["StageCheck", "Words"]),
         tests("CommandRoutingTests", ["CapabilityAccess", "CommandRouting"]),
         tests("PluginRuntimeTests", ["PluginRuntime"]),
+        tests("WordsTests", ["Words"]),
         tests("LookTests", ["Look"]),
         tests("StillCaptureTests", ["StillCapture"]),
         tests("SelectionTests", ["StillCapture", "Selection"]),
@@ -157,7 +168,7 @@ let package = Package(
         tests("CaptureFlowTests", ["CaptureShot", "CaptureEditor", "CapturePin", "Hotkeys"]),
         tests("LiveCaptureTests", ["LiveCapture", "StillCapture", "MicrophoneAccess", "Look"]),
         tests("ActivityLedgerTests", ["ActivityLedger"]),
-        tests("LoginItemTests", ["LoginItem"]),
+        tests("LoginItemTests", ["LoginItem", "Words"]),
         tests("KeyDirectoryTests", ["KeyDirectory", "SystemKeys", "MenuKeys"]),
         tests("SearchCommonTests", ["SearchCommon", "Look"]),
         tests("SearchAppsTests", ["SearchApps", "SearchCommon", "Look"]),
@@ -178,8 +189,8 @@ let package = Package(
         tests("OCRExternalTests", ["OCRExternal", "OCRCommon", "OCRTestSupport", "ExternalRequests", "Providers"]),
         // 同上：拼在一起的只有这一处。
         tests("OCRFlowTests", ["OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal", "OCRTestSupport", "Selection", "ExternalRequests", "Providers"]),
-        tests("TranslateCommonTests", ["TranslateCommon", "TranslateTestSupport"]),
-        tests("TranslatePanelTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport", "Selection", "Look"]),
+        tests("TranslateCommonTests", ["TranslateCommon", "TranslateTestSupport", "Words"]),
+        tests("TranslatePanelTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport", "Selection", "Look", "Words"]),
         // 会造出面板组件实例的几条：组件默认会开真窗口，与只碰状态和离屏视图的分开放。
         tests("TranslatePanelComponentTests", ["TranslatePanel", "TranslateCommon", "TranslateTestSupport"]),
         tests("TranslateSystemTests", ["TranslateSystem", "TranslateCommon", "TranslateTestSupport"]),
@@ -187,10 +198,15 @@ let package = Package(
         tests("TranslateAPITests", ["TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateDeepLTests", ["TranslateDeepL", "TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
         tests("TranslateYoudaoTests", ["TranslateYoudao", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
-        // 两家真实厂商拼在一起的只有这一处。
-        tests("TranslateFlowTests", ["TranslateDeepL", "TranslateYoudao", "TranslateAPI", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        tests("TranslateGoogleTests", ["TranslateGoogle", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        tests("TranslateAzureTests", ["TranslateAzure", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        tests("TranslateNiuTests", ["TranslateNiu", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        tests("TranslateLibreTests", ["TranslateLibre", "TranslateAPI", "TranslatePanel", "TranslateCommon", "TranslateTestSupport", "ExternalRequests", "Providers"]),
+        // 几家真实厂商、几个引擎拼在一起的只有这一处。
+        tests("TranslateFlowTests", ["TranslateDeepL", "TranslateYoudao", "TranslateGoogle", "TranslateAzure", "TranslateNiu", "TranslateLibre", "TranslateAPI", "TranslateModel", "TranslateSystem", "TranslatePanel", "TranslateCommon",
+                                     "TranslateTestSupport", "ExternalRequests", "Providers", "RequestReview", "Look", "Words"]),
         tests("SpeechCommonTests", ["SpeechCommon"]),
-        tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys"]),
+        tests("SpeechDictationTests", ["SpeechDictation", "SpeechCommon", "MicrophoneAccess", "Look", "Hotkeys", "Words"]),
         tests("SpeechInsertTests", ["SpeechInsert", "SpeechCommon"]),
         tests("SpeechExternalTests", ["SpeechExternal", "SpeechDictation", "SpeechCommon", "MicrophoneAccess", "ExternalRequests", "Providers"]),
         tests("RecordCommonTests", ["RecordCommon", "LiveCapture", "Look"]),
@@ -199,7 +215,7 @@ let package = Package(
         // 同上：录屏与动图拼在一起的只有这一处。
         tests("RecordFlowTests", ["RecordVideo", "RecordGIF", "RecordCommon", "LiveCapture"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
-        tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "Look"]),
+        tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "SystemKeys", "Look", "Words"]),
     ],
     swiftLanguageModes: [.v6]
 )

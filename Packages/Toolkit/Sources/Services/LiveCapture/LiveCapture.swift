@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import CoreMedia
 import CoreVideo
+import Words
 
 /// 能力 `.liveCapture`。登记时按 Owner 各发一份门面；全应用同时只有一个实时席位，准备、录制与暂停期间都占着（SES-01）。
 /// 不登记 `status`：可用性判断在 `onRepeat` 之前，报了占用，再按一次同一个键就回不到已有的控制条。
@@ -44,6 +45,8 @@ public enum LiveOutcome: Sendable {
     var clock: SessionClock { get }
     /// `state` 变化时发；不随帧发。
     var changes: ChangeSignal { get }
+    /// 以 `.failed` 结束的是哪一种毛病。那句说明只给人看，要判断就看这里。
+    var fault: LiveFault? { get }
     /// 建流并开始送帧，首个完整帧送到 `sink` 之后返回。只能调用一次。抛错即会话已经结束，席位与窗口都已放掉。
     func start(delivering sink: any LiveSink) async throws(ActionError)
     /// 立即停采集与收音：调用之后不会再有一帧送到 `sink`。席位与麦克风占用保留。
@@ -66,6 +69,8 @@ public enum LiveOutcome: Sendable {
     /// 等到会话结束并收完尾，主动或被动都算。Task 取消不会提前返回。
     func ended() async -> LiveEnding
 }
+
+extension LiveSession { public var fault: LiveFault? { nil } }
 
 /// 收帧的一方。依次调用，不会同时进来两次；每段的首帧在主线程上，其余在采集队列上。不得阻塞，也不得反过来等主线程或会话的方法。
 /// 时间都在会话时间轴上：首个完整帧为 0，暂停不占时间，也不会倒退。继续后的首帧可能与暂停前最后一帧同一时刻，写入器要求严格递增的自己错开。
@@ -95,10 +100,10 @@ public struct LivePlan: Sendable {
     public var note: String?
     /// 这么大能不能录。返回原因（如「范围太大，缩小后再录」）时写在准备条上，「开始」不可点。选定的范围每次变化都会问，要立即返回。
     public var refusal: @MainActor @Sendable (LiveGeometry) -> String?
-    public init(title: String, startTitle: String = "开始", modes: [LiveMode] = LiveMode.allCases, target: ScreenTarget? = nil,
+    public init(title: String, startTitle: String? = nil, modes: [LiveMode] = LiveMode.allCases, target: ScreenTarget? = nil,
                 audio: Set<LiveSource> = [], countsDown: Bool = true, frame: LiveFrameSpec, items: [LiveBarItem] = [], note: String? = nil,
                 refusal: @escaping @MainActor @Sendable (LiveGeometry) -> String? = { _ in nil }) {
-        self.title = title; self.startTitle = startTitle; self.modes = modes; self.target = target; self.audio = audio
+        self.title = title; self.startTitle = startTitle ?? tr("开始"); self.modes = modes; self.target = target; self.audio = audio
         self.countsDown = countsDown; self.frame = frame; self.items = items; self.note = note; self.refusal = refusal
     }
 }
@@ -106,7 +111,7 @@ public enum LiveMode: String, Sendable, Codable, CaseIterable { case display, wi
 public enum LiveSource: Sendable, Hashable { case system, microphone }
 public enum LiveCountdown: Int, Sendable, Codable, CaseIterable {
     case off = 0, three = 3, five = 5, ten = 10
-    public var title: String { self == .off ? "关" : "\(rawValue) 秒" }
+    public var title: String { self == .off ? tr("关") : tr("\(rawValue) 秒") }
 }
 public struct LiveFrameSpec: Sendable, Equatable {
     public enum PixelFormat: Sendable { case video420, bgra }
@@ -151,6 +156,13 @@ public enum LiveState: Sendable, Equatable {
     case ready, running
     case paused(LivePause)
     case ended(LiveEnding.Reason)
+}
+public enum LiveFault: Sendable, Equatable {
+    /// 首帧之前窗口大小就变了。
+    case framingChanged
+    case systemAudio
+    /// 流自己断了或起不来，系统没说出更具体的原因。
+    case broken
 }
 public enum LivePause: Sendable, Equatable {
     case byUser

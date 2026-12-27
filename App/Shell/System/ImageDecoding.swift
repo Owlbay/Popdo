@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import CoreGraphics
 import Foundation
@@ -14,7 +15,7 @@ enum ImageDecoding {
     static func decode(_ data: Data, owner: Owner) throws(ActionError) -> ImageRef {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let image = upright(source, info) else { throw .failed(.image, "打不开这张图片，文件可能已损坏") }
+              let image = upright(source, info) else { throw .failed(.image, tr("打不开这张图片，文件可能已损坏")) }
         return try ImageRef(copying: image, scale: scale(info), owner: owner)
     }
     /// 相机照片常靠方向标记摆正。只有带标记时才走缩略图接口，其余原样解码，保证像素不变。

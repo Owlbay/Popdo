@@ -1,0 +1,871 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@ × %@，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ × %2$@，%3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ × %2$@, %3$@"
+          }
+        }
+      },
+      "comment" : "结果窗标题下的明细：宽 × 高，文件大小"
+    },
+    "%@，录制停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording Stopped: %@"
+          }
+        }
+      },
+      "comment" : "录制意外停下时询问框的标题：占位是原因（如「磁盘已满」）"
+    },
+    "%@，未保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, not saved"
+          }
+        }
+      },
+      "comment" : "未保存清单里的一行：占位是时长"
+    },
+    "%@另有 %lld 个无法恢复，已可删除。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@另有 %2$lld 个无法恢复，已可删除。"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ %2$lld more can’t be recovered and can be deleted."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ %2$lld more can’t be recovered and can be deleted."
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "恢复录屏的询问正文：第一个占位是前一整句（已带句号），第二个是坏掉的个数"
+    },
+    "%lld 个，%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld 个，%2$@"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld recording, %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld recordings, %2$@"
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "功能页「没录完的视频」一行的明细：个数，占用大小"
+    },
+    "%lld 个文件没有写完。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file is incomplete."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files are incomplete."
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "无法恢复的录屏询问正文：占位是坏掉的个数"
+    },
+    "record.video.failed" : {
+      "comment" : "没录成时提示的标题，英文要说没做成",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Record Screen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录屏"
+          }
+        }
+      }
+    },
+    "recording.screen" : {
+      "comment" : "录下的内容，或正在进行的那件事，不是命令",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录屏"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Recording"
+          }
+        }
+      }
+    },
+    "save.failed.file" : {
+      "comment" : "占位是原因，如「存不到这里，换个文件夹」；英文的原因自己就是整句，只写它",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有保存：%1$@"
+          }
+        }
+      }
+    },
+    "不保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Save"
+          }
+        }
+      }
+    },
+    "不保存就会丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be lost if you don’t save it."
+          }
+        }
+      }
+    },
+    "不含刚才的标注和遮挡" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your markup and redactions aren’t included"
+          }
+        }
+      }
+    },
+    "以后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
+    "保存这段录制？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save This Recording?"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "分辨率变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The resolution changed"
+          }
+        }
+      }
+    },
+    "删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "前 %@ 已保留。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first %@ was kept."
+          }
+        }
+      },
+      "comment" : "录制意外停下的询问正文：占位是时长"
+    },
+    "前 %@ 已保留。缩小范围可避免。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first %@ was kept. Select a smaller area to avoid this."
+          }
+        }
+      },
+      "comment" : "写入跟不上而停下的询问正文：占位是时长"
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "可录声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can record audio"
+          }
+        }
+      },
+      "comment" : "功能页里「视频」组件名下的一句说明"
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "处理不过来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac couldn’t keep up"
+          }
+        }
+      }
+    },
+    "屏幕已锁定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen was locked"
+          }
+        }
+      }
+    },
+    "已保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "已录 %@，放弃后无法找回。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ recorded. You can’t get it back after discarding."
+          }
+        }
+      },
+      "comment" : "放弃录制的确认正文：占位是时长"
+    },
+    "开始后马上就停止了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It stopped right after it started."
+          }
+        }
+      }
+    },
+    "录了 %@，没有保存。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ recorded, not saved."
+          }
+        }
+      },
+      "comment" : "恢复录屏的询问正文：占位是时长"
+    },
+    "录制中，已录 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording, %@ so far"
+          }
+        }
+      },
+      "comment" : "未保存清单里正在录的一行：占位是时长"
+    },
+    "录制出错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording failed"
+          }
+        }
+      },
+      "comment" : "出错时弹出的提示标题，或结束时的错误说明"
+    },
+    "录制屏幕、录视频、屏幕录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "record, screen recording, record video, capture video"
+          }
+        }
+      }
+    },
+    "录制时才读取屏幕。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the screen only while you’re recording"
+          }
+        }
+      }
+    },
+    "录制结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording Result"
+          }
+        }
+      }
+    },
+    "录屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Screen"
+          }
+        }
+      },
+      "comment" : "命令名（动作，不是录下的内容）"
+    },
+    "录屏 %@.mp4" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Recording %@.mp4"
+          }
+        }
+      },
+      "comment" : "保存时的默认文件名：占位是日期和时间"
+    },
+    "录屏权限被关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen recording permission was turned off"
+          }
+        }
+      }
+    },
+    "恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recover"
+          }
+        }
+      }
+    },
+    "恢复…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recover…"
+          }
+        }
+      }
+    },
+    "恢复录屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "recover recording, restore recording"
+          }
+        }
+      }
+    },
+    "恢复没录完的视频？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recover Unfinished Recordings?"
+          }
+        }
+      }
+    },
+    "恢复没录完的视频…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recover Unfinished Recordings…"
+          }
+        }
+      }
+    },
+    "意外退出前录了 %@，最后几秒可能缺失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ recorded before Popdo quit unexpectedly. The last few seconds may be missing."
+          }
+        }
+      },
+      "comment" : "恢复录屏的询问正文：占位是时长"
+    },
+    "换个位置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Elsewhere…"
+          }
+        }
+      }
+    },
+    "播放或暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play or Pause"
+          }
+        }
+      }
+    },
+    "放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "放弃这段录制？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard This Recording?"
+          }
+        }
+      }
+    },
+    "文件没有写完。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is incomplete."
+          }
+        }
+      }
+    },
+    "显示器断开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The display was disconnected"
+          }
+        }
+      }
+    },
+    "有 %lld 个，共 %@。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "有 %1$lld 个，共 %2$@。"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld recording, %2$@ total."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld recordings, %2$@ total."
+                }
+              }
+            }
+          }
+        }
+      },
+      "comment" : "恢复录屏的询问正文：个数、总时长"
+    },
+    "未保存的录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved recording"
+          }
+        }
+      }
+    },
+    "查看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        }
+      }
+    },
+    "正在生成视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating video…"
+          }
+        }
+      }
+    },
+    "没录完的视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfinished Recordings"
+          }
+        }
+      }
+    },
+    "没录完的视频无法恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Recover Unfinished Recordings"
+          }
+        }
+      }
+    },
+    "没有保存：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Save: %@"
+          }
+        }
+      },
+      "comment" : "结果窗里存盘失败的提示：占位是原因（如「磁盘已满」）"
+    },
+    "没有录到画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Was Recorded"
+          }
+        }
+      }
+    },
+    "没有没录完的视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Unfinished Recordings"
+          }
+        }
+      }
+    },
+    "电脑睡眠" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac went to sleep"
+          }
+        }
+      }
+    },
+    "磁盘已满" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk is full"
+          }
+        }
+      }
+    },
+    "视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
+    "窗口关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window was closed"
+          }
+        }
+      }
+    },
+    "窗口大小变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window size changed"
+          }
+        }
+      }
+    },
+    "继续录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Recording"
+          }
+        }
+      }
+    },
+    "范围太大，缩小后再录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too large. Select a smaller area."
+          }
+        }
+      }
+    },
+    "输出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output"
+          }
+        }
+      },
+      "comment" : "准备条上「视频 / 动图」分段控件的名字"
+    },
+    "重新录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "麦克风断开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone was disconnected"
+          }
+        }
+      }
+    },
+    "处理不过来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac couldn’t keep up."
+          }
+        }
+      }
+    },
+    "磁盘已满。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk is full."
+          }
+        }
+      }
+    },
+    "录制出错。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording failed."
+          }
+        }
+      }
+    },
+    "存不到这里，换个文件夹。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t save here. Choose another folder."
+          }
+        }
+      }
+    },
+    "录制出错，录制停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording Failed"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

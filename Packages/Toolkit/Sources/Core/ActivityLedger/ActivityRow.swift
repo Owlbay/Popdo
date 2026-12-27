@@ -8,7 +8,7 @@ public struct ActivityRow: Identifiable, Equatable, Sendable {
     /// 进行中、一直开着、留着的内容。
     public enum Group: Sendable, CaseIterable { case running, standing, kept }
     public enum Mark: Sendable { case none, recording, spinner, warning }
-    public enum Button: Equatable, Sendable {
+    public enum Button: Hashable, Sendable {
         /// 认准会话编号，页面开着时会话换了也不会停错。
         case control(SessionControl, InvocationID), cancel(InvocationID)
         /// 以这个入口发起组件自己的动作。

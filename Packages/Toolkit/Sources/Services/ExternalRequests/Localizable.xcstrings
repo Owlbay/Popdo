@@ -1,0 +1,567 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@，%@" : {
+      "comment" : "图片的尺寸与大小：320 × 120，5 KB",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
+        }
+      }
+    },
+    "%@，可能再转发到别处" : {
+      "comment" : "空位是本机地址：发给这台电脑上的服务，它可能再转给别人",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, may be forwarded elsewhere"
+          }
+        }
+      }
+    },
+    "%@不接受这个密钥" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ didn’t accept this API key"
+          }
+        }
+      }
+    },
+    "%@不接受这个%@" : {
+      "comment" : "前一个空位是服务名，后一个是 app secret",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn’t accept this %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@不接受这个%2$@"
+          }
+        }
+      }
+    },
+    "%@余额不足" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %@ account balance is too low"
+          }
+        }
+      }
+    },
+    "%@出错（%@）" : {
+      "comment" : "服务名与 HTTP 状态码",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ returned an error (%2$@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@出错（%2$@）"
+          }
+        }
+      }
+    },
+    "%@出错（返回格式不对）" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ returned an unexpected response"
+          }
+        }
+      }
+    },
+    "%@要转到别的地址，没有继续" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped because %@ redirected the request"
+          }
+        }
+      }
+    },
+    "%@请求太频繁" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests to %@"
+          }
+        }
+      }
+    },
+    "%@连不上" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t connect to %@"
+          }
+        }
+      }
+    },
+    "%@额度用完了" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %@ quota is used up"
+          }
+        }
+      }
+    },
+    "%lld 字符，计入免费额度" : {
+      "comment" : "确认框里「费用」一行",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character, counted toward the free quota"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters, counted toward the free quota"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "image.one" : {
+      "comment" : "这一张图片，单数",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "图片"
+          }
+        }
+      }
+    },
+    "secret.app" : {
+      "comment" : "放在句子里；有道的那一格叫 App Secret",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app secret"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "密钥"
+          }
+        }
+      }
+    },
+    "不收图片" : {
+      "comment" : "模型做不了的原因，也写在服务页的状态列里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No image support"
+          }
+        }
+      }
+    },
+    "不是本机地址，要用 https" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use https unless the service is on this Mac"
+          }
+        }
+      }
+    },
+    "内容或服务变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The content or service changed"
+          }
+        }
+      }
+    },
+    "功能未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This feature is off"
+          }
+        }
+      }
+    },
+    "发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "发送图片给%@？" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Image to %@?"
+          }
+        }
+      }
+    },
+    "发送录音给%@？" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Recording to %@?"
+          }
+        }
+      }
+    },
+    "发送给%@？" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to %@?"
+          }
+        }
+      }
+    },
+    "可能已计费" : {
+      "comment" : "说明，标题是「没收到结果」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You may have been charged"
+          }
+        }
+      }
+    },
+    "地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address"
+          }
+        }
+      }
+    },
+    "地址无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid address"
+          }
+        }
+      }
+    },
+    "外接请求" : {
+      "comment" : "占用名，出现在「仍占用：…」里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "External request"
+          }
+        }
+      }
+    },
+    "外接请求确认" : {
+      "comment" : "占用名，出现在「仍占用：…」里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "External request confirmation"
+          }
+        }
+      }
+    },
+    "大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        }
+      }
+    },
+    "已取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canceled"
+          }
+        }
+      }
+    },
+    "已设为只用系统自带" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set to use built-in services only"
+          }
+        }
+      }
+    },
+    "按用量计费" : {
+      "comment" : "确认框里「费用」一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Billed by usage"
+          }
+        }
+      }
+    },
+    "服务可能已处理过" : {
+      "comment" : "说明，标题是「没收到完整结果」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service may have already processed the request"
+          }
+        }
+      }
+    },
+    "服务已删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service was deleted"
+          }
+        }
+      }
+    },
+    "模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "没收到完整结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t receive a complete result"
+          }
+        }
+      }
+    },
+    "没收到完整结果，服务可能已处理过" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t receive a complete result. The service may have already processed the request."
+          }
+        }
+      }
+    },
+    "没收到结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t receive a result"
+          }
+        }
+      }
+    },
+    "没收到结果，可能已计费" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t receive a result. You may have been charged."
+          }
+        }
+      }
+    },
+    "没有发送：请求格式不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent. The request format is invalid."
+          }
+        }
+      }
+    },
+    "没有网络" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection"
+          }
+        }
+      }
+    },
+    "没有选模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No model selected"
+          }
+        }
+      }
+    },
+    "测试" : {
+      "comment" : "确认框的按钮：发一次测试",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test"
+          }
+        }
+      }
+    },
+    "测试%@？" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test %@?"
+          }
+        }
+      }
+    },
+    "由服务决定" : {
+      "comment" : "确认框里「模型」和「费用」两行都用它",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depends on the service"
+          }
+        }
+      }
+    },
+    "认不出样图" : {
+      "comment" : "模型做不了的原因，也写在服务页的状态列里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed image test"
+          }
+        }
+      }
+    },
+    "账户没开通文本翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text translation isn’t activated for this account"
+          }
+        }
+      }
+    },
+    "账户没开通识字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text recognition isn’t activated for this account"
+          }
+        }
+      }
+    },
+    "账户没开通转写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcription isn’t activated for this account"
+          }
+        }
+      }
+    },
+    "费用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cost"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

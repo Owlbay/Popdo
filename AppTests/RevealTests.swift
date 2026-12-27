@@ -2,8 +2,8 @@ import AppKit
 import CapabilityAccess
 import Contracts
 import Hotkeys
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -95,13 +95,13 @@ import Testing
         let app = try launch(), settings = app.makeSettings(autosaveName: "").model, model = app.shortcuts
         app.pluginCenter.start(); defer { app.pluginCenter.stop(); model.stop() }
         settings.open("permissions")
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(model))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(model))
         let window = UnseenWindow(view, size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         window.hasKeyboard = true
         view.layoutSubtreeIfNeeded()
         settings.focusList()
         #expect(await eventually { window.firstResponder is NSTableView })
-        settings.open("hotkeys"); settings.focusList(); model.reveal("many.15")                            // 与 `TapSettingsWindow.present` 同样的次序
+        settings.open("hotkeys"); settings.focusList(); model.reveal("many.15")                            // 与 `PopdoSettingsWindow.present` 同样的次序
         #expect(await eventually { view.layoutSubtreeIfNeeded(); return model.revealed == nil })
         #expect(await eventually { window.firstResponder is NSView && !(window.firstResponder is NSTableView) && !(window.firstResponder is NSText) }, "\(String(describing: window.firstResponder))")
         try await Task.sleep(for: .milliseconds(100))

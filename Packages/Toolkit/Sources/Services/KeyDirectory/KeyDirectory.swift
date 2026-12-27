@@ -2,15 +2,16 @@ import Contracts
 import Darwin
 import MenuKeys
 import SystemKeys
+import Words
 
-/// 能力 `.keyDirectory`。把「一下」自己的、系统的、当前应用的键合成一份条目，判出冲突与盖住，按键反查。
+/// 能力 `.keyDirectory`。把 Popdo 自己的、系统的、当前应用的键合成一份条目，判出冲突与盖住，按键反查。
 /// 分三步要，前一步的快照交给后一步，不要两步同时进行。目录自己什么都不存。
 @MainActor public protocol KeyDirectoryService: AnyObject {
     /// 第一步。只有自己的键、固定按键和快捷键中心现有的状态。同步，全在内存里：不读系统，不重新核对。
     func ownSnapshot() -> KeySnapshot
     /// 第二步。后台读系统快捷键、服务、App 快捷键，再让快捷键中心重新核对一次，然后并入、判出冲突。
     func addingSystem(to snapshot: KeySnapshot) async -> KeySnapshot
-    /// 第三步，用户点开才有。再读一个应用的菜单，换掉上次读到的。可取消；超时只有已读到的部分。
+    /// 第三步，「当前应用」展开着才有。再读一个应用的菜单，换掉上次读到的。可取消；超时只有已读到的部分。
     /// 应用是本应用自己时不读，原样返回。
     func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot
     /// 自己的绑定变了：重取自己的键，用快照里已有的系统数据重判。不读系统，不重新核对。
@@ -77,8 +78,8 @@ extension KeyEntry {
             KeyEntry(id: "\(prefix):\(key.id)", title: key.title, detail: detail, keys: [Keystroke(key.combo, globe: key.usesGlobe)], source: source)
         }
         return list.shortcuts.map {
-            KeyEntry(id: "system:\($0.id)", title: $0.title, detail: $0.section, keys: [Keystroke($0.combo, globe: $0.usesGlobe)], source: .system(section: $0.section))
-        } + list.services.map { entry($0, "service", "服务", .service) } + list.appShortcuts.map { entry($0, "appShortcut", "App 快捷键", .appShortcut) }
+            KeyEntry(id: "system:\($0.id)", title: $0.title, detail: $0.section, keys: [Keystroke($0.combo, globe: $0.usesGlobe)], source: .system(section: $0.section), searchNames: $0.searchNames)
+        } + list.services.map { entry($0, "service", systemName("服务"), .service) } + list.appShortcuts.map { entry($0, "appShortcut", systemName("App 快捷键"), .appShortcut) }
     }
     /// 菜单项没有编号，用菜单名、标题与键拼，重复的补序号：同一份菜单再读一遍，编号不变。
     static func entries(from keys: [MenuKey]) -> [KeyEntry] {

@@ -59,6 +59,28 @@ enum Geometry {
         let width = (limit.width / 2).rounded(), height = (limit.height / 2).rounded()
         return CGRect(x: ((limit.width - width) / 2).rounded(), y: ((limit.height - height) / 2).rounded(), width: width, height: height)
     }
+    /// 指针下可以一点就选中的区域，由小到大，最后总是窗口在屏幕内的部分。窗口不在屏幕内时为空。
+    /// - Parameter elements: 系统报的控件，由内到外；可能伸出窗口、互相重复，或不含那一点。
+    /// - Parameter least: 宽或高不到这么多像素的不要，那多半是分隔线。
+    static func levels(_ elements: [CGRect], at point: CGPoint, in window: CGRect, limit: CGRect, least: CGFloat) -> [CGRect] {
+        let whole = snapped(window.intersection(limit))
+        guard !whole.isEmpty else { return [] }
+        var found: [CGRect] = []
+        for element in elements {
+            let rect = snapped(element.intersection(whole))
+            guard rect.contains(point), rect.width >= least, rect.height >= least, rect != whole else { continue }
+            // 外层必须真的更大，滚轮每一格才都看得出变化。
+            if let last = found.last, rect == last || !rect.contains(last) { continue }
+            found.append(rect)
+        }
+        return found + [whole]
+    }
+    /// 各边取整到最近的像素边界。
+    private static func snapped(_ rect: CGRect) -> CGRect {
+        guard !rect.isNull, !rect.isInfinite else { return .zero }
+        let x = rect.minX.rounded(), y = rect.minY.rounded()
+        return CGRect(x: x, y: y, width: rect.maxX.rounded() - x, height: rect.maxY.rounded() - y)
+    }
     /// 指针抓住了哪里。选区很小时仍要能整体移动，所以向内的感应范围不超过边长的四分之一。
     static func grip(at point: CGPoint, on rect: CGRect, reach: CGFloat) -> Grip? {
         guard rect.insetBy(dx: -reach, dy: -reach).contains(point) else { return nil }

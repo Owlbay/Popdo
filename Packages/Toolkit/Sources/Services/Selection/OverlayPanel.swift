@@ -1,4 +1,5 @@
 import AppKit
+import Words
 
 /// 盖住一整块屏幕的不激活面板：能收键盘，但原应用始终是前台，收起后焦点自然回去。
 final class OverlayPanel: NSPanel {
@@ -8,7 +9,7 @@ final class OverlayPanel: NSPanel {
         self.isUnseen = isUnseen
         overlay = OverlayView(screen: screen, picture: picture)
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = "截图选区"
+        title = tr("截图选区")
         contentView = overlay
         initialFirstResponder = overlay
         // 高于菜单栏、程序坞和已展开的菜单；与菜单同级，工具栏自己弹出的菜单才能排在它上面。

@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -24,12 +25,12 @@ private struct ActionTrigger: View {
     var body: some View {
         if let row = model.row(ActionID(rawValue: picker.action)), row.canChooseHold {
             // 没绑键时改不了，停在绑上之后会用的那一种。
-            Picker("按键方式", selection: Binding { row.binding?.hold ?? model.startsHeld(row.id) } set: { model.setHold(row.id, $0) }) {
+            Picker(tr("按键方式"), selection: Binding { row.binding?.hold ?? model.startsHeld(row.id) } set: { model.setHold(row.id, $0) }) {
                 Text(picker.hold).tag(true)
                 Text(picker.press).tag(false)
             }
             .pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().disabled(row.binding == nil)
-            .accessibilityLabel("「\(row.title)」的按键方式")
+            .accessibilityLabel(tr("「\(row.title)」的按键方式"))
         }
     }
 }

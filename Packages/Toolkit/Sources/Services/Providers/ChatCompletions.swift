@@ -1,5 +1,6 @@
 import ExternalRequests
 import Foundation
+import Words
 
 extension ServiceEndpoint {
     /// 模型接口的路径。地址只写到主机时补上 `v1/`，自带路径的照原样接在后面。
@@ -24,7 +25,7 @@ public struct ChatCompletions: ExternalAdapter {
     public init(sendsImage: Bool = false) { self.sendsImage = sendsImage }
 
     public func draft(_ input: Input, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft {
-        guard let model = service.model, !model.isEmpty else { throw .unsuitable("没有选模型") }
+        guard let model = service.model, !model.isEmpty else { throw .unsuitable(.noModel) }
         let messages: [Message]
         switch input.content {
         // 原文单独一条，指令里的话和原文里的话对方分得开。
@@ -36,7 +37,7 @@ public struct ChatCompletions: ExternalAdapter {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let body = try? encoder.encode(Body(model: model, stream: input.streams, messages: messages)) else { throw .malformed }
         return RequestDraft(path: service.endpoint.modelPath("chat/completions"), body: .data(body, contentType: "application/json"),
-                            content: input.content, details: [ReviewRow("指令", input.instruction)],
+                            content: input.content, details: [ReviewRow(tr("指令"), input.instruction)],
                             fee: service.endpoint.isLoopback ? .byService : .metered)
     }
     public func authentication(for draft: RequestDraft, service: ServiceConfiguration, secret: Secret?, at date: Date) throws(ExternalError) -> Authentication {
@@ -47,7 +48,7 @@ public struct ChatCompletions: ExternalAdapter {
     public func failure(status: Int, body: Data) -> ExternalError {
         let text = String(decoding: body, as: UTF8.self)
         if sendsImage, [400, 404, 415, 422].contains(status), Self.refusals.contains(where: { text.contains($0) }) {
-            return .unsuitable("不收图片")
+            return .unsuitable(.noImages)
         }
         return ExternalError(status: status)
     }

@@ -3,8 +3,8 @@ import AppKit
 import CommandRouting
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import StillCapture
 import Testing
 
@@ -90,7 +90,8 @@ import Testing
     }
 
     /// 只进搜索、不进菜单的，规格 B06 逐个写着。别的动作漏写菜单入口会在这里露出来。
-    private static let searchOnly: Set<ActionID> = ["host.welcome", "search.apps.refresh", "search.apps.aliases", "search.files.addFolder", "search.files.pauseIndex", "search.files.resumeIndex", "record.video.recover"]
+    private static let searchOnly: Set<ActionID> = ["host.welcome", "search.apps.refresh", "search.apps.aliases", "search.files.addFolder", "search.files.pauseIndex", "search.files.resumeIndex", "record.video.recover",
+                                                  "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme"]
     @Test func 搜索里能直接执行的_菜单里也有_例外都写明() throws {
         let app = launch(), catalog = app.center.catalog
         try app.runtime.enable(Set(catalog.components.map(\.id)))
@@ -180,8 +181,8 @@ import Testing
     func show(_ app: Composition) -> StatusMenu { StatusMenu(center: app.center, shortcut: app.shortcut, runtime: app.runtime, vault: app.vault) }
     func isAlerting(_ menu: StatusMenu) throws -> Bool {
         let button = try #require(menu.item.button), image = try #require(button.image), isAlerting = !image.isTemplate
-        #expect(image.size == CGSize(width: 18, height: 18) && button.toolTip == "一下")
-        #expect(button.accessibilityLabel() == (isAlerting ? "「一下」菜单，需要处理" : "「一下」菜单"))
+        #expect(image.size == CGSize(width: 18, height: 18) && button.toolTip == "Popdo")
+        #expect(button.accessibilityLabel() == (isAlerting ? "Popdo 菜单，需要处理" : "Popdo 菜单"))
         return isAlerting
     }
 
@@ -268,7 +269,7 @@ import Testing
     @Test func 三角图按所在处的深浅取色() throws {
         let menu = show(launch(recovering: true)); defer { menu.remove() }
         let image = try #require(menu.item.button?.image)
-        func colors(_ name: NSAppearance.Name) throws -> (bar: [UInt8], triangle: [UInt8]) {
+        func colors(_ name: NSAppearance.Name) throws -> (letter: [UInt8], triangle: [UInt8]) {
             let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 72, pixelsHigh: 72, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB))
             rep.size = image.size
@@ -276,13 +277,13 @@ import Testing
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance { image.draw(in: CGRect(origin: .zero, size: image.size)) }
             let result = try #require(rep.cgImage)
-            return (pixel(result, 36, 22), pixel(result, 36, 52))
+            return (pixel(result, 20, 51), pixel(result, 55, 61))   // p 的竖、右下角的三角各取一点
         }
         // 同一张图先后画在浅色、深色里：不能沿用头一次的颜色。
-        for (name, bar, triangle) in [(.aqua, [0, 0, 0, 255], [0xC4, 0x6A, 0, 255]), (.darkAqua, [255, 255, 255, 255], [0xF2, 0xB0, 0x4A, 255]),
+        for (name, letter, triangle) in [(.aqua, [0, 0, 0, 255], [0xC4, 0x6A, 0, 255]), (.darkAqua, [255, 255, 255, 255], [0xF2, 0xB0, 0x4A, 255]),
                                       (.vibrantLight, [0, 0, 0, 255], [0xC4, 0x6A, 0, 255]), (.vibrantDark, [255, 255, 255, 255], [0xF2, 0xB0, 0x4A, 255])] as [(NSAppearance.Name, [UInt8], [UInt8])] {
             let found = try colors(name)
-            #expect(found.bar == bar && found.triangle == triangle, "\(name.rawValue)")
+            #expect(found.letter == letter && found.triangle == triangle, "\(name.rawValue)")
         }
     }
 }

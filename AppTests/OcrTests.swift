@@ -1,10 +1,10 @@
 import AppKit
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
 import OCRCommon
 @testable import OCRVision
 import PluginRuntime
+@testable import Popdo
 import Providers
 import Testing
 
@@ -36,7 +36,7 @@ private struct NoSecrets: SecretStore {
 
 /// 装配后的真实应用里走一遍：真的校对窗口、按键分发与系统识别。剪贴板是自己命名的，不碰用户的。
 @MainActor @Suite(.serialized, .ownsScreen) struct 识字接入 {
-    let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    let app: Composition, board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     init() {
         app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: temporaryFolder(), permissions: NoPermissions(), focus: FocusKeeper(),
                           registrations: [.ocrVision], plugins: Composition.plugins(from: Composition.pluginHeaders, [.ocrVision]))

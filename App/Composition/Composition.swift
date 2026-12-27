@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import CapabilityAccess
 import CommandRouting
 import Contracts
@@ -20,6 +21,10 @@ import StillCapture
     let focus: FocusKeeper, dialogs: DialogHost
     /// 用户的剪贴板、网络与系统「服务」菜单，供登记取用。登记里不自己去拿系统的那一份。
     let pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: (Any) -> Void
+    /// 用默认浏览器打开。
+    private let openWeb: (URL) -> Bool
+    /// 打开网址与搜网页：搜索面板与搜索功能页用同一个。
+    private(set) lazy var webSearch = WebSearch(preferences: vault.preferences("host.search", version: 1), open: openWeb)
     /// 装进来的全部登记。设置区、开启前确认、维护从这里读。
     let registered: [Registration]
     let resumer: ResumeDriver
@@ -36,6 +41,8 @@ import StillCapture
     private(set) lazy var favorites = FavoritesStore(center: center, preferences: vault.preferences("host.favorites", version: 1), shortcut: shortcut)
     /// 登录时启动。没给登录项时没有这一行。
     let login: LoginItemModel?
+    /// 语言选项。没给时没有这一行。
+    let language: LanguageCenter?
     /// 页头写的版本号。
     let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     private let actionFocus: ActionFocus, defaults: UserDefaults
@@ -46,16 +53,16 @@ import StillCapture
     /// 测试走 `AppTests/Support.swift` 里的同名构造，没写的都是替身。
     /// - Parameter serviceMenu: 把处理者交给系统的「服务」菜单。端口名与用户正在用的那份应用相同，测试不能去登记。
     /// - Parameter recovering: 启动时按住 Shift，只有宿主动作可用（PLG-05）。
-    /// - Parameter loginItem: 系统的登录项，只有真的应用才给，测试因此不会碰到它。
+    /// - Parameter loginItem: 系统的登录项，只有真的应用才给，测试因此不会碰到它。`language` 相同。
     /// - Parameter isTargetCurrent: 目标还在不在。测试里的窗口是假的，核对也要跟着换：借真实窗口的编号，它什么时候离屏由不得测试。
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults, dataFolder: URL,
          permissions: any PermissionAccess, focus: FocusKeeper, registrar: any HotkeyRegistrar, secrets: any SecretStore,
-         pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void,
-         loginItem: (any LoginItem)? = nil,
+         pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void, openWeb: @escaping (URL) -> Bool,
+         loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
-        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; registered = registrations; login = loginItem.map(LoginItemModel.init)
+        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -89,12 +96,12 @@ import StillCapture
         self.dialogs = dialogs
         let pluginCenter = PluginCenterModel(runtime: runtime, center: center, ledger: ledger, vault: vault, data: data, permissions: permissions,
                                              hotkeys: hotkeys,
-                                             hostItems: [HostPreference(id: "host.switches", title: "功能开关设置") { [unowned runtime] in runtime.persist(runtime.switches) },
-                                                         HostPreference(id: "host.hotkeys", title: "快捷键设置") { [unowned hotkeys] in
+                                             hostItems: [HostPreference(id: "host.switches", title: tr("功能开关设置"), damaged: tr("功能开关设置读不出来")) { [unowned runtime] in runtime.persist(runtime.switches) },
+                                                         HostPreference(id: "host.hotkeys", title: tr("快捷键设置"), damaged: tr("快捷键设置读不出来")) { [unowned hotkeys] in
                                                              hotkeys.persist(hotkeys.bindings)
                                                              hotkeys.changes.send()   // 绑定没变，快捷键页的提示要靠它收起
                                                          },
-                                                         HostPreference(id: "host.providers", title: "服务设置") { [unowned providers] in providers.finishReset() }],
+                                                         HostPreference(id: "host.providers", title: tr("服务设置"), damaged: tr("服务设置读不出来")) { [unowned providers] in providers.finishReset() }],
                                              ask: dialogs.show)
         self.pluginCenter = pluginCenter
         resumer = ResumeDriver(runtime: runtime, center: center, vault: vault) { [data] in data.existingDirectory(for: $0, kind: $1) }
@@ -132,11 +139,11 @@ import StillCapture
     /// 启动完成时由 AppDelegate 调一次，依次执行各登记的 `launch`。
     func launch() { registered.forEach { $0.launch(self) }; resumer.start() }
 
-    /// 搜索面板的来源：命令在前，然后是没开启的动作与功能，之后是各登记给的。
+    /// 搜索面板的来源：命令在前，然后是没开启的动作与功能，之后是各登记给的与网址。
     func makeSearchSources() -> [any SearchSource] {
         let reveal: (RevealTarget) -> Void = { [weak self] in if let self { capabilities.service(.reveal, for: ledger.host)?.reveal($0) } }
         return [CommandSource(center: center, shortcut: shortcut, favorites: favorites) { [favorites] in favorites.isOverLimit = true; reveal(.general) },
-                FeatureSource(center: center, features: pluginCenter, isOn: { [runtime] in runtime.isOn($0) }, reveal: reveal)] + registered.flatMap { $0.searchSources(self) }
+                FeatureSource(center: center, features: pluginCenter, isOn: { [runtime] in runtime.isOn($0) }, reveal: reveal)] + registered.flatMap { $0.searchSources(self) } + [WebSource(webSearch)]
     }
 
     /// 关闭、清数据的询问贴在哪个窗口上；没有就居中显示。
@@ -169,15 +176,18 @@ import StillCapture
     /// 设置窗口与它的全部页面：固定的几页加各登记的 `pages`。
     /// - Parameter autosaveName: 窗口位置存进应用自己的偏好域，测试也在同一个域里，所以测试给空的。
     /// - Parameter restart: 恢复模式里的「正常启动」。
-    func makeSettings(autosaveName: String, restart: @escaping () -> Void = {}) -> TapSettingsWindow {
+    func makeSettings(autosaveName: String, restart: @escaping () -> Void = {}) -> PopdoSettingsWindow {
         let data = PermissionsDataModel(center: pluginCenter, commands: center, permissions: permissions)
         // 两个模型由窗口启停，不由各页：换到别的页时侧栏的计数和三角还要靠它们更新。
-        let settings = TapSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in
+        let settings = PopdoSettingsWindow(focus: focus, autosaveName: autosaveName, shortcuts: shortcuts, onPresented: { [pluginCenter, shortcuts] isPresented in
             if isPresented { pluginCenter.start(); shortcuts.start() } else { pluginCenter.stop(); shortcuts.stop() }
         }) { [self, pluginCenter, shortcuts] in
-            Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
-                SidebarEntry("hotkeys", "快捷键", symbol: "keyboard", section: .general, needsAttention: shortcuts.hasConflict, hasFind: true) { ShortcutsPage(model: shortcuts) },
-                SidebarEntry("permissions", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: data) },
+            let keys = name("快捷键"), access = name("权限与数据")
+            return Self.ordered(pluginCenter.entries(shortcuts: shortcuts, restart: restart) + [
+                SidebarEntry("hotkeys", keys.text, symbol: "keyboard", section: .general, needsAttention: shortcuts.hasConflict, hasFind: true,
+                             searchNames: SearchNames(keys)) { ShortcutsPage(model: shortcuts) },
+                SidebarEntry("permissions", access.text, symbol: "lock", section: .general,
+                             searchNames: SearchNames(access).adding(aliasesOf: [SearchNames(aliases: Permission.allCases.flatMap(\.searchNames) + Permission.settingsSearchNames)])) { PermissionsDataPage(model: data) },
             ] + registered.flatMap { $0.pages(self) })
         }
         attachDialogs { [weak self, weak settings] in DialogHost.parent(among: [self?.firstRun.window, settings?.window]) }
@@ -200,9 +210,15 @@ import StillCapture
 
     /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
     /// - Parameter atLogin: 登录时由系统带起来的，只出现菜单栏图标，有事也只靠它提醒（QCK-02）。
-    func openAtLaunch(_ settings: TapSettingsWindow, atLogin: Bool = false) {
-        guard !atLogin else { return }
-        if pluginCenter.showsOverview { settings.present("features") } else if !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
+    /// - Parameter reopened: 换了语言重新打开的。
+    func openAtLaunch(_ settings: PopdoSettingsWindow, atLogin: Bool = false, reopened: Bool = false) {
+        if let page = pageAtLaunch(atLogin: atLogin, reopened: reopened) { settings.present(page) } else if !atLogin, !defaults.bool(forKey: Self.welcomed) { firstRun.present() }
+    }
+    /// 启动时打开设置的哪一页，空就是不开设置。
+    func pageAtLaunch(atLogin: Bool, reopened: Bool) -> String? {
+        // 平时启动什么窗都不开，这时不开，用户会以为没换成功。别的事留到下一次启动再提。
+        if reopened { return "general" }
+        return !atLogin && pluginCenter.showsOverview ? "features" : nil
     }
     func finishFirstRun(_ outcome: FirstRunOutcome) {
         defaults.set(true, forKey: Self.welcomed)
@@ -230,13 +246,15 @@ import StillCapture
                 let left = pluginCenter.closed(in: chosen)
                 failures.merge(hotkeys.apply(chosen.filter { !now.keys.contains($0.key) && !waits($0.key, for: left) })) { $1 }
             }
-            if !failures.isEmpty { _ = await dialogs.show(PluginCenterDialogs.failure("快捷键没有设成", text(for: failures, of: chosen))) }
+            if !failures.isEmpty { _ = await dialogs.show(PluginCenterDialogs.failure(tr("快捷键没有设成"), text(for: failures, of: chosen))) }
             hold.end()
         }
     }
     private func text(for failures: [ActionID: BindFailure], of changes: [ActionID: HotkeyBinding?]) -> String {
         failures.sorted { $0.key < $1.key }.map { id, failure in
-            "「\(center.catalog.action(id)?.title ?? id.rawValue)」\(changes[id].flatMap { $0 }.map { " \($0.combo.displayText)" } ?? "")：\(shortcuts.text(for: failure))"
+            let title = center.catalog.action(id)?.title ?? id.rawValue, reason = shortcuts.text(for: failure)
+            guard let combo = changes[id].flatMap({ $0 })?.combo.displayText else { return tr("「\(title)」：\(reason)") }
+            return tr("「\(title)」 \(combo)：\(reason)")
         }.joined(separator: "\n")
     }
 }

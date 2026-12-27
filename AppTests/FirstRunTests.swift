@@ -3,8 +3,8 @@ import CommandRouting
 import Contracts
 import Foundation
 import Hotkeys
-@testable import MacToolkit
 import Observation
+@testable import Popdo
 import Testing
 
 /// 内存里的系统注册表。
@@ -130,7 +130,7 @@ import Testing
     @Test func 界面上的文字_开关和开始按钮都接上了() async throws {
         let (_, first) = launch()
         let (window, model) = try present(first)
-        for text in ["一下", "图标在菜单栏右侧", "推荐", "只用搜索", "截图与标注", "自选", "搜索", "区域截图", "开始", "开启搜索", "开启区域截图"] {
+        for text in ["Popdo", "图标在菜单栏右侧", "推荐", "只用搜索", "截图与标注", "自选", "搜索", "区域截图", "开始", "开启搜索", "开启区域截图"] {
             #expect(await eventually { self.texts(window).contains(text) }, "缺 \(text)")
         }
         #expect(!texts(window).contains("组合键不可用"))
@@ -275,7 +275,7 @@ import Testing
         app.firstRun.present(); app.firstRun.start()
         #expect(keys.combos == [j] && app.hotkeys.bindings == ["host.search": HotkeyBinding(j)] && isWelcomed)
         #expect(await eventually { !sheets("快捷键没有设成").isEmpty } && desk.given.isEmpty)   // 提示出来之前不交还焦点
-        try await click("关闭", in: "「区域截图」 ⌃⌘S：组合键不可用。")
+        try await click("关闭", in: "「区域截图」 ⌃⌘S：组合键不可用")
         #expect(await eventually { desk.given == [desk.a] } && !desk.focus.isListening)
     }
 

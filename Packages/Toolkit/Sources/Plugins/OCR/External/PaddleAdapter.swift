@@ -62,6 +62,6 @@ struct PaddleAdapter: ExternalAdapter {
 extension ProviderSupport {
     /// PaddleOCR 的测试：认得出样图里的数字才算能用。
     public static let paddleOCR = ProviderSupport(.paddleOCR, for: .ocr, adapter: PaddleAdapter(), sample: { ProviderSample.png }) { lines throws(ExternalError) in
-        ProviderVerdict(lines.contains { $0.text.contains(ProviderSample.digits) } ? .verified : .incompatible("认不出样图"))
+        ProviderVerdict(lines.contains { $0.text.contains(ProviderSample.digits) } ? .verified : .incompatible(.sampleUnread))
     }
 }

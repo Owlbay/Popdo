@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 组件内容（历史、缓存、索引）的落盘位置，按组件 ID 分目录，清除时不会碰到别人的数据（PLG-04）。
 /// 用户另存的文件不在这里，永远不受影响。组件经能力 `.dataFolder` 取自己的目录，不直接用它。
@@ -8,12 +9,12 @@ import Foundation
 /// 没有声明分类、直接写在组件目录下的旧组件因此整个算内容。
 @MainActor public final class DataVault {
     private let root: URL
-    /// - Parameter root: 正式为 Application Support/local.mactoolkit.app/Data；测试给临时目录。
+    /// - Parameter root: 正式为 Application Support/local.popdo.app/Data；测试给临时目录。
     public init(root: URL) { self.root = root }
 
     public func directory(for id: ComponentID) throws(ActionError) -> URL {
         let url = location(id)
-        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch { throw .failed(.file, "无法创建数据目录") }
+        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) } catch { throw .failed(.file, tr("无法创建数据目录")) }
         return url
     }
     /// `Data/<组件>/<类>/`，按需创建，权限 0700。
@@ -23,7 +24,7 @@ import Foundation
             try files.createDirectory(at: url, withIntermediateDirectories: true)
             // 早先建的可能是默认权限，所以不管新旧都收紧一次。
             for place in [home, url] { try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: place.path) }
-        } catch { throw .failed(.file, "无法创建数据目录") }
+        } catch { throw .failed(.file, tr("无法创建数据目录")) }
         return url
     }
     /// 不存在返回 nil，不创建。
@@ -67,9 +68,9 @@ import Foundation
         } catch {
             var isRestored = true
             for (from, to) in moved.reversed() { do { try files.moveItem(at: to, to: from) } catch { isRestored = false } }
-            throw .failed(.file, isRestored ? "没有清除，原来的数据都还在" : "数据没有清除干净，可以再清除一次")
+            throw .failed(.file, isRestored ? tr("没有清除，原来的数据都还在") : tr("数据没有清除干净，可以再清除一次"))
         }
-        guard await Self.remove(kinds, from: bin) else { throw .failed(.file, "数据没有清除干净，可以再清除一次") }
+        guard await Self.remove(kinds, from: bin) else { throw .failed(.file, tr("数据没有清除干净，可以再清除一次")) }
         for folder in [home, bin, bin.deletingLastPathComponent()] { rmdir(folder.path) }   // 空了才删得掉
     }
 

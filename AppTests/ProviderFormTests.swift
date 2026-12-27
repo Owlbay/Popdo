@@ -1,7 +1,8 @@
 import AppKit
+import AppWords
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Testing
@@ -165,7 +166,7 @@ import Testing
         form.refresh()
         #expect(form.isListing && !form.canRefresh)
         #expect(await eventually { form.showsModelMenu && !form.isListing })
-        #expect(bench.reviewer.asked.isEmpty && bench.sent == 1 && form.models.map(\.state) == [.untested, .claimed, .incompatible("不收图片")])
+        #expect(bench.reviewer.asked.isEmpty && bench.sent == 1 && form.models.map(\.state) == [.untested, .claimed, .incompatible(.noImages)])
         form.purpose = .translate
         #expect(form.models.allSatisfy { $0.state == .untested } && bench.sent == 1)
         form.fillByHand()
@@ -202,6 +203,8 @@ import Testing
         form.refresh()
         #expect(await eventually { form.listFailure != nil })
         #expect(form.listStatus(now: now)?.text == "没连上，列表是昨天 18:20 的" && form.listStatus(now: now)?.isFailure == true && form.showsModelMenu && form.models.count == 3)
+        // 原因自带句号的（英文有三种），接上列表时间后不能连着两个。
+        #expect(ProviderFormModel.stale("No result. You may have been charged.", "18:20") == "No result. You may have been charged，列表是18:20 的")
         #expect(ProviderFormModel.time(at(2026, 11, 3, 9, 5), now: now) == "11月3日 9:05" && ProviderFormModel.time(at(2025, 1, 2, 9, 5), now: now) == "2025年1月2日 9:05")
     }
     @Test func 取列表时换地址或收起_迟到的不写回() async throws {
@@ -263,7 +266,7 @@ import Testing
         bench.answer = { $0.buttons.firstIndex { $0.title == "删除" } ?? 0 }
         bench.model.sheet?.form?.remove()
         try #require(await eventually { bench.asked.count == 2 })
-        #expect(bench.model.sheet == nil && bench.model.entries.isEmpty && bench.asked[1].text == "服务已删除，密钥还在钥匙串里，下次再删。")
+        #expect(bench.model.sheet == nil && bench.model.entries.isEmpty && bench.asked[1].text == "服务已删除，密钥还在钥匙串里，下次再删")
     }
     @Test func 这个版本不支持的类型_看得到也删得掉() async throws {
         let old = ProviderBench(), id = try await old.add(.deepL, .translate), bench = ProviderBench([.chatVision], reopening: old)
@@ -277,13 +280,114 @@ import Testing
         #expect(bench.secrets.items.isEmpty && bench.asked.map(\.title) == ["删除「DeepL」？"])
     }
 
+    // MARK: 说明与入口
+
+    /// 免费额度的四家。
+    private static let free: [ProviderKind] = [.google, .azure, .niutrans, .libreTranslate]
+    /// 旁白看得到的名字与角色，从外到里。
+    private func elements(_ view: NSView) -> [(node: NSObject, name: String, role: String)] {
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))   // 没有旁白在用时 SwiftUI 不建这棵树
+        view.frame.size = view.fittingSize; view.layoutSubtreeIfNeeded()
+        func read(_ node: NSObject, _ name: String, _ old: NSAccessibility.Attribute) -> Any? {
+            if node.responds(to: Selector(name)) { return node.perform(Selector(name))?.takeUnretainedValue() }
+            let legacy = NSSelectorFromString("accessibilityAttributeValue:")
+            return node.responds(to: legacy) ? node.perform(legacy, with: old.rawValue)?.takeUnretainedValue() : nil
+        }
+        func walk(_ node: NSObject, _ depth: Int) -> [(NSObject, String, String)] {
+            if depth > 40 { return [] }
+            let name = [read(node, "accessibilityLabel", .description), read(node, "accessibilityTitle", .title), read(node, "accessibilityValue", .value)].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
+            return [(node, name, read(node, "accessibilityRole", .role) as? String ?? "")] + (read(node, "accessibilityChildren", .children) as? [NSObject] ?? []).flatMap { walk($0, depth + 1) }
+        }
+        return walk(view, 0)
+    }
+    private func press(_ name: String, in view: NSView) throws {
+        let action = Selector(("accessibilityPerformPress")), found = elements(view)
+        let node = try #require(found.last { $0.name == name && $0.role == "AXButton" && $0.node.responds(to: action) }?.node, "\(found.map { "\($0.role) \($0.name)" })")
+        _ = unsafeBitCast(node.method(for: action), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, action)
+    }
+    @Test func 说明与去申请都在_点了才打开网页() throws {
+        let kinds = [.deepL] + Self.free, bench = ProviderBench(kinds.map { ProviderBench.plain($0, .translate) })
+        bench.model.add()
+        #expect(bench.model.kinds.map(\.title) == ["DeepL", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"])
+        for kind in kinds {
+            var opened: [URL] = []
+            let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])).environment(\.openURL, OpenURLAction { opened.append($0); return .handled }))
+            let names = elements(host).map(\.name), note = try #require(kind.note)
+            #expect(names.contains(note) && names.contains("去申请") && names.contains("免责声明") == (kind.legal != nil), "\(kind.title)：\(names)")
+            #expect(opened.isEmpty)
+            try press("去申请", in: host)
+            #expect(try opened == [#require(kind.signUp)])
+        }
+        #expect(bench.sent == 0 && bench.reviewer.asked.isEmpty)
+    }
+    /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。
+    @Test(.enabled(if: Words.language == .en)) func 英文里LibreTranslate的链接写安装说明_有道的密钥叫AppSecret() async throws {
+        let bench = ProviderBench(ProviderBench.all + [ProviderBench.plain(.libreTranslate, .translate)])
+        func names(_ form: ProviderFormModel) -> [String] { elements(NSHostingView(rootView: ProviderFormSheet(form: form))).map(\.name) }
+        #expect(names(bench.form(.libreTranslate, [:])).contains("Installation Guide") && names(bench.form(.deepL, [:])).contains("Get Started"))
+        let youdao = try await bench.add(.youdao, .translate, [.account: "demo-app"])
+        bench.model.close(); bench.wire.reply.status = 401
+        bench.model.choose(youdao, for: .translate)
+        #expect(await eventually { !bench.asked.isEmpty })
+        #expect(bench.asked.first?.text == "Invalid app secret" && bench.asked.first?.buttons.first == "Change App Secret…")
+        #expect(await eventually { bench.model.sheet?.form?.failure(in: .secret) == "Youdao didn’t accept this app secret" })
+        // 服务页那一行也这么叫，而且写得下。
+        let mark = ProviderStatus(connection: .invalidKey, capability: .untested, hasAppSecret: true), host = NSHostingView(rootView: mark)
+        #expect(elements(host).map(\.name).contains("Invalid app secret") && host.fittingSize.width <= mark.width)
+    }
+    /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。正在填别的表单时，提示窗只说原因，那一句也要叫 app secret。
+    @Test(.enabled(if: Words.language == .en)) func 英文里正在填别的表单_有道的原因也叫AppSecret() async throws {
+        let bench = ProviderBench(), id = try await bench.add(.youdao, .translate, [.account: "demo-app"])
+        bench.wire.reply.status = 401
+        bench.model.choose(id, for: .translate)
+        _ = bench.form()   // 测试还没有结果
+        #expect(await eventually { !bench.asked.isEmpty })
+        #expect(bench.asked.first?.text == "Youdao didn’t accept this app secret" && bench.asked.first?.buttons == ["Close"])
+    }
+    @Test func 免责声明默认收起_展开是全文_再点收起() async throws {
+        let bench = ProviderBench([ProviderBench.plain(.google, .translate)]), legal = try #require(ProviderKind.google.legal)
+        let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(.google, [:])))
+        func isShown() -> Bool { elements(host).contains { $0.name == legal } }
+        #expect(!isShown())
+        let height = host.fittingSize.height
+        try press("免责声明", in: host)
+        #expect(await eventually { isShown() } && host.fittingSize.height > height + 100)
+        try press("免责声明", in: host)
+        #expect(await eventually { !isShown() } && host.fittingSize.height == height)
+    }
+    @Test func 没有说明的类型_表单与原来一样() {
+        let bench = ProviderBench(ProviderBench.all + [ProviderBench.plain(.azure, .translate)])
+        for kind in [ProviderKind.youdao, .model, .paddleOCR, .whisper] {
+            let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])))
+            #expect(!elements(host).map(\.name).contains { $0 == "去申请" || $0 == "免责声明" }, "\(kind.title)")
+        }
+        // 同是两格，微软多一行说明（两行字 36、行距 12）；有道没有，也不留空位。
+        func size(_ kind: ProviderKind) -> CGSize { NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:]))).fittingSize }
+        let plain = size(.youdao), noted = size(.azure)
+        #expect(plain.width == 350 && plain.height == noted.height - 48, "\(plain) \(noted)")
+    }
+
     // MARK: 排版
 
+    @Test func 有说明的表单宽440_链接跟在说明后面_放不下才整组换行() {
+        let bench = ProviderBench(Self.free.map { ProviderBench.plain($0, .translate) })
+        func size(_ kind: ProviderKind) -> CGSize { NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:]))).fittingSize }
+        let sizes = Self.free.map(size)
+        #expect(sizes.map(\.width) == [440, 440, 440, 440])
+        // 说明加链接：谷歌三行，其余两行；谷歌比小牛少一格、多一行。
+        #expect(sizes[1].height == sizes[2].height && sizes[2].height == sizes[3].height && sizes[0].height == sizes[1].height - 40 + 18, "\(sizes)")
+    }
     @Test func 表单宽度与格高照画板() {
         let bench = ProviderBench()
         func size(_ view: some View) -> CGSize { let host = NSHostingView(rootView: view); host.layoutSubtreeIfNeeded(); return host.fittingSize }
         #expect(size(ProviderFormSheet(form: bench.form())).width == 440 && size(ProviderFormSheet(form: bench.form(.whisper, [:]))).width == 350)
         bench.model.add()
         #expect(size(KindPickerSheet(model: bench.model, sheet: bench.model.sheet!)).width == 350)
+        // 服务页的状态列，中文都不超过画板的 76；认不出的旧原因再长也不撑宽。
+        let states: [CapabilityState] = [.verified, .claimed, .untested, .incompatible(.noImages), .incompatible(.sampleUnread), .incompatible(.noModel), .incompatible(.other(String(repeating: "长", count: 20)))]
+        let marks = states.map { ProviderStatus(connection: .ok, capability: $0) } + [.init(connection: .invalidKey, capability: .untested), .init(connection: .needsRetest, capability: .verified)]
+        #expect(marks.allSatisfy { $0.width <= 76 })
+        // 列宽是估出来的，估小了，最宽的那个自己就截断。
+        for mark in marks where mark.capability != states.last { #expect(mark.width >= size(mark).width, "\(mark.connection) \(mark.capability)") }
     }
 }

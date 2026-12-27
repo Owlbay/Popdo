@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 @testable import LiveCapture
 import Look
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 @MainActor private func launch(_ permissions: NoPermissions, in folder: URL) throws -> Composition {

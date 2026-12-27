@@ -1,4 +1,5 @@
 import AppKit
+import Words
 
 /// 一块屏幕上的选区界面。只做两件事：把 `scene` 画出来，把鼠标与按键换算成像素事件交出去。
 final class OverlayView: NSView {
@@ -9,6 +10,8 @@ final class OverlayView: NSView {
         /// 没有工具栏可去时的 Tab。
         case switchScreen(isBackward: Bool)
         case arrow(Int, Int, resizes: Bool, isCoarse: Bool)
+        /// 滚轮一格：true 往外一层，false 往里一层。
+        case level(isOuter: Bool)
     }
     enum Cursor: Equatable { case arrow, cross, grip(Geometry.Grip) }
     /// 选中的是什么，框与牌子的样子、位置随它变。
@@ -16,7 +19,7 @@ final class OverlayView: NSView {
     /// 矩形与坐标都是像素。
     struct Scene: Equatable {
         var selection: CGRect?, kind = Kind.region
-        /// 指针或键盘所在、尚未选定的窗口。
+        /// 指针或键盘所在、尚未选定的窗口，区域模式里也可以是控件。
         var outline: CGRect?
         /// 选区的尺寸，或窗口、屏幕的名称与尺寸。
         var label: Words?
@@ -56,8 +59,8 @@ final class OverlayView: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("截图选区，画面已冻结")
-        setAccessibilityHelp("空格从中央开始选择。方向键移动或切换，Option 加方向键调整大小，再加 Shift 每次 10 像素。选定后 Tab 进入工具栏；截取区域且有多块屏幕时，选定前 Tab 换屏幕。回车确认，Esc 取消。")
+        setAccessibilityLabel(tr("截图选区，画面已冻结"))
+        setAccessibilityHelp(tr("区域截图时点一下选中指针下圈出的窗口或控件，滚轮换大小。空格从中央开始选择。方向键移动或切换，Option 加方向键调整大小，再加 Shift 每次 10 像素。选定后 Tab 进入工具栏；截取区域且有多块屏幕时，选定前 Tab 换屏幕。回车确认，Esc 取消。"))
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
@@ -155,6 +158,23 @@ final class OverlayView: NSView {
     override func mouseDragged(with event: NSEvent) { send(.dragged(pixel(of: event))) }
     override func mouseUp(with event: NSEvent) { send(.up); send(.moved(pixel(of: event))) }
     override func cursorUpdate(with event: NSEvent) { setCursor() }
+    /// 触控板滑了多远（点），攒够一段才算一格。
+    private var scrolled: CGFloat = 0
+    override func scrollWheel(with event: NSEvent) {
+        guard event.momentumPhase.isEmpty else { return }   // 手指离开后的惯性不算
+        guard event.hasPreciseScrollingDeltas else {
+            if event.scrollingDeltaY != 0 { send(.level(isOuter: event.scrollingDeltaY > 0)) }
+            return
+        }
+        if event.phase == .began { scrolled = 0 }
+        scrolled += event.scrollingDeltaY
+        let step: CGFloat = 24
+        while abs(scrolled) >= step {
+            let isOuter = scrolled > 0
+            scrolled -= isOuter ? step : -step
+            send(.level(isOuter: isOuter))
+        }
+    }
     private func setCursor() {
         switch scene.cursor {
         case .arrow: NSCursor.arrow.set()

@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import TranslateCommon
+import Words
 
 /// 一扇面板窗在组件眼里的样子。测试换成不开窗的替身。
 @MainActor package protocol PanelSurface: TranslationStage {
@@ -44,7 +45,7 @@ final class PanelWindow: NSWindow {
         panel.controller = self
         panel.delegate = self
         panel.isReleasedWhenClosed = false
-        panel.title = "文字翻译"
+        panel.title = tr("文字翻译")
         panel.tabbingMode = .disallowed
         panel.isRestorable = false   // 否则系统会把窗口画面存盘，里面有原文
         panel.collectionBehavior = [.fullScreenPrimary]

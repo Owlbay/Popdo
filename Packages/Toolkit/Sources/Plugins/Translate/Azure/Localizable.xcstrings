@@ -1,0 +1,48 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 字符，F0 档免费，其他档按量计费" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character, free on the F0 tier, billed by usage on other tiers"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters, free on the F0 tier, billed by usage on other tiers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "密钥或区域不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The API key or region is wrong"
+          }
+        }
+      }
+    },
+    "这是语音服务的密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This API key is for the Speech service"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

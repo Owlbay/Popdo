@@ -109,7 +109,7 @@ import ToolkitTestSupport
     /// 宿主的键帽把原因写在左边，会伸到前一格的键帽上：裁掉的那截不能还挡着点击。
     @Test func 键没生效时_前一格的键帽仍点得到() async throws {
         let desk = try await Desk(isReady: false), arrow = KeyCombo(0x7B, [.control, .option])
-        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts { _ in KeyConflict(combo: arrow, reason: "已被占用") } }
+        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts(find: { _ in KeyConflict(combo: arrow, reason: "已被占用") }, combo: { _ in arrow }) }
         let view = LayoutSettingsView(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment).environment(\.shortcutCap) { id in
             AnyView(HStack(spacing: 10) { Text("一段很长的没有生效的原因").fixedSize(); Key(id: id).frame(width: 54, height: 22) })
         }
@@ -183,13 +183,108 @@ import ToolkitTestSupport
         try #require(opened.find("windows.seam")).press()
         #expect(await eventually { desk.saved.seamSnap })
     }
-    /// 窗口缩到最窄，十个按钮仍都在图里、互不重叠。
+    /// 英文的侧栏宽一些，窗口缩到最窄时卡片只有 378。名称折成两行、减列，格与格不压在一起。
+    @Test func 英文下最窄的设置窗_每一格名称不重叠() async throws {
+        let desk = try await Desk(isReady: false), model = LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment)
+        let english = LayoutAction.allCases.map { $0.label().others[0] }
+        let tab = LayoutTab(model: model) { english[LayoutAction.allCases.firstIndex(of: $0)!] }
+        let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: 378, height: 900)
+        func names() -> [CGRect] { page.elements.compactMap { element in (element.value as? String).flatMap { english.contains($0) ? element.frame : nil } } }
+        #expect(await eventually { let frames = names(); return frames.count == 21 && Set(frames.map { $0.midX.rounded() }).count < 7 })
+        let frames = names()
+        for (index, frame) in frames.enumerated() {
+            #expect(frame.minX >= 0 && frame.maxX <= 378 && !frames[(index + 1)...].contains { $0.intersects(frame) }, "\(english[index]) \(frame)")
+        }
+        func fit(_ titles: [String], _ width: CGFloat) -> (columns: Int, lines: Int) { LayoutTab.fitting(titles.map { ($0, 0) }, in: width) }
+        #expect(fit(english, 362) == (6, 2) && fit(english, 542) == (7, 2))
+        // 键帽比格子宽时再减列，键帽整个放得下。
+        let wide = ["⌃⌥⇧←", "⌃⌥⇧→"], cap = Offscreen.host(KeyCap("⌃⌥⇧→")).size.width
+        let fitted = LayoutTab.fitting(english.map { ($0, 0) }, caps: wide, in: 362).columns
+        #expect(fitted < 6 && cap <= (362 - 2 * CGFloat(fitted - 1)) / CGFloat(fitted) && cap > (362 - 2 * CGFloat(fitted)) / CGFloat(fitted + 1), "\(fitted) 列，键帽 \(cap)")
+        #expect(LayoutTab.fitting(english.map { ($0, 0) }, caps: ["⌃⌥←"], in: 542) == (7, 2))
+    }
+    /// 中文名称不折行，放不下就减列；键帽、名称旁的三角一样算。392 是最窄时网格的宽，572 是默认窗宽下的。
+    @Test func 中文放不下就减列_默认宽度下仍是七列() {
+        func fit(_ width: CGFloat, _ caps: [String] = [], mark: CGFloat = 0) -> (columns: Int, lines: Int) { LayoutTab.fitting(LayoutAction.allCases.map { ($0.title(), mark) }, caps: caps, in: width) }
+        #expect(fit(572) == (7, 1) && fit(572, ["⌃⌥⇧←"], mark: 17) == (7, 1) && fit(0) == (7, 1))
+        #expect(fit(392) == (6, 1) && fit(392, ["⌃⌥←"]) == (6, 1) && fit(392, ["⌃⌥⇧←"]) == (5, 1) && fit(392, mark: 17) == (4, 1))
+        #expect(fit(572, ["⌃⌥←", "⌃⌥⇧⌘F12"]).columns < 7)
+        // 全是短名称时只看键帽，一样要减。
+        #expect(LayoutTab.fitting([("居中", 0)], caps: ["⌃⌥⇧←"], in: 392) == (5, 1))
+    }
+    /// 真的排出来量：名称（连三角）、键帽都不压在一起，不出卡片，从左到右、从上到下仍是原来的次序。
+    @Test func 中文最窄的设置窗_名称与键帽不重叠_次序不变() async throws {
+        let titles = LayoutAction.allCases.map { $0.title() }
+        for (width, combo, isFailing, columns) in [(408.0, KeyCombo(0x7B, [.control, .option]), false, 6), (408, KeyCombo(0x7B, [.control, .option, .shift]), false, 5), (408, KeyCombo(0x7B, [.control, .option, .shift]), true, 4),
+                                                   (588, KeyCombo(0x7B, [.control, .option, .shift]), true, 7), (588, KeyCombo(0x6F, [.control, .option, .shift, .command]), false, 6)] {
+            let desk = try await Desk(isReady: false), text = combo.displayText, mark: CGFloat = isFailing ? 17 : 0
+            desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts(find: { _ in isFailing ? KeyConflict(combo: combo, reason: "已被占用") : nil }, combo: { _ in combo }) }
+            let tab = LayoutTab(model: LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment))
+                .environment(\.shortcutCap) { id in AnyView(KeyCap(text).accessibilityElement().accessibilityIdentifier("cap." + id)) }
+            let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: width, height: 900)
+            func names() -> [(title: String, frame: CGRect)] { page.elements.compactMap { element in (element.value as? String).flatMap { titles.contains($0) ? ($0, element.frame) : nil } } }
+            func caps() -> [CGRect] { LayoutAction.allCases.compactMap { page.find("cap." + $0.id.rawValue)?.frame } }
+            #expect(await eventually { caps().count == 21 && Set(caps().map { $0.midX.rounded() }).count == columns }, "\(width) \(text) \(caps())")
+            #expect(names().map(\.title) == titles, "旁白的次序")
+            let marked = names().map { CGRect(x: $0.frame.minX - mark, y: $0.frame.minY, width: $0.frame.width + mark, height: $0.frame.height) }
+            for frames in [marked, caps()] {
+                for (index, frame) in frames.enumerated() {
+                    #expect(frame.minX >= 0 && frame.maxX <= width && !frames[(index + 1)...].contains { $0.intersects(frame) }, "\(width) \(text) \(titles[index]) \(frame)")
+                    if index > 0 { let last = frames[index - 1]; #expect(index % columns == 0 ? frame.minY > last.maxY : frame.minX > last.minX && abs(frame.midY - last.midY) < 1, "\(width) \(text) \(titles[index])") }
+                }
+            }
+        }
+    }
+    /// 录入、没录成时登记处暂不报冲突，三角收起，列数不能跟着变；键真的变了才重算。
+    @Test func 键没生效时重新录入_列数不变_改好了才重算() async throws {
+        let desk = try await Desk(isReady: false), keys = Keys(), id = LayoutAction.firstThird.id
+        desk.bench.capabilities.register(.keyConflicts) { _ in
+            KeyConflicts(find: { $0 == id && keys.isReported ? KeyConflict(combo: keys.combo, reason: "已被占用") : nil }, combo: { $0 == id ? keys.combo : nil })
+        }
+        let tab = LayoutTab(model: LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment))
+            .environment(\.shortcutCap) { id in AnyView(KeyCap("⌃⌥←").accessibilityElement().accessibilityIdentifier("cap." + id)) }
+        let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: 408, height: 900)
+        func columns() -> Int { Set(LayoutAction.allCases.compactMap { page.find("cap." + $0.id.rawValue)?.frame.midX.rounded() }).count }
+        func settle() async { for _ in 0..<5 { page.layOut(width: 408, height: 900); try? await Task.sleep(for: .milliseconds(20)) } }
+        #expect(await eventually { columns() == 4 }, "\(columns())")
+        for isReported in [false, true, false] {   // 录入、取消、再录入
+            keys.isReported = isReported
+            await settle()
+            #expect(columns() == 4, "\(isReported) \(columns())")
+        }
+        keys.combo = KeyCombo(0x7C, [.control, .option])   // 录成了别的键
+        #expect(await eventually { columns() == 6 }, "\(columns())")
+        keys.isReported = true
+        #expect(await eventually { columns() == 4 }, "\(columns())")
+        desk.fakes.shortcuts.combos[id] = keys.combo; keys.isReported = false   // 还是这个键，重试成功
+        #expect(await eventually { columns() == 6 }, "\(columns())")
+    }
+    @MainActor @Observable final class Keys {
+        var isReported = true
+        var combo = KeyCombo(0x7B, [.control, .option])
+    }
+    /// 功能关着、只有一块屏时没有一个「现在有用的键」，淡下去的键帽却照样画着：列数要按画着的算。
+    @Test func 英文下最窄的设置窗_键都没有用时键帽也不重叠() async throws {
+        let desk = try await Desk(isReady: false)
+        desk.bench.capabilities.register(.keyConflicts) { _ in KeyConflicts(find: { _ in nil }, combo: { _ in KeyCombo(0x7C, [.control, .option, .shift]) }) }
+        let model = LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment)
+        #expect(model.isKeysOn && LayoutAction.allCases.allSatisfy { model.context.shortcuts.combo(for: $0.id) == nil })
+        let tab = LayoutTab(model: model) { $0.label().others[0] }.environment(\.shortcutCap) { id in AnyView(KeyCap("⌃⌥⇧→").accessibilityElement().accessibilityIdentifier("cap." + id)) }
+        let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: 378, height: 900)
+        func caps() -> [CGRect] { LayoutAction.allCases.compactMap { page.find("cap." + $0.id.rawValue)?.frame } }
+        #expect(await eventually { let caps = caps(); return caps.count == 21 && Set(caps.map { $0.midX.rounded() }).count < 6 }, "\(caps())")
+        let frames = caps()
+        for (index, frame) in frames.enumerated() { #expect(frame.width > 60 && frame.minX >= 0 && frame.maxX <= 378 && !frames[(index + 1)...].contains { $0.intersects(frame) }, "\(LayoutAction.allCases[index]) \(frame)") }
+    }
+    /// 窗口缩到最窄，十个按钮仍都在图里、互不重叠。侧栏随语言变宽：中文卡片剩 408，英文只剩 378。
     @Test func 设置窗缩窄时示意图放得下() async throws {
         let desk = try await Desk(isReady: false), page = page(desk, .snap)
-        page.layOut(width: 408, height: 700)
-        let frames = HotZone.allCases.compactMap { page.find("windows.zone.\($0.rawValue)")?.frame }
-        #expect(frames.count == 10 && frames.allSatisfy { CGRect(x: 14, y: 0, width: 380, height: 700).contains($0) })
-        for (index, frame) in frames.enumerated() { #expect(!frames[(index + 1)...].contains { $0.intersects(frame) }) }
+        for width: CGFloat in [408, 378] {
+            page.layOut(width: width, height: 700)
+            let frames = HotZone.allCases.compactMap { page.find("windows.zone.\($0.rawValue)")?.frame }
+            #expect(frames.count == 10 && frames.allSatisfy { CGRect(x: 14, y: 0, width: width - 28, height: 700).contains($0) }, "\(width)")
+            for (index, frame) in frames.enumerated() { #expect(!frames[(index + 1)...].contains { $0.intersects(frame) }, "\(width) \(HotZone.allCases[index]) \(frame)") }
+        }
     }
     @Test func 同类工具与系统平铺的提示_只在吸附开着时() async throws {
         let desk = try await Desk(isReady: false)

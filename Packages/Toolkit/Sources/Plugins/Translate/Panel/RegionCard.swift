@@ -2,23 +2,29 @@ import AppKit
 import Contracts
 import Look
 import TranslateCommon
+import Words
 
 /// 贴在选区下方的译文（画板 LangRegionTrans）：译文在上、原文在下，底部是语向、服务和下一步。
 /// 还没有译文时，上面换成一句话和它的按钮（画板 LangStatesTrans）。
 final class RegionCard: FloatingPlate {
-    enum Act { case notice(PanelNotice.Button), copy, pin, open, review, settings }
-    static let width: CGFloat = 470
+    enum Act { case notice(PanelNotice.Button), copy, pin, open, review, settings, credit }
+    /// 英文的语言名与按钮都长，照中文的宽度底部每样都要收短。
+    static let width: CGFloat = isWide ? 640 : 470
+    private static let isWide = Words.language == .en || Words.isLong
     /// 再高就在里面滚动，约五行。
     private static let tallest: CGFloat = 244
-    private static let gap: CGFloat = 6, left: CGFloat = 18, right: CGFloat = 10
+    private static let gap: CGFloat = 6, left: CGFloat = 18, right: CGFloat = 10, space: CGFloat = 14
     private let model: PanelModel, act: @MainActor (Act) -> Void
     let menus: PanelMenuOpener
-    private let words = RegionText(), scroll = NSScrollView()
+    private let words = RegionText(), scroll = NSScrollView(), credit: CreditButton
     private var direction: PanelButton!, route: PanelButton!, review: PanelButton!, pin: CardButton!, open: CardButton!, copy: PanelButton!, stop: PanelButton!
     private var notice: NoticeView?, trouble: NoticeView?
+    /// 语向与服务单独占一行，按钮在它们下面。
+    private var isStacked = false
 
     init(_ model: PanelModel, act: @escaping @MainActor (Act) -> Void) {
         self.model = model; self.act = act; menus = PanelMenuOpener(model)
+        credit = CreditButton { act(.credit) }
         super.init()
         menus.openServices = { act(.settings) }
         scroll.documentView = words
@@ -26,15 +32,15 @@ final class RegionCard: FloatingPlate {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
-        direction = PanelButton(.init(title: "", style: .popup), name: "翻译方向") { [menus] in menus.direction(from: $0) }
-        route = PanelButton(.init(title: "", style: .popup), name: "这次用的翻译服务") { [menus] in menus.routes(from: $0) }
-        review = PanelButton(.init(title: "校对"), height: 32) { _ in act(.review) }
-        pin = CardButton("钉住译文", symbol: "pin") { act(.pin) }
-        open = CardButton("在窗口中打开", symbol: "arrow.up.right.square") { act(.open) }
-        copy = PanelButton(.init(title: "复制译文", style: .primary), height: 32) { _ in act(.copy) }
-        stop = PanelButton(.init(title: "停止", symbol: "stop.fill"), height: 32) { _ in act(.notice(.cancel)) }
-        for view in [scroll, direction, route, review, pin, open, stop, copy] as [NSView] { addSubview(view) }
-        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("翻译")
+        direction = PanelButton(.init(title: "", style: .popup), name: tr("翻译方向")) { [menus] in menus.direction(from: $0) }
+        route = PanelButton(.init(title: "", style: .popup), name: tr("这次用的翻译服务")) { [menus] in menus.routes(from: $0) }
+        review = PanelButton(.init(title: tr("校对")), height: 32) { _ in act(.review) }
+        pin = CardButton(tr("钉住译文"), symbol: "pin") { act(.pin) }
+        open = CardButton(tr("在窗口中打开"), symbol: "arrow.up.right.square") { act(.open) }
+        copy = PanelButton(.init(title: tr("复制译文"), style: .primary), height: 32) { _ in act(.copy) }
+        stop = PanelButton(.init(title: tr("停止"), symbol: "stop.fill"), height: 32) { _ in act(.notice(.cancel)) }
+        for view in [scroll, credit, direction, route, review, pin, open, stop, copy] as [NSView] { addSubview(view) }
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(tr(key: .init("translate.card", defaultValue: "翻译", comment: "旁白念的：贴在选区下方、写着译文的这张卡")))
         update()
     }
     override var isFlipped: Bool { true }
@@ -47,6 +53,7 @@ final class RegionCard: FloatingPlate {
         let isReceiving = if case .running(_, partial: _?) = model.phase { true } else { false }
         words.show(isDone ? pairs.map { ($0.translation ?? "", $0.text) } : model.shown.map { [($0, nil)] } ?? [], width: Self.width - Self.left - Self.right)
         scroll.isHidden = words.isEmpty
+        credit.credit = model.credit
         show(Self.notice(of: model), scroll.isHidden ? .card : .row, in: &notice)
         show(model.trouble.map { PanelNotice(lead: .failure, text: $0, buttons: [], isAlarming: true) }, .row, in: &trouble)
         direction.face.title = PanelCopy.direction(model.from, detected: model.detected, to: model.to)
@@ -54,10 +61,12 @@ final class RegionCard: FloatingPlate {
         pin.isHidden = !(isDone && model.canPin)
         copy.isHidden = !isDone
         stop.isHidden = !isReceiving
-        // 放不下时先省掉服务的图标，再收短文字。
-        var face = PanelButton.Face(title: model.route.title, symbol: model.route.symbol, style: .popup)
-        route.face = face
-        if over > 0 { face.symbol = nil; route.face = face }
+        // 放不下时先省掉服务的图标，再收短文字。英文的语言名收短了分不出简繁，改成两行。
+        let bare = PanelButton.Face(title: model.route.title, style: .popup), full = PanelButton.Face(title: model.route.title, symbol: model.route.symbol, style: .popup)
+        func fit() { route.face = full; if over > 0 { route.face = bare } }
+        isStacked = false
+        fit()
+        if over > 0, Self.isWide { isStacked = true; fit() }
         invalidateIntrinsicContentSize()
         needsLayout = true
     }
@@ -94,36 +103,43 @@ final class RegionCard: FloatingPlate {
     // MARK: 排版
 
     private var foot: [NSControl] { [review, pin, open, stop, copy].filter { !$0.isHidden } }
-    /// 底部比卡宽多出多少。
+    /// 语向与服务那一行比卡宽多出多少。
     private var over: CGFloat {
-        let widths = ([direction, route] + foot).map(\.intrinsicContentSize.width)
+        let widths = ([direction, route] + (isStacked ? [] : foot)).map(\.intrinsicContentSize.width)
         return widths.reduce(-Self.gap) { $0 + $1 + Self.gap } - (Self.width - 2 * Self.right)
     }
     private var rows: [NoticeView] { [notice, trouble].compactMap(\.self) }
     private var inner: CGFloat { Self.width - Self.left - Self.right }
     private var body: CGFloat { min(words.frame.height, Self.tallest) }
     override var intrinsicContentSize: NSSize {
-        let text = scroll.isHidden ? 0 : 16 + body
-        return NSSize(width: Self.width, height: rows.reduce(text) { $0 + 10 + $1.height(width: inner) } + 14 + 32 + 10)
+        let text = scroll.isHidden ? 0 : 16 + body + (credit.isHidden ? 0 : Self.space + CreditButton.height)
+        return NSSize(width: Self.width, height: rows.reduce(text) { $0 + 10 + $1.height(width: inner) } + Self.space + (isStacked ? 32 + Self.gap : 0) + 32 + 10)
     }
     override func layout() {
         super.layout()
         scroll.frame = CGRect(x: Self.left, y: 16, width: inner, height: body)
         var y = scroll.isHidden ? 0 : scroll.frame.maxY
+        if !credit.isHidden {
+            credit.frame = CGRect(x: Self.left, y: y + Self.space, width: min(credit.intrinsicContentSize.width, inner), height: CreditButton.height)
+            y = credit.frame.maxY
+        }
         for row in rows {
             row.frame = CGRect(x: Self.left, y: y + 10, width: inner, height: row.height(width: inner))
             y = row.frame.maxY
         }
-        let line = bounds.height - 10 - 32
+        var line = bounds.height - 10 - 32
         func put(_ view: NSControl, x: CGFloat, _ width: CGFloat) {
             let height = view.intrinsicContentSize.height
             view.frame = CGRect(x: x, y: line + (32 - height) / 2, width: width, height: height)
         }
         var x = bounds.width - Self.right
         for view in foot.reversed() { let width = view.intrinsicContentSize.width; x -= width; put(view, x: x, width); x -= Self.gap }
-        let cut = max(over, 0) / 2, first = max(direction.intrinsicContentSize.width - cut, 60)
+        if isStacked { line -= 32 + Self.gap; x = bounds.width - Self.right }
+        // 放不下时先收服务的名字，再收语向。
+        let room = x - Self.right - Self.gap, wanted = (direction.intrinsicContentSize.width, route.intrinsicContentSize.width)
+        let second = min(wanted.1, max(room - wanted.0, 100)), first = min(wanted.0, max(room - second, 60))
         put(direction, x: Self.right, first)
-        put(route, x: Self.right + first + Self.gap, min(route.intrinsicContentSize.width, max(x - Self.right - first - Self.gap, 60)))
+        put(route, x: Self.right + first + Self.gap, second)
     }
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
@@ -143,7 +159,7 @@ final class RegionBar: FloatingPlate {
         super.init()
         addSubview(self.notice)
     }
-    override var intrinsicContentSize: NSSize { NSSize(width: 318, height: FloatingBar.height) }
+    override var intrinsicContentSize: NSSize { NSSize(width: max(318, 14 + notice.fittingWidth + 8), height: FloatingBar.height) }
     override func layout() {
         super.layout()
         notice.frame = CGRect(x: 14, y: 8, width: bounds.width - 14 - 8, height: 28)
@@ -176,7 +192,7 @@ private final class RegionText: NSView {
         words = text
         frame = CGRect(x: 0, y: 0, width: width, height: ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height))
         needsDisplay = true
-        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel("译文"); setAccessibilityValue(text.string)
+        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(tr("译文")); setAccessibilityValue(text.string)
     }
     override func draw(_ dirtyRect: NSRect) { words.draw(with: bounds, options: [.usesLineFragmentOrigin]) }
 }

@@ -40,6 +40,6 @@
 
 ## 完成标准
 
-- [ ] 不要屏幕：`xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/圆形铺开 -only-testing:AppTests/外观设置` 通过，即规格 C07、C08，全程没有窗口上屏；`swift test` 全部通过。
+- [ ] 不要屏幕：`xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/圆形铺开 -only-testing:AppTests/外观设置` 通过，即规格 C07、C08，全程没有窗口上屏；`swift test` 全部通过。
 - [ ] 默认大小的设置窗拍一张旧画面的用时，在报告里写实测值和当时的机器负载。
 - [ ] 要屏幕，由主会话在用户离开电脑后跑：应用测试全量通过，其中「设置框架」即规格 C09。builder 不跑，在报告里写「待主会话跑」。

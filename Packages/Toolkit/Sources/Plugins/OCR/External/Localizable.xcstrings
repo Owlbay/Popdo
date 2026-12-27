@@ -1,0 +1,27 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "已删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted"
+          }
+        }
+      },
+      "comment" : "识别服务用不了的原因：配置已删除"
+    },
+    "要先测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs testing"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -24,7 +25,7 @@ struct IntakeView: View {
     var body: some View {
         VStack(spacing: 0) {
             switch model.stage {
-            case .reading(let name): header(name: name, detail: nil) { tile { ProgressView().controlSize(.small).accessibilityLabel("正在读取") } }
+            case .reading(let name): header(name: name, detail: nil) { tile { ProgressView().controlSize(.small).accessibilityLabel(tr("正在读取")) } }
             case .item(let item): header(name: item.name, detail: item.detail) { picture(of: item) }
             case .failed(let failure): failed(failure)
             case nil: EmptyView()
@@ -47,7 +48,7 @@ struct IntakeView: View {
                 if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(.quiet) }
             }.lineLimit(1).accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            cross("移除")
+            cross(tr("移除"))
         }.padding(.leading, 20).padding(.trailing, 14).frame(height: IntakeLayout.header)
     }
     @ViewBuilder private func picture(of item: IntakeItem) -> some View {
@@ -79,13 +80,13 @@ struct IntakeView: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel(row.title).accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction(.default) { model.select(row.id); model.execute() }
             }
-        }.padding(IntakeLayout.margin).accessibilityElement(children: .contain).accessibilityLabel("能做的事")
+        }.padding(IntakeLayout.margin).accessibilityElement(children: .contain).accessibilityLabel(tr("能做的事"))
     }
     private func gap(_ gap: IntakeModel.Gap) -> some View {
         HStack(spacing: 10) {
             Text(gap.text).font(.system(size: 13)).foregroundStyle(.quiet)
             Spacer(minLength: 0)
-            if let id = gap.component { Button("去开启") { model.enable(id) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.isRunning) }
+            if let id = gap.component { Button(tr("去开启")) { model.enable(id) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(model.isRunning) }
         }.padding(.leading, 20).padding(.trailing, 14).frame(height: IntakeLayout.gap)
     }
     /// 与搜索列表末尾的提示条同一个样子。
@@ -94,7 +95,7 @@ struct IntakeView: View {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).frame(width: 17).foregroundStyle(.warning).accessibilityHidden(true)
             Text(problem.text).font(.system(size: 13)).lineLimit(2)
             Spacer(minLength: 0)
-            if let id = problem.component { Button("去开启") { model.enable(id) }.controlSize(.large) }
+            if let id = problem.component { Button(tr("去开启")) { model.enable(id) }.controlSize(.large) }
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: SearchLayout.strip).background(.warningFill, in: .rect(cornerRadius: 9))
         .padding(.horizontal, IntakeLayout.margin).padding(.bottom, IntakeLayout.margin)
@@ -104,8 +105,8 @@ struct IntakeView: View {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 17)).frame(width: 20).foregroundStyle(.failure).accessibilityHidden(true)
             Text(failure.text).font(.system(size: 14)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            if failure.offersPick { Button("选图片…") { model.execute() }.controlSize(.large) }
-            cross("关闭")
+            if failure.offersPick { Button(tr("选图片…")) { model.execute() }.controlSize(.large) }
+            cross(tr("关闭"))
         }.padding(.leading, 20).padding(.trailing, 14).frame(height: IntakeLayout.header)
     }
 }
@@ -115,7 +116,7 @@ struct DropZone: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.down.to.line").font(.system(size: 17)).frame(width: 20).accessibilityHidden(true)
-            Text("松手放入").font(.system(size: 15))
+            Text(tr("松手放入")).font(.system(size: 15))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.tint, style: StrokeStyle(lineWidth: 2, dash: [6, 5])) }

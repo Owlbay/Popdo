@@ -135,6 +135,9 @@ import Foundation
     public func liftSearch(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? {
         provider(of: source).flatMap { host.type(of: $0) as? any SearchProviding.Type }?.lift(source, text)
     }
+    public func liftSearch(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? {
+        provider(of: source).flatMap { host.type(of: $0) as? any SearchProviding.Type }?.lift(source, text, at: place)
+    }
     public func searchEnded(_ session: UUID) {
         for component in catalog.components where !component.sources.isEmpty {
             (host.liveInstance(of: component.id) as? any SearchProviding)?.searchEnded(session)

@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Testing
@@ -111,7 +111,7 @@ import Testing
         bench.wire.reply.status = 401
         bench.model.choose(id, for: .translate)
         #expect(await eventually { bench.model.sheet != nil })
-        #expect(bench.asked.map(\.title) == ["「有道」没有通过测试"] && bench.asked[0].text == "密钥无效。" && bench.asked[0].buttons == ["改密钥…", "关闭"])
+        #expect(bench.asked.map(\.title) == ["「有道」没有通过测试"] && bench.asked[0].text == "密钥无效" && bench.asked[0].buttons == ["改密钥…", "关闭"])
         let form = try #require(bench.model.sheet?.form)
         #expect(bench.providers.preferred(for: .translate) == nil && form.focus == .secret && form.failure(in: .secret) == "有道不接受这个密钥" && form.wasRefused)
         // 之后它在菜单里灰显，写明原因。
@@ -124,7 +124,7 @@ import Testing
         let form = bench.form()   // 测试还没有结果
         #expect(bench.model.testing == .translate)
         try #require(await eventually { bench.asked.count == 1 && bench.model.testing == nil })
-        #expect(bench.asked[0].text == "有道不接受这个密钥。" && bench.asked[0].buttons == ["关闭"])
+        #expect(bench.asked[0].text == "有道不接受这个密钥" && bench.asked[0].buttons == ["关闭"])
         bench.model.edit(id)
         #expect(bench.model.sheet?.form === form && form.text(.secret) == ProviderBench.key && form.text(.model) == "demo-vision-7b")
     }
@@ -133,7 +133,7 @@ import Testing
         bench.wire.reply.error = URLError(.cannotConnectToHost)
         bench.model.choose(id, for: .transcribe)
         try #require(await eventually { bench.asked.count == 1 })
-        #expect(bench.asked[0].title == "「whisper.cpp」没有通过测试" && bench.asked[0].text == "whisper.cpp 连不上。" && bench.asked[0].buttons == ["关闭"])
+        #expect(bench.asked[0].title == "「whisper.cpp」没有通过测试" && bench.asked[0].text == "whisper.cpp 连不上" && bench.asked[0].buttons == ["关闭"])
         #expect(bench.model.sheet == nil && bench.providers.preferred(for: .transcribe) == nil)
     }
     @Test func 停止_换项_离开本页_都取消测试_迟到的不算() async throws {
@@ -159,15 +159,78 @@ import Testing
         let row = try #require(bench.model.preferences.first { $0.id == .translate })
         #expect(row.selected == id && row.trouble == "已删除")
     }
+    /// 原因写在旁边，按钮上的名称不发灰。
+    @Test func 首选的密钥失效了_仍是可用的样子_再选它什么也不发生() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), id = try await bench.add(.youdao, .translate, [.account: "demo-app"], tested: true), other = try await bench.add(.deepL, .translate)
+        try bench.providers.setPreferred(id, for: .translate)
+        bench.wire.reply.status = 401
+        for id in [id, other] {
+            var draft = try #require(bench.providers.draft(of: id)); draft.secret = Secret("\(ProviderBench.key)2")
+            draft.test = await bench.providers.test(draft, on: nil); try await bench.providers.save(draft)
+        }
+        let page = Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 636, height: 700)
+        func menus(_ view: NSView) -> [NSPopUpButton] { (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(menus) }
+        let menu = try #require(menus(page.view).first { $0.titleOfSelectedItem == "有道" }), sent = bench.sent
+        #expect(menu.selectedItem?.isEnabled == true && menu.selectedItem?.badge?.stringValue == "密钥无效" && menu.itemArray.first { $0.title == "DeepL" }?.isEnabled == false)
+        #expect(page.elements.first { $0.value as? String == "有道，密钥无效" }?.isEnabled == true && page.labeled("密钥无效") != nil)   // 旁白念得到原因，不念成停用
+        menu.sendAction(menu.action, to: menu.target)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bench.sent == sent && bench.asked.isEmpty && bench.model.testing == nil && bench.model.sheet == nil && bench.providers.preferred(for: .translate) == id && menu.titleOfSelectedItem == "有道")
+    }
+    /// 名称长得放不下时收的是菜单，状态与「停止」要完整。英文界面用的就是这一条，中文里拿长名字代替。
+    @Test func 首选一行放不下时_先收菜单() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        /// 旁白树里按名字找的一处，与「翻译」那一行的菜单。
+        func row() throws -> (find: (String) -> CGRect?, menu: CGRect) {
+            let page = Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 426, height: 700), elements = page.elements
+            func menus(_ view: NSView) -> [NSPopUpButton] { (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(menus) }
+            let menu = try #require(menus(page.view).first { $0.titleOfSelectedItem?.hasPrefix("很长") == true })
+            return ({ label in withExtendedLifetime(page) { elements.first { $0.label == label }?.frame } }, menu.convert(menu.bounds, to: nil))
+        }
+        let long = try await bench.add(.youdao, .translate, [.name: String(repeating: "很长的名称", count: 8), .account: "demo-app"], tested: true)
+        try bench.providers.setPreferred(long, for: .translate)
+        let other = try await bench.add(.deepL, .translate)
+        bench.wire.reply.isHeld = true
+        bench.model.choose(other, for: .translate)
+        do {
+            let (find, menu) = try row(), stop = try #require(find("停止"))
+            let natural = NSHostingView(rootView: Button("停止") {}.controlSize(.large)).fittingSize.width
+            #expect(find("测试中") != nil && abs(stop.width - natural) < 1 && stop.maxX <= menu.minX && menu.width >= 100 && menu.maxX <= 426 - 38, "\(stop) \(natural) \(menu)")
+        }
+        bench.model.cancelTrial(); bench.model.start(); bench.wire.reply = .init(status: 401)
+        var draft = try #require(bench.providers.draft(of: long)); draft.secret = Secret("\(ProviderBench.key)2")
+        draft.test = await bench.providers.test(draft, on: nil); try await bench.providers.save(draft)
+        let (find, menu) = try row(), trouble = try #require(find("密钥无效"))
+        #expect(trouble.width >= textWidth("密钥无效", .systemFont(ofSize: 12, weight: .medium)) + 17 && trouble.maxX <= menu.minX && menu.width >= 88 && menu.maxX <= 426 - 38, "\(trouble) \(menu)")
+    }
+    /// 离屏画出来有没有字：放不下几个字时整段不画，旁白照念。中文不走这条。
+    @Test func 网址只剩一丝时不画_旁白照念() throws {
+        func page(_ width: CGFloat, _ canHide: Bool = true) -> Offstage { Offstage(HostText(host: "api.example.invalid", canHide: canHide).font(.system(size: 12)).lineLimit(1).frame(width: width, alignment: .leading), width: width, height: 20) }
+        func isDrawn(_ page: Offstage) throws -> Bool {
+            let image = try #require(page.view.bitmapImageRepForCachingDisplay(in: page.view.bounds)); page.view.cacheDisplay(in: page.view.bounds, to: image)
+            return (0..<image.pixelsWide).contains { x in (0..<image.pixelsHigh).contains { (image.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.3 } }
+        }
+        #expect(try [12, 30, 60, 300].map { try isDrawn(page($0)) } == [false, false, true, true] && isDrawn(page(30, false)))
+        #expect([12, 60, 300].allSatisfy { page($0).texts.contains { $0.contains("api.example.invalid") } })
+    }
+    /// 整行的悬停提示写着名称与地址，旁白已经念过，不再念一遍。
+    @Test func 已添加的一行_旁白不重复念名称与地址() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets)
+        try await bench.add(.deepL, .translate, tested: true)
+        let page = Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 636, height: 700)
+        #expect(page.texts.contains { $0.contains("DeepL") && $0.contains("api-free.deepl.com") && $0.contains("已验证") })
+        let helps = page.elements.compactMap(\.help)
+        #expect(!helps.contains { $0.contains("api-free.deepl.com") || $0 == "系统翻译" }, "\(helps)")
+    }
 }
 
 /// 要屏幕：表单挂在真的设置窗上，按键走系统的分发。
 @MainActor @Suite(.serialized, .ownsScreen) final class 服务页上屏 {
     private let folder = temporaryFolder(), desk = FakeDesk(), bench = ProviderBench()
     deinit { try? FileManager.default.removeItem(at: folder) }
-    private func present() throws -> (TapSettingsWindow, NSWindow) {
+    private func present() throws -> (PopdoSettingsWindow, NSWindow) {
         let app = Composition(shell: RecordingShell(), defaults: UserDefaults.fresh, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, secrets: bench.secrets), model = bench.model
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") {
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") {
             [SidebarEntry("services", "服务", symbol: "server.rack", section: .general) { ServicesPage(model, center: app.pluginCenter) }]
         }
         settings.present("services")

@@ -1,11 +1,12 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
 
 /// 通用页的「菜单栏常用项」（画板 BaseGeneral、BaseGeneralAdd）。
 struct FavoritesSection: View {
-    static let title = "菜单栏常用项"
+    static let title = tr("菜单栏常用项"), remove = tr(key: .init("favorites.remove", defaultValue: "取消固定", comment: "动作：把命令移出菜单栏的常用项"))
     private static let height: CGFloat = 40, step = height + 1   // 连同行间的线
     let store: FavoritesStore
     @State private var selection: AnyHashable?
@@ -15,10 +16,10 @@ struct FavoritesSection: View {
 
     var body: some View {
         VStack(spacing: cardGroupSpacing) {
-            if store.isOverLimit { WarningBar("最多 \(FavoritesStore.limit) 个，先移走一个") {} }
+            if store.isOverLimit { WarningBar(tr("最多 \(FavoritesStore.limit) 个，先移走一个")) {} }
             KeyboardRows(name: Self.title, ids: store.shown.map { AnyHashable($0.id) }, selection: $selection, act: act) { cursor in
                 CardGroup(Self.title) {
-                    if rows.isEmpty { Text("没有常用项").font(.system(size: 13)).foregroundStyle(.quiet).frame(maxWidth: .infinity, minHeight: Self.height) } else {
+                    if rows.isEmpty { Text(tr("没有常用项")).font(.system(size: 13)).foregroundStyle(.quiet).frame(maxWidth: .infinity, minHeight: Self.height) } else {
                         // 自己画线：拖起来的那一行要整个盖住别的行和线。
                         VStack(spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, action in
@@ -47,7 +48,7 @@ struct FavoritesSection: View {
         return HStack(spacing: 10) {
             Image(systemName: "equal").font(.system(size: 13)).foregroundStyle(.quiet).frame(width: 16, height: Self.height).contentShape(.rect)
                 .gesture(dragging(action.id))
-                .accessibilityLabel("拖动排序")
+                .accessibilityLabel(tr("拖动排序"))
             Image(systemName: action.symbol).font(.system(size: 13)).frame(width: 17).accessibilityHidden(true)
             Text(action.title).font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 0)
@@ -55,7 +56,7 @@ struct FavoritesSection: View {
                 Text(combo.displayText).font(.system(size: 12)).tracking(1).foregroundStyle(.quiet).accessibilityLabel(combo.spokenText)
             }
             Button { store.unpin(action.id) } label: { Image(systemName: "minus").font(.system(size: 12)).frame(width: 28, height: 28).contentShape(.rect) }
-                .buttonStyle(.plain).help("取消固定").accessibilityLabel("取消固定「\(action.title)」")
+                .buttonStyle(.plain).help(Self.remove).accessibilityLabel(tr("取消固定「\(action.title)」"))
         }
         .padding(.horizontal, 14).frame(height: Self.height)
         .row(action.id, cursor)
@@ -64,8 +65,8 @@ struct FavoritesSection: View {
         .offset(y: isDragged ? drag!.offset - CGFloat(drag!.to - drag!.from) * Self.step : 0)
         .zIndex(isDragged ? 1 : 0)
         .accessibilityElement(children: .contain).accessibilityLabel(action.title)
-        .accessibilityAction(named: "上移") { move(action.id, -1) }
-        .accessibilityAction(named: "下移") { move(action.id, 1) }
+        .accessibilityAction(named: tr("上移")) { move(action.id, -1) }
+        .accessibilityAction(named: tr("下移")) { move(action.id, 1) }
     }
 
     // MARK: 改
@@ -89,7 +90,7 @@ struct FavoritesSection: View {
     private func move(_ id: ActionID, _ offset: Int) {
         guard let index = store.shown.firstIndex(where: { $0.id == id }), store.shown.indices.contains(index + offset) else { return }
         store.move(id, to: index + offset)
-        AccessibilityNotification.Announcement("第 \(index + offset + 1) 项").post()
+        AccessibilityNotification.Announcement(tr("第 \(String(index + offset + 1)) 项")).post()
     }
     /// ⌥↑ ⌥↓ 移动，⌫ 取消固定。
     private func act(_ press: KeyPress, _ row: AnyHashable) -> Bool {
@@ -122,8 +123,8 @@ private struct AddButton: NSViewRepresentable {
             isBordered = false; imagePosition = .imageOnly
             image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
             contentTintColor = .labelColor
-            toolTip = "添加常用项"
-            setAccessibilityLabel("添加常用项"); cell?.setAccessibilityLabel("添加常用项")   // 旁白读的是 cell
+            toolTip = tr("添加常用项")
+            setAccessibilityLabel(tr("添加常用项")); cell?.setAccessibilityLabel(tr("添加常用项"))   // 旁白读的是 cell
             target = self; action = #selector(open)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -131,6 +132,6 @@ private struct AddButton: NSViewRepresentable {
         override var canBecomeKeyView: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
         override func becomeFirstResponder() -> Bool { ring.move(to: self); return super.becomeFirstResponder() }
         override func resignFirstResponder() -> Bool { ring.move(to: nil); return super.resignFirstResponder() }
-        @objc private func open() { NSMenu(sections, title: "添加常用项").popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY + 4), in: self) }
+        @objc private func open() { NSMenu(sections, title: tr("添加常用项")).popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY + 4), in: self) }
     }
 }

@@ -1,0 +1,193 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "「%@」在用" : {
+      "comment" : "列表里的原因；空位是动作或系统快捷键的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used by “%@”"
+          }
+        }
+      }
+    },
+    "「%@」的固定按键" : {
+      "comment" : "列表里的原因；空位是界面的名称，如「截图选区」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed key in “%@”"
+          }
+        }
+      }
+    },
+    "%@未开启" : {
+      "comment" : "列表里的原因；空位是功能名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is off"
+          }
+        }
+      }
+    },
+    "App 快捷键" : {
+      "comment" : "系统设置「键盘快捷键」左栏的一组",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Shortcuts"
+          }
+        }
+      }
+    },
+    "地球仪 %@" : {
+      "comment" : "旁白念的键，如「地球仪 F」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Globe %@"
+          }
+        }
+      }
+    },
+    "已被占用" : {
+      "comment" : "列表里的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in use"
+          }
+        }
+      }
+    },
+    "服务" : {
+      "comment" : "系统设置「键盘快捷键」左栏的一组",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        }
+      }
+    },
+    "系统不接受" : {
+      "comment" : "列表里的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS didn’t accept it"
+          }
+        }
+      }
+    },
+    "系统可能在用" : {
+      "comment" : "列表里的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May be in use by macOS"
+          }
+        }
+      }
+    },
+    "系统快捷键" : {
+      "comment" : "占着这个键、又查不到名称的那一项的名称",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Shortcut"
+          }
+        }
+      }
+    },
+    "系统快捷键在用" : {
+      "comment" : "列表里的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used by a system shortcut"
+          }
+        }
+      }
+    },
+    "系统设置里没有这一项" : {
+      "comment" : "查不到名称的那一项的第二段字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not listed in System Settings"
+          }
+        }
+      }
+    },
+    "组合键不可用" : {
+      "comment" : "列表里的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcut not available"
+          }
+        }
+      }
+    },
+    "缺少它需要的功能" : {
+      "comment" : "列表里的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A feature it needs is missing"
+          }
+        }
+      }
+    },
+    "被「%@」盖住" : {
+      "comment" : "列表里的原因：同一个键先给了那个动作",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overridden by “%@”"
+          }
+        }
+      }
+    },
+    "被系统盖住" : {
+      "comment" : "列表里的原因：同一个键系统先收到",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overridden by macOS"
+          }
+        }
+      }
+    },
+    "需要%@" : {
+      "comment" : "列表里的原因；空位是一个功能名，或用「或」连起来的几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requires %@"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

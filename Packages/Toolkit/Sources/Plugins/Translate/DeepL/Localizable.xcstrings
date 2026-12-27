@@ -1,0 +1,61 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%lld 字符，按用量计费" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character, billed by usage"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters, billed by usage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 字符，计入免费额度" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character, counted toward the free quota"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters, counted toward the free quota"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "密钥是 Free 的，套餐选了 Pro" : {
+      "comment" : "Free、Pro 是 DeepL 的套餐名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This API key is for the Free plan, but Pro is selected"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

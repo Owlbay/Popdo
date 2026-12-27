@@ -2,6 +2,7 @@ import Contracts
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
+import Words
 
 /// ScreenCaptureKit 实现。`SCShareableContent` 等类型不是 Sendable，全部留在单个函数内部。
 public struct SystemStillCapture: StillCapture {
@@ -88,6 +89,6 @@ public struct SystemStillCapture: StillCapture {
     private static func map(_ error: any Error) -> ActionError {
         if error is CancellationError { return .cancelled }
         if (error as? SCStreamError)?.code == .userDeclined { return .needsPermission(.screenCapture) }
-        return .failed(.capture, "未能截取屏幕")
+        return .failed(.capture, tr("未能截取屏幕"))
     }
 }

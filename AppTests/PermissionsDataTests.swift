@@ -1,7 +1,8 @@
 import AppKit
+import AppWords
 import Contracts
 import Foundation
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 测试插件：一个组件要两项权限、存数据，另一个什么都没有。
@@ -33,11 +34,25 @@ import Testing
     func openSettings(_ permission: Permission) { opened.append(permission) }
 }
 
+/// 只看模型、不开窗，平时就能跑到。
+@MainActor @Suite struct 权限行的名称 {
+    @Test func 名称跟系统版本走_用到它的功能照旧() {
+        let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
+        let registrations = [Registration(plugin: "data", components: [Keeper.self, Viewer.self])], permissions = Permissions()
+        let app = Composition(shell: RecordingShell(), defaults: UserDefaults.fresh, dataFolder: folder, permissions: permissions, focus: FakeDesk().focus,
+                              registrations: registrations, plugins: Composition.plugins(from: [PluginManifest(id: "data", title: "资料", symbol: "camera", components: [])], registrations))
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        let model = PermissionsDataModel(center: app.pluginCenter, commands: app.center, permissions: permissions)
+        model.readPermissions()
+        #expect(model.permissionRows.map(\.title) == ["录屏", Permission.accessibility.shortName] && model.permissionRows.map(\.users) == ["资料", "资料"])
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 权限与数据 {
     private let folder = temporaryFolder(), desk = FakeDesk(), permissions = Permissions(), shell = RecordingShell()
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private func launch(_ types: [any Component.Type] = [Keeper.self, Viewer.self]) -> (Composition, PermissionsDataModel, TapSettingsWindow) {
+    private func launch(_ types: [any Component.Type] = [Keeper.self, Viewer.self]) -> (Composition, PermissionsDataModel, PopdoSettingsWindow) {
         Keeper.work = {}
         let registrations = [Registration(plugin: "data", components: types)]
         let headers = [PluginManifest(id: "data", title: "资料", symbol: "camera", components: [])]
@@ -45,7 +60,7 @@ import Testing
                               registrations: registrations, plugins: Composition.plugins(from: headers, registrations))
         app.pluginCenter.start()
         let model = PermissionsDataModel(center: app.pluginCenter, commands: app.center, permissions: permissions)
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") {
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") {
             [SidebarEntry("data", "权限与数据", symbol: "lock", section: .general) { PermissionsDataPage(model: model) }]
         }
         app.attachDialogs { [weak settings] in settings?.window }
@@ -103,7 +118,7 @@ import Testing
         settings.present(); let window = try #require(settings.window); defer { window.close() }
         #expect(await shows("用到时询问", window))
         #expect(model.permissionRows.map(\.id) == [.screenCapture, .accessibility])
-        #expect(model.permissionRows.map(\.title) == ["录屏", "辅助功能"] && model.permissionRows.map(\.users) == ["资料", "资料"])
+        #expect(model.permissionRows.map(\.title) == ["录屏", Permission.accessibility.shortName] && model.permissionRows.map(\.users) == ["资料", "资料"])
         #expect(model.permissionRows.map(\.access) == [.whenUsed, .whenUsed] && !model.needsAttention)
         #expect(!texts(window).contains { $0.hasPrefix("去允许") } && !texts(window).contains("已允许"))
         // 用途全文：各组件清单里的说明，悬停提示与旁白同一份。
@@ -116,10 +131,10 @@ import Testing
         let (_, model, settings) = launch()
         settings.present(); let window = try #require(settings.window); defer { window.close() }
         // 旁白名带上权限名，几项都没给时按钮才分得清。
-        #expect(await shows("去允许「辅助功能」", window))
+        #expect(await shows("去允许「\(Permission.accessibility.shortName)」", window))
         #expect(await shows("已允许", window))
         #expect(model.permissionRows.map(\.access) == [.allowed, .denied] && model.needsAttention)
-        try pressButton("去允许「辅助功能」", in: window)
+        try pressButton("去允许「\(Permission.accessibility.shortName)」", in: window)
         #expect(permissions.opened == [.accessibility] && permissions.requests == 0)
         permissions.granted.insert(.accessibility)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
@@ -143,7 +158,7 @@ import Testing
         #expect(await shows("占用空间", window))
         #expect(model.storage.rows.map(\.title) == ["存档"] && model.storage.rows[0].symbol == "camera")
         #expect(await eventually { self.bytes(model) == 10 })
-        #expect(await shows(10.formatted(.byteCount(style: .file)), window))
+        #expect(await shows(Words.size(10), window))
         #expect(await canPress("清除「存档」…", window))
         try pressButton("清除「存档」…", in: window)
         try await click("取消", in: "清除「存档」")

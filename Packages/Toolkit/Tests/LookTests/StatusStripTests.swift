@@ -124,6 +124,28 @@ import Testing
         #expect(!words(strip)[1].stringValue.contains("\n") && words(strip)[1].toolTip?.contains("\n") == true && span(words(strip)[1]).right <= size.width - 14)
         #expect(span(words(strip)[0]).right - span(words(strip)[0]).left == span(words(StatusStrip(.init(.done, "已复制"), kind: .line).laidOut)[0]).right - 39)   // 正文不让
     }
+    @Test func 单行限了宽_放不下才折成两行_按钮完整() throws {
+        let long = "Couldn’t Save: Can’t save here. Choose another folder."
+        let strip = StatusStrip(.init(.failure, long, buttons: [.init("Save Elsewhere…", isPrimary: false) {}]), kind: .line), free = Offscreen.host(strip).size
+        let button = try #require(buttons(strip).first), width = button.frame.width
+        #expect(free.height == 40 && free.width > 440)
+        strip.limit = 400
+        let size = Offscreen.host(strip).size, text = words(strip)[0]
+        #expect(size.width <= 400 && size.height == 56 && text.frame.height > 28)
+        #expect(text.frame.height >= text.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: text.frame.width, height: 10000)).height)
+        #expect(button === buttons(strip).first && button.frame.width == width && button.frame.maxX == size.width - 6 && span(text).right <= button.frame.minX - 10)
+        strip.limit = ceil(free.width)   // 拉宽了就回到一行
+        #expect(Offscreen.host(strip).size == free)
+        strip.limit = 400; strip.content = .init(.done, "Saved")
+        #expect(Offscreen.host(strip).size.height == 40)
+    }
+    @Test(arguments: [600, 726, 2000]) func 限得比自己的上限还宽_长句照样折行不截掉(_ limit: CGFloat) {
+        let strip = StatusStrip(.init(.failure, "Couldn’t Finish “Text Recognition”: The area is too large. Select a smaller one.", buttons: [.init("Dismiss", symbol: "xmark") {}]), kind: .line)
+        strip.limit = limit
+        let size = Offscreen.host(strip).size, text = words(strip)[0]
+        #expect(size.width <= 560 && size.height == 56)
+        #expect(text.frame.height >= text.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: text.frame.width, height: 10000)).height)
+    }
     @Test func 没有标记时文字顶到头_不加粗() {
         let strip = StatusStrip(.init(.blank, "没有文字", buttons: [.init("重新选", isPrimary: false) {}]), kind: .line), size = Offscreen.host(strip).size
         #expect(span(words(strip)[0]).left == 12 && words(strip)[0].font == .systemFont(ofSize: 13))

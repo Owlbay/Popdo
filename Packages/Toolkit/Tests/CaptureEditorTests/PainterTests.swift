@@ -169,9 +169,9 @@ import ToolkitTestSupport
     @Test func 从选区打开时图像盖在原位置_放不下就留在屏幕里() {
         let screens = [(frame: CGRect(x: 0, y: 0, width: 1600, height: 1000), visible: CGRect(x: 0, y: 0, width: 1600, height: 970)),
                        (frame: CGRect(x: 1600, y: 200, width: 1200, height: 800), visible: CGRect(x: 1600, y: 200, width: 1200, height: 800))]
-        func frame(_ image: CGSize, _ target: CGRect?, _ cascade: Int = 0) -> CGRect { Placement.frame(image: image, target: target, cascade: cascade, screens: screens) { $0 } }
+        func frame(_ image: CGSize, _ target: CGRect?, _ cascade: Int = 0) -> CGRect { Placement.frame(image: image, bar: 900, target: target, cascade: cascade, screens: screens) { $0 } }
         let target = CGRect(x: 400, y: 300, width: 700, height: 400), window = frame(target.size, target)
-        #expect(window.midX == target.midX)
+        #expect(window.midX == target.midX && window.width == 900)
         #expect(window.minY + CanvasScrollView.margins.bottom == target.minY)      // 图像底边对准原底边
         #expect(screens[1].visible.contains(frame(CGSize(width: 300, height: 100), CGRect(x: 2700, y: 210, width: 90, height: 60))))   // 外屏角落
         #expect(frame(CGSize(width: 9000, height: 9000), nil) == screens[0].visible)

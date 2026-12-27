@@ -129,6 +129,75 @@ private struct CleanupFailure: Error {}
         #expect(CommandSearch.rank(all, query: "").count == 4)
         #expect(CommandSearch.rank(all, query: "录屏").isEmpty)
     }
+
+    @Test func 命令整句搜不到时按空格分词() {
+        func action(_ id: ActionID, _ title: String, _ aliases: String...) -> ActionDescriptor { .init(id: id, title: title, aliases: aliases) }
+        let all = [action("a", "截图识字", "OCR"), action("b", "区域截图"), action("c", "识字 截图说明")]
+        #expect(CommandSearch.rank(all, query: "识字 截图").map(\.id) == ["c"])   // 整句命中就不分词
+        #expect(CommandSearch.rank(all, query: "截图 识字").map(\.id) == ["a", "c"])
+        #expect(CommandSearch.rank([all[0]], query: "识字　 截图").map(\.id) == ["a"])   // 全角空格、连着几个空格
+        #expect(CommandSearch.ranked(all, query: "截图 ocr").map(\.level) == [1])   // 词可以各命中名称与叫法，取最差的一级
+        // 功能名命中固定算 3 级：另一个词取前缀 1 级，3 只能来自功能名。
+        #expect(CommandSearch.ranked([all[1]], query: "区域 工具", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
+        #expect(CommandSearch.ranked([all[1]], query: "工具箱", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
+        #expect(CommandSearch.rank(all, query: "截图 录屏").isEmpty)
+    }
+}
+
+/// 多语言规格第 7 节。真实的名称在应用测试「中英互搜」里查。
+@Suite struct 其他语言的名称 {
+    private static func action(_ id: ActionID, _ title: String, _ aliases: [String] = [], others: [String] = [], otherAliases: [String] = []) -> ActionDescriptor {
+        var action = ActionDescriptor(id: id, title: title, aliases: aliases)
+        action.searchNames = SearchNames(title: others, aliases: otherAliases)
+        return action
+    }
+    /// 只有另一种语言的名称时命中的级别，不中为 nil。当前语言的名称取一个什么都碰不上的。
+    private static func level(_ name: String, _ query: String) -> Int? { CommandSearch.ranked([action("a", "※", others: [name])], query: query).first?.level }
+
+    @Test(arguments: [("截图", "截图", 0), ("截图翻译", "截图", 1), ("区域截图", "截图", 3), ("从剪贴板钉住", "板", 3), ("截图", "录屏", nil), ("截图", "图截", nil)] as [(String, String, Int?)])
+    func 汉字照常比(_ name: String, _ query: String, _ level: Int?) { #expect(Self.level(name, query) == level) }
+
+    @Test(arguments: [("截图翻译", "jt", 2), ("截图翻译", "JTF", 2), ("3 秒后截图", "3m", 2), ("截图翻译", "j", nil), ("区域截图", "jt", nil), ("截图翻译", "jf", nil)] as [(String, String, Int?)])
+    func 拼音首字母至少两个_从头开始(_ name: String, _ query: String, _ level: Int?) { #expect(Self.level(name, query) == level) }
+
+    @Test(arguments: [("截图翻译", "jietu", 3), ("截图翻译", "jie", 3), ("安全", "anq", 3), ("安全", "an", nil), ("截图", "ji", nil), ("区域截图", "jietu", nil)] as [(String, String, Int?)])
+    func 全拼至少三个_从头开始(_ name: String, _ query: String, _ level: Int?) { #expect(Self.level(name, query) == level) }
+
+    @Test(arguments: [("Record", "record", 0), ("Record Screen", "Re", 1), ("Record Screen", "screen", 3), ("Turn Off Click-Through", "through", 3), ("Turn Off Click-Through", "click through", 3), ("视频转 GIF", "gif", 3), ("Pin from “Files”", "files", 3),
+                       ("Record Screen", "r", nil), ("Record Screen", "s", nil), ("Record Screen", "cord", nil), ("Record Screen", "een", nil), ("Record Screen", "rs", nil), ("Record Screen", "recordscreen", nil), ("Settings…", "…", nil)] as [(String, String, Int?)])
+    func 英文至少两个字母_从单词开头开始(_ name: String, _ query: String, _ level: Int?) { #expect(Self.level(name, query) == level) }
+
+    @Test func 当前语言的规则不变() {
+        for query in ["s", "cord", "een", "rs"] { #expect(CommandSearch.rank([Self.action("a", "Record Screen")], query: query).count == 1, "\(query)") }
+        for query in ["j", "jietu", "ji"] { #expect(CommandSearch.rank([Self.action("a", "区域截图", ["截图"])], query: query).count == 1, "\(query)") }
+    }
+
+    @Test func 同级里当前语言的在前_不同级仍按级别() {
+        let all = [Self.action("甲", "Capture Area", others: ["截图"]), Self.action("乙", "截图"), Self.action("丙", "截图翻译"), Self.action("丁", "Shot", otherAliases: ["截图"]), Self.action("戊", "整屏", others: ["截图机"])]
+        let found = CommandSearch.ranked(all, query: "截图")
+        #expect(found.map(\.action.id) == ["乙", "甲", "丁", "丙", "戊"] && found.map(\.level) == [0, 0, 0, 1, 1])
+        // 两种语言都中时算好的那个；一样好算当前语言的。
+        let both = [Self.action("甲", "截图", others: ["Shot"]), Self.action("乙", "拍 shot", others: ["Shot"]), Self.action("丙", "Shot", others: ["Shot"])]
+        #expect(CommandSearch.ranked(both, query: "shot").map(\.action.id) == ["丙", "甲", "乙"] && CommandSearch.ranked(both, query: "shot").allSatisfy { $0.level == 0 })
+        // 插件名是当前语言的。
+        #expect(CommandSearch.ranked([Self.action("甲", "一", others: ["大截图"]), Self.action("乙", "二")], query: "截图") { $0 == "乙" ? "截图" : nil }.map(\.action.id) == ["乙", "甲"])
+    }
+
+    @Test func 按空格分词时每个词各认各的语言() {
+        let all = [Self.action("甲", "区域截图", others: ["Capture Area"]), Self.action("乙", "录屏", others: ["Record Screen"]), Self.action("丙", "Area 截图")]
+        #expect(CommandSearch.ranked(all, query: "area capture").map(\.action.id) == ["甲"])                 // 整句不中，词序也不对
+        #expect(CommandSearch.ranked(all, query: "截图 area").map(\.action.id) == ["丙", "甲"])               // 全靠当前语言命中的在前
+        #expect(CommandSearch.rank(all, query: "录屏 s").isEmpty && CommandSearch.rank(all, query: "截图 rea").map(\.id) == ["丙"])   // 分开以后照样收紧
+    }
+
+    @Test func 其他语言的字不进别名_没写就没有() {
+        let action = Self.action("a", "区域截图", ["截图"], others: ["Capture Area"], otherAliases: ["snip"])
+        #expect(action.title == "区域截图" && action.aliases == ["截图"] && action.searchNames.title == ["Capture Area"] && action.searchNames.aliases == ["snip"])
+        let plain = ActionDescriptor(id: "a", title: "甲"), component = ComponentManifest(id: "a", title: "甲", enabledByDefault: true, actions: []), plugin = PluginManifest(id: "a", title: "甲", components: [])
+        for names in [plain.searchNames, component.searchNames, plugin.searchNames] { #expect(names.title.isEmpty && names.aliases.isEmpty) }
+        let more = SearchNames(title: ["A"], aliases: ["b"]).adding(aliasesOf: [action.searchNames, plain.searchNames])
+        #expect(more.title == ["A"] && more.aliases == ["b", "snip"])
+    }
 }
 
 @Suite struct 清单默认值 {

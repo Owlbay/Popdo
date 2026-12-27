@@ -1,0 +1,65 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "管理…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage…"
+          }
+        }
+      }
+    },
+    "管理语言包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Translation Languages"
+          }
+        }
+      }
+    },
+    "系统翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Translation"
+          }
+        }
+      }
+    },
+    "translate.task" : {
+      "comment" : "正在译的这件事，名词：停不下来时写在「仍占用：」后面",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "翻译"
+          }
+        }
+      }
+    },
+    "语言包" : {
+      "comment" : "系统设置里那个按钮就叫这个名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation Languages"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

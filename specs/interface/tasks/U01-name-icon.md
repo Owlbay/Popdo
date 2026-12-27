@@ -32,6 +32,6 @@ Main、LogoA。
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过，其中「名称与图标」通过（规格 B03）。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过，其中「名称与图标」通过（规格 B03）。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过（本卡不该影响它）。
 - [ ] `git diff --stat` 只有上面三处。

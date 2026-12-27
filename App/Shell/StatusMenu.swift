@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import PluginRuntime
@@ -14,7 +15,7 @@ import PluginRuntime
     override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil,
          front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
         super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, front: front, restart: restart)
-        item.button?.toolTip = "一下"
+        item.button?.toolTip = "Popdo"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -37,8 +38,8 @@ import PluginRuntime
         if isNew {
             button.image = switch icon.mark {
             case .idle: BrandMark.template(size: 18)
-            case .attention: BrandMark.attention(size: 18, bar: bar, triangle: triangle)
-            case .recording: BrandMark.recording(size: 18, bar: bar, dot: dot)
+            case .attention: BrandMark.attention(size: 18, letter: letter, triangle: triangle)
+            case .recording: BrandMark.recording(size: 18, letter: letter, dot: dot)
             case .paused: BrandMark.paused(size: 18)
             }
             button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
@@ -48,7 +49,7 @@ import PluginRuntime
         button.setAccessibilityLabel(icon.label)
     }
     // 不是模板图，系统不会替它换色。菜单栏的深浅随桌面图片变，与应用外观无关，所以画的时候才取。
-    private static let bar = color(light: .black, dark: .white)
+    private static let letter = color(light: .black, dark: .white)
     private static let triangle = color(light: NSColor(srgbRed: 0xC4 / 255, green: 0x6A / 255, blue: 0, alpha: 1),
                                         dark: NSColor(srgbRed: 0xF2 / 255, green: 0xB0 / 255, blue: 0x4A / 255, alpha: 1))
     private static let dot = color(light: NSColor(srgbRed: 0xE5 / 255, green: 0x35 / 255, blue: 0x2B / 255, alpha: 1),
@@ -71,7 +72,7 @@ import PluginRuntime
     private var clocks: [(row: NSMenuItem, session: InvocationID)] = []
 
     /// 结束后留下的是一张图，所以不叫「停止」。「正在运行」页也用它。
-    static let finishVerbs: [ActionID: String] = ["capture.scroll.start": "完成"]
+    static let finishVerbs: [ActionID: String] = ["capture.scroll.start": tr("完成")]
     /// 同一组件能进菜单的动作比这多就收进它自己的子菜单。
     private static let inlineLimit = 8
     /// 只看清单，不看此刻可用与否：否则换个前台应用，窗口布局的子菜单就会散开平铺。
@@ -102,7 +103,7 @@ import PluginRuntime
         func entries(_ ids: [ActionID]) -> [NSMenuItem] { ids.compactMap { id in actions.first { $0.id == id } }.map(entry(for:)) }
         let end = entries(["host.settings", "host.quit"])
         guard runtime?.recovering != true else {
-            return fill(menu, [[line("恢复模式", symbol: "exclamationmark.triangle", run: nil)], [line("正常启动", symbol: "arrow.clockwise", run: restart)] + end])
+            return fill(menu, [[line(tr("恢复模式"), symbol: "exclamationmark.triangle", run: nil)], [line(tr("正常启动"), symbol: "arrow.clockwise", run: restart)] + end])
         }
         let sessions = center.sessions.filter { !$0.action.controls.isEmpty }
         // 组件正在停止时仍会报告它保持的状态，但那时动作已经点不了。
@@ -117,7 +118,7 @@ import PluginRuntime
         guard listed.contains(where: { center.catalog.owner(of: $0.id) != .host }) else {
             return fill(menu, active + [entries(["host.search", "host.plugins"]), end])
         }
-        let tools = line("全部工具", symbol: "ellipsis", run: nil), list = NSMenu()
+        let tools = line(tr("全部工具"), symbol: "ellipsis", run: nil), list = NSMenu()
         fill(list, ToolSection.split(listed, in: center.catalog).map(rows(for:)))
         tools.submenu = list
         fill(menu, active + [entries((favorites?.visible ?? FavoritesStore.usual).filter { !shown.contains($0) }), [tools] + end])
@@ -130,7 +131,10 @@ import PluginRuntime
         }
     }
     private static func clockText(of session: Session) -> String? {
-        session.elapsed().map { "\(session.action.title) \(ClockText.text($0))\(session.status?.paused == true ? "，已暂停" : "")" }
+        session.elapsed().map {
+            let title = session.noun, clock = ClockText.text($0)
+            return session.status?.paused == true ? tr("\(title) \(clock)，已暂停") : tr("\(title) \(clock)")
+        }
     }
     /// 等宽数字，时长跳动时后面的字不跟着挪。
     private static func write(_ text: String, on row: NSMenuItem) {
@@ -160,29 +164,29 @@ import PluginRuntime
     }
     /// 进行中的任务：一行状态，下面是它支持的控制。每一项都认准会话编号，菜单开着时会话换了也不会停错。
     private func entries(for session: Session) -> [NSMenuItem] {
-        let id = session.id, title = session.action.title, controls = session.action.controls
+        let id = session.id, title = session.noun, controls = session.action.controls
         func send(_ control: SessionControl) -> () -> Void { { [center] in center.control(control, session: id) } }
         func row(_ status: String) -> NSMenuItem {
-            line("\(title) \(status)", symbol: session.action.symbol, run: controls.contains(.reveal) || session.action.onRepeat == .reveal ? send(.reveal) : nil)
+            line(tr("\(title) \(status)"), symbol: session.action.symbol, run: controls.contains(.reveal) || session.action.onRepeat == .reveal ? send(.reveal) : nil)
         }
-        let cancel = line("取消\(title)", symbol: "xmark") { [center] in center.cancel(id) }
+        let cancel = line(tr("取消\(title)"), symbol: "xmark") { [center] in center.cancel(id) }
 
         // 没有报告过就是还在预览或等授权，此时没有可以「停止并保留」的内容，只能取消。
-        guard let status = session.status else { return [row("尚未开始"), cancel] }
+        guard let status = session.status else { return [row(tr("尚未开始")), cancel] }
         // 收尾可能卡住（如导出），此时「停止」「暂停」都不再起作用，只留取消。
-        guard !session.isWindingUp else { return [row("正在收尾"), cancel] }
-        var entries = [row([status.text, status.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }].compactMap(\.self).joined(separator: " · "))]
+        guard !session.isWindingUp else { return [row(tr("正在收尾")), cancel] }
+        var entries = [row([status.text, status.fraction.map { $0.formatted(.percent.precision(.fractionLength(0)).locale(Words.locale)) }].compactMap(\.self).joined(separator: " · "))]
         if let text = Self.clockText(of: session) {
             Self.write(text, on: entries[0])
             clocks.append((entries[0], id))
         }
-        if status.paused, controls.contains(.resume) { entries.append(line("继续\(title)", symbol: "play.fill", run: send(.resume))) }
-        if !status.paused, controls.contains(.pause) { entries.append(line("暂停\(title)", symbol: "pause.fill", run: send(.pause))) }
-        entries.append(controls.contains(.finish) ? line("\(Self.finishVerbs[session.action.id] ?? "停止")\(title)", symbol: "stop.fill", run: send(.finish)) : cancel)
+        if status.paused, controls.contains(.resume) { entries.append(line(tr("继续\(title)"), symbol: "play.fill", run: send(.resume))) }
+        if !status.paused, controls.contains(.pause) { entries.append(line(tr("暂停\(title)"), symbol: "pause.fill", run: send(.pause))) }
+        entries.append(controls.contains(.finish) ? line(Self.finishVerbs[session.action.id] == nil ? tr("停止\(title)") : tr("完成\(title)"), symbol: "stop.fill", run: send(.finish)) : cancel)
         return entries
     }
     private func row(for holding: Holding) -> NSMenuItem {
-        let row = holding.detail.map { line("\(holding.title) \($0)", symbol: holding.symbol, run: nil) }
+        let row = holding.detail.map { line(tr("\(holding.title) \($0)"), symbol: holding.symbol, run: nil) }
             ?? line(holding.title, symbol: holding.symbol, run: start(holding.action))
         if holding.count > 0 { row.badge = NSMenuItemBadge(count: holding.count) }
         return row

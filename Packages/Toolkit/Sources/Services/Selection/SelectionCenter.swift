@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import StillCapture
+import Words
 
 /// 全应用唯一的选区中心。按 Owner 各发一份门面，在 App 的 `Selection+Registration.swift` 里登记。
 @MainActor public final class SelectionCenter {
@@ -70,7 +71,7 @@ import StillCapture
     private func freeze(_ options: SelectionOptions, _ owner: Owner, hideFloats: () -> Void) async throws(ActionError) -> [Stage] {
         let environment = environment, capture = capture, waiting = Waiting()
         let before = environment.screens()
-        guard !before.isEmpty else { throw .failed(.capture, "没有可以截取的屏幕") }
+        guard !before.isEmpty else { throw .failed(.capture, tr("没有可以截取的屏幕")) }
         var stopped: ActionError?
         func stop(_ reason: ActionError) { stopped = stopped ?? reason; waiting.wake() }
         func wait<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async throws(ActionError) -> Value {
@@ -114,7 +115,7 @@ import StillCapture
                 if try await wait({ await result { () async throws(ActionError) in try await capture.canExcludeOwnWindows() } }).get() { break }
             }
         }
-        let shots = try await wait { await Self.shoot(screens, options.mode, capture) }.get()
+        let shots = try await wait { await Self.shoot(screens, options, capture) }.get()
         return try zip(screens, shots).map { screen, shot throws(ActionError) in
             // 采集前后换了分辨率：坐标已对不上，不能拿旧尺寸去裁新画面。
             guard shot.frame.image.width == screen.display.pixelWidth, shot.frame.image.height == screen.display.pixelHeight else { throw .stale }
@@ -124,15 +125,17 @@ import StillCapture
 
     private struct Shot { var frame: CapturedFrame, windows: [WindowCandidate] }
     /// 所有屏幕同时采，任何一块失败就整体失败。
-    private nonisolated static func shoot(_ screens: [SelectionScreen], _ mode: SelectionOptions.Mode,
+    private nonisolated static func shoot(_ screens: [SelectionScreen], _ options: SelectionOptions,
                                           _ capture: any StillCapture) async -> Result<[Shot], ActionError> {
         await withTaskGroup(of: (Int, Result<Shot, ActionError>).self) { group in
             for (index, screen) in screens.enumerated() {
                 group.addTask {
                     (index, await result { () async throws(ActionError) in
-                        async let windows = result { () async throws(ActionError) in mode == .window ? try await capture.windows(on: screen.display) : [] }
+                        async let windows = result { () async throws(ActionError) in options.mode == .window || options.catches ? try await capture.windows(on: screen.display) : [] }
                         let frame = try await capture.capture(.display(screen.display))
-                        return Shot(frame: frame, windows: try await windows.get())
+                        // 区域截图没有窗口清单也能框选，不能因此截不了图。
+                        let found = await windows
+                        return Shot(frame: frame, windows: try options.catches ? ((try? found.get()) ?? []) : found.get())
                     })
                 }
             }
@@ -155,7 +158,7 @@ import StillCapture
     private let hold: Hold
     init(_ frame: CapturedFrame, owner: Owner) {
         image = frame.image; scale = frame.scale
-        hold = owner.ledger.hold(label: "冻结画面 \(frame.image.width)×\(frame.image.height)", bytes: frame.image.bytesPerRow * frame.image.height, for: owner)
+        hold = owner.ledger.hold(label: tr("冻结画面 \(String(frame.image.width))×\(String(frame.image.height))"), bytes: frame.image.bytesPerRow * frame.image.height, for: owner)
     }
     func release() { image = nil; hold.release() }
 }

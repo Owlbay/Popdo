@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import AppWords
 import AVFoundation
 import Contracts
 import Speech
@@ -110,15 +111,14 @@ import Speech
     /// 拒绝之后不会再有失败提示，所以用途和下一步都写在这一个窗里。
     static func explanation(_ permission: Permission, reason: String, opensSettings: Bool) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "允许\(permission.title)"
+        alert.messageText = tr("允许\(permission.shortName)")
         alert.icon = NSApp.applicationIconImage   // macOS 27 起默认的应用图标不显示，要明给
-        // 用途来自组件清单，没写句号的在这里补上，免得和下一句连成一片。
-        let purpose = reason.isEmpty || reason.hasSuffix("。") ? reason : reason + "。"
-        let next = opensSettings ? "在「\(permission.systemTitle)」里打开。" : ""
-        alert.informativeText = [purpose, next].filter { !$0.isEmpty }.joined(separator: "\n")
+        // 用途来自组件清单，照原样单独占一行，不替它补标点。
+        let next = opensSettings ? tr("在「\(permission.nameInSettings)」里打开。") : ""
+        alert.informativeText = [reason, next].filter { !$0.isEmpty }.joined(separator: "\n")
         if opensSettings { alert.accessoryView = SwitchSample() }
-        alert.addButton(withTitle: opensSettings ? "打开系统设置" : "继续").tag = proceed.rawValue
-        alert.addButton(withTitle: "以后").keyEquivalent = "\u{1B}"
+        alert.addButton(withTitle: opensSettings ? tr("打开系统设置") : tr(key: .init("step.continue", defaultValue: "继续", comment: "进入下一步"))).tag = proceed.rawValue
+        alert.addButton(withTitle: tr("以后")).keyEquivalent = "\u{1B}"
         return alert
     }
     func openSettings(_ permission: Permission) {
@@ -136,7 +136,7 @@ import Speech
 private final class SwitchSample: NSView {
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 228, height: 52))
-        let icon = NSImageView(image: NSApp.applicationIconImage), name = NSTextField(labelWithString: "一下"), toggle = NSSwitch()
+        let icon = NSImageView(image: NSApp.applicationIconImage), name = NSTextField(labelWithString: "Popdo"), toggle = NSSwitch()
         name.font = .systemFont(ofSize: 13, weight: .medium)
         toggle.state = .on; toggle.controlSize = .small; toggle.refusesFirstResponder = true
         toggle.sizeToFit(); name.sizeToFit()
@@ -146,7 +146,7 @@ private final class SwitchSample: NSView {
         toggle.autoresizingMask = .minXMargin
         [icon, name, toggle].forEach(addSubview)
         setAccessibilityElement(true); setAccessibilityRole(.image)
-        setAccessibilityLabel("在系统设置里把「一下」的开关打开")
+        setAccessibilityLabel(tr("在系统设置里把 Popdo 的开关打开"))
         setAccessibilityChildren([])
     }
     required init?(coder: NSCoder) { fatalError() }

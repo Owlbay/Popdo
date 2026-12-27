@@ -1,6 +1,7 @@
 import Contracts
 import Foundation
 import Synchronization
+import Words
 
 /// 全应用唯一的调度处。按 Owner 各发一份门面，在 App 的 `Workload+Registration.swift` 里登记。
 /// 用锁而不用主线程：视频帧在采集线程上要当场得到答复。续体与 `Hold` 都在锁外处理，释放 `Hold` 会再进来。
@@ -106,7 +107,7 @@ public final class WorkCenter: Sendable {
     /// 占位已经记好，这里只开凭据。工作恰在此时结束就当场退回，由等待处按已取消处理。
     private func slot(_ lane: WorkLane, _ bytes: Int, for job: UUID) -> Hold? {
         guard let owner = state.withLock({ $0.jobs[job]?.owner }) else { giveBack(lane, bytes); return nil }
-        return owner.ledger.hold(label: "处理中的内容", bytes: bytes, for: owner) { [self] in giveBack(lane, bytes) }
+        return owner.ledger.hold(label: tr("处理中的内容"), bytes: bytes, for: owner) { [self] in giveBack(lane, bytes) }
     }
     private func giveBack(_ lane: WorkLane, _ bytes: Int) {
         update { $0.loads[lane]?.items -= 1; $0.loads[lane]?.bytes -= bytes }
@@ -219,7 +220,7 @@ public final class WorkCenter: Sendable {
         guard let accepted else { throw .cancelled }
         return accepted ? slot(lane, bytes, for: id) : nil
     }
-    private static let tooLarge = ActionError.failed(.image, "画面太大，请缩小范围")
+    private static let tooLarge = ActionError.failed(.image, tr("画面太大，请缩小范围"))
 
     // MARK: 磁盘
 
@@ -262,7 +263,7 @@ public final class WorkCenter: Sendable {
         }
         if hasRoom() { return }
         _ = reclaim(.volume(of: folder), until: hasRoom)
-        if !hasRoom() { throw .failed(.diskFull, "磁盘空间不足") }
+        if !hasRoom() { throw .failed(.diskFull, tr("磁盘空间不足")) }
     }
 
     // MARK: 可重建缓存
@@ -285,7 +286,7 @@ public final class WorkCenter: Sendable {
             if let now { answer.resume(returning: now) }
         }
         return owner.map { owner in
-            owner.ledger.hold(label: "使用中的缓存", for: owner) { [self] in stopUsing(id) }
+            owner.ledger.hold(label: tr("使用中的缓存"), for: owner) { [self] in stopUsing(id) }
         }
     }
     private func stopUsing(_ id: UUID) {

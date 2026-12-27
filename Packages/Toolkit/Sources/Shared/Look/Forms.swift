@@ -4,6 +4,7 @@ import SwiftUI
 /// 挂在窗口上的一张表单：标题、若干行、底部一排按钮。
 public struct FormSheet<Content: View, Footer: View>: View {
     private let title: String, width: CGFloat, content: Content, footer: Footer
+    @State private var labelWidth = FieldLabelWidth.defaultValue
     public init(_ title: String, width: CGFloat = 350, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.title = title; self.width = width; self.content = content(); self.footer = footer()
     }
@@ -11,17 +12,25 @@ public struct FormSheet<Content: View, Footer: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 12) { content }
+            VStack(alignment: .leading, spacing: 12) { content }.environment(\.fieldLabelWidth, labelWidth)
             HStack(spacing: 8) { footer }.controlSize(.large).padding(.top, 2)
         }
         .padding(20)
         .frame(width: width)
+        .onPreferenceChange(FieldLabelWidth.self) { [$labelWidth] in $labelWidth.wrappedValue = $0 }
     }
 }
+/// 标签列的宽：至少 60，同一张表单里随最长的那个标签。
+private struct FieldLabelWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 60
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+extension EnvironmentValues { @Entry fileprivate var fieldLabelWidth = FieldLabelWidth.defaultValue }
 
 /// 表单里的一行：右对齐的标签、控件，下面可以有一句原因或说明。
 public struct FieldRow<Content: View>: View {
     private let label: String, failure: String?, note: String?, content: Content
+    @Environment(\.fieldLabelWidth) private var labelWidth
     /// `failure` 与 `note` 都有时只写 `failure`。
     public init(_ label: String, failure: String? = nil, note: String? = nil, @ViewBuilder content: () -> Content) {
         self.label = label; self.failure = failure; self.note = note; self.content = content()
@@ -30,7 +39,8 @@ public struct FieldRow<Content: View>: View {
     public var body: some View {
         HStack(alignment: .top, spacing: 12) {
             // 控件自己带旁白名，标签不再念一遍。
-            Text(label).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1).frame(width: 60, height: 28, alignment: .trailing).accessibilityHidden(true)
+            Text(label).font(.system(size: 13)).foregroundStyle(.quiet).lineLimit(1).frame(width: labelWidth, height: 28, alignment: .trailing).accessibilityHidden(true)
+                .preference(key: FieldLabelWidth.self, value: ceil((label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width))
             VStack(alignment: .leading, spacing: 6) {
                 content.controlSize(.large).frame(minHeight: 28)
                 if let failure { FieldFailure(failure) } else if let note { Text(note).font(.system(size: 12)).foregroundStyle(.quiet) }
@@ -68,7 +78,7 @@ public struct ChoiceItem<ID: Hashable>: Equatable {
         self.id = id; self.title = title; self.symbol = symbol; self.note = note; self.isEnabled = isEnabled
     }
 }
-/// 系统的弹出菜单，每一项右侧可以写一小段状态，不能选的灰显。SwiftUI 的 `Picker` 做不到单独停用一项。
+/// 系统的弹出菜单，每一项右侧可以写一小段状态，不能选的灰显；正选着的那一项例外，再选它不算。SwiftUI 的 `Picker` 做不到单独停用一项。
 public struct ChoiceMenu<ID: Hashable>: NSViewRepresentable {
     /// 分隔线之后的一个命令，如「手动填写…」。
     public struct Command {
@@ -79,7 +89,7 @@ public struct ChoiceMenu<ID: Hashable>: NSViewRepresentable {
     /// - Parameters:
     ///   - name: 旁白名。
     ///   - placeholder: 什么都没选时按钮上的字。
-    ///   - choose: 重选当前这一项也会调用。没有采纳时，按钮回到 `selection`。
+    ///   - choose: 重选当前这一项也会调用，除非它已经不能选了。没有采纳时，按钮回到 `selection`。
     public init(_ name: String, _ items: [ChoiceItem<ID>], selection: ID?, placeholder: String = "", command: Command? = nil, choose: @escaping (ID) -> Void) {
         self.name = name; self.items = items; self.selection = selection; self.placeholder = placeholder; self.command = command; self.choose = choose
     }
@@ -125,7 +135,7 @@ public final class ChoiceButton: NSPopUpButton {
             menu?.addItem(blank)
             for (index, row) in rows.enumerated() {
                 let item = NSMenuItem(title: row.title, action: nil, keyEquivalent: "")
-                item.tag = index; item.isEnabled = row.isEnabled
+                item.tag = index
                 item.badge = row.note.map { NSMenuItemBadge(string: $0) }
                 if let symbol = row.symbol {
                     item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.preferringMonochrome())
@@ -140,6 +150,8 @@ public final class ChoiceButton: NSPopUpButton {
                 menu?.addItem(item)
             }
         }
+        // 正选着的停用了，系统会把按钮上的名称也画灰，像是整个按钮不能用。分隔线的 `tag` 也是 0，不是第一项。
+        for item in itemArray where item.tag >= 0 && !item.isSeparatorItem { item.isEnabled = rows[item.tag].isEnabled || item.tag == selected }
         revert()
     }
     private func revert() { selectItem(withTag: chosen ?? -1); invalidateIntrinsicContentSize() }
@@ -153,6 +165,6 @@ public final class ChoiceButton: NSPopUpButton {
     @objc private func changed() {
         let tag = selectedTag()
         revert()   // 采纳与否由使用方定，采纳了会再调 `show`
-        if tag == -2 { command?() } else if tag >= 0 { pick(tag) }
+        if tag == -2 { command?() } else if tag >= 0, shown.rows[tag].isEnabled { pick(tag) }
     }
 }

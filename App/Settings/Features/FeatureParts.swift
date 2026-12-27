@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -12,21 +13,21 @@ extension PluginCenterModel {
     /// 两样都有时先说没停干净：放干净之前重置不了。
     func fault(of row: ComponentRow) -> ComponentFault? {
         if case .releaseFailed(let reason) = row.state {
-            return ComponentFault(text: reason, button: "重试", spoken: "重新停止「\(row.title)」") { [self] in Task { await retryRelease(row.id) } }
+            return ComponentFault(text: reason, button: tr("重试"), spoken: tr("重新停止「\(row.title)」")) { [self] in Task { await retryRelease(row.id) } }
         }
         guard row.issues.contains(where: { if case .preferences = $0 { true } else { false } }) else { return nil }
-        return ComponentFault(text: "设置读不出来", button: "重置…", spoken: "重置「\(row.title)」的设置…") { [self] in Task { await resetPreferences(row.id) } }
+        return ComponentFault(text: tr("设置读不出来"), button: tr("重置…"), spoken: tr("重置「\(row.title)」的设置…")) { [self] in Task { await resetPreferences(row.id) } }
     }
 }
 
 /// 名称后面的红字。放不下时截断，全文在悬停提示里。
 struct FaultText: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+    let text: String, lines: Int
+    init(_ text: String, lines: Int = 1) { self.text = text; self.lines = lines }
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).accessibilityHidden(true)
-            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(lines)
         }.foregroundStyle(.failure).help(text)
     }
 }
@@ -37,7 +38,7 @@ struct FaultButton: View {
 /// 正在停止：文字加转圈。
 struct StoppingLabel: View {
     var body: some View {
-        Text("正在停止").font(.system(size: 12)).foregroundStyle(.quiet)
+        Text(tr("正在停止")).font(.system(size: 12)).foregroundStyle(.quiet)
         ProgressView().controlSize(.small).accessibilityHidden(true)
     }
 }
@@ -138,15 +139,15 @@ struct MoreButton: NSViewRepresentable {
             isBordered = false; imagePosition = .imageOnly; focusRingType = .exterior
             image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
             contentTintColor = .labelColor
-            toolTip = "更多"
-            setAccessibilityLabel("更多"); cell?.setAccessibilityLabel("更多")   // 旁白读的是 cell
+            toolTip = tr("更多")
+            setAccessibilityLabel(tr("更多")); cell?.setAccessibilityLabel(tr("更多"))   // 旁白读的是 cell
             target = self; action = #selector(open)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
         /// 不依赖系统的「键盘导航」设置，Tab 就能到，空格打开。
         override var acceptsFirstResponder: Bool { true }
         override var canBecomeKeyView: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
-        @objc private func open() { NSMenu(sections, title: "更多").popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY + 4), in: self) }
+        @objc private func open() { NSMenu(sections, title: tr("更多")).popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY + 4), in: self) }
     }
 }
 extension NSMenu {

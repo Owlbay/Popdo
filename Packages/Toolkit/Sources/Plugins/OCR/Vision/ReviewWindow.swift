@@ -55,7 +55,7 @@ final class ReviewWindow: NSWindow {
         window.controller = self
         window.delegate = self
         window.isReleasedWhenClosed = false
-        window.title = [Wording.title, Wording.origin(model.origin)].compactMap(\.self).joined(separator: " ")
+        window.title = Wording.windowTitle(model.origin)
         window.tabbingMode = .disallowed
         window.isRestorable = false   // 否则系统会把窗口画面存进「已保存的应用程序状态」
         window.collectionBehavior = [.fullScreenPrimary]

@@ -5,7 +5,7 @@ import Contracts
 import Foundation
 import Speech
 import SwiftUI
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 录制：收到「结束」才返回，取消即停。
@@ -353,7 +353,7 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
     }
 
     @Test func 首次授权时设置还开着_不交还() async throws {
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") { [SidebarEntry("a", "测试", symbol: "gear", section: .general) { EmptyView() }] }
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") { [SidebarEntry("a", "测试", symbol: "gear", section: .general) { EmptyView() }] }
         settings.present(); defer { settings.window?.close() }
         let task = try run("asking.capture")
         try await click("继续", in: Asking.reason)
@@ -362,23 +362,23 @@ extension Result { fileprivate var isSuccess: Bool { if case .success = self { t
 
     @Test func 第一次只说用途_问过之后指路并带示意行() throws {
         let first = SystemPermissions.explanation(.screenCapture, reason: "用途", opensSettings: false)
-        #expect(first.messageText == "允许录屏" && first.informativeText == "用途。" && first.accessoryView == nil)
+        #expect(first.messageText == "允许录屏" && first.informativeText == "用途" && first.accessoryView == nil)
         #expect(first.buttons.map(\.title) == ["继续", "以后"] && first.buttons[1].keyEquivalent == "\u{1B}")
         let again = SystemPermissions.explanation(.screenCapture, reason: "用途", opensSettings: true)
-        #expect(again.messageText == "允许录屏" && again.informativeText == "用途。\n在「录屏与系统录音」里打开。")
+        #expect(again.messageText == "允许录屏" && again.informativeText == "用途\n在「录屏与系统录音」里打开。")
         #expect(again.buttons.map(\.title) == ["打开系统设置", "以后"] && again.buttons[1].keyEquivalent == "\u{1B}")
         let sample = try #require(again.accessoryView)
-        #expect(sample.accessibilityLabel() == "在系统设置里把「一下」的开关打开" && sample.hitTest(NSPoint(x: 200, y: 26)) == nil)
+        #expect(sample.accessibilityLabel() == "在系统设置里把 Popdo 的开关打开" && sample.hitTest(NSPoint(x: 200, y: 26)) == nil)
         for permission in Permission.allCases {
             let alert = SystemPermissions.explanation(permission, reason: "", opensSettings: true)
-            #expect(alert.messageText == "允许\(permission.title)" && alert.informativeText == "在「\(permission.systemTitle)」里打开。")
+            #expect(alert.messageText == "允许\(permission.shortName)" && alert.informativeText == "在「\(permission.nameInSettings)」里打开。")
         }
     }
 
     @Test func 截图的授权说明就是清单里的用途() throws {
         let shot = try #require(Composition.plugins.flatMap(\.components).first { $0.id == "capture.shot" })
         let alert = SystemPermissions.explanation(.screenCapture, reason: try #require(shot.permissions[.screenCapture]), opensSettings: false)
-        #expect(alert.informativeText == "截图时才读取屏幕。")
+        #expect(alert.informativeText == "截图时才读取屏幕")
     }
 
     @Test func 说明窗按Esc等于以后() async throws {

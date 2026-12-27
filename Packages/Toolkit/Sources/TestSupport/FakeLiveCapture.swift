@@ -15,6 +15,8 @@ import LiveCapture
     public var nextError: ActionError?
     /// 下一个会话的 `start` 抛出它，会话随即结束。
     public var nextStartError: ActionError?
+    /// 与 `nextStartError` 一起设：那个会话的 `fault`。
+    public var nextStartFault: LiveFault?
     /// 之后的会话 `start` 时送的首帧；不设就是一块纯色。
     public var firstFrame: CVPixelBuffer?
     /// 之后的会话 `start` 停在首帧之前，等 `arrive()`；停下会话也会放开它。
@@ -53,8 +55,8 @@ import LiveCapture
         self.preparation = nil
         switch answer {
         case .start(let target, let audio):
-            let session = FakeLiveSession(target: target, audio: audio, frame: preparation.plan.frame, firstFrame: firstFrame, startError: nextStartError, isHeld: holdsStart, owner: preparation.owner) { [weak self] in self?.occupancy = nil }
-            nextStartError = nil
+            let session = FakeLiveSession(target: target, audio: audio, frame: preparation.plan.frame, firstFrame: firstFrame, startError: nextStartError, startFault: nextStartFault, isHeld: holdsStart, owner: preparation.owner) { [weak self] in self?.occupancy = nil }
+            nextStartError = nil; nextStartFault = nil
             self.session = session
             preparation.resolve(.success(.started(session)))
         case .leave(let item): occupancy = nil; preparation.resolve(.success(.left(item: item, target: preparation.plan.target)))
@@ -108,6 +110,7 @@ import LiveCapture
     public private(set) var state = LiveState.ready { didSet { if state != oldValue { changes.send() } } }
     public private(set) var clock = SessionClock()
     public let changes = ChangeSignal()
+    public private(set) var fault: LiveFault?
     /// `resume` 时假装取景已经变了。
     public var framingChanged = false
     /// `reconfirm` 的答复。
@@ -120,11 +123,11 @@ import LiveCapture
     public private(set) var stops = 0
     /// `start` 停在首帧之前。
     public var isStarting: Bool { starting != nil }
-    private let format: OSType, firstFrame: CVPixelBuffer?, startError: ActionError?, isHeld: Bool, onEnd: () -> Void
+    private let format: OSType, firstFrame: CVPixelBuffer?, startError: ActionError?, startFault: LiveFault?, isHeld: Bool, onEnd: () -> Void
     private var starting: CheckedContinuation<Void, Never>?
     private var sink: (any LiveSink)?, ending: LiveEnding?, waiters: [CheckedContinuation<LiveEnding, Never>] = [], revoked: Subscription?
-    fileprivate init(target: ScreenTarget, audio: LiveAudio, frame: LiveFrameSpec, firstFrame: CVPixelBuffer?, startError: ActionError?, isHeld: Bool, owner: Owner, onEnd: @escaping () -> Void) {
-        self.target = target; self.audio = audio; self.firstFrame = firstFrame; self.startError = startError; self.isHeld = isHeld; self.onEnd = onEnd
+    fileprivate init(target: ScreenTarget, audio: LiveAudio, frame: LiveFrameSpec, firstFrame: CVPixelBuffer?, startError: ActionError?, startFault: LiveFault?, isHeld: Bool, owner: Owner, onEnd: @escaping () -> Void) {
+        self.target = target; self.audio = audio; self.firstFrame = firstFrame; self.startError = startError; self.startFault = startFault; self.isHeld = isHeld; self.onEnd = onEnd
         format = frame.pixelFormat == .bgra ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         let (width, height, scale): (Int, Int, CGFloat) = switch target {
         case .display(let display): (display.pixelWidth, display.pixelHeight, display.scale)
@@ -137,7 +140,7 @@ import LiveCapture
     /// 与正式实现一样，返回前已送过首帧。
     public func start(delivering sink: any LiveSink) async throws(ActionError) {
         guard state == .ready, self.sink == nil else { throw .stale }
-        if let startError { end(.failed("没有开始")); throw startError }
+        if let startError { fault = startFault; end(.failed("没有开始")); throw startError }
         self.sink = sink
         if isHeld { await withCheckedContinuation { starting = $0 } }
         guard ending == nil else { throw .stale }

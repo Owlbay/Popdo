@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -11,19 +12,19 @@ struct FeaturesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader("功能")
+            PageHeader(tr("功能"))
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: cardGroupSpacing) {
                         if !ids.isEmpty {
-                            KeyboardRows(name: "功能", ids: ids, selection: $selection, act: act) { cursor in
+                            KeyboardRows(name: tr("功能"), ids: ids, selection: $selection, act: act) { cursor in
                                 VStack(spacing: cardGroupSpacing) {
                                     if model.isRecovering {
-                                        WarningBar("恢复模式，功能都没有运行") { Button("正常启动", action: restart).buttonStyle(.borderedProminent) }.bar(.recovery, cursor)
+                                        WarningBar(tr("恢复模式，功能都没有运行")) { Button(tr("正常启动"), action: restart).buttonStyle(.borderedProminent) }.bar(.recovery, cursor)
                                     }
                                     ForEach(damaged) { item in
-                                        WarningBar("\(item.title)读不出来") {
-                                            Button("重置…") { Task { await model.resetHostPreference(item) } }.accessibilityLabel("重置\(item.title)…")
+                                        WarningBar(item.damaged) {
+                                            Button(tr("重置…")) { Task { await model.resetHostPreference(item) } }.accessibilityLabel(tr("重置\(item.title)…"))
                                         }.bar(.damaged(item.id), cursor)
                                     }
                                     if !model.plugins.isEmpty { CardGroup { ForEach(model.plugins) { plugin($0, cursor) } } }
@@ -31,7 +32,7 @@ struct FeaturesPage: View {
                             }
                         }
                         if !model.catalog.conflicts.isEmpty {
-                            CardGroup("冲突") { ForEach(model.catalog.conflicts, id: \.self, content: conflict) }
+                            CardGroup(tr("冲突")) { ForEach(model.catalog.conflicts, id: \.self, content: conflict) }
                         }
                     }
                     .padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24))
@@ -48,7 +49,7 @@ struct FeaturesPage: View {
         return SettingsRow(.component, plugin.title, symbol: plugin.symbol, isDimmed: !plugin.isOn && faulty == nil && !isStopping, minHeight: 42) {
             if isStopping { StoppingLabel() }
             if let faulty { FaultButton(fault: faulty.fault, isDisabled: faulty.row.isBusy) }
-            Toggle("开启\(plugin.title)", isOn: Binding(get: { plugin.isOn }, set: { _ in Task { await model.togglePlugin(plugin.id) } }))
+            Toggle(tr("开启\(plugin.title)"), isOn: Binding(get: { plugin.isOn }, set: { _ in Task { await model.togglePlugin(plugin.id) } }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!plugin.canSwitch)
         } detail: { if let faulty { FaultText(faulty.fault.text) } }
         .row(plugin.id, cursor)
@@ -60,7 +61,7 @@ struct FeaturesPage: View {
     }
     /// 来源加原因；编号给要找出是哪一份的人，放在悬停提示里。
     private func conflict(_ conflict: Catalog.Conflict) -> some View {
-        SettingsRow(.component, conflict.sources.joined(separator: "、"), symbol: "square.on.square", minHeight: 42) { EmptyView() } detail: { FaultText(conflict.reason.brief) }
+        SettingsRow(.component, Words.list(conflict.sources), symbol: "square.on.square", minHeight: 42) { EmptyView() } detail: { FaultText(conflict.reason.brief) }
             .help(conflict.id)
             .accessibilityElement(children: .combine)
     }
@@ -103,10 +104,10 @@ extension View {
 extension Catalog.Conflict.Reason {
     var brief: String {
         switch self {
-        case .duplicatePlugin, .duplicateComponent: "重复登记，已关闭"
-        case .duplicateAction: "动作重复登记，已关闭"   // 只关掉重名的动作，所在的组件照常可用
-        case .reservedID: "编号被占用，已关闭"
-        case .incompatibleContract: "版本不兼容，已关闭"
+        case .duplicatePlugin, .duplicateComponent: tr("重复登记，已关闭")
+        case .duplicateAction: tr("动作重复登记，已关闭")   // 只关掉重名的动作，所在的组件照常可用
+        case .reservedID: tr("编号被占用，已关闭")
+        case .incompatibleContract: tr("版本不兼容，已关闭")
         }
     }
 }
@@ -116,17 +117,20 @@ extension PluginCenterModel {
     var showsOverview: Bool { isRecovering || !catalog.conflicts.isEmpty || damagedHostItems.contains("host.switches") }
     /// 总页与每个功能一页，交给设置窗口的框架。
     func entries(shortcuts: ShortcutModel, restart: @escaping () -> Void) -> [SidebarEntry] {
-        [SidebarEntry("features", "功能", symbol: "switch.2", section: .general, isListed: showsOverview) { FeaturesPage(model: self, restart: restart) }]
+        let page = name("功能")
+        return [SidebarEntry("features", page.text, symbol: "switch.2", section: .general, isListed: showsOverview, searchNames: SearchNames(page)) { FeaturesPage(model: self, restart: restart) }]
             + plugins.map { plugin in
                 SidebarEntry(plugin.id.rawValue, plugin.title, symbol: plugin.symbol, section: .feature, isDimmed: !plugin.isOn,
                              isRunning: plugin.all.contains(where: isActive), needsAttention: plugin.all.contains(where: needsAttention),
+                             searchNames: catalog.plugin(plugin.id)?.searchNames ?? SearchNames(),
                              components: plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
             }
     }
     /// 页面上有行的动作才能单独命中；其余的（如「钉住」）把别名算在组件上。
     private func findable(_ row: ComponentRow, isListed: Bool = true) -> SidebarEntry.Component {
-        let actions = catalog.component(row.id)?.actions.filter { $0.scope == .global } ?? []
-        return .init(title: row.title, aliases: actions.filter { !hotkeys.isBindable($0) }.flatMap(\.aliases), mark: row.id,
-                     actions: actions.filter(hotkeys.isBindable).map { .init(title: $0.title, aliases: $0.aliases, mark: $0.id) }, isListed: isListed)
+        let manifest = catalog.component(row.id), actions = manifest?.actions.filter { $0.scope == .global } ?? [], unlisted = actions.filter { !hotkeys.isBindable($0) }
+        return .init(title: row.title, aliases: unlisted.flatMap(\.aliases),
+                     searchNames: (manifest?.searchNames ?? SearchNames()).adding(aliasesOf: unlisted.map(\.searchNames)), mark: row.id,
+                     actions: actions.filter(hotkeys.isBindable).map { .init(title: $0.title, aliases: $0.aliases, searchNames: $0.searchNames, mark: $0.id) }, isListed: isListed)
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import TranslateCommon
+import Words
 
 /// 面板的全部内容：顶栏、语言选择、原文与译文。位置都按当前尺寸现算。
 final class PanelView: NSView {
@@ -27,10 +28,12 @@ final class PanelView: NSView {
 
     override func layout() {
         super.layout()
-        let width = bounds.width, isWide = arrangement == .columns, top = PanelBar.height + (isWide ? 0 : LanguageRow.height)
+        // 宽窗里语言选择也可能放不进顶栏：名字长的语言、长的服务名。这时照窄窗那样自成一行。
+        let width = bounds.width, isWide = arrangement == .columns
         bar.frame = CGRect(x: 0, y: 0, width: width, height: PanelBar.height)
-        languages.isInBar = isWide
-        languages.frame = isWide ? bar.room(for: languages.fittingWidth) : CGRect(x: 0, y: PanelBar.height, width: width, height: LanguageRow.height)
+        let spot = bar.room(for: isWide ? languages.fittingWidth : nil), top = PanelBar.height + (spot == nil ? LanguageRow.height : 0)
+        languages.isInBar = spot != nil
+        languages.frame = spot ?? CGRect(x: 0, y: PanelBar.height, width: width, height: LanguageRow.height)
         source.size = isWide ? .wide : .narrow; target.size = source.size
         let body = CGRect(x: 0, y: top, width: width, height: max(bounds.height - top, 0))
         if isWide {
@@ -72,9 +75,15 @@ final class PanelView: NSView {
 final class PanelBar: NSView {
     static let height: CGFloat = 52
     private static let gap: CGFloat = 8, margin: CGFloat = 12
+    /// 服务的名字为语言选择让位时，最短到这里。
+    private static let shortest: CGFloat = 160
+    /// 中间留给语言选择的宽度，它不在这一行时是 0。
+    private var middle: CGFloat = 0
     private let model: PanelModel
     var pickRoute: (NSView) -> Void = { _ in }
     private let mark = symbolView("text.viewfinder", 13, .quiet), count = NSTextField(labelWithString: "")
+    /// 原文是认出来的，才有行数。
+    private var isRecognized = false
     private var route: PanelButton!, pin: FloatingBarButton!, main: PanelButton!
     /// 全屏时红绿灯不在这一行，空位收掉。
     var hasLights = true { didSet { needsLayout = true } }
@@ -82,33 +91,33 @@ final class PanelBar: NSView {
     init(_ model: PanelModel) {
         self.model = model
         super.init(frame: .zero)
-        route = PanelButton(.init(title: "", style: .popup), name: "这次用的翻译服务") { [unowned self] in pickRoute($0) }
-        pin = FloatingBarButton("钉住译文", symbol: "pin") { [unowned model] in model.pin() }
+        route = PanelButton(.init(title: "", style: .popup), name: tr("这次用的翻译服务")) { [unowned self] in pickRoute($0) }
+        pin = FloatingBarButton(tr("钉住译文"), symbol: "pin") { [unowned model] in model.pin() }
         main = PanelButton(.init(title: ""), height: 32) { [unowned model] _ in model.pressMain() }
-        count.font = .systemFont(ofSize: 12); count.textColor = .quiet
+        count.font = .systemFont(ofSize: 12); count.textColor = .quiet; count.lineBreakMode = .byTruncatingTail
         [mark, count, route, pin, main].forEach(addSubview)
-        setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel("工具")
+        setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel(tr("工具"))
         follow(self) { $0.refresh() }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
     private func refresh() {
-        count.stringValue = model.recognized.map { "\($0) 行" } ?? ""
-        mark.isHidden = model.recognized == nil; count.isHidden = mark.isHidden
+        count.stringValue = model.recognized.map { tr("\($0) 行") } ?? ""
+        isRecognized = model.recognized != nil
         route.face = .init(title: model.route.title, symbol: model.route.symbol, style: .popup)
         let isDone = if case .done = model.phase { true } else { false }
         pin.isHidden = !(isDone && model.canPin)
         main.face = switch model.main {
-        case .translate: .init(title: "翻译", style: model.canUseMain ? .primary : .plain)
-        case .stop: .init(title: "停止", symbol: "stop.fill")
-        case .copy: .init(title: model.hasCopied ? "已复制" : "复制", style: model.canUseMain ? .primary : .plain)
+        case .translate: .init(title: tr("翻译"), style: model.canUseMain ? .primary : .plain)
+        case .stop: .init(title: tr("停止"), symbol: "stop.fill")
+        case .copy: .init(title: model.hasCopied ? tr("已复制") : tr("复制"), style: model.canUseMain ? .primary : .plain)
         }
         main.isEnabled = model.canUseMain
         needsLayout = true
         superview?.needsLayout = true   // 语言选择居中，跟着两边变
     }
-    private var leftEnd: CGFloat { count.isHidden ? start : count.frame.maxX }
+    private var leftEnd: CGFloat { count.isHidden ? start : count.frame.maxX - 4 }
     private var start: CGFloat {
         guard hasLights else { return 16 }
         return (window?.standardWindowButton(.zoomButton)).map { convert($0.bounds, from: $0).maxX + 20 } ?? 88
@@ -117,18 +126,31 @@ final class PanelBar: NSView {
     private func place() {
         func put(_ view: NSView, x: CGFloat, _ size: NSSize) { view.frame = CGRect(x: x, y: ((bounds.height - 1 - size.height) / 2).rounded(), width: size.width, height: size.height) }
         put(mark, x: start, NSSize(width: 15, height: 15))
-        put(count, x: start + 20, count.intrinsicContentSize)
         var x = bounds.width - Self.margin
         for view in [main, pin] as [NSControl] where !view.isHidden { x -= view.intrinsicContentSize.width; put(view, x: x, view.intrinsicContentSize); x -= Self.gap }
+        // 标签自报的大小不算左右各 2 的留白，照它给会切掉最后一笔。
+        var text = count.intrinsicContentSize
+        text.width = ceil(text.width) + 4
+        put(count, x: start + 20, text)
+        // 行数是次要的：服务名写不全就先不显示它。
+        let fits = route.leastWidth <= x - (count.frame.maxX - 4) - Self.gap
+        for view in [mark, count] as [NSView] { view.isHidden = !isRecognized || !fits }
         // 服务的名字可以很长，放不下时收短。
-        let size = route.intrinsicContentSize, width = min(size.width, max(x - leftEnd - Self.gap, 60))
+        let size = route.intrinsicContentSize, width = min(size.width, max(x - leftEnd - Self.gap - middle, 60))
         put(route, x: x - width, NSSize(width: width, height: size.height))
     }
-    /// 语言选择在两边之间居中。
-    func room(for width: CGFloat) -> CGRect {
+    /// 语言选择在两边之间居中。服务的名字先收短一些让它；还是放不下就是 nil。窄窗里它不来，传 nil，把上次留的地方收回。
+    func room(for width: CGFloat?) -> CGRect? {
+        middle = 0
+        place()
+        guard let width else { return nil }
+        // 「钉住」要译好了才有，先给它留着，免得译好的一刻语言选择换地方。
+        let pinned = pin.isHidden ? pin.intrinsicContentSize.width + Self.gap : 0, rest = route.frame.maxX - leftEnd - width - 2 * Self.gap
+        if rest - pinned < min(route.intrinsicContentSize.width, Self.shortest) { return nil }
+        middle = width + Self.gap
         place()
         let low = leftEnd + Self.gap, high = route.frame.minX - Self.gap
-        return CGRect(x: max(low + (high - low - width) / 2, low).rounded(), y: 0, width: min(width, max(high - low, 0)), height: Self.height - 1)
+        return CGRect(x: max(low + (high - low - width) / 2, low).rounded(), y: 0, width: width, height: Self.height - 1)
     }
 
     // 它盖在真正的标题栏上，拖动与双击要自己接。
@@ -160,9 +182,9 @@ final class LanguageRow: NSView {
     init(_ model: PanelModel) {
         self.model = model
         super.init(frame: .zero)
-        from = PanelButton(.init(title: "", style: .popup), name: "源语言") { [unowned self] in pick(true, $0) }
-        swap = SwapButton("对调", symbol: "arrow.left.arrow.right") { [unowned model] in model.swap() }
-        to = PanelButton(.init(title: "", style: .popup), name: "目标语言") { [unowned self] in pick(false, $0) }
+        from = PanelButton(.init(title: "", style: .popup), name: tr("源语言")) { [unowned self] in pick(true, $0) }
+        swap = SwapButton(tr("对调"), symbol: "arrow.left.arrow.right") { [unowned model] in model.swap() }
+        to = PanelButton(.init(title: "", style: .popup), name: tr("目标语言")) { [unowned self] in pick(false, $0) }
         [from, swap, to].forEach(addSubview)
         follow(self) { $0.refresh() }
     }
@@ -179,13 +201,14 @@ final class LanguageRow: NSView {
     override func layout() {
         super.layout()
         let height = bounds.height - (isInBar ? 0 : 1), views = [from, swap, to] as [NSControl]
-        // 两个名字都长时一起收短。
-        let over = max(fittingWidth - bounds.width, 0) / 2
-        var x = max((bounds.width - fittingWidth) / 2, 0).rounded()
+        // 自成一行时左右至少各留 12。放不下先收「对调」两边的空，还不够再把两个名字一起收短。
+        let edge: CGFloat = isInBar ? 0 : 12, isTight = fittingWidth > bounds.width - 2 * edge, gap: CGFloat = isTight ? 2 : 4, middle: CGFloat = isTight ? 24 : 30
+        let total = views.reduce(2 * gap) { $0 + ($1 === swap ? middle : $1.intrinsicContentSize.width) }, over = max(total - bounds.width + 2 * edge, 0) / 2
+        var x = max((bounds.width - total) / 2, edge).rounded()
         for view in views {
-            let size = view.intrinsicContentSize, width = view === swap ? size.width : max(size.width - over, 40)
+            let size = view.intrinsicContentSize, width = view === swap ? middle : max(size.width - over, 40)
             view.frame = CGRect(x: x, y: ((height - size.height) / 2).rounded(), width: width, height: size.height)
-            x += width + 4
+            x += width + gap
         }
     }
     override func draw(_ dirtyRect: NSRect) {
@@ -244,7 +267,7 @@ final class SourceTextView: NSTextView {
         guard string.isEmpty, !hasMarkedText() else { return }
         var attributes = typingAttributes
         attributes[.foregroundColor] = NSColor.quiet
-        NSAttributedString(string: "输入文字", attributes: attributes).draw(at: textContainerOrigin)
+        NSAttributedString(string: tr("输入文字"), attributes: attributes).draw(at: textContainerOrigin)
     }
     override func didChangeText() { super.didChangeText(); needsDisplay = true }   // 占位字的去留
 }
@@ -265,7 +288,7 @@ final class SourcePane: NSView, NSTextViewDelegate {
         text.string = model.text
         text.setSelectedRange(NSRange(location: 0, length: 0))
         text.delegate = self
-        text.setAccessibilityLabel("原文")
+        text.setAccessibilityLabel(tr("原文"))
         restyle()
         follow(self) { $0.refresh() }
     }
@@ -334,23 +357,28 @@ final class TargetPane: NSView {
     let text = makeText(ResultTextView.self)
     var pickRoute: (NSView) -> Void = { _ in }, pickLanguage: (_ isSource: Bool, _ from: NSView) -> Void = { _, _ in }
     private var notice: NoticeView?, trouble: NoticeView?
+    private let credit: CreditButton
     /// 上一次画的字与样子，没变就不重排。
     private var drawn: (text: String?, isStale: Bool) = (nil, false)
     var size = PaneSize.wide { didSet { if size != oldValue { drawn.text = nil; refresh() } } }
 
     init(_ model: PanelModel) {
         self.model = model
+        credit = CreditButton { [unowned model] in model.openCredit() }
         super.init(frame: .zero)
         scroll.documentView = page
         addSubview(scroll)
+        addSubview(credit)
         page.addSubview(text)
         text.isEditable = false
-        text.setAccessibilityLabel("译文")
+        text.setAccessibilityLabel(tr("译文"))
         follow(self) { $0.refresh() }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
 
     private func refresh() {
+        credit.credit = model.credit
         let shown = model.shown, isStale = if case .stale = model.phase { true } else { false }
         text.isHidden = shown == nil
         text.isReceiving = if case .running = model.phase { shown != nil } else { false }
@@ -387,8 +415,7 @@ final class TargetPane: NSView {
     }
     override func layout() {
         super.layout()
-        scroll.frame = bounds
-        let width = bounds.width - 2 * size.inset.width
+        let width = bounds.width - 2 * size.inset.width, rows = [notice, trouble].compactMap(\.self), line = CreditButton.height
         var y = size.inset.height
         if !text.isHidden, let manager = text.layoutManager, let container = text.textContainer {
             text.frame = CGRect(x: size.inset.width, y: y, width: width, height: text.frame.height)
@@ -398,13 +425,77 @@ final class TargetPane: NSView {
             text.frame.size.height = height
             y += height + 10
         }
-        for view in [notice, trouble].compactMap(\.self) {
+        // 出处紧跟译文；放不下时停在底边，译文在它上面滚。
+        let all = rows.reduce(y + (credit.isHidden ? 0 : line + 10)) { $0 + $1.height(width: width) + 10 } - 10 + size.inset.height
+        let isStuck = !credit.isHidden && all > bounds.height, room = bounds.height - (isStuck ? 10 + line + size.inset.height : 0)
+        scroll.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(room, 0))
+        scroll.verticalScrollElasticity = credit.isHidden || isStuck ? .automatic : .none   // 出处不在滚动的那一页里，不能让译文自己弹开
+        if !credit.isHidden {
+            credit.frame = CGRect(x: size.inset.width, y: isStuck ? room + 10 : y, width: min(credit.intrinsicContentSize.width, width), height: line)
+            if !isStuck { y += line + 10 }
+        }
+        for view in rows {
             view.frame = CGRect(x: size.inset.width, y: y, width: width, height: view.height(width: width))
             y += view.frame.height + 10
         }
-        page.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(y - 10 + size.inset.height, bounds.height))
+        page.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(y - 10 + (isStuck ? 0 : size.inset.height), room))
     }
-    var stops: [NSView] { page.keyStops }
+    override func draw(_ dirtyRect: NSRect) { NSColor.card.setFill(); bounds.fill() }
+    var stops: [NSView] { credit.keyStops + page.keyStops }
+}
+
+/// 译文下面的一行出处。有图用原图，不改颜色与比例；读不到时写字。
+final class CreditButton: NSButton {
+    static let height: CGFloat = 16
+    var credit: VendorCredit? { didSet { if credit != oldValue { refresh() } } }
+    private var picture: NSImage?
+    private let open: @MainActor () -> Void
+
+    init(open: @escaping @MainActor () -> Void) {
+        self.open = open
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryChange)
+        target = self; action = #selector(tapped)
+        refresh()
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    private func refresh() {
+        isHidden = credit == nil
+        isEnabled = credit?.link != nil
+        picture = credit?.image.flatMap(NSImage.init(named:)).flatMap { $0.size.height > 0 ? $0 : nil }
+        title = credit?.text ?? ""
+        toolTip = picture == nil ? nil : title
+        cell?.setAccessibilityRole(isEnabled ? .link : .staticText)
+        cell?.setAccessibilityLabel(title); cell?.setAccessibilityValue(isEnabled ? nil : title)
+        invalidateIntrinsicContentSize()
+        superview?.needsLayout = true
+        needsLayout = true
+        needsDisplay = true
+    }
+    /// 写成图的、收短了的，悬停时给全文。
+    override func layout() {
+        super.layout()
+        toolTip = picture != nil || bounds.width < intrinsicContentSize.width ? title : nil
+    }
+    private var text: NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        return NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.quiet, .paragraphStyle: paragraph])
+    }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: picture.map { $0.size.width * Self.height / $0.size.height } ?? ceil(text.size().width), height: Self.height)
+    }
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { bounds.fill() }
+    override func draw(_ dirtyRect: NSRect) {
+        if let picture { return picture.draw(in: CGRect(origin: .zero, size: intrinsicContentSize), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
+        let text = text, height = text.size().height
+        text.draw(with: CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+    @objc private func tapped() { open() }
 }
 
 /// 一句话和它的按钮。
@@ -418,7 +509,6 @@ final class NoticeView: NSView {
         case card
     }
     let notice: PanelNotice, style: Style
-    private var isRow: Bool { style != .page }
     private let lead: NSView?, label: NSTextField, buttons: [PanelButton]
 
     init(_ notice: PanelNotice, _ style: Style, press: @escaping (PanelNotice.Button, NSView) -> Void) {
@@ -426,8 +516,8 @@ final class NoticeView: NSView {
         lead = switch notice.lead {
         case .none: nil
         case .busy: Self.spinner()
-        case .failure: Self.icon("exclamationmark.triangle", .failure)
-        case .symbol(let name): Self.icon(name, .labelColor)
+        case .failure: symbolView("exclamationmark.triangle", 14, .failure)
+        case .symbol(let name): symbolView(name, 14, .labelColor)
         }
         label = NSTextField(wrappingLabelWithString: notice.text)
         label.isSelectable = false
@@ -447,33 +537,33 @@ final class NoticeView: NSView {
     override var isFlipped: Bool { true }
     /// 强调色的那个，回车也是它。
     var main: PanelButton? { buttons.last { $0.face.style == .primary } }
-    private static func icon(_ name: String, _ color: NSColor) -> NSView {
-        let view = symbolView(name, 14, color)
-        view.setAccessibilityElement(false)
-        return view
-    }
     private static func spinner() -> NSView {
         let view = NSProgressIndicator()
         view.style = .spinning; view.controlSize = .small
         view.startAnimation(nil)
-        view.setAccessibilityLabel("进行中")
+        view.setAccessibilityLabel(tr("进行中"))
         return view
     }
     private var textX: CGFloat { lead == nil ? 0 : 26 }
     private var buttonsWidth: CGFloat { buttons.reduce(-8) { $0 + $1.intrinsicContentSize.width + 8 } }
+    private func textRoom(_ width: CGFloat) -> CGFloat { width - textX - (buttons.isEmpty ? 0 : buttonsWidth + 12) }
+    /// 按钮占得太多，留给字的不够了，就照没有译文时那样放到下面。
+    private func isRow(_ width: CGFloat) -> Bool { style != .page && textRoom(width) >= 60 }
     private func textSize(_ width: CGFloat) -> CGSize {
-        let room = max(width - textX - (isRow && !buttons.isEmpty ? buttonsWidth + 12 : 0), 60)
+        let room = isRow(width) ? textRoom(width) : width - textX
         let size = label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: room, height: .greatestFiniteMagnitude))
         return CGSize(width: min(ceil(size.width), room), height: ceil(size.height))
     }
+    /// 排成一行、字不折行时有多宽。
+    var fittingWidth: CGFloat { textX + ceil(label.cell!.cellSize.width) + (buttons.isEmpty ? 0 : buttonsWidth + 12) }
     func height(width: CGFloat) -> CGFloat {
         let text = max(textSize(width).height, 20)
-        return buttons.isEmpty ? text : isRow ? max(text, 28) : text + 12 + 28
+        return buttons.isEmpty ? text : isRow(width) ? max(text, 28) : text + 12 + 28
     }
     override func layout() {
         super.layout()
         // 文字框自己左边留了 2 点，往回挪才与上面的译文对齐。
-        let text = textSize(bounds.width), line = isRow && !buttons.isEmpty ? bounds.height : max(text.height, 20)
+        let isRow = isRow(bounds.width), text = textSize(bounds.width), line = isRow && !buttons.isEmpty ? bounds.height : max(text.height, 20)
         lead?.frame = CGRect(x: 0, y: ((line - 18) / 2).rounded(), width: 18, height: 18)
         label.frame = CGRect(x: textX - 2, y: ((line - text.height) / 2).rounded(), width: text.width, height: text.height)
         var x = isRow ? bounds.width - buttonsWidth : 0

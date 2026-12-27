@@ -1,4 +1,5 @@
 import Contracts
+import Words
 
 /// 也会管理窗口的应用（WIN-01）。只列核对过标识的：Rectangle 是本机读到的，其余取自 Homebrew 的安装清单。
 /// 只在开启时与进入吸附设置页时各看一眼，不轮询，也不读它们的设置。
@@ -27,9 +28,9 @@ enum KnownTools {
         var uses = !settings.didSetUpKeys || context.shortcuts.isOwnPaused ? Uses.menu : settings.snap == .off ? .keys : .all
         let hasRival: Bool
         if let name = KnownTools.running(in: apps) {
-            let answer = await context.prompts.ask(Question(title: "「\(name)」也在管理窗口", detail: "同时使用会重复响应。",
-                                                            choice: .init(label: "使用方式", options: Uses.allCases.map { .init(id: $0.rawValue, title: $0.title) }, selected: uses.rawValue), icon: .init("exclamationmark.triangle", tone: .warning),
-                                                            buttons: [.init(id: "cancel", title: "取消", role: .cancel), .init(id: "open", title: "打开", role: .primary)]))
+            let answer = await context.prompts.ask(Question(title: tr("「\(name)」也在管理窗口"), detail: tr("同时使用会重复响应。"),
+                                                            choice: .init(label: tr("使用方式"), options: Uses.allCases.map { .init(id: $0.rawValue, title: $0.title) }, selected: uses.rawValue), icon: .init("exclamationmark.triangle", tone: .warning),
+                                                            buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "open", title: tr(key: .init("feature.on", defaultValue: "打开", comment: "开启功能前那一问的确认按钮")), role: .primary)]))
             guard answer.button == "open", !Task.isCancelled else { return false }
             uses = answer.choice.flatMap(Uses.init) ?? uses
             hasRival = true
@@ -47,9 +48,9 @@ enum KnownTools {
         case menu, keys, all
         var title: String {
             switch self {
-            case .menu: "只用菜单"
-            case .keys: "菜单和快捷键"
-            case .all: "菜单、快捷键和拖动吸附"
+            case .menu: tr("只用菜单")
+            case .keys: tr("菜单和快捷键")
+            case .all: tr("菜单、快捷键和拖动吸附")
             }
         }
     }

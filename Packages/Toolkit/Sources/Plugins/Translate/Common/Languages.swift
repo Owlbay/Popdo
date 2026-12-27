@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import Words
 
 /// BCP-47：`en`、`ja`、`zh-Hans`、`zh-Hant`。各引擎自己换成厂商代码。
 public typealias LanguageID = String
@@ -15,17 +16,19 @@ public enum Languages {
         guard let script = language.script?.identifier, code == "zh" || script != Locale.Language(identifier: code).script?.identifier else { return code }
         return "\(code)-\(script)"
     }
-    /// 系统首选语言。
-    public static func system(_ preferred: [String] = Locale.preferredLanguages) -> LanguageID { normalized(preferred.first ?? "zh-Hans") }
+    /// 系统首选语言，与界面选了哪种无关。
+    public static func system(_ preferred: [String] = Words.systemLanguages) -> LanguageID { normalized(preferred.first ?? "zh-Hans") }
 
-    /// 界面只有中文，语言名不跟随系统地区。
-    private static let chinese = Locale(identifier: "zh-Hans")
-    public static func name(_ id: LanguageID) -> String { chinese.localizedString(forIdentifier: id) ?? id }
+    /// 显示用的语言名，跟界面语言。
+    public static func name(_ id: LanguageID) -> String { name(id, in: Words.locale) }
+    static func name(_ id: LanguageID, in locale: Locale) -> String { locale.localizedString(forIdentifier: id) ?? id }
+    /// 写进模型指令的语言名，固定中文：换界面语言不该改变译文。
+    public static func promptName(_ id: LanguageID) -> String { name(id, in: Locale(identifier: "zh-Hans")) }   // 不译：发给模型
     /// 菜单里的次序：系统首选语言最前，其余按名称。
-    public static func sorted(_ ids: some Sequence<LanguageID>, system: LanguageID = Languages.system()) -> [LanguageID] {
+    public static func sorted(_ ids: some Sequence<LanguageID>, system: LanguageID = Languages.system(), locale: Locale = Words.locale) -> [LanguageID] {
         ids.sorted { a, b in
             if (a == system) != (b == system) { return a == system }
-            return name(a).compare(name(b), locale: chinese) == .orderedAscending
+            return Words.compare(name(a, in: locale), name(b, in: locale), locale: locale) == .orderedAscending
         }
     }
 }

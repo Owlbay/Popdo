@@ -32,7 +32,7 @@ import ToolkitTestSupport
         #expect(draft.fee == .byService && draft.path == "v1/chat/completions")   // 地址只写到主机，补上版本
     }
     @Test func 没有模型不发() throws {
-        #expect(throws: ExternalError.unsuitable("没有选模型")) { try ChatCompletions().draft(.init(instruction: "", content: .text("x")), for: try service(model: nil)) }
+        #expect(throws: ExternalError.unsuitable(.noModel)) { try ChatCompletions().draft(.init(instruction: "", content: .text("x")), for: try service(model: nil)) }
     }
     @Test func 发图与发文字的不能混用() {
         #expect(throws: ExternalError.malformed) { try ChatCompletions().draft(.init(instruction: "识别", content: .image(ProviderSample.png)), for: try service()) }
@@ -96,7 +96,7 @@ import ToolkitTestSupport
     }
     @Test func 不收图片与别的错误分得开() {
         func failure(_ status: Int, _ text: String) -> ExternalError { ChatCompletions(sendsImage: true).failure(status: status, body: Data(text.utf8)) }
-        for text in refusals { #expect(failure(400, text) == .unsuitable("不收图片"), "\(text)") }
+        for text in refusals { #expect(failure(400, text) == .unsuitable(.noImages), "\(text)") }
         #expect(failure(401, "image") == .unauthorized && failure(500, "image") == .server(500))
     }
 }

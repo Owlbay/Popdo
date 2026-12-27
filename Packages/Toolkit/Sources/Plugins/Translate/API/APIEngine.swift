@@ -3,6 +3,7 @@ import ExternalRequests
 import Foundation
 import Providers
 import TranslateCommon
+import Words
 
 /// 每份装着适配器的翻译服务是一条路线。请求都经公共出口：这里不联网、不重发、不换目的地。
 @MainActor final class APIEngine: TranslationEngine {
@@ -20,11 +21,12 @@ import TranslateCommon
             let state: RouteInfo.State = if providers.isSystemOnly { .systemOnly } else {
                 switch choices.first(where: { $0.id == entry.id })?.state {
                 case .ready: .ready
-                case .needsTest, nil: .issue("要先测试")   // 没测过、换过套餐或密钥的都不能直接拿来用（SVC-04）
+                case .needsTest, nil: .issue(tr("要先测试"))   // 没测过、换过套餐或密钥的都不能直接拿来用（SVC-04）
                 case .blocked(let reason): .issue(reason)
                 }
             }
-            return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state)
+            return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state,
+                             credit: vendors.first { $0.kind == entry.service.kind.rawValue }?.credit, hasAppSecret: entry.service.kind.hasAppSecret)
         }
     }
     private func find(_ route: TranslationRoute) -> (entry: ProviderEntry, vendor: any TranslationVendor)? {
@@ -43,7 +45,7 @@ import TranslateCommon
             guard let self else { throw .engineClosed }
             return try usable(request)
         }
-        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: "翻译", for: owner)
+        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()
@@ -116,7 +118,7 @@ extension ProviderDirectory {
             if isOver { break }
             // 等着的时候服务可能改过。每次都按现在的配置重新预检、重新确认，确认与发送用的是同一份。
             let (id, vendor) = try service()
-            let call = ExternalCall(VendorAdapter(vendor: vendor, request: request, detected: detected), input: (), service: id)
+            let adapter = VendorAdapter(vendor: vendor, request: request, detected: detected), call = ExternalCall(adapter, input: (), service: id)
             let approval: Approval
             do throws(ExternalError) {
                 let comeBack = stage.stepAside()
@@ -132,9 +134,7 @@ extension ProviderDirectory {
             let reply: Result<TranslationOutput, TranslationFailure>
             do throws(ExternalError) { reply = try await external.send(call, approval: approval) } catch {
                 if error == .cancelled { continue }   // 不肯给密钥也是取消，这时还没发出去
-                // 公共错误里只剩状态码，超长这类要对着原文才说得清，再问一次适配器。
-                if case .server(let status) = error, case .failure(let own) = vendor.parse(status: status, body: Data(), request: request) { throw own }
-                throw TranslationFailure(error)
+                throw adapter.failure(for: error)
             }
             var output = try reply.get()
             output.from = output.from ?? detected   // 厂商不分简繁时用本机认出的

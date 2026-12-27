@@ -2,8 +2,9 @@ import AppKit
 import Contracts
 import Look
 import Selection
+import Words
 
-/// 工具栏上的一项。别的组件的动作与自己的复制、保存一视同仁，只按 `placement` 分组、排序。
+/// 工具栏上的一项。别的组件的动作与自己的复制、保存一视同仁，不认动作 ID。
 struct Tool: Equatable {
     enum Choice: Equatable {
         case copy, save, cancel
@@ -15,9 +16,21 @@ struct Tool: Equatable {
         /// 只交屏幕位置。
         case live(ActionID)
     }
+    /// 从左到右的几段，中间画竖线：标注，其余收图的，只要屏幕位置的，自己的保存与重拍。
+    enum Section: CaseIterable { case markup, other, live, own }
     let id: String, title: String, symbol: String
     let placement: ActionDescriptor.Placement
     let choice: Choice
+    /// 图标分不清时写在按钮上的字；`title` 仍是它的名称。
+    var caption: String?
+
+    var section: Section {
+        switch choice {
+        case .save, .retake: .own
+        case .live where placement.group == .other: .live
+        default: placement.group == .markup ? .markup : .other
+        }
+    }
 }
 extension Tool {
     init(_ action: ActionDescriptor, _ choice: Choice) {
@@ -35,7 +48,7 @@ final class ShotToolbar: NSStackView {
         case notice(String)
     }
 
-    /// 自己的「复制」「取消」以外的，已按顺序排好。
+    /// 自己的「复制」「取消」与重拍以外的，每一段里已按顺序排好。
     var tools: [Tool] = [] { didSet { if tools != oldValue { rebuild() } } }
     /// 附属卡挂着，它是哪一项给的：那个按钮点亮，回车与强调色让给卡的主按钮。
     var lit: String? { didSet { if lit != oldValue { rebuild() } } }
@@ -54,6 +67,8 @@ final class ShotToolbar: NSStackView {
     private lazy var lineWidth = line.widthAnchor.constraint(equalToConstant: 0)
     /// 键盘停过的按钮。它被换掉或暂时藏起时记着，同名的回来了再把焦点还给它。
     private var stop: NSUserInterfaceItemIdentifier?
+    /// 放不下、收在「更多」里的，次序与外面一致。
+    private var collapsed: [Tool] = []
     private weak var focused: ToolButton?
 
     init(retakes: [Tool], choose: @escaping (Tool.Choice) -> Void) {
@@ -94,7 +109,7 @@ final class ShotToolbar: NSStackView {
     /// 离屏幕边的空隙与底板留白之外还能用多宽。
     private var room: CGFloat { window?.contentView.map { $0.safeAreaRect.width - 2 * (10 + FloatingBar.inset) } ?? .infinity }
 
-    private func cancel() -> ToolButton { dress(ToolButton("取消", symbol: "xmark", key: "Esc") { [choose] in choose(.cancel) }, "cancel", "放弃这次截图，也可以按 Esc") }
+    private func cancel() -> ToolButton { dress(ToolButton(tr("取消"), symbol: "xmark", key: "Esc") { [choose] in choose(.cancel) }, "cancel", tr("放弃这次截图，也可以按 Esc")) }
     private func dress(_ button: ToolButton, _ id: String, _ help: String? = nil) -> ToolButton {
         button.identifier = NSUserInterfaceItemIdentifier(id)
         button.focusRingType = NSApp.isFullKeyboardAccessEnabled ? .default : .none   // 没开「键盘导航」时由选区服务画，免得画两个
@@ -106,56 +121,66 @@ final class ShotToolbar: NSStackView {
     private func rebuild() {
         func button(_ tool: Tool) -> ToolButton {
             let button = dress(ToolButton(tool.title, symbol: tool.symbol) { [choose] in choose(tool.choice) }, tool.id)
+            button.caption = tool.caption
             if tool.id == lit { button.isOn = true }
             return button
         }
-        let menu = dress(ToolButton("更多", symbol: "ellipsis") { [weak self] in self?.openMenu() }, "more")
+        let menu = dress(ToolButton(tr("更多"), symbol: "ellipsis") { [weak self] in self?.openMenu() }, "more")
         menu.menu = more
         menu.cell?.setAccessibilityRole(.menuButton)
         let cancel = cancel()
-        let copy = lit == nil ? dress(ToolButton("复制", title: "复制 ⏎", key: "⏎") { [choose] in choose(.copy) }, "copy", "复制到剪贴板并结束，也可以按回车")
-            : dress(ToolButton("复制图片", isPrimary: false) { [choose] in choose(.copy) }, "copy", "复制到剪贴板并结束")
+        let copies = [dress(ToolButton(tr("复制"), title: tr("复制 ⏎"), key: "⏎") { [choose] in choose(.copy) }, "copy", tr("复制到剪贴板并结束，也可以按回车")),
+                      dress(ToolButton(tr("复制图片"), isPrimary: false) { [choose] in choose(.copy) }, "copy", tr("复制到剪贴板并结束"))]
+        let copy = copies[lit == nil ? 0 : 1]
 
-        let primary = tools.filter { $0.placement.tier == .primary }
-        var shown = [ActionDescriptor.Placement.Group.markup, .other].flatMap { group in primary.filter { $0.placement.group == group } }.map { ($0, button($0)) }
+        let all = Tool.Section.allCases.flatMap { section in (tools + retakes).filter { $0.section == section } }
+        var shown = all.map { ($0, button($0)) }
         func views() -> (tools: [NSView], end: [NSView]) {
-            let markup = shown.filter { $0.0.placement.group == .markup }.map(\.1), other = shown.filter { $0.0.placement.group == .other }.map(\.1)
-            return (markup + (markup.isEmpty ? [] : [FloatingBarSeparator()]) + other + [menu], [FloatingBarSeparator(), cancel, copy])
+            var row: [NSView] = []
+            for (index, (tool, button)) in shown.enumerated() {
+                if index > 0, shown[index - 1].0.section != tool.section { row.append(FloatingBarSeparator()) }
+                row.append(button)
+            }
+            return (row + (shown.count < all.count ? [menu] : []), [FloatingBarSeparator(), cancel, copy])
         }
         /// 主按钮前多留一点。
         let gap: CGFloat = 6
         func total() -> CGFloat { (views().tools + views().end).reduce(gap - row.spacing) { $0 + $1.intrinsicContentSize.width + row.spacing } - row.spacing }
-        // 放不下时从末尾开始收进「更多」，复制、更多、取消始终在（2.4 节）。
-        var collapsed: [Tool] = []
-        while total() > room, let last = shown.popLast() { collapsed.insert(last.0, at: 0) }
+        // 挂上卡时「复制」会换成宽一点的，先按宽的算，免得挂上卡又多收起一个。
+        let spare = copies.map(\.intrinsicContentSize.width).max()! - copy.intrinsicContentSize.width
+        while total() + spare > room, shown.popLast() != nil {}
+        let before = collapsed
+        collapsed = all.suffix(all.count - shown.count)
         rowWidth.constant = total()
         (lit == nil ? rowStretch : rowWidth).isActive = false
         (lit == nil ? rowWidth : rowStretch).isActive = true
-        keepingFocus {
+        // 停着的那个收起来了就停在「更多」上，「更多」没了就停在从里面出来的那个上。
+        keepingFocus(orOn: { [collapsed] id in id == "more" ? before.map(\.id) : collapsed.contains { $0.id == id } ? ["more"] : [] }) {
             // 与卡一起放宽时，空在两组之间。
             row.setViews(lit == nil ? views().tools + views().end : views().tools, in: .leading)
             row.setViews(lit == nil ? [] : views().end, in: .trailing)
             row.setCustomSpacing(gap, after: cancel)
         }
-        fillMenu(collapsed)
+        fillMenu()
         statusChanged()   // 能放多宽可能变了
     }
 
     // MARK: 更多
 
-    private func fillMenu(_ collapsed: [Tool]) {
-        let rest = tools.filter { $0.placement.tier == .more }, marks = rest.filter { $0.placement.group == .markup }
-        let others = rest.filter { $0.placement.group == .other }, isSave = { (tool: Tool) in tool.choice == .save }
-        let palette = NSMenuItem(title: "标注", action: nil, keyEquivalent: "")
-        palette.submenu = NSMenu(title: "标注")
-        palette.submenu?.presentationStyle = .palette
-        palette.submenu?.items = marks.map(item)
-
+    private func fillMenu() {
         more.removeAllItems()
-        for section in [collapsed.map(item), marks.isEmpty ? [] : [palette], others.filter(isSave).map(item), others.filter { !isSave($0) }.map(item), retakes.map(item)] where !section.isEmpty {
+        for section in Tool.Section.allCases {
+            let items = collapsed.filter { $0.section == section }.map(item)
+            guard !items.isEmpty else { continue }
             if more.numberOfItems > 0 { more.addItem(.separator()) }
-            section.forEach(more.addItem)
+            guard section == .markup else { items.forEach(more.addItem); continue }
+            let palette = NSMenuItem(title: tr("标注"), action: nil, keyEquivalent: "")
+            palette.submenu = NSMenu(title: tr("标注"))
+            palette.submenu?.presentationStyle = .palette
+            palette.submenu?.items = items
+            more.addItem(palette)
         }
+        if collapsed.isEmpty { more.cancelTracking() }   // 开着时正好都放得下了
     }
     private func item(_ tool: Tool) -> NSMenuItem {
         let item = NSMenuItem(title: tool.title, action: #selector(pick(_:)), keyEquivalent: tool.choice == .save ? "s" : "")
@@ -199,7 +224,7 @@ final class ShotToolbar: NSStackView {
                 triangle.contentTintColor = .failure
                 triangle.setAccessibilityElement(false)
                 icon = triangle
-                buttons = [dress(ToolButton(again == .retake(.none) ? "重新选" : "重试", height: 28) { [choose] in choose(again) }, "again"), dismiss()]
+                buttons = [dress(ToolButton(again == .retake(.none) ? tr("重新选") : tr("重试"), height: 28) { [choose] in choose(again) }, "again"), dismiss()]
             case .notice(let text)?: words = text; buttons = [dismiss()]
             }
             let text = NSTextField(wrappingLabelWithString: words)
@@ -217,7 +242,7 @@ final class ShotToolbar: NSStackView {
             statusBar.isHidden = status == nil
         }
     }
-    private func dismiss() -> ToolButton { dress(ToolButton("收起", symbol: "xmark") { [weak self] in self?.status = nil }, "dismiss") }
+    private func dismiss() -> ToolButton { dress(ToolButton(tr("收起"), symbol: "xmark") { [weak self] in self?.status = nil }, "dismiss") }
     private func announceStatus() {
         switch status { case .working(let words)?, .failed(let words, _)?, .notice(let words)?: announce(words); case nil: break }
     }
@@ -229,22 +254,24 @@ final class ShotToolbar: NSStackView {
 
     // MARK: 键盘焦点
 
-    private func keepingFocus(_ change: () -> Void) {
+    /// - Parameter orOn: 原来那个按钮不在了时，可以改停在哪几个上，取第一个看得见的。
+    private func keepingFocus(orOn others: (String) -> [String] = { _ in [] }, _ change: () -> Void) {
         guard let window else { return change() }
         let held = (window.firstResponder as? ToolButton).flatMap { $0.isDescendant(of: self) ? $0 : nil }
         // 焦点落在窗口上，说明上次撤走按钮之后用户还没按过键。
         if let held { stop = held.identifier } else if window.firstResponder !== window { stop = nil }
         change()
-        let next = stop.flatMap { stop in [row, line].lazy.filter { $0.superview?.isHidden == false }.flatMap(\.views).first { $0.identifier == stop } }
+        let buttons = [row, line].filter { $0.superview?.isHidden == false }.flatMap(\.views)
+        let next = stop.flatMap { stop in ([stop.rawValue] + others(stop.rawValue)).lazy.compactMap { id in buttons.first { $0.identifier?.rawValue == id } }.first }
         if let next { window.makeFirstResponder(next) } else if held != nil { window.makeFirstResponder(nil) }
     }
     private func focusMoved(_ button: ToolButton, isIn: Bool) {
         if isIn { focused = button } else if focused === button { focused = nil }
         placeName()
     }
-    /// 悬停提示只有鼠标看得到，键盘停在图标上时把名称写在旁边。
+    /// 悬停提示只有鼠标看得到，键盘停在没写名称的按钮上时把名称写在旁边。
     private func placeName() {
-        guard let focused, focused.imagePosition == .imageOnly, let screen = window?.contentView, !focused.isHiddenOrHasHiddenAncestor else { return plate.isHidden = true }
+        guard let focused, focused.imagePosition == .imageOnly || focused.caption != nil, let screen = window?.contentView, !focused.isHiddenOrHasHiddenAncestor else { return plate.isHidden = true }
         let bar = focused.isDescendant(of: statusBar) ? statusBar : toolBar
         plate.name = focused.toolTip ?? ""
         let button = convert(focused.bounds, from: focused), size = plate.frame.size, bounds = convert(screen.bounds, from: screen).insetBy(dx: 6, dy: 6)
@@ -276,6 +303,19 @@ extension NSView {
 /// 条内的按钮，键盘停上来或离开时说一声。
 final class ToolButton: FloatingBarButton {
     fileprivate var focusChanged: (ToolButton, Bool) -> Void = { _, _ in }
+    /// 不画图标，写这几个字。字两边的空与图标两边的一样，底色也与图标按钮相同。
+    var caption: String? {
+        didSet {
+            guard let caption else { return }
+            image = nil
+            imagePosition = .noImage
+            attributedTitle = NSAttributedString(string: caption, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+        }
+    }
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return caption == nil ? size : NSSize(width: ceil(attributedTitle.size().width) + 18, height: size.height)
+    }
     override func becomeFirstResponder() -> Bool {
         let isAccepted = super.becomeFirstResponder()
         if isAccepted { focusChanged(self, true) }

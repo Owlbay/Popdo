@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import MicrophoneAccess
 import SpeechCommon
+import Words
 
 /// 听写：按键说话，松开得到文字，校对后复制或写进原来的应用。
 /// 一次听写是一次 `perform`，到结果面板或提示出现为止；面板之后由组件自己拿着。
@@ -9,20 +10,20 @@ public final class DictationComponent: Component {
     static let start: ActionID = "speech.dictation.start"
     static let scope: ScopeID = "speech.result"
     public nonisolated static let manifest = ComponentManifest(
-        id: "speech.dictation", title: "听写", enabledByDefault: false,
+        id: "speech.dictation", title: name("听写"), enabledByDefault: false,
         actions: [
-            ActionDescriptor(id: "speech.dictation.start", title: "听写", aliases: ["按住说话", "语音输入", "说话转文字", "语音转文字"], symbol: "mic",
+            ActionDescriptor(id: "speech.dictation.start", title: name("听写"), aliases: synonyms("按住说话、语音输入、说话转文字、语音转文字"), symbol: "mic",
                              entries: [.menu, .search, .hotkey, .resultPanel], triggers: [.press, .hold],
                              requires: [Capability.microphone.id, Capability.clipboard.id, Capability.preferences.id, Capability.systemEvents.id],
                              onRepeat: .finish, controls: [.finish, .reveal], effects: [.recordsAudio, .writesClipboard], prefersHold: true),
-            .fixedKey("speech.dictation.key.deliver", "复制或插入", in: "speech.result", KeyCombo(36)),
-            .fixedKey("speech.dictation.key.discard", "放弃", in: "speech.result", KeyCombo(53)),
+            .fixedKey("speech.dictation.key.deliver", tr("复制或插入"), in: "speech.result", KeyCombo(36)),
+            .fixedKey("speech.dictation.key.discard", tr("放弃"), in: "speech.result", KeyCombo(53)),
         ],
         optional: [Capability.handoff.id, Capability.textInsertion.id, Capability.clipTranscription.id,
                    Capability.permissions.id, Capability.shortcuts.id, Capability.reveal.id],
-        permissions: [.microphone: "听写时用麦克风收音，说完就停", .speechRecognition: "在这台电脑上把你说的话转成文字",
-                      .accessibility: "把听写的文字写进你正在用的输入框"],
-        symbol: "mic", scopeTitles: ["speech.result": "听写结果"], optionalPermissions: [.speechRecognition, .accessibility])
+        permissions: [.microphone: tr("听写时用麦克风收音，说完就停"), .speechRecognition: tr("在这台电脑上把你说的话转成文字"),
+                      .accessibility: tr("把听写的文字写进你正在用的输入框")],
+        symbol: "mic", scopeTitles: ["speech.result": tr("听写结果")], optionalPermissions: [.speechRecognition, .accessibility])
 
     var environment = DictationEnvironment.system { didSet { surface = nil } }
 

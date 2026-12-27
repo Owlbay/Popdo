@@ -1,4 +1,5 @@
 import CoreGraphics
+import Words
 
 /// 21 个布局动作，声明的次序就是设置页与面板里的次序。编号是 `windows.` 加这里的名字。
 enum LayoutAction: String, CaseIterable, Sendable {
@@ -33,29 +34,31 @@ enum LayoutAction: String, CaseIterable, Sendable {
     /// 大小固定的窗口只能做不改大小的动作（WIN-04）。还原按记录来，换屏能不改就不改。
     var needsResizing: Bool { ![.center, .restore, .previousDisplay, .nextDisplay].contains(self) }
 
-    func title(isPortrait: Bool = false) -> String {
+    func title(isPortrait: Bool = false) -> String { label(isPortrait: isPortrait).text }
+    /// 名称，另带其他界面语言的，供搜索。
+    func label(isPortrait: Bool = false) -> Name {
         switch self {
-        case .leftHalf: "左半屏"
-        case .rightHalf: "右半屏"
-        case .topHalf: "上半屏"
-        case .bottomHalf: "下半屏"
-        case .center: "居中"
-        case .maximize: "最大化"
-        case .maxHeight: "最大高度"
-        case .topLeft: "左上角"
-        case .topRight: "右上角"
-        case .bottomLeft: "左下角"
-        case .bottomRight: "右下角"
-        case .larger: "放大"
-        case .smaller: "缩小"
-        case .restore: "还原"
-        case .firstThird: isPortrait ? "上三分之一" : "左三分之一"
-        case .centerThird: "中三分之一"
-        case .lastThird: isPortrait ? "下三分之一" : "右三分之一"
-        case .firstTwoThirds: isPortrait ? "上三分之二" : "左三分之二"
-        case .lastTwoThirds: isPortrait ? "下三分之二" : "右三分之二"
-        case .previousDisplay: "上一屏"
-        case .nextDisplay: "下一屏"
+        case .leftHalf: name("左半屏")
+        case .rightHalf: name("右半屏")
+        case .topHalf: name("上半屏")
+        case .bottomHalf: name("下半屏")
+        case .center: name("居中")
+        case .maximize: name("最大化")
+        case .maxHeight: name("最大高度")
+        case .topLeft: name("左上角")
+        case .topRight: name("右上角")
+        case .bottomLeft: name("左下角")
+        case .bottomRight: name("右下角")
+        case .larger: name("放大")
+        case .smaller: name("缩小")
+        case .restore: name("还原")
+        case .firstThird: isPortrait ? name("上三分之一") : name("左三分之一")
+        case .centerThird: name("中三分之一")
+        case .lastThird: isPortrait ? name("下三分之一") : name("右三分之一")
+        case .firstTwoThirds: isPortrait ? name("上三分之二") : name("左三分之二")
+        case .lastTwoThirds: isPortrait ? name("下三分之二") : name("右三分之二")
+        case .previousDisplay: name("上一屏")
+        case .nextDisplay: name("下一屏")
         }
     }
 }

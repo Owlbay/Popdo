@@ -27,12 +27,13 @@ struct Blobs {
             try folder.setResourceValues(values)
         }
     }
-    /// 库里已经没有的（上次提交之后、删文件之前退出了）。
-    func removeOrphans(keeping ids: Set<Int64>) {
-        for place in [originals, thumbs] {
-            for file in (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? []
-            where Int64(file.deletingPathExtension().lastPathComponent).map(ids.contains) != true { try? FileManager.default.removeItem(at: file) }
-        }
+    /// 放图片的两个目录。
+    var places: [URL] { [originals, thumbs] }
+    /// 目录所在磁盘还能用多少字节，含系统可腾出的。读不到是 nil。
+    var freeSpace: Int? {
+        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // 外置盘不支持前一项，报 0，不能当成满了。
+        return values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? Int($0) : nil } ?? values?.volumeAvailableCapacity
     }
 
     // MARK: 写入

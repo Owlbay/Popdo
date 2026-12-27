@@ -1,6 +1,8 @@
 import Contracts
+import Foundation
 import Observation
 import TranslateCommon
+import Words
 
 /// 一扇窗的全部状态。不碰窗口，所以选区里的译文卡也用它，换一个 `stage` 就能从卡片搬进窗口。
 @MainActor @Observable package final class PanelModel {
@@ -28,7 +30,13 @@ import TranslateCommon
     package private(set) var routes: [RouteInfo] = []
     /// 这一扇窗用的路线，只管这一次（SVC-01）。用不了时仍是它，名称照样显示。
     package private(set) var route: RouteInfo
-    package private(set) var canPin = false
+    /// 这份译文是谁译的就写谁的，不看眼下选着哪条路线。
+    private var author: VendorCredit?
+    /// 译文旁要写明的出处，没有译文时为 nil。
+    package var credit: VendorCredit? { shown == nil ? nil : author }
+    private var hasPin = false
+    /// 贴图上写不下出处，非写不可的就不给钉。
+    package var canPin: Bool { hasPin && credit?.mustStay != true }
     private var canReview = false
     /// 刚复制成功，按钮上写 1.5 秒「已复制」。
     package private(set) var hasCopied = false
@@ -41,6 +49,8 @@ import TranslateCommon
     @ObservationIgnored package var focusSource: () -> Void = {}
     /// 把原文框连同撤销记录当场清空，不等界面下一次刷新。
     @ObservationIgnored package var eraseSource: () -> Void = {}
+    /// 在浏览器里打开出处。
+    @ObservationIgnored package var openLink: (URL) -> Void = { _ in }
 
     @ObservationIgnored private let tools: Tools
     /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。
@@ -72,7 +82,7 @@ import TranslateCommon
         case .lines(let lines): text = lines.map(\.text).joined(separator: "\n"); recognized = lines.count; self.lines = lines
         default: text = ""
         }
-        route = RouteInfo(id: .system, title: "系统翻译", symbol: "display", isExternal: false)
+        route = RouteInfo(id: .system, title: tr("系统翻译"), symbol: "display", isExternal: false)
         followPreference()
         watches = [tools.directory?.observe { [weak self] in self?.refresh() }, tools.preference?.changes.observe { [weak self] in self?.refresh() },
                    tools.handoff?.changes.observe { [weak self] in self?.refreshOffers() }].compactMap(\.self)
@@ -111,7 +121,7 @@ import TranslateCommon
         let found = routes.first { if case .service(let id) = wanted { $0.id.service == id } else { $0.id == .system } }
         if let found { route = found; return }
         switch wanted {
-        case .builtIn: route = RouteInfo(id: .system, title: engine(of: .system)?.title ?? "系统翻译", symbol: "display", isExternal: false)
+        case .builtIn: route = RouteInfo(id: .system, title: engine(of: .system)?.title ?? tr("系统翻译"), symbol: "display", isExternal: false)
         case .service(route.id.service): break   // 刚才还在，知道它属于哪个引擎，原因能说得更准
         case .service(let id): route = RouteInfo(id: TranslationRoute(engine: "", service: id), title: tools.preference?.title ?? "", symbol: "server.rack", isExternal: true)
         }
@@ -245,9 +255,10 @@ import TranslateCommon
         self.asksAtOnce = asksAtOnce
         let request = TranslationRequest(segments: Segments.split(input), from: from, to: to, route: route.id), version = source.current
         phase = .running(nil, partial: nil)
+        author = route.credit
         let run = engine.start(request, on: stage)
         self.run = run; self.request = request
-        hold = tools.owner.ledger.hold(label: "翻译", for: tools.owner)
+        hold = tools.owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: tools.owner)
         task = Task { [weak self, events = run.events] in
             for await event in events {
                 guard let self, version.isCurrent, checkOrigin() else { return }
@@ -323,7 +334,7 @@ import TranslateCommon
             let failure: ActionError?
             do throws(ActionError) { try await clipboard.write(.text(text)); failure = nil } catch { failure = error }
             guard let self, version.isCurrent else { return failure == nil }
-            if let failure { trouble = PanelCopy.reason(failure, or: "没有复制"); return false }
+            if let failure { trouble = PanelCopy.reason(failure, or: tr(key: .init("translate.copyFailed", defaultValue: "没有复制", comment: "译文下面的一句原因，不是标题"))); return false }
             hasCopied = true
             copied?.cancel()
             copied = Task { [weak self] in
@@ -336,18 +347,18 @@ import TranslateCommon
     private func refreshOffers() {
         let offers = Set((tools.handoff?.actions(at: .resultPanel, for: .lines, target: nil) ?? []).map(\.id))
         // 任何会话的动静都会通知到这里，没变就不刷新界面。
-        if canPin != offers.contains(Self.pin) { canPin.toggle() }
+        if hasPin != offers.contains(Self.pin) { hasPin.toggle() }
         if canReview != offers.contains(Self.review) { canReview.toggle() }
     }
     /// 贴出去的是独立的一份。
     @discardableResult package func pin() -> Task<Bool, Never>? {
         let lines = pairs
-        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: "没有钉住") : nil
+        return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: tr(key: .init("translate.pinFailed", defaultValue: "没有钉住", comment: "译文下面的一句原因，不是标题"))) : nil
     }
     /// 有拿不准的行，又开着识字的校对窗口。没有评分的也算拿不准；改过原文就不是那几行了。
     package var needsReview: Bool { recognized != nil && canReview && lines.contains { ($0.confidence ?? 0) < 0.9 } }
     /// 校对窗口拿到的是独立的一份，改了也不影响这里。
-    package func review() -> Task<Bool, Never>? { checkOrigin() && needsReview ? hand(lines, to: Self.review, or: "没有打开校对") : nil }
+    package func review() -> Task<Bool, Never>? { checkOrigin() && needsReview ? hand(lines, to: Self.review, or: tr("没有打开校对")) : nil }
     private func hand(_ lines: [TextLine], to action: ActionID, or other: String) -> Task<Bool, Never>? {
         guard let handoff = tools.handoff else { return nil }
         trouble = nil
@@ -383,11 +394,12 @@ import TranslateCommon
         case .copy: copy()
         case .pickPart: focusSource()
         case .useSystem: if let system = routes.first(where: { !$0.isExternal }) { setRoute(system) }
-        case .editKey, .setUp: openServices()
+        case .editKey, .editSecret, .setUp: openServices()
         case .openFeature: tools.reveal?.reveal(tools.directory?.engines.first.map { .component($0.id) } ?? .feature("translate"))
         case .changeService, .pickSource, .pickTarget: break
         }
     }
+    package func openCredit() { if let link = credit?.link { openLink(link) } }
     package func openServices() { tools.reveal?.reveal(.services(purpose: "translate")) }
 
     // MARK: 收场

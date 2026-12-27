@@ -121,7 +121,7 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         let gate = Gate()
         Reader.script.perform = { [holder] call, _ throws(ActionError) in await gate.wait(); try holder.attach(for: call); return .empty }
         let task = try await table.open()
-        table.choose("代读")
+        table.click("reader.permit")
         #expect(await eventually { gate.arrivals == 1 } && !isShown)
         gate.open()
         #expect(await eventually { table.isReady && session.accessory == "reader.permit" } && isShown)
@@ -393,10 +393,10 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         #expect(container.frame == CGRect(x: 100, y: 164, width: 470, height: 44 + 10 + 122))
         #expect(container.convert(plate.bounds, from: plate) == CGRect(x: 0, y: 122 + 10, width: 470, height: 44) && hung.frame == CGRect(x: 0, y: 0, width: 470, height: 122))
         #expect(container.subviews.count == 2)                                    // 卡自带底板，没有再垫
-        // 放宽多出来的空在「更多」与「取消」之间，「复制图片」贴右边。
-        let copy = try #require(table.button("copy")), more = try #require(table.button("more")), cancel = try #require(table.button("cancel"))
+        // 放宽多出来的空在最后一个工具与「取消」之间，「复制图片」贴右边。
+        let copy = try #require(table.button("copy")), last = try #require(table.button("retake5")), cancel = try #require(table.button("cancel"))
         func x(_ view: NSView) -> CGRect { container.convert(view.bounds, from: view) }
-        #expect(x(copy).maxX == 464 && x(cancel).minX - x(more).maxX > 40 && table.buttons.map { $0.identifier!.rawValue } == order)
+        #expect(x(copy).maxX == 464 && x(cancel).minX - x(last).maxX > 20 && table.buttons.map { $0.identifier!.rawValue } == order)
         table.escape(); table.layOut()
         #expect(container.frame == before)
         table.escape()
@@ -424,7 +424,7 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         var icons = 0
         for _ in container.controls {
             table.press(48, "\t"); table.layOut()
-            guard let button = session.stages[0].panel.firstResponder as? ToolButton, button.imagePosition == .imageOnly else { #expect(plate == nil); continue }
+            guard let button = session.stages[0].panel.firstResponder as? ToolButton, button.identifier?.rawValue != "copy" else { #expect(plate == nil); continue }
             icons += 1
             let plate = try #require(plate), place = overlay.convert(plate.bounds, from: plate)
             #expect(!place.intersects(overlay.convert(hung.bounds, from: hung)) && overlay.bounds.contains(place), "\(button.toolTip ?? "")")

@@ -1,6 +1,7 @@
 import Look
 import SwiftUI
 import UniformTypeIdentifiers
+import Words
 
 /// 「排除的应用」：这些应用的窗口不排，它们在前台时快捷键也还给它们。
 struct ExcludedTab: View {
@@ -10,15 +11,15 @@ struct ExcludedTab: View {
     var body: some View {
         CardGroup {
             if model.settings.excluded.isEmpty {
-                SettingsRow(.item, "排除的应用") {
-                    Button("添加应用", systemImage: "plus") { isPicking = true }.controlSize(.large).accessibilityIdentifier("windows.exclude.add")
+                SettingsRow(.item, tr("排除的应用")) {
+                    Button(tr("添加应用"), systemImage: "plus") { isPicking = true }.controlSize(.large).accessibilityIdentifier("windows.exclude.add")
                 }
             } else {
                 ForEach(model.settings.excluded, id: \.bundleID, content: row)
                 Button { isPicking = true } label: {
                     HStack(spacing: 11) {
                         Image(systemName: "plus").font(.system(size: 13)).frame(width: 15)
-                        Text("添加应用").font(.system(size: 13))
+                        Text(tr("添加应用")).font(.system(size: 13))
                         Spacer(minLength: 0)
                     }.padding(.horizontal, 14).frame(height: 44).contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityIdentifier("windows.exclude.add")
@@ -38,7 +39,7 @@ struct ExcludedTab: View {
             Spacer(minLength: 0)
             Button { model.update { $0.excluded.removeAll { $0.bundleID == app.bundleID } } } label: {
                 Image(systemName: "minus").font(.system(size: 13)).frame(width: 30, height: 26).contentShape(.rect)
-            }.buttonStyle(.plain).help("移除").accessibilityLabel("移除「\(name)」").accessibilityIdentifier("windows.exclude.remove.\(app.bundleID)")
+            }.buttonStyle(.plain).help(tr("移除")).accessibilityLabel(tr("移除「\(name)」")).accessibilityIdentifier("windows.exclude.remove.\(app.bundleID)")
         }.padding(.horizontal, 14).frame(height: 44)
     }
 }

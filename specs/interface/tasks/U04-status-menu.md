@@ -50,7 +50,7 @@ Tray、Menu、MenuDark、BaseMenuAll、BaseMenuAllDark、BaseMenuStates、LongPi
 
 ## 完成标准
 
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过，含新增的「分层菜单」「菜单栏图标」。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过，含新增的「分层菜单」「菜单栏图标」。
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `grep -n "MacToolkit\|拷贝\|插件中心" App/Shell/StatusMenu.swift App/Shell/HostComponent.swift App/Shell/MainMenu.swift` 只剩别名里的「插件中心」。
 - [ ] `grep -n "static let symbol" App/Shell/StatusMenu.swift` 仍有输出（留给 U12 删）。

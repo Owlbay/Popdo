@@ -148,6 +148,20 @@ import Testing
         #expect(snapshot.entries.map { snapshot.reason(for: $0) } == [nil, nil, "被系统盖住"] && snapshot.entries[1].trouble == nil)
         #expect(snapshot.lookup(Keystroke(minimize)) == ["最小化", " 最小化\n", "压缩图片-"])
     }
+    /// 系统快捷键的名称跟系统语言，菜单跟那个应用自己的语言：界面英文而系统中文、系统英文而应用中文、系统中文而应用英文。
+    @Test(arguments: [("最小化", "Minimize", "最小化"), ("Minimize", "最小化", "最小化"), ("最小化", "Minimize", "Minimize")])
+    func 不报_两边语言不同的同一项(title: String, other: String, item: String) {
+        var shortcut = KeyEntry.entries(from: SystemKeyList(shortcuts: [system(title, minimize, id: 233)]))[0]
+        shortcut.searchNames = SearchNames(title: [other])
+        let others = [shortcut] + [item, "压缩图片"].map { KeyEntry(id: "menu:\($0)", title: $0, detail: "窗口", keys: [Keystroke(minimize)], source: .app(menu: "窗口")) }
+        let snapshot = KeySnapshot(own: OwnKeys(), others: others, hasSystem: true, app: .loaded(name: "画板", partial: false))
+        #expect(snapshot.entries.map { snapshot.reason(for: $0) } == [nil, nil, "被系统盖住"])
+        #expect(snapshot.lookup(Keystroke(minimize)) == [title, item, "压缩图片-"])
+    }
+    @Test func 系统快捷键带着另一种语言的名称进目录() async {
+        let one = system("最小化", minimize, id: 233), snapshot = await Desk(shortcuts: [one]).all()
+        #expect(snapshot.entries.first?.searchNames == one.searchNames && !one.searchNames.title.isEmpty)
+    }
     @Test func 不报_系统项互相重复() async {
         let snapshot = await Desk(shortcuts: [system("应用程序窗口", down), system("显示桌面", down, id: 36)]).all()
         #expect(snapshot.entries.allSatisfy { $0.trouble == nil } && snapshot.lookup(Keystroke(down)) == ["应用程序窗口", "显示桌面"])
@@ -159,7 +173,7 @@ import Testing
     }
     @Test func 不报_前台是自己() async {
         let desk = Desk([own("区域截图", more)], menu: [menu("全选同类", more)]), before = desk.directory.ownSnapshot()
-        #expect(await desk.directory.adding(app: getpid(), named: "一下", to: before) == before)
+        #expect(await desk.directory.adding(app: getpid(), named: "Popdo", to: before) == before)
         #expect(before.app == nil && desk.reads.withLock(\.isEmpty))
     }
 

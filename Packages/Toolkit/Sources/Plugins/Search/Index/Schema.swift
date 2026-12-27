@@ -6,7 +6,7 @@ enum Schema {
     static let file = "index.sqlite"
 
     /// `entry.kind`。
-    enum Kind { static let file: Int64 = 0, folder: Int64 = 1, link: Int64 = 2, /* 自己不列、里面要列，如关了「应用包内部」时的应用 */ passage: Int64 = 3 }
+    enum Kind { static let file: Int64 = 0, folder: Int64 = 1, link: Int64 = 2, /* 自己不列，如关了「应用包内部」时的应用、略过的缓存文件夹 */ passage: Int64 = 3 }
     /// `root.mode`：平时、首次扫描、重建。
     enum Mode { static let normal: Int64 = 0, scanning: Int64 = 1, rebuilding: Int64 = 2 }
 
@@ -57,6 +57,8 @@ enum Schema {
         try database.run("pragma synchronous = normal")
         try database.run("pragma temp_store = memory")
         try database.run("create temp table moved(id integer primary key)")
+        // 被内置规则略过的文件夹，各记着命中哪条；都是 `kind = 3`。后加的表：版本号一变，老索引就要整个重扫，所以不写进上面的清单，每次打开时补。
+        try database.run("create table if not exists skipped(entry integer primary key, rule text not null)")
         return database
     }
 
@@ -84,6 +86,13 @@ enum Relative {
         if outer.isEmpty { return inner.split(separator: "/").map(String.init) }
         guard inner.hasPrefix(outer + "/") else { return nil }
         return inner.dropFirst(outer.count + 1).split(separator: "/").map(String.init)
+    }
+    static func join(_ base: String, _ path: String) -> String { base.isEmpty || path.isEmpty ? base + path : base + "/" + path }
+    /// 上一级在哪里，自己叫什么。卷根没有。
+    static func split(_ relative: String) -> (parent: String, name: String)? {
+        if relative.isEmpty { return nil }
+        guard let slash = relative.lastIndex(of: "/") else { return ("", relative) }
+        return (String(relative[..<slash]), String(relative[relative.index(after: slash)...]))
     }
 }
 extension Database {

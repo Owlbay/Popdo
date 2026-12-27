@@ -1,4 +1,4 @@
-# MacToolkit「截图标注版」实现设计
+# Popdo「截图标注版」实现设计
 
 供 T01、T02、T03、T04、T10、T15、T16、T17 的实现者共同遵守。需求以 `specs/native-toolkit/spec.md` 为准，本文只规定代码怎么分、接口长什么样。两者冲突时停下来问，不要自行改接口。
 
@@ -90,7 +90,7 @@ flowchart TD
 - 越界导入、未声明的服务、任何组件导入 `StillCapture`，都由 `ContractsTests/DependencyTests.swift` 检查，随每次 `swift test` 运行。不靠编译开关：实测 `--explicit-target-dependency-import-check error` 只在干净构建时拦下，紧接着的增量构建就放过，默认不开时不报错。
 
 ```text
-MacToolkit.xcodeproj/project.pbxproj     T01 建好后不再改
+Popdo.xcodeproj/project.pbxproj          T01 建好后不再改
 Config/                                  T01  Base / App / AppTests .xcconfig，Signing.local.xcconfig.example
 App/
 ├─ Shell/                                T01  main、AppDelegate、InstanceLock、MainMenu、HostComponent、菜单；Search/ 搜索面板
@@ -324,6 +324,7 @@ stateDiagram-v2
 5. 选区坐标统一为该屏**像素**、左上原点、整数。视图坐标只在绘制和命中时换算，裁剪直接用像素，两种缩放才能对齐到同一边缘。
 6. 几何计算（拖边、方向键微调、停在屏幕边缘、工具栏避让）写成不依赖 AppKit 窗口的纯函数，单独测试。
 7. 目标窗口关闭**不结束**截图：撤高亮、`target` 置 nil、发 `changes`、在选区层提示「窗口已关闭　点按窗口重选」，`confirmed()` 继续等。只有断屏、锁屏、休眠抛 `.stale`，而且之后一直抛。点定后才发现窗口没了，由 `image()` 抛 `.stale` 并回到选择。
+   区域模式的圈选不走这条：选中的是冻结画面上的一块，窗口随后关闭不影响。控件位置由 `ScreenElements` 直接向窗口所属应用查询（问整个系统只会问到选区层自己），单次限时、同时只问一个，答案晚到或对方不答就只认窗口。
 8. `stepAside()` 藏起选区层并交出键盘焦点，但冻结画面、选区与账本记录都不动。实测 `NSSavePanel` 的默认层级是 0，主菜单是 24；选区层要盖住菜单栏，所以不让开就一定压住面板。让开期间断屏、锁屏照常处理。
 9. 静态选区不占用实时采集：让开后的预览与录制由接收方独立申请，不能因为选区还在就报 `.busy`。
 10. 全应用一个选区中心，按 Owner 各发一份门面，在 `Selection+Registration.swift` 里登记：
@@ -413,7 +414,7 @@ extension Registration {
 
 - 样例 `ShotComponent` 的 `perform` 骨架可以保留：`begin → attach → 循环 { confirmed → deliver }`，失败留在循环里重试，包括窗口刚好关闭时 `image()` 抛的 `.stale`。
 - 弹保存面板、确认框或转实时采集之前都先 `stepAside()`，取消或失败后恢复，成功直接 `close()`。样例的 `aside` 已是这个写法。
-- 工具栏不认识任何具体动作，按 `placement` 排。顺序：画笔 10、荧光笔 20、马赛克 30、遮挡 40、识字 50、翻译 60、钉住 70；`more` 层进「更多」菜单，取消、复制固定在末尾。
+- 工具栏不认识任何具体动作，按 `placement` 排。顺序：画笔 10、荧光笔 20、马赛克 30、遮挡 40、识字 50、翻译 60、钉住 70；`primary` 在前、`more` 在后，全部摆出来，放不下才从末尾收进「更多」。取消、复制固定在末尾。
 - 实现 `control(.reveal, …)`：截图中再次触发时把选区带回最前。样例没有实现。
 - `handoff.changes` 与 `session.changes` 触发时都重建按钮：前者是组件开关，后者是选定位置。只订阅前者，录屏、长截图按钮永远不出现。放不下时先收起次要按钮，「复制」始终可见。
 - 交接时总是带上 `target`，接收方可以在原位置打开。
@@ -467,7 +468,7 @@ extension Registration {
 
 ```bash
 swift test --package-path Packages/Toolkit
-xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test
+xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test
 ```
 
 ## 10. 工程、签名与装配（T01）
@@ -479,6 +480,7 @@ xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test
 | 沙盒 | 不开 | 后续要操作其他应用的窗口与读取任意目录 |
 | hardened runtime | 两种配置都写 YES | Release 按加固运行，实测 ad hoc 签名能启动。ad hoc 的 Debug 构建里 Xcode 会自动关掉；强行打开时库校验拦下调试动态库，应用起不来 |
 | `get-task-allow` | Release 不注入 | 否则任何调试器都能附加，加固失去意义 |
+| 符号表 | Release 从可执行文件里去掉，另存在 `Popdo.app.dSYM`；Debug 保留 | 带着它应用有 36.94 MiB，超过 35 MiB，去掉后 17.62 MiB。崩溃记录要用同一次构建的 dSYM 才能还原出函数名，发出去的每一版都要留着 |
 | 默认签名 | ad hoc（`-`） | 本机目前没有代码签名证书 |
 
 ```mermaid
@@ -492,7 +494,7 @@ flowchart LR
 
 预计 ad hoc 签名每次重建后身份都会变，屏幕录制授权可能要重新给；这一点**没有实测**。T10 开始真机测试前，建议用户先在 Xcode 里建一个个人开发证书。
 
-声明以源码为准：`MacToolkit.xcodeproj/project.pbxproj`、`Config/Base.xcconfig`、`Config/App.xcconfig`、`Config/AppTests.xcconfig`、`Config/Signing.local.xcconfig.example`、`Packages/Toolkit/Package.swift`、`App/Composition/Registration.swift`、`App/Composition/Plugins.swift`、`App/Composition/Capture/Shot+Registration.swift`、`App/Composition/Composition.swift`、`App/Shell/HostComponent.swift`、`App/Shell/AppDelegate.swift`、`App/Shell/InstanceLock.swift`、`App/Shell/MainMenu.swift`、`App/Shell/System/Prompt.swift`、`App/Shell/System/SystemPermissions.swift`。
+声明以源码为准：`Popdo.xcodeproj/project.pbxproj`、`Config/Base.xcconfig`、`Config/App.xcconfig`、`Config/AppTests.xcconfig`、`Config/Signing.local.xcconfig.example`、`Packages/Toolkit/Package.swift`、`App/Composition/Registration.swift`、`App/Composition/Plugins.swift`、`App/Composition/Capture/Shot+Registration.swift`、`App/Composition/Composition.swift`、`App/Shell/HostComponent.swift`、`App/Shell/AppDelegate.swift`、`App/Shell/InstanceLock.swift`、`App/Shell/MainMenu.swift`、`App/Shell/System/Prompt.swift`、`App/Shell/System/SystemPermissions.swift`。
 
 ## 11. 设置窗与首次打开（界面改版）
 
@@ -500,7 +502,7 @@ flowchart LR
 
 | 部分 | 代码 | 约定 |
 |---|---|---|
-| 窗口与侧栏（U07） | `App/Settings/TapSettingsWindow`、`SidebarEntry`、`SidebarModel`、`SidebarView` | 820 × 560，最小 640 × 420，自动保存名 `tapSettings`。调用方用一个闭包供页，每页一个 `SidebarEntry`（分上段、功能段，带灰显、运行中、需要处理、可查找的组件与动作）；框架管侧栏、查找、筛选。页面用 `searchMark(_:)` 标出可被查找定位的块。`isListed` 为假的页只在指定打开时出现 |
+| 窗口与侧栏（U07） | `App/Settings/PopdoSettingsWindow`、`SidebarEntry`、`SidebarModel`、`SidebarView` | 820 × 560，最小 640 × 420，自动保存名 `popdoSettings`。调用方用一个闭包供页，每页一个 `SidebarEntry`（分上段、功能段，带灰显、运行中、需要处理、可查找的组件与动作）；框架管侧栏、查找、筛选。页面用 `searchMark(_:)` 标出可被查找定位的块。`isListed` 为假的页只在指定打开时出现 |
 | 功能页与「功能」总页（U08） | `App/Settings/Features/` | `PluginCenterModel.entries(shortcuts:restart:)` 给出总页（`features`）和各功能页（编号即功能 ID） |
 | 逐项处理窗（U09） | `App/Settings/Unsaved/` | 入口 `UnsavedSheet.ask(…)`，场合（关闭功能或退出）由发起方事先记下，经 `runtime.askUnsaved` 接入 |
 | 权限与数据页（U10） | `App/Settings/PermissionsData/` | 页面编号 `permissions`；打开页面只查权限状态，不触发授权 |

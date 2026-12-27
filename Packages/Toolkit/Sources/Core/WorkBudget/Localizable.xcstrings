@@ -1,0 +1,46 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "使用中的缓存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cached data"
+          }
+        }
+      }
+    },
+    "处理中的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "work in progress"
+          }
+        }
+      }
+    },
+    "画面太大，请缩小范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The area is too large. Select a smaller one."
+          }
+        }
+      }
+    },
+    "磁盘空间不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough disk space"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,6 +1,7 @@
 import Contracts
 import Foundation
 import SearchCommon
+import Words
 
 /// 文件功能关着时留下的索引没有人在用，磁盘缺空间时先让它出来（LIT-04）。目录清单在偏好里，下次开启照它从头扫。
 /// 有目录停在用户按的「暂停」上时不算：它不会自己重新扫，删了就一直查不到。
@@ -25,7 +26,7 @@ import SearchCommon
         guard size != bytes else { return }
         item = nil; bytes = 0
         guard let folder, size > 0 else { return }
-        item = try? workload.cache("目录索引", in: .disk(folder), bytes: Int(size)) { [weak self] in try Self.onMain { try self?.discard() } }
+        item = try? workload.cache(tr("目录索引"), in: .disk(folder), bytes: Int(size)) { [weak self] in try Self.onMain { try self?.discard() } }
         if item != nil { bytes = size }
     }
     /// 此刻可以让出来的那个目录。

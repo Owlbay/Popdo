@@ -1,32 +1,33 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 贴图：每张一扇浮窗，各自持有自己的内容，来源关掉或停用都不受影响（PIN-01）。
 public final class PinComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "capture.pin", title: "贴图", summary: "把图片或文字钉在最前", enabledByDefault: true,
+        id: "capture.pin", title: name("贴图"), summary: tr("把图片或文字钉在最前"), enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: "capture.pin.pin", title: "钉住", aliases: ["贴图", "图钉", "钉图", "置顶"], symbol: "pin",
+            ActionDescriptor(id: "capture.pin.pin", title: name("钉住"), aliases: synonyms("贴图、图钉、钉图、置顶"), symbol: "pin",
                              accepts: [.image, .text, .lines],
                              entries: [.selectionToolbar, .editorToolbar, .resultPanel, .intake, .service], placement: .init(.primary, 70)),
-            ActionDescriptor(id: "capture.pin.fromClipboard", title: "从剪贴板钉住", aliases: ["贴图", "图钉", "钉图", "置顶", "钉住剪贴板"], symbol: "pin",
+            ActionDescriptor(id: "capture.pin.fromClipboard", title: name("从剪贴板钉住"), aliases: synonyms("贴图、图钉、钉图、置顶、钉住剪贴板"), symbol: "pin",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 70)),
-            ActionDescriptor(id: "capture.pin.hideAll", title: "隐藏全部贴图", aliases: ["隐藏图钉"], symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
-            ActionDescriptor(id: "capture.pin.restoreAll", title: "显示隐藏的贴图", aliases: ["恢复全部贴图", "显示贴图", "显示图钉"], symbol: "eye", role: .whileLive, placement: .init(.more, 72), entryTitles: [.settings: "显示"]),
+            ActionDescriptor(id: "capture.pin.hideAll", title: name("隐藏全部贴图"), aliases: synonyms("隐藏图钉"), symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
+            ActionDescriptor(id: "capture.pin.restoreAll", title: name("显示隐藏的贴图"), aliases: synonyms("恢复全部贴图、显示贴图、显示图钉"), symbol: "eye", role: .whileLive, placement: .init(.more, 72), entryTitles: [.settings: tr("显示")]),
             // 贴图从不主动拿键盘，没有它，只用键盘或旁白的人够不到贴图（HST-07）。
-            ActionDescriptor(id: "capture.pin.focus", title: "用键盘操作贴图", aliases: ["选中贴图", "切换贴图"], symbol: "keyboard", role: .whileLive, placement: .init(.more, 73)),
+            ActionDescriptor(id: "capture.pin.focus", title: name("用键盘操作贴图"), aliases: synonyms("选中贴图、切换贴图"), symbol: "keyboard", role: .whileLive, placement: .init(.more, 73)),
             // 穿透的贴图鼠标点不到，角上的按钮也可能被挡住，所以要有一条不靠鼠标的路（PIN-05）。
-            ActionDescriptor(id: "capture.pin.cancelThrough", title: "取消鼠标穿透", aliases: ["取消穿透", "鼠标穿透", "贴图点不到"], symbol: "cursorarrow.and.square.on.square.dashed", role: .whileLive, placement: .init(.more, 74)),
+            ActionDescriptor(id: "capture.pin.cancelThrough", title: name("取消鼠标穿透"), aliases: synonyms("取消穿透、鼠标穿透、贴图点不到"), symbol: "cursorarrow.and.square.on.square.dashed", role: .whileLive, placement: .init(.more, 74)),
             // 还在问的时候再按不另开一扇窗，把开着的那扇带回来。
-            ActionDescriptor(id: "capture.pin.closeAll", title: "关闭全部贴图…", aliases: ["全部关闭", "关闭贴图", "关闭图钉"], symbol: "xmark", role: .whileLive, onRepeat: .reveal,
-                             placement: .init(.more, 75), entryTitles: [.settings: "全部关闭…"]),
-            .fixedKey("capture.pin.key.close", "关闭", in: .pin, KeyCombo(13, .command)),
-            .fixedKey("capture.pin.key.copy", "复制", in: .pin, KeyCombo(8, .command)),
+            ActionDescriptor(id: "capture.pin.closeAll", title: name("关闭全部贴图…"), aliases: synonyms("全部关闭、关闭贴图、关闭图钉"), symbol: "xmark", role: .whileLive, onRepeat: .reveal,
+                             placement: .init(.more, 75), entryTitles: [.settings: tr("全部关闭…")]),
+            .fixedKey("capture.pin.key.close", tr("关闭"), in: .pin, KeyCombo(13, .command)),
+            .fixedKey("capture.pin.key.copy", tr("复制"), in: .pin, KeyCombo(8, .command)),
         ],
         optional: [Capability.curtain.id, Capability.clipboard.id, Capability.imageFiles.id,
                    Capability.handoff.id, Capability.systemEvents.id, Capability.unsaved.id],
-        background: "有贴图时留意锁屏和显示器变化，关掉最后一张即停止", symbol: "pin")
+        background: tr("有贴图时留意锁屏和显示器变化，关掉最后一张即停止"), symbol: "pin")
 
     @MainActor package final class Pin {
         package let content: Content, panel: PinPanel
@@ -135,10 +136,10 @@ public final class PinComponent: Component {
         guard !pins.isEmpty else { return [] }
         let hidden = pins.count { $0.hidden || $0.hiddenByLock }, show: ActionID = "capture.pin.restoreAll", close: ActionID = "capture.pin.closeAll"
         // 界面规格第 5 节：菜单只列藏着的和穿透的，各带张数，点那一行就执行。
-        let menu = [Holding(title: "显示隐藏的贴图", symbol: "eye.slash", count: hidden, action: show),
-                    Holding(title: "取消穿透", symbol: PinMarks.throughSymbol, count: pins.count { $0.panel.isThrough }, action: "capture.pin.cancelThrough")].filter { $0.count > 0 }
-        return [Holding(title: "\(pins.count) 张贴图", symbol: "pin", count: 0, action: hidden > 0 ? show : close,
-                        detail: hidden > 0 ? "\(hidden) 张隐藏" : nil, more: hidden > 0 ? [close] : [], menu: menu)]
+        let menu = [Holding(title: tr("显示隐藏的贴图"), symbol: "eye.slash", count: hidden, action: show),
+                    Holding(title: tr("取消穿透"), symbol: PinMarks.throughSymbol, count: pins.count { $0.panel.isThrough }, action: "capture.pin.cancelThrough")].filter { $0.count > 0 }
+        return [Holding(title: tr("\(pins.count) 张贴图"), symbol: "pin", count: 0, action: hidden > 0 ? show : close,
+                        detail: hidden > 0 ? tr("\(hidden) 张隐藏") : nil, more: hidden > 0 ? [close] : [], menu: menu)]
     }
 
     private func add(_ content: Content, at target: ScreenTarget?) throws(ActionError) {
@@ -167,25 +168,26 @@ public final class PinComponent: Component {
         } catch { content.release(); throw error }
     }
     /// 同一秒钉的几张加序号：全部保存到同一个文件夹时，后一张的默认名不能与前一张相同。
-    private func nextFileName() -> String {
+    func nextFileName() -> String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX"); format.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let now = format.string(from: .now)
         stamp = (now, now == stamp.text ? stamp.uses + 1 : 1)
-        return "贴图 \(now)" + (stamp.uses > 1 ? " \(stamp.uses)" : "")
+        return tr("贴图 \(now)") + (stamp.uses > 1 ? " \(stamp.uses)" : "")
     }
     private static func face(of content: Content, number: Int) throws(ActionError) -> (PinBoard.Body, String) {
         let rows: [TextPage.Row]
         switch content {
-        case .image(let image): return (.image(PinImageView(image)), "贴图 \(number)（\(image.width) × \(image.height)）")
+        case .image(let image): return (.image(PinImageView(image)), tr("贴图 \(String(number))（\(String(image.width)) × \(String(image.height))）"))
         case .text(let text):
             rows = text.trimmingCharacters(in: .newlines).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { .init(text: String($0)) }
         case .lines(let lines): rows = lines.map { .init(text: $0.text, translation: $0.translation) }
         default: throw .notAccepted
         }
         guard let first = rows.lazy.map({ $0.text.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty })
-        else { throw .failed(.internalError, "没有可以钉住的文字") }
-        return (.text(PinTextView(rows)), "贴图 \(number)（\(first.prefix(12))\(first.count > 12 ? "…" : "")）")
+        else { throw .failed(.internalError, tr("没有可以钉住的文字")) }
+        let excerpt = "\(first.prefix(12))\(first.count > 12 ? "…" : "")"
+        return (.text(PinTextView(rows)), tr("贴图 \(String(number))（\(excerpt)）"))
     }
     /// 有截图位置就贴在原处，否则放在指针所在的屏幕上、已有贴图旁边。
     private func spot(for natural: CGSize, isImage: Bool, at target: ScreenTarget?) -> CGRect {
@@ -336,21 +338,21 @@ public final class PinComponent: Component {
             updateBar()
         }
     }
-    private func tools(for pin: Pin) -> [[NSView]] {
+    func tools(for pin: Pin) -> [[NSView]] {
         func button(_ name: String, _ symbol: String, _ key: String? = nil, _ body: @escaping (PinComponent, Pin) -> Void) -> NSView {
             FloatingBarButton(name, symbol: symbol, key: key) { [weak self, weak pin] in if let self, let pin { body(self, pin) } }
         }
         let first = offer(for: pin)
         shownOffer = first?.id
-        let more = FloatingBarButton("更多", symbol: "ellipsis", key: "⌘K") { [weak self, weak pin] in
+        let more = FloatingBarButton(tr("更多"), symbol: "ellipsis", key: "⌘K") { [weak self, weak pin] in
             if let bar = self?.bar.contentView { pin?.panel.openMenu(at: CGPoint(x: 0, y: -4), in: bar) }
         }
         more.cell?.setAccessibilityRole(.menuButton)
         return [
-            [button("不透明度", PinBar.opacitySymbol) { $0.tune($1) }],
+            [button(tr("不透明度"), PinBar.opacitySymbol) { $0.tune($1) }],
             [first.map { action in button(action.title, action.symbol) { if !$0.bar.isRepeatedClick { $0.hand($1, to: action.id) } } },
-             clipboard == nil ? nil : button("复制", "square.on.square", "⌘C") { $0.copy($1) }, more].compactMap(\.self),
-            [button("关闭", "xmark", "⌘W") { $0.close($1) }],
+             clipboard == nil ? nil : button(tr("复制"), "square.on.square", "⌘C") { $0.copy($1) }, more].compactMap(\.self),
+            [button(tr("关闭"), "xmark", "⌘W") { $0.close($1) }],
         ]
     }
     private func tune(_ pin: Pin) {
@@ -381,12 +383,12 @@ public final class PinComponent: Component {
             item.isHidden = true; item.allowsKeyEquivalentWhenHidden = true
             return item
         }
-        let kind = pin.content.kind
+        let kind = pin.content.kind, zoomIn = tr(key: .init("view.zoomIn", defaultValue: "放大", comment: "看图时放大"))
         var items: [NSMenuItem] = []
-        if clipboard != nil { items.append(PinMenuItem("复制", symbol: "square.on.square", key: "c", run: act { $0.copy($1) })) }
+        if clipboard != nil { items.append(PinMenuItem(tr("复制"), symbol: "square.on.square", key: "c", run: act { $0.copy($1) })) }
         if files != nil {
-            items.append(PinMenuItem(kind == .image ? "保存…" : "存为图片…", symbol: "square.and.arrow.down", key: "s", isEnabled: savers == 0, run: act { me, pin in
-                me.run(pin, done: "已保存", isAsking: true) { content, chosen async throws(ActionError) in try await me.save(pin, content, onChosen: chosen) }
+            items.append(PinMenuItem(kind == .image ? tr("保存…") : tr("存为图片…"), symbol: "square.and.arrow.down", key: "s", isEnabled: savers == 0, run: act { me, pin in
+                me.run(pin, done: tr("已保存"), isAsking: true) { content, chosen async throws(ActionError) in try await me.save(pin, content, onChosen: chosen) }
             }))
         }
         if let handoff {
@@ -394,24 +396,24 @@ public final class PinComponent: Component {
                 PinMenuItem(action.title, symbol: action.symbol, run: act { $0.hand($1, to: action.id) })
             }
         }
-        let opacity = PinMenuItem("不透明度", symbol: PinBar.opacitySymbol, run: act { $0.tune($1) })
+        let opacity = PinMenuItem(tr("不透明度"), symbol: PinBar.opacitySymbol, run: act { $0.tune($1) })
         opacity.badge = NSMenuItemBadge(string: PinBar.percent(pin.panel.alphaValue))
         items += [
             .separator(),
-            zoom("放大", "+", by: 1.25), zoom("放大", "=", by: 1.25), zoom("缩小", "-", by: 1 / 1.25),   // 不按 ⇧ 也能放大
-            PinMenuItem("原尺寸", symbol: "1.square", key: "0", isEnabled: !pin.panel.isOriginal, run: act { $1.panel.restoreSize() }),
+            zoom(zoomIn, "+", by: 1.25), zoom(zoomIn, "=", by: 1.25), zoom(tr(key: .init("view.zoomOut", defaultValue: "缩小", comment: "看图时缩小")), "-", by: 1 / 1.25),   // 不按 ⇧ 也能放大
+            PinMenuItem(tr("原尺寸"), symbol: "1.square", key: "0", isEnabled: !pin.panel.isOriginal, run: act { $1.panel.restoreSize() }),
             opacity,
-            PinMenuItem("鼠标穿透", symbol: PinMarks.throughSymbol, isOn: pin.panel.isThrough, run: act { $0.setThrough(!$1.panel.isThrough, $1) }),
+            PinMenuItem(tr("鼠标穿透"), symbol: PinMarks.throughSymbol, isOn: pin.panel.isThrough, run: act { $0.setThrough(!$1.panel.isThrough, $1) }),
             .separator(),
-            PinMenuItem("隐藏全部贴图", symbol: "eye.slash", run: act { me, _ in me.hideAll() }),
-            PinMenuItem("关闭", symbol: "xmark", key: "w", run: act { me, pin in me.close(pin) }),
+            PinMenuItem(tr("隐藏全部贴图"), symbol: "eye.slash", run: act { me, _ in me.hideAll() }),
+            PinMenuItem(tr("关闭"), symbol: "xmark", key: "w", run: act { me, pin in me.close(pin) }),
         ]
         return items
     }
 
     private func copy(_ pin: Pin) {
         guard let clipboard else { return }
-        run(pin, done: "已复制") { content, _ async throws(ActionError) in try await clipboard.write(content) }
+        run(pin, done: tr("已复制")) { content, _ async throws(ActionError) in try await clipboard.write(content) }
     }
     private func hand(_ pin: Pin, to action: ActionID) {
         guard let handoff else { return }
@@ -441,13 +443,13 @@ public final class PinComponent: Component {
         if pin.panel.isVisible { return pin.panel.notify(text, isError: true) }
         notice.show(text, over: place, in: areas.first { $0.intersects(place) } ?? areas.first ?? place, isError: true)
     }
-    private static func text(for error: ActionError) -> String {
+    static func text(for error: ActionError) -> String {
         switch error {
         case .failed(_, let text), .needsSetup(let text): text
-        case .disabled, .missing, .notAccepted: "这个功能现在不可用"
-        case .busy: "正在忙，稍后再试"
-        case .needsPermission: "还没有得到系统授权"
-        case .cancelled, .stale: "没有完成，再试一次"
+        case .disabled, .missing, .notAccepted: tr("这个功能现在不可用")
+        case .busy: tr("正在忙，稍后再试")
+        case .needsPermission: tr("缺少权限，在「\(Permission.settingsPath)」里允许")
+        case .cancelled, .stale: tr("没有完成，再试一次")
         }
     }
 
@@ -471,7 +473,7 @@ public final class PinComponent: Component {
                 let content = try pin.content.transferred(to: owner)
                 defer { content.release() }
                 try await save(pin, content)
-            }, detail: pin.hidden || pin.hiddenByLock ? "隐藏中" : "钉在最前", thumbnail: pin.thumbnail, savedLocation: { pin.savedURL }, reveal: { [weak self, weak pin] in if let self, let pin { reveal(pin) } })
+            }, detail: pin.hidden || pin.hiddenByLock ? tr("隐藏中") : tr("钉在最前"), thumbnail: pin.thumbnail, savedLocation: { pin.savedURL }, reveal: { [weak self, weak pin] in if let self, let pin { reveal(pin) } })
         }
     }
 

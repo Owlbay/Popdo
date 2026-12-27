@@ -73,7 +73,7 @@ def closed(T,*names,sys='42'):
     d={'固定按键':gh(T,'固定按键','16',False),'应用':gh(T,APP,'',False,appi()),'系统':gh(T,'系统',sys,False),NAME:gh(T,NAME,'7',False)}
     return [d[n] for n in names]
 def main(T,file,title):
-    board(T,file,title,head(T),[gh(T,NAME,'7')]+own(T,'搜索')+closed(T,'固定按键','应用','系统')+[tail(T)],right=go(T,'去修改'))
+    board(T,file,title,head(T),[gh(T,APP,'9',True,appi())]+approws(T,'新建')+[gh(T,NAME,'7')]+own(T)+closed(T,'固定按键','系统')+[tail(T)],clip=522)   # 当前应用在最前；到了最高 620，往下滚还有
 def conflicts(T,hot):
     """两个键有冲突：一个查得出是系统的哪一项，一个查不出是谁。"""
     h=lambda n:n==hot
@@ -84,7 +84,7 @@ def conflicts(T,hot):
 def conflict(T,file,title,hot='窗口截图'):
     # 进了冲突组的行不在原组重复：「一下」7 变 5，「系统」42 变 41
     dest='打开系统设置' if hot=='应用程序窗口' else '去修改'
-    board(T,file,title,head(T),conflicts(T,hot)+[gh(T,NAME,'5')]+own(T,skip=('剪贴板历史','窗口截图'))+closed(T,'固定按键','应用','系统',sys='41')+[tail(T)],right=go(T,dest))
+    board(T,file,title,head(T),conflicts(T,hot)+closed(T,'应用')+[gh(T,NAME,'5')]+own(T,skip=('剪贴板历史','窗口截图'))+closed(T,'固定按键','系统',sys='41')+[tail(T)],right=go(T,dest))
 def find(T,file,title):
     # 查「截」：按名称命中「一下」的 4 行，按所在界面命中「截图选区」的 6 行，按分类命中「截屏」的 3 行
     fx=lambda n,*k:er(T,'',n,'截图选区',[kc(T,x) for x in k])
@@ -100,8 +100,7 @@ def lookup(T,file,title):
         er(T,appi(),'下移一层',APP+' · 排列',[st(T,'被盖住')],dim=True),tail(T)]
     board(T,file,title,head(T,'ctrl down'),it,right=go(T,'打开系统设置'))
 def noperm(T,file,title):
-    it=[gh(T,NAME,'7',False),gh(T,'固定按键','16',False),gh(T,APP,'',True,appi()),
-        er(T,'',f'需要「辅助功能」权限','',[],True)]+closed(T,'系统')+[tail(T)]
+    it=[gh(T,APP,'',True,appi()),er(T,'',f'需要「辅助功能」权限','',[],True)]+closed(T,NAME,'固定按键','系统')+[tail(T)]
     board(T,file,title,head(T),it,right=go(T,'去允许'))
 APPROWS=[('新建','文件','⌘N',''),('导出…','文件','⇧⌘E',''),('撤销','编辑','⌘Z',''),('全选同类','编辑',AREA,'own'),('复制样式','编辑','⌥⌘C',''),('下移一层','排列','⌃↓','sys'),('放大','显示','⌘+',''),('适合窗口','显示','⌘0',''),('进入全屏幕','显示',GLB+'F','')]
 def approws(T,hot='全选同类',n=9):
@@ -111,7 +110,7 @@ def approws(T,hot='全选同类',n=9):
         o.append(er(T,'',a,m,([st(T,x,'',h)] if x else [])+[kc(T,k,h,dim=bool(x) and not h)],h,dim=bool(x) and not h))
     return o
 def appscene(T,file,title):
-    it=closed(T,NAME,'固定按键')+[gh(T,APP,'9',True,appi())]+approws(T)+closed(T,'系统')+[tail(T)]
+    it=[gh(T,APP,'9',True,appi())]+approws(T)+closed(T,NAME,'固定按键','系统')+[tail(T)]
     p,h=panel({**T,'glass':SOLID(T)},head(T),it,right=go(T,'去修改'))   # 压在窗口上，用不透明的底
     menus=f'<div style="position:absolute;left:0;top:0;height:30px;display:flex;align-items:center;gap:20px;padding:0 18px;color:{T["tx"]};font-size:13px;white-space:nowrap"><span style="font-weight:600">{APP}</span>'+''.join(f'<span>{x}</span>' for x in('文件','编辑','排列','显示','窗口','帮助'))+'</div>'
     b=W.awin(T,56,64,560,470,'未命名.画板')+f'<div style="position:absolute;left:260px;top:60px">{p}</div>'

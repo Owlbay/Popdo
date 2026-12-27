@@ -27,11 +27,22 @@ import Testing
         }
     }
 
+    @Test func 取字谁都能用_App的字只给App() {
+        func allows(_ module: String, _ used: String) -> Bool { ImportRule.allows(module, importing: used, modules: Self.modules, manifest: "") }
+        for module in Self.modules.keys {
+            #expect(allows(module, "Words"), "\(module)")
+            if module != "AppWords" { #expect(!allows(module, "AppWords"), "\(module)") }
+        }
+        for module in ["Words", "AppWords"] { #expect(!allows(module, "Look") && !allows(module, "Contracts")) }
+        // App 直接导入 Words 的话，tr 会去主程序包里找表。
+        for file in Self.swiftFiles(in: Self.app) { #expect(!Self.imports(of: file.text).contains("Words"), "\(file.name)：改用 AppWords") }
+    }
+
     /// 选区服务也用它，它一旦依赖别的目标就可能绕成环。
-    @Test func 外观目标不依赖本仓库() {
+    @Test func 外观目标除取字外不依赖本仓库() {
         let files = Self.swiftFiles(in: Self.sources.appending(path: "Shared/Look"))
         #expect(!files.isEmpty)
-        for file in files { #expect(Self.imports(of: file.text).isDisjoint(with: Self.modules.keys), "\(file.name)：Look 只用系统框架") }
+        for file in files { #expect(Self.imports(of: file.text).subtracting(["Words"]).isDisjoint(with: Self.modules.keys), "\(file.name)：Look 只用系统框架与 Words") }
     }
 
     /// 在主线程任务里开嵌套模态循环，所有 `@MainActor` 任务都会停住：停用、宽限计时、保存写回全部不动。

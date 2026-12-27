@@ -1,0 +1,17 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "由这台服务器决定" : {
+      "comment" : "确认框「费用」一行。自己装的服务器，收不收费由它定",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depends on this server"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

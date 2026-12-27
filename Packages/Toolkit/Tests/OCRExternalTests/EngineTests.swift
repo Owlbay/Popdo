@@ -255,7 +255,7 @@ import ToolkitTestSupport
         var draft = ProviderDraft(.paddleOCR, for: .ocr)
         draft.values[.address] = "http://127.0.0.1:8080"
         desk.transport.script = .init(text: PaddleSample.answer())
-        #expect(try await desk.providers.test(draft).result.get() == .incompatible("认不出样图"))
+        #expect(try await desk.providers.test(draft).result.get() == .incompatible(.sampleUnread))
         #expect(desk.transport.requests[0].picture == ProviderSample.png && desk.reviewer.asked[0].isTest)
         #expect(desk.transport.requests[0].value(forHTTPHeaderField: "Authorization") == nil)
     }

@@ -1,7 +1,7 @@
 import AppKit
 import Contracts
 import ExternalRequests
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import RequestReview
 import Synchronization

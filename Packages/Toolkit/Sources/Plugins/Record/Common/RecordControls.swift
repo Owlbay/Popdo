@@ -2,6 +2,7 @@ import Contracts
 import LiveCapture
 import Look
 import SwiftUI
+import Words
 
 extension Identifier where Tag == ScopeTag {
     /// 录屏与录动图的结果窗。
@@ -12,11 +13,11 @@ extension Identifier where Tag == ScopeTag {
 /// 所以这里没有要做的事，也从不创建实例。没有开关，`enabledByDefault` 不起作用。
 @MainActor public final class RecordControls: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "record.controls", title: "录制控制", enabledByDefault: false,
+        id: "record.controls", title: name("录制控制"), enabledByDefault: false,
         actions: [
-            ActionDescriptor(id: "record.pause", title: "暂停或继续", aliases: ["暂停录屏", "继续录屏", "暂停录制"], symbol: "pause.circle", entries: [.hotkey, .search], role: .control(.pause),
+            ActionDescriptor(id: "record.pause", title: name("暂停或继续"), aliases: synonyms("暂停录屏、继续录屏、暂停录制"), symbol: "pause.circle", entries: [.hotkey, .search], role: .control(.pause),
                              placement: .init(.more, 0)),
-            ActionDescriptor(id: "record.stop", title: "停止", aliases: ["停止录屏", "停止录制", "结束录制"], symbol: "stop.circle", entries: [.hotkey, .search], role: .control(.finish),
+            ActionDescriptor(id: "record.stop", title: name("停止"), aliases: synonyms("停止录屏、停止录制、结束录制"), symbol: "stop.circle", entries: [.hotkey, .search], role: .control(.finish),
                              placement: .init(.more, 1)),
         ],
         optional: [Capability.liveCapture.id], symbol: "record.circle", isShared: true)
@@ -35,9 +36,9 @@ public struct CountdownRow: View {
         _countdown = State(initialValue: service?.countdown ?? .three)
     }
     public var body: some View {
-        SettingsRow(.item, "倒计时", minHeight: 40) {
-            Picker("倒计时", selection: $countdown) { ForEach(LiveCountdown.allCases, id: \.self) { Text($0.title).tag($0) } }
-                .labelsHidden().fixedSize().accessibilityLabel("倒计时").accessibilityIdentifier("record.countdown")
+        SettingsRow(.item, tr("倒计时"), minHeight: 40) {
+            Picker(tr("倒计时"), selection: $countdown) { ForEach(LiveCountdown.allCases, id: \.self) { Text($0.title).tag($0) } }
+                .labelsHidden().fixedSize().accessibilityLabel(tr("倒计时")).accessibilityIdentifier("record.countdown")
         }
         .onChange(of: countdown) { service?.countdown = $1 }
         .disabled(service == nil)

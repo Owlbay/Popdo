@@ -3,8 +3,8 @@ import AppKit
 import Contracts
 import CoreText
 import ExternalRequests
-@testable import MacToolkit
 @testable import OCRVision
+@testable import Popdo
 import Providers
 @testable import Selection
 import StillCapture
@@ -61,7 +61,7 @@ private struct Written: StillCapture {
 /// 正式的选区、截图、识字、翻译、服务配置与发送边界，识别也是真的。画面、授权、系统翻译、网络、确认框、钥匙串与剪贴板的名字是假的。
 @MainActor private final class Rig {
     let app: Composition, folder = temporaryFolder(), wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), local = Local()
-    let board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    let board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private(set) var session: ActiveSelection?, surfaces: [Surface] = [], failures: [ActionError] = [], panel: TranslatePanelComponent!
     private final class Spy: SelectionService {
         let real: any SelectionService, seen: (ActiveSelection) -> Void

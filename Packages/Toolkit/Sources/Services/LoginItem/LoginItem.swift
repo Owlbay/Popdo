@@ -1,3 +1,5 @@
+import Words
+
 /// 登录时启动的实际状态，来自系统，自己不另存（QCK-02）。
 public enum LoginItemStatus: Sendable, Equatable {
     case off, on
@@ -14,8 +16,8 @@ public enum LoginItemError: Error, Equatable {
     /// 写在开关旁的话。状态是 `.needsApproval` 时也用 `.denied` 的这一句。
     public var text: String {
         switch self {
-        case .denied: "系统未允许"
-        case .failed: "没有设成"
+        case .denied: tr("系统未允许")
+        case .failed: tr("没有设成")
         }
     }
 }

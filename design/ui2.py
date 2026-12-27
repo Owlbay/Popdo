@@ -14,13 +14,23 @@ def bar(T,inner,s=''): return f'<div role="toolbar" aria-label="截图" style="d
 # 角标整个画在选区外，不盖要截的像素
 CORN=lambda c,w=4,l=22:''.join(f'<span style="position:absolute;{a}:-{w}px;{b}:-{w}px;width:{l}px;height:{l}px;border-{a}:{w}px solid {c};border-{b}:{w}px solid {c};border-{a}-{b}-radius:6px"></span>' for a in('top','bottom') for b in('left','right'))
 def CROSS(x,y): return f'<svg aria-hidden="true" style="position:absolute;left:{x}px;top:{y}px" width="28" height="28" viewBox="0 0 28 28"><path d="M14 3v22M3 14h22" stroke="#fff" stroke-width="3.400"/><path d="M14 4v20M4 14h20" stroke="#111" stroke-width="1.400"/></svg>' # 系统十字光标
-def tools(T,busy=False):
-    return tool(T,'pen','画笔')+tool(T,'hl','荧光笔')+tool(T,'mosaic','马赛克')+tool(T,'redact','遮挡')+vr(T)+tool(T,'ocr','识字')+tool(T,'trans','翻译')+tool(T,'pin','钉住')+tool(T,'more','更多')+vr(T)+tool(T,'x','取消')+btn('复制 ⏎',T,'p',s='height:32px;margin-left:4px')
+# 直线、椭圆与录制的图标在 f_long 里，出图前它总已载入
+SHOT_TOOLS=[[('pen','画笔'),('hl','荧光笔'),('mosaic','马赛克'),('redact','遮挡'),('arrow','箭头'),('longLine','直线'),('rect','矩形'),('longOval','椭圆'),('text','文字'),('num','编号'),('crop','裁剪')],
+ [('ocr','识字'),('trans','翻译'),('pin','钉住')],[('long','长截图'),('longCam','录屏'),('longGif','录动图')],[('save','保存…'),(3,'3 秒后重拍'),(5,'5 秒后重拍')]]
+def tools(T,n=99):
+    """截图工具栏。n：摆得下几个，其余收进「更多」。"""
+    one=lambda i,a:tool(T,i,a) if isinstance(i,str) else btn(f'{i} 秒',T,'plain',aria=a,s='height:32px;padding:0 9px;border-radius:8px')
+    out=[]
+    for g in SHOT_TOOLS:
+        if g[:n]: out.append(''.join(one(*x) for x in g[:n]))
+        if n<len(g): out[-1]+=tool(T,'more','更多'); break
+        n-=len(g)
+    return vr(T).join(out)+vr(T)+tool(T,'x','取消')+btn('复制 ⏎',T,'p',s='height:32px;margin-left:4px')
 def sel_box(x,y,w,h,inner=''):
     return f'<div style="position:absolute;left:{x}px;top:{y}px;width:{w}px;height:{h}px;box-shadow:0 0 0 1.5px {BR},0 0 0 2.500px rgba(27,26,23,.55),0 0 0 4000px rgba(12,14,18,.5);border-radius:2px">{CORN(BR)}{inner}</div>'
 def capture(T,file,title):
     w,h=1200,720; x,y,ww,hh=438,212,470,120
-    page(file,title,w,h,desk(w,h)+f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden">{sel_box(x,y,ww,hh)}</div><div style="position:absolute;left:{x}px;top:{y-38}px">{badge("940 × 240",T)}</div><div style="position:absolute;left:{x}px;top:{y+hh+14}px">{bar(T,tools(T))}</div>','#7F95A8')
+    page(file,title,w,h,desk(w,h)+f'<div data-clip="1" style="position:absolute;inset:0;overflow:hidden">{sel_box(x,y,ww,hh)}</div><div style="position:absolute;left:{x}px;top:{y-38}px">{badge("940 × 240",T)}</div><div style="position:absolute;right:10px;top:{y+hh+14}px">{bar(T,tools(T))}</div>','#7F95A8')
 def capture0(T,file,title):
     w,h=1200,720
     # 放大镜：11×9 格，每格 12 点就是一个像素，黄框正好框住中心格
@@ -35,13 +45,13 @@ def editor(T,file,title,mode='ok'):
     cols=['#E5352B','#F28C18','#F5C400','#22A352','#1F6FE5','#8A3FD1','#111111','#FFFFFF']
     sw_=row(*[f'<button aria-label="{n}" style="flex:none;width:22px;height:22px;border-radius:50%;border:1px solid {T["t3"]};padding:0;background:{c};{"box-shadow:0 0 0 2px "+T["win"]+",0 0 0 4px "+T["acc"] if i==0 else ""}"></button>' for i,(c,n) in enumerate(zip(cols,'红 橙 黄 绿 蓝 紫 黑 白'.split()))],gap=9)
     width=row(*[f'<button aria-label="{n}" style="flex:none;width:30px;height:28px;border:0;border-radius:7px;display:flex;align-items:center;justify-content:center;background:{T["ctl2"] if i==1 else "transparent"}"><span style="width:16px;height:{z}px;border-radius:3px;background:{T["tx"]}"></span></button>' for i,(z,n) in enumerate([(2,'细'),(4,'中'),(7,'粗')])],gap=2)
-    top=f'<div role="toolbar" aria-label="工具" style="height:52px;flex:none;background:{T["bar"]};border-bottom:1px solid {T["sep"]};display:flex;align-items:center;gap:2px;padding:0 12px 0 16px;box-sizing:border-box">{lights(T)}<span style="width:14px"></span>'+''.join(tool(T,i,n,n=='箭头') for i,n in [('ptr','选择'),('pen','画笔'),('hl','荧光笔'),('mosaic','马赛克'),('redact','遮挡'),('arrow','箭头'),('rect','矩形'),('text','文字'),('num','编号'),('crop','裁剪')])+SP+tool(T,'undo','撤销')+tool(T,'redo','重做')+vr(T)+tool(T,'pin','钉住')+tool(T,'ocr','识字')+tool(T,'more','更多')+(btn('复制',T,'p',s='height:32px;margin-left:6px') if mode!='busy' else btn('复制中',T,'',s='height:32px;margin-left:6px;opacity:.6'))+'</div>'
+    top=f'<div role="toolbar" aria-label="工具" style="height:52px;flex:none;background:{T["bar"]};border-bottom:1px solid {T["sep"]};display:flex;align-items:center;gap:2px;padding:0 12px 0 16px;box-sizing:border-box">{lights(T)}<span style="width:14px"></span>'+''.join(tool(T,i,n,n=='箭头') for i,n in [('ptr','选择'),('pen','画笔'),('hl','荧光笔'),('mosaic','马赛克'),('redact','遮挡'),('arrow','箭头'),('longLine','直线'),('rect','矩形'),('longOval','椭圆'),('text','文字'),('num','编号'),('crop','裁剪')])+SP+tool(T,'undo','撤销')+tool(T,'redo','重做')+vr(T)+tool(T,'ocr','识字')+tool(T,'trans','翻译')+tool(T,'pin','钉住')+tool(T,'save','保存')+tool(T,'more','更多')+(btn('复制',T,'p',s='height:32px;margin-left:6px') if mode!='busy' else btn('复制中',T,'',s='height:32px;margin-left:6px;opacity:.6'))+'</div>'
     st=f'<div style="position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:18px;height:42px;padding:0 14px;border-radius:12px;background:{T["glass"]};box-shadow:0 4px 18px rgba(0,0,0,.18),0 0 0 1px {T["sep"]}">{sw_}<span style="width:1px;height:20px;background:{T["sep"]}"></span>{width}</div>'
     arrow='<svg aria-hidden="true" style="position:absolute;left:400px;top:70px" width="230" height="110" viewBox="0 0 230 110"><path d="M212 96L26 18" stroke="#E5352B" stroke-width="4" stroke-linecap="round"/><path d="M10 11l34 0-13 28z" fill="#E5352B" stroke="#E5352B" stroke-width="3" stroke-linejoin="round"/><circle cx="212" cy="96" r="6" fill="#fff" stroke="#1F6FE5" stroke-width="2.5"/><circle cx="14" cy="13" r="6" fill="#fff" stroke="#1F6FE5" stroke-width="2.5"/></svg>'
     zoom=f'<div style="position:absolute;right:14px;bottom:14px;display:flex;align-items:center;height:32px;border-radius:9px;background:{T["glass"]};box-shadow:0 2px 10px rgba(0,0,0,.16),0 0 0 1px {T["sep"]};color:{T["tx"]}">{tool(T,"minus","缩小",s=14,w=30)}<span style="font-size:12px;width:40px;text-align:center;font-variant-numeric:tabular-nums">100%</span>{tool(T,"plus","放大",s=14,w=30)}</div>'
     note={'ok':'','done':f'<div role="status" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%)">{badge(ic("check",15,T["ok"],2.4)+"已复制",T,"height:32px;font-size:13px")}</div>','bad':f'<div role="alert" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:40px;padding:0 6px 0 12px;border-radius:10px;background:{T["glass"]};box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;color:{T["tx"]}">{ic("warn",17,T["bad"])}没有保存：磁盘已满{btn("换个位置…",T)}{btn("重试",T)}</div>'}[mode]
-    inner=f'<div style="display:flex;flex-direction:column;width:100%">{top}<div style="flex:1 1 0;position:relative;background:{T["canvas"]}"><div style="position:absolute;left:120px;top:92px;width:660px;height:240px;box-shadow:0 2px 14px rgba(0,0,0,.2)">{shot_img()}{arrow}</div>{st}{zoom}{note}</div></div>'
-    page(file,title,980,600,window(T,inner,900,500,40,44),'#C9CDD3' if T is L else '#0E0F12')
+    inner=f'<div style="display:flex;flex-direction:column;width:100%">{top}<div style="flex:1 1 0;position:relative;background:{T["canvas"]}"><div style="position:absolute;left:127px;top:92px;width:660px;height:240px;box-shadow:0 2px 14px rgba(0,0,0,.2)">{shot_img()}{arrow}</div>{st}{zoom}{note}</div></div>'
+    page(file,title,980,600,window(T,inner,914,500,33,44),'#C9CDD3' if T is L else '#0E0F12')
 def pins(T,file,title):
     a=f'<div style="position:absolute;left:60px;top:70px;width:470px;height:172px;box-shadow:0 14px 40px rgba(0,0,0,.35);border-radius:8px;overflow:hidden"><div style="transform:scale(.712);transform-origin:0 0;position:absolute;width:660px;height:242px" data-clip="1">{shot_img()}</div></div><div style="position:absolute;left:60px;top:250px;display:flex">{bar(T,tool(T,"alpha","不透明度")+vr(T)+tool(T,"edit","编辑")+tool(T,"copy","复制")+tool(T,"more","更多")+vr(T)+tool(T,"x","关闭"))}</div>'
     b=f'<div style="position:absolute;left:580px;top:120px;width:270px;box-sizing:border-box;padding:18px 20px;border-radius:8px;background:{T["win"]};color:{T["tx"]};box-shadow:0 14px 40px rgba(0,0,0,.35);font-size:15px;line-height:1.6">Login failed: incorrect password<div style="color:{T["t2"]};margin-top:6px">登录失败：密码不正确</div></div>'

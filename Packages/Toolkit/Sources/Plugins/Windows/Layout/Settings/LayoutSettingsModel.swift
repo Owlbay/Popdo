@@ -1,5 +1,6 @@
 import Contracts
 import Observation
+import Words
 
 /// 设置页的状态。只读写设置，不为了画自己去创建组件实例。
 @MainActor @Observable final class LayoutSettingsModel {
@@ -55,8 +56,18 @@ import Observation
         reload()
     }
     func conflict(of action: LayoutAction) -> KeyConflict? { conflicts?.find(action.id) }
+    /// 格子里的键帽上写着的键，算格子要多宽用。
+    func combo(of action: LayoutAction) -> KeyCombo? { conflicts?.combo(action.id) }
+    /// 绑着的组合、现在按下有没有用、功能开没开。录入期间三样都不变；改绑、重试成功、关掉功能都会变。
+    struct KeyState: Equatable { let combo, usable: KeyCombo?, isEnabled: Bool }
+    func keyState(of action: LayoutAction) -> KeyState { KeyState(combo: combo(of: action), usable: context.shortcuts.combo(for: action.id), isEnabled: context.isEnabled) }
 
-    enum Spacing: String, CaseIterable { case margin = "屏幕边距", gap = "窗口间距" }
+    enum Spacing: CaseIterable {
+        case margin, gap
+        var title: String { switch self { case .margin: tr("屏幕边距"); case .gap: tr("窗口间距") } }
+        var decrease: String { switch self { case .margin: tr("减小屏幕边距"); case .gap: tr("减小窗口间距") } }
+        var increase: String { switch self { case .margin: tr("增大屏幕边距"); case .gap: tr("增大窗口间距") } }
+    }
     func value(of spacing: Spacing) -> Int { spacing == .margin ? settings.screenMargin : settings.windowGap }
     /// 在每一块屏上都放得下的最大值。
     func limit(of spacing: Spacing) -> Int {
@@ -77,9 +88,11 @@ public struct KeyConflict: Sendable {
     let combo: KeyCombo, reason: String
     public init(combo: KeyCombo, reason: String) { self.combo = combo; self.reason = reason }
 }
-/// 某个动作的键有没有生效，由登记处从快捷键页那份状态接上。宿主的键帽把原因写在键的左边，格子里放不下，要知道了自己摆。
+/// 某个动作的键帽上写着什么、有没有生效，由登记处从快捷键页那份状态接上。宿主的键帽把原因写在键的左边，格子里放不下，要知道了自己摆。
 public struct KeyConflicts: Sendable {
     let find: @MainActor @Sendable (ActionID) -> KeyConflict?
-    public init(find: @escaping @MainActor @Sendable (ActionID) -> KeyConflict?) { self.find = find }
+    /// 绑着的组合，生效与否都给。不能问 `Shortcuts.combo(for:)`：功能关着、只有一块屏时它是 nil，淡下去的键帽却照样画着。
+    let combo: @MainActor @Sendable (ActionID) -> KeyCombo?
+    public init(find: @escaping @MainActor @Sendable (ActionID) -> KeyConflict?, combo: @escaping @MainActor @Sendable (ActionID) -> KeyCombo?) { self.find = find; self.combo = combo }
 }
 extension Capability where Service == KeyConflicts { public static var keyConflicts: Self { Self("windows.keyConflicts") } }

@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import OCRCommon
 @preconcurrency import Vision
+import Words
 
 /// 系统自带的识别，只在本机算。全应用只用这一种配置：每换一种，系统第一次要花十几秒准备。
 struct VisionEngine: OcrEngine {
@@ -36,7 +37,7 @@ struct VisionEngine: OcrEngine {
     }
     private func recognize(_ image: ImageRef, _ tiles: [Tile], _ progress: @escaping @Sendable (Int, Int) -> Void) async throws -> [[TileLine]] {
         progress(0, tiles.count)
-        let job = try await workload?.begin("识别文字", .foreground)
+        let job = try await workload?.begin(tr("识别文字"), .foreground)
         defer { job?.finish() }
         return try await withThrowingTaskGroup(of: (Int, [TileLine]).self) { [read] group in
             var results = Array(repeating: [TileLine](), count: tiles.count), next = 0, done = 0

@@ -1,0 +1,945 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@ 帧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ fps"
+          }
+        }
+      },
+      "comment" : "动图窗里每秒几帧的选项：占位是帧数"
+    },
+    "%@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sec"
+          }
+        }
+      },
+      "comment" : "动图窗底部选中一段有多长：占位是秒数，带一位小数"
+    },
+    "%@，录制停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording Stopped: %@"
+          }
+        }
+      },
+      "comment" : "录制意外停下时询问框的标题：占位是原因（如「磁盘已满」）"
+    },
+    "%@，未保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, not saved"
+          }
+        }
+      },
+      "comment" : "未保存清单里的一行：占位是时长"
+    },
+    "gif.playback" : {
+      "comment" : "动图循环还是只放一遍",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "播放"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback"
+          }
+        }
+      }
+    },
+    "gif.unopened" : {
+      "comment" : "提示窗的标题，英文每个实词大写。占位是文件名",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Open “%1$@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "打不开「%1$@」"
+          }
+        }
+      }
+    },
+    "record.gif.failed" : {
+      "comment" : "没录成时提示的标题，英文要说没做成",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Record GIF"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录动图"
+          }
+        }
+      }
+    },
+    "recording.gif" : {
+      "comment" : "正在录、还没录完的那一份的名字，不是命令",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录动图"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF Recording"
+          }
+        }
+      }
+    },
+    "save.failed.file" : {
+      "comment" : "占位是原因，如「存不到这里，换个文件夹」；英文的原因自己就是整句，只写它",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有保存：%1$@"
+          }
+        }
+      }
+    },
+    "一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once"
+          }
+        }
+      },
+      "comment" : "循环与否分段控件的第二格：只放一遍"
+    },
+    "不保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Save"
+          }
+        }
+      }
+    },
+    "不保存就会丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be lost if you don’t save it."
+          }
+        }
+      }
+    },
+    "不含刚才的标注和遮挡" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your markup and redactions aren’t included"
+          }
+        }
+      }
+    },
+    "保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
+    "保存这段录制？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save This Recording?"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "最长 30 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 30 sec"
+          }
+        }
+      },
+      "comment" : "视频超过 30 秒时写在选中时长下面"
+    },
+    "分辨率变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The resolution changed"
+          }
+        }
+      }
+    },
+    "到 30 秒，自动停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped at 30 seconds"
+          }
+        }
+      }
+    },
+    "前 %@ 已保留。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first %@ was kept."
+          }
+        }
+      },
+      "comment" : "录制意外停下的询问正文：占位是时长"
+    },
+    "前 %@ 已保留。缩小范围可避免。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first %@ was kept. Select a smaller area to avoid this."
+          }
+        }
+      },
+      "comment" : "写入跟不上而停下的询问正文：占位是时长"
+    },
+    "动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF"
+          }
+        }
+      },
+      "comment" : "组件名、窗口标题，也是录完的那一份的名字"
+    },
+    "动图 %@.gif" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF %@.gif"
+          }
+        }
+      },
+      "comment" : "保存时的默认文件名：占位是日期和时间"
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "另一个动图正在导出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for another GIF to export…"
+          }
+        }
+      }
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "处理不过来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac couldn’t keep up"
+          }
+        }
+      }
+    },
+    "处理不过来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac couldn’t keep up."
+          }
+        }
+      }
+    },
+    "复制视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copying video"
+          }
+        }
+      },
+      "comment" : "占用名：出现在「仍占用」一句里"
+    },
+    "大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        }
+      },
+      "comment" : "动图文件的大小"
+    },
+    "大小 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size: %@"
+          }
+        }
+      },
+      "comment" : "旁白念预估或实际的文件大小：占位是大小"
+    },
+    "存不到这里，换个文件夹。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t save here. Choose another folder."
+          }
+        }
+      }
+    },
+    "导出出错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export failed"
+          }
+        }
+      }
+    },
+    "尺寸" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimensions"
+          }
+        }
+      },
+      "comment" : "动图的宽 × 高"
+    },
+    "屏幕已锁定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen was locked"
+          }
+        }
+      }
+    },
+    "已保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "已录 %@，放弃后无法找回。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ recorded. You can’t get it back after discarding."
+          }
+        }
+      },
+      "comment" : "放弃录制的确认正文：占位是时长"
+    },
+    "开始后马上就停止了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It stopped right after it started."
+          }
+        }
+      }
+    },
+    "录制中，已录 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording, %@ so far"
+          }
+        }
+      },
+      "comment" : "未保存清单里正在录的一行：占位是时长"
+    },
+    "录制出错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording failed"
+          }
+        }
+      }
+    },
+    "录制出错，录制停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording Failed"
+          }
+        }
+      }
+    },
+    "录制出错。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording failed."
+          }
+        }
+      }
+    },
+    "录制动图、GIF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF, animated GIF, screen to GIF"
+          }
+        }
+      }
+    },
+    "录制时才读取屏幕。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the screen only while you’re recording"
+          }
+        }
+      }
+    },
+    "录制结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording Result"
+          }
+        }
+      }
+    },
+    "录动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record GIF"
+          }
+        }
+      },
+      "comment" : "命令名（动作，不是还没录完的那一份）"
+    },
+    "录动图的暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF Recording Cache"
+          }
+        }
+      }
+    },
+    "录屏权限被关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen recording permission was turned off"
+          }
+        }
+      },
+      "comment" : "停下的原因"
+    },
+    "循环" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop"
+          }
+        }
+      },
+      "comment" : "循环与否分段控件的第一格"
+    },
+    "打开视频…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Video…"
+          }
+        }
+      }
+    },
+    "换一个视频…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Another Video…"
+          }
+        }
+      }
+    },
+    "换个位置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Elsewhere…"
+          }
+        }
+      }
+    },
+    "播放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        }
+      },
+      "comment" : "动图窗底部的播放按钮"
+    },
+    "播放或暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play or Pause"
+          }
+        }
+      }
+    },
+    "放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "放弃这段录制？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard This Recording?"
+          }
+        }
+      }
+    },
+    "文件损坏或格式不支持。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is damaged or its format isn’t supported."
+          }
+        }
+      }
+    },
+    "无声，最长 30 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No audio, up to 30 seconds"
+          }
+        }
+      }
+    },
+    "显示器断开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The display was disconnected"
+          }
+        }
+      }
+    },
+    "暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "未保存的录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved recording"
+          }
+        }
+      }
+    },
+    "查看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        }
+      }
+    },
+    "正在导出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporting…"
+          }
+        }
+      },
+      "comment" : "导出进度条的旁白名"
+    },
+    "正在导出动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporting GIF"
+          }
+        }
+      },
+      "comment" : "占用名：出现在「仍占用」一句里"
+    },
+    "正在生成视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating video…"
+          }
+        }
+      }
+    },
+    "每秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame Rate"
+          }
+        }
+      },
+      "comment" : "动图窗一行的标题：每秒几帧"
+    },
+    "没有保存：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Save: %@"
+          }
+        }
+      },
+      "comment" : "结果窗里存盘失败的提示：占位是原因（如「磁盘已满」）"
+    },
+    "没有录到画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Was Recorded"
+          }
+        }
+      }
+    },
+    "电脑睡眠" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac went to sleep"
+          }
+        }
+      }
+    },
+    "磁盘已满" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk is full"
+          }
+        }
+      }
+    },
+    "磁盘已满。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk is full."
+          }
+        }
+      }
+    },
+    "视频打不开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open the video"
+          }
+        }
+      }
+    },
+    "视频转 GIF、转 GIF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "video to GIF, make GIF"
+          }
+        }
+      }
+    },
+    "视频转成动图…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert Video to GIF…"
+          }
+        }
+      }
+    },
+    "空格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space"
+          }
+        }
+      },
+      "comment" : "按钮悬停提示里的键名：空格键"
+    },
+    "窗口关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window was closed"
+          }
+        }
+      }
+    },
+    "窗口大小变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window size changed"
+          }
+        }
+      }
+    },
+    "约 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %@"
+          }
+        }
+      },
+      "comment" : "动图窗「大小」一行的预估值：占位是大小"
+    },
+    "继续录制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Recording"
+          }
+        }
+      }
+    },
+    "范围太大，缩小后再录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too large. Select a smaller area."
+          }
+        }
+      }
+    },
+    "读视频画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading video frames"
+          }
+        }
+      },
+      "comment" : "占用名：出现在「仍占用」一句里"
+    },
+    "转成动图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert to GIF"
+          }
+        }
+      }
+    },
+    "输出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output"
+          }
+        }
+      },
+      "comment" : "准备条上「视频 / 动图」分段控件的名字"
+    },
+    "重新录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Again"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "预估动图大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimating GIF size"
+          }
+        }
+      },
+      "comment" : "占用名：出现在「仍占用」一句里"
+    }
+  },
+  "version" : "1.0"
+}

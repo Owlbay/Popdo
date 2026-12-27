@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 全部偏好的唯一存放处，每个 ID 一条，互不影响（PLG-05、8.4 节）。
 @MainActor public final class PreferenceVault {
@@ -44,7 +45,7 @@ import Foundation
                                               : try migrate(box.version, box.payload)
             } catch {
                 vault.damaged.insert(id)
-                throw .failed(.internalError, "设置无法读取，已暂用默认值")
+                throw .failed(.internalError, tr("设置无法读取，已暂用默认值"))
             }
         }
         func save<V: Encodable>(_ value: V) throws(ActionError) {
@@ -53,7 +54,7 @@ import Foundation
                 let data = try JSONEncoder().encode(box)
                 vault.backUpIfDamaged(id)
                 vault.defaults.set(data, forKey: vault.key(id))
-            } catch { throw .failed(.internalError, "设置没有保存成功") }
+            } catch { throw .failed(.internalError, tr("设置没有保存成功")) }
         }
     }
 }

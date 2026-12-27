@@ -1,4 +1,5 @@
 import AppKit
+import Words
 
 /// 一条状态：开头一个标记，一句话，一句次要文字，至多三个按钮。
 /// 自带底板，可以整条交给 `FloatingPanel`，也可以排在窗口里。直接改 `content` 就地更新，按钮没变时不重建，焦点不丢。
@@ -8,7 +9,7 @@ public final class StatusStrip: FloatingPlate {
         case bar
         /// 单独出现的提示，高 48，有次要文字时 60。
         case notice
-        /// 单行的提示，高 40：次要文字跟在后面，与正文同一行。文字再长也不折行，先截次要文字。
+        /// 单行的提示，高 40：次要文字跟在后面，与正文同一行，放不下先截次要文字。正文只在超过 `limit` 时折成两行，高 56。
         case line
         /// 贴在窗口里的一条，高 48：卡片的底，没有阴影，宽度由窗口给。
         case inset
@@ -71,13 +72,15 @@ public final class StatusStrip: FloatingPlate {
         public init(_ lead: Lead, _ text: String, detail: String? = nil, buttons: [Button] = []) {
             self.lead = lead; self.text = text; self.detail = detail; self.buttons = Array(buttons.prefix(3))
         }
-        fileprivate var words: String { spoken ?? [text, detail].compactMap(\.self).joined(separator: "，") }
+        fileprivate var words: String { spoken ?? detail.map { tr("\(text)，\($0)") } ?? text }
         fileprivate func onlyCounts(from old: Content) -> Bool {
             lead.isAdvanced(from: old.lead) && words.filter { !$0.isNumber } == old.words.filter { !$0.isNumber }
         }
     }
 
     public var content: Content { didSet { update(from: oldValue) } }
+    /// 单行的提示最宽多少，排在窗口里时给。按钮总是完整的。
+    public var limit: CGFloat? { didSet { if limit != oldValue { fold(); invalidateIntrinsicContentSize(); needsLayout = true } } }
     private let kind: Kind, width: CGFloat?
     private let text = NSTextField(wrappingLabelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
     /// `gauge` 是占满宽度的那条进度，只有 `wideProgress` 时有。
@@ -123,6 +126,7 @@ public final class StatusStrip: FloatingPlate {
             buttons = content.buttons.indices.map(button)
             buttons.forEach(addSubview)
         }
+        fold()
         if let old, window?.isVisible == true, old.words != content.words, !content.onlyCounts(from: old) { speak() }   // 没显示时不念，等 `show()`
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -140,7 +144,7 @@ public final class StatusStrip: FloatingPlate {
         indicator.controlSize = .small
         indicator.isIndeterminate = false
         indicator.maxValue = 1; indicator.doubleValue = value
-        indicator.setAccessibilityLabel("进度")
+        indicator.setAccessibilityLabel(tr("进度"))
         return indicator
     }
     private static func mark(_ lead: Lead) -> NSView {
@@ -197,15 +201,23 @@ public final class StatusStrip: FloatingPlate {
         let size = label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: max(20, width) + 4, height: 10000))
         return CGSize(width: ceil(size.width) - 4, height: ceil(size.height))
     }
+    /// 自己封顶 560，外面限得更窄就听外面的。
+    private var cap: CGFloat { min(width ?? 560, limit ?? .infinity) }
+    /// 给了 `limit` 的单行提示放不下时，正文折成两行。
+    private func fold() {
+        guard kind == .line else { return }
+        text.maximumNumberOfLines = 1
+        if limit != nil, taken + measure(text, 10000).width > cap { text.maximumNumberOfLines = 2 }
+    }
     /// 单行时正文到次要文字。
     private static let detailGap: CGFloat = 10
     /// 单行时次要文字分得的宽度：正文先占。
     private func rest(of room: CGFloat, after first: CGSize) -> CGFloat { detail.isHidden ? 0 : max(0, room - first.width - Self.detailGap) }
     public override var intrinsicContentSize: NSSize {
-        let room = (width ?? 560) - taken, first = measure(text, room)
+        let room = cap - taken, first = measure(text, room)
         if kind == .line {
             let more = detail.isHidden ? 0 : Self.detailGap + min(measure(detail, 10000).width, rest(of: room, after: first))
-            return NSSize(width: width ?? taken + first.width + more, height: kind.height)
+            return NSSize(width: width ?? taken + first.width + more, height: max(kind.height, first.height + kind.insets.text * 2))
         }
         let second = measure(detail, room), words = first.height + second.height + (detail.isHidden ? 0 : 1)
         return NSSize(width: width ?? taken + max(first.width, second.width), height: max(kind.height, words + kind.insets.text * 2))

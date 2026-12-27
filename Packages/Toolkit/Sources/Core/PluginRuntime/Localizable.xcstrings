@@ -1,0 +1,106 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "「%@」没有保存成功" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” wasn’t saved"
+          }
+        }
+      }
+    },
+    "仍占用：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still in use: %@"
+          }
+        }
+      }
+    },
+    "仍有操作没有结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some actions are still running"
+          }
+        }
+      }
+    },
+    "收尾没有结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleanup didn’t finish"
+          }
+        }
+      }
+    },
+    "数据没有清除干净，可以再清除一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some data wasn’t cleared. Try clearing it again."
+          }
+        }
+      }
+    },
+    "无法创建数据目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create the data folder"
+          }
+        }
+      }
+    },
+    "没有清除，原来的数据都还在" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was cleared. Your data is still there."
+          }
+        }
+      }
+    },
+    "设置无法读取，已暂用默认值" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read settings. Using defaults for now."
+          }
+        }
+      }
+    },
+    "设置没有保存成功" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings weren’t saved"
+          }
+        }
+      }
+    },
+    "资源未能释放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t release resources"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

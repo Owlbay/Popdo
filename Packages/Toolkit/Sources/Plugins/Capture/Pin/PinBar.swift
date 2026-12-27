@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 贴图旁的工具条，调不透明度时换成滑杆。全组件只有一扇，跟着正在用的那张贴图走。
 final class PinBar: PinSidePanel {
@@ -43,7 +44,7 @@ final class PinBar: PinSidePanel {
         value.setAccessibilityElement(false)
         let slider = PinSlider(value: pin.alphaValue) { value.stringValue = PinBar.percent($0); change($0) }
         for (view, width) in [(icon, 18), (slider, 180), (value, 36)] as [(NSView, CGFloat)] { view.widthAnchor.constraint(equalToConstant: width).isActive = true }
-        let row = FloatingBar.row([icon, slider, value, FloatingBarSeparator(), FloatingBarButton("完成", symbol: "checkmark", key: "Esc") { [weak self] in self?.onEnd(true) }])
+        let row = FloatingBar.row([icon, slider, value, FloatingBarSeparator(), FloatingBarButton(tr("完成"), symbol: "checkmark", key: "Esc") { [weak self] in self?.onEnd(true) }])
         row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 0)
         row.setCustomSpacing(12, after: icon); row.setCustomSpacing(12, after: slider); row.setCustomSpacing(8, after: value)
         fill(row, on: pin)
@@ -104,8 +105,8 @@ private final class PinSlider: NSSlider {
         doubleValue = value * 100
         isContinuous = true
         target = self; action = #selector(moved)
-        setAccessibilityLabel("不透明度")
-        cell?.setAccessibilityLabel("不透明度")
+        setAccessibilityLabel(tr("不透明度"))
+        cell?.setAccessibilityLabel(tr("不透明度"))
         cell?.setAccessibilityValueDescription(PinBar.percent(value))
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

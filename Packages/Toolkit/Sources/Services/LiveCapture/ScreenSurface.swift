@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 黄框所在的窗口。不接鼠标，跟着目标走。
 final class OutlinePanel: NSPanel {
@@ -113,7 +114,7 @@ final class OutlinePanel: NSPanel {
     func confirm(_ size: String) async -> Bool {
         question?.answer(false)
         let (answers, reply) = AsyncStream<Bool>.makeStream()
-        let strip = StatusStrip(.init(.symbol("viewfinder", .labelColor), size, buttons: [.init("停止", isPrimary: false) { reply.yield(false) }, .init("继续") { reply.yield(true) }]))
+        let strip = StatusStrip(.init(.symbol("viewfinder", .labelColor), size, buttons: [.init(tr("停止"), isPrimary: false) { reply.yield(false) }, .init(tr("继续")) { reply.yield(true) }]))
         let panel = FloatingPanel(content: strip)
         control?.panel.orderOut(nil)
         question = (panel, { reply.yield($0) })

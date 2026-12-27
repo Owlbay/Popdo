@@ -1,11 +1,12 @@
 import AppKit
+import AppWords
 import CapabilityAccess
 import Contracts
 import Foundation
 import Hotkeys
 import Look
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -240,7 +241,7 @@ private struct BlockView: View {
     @Test func 整个设置窗的内容_打开_切换_关闭都不创建实例_关上就关掉上下文() async throws {
         let app = try launch(), settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
         let window = UnseenWindow(view, size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         for round in 1...3 {
             for page in ["mix", "solo", "hotkeys"] {
@@ -294,7 +295,7 @@ private struct BlockView: View {
     @Test func 定位之后再查找_标的是新命中的() async throws {
         let app = try launch(), settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         app.pluginCenter.landing = SettingsLanding(page: "mix", component: "mix.voice", anchor: "页一"); settings.open("mix")
         #expect(await eventually { self.notes.marks["页一"] == AnyHashable(ComponentID("mix.voice")) && self.notes.anchors["页一"] == "页一" })
         settings.query = "插进去"
@@ -425,7 +426,7 @@ private struct BlockView: View {
         let app = try launch(sections: [block("mix.voice", .page(order: 0), "垫高", 1500), block("mix.voice", .page(order: 1), "键帽", 300, actions: ["mix.talk"])])
         let settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts))
         let window = UnseenWindow(view, size: CGSize(width: 820, height: 560)); defer { window.contentView = nil }
         /// 那一块整个露在页面里。
         func isShown() -> Bool { view.layoutSubtreeIfNeeded(); return notes.frames["键帽"].map { $0.minY >= 0 && $0.maxY <= window.frame.height } == true }   // 全局坐标从标题栏算起
@@ -603,7 +604,7 @@ private struct BlockView: View {
         model.wiring.hold = { _ in held += 1; return Contracts.Subscription { held -= 1 } }
         #expect(await model.open(["mix.voice"]) == false)
         #expect(on(app).isEmpty && confirmed.isEmpty && settled == [["mix.voice", "mix.common"]] && held == 0)
-        #expect(asked.map(\.title) == ["没有开启「收音」"] && asked[0].text == "正在清理到期内容，稍后再开启。")
+        #expect(asked.map(\.title) == ["没有开启「收音」"] && asked[0].text == "正在清理到期内容，稍后再开启")
         await model.clearCache("mix.voice"); #expect(asked.last?.title == "没有清除「收音」的缓存")
         #expect(model.row("mix.voice")?.isBusy == false)
     }
@@ -652,7 +653,7 @@ private struct BlockView: View {
         for (kind, count) in [(DataClass.content, 1000), (.cache, 2000), (.recovery, 40000)] { try Data(count: count).write(to: app.data.directory(for: "mix.voice", kind: kind).appending(path: "x")) }
         await model.eraseData("mix.voice")
         #expect(on(app).isEmpty && app.data.existingDirectory(for: "mix.voice", kind: .content) == nil && app.data.existingDirectory(for: "mix.voice", kind: .recovery) != nil)
-        #expect(asked.map(\.text) == ["录音、分块，共 \(3000.formatted(.byteCount(style: .file)))。会先关闭收音。"])
+        #expect(asked.map(\.text) == ["录音、分块，共 \(Words.size(3000))。会先关闭收音。"])
     }
 
     @Test func 公共部分也能重置与清数据_开关不动() async throws {
@@ -665,7 +666,7 @@ private struct BlockView: View {
         try Data(count: 1000).write(to: app.data.directory(for: "mix.common", kind: .content).appending(path: "x"))
         await model.eraseData("mix.common")
         #expect(await eventually { part.resumed == 3 } && app.data.existingDirectory(for: "mix.common", kind: .content) == nil && on(app) == ["mix.paste"])
-        #expect(asked.last?.text == "译文，共 \(1000.formatted(.byteCount(style: .file)))。")   // 不说会关闭：它没有开关
+        #expect(asked.last?.text == "译文，共 \(Words.size(1000))。")   // 不说会关闭：它没有开关
         try await app.runtime.disable(plugin: "mix")
     }
 
@@ -675,7 +676,7 @@ private struct BlockView: View {
         await model.open(["solo.one"]); await model.eraseData("solo.one")
         #expect(asked.count == 1 && part.sources == [.settings] && on(app) == ["solo.one"])
         part.error = .failed(.file, "删不掉"); await model.eraseData("solo.one")
-        #expect(asked.count == 2 && asked[1].title == "没有清除「独个」的数据" && asked[1].text == "删不掉。")
+        #expect(asked.count == 2 && asked[1].title == "没有清除「独个」的数据" && asked[1].text == "删不掉")
         part.error = .cancelled; await model.eraseData("solo.one"); #expect(asked.count == 2)
         try await app.runtime.disable(["solo.one"])
     }

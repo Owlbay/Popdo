@@ -2,6 +2,7 @@ import Contracts
 import ExternalRequests
 import Providers
 import SwiftUI
+import Words
 
 /// 「模型翻译」行尾：开着却还没有一份配置时，带去「服务」页添加（PLG-02）。
 public struct AddServiceAccessory: View {
@@ -18,7 +19,7 @@ public struct AddServiceAccessory: View {
 
     public var body: some View {
         HStack(spacing: 0) {   // 空着时也要有个容器，否则 `onAppear` 不来
-            if isNeeded { Button("添加服务…") { context.reveal.reveal(.services(purpose: ServicePurpose.translate.rawValue)) }.controlSize(.large) }
+            if isNeeded { Button(tr("添加服务…")) { context.reveal.reveal(.services(purpose: ServicePurpose.translate.rawValue)) }.controlSize(.large) }
         }
         .onAppear { watches = [context.changes, providers?.changes].compactMap { $0?.observe { isNeeded = check() } }; isNeeded = check() }
         .onDisappear { watches = [] }

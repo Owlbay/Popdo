@@ -36,6 +36,18 @@ import ToolkitTestSupport
         guard cancelled.error == .cancelled, case .file(["public.movie"])? = rig.fakes.files.picks.first?.kind else { Issue.record("选取不对"); return }
         #expect(rig.results.isEmpty && rig.asked.isEmpty)
     }
+    @Test func 英文的打不开_标题每个实词大写() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await Task { @MainActor in
+                let rig = try Rig(), bad = rig.desk.appending(path: "a.mov")
+                try FileManager.default.createDirectory(at: rig.desk, withIntermediateDirectories: true)
+                try Data("x".utf8).write(to: bad)
+                _ = try await rig.drop(bad)
+                #expect(rig.fakes.prompts.asked.first?.title == "Couldn’t Open “a.mov”")
+            }.value
+        }
+    }
     @Test func 打不开_问要不要换一个() async throws {
         let bad = rig.desk.appending(path: "坏的.mov"), good = try await rig.movie()
         try Data("不是视频".utf8).write(to: bad)
@@ -196,6 +208,12 @@ import ToolkitTestSupport
         #expect(rig.fakes.files.revealed == [[result.savedURL!]])
         result.requestClose()
         #expect(await eventually { window.isClosed && rig.clips.isEmpty } && rig.asked.isEmpty && rig.saved.count == 1)
+    }
+    @Test func 写不进那个文件夹_照旧说没有保存和原因() async throws {
+        let result = try await rig.finished()
+        rig.fakes.files.error = .failed(.file, "存不到这里，换个文件夹")
+        try? await result.saveNow()
+        #expect(result.view?.texts.contains("没有保存：存不到这里，换个文件夹") == true && result.names.contains("换个位置…"))
     }
     @Test func 磁盘已满_片段还在_可以重试() async throws {
         let result = try await rig.finished()

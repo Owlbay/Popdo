@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import KeyDirectory
+@_spi(Appearance) import Look
 @testable import ShortcutsMap
 import SwiftUI
 import Testing
@@ -17,6 +18,19 @@ import ToolkitTestSupport
     }
     private func element(_ page: Offscreen, _ label: String) throws -> Offscreen.Element { try #require(page.elements.first { $0.label == label }, "没有「\(label)」") }
 
+    /// 「重试」随时能点，与底栏的说明一样灰就像停用了。
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func 没读完时_底栏的重试不发灰(_ look: NSAppearance.Name) async throws {
+        let directory = 面板.many()
+        directory.outcome = .loaded(name: "画板", partial: true)
+        let model = try await Desk(directory).open()
+        model.toggle(.app)
+        #expect(await eventually { model.unfinished == "画板" })
+        let page = Offscreen.host(MapView(model: model, field: NSTextField()), width: nil, look), image = page.image()
+        let place = try element(page, "重试").frame, quiet = (look == .aqua ? Theme.all[0].light : Theme.all[0].dark).quiet.nsColor
+        let grey = [quiet.redComponent, quiet.greenComponent, quiet.blueComponent].map { UInt8(($0 * 255).rounded()) }
+        let colors = TestImage.colors(image, in: place.applying(CGAffineTransform(scaleX: 2, y: 2)))
+        #expect(colors.count > 5 && !colors.contains(grey))
+    }
     @Test func 系统后到_真的滚到了模型说的位置() async throws {
         for count in [6, 30] {
             let directory = 面板.many(count)
@@ -57,7 +71,7 @@ import ToolkitTestSupport
     @Test func 组标题念展开与收起_按下收展() async throws {
         let model = try await Desk(面板.many()).open(), page = show(model)
         func state(_ label: String) -> String? { page.layOut(); return page.elements.first { $0.label == label }?.value as? String }
-        #expect(await eventually { state("一下，5") == "已展开" && state("系统，1") == "已收起" })
+        #expect(await eventually { state("Popdo，5") == "已展开" && state("系统，1") == "已收起" })
         try element(page, "系统，1").press()
         #expect(await eventually { state("系统，1") == "已展开" })
         #expect(model.row("调度中心") != nil)
@@ -77,5 +91,24 @@ import ToolkitTestSupport
         }
         let normal = try darkest("甲"), dimmed = try darkest("乙")
         #expect(normal < 0.35 && dimmed > normal + 0.2, "正常 \(normal)，变淡 \(dimmed)")
+    }
+    @Test func 名称与第二段字_悬停都给两段的全文() async throws {
+        let model = try await Desk(FakeDirectory([own("区域截图", area)], menu: [menu("合并所选图层", "排列 › 图层", down)]), expanded: [.app, .own]).open()
+        for (title, hint, parts) in [("合并所选图层", "合并所选图层\n排列 › 图层", 2), ("区域截图", "区域截图", 1)] {
+            let row = try #require(model.row(title)), page = Offscreen.host(HStack { RowText(row: row, isSelected: false) })
+            _ = page.elements   // 看过一次才建旁白的树
+            #expect(helps(page.view) == Array(repeating: hint, count: parts), "\(title)")
+        }
+    }
+    /// 名称占满了，第二段只剩一丝时整段不画；还写得出几个字就照常截断。
+    @Test func 第二段放不下几个字就不画() async throws {
+        let model = try await Desk(FakeDirectory([], menu: [menu("合并所选图层", "排列 › 对齐与分布 › 所选对象", down)]), expanded: [.app]).open()
+        let row = try #require(model.row("合并所选图层")), title = Offscreen.host(Text(row.title).font(.system(size: 13)).fixedSize()).size.width
+        func shows(_ rest: CGFloat) -> Bool { Offscreen.host(HStack(spacing: 8) { RowText(row: row, isSelected: false) }, width: title + 8 + rest).elements.contains { $0.value as? String == row.detail } }
+        #expect([12, 30, 60, 400].map(shows) == [false, false, true, true])
+    }
+    private func helps(_ node: NSObject) -> [String] {
+        func read(_ name: String) -> Any? { node.responds(to: Selector((name))) ? node.value(forKey: name) : nil }
+        return [read("accessibilityHelp") as? String].compactMap(\.self).filter { !$0.isEmpty } + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(helps)
     }
 }

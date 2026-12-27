@@ -51,7 +51,7 @@ import ToolkitTestSupport
 
 /// 自己命名的私有剪贴板，用完释放，不碰用户的。
 @MainActor @Suite final class 系统剪贴板读写 {
-    private let board = NSPasteboard(name: .init("local.mactoolkit.tests.\(UUID().uuidString)"))
+    private let board = NSPasteboard(name: .init("local.popdo.tests.\(UUID().uuidString)"))
     private var feed: SystemPasteboardFeed { SystemPasteboardFeed(board) }
     isolated deinit { board.releaseGlobally() }
 

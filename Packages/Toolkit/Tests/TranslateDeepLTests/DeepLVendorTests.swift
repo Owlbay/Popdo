@@ -42,17 +42,17 @@ import TranslateCommon
         #expect(vendor.check(request([fit + "a"]), fields: free) == .tooLong(count: 129, limit: 128, unit: .kilobytes))
         #expect(vendor.check(request([String(fit.dropLast())]), fields: free) == nil)
     }
-    @Test("密钥放鉴权头；密钥与套餐对不上就不给鉴权，写明是哪一项，不带密钥") func plan() throws {
+    @Test("密钥放鉴权头；免费密钥选了 Pro 就不给鉴权，写明是哪一项，不带密钥") func plan() throws {
         let call = vendor.call(request(["a"]), fields: free)
         func auth(_ fields: VendorFields, _ secret: String) throws(VendorMismatch) -> VendorAuth { try vendor.authenticate(call, fields: fields, secret: secret, now: Date(timeIntervalSince1970: 0), salt: "") }
         #expect(try auth(free, "demo:fx").headers == ["Authorization": "DeepL-Auth-Key demo:fx"] && auth(pro, "demo").headers == ["Authorization": "DeepL-Auth-Key demo"])
         #expect(try auth(free, "demo:fx").fields.isEmpty)
         #expect(throws: VendorMismatch("密钥是 Free 的，套餐选了 Pro")) { try auth(pro, "demo:fx") }
-        #expect(throws: VendorMismatch("密钥是 Pro 的，套餐选了 Free")) { try auth(free, "demo") }
+        #expect(try auth(free, "demo").headers == ["Authorization": "DeepL-Auth-Key demo"])   // 说不准是哪一档，照发
     }
     @Test("费用一行照画板；Pro 按用量收费，照实写；表情按码点算") func cost() {
-        #expect(vendor.costNote(request(["Login failed: incorrect password", "Permission denied (publickey)"]), fields: free) == "62 字符，计入每月额度")
-        #expect(vendor.costNote(request(["Hello, world."]), fields: free) == "13 字符，计入每月额度")
+        #expect(vendor.costNote(request(["Login failed: incorrect password", "Permission denied (publickey)"]), fields: free) == "62 字符，计入免费额度")
+        #expect(vendor.costNote(request(["Hello, world."]), fields: free) == "13 字符，计入免费额度")
         #expect(vendor.costNote(request(["👨‍👩‍👧"]), fields: pro) == "5 字符，按用量计费")
     }
 
@@ -89,7 +89,7 @@ import TranslateCommon
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
             let imports = text.split(separator: "\n").filter { $0.hasPrefix("import ") }.map { $0.dropFirst(7) }
-            #expect(Set(imports).isSubset(of: ["Foundation", "TranslateCommon"]))
+            #expect(Set(imports).isSubset(of: ["Foundation", "TranslateCommon", "Words"]))
             for word in ["URLSession", "URLRequest", "Logger", "os_log", "print(", "NSPasteboard"] { #expect(!text.contains(word), "\(file.lastPathComponent)：\(word)") }
         }
     }

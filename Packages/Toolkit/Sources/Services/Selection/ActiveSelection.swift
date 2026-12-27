@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import StillCapture
+import Words
 
 /// 一块屏幕上的冻结画面与盖在上面的窗口。
 @MainActor final class Stage {
@@ -31,16 +32,17 @@ import StillCapture
         case click
     }
     enum Hint: Equatable {
-        case region, window, noWindow, keys, edge, oneScreen, windowClosed
+        case region, caught, window, noWindow, keys, edge, oneScreen, windowClosed
         var text: Words {
             switch self {
-            case .region: Words(main: "拖动框选", detail: "Esc 取消")
-            case .window: Words(main: "点按窗口", detail: "Esc 取消")
-            case .noWindow: Words(main: "没有可截的窗口", detail: "Esc 取消")
-            case .keys: Words(main: "方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素")
-            case .edge: Words(main: "已到屏幕边缘")
-            case .oneScreen: Words(main: "一次只能选一块屏幕")
-            case .windowClosed: Words(main: "窗口已关闭", detail: "点按窗口重选")
+            case .region: Words(main: tr("拖动框选"), detail: tr("Esc 取消"))
+            case .caught: Words(main: tr("点按选中 · 拖动框选"), detail: tr("滚轮换大小 · Esc 取消"))
+            case .window: Words(main: tr("点按窗口"), detail: tr("Esc 取消"))
+            case .noWindow: Words(main: tr("没有可截的窗口"), detail: tr("Esc 取消"))
+            case .keys: Words(main: tr("方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素"))
+            case .edge: Words(main: tr("已到屏幕边缘"))
+            case .oneScreen: Words(main: tr("一次只能选一块屏幕"))
+            case .windowClosed: Words(main: tr("窗口已关闭"), detail: tr("点按窗口重选"))
             }
         }
         var isEdge: Bool { self == .edge || self == .oneScreen }
@@ -60,6 +62,17 @@ import StillCapture
     /// 指针或键盘最后所在的屏幕，与该屏像素坐标。
     private var spot: (stage: Stage, point: CGPoint)
     private var hovered: (stage: Stage, window: WindowCandidate)?
+    /// 区域模式里圈出的窗口或控件，点一下就选中。`levels` 由小到大，最后一层是整扇窗口。
+    private struct Catch {
+        var stage: Stage, window: WindowCandidate, levels: [CGRect], index = 0
+        /// 用滚轮挑过大小：指针还在这块里就不再换。
+        var isPinned = false
+        var rect: CGRect { levels[index] }
+    }
+    private var caught: Catch?
+    /// 正在问控件位置。同时只问一个，问的时候指针又动了，问完再问最新的。
+    private var lookup: Task<Void, Never>?
+    private var isLookupStale = false
     /// 高亮是用方向键移过去的，而不是指针恰好停在那里。
     private var isKeyboardHover = false
     private var hint: (stage: Stage, hint: Hint)?
@@ -92,7 +105,7 @@ import StillCapture
         dock.session = self
 
         switch options.mode {
-        case .region: loupe = spot.point; hint = (stage, .region)
+        case .region: loupe = spot.point; hint = (stage, invitation(on: stage)); hover()
         case .window: hint = (stage, stages.contains { !$0.candidates.isEmpty } ? .window : .noWindow); hover()
         case .display: choice = .display; active = stage
         }
@@ -100,7 +113,7 @@ import StillCapture
         render()
         show()
         announceHint()
-        if options.mode == .display { announce(stages.count > 1 ? "方向键换屏，回车确认，Esc 取消" : "回车确认，Esc 取消") }   // 屏幕上不写
+        if options.mode == .display { announce(stages.count > 1 ? tr("方向键换屏，回车确认，Esc 取消") : tr("回车确认，Esc 取消")) }   // 屏幕上不写
     }
 
     // MARK: SelectionSession
@@ -200,7 +213,7 @@ import StillCapture
     private func compose(_ frame: HeldFrame?, crop: CGRect?) async throws(ActionError) -> ImageRef {
         guard let frame, let source = frame.image else { throw .stale }
         let scale = frame.scale, owner = owner
-        let image = try await owner.run("合成截图") { try ImageRef(copying: source, crop: crop, scale: scale, owner: owner) } commit: { $0 }
+        let image = try await owner.run(tr("合成截图")) { try ImageRef(copying: source, crop: crop, scale: scale, owner: owner) } commit: { $0 }
         // 合成期间按了 Esc 或锁了屏：图不能再交出去，否则调用方会接着写剪贴板。
         do throws(ActionError) { try checkOpen() } catch { image.release(); throw error }
         return image
@@ -218,7 +231,8 @@ import StillCapture
         toolbar?.card = nil; toolbar?.removeFromSuperview(); toolbar = nil
         for stage in stages { stage.panel.dismiss(); stage.frame?.release(); stage.frame = nil }
         stages = []
-        choice = nil; active = nil; hovered = nil; hint = nil; drag = nil; isConfirmed = false
+        lookup?.cancel(); lookup = nil
+        choice = nil; active = nil; hovered = nil; caught = nil; hint = nil; drag = nil; isConfirmed = false
         onEnd?(); onEnd = nil
         waiting.wake()
         dock.close()   // 会通知别人，排在自己收拾干净之后
@@ -290,10 +304,59 @@ import StillCapture
         announceHint()
     }
     private func hover() {
+        if options.catches { return reach() }
         guard options.mode == .window else { return }
         hovered = spot.stage.candidates.first { $0.frame.contains(spot.point) }.map { (spot.stage, $0) }
         isKeyboardHover = false
     }
+    /// 圈出指针下的东西。窗口清单与画面同时取得，当场就有；控件要问对方应用，稍后才到。
+    private func reach() {
+        let (stage, point) = spot
+        guard choice == nil, drag == nil, let window = stage.candidates.first(where: { $0.frame.contains(point) }) else { caught = nil; return }
+        if let caught, caught.stage === stage, caught.window == window {
+            if caught.isPinned, caught.rect.contains(point) { return }
+            // 同一扇窗口里先留着旧框，等问到了再换，否则每动一下都要闪一次整扇窗口。
+        } else { caught = levels([], in: window) }
+        ask()
+    }
+    private func levels(_ elements: [CGRect], in window: WindowCandidate) -> Catch? {
+        let levels = Geometry.levels(elements, at: spot.point, in: window.frame, limit: spot.stage.screen.limit, least: spot.stage.view.pixels(8))
+        return levels.isEmpty ? nil : Catch(stage: spot.stage, window: window, levels: levels)
+    }
+    private func ask() {
+        isLookupStale = true
+        guard lookup == nil else { return }
+        lookup = Task { [weak self, environment] in
+            while let self, !Task.isCancelled, isLookupStale, let asked = caught {
+                isLookupStale = false
+                let found = await environment.elements(spot.point, asked.window.window, asked.stage.screen.display)
+                if Task.isCancelled { return }
+                learn(found, about: asked)
+            }
+            self?.lookup = nil
+        }
+    }
+    /// 等的时候指针可能又动了，所以按现在的位置重新筛一遍；换了窗口、挑过大小或已经按下就不用了。
+    private func learn(_ found: [CGRect], about asked: Catch) {
+        guard phase == .open, choice == nil, drag == nil, let caught, caught.stage === asked.stage, caught.window == asked.window,
+              !(caught.isPinned && caught.rect.contains(spot.point)) else { return }
+        self.caught = levels(found, in: asked.window)
+        render()
+    }
+    /// 点下去或按回车时选中的那块。旧框还没来得及换、已不含指针时，退到整扇窗口。
+    private var offer: CGRect? {
+        guard let caught, choice == nil else { return nil }
+        return caught.rect.contains(spot.point) ? caught.rect : caught.levels.last
+    }
+    private func changeLevel(isOuter: Bool) {
+        guard var next = caught, choice == nil, drag == nil else { return }
+        let index = next.index + (isOuter ? 1 : -1)
+        guard next.levels.indices.contains(index) else { return }
+        next.index = index; next.isPinned = true
+        caught = next
+        announce(Self.spoken(next.rect.size))
+    }
+    private func invitation(on stage: Stage) -> Hint { stage.candidates.isEmpty ? .region : .caught }
     private func stepWindow(_ step: Int) {
         // 跨两块屏的窗口在两边都有一份，切换时只算一次。
         var seen: Set<ScreenTarget.Window> = []
@@ -306,7 +369,8 @@ import StillCapture
         isKeyboardHover = true
         spot.stage = all[index].stage
         let size = all[index].window.frame.size, app = NSRunningApplication(processIdentifier: all[index].window.window.processID)?.localizedName
-        announce([app, Self.spoken(size), "第 \(index + 1) 扇，共 \(all.count) 扇"].compactMap(\.self).joined(separator: "，"))
+        let place = String(index + 1), count = String(all.count)
+        announce(app.map { tr("\($0)，\(Self.spoken(size))，第 \(place) 扇，共 \(count) 扇") } ?? tr("\(Self.spoken(size))，第 \(place) 扇，共 \(count) 扇"))
     }
 
     // MARK: 输入
@@ -320,7 +384,7 @@ import StillCapture
             hover()
             loupe = options.mode == .region && choice == nil ? point : nil
         case .left:
-            if spot.stage === stage, drag == nil { hovered = nil; loupe = nil }
+            if spot.stage === stage, drag == nil { hovered = nil; caught = nil; loupe = nil }
         case .down(let point): spot = (stage, point); press(point, on: stage)
         case .dragged(let point): move(to: point, on: stage)
         case .up: release(on: stage)
@@ -334,6 +398,7 @@ import StillCapture
         case .select: if drag == nil { select() }
         case .switchScreen(let isBackward): if drag == nil { switchScreen(isBackward ? -1 : 1) }
         case .arrow(let dx, let dy, let resizes, let isCoarse): if drag == nil { arrow(dx, dy, resizes: resizes, by: isCoarse ? 10 : 1) }
+        case .level(let isOuter): changeLevel(isOuter: isOuter)
         }
         follow()
         if phase == .open { render() }
@@ -357,7 +422,10 @@ import StillCapture
             guard stage.frame != nil else { giveBackKeyboard(); return set(.oneScreen, on: stage) }
             if case .region(let rect)? = choice, let grip = Geometry.grip(at: point, on: rect, reach: stage.view.pixels(OverlayView.reach)) {
                 drag = .adjust(grip, rect, from: point)
-            } else { drag = .new(from: point, now: nil) }
+            } else {
+                reach()   // 点一下可以不先移动指针，例如刚换到这块屏
+                drag = .new(from: point, now: nil)
+            }
         }
     }
     /// 点一下，系统就把键盘给了那块屏的面板；这一下没起作用，要还给选中目标所在的屏，否则 ⌘S 与 Tab 找不到工具栏。
@@ -386,8 +454,10 @@ import StillCapture
         guard let drag else { return }
         letGo()
         if case .new(_, let now) = drag {
-            guard let now else { return }
-            settle(now.rect, on: stage)
+            // 没拖开就是点一下：选中圈出的那块。已经选定时没有圈，误点仍不清掉选区。
+            guard let rect = now?.rect ?? offer else { return }
+            settle(rect, on: stage)
+            hint = nil
         }
         stage.view.announceValue()
         if options.confirmsOnRelease { confirm() }
@@ -400,6 +470,7 @@ import StillCapture
     }
     private func accept() {
         guard pickHovered() else { return }   // 高亮后直接回车，等于点选并确认
+        if let offer, let caught { settle(offer, on: caught.stage); hint = nil }
         if target == nil { NSSound.beep() }
         confirm()
     }
@@ -426,12 +497,13 @@ import StillCapture
         enter(stage)
         spot = (stage, CGPoint(x: stage.screen.limit.midX, y: stage.screen.limit.midY))
         loupe = nil
-        announce("第 \(next + 1) 块屏幕，共 \(stages.count) 块，\(Self.spoken(stage.screen.limit.size))")
+        caught = nil   // 指针不在这块屏，没有东西可圈
+        announce(tr("第 \(String(next + 1)) 块屏幕，共 \(String(stages.count)) 块，\(Self.spoken(stage.screen.limit.size))"))
     }
     /// 键盘焦点与提示一起移过去，空格会在哪块屏新建选区因此看得见。
     private func enter(_ stage: Stage) {
         if asides.isEmpty { stage.panel.makeKey() }
-        hint = (stage, .region)
+        hint = (stage, invitation(on: stage))
     }
     private func arrow(_ dx: Int, _ dy: Int, resizes: Bool, by step: CGFloat) {
         switch options.mode {
@@ -463,7 +535,7 @@ import StillCapture
         choice = new
         isConfirmed = false   // 先前的确认是对旧目标说的
         active = new == nil ? nil : stage
-        if new != nil { hovered = nil; dropNotice() }
+        if new != nil { hovered = nil; caught = nil; dropNotice() }
         if new != nil, asides.isEmpty { stage.panel.makeKey() }
         follow()   // 先于 `changes`，听到通知的人看到的已是新版本
         if isNotable, phase == .open { changes.send() }
@@ -498,8 +570,9 @@ import StillCapture
             scene.outline = hovered.window.frame.intersection(limit)
             if scene.selection == nil { scene.label = label(hovered.window) }
         }
+        if let caught, caught.stage === stage, scene.selection == nil { scene.outline = caught.rect }
         switch options.mode {
-        case .region: scene.label = scene.selection.map { Words(main: Self.text($0.size)) }
+        case .region: scene.label = (scene.selection ?? scene.outline).map { Words(main: Self.text($0.size)) }
         case .window: scene.kind = .window
         case .display: scene.kind = .display; scene.label = Self.label(stage.name, limit.size)
         }
@@ -518,18 +591,18 @@ import StillCapture
         return .cross
     }
     static func text(_ size: CGSize) -> String { "\(Int(size.width)) × \(Int(size.height))" }
-    static func spoken(_ size: CGSize) -> String { "\(text(size)) 像素" }
+    static func spoken(_ size: CGSize) -> String { tr("\(text(size)) 像素") }
     private static func label(_ name: String?, _ size: CGSize) -> Words { name.map { Words(main: $0, detail: text(size)) } ?? Words(main: text(size)) }
     /// 写窗口的完整尺寸，伸出屏幕的部分也算。
     private func label(_ candidate: WindowCandidate) -> Words {
         Self.label(NSRunningApplication(processIdentifier: candidate.window.processID)?.localizedName, candidate.frame.size)
     }
     private func value(on stage: Stage) -> String {
-        guard stage === active, let choice else { return "尚未选定" }
+        guard stage === active, let choice else { return tr("尚未选定") }
         return switch choice {
-        case .region(let rect): "\(Self.spoken(rect.size))，左 \(Int(rect.minX))，上 \(Int(rect.minY))"
-        case .window(let candidate): "已选定窗口，\(Self.spoken(candidate.frame.size))"
-        case .display: "已选定整块屏幕，\(Self.spoken(stage.screen.limit.size))"
+        case .region(let rect): tr("\(Self.spoken(rect.size))，左 \(String(Int(rect.minX)))，上 \(String(Int(rect.minY)))")
+        case .window(let candidate): tr("已选定窗口，\(Self.spoken(candidate.frame.size))")
+        case .display: tr("已选定整块屏幕，\(Self.spoken(stage.screen.limit.size))")
         }
     }
     private func set(_ new: Hint, on stage: Stage) {

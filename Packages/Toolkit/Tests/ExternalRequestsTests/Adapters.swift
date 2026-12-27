@@ -18,7 +18,7 @@ struct Chat: ExternalAdapter {
     }
     var purpose = ServicePurpose.translate, fee = ServiceFee.metered, headers: [String: String] = [:], path = "chat/completions"
     func draft(_ input: Input, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft {
-        guard input.text.count <= 100 else { throw .unsuitable("\(input.text.count) / 100 字符") }
+        guard input.text.count <= 100 else { throw .unsuitable(.other("\(input.text.count) / 100 字符")) }
         let body = "\(service.model ?? "")|\(service.region ?? "")|\(input.target)|\(input.text)"
         return RequestDraft(path: path, headers: headers, body: .data(Data(body.utf8), contentType: "application/json"),
                             content: .text(input.text), details: [ReviewRow("指令", "译成\(input.target)")], fee: fee)

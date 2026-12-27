@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Hotkeys
 import Look
@@ -42,7 +43,7 @@ enum FirstRunOutcome: Equatable {
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.title = "首次设置"   // 不显示，给旁白和窗口菜单用
+        window.title = tr("首次设置")   // 不显示，给旁白和窗口菜单用
         window.backgroundColor = .page
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true

@@ -1,5 +1,6 @@
 import Contracts
 import CoreGraphics
+import Words
 
 /// 屏幕的角和边，共十处。名字就是存进设置里的键。
 enum HotZone: String, CaseIterable, Sendable {
@@ -7,16 +8,16 @@ enum HotZone: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .topLeft: "左上角"
-        case .top: "上边"
-        case .topRight: "右上角"
-        case .left: "左边"
-        case .right: "右边"
-        case .bottomLeft: "左下角"
-        case .bottomFirst: "下边左段"
-        case .bottomCenter: "下边中段"
-        case .bottomLast: "下边右段"
-        case .bottomRight: "右下角"
+        case .topLeft: tr("左上角")
+        case .top: tr("上边")
+        case .topRight: tr("右上角")
+        case .left: tr("左边")
+        case .right: tr("右边")
+        case .bottomLeft: tr("左下角")
+        case .bottomFirst: tr("下边左段")
+        case .bottomCenter: tr("下边中段")
+        case .bottomLast: tr("下边右段")
+        case .bottomRight: tr("右下角")
         }
     }
     /// 没改过时放到哪里。

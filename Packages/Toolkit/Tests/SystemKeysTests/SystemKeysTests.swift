@@ -274,6 +274,14 @@ private func change(_ code: Int, _ modifiers: Int, on: Bool = true) -> [String: 
         let standard = keys.compactMap { key in key.standard.map { RawKey(combo: $0, function: key.globe) } }
         #expect(Set(standard).count == standard.count)
     }
+    /// 名称跟系统语言，另一种语言的也带着。跑测试的电脑是哪种都成立。
+    @Test func 内置表带着两种语言的名称() {
+        let minimize = SystemKeyList.Shortcut(id: 233, title: "", section: "", combo: KeyCombo(46, .command), usesGlobe: false).searchNames
+        let shown = SystemKeyTable.sections.flatMap(\.keys).first { $0.id == 233 }?.title ?? ""
+        #expect(Set([shown] + minimize.title) == ["最小化", "Minimize"] && !minimize.aliases.isEmpty)
+        #expect(SystemKeyTable.sections.allSatisfy { !$0.searchNames.aliases.isEmpty && $0.keys.allSatisfy { $0.searchNames.title.count == 1 } })
+        #expect(SystemKeyList.Shortcut(id: 9999, title: "", section: "", combo: KeyCombo(125, .control), usesGlobe: false).searchNames == SearchNames())
+    }
     @Test func 系统设置的地址() {
         #expect(SystemKeySettings.shortcuts.url.absoluteString == "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts")
         #expect(SystemKeySettings.services.url.absoluteString == "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Services")

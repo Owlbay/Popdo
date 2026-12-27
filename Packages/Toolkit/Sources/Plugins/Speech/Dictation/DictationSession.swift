@@ -1,6 +1,7 @@
 import Contracts
 import MicrophoneAccess
 import SpeechCommon
+import Words
 
 /// 听写用到的外界。
 @MainActor struct DictationTools {
@@ -104,7 +105,7 @@ import SpeechCommon
 
     private func record() async throws(Halt) -> Outcome {
         do throws(ActionError) { microphone = try tools.microphone.acquire(as: Wording.title, for: id) } catch {
-            if case .busy = error { return .notice(.busy(tools.microphone.user?.title ?? "录屏")) }
+            if case .busy = error { return .notice(.busy(tools.microphone.user?.title ?? tr(key: .init("recording.screen", defaultValue: "录屏", comment: "占着麦克风的那件事，认不出是谁时的叫法")))) }
             throw .failed(error)
         }
         let settings = DictationSettings.load(tools.preferences)
@@ -121,7 +122,7 @@ import SpeechCommon
         // 仅用外接时不碰系统识别器（MIC-02）。
         if isSystem { try openSpeech(settings) }
         let tap = SampleTap(speech: speech) { [signal] in signal.yield(.sound($0)) }
-        let held = isSystem ? nil : tools.owner.ledger.hold(label: "听写录音", bytes: AudioClip.maximumSamples * 2, for: tools.owner)
+        let held = isSystem ? nil : tools.owner.ledger.hold(label: tr("听写录音"), bytes: AudioClip.maximumSamples * 2, for: tools.owner)
         defer { if recording == nil { held?.release() } }
         try await listen(tap, settings)
         if !isSystem, let held { recording = Recording(tap.drain(), interruption, hold: held) }
@@ -159,7 +160,7 @@ import SpeechCommon
                     // 采集真的在进行了才算开始：菜单、发起方都以首次报告为准。
                     began = .now
                     warmup.cancel()
-                    call.report(SessionStatus("正在听", clock: SessionClock(runningSince: began)))
+                    call.report(SessionStatus(tr("正在听"), clock: SessionClock(runningSince: began)))
                     startClock()
                 }
                 strip.levels = (strip.levels + [level]).suffix(PanelState.Listening.bars)
@@ -180,7 +181,7 @@ import SpeechCommon
         // 先换成「正在转写」再停：停设备要等一会儿，这期间不该还显示正在听，菜单也不该还给「停止」。
         if let began {
             show(.transcribing(draft: draft))
-            call.report(SessionStatus("正在转写", clock: SessionClock(elapsed: ContinuousClock.now - began), isFinishing: true))
+            call.report(SessionStatus(tr("正在转写"), clock: SessionClock(elapsed: ContinuousClock.now - began), isFinishing: true))
         }
         await stopListening()
         guard began != nil else {
@@ -242,7 +243,7 @@ import SpeechCommon
     /// 等系统识别的最终结果。草稿不交付：等不到就说没有转写出来。
     /// - Parameter recording: 正在识别的是一段录好的；没转写出来时留着它。
     private func settle(_ recording: Recording? = nil) async throws(Halt) -> Outcome {
-        let wait = tools.owner.ledger.hold(label: "听写转写", for: tools.owner)
+        let wait = tools.owner.ledger.hold(label: tr("听写转写"), for: tools.owner)
         defer { wait.release() }
         speech?.finish()
         if settled == nil {
@@ -285,7 +286,7 @@ import SpeechCommon
     /// 没转写出来，录音还在。
     private func unsent(_ recording: Recording) -> Outcome { .notice(.unanswered, recording) }
     /// 重新发送没有收音这一段，真的发出去才算开始，随即就是收尾。
-    private func reportResending() { if isResending { call.report(SessionStatus("正在转写", isFinishing: true)) } }
+    private func reportResending() { if isResending { call.report(SessionStatus(tr("正在转写"), isFinishing: true)) } }
     /// 确认、发送、等结果。期间换了识别方式就作废这一次，照新的重新走；旧结果不会再显示（XFR-05）。
     private func send(_ recording: Recording, language: String) async throws(Halt) -> Outcome {
         while true {
@@ -294,7 +295,7 @@ import SpeechCommon
             if let problem { return .notice(problem, recording) }
             guard let transcription = found else { return .notice(.noService, recording) }
             let choice = transcription.choice
-            let wait = tools.owner.ledger.hold(label: "听写转写", for: tools.owner)
+            let wait = tools.owner.ledger.hold(label: tr("听写转写"), for: tools.owner)
             defer { wait.release() }
             show(.none)   // 确认框是外接出口的，这期间浮条让开
             let watch = transcription.changes.observe { [signal] in if transcription.choice != choice { signal.yield(.choiceChanged) } }

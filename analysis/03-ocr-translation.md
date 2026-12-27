@@ -41,7 +41,7 @@
 | 语音输入后翻译 | 语音插件、麦克风授权与任一翻译插件 | 关闭翻译仍可转写。转写失败不转交音频，改为手动输入。详见[语音输入](09-voice-input.md) |
 | 双语钉住 | 贴图插件 | 关闭贴图时隐藏动作，保留双语复制 |
 
-[苹果的系统服务注册机制](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/providing.html)使用应用的 Info.plist。建议由宿主提供通用「用 MacToolkit 处理选中文字」服务。系统可能仍显示该入口，若没有可用动作，先提示启用插件，不读选区、不启动引擎。
+[苹果的系统服务注册机制](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/providing.html)使用应用的 Info.plist。建议由宿主提供通用「用 Popdo 处理选中文字」服务。系统可能仍显示该入口，若没有可用动作，先提示启用插件，不读选区、不启动引擎。
 
 ## 2. 内置 OCR 的准确性与可纠正性
 

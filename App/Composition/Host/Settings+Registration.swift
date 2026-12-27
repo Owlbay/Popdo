@@ -20,7 +20,7 @@ extension Registration {
                 services: capabilities.context(for: owner, manifest: manifest), onClose: end)
         }
         app.pluginCenter.wiring = .init(
-            sections: app.registered.flatMap(\.settings), beforeEnable: app.registered.reduce(into: [:]) { $0.merge($1.beforeEnable) { first, _ in first } },
+            sections: app.registered.flatMap(\.settings) + [app.webSearch.section], beforeEnable: app.registered.reduce(into: [:]) { $0.merge($1.beforeEnable) { first, _ in first } },
             context: { [weak app] in app?.settingsContext($0) }, hold: { [weak app] in app?.maintenance.hold($0) ?? Subscription() },
             settle: { [weak app] in await app?.maintenance.settle($0) ?? false }, resume: { [resumer = app.resumer] in resumer.resume($0) })
     })

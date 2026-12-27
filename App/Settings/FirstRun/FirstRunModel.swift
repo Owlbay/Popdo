@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Hotkeys
 import Observation
@@ -80,10 +81,10 @@ import Observation
         for (id, need) in needs {
             let givers = catalog.components.filter { $0.provides.contains(need) && $0.id != id }
             guard !givers.isEmpty, !givers.contains(where: { isOwnerChosen($0.id) }) else { continue }
-            let name = givers.map(\.title).joined(separator: "或")
+            let name = givers.map(\.title).formatted(.list(type: .or).locale(Words.locale))
             if !names.contains(name) { names.append(name) }
         }
-        return names.isEmpty ? nil : "需要\(names.joined(separator: "、"))"
+        return names.isEmpty ? nil : tr("需要\(Words.list(names))")
     }
     /// 与现在不同的组件开关。
     var choice: FirstRunChoice {
@@ -136,17 +137,17 @@ import Observation
         changes[id] = new
         // 与另一行草稿撞键时，预检只报其中一项，未必是正在录的这项，要自己查。
         guard !isDead(id, combo), !active.contains(where: { $0.key != id && $0.value.combo == combo }), hotkeys.preview(changes)[id] == nil else {
-            report("\(combo.spokenText) 没有设成，组合键不可用")
-            return "组合键不可用"
+            report(tr("\(combo.spokenText) 没有设成，组合键不可用"))
+            return tr("组合键不可用")
         }
         edits[id] = new
-        report("已设为 \(combo.spokenText)")
+        report(tr("已设为 \(combo.spokenText)"))
         return nil
     }
     func clear(_ id: ActionID) {
         guard let old = drafts[id] else { return }
         edits.updateValue(nil, forKey: id)
-        report("已清除 \(old.combo.spokenText)")
+        report(tr("已清除 \(old.combo.spokenText)"))
     }
     /// 已经绑过、却没注册上的键。被别的应用占着要注册时才知道，预检查不出来。
     private func isDead(_ id: ActionID, _ combo: KeyCombo) -> Bool {

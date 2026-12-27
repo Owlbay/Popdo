@@ -1,5 +1,6 @@
 import Contracts
 import Foundation
+import Words
 
 /// 目录里看到的一个应用包，还没读它的信息。
 public struct FoundApp: Sendable, Hashable {
@@ -28,6 +29,8 @@ public protocol AppFolders: Sendable {
     func real(_ path: String) -> String
     /// 访达里显示的目录名，如「实用工具」。
     func title(of folder: String) -> String
+    /// 包里实际在的一项，访达定位到它，窗口就停在包内。不是每种包都有 `Contents`；什么也没有返回 nil。
+    func contents(_ path: String) -> String?
 }
 extension Capability where Service == any AppFolders { public static var appFolders: Self { Self("search.appFolders") } }
 
@@ -41,9 +44,9 @@ struct AppFolder: Sendable, Identifiable, Equatable {
     var isFixed = true
 
     static func all(adding folders: [String], disk: any AppFolders) -> [AppFolder] {
-        [AppFolder(id: "system", title: "系统", roots: ["/System/Applications", "/System/Library/CoreServices/Applications", "/System/Library/CoreServices/Finder.app"]),
-         AppFolder(id: "shared", title: "应用程序", roots: ["/Applications"]),
-         AppFolder(id: "personal", title: "个人 / 应用程序", roots: [URL.homeDirectory.appending(path: "Applications").path])]
+        [AppFolder(id: "system", title: tr("系统"), roots: ["/System/Applications", "/System/Library/CoreServices/Applications", "/System/Library/CoreServices/Finder.app"]),
+         AppFolder(id: "shared", title: tr("应用程序"), roots: ["/Applications"]),
+         AppFolder(id: "personal", title: tr("个人 / 应用程序"), roots: [URL.homeDirectory.appending(path: "Applications").path])]
             + folders.map { AppFolder(id: $0, title: title($0, disk), roots: [$0], isFixed: false) }
     }
     /// 上级 / 目录名。直接在磁盘根上的只写目录名。
@@ -122,6 +125,10 @@ public struct SystemAppFolders: AppFolders {
     }
     public func real(_ path: String) -> String { Self.real(path) }
     public func title(of folder: String) -> String { FileManager.default.displayName(atPath: folder) }
+    public func contents(_ path: String) -> String? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.real(path))) ?? []
+        return (["Contents", "WrappedBundle"].first(where: names.contains) ?? names.filter { !$0.hasPrefix(".") }.min()).map { "\(path)/\($0)" }
+    }
 
     /// 访达里开着「显示所有文件扩展名」时，系统给的名称带着 .app。
     private static func bare(_ name: String) -> String { name.lowercased().hasSuffix(".app") ? String(name.dropLast(4)) : name }

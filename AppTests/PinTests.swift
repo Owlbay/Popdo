@@ -2,8 +2,8 @@ import AppKit
 @testable import CaptureEditor
 @testable import CapturePin
 import Contracts
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 
 /// 菜单开着时主线程在它自己的循环里，用定时器看一眼再收起。
@@ -23,7 +23,7 @@ import Testing
 }
 /// 装配后的真实应用里走一遍：真的屏幕、按键分发、提示窗与图片编码。剪贴板是自己命名的，不碰用户的。
 @MainActor @Suite(.serialized, .ownsScreen) struct 贴图接入 {
-    let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), folder = temporaryFolder()
+    let app: Composition, board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), folder = temporaryFolder()
     let front = NSWorkspace.shared.frontmostApplication, focus = FocusKeeper()   // 真的焦点账：要看前台有没有被抢走
 
     init() {

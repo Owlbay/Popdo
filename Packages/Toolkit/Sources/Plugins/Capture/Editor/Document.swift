@@ -1,14 +1,15 @@
 import Contracts
 import CoreGraphics
 import Foundation
+import Words
 
 /// 预设颜色。都不透明：遮挡因此不可能选到半透明的颜色，荧光笔的透明度由绘制时统一加。
 enum Ink: String, CaseIterable, Sendable {
     case red, orange, yellow, green, blue, purple, black, white
     var title: String {
         switch self {
-        case .red: "红色"; case .orange: "橙色"; case .yellow: "黄色"; case .green: "绿色"
-        case .blue: "蓝色"; case .purple: "紫色"; case .black: "黑色"; case .white: "白色"
+        case .red: tr("红色"); case .orange: tr("橙色"); case .yellow: tr("黄色"); case .green: tr("绿色")
+        case .blue: tr("蓝色"); case .purple: tr("紫色"); case .black: tr("黑色"); case .white: tr("白色")
         }
     }
     private var rgb: (CGFloat, CGFloat, CGFloat) {
@@ -45,7 +46,7 @@ struct Mark: Identifiable, Equatable, Sendable {
         case .pen: Tool.pen.title; case .highlight: Tool.highlight.title
         case .line: Tool.line.title; case .arrow: Tool.arrow.title
         case .rectangle: Tool.rectangle.title; case .ellipse: Tool.ellipse.title
-        case .text: Tool.text.title; case .number(let number, _): "编号 \(number)"
+        case .text: Tool.text.title; case .number(let number, _): tr("编号 \(String(number))")
         case .mosaicBox, .mosaicBrush: Tool.mosaic.title; case .redaction: Tool.redact.title
         }
     }
@@ -97,9 +98,9 @@ enum Tool: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .select: "选择"; case .pen: "画笔"; case .highlight: "荧光笔"; case .mosaic: "马赛克"; case .redact: "遮挡"
-        case .line: "直线"; case .arrow: "箭头"; case .rectangle: "矩形"; case .ellipse: "椭圆"; case .text: "文字"
-        case .number: "编号"; case .crop: "裁剪"
+        case .select: tr("选择"); case .pen: tr("画笔"); case .highlight: tr("荧光笔"); case .mosaic: tr("马赛克"); case .redact: tr("遮挡")
+        case .line: tr("直线"); case .arrow: tr("箭头"); case .rectangle: tr("矩形"); case .ellipse: tr("椭圆"); case .text: tr("文字")
+        case .number: tr("编号"); case .crop: tr("裁剪")
         }
     }
     var symbol: String {
@@ -116,12 +117,11 @@ enum Tool: String, CaseIterable, Sendable {
         case .arrow: ("A", 0); case .rectangle: ("R", 15); case .ellipse: ("O", 31); case .text: ("T", 17); case .number: ("N", 45); case .crop: ("C", 8)
         }
     }
-    /// 首层只放最常用的，其余进「更多」（spec 第 4 节）。
+    /// 截图选区上各动作的 `placement` 由这两份决定。
     static let primary: [Tool] = [.select, .pen, .highlight, .mosaic, .redact]
     static let more: [Tool] = [.arrow, .line, .rectangle, .ellipse, .text, .number, .crop]
-    /// 编辑窗口顶栏自己的次序，其余的在它的「更多」里。
-    static let bar: [Tool] = [.select, .pen, .highlight, .mosaic, .redact, .arrow, .rectangle, .text, .number, .crop]
-    static let rest: [Tool] = [.line, .ellipse]
+    /// 编辑窗口顶栏从左到右，与截图选区同一次序。
+    static let bar = primary + more
 }
 
 /// 工具的当前样式。尺寸以「单位」计，画到图上时乘以画布的单位换成像素：同一支笔在大图、小图上看起来差不多粗。
@@ -148,11 +148,11 @@ struct Style: Equatable, Sendable {
     static func tiers(_ tool: Tool) -> [Tier] {
         let (titles, sizes): ([String], [CGFloat]) = switch tool {
         case .select, .redact, .crop: ([], [])
-        case .highlight: (["细", "中", "粗"], [10, 16, 28])
-        case .mosaic: (["小", "中", "大"], [16, 32, 56])
-        case .text: (["小字", "中字", "大字"], [16, 24, 36])
-        case .number: (["小", "中", "大"], [22, 30, 44])
-        default: (["细", "中", "粗"], [2, 4, 7])
+        case .highlight: ([tr("细"), tr("中"), tr("粗")], [10, 16, 28])
+        case .mosaic: ([tr("小"), tr("中"), tr("大")], [16, 32, 56])
+        case .text: ([tr("小字"), tr("中字"), tr("大字")], [16, 24, 36])
+        case .number: ([tr("小"), tr("中"), tr("大")], [22, 30, 44])
+        default: ([tr("细"), tr("中"), tr("粗")], [2, 4, 7])
         }
         return zip(titles, sizes).map(Tier.init)
     }

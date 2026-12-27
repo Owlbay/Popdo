@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 贴图的子窗口：跟着贴图移动、升降层级、收起，但不随它变淡。各处按类型数贴图，所以不能是 `PinPanel`。
 class PinSidePanel: NSPanel {
@@ -46,7 +47,7 @@ class PinSidePanel: NSPanel {
         } else { frame?.detach() }
         if isThrough {
             let exit = exit ?? {
-                let button = FloatingBarButton("取消穿透", symbol: PinMarks.throughSymbol) { [weak pin] in pin?.onExitThrough() }
+                let button = FloatingBarButton(tr("取消穿透"), symbol: PinMarks.throughSymbol) { [weak pin] in pin?.onExitThrough() }
                 button.isOn = true   // 只要它的强调色底；它不是开关，旁白不该念开着
                 button.cell?.setAccessibilitySubrole(nil); button.cell?.setAccessibilityValue(nil)
                 let panel = PinSidePanel()

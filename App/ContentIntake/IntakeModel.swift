@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import Observation
 import SwiftUI
@@ -12,7 +13,7 @@ import SwiftUI
         case item(IntakeItem), failed(IntakeFailure)
     }
     struct Row: Identifiable {
-        enum Job { case start(ActionDescriptor), open, preview, reveal }
+        enum Job { case start(ActionDescriptor), open, preview, reveal, search(SearchToken) }
         let id: String, title: String, symbol: String, job: Job
     }
     /// 没有能用的动作时的那一行。`component` 是「去开启」要开的，nil 就没有按钮。
@@ -48,6 +49,8 @@ import SwiftUI
     @ObservationIgnored var onChange: () -> Void = {}
     /// 动作已经受理，面板该收了。
     @ObservationIgnored var onFinish: () -> Void = {}
+    /// 选了「在这里搜索」：面板回到搜索，停在这个文件夹里。
+    @ObservationIgnored var onSearch: (SearchToken) -> Void = { _ in }
     /// 文件面板开着时搜索面板让到一边，选完再回来。
     @ObservationIgnored var stepAside: (Bool) -> Void = { _ in }
 
@@ -84,14 +87,16 @@ import SwiftUI
             guard let self, mine == round, !Task.isCancelled else { return }
             switch result {
             case .success(let item) where needsImage && item.kind != .image: show(.failed(.noImage))
-            case .success(let item): show(.item(item))
+            case .success(var item):
+                if let place = place(of: item) { item.detail = place.trail?.last?.title }   // 在哪个文件夹里，与搜索里写的一样
+                show(.item(item))
             case .failure(let failure): show(.failed(failure))
             }
         }
     }
     func useClipboard() {
         if access.isDenied() { reset(); return show(.failed(.denied)) }
-        switch IntakeDrop.accept(pasteboard: board, imageName: "剪贴板图片") {
+        switch IntakeDrop.accept(pasteboard: board, imageName: tr("剪贴板图片")) {
         case nil, .text: reset(); show(.failed(.noImage))
         case let parcel?: take(parcel, needsImage: true)
         }
@@ -145,22 +150,25 @@ import SwiftUI
         if old.isEmpty { selection = rows.first?.id } else if selected == nil { selection = nil }
     }
     private func offer(for item: IntakeItem) -> ([Row], Gap?) {
-        let plain = item.file == nil ? [] : [Row(id: "open", title: "打开", symbol: "doc", job: .open), Row(id: "preview", title: "预览", symbol: "eye", job: .preview)]
+        let plain = item.file == nil ? [] : [Row(id: "open", title: tr("打开"), symbol: item.symbol, job: .open), Row(id: "preview", title: tr("预览"), symbol: "eye", job: .preview)]
         let kind: Content.Kind
         switch item.kind {
         case .image: kind = .image
         case .video: kind = .video
+        case .folder: return (plain.prefix(1) + (place(of: item).map { [Row(id: "search", title: tr("在这里搜索"), symbol: "magnifyingglass", job: .search($0))] } ?? []) + plain.dropFirst(), nil)
         case .other: return (plain, nil)
         }
         switch ExternalEntry.answer(for: kind, from: .intake, in: center) {
         case .ready(let actions):
-            let reveal = item.kind == .video ? [Row(id: "reveal", title: "在访达中显示", symbol: "folder", job: .reveal)] : []
+            let reveal = item.kind == .video ? [Row(id: "reveal", title: tr("在访达中显示"), symbol: "folder", job: .reveal)] : []
             return (actions.map { Row(id: $0.id.rawValue, title: $0.entryTitles[.intake] ?? $0.title, symbol: $0.symbol, job: .start($0)) } + reveal, nil)
         // 恢复模式下开了也不运行。
-        case .closed(let id) where !access.isRecovering(): return ([], Gap(text: "\(title(of: id))未开启", component: id))
-        case .closed, .none: return (plain, plain.isEmpty ? Gap(text: "没有能用的功能", component: nil) : nil)
+        case .closed(let id) where !access.isRecovering(): return ([], Gap(text: tr("\(title(of: id))未开启"), component: id))
+        case .closed, .none: return (plain, plain.isEmpty ? Gap(text: tr("没有能用的功能"), component: nil) : nil)
         }
     }
+    /// 不是文件夹，或文件来源关着，是 nil。
+    private func place(of item: IntakeItem) -> SearchToken? { item.kind == .folder ? item.file.flatMap { try? ExternalEntry.place(of: $0.url, in: center) } : nil }
     private func title(of id: ComponentID) -> String {
         let component = center.catalog.component(id)
         // 公共部分没有自己的开关，说的是整个功能。
@@ -199,6 +207,7 @@ import SwiftUI
         }
     }
     private func run(_ row: Row, on item: IntakeItem) {
+        if case .search(let place) = row.job { clear(); return onSearch(place) }
         isRunning = true; problem = nil
         onChange()
         let mine = round
@@ -236,6 +245,7 @@ import SwiftUI
         case .open: try await files().open(url(item))
         case .preview: try files().preview(url(item))
         case .reveal: try files().reveal([url(item)])
+        case .search: break   // `run` 当场就做了
         }
     }
     private func load(_ origin: IntakeItem.Origin) async throws(ActionError) -> ImageRef {
@@ -244,7 +254,7 @@ import SwiftUI
             guard let images = access.images() else { throw .missing(Capability.imageFiles.id) }
             return try await images.load(file)
         case .data(let data):
-            return try await owner.run("读取图片", work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 })
+            return try await owner.run(tr("读取图片"), work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 })
         }
     }
     private func files() throws(ActionError) -> any FileAccess { if let files = access.files() { files } else { throw .missing(Capability.files.id) } }
@@ -253,7 +263,7 @@ import SwiftUI
     /// 焦点不在任何控件上，旁白不会自己读出换上来的内容。
     private func announce() {
         let text: String? = switch stage {
-        case .item(let item): [item.name, item.detail, gap?.text ?? selected?.title].compactMap(\.self).joined(separator: "，")
+        case .item(let item): spoken([item.name, item.detail, gap?.text ?? selected?.title].compactMap(\.self))
         case .failed(let failure): failure.text
         default: nil
         }

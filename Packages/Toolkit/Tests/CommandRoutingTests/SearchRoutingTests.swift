@@ -22,6 +22,9 @@ private final class Files: Component, SearchProviding {
         MainActor.assumeIsolated { lifted.append("\(source):\(text)") }
         return ([], "剩下的")
     }
+    nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? {
+        place.map { ([$0], "\(source):\(text)") } ?? lift(source, text)
+    }
     func searchEnded(_ session: UUID) { ended.append(session) }
     func shutdown() async throws(ActionError) {}
 }
@@ -76,6 +79,15 @@ private final class Clock: Component {
     @Test func 提取条件不创建实例() {
         #expect(bench.router.liftSearch("files", "ext:pdf 合同")?.rest == "剩下的" && bench.router.liftSearch("没有", "x") == nil)
         #expect(Files.lifted == ["files:ext:pdf 合同"] && Files.created == 0)
+    }
+
+    @Test func 提取条件带着现在的位置_同样不创建实例() {
+        let place = SearchToken(id: "1", source: "files", title: "桌面", symbol: "folder", value: "at:/桌面", trail: [])
+        let lifted = bench.router.liftSearch("files", "合同/", at: place)
+        #expect(lifted?.tokens == [place] && lifted?.rest == "files:合同/" && Files.lifted.isEmpty)
+        #expect(bench.router.liftSearch("files", "合同/", at: nil)?.rest == "剩下的" && bench.router.liftSearch("没有", "x", at: place) == nil)
+        bench.host.disable("test.files")
+        #expect(bench.router.liftSearch("files", "合同/", at: place) == nil && Files.created == 0)
     }
 
     @Test func 实例建不起来时给一批带原因的终态() {

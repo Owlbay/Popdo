@@ -6,6 +6,7 @@ import SpeechCommon
 @testable import SpeechDictation
 import Testing
 import ToolkitTestSupport
+@testable import Words
 
 @MainActor @Suite("听写：从收音到文字") struct SessionTests {
     @Test("点按：第一块样本到了才算开始，停止后得到最终文字，草稿不交付") func press() async throws {
@@ -291,6 +292,13 @@ import ToolkitTestSupport
         #expect(Languages.standard(["fr-FR"], engine) == nil)
         #expect(Languages.match("zh-Hans-US", in: ["zh-CN", "zh-TW"]) == "zh-CN" && Languages.match("en-AU", in: ["en-GB", "en-US"]) == "en-US")
         #expect(Languages.plain("zh-Hans-CN") == "zh-CN" && Languages.plain("en") == "en-US" && Languages.plain(nil) == "zh-CN")
+    }
+    @Test("界面选了英文、系统首选日文时，默认仍听日文") func languageIgnoresInterface() {
+        let engine = FakeEngine()
+        engine.supports["ja-JP"] = .ready
+        // 应用里选的语言只写在应用自己的域。
+        let system = Words.systemLanguages(otherwise: []) { _, domain in domain == kCFPreferencesAnyApplication ? ["ja-JP", "en-JP"] : ["en"] }
+        #expect(Languages.standard(system, engine) == "ja-JP" && DictationEnvironment.system.preferredLanguages() == Words.systemLanguages)
     }
     @Test("没有麦克风：提示去选；指定的设备原样传下去") func device() async throws {
         let desk = try await Desk()

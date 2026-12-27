@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import QuickLookUI
 import UniformTypeIdentifiers
@@ -35,9 +36,9 @@ import UniformTypeIdentifiers
         guard let url, owner.isActive, !Task.isCancelled else { throw .cancelled }
         onChosen()
         // 与 `SystemImageFiles` 同一写法：临时文件放在同一个文件夹里，才一定同卷、能一步替换；替换放在 commit 里，取消或停用都在它之前判定。
-        let partial = url.deletingLastPathComponent().appending(path: ".MacToolkit-\(UUID().uuidString).partial")
+        let partial = url.deletingLastPathComponent().appending(path: ".Popdo-\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: partial) }
-        return try await owner.run("保存文件", work: {
+        return try await owner.run(tr("保存文件"), work: {
             do {
                 try Task.checkCancellation()
                 try await write(partial)
@@ -53,18 +54,18 @@ import UniformTypeIdentifiers
         // 写文件的是组件给的闭包，媒体框架会把真正的原因包在里层。
         let chain = sequence(first: error as NSError) { $0.userInfo[NSUnderlyingErrorKey] as? NSError }.prefix(5)
         func has(_ domain: String, _ codes: Int...) -> Bool { chain.contains { $0.domain == domain && codes.contains($0.code) } }
-        if has(NSPOSIXErrorDomain, Int(ENOSPC), Int(EDQUOT)) || has(NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue) { return .failed(.diskFull, "磁盘空间不足，没有保存") }
+        if has(NSPOSIXErrorDomain, Int(ENOSPC), Int(EDQUOT)) || has(NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue) { return .failed(.diskFull, tr("磁盘空间不足，没有保存")) }
         // 只有写不进这个文件夹才叫人换一个。闭包也会读别的文件（如录屏的临时文件），读不到时里层同样可能是 EACCES，换到哪里都没用。
         let isReading = chain.contains { $0.domain == NSCocoaErrorDomain && (CocoaError.fileReadUnknown.rawValue..<CocoaError.fileWriteUnknown.rawValue).contains($0.code) }
         let isPlace = has(NSPOSIXErrorDomain, Int(EACCES), Int(EPERM), Int(EROFS))
             || has(NSCocoaErrorDomain, CocoaError.fileWriteUnknown.rawValue, CocoaError.fileWriteNoPermission.rawValue, CocoaError.fileWriteInvalidFileName.rawValue, CocoaError.fileWriteVolumeReadOnly.rawValue)
-        return .failed(.file, isPlace && !isReading ? "存不到这里，换个文件夹" : "没有存成")
+        return .failed(.file, isPlace && !isReading ? tr("存不到这里，换个文件夹") : tr("没有存成"))
     }
 
     private func open(_ file: URL, _ owner: Owner) async throws(ActionError) {
         try owner.checkActive()
-        guard FileManager.default.fileExists(atPath: file.path) else { throw .failed(.file, "文件不在原处了") }
-        do { try await desk.open(file) } catch { throw .failed(.file, "打不开「\(file.lastPathComponent)」") }
+        guard FileManager.default.fileExists(atPath: file.path) else { throw .failed(.file, tr("文件不在原处了")) }
+        do { try await desk.open(file) } catch { throw .failed(.file, tr("打不开「\(file.lastPathComponent)」")) }
     }
     private func reveal(_ files: [URL], _ owner: Owner) { if owner.isActive, !files.isEmpty { desk.reveal(files) } }
     private func preview(_ file: URL, _ owner: Owner) {

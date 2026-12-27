@@ -1,6 +1,7 @@
 import AppKit
 import Look
 import SwiftUI
+import Words
 
 /// 「系统翻译」下面的一行。语言包归系统管，这里只带路，不查也不显示装了哪些。
 public struct LanguagePacksRow: View {
@@ -11,7 +12,7 @@ public struct LanguagePacksRow: View {
     init(open: @escaping (URL) -> Void) { self.open = open }
 
     public var body: some View {
-        SettingsRow(.action, "语言包") { Button("管理…") { open(Self.settings) }.accessibilityLabel("管理语言包") }
+        SettingsRow(.action, tr("语言包")) { Button(tr("管理…")) { open(Self.settings) }.accessibilityLabel(tr("管理语言包")) }
             .padding(EdgeInsets(top: -4, leading: 0, bottom: 6, trailing: 0))   // 画板上比动作行离组件名近一些
     }
 }

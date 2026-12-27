@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Contracts
 import UniformTypeIdentifiers
 
@@ -17,14 +18,14 @@ import UniformTypeIdentifiers
         case .lines(let lines): try set(lines.flatMap { [$0.text, $0.translation].compactMap(\.self) }.joined(separator: "\n"), on: item)
         case .file(let file), .video(let file): item.setString(file.url.absoluteString, forType: .fileURL)
         case .image(let image):
-            item.setData(try await owner.run("编码图像", work: { try image.pngData() }, commit: { $0 }), forType: .png)
+            item.setData(try await owner.run(tr("编码图像"), work: { try image.pngData() }, commit: { $0 }), forType: .png)
         }
         // 到这里内容已经备齐，清空与写入之间不再有会失败的步骤。
         pasteboard.clearContents()
-        guard pasteboard.writeObjects([item]) else { throw .failed(.clipboard, "没能写入剪贴板，再试一次") }
+        guard pasteboard.writeObjects([item]) else { throw .failed(.clipboard, tr("没能写入剪贴板，再试一次")) }
     }
 
-    private static let nothing = ActionError.failed(.clipboard, "没有可以复制的内容")
+    private static let nothing = ActionError.failed(.clipboard, tr("没有可以复制的内容"))
     /// 空文字也算没有内容，与 `read` 一致：否则识字没有结果时点复制，会清掉用户原来的内容。
     private func set(_ text: String, on item: NSPasteboardItem) throws(ActionError) {
         if text.isEmpty { throw Self.nothing }
@@ -35,7 +36,7 @@ import UniformTypeIdentifiers
         try owner.checkActive()
         let items = pasteboard.pasteboardItems ?? []
         let urls = items.compactMap { $0.string(forType: .fileURL).flatMap(URL.init(string:)) }.filter(\.isFileURL)
-        if urls.count > 1 { throw .failed(.clipboard, "剪贴板里有多个文件，一次只能用一个") }
+        if urls.count > 1 { throw .failed(.clipboard, tr("剪贴板里有多个文件，一次只能用一个")) }
         // 有文件时只看文件：访达附带的图标和文件名不是用户想交出的内容。
         if let url = urls.first {
             // 粘贴与拖入同属用户主动交入（EntryID.intake），共用一种授权来源。
@@ -47,12 +48,21 @@ import UniformTypeIdentifiers
             if kinds.contains(.file) { return .file(file) }
         } else {
             if kinds.contains(.image), let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
-                return .image(try await owner.run("解码图像", work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 }))
+                return .image(try await owner.run(tr("解码图像"), work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 }))
             }
             if kinds.contains(.text), let text = pasteboard.string(forType: .string), !text.isEmpty { return .text(text) }
         }
-        let wanted = [(Content.Kind.image, "图片"), (.text, "文字"), (.video, "视频"), (.file, "文件")]
-            .filter { kinds.contains($0.0) }.map(\.1).joined(separator: "或")
-        throw .failed(.clipboard, "剪贴板里没有\(wanted)")
+        throw .failed(.clipboard, Self.missing(kinds))
+    }
+    /// 现在用到的几种要法各一整句，别的合说一句。
+    private static func missing(_ kinds: Set<Content.Kind>) -> String {
+        switch kinds {
+        case [.image]: tr("剪贴板里没有图片")
+        case [.text]: tr("剪贴板里没有文字")
+        case [.image, .text]: tr("剪贴板里没有图片或文字")
+        case [.video]: tr("剪贴板里没有视频")
+        case [.file]: tr("剪贴板里没有文件")
+        default: tr("剪贴板里没有可以用的内容")
+        }
     }
 }

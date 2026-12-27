@@ -2,6 +2,7 @@ import Contracts
 import ExternalRequests
 import Providers
 import TranslateCommon
+import Words
 
 /// 每份用于翻译的模型配置是一条路线。请求都经公共出口：这里不联网、不重发、不换目的地。
 @MainActor final class ModelEngine: TranslationEngine {
@@ -17,7 +18,7 @@ import TranslateCommon
             let state: RouteInfo.State = if providers.isSystemOnly { .systemOnly } else {
                 switch choices.first(where: { $0.id == entry.id })?.state {
                 case .ready: .ready
-                case .needsTest, nil: .issue("要先测试")   // 没测过、改过地址的都不能直接拿来用（SVC-04）
+                case .needsTest, nil: .issue(tr("要先测试"))   // 没测过、改过地址的都不能直接拿来用（SVC-04）
                 case .blocked(let reason): .issue(reason)
                 }
             }
@@ -34,7 +35,7 @@ import TranslateCommon
             guard let self else { throw .engineClosed }
             return try usable(request.route)
         }
-        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: "翻译", for: owner)
+        let id = ObjectIdentifier(run), hold = owner.ledger.hold(label: tr(key: .init("translate.task", defaultValue: "翻译", comment: "正在译的这件事，名词：停不下来时写在「仍占用：」后面")), for: owner)
         runs[id] = run
         run.begin(on: stage) { [weak self] in
             hold.release()
@@ -104,7 +105,8 @@ extension ProviderDirectory {
             if isOver { break }
             // 等着的时候服务可能改过。每次都按现在的配置重新确认，确认与发送用的是同一份。
             let entry = try service()
-            let call = ExternalCall(ChatCompletions(), input: .init(instruction: "译成\(Languages.name(to))，保留代码和数字，只输出译文", content: .text(text), streams: entry.streams), service: entry.id)
+            let instruction = "译成\(Languages.promptName(to))，保留代码和数字，只输出译文"   // 不译：发给模型
+            let call = ExternalCall(ChatCompletions(), input: .init(instruction: instruction, content: .text(text), streams: entry.streams), service: entry.id)
             let approval: Approval
             do throws(ExternalError) {
                 let comeBack = stage.stepAside()

@@ -1,5 +1,6 @@
 import ActivityLedger
 import AppKit
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -12,9 +13,9 @@ struct RunningPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader("正在运行")
+            PageHeader(tr("正在运行"))
             if model.rows.isEmpty {
-                Text("没有任务").font(.system(size: 14)).foregroundStyle(.quiet)
+                Text(tr("没有任务")).font(.system(size: 14)).foregroundStyle(.quiet)
                     .frame(maxWidth: .infinity, maxHeight: 380).padding(.top, 4)
             } else {
                 ScrollView {
@@ -37,8 +38,8 @@ struct RunningPage: View {
     private func line(_ row: ActivityRow) -> some View {
         let isRecording = row.mark == .recording
         return SettingsRow(.item, row.title, symbol: isRecording ? nil : row.symbol) {
-            if row.mark == .spinner { ProgressView().controlSize(.small).accessibilityLabel("进行中") }
-            ForEach(row.buttons, id: \.title) { labeled in
+            if row.mark == .spinner { ProgressView().controlSize(.small).accessibilityLabel(tr("进行中")) }
+            ForEach(row.buttons, id: \.button) { labeled in
                 Button { Task { await model.press(labeled.button, in: row) } } label: {
                     HStack(spacing: 6) {
                         if !labeled.symbol.isEmpty { Image(systemName: labeled.symbol).font(.system(size: 10)).frame(width: 14) }
@@ -54,23 +55,29 @@ struct RunningPage: View {
         // 红点占的是图标的位置，名称与别的行对齐。
         .padding(.leading, isRecording ? 27 : 0)
         .overlay(alignment: .leading) {
-            if isRecording { Circle().fill(.failure).frame(width: 9, height: 9).frame(width: 17).padding(.leading, 14).accessibilityLabel("录制中") }
+            if isRecording { Circle().fill(.failure).frame(width: 9, height: 9).frame(width: 17).padding(.leading, 14).accessibilityLabel(tr("录制中")) }
         }
     }
     @ViewBuilder private func detail(_ row: ActivityRow) -> some View {
-        if case .release = row.id, row.mark == .warning { FaultText(row.detail ?? "") }
+        // 停不下来的原因先折成两行，还放不下从末尾截：开头才说得出是什么事。
+        if case .release = row.id, row.mark == .warning { FaultText(row.detail ?? "", lines: 2).truncationMode(.tail) }
         else if row.mark == .warning { StatusMark(.warning, row.detail ?? "") }
-        else if let clock = row.clock { ClockText(clock: clock, detail: row.detail) }
+        // 窗口最窄时中间会截掉，悬停看得到。正文旁白已念过，悬停的不再念。
+        else if let clock = row.clock { ClockText(clock: clock, detail: row.detail).help(row.detail ?? "").accessibilityHint("") }
         // 文件名再长，也要看得见「没有保存」。
         else if let detail = row.detail { Text(detail).monospacedDigit().fixedSize(horizontal: row.group == .kept, vertical: false) }
     }
 }
 extension ActivityRow.Group {
-    fileprivate var title: String { switch self { case .running: "进行中"; case .standing: "一直开着"; case .kept: "留着的内容" } }
+    fileprivate var title: String { switch self { case .running: tr("进行中"); case .standing: tr("一直开着"); case .kept: tr("留着的内容") } }
 }
 /// 行尾按钮的旁白名：同样的字在几行里都有，要带上是哪一行的。
 func spokenButton(_ title: String, for name: String) -> String {
-    title.hasSuffix("…") ? "\(title.dropLast())「\(name)」…" : "\(title)「\(name)」"
+    // 这两个英文后面不能直接跟名称，各写一整句。
+    if title == tr("重试") { return tr("重试「\(name)」") }
+    if title == tr("完成") { return tr("完成「\(name)」") }
+    let bare = title.withoutEllipsis
+    return bare == title ? tr("\(title)「\(name)」") : tr("\(bare)「\(name)」…")
 }
 
 /// 会话的计时。只有正在走的那一段每秒跳一次，页面不显示时随视图一起没有。
@@ -84,10 +91,7 @@ struct ClockText: View {
         } else { text(clock.elapsed) }
     }
     private func text(_ elapsed: Duration) -> some View {
-        Text([Self.text(elapsed), detail].compactMap(\.self).joined(separator: "，")).monospacedDigit()
+        Text(detail.map { tr("\(Self.text(elapsed))，\($0)") } ?? Self.text(elapsed)).monospacedDigit()
     }
-    static func text(_ elapsed: Duration) -> String {
-        elapsed.formatted(.time(pattern: elapsed < .seconds(3600) ? .minuteSecond(padMinuteToLength: 2, fractionalSecondsLength: 0, roundFractionalSeconds: .down)
-            : .hourMinuteSecond(padHourToLength: 1, fractionalSecondsLength: 0, roundFractionalSeconds: .down)))
-    }
+    static func text(_ elapsed: Duration) -> String { Words.clock(elapsed) }
 }

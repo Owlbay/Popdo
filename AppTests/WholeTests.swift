@@ -3,7 +3,7 @@ import AVFoundation
 @testable import CaptureScroll
 import Contracts
 @testable import LiveCapture
-@testable import MacToolkit
+@testable import Popdo
 @testable import RecordCommon
 @testable import RecordGIF
 @testable import RecordVideo

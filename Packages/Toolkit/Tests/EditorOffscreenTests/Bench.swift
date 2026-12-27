@@ -7,11 +7,12 @@ import ToolkitTestSupport
 
 /// 一扇从不显示的编辑窗口：界面、焦点与按键分发是真的，剪贴板与文件是替身。
 @MainActor final class Desk {
-    let ledger = Ledger(), files = FakeImageFiles(), handoff = Offers(), editor: EditorController
+    let ledger = Ledger(), files = FakeImageFiles(), handoff: Offers, editor: EditorController
     var canvas: Canvas { editor.canvas }
     var window: EditorWindow { editor.window }
 
-    init(_ tool: Tool = .pen, width: CGFloat = 900, image size: (width: Int, height: Int) = (400, 300)) throws {
+    init(_ tool: Tool = .pen, width: CGFloat = 900, image size: (width: Int, height: Int) = (400, 300), offers: [ActionDescriptor] = [Offers.pin]) throws {
+        handoff = Offers(offers)
         _ = NSApplication.shared
         let owner = Owner(component: "capture.editor", ledger: ledger), clipboard = FakeClipboard()
         files.owner = owner; clipboard.owner = owner
@@ -22,14 +23,8 @@ import ToolkitTestSupport
         layOut()
         window.makeFirstResponder(editor.view)
     }
-    /// 等顶栏摆好「钉住」再用：可观察状态的变化要晚一拍才到界面上。
-    static func ready(_ tool: Tool = .pen, width: CGFloat = 900) async throws -> Desk {
-        let desk = try Desk(tool, width: width)
-        #expect(await eventually { desk.bar.subviews.contains { ($0 as? NSButton)?.cell?.accessibilityLabel() == "钉住" } })
-        desk.layOut()
-        return desk
-    }
     func layOut() { window.contentView?.layoutSubtreeIfNeeded() }
+    func resize(_ width: CGFloat) { window.setContentSize(CGSize(width: width, height: 500)); layOut() }
     /// 收掉，并核对账上归零。
     func close() async {
         editor.close()
@@ -76,15 +71,24 @@ enum Key: UInt16 {
     var text: String { switch self { case .tab: "\t"; case .space: " "; case .enter: "\r"; case .escape: "\u{1b}" } }
 }
 
-/// 只有「钉住」一个去处。
+/// 不特别说明就只有「钉住」一个去处。
 @MainActor final class Offers: ActionHandoff {
-    let changes = ChangeSignal()
+    /// 故意声明成 `.more`：顶栏不看分层，照样摆在外面。
+    static let pin = ActionDescriptor(id: "test.pin", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.more, 70))
+    /// 三个去处都在，与真实的清单同一次序。
+    static let all = [("识字", "text.viewfinder", 50), ("翻译", "translate", 60)].map { title, symbol, order in
+        ActionDescriptor(id: ActionID("test.\(symbol)"), title: title, symbol: symbol, accepts: [.image], followsSource: true, entries: [.editorToolbar], placement: .init(.primary, order))
+    } + [pin]
+    let changes = ChangeSignal(), images: [ActionDescriptor]
+    init(_ images: [ActionDescriptor]) { self.images = images }
     private(set) var performed: [ActionID] = []
+    var error: ActionError?
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] {
-        kind == .image ? [ActionDescriptor(id: "test.pin", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.primary, 70))] : []
+        kind == .image ? images : []
     }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
         performed.append(action)
+        if let error { throw error }
         return .empty
     }
 }

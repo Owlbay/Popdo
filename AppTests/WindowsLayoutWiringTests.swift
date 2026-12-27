@@ -3,7 +3,7 @@ import Contracts
 import ExternalRequests
 import Hotkeys
 import KeyDirectory
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Synchronization
@@ -203,7 +203,7 @@ private struct NoSecrets: SecretStore {
     private func settings(_ app: Composition, _ body: (SidebarModel, NSWindow) async throws -> Void) async throws {
         let model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start()
-        let window = UnseenWindow(NSHostingView(rootView: TapSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 760))
+        let window = UnseenWindow(NSHostingView(rootView: PopdoSettingsView(model: model) { _ in }.shortcutControls(app.shortcuts)), size: CGSize(width: 820, height: 760))
         window.hasKeyboard = true   // 没有键盘时一录键就会激活本应用，抢走前台：打扰用户，也搅乱同时在跑的真窗口用例
         NSApp.accessibilitySetValue(true, forAttribute: .enhanced)      // 像旁白那样声明一声，SwiftUI 才建无障碍树
         defer {
@@ -304,6 +304,55 @@ private struct NoSecrets: SecretStore {
         }
         try await finish(app)
     }
+    /// 英文最窄的设置窗，换屏那两个挨着的四键键帽。功能一开一关，列数不变，键帽都不重叠；只有一块屏时换屏的键也用不了，同样照画。
+    @Test func 功能关着_只有一块屏时_淡下去的键帽也算宽() async throws {
+        let app = try launch()
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        save(app) { $0.didSetUpKeys = true }
+        for (action, key) in [(LayoutAction.previousDisplay, 0x7B), (.nextDisplay, 0x7C)] as [(LayoutAction, UInt16)] { try app.hotkeys.bind(action.id, to: HotkeyBinding(KeyCombo(key, [.control, .option, .shift]))) }
+        let context = try #require(app.settingsContext(id)), names = [KeyCombo(0x7B, [.control, .option, .shift]), KeyCombo(0x7C, [.control, .option, .shift])].map(\.spokenText)
+        defer { context.close() }
+        func look() async throws -> [CGRect] {
+            let model = LayoutSettingsModel(context: context, environment: app.capabilities.service(.layoutEnvironment, for: app.ledger.host)!)
+            #expect(model.isKeysOn && LayoutAction.allCases.allSatisfy { context.shortcuts.combo(for: $0.id) == nil })
+            let page = Offstage(LayoutTab(model: model) { $0.label().others[0] }.shortcutControls(app.shortcuts).frame(maxHeight: .infinity, alignment: .top), width: 378, height: 900)
+            func caps() -> [CGRect] { names.compactMap { name in page.elements.last { $0.value as? String == name }?.frame } }
+            #expect(await eventually { let caps = caps(); return caps.count == 2 && !caps[0].intersects(caps[1]) }, "\(caps())")
+            return caps()
+        }
+        let closed = try await look()
+        try await enable(app)
+        #expect(try await look() == closed)
+        try await finish(app)
+    }
+    /// 设置窗最窄、「左三分之一」没有生效：点「重新录入」、没录成、取消，整张网格都停在原处；录成能用的键才重排。
+    @Test func 最窄的设置窗里录入没生效的键_网格不重排() async throws {
+        let app = try launch(), mine = LayoutAction.firstThird.id, next = KeyCombo(0x7C, [.control, .option])
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        try await enable(app)
+        try app.hotkeys.bind(mine, to: HotkeyBinding(Self.arrow))
+        keys.occupied = [Self.arrow]
+        app.hotkeys.setPaused(false, for: id)
+        let context = try #require(app.settingsContext(id)), recorder = app.shortcuts.recorder
+        defer { context.close() }
+        let find = try #require(app.capabilities.service(.keyConflicts, for: app.ledger.host)).find
+        let page = Offstage(LayoutTab(model: LayoutSettingsModel(context: context, environment: app.capabilities.service(.layoutEnvironment, for: app.ledger.host)!))
+            .shortcutControls(app.shortcuts).frame(maxHeight: .infinity, alignment: .top), width: 408, height: 900)
+        func caps() -> [CGRect] { LayoutAction.allCases.filter { $0.id != mine }.compactMap { action in page.elements.last { $0.label == "「\(action.title())」的快捷键" }?.frame } }
+        #expect(await eventually { find(mine) != nil && caps().count == 20 && Set(caps().map { $0.midX.rounded() }).count == 4 }, "\(caps())")
+        let before = caps()
+        func stays(_ step: String) async throws {
+            for _ in 0..<5 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+            #expect(caps() == before, "\(step) \(caps())")
+        }
+        recorder.begin(mine, "左三分之一"); #expect(find(mine) == nil); try await stays("录入")
+        recorder.press(Self.arrow); try await stays("按着"); recorder.release(); #expect(recorder.failure != nil && find(mine) == nil); try await stays("没录成")
+        recorder.cancel(); #expect(find(mine) != nil); try await stays("取消")
+        recorder.begin(mine, "左三分之一"); recorder.press(next); recorder.release()
+        #expect(app.hotkeys.bindings[mine]?.combo == next && find(mine) == nil)
+        #expect(await eventually { Set(caps().map { $0.midX.rounded() }).count == 6 }, "\(caps())")
+        try await finish(app)
+    }
     /// 功能没开时也看得到、改得了，改动不把组件拉起来。
     @Test func 组件关着时设置页照样能用() async throws {
         let app = try launch()
@@ -367,17 +416,19 @@ private struct NoSecrets: SecretStore {
         }
         try await finish(app)
     }
+    /// 权限名跟系统版本走（multilingual 决策 14），不写死。
+    private var warning: String { "窗口需要「\(Permission.accessibility.shortName)」权限" }
     /// 画板 WinSetNoPerm。
     @Test func 没有权限时页头有警告条_去允许() async throws {
         let app = try launch()
         try await enable(app)
         trustChanged(app, to: false)
         try await settings(app) { _, window in
-            #expect(await eventually { self.texts(window).contains("窗口需要「辅助功能」权限") }, "\(texts(window))")
-            try press("去允许「辅助功能」", window)
+            #expect(await eventually { self.texts(window).contains(self.warning) }, "\(texts(window))")
+            try press("去允许「\(Permission.accessibility.shortName)」", window)
             #expect(await eventually { self.trust.opened == [.accessibility] })
             trustChanged(app, to: true); app.pluginCenter.permissionsChanged()      // 正式的在回到本应用时读一次
-            #expect(await eventually { !self.texts(window).contains("窗口需要「辅助功能」权限") })
+            #expect(await eventually { !self.texts(window).contains(self.warning) })
         }
         try await finish(app)
     }

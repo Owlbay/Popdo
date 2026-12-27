@@ -73,7 +73,7 @@ public struct CredentialReference: Hashable, Codable, Sendable {
 public struct Secret: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public let value: String
     public init(_ value: String) { self.value = value }
-    public var description: String { "<密钥>" }
+    public var description: String { "<密钥>" }   // 不译：只会出现在日志与调试里
     public var debugDescription: String { description }
     public var customMirror: Mirror { Mirror(self, children: []) }
 }

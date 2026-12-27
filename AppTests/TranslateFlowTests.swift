@@ -4,7 +4,7 @@ import CommandRouting
 import Contracts
 import ExternalRequests
 import Look
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SwiftUI
 import Testing
@@ -49,7 +49,7 @@ private struct Local: SystemTranslator {
 @MainActor private final class Stage {
     static let text = "Login failed: incorrect password", engines: [ComponentID] = ["translate.system", "translate.model", "translate.api"], action: ActionID = "translate.text"
     let folder = temporaryFolder(), shell = RecordingShell(), wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), secrets = ProviderBench.Drawer()
-    let board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    let board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     let app: Composition
     /// 弹过的提示：标题、正文、按钮。
     private(set) var asked: [(title: String, text: String, buttons: [String])] = []
@@ -57,8 +57,11 @@ private struct Local: SystemTranslator {
     var answer = ""
     private(set) var surfaces: [Surface] = []
 
-    init(pin: Registration = Registration(plugin: "capture", components: [QuietPin.self])) throws {
+    /// - Parameter saved: 上一版存下的服务配置，原样放进偏好再启动。
+    init(pin: Registration = Registration(plugin: "capture", components: [QuietPin.self]), saved: String? = nil) throws {
         QuietPin.received = []
+        let defaults = try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path))
+        if let saved { defaults.set(Data(#"{"version":1,"payload":"\#(Data(saved.utf8).base64EncodedString())"}"#.utf8), forKey: "preferences.host.providers") }
         let (wire, reviewer, board) = (wire, reviewer, board)
         let outside = Registration(services: { app in
             let center = ExternalCenter(directory: app.serviceRelay, transport: wire, reviewer: reviewer, log: { _ in })
@@ -70,7 +73,7 @@ private struct Local: SystemTranslator {
         })
         let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, outside, pin, .ocrExternal, .speechExternal,
                                              .translatePanel, .translateSystem, .translateModel, .translateAPI, .translateVendors]
-        app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
+        app = Composition(shell: shell, defaults: defaults, dataFolder: folder.appending(path: "Data"),
                           permissions: NoPermissions(), focus: FakeDesk().focus, secrets: secrets, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
         app.dialogs.present = { [weak self] alert, _ in
             guard let self else { return .cancel }   // 用例中途失败时，台子可能先没了
@@ -109,6 +112,10 @@ private struct Local: SystemTranslator {
         let body = switch kind.id {
         case ProviderKind.deepL.id: #"{"translations":[{"detected_source_language":"EN","text":"\#(text)"}]}"#
         case ProviderKind.youdao.id: #"{"errorCode":"0","translation":["\#(text)"],"l":"en2zh-CHS"}"#
+        case ProviderKind.google.id: #"{"data":{"translations":[{"translatedText":"\#(text)","detectedSourceLanguage":"en"}]}}"#
+        case ProviderKind.azure.id: #"{"value":[{"detectedLanguage":{"language":"en","score":1},"translations":[{"text":"\#(text)","language":"zh-Hans"}]}]}"#
+        case ProviderKind.niutrans.id: #"{"from":"en","to":"zh","tgtText":"\#(text)"}"#
+        case ProviderKind.libreTranslate.id: #"{"translatedText":"\#(text)"}"#
         default: #"{"choices":[{"message":{"content":"\#(text)"},"finish_reason":"stop"}]}"#
         }
         wire.reply = .init(text: body)
@@ -116,9 +123,11 @@ private struct Local: SystemTranslator {
     /// 测过的一份，可以设成首选。
     @discardableResult func add(_ kind: ProviderKind, preferred: Bool = false) async throws -> ServiceID {
         var draft = ProviderDraft(kind, for: .translate)
-        if kind.hasModels { draft.values = [.name: "本机模型", .address: "http://127.0.0.1:11434", .model: "demo"] } else {
+        if kind.hasModels { draft.values = [.name: "本机模型", .address: "http://127.0.0.1:11434", .model: "demo"] }
+        else if kind.id == ProviderKind.libreTranslate.id { draft.values[.address] = "http://localhost:5001" }
+        else {
             draft.secret = Secret(kind.id == ProviderKind.deepL.id ? "demo:fx" : "demo-secret")
-            if kind.id == ProviderKind.youdao.id { draft.values[.account] = "demo-app" }
+            if kind.fields.contains(where: { $0.id == .account }) { draft.values[.account] = "demo-app" }
         }
         reply(kind)
         draft.test = await app.providers.test(draft)
@@ -170,7 +179,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(await eventually { stage.shell.calls == ["settings:translate"] }, "\(stage.shell.calls)")
         #expect(stage.app.pluginCenter.landing == SettingsLanding(page: "translate"))
         #expect(reads == 0 && notices == [.disabled("translate.panel")] && stage.surfaces.isEmpty)
-        #expect(stage.asked.map(\.title) == ["没有翻译"] && stage.asked.first?.text == "「翻译」未开启。" && stage.asked.first?.buttons == ["去开启", "取消"])
+        #expect(stage.asked.map(\.title) == ["没有翻译"] && stage.asked.first?.text == "「翻译」未开启" && stage.asked.first?.buttons == ["去开启", "取消"])
     }
     @Test func 正式登记里_文字翻译在首层排在截图识字后面() throws {
         let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
@@ -227,6 +236,30 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         let stage = try Stage(), model = try await stage.open(.text("你好"))
         #expect(await eventually { model.phase == .failed(.sameLanguage("zh-Hans")) })
         #expect(model.notice == PanelNotice(lead: .none, text: "原文已经是简体中文", buttons: [.pickTarget]))
+    }
+
+    // MARK: 译文的出处
+
+    @Test(arguments: [
+        (ProviderKind.google, "translation.googleapis.com", "由 Google 翻译提供支持", false), (.azure, "api.cognitive.microsofttranslator.com", nil, true),
+        (.niutrans, "api.niutrans.com", "由小牛翻译提供技术支持", true), (.libreTranslate, "localhost", nil, true),
+    ] as [(ProviderKind, String, String?, Bool)])
+    func 出处随服务出现_换回系统翻译就没有_谷歌的不能钉住(_ kind: ProviderKind, _ host: String, _ credit: String?, _ pins: Bool) async throws {
+        let stage = try Stage()
+        try await stage.set(["translate.system", "translate.api"])
+        try await stage.add(kind)
+        let model = try await stage.open()
+        #expect(await eventually { model.isDone && model.canPin } && model.credit == nil)
+        model.setRoute(try #require(model.routes.first { $0.title == kind.title }))
+        #expect(await eventually { model.phase == .waiting(.confirm) } && model.credit == nil)   // 还没有译文
+        model.press(.send)
+        #expect(await eventually { model.shown == "登录失败" && model.isDone }, "\(model.phase)")
+        #expect(stage.wire.requests.last?.url?.host() == host && model.credit?.text == credit && model.canPin == pins)
+        model.pin()
+        await stage.settle()
+        #expect(await eventually { QuietPin.received.count == (pins ? 1 : 0) })
+        model.setRoute(try #require(model.routes.first { !$0.isExternal }))
+        #expect(await eventually { model.shown == "本机\(Stage.text)" && model.canPin } && model.credit == nil)
     }
 
     // MARK: 每次外发都确认
@@ -288,7 +321,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(await eventually { model.phase == .waiting(.confirm) })
         stage.wire.reply = .init(status: 456)
         model.press(.send)
-        #expect(await eventually { model.notice?.text == "DeepL 本月额度用完" })
+        #expect(await eventually { model.notice?.text == "DeepL 额度用完了" })
         #expect(stage.wire.requests.count == sent + 3 && stage.reviewer.asked.count == asked + 4)
     }
     @Test(arguments: [true, false]) func 点取消或关窗_一个请求都没有(_ cancels: Bool) async throws {
@@ -335,6 +368,33 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(try await stage.waiting().route.title == "DeepL")   // 存着的首选还在
     }
 
+    // MARK: 旧数据
+
+    /// 上一版存的样子，逐字写死：读不出来，用户就得重填。
+    private static let saved = #"""
+    {"records":[
+    {"id":"old-1","name":"DeepL","kind":"deepl","purpose":"translate","address":"https://api-free.deepl.com","credential":{"id":"key-1","version":1,"origin":"https://api-free.deepl.com"},"health":{"connection":"ok","verdicts":{"":{"state":{"verified":{}},"streams":false}},"models":[]}},
+    {"id":"old-2","name":"有道","kind":"youdao","purpose":"translate","address":"https://openapi.youdao.com","account":"demo-app","credential":{"id":"key-2","version":1,"origin":"https://openapi.youdao.com"},"health":{"connection":"ok","verdicts":{"":{"state":{"verified":{}},"streams":false}},"models":[]}}
+    ],"preferred":["translate","old-1"],"isSystemOnly":false,"trash":[],"hasOrphans":false}
+    """#
+    @Test func 上一版存的DeepL与有道_不用重填也不用重测_首选还在() async throws {
+        let stage = try Stage(saved: Self.saved)
+        _ = await stage.secrets.write(Secret("demo:fx"), "key-1"); _ = await stage.secrets.write(Secret("demo-secret"), "key-2")
+        try await stage.set(["translate.api"])
+        #expect(!stage.app.providers.isSystemOnly && stage.app.providers.entries.map(\.service.name) == ["DeepL", "有道"])
+        let model = try await stage.waiting()
+        #expect(model.route.title == "DeepL" && model.routes.map(\.state) == [.ready, .ready])
+        for (index, kind) in [ProviderKind.deepL, .youdao].enumerated() {
+            model.setRoute(try #require(model.routes.first { $0.title == kind.title }))
+            #expect(await eventually { model.phase == .waiting(.confirm) })
+            stage.reply(kind)
+            model.press(.send)
+            #expect(await eventually { model.shown == "登录失败" && model.isDone }, "\(kind.title) \(model.phase)")
+            #expect(stage.wire.requests.count == index + 1 && model.credit == nil)
+        }
+        #expect(stage.wire.requests.first?.value(forHTTPHeaderField: "Authorization") == "DeepL-Auth-Key demo:fx")
+    }
+
     // MARK: 服务页
 
     /// 与正式的「服务」页同一个模型，确认删除走装配里的提示窗。
@@ -352,7 +412,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         let stage = try Stage(), page = page(stage)
         try await stage.set(["translate.api", "translate.model"])
         page.add()
-        #expect(page.kinds.map(\.title) == ["DeepL", "有道", "模型接口", "PaddleOCR", "whisper.cpp"])
+        #expect(page.kinds.map(\.title) == ["DeepL", "有道", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate", "模型接口", "PaddleOCR", "whisper.cpp"])
         page.sheet?.kind = kind.id; page.proceed()
         let form = try #require(page.sheet?.form)
         if kind.hasModels { form.purpose = .translate }
@@ -393,6 +453,18 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         let model = try await stage.open()
         #expect(model.phase != .waiting(.confirm) && stage.wire.requests.count == old + 1)
     }
+    @Test func 装着的每一家都能添加_编号不重复_说明与申请入口都在() throws {
+        let stage = try Stage(), page = page(stage)
+        let manifest = ComponentManifest(id: "test", title: "", enabledByDefault: true, actions: [], optional: [Capability.translationVendors.id])
+        let vendors = try stage.app.capabilities.context(for: stage.app.ledger.host, manifest: manifest).service(.translationVendors).map(\.kind)
+        #expect(vendors == ["deepl", "youdao", "google", "azure", "niutrans", "libretranslate"])
+        page.add()
+        #expect(Set(page.kinds.map(\.id)).count == page.kinds.count)
+        for vendor in vendors {
+            let kind = try #require(page.kinds.first { $0.id.rawValue == vendor }, "\(vendor)")
+            #expect(kind.uses == [.translate] && (vendor == "youdao" || kind.note != nil && kind.signUp != nil), "\(vendor)")
+        }
+    }
     @Test(arguments: [(ServicePurpose.translate, "你好，世界。", ProviderVerified.yes), (.ocr, "TAP 2468", .yes), (.ocr, "看不见图", .no)]) func 三种用途的模型接口都能添加并测试(_ purpose: ServicePurpose, _ text: String, _ verified: ProviderVerified) async throws {
         let stage = try Stage(), page = page(stage)
         page.add(); page.sheet?.kind = "model"; page.proceed()
@@ -425,7 +497,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         // 正式的设置内容，窗口从不显示。
         let settings = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), window = UnseenWindow(view, size: CGSize(width: 820, height: 760))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }.shortcutControls(app.shortcuts)), window = UnseenWindow(view, size: CGSize(width: 820, height: 760))
         defer { window.contentView = nil }
         var landing: SettingsLanding?   // 页面一出现就会取走，在开窗那一刻记下
         stage.shell.onCall = { [unowned stage] in

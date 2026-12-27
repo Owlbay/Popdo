@@ -1,5 +1,6 @@
 import AppKit
 import Contracts
+import Words
 
 /// 贴图的画面与鼠标操作。拖动任意处移动，拖四角缩放，右键出菜单。选中框、工具条都在子窗口里，不在这里。
 final class PinBoard: NSView {
@@ -21,7 +22,7 @@ final class PinBoard: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityLabel(label)
-        setAccessibilityHelp("方向键移动，Tab 换下一张，⌘K 打开菜单，Esc 交还键盘")
+        setAccessibilityHelp(tr("方向键移动，Tab 换下一张，⌘K 打开菜单，Esc 交还键盘"))
         switch body {
         case .image: setAccessibilityRole(.image)
         case .text(let view): setAccessibilityRole(.staticText); setAccessibilityValue(view.plainText)

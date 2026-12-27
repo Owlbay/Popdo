@@ -55,11 +55,36 @@ import Testing
 @Suite struct 失败文字 {
     @Test func 照画板的说法() {
         func text(_ error: ExternalError, _ name: String = "DeepL") -> String { error.text(service: name, purpose: .translate) }
-        #expect(text(.unauthorized) == "DeepL 不接受这个密钥" && text(.rateLimited) == "DeepL 请求太频繁" && text(.quotaExceeded) == "DeepL 本月额度用完")
+        #expect(text(.unauthorized) == "DeepL 不接受这个密钥" && text(.rateLimited) == "DeepL 请求太频繁" && text(.quotaExceeded) == "DeepL 额度用完了")
         #expect(text(.insufficientBalance, "本机模型") == "本机模型余额不足" && ExternalError(status: 402) == .insufficientBalance && ExternalError(status: 429) == .rateLimited)
         #expect(text(.server(503)) == "DeepL 出错（503）" && text(.offline) == "没有网络" && text(.unreachable, "本机模型") == "本机模型连不上")
         #expect(text(.forbidden) == "账户没开通文本翻译" && text(.systemOnly) == "已设为只用系统自带" && text(.insecureAddress) == "不是本机地址，要用 https")
         #expect(text(.noReply(mayCharge: true)) == "没收到结果，可能已计费" && text(.noReply(mayCharge: false)) == "没收到完整结果，服务可能已处理过")
+    }
+    @Test func 有道的那一格英文叫AppSecret_报错也这么叫() async {
+        #expect(ExternalError.unauthorized.text(service: "有道", purpose: .translate, hasAppSecret: true) == "有道不接受这个密钥")
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(ExternalError.unauthorized.text(service: "Youdao", purpose: .translate, hasAppSecret: true) == "Youdao didn’t accept this app secret")
+            #expect(ExternalError.unauthorized.text(service: "DeepL", purpose: .translate) == "DeepL didn’t accept this API key")
+        }
+    }
+    @Test func 分两行写的由错误自己给_合起来就是那一句() {
+        let twoLines = [ExternalError.noReply(mayCharge: true), .noReply(mayCharge: false)].map { $0.lines(service: "DeepL", purpose: .transcribe) }
+        #expect(twoLines.map(\.title) == ["没收到结果", "没收到完整结果"] && twoLines.map(\.detail) == ["可能已计费", "服务可能已处理过"])
+        for error in [ExternalError.noReply(mayCharge: true), .noReply(mayCharge: false), .unauthorized, .redirected, .server(503), .forbidden, .rejected("甲，乙"), .unsuitable(.noModel)] {
+            let lines = error.lines(service: "DeepL", purpose: .transcribe)
+            #expect([lines.title, lines.detail].compactMap(\.self).joined(separator: "，") == error.text(service: "DeepL", purpose: .transcribe))
+            if case .noReply = error {} else { #expect(lines.detail == nil, "句子里有逗号的也不拆") }
+        }
+    }
+    @Test func 做不了的原因存代号_旧版存的句子认得_认不出的原样() throws {
+        func read(_ stored: String) throws -> UnsuitableReason { try JSONDecoder().decode([UnsuitableReason].self, from: try JSONEncoder().encode([stored]))[0] }
+        for (reason, code, text) in [(UnsuitableReason.noImages, "noImages", "不收图片"), (.sampleUnread, "sampleUnread", "认不出样图"), (.noModel, "noModel", "没有选模型"), (.other("图太大"), "图太大", "图太大")] {
+            #expect(try String(decoding: JSONEncoder().encode([reason]), as: UTF8.self) == "[\"\(code)\"]")
+            #expect(try read(code) == reason && read(text) == reason && reason.text == text)
+            #expect(ExternalError.unsuitable(reason).text(service: "DeepL", purpose: .ocr) == text)
+        }
     }
     @Test func 系统网络错误只留类别() {
         let url = URL(string: "https://a.invalid/secret")!

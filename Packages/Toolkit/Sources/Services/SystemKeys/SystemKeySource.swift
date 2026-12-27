@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Foundation
+import Words
 
 /// 读系统的几处都在这个口后面，返回系统给的原样数据，换算在 `SystemKeyRules.swift`。测试喂虚构的，不读真机。
 protocol SystemKeySource: Sendable {
@@ -59,7 +60,7 @@ struct LiveSystemKeys: SystemKeySource {
                                    key: (item["NSKeyEquivalent"] as? [String: Any])?["default"] as? String) {
                 // 标题里的这个占位由系统换成用户选的搜索引擎，换算办法没有公开。
                 (Bundle(url: bundle)?.localizedString(forKey: name, value: name, table: "ServicesMenu") ?? name)
-                    .replacing("%WebSearchProvider@", with: "搜索引擎")
+                    .replacing("%WebSearchProvider@", with: tr("搜索引擎"))
             }
         }
     }

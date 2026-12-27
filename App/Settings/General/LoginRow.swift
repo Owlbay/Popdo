@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Look
 import LoginItem
@@ -32,18 +33,30 @@ import SwiftUI
 }
 
 struct LoginRow: View {
-    static let title = "登录时启动"
+    static let words = name("登录时启动")
+    static let title = words.text
     let model: LoginItemModel
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsRow(.item, Self.title) {
-                if model.isDenied {
-                    StatusMark(.warning, LoginItemError.denied.text)
-                    Button("打开系统设置", action: model.openSettings).buttonStyle(.borderedProminent).controlSize(.large)
+            // 窄窗里译文长时一行放不下：没获准的说明换到下一行，不截字。
+            ViewThatFits(in: .horizontal) {
+                row(marked: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    row(marked: false)
+                    if model.isDenied { deniedMark.padding(EdgeInsets(top: 0, leading: 14, bottom: 10, trailing: 14)) }
                 }
-                HeaderSwitch(name: Self.title, isOn: model.isOn, isEnabled: model.canToggle, toggle: model.toggle)
             }
             if case .failed? = model.error { FieldFailure(model.error!.text).padding(EdgeInsets(top: 0, leading: 14, bottom: 10, trailing: 14)) }
+        }
+    }
+    private var deniedMark: some View { StatusMark(.warning, LoginItemError.denied.text) }
+    private func row(marked: Bool) -> some View {
+        SettingsRow(.item, Self.title) {
+            if model.isDenied {
+                if marked { deniedMark }
+                Button(tr("打开系统设置"), action: model.openSettings).buttonStyle(.borderedProminent).controlSize(.large)
+            }
+            HeaderSwitch(name: Self.title, isOn: model.isOn, isEnabled: model.canToggle, toggle: model.toggle)
         }
     }
 }

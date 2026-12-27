@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 贴在选区右侧的拼接预览：最近拼上的部分、接缝、屏幕上正是哪一段，以及撤回、取消、完成。
 /// 不收键盘：用户可能正用空格或翻页键滚动。
@@ -11,13 +12,13 @@ final class SidePreview: FloatingPlate {
     private lazy var tall = heightAnchor.constraint(equalToConstant: 0)
 
     init(run: @escaping (ScrollCommand) -> Void) {
-        undo = FloatingBarButton("撤回末段", symbol: "arrow.uturn.backward") { run(.undo) }
-        cancel = FloatingBarButton("取消", symbol: "xmark") { run(.cancel) }
-        finish = FloatingBarButton("完成") { run(.finish) }
+        undo = FloatingBarButton(tr("撤回末段"), symbol: "arrow.uturn.backward") { run(.undo) }
+        cancel = FloatingBarButton(tr("取消"), symbol: "xmark") { run(.cancel) }
+        finish = FloatingBarButton(tr("完成")) { run(.finish) }
         super.init(radius: 14)
         size.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         [picture, size, undo, cancel, finish].forEach(addSubview)
-        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("拼接预览")
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(tr("拼接预览"))
         NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: Self.width), tall])
         update()
     }
@@ -64,7 +65,7 @@ final class SidePreview: FloatingPlate {
             super.init(frame: .zero)
             wantsLayer = true
             layer?.cornerRadius = 4; layer?.masksToBounds = true
-            setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel("拼接预览")
+            setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel(tr("拼接预览"))
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 

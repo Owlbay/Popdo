@@ -6,7 +6,7 @@ import ExternalRequests
 import Hotkeys
 @testable import KeyDirectory
 import LoginItem
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SpeechCommon
 import SpeechInsert
@@ -20,10 +20,16 @@ import Testing
     private(set) var calls: [String] = [] { didSet { onCall() } }
     var onCall: () -> Void = {}
     func openSearch() { calls.append("search") }
+    private(set) var places: [SearchToken] = []
+    func openSearch(in place: SearchToken) { places.append(place); calls.append("search:\(place.title)") }
     func openSettings() { calls.append("settings") }
     func openSettings(at page: String) { calls.append("settings:\(page)") }
     func openPlugins() { calls.append("plugins") }
     func openWelcome() { calls.append("welcome") }
+    /// 给了才真的换外观。
+    var appearance: AppearanceCenter?
+    func appearanceMode() -> AppearanceMode { appearance?.mode ?? .system }
+    func chooseAppearance(_ mode: AppearanceMode) { appearance?.choose(mode) }
     func quit() { calls.append("quit") }
 }
 @MainActor final class NoPermissions: PermissionAccess {
@@ -42,7 +48,9 @@ import Testing
     private(set) var update: [(SearchBatch) -> Void] = []
     /// 每次查询交出的任务，只等着被取消。
     private(set) var tasks: [Task<Void, Never>] = []
-    init(_ id: String, order: Int = 0, understandsTokens: Bool = false) { descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens) }
+    init(_ id: String, order: Int = 0, understandsTokens: Bool = false, categories: Set<SearchCategory> = []) {
+        descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens, categories: categories)
+    }
     func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         requests.append(request); targets.append(target); self.update.append(update)
         let task = Task { _ = try? await Task.sleep(for: .seconds(60)) }
@@ -129,6 +137,8 @@ extension SearchResult.Action {
         .init(id: "open", title: "打开", symbol: "return", run: run), .init(id: "copy", title: "拷贝路径", symbol: "doc.on.doc", run: {}),
     ])
 }
+/// 一条偏好在磁盘上的样子，按上一版的写法拼：用现在的类型存一遍再读，看不出格式变了。
+func stored(_ payload: String) -> Data { Data(#"{"version":1,"payload":"\#(Data(payload.utf8).base64EncodedString())"}"#.utf8) }
 @MainActor func eventually(_ condition: () -> Bool) async -> Bool {
     for _ in 0..<3000 { if condition() { return true }; try? await Task.sleep(for: .milliseconds(1)) }
     return condition()
@@ -216,19 +226,20 @@ extension Composition {
     /// 没人听的外壳。装配只弱引用它，所以由这里留着。
     static let deafShell = RecordingShell()
     /// 全部用例共用的一块具名剪贴板。要看内容的用例自己传一块。
-    static let deskBoard = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
-    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单，也不看用户的窗口与鼠标，不读写别的应用里的文字。
+    static let deskBoard = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
+    /// 测试里装配应用都走这里：只写自己关心的，没写的全是替身，不碰用户的偏好、数据、授权、焦点、全局键、钥匙串、剪贴板、网络、服务菜单、浏览器，也不看用户的窗口与鼠标，不读写别的应用里的文字。
     /// 偏好与数据的默认位置只在 `.ownsScreen` 的套件结束时清掉，别的套件传自己的临时目录。
     /// 真要核对系统那一份的用例，把正式的明写出来，如 `registrar: CarbonHotkeys()`。
     convenience init(shell: any Shell = Composition.deafShell, recovering: Bool = false, defaults: UserDefaults = .fresh,
                      dataFolder: URL = UserDefaults.testFolder.appending(path: "Data-\(UUID().uuidString)"),
                      permissions: any PermissionAccess = NoPermissions(), focus: FocusKeeper = FakeDesk().focus,
                      registrar: any HotkeyRegistrar = DeskKeys(), secrets: any SecretStore = DeskSecrets(),
-                     pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), loginItem: (any LoginItem)? = nil,
+                     pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil,
+                     openWeb: @escaping (URL) -> Bool = { _ in false },
                      isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
                      registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.init(shell: shell, recovering: recovering, defaults: defaults, dataFolder: dataFolder, permissions: permissions, focus: focus,
-                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, loginItem: loginItem,
+                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, openWeb: openWeb, loginItem: loginItem, language: language,
                   isTargetCurrent: isTargetCurrent, registrations: registrations, plugins: plugins)
         // 正式登记里就是系统那一份：开着窗口布局会监听用户的鼠标，还能移动他的窗口。要看效果的用例再换上自己的。
         if capabilities.contains(Capability.layoutEnvironment.id) { capabilities.register(.layoutEnvironment) { _ in .none } }
@@ -260,7 +271,7 @@ extension UserDefaults {
     }
 }
 func temporaryFolder() -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "MacToolkitTests-\(UUID().uuidString)")
+    let url = FileManager.default.temporaryDirectory.appending(path: "PopdoTests-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }

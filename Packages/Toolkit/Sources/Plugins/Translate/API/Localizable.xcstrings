@@ -1,0 +1,96 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@（自动）" : {
+      "comment" : "语言名，自动认出来的，如「英语（自动）」",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (Detected)"
+          }
+        }
+      }
+    },
+    "添加服务…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Service…"
+          }
+        }
+      }
+    },
+    "电脑时间不准" : {
+      "comment" : "有道不接受时间差太多的请求。写在「服务」表单里",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac’s clock is wrong"
+          }
+        }
+      }
+    },
+    "translate.task" : {
+      "comment" : "正在译的这件事，名词：停不下来时写在「仍占用：」后面",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "翻译"
+          }
+        }
+      }
+    },
+    "翻译接口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation API"
+          }
+        }
+      }
+    },
+    "自动检测" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detect Language"
+          }
+        }
+      }
+    },
+    "要先测试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs testing"
+          }
+        }
+      }
+    },
+    "语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

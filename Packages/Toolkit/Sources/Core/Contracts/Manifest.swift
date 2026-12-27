@@ -1,4 +1,5 @@
 import Foundation
+import Words
 
 /// 契约版本。清单声明的版本不一致时拒绝登记并说明原因。
 public let contractVersion = 1
@@ -12,11 +13,18 @@ public struct PluginManifest: Sendable {
     public var order: Int
     public var contract: Int
     public var components: [ComponentManifest]
+    /// 其他界面语言里的名称，只供搜索。
+    public var searchNames = SearchNames()
 
     public init(id: PluginID, title: String, symbol: String = "puzzlepiece", order: Int = 100,
                 contract: Int = contractVersion, components: [ComponentManifest]) {
         self.id = id; self.title = title; self.symbol = symbol
         self.order = order; self.contract = contract; self.components = components
+    }
+    public init(id: PluginID, title: Name, symbol: String = "puzzlepiece", order: Int = 100,
+                contract: Int = contractVersion, components: [ComponentManifest]) {
+        self.init(id: id, title: title.text, symbol: symbol, order: order, contract: contract, components: components)
+        searchNames = SearchNames(title)
     }
 }
 
@@ -55,6 +63,8 @@ public struct ComponentManifest: Sendable, Identifiable {
     public var optionalPermissions: Set<Permission>
     /// 本组件提供的搜索来源；非空时组件类型须遵守 `SearchProviding`。
     public var sources: [SearchSourceDescriptor]
+    /// 其他界面语言里的名称，只供搜索。
+    public var searchNames = SearchNames()
 
     public init(id: ComponentID, title: String, summary: String = "", enabledByDefault: Bool,
                 actions: [ActionDescriptor], optional: Set<CapabilityID> = [],
@@ -70,6 +80,19 @@ public struct ComponentManifest: Sendable, Identifiable {
         self.surfaces = surfaces; self.isShared = isShared; self.resume = resume
         self.data = data; self.scopeTitles = scopeTitles
         self.optionalPermissions = optionalPermissions; self.sources = sources
+    }
+    public init(id: ComponentID, title: Name, summary: String = "", enabledByDefault: Bool,
+                actions: [ActionDescriptor], optional: Set<CapabilityID> = [],
+                provides: Set<CapabilityID> = [], permissions: [Permission: String] = [:],
+                background: String? = nil, storedData: [String] = [], settingsVersion: Int = 1, symbol: String = "",
+                surfaces: [EntryID] = [], isShared: Bool = false, resume: ActionID? = nil,
+                data: [DataDeclaration] = [], scopeTitles: [ScopeID: String] = [:],
+                optionalPermissions: Set<Permission> = [], sources: [SearchSourceDescriptor] = []) {
+        self.init(id: id, title: title.text, summary: summary, enabledByDefault: enabledByDefault, actions: actions, optional: optional,
+                  provides: provides, permissions: permissions, background: background, storedData: storedData, settingsVersion: settingsVersion, symbol: symbol,
+                  surfaces: surfaces, isShared: isShared, resume: resume, data: data, scopeTitles: scopeTitles,
+                  optionalPermissions: optionalPermissions, sources: sources)
+        searchNames = SearchNames(title)
     }
 
     public var declaredCapabilities: Set<CapabilityID> {
@@ -149,6 +172,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public var suggestedKey: KeyCombo?
     /// 只对界面内固定键有意义：是否列在「固定按键」页。不列出的仍会拦住全局绑定。
     public var isListed = true
+    /// 只对界面内固定键有意义：同一界面里写着同一个代号的几个键并成一行，用第一个的标题。没写的按标题相同并。
+    public var keyGroup: String?
     /// 失败提示的标题；nil 用「没有完成」。
     public var failureTitle: String?
     /// 在某个入口里换一个叫法（交入列表的「作为原文翻译」、系统服务的「翻译所选文字」）；没写的用 `title`。
@@ -159,6 +184,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public var staysInSelection: Bool
     /// 开关类动作：它等于本组件某条 `Activity.control` 时，菜单里这一行打勾。暂停、取消这类不要写。
     public var isToggle: Bool
+    /// 其他界面语言里的名称与别名，只供搜索。不能放进 `aliases`：那里的字会写成、念成「也叫…」。
+    public var searchNames = SearchNames()
 
     public init(id: ActionID, version: Int = 1, formerIDs: [ActionID] = [], title: String,
                 aliases: [String] = [], symbol: String = "bolt",
@@ -183,11 +210,31 @@ public struct ActionDescriptor: Sendable, Identifiable {
         self.failureTitle = failureTitle; self.entryTitles = entryTitles
         self.prefersHold = prefersHold; self.staysInSelection = staysInSelection; self.isToggle = isToggle
     }
+    /// - Parameter aliases: 与名称相同的不算。几个动作的中文别名一样、英文不一样时，把名称也写在里面，翻译表里就各有一条。
+    public init(id: ActionID, version: Int = 1, formerIDs: [ActionID] = [], title: Name,
+                aliases: Synonyms? = nil, symbol: String = "bolt",
+                accepts: Set<Content.Kind> = [.empty], produces: Set<Content.Kind> = [.empty],
+                usesTarget: Bool = false, followsSource: Bool = false,
+                entries: Set<EntryID> = [.menu, .search, .hotkey], scope: ScopeID = .global,
+                role: Role = .start, triggers: Set<Trigger> = [.press],
+                requires: Set<CapabilityID> = [], permissions: [Permission] = [],
+                onRepeat: Repeat = .startAnother, controls: Set<SessionControl> = [],
+                effects: Set<Effect> = [], placement: Placement = .init(.more, 100),
+                suggestedKey: KeyCombo? = nil,
+                failureTitle: String? = nil, entryTitles: [EntryID: String] = [:],
+                prefersHold: Bool = false, staysInSelection: Bool = false, isToggle: Bool = false) {
+        self.init(id: id, version: version, formerIDs: formerIDs, title: title.text, aliases: aliases?.words.filter { $0 != title.text } ?? [], symbol: symbol,
+                  accepts: accepts, produces: produces, usesTarget: usesTarget, followsSource: followsSource,
+                  entries: entries, scope: scope, role: role, triggers: triggers, requires: requires, permissions: permissions,
+                  onRepeat: onRepeat, controls: controls, effects: effects, placement: placement, suggestedKey: suggestedKey,
+                  failureTitle: failureTitle, entryTitles: entryTitles, prefersHold: prefersHold, staysInSelection: staysInSelection, isToggle: isToggle)
+        searchNames = SearchNames(title, aliases)
+    }
 
     /// 界面内固定按键，例如「复制 · 截图选区 · 回车」。只展示，不经路由执行；声明的次序就是列出的次序。
-    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true, aliases: [String] = []) -> Self {
+    public static func fixedKey(_ id: ActionID, _ title: String, in scope: ScopeID, _ key: KeyCombo, isListed: Bool = true, aliases: [String] = [], group: String? = nil) -> Self {
         var action = Self(id: id, title: title, aliases: aliases, entries: [], scope: scope, suggestedKey: key)
-        action.isListed = isListed
+        action.isListed = isListed; action.keyGroup = group
         return action
     }
 }

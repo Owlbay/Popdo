@@ -1,8 +1,12 @@
+import AppWords
 import Contracts
 
-/// 功能归到哪一类，快捷键页按它分组，原始值就是组名。
+/// 功能归到哪一类，快捷键页按它分组。
 enum ActionCategory: String, CaseIterable {
-    case find = "查找", image = "图片", language = "语言", record = "录制", window = "窗口", other = "其他"
+    case find, image, language, record, window, other
+    var title: String {
+        switch self { case .find: tr("查找"); case .image: tr("图片"); case .language: tr("语言"); case .record: tr("录制"); case .window: tr("窗口"); case .other: tr("其他") }
+    }
 
     private static let plugins: [PluginID: Self] = [
         "search": .find, "clipboard": .find, "shortcuts": .find, "capture": .image, "ocr": .language, "translate": .language, "speech": .language,

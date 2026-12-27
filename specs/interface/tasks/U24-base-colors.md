@@ -42,5 +42,5 @@ Search（浮条底）、Pins（提示）、Editor、EditorDark、SettingsShot、
 - [ ] 「界面颜色」在本卡范围内通过；例外表每行有类别，多余的行会让测试失败。
 - [ ] 本卡改到的每个界面，用 `Offscreen` 验证「先按默认建好再换到暖色」与「直接按暖色建」画出来一样，浅深各一次。
 - [ ] 文字贴图、标注存出的图在三套主题下逐像素相同（规格 C12 的这一部分）。
-- [ ] 不要屏幕：`swift test` 全部通过；改到的应用界面放进新套件「各主题出图」（不带 `.ownsScreen`），`xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/各主题出图` 通过。
+- [ ] 不要屏幕：`swift test` 全部通过；改到的应用界面放进新套件「各主题出图」（不带 `.ownsScreen`），`xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/各主题出图` 通过。
 - [ ] 要屏幕，由主会话在用户离开电脑后跑：应用测试全量通过。builder 不跑，在报告里写「待主会话跑」。

@@ -46,7 +46,7 @@ import TranslateTestSupport
         let route = try await add()
         #expect(reviewer.asked.map(\.title) == ["测试有道？"] && reviewer.asked[0].content == .text("Hello, world."))
         #expect(reviewer.asked[0].rows == [ReviewRow("地址", "openapi.youdao.com"), ReviewRow("费用", "13 字符，按用量计费")])
-        #expect(transport.requests.count == 1 && kit.directory.routes == [RouteInfo(id: route, title: "有道", symbol: "server.rack", isExternal: true)])
+        #expect(transport.requests.count == 1 && kit.directory.routes == [RouteInfo(id: route, title: "有道", symbol: "server.rack", isExternal: true, hasAppSecret: true)])
     }
     @Test("确认之后恰好一次请求：原文、语向与鉴权，别的都没有；密钥本身不发") func send() async throws {
         let route = try await add(), text = "Login failed: incorrect password\nA & B = 50%+ 👍", log = try start(text, on: route)
@@ -136,6 +136,22 @@ import TranslateTestSupport
         let again = try start("Hello", on: route)
         #expect(await again.reaches(.waiting(.confirm)))
         again.run.cancel()
+    }
+    /// 界面语言一个进程只定一次，所以另起一个英文的。
+    @Test("英文界面里密钥不对：菜单里的原因与译文卡的那句都叫 app secret") func english() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            try await 有道接到出口().refusedInEnglish()
+        }
+    }
+    private func refusedInEnglish() async throws {
+        let route = try await add(), id = ServiceID(try #require(route.service))
+        transport.script = .init(text: #"{"errorCode":"202"}"#)
+        var draft = try #require(providers.draft(of: id))
+        draft.test = await providers.test(draft)
+        let info = try #require(kit.directory.routes.first { $0.id == route })
+        #expect(info.state == .issue("Invalid app secret") && info.hasAppSecret)
+        #expect(PanelCopy.notice(for: .failed(.badKey), route: info, canUseSystem: true)?.text == "Youdao didn’t accept this app secret")
     }
     @Test("测试时密钥不对：红框落在应用密钥；时间不准写明原因", arguments: [("202", ExternalError.unauthorized, "有道不接受这个密钥"), ("108", .unauthorized, "有道不接受这个密钥"), ("206", .rejected("电脑时间不准"), "电脑时间不准")])
     func rejected(_ code: String, _ expected: ExternalError, _ text: String) async throws {

@@ -42,3 +42,21 @@ import Testing
         #expect(images.count == 1 && thumbnails.count == 1)
     }
 }
+
+/// 贴图下沿那一条提示，窗口从不显示。
+@MainActor @Suite struct 贴图下沿的提示 {
+    private func measure(_ text: String) throws -> (label: CGRect, height: CGFloat, lines: CGFloat) {
+        let plate = PinToast.plate(text, isError: true), page = Offscreen.host(plate)
+        page.layOut()
+        func find(_ view: NSView) -> NSTextField? { (view as? NSTextField) ?? view.subviews.lazy.compactMap(find).first }
+        let label = try #require(find(plate)), line = NSTextField(labelWithString: "字")
+        line.font = label.font
+        return (label.convert(label.bounds, to: plate), plate.bounds.height, (label.frame.height / line.intrinsicContentSize.height).rounded())
+    }
+    @Test func 折成两行时字离上下边至少六点_一行照旧() throws {
+        let one = try measure("没有保存"), two = try measure("Permission needed. Allow it in System Settings > Privacy & Security.")
+        #expect(one.lines == 1 && two.lines == 2)
+        #expect(two.label.minY >= 6 && two.height - two.label.maxY >= 6, "\(two)")
+        #expect(two.height > one.height, "\(one) \(two)")
+    }
+}

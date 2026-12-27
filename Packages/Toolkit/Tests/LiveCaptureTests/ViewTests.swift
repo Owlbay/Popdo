@@ -79,6 +79,38 @@ import ToolkitTestSupport
         #expect(words() == ["内建显示器，2400 × 1440", "通知和新窗口也会录进去"])
         #expect(off.elements.contains { $0.role == .popUpButton && $0.label == "屏幕：内建显示器" })
     }
+    /// 换了语言条会变宽，也要整个留在屏幕里：英文另用 `POPDO_LANGUAGE=en` 跑一遍。
+    @Test func 范围很窄又贴边_条与牌子不出屏幕() async throws {
+        studio.screens = [Studio.screen(name: "内建显示器", width: 2048, height: 1280)]
+        for x in [4, 1980] {
+            let (view, off, result) = try await open(Studio.plan(target: .region(CGRect(x: x, y: 320, width: 60, height: 500), on: studio.screens[0].display), countsDown: true, items: video))
+            off.layOut(width: 1024, height: 640)
+            studio.framing.system = true; studio.framing.send(.defaultMicrophone)
+            #expect(await eventually { studio.framing.microphone != nil })
+            view.render(); view.layoutSubtreeIfNeeded()
+            let shown = view.subviews.filter { !$0.isHidden && ($0 is PrepBar || $0 is LiveBadge) }
+            #expect(shown.count == 3 && shown.allSatisfy { view.bounds.contains($0.frame) }, "\(shown.map(\.frame))")
+            studio.framing.send(.cancel)
+            #expect(await result.value.failure == .cancelled)
+        }
+    }
+    @Test func 应用与麦克风名称很长_截短名称_开始留在屏幕里() async throws {
+        let app = "Adobe Premiere Pro 2026 (Beta)", device = "Logitech BRIO Ultra HD Webcam Microphone (USB Audio)"
+        studio.screens = [Studio.screen(name: "内建显示器", width: 2048, height: 1280)]
+        studio.windows = [Studio.window(7, CGRect(x: 640, y: 240, width: 1000, height: 700), app: app)]
+        studio.devices = [.init(id: "mic", name: device)]
+        let (view, off, _) = try await open(Studio.plan(target: .window(studio.windows[0].window), countsDown: true, items: video))
+        off.layOut(width: 1024, height: 640)
+        studio.framing.system = true; studio.framing.send(.defaultMicrophone)
+        #expect(await eventually { studio.framing.microphone != nil })
+        view.render(); view.layoutSubtreeIfNeeded()
+        let bar = try #require(view.subviews.first { $0 is PrepBar }), start = try #require(frame("start", in: view))
+        #expect(view.bounds.insetBy(dx: 10, dy: 0).contains(bar.frame) && bar.frame.contains(start), "\(bar.frame) \(start)")
+        #expect(hints(view).contains { $0.contains(device) })   // 截掉的在悬停提示里看得到
+        // 屏幕宽了就写全。
+        off.layOut(width: 1600, height: 640)
+        #expect(!hints(view).contains { $0.contains(device) || $0.contains(app) })
+    }
     @Test func 只用键盘也能选_调_开始() async throws {
         let (view, off, result) = try await open(Studio.plan())
         off.window.makeFirstResponder(view)

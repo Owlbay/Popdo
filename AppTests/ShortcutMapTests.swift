@@ -4,9 +4,9 @@ import ExternalRequests
 import Hotkeys
 @testable import KeyDirectory
 @testable import Look
-@testable import MacToolkit
 import MenuKeys
 import PluginRuntime
+@testable import Popdo
 import Providers
 @testable import ShortcutsMap
 import SystemKeys
@@ -207,6 +207,21 @@ private final class PretendPanel: MapPanel {
         #expect(listed == app.shortcuts.categories.flatMap(\.rows).map(\.id))
     }
 
+    /// 界面是哪种语言，两种都要找得到。
+    @Test(arguments: ["capture area", "区域截图"]) func 面板里按两种语言都找得到自己的动作(_ query: String) async throws {
+        let app = try launch(["capture.shot.region": key(1), "host.search": key(2)]), fake = directory(app, system: SystemKeyList())
+        app.capabilities.register(.keyDirectory) { _ in fake }
+        let map = try #require(try app.runtime.activate("shortcuts.map").0 as? MapComponent)
+        map.makePanel = { PretendPanel(model: $0) }
+        map.front = { nil }
+        _ = try await app.center.start(Invocation(action: "shortcuts.map.show", source: .menu)).value.get()
+        let model = try #require(map.panel?.model)
+        #expect(await eventually { model.snapshot?.hasSystem == true })
+        model.type(query)
+        #expect(model.items.compactMap(\.row?.destination) == [.edit("capture.shot.region")])
+        try await app.runtime.disable(["shortcuts.map"])
+    }
+
     // MARK: 固定按键
 
     /// 行数随各功能登记的变，不写死；写死的是规格里的几行与「没列出的不给」。
@@ -271,10 +286,9 @@ private final class PretendPanel: MapPanel {
         #expect(shell.calls == ["settings:hotkeys"] && app.shortcuts.selection == "map.a" && app.shortcuts.recording == nil && map.panel == nil)
         try go("文字翻译", await open())
         #expect(shell.calls.last == "settings:demo" && app.pluginCenter.landing?.component == "map.words")
-        // 没有权限：展开「当前应用」只有一行，点了才走宿主的说明与请求，不读菜单。
+        // 没有权限：「当前应用」只有一行，点了才走宿主的说明与请求，不读菜单。
         let model = try await open()
-        model.toggle(.app)
-        try go("需要「辅助功能」权限", model)
+        try go("需要「\(Permission.accessibility.shortName)」权限", model)
         #expect(await eventually { self.permissions.requests == ["列出当前应用的快捷键"] } && permissions.opened.isEmpty)
         try await app.runtime.disable(["shortcuts.map"])
         #expect(app.ledger.entries().isEmpty)

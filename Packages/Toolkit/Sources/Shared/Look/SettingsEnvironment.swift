@@ -1,4 +1,5 @@
 import SwiftUI
+import Words
 
 /// 闭包没法比较是否变了，宿主应在设置窗的最外层只给一次。
 private struct ShortcutCapKey: EnvironmentKey { static let defaultValue: (@MainActor (String) -> AnyView)? = nil }
@@ -19,6 +20,6 @@ public struct ShortcutCap: View {
     public init(action: String) { self.action = action }
 
     public var body: some View {
-        if let provide { provide(action) } else { EmptyKeyCap().accessibilityElement().accessibilityLabel("未设置快捷键") }
+        if let provide { provide(action) } else { EmptyKeyCap().accessibilityElement().accessibilityLabel(tr("未设置快捷键")) }
     }
 }

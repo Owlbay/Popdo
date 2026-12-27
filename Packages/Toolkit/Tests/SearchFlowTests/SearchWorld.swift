@@ -17,6 +17,7 @@ final class OwnAppFolders: AppFolders {
     func read(_ path: String) -> AppInfo? { isOwn(path) ? disk.read(path) : nil }
     func real(_ path: String) -> String { isOwn(path) ? disk.real(path) : path }
     func title(of folder: String) -> String { isOwn(folder) ? disk.title(of: folder) : (folder as NSString).lastPathComponent }
+    func contents(_ path: String) -> String? { isOwn(path) ? disk.contents(path) : nil }
 }
 /// `root` 里的看真的磁盘；个人目录里的由测试说有哪些，不去碰。
 final class OwnFileDisk: FileDisk {
@@ -24,10 +25,21 @@ final class OwnFileDisk: FileDisk {
     init(_ root: String) { self.root = root }
     func add(_ path: String) { _ = known.withLock { $0.insert(path) } }
     func look(_ path: String) -> FileLook { path.hasPrefix(root) ? disk.look(path) : known.withLock { $0.contains(path) } ? .found(FileFacts(kind: .file)) : .missing }
+    func head(_ path: String, _ count: Int) -> Data? { path.hasPrefix(root) ? disk.head(path, count) : Data() }
+    func list(_ folder: String, limit: Int) -> FolderLook { folder.hasPrefix(root) ? disk.list(folder, limit: limit) : .missing }
+    func volumes() -> [String] { [] }
+    func leadsToFolder(_ path: String) -> Bool { path.hasPrefix(root) && disk.leadsToFolder(path) }
+    func names(in folder: String) -> [String]? { folder.hasPrefix(root) ? disk.names(in: folder) : [] }
+    /// 别处的盘认得出，只是不看上面有什么。
+    func spot(of path: String) -> VolumeSpot? { path.hasPrefix(root) ? disk.spot(of: path) : nil }
+    func path(of spot: VolumeSpot) -> String? { disk.path(of: spot) }
 }
 @MainActor final class NoteWorkspace: Workspace {
     private(set) var opened: [String] = []
     func running(_ bundleID: String) -> [String] { [] }
+    func runningApps() -> Set<String> { [] }
+    func hide(_ path: String) -> Bool { false }
+    func quit(_ path: String, force: Bool) -> Bool { false }
     func open(_ app: URL, newInstance: Bool) async throws(ActionError) { opened.append(app.path) }
 }
 /// 系统索引的替身。平时当场答「没有」；`hold()` 以后每次查询先停住，`release` 才给结果。
@@ -59,9 +71,20 @@ final class HeldSpotlight: Spotlight {
     func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { throw .notAccepted }
 }
 
+/// 收图片的功能，只记下收到的文件。
+@MainActor final class PictureDesk: Component {
+    nonisolated static let manifest = ComponentManifest(id: "desk", title: "编辑", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "desk.edit", title: "编辑", symbol: "pencil", accepts: [.image, .file], entries: [.resultPanel]),
+    ])
+    private(set) var got: [FileRef] = []
+    init(context: ComponentContext) throws(ActionError) {}
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { if case .file(let file) = call.input { got.append(file) }; return .empty }
+    func shutdown() async throws(ActionError) {}
+}
+
 /// 真实的路由、运行时、两个组件与独立索引，跑在自己建的临时目录里。只有系统搜索、打开应用、剪贴板与宿主面板是替身。
 @MainActor final class SearchWorld {
-    let bench = Bench(plugin: "search", AppsComponent.self, FilesComponent.self)
+    let bench = Bench(plugin: "search", AppsComponent.self, FilesComponent.self, PictureDesk.self)
     let folder: URL, root: String, apps: OwnAppFolders, disk: OwnFileDisk, spotlight = HeldSpotlight(), workspace = NoteWorkspace(), clipboard = NoteClipboard()
     var fakes: HostFakes { bench.fakes }
     var center: any CommandCenter { bench.router }
@@ -114,11 +137,11 @@ final class HeldSpotlight: Spotlight {
         var isDone: Bool { batches.count == asked && batches.values.allSatisfy { $0.last?.isFinal == true } }
         func row(_ id: String) -> SearchResult? { batches.values.compactMap(\.last).flatMap(\.items).first { $0.id == id } }
     }
-    func ask(_ text: String, session: UUID = UUID()) -> Answer {
+    func ask(_ text: String, session: UUID = UUID(), only category: SearchCategory? = nil) -> Answer {
         let answer = Answer(), lifted = center.liftSearch("files", text)
         for source in center.searchSources.map(\.source) {
             answer.asked += 1
-            _ = center.search(source.id, SearchRequest(session: session, text: lifted?.rest ?? text, tokens: lifted?.tokens ?? [])) { answer.batches[source.id, default: []].append($0) }
+            _ = center.search(source.id, SearchRequest(session: session, text: lifted?.rest ?? text, tokens: lifted?.tokens ?? [], category: category)) { answer.batches[source.id, default: []].append($0) }
         }
         return answer
     }

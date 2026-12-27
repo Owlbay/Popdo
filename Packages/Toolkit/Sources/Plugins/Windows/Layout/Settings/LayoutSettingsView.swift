@@ -1,10 +1,14 @@
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 「窗口」页组件卡以下的全部内容。页头的开关与权限警告条由宿主画。
 public struct LayoutSettingsView: View {
-    enum Tab: String, CaseIterable { case layout = "布局", snap = "拖动吸附", excluded = "排除的应用" }
+    enum Tab: CaseIterable {
+        case layout, snap, excluded
+        var title: String { switch self { case .layout: tr("布局"); case .snap: tr("拖动吸附"); case .excluded: tr("排除的应用") } }
+    }
     @State private var model: LayoutSettingsModel
     @State private var tab: Tab
     @Environment(\.revealAnchor) private var anchor
@@ -16,7 +20,7 @@ public struct LayoutSettingsView: View {
 
     public var body: some View {
         VStack(spacing: 18) {
-            Picker("窗口设置", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
+            Picker(tr("窗口设置"), selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.title) } }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().accessibilityIdentifier("windows.tabs")
             switch tab {
             case .layout: LayoutTab(model: model)

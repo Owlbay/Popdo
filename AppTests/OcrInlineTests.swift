@@ -2,9 +2,9 @@ import AppKit
 @testable import CaptureShot
 import Contracts
 import CoreText
-@testable import MacToolkit
 import OCRCommon
 @testable import OCRVision
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Testing
@@ -38,7 +38,7 @@ private struct Written: StillCapture {
 }
 /// 正式的截图、识字与选区，识别也是真的。画面、授权、剪贴板的名字是假的。
 @MainActor private final class Rig {
-    let app: Composition, board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)")), folder = temporaryFolder()
+    let app: Composition, board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), folder = temporaryFolder()
     private(set) var session: ActiveSelection?
     private final class Spy: SelectionService {
         let real: any SelectionService, seen: (ActiveSelection) -> Void

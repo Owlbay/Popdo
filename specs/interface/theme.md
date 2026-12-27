@@ -97,7 +97,7 @@
 | `failure` 错误 | 失败 | 同名；贴图提示的 `systemOrange` |
 | `success` 完成 | 成功 | 同名；贴图提示的 `systemGreen` |
 
-**继续用系统的**　正文（`labelColor`、`.primary`）、分隔线、强调色、选中底与选中字、焦点环、系统半透明填充（`.quaternary`、`.fill.tertiary`、`tertiarySystemFill` 等，会自己适应下面的底）、系统控件本身。
+**继续用系统的**　正文（`labelColor`、`.primary`）、分隔线、强调色、选中底与选中字、焦点环、系统半透明填充（`.quaternary`、`.fill.tertiary`、`tertiarySystemFill` 等，会自己适应下面的底）、系统控件本身。例外有两样，在默认主题里照旧用系统的，其余主题换成色板：输入框与查找框的底用 `control`、细边用 `controlStrong`（「增强对比度」打开时用 `strongOutline`）；设置侧栏没有焦点的选中底用 `controlStrong`。
 
 **固定色，永远不随主题**　单独放一个文件，名字也与上面分开：`brandYellow` `#FFB51F`、`brandInk` `#1B1A17`、`brandOutline`（黄框外圈，墨色 55%）、`captureDim`（选区、取景、裁剪的压暗，`rgba(12,14,18,.5)`）、`recordingRed` `#C4281C`（听写条的收音圆标，衬白图标；代替现在强设浅色外观的写法）。品牌黄仍只用在界面规格第 4 节列的几处。
 
@@ -450,12 +450,12 @@ Theme(id: "warm", name: "暖色",
 
 | 类别 | 哪几条 | 怎么跑 |
 |---|---|---|
-| 不要屏幕 | C01 的包测试、C02 至 C08、C10 至 C12 | `cd Packages/Toolkit && swift test`；`xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/外观设置 -only-testing:AppTests/通用页 -only-testing:AppTests/圆形铺开 -only-testing:AppTests/各主题出图` |
+| 不要屏幕 | C01 的包测试、C02 至 C08、C10 至 C12 | `cd Packages/Toolkit && swift test`；`xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test -only-testing:AppTests/外观设置 -only-testing:AppTests/通用页 -only-testing:AppTests/圆形铺开 -only-testing:AppTests/各主题出图` |
 | 要屏幕 | C01 的应用测试全量、C09、C13、C14 | 带 `.ownsScreen` 的套件都属于这一类，如「设置框架」「空宿主」 |
 
 新的四个应用套件不带 `.ownsScreen`，因此要自己守住：不调用 `present()`，窗口用上不了屏的替身；只处理传进去的窗口；偏好存进自己的临时目录，写法同 `ExternalTests`；会改当前主题或真的 `NSApp.appearance` 的一段，从改到还原之间不挂起；动画用停在某一刻的办法检查，不等真实时间。
 
-- [ ] **C01** 包测试与应用测试全部通过：`cd Packages/Toolkit && swift test`；`xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test`。后一条要屏幕。
+- [ ] **C01** 包测试与应用测试全部通过：`cd Packages/Toolkit && swift test`；`xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test`。后一条要屏幕。
 - [ ] **C02** 包测试「主题数据」通过：编号不重复；默认主题的 28 个数值与第 3 节的表逐项相等。
 - [ ] **C03** 包测试「主题对比度」通过，覆盖每套主题、浅深、有无增强对比度，以及两种选中的行（八种系统强调色）；把任意一个文字色临时改成与底色相近的值，测试失败并指出主题、浅深、底色和颜色名。
 - [ ] **C04** 包测试「换主题跟得上」通过：Look 的每个共用件，先按一套主题建好再换到另一套，画出来与直接按那套建的一样；浅、深各测；图标、存在属性里的文字色、图层底色都在内。再各做一次：建好以后用测试入口开、关增强对比度与降低透明度，SwiftUI 与 AppKit 的共用件都与直接建的一样。刷新用 `Look` 的「跟上当前样子」，不在测试里另写。

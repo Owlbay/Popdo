@@ -1,3 +1,4 @@
+import AppWords
 import ExternalRequests
 import Look
 import Providers
@@ -18,16 +19,16 @@ struct KindPickerSheet: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        FormSheet("添加服务") {
+        FormSheet(tr("添加服务")) {
             VStack(spacing: 2) { ForEach(model.kinds, content: row) }
                 .padding(.horizontal, -8)
                 .focusable().focusEffectDisabled().focused($isFocused)
                 .onKeyPress(.upArrow) { move(-1) }.onKeyPress(.downArrow) { move(1) }
-                .accessibilityElement(children: .contain).accessibilityLabel("类型")
+                .accessibilityElement(children: .contain).accessibilityLabel(tr("类型"))
         } footer: {
             Spacer(minLength: 0)
-            Button("取消", action: model.close).keyboardShortcut(.cancelAction)
-            Button("继续", action: model.proceed).keyboardShortcut(.defaultAction).disabled(sheet.kind == nil)
+            Button(tr("取消"), action: model.close).keyboardShortcut(.cancelAction)
+            Button(tr(key: .init("step.continue", defaultValue: "继续", comment: "进入下一步")), action: model.proceed).keyboardShortcut(.defaultAction).disabled(sheet.kind == nil)
         }
         .onAppear { isFocused = true }
     }
@@ -47,7 +48,7 @@ struct KindPickerSheet: View {
         .onTapGesture(count: 2) { sheet.kind = kind.id; model.proceed() }
         .simultaneousGesture(TapGesture().onEnded { sheet.kind = kind.id; isFocused = true })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(kind.title)，用于\(kind.uses.map(\.title).joined(separator: "、"))")
+        .accessibilityLabel(tr("\(kind.title)，用于\(Words.list(kind.uses.map(\.title)))"))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { sheet.kind = kind.id }
     }

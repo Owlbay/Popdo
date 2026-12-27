@@ -89,6 +89,32 @@ extension Offscreen {
     }
     return faults
 }
+/// 窗口里每个输入框的底：默认主题是系统的，其余主题是 `control`，三套主题、浅深依次换过去。看字上面 2 点的地方，字与占位字都碰不到。返回不对的，全对是空的；一个输入框都没有也算不对。
+@MainActor public func fieldFaults(in window: NSWindow) async -> [String] {
+    func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? view.subviews.flatMap(fields) }
+    var faults: [String] = []
+    for (look, title) in [(NSAppearance.Name.aqua, "浅色"), (.darkAqua, "深色")] {
+        window.appearance = NSAppearance(named: look)
+        for theme in Theme.all {
+            try? await Task.sleep(for: .milliseconds(50))   // 同上，让一让
+            themed(theme) {
+                LookState.refresh(window)
+                let content = window.contentView!, found = fields(content)
+                content.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: .now + 0.03)
+                if found.isEmpty { faults.append("\(title) \(theme.name)：没有输入框") }
+                let image = Offscreen.image(of: content), control = (look == .aqua ? theme.light : theme.dark).control.nsColor
+                let wanted = [control.redComponent, control.greenComponent, control.blueComponent].map { UInt8(($0 * 255).rounded()) }
+                for (index, field) in found.enumerated() {
+                    let text = content.convert(field.cell!.drawingRect(forBounds: field.bounds), from: field), top = content.isFlipped ? text.minY - 2 : content.bounds.height - text.maxY - 2
+                    let isThemed = Array(TestImage.pixel(image, Int(text.midX * 2), Int(top * 2)).prefix(3)) == wanted
+                    if isThemed == (theme.id == Theme.all[0].id) { faults.append("\(title) \(theme.name)：第 \(index + 1) 个") }
+                }
+            }
+        }
+    }
+    return faults
+}
 /// 三套主题各配浅深，做出来的东西有几种。会进文件、剪贴板与别的应用的，应当只有一种（规格 C12）。
 @MainActor public func themeVariants(_ make: () throws -> Data) throws -> Int {
     var made: Set<Data> = []

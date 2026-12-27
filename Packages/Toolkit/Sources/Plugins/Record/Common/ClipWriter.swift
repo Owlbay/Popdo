@@ -3,6 +3,7 @@ import Contracts
 import LiveCapture
 import Synchronization
 import VideoToolbox
+import Words
 
 /// 把一次实时采集写成一个 MP4。直接作为 `LiveSink` 交给会话，录屏与录动图共用。
 ///
@@ -28,7 +29,7 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
         /// 结尾有这么长的声音没写进去：编码器一直不收，或积压太多。画面与声音一起断在出错那一刻的不算。
         public var lostAudio = Duration.zero
         /// 要告诉用户结尾缺了什么。交出去的没封好就只到最后一个写全的分片，画面声音可能都缺，不再单说声音；声音不满 0.1 秒听不出来。
-        public func gap(in clip: Clip) -> String? { !clip.isWhole ? "最后几秒可能缺失" : lostAudio >= .milliseconds(100) ? "结尾缺了一段声音" : nil }
+        public func gap(in clip: Clip) -> String? { !clip.isWhole ? tr("最后几秒可能缺失") : lostAudio >= .milliseconds(100) ? tr("结尾缺了一段声音") : nil }
     }
     /// 收尾时至多等多久。
     struct Patience: Sendable {
@@ -43,7 +44,7 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
     // 两边都要看的。
     private struct Intake { var isOpen = true; var isFirst = true; var audioBacklog = 0.0 }
     private let intake = Mutex(Intake())
-    private let queue = DispatchQueue(label: "local.mactoolkit.clip", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "local.popdo.clip", qos: .userInitiated)
     private let url: URL, fps: Int, job: any WorkJob, patience: Patience
     private let sources: @MainActor @Sendable () -> Set<LiveSource>, room: @Sendable () async -> Int64?, send: @MainActor @Sendable (Event) -> Void
     private let make: @Sendable (Set<LiveSource>) throws -> any ClipFile
@@ -271,7 +272,7 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
         }
         guard written > 0 else {
             await onQueue { [self] in file.cancel() }
-            return .failure(failure.map(Self.error) ?? .failed(.capture, "没有录到画面"))
+            return .failure(failure.map(Self.error) ?? .failed(.capture, tr("没有录到画面")))
         }
         let isWhole = await seal(at: end)
         if isWhole == nil { detach() }
@@ -306,9 +307,9 @@ public final class ClipWriter: LiveSink, @unchecked Sendable {
     }
     private static func error(_ failure: Failure) -> ActionError {
         switch failure {
-        case .overloaded: .failed(.capture, "处理不过来")
-        case .diskFull: .failed(.diskFull, "磁盘已满")
-        case .broken: .failed(.capture, "录制出错")
+        case .overloaded: .failed(.capture, tr("处理不过来"))
+        case .diskFull: .failed(.diskFull, tr("磁盘已满"))
+        case .broken: .failed(.capture, tr("录制出错"))
         }
     }
     static func explain(_ error: any Error) -> ActionError { Self.error(reason(for: error)) }

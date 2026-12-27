@@ -7,6 +7,7 @@ import SpeechCommon
 import SwiftUI
 import Testing
 import ToolkitTestSupport
+import Words
 
 @MainActor @Suite("听写：设置区") struct SettingsTests {
     private func model(_ desk: Desk) -> (DictationSettingsModel, SettingsContext) {
@@ -37,6 +38,14 @@ import ToolkitTestSupport
         desk.engine.supports["en-US"] = nil
         #expect(model.languages.contains { $0.isOn && $0.title == DictationSettingsModel.name("en-US") })
     }
+    @Test("语言名跟界面语言，按它排") func languageNames() async throws {
+        let desk = try await Desk(), (model, context) = model(desk)
+        defer { context.close() }
+        desk.engine.languages = ["zh-CN", "ja-JP", "en-US", "fr-FR", "de-DE"]
+        for id in desk.engine.languages { desk.engine.supports[id] = .ready }
+        #expect(model.languages.dropFirst().map(\.title) == (Words.language == .en ? ["Chinese (China mainland)", "English (United States)", "French (France)", "German (Germany)", "Japanese (Japan)"]
+            : ["德语（德国）", "法语（法国）", "日语（日本）", "英语（美国）", "中文（中国大陆）"]))
+    }
     @Test("麦克风：跟随系统与各设备；拔掉的仍列着叫得出名字") func microphone() async throws {
         let desk = try await Desk(), (model, context) = model(desk)
         defer { context.close() }
@@ -64,6 +73,8 @@ import ToolkitTestSupport
         #expect(model.languages.count == 5 && desk.engine.asked.isEmpty)
         try choose(menu, "系统")
         #expect(outside.choice == .system && model.recognition == .system)
+        outside.choice = .service("old"); outside.changes.send()
+        #expect(try self.menu(model, desk).selectedItem?.isEnabled == true)   // 选着的那一家坏了，名称也不发灰
         try choose(menu, "服务设置…")
         #expect(desk.bench.fakes.reveal.targets == [.services(purpose: "transcribe")])
     }

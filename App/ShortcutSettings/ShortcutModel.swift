@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Hotkeys
 import KeyDirectory
@@ -28,7 +29,7 @@ struct ShortcutGroup: Identifiable, Equatable {
     /// 是否已经都是默认值。
     var isDefault: Bool { rows.allSatisfy { $0.binding == $0.suggestion } }
 }
-/// 界面内的固定键，只读。同名的几个键并成一行，编号取第一个的。
+/// 界面内的固定键，只读。同组或同名的几个键并成一行，编号取第一个的。
 struct FixedKeyGroup: Identifiable, Equatable {
     struct Row: Identifiable, Equatable { let id: ActionID, title: String; var combos: [KeyCombo] }
     let id: ScopeID
@@ -52,8 +53,8 @@ struct ShortcutBatch: Identifiable {
     var hasWork: Bool { count > 0 }
     var title: String {
         switch kind {
-        case .defaults: isDone ? "\(items.count - count) 项没有恢复" : "恢复默认快捷键"
-        case .preset: isDone ? "\(items.count - count) 个没有设成" : "应用预设快捷键"
+        case .defaults: isDone ? tr("\(items.count - count) 项没有恢复") : tr("恢复默认快捷键")
+        case .preset: isDone ? tr("\(items.count - count) 个没有设成") : tr("应用预设快捷键")
         }
     }
 }
@@ -172,11 +173,11 @@ struct ShortcutBatch: Identifiable {
     /// 没有映射的功能用功能名作组名，排在「其他」之前，与菜单一致。组内按 `placement` 排，相同的保持清单次序。
     /// 宿主自己的排在功能前面，也与菜单一致：它的 `placement` 是给菜单末尾编的号，只在宿主之间比。
     private func categorized(_ features: [ShortcutGroup]) -> [ShortcutGroup] {
-        var found: [ShortcutGroup] = ActionCategory.allCases.map { ShortcutGroup(id: $0.rawValue, title: $0.rawValue, rows: []) }
+        var found: [ShortcutGroup] = ActionCategory.allCases.map { ShortcutGroup(id: Self.groupID($0), title: $0.title, rows: []) }
         for feature in features {
             for row in feature.rows {
-                let category = ActionCategory.of(row.id, in: catalog)?.rawValue
-                if let index = found.firstIndex(where: { $0.id == category ?? feature.id }) { found[index].rows.append(row) } else {
+                let category = ActionCategory.of(row.id, in: catalog).map(Self.groupID) ?? feature.id
+                if let index = found.firstIndex(where: { $0.id == category }) { found[index].rows.append(row) } else {
                     found.insert(ShortcutGroup(id: feature.id, title: feature.title, rows: [row]), at: found.count - 1)
                 }
             }
@@ -188,7 +189,13 @@ struct ShortcutBatch: Identifiable {
         for index in found.indices { found[index].rows = found[index].rows.enumerated().sorted { place($0) < place($1) }.map(\.element) }
         return found.filter { !$0.rows.isEmpty }
     }
+    /// 带前缀：没有映射的功能用自己的编号作组编号，可能恰好叫「image」。
+    private static func groupID(_ category: ActionCategory) -> String { "category.\(category.rawValue)" }
     private func fixedKeys() -> [FixedKeyGroup] {
+        func isTogether(_ row: FixedKeyGroup.Row, _ action: ActionDescriptor) -> Bool {
+            let group = catalog.action(row.id)?.keyGroup
+            return group == nil && action.keyGroup == nil ? row.title == action.title : group == action.keyGroup
+        }
         let order: [ScopeID] = [.searchPanel, .pin, .selection, .canvas]
         var scopes = order.map { FixedKeyGroup(id: $0, title: "", rows: []) }
         for action in catalog.actions where action.scope != .global && action.isListed {
@@ -196,7 +203,7 @@ struct ShortcutBatch: Identifiable {
             if !scopes.contains(where: { $0.id == action.scope }) { scopes.append(FixedKeyGroup(id: action.scope, title: "", rows: [])) }
             let index = scopes.firstIndex { $0.id == action.scope }!
             if scopes[index].rows.isEmpty { scopes[index].title = place(of: action) }
-            if let row = scopes[index].rows.firstIndex(where: { $0.title == action.title }) { scopes[index].rows[row].combos.append(combo) } else {
+            if let row = scopes[index].rows.firstIndex(where: { isTogether($0, action) }) { scopes[index].rows[row].combos.append(combo) } else {
                 scopes[index].rows.append(.init(id: action.id, title: action.title, combos: [combo]))
             }
         }
@@ -216,30 +223,30 @@ struct ShortcutBatch: Identifiable {
     }
     private func row(for action: ActionDescriptor, of component: ComponentManifest, isAlone: Bool) -> ShortcutRow {
         let entries = action.entries.subtracting([.hotkey]).compactMap(Self.title(of:)).sorted { $0.order < $1.order }.map(\.text)
-        let detail = (isAlone ? [] : [component.title]) + ["全局"] + (entries.isEmpty ? [] : ["也可从\(entries.joined(separator: "、"))使用"])
+        let detail = (isAlone ? [] : [component.title]) + [tr("全局")] + (entries.isEmpty ? [] : [tr("也可从\(Words.list(entries))使用")])
         let status = self.status(of: action.id), suggestion = hotkeys.suggested(for: action.id)
         let failure = status == .unbound && suggestion != nil ? blocked[action.id] ?? refused[action.id] : nil
         return ShortcutRow(id: action.id, title: action.title, symbol: action.symbol, detail: detail.joined(separator: " · "), component: component.id,
                            binding: hotkeys.bindings[action.id], suggestion: suggestion,
-                           blocked: failure.map { "建议键 \(suggestion?.combo.displayText ?? "")：\(text(for: $0))" }, status: status, canChooseHold: action.triggers.isSuperset(of: [.press, .hold]))
+                           blocked: failure.map { tr("建议键 \(suggestion?.combo.displayText ?? "")：\(text(for: $0))") }, status: status, canChooseHold: action.triggers.isSuperset(of: [.press, .hold]))
     }
     /// 组件开着、键放开了：用户整体暂停的，或组件说此刻不接受（排除的应用在前台）。两种说法一样。
     private static func isReleased(_ state: BindingState) -> Bool { state == .paused || state == .suspended(.notAccepted) }
     private func status(of id: ActionID) -> ShortcutRow.Status {
         let state = hotkeys.state(of: id)
         if case .conflicted(let reason) = state { return .conflicted(text(for: reason, of: id)) }
-        if Self.isReleased(state) { return .paused("已暂停", enable: nil) }
+        if Self.isReleased(state) { return .paused(tr("已暂停"), enable: nil) }
         if let known = conflicts[id] { return .conflicted(known) }   // 注册着，但系统的快捷键先收到
         if hotkeys.shortcut(for: id) != nil { return .active }
         // 没绑定时也要说清是功能没开，还是只差一个组合键。
         switch center.availability(of: id, kind: nil, from: .hotkey) {
         case .disabled(let component):
             let title = catalog.component(component)?.title ?? component.rawValue
-            return isRecovering ? .paused(nil, enable: nil) : .paused("\(title)未开启", enable: component)
+            return isRecovering ? .paused(nil, enable: nil) : .paused(tr("\(title)未开启"), enable: component)
         case .missing(let capability):
             let providers = catalog.components.filter { $0.provides.contains(capability) }
-            return providers.isEmpty ? .paused("缺少它需要的功能", enable: nil)
-                : .paused("需要\(providers.map(\.title).joined(separator: "或"))", enable: providers[0].id)
+            let names = providers.map(\.title).formatted(.list(type: .or).locale(Words.locale))
+            return providers.isEmpty ? .paused(tr("缺少它需要的功能"), enable: nil) : .paused(tr("需要\(names)"), enable: providers[0].id)
         default: return .unbound
         }
     }
@@ -344,7 +351,7 @@ struct ShortcutBatch: Identifiable {
         recorder.cancel()
         hotkeys.clear(id)
         // 没有对应动作的记录清掉后，那一行也不在了，不必再说。
-        if row(id) != nil { report(id, "已清除 \(old.combo.spokenText)，菜单和搜索里仍可使用。") }
+        if row(id) != nil { report(id, tr("已清除 \(old.combo.spokenText)，菜单和搜索里仍可使用。")) }
     }
     func restore(_ id: ActionID) {
         recorder.cancel()
@@ -367,14 +374,12 @@ struct ShortcutBatch: Identifiable {
         do throws(BindFailure) {
             try hotkeys.bind(id, to: binding)
             remember([:], of: [id: binding])
-            let isPaused = Self.isReleased(hotkeys.state(of: id))   // 组件开着，没有东西可打开
-            let reminder = switch status(of: id) { case .paused(let reason?, _): "，\(reason)，\(isPaused ? "恢复" : "打开")后生效"; default: "" }
-            report(id, "已设为 \(binding.combo.spokenText)\(binding.combo.commonUse.map { "，常用来\($0)" } ?? "")\(reminder)")
+            report(id, success(binding.combo, for: id))
             return nil
         } catch {
             remember([id: error], of: [id: binding])
-            let reason = text(for: error), kept = old.map { $0.combo == binding.combo ? "" : fate(of: $0.combo, for: id) } ?? ""
-            report(id, "\(binding.combo.spokenText) 没有设成，\(reason)\(kept)", isFault: true)
+            let reason = text(for: error), kept = old.flatMap { $0.combo == binding.combo ? nil : $0.combo }
+            report(id, refusal(binding.combo, reason, keeping: kept, for: id), isFault: true)
             return reason
         }
     }
@@ -382,15 +387,15 @@ struct ShortcutBatch: Identifiable {
     func menu(for row: ShortcutRow) -> [[KeyCommand]] {
         let id = row.id
         var first = [KeyCommand.record(id, row.title, isBound: row.binding != nil, in: recorder),
-                     KeyCommand(title: "恢复默认", symbol: "arrow.uturn.backward", isEnabled: row.binding != row.suggestion) { [weak self] in self?.restore(id) }]
-        if case .conflicted = row.status { first.append(KeyCommand(title: "重试", symbol: "arrow.clockwise") { [weak self] in self?.retry(id) }) }
-        let hold = [("按一下", false), ("按住", true)].map { title, hold in
+                     KeyCommand(title: tr("恢复默认"), symbol: "arrow.uturn.backward", isEnabled: row.binding != row.suggestion) { [weak self] in self?.restore(id) }]
+        if case .conflicted = row.status { first.append(KeyCommand(title: tr("重试"), symbol: "arrow.clockwise") { [weak self] in self?.retry(id) }) }
+        let hold = [(tr("按一下"), false), (tr("按住"), true)].map { title, hold in
             KeyCommand(title: title, symbol: "", isEnabled: row.binding != nil, isOn: row.binding?.hold == hold) { [weak self] in self?.setHold(id, hold) }
         }
         return [first] + (row.canChooseHold ? [hold] : []) + [[clearing(id, isEnabled: row.binding != nil)]]
     }
     func clearing(_ id: ActionID, isEnabled: Bool = true) -> KeyCommand {
-        KeyCommand(title: "清除", symbol: "xmark", isEnabled: isEnabled) { [weak self] in self?.clear(id) }
+        KeyCommand(title: tr("清除"), symbol: "xmark", isEnabled: isEnabled) { [weak self] in self?.clear(id) }
     }
     /// 记下哪些建议键刚被系统拒绝，悬停时说明。
     private func remember(_ failures: [ActionID: BindFailure], of changes: [ActionID: HotkeyBinding?]) {
@@ -401,10 +406,22 @@ struct ShortcutBatch: Identifiable {
         // 刚查过系统、收下了的键，手上那份却说系统在用：用户在这期间去系统设置里关掉了它，重读一次。
         if changes.keys.contains(where: { conflicts[$0] != nil && hotkeys.state(of: $0) == .active }) { check() }
     }
-    /// 改绑失败后留着的原键现在怎样。它自己也可能没有生效，不能一概说还能用。
-    private func fate(of old: KeyCombo, for id: ActionID) -> String {
-        if case .conflicted = status(of: id) { return "。原来的 \(old.spokenText) 也没有生效" }
-        return hotkeys.shortcut(for: id) != nil ? "。仍使用原来的 \(old.spokenText)" : "。保留原来的 \(old.spokenText)"
+    /// 设成以后念的话。一种情形一整句，译文才排得开次序。
+    private func success(_ combo: KeyCombo, for id: ActionID) -> String {
+        let spoken = combo.spokenText, use = combo.commonUse
+        guard case .paused(let reason?, _) = status(of: id) else { return use.map { tr("已设为 \(spoken)，常用来\($0)") } ?? tr("已设为 \(spoken)") }
+        // 组件开着、只是键放开了的，没有东西可打开。
+        if Self.isReleased(hotkeys.state(of: id)) {
+            return use.map { tr("已设为 \(spoken)，常用来\($0)，\(reason)，恢复后生效") } ?? tr("已设为 \(spoken)，\(reason)，恢复后生效")
+        }
+        return use.map { tr("已设为 \(spoken)，常用来\($0)，\(reason)，打开后生效") } ?? tr("已设为 \(spoken)，\(reason)，打开后生效")
+    }
+    /// 改绑没成时念的话。留着的原键自己也可能没有生效，不能一概说还能用。
+    private func refusal(_ combo: KeyCombo, _ reason: String, keeping old: KeyCombo?, for id: ActionID) -> String {
+        let spoken = combo.spokenText
+        guard let kept = old?.spokenText else { return tr("\(spoken) 没有设成，\(reason)") }
+        if case .conflicted = status(of: id) { return tr("\(spoken) 没有设成，\(reason)。原来的 \(kept) 也没有生效") }
+        return hotkeys.shortcut(for: id) != nil ? tr("\(spoken) 没有设成，\(reason)。仍使用原来的 \(kept)") : tr("\(spoken) 没有设成，\(reason)。保留原来的 \(kept)")
     }
     private func report(_ id: ActionID, _ text: String, isFault: Bool = false) {
         notice = Notice(id: id, text: text, isFault: isFault)
@@ -432,7 +449,7 @@ struct ShortcutBatch: Identifiable {
         guard var batch, !batch.isDone else { return }
         let failures = hotkeys.apply(batch.changes)
         remember(failures, of: batch.changes)
-        guard !failures.isEmpty else { self.batch = nil; KeyRecorder.announce("快捷键已更新"); return }
+        guard !failures.isEmpty else { self.batch = nil; KeyRecorder.announce(tr("快捷键已更新")); return }
         for index in batch.items.indices where batch.changes.keys.contains(batch.items[index].id) { batch.items[index].failure = failures[batch.items[index].id].map(text) }
         batch.isDone = true
         self.batch = batch
@@ -441,23 +458,23 @@ struct ShortcutBatch: Identifiable {
 
     // MARK: 文字
 
-    private func title(of id: ActionID) -> String { catalog.action(id)?.title ?? "已失效的记录 \(id)" }
+    private func title(of id: ActionID) -> String { catalog.action(id)?.title ?? tr("已失效的记录 \(String(describing: id))") }
     /// 这个组合为什么没收下。查不全别的应用的占用，所以从不说「没有冲突」，也不猜是谁占着。
     func text(for failure: BindFailure) -> String {
         switch failure {
-        case .usedBy(let other): "「\(title(of: other))」在用"
-        case .fixedKey(let other): "「\(catalog.action(other)?.suggestedKey.flatMap(everyFixed.owner)?.place ?? "")」的固定按键"
-        case .reservedBySystem, .rejected: "组合键不可用"
-        case .notAllowed: "要带 ⌃、⌥ 或 ⌘"
+        case .usedBy(let other): tr("「\(title(of: other))」在用")
+        case .fixedKey(let other): tr("「\(catalog.action(other)?.suggestedKey.flatMap(everyFixed.owner)?.place ?? "")」的固定按键")
+        case .reservedBySystem, .rejected: tr("组合键不可用")
+        case .notAllowed: tr("要带 ⌃、⌥ 或 ⌘")
         }
     }
     /// 保存过的绑定为什么没有生效。与「全部快捷键」面板同一句，都出自目录。
     private func text(for reason: HotkeyRejection, of id: ActionID) -> String {
         if let known = conflicts[id] { return known }
         return switch reason {
-        case .occupied: "已被占用"
-        case .reserved: "系统快捷键在用"
-        case .system: "系统不接受"
+        case .occupied: tr("已被占用")
+        case .reserved: tr("系统快捷键在用")
+        case .system: tr("系统不接受")
         }
     }
     /// 固定按键所在的界面：先看组件自己写的，再查原来的表，都没有就用组件名。
@@ -467,24 +484,24 @@ struct ShortcutBatch: Identifiable {
     }
     static func title(of scope: ScopeID) -> String? {
         switch scope {
-        case .global: "全局"
-        case .searchPanel: "搜索"
-        case .appWindow: "设置与编辑窗口"
-        case .selection: "截图选区"
-        case .canvas: "编辑"
-        case .pin: "贴图"
+        case .global: tr("全局")
+        case .searchPanel: tr("搜索")
+        case .appWindow: tr("设置与编辑窗口")
+        case .selection: tr("截图选区")
+        case .canvas: tr("编辑")
+        case .pin: tr("贴图")
         default: nil
         }
     }
     private static func title(of entry: EntryID) -> (order: Int, text: String)? {
         switch entry {
-        case .menu: (0, "菜单")
-        case .search: (1, "搜索")
-        case .selectionToolbar: (2, "截图工具栏")
-        case .editorToolbar: (3, "编辑工具栏")
-        case .pinMenu: (4, "贴图菜单")
-        case .service: (5, "系统服务")
-        case .intake: (6, "拖入")
+        case .menu: (0, tr("菜单"))
+        case .search: (1, tr("搜索"))
+        case .selectionToolbar: (2, tr("截图工具栏"))
+        case .editorToolbar: (3, tr("编辑工具栏"))
+        case .pinMenu: (4, tr("贴图菜单"))
+        case .service: (5, tr("系统服务"))
+        case .intake: (6, tr("拖入"))
         default: nil
         }
     }

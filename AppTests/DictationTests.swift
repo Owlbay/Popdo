@@ -4,7 +4,7 @@ import Contracts
 import ExternalRequests
 import Hotkeys
 import Look
-@testable import MacToolkit
+@testable import Popdo
 import Providers
 import SpeechCommon
 @testable import SpeechDictation
@@ -91,7 +91,7 @@ import Testing
 @MainActor @Suite(.serialized) final class 听写整路 {
     private static let key = KeyCombo(46, [.control, .command]), id = DictationComponent.manifest.id, start = DictationComponent.start
     private let folder = temporaryFolder(), shell = RecordingShell(), keys = Keys(), grants = Grants(), engine = Engine(), target = Target()
-    private let wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), board = NSPasteboard(name: .init("MacToolkitTests-\(UUID().uuidString)"))
+    private let wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private let app: Composition
     private var surface = Surface(), captures: [Capture] = [], ticks: AsyncStream<Void>.Continuation?, fronts = 0, front: () -> Void = {}
 

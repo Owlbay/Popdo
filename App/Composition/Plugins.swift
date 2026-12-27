@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 
 /// 统一注册表。每个名字一个登记文件，各组以后只改自己的那个文件。同插件的组件按这里的次序列出。
@@ -31,15 +32,15 @@ extension Composition {
 #endif
     /// 插件本身的名称、图标与顺序；组件由上面的登记归入。
     static let pluginHeaders: [PluginManifest] = [
-        PluginManifest(id: "search", title: "搜索", symbol: "magnifyingglass", order: 5, components: []),
-        PluginManifest(id: "capture", title: "截图", symbol: "dot.viewfinder", order: 10, components: []),
-        PluginManifest(id: "clipboard", title: "剪贴板", symbol: "clipboard", order: 20, components: []),
-        PluginManifest(id: "ocr", title: "识字", symbol: "text.viewfinder", order: 40, components: []),
-        PluginManifest(id: "translate", title: "翻译", symbol: "translate", order: 50, components: []),
-        PluginManifest(id: "speech", title: "语音输入", symbol: "mic", order: 60, components: []),
-        PluginManifest(id: "record", title: "录制", symbol: "record.circle", order: 70, components: []),
-        PluginManifest(id: "windows", title: "窗口", symbol: "rectangle.split.2x1", order: 80, components: []),
-        PluginManifest(id: "shortcuts", title: "查快捷键", symbol: "command", order: 90, components: []),
+        PluginManifest(id: "search", title: name("搜索"), symbol: "magnifyingglass", order: 5, components: []),
+        PluginManifest(id: "capture", title: name("截图"), symbol: "dot.viewfinder", order: 10, components: []),
+        PluginManifest(id: "clipboard", title: name("剪贴板"), symbol: "clipboard", order: 20, components: []),
+        PluginManifest(id: "ocr", title: name("识字"), symbol: "text.viewfinder", order: 40, components: []),
+        PluginManifest(id: "translate", title: name("翻译"), symbol: "translate", order: 50, components: []),
+        PluginManifest(id: "speech", title: name("语音输入"), symbol: "mic", order: 60, components: []),
+        PluginManifest(id: "record", title: name("录制"), symbol: "record.circle", order: 70, components: []),
+        PluginManifest(id: "windows", title: name("窗口"), symbol: "rectangle.split.2x1", order: 80, components: []),
+        PluginManifest(id: "shortcuts", title: name("查快捷键"), symbol: "command", order: 90, components: []),
     ]
     static var plugins: [PluginManifest] { plugins(from: pluginHeaders, registrations) }
 

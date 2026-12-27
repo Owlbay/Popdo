@@ -1,4 +1,5 @@
 import SwiftUI
+import Words
 
 // 输入一行字、下面列结果的面板（搜索、剪贴板历史）共用的外观。只管样子与点按；选中谁、面板多高、按键怎么走归各自的面板。
 
@@ -14,13 +15,49 @@ public struct ConditionTag: View {
             Text(title).font(.system(size: 13, weight: remove == nil ? .medium : .regular)).lineLimit(1).truncationMode(.middle)
             if let remove {
                 Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).foregroundStyle(.quiet).help("去掉「\(title)」").accessibilityLabel("去掉「\(title)」")
+                    .buttonStyle(.plain).foregroundStyle(.quiet).help(tr("去掉「\(title)」")).accessibilityLabel(tr("去掉「\(title)」"))
             }
         }
         .padding(.leading, remove == nil ? 9 : 10).padding(.trailing, remove == nil ? 11 : 6)
         .frame(height: remove == nil ? 28 : 26)
         .background(.control, in: .rect(cornerRadius: 7))
         .accessibilityElement(children: .contain)
+    }
+}
+/// 输入行里的路径，与标签同款。前面几段能点，点了回到那一层；末段是现在所在的。放不下时中间收成「…」，首尾留着；窄得连首尾都认不出时只写现在所在的。
+public struct PathTag: View {
+    private let titles: [String], symbol: String, go: (Int) -> Void, leave: () -> Void
+    /// - Parameter titles: 从最外层到现在这一层。
+    public init(_ titles: [String], symbol: String, go: @escaping (Int) -> Void, leave: @escaping () -> Void) { self.titles = titles; self.symbol = symbol; self.go = go; self.leave = leave }
+
+    /// 从全写到只剩首尾；nil 是收起的几层。
+    private var choices: [[Int?]] { [Array(titles.indices)] + (2..<max(2, titles.count)).map { [0, nil] + Array($0..<titles.count) } }
+    public var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(choices, id: \.self) { choice in line(choice) }
+            if titles.count > 1 {
+                line(choices.last!).frame(idealWidth: 160)   // 再窄就只剩一串「…」
+                line([titles.count - 1])
+            }
+        }
+            .frame(height: 26).accessibilityElement(children: .contain).accessibilityLabel(tr("所在文件夹"))
+    }
+    private func line(_ choice: [Int?]) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 13)).frame(width: 16).accessibilityHidden(true)
+            ForEach(Array(choice.enumerated()), id: \.offset) { offset, index in
+                if offset > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .medium)).frame(width: 10).foregroundStyle(.tertiary).accessibilityHidden(true) }
+                if let index, index < titles.count - 1 {
+                    // 都放不下时先截末段，最外层是哪里要看得见。
+                    Button { go(index) } label: { Text(titles[index]).truncationMode(.middle).frame(height: 26).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(.quiet).layoutPriority(1).help(tr("回到「\(titles[index])」")).accessibilityLabel(tr("回到「\(titles[index])」"))
+                } else { Text(index.map { titles[$0] } ?? "…").truncationMode(.middle).layoutPriority(index == nil ? 1 : 0) }
+            }
+            Button(action: leave) { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).frame(width: 15, height: 26).contentShape(Rectangle()) }
+                .buttonStyle(.plain).foregroundStyle(.quiet).help(tr("回到进入前的搜索")).accessibilityLabel(tr("回到进入前的搜索"))
+        }
+        .font(.system(size: 13)).lineLimit(1).padding(.leading, 10).padding(.trailing, 6).frame(height: 26)
+        .background(.control, in: .rect(cornerRadius: 7))
     }
 }
 /// 输入行右侧的开关，如「正文」。开着实心带勾，关着描边。
@@ -41,6 +78,39 @@ public struct ToggleTag: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
+/// 输入行下面的一排类别，选中的垫灰底。
+public struct CategoryTabs<ID: Hashable>: View {
+    public static var height: CGFloat { 36 }
+    private let items: [(id: ID, title: String)], selection: ID, help: String, select: (ID) -> Void
+    /// - Parameter help: 停在哪一类上都写这句，如换类别的按键。
+    public init(_ items: [(id: ID, title: String)], selection: ID, help: String = "", select: @escaping (ID) -> Void) { self.items = items; self.selection = selection; self.help = help; self.select = select }
+
+    public var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items, id: \.id) { item in
+                let isSelected = item.id == selection
+                Button { select(item.id) } label: {
+                    Text(item.title).font(.system(size: 13, weight: isSelected ? .medium : .regular)).foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.quiet))
+                        .padding(.horizontal, 10).frame(height: 24).background(isSelected ? Color.controlStrong : .clear, in: .rect(cornerRadius: 6)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(help).accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height, alignment: .top)
+        .accessibilityElement(children: .contain).accessibilityLabel(tr("类别"))
+    }
+}
+/// 列表里一组的名称。
+public struct GroupTitle: View {
+    public static let height: CGFloat = 28
+    private let title: String
+    public init(_ title: String) { self.title = title }
+
+    public var body: some View {
+        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.quiet).padding(.top, 4)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -94,18 +164,30 @@ public struct KeyHint {
     /// - Parameter run: 给了就能点。
     public init(_ key: String, _ title: String, run: (() -> Void)? = nil) { self.key = key; self.title = title; self.run = run }
 }
-/// 面板底栏：左侧一句状态，右侧几个按键提示。两边都空时使用方不画它。
+/// 面板底栏：左侧一句状态，后面可带一个按钮；右侧几个按键提示。都空时使用方不画它。
 public struct PanelFooter: View {
     public static let height: CGFloat = 38
-    private let status: String?, hints: [KeyHint]
-    public init(status: String? = nil, hints: [KeyHint]) { self.status = status; self.hints = hints }
+    /// 状态后面的按钮，如「撤销」。
+    public struct Button {
+        public var title: String, isAccent: Bool, run: () -> Void
+        /// - Parameter isAccent: 用强调色写，请用户留意；否则是普通文字色。
+        public init(_ title: String, isAccent: Bool = false, run: @escaping () -> Void) { self.title = title; self.isAccent = isAccent; self.run = run }
+    }
+    private let status: String?, button: Button?, hints: [KeyHint]
+    public init(status: String? = nil, button: Button? = nil, hints: [KeyHint]) { self.status = status; self.button = button; self.hints = hints }
 
     public var body: some View {
         HStack(spacing: 24) {
-            if let status { Text(status).lineLimit(1) }
+            HStack(spacing: 8) {
+                if let status { Text(status).lineLimit(1) }
+                if let button {
+                    SwiftUI.Button(action: button.run) { Text(button.title).fontWeight(.medium).padding(.horizontal, 4).frame(height: 24).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(button.isAccent ? Color.accentColor : .primary).fixedSize()
+                }
+            }
             Spacer(minLength: 0)
             ForEach(Array(hints.enumerated()), id: \.offset) { _, hint in
-                if let run = hint.run { Button(action: run) { label(hint).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(hint.title) } else { label(hint).accessibilityElement(children: .combine) }
+                if let run = hint.run { SwiftUI.Button(action: run) { label(hint).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(hint.title) } else { label(hint).accessibilityElement(children: .combine) }
             }
         }
         .font(.system(size: 12)).foregroundStyle(.quiet).padding(.horizontal, 16).frame(height: Self.height)

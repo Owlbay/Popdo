@@ -75,6 +75,61 @@ import TranslateTestSupport
         let row = screen.view.bar.subviews.filter { !$0.isHidden }.map(\.frame).sorted { $0.minX < $1.minX }
         for (left, right) in zip(row, row.dropFirst()) { #expect(left.maxX <= right.minX) }
     }
+    /// 界面语言一个进程只定一次，所以另起一个英文的。
+    @Test("英文的字长：各种宽度下顶栏与语言都不出界、不相叠，收短的看得到全文") func english() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Languages.name("zh-Hans") == "Chinese, Simplified")   // 确实是英文界面
+            try await PanelViewTests.fitsEnglish()
+        }
+    }
+    private static func fitsEnglish() async throws {
+        let desk = Desk(), model = await desk.done(.lines(Array(repeating: TextLine("a"), count: 1234))), screen = Screen(desk, model)
+        desk.kit.handoff.offers = [FakeResultHandoff.pin]
+        for width in stride(from: 360, through: 1000, by: 20) {
+            screen.panel.setContentSize(CGSize(width: CGFloat(width), height: 420))
+            screen.layOut()
+            let buttons = screen.controls().filter { $0 is NSButton || $0 === screen.view.bar.subviews[1] }, frames = buttons.map(screen.frame)
+            #expect(frames.allSatisfy(screen.view.bounds.contains), "\(width)")
+            for (index, one) in frames.enumerated() { #expect(!frames.dropFirst(index + 1).contains(where: one.intersects), "\(width)") }
+            for case let button as PanelButton in buttons where button.frame.width < button.intrinsicContentSize.width { #expect(button.toolTip == button.face.title, "\(width)") }
+        }
+        // 最窄时语言那一行左右各留 12，最常见的一对不收短；服务名写得全，行数让出来。
+        screen.panel.setContentSize(CGSize(width: 360, height: 420))
+        screen.layOut()
+        let row = try ["Source Language", "Target Language"].map { try #require(screen.button($0) as? PanelButton, "\(screen.controls().compactMap { $0.cell?.accessibilityLabel() })") }
+        #expect(screen.frame(row[0]).minX >= 12 && screen.frame(row[1]).maxX <= 348, "\(row.map(screen.frame))")
+        for button in row { #expect(button.frame.width >= button.leastWidth, "\(button.face.title)") }
+        let route = try #require(screen.button("Service for This Translation") as? PanelButton)
+        #expect(route.frame.width >= route.leastWidth && screen.words.contains("1,234 lines") == false, "\(route.frame) \(route.leastWidth) \(screen.words)")
+        // 默认大小下一样都不用收短，语言选择就在顶栏里。
+        screen.panel.setContentSize(PanelLayout.standard)
+        screen.layOut()
+        let count = try #require(screen.controls().first { ($0 as? NSTextField)?.stringValue == "1,234 lines" })
+        #expect(count.toolTip == nil && count.frame.width >= count.cell!.cellSize.width)
+        #expect(screen.controls().allSatisfy { !($0 is PanelButton) || $0.frame.width == $0.intrinsicContentSize.width } && screen.view.languages.isInBar)
+    }
+    @Test("从宽拖窄：语言选择离开顶栏后，不再给它留地方，与直接开成那么窄的一样") func narrowing() async throws {
+        try await PanelViewTests.narrows()
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            #expect(Languages.name("zh-Hans") == "Chinese, Simplified")
+            try await PanelViewTests.narrows()
+        }
+    }
+    private static func narrows() async throws {
+        let desk = Desk(), screen = Screen(desk, await desk.done())
+        for width in [500, 360] as [CGFloat] {
+            let size = CGSize(width: width, height: 420), other = Desk(), fresh = Screen(other, await other.done(), size)
+            screen.panel.setContentSize(PanelLayout.standard)
+            screen.layOut()
+            #expect(screen.view.languages.isInBar)
+            screen.panel.setContentSize(size)
+            screen.layOut()
+            #expect(!screen.view.languages.isInBar && screen.view.bar.subviews.map(\.frame) == fresh.view.bar.subviews.map(\.frame), "\(width)")
+            if width == 500 { #expect(screen.controls().allSatisfy { !($0 is PanelButton) || $0.frame.width == $0.intrinsicContentSize.width }) }
+        }
+    }
     @Test("打字改的是原文，译文随即过期并划掉") func typing() async throws {
         let desk = Desk(), model = await desk.done(.text("one")), screen = Screen(desk, model)
         screen.view.source.text.insertText("!", replacementRange: NSRange(location: 3, length: 0))
@@ -139,6 +194,88 @@ import TranslateTestSupport
         screen.button("改密钥…")?.performClick(nil)
         #expect(desk.bench.fakes.reveal.targets == [.services(purpose: "translate")])
     }
+    @Test("说清原因的错误原样写出，按钮照它带的给") func refused() async throws {
+        for (remedy, title) in [(TranslationFailure.Remedy.setUp, "服务设置…"), (.changeService, "换服务")] {
+            let desk = Desk(), (model, run) = try await desk.sending(), screen = Screen(desk, model)
+            run.send(.failed(.refused("密钥或区域不对", remedy)))
+            #expect(await eventually { screen.words.contains("密钥或区域不对") && screen.button(title) != nil })
+            #expect(["服务设置…", "换服务"].filter { screen.button($0) != nil } == [title])
+        }
+    }
+
+    // MARK: 出处
+
+    private func credited(_ credit: VendorCredit = Credits.niu, _ text: String = "one", _ size: CGSize = PanelLayout.standard) async throws -> (Screen, CreditButton) {
+        let desk = Desk()
+        desk.local.routes = [Credits.route(credit)]
+        let screen = Screen(desk, await desk.done(.text(text)), size)
+        #expect(await eventually { screen.button(credit.text) != nil })
+        screen.layOut()
+        return (screen, try #require(screen.button(credit.text) as? CreditButton))
+    }
+    @Test("出处紧跟译文，左边对齐，高 16；原文改了，「原文已改」排在它下面") func creditUnderText() async throws {
+        let (screen, credit) = try await credited(), text = screen.view.target.text
+        #expect(credit.frame.height == 16 && screen.frame(credit).minY == screen.frame(text).maxY + 10 && screen.frame(credit).minX == screen.frame(text).minX)
+        #expect(credit.focusRingMaskBounds == credit.bounds && screen.view.stops.contains(credit))
+        screen.model.edit("two")
+        #expect(await eventually { screen.button("翻译") != nil && screen.words.contains("原文已改") })
+        screen.layOut()
+        let notice = try #require(screen.controls(screen.view.target).first { ($0 as? NSButton)?.cell?.accessibilityLabel() == "翻译" })
+        #expect(!credit.isHidden && screen.frame(notice).minY >= screen.frame(credit).maxY + 10)
+        screen.model.edit("")
+        #expect(await eventually { credit.isHidden })
+    }
+    @Test("译文很长时出处停在底边，不跟着滚，也不压住译文", arguments: [PanelLayout.standard, CGSize(width: 360, height: 360)]) func creditStays(_ size: CGSize) async throws {
+        let (screen, credit) = try await credited(Credits.google, (0..<60).map { "line \($0)" }.joined(separator: "\n"), size)
+        let pane = screen.view.target, scroll = try #require(screen.view.target.text.enclosingScrollView), place = screen.frame(credit), inset = pane.size.inset.height
+        #expect(place.maxY == screen.frame(pane).maxY - inset && screen.frame(scroll).maxY == place.minY - 10 && scroll.frame.minY == 0)
+        let page = try #require(scroll.documentView)
+        #expect(page.frame.height > scroll.frame.height)
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: page.frame.height - scroll.frame.height))
+        screen.layOut()
+        #expect(screen.frame(credit) == place && screen.frame(pane.text).maxY <= screen.frame(scroll).maxY)   // 滚到头，最后一行完整露出
+        // 短译文又回到紧跟着的位置。
+        screen.model.edit("short"); screen.model.translate()
+        #expect(await eventually { screen.model.shown == "译short" && pane.text.string == "译short" })
+        screen.layOut()
+        #expect(screen.frame(credit).minY == screen.frame(pane.text).maxY + 10 && scroll.frame == pane.bounds)
+    }
+    @Test("没有出处时与原来一样，不留空位") func noCredit() async throws {
+        let desk = Desk(), screen = Screen(desk, await desk.done(.text("one")))
+        await desk.settle()
+        screen.layOut()
+        let credit = try #require(screen.view.target.subviews.compactMap { $0 as? CreditButton }.first)
+        #expect(credit.isHidden && screen.view.target.text.enclosingScrollView?.frame == screen.view.target.bounds && !screen.view.stops.contains(credit))
+    }
+    @Test("点出处才打开网页，用键盘也行；谷歌的没有「钉住」") func creditOpens() async throws {
+        let (screen, credit) = try await credited(Credits.google)
+        var opened: [URL] = []
+        screen.model.openLink = { opened.append($0) }
+        #expect(screen.button("钉住译文") == nil && opened.isEmpty)
+        credit.performClick(nil)
+        #expect(opened == [Credits.google.link])
+        screen.press(48, "\t")
+        #expect(screen.focus == Credits.google.text)
+        screen.press(49, " ")
+        #expect(opened.count == 2)
+    }
+    @Test("有图时高 16、按原比例，悬停与旁白说得出是什么；读不到就写字，没有链接就点不动") func creditPicture() throws {
+        let name = "test-credit-\(UUID())", picture = NSImage(size: CGSize(width: 244, height: 32), flipped: false) { NSColor.systemRed.setFill(); $0.fill(); return true }
+        #expect(picture.setName(name))
+        defer { picture.setName(nil) }
+        let button = CreditButton {}
+        #expect(button.isHidden)
+        button.credit = VendorCredit(text: "由 Google 翻译提供支持", image: name, link: URL(string: "https://a.example.invalid"))
+        #expect(!button.isHidden && button.isEnabled && button.intrinsicContentSize == CGSize(width: 122, height: 16))
+        #expect(button.toolTip == "由 Google 翻译提供支持" && button.cell?.accessibilityLabel() == "由 Google 翻译提供支持")
+        let drawn = Offscreen.image(of: Offscreen.host(button, width: 122, height: 16).view)
+        #expect(Array(TestImage.pixel(drawn, drawn.width / 2, drawn.height / 2).prefix(3)) != Array(TestImage.pixel(Offscreen.image(of: Offscreen.host(NSView(), width: 122, height: 16).view), 122, 16).prefix(3)))
+        button.credit = VendorCredit(text: "由 Google 翻译提供支持", image: "没有这张图")
+        #expect(button.toolTip == nil && !button.isEnabled && button.intrinsicContentSize.height == 16 && button.intrinsicContentSize.width > 100 && button.intrinsicContentSize.width != 122)
+        button.credit = nil
+        #expect(button.isHidden)
+    }
+
     @Test("关窗只收一次，引擎借来的视图也撤走") func closing() async throws {
         let desk = Desk(), model = await desk.done()
         var closes = 0

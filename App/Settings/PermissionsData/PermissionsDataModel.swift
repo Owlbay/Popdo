@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Observation
 
@@ -39,13 +40,13 @@ import Observation
             guard !users.isEmpty else { return nil }
             var purposes: [String] = []
             for text in center.catalog.components.compactMap({ $0.permissions[permission] }) where !purposes.contains(text) { purposes.append(text) }
-            let (title, symbol) = switch permission {
-            case .screenCapture: ("录屏", "display")
-            case .accessibility: ("辅助功能", "macwindow")
-            case .microphone: ("麦克风", "mic")
-            case .speechRecognition: ("语音识别", "waveform")
+            let symbol = switch permission {
+            case .screenCapture: "display"
+            case .accessibility: "macwindow"
+            case .microphone: "mic"
+            case .speechRecognition: "waveform"
             }
-            return PermissionRow(id: permission, title: title, symbol: symbol, users: users.map(\.title).joined(separator: "、"),
+            return PermissionRow(id: permission, title: permission.shortName, symbol: symbol, users: Words.list(users.map(\.title)),
                                  purpose: purposes.joined(separator: "\n"),
                                  access: permissions.isGranted(permission) ? .allowed : permissions.wasAsked(permission) ? .denied : .whenUsed)
         }

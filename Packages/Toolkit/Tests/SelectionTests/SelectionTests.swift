@@ -922,6 +922,117 @@ import ToolkitTestSupport
         #expect(!session.notify("又一句") && desk.said.filter { $0.contains("话") }.count == 1 && !desk.said.contains("又一句") && desk.isClean)
     }
 
+    // MARK: 区域模式自动圈出窗口与控件
+
+    private static let front = Desk.window(11, rect(60, 20, 80, 60)), back = Desk.window(12, rect(20, 10, 160, 80))
+    private func catching() -> Desk {
+        let desk = Desk()
+        desk.capture.set { $0.windows = [Self.front, Self.back] }
+        return desk
+    }
+
+    @Test func 指向窗口即圈出_点一下选中_画面取自冻结的那一帧() async throws {
+        let desk = catching(), session = try await desk.begin(), stage = session.stage
+        defer { session.close() }
+        #expect(stage.view.scene.outline == Self.front.frame && stage.view.scene.hint == ActiveSelection.Hint.caught.text)   // 指针一开始就在正中
+        #expect(stage.view.scene.label == Words(main: "80 × 60") && session.target == nil)
+        stage.hover(30, 50)
+        #expect(stage.view.scene.outline == Self.back.frame)
+        stage.hover(5, 5)
+        #expect(stage.view.scene.outline == nil && stage.view.scene.label == nil)
+        stage.click(5, 5)                            // 桌面上点一下仍不算
+        #expect(session.target == nil)
+        stage.hover(100, 50); stage.click(100, 50)
+        #expect(session.region == Self.front.frame && stage.view.scene.outline == nil && stage.view.scene.hint == nil)
+        let image = try await session.image()
+        image.release()
+        #expect(desk.capture.now.captured == [.display(desk.screens[0].display)])   // 没有另采那扇窗口
+        // 选中的就是普通选区：能拖边，别处误点不改选。
+        stage.drag(140, 50, to: 150, 50)
+        #expect(session.region == rect(60, 20, 90, 60))
+        stage.click(30, 85)
+        #expect(session.region == rect(60, 20, 90, 60))
+    }
+
+    @Test func 圈着窗口时照样能拖出任意区域() async throws {
+        let desk = catching(), session = try await desk.begin(), stage = session.stage
+        defer { session.close() }
+        stage.hover(70, 30)
+        stage.mouse(.leftMouseDown, 70, 30); stage.mouse(.leftMouseDragged, 71, 31)
+        #expect(stage.view.scene.outline == Self.front.frame)     // 手抖还不算拖
+        stage.mouse(.leftMouseDragged, 90, 50)
+        #expect(stage.view.scene.outline == nil && stage.view.scene.selection == rect(70, 30, 20, 20))
+        stage.mouse(.leftMouseUp, 90, 50)
+        #expect(session.region == rect(70, 30, 20, 20))
+    }
+
+    @Test func 回车选中圈出的并确认() async throws {
+        let desk = catching(), session = try await desk.begin()
+        defer { session.close() }
+        session.stage.press(.enter)
+        #expect(try await session.confirmed() == .region(Self.front.frame, on: desk.screens[0].display))
+    }
+
+    @Test func 控件优先_滚轮换到外层与里层_挑过之后在里面移动不变() async throws {
+        let desk = catching(), button = rect(90, 40, 20, 20), panel = rect(70, 30, 60, 40)
+        desk.elements[11] = [button, panel]
+        let session = try await desk.begin(), stage = session.stage
+        defer { session.close() }
+        #expect(await eventually { stage.view.scene.outline == button })
+        stage.wheel(-1)
+        #expect(stage.view.scene.outline == button)               // 已是最里层
+        stage.wheel(1)
+        #expect(stage.view.scene.outline == panel)
+        let asked = desk.lookups
+        stage.hover(75, 35)
+        #expect(stage.view.scene.outline == panel && desk.lookups == asked)
+        stage.wheel(1); stage.wheel(1)
+        #expect(stage.view.scene.outline == Self.front.frame)
+        stage.wheel(-1)
+        stage.hover(65, 25)                                       // 出了挑中的那块，重新认
+        #expect(await eventually { stage.view.scene.outline == Self.front.frame })
+        stage.hover(100, 50)
+        #expect(await eventually { stage.view.scene.outline == button })
+        stage.click(100, 50)
+        #expect(session.region == button)
+        stage.wheel(1)                                            // 选定之后滚轮不动选区
+        #expect(session.region == button)
+    }
+
+    @Test func 对方迟迟不答时先认窗口_答案晚到不改已选的() async throws {
+        let desk = catching(), gate = Gate()
+        defer { gate.open() }
+        desk.elements[11] = [rect(90, 40, 20, 20)]
+        desk.elementGate = gate
+        let session = try await desk.begin(), stage = session.stage
+        #expect(await eventually { desk.lookups == 1 })
+        stage.hover(101, 51); stage.hover(102, 52)
+        #expect(desk.lookups == 1 && stage.view.scene.outline == Self.front.frame)   // 同时只问一个
+        stage.click(102, 52)
+        gate.open()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(session.region == Self.front.frame && desk.lookups == 1)
+        session.close()
+        #expect(desk.isClean)
+    }
+
+    @Test func 松手即确认的取字不圈窗口_误点不开工() async throws {
+        let desk = catching(), session = try await desk.begin(confirmsOnRelease: true), stage = session.stage
+        defer { session.close() }
+        stage.hover(100, 50); stage.click(100, 50)
+        #expect(stage.view.scene.outline == nil && stage.view.scene.hint == ActiveSelection.Hint.region.text && session.target == nil && desk.lookups == 0)
+    }
+
+    @Test func 不移动指针直接点另一块屏_选中那边的窗口() async throws {
+        let desk = Desk([Desk.screen(1), Desk.screen(2, scale: 1, at: CGPoint(x: 200, y: 60))])
+        desk.capture.set { $0.windows = [Self.front] }            // 假采集对两块屏报同一份
+        let session = try await desk.begin(), second = session.stages[1]
+        defer { session.close() }
+        second.click(100, 50)
+        #expect(session.target == .region(Self.front.frame, on: desk.screens[1].display))
+        #expect(session.stages[0].view.scene.outline == nil)
+    }
+
     // MARK: 放大镜
 
     @Test func 放大镜正中就是指针所在像素() throws {
@@ -951,9 +1062,9 @@ import ToolkitTestSupport
     // MARK: 可访问
 
     @Test func 提示的原文() {
-        let all: [ActiveSelection.Hint] = [.region, .window, .noWindow, .windowClosed, .oneScreen, .edge, .keys]
+        let all: [ActiveSelection.Hint] = [.region, .caught, .window, .noWindow, .windowClosed, .oneScreen, .edge, .keys]
         #expect(all.map(\.text) == [
-            Words(main: "拖动框选", detail: "Esc 取消"), Words(main: "点按窗口", detail: "Esc 取消"), Words(main: "没有可截的窗口", detail: "Esc 取消"),
+            Words(main: "拖动框选", detail: "Esc 取消"), Words(main: "点按选中 · 拖动框选", detail: "滚轮换大小 · Esc 取消"), Words(main: "点按窗口", detail: "Esc 取消"), Words(main: "没有可截的窗口", detail: "Esc 取消"),
             Words(main: "窗口已关闭", detail: "点按窗口重选"), Words(main: "一次只能选一块屏幕"), Words(main: "已到屏幕边缘"),
             Words(main: "方向键移动 · ⌥ 调整大小 · ⇧ 每次 10 像素")])
     }

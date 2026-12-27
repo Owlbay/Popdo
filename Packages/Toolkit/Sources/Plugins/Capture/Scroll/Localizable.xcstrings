@@ -1,0 +1,1077 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "「%@」存不进去，长图还在。" : {
+      "comment" : "%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save to “%@”. Your scrolling capture is still here."
+          }
+        }
+      }
+    },
+    "「%@」空间不足，长图还在。" : {
+      "comment" : "%@ 是文件夹名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough space in “%@”. Your scrolling capture is still here."
+          }
+        }
+      }
+    },
+    "%@ 像素高，未保存" : {
+      "comment" : "%@ 是长图的像素高",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pixels tall, not saved"
+          }
+        }
+      }
+    },
+    "%@，长图还在。" : {
+      "comment" : "%@ 是没存成的原因，是一整句或半句；放在后面，免得补句号",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your scrolling capture is still here. Reason: %@"
+          }
+        }
+      }
+    },
+    "%@，长截图停了" : {
+      "comment" : "%@ 是停下的原因；放在后面，免得补句号",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: %@"
+          }
+        }
+      }
+    },
+    "%@：%@" : {
+      "comment" : "前一个是没做成的事（如 Couldn’t Copy），后一个是原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@：%2$@"
+          }
+        }
+      }
+    },
+    "capture.scroll.failed" : {
+      "comment" : "没截成时提示的标题，英文要说没做成",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Capture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "长截图"
+          }
+        }
+      }
+    },
+    "scroll.chunk.png" : {
+      "comment" : "长截图提示条上停住的原因，地方很窄，英文要短",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "无法编码 PNG"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t make the PNG"
+          }
+        }
+      }
+    },
+    "scroll.failed" : {
+      "comment" : "长截图没截到的原因，英文不说录制",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen capture failed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "录制出错。"
+          }
+        }
+      }
+    },
+    "不保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Save"
+          }
+        }
+      }
+    },
+    "不保存就会丢失。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will be lost if you don’t save it."
+          }
+        }
+      }
+    },
+    "不含刚才的标注和遮挡" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your markup and redactions aren’t included"
+          }
+        }
+      }
+    },
+    "临时文件没有写成" : {
+      "comment" : "提示条上的原因",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t write the file"
+          }
+        }
+      }
+    },
+    "保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
+    "保存图片" : {
+      "comment" : "停不下来时列出的正在做的事",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Image"
+          }
+        }
+      }
+    },
+    "保存这张长截图？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save This Scrolling Capture?"
+          }
+        }
+      }
+    },
+    "先结束正在进行的任务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the current task first"
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "内存不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough memory"
+          }
+        }
+      }
+    },
+    "内容重复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeated content"
+          }
+        }
+      }
+    },
+    "分成 %lld 张保存？" : {
+      "comment" : "%lld 是张数，至少 2",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save as %lld Image?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save as %lld Images?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "分段保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save in Parts…"
+          }
+        }
+      }
+    },
+    "分辨率变了，已暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused: The resolution changed"
+          }
+        }
+      }
+    },
+    "到长度上限了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Length limit reached"
+          }
+        }
+      }
+    },
+    "功能未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This feature is off"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "合成长截图" : {
+      "comment" : "停不下来时列出的正在做的事",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assembling scrolling capture"
+          }
+        }
+      }
+    },
+    "向下滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll down"
+          }
+        }
+      }
+    },
+    "向下滚动，拼成一张长图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll down to build one long image"
+          }
+        }
+      }
+    },
+    "向下滚才会继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll down to continue"
+          }
+        }
+      }
+    },
+    "图像合成失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t build the image"
+          }
+        }
+      }
+    },
+    "在访达中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "屏幕已锁定，长截图停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: The screen was locked"
+          }
+        }
+      }
+    },
+    "已保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "已拼 %@ 像素高，放弃后无法找回。" : {
+      "comment" : "%@ 是像素高",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pixels tall so far. You can’t get it back after discarding."
+          }
+        }
+      }
+    },
+    "已拼的 %@ 像素高已保留。" : {
+      "comment" : "%@ 是像素高",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The part captured so far was kept: %@ pixels tall."
+          }
+        }
+      }
+    },
+    "开始后马上就停止了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It stopped right after it started."
+          }
+        }
+      }
+    },
+    "开始长截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Scrolling Capture"
+          }
+        }
+      }
+    },
+    "录屏权限被关闭，长截图停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: Screen recording permission was turned off"
+          }
+        }
+      }
+    },
+    "截图出错，长截图停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Failed"
+          }
+        }
+      }
+    },
+    "拼接中，已拼 %@ 像素高" : {
+      "comment" : "%@ 是像素高",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stitching, %@ pixels tall so far"
+          }
+        }
+      }
+    },
+    "拼接时才读取屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the screen only during a scrolling capture"
+          }
+        }
+      }
+    },
+    "拼接预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stitching preview"
+          }
+        }
+      }
+    },
+    "换个位置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Elsewhere…"
+          }
+        }
+      }
+    },
+    "撤回末段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Last Part"
+          }
+        }
+      }
+    },
+    "收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss"
+          }
+        }
+      }
+    },
+    "放弃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "放弃这张长截图？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard This Scrolling Capture?"
+          }
+        }
+      }
+    },
+    "无法创建临时文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create a temporary folder"
+          }
+        }
+      }
+    },
+    "无法创建临时文件夹。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create a temporary folder."
+          }
+        }
+      }
+    },
+    "无法编码 PNG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create the PNG"
+          }
+        }
+      }
+    },
+    "显示器断开，长截图停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: The display was disconnected"
+          }
+        }
+      }
+    },
+    "未存盘的长截图" : {
+      "comment" : "占用清单里的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved scrolling capture"
+          }
+        }
+      }
+    },
+    "查看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        }
+      }
+    },
+    "正在保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        }
+      }
+    },
+    "正在准备「%@」" : {
+      "comment" : "%@ 是动作名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing “%@”…"
+          }
+        }
+      }
+    },
+    "正在拼接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stitching…"
+          }
+        }
+      }
+    },
+    "正在拼接，先别滚" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stitching. Don’t scroll yet."
+          }
+        }
+      }
+    },
+    "没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Save"
+          }
+        }
+      }
+    },
+    "没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "没有存成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t write the file"
+          }
+        }
+      }
+    },
+    "没有完成「%@」" : {
+      "comment" : "%@ 是动作名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Finish “%@”"
+          }
+        }
+      }
+    },
+    "没有截到画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Was Captured"
+          }
+        }
+      }
+    },
+    "没有截到画面。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was captured."
+          }
+        }
+      }
+    },
+    "滚动截图、长图、滚动长图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scrolling screenshot, long screenshot, full page capture"
+          }
+        }
+      }
+    },
+    "滚动过快，往回滚一点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling too fast. Scroll back a bit."
+          }
+        }
+      }
+    },
+    "现在不能这样做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t do that right now"
+          }
+        }
+      }
+    },
+    "电脑睡眠，长截图停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: Your Mac went to sleep"
+          }
+        }
+      }
+    },
+    "画面一直在动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Content keeps moving"
+          }
+        }
+      }
+    },
+    "画面格式不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bad image format"
+          }
+        }
+      }
+    },
+    "画面格式不对。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen image format isn’t supported."
+          }
+        }
+      }
+    },
+    "磁盘已满" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk is full"
+          }
+        }
+      }
+    },
+    "磁盘空间不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough disk space"
+          }
+        }
+      }
+    },
+    "空间不足，长图还在。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough space. Your scrolling capture is still here."
+          }
+        }
+      }
+    },
+    "窗口关闭，长截图停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Stopped: The window was closed"
+          }
+        }
+      }
+    },
+    "窗口大小变了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The window size changed."
+          }
+        }
+      }
+    },
+    "继续截" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Capturing"
+          }
+        }
+      }
+    },
+    "缩小选区" : {
+      "comment" : "按钮：换一个小一点的选区重来",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shrink Area"
+          }
+        }
+      }
+    },
+    "缺少权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permission needed"
+          }
+        }
+      }
+    },
+    "读不到画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read the screen"
+          }
+        }
+      }
+    },
+    "读不到画面。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read the screen."
+          }
+        }
+      }
+    },
+    "读取长截图" : {
+      "comment" : "停不下来时列出的正在做的事",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading scrolling capture"
+          }
+        }
+      }
+    },
+    "超过单张上限，只能分段保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too tall for one image. Save it in parts."
+          }
+        }
+      }
+    },
+    "重新截" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Again"
+          }
+        }
+      }
+    },
+    "重新预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview Again"
+          }
+        }
+      }
+    },
+    "重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "长图概览" : {
+      "comment" : "停不下来时列出的正在做的事",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling capture overview"
+          }
+        }
+      }
+    },
+    "长截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture"
+          }
+        }
+      }
+    },
+    "长截图 %@" : {
+      "comment" : "默认文件名，%@ 是日期与时间",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture %@"
+          }
+        }
+      }
+    },
+    "长截图分块" : {
+      "comment" : "停不下来时列出的正在做的事",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing capture data"
+          }
+        }
+      }
+    },
+    "长截图暂存" : {
+      "comment" : "占用清单里的名字",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling capture temporary files"
+          }
+        }
+      }
+    },
+    "长截图的临时文件没有写成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t write the file"
+          }
+        }
+      }
+    },
+    "长截图的临时文件读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read the file"
+          }
+        }
+      }
+    },
+    "长截图的暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Cache"
+          }
+        }
+      }
+    },
+    "长截图结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling Capture Result"
+          }
+        }
+      }
+    },
+    "高 %@ 像素，单张最高 %@。" : {
+      "comment" : "前一个是长图像素高，后一个是单张上限",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ pixels tall. Each image can be up to %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "高 %1$@ 像素，单张最高 %2$@。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

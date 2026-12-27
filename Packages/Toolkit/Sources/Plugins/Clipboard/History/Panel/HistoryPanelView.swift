@@ -2,11 +2,14 @@ import AppKit
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 面板各部分的尺寸，照画板 ClipHistory。
 @MainActor enum HistoryLayout {
     static let width: CGFloat = 720, head: CGFloat = 60, filter: CGFloat = 42, warning: CGFloat = 48, list: CGFloat = 304, failure: CGFloat = 46, footer = PanelFooter.height
     static let row: CGFloat = 40, preview: CGFloat = 264, actions: CGFloat = 240, action: CGFloat = 30, radius: CGFloat = 16
+    /// 行与行之间、列表头尾留的空。
+    static let gap: CGFloat = 1, inset: CGFloat = 8, pitch = row + gap
     /// 警告条与失败条都在时。
     static let tallest = head + filter + warning + list + failure + footer
 }
@@ -14,6 +17,7 @@ import SwiftUI
 struct HistoryPanelView: View {
     let model: HistoryPanelModel
     let field: NSTextField
+    @State private var position = ScrollPosition()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,11 +38,11 @@ struct HistoryPanelView: View {
 
     private var head: some View {
         HStack(spacing: 12) {
-            ConditionTag("剪贴板历史", symbol: "clipboard").accessibilityAddTraits(.isHeader)
+            ConditionTag(tr("剪贴板历史"), symbol: "clipboard").accessibilityAddTraits(.isHeader)
             HistoryFieldHost(field: field).frame(height: 26)
             if !model.query.isEmpty {
                 Button { model.type("") } label: { Image(systemName: "xmark").font(.system(size: 12)).frame(width: 30, height: 28).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).help("清除搜索").accessibilityLabel("清除搜索")
+                    .buttonStyle(.plain).help(tr("清除搜索")).accessibilityLabel(tr("清除搜索"))
             }
         }
         .padding(.leading, 16).padding(.trailing, 14).frame(height: HistoryLayout.head)
@@ -57,7 +61,7 @@ struct HistoryPanelView: View {
                 }
             }
             .padding(2).background(.control, in: .rect(cornerRadius: 8))
-            .accessibilityElement(children: .contain).accessibilityLabel("类型")
+            .accessibilityElement(children: .contain).accessibilityLabel(tr("类型"))
             Spacer(minLength: 0)
             Button { model.toggleFavorites() } label: {
                 Image(systemName: model.onlyFavorites ? "star.fill" : "star").font(.system(size: 14)).frame(width: 34, height: 28)
@@ -65,7 +69,7 @@ struct HistoryPanelView: View {
                     .background(model.onlyFavorites ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("只看收藏").accessibilityLabel("只看收藏").accessibilityAddTraits(model.onlyFavorites ? .isSelected : [])
+            .buttonStyle(.plain).help(tr("只看收藏")).accessibilityLabel(tr("只看收藏")).accessibilityAddTraits(model.onlyFavorites ? .isSelected : [])
         }
         .padding(.leading, 16).padding(.trailing, 12).padding(.bottom, 10).frame(height: HistoryLayout.filter, alignment: .bottom)
         .overlay(alignment: .bottom) { Divider() }
@@ -73,14 +77,25 @@ struct HistoryPanelView: View {
     private func strip(_ warning: HistoryPanelModel.Warning) -> some View {
         HStack(spacing: 10) {
             Image(systemName: warning == .paused ? "pause" : "exclamationmark.triangle").font(.system(size: 14)).frame(width: 18).foregroundStyle(.warning).accessibilityHidden(true)
-            Text(warning == .paused ? "已暂停记录" : "没有读取剪贴板的权限").font(.system(size: 13, weight: .medium))
+            Text(title(of: warning)).font(.system(size: 13, weight: .medium))
             Spacer(minLength: 0)
             switch warning {
-            case .paused: Button("继续") { model.resume() }.buttonStyle(.borderedProminent).controlSize(.large)
-            case .noAccess: Button("去允许") { model.allowAccess() }.controlSize(.large)
+            case .paused: Button(tr("继续")) { model.resume() }.buttonStyle(.borderedProminent).controlSize(.large)
+            case .noAccess: Button(tr("去允许")) { model.allowAccess() }.controlSize(.large)
+            case .diskLow: EmptyView()
+            case .diskFull: Button { model.goToClear() } label: { Text(tr("清除历史…")).foregroundStyle(.failure) }.controlSize(.large)
             }
         }
         .padding(.leading, 18).padding(.trailing, 10).frame(height: HistoryLayout.warning).background(.warningFill)
+    }
+
+    private func title(of warning: HistoryPanelModel.Warning) -> String {
+        switch warning {
+        case .paused: tr("已暂停记录")
+        case .noAccess: tr("没有读取剪贴板的权限")
+        case .diskLow: tr("没有在记录：磁盘剩余不到 1 GB")
+        case .diskFull: tr("没有在记录：磁盘已满")
+        }
     }
 
     // MARK: 列表
@@ -89,12 +104,14 @@ struct HistoryPanelView: View {
         if let empty = model.empty {
             HStack(spacing: 12) {
                 switch empty {
-                case .noRecords: Text("还没有记录")
-                case .noMatches: Text("没有匹配的记录"); Button("清除筛选") { model.clearFilters() }.controlSize(.large)
-                case .unreadable: Text("历史读不出来"); Button { model.goToClear() } label: { Text("清除历史…").foregroundStyle(.failure) }.controlSize(.large)
+                case .noRecords: Text(tr("还没有记录"))
+                case .noMatches: Text(tr("没有匹配的记录")); Button(tr("清除筛选")) { model.clearFilters() }.foregroundStyle(Color.primary).controlSize(.large)   // 不写就跟着说明发灰，像停用了
+                case .unreadable: Text(tr("历史读不出来")); Button { model.goToClear() } label: { Text(tr("清除历史…")).foregroundStyle(.failure) }.controlSize(.large)
                 }
             }
             .font(.system(size: 14)).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.isWaiting {
+            ProgressView().controlSize(.small).accessibilityLabel(tr("正在查找")).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(spacing: 0) {
                 list
@@ -103,20 +120,22 @@ struct HistoryPanelView: View {
         }
     }
     private var list: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 1) {
-                    ForEach(model.rows) { row in
-                        HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.select(row.id); model.runSelected() }
-                            .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
-                    }
-                }.padding(.horizontal, 8)
+        ScrollView {
+            LazyVStack(spacing: HistoryLayout.gap) {
+                ForEach(model.rows) { row in
+                    HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.run(row: row.id) }
+                        .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .contentMargins(.vertical, 8, for: .scrollContent)
-            .onChange(of: model.selection) { if let id = model.selection { proxy.scrollTo(id) } }
+            .padding(.horizontal, 8)
+            .frame(height: max(0, CGFloat(model.rows.count) * HistoryLayout.pitch - HistoryLayout.gap), alignment: .top)   // 高度是定数，滚到哪里模型算得准
         }
-        .accessibilityLabel("记录")
+        .scrollPosition($position)
+        .scrollBounceBehavior(.basedOnSize)
+        .contentMargins(.vertical, HistoryLayout.inset, for: .scrollContent)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in model.scrolled(to: y) }
+        .onChange(of: model.scroll, initial: true) { position.scrollTo(y: model.scroll.y) }
+        .accessibilityLabel(tr(key: .init("history.list", defaultValue: "记录", comment: "历史列表的旁白名")))
     }
 
     // MARK: 底部
@@ -126,11 +145,11 @@ struct HistoryPanelView: View {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).frame(width: 17).foregroundStyle(.failure).accessibilityHidden(true)
             Text(failure.text).font(.system(size: 13))
             Spacer(minLength: 0)
-            if failure.offersDelete { Button { model.deleteFailed() } label: { Text("删除这条").foregroundStyle(.failure) }.controlSize(.large) }
+            if failure.offersDelete { Button { model.deleteFailed() } label: { Text(tr("删除这条")).foregroundStyle(.failure) }.controlSize(.large) }
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: HistoryLayout.failure).overlay(alignment: .top) { Divider() }
     }
-    private var footer: some View { PanelFooter(hints: model.selected == nil ? [] : [KeyHint("⏎", "复制"), KeyHint("⌘K", "更多动作") { model.toggleActions() }]) }
+    private var footer: some View { PanelFooter(hints: model.selected == nil ? [] : [KeyHint("⏎", tr("复制")), KeyHint("⌘K", tr("更多动作")) { model.toggleActions() }]) }
     private var actionList: some View {
         let actions = model.actions
         return VStack(spacing: 0) {
@@ -145,7 +164,7 @@ struct HistoryPanelView: View {
             RoundedRectangle(cornerRadius: 12).fill(.topBar).shadow(color: .black.opacity(0.28), radius: 20, y: 10)
             RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor))
         }
-        .accessibilityElement(children: .contain).accessibilityLabel("更多动作")
+        .accessibilityElement(children: .contain).accessibilityLabel(tr("更多动作"))
     }
 }
 
@@ -158,8 +177,8 @@ private struct HistoryRowView: View {
             lead.frame(width: 44)
             Text(Highlight.apply(words, to: row.title)).font(.system(size: 14)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Group {
-                if isBroken { Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).accessibilityLabel("有文件找不到") }
-                if row.isFavorite { Image(systemName: "star.fill").font(.system(size: 10.5)).accessibilityLabel("收藏") }
+                if isBroken { Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).accessibilityLabel(tr("有文件找不到")) }
+                if row.isFavorite { Image(systemName: "star.fill").font(.system(size: 10.5)).accessibilityLabel(tr(key: .init("clip.starred", defaultValue: "收藏", comment: "这一条已收藏"))) }
                 Text(RowText.time(row.copiedAt, now: now)).font(.system(size: 12)).monospacedDigit().fixedSize()
             }.rowDetail()
         }
@@ -169,16 +188,16 @@ private struct HistoryRowView: View {
     }
     @ViewBuilder private var lead: some View {
         switch row.kind {
-        case .text: Image(systemName: "text.alignleft").font(.system(size: 14)).accessibilityLabel("文本")
-        case .url: Image(systemName: "link").font(.system(size: 14)).accessibilityLabel("网址")
-        case .files: Image(systemName: row.isGroup ? "doc.on.doc" : "doc").font(.system(size: 14)).accessibilityLabel("文件")
+        case .text: Image(systemName: "text.alignleft").font(.system(size: 14)).accessibilityLabel(HistoryKind.text.title)
+        case .url: Image(systemName: "link").font(.system(size: 14)).accessibilityLabel(tr(key: .init("link.one", defaultValue: "网址", comment: "单条网址")))
+        case .files: Image(systemName: row.isGroup ? "doc.on.doc" : "doc").font(.system(size: 14)).accessibilityLabel(tr(key: .init("file.one", defaultValue: "文件", comment: "单个文件")))
         case .image:
             Group {
                 if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().aspectRatio(contentMode: .fill) } else { Color(nsColor: .quaternarySystemFill) }
             }
             .frame(width: 44, height: 28).clipShape(.rect(cornerRadius: 4))
             .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.black.opacity(0.16)) }
-            .accessibilityLabel("图片")
+            .accessibilityLabel(tr(key: .init("image.one", defaultValue: "图片", comment: "单张图片")))
         }
     }
 }
@@ -226,8 +245,8 @@ private struct HistoryPreview: View {
         }
     }
     private func facts(_ detail: HistoryDetail) -> [(label: String, value: String)] {
-        [("复制于", RowText.moment(detail.copiedAt, now: model.now))] + (detail.kind == .text ? [("字数", "\(detail.characters)")] : [])
-            + (detail.kind == .image ? [("尺寸", "\(detail.width) × \(detail.height)"), ("大小", RowText.size(detail.bytes))] : [])
+        [(tr("复制于"), RowText.moment(detail.copiedAt, now: model.now))] + (detail.kind == .text ? [(tr("字数"), "\(detail.characters)")] : [])
+            + (detail.kind == .image ? [(tr("尺寸"), "\(detail.width) × \(detail.height)"), (tr("大小"), RowText.size(detail.bytes))] : [])
     }
     private func file(_ url: URL) -> some View {
         let isMissing = model.missing.contains(url)
@@ -235,7 +254,7 @@ private struct HistoryPreview: View {
             Image(systemName: isMissing ? "exclamationmark.triangle" : "doc").font(.system(size: 14)).frame(width: 18).foregroundStyle(isMissing ? AnyShapeStyle(.warning) : AnyShapeStyle(.primary)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.lastPathComponent).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-                Text(isMissing ? "找不到原文件" : RowText.place(of: url)).font(.system(size: 12)).lineLimit(1).foregroundStyle(isMissing ? AnyShapeStyle(.warning) : AnyShapeStyle(.quiet))
+                Text(isMissing ? tr("找不到原文件") : RowText.place(of: url)).font(.system(size: 12)).lineLimit(1).foregroundStyle(isMissing ? AnyShapeStyle(.warning) : AnyShapeStyle(.quiet))
             }
         }.help(url.path).accessibilityElement(children: .combine)
     }

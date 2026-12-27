@@ -1,6 +1,6 @@
 import AppKit
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 /// 用户从别的应用里触发，本应用一直在后台：打开的窗口必须到前台并拿到键盘。

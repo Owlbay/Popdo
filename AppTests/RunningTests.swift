@@ -3,8 +3,8 @@ import AppKit
 @testable import CapturePin
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
 
@@ -14,12 +14,12 @@ import Testing
         ActionDescriptor(id: "run.record", title: "录屏", symbol: "record.circle", controls: [.reveal, .pause, .resume, .finish], effects: [.startsLiveCapture]),
         ActionDescriptor(id: "run.pause", title: "暂停记录", entries: [.menu, .settings], failureTitle: "没有暂停"),
         ActionDescriptor(id: "run.show", title: "显示"),
-        ActionDescriptor(id: "run.drop", title: "全丢掉"),
+        ActionDescriptor(id: "run.drop", title: "全丢掉"), ActionDescriptor(id: "run.again", title: "显示"), ActionDescriptor(id: "run.other", title: "显示"),
     ], optional: [Capability.unsaved.id])
-    static var created = 0, reads = 0, controls: [SessionControl] = [], calls: [EntryID] = []
+    static var created = 0, reads = 0, controls: [SessionControl] = [], calls: [EntryID] = [], acted: [ActionID] = []
     static var status = SessionStatus("", clock: SessionClock(runningSince: .now)), drafts: [UnsavedItem] = [], doing: [Activity] = [], kept: [Holding] = [], error: ActionError?, stuck: String?
     static var hold: Hold?
-    static func reset() { created = 0; reads = 0; controls = []; calls = []; drafts = []; doing = []; kept = []; error = nil; stuck = nil; hold = nil }
+    static func reset() { created = 0; reads = 0; controls = []; calls = []; acted = []; drafts = []; doing = []; kept = []; error = nil; stuck = nil; hold = nil }
     private let context: ComponentContext
     init(context: ComponentContext) throws(ActionError) { self.context = context; Self.created += 1 }
     var unsaved: [UnsavedItem] { Self.reads += 1; return Self.drafts }
@@ -29,7 +29,7 @@ import Testing
     func perform(_ call: Invocation) async throws(ActionError) -> Content {
         if call.action == "run.drop" { try await context.service(.unsaved).settle(); Self.drafts = []; return .empty }
         guard call.action == "run.record" else {
-            Self.calls.append(call.source)
+            Self.calls.append(call.source); Self.acted.append(call.action)
             if let error = Self.error { throw error }
             if Self.hold == nil { Self.hold = context.owner.ledger.hold(label: "后台", for: context.owner) }
             return .empty
@@ -66,7 +66,7 @@ import Testing
         return (app, RunningModel(center: app.center, runtime: app.runtime, ledger: app.ledger, features: app.pluginCenter))
     }
     /// 让组件有实例，才问得到它的状态。
-    private func wake(_ app: Composition) async throws { _ = try await app.center.start(Invocation(action: "run.show", source: .menu)).value.get(); Desk.calls = [] }
+    private func wake(_ app: Composition) async throws { _ = try await app.center.start(Invocation(action: "run.show", source: .menu)).value.get(); Desk.calls = []; Desk.acted = [] }
     private func press(_ title: String, _ model: RunningModel) async throws {
         let row = try #require(model.rows.first { $0.buttons.contains { $0.title == title } }, "没有「\(title)」")
         await model.press(row.buttons.first { $0.title == title }!.button, in: row)
@@ -77,7 +77,7 @@ import Testing
         defer { app.pluginCenter.stop() }
         try #require(app.capabilities.service(.reveal, for: app.ledger.host)).reveal(.running)
         #expect(shell.calls == ["settings:running"])
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
         defer { window.contentView = nil }
         settings.open("running")
         #expect(settings.current?.id == "running" && settings.current?.title == "正在运行")
@@ -90,7 +90,7 @@ import Testing
         let (app, _) = try launch(), settings = app.makeSettings(autosaveName: "").model
         defer { app.pluginCenter.stop() }
         try await wake(app)
-        let view = NSHostingView(rootView: TapSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
+        let view = NSHostingView(rootView: PopdoSettingsView(model: settings) { _ in }), window = UnseenWindow(view, size: CGSize(width: 820, height: 560))
         defer { window.contentView = nil }
         func grows(_ change: () -> Void) async throws -> Bool {
             for _ in 0..<10 { view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
@@ -168,13 +168,43 @@ import Testing
         #expect(Desk.calls == [.settings, .menu] && asked.isEmpty)
         Desk.error = .failed(.internalError, "写不进去")
         try await press("暂停", model)
-        #expect(asked == ["没有暂停|写不进去。"])
+        #expect(asked == ["没有暂停|写不进去"])
         try await press("显示", model)                                               // 菜单入口的失败由统一出口说，这里不再说第二遍
         #expect(await eventually { asked.count == 2 }); try await Task.sleep(for: .milliseconds(30))
-        #expect(asked.last == "没有完成|写不进去。" && asked.count == 2)
+        #expect(asked.last == "没有完成|写不进去" && asked.count == 2)
         Desk.error = .cancelled
         try await press("暂停", model)
         #expect(asked.count == 2 && model.acting.isEmpty)
+    }
+
+    @Test func 两个按钮字相同也各是各的_旁白名换了字照样带上行名() async throws {
+        let (app, model) = try launch(); defer { app.pluginCenter.stop(); model.stop() }
+        try await wake(app)
+        Desk.kept = [Holding(title: "贴图", symbol: "pin", count: 3, action: "run.show", more: ["run.again"])]
+        model.start()
+        let buttons = try #require(model.rows.first).buttons
+        #expect(buttons.map(\.title) == ["显示", "显示"] && Set(buttons.map(\.button)).count == 2)
+        let page = Offstage(RunningPage(model: model), width: 636, height: 560)
+        func shown() -> [Offstage.Element] { page.elements.filter { $0.role == NSAccessibility.Role.button.rawValue && $0.label == "显示「贴图」" } }
+        #expect(shown().count == 2)
+        // 编号重复要到画好之后再变才画错：第二个按钮换了动作，按下去得是新的那个。
+        Desk.kept[0].more = ["run.other"]; model.read()
+        #expect(model.rows.first?.buttons.last?.button == .action("run.other", from: .menu))
+        for _ in 0..<10 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
+        try #require(shown().count == 2)
+        shown()[1].press()
+        #expect(await eventually { !Desk.acted.isEmpty && model.acting.isEmpty } && Desk.acted == ["run.other"], "\(Desk.acted)")
+        #expect(spokenButton("清除…", for: "视频") == "清除「视频」…" && spokenButton("Clear...", for: "视频") == "Clear「视频」…" && spokenButton("停止", for: "录屏") == "停止「录屏」")
+    }
+
+    /// 说明已在计时后面念过，给鼠标看的悬停说明再念就是两遍。
+    @Test func 会话的说明旁白只念一遍() async throws {
+        let (app, model) = try launch(); defer { app.pluginCenter.stop(); model.stop() }
+        Desk.status = SessionStatus("目录", paused: true, clock: SessionClock(elapsed: .seconds(12))); defer { Desk.status = SessionStatus("", clock: SessionClock(runningSince: .now)) }
+        _ = try app.center.start(Invocation(action: "run.record", source: .menu)); defer { for session in app.center.sessions { app.center.cancel(session.id) } }
+        #expect(await eventually { app.center.sessions.first?.status != nil }); model.start()
+        let detail = try #require(model.rows.first?.detail), page = Offstage(RunningPage(model: model), width: 636, height: 560)
+        #expect(page.words.filter { $0.contains(detail) } == ["00:12，\(detail)"], "\(page.words)")
     }
 
     @Test func 关不干净留一行重试_重试成了才消失_期间没有第二份() async throws {
@@ -193,6 +223,24 @@ import Testing
         try await press("重试", model)
         #expect(await eventually { model.rows.isEmpty } && Desk.created == 1 && Idle.created == 0)
         #expect(!app.runtime.isOn("run.desk"))
+    }
+
+    /// 最窄时一行放不下：折成两行，看得到开头。
+    @Test func 停不下来的原因折成两行() async throws {
+        let (app, model) = try launch(); defer { app.pluginCenter.stop(); model.stop() }
+        try await wake(app)
+        Desk.doing = [Activity(id: "watch", title: "记录", symbol: "", state: .listening)]
+        Desk.stuck = "Still in use: work in progress, a very long name here"
+        model.start()
+        try await press("关闭", model)
+        #expect(await eventually { model.rows.map(\.id) == [.release("run.desk")] })
+        func height(_ width: CGFloat) throws -> CGFloat {
+            let page = Offstage(RunningPage(model: model), width: width, height: 560)
+            return try #require(page.elements.first { ($0.value as? String ?? $0.label) == Desk.stuck && $0.role == NSAccessibility.Role.staticText.rawValue }, "\(page.texts)").frame.height
+        }
+        #expect(try height(900) < 20)
+        #expect(try height(640 - SidebarView.width) > 26)
+        Desk.stuck = nil
     }
 
     @Test func 侧栏的运行中跟着账本变_关窗后不再跟() async throws {
@@ -257,5 +305,6 @@ import Testing
     @Test func 计时的写法() {
         #expect([0, 5.9, 134, 3599.99, 3600, 36_061].map { ClockText.text(.seconds($0)) } == ["00:00", "00:05", "02:14", "59:59", "1:00:00", "10:01:01"])
         #expect(spokenButton("停止", for: "录屏") == "停止「录屏」" && spokenButton("全部关闭…", for: "3 张贴图") == "全部关闭「3 张贴图」…")
+        #expect(spokenButton("重试", for: "剪贴板历史") == "重试「剪贴板历史」" && spokenButton("完成", for: "录屏") == "完成「录屏」")   // 英文另写成整句，中文与别的按钮一样
     }
 }

@@ -2,6 +2,7 @@ import Contracts
 import Foundation
 import KeyDirectory
 import Observation
+import Words
 
 /// 面板的状态：读到了什么、在查什么、选中哪一行、滚到哪里。一次打开一份，收起就丢。
 @MainActor @Observable final class MapModel {
@@ -24,7 +25,7 @@ import Observation
     @ObservationIgnored var onGo: (Destination) -> Void = { _ in }
     /// 开始等按键之前。面板在这里确认自己拿着键盘，没有就不开始。
     @ObservationIgnored var willListen: () -> Bool = { true }
-    /// 「一下」的全局键撤着的凭据，放掉就恢复。
+    /// Popdo 的全局键撤着的凭据，放掉就恢复。
     @ObservationIgnored private var pause: Subscription?
     private let directory: any KeyDirectoryService, gate: (any PermissionGate)?, shortcuts: (any Shortcuts)?, canReveal: Bool
     private var expanded: Set<MapGroup>
@@ -89,8 +90,8 @@ import Observation
         steps.removeFirst()
         snapshot = fresh
         rebuild()
-        // 列表仍停在顶端，冲突组就在那里。
-        if let conflict = items.first(where: { $0.group == .conflict && $0.row != nil }) { selection = conflict.id } else if !stops.contains(where: { $0.id == selection }) { selectFirst() }
+        // 列表仍停在顶端，冲突组和当前应用的菜单都是后到、插在上面的。
+        selectFirst()
     }
     /// 换了内容，选中的行在屏幕上不动：上面多出来多少，就滚下去多少。
     private func keepingPlace(_ change: () -> Void) {
@@ -107,7 +108,7 @@ import Observation
         if within(target) != offset { jump(to: target) }
         if selection != anchor { showSelection() }
     }
-    /// 「没读完」时再读一次。
+    /// 没读完或读不了时再读一次。
     func retry() {
         isTouched = true
         keepingPlace { wantMenu() }   // 权限刚被收回时，菜单的行这一下就没了
@@ -115,6 +116,8 @@ import Observation
     }
     /// 底栏左边：菜单没读完的是哪个应用。
     var unfinished: String? { if !isReading, case .loaded(let name, partial: true) = snapshot?.app { name } else { nil } }
+
+    var canRetry: Bool { if isReading { false } else { switch snapshot?.app { case .loaded(_, partial: true), .unreadable: true; default: false } } }
 
     // MARK: 查找
 
@@ -134,13 +137,13 @@ import Observation
     /// 没有一行时写什么。
     var message: (title: String, detail: String?)? {
         guard items.isEmpty, key != nil || !needle.isEmpty else { return nil }
-        return lookup == nil ? ("没有结果", nil) : ("没查到", MapList.blind)
+        return lookup == nil ? (tr("没有结果"), nil) : (tr("没查到"), MapList.blind)
     }
 
     // MARK: 按键查找
 
     var canListen: Bool { shortcuts != nil }
-    /// 撤下「一下」自己的全局键，等一个键。原来查的先留着，取消了还在。
+    /// 撤下 Popdo 自己的全局键，等一个键。原来查的先留着，取消了还在。
     func listen() {
         guard let shortcuts, !isListening, willListen() else { return }
         pause = shortcuts.pauseGlobalKeys()
@@ -168,8 +171,10 @@ import Observation
         else {
             let keys = KeyQuery(needle)
             fresh = list.grouped { entry in
-                // 与快捷键页同一套名称查找，拼音首字母也认。
-                !CommandSearch.rank([ActionDescriptor(id: "", title: entry.title, aliases: entry.aliases + [entry.detail])], query: needle).isEmpty || entry.keys.contains(where: keys.matches)
+                // 与快捷键页同一套名称查找，拼音首字母、另一种语言的名称也认。
+                var action = ActionDescriptor(id: "", title: entry.title, aliases: entry.aliases + [entry.detail])
+                action.searchNames = entry.searchNames
+                return !CommandSearch.rank([action], query: needle).isEmpty || entry.keys.contains(where: keys.matches)
             }
         }
         if fresh != items { items = fresh }
@@ -194,10 +199,10 @@ import Observation
         switch destination {
         case .bind, .edit, .enable: return canReveal ? destination : nil
         case .allow: return gate == nil ? nil : destination
-        case .systemSettings: return destination
+        case .systemSettings, .retry: return destination
         }
     }
-    func go() { if let destination { onGo(destination) } }
+    func go() { if let destination { if destination == .retry { retry() } else { onGo(destination) } } }
     func select(_ id: MapItem.ID) { isTouched = true; selection = id }
     func move(_ step: Int) {
         isTouched = true

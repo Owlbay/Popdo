@@ -1,6 +1,7 @@
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 画板 WinPanel、WinPanelStates：头部一行，下面 7×3 格。
 struct PanelView: View {
@@ -15,17 +16,17 @@ struct PanelView: View {
             }.padding(-2)
         }
         .padding(EdgeInsets(top: 10, leading: 14, bottom: 14, trailing: 14)).frame(width: 540)
-        .accessibilityElement(children: .contain).accessibilityLabel("窗口布局")
+        .accessibilityElement(children: .contain).accessibilityLabel(tr("窗口布局"))
     }
 
     @ViewBuilder private var header: some View {
         switch model.state {
-        case .noWindow: symbol("macwindow", 17).foregroundStyle(.quiet); title("没有可移动的窗口")
-        case .needsPermission: symbol("exclamationmark.triangle", 16).foregroundStyle(.warning); title("移动窗口需要「辅助功能」权限")
+        case .noWindow: symbol("macwindow", 17).foregroundStyle(.quiet); title(tr("没有可移动的窗口"))
+        case .needsPermission: symbol("exclamationmark.triangle", 16).foregroundStyle(.warning); title(tr("移动窗口需要「\(Permission.accessibility.shortName)」权限"))
         case .ready, .sizeFixed, .excluded:
             if let icon = model.icon { Image(nsImage: icon).resizable().frame(width: 22, height: 22).accessibilityHidden(true) } else { symbol("app.dashed", 17).foregroundStyle(.quiet) }
-            title(model.app?.name ?? "窗口")
-            if model.state != .ready { Text(model.state == .excluded ? "已排除" : "窗口大小固定").font(.system(size: 12)).foregroundStyle(.quiet).fixedSize() }
+            title(model.app?.name ?? tr(key: .init("window.one", defaultValue: "窗口", comment: "一扇窗")))
+            if model.state != .ready { Text(model.state == .excluded ? tr("已排除") : tr("窗口大小固定")).font(.system(size: 12)).foregroundStyle(.quiet).fixedSize() }
         }
         Spacer(minLength: 0)
         if let chosen = model.chosen { Text(chosen.title(isPortrait: model.isPortrait)).font(.system(size: 13)).foregroundStyle(.quiet).fixedSize().accessibilityHidden(true) }

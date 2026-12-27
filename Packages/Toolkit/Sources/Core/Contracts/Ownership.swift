@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import Words
 
 /// 某组件的一次启用。停用时作废，旧回调拿着它什么也做不了；重新启用得到新的 Owner。
 public final class Owner: Sendable {
@@ -72,7 +73,7 @@ public final class Owner: Sendable {
         case .success(let value): return commit(value)
         case .failure(let error as ActionError): throw error
         case .failure(is CancellationError): throw .cancelled
-        case .failure: throw .failed(.internalError, "操作没有完成")
+        case .failure: throw .failed(.internalError, tr("操作没有完成"))
         }
     }
 }

@@ -73,7 +73,8 @@ final class ComposingEditor: NSTextView {
     let bench = Bench([PluginManifest(id: "shortcuts", title: "查快捷键", components: [MapComponent.manifest])], types: [MapComponent.self], grace: .seconds(2))
     let directory: FakeDirectory, component: MapComponent
     var hosts: HostFakes { bench.fakes }
-    init(_ directory: FakeDirectory, front: FrontApp? = canvas, without missing: Set<CapabilityID> = [], gate: (any PermissionGate)? = nil) throws {
+    /// - Parameter expanded: 没存过时展开哪些组。多数用例不关心菜单，先收着「当前应用」；传 nil 用正式的默认。
+    init(_ directory: FakeDirectory, front: FrontApp? = canvas, expanded: Set<MapGroup>? = [.own], without missing: Set<CapabilityID> = [], gate: (any PermissionGate)? = nil) throws {
         _ = NSApplication.shared
         self.directory = directory
         bench.addHostServices(without: gate == nil ? missing : missing.union([Capability.permissions.id]))
@@ -83,6 +84,7 @@ final class ComposingEditor: NSTextView {
         component = try #require(bench.instance(MapComponent.self))
         component.makePanel = { PretendPanel(model: $0) }
         component.front = { front }
+        if let expanded { component.firstExpanded = expanded }
     }
     /// 打开，并等系统那一步并进来。
     @discardableResult func open(waiting: Bool = true) async throws -> MapModel {
@@ -115,7 +117,7 @@ func menu(_ title: String, _ menu: String, _ combo: KeyCombo, globe: Bool = fals
 extension MapModel {
     var rows: [MapRow] { items.compactMap(\.row) }
     func row(_ title: String) -> MapRow? { rows.first { $0.title == title } }
-    /// 列表从上到下写了什么。组标题写成「› 系统 41」或「⌄ 一下 5」。
+    /// 列表从上到下写了什么。组标题写成「› 系统 41」或「⌄ Popdo 5」。
     var lines: [String] {
         items.map { item in
             switch item.body {

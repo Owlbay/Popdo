@@ -126,7 +126,8 @@ import WorkBudget
         for turn in 0..<12 {
             await rig.grow(to: 400)
             rig.side.press("撤回末段")
-            if turn % 2 == 1 { while await take.progress.seams.count > 1 { await Task.yield() } }   // 撤回刚生效、预览多半还没画
+            let limit = ContinuousClock.now + .seconds(20)
+            if turn % 2 == 1 { while await take.progress.seams.count > 1, .now < limit { await Task.yield() } }   // 撤回刚生效、预览多半还没画
             rig.scroll(to: 500)
             let grown = page.whole(to: 500).count
             for _ in 0..<2000 where await take.progress.height != grown { try await Task.sleep(for: .milliseconds(5)) }
@@ -135,6 +136,27 @@ import WorkBudget
             #expect(height == page.whole(to: row).count)
             #expect(await soon { rig.side.texts == ["360 × \(height)"] && rig.run.height == height && rig.side.picture.seams == rig.run.seams })
             #expect(rig.previewShows(row), "第 \(turn) 次，停在 \(row)")
+            rig.side.press("撤回末段")
+            #expect(await soon { rig.run.seams.count == 1 })
+        }
+        rig.side.press("取消"); rig.bench.router.control(.finish, session: rig.bench.router.sessions[0].id)
+        #expect(await task.value.isSuccess)
+        await rig.close()
+    }
+
+    /// 新的一段正在接的时候按撤回，每一次都要算数。
+    @Test func 正在接的一瞬间按撤回_一次也不丢() async throws {
+        let rig = try Rig(), task = try await rig.begin(), take = try #require(rig.run.take)
+        await rig.grow(to: 200)
+        for turn in 0..<8 {
+            await rig.grow(to: 400)
+            rig.scroll(to: 500)
+            try await Task.sleep(for: .milliseconds(turn))
+            rig.side.press("撤回末段")
+            // 先撤的接成 200→500，先接的退回 400，都剩两条接缝；丢了就是三条。
+            for _ in 0..<2000 where await take.progress.height == page.whole(to: 200).count { try await Task.sleep(for: .milliseconds(5)) }
+            try await Task.sleep(for: .milliseconds(60))
+            try #require(await take.progress.seams.count == 2, "第 \(turn) 次")
             rig.side.press("撤回末段")
             #expect(await soon { rig.run.seams.count == 1 })
         }
@@ -371,10 +393,40 @@ import WorkBudget
         rig.live.nextStartError = .failed(.capture, "系统没有给画面")
         rig.press("again", on: "没有截到画面")
         rig.live.begin()
-        #expect(await eventually { rig.live.plans.count == 2 } && rig.asked == ["没有截到画面"] && rig.fakes.prompts.asked[0].detail == "系统没有给画面。" && rig.live.plans[1].target == Rig.region)
+        #expect(await eventually { rig.live.plans.count == 2 } && rig.asked == ["没有截到画面"] && rig.fakes.prompts.asked[0].detail == "录制出错。" && rig.live.plans[1].target == Rig.region)
         rig.live.cancel()
         #expect(await task.value.error == .cancelled)
         await rig.close()
+    }
+    /// 走得到这里的每一种原因各是一整句，和改取字之前的中文一样。
+    @Test(arguments: [(Missed.badFormat.error, nil, "画面格式不对。"), (Missed.unreadable.error, nil, "读不到画面。"), (Missed.nothing.error, nil, "没有截到画面。"),
+                      (ActionError.failed(.capture, "窗口大小变了"), LiveFault.framingChanged, "窗口大小变了。")])
+    func 没截到画面的原因各写整句(_ error: ActionError, _ fault: LiveFault?, _ sentence: String) async throws {
+        let rig = try Rig(), task = try await rig.prepare()
+        rig.live.nextStartError = error; rig.live.nextStartFault = fault
+        rig.live.begin()
+        #expect(await soon { rig.asked == ["没有截到画面"] } && rig.fakes.prompts.asked[0].detail == sentence)
+        _ = await task.value
+    }
+    @Test func 临时文件夹建不了_照实说() async throws {
+        let rig = try Rig(), task = try await rig.prepare()
+        // 缓存目录换成一个普通文件，里面就建不了文件夹。
+        let cache = try rig.fakes.folders.make(.cache, for: rig.id)
+        try FileManager.default.removeItem(at: cache)
+        try Data().write(to: cache)
+        rig.live.begin()
+        #expect(await soon { rig.asked == ["没有截到画面"] } && rig.fakes.prompts.asked[0].detail == "无法创建临时文件夹。")
+        _ = await task.value
+    }
+    @Test func 首帧读不出来_说画面格式不对() async throws {
+        let rig = try Rig()
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 360, 600, kCVPixelFormatType_32ARGB, nil, &buffer)
+        rig.live.firstFrame = try #require(buffer)
+        let task = try await rig.prepare()
+        rig.live.begin()
+        #expect(await soon { rig.asked == ["没有截到画面"] } && rig.fakes.prompts.asked[0].detail == "画面格式不对。")
+        _ = await task.value
     }
     @Test func 分辨率变了先停下_重新预览后接着拼_不预览就完成() async throws {
         let rig = try Rig(), task = try await rig.begin()

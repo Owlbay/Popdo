@@ -3,8 +3,8 @@ import CapabilityAccess
 import CommandRouting
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import Testing
 
 /// 测试插件的两个组件共用的行为。只在测试里，不进正式应用。
@@ -83,7 +83,7 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) final class 功能管理 {
     let folder = temporaryFolder(), defaults = UserDefaults.fresh, desk = FakeDesk(), permissions = NoPermissions(), shell = RecordingShell()
     private let shoot: Part, board: Part
-    private var settings: TapSettingsWindow?
+    private var settings: PopdoSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("demo.shoot"); board = Part.of("demo.board") }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -283,8 +283,8 @@ import Testing
         let manifest = try #require(launch().center.catalog.component("demo.shoot"))
         for (alert, text, expected) in [
             (PluginCenterDialogs.erase(manifest, bytes: 0, isOn: true), "会先关闭取图。", NSApplication.ModalResponse.alertSecondButtonReturn),
-            (PluginCenterDialogs.reset("取图"), "设置回到默认，它的窗口会关闭。快捷键不变。", .alertSecondButtonReturn),
-            (PluginCenterDialogs.failure("没有退出", "自动测试原因"), "自动测试原因。", .alertFirstButtonReturn),
+            (PluginCenterDialogs.reset(manifest.id, "取图"), "设置回到默认，它的窗口会关闭。快捷键不变。", .alertSecondButtonReturn),
+            (PluginCenterDialogs.failure("没有退出", "自动测试原因"), "自动测试原因", .alertFirstButtonReturn),
         ] {
             let reply = Task { await Prompt.show(alert, focus: FocusKeeper()) }
             try await answer(text, 53, "\u{1B}")

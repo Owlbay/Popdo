@@ -2,24 +2,37 @@ import AppKit
 import Contracts
 import CoreVideo
 import LiveCapture
+import Words
 
 /// 为什么停的，用在询问里。用户自己按完成的没有。
 struct Ended: Equatable {
     let title: String, detail: String
     init?(_ reason: LiveEnding.Reason, failure: String?, height: Int) {
-        let what: String
-        if let failure { what = failure } else {
+        // 固定的几种原因各写整句。拼接自己出的错只有原因那一段，英文把它放在后面，免得补句号。
+        if let failure { title = tr("\(failure)，长截图停了") } else {
             switch reason {
             case .stopped: return nil
-            case .locked: what = "屏幕已锁定"
-            case .sleeping: what = "电脑睡眠"
-            case .displayRemoved: what = "显示器断开"
-            case .targetClosed: what = "窗口关闭"
-            case .permissionRevoked: what = "录屏权限被关闭"
-            default: what = "截图出错"
+            case .locked: title = tr("屏幕已锁定，长截图停了")
+            case .sleeping: title = tr("电脑睡眠，长截图停了")
+            case .displayRemoved: title = tr("显示器断开，长截图停了")
+            case .targetClosed: title = tr("窗口关闭，长截图停了")
+            case .permissionRevoked: title = tr("录屏权限被关闭，长截图停了")
+            default: title = tr("截图出错，长截图停了")
             }
         }
-        title = "\(what)，长截图停了"; detail = "已拼的 \(height) 像素高已保留。"
+        detail = tr("已拼的 \(String(height)) 像素高已保留。")
+    }
+}
+
+/// 本模块自己给出的、会让一行都没截到的原因。抛 `error`，询问里写 `sentence`；按整个错误值对上，哪种语言都一样。
+enum Missed: CaseIterable {
+    case badFormat, unreadable, nothing
+    var error: ActionError {
+        let text = switch self { case .badFormat: tr("画面格式不对"); case .unreadable: tr("读不到画面"); case .nothing: tr("没有截到画面") }
+        return .failed(.capture, text)
+    }
+    var sentence: String {
+        switch self { case .badFormat: tr("画面格式不对。"); case .unreadable: tr("读不到画面。"); case .nothing: tr("没有截到画面。") }
     }
 }
 
@@ -40,7 +53,7 @@ struct Ended: Equatable {
     /// 用户要换一个小一点的选区重来。
     private(set) var isShrinking = false
     /// 拼不下去的原因。磁盘满了不算，那可以重试。
-    private(set) var failure: String?
+    private(set) var failure: (code: FailureCode, text: String)?
     private var isUnwanted = false, isReconfirming = false, isShown = false
     private(set) var side: SidePreview?
     private(set) var hints: (any HintPresenting)?
@@ -53,7 +66,7 @@ struct Ended: Equatable {
     /// 拼到会话结束，交出成图。不要了抛 `.cancelled`；抛错时什么都不留。
     func run() async throws(ActionError) -> (picture: LongPicture, ending: LiveEnding) {
         let feed = FrameFeed(), job: any WorkJob
-        do throws(ActionError) { job = try workload.begin("长截图", .longCapture) } catch { isStarting = false; await session.stop(); throw error }
+        do throws(ActionError) { job = try workload.begin(tr("长截图"), .longCapture) } catch { isStarting = false; await session.stop(); throw error }
         defer { job.finish() }
         let take: ScrollTake
         do throws(ActionError) {
@@ -80,7 +93,7 @@ struct Ended: Equatable {
         let ending = await withTaskCancellationHandler { await session.ended() } onCancel: { Task { @MainActor in await self.stop() } }
         feed.close()
         watch = nil; asking?.cancel()   // 已经停了，「放弃这张长截图？」没得选了
-        call.report(SessionStatus("正在拼接", isFinishing: true))
+        call.report(SessionStatus(tr("正在拼接"), isFinishing: true))
         isShown = false
         hints?.show(nil, canUndo: false)
         // 多半一眨眼就完，等一小会儿还没完才说。
@@ -95,7 +108,7 @@ struct Ended: Equatable {
             return (picture, ending)
         } catch {
             await take.discard()
-            throw failure.map { .failed(.capture, $0) } ?? error
+            throw failure.map { .failed($0.code, $0.text) } ?? error
         }
     }
     private func isDropped(_ ending: LiveEnding) -> Bool { isUnwanted || Task.isCancelled || !owner.isActive || ending.reason == .ownerDeactivated }
@@ -122,7 +135,7 @@ struct Ended: Equatable {
             waiting.cancel()
             say(before)
             // `.stale` 是分辨率刚好变了的那一帧，另有提示；停用、放弃的不必说。
-            if case .failed(_, let text) = error { failure = text; await stop() }
+            if case .failed(let code, let text) = error { failure = (code, text); await stop() }
             return
         }
         waiting.cancel()
@@ -140,7 +153,7 @@ struct Ended: Equatable {
     }
     /// 没有问题时说什么：还没拼上就提醒往下滚，之后不打扰。
     private var calm: ScrollHint? { seams.isEmpty ? .begin : nil }
-    private static func text(_ error: ActionError) -> String { switch error { case .failed(.diskFull, _): "磁盘已满"; case .failed(_, let text): text; default: "临时文件没有写成" } }
+    private static func text(_ error: ActionError) -> String { switch error { case .failed(.diskFull, _): tr("磁盘已满"); case .failed(_, let text): text; default: tr("临时文件没有写成") } }
     /// 跟上成图的尺寸与接缝，只重画变了的那一段。接上与撤回可能前后脚，排着队画，后到的才不会被先前的盖掉。
     private func refresh(_ take: ScrollTake) async {
         let last = drawing, task = Task { await last?.value; await redraw(take) }
@@ -201,8 +214,8 @@ struct Ended: Equatable {
         asking = Task {
             var isSure = seams.isEmpty
             if !isSure {
-                let answer = await prompts.ask(Question(title: "放弃这张长截图？", detail: "已拼 \(height) 像素高，放弃后无法找回。",
-                                                        buttons: [.init(id: "discard", title: "放弃", role: .destructive), .init(id: "keep", title: "继续截", role: .primary, isEscape: true)]))
+                let answer = await prompts.ask(Question(title: tr("放弃这张长截图？"), detail: tr("已拼 \(String(height)) 像素高，放弃后无法找回。"),
+                                                        buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "keep", title: tr("继续截"), role: .primary, isEscape: true)]))
                 isSure = answer.button == "discard"
             }
             if isSure, !Task.isCancelled { isUnwanted = true; isShrinking = shrinking; await session.stop() }
@@ -243,7 +256,7 @@ struct Ended: Equatable {
     func save() async throws(ActionError) {
         await stop()
         await settled()
-        guard let result else { throw .failed(.capture, "没有截到画面") }
+        guard let result else { throw .failed(.capture, tr("没有截到画面")) }
         try await result.saveNow()
     }
 }

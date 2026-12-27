@@ -19,7 +19,7 @@
 ## 要点
 
 - 先跑自动的：规格 B01–B22、B28，再做 B29（按新界面重跑 native-toolkit 的 A01、A02、A05、A06、A07、A19、A20、A40 里已交付的部分，逐条记结果和对应的测试名）。
-- 打包：`xcodebuild -scheme MacToolkit -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath build/release build`，产物在 `build/release/Build/Products/Release/MacToolkit.app`。先 `codesign --verify --deep --strict` 再往下。
+- 打包：`xcodebuild -scheme Popdo -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath build/release build`，产物在 `build/release/Build/Products/Release/Popdo.app`。先 `codesign --verify --deep --strict` 再往下。
 - 安装顺序见规格「1 名称与图标」的「安装与旧版」。退出旧版、把 `/Applications/MacToolkit.app` 移到废纸篓之前，停下来，由主会话把要做的事告诉用户并得到同意；用户不同意就只交付构建产物和安装步骤。
 - 移到废纸篓用访达的方式（可还原），不用 `rm`。
 - 装好后的人工检查（规格 B23–B27），逐项记结果：
@@ -40,6 +40,6 @@
 ## 完成标准
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
-- [ ] `xcodebuild -scheme MacToolkit -destination 'platform=macOS,arch=arm64' test` 全部通过。
+- [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
 - [ ] 用户同意安装的情况下：`codesign --verify --deep --strict /Applications/一下.app` 无输出，`ls /Applications/MacToolkit.app` 提示不存在（规格 B23）。
 - [ ] 验收记录覆盖 B01–B29，每条有结果或没测的原因。

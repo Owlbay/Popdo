@@ -3,6 +3,7 @@ import Contracts
 import KeyDirectory
 import Look
 import SwiftUI
+import Words
 
 /// 面板。外壳管显示、摆放与失焦收起，这里只补查找框和按键。
 class MapPanel: FloatingPanel, NSTextFieldDelegate {
@@ -16,10 +17,10 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         field.focusRingType = .none   // 查找框是面板里唯一的焦点，光标就是标记
         field.font = .systemFont(ofSize: 22)
         field.cell?.isScrollable = true
-        field.setAccessibilityLabel("动作或按键")
+        field.setAccessibilityLabel(tr("动作或按键"))
         super.init(content: NSHostingView(rootView: MapView(model: model, field: field)),
                    style: Style(takesKeyboard: true, hidesFromCapture: false, closesOnEscape: false, closesOnResign: true, radius: 16))
-        title = "全部快捷键"
+        title = tr("全部快捷键")
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         field.delegate = self
         model.willListen = { [weak self] in self?.prepareToListen() == true }
@@ -47,7 +48,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" { close(); return true }
         // 与登记、提示同一个键码：比字母的话，R 不在这个位置的键盘布局上会对不上。
-        if modifiers == .command, KeyCombo(event.keyCode, .command) == MapComponent.retryKey, model.unfinished != nil { model.retry(); return true }
+        if modifiers == .command, KeyCombo(event.keyCode, .command) == MapComponent.retryKey, model.canRetry { model.retry(); return true }
         return super.performKeyEquivalent(with: event)
     }
     func controlTextDidChange(_ notification: Notification) { model.type(field.stringValue) }
@@ -89,7 +90,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         guard isKeyWindow else { return false }
         held = nil   // 上一个还按着就又点了按钮：它的松手不能结束这一次
         if isComposing, let editor = firstResponder as? NSTextView { editor.inputContext?.discardMarkedText(); editor.unmarkText() }
-        AccessibilityNotification.Announcement("按下组合键，Esc 取消").post()
+        AccessibilityNotification.Announcement(tr("按下组合键，Esc 取消")).post()
         return true
     }
     private func stopHearing() { held = nil; model.stopListening() }
@@ -136,14 +137,14 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
     /// - Parameter key: 刚收到的键，先念它。
     private func announce(after key: String? = nil) {
         guard let item = model.selected else {
-            if let key { AccessibilityNotification.Announcement([key, model.message?.title ?? ""].joined(separator: "，")).post() }
+            if let key { AccessibilityNotification.Announcement(MapList.spoken([key, model.message?.title ?? ""])).post() }
             return
         }
         let text = switch item.body {
-        case .title(let name, _, let isOpen, _): "\(name)，\(isOpen ? "已展开" : "已收起")"
-        case .row(let row, _): ([row.spoken] + [row.detail, model.destination?.title ?? ""].filter { !$0.isEmpty }).joined(separator: "，")
+        case .title(let name, _, let isOpen, _): isOpen ? tr("\(name)，已展开") : tr("\(name)，已收起")
+        case .row(let row, _): MapList.spoken([row.spoken] + [row.detail, model.destination?.title ?? ""].filter { !$0.isEmpty })
         case .tail: ""
         }
-        AccessibilityNotification.Announcement([key, text].compactMap(\.self).joined(separator: "，")).post()
+        AccessibilityNotification.Announcement(MapList.spoken([key, text].compactMap(\.self))).post()
     }
 }

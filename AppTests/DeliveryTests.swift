@@ -3,7 +3,7 @@ import AppKit
 import Contracts
 import Foundation
 import LiveCapture
-@testable import MacToolkit
+@testable import Popdo
 import Selection
 import Synchronization
 import Testing

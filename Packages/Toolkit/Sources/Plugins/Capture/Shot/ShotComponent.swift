@@ -1,31 +1,32 @@
 import AppKit
 import Contracts
 import Selection
+import Words
 
 /// 区域、窗口、全屏截图。选区与采集归选区服务，这里决定选完之后做什么。
 public final class ShotComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
-        id: "capture.shot", title: "截图", summary: "截取区域、窗口或整块屏幕，复制、保存 PNG 或交给其他工具", enabledByDefault: true,
+        id: "capture.shot", title: name("截图"), summary: tr("截取区域、窗口或整块屏幕，复制、保存 PNG 或交给其他工具"), enabledByDefault: true,
         actions: [
-            shot("capture.shot.region", "区域截图", ["截图", "截屏"], order: 10, key: KeyCombo(1, [.control, .command])),   // ⌃⌘S
-            shot("capture.shot.window", "窗口截图", ["截取窗口"], symbol: "macwindow", order: 11),
-            shot("capture.shot.display", "全屏截图", ["截取整屏"], symbol: "display", order: 12),
-            shot("capture.shot.region.after3", "3 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 13),
-            shot("capture.shot.region.after5", "5 秒后区域截图", ["延时截图", "倒计时截图"], symbol: "timer", order: 14),
-            .fixedKey("capture.shot.copyAndFinish", "复制", in: .selection, KeyCombo(36)),
-            .fixedKey("capture.shot.key.save", "保存", in: .selection, KeyCombo(1, .command)),
-            .fixedKey("capture.shot.key.center", "从中央开始", in: .selection, KeyCombo(49)),
-            .fixedKey("capture.shot.key.switchScreen", "换屏", in: .selection, KeyCombo(48)),
-            .fixedKey("capture.shot.key.move.up", "移动 1 像素", in: .selection, KeyCombo(126)),
-            .fixedKey("capture.shot.key.move.down", "移动 1 像素", in: .selection, KeyCombo(125)),
-            .fixedKey("capture.shot.key.move.left", "移动 1 像素", in: .selection, KeyCombo(123)),
-            .fixedKey("capture.shot.key.move.right", "移动 1 像素", in: .selection, KeyCombo(124)),
-            .fixedKey("capture.shot.cancel", "取消", in: .selection, KeyCombo(53)),
+            shot("capture.shot.region", name("区域截图"), synonyms("截图、截屏"), order: 10, key: KeyCombo(1, [.control, .command])),   // ⌃⌘S
+            shot("capture.shot.window", name("窗口截图"), synonyms("截取窗口"), symbol: "macwindow", order: 11),
+            shot("capture.shot.display", name("全屏截图"), synonyms("截取整屏"), symbol: "display", order: 12),
+            shot("capture.shot.region.after3", name("3 秒后区域截图"), synonyms("延时截图、倒计时截图"), symbol: "timer", order: 13),
+            shot("capture.shot.region.after5", name("5 秒后区域截图"), synonyms("延时截图、倒计时截图"), symbol: "timer", order: 14),
+            .fixedKey("capture.shot.copyAndFinish", tr("复制"), in: .selection, KeyCombo(36)),
+            .fixedKey("capture.shot.key.save", tr("保存"), in: .selection, KeyCombo(1, .command)),
+            .fixedKey("capture.shot.key.center", tr("从中央开始"), in: .selection, KeyCombo(49)),
+            .fixedKey("capture.shot.key.switchScreen", tr("换屏"), in: .selection, KeyCombo(48)),
+            .fixedKey("capture.shot.key.move.up", tr("移动 1 像素"), in: .selection, KeyCombo(126), group: "move"),
+            .fixedKey("capture.shot.key.move.down", tr("移动 1 像素"), in: .selection, KeyCombo(125), group: "move"),
+            .fixedKey("capture.shot.key.move.left", tr("移动 1 像素"), in: .selection, KeyCombo(123), group: "move"),
+            .fixedKey("capture.shot.key.move.right", tr("移动 1 像素"), in: .selection, KeyCombo(124), group: "move"),
+            .fixedKey("capture.shot.cancel", tr("取消"), in: .selection, KeyCombo(53)),
         ],
         optional: [Capability.handoff.id, Capability.imageFiles.id],
-        permissions: [.screenCapture: "截图时才读取屏幕"], symbol: "dot.viewfinder")
+        permissions: [.screenCapture: tr("截图时才读取屏幕")], symbol: "dot.viewfinder")
 
-    private nonisolated static func shot(_ id: ActionID, _ title: String, _ aliases: [String], symbol: String = "dot.viewfinder",
+    private nonisolated static func shot(_ id: ActionID, _ title: Name, _ aliases: Synonyms, symbol: String = "dot.viewfinder",
                                          order: Int, key: KeyCombo? = nil) -> ActionDescriptor {
         ActionDescriptor(id: id, title: title, aliases: aliases, symbol: symbol, produces: [.image],
                          requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,
@@ -56,7 +57,7 @@ public final class ShotComponent: Component {
         guard let options = Self.options(for: call.action) else { throw .notAccepted }
         // 换一种模式再触发也回到已有的那次。不报占用：宿主的失败提示窗会被压在选区层下面。
         if let running {
-            let note = "先完成这次截图"
+            let note = tr("先完成这次截图")
             if !running.shot.reveal(note: note) { remind(note) }
             throw .cancelled
         }

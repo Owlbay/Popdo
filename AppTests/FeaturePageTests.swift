@@ -1,10 +1,11 @@
 import AppKit
 import Contracts
 import Foundation
-@testable import MacToolkit
 import PluginRuntime
+@testable import Popdo
 import SwiftUI
 import Testing
+import Words
 
 /// 测试组件共用的行为，按组件编号取。
 @MainActor private final class Part {
@@ -70,6 +71,22 @@ extension Fake {
     let context: ComponentContext
     init(context: ComponentContext) throws(ActionError) { self.context = context }
 }
+/// 取字的两样搭配名称相同，能力不同。
+@MainActor private final class Taker: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "mate.taker", title: "取字", enabledByDefault: true, actions: [], optional: ["mate.one", "mate.two"])
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
+@MainActor private final class MateA: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "mate.a", title: "识字", enabledByDefault: true, actions: [], provides: ["mate.one"])
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
+@MainActor private final class MateB: Fake {
+    nonisolated static let manifest = ComponentManifest(id: "mate.b", title: "识字", enabledByDefault: true, actions: [], provides: ["mate.two"])
+    let context: ComponentContext
+    init(context: ComponentContext) throws(ActionError) { self.context = context }
+}
 
 @MainActor private final class Permissions: PermissionAccess {
     var granted: Set<Permission> = [], asked: Set<Permission> = []
@@ -94,6 +111,36 @@ extension Fake {
             }
         }
     }
+    /// 名称相同的两样搭配各占一行。
+    @Test func 搭配按能力认_同名的都列出来_关掉哪个变哪行() async throws {
+        let registrations = [Registration(plugin: "mate", components: [Taker.self, MateA.self, MateB.self])]
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                              permissions: Permissions(), focus: FakeDesk().focus, registrations: registrations,
+                              plugins: Composition.plugins(from: [PluginManifest(id: "mate", title: "搭", components: [])], registrations))
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.id) == ["mate.one", "mate.two"] && app.pluginCenter.partners(of: Taker.manifest).map(\.title) == ["识字", "识字"])
+        let page = Offstage(FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "mate"), width: 636, height: 560)
+        func mates() -> [String] { page.texts.filter { $0.hasPrefix("可搭配「识字」") } }
+        #expect(mates() == ["可搭配「识字」", "可搭配「识字」"], "\(page.texts)")
+        // 编号重复要到画好之后再变才画错。
+        await app.pluginCenter.setComponent("mate.b", on: false)
+        #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.isOn) == [true, false])
+        for _ in 0..<10 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
+        #expect(mates() == ["可搭配「识字」", "可搭配「识字」，未开启"], "\(page.texts)")
+    }
+    /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。名称放进句子里只大写句首，作标题时每个实词大写。
+    @Test(.enabled(if: Words.language == .en)) func 英文里设置读不出来是整句_勾选面板的标题大写() async throws {
+        let registrations = [Registration(plugin: "film", components: [Film.self, Translate.self])]
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
+                              permissions: Permissions(), focus: FakeDesk().focus, registrations: registrations,
+                              plugins: Composition.plugins(from: [PluginManifest(id: "film", title: "Record", symbol: "record.circle", components: [])], registrations))
+        app.pluginCenter.start(); defer { app.pluginCenter.stop() }
+        #expect(app.pluginCenter.hostItems.map(\.damaged) == ["Feature switches can’t be read", "Couldn’t read shortcut settings", "Service settings can’t be read"])
+        #expect(app.pluginCenter.hostItems.map(\.title) == ["Feature Switches", "Shortcut Settings", "Service Settings"])
+        await app.pluginCenter.setPlugin("film", on: true)
+        let sheet = Offstage(ChooseComponentsView(plugin: try #require(app.pluginCenter.choosing)) { _ in }, width: 420)
+        #expect(sheet.texts.contains("Which Features of “Record” Do You Want to Turn On?"), "\(sheet.texts)")
+    }
     @Test(arguments: [("film", "features"), ("features", "film"), ("features", "别的页")]) func 面板开着时换页_不带到别的页(from: String, to: String) async throws {
         let registrations = [Registration(plugin: "film", components: [Film.self, Translate.self])]
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder,
@@ -115,7 +162,7 @@ extension Fake {
     private let folder = temporaryFolder(), defaults = UserDefaults.fresh, desk = FakeDesk(), permissions = Permissions(), shell = RecordingShell()
     private let shoot: Part, board: Part, reader: Part
     private var restarts = 0
-    private var settings: TapSettingsWindow?
+    private var settings: PopdoSettingsWindow?
     init() { Part.parts = [:]; shoot = Part.of("page.shoot"); board = Part.of("page.board"); reader = Part.of("page.reader") }
     isolated deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -130,7 +177,7 @@ extension Fake {
         return app
     }
     private func present(_ app: Composition, _ page: String) throws -> NSWindow {
-        let settings = TapSettingsWindow(focus: desk.focus, autosaveName: "") { [weak self] in app.pluginCenter.entries(shortcuts: app.shortcuts) { self?.restarts += 1 } }
+        let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") { [weak self] in app.pluginCenter.entries(shortcuts: app.shortcuts) { self?.restarts += 1 } }
         self.settings = settings
         app.attachDialogs { [weak settings] in settings?.window }
         settings.present(page)

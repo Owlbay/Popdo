@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Contracts
 import StillCapture
+import Words
 
 /// 一块屏幕：身份、名称，加上它在 AppKit 全局坐标里的位置。
 struct LiveScreen: Equatable {
@@ -63,7 +64,7 @@ struct LivePlace: Equatable {
     private static func windows(_ screen: LiveScreen) -> [LiveWindow] {
         ScreenTargets.windows(on: screen.display).map { LiveWindow(window: $0.window, app: name(of: $0.window), frame: $0.frame) }
     }
-    static func name(of window: ScreenTarget.Window) -> String { NSRunningApplication(processIdentifier: window.processID)?.localizedName ?? "窗口" }
+    static func name(of window: ScreenTarget.Window) -> String { NSRunningApplication(processIdentifier: window.processID)?.localizedName ?? tr(key: .init("window.one", defaultValue: "窗口", comment: "单独一扇窗")) }
     private static func place(_ target: ScreenTarget) -> LivePlace? {
         guard ScreenTargets.isCurrent(target) else { return nil }
         let screens = screens()

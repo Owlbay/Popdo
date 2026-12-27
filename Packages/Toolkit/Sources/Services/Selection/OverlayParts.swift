@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import Look
+import Words
 
 /// 冻结画面、压暗与各种框。用图层而不用 `draw`，拖动时不必重画整屏位图。
 final class Canvas: NSView {
@@ -35,9 +36,10 @@ final class Canvas: NSView {
             for part in [image, dim, ink, gold, corners] { part.frame = bounds; part.contentsScale = scale }
 
             var yellow: CGPath = CGMutablePath(), dark: CGPath = CGMutablePath(), shade = CGPath(rect: bounds, transform: nil)
+            // 区域模式圈出的就是将要截的矩形，照选区画直角细框，只是没有角标。
             // 指向的窗口与点定的窗口相交时，它的框让开点定的那扇，不横穿要截的像素。
             let chosen = shown.selection.map { Self.rounded($0, 12) }
-            for (area, kind, spared) in [(shown.selection, shown.kind, nil), (shown.outline, .window, chosen)] as [(CGRect?, OverlayView.Kind, CGPath?)] {
+            for (area, kind, spared) in [(shown.selection, shown.kind, nil), (shown.outline, shown.kind == .region ? .region : .window, chosen)] as [(CGRect?, OverlayView.Kind, CGPath?)] {
                 guard let area else { continue }
                 func add(_ rect: CGRect, _ width: CGFloat, radius: CGFloat = 0, to path: inout CGPath) {
                     let stroke = Self.rounded(rect, radius).copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
@@ -100,7 +102,7 @@ final class Canvas: NSView {
 struct Words: Equatable {
     var main: String, detail = ""
     /// 旁白念的。
-    var spoken: String { detail.isEmpty ? main : "\(main)，\(detail)" }
+    var spoken: String { detail.isEmpty ? main : tr("\(main)，\(detail)") }
 }
 
 /// 尺寸标签、名称牌与提示。不挡鼠标，压在选区上也能照常拖动。
@@ -145,7 +147,7 @@ final class SwitchButton: Badge {
     init(run: @escaping () -> Void) {
         self.run = run
         super.init(height: 28, font: .systemFont(ofSize: 13, weight: .medium), inset: 12)
-        words = Words(main: "改截这块")
+        words = Words(main: tr("改截这块"))
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(words.main)
@@ -241,7 +243,7 @@ final class ToolbarContainer: NSView {
         layer?.addSublayer(ring)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
-        setAccessibilityLabel("截图工具栏")
+        setAccessibilityLabel(tr("截图工具栏"))
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     /// 使用方要上下摆几条（工具栏下面再放一条失败提示）时，每条自带底板，这里就不再垫。

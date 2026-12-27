@@ -1,3 +1,4 @@
+import AppWords
 import Contracts
 import Look
 import SwiftUI
@@ -13,7 +14,7 @@ struct ChooseComponentsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("打开「\(plugin.title)」的哪些功能？").font(.headline)
+            Text(tr("打开「\(plugin.title)」的哪些功能？")).font(.headline)
             List(plugin.components, selection: $selection) { row in
                 Toggle(isOn: Binding(get: { chosen.contains(row.id) }, set: { _ in toggle(row.id) })) {
                     Text(row.title)
@@ -22,12 +23,12 @@ struct ChooseComponentsView: View {
             }
             .listStyle(.bordered).scrollContentBackground(.hidden).frame(minHeight: 120)
             .focused($isListFocused)
-            .accessibilityLabel("可选功能")
+            .accessibilityLabel(tr("可选功能"))
             .onKeyPress(.space) { selection.map(toggle); return selection == nil ? .ignored : .handled }
             HStack {
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("打开") { open(chosen); dismiss() }.keyboardShortcut(.defaultAction).disabled(chosen.isEmpty)
+                Button(tr("取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr(key: .init("feature.on", defaultValue: "打开", comment: "首次开启功能时勾完组件后的按钮"))) { open(chosen); dismiss() }.keyboardShortcut(.defaultAction).disabled(chosen.isEmpty)
             }
         }
         .padding(20).frame(width: 420).background(.page)

@@ -1,6 +1,7 @@
 import Contracts
 import Foundation
 import SearchCommon
+import Words
 
 /// 已添加目录的独立名称索引（FIL-01、FIL-02、FIL-05、FIL-06）。主线程上只有这一层：照目录清单对账、开关监听、一批批派活；
 /// 看磁盘在 `FileTree`，写库在 `IndexStore`，查询在 `IndexReader`。
@@ -19,6 +20,7 @@ import SearchCommon
 
     private var settings = FilesSettings()
     private var places: [UUID: Place] = [:], facts: [UUID: RootFacts] = [:]
+    public private(set) var skipped: [CacheRule.Group: Int] = [:]
     private var store: IndexStore?, reader: IndexReader?
     /// 库出了什么事。有它时不听也不写，等用户重试或重建。
     private(set) var failure: StoreFailure?
@@ -30,7 +32,7 @@ import SearchCommon
     private var wantsErase = false, refreshing: Set<UUID> = [], rebuilding: Set<UUID> = []
     private var watches: [UUID: Watch] = [:], mounts: Subscription?
     private var worker: Task<Void, Never>?, job: (any WorkJob)?, hasWork = false, stamp = 0
-    private var shown: [RootStatus] = [], sending: Task<Void, Never>?
+    private var shown: (roots: [RootStatus], skipped: [CacheRule.Group: Int]) = ([], [:]), sending: Task<Void, Never>?
 
     /// 对账与派活都停下了；供测试等待。
     var isIdle: Bool { settling == nil && worker == nil }
@@ -45,8 +47,8 @@ import SearchCommon
     public var roots: [RootStatus] {
         settings.roots.map { record in
             let place = places[record.id], facts = facts[record.id], display = display(record)
-            return RootStatus(id: record.id, title: record.title, symbol: record.symbol, path: place?.plan.path, display: display, count: facts?.count ?? 0,
-                              total: facts?.total, bytes: facts?.bytes ?? 0, checkedAt: facts?.checkedAt, isWatched: isWatched(record))
+            return RootStatus(id: record.id, title: record.shownTitle, symbol: record.symbol, path: place?.plan.path, display: display, count: facts?.count ?? 0,
+                              total: facts?.total, bytes: facts?.bytes ?? 0, checkedAt: facts?.checkedAt, isWatched: isWatched(record), unreadable: display == .unreadable ? facts?.unreadable : nil)
         }
     }
     /// 先说要用户处理的，再说正在做的。
@@ -65,7 +67,7 @@ import SearchCommon
             if case .deferred(let reason)? = job?.state { return .deferred(reason) }
             return facts.mode == Schema.Mode.scanning ? .scanning : facts.mode == Schema.Mode.rebuilding ? .rebuilding : .checking
         }
-        return facts.hasUnreadable ? .unreadable : .current
+        return facts.unreadable != nil ? .unreadable : .current
     }
     private func isWatched(_ record: RootRecord) -> Bool {
         let relative = places[record.id]?.plan.relative ?? record.relative
@@ -90,7 +92,7 @@ import SearchCommon
     }
     private func send() {
         let roots = roots
-        if roots != shown { shown = roots; changes.send() }
+        if (roots, skipped) != shown { shown = (roots, skipped); changes.send() }
     }
 
     // MARK: 对账
@@ -124,7 +126,7 @@ import SearchCommon
         guard wantsErase else { return }
         // 已经说了没清成，之后点「重试」就不能再悄悄清掉。
         wantsErase = false
-        throw isClosed || !owner.isActive ? .cancelled : .failed(.file, "目录索引删不掉")
+        throw isClosed || !owner.isActive ? .cancelled : .failed(.file, tr("目录索引删不掉"))
     }
 
     /// 同时只有一次在做；做的时候又有变化，做完再来一遍。
@@ -138,24 +140,24 @@ import SearchCommon
         }
     }
     private func settleOnce() async {
-        let records = settings.roots, excludes = settings.excludes
+        let records = settings.roots, excludes = settings.excludes, off = settings.offCacheGroups
         do {
             if let failure {
                 await stopWorker(); await stopWatches()
                 if failure != .corrupt || didRepair { await store?.close(); return announce(now: true) }
                 didRepair = true
                 await reader?.close()
-                try await write("修复目录索引") { try await $0.setAside() }
-                self.failure = nil; facts = [:]
+                try await write(tr("修复目录索引")) { try await $0.setAside() }
+                self.failure = nil; facts = [:]; skipped = [:]
             }
             if wantsErase {
                 await stopWorker(); await stopWatches()
                 await reader?.close()
-                try await write("清除目录索引") { try await $0.erase() }
-                wantsErase = false; didRepair = false; facts = [:]
+                try await write(tr("清除目录索引")) { try await $0.erase() }
+                wantsErase = false; didRepair = false; facts = [:]; skipped = [:]
             }
             if records.isEmpty, try !FileManager.default.fileExists(atPath: folder().appending(path: Schema.file).path) { return }
-            let found = try await owner.run("查看目录", work: { [disk, volumes] in records.map { Self.look(at: $0, disk, volumes) } }, commit: { $0 })
+            let found = try await owner.run(tr("查看目录"), work: { [disk, volumes] in records.map { Self.look(at: $0, disk, volumes) } }, commit: { $0 })
             if records != settings.roots { settlesAgain = true; return }
             places = Dictionary(zip(records.map(\.id), found), uniquingKeysWith: { first, _ in first })
 
@@ -163,14 +165,14 @@ import SearchCommon
             for (key, watch) in watches where wanted[key]?.volume != watch.volume || wanted[key]?.plan.relative != watch.relative { await stop(key) }
             let starting = wanted.filter { watches[$0.key] == nil }
             // 先取事件位置、开监听，再枚举：扫描途中的改动不会落在两者之间。
-            let (report, starts) = try await write("核对目录清单") { [feed] store in
-                try await store.sync(found.map(\.plan), excludes: excludes, feeds: starting.compactMapValues { place in place.volume.map(feed.position) })
+            let (report, starts) = try await write(tr("核对目录清单")) { [feed] store in
+                try await store.sync(found.map(\.plan), excludes: excludes, off: off, feeds: starting.compactMapValues { place in place.volume.map(feed.position) })
             }
             if isClosed { return }
             for (key, start) in starts { if let place = starting[key], let volume = place.volume { watch(key, place.plan.relative, on: volume, after: start) } }
             accept(report, isSettling: true)
-            for root in refreshing { refreshing.remove(root); accept(try await write("刷新目录") { try await $0.refresh(root) }) }
-            for root in rebuilding { rebuilding.remove(root); accept(try await write("重建目录索引") { try await $0.rebuild(root) }) }
+            for root in refreshing { refreshing.remove(root); accept(try await write(tr("刷新目录")) { try await $0.refresh(root) }) }
+            for root in rebuilding { rebuilding.remove(root); accept(try await write(tr("重建目录索引")) { try await $0.rebuild(root) }) }
             announce(now: true)
         } catch let error as StoreFailure { fail(error) } catch {
             // 停用、取消不算。取不到存放的目录才是真的写不了。
@@ -218,11 +220,11 @@ import SearchCommon
         let task = Task { [weak self] in
             for await batch in batches {
                 guard let self, !Task.isCancelled else { return }
-                do { if let report = try await write("记下改动", { try await $0.take(batch, for: key) }) { accept(report) } }
+                do { if let report = try await write(tr("记下改动"), { try await $0.take(batch, for: key) }) { accept(report) } }
                 catch let error as StoreFailure { return fail(error) } catch { return }
             }
         }
-        watches[key] = Watch(volume: volume, relative: relative, task: task, hold: owner.ledger.hold(label: "目录监听", for: owner))
+        watches[key] = Watch(volume: volume, relative: relative, task: task, hold: owner.ledger.hold(label: tr("目录监听"), for: owner))
     }
     private func stop(_ key: UUID) async {
         guard let watch = watches.removeValue(forKey: key) else { return }
@@ -241,7 +243,7 @@ import SearchCommon
         let job: any WorkJob, waiting: Subscription
         do throws(ActionError) {
             let workload = try context.service(.workload)
-            job = try workload.begin("目录索引", .background, writingTo: folder())
+            job = try workload.begin(tr("目录索引"), .background, writingTo: folder())
             waiting = workload.changes.observe { [weak self] in self?.announce(now: true) }
         } catch { return fail(.other(-1)) }
         self.job = job
@@ -251,7 +253,7 @@ import SearchCommon
                     try await job.turn()
                     // 清单刚变或有目录不对劲，等对完账再派：用户按了暂停的，一批都不能多做。
                     if settling != nil { break }
-                    accept(try await write("扫描目录") { try await $0.step() })
+                    accept(try await write(tr("扫描目录")) { try await $0.step() })
                 } catch let error as StoreFailure { fail(error) } catch { break }
             }
             waiting.cancel(); job.finish()
@@ -272,6 +274,7 @@ import SearchCommon
         if report.stamp > stamp {
             stamp = report.stamp; hasWork = report.hasWork
             if let new = report.roots { facts = new.filter { places[$0.key] != nil } }
+            if let new = report.skipped { skipped = new.reduce(into: [:]) { if let group = CacheRule.named($1.key)?.group { $0[group, default: 0] += $1.value } } }
         }
         if !report.lost.isEmpty, !isSettling { settle() } else if hasWork { work() } else { job?.finish() }
         announce()
@@ -297,12 +300,13 @@ import SearchCommon
 
     // MARK: 查询
 
-    public func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer {
+    /// 在后台问库。
+    private func read<T: Sendable>(_ body: @escaping @Sendable (IndexReader, [RootView], StopFlag) async throws -> T) async throws(ActionError) -> T {
         // 刚启动，还不知道各个目录在不在。
         if settings.roots.contains(where: { places[$0.id] == nil }) { await settling?.value }
         // 移走又移回、权限给回来，都没有通知：用到的时候再看一眼，回来了就先接上。
         let gone = settings.roots.compactMap { places[$0.id]?.plan }.filter { $0.isLocal && [.missing, .denied].contains($0.reach) }.compactMap(\.path)
-        if !gone.isEmpty, try await owner.run("查看目录", work: { [disk] in gone.contains(where: disk.canEnter) }, commit: { $0 }) {
+        if !gone.isEmpty, try await owner.run(tr("查看目录"), work: { [disk] in gone.contains(where: disk.canEnter) }, commit: { $0 }) {
             settle()
             await settling?.value
         }
@@ -312,35 +316,59 @@ import SearchCommon
         let views = settings.roots.map { root in
             RootView(id: root.id, title: root.title, path: places[root.id]?.plan.path, display: display(root), isPaused: root.isPaused, isLocal: places[root.id]?.volume?.isLocal ?? false)
         }
-        let result = try await owner.run("查目录索引", work: {
-            await withTaskCancellationHandler { () -> Result<Found, StoreFailure> in
-                do { return .success(try await reader.find(query, limit: limit, in: views, by: flag)) } catch { return .failure(error as? StoreFailure ?? .other(-1)) }
+        let result = try await owner.run(tr("查目录索引"), work: {
+            await withTaskCancellationHandler { () -> Result<T, StoreFailure> in
+                do { return .success(try await body(reader, views, flag)) } catch { return .failure(error as? StoreFailure ?? .other(-1)) }
             } onCancel: { flag.raise() }
         }, commit: { $0 })
-        let found: Found
         switch result {
-        case .success(let answer): found = answer
+        case .success(let answer): return answer
         case .failure(.interrupted): throw .cancelled
         case .failure(let error):
             if error == .corrupt { fail(error) }
-            throw .failed(.file, "目录索引读不出来")
+            throw .failed(.file, tr("目录索引读不出来"))
         }
+    }
+    private func find(_ query: FileQuery, limit: Int, isSkipped: Bool) async throws(ActionError) -> Found {
+        let found = try await read { [now = now()] in try await $0.find(query, limit: limit, isSkipped: isSkipped, now: now, in: $1, by: $2) }
         if !found.lost.isEmpty {
             for (key, display) in found.lost { places[key]?.plan.reach = display == .missing ? .missing : .denied }
             announce(now: true)
             settle()
         }
+        return found
+    }
+    public func querySkipped(_ query: FileQuery, limit: Int) async throws(ActionError) -> [FileHit] {
+        let hits = try await find(query, limit: limit, isSkipped: true).hits
+        return hits.filter { hit in settings.roots.contains { $0.id == hit.root && !display($0).hidesResults } }
+    }
+    public func skips(_ paths: [String]) async throws(ActionError) -> [String: CacheRule.ID] { try await read { reader, roots, _ in try await reader.skips(paths, in: roots) } }
+    public func locate(_ folder: URL) async -> RootRecord? {
+        guard let found = await RootRecord.locate(folder.path, volumes) else { return nil }
+        return settings.roots.first { $0.isSame(as: found, at: places[$0.id]?.plan.path) } ?? found
+    }
+    public func query(_ query: FileQuery, limit: Int) async throws(ActionError) -> IndexAnswer {
+        let found = try await find(query, limit: limit, isSkipped: false)
         // 查的时候目录可能刚断开、撤了权。
         let now = Dictionary(settings.roots.map { ($0.id, display($0)) }, uniquingKeysWith: { first, _ in first })
         func isHidden(_ id: UUID) -> Bool { now[id]?.hidesResults ?? true }
-        var answer = IndexAnswer(hits: found.hits.filter { !isHidden($0.root!) }, stale: found.stale.filter { !isHidden($0) })
+        var answer = IndexAnswer(hits: found.hits.filter { !isHidden($0.root!) }, links: found.links.filter { !isHidden($0.root!) }, stale: found.stale.filter { !isHidden($0) }, counts: found.counts)
+        for hit in found.hits where isHidden(hit.root!) { answer.counts[FileQuery.category(of: hit.name, hit.kind)]?.value -= 1 }
         for id in found.hidden.union(found.hits.compactMap(\.root)) where isHidden(id) { answer.hidden[id] = now[id] }
-        for root in settings.roots where query.place == nil || query.place?.root == root.id {
+        // 限定的目录里面单独添加的，结果也算在内，没扫完一样要说。
+        let outer = query.place?.root.flatMap { places[$0]?.plan }
+        func isAsked(_ id: UUID) -> Bool {
+            guard let place = query.place, place.root != id else { return true }
+            guard let outer, let plan = places[id]?.plan, plan.volume == outer.volume else { return false }
+            return Relative.parts(plan.relative, below: Relative.join(outer.relative, place.path)) != nil
+        }
+        for root in settings.roots where isAsked(root.id) {
             if [.newer, .full, .failed].contains(display(root)) { answer.stopped.insert(root.id); continue }
             guard facts[root.id].map({ $0.mode != Schema.Mode.normal }) ?? true else { continue }
             // 没扫完又看不到的，不能说成没有这个文件。
             if isHidden(root.id) { answer.hidden[root.id] = now[root.id] } else { answer.incomplete.insert(root.id) }
         }
+        if !answer.incomplete.isEmpty || !answer.stopped.isEmpty { for category in answer.counts.keys { answer.counts[category]?.isExact = false } }
         return answer
     }
     public func isCurrent(_ hit: FileHit) -> Bool {

@@ -1,4 +1,5 @@
 import AppKit
+import AppWords
 import Combine
 import Contracts
 @_spi(Appearance) import Look
@@ -8,7 +9,7 @@ import SwiftUI
 enum AppearanceMode: String, Codable, CaseIterable {
     case system, light, dark
 
-    var title: String { switch self { case .system: "跟随系统"; case .light: "浅色"; case .dark: "深色" } }
+    var title: String { switch self { case .system: tr("跟随系统"); case .light: tr("浅色"); case .dark: tr("深色") } }
     /// 设给整个应用的；跟随系统时为空。
     var appearance: NSAppearance? {
         switch self { case .system: nil; case .light: NSAppearance(named: .aqua); case .dark: NSAppearance(named: .darkAqua) }
@@ -68,15 +69,17 @@ struct AppearanceOrigin {
     }
 
     func choose(_ mode: AppearanceMode, from origin: AppearanceOrigin) { change(Choice(mode: mode, theme: choice.theme), from: origin) }
+    /// 搜索里换的没有控件可展开，不带动画。
+    func choose(_ mode: AppearanceMode) { change(Choice(mode: mode, theme: choice.theme), from: nil) }
     func choose(_ theme: Theme, from origin: AppearanceOrigin) { change(Choice(mode: choice.mode, theme: theme.id), from: origin) }
 
     /// 选的和现在看起来一样也照做：只存不设的话，系统是深色时从「跟随系统」改「深色」，天亮后会自己变回浅色。
-    private func change(_ new: Choice, from origin: AppearanceOrigin) {
-        let container = RevealContainer.around(origin.view), cover = container.flatMap { looksDifferent(new) ? $0.hold() : nil }
+    private func change(_ new: Choice, from origin: AppearanceOrigin?) {
+        let container = origin.flatMap { RevealContainer.around($0.view) }, cover = container.flatMap { looksDifferent(new) ? $0.hold() : nil }
         choice = new
         apply()
         try? preferences.save(new)
-        if let cover { container?.open(cover, from: origin) }
+        if let cover, let origin { container?.open(cover, from: origin) }
     }
     /// 换了以后看起来会不会变。
     private func looksDifferent(_ new: Choice) -> Bool {

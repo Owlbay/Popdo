@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 /// 一块屏上的取景层。画面是活的，不冻结：只压暗、画框，把鼠标与按键换算成像素交给 `Framing`。
 final class FramingView: NSView {
@@ -20,12 +21,12 @@ final class FramingView: NSView {
         // 全透明的地方系统会把点击放给后面的应用，所以范围里面也垫一层看不出来的底。
         dim.fillColor = NSColor.captureDim.cgColor
         dim.fillRule = .evenOdd
-        caution.words = .init(main: "通知和新窗口也会录进去", isCaution: true)
+        caution.words = .init(main: tr("通知和新窗口也会录进去"), isCaution: true)
         size.run = { [weak self] in self?.chooseScreen(from: $0) }
         for view in [size, caution, hint, bar, pill] { view.isHidden = true; addSubview(view) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect], owner: self))
-        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("选择录制范围")
-        setAccessibilityHelp("空格选定，方向键移动区域，Option 加方向键调整大小，再加 Shift 每次 10 像素。Tab 进入准备条，回车开始，Esc 取消。")
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(tr("选择录制范围"))
+        setAccessibilityHelp(tr("空格选定，方向键移动区域，Option 加方向键调整大小，再加 Shift 每次 10 像素。Tab 进入准备条，回车开始，Esc 取消。"))
         render()
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -71,16 +72,16 @@ final class FramingView: NSView {
         // 窗口目标只录那一扇，别的不会录进去。
         caution.isHidden = size.isHidden || framing.mode == .window || framing.isDragging || framing.plan.trails
         hint.isHidden = !isActive || !isPicking || framing.place != nil || framing.mode == .display
-        hint.words = .init(main: framing.mode == .window ? "点按窗口" : "拖动框选")
-        setAccessibilityValue(framing.size ?? "尚未选定")
+        hint.words = .init(main: framing.mode == .window ? tr("点按窗口") : tr("拖动框选"))
+        setAccessibilityValue(framing.size ?? tr("尚未选定"))
         window?.invalidateCursorRects(for: self)
         needsLayout = true
     }
     private func stripContent(_ stage: Framing.Stage) -> StatusStrip.Content? {
         let framing = framing
         return switch stage {
-        case .noting(let text): .init(.warning, text, buttons: [.init("返回", isPrimary: false) { framing.send(.cancel) }, .init("预览") { framing.proceed() }])
-        case .lost: .init(.failure, "窗口已关闭", buttons: [.init("重新选") { framing.proceed() }, .init("取消", symbol: "xmark") { framing.send(.cancel) }])
+        case .noting(let text): .init(.warning, text, buttons: [.init(tr("返回"), isPrimary: false) { framing.send(.cancel) }, .init(tr("预览")) { framing.proceed() }])
+        case .lost: .init(.failure, tr("窗口已关闭"), buttons: [.init(tr("重新选")) { framing.proceed() }, .init(tr("取消"), symbol: "xmark") { framing.send(.cancel) }])
         case .choosing, .counting: nil
         }
     }
@@ -113,6 +114,7 @@ final class FramingView: NSView {
         chosen.show(place == nil ? nil : style, place ?? .zero, scale: scale)
         pointed.show(outline == nil ? nil : .window, outline ?? .zero, scale: scale)
 
+        bar.fit(room.width - 2 * FramingGeometry.margin)
         let front: NSView = strip ?? bar
         let barSize = strip.map(\.intrinsicContentSize) ?? bar.fittingSize, badges = [size, caution].filter { !$0.isHidden }.map(\.fittingSize)
         let row = CGSize(width: badges.map(\.width).reduce(0, +) + CGFloat(max(0, badges.count - 1)) * 8, height: 26)
@@ -212,7 +214,7 @@ final class FramingPanel: NSPanel {
     init(_ framing: Framing, screen index: Int) {
         view = FramingView(framing, screen: index)
         super.init(contentRect: framing.screens[index].frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = "选择录制范围"
+        title = tr("选择录制范围")
         contentView = view
         initialFirstResponder = view
         // 与菜单同级：高于菜单栏与程序坞，条上弹出的菜单仍能排在它上面。

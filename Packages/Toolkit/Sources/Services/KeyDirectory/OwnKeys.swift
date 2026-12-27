@@ -1,6 +1,6 @@
 import Contracts
 
-/// 宿主喂进来的「一下」自己的一个全局键，只转述，不判断。
+/// 宿主喂进来的 Popdo 自己的一个全局键，只转述，不判断。
 public struct OwnKey: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         /// 已注册成功。录键期间暂时撤下的也算。
@@ -17,8 +17,10 @@ public struct OwnKey: Sendable, Equatable {
         public init(id: ComponentID, title: String) { self.id = id; self.title = title }
     }
     public var id: ActionID, title: String, aliases: [String], symbol: String, combo: KeyCombo, state: State
-    public init(id: ActionID, title: String, aliases: [String] = [], symbol: String = "", combo: KeyCombo, state: State) {
-        self.id = id; self.title = title; self.aliases = aliases; self.symbol = symbol; self.combo = combo; self.state = state
+    /// 其他语言的名称，只供查找。
+    public var searchNames: SearchNames
+    public init(id: ActionID, title: String, aliases: [String] = [], symbol: String = "", combo: KeyCombo, state: State, searchNames: SearchNames = SearchNames()) {
+        self.id = id; self.title = title; self.aliases = aliases; self.symbol = symbol; self.combo = combo; self.state = state; self.searchNames = searchNames
     }
 }
 /// 固定按键的一行。同名的几个键并成一行，编号取第一个的。

@@ -2,7 +2,7 @@ import CaptureEditor
 import CapturePin
 import CommandRouting
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 import Testing
 
 @MainActor @Suite struct 截图动作的入口 {

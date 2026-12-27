@@ -14,11 +14,11 @@ extension Registration {
             }
             app.capabilities.register(.captureProbe) { _ in probe }
             // 与键帽同一份状态、同样的条件：正在录入或没录成时，格子里是录入框，不算。
-            let conflicts = KeyConflicts { [weak app] id in
+            let conflicts = KeyConflicts(find: { [weak app] id in
                 guard let model = app?.shortcuts, let row = model.row(id), case .conflicted(let reason) = row.status, let combo = row.binding?.combo,
                       model.recording != id, model.recorder.failure?.id != id else { return nil }
                 return KeyConflict(combo: combo, reason: reason)
-            }
+            }, combo: { [weak app] in app?.hotkeys.bindings[$0]?.combo })
             app.capabilities.register(.keyConflicts) { _ in conflicts }
         },
         settings: [SettingsSection(component: LayoutComponent.manifest.id, slot: .page(order: 0),

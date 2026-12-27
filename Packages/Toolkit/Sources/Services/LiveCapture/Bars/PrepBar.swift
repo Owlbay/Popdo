@@ -1,5 +1,6 @@
 import AppKit
 import Look
+import Words
 
 extension LivePlan {
     /// 只能框区域、没有别的可选时是长截图的式样：条短，靠范围的右下，牌子在左下，只写尺寸。
@@ -20,7 +21,7 @@ final class PrepBar: FloatingBar {
         self.framing = framing
         content = Self.row()
         super.init(content)
-        setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel("录制")
+        setAccessibilityElement(true); setAccessibilityRole(.toolbar); setAccessibilityLabel(tr("录制"))
         update()
     }
 
@@ -40,6 +41,18 @@ final class PrepBar: FloatingBar {
         if let focused, let back = keyStops.first(where: { $0.identifier == focused }) { window?.makeFirstResponder(back) }
         superview?.needsLayout = true
     }
+    /// 应用与麦克风的名称可以很长：整条超过 `width` 时从长的那个截起，「开始」不能被挤出屏幕。
+    func fit(_ width: CGFloat) {
+        let names = content.arrangedSubviews.compactMap { $0 as? PrepButton }.filter { $0.isNamed }.sorted { $0.wordsWidth < $1.wordsWidth }
+        let bare = fittingSize.width - names.map { min($0.wordsWidth, $0.limit) }.reduce(0, +)
+        var left = width - bare
+        let fits = names.map(\.wordsWidth).reduce(0, +) <= left
+        for (index, name) in names.enumerated() {
+            // 短的用不完的让给长的。再挤也留一个省略号的地方。
+            name.limit = fits ? .infinity : max(16, (left / CGFloat(names.count - index)).rounded(.down))
+            left -= min(name.wordsWidth, name.limit)
+        }
+    }
     /// 分段｜取景方式｜声音｜倒计时｜使用者的按钮、取消、开始。空的一组连同竖线一起不出现。
     private func views(_ shown: Shown) -> [NSView] {
         let framing = framing, plan = framing.plan
@@ -52,26 +65,26 @@ final class PrepBar: FloatingBar {
         }
         if plan.modes.count > 1 {
             groups[1] = plan.modes.map { mode in
-                let (name, symbol) = switch mode { case .display: ("全屏", "display"); case .window: ("窗口", "macwindow"); case .region: ("区域", "rectangle.dashed") }
+                let (name, symbol) = switch mode { case .display: (tr("全屏"), "display"); case .window: (tr(key: .init("window.one", defaultValue: "窗口", comment: "单独一扇窗")), "macwindow"); case .region: (tr("区域"), "rectangle.dashed") }
                 return PrepButton(.icon(isPicked: mode == shown.mode), name: name, symbol: symbol, id: "mode.\(mode.rawValue)") { _ in framing.choose(mode) }
             }
         }
         if let range = shown.system {
             groups[2].append(range.isEmpty
-                ? PrepButton(.icon(isPicked: false), name: "系统声音：关", symbol: "speaker.slash", id: "system") { _ in framing.system = true }
-                : PrepButton(.pop(isFilled: true), name: "系统声音：\(range)", words: range, symbol: "speaker.wave.2", id: "system") { Self.open(Self.systemMenu(framing), from: $0) })
+                ? PrepButton(.icon(isPicked: false), name: tr("系统声音：关"), symbol: "speaker.slash", id: "system") { _ in framing.system = true }
+                : PrepButton(.pop(isFilled: true), name: tr("系统声音：\(range)"), words: range, symbol: "speaker.wave.2", id: "system") { Self.open(Self.systemMenu(framing), from: $0) })
         }
         if let device = shown.microphone {
             groups[2].append(device.isEmpty
-                ? PrepButton(.icon(isPicked: false), name: "麦克风：关", symbol: "mic.slash", id: "microphone") { _ in framing.send(.defaultMicrophone) }
-                : PrepButton(.pop(isFilled: true), name: "麦克风：\(device)", words: device, symbol: "mic", id: "microphone") { Self.open(Self.microphoneMenu(framing), from: $0) })
+                ? PrepButton(.icon(isPicked: false), name: tr("麦克风：关"), symbol: "mic.slash", id: "microphone") { _ in framing.send(.defaultMicrophone) }
+                : PrepButton(.pop(isFilled: true), name: tr("麦克风：\(device)"), words: device, symbol: "mic", id: "microphone") { Self.open(Self.microphoneMenu(framing), from: $0) })
         }
         if plan.countsDown {
-            groups[3] = [PrepButton(.pop(isFilled: false), name: "倒计时：\(shown.countdown.title)", words: shown.countdown.title, symbol: "timer", id: "countdown") { Self.open(Self.countdownMenu(framing), from: $0) }]
+            groups[3] = [PrepButton(.pop(isFilled: false), name: tr("倒计时：\(shown.countdown.title)"), words: shown.countdown.title, symbol: "timer", id: "countdown") { Self.open(Self.countdownMenu(framing), from: $0) }]
         }
         if let refusal = shown.refusal { groups[4].append(Caution(refusal)) }
         let hasTail = !groups[4].isEmpty
-        let cancel = FloatingBarButton("取消", symbol: "xmark", key: "Esc") { framing.send(.cancel) }
+        let cancel = FloatingBarButton(tr("取消"), symbol: "xmark", key: "Esc") { framing.send(.cancel) }
         cancel.identifier = .init("cancel")
         let start = PrepButton(.start, name: plan.startTitle, words: plan.trails ? plan.startTitle + " ⏎" : plan.startTitle, id: "start") { _ in framing.send(.start) }
         start.isEnabled = shown.isReady
@@ -85,11 +98,11 @@ final class PrepBar: FloatingBar {
 
     private static func open(_ menu: NSMenu, from button: NSView) { menu.popUp(positioning: nil, at: CGPoint(x: 0, y: button.bounds.height + 6), in: button) }
     static func systemMenu(_ framing: Framing) -> NSMenu {
-        menu([LiveMenuItem(framing.systemRange, isOn: true) {}, .separator(), LiveMenuItem("不录系统声音") { framing.system = false }])
+        menu([LiveMenuItem(framing.systemRange, isOn: true) {}, .separator(), LiveMenuItem(tr("不录系统声音")) { framing.system = false }])
     }
     static func microphoneMenu(_ framing: Framing) -> NSMenu {
         menu((framing.devices?() ?? []).map { device in LiveMenuItem(device.name, isOn: device.id == framing.microphone?.id) { framing.send(.microphone(device.id)) } }
-            + [.separator(), LiveMenuItem("不录麦克风") { framing.send(.microphone(nil)) }])
+            + [.separator(), LiveMenuItem(tr("不录麦克风")) { framing.send(.microphone(nil)) }])
     }
     static func countdownMenu(_ framing: Framing) -> NSMenu {
         menu(LiveCountdown.allCases.map { time in LiveMenuItem(time.title, isOn: time == framing.countdown) { framing.choose(time) } })
@@ -120,7 +133,7 @@ final class LiveBadge: FloatingPlate {
         var main: String, detail = "", isCaution = false
         /// 点了能换屏幕。
         var isMenu = false
-        var spoken: String { detail.isEmpty ? main : "\(main)，\(detail)" }
+        var spoken: String { detail.isEmpty ? main : tr("\(main)，\(detail)") }
     }
     private let height: CGFloat, font: NSFont
     var run: ((LiveBadge) -> Void)?
@@ -133,13 +146,13 @@ final class LiveBadge: FloatingPlate {
         didSet {
             guard words != oldValue else { return }
             setAccessibilityRole(words.isMenu ? .popUpButton : .staticText)
-            if words.isMenu { setAccessibilityLabel("屏幕：\(words.main)") } else { setAccessibilityValue(words.spoken) }
+            if words.isMenu { setAccessibilityLabel(tr("屏幕：\(words.main)")) } else { setAccessibilityValue(words.spoken) }
             needsDisplay = true; superview?.needsLayout = true
         }
     }
     private func text(_ words: String, _ color: NSColor) -> NSAttributedString { NSAttributedString(string: words, attributes: [.font: font, .foregroundColor: color]) }
-    /// 名称可以很长，只画前 240 点。
-    private var mainWidth: CGFloat { min(240, ceil(text(words.main, .labelColor).size().width)) }
+    /// 名称可以很长，只画前 240 点；提醒是自己写的，要写全。
+    private var mainWidth: CGFloat { min(words.isCaution ? .infinity : 240, ceil(text(words.main, .labelColor).size().width)) }
     override var fittingSize: NSSize {
         let parts = [words.isCaution ? 14 : nil, mainWidth, words.isMenu ? 14 : nil, words.detail.isEmpty ? nil : ceil(text(words.detail, .labelColor).size().width)].compactMap(\.self)
         return NSSize(width: 20 + parts.reduce(0, +) + 8 * CGFloat(parts.count - 1), height: height)

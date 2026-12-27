@@ -2,6 +2,7 @@ import AppKit
 import Contracts
 import Look
 import SwiftUI
+import Words
 
 /// 语音输入页里听写自己的两组。快捷键那一行由宿主按清单列在它上面。
 public struct DictationSettingsView: View {
@@ -16,22 +17,22 @@ public struct DictationSettingsView: View {
         VStack(spacing: cardGroupSpacing) {
             CardGroup {
                 if model.hasServices {
-                    row("识别") {
-                        ChoiceMenu("识别", model.recognitions, selection: model.recognition, placeholder: Tip.noService.text,
-                                   command: .init("服务设置…") { model.openServices() }) { model.recognition = $0 }.fixedSize()
+                    row(tr(key: .init("dictation.recognition", defaultValue: "识别", comment: "听写用哪一家识别"))) {
+                        ChoiceMenu(tr(key: .init("dictation.recognition", defaultValue: "识别", comment: "听写用哪一家识别")), model.recognitions, selection: model.recognition, placeholder: Tip.noService.text,
+                                   command: .init(tr("服务设置…")) { model.openServices() }) { model.recognition = $0 }.fixedSize()
                     }
                 }
-                row("语言", DictationAnchor.language) { MenuButton(name: "语言", title: model.language) { model.languages } }
-                row("麦克风", DictationAnchor.microphone) { MenuButton(name: "麦克风", title: model.input) { model.inputs } }
+                row(tr("语言"), DictationAnchor.language) { MenuButton(name: tr("语言"), title: model.language) { model.languages } }
+                row(tr("麦克风"), DictationAnchor.microphone) { MenuButton(name: tr("麦克风"), title: model.input) { model.inputs } }
             }
             if model.hasInsertion {
                 CardGroup {
-                    row("插入到其他应用") {
+                    row(tr("插入到其他应用")) {
                         if model.lacksAccessibility {
-                            StatusMark(.warning, "缺「辅助功能」权限")
-                            Button("去允许") { model.allow() }.accessibilityLabel("去允许「辅助功能」")
+                            StatusMark(.warning, tr("缺「\(Permission.accessibility.shortName)」权限"))
+                            Button(tr("去允许")) { model.allow() }.accessibilityLabel(tr("去允许「\(Permission.accessibility.shortName)」"))
                         }
-                        Toggle("插入到其他应用", isOn: Binding(get: { model.inserts }, set: { model.setInserts($0) }))
+                        Toggle(tr("插入到其他应用"), isOn: Binding(get: { model.inserts }, set: { model.setInserts($0) }))
                             .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     }
                 }
@@ -49,7 +50,7 @@ public struct DictationSettingsView: View {
 public struct DictationTriggerRow: View {
     public init() {}
     public var body: some View {
-        SettingsRow(.item, "按键方式") { TriggerPicker(action: DictationComponent.start.rawValue, hold: "按住说话", press: "点按开始和停止") }
+        SettingsRow(.item, tr("按键方式")) { TriggerPicker(action: DictationComponent.start.rawValue, hold: tr("按住说话"), press: tr("点按开始和停止")) }
     }
 }
 

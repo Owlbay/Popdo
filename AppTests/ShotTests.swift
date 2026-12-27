@@ -1,7 +1,7 @@
 import AppKit
 @testable import CaptureShot
 import Contracts
-@testable import MacToolkit
+@testable import Popdo
 @testable import Selection
 import StillCapture
 import Testing
@@ -39,7 +39,7 @@ private struct TwoTone: StillCapture {
 
 /// 在跑着的应用里走完整条链路：真实的装配、路由、选区界面、剪贴板编码与存盘。只有屏幕内容、授权与剪贴板的名字是假的。
 @MainActor @Suite(.serialized, .ownsScreen) final class 截图接入 {
-    private let name = "MacToolkitTests-\(UUID().uuidString)", folder = temporaryFolder()
+    private let name = "PopdoTests-\(UUID().uuidString)", folder = temporaryFolder()
     private lazy var pasteboard = NSPasteboard(name: .init(name))
     private let shell = RecordingShell(), permissions = NoPermissions()
     /// 保存面板的替身；nil 即弹出真的面板。
@@ -49,6 +49,8 @@ private struct TwoTone: StillCapture {
     private var app: Composition!
     /// 真的焦点账：用例要看前台有没有被抢走。保存面板与动作记在同一份上。
     private let focus = FocusKeeper()
+    /// 假屏有多宽，点。窄到放不下才有「更多」。
+    private var width: CGFloat = 600
 
     init() {
         permissions.granted = [.screenCapture]
@@ -56,7 +58,7 @@ private struct TwoTone: StillCapture {
         pasteboard.setString("旧内容", forType: .string)
         let fakes = Registration(services: { [unowned self] app in
             let center = SelectionCenter(capture: TwoTone(), curtain: app.curtain, events: app.systemEvents, environment: SelectionEnvironment(
-                screens: { [SelectionScreen(display: .init(id: 1, uuid: "小", pixelWidth: 1200, pixelHeight: 800, scale: 2), frame: CGRect(x: 80, y: 80, width: 600, height: 400))] },
+                screens: { [unowned self] in [SelectionScreen(display: .init(id: 1, uuid: "小", pixelWidth: Int(width) * 2, pixelHeight: 800, scale: 2), frame: CGRect(x: 80, y: 80, width: width, height: 400))] },
                 pointer: { .zero }, isCurrent: { _ in true }, sleep: { _ in }, windowCheck: .seconds(1)))
             app.capabilities.register(.selection) { center.service(for: $0) }
             app.capabilities.register(.clipboard) { [pasteboard] in SystemClipboard(owner: $0, pasteboard: pasteboard) }
@@ -77,6 +79,8 @@ private struct TwoTone: StillCapture {
         func find(_ view: NSView) -> ToolButton? { (view as? ToolButton).flatMap { $0.identifier?.rawValue == id ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
         return toolbar.flatMap(find)
     }
+    /// 直接触发，不经鼠标。
+    private func trigger(_ id: String) throws { let button = try #require(button(id)); _ = button.sendAction(button.action, to: button.target) }
     /// 第一步：触发；第二步：选好（空格从中央开始，600×400 像素）。
     private func open() async throws -> Task<Result<Content, ActionError>, Never> {
         let task = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
@@ -154,6 +158,7 @@ private struct TwoTone: StillCapture {
     }
 
     @Test func 键盘打开更多菜单_菜单在选区层之上_停用时一起收起() async throws {
+        width = 240
         let task = try await open()
         tab(to: "more")
         var level: NSWindow.Level?, titles: [String] = []
@@ -169,7 +174,7 @@ private struct TwoTone: StillCapture {
         // 在事件循环里按，不在测试的任务里按：菜单收起之前那个任务不返回，停用也就轮不到执行。真实按键走的也是事件循环。
         RunLoop.main.perform { [unowned self] in MainActor.assumeIsolated { press(49, " ", in: panel!) } }
         #expect(await isCancelled(task))
-        #expect(try #require(level) >= overlay && titles == ["保存…", "3 秒后重拍", "5 秒后重拍"])
+        #expect(try #require(level) >= overlay && titles == ["3 秒后重拍", "5 秒后重拍"])
         #expect(await eventually { app.ledger.entries(of: "capture.shot").isEmpty } && panel == nil)
     }
 
@@ -179,15 +184,14 @@ private struct TwoTone: StillCapture {
         let wrong = folder.appending(path: "没有这个文件夹/图.png")
         var places = [wrong, wrong, folder.appending(path: "图.png")]
         choose = { [unowned self] in isHidden.append(panel == nil); names.append($0.nameFieldStringValue); return places.removeFirst() }
-        let menu = try #require(button("more")?.menu)
-        menu.performActionForItem(at: 0)
+        try trigger("save")
         #expect(await eventually { toolbar?.status != nil } && panel?.isKeyWindow == true)
         panel!.contentView!.layoutSubtreeIfNeeded()
         try click(#require(button("dismiss")))                           // 浮条在自己按钮的事件循环当中撤掉
         #expect(await eventually { toolbar?.status == nil } && button("copy") != nil && panel?.isKeyWindow == true)
-        menu.performActionForItem(at: 0)
+        try trigger("save")
         #expect(await eventually { toolbar?.status == .failed("没有保存：存不到这里，换个文件夹", again: .save) } && panel?.isKeyWindow == true)
-        #expect(button("copy")?.isHiddenOrHasHiddenAncestor == false && button("more")?.isHiddenOrHasHiddenAncestor == false)
+        #expect(button("copy")?.isHiddenOrHasHiddenAncestor == false && button("save")?.isHiddenOrHasHiddenAncestor == false)
         panel!.contentView!.layoutSubtreeIfNeeded()
         try click(#require(button("again")))
         try await finish(task)
@@ -230,7 +234,7 @@ private struct TwoTone: StillCapture {
         writing = { isWriting = true; _ = await eventually { mayFinish } }
         choose = { [folder] _ in folder.appending(path: "图.png") }
         try #require(app.runtime.liveInstance(of: "capture.shot") as? ShotComponent).remind = { said.append($0) }
-        try #require(button("more")?.menu).performActionForItem(at: 0)
+        try trigger("save")
         try #require(await eventually { isWriting })
         #expect(!isInFront && panel == nil)
         _ = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
@@ -246,7 +250,7 @@ private struct TwoTone: StillCapture {
     /// 弹出真的保存面板。它的层级低于选区层，不让开就会被压住。
     @Test func 真的保存面板出现时选区层已让开_取消后带着键盘回来() async throws {
         let task = try await open()
-        try #require(button("more")?.menu).performActionForItem(at: 0)
+        try trigger("save")
         func saving() -> NSSavePanel? { NSApp.windows.lazy.compactMap { $0 as? NSSavePanel }.first { $0.isVisible } }
         try #require(await eventually { saving() != nil })
         #expect(panel == nil)
@@ -261,5 +265,58 @@ private struct TwoTone: StillCapture {
         press(36, "\r", in: panel!)
         try await finish(task)
         try check(pasteboard.data(forType: .png))
+    }
+}
+
+/// 正式登记的截图、识字、翻译与录制全开着时工具条摆成什么样。窗口不上屏，也不真的截、不真的录。
+@MainActor @Suite(.serialized) final class 截图工具条 {
+    private let folder = temporaryFolder(), app: Composition
+    private var session: ActiveSelection?, width: CGFloat = 1024
+
+    init() throws {
+        let permissions = NoPermissions(), mine = Composition.registrations(only: "capture", "ocr", "translate", "record")
+        permissions.granted = [.screenCapture]
+        app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"), permissions: permissions,
+                          registrations: mine, plugins: Composition.plugins(from: Composition.pluginHeaders, mine))
+        try app.runtime.enable(Set(mine.flatMap(\.components).map { $0.manifest.id }))
+        let center = SelectionCenter(capture: TwoTone(), curtain: app.curtain, events: app.systemEvents, environment: SelectionEnvironment(
+            screens: { [unowned self] in [SelectionScreen(display: .init(id: 1, uuid: "小", pixelWidth: Int(width) * 2, pixelHeight: 1440, scale: 2), frame: CGRect(x: 0, y: 0, width: width, height: 720))] },
+            pointer: { .zero }, isCurrent: { _ in true }, sleep: { _ in }, windowCheck: .seconds(1), isUnseen: true))
+        app.capabilities.register(.selection) { [weak self] in Spy(center.service(for: $0)) { self?.session = $0 } }
+        app.center.onFailure = { Issue.record("不该弹窗：\($0) \($1)") }
+    }
+    isolated deinit { session?.close(); try? FileManager.default.removeItem(at: folder) }
+    @MainActor private final class Spy: SelectionService {
+        let real: any SelectionService, seen: (ActiveSelection) -> Void
+        init(_ real: any SelectionService, _ seen: @escaping (ActiveSelection) -> Void) { self.real = real; self.seen = seen }
+        func begin(_ options: SelectionOptions) async throws(ActionError) -> any SelectionSession {
+            let session = try await real.begin(options)
+            seen(session as! ActiveSelection)
+            return session
+        }
+    }
+    private var overlay: OverlayView? { session?.stages.first?.view }
+    /// 选好画板 Capture 上的那一块。
+    private func open() async throws -> Task<Result<Content, ActionError>, Never> {
+        session = nil
+        let task = try app.center.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        try #require(await eventually { session?.toolbar != nil })
+        overlay!.send(.down(CGPoint(x: 876, y: 424))); overlay!.send(.dragged(CGPoint(x: 1816, y: 664))); overlay!.send(.up)
+        overlay!.layoutSubtreeIfNeeded()
+        return task
+    }
+    private var buttons: [ToolButton] {
+        func find(_ view: NSView) -> [ToolButton] { view.isHidden ? [] : (view as? ToolButton).map { [$0] } ?? view.subviews.flatMap(find) }
+        return overlay?.toolbar.map(find) ?? []
+    }
+    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "裁剪", "识字", "翻译", "钉住", "长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
+
+    @Test(arguments: [1024.0, 1280]) func 全部组件开着_都摆在外面_次序照规格_没有更多(_ width: Double) async throws {
+        self.width = width
+        let task = try await open(), bar = try #require(overlay?.toolbar)
+        #expect(buttons.map(\.toolTip) == Self.tools + ["取消（Esc）", "复制（⏎）"])
+        #expect(bar.frame.width <= 1004 && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
+        session?.close()
+        _ = await task.value
     }
 }
