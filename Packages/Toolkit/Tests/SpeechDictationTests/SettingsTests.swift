@@ -73,6 +73,8 @@ import Words
         #expect(model.languages.count == 5 && desk.engine.asked.isEmpty)
         try choose(menu, "系统")
         #expect(outside.choice == .system && model.recognition == .system)
+        outside.choice = .service("old"); outside.changes.send()
+        #expect(try self.menu(model, desk).selectedItem?.isEnabled == true)   // 选着的那一家坏了，名称也不发灰
         try choose(menu, "服务设置…")
         #expect(desk.bench.fakes.reveal.targets == [.services(purpose: "transcribe")])
     }

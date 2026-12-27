@@ -78,7 +78,7 @@ public struct ChoiceItem<ID: Hashable>: Equatable {
         self.id = id; self.title = title; self.symbol = symbol; self.note = note; self.isEnabled = isEnabled
     }
 }
-/// 系统的弹出菜单，每一项右侧可以写一小段状态，不能选的灰显。SwiftUI 的 `Picker` 做不到单独停用一项。
+/// 系统的弹出菜单，每一项右侧可以写一小段状态，不能选的灰显；正选着的那一项例外，再选它不算。SwiftUI 的 `Picker` 做不到单独停用一项。
 public struct ChoiceMenu<ID: Hashable>: NSViewRepresentable {
     /// 分隔线之后的一个命令，如「手动填写…」。
     public struct Command {
@@ -89,7 +89,7 @@ public struct ChoiceMenu<ID: Hashable>: NSViewRepresentable {
     /// - Parameters:
     ///   - name: 旁白名。
     ///   - placeholder: 什么都没选时按钮上的字。
-    ///   - choose: 重选当前这一项也会调用。没有采纳时，按钮回到 `selection`。
+    ///   - choose: 重选当前这一项也会调用，除非它已经不能选了。没有采纳时，按钮回到 `selection`。
     public init(_ name: String, _ items: [ChoiceItem<ID>], selection: ID?, placeholder: String = "", command: Command? = nil, choose: @escaping (ID) -> Void) {
         self.name = name; self.items = items; self.selection = selection; self.placeholder = placeholder; self.command = command; self.choose = choose
     }
@@ -135,7 +135,7 @@ public final class ChoiceButton: NSPopUpButton {
             menu?.addItem(blank)
             for (index, row) in rows.enumerated() {
                 let item = NSMenuItem(title: row.title, action: nil, keyEquivalent: "")
-                item.tag = index; item.isEnabled = row.isEnabled
+                item.tag = index
                 item.badge = row.note.map { NSMenuItemBadge(string: $0) }
                 if let symbol = row.symbol {
                     item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.preferringMonochrome())
@@ -150,6 +150,8 @@ public final class ChoiceButton: NSPopUpButton {
                 menu?.addItem(item)
             }
         }
+        // 正选着的停用了，系统会把按钮上的名称也画灰，像是整个按钮不能用。分隔线的 `tag` 也是 0，不是第一项。
+        for item in itemArray where item.tag >= 0 && !item.isSeparatorItem { item.isEnabled = rows[item.tag].isEnabled || item.tag == selected }
         revert()
     }
     private func revert() { selectItem(withTag: chosen ?? -1); invalidateIntrinsicContentSize() }
@@ -163,6 +165,6 @@ public final class ChoiceButton: NSPopUpButton {
     @objc private func changed() {
         let tag = selectedTag()
         revert()   // 采纳与否由使用方定，采纳了会再调 `show`
-        if tag == -2 { command?() } else if tag >= 0 { pick(tag) }
+        if tag == -2 { command?() } else if tag >= 0, shown.rows[tag].isEnabled { pick(tag) }
     }
 }

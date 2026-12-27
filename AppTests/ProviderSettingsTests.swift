@@ -159,6 +159,24 @@ import Testing
         let row = try #require(bench.model.preferences.first { $0.id == .translate })
         #expect(row.selected == id && row.trouble == "已删除")
     }
+    /// 原因写在旁边，按钮上的名称不发灰。
+    @Test func 首选的密钥失效了_仍是可用的样子_再选它什么也不发生() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), id = try await bench.add(.youdao, .translate, [.account: "demo-app"], tested: true), other = try await bench.add(.deepL, .translate)
+        try bench.providers.setPreferred(id, for: .translate)
+        bench.wire.reply.status = 401
+        for id in [id, other] {
+            var draft = try #require(bench.providers.draft(of: id)); draft.secret = Secret("\(ProviderBench.key)2")
+            draft.test = await bench.providers.test(draft, on: nil); try await bench.providers.save(draft)
+        }
+        let page = Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 636, height: 700)
+        func menus(_ view: NSView) -> [NSPopUpButton] { (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(menus) }
+        let menu = try #require(menus(page.view).first { $0.titleOfSelectedItem == "有道" }), sent = bench.sent
+        #expect(menu.selectedItem?.isEnabled == true && menu.selectedItem?.badge?.stringValue == "密钥无效" && menu.itemArray.first { $0.title == "DeepL" }?.isEnabled == false)
+        #expect(page.elements.first { $0.value as? String == "有道，密钥无效" }?.isEnabled == true && page.labeled("密钥无效") != nil)   // 旁白念得到原因，不念成停用
+        menu.sendAction(menu.action, to: menu.target)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(bench.sent == sent && bench.asked.isEmpty && bench.model.testing == nil && bench.model.sheet == nil && bench.providers.preferred(for: .translate) == id && menu.titleOfSelectedItem == "有道")
+    }
     /// 名称长得放不下时收的是菜单，状态与「停止」要完整。英文界面用的就是这一条，中文里拿长名字代替。
     @Test func 首选一行放不下时_先收菜单() async throws {
         let bench = ProviderBench(), app = app(bench.secrets)

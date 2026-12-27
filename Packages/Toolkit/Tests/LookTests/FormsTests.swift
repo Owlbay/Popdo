@@ -39,6 +39,33 @@ import ToolkitTestSupport
         button.selectItem(withTag: -2); button.sendAction(button.action, to: button.target)
         #expect(byHand == 1 && chosen == ["c"] && button.selectedTag() == 0)
     }
+    @Test func 一项都没有也能带命令() throws {
+        var byHand = 0
+        let page = Offscreen.host(ChoiceMenu("模型", [ChoiceItem<String>](), selection: nil, placeholder: "选择模型", command: .init("手动填写…") { byHand += 1 }) { _ in Issue.record("没有可选的") }, width: 250)
+        let button = try #require(button(in: page.view))
+        #expect(button.titleOfSelectedItem == "选择模型" && button.itemArray.filter { !$0.isHidden }.map(\.title) == ["", "手动填写…"])
+        button.selectItem(withTag: -2); button.sendAction(button.action, to: button.target)
+        #expect(byHand == 1 && button.titleOfSelectedItem == "选择模型")
+    }
+    @Test func 选着的那一项不能选了_名称不发灰_重选不算_换走才选不了() throws {
+        var chosen: [String] = []
+        func menu(_ selection: String, isEnabled: Bool = false) -> ChoiceMenu<String> {
+            ChoiceMenu("首选", [ChoiceItem("a", "系统"), ChoiceItem("b", "DeepL", symbol: "globe", note: "密钥无效", isEnabled: isEnabled), ChoiceItem("c", "谷歌", note: "已删除", isEnabled: false)], selection: selection) { chosen.append($0) }
+        }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            func picture(_ isEnabled: Bool) -> CFData? { Offscreen.host(menu("b", isEnabled: isEnabled), width: 200, look).image().dataProvider?.data }
+            #expect(picture(false) == picture(true), "\(look.rawValue)")
+        }
+        let host = NSHostingView(rootView: menu("b")), page = Offscreen.host(host, width: 200), button = try #require(button(in: page.view))
+        func states() -> [Bool] { button.itemArray.filter { !$0.isHidden }.map(\.isEnabled) }
+        #expect(states() == [true, true, false] && button.selectedItem?.badge?.stringValue == "密钥无效")
+        button.sendAction(button.action, to: button.target)
+        #expect(chosen.isEmpty && button.titleOfSelectedItem == "DeepL")
+        host.rootView = menu("a"); page.layOut(width: 200)
+        #expect(states() == [true, false, false] && button.titleOfSelectedItem == "系统")
+        button.sendAction(button.action, to: button.target)
+        #expect(chosen == ["a"])   // 能选的重选照旧交给使用方
+    }
     @Test func 宽度只照选中的那一项_没选时写占位() throws {
         let items = [ChoiceItem("a", "系统", symbol: "display"), ChoiceItem("b", "名字很长很长很长的一个服务", symbol: "cube")]
         func host(_ selection: String?) -> Offscreen { Offscreen.host(ChoiceMenu("首选", items, selection: selection, placeholder: "选择模型") { _ in }.fixedSize()) }
