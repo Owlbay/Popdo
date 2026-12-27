@@ -205,12 +205,12 @@ def limit(T,file):
     page(file,'达到窗口尺寸限制',w,h,desktop(T,b+toast),WALL(T))
 def note(T,x,b='',i='warn',c=None): return f'<div role="status" style="align-self:flex-start;display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 {6 if b else 14}px 0 12px;box-sizing:border-box;border-radius:10px;background:{T["glass"]};box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;color:{T["tx"]};white-space:nowrap">{ic(i,17,c or T["warn"])}{x}{b}</div>'
 def windialogs(T,file):
-    demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
+    demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28,T)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
     def rd(n,on=False):
         d=f'<span style="flex:none;width:16px;height:16px;border-radius:50%;box-sizing:border-box;border:{"5px solid "+T["acc"] if on else "1.5px solid "+T["t3"]};background:{"#fff" if on else "transparent"}"></span>'
         return f'<div role="radio" aria-checked="{str(on).lower()}" style="height:38px;padding:0 12px;display:flex;align-items:center;gap:10px">{d}{t(n)}</div>'
     opt=f'<div role="radiogroup" aria-label="怎样使用" style="border-radius:10px;background:{T["ctl"]}">'+rd('只用菜单',True)+rd('菜单和快捷键')+rd('菜单、快捷键和拖动吸附')+'</div>'
-    a1=alert(T,APPICON(44),'允许辅助功能','用来移动窗口，不读取屏幕。',[btn('以后',T),btn('打开系统设置',T,'p')],extra=demo)
+    a1=alert(T,APPICON(44,T),'允许辅助功能','用来移动窗口，不读取屏幕。',[btn('以后',T),btn('打开系统设置',T,'p')],extra=demo)
     a2=alert(T,ic('screen',40,T['t2'],1.5),'原来的屏幕已断开','',[btn('取消',T),btn('还原到这块屏幕',T,'p')]).replace('align-items:flex-start','align-items:center')
     a3=alert(T,ic('warn',40,T['warn'],1.5),f'「{OTHER}」也在管理窗口','同时使用会重复响应。',[btn('取消',T),btn('打开',T,'p')],extra=opt)
     a4=alert(T,ic('key',40,T['t2'],1.5),'⌘⏎ 常用来发送','设成「最大化」后，其他应用收不到它。',[btn('仍然使用',T),btn('换一个',T,'p')])

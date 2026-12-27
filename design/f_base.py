@@ -304,7 +304,7 @@ def dirstates(T,file,title):
      ('重新连接后',d('归档盘','48,210 项',spin(T),t('正在核对改动',12,T['t2']),m,ico='base_disk')),
      ('刚开关过一组缓存规则',rr(T,two('开发缓存与构建产物','正在核对',T),SP,spin(T),btn('管理…',T),h=54)),
      ('更多',mn),
-     ('移除',alert(T,APPICON(44),'移除「工作目录」？','删除它的索引，文件不受影响。「合同」单独添加过，继续保留。',[btn('取消',T),btn('移除',T,'bad')],w=345)),
+     ('移除',alert(T,APPICON(44,T),'移除「工作目录」？','删除它的索引，文件不受影响。「合同」单独添加过，继续保留。',[btn('取消',T),btn('移除',T,'bad')],w=345)),
     ],3,1180,586)
 def alias(T,file,title):
     r=lambda ic_,n,s_,a,*e,foc=False:line(ic_,two(n,s_,T),SP,*e,fld(T,a,96,foc=foc,aria=n+'的别名'),ib(T,'x',f'清除「{n}」的别名',14),h=50)
@@ -323,11 +323,11 @@ def data(T,file,title,ov=''):
     dg=group(T,d('clip','剪贴板历史','128 条，6 条收藏','42 MB',btn('清除…',T,'bad')),d('folder','目录索引','70,896 项','18 MB',btn('清除…',T,'bad')),d('base_img','缩略图缓存','','9 MB',btn('清除',T,s='width:61px')),d('rec','没录完的视频','昨天 16:40，02:51','318 MB',btn('恢复…',T)),label='占用空间')
     setw(T,file,title,'权限与数据',h1('权限与数据'),pg+dg,ov)
 def datadlg(T,file,title):
-    a=alert(T,APPICON(44),'清除目录索引？','释放 18 MB。下次搜索要重新扫描 3 个目录，文件不受影响。',[btn('取消',T),btn('清除',T,'bad')])
-    b=alert(T,APPICON(44),'重置「截图」的设置？','设置回到默认，它的窗口会关闭。快捷键不变。',[btn('取消',T),btn('重置',T,'bad')])
-    d=alert(T,APPICON(44),'正在录屏','停止后才能截图。',[btn('取消',T),btn('回到录屏',T,'p')])
+    a=alert(T,APPICON(44,T),'清除目录索引？','释放 18 MB。下次搜索要重新扫描 3 个目录，文件不受影响。',[btn('取消',T),btn('清除',T,'bad')])
+    b=alert(T,APPICON(44,T),'重置「截图」的设置？','设置回到默认，它的窗口会关闭。快捷键不变。',[btn('取消',T),btn('重置',T,'bad')])
+    d=alert(T,APPICON(44,T),'正在录屏','停止后才能截图。',[btn('取消',T),btn('回到录屏',T,'p')])
     e=alert(T,ic('warn',40,T['bad'],1.5),'空间不足','还差 240 MB，录制已停止并保留。',[btn('关闭',T),btn('换个位置…',T,'p')])
-    f=alert(T,APPICON(44),'恢复没录完的视频？','昨天 16:40，可恢复 02:51。',[btn('删除',T,'bad'),btn('以后',T),btn('恢复',T,'p')])
+    f=alert(T,APPICON(44,T),'恢复没录完的视频？','昨天 16:40，可恢复 02:51。',[btn('删除',T,'bad'),btn('以后',T),btn('恢复',T,'p')])
     page(file,title,876,561,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(2,380px);gap:36px;align-items:start">{col(a,d,gap=36)}{col(b,e,f,gap=36)}</div>',BG(T))
 # ==== 正在运行
 def running(T,file,title,empty=False):
@@ -384,7 +384,7 @@ CO=[('search','搜索',[('应用',1),('文件',1)]),('shot','截图',[('截图',
 def fhead(T,cur):
     seg=''.join(f'<button aria-pressed="{str(n==cur).lower()}" style="flex:1 1 0;height:28px;border:0;border-radius:6px;font:{500 if n==cur else 400} 13px {FONT};color:{T["tx"]};background:{T["win"] if n==cur else "transparent"};{"box-shadow:0 1px 3px rgba(0,0,0,.18)" if n==cur else ""}">{n}</button>' for n in ['推荐','只用搜索','截图与标注','自选'])
     where=f'<div role="img" aria-label="图标在菜单栏右侧" style="height:30px;border-radius:8px;background:{T["ctl"]};display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;color:{T["t2"]};width:190px;box-sizing:border-box"><span style="width:26px;height:22px;border-radius:6px;background:{BR};display:flex;align-items:center;justify-content:center">{lib.MARK(16,INK)}</span>{ic("search",14)}{t("9:41",12)}</div>'
-    return row(APPICON(48),h1(NAME),SP,where,gap=14),f'<div role="group" aria-label="用途" style="display:flex;gap:2px;padding:3px;border-radius:9px;background:{T["ctl"]}">{seg}</div>'
+    return row(APPICON(48,T),h1(NAME),SP,where,gap=14),f'<div role="group" aria-label="用途" style="display:flex;gap:2px;padding:3px;border-radius:9px;background:{T["ctl"]}">{seg}</div>'
 def fk(T,n,c,on=1): return line(t(n,13,T['tx'] if on else T['t2']),SP,cap(c,T),sw(on,T,f'开启 {c}',small=True),h=42)
 START=lambda T:row(SP,btn('开始',T,'p',s='height:34px;padding:0 26px;font-size:14px'))
 def firstc(T,file,title,ov='',his=0):
@@ -478,8 +478,8 @@ def plgstates(T,file,title):
      ('权限被收回',rr(T,nm('shot','截图'),SP,wm(T,'录屏权限已关闭'),btn('去允许',T,'p'))),
     ],3,1180,470)
 def quitd(T,file,title):
-    a=alert(T,APPICON(44),'退出前保存？','1 张编辑中的图片、2 张贴图没有保存。',[btn('不保存',T,'bad'),btn('取消',T),btn('逐项保存…',T,'p')])
-    b=alert(T,APPICON(44),'停止录屏并退出？','已录 02:14。',[btn('取消',T),btn('停止并保存…',T,'p')])
+    a=alert(T,APPICON(44,T),'退出前保存？','1 张编辑中的图片、2 张贴图没有保存。',[btn('不保存',T,'bad'),btn('取消',T),btn('逐项保存…',T,'p')])
+    b=alert(T,APPICON(44,T),'停止录屏并退出？','已录 02:14。',[btn('取消',T),btn('停止并保存…',T,'p')])
     page(file,title,876,216,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(2,380px);gap:36px;align-items:start">{a}{b}</div>',BG(T))
 f=lambda fn,T,file,title,*a:(lambda:fn(T,file,title,*a))
 ROWS=[

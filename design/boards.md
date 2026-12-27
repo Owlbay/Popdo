@@ -7,7 +7,7 @@
 | 名称 | 内容 | 尺寸 |
 |---|---|---|
 | Main | 推荐：Popdo | 1120 × 560 |
-| LogoA | logo A | 540 × 360 |
+| LogoA | logo | 540 × 360 |
 | LogoB | logo B | 540 × 360 |
 | LogoC | logo C | 540 × 360 |
 | Tray | 菜单栏图标 | 700 × 360 |

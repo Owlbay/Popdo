@@ -55,7 +55,7 @@ def issue(T,file,title):
 def ask(T,file,title):
     rd=lambda n,on=False:f'<div style="height:38px;padding:0 12px;display:flex;align-items:center;gap:10px">{radio(T,on,n)}{t(n)}</div>'
     opt=f'<div role="radiogroup" aria-label="滚轮怎么变" style="border-radius:10px;background:{T["ctl"]}">{rd("只平滑",True)}{rd("只反转方向")}{rd("平滑和反转")}</div>'
-    a=alert(T,APPICON(44),'想让鼠标滚轮怎么变？','触控板不受影响，之后可以在设置里改。',[btn('取消',T),btn('打开',T,'p')],extra=opt)
+    a=alert(T,APPICON(44,T),'想让鼠标滚轮怎么变？','触控板不受影响，之后可以在设置里改。',[btn('取消',T),btn('打开',T,'p')],extra=opt)
     page(file,title,460,338,f'<div style="padding:40px">{a}</div>',BG(T))
 # ---- 菜单「全部工具」
 def tools_(T,on,long_=False):

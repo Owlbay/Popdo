@@ -251,8 +251,8 @@ def transstates(T,file,title):
     page(file,title,1100,790,grid(ps),'#D3D6DA' if T is L else '#B9BDC4')
 def dlg(T,file,title):
     i=lambda n,c=None:ic(n,40,c or T['tx'],1.5)
-    b=alert(T,APPICON(44),'删除「视觉模型」？','密钥和测试结果一起删除。',[btn('取消',T),btn('删除',T,'bad')])
-    c=alert(T,APPICON(44),'只用系统自带？','停止正在进行的 1 个外接请求。发出的内容无法撤回。',[btn('取消',T),btn('只用系统自带',T,'p')])
+    b=alert(T,APPICON(44,T),'删除「视觉模型」？','密钥和测试结果一起删除。',[btn('取消',T),btn('删除',T,'bad')])
+    c=alert(T,APPICON(44,T),'只用系统自带？','停止正在进行的 1 个外接请求。发出的内容无法撤回。',[btn('取消',T),btn('只用系统自带',T,'p')])
     d=alert(T,ic('warn',40,T['bad'],1.5),'「有道」没有通过测试','密钥无效。',[btn('关闭',T),btn('改密钥…',T,'p')])
     page(file,title,876,400,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(2,380px);gap:36px;align-items:start">{c}{d}{b}</div>',bgw(T))
 ROWS=[

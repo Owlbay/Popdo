@@ -216,9 +216,9 @@ def lstates(T,file,title):
         cell('编辑：图片打不开',b('warn','打不开「截图.heic」',('换一张…','p'),c=B_))]
     page(file,title,1100,569,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 32px;align-items:start">{"".join(ps)}</div>','#D3D6DA' if T is L else '#B9BDC4')
 def ask(T,file,title):
-    a1=alert(T,APPICON(44),'保存这张图的修改？','不保存就会丢失。',[btn('不保存',T,'bad'),btn('取消',T),btn('保存…',T,'p')])
-    a2=alert(T,APPICON(44),'放弃这张长截图？',f'已拼 {LTOT*2} 像素高，放弃后无法找回。',[btn('放弃',T,'bad'),btn('继续截',T,'p')])
-    a3=alert(T,APPICON(44),'分成 3 张保存？','高 41200 像素，单张最高 16384。',[btn('取消',T),btn('分段保存…',T,'p')])
+    a1=alert(T,APPICON(44,T),'保存这张图的修改？','不保存就会丢失。',[btn('不保存',T,'bad'),btn('取消',T),btn('保存…',T,'p')])
+    a2=alert(T,APPICON(44,T),'放弃这张长截图？',f'已拼 {LTOT*2} 像素高，放弃后无法找回。',[btn('放弃',T,'bad'),btn('继续截',T,'p')])
+    a3=alert(T,APPICON(44,T),'分成 3 张保存？','高 41200 像素，单张最高 16384。',[btn('取消',T),btn('分段保存…',T,'p')])
     a4=alert(T,ic('warn',40,T['bad'],1.5),'没有保存','「桌面」空间不足，长图还在。',[btn('取消',T),btn('换个位置…',T,'p')])
     page(file,title,876,380,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(2,380px);gap:36px;align-items:start">{a1}{a2}{a3}{a4}</div>',BG(T))
 _=lambda f,*a,**k:(lambda:f(*a,**k))

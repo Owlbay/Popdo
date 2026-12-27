@@ -168,17 +168,17 @@ def menubar(T,f,title,paused=False):
 
 # ---- 对话框
 def dlg(T,f):
-    a=alert(T,APPICON(44),'清除剪贴板历史？','共 128 条，其中 6 条收藏。删除后无法找回。',[btn('取消',T),btn('全部删除',T,'bad'),btn('只删未收藏的',T,'bad')])
-    b=alert(T,APPICON(44),'只保存 1 天？','会立即删除 96 条更早的记录，收藏不受影响。',[btn('取消',T),btn('删除并更改',T,'bad')])
-    c=alert(T,APPICON(44),'图片只保存 30 天？','会立即删除 1,092 条更早的记录，收藏不受影响。',[btn('取消',T),btn('删除并更改',T,'bad')])
-    d=alert(T,APPICON(44),'重置「历史」的设置？','设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。',[btn('取消',T),btn('重置',T,'bad')])
+    a=alert(T,APPICON(44,T),'清除剪贴板历史？','共 128 条，其中 6 条收藏。删除后无法找回。',[btn('取消',T),btn('全部删除',T,'bad'),btn('只删未收藏的',T,'bad')])
+    b=alert(T,APPICON(44,T),'只保存 1 天？','会立即删除 96 条更早的记录，收藏不受影响。',[btn('取消',T),btn('删除并更改',T,'bad')])
+    c=alert(T,APPICON(44,T),'图片只保存 30 天？','会立即删除 1,092 条更早的记录，收藏不受影响。',[btn('取消',T),btn('删除并更改',T,'bad')])
+    d=alert(T,APPICON(44,T),'重置「历史」的设置？','设置回到默认，它的窗口会关闭。快捷键不变，已有历史的保存时间和上限不变。',[btn('取消',T),btn('重置',T,'bad')])
     page(f,'清除、缩短保存时间与重置',1292,440,f'<div style="padding:40px;display:grid;grid-template-columns:repeat(3,380px);gap:36px;align-items:start">{a}{b}{c}{d}</div>',BACK(T))
 # ---- 状态
 def st(T,f):
     cell=lambda n,x,s='':f'<div style="display:flex;flex-direction:column;gap:10px;min-width:0;{s}"><span style="font-size:12px;color:#4C4F55">{n}</span>{x}</div>'
     r=lambda *a:f'<div style="background:{T["win"]};border-radius:10px;height:48px;padding:0 10px 0 14px;display:flex;align-items:center;gap:10px;color:{T["tx"]}">{"".join(a)}</div>'
     emp=lambda *a:f'<div style="background:{T["glass"]};border-radius:12px;height:96px;color:{T["t2"]};display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px">{"".join(a)}</div>'
-    toast=lambda ti,sub,b:f'<div role="status" style="border-radius:14px;background:{T["glass"]};color:{T["tx"]};box-shadow:0 8px 28px rgba(0,0,0,.25);padding:12px 8px 12px 14px;display:flex;align-items:center;gap:12px">{APPICON(32)}<span style="flex:1 1 0;min-width:0;display:flex;flex-direction:column">{t(ti,13,"",600)}{t(sub,12,T["t2"])}</span>{b}{tool(T,"x","关闭",s=14,w=28)}</div>'
+    toast=lambda ti,sub,b:f'<div role="status" style="border-radius:14px;background:{T["glass"]};color:{T["tx"]};box-shadow:0 8px 28px rgba(0,0,0,.25);padding:12px 8px 12px 14px;display:flex;align-items:center;gap:12px">{APPICON(32,T)}<span style="flex:1 1 0;min-width:0;display:flex;flex-direction:column">{t(ti,13,"",600)}{t(sub,12,T["t2"])}</span>{b}{tool(T,"x","关闭",s=14,w=28)}</div>'
     fail=f'<div style="border-radius:12px;background:{T["glass"]};color:{T["tx"]};padding:8px 0 0"><div style="padding:0 8px 8px">{item(T,("bars","1280 × 800","昨天",0,""),True)}</div><div role="alert" style="height:46px;padding:0 8px 0 14px;border-top:1px solid {T["sep"]};display:flex;align-items:center;gap:9px">{ic("warn",17,T["bad"])}{t("没有复制：图片读不出来")}{SP}{btn("删除这条",T,"bad")}</div></div>'
     ps=[cell('没有记录',emp('还没有记录')),
         cell('没有匹配',emp('没有匹配的记录',btn('清除筛选',T))),

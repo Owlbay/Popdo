@@ -1,4 +1,5 @@
 from lib import *; import lib, brand
+from marks import appicon
 lib.MARK=brand.MARK; NAME=brand.NAME
 F=[('search','搜索',1),('shot','截图',1),('clip','剪贴板',0),('ocr','识字',1),('trans','翻译',1),('mic','语音输入',0),('rec','录制',0),('grid','窗口',0)]
 def window(T,inner,w,h,x=0,y=0,title=''):
@@ -60,9 +61,9 @@ def first(T,file,title):
     grid=f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">{"".join(tile(i,n) for i,n,_ in F)}</div>'
     k=lambda n,c:line(t(n),SP,cap(c,T),sw(1,T,f'开启 {c}',small=True),h=42)
     where=f'<div role="img" aria-label="图标在菜单栏右侧" style="height:30px;border-radius:8px;background:{T["ctl"]};display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;color:{T["t2"]};width:190px;box-sizing:border-box"><span style="width:26px;height:22px;border-radius:6px;background:{BR};display:flex;align-items:center;justify-content:center">{lib.MARK(16,INK)}</span>{ic("search",14)}{t("9:41",12)}</div>'
-    inner=col(row(APPICON(48),h1(NAME),SP,where,gap=14),col(f'<div role="group" aria-label="用途" style="display:flex;gap:2px;padding:3px;border-radius:9px;background:{T["ctl"]}">{seg}</div>',grid,gap=12),group(T,k('搜索','⌃⌘J'),k('区域截图','⌃⌘S')),row(SP,btn('开始',T,'p',s='height:34px;padding:0 26px;font-size:14px')),gap=20,s='padding:28px;width:100%;box-sizing:border-box')
+    inner=col(row(APPICON(48,T),h1(NAME),SP,where,gap=14),col(f'<div role="group" aria-label="用途" style="display:flex;gap:2px;padding:3px;border-radius:9px;background:{T["ctl"]}">{seg}</div>',grid,gap=12),group(T,k('搜索','⌃⌘J'),k('区域截图','⌃⌘S')),row(SP,btn('开始',T,'p',s='height:34px;padding:0 26px;font-size:14px')),gap=20,s='padding:28px;width:100%;box-sizing:border-box')
     page(file,title,600,560,window(T,inner,520,470,40,44),'#C9CDD3' if T is L else '#0E0F12')
-def APPICON(s): return f'<span style="flex:none;width:{s}px;height:{s}px;border-radius:{s*.225:.0f}px;background:{BR};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.18)">{lib.MARK(int(s*.68),INK,'#FFFFFF')}</span>'
+def APPICON(s,T): return appicon(s,T is D)
 # ---- 菜单
 def menu(T,file,title):
     def m(i,n,k='',hot=False,c=None): return f'<div style="height:28px;padding:0 10px;border-radius:6px;display:flex;align-items:center;gap:9px;{"background:"+T["sel"]+";color:#fff" if hot else "color:"+(c or T["tx"])}">{ic(i,16)}{t(n)}{SP}{t(k,12,"#fff" if hot else T["t2"],400,"letter-spacing:1px")}</div>'

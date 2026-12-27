@@ -149,10 +149,10 @@ def grid(T,file,title,h,left,right): page(file,title,876,h,f'<div style="padding
 def al1(T,icon,h,bs): return alert(T,icon,h,'',bs).replace('align-items:flex-start','align-items:center',1)
 BAD=lambda T:ic('warn',40,T['bad'],1.5)
 def ask(T,file,title):
-    demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
+    demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28,T)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
     g=lambda i:ic(i,40,T['t2'],1.4)
     grid(T,file,title,500,
-     [alert(T,APPICON(44),'允许录屏','录制时才读取屏幕。<br>在「录屏与系统录音」里打开。',[btn('以后',T),btn('打开系统设置',T,'p')],extra=demo),
+     [alert(T,APPICON(44,T),'允许录屏','录制时才读取屏幕。<br>在「录屏与系统录音」里打开。',[btn('以后',T),btn('打开系统设置',T,'p')],extra=demo),
       al1(T,g('rec_spkoff'),'系统声音无法录制',[btn('不录系统声音',T),btn('重试',T,'p')])],
      [al1(T,g('rec_micoff'),'麦克风没有权限',[btn('不录麦克风',T),btn('打开系统设置',T,'p')]),
       al1(T,g('mic'),'听写正在用麦克风',[btn('取消',T),btn('不录麦克风',T,'p')])])
@@ -163,7 +163,7 @@ def broke(T,file,title):
       alert(T,BAD(T),'屏幕已锁定，录制停了','前 01:52 已保留。',see),
       alert(T,BAD(T),'麦克风断开，录制停了','前 04:17 已保留。',see),
       alert(T,BAD(T),'处理不过来，录制停了','前 00:48 已保留。缩小范围可避免。',see),
-      alert(T,APPICON(44),'恢复没录完的视频？','意外退出前录了 06:40，最后几秒可能缺失。',[btn('删除',T,'bad'),btn('以后',T),btn('恢复',T,'p')])],
+      alert(T,APPICON(44,T),'恢复没录完的视频？','意外退出前录了 06:40，最后几秒可能缺失。',[btn('删除',T,'bad'),btn('以后',T),btn('恢复',T,'p')])],
      [alert(T,BAD(T),'磁盘已满，录制停了','前 08:12 已保留。',[btn('放弃',T,'bad'),btn('换个位置…',T,'p')]),
       alert(T,BAD(T),'录屏权限被关闭，录制停了','前 02:05 已保留。',see),
       alert(T,BAD(T),'显示器断开，录制停了','前 05:33 已保留。',see),
@@ -171,9 +171,9 @@ def broke(T,file,title):
       alert(T,BAD(T),'没录完的视频无法恢复','文件没有写完。',[btn('以后',T),btn('删除',T,'bad')])])
 def unsaved(T,file,title):
     grid(T,file,title,380,
-     [alert(T,APPICON(44),'放弃这段录制？','已录 01:26，放弃后无法找回。',[btn('放弃',T,'bad'),btn('继续录制',T,'p')]),
-      alert(T,APPICON(44),'保存这段录制？','不保存就会丢失。',[btn('不保存',T,'bad'),btn('取消',T),btn('保存…',T,'p')])],
-     [alert(T,APPICON(44),'停止录屏？','已录 02:14。',[btn('放弃',T,'bad'),btn('取消',T),btn('停止并保存…',T,'p')]),
+     [alert(T,APPICON(44,T),'放弃这段录制？','已录 01:26，放弃后无法找回。',[btn('放弃',T,'bad'),btn('继续录制',T,'p')]),
+      alert(T,APPICON(44,T),'保存这段录制？','不保存就会丢失。',[btn('不保存',T,'bad'),btn('取消',T),btn('保存…',T,'p')])],
+     [alert(T,APPICON(44,T),'停止录屏？','已录 02:14。',[btn('放弃',T,'bad'),btn('取消',T),btn('停止并保存…',T,'p')]),
       alert(T,BAD(T),'打不开「演示.mov」','文件损坏或格式不支持。',[btn('取消',T),btn('换一个视频…',T,'p')])])
 def bars(T,file,title):
     cell=lambda n,x:f'<div style="display:flex;flex-direction:column;gap:10px"><span style="font-size:12px;color:#55585E">{n}</span>{x}</div>'

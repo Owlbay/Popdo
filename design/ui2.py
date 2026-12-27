@@ -59,10 +59,10 @@ def pins(T,file,title):
 def alert(T,icon,h,txt,bs,w=380,extra=''):
     return f'<div role="alertdialog" aria-label="{h}" style="width:{w}px;box-sizing:border-box;padding:22px;border-radius:16px;background:{T["glass"]};color:{T["tx"]};box-shadow:{T["shadow"]};display:flex;flex-direction:column;gap:14px">{row(icon,col(t(h,15,"",600),t(txt,13,T["t2"]) if txt else "",gap=4,s="flex:1 1 0;min-width:0"),gap=14,al="flex-start")}{extra}{row(SP,*bs)}</div>'
 def dialogs(T,file,title):
-    demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
-    a1=alert(T,APPICON(44),'允许录屏','截图时才读取屏幕。<br>在「录屏与系统录音」里打开。',[btn('以后',T),btn('打开系统设置',T,'p')],extra=demo)
-    a2=alert(T,APPICON(44),'保存这张贴图？','不保存就会丢失。',[btn('不保存',T,'bad'),btn('取消',T),btn('保存…',T,'p')])
-    a3=alert(T,APPICON(44),'清除剪贴板历史？','共 128 条，其中 6 条收藏。删除后无法找回。',[btn('取消',T),btn('全部删除',T,'bad'),btn('只删未收藏的',T,'bad')])
+    demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28,T)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
+    a1=alert(T,APPICON(44,T),'允许录屏','截图时才读取屏幕。<br>在「录屏与系统录音」里打开。',[btn('以后',T),btn('打开系统设置',T,'p')],extra=demo)
+    a2=alert(T,APPICON(44,T),'保存这张贴图？','不保存就会丢失。',[btn('不保存',T,'bad'),btn('取消',T),btn('保存…',T,'p')])
+    a3=alert(T,APPICON(44,T),'清除剪贴板历史？','共 128 条，其中 6 条收藏。删除后无法找回。',[btn('取消',T),btn('全部删除',T,'bad'),btn('只删未收藏的',T,'bad')])
     a4=alert(T,ic('warn',40,T['bad'],1.5),'没截到图','显示器断开或屏幕已锁定。',[btn('关闭',T,'p')])
     g=f'<div style="padding:40px;display:grid;grid-template-columns:repeat(2,380px);gap:36px;align-items:start">{col(a1,a4,gap=36)}{col(a2,a3,gap=36)}</div>'
     page(file,title,876,460,g,'#C9CDD3' if T is L else '#0E0F12')
