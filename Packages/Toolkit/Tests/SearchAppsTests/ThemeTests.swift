@@ -17,6 +17,7 @@ import ToolkitTestSupport
         #expect(await eventually { model.rows.contains { $0.state == .moved } })
         model.focus = nil   // 输入光标一闪一闪，两次拍到的不一样
         #expect(await themeFaults("别名", onPage: true) { Offscreen.host(AliasSheet(model: model)).window } == [])
+        #expect(await fieldFaults(in: Offscreen.host(AliasSheet(model: model)).window) == [])
         model.stop(); context.close()
     }
 }

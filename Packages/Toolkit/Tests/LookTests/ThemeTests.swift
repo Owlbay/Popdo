@@ -105,6 +105,7 @@ private func number(_ parts: [CGFloat]) -> UInt32 { parts.prefix(3).reduce(0) { 
             if isStrong, base != .warningFill { check(color(.outline), "加强描边", on: color(base), base.rawValue, 3) }
         }
         for base in [Hue.controlStrong, .segment] { check(body, "正文", on: color(base), base.rawValue, 4.5) }
+        check(body, "正文", on: themed(theme, increasesContrast: isStrong) { parts(NSColor(Color.idleSelection), look) }, "侧栏没有焦点的选中行", 4.5)
         // 选中的行直接量产品里的那块底，叠多少只在 `SelectedRowFill` 里写一处。
         func selected(_ fill: some View, _ name: String) {
             let base = themed(theme, increasesContrast: isStrong) { TestImage.pixel(Offscreen.host(fill, width: 24, height: 24, look).image(scale: 1), 12, 12).map { CGFloat($0) / 255 } }

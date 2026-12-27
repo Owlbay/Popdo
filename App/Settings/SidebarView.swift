@@ -112,7 +112,7 @@ private struct SidebarRowView: View {
     }
     /// 盖住系统画的选中底：列表没有焦点时它换成半透明材质，透出窗口后面的桌面。正在查找时也要看得出停在哪一页（画板 BaseFilterFind）。
     private var highlight: some View {
-        RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: isActive ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
+        RoundedRectangle(cornerRadius: 7).fill(isActive ? Color(nsColor: .selectedContentBackgroundColor) : .idleSelection)
             .padding(EdgeInsets(top: 1, leading: 12, bottom: 1, trailing: 13)).background(.sidebar)
     }
     private var isPage: Bool { if case .page = row.id { true } else { false } }

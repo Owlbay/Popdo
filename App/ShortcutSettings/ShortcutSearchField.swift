@@ -3,13 +3,20 @@ import AppWords
 import Look
 import SwiftUI
 
-/// 查找框。用 AppKit 的而不是 SwiftUI 的：要能判断输入法是否正在组词，组词时方向键、回车、Esc 都属于候选框。
-struct ShortcutSearchField: NSViewRepresentable {
+/// 快捷键页的查找框。
+struct ShortcutSearchField: View {
     @Binding var text: String
     /// 变大一次就取得焦点。
     let focusRequests: Int
     /// 下箭头、回车、Esc：回到列表。
     let leave: () -> Void
+    var body: some View { SearchBox(text: $text, focusRequests: focusRequests, leave: leave).themedSearchField() }
+}
+
+/// 用 AppKit 的而不是 SwiftUI 的：要能判断输入法是否正在组词，组词时方向键、回车、Esc 都属于候选框。
+private struct SearchBox: NSViewRepresentable {
+    @Binding var text: String
+    let focusRequests: Int, leave: () -> Void
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
@@ -31,9 +38,9 @@ struct ShortcutSearchField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     @MainActor final class Coordinator: NSObject, NSSearchFieldDelegate {
-        var parent: ShortcutSearchField
+        var parent: SearchBox
         var handled: Int
-        init(_ parent: ShortcutSearchField) { self.parent = parent; handled = parent.focusRequests }
+        init(_ parent: SearchBox) { self.parent = parent; handled = parent.focusRequests }
         func controlTextDidChange(_ notification: Notification) {
             if let field = notification.object as? NSTextField { parent.text = field.stringValue }
         }

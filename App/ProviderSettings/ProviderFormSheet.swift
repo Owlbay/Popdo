@@ -46,7 +46,7 @@ struct ProviderFormSheet: View {
                     if field.id == .secret { SecureField(field.title, text: value, prompt: hint) }
                     else { TextField(field.title, text: value, prompt: hint) }
                 }
-                .textFieldStyle(.roundedBorder).labelsHidden().focused($focus, equals: field.id).failedField(failure != nil)
+                .themedField().labelsHidden().focused($focus, equals: field.id).failedField(failure != nil)
                 .accessibilityLabel(field.title)
                 .task(id: value.wrappedValue) { if (try? await Task.sleep(for: .seconds(1))) != nil { form.settle(field.id) } }
             } else {
@@ -69,7 +69,7 @@ struct ProviderFormSheet: View {
                             .frame(width: 250)
                     } else {
                         TextField(field.title, text: Binding(get: { form.text(.model) }, set: { form.set($0, for: .model) }), prompt: Text(""))
-                            .textFieldStyle(.roundedBorder).labelsHidden().focused($focus, equals: .model).accessibilityLabel(field.title)
+                            .themedField().labelsHidden().focused($focus, equals: .model).accessibilityLabel(field.title)
                     }
                 }.failedField(failure != nil).disabled(form.isLocked)
                 if form.isListing { ProgressView().controlSize(.small).frame(width: 30, height: 28).accessibilityLabel(tr("正在获取模型列表")) } else {

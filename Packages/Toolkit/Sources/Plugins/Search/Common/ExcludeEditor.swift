@@ -14,7 +14,7 @@ public struct ExcludeEditor: View {
             check(Words.list([".git", "node_modules", ".build"]), ExcludeRule.folderNames)
             check(tr("应用包内部"), [.packages])
             HStack(spacing: 10) {
-                TextField(tr("排除项"), text: $text, prompt: Text(tr("目录名或 *.后缀")).foregroundStyle(.quiet)).labelsHidden().textFieldStyle(.roundedBorder).controlSize(.large).font(.system(size: 13)).frame(width: 230)
+                TextField(tr("排除项"), text: $text, prompt: Text(tr("目录名或 *.后缀")).foregroundStyle(.quiet)).labelsHidden().themedField().controlSize(.large).font(.system(size: 13)).frame(width: 230)
                     .onSubmit(add).accessibilityLabel(tr("排除项"))
                 Button(action: add) { Image(systemName: "plus").font(.system(size: 13)).frame(width: 28, height: 28).contentShape(.rect(cornerRadius: 8)) }
                     .buttonStyle(.plain).disabled(ExcludeRule(text) == nil).help(tr("添加排除项")).accessibilityLabel(tr("添加排除项"))

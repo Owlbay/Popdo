@@ -47,7 +47,7 @@ struct FolderAliasSheet: View {
                 Text(text).font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle).help(text)
             }
             Spacer(minLength: 0)
-            TextField("", text: row.text).textFieldStyle(.roundedBorder).controlSize(.large).font(.system(size: 13)).frame(width: 96)
+            TextField("", text: row.text).themedField().controlSize(.large).font(.system(size: 13)).frame(width: 96)
                 .focused($focus, equals: value.id).onSubmit { model.commit(value.id) }
                 .accessibilityLabel(tr("\(name)的别名"))
             Button { model.removeAlias(value.id) } label: { Image(systemName: "xmark").font(.system(size: 12)).frame(width: 28, height: 28).contentShape(.rect(cornerRadius: 8)) }

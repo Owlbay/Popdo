@@ -269,6 +269,55 @@ import Testing
         await check("搜索-动作") { panel { $0.model.toggleActions() } }
         await check("搜索-没有结果") { panel { $0.model.type("没有这个词", isComposing: false); source.update.last?(.finished([])); broken.update.last?(.finished([])) } }
     }
+    /// 能输入的框，按界面里的先后。
+    private func inputs(_ window: NSWindow) -> [NSTextField] {
+        func find(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? view.subviews.flatMap(find) }
+        return window.contentView.map(find) ?? []
+    }
+    /// 三套主题、浅深依次换过去，取窗口里一点的颜色，要是主题里的那一种；默认主题照旧用系统的，不该是。
+    private func isThemed(_ window: NSWindow, _ name: KeyPath<Palette, RGB>, _ note: String, at places: (_ frame: NSView) throws -> [CGPoint]) throws {
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            window.appearance = NSAppearance(named: look)
+            for theme in Theme.all {
+                try themed(theme) {
+                    LookState.refresh(window)
+                    let image = picture(window), frame = try #require(window.contentView?.superview), wanted = (look == .aqua ? theme.light : theme.dark)[keyPath: name].nsColor
+                    let parts = [wanted.redComponent, wanted.greenComponent, wanted.blueComponent].map { UInt8(($0 * 255).rounded()) }, places = try places(frame)
+                    #expect(!places.isEmpty, "\(note)")
+                    for (index, place) in places.enumerated() {
+                        let found = Array(pixel(image, Int(place.x * 2), Int((frame.isFlipped ? place.y : frame.bounds.height - place.y) * 2)).prefix(3))
+                        #expect((found == parts) == (theme.id != "default"), "\(note) 第 \(index + 1) 处 \(theme.name) \(look.rawValue)：\(found)")
+                    }
+                }
+            }
+        }
+    }
+    /// 字上面 2 点的地方，字与占位字都碰不到。
+    private func edge(of field: NSTextField, in frame: NSView) -> CGPoint {
+        let text = frame.convert(field.cell!.drawingRect(forBounds: field.bounds), from: field)
+        return CGPoint(x: text.midX, y: frame.isFlipped ? text.minY - 2 : text.maxY + 2)
+    }
+    @Test(.enabled(if: Gallery.current == nil, "只出图")) func 服务表单的输入框跟主题() throws {
+        let bench = ProviderBench(), form = bench.form(.model, [:])
+        form.fillByHand()   // 模型一栏也是输入框
+        let window = window(ProviderSheet(model: bench.model, sheet: try #require(bench.model.sheet)))
+        _ = picture(window)
+        #expect(inputs(window).count == 4)
+        try isThemed(window, \.control, "服务表单") { frame in inputs(window).map { edge(of: $0, in: frame) } }
+    }
+    @Test(.enabled(if: Gallery.current == nil, "只出图")) func 快捷键页的查找框与侧栏选中的行跟主题() throws {
+        let app = try launch()
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        let window = settings(app) { $0.open("hotkeys") }
+        _ = picture(window)
+        try isThemed(window, \.control, "查找框") { frame in inputs(window).filter { $0 is NSSearchField }.map { edge(of: $0, in: frame) } }
+        // 窗口不在最前，选中的行没有焦点。名称右边空着。
+        func list(in view: NSView) -> NSTableView? { view as? NSTableView ?? view.subviews.lazy.compactMap(list).first }
+        try isThemed(window, \.controlStrong, "侧栏") { frame in
+            let list = try #require(list(in: window.contentView!)), row = frame.convert(list.rect(ofRow: list.selectedRow), from: list)
+            return [CGPoint(x: row.maxX - 24, y: row.midY)]
+        }
+    }
     /// 占位字要是主题的 `quiet`。用了系统的占位色时，换过去的与直接建的一样不变，`check` 查不出来，所以单独取色。
     private func isQuiet(_ field: NSTextField, _ note: String) throws {
         let window = try #require(field.window), frame = try #require(window.contentView?.superview)

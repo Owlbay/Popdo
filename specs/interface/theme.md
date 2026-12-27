@@ -97,7 +97,7 @@
 | `failure` 错误 | 失败 | 同名；贴图提示的 `systemOrange` |
 | `success` 完成 | 成功 | 同名；贴图提示的 `systemGreen` |
 
-**继续用系统的**　正文（`labelColor`、`.primary`）、分隔线、强调色、选中底与选中字、焦点环、系统半透明填充（`.quaternary`、`.fill.tertiary`、`tertiarySystemFill` 等，会自己适应下面的底）、系统控件本身。
+**继续用系统的**　正文（`labelColor`、`.primary`）、分隔线、强调色、选中底与选中字、焦点环、系统半透明填充（`.quaternary`、`.fill.tertiary`、`tertiarySystemFill` 等，会自己适应下面的底）、系统控件本身。例外有两样，在默认主题里照旧用系统的，其余主题换成色板：输入框与查找框的底用 `control`、细边用 `controlStrong`（「增强对比度」打开时用 `strongOutline`）；设置侧栏没有焦点的选中底用 `controlStrong`。
 
 **固定色，永远不随主题**　单独放一个文件，名字也与上面分开：`brandYellow` `#FFB51F`、`brandInk` `#1B1A17`、`brandOutline`（黄框外圈，墨色 55%）、`captureDim`（选区、取景、裁剪的压暗，`rgba(12,14,18,.5)`）、`recordingRed` `#C4281C`（听写条的收音圆标，衬白图标；代替现在强设浅色外观的写法）。品牌黄仍只用在界面规格第 4 节列的几处。
 

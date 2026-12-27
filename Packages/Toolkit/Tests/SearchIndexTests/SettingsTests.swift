@@ -291,6 +291,7 @@ import ToolkitTestSupport
         #expect(await themeFaults("目录") { Offscreen.host(FoldersSection(model), width: 588).window } == [])
         model.add()
         #expect(await themeFaults("添加目录", onPage: true) { Offscreen.host(AddFolderSheet(model: model)).window } == [])
+        #expect(await fieldFaults(in: Offscreen.host(AddFolderSheet(model: model)).window) == [])
         model.draft = nil
     }
     @Test func 一组与添加面板的尺寸照画板() async {

@@ -38,7 +38,7 @@ struct AliasSheet: View {
             AppIcon(path: value.state == .moved ? nil : value.path)
         } trailing: {
             if value.state == .moved { Button(tr("重新关联…")) { model.relink(value.path) }.controlSize(.large) }
-            TextField("", text: row.text).textFieldStyle(.roundedBorder).controlSize(.large).font(.system(size: 13)).frame(width: 96)
+            TextField("", text: row.text).themedField().controlSize(.large).font(.system(size: 13)).frame(width: 96)
                 .focused($focus, equals: value.path).onSubmit { model.commit(value.path) }
                 .accessibilityLabel(tr("\(value.name)的别名"))
             AppsRowButton(name: tr("清除「\(value.name)」的别名"), symbol: "xmark") { model.remove(value.path) }
