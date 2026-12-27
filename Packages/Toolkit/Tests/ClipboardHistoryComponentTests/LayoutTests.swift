@@ -2,7 +2,7 @@ import AppKit
 @testable import ClipboardHistory
 import Contracts
 import Foundation
-import Look
+@_spi(Appearance) import Look
 import SwiftUI
 import Testing
 import ToolkitTestSupport
@@ -40,6 +40,19 @@ import ToolkitTestSupport
         for name in ["全部", "文本", "网址", "图片", "文件", "只看收藏", "周四前把二期报价发给采购", "更多动作", "搜索剪贴板历史"] { #expect(await has(screen, name), "\(name)") }
         model.type("没有的")
         for name in ["没有匹配的记录", "清除筛选", "清除搜索"] { #expect(await has(screen, name), "\(name)") }
+        rig.panel?.close(); await rig.settle()
+    }
+    /// 按钮的字与说明文字一样灰，看着像停用了。
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func 没有匹配时说明是灰的_清除筛选不是(_ look: NSAppearance.Name) async throws {
+        let (rig, model, _) = try await open([PasteboardSnapshot(text: "周四前把二期报价发给采购")])
+        model.type("没有的"); await rig.settle()
+        let screen = Offscreen.host(HistoryPanelView(model: model, field: HistoryPanel.makeField()), width: HistoryLayout.width, look), image = screen.image()
+        func isQuiet(_ name: String) throws -> Bool {
+            let place = try #require(screen.elements.first { $0.label == name || $0.value as? String == name }).frame, quiet = (look == .aqua ? Theme.all[0].light : Theme.all[0].dark).quiet.nsColor
+            let wanted = [quiet.redComponent, quiet.greenComponent, quiet.blueComponent].map { UInt8(($0 * 255).rounded()) }
+            return TestImage.colors(image, in: place.applying(CGAffineTransform(scaleX: 2, y: 2))).contains(wanted)
+        }
+        #expect(try isQuiet("没有匹配的记录") && !isQuiet("清除筛选"))
         rig.panel?.close(); await rig.settle()
     }
     @Test func 很长的内容不撑破面板() async throws {

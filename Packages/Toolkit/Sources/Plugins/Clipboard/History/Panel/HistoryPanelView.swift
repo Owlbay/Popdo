@@ -105,7 +105,7 @@ struct HistoryPanelView: View {
             HStack(spacing: 12) {
                 switch empty {
                 case .noRecords: Text(tr("还没有记录"))
-                case .noMatches: Text(tr("没有匹配的记录")); Button(tr("清除筛选")) { model.clearFilters() }.controlSize(.large)
+                case .noMatches: Text(tr("没有匹配的记录")); Button(tr("清除筛选")) { model.clearFilters() }.foregroundStyle(Color.primary).controlSize(.large)   // 不写就跟着说明发灰，像停用了
                 case .unreadable: Text(tr("历史读不出来")); Button { model.goToClear() } label: { Text(tr("清除历史…")).foregroundStyle(.failure) }.controlSize(.large)
                 }
             }
