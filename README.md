@@ -31,6 +31,7 @@
 | 画笔、荧光笔、马赛克、遮挡、贴图、长截图 | [截图与编辑](analysis/02-capture-editor.md) |
 | 截图识字、选词翻译、系统与本机或云端模型 | [识别与翻译](analysis/03-ocr-translation.md) |
 | 区域录制、系统音、麦克风、视频转成动图 | [视频与 GIF](analysis/04-recording.md) |
+| 真机上还有哪些能力没测、怎么测 | [能力测试清单](Verification/device-tests.md) |
 | 怎样检验轻量、易用和隐私 | [对照测试和性能预算](analysis/06-benchmarks.md) |
 | 窗口分屏、拖拽吸附、全局热键与多屏切换 | [Rectangle 功能与本机键位](analysis/11-window-management.md) |
 | Spotlight 关闭时，文件名和路径如何搜索 | [HapiGo 与本机 Cometixy 实测对照](analysis/07-file-index.md) |
