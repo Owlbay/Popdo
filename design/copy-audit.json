@@ -6121,5 +6121,288 @@
     "weak": []
    }
   ]
+ },
+ {
+  "group": "鼠标",
+  "surfaces": [
+   {
+    "name": "设置页（画板 MouseSet、MouseSetPlainOff、MouseSetRival）",
+    "files": [
+     "specs/mouse-scroll/spec.md",
+     "design/f_mouse.py"
+    ],
+    "size": "设置窗口 820 宽；一页，不分签",
+    "layout": "从上到下：页顶那一行（有才出现）、同类提示（有才出现）、反转与平滑一张卡、动作的快捷键一张卡、「不调整的应用」一组、两行说明",
+    "states": [
+     "两项都开，名单里有应用",
+     "平滑关着：两个滑块变灰",
+     "名单为空：只剩「添加应用」",
+     "有同类工具：顶上一条提示"
+    ],
+    "strings": [
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "反转方向",
+      "verdict": "留",
+      "next": "反转方向",
+      "why": "开关名"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "只反转滚轮，触控板不变",
+      "verdict": "缩",
+      "next": "触控板不变",
+      "why": "这一页就叫「鼠标」，前半句是重复"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "平滑",
+      "verdict": "留",
+      "next": "平滑",
+      "why": "开关名"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "速度（两端「慢」「快」）",
+      "verdict": "留",
+      "next": "速度（两端「慢」「快」）",
+      "why": "备选：两端「近」「远」；待用户挑"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "顺滑程度（两端「干脆」「绵长」）",
+      "verdict": "留",
+      "next": "顺滑程度（两端「干脆」「绵长」）",
+      "why": "备选：两端「干脆」「柔和」；名称「滑行时间」配「短」「长」；待用户挑"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "默认位置的刻度",
+      "verdict": "改成图形",
+      "next": "滑块下面一道短线",
+      "why": "备选：短线下加「默认」；待用户挑"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "速度，1.5 倍；顺滑程度，0.4 秒（旁白）",
+      "verdict": "留",
+      "next": "速度，1.5 倍；顺滑程度，0.4 秒（旁白）",
+      "why": "旁白要念出数值"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "调整鼠标滚动",
+      "verdict": "留",
+      "next": "调整鼠标滚动",
+      "why": "动作名，这一行只摆快捷键"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "不调整的应用",
+      "verdict": "留",
+      "next": "不调整的应用",
+      "why": "组名"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "添加…",
+      "verdict": "留",
+      "next": "添加应用",
+      "why": "与窗口、剪贴板的名单同一种写法"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "移除",
+      "verdict": "改成图形",
+      "next": "减号（旁白与悬停：移除「画板」）",
+      "why": "与窗口、剪贴板的名单同一种写法"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "触控板、妙控鼠标和自带平滑的鼠标保持原样。",
+      "verdict": "留",
+      "next": "触控板、妙控鼠标和自带平滑的鼠标保持原样。",
+      "why": "说明为什么有的设备没反应"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出「一下」；还不行，按住 Shift 重新打开它。",
+      "verdict": "留",
+      "next": "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出「一下」；还不行，按住 Shift 重新打开它。",
+      "why": "滚不动时唯一的指路"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "「某某」可能也在改滚动。方向或手感不对时，先关掉其中一个。",
+      "verdict": "留",
+      "next": "「某某」可能也在改滚动。方向或手感不对时，先关掉其中一个。",
+      "why": "清单只说得出它能改，所以写「可能」"
+     }
+    ],
+    "weak": [
+     "多于一个同类工具时「合成一句」，规格没给原句"
+    ]
+   },
+   {
+    "name": "页顶那一行（画板 MouseSetIssue）",
+    "files": [
+     "specs/mouse-scroll/spec.md",
+     "design/f_mouse.py"
+    ],
+    "size": "最小高 48，宽 588，一行放得下",
+    "layout": "同时只有一行。要处理的用警告条；已暂停、两项都关是用户自己选的，用普通的一行",
+    "states": [
+     "没授权",
+     "系统没有放行",
+     "只放行了部分应用",
+     "平滑停了（两种）",
+     "出错太多",
+     "连续两次没有正常退出",
+     "已暂停",
+     "两项都关"
+    ],
+    "strings": [
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "鼠标需要「控制输入」权限／鼠标需要「辅助功能」权限 ＋「去允许」",
+      "verdict": "留",
+      "next": "鼠标需要「控制输入」权限／鼠标需要「辅助功能」权限 ＋「去允许」",
+      "why": "现有的缺权限写法，权限名随授权方案二选一"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 8 节",
+      "now": "「系统没有放行」「在系统设置里把「一下」关掉再打开」＋「打开系统设置」",
+      "verdict": "留",
+      "next": "系统没有放行，在系统设置里把「一下」关掉再打开 ＋「打开系统设置」",
+      "why": "两句并成一行，警告条只放得下一句"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 8 节",
+      "now": "「要对全部应用放行」「在系统设置里允许「一下」控制全部应用」＋「打开系统设置」",
+      "verdict": "留",
+      "next": "要对全部应用放行，在系统设置里允许「一下」控制全部应用 ＋「打开系统设置」",
+      "why": "两句并成一行；只有乙方案才有"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "平滑停了，方向不受影响 ＋「重新开始」",
+      "verdict": "留",
+      "next": "平滑停了，方向不受影响 ＋「重新开始」",
+      "why": "原因与影响各一个短语"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "平滑停了，系统没有放行 ＋「打开系统设置」",
+      "verdict": "留",
+      "next": "平滑停了，系统没有放行 ＋「打开系统设置」",
+      "why": "只缺投递授权"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "出错太多，已停止调整 ＋「重新开始」",
+      "verdict": "留",
+      "next": "出错太多，已停止调整 ＋「重新开始」",
+      "why": "结果与原因"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "连续两次没有正常退出，先不调整滚动 ＋「继续」",
+      "verdict": "留",
+      "next": "连续两次没有正常退出，先不调整滚动 ＋「继续」",
+      "why": "说明为什么没有自己开始"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "已暂停 ＋「继续」",
+      "verdict": "留",
+      "next": "已暂停 ＋「继续」",
+      "why": "开关都开着、滚动却没变时的原因"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 10 节",
+      "now": "反转和平滑都关着，滚轮保持原样",
+      "verdict": "留",
+      "next": "反转和平滑都关着，滚轮保持原样",
+      "why": "说明为什么没有效果"
+     }
+    ],
+    "weak": []
+   },
+   {
+    "name": "首次打开的询问（画板 MouseAsk）",
+    "files": [
+     "specs/mouse-scroll/spec.md",
+     "design/f_mouse.py"
+    ],
+    "size": "380 宽的询问窗",
+    "layout": "标题、一句说明、三个单选、两个按钮",
+    "states": [
+     "先选中「只平滑」"
+    ],
+    "strings": [
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "想让鼠标滚轮怎么变",
+      "verdict": "留",
+      "next": "想让鼠标滚轮怎么变？",
+      "why": "别的询问窗都带问号"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "触控板不受影响，之后可以在设置里改。",
+      "verdict": "留",
+      "next": "触控板不受影响，之后可以在设置里改。",
+      "why": "选错了不要紧"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "只平滑／只反转方向／平滑和反转",
+      "verdict": "留",
+      "next": "只平滑／只反转方向／平滑和反转",
+      "why": "三个选项"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "取消、打开",
+      "verdict": "留",
+      "next": "取消、打开",
+      "why": "按钮"
+     }
+    ],
+    "weak": []
+   },
+   {
+    "name": "菜单「全部工具」（画板 MouseMenu）",
+    "files": [
+     "specs/mouse-scroll/spec.md",
+     "design/f_mouse.py"
+    ],
+    "size": "系统菜单",
+    "layout": "自成一段，没有组名，在「管理功能…」之前",
+    "states": [
+     "打勾：正在处理",
+     "没打勾：暂停、没授权或停了",
+     "长截图中：打勾，行尾写原因",
+     "两项都关：没有这一行"
+    ],
+    "strings": [
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "调整鼠标滚动",
+      "verdict": "留",
+      "next": "调整鼠标滚动",
+      "why": "动作名"
+     },
+     {
+      "at": "specs/mouse-scroll/spec.md 第 9 节",
+      "now": "长截图结束后继续",
+      "verdict": "留",
+      "next": "长截图结束后继续",
+      "why": "现有的暂缓原因，写在行尾"
+     }
+    ],
+    "weak": []
+   }
+  ]
  }
 ]

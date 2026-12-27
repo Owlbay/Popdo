@@ -16,6 +16,7 @@ python3 design/run.py
 | `ui.py`、`ui2.py`、`base1.py`、`f_base.py` | 设置、搜索、菜单、首次打开、截图、编辑、贴图 |
 | `f_search.py` | 搜索补充：选目录、筛选、固定、找不到时的说法（[规格](../specs/search-extras/spec.md)，草稿） |
 | `f_long.py` `f_clip.py` `f_lang.py` `f_mic.py` `f_rec.py` `f_win.py` `f_keys.py` | 长截图、剪贴板、识字与翻译、语音输入、录制、窗口布局、全部快捷键 |
+| `f_mouse.py` | 鼠标滚动：设置页、出错的样子、首次打开、菜单 |
 | `copy-audit.json` | 改版前 635 条界面文字的盘点：留、缩、删，以及改后写法 |
 | `run.py`、`show.py`、`tools.py`、`snap.swift`、`sheet.swift` | 生成与渲染 |
 
