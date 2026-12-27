@@ -57,16 +57,14 @@ public struct RequestSummary: Sendable, Equatable {
         if let model = service.model { rows.append(ReviewRow(tr("模型"), model)) }
         // 尺寸与大小从数据本身量出来；这份数据确实在请求里，弹框之前已经核对过。
         if case .image(let data) = draft.content {
-            let size = Self.size(data)
+            let size = Words.size(data.count)
             rows.append(ReviewRow(tr(key: .init("image.one", defaultValue: "图片", comment: "这一张图片，单数")), Self.pixels(data).map { tr("\($0)，\(size)") } ?? size))
         }
         rows += draft.details
-        if case .audio(let audio) = draft.content { rows.append(ReviewRow(tr("大小"), Self.size(audio.data))) }
+        if case .audio(let audio) = draft.content { rows.append(ReviewRow(tr("大小"), Words.size(audio.data.count))) }
         rows.append(ReviewRow(tr("费用"), draft.fee.text))
         self.rows = rows
     }
-    /// 系统写成「kB」，画板是「KB」。
-    private static func size(_ data: Data) -> String { Words.size(data.count).replacingOccurrences(of: "kB", with: "KB") }
     /// 解不开的图返回 nil。
     static func pixels(_ data: Data) -> String? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),

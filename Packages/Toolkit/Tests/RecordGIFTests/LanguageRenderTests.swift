@@ -18,7 +18,7 @@ private let parts = [gif, "Packages/Toolkit/Sources/Plugins/Record/Common", "Pac
     init() throws { rig = try Rig() }
 
     /// 文件名、测试造的原因，以及系统给符号图片的默认名（图本身标了不念）。
-    private let made = ["演示.mp4", "甲甲", "MB", "kB", "mp4", "warning", "Timer", "selected", "GIF"]
+    private let made = ["演示.mp4", "甲甲", "MB", "KB", "mp4", "warning", "Timer", "selected", "GIF"]
 
     private func list(_ lines: [String]) -> Offscreen {
         var seen: Set<String> = []

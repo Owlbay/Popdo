@@ -1,9 +1,9 @@
 /// 大小、日期、列表、时长、排序，各一个写法。都按 `Words.locale`，别处不要直接 `.formatted()`，也不要手拼。
 /// `locale` 只有测试才传。
 extension Words {
-    /// 文件大小：`18.4 MB`。
+    /// 文件大小：`18.4 MB`、`3 KB`。系统写成「kB」，画板与剪贴板、翻译里都是「KB」。
     public static func size(_ bytes: some BinaryInteger, locale: Locale = Words.locale) -> String {
-        Int64(bytes).formatted(.byteCount(style: .file).locale(locale))
+        Int64(bytes).formatted(.byteCount(style: .file).locale(locale)).replacingOccurrences(of: "kB", with: "KB")
     }
     /// 日期与时间，写哪几样由 `style` 定。
     public static func date(_ date: Date, _ style: Date.FormatStyle = .init(date: .abbreviated, time: .shortened), locale: Locale = Words.locale) -> String {

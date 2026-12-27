@@ -7,8 +7,8 @@ import Testing
     private let japan = Words.locale(.zhHans, from: Locale(identifier: "ja_JP")), english = Words.locale(.en, from: Locale(identifier: "ja_JP"))
 
     @Test func 界面中文地区日本时_大小是中文写法() {
-        #expect([0, 10, 3000, 18_400_000].map { Words.size($0, locale: japan) } == ["0 kB", "10字节", "3 kB", "18.4 MB"])
-        #expect(Words.size(Int64(10), locale: english) == "10 bytes" && Words.size(UInt64(5_300_000_000), locale: english) == "5.3 GB")
+        #expect([0, 10, 3000, 18_400_000].map { Words.size($0, locale: japan) } == ["0 KB", "10字节", "3 KB", "18.4 MB"])
+        #expect([0, 10, 3000].map { Words.size($0, locale: english) } == ["Zero KB", "10 bytes", "3 KB"] && Words.size(UInt64(5_300_000_000), locale: english) == "5.3 GB")
     }
     @Test func 界面中文地区日本时_日期是中文写法() {
         var style = Date.FormatStyle(date: .abbreviated, time: .shortened)
