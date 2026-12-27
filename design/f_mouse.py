@@ -27,7 +27,7 @@ def excl(T,apps):
     r=lambda a,n:line(W.appic(*a,26),t(n),SP,tool(T,'minus','移除「'+n+'」',s=15,w=30))
     add=line(f'<button style="border:0;padding:0;background:none;display:flex;align-items:center;gap:11px;color:{T["tx"]};font-family:{FONT}">{ic("plus",15)}{t("添加应用")}</button>')
     return group(T,*[r(*a) for a in apps],add,label='不调整的应用')
-def foot(T): return col(t('触控板、妙控鼠标和自带平滑的鼠标保持原样。',12,T['t2']),t(f'滚不动时，从菜单栏关掉「{ACT_}」，或退出「{NAME}」；还不行，按住 Shift 重新打开它。',12,T['t2']),gap=4,s='padding:0 2px')
+def foot(T): return col(t('触控板、妙控鼠标和自带平滑的鼠标保持原样。',12,T['t2']),t(f'滚不动时，从菜单栏关掉「{ACT_}」，或退出 {NAME}；还不行，按住 Shift 重新打开它。',12,T['t2']),gap=4,s='padding:0 2px')
 def bar_(T,x,b=''): return f'<div role="status" style="background:{T["warnbg"]};border-radius:10px;min-height:48px;padding:6px 8px 6px 14px;box-sizing:border-box;display:flex;align-items:center;gap:10px;color:{T["warn"]}">{ic("warn",18)}{t(x,13,T["tx"],500)}{SP}{btn(b,T,"p") if b else ""}</div>'
 APPS2=[(W.DRAW,'画板'),(('screen','#2F6DA8'),'远程桌面')]
 def setm(T,file,title,h,top='',apps=(),**k):
@@ -42,8 +42,8 @@ def issue(T,file,title):
     cells(T,file,title,[
      ('没授权（甲：归「投递事件」）',bar_(T,f'{FEAT}需要「控制输入」权限','去允许')),
      ('没授权（乙：归「辅助功能」）',bar_(T,f'{FEAT}需要「辅助功能」权限','去允许')),
-     ('授权了，系统仍没有放行',bar_(T,f'系统没有放行，在系统设置里把「{NAME}」关掉再打开','打开系统设置')),
-     ('只放行了部分应用（只有乙）',bar_(T,f'要对全部应用放行，在系统设置里允许「{NAME}」控制全部应用','打开系统设置')),
+     ('授权了，系统仍没有放行',bar_(T,f'系统没有放行，在系统设置里把 {NAME} 关掉再打开','打开系统设置')),
+     ('只放行了部分应用（只有乙）',bar_(T,f'要对全部应用放行，在系统设置里允许 {NAME} 控制全部应用','打开系统设置')),
      ('平滑停了：屏幕时钟或事件标记出问题',bar_(T,'平滑停了，方向不受影响','重新开始')),
      ('平滑停了：不许投递',bar_(T,'平滑停了，系统没有放行','打开系统设置')),
      ('出错太多',bar_(T,'出错太多，已停止调整','重新开始')),

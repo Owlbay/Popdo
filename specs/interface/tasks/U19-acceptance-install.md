@@ -23,7 +23,7 @@
 - 安装顺序见规格「1 名称与图标」的「安装与旧版」。退出旧版、把 `/Applications/MacToolkit.app` 移到废纸篓之前，停下来，由主会话把要做的事告诉用户并得到同意；用户不同意就只交付构建产物和安装步骤。
 - 移到废纸篓用访达的方式（可还原），不用 `rm`。
 - 装好后的人工检查（规格 B23–B27），逐项记结果：
-  - 访达、活动监视器、系统设置的录屏列表里显示的名字与图标（「一下」只在菜单栏，`LSUIElement = YES`，不会出现在强制退出窗里，不用去那里找）；`.icon` 在这台系统和 macOS 15 上的样子（没有 macOS 15 的机器就写没测）。
+  - 访达、活动监视器、系统设置的录屏列表里显示的名字与图标（Popdo 只在菜单栏，`LSUIElement = YES`，不会出现在强制退出窗里，不用去那里找）；`.icon` 在这台系统和 macOS 15 上的样子（没有 macOS 15 的机器就写没测）。
   - 录屏授权是否要重新给；重新给之后首次截图是否正常。
   - 原有的快捷键与功能开关是否还在。
   - 设置窗是否用了新尺寸 820 × 560。
@@ -41,5 +41,5 @@
 
 - [ ] `cd Packages/Toolkit && swift test` 全部通过。
 - [ ] `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test` 全部通过。
-- [ ] 用户同意安装的情况下：`codesign --verify --deep --strict /Applications/一下.app` 无输出，`ls /Applications/MacToolkit.app` 提示不存在（规格 B23）。
+- [ ] 用户同意安装的情况下：`codesign --verify --deep --strict /Applications/Popdo.app` 无输出，`ls /Applications/MacToolkit.app` 提示不存在（规格 B23）。
 - [ ] 验收记录覆盖 B01–B29，每条有结果或没测的原因。

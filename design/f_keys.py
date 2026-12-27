@@ -63,7 +63,7 @@ def board(T,file,title,hd,items,left='',right='',clip=0):
     page(file,title,760,h+80,f'<div style="position:absolute;left:40px;top:40px">{p}</div>',SB(T))
 # ---- 内容：全是虚构例子
 def own(T,hot='',skip=(),off=True):
-    """「一下」的全局键。"""
+    """Popdo 的全局键。"""
     a=[('search','搜索','⌃⌘J'),('clip','剪贴板历史','⌥⌘V'),('shot','区域截图',AREA),('win','窗口截图','⇧⌘2'),('pin','从剪贴板钉住','⌃⌘P'),('ocr','截图识字','⌃⌘O')]
     r=[er(T,i,n,'',[kc(T,k,n==hot)],n==hot) for i,n,k in a if n not in skip]
     if off: r.append(er(T,'trans','截图翻译','',[st(T,'翻译未开启'),kc(T,'⌃⌘T',dim=True)],dim=True))
@@ -82,11 +82,11 @@ def conflicts(T,hot):
     b=cc(T,er(T,'clip','剪贴板历史','',[st(T,'已被占用','warn',h('剪贴板历史')),kc(T,'⌃⌘V',h('剪贴板历史'))],h('剪贴板历史')))
     return [gh(T,'冲突','2',warn=True),a,b,gap_(2)]
 def conflict(T,file,title,hot='窗口截图'):
-    # 进了冲突组的行不在原组重复：「一下」7 变 5，「系统」42 变 41
+    # 进了冲突组的行不在原组重复：Popdo 7 变 5，「系统」42 变 41
     dest='打开系统设置' if hot=='应用程序窗口' else '去修改'
     board(T,file,title,head(T),conflicts(T,hot)+closed(T,'应用')+[gh(T,NAME,'5')]+own(T,skip=('剪贴板历史','窗口截图'))+closed(T,'固定按键','系统',sys='41')+[tail(T)],right=go(T,dest))
 def find(T,file,title):
-    # 查「截」：按名称命中「一下」的 4 行，按所在界面命中「截图选区」的 6 行，按分类命中「截屏」的 3 行
+    # 查「截」：按名称命中 Popdo 的 4 行，按所在界面命中「截图选区」的 6 行，按分类命中「截屏」的 3 行
     fx=lambda n,*k:er(T,'',n,'截图选区',[kc(T,x) for x in k])
     sy=lambda n,k:er(T,'gear',n,'截屏',[kc(T,k)])
     it=[gh(T,NAME,'4'),er(T,'shot','区域截图','',[kc(T,AREA,True)],True),er(T,'win','窗口截图','',[kc(T,'⇧⌘2')]),er(T,'ocr','截图识字','',[kc(T,'⌃⌘O')]),er(T,'trans','截图翻译','',[st(T,'翻译未开启'),kc(T,'⌃⌘T',dim=True)],dim=True)]
@@ -94,7 +94,7 @@ def find(T,file,title):
     it+=[gh(T,'系统','3'),sy('将屏幕图片存储为文件','⇧⌘3'),sy('将所选区域的图片存储为文件','⇧⌘4'),sy('截屏和录制选项','⇧⌘5'),tail(T)]
     board(T,file,title,head(T,'截'),it,right=go(T,'去修改'),clip=522)   # 到了最高 620，往下滚还有
 def lookup(T,file,title):
-    # 打的字始终是文字。次序是能查到的里面谁先收到：系统、「一下」的全局键、当前应用的菜单
+    # 打的字始终是文字。次序是能查到的里面谁先收到：系统、Popdo 的全局键、当前应用的菜单
     it=[er(T,'gear','应用程序窗口','系统 · 调度中心',[],True),
         er(T,'win','窗口截图',NAME,[st(T,'「应用程序窗口」在用','warn')]),
         er(T,appi(),'下移一层',APP+' · 排列',[st(T,'被盖住')],dim=True),tail(T)]
@@ -134,12 +134,12 @@ def states(T,file,title):
      ('功能没开启',pn(lb(er(T,'trans','截图翻译','',[st(T,'翻译未开启',hot=True),kc(T,'⌃⌘T',True)],True)),foot(T,'',go(T,'去开启')))),
      ('缺搭配',pn(lb(er(T,'ocr','截图识字','',[st(T,'需要识字',hot=True),kc(T,'⌃⌘O',True)],True)),foot(T,'',go(T,'去开启')))),
      ('固定按键被系统盖住',pn(lb(gh(T,'固定按键','16'),er(T,'','更多动作','搜索',[st(T,'被系统盖住',hot=True),kc(T,'⌘K',True)],True)),foot(T,'',go(T,'打开系统设置')))),
-     (f'服务被「{NAME}」的键盖住：不是冲突',pn(lb(gh(T,'系统','42'),er(T,'gear','新建备忘录','服务',[st(T,'被「搜索」盖住'),kc(T,'⌃⌘J',dim=True)],dim=True)))),
+     (f'服务被 {NAME} 的键盖住：不是冲突',pn(lb(gh(T,'系统','42'),er(T,'gear','新建备忘录','服务',[st(T,'被「搜索」盖住'),kc(T,'⌃⌘J',dim=True)],dim=True)))),
      ('还没有设置全局键',pn(lb(gh(T,NAME,''),er(T,'','还没有设置快捷键','',[],True)),foot(T,'',go(T,'去设置')))),
      ('正在读菜单',pn(lb(gh(T,APP,'',True,appi(),spin(T,14,'正在读取'))))),
      ('没读完',pn(lb(gh(T,APP,'12',True,appi()),*approws(T,'',2)),foot(T,retry))),
      ('读不了',pn(lb(gh(T,APP,'',True,appi()),er(T,'',f'读不了「{APP}」的菜单','',[],dim=True)))),
-     (f'前台是「{NAME}」自己，没有当前应用一组',pn(lb(*closed(T,NAME,'固定按键','系统'),tail(T)))),
+     (f'前台是 {NAME} 自己，没有当前应用一组',pn(lb(*closed(T,NAME,'固定按键','系统'),tail(T)))),
      ('反查到没有名称的系统键',pn(lb(er(T,'gear','系统快捷键','系统设置里没有这一项')))),
     ],4,1840,980)
 # ---- 跳转

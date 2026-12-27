@@ -6,7 +6,7 @@ def mbar(f,dark=False):
     return f'<div style="height:32px;border-radius:8px;background:{bg};color:{fg};display:flex;align-items:center;gap:18px;padding:0 16px;width:fit-content">{f(18,fg)}{ic("search",15)}<span style="font-size:13px">9:41</span></div>'
 def lead():
     sizes=row(*[icon(yi_a,s) for s in(96,64,32,18)],gap=22,al='flex-end')
-    page('Main','推荐：一下',1120,560,f'<div style="position:absolute;left:72px;top:92px">{icon(yi_a,376)}</div><div style="position:absolute;left:528px;top:92px;height:376px;display:flex;flex-direction:column;justify-content:space-between">{H("一下","Tap",92)}<p style="margin:0;font-size:22px;line-height:1.6;color:{INK};width:520px">搜一下，截一下，译一下。</p><div style="display:flex;flex-direction:column;gap:26px">{sizes}{row(mbar(yi_a),mbar(yi_a,True),gap=12)}</div></div>',PAPER)
+    page('Main','推荐：Popdo',1120,560,f'<div style="position:absolute;left:72px;top:92px">{icon(yi_a,376)}</div><div style="position:absolute;left:528px;top:92px;height:376px;display:flex;flex-direction:column;justify-content:space-between">{H("Popdo","",92)}<p style="margin:0;font-size:22px;line-height:1.6;color:{INK};width:520px">搜一下，截一下，译一下。</p><div style="display:flex;flex-direction:column;gap:26px">{sizes}{row(mbar(yi_a),mbar(yi_a,True),gap=12)}</div></div>',PAPER)
 def alt(file,f,cn,en,say):
     page(file,cn,540,520,f'<div style="padding:44px 48px;display:flex;flex-direction:column;gap:26px;height:100%;box-sizing:border-box">{icon(f,176)}{H(cn,en,46)}<p style="margin:0;font-size:17px;line-height:1.6;color:{INK}">{say}</p><div style="margin-top:auto">{row(icon(f,40),icon(f,20),mbar(f),mbar(f,True),gap=14)}</div></div>',PAPER)
 def var(file,title,f,cap_):

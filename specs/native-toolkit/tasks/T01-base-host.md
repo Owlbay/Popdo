@@ -4,7 +4,7 @@
 
 背景：统一菜单栏、命令搜索、输入输出、显式剪贴板读写、权限与资源归属。保留后续模块独立登记位置。
 
-范围：MacToolkit.xcodeproj、App/Shell、App/Composition、Packages/Toolkit/Package.swift、Core/Contracts 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见[任务索引](README.md)。
+范围：Popdo.xcodeproj、App/Shell、App/Composition、Packages/Toolkit/Package.swift、Core/Contracts 及对应测试。本卡只登记自身模块，不改其他插件或组件的内部实现、无关配置或设计标准。路径约定见[任务索引](README.md)。
 
 需求范围：CTL-01、MOD-01 至 MOD-04、HST-01 至 HST-07、XFR-01 至 XFR-05。以本卡职责为界，协作插件的实现由对应卡负责。
 

@@ -1,6 +1,6 @@
 # 界面设计稿
 
-Popdo（画板里还写着旧名「一下 Tap」）全部界面的设计源文件，2026-12-23 由用户选定。开发照这里的图做，规格以 [specs/interface/spec.md](../specs/interface/spec.md) 为准。
+Popdo 全部界面的设计源文件，2026-12-23 由用户选定。开发照这里的图做，规格以 [specs/interface/spec.md](../specs/interface/spec.md) 为准。
 
 ```bash
 python3 design/run.py

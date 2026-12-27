@@ -2,7 +2,7 @@
 import CryptoKit
 import Foundation
 
-/// 版本 1 的库，照旧版「一下」的样子造。建表语句是抄来的，不引用现在的代码：那边会变，用户盘上的不会。
+/// 版本 1 的库，照旧版的样子造。建表语句是抄来的，不引用现在的代码：那边会变，用户盘上的不会。
 struct OldStore {
     let file: URL
     init(in folder: URL) throws {

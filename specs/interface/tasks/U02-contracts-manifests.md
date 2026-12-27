@@ -10,7 +10,7 @@
 - `Packages/Toolkit/Sources/Core/Contracts/Manifest.swift`、`Identifiers.swift`、`HostServices.swift`、`Component.swift`、`Hosting.swift`。
 - `Packages/Toolkit/Sources/Core/CommandRouting/CommandRouter.swift`（汇总各组件正在保持的状态）。
 - `Packages/Toolkit/Sources/Plugins/Capture/Shot/ShotComponent.swift`、`Editor/EditorComponent.swift`、`Editor/Document.swift`（只改 `Tool` 的标题）、`Pin/PinComponent.swift`（清单与 `holdings`）。
-- `Packages/Toolkit/Sources/TestSupport/FakeHostServices.swift`；`FakeHostComponent.swift`（第 5 行的标题「MacToolkit」改「一下」，U18 的扫描会查到它）。
+- `Packages/Toolkit/Sources/TestSupport/FakeHostServices.swift`；`FakeHostComponent.swift`（第 5 行的标题「MacToolkit」改 Popdo，U18 的扫描会查到它）。
 - `App/Shell/System/SystemPermissions.swift`：只加「是否问过」的实现（读第 41 行已有的 `host.askedPermission.<权限>` 键）。
 - 受影响的测试（见下）。
 

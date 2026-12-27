@@ -2,12 +2,12 @@
 
 指派：sonnet　　依赖：无
 
-背景：应用显示名改成「一下」，换上一横一点的图标。只改看得见的名字，标识符都不动，这样用户已有的快捷键和开关不丢。
+背景：应用显示名改成 Popdo，换上一横一点的图标。只改看得见的名字，标识符都不动，这样用户已有的快捷键和开关不丢。
 
 ## 范围
 
 要改的文件：
-- `Config/App.xcconfig`：第 4 行 `INFOPLIST_KEY_CFBundleDisplayName` 改为「一下」；加 `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon`。
+- `Config/App.xcconfig`：第 4 行 `INFOPLIST_KEY_CFBundleDisplayName` 改为 Popdo；加 `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon`。
 - 新建 `App/Resources/AppIcon.icon`（Icon Composer 文件）。`App/` 是同步文件夹，不用改 `project.pbxproj`。
 - 新建 `AppTests/NameTests.swift`，套件「名称与图标」。
 

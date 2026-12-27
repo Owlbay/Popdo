@@ -29,14 +29,14 @@
       "at": "App/Shell/StatusMenu.swift:18、20",
       "now": "MacToolkit（图标描述与悬停提示）",
       "verdict": "留",
-      "next": "一下",
+      "next": "Popdo",
       "why": "纯图标需要悬停名称，随改名替换"
      },
      {
       "at": "App/Shell/StatusMenu.swift:19",
       "now": "MacToolkit 菜单（旁白）",
       "verdict": "缩",
-      "next": "一下",
+      "next": "Popdo",
       "why": "控件类型旁白自己会念；有测试断言需同改"
      },
      {
@@ -120,7 +120,7 @@
       "at": "App/Shell/HostComponent.swift:24",
       "now": "退出 MacToolkit",
       "verdict": "留",
-      "next": "退出 一下",
+      "next": "退出 Popdo",
       "why": "系统惯例，搜索里也要认得出对象"
      },
      {
@@ -220,7 +220,7 @@
       "at": "App/Shell/MainMenu.swift:14",
       "now": "MacToolkit / 退出 MacToolkit",
       "verdict": "留",
-      "next": "一下 / 退出 一下",
+      "next": "Popdo / 退出 Popdo",
       "why": "平时不可见，随改名替换"
      },
      {
@@ -575,7 +575,7 @@
       "at": "App/Shell/Settings/WelcomePage.swift:16",
       "now": "MacToolkit 菜单栏图标（旁白）",
       "verdict": "留",
-      "next": "一下 菜单栏图标",
+      "next": "Popdo 菜单栏图标",
       "why": "句中「这个图标」指代它"
      },
      {
@@ -1111,7 +1111,7 @@
       "at": "App/Shell/AppDelegate.swift:72",
       "now": "请先退出 MacToolkit，再手动打开。",
       "verdict": "留",
-      "next": "请先退出 一下，再手动打开。",
+      "next": "请先退出 Popdo，再手动打开。",
       "why": "唯一下一步"
      }
     ],
@@ -1141,7 +1141,7 @@
       "at": "App/Shell/HostComponent.swift:16",
       "now": "MacToolkit（宿主名，搜索里作来源）",
       "verdict": "留",
-      "next": "一下",
+      "next": "Popdo",
       "why": "spec 要求显示来源，随改名替换"
      },
      {
@@ -6226,9 +6226,9 @@
      },
      {
       "at": "specs/mouse-scroll/spec.md 第 10 节",
-      "now": "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出「一下」；还不行，按住 Shift 重新打开它。",
+      "now": "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出 Popdo；还不行，按住 Shift 重新打开它。",
       "verdict": "留",
-      "next": "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出「一下」；还不行，按住 Shift 重新打开它。",
+      "next": "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出 Popdo；还不行，按住 Shift 重新打开它。",
       "why": "滚不动时唯一的指路"
      },
      {
@@ -6271,16 +6271,16 @@
      },
      {
       "at": "specs/mouse-scroll/spec.md 第 8 节",
-      "now": "「系统没有放行」「在系统设置里把「一下」关掉再打开」＋「打开系统设置」",
+      "now": "「系统没有放行」「在系统设置里把 Popdo 关掉再打开」＋「打开系统设置」",
       "verdict": "留",
-      "next": "系统没有放行，在系统设置里把「一下」关掉再打开 ＋「打开系统设置」",
+      "next": "系统没有放行，在系统设置里把 Popdo 关掉再打开 ＋「打开系统设置」",
       "why": "两句并成一行，警告条只放得下一句"
      },
      {
       "at": "specs/mouse-scroll/spec.md 第 8 节",
-      "now": "「要对全部应用放行」「在系统设置里允许「一下」控制全部应用」＋「打开系统设置」",
+      "now": "「要对全部应用放行」「在系统设置里允许 Popdo 控制全部应用」＋「打开系统设置」",
       "verdict": "留",
-      "next": "要对全部应用放行，在系统设置里允许「一下」控制全部应用 ＋「打开系统设置」",
+      "next": "要对全部应用放行，在系统设置里允许 Popdo 控制全部应用 ＋「打开系统设置」",
       "why": "两句并成一行；只有乙方案才有"
      },
      {
