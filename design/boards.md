@@ -282,6 +282,23 @@
 | WinDialogsDark | 深色 · 窗口 · 提示 | 876 × 510 |
 | WinStatesDark | 深色 · 窗口 · 状态 | 1200 × 460 |
 
+## 鼠标
+
+| 名称 | 内容 | 尺寸 |
+|---|---|---|
+| MouseSet | 设置 · 鼠标 | 900 × 680 |
+| MouseSetPlainOff | 设置 · 平滑关着 | 900 × 680 |
+| MouseSetRival | 设置 · 有同类工具 | 900 × 740 |
+| MouseSetIssue | 页顶那一行的各种样子 | 1288 × 562 |
+| MouseAsk | 首次打开鼠标 | 460 × 338 |
+| MouseMenu | 全部工具 · 调整鼠标滚动 | 1044 × 624 |
+| MouseSetDark | 深色 · 设置 · 鼠标 | 900 × 680 |
+| MouseSetPlainOffDark | 深色 · 设置 · 平滑关着 | 900 × 680 |
+| MouseSetRivalDark | 深色 · 设置 · 有同类工具 | 900 × 740 |
+| MouseSetIssueDark | 深色 · 页顶那一行的各种样子 | 1288 × 562 |
+| MouseAskDark | 深色 · 首次打开鼠标 | 460 × 338 |
+| MouseMenuDark | 深色 · 全部工具 · 调整鼠标滚动 | 1044 × 624 |
+
 ## 全部快捷键
 
 | 名称 | 内容 | 尺寸 |
