@@ -1,6 +1,7 @@
 import AppKit
 import Contracts
 import KeyDirectory
+@_spi(Appearance) import Look
 @testable import ShortcutsMap
 import SwiftUI
 import Testing
@@ -17,6 +18,19 @@ import ToolkitTestSupport
     }
     private func element(_ page: Offscreen, _ label: String) throws -> Offscreen.Element { try #require(page.elements.first { $0.label == label }, "没有「\(label)」") }
 
+    /// 「重试」随时能点，与底栏的说明一样灰就像停用了。
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func 没读完时_底栏的重试不发灰(_ look: NSAppearance.Name) async throws {
+        let directory = 面板.many()
+        directory.outcome = .loaded(name: "画板", partial: true)
+        let model = try await Desk(directory).open()
+        model.toggle(.app)
+        #expect(await eventually { model.unfinished == "画板" })
+        let page = Offscreen.host(MapView(model: model, field: NSTextField()), width: nil, look), image = page.image()
+        let place = try element(page, "重试").frame, quiet = (look == .aqua ? Theme.all[0].light : Theme.all[0].dark).quiet.nsColor
+        let grey = [quiet.redComponent, quiet.greenComponent, quiet.blueComponent].map { UInt8(($0 * 255).rounded()) }
+        let colors = TestImage.colors(image, in: place.applying(CGAffineTransform(scaleX: 2, y: 2)))
+        #expect(colors.count > 5 && !colors.contains(grey))
+    }
     @Test func 系统后到_真的滚到了模型说的位置() async throws {
         for count in [6, 30] {
             let directory = 面板.many(count)

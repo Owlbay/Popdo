@@ -61,7 +61,7 @@ struct MapView: View {
             if let name = model.unfinished {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(.warning).accessibilityHidden(true)
                 Text(tr("没读完「\(name)」的菜单")).foregroundStyle(Color.primary).lineLimit(1)
-                Button { model.retry() } label: { Text(tr("重试")).font(.system(size: 12)) }.help(MapComponent.retryKey.displayText)
+                Button { model.retry() } label: { Text(tr("重试")).font(.system(size: 12)).foregroundStyle(Color.primary) }.help(MapComponent.retryKey.displayText)
             }
             Spacer(minLength: 0)
             if let destination = model.destination {

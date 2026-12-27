@@ -150,7 +150,8 @@ enum MapLayout {
             var row = rival(entry)
             // 自己的行有自己的原因时写那一句；别人的只说有没有被盖住，盖住它的就在上面。
             row.reason = (isOurs ? row.reason : nil) ?? (owner.isCovered ? tr("被盖住") : nil)
-            row.isDimmed = owner.isCovered && !entry.isConflict
+            // 变灰也一样。固定按键不参与排序，目录从不说它被盖住，只能听它自己的。
+            row.isDimmed = (owner.isCovered || isOurs && row.isDimmed) && !entry.isConflict
             if entry.group == .app { row.icon = .app }
             return row
         }

@@ -158,6 +158,20 @@ import ToolkitTestSupport
         #expect(model.rows[0].detail == "系统设置里没有这一项" && model.rows[0].destination == nil)
         #expect(!model.rows[1].isDimmed && model.rows[1].reason == "系统可能在用")
     }
+    /// 自己的行用不了时，反查与平时的列表一样变灰，原因也是同一句；用得了的不变灰。
+    @Test func 反查时自己的行用不了也变灰_与平时的列表一致() async throws {
+        let key = KeyCombo(8, .command), off = KeyCombo(17, [.control, .command])
+        let desk = try Desk(FakeDirectory([own("截图翻译", off, .featureOff(.init(id: "translate.panel", title: "翻译"))), own("听写", jay, .needs([.init(id: "speech", title: "语音输入")])), own("录屏", area, .idle)],
+                                          fixed: [fixed("复制", "截图选区", key), fixed("更多动作", "搜索", KeyCombo(40, .command))], system: [system("游戏叠层", key)]),
+                            expanded: [.own, .fixed]), model = try await desk.open()
+        for (typed, title, reason, isDimmed) in [("cmd c", "复制", "被系统盖住", true), ("ctrl cmd t", "截图翻译", "翻译未开启", true), ("ctrl cmd j", "听写", "需要语音输入", true), ("ctrl cmd a", "录屏", nil, false), ("cmd k", "更多动作", nil, false)] {
+            model.type("")
+            let usual = try #require(model.row(title))
+            model.type(typed)
+            let found = try #require(model.row(title), "\(typed)")
+            #expect(found.isDimmed == isDimmed && usual.isDimmed == isDimmed && found.reason == reason && usual.reason == reason && found.spoken == title + (reason.map { "，\($0)" } ?? ""), "\(title)")
+        }
+    }
     @Test func 反查没有结果_两行文字() async throws {
         let model = try await Desk(Self.clash()).open()
         model.type("opt cmd k")
