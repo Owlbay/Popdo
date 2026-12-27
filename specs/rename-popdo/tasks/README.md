@@ -1,6 +1,6 @@
 # 改名任务
 
-规格：[../spec.md](../spec.md)。现在只做 T01、T03；T02、T04 等用户说要换新版时再做。
+规格：[../spec.md](../spec.md)。T01、T03 已合入 `main`，T02 已写好并用假数据测过；T04 等用户说要换新版时再做。
 
 其他分支合并后怎么接上：从最新的集成分支切出新分支，把 `specs/rename-popdo/` 带过去，运行 `python3 specs/rename-popdo/rename.py`，照 T01、T03 的完成标准再检查一遍。
 
