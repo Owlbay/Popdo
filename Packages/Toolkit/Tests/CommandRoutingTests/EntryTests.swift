@@ -1,5 +1,6 @@
 import CapabilityAccess
 import Contracts
+import Foundation
 import Testing
 import ToolkitTestSupport
 
@@ -164,14 +165,29 @@ extension Capability where Service == any RegionPicker { fileprivate static var 
         #expect(first.picks == 0)
     }
 
-    @Test func 外部入口不能空手触发_系统选词只收文字() {
+    @Test func 外部入口不能空手触发_系统服务只收文字与单个文件() {
         for entry in [EntryID.service, .intake, TestDropZone.entry] {
             #expect(throws: ActionError.notAccepted) { try bench.router.start(Invocation(action: "reader.grab", source: entry)) }
         }
         let any = RouterBench(Omnivore.self)
         func kinds(_ entry: EntryID) -> Set<Content.Kind> { Set(Content.Kind.allCases.filter { any.router.availability(of: "omni.go", kind: $0, from: entry) == nil }) }
-        #expect(kinds(.service) == [.text] && kinds(.intake) == Set(Content.Kind.allCases).subtracting([.empty]))
-        #expect(any.router.availability(of: "omni.image", from: .service) == .notAccepted && any.router.availability(of: "omni.image", from: .intake) == nil)
+        #expect(kinds(.service) == [.text, .image, .file, .video] && kinds(.intake) == Set(Content.Kind.allCases).subtracting([.empty]))
+        for entry in [EntryID.service, .intake] { #expect(any.router.availability(of: "omni.image", from: entry) == nil && any.router.availability(of: "omni.lines", from: entry) == (entry == .service ? .notAccepted : nil)) }
+    }
+
+    /// 放宽的只是能带什么，副作用一种也没放开：清单误写了 `.service` 照样进不来。
+    @Test(arguments: [ActionDescriptor.Effect.readsClipboard, .capturesScreen, .recordsAudio, .controlsOtherApp, .startsLiveCapture, .sendsNetwork, .writesFile])
+    func 系统服务带着图片_文件_视频_点名越权动作一律不收(_ effect: ActionDescriptor.Effect) throws {
+        let any = RouterBench(Omnivore.self), action = ActionID("omni.\(effect)"), file = FileRef(URL(filePath: "/dev/null/登录报错.png"), grant: .service)
+        let image = try ImageRef(copying: TestImage.make(), scale: 1, owner: any.ledger.host)
+        defer { image.release() }
+        try #require(any.router.catalog.action(action)?.effects == [effect])
+        for input in [Content.text("字"), .image(image), .file(file), .video(file)] {
+            #expect(any.router.availability(of: action, kind: input.kind, from: .service) == .notAccepted, "\(input.kind)")
+            #expect(throws: ActionError.notAccepted) { try any.router.start(Invocation(action: action, source: .service, input: input)) }
+            #expect(any.router.availability(of: "omni.go", kind: input.kind, from: .service) == nil, "\(input.kind)")   // 拦下它的是副作用，不是内容
+        }
+        #expect(any.instance(Omnivore.self) == nil && any.router.sessions.isEmpty)
     }
 }
 
@@ -179,7 +195,8 @@ extension Capability where Service == any RegionPicker { fileprivate static var 
     nonisolated static let manifest = ComponentManifest(id: "test.omni", title: "什么都收", enabledByDefault: true, actions: [
         ActionDescriptor(id: "omni.go", title: "执行", accepts: Set(Content.Kind.allCases), entries: [.service, .intake]),
         ActionDescriptor(id: "omni.image", title: "只收图", accepts: [.image], entries: [.service, .intake]),
-    ])
+        ActionDescriptor(id: "omni.lines", title: "只收识别行", accepts: [.lines], entries: [.service, .intake]),
+    ] + Reader.forbidden.map { ActionDescriptor(id: ActionID("omni.\($0)"), title: "越权", accepts: Set(Content.Kind.allCases), entries: [.service], effects: [$0]) })
     init(context: ComponentContext) throws(ActionError) {}
     func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
     func shutdown() async throws(ActionError) {}

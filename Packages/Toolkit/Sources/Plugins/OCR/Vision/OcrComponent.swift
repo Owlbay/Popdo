@@ -18,7 +18,7 @@ public final class OcrComponent: Component, OcrDesk {
             ActionDescriptor(id: OcrID.clipboard, title: name("识别剪贴板图片"), aliases: synonyms("剪贴板 OCR、剪贴板识字"), symbol: "clipboard",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 30), failureTitle: tr("没有识别")),
             ActionDescriptor(id: OcrID.recognize, title: name("OCR"), symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
-                             entries: [.selectionToolbar, .editorToolbar, .pinMenu, .intake, .resultPanel], placement: .init(.primary, 50), failureTitle: tr("没有识别"), staysInSelection: true),
+                             entries: [.selectionToolbar, .editorToolbar, .pinMenu, .intake, .service, .resultPanel], placement: .init(.primary, 50), failureTitle: tr("没有识别"), staysInSelection: true),
             ActionDescriptor(id: OcrID.review, title: name("校对"), symbol: "text.viewfinder", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
             ActionDescriptor(id: OcrID.lines, title: name("识别文字"), symbol: "text.viewfinder", accepts: [.image], produces: [.lines], followsSource: true, entries: [.pipeline]),
             // 只给「正在运行」页的那一行当按钮。
