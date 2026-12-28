@@ -216,9 +216,9 @@ private final class PretendPanel: MapPanel {
         map.front = { nil }
         _ = try await app.center.start(Invocation(action: "shortcuts.map.show", source: .menu)).value.get()
         let model = try #require(map.panel?.model)
-        #expect(await eventually { model.snapshot?.hasSystem == true })
+        #expect(await eventually { model.stage == .sheet })
         model.type(query)
-        #expect(model.items.compactMap(\.row?.destination) == [.edit("capture.shot.region")])
+        #expect(model.hits?.compactMap { model.row(id: $0)?.destination } == [.edit("capture.shot.region")])
         try await app.runtime.disable(["shortcuts.map"])
     }
 
@@ -277,18 +277,20 @@ private final class PretendPanel: MapPanel {
         func open() async throws -> MapModel {
             _ = try await app.center.start(Invocation(action: "shortcuts.map.show", source: .menu)).value.get()
             let model = try #require(map.panel?.model)
-            #expect(await eventually { model.snapshot?.hasSystem == true })
+            #expect(await eventually { model.stage == .sheet })
             return model
         }
-        func go(_ title: String, _ model: MapModel) throws { model.select(try #require(model.items.first { $0.row?.title == title }, "\(title)").id); model.go() }
+        func go(_ title: String, _ model: MapModel) throws { model.select(try #require(rows(model).first { $0.name == title }, "\(title)").id); model.go() }
+        func rows(_ model: MapModel) -> [MapRow] { ((model.list?.front ?? []) + (model.list?.rest ?? [])).flatMap(\.rows) }
 
         try go("区域截图", await open())
         #expect(shell.calls == ["settings:hotkeys"] && app.shortcuts.selection == "map.a" && app.shortcuts.recording == nil && map.panel == nil)
         try go("文字翻译", await open())
         #expect(shell.calls.last == "settings:demo" && app.pluginCenter.landing?.component == "map.words")
-        // 没有权限：「当前应用」只有一行，点了才走宿主的说明与请求，不读菜单。
+        // 没有权限：左边是说明，点了「去允许」才走宿主的说明与请求，不读菜单。
         let model = try await open()
-        try go("需要「\(Permission.accessibility.shortName)」权限", model)
+        #expect(model.list?.notice == .needsPermission(app: "画板") && permissions.requests.isEmpty)
+        model.allow()
         #expect(await eventually { self.permissions.requests == ["列出当前应用的快捷键"] } && permissions.opened.isEmpty)
         try await app.runtime.disable(["shortcuts.map"])
         #expect(app.ledger.entries().isEmpty)

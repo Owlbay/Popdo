@@ -105,6 +105,19 @@ import Testing
         #expect(layout.visibleColumns == 2 && layout.columns.count == 2 && !layout.scrolls)
     }
 
+    // MARK: 左边预留
+
+    @Test func 左边预留两栏_内容少排两栏_宽度连预留的算() {
+        let area = CGSize(width: 1360, height: 750), front = [Self.group("own", 7)], rest = [Self.group("fixed", 40), Self.group("system", 40)]
+        let layout = SheetLayout.plan(front: front, rest: rest, in: area, reserved: 2)
+        #expect(layout.reserved == 2 && layout.tier == .huge && layout.visibleColumns == 2 && layout.scrolls)   // 特大一屏四栏
+        #expect(SheetLayout.plan(front: front, rest: rest, in: area).visibleColumns == 4)
+    }
+    @Test func 预留之后一栏都不剩_仍有一栏() {
+        #expect(SheetLayout.plan(front: Self.groups([3]), rest: [], in: CGSize(width: 500, height: 650), reserved: 2).visibleColumns == 1)
+        #expect(SheetLayout.plan(front: [], rest: Self.groups([3]), in: CGSize(width: 1360, height: 650), reserved: 2).reserved == 2)
+    }
+
     // MARK: 边界
 
     @Test func 空输入() {

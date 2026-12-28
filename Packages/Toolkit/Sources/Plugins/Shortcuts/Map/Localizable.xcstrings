@@ -1,52 +1,134 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
-    "%@，%@" : {
+    "「%@」的菜单里没有快捷键" : {
+      "comment" : "整表左边的说明；空位是应用名",
       "localizations" : {
-        "zh-Hans" : {
+        "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@"
+            "state" : "needs_review",
+            "value" : "“%@” has no shortcuts in its menus"
           }
-        },
+        }
+      }
+    },
+    "%@，%@" : {
+      "comment" : "旁白依次念的两段",
+      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@, %2$@"
           }
-        }
-      },
-      "comment" : "旁白依次念的两段"
-    },
-    "%@，已展开" : {
-      "comment" : "旁白：收展一组之后",
-      "localizations" : {
-        "en" : {
+        },
+        "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, expanded"
+            "state" : "new",
+            "value" : "%1$@，%2$@"
           }
         }
       }
     },
-    "%@，已收起" : {
-      "comment" : "旁白：收展一组之后",
+    "%@、%@等 %lld 组" : {
+      "comment" : "底栏：右边还没看到的几组；前两个空位是组名，总数至少三组",
       "localizations" : {
         "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@, %2$@… (%3$lld group)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$@, %2$@… (%3$lld groups)"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, collapsed"
+            "state" : "new",
+            "value" : "%1$@、%2$@等 %3$lld 组"
           }
         }
       }
     },
-    "%@，正在读取" : {
-      "comment" : "旁白：组标题",
+    "%lld 个快捷键没生效" : {
+      "comment" : "底栏：冲突的键数，按下去选中第一条",
       "localizations" : {
         "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld shortcut isn’t working"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld shortcuts aren’t working"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项" : {
+      "comment" : "底栏：查到几个快捷键",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 项，「%@」先收到" : {
+      "comment" : "底栏：反查一个键，至少两项；空位是先收到它的那个动作",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld item; goes to “%2$@” first"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld items; goes to “%2$@” first"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, loading"
+            "state" : "new",
+            "value" : "%1$lld 项，「%2$@」先收到"
           }
         }
       }
@@ -58,6 +140,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esc to cancel"
+          }
+        }
+      }
+    },
+    "Popdo 固定按键" : {
+      "comment" : "整表的组名：截图选区、贴图这些界面里的按键",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Popdo Fixed Keys"
           }
         }
       }
@@ -90,6 +183,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conflicts"
+          }
+        }
+      }
+    },
+    "列出「%@」的快捷键" : {
+      "comment" : "没有权限时的说明；空位是应用名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "List shortcuts from “%@”"
           }
         }
       }
@@ -171,17 +275,6 @@
         }
       }
     },
-    "各组是否展开" : {
-      "comment" : "设置里「保存的数据」",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Which groups are expanded"
-          }
-        }
-      }
-    },
     "固定按键" : {
       "comment" : "组标题",
       "localizations" : {
@@ -204,28 +297,6 @@
         }
       }
     },
-    "已展开" : {
-      "comment" : "旁白：组标题的状态",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Expanded"
-          }
-        }
-      }
-    },
-    "已收起" : {
-      "comment" : "旁白：组标题的状态",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Collapsed"
-          }
-        }
-      }
-    },
     "当前应用" : {
       "comment" : "拿不到前台应用的名称时代替它",
       "localizations" : {
@@ -244,6 +315,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "打字查找" : {
+      "comment" : "底栏：没别的可说时",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Type to search"
           }
         }
       }
@@ -323,6 +405,28 @@
         }
       }
     },
+    "正在读取「%@」的菜单" : {
+      "comment" : "空位是应用名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reading the menus in “%@”"
+          }
+        }
+      }
+    },
+    "正在读取快捷键" : {
+      "comment" : "没有前台应用时",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reading shortcuts"
+          }
+        }
+      }
+    },
     "没有结果" : {
       "comment" : "按名称没找到",
       "localizations" : {
@@ -334,13 +438,13 @@
         }
       }
     },
-    "没查到" : {
-      "comment" : "按一个键没查到谁在用",
+    "没查到，其他应用的全局快捷键查不到" : {
+      "comment" : "反查一个键没有归属",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing Found"
+            "state" : "needs_review",
+            "value" : "Nothing found. Global shortcuts from other apps can’t be detected"
           }
         }
       }
@@ -367,6 +471,17 @@
         }
       }
     },
+    "现在不能用" : {
+      "comment" : "旁白：变灰的一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "unavailable now"
+          }
+        }
+      }
+    },
     "用到时询问" : {
       "comment" : "权限状态",
       "localizations" : {
@@ -389,24 +504,13 @@
         }
       }
     },
-    "系统 · %@" : {
-      "comment" : "查找时一行的来源；空位是系统设置里的分类",
+    "系统保留" : {
+      "comment" : "反查：macOS 留着、查不出名称的键",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "System · %@"
-          }
-        }
-      }
-    },
-    "被盖住" : {
-      "comment" : "反查时的原因：这个键先给了排在前面的",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overridden"
+            "state" : "needs_review",
+            "value" : "Reserved by macOS"
           }
         }
       }

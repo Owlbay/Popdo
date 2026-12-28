@@ -30,6 +30,8 @@ struct SheetLayout: Equatable, Sendable {
         var columnWidth: CGFloat { [304, 264, 232, 204][rawValue] }
         var rowFont: CGFloat { [16, 14, 13, 12][rawValue] }
         var titleFont: CGFloat { [19, 17, 15, 14][rawValue] }
+        /// 修饰键那一段的宽，⌃⌥⇧⌘ 放得下：它们靠右，主键才对得成一列。
+        var modifierWidth: CGFloat { [70, 62, 57, 53][rawValue] }
     }
     struct Item: Equatable, Sendable {
         enum Kind: Equatable, Sendable {
@@ -54,13 +56,15 @@ struct SheetLayout: Equatable, Sendable {
     var columns: [Column]
     /// 一屏看得到几栏。内容用不满时就是实际栏数，面板照它定宽。
     var visibleColumns: Int
+    /// 左边留给说明的几栏，不在 `columns` 里，在最前面跟着一起滚。
+    var reserved = 0
     var scrolls: Bool { columns.count > visibleColumns }
 
-    /// front：首屏内容；rest：固定按键、系统、末尾一句。area：可用区减去内边距与底栏。
-    static func plan(front: [SheetGroup], rest: [SheetGroup], in area: CGSize) -> SheetLayout {
+    /// front：首屏内容；rest：固定按键、系统、末尾一句。area：可用区减去内边距与底栏。reserved：左边预留几栏。
+    static func plan(front: [SheetGroup], rest: [SheetGroup], in area: CGSize, reserved: Int = 0) -> SheetLayout {
         // 没有首屏内容时由后面的来定大小，不然它们会挤在最矮的表里。
-        guard !front.isEmpty || rest.isEmpty else { return plan(front: rest, rest: [], in: area) }
-        func count(_ tier: Tier) -> Int { max(1, Int(area.width / tier.columnWidth)) }
+        guard !front.isEmpty || rest.isEmpty else { return plan(front: rest, rest: [], in: area, reserved: reserved) }
+        func count(_ tier: Tier) -> Int { max(1, Int(area.width / tier.columnWidth) - reserved) }
         // 每一档先试不拆组，再试拆组；都放不下就用最小一档拆组，向右滚。
         let fit = Tier.allCases.lazy.flatMap { tier in [true, false].map { (tier: tier, whole: $0) } }
             .first { fill(front, $0.tier, area.height, whole: $0.whole).count <= count($0.tier) }
@@ -78,7 +82,7 @@ struct SheetLayout: Equatable, Sendable {
         }
         // 固定按键与系统另起一栏往右接，高度随首屏内容。
         let columns = fill(front, tier, height, whole: whole) + fill(rest, tier, height, whole: true)
-        return SheetLayout(tier: tier, height: height, columns: columns, visibleColumns: min(count(tier), columns.count))
+        return SheetLayout(tier: tier, height: height, columns: columns, visibleColumns: min(count(tier), columns.count), reserved: reserved)
     }
 
     private static func total(_ group: SheetGroup, _ tier: Tier) -> CGFloat {
