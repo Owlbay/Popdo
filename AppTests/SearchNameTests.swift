@@ -82,7 +82,8 @@ import Testing
 
     @Test(arguments: [("快捷键", "hotkeys"), ("keyboard shortcuts", "hotkeys"), ("权限与数据", "permissions"), ("permissions", "permissions"),
                       ("服务", "services"), ("services", "services"),
-                      ("microsoft", "services"), ("微软", "services"), ("azure", "services"), ("谷歌", "services"), ("google", "services"), ("deepl", "services"), ("正在运行", "running"), ("running", "running")]) func 固定的几页两种语言都找得到(_ query: String, _ id: String) {
+                      ("microsoft", "services"), ("微软", "services"), ("azure", "services"), ("谷歌", "services"), ("google", "services"), ("deepl", "services"), ("正在运行", "running"), ("running", "running"),
+                      ("关于", "about"), ("about", "about"), ("版本", "about"), ("version", "about"), ("更新", "about"), ("update", "about")]) func 固定的几页两种语言都找得到(_ query: String, _ id: String) {
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         let model = app.makeSettings(autosaveName: "").model
         model.query = query

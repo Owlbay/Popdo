@@ -9,6 +9,7 @@ import LoginItem
 import PluginRuntime
 import Providers
 import StillCapture
+import Updates
 
 /// 唯一的装配处：只创建对象、接线，不含业务判断。
 @MainActor final class Composition {
@@ -45,6 +46,9 @@ import StillCapture
     let language: LanguageCenter?
     /// 页头写的版本号。
     let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+    /// 关于页的检查与更新。没有就只显示版本和链接。
+    let updates: UpdateModel?
     private let actionFocus: ActionFocus, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
@@ -58,11 +62,11 @@ import StillCapture
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults, dataFolder: URL,
          permissions: any PermissionAccess, focus: FocusKeeper, registrar: any HotkeyRegistrar, secrets: any SecretStore,
          pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void, openWeb: @escaping (URL) -> Bool,
-         loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil,
+         loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil, updates: UpdateModel? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
-        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language
+        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language; self.updates = updates
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -166,7 +170,7 @@ import StillCapture
     }
 
     /// 侧栏上段的次序，按页面编号。各登记的页面要能插到固定的几页中间，所以集中定在这里；表里没有的排在最后。
-    private static let generalPages = ["features", "general", "hotkeys", "services", "permissions", "running"]
+    private static let generalPages = ["features", "general", "hotkeys", "services", "permissions", "running", "about"]
     private static func ordered(_ entries: [SidebarEntry]) -> [SidebarEntry] {
         // 只排上段：功能页的编号可能与上段的相同，次序由插件头定。
         generalPages.flatMap { id in entries.filter { $0.section == .general && $0.id == id } }
@@ -188,6 +192,8 @@ import StillCapture
                              searchNames: SearchNames(keys)) { ShortcutsPage(model: shortcuts) },
                 SidebarEntry("permissions", access.text, symbol: "lock", section: .general,
                              searchNames: SearchNames(access).adding(aliasesOf: [SearchNames(aliases: Permission.allCases.flatMap(\.searchNames) + Permission.settingsSearchNames)])) { PermissionsDataPage(model: data) },
+                AboutPage.entry(updates: updates, version: version, build: build, open: { [openWeb] in _ = openWeb($0) },
+                                reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }),
             ] + registered.flatMap { $0.pages(self) })
         }
         attachDialogs { [weak self, weak settings] in DialogHost.parent(among: [self?.firstRun.window, settings?.window]) }

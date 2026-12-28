@@ -131,6 +131,7 @@ struct Screen {
             "设置-hotkeys": settings([shortcuts, "App/Shell", host] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Shortcuts/Map", "Windows/Layout"), made: ["显示"]),
             "设置-permissions": settings([contracts, "App/Shell"] + capture + record + speech + plugin("OCR", "Translate", "Shortcuts/Map", "Windows/Layout")),
             "设置-running": settings(["App/ActivityInspector"]), "设置-services": settings(["App/ProviderSettings"] + engines, made: ["Mac"]),
+            "设置-about": settings(["App/Settings/About", "Packages/Toolkit/Sources/Services/Updates"], made: ["Popdo"]),
             "设置-capture": feature(capture), "设置-clipboard": feature(plugin("Clipboard")), "设置-ocr": feature([providers] + plugin("OCR")), "设置-translate": feature([providers] + plugin("Translate")),
             "设置-record": feature(["\(sources)/Services/LiveCapture"] + record), "设置-search": feature(panel + plugin("Search"), made: [".git", "node_modules", ".build"]),
             "设置-shortcuts": feature(plugin("Shortcuts/Map")), "设置-speech": feature(["\(sources)/Services/MicrophoneAccess", providers] + speech),
@@ -796,7 +797,7 @@ struct Screen {
         await stage.check("设置状态-登录项") { stage.page(CardGroup { LoginRow(model: denied); LoginRow(model: failed) }.padding(24), CGSize(width: 636, height: 180)) }
 
         // 窗口缩到最小时的通用页：内容区最窄。
-        await stage.check("设置状态-最小宽通用") { stage.page(GeneralPage(appearance: app.appearance, login: denied, version: "0.1.0"), CGSize(width: 640 - SidebarView.width, height: 420)) }
+        await stage.check("设置状态-最小宽通用") { stage.page(GeneralPage(appearance: app.appearance, login: denied), CGSize(width: 640 - SidebarView.width, height: 420)) }
         // 语言一行：没选过，和选了别的、等重新打开。
         func language(_ chosen: Language?) -> LanguageCenter {
             var stored: [String]?   // 页面出现时会重读，要真的记住
@@ -805,7 +806,7 @@ struct Screen {
             return center
         }
         for (name, chosen, width) in [("语言", nil, 636), ("语言改了", Language.en, 636), ("最小宽语言", .en, 640 - SidebarView.width)] as [(String, Language?, CGFloat)] {
-            await stage.check("设置状态-\(name)") { stage.page(GeneralPage(appearance: app.appearance, login: denied, language: language(chosen), version: "0.1.0"), CGSize(width: width, height: 420)) }
+            await stage.check("设置状态-\(name)") { stage.page(GeneralPage(appearance: app.appearance, login: denied, language: language(chosen)), CGSize(width: width, height: 420)) }
         }
 
 
