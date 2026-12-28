@@ -306,6 +306,26 @@ import Testing
             #expect(shown.labeled("标题1")?.frame.minX == SearchLayout.padding && shown.labeled("标题1")?.frame.width == SearchLayout.width - SearchLayout.padding * 2, note)   // 整个面板没有被撑宽
         } } }
     }
+    /// 规格 search-modes 第 1 节。
+    @Test func 模式在输入行里_放不下收成选中的一个_打字的地方不少于160_输入框不换() async throws {
+        let source = ManualSource("文件", understandsTokens: true, categories: [.folders, .files, .commands])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [ManualSource("应用", categories: [.apps]), source], modes: .everything, images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        model.open(); model.choose(.files); defer { model.close() }
+        let field = NSTextField(), shown = Offstage(SearchView(model: model, field: field) {} run: { _ in }, width: SearchLayout.width, height: 400)
+        func width() -> CGFloat { field.convert(field.bounds, to: nil).width }
+        let names = ["全部", "应用", "文件夹", "文件", "命令"]
+        func tabs() -> [String] { shown.elements.compactMap { $0.role == "AXButton" ? $0.label.flatMap { names.contains($0) ? $0 : nil } : nil } }
+        #expect(tabs() == names && shown.labeled("文件")?.isSelected == true && shown.labeled("应用")?.isSelected == false && width() >= 160 && !shown.elements.contains { $0.role == "AXImage" })
+        #expect(shown.window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor()), home = field.superview
+        model.rewrite("", ["图片", "最近 7 天", "大于 100 MB"].map { SearchToken(id: $0, source: "文件", title: $0, symbol: "", value: $0, isFilter: true) })
+        source.update.last!(SearchBatch(items: [], isFinal: true, controls: [filter()]))
+        #expect(await eventually { shown.labeled("筛选") != nil && tabs().isEmpty })
+        #expect(shown.labeled("模式")?.value as? String == "文件" && width() >= 160, "\(width())")
+        #expect(field.superview === home && field.currentEditor() === editor && shown.window.firstResponder === editor)
+        model.rewrite("", [])
+        #expect(await eventually { tabs() == names } && field.superview === home && field.currentEditor() === editor)
+    }
     @Test func 原词重查时_只有按钮的一批不清掉列着的_位置换成真实路径以后也一样() {
         let source = ManualSource("a", understandsTokens: true), model = SearchModel(center: CommandRouter.stub(), sources: [source]); model.open(); defer { model.close() }
         let typed = token("at:~/文稿/报价", trail: []), real = token("at:~/Documents/报价", trail: [])
@@ -922,7 +942,7 @@ extension 搜索规则 {
     @Test func 没有结果写来源给的话_高度跟着行数() {
         let model = model()
         for source in [commands, apps, other] { source.update.last!(.finished([])) }
-        files.update.last!(.finished([])); #expect(model.emptyText == "没有结果" && SearchLayout.height(of: model) == 60 + 36 + 116 && view(model).texts.contains("清除输入"))
+        files.update.last!(.finished([])); #expect(model.emptyText == "没有结果" && SearchLayout.height(of: model) == 60 + 116 && view(model).texts.contains("清除输入"))
         files.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [.init(id: "x", title: "换个目录…", symbol: "folder", effect: .run {})], emptyText: "没有结果\n查了：工作、个人\n没查：隐藏文件夹、开发缓存"))
         #expect(model.isEmptyResult && SearchLayout.content(of: model) == 176)
         let texts = view(model).texts

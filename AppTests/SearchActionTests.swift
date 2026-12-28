@@ -377,7 +377,7 @@ import Testing
 
     private func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent { NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
     /// 第几行的中间，窗口坐标。
-    private func middle(of row: Int) -> CGPoint { CGPoint(x: 200, y: panel.frame.height - SearchLayout.header(of: model) - (model.blocks.first?.title == nil ? 0 : GroupHeight) - SearchLayout.padding - 44 * CGFloat(row) - 22) }
+    private func middle(of row: Int) -> CGPoint { CGPoint(x: 200, y: panel.frame.height - SearchLayout.input - (model.blocks.first?.title == nil ? 0 : GroupHeight) - SearchLayout.padding - 44 * CGFloat(row) - 22) }
     private let GroupHeight: CGFloat = 28
     @Test func 按下就复核_通过了才拖得起来_行上不拖窗口() async {
         var lifted: [NSDraggingItem] = []; panel.lift = { item, _ in lifted.append(item) }

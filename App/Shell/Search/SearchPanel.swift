@@ -270,8 +270,7 @@ import SwiftUI
         let height: CGFloat
         // 拖到面板上时不变矮，否则指针会落到面板外面，来回闪。
         if let intake, intake.isHovering { height = max(frame.height, IntakeLayout.hovering) } else if let intake, intake.isShowing { height = IntakeLayout.height(of: intake) } else {
-            // 模式当场就画，至少给它们留出地方。
-            height = model.isWaiting ? max(frame.height, SearchLayout.header(of: model), SearchLayout.menuReach(of: model)) : SearchLayout.height(of: model)
+            height = model.isWaiting ? max(frame.height, SearchLayout.menuReach(of: model)) : SearchLayout.height(of: model)
         }
         if height != frame.height { setFrame(CGRect(x: frame.minX, y: frame.maxY - height, width: SearchLayout.width, height: height), display: true) }
     }

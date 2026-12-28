@@ -27,15 +27,30 @@ import ToolkitTestSupport
         let least = path(titles, 100); #expect(back(least).isEmpty && least.labeled("回到进入前的搜索") != nil)   // 连首尾都认不出时只写「合同」
         #expect(path(["个人", String(repeating: "长", count: 80)], 200).size == CGSize(width: 200, height: 26) && back(path(["磁盘"])).isEmpty)
     }
-    @Test func 类别点了就回调_每一类都带同一句悬停文字() throws {
+    @Test func 模式点了就回调_选中的标着_每个都带同一句悬停文字() throws {
         var chosen = 0
-        let tabs = Offscreen.host(CategoryTabs([(0, "全部"), (1, "应用")], selection: 0, help: "⌃Tab 换类别") { chosen = $0 })
+        let tabs = Offscreen.host(CategoryTabs([(0, "全部"), (1, "应用")], selection: 0, help: "Tab 换模式") { chosen = $0 })
         try #require(tabs.labeled("应用")).press(); #expect(chosen == 1)
-        func helps(_ node: NSObject) -> [String] {
-            func read(_ name: String) -> Any? { node.responds(to: Selector(name)) ? node.perform(Selector(name))?.takeUnretainedValue() : nil }
-            return [read("accessibilityHelp") as? String].compactMap(\.self).filter { !$0.isEmpty } + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(helps)
-        }
-        #expect(helps(tabs.view) == ["⌃Tab 换类别", "⌃Tab 换类别"])
+        #expect(tabs.labeled("模式") != nil && selected(tabs.view) == ["全部"])
+        #expect(helps(tabs.view) == ["Tab 换模式", "Tab 换模式"] && tabs.size.height == 24)
+    }
+    @Test func 模式放不下时只留选中的那一个_念作模式加名称() throws {
+        let items = [(0, "全部"), (1, "应用"), (2, "文件"), (3, "文件夹"), (4, "命令")]
+        func tabs(_ width: CGFloat? = nil) -> Offscreen { Offscreen.host(CategoryTabs(items, selection: 1, help: "Tab 换模式") { _ in }, width: width) }
+        let full = tabs(), one = tabs(full.size.width - 1)
+        #expect(full.labeled("文件夹") != nil && full.labels.filter { $0 == "模式" }.count == 1)
+        #expect(!one.labels.contains { ["全部", "文件", "文件夹", "命令"].contains($0) })
+        #expect(one.labels.filter { $0 == "模式" }.count == 1 && one.labeled("模式")?.value as? String == "应用")
+    }
+    /// 标成了选中的几个，旁白会念「已选中」。
+    private func selected(_ node: NSObject) -> [String] {
+        func read(_ name: String) -> Any? { node.responds(to: Selector(name)) ? node.perform(Selector(name))?.takeUnretainedValue() : nil }
+        let isOn = node.responds(to: Selector(("isAccessibilitySelected"))) && node.value(forKey: "accessibilitySelected") as? Bool == true
+        return (isOn ? [read("accessibilityLabel") as? String].compactMap(\.self) : []) + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(selected)
+    }
+    private func helps(_ node: NSObject) -> [String] {
+        func read(_ name: String) -> Any? { node.responds(to: Selector(name)) ? node.perform(Selector(name))?.takeUnretainedValue() : nil }
+        return [read("accessibilityHelp") as? String].compactMap(\.self).filter { !$0.isEmpty } + (read("accessibilityChildren") as? [NSObject] ?? []).flatMap(helps)
     }
     @Test func 开关点了就回调_开着多一个勾() throws {
         var toggled = 0

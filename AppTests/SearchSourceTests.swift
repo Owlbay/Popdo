@@ -597,9 +597,9 @@ private final class Lifter: Component, SearchProviding {
         var said: [String] = []; panel.say = { said.append($0) }
         let editor = panel.field.currentEditor(), model = panel.model
         func press() { let focused = panel.firstResponder; panel.sendEvent(key(48, "\t", .control)); #expect(panel.firstResponder === focused); #expect(panel.control(model.isActionsOpen ? panel.layerField : panel.field, textView: editor as! NSTextView, doCommandBy: #selector(NSResponder.insertTab(_:)))) }
-        #expect(model.showsModes && panel.frame.height == 60 + 36)   // 还没写字、没有结果就有
-        press(); #expect(model.mode == .folders && source.requests.last?.category == .folders && panel.frame.height == 60 + 36)
-        source.update.last!(grouped()); #expect(model.rows.map(\.id.item) == ["夹1", "夹2"] && panel.frame.height == 60 + 36 + 16 + 88 + 38)
+        #expect(model.showsModes && panel.frame.height == 60)   // 模式在输入行里，不另占高度
+        press(); #expect(model.mode == .folders && source.requests.last?.category == .folders && panel.frame.height == 60)
+        source.update.last!(grouped()); #expect(model.rows.map(\.id.item) == ["夹1", "夹2"] && panel.frame.height == 60 + 16 + 88 + 38)
         model.toggleActions(); press(); #expect(model.mode == .folders && model.isActionsOpen); model.closeActions()
         press(); press(); #expect(model.mode == .all && panel.firstResponder === editor && panel.field.stringValue.isEmpty)
         #expect(said == ["文件夹", "文件", "全部"])   // 旁白知道换到了哪个，没换的不念
