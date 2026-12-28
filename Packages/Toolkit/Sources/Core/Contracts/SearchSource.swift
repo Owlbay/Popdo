@@ -57,10 +57,14 @@ public struct SearchRequest: Sendable {
     public let text: String
     /// 至多一个位置标签（`trail` 非 `nil`），新的替换旧的。
     public let tokens: [SearchToken]
-    /// 只要这一类；`nil` 是「全部」。
+    /// 只要这一类；`nil` 时看 `scope`。
     public let category: SearchCategory?
-    public init(session: UUID, text: String, tokens: [SearchToken] = [], category: SearchCategory? = nil) {
-        self.session = session; self.text = text; self.tokens = tokens; self.category = category
+    /// 一次要几类时写是哪几类，这时 `category` 是 `nil`。两个都是 `nil` 才是「全部」。
+    public let scope: Set<SearchCategory>?
+    /// 是不是「全部」。
+    public var isAll: Bool { category == nil && scope == nil }
+    public init(session: UUID, text: String, tokens: [SearchToken] = [], category: SearchCategory? = nil, scope: Set<SearchCategory>? = nil) {
+        self.session = session; self.text = text; self.tokens = tokens; self.category = category; self.scope = scope
     }
 }
 
