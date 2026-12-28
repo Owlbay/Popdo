@@ -67,6 +67,25 @@ private let editing = "Packages/Toolkit/Sources/Plugins/Capture/Editor", common 
         try await spot.close()
     }
 
+    /// 小贴图旁的水印条：屏幕够宽的，和窄到要收紧的。
+    @Test(arguments: [1440, 700] as [CGFloat]) func 直接编辑加水印(_ width: CGFloat) async throws {
+        let spot = try PinSpot(CGRect(x: 100, y: 300, width: 60, height: 45))
+        spot.area.size.width = width
+        spot.component.styles.watermark.text = "仅供内部"
+        let (editor, result) = try await spot.open()
+        editor.canvas.select(Tool.watermark)
+        for _ in 0..<5 { try await Task.sleep(for: .milliseconds(10)); editor.tools.layoutSubtreeIfNeeded() }
+        #expect(try Gallery.draw("EditorOffscreenTests-直接编辑-watermark-\(Int(width))", from: [editing], made: Self.made) {
+            let size = editor.bar.frame.size
+            editor.bar.contentView = nil
+            let page = Offscreen.host(editor.tools, width: size.width, height: size.height)
+            LookState.refresh(page.window)
+            return page
+        } == [])
+        editor.done(); try? await result.value.get().release()
+        try await spot.close()
+    }
+
     @Test(arguments: [900, 600] as [CGFloat]) func 结果提示(_ width: CGFloat) async throws {
         let cases: [(String, (Desk) -> Void)] = [
             ("复制好了", { $0.editor.copyImage() }),

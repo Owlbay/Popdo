@@ -84,6 +84,21 @@ extension 画布窗口 {
             let made = await result.value; #expect(made?.kind == .image); made?.release()
             try await close(pin, editor)
         }
+        /// 文字框在工具条那扇窗里：打字时键盘在那边，点一下画布就回来，这一下也照样画上。
+        @Test func 水印的文字框拿得到键盘_点画布交还_字不丢() async throws {
+            let (pin, editor, result) = try await open()
+            editor.canvas.styles.watermark.text = ""
+            editor.canvas.select(Tool.watermark)
+            #expect(await eventually { editor.writing != nil && editor.bar.isKeyWindow })
+            editor.writing?.insertText("内部", replacementRange: NSRange(location: NSNotFound, length: 0))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                editor.panel.sendEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: 100, y: 75), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: editor.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            }
+            #expect(editor.writing == nil && editor.panel.isKeyWindow && !editor.bar.isKeyWindow && editor.canvas.document.watermark?.text == "内部")
+            editor.done()
+            let made = await result.value; #expect(made?.kind == .image); made?.release()
+            try await close(pin, editor)
+        }
         @Test func 完成后还盖着时贴图关了_一扇都不留() async throws {
             let (pin, editor, result) = try await open()
             draw(editor); editor.done()

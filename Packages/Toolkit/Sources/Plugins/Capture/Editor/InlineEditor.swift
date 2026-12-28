@@ -6,7 +6,7 @@ import Words
 /// 直接编辑用的浮窗，画布与工具条各一扇。用贴图时原应用一直在前台，所以拿到键盘也不把本应用带到前台。
 final class InlinePanel: NSPanel {
     weak var editor: InlineEditor?
-    /// 工具条平时不收按键：点它的按钮时，正在输入的文字不能断。按 Tab 走进去才收。
+    /// 工具条平时不收按键：点它的按钮时，正在输入的文字不能断。按 Tab 走进去，或在水印的文字框里打字时才收。
     var takesKeys: Bool
 
     init(_ content: NSView, frame: CGRect, takesKeys: Bool) {
@@ -39,11 +39,14 @@ final class InlinePanel: NSPanel {
         guard let editor else { return super.sendEvent(event) }
         if editor.isFinishing, [.keyDown, .leftMouseDown, .leftMouseDragged, .rightMouseDown].contains(event.type) { return }
         if event.type == .keyDown, editor.handleFocus(event, in: self) { return }
-        // 滑杆和分段不像按钮，窗口没拿着键盘时不理会点击；借给它用这一下。
-        let isBorrowing = event.type == .leftMouseDown && !takesKeys && (contentView?.hitTest(event.locationInWindow) as? NSControl)?.acceptsFirstMouse(for: event) == false
+        guard event.type == .leftMouseDown else { return super.sendEvent(event) }
+        // 先拿回键盘再处理：工具条里正打的字就此结束，这一下也照样落到图上。
+        if self === editor.panel { if !isKeyWindow { editor.giveKeys(to: self) }; return super.sendEvent(event) }
+        // 滑杆、分段和文字框不像按钮，窗口没拿着键盘时不理会点击；借给它用这一下。
+        let isBorrowing = !takesKeys && (contentView?.hitTest(event.locationInWindow) as? NSControl)?.acceptsFirstMouse(for: event) == false, wasWriting = editor.writing != nil
         if isBorrowing { editor.giveKeys(to: self) }
         super.sendEvent(event)
-        if isBorrowing { editor.giveKeys(to: editor.panel) }
+        if isBorrowing || wasWriting, editor.writing == nil { editor.giveKeys(to: editor.panel) }   // 点的是文字框就留着
     }
 }
 
@@ -95,7 +98,8 @@ final class InlinePanel: NSPanel {
         panel.initialFirstResponder = view
         view.onEscape = { [weak self] in self?.done() }
         // 按钮停用、撤走时系统自己换焦点，不经过 makeFirstResponder，所以盯着属性。
-        focusChanges = bar.observe(\.firstResponder) { [weak self] _, _ in MainActor.assumeIsolated { self?.placeRing() } }
+        focusChanges = bar.observe(\.firstResponder) { [weak self] _, _ in MainActor.assumeIsolated { self?.focusMoved() } }
+        canvas.takeFocus = { [weak self] in if let self { giveKeys(to: panel) } }   // 文字框在另一扇窗里
         for (name, object, action) in [(NSApplication.didChangeScreenParametersNotification, nil, #selector(checkPlace)),
                                        (NSWindow.didMoveNotification, host, #selector(checkPlace)), (NSWindow.didResizeNotification, host, #selector(checkPlace)),
                                        (NSWindow.didChangeOcclusionStateNotification, host, #selector(follow)), (NSWindow.willCloseNotification, host, #selector(hostWillClose)),
@@ -168,7 +172,10 @@ final class InlinePanel: NSPanel {
         if isFinishing { return true }
         let typing = view.typingView
         switch key {
+        // 框里没有可撤的就只是结束输入，不去动别的标注；同在图上打字。
+        case "z" where modifiers == .command && writing?.hasMarkedText() == false && canvas.document.watermark == unwritten: giveKeys(to: panel)
         case "z": modifiers == .command ? undo() : redo()
+        case let key? where writing != nil && "xcva".contains(key): return (writing?.delegate as? WatermarkText.Field)?.performKeyEquivalent(with: event) == true
         case "c": if let typing { typing.copy(nil) } else { copyImage() }
         case "w": if let host { host.performClose(nil) } else { done() }   // 关贴图；它会反过来让画布先完成
         case "x" where typing != nil: typing?.cut(nil)
@@ -180,11 +187,24 @@ final class InlinePanel: NSPanel {
     }
     /// 键盘停着的按钮、分段或滑块。
     private var focused: NSControl? { bar.firstResponder as? NSControl }
-    private func placeRing() { ring.move(to: focused) }
+    /// 正在工具条里打的字。打字时按键都归它。
+    var writing: NSTextView? { bar.firstResponder as? NSTextView }
+    /// 开始打字之前，图上的水印。
+    private var unwritten: Watermark?
+    private var isWriting = false
+    private func focusMoved() {
+        ring.move(to: focused)
+        guard isWriting != (writing != nil) else { return }
+        isWriting.toggle()
+        if isWriting { unwritten = canvas.document.watermark; giveKeys(to: bar) }   // 没有文字时，文字框一出现就自己要键盘
+    }
+    /// 有焦点的按钮停用、文字框撤走了：键盘交还画布，否则按键没人接。
+    func takeBackKeys() { if bar.takesKeys, bar.firstResponder === bar { giveKeys(to: panel) } }
     /// 离开按钮后回到哪里。
     private var home: NSView { view.typingView ?? view }
     /// 与编辑窗口同一套：Tab 在画布与各按钮之间轮转，空格、回车执行，Esc 回画布。返回是否已处理。
     func handleFocus(_ event: NSEvent, in window: InlinePanel) -> Bool {
+        if window === bar, writing != nil { return false }
         if window === bar, focused == nil {   // 有焦点的按钮停用或撤走了，按键没人接
             move(to: home)
             panel.sendEvent(event)
@@ -224,6 +244,8 @@ final class InlinePanel: NSPanel {
     }
     /// 等到用户点「完成」。没有标注就抛 `.cancelled`；没合成出来则画布留着，说明原因，接着等。
     func result() async throws(ActionError) -> ImageRef {
+        // 组件会记住这里最后的工具。水印不能留给下一张：一选中它就会画上，而那要由用户每次决定。
+        defer { if canvas.tool == .watermark, !isClosed { canvas.select(.pen) } }
         for await _ in requests {
             if let image = try await finish() { return image }
             isFinishing = false
@@ -237,7 +259,7 @@ final class InlinePanel: NSPanel {
         // 刚按过的复制要做完；没办成就留下，让用户看到原因。
         if let copying, await !copying.value { return nil }
         if isSaving { show(EditorController.panelOpen); return nil }
-        guard !canvas.document.marks.isEmpty else { throw .cancelled }
+        guard !canvas.document.marks.isEmpty || canvas.document.watermark != nil else { throw .cancelled }
         do throws(ActionError) {
             let image = try await services.compose(canvas.document, on: canvas)
             canvas.select(nil as Mark.ID?)   // 把手和选中框不在图里，换图那一下也不能有
