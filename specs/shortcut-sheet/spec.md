@@ -1,6 +1,6 @@
 # 快捷键整表
 
-状态：草稿
+状态：已定稿（2026-12-28）。开放问题都按各自的默认做
 
 画板：`docs/design/f_sheet.py`，运行 `python3 docs/design/show.py f_sheet`，图在 `build/design/png/f_sheet/`。文中「画板 SheetXxx」指其中一张。
 任务卡：[tasks/](tasks/)，T01–T08。
