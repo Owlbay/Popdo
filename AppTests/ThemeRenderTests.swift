@@ -185,7 +185,7 @@ import Testing
         recorder.fail("a", n, "「搜索」在用"); await check("没录成") { field() }
     }
     @Test func 首次打开() async throws {
-        let app = try launch(), model = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn)
+        let app = try launch(), model = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: app.runtime.isOn, isAutomatic: { false })
         func shown() -> NSWindow { let window = window(FirstRunView(model: model) {}); window.backgroundColor = .page; return window }
         await check("首次打开") { shown() }
         model.pick(.custom); await check("首次打开-自选") { shown() }

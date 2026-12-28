@@ -8,6 +8,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- 核对更新用的公钥，值在 App.xcconfig。空串等于没有公钥。 -->
+	<key>PopdoUpdateKey</key>
+	<string>$(UPDATE_PUBLIC_KEY)</string>
 	<!-- 系统「服务」菜单，处理者是 SelectedTextService。端口名是可执行文件名，不是界面名称。 -->
 	<key>NSServices</key>
 	<array>

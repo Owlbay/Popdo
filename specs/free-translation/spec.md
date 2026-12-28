@@ -98,15 +98,17 @@ public struct VendorCredit: Sendable, Equatable {
 - LibreTranslate 的密钥在正文里，而正文在确认时就生成了。`VendorAuth.fields` 只能追加在表单后面，所以它用表单而不是 JSON，密钥照有道的做法最后追加。表单里 `q` 写几次它只认第一个，其余悄悄丢掉，所以各行用换行连成一个；它会保留换行，行数对不上时整块显示，不猜。
 - 小牛的 `timestamp` 是毫秒，有道的是秒，别照抄。
 
-申请入口与出处的链接：
+申请入口与出处的链接（「去申请」与「查看密钥」的网址以 [translate-setup-links](../translate-setup-links/spec.md#表单里的链接) 为准）：
 
-| | 「去申请」`signUp` | 出处 `link` |
-|---|---|---|
-| 谷歌翻译 | Google Cloud 的 Cloud Translation 产品页 | `http://translate.google.com`，署名页指定的就是这个 |
-| 微软翻译 | Azure 的翻译产品页 | — |
-| 小牛翻译 | 小牛翻译云平台 | 小牛翻译官网 |
-| LibreTranslate | 它的安装说明 | — |
-| DeepL（补） | DeepL 的 API 方案页 | — |
+| | 「去申请」`signUp` | 「查看密钥」`keys` | 出处 `link` |
+|---|---|---|---|
+| 谷歌翻译 | `https://console.cloud.google.com/apis/enableflow?apiid=translate.googleapis.com` | `https://console.cloud.google.com/apis/credentials` | `http://translate.google.com`，署名页指定的就是这个 |
+| 微软翻译 | `https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation` | — | — |
+| 小牛翻译 | `https://niutrans.com` | `https://niutrans.com/cloud/api/list` | 小牛翻译官网 |
+| LibreTranslate | 它的安装说明 | — | — |
+| DeepL（补） | `https://www.deepl.com/pro#api` | `https://www.deepl.com/your-account/keys` | — |
+
+有道的两个网址见上述规格的表。
 
 `signUp` 与 `legal` 由 T01 填，出处 `link` 由 T03 至 T05 填；写代码时打开官方页面核对，链接失效就写 `nil`，不留死链接。
 

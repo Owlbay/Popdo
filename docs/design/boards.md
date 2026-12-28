@@ -361,3 +361,19 @@
 | KeysConflictDark | 深色 · 全部快捷键 · 有冲突 | 760 × 662 |
 | KeysAppDark | 深色 · 当前应用一组 | 1200 × 720 |
 | KeysLookupDark | 深色 · 按键反查 | 760 × 332 |
+
+## 关于与更新
+
+| 名称 | 内容 | 尺寸 |
+|---|---|---|
+| AboutSet | 设置 · 关于 | 900 × 640 |
+| AboutSetEn | 设置 · 关于 · 英文 | 900 × 640 |
+| AboutStates | 关于页的状态 | 1288 × 656 |
+| AboutErrors | 检查与更新出错时 | 1288 × 656 |
+| AboutMenu | 菜单里的更新一行 | 440 × 340 |
+| AboutFirst | 首次打开 · 自动检查更新 | 600 × 574 |
+| AboutSetDark | 深色 · 设置 · 关于 | 900 × 640 |
+| AboutStatesDark | 深色 · 关于页的状态 | 1288 × 656 |
+| AboutErrorsDark | 深色 · 检查与更新出错时 | 1288 × 656 |
+| AboutMenuDark | 深色 · 菜单里的更新一行 | 440 × 340 |
+| AboutFirstDark | 深色 · 首次打开 · 自动检查更新 | 600 × 574 |

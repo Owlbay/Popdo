@@ -186,7 +186,7 @@ def forms(T,file,title):
         return f'<div role="option" aria-selected="{str(hot).lower()}" style="height:40px;padding:0 12px;border-radius:8px;display:flex;align-items:center;gap:10px;{"background:"+T["sel"]+";color:#fff" if hot else ""}">{ic(i,18)}{t(n,13,"",500)}{SP}<span role="img" aria-label="用于{lb}" style="display:flex;gap:7px">{us}</span></div>'
     pick=sheet(T,'添加服务',[f'<div role="listbox" style="margin:0 -8px;display:flex;flex-direction:column;gap:2px">{r("langsrv","DeepL",["trans"],True)}{r("langsrv","有道",["trans"])}{"".join(r("langsrv",x,["trans"]) for x in("谷歌翻译","微软翻译","小牛翻译","LibreTranslate"))}{r("langcube","模型接口",["ocr","trans","mic"])}{r("ocr","PaddleOCR",["ocr"])}{r("mic","whisper.cpp",["mic"])}</div>'],SP+btn('取消',T)+btn('继续',T,'p'))
     deepl=sheet(T,'DeepL',[lab(T,'套餐',row(seg(T,['Free','Pro'],0,'套餐'),t('api-free.deepl.com',12,T['t2']),gap=10,s='height:28px')),fld(T,'密钥',DOT),note(T,NOTE['deepl'])],row(ic('check',15,T['ok'],2.4),t('已验证',12,T['ok'],500),gap=4)+SP+btn('取消',T)+btn('添加',T,'p'),440)
-    yd=sheet(T,'有道',[fld(T,'应用 ID','demo-app'),fld(T,'应用密钥',DOT,err='有道不接受这个密钥')],btn('重新测试…',T)+SP+btn('取消',T)+btn('添加',T,'p'))
+    yd=sheet(T,'有道',[fld(T,'应用 ID','demo-app'),fld(T,'应用密钥',DOT,err='有道不接受这个密钥'),note(T,'')],btn('重新测试…',T)+SP+btn('取消',T)+btn('添加',T,'p'))
     pd=sheet(T,'PaddleOCR',[fld(T,'地址','http://ocr.example.invalid/ocr',err='不是本机地址，要用 https'),fld(T,'密钥','可不填',ph=True)],btn('测试连接…',T,s='opacity:.45')+SP+btn('取消',T)+btn('添加',T,'p',s='opacity:.45'))
     ts=sheet(T,'模型接口',[fld(T,'名称','本机模型'),fld(T,'地址','http://127.0.0.1:11434'),fld(T,'密钥','可不填',ph=True),fld(T,'模型','demo-text-3b',extra=btn('',T,'','retry','获取模型列表')),lab(T,'用于',row(rd(T,0,'识字'),rd(T,1,'翻译'),rd(T,0,'语音输入'),gap=14,s='height:28px'))],row(spin(T),t('测试中',12,T['t2']),btn('停止',T),gap=8)+SP+btn('添加',T,'p',s='opacity:.45'))
     off=lambda x:x.replace('<button ','<button disabled ',1).replace('style="','style="opacity:.45;',1)
@@ -204,20 +204,20 @@ NOTE={'google':'要绑卡。每月前 50 万字符免费，超出会扣费。可
 'deepl':'免费档会保存原文和译文，别翻译隐私内容。提示密钥无效时，换另一个套餐再测'}
 def lk(T,x,extra='',more=''): return f'<button {extra} style="border:0;background:transparent;padding:0;display:inline-flex;align-items:center;gap:2px;font:500 12px/18px {FONT};color:{T["acc"]}">{x}{more}</button>'
 # 有说明的表单宽 440，与有模型一栏的一样；链接跟在说明末尾，放不下就一起换到下一行
-def note(T,x,legal=None):
-    a=lk(T,'去申请'); b=''
+def note(T,x,legal=None,keys=True):
+    a=lk(T,'去申请')+(lk(T,'查看密钥') if keys else ''); b=''
     if legal is not None: a+=lk(T,'免责声明',f'aria-expanded="{str(legal).lower()}"',ic('down' if legal else 'right',12,w=2))
     if legal:
         bars=''.join(f'<span style="display:block;height:8px;margin:10px 0;border-radius:2px;background:{T["ctl2"]};width:{w}%"></span>' for w in(96,100,93,98,95,44))
         b=f'<div style="margin-top:8px;padding:9px 12px;border-radius:7px;background:{T["ctl"]};font-size:12px;line-height:18px;color:{T["t2"]}"><div lang="en">THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE.</div><div aria-hidden="true">{bars}</div></div>'
-    return lab(T,'',f'<div style="font-size:12px;line-height:18px;color:{T["t2"]}">{x}<span style="word-spacing:7px"> </span><span style="display:inline-flex;gap:14px;vertical-align:bottom;white-space:nowrap">{a}</span></div>{b}')
+    return lab(T,'',f'<div style="font-size:12px;line-height:18px;color:{T["t2"]}">{x}{'<span style="word-spacing:7px"> </span>' if x else ''}<span style="display:inline-flex;gap:14px;vertical-align:bottom;white-space:nowrap">{a}</span></div>{b}')
 def freeforms(T):
     dim='opacity:.45'; new=btn('测试连接…',T,s=dim)+SP+btn('取消',T)+btn('添加',T,'p',s=dim); full=btn('测试连接…',T)+SP+btn('取消',T)+btn('添加',T,'p')
     return dict(google=sheet(T,'谷歌翻译',[fld(T,'密钥','',foc=True),note(T,NOTE['google'],False)],new,440),
         legal=sheet(T,'谷歌翻译',[fld(T,'密钥',DOT),note(T,NOTE['google'],True)],full,440),
-        azure=sheet(T,'微软翻译',[fld(T,'密钥',DOT),fld(T,'区域','可不填',ph=True),note(T,NOTE['azure'])],full,440),
+        azure=sheet(T,'微软翻译',[fld(T,'密钥',DOT),fld(T,'区域','可不填',ph=True),note(T,NOTE['azure'],keys=False)],full,440),
         niu=sheet(T,'小牛翻译',[fld(T,'应用 ID','demo-app'),fld(T,'密钥',DOT),note(T,NOTE['niu'])],full,440),
-        libre=sheet(T,'LibreTranslate',[fld(T,'地址','http://localhost:5001'),fld(T,'密钥','可不填',ph=True),note(T,NOTE['libre'])],full,440))
+        libre=sheet(T,'LibreTranslate',[fld(T,'地址','http://localhost:5001'),fld(T,'密钥','可不填',ph=True),note(T,NOTE['libre'],keys=False)],full,440))
 # 紧跟在译文下面；译文长到要滚动时停在底边，不跟着滚走。没有译文时不画。
 # 谷歌的图没拿到，尺寸也没查到，先占位：高 16，拿到后按原图比例定宽，不改颜色；其余是一行小字
 def credit(T,by,s=''):

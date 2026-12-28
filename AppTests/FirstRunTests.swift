@@ -235,6 +235,26 @@ import Testing
         #expect(next.firstRun.window == nil && quiet.window == nil)
     }
 
+    /// 不联网，只数请求（A7）。
+    @Test(arguments: [true, false]) func 自动检查更新的勾选框_点开始才算数(isOn: Bool) async throws {
+        let desk = UpdateDesk(folder), app = desk.app
+        app.launch(); app.firstRun.present()
+        let window = try #require(app.firstRun.window), model = try #require(app.firstRun.model)
+        #expect(model.checksUpdates == true && desk.asked == 0 && desk.saved == nil)
+        #expect(await eventually { self.texts(window).contains("自动检查更新") })
+        if !isOn { try await activate("自动检查更新", in: window); #expect(await eventually { model.checksUpdates == false }) }
+        #expect(desk.asked == 0 && desk.saved == nil)
+        app.firstRun.start()
+        #expect(desk.model.isAutomatic == isOn)
+        #expect(await eventually { desk.asked == (isOn ? 1 : 0) })
+        // 再打开照现在的开关，不替他勾上；直接关窗什么都不改。
+        app.firstRun.present()
+        #expect(app.firstRun.model?.checksUpdates == isOn)
+        app.firstRun.model?.setChecksUpdates(!isOn)
+        app.firstRun.window?.close()
+        #expect(desk.model.isAutomatic == isOn)
+    }
+
     @Test func 搜索首次设置能再次打开_关窗仍不注册键() async throws {
         let (app, _) = launch()
         shell.onCall = { [shell, weak app] in if shell.calls.last == "welcome" { app?.firstRun.present() } }

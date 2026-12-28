@@ -97,11 +97,11 @@ extension NSMenu {
         let center = make().center
         #expect(center.catalog.plugins.isEmpty && center.catalog.conflicts.isEmpty)
         #expect(center.actions(for: .empty, target: nil, from: .menu).map(\.id) == ["host.search", "host.settings", "host.plugins", "host.quit"])
-        #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.welcome", "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme", "host.quit"])   // 不含再开搜索
-        for (action, entry) in [("host.search", EntryID.menu), ("host.settings", .search), ("host.plugins", .search), ("host.welcome", .search), ("host.quit", .menu)] as [(ActionID, EntryID)] {
+        #expect(center.actions(for: .empty, target: nil, from: .search).map(\.id) == ["host.settings", "host.plugins", "host.welcome", "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme", "host.updates.check", "host.about", "host.quit"])   // 不含再开搜索
+        for (action, entry) in [("host.search", EntryID.menu), ("host.settings", .search), ("host.plugins", .search), ("host.welcome", .search), ("host.updates.check", .search), ("host.about", .search), ("host.quit", .menu)] as [(ActionID, EntryID)] {
             _ = try await center.start(Invocation(action: action, source: entry)).value.get()
         }
-        #expect(shell.calls == ["search", "settings", "plugins", "welcome", "quit"] && permissions.asked == 0)
+        #expect(shell.calls == ["search", "settings", "plugins", "welcome", "updates", "settings:about", "quit"] && permissions.asked == 0)
     }
 
     @Test func 入口或内容不符时不执行_并交给统一提示() {

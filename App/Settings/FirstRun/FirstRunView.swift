@@ -23,6 +23,9 @@ struct FirstRunView: View {
             if !model.features.isEmpty { PurposeView(model: model) }
             if !model.rows.isEmpty { keys }
             HStack {
+                if let isOn = model.checksUpdates {
+                    Toggle(tr("自动检查更新"), isOn: Binding(get: { isOn }, set: { model.setChecksUpdates($0) })).toggleStyle(.checkbox).font(.system(size: 13))
+                }
                 Spacer()
                 Button(action: start) { Text(tr("开始")).font(.system(size: 14, weight: .medium)).padding(.horizontal, 10) }
                     .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
