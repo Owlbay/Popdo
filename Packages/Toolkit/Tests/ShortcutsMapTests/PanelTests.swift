@@ -1,4 +1,5 @@
 import AppKit
+import CommandHold
 import Contracts
 import KeyDirectory
 import Look
@@ -382,7 +383,7 @@ import ToolkitTestSupport
         try desk.panel.close()
         #expect(await eventually { model == nil && panel == nil })
     }
-    @Test func 什么都不存_以前存的各组展开与否不影响() async throws {
+    @Test func 开合都不存东西_以前存的各组展开与否不影响() async throws {
         struct Old: Codable, Equatable { var expanded = ["own", "system"] }
         let desk = try Desk(Self.many()), preferences = desk.hosts.vault.preferences("shortcuts.map", version: 1)
         try preferences.save(Old())
@@ -397,15 +398,18 @@ import ToolkitTestSupport
 
     @Test func 清单() throws {
         let manifest = MapComponent.manifest, action = try #require(manifest.actions.first)
-        #expect(manifest.actions.filter { $0.scope == .global }.count == 1 && action.id == "shortcuts.map.show" && action.title == "全部快捷键" && action.suggestedKey == nil)
+        #expect(manifest.actions.filter { $0.scope == .global }.count == 2 && action.id == "shortcuts.map.show" && action.title == "全部快捷键" && action.suggestedKey == nil)
         #expect(action.entries == [.menu, .search, .hotkey] && action.requires == [Capability.keyDirectory.id] && action.permissions.isEmpty)
         // 新绑的键默认「按一下」；「结束」是给松开用的。
         #expect(action.triggers == [.press, .hold] && action.controls == [.finish] && !action.prefersHold)
-        #expect(manifest.optional == [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id])
+        #expect(manifest.optional == [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id, Capability.commandHold.id])
         #expect(manifest.permissions == [.accessibility: "列出当前应用的快捷键"] && manifest.optionalPermissions == [.accessibility])
         let retry = try #require(manifest.actions.last)
-        #expect(manifest.actions.count == 2 && retry.suggestedKey == KeyCombo(15, .command) && !retry.isListed && manifest.scopeTitles[retry.scope] == "全部快捷键")
-        #expect(manifest.background == nil && manifest.storedData.isEmpty && manifest.enabledByDefault)
+        #expect(manifest.actions.count == 3 && retry.suggestedKey == KeyCombo(15, .command) && !retry.isListed && manifest.scopeTitles[retry.scope] == "全部快捷键")
+        // 对齐开关的那个动作不出现在菜单、搜索与快捷键里。
+        let sync = try #require(manifest.actions.first { $0.id == manifest.resume })
+        #expect(sync.id == "shortcuts.map.sync" && sync.entries == [.resume, .settings] && sync.permissions.isEmpty && sync.controls.isEmpty)
+        #expect(manifest.background == "开着「长按 ⌘ 显示」时，留意 ⌘ 键的按下和松开，不看别的键。" && manifest.storedData == ["长按 ⌘ 的开关"] && manifest.enabledByDefault)
     }
 }
 

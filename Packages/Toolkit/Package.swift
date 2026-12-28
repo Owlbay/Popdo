@@ -122,7 +122,7 @@ let package = Package(
         component("RecordGIF", path: "Record/GIF", services: ["RecordCommon", "LiveCapture", "Look"]),
         component("WindowsLayout", path: "Windows/Layout", services: ["Look"]),
         component("MouseScroll", path: "Mouse/Scroll", services: ["ScrollEvents", "Look"]),
-        component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "Look"]),
+        component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "CommandHold", "Look"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
@@ -233,7 +233,7 @@ let package = Package(
         tests("RecordFlowTests", ["RecordVideo", "RecordGIF", "RecordCommon", "LiveCapture"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
         tests("MouseScrollTests", ["MouseScroll", "ScrollEvents", "Look"]),
-        tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "SystemKeys", "Look", "Words"]),
+        tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "CommandHold", "SystemKeys", "Look", "Words"]),
     ],
     swiftLanguageModes: [.v6]
 )

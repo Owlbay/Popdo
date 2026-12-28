@@ -203,10 +203,19 @@ private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Pack
             context.close()
         }
     }
+    @Test func 长按显示的开关() throws {
+        for (name, isOn, granted) in [("关", false, false), ("开", true, true), ("开-没有权限", true, false)] {
+            let desk = try Desk(FakeDirectory()), context = desk.bench.settingsContext(for: "shortcuts.map")
+            desk.hosts.permissions.access.granted = granted ? [.accessibility] : []
+            try context.preferences.save(MapSettings(holdsCommand: isOn))
+            #expect(try Gallery.draw("ShortcutsMapTests-长按-\(name)", from: [map], made: Self.made) { Offscreen.host(MapHoldSection(context), width: 588) } == [], "\(name)")
+            context.close()
+        }
+    }
     /// 画不进界面的：清单里的，与只念不显示的。
     @Test func 清单() throws {
         let manifest = MapComponent.manifest
-        let lines = [manifest.title] + manifest.actions.map(\.title) + manifest.permissions.values + manifest.storedData + manifest.scopeTitles.values
+        let lines = [manifest.title] + manifest.actions.map(\.title) + manifest.permissions.values + manifest.storedData + manifest.scopeTitles.values + [manifest.background].compactMap(\.self)
         #expect(try Gallery.draw("ShortcutsMapTests-清单", from: [map]) {
             Offscreen.host(VStack(alignment: .leading, spacing: 4) { ForEach(Array(lines.enumerated()), id: \.offset) { Text(verbatim: $0.element) } }.padding(16).frame(width: 640, alignment: .leading))
         } == [])

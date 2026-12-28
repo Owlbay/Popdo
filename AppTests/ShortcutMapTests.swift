@@ -1,5 +1,6 @@
 import ActivityLedger
 import AppKit
+import CommandHold
 import Contracts
 import ExternalRequests
 import Hotkeys
@@ -52,6 +53,17 @@ private final class PretendPanel: MapPanel {
     override var isVisible: Bool { isShown }
     override func appear() { isShown = true }
     override func close() { isShown = false; super.close() }
+}
+
+/// 长按 ⌘ 的替身，绝不装真的监听。
+@MainActor private final class FakeCommandHold: CommandHoldSource {
+    private var bodies: [Int: @MainActor (CommandHold) -> Void] = [:], next = 0
+    var count: Int { bodies.count }
+    func watch(_ body: @escaping @MainActor (CommandHold) -> Void) -> Subscription {
+        next += 1; bodies[next] = body
+        return Subscription { [weak self, next] in self?.bodies[next] = nil }
+    }
+    func send(_ hold: CommandHold) { bodies.values.forEach { $0(hold) } }
 }
 
 /// 虚构的动作，一个动作一种状态。
@@ -286,7 +298,7 @@ private final class PretendPanel: MapPanel {
 
     @Test func 功能页有一块权限_哪种授权都不算需要处理() async throws {
         let app = try launch(), center = app.pluginCenter
-        #expect(center.sections(of: "shortcuts").count == 1 && center.sections(of: "shortcuts").allSatisfy { if case .page(order: 0) = $0.slot { true } else { false } })
+        #expect(center.sections(of: "shortcuts").count { if case .page(order: 0) = $0.slot { true } else { false } } == 1)
         let context = try #require(app.settingsContext("shortcuts.map")); defer { context.close() }
         #expect(!context.permissions.isGranted(.accessibility) && !context.permissions.wasAsked(.accessibility))
         center.start(); defer { center.stop() }
@@ -302,6 +314,60 @@ private final class PretendPanel: MapPanel {
         // 问过没给时，那一行的「去允许」只打开系统设置。
         context.reveal.reveal(.permission(.accessibility))
         #expect(permissions.opened == [.accessibility] && permissions.requests.isEmpty)
+    }
+
+    // MARK: 长按 ⌘
+
+    /// 装配好，监听换成假的，再照启动完成时那样恢复一次。整个 `app.launch()` 还会接系统服务，这里只要这一样。
+    private func resume(_ hold: FakeCommandHold) throws -> Composition {
+        let app = try launch()
+        app.capabilities.register(.commandHold) { _ in hold }
+        app.resumer.start()
+        return app
+    }
+    private func running(_ app: Composition) -> [ActivityRow] {
+        let model = RunningModel(center: app.center, runtime: app.runtime, ledger: app.ledger, features: app.pluginCenter)
+        model.read()
+        return model.rows.filter { $0.owner == "shortcuts.map" }
+    }
+    @Test func 长按的开关默认关_启动后没有实例也没有监听() async throws {
+        let hold = FakeCommandHold(), app = try resume(hold)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(app.runtime.catalog.component("shortcuts.map")?.resume == "shortcuts.map.sync" && app.runtime.isOn("shortcuts.map"))
+        #expect(app.runtime.liveInstance(of: "shortcuts.map") == nil && hold.count == 0 && running(app).isEmpty && permissions.requests.isEmpty)
+        // 只给对齐用的那个动作，菜单与搜索里都没有，也绑不了键。
+        #expect(try tools(app).count { $0 == "全部快捷键" } == 1 && !tools(app).contains("查快捷键"))
+        #expect(app.shortcuts.row("shortcuts.map.sync") == nil && CommandSource(center: app.center, shortcut: app.shortcut).rows("查快捷键").map(\.title) == ["全部快捷键"])
+    }
+    @Test func 在功能页打开后有实例_正在运行里有一行_关掉就撤掉_重新开启功能接着听() async throws {
+        let hold = FakeCommandHold(), app = try resume(hold), fake = directory(app, system: SystemKeyList())
+        app.capabilities.register(.keyDirectory) { _ in fake }
+        permissions.granted = [.accessibility]
+        #expect(app.pluginCenter.sections(of: "shortcuts").count { if case .afterActions = $0.slot { true } else { false } } == 1)
+        let context = try #require(app.settingsContext("shortcuts.map")); defer { context.close() }
+        let model = HoldModel(context)
+        #expect(!model.isOn)
+        model.set(true)
+        #expect(await eventually { hold.count == 1 && app.center.sessions.isEmpty })
+        let map = try #require(app.runtime.liveInstance(of: "shortcuts.map") as? MapComponent), rows = running(app)
+        #expect(rows.map(\.title) == ["查快捷键"] && rows.first?.detail == "长按 ⌘ 显示" && rows.first?.group == .standing && rows.first?.buttons.map(\.button) == [.closeComponent("shortcuts.map")])
+        map.makePanel = { PretendPanel(model: $0) }
+        map.front = { nil }
+        hold.send(.began)
+        #expect(map.panel?.model.isHeld == true && app.center.sessions.isEmpty)
+        hold.send(.ended)
+        #expect(map.panel == nil)
+        model.set(false)
+        #expect(await eventually { hold.count == 0 && app.center.sessions.isEmpty })
+        #expect(running(app).isEmpty && permissions.requests.isEmpty)
+
+        model.set(true)
+        #expect(await eventually { hold.count == 1 })
+        try await app.runtime.disable(["shortcuts.map"])
+        #expect(hold.count == 0 && app.runtime.liveInstance(of: "shortcuts.map") == nil && app.ledger.entries().isEmpty)
+        try app.runtime.enable(["shortcuts.map"])                                              // 开关还开着，开启功能就接着听
+        #expect(await eventually { hold.count == 1 })
+        try await app.runtime.disable(["shortcuts.map"])
     }
 
     // MARK: 从面板去别处

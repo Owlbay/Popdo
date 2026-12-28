@@ -297,6 +297,17 @@
         }
       }
     },
+    "开着「长按 ⌘ 显示」时，留意 ⌘ 键的按下和松开，不看别的键。" : {
+      "comment" : "清单里的后台说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "While “Hold ⌘ to Show” is on, notices when ⌘ is pressed and released. Other keys are never seen."
+          }
+        }
+      }
+    },
     "当前应用" : {
       "comment" : "拿不到前台应用的名称时代替它",
       "localizations" : {
@@ -359,6 +370,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press a shortcut, or Esc to cancel"
+          }
+        }
+      }
+    },
+    "按住不放出现，松开收起" : {
+      "comment" : "「长按 ⌘ 显示」后面的说明",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Appears while held, closes on release"
           }
         }
       }
@@ -555,6 +577,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "长按 ⌘ 显示" : {
+      "comment" : "开关：长按 ⌘ 显示全部快捷键。也写在「正在运行」页那一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold ⌘ to Show"
+          }
+        }
+      }
+    },
+    "长按 ⌘ 的开关" : {
+      "comment" : "清单里保存的数据",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold ⌘ setting"
           }
         }
       }

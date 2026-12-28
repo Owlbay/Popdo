@@ -29,6 +29,8 @@ import ToolkitTestSupport
         desk.hosts.permissions.access.granted = []; desk.hosts.permissions.access.askedBefore = [.accessibility]
         let context = desk.bench.settingsContext(for: "shortcuts.map")
         #expect(await themeFaults("设置区") { Offscreen.host(MapPermissionSection(context), width: 588).window } == [])
+        try context.preferences.save(MapSettings(holdsCommand: true))
+        #expect(await themeFaults("长按 ⌘") { Offscreen.host(MapHoldSection(context), width: 588).window } == [])
         context.close()
     }
 }

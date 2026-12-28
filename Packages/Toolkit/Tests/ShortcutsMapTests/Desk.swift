@@ -1,4 +1,5 @@
 import AppKit
+import CommandHold
 import Contracts
 import KeyDirectory
 @testable import Look
@@ -72,11 +73,31 @@ final class ComposingEditor: NSTextView {
     override func keyDown(with event: NSEvent) { setMarkedText("jie", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0)) }
 }
 
+/// 长按 ⌘ 的替身：按下与松开由测试说。与正式的一样，开始与结束成对，显示期间撤销会当场补一个结束。
+@MainActor final class FakeCommandHold: CommandHoldSource {
+    private var watchers: [(id: Int, body: @MainActor (CommandHold) -> Void, hasBegun: Bool)] = []
+    /// 来过几个订阅者。
+    private(set) var visits = 0
+    var count: Int { watchers.count }
+    func watch(_ body: @escaping @MainActor (CommandHold) -> Void) -> Subscription {
+        visits += 1
+        let id = visits
+        watchers.append((id, body, false))
+        return Subscription { [weak self] in
+            guard let self, let index = watchers.firstIndex(where: { $0.id == id }) else { return }
+            let gone = watchers.remove(at: index)
+            if gone.hasBegun { gone.body(.ended) }
+        }
+    }
+    func press() { for index in watchers.indices { watchers[index].hasBegun = true; watchers[index].body(.began) } }
+    func release() { for index in watchers.indices where watchers[index].hasBegun { watchers[index].hasBegun = false; watchers[index].body(.ended) } }
+}
+
 /// 真实的路由、运行时与组件，目录、前台应用、面板上屏是假的。
 @MainActor final class Desk {
     /// 收尾的时限放宽：各套件并行抢主线程，默认的 200 毫秒会误报。比 `StubbornGate` 的 3 秒短，没取消照样看得出来。
     let bench = Bench([PluginManifest(id: "shortcuts", title: "查快捷键", components: [MapComponent.manifest])], types: [MapComponent.self], grace: .seconds(2))
-    let directory: FakeDirectory, component: MapComponent
+    let directory: FakeDirectory, component: MapComponent, commandHold = FakeCommandHold()
     var hosts: HostFakes { bench.fakes }
     /// 0.3 秒到了没有由测试说了算，不给就永远不到。
     var clock: Gate?
@@ -86,6 +107,7 @@ final class ComposingEditor: NSTextView {
         bench.addHostServices(without: gate == nil ? missing : missing.union([Capability.permissions.id]))
         if let gate { bench.capabilities.register(.permissions) { _ in gate } }
         bench.capabilities.register(.keyDirectory) { _ in directory }
+        if !missing.contains(Capability.commandHold.id) { bench.capabilities.register(.commandHold) { [commandHold] _ in commandHold } }
         _ = try bench.runtime.activate("shortcuts.map")
         component = try #require(bench.instance(MapComponent.self))
         component.makePanel = { [weak self] model in
