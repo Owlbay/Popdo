@@ -145,6 +145,88 @@ import ToolkitTestSupport
         #expect(await eventually { desk.state == .running } && desk.scroll.begins == 2)
     }
 
+    // MARK: 授权答复来得晚
+
+    /// 代替那几次等待：由用例来放行，记着每次说要等多久。
+    @MainActor private final class Naps {
+        private(set) var asked: [Duration] = []
+        private var gates: [Gate] = []
+        func nap(_ time: Duration) async {
+            let gate = Gate()
+            asked.append(time); gates.append(gate)
+            await gate.wait()
+        }
+        /// 到点了，等它看完。
+        func pass() async { gates.forEach { $0.open() }; for _ in 0..<50 { await Task.yield() } }
+    }
+    private func waiting(_ settings: MouseScrollSettings = .flipping) async throws -> (desk: Desk, naps: Naps) {
+        let desk = try Desk(settings, granted: false), naps = Naps()
+        try await desk.sync()
+        try #require(desk.component).wait = { await naps.nap($0) }
+        await desk.settle()
+        #expect(naps.asked.isEmpty && desk.bench.ledger.entries().isEmpty)      // 没收到变化就不去看
+        desk.fakes.permissions.changes.send()
+        await desk.settle()
+        #expect(naps.asked == [.seconds(1)] && desk.state == .needsPermission && desk.bench.ledger.entries().map(\.holders.first?.component) == [Desk.id])
+        return (desk, naps)
+    }
+    /// 第 1、3、6 秒各看一次，写成与前一次隔 1、2、3 秒。
+    @Test(arguments: 1...4) func 授权变了却仍答没授权_再看三次_第几次给了就在第几次开始(_ round: Int) async throws {
+        let (desk, naps) = try await waiting()
+        for look in 1...3 {
+            #expect(desk.scroll.begins == 0 && naps.asked == (1...look).map { Duration.seconds($0) })
+            if look == round { desk.bench.permissions.granted = [.accessibility] }
+            #expect(desk.scroll.begins == 0)
+            await naps.pass()
+            if look == round { break }
+        }
+        if round <= 3 {
+            #expect(await eventually { desk.state == .running } && desk.scroll.begins == 1 && desk.isTicked)
+        } else {
+            // 三次看完就停：之后给了也要等下一次变化。
+            desk.bench.permissions.granted = [.accessibility]
+            await naps.pass()
+            #expect(desk.scroll.begins == 0 && desk.state == .needsPermission && desk.bench.ledger.entries().isEmpty)
+        }
+        #expect(naps.asked.count == min(round, 3) && desk.bench.permissions.asked.isEmpty)
+        try await desk.bench.runtime.disable([Desk.id])
+        #expect(desk.bench.ledger.entries().isEmpty)
+    }
+    @Test func 又收到变化就重新数() async throws {
+        let (desk, naps) = try await waiting()
+        await naps.pass()
+        desk.fakes.permissions.changes.send()
+        await desk.settle()
+        #expect(naps.asked == [.seconds(1), .seconds(2), .seconds(1)] && desk.bench.ledger.entries().count == 1)
+        for _ in 0..<5 { await naps.pass() }                 // 旧的那几次不再接着看
+        #expect(naps.asked == [.seconds(1), .seconds(2), .seconds(1), .seconds(2), .seconds(3)])
+        #expect(desk.scroll.begins == 0 && desk.bench.ledger.entries().isEmpty && desk.bench.permissions.asked.isEmpty)
+    }
+    @Test(arguments: ["暂停", "两项都关", "关掉功能", "已经给了"]) func 中途就不再看(_ why: String) async throws {
+        let (desk, naps) = try await waiting()
+        switch why {
+        case "暂停": try desk.save(.with { $0.flips = true; $0.isPaused = true }); try await desk.sync()
+        case "两项都关": try desk.save(MouseScrollSettings()); try await desk.sync()
+        case "关掉功能": try await desk.bench.runtime.disable([Desk.id])
+        default: desk.bench.permissions.granted = [.accessibility]; desk.fakes.permissions.changes.send()
+        }
+        let isOn = why == "已经给了"
+        if isOn { #expect(await eventually { desk.state == .running }) } else { #expect(desk.bench.ledger.entries().isEmpty) }   // 当场就放手，不等睡醒
+        if !isOn { desk.bench.permissions.granted = [.accessibility] }
+        await naps.pass()
+        #expect(naps.asked == [.seconds(1)] && desk.scroll.begins == (isOn ? 1 : 0) && desk.bench.permissions.asked.isEmpty)
+    }
+    @Test func 暂停着或没事可做时_授权变了也不去看() async throws {
+        for settings in [MouseScrollSettings.with { $0.flips = true; $0.isPaused = true }, MouseScrollSettings()] {
+            let desk = try Desk(settings, granted: false), naps = Naps()
+            try await desk.sync()
+            try #require(desk.component).wait = { await naps.nap($0) }
+            desk.fakes.permissions.changes.send()
+            await desk.settle()
+            #expect(naps.asked.isEmpty && desk.bench.ledger.entries().isEmpty)
+        }
+    }
+
     // MARK: 设置
 
     @Test func 反转关着时没有这一行_再打开就有() async throws {

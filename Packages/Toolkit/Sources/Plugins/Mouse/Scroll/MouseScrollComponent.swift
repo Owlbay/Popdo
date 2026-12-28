@@ -42,6 +42,12 @@ public final class MouseScrollComponent: Component {
     /// 停下了、还没收尾完的那一次，和等它的事。同时最多一个。
     private var retiring: (any ScrollSession)?, leaving: Task<Bool, Never>?
     private var permissionWatch: Subscription?, isClosed = false
+    /// 授权变了、系统却仍答「没授权」：答复可能来得晚，1、3、6 秒后各再看一次。这里写的是与前一次隔多久。
+    private static let pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(3)]
+    /// 有它就是还要再看，放手就不看了。
+    private var looking: Subscription?
+    /// 隔一会儿。测试换成自己的。
+    var wait: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     /// 平滑开着、正在长截图：平滑先停，反转照旧。只在平滑开着时听变化。
     private var isYielding = false, captureWatch: Subscription?
     private struct Face: Equatable { var state: ScrollState, isPaused: Bool, hasWork: Bool, smooths: Bool, isYielding: Bool, isHeld: Bool }
@@ -122,6 +128,8 @@ public final class MouseScrollComponent: Component {
         case .off, .needsPermission, .refused, .failed: false
         }
     }
+    /// 开着、没暂停、有事可做，只差授权。
+    private var lacksPermission: Bool { !isClosed && settings.hasWork && !settings.isPaused && !isGranted }
     private var isCapturing: Bool { longCapture?.isCapturing() == true }
     /// 每次有动作开始或结束都会来，所以没变就不动。
     private func followCapture() { if isCapturing != isYielding { align() } }
@@ -131,12 +139,14 @@ public final class MouseScrollComponent: Component {
         defer { tell() }
         guard !isClosed else { return }
         isHeld = false
+        let lacksPermission = lacksPermission
+        if !lacksPermission { looking = nil }
         let smooths = settings.smooths && !settings.isPaused
         if !smooths { captureWatch = nil } else if captureWatch == nil { captureWatch = handoff?.changes.observe { [weak self] in self?.followCapture() } }
         isYielding = smooths && isCapturing
-        guard settings.hasWork, !settings.isPaused, isGranted else {
+        guard settings.hasWork, !settings.isPaused, !lacksPermission else {
             stop()
-            state = settings.hasWork && !settings.isPaused ? .needsPermission : .off
+            state = lacksPermission ? .needsPermission : .off
             return
         }
         let new = ScrollRules(settings, isCapturing: isYielding)
@@ -194,6 +204,20 @@ public final class MouseScrollComponent: Component {
         case .off, .starting, .running, .passthrough, .failed: break
         }
         align()
+        if lacksPermission { lookAgain() }
+    }
+    /// 从头数起，再看几次；给了就开始。不请求授权。
+    private func lookAgain() {
+        let hold = owner.ledger.hold(label: tr("调整鼠标滚动"), for: owner)
+        let task = Task { [weak self, wait] in
+            for pause in Self.pauses {
+                await wait(pause)
+                guard !Task.isCancelled, let self else { return }
+                if isGranted { return align() }
+            }
+            self?.looking = nil
+        }
+        looking = Subscription { task.cancel(); hold.release() }
     }
     /// 当场把滚轮还给系统，收尾在后面做。
     private func stop() {
@@ -297,7 +321,7 @@ public final class MouseScrollComponent: Component {
 
     public func shutdown() async throws(ActionError) {
         isClosed = true
-        permissionWatch = nil; captureWatch = nil
+        permissionWatch = nil; captureWatch = nil; looking = nil
         stop()
         guard await isSettled() else { throw .failed(.release, tr("滚动处理还没停下")) }
         state = .off
