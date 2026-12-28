@@ -5215,6 +5215,16 @@
         }
       }
     },
+    "用 Popdo 处理…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Popdo…"
+          }
+        }
+      }
+    },
     "用其他应用打开" : {
       "localizations" : {
         "en" : {
@@ -5592,6 +5602,16 @@
         }
       }
     },
+    "系统设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Settings…"
+          }
+        }
+      }
+    },
     "组合键不可用" : {
       "localizations" : {
         "en" : {
@@ -5926,6 +5946,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings can’t be read"
+          }
+        }
+      }
+    },
+    "访达右键菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder Context Menu"
           }
         }
       }
