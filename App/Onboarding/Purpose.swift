@@ -35,4 +35,6 @@ struct FirstRunChoice: Equatable {
     var components: [ComponentID: Bool] = [:]
     /// 勾选时已经问过、也答应了的，开启时照它落实。
     var agreed: [ComponentID: Consent] = [:]
+    /// 「自动检查更新」勾没勾，没有那一行时为空。
+    var checksUpdates: Bool?
 }

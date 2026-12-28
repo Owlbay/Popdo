@@ -148,7 +148,7 @@ private let light = NSAppearance.Name.aqua.rawValue, dark = NSAppearance.Name.da
     @Test func 外观命令的叫法_选着深色时搜深色只有更换主题() throws {
         let (app, _, center, commands) = try host()
         func titles(_ query: String) -> [String] { commands.rows(query).map(\.title) }
-        #expect(titles("") == ["设置…", "管理功能…", "首次设置…", "深色", "浅色", "更换主题…", "退出"] && titles("tc") == ["退出"])   // 新命令不挤掉「退出」的末位，也不撞它的首字母
+        #expect(titles("") == ["设置…", "管理功能…", "首次设置…", "深色", "浅色", "更换主题…", "检查更新", "关于 Popdo", "退出"] && titles("tc") == ["退出"])   // 新命令不挤掉「退出」的末位，也不撞它的首字母
         for query in ["深色", "夜间", "暗色", "dark"] { #expect(titles(query) == ["深色", "更换主题…"], "\(query)") }
         for query in ["浅色", "日间", "亮色", "light"] { #expect(titles(query) == ["浅色", "更换主题…"], "\(query)") }
         for query in ["主题", "皮肤", "配色"] { #expect(titles(query) == ["更换主题…"], "\(query)") }

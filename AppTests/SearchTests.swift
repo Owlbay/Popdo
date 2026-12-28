@@ -1031,7 +1031,7 @@ extension 搜索规则 {
         let editor = try editor(panel)
         #expect(panel.isKeyWindow && panel.firstResponder === editor)   // 唤起即可输入
         #expect(panel.field.accessibilityLabel() == "搜索" && panel.title == "搜索" && panel.field.placeholderAttributedString?.string == "命令")
-        #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "首次设置…", "深色", "浅色", "外观跟随系统", "更换主题…", "退出"])
+        #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "首次设置…", "深色", "浅色", "外观跟随系统", "更换主题…", "检查更新", "关于 Popdo", "退出"])
         try type("tc", in: panel)
         #expect(panel.model.rows.map(\.item.title) == ["退出"])                       // 拼音首字母
         press(36, "\r", in: panel)

@@ -71,7 +71,7 @@ private struct Text: ExternalAdapter {
         let app = try launch(Composition.registrations + [extra]), model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         let features = Composition.plugins.map(\.id.rawValue)
-        let general = ["general", "hotkeys", "services", "permissions", "running"]
+        let general = ["general", "hotkeys", "services", "permissions", "running", "about"]
         #expect(!features.isEmpty && model.entries.map(\.id) == general + ["extra"] + features)
         app.liveOccupancy = { .cancelled }
         #expect(model.entries.map(\.id) == general + features)   // 每次现取，页面能随状态进出
@@ -86,7 +86,7 @@ private struct Text: ExternalAdapter {
         // 登记的先后故意与侧栏相反；下段放一页与「快捷键」同号的，它不该被提到前面。
         let extra = [page("other"), page("running"), page("z", .feature), page("hotkeys", .feature), page("services"), page("general")]
         let app = try launch(extra, plugins: []), model = app.makeSettings(autosaveName: "").model
-        let upper = ["general", "hotkeys", "services", "permissions", "running", "other"]
+        let upper = ["general", "hotkeys", "services", "permissions", "running", "about", "other"]
         #expect(model.entries.map(\.id) == upper + ["z", "hotkeys"])
         model.open("features"); defer { model.close() }   // 「功能」总页临时列出时在最前
         #expect(model.entries.map(\.id) == ["features"] + upper + ["z", "hotkeys"])
