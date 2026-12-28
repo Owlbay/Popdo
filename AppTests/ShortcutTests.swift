@@ -675,7 +675,13 @@ import Testing
         clip.scroll(to: CGPoint(x: 0, y: bottom)); list.reflectScrolledClipView(clip)
         try await Task.sleep(for: .milliseconds(200))
         #expect(model.selection == nil && clip.bounds.minY == bottom)
-        try await post(clickAt: CGPoint(x: clip.bounds.width - 24 - 14 - 17, y: 24 + 19), held: .milliseconds(80), in: window)   // 最后一行「管理功能…」的「+」
+        // 「管理功能…」的「+」按名字找：它底下还有别的组，按离底多远点会点到「系统设置…」。
+        let content = try #require(window.contentView), elements = Offstage(window).elements
+        let plus = try #require(elements.first { $0.label == "「管理功能…」的快捷键" })
+        let covering = elements.filter { $0.role == NSAccessibility.Role.button.rawValue && $0.frame.contains(CGPoint(x: plus.frame.midX, y: plus.frame.midY)) }
+        let place = CGPoint(x: plus.frame.midX, y: content.bounds.height - plus.frame.midY)
+        try #require(content.bounds.contains(place) && covering.map(\.label) == [plus.label])   // 看得见，落点上只有它这一个按钮
+        try await post(clickAt: place, held: .milliseconds(80), in: window)
         #expect(await eventually { model.recording == "host.plugins" })
         try await Task.sleep(for: .milliseconds(200))
         #expect(clip.bounds.minY == bottom && model.selection == "host.plugins")
