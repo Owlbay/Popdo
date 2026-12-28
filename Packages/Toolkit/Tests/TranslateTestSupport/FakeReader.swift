@@ -1,7 +1,7 @@
 import Contracts
 import ToolkitTestSupport
 
-/// 识字与贴图替身的剧本：读出什么、何时读完、收到了什么。
+/// OCR 与贴图替身的剧本：读出什么、何时读完、收到了什么。
 @MainActor public final class ReaderScript {
     public var result: Result<[TextLine], ActionError> = .success([TextLine("one", confidence: 1), TextLine("two", confidence: 1)])
     /// 不放行就一直停在识别里。
@@ -20,9 +20,9 @@ import ToolkitTestSupport
 }
 extension Capability where Service == ReaderScript { fileprivate static var reader: Self { Self("test.reader") } }
 
-/// 识字替身：无界面的识别叫什么不重要，校对窗口按编号认。
+/// OCR 替身：无界面的识别叫什么不重要，校对窗口按编号认。
 public final class FakeReader: Component {
-    public nonisolated static let manifest = ComponentManifest(id: "ocr.text", title: "识字", enabledByDefault: true, actions: [
+    public nonisolated static let manifest = ComponentManifest(id: "ocr.text", title: "OCR", enabledByDefault: true, actions: [
         ActionDescriptor(id: "test.read", title: "识别文字", accepts: [.image], produces: [.lines], followsSource: true, entries: [.pipeline]),
         ActionDescriptor(id: "ocr.text.review", title: "校对", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
     ], optional: ["test.reader"], provides: ["ocr.text"])
@@ -57,7 +57,7 @@ public final class FakePin: Component {
     public func shutdown() async throws(ActionError) {}
 }
 extension TranslateBench {
-    /// 换上正式的交接，识字与贴图照剧本来。这两个组件要在建台子时一起装上。
+    /// 换上正式的交接，OCR 与贴图照剧本来。这两个组件要在建台子时一起装上。
     public func addReader() -> ReaderScript {
         let script = ReaderScript()
         bench.capabilities.register(.reader) { _ in script }

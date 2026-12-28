@@ -345,7 +345,7 @@ import TranslateTestSupport
 
     // MARK: 路线
 
-    @Test("路线就是用于翻译的模型配置：识字的、别家的不算；增删改名当场看得到") func routes() async throws {
+    @Test("路线就是用于翻译的模型配置：OCR 的、别家的不算；增删改名当场看得到") func routes() async throws {
         let desk = try await ModelDesk()
         _ = try await desk.add("视觉模型", "https://vision.example.invalid", purpose: .ocr, isTested: false)
         #expect(desk.routes == [RouteInfo(id: desk.route, title: "本机模型", symbol: "cube", isExternal: true)])

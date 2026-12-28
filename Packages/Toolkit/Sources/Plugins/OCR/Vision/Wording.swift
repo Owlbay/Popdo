@@ -5,7 +5,7 @@ import Words
 
 /// 界面上出现的全部句子。要改文字只改这里，`WordingTests` 逐条核对。
 enum Wording {
-    static let title = tr("识字")
+    static let title = tr("OCR")
     static let recognizing = tr("识别中"), empty = tr("没有文字"), failed = tr("识别失败"), changed = tr("图片改过了"), unsent = tr("还没发送")
     static let columns = tr("多栏，顺序可能不对"), seam = tr("有几行可能断开了"), cut = tr("没有认完，后面还有文字"), doubtful = tr("可能认错")
     static let noPicture = tr("剪贴板里没有图片"), pickFile = tr("选文件…")
@@ -13,7 +13,7 @@ enum Wording {
     static let again = tr("重新选"), copyText = tr("复制文字"), review = tr("校对"), reviewInWindow = tr("在窗口中校对")
     static let copy = tr("复制"), copied = tr("已复制"), translate = tr("翻译")
     static let engine = tr("识别服务"), system = tr("系统"), unusable = tr("用不了"), serviceSettings = tr("服务设置…")
-    static let service = tr(key: .init("service.one", defaultValue: "服务", comment: "识字用哪一家服务，右边写着它的名字"))
+    static let service = tr(key: .init("service.one", defaultValue: "服务", comment: "OCR 用哪一家服务，右边写着它的名字"))
     static let selectAll = tr("全选"), copyStyle = tr("复制时"), original = tr("原图"), list = tr("识别出的文字"), progressName = tr("识别进度")
 
     static func progress(_ done: Int, _ total: Int) -> String { "\(done) / \(total)" }
@@ -27,7 +27,7 @@ enum Wording {
     /// 两个按钮的悬停提示与旁白名称。按钮上为了省宽度只写数字，这里说全是几行。
     static func translateFull(_ lines: Int) -> String { lines == 0 ? translate : tr("翻译 \(lines) 行") }
     static func copyFull(_ lines: Int) -> String { lines == 0 ? copy : tr("复制 \(lines) 行") }
-    static func unavailable(_ service: String) -> String { service.isEmpty ? tr("识字服务用不了") : tr("「\(service)」用不了") }
+    static func unavailable(_ service: String) -> String { service.isEmpty ? tr("OCR 服务用不了") : tr("「\(service)」用不了") }
     static func tooLarge(_ bytes: Int, limit: Int?) -> String {
         // 超出一点点时也要看得出超了，所以大小往上取。
         func size(_ bytes: Int, _ rule: FloatingPointRoundingRule) -> String { (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0...1)).rounded(rule: rule).locale(Words.locale)) }
@@ -45,7 +45,7 @@ enum Wording {
         case .other: nil
         }
     }
-    /// 校对窗口的标题，如「识字 贴图」。英文两个词直接挨着会连成一个词组。
+    /// 校对窗口的标题，如「OCR 贴图」。英文两个词直接挨着会连成一个词组。
     static func windowTitle(_ origin: OcrOrigin) -> String {
         [title, Self.origin(origin)].compactMap(\.self).joined(separator: Words.language == .zhHans ? " " : " — ")
     }

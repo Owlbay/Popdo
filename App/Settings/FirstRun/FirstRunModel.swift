@@ -84,10 +84,10 @@ import Observation
         for (id, need) in needs {
             let givers = catalog.components.filter { $0.provides.contains(need) && $0.id != id }
             guard !givers.isEmpty, !givers.contains(where: { isOwnerChosen($0.id) }) else { continue }
-            let name = givers.map(\.title).formatted(.list(type: .or).locale(Words.locale))
+            let name = Words.either(givers.map(\.title))
             if !names.contains(name) { names.append(name) }
         }
-        return names.isEmpty ? nil : tr("需要\(Words.list(names))")
+        return names.isEmpty ? nil : tr("需要\(Words.list(names).spacedBefore)")
     }
     /// 与现在不同的组件开关。
     var choice: FirstRunChoice {

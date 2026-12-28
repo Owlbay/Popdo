@@ -36,7 +36,7 @@ private struct Written: StillCapture {
     func show() {}
     func close() {}
 }
-/// 正式的截图、识字与选区，识别也是真的。画面、授权、剪贴板的名字是假的。
+/// 正式的截图、OCR 与选区，识别也是真的。画面、授权、剪贴板的名字是假的。
 @MainActor private final class Rig {
     let app: Composition, board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)")), folder = temporaryFolder()
     private(set) var session: ActiveSelection?

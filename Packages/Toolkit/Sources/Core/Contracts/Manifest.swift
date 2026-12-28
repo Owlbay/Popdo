@@ -152,7 +152,7 @@ public struct ActionDescriptor: Sendable, Identifiable {
     /// true：屏幕位置是输入的一部分（实时采集、排窗），执行前由路由复核目标。
     /// false：带来的位置只是摆放提示，失效也不影响执行。
     public var usesTarget: Bool
-    /// true：结果跟随源内容，源版本一变就作废（识字、译文）。false：交接完成即独立（贴图、编辑）。
+    /// true：结果跟随源内容，源版本一变就作废（OCR、译文）。false：交接完成即独立（贴图、编辑）。
     public var followsSource: Bool
     public var entries: Set<EntryID>
     public var scope: ScopeID

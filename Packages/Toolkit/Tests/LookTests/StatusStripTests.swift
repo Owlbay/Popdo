@@ -140,7 +140,7 @@ import Testing
         #expect(Offscreen.host(strip).size.height == 40)
     }
     @Test(arguments: [600, 726, 2000]) func 限得比自己的上限还宽_长句照样折行不截掉(_ limit: CGFloat) {
-        let strip = StatusStrip(.init(.failure, "Couldn’t Finish “Text Recognition”: The area is too large. Select a smaller one.", buttons: [.init("Dismiss", symbol: "xmark") {}]), kind: .line)
+        let strip = StatusStrip(.init(.failure, "Couldn’t Finish “Recognize Text in Area”: The area is too large. Select a smaller one.", buttons: [.init("Dismiss", symbol: "xmark") {}]), kind: .line)
         strip.limit = limit
         let size = Offscreen.host(strip).size, text = words(strip)[0]
         #expect(size.width <= 560 && size.height == 56)

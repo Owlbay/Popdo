@@ -26,7 +26,7 @@ struct FeaturePage: View {
                     ScrollView {
                         VStack(spacing: cardGroupSpacing) {
                             ForEach(Permission.allCases.filter { permission in plugin.all.contains { model.deniedPermissions(of: $0).contains(permission) } }, id: \.self) { permission in
-                                WarningBar(tr("\(plugin.title)需要「\(permission.shortName)」权限")) { allow(permission) }
+                                WarningBar(tr("\(plugin.title.spaced)需要「\(permission.shortName)」权限")) { allow(permission) }
                             }
                             // 键帽全由设置区摆的功能一张卡都没有（画板 WinSetLayout），那时也不留间距。
                             // 公共部分没有组件行，只有状态时不算有东西可摆。
@@ -115,7 +115,7 @@ struct FeaturePage: View {
                 FaultButton(fault: fault, isDisabled: row.isBusy)
             }
             if !(resets + erases).isEmpty { MoreButton(sections: [resets, erases].filter { !$0.isEmpty }) }
-            HeaderSwitch(name: tr("开启\(plugin.title)"), isOn: plugin.isOn, isEnabled: plugin.canSwitch) { Task { await model.togglePlugin(id) } }
+            HeaderSwitch(name: tr("开启\(plugin.title.spacedBefore)"), isOn: plugin.isOn, isEnabled: plugin.canSwitch) { Task { await model.togglePlugin(id) } }
                 .fixedSize()
         }
         .contentShape(.rect)
@@ -184,7 +184,7 @@ struct FeaturePage: View {
             ForEach(sections.trailing(row.id)) { placed($0) }
             // 没停干净时开关拨不动，画板上也不画。
             if hasSwitch, !isUnreleased {
-                Toggle(tr("开启\(row.title)"), isOn: Binding(get: { row.isOn }, set: { _ in Task { await model.toggleComponent(row.id) } }))
+                Toggle(tr("开启\(row.title.spacedBefore)"), isOn: Binding(get: { row.isOn }, set: { _ in Task { await model.toggleComponent(row.id) } }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!row.canSwitch)
             }
         } detail: { if let fault { FaultText(fault.text) } }

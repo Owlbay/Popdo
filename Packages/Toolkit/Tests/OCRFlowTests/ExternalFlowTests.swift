@@ -30,7 +30,7 @@ import ToolkitTestSupport
     func shutdown() async throws(ActionError) {}
 }
 
-/// 真的识字组件、校对模型、外接引擎、服务配置与发送边界拼在一起；窗口不显示，系统识别、网络与确认框是替身。
+/// 真的 OCR 组件、校对模型、外接引擎、服务配置与发送边界拼在一起；窗口不显示，系统识别、网络与确认框是替身。
 @MainActor @Suite(.serialized) final class 外接识字全程 {
     private let system = FakeOcrEngine(), transport = FakeTransport(), reviewer = FakeReviewer(), clipboard = TextClipboard(), bench: Bench, providers: ProviderCenter, source = ContentSource()
     private var tested = 0, asked = 0
@@ -38,7 +38,7 @@ import ToolkitTestSupport
     init() async throws {
         system.result = .success(.of(["系统认的"]))
         WholeOcr.engine = system
-        bench = Bench([PluginManifest(id: "ocr", title: "识字", components: [WholeOcr.manifest]), PluginManifest(id: "translate", title: "翻译", components: [Translator.manifest])],
+        bench = Bench([PluginManifest(id: "ocr", title: "OCR", components: [WholeOcr.manifest]), PluginManifest(id: "translate", title: "翻译", components: [Translator.manifest])],
                       types: [WholeOcr.self, Translator.self], grace: .seconds(3))
         bench.addHostServices()
         _ = bench.addWorkload()
@@ -215,7 +215,7 @@ import ToolkitTestSupport
         #expect(model.phase == .unsent && model.engine.info.problem == nil)
     }
     @Test func 去掉外接识字_只剩系统_照常可用() async throws {
-        let bare = Bench([PluginManifest(id: "ocr", title: "识字", components: [WholeOcr.manifest])], types: [WholeOcr.self])
+        let bare = Bench([PluginManifest(id: "ocr", title: "OCR", components: [WholeOcr.manifest])], types: [WholeOcr.self])
         bare.addHostServices(); _ = bare.addWorkload()
         let given = try ImageRef(copying: TestImage.make(), scale: 1, owner: bare.ledger.host)
         try await bare.run(OcrID.recognize, from: .pinMenu, input: .image(given))

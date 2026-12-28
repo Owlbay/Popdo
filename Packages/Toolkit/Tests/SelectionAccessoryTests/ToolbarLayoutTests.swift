@@ -6,13 +6,13 @@ import Look
 import Testing
 import ToolkitTestSupport
 
-/// 扮演编辑、识字、翻译、贴图、长截图与录制全开着。标注的两层次序号重叠，与编辑的清单一样。
+/// 扮演编辑、OCR、翻译、贴图、长截图与录制全开着。标注的两层次序号重叠，与编辑的清单一样。
 final class Kit: ScriptedComponent {
     static var script = Script()
     nonisolated static let markup = [("pen", "画笔", "scribble"), ("highlight", "荧光笔", "highlighter"), ("mosaic", "马赛克", "checkerboard.rectangle"), ("redact", "遮挡", "rectangle.fill"),
                                      ("arrow", "箭头", "arrow.up.right"), ("line", "直线", "line.diagonal"), ("rectangle", "矩形", "rectangle"), ("ellipse", "椭圆", "oval"),
                                      ("text", "文字", "t.square"), ("number", "编号", "1.circle"), ("watermark", "水印", "drop"), ("crop", "裁剪", "crop")]
-    nonisolated static let others = [("ocr", "识字", "text.viewfinder"), ("translate", "翻译", "translate"), ("pin", "钉住", "pin")]
+    nonisolated static let others = [("ocr", "OCR", "text.viewfinder"), ("translate", "翻译", "translate"), ("pin", "钉住", "pin")]
     nonisolated static let lives = [("scroll", "长截图", "arrow.up.and.down.text.horizontal"), ("video", "录屏", "video"), ("gif", "录动图", "photo.stack")]
     nonisolated static let manifest = ComponentManifest(id: "test.kit", title: "全部工具", enabledByDefault: true, actions: markup.enumerated().map { index, tool in
         ActionDescriptor(id: ActionID("kit.\(tool.0)"), title: tool.1, symbol: tool.2, accepts: [.image], entries: [.selectionToolbar],

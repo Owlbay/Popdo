@@ -5,7 +5,7 @@ import OCRTestSupport
 import Selection
 import ToolkitTestSupport
 
-/// 识字组件本身，只把系统识别换成替身、把窗口换成只记录的替身。
+/// OCR 组件本身，只把系统识别换成替身、把窗口换成只记录的替身。
 @MainActor final class OcrStandIn: Component {
     nonisolated static var manifest: ComponentManifest { OcrComponent.manifest }
     static var engine = FakeOcrEngine()
@@ -33,7 +33,7 @@ import ToolkitTestSupport
     func pressClose() { isClosed = true; onClose() }
 }
 
-/// 一套装好的识字：真的路由、运行时与调度，其余都是替身。
+/// 一套装好的 OCR：真的路由、运行时与调度，其余都是替身。
 @MainActor struct Desk {
     let bench: Bench, engine: FakeOcrEngine, clipboard = TextClipboard(), handoff: FakeHandoff, fakes: HostFakes
     let selection: FakeSelection?

@@ -158,22 +158,22 @@
 | 收藏 | Star | 固定键 `clipboard.history.key.favorite` | — | 25 | main | 图标就是星；Favorites 已给「常用」。表示状态时见第 3 节 |
 | 删除 | Delete | 固定键 `clipboard.history.key.delete` | — | 40 | main | 也是 ⌫ 键念出来的名字 |
 
-### 识字与翻译
+### OCR 与翻译
 
 | 中文 | 英文 | 用在哪 | 英文别名 | 宽 | 来源 | 备注 |
 |---|---|---|---|---|---|---|
-| 识字 | Text Recognition | 功能 `ocr`；组件 `ocr.text`；动作 `ocr.text.recognize` | — | 101 | main | 功能名与各处按钮共用，见第 3 节下面的说明。**超宽**：首次打开的用途 104，可用 62，超 42 |
-| 截图识字 | Recognize Text in Area | 动作 `ocr.text.region` | OCR, extract text, text recognition, live text, read text | 138 | main | — |
+| OCR | OCR | 功能 `ocr`；组件 `ocr.text`；动作 `ocr.text.recognize` | — | 28 | main | 功能名与各处按钮共用，见第 3 节下面的说明 |
+| 截图 OCR | Recognize Text in Area | 动作 `ocr.text.region` | OCR, extract text, text recognition, live text, read text, QR code, scan code | 138 | main | — |
 | 框选取字并复制 | Copy Text from Area | 动作 `ocr.text.quickCopy` | grab text, quick OCR, OCR to clipboard | 124 | main | — |
 | 识别剪贴板图片 | Recognize Clipboard Image | 动作 `ocr.text.clipboard` | OCR clipboard, clipboard text | 166 | main | — |
 | 校对 | Review Text | 动作 `ocr.text.review` | — | 72 | main | 看着原图核对文字；不用 Proofread，那是改文章 |
-| 识别文字 | Recognize Text | 动作 `ocr.text.lines` | — | 92 | main | 识字的内部一步，也是任务名 |
-| 取消识字 | Cancel Text Recognition | 动作 `ocr.text.stop` | — | 146 | main | 只在「正在运行」页，按钮只写「取消」 |
+| 识别文字 | Recognize Text | 动作 `ocr.text.lines` | — | 92 | main | OCR 的内部一步，也是任务名 |
+| 取消 OCR | Cancel OCR | 动作 `ocr.text.stop` | — | 72 | main | 只在「正在运行」页，按钮只写「取消」 |
 | 翻译 | Translate | 功能 `translate`；组件 `translate.panel`；动作 `translate.image`；固定键 `translate.key.run` | — | 56 | main | 功能名、组件名、按钮共用。草案的 Translation 不能当按钮；苹果自己的应用也叫 Translate |
 | 文字翻译 | Translate Text | 动作 `translate.text` | translation, translate selection, translate selected text | 85 | main | — |
 | 作为原文翻译 | Translate as Source Text | 短名 `translate.text@intake` | — | 149 | main | 「文字翻译」在拖入列表里的叫法 |
 | 翻译所选文字 | Translate Selected Text | 短名 `translate.text@service` | — | 142 | main | 「文字翻译」在系统服务里的叫法，与第 4 节相同 |
-| 截图翻译 | Translate Text in Area | 动作 `translate.shot` | translate screenshot, screen translation, translate image | 131 | main | 与「截图识字」一个句式 |
+| 截图翻译 | Translate Text in Area | 动作 `translate.shot` | translate screenshot, screen translation, translate image | 131 | main | 与「截图 OCR」一个句式 |
 | 系统翻译 | System Translation | 组件 `translate.system` | — | 116 | main | 指 macOS 自带的翻译 |
 | 模型翻译 | AI Translation | 组件 `translate.model` | — | 83 | main | 用大模型翻译。Model Translation 英文读不通 |
 | 翻译接口 | Translation API | 组件 `translate.api` | — | 91 | main | 各家翻译服务的接口 |
@@ -302,7 +302,7 @@
 | 重新选 | Select Again | `ShotToolbar.swift:226`、`Wording.swift:7、12`、`FramingView.swift:83`（4 处） | main | — |
 | 重录 | Record Again | `ReviewView.swift:23`、`Wording.swift:56、61`、`ExternalTranscription.swift:54`（4 处） | main | — |
 | 选图片… | Choose Image… | `IntakeView.swift:107`、`EditorBars.swift:188、543`（3 处） | main | — |
-| 识别 | Recognize | `Wording.swift:11`（1 处） | main | 识字的按钮。听写设置里的那一行见第 3 节 |
+| 识别 | Recognize | `Wording.swift:11`（1 处） | main | OCR 的按钮。听写设置里的那一行见第 3 节 |
 | 发送… | Send… | `Wording.swift:11、62`、`PanelCopy.swift:14`（3 处） | main | — |
 | 服务设置… | Service Settings… | `Wording.swift:14、60`、`SettingsView.swift:21`、`PanelControls.swift:167` 等（5 处） | main | — |
 | 添加服务… | Add Service… | `Wording.swift:59`、`AddServiceAccessory.swift:23、21`（3 处） | main | — |
@@ -437,7 +437,7 @@
 | 没有退出 | Couldn’t Quit | `AppDelegate.swift:72`（1 处） | main | — |
 | 没有添加 | Couldn’t Add | `HistorySettingsSection.swift:94`、`AppsSettingsModel.swift:72`（2 处） | main | — |
 | 没有清理 | Couldn’t Clean Up | `HistorySettingsSection.swift`（3 处） | feat/clipboard-unlimited | — |
-| 没有识字 | Couldn’t Recognize Text | `OcrComponent.swift:13、16、18、20`（4 处） | main | — |
+| 没有识别 | Couldn’t Recognize Text | `OcrComponent.swift:13、16、18、20`（4 处） | main | — |
 | 没有翻译 | Couldn’t Translate | `PanelComponent.swift:14、18、21`（3 处） | main | — |
 | 没有截到画面 | Nothing Was Captured | `ScrollComponent.swift:94`、`ScrollRun.swift:246`、`ScrollTake.swift:135`（3 处） | main | — |
 | 没有录到画面 | Nothing Was Recorded | `ClipWriter.swift:274`、`GIFComponent.swift:139`、`GIFTake.swift:208` 等（5 处） | main | — |
@@ -506,7 +506,7 @@
 | 图片 | Image | `image.one` | `IntakeDrop.swift:19`、`HistoryPanelView.swift:181`、`RequestSummary.swift:48、55` | 单张图片 |
 | 图片 | Pictures | `folder.pictures` | `FileQuery.swift:180` | 访达里的「图片」文件夹 |
 | 应用 | App | `app.one` | `AppDirectory.swift:29` | 取不到名字的应用 |
-| 服务 | Service | `service.one` | `TranslateDefaultsCard.swift:29`、`Vision/Wording.swift`（识字设置） | 选哪一家服务 |
+| 服务 | Service | `service.one` | `TranslateDefaultsCard.swift:29`、`Vision/Wording.swift`（OCR 设置） | 选哪一家服务 |
 | 区域 | Region | `service.region` | `Services/Providers`（微软翻译那一格） | 云服务所在的地区，如 eastasia；与截图、录制框出的 Area 不同 |
 | 目录 | Folder | `folder.one` | `AddFolderSheet.swift:13、38` | 一个目录 |
 | 识别 | Recognition | `dictation.recognition` | `SettingsView.swift:19、20`（听写） | 听写用哪一家识别 |
@@ -545,7 +545,7 @@
 
 规格第 1 节点名的五个字，`关闭`、`打开`、`保存` 在上面。另外两个现在不用另起键名：整条就是「录制」的四处都是名词 Recording；整条就是「中」的四处都是中等 Medium，「居中」是另一个词。
 
-「识字」不分两个词：功能页名和工具栏按钮共用 Text Recognition。按钮写成动词 Recognize Text 更顺，但动作的名称用 `name(…)` 取，规格里它没有带键名的写法。
+功能名中英文都叫 OCR（用户 2026-12-28 定，原来叫「识字」、Text Recognition），功能页名和工具栏按钮共用。写成句子的动作仍用动词 Recognize Text，如「截图 OCR」是 Recognize Text in Area。搜「识字」照样找得到。
 
 权限短名「录屏」是我们自己的叫法，照 T06 用 `tr(key: "permission.screen")`，跟界面语言；系统设置里的全名「录屏与系统录音」才用 `systemName`。
 
@@ -597,7 +597,7 @@
 | 整块能力 | Feature | plugin、Module、Extension | — |
 | 一条命令 | Action | Command（只用于搜索的分类名） | — |
 | 截一次图 | Capture | Snip、Grab、Shoot | 功能名是 Screenshot；Snip 只作别名 |
-| 认出图里的字 | Text Recognition、Recognize Text | OCR | OCR 只作别名 |
+| 认出图里的字 | OCR、Recognize Text | Text Recognition | 功能名用 OCR，动作句用 Recognize Text。text recognition 只作别名 |
 | 按键组合 | Shortcut | Hotkey、Key Binding | 页名写全称 Keyboard Shortcuts |
 | 用户选的文件夹 | Folder | Directory | 中文「目录」「文件夹」都是它 |
 | 屏幕设备 / 屏幕内容 | Display / Screen | Monitor | Previous Display、Capture Screen |

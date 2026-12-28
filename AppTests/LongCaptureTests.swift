@@ -177,15 +177,15 @@ import WorkBudget
         #expect(component?.results.count == 1 && result.picture.height == 600)
         await result.discard()
     }
-    /// 编辑、钉住、识字开着才有按钮，关了就没有；长截图照样能用。
+    /// 编辑、钉住、OCR 开着才有按钮，关了就没有；长截图照样能用。
     @Test func 完成窗的按钮跟着别的功能开关走() async throws {
         let others: Set<ComponentID> = ["capture.editor", "capture.pin", "ocr.text"]
         try app.runtime.enable(others)
         let result = try await capture()
         func names() -> [String] { result.view!.buttons.compactMap { $0.accessibilityLabel() } }
-        #expect(await soon { Array(names().prefix(3)) == ["编辑", "钉住", "识字"] }, "\(names())")
+        #expect(await soon { Array(names().prefix(3)) == ["编辑", "钉住", "OCR"] }, "\(names())")
         try await app.runtime.disable(others)
-        #expect(await soon { Set(names()).isDisjoint(with: ["编辑", "钉住", "识字"]) }, "\(names())")
+        #expect(await soon { Set(names()).isDisjoint(with: ["编辑", "钉住", "OCR"]) }, "\(names())")
         await result.discard()
     }
     @Test func 停用时未保存的能存下() async throws {

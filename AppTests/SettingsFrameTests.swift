@@ -7,8 +7,8 @@ import Testing
 /// 假页面的状态，像真实模型一样可观察；同时记下页面上各块的位置和被点的次数。
 @MainActor @Observable private final class Pages {
     var off: Set<String> = ["剪贴板"]
-    var running: Set<String> = ["识字"]
-    var attention: Set<String> = ["剪贴板", "识字"]
+    var running: Set<String> = ["OCR"]
+    var attention: Set<String> = ["剪贴板", "OCR"]
     var isRecovering = false
     @ObservationIgnored var frames: [String: CGRect] = [:]
     @ObservationIgnored var clicks = 0
@@ -29,7 +29,7 @@ import Testing
                 SidebarEntry("功能", "功能", symbol: "switch.2", section: .general, isListed: isRecovering) { FakePage(pages: self, title: "功能") },
                 SidebarEntry("快捷键", "快捷键", symbol: "keyboard", section: .general) { FakePage(pages: self, title: "快捷键") },
                 SidebarEntry("权限与数据", "权限与数据", symbol: "lock", section: .general) { FakePage(pages: self, title: "权限与数据") },
-                feature("剪贴板"), feature("识字")]
+                feature("剪贴板"), feature("OCR")]
     }
 }
 private struct FakePage: View {
@@ -143,13 +143,13 @@ extension View {
     }
 
     @Test func 打开关闭各通知一次_关掉后页面拆掉_焦点交还() async throws {
-        let window = try open("识字"); settings.present()
-        #expect(presented == [true] && model.current?.id == "识字")        // 不指定页就停在原处
-        #expect(await eventually { self.pages.shown == ["识字"] })
+        let window = try open("OCR"); settings.present()
+        #expect(presented == [true] && model.current?.id == "OCR")        // 不指定页就停在原处
+        #expect(await eventually { self.pages.shown == ["OCR"] })
         window.close()
         #expect(presented == [true, false] && desk.given == [desk.a] && !desk.focus.isListening)
-        #expect(await eventually { self.pages.gone == ["识字"] })
-        #expect(try open() === window && model.current?.id == "识字" && presented == [true, false, true])
+        #expect(await eventually { self.pages.gone == ["OCR"] })
+        #expect(try open() === window && model.current?.id == "OCR" && presented == [true, false, true])
         window.close()
     }
 
@@ -175,11 +175,11 @@ extension View {
 
     @Test func 分上下两段_没给的页不出现_关闭与需要处理有旁白() async throws {
         let window = try open(); defer { window.close() }
-        #expect(titles == ["快捷键", "权限与数据", "截图", "剪贴板", "识字"])       // 通用页在前，与给的次序无关
+        #expect(titles == ["快捷键", "权限与数据", "截图", "剪贴板", "OCR"])       // 通用页在前，与给的次序无关
         #expect(model.rows.map(\.entry.section) == [.general, .general, .feature, .feature, .feature])
-        #expect(await eventually { Set(self.names(window)).isSuperset(of: ["快捷键", "截图", "剪贴板，已关闭，需要处理", "识字，需要处理"]) })
+        #expect(await eventually { Set(self.names(window)).isSuperset(of: ["快捷键", "截图", "剪贴板，已关闭，需要处理", "OCR，需要处理"]) })
         pages.off = ["截图"]; pages.attention = []                         // 外面的状态变了，侧栏跟着变
-        #expect(await eventually { Set(self.names(window)).isSuperset(of: ["截图，已关闭", "剪贴板", "识字"]) })
+        #expect(await eventually { Set(self.names(window)).isSuperset(of: ["截图，已关闭", "剪贴板", "OCR"]) })
     }
 
     @Test func 临时出现的页_打开时选中_关窗后消失() throws {
@@ -187,7 +187,7 @@ extension View {
         #expect(!titles.contains("功能") && model.query.isEmpty)
         model.filter = .attention
         settings.present("功能")
-        #expect(titles == ["功能", "快捷键", "权限与数据", "截图", "剪贴板", "识字"] && model.selection == .page("功能"))
+        #expect(titles == ["功能", "快捷键", "权限与数据", "截图", "剪贴板", "OCR"] && model.selection == .page("功能"))
         model.select(.page("截图")); #expect(titles.contains("功能"))       // 换到别的页也还在
         settings.present("功能"); window.close()
         #expect(!titles.contains("功能") && model.current?.id == "快捷键")
@@ -228,9 +228,9 @@ extension View {
             } }
             return darkest
         }
-        #expect(try ink("剪贴板") > ink("识字") + 0.15)
-        pages.off = ["识字"]
-        #expect(await eventually { (try? ink("识字") > ink("剪贴板") + 0.15) == true })
+        #expect(try ink("剪贴板") > ink("OCR") + 0.15)
+        pages.off = ["OCR"]
+        #expect(await eventually { (try? ink("OCR") > ink("剪贴板") + 0.15) == true })
     }
 
     // MARK: 筛选
@@ -241,12 +241,12 @@ extension View {
         #expect(menu.items.map(\.title) == ["全部", "已开启", "运行中", "需要处理"] && menu.items.map { $0.badge?.itemCount } == [nil, 2, 1, 2])
         #expect(menu.items.map(\.state) == [.on, .off, .off, .off])
         menu.performActionForItem(at: 3)
-        #expect(model.filter == .attention && titles == ["剪贴板", "识字"] && model.filterMenu().items.map(\.state) == [.off, .off, .off, .on])
+        #expect(model.filter == .attention && titles == ["剪贴板", "OCR"] && model.filterMenu().items.map(\.state) == [.off, .off, .off, .on])
         #expect(model.current?.id == "截图" && model.selection == nil)      // 正看着的页不会被换掉
         #expect(await eventually { Set(self.names(window)).isSuperset(of: ["取消筛选：需要处理", "筛选：需要处理"]) }, "\(names(window))")
         #expect(pressButton("取消筛选：需要处理", in: window) && model.filter == .all && titles == all)
-        model.filter = .enabled; #expect(titles == ["截图", "识字"] && model.selection == .page("截图"))
-        model.filter = .running; #expect(titles == ["识字"])
+        model.filter = .enabled; #expect(titles == ["截图", "OCR"] && model.selection == .page("截图"))
+        model.filter = .running; #expect(titles == ["OCR"])
         model.filter = .all; #expect(titles == all)
     }
 
@@ -256,7 +256,7 @@ extension View {
         for (query, expected) in [
             ("钉图", ["截图", "贴图", "从剪贴板钉住"]),                       // 动作的别名命中，它的组件也算
             ("框选", ["截图", "截图组件", "区域截图"]), ("窗口截图", ["截图", "窗口截图"]), ("ckjt", ["截图", "窗口截图"]),
-            ("截图", ["截图", "截图组件", "区域截图", "窗口截图"]), ("快捷", ["快捷键"]), ("  ", ["快捷键", "权限与数据", "截图", "剪贴板", "识字"]), ("没有", []),
+            ("截图", ["截图", "截图组件", "区域截图", "窗口截图"]), ("快捷", ["快捷键"]), ("  ", ["快捷键", "权限与数据", "截图", "剪贴板", "OCR"]), ("没有", []),
         ] { model.query = query; #expect(titles == expected, "\(query)") }
         model.query = "剪贴板"; #expect(titles == ["截图", "从剪贴板钉住", "剪贴板"])
         model.filter = .attention; #expect(titles == ["剪贴板"])            // 筛选仍然有效
@@ -312,8 +312,8 @@ extension View {
         try #require(await eventually { window.isKeyWindow && self.isInList(window) })
         for (isEmptiedOutside, next) in [(false, "权限与数据"), (true, "截图")] {
             if isEmptiedOutside {                                          // 停在「运行中」时，最后一个也停了
-                pages.running = ["识字"]; model.filter = .running
-                #expect(await eventually { self.names(window).contains("识字，需要处理") && !self.names(window).contains("截图") })
+                pages.running = ["OCR"]; model.filter = .running
+                #expect(await eventually { self.names(window).contains("OCR，需要处理") && !self.names(window).contains("截图") })
                 pages.running = []
             } else { pages.running = []; model.filter = .running }
             try #require(await eventually { self.names(window).contains("没有结果") })

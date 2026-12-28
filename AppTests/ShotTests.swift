@@ -268,7 +268,7 @@ private struct TwoTone: StillCapture {
     }
 }
 
-/// 正式登记的截图、识字、翻译与录制全开着时工具条摆成什么样。窗口不上屏，也不真的截、不真的录。
+/// 正式登记的截图、OCR、翻译与录制全开着时工具条摆成什么样。窗口不上屏，也不真的截、不真的录。
 @MainActor @Suite(.serialized) final class 截图工具条 {
     private let folder = temporaryFolder(), app: Composition
     private var session: ActiveSelection?, width: CGFloat = 1024
@@ -309,7 +309,7 @@ private struct TwoTone: StillCapture {
         func find(_ view: NSView) -> [ToolButton] { view.isHidden ? [] : (view as? ToolButton).map { [$0] } ?? view.subviews.flatMap(find) }
         return overlay?.toolbar.map(find) ?? []
     }
-    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "识字", "翻译", "钉住", "长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
+    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "OCR", "翻译", "钉住", "长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
 
     @Test(arguments: [1024.0, 1280]) func 全部组件开着_都摆在外面_次序照规格_没有更多(_ width: Double) async throws {
         self.width = width

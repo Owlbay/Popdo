@@ -29,7 +29,7 @@ import Contracts
         case .disabled(let id): return tr("「\(catalog.component(id)?.title ?? id.rawValue)」未开启")
         case .missing(let capability):
             let providers = catalog.components.filter { $0.provides.contains(capability) }.map { tr("「\($0.title)」") }
-            return providers.isEmpty ? tr("缺少它需要的功能") : tr("要先开启\(anyOf(providers))")
+            return providers.isEmpty ? tr("缺少它需要的功能") : tr("要先开启\(Words.either(providers).spacedBefore)")
         case .needsSetup(let what): return what
         case .needsPermission(let permission): return tr("需要「\(permission.shortName)」权限")
         case .busy(let id, _): return id.flatMap { nouns[$0] ?? catalog.component($0)?.title }.map { tr("先结束正在进行的「\($0)」") } ?? tr("正在忙，稍后再试")
@@ -38,12 +38,6 @@ import Contracts
         case .stale: return action.map { isShot($0, in: catalog) } == true ? tr("显示器断开或屏幕已锁定") : tr("内容或目标变了")
         case .failed(_, let message): return message
         }
-    }
-
-    /// 有一个就行的几样：甲或乙。中文三个以上也都用「或」连，系统的写法会换成顿号。
-    static func anyOf(_ names: [String]) -> String {
-        guard Words.language == .zhHans else { return names.formatted(.list(type: .or).locale(Words.locale)) }
-        return names.joined(separator: "或")   // 不译：只在中文里用
     }
 
     /// 「去开启」去哪儿。
@@ -77,10 +71,10 @@ import Contracts
         if let center, let session = occupant(error, in: center) {
             // 停在准备条上的（含没录到、正要重新录）还没有在录，没有什么可「停止」。
             let name = session.noun, isUnderway = session.isUnderway
-            let alert = PluginCenterDialogs.warning(isUnderway ? tr("正在\(name)") : tr("正在准备\(name)"),
-                                                    verb(for: action, in: catalog).map { isUnderway ? tr("停止后才能\($0)") : tr("结束后才能\($0)") } ?? "")
+            let alert = PluginCenterDialogs.warning(isUnderway ? tr("正在\(name.spacedBefore)") : tr("正在准备\(name.spacedBefore)"),
+                                                    verb(for: action, in: catalog).map { isUnderway ? tr("停止后才能\($0.spacedBefore)") : tr("结束后才能\($0.spacedBefore)") } ?? "")
             alert.icon = NSApp.applicationIconImage   // 不是出错
-            alert.addButton(withTitle: tr("回到\(name)")).tag = enable.rawValue
+            alert.addButton(withTitle: tr("回到\(name.spacedBefore)")).tag = enable.rawValue
             alert.addButton(withTitle: tr("取消")).keyEquivalent = "\u{1B}"
             return (alert, { center.control(.reveal, session: session.id) })
         }

@@ -144,7 +144,7 @@ final class Combined: ScriptedComponent {
 }
 final class Provider: ScriptedComponent {
     static var script = Script()
-    nonisolated static let manifest = ComponentManifest(id: "ocr", title: "识字", enabledByDefault: true, actions: [], provides: ["ocr.text"])
+    nonisolated static let manifest = ComponentManifest(id: "ocr", title: "OCR", enabledByDefault: true, actions: [], provides: ["ocr.text"])
     init(context: ComponentContext) throws(ActionError) {}
     func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
     func shutdown() async throws(ActionError) {}

@@ -13,6 +13,11 @@ extension Words {
     public static func list(_ items: [String], locale: Locale = Words.locale) -> String {
         Language(identifier: locale.identifier) == .zhHans ? items.joined(separator: "、") : items.formatted(.list(type: .and).locale(locale))
     }
+    /// 几样里有一样就行：`翻译或 OCR`，`A, B, or C`。中文三个以上也都用「或」连，系统的写法会换成顿号。
+    public static func either(_ items: [String]) -> String {
+        guard language == .zhHans else { return items.formatted(.list(type: .or).locale(locale)) }
+        return items.reduce("") { $0.isEmpty ? $1 : $0.spaced + "或" + $1.spacedBefore }   // 不译：只在中文里用
+    }
     /// 走了多久：`02:14`，满一小时 `1:02:14`。不满一秒的不算。
     public static func clock(_ elapsed: Duration, locale: Locale = Words.locale) -> String {
         let pattern: Duration.TimeFormatStyle.Pattern = elapsed < .seconds(3600)
@@ -24,4 +29,13 @@ extension Words {
     public static func compare(_ a: String, _ b: String, locale: Locale = Words.locale) -> ComparisonResult {
         a.compare(b, options: [.caseInsensitive, .widthInsensitive, .numeric, .forcedOrdering], locale: locale)
     }
+}
+/// 拼进句子的名字。中文与西文之间空一格：「DeepL 出错」「需要 OCR」「系统翻译出错」；别的语言由句子自己空。
+extension String {
+    /// 后面接中文。
+    public var spaced: String { Words.language == .zhHans && last?.isASCII == true ? self + " " : self }
+    /// 前面接中文。
+    public var spacedBefore: String { Words.language == .zhHans && first?.isASCII == true ? " " + self : self }
+    /// 两边都是中文。
+    public var spacedInside: String { spacedBefore.spaced }
 }

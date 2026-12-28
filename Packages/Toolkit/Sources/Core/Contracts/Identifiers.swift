@@ -41,7 +41,7 @@ extension Identifier where Tag == EntryTag {
     public static var service: Self { "service" }
     /// 主动拖入或粘贴（外部入口）。
     public static var intake: Self { "intake" }
-    /// 组件自己的结果窗或面板：识字校对窗、翻译面板、听写结果、录制结果窗、长截图完成窗、历史面板。
+    /// 组件自己的结果窗或面板：OCR 校对窗、翻译面板、听写结果、录制结果窗、长截图完成窗、历史面板。
     public static var resultPanel: Self { "resultPanel" }
     /// 组件之间不带界面的调用（截图翻译先取识别行）。
     public static var pipeline: Self { "pipeline" }

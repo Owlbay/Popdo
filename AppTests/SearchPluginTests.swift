@@ -136,7 +136,7 @@ private final class Held: Spotlight {
     nonisolated func freeSpace(at folder: URL, purgeable: Bool) -> Int64? { .max }
     nonisolated func volume(of folder: URL) -> String? { "一块盘" }
 }
-/// 编辑、识字、钉住、动图：清单用正式的，做事的换成只记账的，不开窗口。
+/// 编辑、OCR、钉住、动图：清单用正式的，做事的换成只记账的，不开窗口。
 @MainActor private class Stand: Component {
     nonisolated class var manifest: ComponentManifest { fatalError() }
     private(set) var got: [Content] = []
@@ -415,14 +415,15 @@ extension SearchModel {
         #expect(await type("\(bench.root)/工作/设置", in: panel) && !model.showsModes)
         #expect(await soon { !model.isLoading } && Set(model.rows.map(\.id.item)).isSuperset(of: [app, image]), "\(model.rows.map(\.id.item))")
     }
-    /// 索引不收应用。文件夹在搜索范围里、系统搜索又关着时，更深处的应用找不到，一直如此。
-    @Test func 停在文件模式进了文件夹_更深处的应用靠系统搜索也列() async throws {
+    /// 索引不收应用：系统搜索开着时靠它，关着时当场往下找。
+    @Test(arguments: [true, false]) func 停在文件模式进了文件夹_更深处的应用也列(isSystemOn: Bool) async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(bench.app.searchModes), model = panel.model; defer { model.close() }
+        if !isSystemOn { bench.spotlight.turnOff() }
         let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/工具/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
         bench.app.launch(); #expect(await bench.scanned())
-        #expect(model.step(1) && model.mode == .files); bench.spotlight.hold()
-        let asked = bench.spotlight.asked; model.type("\(bench.root)/工作/设置"); #expect(await soon { bench.spotlight.asked > asked })
-        bench.spotlight.release(asked, [app], kind: .folder)
+        #expect(model.step(1) && model.mode == .files); if isSystemOn { bench.spotlight.hold() }
+        let asked = bench.spotlight.asked; model.type("\(bench.root)/工作/设置")
+        if isSystemOn { #expect(await soon { bench.spotlight.asked > asked }); bench.spotlight.release(asked, [app], kind: .folder) }
         #expect(await soon { !model.isLoading && Set(model.rows.map(\.id.item)) == [app, image] } && model.mode == .files, "\(model.rows.map(\.id.item))")
     }
     @Test func 动作层里写着进入的键_按下去只进一层() async throws {
@@ -590,11 +591,11 @@ extension SearchModel {
         func actions(_ id: String) async throws -> [SearchResult.Action] { if !panel.isOpen { panel.begin() }; model.clear(); #expect(await type("门头", in: panel)); return try #require(model.rows.first { $0.id.item == id }).item.actions }
         // 名称、次序都来自各功能的正式清单；「动图」默认没开启。
         let listed = try await actions(picture)
-        #expect(listed.prefix(6).map(\.title) == ["打开", "预览", "编辑", "识字", "钉住", "打开方式"] && listed.filter(\.startsGroup).map(\.title) == ["打开方式", "复制文件", "改名…"])
+        #expect(listed.prefix(6).map(\.title) == ["打开", "预览", "编辑", "OCR", "钉住", "打开方式"] && listed.filter(\.startsGroup).map(\.title) == ["打开方式", "复制文件", "改名…"])
         #expect(try await actions(movie).prefix(3).map(\.title) == ["打开", "预览", "打开方式"])
         await app.pluginCenter.setComponent("record.gif", on: true)
         #expect(try await actions(movie).prefix(4).map(\.title) == ["打开", "预览", "转成动图", "打开方式"])
-        for (title, id) in [("编辑", "capture.editor"), ("识字", "ocr.text")] as [(String, ComponentID)] {
+        for (title, id) in [("编辑", "capture.editor"), ("OCR", "ocr.text")] as [(String, ComponentID)] {
             try await choose(title, picture, in: panel); #expect(await soon { bench.got(id).count == 1 } && !panel.isOpen, "\(title)")
             guard case .file(let file)? = bench.got(id).first else { Issue.record("\(title)没收到文件"); continue }
             #expect(file.url.path == picture && file.grant == .searchResult)
@@ -607,9 +608,9 @@ extension SearchModel {
         guard case .image(let image)? = bench.got("capture.pin").first else { Issue.record("没收到图片"); return }
         #expect(image.width == 60 && image.height == 40)
         #expect(await soon { !bench.held.contains { $0.hasPrefix("图像") } } && bench.alerts.isEmpty)
-        // 「编辑」「贴图」关了各少一项，「识字」不受影响。
-        await app.pluginCenter.setComponent("capture.editor", on: false); #expect(try await actions(picture).prefix(5).map(\.title) == ["打开", "预览", "识字", "钉住", "打开方式"])
-        await app.pluginCenter.setComponent("capture.pin", on: false); #expect(try await actions(picture).prefix(4).map(\.title) == ["打开", "预览", "识字", "打开方式"])
+        // 「编辑」「贴图」关了各少一项，「OCR」不受影响。
+        await app.pluginCenter.setComponent("capture.editor", on: false); #expect(try await actions(picture).prefix(5).map(\.title) == ["打开", "预览", "OCR", "钉住", "打开方式"])
+        await app.pluginCenter.setComponent("capture.pin", on: false); #expect(try await actions(picture).prefix(4).map(\.title) == ["打开", "预览", "OCR", "打开方式"])
     }
     @Test func 图片被换掉了_面板停下不交_读不出来由提示窗写原因() async throws {
         let bench = try SearchApp(roots: ["工作"], hasTools: true), panel = bench.panel(), model = panel.model

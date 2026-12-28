@@ -59,7 +59,7 @@ private struct Written: StillCapture {
         // 功能页与快捷键页的三行：照画板 LangSetOcr 的次序，取字默认不绑键、也不给建议键。
         app.shortcuts.start()
         defer { app.shortcuts.stop() }
-        #expect(OcrComponent.manifest.actions.compactMap { app.shortcuts.row($0.id)?.title } == ["截图识字", "框选取字并复制", "识别剪贴板图片"])
+        #expect(OcrComponent.manifest.actions.compactMap { app.shortcuts.row($0.id)?.title } == ["截图 OCR", "框选取字并复制", "识别剪贴板图片"])
         #expect(app.center.catalog.action(OcrID.quickCopy)?.suggestedKey == nil && app.shortcut(OcrID.quickCopy) == nil)
     }
 }
