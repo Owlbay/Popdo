@@ -28,11 +28,24 @@ import ToolkitTestSupport
         let rig = try Rig { $0.style = style }
         let page = host(rig.bench.settingsContext(for: Rig.id))
         #expect(shown(page) == ["样式 \(name)", "位置 右下", "自动收起 10 秒"])
-        #expect(menus(page).map(choices) == [["卡片", "把手"], ["左上", "右上", "左下", "右下"], ["5 秒", "10 秒", "30 秒", "不收起"]])
+        #expect(menus(page).map(choices) == [["卡片", "把手", "晾衣绳"], ["左上", "右上", "左下", "右下"], ["5 秒", "10 秒", "30 秒", "不收起"]])
     }
-    @Test func 晾衣绳没有位置这一行() throws {
-        let rig = try Rig { $0.style = .clothesline }
-        #expect(menus(host(rig.bench.settingsContext(for: Rig.id))).map { $0.accessibilityLabel() } == ["样式", "自动收起"])
+    /// 「指针停在屏幕顶边时显示」那个开关，别的样式没有。
+    private func edge(_ page: Offscreen) -> Offscreen.Element? { page.find("shelf.edge") }
+    @Test func 晾衣绳没有位置这一行_多一个顶边开关() throws {
+        let rig = try Rig { $0.style = .clothesline }, context = rig.bench.settingsContext(for: Rig.id), page = host(context)
+        #expect(shown(page) == ["样式 晾衣绳", "自动收起 10 秒"])
+        #expect(edge(page)?.label == "指针停在屏幕顶边时显示")
+        edge(page)?.press()
+        #expect(!ShelfSettings.load(from: context.preferences).showsAtTopEdge && !rig.shelf.settings.showsAtTopEdge)
+        for style in [ShelfStyle.cards, .tab] { #expect(edge(host(try Rig { $0.style = style }.bench.settingsContext(for: Rig.id))) == nil) }
+    }
+    @Test func 换样式时顶边开关与位置跟着换() async throws {
+        let rig = try Rig(), page = host(rig.bench.settingsContext(for: Rig.id))
+        try choose("晾衣绳", in: menus(page)[0])
+        #expect(await eventually { shown(page) == ["样式 晾衣绳", "自动收起 10 秒"] && edge(page) != nil })
+        try choose("把手", in: menus(page)[0])
+        #expect(await eventually { menus(page).count == 3 && edge(page) == nil })
     }
     @Test func 选了就存下_再打开读回一致_开着的架子当场换样子() async throws {
         let rig = try Rig()

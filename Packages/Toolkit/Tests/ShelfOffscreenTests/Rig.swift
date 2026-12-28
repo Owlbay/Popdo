@@ -57,6 +57,8 @@ import ToolkitTestSupport
     /// 菜单「开着」时做什么。
     var onMenu: (NSMenu) -> Void = { _ in }
     var tellDialog: (@MainActor (Int?) -> Void)?
+    /// 「减弱动态效果」开着。
+    var isStill = true
     lazy var hands = ShelfHands(
         show: { [unowned self] panel, below in shown.removeAll { $0 === panel }; shown.append(panel); belows.append(below) },
         hide: { [unowned self] panel in shown.removeAll { $0 === panel } },
@@ -64,7 +66,7 @@ import ToolkitTestSupport
         lift: { [unowned self] item, _, _, source in lifts.append((item, source)) },
         popUp: { [unowned self] menu, _, _ in menus.append(menu); onMenu(menu) },
         say: { [unowned self] in said.append($0) },
-        reducesMotion: { true },
+        reducesMotion: { [unowned self] in isStill },
         watchDialogs: { [unowned self] tell in tellDialog = tell; return Subscription { [weak self] in self?.tellDialog = nil } })
 }
 
@@ -77,8 +79,11 @@ import ToolkitTestSupport
     var screens = [Rig.main, Rig.side], pointer = CGPoint(x: 10, y: 10), date = Date(timeIntervalSince1970: 1_800_000_000)
     private(set) var shelves: [FakeShelf] = []
     let screen = FakeHands()
-    /// 真的卡片与把手，要 `isReal` 才有。
-    private(set) var cards: ShelfCards?
+    /// 真的样子，要 `isReal` 才有：卡片与把手，或晾衣绳。换样式时换成新的那个。
+    private(set) var cards: ShelfCards?, rope: ShelfClothesline?
+    /// 还在旁听指针的，和按没按着鼠标键。
+    private(set) var listeners: [UUID: @MainActor () -> Void] = [:]
+    var isPressed = false
 
     init(_ settings: (inout ShelfSettings) -> Void = { _ in }, without missing: Set<CapabilityID> = [], isReal: Bool = false, with others: [any Component.Type] = []) throws {
         _ = NSApplication.shared
@@ -89,13 +94,23 @@ import ToolkitTestSupport
         settings(&chosen)
         try fakes.vault.preferences(Self.id, version: 1).save(chosen)
         shelf = try #require(try bench.runtime.activate(Self.id).0 as? ShelfComponent)
-        shelf.environment = ShelfEnvironment(screens: { [unowned self] in screens }, pointer: { [unowned self] in pointer }, date: { [unowned self] in date },
+        shelf.environment = ShelfEnvironment(screens: { [unowned self] in screens }, pointer: { [unowned self] in pointer }, isPressed: { [unowned self] in isPressed }, watchMoves: { [unowned self] body in
+                                                 let id = UUID()
+                                                 listeners[id] = body
+                                                 return Subscription { [weak self] in self?.listeners[id] = nil }
+                                             }, date: { [unowned self] in date },
                                              uptime: { [time] in time.now }, after: { [time] in time.after($0, $1) }, hands: screen.hands,
                                              makePresenter: { [unowned self] style, shelf in
-                                                 if isReal { let made = ShelfCards(shelf); cards = made; return made }
+                                                 if isReal {
+                                                     let made: ShelfFloat & ShelfPresenting = style == .clothesline ? ShelfClothesline(shelf) : ShelfCards(shelf)
+                                                     cards = made as? ShelfCards; rope = made as? ShelfClothesline
+                                                     return made
+                                                 }
                                                  shelves.append(FakeShelf(style)); return shelves.last!
                                              })
     }
+    /// 指针挪到这里，旁听的都收到。
+    func move(to point: CGPoint) { pointer = point; listeners.values.forEach { $0() } }
     /// 改设置，像设置区那样通知活着的架子。
     func change(_ body: (inout ShelfSettings) -> Void) throws {
         var settings = shelf.settings

@@ -8,6 +8,8 @@ import Contracts
     let hands: ShelfHands
     let rack: ShelfRack
     private(set) var panel = ShelfPanel()
+    /// 垫在后面的一扇，不接鼠标，跟着一起显示、藏起、变淡。摆在哪里由样式定。
+    let underlay: ShelfPanel?
     private(set) var scene: ShelfScene?
     private(set) var isShown = false
     /// 键盘在架子上。
@@ -18,8 +20,8 @@ import Contracts
     /// 键盘选中的那张。放下键盘后留着，下次从它开始。
     private(set) var selected: ShelfItem.ID?
 
-    init(_ shelf: ShelfComponent, rack: ShelfRack) {
-        self.shelf = shelf; self.rack = rack; hands = shelf.environment.hands
+    init(_ shelf: ShelfComponent, rack: ShelfRack, underlay: ShelfPanel? = nil) {
+        self.shelf = shelf; self.rack = rack; self.underlay = underlay; hands = shelf.environment.hands
         rack.onPointer = { [weak self] in self?.notePointer(mayBeInside: $0) }
         wire()
     }
@@ -64,18 +66,27 @@ import Contracts
     private func raise() {
         guard !isShown, let scene else { return }
         isShown = true
-        panel.level = scene.ceiling == nil ? .floating : .normal   // 询问窗在普通层级，只降层级不够，还要排在它后面
-        hands.show(panel, scene.ceiling)
+        for window in [underlay, panel].compactMap(\.self) {   // 后显示的在前面
+            window.level = scene.ceiling == nil ? .floating : .normal   // 询问窗在普通层级，只降层级不够，还要排在它后面
+            hands.show(window, scene.ceiling)
+        }
+    }
+    private func lower() {
+        guard isShown else { return }
+        isShown = false
+        hands.hide(panel)
+        if let underlay { hands.hide(underlay) }
     }
     func hide() {
         if isDriven { letGo() }
-        if isShown { isShown = false; hands.hide(panel) }
+        lower()
         notePointer(mayBeInside: false)
     }
     func close() {
         restoring = nil
         hide()
         retire(panel)
+        if let underlay { retire(underlay) }
     }
     private func retire(_ panel: ShelfPanel) {
         panel.onBlur = {}; panel.onKey = { _ in false }; panel.onPress = {}
@@ -95,10 +106,13 @@ import Contracts
     /// 只在变了时报告；收起时组件那边已经全部清掉。
     func notePointer(mayBeInside: Bool) {
         guard let shelf else { return }
-        let point = shelf.environment.pointer(), isInside = mayBeInside && isShown && !isAside && scene?.isExpanded == true && panel.frame.contains(point)
+        let point = shelf.environment.pointer(), isInside = isShown && !isAside && scene?.isExpanded == true && (mayBeInside && panel.frame.contains(point) || isNear(point))
         rack.hover(at: isInside ? panel.convertPoint(fromScreen: point) : nil)
         if isInside != isPointed { isPointed = isInside; shelf.use(.pointer, isInside) }
     }
+
+    /// 不在这扇窗上、也算在架子上的地方。
+    func isNear(_ point: CGPoint) -> Bool { false }
 
     // MARK: 拖出
 
@@ -107,7 +121,7 @@ import Contracts
         restoring = nil
         isAside = true
         shelf?.use(.drag, true)
-        panel.alphaValue = 0.3
+        panel.alphaValue = 0.3; underlay?.alphaValue = 0.3
         panel.ignoresMouseEvents = true
         notePointer(mayBeInside: false)
     }
@@ -126,6 +140,7 @@ import Contracts
         old.contentView = nil
         panel.contentView = content
         if isShown { isShown = false; raise() }
+        underlay?.alphaValue = 1
         hands.hide(old)
         retire(old)
         shelf?.use(.drag, false)
@@ -162,9 +177,7 @@ import Contracts
     /// 把键盘还给原应用。系统没有「放弃键盘」的调用，收起再显示即可（同贴图）。
     private func giveBackKeys() {
         letGo()
-        guard isShown else { return }
-        hands.hide(panel)
-        isShown = false
+        lower()
     }
     /// 哪个键往看到的次序的前面走，哪个往后。
     var steps: (back: ShelfKey, forward: ShelfKey) { (.up, .down) }

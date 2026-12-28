@@ -5,14 +5,15 @@ import Words
 class ShelfRack: NSView {
     /// 按看到的次序，从上到下或从左到右。
     private(set) var cards: [ShelfCard] = []
-    let scroll = NSScrollView()
+    let scroll: NSScrollView
     private let sheet = Sheet()
     /// 换图前看到的第一张，和它离可视范围左上角多远。摆好后照它滚回去。
     private var anchor: (card: ShelfCard, offset: CGPoint)?
     /// 指针进来、移动、内容滚动了为 true，离开为 false。
     var onPointer: (_ mayBeInside: Bool) -> Void = { _ in }
 
-    init() {
+    init(scroll: NSScrollView = NSScrollView()) {
+        self.scroll = scroll
         super.init(frame: .zero)
         wantsLayer = true
         scroll.drawsBackground = false
@@ -79,7 +80,7 @@ final class ShelfColumn: ShelfRack {
 
     init(onFold: @escaping () -> Void) {
         super.init()
-        foldTool = ShelfTool(tr(key: .init("shelf.collapse", defaultValue: "收起", comment: "把展开的拖放架收成屏幕边的把手")), symbol: "chevron.down", run: onFold)
+        foldTool = .fold("chevron.down", run: onFold)
         addSubview(foldTool)
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
     }

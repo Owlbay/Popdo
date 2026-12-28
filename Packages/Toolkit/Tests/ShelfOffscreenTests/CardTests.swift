@@ -11,7 +11,7 @@ extension Rig {
         try Rig(settings, without: missing, isReal: true, with: others)
     }
     var column: ShelfColumn { cards!.column }
-    var panel: ShelfPanel { cards!.panel }
+    var panel: ShelfPanel { (rope ?? cards)!.panel }
     /// 看到的次序。
     var shownItems: [ShelfItem.ID] { column.cards.map(\.item.id) }
     var isColumnShown: Bool { cards.map { $0.isShown && $0.panel.contentView === $0.column } ?? false }
@@ -390,7 +390,7 @@ extension Rig {
     }
     @Test func 登记的固定键() {
         let keys = ShelfComponent.manifest.actions.filter { $0.scope == .shelf }
-        #expect(keys.map(\.title) == ["选择", "选择", "复制", "复制", "保存", "移除", "更多", "交还键盘"] && keys.allSatisfy { $0.entries.isEmpty })
+        #expect(keys.map(\.title) == ["选择", "选择", "选择", "选择", "复制", "复制", "保存", "移除", "更多", "交还键盘"] && keys.allSatisfy { $0.entries.isEmpty })
         #expect(ShelfComponent.manifest.scopeTitles == [.shelf: "拖放架"])
     }
     @Test func 列表与每张图的名称_自定义操作同菜单() async throws {

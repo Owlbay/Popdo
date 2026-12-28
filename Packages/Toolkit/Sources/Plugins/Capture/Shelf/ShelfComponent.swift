@@ -22,6 +22,8 @@ import Words
             // 键盘在架子上时才有的键，见 `ShelfKey`。
             .fixedKey("capture.shelf.key.up", tr("选择"), in: .shelf, KeyCombo(126), group: "select"),
             .fixedKey("capture.shelf.key.down", tr("选择"), in: .shelf, KeyCombo(125), group: "select"),
+            .fixedKey("capture.shelf.key.left", tr("选择"), in: .shelf, KeyCombo(123), group: "select"),
+            .fixedKey("capture.shelf.key.right", tr("选择"), in: .shelf, KeyCombo(124), group: "select"),
             .fixedKey("capture.shelf.key.copy", tr("复制"), in: .shelf, KeyCombo(8, .command), group: "copy"),
             .fixedKey("capture.shelf.key.return", tr("复制"), in: .shelf, KeyCombo(36), group: "copy"),
             .fixedKey("capture.shelf.key.save", tr("保存"), in: .shelf, KeyCombo(1, .command)),
@@ -37,6 +39,8 @@ import Words
     static let most = 20, capacity = 128 << 20, largest = 128 << 20
     /// 收起超过这么久再展开，回到最新一张。
     static let memory = Duration.seconds(30)
+    /// 顶边展开的，指针离开这么久就收起。
+    static let linger = Duration.milliseconds(400)
 
     /// 最新的在前。
     private(set) var items: [ShelfItem] = []
@@ -54,6 +58,8 @@ import Words
     private var watches: [Subscription] = []
     private var screen = ShelfScreen(id: 0, scale: 1, frame: .zero, visible: .zero)
     private var isLocked = false
+    /// 是指针停在屏幕顶边才展开的。用户另外要它展开、来了新图，就照平时那样计时。
+    private var isPeeking = false { didSet { if isPeeking != oldValue { countdown = nil } } }
     /// 正开着询问窗或保存面板，架子要排在它后面。
     private var ceiling: Int? { didSet { if ceiling != oldValue, presenter != nil { refresh(.layout) } } }
     /// 用户正在用着架子的几种情形，有一种就不计时。
@@ -90,7 +96,7 @@ import Words
             if isExpanded { collapse() } else { expand(on: pointed) }
         case Self.focus:
             guard !items.isEmpty else { throw .stale }
-            if !isExpanded { expand(on: pointed) }
+            if !isExpanded { expand(on: pointed) } else if isPeeking { expand() }
             presenter?.focus()
         case Self.clear: removeAll()
         case Self.sweep: try files.sweep()
@@ -120,7 +126,7 @@ import Words
             let evicted = trim()
             if let home { screen = home }
             if !isLocked, !isAutomatic || settings.style.opensOnArrival { isExpanded = true }
-            countdown = nil   // 重新计时
+            isPeeking = false; countdown = nil   // 重新计时
             watch()
             refresh(.arrived(item, isAutomatic: isAutomatic))
             if evicted > 0 { refresh(.evicted(evicted)) }
@@ -138,7 +144,7 @@ import Words
         if !isAutomatic {
             if let home { screen = home }
             if !isLocked { isExpanded = true }
-            countdown = nil
+            isPeeking = false; countdown = nil
         }
         refresh(.renewed(item))
         return true
@@ -236,6 +242,16 @@ import Words
     }
     /// - Parameter screen: 挪到哪块屏；nil 留在原来那块。
     func expand(on screen: ShelfScreen? = nil) {
+        isPeeking = false
+        open(on: screen)
+    }
+    /// 指针停在那块屏的顶边：先展开看看，离开就收起。
+    func peek(on screen: ShelfScreen) {
+        guard !isExpanded, !isLocked else { return }
+        isPeeking = true
+        open(on: screen)
+    }
+    private func open(on screen: ShelfScreen?) {
         guard !items.isEmpty else { return }
         if let screen { self.screen = screen }
         if isExpanded { return refresh(.layout) }
@@ -244,7 +260,7 @@ import Words
     }
     func collapse() {
         guard isExpanded else { return }
-        isExpanded = false
+        isExpanded = false; isPeeking = false
         collapsedAt = environment.uptime(); uses = []
         refresh(.collapsed)
     }
@@ -273,7 +289,7 @@ import Words
         settings = .load(from: preferences)
         guard settings != old, !items.isEmpty else { return }
         if settings.style != old.style { presenter?.close(); presenter = nil; uses = [] }
-        countdown = nil
+        isPeeking = false; countdown = nil
         refresh(.layout)
     }
     /// 在那张图旁边说一句结果。它已经不在架子上时，说在屏幕下沿。
@@ -309,18 +325,18 @@ import Words
         let screens = environment.screens()
         if let now = screens.first(where: { $0.id == screen.id }) ?? screens.first { screen = now }
         if items.isEmpty { isExpanded = false } else if presenter == nil { presenter = environment.makePresenter(settings.style, self) }
-        presenter?.update(ShelfScene(items: items, isExpanded: isExpanded, isVisible: isVisible, screen: screen, settings: settings, ceiling: ceiling), change)
+        presenter?.update(ShelfScene(items: items, isExpanded: isExpanded, isVisible: isVisible, screen: screen, settings: settings, ceiling: ceiling, isPeeking: isPeeking), change)
         if !isVisible { toast.dismiss() }   // 截图画面里不能有它
         if let words = change.spoken { environment.hands.say(words) }
         if items.isEmpty {
             presenter?.close(); presenter = nil
-            watches = []; uses = []; collapsedAt = nil; isLocked = false; ceiling = nil
+            watches = []; uses = []; collapsedAt = nil; isLocked = false; isPeeking = false; ceiling = nil
         }
         time()
     }
     /// 展开着、看得见、没在用，才计时。
     private func time() {
-        guard isExpanded, isVisible, uses.isEmpty, let delay = settings.timeout.delay else { return countdown = nil }
+        guard isExpanded, isVisible, uses.isEmpty, let delay = isPeeking ? Self.linger : settings.timeout.delay else { return countdown = nil }
         if countdown == nil { countdown = environment.after(delay) { [weak self] in self?.countdown = nil; self?.collapse() } }
     }
     /// 有图才监听，清空就撤掉。

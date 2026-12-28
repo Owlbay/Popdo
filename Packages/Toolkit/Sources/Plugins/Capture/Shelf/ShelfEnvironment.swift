@@ -8,6 +8,12 @@ struct ShelfScreen: Equatable {
     var frame: CGRect
     /// 去掉菜单栏与程序坞。
     var visible: CGRect
+    /// 刘海占去的顶边；系统菜单栏多高。菜单栏自动隐藏时、在副屏上，`visible` 里看不出这一条。
+    var safeTop: CGFloat = 0, menuBar: CGFloat = 0
+    /// 菜单栏那一条的下沿。没有菜单栏的屏也让出来，全屏应用里它滑下来时才不会盖住东西。
+    var barBottom: CGFloat { frame.maxY - max(frame.maxY - visible.maxY, safeTop, menuBar) }
+    /// 指针在不在这块屏最上面 `depth` 点里。指针顶到头时纵坐标正好是 `maxY`。
+    func isTopEdge(_ point: CGPoint, depth: CGFloat) -> Bool { point.x >= frame.minX && point.x < frame.maxX && point.y >= frame.maxY - depth && point.y <= frame.maxY }
     func matches(_ display: ScreenTarget.Display) -> Bool {
         id == display.id && Int(frame.width * scale) == display.pixelWidth && Int(frame.height * scale) == display.pixelHeight
     }
@@ -18,6 +24,10 @@ struct ShelfScreen: Equatable {
     /// 第一块是主屏（带菜单栏的那块）。
     var screens: () -> [ShelfScreen]
     var pointer: () -> CGPoint
+    /// 按着任何一个鼠标键。
+    var isPressed: () -> Bool
+    /// 指针每动一下叫一次，在本应用、别的应用上都算。只能旁听，拦不住也改不了；凭据结束就撤掉。
+    var watchMoves: (@escaping @MainActor () -> Void) -> Subscription
     /// 文件名用的日期。
     var date: () -> Date
     /// 只增不减，用来算过了多久。
@@ -31,16 +41,23 @@ struct ShelfScreen: Equatable {
     static var system: Self {
         let start = ContinuousClock.now
         return Self(screens: {
-            NSScreen.screens.compactMap { screen in
+            // 没有哪个接口在菜单栏藏着时一定给出它多高，两个取大的。
+            let menuBar = max(NSStatusBar.system.thickness, NSApp.mainMenu?.menuBarHeight ?? 0)
+            return NSScreen.screens.compactMap { screen in
                 (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map {
-                    ShelfScreen(id: $0.uint32Value, scale: screen.backingScaleFactor, frame: screen.frame, visible: screen.visibleFrame)
+                    ShelfScreen(id: $0.uint32Value, scale: screen.backingScaleFactor, frame: screen.frame, visible: screen.visibleFrame, safeTop: screen.safeAreaInsets.top, menuBar: menuBar)
                 }
             }
-        }, pointer: { NSEvent.mouseLocation }, date: { .now }, uptime: { start.duration(to: .now) }, after: { delay, body in
+        }, pointer: { NSEvent.mouseLocation }, isPressed: { NSEvent.pressedMouseButtons != 0 }, watchMoves: { body in
+            // 全局的收不到发给本应用的，所以两个都要。
+            nonisolated(unsafe) let others = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in MainActor.assumeIsolated(body) }
+            nonisolated(unsafe) let own = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in MainActor.assumeIsolated(body); return event }
+            return Subscription { for monitor in [others, own] { if let monitor { NSEvent.removeMonitor(monitor) } } }
+        }, date: { .now }, uptime: { start.duration(to: .now) }, after: { delay, body in
             let task = Task { try? await Task.sleep(for: delay); if !Task.isCancelled { body() } }
             return Subscription { task.cancel() }
         }, hands: .system, makePresenter: { style, shelf in
-            switch style { case .cards, .tab: ShelfCards(shelf); case .clothesline: BlankShelf() }
+            switch style { case .cards, .tab: ShelfCards(shelf); case .clothesline: ShelfClothesline(shelf) }
         })
     }
 }
@@ -56,6 +73,8 @@ struct ShelfScreen: Equatable {
     var settings: ShelfSettings
     /// 正开着的询问窗或保存面板，要排在它后面。没有就到最前。
     var ceiling: Int?
+    /// 是指针停在屏幕顶边才展开的，离开就收起。
+    var isPeeking = false
 }
 /// 这一次为什么变，供滚动与动画用；怎么摆只看 `ShelfScene`。
 @MainActor enum ShelfChange {
@@ -97,11 +116,4 @@ struct ShelfScreen: Equatable {
     func spot(of item: ShelfItem) -> CGRect?
     /// 撤掉全部窗口与监听，之后不再用它。
     func close()
-}
-/// 什么都不画：还没做的样式。
-final class BlankShelf: ShelfPresenting {
-    func update(_ scene: ShelfScene, _ change: ShelfChange) {}
-    func focus() {}
-    func spot(of item: ShelfItem) -> CGRect? { nil }
-    func close() {}
 }

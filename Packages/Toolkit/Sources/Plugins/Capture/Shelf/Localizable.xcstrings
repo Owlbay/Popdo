@@ -32,7 +32,7 @@
       }
     },
     "shelf.collapse" : {
-      "comment" : "把展开的拖放架收成屏幕边的把手",
+      "comment" : "把展开的拖放架收起来：卡片收成屏幕边的把手，晾衣绳整条收走",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -379,6 +379,16 @@
         }
       }
     },
+    "指针停在屏幕顶边时显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show When Pointer Rests at Top Edge"
+          }
+        }
+      }
+    },
     "按住拖到别处。用键盘时，⌘K 打开菜单，用「复制为文件」或「保存…」代替拖动，Esc 交还键盘" : {
       "localizations" : {
         "en" : {
@@ -415,6 +425,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show or Hide Shelf"
+          }
+        }
+      }
+    },
+    "晾衣绳" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clothesline"
           }
         }
       }

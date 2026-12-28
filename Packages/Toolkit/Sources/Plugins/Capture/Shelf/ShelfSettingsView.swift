@@ -36,12 +36,17 @@ public struct ShelfSettingsView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // 晾衣绳还没做好，先不给选。
-            row(tr("样式"), \.style, [(.cards, tr("卡片")), (.tab, tr("把手"))])
+            row(tr("样式"), \.style, [(.cards, tr("卡片")), (.tab, tr("把手")), (.clothesline, tr("晾衣绳"))])
             if model.settings.style != .clothesline {
                 row(tr("位置"), \.corner, [(.topLeft, tr("左上")), (.topRight, tr("右上")), (.bottomLeft, tr("左下")), (.bottomRight, tr("右下"))])
             }
             row(tr("自动收起"), \.timeout, [(.five, tr("5 秒")), (.ten, tr("10 秒")), (.thirty, tr("30 秒")), (.never, tr("不收起"))])
+            if model.settings.style == .clothesline {
+                SettingsRow(.action, tr("指针停在屏幕顶边时显示"), minHeight: 36) {
+                    Toggle(tr("指针停在屏幕顶边时显示"), isOn: Binding { model.settings.showsAtTopEdge } set: { isOn in model.update { $0.showsAtTopEdge = isOn } })
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("shelf.edge")
+                }
+            }
             if let failure = model.failure { FieldFailure(failure).padding(.horizontal, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .trailing) }
         }
     }

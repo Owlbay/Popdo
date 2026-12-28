@@ -76,6 +76,50 @@ private let shelf = "Packages/Toolkit/Sources/Plugins/Capture/Shelf"
             rig.shelf.removeAll()
         }
     }
+    /// 绳子、夹子和一排缩略图，照屏幕上的位置叠在壁纸前：左半浅、右半深，两种底上都要看得见。
+    private func drawLine(_ name: String, _ rig: Rig, _ prepare: (ShelfLine) -> Void = { _ in }) throws {
+        let rope = try #require(rig.rope), string = try #require(rope.underlay), views = try [string, rope.panel].map { try #require($0.contentView) }, frames = [string.frame, rope.panel.frame]
+        for window in [string, rope.panel] { window.contentView = nil }
+        let size = CGSize(width: frames[0].width, height: frames[1].height + 24)
+        #expect(try Gallery.draw("ShelfOffscreenTests-\(name)", from: [shelf], made: ["⌫", "⌘K", "AM", "PM"]) {
+            let room = NSImageView(image: NSImage(size: size, flipped: false) { area in
+                NSColor(hue: 0.12, saturation: 0.08, brightness: 0.96, alpha: 1).setFill(); area.fill()
+                NSColor(hue: 0.62, saturation: 0.55, brightness: 0.2, alpha: 1).setFill(); CGRect(x: area.midX, y: 0, width: area.width / 2, height: area.height).fill()
+                return true
+            })
+            room.frame = CGRect(origin: .zero, size: size)
+            for (view, frame) in zip(views, frames) {
+                view.frame = CGRect(x: frame.minX - frames[0].minX, y: frame.maxY - frames[0].maxY + size.height - frame.height, width: frame.width, height: frame.height)
+                room.addSubview(view)
+            }
+            let page = Offscreen.host(room, width: size.width, height: size.height)
+            prepare(rope.line)
+            LookState.refresh(page.window)
+            return page
+        } == [])
+    }
+    @Test func 晾衣绳三张_含长图与小图_悬停的那张有两个按钮() async throws {
+        let rig = try Rig.hung { $0.timeout = .never }
+        for (width, height, hue) in [(1440, 900, 0.6), (90, 48, 0.35), (900, 4200, 0.05)] as [(Int, Int, CGFloat)] { try await put(width, height, hue, rig) }
+        await rig.settle()
+        try drawLine("晾衣绳", rig) { $0.cards[2].isHovered = true }
+    }
+    /// 放不下时两端渐隐，键盘选中中间一张。
+    @Test func 晾衣绳放不下_滚到中间() async throws {
+        let rig = try Rig.hung { $0.timeout = .never }
+        for index in 0..<9 { try await put(1200, 800, CGFloat(index) / 9, rig) }
+        await rig.settle()
+        try await rig.bench.run(ShelfComponent.focus)
+        for _ in 0..<5 { rig.key(124) }
+        rig.line.reveal(rig.line.cards[5])
+        try drawLine("晾衣绳-放不下", rig)
+    }
+    @Test func 设置区_选了晾衣绳() async throws {
+        let rig = try Rig.hung()
+        #expect(try Gallery.draw("ShelfOffscreenTests-设置-晾衣绳", from: [shelf]) {
+            Offscreen.host(CardGroup { ShelfSettingsView(context: rig.bench.settingsContext(for: Rig.id)) }.padding(20).frame(width: 588))
+        } == [])
+    }
     /// 「截图」页里动作行之后的几行，放进一张卡里画。
     @Test func 设置区() async throws {
         let rig = try Rig.real()

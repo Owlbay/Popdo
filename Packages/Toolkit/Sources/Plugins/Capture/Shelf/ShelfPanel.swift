@@ -78,6 +78,10 @@ final class ShelfTool: FloatingPlate {
         frame.size = Self.size
         addSubview(button)
     }
+    /// 收起整个架子。
+    static func fold(_ symbol: String, run: @escaping () -> Void) -> ShelfTool {
+        ShelfTool(tr(key: .init("shelf.collapse", defaultValue: "收起", comment: "把展开的拖放架收起来：卡片收成屏幕边的把手，晾衣绳整条收走")), symbol: symbol, run: run)
+    }
     private final class Face: FloatingBarButton {
         override var intrinsicContentSize: NSSize { ShelfTool.size }
         override var corner: CGFloat { 7 }
