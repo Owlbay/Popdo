@@ -1,0 +1,216 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "写临时图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing temporary image"
+          }
+        }
+      }
+    },
+    "图太大，放不上拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This image is too large for the shelf"
+          }
+        }
+      }
+    },
+    "图片读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read the image"
+          }
+        }
+      }
+    },
+    "截图 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot %@"
+          }
+        }
+      }
+    },
+    "截图后把缩略图留在屏幕边上，方便拖到别处。退出 Popdo 即清空" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps screenshot thumbnails at the edge of the screen, ready to drag elsewhere. Cleared when you quit Popdo"
+          }
+        }
+      }
+    },
+    "拖出时的临时图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporary images for dragging"
+          }
+        }
+      }
+    },
+    "拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf"
+          }
+        }
+      }
+    },
+    "拖放架的图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf image"
+          }
+        }
+      }
+    },
+    "拖放架的缩略图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf thumbnail"
+          }
+        }
+      }
+    },
+    "放上拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Shelf"
+          }
+        }
+      }
+    },
+    "整理拖放架的图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing shelf image"
+          }
+        }
+      }
+    },
+    "显示或隐藏拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Shelf"
+          }
+        }
+      }
+    },
+    "暂存架、截图架、晾衣架、晾衣绳" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "drop shelf, screenshot shelf, drag and drop, clothesline"
+          }
+        }
+      }
+    },
+    "架子上有图时留意锁屏和显示器变化；晾衣绳样式另外留意指针是否到了屏幕顶边。清空后即停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While the shelf has images, watches for screen lock and display changes. The Clothesline style also watches for the pointer at the top edge of the screen. Stops once the shelf is empty"
+          }
+        }
+      }
+    },
+    "没有写成临时图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t write the temporary image"
+          }
+        }
+      }
+    },
+    "没有放上拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Add to Shelf"
+          }
+        }
+      }
+    },
+    "清理拖放架的临时图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Up Temporary Shelf Images"
+          }
+        }
+      }
+    },
+    "清空拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Shelf"
+          }
+        }
+      }
+    },
+    "用键盘操作拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control Shelf with Keyboard"
+          }
+        }
+      }
+    },
+    "磁盘空间不足，没有写成临时图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough disk space to write the temporary image"
+          }
+        }
+      }
+    },
+    "读取拖放架的图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading shelf image"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
