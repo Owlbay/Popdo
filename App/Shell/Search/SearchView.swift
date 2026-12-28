@@ -62,8 +62,8 @@ import SwiftUI
         let title: CGFloat = if case .submenu? = model.page?.content { action } else { 0 }, whole = min(title + actions(model.allActions) + actionsPadding * 2, maxLayer)
         return menuTop + max(layer(of: model), whole) + padding + (hasFooter(model) ? footer : 0)
     }
-    /// 输入行，连同下面的类别条。
-    static func header(of model: SearchModel) -> CGFloat { input + (model.showsCategories ? CategoryTabs<Int>.height : 0) }
+    /// 输入行，连同下面的模式。
+    static func header(of model: SearchModel) -> CGFloat { input + (model.showsModes ? CategoryTabs<Int>.height : 0) }
     /// 列表的宽度，预览栏在时窄一些。
     static func list(of model: SearchModel) -> CGFloat { width - (model.selected?.item.preview == nil ? 0 : preview) }
 
@@ -174,9 +174,7 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, 20).frame(height: SearchLayout.input)
-            if model.showsCategories {
-                CategoryTabs([(nil, tr("全部"))] + model.categories.map { ($0, $0.title) }, selection: model.category, help: tr("⌃Tab 换类别")) { model.choose($0) }
-            }
+            if model.showsModes { CategoryTabs(model.modes.map { ($0, $0.title) }, selection: model.mode, help: tr("Tab 换模式")) { model.choose($0) } }
             content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { Divider() }
             if SearchLayout.hasFooter(model) { footer }
         }
@@ -192,8 +190,8 @@ struct SearchView: View {
     var hints: [KeyHint] {
         model.hints.map { hint in
             switch hint {
-            case .enter: KeyHint("Tab", tr("进入")) { if !isRepeatedClick { walk(model.enter) } }
-            case .up: KeyHint("⇧Tab", tr("上一级")) { if !isRepeatedClick { walk(model.leaveFolder) } }
+            case .enter: KeyHint("⌘↓", tr("进入")) { if !isRepeatedClick { walk(model.enter) } }
+            case .up: KeyHint("⌘↑", tr("上一级")) { if !isRepeatedClick { walk(model.leaveFolder) } }
             case .actions: KeyHint("⌘K", tr("更多动作")) { model.toggleActions() }
             }
         }
@@ -396,7 +394,7 @@ private struct SearchRow: View {
 
     var body: some View {
         let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.offered
-        let enterTitle = tr("进入「\(item.title)」Tab")
+        let enterTitle = tr("进入「\(item.title)」⌘↓")
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(row), select: select, run: run) {
             if row.isAnswer { Text(item.title).font(.system(size: 20, weight: .medium)).lineLimit(1).truncationMode(.middle) } else {
                 Group {

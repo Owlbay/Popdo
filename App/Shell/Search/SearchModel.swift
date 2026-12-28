@@ -16,7 +16,7 @@ import Observation
 struct TargetApp { let name: String, icon: NSImage? }
 
 extension SearchCategory {
-    /// 类别按钮与组名。
+    /// 组名。
     var title: String { switch self { case .commands: tr("命令"); case .apps: tr("应用"); case .folders: tr("文件夹"); case .files: tr("文件") } }
     fileprivate var allTitle: String { switch self { case .commands: tr("全部命令"); case .apps: tr("全部应用"); case .folders: tr("全部文件夹"); case .files: tr("全部文件") } }
 }
@@ -135,7 +135,11 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         var title: String { switch self { case .retry(let source): tr("重试\(source.title)"); case .clear: tr("清除输入"); case .action(let action): action.title } }
     }
     /// 换到别的范围之前的搜索，Esc 原样回到这里。`tag` 是换上的那个目录标签，如「选目录」；进了文件夹的没有。
-    private struct Origin { let query: String, tokens: [SearchToken], category: SearchCategory?, selection: RowID?; var tag: SearchToken? }
+    private struct Origin { let query: String, tokens: [SearchToken], mode: SearchMode, zoom: Zoom?, selection: RowID?; var tag: SearchToken? }
+    /// 从「全部文件 200+」进来、没有对应的模式可换时，临时只看这一类。其余是进来之前的搜索，Esc 回到那里。
+    struct Zoom: Equatable { let category: SearchCategory; fileprivate let query: String, tokens: [SearchToken], selection: RowID? }
+    /// 首个模式刚打开时，同一个来源要问两次：先照「全部」问要固定的与选目录卡，再问它自己那几类的空白内容。
+    private enum Part { case greeting, own }
     /// 退回来以后该选中谁。
     private enum Wanted {
         /// `file` 按这一层里的名称认：固定的行号不是路径，进到它那一层以后行号换了；盘换了挂载点，路径也换了。
@@ -178,8 +182,11 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
 
     private(set) var query = ""
     private(set) var tokens: [SearchToken] = []
-    /// 只看哪一类；nil 是「全部」。换词不丢，收起才回到「全部」。
-    private(set) var category: SearchCategory?
+    /// 停在哪个模式。换词不丢，进文件夹时记着，收起才回到首个模式。
+    private(set) var mode: SearchMode
+    private(set) var zoom: Zoom?
+    /// 打开面板时读的那一份，开着时不变。
+    private var choice: SearchModeChoice
     private var groups: [Group] = []
     /// 各组的行首尾相接，↑ ↓ 照它走。
     private(set) var rows: [Row] = []
@@ -211,14 +218,17 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     private var work: Work?
     private var outcome: Outcome?
     @ObservationIgnored private var lastID = 0
-    /// 每换一次词、类别或位置加一。
+    /// 每换一次词、模式或位置加一。
     @ObservationIgnored private(set) var round = 0
     private(set) var phases: [String: Phase] = [:]
     /// 宿主来源加已开启组件的来源，按 `order` 排好。
     private(set) var sources: [SearchSourceDescriptor] = []
-    /// 各来源最近一批的全部内容。
+    /// 各来源最近一批的全部内容；问了两次的，两次的合在一起。
     private var batches: [String: SearchBatch] = [:]
-    /// 选中过的行。只要没确定失效，被更像的挤到后面、挤出结果也一直列着，↑ ↓ 才回得去；换词、换类别时清空。
+    /// 合起来之前的，与现在问的是哪一次。
+    @ObservationIgnored private var parts: [String: [Part: SearchBatch]] = [:]
+    @ObservationIgnored private var asked: [String: Part] = [:]
+    /// 选中过的行。只要没确定失效，被更像的挤到后面、挤出结果也一直列着，↑ ↓ 才回得去；换词、换模式时清空。
     @ObservationIgnored private var visited: Set<RowID> = []
     /// 分成几组画：组名、每组的上限都看它。
     private var isSplit = false
@@ -238,7 +248,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     @ObservationIgnored var say: (String) -> Void = { _ in }
     /// 可见行的图标与选中行的缩略图，收起时清空。
     let images: SearchImages
-    private let center: any CommandCenter, host: [any SearchSource]
+    private let center: any CommandCenter, host: [any SearchSource], settings: SearchModes
     @ObservationIgnored private var session: UUID?
     @ObservationIgnored private var target: ScreenTarget?
     /// 每问一次换一个编号；与来源名下记着的不同的结果一律不收。
@@ -249,11 +259,13 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     @ObservationIgnored private var isAsking = false
     @ObservationIgnored private var isOutdated = false
 
-    init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages()) {
-        self.center = center; self.images = images
+    init(center: any CommandCenter, sources: [any SearchSource], modes: SearchModes, images: SearchImages = SearchImages()) {
+        self.center = center; self.images = images; settings = modes
+        choice = modes.choice; mode = .all
         // 算数要复制，与交入用同一个剪贴板；没有交入的不加，不在这里另取用户真的那个。
         host = (sources.lazy.compactMap { $0 as? IntakeSource }.first?.model).map { intake in [MathSource { intake.board }] + sources } ?? sources
         self.sources = listed()
+        mode = home
     }
 
     /// 比任何匹配都靠后，留给刚粘贴的文字能做的事：普通结果在前，它们垫底。
@@ -266,12 +278,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
 
     // MARK: 给界面看的
 
-    /// 画板 BaseSearchEmpty：组件的来源在前，宿主的在后。没有名字的来源不提。
-    var placeholder: String {
-        let own = Set(host.map(\.descriptor.id)), titles = (sources.filter { !own.contains($0.id) } + sources.filter { own.contains($0.id) }).map(\.title).filter { !$0.isEmpty }
-        if isBrowsing { return "" }
-        return titles.isEmpty ? tr("搜索") : Words.list(titles)
-    }
+    var placeholder: String { isBrowsing ? "" : mode.placeholder }
     var selected: Row? { rows.first { $0.id == selection } }
     var isActionsOpen: Bool { !pages.isEmpty }
     /// 动作层现在的这一页。
@@ -299,7 +306,8 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     private static let lostAction = tr("这个动作已失效，请重新选择")
     var isLoading: Bool { !loading.isEmpty }
     /// 刚打开时，组件的来源只是在后台看要不要请用户先做什么，不是在找东西：不转圈，也不写「正在查…」。
-    private var loading: [SearchSourceDescriptor] { sources.filter { phases[$0.id] == .loading && !(isStart && $0.answersBlank) } }
+    /// 它自己的空白内容先照存着的列出来、再在后台核对的也不算；一样还没有的才算。
+    private var loading: [SearchSourceDescriptor] { sources.filter { phases[$0.id] == .loading && !(isStart && $0.answersBlank && (asked[$0.id] == .greeting || parts[$0.id]?[.own] != nil)) } }
     /// 第一批结果还没到，此时没有东西可显示。
     var isWaiting: Bool { rows.isEmpty && strips.isEmpty && isLoading }
     /// 底栏左侧：正在做的改动，失效原因，改动的结果，来源自己给的状态，或还在查的来源。
@@ -331,21 +339,39 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         let step: Hint? = isActionsOpen ? nil : selected.flatMap { entrance(of: $0) != nil ? .enter : place?.trail?.isEmpty == false ? .up : nil }
         return [step, hasMoreActions ? .actions : nil].compactMap(\.self)
     }
-    /// 类别条上的各类，照画板的次序，只列有来源答得了的。不到两类就没有可切换的，不画。
-    var categories: [SearchCategory] { categories(with: tokens) }
-    private func categories(with tokens: [SearchToken]) -> [SearchCategory] {
-        let listed = [SearchCategory.apps, .folders, .files, .commands].filter { category in sources.contains { answers($0, category, tokens) } }
-        return listed.count > 1 ? listed : []
+    /// 列出来可以换的模式：开着、有来源答得了的，照用户的次序。一个也没有时只剩「全部」，它总有命令可答。
+    var modes: [SearchMode] { modes(with: tokens) }
+    private func modes(with tokens: [SearchToken]) -> [SearchMode] {
+        let usable = choice.listed.filter { mode in choice.categories(of: mode).map { $0.contains { category in sources.contains { answers($0, category, tokens) } } } ?? true }
+        return usable.isEmpty ? [.all] : usable
     }
+    /// 首个模式：打开停在它，收起回到它。固定的、选目录卡、算式、网址、「搜网页」与交入的几行只在它这里有。
+    private var home: SearchMode { modes(with: [])[0] }
+    private var isHome: Bool { zoom == nil && mode == home }
+    /// 临时只看的那一类还有来源答得了。
+    private var canZoom: Bool { zoom.map { zoom in sources.contains { answers($0, zoom.category, tokens) } } ?? true }
+    /// 没有位置可进的（选目录、筛选），换到排在最前、列文件或文件夹的模式。
+    private func fileMode(with tokens: [SearchToken]) -> SearchMode { modes(with: tokens).first { $0 == .files || $0 == .folders } ?? .all }
     /// 带着标签时只有认标签的来源答得了。它们的应用是文件夹里的 `.app`，不在文件夹里就没有：那是应用来源的事。
     private func answers(_ source: SearchSourceDescriptor, _ category: SearchCategory, _ tokens: [SearchToken]) -> Bool {
         guard source.categories.contains(category), tokens.isEmpty || source.understandsTokens else { return false }
         return category != .apps || !source.understandsTokens || tokens.contains { $0.trail != nil }
     }
-    var showsCategories: Bool { !categories.isEmpty }
+    /// 只有一个能用时没有可换的，在文件夹里也不能换，不画。
+    var showsModes: Bool { !isBrowsing && modes.count > 1 }
+    /// 现在列哪几类；nil 是四类都列：「全部」里，或进了文件夹。正挑目录时列的是文件夹，「文件」没并进文件夹也要列出来。
+    private var scope: Set<SearchCategory>? {
+        if isBrowsing { return nil }
+        if let zoom { return [zoom.category] }
+        return isChoosing && mode == .files ? [.folders, .files] : choice.categories(of: mode)
+    }
+    /// 换上了「选目录」这样的标签。
+    private var isChoosing: Bool { origins.last?.tag.map { tag in tokens.contains(where: tag.isSamePlace) } ?? false }
+    /// 不分组时那一组记在哪一类名下：文件夹并进「文件」的都算文件。
+    private var lead: SearchCategory? { scope.flatMap { $0.count == 1 ? $0.first : .files } }
     private var isBlank: Bool { tokens.isEmpty && query.allSatisfy(\.isWhitespace) }
-    /// 刚打开的样子：「全部」里还没写字。
-    private var isStart: Bool { isBlank && category == nil }
+    /// 刚打开的样子：首个模式里还没写字。
+    private var isStart: Bool { isBlank && isHome }
     /// 进了某个文件夹：列的是它里面的，不设上限。
     private var isBrowsing: Bool { place != nil }
     /// 所在的文件夹。总在标签的最前面。
@@ -411,9 +437,9 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     var canClear: Bool { !query.isEmpty || !tokens.isEmpty }
     /// 没有结果时的按钮。空的就由界面给「清除输入」。
     var emptyActions: [SearchResult.Action] { sources.lazy.compactMap { self.batches[$0.id]?.emptyActions }.first { !$0.isEmpty } ?? [] }
-    /// 「搜网页」：只在「全部」里、没有标签、全部答完、什么也没找到时给。
+    /// 「搜网页」：只在首个模式里、没有标签、全部答完、什么也没找到时给。
     private var webButton: SearchResult.Action? {
-        guard category == nil, tokens.isEmpty, isEmptyResult else { return nil }
+        guard isHome, tokens.isEmpty, isEmptyResult else { return nil }
         return host.lazy.compactMap { $0 as? WebSource }.first?.searchButton(for: query)
     }
     var strips: [Strip] {
@@ -440,7 +466,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     /// Quick Look 正在看的文件，跟着选中行走。
     var quickLook: URL? { previewed }
     /// 选中的在哪一组；只有一组时不分，也就没有。
-    var group: SearchCategory? { isSplit && !groups.contains { ($0.isPinned || $0.isGuess) && $0.rows.contains { $0.id == selection } } ? selected?.category ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
+    var group: SearchCategory? { isSplit && !groups.contains { ($0.isPinned || $0.isGuess) && $0.rows.contains { $0.id == selection } } ? group(of: selected?.category) ?? groups.first { group in group.strips.contains { $0.id == focus?.strip } }?.category : nil }
     /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
     var summary: String {
         if isStart { return "" }   // 还没找什么
@@ -454,6 +480,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     func open(target: ScreenTarget? = nil, app: TargetApp? = nil) {
         session = UUID(); self.target = target; self.app = app
         sources = listed()   // 收起期间不听变化，清单可能已经旧了
+        choice = settings.choice; mode = home
         search("", [])
     }
     /// - Parameter isComposing: 输入法还在组词。组着的字照常查，但不从里面提条件。
@@ -487,7 +514,11 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         return [isHere ? place! : given] + tokens.filter { $0.trail == nil }
     }
     /// 点标签上的 ×。换上来的那个目录标签去掉后回到原处。
-    func remove(_ token: SearchToken) { if origins.last?.tag?.isSamePlace(as: token) != true || !leave() { drop(token) } }
+    func remove(_ token: SearchToken) {
+        guard origins.last?.tag?.isSamePlace(as: token) == true else { return drop(token) }
+        zoom = nil
+        leave()
+    }
     private func drop(_ token: SearchToken) { search(query, tokens.filter { $0.id != token.id }) }
     /// 光标在最前面时退格：去掉末位的标签。位置不算，没有别的标签时返回 false。
     func removeLastToken() -> Bool {
@@ -497,25 +528,34 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     }
     /// 清除输入，连同标签。
     func clear() { search("", []) }
-    /// 只看这一类。来源各类的名额不同，要重新问。
-    func choose(_ category: SearchCategory?) {
-        guard category != self.category else { return }
-        self.category = category
+    /// 换到这个模式，词不变。来源各类的名额不同，要重新问。
+    func choose(_ mode: SearchMode) {
+        guard mode != self.mode || zoom != nil else { return }
+        self.mode = mode; zoom = nil
         search(query, tokens)
     }
-    /// ⌃Tab：照类别条的次序换下一类，到头回到「全部」。
-    func chooseNext() {
-        let all: [SearchCategory?] = [nil] + categories
-        choose(all[((all.firstIndex(of: category) ?? 0) + 1) % all.count])
+    /// Tab、⇧Tab：照次序换到下一个、上一个，到头接着从另一头来。在文件夹里、没有别的可换时返回 false。
+    func step(_ step: Int) -> Bool {
+        let modes = modes
+        guard showsModes else { return false }
+        choose(modes[((modes.firstIndex(of: mode) ?? 0) + step + modes.count) % modes.count])
+        return true
     }
-    /// 照条目动作给的改写。原样写回来的（「重试」）只是重查，选中的对象不换；换了范围的回到「全部」。
-    /// 只加上、换掉、去掉了筛选的不算换范围：还在原来的类别，也没有可退的一层。
+    /// 组末的「全部文件」：换到列这一类的模式；没有开着的就临时只看这一类，仍在「全部」里。
+    func open(_ category: SearchCategory) {
+        if let mode = modes.first(where: { choice.categories(of: $0)?.contains(category) == true }) { return choose(mode) }
+        zoom = Zoom(category: category, query: query, tokens: tokens, selection: selection)
+        search(query, tokens)
+    }
+    /// 照条目动作给的改写。原样写回来的（「重试」）只是重查，选中的对象不换；换了范围、又没有位置可进的，换到列文件的模式。
+    /// 只加上、换掉、去掉了筛选的不算换范围：还在原来的模式，也没有可退的一层。
     func rewrite(_ text: String, _ tokens: [SearchToken]) {
         let tokens = settled(tokens)
         guard text == query, tokens == self.tokens else {
             if !tokens.filter({ !$0.isFilter }).elementsEqual(self.tokens.filter { !$0.isFilter }, by: { $0.isSamePlace(as: $1) }) {
                 remember(query, self.tokens, selection, leavingFor: tokens, tag: tokens.first { token in !token.isFilter && token.trail == nil && !self.tokens.contains(where: token.isSamePlace) })
-                category = nil
+                zoom = nil
+                if !tokens.contains(where: { $0.trail != nil }) { mode = fileMode(with: tokens) }
             }
             // 换到选中行所在的文件夹（「看所在的文件夹」）：进去以后还选中它。本来就在那一层的（加、换筛选）不算。
             let chosen: Wanted? = selected.flatMap { row in
@@ -531,10 +571,12 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     func refresh() {
         guard !isAsking else { isOutdated = true; return }
         let old = Set(sources.map(\.id)), own = Set(host.map(\.descriptor.id))
+        let oldHome = home
         sources = listed()
         old.subtracting(sources.map(\.id)).forEach(forget)
-        if let category, !categories.contains(category) { return choose(nil) }   // 这一类的来源关掉了
-        ask(sources.filter { own.contains($0.id) || !old.contains($0.id) })
+        if !isBrowsing, !canZoom || !modes.contains(mode) { return search(query, tokens) }   // 列着的这一类来源关掉了
+        // 首个模式换了人：固定的、算式这些跟着它走，都要重问。
+        ask(home != oldHome ? sources : sources.filter { own.contains($0.id) || !old.contains($0.id) })
     }
     /// 不收起面板的动作做完了：重查。选中的那一行因此没有了（「去开启」由命令接手），就从头选，不停在失效的行上。
     /// - Parameter isFailed: 没做成或取消了，来源不会再答。按钮还在的话，和没按过一样。
@@ -544,13 +586,15 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         stopWaiting(); pages = []
         if let old = stop, old.press != nil { stop?.press = isFailed && stops.contains(old.id) ? nil : .done }
         refresh()
+        // 固定、取消固定、选好了目录：来源只会自己更新最近那一问，另一问要面板再问。
+        if isStart { sources.filter { !isOwn($0) && parts[$0.id]?[.greeting] != nil && parts[$0.id]?[.own] != nil }.forEach { askAgain($0.id) } }
         if let source { return askAgain(source) }
         if let selected, selected.unavailable != nil, selected.item.unavailable == nil { search(query, tokens) }
     }
     func close() {
         stopWaiting()
         asks.keys.forEach(forget)
-        query = ""; tokens = []; category = nil; groups = []; rows = []; batches = [:]; visited = []; phases = [:]; selection = nil; stop = nil; pages = []; numbers = [:]; isNumbering = false; previewed = nil
+        query = ""; tokens = []; mode = home; zoom = nil; groups = []; rows = []; batches = [:]; parts = [:]; visited = []; phases = [:]; selection = nil; stop = nil; pages = []; numbers = [:]; isNumbering = false; previewed = nil
         marks = [:]; outcome = nil; work = nil   // 正在做的照常做完，结果由 `tell` 说
         showsAllPinned = false
         origins = []; wanted = nil; aliases = []; hasListed = false
@@ -583,15 +627,20 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     }
     /// 回到进入文件夹、换上「选目录」之前的搜索。没有换过时返回 false。不放进 `back()`：交入内容时会反复调用它直到退不动，位置就丢了。
     @discardableResult func leave() -> Bool {
+        if let old = zoom {
+            zoom = nil
+            search(old.query, old.tokens, selecting: old.selection.map(Wanted.row))
+            return true
+        }
         guard let origin = origins.popLast() else { return false }
-        category = origin.category.flatMap { categories(with: origin.tokens).contains($0) ? $0 : nil }
+        mode = modes(with: origin.tokens).contains(origin.mode) ? origin.mode : home; zoom = origin.zoom
         search(origin.query, origin.tokens, selecting: origin.selection.map(Wanted.row))
         return true
     }
     /// 换到另一个文件夹：文字清掉，写完整的筛选留着，末尾没打空格的也算。
     private func go(to place: SearchToken) {
         let filters = conditions.filter(\.isFilter) + (lift(query + " ")?.tokens ?? []).filter { $0.isFilter && $0.trail == nil }
-        remember(query, tokens, selection, leavingFor: [place]); category = nil
+        remember(query, tokens, selection, leavingFor: [place]); zoom = nil
         search("", settled([place] + filters), selecting: below(place))
     }
     /// 换范围之前记下。Esc 一次回到最初，所以进了文件夹只留最早的一处；自己写出来的「合同/」不是换了地方，不记。
@@ -600,7 +649,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         let isEntering = new.contains { $0.trail != nil }
         guard isEntering || tag != nil else { return }
         if isEntering { origins = Array(origins.prefix(1)) }
-        if isEntering ? origins.isEmpty : origins.last?.tag == nil { origins.append(Origin(query: query, tokens: tokens, category: category, selection: selection)) }
+        if isEntering ? origins.isEmpty : origins.last?.tag == nil { origins.append(Origin(query: query, tokens: tokens, mode: mode, zoom: zoom, selection: selection)) }
         origins[origins.count - 1].tag = isEntering ? nil : tag
     }
     /// 往上退到 `place` 时，刚才是从它里面的哪一个出来的。
@@ -614,8 +663,12 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         stopWaiting(); round += 1
         if text != query || tokens != self.tokens { marks = [:]; outcome = nil }
         query = text; self.tokens = tokens
-        if let category, !tokens.isEmpty, !categories.contains(category) { self.category = nil }   // 写出来的标签让这一类没有来源答得了
-        batches = [:]; visited = []; groups = []; rows = []; selection = nil; stop = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
+        if isBrowsing { zoom = nil } else {
+            // 写出来的标签让现在的模式没有来源答得了，或者来源关掉了。
+            if !canZoom { zoom = nil }
+            if !modes.contains(mode) { mode = tokens.isEmpty ? home : fileMode(with: tokens) }
+        }
+        batches = [:]; parts = [:]; visited = []; groups = []; rows = []; selection = nil; stop = nil; pages = []; numbers = [:]; previewed = nil; isSettled = false
         self.wanted = wanted
         if case .row(let id) = wanted { visited = [id] }   // 原来在四条之外的也列出来
         if place == nil, origins.last?.tag.map({ tag in tokens.contains(where: tag.isSamePlace) }) != true { origins = [] }
@@ -629,36 +682,61 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     }
     private func forget(_ source: String) {
         tasks.removeValue(forKey: source)?.cancel()
-        asks[source] = nil; phases[source] = nil; batches[source] = nil
+        asks[source] = nil; phases[source] = nil; batches[source] = nil; parts[source] = nil; asked[source] = nil
     }
 
-    private func ask(_ asked: [SearchSourceDescriptor]) {
-        isAsking = true
-        asked.forEach { phases[$0.id] = .loading }
-        asked.forEach(ask)
-        isAsking = false
+    private func ask(_ list: [SearchSourceDescriptor]) {
+        together {
+            list.forEach { phases[$0.id] = .loading }
+            list.forEach(ask)
+        }
+    }
+    /// 其间当场答的先攒着，做完一起排。
+    private func together(_ body: () -> Void) {
+        if isAsking { return body() }
+        isAsking = true; body(); isAsking = false
         rebuild()
         if isOutdated { isOutdated = false; refresh() }
     }
     private func ask(_ source: SearchSourceDescriptor) {
+        let isGreeted = request(.greeting, for: source) != nil, hasOwn = request(.own, for: source) != nil
+        if !isGreeted { parts[source.id]?[.greeting] = nil }
+        if !hasOwn { parts[source.id]?[.own] = nil }
+        ask(source, isGreeted ? .greeting : .own, then: isGreeted && hasOwn)
+    }
+    /// - Parameter goesOn: 它答完以后接着问它自己那几类。同一个来源只认最近一问，不能一起问。
+    private func ask(_ source: SearchSourceDescriptor, _ part: Part, then goesOn: Bool = false) {
         lastAsk += 1
         let id = source.id, ask = lastAsk, own = host.first { $0.descriptor.id == id }
         tasks.removeValue(forKey: id)?.cancel()
-        asks[id] = ask
-        // 不认标签的来源答不了带标签的问题，留着它的结果就是上一个范围的残留（FIL-03）。
-        let isOutOfScope = !tokens.isEmpty && !source.understandsTokens
-        // 「全部」里空输入只问宿主的，和说了只看偏好就能当场答的，不为别的创建组件（APP-03）。
-        let isSkipped = category.map { !answers(source, $0, tokens) } ?? (own == nil && isBlank && !source.answersBlank)
-        if isOutOfScope || isSkipped { return accept(SearchBatch(items: [], isFinal: true), from: id) }
-        let request = SearchRequest(session: session ?? UUID(), text: query, tokens: tokens, category: category)
+        asks[id] = ask; asked[id] = part
+        guard let request = request(part, for: source) else { return accept(SearchBatch(items: [], isFinal: true), from: id, part) }
         let update: @MainActor (SearchBatch) -> Void = { [weak self] batch in
             guard let self, asks[id] == ask else { return }
             if place?.source == id { arrive(batch) }
-            accept(batch, from: id)
+            guard goesOn, batch.isFinal, batch.failure == nil else { return accept(batch, from: id, part) }
+            together { accept(batch, from: id, part); phases[id] = .loading; self.ask(source, .own) }
         }
         let task = if let own { own.search(request, target: target, update: update) } else { center.search(id, request, update: update) }
         if asks[id] == ask { tasks[id] = task } else { task?.cancel() }
     }
+    /// 该怎么问它；不用问的是 nil。
+    private func request(_ part: Part, for source: SearchSourceDescriptor) -> SearchRequest? {
+        func make(_ scope: Set<SearchCategory>? = nil) -> SearchRequest {
+            // 只看文件时也写成一组：空白时要照「文件」模式给选目录卡。
+            let single = scope.flatMap { $0.count == 1 && (zoom != nil || $0 != [.files]) ? $0.first : nil }
+            return SearchRequest(session: session ?? UUID(), text: query, tokens: tokens, category: single, scope: single == nil ? scope : nil)
+        }
+        // 不认标签的来源答不了带标签的问题，留着它的结果就是上一个范围的残留（FIL-03）。
+        if !tokens.isEmpty, !source.understandsTokens { return nil }
+        // 不为空输入去创建别的组件：只问说了只看偏好就能当场答的（APP-03）。
+        if part == .greeting { return isStart && source.answersBlank ? make() : nil }
+        if isBrowsing { return make() }
+        if source.categories.isEmpty { return isHome && (!isBlank || isOwn(source)) ? make() : nil }   // 算式、网址、交入
+        guard let scope else { return !isBlank || isOwn(source) && !source.answersBlank ? make() : nil }   // 「全部」里空输入只列命令
+        return scope.contains { answers(source, $0, tokens) } ? make(scope) : nil
+    }
+    private func isOwn(_ source: SearchSourceDescriptor) -> Bool { host.contains { $0.descriptor.id == source.id } }
     /// 位置换成真实路径，不重问；更深处的先到不算列出过。
     private func arrive(_ batch: SearchBatch) {
         if batch.isFinal || batch.failure != nil || batch.items.contains(where: { !$0.isDeeper }) { hasListed = true }
@@ -671,14 +749,20 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     func retry(_ id: String) { if case .failed = phases[id] { askAgain(id) } }
     /// 来源改完自己的状态，原词重查它。
     func toggle(_ control: SearchControl, of source: String) { control.toggle(); askAgain(source) }
+    /// 只再问一次固定的与选目录卡，它自己的空白内容留着。来源只跟着最近一问更新固定的：换了位置、改了名称，要让这一问是最近的。
+    private func greetAgain(_ source: SearchSourceDescriptor) {
+        guard isStart, asked[source.id] == .own, parts[source.id]?[.greeting] != nil, phases[source.id] == .finished else { return }
+        together { ask(source, .greeting) }
+    }
 
-    private func accept(_ batch: SearchBatch, from source: String) {
-        // 只有按钮的一批是结果没到时先画的。原词重查时旧的还列着，不拿它盖掉（换词、换类别时已经清空）。
-        if !batch.isFinal, batch.failure == nil, !batch.controls.isEmpty, batch.items.isEmpty, batch.unlisted.isEmpty, batch.counts.isEmpty, batch.notices.isEmpty, batch.status == nil, batches[source] != nil { return }
+    private func accept(_ batch: SearchBatch, from source: String, _ part: Part) {
+        // 只有按钮的一批是结果没到时先画的。原词重查时旧的还列着，不拿它盖掉（换词、换模式时已经清空）。
+        if !batch.isFinal, batch.failure == nil, !batch.controls.isEmpty, batch.items.isEmpty, batch.unlisted.isEmpty, batch.counts.isEmpty, batch.notices.isEmpty, batch.status == nil, parts[source]?[part] != nil { return }
         var batch = batch
         // 失败的那一批可能什么也没带（实例没建起来），已经到手的结果留着。
-        if batch.failure != nil, batch.items.isEmpty, let old = batches[source] { batch.items = old.items; batch.unlisted = old.unlisted }
-        batches[source] = batch
+        if batch.failure != nil, batch.items.isEmpty, let old = parts[source]?[part] { batch.items = old.items; batch.unlisted = old.unlisted }
+        parts[source, default: [:]][part] = batch
+        batches[source] = joined(parts[source]!)
         phases[source] = batch.failure.map(Phase.failed) ?? (batch.isFinal ? .finished : .loading)
         // 做完又答过了，按钮还在：以后再撤下就不是按出来的，回车不能落到别处（HST-04）。
         if let old = stop, old.press == .done, phases[source] != .loading, strips.contains(where: { $0.source.id == source && $0.stops.contains(old.id) }) { stop?.press = nil }
@@ -687,6 +771,17 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
             if let menu = batch.controls.first(where: { $0.id == open.id })?.menu { pages[0].content = .menu(source: source, control: open.id, menu()) } else { stopWaiting(); pages = [] }
         }
         if !isAsking { rebuild() }
+    }
+
+    /// 两次的答案合成一批：固定的与选目录卡在前，同一条只列一次。
+    private func joined(_ parts: [Part: SearchBatch]) -> SearchBatch {
+        guard var all = parts[.own] else { return parts[.greeting]! }
+        guard let greeting = parts[.greeting] else { return all }
+        let rows = Set(greeting.items.map(\.id)), notices = Set(greeting.notices.map(\.id))
+        // 固定没固定以前一次的为准：刚取消的，自己那一次还没跟上。
+        all.items = greeting.items + all.items.filter { !rows.contains($0.id) }.map { var item = $0; item.pinnedAt = nil; return item }
+        all.notices = greeting.notices + all.notices.filter { !notices.contains($0.id) }
+        return all
     }
 
     private func rebuild() {
@@ -700,7 +795,16 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
             (batches[source.id]?.items ?? []).map {
                 Row(id: RowID(source: source.id, item: $0.id), item: $0, category: $0.category ?? (source.categories.count == 1 ? source.categories.first : nil), unavailable: $0.unavailable)
             }
-        }.filter { (category == nil || $0.category == category) && seen.insert($0.id).inserted }
+        }.filter { isListed($0) && seen.insert($0.id).inserted }
+        // 固定的与它自己那几类里，同一个文件的行号可能不一样：「固定」一组里有的，下面不再列。
+        if isStart {
+            let pinned = Set(found.lazy.filter { $0.item.pinnedAt != nil }.compactMap(\.file?.path))
+            found.removeAll { row in row.item.pinnedAt == nil && row.file.map { pinned.contains($0.path) } == true && seen.remove(row.id) != nil }
+            // 选中的刚固定、刚取消固定，换了行号：还选着它。
+            if let old = selected, marks[old.id] == nil, !seen.contains(old.id), let file = old.file?.path, let new = found.first(where: { $0.id.source == old.id.source && $0.file?.path == file }) {
+                visited.remove(old.id); selection = new.id
+            }
+        }
         // 猜的另放一组。命令与应用找到了就不画，但选中过的留着：命令晚到，也不能让选中的没了（HST-04）。
         let isFound = found.contains { !$0.item.isGuess && ($0.category == .commands || $0.category == .apps) }
         let guesses = guessGroup(found.filter { $0.item.isGuess && (!isFound || visited.contains($0.id)) }, seen: seen)
@@ -709,16 +813,17 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         // 刚打开时固定的自成一组，几个来源的混在一起照固定的先后排。
         let pinned = isStart ? pinnedGroup(found.filter { $0.item.pinnedAt != nil }, seen: seen) : nil
         // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
-        let listed = Dictionary(grouping: (pinned == nil ? found : found.filter { $0.item.pinnedAt == nil }).enumerated(), by: \.element.category).mapValues { rows in
+        let listed = Dictionary(grouping: (pinned == nil ? found : found.filter { $0.item.pinnedAt == nil }).enumerated(), by: { group(of: $0.element.category) }).mapValues { rows in
             rows.sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
         }
         let lost = lost(from: groups.filter { !$0.isPinned && !$0.isGuess }, seen: seen)
         // 刚打开时要先做选择的卡放在最上面，不算哪一组；选中的仍是下面第一条。
         let cards = isStart ? strips.filter(\.isCard) : []
-        var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { category ?? $0 } }
+        var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { lead ?? $0 } }
         // 选中的若是组末一行，它那一组就一直在。
         let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
-        isSplit = category == nil && (present.count { $0 != nil } > 1 || !isSettled || pinned != nil || guesses != nil || !sites.isEmpty)
+        // 「全部」与文件夹里照旧分组；别的模式只有一组，有固定的才要写组名分开。
+        isSplit = pinned != nil || scope == nil && (present.count { $0 != nil } > 1 || !isSettled || guesses != nil || !sites.isEmpty)
 
         let built = present.map { category -> Group in
             let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && pinned == nil && category != nil   // 只因为有固定的才写组名的，命令照旧全列
@@ -761,10 +866,21 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         // 默认选中只定这一次。之后更靠前的结果晚到，也不抢（APP-03）。
         // 垫底的几行与猜的要等都查完才轮得到：普通结果随后就到，回车不能先落到「作为原文翻译」或猜的应用上。
         if selection == nil, stop == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
-        if selection == nil, stop == nil, wanted.map({ phases[$0.source] != .loading }) ?? true { selection = (rows.first { $0.item.level < Self.lastLevel && !$0.item.isGuess } ?? (isLoading ? nil : rows.first))?.id }
+        if selection == nil, stop == nil, wanted.map({ $0.source.isEmpty ? !isLoading : phases[$0.source] != .loading }) ?? true {
+            // 只看几类的模式里，不归类的那几行（打开图片）排在最后，也算垫底：应用清单晚到，不能先选中它们。
+            let isTail = { (row: Row) in row.item.level >= Self.lastLevel || row.item.isGuess || self.scope != nil && row.category == nil && row.item.pinnedAt == nil && row.total == nil && !row.isAnswer && !row.isSite }
+            selection = (rows.first { !isTail($0) } ?? ((scope == nil ? isLoading : phases.values.contains(.loading)) ? nil : rows.first))?.id
+        }
         if selected?.canRun == true { couldRun = true }
-        if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换类别：给新的列表编号
+        if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换模式：给新的列表编号
     }
+    /// 现在的模式里该不该有这一行。
+    private func isListed(_ row: Row) -> Bool {
+        guard let scope else { return true }
+        if isStart, row.item.pinnedAt != nil { return true }   // 固定的不分种类都列
+        return row.category.map(scope.contains) ?? isHome
+    }
+    private func group(of category: SearchCategory?) -> SearchCategory? { category.map { lead ?? $0 } }
     private func guessGroup(_ found: [Row], seen: Set<RowID>) -> Group? {
         var rows = found
         for (index, row) in lost(from: groups.filter(\.isGuess), seen: seen)[nil] ?? [] { rows.insert(row, at: min(index, rows.count)) }
@@ -831,9 +947,11 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     /// 来源没给条数的，只知道列出来的这些。宿主的来源有几条给几条，答完就数得准；组件的可能截断了没说，列出来的只能算「至少这么多」。
     private func total(of category: SearchCategory, in listed: [Row]) -> SearchCount {
         let counts = Dictionary(grouping: listed, by: \.id.source).mapValues(\.count), own = Set(host.map(\.descriptor.id))
-        return sources.filter { counts[$0.id] != nil || answers($0, category, tokens) }.reduce(SearchCount(value: 0, isExact: true)) { sum, source in
-            let count = counts[source.id] ?? 0, batch = batches[source.id]
-            let given = batch?.counts[category] ?? SearchCount(value: count, isExact: phases[source.id] == .finished && batch?.unlisted.isEmpty != false && (count == 0 || own.contains(source.id)))
+        // 「文件」并进了文件夹的，两类加在一起。
+        let categories = lead == category ? scope! : [category]
+        return sources.filter { source in counts[source.id] != nil || categories.contains { answers(source, $0, tokens) } }.reduce(SearchCount(value: 0, isExact: true)) { sum, source in
+            let count = counts[source.id] ?? 0, batch = batches[source.id], told = categories.compactMap { batch?.counts[$0] }
+            let given = !told.isEmpty ? told.reduce(SearchCount(value: 0, isExact: true)) { SearchCount(value: $0.value + $1.value, isExact: $0.isExact && $1.isExact) } : SearchCount(value: count, isExact: phases[source.id] == .finished && batch?.unlisted.isEmpty != false && (count == 0 || own.contains(source.id)))
             return SearchCount(value: sum.value + max(given.value, count), isExact: sum.isExact && given.isExact)
         }
     }
@@ -1005,7 +1123,9 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     var isAboutToRun: Bool { waiting?.isPreview == false }
     /// 动手之前先看选中的还是不是原来那一个。没有可复核的当场接着做；不通过就变灰、写原因，面板与词都不动。
     func confirm(isPreview: Bool = false, _ then: @escaping () -> Void) {
-        guard !isAboutToRun, let row = selected else { return }
+        guard !isAboutToRun else { return }
+        if let old = selected, old.item.pinnedAt != nil, let source = sources.first(where: { $0.id == old.id.source }) { greetAgain(source) }
+        guard let row = selected else { return }
         if !row.leftover.isEmpty { stopWaiting(); return then() }   // 只剩「取消固定」，它在不在都行
         guard row.unavailable == nil else { return }
         guard let verify = row.item.verify else { stopWaiting(); return then() }
@@ -1064,6 +1184,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
                     if let row, !done.keepsRow { marks[row] = .done }
                     outcome = Outcome(text: done.text, row: row, undo: done.undo)
                     say(done.text); rebuild()
+                    sources.forEach(greetAgain)   // 移走、改名的可能是固定的，或固定的在它里面
                 }
             } catch { return { self?.report(error, action.failureTitle ?? tr("没有完成"), isHere: $0) } }
         }
@@ -1140,6 +1261,6 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     }
     /// ⌘⌫ 在输入框里是删到行首。
     private static let deleteLine = KeyCombo(51, .command)
-    /// 执行、返回、上下选择、进入由面板自己用，条目写了也不算。
-    private static let ownKeys: Set<KeyCombo> = [KeyCombo(36), KeyCombo(53), KeyCombo(125), KeyCombo(126), KeyCombo(48)]
+    /// 执行、返回、上下选择、换模式由面板自己用，条目写了也不算。
+    private static let ownKeys: Set<KeyCombo> = [KeyCombo(36), KeyCombo(53), KeyCombo(125), KeyCombo(126), KeyCombo(48), KeyCombo(48, .shift)]
 }

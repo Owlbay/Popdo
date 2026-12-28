@@ -23,15 +23,6 @@ import Testing
     func shutdown() async throws(ActionError) {}
 }
 
-/// 带一个搜索来源，关掉它搜索面板的占位字就会变。
-@MainActor private final class Lens: Component, SearchProviding {
-    nonisolated static let manifest = ComponentManifest(id: "theme.lens", title: "文件", enabledByDefault: true, actions: [], sources: [SearchSourceDescriptor(id: "lens", title: "文件", order: 1)])
-    init(context: ComponentContext) throws(ActionError) {}
-    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
-    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { nil }
-    func shutdown() async throws(ActionError) {}
-}
-
 /// 每个界面先按默认主题建好、画过，再换到暖色，要与直接按暖色建的逐像素相同（规格 C11）。窗口都不上屏。
 /// 用 `scripts/languages/shots.sh` 跑时只出图、列文字，见 `Gallery`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canJudge, "拉长版要传还没搬的目录")) final class 各主题出图 {
@@ -336,14 +327,11 @@ import Testing
         }
     }
     @Test(.enabled(if: Gallery.current == nil, "只出图")) func 占位字是主题的次要色() throws {
-        var runtime: StubRuntime?
-        let center = CommandRouter.stub(Lens.self) { runtime = $0 }, host = try #require(runtime)
-        let panel = SearchPanel(center: center, sources: [ManualSource("命令")], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })
+        let panel = SearchPanel(center: CommandRouter.stub(), sources: [ManualSource("命令", categories: [.commands])], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: { _ in .cancel })
         panel.layoutIfNeeded(); panel.model.open()
-        let changes = center.changes.observe { [weak panel] in panel?.model.refresh() }; defer { _ = changes }
         // 换了字以后也要是。
-        for (off, text) in [([], "文件、命令"), (["theme.lens"], "命令")] as [(Set<ComponentID>, String)] {
-            host.off = off
+        for (mode, text) in [(SearchMode.all, "搜索"), (.commands, "搜索命令")] {
+            panel.model.choose(mode)
             #expect(panel.field.placeholderAttributedString?.string == text)
             try isQuiet(panel.field, "搜索-\(text)")
         }

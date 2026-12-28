@@ -97,14 +97,15 @@ import SwiftUI
         return editor
     }()
 
+    /// - Parameter modes: 有哪几个模式，每次打开读一次。
     /// - Parameter target: 打开前取一次前台窗口。
     /// - Parameter notices: 改动做完时面板已经收起，用它说结果。
     /// - Parameter ask: 条目动作失败时弹提示窗。
-    init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(), mouse: any MouseWatch = SystemMouse(),
+    init(center: any CommandCenter, sources: [any SearchSource], modes: SearchModes, images: SearchImages = SearchImages(), mouse: any MouseWatch = SystemMouse(),
          target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }, notices: (any Notices)? = nil, ask: @escaping PluginCenterDialogs.Ask) {
         self.center = center; self.target = target; self.ask = ask; self.mouse = mouse
         intake = sources.lazy.compactMap { $0 as? IntakeSource }.first?.model
-        model = SearchModel(center: center, sources: sources, images: images)
+        model = SearchModel(center: center, sources: sources, modes: modes, images: images)
         super.init(contentRect: CGRect(x: 0, y: 0, width: SearchLayout.width, height: SearchLayout.input),
                    styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
         title = tr("搜索")
@@ -269,7 +270,7 @@ import SwiftUI
         let height: CGFloat
         // 拖到面板上时不变矮，否则指针会落到面板外面，来回闪。
         if let intake, intake.isHovering { height = max(frame.height, IntakeLayout.hovering) } else if let intake, intake.isShowing { height = IntakeLayout.height(of: intake) } else {
-            // 类别条当场就画，至少给它留出地方。
+            // 模式当场就画，至少给它们留出地方。
             height = model.isWaiting ? max(frame.height, SearchLayout.header(of: model), SearchLayout.menuReach(of: model)) : SearchLayout.height(of: model)
         }
         if height != frame.height { setFrame(CGRect(x: frame.minX, y: frame.maxY - height, width: SearchLayout.width, height: height), display: true) }
@@ -410,7 +411,7 @@ import SwiftUI
             if !model.press(focus, run: { run($0) }) { beep() }   // 勾选项归空格；撤下了的不落到别的上面
             return
         }
-        if let category = model.opening { return change { model.choose(category) } }
+        if let category = model.opening { model.open(category); return say(model.zoom?.category.title ?? model.mode.title) }   // 换到了哪一类也要念
         if let action = model.pending { perform(action) } else { beep() }
     }
     /// 在选中的那一行上做：要确认的先在层里确认，再复核，然后才动手。
@@ -602,11 +603,11 @@ import SwiftUI
     private static func checked(_ title: String, isOn: Bool) -> String { spoken([title, isOn ? tr("已勾选") : tr("未勾选")]) }
     /// 数字键 1 至 9 的键码。按位置认，换了键盘布局也是那一排。
     private static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
-    /// 换类别、换组、进出文件夹、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
+    /// 换组、进出文件夹、直达第几条。动作自己占了这些键时轮不到这里；动作层里按了不起作用，也不漏给输入框。
     private func navigate(_ event: NSEvent) -> Bool {
         let modifiers = KeyCombo.Modifiers(event.modifierFlags)
         switch event.keyCode {
-        case 48 where modifiers == .control: if !model.isActionsOpen { change { model.chooseNext() } }
+        case 48 where modifiers.contains(.control): break   // 没有用处，但不拦下系统会把焦点移走
         case 125 where modifiers == .option: model.jump(1); announce()
         case 126 where modifiers == .option: model.jump(-1); announce()
         case 125 where modifiers == .command: walk(model.enter)
@@ -632,8 +633,8 @@ import SwiftUI
         case #selector(moveDown(_:)): model.move(1); announce()
         // 「全部文件」之后面板还开着：按住回车不放，不能接着打开刚列出来的第一条。
         case #selector(insertNewline(_:)): if !isRepeating { execute() }
-        case #selector(insertTab(_:)): walk(model.enter)
-        case #selector(insertBacktab(_:)): walk(model.leaveFolder)
+        case #selector(insertTab(_:)): turn(1)
+        case #selector(insertBacktab(_:)): turn(-1)
         case #selector(cancelOperation(_:)): escape()
         case #selector(deleteBackward(_:)) where control === field:
             guard textView.selectedRange() == NSRange(location: 0, length: 0) else { return false }
@@ -663,11 +664,10 @@ import SwiftUI
     /// 按钮、勾选项所在的那条提示说了什么。
     private func note(_ focus: SearchModel.Stop) -> String? { model.strips.first { $0.id == focus.strip }?.text.map { SearchLayout.split($0).title } }
     private func name(_ focus: SearchModel.Stop) -> String? { model.option.map { Self.checked($0.control.title, isOn: $0.control.isOn) } ?? model.button(at: focus).map { tr("\($0.title)，按钮") } }
-    /// 换类别，换到了哪一类也要念。
-    private func change(_ choose: () -> Void) {
-        let old = model.category
-        choose()
-        if model.category != old { say(model.category?.title ?? tr("全部")) }
+    /// 换到下一个、上一个模式，换到了哪个也要念。没有可换的就响一声；动作层里按了不起作用。
+    private func turn(_ step: Int) {
+        if model.isActionsOpen { return }
+        if model.step(step) { say(model.mode.title) } else { beep() }
     }
 }
 

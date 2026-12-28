@@ -49,6 +49,13 @@ import ToolkitTestSupport
         // 只看文件的照旧不给。
         #expect(try await bench.search("", only: .files).notices.isEmpty)
     }
+    /// 「文件夹」另开一个模式时，「文件」只要文件：面板写成 `scope: [.files]`，与从「全部文件」进来的 `category: .files` 不同。
+    @Test func 空白时只要文件的一组_列打开过的文件_没有就给选目录卡() async throws {
+        bench.spotlight.set { $0.missing = nil }
+        let card = try await ask("", scope: [.files]); #expect(card.isDone && card.items.isEmpty && card.last?.notices.map(\.id) == ["setup"])
+        opened("合同夹", kind: .folder); opened("今天.md")
+        let answer = try await ask("", scope: [.files]); #expect(answer.isDone && answer.titles == ["今天.md"] && answer.notices.isEmpty)
+    }
     @Test func 空白时有打开过的就不给卡_中途也不闪() async throws {
         bench.spotlight.set { $0.missing = nil }; opened("今天.md")
         let answer = try await ask("")

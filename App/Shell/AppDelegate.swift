@@ -54,7 +54,7 @@ extension OSSignposter {
             yieldLock: { [weak self] in self?.lock = nil }, open: Self.openAgain,
             tellFailure: { [focus] in _ = await Prompt.show(PluginCenterDialogs.failure(tr("没有重新打开"), tr("请手动打开。")), focus: focus) }))
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
-        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
+        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), modes: composition.searchModes, notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
         let settings = composition.makeSettings(autosaveName: PopdoSettingsWindow.savedName) { [weak self] in self?.restart() }
         self.settings = settings
         composition.launch()

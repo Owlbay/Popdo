@@ -240,8 +240,8 @@ private final class GIFStand: Stand { override nonisolated class var manifest: C
     }
 
     /// 正式的面板，造出来但不显示。
-    func panel() -> SearchPanel {
-        let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: app.dialogs.show)
+    func panel(_ modes: SearchModes = .everything) -> SearchPanel {
+        let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), modes: modes, images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }, ask: app.dialogs.show)
         panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field)
         panel.model.open()
         following = app.center.changes.observe { [weak panel] in panel?.model.refresh() }   // 显示出来时由 `present()` 订阅
@@ -257,6 +257,31 @@ private final class GIFStand: Stand { override nonisolated class var manifest: C
     panel.model.type(text)
     return await soon { !panel.model.isLoading }
 }
+/// 给「固定」一组里的文件夹改名，再撤销、再改，它里面固定的那个仍打得开。
+@MainActor private func renamePinned(_ modes: SearchModes) async throws {
+    let bench = try SearchApp(roots: ["工作"]), path = try bench.file("工作/客户/报价.md"), folder = (path as NSString).deletingLastPathComponent
+    try FilesSettings.edit(bench.app.vault.preferences("search.files", version: 1)) { settings in
+        settings.pins = [(folder, true), (path, false)].map { path, isFolder in
+            let (disk, relative) = SystemVolumes().locate(path)!
+            return PinnedFile(place: SavedPlace(VolumeSpot(volume: disk.key, relative: relative), path: path), isFolder: isFolder)
+        }
+    }
+    let panel = bench.panel(modes), model = panel.model; model.close(); panel.begin(); defer { panel.dismiss() }
+    let ids = model.rows.prefix(2).map(\.id); #expect(model.rows.prefix(2).map(\.item.title) == ["客户", "报价.md"] && model.selection == ids[0])
+    func rename() async throws {
+        model.toggleActions(); model.selectAction("rename"); panel.perform(try #require(model.pending)); #expect(await soon { model.page?.title.hasPrefix("改名") == true })
+        let editor = try #require(panel.layerField.currentEditor() as? NSTextView)
+        editor.insertText("客户二", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        _ = panel.control(panel.layerField, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(await soon { model.status == "已改名" && !model.isWorking })
+    }
+    try await rename()
+    #expect(model.rows.prefix(2).map(\.id) == ids && model.rows[0].isDone && model.rows[1].unavailable == nil && model.rows.count { $0.id.source == "files" } == 2)
+    model.undo(); #expect(await soon { !model.isWorking && !model.isLoading && FileManager.default.fileExists(atPath: path) } && model.rows.prefix(2).map(\.id) == ids && !model.rows[0].isDone)
+    try await rename()
+    model.select(ids[1]); panel.perform(try #require(model.pending))
+    #expect(await soon { bench.finder.opened == [bench.root + "/工作/客户二/报价.md"] } && !panel.isOpen && bench.alerts.isEmpty, "\(model.selected?.unavailable ?? "")")
+}
 extension SearchModel {
     fileprivate func titles(_ source: String) -> [String] { rows.filter { $0.id.source == source }.map(\.item.title) }
     /// 「没有结果」下面画出来的按钮：来源给的不一定都画。
@@ -271,7 +296,7 @@ extension SearchModel {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
         let same = try bench.bundle("设置"), helper = try bench.bundle("设置助手"), old = try bench.bundle("旧设置")
         let file = try bench.file("工作/设置.txt"), draft = try bench.file("工作/设置草稿.txt"), last = try bench.file("工作/旧设置.txt")
-        #expect(model.placeholder == "应用、文件、命令")
+        #expect(model.placeholder == "搜索")
         // 空输入：不列目录、不问系统。两个来源都只看了偏好，索引没开。
         #expect(await type("  ", in: panel) && !model.rows.isEmpty && model.rows.allSatisfy { $0.id.source == "commands" })
         #expect(bench.folders.listed == 0 && bench.spotlight.probes == 0 && bench.libraryID == nil)
@@ -375,20 +400,20 @@ extension SearchModel {
         #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         #expect(await soon { bench.finder.opened == [old] })
     }
-    @Test func 选着命令或应用时写出标签_这一类答不了就回到全部_文件夹里能只看应用() async throws {
+    @Test func 选着命令或应用时写出标签_这一类答不了就换到列文件的模式_文件夹里全都列() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
         let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/工具/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
         bench.spotlight.turnOff(); bench.app.launch(); #expect(await bench.scanned())
-        #expect(await type("设置", in: panel) && model.categories == [.apps, .folders, .files, .commands])
-        for category in [SearchCategory.commands, .apps] {
-            model.choose(category); #expect(await soon { !model.isLoading } && model.category == category)
+        #expect(await type("设置", in: panel) && model.modes == [.all, .apps, .folders, .files, .commands])
+        for category in [SearchMode.commands, .apps] {
+            model.choose(category); #expect(await soon { !model.isLoading } && model.mode == category)
             #expect(await type("设置 种类:图片 ", in: panel) && model.tokens.count == 1)
-            #expect(model.category == nil && model.categories == [.folders, .files] && model.rows.map(\.id.item) == [image], "\(category)")
-            model.clear(); #expect(await type("设置", in: panel))
+            #expect(model.mode == .folders && model.modes == [.all, .folders, .files] && model.rows.isEmpty, "\(category)")
+            model.choose(.files); #expect(await soon { !model.isLoading } && model.rows.map(\.id.item) == [image], "\(category)")
+            model.clear(); model.choose(.all); #expect(await type("设置", in: panel))
         }
-        #expect(await type("\(bench.root)/工作/设置", in: panel) && model.categories == [.apps, .folders, .files])
-        model.choose(.apps)
-        #expect(await soon { !model.isLoading } && model.rows.map(\.id.item) == [app] && model.category == .apps, "\(model.rows.map(\.id.item))")
+        #expect(await type("\(bench.root)/工作/设置", in: panel) && !model.showsModes)
+        #expect(await soon { !model.isLoading } && Set(model.rows.map(\.id.item)).isSuperset(of: [app, image]), "\(model.rows.map(\.id.item))")
     }
     @Test func 目录提成标签_只剩那个目录里的文件_应用不掺进来_去掉又回来() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
@@ -597,8 +622,8 @@ extension SearchModel {
         // 面板开着时关掉。
         if !apps { await app.pluginCenter.setComponent("search.apps", on: false) }
         if !files { await app.pluginCenter.setComponent("search.files", on: false) }
-        let sources = (apps ? ["apps"] : []) + (files ? ["files"] : []), titles = (apps ? ["应用"] : []) + (files ? ["文件"] : []) + ["命令"]
-        #expect(model.sources.map(\.id) == ["commands", "features"] + sources + ["web"] && model.placeholder == titles.joined(separator: "、") && panel.field.placeholderAttributedString?.string == model.placeholder)
+        let sources = (apps ? ["apps"] : []) + (files ? ["files"] : []), titles = ["全部"] + (apps ? ["应用"] : []) + (files ? ["文件夹", "文件"] : []) + ["命令"]
+        #expect(model.sources.map(\.id) == ["commands", "features"] + sources + ["web"] && model.modes.map(\.title) == titles && panel.field.placeholderAttributedString?.string == model.placeholder)
         // 选中的那行留在原处变灰，别的跟着撤掉。
         model.clear(); #expect(await type("报价", in: panel))
         #expect(model.titles("apps") == (apps ? ["报价助手"] : []) && model.titles("files") == (files ? ["报价.txt"] : []))
@@ -702,7 +727,7 @@ extension SearchModel {
         model.choose(.files); #expect(await soon { model.isEmptyResult && !model.isLoading })
         await run(try #require(model.drawnActions.first { $0.title == "看不查找的规则" }))
         #expect(landing() == SettingsLanding(page: "search", anchor: "excludes"))
-        model.choose(nil)
+        model.choose(.all)
         // 目录不见了：「搜索范围…」。
         try FilesSettings.edit(app.vault.preferences("search.files", version: 1)) { $0.roots = [RootRecord(title: "归档", path: bench.root + "/归档", volume: SystemVolumes().locate(bench.root)!.volume.key, relative: "没有这个目录/归档")] }
         _ = try await app.center.start(Invocation(action: "search.files.sync", source: .settings)).value.get()
@@ -754,30 +779,7 @@ extension SearchModel {
         #expect(model.rows.allSatisfy { $0.id.source == "commands" } && model.blocks.allSatisfy { $0.heading == nil })
         await bench.app.pluginCenter.setComponent("search.apps", on: true); model.close(); model.open(); #expect(model.rows.first?.item.title == "流水账")   // 关掉来源，记录留着
     }
-    @Test func 在固定一组里给文件夹改名_它里面固定的接着打得开_撤销也回去() async throws {
-        let bench = try SearchApp(roots: ["工作"]), path = try bench.file("工作/客户/报价.md"), folder = (path as NSString).deletingLastPathComponent
-        try FilesSettings.edit(bench.app.vault.preferences("search.files", version: 1)) { settings in
-            settings.pins = [(folder, true), (path, false)].map { path, isFolder in
-                let (disk, relative) = SystemVolumes().locate(path)!
-                return PinnedFile(place: SavedPlace(VolumeSpot(volume: disk.key, relative: relative), path: path), isFolder: isFolder)
-            }
-        }
-        let panel = bench.panel(), model = panel.model; model.close(); panel.begin(); defer { panel.dismiss() }
-        let ids = model.rows.prefix(2).map(\.id); #expect(model.rows.prefix(2).map(\.item.title) == ["客户", "报价.md"] && model.selection == ids[0])
-        func rename() async throws {
-            model.toggleActions(); model.selectAction("rename"); panel.perform(try #require(model.pending)); #expect(await soon { model.page?.title.hasPrefix("改名") == true })
-            let editor = try #require(panel.layerField.currentEditor() as? NSTextView)
-            editor.insertText("客户二", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
-            _ = panel.control(panel.layerField, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
-            #expect(await soon { model.status == "已改名" && !model.isWorking })
-        }
-        try await rename()
-        #expect(model.rows.prefix(2).map(\.id) == ids && model.rows[0].isDone && model.rows[1].unavailable == nil && model.rows.count { $0.id.source == "files" } == 2)
-        model.undo(); #expect(await soon { !model.isWorking && !model.isLoading && FileManager.default.fileExists(atPath: path) } && model.rows.prefix(2).map(\.id) == ids && !model.rows[0].isDone)
-        try await rename()
-        model.select(ids[1]); panel.perform(try #require(model.pending))
-        #expect(await soon { bench.finder.opened == [bench.root + "/工作/客户二/报价.md"] } && !panel.isOpen && bench.alerts.isEmpty, "\(model.selected?.unavailable ?? "")")
-    }
+    @Test func 在固定一组里给文件夹改名_它里面固定的接着打得开_撤销也回去() async throws { try await renamePinned(.everything) }
     @Test func 文件夹的别名就地设_当场找得到_清空就没了() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model, folder = (try bench.file("工作/合同/甲.md") as NSString).deletingLastPathComponent
         panel.begin(); defer { panel.dismiss() }
@@ -837,6 +839,63 @@ extension SearchModel {
 }
 
 /// 真的面板：键盘、焦点与收起后的去处，只有真窗口才说得准。
+/// 首个模式要对同一个来源问两次。替身答得都规矩，这里用真的两个来源核对。
+extension 搜索模式 {
+    @Test func 来源关掉后不列它_正停在上面就换到首个_一个也用不了退到全部_开回来还在() async throws {
+        let bench = try SearchApp(); try bench.bundle("设置助手")
+        let panel = bench.panel(bench.app.searchModes), model = panel.model; defer { model.close() }
+        let center = bench.app.pluginCenter; center.start(); defer { center.stop() }
+        #expect(model.modes == [.apps, .files] && model.mode == .apps)
+        await center.setComponent("search.apps", on: false); #expect(model.modes == [.files] && model.mode == .files && !model.showsModes && panel.field.placeholderAttributedString?.string == "搜索文件")
+        await center.setComponent("search.files", on: false); #expect(model.modes == [.all] && model.mode == .all && !model.showsModes)
+        #expect(await type("设置", in: panel) && model.rows.first?.id.source == CommandSource.id)
+        #expect(bench.app.searchModes.choice.listed == [.apps, .files])   // 偏好留着
+        await center.setComponent("search.apps", on: true); await center.setComponent("search.files", on: true); #expect(model.modes == [.apps, .files] && model.mode == .apps)
+        #expect(await soon { !model.isLoading && model.titles("apps") == ["设置助手"] })
+    }
+    @Test func 首个是应用_固定的在前_全部应用在后_固定与取消都当场挪() async throws {
+        let bench = try SearchApp(), apps = try ["甲", "乙", "丙"].map(bench.bundle), panel = bench.panel(bench.app.searchModes), model = panel.model
+        func own() -> [String] { model.rows.map(\.id.item).filter { $0.hasPrefix(bench.root) } }
+        #expect(await soon { !model.isLoading && own().count == 3 } && model.mode == .apps && model.blocks.allSatisfy { $0.heading == nil } && model.selection?.item == own()[0])
+        func act(_ id: String) throws { model.toggleActions(); model.selectAction(id); panel.perform(try #require(model.pending)) }
+        model.select(.init(source: "apps", item: apps[1])); try act("pin")
+        #expect(await soon { model.rows.first?.id.item == apps[1] && model.blocks.first?.heading == "固定" && own().count == 3 }, "\(own())")
+        #expect(model.selection?.item == apps[1] && model.selected?.unavailable == nil && model.blocks.compactMap(\.heading) == ["固定", "应用"])
+        // 收起再打开：先画固定的，选中它；应用清单随后补上。
+        model.close(); model.open(); #expect(model.selection?.item == apps[1] && model.blocks.first?.heading == "固定")
+        #expect(await soon { own().count == 3 } && model.selection?.item == apps[1])
+        try act("unpin"); #expect(await soon { model.blocks.allSatisfy { $0.heading == nil } } && own().count == 3 && model.selection?.item == apps[1] && model.selected?.unavailable == nil)
+        model.close()
+    }
+    @Test func 首个是文件_固定的与打开过的合在一起_同一个只列一次() async throws {
+        let bench = try SearchApp(roots: ["工作"]), first = try bench.file("工作/合同.txt"), second = try bench.file("工作/报价.txt")
+        bench.app.launch(); #expect(await bench.scanned())
+        let panel = bench.panel(.of(["files", "apps"])), model = panel.model; defer { model.close() }
+        func act(_ id: String) throws { model.toggleActions(); model.selectAction(id); panel.perform(try #require(model.pending)) }
+        for (name, path) in [("合同", first), ("报价", second)] {
+            #expect(await type(name, in: panel) && model.selection?.item == path)
+            panel.perform(try #require(model.pending)); #expect(await soon { bench.finder.opened.last == path }); model.open()
+        }
+        func titles() -> [String] { model.rows.filter { $0.id.source == "files" }.map(\.item.title) }
+        #expect(await soon { titles() == ["报价.txt", "合同.txt"] } && model.mode == .files, "\(titles())")
+        model.select(.init(source: "files", item: first)); try act("pin")
+        // 行号从路径换成了固定项的号，仍选着它。
+        #expect(await soon { titles() == ["合同.txt", "报价.txt"] && model.blocks.first?.heading == "固定" }, "\(titles())")
+        #expect(model.selected?.item.title == "合同.txt" && model.selected?.unavailable == nil && model.blocks.compactMap(\.heading) == ["固定", "文件"])
+        try act("unpin"); #expect(await soon { !model.blocks.contains { $0.heading == "固定" } } && bench.settings.pins.isEmpty, "\(titles())")
+        #expect(await soon { titles() == ["报价.txt", "合同.txt"] } && model.selected?.item.title == "合同.txt" && model.selected?.unavailable == nil, "\(titles())")
+    }
+    @Test func 首个是文件_给固定的文件夹改名_它里面固定的接着打得开() async throws { try await renamePinned(.of(["files"])) }
+    @Test func 首个是文件_没选过目录时给选目录卡_点了不用也还给_只有一张() async throws {
+        let bench = try SearchApp(); bench.spotlight.turnOff()
+        let panel = bench.panel(.of(["files"])), model = panel.model; defer { model.close() }
+        #expect(await soon { model.strips.count == 1 && !model.phases.values.contains(.loading) }, "\(model.strips.map(\.id))")
+        let strip = try #require(model.strips.first); #expect(strip.isCard && model.blocks.first?.isLead == true)
+        let no = try #require(strip.moreButtons.last { $0.title == "不用" }); panel.run(no)
+        #expect(await soon { bench.settings.hasDeclinedFolders && !model.phases.values.contains(.loading) && model.strips.count == 1 }, "\(model.strips.map(\.id))")
+    }
+}
+
 @MainActor @Suite(.serialized, .ownsScreen) final class 搜索面板的真窗口 {
     @Test func 打开就能打字_回车打开选中的应用_收起后前台没换过() async throws {
         let bench = try SearchApp(), panel = bench.panel(), app = try bench.bundle("报价助手")

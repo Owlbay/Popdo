@@ -19,7 +19,7 @@ private final class Finder: Component, SearchProviding {
     static func reset() { created = 0; ended = []; error = nil; requests = []; update = []; tasks = [] }
     nonisolated static let manifest = ComponentManifest(id: "test.finder", title: "文件", enabledByDefault: true, actions: [
         ActionDescriptor(id: "tile.right", title: "右半屏", usesTarget: true), ActionDescriptor(id: "tile.settings", title: "右键设置"),
-    ], sources: [SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true)])
+    ], sources: [SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true, categories: [.folders, .files])])
     init(context: ComponentContext) throws(ActionError) { Self.created += 1; if let error = Self.error { throw error } }
     func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
     func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
@@ -69,7 +69,7 @@ private final class Finder: Component, SearchProviding {
     private func names() -> [String] { model.rows.map(\.id.item) }
     private func files(_ items: SearchResult...) { Finder.update.last!(.finished(items)) }
 
-    /// 搜网页：只在「全部」、没有标签、全部答完、一条也没有时给，总在最后。
+    /// 搜网页：只在首个模式、没有标签、全部答完、一条也没有时给，总在最后。
     @Test func 搜网页只在什么也没找到时给_前面只留一个_有添加目录时是它() throws {
         let folder = temporaryFolder(); defer { try? FileManager.default.removeItem(at: folder) }
         let app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, registrations: [], plugins: [])
@@ -91,7 +91,7 @@ private final class Finder: Component, SearchProviding {
         var guess = item("猜"); guess.isGuess = true; guess.category = .apps
         files(guess); #expect(buttons().isEmpty)
         model.choose(.files); Finder.update.last!(.finished([])); #expect(model.isEmptyResult && buttons() == ["清除输入"])
-        model.choose(nil); local.update.last!(.finished([])); files(); #expect(buttons() == ["清除输入", "搜网页"])
+        model.choose(.all); local.update.last!(.finished([])); files(); #expect(buttons() == ["清除输入", "搜网页"])
         model.rewrite("报价", [SearchToken(id: "1", source: "files", title: "PDF", symbol: "", value: "ext:pdf", isFilter: true)]); files(); #expect(model.isEmptyResult && buttons() == ["清除输入"])
     }
 
@@ -101,7 +101,7 @@ private final class Finder: Component, SearchProviding {
         #expect(said == "The disk isn’t connected, File, Opened 3 times.")
     }
     @Test func 首次查询才创建实例_空输入与重查都不多问() {
-        #expect(model.sources.map(\.id) == ["命令", "files"] && model.placeholder == "文件、命令")
+        #expect(model.sources.map(\.id) == ["命令", "files"] && model.placeholder == "搜索")
         model.open(); model.type(" ")
         #expect(Finder.created == 0 && local.asked == ["", " "])
         model.type("合同")
@@ -127,7 +127,7 @@ private final class Finder: Component, SearchProviding {
         #expect(names() == ["x", "1"])
         let late = Finder.update[0]
         host.off = ["test.finder"]
-        #expect(names() == ["x"] && Finder.tasks[0].isCancelled && model.phases["files"] == nil && model.placeholder == "命令")
+        #expect(names() == ["x"] && Finder.tasks[0].isCancelled && model.phases["files"] == nil && model.placeholder == "搜索")
         local.update.last!(.finished([item("x")])); late(.finished([item("迟到")]))
         #expect(names() == ["x"] && !model.isLoading)
         host.off = []
@@ -149,7 +149,7 @@ private final class Finder: Component, SearchProviding {
         changes = nil
         model.open(); model.close()
         host.off = ["test.finder"]
-        model.open(); #expect(model.placeholder == "命令")
+        model.open(); #expect(model.placeholder == "搜索")
         model.type("合同"); local.update.last!(.finished([]))
         #expect(!model.isLoading && model.isEmptyResult && Finder.requests.isEmpty)
     }
@@ -157,7 +157,7 @@ private final class Finder: Component, SearchProviding {
         host.off = ["test.finder"]
         model.open(); model.close(); changes = nil
         host.off = []
-        model.open(); #expect(model.placeholder == "文件、命令")
+        model.open(); #expect(model.placeholder == "搜索")
         model.type("合同/报价")
         #expect(model.tokens.map(\.title) == ["合同"] && Finder.requests.map(\.text) == ["报价"])
     }
@@ -335,12 +335,12 @@ private final class Finder: Component, SearchProviding {
         model.open(); model.type("词"); files(folder("/丙")); model.enter(); model.type("/甲/乙/"); #expect(path == "/甲/乙" && model.tokens.count == 1)
         model.leave(); #expect(model.query == "词")
     }
-    @Test func 选了类别再写路径_出来还是那一类() {
+    @Test func 选了模式再写路径_出来还是那一个() {
         let model = SearchModel(center: center, sources: [ManualSource("应用", categories: [.apps]), ManualSource("命令", categories: [.commands]), ManualSource("文件夹里的", understandsTokens: true, categories: [.apps, .files])], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
         for goesDeeper in [false, true] {
-            model.open(); model.choose(.apps); model.type("/甲/"); #expect(model.place?.value == "/甲" && model.category == .apps)
-            if goesDeeper { model.choose(nil); files(folder("/甲/乙")); model.enter(); #expect(model.place?.value == "/甲/乙" && model.category == nil) }
-            #expect(model.leave() && model.category == .apps && model.query == "" && model.tokens.isEmpty); model.close()
+            model.open(); model.choose(.apps); model.type("/甲/"); #expect(model.place?.value == "/甲" && model.mode == .apps)
+            if goesDeeper { files(folder("/甲/乙")); model.enter(); #expect(model.place?.value == "/甲/乙" && model.mode == .apps) }
+            #expect(model.leave() && model.mode == .apps && model.query == "" && model.tokens.isEmpty); model.close()
         }
     }
     @Test func 单独一个斜杠吃掉_位置与结果都不动() {
@@ -590,21 +590,21 @@ private final class Lifter: Component, SearchProviding {
         #expect(panel.performKeyEquivalent(with: key(19, "2", .command)))
         #expect(await eventually { !ran.isEmpty } && ran == ["自己的"])
     }
-    @Test func 控制Tab换类别_不移走焦点_动作层里不换() {
+    @Test func Tab换模式_不移走焦点_动作层里不换_控制Tab不再使用() {
         let source = ManualSource("a", categories: [.files, .folders])
         let panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
         panel.layoutIfNeeded(); panel.makeFirstResponder(panel.field); panel.begin(); defer { panel.dismiss() }
         var said: [String] = []; panel.say = { said.append($0) }
         let editor = panel.field.currentEditor(), model = panel.model
-        func press() { panel.sendEvent(key(48, "\t", .control)) }
-        #expect(model.showsCategories && panel.frame.height == 60 + 36)   // 还没写字、没有结果就有
-        press(); #expect(model.category == .folders && source.requests.last?.category == .folders && panel.frame.height == 60 + 36)
+        func press() { let focused = panel.firstResponder; panel.sendEvent(key(48, "\t", .control)); #expect(panel.firstResponder === focused); #expect(panel.control(model.isActionsOpen ? panel.layerField : panel.field, textView: editor as! NSTextView, doCommandBy: #selector(NSResponder.insertTab(_:)))) }
+        #expect(model.showsModes && panel.frame.height == 60 + 36)   // 还没写字、没有结果就有
+        press(); #expect(model.mode == .folders && source.requests.last?.category == .folders && panel.frame.height == 60 + 36)
         source.update.last!(grouped()); #expect(model.rows.map(\.id.item) == ["夹1", "夹2"] && panel.frame.height == 60 + 36 + 16 + 88 + 38)
-        model.toggleActions(); press(); #expect(model.category == .folders && model.isActionsOpen); model.closeActions()
-        press(); press(); #expect(model.category == nil && panel.firstResponder === editor && panel.field.stringValue.isEmpty)
-        #expect(said == ["文件夹", "文件", "全部"])   // 旁白知道换到了哪一类，没换的不念
+        model.toggleActions(); press(); #expect(model.mode == .folders && model.isActionsOpen); model.closeActions()
+        press(); press(); #expect(model.mode == .all && panel.firstResponder === editor && panel.field.stringValue.isEmpty)
+        #expect(said == ["文件夹", "文件", "全部"])   // 旁白知道换到了哪个，没换的不念
     }
-    @Test func 只用键盘从打开到选好筛选_字与类别都在_Esc不退回选之前() async throws {
+    @Test func 只用键盘从打开到选好筛选_字与模式都在_Esc不退回选之前() async throws {
         let source = ManualSource("a", understandsTokens: true, categories: [.files, .folders])
         let panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
         panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field); defer { panel.dismiss() }
@@ -617,22 +617,22 @@ private final class Lifter: Component, SearchProviding {
                 let token = SearchToken(id: value, source: "a", title: title, symbol: "", value: value, isFilter: true)
                 return .init(id: value, title: title, symbol: "", effect: .rewrite(text: request.text, tokens: isOn.contains(value) ? [] : [token]), isOn: isOn.contains(value))
             }
-            source.update.last!(SearchBatch(items: items, isFinal: true, controls: request.category == nil ? [] : [SearchControl(id: "filter", title: "筛选", isOn: false, toggle: {}, symbol: "line.3.horizontal.decrease") {
+            source.update.last!(SearchBatch(items: items, isFinal: true, controls: request.isAll ? [] : [SearchControl(id: "filter", title: "筛选", isOn: false, toggle: {}, symbol: "line.3.horizontal.decrease") {
                 [.init(id: "kind", title: "种类", symbol: "", effect: .submenu { [pick("kind:image", "图片"), pick("kind:movie", "影片")] }), .init(id: "contents", title: "正文", symbol: "", staysOpen: true, effect: .run { ran += 1 })]
             }]))
         }
         answer(); #expect(!panel.performKeyEquivalent(with: find) && !model.isActionsOpen)               // 「全部」里没有按钮
         try #require(panel.field.currentEditor() as? NSTextView).insertText("报价", replacementRange: NSRange(location: NSNotFound, length: 0))
-        panel.sendEvent(key(48, "\t", .control)); panel.sendEvent(key(48, "\t", .control)); #expect(model.category == .files); answer()
+        press(#selector(NSResponder.insertTab(_:))); press(#selector(NSResponder.insertTab(_:))); #expect(model.mode == .files); answer()
         #expect(panel.performKeyEquivalent(with: find) && model.openControl != nil && panel.firstResponder === panel.layerField.currentEditor())
         press(enter); #expect(await eventually { model.page?.title == "种类" })
         press(escape); #expect(model.isActionsOpen && model.page?.title == "筛选"); press(enter); #expect(await eventually { model.page?.title == "种类" })
         said = []; press(down); press(enter)
-        #expect(said == ["影片"] && !model.isActionsOpen && model.tokens.map(\.title) == ["影片"] && model.query == "报价" && model.category == .files)
-        #expect(panel.firstResponder === panel.field.currentEditor() && panel.field.stringValue == "报价" && source.requests.last?.category == .files)
+        #expect(said == ["影片"] && !model.isActionsOpen && model.tokens.map(\.title) == ["影片"] && model.query == "报价" && model.mode == .files)
+        #expect(panel.firstResponder === panel.field.currentEditor() && panel.field.stringValue == "报价" && source.requests.last?.scope == [.files])
         // 换过一次、再点一次去掉，都还在「文件」。
         answer([item("1")]); _ = panel.performKeyEquivalent(with: find); press(enter); #expect(await eventually { model.page?.title == "种类" })
-        press(down); #expect(said.last == "影片，已勾选"); press(enter); #expect(model.tokens.isEmpty && model.category == .files)
+        press(down); #expect(said.last == "影片，已勾选"); press(enter); #expect(model.tokens.isEmpty && model.mode == .files)
         // 开关做完原词重查它的来源；空格不看文件。
         var row = item("1"); row.quickLook = URL(filePath: "/不存在/报价单.pdf"); answer([row])
         _ = panel.performKeyEquivalent(with: find); panel.sendEvent(key(49, " ")); #expect(model.quickLook == nil); model.write("")
@@ -641,13 +641,16 @@ private final class Lifter: Component, SearchProviding {
         #expect(panel.isOpen); press(escape); #expect(!panel.isOpen)                                      // 没有可退的一层，直接收起
     }
     @Test func 回车在组末一行是只看那一类_面板不收() throws {
+        let source = ManualSource("a", categories: [.commands, .folders, .files])
+        let panel = SearchPanel(center: CommandRouter.stub(), sources: [source], images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil })
+        panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field); defer { panel.dismiss() }
         let editor = try #require(panel.field.currentEditor() as? NSTextView)
         source.update[0](grouped())
         var said: [String] = []; panel.say = { said.append($0) }
         let model = panel.model
         model.select(model.rows.last!.id)
         #expect(model.opening == .files && model.pending == nil && !model.hasMoreActions)
-        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) && model.category == .files && said == ["文件"])
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) && model.mode == .files && said == ["文件"])
     }
 
     @Test func 空格与CmdY看文件_Esc先收预览() {
@@ -696,20 +699,22 @@ private final class Lifter: Component, SearchProviding {
         panel.layoutIfNeeded(); panel.begin(); panel.makeFirstResponder(panel.field)
         return (panel, source, try #require(panel.field.currentEditor() as? NSTextView))
     }
-    @Test func Tab与Cmd下进入_退回去_走不动就响_不移焦点() {
+    @Test func Cmd下进入_Cmd上退回去_走不动就响_不移焦点_Tab不进出() {
         let editor = panel.field.currentEditor() as! NSTextView, model = panel.model
         var beeps = 0, said: [String] = []; panel.beep = { beeps += 1 }; panel.say = { said.append($0) }
         func press(_ selector: Selector) -> Bool { panel.control(panel.field, textView: editor, doCommandBy: selector) }
+        func down() -> Bool { panel.performKeyEquivalent(with: key(125, "\u{F701}", .command)) }
+        func up() -> Bool { panel.performKeyEquivalent(with: key(126, "\u{F700}", .command)) }
         let tab = #selector(NSResponder.insertTab(_:)), back = #selector(NSResponder.insertBacktab(_:))
-        #expect(press(tab) && beeps == 1)                                                       // 还没有选中的
-        fill(); model.move(1); #expect(press(tab) && beeps == 2 && model.place == nil && model.category == nil)
-        #expect(press(back) && beeps == 3)                                                      // 没在浏览
-        model.move(-1); model.toggleActions(); #expect(press(tab) && press(back) && panel.performKeyEquivalent(with: key(125, "\u{F701}", .command)) && beeps == 3 && model.place == nil && model.isActionsOpen)
-        model.closeActions(); #expect(press(tab) && model.place?.title == "合同")
-        #expect(press(back) && model.place?.title == "工作" && panel.performKeyEquivalent(with: key(126, "\u{F700}", .command)) && model.place?.title == "个人")
-        #expect(panel.performKeyEquivalent(with: key(126, "\u{F700}", .command)) && beeps == 4 && model.place?.title == "个人")   // 最外层
-        model.leave(); fill(); #expect(panel.performKeyEquivalent(with: key(125, "\u{F701}", .command)) && model.place?.title == "合同" && beeps == 4)
-        #expect(said == ["合同", "工作", "个人", "合同"] && panel.firstResponder === editor)
+        #expect(down() && beeps == 1)                                                           // 还没有选中的
+        fill(); model.move(1); #expect(down() && beeps == 2 && model.place == nil && model.mode == .all)
+        #expect(up() && beeps == 3)                                                             // 没在浏览
+        model.move(-1); model.toggleActions(); #expect(press(tab) && press(back) && down() && beeps == 3 && model.place == nil && model.isActionsOpen)
+        model.closeActions(); #expect(press(tab) && press(back) && beeps == 5 && model.place == nil)   // 只有「全部」能用，没有可换的
+        #expect(down() && model.place?.title == "合同" && press(tab) && press(back) && beeps == 7 && model.place?.title == "合同")   // 在文件夹里不动
+        #expect(up() && model.place?.title == "工作" && up() && model.place?.title == "个人")
+        #expect(up() && beeps == 8 && model.place?.title == "个人")                              // 最外层
+        #expect(said == ["合同", "工作", "个人"] && panel.firstResponder === editor)
     }
     @Test func 点底栏的按键与按下去一样() throws {
         let (panel, source, _) = try browsing(), model = panel.model; defer { panel.dismiss() }
@@ -872,12 +877,12 @@ private final class Lifter: Component, SearchProviding {
         let ran = Ran(); panel.model.open(); try at(.naming, ran); #expect(!strike(36, "\r", .command) && !strike(16, "y", .command) && panel.model.quickLook == nil); try await nothing(ran)
     }
     /// 列表里有效的那一格在上面各条。
-    @Test func 数字_换组_Tab_换类别_在层里与改名时都不起作用_也不打进去() async throws {
+    @Test func 数字_换组_Tab_控制Tab_在层里与改名时都不起作用_也不打进去() async throws {
         for place in [Place.layer, .filter, .naming] {
             let ran = Ran(); panel.model.open(); try at(place, ran); let old = (panel.model.page?.id, panel.model.page?.text, panel.model.selection)
             #expect(strike(19, "2", .command) && strike(125, "\u{F701}", .option) && strike(126, "\u{F700}", .option) && strike(48, "\t", .control))
             for selector in [#selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:))] { #expect(panel.control(panel.layerField, textView: try #require(layerEditor), doCommandBy: selector)) }
-            #expect(old == (panel.model.page?.id, panel.model.page?.text, panel.model.selection) && panel.model.category == nil && panel.model.place == nil, "\(place)"); try await nothing(ran)
+            #expect(old == (panel.model.page?.id, panel.model.page?.text, panel.model.selection) && panel.model.mode == .all && panel.model.place == nil, "\(place)"); try await nothing(ran)
         }
     }
     // MARK: 按钮、卡片与撤销只用键盘
