@@ -19,10 +19,19 @@ import Words
             ActionDescriptor(id: focus, title: name("用键盘操作拖放架"), symbol: "keyboard", role: .whileLive, placement: .init(.more, 77)),
             ActionDescriptor(id: clear, title: name("清空拖放架"), symbol: "trash", role: .whileLive, placement: .init(.more, 78)),
             ActionDescriptor(id: sweep, title: tr("清理拖放架的临时图片"), symbol: "trash", entries: [.resume]),
+            // 键盘在架子上时才有的键，见 `ShelfKey`。
+            .fixedKey("capture.shelf.key.up", tr("选择"), in: .shelf, KeyCombo(126), group: "select"),
+            .fixedKey("capture.shelf.key.down", tr("选择"), in: .shelf, KeyCombo(125), group: "select"),
+            .fixedKey("capture.shelf.key.copy", tr("复制"), in: .shelf, KeyCombo(8, .command), group: "copy"),
+            .fixedKey("capture.shelf.key.return", tr("复制"), in: .shelf, KeyCombo(36), group: "copy"),
+            .fixedKey("capture.shelf.key.save", tr("保存"), in: .shelf, KeyCombo(1, .command)),
+            .fixedKey("capture.shelf.key.remove", tr("移除"), in: .shelf, KeyCombo(51)),
+            .fixedKey("capture.shelf.key.more", tr("更多"), in: .shelf, KeyCombo(40, .command)),
+            .fixedKey("capture.shelf.key.leave", tr("交还键盘"), in: .shelf, KeyCombo(53)),
         ],
         optional: [Capability.handoff.id, Capability.clipboard.id, Capability.imageFiles.id, Capability.systemEvents.id, Capability.curtain.id, Capability.dataFolder.id, Capability.preferences.id],
         background: tr("架子上有图时留意锁屏和显示器变化；晾衣绳样式另外留意指针是否到了屏幕顶边。清空后即停止"), symbol: "tray", resume: sweep,
-        data: [DataDeclaration(kind: .cache, title: tr("拖出时的临时图片"))])
+        data: [DataDeclaration(kind: .cache, title: tr("拖出时的临时图片"))], scopeTitles: [.shelf: tr("拖放架")])
 
     /// 最多几张；编码后合计多大；单张解码后多大。
     static let most = 20, capacity = 128 << 20, largest = 128 << 20
@@ -39,10 +48,14 @@ import Words
     let clipboard: (any Clipboard)?, imageFiles: (any ImageFiles)?, handoff: (any ActionHandoff)?
     private let curtain: Curtain?, events: (any SystemEvents)?, preferences: (any Preferences)?, folder: (any DataFolder)?
     private lazy var files = ShelfFiles(owner: owner, folder: folder, environment: environment)
+    private(set) lazy var acts = ShelfActs(self)
     private var presenter: (any ShelfPresenting)?
+    private let toast = ShelfToast()
     private var watches: [Subscription] = []
     private var screen = ShelfScreen(id: 0, scale: 1, frame: .zero, visible: .zero)
     private var isLocked = false
+    /// 正开着询问窗或保存面板，架子要排在它后面。
+    private var ceiling: Int? { didSet { if ceiling != oldValue, presenter != nil { refresh(.layout) } } }
     /// 用户正在用着架子的几种情形，有一种就不计时。
     enum Use: Hashable { case pointer, drag, menu, keyboard }
     private var uses: Set<Use> = []
@@ -263,6 +276,24 @@ import Words
         countdown = nil
         refresh(.layout)
     }
+    /// 在那张图旁边说一句结果。它已经不在架子上时，说在屏幕下沿。
+    func notify(_ text: String, isError: Bool = false, on item: ShelfItem) {
+        guard owner.isActive, isVisible else { return }   // 正在截图时不能多出一扇窗
+        let area = screen.visible
+        toast.show(text, isError: isError, over: presenter?.spot(of: item) ?? CGRect(x: area.midX, y: area.minY + 40, width: 0, height: 0), in: area, below: ceiling, environment)
+    }
+    func report(_ error: ActionError, on item: ShelfItem) {
+        if error != .cancelled { notify(Self.text(for: error), isError: true, on: item) }
+    }
+    static func text(for error: ActionError) -> String {
+        switch error {
+        case .failed(_, let text), .needsSetup(let text): text
+        case .disabled, .missing, .notAccepted: tr("这个功能现在不可用")
+        case .busy: tr("正在忙，稍后再试")
+        case .needsPermission: tr("缺少权限，在「\(Permission.settingsPath)」里允许")
+        case .cancelled, .stale: tr("没有完成，再试一次")
+        }
+    }
     private func drop(_ item: ShelfItem) {
         if encoding?.item === item { encoding?.task.cancel() }
         item.release()
@@ -278,10 +309,12 @@ import Words
         let screens = environment.screens()
         if let now = screens.first(where: { $0.id == screen.id }) ?? screens.first { screen = now }
         if items.isEmpty { isExpanded = false } else if presenter == nil { presenter = environment.makePresenter(settings.style, self) }
-        presenter?.update(ShelfScene(items: items, isExpanded: isExpanded, isVisible: isVisible, screen: screen, settings: settings), change)
+        presenter?.update(ShelfScene(items: items, isExpanded: isExpanded, isVisible: isVisible, screen: screen, settings: settings, ceiling: ceiling), change)
+        if !isVisible { toast.dismiss() }   // 截图画面里不能有它
+        if let words = change.spoken { environment.hands.say(words) }
         if items.isEmpty {
             presenter?.close(); presenter = nil
-            watches = []; uses = []; collapsedAt = nil; isLocked = false
+            watches = []; uses = []; collapsedAt = nil; isLocked = false; ceiling = nil
         }
         time()
     }
@@ -304,13 +337,20 @@ import Words
                 }
             },
             curtain?.changes.observe { [weak self] in self?.refresh(.layout) },
+            environment.hands.watchDialogs { [weak self] in self?.ceiling = $0 },
         ].compactMap(\.self)
     }
 
     /// 正在编的那一张停不下来，但结果不要了；等它放手，账上才是零。
     public func shutdown() async throws(ActionError) {
         removeAll()
+        await acts.finish()
+        toast.dismiss()
         while let encoding { await encoding.task.value }
         await files.removeAll()
     }
+}
+extension Identifier where Tag == ScopeTag {
+    /// 键盘在拖放架上时。
+    static var shelf: Self { "shelf" }
 }

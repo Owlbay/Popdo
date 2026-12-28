@@ -1,7 +1,6 @@
+import AppKit
 @testable import CaptureShelf
 import Contracts
-import CoreGraphics
-import Foundation
 import Testing
 import ToolkitTestSupport
 
@@ -46,7 +45,27 @@ import ToolkitTestSupport
         log.append(what)
     }
     func focus() { focuses += 1 }
+    func spot(of item: ShelfItem) -> CGRect? { nil }
     func close() { isClosed = true }
+}
+/// 会碰到屏幕、键盘、系统拖放的几下的替身：只记账，什么都不上屏，也不真的拖。
+@MainActor final class FakeHands {
+    /// 当作在屏幕上的窗口，和每次显示时要排在谁后面。
+    private(set) var shown: [NSWindow] = [], belows: [Int?] = []
+    private(set) var keyed: [NSWindow] = [], menus: [NSMenu] = [], said: [String] = []
+    private(set) var lifts: [(item: NSDraggingItem, source: any NSDraggingSource)] = []
+    /// 菜单「开着」时做什么。
+    var onMenu: (NSMenu) -> Void = { _ in }
+    var tellDialog: (@MainActor (Int?) -> Void)?
+    lazy var hands = ShelfHands(
+        show: { [unowned self] panel, below in shown.removeAll { $0 === panel }; shown.append(panel); belows.append(below) },
+        hide: { [unowned self] panel in shown.removeAll { $0 === panel } },
+        takeKey: { [unowned self] in keyed.append($0) },
+        lift: { [unowned self] item, _, _, source in lifts.append((item, source)) },
+        popUp: { [unowned self] menu, _, _ in menus.append(menu); onMenu(menu) },
+        say: { [unowned self] in said.append($0) },
+        reducesMotion: { true },
+        watchDialogs: { [unowned self] tell in tellDialog = tell; return Subscription { [weak self] in self?.tellDialog = nil } })
 }
 
 /// 拖放架接上全部替身：屏幕、指针、时钟、样子是假的，编码与写文件是真的，写在临时目录里。
@@ -57,9 +76,13 @@ import ToolkitTestSupport
     let bench: Bench, fakes: HostFakes, time = FakeTime(), shelf: ShelfComponent
     var screens = [Rig.main, Rig.side], pointer = CGPoint(x: 10, y: 10), date = Date(timeIntervalSince1970: 1_800_000_000)
     private(set) var shelves: [FakeShelf] = []
+    let screen = FakeHands()
+    /// 真的卡片与把手，要 `isReal` 才有。
+    private(set) var cards: ShelfCards?
 
-    init(_ settings: (inout ShelfSettings) -> Void = { _ in }, without missing: Set<CapabilityID> = []) throws {
-        bench = Bench([PluginManifest(id: "capture", title: "截图", components: [ShelfComponent.manifest])], types: [ShelfComponent.self], grace: .seconds(5))
+    init(_ settings: (inout ShelfSettings) -> Void = { _ in }, without missing: Set<CapabilityID> = [], isReal: Bool = false, with others: [any Component.Type] = []) throws {
+        _ = NSApplication.shared
+        bench = Bench([PluginManifest(id: "capture", title: "截图", components: [ShelfComponent.manifest] + others.map { $0.manifest })], types: [ShelfComponent.self] + others, grace: .seconds(5))
         fakes = bench.addHostServices(without: missing)
         try bench.runtime.enable([Self.id])
         var chosen = ShelfSettings()
@@ -67,8 +90,11 @@ import ToolkitTestSupport
         try fakes.vault.preferences(Self.id, version: 1).save(chosen)
         shelf = try #require(try bench.runtime.activate(Self.id).0 as? ShelfComponent)
         shelf.environment = ShelfEnvironment(screens: { [unowned self] in screens }, pointer: { [unowned self] in pointer }, date: { [unowned self] in date },
-                                             uptime: { [time] in time.now }, after: { [time] in time.after($0, $1) },
-                                             makePresenter: { [unowned self] style, _ in shelves.append(FakeShelf(style)); return shelves.last! })
+                                             uptime: { [time] in time.now }, after: { [time] in time.after($0, $1) }, hands: screen.hands,
+                                             makePresenter: { [unowned self] style, shelf in
+                                                 if isReal { let made = ShelfCards(shelf); cards = made; return made }
+                                                 shelves.append(FakeShelf(style)); return shelves.last!
+                                             })
     }
     /// 改设置，像设置区那样通知活着的架子。
     func change(_ body: (inout ShelfSettings) -> Void) throws {

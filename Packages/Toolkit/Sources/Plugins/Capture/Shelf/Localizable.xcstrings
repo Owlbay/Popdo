@@ -1,6 +1,54 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "shelf.collapse" : {
+      "comment" : "把展开的拖放架收成屏幕边的把手",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
+          }
+        }
+      }
+    },
+    "交还键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return Keyboard to App"
+          }
+        }
+      }
+    },
+    "保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "保存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
     "写临时图片" : {
       "localizations" : {
         "en" : {
@@ -31,12 +79,98 @@
         }
       }
     },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "复制为文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy as File"
+          }
+        }
+      }
+    },
+    "已保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "已放上拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to shelf"
+          }
+        }
+      }
+    },
+    "已清空拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf cleared"
+          }
+        }
+      }
+    },
+    "已移出拖放架" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from shelf"
+          }
+        }
+      }
+    },
     "截图 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screenshot %@"
+          }
+        }
+      }
+    },
+    "截图 %@（%@ × %@）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot %1$@ (%2$@ × %3$@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "截图 %1$@（%2$@ × %3$@）"
           }
         }
       }
@@ -71,6 +205,50 @@
         }
       }
     },
+    "拖放架，%lld 张" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Shelf, %lld image"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Shelf, %lld images"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "拖放架满了，移出最旧的 %lld 张" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Shelf full. Removed %lld oldest image."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Shelf full. Removed %lld oldest images."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "拖放架的图片" : {
       "localizations" : {
         "en" : {
@@ -87,6 +265,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shelf thumbnail"
+          }
+        }
+      }
+    },
+    "按住拖到别处。用键盘时，⌘K 打开菜单，用「复制为文件」或「保存…」代替拖动，Esc 交还键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to use it elsewhere. With the keyboard, press ⌘K for the menu, use Copy as File or Save… instead of dragging, and press Esc to return to the previous app"
           }
         }
       }
@@ -131,6 +319,16 @@
         }
       }
     },
+    "更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
     "架子上有图时留意锁屏和显示器变化；晾衣绳样式另外留意指针是否到了屏幕顶边。清空后即停止" : {
       "localizations" : {
         "en" : {
@@ -141,12 +339,42 @@
         }
       }
     },
+    "正在忙，稍后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busy. Try again in a moment."
+          }
+        }
+      }
+    },
     "没有写成临时图片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t write the temporary image"
+          }
+        }
+      }
+    },
+    "没有地方存临时图片，不能拖出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t drag this out because there’s nowhere to store temporary images"
+          }
+        }
+      }
+    },
+    "没有完成，再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t finish. Try again."
           }
         }
       }
@@ -201,12 +429,52 @@
         }
       }
     },
+    "移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "缺少权限，在「%@」里允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permission needed. Allow it in %@."
+          }
+        }
+      }
+    },
     "读取拖放架的图片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reading shelf image"
+          }
+        }
+      }
+    },
+    "这个功能现在不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This feature isn’t available right now"
+          }
+        }
+      }
+    },
+    "选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select"
           }
         }
       }
