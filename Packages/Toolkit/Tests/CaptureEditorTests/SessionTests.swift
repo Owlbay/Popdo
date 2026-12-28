@@ -587,7 +587,7 @@ extension 画布窗口 {
             for tool in (Tool.primary + Tool.more) where tool != .select {
                 #expect(try await studio.open(tool: tool).canvas.tool == tool)
             }
-            #expect(studio.editors.count == 11)
+            #expect(studio.editors.count == 12)
             try await studio.close()
         }
 

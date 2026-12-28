@@ -12,7 +12,7 @@ import Words
     /// 600 宽时各条的毛病，没有就是空的。`isLong` 是英文。
     private static func faults(isLong: Bool) async throws -> [String] {
         var found: [String] = []
-        for (tool, isBrush) in [(Tool.pen, false), (.text, false), (.mosaic, false), (.mosaic, true), (.crop, false)] {
+        for (tool, isBrush) in [(Tool.pen, false), (.text, false), (.mosaic, false), (.mosaic, true), (.watermark, false), (.crop, false)] {
             let desk = try Desk(tool, width: 600, offers: Offers.all)
             if isBrush { desk.canvas.style.isBrush = true }
             for _ in 0..<5 { try await Task.sleep(for: .milliseconds(10)); desk.layOut() }
@@ -20,8 +20,14 @@ import Words
             if !frames.allSatisfy(bar.bounds.contains) || zip(frames, frames.dropFirst()).contains(where: { $0.maxX > $1.minX }) { found.append("\(tool) 顶栏：\(frames)") }
             let stage = desk.window.contentView!.subviews.lazy.compactMap { $0 as? Stage }.first!, plate = stage.subviews.lazy.compactMap { $0 as? FloatingPlate }.first!
             if plate.isHidden || plate.frame.minX < 14 || plate.frame.maxX > 586 { found.append("\(tool) 样式条：\(plate.frame)") }
-            // 只有英文、带三档粗细的那一条放不下，把「可能被还原」收成图标。
-            if plate.subviews.lazy.compactMap({ $0 as? NSHostingView<StyleBar> }).first!.rootView.isTight != (isLong && isBrush) { found.append("\(tool) 「可能被还原」该写字还是用图标不对") }
+            // 只有英文、带三档粗细的那一条放不下，把「可能被还原」收成图标；英文的水印条缩短文字框。
+            if plate.subviews.lazy.compactMap({ $0 as? NSHostingView<StyleBar> }).first!.rootView.isTight != (isLong && (isBrush || tool == .watermark)) { found.append("\(tool) 收不收短不对：\(plate.frame)") }
+            func field(_ view: NSView) -> NSTextField? { view as? WatermarkText.Field ?? view.subviews.lazy.compactMap(field).first }
+            if tool == .watermark {   // 占位的字不能被框截掉；文字格左右各留 2 点
+                let box = try #require(field(plate)), room = box.cell!.drawingRect(forBounds: box.bounds).width - 4
+                let need = try #require(box.placeholderAttributedString).size().width
+                if need > room { found.append("占位的字要 \(need)，只有 \(room)") }
+            }
             await desk.close()
         }
         // 按钮最多的一条提示：字没有被截掉，不碰右边的缩放条。

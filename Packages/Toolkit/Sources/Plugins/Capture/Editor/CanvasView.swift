@@ -37,6 +37,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         canvas.endTyping = { [weak self] in self?.endTyping() }
         canvas.restyleTyping = { [weak self] in self?.restyleTyping() }
         canvas.updateGhost = { [weak self] in self?.updateGhost() }
+        canvas.takeFocus = { [weak self] in if let self { window?.makeFirstResponder(self) } }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(tr("画布"))
@@ -307,6 +308,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         switch canvas.tool {
         case .select: return canvas.mark(at: location, tolerance: tolerance) == nil ? .arrow : .openHand
         case .text: return .iBeam
+        case .watermark: return .arrow   // 在图上拖不出东西
         default: return .crosshair
         }
     }
