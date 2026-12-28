@@ -89,10 +89,14 @@ import ToolkitTestSupport
         let symbols = row.actions.map(\.symbol) + PhrasesComponent.manifest.actions.map(\.symbol) + ["text.quote", "gearshape"]
         #expect(symbols.allSatisfy { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
     }
-    @Test func 太长的内容截掉() async throws {
-        let bench = try await PhrasesBench(Phrase(title: "长", text: String(repeating: "字", count: 41)), Phrase(title: "长的", text: String(repeating: "字", count: 40)))
-        #expect(try await bench.search("长").items.map(\.subtitle) == [String(repeating: "字", count: 40) + "…", String(repeating: "字", count: 40)])
+    /// 最窄的字母也要占满一行：第二行最宽也不到 600 点。
+    @Test func 内容给够一整行_放不下的省略末尾_再长才截掉() async throws {
+        let bench = try await PhrasesBench(Phrase(title: "长", text: String(repeating: "i", count: 201)), Phrase(title: "长的", text: String(repeating: "i", count: 200)))
+        let found = try await bench.search("长").items
+        #expect(found.map(\.subtitle) == [String(repeating: "i", count: 200) + "…", String(repeating: "i", count: 200)] && found.allSatisfy(\.subtitleKeepsStart))
+        #expect(NSAttributedString(string: String(repeating: "i", count: 200), attributes: [.font: NSFont.systemFont(ofSize: 12)]).size().width > 590)
     }
+    @Test func 来源声明排在文件前面_不归类() { #expect(PhrasesComponent.manifest.sources.map(\.leadsFiles) == [true] && PhrasesComponent.manifest.sources[0].categories.isEmpty) }
     @Test func 没标题的_名称是第一个非空行_只有一行() async throws {
         let bench = try await PhrasesBench(Phrase(text: "\n  \n 您好，已收到 \n稍后回复"))
         let row = try #require(try await bench.search("您好").items.first)

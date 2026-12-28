@@ -13,7 +13,7 @@ public final class PhrasesComponent: SearchProviding {
         ],
         optional: [Capability.dataFolder.id, Capability.clipboard.id, Capability.reveal.id, Capability.files.id],
         symbol: "text.quote", data: [DataDeclaration(kind: .content, title: tr("常用短语"))],
-        sources: [SearchSourceDescriptor(id: "phrases", title: tr("短语"), order: 15)])
+        sources: [SearchSourceDescriptor(id: "phrases", title: tr("短语"), order: 15, leadsFiles: true)])
 
     private let context: ComponentContext
     private var owner: Owner { context.owner }
@@ -166,7 +166,7 @@ public final class PhrasesComponent: SearchProviding {
                             actions: [
                                 action("copy", tr("复制"), "doc.on.doc", failure: tr("没有复制")) { this throws(ActionError) in try await this.copy(id) },
                                 action("edit", tr("编辑…"), "pencil") { this throws(ActionError) in try this.context.service(.reveal).reveal(PhrasesReveal.target(editing: id)) },
-                            ])
+                            ], subtitleKeepsStart: true)
     }
     private var unreadable: SearchNotice {
         SearchNotice(id: "unreadable", text: tr("短语读不出来"),

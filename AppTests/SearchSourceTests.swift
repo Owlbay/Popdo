@@ -55,6 +55,16 @@ private final class Finder: Component, SearchProviding {
     func shutdown() async throws(ActionError) {}
 }
 
+/// 不归类、排在文件前面的组件来源，如短语。
+private final class Leader: Component, SearchProviding {
+    static var texts: [String] = [], created = 0
+    nonisolated static let manifest = ComponentManifest(id: "test.leader", title: "语", enabledByDefault: true, actions: [], sources: [SearchSourceDescriptor(id: "leader", title: "语", order: 15, leadsFiles: true)])
+    init(context: ComponentContext) throws(ActionError) { Self.created += 1 }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { .empty }
+    func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { Self.texts.append(request.text); update(.finished([item("语")])); return nil }
+    func shutdown() async throws(ActionError) {}
+}
+
 @MainActor @Suite(.serialized) final class 组件的搜索来源 {
     private let local = ManualSource("命令"), host: StubRuntime, center: CommandRouter, model: SearchModel
     private var changes: Subscription?
@@ -162,6 +172,23 @@ private final class Finder: Component, SearchProviding {
         #expect(model.tokens.map(\.title) == ["合同"] && Finder.requests.map(\.text) == ["报价"])
     }
 
+    @Test func 不归类的只在首个模式里写了字才问_别的模式_文件夹里_带着标签都没有() {
+        Leader.texts = []; Leader.created = 0
+        let apps = ManualSource("应用", order: 10, categories: [.apps]), files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.folders, .files]), other = ManualSource("交入", order: 5)
+        let model = SearchModel(center: CommandRouter.stub(Leader.self), sources: [apps, files, other], modes: .of(["apps", "files", "all"]), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        func names() -> [String] { model.rows.map(\.id.item) }
+        model.open(); defer { model.close() }; model.type("  "); #expect(Leader.created == 0 && model.mode == .apps)
+        model.type("词"); #expect(Leader.texts == ["词"] && names() == ["语"] && model.selection?.item == "语")   // 应用还没答，它也不算垫底的
+        var app = item("应", level: 1); app.category = .apps
+        apps.update.last!(.finished([app])); other.update.last!(.finished([item("交")])); #expect(names() == ["语", "应", "交"] && model.blocks.allSatisfy { $0.heading == nil })
+        for mode in [SearchMode.files, .all] { #expect(model.step(1) && model.mode == mode && names().isEmpty) }
+        #expect(Leader.texts == ["词"] && model.step(1) && model.mode == .apps && Leader.texts == ["词", "词"] && names() == ["语"])
+        let filter = SearchToken(id: "1", source: "文件", title: "图片", symbol: "", value: "kind:image", isFilter: true)
+        model.rewrite("词", [filter]); #expect(model.mode == .files && names().isEmpty)
+        model.remove(filter); #expect(model.mode == .files && names().isEmpty); model.choose(.apps); #expect(names() == ["语"])
+        let asked = Leader.texts.count
+        model.rewrite("", [Finder.place("/合同")]); model.type("里"); #expect(model.place != nil && names().isEmpty && Leader.texts.count == asked)
+    }
     @Test func 失败时已给出的结果留着_重试只问它() {
         model.open(); model.type("合同")
         local.update.last!(.finished([item("x")]))

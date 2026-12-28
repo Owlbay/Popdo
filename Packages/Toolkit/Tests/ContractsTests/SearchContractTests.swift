@@ -67,6 +67,15 @@ import ToolkitTestSupport
         #expect(SearchRequest(session: UUID(), text: "", tokens: [], category: .files).scope == nil)
         #expect(ask().isAll && !ask(.files).isAll && !ask(nil, [.folders, .files]).isAll && ask(nil, [.folders, .files]).scope == [.folders, .files])
     }
+    @Test func 旧写法的来源声明_不排在文件前面_写了才是() {
+        #expect(!SearchSourceDescriptor(id: "phrases", title: "短语", order: 15).leadsFiles && Plain.manifest.sources.map(\.leadsFiles) == [false])
+        let new = SearchSourceDescriptor(id: "phrases", title: "短语", order: 15, leadsFiles: true)
+        #expect(new.leadsFiles && new != .init(id: "phrases", title: "短语", order: 15))
+    }
+    @Test func 旧写法的结果_第二行省略开头_写了才留住开头() {
+        #expect(!Self.old.subtitleKeepsStart)
+        #expect(SearchResult(id: "1", title: "公司地址", icon: .symbol("text.quote"), subtitle: "虚构市", origin: "常用短语", level: 0, actions: [], subtitleKeepsStart: true).subtitleKeepsStart)
+    }
     @Test func 旧写法的结果_没有所在文件夹() { #expect(Self.old.container == nil) }
     @Test func 旧写法的结果_不是猜的() { #expect(!Self.old.isGuess) }
     @Test func 旧写法的结果_没固定() { #expect(Self.old.pinnedAt == nil) }

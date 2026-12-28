@@ -24,9 +24,12 @@ public struct SearchSourceDescriptor: Sendable, Identifiable, Equatable {
     /// 来源声明：刚打开、「全部」里还没输入时，面板也问它。为真的要在 `search` 返回前给出最终一批，只看自己的偏好，不读用户的文件。
     /// 唯一例外是第一次探测系统搜索开没开：先当场给一批不算答完的，探测在后台做，有了答案再给最终一批。
     public var answersBlank: Bool
-    public init(id: String, title: String, order: Int, understandsTokens: Bool = false, categories: Set<SearchCategory> = [], answersBlank: Bool = false) {
+    /// 来源声明：不归类的行排在命令与应用后面、文件夹与文件前面，不写组名。有级别 0 的、而命令与应用都没有时，排到它们前面。
+    /// 归了类的行照旧在自己那一组。
+    public var leadsFiles: Bool
+    public init(id: String, title: String, order: Int, understandsTokens: Bool = false, categories: Set<SearchCategory> = [], answersBlank: Bool = false, leadsFiles: Bool = false) {
         self.id = id; self.title = title; self.order = order; self.understandsTokens = understandsTokens; self.categories = categories
-        self.answersBlank = answersBlank
+        self.answersBlank = answersBlank; self.leadsFiles = leadsFiles
     }
 }
 
@@ -154,6 +157,8 @@ public struct SearchResult: Identifiable, Sendable {
     public var icon: Icon
     /// 第二行小字。非 nil 时这一行画成双行。
     public var subtitle: String?
+    /// 来源填：第二行放不下时省略末尾，留住开头，如短语的内容。为假时省略开头，如文件的路径。
+    public var subtitleKeepsStart: Bool
     /// 归属，如功能名。旁白总会念，行内只在重名时显示。
     public var origin: String
     /// 匹配级别 0 至 4，越小越靠前：完全相同、前缀、拼音首字母、包含、只有正文命中。跨来源先按它排，再按来源的 `order`。
@@ -194,12 +199,12 @@ public struct SearchResult: Identifiable, Sendable {
                 preview: Preview? = nil, quickLook: URL? = nil, details: [Detail] = [], actions: [Action],
                 category: SearchCategory? = nil, dragFile: URL? = nil, isRemote: Bool = false, enter: SearchToken? = nil, isDeeper: Bool = false,
                 verify: (@MainActor @Sendable () async -> String?)? = nil,
-                container: SearchToken? = nil, isGuess: Bool = false, pinnedAt: Date? = nil) {
+                container: SearchToken? = nil, isGuess: Bool = false, pinnedAt: Date? = nil, subtitleKeepsStart: Bool = false) {
         self.id = id; self.title = title; self.icon = icon; self.subtitle = subtitle; self.origin = origin; self.level = level
         self.shortcut = shortcut; self.accessories = accessories; self.isDimmed = isDimmed; self.unavailable = unavailable
         self.preview = preview; self.quickLook = quickLook; self.details = details; self.actions = actions
         self.category = category; self.dragFile = dragFile; self.isRemote = isRemote; self.enter = enter; self.isDeeper = isDeeper; self.verify = verify
-        self.container = container; self.isGuess = isGuess; self.pinnedAt = pinnedAt
+        self.container = container; self.isGuess = isGuess; self.pinnedAt = pinnedAt; self.subtitleKeepsStart = subtitleKeepsStart
     }
 }
 

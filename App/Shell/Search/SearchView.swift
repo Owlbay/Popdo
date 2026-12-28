@@ -418,7 +418,7 @@ private struct SearchRow: View {
                 if let subtitle = item.subtitle {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(.system(size: 14)).truncationMode(.middle)
-                        Text(subtitle).font(.system(size: 12)).truncationMode(.head).rowDetail()
+                        Text(subtitle).font(.system(size: 12)).truncationMode(item.subtitleKeepsStart ? .tail : .head).rowDetail()
                     }.lineLimit(1)
                 } else {
                     Text(item.title).font(.system(size: 15)).lineLimit(1).layoutPriority(1)

@@ -15,8 +15,8 @@ struct PhraseSearch: Sendable {
     static let limit = 5
     /// 只有内容命中时，从命中处往前带几个字。
     static let lead = 10
-    /// 第二行至多几个字。面板从开头省略，太长就只看得见末尾，所以在这里截到放得下（规格决策 16，P05 去掉）。
-    static let detailLimit = 40
+    /// 第二行至多给几个字。放不下的由面板省略末尾；最窄的字母占满一行也不到这么多，再长只是让旁白白念。
+    static let detailLimit = 200
 
     /// 按名称排好。`CommandSearch.ranked` 同级保持传入的次序，比完就不用再排。
     private let phrases: [(phrase: Phrase, name: String, folded: [UInt8])]
@@ -31,9 +31,9 @@ struct PhraseSearch: Sendable {
         self.phrases = zip(sorted, await folded).map { ($0.phrase, $0.name, $1) }
     }
 
-    /// 名称命中的全部，好的在前。
+    /// 名称命中的，好的在前。只取到够列、也知道还有没列的：每按一键都在主线程上备第二行。
     func named(_ query: String) -> [Hit] {
-        CommandSearch.ranked(names, query: query).map { index, level in
+        CommandSearch.ranked(names, query: query).prefix(Self.limit + 1).map { index, level in
             let (phrase, name, _) = phrases[index]
             return Hit(id: phrase.id, name: name, detail: phrase.title == nil ? nil : Self.line(phrase.text[...]), level: level)
         }
@@ -66,7 +66,7 @@ struct PhraseSearch: Sendable {
         let start = text.index(place, offsetBy: -lead, limitedBy: text.startIndex) ?? text.startIndex
         return (start == text.startIndex ? "" : "…") + line(text[start...])
     }
-    /// 换行写成空格，放不下的截掉。
+    /// 换行写成空格，太长的截掉。
     private static func line(_ text: Substring) -> String {
         let shown = text.prefix(detailLimit)
         return String(shown.map { $0.isNewline ? " " : $0 }) + (shown.endIndex < text.endIndex ? "…" : "")
