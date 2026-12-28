@@ -8,7 +8,7 @@
 
 背景：让空宿主与最早交付的单项插件就能开始测量。后续各阶段沿用相同样本与统计方法。
 
-范围：Tests/ReleaseMatrix、Verification/StageReports及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照[任务索引](README.md)。
+范围：Tests/ReleaseMatrix、scripts/stage-reports及相应测试。只改本卡负责的功能和登记，不改其他插件或组件的内部实现或放宽验收条件。参照[任务索引](README.md)。
 
 需求范围：MOD-05、LIT-05、第 9.2 至 9.4 节。
 

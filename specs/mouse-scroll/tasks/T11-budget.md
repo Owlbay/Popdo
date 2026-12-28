@@ -7,8 +7,8 @@
 范围：
 
 - 要改
-  - `Verification/StageReports/combos.json`：加固定组合 `load.mouse`「推荐加鼠标滚动」，启用推荐配置加 `mouse.scroll`，步骤要人操作：先测一次空闲；反转与平滑都开、不滚，再测；连续滚 60 秒记 CPU 与回调的 P99、最长；关掉后 120 秒再测，核对活动归属、残留任务与本进程的拦截器数。`load.scroll` 是长截图的，不动。
-  - `Packages/Toolkit/Tests/ReleaseMatrix/MatrixTests.swift`：加一条断言，`load.mouse` 的说明是「要人照步骤操作」，照现有 `load.scroll` 那一行；`Verification/StageReports/README.md`「固定组合」一段的重负载一行。
+  - `scripts/stage-reports/combos.json`：加固定组合 `load.mouse`「推荐加鼠标滚动」，启用推荐配置加 `mouse.scroll`，步骤要人操作：先测一次空闲；反转与平滑都开、不滚，再测；连续滚 60 秒记 CPU 与回调的 P99、最长；关掉后 120 秒再测，核对活动归属、残留任务与本进程的拦截器数。`load.scroll` 是长截图的，不动。
+  - `Packages/Toolkit/Tests/ReleaseMatrix/MatrixTests.swift`：加一条断言，`load.mouse` 的说明是「要人照步骤操作」，照现有 `load.scroll` 那一行；`scripts/stage-reports/README.md`「固定组合」一段的重负载一行。
   - `README.md`：「首版之后另加了」补「鼠标」与链接；写一句滚不动时的三个办法。应用里没有帮助页，设置页与 README 就是说明所在，不新建帮助页。
   - `Services/ScrollEvents`：若还没有，给回调耗时的直方图一个内部读取口，供「正在运行」页的诊断与验收读数。只有次数与耗时，不含应用。
 - 不许碰：已有组合的步骤与旧报告；预算数字本身（超了就报告，不放宽）。

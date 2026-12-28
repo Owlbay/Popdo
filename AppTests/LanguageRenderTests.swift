@@ -16,7 +16,7 @@ import SwiftUI
 import Testing
 import TranslateCommon
 
-/// 只出图、列文字的走法，由 `Verification/Languages/shots.sh` 用环境变量打开；「各主题出图」的 `check` 也走它。没打开时 `current` 是 nil，一切照旧。
+/// 只出图、列文字的走法，由 `scripts/languages/shots.sh` 用环境变量打开；「各主题出图」的 `check` 也走它。没打开时 `current` 是 nil，一切照旧。
 /// 包测试里有同样的一份（`Sources/TestSupport/Offscreen.swift`），存出来的两种文件要一样，脚本一起读。
 struct Gallery: Sendable {
     static let current = Gallery(ProcessInfo.processInfo.environment)

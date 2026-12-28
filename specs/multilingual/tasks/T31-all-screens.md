@@ -4,7 +4,7 @@
 
 范围：
 
-- 要改：`AppTests/LanguageRenderTests.swift` 里漏掉的界面；`Verification/Languages/README.md`。小的截断直接修，一处一说明；要动结构的列给主会话。
+- 要改：`AppTests/LanguageRenderTests.swift` 里漏掉的界面；`scripts/languages/README.md`。小的截断直接修，一处一说明；要动结构的列给主会话。
 - 不许碰：译文（要改的交回 T30 的人）。
 
 要点：照规格第 14 节的表出图。英文深色在暖色、冷色之间轮着来，每套主题至少覆盖一半界面。四个有代表性的界面 12 种全画。每个模块都要有图；离屏画不出来的列给 T32。

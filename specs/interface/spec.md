@@ -2,7 +2,7 @@
 
 状态：已定稿（2026-12-24）
 
-设计稿在 [design/](../../design/README.md)，画板清单见 [design/boards.md](../../design/boards.md)，图在 `build/design/png/all/<画板名>.png`（先跑 `python3 design/run.py`）。功能需求仍以 [native-toolkit 规格](../native-toolkit/spec.md) 为准，本文只管界面。要改它的地方列在附件 [revisions.md](revisions.md)（规格修订表）；后续卡各照哪些画板列在附件 [later-cards.md](later-cards.md)。任务卡见 [tasks/README.md](tasks/README.md)。
+设计稿在 [docs/design/](../../docs/design/README.md)，画板清单见 [docs/design/boards.md](../../docs/design/boards.md)，图在 `build/design/png/all/<画板名>.png`（先跑 `python3 docs/design/run.py`）。功能需求仍以 [native-toolkit 规格](../native-toolkit/spec.md) 为准，本文只管界面。要改它的地方列在附件 [revisions.md](revisions.md)（规格修订表）；后续卡各照哪些画板列在附件 [later-cards.md](later-cards.md)。任务卡见 [tasks/README.md](tasks/README.md)。
 
 编号说明：U01–U20 是本文的任务卡；T01–T41 是 native-toolkit 的任务卡；B01 起是本文的验收项；A01–A40 是 native-toolkit 的验收项；HST-01 这类是 native-toolkit 的需求编号；P0、P1、P2 是它的交付批次，P0 最先。
 
@@ -81,7 +81,7 @@
 | 深色 | `#0E0E0E` | `#F7F7F7` |
 | 着色、透明 | 系统给 | 白，由系统上色 |
 
-图形只有一层 `p.png`（1024，满幅，黑色，颗粒存在透明度里），颜色由 `icon.json` 按外观填。它由 `design/app_icon.swift` 生成，几何数值写在脚本里，每次生成的结果相同；要改图形就改脚本重新生成。深浅由系统的图标外观设置决定，应用不自己换。`.icon` 编译时自带旧式回退图，只有浅色一版。
+图形只有一层 `p.png`（1024，满幅，黑色，颗粒存在透明度里），颜色由 `icon.json` 按外观填。它由 `docs/design/app_icon.swift` 生成，几何数值写在脚本里，每次生成的结果相同；要改图形就改脚本重新生成。深浅由系统的图标外观设置决定，应用不自己换。`.icon` 编译时自带旧式回退图，只有浅色一版。
 
 **菜单栏图形**　同一个字形，完整不裁切，不带颗粒（18 点放不下），由 `BrandMark` 画。状态标记放在右下角的空处：正在录是红点，需要处理是三角；录制暂停在右边加一对竖线。画板 Main、LogoA、Tray 照这个图形画。
 
@@ -580,7 +580,7 @@ flowchart TD
 | 逐项处理窗 | U09、U12（缩略图与位置由 U16、U17 填） | BaseStopUnsaved、BaseStopUnsavedDark、BaseQuit | 「全部保存」一次选好文件夹 | 开放问题 4 |
 | 权限与数据 | U10、U12 | BaseData、BaseDataDark | 辅助功能、麦克风、语音识别三行；占用空间的分类 | T36、T31；T06 |
 | 快捷键页 | U11 | BaseKeysConflict、BaseKeysConflictDark、BaseKeysMore、BaseKeysReset、BaseKeysFixed、BaseKeysStates、SettingsKeys、SettingsKeysDark | 剪贴板历史行；语言、录制、窗口三组；「按一下 / 按住」 | T22；T23–T26、T34–T36；T31 |
-| 全部快捷键 | [K09–K12](../shortcut-map/tasks/README.md) | Keys*（17 张，`design/f_keys.py`） | — | — |
+| 全部快捷键 | [K09–K12](../shortcut-map/tasks/README.md) | Keys*（17 张，`docs/design/f_keys.py`） | — | — |
 | 首次打开 | U20、U12 | First、FirstDark | 用途四格与功能方格；确认剪贴板历史 | T08；T22 |
 | 选区与倒计时 | U13 | CaptureStart、Capture、CaptureDark、LongShotWindow、LongShotScreen、LongStates（截图几格）、States（倒计时） | LongStates 里的显示器断开浮条 | 不做，用提示窗代替 |
 | 截图工具栏 | U14 | Capture、CaptureDark、LongShotMore、LongShotMoreDark、States、LongStates | 识字、翻译按钮与选区内结果卡；长截图；录屏、录动图 | 新卡「选区内识字与翻译结果」随 T23、T26；T18；T34、T35 |

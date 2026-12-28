@@ -1,7 +1,7 @@
 import Foundation
 import StageCheck
 
-/// 用法见 `Verification/StageReports/README.md`。
+/// 用法见 `scripts/stage-reports/README.md`。
 @main struct StageCheckTool {
     static let usage = """
     stagecheck list                                   列出组合，标明哪些还不能测
@@ -41,10 +41,10 @@ struct Job {
     init(_ options: Options) throws {
         self.options = options
         root = options.url("root") ?? (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-        inventory = try Inventory(contentsOf: root.appending(path: "Verification/StageReports/combos.json"))
+        inventory = try Inventory(contentsOf: root.appending(path: "scripts/stage-reports/combos.json"))
         delivered = try Delivery.modules(in: root)
         combos = Matrix.combos(inventory, delivered: delivered)
-        out = options.url("out") ?? root.appending(path: "Verification/StageReports")
+        out = options.url("out") ?? root.appending(path: "scripts/stage-reports")
         work = options.url("work") ?? root.appending(path: "build/stage")
     }
     func list() { for combo in combos { print([combo.id, combo.title, combo.blocked ?? combo.enabled.joined(separator: " ")].joined(separator: "\t")) } }
@@ -53,7 +53,7 @@ struct Job {
 
     /// 提交号，加上会影响结果的未提交改动的指纹。报告自己也在仓库里，不能算进去。
     private func revision() throws -> String {
-        let paths = ["App", "Config", "Popdo.xcodeproj", "Packages/Toolkit", "Verification/StageReports/combos.json"]
+        let paths = ["App", "Config", "Popdo.xcodeproj", "Packages/Toolkit", "scripts/stage-reports/combos.json"]
         var changes = try Data(shell("/usr/bin/git", ["diff", "HEAD", "--binary", "--no-ext-diff", "--"] + paths, in: root).utf8)
         for path in try shell("/usr/bin/git", ["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--"] + paths, in: root).split(separator: "\n") {
             changes += Data(path.utf8) + (try Data(contentsOf: root.appending(path: path)))

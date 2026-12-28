@@ -340,7 +340,7 @@ App 自己没有英文表时，应用一直是中文，不管包里译了多少�
 | 同一个中文在各模块译得一样；用词表里有的照抄 | 同一样东西两个叫法 |
 | `Words` 以外没有 `Locale.current`、`Locale.preferredLanguages`、裸 `.formatted()`、写死的中文地区、`localizedStandardCompare`、`localizedCompare`、`localizedCaseInsensitiveCompare`；例外逐行写明原因 | 第 5 节的混语言、次序按别的语言排 |
 
-- 「还没搬的目录」列成一张清单 `Verification/Languages/unmoved.txt`，一行一个目录或文件，列了上级就包括它下面的全部。搬完一个删一行；上级目录要分几张卡搬的，由第一张卡把它拆成几行。除第 10 节说的分支新目录外只减不加，由主会话看差异把关。空了以后把这条机制也删掉。
+- 「还没搬的目录」列成一张清单 `scripts/languages/unmoved.txt`，一行一个目录或文件，列了上级就包括它下面的全部。搬完一个删一行；上级目录要分几张卡搬的，由第一张卡把它拆成几行。除第 10 节说的分支新目录外只减不加，由主会话看差异把关。空了以后把这条机制也删掉。
 - 它是文本文件，因为包测试和 `shots.sh` 都要读。应用测试不能自己读：宿主会停在打开源码目录上（`WordingTests.swift` 开头的说明），由 `shots.sh` 用环境变量传进去。
 - 现有的 `WordingTests` 继续查中文；认别名的正则要跟着新写法改。`ButtonNamesTests` 核对一遍仍认得出有字的按钮。
 - 应用跑起来的检查：拉长版离屏出图时，把旁白树里的字逐条读出来，没有方括号的算漏。

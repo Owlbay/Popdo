@@ -9,7 +9,7 @@ import ToolkitTestSupport
 
 private let shot = "Packages/Toolkit/Sources/Plugins/Capture/Shot", selection = "Packages/Toolkit/Sources/Services/Selection"
 
-/// 截图的工具栏与状态浮条，选区里的提示（选区自己的测试目标要屏幕，所以画在这里）。写法见 `Verification/Languages/README.md`。
+/// 截图的工具栏与状态浮条，选区里的提示（选区自己的测试目标要屏幕，所以画在这里）。写法见 `scripts/languages/README.md`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     /// 别的组件的动作名是这里造的，只在悬停提示与旁白里；`warning` 是系统给三角符号的名字，那张图标了不念。
     private let made = (Kit.markup + Kit.others + Kit.lives).map(\.1) + ["Esc", "磁盘已满", "warning"]

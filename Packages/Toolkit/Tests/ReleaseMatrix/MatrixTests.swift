@@ -7,7 +7,7 @@ import Testing
 import ToolkitTestSupport
 
 let root = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(path: "Verification/StageReports/combos.json")) }
+func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(path: "scripts/stage-reports/combos.json")) }
 
 @Suite struct 组合清单 {
     @Test func 规格里的17个组件与10个插件_编号不重复_推荐配置是8开9关() throws {

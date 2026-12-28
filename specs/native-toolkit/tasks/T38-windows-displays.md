@@ -8,7 +8,7 @@
 
 背景：处理不同方向、缩放、相邻接缝与显示器断开，验证插件资源回收。
 
-范围：Plugins/Windows/Displays、Tests/Integration/Windows 及多屏协调及对应测试。不改其他插件或组件的内部实现及系统设置。参照[任务索引](README.md)与[窗口专项](../../../analysis/11-window-management.md)。
+范围：Plugins/Windows/Displays、Tests/Integration/Windows 及多屏协调及对应测试。不改其他插件或组件的内部实现及系统设置。参照[任务索引](README.md)与[窗口专项](../../../docs/research/11-window-management.md)。
 
 需求范围：WIN-01 至 WIN-14，重点 WIN-11 至 WIN-14。以本卡职责为界。
 

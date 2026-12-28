@@ -93,7 +93,7 @@ App/
   Onboarding/                       T08  用途四格，接在 Settings/FirstRun 上
   ContentIntake/                    T09  拖入、粘贴、打开图片、面板的内容态
   ProviderSettings/                 T14  服务页与表单（配置、凭据、状态在别组的 Services/Providers）
-Verification/StageReports/          T07  方法说明、组合清单、各阶段报告
+scripts/stage-reports/          T07  方法说明、组合清单、各阶段报告
 Config/EmptyHost.xcconfig           T07  空宿主构建
 ```
 
@@ -628,7 +628,7 @@ stateDiagram-v2
 | 报告 | 同上，`StageReport` | 每个组合每项指标一个格：数值与三轮原始样本、未测及原因、或「替身」 |
 | 采样工具 | `Tests/StageCheckTool`，可执行 `stagecheck` | 在应用之外运行：`sample --pid --warmup 120 --seconds 600` 每秒采一次 |
 | 空宿主构建 | `Config/EmptyHost.xcconfig` + `Plugins.swift` 里一处 `#if STAGE_EMPTY_HOST`，在拷贝里连插件目标一起去掉 | 登记表为空的可执行文件，作体积与首次打开的基线 |
-| 说明与结果 | `Verification/StageReports/` | `README.md`（环境要求、步骤、怎么读报告）、`combos.json`、每阶段的 `*.json` 与由它生成的 `*.md` |
+| 说明与结果 | `scripts/stage-reports/` | `README.md`（环境要求、步骤、怎么读报告）、`combos.json`、每阶段的 `*.json` 与由它生成的 `*.md` |
 
 ```mermaid
 flowchart LR
@@ -745,7 +745,7 @@ flowchart LR
 | 卡 | 新建 | 改动（别的卡建的文件） | 串行集成文件里加的行 |
 |---|---|---|---|
 | T06 | `Sources/Core/ActivityLedger/*`、`Tests/ActivityLedgerTests/*`、`App/ActivityInspector/{RunningModel,RunningPage,StorageModel,StorageSection}.swift`、`AppTests/{Running,Storage}Tests.swift` | `App/Settings/PermissionsData/{PermissionsDataModel,PermissionsDataPage}.swift`：占用空间组换成分类行；`App/PluginCenter/PluginCenterModel.swift`：`readOccupying` 改跟 `ledger.changes` | 无。目标已由 F03 加好；「正在运行」页经本卡登记文件的 `Registration.pages` 接上 |
-| T07 | `Tests/StageCheck/*`、`Tests/StageCheckTool/*`、`Tests/ReleaseMatrix/*`、`Verification/StageReports/{README.md,combos.json}`、`Config/EmptyHost.xcconfig` | `Tests/ContractsTests/DependencyTests.swift`：规则改为调 `ImportRule`；`App/Shell/Search/SearchPanel.swift`、`App/Shell/AppDelegate.swift`：各加路标 | `Package.swift`：三个目标；`Plugins.swift`：`#if STAGE_EMPTY_HOST` |
+| T07 | `Tests/StageCheck/*`、`Tests/StageCheckTool/*`、`Tests/ReleaseMatrix/*`、`scripts/stage-reports/{README.md,combos.json}`、`Config/EmptyHost.xcconfig` | `Tests/ContractsTests/DependencyTests.swift`：规则改为调 `ImportRule`；`App/Shell/Search/SearchPanel.swift`、`App/Shell/AppDelegate.swift`：各加路标 | `Package.swift`：三个目标；`Plugins.swift`：`#if STAGE_EMPTY_HOST` |
 | T08 | `Sources/Services/LoginItem/*`、`Sources/TestSupport/FakeLoginItem.swift`、`Tests/LoginItemTests/*`、`App/FavoriteCommands/{FavoritesStore,FavoritesSection,FeatureSource}.swift`、`App/Settings/General/LoginRow.swift`、`App/Onboarding/{Purpose,PurposeView}.swift`、`AppTests/{Favorites,General,Onboarding,FeatureSource}Tests.swift` | `App/Shell/StatusMenu.swift`：`common` 换成闭包；`App/Shell/Search/CommandSource.swift`：常用项排前、⌘K 加固定；`App/Settings/FirstRun/*`：用途、选择、`started` 带上选择 | `Composition.swift`（`Package.swift` 的目标已由 F03 加好）：建 `FavoritesStore`、加「通用」一项、加 `FeatureSource`、`finishFirstRun` 先改开关 |
 | T09 | `App/ContentIntake/{IntakeItem,IntakeProbe,IntakeModel,IntakeView,IntakeDrop,IntakeSource,PanelDismissal,ExternalEntry}.swift`、`AppTests/{Intake,PanelDismissal}Tests.swift` | `App/Shell/Search/{SearchPanel,SearchModel,SearchView}.swift`：内容态、拖入登记、收起判断交给 `PanelDismissal` | 无。`IntakeSource` 经本卡登记文件的 `Registration.searchSources` 接上，`ImageFiles`、`Clipboard` 从登记闭包拿到的 `Composition` 上取 |
 | T14 设置页 | `App/ProviderSettings/{ProviderSettingsModel,ServicesPage,ProviderFormModel,ProviderFormSheet,KindPickerSheet,ProviderDialogs}.swift`、`AppTests/{ProviderSettings,ProviderForm}Tests.swift` | 无 | 无。「服务」页经本卡登记文件的 `Registration.pages` 接上 |
@@ -756,7 +756,7 @@ flowchart LR
 - T08：默认表里后两个动作 ID 要与 T23/T24、T26 的清单一致；开启前确认（`Registration.beforeEnable`，框架卡 F06）没到位前自选里不出现需要确认的组件（它们本来也未交付）。
 - T09：给 T26 的是 `ExternalEntry`；动作要出现在内容态里，组件清单要在 `entries` 里写 `.intake`（编辑、贴图已写）。「结果失效」「只写了目录」「还没有添加目录」三格属 T19、T20，不在本卡。
 - T14：页面对着 `ProviderDirectory` 替身就能做完；真实现到位后在 `Composition` 换一行。「测试 X？」确认框是 T13 的，页面不画。
-- T07：给 T39、T40、T41 的是 `stagecheck` 与 `Verification/StageReports/README.md`；本卡自己不产出任何真机数字。
+- T07：给 T39、T40、T41 的是 `stagecheck` 与 `scripts/stage-reports/README.md`；本卡自己不产出任何真机数字。
 
 ## 14 风险与待实测
 

@@ -6,9 +6,9 @@
 
 范围：
 
-- 要改：`design/f_base.py` 里的搜索画板与设置搜索画板；`design/base1.py` 里的「搜索」「找文件」；`design/copy-audit.json`。
+- 要改：`docs/design/f_base.py` 里的搜索画板与设置搜索画板；`docs/design/base1.py` 里的「搜索」「找文件」；`docs/design/copy-audit.json`。
 - 不许碰：其他画板、代码。
-- 可参照：`design/README.md` 的出图与核对办法；`specs/interface/spec.md` 第 2、9 节。
+- 可参照：`docs/design/README.md` 的出图与核对办法；`specs/interface/spec.md` 第 2、9 节。
 
 要点：
 
@@ -20,5 +20,5 @@
 
 完成标准：
 
-- [ ] `design/run.py` 出图成功，没有文字溢出
+- [ ] `docs/design/run.py` 出图成功，没有文字溢出
 - [ ] 文字核对通过，没有「拷贝」「停用」这类换掉的词

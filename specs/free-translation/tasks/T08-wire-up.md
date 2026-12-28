@@ -6,7 +6,7 @@
 
 范围：
 
-- 要改：`App/Composition/Translate/Vendors+Registration.swift`（四行）；`Plugins/Translate/DeepL/DeepLVendor.swift` 与 `ProviderKind.deepL`（费用一句、`note`、`signUp`，以及决策 9 的密钥核对；连同 `DeepLVendorTests`、`DeepLFlowTests`、`RequestReviewTests` 里写着旧话的断言）；`specs/native-toolkit/design/translate.md`；`Services/ExternalRequests/RequestSummary.swift` 只改 `ServiceFee.quota` 那句文字为「计入免费额度」；`Verification/StageReports/combos.json` 与 `Tests/ReleaseMatrix/MatrixTests.swift` 里的翻译名单；`README.md`；谷歌出处图放进应用资源；`specs/native-toolkit/spec.md` 5.5 节（建议首批那一段、API-01、API-02、服务表）与第 8 条决策、待定 5；`analysis/08-translation-apis.md` 末尾补「2026-12-25 复核」一节；应用测试。
+- 要改：`App/Composition/Translate/Vendors+Registration.swift`（四行）；`Plugins/Translate/DeepL/DeepLVendor.swift` 与 `ProviderKind.deepL`（费用一句、`note`、`signUp`，以及决策 9 的密钥核对；连同 `DeepLVendorTests`、`DeepLFlowTests`、`RequestReviewTests` 里写着旧话的断言）；`specs/native-toolkit/design/translate.md`；`Services/ExternalRequests/RequestSummary.swift` 只改 `ServiceFee.quota` 那句文字为「计入免费额度」；`scripts/stage-reports/combos.json` 与 `Tests/ReleaseMatrix/MatrixTests.swift` 里的翻译名单；`README.md`；谷歌出处图放进应用资源；`specs/native-toolkit/spec.md` 5.5 节（建议首批那一段、API-01、API-02、服务表）与第 8 条决策、待定 5；`docs/research/08-translation-apis.md` 末尾补「2026-12-25 复核」一节；应用测试。
 - 不许碰：四家的实现、界面代码。
 
 要点：

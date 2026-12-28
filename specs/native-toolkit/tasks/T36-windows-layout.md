@@ -8,7 +8,7 @@
 
 背景：定位原窗口，按权限和排除名单执行单窗布局、间距、大小、比例循环和还原。
 
-范围：Plugins/Windows/Layouts、Plugins/Windows/Commands 与宿主窗口命令登记及对应测试。不改其他插件或组件的内部实现及系统设置。参照[任务索引](README.md)与[窗口专项](../../../analysis/11-window-management.md)。
+范围：Plugins/Windows/Layouts、Plugins/Windows/Commands 与宿主窗口命令登记及对应测试。不改其他插件或组件的内部实现及系统设置。参照[任务索引](README.md)与[窗口专项](../../../docs/research/11-window-management.md)。
 
 需求范围：CTL-01、CTL-04、WIN-01 至 WIN-08。以本卡职责为界。
 

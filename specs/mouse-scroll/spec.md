@@ -515,7 +515,7 @@ public protocol ScrollSession: AnyObject, Sendable {
 
 ### 10. 设置页
 
-一页，不分签。画板已定稿（`design/f_mouse.py`，MouseSet 等），文字与样子以画板为准，这里是内容：
+一页，不分签。画板已定稿（`docs/design/f_mouse.py`，MouseSet 等），文字与样子以画板为准，这里是内容：
 
 ```
 ┌ 鼠标 ───────────────────────────────────── ( ●) ───┐ 功能的总开关

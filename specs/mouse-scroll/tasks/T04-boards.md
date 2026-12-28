@@ -6,9 +6,9 @@
 
 范围：
 
-- 要改：新建 `design/f_mouse.py`；`design/run.py` 的 `PAGES` 加一项；`design/README.md` 的文件表加一行；`design/copy-audit.json` 按现有格式补这一组的文字；`design/boards.md` 由脚本生成，不手改。
-- 不许碰：别的画板文件；`design/lib.py`、`ui.py` 等公共部件（不够用就写进报告）；任何代码。
-- 可参照：`design/f_win.py` 的设置页、权限条、排除应用列表与询问窗。
+- 要改：新建 `docs/design/f_mouse.py`；`docs/design/run.py` 的 `PAGES` 加一项；`docs/design/README.md` 的文件表加一行；`docs/design/copy-audit.json` 按现有格式补这一组的文字；`docs/design/boards.md` 由脚本生成，不手改。
+- 不许碰：别的画板文件；`docs/design/lib.py`、`ui.py` 等公共部件（不够用就写进报告）；任何代码。
+- 可参照：`docs/design/f_win.py` 的设置页、权限条、排除应用列表与询问窗。
 
 要画的，每张浅色、深色各一：
 
@@ -31,6 +31,6 @@
 
 完成标准：
 
-- [ ] `python3 design/run.py` 跑完，「超界」列表为空，没有逐张报出的问题（离屏渲染，不开窗口）
-- [ ] `grep -c 'Mouse' design/boards.md` 不少于 6
+- [ ] `python3 docs/design/run.py` 跑完，「超界」列表为空，没有逐张报出的问题（离屏渲染，不开窗口）
+- [ ] `grep -c 'Mouse' docs/design/boards.md` 不少于 6
 - [ ] 图交给用户看过，挑定的写法记在规格第 10 节

@@ -1,0 +1,5 @@
+{
+  "shape": "single",
+  "source": ["App", "AppTests", "Config", "Packages"],
+  "exceptions": []
+}

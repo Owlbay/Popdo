@@ -1,6 +1,6 @@
 # 全部快捷键：任务卡总览
 
-规格见 [../spec.md](../spec.md)，画板在 `design/f_keys.py`。卡号 K01–K15。每张卡是一个能单独提交、单独回退的单元：做完能编译，自己那部分测试通过。
+规格见 [../spec.md](../spec.md)，画板在 `docs/design/f_keys.py`。卡号 K01–K15。每张卡是一个能单独提交、单独回退的单元：做完能编译，自己那部分测试通过。
 
 规格已于 2026-12-24 定稿，同日与[框架扩展设计](../../native-toolkit/design/framework.md)对齐。框架卡 F01 至 F12 在 [specs/native-toolkit/tasks](../../native-toolkit/tasks)。现在的情况：
 
@@ -65,7 +65,7 @@ builder **不许**：发送按键、打开系统设置、请求权限、读真�
 | [K10](K10-registration.md) | 功能 | 登记与接线（键 10） | opus | K05、K09、F03、F04、F06、F08、F09 | `App/Composition`、`HotkeyCenter.recheck()` |
 | [K11](K11-key-lookup.md) | 功能 | 按键查找（键 9 的面板这一边） | opus | K10、F09 | `Plugins/Shortcuts/Map` |
 | [K12](K12-shortcuts-page.md) | 底座 | 快捷键页改用目录的说法，补齐定位，加面板入口 | opus | K10、F06、F09 | `App/ShortcutSettings`、侧栏 |
-| [K13](K13-spec-sync.md) | 文档 | 同步两份规格，登记画板 | sonnet | 规格定稿；工作区里别人暂存的规格改动提交之后 | `specs/native-toolkit`、`specs/interface`、`design/run.py` |
+| [K13](K13-spec-sync.md) | 文档 | 同步两份规格，登记画板 | sonnet | 规格定稿；工作区里别人暂存的规格改动提交之后 | `specs/native-toolkit`、`specs/interface`、`docs/design/run.py` |
 | [K14](K14-acceptance.md) | 验收 | 真机补测与整体验收 | opus | K10、K11、K12、K15 | 只写验收记录 |
 | [K15](K15-hidden-fixed-keys.md) | 目录 | 没列出的固定按键也说得清是谁的 | opus | K10、K11、K12 | 见卡 |
 
@@ -121,7 +121,7 @@ flowchart LR
 | 2 | K09 | K05、F02。宿主能力用替身，不等 F06、F08、F09 |
 | 3 | K10 | K09，以及 F04、F06、F08、F09 |
 | 4 | K11、K12 | K10。K11 只改组件，K12 只改快捷键页，文件不重叠 |
-| 任意 | K13 | 只动文档和 `design/run.py`，与代码卡无交集 |
+| 任意 | K13 | 只动文档和 `docs/design/run.py`，与代码卡无交集 |
 | 最后 | K14 | 等用户指定时间 |
 
 每张卡里「要屏幕」的命令由主会话在用户离开时补跑，通过了才提交涉及应用层的卡（K10、K12）和改了 `HotkeyCenter` 的部分。只动包内、自己那部分测试已通过的卡（K05、K09、K11）不必等。

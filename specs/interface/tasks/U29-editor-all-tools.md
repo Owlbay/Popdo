@@ -6,7 +6,7 @@
 
 ## 范围
 
-要改：`Packages/Toolkit/Sources/Plugins/Capture/Editor/{Document,EditorBars,EditorWindow}.swift`；`Tests/CaptureEditorTests`、`Tests/EditorOffscreenTests` 与 `AppTests` 里受影响的编辑用例；编辑的画板 `design/ui2.py`、`design/f_long.py`（只动编辑那几块，截图那几块归 U28）、`design/boards.md`、`design/copy-audit.json`。
+要改：`Packages/Toolkit/Sources/Plugins/Capture/Editor/{Document,EditorBars,EditorWindow}.swift`；`Tests/CaptureEditorTests`、`Tests/EditorOffscreenTests` 与 `AppTests` 里受影响的编辑用例；编辑的画板 `docs/design/ui2.py`、`docs/design/f_long.py`（只动编辑那几块，截图那几块归 U28）、`docs/design/boards.md`、`docs/design/copy-audit.json`。
 不许碰：`Plugins/Capture/Shot`（U28 同时在改）、契约。
 
 ## 要点

@@ -8,7 +8,7 @@ import ToolkitTestSupport
 
 private let files = "Packages/Toolkit/Sources/Plugins/Search/Files", common = "Packages/Toolkit/Sources/Plugins/Search/Common", look = "Packages/Toolkit/Sources/Shared/Look"
 
-/// 「文件」与「不查找」两组设置，和从它们弹出来的几张表单。588 是设置窗平时的宽度，362 是窗口最小、英文侧栏放宽以后剩下的。写法见 `Verification/Languages/README.md`。
+/// 「文件」与「不查找」两组设置，和从它们弹出来的几张表单。588 是设置窗平时的宽度，362 是窗口最小、英文侧栏放宽以后剩下的。写法见 `scripts/languages/README.md`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     private let bench = FilesBench()
     private static let own = ["vendor", ".git", "node_modules", ".build", "*.tmp", "iTerm", "Contracts", "Notes", "Archive", "Downloads", "ct", "warning"]

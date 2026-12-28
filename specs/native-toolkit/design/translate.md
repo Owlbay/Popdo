@@ -400,7 +400,7 @@ sequenceDiagram
 | 计费标记 | `isMetered = true` | `isMetered = true` |
 | 错误 | 401、403 → `badKey`；456 → `quota(.monthly)`；429、529 → `rateLimited`；413 → `tooLong`（没超过已知上限时 → `server`）；5xx → `server` | 业务码 108、202 → `badKey`；206 → `clockSkew`；401 → `quota(.balance)`；411、412 → `rateLimited`；102 → `unsupported`（说不准是哪一门时 → `server`）；103 → `tooLong`（没超过已知上限时 → `server`）；110 → `forbidden`；其余非 0 → `server` |
 
-- 上表的端点、语言代码、业务码取自 [analysis/08](../../../analysis/08-translation-apis.md)，T29、T30 已对着官方公开文档逐项核对（规格 5.5 节要求），没有真的调用过。DeepL 的更新日志写明 50 段上限 2022 年已取消，规格 API-02 仍写着，照规格拦。
+- 上表的端点、语言代码、业务码取自 [docs/research/08](../../../docs/research/08-translation-apis.md)，T29、T30 已对着官方公开文档逐项核对（规格 5.5 节要求），没有真的调用过。DeepL 的更新日志写明 50 段上限 2022 年已取消，规格 API-02 仍写着，照规格拦。
 - 不带任何附加上下文字段（DeepL 的 `context` 不用）。DeepL 目标语要带变体：英语按系统地区取 `EN-US` 或 `EN-GB`，葡萄牙语同理，中文是 `ZH-HANS`、`ZH-HANT`。
 - 有道的「长度」按 UTF-16 码元数算，签名截取与 5,000 上限用同一个算法；理由是三种算法里它最大，用它卡上限不会放过超长输入。官方没写单位，签名处的**待真实联调**（含表情与组合字符的 21 字符样本），算法集中在一个函数里，换单位只改一处。
 - DeepL 的密钥带 `:fx`（一定是免费的）、套餐却选了 Pro 时，在确认之后、发出之前拦下，写「密钥是 Free 的，套餐选了 Pro」加「服务设置…」。选了 Free、密钥不带 `:fx` 时照发：官方没说新的免费档带不带。被拒了也不去试另一个主机（API-01）。

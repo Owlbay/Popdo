@@ -2,7 +2,7 @@
 
 状态：已定稿（2026-12-25）
 
-画板：`design/f_clip.py`，用 `python3 design/show.py f_clip` 渲染到 `build/design/png/f_clip/`。新画 ClipSettingsUnlimited、ClipSettingsByKind、ClipCleanup、ClipCleanupStates、ClipFirstForever、ClipFirstAgain，改了 ClipSettings、ClipSettingsOff、ClipDialogs、ClipStates。
+画板：`docs/design/f_clip.py`，用 `python3 docs/design/show.py f_clip` 渲染到 `build/design/png/f_clip/`。新画 ClipSettingsUnlimited、ClipSettingsByKind、ClipCleanup、ClipCleanupStates、ClipFirstForever、ClipFirstAgain，改了 ClipSettings、ClipSettingsOff、ClipDialogs、ClipStates。
 任务卡：[tasks/README.md](tasks/README.md)。
 
 用户原话（2026-12-25）：「剪贴板 需要支持 无限 时间条数容量 以及 占用以及支持定制化清理」。
@@ -227,7 +227,7 @@ M1、8 GB 上会慢几倍，仍在可接受范围，实际数字归真机验收�
 | 同上 8.4 剪贴板历史一行、8.5 | 库格式与「磁盘剩余不到 1 GB」 |
 | `specs/native-toolkit/design/clipboard.md` 第 2 至 9、11、14 节 | 设置值、库版本 2、入库与配额、清除与调低、文案、分页、设置区、性能、测试；加一行指向本文 |
 | `specs/interface/revisions.md` HIS-07 | 档位 |
-| `design/boards.md` | 重新生成 |
+| `docs/design/boards.md` | 重新生成 |
 
 ### 10. 对外接口
 

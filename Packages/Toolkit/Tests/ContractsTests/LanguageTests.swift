@@ -15,7 +15,7 @@ import Testing
     // MARK: 还没搬的目录
 
     static let unmoved: [String] = {
-        let file = 界面用词.root.appending(path: "Verification/Languages/unmoved.txt")
+        let file = 界面用词.root.appending(path: "scripts/languages/unmoved.txt")
         return (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? ["读不到 unmoved.txt"]
     }()
     /// 列了上级就包括它下面的全部。
@@ -433,7 +433,7 @@ import Testing
             wrong += unused.map { "\(file) 代码已不用，删掉：\($0)" } + doubled.map { "\(file) 只差占位符，有代码已不用的，删掉：\($0)" }
         }
         #expect(count > 0)
-        #expect(wrong.isEmpty, "先编译，再运行 Verification/Languages/sync.sh <模块>：\n\(wrong.sorted().joined(separator: "\n"))")
+        #expect(wrong.isEmpty, "先编译，再运行 scripts/languages/sync.sh <模块>：\n\(wrong.sorted().joined(separator: "\n"))")
     }
 
     @Test func 每条译文都齐全() throws {

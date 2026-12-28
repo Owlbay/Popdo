@@ -9,7 +9,7 @@
 - 要改
   - 新建 `Packages/Toolkit/Tests/ContractsTests/LanguageTests.swift`（套件「界面多语言」）。
   - `Packages/Toolkit/Tests/ContractsTests/WordingTests.swift`：别名的认法支持 `synonyms(…)`；字面量扫描器给新套件共用。
-  - 新建 `Verification/Languages/`：`unmoved.txt`（「还没搬的目录」清单）、`sync.sh`、`review.py`、`README.md`。
+  - 新建 `scripts/languages/`：`unmoved.txt`（「还没搬的目录」清单）、`sync.sh`、`review.py`、`README.md`。
   - `Config/App.xcconfig`：加 `SWIFT_EMIT_LOC_STRINGS = YES`。
 - 不许碰：产品源码。
 
