@@ -415,14 +415,15 @@ extension SearchModel {
         #expect(await type("\(bench.root)/工作/设置", in: panel) && !model.showsModes)
         #expect(await soon { !model.isLoading } && Set(model.rows.map(\.id.item)).isSuperset(of: [app, image]), "\(model.rows.map(\.id.item))")
     }
-    /// 索引不收应用。文件夹在搜索范围里、系统搜索又关着时，更深处的应用找不到，一直如此。
-    @Test func 停在文件模式进了文件夹_更深处的应用靠系统搜索也列() async throws {
+    /// 索引不收应用：系统搜索开着时靠它，关着时当场往下找。
+    @Test(arguments: [true, false]) func 停在文件模式进了文件夹_更深处的应用也列(isSystemOn: Bool) async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(bench.app.searchModes), model = panel.model; defer { model.close() }
+        if !isSystemOn { bench.spotlight.turnOff() }
         let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/工具/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
         bench.app.launch(); #expect(await bench.scanned())
-        #expect(model.step(1) && model.mode == .files); bench.spotlight.hold()
-        let asked = bench.spotlight.asked; model.type("\(bench.root)/工作/设置"); #expect(await soon { bench.spotlight.asked > asked })
-        bench.spotlight.release(asked, [app], kind: .folder)
+        #expect(model.step(1) && model.mode == .files); if isSystemOn { bench.spotlight.hold() }
+        let asked = bench.spotlight.asked; model.type("\(bench.root)/工作/设置")
+        if isSystemOn { #expect(await soon { bench.spotlight.asked > asked }); bench.spotlight.release(asked, [app], kind: .folder) }
         #expect(await soon { !model.isLoading && Set(model.rows.map(\.id.item)) == [app, image] } && model.mode == .files, "\(model.rows.map(\.id.item))")
     }
     @Test func 动作层里写着进入的键_按下去只进一层() async throws {

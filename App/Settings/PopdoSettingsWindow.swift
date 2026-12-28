@@ -104,8 +104,15 @@ struct PopdoSettingsView: View {
             .environment(\.searchMark, model.mark)
             .background(.page)
         }
-        .onChange(of: model.current?.title) { if let title = model.current?.title { setTitle(title) } }
+        .background { if let title = model.current?.title { TitleSetter(title: title, set: setTitle) } }
         // 与系统各应用一致的查找键。
         .background { if model.current?.hasFind != true { Button(tr("查找")) { model.find() }.keyboardShortcut("f").hidden() } }
     }
+}
+
+/// 标题跟着当前页。不用 `onChange`、`task(id:)`：连按方向键时两次换页落在同一帧，它们会丢掉后一次，标题停在上一页（实测）。
+private struct TitleSetter: NSViewRepresentable {
+    let title: String, set: (String) -> Void
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) { set(title) }
 }

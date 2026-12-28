@@ -212,6 +212,8 @@ import Words
         // 点开头的文件夹里面，系统搜索多半不收，却不会说。
         return indexed?.isEmpty != false || level.contents.path.contains("/.")
     }
+    /// 索引答得再肯定也不含应用。没有系统搜索时，要另外往下找一遍；筛选只要别的，就不必找。
+    var missesApps: Bool { query.category == nil && query.types.isEmpty && query.sizes.isEmpty && (query.extensions.isEmpty || query.extensions.contains { $0.lowercased() == "app" }) }
     /// 索引答得上来。这个文件夹本身被规则略过了的，它答的「没有」不算数，见 `FilesComponent.goDeeper`。
     var isAnswered: Bool { hasAnswer && (!answer.hits.isEmpty || !answer.counts.isEmpty && answer.counts.values.allSatisfy(\.isExact)) }
     /// 还没扫完，过一会儿再问能多出来。
