@@ -142,6 +142,23 @@ private struct CleanupFailure: Error {}
         #expect(CommandSearch.ranked([all[1]], query: "工具箱", pluginTitle: { _ in "工具箱" }).map(\.level) == [3])
         #expect(CommandSearch.rank(all, query: "截图 录屏").isEmpty)
     }
+
+    /// 规格 phrases 决策 14：转写好了再比，与每次现转的逐条一样。
+    @Test func 自己拿着转写好的名称_比出来与原来一样() {
+        let items = [["全屏截图"], ["区域截图", "截图", "Snip"], ["截图翻译"], ["钉住", "钉图", "置顶"], ["截图识字", "OCR"], ["识字 截图说明"], ["Café Ｍｅｎｕ"], ["  两头空格 "], ["截图"], [""], []]
+        // 没有名称的一条，清单里写不出来：用一个什么都碰不上的代替。
+        let actions = items.enumerated().map { ActionDescriptor(id: ActionID("\($0)"), title: $1.first ?? "※", aliases: Array($1.dropFirst())) }
+        let names = CommandSearch.Prepared(items)
+        let queries = ["", "  ", "截图", " 截图 ", "jt", "JTF", "zd", "quyu", "jietu", "t", "ocr", "ＯＣＲ", "cafe", "menu", "两头", "识字 截图", "截图 识字", "识字　 截图", "截图 ocr", "snip 区域", "截图 录屏", "录屏"]
+        for query in queries {
+            let old = CommandSearch.ranked(actions, query: query), new = CommandSearch.ranked(names, query: query)
+            #expect(new.map(\.index) == old.map { Int($0.action.id.rawValue)! } && new.map(\.level) == old.map(\.level), "\(query)")
+        }
+        // 上面两边都空也算一样，这里钉住几个真有结果的：别名、拼音首字母、分词。
+        #expect(CommandSearch.ranked(names, query: "截图").map(\.level) == [0, 0, 1, 1, 3, 3])
+        #expect(CommandSearch.ranked(names, query: "zd").map(\.index) == [3] && CommandSearch.ranked(names, query: "zd").map(\.level) == [2])
+        #expect(CommandSearch.ranked(names, query: "截图 ocr").map(\.index) == [4] && CommandSearch.ranked(names, query: "录屏").isEmpty)
+    }
 }
 
 /// 多语言规格第 7 节。真实的名称在应用测试「中英互搜」里查。
