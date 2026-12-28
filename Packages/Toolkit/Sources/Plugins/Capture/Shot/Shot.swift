@@ -192,6 +192,8 @@ import Words
                 return nil
             default: try await services.clipboard.write(.image(image))
             }
+            // 走到这里的只有复制和保存；交给别的工具的在上面已经返回。
+            handoff?.announceCaptured(image, from: services.owner, target: target)
             return .image(image)
         } catch { image.release(); throw error }
     }

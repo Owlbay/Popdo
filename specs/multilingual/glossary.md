@@ -106,6 +106,12 @@
 | 取消鼠标穿透 | Turn Off Click-Through | 动作 `capture.pin.cancelThrough` | click-through, make pins clickable, pins not clickable | 139 | main | 穿透一律 Click-Through |
 | 关闭全部贴图… | Close All Pins… | 动作 `capture.pin.closeAll` | close pins, remove pins | 93 | main | — |
 | 全部关闭… | Close All… | 短名 `capture.pin.closeAll@settings` | — | 64 | main | 「关闭全部贴图…」在「正在运行」页的短名 |
+| 拖放架 | Shelf | 组件 `capture.shelf` | — | 31 | feat/capture-shelf | 功能页、菜单栏那一行、旁白的名称 |
+| 放上拖放架 | Add to Shelf | 动作 `capture.shelf.add` | drop shelf, screenshot shelf, drag and drop, clothesline | 74 | feat/capture-shelf | — |
+| 显示或隐藏拖放架 | Show or Hide Shelf | 动作 `capture.shelf.toggle` | drop shelf, screenshot shelf, drag and drop, clothesline | 115 | feat/capture-shelf | — |
+| 用键盘操作拖放架 | Control Shelf with Keyboard | 动作 `capture.shelf.focus` | — | 169 | feat/capture-shelf | — |
+| 清空拖放架 | Clear Shelf | 动作 `capture.shelf.clear` | — | 66 | feat/capture-shelf | — |
+| 清理拖放架的临时图片 | Clean Up Temporary Shelf Images | 动作 `capture.shelf.sweep`（内部，不显示） | — | 206 | feat/capture-shelf | — |
 
 ### 编辑
 
@@ -125,6 +131,8 @@
 | 文字 | Text | 动作 `capture.editor.text` | — | 26 | main | — |
 | 编号 | Number | 动作 `capture.editor.number` | — | 49 | main | — |
 | 裁剪 | Crop | 动作 `capture.editor.crop` | — | 30 | main | — |
+| 水印 | Watermark | 动作 `capture.editor.watermark` | — | 66 | feat/capture-shelf | 编辑工具 |
+| 在窗口中编辑 | Mark Up in Window | 短名 `capture.editor.open@pinMenu` | — | 117 | feat/capture-shelf | 贴图菜单里另开编辑窗口 |
 | 选用「%@」 | Use “%@” | 固定键 `capture.editor.key.tool.*` | — | 64 | main | %@ 是上面的工具名 |
 | 选图片 | Choose Image | 固定键 `capture.editor.key.pickImage` | — | 87 | main | — |
 | 复制并关闭 | Copy and Close | 固定键 `capture.editor.key.copyAndClose` | — | 96 | main | — |
@@ -315,6 +323,58 @@
 | 只用系统自带 | Use Built-In Services Only | `ServicesPage.swift:27、28`、`RequestReviewSheet.swift:64`（3 处） | main | 不外发，只用 macOS 自带的 |
 | Esc 取消 | Esc to cancel | `KeyCapture.swift:125`、`MapView.swift:21`、`ActiveSelection.swift:38、40、41`（5 处） | main | 是提示不是按钮，只大写句首；放在别的提示后面也这样写 |
 
+### 水印与拖放架
+
+两块新界面的词放在一起；已在别处收过的（复制、保存…、移除、更多、不透明度、完成等）照原条目。
+
+| 中文 | 英文 | 用在哪 | 来源 | 备注 |
+|---|---|---|---|---|
+| 平铺 | Tiled | 水印样式条 | feat/capture-shelf | 排法：铺满整张图 |
+| 单条 | Single | 水印样式条 | feat/capture-shelf | 排法：居中一条 |
+| 排法 | Arrangement | 水印样式条 | feat/capture-shelf | — |
+| 描边 | Outline | 水印样式条 | feat/capture-shelf | 字外加一圈反差色 |
+| 疏密 | Spacing | 水印样式条 | feat/capture-shelf | 平铺时的间隔 |
+| 疏 | Wide | 水印样式条 | feat/capture-shelf | 旁白念的 |
+| 密 | Tight | 水印样式条 | feat/capture-shelf | 旁白念的 |
+| 显示水印 | Show Watermark | 水印样式条 | feat/capture-shelf | — |
+| 水印文字 | Watermark Text | 水印文字框 | feat/capture-shelf | 悬停提示与旁白 |
+| 输入水印文字 | Text | 水印文字框 | feat/capture-shelf | 占位字 |
+| 编辑中 | Editing | 贴图上直接编辑时的未保存清单 | feat/capture-shelf | — |
+| 样式 | Style | 拖放架设置 | feat/capture-shelf | — |
+| 卡片 | Cards | 拖放架设置 | feat/capture-shelf | 样式 |
+| 把手 | Tab | 拖放架设置 | feat/capture-shelf | 样式 |
+| 晾衣绳 | Clothesline | 拖放架设置 | feat/capture-shelf | 样式 |
+| 位置 | Position | 拖放架设置 | feat/capture-shelf | — |
+| 左上 | Top Left | 拖放架设置 | feat/capture-shelf | 位置；窗口布局另叫「左上角」 |
+| 右上 | Top Right | 拖放架设置 | feat/capture-shelf | — |
+| 左下 | Bottom Left | 拖放架设置 | feat/capture-shelf | — |
+| 右下 | Bottom Right | 拖放架设置 | feat/capture-shelf | — |
+| 自动收起 | Auto-Collapse | 拖放架设置 | feat/capture-shelf | — |
+| 5 秒 | 5 Seconds | 拖放架设置 | feat/capture-shelf | — |
+| 10 秒 | 10 Seconds | 拖放架设置 | feat/capture-shelf | — |
+| 30 秒 | 30 Seconds | 拖放架设置 | feat/capture-shelf | — |
+| 不收起 | Never | 拖放架设置 | feat/capture-shelf | — |
+| 指针停在屏幕顶边时显示 | Show When Pointer Rests at Top Edge | 拖放架设置 | feat/capture-shelf | 只在晾衣绳样式出现 |
+| 复制为文件 | Copy as File | 缩略图菜单 | feat/capture-shelf | — |
+| 交还键盘 | Return Keyboard to App | 拖放架的固定键 | feat/capture-shelf | — |
+| 拖放架的图片 | Shelf image | 缩略图的旁白与任务名 | feat/capture-shelf | — |
+| 拖放架的缩略图 | Shelf thumbnail | 记账名称 | feat/capture-shelf | — |
+| 拖出时的临时图片 | Temporary images for dragging | 权限与数据 | feat/capture-shelf | — |
+| 写临时图片 | Writing temporary image | 任务名 | feat/capture-shelf | — |
+| 整理拖放架的图片 | Preparing shelf image | 任务名 | feat/capture-shelf | — |
+| 读取拖放架的图片 | Reading shelf image | 任务名 | feat/capture-shelf | — |
+| 拖放架，%lld 张 | Shelf, %lld image ／ Shelf, %lld images | 把手的旁白 | feat/capture-shelf | 单数 ／ 复数 |
+| 已放上拖放架 | Added to shelf | 旁白 | feat/capture-shelf | — |
+| 已移出拖放架 | Removed from shelf | 旁白 | feat/capture-shelf | — |
+| 已清空拖放架 | Shelf cleared | 旁白 | feat/capture-shelf | — |
+| 拖放架满了，移出最旧的 %lld 张 | Shelf full. Removed %lld oldest image. ／ Shelf full. Removed %lld oldest images. | 旁白 | feat/capture-shelf | 单数 ／ 复数 |
+| 没有放上拖放架 | Couldn’t Add to Shelf | 主动上架失败的标题 | feat/capture-shelf | — |
+| 图太大，放不上拖放架 | This image is too large for the shelf | 失败原因 | feat/capture-shelf | — |
+| 图片读不出来 | Couldn’t read the image | 失败原因 | feat/capture-shelf | — |
+| 没有写成临时图片 | Couldn’t write the temporary image | 失败原因 | feat/capture-shelf | — |
+| 磁盘空间不足，没有写成临时图片 | Not enough disk space to write the temporary image | 失败原因 | feat/capture-shelf | — |
+| 没有地方存临时图片，不能拖出 | Can’t drag this out because there’s nowhere to store temporary images | 缩略图悬停提示 | feat/capture-shelf | — |
+
 ### 页面、分组与设置项
 
 | 中文 | 英文 | 用在哪 | 来源 | 备注 |
@@ -500,6 +560,7 @@
 | 编辑 | Edit | `menu.edit` | `MainMenu.swift:15` | 菜单栏的「编辑」菜单 |
 | 放大 | Zoom In | `view.zoomIn` | `EditorBars.swift:495`、`EditorComponent.swift:26`、`PinComponent.swift:401`（固定键 `capture.editor.key.zoomIn`） | 看图时放大 |
 | 缩小 | Zoom Out | `view.zoomOut` | `EditorBars.swift:494`、`EditorComponent.swift:27`、`PinComponent.swift:401`（固定键 `capture.editor.key.zoomOut`） | 看图时缩小 |
+| 收起 | Collapse | `shelf.collapse` | 拖放架的收起按钮与固定键 | 卡片收成把手，晾衣绳整条收走；收掉一条提示仍是第 2 节的 Dismiss |
 | 窗口 | Window | `window.one` | `MainMenu.swift:20`、`PanelView.swift:27`、`PrepBar.swift:55`、`LiveTargets.swift:66` | 菜单栏的「窗口」菜单，或单独一扇窗 |
 | 文件 | File | `file.one` | `HistoryPanelView.swift:174` | 单个文件 |
 | 网址 | Link | `link.one` | `HistoryPanelView.swift` | 单条网址的旁白 |

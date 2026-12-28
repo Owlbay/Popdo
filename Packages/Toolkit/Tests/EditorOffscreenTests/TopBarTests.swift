@@ -19,7 +19,7 @@ import ToolkitTestSupport
     private func menu(_ desk: Desk) -> [String] { desk.bar.menu().items.map { $0.isSeparatorItem ? "-" : $0.title } }
 
     @Test(arguments: [(300, 200), (680, 5264)]) func 刚打开时全部摆在外面_互不相碰(_ image: (Int, Int)) async throws {
-        #expect(Tool.bar == [.select, .pen, .highlight, .mosaic, .redact, .arrow, .line, .rectangle, .ellipse, .text, .number, .crop])
+        #expect(Tool.bar == [.select, .pen, .highlight, .mosaic, .redact, .arrow, .line, .rectangle, .ellipse, .text, .number, .watermark, .crop])
         let desk = try opened(image: image), frames = buttons(desk).map(\.frame)
         #expect(names(desk) == Self.all && menu(desk) == Self.own)
         #expect(desk.bar.bounds.width >= desk.bar.fullWidth && zip(frames, frames.dropFirst()).allSatisfy { $0.maxX < $1.minX } && desk.bar.bounds.contains(frames.last!))

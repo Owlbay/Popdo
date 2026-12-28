@@ -11,7 +11,7 @@ final class Kit: ScriptedComponent {
     static var script = Script()
     nonisolated static let markup = [("pen", "画笔", "scribble"), ("highlight", "荧光笔", "highlighter"), ("mosaic", "马赛克", "checkerboard.rectangle"), ("redact", "遮挡", "rectangle.fill"),
                                      ("arrow", "箭头", "arrow.up.right"), ("line", "直线", "line.diagonal"), ("rectangle", "矩形", "rectangle"), ("ellipse", "椭圆", "oval"),
-                                     ("text", "文字", "t.square"), ("number", "编号", "1.circle"), ("crop", "裁剪", "crop")]
+                                     ("text", "文字", "t.square"), ("number", "编号", "1.circle"), ("watermark", "水印", "drop"), ("crop", "裁剪", "crop")]
     nonisolated static let others = [("ocr", "OCR", "text.viewfinder"), ("translate", "翻译", "translate"), ("pin", "钉住", "pin")]
     nonisolated static let lives = [("scroll", "长截图", "arrow.up.and.down.text.horizontal"), ("video", "录屏", "video"), ("gif", "录动图", "photo.stack")]
     nonisolated static let manifest = ComponentManifest(id: "test.kit", title: "全部工具", enabledByDefault: true, actions: markup.enumerated().map { index, tool in
@@ -53,7 +53,7 @@ extension 附属卡 { @MainActor @Suite struct 工具条摆放 {
 
     @Test(arguments: [1024.0, 1280, 1512]) func 全部开着时都摆在外面_没有更多(_ width: Double) async throws {
         let table = Table(width: width, with: Kit.self), task = try await table.open()
-        let groups = [Kit.ids[..<11], Kit.ids[11..<14], Kit.ids[14..<17], Kit.ids[17...], ["cancel", "copy"]]
+        let groups = [Kit.ids[..<12], Kit.ids[12..<15], Kit.ids[15..<18], Kit.ids[18...], ["cancel", "copy"]]
         #expect(row(table) == Array(groups.joined(separator: ["|"])))
         #expect(try isInside(table) && table.button("more") == nil && table.container!.frame.width <= 1004)
         #expect(table.buttons.map(\.toolTip) == Kit.names + ["取消（Esc）", "复制（⏎）"])
@@ -75,7 +75,7 @@ extension 附属卡 { @MainActor @Suite struct 工具条摆放 {
         #expect(try isInside(table))
         #expect(table.buttons.suffix(3).map { $0.identifier!.rawValue } == ["more", "cancel", "copy"] && row(table).suffix(4) == ["more", "|", "cancel", "copy"])
         // 收起了标注的话，它们仍是一排图标，排在最前。
-        let marks = max(11 - outside.count, 0)
+        let marks = max(12 - outside.count, 0)
         #expect(menu.items.filter { $0.submenu != nil }.map { $0.submenu!.items.count } == (marks > 0 ? [marks] : []))
         #expect((menu.items[0].submenu?.presentationStyle == .palette) == (marks > 0))
         #expect(menu.items.first?.isSeparatorItem == false && menu.items.last?.isSeparatorItem == false)

@@ -371,6 +371,17 @@
         }
       }
     },
+    "编辑中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editing"
+          }
+        }
+      },
+      "comment" : "未保存清单里这一项的状态"
+    },
     "缺少权限，在「%@」里允许" : {
       "localizations" : {
         "en" : {

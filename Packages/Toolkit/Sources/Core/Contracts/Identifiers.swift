@@ -35,6 +35,8 @@ extension Identifier where Tag == EntryTag {
     public static var selectionToolbar: Self { "selectionToolbar" }
     public static var editorToolbar: Self { "editorToolbar" }
     public static var pinMenu: Self { "pinMenu" }
+    /// 贴图工具条上的铅笔：在贴图原处编辑，做完把图交还。
+    public static var pinInline: Self { "pinInline" }
     /// 系统选词服务（外部入口）。
     public static var service: Self { "service" }
     /// 主动拖入或粘贴（外部入口）。
@@ -47,9 +49,11 @@ extension Identifier where Tag == EntryTag {
     public static var settings: Self { "settings" }
     /// 启动后、开启后的后台恢复。只有宿主能用。
     public static var resume: Self { "resume" }
+    /// 截图收场：复制或保存成功之后，问谁要这张图。没有界面问它，动作因此不出现在工具栏和菜单里。
+    public static var captured: Self { "captured" }
     /// 上面全部常量。清单 `surfaces` 只能写自己定义的入口，写了这里面的会在登记时被剔除（见 `Catalog`）。
     public static var reserved: Set<Self> {
-        [.menu, .search, .hotkey, .selectionToolbar, .editorToolbar, .pinMenu, .service, .intake, .resultPanel, .pipeline, .settings, .resume]
+        [.menu, .search, .hotkey, .selectionToolbar, .editorToolbar, .pinMenu, .pinInline, .service, .intake, .resultPanel, .pipeline, .settings, .resume, .captured]
     }
 }
 extension Identifier where Tag == ScopeTag {

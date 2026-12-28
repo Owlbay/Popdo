@@ -1,6 +1,7 @@
 import AppKit
 @testable import CaptureEditor
 @testable import CapturePin
+@testable import CaptureShelf
 @testable import CaptureShot
 import Contracts
 import PluginRuntime
@@ -60,6 +61,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
     private var editors: [EditorController] { (app.runtime.liveInstance(of: "capture.editor") as? EditorComponent)?.editors ?? [] }
     private var pinning: PinComponent? { app.runtime.liveInstance(of: "capture.pin") as? PinComponent }
     private var pins: [PinComponent.Pin] { pinning?.pins ?? [] }
+    private var shelf: ShelfComponent? { app.runtime.liveInstance(of: "capture.shelf") as? ShelfComponent }
     private func button(_ id: String) -> ToolButton? {
         func find(_ view: NSView) -> ToolButton? { (view as? ToolButton).flatMap { $0.identifier?.rawValue == id ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
         return overlay?.overlay.toolbar.flatMap(find)
@@ -116,10 +118,11 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         return (pins.last!, place)
     }
     /// 用当前工具从左上拖到右下，盖住红块。
-    private func cover(_ editor: EditorController) {
+    private func cover(_ editor: EditorController) { cover(editor.view, in: editor.window) }
+    private func cover(_ view: NSView, in window: NSWindow) {
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) {
-            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: editor.view.convert(CGPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: editor.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
         }
         let area = Secret.block.insetBy(dx: -10, dy: -10)
         mouse(.leftMouseDown, area.minX, area.minY); mouse(.leftMouseDragged, area.midX, area.midY); mouse(.leftMouseDragged, area.maxX, area.maxY); mouse(.leftMouseUp, area.maxX, area.maxY)
@@ -188,11 +191,11 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
     @Test func 截图_钉住_停用截图与编辑_贴图照常用_关掉最后一张归零() async throws {
         let (pin, place) = try await shootAndPin()
         #expect(pin.panel.isVisible && abs(pin.panel.frame.midX - place.midX) <= 1 && abs(pin.panel.frame.midY - place.midY) <= 1)   // 贴在原处
-        #expect(titles(pin).contains("编辑") && app.systemEvents.isListening && board.string(forType: .string) == "旧内容")
+        #expect(titles(pin).contains("在窗口中编辑") && app.systemEvents.isListening && board.string(forType: .string) == "旧内容")
 
         try await app.runtime.disable(["capture.shot", "capture.editor"])
         #expect(pin.panel.isVisible && pins.count == 1 && holders() == ["capture.pin"])
-        #expect(!titles(pin).contains("编辑") && titles(pin).contains("复制"))
+        #expect(!titles(pin).contains { $0.contains("编辑") } && titles(pin).contains("复制"))
         #expect(!menu.contains { $0.contains("截图") || $0.contains("编辑") } && menu.contains("隐藏全部贴图"))
 
         try await run("capture.pin.hideAll")
@@ -208,6 +211,38 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         #expect(await eventually { holders() == ["capture.pin"] && app.ledger.entries().count == 1 })                                 // 复制用的那份已放掉
         press(13, "w", .command, in: pin.panel)
         #expect(pins.isEmpty && app.ledger.entries().isEmpty && !app.systemEvents.isListening && !NSApp.windows.contains { $0 is PinPanel && $0.isVisible })
+        try await finish()
+    }
+
+    /// 不另开窗口：在贴图上遮挡，完成后还是那一张，在原处。
+    @Test func 截图_钉住_在贴图上直接遮挡_完成后仍是这一张() async throws {
+        let (pin, _) = try await shootAndPin(), frame = pin.panel.frame, front = NSWorkspace.shared.frontmostApplication
+        (pin.panel.contentView as? PinBoard)?.isHovered = true
+        let pencil = try #require(pinning?.tools(for: pin).flatMap(\.self).compactMap { $0 as? NSButton }.first { $0.cell?.accessibilityLabel() == "编辑" })
+        pencil.sendAction(pencil.action, to: pencil.target)
+        // 编辑组件第一次用到才建，点下去要过一会儿才有。
+        var inlines: [InlineEditor] { (app.runtime.liveInstance(of: "capture.editor") as? EditorComponent)?.inlines ?? [] }
+        try #require(await eventually { inlines.first?.panel.isKeyWindow == true })
+        let canvas = try #require(inlines.first)
+        #expect(canvas.panel.frame == frame)
+        #expect(canvas.panel.parent === pin.panel)
+        #expect(editors.isEmpty)
+        #expect(NSWorkspace.shared.frontmostApplication == front)
+        press(7, "x", in: canvas.panel)
+        #expect(canvas.canvas.tool == .redact)
+        cover(canvas.view, in: canvas.panel)
+        #expect(canvas.canvas.document.marks.map(\.title) == ["遮挡"])
+        canvas.done()
+        #expect(await eventually { !pin.panel.isEditing })
+        #expect(await eventually { canvas.isClosed })
+        guard case .image(let image) = pin.content else { Issue.record("应为图片"); return }
+        try check(image.cgImage(), block: black)
+        #expect(pins.count == 1 && pins.first === pin)
+        #expect(pin.panel.isVisible && pin.panel.frame == frame)
+        #expect(!pin.panel.isKeyWindow)
+        #expect(!pin.isSaved)
+        #expect(await eventually { holders() == ["capture.pin"] })
+        #expect(await eventually { app.ledger.entries().count == 1 })   // 旧图已放掉
         try await finish()
     }
 
@@ -250,19 +285,38 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         try await finish()
     }
 
+    /// SHF-01：复制的自动上架，钉住的不自动上架，从贴图菜单主动放上。
+    @Test func 打开拖放架_截图复制后有一张_贴图菜单再放一张_关掉后归零() async throws {
+        try app.runtime.enable(["capture.shelf"])
+        _ = try await shoot()
+        try tap("copy")
+        try #require(await eventually { shelf?.items.count == 1 && app.center.sessions.isEmpty })
+        #expect(NSApp.windows.contains { $0 is ShelfPanel && $0.isVisible })
+
+        let (pin, _) = try await shootAndPin()
+        #expect(shelf?.items.count == 1)
+        try choose("放上拖放架", on: pin)
+        #expect(await eventually { shelf?.items.count == 2 })
+        #expect(pins.count == 1 && pin.panel.isVisible)
+
+        try await app.runtime.disable(["capture.shelf"])
+        #expect(shelf == nil && !holders().contains("capture.shelf") && !NSApp.windows.contains { $0 is ShelfPanel && $0.isVisible })
+        try await finish()
+    }
+
     /// XFR-01、PIN-03：下游只拿得到合成图，绕一圈回来也找不回被盖住的内容。
     @Test func 画布交给图钉_再从贴图编辑_起点是合成图() async throws {
         let (editor, _) = try await shootAndEdit()
         cover(editor)
         let offer = try #require(editor.canvas.offers.first { $0.id == "capture.pin.pin" })
         editor.handOff(offer)
-        #expect(await eventually { pins.count == 1 && editor.canvas.delivering == nil && editor.canvas.notice == nil })
+        #expect(await eventually { pins.count == 1 && editor.isClosed })                // 只留贴图
         guard case .image(let pinned) = pins[0].content else { Issue.record("应为图片"); return }
         try check(pinned.cgImage(), block: black)
-        #expect(!editor.isClosed && editor.canvas.document.marks.count == 1 && board.string(forType: .string) == "旧内容")
+        #expect(editors.isEmpty && board.string(forType: .string) == "旧内容")
 
-        try choose("编辑", on: pins[0])
-        #expect(await eventually { editors.count == 2 && editors[1].window.isKeyWindow })
+        try choose("在窗口中编辑", on: pins[0])
+        #expect(await eventually { editors.count == 1 && editors[0].window.isKeyWindow })
         let again = try #require(editors.last)
         #expect(again !== editor && again.canvas.document.marks.isEmpty && !again.canvas.canUndo && !again.canvas.isDirty)
         try check(again.canvas.backdrop.base.cgImage(), block: black)

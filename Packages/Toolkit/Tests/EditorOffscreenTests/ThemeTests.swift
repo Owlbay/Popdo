@@ -21,7 +21,7 @@ import Testing
             RunLoop.current.run(until: .now + 0.05)   // 样式条要等一轮才换成这个工具的；换着主题时不能挂起，只能嵌着跑
             return Offscreen.image(of: desk.window.contentView!.superview!).dataProvider!.data! as Data
         }
-        for tool in [Tool.pen, .mosaic, .crop] {
+        for tool in [Tool.pen, .mosaic, .watermark, .crop] {
             try themed {
                 let old = try desk(tool), before = bytes(old)
                 try themed(.all[1]) {
