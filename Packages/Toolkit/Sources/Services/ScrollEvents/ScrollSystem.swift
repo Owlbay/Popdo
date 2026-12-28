@@ -30,7 +30,7 @@ protocol ScrollTrust: Sendable {
     /// 系统答不答「能投递」。刚授权时可能还是旧话，不能只信它，见 `ScrollPosting`。
     var canPost: Bool { get }
 }
-/// 把一个小步投给目标进程。没有返回值：发不出去时系统也不说。
+/// 把一个小步投给目标进程，或把探针投给自己。没有返回值：发不出去时系统也不说。
 protocol ScrollPoster: Sendable {
     func post(_ event: CGEvent, to pid: Int32)
 }
@@ -38,7 +38,7 @@ protocol ScrollPoster: Sendable {
 enum ScrollWait: Sendable {
     /// 等时钟来一帧。
     case frame
-    /// 等小步绕回自己的拦截器。
+    /// 等探针绕回自己的拦截器。
     case echo
     static let seconds = 0.1
 }
@@ -59,6 +59,7 @@ protocol ScrollTime: Sendable {
 struct ScrollKit: Sendable {
     var taps: any ScrollTaps, trust: any ScrollTrust, time: any ScrollTime, apps: any ScrollApps
     var clocks: any ScrollClocks, poster: any ScrollPoster, alarms: any ScrollAlarms, markings: [ScrollWheel.Marking]
+    var makeProbe: @Sendable () -> CGEvent? = ScrollWheel.makeProbe
     /// 隔多久核对一次、允许晚多久。nil 是不自己核对，由测试来叫。
     var pace: (every: DispatchTimeInterval, leeway: DispatchTimeInterval)?
     static let system = ScrollKit(taps: SystemTaps(), trust: SystemTrust(), time: SystemTime(), apps: SystemApps(),

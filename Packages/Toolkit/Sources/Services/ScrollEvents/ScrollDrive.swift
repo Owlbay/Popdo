@@ -45,11 +45,11 @@ final class ScrollDrive: @unchecked Sendable {
     }
     /// 清余量，时钟回到「未证明」。同样在碰下一件事之前先办。
     func unprove() { isUnproving.store(true, ordering: .releasing) }
-    /// 改写后读回不对、小步写不上标记的次数。
+    /// 改写后读回不对、小步写不上标记、探针做不出来的次数。
     var faults: Int { faultCount.load(ordering: .relaxed) }
     /// 该告诉用户的直通；几种同时成立只报最前面的。
     var trouble: ScrollState.Reason? {
-        if posting.standing == .refused { return .post }
+        if posting.isRefused { return .post }
         let bits = troubles.load(ordering: .acquiring)
         return [ScrollState.Reason.slow, .clock, .mark].first { bits & Self.bit($0) != 0 }
     }
@@ -65,7 +65,7 @@ final class ScrollDrive: @unchecked Sendable {
     private var active: Screen?, isTrying = false, lastFrame: Double?, waiting: (any ScrollAlarm)?
     /// 正在走的这一段：做好标记的样本、给谁、行的余数。`sample` 为空就是没有在走的。
     private var sample: CGEvent?, pid: Int32 = 0, owed: (vertical: Int64, horizontal: Int64) = (0, 0)
-    /// 核对投递的定时器。清余量、走完都不撤它。
+    /// 核对投递的定时器，有它就是探针已经发出去、还在等。清余量、走完都不撤它。
     private var checking: (any ScrollAlarm)?
     /// 上次放开时钟的时刻；连着几次没来帧（`dry` 来一帧就清，`misses` 平滑成功一段才清）；连着几格写不上标记。
     private var triedAt: UInt64 = 0, dry = 0, misses = 0, unmarked = 0, isAsking = false
@@ -118,8 +118,8 @@ final class ScrollDrive: @unchecked Sendable {
     func receive(_ event: CGEvent) -> Bool {
         settle()
         switch ScrollWheel.kind(of: event) {
-        case .marked: hear(); return false
-        case .own, .foreign, .empty: return false
+        case .probe: hear(); return true          // 不管在不在核对，都不让它到自己的窗口里
+        case .marked, .own, .foreign, .empty: return false
         case .gesture: drop(); return false       // 让位给触控板
         case .notch: break
         }
@@ -137,13 +137,18 @@ final class ScrollDrive: @unchecked Sendable {
     }
     /// 吞掉之前的几个条件，缺一个就放行。曲线最后问：前面有一条不成立就不动它。
     private func take(_ event: CGEvent, _ sample: ScrollSample, _ flip: ScrollAxes) -> Bool {
-        guard isLive, posting.standing != .refused, !has(.slow), !isTrying else { return false }
+        guard isLive else { return false }
+        let standing = posting.standing
+        if standing == .pending || standing == .retrying { check() }
+        // 「待证实」时接着往下试时钟，两件事一起做，不多耽误一格。
+        guard standing != .refused, standing != .retrying, !has(.slow), !isTrying else { return false }
         // 一段滚动中途不换屏。
         guard let screen = (self.sample == nil ? nil : active) ?? screen(at: event.location) else { return false }
         guard screen.proof == .good else {
             if screen.proof == .none || kit.time.now() &- triedAt >= Self.pause { release(screen); isTrying = true }
             return false
         }
+        guard standing != .pending else { return false }
         guard let marked = ScrollWheel.marked(event, by: kit.markings) else {
             unmarked += 1
             if unmarked >= Self.enough { set(.mark, true) }
@@ -222,7 +227,6 @@ final class ScrollDrive: @unchecked Sendable {
             return
         }
         guard isLive else { return }
-        if posting.standing == .pending, checking == nil { checking = alarm(.echo) { [unowned self] in checked(false) } }
         kit.poster.post(step, to: pid)
     }
     /// 不信任曲线给的数：不是有限数的当零，太大的夹住，免得转整数时崩溃。
@@ -235,7 +239,20 @@ final class ScrollDrive: @unchecked Sendable {
         owed = isLast ? 0 : owed - lines * 10
         return lines
     }
-    /// 自己的拦截器收到带自己标记的小步。没在核对时不作数，到点以后才到的也一样。
+
+    // MARK: 核对投递
+
+    /// 给自己发一个探针，看它绕不绕得回来。同时最多一个；做不出来就等下一格再试。
+    private func check() {
+        guard checking == nil else { return }
+        guard let probe = ScrollWheel.probe(by: kit.makeProbe, at: kit.time.now()) else {
+            faultCount.wrappingAdd(1, ordering: .relaxed)
+            return
+        }
+        checking = alarm(.echo) { [unowned self] in checked(false) }
+        kit.poster.post(probe, to: getpid())
+    }
+    /// 自己的拦截器收到探针。没在核对时不作数，到点以后才到的也一样。
     private func hear() {
         guard let checking else { return }
         checking.cancel()
@@ -243,7 +260,12 @@ final class ScrollDrive: @unchecked Sendable {
     }
     private func checked(_ isHeard: Bool) {
         checking = nil
-        if posting.settle(isHeard) { drop(); turn?.onChange() }
+        let wasRefused = posting.isRefused
+        posting.settle(isHeard)
+        guard posting.isRefused != wasRefused else { return }
+        // 没通过的，正在走的照常走完；离开「不能投递」的，时钟要重新证明。
+        if wasRefused { unprove(); settle() }
+        turn?.onChange()
     }
 
     // MARK: 零碎

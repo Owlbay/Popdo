@@ -62,7 +62,7 @@ final class ScrollRun: ScrollSession {
     /// 盒子里的端口与现在这一代，只供测试核对。
     var boxed: (any ScrollPort)? { gate.withLock { $0.port } }
     var turn: Turn? { gate.withLock { $0.turn } }
-    /// 改写后读回不对、小步写不上标记的次数。
+    /// 改写后读回不对、小步写不上标记、探针做不出来的次数。
     var faults: Int { drive.faults }
 
     // MARK: 开始
@@ -291,7 +291,7 @@ final class ScrollRun: ScrollSession {
     /// 离开「不能投递」时时钟要重新证明；先留话再改标志，中间来的一格才不会被吞。
     /// - Parameter isNews: 宿主报来的，不是看护自己问的。
     private func judgePosting(isNews: Bool) {
-        let canPost = kit.trust.canPost, posting = drive.posting, isLeaving = posting.standing == .refused && (canPost || isNews)
+        let canPost = kit.trust.canPost, posting = drive.posting, isLeaving = canPost && posting.isRefused
         if isLeaving { drive.unprove() }
         if isNews { posting.judgeAgain(canPost) } else { posting.hear(canPost) }
         if isLeaving { nudge(); announce() }

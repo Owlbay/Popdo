@@ -44,9 +44,13 @@ struct ScrollDeltas: Equatable {
 enum ScrollWheel {
     /// 自己发的事件都写着它（`eventSourceUserData`）。
     static let mark: Int64 = 0x504F_5044_4F57_484C
+    /// 探针写的是另一个，见 `makeProbe`。
+    static let probeMark: Int64 = 0x504F_5044_4F50_5242
 
     /// 一条滚动是哪一种，先中先算（规格第 2 节第 2 至 4 条）。只有 `notch` 归我们管，其余一个字段都不动，原样放行。
     enum Kind {
+        /// 核对投递用的探针。唯一收到就吞掉的。
+        case probe
         /// 带着自己的标记。
         case marked
         /// 自己发的，标记没了。
@@ -60,7 +64,11 @@ enum ScrollWheel {
         case notch
     }
     static func kind(of event: some ScrollFields) -> Kind {
-        if event.getIntegerValueField(.eventSourceUserData) == mark { return .marked }
+        switch event.getIntegerValueField(.eventSourceUserData) {
+        case probeMark: return .probe
+        case mark: return .marked
+        default: break
+        }
         if event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid()) { return .own }
         if event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0 { return .gesture }
         if event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 || event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0 { return .foreign }
@@ -79,12 +87,12 @@ enum ScrollWheel {
             return new
         },
         { event in
-            guard let source = source(), let new = event.copy() else { return nil }
+            guard let source = source(mark), let new = event.copy() else { return nil }
             new.setSource(source)
             return new
         },
         { event in
-            guard let source = source(), let new = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0) else { return nil }
+            guard let source = source(mark), let new = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0) else { return nil }
             new.location = event.location
             new.flags = event.flags
             new.timestamp = event.timestamp
@@ -94,7 +102,7 @@ enum ScrollWheel {
         },
     ]
     /// 预先带着标记的来源。发它的事件时，不让系统压住用户自己的键鼠。
-    private static func source() -> CGEventSource? {
+    private static func source(_ mark: Int64) -> CGEventSource? {
         let source = CGEventSource(stateID: .privateState)
         source?.userData = mark
         source?.localEventsSuppressionInterval = 0
@@ -128,6 +136,20 @@ enum ScrollWheel {
         let old = ScrollDeltas(event)
         for field in totals { event.setDoubleValueField(field, value: 0) }
         return totals.allSatisfy { event.getDoubleValueField($0) == 0 } && ScrollDeltas(event) == old
+    }
+
+    // MARK: 探针
+
+    /// 投给自己的进程，只为看它绕不绕得回自己的拦截器：自己的来源，竖向 1 像素。
+    @Sendable static func makeProbe() -> CGEvent? {
+        source(probeMark).flatMap { CGEvent(scrollWheelEvent2Source: $0, units: .pixel, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0) }
+    }
+    /// - Returns: 没做出来，或标记没写上时为 nil。
+    static func probe(by make: () -> CGEvent?, at time: UInt64) -> CGEvent? {
+        guard let probe = make() else { return nil }
+        probe.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        probe.timestamp = time
+        return kind(of: probe) == .probe ? probe : nil
     }
 
     // MARK: 一格

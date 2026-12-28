@@ -215,21 +215,22 @@ final class FakeClocks: ScrollClocks {
     }
     var all: [FakeClock] { sets.value.flatMap { $0 } }
 }
-/// 投出去的小步都留在这里，不碰系统。
+/// 投出去的小步都留在这里，不碰系统。探针另放一处。
 final class FakePoster: ScrollPoster {
     struct Step: @unchecked Sendable {   // 只读
         let event: CGEvent, pid: Int32
         var deltas: ScrollDeltas { ScrollDeltas(event) }
     }
-    struct State { var steps: [Step] = [], echo: (@Sendable (CGEvent) -> Void)?, before: @Sendable () -> Void = {} }
+    struct State { var steps: [Step] = [], probes: [Step] = [], echo: (@Sendable (CGEvent) -> Void)?, before: @Sendable () -> Void = {} }
     let state = Mutex(State())
     var steps: [Step] { state.withLock { $0.steps } }
+    var probes: [Step] { state.withLock { $0.probes } }
     /// 竖向一共走了多少像素。
     var total: Int64 { steps.reduce(0) { $0 + $1.deltas.pixels.vertical } }
     func post(_ event: CGEvent, to pid: Int32) {
         let step = Step(event: event, pid: pid), (echo, before) = state.withLock { ($0.echo, $0.before) }
         before()
-        state.withLock { $0.steps.append(step) }
+        state.withLock { if ScrollWheel.kind(of: event) == .probe { $0.probes.append(step) } else { $0.steps.append(step) } }
         if let echo, let back = event.copy() { echo(back) }
     }
 }
@@ -276,10 +277,12 @@ extension ScrollKit {
 final class Rig: Sendable {
     let taps = FakeTaps(), trust = FakeTrust(), time = FakeTime(), apps = FakeApps(), ledger = Ledger()
     let clocks = FakeClocks(), poster = FakePoster(), alarms = FakeAlarms(), markings = Mutexed(ScrollWheel.markings)
+    let makeProbe = Mutexed<@Sendable () -> CGEvent?>(ScrollWheel.makeProbe)
     var kit: ScrollKit {
         // 每次都现看，用例中途可以换。
         let ways = (0..<3).map { index -> ScrollWheel.Marking in { [markings] event in index < markings.value.count ? markings.value[index](event) : nil } }
-        return ScrollKit(taps: taps, trust: trust, time: time, apps: apps, clocks: clocks, poster: poster, alarms: alarms, markings: ways, pace: nil)
+        return ScrollKit(taps: taps, trust: trust, time: time, apps: apps, clocks: clocks, poster: poster, alarms: alarms, markings: ways,
+                         makeProbe: { [makeProbe] in makeProbe.value() }, pace: nil)
     }
 
     @MainActor func open(_ policy: ScrollPolicy = .flip, onChange: @escaping @MainActor (ScrollState) -> Void = { _ in }) -> ScrollRun {

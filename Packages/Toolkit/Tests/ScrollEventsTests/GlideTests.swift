@@ -112,7 +112,7 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         #expect(port.swallows(tick()) && clock.isRunning)
         clock.beat(6)
         #expect(!clock.isRunning && rig.poster.total == -60 && steps.count == 6 && rig.alarms.pending(.frame).isEmpty)
-        #expect(rig.alarms.made(.echo) == 0 && run.state == .running)   // 系统答「能」时从不核对
+        #expect(rig.alarms.made(.echo) == 0 && rig.poster.probes.isEmpty && run.state == .running)   // 系统答「能」时从不核对
         await close(run)
     }
     @Test func 小步的样子() async throws {
@@ -194,18 +194,20 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
 
     // MARK: 吞之前的七个条件
 
-    @Test(arguments: ["都齐", "正在关闭", "时钟没证明", "不能投递", "标记写不上", "应用没查到", "回调变慢", "曲线没收下"]) func 缺一个就改好放行(_ missing: String) async throws {
+    @Test(arguments: ["都齐", "正在关闭", "时钟没证明", "待证实", "不能投递", "标记写不上", "应用没查到", "回调变慢", "曲线没收下"]) func 缺一个就改好放行(_ missing: String) async throws {
         let stop = Mutexed<ScrollRun?>(nil)
-        let (run, port, clock) = try await ready(ScrollPolicy(glide: Half()) { _ in stop.value?.cancel(); return ScrollDecision(flip: .vertical, animate: true) })
+        let (run, port, _) = try await ready(ScrollPolicy(glide: Half()) { _ in stop.value?.cancel(); return ScrollDecision(flip: .vertical, animate: true) })
         var event = tick()
         switch missing {
         case "正在关闭": stop.set(run)
         case "时钟没证明": run.clear()
+        case "待证实":
+            rig.trust.canPost = false
+            run.review()
         case "不能投递":
             rig.trust.canPost = false
             run.review()
-            #expect(port.swallows(tick()))
-            clock.beat()
+            #expect(!port.swallows(tick()))
             rig.alarms.fire(.echo)
             #expect(run.state == .passthrough(.post))
         case "标记写不上": rig.markings.set([])
@@ -503,6 +505,11 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         let time = rig.time, (run, port) = try await start(ScrollPolicy { _ in time.pass(30); return ScrollDecision(flip: .vertical) })
         for _ in 0..<5 { #expect(port.scroll(tick())) }
         #expect(run.state == .running)
+        // 系统答「不能」也与它无关：没有想平滑的格，从不发探针。
+        rig.trust.canPost = false
+        run.review()
+        for _ in 0..<5 { #expect(!port.swallows(tick())) }
+        #expect(run.state == .running && run.drive.posting.standing == .pending && rig.poster.probes.isEmpty && rig.alarms.made(.echo) == 0)
         await close(run)
     }
     @Test func 四种同时成立时只报投递() async throws {
@@ -518,11 +525,8 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         #expect(!port.swallows(tick()))
         let clock = try #require(rig.clocks.all.last { $0.isRunning })
         clock.beat()
-        rig.trust.canPost = false
-        run.review()
         #expect(port.swallows(tick()))
         clock.beat()
-        #expect(rig.alarms.pending(.echo).count == 1)
         // 标记三次写不上，每次回调都超过 20 毫秒。
         let time = rig.time, real = rig.markings.value
         rig.markings.set([{ _ in time.pass(21); return nil }])
@@ -533,6 +537,9 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         rig.markings.set(real)
         rig.alarms.fire(.frame)
         #expect(run.state == .passthrough(.slow))        // 也排在 clock 前
+        rig.trust.canPost = false
+        run.review()
+        #expect(!port.swallows(tick()) && rig.alarms.pending(.echo).count == 1 && run.state == .passthrough(.slow))
         rig.alarms.fire(.echo)
         #expect(run.state == .passthrough(.post))
         await close(run)
@@ -540,68 +547,99 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
 
     // MARK: 能不能投递
 
-    /// 系统答「不能」，走到发出第一个小步。
+    private var probes: [FakePoster.Step] { rig.poster.probes }
+    /// 探针绕回来了。不管在不在核对，它总被吞掉。
+    private func hear(_ port: FakePort) throws { #expect(port.swallows(try #require(probes.last).event)) }
+    /// 系统答「不能」，第一格把时钟证明好，也发出了探针，还没等到。
     private func pending() async throws -> (run: ScrollRun, port: FakePort, clock: FakeClock) {
         rig.trust.canPost = false
         let (run, port, clock) = try await ready()
-        #expect(run.drive.posting.standing == .pending && rig.alarms.made(.echo) == 0)
-        #expect(port.swallows(tick()))
-        #expect(rig.alarms.made(.echo) == 0)             // 从第一个小步起，不从吞下那一刻起
+        #expect(run.drive.posting.standing == .pending && probes.count == 1 && rig.alarms.pending(.echo).count == 1 && run.state == .running)
         return (run, port, clock)
     }
     private func refused() async throws -> (run: ScrollRun, port: FakePort, clock: FakeClock) {
         let (run, port, clock) = try await pending()
-        clock.beat()
         rig.alarms.fire(.echo)
-        #expect(run.state == .passthrough(.post) && steps.count == 1 && !clock.isRunning)    // 余量丢弃，不补发
-        clock.beat(3)
-        let event = tick()
-        #expect(!port.swallows(event) && ScrollDeltas(event).pixels.vertical == -60 && steps.count == 1 && !clock.isRunning)
+        #expect(run.state == .passthrough(.post) && run.drive.posting.standing == .refused)
+        try expectPassed(port)
+        #expect(!clock.isRunning && probes.count == 1)
         return (run, port, clock)
     }
-    @Test func 待证实_小步绕回来就算能投递_不再核对() async throws {
+    /// 改好放行，一格不吞，也没有小步。
+    private func expectPassed(_ port: FakePort) throws {
+        let event = tick(), count = steps.count
+        #expect(!port.swallows(event) && ScrollDeltas(event).pixels.vertical == -60 && steps.count == count)
+    }
+    @Test func 探针的样子() async throws {
+        let (run, _, _) = try await pending(), probe = try #require(probes.first), event = probe.event
+        #expect(probe.pid == getpid() && ScrollWheel.probeMark != ScrollWheel.mark && event.getIntegerValueField(.eventSourceUserData) == ScrollWheel.probeMark)
+        #expect(event.getIntegerValueField(.scrollWheelEventIsContinuous) == 1 && event.timestamp == rig.time.now())
+        #expect(probe.deltas.pixels == (1, 0) && event.getIntegerValueField(.scrollWheelEventScrollPhase) == 0 && event.getIntegerValueField(.scrollWheelEventMomentumPhase) == 0)
+        await close(run)
+    }
+    @Test func 待证实_核对通过之前不吞_探针绕回来就照常平滑_不再核对() async throws {
         let (run, port, clock) = try await pending()
-        echo(port)
-        clock.beat(6)
-        #expect(await eventually { run.drive.posting.standing == .verified })
-        #expect(rig.alarms.pending(.echo).isEmpty && rig.poster.total == -60)
+        for _ in 0..<3 { try expectPassed(port) }
+        #expect(steps.isEmpty && probes.count == 1 && rig.alarms.made(.echo) == 1 && run.state == .running)     // 同时最多一个
+        try hear(port)
+        #expect(run.drive.posting.standing == .verified && rig.alarms.pending(.echo).isEmpty && run.state == .running)
         for _ in 0..<3 {
             run.review()                                 // 系统仍答「不能」：核对通过过的不变
             #expect(port.swallows(tick()))
             clock.beat(6)
         }
-        #expect(rig.alarms.made(.echo) == 1 && run.state == .running && run.drive.posting.standing == .verified)
+        #expect(rig.poster.total == -180 && probes.count == 1 && rig.alarms.made(.echo) == 1 && run.state == .running)
         rig.trust.canPost = true; run.review(); rig.trust.canPost = false; run.review()
         #expect(run.drive.posting.standing == .verified)
+        try hear(port)                                   // 没在核对，也不放它过去
+        #expect(port.swallows(tick()))
         await close(run)
     }
     @Test func 待证实_没绕回来就停掉_核对多少次都不重试() async throws {
         let (run, port, clock) = try await refused(), resumes = clock.now.resumes
-        for _ in 0..<20 { rig.time.pass(2000); run.review(); #expect(!port.swallows(tick())) }
-        #expect(run.state == .passthrough(.post) && clock.now.resumes == resumes && rig.alarms.made(.echo) == 1 && steps.count == 1)
-        // 到点以后才到的不算。
-        #expect(!port.swallows(steps[0].event) && run.state == .passthrough(.post))
+        for _ in 0..<20 { rig.time.pass(2000); run.review(); try expectPassed(port) }
+        #expect(run.state == .passthrough(.post) && clock.now.resumes == resumes && rig.alarms.made(.echo) == 1 && probes.count == 1 && steps.isEmpty)
+        // 到点以后才到的不算，照样吞掉。
+        try hear(port)
+        #expect(run.state == .passthrough(.post) && run.drive.posting.standing == .refused)
         await close(run)
     }
-    @Test func 第一段走完又清了余量_核对仍在() async throws {
+    @Test func 清了余量又换了规则_核对仍在() async throws {
         let (run, _, clock) = try await pending()
-        clock.beat(6)
-        #expect(!clock.isRunning && rig.alarms.pending(.echo).count == 1)
         run.clear()
         settle(run)
         run.update(.smooth)
         settle(run)
-        #expect(rig.alarms.pending(.echo).count == 1 && run.state == .running)
+        #expect(!clock.isRunning && rig.alarms.pending(.echo).count == 1 && run.state == .running)
         rig.alarms.fire(.echo)
         #expect(run.state == .passthrough(.post))
         await close(run)
     }
-    @Test func 来源是自己但没带标记的不算核对通过() async throws {
-        let (run, port, clock) = try await pending()
+    /// 别的应用的小步绕不绕回来没有试过，所以小步一概不算数。
+    @Test func 只有探针算数_小步和来源是自己的都不算() async throws {
+        let (run, port, clock) = try await ready()
+        #expect(port.swallows(tick()))
         clock.beat()
-        #expect(!port.swallows(bare(steps[0], from: Int64(getpid()))) && rig.alarms.pending(.echo).count == 1)
+        rig.trust.canPost = false
+        run.review()
+        try expectPassed(port)
+        #expect(!port.swallows(steps[0].event) && !port.swallows(bare(steps[0], from: Int64(getpid()))))
+        #expect(rig.alarms.pending(.echo).count == 1 && run.drive.posting.standing == .pending)
         rig.alarms.fire(.echo)
         #expect(run.state == .passthrough(.post))
+        await close(run)
+    }
+    @Test(arguments: ["做不出来", "标记写不上"]) func 探针发不成时记一次故障_下一格再试(_ why: String) async throws {
+        rig.trust.canPost = false
+        let unmarked: @Sendable () -> CGEvent? = { tick(1) }, none: @Sendable () -> CGEvent? = { nil }
+        rig.makeProbe.set(why == "做不出来" ? none : unmarked)
+        let (run, port, _) = try await ready()
+        #expect(run.faults == 1 && probes.isEmpty && steps.isEmpty && rig.alarms.made(.echo) == 0 && run.drive.posting.standing == .pending && run.state == .running)
+        rig.makeProbe.set(ScrollWheel.makeProbe)
+        try expectPassed(port)
+        #expect(run.faults == 1 && probes.count == 1)
+        try hear(port)
+        #expect(port.swallows(tick()))
         await close(run)
     }
     @Test func 核对途中断开_定时器撤掉_状态不再变() async throws {
@@ -612,8 +650,6 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         try #require(await eventually { rig.clocks.all.last?.now.loop != nil && run.state == .running && run.isIdle })
         let port = try #require(rig.taps.ports.last), clock = try #require(rig.clocks.all.last)
         try prove(port, clock)
-        #expect(port.swallows(tick()))
-        clock.beat()
         let alarm = try #require(rig.alarms.pending(.echo).first)
         run.cancel()
         alarm.body()                                     // 就算恰好这时到点
@@ -633,50 +669,90 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         try prove(port, clock)
         #expect(port.swallows(tick()))
         clock.beat(6)
-        #expect(rig.alarms.made(.echo) == 1)
+        #expect(rig.alarms.made(.echo) == 1 && probes.count == 1)
         await close(run)
     }
-    /// 从「能」改答「不能」：没核对过的变「待证实」，从下一个小步起核对，不直接停。
-    @Test func 看护发现系统从能变不能_下一个小步起核对() async throws {
+    /// 从「能」改答「不能」：没核对过的变「待证实」。不再吞新的，正在走的照常走完。
+    @Test(arguments: ["没绕回来", "系统又改口"]) func 看护发现系统从能变不能_下一格去核对(_ then: String) async throws {
         let (run, port, clock) = try await ready()
         #expect(port.swallows(tick()))
         clock.beat()
         rig.trust.canPost = false
         run.review()
-        #expect(run.state == .running && run.drive.posting.standing == .pending && rig.alarms.made(.echo) == 0 && clock.isRunning)
+        #expect(run.state == .running && run.drive.posting.standing == .pending && probes.isEmpty && clock.isRunning)   // 没人滚就不去试
+        try expectPassed(port)
+        #expect(probes.count == 1 && clock.isRunning)
         clock.beat()
-        #expect(rig.alarms.pending(.echo).count == 1)
-        rig.trust.canPost = true                         // 核对没完就改口：到点也不停
-        run.review()
+        if then == "系统又改口" {                          // 核对没完就改口：到点也不停
+            rig.trust.canPost = true
+            run.review()
+        }
         rig.alarms.fire(.echo)
-        #expect(run.state == .running && run.drive.posting.standing == .granted)
-        clock.beat(6)
-        #expect(rig.poster.total == -60)
+        #expect(run.state == (then == "没绕回来" ? .passthrough(.post) : .running) && clock.isRunning)
+        if then == "没绕回来" { try expectPassed(port) }
+        clock.beat(4)
+        #expect(rig.poster.total == -60 && !clock.isRunning)
+        #expect(port.swallows(tick()) == (then != "没绕回来"))
         await close(run)
     }
-    @Test(arguments: [true, false]) func 宿主报授权变化就重新定(_ canPost: Bool) async throws {
+    @Test(arguments: ["答能", "仍答不能_绕回来", "仍答不能_没绕回来"]) func 宿主报授权变化就重新定(_ then: String) async throws {
         await rig.apps.set([RunningApp(pid: 42, bundleID: "test.a", path: nil)])
         rig.trust.canPost = false
+        var states: [ScrollState] = []
         let signal = ChangeSignal(), center = ScrollCenter(kit: rig.kit, events: FakeSystemEvents(), trustChanges: { signal })
-        let run = try #require(try center.begin(.smooth, for: rig.ledger.host) { _ in } as? ScrollRun)
+        let run = try #require(try center.begin(.smooth, for: rig.ledger.host) { states.append($0) } as? ScrollRun)
         try #require(await eventually { rig.clocks.all.last?.now.loop != nil && run.state == .running && run.isIdle })
         let port = try #require(rig.taps.ports.last), clock = try #require(rig.clocks.all.last)
         try prove(port, clock)
         signal.send()
         #expect(run.drive.posting.standing == .pending)              // 另外两种不变
-        #expect(port.swallows(tick()))
-        clock.beat()
         rig.alarms.fire(.echo)
         #expect(run.state == .passthrough(.post))
-        rig.trust.canPost = canPost
-        signal.send()
-        #expect(run.state == .running && run.drive.posting.standing == (canPost ? .granted : .pending))
-        signal.send()
-        #expect(run.drive.posting.standing == (canPost ? .granted : .pending))
-        try prove(port, clock)
+        #expect(await eventually { states.last == .passthrough(.post) })
+        let old = states
+        if then == "答能" {
+            rig.trust.canPost = true
+            signal.send()
+            #expect(run.state == .running && run.drive.posting.standing == .granted)
+            signal.send()
+            #expect(run.drive.posting.standing == .granted)
+        } else {
+            signal.send(); signal.send()
+            run.review()
+            // 状态不变，也不主动去试；下一格发一个新的，还是不碰时钟。
+            #expect(run.state == .passthrough(.post) && probes.count == 1 && rig.alarms.pending(.echo).isEmpty)
+            try expectPassed(port); try expectPassed(port)
+            #expect(run.state == .passthrough(.post) && probes.count == 2 && !clock.isRunning)
+            if then == "仍答不能_绕回来" {
+                try hear(port)
+                #expect(run.state == .running && run.drive.posting.standing == .verified)
+            } else {
+                rig.alarms.fire(.echo)
+                try expectPassed(port)                               // 只准许这一次
+                for _ in 0..<20 { await Task.yield() }
+                #expect(run.state == .passthrough(.post) && states == old && probes.count == 2)
+                await close(run)
+                return
+            }
+        }
+        try prove(port, clock)                                       // 时钟要重新证明
         #expect(port.swallows(tick()))
-        clock.beat()
-        #expect(rig.alarms.made(.echo) == (canPost ? 1 : 2))         // 答「不能」就再核对一次
+        clock.beat(6)
+        #expect(rig.poster.total == -60 && probes.count == (then == "答能" ? 1 : 2))
+        await close(run)
+    }
+    /// 换一代时没核对完的作废，下一格重新发。
+    @Test func 核对途中看护重开_下一格重新核对() async throws {
+        let (run, old, _) = try await pending()
+        old.breakDown()
+        run.review()
+        #expect(await eventually { rig.taps.ports.count == 2 && run.state == .running && rig.clocks.all.last?.now.loop != nil && rig.clocks.all.count == 2 && run.isIdle })
+        #expect(rig.alarms.pending(.echo).isEmpty && run.drive.posting.standing == .pending)
+        let port = try #require(rig.taps.ports.last), clock = rig.clocks.all[1]
+        try prove(port, clock)
+        #expect(probes.count == 2)
+        try hear(port)
+        #expect(port.swallows(tick()))
         await close(run)
     }
     @Test func 重新开始从头定_看护自己重开不变() async throws {
@@ -685,9 +761,10 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         run.review()
         #expect(await eventually { rig.taps.ports.count == 2 && run.state == .passthrough(.post) })
         await close(run)
-        rig.poster.state.withLock { $0.steps = [] }
         let (new, port, clock) = try await ready()
-        #expect(new.state == .running && port.swallows(tick()))
+        #expect(new.state == .running && probes.count == 2)
+        try hear(port)
+        #expect(port.swallows(tick()))
         clock.beat(6)
         #expect(rig.poster.total == -60)
         await close(new)
