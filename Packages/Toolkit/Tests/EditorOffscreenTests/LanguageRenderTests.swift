@@ -44,6 +44,29 @@ private let editing = "Packages/Toolkit/Sources/Plugins/Capture/Editor", common 
         try await draw("窗口-复制中", copying, width: 900)
     }
 
+    /// 盖在贴图上的画布与旁边的工具条，是两扇窗，各画一张。
+    @Test func 直接编辑() async throws {
+        let spot = try PinSpot(), (editor, result) = try await spot.open()
+        editor.draw()
+        for tool in [Tool.arrow, .mosaic] {
+            editor.canvas.select(tool)
+            for _ in 0..<5 { try await Task.sleep(for: .milliseconds(10)); editor.tools.layoutSubtreeIfNeeded() }
+            #expect(try Gallery.draw("EditorOffscreenTests-直接编辑-\(tool.rawValue)", from: [editing], made: Self.made) {
+                let size = editor.bar.frame.size
+                editor.bar.contentView = nil
+                let page = Offscreen.host(editor.tools, width: size.width, height: size.height)
+                LookState.refresh(page.window)
+                return page
+            } == [])
+            editor.bar.contentView = editor.tools
+        }
+        let root = editor.panel.contentView!
+        editor.panel.contentView = nil
+        #expect(try Gallery.draw("EditorOffscreenTests-直接编辑-画布", from: [editing], made: Self.made) { Offscreen.host(root, width: spot.frame.width, height: spot.frame.height) } == [])
+        editor.done(); try? await result.value.get().release()
+        try await spot.close()
+    }
+
     @Test(arguments: [900, 600] as [CGFloat]) func 结果提示(_ width: CGFloat) async throws {
         let cases: [(String, (Desk) -> Void)] = [
             ("复制好了", { $0.editor.copyImage() }),

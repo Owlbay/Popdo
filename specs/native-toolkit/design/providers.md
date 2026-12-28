@@ -97,6 +97,8 @@ sequenceDiagram
 
 ## 6. 适配器怎么接
 
+`ProviderKind` 另有两个可空的网址，表单里显示成链接：`signUp`（「去申请」）和 `keys`（「查看密钥」，已有账号时去哪里看密钥；没有固定网址就不填）。各家填什么见 [translate-setup-links](../../translate-setup-links/spec.md#表单里的链接)。
+
 在自己的登记文件里加一行，类型和用途才会出现在「添加服务」里：
 
 ```swift

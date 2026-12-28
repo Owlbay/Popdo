@@ -138,7 +138,16 @@ package final class PinPanel: NSPanel {
     /// 有询问或保存面板时排在它后面，否则到最前。只降层级不够：同一层里后显示的仍会压在上面。
     func show() { if let ceiling = ceiling() { order(.below, relativeTo: ceiling) } else { orderFrontRegardless() } }
     func hide() { board.isHovered = false; orderOut(nil) }   // 藏起来的窗口收不到指针移出
-    package func focus() { makeKeyAndOrderFront(nil); show() }
+    /// 用键盘选中，画出选中框。
+    package func focus() { isKeyboardDriven = true; takeKey() }
+    /// 只接过键盘，选中框照旧。
+    func takeKey() { makeKeyAndOrderFront(nil); show() }
+    /// 正在用键盘操作。选中框只在这时出现：它是另一扇窗，鼠标拖动时跟不紧贴图。
+    private var isKeyboardDriven = false { didSet { if isKeyboardDriven != oldValue { updateMarks() } } }
+    override package func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { isKeyboardDriven = false }   // 赶在系统接管拖动之前收起
+        super.sendEvent(event)
+    }
     /// 把键盘还给原应用。系统没有「放弃键盘」的调用，收起再显示即可，子窗口会跟着收起、跟着回来。
     private func yieldKey() {
         Self.yielding { orderOut(nil) }
@@ -154,7 +163,7 @@ package final class PinPanel: NSPanel {
         updateMarks()
     }
     /// 选中框与穿透的标记跟到现在的位置。
-    func updateMarks() { marks.update(on: self, isFocused: isKeyWindow, isThrough: isThrough, in: area) }
+    func updateMarks() { marks.update(on: self, isFocused: isKeyWindow && isKeyboardDriven, isThrough: isThrough, in: area) }
     func dismiss() {
         fill = { [] }; onClose = {}; onFocus = {}; onBlur = {}; onCycle = { _ in }; areas = { [] }; ceiling = { nil }
         onHover = { _ in }; onMove = {}; onResize = {}; onMenu = { _ in }; onExitThrough = {}
@@ -186,6 +195,7 @@ package final class PinPanel: NSPanel {
         return actions.performKeyEquivalent(with: event)
     }
     override package func keyDown(with event: NSEvent) {
+        isKeyboardDriven = true
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         switch event.keyCode {
         case 123: nudge(-step, 0)

@@ -39,6 +39,18 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
         #expect(kinds.map { $0.legal != nil } == [true, false, false, false] && ProviderKind.google.legal?.hasPrefix("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE.") == true)
         #expect(ProviderKind.youdao.note == nil && ProviderKind.model.signUp == nil)
     }
+    @Test func 申请与查看密钥的网址照规格的表() {
+        let links: [(ProviderKind, String?, String?)] = [
+            (.deepL, "https://www.deepl.com/pro#api", "https://www.deepl.com/your-account/keys"),
+            (.youdao, "https://ai.youdao.com/console/#/app-overview/create-application", "https://ai.youdao.com/console/"),
+            (.google, "https://console.cloud.google.com/apis/enableflow?apiid=translate.googleapis.com", "https://console.cloud.google.com/apis/credentials"),
+            (.azure, "https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation", nil),
+            (.niutrans, "https://niutrans.com", "https://niutrans.com/cloud/api/list"),
+            (.libreTranslate, "https://docs.libretranslate.com/guides/installation/", nil),
+            (.model, nil, nil), (.paddleOCR, nil, nil), (.whisper, nil, nil),
+        ]
+        for (kind, signUp, keys) in links { #expect(kind.signUp?.absoluteString == signUp && kind.keys?.absoluteString == keys, "\(kind.title)") }
+    }
     /// 网址不在「//」后面断开，哪种宽度都一样。
     @Test func 英文说明里的网址不拆开() async {
         await #expect(processExitsWith: .success) {

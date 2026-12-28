@@ -186,7 +186,11 @@ public struct FileSize: Sendable, Hashable {
 extension FileQuery {
     /// 纯函数，不看磁盘。空格分开的词取交集；最后一个斜杠前的是目录线索，后面的照常认；`-草稿` 排除；引号里的是一整句；整串以 `/`、`~/` 开头的是路径。
     public static func parse(_ text: String) -> FileQuery { FileQuery(text, [], nil) }
-    public init(_ request: SearchRequest) { self.init(request.text, request.tokens, request.category) }
+    public init(_ request: SearchRequest) {
+        // 要几类的，文件夹与文件里只有一类在内时等于只看那一类。
+        let own = request.scope?.intersection([.folders, .files])
+        self.init(request.text, request.tokens, request.category ?? (own?.count == 1 ? own?.first : nil))
+    }
     private init(_ text: String, _ tokens: [SearchToken], _ category: SearchCategory?) {
         self.init(category: category == .folders || category == .files ? category : nil)
         // 先照提标签那样提一遍，提没提过因此总是同一个查询。

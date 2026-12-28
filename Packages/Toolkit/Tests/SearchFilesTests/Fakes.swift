@@ -185,15 +185,15 @@ final class FakeDisk: FileDisk {
         var isDone: Bool { last?.isFinal == true }
         var notices: [String] { last?.notices.map(\.text) ?? [] }
     }
-    func start(_ text: String, _ tokens: [SearchToken] = [], session: UUID = UUID(), only category: SearchCategory? = nil) async throws -> Answer {
+    func start(_ text: String, _ tokens: [SearchToken] = [], session: UUID = UUID(), only category: SearchCategory? = nil, scope: Set<SearchCategory>? = nil) async throws -> Answer {
         let answer = Answer(), component = try await component()
-        answer.task = component.search("files", SearchRequest(session: session, text: text, tokens: tokens, category: category)) { answer.batches.append($0) }
+        answer.task = component.search("files", SearchRequest(session: session, text: text, tokens: tokens, category: category, scope: scope)) { answer.batches.append($0) }
         return answer
     }
     /// 像面板那样先提标签再查，等到查完。
-    func search(_ text: String, session: UUID = UUID(), only category: SearchCategory? = nil) async throws -> Answer {
+    func search(_ text: String, session: UUID = UUID(), only category: SearchCategory? = nil, scope: Set<SearchCategory>? = nil) async throws -> Answer {
         let lifted = FilesComponent.lift("files", text)
-        let answer = try await start(lifted?.rest ?? text, lifted?.tokens ?? [], session: session, only: category)
+        let answer = try await start(lifted?.rest ?? text, lifted?.tokens ?? [], session: session, only: category, scope: scope)
         await answer.task?.value
         return answer
     }

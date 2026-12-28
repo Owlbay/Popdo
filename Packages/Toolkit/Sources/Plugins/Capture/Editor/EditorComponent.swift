@@ -1,3 +1,4 @@
+import AppKit
 import Contracts
 import Foundation
 import Words
@@ -9,6 +10,7 @@ public final class EditorComponent: Component {
         actions: toolActions + [
             ActionDescriptor(id: "capture.editor.open", title: name("编辑"), aliases: synonyms("标注、裁剪、打码"), symbol: "pencil",
                              accepts: [.image, .file], entries: [.pinMenu, .resultPanel, .intake], placement: .init(.primary, 5)),
+            ActionDescriptor(id: "capture.editor.inline", title: name("编辑"), symbol: "pencil", accepts: [.image], produces: [.image], entries: [.pinInline], placement: .init(.primary, 5)),
             ActionDescriptor(id: "capture.editor.openClipboard", title: name("编辑剪贴板图片"), aliases: synonyms("标注剪贴板、打码、遮挡、裁剪"), symbol: "pencil",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard]),
             ActionDescriptor(id: "capture.editor.openFile", title: name("打开图片编辑…"), aliases: synonyms("标注图片、打码、遮挡、裁剪"), symbol: "folder",
@@ -54,6 +56,15 @@ public final class EditorComponent: Component {
     private(set) var editors: [EditorController] = []
     /// 窗口建好、上屏之前。测试在这里换掉 `bringForward`，不真的显示。
     var willShow: (EditorController) -> Void = { _ in }
+    /// 正盖在贴图上的画布，以及它们各在哪扇窗口上：同一扇只开一层。
+    private(set) var inlines: [InlineEditor] = []
+    private var hosts: Set<ScreenTarget> = []
+    /// 直接编辑时选好哪个工具：第一次是画笔，之后是上一次用的。
+    private var inlineTool = Tool.pen
+    /// 找贴图窗口。测试换成从不显示的替身。
+    var locate: @MainActor (ScreenTarget) -> (window: NSWindow, area: CGRect)? = Placement.host
+    /// 直接编辑的画布建好、上屏之前。用处同 `willShow`。
+    var willShowInline: (InlineEditor) -> Void = { _ in }
     /// 已关的窗口里还没停下的工作（编码 PNG 停不下来）。停用要连它们一起等，否则账上有余。
     private var leaving: [ObjectIdentifier: Task<Void, Never>] = [:]
     private var opened = 0
@@ -69,7 +80,9 @@ public final class EditorComponent: Component {
         var name: String?
         let image: ImageRef
         switch call.input {
-        case .image(let given): image = given
+        case .image(let given):
+            if call.action == "capture.editor.inline" { return .image(try await edit(given, at: call.target)) }
+            image = given
         case .file(let file):
             guard let files = services.files else { throw .missing(Capability.imageFiles.id) }
             image = try await files.load(file)
@@ -88,11 +101,53 @@ public final class EditorComponent: Component {
         try await open(image, name, tool: Self.tools[call.action] ?? .pen, target: call.source == .selectionToolbar ? call.target : nil)
         return .empty
     }
+    /// 在贴图窗口上盖一层画布，等用户完成，返回合成好的图。没有标注抛 `.cancelled`。
+    private func edit(_ image: ImageRef, at target: ScreenTarget?) async throws(ActionError) -> ImageRef {
+        guard let target, locate(target) != nil else { image.release(); throw .stale }
+        guard hosts.insert(target).inserted else {   // 连点了铅笔
+            image.release()
+            inlines.first { $0.canvas.target == target }?.bringForward()
+            throw .cancelled
+        }
+        defer { hosts.remove(target) }
+        let editor: InlineEditor
+        do throws(ActionError) {
+            let backdrop = try await backdrop(image)
+            guard let place = locate(target) else { throw ActionError.stale }   // 准备期间贴图可能关了，也可能挪了位置
+            opened += 1
+            let canvas = Canvas(title: tr("图片 \(String(opened))"), fileName: Self.fileName(), backdrop: backdrop, tool: inlineTool, target: target, styles: styles, owner: services.owner)
+            editor = InlineEditor(canvas, on: place.window, area: place.area, services: services)
+        } catch { image.release(); throw error }
+        editor.isInPlace = { [weak self, frame = editor.frame] in self?.locate(target)?.window.frame == frame }
+        inlines.append(editor)
+        willShowInline(editor)
+        editor.show()
+        do throws(ActionError) {
+            let result = try await editor.result()
+            retire(editor, after: .milliseconds(100))   // 盖到贴图换好图为止，中间不露出旧图
+            return result
+        } catch { retire(editor); throw error }
+    }
+    private func retire(_ editor: InlineEditor, after delay: Duration = .zero) {
+        inlineTool = editor.canvas.tool
+        inlines.removeAll { $0 === editor }
+        if delay == .zero { editor.close() }
+        let id = ObjectIdentifier(editor)
+        leaving[id] = Task {
+            try? await Task.sleep(for: delay)
+            editor.close()
+            await editor.finishWork()
+            leaving[id] = nil
+        }
+    }
+    private func backdrop(_ image: ImageRef) async throws(ActionError) -> Backdrop {
+        try await services.owner.run(tr("准备画布"), work: { [owner = services.owner] in try Backdrop(image, owner: owner) }, commit: { $0 })
+    }
     /// 开一扇窗。`image` 从这里起归画布，没开成就放掉。
     private func open(_ image: ImageRef, _ name: String?, tool: Tool = .pen, target: ScreenTarget? = nil) async throws(ActionError) {
         do throws(ActionError) {
             let owner = services.owner
-            let backdrop = try await owner.run(tr("准备画布"), work: { try Backdrop(image, owner: owner) }, commit: { $0 })
+            let backdrop = try await backdrop(image)
             opened += 1
             let canvas = Canvas(title: name ?? tr("图片 \(String(opened))"), fileName: name.map { tr("\($0) 标注") } ?? Self.fileName(), backdrop: backdrop, tool: tool, target: target, styles: styles, owner: owner)
             let editor = EditorController(canvas, services: services)
@@ -119,13 +174,15 @@ public final class EditorComponent: Component {
         leaving[id] = Task { await editor.finishWork(); leaving[id] = nil }
     }
 
-    public var unsaved: [UnsavedItem] { editors.compactMap(\.unsaved) }
+    public var unsaved: [UnsavedItem] { editors.compactMap(\.unsaved) + inlines.compactMap(\.unsaved) }
     public func shutdown() async throws(ActionError) {
         // 先全部关上再逐个等：一扇卡住时，别的窗口不该还开着、露着没遮挡的底图。
         // 关的时候可能正有一张在打开，等完再看一遍有没有新开出来的。
         repeat {
             editors.forEach { $0.close() }
+            inlines.forEach { $0.close() }   // 它们的调用随即返回，自己从这里去掉
             for work in leaving.values { await work.value }
-        } while !editors.isEmpty
+            if !inlines.isEmpty { await Task.yield() }
+        } while !editors.isEmpty || !inlines.isEmpty
     }
 }

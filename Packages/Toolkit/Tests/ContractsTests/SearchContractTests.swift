@@ -62,6 +62,11 @@ import ToolkitTestSupport
         #expect(!SearchSourceDescriptor(id: "files", title: "文件", order: 20, understandsTokens: true, categories: [.files]).answersBlank)
         #expect(Plain.manifest.sources.map(\.answersBlank) == [false])
     }
+    @Test func 旧写法的请求_没说要哪几类_类别与范围都没写才是全部() {
+        func ask(_ category: SearchCategory? = nil, _ scope: Set<SearchCategory>? = nil) -> SearchRequest { SearchRequest(session: UUID(), text: "", category: category, scope: scope) }
+        #expect(SearchRequest(session: UUID(), text: "", tokens: [], category: .files).scope == nil)
+        #expect(ask().isAll && !ask(.files).isAll && !ask(nil, [.folders, .files]).isAll && ask(nil, [.folders, .files]).scope == [.folders, .files])
+    }
     @Test func 旧写法的结果_没有所在文件夹() { #expect(Self.old.container == nil) }
     @Test func 旧写法的结果_不是猜的() { #expect(!Self.old.isGuess) }
     @Test func 旧写法的结果_没固定() { #expect(Self.old.pinnedAt == nil) }

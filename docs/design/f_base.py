@@ -75,14 +75,14 @@ def setw(T,file,title,cur,head,body,ov='',h=560,**k):
 def sp(T,file,title,head,body,h,foot='',ov='',left='',hint=True,bg=None,bd=''):
     ft=f'<div style="height:38px;padding:0 16px;display:flex;align-items:center;gap:8px;border-top:1px solid {T["sep"]};color:{T["t2"]}">{left}{SP}{(cap("⌘K",T,False,11)+t("更多动作",12)) if hint else foot}</div>' if hint or left or foot else ''
     page(file,title,760,h,f'<div style="position:absolute;left:40px;top:40px;width:680px;border-radius:16px;overflow:hidden;background:{T["glass"]};box-shadow:{T["shadow"]}{bd};color:{T["tx"]}">{head}{body}{ft}</div>{ov}',SB(T))
-CATS=('全部','应用','文件夹','文件','命令')
-def cats(T,cur): # 类别条高 36，算在内容区之外
-    b=''.join(f'<button role="tab" aria-selected="{str(n==cur).lower()}" style="height:24px;padding:0 10px;border:0;border-radius:6px;font:{500 if n==cur else 400} 13px {FONT};background:{T["ctl2"] if n==cur else "transparent"};color:{T["tx"] if n==cur else T["t2"]}">{n}</button>' for n in CATS)
-    return f'<div role="tablist" aria-label="类别" style="height:36px;box-sizing:border-box;padding:0 10px 10px;display:flex;align-items:center;gap:2px;border-bottom:1px solid {T["sep"]}">{b}</div>'
-def qh(T,v,chips='',right='',ghost=False,cat=''):
+# 模式在输入行左侧，代替放大镜（specs/search-modes）。默认只开「应用」「文件」；别的几张按五个全开画。进了文件夹不画。
+def modes(T,cur,one=False): # one：放不下全部时只留选中的一个
+    b=''.join(f'<button aria-pressed="{str(n==cur).lower()}" style="flex:none;height:24px;padding:0 10px;border:0;border-radius:6px;white-space:nowrap;font:{500 if n==cur else 400} 13px {FONT};{("display:none;" if n!=cur else "display:inline-flex;align-items:center;gap:4px;") if one else ""}background:{T["ctl2"] if n==cur else "transparent"};color:{T["tx"] if n==cur else T["t2"]}">{n}{ic("down",9) if one else ""}</button>' for n in (('应用','文件') if cur in ('应用','文件') else ('应用','文件','文件夹','命令','全部')))
+    return f'<div style="flex:none;display:flex;align-items:center;gap:10px"><div role="group" aria-label="模式" style="display:flex;gap:2px">{b}</div><span style="width:1px;height:20px;background:{T["sep"]}"></span></div>'
+def qh(T,v,chips='',right='',ghost=False,cat='',one=False):
     cur=f'<span style="width:2px;height:26px;background:{T["acc"]};margin-left:-9px;flex:none"></span>'
     x=f'{cur.replace("-9px","0")}<span style="font-size:22px;color:{T["t3"]};margin-left:-9px">{v}</span>' if ghost else f'<span style="font-size:22px;white-space:nowrap">{v}</span>{cur}' if v or not cat else cur.replace('-9px','0')
-    return f'<div style="height:60px;box-sizing:border-box;padding:0 20px;display:flex;align-items:center;gap:13px;{"" if cat else "border-bottom:1px solid "+T["sep"]}">{ic("search",22,T["t2"])}{chips}{x}{SP if right else ""}{right}</div>'+(cats(T,cat) if cat else '')
+    return f'<div style="height:60px;box-sizing:border-box;padding:0 20px;display:flex;align-items:center;gap:13px;border-bottom:1px solid {T["sep"]}">{modes(T,cat,one) if cat and 'aria-label="所在文件夹"' not in chips else ic("search",22,T["t2"])}{chips}{x}{SP if right else ""}{right}</div>'
 def ri(T,i,n,sub='',right='',hot=False,h=44,two_=False,dis=False):
     c='#fff' if hot else T['t2']; ico=i if i.startswith('<') else ic(i,19)
     mid=f'<span style="display:flex;flex-direction:column;min-width:0;white-space:nowrap">{t(n,14)}{t(sub,12,c)}</span>' if two_ else t(n,15,'',400,'white-space:nowrap')+(t(sub,13,c) if sub else '')
@@ -91,9 +91,11 @@ def ri(T,i,n,sub='',right='',hot=False,h=44,two_=False,dis=False):
 LB=lambda x:f'<div role="listbox" style="padding:8px">{x}</div>'
 def hr_(T): return f'<div style="height:1px;background:{T["sep"]};margin:6px 12px"></div>'
 def app(s,ch,c,z=26): return f'<span aria-hidden="true" style="flex:none;width:{z}px;height:{z}px;border-radius:{z*.23:.0f}px;background:{c};color:#fff;display:flex;align-items:center;justify-content:center;font-size:{z*.5:.0f}px;font-weight:600;box-shadow:0 0 0 1px rgba(255,255,255,.35)">{ch}</span>'
-def s_empty(T,file,title):
-    p=lambda k,hot=0:row(t(k,13,'#fff' if hot else T['t2'],400,'letter-spacing:1px') if k else '',f'<span role="img" aria-label="固定" style="display:flex">{ic("base_pinned",14,"#fff" if hot else T["t2"])}</span>',gap=12)
-    sp(T,file,title,qh(T,'应用、文件、命令',ghost=True),LB(ri(T,'shot','区域截图','',p('⌃⌘S',1),True)+ri(T,'ocr','截图识字','',p(''))+ri(T,'trans','文字翻译','',p(''))+hr_(T)+ri(T,'win','窗口截图')+ri(T,'base_img','打开图片…')+ri(T,'clip','使用剪贴板图片')),422,hint=False)
+def s_empty(T,file,title): # 刚打开：停在「应用」，列全部应用，交入的几行在后面
+    sb(T,file,title,qh(T,'搜索应用',ghost=True,cat='应用'),body(T,*APPS(T,0),cm(T,'base_img','打开图片…'),cm(T,'clip','使用剪贴板图片')))
+def APPS(T,hot=None):
+    a=(('备忘录','记','#B58A1E'),('报价助手','价','#7A5A1E'),('量时照','量','#6B4FA0'),('听写本','听','#B5532A'),('纸上谈','纸','#7B8087'))
+    return [fo(T,n,'应用程序',k==hot,ico=app(T,c,col_)) for k,(n,c,col_) in enumerate(a)]
 def frow(T,n,sub,hot=False,right='',ico=None): return ri(T,ico or ('doc' if '.' in n else 'folder'),n,sub,right,hot,50,True)
 def bodybtn(T,on=True,x='正文'): return f'<button aria-pressed="{str(on).lower()}" style="flex:none;height:26px;padding:0 10px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;font:500 12px {FONT};{"border:0;background:"+T["acc"]+";color:"+T["onacc"] if on else "border:1px solid "+T["ctl2"]+";background:transparent;color:"+T["t2"]}">{ic("check",12,"currentColor",2.6) if on else ""}{x}</button>'
 def tagb(T,x,hot=False): return f'<span style="flex:none;height:20px;padding:0 7px;border-radius:5px;border:1px solid {"rgba(255,255,255,.7)" if hot else T["ctl2"]};display:inline-flex;align-items:center;font-size:12px;color:{"#fff" if hot else T["t2"]}">{x}</span>'
@@ -113,14 +115,14 @@ def s_dropst(T,file,title):
      ('拖到面板上',pn(drag)),
      ('视频',pn(dhead(T,fi('base_film'),'操作演示.mp4','00:18')+LB(r('base_film','转成动图','','⏎',hot=True)+r('base_finder','在访达中显示')))),
      ('其他文件',pn(dhead(T,fi('doc'),'报价单-定稿.pdf','1.2 MB')+LB(r('doc','打开','','⏎',hot=True)+r('base_eye','预览')))),
-     ('粘贴文字',pn(qh(T,'incorrect password',cat='全部')+LB(fo(T,'登录排查.md','工作目录 / 说明',True)[0]+r(B26(ic('trans',19)),'作为原文翻译')))),
+     ('粘贴文字',pn(qh(T,'incorrect password',cat='应用')+LB(fo(T,'日志查看','应用程序',True,ico=app(T,'日','#4C6F9E'))[0]+r(B26(ic('trans',19)),'作为原文翻译')))),
      ('多个文件',pn(er('一次只能放一个',btn('选图片…',T)))),
      ('不支持的格式',pn(er('打不开 .psd 文件',btn('选图片…',T)))),
      ('剪贴板里没有图片',pn(er('剪贴板里没有图片',btn('选图片…',T)))),
      ('没有能处理的功能',pn(dhead(T,fi('base_film'),'操作演示.mp4','00:18')+f'<div style="height:56px;padding:0 14px 0 20px;display:flex;align-items:center;gap:10px">{t("动图未开启",13,T["t2"])}{SP}{btn("去开启",T,"p")}</div>')),
      ('结果失效',pn(LB(ri(T,app(T,'流','#8A8F96'),'流水账','应用已移走',btn('重新关联…',T),dis=True,h=50,two_=True)))),
-     ('功能未开启',pn(qh(T,'录屏',cat='全部')+LB(ri(T,'rec','录屏','',btn('去开启',T),dis=True)))),
-     ('只写了目录',pn(qh(T,'合同/',cat='全部')+LB(fo(T,'合同','',True,into=1)[0]+fo(T,'合同备份',into=1)[0]))),
+     ('功能未开启',pn(qh(T,'录屏',cat='全部',one=True)+LB(ri(T,'rec','录屏','',btn('去开启',T),dis=True)))),
+     ('只写了目录',pn(qh(T,'合同/',cat='文件')+LB(fo(T,'合同','',True,into=1)[0]+fo(T,'合同备份',into=1)[0]))),
      ('文件夹',pn(dhead(T,fi('folder'),'合同','工作')+LB(r('folder','打开','','⏎',hot=True)+r('search','在这里搜索')))),
     ],3,1180,988)
 def s_serv(T,file,title):
@@ -156,7 +158,7 @@ def body(T,*it,mn=0):
     return f'<div {"data-clip=1" if n>MAXC else ""} style="position:relative;height:{v}px;overflow:hidden">{x}{bar}</div>',v
 def sb(T,file,title,head,bd,ov='',**k): # 画板高跟着内容走
     x,v=bd; ft=39 if k.get('hint',True) or k.get('left') else 0
-    sp(T,file,title,head,x,80+60+36+v+ft,ov=ov,**k)
+    sp(T,file,title,head,x,80+60+v+ft,ov=ov,**k)
 def split(T,bd,thumb_): # 右侧预览栏宽 250
     x,v=bd; return f'<div style="display:flex;height:{v}px"><div style="flex:1 1 0;min-width:0">{x}</div><div style="width:250px;flex:none;box-sizing:border-box;border-left:1px solid {T["sep"]};padding:20px;display:flex;flex-direction:column;align-items:center;gap:20px">{thumb_}</div></div>',v
 def paper(T,*facts):
@@ -232,7 +234,7 @@ def s_layer(T,file,title):
      ('应用：滚到底',menu_(T,hot_(APPACT,'退出'),tall(APPACT)-262)),
      ('打字筛选',layer(T,find_+acts(T,hot_([i for i in FILEACT if i and '复制' in i[1]],'复制文件')))),
      ('打开方式',layer(T,top('打开方式')+a_('阅','#A33B3B','阅卷','默认',1)+a_('纸','#7B8087','纸上谈')+a_('览','#2C6AA0','览胜')+f'<div style="height:1px;background:{T["sep"]};margin:5px 10px"></div>'+acts(T,[('more','选其他应用…','')]),aria='打开方式')),
-     ('略过的文件夹',menu_(T,hot_([('folder','打开','⏎'),('right','进入','Tab')]+FILEACT[1:6]+[('plus','添加到搜索目录','')]+FILEACT[6:],'添加到搜索目录'))),
+     ('略过的文件夹',menu_(T,hot_([('folder','打开','⏎'),('right','进入','⌘↓')]+FILEACT[1:6]+[('plus','添加到搜索目录','')]+FILEACT[6:],'添加到搜索目录'))),
      ('改名',ask('改名',row(fld(T,sel('报价单-定稿','.pdf'),foc=True,aria='名称').replace('width:1.500px','width:0')),no,btn('改名',T,'p'))),
      ('改名：同名',ask('改名',col(row(fld(T,'报价单-二期.pdf',bad=True,aria='名称')),t('已有同名文件',12,T['bad']),gap=6),no,btn('改名',T,'p',s='opacity:.45'))),
      ('改名：换了后缀',ask('改名',t('后缀从 .pdf 改成 .txt？'),no,btn('改名',T,'p'))),
@@ -247,8 +249,8 @@ def s_states(T,file,title):
     cells(T,file,title,[
      ('还在扫描',pn(qh(T,'报价',cat='文件'),body(T,fo(T,'报价单.md','工作 / 合同',True,'12月20日'),nt(T,'folder','已收录 12,400 项，还没扫完','')))),
      ('几个目录查不了',pn(qh(T,'报价',cat='文件'),body(T,fo(T,'报价单.md','工作 / 合同',True,'12月20日'),nt(T,'warn','3 个目录查不了',btn('搜索范围…',T))))),
-     ('列出略过的',pn(qh(T,'build',cat='文件夹'),body(T,fo(T,'build','工作目录 / 记账',True,tag='不查找',into=1),fo(T,'build','工作目录 / 官网',tag='不查找',into=1),fo(T,'build','工作目录 / 旧版',tag='不查找',into=1)))),
-     ('没有结果，带着筛选',pn(qh(T,'报价单',chip(T,'','PDF'),cat='全部'),mid(W_(T,btn('清除筛选',T,'p'),btn('换个目录…',T),btn('看不查找的规则',T)),176))),
+     ('列出略过的',pn(qh(T,'build',cat='文件夹',one=True),body(T,fo(T,'build','工作目录 / 记账',True,tag='不查找',into=1),fo(T,'build','工作目录 / 官网',tag='不查找',into=1),fo(T,'build','工作目录 / 旧版',tag='不查找',into=1)))),
+     ('没有结果，带着筛选',pn(qh(T,'报价单',chip(T,'','PDF'),cat='文件'),mid(W_(T,btn('清除筛选',T,'p'),btn('换个目录…',T),btn('看不查找的规则',T)),176))),
      ('应用没有结果',pn(qh(T,'记账',cat='应用'),mid(t('没有结果',15,T['t2'])+btn('添加应用文件夹…',T,'p'),116))),
      ('路径太长',pn(P('报价','全部','个人','…','合同'),body(T,fo(T,'报价单.md','',True,'12月20日')))),
      ('文件夹不在了',bad('文件夹不在了',up)),
@@ -259,7 +261,7 @@ def s_states(T,file,title):
      ('只看文件，没打开过',pn(qh(T,'',cat='文件'),mid(t('输入文件名',15,T['t2']),116))),
      ('底栏左侧',col(ft('只列出前 2000 项'),ft('没找完'),ft('正在复制到「归档盘」',btn('取消',T,'plain',s='height:24px;font-size:12px')),gap=10)),
      ('做完以后',col(ft('已复制到「归档盘」，原件没能移走'),ft('放不回去，它还在废纸篓'),gap=10)),
-    ],3,1180,1581)
+    ],3,1180,1437)
 # ==== 搜索设置
 def sub(T,a,k,h=34): return f'<div style="min-height:{h}px;padding:0 14px 0 41px;display:flex;align-items:center;gap:10px">{t(a,13,T["t2"])}{SP}{k}</div>'
 END='<div style="height:6px"></div>'
@@ -269,12 +271,15 @@ def add_label(T,x,aria): return row(t(x,12,T['t2'],500),SP,f'<button aria-label=
 def lgroup(T,x,aria,*rows): return col(add_label(T,x,aria),group(T,*rows),gap=6)
 EXC=lambda T,xs:f'<div style="padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px">{"".join(chip(T,"",x) for x in xs)}</div>'
 def often(T): return sub(T,'常用的在前',row(btn('清除',T),sw(1,T,'常用的在前',small=True),gap=10),36)
+def set_modes(T): # 在组件卡之后、「目录」之前
+    r=lambda n,on,sm='',right='':line(ic('base_drag',14,T['t2']),t(n),t(sm,12,T['t2']) if sm else '',SP,t(right,12,T['t2']) if right else '',sw(on,T,'开启'+n,small=True),h=44)
+    return group(T,r('应用',1,right='打开时先看它'),r('文件',1,'含文件夹'),r('文件夹',0),r('命令',0),r('全部',0),label='搜索模式')
 def set_search(T,file,title,ov=''):
     apps=cmp_(T,'base_app','应用',1)+sub(T,'应用文件夹',row(t('4 个',13,T['t2']),btn('管理…',T),gap=10),36)+sub(T,'别名',row(t('4 个',13,T['t2']),btn('管理…',T),gap=10),36)+often(T)+END
     files=cmp_(T,'doc','文件',1)+sub(T,'同时查正文',sw(0,T,'同时查正文',small=True),36)+often(T)+sub(T,'终端应用',pop(T,'终端',aria='终端应用'),36)+END
     dirs=lgroup(T,'目录','添加目录',dirr(T,'工作目录','21,400 / 36,900 项',prog(T,58,100,'正在重建'),ib(T,'base_pause','暂停重建')),dirr(T,'合同','1,286 项，0.4 MB',t('今天 9:20',12,T['t2'])),dirr(T,'归档盘','48,210 项，12 MB',wm(T,'磁盘未连接'),ico='base_disk'))
     exc=lgroup(T,'不查找','添加排除项',EXC(T,['隐藏文件夹','.git','node_modules','.build','*.tmp','vendor']),line(two('开发缓存与构建产物','略过了 312 个文件夹',T),SP,btn('管理…',T),h=50))
-    setw(T,file,title,'搜索',h1('搜索')+SP+sw(1,T,'开启搜索'),group(T,apps,files)+dirs+exc,ov,h=770,badge=('搜索',))
+    setw(T,file,title,'搜索',h1('搜索')+SP+sw(1,T,'开启搜索'),group(T,apps,files)+set_modes(T)+dirs+exc,ov,h=1030,badge=('搜索',))
 def caches(T,file,title):
     def r(n,k,on=1,sub_='',open_=''):
         head=line(f'<button aria-label="{n}的规则" aria-expanded="{str(bool(open_)).lower()}" style="flex:none;width:16px;height:28px;padding:0;border:0;background:transparent;color:{T["t2"]};display:flex;align-items:center">{ic("down" if open_ else "right",13)}</button>',two(n,sub_,T) if sub_ else t(n),SP,t(k,12,T['t2'],400,'font-variant-numeric:tabular-nums'),sw(on,T,n,small=True),h=50 if sub_ else 38)

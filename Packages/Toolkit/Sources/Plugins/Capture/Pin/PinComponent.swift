@@ -363,7 +363,7 @@ public final class PinComponent: Component {
     private func endTuning(isDone: Bool) {
         let pin = bar.pin, goesBack = isDone && bar.cameFromPin
         bar.hide()
-        if goesBack { pin?.focus() }
+        if goesBack { pin?.takeKey() }
         updateBar()
     }
     private func setThrough(_ isOn: Bool, _ pin: Pin) {

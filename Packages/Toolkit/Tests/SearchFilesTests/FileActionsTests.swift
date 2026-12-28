@@ -84,9 +84,9 @@ import ToolkitTestSupport
         files.listsInfo = true; #expect(try await row(path).actions.map(\.title) == Self.titles.filter { $0 != "分享…" })
         files.listsInfo = false; files.listsShare = true; #expect(try await row(path).actions.map(\.title) == Self.titles.filter { $0 != "显示简介" })
     }
-    @Test func 文件夹多一项进入_键是Tab_只留筛选() async throws {
+    @Test func 文件夹多一项进入_键是Cmd下_只留筛选() async throws {
         let path = try make("报价"), item = try await row(path, kind: .folder)
-        #expect(Array(item.actions.map(\.title).prefix(3)) == ["打开", "进入", "预览"] && item.actions[1].key == KeyCombo(48))
+        #expect(Array(item.actions.map(\.title).prefix(3)) == ["打开", "进入", "预览"] && item.actions[1].key == KeyCombo(125, .command))
         let next = try #require(bench.rewrite(item.actions[1])), place = try #require(item.enter)
         #expect(next.text == "" && next.tokens.count == 1 && next.tokens[0].isSamePlace(as: place) && next.tokens[0].trail != nil)
         bench.spotlight.set { $0.names = [[SpotlightFile(path: path, kind: .folder, modified: .now, size: nil)]] }
@@ -368,7 +368,7 @@ import ToolkitTestSupport
     private func target(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
     @Test func 指向文件夹的链接多一项进入_终端开在里面_指向应用的不在这里挪动_断掉的照文件() async throws {
         let path = try symlink(), item = try await row(path, kind: .link), place = try #require(item.enter)
-        #expect(item.category == .folders && Array(item.actions.map(\.title).prefix(3)) == ["打开", "进入", "预览"] && item.actions[1].key == KeyCombo(48))
+        #expect(item.category == .folders && Array(item.actions.map(\.title).prefix(3)) == ["打开", "进入", "预览"] && item.actions[1].key == KeyCombo(125, .command))
         #expect(bench.rewrite(item.actions[1])?.tokens.first?.isSamePlace(as: place) == true)
         try await run(action("terminal", item)); #expect(work.events == [.terminal(URL(filePath: path), with: nil)])
         let broken = try await row(symlink("断", to: "没有"), kind: .link)

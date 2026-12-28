@@ -112,14 +112,14 @@ struct ProviderFormSheet: View {
 
 @MainActor func textWidth(_ text: String, _ font: NSFont) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
 
-/// 字段下面的说明、去哪里申请、条款要求能看到的声明（画板 LangAddForms）。
+/// 字段下面的说明、去哪里申请与查看密钥、条款要求能看到的声明（画板 LangAddForms）。
 private struct KindNote: View {
     let kind: ProviderKind
     @State private var showsLegal = false
     @Environment(\.openURL) private var openURL
     /// 12 点的字行高 18，多出的 3 点上下各半；`lineSpacing` 只管行与行之间，首尾两行要自己补。
     private static let lead: CGFloat = 1.5
-    static func isNeeded(for kind: ProviderKind) -> Bool { kind.note != nil || kind.signUp != nil || kind.legal != nil }
+    static func isNeeded(for kind: ProviderKind) -> Bool { kind.note != nil || kind.signUp != nil || kind.keys != nil || kind.legal != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -148,12 +148,13 @@ private struct KindNote: View {
     private var signUp: String { kind.id == ProviderKind.libreTranslate.id ? tr(key: .init("service.install", defaultValue: "去申请", comment: "LibreTranslate 要自己装，点开的是安装说明")) : tr("去申请") }
     private var linksWidth: CGFloat {
         func width(_ text: String) -> CGFloat { textWidth(text, .systemFont(ofSize: 12, weight: .medium)) }
-        let widths = [kind.signUp.map { _ in width(signUp) }, kind.legal.map { _ in width(tr("免责声明")) + 14 }].compactMap(\.self)
+        let widths = [kind.signUp.map { _ in width(signUp) }, kind.keys.map { _ in width(tr("查看密钥")) }, kind.legal.map { _ in width(tr("免责声明")) + 14 }].compactMap(\.self)
         return max(widths.reduce(-14) { $0 + 14 + $1 }, 1)
     }
     private var links: some View {
         HStack(spacing: 14) {
             if let url = kind.signUp { Button(signUp) { openURL(url) } }
+            if let url = kind.keys { Button(tr("查看密钥")) { openURL(url) } }
             if kind.legal != nil {
                 Button { showsLegal.toggle() } label: {
                     HStack(spacing: 2) {
