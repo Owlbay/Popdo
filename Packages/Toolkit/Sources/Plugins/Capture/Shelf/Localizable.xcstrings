@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "5 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 Seconds"
+          }
+        }
+      }
+    },
+    "10 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 Seconds"
+          }
+        }
+      }
+    },
+    "30 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Seconds"
+          }
+        }
+      }
+    },
     "shelf.collapse" : {
       "comment" : "把展开的拖放架收成屏幕边的把手",
       "extractionState" : "extracted_with_value",
@@ -19,12 +49,32 @@
         }
       }
     },
+    "不收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        }
+      }
+    },
     "交还键盘" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Return Keyboard to App"
+          }
+        }
+      }
+    },
+    "位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position"
           }
         }
       }
@@ -55,6 +105,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Writing temporary image"
+          }
+        }
+      }
+    },
+    "卡片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cards"
+          }
+        }
+      }
+    },
+    "右上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Right"
+          }
+        }
+      }
+    },
+    "右下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Right"
           }
         }
       }
@@ -95,6 +175,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy as File"
+          }
+        }
+      }
+    },
+    "左上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Left"
+          }
+        }
+      }
+    },
+    "左下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Left"
           }
         }
       }
@@ -181,6 +281,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keeps screenshot thumbnails at the edge of the screen, ready to drag elsewhere. Cleared when you quit Popdo"
+          }
+        }
+      }
+    },
+    "把手" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab"
           }
         }
       }
@@ -339,6 +449,16 @@
         }
       }
     },
+    "样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style"
+          }
+        }
+      }
+    },
     "正在忙，稍后再试" : {
       "localizations" : {
         "en" : {
@@ -445,6 +565,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permission needed. Allow it in %@."
+          }
+        }
+      }
+    },
+    "自动收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Collapse"
           }
         }
       }

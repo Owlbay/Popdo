@@ -76,6 +76,13 @@ private let shelf = "Packages/Toolkit/Sources/Plugins/Capture/Shelf"
             rig.shelf.removeAll()
         }
     }
+    /// 「截图」页里动作行之后的几行，放进一张卡里画。
+    @Test func 设置区() async throws {
+        let rig = try Rig.real()
+        #expect(try Gallery.draw("ShelfOffscreenTests-设置", from: [shelf]) {
+            Offscreen.host(CardGroup { ShelfSettingsView(context: rig.bench.settingsContext(for: Rig.id)) }.padding(20).frame(width: 588))
+        } == [])
+    }
     /// 画不进图里的：菜单、清单、旁白念的。
     @Test func 清单() async throws {
         let rig = try Rig.real()

@@ -1,6 +1,7 @@
 import AppKit
 @testable import CaptureEditor
 @testable import CapturePin
+@testable import CaptureShelf
 @testable import CaptureShot
 import Contracts
 import PluginRuntime
@@ -60,6 +61,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
     private var editors: [EditorController] { (app.runtime.liveInstance(of: "capture.editor") as? EditorComponent)?.editors ?? [] }
     private var pinning: PinComponent? { app.runtime.liveInstance(of: "capture.pin") as? PinComponent }
     private var pins: [PinComponent.Pin] { pinning?.pins ?? [] }
+    private var shelf: ShelfComponent? { app.runtime.liveInstance(of: "capture.shelf") as? ShelfComponent }
     private func button(_ id: String) -> ToolButton? {
         func find(_ view: NSView) -> ToolButton? { (view as? ToolButton).flatMap { $0.identifier?.rawValue == id ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
         return overlay?.overlay.toolbar.flatMap(find)
@@ -280,6 +282,25 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         }
         try await run("capture.pin.fromClipboard")
         #expect(pins.count == 1)
+        try await finish()
+    }
+
+    /// SHF-01：复制的自动上架，钉住的不自动上架，从贴图菜单主动放上。
+    @Test func 打开拖放架_截图复制后有一张_贴图菜单再放一张_关掉后归零() async throws {
+        try app.runtime.enable(["capture.shelf"])
+        _ = try await shoot()
+        try tap("copy")
+        try #require(await eventually { shelf?.items.count == 1 && app.center.sessions.isEmpty })
+        #expect(NSApp.windows.contains { $0 is ShelfPanel && $0.isVisible })
+
+        let (pin, _) = try await shootAndPin()
+        #expect(shelf?.items.count == 1)
+        try choose("放上拖放架", on: pin)
+        #expect(await eventually { shelf?.items.count == 2 })
+        #expect(pins.count == 1 && pin.panel.isVisible)
+
+        try await app.runtime.disable(["capture.shelf"])
+        #expect(shelf == nil && !holders().contains("capture.shelf") && !NSApp.windows.contains { $0 is ShelfPanel && $0.isVisible })
         try await finish()
     }
 

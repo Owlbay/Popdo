@@ -21,6 +21,7 @@ extension Composition {
         .shot,
         .editor,
         .pin,
+        .shelf,
         .scroll,
         .clipboardHistory,
         .ocrVision, .ocrQuickCopy, .ocrExternal,

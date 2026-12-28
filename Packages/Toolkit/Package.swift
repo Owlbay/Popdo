@@ -195,6 +195,7 @@ let package = Package(
         tests("CaptureScrollTests", ["CaptureScroll", "CaptureCommon", "LiveCapture", "Look"]),
         // 长截图里不必显示窗口就能查的部分：拼接规则、分块、概览栏，随时能跑。
         tests("ScrollOffscreenTests", ["CaptureScroll", "CaptureCommon", "WorkBudget", "LiveCapture", "Look"]),
+        tests("CaptureShelfTests", ["CaptureShelf", "Look"]),
         // 拖放架：窗口全用替身，随时能跑。
         tests("ShelfOffscreenTests", ["CaptureShelf", "Look"]),
         // 规则与存储随时能跑；要建组件实例的另放。
