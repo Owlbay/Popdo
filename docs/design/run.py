@@ -1,5 +1,5 @@
 import json,subprocess,sys,os,shutil,importlib,datetime,re
-# 用法：python3 design/run.py   生成全部画板到 build/design/project，渲染到 build/design/png/all，并更新 design/boards.md
+# 用法：python3 docs/design/run.py   生成全部画板到 build/design/project，渲染到 build/design/png/all，并更新 docs/design/boards.md
 import lib; from base1 import *; import names, tools
 f=lambda m:importlib.import_module(m).ROWS
 PAGES=[('brand','名称与 logo',names.ROWS),('base','搜索与设置',SETUP+SETUP_S+f('f_base')+f('f_search')+SETUP_D),('shot','截图、编辑、贴图',SHOT+f('f_long')+SHOT_D)]
@@ -33,6 +33,6 @@ for b in B:
     if p.err or p.st or w: print(b[0],p.err[:3],p.st[:3],w)
 json.dump([{"as":"project/"+n,"path":lib.R+n} for n in ['canvas.json']+order],open('publish.json','w'))
 with open(lib.HERE+'/boards.md','w') as o:
-    o.write('# 画板清单\n\n由 `python3 design/run.py` 生成，不要手改。图片在 `build/design/png/all/<名称>.png`（两倍像素）。\n')
+    o.write('# 画板清单\n\n由 `python3 docs/design/run.py` 生成，不要手改。图片在 `build/design/png/all/<名称>.png`（两倍像素）。\n')
     for pid,n,_ in PAGES:
         o.write(f'\n## {n}\n\n| 名称 | 内容 | 尺寸 |\n|---|---|---|\n'+''.join(f'| {k[:-8]} | {boards[k]["title"]} | {boards[k]["w"]} × {boards[k]["h"]} |\n' for k in order if boards[k]['page']==pid))

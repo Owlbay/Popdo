@@ -6,7 +6,7 @@
 
 范围：
 
-- 要改：`specs/native-toolkit/spec.md` 与 `specs/native-toolkit/design/search.md`、`specs/search-navigation/spec.md` 里规格第 9 节列出的条款；`design/f_search.py` 与实际不同的地方。
+- 要改：`specs/native-toolkit/spec.md` 与 `specs/native-toolkit/design/search.md`、`specs/search-navigation/spec.md` 里规格第 9 节列出的条款；`docs/design/f_search.py` 与实际不同的地方。
 - 不许碰：产品代码。发现问题开新卡，不顺手改。
 
 要点：
@@ -19,4 +19,4 @@
 完成标准：
 
 - [ ] 验收标准每一项都有结果
-- [ ] `python3 design/run.py` 没有超界
+- [ ] `python3 docs/design/run.py` 没有超界

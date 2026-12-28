@@ -45,7 +45,7 @@
 
 ## 设计
 
-画板在 `design/f_search.py`，每张都有深色的一份（名称加 `Dark`）。
+画板在 `docs/design/f_search.py`，每张都有深色的一份（名称加 `Dark`）。
 
 | 画板 | 内容 |
 |---|---|

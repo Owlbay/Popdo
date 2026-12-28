@@ -2,7 +2,7 @@
 
 状态：已定稿（2026-12-24）；2026-12-25 起「当前应用」排在最前、默认展开，见决策 32。开放问题都按各自的默认做。同日与[框架扩展设计](../native-toolkit/design/framework.md)对齐：只改接口名、目标名、文件位置、依赖与分工，产品决策不变。对齐时发现的一处由用户当天补定，见决策 31。
 
-画板：`design/f_keys.py`，用 `python3 design/show.py f_keys` 渲染到 `build/design/png/f_keys/`。文中「画板 KeysXxx」指其中一张。
+画板：`docs/design/f_keys.py`，用 `python3 docs/design/show.py f_keys` 渲染到 `build/design/png/f_keys/`。文中「画板 KeysXxx」指其中一张。
 任务卡：[tasks/README.md](tasks/README.md)。
 
 文中的应用名（画板、备忘录、窗格助手）、快捷键和数量都是虚构例子。调研时在本机读到的真实快捷键与应用清单不写进本文。
@@ -580,7 +580,7 @@ flowchart TD
 | 15 | 辅助功能是可选权限，照已有的三态显示，哪一态都不算「需要处理」；第一次请求只从面板发起 | 没用到的权限不该一直提醒；三态是界面规格 7.2、7.4 已定的 | 默认，可改 |
 | 16 | 菜单内容只留内存，面板收起即丢 | 菜单里可能有文档名；KEY-04 的精神 | 默认，可改 |
 | 17 | 行高 36，面板最高 620 | 一屏约 14 行；其余尺寸照搜索面板 | 默认，可改 |
-| 18 | 不改 `run.py`、`boards.md`、`design/README.md`，画板登记留给规格同步那张卡 | 几支队伍同时加一行会冲突 | 默认，可改 |
+| 18 | 不改 `run.py`、`boards.md`、`docs/design/README.md`，画板登记留给规格同步那张卡 | 几支队伍同时加一行会冲突 | 默认，可改 |
 | 19 | 系统快捷键来源、当前应用菜单来源都放底座的服务层 | 基础能力靠框架提供；前者马上有第二个使用者，后者涉及权限与隐私 | 默认，可改 |
 | 20 | 键帽文字放契约（框架 F01），`Keystroke` 与查找词解析放 `KeyDirectory`，不另建 `KeyText` 目标 | 契约、服务、组件、应用层都要显示键，四处都能导入的只有契约；带地球仪位的键只有本功能和快捷键页的查找用 | 框架已定 |
 | 21 | 地球仪键用服务层的新类型 `Keystroke` 表示，契约里的 `KeyCombo` 不加位。带的照常列出，不与不带的比较 | 全局键注册不了带地球仪键的组合，加进契约会让它有机会漏进绑定；丢掉这一位又会把 🌐⌃F 写成 ⌃F | 默认，可改 |
@@ -648,7 +648,7 @@ flowchart TD
 - [ ] 运行 `grep -rln "UCKeyTranslate" Packages/Toolkit/Sources App`，期望只有 `Packages/Toolkit/Sources/Core/Contracts/KeyLayout.swift` 一行。
 - [ ] 运行 `apptest.sh <工作目录> -only-testing:AppTests/全部快捷键接入`，期望通过，其中包含：菜单「全部工具」的「查找」一段里有「全部快捷键」；搜索「查快捷键」能找到它；它没有默认的全局键；第 5 节第一张表 1–13 行各翻出对应的条目；辅助功能问过没给时，这个功能与「权限与数据」页都不算需要处理。
 - [ ] 运行 `apptest.sh <工作目录> -only-testing:AppTests/定位到快捷键 -only-testing:AppTests/快捷键页的说法`，期望通过，其中包含：定位到某个动作之后，快捷键页的查找词为空、不在固定按键子页、选中的是那个动作、没有进入录入；查得出系统项名称时那一行写出名称；「更多」菜单里有「全部快捷键」。
-- [ ] 运行 `cd design && python3 show.py f_keys`，期望每张画板都是「正常」，没有「超界」「含多余内容」。
+- [ ] 运行 `cd docs/design && python3 show.py f_keys`，期望每张画板都是「正常」，没有「超界」「含多余内容」。
 - [ ] 运行 `grep -rnE '"[^"]*(没有冲突|一切正常|全部正常|未被占用)[^"]*"' Packages/Toolkit/Sources/Plugins/Shortcuts Packages/Toolkit/Sources/Services/KeyDirectory`，期望没有输出。
 
 要屏幕，由主会话在用户离开电脑时跑（一碰键鼠就停，结果作废重跑）：

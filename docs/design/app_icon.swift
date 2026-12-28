@@ -1,5 +1,5 @@
 // 应用图标的图形层：斜的粗 p，撑满画布，颗粒光影存在透明度里。颜色由 AppIcon.icon 按深浅色填。
-// 运行：swiftc -O -o /tmp/app_icon design/app_icon.swift && /tmp/app_icon App/Resources/AppIcon.icon/Assets/p.png
+// 运行：swiftc -O -o /tmp/app_icon docs/design/app_icon.swift && /tmp/app_icon App/Resources/AppIcon.icon/Assets/p.png
 import AppKit
 
 let side = 1024

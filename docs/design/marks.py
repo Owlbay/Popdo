@@ -4,7 +4,7 @@ import base64,functools,subprocess,tempfile
 def _png(px):
     """应用图标的图形层，缩到要用的大小再嵌进网页。"""
     with tempfile.TemporaryDirectory() as d:
-        subprocess.run(['sips','-Z',str(px),os.path.join(os.path.dirname(HERE),'App/Resources/AppIcon.icon/Assets/p.png'),'--out',d+'/p.png'],check=True,stdout=subprocess.DEVNULL)
+        subprocess.run(['sips','-Z',str(px),os.path.join(ROOT,'App/Resources/AppIcon.icon/Assets/p.png'),'--out',d+'/p.png'],check=True,stdout=subprocess.DEVNULL)
         return base64.b64encode(open(d+'/p.png','rb').read()).decode()
 def appicon(s,dark=False):
     """应用图标：斜的粗 p，黑白颗粒。颜色照 AppIcon.icon 的浅色版与深色版。"""

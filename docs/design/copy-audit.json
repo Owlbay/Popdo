@@ -6129,7 +6129,7 @@
     "name": "设置页（画板 MouseSet、MouseSetPlainOff、MouseSetRival）",
     "files": [
      "specs/mouse-scroll/spec.md",
-     "design/f_mouse.py"
+     "docs/design/f_mouse.py"
     ],
     "size": "设置窗口 820 宽；一页，不分签",
     "layout": "从上到下：页顶那一行（有才出现）、同类提示（有才出现）、反转与平滑一张卡、动作的快捷键一张卡、「不调整的应用」一组、两行说明",
@@ -6252,7 +6252,7 @@
     "name": "页顶那一行（画板 MouseSetIssue，末格是同类提示）",
     "files": [
      "specs/mouse-scroll/spec.md",
-     "design/f_mouse.py"
+     "docs/design/f_mouse.py"
     ],
     "size": "最小高 48，宽 588，一行放得下",
     "layout": "同时只有一行。要处理的用警告条；已暂停、两项都关是用户自己选的，用普通的一行",
@@ -6337,7 +6337,7 @@
     "name": "首次打开的询问（画板 MouseAsk）",
     "files": [
      "specs/mouse-scroll/spec.md",
-     "design/f_mouse.py"
+     "docs/design/f_mouse.py"
     ],
     "size": "380 宽的询问窗",
     "layout": "标题、一句说明、三个单选、两个按钮",
@@ -6380,7 +6380,7 @@
     "name": "菜单「全部工具」（画板 MouseMenu）",
     "files": [
      "specs/mouse-scroll/spec.md",
-     "design/f_mouse.py"
+     "docs/design/f_mouse.py"
     ],
     "size": "系统菜单",
     "layout": "自成一段，没有组名，在「管理功能…」之前",

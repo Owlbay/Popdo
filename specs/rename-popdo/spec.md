@@ -159,7 +159,7 @@ flowchart TD
 ## 验收标准
 
 - [ ] A1 运行 `git grep -niE 'mactoolkit|MTKT|0x4D54_4B54' -- App AppTests Config Packages Popdo.xcodeproj`，期望只剩 `WordingTests.swift` 里的禁用词和它的说明。
-- [ ] A2 运行 `git grep -nE '\bTap\b|TapSettings|tapSettings|TAP_' -- App AppTests Config Packages design README.md`，期望没有作产品名的（手势、录音接口的 tap 不算，逐条记明）。
+- [ ] A2 运行 `git grep -nE '\bTap\b|TapSettings|tapSettings|TAP_' -- App AppTests Config Packages docs/design README.md`，期望没有作产品名的（手势、录音接口的 tap 不算，逐条记明）。
 - [ ] A3 运行 `cd Packages/Toolkit && swift test`，期望全部通过。
 - [ ] A4 运行 `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' test`，期望全部通过。
 - [ ] A5 读取 Release 产物的 `Info.plist`，期望标识是新标识、可执行文件是 `Popdo`、显示名是 Popdo、各项服务的 `NSPortName` 都是 `Popdo`。

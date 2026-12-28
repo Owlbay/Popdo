@@ -13,7 +13,7 @@
 
 不许碰：`Config/App.xcconfig` 第 1、2 行（`PRODUCT_NAME`、`PRODUCT_BUNDLE_IDENTIFIER`）；`Config/AppTests.xcconfig`；`MacToolkit.xcodeproj`；`App/` 下任何 `.swift`（源码里的旧名由 U04、U05、U11、U12 各自改）。
 
-可参照：图形数值的来源 `design/marks.py`、`design/simple.py`。
+可参照：图形数值的来源 `docs/design/marks.py`、`docs/design/simple.py`。
 
 ## 照哪些画板
 

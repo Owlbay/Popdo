@@ -1,5 +1,5 @@
 import json,re,os
-HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.join(os.path.dirname(HERE),'build','design')+'/'
+HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(os.path.dirname(HERE)); OUT=os.path.join(ROOT,'build','design')+'/'
 R=OUT+'project/'
 FONT="-apple-system,BlinkMacSystemFont,'PingFang SC','Helvetica Neue',sans-serif"
 L=dict(k='light',win='#FFFFFF',side='#F2F2F0',bar='#FAFAF9',tx='#1D1D1F',t2='#66666B',t3='#6F6F74',sep='#E3E3E1',ctl='#ECECEA',ctl2='#DCDCDA',card='#F6F6F4',acc='#0A66E0',onacc='#FFFFFF',sel='#0A66E0',ok='#1A7F42',warn='#9A5B00',warnbg='#FFF3DC',bad='#C4281C',badbg='#FDEBE9',shadow='0 24px 60px rgba(20,20,30,.28),0 0 0 1px rgba(0,0,0,.12)',glass='rgba(248,248,247,.96)',off='#C9C9C7',canvas='#E9E9E7')

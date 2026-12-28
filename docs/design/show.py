@@ -1,4 +1,4 @@
-# 用法：python3 design/show.py <模块名>   只渲染一个模块，拼图在 build/design/png/<模块名>.png
+# 用法：python3 docs/design/show.py <模块名>   只渲染一个模块，拼图在 build/design/png/<模块名>.png
 import sys,os,subprocess,importlib,re,shutil
 m=sys.argv[1]; import lib, tools
 os.makedirs(lib.OUT,exist_ok=True); tools.build(); os.chdir(lib.OUT)

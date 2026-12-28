@@ -6,7 +6,7 @@
 
 ## 范围
 
-要改：`Packages/Toolkit/Sources/Plugins/Capture/Shot/{Shot,ShotToolbar}.swift`；`Tests/CaptureShotTests`、`Tests/CaptureFlowTests`、`Tests/SelectionAccessoryTests` 与 `AppTests/ShotTests.swift` 里受影响的用例；截图的画板 `design/ui2.py`、`design/f_long.py`（只动截图那几块，编辑那几块归 U29）、`design/boards.md`、`design/copy-audit.json`。
+要改：`Packages/Toolkit/Sources/Plugins/Capture/Shot/{Shot,ShotToolbar}.swift`；`Tests/CaptureShotTests`、`Tests/CaptureFlowTests`、`Tests/SelectionAccessoryTests` 与 `AppTests/ShotTests.swift` 里受影响的用例；截图的画板 `docs/design/ui2.py`、`docs/design/f_long.py`（只动截图那几块，编辑那几块归 U29）、`docs/design/boards.md`、`docs/design/copy-audit.json`。
 不许碰：`Plugins/Capture/Editor`（U29 同时在改）、`Services/Selection`、契约。
 
 ## 要点

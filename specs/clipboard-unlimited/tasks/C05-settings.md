@@ -2,7 +2,7 @@
 
 指派：opus　　依赖：C04
 
-背景：用户看得见的主要部分（规格第 8 节）。照画板 ClipSettings、ClipSettingsUnlimited、ClipSettingsByKind、ClipSettingsOff、ClipCleanup、ClipCleanupStates、ClipDialogs，数值在 `design/f_clip.py`。
+背景：用户看得见的主要部分（规格第 8 节）。照画板 ClipSettings、ClipSettingsUnlimited、ClipSettingsByKind、ClipSettingsOff、ClipCleanup、ClipCleanupStates、ClipDialogs，数值在 `docs/design/f_clip.py`。
 
 范围：
 

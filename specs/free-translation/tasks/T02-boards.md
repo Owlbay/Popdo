@@ -6,7 +6,7 @@
 
 范围：
 
-- 要改：`design/f_lang.py`（LangAddForms 加四格；LangConfirm 加一格谷歌的费用；翻译面板与选区翻译卡各加一格带出处的；已有的「计入每月额度」「本月额度用完」改成规格里的说法）。`design/` 里只动翻译这几块。
+- 要改：`docs/design/f_lang.py`（LangAddForms 加四格；LangConfirm 加一格谷歌的费用；翻译面板与选区翻译卡各加一格带出处的；已有的「计入每月额度」「本月额度用完」改成规格里的说法）。`docs/design/` 里只动翻译这几块。
 - 不许碰：别的画板、代码。
 - 可参照：同一文件里 DeepL、有道的表单格；`specs/interface/spec.md` 的精简文字原则。
 

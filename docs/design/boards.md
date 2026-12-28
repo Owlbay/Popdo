@@ -1,6 +1,6 @@
 # 画板清单
 
-由 `python3 design/run.py` 生成，不要手改。图片在 `build/design/png/all/<名称>.png`（两倍像素）。
+由 `python3 docs/design/run.py` 生成，不要手改。图片在 `build/design/png/all/<名称>.png`（两倍像素）。
 
 ## 名称与 logo
 
