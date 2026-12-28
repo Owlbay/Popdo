@@ -36,6 +36,8 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     public var note: String?
     /// 去哪里申请或安装。
     public var signUp: URL?
+    /// 已有账号时去哪里看密钥；没有固定网址的留空。
+    public var keys: URL?
     /// 条款要求能看到的声明全文，逐字照抄，不翻译。
     public var legal: String?
     /// 单张图片最多多少字节，照服务商的说明填；没有把握就留空，不猜。组件从 `ServiceConfiguration.imageLimit` 读到。
@@ -45,14 +47,14 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     /// 能不能取模型列表。
     public var hasModels: Bool { fields.contains { $0.id == .model } }
     public init(id: ServiceKind, title: String, symbol: String, entrySymbol: String, order: Int, address: String? = nil, fields: [ProviderField],
-                note: String? = nil, signUp: URL? = nil, legal: String? = nil) {
+                note: String? = nil, signUp: URL? = nil, keys: URL? = nil, legal: String? = nil) {
         self.id = id; self.title = title; self.symbol = symbol; self.entrySymbol = entrySymbol; self.order = order
-        self.address = address; self.fields = fields; self.note = note; self.signUp = signUp; self.legal = legal
+        self.address = address; self.fields = fields; self.note = note; self.signUp = signUp; self.keys = keys; self.legal = legal
     }
     /// 名字各种语言不同的类型。
     private init(id: ServiceKind, title: Name, symbol: String, entrySymbol: String, order: Int, address: String? = nil, fields: [ProviderField],
-                 note: String? = nil, signUp: URL? = nil, legal: String? = nil) {
-        self.init(id: id, title: title.text, symbol: symbol, entrySymbol: entrySymbol, order: order, address: address, fields: fields, note: note, signUp: signUp, legal: legal)
+                 note: String? = nil, signUp: URL? = nil, keys: URL? = nil, legal: String? = nil) {
+        self.init(id: id, title: title.text, symbol: symbol, entrySymbol: entrySymbol, order: order, address: address, fields: fields, note: note, signUp: signUp, keys: keys, legal: legal)
         otherTitles = title.others
     }
     /// 服务的名称该怎么显示。等于任一语言默认名（可带编号）的就是没改过，照现在的类型名写；改过的原样返回。
@@ -78,21 +80,23 @@ public struct ProviderKind: Identifiable, Equatable, Sendable {
     public static let deepL = ProviderKind(id: "deepl", title: "DeepL", symbol: "server.rack", entrySymbol: "server.rack", order: 10, fields: [
         ProviderField(.address, tr("套餐"), options: [.init("Free", "https://api-free.deepl.com"), .init("Pro", "https://api.deepl.com")]),
         ProviderField(.secret, tr("密钥")),
-    ], note: tr("免费档会保存原文和译文，别翻译隐私内容。提示密钥无效时，换另一个套餐再测"), signUp: URL(string: "https://www.deepl.com/pro#api"))
+    ], note: tr("免费档会保存原文和译文，别翻译隐私内容。提示密钥无效时，换另一个套餐再测"), signUp: URL(string: "https://www.deepl.com/pro#api"),
+       keys: URL(string: "https://www.deepl.com/your-account/keys"))
     public static let youdao = ProviderKind(id: "youdao", title: name("有道"), symbol: "server.rack", entrySymbol: "server.rack", order: 20, address: "https://openapi.youdao.com", fields: [
         ProviderField(.account, tr("应用 ID")), ProviderField(.secret, tr("应用密钥")),
-    ])
+    ], signUp: URL(string: "https://ai.youdao.com/console/#/app-overview/create-application"), keys: URL(string: "https://ai.youdao.com/console/"))
     public static let google = ProviderKind(id: "google", title: name("谷歌翻译"), symbol: "server.rack", entrySymbol: "server.rack", order: 21, address: "https://translation.googleapis.com", fields: [
         ProviderField(.secret, tr("密钥")),
-    ], note: tr("要绑卡。每月前 50 万字符免费，超出会扣费。可在谷歌云把每日上限调到约 1.6 万，但不保证完全不扣费"), signUp: URL(string: "https://cloud.google.com/translate"),
+    ], note: tr("要绑卡。每月前 50 万字符免费，超出会扣费。可在谷歌云把每日上限调到约 1.6 万，但不保证完全不扣费"), signUp: URL(string: "https://console.cloud.google.com/apis/enableflow?apiid=translate.googleapis.com"),
+       keys: URL(string: "https://console.cloud.google.com/apis/credentials"),
        // https://docs.cloud.google.com/translate/attribution
        legal: "THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
     public static let azure = ProviderKind(id: "azure", title: name("微软翻译"), symbol: "server.rack", entrySymbol: "server.rack", order: 22, address: "https://api.cognitive.microsofttranslator.com", fields: [
         ProviderField(.secret, tr("密钥")), ProviderField(.region, tr(key: .init("service.region", defaultValue: "区域", comment: "云服务所在的地区，如 eastasia")), isRequired: false),
-    ], note: tr("要绑卡。选 F0 档每月 200 万字符免费，用完即停；试用 30 天后要转成即付即用"), signUp: URL(string: "https://azure.microsoft.com/products/ai-foundry/tools/translator"))
+    ], note: tr("要绑卡。选 F0 档每月 200 万字符免费，用完即停；试用 30 天后要转成即付即用"), signUp: URL(string: "https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation"))
     public static let niutrans = ProviderKind(id: "niutrans", title: name("小牛翻译"), symbol: "server.rack", entrySymbol: "server.rack", order: 23, address: "https://api.niutrans.com", fields: [
         ProviderField(.account, tr("应用 ID")), ProviderField(.secret, tr("密钥")),
-    ], note: tr("每天 20 万字符免费。原文会在它的服务器上保留约 3 个月"), signUp: URL(string: "https://niutrans.com"))
+    ], note: tr("每天 20 万字符免费。原文会在它的服务器上保留约 3 个月"), signUp: URL(string: "https://niutrans.com"), keys: URL(string: "https://niutrans.com/cloud/api/list"))
     /// 用户自己装的，地址由用户填，通常没有密钥。
     public static let libreTranslate = ProviderKind(id: "libretranslate", title: "LibreTranslate", symbol: "server.rack", entrySymbol: "server.rack", order: 24, fields: [
         ProviderField(.address, tr("地址")), ProviderField(.secret, tr("密钥"), isRequired: false),

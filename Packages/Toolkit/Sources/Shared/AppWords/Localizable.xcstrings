@@ -4290,6 +4290,17 @@
         }
       }
     },
+    "查看密钥" : {
+      "comment" : "链接：去服务的网站查看已有的密钥",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "View API Key"
+          }
+        }
+      }
+    },
     "正在%@" : {
       "localizations" : {
         "en" : {
