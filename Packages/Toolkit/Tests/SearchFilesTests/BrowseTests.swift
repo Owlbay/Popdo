@@ -122,9 +122,14 @@ private func facts(_ kind: FileHit.Kind = .file, day: Double = 0, size: Int64? =
         try bench.addRoots()
         bench.index.answer = { _ in IndexAnswer(counts: [.folders: SearchCount(value: 0, isExact: true), .files: SearchCount(value: 0, isExact: true)]) }
         #expect(try await browse(contracts, "旧工具", only: .apps).titles == ["旧工具.app"] && bench.index.queries.isEmpty)
-        // 没选「应用」时照旧：索引答得确切，就不再往下读盘。
-        let opened = bench.disk.opened.count, sure = try await browse(contracts, "旧工具")
-        #expect(sure.isDone && sure.items.isEmpty && sure.last?.status == nil && bench.disk.opened.dropFirst(opened) == [contracts])
+        // 没选「应用」也一样：索引答得确切，只往下补应用，别的仍以索引为准。
+        let all = try await browse(contracts, "工具")
+        #expect(all.isDone && all.titles == ["工具.app", "旧工具.app"] && all.last?.status == nil && all.last?.counts == [.apps: SearchCount(value: 2, isExact: true), .folders: SearchCount(value: 0, isExact: true), .files: SearchCount(value: 0, isExact: true)], "\(all.titles) \(String(describing: all.last?.counts))")
+        // 筛选只要别的，或只看文件：不为应用再往下读盘。
+        for (text, tokens, category) in [("工具", [FileToken.type(.image).token], nil), ("工具 ext:md", [], nil), ("工具 大小:>3b", [], nil), ("工具", [], .files)] as [(String, [SearchToken], SearchCategory?)] {
+            let opened = bench.disk.opened.count, answer = try await browse(contracts, text, tokens, only: category)
+            #expect(answer.isDone && answer.items.isEmpty && bench.disk.opened.dropFirst(opened) == [contracts], "\(text) \(tokens.map(\.title))")
+        }
         // 有系统搜索时只让它挑应用。
         bench.spotlight.set { $0.missing = []; $0.names = [[file("\(FilesBench.contracts)/归档/旧工具.app", kind: .folder), file("\(FilesBench.contracts)/归档/工具说明.md")]] }
         #expect(try await browse(contracts, "工具", only: .apps).titles == ["工具.app", "旧工具.app"] && bench.spotlight.get(\.searches).last?.extensions == ["app"])

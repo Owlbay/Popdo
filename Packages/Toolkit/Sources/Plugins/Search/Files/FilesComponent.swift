@@ -542,14 +542,17 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                     return filter.skips(path, (path as NSString).lastPathComponent)
                 } ?? true
             }
-            if isNeeded, isWanted(run) { await walk(run, disk) }
+            if isWanted(run), isNeeded || run.missesApps { await walk(run, disk, onlyApps: !isNeeded) }
         }
         finish(run, .walk)
         _ = await (opened, aliases)
     }
-    private func walk(_ run: FileSearch, _ disk: any FileDisk) async {
+    /// - Parameter onlyApps: 别的索引已经答全了，只补它不收的应用。
+    private func walk(_ run: FileSearch, _ disk: any FileDisk, onlyApps: Bool) async {
         guard let level = run.level?.contents else { return }
-        let walk = FolderWalk(), filter = FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: level.path, inContents: false)
+        var query = run.query
+        if onlyApps { query.category = .apps }
+        let walk = FolderWalk(), filter = FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: level.path, inContents: false)
         lane.start { walk.run(from: level, filter, disk) }
         // 停在某个文件夹里不出来时，它自己到不了点。
         let bell = Task { try await Task.sleep(for: FolderWalk.longest + .milliseconds(300)); walk.stop() }
