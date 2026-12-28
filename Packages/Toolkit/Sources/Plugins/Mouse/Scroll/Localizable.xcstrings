@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "feature.on" : {
+      "comment" : "开启功能前那一问的确认按钮",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "打开"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        }
+      }
+    },
     "上一次的处理还没停下，稍后再试" : {
       "localizations" : {
         "en" : {
@@ -61,12 +79,42 @@
         }
       }
     },
-    "反转鼠标滚轮的方向" : {
+    "反转鼠标滚轮的方向，让滚动更平滑" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reverse the direction of your mouse wheel"
+            "value" : "Reverse the direction of your mouse wheel and make scrolling smoother"
+          }
+        }
+      }
+    },
+    "取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "只反转方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse direction only"
+          }
+        }
+      }
+    },
+    "只平滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth scrolling only"
           }
         }
       }
@@ -81,12 +129,62 @@
         }
       }
     },
+    "平滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth Scrolling"
+          }
+        }
+      }
+    },
+    "平滑停了，方向不受影响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth scrolling stopped. The direction isn’t affected."
+          }
+        }
+      }
+    },
+    "平滑停了，系统没有放行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth scrolling stopped. macOS isn’t allowing it."
+          }
+        }
+      }
+    },
+    "平滑和反转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth and reverse"
+          }
+        }
+      }
+    },
     "开着时调整滚轮的每一格，不记录。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "While this is on, adjusts each notch of the mouse wheel. Nothing is recorded."
+          }
+        }
+      }
+    },
+    "想让鼠标滚轮怎么变？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How should your mouse wheel work?"
           }
         }
       }
@@ -141,12 +239,22 @@
         }
       }
     },
-    "滚轮方向、反转滚轮、反向滚动、鼠标滚轮" : {
+    "滚轮怎么变" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "scroll direction, reverse scrolling, invert scrolling, mouse wheel"
+            "value" : "Mouse wheel"
+          }
+        }
+      }
+    },
+    "滚轮方向、反转滚轮、反向滚动、平滑滚动、鼠标滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scroll direction, reverse scrolling, invert scrolling, smooth scrolling, mouse wheel"
           }
         }
       }
@@ -207,6 +315,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Access to all apps is needed. Allow Popdo to control all apps in System Settings."
+          }
+        }
+      }
+    },
+    "触控板不受影响，之后可以在设置里改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your trackpad isn’t affected. You can change this later in Settings."
           }
         }
       }

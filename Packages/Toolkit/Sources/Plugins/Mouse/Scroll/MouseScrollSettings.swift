@@ -9,11 +9,11 @@ struct ExcludedApp: Codable, Equatable, Sendable {
 
 /// 本组件的全部设置。快捷键归宿主，不在这里。
 struct MouseScrollSettings: Codable, Equatable, Sendable {
-    static let speeds = 0.5...4.0, durations = 0.15...0.8
+    private static let speeds = 0.5...4.0, durations = 0.15...0.8, usualSpeed = 1.5, usualDuration = 0.4
 
     var flips = false, smooths = false
     /// 一格放大几倍；多少秒走完。只对平滑起作用。
-    var speed = 1.5, duration = 0.4
+    var speed = Self.usualSpeed, duration = Self.usualDuration
     var excluded: [ExcludedApp] = []
     /// 用户从菜单或设置页按的暂停，不动上面两个开关。
     var isPaused = false
@@ -29,9 +29,12 @@ struct MouseScrollSettings: Codable, Equatable, Sendable {
         func read<V: Decodable>(_ key: CodingKeys, _ value: inout V) { if let found = try? box.decode(V.self, forKey: key) { value = found } }
         read(.flips, &flips); read(.smooths, &smooths); read(.speed, &speed); read(.duration, &duration)
         read(.excluded, &excluded); read(.isPaused, &isPaused); read(.wasAsked, &wasAsked); read(.crashes, &crashes)
-        speed = Self.clamp(speed, Self.speeds); duration = Self.clamp(duration, Self.durations); crashes = max(0, crashes)
+        speed = Self.fit(speed: speed); duration = Self.fit(duration: duration); crashes = max(0, crashes)
     }
-    private static func clamp(_ value: Double, _ range: ClosedRange<Double>) -> Double { min(max(value, range.lowerBound), range.upperBound) }
+    /// 超出范围的夹回来，不是有限数的用默认值。
+    static func fit(speed: Double) -> Double { fit(speed, speeds, usualSpeed) }
+    static func fit(duration: Double) -> Double { fit(duration, durations, usualDuration) }
+    private static func fit(_ value: Double, _ range: ClosedRange<Double>, _ usual: Double) -> Double { value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : usual }
 
     /// 两项都关着就没有事可做。
     var hasWork: Bool { flips || smooths }

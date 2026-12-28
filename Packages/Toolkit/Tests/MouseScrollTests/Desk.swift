@@ -11,10 +11,13 @@ import ToolkitTestSupport
     let bench = Bench(plugin: "mouse", MouseScrollComponent.self), scroll: FakeScrollEvents, fakes: HostFakes
     /// 打开过几次系统设置。
     private(set) var opened = 0
+    /// 正在长截图。变了由宿主发通知，与正式的一样。
+    var isCapturing = false { didSet { bench.router.changes.send() } }
     init(_ settings: MouseScrollSettings? = .flipping, granted: Bool = true, isOn: Bool = true) throws {
         scroll = bench.addScrollEvents(); fakes = bench.addHostServices()
         bench.permissions.granted = granted ? [.accessibility] : []
         bench.capabilities.register(.systemSettings) { [weak self] _ in SystemSettingsDoor { self?.opened += 1 } }
+        bench.capabilities.register(.longCapture) { [weak self] _ in LongCaptureProbe { self?.isCapturing == true } }
         if let settings { try save(settings) }
         if isOn { try bench.runtime.enable([Self.id]) }
     }
@@ -41,6 +44,8 @@ import ToolkitTestSupport
 }
 extension MouseScrollSettings {
     static var flipping: Self { with { $0.flips = true } }
+    static var smoothing: Self { with { $0.smooths = true } }
+    static var both: Self { with { $0.flips = true; $0.smooths = true } }
     static func with(_ change: (inout Self) -> Void) -> Self { var new = Self(); change(&new); return new }
 }
 func sample(_ target: ScrollTarget = ScrollTarget(pid: 42, bundleID: "test.notes", path: "/notes", isKnown: true), modifiers: ScrollModifiers = []) -> ScrollSample {

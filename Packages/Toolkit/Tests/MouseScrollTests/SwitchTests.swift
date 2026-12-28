@@ -53,6 +53,65 @@ import ToolkitTestSupport
         #expect(desk.saved == .flipping)
     }
 
+    @Test func 开着平滑时换规则_连带清余量_反转照旧() async throws {
+        let desk = try Desk(), context = desk.bench.settingsContext(for: Desk.id), model = MouseScrollSettingsModel(context: context)
+        defer { context.close() }
+        try await desk.start()
+        model.update { $0.smooths = true }
+        #expect(await eventually { desk.scroll.session?.decide(sample()) == ScrollDecision(flip: [.vertical, .horizontal], animate: true) })
+        #expect(desk.scroll.session?.policy.glide is ScrollCurve && desk.scroll.session?.clears == 1 && desk.scroll.begins == 1)
+        model.update { $0.speed = 3 }
+        #expect(await eventually { desk.scroll.session?.clears == 2 })
+        model.update { $0.smooths = false }
+        #expect(await eventually { desk.scroll.session?.decide(sample()) == ScrollDecision(flip: [.vertical, .horizontal]) })
+        // 平滑关着时，速度变了不用换规则。
+        model.update { $0.speed = 2 }
+        await desk.settle()
+        #expect(desk.scroll.session?.clears == 3)
+    }
+
+    // MARK: 长截图
+
+    @Test func 长截图时只反转_余量清掉_结束后恢复() async throws {
+        let desk = try Desk(.both)
+        try await desk.start()
+        #expect(desk.scroll.session?.decide(sample()).animate == true && desk.scroll.session?.clears == 0)
+        desk.isCapturing = true
+        #expect(desk.scroll.session?.decide(sample()) == ScrollDecision(flip: [.vertical, .horizontal]) && desk.scroll.session?.clears == 1)
+        #expect(desk.component?.activities.map(\.state) == [.deferred(.longCapture)] && desk.isTicked)
+        desk.bench.router.changes.send()      // 没变就不动
+        #expect(desk.scroll.session?.clears == 1)
+        desk.isCapturing = false
+        #expect(desk.scroll.session?.decide(sample()).animate == true && desk.component?.activities.map(\.state) == [.listening] && desk.scroll.begins == 1)
+    }
+    @Test func 没开平滑时长截图不动它_也不写原因() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        desk.isCapturing = true
+        #expect(desk.scroll.session?.updates == 0 && desk.component?.activities.map(\.state) == [.listening])
+        // 截着的时候打开平滑：先不平滑。
+        try desk.save(.both)
+        try await desk.sync()
+        #expect(desk.scroll.session?.decide(sample()).animate == false && desk.component?.activities.map(\.state) == [.deferred(.longCapture)])
+        desk.isCapturing = false
+        #expect(desk.scroll.session?.decide(sample()).animate == true)
+    }
+    @Test func 长截图中暂停再继续_仍不平滑() async throws {
+        let desk = try Desk(.both)
+        try await desk.start()
+        desk.isCapturing = true
+        try await desk.toggle()
+        #expect(desk.component?.activities.isEmpty == true)
+        try await desk.toggle()
+        #expect(await eventually { desk.state == .running })
+        #expect(desk.scroll.session?.decide(sample()) == ScrollDecision(flip: [.vertical, .horizontal]) && desk.component?.activities.map(\.state) == [.deferred(.longCapture)])
+        // 暂停着的时候截完，再继续就照常平滑。
+        try await desk.toggle()
+        desk.isCapturing = false
+        try await desk.toggle()
+        #expect(await eventually { desk.state == .running } && desk.scroll.session?.decide(sample()).animate == true)
+    }
+
     // MARK: 授权
 
     @Test func 没授权时不开也不请求_菜单那一行还在() async throws {
@@ -159,6 +218,37 @@ import ToolkitTestSupport
         let control = try #require(MouseScrollComponent.manifest.actions.first { $0.id == row.control }), button = control.entryTitles[.settings] ?? control.title
         #expect(button == (row.reason == nil ? "暂停" : row.control == MouseScrollComponent.restart ? "重新开始" : "打开系统设置"))
         #expect(desk.isListed)
+    }
+    /// 平滑停了：常驻那一条照旧，菜单仍打勾，另加一条。
+    @Test(arguments: [ScrollState.Reason.clock, .mark, .slow, .post]) func 直通的四行(_ reason: ScrollState.Reason) async throws {
+        let desk = try Desk(.both), isPost = reason == .post
+        try await desk.start()
+        desk.scroll.session?.report(.passthrough(reason))
+        let activities = try #require(desk.component?.activities)
+        #expect(activities.map(\.title) == ["调整鼠标滚动", "调整鼠标滚动"] && activities.map(\.control) == [MouseScrollComponent.toggle, isPost ? MouseScrollComponent.openSettings : MouseScrollComponent.restart])
+        #expect(activities.map(\.state) == [.listening, .attention(isPost ? "平滑停了，系统没有放行" : "平滑停了，方向不受影响")] && desk.isTicked && Set(activities.map(\.id)).count == 2)
+        // 自己好了就消失。
+        desk.scroll.session?.report(.running)
+        #expect(desk.component?.activities.map(\.state) == [.listening])
+    }
+    /// 服务要等下一格想平滑的滚动才收回直通，平滑关掉以后就一直留着。
+    @Test func 平滑关掉以后不再说平滑停了() async throws {
+        let desk = try Desk(.both)
+        try await desk.start()
+        desk.scroll.session?.report(.passthrough(.clock))
+        var changes = 0
+        let watch = desk.bench.router.changes.observe { changes += 1 }
+        try desk.save(.flipping)
+        try await desk.sync()
+        #expect(desk.component?.activities.map(\.state) == [.listening] && desk.component?.trouble == nil && desk.isTicked && changes > 0)
+        withExtendedLifetime(watch) {}
+    }
+    @Test func 平滑停了点重新开始_另开一次() async throws {
+        let desk = try Desk(.both)
+        try await desk.start()
+        desk.scroll.session?.report(.passthrough(.slow))
+        try await desk.perform(MouseScrollComponent.restart)
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 2 && desk.component?.activities.count == 1)
     }
     @Test func 没有活动的三行() async throws {
         let states: [(MouseScrollSettings, granted: Bool, isListed: Bool)] = [(.flipping, false, true), (.with { $0.flips = true; $0.isPaused = true }, true, true), (MouseScrollSettings(), true, false)]

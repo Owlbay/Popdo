@@ -17,6 +17,10 @@ public struct MouseScrollSettingsView: View {
                     Toggle(tr("反转方向"), isOn: Binding { model.settings.flips } set: { isOn in model.update { $0.flips = isOn } })
                         .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("mouse.flip")
                 } detail: { Text(tr("触控板不变")) }
+                SettingsRow(.item, tr("平滑")) {
+                    Toggle(tr("平滑"), isOn: Binding { model.settings.smooths } set: { isOn in model.update { $0.smooths = isOn } })
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("mouse.smooth")
+                }
             }
             CardGroup {
                 SettingsRow(.item, tr("调整鼠标滚动"), symbol: "computermouse") { ShortcutCap(action: toggle) }
