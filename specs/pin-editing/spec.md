@@ -70,11 +70,15 @@ sequenceDiagram
 ### 接口
 
 - 新入口 `EntryID.pinInline`，加入 `reserved` 与路由的 `handoffEntries`。
-- 新动作 `capture.editor.inline`：`accepts: [.image]`，`produces: [.image]`，`entries: [.pinInline]`，标题「编辑」，图标 `pencil`。`target` 传 `.region(贴图当前范围, on: 所在屏幕)`，只作位置用（`usesTarget: false`）。
+- 新动作 `capture.editor.inline`：`accepts: [.image]`，`produces: [.image]`，`entries: [.pinInline]`，标题「编辑」，图标 `pencil`。`target` 传 `.window(贴图窗口)`（`usesTarget: false`），范围与所在屏幕从这扇窗口取。
 - `perform` 等到用户完成才返回：
   - 有标注：返回合成图。
   - 没有标注：抛 `.cancelled`，贴图不变。
   - 拿不到位置或开不了画布：抛对应的错，贴图在下沿照常显示原因。
+- 联动靠窗口的父子关系（决策 8），两边都不认得对方的类型：
+  - 编辑组件把画布挂成那扇窗口的子窗口。贴图藏起、回来、降到询问窗后面，画布跟着走。
+  - 贴图要画布提前完成时，对自己的子窗口调 `performClose`，画布一律按「完成」处理；贴图等到结果、换好图，再接着关闭或收回。
+  - 键盘在画布上时按 ⌘W，由画布转告父窗口 `performClose`，走上面同一条路；没有父窗口时只当作完成。
 - 贴图工具条的第一个按钮改取 `handoff.actions(at: .pinInline, for: .image)` 的第一项；没有时照旧取 `.pinMenu` 的第一项。
 
 ### 状态
@@ -102,6 +106,7 @@ sequenceDiagram
 | 5 | 完成后标注合成进图片，再次编辑从合成图开始（默认，可改） | 与 PIN-03 一致：遮挡过的内容不能找回 |
 | 6 | Esc 等于完成，没有「放弃」按钮（默认，可改） | 误按不会丢标注；不想要的用 ⌘Z 撤掉 |
 | 7 | 编辑中不能拖动贴图（默认，可改） | 按住拖动就是画线；要挪位置先完成 |
+| 8 | 画布挂成贴图的子窗口，提前完成走 `performClose`；不另加通知动作 | 用户 2026-12-28 同意。藏起、回来、前后次序由系统带着走，不用两边各管一份 |
 
 ## 开放问题
 
