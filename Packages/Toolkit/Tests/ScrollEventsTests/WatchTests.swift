@@ -222,7 +222,7 @@ import ToolkitTestSupport
     // MARK: 定时
 
     @Test func 看护自己会跑_停下后定时器也没了() async throws {
-        let center = ScrollCenter(kit: ScrollKit(taps: rig.taps, trust: rig.trust, time: rig.time, pace: (.milliseconds(5), .milliseconds(1))), events: FakeSystemEvents())
+        let center = ScrollCenter(kit: ScrollKit(taps: rig.taps, trust: rig.trust, time: rig.time, apps: rig.apps, pace: (.milliseconds(5), .milliseconds(1))), events: FakeSystemEvents())
         var states: [ScrollState] = []
         let session = try center.begin(.flip, for: rig.ledger.host) { states.append($0) }
         #expect(await eventually { states.last == .running })

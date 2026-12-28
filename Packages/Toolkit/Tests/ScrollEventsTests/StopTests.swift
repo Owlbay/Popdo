@@ -9,7 +9,7 @@ import ToolkitTestSupport
     private func isEmpty(_ ledger: Ledger) -> Bool { ledger.entries().isEmpty }
 
     @Test func 开着时账上看得懂_关掉后账本为空() async throws {
-        let center = ScrollCenter(kit: ScrollKit(taps: rig.taps, trust: rig.trust, time: rig.time, pace: (.seconds(60), .seconds(1))), events: FakeSystemEvents())
+        let center = ScrollCenter(kit: ScrollKit(taps: rig.taps, trust: rig.trust, time: rig.time, apps: rig.apps, pace: (.seconds(60), .seconds(1))), events: FakeSystemEvents())
         var states: [ScrollState] = []
         let session = try center.begin(.flip, for: rig.ledger.host) { states.append($0) }
         #expect(states.isEmpty)   // 总在返回之后才来
@@ -145,7 +145,7 @@ import ToolkitTestSupport
     @Test func 看护重新开始与断开对撞() async throws {
         var caught = 0
         for round in 0..<1000 {
-            let taps = FakeTaps(), rig = Rig(), kit = ScrollKit(taps: taps, trust: rig.trust, time: rig.time, pace: nil)
+            let taps = FakeTaps(), rig = Rig(), kit = ScrollKit(taps: taps, trust: rig.trust, time: rig.time, apps: rig.apps, pace: nil)
             let run = ScrollRun(.flip, owner: rig.ledger.host, kit: kit, onChange: { _ in }) { _ in }
             run.open()
             try #require(await eventually { run.state == .running })

@@ -109,10 +109,47 @@ final class FakeTime: ScrollTime {
     func pass(_ milliseconds: Int) { value.wrappingAdd(UInt64(milliseconds) * 1_000_000, ordering: .sequentiallyConsistent) }
 }
 
+/// 系统里的进程。名单与退出由用例来报，补查记着次数。
+final class FakeApps: ScrollApps {
+    struct State {
+        var running: [RunningApp] = [], changes: [UUID: @MainActor ([RunningApp]) -> Void] = [:]
+        /// 不在名单里的：什么时候启动的，查不查得到是什么。
+        var others: [Int32: (started: UInt64, app: RunningApp?)] = [:], lookups: [Int32] = [], waits: [Int32: @Sendable () -> Void] = [:]
+        /// 查到一半时发生的事。
+        var midway: @Sendable (Int32) -> Void = { _ in }
+    }
+    let state = Mutex(State())
+    @MainActor func follow(_ change: @escaping @MainActor ([RunningApp]) -> Void) -> Subscription {
+        let id = UUID()
+        state.withLock { $0.changes[id] = change }
+        change(state.withLock { $0.running })
+        return Subscription { [weak self] in self?.state.withLock { $0.changes[id] = nil } }
+    }
+    @MainActor func set(_ running: [RunningApp]) {
+        let changes = state.withLock { $0.running = running; return Array($0.changes.values) }
+        for change in changes { change(running) }
+    }
+    var followers: Int { state.withLock { $0.changes.count } }
+    var waits: Set<Int32> { state.withLock { Set($0.waits.keys) } }
+    var lookups: [Int32] { state.withLock { $0.lookups } }
+    func quit(_ pid: Int32) { state.withLock { $0.others[pid] = nil; return $0.waits.removeValue(forKey: pid) }?() }
+
+    func started(_ pid: Int32) -> UInt64? { state.withLock { $0.others[pid]?.started } }
+    func find(_ pid: Int32) -> RunningApp? {
+        let (app, midway) = state.withLock { $0.lookups.append(pid); return ($0.others[pid]?.app, $0.midway) }
+        midway(pid)
+        return app
+    }
+    func onExit(of pid: Int32, _ gone: @escaping @Sendable () -> Void) -> @Sendable () -> Void {
+        state.withLock { $0.waits[pid] = gone }
+        return { [self] in state.withLock { $0.waits[pid] = nil } }
+    }
+}
+
 /// 一套替身加一个会话。看护由用例来叫，不自己跑。
 final class Rig: Sendable {
-    let taps = FakeTaps(), trust = FakeTrust(), time = FakeTime(), ledger = Ledger()
-    var kit: ScrollKit { ScrollKit(taps: taps, trust: trust, time: time, pace: nil) }
+    let taps = FakeTaps(), trust = FakeTrust(), time = FakeTime(), apps = FakeApps(), ledger = Ledger()
+    var kit: ScrollKit { ScrollKit(taps: taps, trust: trust, time: time, apps: apps, pace: nil) }
 
     @MainActor func open(_ policy: ScrollPolicy = .flip, onChange: @escaping @MainActor (ScrollState) -> Void = { _ in }) -> ScrollRun {
         let run = ScrollRun(policy, owner: ledger.host, kit: kit, onChange: onChange) { _ in }

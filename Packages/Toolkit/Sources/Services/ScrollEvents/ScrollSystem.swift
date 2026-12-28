@@ -1,7 +1,7 @@
 @preconcurrency import ApplicationServices
 import Foundation
 
-// 会碰到系统的三样东西，各藏在一个协议后面，测试换成自己的。
+// 会碰到系统的几样东西，各藏在一个协议后面，测试换成自己的。认应用的那一样在 `ScrollApps.swift`。
 
 /// 建拦截器。
 protocol ScrollTaps: Sendable {
@@ -35,10 +35,10 @@ protocol ScrollTime: Sendable {
 }
 
 struct ScrollKit: Sendable {
-    var taps: any ScrollTaps, trust: any ScrollTrust, time: any ScrollTime
+    var taps: any ScrollTaps, trust: any ScrollTrust, time: any ScrollTime, apps: any ScrollApps
     /// 隔多久核对一次、允许晚多久。nil 是不自己核对，由测试来叫。
     var pace: (every: DispatchTimeInterval, leeway: DispatchTimeInterval)?
-    static let system = ScrollKit(taps: SystemTaps(), trust: SystemTrust(), time: SystemTime(), pace: (.seconds(2), .seconds(1)))
+    static let system = ScrollKit(taps: SystemTaps(), trust: SystemTrust(), time: SystemTime(), apps: SystemApps(), pace: (.seconds(2), .seconds(1)))
 }
 
 struct SystemTaps: ScrollTaps {

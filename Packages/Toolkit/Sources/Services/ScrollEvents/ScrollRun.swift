@@ -36,6 +36,8 @@ final class ScrollRun: ScrollSession {
 
     let queue = DispatchQueue(label: "local.popdo.scroll.watch", qos: .userInitiated), timings = ScrollTimings()
     private let owner: Owner, kit: ScrollKit
+    /// 目标进程是哪个应用。
+    let directory: ScrollDirectory
     private let gate = Mutex(Gate()), isStopped = Atomic(false), misses = Atomic(0)
     /// 还没被滚动线程取走的新规则。谁换出来归谁放掉，所以不用锁。
     private let incoming = Atomic<Unmanaged<PolicyBox>?>(nil)
@@ -49,7 +51,7 @@ final class ScrollRun: ScrollSession {
     private let onGone: @MainActor (ScrollRun) -> Void
 
     @MainActor init(_ policy: ScrollPolicy, owner: Owner, kit: ScrollKit, onChange: @escaping @MainActor (ScrollState) -> Void, onGone: @escaping @MainActor (ScrollRun) -> Void) {
-        current = PolicyBox(policy); self.owner = owner; self.kit = kit; self.onChange = onChange; self.onGone = onGone
+        current = PolicyBox(policy); self.owner = owner; self.kit = kit; directory = ScrollDirectory(kit.apps); self.onChange = onChange; self.onGone = onGone
     }
     deinit { incoming.exchange(nil, ordering: .acquiringAndReleasing)?.release() }
 
@@ -66,18 +68,22 @@ final class ScrollRun: ScrollSession {
 
     // MARK: 开始
 
-    func open() {
+    @MainActor func open() {
         // 没授权、只放行了部分应用时不去建：没有线程，也没有看护。
         if let state = denial { return finishEarly(state) }
-        if let pace = kit.pace {
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + pace.every, repeating: pace.every, leeway: pace.leeway)
-            timer.setEventHandler { [weak self] in self?.check() }
-            let watch = Watch(timer: timer, hold: owner.ledger.hold(label: tr("滚动定时核对"), for: owner))
-            gate.withLock { $0.watch = watch }
-            timer.resume()
-        }
+        directory.start()
+        startWatch()
         startTurn()
+    }
+    /// 不在主线程隔离里：定时器在看护队列上叫，闭包若带着主线程隔离，运行时会当场退出。
+    private func startWatch() {
+        guard let pace = kit.pace else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + pace.every, repeating: pace.every, leeway: pace.leeway)
+        timer.setEventHandler { [weak self] in self?.check() }
+        let watch = Watch(timer: timer, hold: owner.ledger.hold(label: tr("滚动定时核对"), for: owner))
+        gate.withLock { $0.watch = watch }
+        timer.resume()
     }
     private func finishEarly(_ state: ScrollState) {
         gate.withLock { if !isStopped.load(ordering: .relaxed) { $0.state = state } }
@@ -291,7 +297,7 @@ final class ScrollRun: ScrollSession {
     private func adjust(_ event: CGEvent) {
         guard ScrollWheel.isOurs(event) else { return }
         if let new = incoming.exchange(nil, ordering: .acquiringAndReleasing) { current = new.takeRetainedValue() }
-        let decision = current.policy.decide(ScrollWheel.sample(event))
+        let decision = current.policy.decide(ScrollWheel.sample(event, for: directory.target(of: ScrollWheel.pid(of: event))))
         // `decision.animate` 现在一律按直通处理：方向照改，原事件放行。接过来做平滑由 T07 接上。
         if !decision.flip.isEmpty, !ScrollWheel.flip(event, decision.flip) { misses.wrappingAdd(1, ordering: .relaxed) }
     }
@@ -306,7 +312,8 @@ final class ScrollRun: ScrollSession {
             told = state
             onChange?(state)
         }
-        if state == .off { onChange = nil }   // 关掉以后不再有变化，不留着组件
+        // 关掉以后不再有变化，不留着组件，也不再看有哪些应用。
+        if state == .off { onChange = nil; directory.stop() }
         if isGone { onGone(self) }
     }
 }

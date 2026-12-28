@@ -60,7 +60,9 @@ enum ScrollWheel {
         old.write(to: event)
         return false
     }
-    static func sample(_ event: CGEvent) -> ScrollSample {
+    /// 系统已经定好给哪个进程。
+    static func pid(of event: CGEvent) -> Int32 { Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID)) }
+    static func sample(_ event: CGEvent, for target: ScrollTarget) -> ScrollSample {
         let deltas = ScrollDeltas(event), flags = event.flags
         var modifiers: ScrollModifiers = []
         if flags.contains(.maskShift) { modifiers.insert(.shift) }
@@ -69,9 +71,7 @@ enum ScrollWheel {
         if flags.contains(.maskCommand) { modifiers.insert(.command) }
         return ScrollSample(pixels: ScrollVector(vertical: Double(deltas.pixels.vertical), horizontal: Double(deltas.pixels.horizontal)),
                             lines: ScrollVector(vertical: Double(deltas.lines.vertical), horizontal: Double(deltas.lines.horizontal)),
-                            seconds: Double(event.timestamp) / 1e9, modifiers: modifiers,
-                            // 只有编号。编号对应哪个应用要查快照，由 T06 接上，在那之前都算没查到。
-                            target: ScrollTarget(pid: Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))))
+                            seconds: Double(event.timestamp) / 1e9, modifiers: modifiers, target: target)
     }
     /// 在内存里造一条普通滚轮的事件，不投递。来源不算自己，才像用户拨的。
     static func make(lines: (vertical: Int32, horizontal: Int32), target: Int32 = 0) -> CGEvent? {
