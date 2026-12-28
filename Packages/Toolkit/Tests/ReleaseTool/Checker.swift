@@ -3,6 +3,7 @@ import Foundation
 import Updates
 
 /// 发布前核对。公钥取自压缩包里的应用，与装上它以后用的是同一把。
+/// 验签、解开、查应用包都用应用更新时的那一份代码：这里通过的，应用不会嫌它不对。
 enum Checker {
     /// 应用下载清单与签名时的上限，超过就读不到。
     private static let limit = 64 * 1024
@@ -21,10 +22,10 @@ enum Checker {
         let opened = FileManager.default.temporaryDirectory.appending(path: "popdo-check-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: opened, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: opened) }
-        do { try run("/usr/bin/ditto", ["-x", "-k", archive.path, opened.path]) } catch { throw Stop("\(name) 解不开") }
-        let inside = try FileManager.default.contentsOfDirectory(atPath: opened.path)
-        guard inside == ["Popdo.app"] else { throw Stop("压缩包里应当只有 Popdo.app，现在是 \(inside.sorted().joined(separator: "、"))") }
-        let app = try AppBundle(opened.appending(path: "Popdo.app"))
+        let app: AppBundle
+        do { app = try AppBundle(UpdateArchive.unpack(archive, into: opened)) } catch let stop as Stop { throw stop } catch {
+            throw Stop("\(name) 解不开：内容被改过，里面不只一个 Popdo.app，或有链接指到外面")
+        }
 
         guard let key = UpdateKey(app.updateKey) else { throw Stop(app.updateKey.isEmpty ? "应用里没有公钥，装上它的人收不到以后的更新" : "应用里的公钥写坏了：\(app.updateKey)") }
         let manifest: UpdateManifest
@@ -36,10 +37,11 @@ enum Checker {
         guard manifest.archive == name else { throw Stop("清单写的压缩包是 \(manifest.archive)，目录里是 \(name)") }
         guard manifest.size == packed.count, manifest.sha256 == Data(SHA256.hash(data: packed)) else { throw Stop("\(name) 的大小或 SHA-256 与清单不符") }
 
-        guard app.identifier == "local.popdo.app" else { throw Stop("应用的标识是 \(app.identifier)，应当是 local.popdo.app") }
-        guard app.version == manifest.version, app.build == manifest.build, app.minimumSystem == manifest.minimumSystem else { throw Stop("应用包里的版本号、构建号或最低系统与清单不符") }
-        do { try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.url.path]) } catch { throw Stop("应用的代码签名不完整，原因见上") }
-        guard Bundle(url: app.url)?.executableArchitectures?.contains(NSNumber(value: NSBundleExecutableArchitectureARM64)) == true else { throw Stop("应用里没有 arm64") }
+        do { try manifest.verifyPackage(at: app.url) } catch {
+            throw Stop(error == .brokenCode ? "应用的代码签名不完整。解开压缩包，用 codesign --verify --deep --strict -vv 看是哪个文件"
+                : "应用包的标识、版本或构建号不对，或不含 arm64：包里是 \(app.identifier) \(app.version)（\(app.build)），清单是 local.popdo.app \(manifest.version)（\(manifest.build)）")
+        }
+        guard app.minimumSystem == manifest.minimumSystem else { throw Stop("应用包的最低系统是 \(app.minimumSystem)，清单写的是 \(manifest.minimumSystem)") }
         return manifest
     }
 }

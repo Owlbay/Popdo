@@ -1,7 +1,8 @@
 import Foundation
 
 /// 解开更新的压缩包。自己照目录逐项写，不用系统工具：查过的每一项就是写下的每一项，两边不会对目录有不同的读法。
-enum UpdateArchive {
+/// 发版脚本核对时也用这一份，所以公开。
+public enum UpdateArchive {
     static let appName = "Popdo.app"
 
     private struct Entry {
@@ -10,7 +11,7 @@ enum UpdateArchive {
     }
 
     /// 解到 `folder` 里，返回其中的 `Popdo.app`。可以取消；抛错时可能已经写了一部分，由调用方整个删掉。
-    static func unpack(_ archive: URL, into folder: URL) throws -> URL {
+    public static func unpack(_ archive: URL, into folder: URL) throws -> URL {
         let bytes = try Data(contentsOf: archive, options: .mappedIfSafe), entries = try entries(in: bytes), mark = quarantine(of: archive)
         let app = folder.appending(path: appName), files = FileManager.default
         try files.createDirectory(at: app, withIntermediateDirectories: true)

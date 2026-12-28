@@ -58,14 +58,14 @@ private final class Sample {
     /// 做好一份能通过核对的发布物。
     func pack() throws { try configure(version: "0.3.0", build: 3); try repository.sign(app(), into: out, keys: keys) }
     /// 不经过 `sign` 的检查，直接用对的私钥给任意应用包做清单和签名。
-    func forge(_ app: AppBundle, version: String = "0.3.0", build: Int = 3, extra: String? = nil) throws {
+    func forge(_ app: AppBundle, version: String = "0.3.0", build: Int = 3, system: String? = nil, extra: String? = nil) throws {
         try? FileManager.default.removeItem(at: out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let version = try #require(AppVersion(version)), archive = out.appending(path: UpdateManifest.archiveName(for: version))
         if let extra { try Data("多的".utf8).write(to: app.url.deletingLastPathComponent().appending(path: extra)) }
         try run("/usr/bin/ditto", ["-c", "-k", "--norsrc", "--noextattr"] + (extra == nil ? ["--keepParent", app.url.path] : [app.url.deletingLastPathComponent().path]) + [archive.path])
         let packed = try Data(contentsOf: archive)
-        let bytes = try UpdateManifest(version: version, build: build, minimumSystem: app.minimumSystem, size: packed.count, sha256: SHA256.hash(data: packed)).encoded()
+        let bytes = try UpdateManifest(version: version, build: build, minimumSystem: try system.map { try #require(SystemVersion($0)) } ?? app.minimumSystem, size: packed.count, sha256: SHA256.hash(data: packed)).encoded()
         try bytes.write(to: out.appending(path: UpdateManifest.fileName))
         try UpdateManifest.signature(for: bytes, with: secret).write(to: out.appending(path: UpdateManifest.signatureName))
     }
@@ -185,24 +185,28 @@ private func stops(_ words: String, _ work: () throws -> some Any, sourceLocatio
     /// 签名都对，错在应用包本身。
     @Test func 应用包不对也失败() throws {
         let sample = try Sample()
-        func check(_ words: String, _ app: AppBundle, version: String = "0.3.0", build: Int = 3, extra: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) throws {
-            try sample.forge(app, version: version, build: build, extra: extra)
+        func check(_ words: String, _ app: AppBundle, version: String = "0.3.0", build: Int = 3, system: String? = nil, extra: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) throws {
+            try sample.forge(app, version: version, build: build, system: system, extra: extra)
             stops(words, { try Checker.check(sample.out) }, sourceLocation: sourceLocation)
         }
         try check("应用里没有公钥", sample.app(key: ""))
         try check("应用里的公钥写坏了", sample.app(key: "abc"))
         try check("验签没过", sample.app(key: UpdateKey.text(for: Curve25519.Signing.PrivateKey().publicKey)))
-        try check("应用的标识是", sample.app(identifier: "local.popdo.other"))
-        try check("与清单不符", sample.app(), version: "0.4.0")
-        try check("与清单不符", sample.app(), build: 4)
-        try check("应当只有 Popdo.app", sample.app(), extra: "多的.txt")
+        try check("包里是 local.popdo.other", sample.app(identifier: "local.popdo.other"))
+        try check("清单是 local.popdo.app 0.4.0（3）", sample.app(), version: "0.4.0")
+        try check("清单是 local.popdo.app 0.3.0（4）", sample.app(), build: 4)
+        try check("最低系统是 15.0", sample.app(), system: "14.0")
+        try check("不只一个 Popdo.app", sample.app(), extra: "多的.txt")
         try FileManager.default.removeItem(at: sample.folder.appending(path: "products/多的.txt"))
         let broken = try sample.app()
         try Data("改过".utf8).write(to: broken.url.appending(path: "Contents/MacOS/多的"))
         try check("代码签名不完整", broken)
+        let linked = try sample.app()
+        try FileManager.default.createSymbolicLink(atPath: linked.url.appending(path: "Contents/外面").path, withDestinationPath: "../../..")
+        try check("有链接指到外面", linked)
         // 只留 x86_64 的一份。
         let thin = sample.folder.appending(path: "thin").path
         try run("/usr/bin/lipo", ["/usr/bin/true", "-thin", "x86_64", "-output", thin])
-        try check("没有 arm64", sample.app(executable: thin))
+        try check("不含 arm64", sample.app(executable: thin))
     }
 }
