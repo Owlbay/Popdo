@@ -310,6 +310,16 @@ import Words
         imageActions = history.imageActions
         actionIndex = 0; stepping = nil
     }
+    /// 右键一行：先选中它，再给出与浮层同一份动作。正在查找、看着的是旧行时不给。
+    func menuActions(for id: Int64) -> [Action]? {
+        guard !isSearching, rows.contains(where: { $0.id == id }) else { return nil }
+        select(id)
+        imageActions = history.imageActions
+        actionIndex = nil; stepping = nil
+        return actions
+    }
+    /// 菜单开着时那一行可能没了、选中换到了别处：这时什么都不做，免得删错。
+    func run(_ action: Action, on id: Int64) { if selection == id { run(action) } }
     func point(at action: String) { if let index = actions.firstIndex(where: { $0.id == action }), actionIndex != nil { actionIndex = index } }
     /// 上下键：浮层开着时在动作里走，否则换行。
     func move(_ step: Int) {
