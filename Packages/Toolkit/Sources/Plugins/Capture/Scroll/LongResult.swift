@@ -19,7 +19,7 @@ import Words
     private var asking: Task<Void, Never>?, fading: Task<Void, Never>?, closing: Task<Void, Never>?, watch: Subscription?
     var isClosed: Bool { closing != nil }
     var isUnsaved: Bool { savedURL == nil && !isCopied && !isClosed }
-    /// 只有一张时才能复制、编辑、钉住、识字：那几处都按单张图处理，单张上限是规格定的。
+    /// 只有一张时才能复制、编辑、钉住、OCR：那几处都按单张图处理，单张上限是规格定的。
     private var isSingle: Bool { picture.parts.count == 1 }
 
     init(_ picture: LongPicture, _ source: ContentSource, startedAt: Date, _ services: Services, onClose: @escaping (LongResult) -> Void) {
@@ -46,7 +46,7 @@ import Words
     }
     private var offered: [ActionID]?
     private func arrange() {
-        // 截图自己的排在前面，照画板的次序：编辑、钉住、识字。
+        // 截图自己的排在前面，照画板的次序：编辑、钉住、OCR。
         let found = isSingle ? services.handoff?.actions(at: .resultPanel, for: .image, target: nil) ?? [] : [], others = found.filter(Self.isOwn) + found.filter { !Self.isOwn($0) }
         guard others.map(\.id) != offered else { return }   // 不相干的变化不重建，免得丢了键盘焦点
         offered = others.map(\.id)

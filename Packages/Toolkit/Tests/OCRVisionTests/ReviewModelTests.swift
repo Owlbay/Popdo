@@ -139,7 +139,7 @@ private func advanceElsewhere(_ source: ContentSource) {
         #expect(await eventually { model.phase == .recognizing(done: 3, total: 8) })
         #expect(model.strip == .init(lead: .progress(3.0 / 8), text: "3 / 8", acts: [.cancel]))
         let activity = try #require(desk.stand?.activities.first)
-        #expect(activity.title == "识字" && activity.detail == "3 / 8 段" && activity.state == .running && activity.control == OcrID.stop && activity.fraction == 0.375)
+        #expect(activity.title == "OCR" && activity.detail == "3 / 8 段" && activity.state == .running && activity.control == OcrID.stop && activity.fraction == 0.375)
         gate.open()
         #expect(await eventually { model.phase == .ready } && desk.stand?.activities.isEmpty == true)
     }
@@ -327,7 +327,7 @@ private func advanceElsewhere(_ source: ContentSource) {
     @Test func 首选服务用不了就说明_不自动换成系统() async throws {
         let desk = Desk(source: FakeEngineSource([], preferred: OcrEngineID("ext.gone"))), model = try await desk.open()
         for _ in 0..<20 { await Task.yield() }
-        #expect(model.phase == .failed(.unavailable("")) && desk.engine.calls.isEmpty && model.strip == .init(lead: .failure, text: "识字服务用不了"))
+        #expect(model.phase == .failed(.unavailable("")) && desk.engine.calls.isEmpty && model.strip == .init(lead: .failure, text: "OCR 服务用不了"))
         model.choose(.system)
         #expect(await eventually { model.phase == .ready })
     }

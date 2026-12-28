@@ -12,7 +12,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
     case own, shot
     var testDescription: String { self == .own ? "截图翻译" : "截图工具栏" }
 }
-/// 选区里的一次翻译。路由、交接是真的，选区、识字、引擎是替身；附属卡的规矩与正式的是同一份。
+/// 选区里的一次翻译。路由、交接是真的，选区、OCR、引擎是替身；附属卡的规矩与正式的是同一份。
 @MainActor private final class Spot {
     let desk: Desk, place: Place, selection: FakeSelection, script: ReaderScript
     private(set) var task: Task<Result<Content, ActionError>, Never>?
@@ -28,7 +28,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         desk = try Desk(kit)
         desk.panel.voice = RegionVoice(isSeen: { [selection] in !selection.isAside && (selection.toolbar === $0 || selection.card === $0) }, announce: { [weak self] in self?.said.append($0) })
     }
-    /// 框好、松手，截图里再点「翻译」。识字没成时抛出来。
+    /// 框好、松手，截图里再点「翻译」。OCR 没成时抛出来。
     func start() async throws {
         switch place {
         case .own:
@@ -114,9 +114,9 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         #expect(spot.clipboard.texts.isEmpty && spot.selection.isOpen && spot.script.reads == 1)
     }
 
-    // MARK: 识字
+    // MARK: OCR
 
-    @Test("识字失败：一次都不翻译，原因交给发起的一方", arguments: Place.allCases) func readFails(_ place: Place) async throws {
+    @Test("OCR 失败：一次都不翻译，原因交给发起的一方", arguments: Place.allCases) func readFails(_ place: Place) async throws {
         let spot = try Spot(place)
         spot.script.result = .failure(.failed(.internalError, "识别失败"))
         if place == .shot {
@@ -415,7 +415,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
             #expect(spot.desk.surfaces.isEmpty && !spot.selection.isOpen && spot.desk.remote.runs.allSatisfy { $0.cancels == 1 && $0.proceeds == 0 })
         }
     }
-    @Test("识字关着、引擎全关时两个动作都没有，「文字翻译」只看引擎；没有截图组件也能截图翻译") func availability() async throws {
+    @Test("OCR 关着、引擎全关时两个动作都没有，「文字翻译」只看引擎；没有截图组件也能截图翻译") func availability() async throws {
         let spot = try Spot(.own), router = spot.bench.router
         func open() -> [Bool] {
             [router.availability(of: "translate.shot", kind: .empty, from: .menu), router.availability(of: "translate.image", kind: .image, from: .selectionToolbar),

@@ -78,7 +78,7 @@ import ToolkitTestSupport
     @Test func 都归在标注一组_首层与更多各按规格的次序() {
         let markup = EditorComponent.manifest.actions.filter { $0.placement.group == .markup }.sorted { $0.placement.order < $1.placement.order }
         #expect(markup.filter { $0.placement.tier == .primary }.map(\.title) == ["画笔", "荧光笔", "马赛克", "遮挡"])
-        #expect(markup.filter { $0.placement.tier == .more }.map(\.title) == ["箭头", "直线", "矩形", "椭圆", "文字", "编号", "裁剪"])
+        #expect(markup.filter { $0.placement.tier == .more }.map(\.title) == ["箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪"])
         #expect(markup.allSatisfy { $0.entries == [.selectionToolbar] } && EditorComponent.manifest.symbol == "pencil")
     }
 }

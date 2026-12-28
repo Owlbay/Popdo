@@ -54,8 +54,11 @@ final class PinBoard: NSView {
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
 
+    // 编辑时画布盖着，但图里透明的地方点得穿，所以这几样自己也停下。
+    override func menu(for event: NSEvent) -> NSMenu? { pinPanel?.isEditing == true ? nil : super.menu(for: event) }
     override func mouseDown(with event: NSEvent) {
-        guard let panel = pinPanel else { return }
+        guard let panel = pinPanel, !panel.isEditing else { return }
+        if event.clickCount == 2, panel.onOpen() { return }
         panel.show()   // 点击会把窗口提到最前；有询问时要立即回到它后面
         let point = convert(event.locationInWindow, from: nil), edge: CGFloat = 10
         let isSide = point.x < edge || point.x > bounds.width - edge, isEnd = point.y < edge || point.y > bounds.height - edge
@@ -86,7 +89,7 @@ final class PinBoard: NSView {
         } else if case .text(let view) = body { view.scrollWheel(with: event) }
     }
     private func zoom(by factor: CGFloat) {
-        guard let panel = pinPanel else { return }
+        guard let panel = pinPanel, !panel.isEditing else { return }
         panel.zoom(by: factor, around: panel.pointer())
     }
 }
@@ -99,7 +102,7 @@ extension CGSize {
 /// 图层里的就是账上那一份，关闭时与引用一起清掉。
 final class PinImageView: NSView {
     let natural: CGSize
-    private let image: ImageRef
+    private var image: ImageRef
     init(_ image: ImageRef) {
         self.image = image; natural = image.pointSize
         super.init(frame: .zero)
@@ -113,6 +116,12 @@ final class PinImageView: NSView {
         layer?.contentsGravity = .resize
         layer?.minificationFilter = .trilinear   // 缩小后文字仍能辨认
         layer?.contents = try? image.cgImage()   // 已释放时为 nil
+    }
+    /// 当场换图，不等下一次重画：盖在上面的画布随后就收。
+    func show(_ image: ImageRef) {
+        self.image = image
+        updateLayer()
+        needsDisplay = true
     }
     func clear() { layer?.contents = nil }
 }

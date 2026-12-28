@@ -7,7 +7,7 @@ extension ServiceEndpoint {
     public func modelPath(_ tail: String) -> String { url.path().split(separator: "/").isEmpty ? "v1/" + tail : tail }
 }
 
-/// Chat Completions 的请求与返回，识字与翻译共用。只发一条指令加一份内容，不带工具、历史或附加参数。
+/// Chat Completions 的请求与返回，OCR 与翻译共用。只发一条指令加一份内容，不带工具、历史或附加参数。
 public struct ChatCompletions: ExternalAdapter {
     public struct Input: Sendable, Equatable {
         /// 原样发出，也原样写在确认框的「指令」一行。

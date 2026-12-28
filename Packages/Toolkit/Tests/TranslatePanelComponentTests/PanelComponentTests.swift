@@ -26,7 +26,7 @@ import TranslateTestSupport
         #expect(desk.local.requests.map(\.segments) == [[text]])
         #expect(desk.kit.handoff.performed.isEmpty && desk.bench.fakes.reveal.targets.isEmpty && desk.kit.clipboard.texts.isEmpty)
     }
-    @Test("从识字交来的跟着那张图走：经路由打开，图改过就清掉；没带来源的不受影响") func origin() async throws {
+    @Test("从 OCR 交来的跟着那张图走：经路由打开，图改过就清掉；没带来源的不受影响") func origin() async throws {
         let desk = try Desk(), image = ContentSource(), old = image.current, model = try await desk.open(.lines([TextLine("one")]), from: .resultPanel, version: old)
         let other = try await desk.open(.text("two"), from: .service)
         #expect(await eventually { model.isDone && other.isDone })

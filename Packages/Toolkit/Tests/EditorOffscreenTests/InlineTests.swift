@@ -37,6 +37,7 @@ final class PinHost: NSWindow {
     var frame: CGRect { host.frame }
     /// 屏幕还在。
     var isConnected = true
+    var area = PinSpot.area
     private(set) var shown = 0
 
     init(_ frame: CGRect = CGRect(x: 300, y: 300, width: 200, height: 150)) throws {
@@ -47,7 +48,7 @@ final class PinHost: NSWindow {
         component = try EditorComponent(context: ComponentContext(owner: owner) { id in
             switch id { case Capability.clipboard.id: clipboard as any Clipboard; case Capability.imageFiles.id: files as any ImageFiles; default: nil }
         })
-        component.locate = { [weak self] target in self.flatMap { spot in spot.isConnected ? spot.hosts[target].map { ($0, Self.area) } : nil } }
+        component.locate = { [weak self] target in self.flatMap { spot in spot.isConnected ? spot.hosts[target].map { ($0, spot.area) } : nil } }
         // 正式的写法再加上拿键盘；贴图是替身，挂上去也不会显示。
         component.willShowInline = { [weak self] editor in editor.bringForward = { [weak editor] in self?.shown += 1; editor?.follow() } }
         pin(host)
@@ -88,9 +89,9 @@ extension InlineEditor {
     }
     /// 按键送到键盘停着的那一扇。
     func press(_ key: Key, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) { (bar.takesKeys ? bar : panel).sendEvent(Self.event(key.text, key.rawValue, modifiers, isRepeat)) }
-    func type(_ text: String) { panel.sendEvent(Self.event(text, 0, [], false)) }
-    @discardableResult func command(_ text: String, _ modifiers: NSEvent.ModifierFlags = .command) -> Bool { panel.performKeyEquivalent(with: Self.event(text, 0, modifiers, false)) }
-    var focus: String { bar.takesKeys ? (bar.firstResponder as? NSControl)?.cell?.accessibilityLabel() ?? "没有" : panel.firstResponder === view ? "画布" : "文字" }
+    func type(_ text: String) { (bar.takesKeys ? bar : panel).sendEvent(Self.event(text, 0, [], false)) }
+    @discardableResult func command(_ text: String, _ modifiers: NSEvent.ModifierFlags = .command) -> Bool { (bar.takesKeys ? bar : panel).performKeyEquivalent(with: Self.event(text, 0, modifiers, false)) }
+    var focus: String { bar.takesKeys ? writing != nil ? "水印文字" : (bar.firstResponder as? NSControl)?.cell?.accessibilityLabel() ?? "没有" : panel.firstResponder === view ? "画布" : "文字" }
     var plates: [NSView] { tools.subviews.filter { !$0.isHidden } }
     /// 屏幕上的位置。
     func place(_ view: NSView) -> CGRect { bar.convertToScreen(view.convert(view.bounds, to: nil)) }
@@ -193,9 +194,9 @@ private func image(_ result: Task<Result<Content, ActionError>, Never>) async th
 
     @Test func 没有裁剪_按C没反应_次序同编辑窗口() async throws {
         let spot = try PinSpot(), (editor, result) = try await spot.open()
-        #expect(await eventually { editor.tools.stops.count == 11 + 1 + 8 + 3 })
+        #expect(await eventually { editor.tools.stops.count == 12 + 1 + 8 + 3 })
         let names = editor.tools.stops.compactMap { $0.cell?.accessibilityLabel() }
-        #expect(names.prefix(12) == ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "完成"])
+        #expect(names.prefix(13) == ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "完成"])
         editor.type("c"); #expect(!editor.canvas.isCropping && editor.canvas.tool == .pen)
         editor.type("a"); #expect(editor.canvas.tool == .arrow)
         editor.done(); _ = await result.value
@@ -282,7 +283,9 @@ private func image(_ result: Task<Result<Content, ActionError>, Never>) async th
         editor.draw(); editor.draw(from: (50, 200), to: (300, 220))
         spot.host.show(false, dropping: dropping)
         #expect(!editor.isFinishing && !editor.isClosed && spot.component.unsaved.count == 1)
+        #expect(!editor.panel.canBecomeKey)                                        // 系统带它回来时先问这个，答否才不抢键盘
         spot.host.show(true)
+        #expect(editor.panel.canBecomeKey)                                         // 回来以后点它仍拿得到
         #expect(spot.host.children == [editor.panel] && spot.shown == 1)            // 拿键盘只在 `bringForward` 里
         #expect(editor.canvas.document.marks.count == 2 && editor.command("z") && editor.canvas.document.marks.count == 1 && editor.command("Z", [.command, .shift]) && editor.canvas.document.marks.count == 2)
         spot.host.show(false, dropping: dropping); editor.done()                   // 藏着时也能完成

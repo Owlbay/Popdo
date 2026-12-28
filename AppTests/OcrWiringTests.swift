@@ -263,7 +263,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         // 四处问的都是这一个门面、各报各的入口，对方不用改。
         let doors: [EntryID] = [.selectionToolbar, .editorToolbar, .pinMenu, .resultPanel], handoff = app.center.handoff(for: app.ledger.host)
         for (index, entry) in doors.enumerated() {
-            #expect(handoff.actions(at: entry, for: .image, target: nil).contains { $0.id == OcrID.recognize && $0.title == "识字" }, "\(entry)")
+            #expect(handoff.actions(at: entry, for: .image, target: nil).contains { $0.id == OcrID.recognize && $0.title == "OCR" }, "\(entry)")
             let image = try ImageRef(copying: two, scale: 1, owner: app.ledger.host), source = ContentSource()
             try await handoff.perform(OcrID.recognize, at: entry, input: .image(image), version: source.current, target: nil).release()
             image.release()
@@ -310,7 +310,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         try await give(app, page((0..<220).map { "Line number \($0) of a long picture" }, width: 1500, height: 18000))
         #expect(await eventually { !running.rows.isEmpty })
         let row = try #require(running.rows.first), model = ocr.windows[0].model
-        #expect(running.rows.count == 1 && row.title == "识字" && row.symbol == "text.viewfinder" && row.mark == .spinner && row.group == .running)
+        #expect(running.rows.count == 1 && row.title == "OCR" && row.symbol == "text.viewfinder" && row.mark == .spinner && row.group == .running)
         #expect(row.detail?.hasSuffix(" 段") == true && row.detail?.contains(" / ") == true && row.buttons.map(\.title) == ["取消"], "\(row)")
         await running.press(try #require(row.buttons.first).button, in: row)
         #expect(await settled { model.phase == .stopped && running.rows.isEmpty })
@@ -324,10 +324,10 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
     @Test func 搜索找得到三个动作_交接与取消不混进来() throws {
         let app = try launch(), commands = try #require(app.makeSearchSources().first as? CommandSource)
         func found(_ text: String) -> [String] { commands.rows(text).map(\.id) }
-        for (text, id) in [("截图识字", OcrID.region), ("提取文字", OcrID.region), ("取字", OcrID.quickCopy), ("快速取字", OcrID.quickCopy), ("识别剪贴板图片", OcrID.clipboard), ("剪贴板识字", OcrID.clipboard)] {
+        for (text, id) in [("截图 OCR", OcrID.region), ("提取文字", OcrID.region), ("取字", OcrID.quickCopy), ("快速取字", OcrID.quickCopy), ("识别剪贴板图片", OcrID.clipboard), ("剪贴板 OCR", OcrID.clipboard), ("识字", OcrID.region), ("剪贴板识字", OcrID.clipboard)] {
             #expect(found(text).first == id.rawValue, "\(text)：\(found(text))")
         }
-        #expect(Set(found("识字") + found("取消识字") + found("校对")).filter { $0.hasPrefix("ocr.") }.isSubset(of: [OcrID.region, OcrID.quickCopy, OcrID.clipboard].map(\.rawValue)))
+        #expect(Set(found("OCR") + found("取消 OCR") + found("校对")).filter { $0.hasPrefix("ocr.") }.isSubset(of: [OcrID.region, OcrID.quickCopy, OcrID.clipboard].map(\.rawValue)))
     }
     /// 三份登记各自可有可无，再加上功能页的开关：别处出现的东西始终跟着走。
     @Test(arguments: 0..<8) func 三份登记任意组合_菜单_搜索_设置_交接都跟着(_ mask: Int) async throws {
@@ -336,9 +336,9 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         let mine: [Registration] = (hasVision ? [.ocrVision] : []) + (hasQuick ? [.ocrQuickCopy] : []) + (hasExternal ? [.ocrExternal] : [])
         let app = try launch(host + mine), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime), commands = try #require(app.makeSearchSources().first as? CommandSource)
         func check(isOn: Bool) {
-            let menu = NSMenu(), expected = isOn ? ["截图识字"] + (hasQuick ? ["框选取字并复制"] : []) + ["识别剪贴板图片"] : [], titles = ["截图识字", "框选取字并复制", "识别剪贴板图片"]
+            let menu = NSMenu(), expected = isOn ? ["截图 OCR"] + (hasQuick ? ["框选取字并复制"] : []) + ["识别剪贴板图片"] : [], titles = ["截图 OCR", "框选取字并复制", "识别剪贴板图片"]
             content.menuNeedsUpdate(menu)
-            #expect(menu.tools?.titles.filter(titles.contains) == expected && menu.titles.contains("截图识字") == isOn)
+            #expect(menu.tools?.titles.filter(titles.contains) == expected && menu.titles.contains("截图 OCR") == isOn)
             #expect(app.center.actions(for: .empty, target: nil, from: .search).map(\.title).filter(titles.contains) == expected)
             for title in expected { #expect(commands.rows(title).contains { $0.title == title }) }
             for entry in [EntryID.selectionToolbar, .editorToolbar, .pinMenu, .resultPanel, .intake] {
@@ -401,7 +401,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
             model.open("ocr")
             #expect(await eventually { self.top("复制时", window) != nil })
             // 画板 LangSetOcr。
-            let order = ["截图识字", "框选取字并复制", "识别剪贴板图片", "复制时", "服务、系统"].map { top($0, window) ?? -1 }
+            let order = ["截图 OCR", "框选取字并复制", "识别剪贴板图片", "复制时", "服务、系统"].map { top($0, window) ?? -1 }
             #expect(order == order.sorted() && order[0] > 0 && Set(order).count == 5, "\(order) \(nodes(window).flatMap(names))")
             #expect(app.providers.entries.isEmpty)
             let services = try #require(node("ocr.services", window)), press = Selector(("accessibilityPerformPress"))
@@ -433,7 +433,7 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         #expect(wire.requests.isEmpty && reviewer.asked.isEmpty && board.texts == Array(repeating: "Login failed\nPermission denied", count: 2))
         try await close(app)
     }
-    /// 存一个测过的模型接口并设成首选。返回之后的请求与确认都是识字的。
+    /// 存一个测过的模型接口并设成首选。返回之后的请求与确认都是 OCR 的。
     private func prefer(_ app: Composition) async throws -> (sent: Int, asked: Int) {
         var draft = ProviderDraft(.model, for: .ocr)
         draft.values = [.name: "视觉模型", .address: "https://vision.example.invalid/v1", .model: "demo"]

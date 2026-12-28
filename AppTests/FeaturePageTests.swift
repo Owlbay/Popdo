@@ -55,7 +55,7 @@ extension Fake {
 }
 /// 单组件功能，另给取景提供可选搭配、给译图提供必需的能力。
 @MainActor private final class Reader: Fake {
-    nonisolated static let manifest = ComponentManifest(id: "page.reader", title: "识字", enabledByDefault: true, actions: [ActionDescriptor(id: "page.read", title: "取字")],
+    nonisolated static let manifest = ComponentManifest(id: "page.reader", title: "OCR", enabledByDefault: true, actions: [ActionDescriptor(id: "page.read", title: "取字")],
                                                          optional: [Capability.preferences.id], provides: ["page.text"], storedData: ["历史"])
     let context: ComponentContext
     init(context: ComponentContext) throws(ActionError) { self.context = context; Part.of("page.reader").start(context) }
@@ -78,12 +78,12 @@ extension Fake {
     init(context: ComponentContext) throws(ActionError) { self.context = context }
 }
 @MainActor private final class MateA: Fake {
-    nonisolated static let manifest = ComponentManifest(id: "mate.a", title: "识字", enabledByDefault: true, actions: [], provides: ["mate.one"])
+    nonisolated static let manifest = ComponentManifest(id: "mate.a", title: "OCR", enabledByDefault: true, actions: [], provides: ["mate.one"])
     let context: ComponentContext
     init(context: ComponentContext) throws(ActionError) { self.context = context }
 }
 @MainActor private final class MateB: Fake {
-    nonisolated static let manifest = ComponentManifest(id: "mate.b", title: "识字", enabledByDefault: true, actions: [], provides: ["mate.two"])
+    nonisolated static let manifest = ComponentManifest(id: "mate.b", title: "OCR", enabledByDefault: true, actions: [], provides: ["mate.two"])
     let context: ComponentContext
     init(context: ComponentContext) throws(ActionError) { self.context = context }
 }
@@ -118,15 +118,15 @@ extension Fake {
                               permissions: Permissions(), focus: FakeDesk().focus, registrations: registrations,
                               plugins: Composition.plugins(from: [PluginManifest(id: "mate", title: "搭", components: [])], registrations))
         app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
-        #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.id) == ["mate.one", "mate.two"] && app.pluginCenter.partners(of: Taker.manifest).map(\.title) == ["识字", "识字"])
+        #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.id) == ["mate.one", "mate.two"] && app.pluginCenter.partners(of: Taker.manifest).map(\.title) == ["OCR", "OCR"])
         let page = Offstage(FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "mate"), width: 636, height: 560)
-        func mates() -> [String] { page.texts.filter { $0.hasPrefix("可搭配「识字」") } }
-        #expect(mates() == ["可搭配「识字」", "可搭配「识字」"], "\(page.texts)")
+        func mates() -> [String] { page.texts.filter { $0.hasPrefix("可搭配「OCR」") } }
+        #expect(mates() == ["可搭配「OCR」", "可搭配「OCR」"], "\(page.texts)")
         // 编号重复要到画好之后再变才画错。
         await app.pluginCenter.setComponent("mate.b", on: false)
         #expect(app.pluginCenter.partners(of: Taker.manifest).map(\.isOn) == [true, false])
         for _ in 0..<10 { page.view.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
-        #expect(mates() == ["可搭配「识字」", "可搭配「识字」，未开启"], "\(page.texts)")
+        #expect(mates() == ["可搭配「OCR」", "可搭配「OCR」，未开启"], "\(page.texts)")
     }
     /// 要设 TEST_RUNNER_POPDO_LANGUAGE=en 才跑。名称放进句子里只大写句首，作标题时每个实词大写。
     @Test(.enabled(if: Words.language == .en)) func 英文里设置读不出来是整句_勾选面板的标题大写() async throws {
@@ -169,7 +169,7 @@ extension Fake {
     private func launch(recovering: Bool = false, extra: [PluginManifest] = []) -> Composition {
         let registrations = [Registration(plugin: "image", components: [Shoot.self, Board.self]), Registration(plugin: "text", components: [Reader.self]),
                              Registration(plugin: "film", components: [Film.self, Translate.self])]
-        let headers = [PluginManifest(id: "image", title: "图像", symbol: "photo", order: 1, components: []), PluginManifest(id: "text", title: "识字", symbol: "text.viewfinder", order: 2, components: []),
+        let headers = [PluginManifest(id: "image", title: "图像", symbol: "photo", order: 1, components: []), PluginManifest(id: "text", title: "OCR", symbol: "text.viewfinder", order: 2, components: []),
                        PluginManifest(id: "film", title: "录制", symbol: "record.circle", order: 3, components: [])]
         let app = Composition(shell: shell, recovering: recovering, defaults: defaults, dataFolder: folder, permissions: permissions, focus: desk.focus,
                               registrations: registrations, plugins: Composition.plugins(from: headers, registrations) + extra)
@@ -237,18 +237,18 @@ extension Fake {
     @Test func 单组件功能只有一个开关() async throws {
         let app = launch(), window = try present(app, "text"); defer { close(window) }
         #expect(await shows("取字", window))
-        #expect(control("开启识字", .checkBox, in: window).count == 1 && control("识字", .image, in: window).isEmpty)
-        try await pressControl("开启识字", .checkBox, in: window)
-        #expect(await eventually { !self.enabled(app).contains("page.reader") && self.isOn(self.control("开启识字", .checkBox, in: window).first) == false })
+        #expect(control("开启 OCR", .checkBox, in: window).count == 1 && control("OCR", .image, in: window).isEmpty)
+        try await pressControl("开启 OCR", .checkBox, in: window)
+        #expect(await eventually { !self.enabled(app).contains("page.reader") && self.isOn(self.control("开启 OCR", .checkBox, in: window).first) == false })
         // 开关只剩页头那个，状态与处理入口仍要有地方放。
         await app.pluginCenter.setPlugin("text", on: true)
         reader.takesHold = true; reader.keepsHold = true
         try await run(app, "page.read")
         await app.pluginCenter.setPlugin("text", on: false)
         #expect(await shows("仍占用：麦克风", window))
-        #expect(control("重新停止「识字」", .button, in: window).count == 1 && control("开启识字", .checkBox, in: window).count == 1)
+        #expect(control("重新停止「OCR」", .button, in: window).count == 1 && control("开启 OCR", .checkBox, in: window).count == 1)
         reader.keepsHold = false
-        try await pressControl("重新停止「识字」", in: window)
+        try await pressControl("重新停止「OCR」", in: window)
         #expect(await hides("仍占用：麦克风", window))
     }
 
@@ -306,11 +306,11 @@ extension Fake {
     @Test func 缺搭配的动作写明需要谁_点去开启就开() async throws {
         let app = launch(), window = try present(app, "film"); defer { close(window) }
         await app.pluginCenter.open(["page.translate"])
-        #expect(await shows("翻译图片", window)); #expect(!texts(window).contains("需要识字"))
+        #expect(await shows("翻译图片", window)); #expect(!texts(window).contains("需要 OCR"))
         await app.pluginCenter.setPlugin("text", on: false)
-        #expect(await shows("需要识字", window))
-        try await pressControl("需要识字，去开启", in: window)
-        #expect(await eventually { self.enabled(app).contains("page.reader") }); #expect(await hides("需要识字", window))
+        #expect(await shows("需要 OCR", window))
+        try await pressControl("需要 OCR，去开启", in: window)
+        #expect(await eventually { self.enabled(app).contains("page.reader") }); #expect(await hides("需要 OCR", window))
         await app.pluginCenter.setComponent("page.translate", on: false)
         #expect(await eventually { app.shortcuts.row("page.translate")?.status == .paused("译图未开启", enable: "page.translate") })
         #expect(!texts(window).contains("译图未开启"))                        // 自己的开关就在上面，不再说
@@ -318,14 +318,14 @@ extension Fake {
 
     @Test func 可选搭配写在组件行下() async throws {
         let app = launch(), window = try present(app, "image"); defer { close(window) }
-        #expect(await shows("可搭配「识字」", window))
+        #expect(await shows("可搭配「OCR」", window))
         await app.pluginCenter.setPlugin("text", on: false)
-        #expect(await shows("可搭配「识字」，未开启", window))
+        #expect(await shows("可搭配「OCR」，未开启", window))
     }
     @Test func 恢复模式下不把开着的搭配说成未开启() async throws {
         let app = launch(recovering: true), window = try present(app, "image"); defer { close(window) }
         #expect(await shows("拍一张", window)); #expect(enabled(app).contains("page.reader"))
-        #expect(texts(window).filter { $0.contains("可搭配") } == ["可搭配「识字」"])
+        #expect(texts(window).filter { $0.contains("可搭配") } == ["可搭配「OCR」"])
     }
 
     // MARK: 状态
@@ -459,7 +459,7 @@ extension Fake {
     @Test func 单组件功能在页头上右键() async throws {
         let app = launch(), window = try present(app, "text"); defer { close(window) }
         #expect(await shows("取字", window))
-        #expect(rightClick("识字", in: window) == ["重置设置…", "清除数据…"])
+        #expect(rightClick("OCR", in: window) == ["重置设置…", "清除数据…"])
         #expect(view(MoreButton.Button.self, in: window)?.sections.flatMap { $0 }.map(\.title) == ["重置设置…"])
         _ = app
     }
@@ -593,7 +593,7 @@ extension Fake {
         func isListed(_ app: Composition) -> Bool? { app.pluginCenter.entries(shortcuts: app.shortcuts) {}.first { $0.id == "features" }?.isListed }
         #expect(isListed(launch()) == false)
         #expect(isListed(launch(recovering: true)) == true)
-        #expect(isListed(launch(extra: [PluginManifest(id: "text", title: "另一个识字", symbol: "text.viewfinder", components: [])])) == true)
+        #expect(isListed(launch(extra: [PluginManifest(id: "text", title: "另一个 OCR", symbol: "text.viewfinder", components: [])])) == true)
         defaults.set(Data("坏的".utf8), forKey: "preferences.host.hotkeys"); #expect(isListed(launch()) == false)
         defaults.set(Data("坏的".utf8), forKey: "preferences.host.switches"); #expect(isListed(launch()) == true)
     }
@@ -602,10 +602,10 @@ extension Fake {
         defaults.set(Data("坏的".utf8), forKey: "preferences-backup.page.board")   // 恢复模式不建实例，只认得已经另存过的
         let app = launch(recovering: true), window = try present(app, "features"); defer { close(window) }
         #expect(await shows("恢复模式，功能都没有运行", window))
-        #expect(["开启图像", "开启识字", "开启录制"].allSatisfy { control($0, .checkBox, in: window).count == 1 })
+        #expect(["开启图像", "开启 OCR", "开启录制"].allSatisfy { control($0, .checkBox, in: window).count == 1 })
         #expect(texts(window).contains("设置读不出来"))
-        try await pressControl("开启识字", .checkBox, in: window)
-        #expect(await eventually { !self.enabled(app).contains("page.reader") && self.isOn(self.control("开启识字", .checkBox, in: window).first) == false })
+        try await pressControl("开启 OCR", .checkBox, in: window)
+        #expect(await eventually { !self.enabled(app).contains("page.reader") && self.isOn(self.control("开启 OCR", .checkBox, in: window).first) == false })
         try await pressControl("重置「图板」的设置…", in: window)
         try await click("重置", in: "重置「图板」的设置？"); #expect(await hides("设置读不出来", window))
         try await pressControl("正常启动", in: window); #expect(restarts == 1)

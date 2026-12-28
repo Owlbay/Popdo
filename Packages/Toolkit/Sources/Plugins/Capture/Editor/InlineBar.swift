@@ -49,6 +49,7 @@ final class InlineBar: NSView {
         style.isHidden = canvas.styledTool == .select
         _ = (canvas.style.isBrush, canvas.tiers.count)   // 换了内容，条的宽度跟着变
         styleBar.layoutSubtreeIfNeeded()
+        editor?.takeBackKeys()
         if notice?.value != canvas.notice {
             notice?.bar.removeFromSuperview()
             notice = canvas.notice.map { ($0, NoticeBar($0)) }
@@ -62,6 +63,7 @@ final class InlineBar: NSView {
     }
     /// 摆好各块，返回这扇窗该在屏幕上的范围。
     func arrange(beside image: CGRect, in area: CGRect) -> CGRect {
+        if !style.isHidden { tighten(to: area.width) }
         let plates = [main, style.isHidden ? nil : style, notice?.bar].compactMap(\.self)
         let sizes = plates.map { $0 === style ? CGSize(width: styleBar.fittingSize.width, height: StyleBar.height) : $0.fittingSize }
         // 样式行时有时无，摆放一律按有它来算，工具那一行才不会跟着跳。
@@ -70,6 +72,18 @@ final class InlineBar: NSView {
         for (plate, row) in zip(plates, rows) { plate.frame = row.offsetBy(dx: -box.minX, dy: -box.minY) }
         styleBar.frame = style.bounds
         return box
+    }
+
+    /// 样式条放不下时与编辑窗口同一办法：先收紧间距，再缩文字。另量一条，不拿正用着的来回试。
+    private func tighten(to room: CGFloat) {
+        let now = styleBar.rootView
+        guard now.isCompact || styleBar.fittingSize.width > room else { return }
+        for (isCompact, isTight) in [(false, false), (true, false), (true, true)] {
+            let next = StyleBar(canvas: canvas, isCompact: isCompact, isTight: isTight)
+            guard isTight || NSHostingView(rootView: next).fittingSize.width <= room else { continue }
+            if (now.isCompact, now.isTight) != (isCompact, isTight) { styleBar.rootView = next; styleBar.layoutSubtreeIfNeeded() }
+            return
+        }
     }
 
     /// 窗口与各块一样大，阴影交给系统。

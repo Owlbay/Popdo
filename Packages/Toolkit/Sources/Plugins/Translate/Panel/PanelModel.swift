@@ -14,7 +14,7 @@ import Words
     package enum MainButton { case translate, stop, copy }
     /// 双语贴图。按编号认：别的动作也收识别行，次序还可能在它前面。
     private static let pin: ActionID = "capture.pin.pin"
-    /// 识字的校对窗口。
+    /// OCR 的校对窗口。
     private static let review: ActionID = "ocr.text.review"
 
     package private(set) var text: String
@@ -72,7 +72,7 @@ import Words
     @ObservationIgnored private var options: (route: TranslationRoute, lists: (from: [LanguageOption], to: [LanguageOption]))?
 
     /// - Parameters:
-    ///   - version: 识字这类跟着来源走的内容才有。
+    ///   - version: OCR 这类跟着来源走的内容才有。
     ///   - target: 「译成」。
     package init(_ input: Content, following version: ContentVersion? = nil, target: LanguageID, tools: Tools) {
         self.tools = tools
@@ -355,7 +355,7 @@ import Words
         let lines = pairs
         return checkOrigin() && canPin && !lines.isEmpty ? hand(lines, to: Self.pin, or: tr(key: .init("translate.pinFailed", defaultValue: "没有钉住", comment: "译文下面的一句原因，不是标题"))) : nil
     }
-    /// 有拿不准的行，又开着识字的校对窗口。没有评分的也算拿不准；改过原文就不是那几行了。
+    /// 有拿不准的行，又开着 OCR 的校对窗口。没有评分的也算拿不准；改过原文就不是那几行了。
     package var needsReview: Bool { recognized != nil && canReview && lines.contains { ($0.confidence ?? 0) < 0.9 } }
     /// 校对窗口拿到的是独立的一份，改了也不影响这里。
     package func review() -> Task<Bool, Never>? { checkOrigin() && needsReview ? hand(lines, to: Self.review, or: tr("没有打开校对")) : nil }

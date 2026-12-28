@@ -9,7 +9,7 @@ public final class EditorComponent: Component {
         id: "capture.editor", title: name("编辑"), summary: tr("标注、遮挡与裁剪图片"), enabledByDefault: true,
         actions: toolActions + [
             ActionDescriptor(id: "capture.editor.open", title: name("编辑"), aliases: synonyms("标注、裁剪、打码"), symbol: "pencil",
-                             accepts: [.image, .file], entries: [.pinMenu, .resultPanel, .intake], placement: .init(.primary, 5)),
+                             accepts: [.image, .file], entries: [.pinMenu, .resultPanel, .intake], placement: .init(.primary, 5), entryTitles: [.pinMenu: tr("在窗口中编辑")]),
             ActionDescriptor(id: "capture.editor.inline", title: name("编辑"), symbol: "pencil", accepts: [.image], produces: [.image], entries: [.pinInline], placement: .init(.primary, 5)),
             ActionDescriptor(id: "capture.editor.openClipboard", title: name("编辑剪贴板图片"), aliases: synonyms("标注剪贴板、打码、遮挡、裁剪"), symbol: "pencil",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard]),
@@ -29,7 +29,7 @@ public final class EditorComponent: Component {
             .fixedKey("capture.editor.key.zoomIn", tr(key: .init("view.zoomIn", defaultValue: "放大", comment: "看图时放大")), in: .canvas, KeyCombo(24, .command), isListed: false),
             .fixedKey("capture.editor.key.zoomOut", tr(key: .init("view.zoomOut", defaultValue: "缩小", comment: "看图时缩小")), in: .canvas, KeyCombo(27, .command), isListed: false),
         ] + arrowKeys + toolKeys,
-        optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id], symbol: "pencil")
+        optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id, Capability.preferences.id], symbol: "pencil")
 
     /// 截图选区上的入口：每个工具一个动作，在原位置打开画布并选好它。
     private nonisolated static let tools: [ActionID: Tool] = Dictionary(uniqueKeysWithValues: (Tool.primary + Tool.more).filter { $0 != .select }.map { ("capture.editor.\($0.rawValue)", $0) }.map { (ActionID($0.0), $0.1) })
@@ -52,7 +52,7 @@ public final class EditorComponent: Component {
     }
 
     private let services: EditorController.Services
-    private let styles = StyleBook()
+    let styles = StyleBook()
     private(set) var editors: [EditorController] = []
     /// 窗口建好、上屏之前。测试在这里换掉 `bringForward`，不真的显示。
     var willShow: (EditorController) -> Void = { _ in }
@@ -71,6 +71,9 @@ public final class EditorComponent: Component {
 
     public init(context: ComponentContext) throws(ActionError) {
         services = .init(owner: context.owner, clipboard: try? context.service(.clipboard), files: try? context.service(.imageFiles), handoff: try? context.service(.handoff))
+        let preferences = try? context.service(.preferences)
+        if let kept = try? preferences?.load(Watermark.self, migrate: { _, data in try JSONDecoder().decode(Watermark.self, from: data) }) { styles.watermark = kept.checked }
+        styles.keepWatermark = { try? preferences?.save($0) }
     }
 
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {

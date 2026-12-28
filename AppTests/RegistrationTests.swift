@@ -44,7 +44,7 @@ private struct Text: ExternalAdapter {
 
     @Test func 十个功能的次序与类别() {
         let headers = Composition.pluginHeaders
-        #expect(headers.map(\.title) == ["搜索", "截图", "剪贴板", "识字", "翻译", "语音输入", "录制", "窗口", "鼠标", "查快捷键"])
+        #expect(headers.map(\.title) == ["搜索", "截图", "剪贴板", "OCR", "翻译", "语音输入", "录制", "窗口", "鼠标", "查快捷键"])
         #expect(headers.map(\.order) == [5, 10, 20, 40, 50, 60, 70, 80, 85, 90])
         #expect(headers.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil })
         // 除了鼠标都归了类，它用功能名自成一组，快捷键页和菜单照样有地方放它的动作。
