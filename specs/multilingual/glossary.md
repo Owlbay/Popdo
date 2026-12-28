@@ -75,7 +75,7 @@
 | 移到废纸篓 | Move to Trash | 固定键 `host.search.trash` | delete file | 86 | feat/search-navigation | 系统同名命令 |
 | 进入 | Go Into Folder | 固定键 `host.search.enter`、`host.search.enterDown` | open folder, enter folder | 86 | feat/search-navigation | 不用 Open：同一个列表里已有「打开」，那是用访达打开 |
 | 回上一级 | Enclosing Folder | 固定键 `host.search.parent`、`host.search.parentUp`、`host.search.parentDelete` | parent folder, up one level | 101 | feat/search-navigation | 访达「前往」菜单的说法 |
-| 换类别 | Switch Category | 固定键 `host.search.category` | next category | 100 | feat/search-navigation | — |
+| 换模式 | Switch Mode | 固定键 `host.search.nextMode`、`host.search.previousMode` | next category, previous category | 93 | feat/search-modes | 原为「换类别」，由[搜索模式](../search-modes/spec.md)改 |
 | 换一组 | Switch Group | 固定键 `host.search.groupUp`、`host.search.groupDown` | next group, previous group | 82 | feat/search-navigation | 上下两个键共用，不写 Next |
 | 执行第 %lld 条 | Run Result %lld | 固定键 `host.search.pick*` | — | 95 | feat/search-navigation | ⌘1 到 ⌘9；数字是序号，不要千分位 |
 
@@ -352,6 +352,14 @@
 | 不查找 | Excluded | `ExcludeSection.swift:13`、`AddFolderSheet.swift:15`（2 处） | main | 分组名，也是搜索结果上的标签 |
 | 隐藏文件夹 | Hidden Folders | `ExcludeEditor.swift:12`、`ExcludeRule.swift:40`（2 处） | main | — |
 | 常用的在前 | Frequently Used First | `OpenCounts.swift`（3 处） | feat/search-navigation | — |
+| 模式 | Mode | `SearchParts.swift`（3 处） | feat/search-modes | 输入行左侧那一排的旁白名称 |
+| 搜索模式 | Search Modes | `SearchModesSection.swift` | feat/search-modes | 设置里的组名 |
+| 含文件夹 | Includes folders | `SearchModesSection.swift` | feat/search-modes | 「文件」那一行的小字 |
+| 打开时先看它 | Shown first | `SearchModesSection.swift` | feat/search-modes | 首个模式那一行的小字 |
+| 搜索应用 | Search Apps | `SearchModes.swift` | feat/search-modes | 占位文字 |
+| 搜索文件 | Search Files | `SearchModes.swift` | feat/search-modes | 占位文字 |
+| 搜索文件夹 | Search Folders | `SearchModes.swift` | feat/search-modes | 占位文字 |
+| 搜索命令 | Search Commands | `SearchModes.swift` | feat/search-modes | 占位文字 |
 | 个人 | Home | `FileQuery.swift:188`（1 处） | main | 搜索范围里的个人文件夹 |
 | 名称 | Name | `ProviderFormModel.swift:52`、`ProviderKind.swift:61`（2 处） | main | — |
 | 类型 | Type | `KindPickerSheet.swift:26`、`HistoryPanelView.swift:60`（2 处） | main | — |
