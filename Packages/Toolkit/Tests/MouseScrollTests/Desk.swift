@@ -8,7 +8,9 @@ import ToolkitTestSupport
 /// 装好的「鼠标」：滚动事件服务、授权、系统设置都是替身，不碰系统。
 @MainActor final class Desk {
     static let id: ComponentID = "mouse.scroll"
-    let bench = Bench(plugin: "mouse", MouseScrollComponent.self), scroll: FakeScrollEvents, fakes: HostFakes
+    /// 收尾的宽限用正式宿主的 3 秒：换主题的用例在主线程上画图，默认的 200 毫秒会被它占完。
+    let bench = Bench([PluginManifest(id: "mouse", title: "mouse", components: [MouseScrollComponent.manifest])], types: [MouseScrollComponent.self], grace: .seconds(3))
+    let scroll: FakeScrollEvents, fakes: HostFakes
     /// 打开过几次系统设置。
     private(set) var opened = 0
     /// 正在长截图。变了由宿主发通知，与正式的一样。

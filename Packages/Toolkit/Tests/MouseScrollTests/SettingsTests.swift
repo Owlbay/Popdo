@@ -1,3 +1,4 @@
+import AppKit
 import Contracts
 import Look
 @testable import MouseScroll
@@ -17,7 +18,7 @@ import ToolkitTestSupport
                                 "出错太多，已停止调整", "已暂停", "反转和平滑都关着，滚轮保持原样", "平滑停了，方向不受影响", "平滑停了，系统没有放行"]
     private func lines(_ view: Offscreen) -> [String] { Self.lines.filter { has($0, view) } }
 
-    @Test func 正常时只有开关与快捷键两张卡() async throws {
+    @Test func 正常时页顶什么也没有() async throws {
         let desk = try Desk()
         try await desk.start()
         let (view, context) = page(desk); defer { context.close() }
@@ -107,13 +108,97 @@ import ToolkitTestSupport
         await desk.settle()
         #expect(desk.saved.flips && desk.component == nil && desk.scroll.begins == 0 && desk.fakes.prompts.asked.isEmpty)
     }
-    @Test(arguments: [ScrollState.running, .refused(.partial), .off]) func 换主题(_ state: ScrollState) async throws {
-        let desk = try Desk(state == .off ? .with { $0.flips = true; $0.isPaused = true } : .flipping)
-        try await desk.sync()
+    // MARK: 滑块
+
+    private func sliders(_ view: NSView) -> [DialSlider] { (view as? DialSlider).map { [$0] } ?? view.subviews.flatMap(sliders) }
+    /// 像鼠标拖着那样，依次停在几个位置上。
+    private func drag(_ slider: DialSlider, _ values: [Double], during: () -> Void = {}) {
+        slider.track {
+            for value in values { slider.doubleValue = value; slider.sendAction(slider.action, to: slider.target) }
+            during()
+        }
+    }
+    @Test func 拖动时边拖边生效_松手才写一次盘() async throws {
+        let desk = try Desk(.smoothing)
+        try await desk.start()
+        let counting = Counting(desk.preferences), context = desk.bench.settingsContext(for: Desk.id, preferences: counting)
+        defer { context.close() }
+        let view = Offscreen.host(MouseScrollSettingsView(context: context), width: 588)
+        try #require(await eventually { sliders(view.view).count == 2 })
+        let speed = sliders(view.view)[0], clears = try #require(desk.scroll.session).clears
+        drag(speed, [2, 2.5, 3]) {
+            #expect(counting.saves == 0 && desk.saved.speed == 1.5 && desk.component?.settings.speed == 3)
+            #expect(desk.scroll.session?.clears == clears + 3)   // 每挪一下都换了规则
+        }
+        #expect(counting.saves == 1 && desk.saved == .with { $0.smooths = true; $0.speed = 3 })
         await desk.settle()
-        if state != .off { desk.scroll.session?.report(state) }
+        #expect(desk.component?.settings.speed == 3 && counting.saves == 1)
+    }
+    @Test func 默认位置附近吸过去_键盘每次一小步不吸() async throws {
+        #expect(ScrollDial.speed.dragged(to: 1.59) == 1.5 && ScrollDial.speed.dragged(to: 1.7) == 1.7)
+        #expect(ScrollDial.duration.dragged(to: 0.415) == 0.4 && ScrollDial.duration.dragged(to: 0.45) == 0.45)
+        #expect(ScrollDial.speed.dragged(to: 99) == 4 && ScrollDial.duration.dragged(to: -1) == 0.15)
+        #expect(ScrollDial.duration.stepped(0.41, by: -1) == 0.36 && ScrollDial.speed.stepped(1.45, by: 1) == 1.55 && ScrollDial.speed.stepped(4, by: 1) == 4)
+        let desk = try Desk(.smoothing)
+        let (view, context) = page(desk); defer { context.close() }
+        try #require(await eventually { sliders(view.view).count == 2 })
+        let speed = sliders(view.view)[0]
+        let right = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                  characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124))
+        speed.keyDown(with: right)
+        #expect(await eventually { desk.saved.speed == 1.6 && speed.doubleValue == 1.6 })
+        #expect(speed.cell?.accessibilityPerformDecrement() == true && desk.saved.speed == 1.5)
+    }
+    @Test func 旁白念名称与数值_平滑关着时拨不动() async throws {
+        let desk = try Desk(.with { $0.smooths = true; $0.speed = 2.2; $0.duration = 0.3 })
+        let (view, context) = page(desk); defer { context.close() }
+        try #require(await eventually { sliders(view.view).count == 2 })
+        let cells = sliders(view.view).compactMap(\.cell)
+        #expect(cells.map { $0.accessibilityLabel() } == ["速度", "顺滑程度"])
+        #expect(cells.map { $0.accessibilityValueDescription() } == ["2.2 倍", "0.3 秒"])
+        #expect(sliders(view.view).allSatisfy { $0.isEnabled })
+        view.find("mouse.smooth")?.press()
+        #expect(await eventually { sliders(view.view).allSatisfy { !$0.isEnabled } })
+    }
+
+    // MARK: 不调整的应用
+
+    @Test func 加进名单的当场原样放行_同一个只占一行_程序坞与自己加不了() async throws {
+        let desk = try Desk(.both)
+        try await desk.start()
         let context = desk.bench.settingsContext(for: Desk.id); defer { context.close() }
-        #expect(await themeFaults("鼠标") { Offscreen.host(MouseScrollSettingsView(context: context).frame(maxHeight: .infinity, alignment: .top), width: 588, height: 300).window } == [])
+        let model = MouseScrollSettingsModel(context: context, apps: .fake)
+        let clears = try #require(desk.scroll.session).clears
+        model.exclude(URL(filePath: "/Applications/Notes.app"))
+        #expect(await eventually { desk.scroll.session?.decide(sample()) == ScrollDecision() })
+        #expect(desk.scroll.session?.clears == clears + 1)   // 正在走的余量当场清掉
+        for name in ["Notes", "Dock", "Popdo", "Broken"] { model.exclude(URL(filePath: "/Applications/\(name).app")) }
+        model.exclude(URL(filePath: "/Applications/tool.app")); model.exclude(URL(filePath: "/Applications/tool.app"))
+        #expect(desk.saved.excluded == [ExcludedApp(bundleID: "test.notes", name: "Notes"), ExcludedApp(path: "/tool", name: "tool")])
+        await desk.settle()
+        #expect(desk.scroll.session?.decide(sample(ScrollTarget(pid: 9, path: "/tool", isKnown: true))) == ScrollDecision())
+    }
+    @Test func 删掉的应用那一行还在_减号能移除() async throws {
+        let desk = try Desk(.with { $0.flips = true; $0.excluded = [ExcludedApp(bundleID: "test.gone", name: "旧应用"), ExcludedApp(bundleID: "test.notes", name: "旧名")] })
+        let context = desk.bench.settingsContext(for: Desk.id); defer { context.close() }
+        let view = Offscreen.host(MouseScrollSettingsView(context: context, apps: .fake), width: 588)
+        // 装着的用现在的名称，删掉的用当时记下的。
+        #expect(await eventually { view.labeled("移除「旧应用」") != nil && view.labeled("移除「Notes」") != nil && has("添加应用", view) })
+        view.labeled("移除「旧应用」")?.press()
+        #expect(await eventually { desk.saved.excluded.map(\.name) == ["旧名"] })
+        view.labeled("移除「Notes」")?.press()
+        #expect(await eventually { desk.saved.excluded.isEmpty && view.find("mouse.exclude.add") != nil && has("不调整的应用", view) })
+    }
+    @Test func 从菜单暂停_页顶给继续_两个开关不动() async throws {
+        let desk = try Desk(.both)
+        try await desk.start()
+        let (view, context) = page(desk); defer { context.close() }
+        try await desk.toggle()
+        #expect(await eventually { lines(view) == ["已暂停"] && has("继续", view) })
+        #expect(desk.saved.flips && desk.saved.smooths)
+        view.find("mouse.resume")?.press()
+        #expect(await eventually { desk.state == .running && lines(view).isEmpty })
+        #expect(desk.saved == .both)
     }
 
     // MARK: 首次打开
@@ -165,5 +250,28 @@ import ToolkitTestSupport
         try desk.save(.flipping)
         #expect(await ask(desk))
         #expect(desk.bench.permissions.asked == [.accessibility])
+    }
+}
+
+/// 数写了几次盘。
+@MainActor private final class Counting: Preferences {
+    private let inner: any Preferences
+    private(set) var saves = 0
+    init(_ inner: any Preferences) { self.inner = inner }
+    func load<V: Decodable>(_ type: V.Type, migrate: (Int, Data) throws -> V) throws(ActionError) -> V? { try inner.load(type, migrate: migrate) }
+    func save<V: Encodable>(_ value: V) throws(ActionError) { saves += 1; try inner.save(value) }
+}
+extension MouseScrollApps {
+    /// 装着笔记、程序坞、本应用、一个没有标识的小工具；「Broken」认不出来，「test.gone」已经删了。
+    static var fake: Self {
+        Self(own: "local.popdo", identity: { url in
+            switch url.deletingPathExtension().lastPathComponent {
+            case "Notes": ExcludedApp(bundleID: "test.notes", name: "Notes")
+            case "Dock": ExcludedApp(bundleID: "com.apple.dock", name: "Dock")
+            case "Popdo": ExcludedApp(bundleID: "local.popdo", name: "Popdo")
+            case "tool": ExcludedApp(path: "/tool", name: "tool")
+            default: nil
+            }
+        }, installed: { $0.bundleID == "test.notes" ? ("Notes", NSImage()) : nil })
     }
 }

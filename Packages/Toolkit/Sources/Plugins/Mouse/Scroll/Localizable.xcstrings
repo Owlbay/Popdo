@@ -19,12 +19,42 @@
         }
       }
     },
+    "%@ 倍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×"
+          }
+        }
+      }
+    },
+    "%@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sec"
+          }
+        }
+      }
+    },
     "上一次的处理还没停下，稍后再试" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scrolling is still stopping. Try again in a moment."
+          }
+        }
+      }
+    },
+    "不调整的应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps Left Unchanged"
           }
         }
       }
@@ -129,6 +159,16 @@
         }
       }
     },
+    "干脆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snappy"
+          }
+        }
+      }
+    },
     "平滑" : {
       "localizations" : {
         "en" : {
@@ -179,12 +219,32 @@
         }
       }
     },
+    "快" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast"
+          }
+        }
+      }
+    },
     "想让鼠标滚轮怎么变？" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "How should your mouse wheel work?"
+          }
+        }
+      }
+    },
+    "慢" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slow"
           }
         }
       }
@@ -205,6 +265,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
+          }
+        }
+      }
+    },
+    "柔和" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gentle"
+          }
+        }
+      }
+    },
+    "添加应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add App"
+          }
+        }
+      }
+    },
+    "滚不动时，从菜单栏关掉「调整鼠标滚动」，或退出 Popdo；还不行，按住 Shift 重新打开它。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you can’t scroll, turn off “Adjust Mouse Scrolling” from the menu bar, or quit Popdo. If that doesn’t help, hold Shift while opening it again."
           }
         }
       }
@@ -269,6 +359,16 @@
         }
       }
     },
+    "移除「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@”"
+          }
+        }
+      }
+    },
     "系统没有放行" : {
       "localizations" : {
         "en" : {
@@ -319,6 +419,16 @@
         }
       }
     },
+    "触控板、妙控鼠标和自带平滑的鼠标保持原样。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpads, Magic Mouse and mice with built-in smooth scrolling work as usual."
+          }
+        }
+      }
+    },
     "触控板不受影响，之后可以在设置里改。" : {
       "localizations" : {
         "en" : {
@@ -359,12 +469,32 @@
         }
       }
     },
+    "速度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed"
+          }
+        }
+      }
+    },
     "重新开始" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restart"
+          }
+        }
+      }
+    },
+    "顺滑程度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smoothness"
           }
         }
       }

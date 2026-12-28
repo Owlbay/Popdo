@@ -5,11 +5,14 @@ struct ExcludedApp: Codable, Equatable, Sendable {
     var bundleID: String?
     var path: String?
     var name: String
+
+    /// 认它靠什么。两样都没有的（手改过的数据）退到名称。
+    var key: String { bundleID ?? path ?? name }
 }
 
 /// 本组件的全部设置。快捷键归宿主，不在这里。
 struct MouseScrollSettings: Codable, Equatable, Sendable {
-    private static let speeds = 0.5...4.0, durations = 0.15...0.8, usualSpeed = 1.5, usualDuration = 0.4
+    static let speeds = 0.5...4.0, durations = 0.15...0.8, usualSpeed = 1.5, usualDuration = 0.4
 
     var flips = false, smooths = false
     /// 一格放大几倍；多少秒走完。只对平滑起作用。
@@ -35,6 +38,12 @@ struct MouseScrollSettings: Codable, Equatable, Sendable {
     static func fit(speed: Double) -> Double { fit(speed, speeds, usualSpeed) }
     static func fit(duration: Double) -> Double { fit(duration, durations, usualDuration) }
     private static func fit(_ value: Double, _ range: ClosedRange<Double>, _ usual: Double) -> Double { value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : usual }
+
+    /// 程序坞与本应用自己不能加；已经在名单里的不再多一行。
+    mutating func exclude(_ app: ExcludedApp, own: String?) {
+        guard app.bundleID != "com.apple.dock", app.bundleID == nil || app.bundleID != own, !excluded.contains(where: { $0.key == app.key }) else { return }
+        excluded.append(app)
+    }
 
     /// 两项都关着就没有事可做。
     var hasWork: Bool { flips || smooths }

@@ -66,6 +66,11 @@ public final class MouseScrollComponent: Component {
         }
         return .empty
     }
+    /// 拖滑块时先照这个办，不存；松手时设置页存一次，再发 `sync`。
+    func preview(_ change: (inout MouseScrollSettings) -> Void) {
+        change(&settings)
+        align()
+    }
     /// 打着勾时点：停下整个处理，不看授权，也不动「反转方向」与「平滑」。
     private func pause() throws(ActionError) {
         let saved = MouseScrollSettings.update(in: preferences) { $0.isPaused = true }
