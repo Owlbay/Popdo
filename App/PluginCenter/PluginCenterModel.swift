@@ -191,7 +191,7 @@ extension ComponentManifest {
         return component.declaredCapabilities.sorted().compactMap { id in
             let providers = catalog.components.filter { $0.provides.contains(id) && $0.id != component.id }
             guard !providers.isEmpty else { return nil }
-            return (id, FailureNotice.anyOf(providers.map(\.title)), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
+            return (id, Words.either(providers.map(\.title)), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
         }
     }
     func lastFailure(of id: ComponentID) -> (action: String, error: ActionError)? {
@@ -388,7 +388,7 @@ extension ComponentManifest {
         }
     }
     func resetHostPreference(_ item: HostPreference) async {
-        guard await ask(PluginCenterDialogs.reset(tr("重置\(item.title)？"), keeps: tr("原来那份读不出来的数据会删掉，现在显示的状态保留。"))) == .alertFirstButtonReturn else { return }
+        guard await ask(PluginCenterDialogs.reset(tr("重置\(item.title.spacedBefore)？"), keeps: tr("原来那份读不出来的数据会删掉，现在显示的状态保留。"))) == .alertFirstButtonReturn else { return }
         vault.reset(item.id)
         item.saveCurrent()
         readDamaged()

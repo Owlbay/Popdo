@@ -6,7 +6,7 @@ import ToolkitTestSupport
 /// 四个组件，覆盖画板 BaseRunning 上的每种行。
 enum Sample {
     static let record = ActionDescriptor(id: "rec.start", title: "录屏", symbol: "record.circle", controls: [.reveal, .pause, .resume, .finish], effects: [.startsLiveCapture])
-    static let read = ActionDescriptor(id: "ocr.read", title: "识字", symbol: "text.viewfinder", controls: [.reveal])
+    static let read = ActionDescriptor(id: "ocr.read", title: "OCR", symbol: "text.viewfinder", controls: [.reveal])
     static let export = ActionDescriptor(id: "ocr.export", title: "导出", controls: [.pause, .resume])
     static let quiet = ActionDescriptor(id: "ocr.quiet", title: "复制")
     static let catalog = Catalog(host: FakeHostComponent.manifest, plugins: [
@@ -14,8 +14,8 @@ enum Sample {
             ComponentManifest(id: "rec.video", title: "视频", enabledByDefault: true, actions: [record]),
             ComponentManifest(id: "rec.common", title: "公共", enabledByDefault: true, actions: [], isShared: true),
         ]),
-        PluginManifest(id: "ocr", title: "识字", symbol: "text", order: 2, components: [
-            ComponentManifest(id: "ocr.vision", title: "识字", enabledByDefault: true, actions: [read, export, quiet], symbol: "own"),
+        PluginManifest(id: "ocr", title: "OCR", symbol: "text", order: 2, components: [
+            ComponentManifest(id: "ocr.vision", title: "OCR", enabledByDefault: true, actions: [read, export, quiet], symbol: "own"),
         ]),
         PluginManifest(id: "clip", title: "剪贴板", symbol: "clipboard", order: 3, components: [
             ComponentManifest(id: "clip.history", title: "历史", enabledByDefault: true, actions: [
@@ -56,12 +56,12 @@ extension ActivityRow { var titles: [String] { buttons.map(\.title) } }
         let rows = Sample.rows(
             sessions: [Sample.session(Sample.record, "rec.video", SessionStatus("02:14")), Sample.session(Sample.quiet, "ocr.vision", SessionStatus("无控制项"))],
             activities: [("clip.history", Activity(id: "watch", title: "记录剪贴板", symbol: "clipboard", detail: "复制时", state: .listening, control: "clip.pause")),
-                         ("ocr.vision", Activity(id: "long", title: "识字", symbol: "text", detail: "3 / 8 段", fraction: 0.4, state: .running)),
+                         ("ocr.vision", Activity(id: "long", title: "OCR", symbol: "text", detail: "3 / 8 段", fraction: 0.4, state: .running)),
                          ("win.snap", Activity(id: "snap", title: "拖动吸附", symbol: "grid", detail: "拖窗口时", state: .listening, control: "win.toggle"))],
             holdings: [Holding(title: "3 张贴图", symbol: "pin", count: 3, action: "win.show", detail: "1 张隐藏", more: ["win.closeAll"])],
             unsaved: [("ocr.vision", draft)])
         #expect(rows.map(\.group) == [.running, .running, .standing, .standing, .kept, .kept])
-        #expect(rows.map(\.title) == ["录屏", "识字", "记录剪贴板", "拖动吸附", "3 张贴图", "登录报错.png"])
+        #expect(rows.map(\.title) == ["录屏", "OCR", "记录剪贴板", "拖动吸附", "3 张贴图", "登录报错.png"])
         #expect(rows.map(\.detail) == ["02:14", "3 / 8 段", "复制时", "拖窗口时", "1 张隐藏", "没有保存"])
         #expect(rows.map(\.titles) == [["停止"], [], ["暂停"], ["关闭"], ["显示", "全部关闭…"], ["打开"]])
         #expect(rows.map(\.mark) == [.recording, .spinner, .none, .none, .none, .none])
@@ -149,7 +149,7 @@ extension ActivityRow { var titles: [String] { buttons.map(\.title) } }
             activities: [("win.snap", Activity(id: "a", title: "监听", symbol: "", state: .listening))],
             holdings: [Holding(title: "贴图", symbol: "", count: 1, action: "win.show")],
             unsaved: [("win.snap", UnsavedItem(id: ContentSource().current, title: "图", save: {}))])
-        #expect(rows.map(\.title) == ["窗口布局", "视频", "识字"])
+        #expect(rows.map(\.title) == ["窗口布局", "视频", "OCR"])
         #expect(rows.map(\.detail) == ["麦克风没有释放", "正在停止", "在做"])
         #expect(rows.map(\.mark) == [.warning, .spinner, .spinner])
         #expect(rows[0].buttons == [.init("重试", .retryRelease("win.snap"))] && rows[1].buttons.isEmpty)
@@ -164,7 +164,7 @@ extension ActivityRow { var titles: [String] { buttons.map(\.title) } }
 /// 一直在跑、停不停得干净由脚本决定。
 final class Worker: ScriptedComponent {
     static var script = Script()
-    nonisolated static let manifest = ComponentManifest(id: "w.work", title: "识字", enabledByDefault: true, actions: [
+    nonisolated static let manifest = ComponentManifest(id: "w.work", title: "OCR", enabledByDefault: true, actions: [
         ActionDescriptor(id: "w.go", title: "识别", controls: [.finish]),
         ActionDescriptor(id: "w.recover", title: "恢复片段…", entries: [.menu, .settings]),
     ], data: [.init(kind: .recovery, title: "片段", recover: "w.recover")])

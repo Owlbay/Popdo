@@ -13,6 +13,8 @@ struct VisionEngine: OcrEngine {
     let workload: (any Workload)?
     /// 认一块，返回整张图的像素坐标。测试换成慢的，用来核对同时有几块。
     var read: @Sendable (CGImage, Tile) async throws -> [TileLine] = VisionEngine.read
+    /// 找二维码，位置同样是整张图的像素。
+    var readCodes: @Sendable (CGImage, CGRect) async throws -> [OcrLine] = VisionEngine.readCodes
 
     func recognize(_ image: ImageRef, region: CGRect?, following version: ContentVersion,
                    progress: @escaping @Sendable (Int, Int) -> Void) async throws(OcrFailure) -> Recognition {
@@ -21,8 +23,12 @@ struct VisionEngine: OcrEngine {
         let tiles = Tile.grid(over: area, scale: image.scale)
         do {
             let (lines, isCut) = Stitcher.join(Array(zip(tiles, try await recognize(image, tiles, progress))))
-            let (sorted, order) = Layout.arrange(lines)
-            return Recognition(lines: sorted.enumerated().map { OcrLine(id: $0, $1.text, confidence: $1.confidence, frame: $1.frame) },
+            // 二维码认不成不该连累文字；真取消了由下面那句报。
+            let part = try image.cgImage().cropping(to: area), found = if let part { (try? await readCodes(part, area)) ?? [] } else { [OcrLine]() }
+            try Task.checkCancellation()
+            // 码里的黑白块有时被当成字，码的内容排在文字后面。
+            let (sorted, order) = Layout.arrange(lines.filter { line in !found.contains { code in line.frame.map { code.frame?.contains(CGPoint(x: $0.midX, y: $0.midY)) == true } == true } })
+            return Recognition(lines: (sorted + found).enumerated().map { OcrLine(id: $0, $1.text, confidence: $1.confidence, frame: $1.frame, isCode: $1.isCode) },
                                order: isCut && order == .certain ? .uncertain(.seam) : order,
                                engine: .system, engineVersion: "vision.\(Self.request.revision)", isOnDevice: true, region: region)
         } catch {
@@ -68,6 +74,16 @@ struct VisionEngine: OcrEngine {
 
     // MARK: 系统接口
 
+    /// 只认二维的几种。商品条码下面本来就印着数字，不用再读一遍。
+    private static func readCodes(_ image: CGImage, _ area: CGRect) async throws -> [OcrLine] {
+        var request = DetectBarcodesRequest()
+        request.symbologies = [.qr, .microQR, .aztec, .dataMatrix, .pdf417]
+        let size = CGSize(width: image.width, height: image.height)
+        return try await request.perform(on: image).compactMap { code in
+            guard let text = code.payloadString, !text.isEmpty else { return nil }
+            return OcrLine(id: 0, text, confidence: Double(code.confidence), frame: code.boundingBox.toImageCoordinates(size, origin: .upperLeft).offsetBy(dx: area.minX, dy: area.minY), isCode: true)
+        }.sorted { ($0.frame!.midY, $0.frame!.midX) < ($1.frame!.midY, $1.frame!.midX) }
+    }
     private static var request: RecognizeTextRequest {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate

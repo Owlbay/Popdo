@@ -103,7 +103,7 @@ public enum ExternalError: Error, Sendable, Equatable {
         case .unauthorized: tr("\(name.spaced)不接受这个密钥")
         case .forbidden:
             switch purpose {
-            case .ocr: tr("账户没开通识字")
+            case .ocr: tr("账户没开通 OCR")
             case .translate: tr("账户没开通文本翻译")
             case .transcribe: tr("账户没开通转写")
             }
@@ -174,9 +174,4 @@ public enum ExternalError: Error, Sendable, Equatable {
         default: .noReply(mayCharge: mayCharge)
         }
     }
-}
-
-extension String {
-    /// 放在中文前的名字。中文与西文之间空一格：「DeepL 出错」「本机模型出错」；别的语言由句子自己空。
-    var spaced: String { Words.language == .zhHans && last?.isASCII == true ? self + " " : self }
 }

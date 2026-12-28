@@ -242,11 +242,11 @@ struct ShortcutBatch: Identifiable {
         switch center.availability(of: id, kind: nil, from: .hotkey) {
         case .disabled(let component):
             let title = catalog.component(component)?.title ?? component.rawValue
-            return isRecovering ? .paused(nil, enable: nil) : .paused(tr("\(title)未开启"), enable: component)
+            return isRecovering ? .paused(nil, enable: nil) : .paused(tr("\(title.spaced)未开启"), enable: component)
         case .missing(let capability):
             let providers = catalog.components.filter { $0.provides.contains(capability) }
-            let names = providers.map(\.title).formatted(.list(type: .or).locale(Words.locale))
-            return providers.isEmpty ? .paused(tr("缺少它需要的功能"), enable: nil) : .paused(tr("需要\(names)"), enable: providers[0].id)
+            let names = Words.either(providers.map(\.title))
+            return providers.isEmpty ? .paused(tr("缺少它需要的功能"), enable: nil) : .paused(tr("需要\(names.spacedBefore)"), enable: providers[0].id)
         default: return .unbound
         }
     }

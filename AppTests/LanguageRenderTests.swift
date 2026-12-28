@@ -642,7 +642,7 @@ struct Screen {
         }
         let model: [ProviderField.ID: String] = [.name: "看图", .address: "https://vision.example.invalid/v1", .model: "demo-vision-7b"]
         try await bench.add(.model, .translate, model, tested: true); try await show("测试-翻译")
-        try await bench.add(.model, .ocr, model, tested: true); try await show("测试-识字")
+        try await bench.add(.model, .ocr, model, tested: true); try await show("测试-OCR")
         try await bench.add(.model, .transcribe, [.name: "云端转写", .address: "https://asr.example.invalid", .model: "transcribe-1"], tested: true); try await show("测试-转写")
         try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil, tested: true); try await show("测试-本机转写")
         let id = try await bench.add(.deepL, .translate)

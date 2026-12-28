@@ -10,7 +10,7 @@ import ToolkitTestSupport
 /// 几类工具都有，看工具栏怎样分组、怎样收。清单里有意把几组的次序号混着写。
 final class Crowd: ScriptedComponent {
     static var script = Script()
-    nonisolated static let names = ["画笔", "荧光笔", "马赛克", "遮挡", "识字", "翻译", "钉住"]
+    nonisolated static let names = ["画笔", "荧光笔", "马赛克", "遮挡", "OCR", "翻译", "钉住"]
     nonisolated static let symbols = ["pencil.tip", "highlighter", "squareshape.split.3x3", "rectangle.fill", "text.viewfinder", "character.bubble", "pin"]
     nonisolated static let manifest = ComponentManifest(id: "test.crowd", title: "一群工具", enabledByDefault: true, actions: names.indices.map {
         ActionDescriptor(id: ActionID("crowd.\($0)"), title: names[$0], symbol: symbols[$0], accepts: [.image], entries: [.selectionToolbar],
@@ -118,7 +118,7 @@ extension NSView {
         let kept = stand.ids.count - 3
         #expect(kept > 0 && kept < 6 && stand.ids.prefix(kept) == Crowd.ids.prefix(kept))
         // 收起的都在菜单里，一项不少，次序与分段和外面一样。
-        #expect(stand.menu == [Crowd.titles[kept..<6].joined(separator: " "), "-", "识字", "翻译", "钉住", "-", "录屏", "-", "保存…", "3 秒后重拍", "5 秒后重拍"])
+        #expect(stand.menu == [Crowd.titles[kept..<6].joined(separator: " "), "-", "OCR", "翻译", "钉住", "-", "录屏", "-", "保存…", "3 秒后重拍", "5 秒后重拍"])
         let items = try #require(stand.button("more")?.menu?.items), save = try #require(items.first { $0.title == "保存…" })
         #expect(items[0].submenu?.presentationStyle == .palette && items[0].submenu?.items.compactMap(\.toolTip) == Array(Crowd.titles[kept..<6]))   // 一排图标，名称在提示里
         #expect(save.keyEquivalent == "s" && save.keyEquivalentModifierMask == .command)

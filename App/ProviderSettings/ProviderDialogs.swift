@@ -35,6 +35,6 @@ import RequestReview
 }
 extension ServicePurpose {
     /// 与侧栏里那个功能同名、同图标。
-    var title: String { switch self { case .ocr: tr("识字"); case .translate: tr("翻译"); case .transcribe: tr("语音输入") } }
+    var title: String { switch self { case .ocr: tr("OCR"); case .translate: tr("翻译"); case .transcribe: tr("语音输入") } }
     var symbol: String { switch self { case .ocr: "text.viewfinder"; case .translate: "translate"; case .transcribe: "mic" } }
 }

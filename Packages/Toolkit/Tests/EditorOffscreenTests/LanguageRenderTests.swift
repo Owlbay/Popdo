@@ -11,7 +11,7 @@ private let editing = "Packages/Toolkit/Sources/Plugins/Capture/Editor", common 
 /// 整扇编辑窗口的内容，挪到不显示的窗口里画，所以没有红绿灯；顶栏让出红绿灯以后放不放得下，由 `英文界面的编辑窗口` 查。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     /// 测试造的：标题、三个去处、选的文件。
-    private static let made = ["图片 1", "识字", "翻译", "钉住", "照片.heic", "warning", "selected"]   // 后两个是系统给三角、对勾符号的默认名，标了不念
+    private static let made = ["图片 1", "OCR", "翻译", "钉住", "照片.heic", "warning", "selected"]   // 后两个是系统给三角、对勾符号的默认名，标了不念
 
     private func draw(_ name: String, _ desk: Desk, width: CGFloat, from sources: [String] = [editing]) async throws {
         #expect(try Gallery.draw("EditorOffscreenTests-\(name)", from: sources, made: Self.made) {

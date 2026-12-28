@@ -82,6 +82,30 @@ private final class Meter: Sendable {
     }
 }
 
+/// 二维码并进结果的规则，用替身的字和码。
+@MainActor @Suite struct 二维码并入 {
+    private func recognize(_ texts: [(String, CGRect)], codes: @escaping @Sendable () throws -> [OcrLine], region: CGRect? = nil) async throws -> (found: Recognition, areas: [CGRect]) {
+        var engine = VisionEngine(workload: nil)
+        let areas = Mutex<[CGRect]>([])
+        engine.read = { _, _ in texts.map { TileLine([.init($0.0, frame: $0.1)], confidence: 0.5) } }
+        engine.readCodes = { _, area in areas.withLock { $0.append(area) }; return try codes() }
+        return (try await engine.recognize(try image(600, 600), region: region, following: ContentSource().current) { _, _ in }, areas.withLock { $0 })
+    }
+    @Test func 排在文字后面_码里误认的字去掉_编号接着排() async throws {
+        let code = OcrLine(id: 0, "https://example.com", confidence: 1, frame: CGRect(x: 200, y: 100, width: 200, height: 200), isCode: true)
+        let (found, _) = try await recognize([("扫码登录", CGRect(x: 200, y: 320, width: 120, height: 20)), ("回国", CGRect(x: 280, y: 180, width: 40, height: 20))], codes: { [code] })
+        #expect(found.lines.map(\.text) == ["扫码登录", "https://example.com"] && found.lines.map(\.id) == [0, 1] && found.lines.map(\.isCode) == [false, true] && found.order == .certain)
+    }
+    @Test func 只找要认的那一块() async throws {
+        let region = CGRect(x: 50, y: 60, width: 300, height: 200)
+        #expect(try await recognize([], codes: { [] }, region: region).areas == [region])
+    }
+    @Test func 找码失败不连累文字() async throws {
+        let (found, _) = try await recognize([("字", CGRect(x: 10, y: 10, width: 20, height: 20))], codes: { throw OcrFailure.failed })
+        #expect(found.lines.map(\.text) == ["字"])
+    }
+}
+
 /// 真的系统识别，输入是自己画的字。第一次用可能要十几秒。
 @MainActor @Suite(.serialized, .timeLimit(.minutes(2))) struct 系统识别 {
     private func recognize(_ picture: CGImage, scale: CGFloat = 1) async throws -> Recognition {
@@ -124,6 +148,17 @@ private final class Meter: Sendable {
         let lines = (0..<6).flatMap { row in [CGFloat(40), 900].map { TextPicture.Line("Same words here", x: $0, y: 40 + CGFloat(row) * 50) } }
         let found = try await recognize(TextPicture.draw(width: 1500, height: 400, lines, font: TextPicture.mono(24)))
         #expect(found.lines.count == 12 && Set(found.lines.map(\.text)) == ["Same words here"] && found.order == .uncertain(.columns), "\(found)")
+    }
+    @Test(arguments: [false, true]) func 二维码认出内容_旁边的字也在(isDark: Bool) async throws {
+        let text = "WIFI:T:WPA;S:办公室;P:test;;", paper = isDark ? CGColor.black : .white, ink = isDark ? CGColor.white : .black
+        let words = TextPicture.draw(width: 700, height: 400, [.init("Scan to join", x: 400, y: 180)], font: TextPicture.mono(30), ink: ink, paper: paper)
+        let context = CGContext(data: nil, width: 700, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(words, in: CGRect(x: 0, y: 0, width: 700, height: 400))
+        context.interpolationQuality = .none
+        context.draw(try #require(TextPicture.code(text, isDark: isDark)), in: CGRect(x: 60, y: 60, width: 280, height: 280))
+        let found = try await recognize(#require(context.makeImage()), scale: 2)
+        #expect(found.lines.map(\.text) == ["Scan to join", text] && found.lines.last?.isCode == true, "\(found.lines)")
+        #expect(found.lines.last?.frame.map { CGRect(x: 50, y: 50, width: 300, height: 300).contains($0) } == true && isTrusted(found))
     }
     @Test func 取消后一秒内返回() async throws {
         let texts = (0..<200).map { "row \($0) alpha beta gamma" }, picture = TextPicture.page(texts), image = try ImageRef(copying: picture, scale: 1, owner: Ledger().host)

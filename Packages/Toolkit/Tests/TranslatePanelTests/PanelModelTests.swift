@@ -475,7 +475,7 @@ import TranslateTestSupport
     }
 }
 
-/// 原文从识字来时跟着那张图走（XFR-05）。
+/// 原文从 OCR 来时跟着那张图走（XFR-05）。
 @MainActor @Suite struct PanelOriginTests {
     enum Change: CaseIterable { case edited, editedThenClosed, onlyClosed, none }
     @Test("图改过、改过再关都全部作废；只是关了、没动过、没有来源的照留", arguments: Change.allCases) func changes(_ change: Change) async throws {

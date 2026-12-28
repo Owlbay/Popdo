@@ -34,12 +34,12 @@ import Words
     @Test func 英文的窗口标题用破折号连接() async {
         await #expect(processExitsWith: .success) {
             setenv("POPDO_LANGUAGE", "en", 1)
-            #expect([OcrOrigin.pin, .file("a.png"), .other].map(Wording.windowTitle) == ["Text Recognition — Pin", "Text Recognition — a.png", "Text Recognition"])
+            #expect([OcrOrigin.pin, .file("a.png"), .other].map(Wording.windowTitle) == ["OCR — Pin", "OCR — a.png", "OCR"])
         }
     }
     @Test func 来源与原因() {
         #expect([OcrOrigin.screenshot, .clipboard, .file("a.png"), .pin, .editor, .other].map(Wording.origin) == ["截图", "剪贴板", "a.png", "贴图", "编辑", nil])
-        #expect([OcrOrigin.pin, .file("a.png"), .other].map(Wording.windowTitle) == ["识字 贴图", "识字 a.png", "识字"])
+        #expect([OcrOrigin.pin, .file("a.png"), .other].map(Wording.windowTitle) == ["OCR 贴图", "OCR a.png", "OCR"])
         #expect(Wording.text(for: .cancelled) == nil && Wording.text(for: .failed(.clipboard, "原因")) == "原因")
     }
 }

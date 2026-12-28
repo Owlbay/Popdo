@@ -623,7 +623,7 @@ private final class Gate: @unchecked Sendable {
         let url = folder.appending(path: "图.png"), movie = folder.appending(path: "操作演示.mp4")
         try Bench.data(64, 48).write(to: url); try Data("x".utf8).write(to: movie)
         intake.take(.file(FileRef(url, grant: .drop)))
-        #expect(await eventually { !intake.rows.isEmpty } && intake.rows.map(\.title) == ["编辑", "识字", "钉住"])
+        #expect(await eventually { !intake.rows.isEmpty } && intake.rows.map(\.title) == ["编辑", "OCR", "钉住"])
         intake.take(.file(FileRef(movie, grant: .drop)))
         #expect(await eventually { intake.gap != nil } && intake.gap == .init(text: "动图未开启", component: "record.gif"))
         intake.close()

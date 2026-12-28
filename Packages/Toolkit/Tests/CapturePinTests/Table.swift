@@ -5,7 +5,7 @@ import Look
 import Testing
 import ToolkitTestSupport
 
-/// 扮演编辑器或识字：可以从贴图菜单接手，也可以把图交过去钉住。
+/// 扮演编辑器或 OCR：可以从贴图菜单接手，也可以把图交过去钉住。
 @MainActor final class Peer: ScriptedComponent {
     static var script = Script()
     nonisolated static let manifest = ComponentManifest(id: "test.peer", title: "编辑", enabledByDefault: true, actions: [

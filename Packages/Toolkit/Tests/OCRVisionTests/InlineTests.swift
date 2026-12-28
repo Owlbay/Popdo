@@ -12,9 +12,9 @@ import ToolkitTestSupport
 /// 结果从哪个选区来：自己开的，还是截图的。
 enum Place: CaseIterable, CustomTestStringConvertible {
     case own, shot
-    var testDescription: String { self == .own ? "截图识字" : "截图工具栏" }
+    var testDescription: String { self == .own ? "截图 OCR" : "截图工具栏" }
 }
-/// 选区里的一次识字。选区是替身，附属卡的规矩与正式的是同一份。
+/// 选区里的一次 OCR。选区是替身，附属卡的规矩与正式的是同一份。
 @MainActor private final class Spot {
     let desk: Desk, place: Place, selection: FakeSelection
     private(set) var task: Task<Result<Content, ActionError>, Never>?
@@ -23,7 +23,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         self.place = place
         desk = Desk(result, source: source); selection = try #require(desk.selection)
     }
-    /// 框好、松手，截图里再点「识字」。
+    /// 框好、松手，截图里再点「OCR」。
     func start() async throws {
         switch place {
         case .own:
@@ -38,7 +38,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         }
         try #require(await eventually { flow != nil })
     }
-    /// 截图工具栏上点「识字」。
+    /// 截图工具栏上点「OCR」。
     func press() async throws {
         let image = try desk.image()
         defer { image.release() }
@@ -66,7 +66,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
     func click(_ title: String) throws { try #require(buttons.first { $0.cell?.accessibilityLabel() == title }, "\(titles)").performClick(nil) }
     func shows(_ titles: [String]) async -> Bool { await eventually { self.titles == titles } }
     func ready() async throws { try #require(await eventually { titles.last == "复制文字" }, "\(titles)") }
-    /// 识字这边一样不剩。
+    /// OCR 这边一样不剩。
     func isClean() async -> Bool { await eventually { desk.held.isEmpty && desk.stand?.real.inline == nil && desk.stand?.real.region == nil } }
 }
 
@@ -341,7 +341,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         }
         let spot = try Spot(.own, source: FakeEngineSource([engine], preferred: OcrEngineID("ext.删掉的")))
         try await spot.start()
-        #expect(await spot.shows(["识别服务"]) && spot.words == ["识字服务用不了"])
+        #expect(await spot.shows(["识别服务"]) && spot.words == ["OCR 服务用不了"])
     }
 
     // MARK: 旁白
@@ -358,7 +358,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         let lost = try Spot(place, source: FakeEngineSource([cloud().0], preferred: OcrEngineID("ext.删掉的")))
         try lost.listen()
         try await lost.start()
-        #expect(await lost.shows(["识别服务"]) && lost.said == ["识字服务用不了"])
+        #expect(await lost.shows(["识别服务"]) && lost.said == ["OCR 服务用不了"])
     }
     @Test(arguments: Place.allCases) func 旁白_外接先念还没发送_让开期间不念_回来再说现在怎样(_ place: Place) async throws {
         let (engine, source) = cloud(), spot = try Spot(place, source: source), confirm = Gate(), sending = Gate()
@@ -401,7 +401,7 @@ enum Place: CaseIterable, CustomTestStringConvertible {
             }
             #expect(await eventually { spot.desk.bench.ledger.entries(of: "ocr.text").isEmpty && model.isClosed }, "\(how) \(spot.desk.held)")
             #expect(model.picture == nil && selection.card == nil && spot.desk.windows.isEmpty && spot.desk.clipboard.texts.isEmpty)
-            // 截图的选区不归识字收。
+            // 截图的选区不归 OCR 收。
             #expect(selection.isOpen == (place == .shot && how != .close))
             if let task = spot.task { _ = await task.value; #expect(selection.toolbar == nil) }
             #expect(await eventually { spot.desk.engine.finished == spot.desk.engine.calls.count } && spot.desk.bench.failures.allSatisfy { $0 == .stale })

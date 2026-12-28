@@ -176,7 +176,7 @@ import Updates
         func row(_ status: String) -> NSMenuItem {
             line(tr("\(title) \(status)"), symbol: session.action.symbol, run: controls.contains(.reveal) || session.action.onRepeat == .reveal ? send(.reveal) : nil)
         }
-        let cancel = line(tr("取消\(title)"), symbol: "xmark") { [center] in center.cancel(id) }
+        let cancel = line(tr("取消\(title.spacedBefore)"), symbol: "xmark") { [center] in center.cancel(id) }
 
         // 没有报告过就是还在预览或等授权，此时没有可以「停止并保留」的内容，只能取消。
         guard let status = session.status else { return [row(tr("尚未开始")), cancel] }
@@ -187,9 +187,9 @@ import Updates
             Self.write(text, on: entries[0])
             clocks.append((entries[0], id))
         }
-        if status.paused, controls.contains(.resume) { entries.append(line(tr("继续\(title)"), symbol: "play.fill", run: send(.resume))) }
-        if !status.paused, controls.contains(.pause) { entries.append(line(tr("暂停\(title)"), symbol: "pause.fill", run: send(.pause))) }
-        entries.append(controls.contains(.finish) ? line(Self.finishVerbs[session.action.id] == nil ? tr("停止\(title)") : tr("完成\(title)"), symbol: "stop.fill", run: send(.finish)) : cancel)
+        if status.paused, controls.contains(.resume) { entries.append(line(tr("继续\(title.spacedBefore)"), symbol: "play.fill", run: send(.resume))) }
+        if !status.paused, controls.contains(.pause) { entries.append(line(tr("暂停\(title.spacedBefore)"), symbol: "pause.fill", run: send(.pause))) }
+        entries.append(controls.contains(.finish) ? line(Self.finishVerbs[session.action.id] == nil ? tr("停止\(title.spacedBefore)") : tr("完成\(title.spacedBefore)"), symbol: "stop.fill", run: send(.finish)) : cancel)
         return entries
     }
     private func row(for holding: Holding) -> NSMenuItem {

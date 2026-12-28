@@ -19,7 +19,7 @@ import Testing
     func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) { handlers[combo] = handler }
     func unregister(_ combo: KeyCombo) { handlers[combo] = nil }
 }
-/// 要「只用识字」提供的能力。
+/// 要「只用 OCR」提供的能力。
 @MainActor private final class Needy: Component {
     nonisolated static let manifest = ComponentManifest(id: "need.one", title: "缺搭档的", enabledByDefault: false, actions: [ActionDescriptor(id: "need.go", title: "要搭档", requires: ["test.power"])])
     init(context: ComponentContext) throws(ActionError) {}
@@ -382,7 +382,7 @@ private final class Feed: PasteboardFeed {
         await key(124, "\u{F703}", [.function, .numericPad], in: window); #expect(model.purpose == .shots)
         await key(124, "\u{F703}", [.function, .numericPad], in: window); #expect(model.purpose == .custom)
         #expect(await eventually { window.frame.height == window.contentView?.fittingSize.height && window.frame.height > 600 } && window.frame.maxY == top)   // 窗口跟着内容变高，顶边不动
-        #expect(await tab(to: "识字：识字", in: window)); await key(49, " ", in: window)
+        #expect(await tab(to: "OCR：OCR", in: window)); await key(49, " ", in: window)
         #expect(await eventually { model.isChosen("ocr.text") })
         // 要确认的贴在这扇窗上；取消就不勾，也没有读剪贴板。
         #expect(await tab(to: "剪贴板：历史", in: window)); press(49, " ", in: window)

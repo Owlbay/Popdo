@@ -9,7 +9,7 @@ final class Receiver: ScriptedComponent {
     static var script = Script()
     nonisolated static let manifest = ComponentManifest(id: "test.receiver", title: "接收方", enabledByDefault: true, actions: [
         ActionDescriptor(id: "receiver.take", title: "收图", accepts: [.image], entries: [.editorToolbar], placement: .init(.primary, 10)),
-        ActionDescriptor(id: "receiver.follow", title: "识字", accepts: [.image], followsSource: true, entries: [.editorToolbar], placement: .init(.primary, 20)),
+        ActionDescriptor(id: "receiver.follow", title: "OCR", accepts: [.image], followsSource: true, entries: [.editorToolbar], placement: .init(.primary, 20)),
         ActionDescriptor(id: "receiver.live", title: "录屏", usesTarget: true, entries: [.editorToolbar], effects: [.startsLiveCapture]),
     ])
     let runner: ScriptRunner

@@ -26,7 +26,7 @@ import UniformTypeIdentifiers
     }
 
     private static let nothing = ActionError.failed(.clipboard, tr("没有可以复制的内容"))
-    /// 空文字也算没有内容，与 `read` 一致：否则识字没有结果时点复制，会清掉用户原来的内容。
+    /// 空文字也算没有内容，与 `read` 一致：否则 OCR 没有结果时点复制，会清掉用户原来的内容。
     private func set(_ text: String, on item: NSPasteboardItem) throws(ActionError) {
         if text.isEmpty { throw Self.nothing }
         item.setString(text, forType: .string)
