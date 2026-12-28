@@ -1,0 +1,276 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "上一次的处理还没停下，稍后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling is still stopping. Try again in a moment."
+          }
+        }
+      }
+    },
+    "关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "出错太多，已停止调整" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped after too many errors"
+          }
+        }
+      }
+    },
+    "去允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "反转和平滑都关着，滚轮保持原样" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse and smooth scrolling are both off. The wheel works as usual."
+          }
+        }
+      }
+    },
+    "反转方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse Direction"
+          }
+        }
+      }
+    },
+    "反转鼠标滚轮的方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse the direction of your mouse wheel"
+          }
+        }
+      }
+    },
+    "已暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        }
+      }
+    },
+    "开着时调整滚轮的每一格，不记录。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While this is on, adjusts each notch of the mouse wheel. Nothing is recorded."
+          }
+        }
+      }
+    },
+    "打开系统设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
+          }
+        }
+      }
+    },
+    "暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling"
+          }
+        }
+      }
+    },
+    "滚动处理还没停下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling is still stopping"
+          }
+        }
+      }
+    },
+    "滚动设置、不调整的应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling settings and apps left unchanged"
+          }
+        }
+      }
+    },
+    "滚轮方向、反转滚轮、反向滚动、鼠标滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scroll direction, reverse scrolling, invert scrolling, mouse wheel"
+          }
+        }
+      }
+    },
+    "用来调整鼠标滚轮，不读取屏幕。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used to adjust mouse wheel scrolling. It doesn’t read your screen."
+          }
+        }
+      }
+    },
+    "系统没有放行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS isn’t allowing this"
+          }
+        }
+      }
+    },
+    "系统没有放行，在系统设置里把 Popdo 关掉再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS isn’t allowing this. Turn Popdo off and on again in System Settings."
+          }
+        }
+      }
+    },
+    "继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        }
+      }
+    },
+    "要对全部应用放行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to all apps is needed"
+          }
+        }
+      }
+    },
+    "要对全部应用放行，在系统设置里允许 Popdo 控制全部应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to all apps is needed. Allow Popdo to control all apps in System Settings."
+          }
+        }
+      }
+    },
+    "触控板不变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpad stays the same"
+          }
+        }
+      }
+    },
+    "设置没有保存成功" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings weren’t saved"
+          }
+        }
+      }
+    },
+    "调整鼠标滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjust Mouse Scrolling"
+          }
+        }
+      }
+    },
+    "重新开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart"
+          }
+        }
+      }
+    },
+    "鼠标滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse Scrolling"
+          }
+        }
+      }
+    },
+    "鼠标需要「%@」权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse needs “%@” permission"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

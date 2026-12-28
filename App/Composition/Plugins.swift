@@ -28,6 +28,7 @@ extension Composition {
         .speechDictation, .speechInsert, .speechExternal,
         .recordCommon, .recordVideo, .recordGIF,
         .windowsLayout,
+        .mouseScroll,
         .shortcutsMap,
     ]
 #endif
@@ -41,6 +42,7 @@ extension Composition {
         PluginManifest(id: "speech", title: name("语音输入"), symbol: "mic", order: 60, components: []),
         PluginManifest(id: "record", title: name("录制"), symbol: "record.circle", order: 70, components: []),
         PluginManifest(id: "windows", title: name("窗口"), symbol: "rectangle.split.2x1", order: 80, components: []),
+        PluginManifest(id: "mouse", title: name("鼠标"), symbol: "computermouse", order: 85, components: []),
         PluginManifest(id: "shortcuts", title: name("查快捷键"), symbol: "command", order: 90, components: []),
     ]
     static var plugins: [PluginManifest] { plugins(from: pluginHeaders, registrations) }

@@ -853,7 +853,7 @@ import Testing
     /// 装进来的全部功能。以后加功能不用改这里。
     @Test func 正式的登记里动作一个不少_都归进规格的类别_输入功能名列得全() {
         let app = launch(Composition.registrations), model = app.shortcuts, titles = model.categories.map(\.title)
-        #expect(titles == ["查找", "图片", "语言", "录制", "窗口", "其他"].filter(titles.contains))
+        #expect(titles == ["查找", "图片", "语言", "录制", "窗口", "鼠标", "其他"].filter(titles.contains))      // 「鼠标」是没有映射的功能，用自己的名字作组名
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         for group in model.groups where group.id != "host" {
             model.query = group.title                                                                    // 名称里恰好有这个词的别家动作也会在，如「截图识字」

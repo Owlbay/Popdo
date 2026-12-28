@@ -1,0 +1,267 @@
+import Contracts
+import Foundation
+@testable import MouseScroll
+import ScrollEvents
+import Testing
+import ToolkitTestSupport
+
+@MainActor @Suite struct 开始与暂停 {
+    @Test func 默认关着_没有实例_没开过会话() throws {
+        let desk = try Desk(nil, isOn: false)
+        #expect(!MouseScrollComponent.manifest.enabledByDefault && desk.component == nil && desk.scroll.begins == 0 && !desk.isListed)
+    }
+    @Test func 五样都不写必需权限_暂停在按钮上叫暂停() {
+        let actions = MouseScrollComponent.manifest.actions
+        #expect(actions.allSatisfy(\.permissions.isEmpty) && MouseScrollComponent.manifest.permissions.keys.map(\.self) == [.accessibility])
+        let toggle = actions[0]
+        #expect(toggle.isToggle && toggle.entryTitles[.settings] == "暂停" && toggle.suggestedKey == nil && toggle.entries == [.menu, .search, .hotkey, .settings])
+        #expect(actions.dropFirst(2).allSatisfy { $0.entries == [.settings] } && actions.map(\.title) == ["调整鼠标滚动", "鼠标滚动", "重新开始", "打开系统设置"])
+    }
+    @Test func 开着就有一个会话_反转两个轴() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        #expect(desk.scroll.begins == 1 && desk.isListed && desk.isTicked && desk.bench.permissions.asked.isEmpty)
+        #expect(desk.scroll.session?.decide(sample()) == ScrollDecision(flip: [.vertical, .horizontal]))
+        try await desk.sync()
+        #expect(desk.scroll.begins == 1 && desk.scroll.session?.updates == 0)   // 没变就不动它
+    }
+    @Test func 点一下暂停_再点恢复_反转方向没变() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        try await desk.toggle()
+        #expect(desk.scroll.session?.isGone == true && !desk.isTicked && desk.isListed && desk.component?.activities.isEmpty == true)
+        #expect(desk.saved == .with { $0.flips = true; $0.isPaused = true })
+        await desk.settle()
+        #expect(desk.scroll.begins == 1 && desk.bench.ledger.entries().isEmpty)
+        try await desk.toggle()
+        #expect(await eventually { desk.state == .running })
+        #expect(desk.scroll.begins == 2 && desk.isTicked && desk.saved == .flipping && desk.bench.permissions.asked.isEmpty)
+    }
+    @Test func 暂停着重新打开_仍然暂停() async throws {
+        let desk = try Desk(.with { $0.flips = true; $0.isPaused = true })
+        try await desk.sync()
+        await desk.settle()
+        #expect(desk.scroll.begins == 0 && desk.component?.activities.isEmpty == true && desk.isListed)
+    }
+    /// 停着时点开，把「没有正常退出」的次数清掉；暂停不动它。
+    @Test func 点开时次数清零() async throws {
+        let desk = try Desk(.with { $0.flips = true; $0.crashes = 1 })
+        try await desk.start()
+        try await desk.toggle()
+        #expect(desk.saved.crashes == 1)
+        try await desk.toggle()
+        #expect(desk.saved == .flipping)
+    }
+
+    // MARK: 授权
+
+    @Test func 没授权时不开也不请求_菜单那一行还在() async throws {
+        let desk = try Desk(granted: false)
+        try await desk.sync()
+        #expect(desk.scroll.begins == 0 && desk.bench.permissions.asked.isEmpty && desk.state == .needsPermission)
+        #expect(desk.isListed && !desk.isTicked && desk.component?.activities.isEmpty == true)
+        // 授权以后自己开始。
+        desk.bench.permissions.granted = [.accessibility]; desk.fakes.permissions.changes.send()
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 1)
+    }
+    /// 服务还没发现、菜单里还打着勾的那一会儿。
+    @Test func 开着时授权被撤_点一下能暂停_没有请求() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        desk.bench.permissions.granted = []
+        #expect(desk.isTicked)
+        try await desk.toggle()
+        #expect(desk.saved.isPaused && desk.scroll.session?.isGone == true && desk.bench.permissions.asked.isEmpty && desk.bench.failures.isEmpty)
+    }
+    @Test func 停着又没授权_点一下只请求一次() async throws {
+        let desk = try Desk(.with { $0.flips = true; $0.isPaused = true }, granted: false)
+        try await desk.sync()
+        // 没给：按取消结束，宿主不会再弹一次；已经不是暂停，之后给了就会开始。
+        await #expect(throws: ActionError.cancelled) { try await desk.toggle() }
+        #expect(desk.bench.permissions.asked == [.accessibility] && desk.scroll.begins == 0 && !desk.saved.isPaused && desk.isListed)
+        desk.bench.permissions.onRequest = { _ in true }
+        try await desk.toggle()
+        #expect(await eventually { desk.state == .running })
+        #expect(desk.bench.permissions.asked.count == 2 && desk.scroll.begins == 1)   // 请求答完的通知也会对齐，不能开两次
+    }
+    @Test func 服务说没授权_与正在处理时撤销_都停下() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        desk.bench.permissions.granted = []
+        desk.scroll.session?.report(.needsPermission)
+        #expect(desk.state == .needsPermission && !desk.isTicked && desk.component?.activities.isEmpty == true)
+        desk.fakes.permissions.changes.send()
+        #expect(desk.scroll.session?.isCancelled == true && desk.state == .needsPermission)
+        desk.bench.permissions.granted = [.accessibility]; desk.fakes.permissions.changes.send()
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 2)
+    }
+
+    // MARK: 设置
+
+    @Test func 反转关着时没有这一行_再打开就有() async throws {
+        let desk = try Desk(MouseScrollSettings()), context = desk.bench.settingsContext(for: Desk.id), model = MouseScrollSettingsModel(context: context)
+        defer { context.close() }
+        try await desk.sync()
+        #expect(!desk.isListed && desk.scroll.begins == 0 && desk.component?.activities.isEmpty == true)
+        await #expect(throws: ActionError.self) { try await desk.toggle() }
+        var changes = 0
+        let watch = desk.bench.router.changes.observe { changes += 1 }
+        model.update { $0.flips = true }
+        #expect(await eventually { desk.state == .running })
+        #expect(desk.isListed && changes > 0)
+        model.update { $0.flips = false }
+        #expect(await eventually { !desk.isListed && desk.scroll.session?.isGone == true })
+        withExtendedLifetime(watch) {}
+    }
+    @Test func 改了排除的应用就换规则_不另开会话() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        try desk.save(.with { $0.flips = true; $0.excluded = [ExcludedApp(bundleID: "test.notes", path: nil, name: "备忘录")] })
+        try await desk.sync()
+        #expect(desk.scroll.begins == 1 && desk.scroll.session?.updates == 1 && desk.scroll.session?.decide(sample()) == ScrollDecision())
+    }
+    @Test func 设置存不进时照样停下_并说没存上() async throws {
+        let desk = try Desk(), sealed = Sealed(desk.preferences)
+        desk.bench.capabilities.register(.preferences) { _ in sealed }
+        try await desk.start()
+        sealed.isSealed = true
+        await #expect(throws: ActionError.failed(.internalError, "设置没有保存成功")) { try await desk.toggle() }
+        #expect(desk.scroll.session?.isGone == true && !desk.isTicked && !desk.saved.isPaused)
+    }
+}
+/// 存不进去的偏好。
+@MainActor final class Sealed: Preferences {
+    private let real: any Preferences
+    var isSealed = false
+    init(_ real: any Preferences) { self.real = real }
+    func load<V: Decodable>(_ type: V.Type, migrate: (Int, Data) throws -> V) throws(ActionError) -> V? { try real.load(type, migrate: migrate) }
+    func save<V: Encodable>(_ value: V) throws(ActionError) { if isSealed { throw .failed(.file, "存不进") }; try real.save(value) }
+}
+
+/// 规格第 9 节活动表。
+@MainActor @Suite struct 活动表 {
+    typealias Row = (state: ScrollState, reason: String?, control: ActionID, isTicked: Bool)
+    nonisolated static let rows: [Row] = [
+        (.running, nil, MouseScrollComponent.toggle, true),
+        (.starting, nil, MouseScrollComponent.toggle, true),
+        (.refused(.blocked), "系统没有放行", MouseScrollComponent.openSettings, false),
+        (.refused(.partial), "要对全部应用放行", MouseScrollComponent.openSettings, false),
+        (.failed, "出错太多，已停止调整", MouseScrollComponent.restart, false),
+    ]
+    @Test(arguments: rows.indices) func 有活动的几行(_ index: Int) async throws {
+        let row = Self.rows[index], desk = try Desk()
+        try await desk.start()
+        desk.scroll.session?.report(row.state)
+        let activity = try #require(desk.component?.activities.first)
+        #expect(desk.component?.activities.count == 1 && activity.title == "调整鼠标滚动" && activity.control == row.control && desk.isTicked == row.isTicked)
+        #expect(activity.state == (row.reason.map { .attention($0) } ?? .listening))
+        // 按钮上的字就是动作在设置入口的标题，见 `ActivitySnapshot`。
+        let control = try #require(MouseScrollComponent.manifest.actions.first { $0.id == row.control }), button = control.entryTitles[.settings] ?? control.title
+        #expect(button == (row.reason == nil ? "暂停" : row.control == MouseScrollComponent.restart ? "重新开始" : "打开系统设置"))
+        #expect(desk.isListed)
+    }
+    @Test func 没有活动的三行() async throws {
+        let states: [(MouseScrollSettings, granted: Bool, isListed: Bool)] = [(.flipping, false, true), (.with { $0.flips = true; $0.isPaused = true }, true, true), (MouseScrollSettings(), true, false)]
+        for (settings, granted, isListed) in states {
+            let desk = try Desk(settings, granted: granted)
+            try await desk.sync()
+            #expect(desk.component?.activities.isEmpty == true && !desk.isTicked && desk.isListed == isListed)
+        }
+    }
+
+    // MARK: 出错以后
+
+    @Test func 用不了时回到前台各试一次_那一会儿文字不变_放行了就好() async throws {
+        let desk = try Desk()
+        desk.scroll.opening = [.starting, .refused(.partial)]
+        try await desk.sync()
+        #expect(await eventually { desk.state == .refused(.partial) })
+        var seen: Set<String> = []
+        let watch = desk.bench.router.changes.observe { seen.insert("\(desk.component?.activities.map(\.state) ?? [])") }
+        desk.fakes.permissions.changes.send()   // 宿主的答复一直是真，不看它变没变
+        #expect(await eventually { desk.scroll.begins == 2 })
+        await desk.settle()
+        #expect(desk.state == .refused(.partial) && seen.isEmpty && desk.scroll.begins == 2)
+        desk.scroll.opening = [.starting, .running]
+        desk.fakes.permissions.changes.send()
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 3 && desk.isTicked && desk.bench.permissions.asked.isEmpty)
+        withExtendedLifetime(watch) {}
+    }
+    @Test func 出错太多停下后不自己再开_点重新开始才开() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        desk.scroll.session?.report(.failed)
+        desk.fakes.permissions.changes.send(); try await desk.sync()
+        await desk.settle()
+        #expect(desk.scroll.begins == 1 && desk.state == .failed)
+        try await desk.perform(MouseScrollComponent.restart)
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 2)
+        // 从菜单点也一样。
+        desk.scroll.session?.report(.failed)
+        try await desk.toggle()
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 3)
+    }
+    @Test func 没开成时也不自己再试_点重新开始才开() async throws {
+        let desk = try Desk(), other = try desk.scroll.begin(ScrollRules(.flipping).policy, for: desk.bench.ledger.host) { _ in }
+        try await desk.sync()
+        #expect(desk.component?.trouble == .failed)
+        other.cancel()
+        desk.fakes.permissions.changes.send(); try await desk.sync()
+        await desk.settle()
+        #expect(desk.scroll.begins == 1 && desk.state == .failed)
+        try await desk.perform(MouseScrollComponent.restart)
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 2)
+    }
+    @Test func 旧的收不了尾时重新开始要照实说_收完再点就好() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        desk.scroll.finishes = false
+        desk.scroll.session?.report(.failed)
+        await #expect(throws: ActionError.failed(.internalError, "上一次的处理还没停下，稍后再试")) { try await desk.perform(MouseScrollComponent.restart) }
+        #expect(desk.scroll.begins == 1 && desk.state == .failed && desk.component?.trouble == .failed)
+        desk.scroll.finishes = true
+        try await desk.perform(MouseScrollComponent.restart)
+        #expect(await eventually { desk.state == .running } && desk.scroll.begins == 2)
+    }
+    @Test func 打开系统设置真的打开_不请求授权() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        desk.scroll.session?.report(.refused(.blocked))
+        try await desk.perform(MouseScrollComponent.openSettings)
+        #expect(desk.opened == 1 && desk.bench.permissions.asked.isEmpty)
+    }
+}
+
+@MainActor @Suite struct 关掉 {
+    @Test func 正在处理时关掉_账本为空_再开照旧() async throws {
+        let desk = try Desk()
+        for round in 1...10 {
+            try await desk.start()
+            #expect(desk.scroll.begins == round && !desk.bench.ledger.entries().isEmpty)
+            try await desk.bench.runtime.disable([Desk.id])
+            #expect(desk.scroll.session?.isGone == true && desk.bench.ledger.entries().isEmpty && desk.component == nil, "\(round)")
+            try desk.bench.runtime.enable([Desk.id])
+        }
+        #expect(desk.saved == .flipping)
+    }
+    @Test func 关掉以后授权变了也不再开() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        try await desk.bench.runtime.disable([Desk.id])
+        desk.fakes.permissions.changes.send()
+        await desk.settle()
+        #expect(desk.scroll.begins == 1)
+    }
+    @Test func 收不了尾时抛释放失败_同一个实例可以再收一次() async throws {
+        let desk = try Desk()
+        try await desk.start()
+        let component = try #require(desk.component)
+        desk.scroll.finishes = false
+        await #expect(throws: ActionError.failed(.release, "滚动处理还没停下")) { try await component.shutdown() }
+        #expect(desk.scroll.session?.isCancelled == true && !desk.bench.ledger.entries().isEmpty)
+        desk.scroll.finishes = true
+        try await component.shutdown()
+        #expect(desk.bench.ledger.entries().isEmpty && component.activities.isEmpty)
+        try await component.shutdown()   // 再叫一次也没事
+    }
+}

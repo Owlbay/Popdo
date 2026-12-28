@@ -51,6 +51,7 @@ let package = Package(
             "SpeechCommon", "SpeechDictation", "SpeechInsert", "SpeechExternal",
             "RecordCommon", "RecordVideo", "RecordGIF",
             "WindowsLayout",
+            "MouseScroll",
             "ShortcutsMap",
         ]),
         .executable(name: "stagecheck", targets: ["StageCheckTool"]),
@@ -116,6 +117,7 @@ let package = Package(
         component("RecordVideo", path: "Record/Video", services: ["RecordCommon", "LiveCapture", "Look"]),
         component("RecordGIF", path: "Record/GIF", services: ["RecordCommon", "LiveCapture", "Look"]),
         component("WindowsLayout", path: "Windows/Layout", services: ["Look"]),
+        component("MouseScroll", path: "Mouse/Scroll", services: ["ScrollEvents", "Look"]),
         component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "Look"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
@@ -220,6 +222,7 @@ let package = Package(
         // 同上：录屏与动图拼在一起的只有这一处。
         tests("RecordFlowTests", ["RecordVideo", "RecordGIF", "RecordCommon", "LiveCapture"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
+        tests("MouseScrollTests", ["MouseScroll", "ScrollEvents", "Look"]),
         tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "SystemKeys", "Look", "Words"]),
     ],
     swiftLanguageModes: [.v6]

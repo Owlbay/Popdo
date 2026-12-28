@@ -4,6 +4,7 @@ import Contracts
 import Foundation
 import LiveCapture
 @testable import Popdo
+import ScrollEvents
 import Selection
 import Synchronization
 import Testing
@@ -55,6 +56,7 @@ private final class CountedFeed: PasteboardFeed {
         "record.video record off RecordVideo",
         "record.gif record off RecordGIF",
         "windows.layout windows off WindowsLayout",
+        "mouse.scroll mouse off MouseScroll",
         "shortcuts.map shortcuts on ShortcutsMap",
     ]
     /// 没有开关、随插件在的公共部分。
@@ -75,6 +77,7 @@ private final class CountedFeed: PasteboardFeed {
         app.capabilities.register(.clipboard) { [doors] _ in doors }
         app.capabilities.register(.selection) { [doors] _ in doors }
         app.capabilities.register(.liveCapture) { [doors] _ in doors }
+        app.capabilities.register(.scrollEvents) { _ in NoScroll() }      // 正式的会在系统里装上能改写滚轮的拦截器
         app.capabilities.register(.prompts) { [prompts] _ in prompts }
         app.dialogs.present = { alert, _ in Issue.record("不该弹窗：\(alert.messageText)"); return .cancel }
         app.useSystemKeys()
