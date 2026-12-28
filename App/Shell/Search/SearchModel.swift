@@ -1256,11 +1256,13 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     func action(for key: KeyCombo) -> SearchResult.Action? {
         guard !Self.ownKeys.contains(key), let selected, selected.unavailable == nil else { return nil }
         let isTyping = key.modifiers.isDisjoint(with: [.command, .option, .control]) || key == Self.deleteLine
-        guard let page else { return isTyping ? nil : selected.item.actions.first { $0.key == key && !$0.needsLayer } }
+        guard let page else { return isTyping || key == Self.enterKey ? nil : selected.item.actions.first { $0.key == key && !$0.needsLayer } }
         return isTyping && isFiltering ? nil : allActions.first { $0.key == key }
     }
     /// ⌘⌫ 在输入框里是删到行首。
     private static let deleteLine = KeyCombo(51, .command)
+    /// 动作层收着时进文件夹由面板自己做：会念去了哪里，按住不放接着往里走。
+    private static let enterKey = KeyCombo(125, .command)
     /// 执行、返回、上下选择、换模式由面板自己用，条目写了也不算。
     private static let ownKeys: Set<KeyCombo> = [KeyCombo(36), KeyCombo(53), KeyCombo(125), KeyCombo(126), KeyCombo(48), KeyCombo(48, .shift)]
 }

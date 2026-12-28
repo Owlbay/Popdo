@@ -70,9 +70,9 @@ private final class Held: Spotlight {
             if !state.withLock({ $0.asked += 1; $0.held.append(continuation); return $0.holds }) { continuation.finish() }
         }
     }
-    func release(_ index: Int, _ paths: [String] = []) {
+    func release(_ index: Int, _ paths: [String] = [], kind: FileHit.Kind = .file) {
         let one = state.withLock { $0.held[index] }
-        one.yield(paths.map { SpotlightFile(path: $0, kind: .file) }); one.finish()
+        one.yield(paths.map { SpotlightFile(path: $0, kind: kind) }); one.finish()
     }
 }
 @MainActor private final class Launches: Workspace {
@@ -402,7 +402,7 @@ extension SearchModel {
     }
     @Test func 选着命令或应用时写出标签_这一类答不了就换到列文件的模式_文件夹里全都列() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
-        let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/工具/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
+        let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
         bench.spotlight.turnOff(); bench.app.launch(); #expect(await bench.scanned())
         #expect(await type("设置", in: panel) && model.modes == [.all, .apps, .folders, .files, .commands])
         for category in [SearchMode.commands, .apps] {
@@ -414,6 +414,29 @@ extension SearchModel {
         }
         #expect(await type("\(bench.root)/工作/设置", in: panel) && !model.showsModes)
         #expect(await soon { !model.isLoading } && Set(model.rows.map(\.id.item)).isSuperset(of: [app, image]), "\(model.rows.map(\.id.item))")
+    }
+    /// 索引不收应用。文件夹在搜索范围里、系统搜索又关着时，更深处的应用找不到，一直如此。
+    @Test func 停在文件模式进了文件夹_更深处的应用靠系统搜索也列() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(bench.app.searchModes), model = panel.model; defer { model.close() }
+        let image = try bench.file("工作/设置.png"), inside = try bench.file("工作/工具/设置助手.app/Contents/Info.plist"), app = String(inside.dropLast("/Contents/Info.plist".count))
+        bench.app.launch(); #expect(await bench.scanned())
+        #expect(model.step(1) && model.mode == .files); bench.spotlight.hold()
+        let asked = bench.spotlight.asked; model.type("\(bench.root)/工作/设置"); #expect(await soon { bench.spotlight.asked > asked })
+        bench.spotlight.release(asked, [app], kind: .folder)
+        #expect(await soon { !model.isLoading && Set(model.rows.map(\.id.item)) == [app, image] } && model.mode == .files, "\(model.rows.map(\.id.item))")
+    }
+    @Test func 动作层里写着进入的键_按下去只进一层() async throws {
+        let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model; defer { panel.dismiss() }
+        // 里面那一层的第一项也是文件夹：进了两层就看得出来。
+        let folder = (try bench.file("工作/报价夹/里层/别的.txt") as NSString).deletingLastPathComponent as NSString, outer = folder.deletingLastPathComponent
+        bench.app.launch(); #expect(await bench.scanned()); panel.begin(); panel.beep = { Issue.record("不该响提示音") }
+        let down = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .function, .numericPad], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125)!
+        for opens in [true, false] {
+            model.clear(); #expect(await type("报价夹", in: panel) && model.selected?.id.item == outer)
+            if opens { model.toggleActions(); #expect(model.actions.first { $0.id == "enter" }?.key?.displayText == "⌘↓" && model.isActionsOpen) }
+            #expect(panel.performKeyEquivalent(with: down) && !model.isActionsOpen)
+            #expect(await soon { !model.isLoading && model.rows.map(\.item.title) == ["里层"] } && model.place?.title == "报价夹", "\(opens) \(model.place?.title ?? "没进去")")
+        }
     }
     @Test func 目录提成标签_只剩那个目录里的文件_应用不掺进来_去掉又回来() async throws {
         let bench = try SearchApp(roots: ["工作"]), panel = bench.panel(), model = panel.model
