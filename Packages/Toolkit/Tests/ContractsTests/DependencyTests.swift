@@ -60,4 +60,36 @@ import Testing
             #expect(!file.text.contains("NSApp.activate(") && !file.text.contains("activate(ignoringOtherApps"), "\(file.name)：改用 NSApp.comeForward()")
         }
     }
+
+    /// 改得动全系统输入的写法只许出现在一处（鼠标滚动规格第 1 节）：写错一处，用户的滚轮就可能滚不动。
+    /// - Returns: 不该出现却出现了的写法。注释也算，免得有人先写在注释里再打开。
+    static func inputCalls(in text: String, isScrollService: Bool, isInsertion: Bool) -> [String] {
+        if isScrollService { return [] }
+        return (["tapCreate", "tapEnable", "CFMachPort"] + (isInsertion ? [] : ["postToPid"])).filter { text.localizedCaseInsensitiveContains($0) }
+    }
+    @Test func 系统事件只许出现在滚动事件服务里() throws {
+        let home = Self.sources.appending(path: "Services/ScrollEvents"), insertion = "Plugins/Speech/Insert/TextTargetProbe.swift"
+        #expect(Self.swiftFiles(in: home).contains { $0.text.contains("tapCreate(") })   // 目录写错时不至于空跑
+        #expect(try String(contentsOf: Self.sources.appending(path: insertion), encoding: .utf8).contains("postToPid("))
+        var seen = 0
+        for root in [Self.sources, Self.app] {
+            let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+            for file in files where file.pathExtension == "swift" {
+                seen += 1
+                let bad = Self.inputCalls(in: try String(contentsOf: file, encoding: .utf8), isScrollService: file.path.hasPrefix(home.path + "/"), isInsertion: file.path.hasSuffix(insertion))
+                #expect(bad.isEmpty, "\(file.lastPathComponent)：\(bad) 只许出现在 Services/ScrollEvents")
+            }
+        }
+        #expect(seen > 100)
+    }
+    @Test func 系统事件的几种写法都查得出() {
+        for (text, call) in [("CGEvent.tapCreate(tap: .cgSessionEventTap", "tapCreate"), ("CGEvent.tapCreateForPid(", "tapCreate"), ("CGEvent.tapEnable(tap: port, enable: true)", "tapEnable"),
+                             ("var port: CFMachPort?", "CFMachPort"), ("event.postToPid(pid)", "postToPid")] {
+            #expect(Self.inputCalls(in: text, isScrollService: false, isInsertion: false) == [call], "\(text)")
+            #expect(Self.inputCalls(in: text, isScrollService: true, isInsertion: false).isEmpty)
+        }
+        #expect(Self.inputCalls(in: "event.postToPid(pid)", isScrollService: false, isInsertion: true).isEmpty)
+        #expect(Self.inputCalls(in: "CGEvent.tapCreate(", isScrollService: false, isInsertion: true) == ["tapCreate"])
+        #expect(Self.inputCalls(in: "event.post(tap: .cghidEventTap)", isScrollService: false, isInsertion: false).isEmpty)
+    }
 }

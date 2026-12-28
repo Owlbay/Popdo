@@ -8,6 +8,7 @@ import Hotkeys
 import LoginItem
 @testable import Popdo
 import Providers
+import ScrollEvents
 import SpeechCommon
 import SpeechInsert
 import StillCapture
@@ -212,6 +213,17 @@ extension LayoutEnvironment {
         return Self(windows: NoWindows(), displays: desktop, apps: desktop, pointer: desktop, preview: desktop, panel: { _ in desktop })
     }
 }
+/// 从不处理滚动：不建拦截器，也没有线程，状态一直是「关着」。
+@MainActor final class NoScroll: ScrollEventsService {
+    final class Session: ScrollSession {
+        func update(_ policy: ScrollPolicy) {}
+        func clear() {}
+        func cancel() {}
+        func finish() async -> Bool { true }
+    }
+    func begin(_ policy: ScrollPolicy, for owner: Owner, onChange: @escaping @MainActor (ScrollState) -> Void) throws(ActionError) -> any ScrollSession { Session() }
+    func rivals() -> [String] { [] }
+}
 /// 认不出目标，也从不写进别的应用。要写的用例自己传替身，走到写这一步就是漏了。
 @MainActor final class NoInsertion: TextInsertion {
     func capture() async -> InsertionTicket { InsertionTicket(appName: nil) }
@@ -243,6 +255,8 @@ extension Composition {
                   isTargetCurrent: isTargetCurrent, registrations: registrations, plugins: plugins)
         // 正式登记里就是系统那一份：开着窗口布局会监听用户的鼠标，还能移动他的窗口。要看效果的用例再换上自己的。
         if capabilities.contains(Capability.layoutEnvironment.id) { capabilities.register(.layoutEnvironment) { _ in .none } }
+        // 同理：正式的那份会在系统里装上能改写滚轮的拦截器。用例在登记里已经换过的不动。
+        if capabilities.service(.scrollEvents, for: ledger.host) is ScrollCenter { capabilities.register(.scrollEvents) { _ in NoScroll() } }
         // 同理：开着「插入到其他应用」就会去读用户正在用的那个输入框。用例在登记里已经换过的不动。
         if capabilities.service(.textInsertion, for: ledger.host) is SystemTextInsertion { capabilities.register(.textInsertion) { _ in NoInsertion() } }
     }

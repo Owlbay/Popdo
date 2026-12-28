@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "滚动处理线程" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll processing thread"
+          }
+        }
+      }
+    },
+    "滚动定时核对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Periodic scroll check"
+          }
+        }
+      }
+    },
+    "滚轮事件拦截" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll wheel event tap"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
