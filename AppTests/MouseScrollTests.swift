@@ -50,7 +50,10 @@ import Testing
         return session
     }
     func report(_ state: ScrollState) { session?.onChange(state) }
-    func rivals() -> [String] { [] }
+    var others: [String] = []
+    func rivals() -> [String] { others }
+    /// 应用崩了或被强制退出：拦截器随进程消失，谁也没来得及收尾。
+    func die() { session = nil }
 }
 
 /// 实时采集的替身：停在准备条上，直到取消。不采屏，也不显示取景层。
@@ -77,8 +80,8 @@ import Testing
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     /// 用同一份偏好再装配一次，即重新打开应用。
-    private func launch() throws -> Composition {
-        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
+    private func launch(recovering: Bool = false) throws -> Composition {
+        let app = Composition(shell: RecordingShell(), recovering: recovering, defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder.appending(path: "Data"),
                               permissions: trust, focus: desk.focus)
         app.capabilities.register(.scrollEvents) { [wheel] _ in wheel }
         app.capabilities.register(.liveCapture) { [live] _ in live }
@@ -296,6 +299,85 @@ import Testing
         #expect(running(app).map(\.buttons) == [["重新开始"], ["暂停"]] && running(app).first?.detail == "平滑停了，方向不受影响" && isTicked(app))
         try await #require(running(app).first).press()
         #expect(await eventually { self.state(app) == .running } && wheel.begins == 2 && running(app).count == 1 && failures.isEmpty)
+        try await app.runtime.disable([id])
+    }
+
+    @Test func 服务没说就不说平滑停了_说了才有_好了就消失() async throws {
+        let app = try launch()
+        wanted = "平滑和反转"
+        try await start(app)
+        #expect(running(app).map(\.buttons) == [["暂停"]] && isTicked(app))
+        wheel.report(.passthrough(.mark))
+        #expect(running(app).map(\.buttons) == [["重新开始"], ["暂停"]] && running(app).first?.detail == "平滑停了，方向不受影响" && isTicked(app))
+        wheel.report(.running)
+        #expect(running(app).map(\.buttons) == [["暂停"]] && isTicked(app) && wheel.begins == 1)
+        try await app.runtime.disable([id])
+    }
+
+    // MARK: 没有正常退出
+
+    /// 装配好，等启动后的那次恢复做完。
+    private func relaunch() async throws -> Composition {
+        let app = try launch()
+        #expect(await eventually { self.component(app) != nil && app.center.sessions.isEmpty })
+        for _ in 0..<50 { await Task.yield() }
+        return app
+    }
+    @Test func 一次没有正常退出_直接恢复_连续两次先不开始_点继续后开始_正常关闭后清零() async throws {
+        do {
+            let app = try launch()
+            try await start(app)
+            #expect(saved(app).crashes == 1)
+            wheel.die()
+        }
+        do {
+            let app = try await relaunch()
+            #expect(state(app) == .running && wheel.begins == 2 && isTicked(app) && running(app).map(\.buttons) == [["暂停"]])
+            wheel.die()
+        }
+        let app = try await relaunch()
+        #expect(wheel.begins == 2 && wheel.session == nil && menu(app) != nil && !isTicked(app) && failures.isEmpty)
+        #expect(running(app).map(\.buttons) == [["继续"]] && running(app).first?.detail == "连续两次没有正常退出，先不调整滚动")
+        try await page(app) { page in
+            #expect(await eventually { page.texts.contains("连续两次没有正常退出，先不调整滚动") }, "\(page.texts)")
+        }
+        try await #require(running(app).first).press()
+        #expect(await eventually { self.state(app) == .running } && wheel.begins == 3 && isTicked(app) && running(app).map(\.buttons) == [["暂停"]])
+        #expect(await app.prepareToQuit() == nil && saved(app).crashes == 0 && app.ledger.entries().isEmpty)
+        // 正常退出以后，从头数起。
+        let again = try await relaunch()
+        #expect(state(again) == .running && saved(again).crashes == 1)
+        await again.pluginCenter.setComponent(id, on: false)
+        #expect(saved(again).crashes == 0)
+    }
+    @Test func 恢复模式里没有会话_次数不变() async throws {
+        do {
+            let app = try launch()
+            try await start(app)
+            wheel.die()
+        }
+        let app = try launch(recovering: true)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(component(app) == nil && wheel.begins == 1 && saved(app).crashes == 1 && menu(app) == nil)
+        try await page(app) { _ in for _ in 0..<50 { await Task.yield() } }
+        #expect(component(app) == nil && wheel.begins == 1 && saved(app).crashes == 1)
+        #expect(await app.prepareToQuit() == nil && saved(app).crashes == 1)
+    }
+
+    // MARK: 同类工具
+
+    @Test func 有同类时设置页单独一条_暂停时两条都在_关掉它就没有() async throws {
+        let app = try launch(), line = "「甲工具」等 2 个应用可能也在改滚动。方向或手感不对时，先关掉其中一个。"
+        try await start(app)
+        wheel.others = ["甲工具", "乙工具"]
+        try await click(app)
+        try await page(app) { page in
+            #expect(await eventually { page.texts.contains(line) && page.texts.contains("已暂停") }, "\(page.texts)")
+        }
+        wheel.others = []
+        try await page(app) { page in
+            #expect(await eventually { page.texts.contains("已暂停") } && !page.texts.contains(line))
+        }
         try await app.runtime.disable([id])
     }
 

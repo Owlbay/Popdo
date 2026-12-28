@@ -25,7 +25,9 @@ import ToolkitTestSupport
     }
     var preferences: any Preferences { fakes.vault.preferences(Self.id, version: 1) }
     func save(_ settings: MouseScrollSettings) throws { _ = MouseScrollSettings.load(from: preferences); try preferences.save(settings) }
-    var saved: MouseScrollSettings { .load(from: preferences) }
+    /// 存着的设置，不带「没有正常退出」的次数：正在处理时它总不为零，另看 `crashes`。
+    var saved: MouseScrollSettings { var saved = MouseScrollSettings.load(from: preferences); saved.crashes = 0; return saved }
+    var crashes: Int { MouseScrollSettings.load(from: preferences).crashes }
     var component: MouseScrollComponent? { bench.instance(MouseScrollComponent.self) }
     var state: ScrollState? { component?.state }
 

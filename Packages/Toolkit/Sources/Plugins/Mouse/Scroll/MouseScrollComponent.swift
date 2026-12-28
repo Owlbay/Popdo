@@ -6,6 +6,7 @@ import Words
 public final class MouseScrollComponent: Component {
     nonisolated static let toggle: ActionID = "mouse.scroll.toggle", sync: ActionID = "mouse.scroll.sync"
     nonisolated static let restart: ActionID = "mouse.scroll.restart", openSettings: ActionID = "mouse.scroll.openSettings"
+    nonisolated static let carryOn: ActionID = "mouse.scroll.continue"
     private nonisolated static let mouse = "computermouse"
     // 都不写必需权限：写了路由就会在执行前先要授权，连暂停也做不成（规格第 8 节）。
     public nonisolated static let manifest = ComponentManifest(
@@ -15,9 +16,10 @@ public final class MouseScrollComponent: Component {
                              entries: [.menu, .search, .hotkey, .settings], requires: [Capability.scrollEvents.id], entryTitles: [.settings: tr("暂停")], isToggle: true),
             // 开启后、启动后、设置改动后由宿主发起，不出现在任何界面上。
             ActionDescriptor(id: "mouse.scroll.sync", title: name("鼠标滚动"), symbol: mouse, entries: [.resume, .settings], requires: [Capability.scrollEvents.id]),
-            // 后两个只给「正在运行」页与设置区的按钮用。
+            // 后三个只给「正在运行」页与设置区的按钮用。
             ActionDescriptor(id: "mouse.scroll.restart", title: name("重新开始"), symbol: "arrow.clockwise", entries: [.settings], requires: [Capability.scrollEvents.id]),
             ActionDescriptor(id: "mouse.scroll.openSettings", title: name("打开系统设置"), symbol: "gearshape", entries: [.settings]),
+            ActionDescriptor(id: "mouse.scroll.continue", title: name("继续"), symbol: "play", entries: [.settings], requires: [Capability.scrollEvents.id]),
         ],
         optional: [Capability.handoff.id, Capability.preferences.id, Capability.permissions.id, Capability.prompts.id, Capability.shortcuts.id, Capability.systemSettings.id, Capability.longCapture.id],
         permissions: [.accessibility: tr("用来调整鼠标滚轮，不读取屏幕。")],
@@ -31,13 +33,18 @@ public final class MouseScrollComponent: Component {
     private let handoff: (any ActionHandoff)?, preferences: (any Preferences)?, permissions: (any PermissionGate)?, door: SystemSettingsDoor?, longCapture: LongCaptureProbe?
 
     /// 现在的一次处理，与它自己最近报的状态。停在没授权、用不了、出错上的也还占着，要先收尾才能再开一次。
-    private var session: (any ScrollSession)?, latest = ScrollState.off, rules: ScrollRules?, round = 0
+    private var session: (any ScrollSession)?, latest = ScrollState.off, rules: ScrollRules?
+    /// 开到第几次。设置页靠它知道又开了一次。
+    private(set) var round = 0
+    /// 连着这么多次没有正常退出，就先不开始，等用户点「继续」。
+    private static let enough = 2
+    private var isHeld = false
     /// 停下了、还没收尾完的那一次，和等它的事。同时最多一个。
     private var retiring: (any ScrollSession)?, leaving: Task<Bool, Never>?
     private var permissionWatch: Subscription?, isClosed = false
     /// 平滑开着、正在长截图：平滑先停，反转照旧。只在平滑开着时听变化。
     private var isYielding = false, captureWatch: Subscription?
-    private struct Face: Equatable { var state: ScrollState, isPaused: Bool, hasWork: Bool, smooths: Bool, isYielding: Bool }
+    private struct Face: Equatable { var state: ScrollState, isPaused: Bool, hasWork: Bool, smooths: Bool, isYielding: Bool, isHeld: Bool }
     private var told: Face
 
     public init(context: ComponentContext) throws(ActionError) {
@@ -46,7 +53,7 @@ public final class MouseScrollComponent: Component {
         handoff = try? context.service(.handoff); preferences = try? context.service(.preferences)
         permissions = try? context.service(.permissions); door = try? context.service(.systemSettings); longCapture = try? context.service(.longCapture)
         settings = .load(from: preferences)
-        told = Face(state: .off, isPaused: settings.isPaused, hasWork: settings.hasWork, smooths: settings.smooths, isYielding: false)
+        told = Face(state: .off, isPaused: settings.isPaused, hasWork: settings.hasWork, smooths: settings.smooths, isYielding: false, isHeld: false)
     }
 
     // MARK: 动作
@@ -59,6 +66,12 @@ public final class MouseScrollComponent: Component {
         case Self.sync: align()
         case Self.toggle: if wasOn { try pause() } else { try await resume() }
         case Self.restart: try await startOver()
+        case Self.carryOn:
+            if isHeld {
+                guard let saved = MouseScrollSettings.update(in: preferences, { $0.crashes = 0 }) else { throw Self.unsaved }
+                settings = saved
+            }
+            align()
         case Self.openSettings:
             guard let door else { throw .notAccepted }
             door.open()
@@ -117,6 +130,7 @@ public final class MouseScrollComponent: Component {
     private func align(again: Bool = false) {
         defer { tell() }
         guard !isClosed else { return }
+        isHeld = false
         let smooths = settings.smooths && !settings.isPaused
         if !smooths { captureWatch = nil } else if captureWatch == nil { captureWatch = handoff?.changes.observe { [weak self] in self?.followCapture() } }
         isYielding = smooths && isCapturing
@@ -135,19 +149,39 @@ public final class MouseScrollComponent: Component {
             if leaving == nil { state = .failed }
             return
         }
-        if state != .failed || again { begin(new) }
+        // 开着的时候这个数也不为零，所以只在没有处理时看它：这时还没清零，就是上次留下的。
+        if settings.crashes >= Self.enough {
+            isHeld = true; state = .off
+        } else if state != .failed || again { begin(new) }
     }
     private func begin(_ new: ScrollRules) {
         round += 1
+        let crashes = settings.crashes
+        note(crashes: crashes + 1)   // 先记上再开始：之后不管怎么没的，下次启动都看得到
         do throws(ActionError) {
             session = try service.begin(new.policy, for: owner) { [weak self, round] in self?.follow($0, round) }
             rules = new
             follow(.starting, round)
-        } catch { state = .failed }
+        } catch {
+            note(crashes: crashes)
+            state = .failed
+        }
+    }
+    /// 没有正常退出的次数。开始前加一，正常断开后清零；看护自己重开不经过这里。
+    /// 组件已经关掉时也要能清。没存过设置的不为它存一份：那是刚被重置。
+    private func note(crashes: Int) {
+        settings.crashes = crashes
+        guard let saved = MouseScrollSettings.saved(in: preferences), saved.crashes != crashes else { return }
+        MouseScrollSettings.update(in: preferences) { $0.crashes = crashes }
     }
     private func follow(_ new: ScrollState, _ from: Int) {
         guard from == round, session != nil, new != .off else { return }
         latest = new
+        switch new {
+        // 服务已经断开，或根本没开始拦截：这时退出不算没有正常退出。
+        case .needsPermission, .refused: note(crashes: 0)
+        case .off, .starting, .running, .passthrough, .failed: break
+        }
         if new == .starting { switch state { case .refused, .failed: return; default: break } }
         state = new
         tell()
@@ -179,7 +213,7 @@ public final class MouseScrollComponent: Component {
     }
     private func retired(_ isGone: Bool) {
         leaving = nil
-        if isGone { retiring = nil }
+        if isGone { retiring = nil; note(crashes: 0) }
         align()
     }
     /// 等停下的那一次收尾完。假是到时间还没完，可以再叫。
@@ -190,7 +224,7 @@ public final class MouseScrollComponent: Component {
     }
     /// 菜单的勾、设置页的那一行、「正在运行」都看这几样，变了才通知。
     private func tell() {
-        let face = Face(state: state, isPaused: settings.isPaused, hasWork: settings.hasWork, smooths: settings.smooths, isYielding: isYielding)
+        let face = Face(state: state, isPaused: settings.isPaused, hasWork: settings.hasWork, smooths: settings.smooths, isYielding: isYielding, isHeld: isHeld)
         guard face != told, !isClosed else { return }
         told = face
         handoff?.changes.send()
@@ -201,6 +235,8 @@ public final class MouseScrollComponent: Component {
     /// 要用户处理的事。「正在运行」页与设置区说的是同一件，后者多一句怎么办。
     enum Trouble: CaseIterable {
         case blocked, partial, failed
+        /// 连着没有正常退出，先不开始。
+        case crashed
         /// 平滑停了，方向照改：`undelivered` 是系统不许投递，别的原因都是 `stalled`。
         case stalled, undelivered
         var reason: String {
@@ -208,6 +244,7 @@ public final class MouseScrollComponent: Component {
             case .blocked: tr("系统没有放行")
             case .partial: tr("要对全部应用放行")
             case .failed: tr("出错太多，已停止调整")
+            case .crashed: tr("连续两次没有正常退出，先不调整滚动")
             case .stalled: tr("平滑停了，方向不受影响")
             case .undelivered: tr("平滑停了，系统没有放行")
             }
@@ -216,16 +253,28 @@ public final class MouseScrollComponent: Component {
             switch self {
             case .blocked: tr("系统没有放行，在系统设置里把 Popdo 关掉再打开")
             case .partial: tr("要对全部应用放行，在系统设置里允许 Popdo 控制全部应用")
-            case .failed, .stalled, .undelivered: reason
+            case .failed, .crashed, .stalled, .undelivered: reason
             }
         }
         /// 不能指向开关：菜单看到有状态指着它就打勾。
-        var remedy: ActionID { restarts ? MouseScrollComponent.restart : MouseScrollComponent.openSettings }
-        var button: String { restarts ? tr("重新开始") : tr("打开系统设置") }
-        private var restarts: Bool { self == .failed || self == .stalled }
+        var remedy: ActionID {
+            switch self {
+            case .blocked, .partial, .undelivered: MouseScrollComponent.openSettings
+            case .failed, .stalled: MouseScrollComponent.restart
+            case .crashed: MouseScrollComponent.carryOn
+            }
+        }
+        var button: String {
+            switch self {
+            case .blocked, .partial, .undelivered: tr("打开系统设置")
+            case .failed, .stalled: tr("重新开始")
+            case .crashed: tr("继续")
+            }
+        }
     }
     var trouble: Trouble? {
-        switch state {
+        if isHeld { return .crashed }
+        return switch state {
         case .refused(.blocked): .blocked
         case .refused(.partial): .partial
         case .failed: .failed
@@ -267,3 +316,12 @@ public struct LongCaptureProbe: Sendable {
     public init(isCapturing: @escaping @MainActor @Sendable () -> Bool) { self.isCapturing = isCapturing }
 }
 extension Capability where Service == LongCaptureProbe { public static var longCapture: Self { Self("mouse.longCapture") } }
+
+extension ScrollEventsService {
+    /// 有同类工具时说的那一句，没有为 nil。不止一个时合成一句。
+    var rivalsLine: String? {
+        let names = rivals()
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? tr("「\(first)」可能也在改滚动。方向或手感不对时，先关掉其中一个。") : tr("「\(first)」等 \(names.count) 个应用可能也在改滚动。方向或手感不对时，先关掉其中一个。")
+    }
+}

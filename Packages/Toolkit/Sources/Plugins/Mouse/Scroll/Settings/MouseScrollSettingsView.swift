@@ -15,6 +15,7 @@ public struct MouseScrollSettingsView: View {
     public var body: some View {
         VStack(spacing: cardGroupSpacing) {
             if let notice = model.notice { line(notice) }
+            if let rivals = model.rivals { WarningBar(rivals) {} }
             CardGroup {
                 SettingsRow(.item, tr("反转方向")) {
                     Toggle(tr("反转方向"), isOn: Binding { model.settings.flips } set: { isOn in model.update { $0.flips = isOn } })

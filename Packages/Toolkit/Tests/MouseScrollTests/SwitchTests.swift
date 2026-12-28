@@ -15,7 +15,7 @@ import ToolkitTestSupport
         #expect(actions.allSatisfy(\.permissions.isEmpty) && MouseScrollComponent.manifest.permissions.keys.map(\.self) == [.accessibility])
         let toggle = actions[0]
         #expect(toggle.isToggle && toggle.entryTitles[.settings] == "暂停" && toggle.suggestedKey == nil && toggle.entries == [.menu, .search, .hotkey, .settings])
-        #expect(actions.dropFirst(2).allSatisfy { $0.entries == [.settings] } && actions.map(\.title) == ["调整鼠标滚动", "鼠标滚动", "重新开始", "打开系统设置"])
+        #expect(actions.dropFirst(2).allSatisfy { $0.entries == [.settings] } && actions.map(\.title) == ["调整鼠标滚动", "鼠标滚动", "重新开始", "打开系统设置", "继续"])
     }
     @Test func 开着就有一个会话_反转两个轴() async throws {
         let desk = try Desk()
@@ -43,16 +43,6 @@ import ToolkitTestSupport
         await desk.settle()
         #expect(desk.scroll.begins == 0 && desk.component?.activities.isEmpty == true && desk.isListed)
     }
-    /// 停着时点开，把「没有正常退出」的次数清掉；暂停不动它。
-    @Test func 点开时次数清零() async throws {
-        let desk = try Desk(.with { $0.flips = true; $0.crashes = 1 })
-        try await desk.start()
-        try await desk.toggle()
-        #expect(desk.saved.crashes == 1)
-        try await desk.toggle()
-        #expect(desk.saved == .flipping)
-    }
-
     @Test func 开着平滑时换规则_连带清余量_反转照旧() async throws {
         let desk = try Desk(), context = desk.bench.settingsContext(for: Desk.id), model = MouseScrollSettingsModel(context: context)
         defer { context.close() }
@@ -257,6 +247,16 @@ import ToolkitTestSupport
             try await desk.sync()
             #expect(desk.component?.activities.isEmpty == true && !desk.isTicked && desk.isListed == isListed)
         }
+    }
+
+    /// 没有开始处理，所以不靠服务报的状态。「没在说」与「在说」只差 `ScrollState`，由服务决定，见上面几条。
+    @Test func 连续两次没有正常退出的一行() async throws {
+        let desk = try Desk(.with { $0.smooths = true; $0.crashes = 2 })
+        try await desk.sync()
+        let activity = try #require(desk.component?.activities.first), action = try #require(MouseScrollComponent.manifest.actions.first { $0.id == activity.control })
+        #expect(desk.component?.activities.count == 1 && activity.title == "调整鼠标滚动" && activity.state == .attention("连续两次没有正常退出，先不调整滚动"))
+        #expect(action.id == "mouse.scroll.continue" && (action.entryTitles[.settings] ?? action.title) == "继续" && action.entries == [.settings])
+        #expect(!desk.isTicked && desk.isListed && desk.scroll.begins == 0)
     }
 
     // MARK: 出错以后

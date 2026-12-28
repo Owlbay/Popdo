@@ -15,7 +15,7 @@ import ToolkitTestSupport
     private func has(_ text: String, _ view: Offscreen) -> Bool { view.words.contains(text) }
     /// 页顶那一行的各种文字。
     private static let lines = ["鼠标需要「\(Permission.accessibility.shortName)」权限", "系统没有放行，在系统设置里把 Popdo 关掉再打开", "要对全部应用放行，在系统设置里允许 Popdo 控制全部应用",
-                                "出错太多，已停止调整", "已暂停", "反转和平滑都关着，滚轮保持原样", "平滑停了，方向不受影响", "平滑停了，系统没有放行"]
+                                "出错太多，已停止调整", "已暂停", "反转和平滑都关着，滚轮保持原样", "平滑停了，方向不受影响", "平滑停了，系统没有放行", "连续两次没有正常退出，先不调整滚动"]
     private func lines(_ view: Offscreen) -> [String] { Self.lines.filter { has($0, view) } }
 
     @Test func 正常时页顶什么也没有() async throws {
@@ -108,6 +108,58 @@ import ToolkitTestSupport
         await desk.settle()
         #expect(desk.saved.flips && desk.component == nil && desk.scroll.begins == 0 && desk.fakes.prompts.asked.isEmpty)
     }
+    @Test func 连续两次没有正常退出_点继续就开始() async throws {
+        let desk = try Desk(.with { $0.flips = true; $0.crashes = 2 })
+        try await desk.sync()
+        let (view, context) = page(desk); defer { context.close() }
+        #expect(await eventually { lines(view) == ["连续两次没有正常退出，先不调整滚动"] && has("继续", view) })
+        view.find("mouse.remedy")?.press()
+        #expect(await eventually { desk.state == .running && lines(view).isEmpty } && desk.scroll.begins == 1)
+    }
+
+    // MARK: 同类工具
+
+    private static let one = "「甲工具」可能也在改滚动。方向或手感不对时，先关掉其中一个。", two = "「甲工具」等 2 个应用可能也在改滚动。方向或手感不对时，先关掉其中一个。"
+
+    @Test func 有同类时单独一条_与已暂停两条都在() async throws {
+        let desk = try Desk(.with { $0.flips = true; $0.isPaused = true })
+        try await desk.sync()
+        desk.scroll.others = ["甲工具", "乙工具"]
+        let (view, context) = page(desk); defer { context.close() }
+        #expect(await eventually { lines(view) == ["已暂停"] && has(Self.two, view) } && !has(Self.one, view))
+        // 接在页顶那一行下面，开关上面。
+        let words = view.words, places = ["已暂停", Self.two, "反转方向"].compactMap(words.firstIndex)
+        #expect(places.count == 3 && places == places.sorted())
+    }
+    /// 页面打开时、又开始一次时、应用打开或退出时读；别的时候不读。
+    @Test func 什么时候读同类() async throws {
+        let desk = try Desk(), apps = Crowd()
+        try await desk.start()
+        let context = desk.bench.settingsContext(for: Desk.id); defer { context.close() }
+        var model: MouseScrollSettingsModel? = MouseScrollSettingsModel(context: context, apps: apps.view)
+        #expect(model?.rivals == nil && apps.watchers == 1)
+        desk.scroll.others = ["甲工具"]
+        desk.bench.router.changes.send(); model?.update { $0.speed = 2 }
+        await desk.settle()
+        #expect(model?.rivals == nil)            // 没有理由再读
+        apps.change()
+        #expect(model?.rivals == Self.one)
+        desk.scroll.others = []
+        apps.change()
+        #expect(model?.rivals == nil)
+        // 刚打开的应用晚一点才开始拦：过一会儿再读一次。
+        desk.scroll.others = ["甲工具", "乙工具"]
+        #expect(await eventually { model?.rivals == Self.two })
+        desk.scroll.others = ["甲工具"]
+        try await desk.toggle(); try await desk.toggle()
+        #expect(await eventually { model?.rivals == Self.one } && desk.scroll.begins == 2)
+        // 功能关着时不说。
+        try await desk.bench.runtime.disable([Desk.id])
+        #expect(await eventually { model?.rivals == nil })
+        model = nil
+        #expect(apps.watchers == 0)
+    }
+
     // MARK: 滑块
 
     private func sliders(_ view: NSView) -> [DialSlider] { (view as? DialSlider).map { [$0] } ?? view.subviews.flatMap(sliders) }
@@ -216,6 +268,12 @@ import ToolkitTestSupport
         #expect(question.choice?.options.map(\.title) == ["只平滑", "只反转方向", "平滑和反转"] && question.choice?.selected == question.choice?.options.first?.id)
         #expect(question.buttons.map(\.title) == ["取消", "打开"] && question.buttons.last?.role == .primary)
     }
+    @Test func 已有同类时_说明里多一句() async throws {
+        let desk = try Desk(nil, isOn: false)
+        desk.scroll.others = ["甲工具"]
+        #expect(await !ask(desk))
+        #expect(desk.fakes.prompts.asked.first?.detail == "触控板不受影响，之后可以在设置里改。\n\(Self.one)")
+    }
     @Test(arguments: [("只平滑", MouseScrollSettings.smoothing), ("只反转方向", .flipping), ("平滑和反转", .both)]) func 选哪样就打开哪样_当场请求_没给也照开_只问一次(_ title: String, _ expected: MouseScrollSettings) async throws {
         let desk = try Desk(nil, granted: false, isOn: false)
         desk.fakes.prompts.answer = { question in Answer(button: "open", choice: question.choice?.options.first { $0.title == title }?.id) }
@@ -253,6 +311,22 @@ import ToolkitTestSupport
     }
 }
 
+/// 应用打开、退出由测试来报。
+@MainActor private final class Crowd {
+    private let signal = ChangeSignal()
+    private(set) var watchers = 0
+    func change() { signal.send() }
+    var view: MouseScrollApps {
+        var apps = MouseScrollApps.fake
+        apps.settling = .milliseconds(20)
+        apps.follow = { [unowned self] change in
+            let watch = signal.observe(change)
+            watchers += 1
+            return Subscription { [weak self] in watch.cancel(); self?.watchers -= 1 }
+        }
+        return apps
+    }
+}
 /// 数写了几次盘。
 @MainActor private final class Counting: Preferences {
     private let inner: any Preferences
@@ -272,6 +346,6 @@ extension MouseScrollApps {
             case "tool": ExcludedApp(path: "/tool", name: "tool")
             default: nil
             }
-        }, installed: { $0.bundleID == "test.notes" ? ("Notes", NSImage()) : nil })
+        }, installed: { $0.bundleID == "test.notes" ? ("Notes", NSImage()) : nil }, follow: { _ in Subscription {} })
     }
 }

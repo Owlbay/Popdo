@@ -39,6 +39,49 @@
         }
       }
     },
+    "「%@」可能也在改滚动。方向或手感不对时，先关掉其中一个。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” may also be changing how you scroll. If the direction or feel is off, turn one of them off first."
+          }
+        }
+      }
+    },
+    "「%@」等 %lld 个应用可能也在改滚动。方向或手感不对时，先关掉其中一个。" : {
+      "comment" : "第一个应用的名称、总个数，至少 2",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” and others (%#@n@ in total) may also be changing how you scroll. If the direction or feel is off, turn one of them off first."
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg app"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg apps"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "上一次的处理还没停下，稍后再试" : {
       "localizations" : {
         "en" : {
@@ -465,6 +508,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adjust Mouse Scrolling"
+          }
+        }
+      }
+    },
+    "连续两次没有正常退出，先不调整滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popdo quit unexpectedly twice in a row, so scrolling isn’t being adjusted for now"
           }
         }
       }
