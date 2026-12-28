@@ -92,4 +92,37 @@ import Testing
         #expect(Self.inputCalls(in: "CGEvent.tapCreate(", isScrollService: false, isInsertion: true) == ["tapCreate"])
         #expect(Self.inputCalls(in: "event.post(tap: .cghidEventTap)", isScrollService: false, isInsertion: false).isEmpty)
     }
+
+    /// 能装全局监听的就这三处（快捷键整表规格第 8 节）。多一处，就多一个能看到用户在别的应用里做什么的地方。
+    static let monitorHome = "Packages/Toolkit/Sources/Services/CommandHold/ModifierMonitor.swift"
+    static let monitorFiles: Set = [monitorHome, "Packages/Toolkit/Sources/Plugins/Windows/Layout/System/PointerEvents.swift", "App/ContentIntake/PanelDismissal.swift"]
+    /// 长按 ⌘ 的那个监听不合规矩的地方：掩码只有修饰键变化，不收按键，不用拦截器（KEY-04）。
+    static func monitorFaults(in text: String) -> [String] {
+        let calls = text.ranges(of: "addGlobalMonitorForEvents").count, narrow = text.ranges(of: "addGlobalMonitorForEvents(matching: .flagsChanged)").count
+        return ["keyDown", "keyUp", "tapCreate"].filter { text.localizedCaseInsensitiveContains($0) } + (calls == 1 && narrow == 1 ? [] : ["掩码"])
+    }
+    @Test func 全局监听只许出现在三个文件里() throws {
+        let root = Self.app.deletingLastPathComponent(), prefix = root.standardizedFileURL.path + "/"
+        var found: Set<String> = [], seen = 0
+        for directory in [Self.sources, Self.app] {
+            let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+            for file in files where file.pathExtension == "swift" {
+                seen += 1
+                guard try String(contentsOf: file, encoding: .utf8).contains("addGlobalMonitorForEvents") else { continue }
+                let path = file.standardizedFileURL.path
+                found.insert(path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path)
+            }
+        }
+        #expect(seen > 100 && found == Self.monitorFiles)       // 三处都要找得到，目录写错时不至于空跑
+        #expect(Self.monitorFaults(in: try String(contentsOf: root.appending(path: Self.monitorHome), encoding: .utf8)) == [])
+    }
+    @Test func 长按的监听多收一样都查得出() {
+        let good = "NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) {"
+        #expect(Self.monitorFaults(in: good) == [])
+        #expect(Self.monitorFaults(in: "") == ["掩码"])
+        #expect(Self.monitorFaults(in: good + good) == ["掩码"])
+        #expect(Self.monitorFaults(in: "NSEvent.addGlobalMonitorForEvents(matching: mask) {") == ["掩码"])
+        #expect(Self.monitorFaults(in: "NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown]) {") == ["keyDown", "掩码"])
+        for word in ["keyDown", "keyUp", "tapCreate"] { #expect(Self.monitorFaults(in: good + word) == [word]) }
+    }
 }
