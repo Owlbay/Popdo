@@ -50,7 +50,7 @@ func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(
     }
 
     @Test func 只生成已交付的_没交付的写明原因() throws {
-        let combos = Matrix.combos(try inventory(), delivered: ["CaptureShot", "CapturePin", "CaptureScroll", "WindowsLayout"])
+        let combos = Matrix.combos(try inventory(), delivered: ["CaptureShot", "CapturePin", "CaptureScroll", "WindowsLayout", "MouseScroll"])
         func combo(_ id: String) -> Combo? { combos.first { $0.id == id } }
         #expect(combo("recommended")?.enabled == ["capture.shot", "capture.pin"])       // 长截图、窗口布局默认关
         #expect(combo("off") == Combo(id: "off", title: "全部关闭", enabled: []))
@@ -62,6 +62,7 @@ func inventory() throws -> Inventory { try Inventory(contentsOf: root.appending(
         #expect(combo("preset.pin") == Combo(id: "preset.pin", title: "仅截图贴图", enabled: ["capture.shot", "capture.pin"]) && combo("preset.annotate")?.blocked == "未交付：capture.editor")   // 长截图交付了也不带上
         #expect(combo("external.ocr")?.blocked == "未交付：OCRVision、OCRExternal" && combo("external.speech")?.blocked == "未交付：speech.dictation、SpeechExternal")
         #expect(combo("load.scroll")?.blocked == "要人照步骤操作" && combo("load.scroll")?.enabled == ["capture.shot", "capture.pin", "capture.scroll"])
+        #expect(combo("load.mouse")?.blocked == "要人照步骤操作" && combo("load.mouse")?.enabled == ["capture.shot", "capture.pin", "mouse.scroll"])
         #expect(combo("load.stress")?.blocked == "未交付：record.video、record.gif、SearchIndex")
         #expect(combo("load.index")?.blocked == "未交付：SearchIndex")                    // 开着文件搜索不等于有独立索引
         #expect(Matrix.combos(try inventory(), delivered: []).filter { $0.blocked == nil }.map(\.id) == ["off", "empty"])
