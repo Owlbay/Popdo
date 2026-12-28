@@ -8,7 +8,7 @@ import Contracts
     /// 同一个组件的动作开起来是一回事，命中再多也只列这几行。
     private static let perComponent = 3
     /// 与所在功能是一回事的组件，与组件是一回事的动作：只列功能、动作那一行。按编号认，不比名称：译名各写各的，差一个字就多出一行。
-    static let wholeFeature: Set<ComponentID> = ["capture.shot", "ocr.text", "shortcuts.map"]
+    static let wholeFeature: Set<ComponentID> = ["capture.shot", "ocr.text", "shortcuts.map", "phrases.list"]
     static let wholeComponent: [ComponentID: ActionID] = ["capture.scroll": "capture.scroll.start", "speech.dictation": "speech.dictation.start"]
     private let center: any CommandCenter, features: PluginCenterModel
     private let isOn: (ComponentID) -> Bool, reveal: (RevealTarget) -> Void

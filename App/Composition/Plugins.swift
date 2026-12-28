@@ -22,6 +22,7 @@ extension Composition {
         .editor,
         .pin,
         .scroll,
+        .phrasesList,
         .clipboardHistory,
         .ocrVision, .ocrQuickCopy, .ocrExternal,
         .translatePanel, .translateSystem, .translateModel, .translateAPI, .translateVendors,
@@ -36,6 +37,7 @@ extension Composition {
     static let pluginHeaders: [PluginManifest] = [
         PluginManifest(id: "search", title: name("搜索"), symbol: "magnifyingglass", order: 5, components: []),
         PluginManifest(id: "capture", title: name("截图"), symbol: "dot.viewfinder", order: 10, components: []),
+        PluginManifest(id: "phrases", title: name("常用短语"), symbol: "text.quote", order: 15, components: []),
         PluginManifest(id: "clipboard", title: name("剪贴板"), symbol: "clipboard", order: 20, components: []),
         PluginManifest(id: "ocr", title: name("识字"), symbol: "text.viewfinder", order: 40, components: []),
         PluginManifest(id: "translate", title: name("翻译"), symbol: "translate", order: 50, components: []),

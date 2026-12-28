@@ -2096,6 +2096,16 @@
         }
       }
     },
+    "常用短语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        }
+      }
+    },
     "最多 %lld 个，先移走一个" : {
       "localizations" : {
         "en" : {
