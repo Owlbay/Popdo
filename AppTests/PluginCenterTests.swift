@@ -192,7 +192,7 @@ import Testing
 
     @Test func 平时不列总页_从管理功能打开时临时出现_关窗后消失() async throws {
         let app = launch(), window = try present(app); defer { close(window) }
-        let model = try #require(settings).model, usual = ["hotkeys", "permissions", "demo", "film"]
+        let model = try #require(settings).model, usual = ["hotkeys", "permissions", "about", "demo", "film"]
         #expect(model.entries.map(\.id) == usual)
         settings?.present("features")
         #expect(model.entries.map(\.id) == ["features"] + usual && model.selection == .page("features"))
@@ -569,7 +569,7 @@ import Testing
         let app = launch(), window = try present(app); defer { close(window) }
         let model = try #require(settings).model
         func shown() -> [String] { model.rows.map(\.title) }
-        #expect(shown() == ["快捷键", "权限与数据", "图像", "录制"])
+        #expect(shown() == ["快捷键", "权限与数据", "关于", "图像", "录制"])
         model.filter = .enabled; #expect(shown() == ["图像"])
         model.filter = .running; #expect(shown().isEmpty)
         var during: [String] = []
@@ -646,6 +646,7 @@ import Testing
             press(code, characters, in: window); #expect(await eventually(condition), "键 \(code)：\(String(describing: model.selection)) \(enabled(app)) \(String(describing: window.firstResponder))")
         }
         await hit(125, "\u{F701}") { model.selection == .page("permissions") }
+        await hit(125, "\u{F701}") { model.selection == .page("about") }
         await hit(125, "\u{F701}") { model.selection == .page("demo") && window.title == "图像" }   // 跳过分隔线
         try await Task.sleep(for: .milliseconds(100))                       // 上一页刚换掉，它的 ⌘F 要等这一轮更新完才撤
         press(3, "f", .command, in: window)
