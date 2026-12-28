@@ -94,7 +94,9 @@ import Words
         source.advance()
         notice = nil
         if let selection, new[selection] == nil { self.selection = nil }
-        if old.crop != new.crop { relayout() } else { new.changes(from: old).forEach { redraw($0.bounds) } }
+        if old.crop != new.crop { relayout() }
+        else if old.watermark != new.watermark { redraw(area) }   // 铺满全图，圈不出更小的范围
+        else { new.changes(from: old).forEach { redraw($0.bounds) } }
         refreshPixelations()
     }
     /// 到 `endGroup` 为止的修改合成一步。已在合并中时不重复开始。

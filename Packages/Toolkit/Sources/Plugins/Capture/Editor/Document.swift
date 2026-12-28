@@ -76,11 +76,48 @@ struct TextBlock: Equatable, Sendable {
     var wrap: CGFloat
 }
 
+/// 铺在整张图上的一层文字。是文档的一项设置，不是对象：点不中、拖不动，也不挡住别的标注。
+struct Watermark: Equatable, Sendable {
+    /// 平铺：错行铺满；单条：居中一条。
+    enum Arrangement: Sendable { case tiled, single }
+    enum Spacing: Sendable { case sparse, medium, dense }
+    var text: String
+    /// 字号，原图像素。
+    var size: CGFloat
+    var arrangement = Arrangement.tiled
+    var ink = Ink.red
+    /// 字外加一圈反差色。
+    var isOutlined = false
+    /// 只对平铺有效。
+    var spacing = Spacing.medium
+    var opacity: CGFloat = 0.3
+
+    /// 从左上往右下倾斜。
+    static let angle = CGFloat.pi / 6
+    /// 平铺时相邻两条、相邻两行之间空出多少。
+    var gap: CGFloat {
+        switch spacing { case .sparse: size * 6; case .medium: size * 3; case .dense: size * 1.5 }
+    }
+    /// 画不出东西。
+    var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
+}
+
 /// 整个文档是一个值：撤销、重做、判断有没有未保存的修改都只是比较和存取这个值。
 struct Document: Equatable, Sendable {
     var marks: [Mark] = []
     /// 已取整。nil 即整张图。
     var crop: CGRect?
+    /// nil 即没有。空文字也存成 nil：画不出东西的水印不该占一步撤销，也不该算未保存。
+    var watermark: Watermark? {
+        get { stamp }
+        set { stamp = newValue?.isBlank == true ? nil : newValue }
+    }
+    private var stamp: Watermark?
+
+    init(marks: [Mark] = [], crop: CGRect? = nil, watermark: Watermark? = nil) {
+        self.marks = marks; self.crop = crop
+        self.watermark = watermark
+    }
 
     subscript(id: Mark.ID) -> Mark? { marks.first { $0.id == id } }
     mutating func replace(_ mark: Mark) { if let index = marks.firstIndex(where: { $0.id == mark.id }) { marks[index] = mark } }
