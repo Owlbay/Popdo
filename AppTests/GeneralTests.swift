@@ -46,13 +46,13 @@ import Testing
     }
 
     private func page(_ app: Composition, _ look: NSAppearance.Name = .aqua) -> Offstage {
-        Offstage(GeneralPage(appearance: app.appearance, login: app.login, favorites: app.favorites, version: "0.1.0").background(.page), width: 636, height: 560, look)
+        Offstage(GeneralPage(appearance: app.appearance, login: app.login, favorites: app.favorites).background(.page), width: 636, height: 560, look)
     }
-    @Test func 页上有版本号_登录项与常用项_拨开关真的改() async throws {
+    @Test func 登录项与常用项_版本号不在这页_拨开关真的改() async throws {
         let app = try launch(item), page = page(app)
         #expect(await eventually { page.texts.contains("4 / 4") })
-        for text in ["通用", "版本 0.1.0", "登录时启动", "菜单栏常用项"] { #expect(page.texts.contains(text), "缺 \(text)：\(page.texts)") }
-        #expect(!page.texts.contains("系统未允许"))
+        for text in ["通用", "登录时启动", "菜单栏常用项"] { #expect(page.texts.contains(text), "缺 \(text)：\(page.texts)") }
+        #expect(!page.texts.contains("系统未允许") && !page.texts.contains { $0.hasPrefix("版本") })
         item.refusal = .denied; item.refused = .needsApproval
         let node = try #require(page.elements.first { $0.label == "登录时启动" && [NSAccessibility.Role.checkBox.rawValue, "AXSwitch"].contains($0.role ?? "") })
         node.press()
