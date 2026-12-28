@@ -24,6 +24,9 @@
 |---|---|
 | [功能需求](../specs/native-toolkit/spec.md) | 首版全部功能；各模块设计在 [design/](../specs/native-toolkit/design/framework.md) |
 | [界面改版](../specs/interface/spec.md) | 名称、图标、界面与用词 |
+| [水印](../specs/watermark/spec.md) | 在图上铺一层自己的文字 |
+| [贴图上直接编辑](../specs/pin-editing/spec.md) | 不另开窗口，在贴图上标注 |
+| [截图拖放架](../specs/capture-shelf/spec.md) | 缩略图留在屏幕边上，拖到别处 |
 | [多语言](../specs/multilingual/spec.md) | 中文与英文，[译名表](../specs/multilingual/glossary.md) |
 | [搜索](../specs/search-navigation/spec.md)、[搜索补充](../specs/search-extras/spec.md) | 分类、逐层浏览、筛选、固定 |
 | [搜索模式](../specs/search-modes/spec.md) | 应用、文件等模式，Tab 切换，设置里选用与排序 |
