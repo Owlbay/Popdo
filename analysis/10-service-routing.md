@@ -2,7 +2,7 @@
 
 **例子**　用户用本机 Vision 读截图，再让 DeepL 翻译选中的两行。遇到难读的表格时，可以只把这一次 OCR 改为本机视觉模型。需要写回复时用语音输入，选择本机转写服务，校对后也可以把文字交给同一翻译面板。更换 OCR 引擎不改变语音和翻译配置。
 
-[总览](../README.md) · [识字与模型翻译](03-ocr-translation.md) · [翻译 API](08-translation-apis.md) · [语音输入](09-voice-input.md)
+[总览](README.md) · [识字与模型翻译](03-ocr-translation.md) · [翻译 API](08-translation-apis.md) · [语音输入](09-voice-input.md)
 
 ## 配置与调用职责
 

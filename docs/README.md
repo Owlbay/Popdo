@@ -1,0 +1,45 @@
+# 文档入口
+
+## 现状与检查
+
+| 文档 | 内容 |
+|---|---|
+| [能力测试清单](../Verification/device-tests.md) | 真机上要测的 111 项，逐项写做法与结果 |
+| [分阶段检查](../Verification/StageReports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../Verification/StageReports/T07.md) |
+| [多语言的检查与脚本](../Verification/Languages/README.md) | 界面句子怎样取字、并表、出图对比 |
+
+## 设计
+
+| 文档 | 内容 |
+|---|---|
+| [界面设计稿](../design/README.md) | 全部画板的源文件与生成办法，含 logo 与应用图标 |
+| [画板清单](../design/boards.md) | 每张画板的名称，由脚本生成 |
+
+## 规格
+
+每份规格写目标、已拍板决策与验收标准，是那个功能的唯一依据；任务卡在各自的 `tasks/`。
+
+| 规格 | 管什么 |
+|---|---|
+| [功能需求](../specs/native-toolkit/spec.md) | 首版全部功能；各模块设计在 [design/](../specs/native-toolkit/design/framework.md) |
+| [界面改版](../specs/interface/spec.md) | 名称、图标、界面与用词 |
+| [多语言](../specs/multilingual/spec.md) | 中文与英文，[译名表](../specs/multilingual/glossary.md) |
+| [搜索](../specs/search-navigation/spec.md)、[搜索补充](../specs/search-extras/spec.md) | 分类、逐层浏览、筛选、固定 |
+| [剪贴板历史](../specs/clipboard-unlimited/spec.md) | 不限保留、占用与清理 |
+| [翻译服务](../specs/free-translation/spec.md) | 谷歌、微软、小牛、LibreTranslate |
+| [查快捷键](../specs/shortcut-map/spec.md) | 列出全部快捷键与冲突 |
+| [鼠标](../specs/mouse-scroll/spec.md) | 反转方向与平滑滚动，[真机试验记录](../specs/mouse-scroll/trial.md) |
+| [改名](../specs/rename-popdo/spec.md) | 从旧名改到 Popdo，与旧数据的搬法 |
+
+## 调研
+
+| 文档 | 内容 |
+|---|---|
+| [调研总览](../analysis/README.md) | 同类产品比较、首版的取舍与优先级，2026-12-22 |
+| [HapiGo](../Hapigo.md)、[PixPin](../PixPin.md) | 两款重点参考产品的逐项分析 |
+| [搜索与剪贴板](../analysis/01-search-clipboard.md)、[文件索引实测](../analysis/07-file-index.md) | 索引范围、剪贴板双向处理 |
+| [截图与编辑](../analysis/02-capture-editor.md)、[录屏与动图](../analysis/04-recording.md) | 标注、长截图、系统音与编码 |
+| [识字与翻译](../analysis/03-ocr-translation.md)、[翻译 API](../analysis/08-translation-apis.md)、[语音输入](../analysis/09-voice-input.md)、[服务设置](../analysis/10-service-routing.md) | 本机与外接服务的选择 |
+| [插件开关](../analysis/05-plugins.md)、[性能与隐私的检验](../analysis/06-benchmarks.md) | 关掉后还能用什么，怎样算轻 |
+| [窗口管理](../analysis/11-window-management.md) | Rectangle 的功能与键位 |
+| [首版需求的阅读版](../PRD.html) | 2026-12-22 生成，已经过时，以功能需求为准 |

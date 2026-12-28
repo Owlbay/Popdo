@@ -1,6 +1,6 @@
 # Rectangle 与 macOS 窗口管理
 
-[返回总览](../README.md) · [需求原稿第 7 节](../specs/native-toolkit/spec.md)
+[返回总览](README.md) · [需求原稿第 7 节](../specs/native-toolkit/spec.md)
 
 **举例**　正在用 Rectangle 的人可以先只开启 Popdo 的窗口菜单，用命令搜索「右半屏」调整当前编辑器。确认顺手后，再选择一组没有冲突的快捷键。拖动吸附可以继续由 Rectangle 负责。
 

@@ -2,7 +2,7 @@
 
 **例子**　在英文报错里，第一行是账号，第二行是 “Permission denied”。框选两行后只勾选第二行，用系统翻译得到「权限被拒绝」。若想看适合技术文档的译法，再手动选模型，确认预览中只有第二行和必要的翻译指令。这条路径用内置 Vision 识字，翻译服务只看到确认过的文字。若改用外接 OCR，则必须先把账号裁掉或实色遮住，再核对要发送的整张图。识字后才取消勾选第一行，已经来不及阻止 OCR 服务看到账号。
 
-[返回总览](../README.md) · [剪贴板与选取](01-search-clipboard.md) · [截图与标注](02-capture-editor.md) · [各家翻译 API](08-translation-apis.md) · [语音输入](09-voice-input.md) · [设计草案](../specs/native-toolkit/spec.md)
+[返回总览](README.md) · [剪贴板与选取](01-search-clipboard.md) · [截图与标注](02-capture-editor.md) · [各家翻译 API](08-translation-apis.md) · [语音输入](09-voice-input.md) · [设计草案](../specs/native-toolkit/spec.md)
 
 ## 1. 入口、依赖与结果
 

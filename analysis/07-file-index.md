@@ -2,7 +2,7 @@
 
 **同一份文件，两种结果。** 在这台 Mac 上，系统检索没有找到已经存在的 `MacToolkit/PixPin.md`。本机 Cometixy 输入 `pixpin.md` 后返回 1 条，文件名和项目目录都正确。**建议保留 Spotlight 正文能力，并为文件名、路径增加可独立工作的目录索引。** 无需为了使用工具更改系统设置。
 
-[总览](../README.md) · [原搜索与剪贴板设计](01-search-clipboard.md) · [设计草案](../specs/native-toolkit/spec.md)
+[总览](README.md) · [原搜索与剪贴板设计](01-search-clipboard.md) · [设计草案](../specs/native-toolkit/spec.md)
 
 ## 证据和边界
 
