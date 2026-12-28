@@ -81,7 +81,7 @@ extension OSSignposter {
             },
             reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }))
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
-        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
+        searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), modes: composition.searchModes, notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
         let settings = composition.makeSettings(autosaveName: PopdoSettingsWindow.savedName) { [weak self] in self?.restart() }
         self.settings = settings
         // 菜单栏图标已经有了，功能一个都还没启动。报到之后旧版就退出，再出错归恢复模式管。

@@ -51,8 +51,8 @@ import Updates
     private(set) var update: [(SearchBatch) -> Void] = []
     /// 每次查询交出的任务，只等着被取消。
     private(set) var tasks: [Task<Void, Never>] = []
-    init(_ id: String, order: Int = 0, understandsTokens: Bool = false, categories: Set<SearchCategory> = []) {
-        descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens, categories: categories)
+    init(_ id: String, order: Int = 0, understandsTokens: Bool = false, answersBlank: Bool = false, categories: Set<SearchCategory> = []) {
+        descriptor = SearchSourceDescriptor(id: id, title: id, order: order, understandsTokens: understandsTokens, categories: categories, answersBlank: answersBlank)
     }
     func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         requests.append(request); targets.append(target); self.update.append(update)
@@ -273,8 +273,26 @@ extension Composition {
 }
 extension SearchPanel {
     /// 不看失败提示的用例用它：真要提示就是出错了，不弹窗，记成失败。
-    convenience init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(), target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }) {
-        self.init(center: center, sources: sources, images: images, target: target, ask: { Issue.record("不该弹提示窗：\($0.messageText)"); return .cancel })
+    convenience init(center: any CommandCenter, sources: [any SearchSource], modes: SearchModes = .everything, images: SearchImages = SearchImages(), target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }) {
+        self.init(center: center, sources: sources, modes: modes, images: images, target: target, ask: { Issue.record("不该弹提示窗：\($0.messageText)"); return .cancel })
+    }
+    /// 与模式无关的用例不写模式。
+    convenience init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages(), mouse: any MouseWatch = SystemMouse(),
+                     target: @escaping () -> ScreenTarget? = { ScreenTargets.frontWindow() }, notices: (any Notices)? = nil, ask: @escaping PluginCenterDialogs.Ask) {
+        self.init(center: center, sources: sources, modes: .everything, images: images, mouse: mouse, target: target, notices: notices, ask: ask)
+    }
+}
+extension SearchModel {
+    convenience init(center: any CommandCenter, sources: [any SearchSource], images: SearchImages = SearchImages()) { self.init(center: center, sources: sources, modes: .everything, images: images) }
+}
+extension SearchModes {
+    /// 五个都开着，「全部」在最前：多数搜索用例看的是分组，停在「全部」才有。看默认配置的在「搜索模式」里。
+    static var everything: SearchModes { of(["all", "apps", "folders", "files", "commands"]) }
+    /// 开着的照这个次序，别的都关着。
+    static func of(_ on: [String]) -> SearchModes {
+        let modes = SearchModes(preferences: ProviderBench.Store())
+        modes.change { $0 = SearchModeChoice(order: on, on: on) }
+        return modes
     }
 }
 extension UserDefaults {

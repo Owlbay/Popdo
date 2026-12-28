@@ -164,8 +164,8 @@ struct Screen {
             "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"] + ["Drive", "Ledger", "Meter", "Q4", "Q5", "Contracts", "Archive", "PDF", "pdf", "Report", "Open", "With", "Show", "Move", "Rename", "zzzz", "example.com", "Command"]),
             "搜索-命令": Screen(panel + ["App/FavoriteCommands", host, contracts] + capture, made: ["Popdo", "架子", "显示", "钉住"]),
             "常用项": Screen(["App/FavoriteCommands", look, host] + capture + record + plugin("Clipboard", "OCR", "Translate"), made: ["架子", "显示"]),
-            // 「Tab」是进入文件夹的键帽，「led」是打进去的字，「/ 应用」是测试的应用文件夹。
-            "搜索插件": found(), "搜索插件-动作-文件夹": found("Tab"), "搜索插件-应用": found("/ 应用"), "搜索插件-动作-应用": found("/ 应用", "led"),
+            // 「led」是打进去的字，「/ 应用」是测试的应用文件夹。
+            "搜索插件": found(), "搜索插件-动作-文件夹": found(), "搜索插件-应用": found("/ 应用"), "搜索插件-动作-应用": found("/ 应用", "led"),
             // 「警告」「简介」是系统给图标的名字。
             "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
             "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),

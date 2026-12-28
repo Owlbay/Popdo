@@ -47,6 +47,92 @@ import Testing
         #expect(await eventually { app.pluginCenter.landing == nil && bench.model.revealed == nil })   // 没指明哪个用途，就不再标着上次的
     }
 
+    // MARK: 从别处直接来添加
+
+    /// 带着去处打开页面。宿主视图不进窗口，表单只在模型里，不会真的弹出来。
+    private func page(_ model: ProviderSettingsModel, _ app: Composition, _ landing: SettingsLanding? = nil) -> NSView {
+        app.pluginCenter.landing = landing
+        let page = NSHostingView(rootView: ServicesPage(model, center: app.pluginCenter))
+        page.frame = CGRect(x: 0, y: 0, width: 636, height: 560); page.layoutSubtreeIfNeeded()
+        return page
+    }
+    /// 页面已经开着时再给一个去处，等它取走。不在窗口里的视图不会自己刷新，要再排一遍版。
+    private func arrives(_ page: NSView, _ app: Composition, _ landing: SettingsLanding) async -> Bool {
+        app.pluginCenter.landing = landing
+        return await eventually { page.layoutSubtreeIfNeeded(); return app.pluginCenter.landing == nil }
+    }
+    private func place(_ purpose: String, _ kinds: [String]) -> SettingsLanding { SettingsLanding(page: "services", anchor: purpose, adding: kinds) }
+
+    @Test func 直接来添加_能选的不止一种_只列这些_停在第一种() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), page = page(bench.model, app, place("translate", ["youdao", "deepl", "没有这种"]))   // 页面刚出现
+        #expect(await eventually { app.pluginCenter.landing == nil && bench.model.sheet != nil })
+        let sheet = try #require(bench.model.sheet)
+        #expect(sheet.kinds.map(\.id) == ["deepl", "youdao"] && sheet.kind == "deepl" && sheet.form == nil && bench.model.revealed == .translate)
+        bench.model.proceed()
+        #expect(sheet.form?.title == "DeepL" && sheet.form?.purpose == .translate)
+        bench.model.close()
+        #expect(bench.model.revealed == .translate)   // 表单收起后标记还在，接着就能选首选
+        // 页面已经开着，再来一次；没指明类型就是这个用途的全部。
+        #expect(await arrives(page, app, place("translate", [])))
+        #expect(bench.model.sheet?.kinds.map(\.id) == ["deepl", "youdao", "model"])
+        bench.model.sheet?.kind = "model"; bench.model.proceed()
+        #expect(bench.model.sheet?.form?.purpose == .translate && bench.sent == 0 && bench.reviewer.asked.isEmpty && bench.asked.isEmpty)
+        withExtendedLifetime(page) {}
+    }
+    @Test func 直接来添加_只有一种_直接是它的表单_用于预选带来的用途() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), page = page(bench.model, app, place("translate", ["model"]))
+        #expect(await eventually { bench.model.sheet?.form != nil })
+        let form = try #require(bench.model.sheet?.form)
+        #expect(form.title == "模型接口" && form.purpose == .translate && form.kind.uses == [.ocr, .translate, .transcribe] && bench.model.revealed == .translate)
+        form.purpose = .transcribe
+        #expect(form.purpose == .transcribe)   // 仍可以改
+        bench.model.close()
+        #expect(await arrives(page, app, place("ocr", ["paddleocr"])))   // 页面已经开着
+        #expect(bench.model.sheet?.form?.title == "PaddleOCR" && bench.model.revealed == .ocr && bench.sent == 0)
+        withExtendedLifetime(page) {}
+    }
+    @Test func 直接来添加_一种也没有_只标出用途() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), page = page(bench.model, app)
+        for kinds in [["没有这种"], ["whisper.cpp"]] {   // 不认得的编号；认得，但不能用于翻译
+            bench.model.reveal(nil)
+            #expect(await arrives(page, app, place("translate", kinds)))
+            #expect(bench.model.sheet == nil && bench.model.revealed == .translate, "\(kinds)")
+        }
+        withExtendedLifetime(page) {}
+    }
+    @Test func 直接来添加_已经有表单或列表开着_原样不动() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), page = page(bench.model, app), form = bench.form()
+        for kinds in [["model"], ["deepl", "youdao"]] {
+            #expect(await arrives(page, app, place("translate", kinds)))
+            #expect(bench.model.sheet?.form === form && form.purpose == .ocr)
+            #expect([.name, .address, .secret, .model].map(form.text) == ["视觉模型", "https://vision.example.invalid/v1", ProviderBench.key, "demo-vision-7b"])
+        }
+        bench.model.close(); bench.model.add()
+        let sheet = try #require(bench.model.sheet)
+        sheet.kind = "whisper.cpp"
+        #expect(await arrives(page, app, place("translate", ["model"])))
+        #expect(bench.model.sheet === sheet && sheet.kind == "whisper.cpp" && sheet.form == nil)
+        withExtendedLifetime(page) {}
+    }
+    @Test func 直接来添加_用途不认得_只打开这一页() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), page = page(bench.model, app, place("没有这个", ["deepl", "model"]))
+        #expect(await eventually { app.pluginCenter.landing == nil })
+        #expect(bench.model.sheet == nil && bench.model.revealed == nil)
+        withExtendedLifetime(page) {}
+    }
+    /// 用正式登记的类型。
+    @Test func 从翻译接口来正好是六家_页上自己的添加照旧全列() throws {
+        let bench = ProviderBench(), app = app(bench.secrets), model = ProviderSettingsModel(directory: app.providers, ask: { _, _ in .cancel }, window: { nil })
+        model.start(); defer { model.stop() }
+        model.add(for: "translate", only: ["deepl", "youdao", "google", "azure", "niutrans", "libretranslate"])
+        #expect(model.sheet?.kinds.map(\.title) == ["DeepL", "有道", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"] && model.sheet?.kind == "deepl")
+        model.close()
+        model.add()
+        #expect(model.sheet?.kinds.map(\.title) == ["DeepL", "有道", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate", "模型接口", "PaddleOCR", "whisper.cpp"] && model.sheet?.kind == "deepl")
+        model.sheet?.kind = "model"; model.proceed()
+        #expect(model.sheet?.form?.purpose == .ocr)   // 没有带来用途，仍取第一种
+    }
+
     // MARK: 只用系统自带
 
     @Test func 没有进行中的请求就不问_拨关也不重发() async throws {
@@ -228,17 +314,33 @@ import Testing
 @MainActor @Suite(.serialized, .ownsScreen) final class 服务页上屏 {
     private let folder = temporaryFolder(), desk = FakeDesk(), bench = ProviderBench()
     deinit { try? FileManager.default.removeItem(at: folder) }
-    private func present() throws -> (PopdoSettingsWindow, NSWindow) {
+    /// - Parameter landing: 开窗之前就放好的去处。
+    private func present(at landing: SettingsLanding? = nil) throws -> (PopdoSettingsWindow, NSWindow, PluginCenterModel) {
         let app = Composition(shell: RecordingShell(), defaults: UserDefaults.fresh, dataFolder: folder, permissions: NoPermissions(), focus: desk.focus, secrets: bench.secrets), model = bench.model
         let settings = PopdoSettingsWindow(focus: desk.focus, autosaveName: "") {
             [SidebarEntry("services", "服务", symbol: "server.rack", section: .general) { ServicesPage(model, center: app.pluginCenter) }]
         }
+        app.pluginCenter.landing = landing
         settings.present("services")
-        return (settings, try #require(settings.window))
+        return (settings, try #require(settings.window), app.pluginCenter)
+    }
+
+    @Test func 直接来添加_窗口刚打开与已经开着_表单都挂在设置窗上() async throws {
+        let (settings, window, center) = try present(at: SettingsLanding(page: "services", anchor: "translate", adding: ["deepl", "youdao"])); defer { window.close() }
+        try #require(await eventually { window.attachedSheet?.isKeyWindow == true })
+        #expect(window.isVisible && bench.model.sheet?.kinds.map(\.id) == ["deepl", "youdao"])
+        press(53, "\u{1b}", in: window.attachedSheet!)
+        try #require(await eventually { window.attachedSheet == nil && self.bench.model.sheet == nil })
+        center.landing = SettingsLanding(page: "services", anchor: "translate", adding: ["model"])
+        try #require(await eventually { window.attachedSheet?.isKeyWindow == true })
+        #expect(bench.model.sheet?.form?.purpose == .translate && bench.sent == 0)
+        bench.model.close()
+        #expect(await eventually { window.attachedSheet == nil })
+        withExtendedLifetime(settings) {}
     }
 
     @Test func 选类型用上下键与回车_Esc收起() async throws {
-        let (settings, window) = try present(); defer { window.close() }
+        let (settings, window, _) = try present(); defer { window.close() }
         #expect(await eventually { window.isKeyWindow })
         bench.model.add()
         try #require(await eventually { window.attachedSheet?.isKeyWindow == true })
@@ -253,7 +355,7 @@ import Testing
         withExtendedLifetime(settings) {}
     }
     @Test func 测试中按Esc只停测试_表单留着() async throws {
-        let (settings, window) = try present(); defer { window.close() }
+        let (settings, window, _) = try present(); defer { window.close() }
         let form = bench.form(.deepL, [.secret: ProviderBench.key])
         try #require(await eventually { window.attachedSheet?.isKeyWindow == true })
         let sheet = window.attachedSheet!

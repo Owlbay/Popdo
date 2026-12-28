@@ -208,7 +208,7 @@ import Words
         try app.runtime.enable(["ocr.text"]); #expect(store.shown.count == old)                       // 页面不在就不跟
     }
     @Test func 拖过半行才换位_不出头尾() {
-        func place(_ from: Int, _ moved: CGFloat) -> Int { FavoritesSection.place(from, moved: moved, of: 4) }
+        func place(_ from: Int, _ moved: CGFloat) -> Int { RowDrag<ActionID>.place(from, moved: moved, of: 4) }
         #expect(place(2, -7) == 2 && place(2, -21) == 1 && place(1, 60) == 2 && place(0, -300) == 0 && place(3, 300) == 3)
     }
     @Test func 那一组的文字与按钮() async throws {

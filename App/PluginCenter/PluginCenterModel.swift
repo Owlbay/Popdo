@@ -54,6 +54,8 @@ struct HostPreference: Identifiable {
 struct SettingsLanding: Equatable {
     let page: String
     var component: ComponentID?, anchor: String?, argument: String?
+    /// 「服务」页用：要添加的服务类型编号，空是 `anchor` 那个用途的全部类型；nil 是不添加。
+    var adding: [String]?
 }
 extension ComponentManifest {
     /// 离了就用不成的权限。同一项既必需又可选时算必需。
