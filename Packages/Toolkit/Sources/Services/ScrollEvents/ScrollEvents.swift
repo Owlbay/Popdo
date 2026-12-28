@@ -114,7 +114,7 @@ public protocol ScrollSession: AnyObject, Sendable {
     /// - Parameter owner: 作废时等于 `cancel()`。
     /// - Throws: 已有会话在用、或上一个还没收尾完时抛 `.busy(占用者, nil)`。
     func begin(_ policy: ScrollPolicy, for owner: Owner, onChange: @escaping @MainActor (ScrollState) -> Void) throws(ActionError) -> any ScrollSession
-    /// 可能也在改滚动的其他应用的名称。
+    /// 可能也在改滚动的其他应用的名称。每次现读系统的清单，不留着，也不自己看变化。
     func rivals() -> [String]
 }
 

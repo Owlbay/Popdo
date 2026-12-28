@@ -3,13 +3,13 @@ import Contracts
 /// 全应用唯一的滚动事件服务，在 App 的 `ScrollEvents+Registration.swift` 里登记。没有会话时没有线程、没有定时器、没有拦截器，也不听系统事件。
 @MainActor public final class ScrollCenter: ScrollEventsService {
     private struct Seat { let run: ScrollRun, component: ComponentID, watches: [Subscription] }
-    private let kit: ScrollKit, events: any SystemEvents, trustChanges: () -> ChangeSignal?
+    private let kit: ScrollKit, events: any SystemEvents, trustChanges: () -> ChangeSignal?, list: any ScrollTapList
     private var seat: Seat?
 
     /// - Parameter trustChanges: 授权可能变了的信号，与组件从 `PermissionGate.changes` 收到的是同一个。每次开始时现取。
     public convenience init(events: any SystemEvents, trustChanges: @escaping () -> ChangeSignal?) { self.init(kit: .system, events: events, trustChanges: trustChanges) }
-    init(kit: ScrollKit, events: any SystemEvents, trustChanges: @escaping () -> ChangeSignal? = { nil }) {
-        self.kit = kit; self.events = events; self.trustChanges = trustChanges
+    init(kit: ScrollKit, events: any SystemEvents, trustChanges: @escaping () -> ChangeSignal? = { nil }, list: any ScrollTapList = SystemTapList()) {
+        self.kit = kit; self.events = events; self.trustChanges = trustChanges; self.list = list
     }
 
     public func begin(_ policy: ScrollPolicy, for owner: Owner, onChange: @escaping @MainActor (ScrollState) -> Void) throws(ActionError) -> any ScrollSession {
@@ -34,6 +34,5 @@ import Contracts
         run.open()
         return run
     }
-    /// 读系统的拦截器清单由 T10 接上，在那之前一个也不报。
-    public func rivals() -> [String] { [] }
+    public func rivals() -> [String] { list.rivals() }
 }

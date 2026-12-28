@@ -196,6 +196,20 @@ import ToolkitTestSupport
         #expect(rig.taps.builds == builds && run.state == .failed)
         await close(run)
     }
+    /// 用户点「重新开始」就是停掉旧的再开一个，又能重开 3 次。
+    @Test func 重新开始后重开次数归零() async throws {
+        for _ in 0..<2 {
+            let (run, _) = try await rig.running(), builds = rig.taps.builds
+            for index in 1...4 {
+                try #require(rig.taps.ports.last).breakDown()
+                run.review()
+                try #require(await eventually { run.state != .starting && run.isIdle })
+                #expect(run.state == (index == 4 ? .failed : .running))
+            }
+            #expect(rig.taps.builds == builds + 3)
+            await close(run)
+        }
+    }
     @Test func 隔够60秒重新算() async throws {
         let (run, port) = try await rig.running()
         for _ in 0..<8 {

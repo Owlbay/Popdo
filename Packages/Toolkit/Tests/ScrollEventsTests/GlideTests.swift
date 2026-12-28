@@ -686,6 +686,22 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         }
         await close(run)
     }
+    /// 自己的窗口与别的应用一样处理：反转、平滑照做，绕回来的小步认得出是自己发的，不再接一遍。
+    @Test func 目标是自己时照常平滑_小步绕回来放行() async throws {
+        let (run, port, clock) = try await ready()
+        await rig.apps.set([RunningApp(pid: getpid(), bundleID: "local.popdo", path: nil)])
+        echo(port)
+        let first = tick(60, to: getpid())
+        #expect(port.swallows(first) && ScrollDeltas(first).pixels.vertical == -60)
+        clock.beat(6)
+        #expect(await eventually { port.now.passed == 7 })     // 证明时钟的那一格，加六个小步
+        #expect(steps.count == 6 && steps.allSatisfy { $0.pid == getpid() && ScrollWheel.kind(of: $0.event) == .marked } && rig.poster.total == -60)
+        #expect(port.now.swallowed == 1 && !clock.isRunning)
+        // 标记没了、只剩来源是自己，也认得出。
+        let own = bare(steps[0], from: Int64(getpid()))
+        #expect(ScrollWheel.kind(of: own) == .own && !port.swallows(own) && ScrollDeltas(own) == steps[0].deltas && steps.count == 6)
+        await close(run)
+    }
     @Test(arguments: ["出帧", "投递"]) func 卡在出帧或投递里_看护从外面断开(_ place: String) async throws {
         let latch = Latch(), isOn = Mutexed(false)
         var glide = Half()
