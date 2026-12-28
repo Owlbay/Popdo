@@ -256,6 +256,17 @@
 | 刷新应用列表 | Refresh App List | 动作 `search.apps.refresh` | reload apps, rescan apps | 100 | main | — |
 | 管理应用别名… | Manage App Aliases… | 动作 `search.apps.aliases` | alias, nickname, app nicknames | 134 | main | — |
 
+### 常用短语
+
+功能名与组名用复数 Snippets，行尾的小标签单指一条，见第 3 节。用户 2026-12-28 定。
+
+| 中文 | 英文 | 用在哪 | 英文别名 | 宽 | 来源 | 备注 |
+|---|---|---|---|---|---|---|
+| 常用短语 | Snippets | 功能 `phrases`；组件 `phrases.list` | — | 53 | feat/phrases | 功能名与组件同名 |
+| 短语 | Snippets | 搜索来源 `phrases`、设置页的组名 | — | 53 | feat/phrases | — |
+| 新建短语… | New Snippet… | 动作 `phrases.list.new` | phrase, canned text, text snippet | 87 | feat/phrases | 中文别名「片段、常用语、快捷短语、模板」 |
+| 准备短语 | Prepare Snippets | 动作 `phrases.list.prepare` | — | 104 | feat/phrases | 只给设置页用，搜不到 |
+
 ### 查快捷键
 
 | 中文 | 英文 | 用在哪 | 英文别名 | 宽 | 来源 | 备注 |
@@ -376,6 +387,7 @@
 | 没录完的视频 | Unfinished Recordings | `UnfinishedRow.swift:24`、`VideoComponent.swift:26、27`（3 处） | main | — |
 | 动作或按键 | Action or keys | `ShortcutSearchField.swift:16`、`MapPanel.swift:19`、`MapView.swift:16`（3 处） | main | 输入框里的提示 |
 | 空格 | Space | `KeyCombo+Text.swift:27`、`PlaybackBar.swift:86、87`、`GIFPanel.swift:192、193`（5 处） | main | 键名 |
+| 还没有短语 | No Snippets | `PhrasesSection.swift` | feat/phrases | 设置页里一条也没有时 |
 
 ### 状态
 
@@ -463,6 +475,7 @@
 | 已录 %@，放弃后无法找回。 | %@ recorded. You can’t get it back after discarding. | `GIFResult.swift:225`、`GIFTake.swift:155`、`Take.swift:137` 等（4 处） | main | %@ 是时长 |
 | 不保存就会丢失。 | It will be lost if you don’t save it. | `PluginCenterDialogs.swift:40`、`EditorWindow.swift:448`、`LongResult.swift:220` 等（5 处） | main | — |
 | 不含刚才的标注和遮挡 | Your markup and redactions aren’t included | `ScrollComponent.swift:55`、`GIFComponent.swift:126`、`VideoComponent.swift:101`（3 处） | main | — |
+| 短语读不出来 | Can’t Read Snippets | 搜索面板的提示、`PhrasesSection.swift` | feat/phrases | — |
 
 ### 权限名（跟系统语言）
 
@@ -542,6 +555,8 @@
 | 改密钥… | Change App Secret… | `secret.app.change` | `ProviderDialogs.swift`、`PanelCopy.swift` | 同上，按钮 |
 | 去申请 | Installation Guide | `service.install` | `ProviderFormSheet.swift` | LibreTranslate 要自己装，点开的是安装说明 |
 | 快捷键 | Shortcut | `shortcut.one` | `CommandSource.swift:32` | 搜索结果详情里单个组合键的标签：快捷键 ⌃⌘S |
+| 短语 | Snippet | `phrase.tag` | `PhrasesComponent.swift` | 搜索结果行尾的小标签，单指这一条 |
+| 去设置 | Open Settings | `notice.settings` | `PhrasesComponent.swift` | 搜索面板里「短语读不出来」那一行的按钮；「去」不译，但单写 Settings 不像按钮 |
 
 规格第 1 节点名的五个字，`关闭`、`打开`、`保存` 在上面。另外两个现在不用另起键名：整条就是「录制」的四处都是名词 Recording；整条就是「中」的四处都是中等 Medium，「居中」是另一个词。
 

@@ -156,6 +156,25 @@
 | CaptureDark | 深色 · 截图 · 已选定 | 1200 × 720 |
 | EditorDark | 深色 · 编辑 | 980 × 600 |
 
+## 常用短语
+
+| 名称 | 内容 | 尺寸 |
+|---|---|---|
+| PhraseSearch | 搜索 · 短语 | 760 × 295 |
+| PhraseSearchStates | 短语在搜索里的状态 | 1288 × 880 |
+| PhraseSet | 设置 · 常用短语 | 900 × 640 |
+| PhraseSetEmpty | 设置 · 还没有短语 | 900 × 640 |
+| PhraseSetBad | 设置 · 短语读不出来 | 900 × 640 |
+| PhraseForm | 新建与编辑短语 | 1396 × 450 |
+| PhraseAsk | 关着、新版存的与询问 | 1100 × 660 |
+| PhraseSearchDark | 深色 · 搜索 · 短语 | 760 × 295 |
+| PhraseSearchStatesDark | 深色 · 短语在搜索里的状态 | 1288 × 880 |
+| PhraseSetDark | 深色 · 设置 · 常用短语 | 900 × 640 |
+| PhraseSetEmptyDark | 深色 · 设置 · 还没有短语 | 900 × 640 |
+| PhraseSetBadDark | 深色 · 设置 · 短语读不出来 | 900 × 640 |
+| PhraseFormDark | 深色 · 新建与编辑短语 | 1396 × 450 |
+| PhraseAskDark | 深色 · 关着、新版存的与询问 | 1100 × 660 |
+
 ## 剪贴板
 
 | 名称 | 内容 | 尺寸 |
