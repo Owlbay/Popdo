@@ -162,9 +162,9 @@ import ToolkitTestSupport
     @Test func 清单与设计一致() {
         let manifest = OcrComponent.manifest
         #expect(manifest.id == "ocr.text" && manifest.enabledByDefault && manifest.provides == ["ocr.text"] && manifest.background == nil && manifest.storedData.isEmpty)
-        #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图 OCR", "框选取字并复制", "识别剪贴板图片"])
-        #expect(manifest.actions.filter { $0.entries.contains(.search) }.map(\.id) == [OcrID.region, OcrID.quickCopy, OcrID.clipboard])
-        #expect(manifest.actions.filter { !$0.permissions.isEmpty }.map(\.id) == [OcrID.region, OcrID.quickCopy])
+        #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图 OCR", "框选取字并复制", "框选公式转 LaTeX", "识别剪贴板图片"])
+        #expect(manifest.actions.filter { $0.entries.contains(.search) }.map(\.id) == [OcrID.region, OcrID.quickCopy, OcrID.formula, OcrID.clipboard])
+        #expect(manifest.actions.filter { !$0.permissions.isEmpty }.map(\.id) == [OcrID.region, OcrID.quickCopy, OcrID.formula])
         let collect = manifest.actions.first { $0.id == OcrID.recognize }
         #expect(collect?.effects.isEmpty == true && collect?.requires.isEmpty == true && collect?.followsSource == true)
     }

@@ -9,11 +9,11 @@ func service(_ name: String, _ deps: [Target.Dependency] = []) -> Target {
     .target(name: name, dependencies: ["Words", "Contracts"] + deps, path: "Sources/Services/\(name)")
 }
 /// 组件只准依赖契约、所需服务、共享外观和本插件公共部分，不得出现别的组件。services 就是它可以导入的全部服务与共享目标，由 DependencyTests 核对。
-func component(_ name: String, path: String, services: [Target.Dependency] = []) -> Target {
-    .target(name: name, dependencies: ["Words", "Contracts"] + services, path: "Sources/Plugins/\(path)")
+func component(_ name: String, path: String, services: [Target.Dependency] = [], resources: [Resource]? = nil) -> Target {
+    .target(name: name, dependencies: ["Words", "Contracts"] + services, path: "Sources/Plugins/\(path)", resources: resources)
 }
-func tests(_ name: String, _ deps: [Target.Dependency]) -> Target {
-    .testTarget(name: name, dependencies: ["Contracts", "ToolkitTestSupport"] + deps, path: "Tests/\(name)")
+func tests(_ name: String, _ deps: [Target.Dependency], resources: [Resource]? = nil) -> Target {
+    .testTarget(name: name, dependencies: ["Contracts", "ToolkitTestSupport"] + deps, path: "Tests/\(name)", resources: resources)
 }
 
 let package = Package(
@@ -47,7 +47,7 @@ let package = Package(
             "CaptureScroll",
             "CaptureShelf",
             "ClipboardHistory",
-            "OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal",
+            "OCRCommon", "OCRVision", "OCRQuickCopy", "OCRFormula", "OCRExternal",
             "TranslateCommon", "TranslatePanel", "TranslateSystem", "TranslateModel", "TranslateAPI", "TranslateDeepL", "TranslateYoudao",
             "TranslateGoogle", "TranslateAzure", "TranslateNiu", "TranslateLibre",
             "SpeechCommon", "SpeechDictation", "SpeechInsert", "SpeechExternal",
@@ -104,6 +104,8 @@ let package = Package(
         component("OCRVision", path: "OCR/Vision", services: ["OCRCommon", "Selection", "Look"]),
         // 取字这一行不得出现 ExternalRequests：依赖检查凭它证明取字发不了网（QCK-06）。
         component("OCRQuickCopy", path: "OCR/QuickCopy", services: ["OCRCommon", "Selection", "Look"]),
+        // 公式模型 28 MB，编译好的原样拷进去；出处与转换办法见 specs/ocr-formula。
+        component("OCRFormula", path: "OCR/Formula", services: ["OCRCommon"], resources: [.copy("Model")]),
         component("OCRExternal", path: "OCR/External", services: ["OCRCommon", "ExternalRequests", "Providers"]),
         component("TranslateCommon", path: "Translate/Common"),
         component("TranslatePanel", path: "Translate/Panel", services: ["TranslateCommon", "Selection", "Look"]),
@@ -210,6 +212,7 @@ let package = Package(
         tests("OCRCommonTests", ["OCRCommon", "OCRTestSupport"]),
         tests("OCRVisionTests", ["OCRVision", "OCRCommon", "OCRTestSupport", "Selection", "Look"]),
         tests("OCRQuickCopyTests", ["OCRQuickCopy", "OCRCommon", "OCRTestSupport", "Selection", "Look"]),
+        tests("OCRFormulaTests", ["OCRFormula", "OCRCommon"], resources: [.copy("Pictures")]),
         tests("OCRExternalTests", ["OCRExternal", "OCRCommon", "OCRTestSupport", "ExternalRequests", "Providers"]),
         // 同上：拼在一起的只有这一处。
         tests("OCRFlowTests", ["OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal", "OCRTestSupport", "Selection", "ExternalRequests", "Providers"]),

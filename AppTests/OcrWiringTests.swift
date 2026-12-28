@@ -321,13 +321,13 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
 
     // MARK: 菜单、搜索、设置
 
-    @Test func 搜索找得到三个动作_交接与取消不混进来() throws {
+    @Test func 搜索找得到四个动作_交接与取消不混进来() throws {
         let app = try launch(), commands = try #require(app.makeSearchSources().first as? CommandSource)
         func found(_ text: String) -> [String] { commands.rows(text).map(\.id) }
-        for (text, id) in [("截图 OCR", OcrID.region), ("提取文字", OcrID.region), ("取字", OcrID.quickCopy), ("快速取字", OcrID.quickCopy), ("识别剪贴板图片", OcrID.clipboard), ("剪贴板 OCR", OcrID.clipboard), ("识字", OcrID.region), ("剪贴板识字", OcrID.clipboard)] {
+        for (text, id) in [("截图 OCR", OcrID.region), ("提取文字", OcrID.region), ("取字", OcrID.quickCopy), ("快速取字", OcrID.quickCopy), ("公式识别", OcrID.formula), ("LaTeX", OcrID.formula), ("识别剪贴板图片", OcrID.clipboard), ("剪贴板 OCR", OcrID.clipboard), ("识字", OcrID.region), ("剪贴板识字", OcrID.clipboard)] {
             #expect(found(text).first == id.rawValue, "\(text)：\(found(text))")
         }
-        #expect(Set(found("OCR") + found("取消 OCR") + found("校对")).filter { $0.hasPrefix("ocr.") }.isSubset(of: [OcrID.region, OcrID.quickCopy, OcrID.clipboard].map(\.rawValue)))
+        #expect(Set(found("OCR") + found("取消 OCR") + found("校对")).filter { $0.hasPrefix("ocr.") }.isSubset(of: [OcrID.region, OcrID.quickCopy, OcrID.formula, OcrID.clipboard].map(\.rawValue)))
     }
     /// 三份登记各自可有可无，再加上功能页的开关：别处出现的东西始终跟着走。
     @Test(arguments: 0..<8) func 三份登记任意组合_菜单_搜索_设置_交接都跟着(_ mask: Int) async throws {

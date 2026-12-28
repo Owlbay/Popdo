@@ -145,6 +145,37 @@ import ToolkitTestSupport
         try await bench.run(OcrID.quickCopy)
         #expect(clipboard.texts == ["https://example.com/a?b=1"] && isOffline && ocr?.windows.isEmpty == true)
     }
+
+    // MARK: 公式
+
+    private func formula(_ latex: String, _ confidence: Double) -> FakeOcrEngine {
+        let engine = FakeOcrEngine(.init(id: .init("formula"), title: "公式", symbol: "function", isOnDevice: true, needsConfirmation: false, givesLines: true), .success(.of([latex], confidence: confidence)))
+        bench.capabilities.register(.ocrFormula) { _ in engine }
+        return engine
+    }
+    @Test func 公式认得准_复制LaTeX_只用公式引擎() async throws {
+        let system = FakeOcrEngine(), engine = formula(#"\frac{a}{b}"#, 0.97)
+        WholeOcr.engine = system
+        select(TestImage.make())
+        try await bench.run(OcrID.formula, from: .hotkey)
+        #expect(clipboard.texts == [#"\frac{a}{b}"#] && engine.calls.count == 1 && system.calls.isEmpty && isOffline)
+        #expect(fakes.notices.visible.map(\.title) == ["已复制"] && fakes.notices.visible.first?.detail == #"\frac{a}{b}"# && bench.ledger.entries().isEmpty)
+    }
+    @Test func 公式拿不准_带着原图去校对_不动剪贴板() async throws {
+        let engine = formula("x^{2}", 0.4)
+        WholeOcr.engine = FakeOcrEngine()
+        select(TestImage.make())
+        try await bench.run(OcrID.formula)
+        let model = try #require(ocr?.windows.first?.model)
+        #expect(clipboard.texts.isEmpty && model.rows.map(\.text) == ["x^{2}"] && model.hasPicture && engine.calls.count == 1)
+        try await bench.runtime.disable([OcrID.component])
+        #expect(bench.ledger.entries().isEmpty)
+    }
+    @Test func 没有公式引擎_那个动作用不了_取字照常() {
+        select(TestImage.make())
+        #expect(bench.router.availability(of: OcrID.formula, kind: nil, from: .menu) != nil && bench.router.availability(of: OcrID.quickCopy, kind: nil, from: .menu) == nil)
+    }
+
     @Test func 取字框选时触发截图识字_不另开选区也不报忙() async throws {
         WholeOcr.engine = FakeOcrEngine()
         let selection = bench.addSelection(), task = try bench.router.start(Invocation(action: OcrID.quickCopy, source: .hotkey))

@@ -26,7 +26,7 @@ extension Composition {
         .scroll,
         .phrasesList,
         .clipboardHistory,
-        .ocrVision, .ocrQuickCopy, .ocrExternal,
+        .ocrVision, .ocrQuickCopy, .ocrFormula, .ocrExternal,
         .translatePanel, .translateSystem, .translateModel, .translateAPI, .translateVendors,
         .speechDictation, .speechInsert, .speechExternal,
         .recordCommon, .recordVideo, .recordGIF,
