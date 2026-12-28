@@ -32,17 +32,14 @@ final class ScrollRun: ScrollSession {
         var isAlive = false
         var state = ScrollState.starting, reopened: [UInt64] = [], waiters: [UUID: CheckedContinuation<Bool, Never>] = [:], watch: Watch?
     }
-    private final class PolicyBox: Sendable { let policy: ScrollPolicy; init(_ policy: ScrollPolicy) { self.policy = policy } }
 
     let queue = DispatchQueue(label: "local.popdo.scroll.watch", qos: .userInitiated), timings = ScrollTimings()
     private let owner: Owner, kit: ScrollKit
     /// 目标进程是哪个应用。
     let directory: ScrollDirectory
-    private let gate = Mutex(Gate()), isStopped = Atomic(false), misses = Atomic(0)
-    /// 还没被滚动线程取走的新规则。谁换出来归谁放掉，所以不用锁。
-    private let incoming = Atomic<Unmanaged<PolicyBox>?>(nil)
-    /// 正在用的规则。只有滚动线程碰；同一时刻只有一条，换代时前一条已经退出。
-    private nonisolated(unsafe) var current: PolicyBox
+    /// 一格怎么处理。换代时接着用同一份，直通的原因与投递标志都跟着它。
+    let drive: ScrollDrive
+    private let gate = Mutex(Gate()), isStopped = Atomic(false)
     /// 醒来以后还没核对过。
     private let isRebasing = Atomic(false)
     /// 醒来后从这时起重新算。只在看护队列上碰。
@@ -51,20 +48,22 @@ final class ScrollRun: ScrollSession {
     private let onGone: @MainActor (ScrollRun) -> Void
 
     @MainActor init(_ policy: ScrollPolicy, owner: Owner, kit: ScrollKit, onChange: @escaping @MainActor (ScrollState) -> Void, onGone: @escaping @MainActor (ScrollRun) -> Void) {
-        current = PolicyBox(policy); self.owner = owner; self.kit = kit; directory = ScrollDirectory(kit.apps); self.onChange = onChange; self.onGone = onGone
+        self.owner = owner; self.kit = kit; directory = ScrollDirectory(kit.apps); drive = ScrollDrive(policy, kit: kit, directory: directory); self.onChange = onChange; self.onGone = onGone
     }
-    deinit { incoming.exchange(nil, ordering: .acquiringAndReleasing)?.release() }
 
     // MARK: 给外面看的
 
-    var state: ScrollState { gate.withLock { $0.state } }
+    var state: ScrollState {
+        let state = gate.withLock { $0.state }
+        return state == .running ? drive.trouble.map(ScrollState.passthrough) ?? .running : state
+    }
     /// 已经关闭，滚动线程也退出了。
     var isGone: Bool { gate.withLock { !$0.isAlive } && isStopped.load(ordering: .acquiring) }
     /// 盒子里的端口与现在这一代，只供测试核对。
     var boxed: (any ScrollPort)? { gate.withLock { $0.port } }
     var turn: Turn? { gate.withLock { $0.turn } }
-    /// 改写后读回不对的次数。
-    var faults: Int { misses.load(ordering: .relaxed) }
+    /// 改写后读回不对、小步写不上标记的次数。
+    var faults: Int { drive.faults }
 
     // MARK: 开始
 
@@ -122,12 +121,15 @@ final class ScrollRun: ScrollSession {
         guard let port = turn.thread.perform({ build(turn) }) else { return }
         let loop = CFRunLoopGetCurrent()!
         let hold = turn.thread.perform {
+            drive.begin(on: turn.thread, isLive: { [self] in isLive(turn) }, onChange: { [self] in announce() }, askForClocks: { [self] in requestClocks(isRepair: true) })
+            requestClocks(isRepair: false)
             port.attach(to: loop)
             gate.withLock { if isLive(turn) { $0.state = .running } }
             announce()
             return owner.ledger.hold(label: tr("滚轮事件拦截"), for: owner)
         }
         turn.thread.run()
+        turn.thread.perform { drive.end() }
         turn.thread.perform {
             gate.withLock { gate in
                 port.invalidate()
@@ -231,6 +233,7 @@ final class ScrollRun: ScrollSession {
             if now > start, now - start > UInt64(Self.patience) * 1_000_000 { cut(turn) { _ in .failed }; return }
         }
         if let state = denial { cut(turn) { _ in state }; return }
+        judgePosting(isNews: false)
         let isOpen = gate.withLock { gate in
             guard isLive(turn), let port = gate.port else { return true }   // 还在建，或刚刚断开
             return port.isEnabled
@@ -254,27 +257,59 @@ final class ScrollRun: ScrollSession {
         return true
     }
 
-    // MARK: 规则
+    // MARK: 规则、余量、时钟与投递
 
     func update(_ policy: ScrollPolicy) {
-        // 换出来的是滚动线程还没取走的那份，没人用过，当场放掉。
-        incoming.exchange(Unmanaged.passRetained(PolicyBox(policy)), ordering: .acquiringAndReleasing)?.release()
-        clear()
+        drive.offer(policy)
+        nudge()
     }
-    /// 现在还不接滚动过来做，没有余量可清；T07 接上。
-    func clear() {}
+    func clear() {
+        drive.unprove()
+        nudge()
+    }
+    /// 滚动线程碰下一件事之前本来就会先办，这一声是让它现在就办，把时钟和定时器停掉。
+    private func nudge() {
+        guard !isStopped.load(ordering: .acquiring) else { return }
+        turn?.thread.post { [drive] in drive.settle() }
+    }
+    /// 屏幕变了，或者刚醒来：整批换新，不改旧的。
+    @MainActor func renewClocks() {
+        clear()
+        supplyClocks(isRepair: false)
+    }
+    private func requestClocks(isRepair: Bool) { Task { @MainActor in supplyClocks(isRepair: isRepair) } }
+    /// 时钟只能在主线程建，建好交给滚动线程，之后主线程不再碰。
+    @MainActor private func supplyClocks(isRepair: Bool) {
+        guard let turn, isLive(turn) else { return }
+        let clocks = kit.clocks.make()
+        turn.thread.post { [drive] in drive.adopt(clocks, isRepair: isRepair) }
+    }
+    /// 宿主说授权可能变了。
+    @MainActor func reviewPosting() {
+        if let turn, isLive(turn) { judgePosting(isNews: true) }
+    }
+    /// 离开「不能投递」时时钟要重新证明；先留话再改标志，中间来的一格才不会被吞。
+    /// - Parameter isNews: 宿主报来的，不是看护自己问的。
+    private func judgePosting(isNews: Bool) {
+        let canPost = kit.trust.canPost, posting = drive.posting, isLeaving = posting.standing == .refused && (canPost || isNews)
+        if isLeaving { drive.unprove() }
+        if isNews { posting.judgeAgain(canPost) } else { posting.hear(canPost) }
+        if isLeaving { nudge(); announce() }
+    }
 
     // MARK: 回调，在滚动线程上
 
     /// 不写日志，不碰主线程，除了重新启用时的端口锁不取别的锁。
-    private func receive(_ type: CGEventType, _ event: CGEvent?, _ turn: Turn) {
-        turn.thread.perform(timings: timings) {
-            guard isLive(turn) else { return }
+    /// - Returns: 吞不吞。
+    private func receive(_ type: CGEventType, _ event: CGEvent?, _ turn: Turn) -> Bool {
+        turn.thread.perform(ended: { timings.record($0); drive.took($0) }) {
+            guard isLive(turn) else { return false }
             switch type {
             case .tapDisabledByTimeout, .tapDisabledByUserInput: enableAgain(turn)
-            case .scrollWheel: if let event { adjust(event) }
+            case .scrollWheel: if let event { return drive.receive(event) }
             default: break
             }
+            return false
         }
     }
     /// 系统把拦截器停了。次数用完就断开，免得反复冻住用户的滚轮。
@@ -292,14 +327,6 @@ final class ScrollRun: ScrollSession {
         turn.thread.leave()
         endWatch()
         announce()
-    }
-    /// 改好放行，从不吞掉。
-    private func adjust(_ event: CGEvent) {
-        guard ScrollWheel.isOurs(event) else { return }
-        if let new = incoming.exchange(nil, ordering: .acquiringAndReleasing) { current = new.takeRetainedValue() }
-        let decision = current.policy.decide(ScrollWheel.sample(event, for: directory.target(of: ScrollWheel.pid(of: event))))
-        // `decision.animate` 现在一律按直通处理：方向照改，原事件放行。接过来做平滑由 T07 接上。
-        if !decision.flip.isEmpty, !ScrollWheel.flip(event, decision.flip) { misses.wrappingAdd(1, ordering: .relaxed) }
     }
 
     // MARK: 告诉组件

@@ -26,11 +26,13 @@ final class FakePort: ScrollPort {
         var inside = 0, most = 0
         /// `cancel()` 已经返回，之后不该再有人启用、查询、停用。
         var isSealed = false, late: [Call] = []
+        /// 吞掉了几条滚动，放行了几条。
+        var swallowed = 0, passed = 0
     }
     /// 在哪条线程上建的。
     let builder = here
-    private let log = Mutex(Log()), receive: @Sendable (CGEventType, CGEvent?) -> Void, onCall: @Sendable (Call) -> Void
-    init(_ receive: @escaping (CGEventType, CGEvent?) -> Void, onCall: @escaping @Sendable (Call) -> Void) {
+    private let log = Mutex(Log()), receive: @Sendable (CGEventType, CGEvent?) -> Bool, onCall: @Sendable (Call) -> Void
+    init(_ receive: @escaping (CGEventType, CGEvent?) -> Bool, onCall: @escaping @Sendable (Call) -> Void) {
         nonisolated(unsafe) let receive = receive
         self.receive = { receive($0, $1) }; self.onCall = onCall
     }
@@ -63,7 +65,10 @@ final class FakePort: ScrollPort {
         guard let loop = now.loop else { return done }
         nonisolated(unsafe) let event = event
         CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { [self] in
-            if type != .scrollWheel || now.isEnabled { receive(type, event) }
+            if type != .scrollWheel || now.isEnabled {
+                let isSwallowed = receive(type, event)
+                if type == .scrollWheel { log.withLock { if isSwallowed { $0.swallowed += 1 } else { $0.passed += 1 } } }
+            }
             done.signal()
         }
         CFRunLoopWakeUp(loop)
@@ -73,6 +78,11 @@ final class FakePort: ScrollPort {
     func deliver(_ type: CGEventType, _ event: CGEvent? = nil) -> Bool { send(type, event).wait(timeout: .now() + 5) == .success }
     /// 滚一格并等回调走完。
     func scroll(_ event: CGEvent) -> Bool { deliver(.scrollWheel, event) }
+    /// 滚一格并等回调走完，看这一格是不是被吞了。
+    func swallows(_ event: CGEvent) -> Bool {
+        let before = now.swallowed
+        return scroll(event) && now.swallowed > before
+    }
 }
 final class FakeTaps: ScrollTaps {
     struct State {
@@ -81,7 +91,7 @@ final class FakeTaps: ScrollTaps {
         var quality: QualityOfService?
     }
     let state = Mutex(State())
-    func make(_ receive: @escaping (CGEventType, CGEvent?) -> Void) -> (any ScrollPort)? {
+    func make(_ receive: @escaping (CGEventType, CGEvent?) -> Bool) -> (any ScrollPort)? {
         let (before, onCall) = state.withLock { state in
             state.builds += 1; state.quality = Thread.current.qualityOfService
             return (state.beforeBuild, state.onCall)
@@ -99,7 +109,8 @@ final class FakeTaps: ScrollTaps {
     var enabled: Int { ports.count { $0.now.isEnabled } }
 }
 final class FakeTrust: ScrollTrust {
-    private let answers = Mutex((granted: true, whole: true))
+    private let answers = Mutex((granted: true, whole: true, post: true))
+    var canPost: Bool { get { answers.withLock { $0.post } } set { answers.withLock { $0.post = newValue } } }
     var isGranted: Bool { get { answers.withLock { $0.granted } } set { answers.withLock { $0.granted = newValue } } }
     var coversEveryApp: Bool { get { answers.withLock { $0.whole } } set { answers.withLock { $0.whole = newValue } } }
 }
@@ -146,10 +157,116 @@ final class FakeApps: ScrollApps {
     }
 }
 
+/// 一块屏的时钟：想来帧就 `beat()`，不叫就不来。停着的、失效的叫了也没有。
+final class FakeClock: ScrollClock {
+    struct State { var tick: (@Sendable (Double) -> Void)?, loop: CFRunLoop?, isRunning = false, resumes = 0, isValid = true, thread: UInt32?, invalidated: [UInt32] = [] }
+    let bounds: CGRect, frame: Double
+    private let state = Mutex(State()), seconds: Mutex<Double>
+    init(_ bounds: CGRect, _ frame: Double) { self.bounds = bounds; self.frame = frame; seconds = Mutex(100) }
+    var now: State { state.withLock { $0 } }
+    var isRunning: Bool { now.isRunning }
+
+    func attach(_ tick: @escaping (Double) -> Void) {
+        nonisolated(unsafe) let tick = tick
+        state.withLock { $0.tick = { tick($0) }; $0.loop = CFRunLoopGetCurrent(); $0.thread = here }
+    }
+    func resume() { state.withLock { $0.isRunning = $0.isValid; $0.resumes += 1 } }
+    func pause() { state.withLock { $0.isRunning = false } }
+    func invalidate() { state.withLock { $0.isRunning = false; $0.isValid = false; $0.invalidated.append(here) } }
+
+    /// 走一帧，不等它。
+    /// - Parameter after: 距上一帧多少秒，不给就是正好一帧。
+    @discardableResult func send(after: Double? = nil) -> DispatchSemaphore {
+        let done = DispatchSemaphore(value: 0)
+        guard let loop = now.loop else { return done }
+        let time = seconds.withLock { $0 += after ?? frame; return $0 }
+        CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { [self] in
+            let now = now
+            if now.isRunning { now.tick?(time) }
+            done.signal()
+        }
+        CFRunLoopWakeUp(loop)
+        return done
+    }
+    /// 走几帧并等每一帧做完。
+    func beat(_ times: Int = 1, after: Double? = nil) { for _ in 0..<times { _ = send(after: after).wait(timeout: .now() + 5) } }
+}
+final class FakeClocks: ScrollClocks {
+    /// 每块屏在哪、一帧多久。
+    let screens = Mutexed([(CGRect(x: 0, y: 0, width: 1000, height: 1000), 1.0 / 60)]), sets = Mutexed<[[FakeClock]]>([])
+    @MainActor func make() -> [any ScrollClock] {
+        let set = screens.value.map { FakeClock($0.0, $0.1) }
+        sets.set(sets.value + [set])
+        return set
+    }
+    var all: [FakeClock] { sets.value.flatMap { $0 } }
+}
+/// 投出去的小步都留在这里，不碰系统。
+final class FakePoster: ScrollPoster {
+    struct Step: @unchecked Sendable {   // 只读
+        let event: CGEvent, pid: Int32
+        var deltas: ScrollDeltas { ScrollDeltas(event) }
+    }
+    struct State { var steps: [Step] = [], echo: (@Sendable (CGEvent) -> Void)?, before: @Sendable () -> Void = {} }
+    let state = Mutex(State())
+    var steps: [Step] { state.withLock { $0.steps } }
+    /// 竖向一共走了多少像素。
+    var total: Int64 { steps.reduce(0) { $0 + $1.deltas.pixels.vertical } }
+    func post(_ event: CGEvent, to pid: Int32) {
+        let step = Step(event: event, pid: pid), (echo, before) = state.withLock { ($0.echo, $0.before) }
+        before()
+        state.withLock { $0.steps.append(step) }
+        if let echo, let back = event.copy() { echo(back) }
+    }
+}
+/// 定时器：不会自己到点，由 `fire` 来叫。
+final class FakeAlarms: ScrollAlarms {
+    final class Alarm: ScrollAlarm, Sendable {
+        let wait: ScrollWait, thread: ScrollThread, body: @Sendable () -> Void, isOn = Atomic(true), pushes = Atomic(0)
+        init(_ wait: ScrollWait, _ thread: ScrollThread, _ body: @escaping () -> Void) {
+            nonisolated(unsafe) let body = body
+            self.wait = wait; self.thread = thread; self.body = { body() }
+        }
+        func push() { pushes.wrappingAdd(1, ordering: .relaxed) }
+        func cancel() { isOn.store(false, ordering: .relaxed) }
+    }
+    private let alarms = Mutexed<[Alarm]>([])
+    func set(_ wait: ScrollWait, on thread: ScrollThread, _ body: @escaping () -> Void) -> any ScrollAlarm {
+        let alarm = Alarm(wait, thread, body)
+        alarms.set(alarms.value + [alarm])
+        return alarm
+    }
+    /// 一共设过几个、现在还等着几个。
+    func made(_ wait: ScrollWait) -> Int { alarms.value.count { $0.wait == wait } }
+    func pending(_ wait: ScrollWait) -> [Alarm] { alarms.value.filter { $0.wait == wait && $0.isOn.load(ordering: .relaxed) } }
+    /// 到点了。没有在等的就什么也不发生。
+    func fire(_ wait: ScrollWait) {
+        for alarm in pending(wait) {
+            let done = DispatchSemaphore(value: 0)
+            alarm.thread.post {
+                if alarm.isOn.exchange(false, ordering: .relaxed) { alarm.body() }
+                done.signal()
+            }
+            _ = done.wait(timeout: .now() + 5)
+        }
+    }
+}
+extension ScrollKit {
+    /// 不关心平滑的用例：时钟、投递、定时器都是替身。
+    init(taps: any ScrollTaps, trust: any ScrollTrust, time: any ScrollTime, apps: any ScrollApps, pace: (every: DispatchTimeInterval, leeway: DispatchTimeInterval)?) {
+        self.init(taps: taps, trust: trust, time: time, apps: apps, clocks: FakeClocks(), poster: FakePoster(), alarms: FakeAlarms(), markings: ScrollWheel.markings, pace: pace)
+    }
+}
+
 /// 一套替身加一个会话。看护由用例来叫，不自己跑。
 final class Rig: Sendable {
     let taps = FakeTaps(), trust = FakeTrust(), time = FakeTime(), apps = FakeApps(), ledger = Ledger()
-    var kit: ScrollKit { ScrollKit(taps: taps, trust: trust, time: time, apps: apps, pace: nil) }
+    let clocks = FakeClocks(), poster = FakePoster(), alarms = FakeAlarms(), markings = Mutexed(ScrollWheel.markings)
+    var kit: ScrollKit {
+        // 每次都现看，用例中途可以换。
+        let ways = (0..<3).map { index -> ScrollWheel.Marking in { [markings] event in index < markings.value.count ? markings.value[index](event) : nil } }
+        return ScrollKit(taps: taps, trust: trust, time: time, apps: apps, clocks: clocks, poster: poster, alarms: alarms, markings: ways, pace: nil)
+    }
 
     @MainActor func open(_ policy: ScrollPolicy = .flip, onChange: @escaping @MainActor (ScrollState) -> Void = { _ in }) -> ScrollRun {
         let run = ScrollRun(policy, owner: ledger.host, kit: kit, onChange: onChange) { _ in }

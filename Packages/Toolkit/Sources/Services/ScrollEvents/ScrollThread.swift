@@ -46,13 +46,13 @@ final class ScrollThread: Sendable {
     // MARK: 只在这条线程上
 
     /// 做一件事，进出打点。不嵌套。
-    /// - Parameter timings: 给了就把这一次的耗时记进去。
-    func perform<Value>(timings: ScrollTimings? = nil, _ work: () -> Value) -> Value {
+    /// - Parameter ended: 做完以后告诉它用了多少纳秒。
+    func perform<Value>(ended: (UInt64) -> Void = { _ in }, _ work: () -> Value) -> Value {
         let start = time.now()
         since.store(max(start, 1), ordering: .releasing)
         defer {
             since.store(0, ordering: .releasing)
-            timings?.record(time.now() &- start)
+            ended(time.now() &- start)
         }
         return autoreleasepool(invoking: work)
     }
