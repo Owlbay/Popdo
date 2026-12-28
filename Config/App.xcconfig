@@ -28,5 +28,5 @@ CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
 // 只写给应用：测试要链接应用里的符号，而且只用 Debug。
 DEPLOYMENT_POSTPROCESSING[config=Release] = YES
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
-// 编译时把 App 里取字的句子抽出来，Verification/Languages/sync.sh 靠它把句子并进翻译表。包里的目标本来就会抽。
+// 编译时把 App 里取字的句子抽出来，scripts/languages/sync.sh 靠它把句子并进翻译表。包里的目标本来就会抽。
 SWIFT_EMIT_LOC_STRINGS = YES

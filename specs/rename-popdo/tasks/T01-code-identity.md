@@ -13,7 +13,7 @@
   - `App/Settings/TapSettingsWindow.swift` → `PopdoSettingsWindow.swift`，含类型名与窗口记录名。
   - 核对旧名的测试：`NameTests`、`FormalValuesTests`、`BoundaryTests`、`SettingsFrameTests`、`WordingTests`、`ShortcutTests`。
   - 合并后新增的同类位置，例如多语言的 `TAP_LANGUAGE`、英文表里的产品名。
-- 不许碰：组件 ID、动作 ID、设置格式；`Packages/Toolkit` 的包名；`specs/`、`docs/design/`、`docs/research/`、`README.md`、`docs/history/prd.html`（归 T03）；`Verification/StageReports/` 里已有的报告；用户 `~/Library` 下的数据。
+- 不许碰：组件 ID、动作 ID、设置格式；`Packages/Toolkit` 的包名；`specs/`、`docs/design/`、`docs/research/`、`README.md`、`docs/history/prd.html`（归 T03）；`scripts/stage-reports/` 里已有的报告；用户 `~/Library` 下的数据。
 
 要点：
 

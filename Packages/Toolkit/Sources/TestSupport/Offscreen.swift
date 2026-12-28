@@ -137,7 +137,7 @@ import SwiftUI
     }
 }
 
-/// 各语言出图：由 `Verification/Languages/shots.sh` 用环境变量打开。
+/// 各语言出图：由 `scripts/languages/shots.sh` 用环境变量打开。
 /// 应用测试里有同样的一份（`AppTests/LanguageRenderTests.swift`），存出来的两种文件要一样，脚本一起读。
 /// 每个测试目标把自己的界面放进一个叫「各语言出图」的套件，写法照 `LookTests/LanguageRenderTests.swift`；脚本按套件名找。
 public struct Gallery: Sendable {

@@ -33,7 +33,7 @@ import Testing
 }
 
 /// 每个界面先按默认主题建好、画过，再换到暖色，要与直接按暖色建的逐像素相同（规格 C11）。窗口都不上屏。
-/// 用 `Verification/Languages/shots.sh` 跑时只出图、列文字，见 `Gallery`。
+/// 用 `scripts/languages/shots.sh` 跑时只出图、列文字，见 `Gallery`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canJudge, "拉长版要传还没搬的目录")) final class 各主题出图 {
     private let folder = temporaryFolder()
     deinit { try? FileManager.default.removeItem(at: folder) }

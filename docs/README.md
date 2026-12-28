@@ -4,9 +4,9 @@
 
 | 文档 | 内容 |
 |---|---|
-| [能力测试清单](../Verification/device-tests.md) | 真机上要测的 111 项，逐项写做法与结果 |
-| [分阶段检查](../Verification/StageReports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../Verification/StageReports/T07.md) |
-| [多语言的检查与脚本](../Verification/Languages/README.md) | 界面句子怎样取字、并表、出图对比 |
+| [能力测试清单](status/device-tests.md) | 真机上要测的 111 项，逐项写做法与结果 |
+| [分阶段检查](../scripts/stage-reports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../scripts/stage-reports/T07.md) |
+| [多语言的检查与脚本](../scripts/languages/README.md) | 界面句子怎样取字、并表、出图对比 |
 
 ## 设计
 

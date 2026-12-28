@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Words
 
-/// 不认界面语言的那一半：中英两种界面下都要过。英文的照 `Verification/Languages/README.md` 设 `POPDO_LANGUAGE=en` 再跑一遍。
+/// 不认界面语言的那一半：中英两种界面下都要过。英文的照 `scripts/languages/README.md` 设 `POPDO_LANGUAGE=en` 再跑一遍。
 @Suite struct 两种语言 {
     private static let types: [(FileType, [String])] = [
         (.image, ["图片", "照片", "图像", "image", "images", "photo", "photos", "picture", "pictures"]), (.movie, ["影片", "视频", "录像", "movie", "movies", "video", "videos"]),

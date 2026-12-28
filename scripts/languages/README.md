@@ -44,7 +44,7 @@
 
 ## review.py
 
-`python3 Verification/Languages/review.py`，生成 `build/languages/review.html`。宽度按 13 号系统字体估算，界面里用的字号不同时只作参考。
+`python3 scripts/languages/review.py`，生成 `build/languages/review.html`。宽度按 13 号系统字体估算，界面里用的字号不同时只作参考。
 
 有出图时，读 `build/languages/<语言>-<深浅>-<主题>/<界面名>.png`，中英并排，优先用浅色的。再有一份 `build/languages/screens.json`（`{"界面名": ["目录", …]}`），字就排在它那个界面的图下面；没有时按模块列。
 
@@ -55,14 +55,14 @@
 ```bash
 export RUNNERS=/private/tmp/claude-501/s/611242121116/scratchpad
 # 要加的界面先写进「各语言出图」，产品代码不动，再画留底，改完才有得比
-Verification/Languages/shots.sh $PWD zh-Hans light default          # 改产品代码之前画一套
+scripts/languages/shots.sh $PWD zh-Hans light default          # 改产品代码之前画一套
 cp -Rc build/languages/zh-Hans-light-default build/languages/before            # 留底，再画会盖掉
 # …改代码…
-Verification/Languages/shots.sh $PWD zh-Hans light default
-Verification/Languages/shots.sh compare build/languages/before build/languages/zh-Hans-light-default   # 中文应当 0 处不同
-Verification/Languages/shots.sh $PWD en light default               # 看截断、换行
-Verification/Languages/shots.sh $PWD long light default             # 看漏了哪些字、挤不挤
-Verification/Languages/shots.sh $PWD en light default 设置-general   # 只画一个；写「设置」画全部设置页
+scripts/languages/shots.sh $PWD zh-Hans light default
+scripts/languages/shots.sh compare build/languages/before build/languages/zh-Hans-light-default   # 中文应当 0 处不同
+scripts/languages/shots.sh $PWD en light default               # 看截断、换行
+scripts/languages/shots.sh $PWD long light default             # 看漏了哪些字、挤不挤
+scripts/languages/shots.sh $PWD en light default 设置-general   # 只画一个；写「设置」画全部设置页
 ```
 
 - 五个参数依次是目录、语言（`zh-Hans`、`en`、`long`）、深浅（`light`、`dark`）、主题（`default`、`warm`、`cool`）、界面名（可不写）。

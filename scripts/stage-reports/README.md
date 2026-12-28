@@ -7,7 +7,7 @@
 在仓库根目录执行，对空宿主与每个已交付的组合各跑三轮，每轮约 16 分钟：
 
 ```sh
-swift run --package-path Packages/Toolkit stagecheck run --stage P0 --against Verification/StageReports/T07.json \
+swift run --package-path Packages/Toolkit stagecheck run --stage P0 --against scripts/stage-reports/T07.json \
   --note "屏幕录制：已允许,辅助功能：未允许"
 ```
 

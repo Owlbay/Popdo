@@ -38,7 +38,7 @@ private final class CountedFeed: PasteboardFeed {
 
 /// 登记表与检查清单对得上（T07）。清单里没有的组件不会被测到，没有人提供的依赖要到用户点了才发现。
 @MainActor @Suite(.serialized) final class 交付清单 {
-    /// 组件、插件、默认开关、拥有清单的目标，与 `Verification/StageReports/combos.json` 相同，由包测试 ReleaseMatrix 核对。
+    /// 组件、插件、默认开关、拥有清单的目标，与 `scripts/stage-reports/combos.json` 相同，由包测试 ReleaseMatrix 核对。
     /// 抄一份而不读那个文件：测试跑在应用进程里，读仓库里的文件会让系统弹出「访问桌面文件夹」的授权。
     private static let listed = [
         "search.apps search on SearchApps",

@@ -47,7 +47,7 @@ root=${1:A} language=$2 look=$3 theme=$4 screen=${5:-}
 [[ $language = (zh-Hans|en|long) && $look = (light|dark) ]] || { echo "语言是 zh-Hans、en、long，深浅是 light、dark"; exit 64; }
 grep -q "id: \"$theme\"" $root/Packages/Toolkit/Sources/Shared/Look/Themes.swift || { echo "没有叫 $theme 的主题"; exit 64; }
 [ -x "${RUNNERS:-}/apptest.sh" ] && [ -x "$RUNNERS/pkgtest.sh" ] || { echo "先设 RUNNERS：apptest.sh 与 pkgtest.sh 所在的目录，主会话派卡时给"; exit 64; }
-list=${UNMOVED:-$root/Verification/Languages/unmoved.txt}
+list=${UNMOVED:-$root/scripts/languages/unmoved.txt}
 [ -f "$list" ] || { echo "没有这份清单：$list"; exit 64; }
 
 # 应用测试不读写源码目录，宿主会停在打开那个目录上：先存到临时目录，再由这里搬。

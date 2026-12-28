@@ -10,7 +10,7 @@
   - `AppTests/ThemeRenderTests.swift`：界面都经过 `check(_:isFull:_:)` 一处，在这里加「只出图、列文字」的走法，由环境变量打开；没有它时原套件不变。**不搬动各个造界面的函数**：`free-translation` 正在里面加「服务表单-说明」一段，搬了就撞；不搬的话它合入后自动也能出图。
   - 新建 `AppTests/LanguageRenderTests.swift`（套件「各语言出图」）：比对、查漏，以及「各主题出图」里没有的界面。
   - `Packages/Toolkit/Sources/TestSupport/Offscreen.swift`：列出旁白树里的全部文字；把图存成文件。只给包测试用，应用测试连不到它，用自己的 `AppTests/Offstage.swift`（已有 `texts`）。
-  - `Verification/Languages/shots.sh`、`README.md`。
+  - `scripts/languages/shots.sh`、`README.md`。
 - 不许碰：产品源码。
 
 要点：

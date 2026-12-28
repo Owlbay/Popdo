@@ -8,7 +8,7 @@ import ToolkitTestSupport
 
 private let index = "Packages/Toolkit/Sources/Plugins/Search/Index", common = "Packages/Toolkit/Sources/Plugins/Search/Common", look = "Packages/Toolkit/Sources/Shared/Look"
 
-/// 「目录」一组里每种状态的一行，与「添加目录」。宽度见 `SearchFilesTests` 里的同名套件。写法见 `Verification/Languages/README.md`。
+/// 「目录」一组里每种状态的一行，与「添加目录」。宽度见 `SearchFilesTests` 里的同名套件。写法见 `scripts/languages/README.md`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     private let bench = IndexBench(), context: SettingsContext, model: FoldersModel
     private let home = URL.homeDirectory.path

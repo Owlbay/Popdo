@@ -31,7 +31,7 @@ flowchart LR
 
 - 能并行的只有一段：T04、T05 互不碰同一批文件。T06 起一张接一张，它们都改 `Plugins/Mouse/Scroll` 与 `AppTests/MouseScrollTests.swift`。
 - **T06 做完就能单独交付**：只反转鼠标方向，触控板不变。平滑出了问题，回退 T07 之后的提交，它不受影响。
-- 会同时被几张卡改的文件：`Packages/Toolkit/Package.swift`（T05、T06）、`specs/mouse-scroll/spec.md`（只有 T02，画板挑定的写法也由它写回）、`Verification/StageReports/combos.json`（T06、T11）、`AppTests/DeliveryTests.swift`（T06）。都在依赖线上，不会撞；别的功能若也在改，叠入前先看一眼。
+- 会同时被几张卡改的文件：`Packages/Toolkit/Package.swift`（T05、T06）、`specs/mouse-scroll/spec.md`（只有 T02，画板挑定的写法也由它写回）、`scripts/stage-reports/combos.json`（T06、T11）、`AppTests/DeliveryTests.swift`（T06）。都在依赖线上，不会撞；别的功能若也在改，叠入前先看一眼。
 
 规格里「必须讲清」的事落在哪张卡：
 

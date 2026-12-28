@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """读全部翻译表，生成中英对照的网页 build/languages/review.html，给人通审用。
 
-用法：python3 Verification/Languages/review.py
+用法：python3 scripts/languages/review.py
 有出图（shots.sh）时把中英两张图并排放在一起；图属于哪些目录由 build/languages/screens.json 说明：
 {"界面名": ["App/Settings/General", …]}。没有这份说明时，图只放在最前面，字按模块列。
 """

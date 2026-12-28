@@ -9,7 +9,7 @@
 - 要改
   - 新建 `Packages/Toolkit/Sources/Plugins/Mouse/Scroll/`（模块 `MouseScroll`）、`Packages/Toolkit/Tests/MouseScrollTests/`；`Package.swift` 加组件与测试目标。
   - 新建 `App/Composition/Mouse/MouseScroll+Registration.swift`，登记名 `.mouseScroll`。**文件名不能叫 `Scroll+Registration.swift`，登记名不能叫 `.scroll`**，长截图已经用了。`Plugins.swift` 加登记与插件头。
-  - `Verification/StageReports/combos.json`：组件行 `mouse.scroll`，标题「鼠标 · 滚动」，默认关，模块 `MouseScroll`，排在 `windows.layout` 与 `shortcuts.map` 之间；阶段照 `shortcuts.map` 的先例写。
+  - `scripts/stage-reports/combos.json`：组件行 `mouse.scroll`，标题「鼠标 · 滚动」，默认关，模块 `MouseScroll`，排在 `windows.layout` 与 `shortcuts.map` 之间；阶段照 `shortcuts.map` 的先例写。
   - `Packages/Toolkit/Tests/ReleaseMatrix/MatrixTests.swift`：16 个组件改 17，9 个插件改 10，「8 开 8 关」改「8 开 9 关」，函数名与注释一起改。
   - `AppTests/DeliveryTests.swift`：清单加 `mouse.scroll mouse off MouseScroll`，次序同 `combos.json`；`launch()` 里把滚动事件服务换成替身，**不能让测试装上真的拦截器**。
   - `AppTests/RegistrationTests.swift`：用例「九个功能的次序与类别」改名「十个功能的次序与类别」，标题在「窗口」与「查快捷键」之间加「鼠标」，次序加 85，类别那一行对应位置是 `nil`，注释改成「除了鼠标都归了类，它用功能名自成一组」。
@@ -39,5 +39,5 @@
 - [ ] `pkgtest.sh <目录> --filter '^(MouseScrollTests|ScrollEventsTests|ContractsTests|ReleaseMatrix)\.'` 通过
 - [ ] `apptest.sh <目录> -only-testing:AppTests/鼠标滚动接入 -only-testing:AppTests/交付清单 -only-testing:AppTests/登记骨架 -only-testing:AppTests/快捷键分组` 通过，至少包含：默认关，关着时没调用过 `begin`；打开后有一个会话；菜单里点一下暂停、再点恢复，「反转方向」的设置没变；重启后按上次的样子恢复且没有请求授权；没授权时显示现有的缺权限写法，菜单里那一行还在；会话开着时授权被撤，点一下菜单能暂停，而且没有请求授权；停着又没授权时点一下，请求了一次；`isGranted` 为真、状态 `refused` 时，点「打开系统设置」真的调用了 `openSettings`，菜单不打勾；`isGranted` 为真、服务报 `refused(partial)` 时，活动写「要对全部应用放行」、页顶写并成一行的那句，都有「打开系统设置」，点了真的调用 `openSettings`，没有出现「去允许」，之后服务改答全部、`changes` 来一次就恢复运行；反转关着时菜单里没有这一行
 - [ ] 组件关掉后 `finish()` 返回「没完」时，界面报「释放失败」，重试成功后消失
-- [ ] 按 `Verification/StageReports/README.md` 的 `cut --without MouseScroll --into <目录>` 裁一份能编译，服务的登记文件还在
+- [ ] 按 `scripts/stage-reports/README.md` 的 `cut --without MouseScroll --into <目录>` 裁一份能编译，服务的登记文件还在
 - [ ] `-only-testing:AppTests/分层菜单 -only-testing:AppTests/菜单按声明生成` 通过；功能页、权限与数据两个要屏幕的套件：通过，或退出码 75 并写明待补

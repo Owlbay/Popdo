@@ -11,7 +11,7 @@ import Words
 
 private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Packages/Toolkit/Sources/Services/KeyDirectory", names = "Packages/Toolkit/Sources/Services/SystemKeys"
 
-/// 面板与权限那一行。系统快捷键取内置的那张表，别的条目是虚构的。写法见 `Verification/Languages/README.md`。
+/// 面板与权限那一行。系统快捷键取内置的那张表，别的条目是虚构的。写法见 `scripts/languages/README.md`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     /// 测试造的名称。英文界面里换成英文的，长短才像真的。
     private static func said(_ chinese: String, _ english: String) -> String { Words.language == .en ? english : chinese }

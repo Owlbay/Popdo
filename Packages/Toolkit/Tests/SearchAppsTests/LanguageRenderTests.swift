@@ -7,7 +7,7 @@ import ToolkitTestSupport
 
 private let apps = "Packages/Toolkit/Sources/Plugins/Search/Apps", common = "Packages/Toolkit/Sources/Plugins/Search/Common", look = "Packages/Toolkit/Sources/Shared/Look"
 
-/// 「应用」一组设置与它的两张面板。应用是测试造的，图标都是通用的那个。写法见 `Verification/Languages/README.md`。
+/// 「应用」一组设置与它的两张面板。应用是测试造的，图标都是通用的那个。写法见 `scripts/languages/README.md`。
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     private func draw(_ name: String, _ make: () throws -> Offscreen) throws {
         #expect(try Gallery.draw("SearchAppsTests-\(name)", from: [apps, common, look], made: ["Ledger", "Paper", "Meter", "Gone", "Tools", "warning", "lock", "led", "mt", "old"], make) == [], "\(name)")
