@@ -1255,10 +1255,20 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     /// 选中的条目上，这个按键对应的动作（规格第 4 节「按键在哪里有效」）。不带 ⌘⌥⌃ 的键平时是在打字，只有动作层展开、还没打字时才算。
     func action(for key: KeyCombo) -> SearchResult.Action? {
         guard !Self.ownKeys.contains(key), let selected, selected.unavailable == nil else { return nil }
-        let isTyping = key.modifiers.isDisjoint(with: [.command, .option, .control]) || key == Self.deleteLine
-        guard let page else { return isTyping || key == Self.enterKey ? nil : selected.item.actions.first { $0.key == key && !$0.needsLayer } }
-        return isTyping && isFiltering ? nil : allActions.first { $0.key == key }
+        guard isActionsOpen else { return key == Self.enterKey ? nil : Self.listed(key, on: selected) }
+        return Self.isTyping(key) && isFiltering ? nil : allActions.first { $0.key == key }
     }
+    /// 右键菜单里这个动作后面写的键：动作层收着时，在这一行上按它真的会做这件事才有。
+    func menuKey(of action: SearchResult.Action, on row: Row) -> KeyCombo? {
+        guard let key = action.key, Self.listed(key, on: row)?.id == action.id, key != Self.enterKey || entrance(of: row) != nil else { return nil }
+        return key
+    }
+    /// 动作层收着时，这个键归这一行的哪个动作。
+    private static func listed(_ key: KeyCombo, on row: Row) -> SearchResult.Action? {
+        guard !ownKeys.contains(key), !isTyping(key), row.unavailable == nil else { return nil }
+        return row.item.actions.first { $0.key == key && !$0.needsLayer }
+    }
+    private static func isTyping(_ key: KeyCombo) -> Bool { key.modifiers.isDisjoint(with: [.command, .option, .control]) || key == deleteLine }
     /// ⌘⌫ 在输入框里是删到行首。
     private static let deleteLine = KeyCombo(51, .command)
     /// 动作层收着时进文件夹由面板自己做：会念去了哪里，按住不放接着往里走。

@@ -427,6 +427,99 @@ import Testing
         drag.draggingSource = NSView(); #expect(IntakeDrop.operation(drag, on: panel) == .copy)
     }
 
+    // MARK: 右键菜单。只造不弹。
+
+    /// 屏幕上从上到下各行盖着的那层，已换成只记不弹。
+    private func menuViews(_ popped: @escaping (NSMenu, CGPoint) -> Void = { _, _ in }) async -> [RowMenuView] {
+        let views = await panel.rowMenuViews(count: model.rows.count)
+        for view in views { view.pop = { [panel] menu, event, _ in popped(menu, panel.convertPoint(toScreen: event.locationInWindow)) } }
+        return views
+    }
+    private func click(_ type: NSEvent.EventType = .rightMouseDown, _ point: CGPoint = .zero, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+    /// 现在分发的是这个事件时，窗口里这一点归谁。
+    private func hit(_ event: NSEvent?, _ views: [RowMenuView], at point: CGPoint) -> NSView? {
+        for view in views { view.event = { event } }
+        let root = panel.contentView!
+        return root.hitTest(root.superview!.convert(point, from: nil))
+    }
+    @Test func 右键与Control点按才落在行上的那层_点按拖动悬停都穿过去() async throws {
+        fill(row("1"), row("2")); let views = await menuViews(), at = middle(of: 1)
+        for (event, isMine) in [(click(), true), (click(.leftMouseDown, at, .control), true), (click(.leftMouseDown), false), (click(.leftMouseDown, at, .command), false), (click(.leftMouseDragged), false), (click(.leftMouseUp), false), (click(.mouseMoved), false), (nil, false)] as [(NSEvent?, Bool)] {
+            #expect((hit(event, views, at: at) === views[1]) == isMine, "\(String(describing: event))")
+            #expect(isMine || hit(event, views, at: at) != nil && !(hit(event, views, at: at) is RowMenuView))
+        }
+        #expect(views.allSatisfy { !$0.mouseDownCanMoveWindow && $0.menu == nil })
+    }
+    @Test func 动作层盖住的那几行_右键不落到下面() async {
+        // 有预览栏时动作层盖在它上面，碰不到行。
+        func plain(_ id: String) -> SearchResult { var row = row(id, act("打开"), act("复制"), act("改名")); row.preview = nil; return row }
+        fill(plain("1"), plain("2"), plain("3"), plain("4"), plain("5")); model.toggleActions()
+        let views = await menuViews(), layer = SearchLayout.layerFrame(of: model).insetBy(dx: 3, dy: 3); var under = 0
+        for x in stride(from: layer.minX, through: layer.maxX, by: 10) {
+            for y in stride(from: layer.minY, through: layer.maxY, by: 5) {
+                let at = CGPoint(x: x, y: y)
+                if views.contains(where: { $0.convert($0.bounds, to: nil).contains(at) }) { under += 1 }
+                #expect(!(hit(click(), views, at: at) is RowMenuView), "\(at)")
+            }
+        }
+        #expect(under > 100)
+        #expect(hit(click(), views, at: middle(of: 1)) === views[1])
+    }
+    /// 交入的内容盖上来时，下面的行只是看不见，还在原处。
+    @Test func 看着交入的内容时_右键不落到藏着的行() async throws {
+        let board = NSPasteboard(name: .init("row.menu.\(UUID().uuidString)")), ledger = Ledger(); defer { board.releaseGlobally() }
+        let intake = IntakeModel(center: CommandRouter.stub(), owner: ledger.host, focus: FakeDesk().focus, access: .init(files: { nil }, images: { nil }, board: { board }, isDenied: { false }, enable: { _ in }))
+        fill(row("1"), row("2")); let shown = Offstage(SearchView(model: model, field: NSTextField(), intake: intake) {} run: { _ in }, width: SearchLayout.width, height: SearchLayout.height(of: model))
+        func isHit() async -> Bool {
+            for _ in 0..<20 { shown.view.layoutSubtreeIfNeeded(); await rest() }
+            let views = RowMenuView.all(in: shown.view), at = middle(of: 1); for view in views { view.event = { [event = click()] in event } }
+            #expect(views.count == 2); return shown.view.hitTest(shown.view.superview?.convert(at, from: nil) ?? at) is RowMenuView
+        }
+        #expect(await isHit()); intake.isHovering = true; #expect(await !isHit())
+        intake.isHovering = false; #expect(await isHit()); intake.take(.text("一段文字")); #expect(intake.isShowing); #expect(await !isHit())
+        intake.clear()
+    }
+    @Test func 右键没选中的行_先选中它再出同一份菜单_做的是它的() async throws {
+        func actions(_ id: String) -> [SearchResult.Action] {
+            var trash = act("移走\(id)", isDestructive: true); trash.startsGroup = true
+            return [act("打开\(id)"), act("复制\(id)"), trash]
+        }
+        var first = row("1"), second = row("2"); first.actions = actions("一"); second.actions = actions("二"); fill(first, second)
+        var menus: [NSMenu] = []; let views = await menuViews { menu, _ in menus.append(menu) }
+        model.toggleActions(); #expect(model.selected?.item.title == "标题1" && model.isActionsOpen)
+        views[1].rightMouseDown(with: click())
+        #expect(model.selected?.item.title == "标题2" && !model.isActionsOpen && menus.count == 1 && log.ran.isEmpty && panel.isOpen)
+        #expect(menus[0].items.map { $0.isSeparatorItem ? "—" : $0.title } == ["打开二", "复制二", "—", "移走二"])
+        #expect(menus[0].items.map { $0.attributedTitle?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .failure } == [false, false, false, true])
+        menus[0].performActionForItem(at: 1); #expect(await eventually { log.ran == ["复制二"] })
+    }
+    @Test func Control点按同右键() async {
+        fill(row("1"), row("2")); var count = 0; let views = await menuViews { _, _ in count += 1 }
+        views[1].mouseDown(with: click(.leftMouseDown, .zero, .control)); #expect(count == 1 && model.selected?.item.title == "标题2")
+    }
+    /// 换到有预览的行面板会变高，原点跟着往下挪。
+    @Test func 选中后面板变高了_菜单仍在点的那一处() async {
+        var plain = row("1"); plain.preview = nil; fill(plain, row("2"))
+        var spots: [CGPoint] = []; let views = await menuViews { _, at in spots.append(at) }, at = middle(of: 1), old = panel.frame, screen = panel.convertPoint(toScreen: at)
+        views[1].rightMouseDown(with: click(.rightMouseDown, at))
+        #expect(panel.frame.height > old.height && panel.frame.maxY == old.maxY && spots == [screen])
+    }
+    @Test func 菜单开着时换了批_点的那一行没了就不做_还在就仍做它的() async throws {
+        fill(row("1", act("一")), row("2", act("二"))); var menus: [NSMenu] = []; let views = await menuViews { menu, _ in menus.append(menu) }
+        views[1].rightMouseDown(with: click()); model.select(model.rows[0].id)
+        menus[0].performActionForItem(at: 0); #expect(await eventually { log.ran == ["二"] })
+        panel.begin(); model.type("词"); fill(row("1", act("一")), row("2", act("二"))); let again = await menuViews { menu, _ in menus.append(menu) }
+        again[1].rightMouseDown(with: click()); model.type("别的"); fill(row("1", act("一")))
+        try #require(menus.last).performActionForItem(at: 0); await rest(); #expect(log.ran == ["二"] && model.selected?.item.title == "标题1")
+    }
+    @Test func 失效的行_选中它_不出菜单() async {
+        var gone = row("2"); gone.unavailable = "已移走"; fill(row("1"), gone)
+        var count = 0; let views = await menuViews { _, _ in count += 1 }
+        views[1].rightMouseDown(with: click()); #expect(count == 0 && model.selected?.item.title == "标题2")
+    }
+
     // MARK: 旁白与鼠标
 
     @Test func 到齐后停一下念一次各类几条_重查不再念() async {
@@ -459,4 +552,17 @@ import Testing
     @Test func 底栏的更多动作能点() throws {
         fill(row("1", act("打开"), act("复制文件"))); try #require(shown().labeled("更多动作")).press(); #expect(model.isActionsOpen)
     }
+}
+
+extension SearchPanel {
+    /// 各行盖着的、接右键的那层，从上到下。只排版，不上屏。
+    func rowMenuViews(count: Int) async -> [RowMenuView] {
+        let root = contentView!
+        func sorted() -> [RowMenuView] { root.layoutSubtreeIfNeeded(); return RowMenuView.all(in: root).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY } }
+        #expect(await eventually { sorted().count == count })
+        return sorted()
+    }
+}
+extension RowMenuView {
+    static func all(in view: NSView) -> [RowMenuView] { (view as? RowMenuView).map { [$0] } ?? view.subviews.flatMap(all) }
 }
