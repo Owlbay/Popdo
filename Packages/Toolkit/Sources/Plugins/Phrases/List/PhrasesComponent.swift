@@ -11,7 +11,7 @@ public final class PhrasesComponent: SearchProviding {
             // 不显示：设置页用它建好实例，随后直接调用。
             ActionDescriptor(id: "phrases.list.prepare", title: name("准备短语"), symbol: "text.quote", entries: [.settings]),
         ],
-        optional: [Capability.dataFolder.id, Capability.clipboard.id, Capability.reveal.id],
+        optional: [Capability.dataFolder.id, Capability.clipboard.id, Capability.reveal.id, Capability.files.id],
         symbol: "text.quote", data: [DataDeclaration(kind: .content, title: tr("常用短语"))],
         sources: [SearchSourceDescriptor(id: "phrases", title: tr("短语"), order: 15)])
 
@@ -23,6 +23,10 @@ public final class PhrasesComponent: SearchProviding {
     private var loaded: PhraseSearch?
     /// 正开着的那次面板。
     private var session: UUID?
+    /// 设置页开着时不把短语从内存里丢掉。
+    private var isShownInSettings = false
+    /// 改一次短语加一，读到一半的那一份就不留了。
+    private var revision = 0
     /// 换一次词加一。旧的查询凭它知道自己过时了，不论有没有人取消它。
     private var round = 0
     /// 在查的、在丢内存的，收尾时等它们。
@@ -40,7 +44,7 @@ public final class PhrasesComponent: SearchProviding {
     }
 
     public func shutdown() async throws(ActionError) {
-        round += 1; session = nil; loaded = nil
+        round += 1; session = nil; loaded = nil; isShownInSettings = false
         let running = Array(work.values)
         running.forEach { $0.cancel() }
         for task in running { await task.value }
@@ -101,13 +105,40 @@ public final class PhrasesComponent: SearchProviding {
         return new
     }
     private func load() async throws(ActionError) -> PhraseSearch {
-        let store = try openStore()
+        let store = try openStore(), revision = revision
         let search = try await owner.run(tr("读短语"), work: { await PhraseSearch(try await store.all()) }, commit: { $0 })
-        if session != nil { loaded = search }
+        if session != nil, self.revision == revision { loaded = search }
         return search
     }
-    /// 没有面板开着就不把短语留在内存里。
-    private func forgetIfIdle() async { if session == nil { await store?.forget() } }
+    /// 面板与设置页都没开着，就不把短语留在内存里。
+    private func forgetIfIdle() async { if session == nil, !isShownInSettings { await store?.forget() } }
+
+    // MARK: 设置页
+
+    func showInSettings(_ isShown: Bool) {
+        isShownInSettings = isShown
+        if !isShown { track { [self] in await forgetIfIdle() } }
+    }
+    func phrases() async throws(PhraseError) -> [Phrase] { try await settingsStore().all() }
+    func save(_ phrase: Phrase) async throws(PhraseError) {
+        defer { changed() }
+        try await settingsStore().save(phrase)
+    }
+    func delete(_ id: UUID) async throws(PhraseError) {
+        defer { changed() }
+        try await settingsStore().delete(id)
+    }
+    func startOver() async throws(PhraseError) {
+        defer { changed() }
+        try await settingsStore().startOver()
+    }
+    /// 停用了的不读不写。
+    private func settingsStore() throws(PhraseError) -> PhraseStore {
+        guard owner.isActive, let store = try? openStore() else { throw .failed }
+        return store
+    }
+    /// 面板手里比着的那一份过时了。
+    private func changed() { loaded = nil; revision += 1 }
 
     /// 按编号重新取全文：列出来以后可能改过、删掉了。
     private func copy(_ id: UUID) async throws(ActionError) {

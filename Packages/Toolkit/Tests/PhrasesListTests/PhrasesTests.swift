@@ -258,7 +258,7 @@ import ToolkitTestSupport
         let manifest = PhrasesComponent.manifest, source = manifest.sources[0]
         #expect(manifest.id == "phrases.list" && manifest.title == "常用短语" && manifest.enabledByDefault && manifest.permissions.isEmpty && manifest.background == nil)
         #expect(manifest.sources.count == 1 && source.id == "phrases" && source.title == "短语" && source.order == 15 && !source.understandsTokens && source.categories.isEmpty && !source.answersBlank)
-        #expect(manifest.declaredCapabilities == [Capability.dataFolder.id, Capability.clipboard.id, Capability.reveal.id] && manifest.data == [DataDeclaration(kind: .content, title: "常用短语")])
+        #expect(manifest.declaredCapabilities == [Capability.dataFolder.id, Capability.clipboard.id, Capability.reveal.id, Capability.files.id] && manifest.data == [DataDeclaration(kind: .content, title: "常用短语")])
         let new = manifest.actions[0], prepare = manifest.actions[1]
         #expect(new.id == "phrases.list.new" && new.title == "新建短语…" && new.entries == [.menu, .search, .hotkey] && new.suggestedKey == nil && new.aliases == ["片段", "常用语", "快捷短语", "模板"])
         #expect(prepare.id == "phrases.list.prepare" && prepare.entries == [.settings])
