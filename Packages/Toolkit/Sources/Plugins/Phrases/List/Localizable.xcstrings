@@ -1,0 +1,188 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "notice.settings" : {
+      "comment" : "按钮：短语读不出来时打开设置里的「常用短语」",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "去设置"
+          }
+        }
+      }
+    },
+    "phrase.tag" : {
+      "comment" : "搜索结果行尾的小标签：这一条是短语",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "短语"
+          }
+        }
+      }
+    },
+    "准备短语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepare Snippets"
+          }
+        }
+      },
+      "comment" : "内部动作，界面上不显示"
+    },
+    "复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "存下常用的文字，搜到就能复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save text you use often, then find and copy it"
+          }
+        }
+      }
+    },
+    "常用短语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        }
+      }
+    },
+    "新建短语…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Snippet…"
+          }
+        }
+      }
+    },
+    "查短语内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Snippet Text"
+          }
+        }
+      },
+      "comment" : "后台工作的名称"
+    },
+    "没有复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "片段、常用语、快捷短语、模板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "phrase, canned text, text snippet"
+          }
+        }
+      },
+      "comment" : "搜索时也认的说法"
+    },
+    "短语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        }
+      },
+      "comment" : "搜索来源的名称，写在占位文字里"
+    },
+    "短语只列出前 %@ 条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First %@ snippets shown"
+          }
+        }
+      }
+    },
+    "短语读不出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t Read Snippets"
+          }
+        }
+      }
+    },
+    "编辑…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit…"
+          }
+        }
+      },
+      "comment" : "打开设置，改这条短语"
+    },
+    "读短语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Snippets"
+          }
+        }
+      },
+      "comment" : "后台工作的名称"
+    },
+    "这条短语已删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This snippet was deleted"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -16,9 +16,9 @@ public struct Phrase: Codable, Sendable, Identifiable, Equatable {
         self.id = id; self.title = title; self.text = text; self.created = created; self.modified = modified ?? created
     }
 
-    /// 标题，没有就是内容第一个非空行，去掉首尾空白。不存盘。
+    /// 标题，没有就是内容第一个非空行，去掉首尾空白。只取前 60 字。不存盘。
     public var name: String {
-        if let title, !title.allSatisfy(\.isWhitespace) { return title }
-        return text.drop(while: \.isWhitespace).prefix { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
+        if let title, !title.allSatisfy(\.isWhitespace) { return String(title.prefix(Self.titleLimit)) }
+        return text.drop(while: \.isWhitespace).prefix { !$0.isNewline }.prefix(Self.titleLimit).trimmingCharacters(in: .whitespaces)
     }
 }
