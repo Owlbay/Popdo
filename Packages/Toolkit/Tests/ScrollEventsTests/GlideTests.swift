@@ -134,6 +134,29 @@ private func bare(_ step: FakePoster.Step, from source: Int64 = 0) -> CGEvent {
         #expect(times == times.sorted() && times.last == rig.time.now() && Set(times).count == 6)
         await close(run)
     }
+    /// 真的事件字段。四个只认小数：按整数读总是 0，拿它断言等于没测。
+    @Test(arguments: 0..<3) func 小步里整格的四个字段都是零_六个位移与标记不受影响(_ way: Int) async throws {
+        func totals(_ event: CGEvent) -> [Double] { ScrollWheel.totals.map(event.getDoubleValueField) }
+        #expect(ScrollWheel.totals.map(\.rawValue).sorted() == [175, 176, 177, 178])
+        func full() -> CGEvent {
+            let event = tick(60)
+            for (index, field) in ScrollWheel.totals.enumerated() { event.setDoubleValueField(field, value: Double(index) + 4.5) }
+            return event
+        }
+        let (run, port, clock) = try await ready(), first = full()
+        rig.markings.set([ScrollWheel.markings[way]])
+        #expect(totals(first) == [4.5, 5.5, 6.5, 7.5] && port.swallows(first))
+        #expect(totals(first) == [4.5, 5.5, 6.5, 7.5])                      // 原来那一格不动
+        clock.beat(6)
+        #expect(steps.count == 6 && steps.allSatisfy { totals($0.event) == [0, 0, 0, 0] && ScrollWheel.kind(of: $0.event) == .marked })
+        #expect(steps.map(\.deltas.pixels.vertical) == [-30, -15, -8, -4, -2, -1] && steps.map(\.deltas.lines.vertical) == [-3, -1, -1, 0, 0, -1])
+        #expect(zip(steps, [-3, -1.5, -0.8, -0.4, -0.2, -0.1]).allSatisfy { abs($0.deltas.fixed.vertical - $1) < 0.001 })
+        // 只反转就放行的那一格也不动。
+        run.clear()
+        let passed = full()
+        #expect(!port.swallows(passed) && ScrollDeltas(passed).pixels.vertical == -60 && totals(passed) == [4.5, 5.5, 6.5, 7.5])
+        await close(run)
+    }
     @Test(arguments: [(25, 3), (8, 1), (4, 0), (100, 10)] as [(Int64, Int64)]) func 行的余数收尾时四舍五入(_ pixels: Int64, _ lines: Int64) async throws {
         let (run, port, clock) = try await ready()
         #expect(port.swallows(tick(-pixels)))

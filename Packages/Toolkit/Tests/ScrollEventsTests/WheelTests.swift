@@ -8,6 +8,8 @@ import ToolkitTestSupport
 /// 只存六个位移的假事件：写行时像系统那样重算另外两组，还可以让某一格写不进去。
 private final class Stubborn: ScrollFields {
     var integers: [CGEventField: Int64] = [:], doubles: [CGEventField: Double] = [:], stuck: CGEventField?, order: [CGEventField] = []
+    /// 写加速后的位移时，把像素也带着改了。
+    var drags = false
     func getIntegerValueField(_ field: CGEventField) -> Int64 { integers[field] ?? 0 }
     func getDoubleValueField(_ field: CGEventField) -> Double { doubles[field] ?? 0 }
     func setIntegerValueField(_ field: CGEventField, value: Int64) {
@@ -18,7 +20,12 @@ private final class Stubborn: ScrollFields {
         if field == .scrollWheelEventDeltaAxis1 { integers[.scrollWheelEventPointDeltaAxis1] = value * 8; doubles[.scrollWheelEventFixedPtDeltaAxis1] = Double(value) }
         if field == .scrollWheelEventDeltaAxis2 { integers[.scrollWheelEventPointDeltaAxis2] = value * 8; doubles[.scrollWheelEventFixedPtDeltaAxis2] = Double(value) }
     }
-    func setDoubleValueField(_ field: CGEventField, value: Double) { order.append(field); doubles[field] = value }
+    func setDoubleValueField(_ field: CGEventField, value: Double) {
+        order.append(field)
+        if field == stuck { return }
+        doubles[field] = value
+        if drags, field == .scrollWheelEventAcceleratedDeltaAxis1 { integers[.scrollWheelEventPointDeltaAxis1] = 0 }
+    }
 }
 
 @MainActor @Suite struct 改写与放行 {
@@ -80,6 +87,22 @@ private final class Stubborn: ScrollFields {
         event.stuck = .scrollWheelEventDeltaAxis1
         #expect(!ScrollWheel.flip(event, .vertical))
         #expect(ScrollDeltas(event) == old)
+    }
+
+    @Test func 清四个字段时没写上或带着改了位移都要认得出() {
+        func full() -> Stubborn {
+            let event = Stubborn()
+            event.integers = [.scrollWheelEventDeltaAxis1: 1, .scrollWheelEventPointDeltaAxis1: 5]
+            event.doubles = [.scrollWheelEventFixedPtDeltaAxis1: 0.5]
+            for field in ScrollWheel.totals { event.doubles[field] = 3 }
+            return event
+        }
+        let good = full(), old = ScrollDeltas(good)
+        #expect(ScrollWheel.clearTotals(good) && ScrollDeltas(good) == old && ScrollWheel.totals.allSatisfy { good.doubles[$0] == 0 })
+        for field in ScrollWheel.totals { let event = full(); event.stuck = field; #expect(!ScrollWheel.clearTotals(event)) }
+        let dragged = full()
+        dragged.drags = true
+        #expect(!ScrollWheel.clearTotals(dragged))
     }
 
     @Test(arguments: ["触控板", "惯性", "连续", "零位移", "自己的标记", "自己发的"]) func 不该管的一个字段都没动(_ kind: String) async throws {

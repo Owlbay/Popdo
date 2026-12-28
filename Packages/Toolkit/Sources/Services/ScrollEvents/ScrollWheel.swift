@@ -100,11 +100,10 @@ enum ScrollWheel {
         source?.localEventsSuppressionInterval = 0
         return source
     }
-    /// - Parameter fill: 写上标记以后再改什么。改完才读回，读回对得上的才给出去。
-    static func marked(_ event: CGEvent, by markings: [Marking], fill: (CGEvent) -> Void = { _ in }) -> CGEvent? {
+    /// - Parameter fill: 写上标记以后再改什么，没改成返回假。改完才读回，读回对得上的才给出去。
+    static func marked(_ event: CGEvent, by markings: [Marking], fill: (CGEvent) -> Bool = { clearTotals($0) }) -> CGEvent? {
         for marking in markings {
-            guard let new = marking(event) else { continue }
-            fill(new)
+            guard let new = marking(event), fill(new) else { continue }
             if new.getIntegerValueField(.eventSourceUserData) == mark { return new }
         }
         return nil
@@ -118,7 +117,17 @@ enum ScrollWheel {
             step.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 0)
             deltas.write(to: step)
             step.timestamp = time
+            return clearTotals(step)
         }
+    }
+    /// 加速后与原始位移。它们是整格的值，一格分成几十步时留着会被重复算几十次。
+    static let totals: [CGEventField] = [.scrollWheelEventAcceleratedDeltaAxis1, .scrollWheelEventAcceleratedDeltaAxis2, .scrollWheelEventRawDeltaAxis1, .scrollWheelEventRawDeltaAxis2]
+    /// 把上面四个写成 0。只能按小数读写：按整数写不生效也不报错，读到的总是 0。
+    /// - Returns: 假是没写上，或者六个位移被带着改掉了。
+    static func clearTotals(_ event: some ScrollFields) -> Bool {
+        let old = ScrollDeltas(event)
+        for field in totals { event.setDoubleValueField(field, value: 0) }
+        return totals.allSatisfy { event.getDoubleValueField($0) == 0 } && ScrollDeltas(event) == old
     }
 
     // MARK: 一格
