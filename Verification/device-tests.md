@@ -555,7 +555,7 @@
 
 ## 三、鼠标滚动
 
-插件已经写好（分支 `feat/mouse-scroll`），这一组没有一项测过。规格里的「真机」验收和试验阶段没试到的项都在这里。此前用单独的「滚动试验」程序做过一部分（只过了「建得成」这一道门），记录在 [`specs/mouse-scroll/trial.md`](../specs/mouse-scroll/trial.md)，验收条目见[规格](../specs/mouse-scroll/spec.md)末尾。
+插件已经写好，默认关闭。这一组没有一项测过。规格里的「真机」验收和试验阶段没试到的项都在这里。此前用单独的「滚动试验」程序做过一部分（只过了「建得成」这一道门），记录在 [`specs/mouse-scroll/trial.md`](../specs/mouse-scroll/trial.md)，验收条目见[规格](../specs/mouse-scroll/spec.md)末尾。
 
 **开始前**：先退出别的改滚动的工具（鼠10 除外），打开 设置 › 鼠标 的总开关，授权你来点。鼠7、鼠8 会让所有应用的滚动停住几秒。
 
