@@ -29,6 +29,7 @@
 | [翻译服务](../specs/free-translation/spec.md) | 谷歌、微软、小牛、LibreTranslate |
 | [查快捷键](../specs/shortcut-map/spec.md) | 列出全部快捷键与冲突 |
 | [鼠标](../specs/mouse-scroll/spec.md) | 反转方向与平滑滚动，[真机试验记录](../specs/mouse-scroll/trial.md) |
+| [关于页与升级](../specs/about-update/spec.md)（草稿） | 检查、下载、核对、替换与退回 |
 | [改名](../specs/rename-popdo/spec.md) | 从旧名改到 Popdo，与旧数据的搬法 |
 
 ## 调研
