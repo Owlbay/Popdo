@@ -499,7 +499,7 @@ import Testing
 
     @Test func 固定键只读列出_不能绑成全局键_失效记录可清除() throws {
         let app = try launch(["demo.old": r, "host.search": j]), model = app.shortcuts
-        #expect(model.fixed.map(\.title) == ["搜索", "翻译"] && model.fixed[0].rows.flatMap(\.combos).map(\.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "Tab", "⇧Tab", "⌃Tab", "⌘F"])
+        #expect(model.fixed.map(\.title) == ["搜索", "翻译"] && model.fixed[0].rows.flatMap(\.combos).map(\.displayText) == ["↑", "↓", "⏎", "⌘K", "Esc", "Tab", "⇧Tab", "⌘↓", "⌘↑", "⌘F"])
         #expect(model.row("demo.close") == nil && model.row("host.search.run") == nil)
         #expect(throws: BindFailure.fixedKey("demo.close")) { try app.hotkeys.bind("demo.read", to: HotkeyBinding(KeyCombo(2, [.option, .command]))) }
         #expect(throws: BindFailure.fixedKey("host.window.paste")) { try app.hotkeys.bind("demo.read", to: HotkeyBinding(KeyCombo(9, .command))) }
@@ -928,7 +928,7 @@ import Testing
     private func rows(_ scope: ScopeID) -> [String] { model.fixed.first { $0.id == scope }?.rows.map { "\($0.title) \($0.combos.map(\.displayText).joined())" } ?? [] }
 
     @Test func 只有标为列出的_同名并成一行_次序照清单() {
-        #expect(rows(.searchPanel) == ["选择 ↑↓", "执行 ⏎", "更多动作 ⌘K", "返回 Esc", "进入 Tab", "回上一级 ⇧Tab", "换类别 ⌃Tab", "筛选 ⌘F"])   // 每件事只列一个键
+        #expect(rows(.searchPanel) == ["选择 ↑↓", "执行 ⏎", "更多动作 ⌘K", "返回 Esc", "换模式 Tab⇧Tab", "进入 ⌘↓", "回上一级 ⌘↑", "筛选 ⌘F"])   // 除了上下选、来回换，每件事只列一个键
         #expect(rows(.pin) == ["关闭 ⌘W", "复制 ⌘C"] && rows(.canvas) == ["撤销 ⌘Z", "重做 ⇧⌘Z", "复制 ⌘C", "保存 ⌘S"])
         #expect(rows(.selection).filter { $0 != "保存 ⌘S" } == ["复制 ⏎", "从中央开始 空格", "换屏 Tab", "移动 1 像素 ↑↓←→", "取消 Esc"])
         let listed = Set(app.center.catalog.actions.filter { $0.scope != .global && $0.isListed }.compactMap(\.suggestedKey))
@@ -937,7 +937,8 @@ import Testing
     /// 名称相同才并的，两处译名一不同就散成两行。
     @Test func 宿主同名的几个键都写明同组() {
         let same = Dictionary(grouping: HostComponent.manifest.actions.filter { $0.scope != .global && $0.isListed }) { "\($0.scope) \($0.title)" }.values.filter { $0.count > 1 }
-        #expect(same.map { $0.map(\.id) } == [["host.search.up", "host.search.down"]] && same.allSatisfy { Set($0.map(\.keyGroup)) == ["select"] })
+        #expect(same.map { $0.map(\.id) } .sorted { $0[0].rawValue < $1[0].rawValue } == [["host.search.nextMode", "host.search.previousMode"], ["host.search.up", "host.search.down"]]
+                && same.allSatisfy { Set($0.map(\.keyGroup)).count == 1 && $0[0].keyGroup != nil })
     }
     @Test func 写明同组的名称不同也并_没写的才看名称() {
         @MainActor final class Keys: Component {

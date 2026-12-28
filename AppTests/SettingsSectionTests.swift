@@ -821,6 +821,8 @@ private struct BlockView: View {
             (.feature("mix", anchor: "a", argument: "b"), "mix", SettingsLanding(page: "mix", anchor: "a", argument: "b")), (.feature("mix"), "mix", SettingsLanding(page: "mix")),
             (.component("mix.voice"), "mix", SettingsLanding(page: "mix", component: "mix.voice")), (.component("mix.common"), "mix", SettingsLanding(page: "mix")),
             (.shortcuts, "hotkeys", nil), (.services(purpose: "ocr"), "services", SettingsLanding(page: "services", anchor: "ocr")), (.services(), "services", nil),
+            (.addService(purpose: "translate", kinds: ["deepl", "youdao"]), "services", SettingsLanding(page: "services", anchor: "translate", adding: ["deepl", "youdao"])),
+            (.addService(purpose: "ocr"), "services", SettingsLanding(page: "services", anchor: "ocr", adding: [])),
             (.running, "running", nil), (.general, "general", nil),
         ] as [(RevealTarget, String, SettingsLanding?)] {
             door.reveal(target)

@@ -49,8 +49,8 @@ import Words
                 throw error
             }
         })
-        // 面板自己认 Tab，写在这里是为了看得见。
-        if isFolder, let enter { actions.append(.init(id: "enter", title: RowWords.enter, symbol: "chevron.right", key: KeyCombo(48), effect: enter)) }
+        // 平时面板自己认 ⌘↓，写在这里是为了动作层里看得见、按得动。
+        if isFolder, let enter { actions.append(.init(id: "enter", title: RowWords.enter, symbol: "chevron.right", key: KeyCombo(125, .command), effect: enter)) }
         actions.append(run("preview", RowWords.preview, "eye", key: KeyCombo(49), failure: RowWords.notOpened) { this throws(ActionError) in try this.context.service(.files).preview(url()) })
         // 还在云端的不列：一点就要下载。照片图库这类包是文件夹，不算图片。
         let media = hit.kind == .file && !hit.isRemote ? FileType.of(name, .file) : nil, receivers = media.map(site.receivers.actions) ?? []

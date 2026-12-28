@@ -183,19 +183,19 @@ import Testing
 
     private func token(_ value: String, trail: [SearchToken]? = nil, isFilter: Bool = false) -> SearchToken { SearchToken(id: UUID().uuidString, source: "a", title: value, symbol: "folder", value: value, trail: trail, isFilter: isFilter) }
 
-    @Test func 换个目录之后_Esc与叉都放回原来的字_标签与类别_再按就没有可退的() {
+    @Test func 换个目录之后_Esc与叉都放回原来的字_标签与模式_再按就没有可退的() {
         let a = ManualSource("a", understandsTokens: true, categories: [.files, .folders]), model = SearchModel(center: CommandRouter.stub(), sources: [a])
         let filter = token("ext:pdf", isFilter: true), pick = token("pick:报价")
         for way in ["Esc", "叉", "先筛选", "选好文件夹"] {
             model.open(); model.choose(.files); model.type("报"); model.rewrite("报价", [filter]); model.choose(.files); #expect(!model.leave())
-            model.rewrite("", [pick, filter]); #expect(model.category == nil && model.query == "")
+            model.rewrite("", [pick, filter]); #expect(model.mode == .folders && model.query == "")   // 排在最前、列文件或文件夹的模式
             switch way {
             case "叉": model.remove(filter); model.type("合"); model.remove(model.tokens[0])               // 去掉别的标签只是去掉
             case "先筛选": model.type("合"); #expect(model.leave())
             case "选好文件夹": model.rewrite("报价", [token("at:/合同", trail: []), filter]); #expect(model.place != nil && model.leave())
             default: #expect(model.leave())
             }
-            #expect(model.query == "报价" && model.tokens == [filter] && model.category == .files && a.requests.last?.category == .files && !model.leave(), "\(way)"); model.close()
+            #expect(model.query == "报价" && model.tokens == [filter] && model.mode == .files && a.requests.last?.scope == [.files] && !model.leave(), "\(way)"); model.close()
         }
         // 自己去掉了标签、清空了，就没有原处可回。
         model.open(); model.type("报价"); model.rewrite("", [pick]); #expect(model.removeLastToken() && model.query == "" && !model.leave())
@@ -211,21 +211,21 @@ import Testing
 
     // MARK: 筛选
 
-    @Test func 只加_换_去掉筛选的改写留在原类别_没有可退的一层_连文件夹线索一起去掉才回全部() {
+    @Test func 只加_换_去掉筛选的改写留在原模式_没有可退的一层_连文件夹线索一起去掉才换过去() {
         let a = ManualSource("a", understandsTokens: true, categories: [.files, .folders]), model = SearchModel(center: CommandRouter.stub(), sources: [a]); defer { model.close() }
         let picture = token("kind:image", isFilter: true), movie = token("kind:movie", isFilter: true), folder = token("dir:合同")
         model.open(); model.choose(.files); model.type("报价 -草稿")
         // 选、换、去掉，再选上以后「清除筛选」：排除词也清掉，文字因此变了，仍算只去掉了筛选。
         for (text, tokens) in [("报价 -草稿", [picture]), ("报价 -草稿", [movie]), ("报价 -草稿", []), ("报价 -草稿", [picture]), ("报价", [])] {
-            model.rewrite(text, tokens); #expect(model.category == .files && a.requests.last?.category == .files && model.query == text && model.tokens == tokens)
+            model.rewrite(text, tokens); #expect(model.mode == .files && a.requests.last?.scope == [.files] && model.query == text && model.tokens == tokens)
         }
         #expect(!model.leave())
-        model.rewrite("报价", [folder, picture]); #expect(model.category == nil); model.choose(.files)            // 加了文件夹线索，照旧
-        model.rewrite("报价", [folder, movie]); #expect(model.category == .files)
-        model.rewrite("报价", []); #expect(model.category == nil && !model.leave())
+        model.rewrite("报价", [folder, picture]); #expect(model.mode == .folders); model.choose(.files)            // 加了文件夹线索，照旧
+        model.rewrite("报价", [folder, movie]); #expect(model.mode == .files)
+        model.rewrite("报价", []); #expect(model.mode == .folders && !model.leave())
         // 在文件夹里选的，Esc 仍一次回到进来以前，不停在选筛选之前。
-        let here = token("at:/合同", trail: []); model.rewrite("", [here]); model.choose(.folders)
-        model.rewrite("", [here, picture]); #expect(model.category == .folders && model.place == here && model.tokens == [here, picture])
+        let here = token("at:/合同", trail: []); model.rewrite("", [here])
+        model.rewrite("", [here, picture]); #expect(model.mode == .folders && model.place == here && model.tokens == [here, picture])
         #expect(model.leave() && model.query == "报价" && model.tokens.isEmpty && !model.leave())
     }
     /// 带「筛选」的一批：种类里两项，外加一个开关。
@@ -305,6 +305,26 @@ import Testing
             #expect(crosses[0].minX > 42 + 30 && crosses.last!.maxX <= typing.minX && zip(crosses, crosses.dropFirst()).allSatisfy { $0.maxX < $1.minX }, note)
             #expect(shown.labeled("标题1")?.frame.minX == SearchLayout.padding && shown.labeled("标题1")?.frame.width == SearchLayout.width - SearchLayout.padding * 2, note)   // 整个面板没有被撑宽
         } } }
+    }
+    /// 规格 search-modes 第 1 节。
+    @Test func 模式在输入行里_放不下收成选中的一个_打字的地方不少于160_输入框不换() async throws {
+        let source = ManualSource("文件", understandsTokens: true, categories: [.folders, .files, .commands])
+        let model = SearchModel(center: CommandRouter.stub(), sources: [ManualSource("应用", categories: [.apps]), source], modes: .everything, images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        model.open(); model.choose(.files); defer { model.close() }
+        let field = NSTextField(), shown = Offstage(SearchView(model: model, field: field) {} run: { _ in }, width: SearchLayout.width, height: 400)
+        func width() -> CGFloat { field.convert(field.bounds, to: nil).width }
+        let names = ["全部", "应用", "文件夹", "文件", "命令"]
+        func tabs() -> [String] { shown.elements.compactMap { $0.role == "AXButton" ? $0.label.flatMap { names.contains($0) ? $0 : nil } : nil } }
+        #expect(tabs() == names && shown.labeled("文件")?.isSelected == true && shown.labeled("应用")?.isSelected == false && width() >= 160 && !shown.elements.contains { $0.role == "AXImage" })
+        #expect(shown.window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor()), home = field.superview
+        model.rewrite("", ["图片", "最近 7 天", "大于 100 MB"].map { SearchToken(id: $0, source: "文件", title: $0, symbol: "", value: $0, isFilter: true) })
+        source.update.last!(SearchBatch(items: [], isFinal: true, controls: [filter()]))
+        #expect(await eventually { shown.labeled("筛选") != nil && tabs().isEmpty })
+        #expect(shown.labeled("模式")?.value as? String == "文件" && width() >= 160, "\(width())")
+        #expect(field.superview === home && field.currentEditor() === editor && shown.window.firstResponder === editor)
+        model.rewrite("", [])
+        #expect(await eventually { tabs() == names } && field.superview === home && field.currentEditor() === editor)
     }
     @Test func 原词重查时_只有按钮的一批不清掉列着的_位置换成真实路径以后也一样() {
         let source = ManualSource("a", understandsTokens: true), model = SearchModel(center: CommandRouter.stub(), sources: [source]); model.open(); defer { model.close() }
@@ -412,19 +432,19 @@ import Testing
         model.open()
         return (model, source)
     }
-    @Test func 底栏_选中的能进入_写Tab进入_失效的与展开动作层时不写() {
+    @Test func 底栏_选中的能进入_写Cmd下进入_失效的与展开动作层时不写() {
         let (model, source) = files()
-        source.update.last!(.finished([folder("夹", in: "个人")])); #expect(hints(model) == ["Tab 进入", "⌘K 更多动作"])
+        source.update.last!(.finished([folder("夹", in: "个人")])); #expect(hints(model) == ["⌘↓ 进入", "⌘K 更多动作"])
         model.toggleActions(); #expect(hints(model) == ["⌘K 更多动作"]); model.toggleActions()
         var gone = folder("夹", in: "个人"); gone.unavailable = "文件夹不在了"; source.update.last!(.finished([gone])); #expect(hints(model).isEmpty)
         var bare = folder("夹", in: "个人"); bare.actions.removeLast(); source.update.last!(.finished([bare]))
-        #expect(hints(model) == ["Tab 进入"] && SearchLayout.hasFooter(model))                               // 只有一个动作也有底栏
+        #expect(hints(model) == ["⌘↓ 进入"] && SearchLayout.hasFooter(model))                               // 只有一个动作也有底栏
     }
     @Test func 底栏_浏览时选中的不能进入_写上一级_最外层与没有选中时不写() {
         let (model, source) = files()
         source.update.last!(.finished([folder("合同", in: "个人")])); model.enter()
-        source.update.last!(.finished([item("文"), folder("里层", in: "个人", "合同")])); #expect(hints(model) == ["⇧Tab 上一级", "⌘K 更多动作"])
-        model.move(1); #expect(hints(model) == ["Tab 进入", "⌘K 更多动作"]); model.move(-1)
+        source.update.last!(.finished([item("文"), folder("里层", in: "个人", "合同")])); #expect(hints(model) == ["⌘↑ 上一级", "⌘K 更多动作"])
+        model.move(1); #expect(hints(model) == ["⌘↓ 进入", "⌘K 更多动作"]); model.move(-1)
         model.leaveFolder(); source.update.last!(.finished([item("文")])); #expect(model.place?.title == "个人" && hints(model) == ["⌘K 更多动作"])
         model.leave(); model.rewrite("", [folder("合同", in: "个人").enter!]); source.update.last!(.finished([])); #expect(!SearchLayout.hasFooter(model))
     }
@@ -442,7 +462,7 @@ import Testing
             let whole = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12)]).size().width
             return (hints(model), try #require(all.first { $0.value as? String == text || $0.label == text }).frame.width >= whole - 1)
         }
-        #expect(try status(10).hints == ["Tab 进入", "⌘K 更多动作"])
+        #expect(try status(10).hints == ["⌘↓ 进入", "⌘K 更多动作"])
         for (count, kept) in [(39, ["⌘K 更多动作"]), (50, [])] { let found = try status(count); #expect(found.hints == kept && found.isWhole, "\(count) \(found)") }
     }
 }
@@ -487,13 +507,13 @@ extension 搜索规则 {
         let commands = ManualSource("命令", categories: [.commands]), files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.files]), board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
         let model = SearchModel(center: CommandRouter.stub(), sources: [commands, files, MathSource { board }]); model.open(); model.type("1280*0.85 =")
         func texts() -> [String] { model.rows.map(\.item.title) }
-        #expect(texts() == ["1,088"] && model.selection?.source == MathSource.id && model.isLoading && !model.isWaiting && model.placeholder == "命令、文件")
+        #expect(texts() == ["1,088"] && model.selection?.source == MathSource.id && model.isLoading && !model.isWaiting && model.placeholder == "搜索")
         var command = item("命"), file = item("文"); command.category = .commands; file.category = .files
         commands.update.last!(.finished([command])); files.update.last!(.finished([file]))
         #expect(texts() == ["1,088", "标题命", "标题文"] && model.blocks.map(\.heading) == [nil, "命令", "文件"] && model.selection?.source == MathSource.id && model.summary == "1,088，命令 1 项，文件 1 项")
         model.refresh(); #expect(model.selection?.source == MathSource.id && model.unavailable == nil)
         model.choose(.files); #expect(texts().isEmpty)
-        model.choose(nil); model.rewrite("1+1", [SearchToken(id: "1", source: "文件", title: "PDF", symbol: "", value: "ext:pdf", isFilter: true)]); #expect(texts().isEmpty)
+        model.choose(.all); model.rewrite("1+1", [SearchToken(id: "1", source: "文件", title: "PDF", symbol: "", value: "ext:pdf", isFilter: true)]); #expect(texts().isEmpty)
         model.clear(); model.type("12*"); commands.update.last!(.finished([])); files.update.last!(.finished([])); #expect(model.isEmptyResult)
     }
     @Test func 复制的数不带千分位_也能连算式一起复制() async throws {
@@ -507,7 +527,7 @@ extension 搜索规则 {
         let board = NSPasteboard.withUniqueName(), folder = temporaryFolder(); defer { board.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
         let app = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, pasteboard: board, registrations: [.hostIntake], plugins: [])
         let model = SearchModel(center: app.center, sources: app.makeSearchSources()); model.open(); defer { model.close() }
-        #expect(model.placeholder == "命令" && !model.rows.contains(where: \.isAnswer)); model.type("1280/4")
+        #expect(model.placeholder == "搜索" && !model.rows.contains(where: \.isAnswer)); model.type("1280/4")
         try await #require(model.pending).perform(); #expect(model.selected?.item.title == "320" && board.string(forType: .string) == "320")
     }
     /// 藏好的又露出来过：旁白多念一个「搜索」，用的还是系统的语言。
@@ -575,7 +595,7 @@ extension 搜索规则 {
         let files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.files])
         let model = SearchModel(center: CommandRouter.stub(), sources: [commands, apps, files, web]); model.open(); model.type("example.com/help")
         func texts() -> [String] { model.rows.map(\.item.title) }
-        #expect(texts() == ["打开 example.com/help"] && model.selection?.source == WebSource.id && model.placeholder == "命令、应用、文件" && model.blocks.map(\.heading) == [nil])
+        #expect(texts() == ["打开 example.com/help"] && model.selection?.source == WebSource.id && model.placeholder == "搜索" && model.blocks.map(\.heading) == [nil])
         var command = item("命"), app = item("应"), file = item("文"); command.category = .commands; app.category = .apps; file.category = .files
         files.update.last!(.finished([file])); #expect(texts() == ["打开 example.com/help", "标题文"] && model.blocks.map(\.heading) == [nil, "文件"] && model.selection?.source == WebSource.id)
         commands.update.last!(.finished([command]))
@@ -656,7 +676,7 @@ extension 搜索规则 {
         #expect(totals.map(\.spokenDetail) == ["7 项", "200 多项"] && model.rows.count == 5 + 4 + 5)
         model.select(totals[1].id); #expect(model.opening == .files)
         model.choose(.files)
-        #expect(files.requests.last?.category == .files && files.requests.last?.text == "词" && commands.requests.count == 2 && apps.requests.count == 2)   // 没有这一类的不问
+        #expect(files.requests.last?.scope == [.files] && files.requests.last?.text == "词" && commands.requests.count == 2 && apps.requests.count == 2)   // 没有这一类的不问
         files.update.last!(.finished((0..<50).map { row("文\($0)", .files) } + [row("夹", .folders)]))
         #expect(ids(model).count == 50 && titles(model).isEmpty && !model.isLoading && model.selection?.item == "文0")
     }
@@ -715,7 +735,7 @@ extension 搜索规则 {
         #expect(model.pick(3) && model.selection?.item == "文3")
         model.number(false); model.number(true); #expect(numbers()["应"] == 1)
     }
-    @Test func 按着Cmd粘贴或换类别_新列表重新编号_编好后同样不变() {
+    @Test func 按着Cmd粘贴或换模式_新列表重新编号_编好后同样不变() {
         let model = model()
         func numbers() -> [String: Int] { model.rows.reduce(into: [:]) { $0[$1.id.item] = model.number(of: $1.id) } }
         commands.update.last!(.finished([row("旧1"), row("旧2"), row("旧3")])); model.number(true); #expect(numbers()["旧3"] == 3)
@@ -737,15 +757,15 @@ extension 搜索规则 {
         #expect(ids(model) == ["夹深", "浅", "深", "深2"] && model.blocks.filter(\.isFirstDeeper).map(\.id) == [.row(.init(source: "文件", item: "深"))])   // 没有这一层的，上面不画线
         #expect(height(model) == 16 + 28 * 2 + 44 * 4 + 13)
     }
-    @Test func 类别换词不丢_改写成别的范围与收起才回到全部_原词重试不变() {
+    @Test func 模式换词不丢_进文件夹也记着_收起才回到首个模式_原词重试不变() {
         let model = model()
-        #expect(model.categories == [.apps, .folders, .files, .commands] && model.showsCategories)
-        model.choose(.files); model.type("另一个词"); #expect(model.category == .files && files.requests.last?.category == .files)
-        model.rewrite("另一个词", []); #expect(model.category == .files)
-        model.rewrite("", [place]); #expect(model.category == nil && files.requests.last?.category == nil)
-        model.choose(.folders); model.close(); #expect(model.category == nil)
-        model.open(); #expect(model.showsCategories && files.requests.last?.category == nil)
-        for wanted in [SearchCategory.apps, .folders, .files, .commands, nil] { model.chooseNext(); #expect(model.category == wanted) }
+        #expect(model.modes == [.all, .apps, .folders, .files, .commands] && model.showsModes)
+        model.choose(.files); model.type("另一个词"); #expect(model.mode == .files && files.requests.last?.scope == [.files])
+        model.rewrite("另一个词", []); #expect(model.mode == .files)
+        model.rewrite("", [place]); #expect(model.mode == .files && !model.showsModes && files.requests.last?.isAll == true)
+        model.choose(.folders); model.close(); #expect(model.mode == .all)
+        model.open(); #expect(model.showsModes && files.requests.last?.isAll == true)
+        for wanted in [SearchMode.apps, .folders, .files, .commands, .all] { #expect(model.step(1) && model.mode == wanted) }
     }
     @Test func 提示条放进所属的组_没写类别的在末尾() {
         let model = model()
@@ -870,7 +890,7 @@ extension 搜索规则 {
         let model = model(); model.choose(.apps); apps.update.last!(.finished([guess("猜")]))
         #expect(ids(model) == ["猜"] && model.blocks.map(\.heading) == ["可能是"] && model.selection?.item == "猜" && !model.isEmptyResult)
         let asked = apps.requests.count
-        for category in [SearchCategory.files, .folders, .commands] {
+        for category in [SearchMode.files, .folders, .commands] {
             model.choose(category); (category == .commands ? commands : files).update.last!(.finished([]))
             #expect(model.isEmptyResult && apps.requests.count == asked)
         }
@@ -922,7 +942,7 @@ extension 搜索规则 {
     @Test func 没有结果写来源给的话_高度跟着行数() {
         let model = model()
         for source in [commands, apps, other] { source.update.last!(.finished([])) }
-        files.update.last!(.finished([])); #expect(model.emptyText == "没有结果" && SearchLayout.height(of: model) == 60 + 36 + 116 && view(model).texts.contains("清除输入"))
+        files.update.last!(.finished([])); #expect(model.emptyText == "没有结果" && SearchLayout.height(of: model) == 60 + 116 && view(model).texts.contains("清除输入"))
         files.update.last!(SearchBatch(items: [], isFinal: true, emptyActions: [.init(id: "x", title: "换个目录…", symbol: "folder", effect: .run {})], emptyText: "没有结果\n查了：工作、个人\n没查：隐藏文件夹、开发缓存"))
         #expect(model.isEmptyResult && SearchLayout.content(of: model) == 176)
         let texts = view(model).texts
@@ -930,15 +950,15 @@ extension 搜索规则 {
         model.clear(); model.choose(.files); files.update.last!(SearchBatch(items: [], isFinal: true, emptyText: "输入文件名"))
         #expect(model.isEmptyResult && !view(model).texts.contains("清除输入"))   // 没有可清除的
     }
-    @Test func 类别条能点_组名是标题_总数念得出() async throws {
+    @Test func 模式能点_组名是标题_总数念得出() async throws {
         let model = model()
         for source in [commands, apps, other] { source.update.last!(.finished([row(source.descriptor.id)])) }
         files.update.last!(.finished((0..<5).map { row("文\($0)", .files) }))
         let shown = view(model), texts = shown.texts
         #expect(["全部", "文件夹", "应用"].allSatisfy(texts.contains) && shown.labeled("全部文件")?.value as? String == "5 项")
         let tabs = shown.elements.filter { $0.role == "AXButton" && ["全部", "应用", "文件夹", "文件", "命令"].contains($0.label) }
-        #expect(tabs.count == 5 && tabs.allSatisfy { $0.help == "⌃Tab 换类别" })
-        try #require(shown.labeled("文件夹")).press(); #expect(await eventually { model.category == .folders })
+        #expect(tabs.count == 5 && tabs.allSatisfy { $0.help == "Tab 换模式" })
+        try #require(shown.labeled("文件夹")).press(); #expect(await eventually { model.mode == .folders })
     }
     @Test func 路径的前几段与叉能点_行尾的箭头只给能进的画() async throws {
         let model = model()
@@ -949,7 +969,7 @@ extension 搜索规则 {
         files.update.last!(.finished([row("文", .folders), folder, gone]))
         let list = view(model); #expect(!list.texts.contains("所在文件夹") && !list.texts.contains { $0.hasPrefix("进入") })   // 一行念成一个，箭头不单独念
         func actions(_ name: String) -> [String]? { list.labeled(name)?.actions.map(\.name) }
-        #expect(actions("标题文") == ["拷贝路径"] && actions("标题夹") == ["进入「标题夹」Tab", "拷贝路径"] && actions("没了") == [])
+        #expect(actions("标题文") == ["拷贝路径"] && actions("标题夹") == ["进入「标题夹」⌘↓", "拷贝路径"] && actions("没了") == [])
         // 箭头画在行尾这一小块里：不能进的、失效的那里什么也没有。
         func isDrawn(_ name: String) throws -> Bool {
             let row = try #require(list.labeled(name)).frame, area = CGRect(x: row.maxX - 28, y: row.minY + 8, width: 18, height: row.height - 16), whole = list.view.bounds
@@ -968,35 +988,34 @@ extension 搜索规则 {
         try #require(shown.labeled("回到「个人」")).press(); #expect(await eventually { model.place?.title == "个人" && model.place?.trail == [] })
         try #require(view(model).labeled("回到进入前的搜索")).press(); #expect(await eventually { model.place == nil && model.query == "词" })
     }
-    @Test func 从文件夹出来_类别与来源收到的类别都恢复() {
+    @Test func 从文件夹出来_模式与来源收到的类别都恢复() {
         let model = model(); var folder = row("夹", .folders); folder.enter = place
-        model.choose(.folders); files.update.last!(.finished([folder])); model.enter(); #expect(model.category == nil && files.requests.last?.category == nil)
-        #expect(model.leave() && model.category == .folders && files.requests.last?.category == .folders && model.query == "词")
+        model.choose(.folders); files.update.last!(.finished([folder])); model.enter(); #expect(!model.showsModes && files.requests.last?.isAll == true)
+        #expect(model.leave() && model.mode == .folders && files.requests.last?.category == .folders && model.query == "词")
     }
-    @Test func 带着标签时_没有来源答得了的类别不列() {
+    @Test func 带着标签时_没有来源答得了的模式不列() {
         let files = ManualSource("文件", order: 20, understandsTokens: true, categories: [.apps, .folders, .files])
         let model = SearchModel(center: CommandRouter.stub(), sources: [commands, apps, files]); model.open(); model.type("词")
-        #expect(model.categories == [.apps, .folders, .files, .commands])
+        #expect(model.modes == [.all, .apps, .folders, .files, .commands])
         // 文件来源的应用是文件夹里的，不在里面时不问它，也不算进条数。
         let asked = files.requests.count
         model.choose(.apps); #expect(files.requests.count == asked && apps.requests.last?.category == .apps)
-        model.choose(nil)
+        model.choose(.all)
         var folder = row("夹", .folders); folder.enter = place
         files.update.last!(.finished([folder])); commands.update.last!(.finished([])); apps.update.last!(.finished([]))
         model.select(.init(source: "文件", item: "夹")); model.enter()
-        #expect(model.place?.title == "合同" && model.categories == [.apps, .folders, .files])
-        model.choose(.apps); #expect(model.category == .apps && files.requests.last?.category == .apps)
-        #expect(model.leave() && model.category == nil && model.categories.count == 4)
+        #expect(model.place?.title == "合同" && !model.showsModes && !model.step(1) && files.requests.last?.isAll == true)   // 里面列全部，不按模式筛
+        #expect(model.leave() && model.mode == .all && model.modes.count == 5)
         // 别的标签：连应用也答不了。
         model.rewrite("", [SearchToken(id: "2", source: "文件", title: "种类", symbol: "tag", value: "kind:pdf")])
-        #expect(model.categories == [.folders, .files])
+        #expect(model.modes == [.all, .folders, .files])
     }
     @Test func 选着命令进了文件夹_出来还是命令() {
         let model = model(); model.choose(.commands)
         var folder = row("夹"); folder.enter = place
         commands.update.last!(.finished([folder])); model.enter()
-        #expect(model.place?.title == "合同" && model.category == nil && model.categories == [.folders, .files])
-        #expect(model.leave() && model.category == .commands && commands.requests.last?.category == .commands)
+        #expect(model.place?.title == "合同" && !model.showsModes)
+        #expect(model.leave() && model.mode == .commands && commands.requests.last?.category == .commands)
     }
     @Test func 选中的滚进来_一组的第一行连组名一起露出来() async throws {
         func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }
@@ -1030,7 +1049,7 @@ extension 搜索规则 {
         panel.present()
         let editor = try editor(panel)
         #expect(panel.isKeyWindow && panel.firstResponder === editor)   // 唤起即可输入
-        #expect(panel.field.accessibilityLabel() == "搜索" && panel.title == "搜索" && panel.field.placeholderAttributedString?.string == "命令")
+        #expect(panel.field.accessibilityLabel() == "搜索" && panel.title == "搜索" && panel.field.placeholderAttributedString?.string == "搜索")
         #expect(panel.model.rows.map(\.item.title) == ["设置…", "管理功能…", "首次设置…", "深色", "浅色", "外观跟随系统", "更换主题…", "检查更新", "关于 Popdo", "退出"])
         try type("tc", in: panel)
         #expect(panel.model.rows.map(\.item.title) == ["退出"])                       // 拼音首字母
@@ -1193,7 +1212,7 @@ extension 搜索规则 {
 
     @Test func 来源失败的提示条在末尾_重试只重查它_其他结果保留() {
         let a = ManualSource("a"), b = ManualSource("b"), panel = open(a, b); defer { panel.dismiss() }
-        #expect(panel.field.placeholderAttributedString?.string == "a、b")
+        #expect(panel.field.placeholderAttributedString?.string == "搜索")
         a.update[0](.finished([plain("1")])); #expect(panel.model.status == "正在查b" && height(panel) == 60 + 38)
         b.update[0](.failed(.failed(.internalError, "磁盘未连接")))
         #expect(panel.model.strips.map(\.source.id) == ["b"] && panel.model.status == nil && height(panel) == 60 + 48)
@@ -1308,7 +1327,7 @@ extension 搜索规则 {
             var row = item(name); row.enter = token(name); row.enter?.trail = trail.map(token)
             return row
         }
-        func click(_ count: Int) async throws { await self.click(510, panel.frame.height - 19, count: count, in: panel); try await Task.sleep(for: .milliseconds(50)) }   // 「Tab 进入」与「⇧Tab 上一级」都盖着这一点
+        func click(_ count: Int) async throws { await self.click(510, panel.frame.height - 19, count: count, in: panel); try await Task.sleep(for: .milliseconds(50)) }   // 「⌘↓ 进入」与「⌘↑ 上一级」都盖着这一点
         let model = panel.model
         for offset in [0, 1] {                                              // 进入后选中的不能再进，与能再进
             source.update.last!(.finished([folder("合同", in: "个人")])); try await click(1); #expect(model.place?.title == "合同")

@@ -47,7 +47,9 @@ struct ServicesPage: View {
         .onDisappear { model.stop() }
     }
     private func land() {
-        if let landing = center.takeLanding(on: "services") { model.reveal(landing.anchor) }
+        guard let landing = center.takeLanding(on: "services") else { return }
+        model.reveal(landing.anchor)
+        if let kinds = landing.adding { model.add(for: landing.anchor, only: kinds) }
     }
 
     // MARK: 首选

@@ -123,7 +123,7 @@ extension PluginCenterModel {
                 SidebarEntry(plugin.id.rawValue, plugin.title, symbol: plugin.symbol, section: .feature, isDimmed: !plugin.isOn,
                              isRunning: plugin.all.contains(where: isActive), needsAttention: plugin.all.contains(where: needsAttention),
                              searchNames: catalog.plugin(plugin.id)?.searchNames ?? SearchNames(),
-                             components: plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
+                             components: sections(of: plugin.id).compactMap(\.find) + plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
             }
     }
     /// 页面上有行的动作才能单独命中；其余的（如「钉住」）把别名算在组件上。

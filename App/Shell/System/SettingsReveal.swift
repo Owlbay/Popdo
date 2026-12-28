@@ -29,6 +29,7 @@ import Contracts
         case .keyPreset(let component): open("hotkeys"); shortcuts?.previewPreset(of: component)
         case .permission(let permission): allow(permission)
         case .services(let purpose): open("services", purpose.map { .init(page: "services", anchor: $0) })
+        case .addService(let purpose, let kinds): open("services", .init(page: "services", anchor: purpose, adding: kinds))
         case .running: open("running")
         case .general: open("general")
         }

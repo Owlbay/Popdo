@@ -582,6 +582,8 @@ public struct ProviderDraft: Sendable { public var id: String?, kind: String, us
 
 两步，都是挂在设置窗上的表单页（有模型一栏的宽 440，其余宽 350，N10）：先「添加服务」选类型（列表 + 「取消」「继续」），再填这一类的字段。字段由 `ProviderKind.fields` 给，页面不为某个厂商写专门的界面；能用于多种用途的类型在末尾加「用于」单选。
 
+别的设置页可以用 `RevealTarget.addService(purpose:kinds:)` 直接进这两步（[translate-setup-links](../../translate-setup-links/spec.md)）：第一步只列 `kinds` 里的类型，空表示这个用途的全部；只有一种就跳过第一步；一种也没有只标出那个用途；已经有表单或列表开着时原样不动。这样进来的表单，「用于」预选带来的用途。
+
 ```mermaid
 stateDiagram-v2
   [*] --> 填写

@@ -8,10 +8,15 @@ import Providers
 @MainActor @Observable final class ProviderSettingsModel {
     /// 挂着的那张表单。先选类型再填，换的是内容，不是另开一张。
     @MainActor @Observable final class Sheet: Identifiable {
-        /// 选类型时停着的那一种。
+        /// 这次能选的类型；编辑时没有。
+        let kinds: [ProviderKind]
+        /// 从别处带来的用途，表单的「用于」预选它。
+        let purpose: ServicePurpose?
+        /// 选类型时停着的那一种，先停在第一种。
         var kind: ServiceKind?
         var form: ProviderFormModel?
-        init(kind: ServiceKind? = nil, form: ProviderFormModel? = nil) { self.kind = kind; self.form = form }
+        init(kinds: [ProviderKind], purpose: ServicePurpose? = nil) { self.kinds = kinds; self.purpose = purpose; kind = kinds.first?.id }
+        init(form: ProviderFormModel) { kinds = []; purpose = nil; self.form = form }
     }
     struct Preference: Identifiable, Equatable {
         let id: ServicePurpose, choices: [ProviderChoice], selected: ServiceID?
@@ -101,10 +106,21 @@ import Providers
 
     // MARK: 表单
 
-    func add() { sheet = Sheet(kind: kinds.first?.id) }
+    func add() { sheet = Sheet(kinds: kinds) }
+    /// 从别处直接来添加。只有一种可选就跳过选类型；一种也没有，或已经有一张开着，就什么也不做。
+    /// - Parameters:
+    ///   - anchor: `ServicePurpose` 的原始值。
+    ///   - ids: 服务类型编号，空是这个用途的全部类型。
+    func add(for anchor: String?, only ids: [String]) {
+        guard sheet == nil, let purpose = anchor.flatMap(ServicePurpose.init(rawValue:)) else { return }
+        let kinds = kinds.filter { $0.uses.contains(purpose) && (ids.isEmpty || ids.contains($0.id.rawValue)) }
+        guard !kinds.isEmpty else { return }
+        sheet = Sheet(kinds: kinds, purpose: purpose)
+        if kinds.count == 1 { proceed() }
+    }
     /// 选好类型，接着填。
     func proceed() {
-        guard let sheet, let kind = kinds.first(where: { $0.id == sheet.kind }), let purpose = kind.uses.first else { return }
+        guard let sheet, let kind = sheet.kinds.first(where: { $0.id == sheet.kind }), let purpose = sheet.purpose ?? kind.uses.first else { return }
         sheet.form = form(ProviderDraft(kind, for: purpose), kind, title: kind.title)
     }
     /// 已经有一张在填时不换掉它，里面的内容会丢。

@@ -20,7 +20,7 @@ struct KindPickerSheet: View {
 
     var body: some View {
         FormSheet(tr("添加服务")) {
-            VStack(spacing: 2) { ForEach(model.kinds, content: row) }
+            VStack(spacing: 2) { ForEach(sheet.kinds, content: row) }
                 .padding(.horizontal, -8)
                 .focusable().focusEffectDisabled().focused($isFocused)
                 .onKeyPress(.upArrow) { move(-1) }.onKeyPress(.downArrow) { move(1) }
@@ -53,7 +53,7 @@ struct KindPickerSheet: View {
         .accessibilityAction { sheet.kind = kind.id }
     }
     private func move(_ step: Int) -> KeyPress.Result {
-        let ids = model.kinds.map(\.id), index = ids.firstIndex { $0 == sheet.kind } ?? 0
+        let ids = sheet.kinds.map(\.id), index = ids.firstIndex { $0 == sheet.kind } ?? 0
         sheet.kind = ids.isEmpty ? nil : ids[min(max(index + step, 0), ids.count - 1)]
         return .handled
     }

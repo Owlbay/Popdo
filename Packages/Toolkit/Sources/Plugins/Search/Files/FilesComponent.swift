@@ -200,7 +200,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         // 换了词，上一次就没有人要了。
         queries.values.forEach { $0.cancel() }
         let isStart = FileSearch.isStart(request)
-        if !isStart { _ = try? openIndex() }   // 刚打开时只看偏好
+        if !isStart, !FileSearch.isElsewhere(request) { _ = try? openIndex() }   // 刚打开时只看偏好
         let run = FileSearch(request, settings: settings, roots: isStart ? fileIndex.map { _ in [] } : fileIndex?.roots, update: update)
         let isAgain = latest?.mode == .start && latest?.request.session == request.session
         if run.mode == .browsing, let latest, let folder = run.place { run.keeping = latest.names(in: folder) }
@@ -664,7 +664,10 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             }
             for await hits in group where !hits.isEmpty { await add(hits, to: run); if disks.count > 1 || !run.pending.contains(.opened), isWanted(run) { publish(run) } }
         }
+        let isLate = !run.pending.contains(.opened)
+        run.hasSeenOpened = true
         finish(run, .opened)
+        if isLate, run.offersFolders, run.isNothing, isWanted(run) { publish(run) }   // 先算答完时没出的卡，现在补上
     }
     /// 靠别名对得上的：照存着的位置直接去找，不问索引，没加进搜索目录的也有。找不到的不列。
     private func askAliases(_ run: FileSearch) async {

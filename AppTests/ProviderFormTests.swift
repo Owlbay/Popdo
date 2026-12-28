@@ -306,17 +306,21 @@ import Testing
         _ = unsafeBitCast(node.method(for: action), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, action)
     }
     @Test func 说明与去申请都在_点了才打开网页() throws {
-        let kinds = [.deepL] + Self.free, bench = ProviderBench(kinds.map { ProviderBench.plain($0, .translate) })
+        let kinds = [.deepL, .youdao] + Self.free, bench = ProviderBench(kinds.map { ProviderBench.plain($0, .translate) })
         bench.model.add()
-        #expect(bench.model.kinds.map(\.title) == ["DeepL", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"])
+        #expect(bench.model.kinds.map(\.title) == ["DeepL", "有道", "谷歌翻译", "微软翻译", "小牛翻译", "LibreTranslate"])
         for kind in kinds {
             var opened: [URL] = []
             let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])).environment(\.openURL, OpenURLAction { opened.append($0); return .handled }))
-            let names = elements(host).map(\.name), note = try #require(kind.note)
-            #expect(names.contains(note) && names.contains("去申请") && names.contains("免责声明") == (kind.legal != nil), "\(kind.title)：\(names)")
+            let names = elements(host).map(\.name)
+            #expect(kind.note.map(names.contains) ?? (kind == .youdao), "\(kind.title)：\(names)")
+            #expect(names.contains("去申请") && names.contains("查看密钥") == (kind.keys != nil) && names.contains("免责声明") == (kind.legal != nil), "\(kind.title)：\(names)")
+            // 次序：去申请、查看密钥、免责声明。
+            #expect(names.filter(["去申请", "查看密钥", "免责声明"].contains) == ["去申请"] + (kind.keys != nil ? ["查看密钥"] : []) + (kind.legal != nil ? ["免责声明"] : []), "\(kind.title)")
             #expect(opened.isEmpty)
             try press("去申请", in: host)
-            #expect(try opened == [#require(kind.signUp)])
+            if kind.keys != nil { try press("查看密钥", in: host) }
+            #expect(try opened == [#require(kind.signUp)] + [kind.keys].compactMap(\.self))
         }
         #expect(bench.sent == 0 && bench.reviewer.asked.isEmpty)
     }
@@ -357,14 +361,15 @@ import Testing
     }
     @Test func 没有说明的类型_表单与原来一样() {
         let bench = ProviderBench(ProviderBench.all + [ProviderBench.plain(.azure, .translate)])
-        for kind in [ProviderKind.youdao, .model, .paddleOCR, .whisper] {
+        for kind in [ProviderKind.model, .paddleOCR, .whisper] {
             let host = NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:])))
-            #expect(!elements(host).map(\.name).contains { $0 == "去申请" || $0 == "免责声明" }, "\(kind.title)")
+            #expect(!elements(host).map(\.name).contains { $0 == "去申请" || $0 == "查看密钥" || $0 == "免责声明" }, "\(kind.title)")
         }
-        // 同是两格，微软多一行说明（两行字 36、行距 12）；有道没有，也不留空位。
+        // 同是两格，微软多一行说明（两行字 36、行距 12）；PaddleOCR 没有，也不留空位。有道只多链接那一格（格高 28、行距 12）。
         func size(_ kind: ProviderKind) -> CGSize { NSHostingView(rootView: ProviderFormSheet(form: bench.form(kind, [:]))).fittingSize }
-        let plain = size(.youdao), noted = size(.azure)
+        let plain = size(.paddleOCR), noted = size(.azure), linked = size(.youdao)
         #expect(plain.width == 350 && plain.height == noted.height - 48, "\(plain) \(noted)")
+        #expect(linked.width == 350 && linked.height == plain.height + 40, "\(plain) \(linked)")
     }
 
     // MARK: 排版
