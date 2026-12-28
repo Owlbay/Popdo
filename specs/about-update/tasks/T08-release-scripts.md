@@ -4,7 +4,7 @@
 
 背景：签名与核对靠人手容易漏，漏了就没人能更新。
 
-范围：新建 `scripts/release/`：`make-key`（用户自己运行一次，私钥进登录钥匙串，只打印公钥）、`pack.sh`（从零构建、打包、生成清单、签名、留 dSYM）、`check.sh`（用应用包里的公钥核对三个附件，并打开包看版本）、`README.md`。公钥写进应用。
+范围：新建 `scripts/release/`：`make-key`（用户自己运行一次，私钥进登录钥匙串，只打印公钥）、`pack.sh`（从零构建、打包、生成清单、签名、留 dSYM）、`check.sh`（用应用包里的公钥核对三个附件，并打开包看版本）、`README.md`。并把 `UPDATE_PUBLIC_KEY`（先留空）接到 `Config/App.xcconfig` 与 `Config/App-Info.plist`。正式的钥匙由用户自己运行 `make-key` 生成，你不要生成。
 
 不做：不推送、不建 Release、不把私钥写进文件、环境变量或日志。脚本与应用共用 T03 的清单与验签代码，不另写一份。
 
