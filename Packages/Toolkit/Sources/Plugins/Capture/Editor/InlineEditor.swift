@@ -24,7 +24,7 @@ final class InlinePanel: NSPanel {
         acceptsMouseMovedEvents = true
         allowsToolTipsWhenApplicationIsInactive = true
     }
-    override var canBecomeKey: Bool { takesKeys }
+    override var canBecomeKey: Bool { takesKeys && editor?.isAway != true }
     override var canBecomeMain: Bool { false }
     /// 系统默认会把窗口推离菜单栏，那样就盖不准贴图了。
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -73,7 +73,9 @@ final class InlinePanel: NSPanel {
     private var isSaving = false
     private(set) var savedURL: URL?
     private let thumbnail = Thumbnail(), ring = FocusRing()
-    private var focusChanges: NSKeyValueObservation?
+    private var focusChanges: NSKeyValueObservation?, hiding: NSKeyValueObservation?
+    /// 跟着贴图藏起来了，两扇窗都不接键盘：贴图回来时，系统会把跟着露出的子窗口设成键盘窗口，而用户可能正在别处打字。
+    fileprivate var isAway = false
     private(set) var isClosed = false
 
     init(_ canvas: Canvas, on host: NSWindow, area: CGRect, services: EditorController.Services) {
@@ -99,6 +101,8 @@ final class InlinePanel: NSPanel {
         view.onEscape = { [weak self] in self?.done() }
         // 按钮停用、撤走时系统自己换焦点，不经过 makeFirstResponder，所以盯着属性。
         focusChanges = bar.observe(\.firstResponder) { [weak self] _, _ in MainActor.assumeIsolated { self?.focusMoved() } }
+        // 藏起当场就要记下：通知晚一拍，贴图可能已经回来了。
+        hiding = panel.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { if let self, !self.panel.isVisible { self.isAway = true } } }
         canvas.takeFocus = { [weak self] in if let self { giveKeys(to: panel) } }   // 文字框在另一扇窗里
         for (name, object, action) in [(NSApplication.didChangeScreenParametersNotification, nil, #selector(checkPlace)),
                                        (NSWindow.didMoveNotification, host, #selector(checkPlace)), (NSWindow.didResizeNotification, host, #selector(checkPlace)),
@@ -128,11 +132,13 @@ final class InlinePanel: NSPanel {
     @objc func follow() {
         guard let host, !isClosed else { return }
         guard host.isVisible else {
+            isAway = true
             for window in [bar, panel] where window.isVisible { window.orderOut(nil) }
             return
         }
         attach(panel, to: host)
         if !isDone, panel.isVisible { attach(bar, to: panel) }
+        isAway = false   // 已经露出来了，之后点它才拿键盘
     }
     /// 父窗口看得见时，挂上就会显示。
     private func attach(_ window: NSWindow, to parent: NSWindow) {
@@ -231,7 +237,7 @@ final class InlinePanel: NSPanel {
     func giveKeys(to window: InlinePanel) {
         bar.takesKeys = window === bar
         if window === panel { bar.makeFirstResponder(nil); panel.makeFirstResponder(home) }
-        if window.isVisible { window.makeKey() }
+        if window.isVisible { isAway = false; window.makeKey() }
     }
     /// 用户点了画布或别的窗口。
     @objc private func barLostKeys() { bar.takesKeys = false; bar.makeFirstResponder(nil) }
@@ -330,7 +336,7 @@ final class InlinePanel: NSPanel {
         request.finish()
         copying?.cancel()
         fading?.cancel()
-        focusChanges = nil
+        focusChanges = nil; hiding = nil
         for window in [bar, panel] { detach(window); window.close(); window.contentView = nil }
         canvas.close()
     }

@@ -283,7 +283,9 @@ private func image(_ result: Task<Result<Content, ActionError>, Never>) async th
         editor.draw(); editor.draw(from: (50, 200), to: (300, 220))
         spot.host.show(false, dropping: dropping)
         #expect(!editor.isFinishing && !editor.isClosed && spot.component.unsaved.count == 1)
+        #expect(!editor.panel.canBecomeKey)                                        // 系统带它回来时先问这个，答否才不抢键盘
         spot.host.show(true)
+        #expect(editor.panel.canBecomeKey)                                         // 回来以后点它仍拿得到
         #expect(spot.host.children == [editor.panel] && spot.shown == 1)            // 拿键盘只在 `bringForward` 里
         #expect(editor.canvas.document.marks.count == 2 && editor.command("z") && editor.canvas.document.marks.count == 1 && editor.command("Z", [.command, .shift]) && editor.canvas.document.marks.count == 2)
         spot.host.show(false, dropping: dropping); editor.done()                   // 藏着时也能完成
