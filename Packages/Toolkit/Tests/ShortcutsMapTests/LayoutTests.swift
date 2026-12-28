@@ -90,15 +90,59 @@ import Testing
 
     // MARK: 固定按键与系统
 
-    @Test func 固定按键与系统补满空栏_高度随首屏_不改档位() {
+    /// 同样的宽与预留、换一个高度，全部内容排几栏。用来核对「再矮一点就放不下」。
+    static func fits(_ front: [SheetGroup], _ rest: [SheetGroup], width: CGFloat, height: CGFloat, reserved: Int = 0) -> Bool {
+        !SheetLayout.plan(front: front, rest: rest, in: CGSize(width: width, height: height), reserved: reserved).scrolls
+    }
+    static func rows(_ layout: SheetLayout) -> Int { layout.columns.flatMap(\.items).filter { if case .row = $0.kind { true } else { false } }.count }
+
+    @Test func 首屏占不满_全部放不下就用最大高度_不改档位() {
         let area = CGSize(width: 1216, height: 650)
         let alone = SheetLayout.plan(front: Self.groups([10]), rest: [], in: area)
         let rest = [Self.group("fixed", 40), Self.group("system", 20), Self.group("tail", 1, title: nil)]
         let both = SheetLayout.plan(front: Self.groups([10]), rest: rest, in: area)
-        #expect(both.tier == alone.tier && both.height == alone.height)
+        #expect(both.tier == alone.tier && alone.height == 38 + 10 * 30 && both.height == area.height)
         #expect(both.columns.first == alone.columns.first && both.columns.count > both.visibleColumns && both.visibleColumns == 4)
         #expect(Self.shape(both)[1][0].hasPrefix("fixed:"))
         #expect(both.columns.last?.items.last?.kind == .row("tail.0"))
+    }
+    @Test func 首屏占不满_全部放得下就取最小高度_不用滚() {
+        let front = Self.groups([3]), rest = [Self.group("fixed", 20), Self.group("system", 24)], area = CGSize(width: 1216, height: 750)
+        let layout = SheetLayout.plan(front: front, rest: rest, in: area)
+        // 特大四栏，后面三栏装 44 行：比只照首屏压的 320 高，比最大的 750 矮。
+        #expect(layout.tier == .huge && layout.visibleColumns == 4 && !layout.scrolls && Self.rows(layout) == 47)
+        #expect(layout.height > SheetLayout.shortest && layout.height < area.height)
+        #expect(!Self.fits(front, rest, width: area.width, height: layout.height - 10))
+    }
+    @Test func 首屏占不满_压矮时首屏的组不拆() {
+        // 首屏一组 38+18×30=578，全部内容 320 高就放得下（首屏拆成两栏），仍留 578。
+        let layout = SheetLayout.plan(front: Self.groups([18]), rest: [Self.group("fixed", 5)], in: CGSize(width: 1968, height: 900))
+        #expect(layout.height == 578 && Self.shape(layout) == [["g0:18"], ["fixed:5"]])
+    }
+    @Test func 首屏占满_高度只由首屏定_后面有多少都一样() {
+        // 特大四栏，每组 38+15×30=488 占一栏。
+        let front = Self.groups([15, 15, 15, 15]), area = CGSize(width: 1216, height: 750)
+        let alone = SheetLayout.plan(front: front, rest: [], in: area)
+        #expect(alone.tier == .huge && alone.height == 488 && alone.columns.count == 4)
+        for count in [1, 20, 100] {
+            let both = SheetLayout.plan(front: front, rest: [Self.group("fixed", count)], in: area)
+            #expect(both.tier == alone.tier && both.height == alone.height && Array(both.columns.prefix(4)) == alone.columns && both.scrolls)
+        }
+    }
+    @Test func 占满与占不满的交界_差一栏() {
+        // 特大四栏、650 高，每组 38+12×30=398 占一栏。首屏三栏时还空一栏，后面的算进高度；四栏时不算。
+        let area = CGSize(width: 1216, height: 650), rest = [Self.group("fixed", 18)]
+        let three = SheetLayout.plan(front: Self.groups([12, 12, 12]), rest: rest, in: area)
+        #expect(three.height > 398 && !three.scrolls && Self.shape(three) == [["g0:12"], ["g1:12"], ["g2:12"], ["fixed:18"]])
+        #expect(!Self.fits(Self.groups([12, 12, 12]), rest, width: area.width, height: three.height - 10))
+        let four = SheetLayout.plan(front: Self.groups([12, 12, 12, 12]), rest: rest, in: area)
+        #expect(four.tier == three.tier && four.height == 398 && four.scrolls)
+    }
+    @Test func 矮一点反而少一栏时_也算放得下() {
+        // 特大四栏。700 高时后面四组各占一栏（638、98、638、98），连首屏要五栏；矮到前后两组得拆开，四栏就够。
+        let front = Self.groups([3]), rest = [Self.group("a", 20), Self.group("b", 2), Self.group("c", 20), Self.group("d", 2)]
+        let layout = SheetLayout.plan(front: front, rest: rest, in: CGSize(width: 1216, height: 700))
+        #expect(layout.tier == .huge && layout.height < 700 && !layout.scrolls && Self.rows(layout) == 47)
     }
     @Test func 用不满就按实际栏数变窄() {
         let layout = SheetLayout.plan(front: Self.groups([10]), rest: [Self.group("fixed", 3)], in: CGSize(width: 1968, height: 900))
@@ -112,6 +156,19 @@ import Testing
         let layout = SheetLayout.plan(front: front, rest: rest, in: area, reserved: 2)
         #expect(layout.reserved == 2 && layout.tier == .huge && layout.visibleColumns == 2 && layout.scrolls)   // 特大一屏四栏
         #expect(SheetLayout.plan(front: front, rest: rest, in: area).visibleColumns == 4)
+    }
+    @Test func 左边预留后还占不满_照剩下的栏数算高度() {
+        // 特大一屏四栏，留两栏给说明，剩两栏：首屏一栏，后面的只有一栏可用。
+        let front = [Self.group("own", 7)], area = CGSize(width: 1360, height: 750)
+        let some = SheetLayout.plan(front: front, rest: [Self.group("fixed", 18)], in: area, reserved: 2)
+        #expect(some.visibleColumns == 2 && !some.scrolls && some.height > SheetLayout.shortest && some.height < area.height)
+        #expect(!Self.fits(front, [Self.group("fixed", 18)], width: area.width, height: some.height - 10, reserved: 2))
+        // 不留的话有三栏可用，压得更矮；放不下就用满。
+        #expect(SheetLayout.plan(front: front, rest: [Self.group("fixed", 18)], in: area).height < some.height)
+        #expect(SheetLayout.plan(front: front, rest: [Self.group("fixed", 60)], in: area, reserved: 2).height == area.height)
+        // 首屏把剩下的两栏占满：只由首屏定。
+        let full = Self.groups([15, 15])
+        #expect(SheetLayout.plan(front: full, rest: [Self.group("fixed", 60)], in: area, reserved: 2).height == 488)
     }
     @Test func 预留之后一栏都不剩_仍有一栏() {
         #expect(SheetLayout.plan(front: Self.groups([3]), rest: [], in: CGSize(width: 500, height: 650), reserved: 2).visibleColumns == 1)

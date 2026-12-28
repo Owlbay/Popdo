@@ -69,19 +69,27 @@ struct SheetLayout: Equatable, Sendable {
         let fit = Tier.allCases.lazy.flatMap { tier in [true, false].map { (tier: tier, whole: $0) } }
             .first { fill(front, $0.tier, area.height, whole: $0.whole).count <= count($0.tier) }
         let (tier, whole) = fit ?? (.small, false)
+        // 固定按键与系统另起一栏往右接。
+        func columns(_ height: CGFloat) -> [Column] { fill(front, tier, height, whole: whole) + fill(rest, tier, height, whole: true) }
         var height = area.height
         if fit != nil {
             // 压到刚好放得下。不拆组时，原来整组放得下的不能因为压矮了被拆开。
             var floor = min(shortest, area.height)
             if whole { floor = max(floor, front.map { total($0, tier) }.filter { $0 <= area.height }.max() ?? 0) }
-            while height > floor {
-                let lower = max(floor, height - 10)
-                guard fill(front, tier, lower, whole: whole).count <= count(tier) else { break }
-                height = lower
+            if fill(front, tier, height, whole: whole).count < count(tier) {
+                // 首屏占不满：固定按键与系统也算进去，取全部放得下的最小高度，放不下就用满。
+                // 从矮的试起：放不进一整栏的组才拆，所以矮一点反而可能少一栏，不能一失败就停。
+                let heights = [floor] + stride(from: height, to: floor, by: -10).reversed()
+                height = heights.first { columns($0).count <= count(tier) } ?? height
+            } else {
+                while height > floor {
+                    let lower = max(floor, height - 10)
+                    guard fill(front, tier, lower, whole: whole).count <= count(tier) else { break }
+                    height = lower
+                }
             }
         }
-        // 固定按键与系统另起一栏往右接，高度随首屏内容。
-        let columns = fill(front, tier, height, whole: whole) + fill(rest, tier, height, whole: true)
+        let columns = columns(height)
         return SheetLayout(tier: tier, height: height, columns: columns, visibleColumns: min(count(tier), columns.count), reserved: reserved)
     }
 
