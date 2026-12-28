@@ -77,14 +77,15 @@ flowchart TD
 - 组件里依赖 `Selection` 的是 `CaptureShot`、`OCRVision`、`OCRQuickCopy`、`TranslatePanel`。组件拿不到 `StillCapture` 的原始帧。组件能导入哪些服务，以 `Package.swift` 里 `component(…, services:)` 写明的为准。
 - 组件目标名 = 插件目录名 + 组件目录名，例如 `Plugins/Capture/Shot` 对应 `CaptureShot`。同插件共用代码放 `Plugins/<插件>/Common`。
 - `Shared/Look`（U03）：品牌色与状态色、浮条、警告条、键帽、卡片组、设置行、品牌图形。只用 AppKit、SwiftUI，不依赖本仓库任何目标。服务、各组件和 App 可以依赖它，组件要在 `component(…, services:)` 里写明 `"Look"`。依赖检查为此只多放行一项：Services 层可以导入 `Look`。
-- 「全部快捷键」的四个目标（需求见 [shortcut-map 规格](../shortcut-map/spec.md)）。前三个在 `Services/`，只有目录能导入两个来源：
+- 「全部快捷键」的五个目标（需求见 [shortcut-map 规格](../shortcut-map/spec.md)与[快捷键整表](../shortcut-sheet/spec.md)）。除组件外都在 `Services/`，只有目录能导入两个来源：
 
   | 目标 | 做什么 | 可导入 |
   |---|---|---|
   | `SystemKeys` | 读系统快捷键、服务、全局的 App 快捷键 | `Contracts` |
   | `MenuKeys` | 读当前应用菜单里带快捷键的项 | `Contracts` |
   | `KeyDirectory` | 合并三方的键，判断冲突与盖住，按键反查。规则只此一份，面板与快捷键页共用。它是服务，不能导入 `Hotkeys`，自己的绑定与状态由宿主登记时喂入 | `Contracts`、`SystemKeys`、`MenuKeys` |
-  | `ShortcutsMap`（`Plugins/Shortcuts/Map`） | 「查快捷键」组件，把目录排成面板 | `Contracts`、`KeyDirectory`、`Look` |
+  | `CommandHold` | 留意长按 ⌘，只给出开始与结束。有人订阅又有「辅助功能」权限才监听 | `Contracts` |
+  | `ShortcutsMap`（`Plugins/Shortcuts/Map`） | 「查快捷键」组件，把目录排成面板 | `Contracts`、`KeyDirectory`、`CommandHold`、`Look` |
 
 - 键盘布局只在 `Contracts/KeyLayout.swift` 一处读（`UCKeyTranslate`），`package` 级别，不算公开契约。放在契约里是因为契约自己的键帽文字也要用，而它不能导入别的目标。
 - 越界导入、未声明的服务、任何组件导入 `StillCapture`，都由 `ContractsTests/DependencyTests.swift` 检查，随每次 `swift test` 运行。不靠编译开关：实测 `--explicit-target-dependency-import-check error` 只在干净构建时拦下，紧接着的增量构建就放过，默认不开时不报错。
@@ -256,6 +257,8 @@ stateDiagram-v2
 ### 选型与核实结果
 
 选用 Carbon `RegisterEventHotKey`：不需要任何授权，只收到自己注册的组合，能区分按下与松开。不用 `CGEventTap` 或 `NSEvent.addGlobalMonitorForEvents`，它们要辅助功能或输入监控授权，而且会看到全部按键。
+
+一处例外只用于长按 ⌘ 显示快捷键整表：服务 `CommandHold` 用 `addGlobalMonitorForEvents`，掩码只有 `.flagsChanged`，只收修饰键变化，要「辅助功能」授权，开关默认关（[快捷键整表](../shortcut-sheet/spec.md)第 8 节）。全局键仍是 Carbon。
 
 版本取自 `/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk` 的头文件：
 
