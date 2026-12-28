@@ -258,13 +258,72 @@ import Testing
         }
     }
 
+    // MARK: 记住查到的
+
+    @Test func 查到的记下来_再打开时不联网就有_能直接更新() async throws {
+        let bench = try ModelBench(), found = try await bench.found()
+        #expect(bench.model.memory.found == found && bench.saved.count == 2)   // 开始时记尝试，查完一起存
+        let again = try ModelBench(memory: bench.model.memory)
+        #expect(again.model.state == .available(found) && again.model.menuVersion == version && again.model.page == found.page && again.saved.isEmpty && again.transport.asked.isEmpty)
+        again.model.proceed()
+        #expect(await waits { again.installed.count == 1 } && again.lists == 0 && again.saved.isEmpty)
+    }
+    @Test func 用不上的不恢复() async throws {
+        let found = try await ModelBench().found(), bare = UpdateRelease(version: found.version, page: found.page, files: nil)
+        func state(_ release: UpdateRelease, hasKey: Bool = true, rolledBack: Set<AppVersion> = []) throws -> (state: UpdateState, menu: AppVersion?) {
+            let bench = try ModelBench(memory: UpdateMemory(rolledBack: rolledBack, found: release), hasKey: hasKey)
+            #expect(bench.saved.isEmpty && (bench.model.state == .idle) == (bench.model.release == nil))
+            return (bench.model.state, bench.model.menuVersion)
+        }
+        for old in ["0.1.9", "0.2.0"] { #expect(try state(UpdateRelease(version: #require(AppVersion(old)), page: found.page, files: found.files)).state == .idle, "\(old)") }   // 已经装上了
+        #expect(try state(bare).state == .idle && state(bare, hasKey: false).state == .available(bare))
+        for page in ["https://evil.com/", "file:///Applications/Popdo.app", "http://github.com/Owlbay/Popdo"] {
+            #expect(try state(UpdateRelease(version: version, page: #require(URL(string: page)), files: found.files)).state == .idle, "\(page)")
+        }
+        #expect(try state(found, rolledBack: [version]) == (.available(found), nil))   // 关于页还能再试，菜单不提
+    }
+    @Test func 再查时换掉或去掉_查不成不动() async throws {
+        let old = try await ModelBench().found(), memory = UpdateMemory(isAutomatic: true, found: old)
+        let newer = try ModelBench("0.4.0", memory: memory), none = try ModelBench("0.2.0", memory: memory), failing = try ModelBench(memory: memory)
+        #expect(await automatic(newer) == 1 && newer.model.memory.found?.version == AppVersion("0.4.0") && newer.model.menuVersion == AppVersion("0.4.0") && newer.model.state == newer.model.release.map { .available($0) })
+        #expect(await automatic(none) == 1 && none.model.memory.found == nil && none.model.menuVersion == nil && none.model.state == .upToDate)
+        failing.transport[FakeRelease.list] = .error(URLError(.notConnectedToInternet))
+        #expect(await automatic(failing) == 1 && failing.model.state == .available(old))
+        failing.model.check()
+        #expect(await failing.failure() == .offline && failing.model.memory.found == old && failing.model.menuVersion == version && failing.saved.allSatisfy { $0.found == old })
+    }
+    @Test func 上次没装成的先说_新版本仍在() async throws {
+        let found = try await ModelBench().found()
+        for failure in [UpdateFailure.replaceDenied, .rejected(version)] {
+            let bench = try ModelBench(memory: UpdateMemory(found: found))
+            bench.model.didFail(failure)
+            #expect(bench.model.state == .failed(failure) && bench.model.release == found && bench.model.menuVersion == version && bench.saved.isEmpty)
+        }
+        let bench = try ModelBench(memory: UpdateMemory(found: found))
+        bench.model.didRollBack(from: version)
+        #expect(bench.model.state == .failed(.rolledBack(version)) && bench.model.release == found && bench.model.menuVersion == nil && bench.saved.count == 1)
+    }
+    @Test func 记着的地址失效或被改过_说清楚_不再记着失效的() async throws {
+        let found = try await ModelBench().found(), files = try #require(found.files)
+        func bench(_ manifest: URL) throws -> ModelBench {
+            try ModelBench(memory: UpdateMemory(found: UpdateRelease(version: version, page: found.page, files: .init(archive: files.archive, manifest: manifest, signature: files.signature, size: files.size))))
+        }
+        let gone = try bench(#require(URL(string: "https://github.com/没有了"))), changed = try bench(#require(URL(string: "https://evil.com/update.json")))
+        gone.model.update()
+        #expect(await gone.failure() == .unreadable && gone.model.memory.found == nil && gone.saved.count == 1)
+        _ = try await gone.found()   // 再查一次就好
+        #expect(gone.model.state == .available(found) && gone.model.memory.found == found)
+        changed.transport[try #require(URL(string: "https://evil.com/update.json"))] = .error(UpdateError.blockedAddress)   // 名单外的，真的出口不去
+        changed.model.update()
+        #expect(await changed.failure() == .rejected(version) && changed.installed.isEmpty && changed.release.scratch.leftovers.isEmpty)
+    }
+
     // MARK: 自动检查
 
     private func automatic(_ bench: ModelBench, isRecovering: Bool = false) async -> Int {
         let before = bench.lists
         bench.model.checkIfDue(isRecovering: isRecovering)
-        #expect(await waits { bench.transport.ended == bench.transport.asked.count })
-        try? await Task.sleep(for: .milliseconds(20))
+        #expect(await waits { bench.model.job == nil })   // 做完或没开始
         return bench.lists - before
     }
     @Test func 开关关着或在恢复模式_零请求() async throws {

@@ -32,6 +32,9 @@ public struct Updater: Sendable {
         try UpdateRelease.newest(in: await read(repository.list, limit: Self.listLimit), after: current, needsFiles: key != nil)
     }
 
+    /// 以前查到、记下来的还能不能用：可能已经装上了。网页会交给浏览器打开，所以地址也要在名单里；附件的等下载时再看。
+    func isUsable(_ release: UpdateRelease) -> Bool { release.isOffered(after: current, needsFiles: key != nil) && GitHubTransport.allows(release.page) }
+
     /// 清单、验签、压缩包、解开、核对，错一项就停。失败或取消时什么文件都不留。
     /// - Parameter progress: 压缩包下载到百分之几，只在数字变了时调用，不在主线程。
     @concurrent func download(_ release: UpdateRelease, progress: @escaping @Sendable (Int) -> Void) async throws -> StagedUpdate {

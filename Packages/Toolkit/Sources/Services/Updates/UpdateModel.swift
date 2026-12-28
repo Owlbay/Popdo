@@ -23,8 +23,10 @@ public struct UpdateMemory: Equatable, Sendable {
     public var lastSuccess: Date?, lastAttempt: Date?
     /// 装过却打不开、退回来的版本。
     public var rolledBack: Set<AppVersion>
-    public init(isAutomatic: Bool = false, lastSuccess: Date? = nil, lastAttempt: Date? = nil, rolledBack: Set<AppVersion> = []) {
-        self.isAutomatic = isAutomatic; self.lastSuccess = lastSuccess; self.lastAttempt = lastAttempt; self.rolledBack = rolledBack
+    /// 上次查到的新版本，重新打开后接着用。里面的地址不必可信：下载时照样过主机名单、验签与核对。
+    public var found: UpdateRelease?
+    public init(isAutomatic: Bool = false, lastSuccess: Date? = nil, lastAttempt: Date? = nil, rolledBack: Set<AppVersion> = [], found: UpdateRelease? = nil) {
+        self.isAutomatic = isAutomatic; self.lastSuccess = lastSuccess; self.lastAttempt = lastAttempt; self.rolledBack = rolledBack; self.found = found
     }
     /// 距上次成功满 24 小时，且距上次尝试满 1 小时。
     func isDue(at now: Date) -> Bool {
@@ -53,7 +55,7 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     /// 能不能下载并替换。不能时「更新」改成「打开下载页」。
     public let canInstall: Bool
     private let updater: Updater, now: () -> Date, save: (UpdateMemory) -> Void, installer: UpdateInstaller
-    @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private(set) var job: Task<Void, Never>?
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var failedWhileChecking = false
     private var staged: StagedUpdate?
@@ -63,12 +65,12 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     /// - Parameters:
     ///   - canReplace: 应用所在的位置能不能替换。没有公钥的，这里传什么都不能装。
     ///   - save: `memory` 变了就调用。
-    ///   - state: 一开始的样子，出图与测试用。
+    ///   - state: 一开始的样子，出图与测试用。不给时，记着的新版本还用得上就从「有新版本」开始。
     public init(updater: Updater, memory: UpdateMemory, canReplace: Bool, now: @escaping () -> Date, save: @escaping (UpdateMemory) -> Void, starting state: UpdateState = .idle,
                 install: @escaping UpdateInstaller) {
+        let found: UpdateRelease? = if case .available(let release) = state { release } else if state == .idle { memory.found.flatMap { updater.isUsable($0) ? $0 : nil } } else { nil }
         self.updater = updater; self.memory = memory; canInstall = canReplace && updater.key != nil
-        self.now = now; self.save = save; self.state = state; installer = install
-        if case .available(let found) = state { release = found }
+        self.now = now; self.save = save; self.state = found.map { .available($0) } ?? state; release = found; installer = install
     }
 
     public var current: AppVersion { updater.current }
@@ -110,7 +112,9 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
             do {
                 let found = try await updater.newest()
                 guard model.round == round else { return }
-                model.memory.lastSuccess = model.now()
+                var memory = model.memory
+                memory.lastSuccess = model.now(); memory.found = found
+                model.memory = memory   // 一起改，只存一次
                 model.release = found
                 if isAutomatic, model.isExplaining { return }
                 model.state = found.map { .available($0) } ?? .upToDate
@@ -150,6 +154,8 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
                 await model.install(staged)
             } catch {
                 guard model.round == round else { return }
+                // 附件不在那里了。不再记着，否则没开自动检查的人每次打开都还是它。
+                if case .status(404)? = error as? UpdateError { model.memory.found = nil }
                 model.fail(UpdateFailure(updating: error, to: release.version))
             }
         }

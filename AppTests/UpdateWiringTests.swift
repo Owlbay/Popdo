@@ -106,6 +106,47 @@ private final class Answers: UpdateTransport {
         }
     }
 
+    // MARK: 记住查到的
+
+    private func remembered(_ version: String = "0.3.0", page: String = "https://github.com/Owlbay/Popdo/releases/tag/v0.3.0", files: Bool = true, rest: String = "") -> String {
+        let parts = files ? #","files":{"archive":"https://github.com/a.zip","manifest":"https://github.com/update.json","signature":"https://github.com/update.json.sig","size":9574976}"# : ""
+        return #"{"found":{"version":"\#(version)","page":"\#(page)"\#(parts)}\#(rest)}"#
+    }
+    @Test func 查到的存下来_重新打开后不联网菜单里就有_点了直接下载() async throws {
+        let first = UpdateDesk(folder)
+        await found(first)
+        #expect(await eventually { first.model.memory.found == first.model.release })
+        let record = try #require(try first.app.vault.preferences(UpdateRecord.id, version: 1).load(UpdateRecord.self) { _, _ in throw ActionError.stale })
+        #expect(record.memory == first.model.memory && record.found?.version == "0.3.0" && record.found?.files?.size == 9_574_976)
+        let desk = UpdateDesk(folder, payload: remembered()), old = desk.saved   // 写法固定，读得出
+        #expect(desk.model.release == first.model.release && desk.menu().titles.contains(line))
+        desk.model.settle(hadUpdate: false, notice: nil, hasJustArrived: false, isStray: false)
+        desk.start(); await desk.rest()
+        #expect(desk.asked == 0 && desk.saved == old && desk.app.pageAtLaunch(atLogin: false, reopened: false) == nil)
+        try desk.menu().choose(line)
+        #expect(await eventually { desk.isDownloading } && desk.asked == 0)
+        desk.model.cancel()
+        #expect(desk.model.state == first.model.state)
+    }
+    @Test func 装上了_附件不齐的不恢复_写坏了只丢这一项() {
+        for payload in [remembered("0.2.0"), remembered("0.1.0"), remembered(files: false), remembered(page: "https://evil.com/")] {
+            let desk = UpdateDesk(folder, payload: payload)
+            #expect(desk.model.state == .idle && desk.model.memory.found != nil && !desk.menu().titles.contains(line), "\(payload)")
+        }
+        let rest = #""isAutomatic":true,"lastSuccess":100,"rolledBack":["0.3.0"]"#, others = UpdateMemory(isAutomatic: true, lastSuccess: Date(timeIntervalSinceReferenceDate: 100), rolledBack: [version])
+        for found in [#""坏的""#, "3", "null", "{}", #"{"version":"0.4.0"}"#, #"{"version":"新的","page":"https://github.com/"}"#, #"{"version":"0.4.0","page":"https://github.com/","files":{"archive":1}}"#] {
+            let desk = UpdateDesk(folder, payload: "{\(rest),\"found\":\(found)}")
+            #expect(desk.model.memory == others && desk.model.state == .idle && desk.app.vault.damaged.isEmpty, "\(found)")
+        }
+        let back = UpdateDesk(folder, payload: remembered(rest: #","rolledBack":["0.3.0"]"#))
+        #expect(back.model.state == back.model.release.map { .available($0) } && !back.menu().titles.contains(line))
+    }
+    @Test func 上次没装成的先说_新版本还在菜单里() {
+        let desk = UpdateDesk(folder, payload: remembered())
+        desk.model.settle(hadUpdate: true, notice: notice(.denied), hasJustArrived: false, isStray: false)
+        #expect(desk.model.state == .failed(.replaceDenied) && desk.menu().titles.contains(line) && desk.app.pageAtLaunch(atLogin: false, reopened: false) == "about")
+    }
+
     // MARK: 什么时候查（A4）
 
     @Test func 启动_唤醒_换日都会查_一天至多一次() async {
