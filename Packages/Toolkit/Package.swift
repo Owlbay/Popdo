@@ -55,6 +55,7 @@ let package = Package(
             "ShortcutsMap",
         ]),
         .executable(name: "stagecheck", targets: ["StageCheckTool"]),
+        .executable(name: "releasetool", targets: ["ReleaseTool"]),
     ],
     targets: [
         core("Contracts", []),
@@ -178,6 +179,9 @@ let package = Package(
         tests("ActivityLedgerTests", ["ActivityLedger"]),
         tests("LoginItemTests", ["LoginItem", "Words"]),
         tests("UpdatesTests", ["Updates"]),
+        // 发版用的命令行工具（scripts/release），清单与验签跟应用用同一份。应用链接不到。
+        .executableTarget(name: "ReleaseTool", dependencies: ["Updates"], path: "Tests/ReleaseTool"),
+        tests("ReleaseToolTests", ["ReleaseTool", "Updates"]),
         tests("KeyDirectoryTests", ["KeyDirectory", "SystemKeys", "MenuKeys"]),
         tests("SearchCommonTests", ["SearchCommon", "Look"]),
         tests("SearchAppsTests", ["SearchApps", "SearchCommon", "Look"]),
