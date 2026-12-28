@@ -25,7 +25,7 @@ import SwiftUI
     static let nameField: CGFloat = 28, nameProblem: CGFloat = 17, askLine: CGFloat = 18, askButtons: CGFloat = 28, askGap: CGFloat = 12
     /// 内容区上限，正好 8 个单行。
     static let maxContent: CGFloat = 368
-    static let maxHeight = input + CategoryTabs<Int>.height + maxContent + footer
+    static let maxHeight = input + maxContent + footer
 
     static func row(_ row: SearchModel.Row) -> CGFloat { row.isAnswer ? answer : row.item.subtitle == nil ? 44 : 50 }
     /// 浮层里几个动作连同分隔线的高度。
@@ -52,7 +52,7 @@ import SwiftUI
         return CGRect(x: width - 12 - actionsWidth, y: (hasFooter(model) ? footer : 0) + padding, width: actionsWidth, height: layer(of: model))
     }
     static func hasFooter(_ model: SearchModel) -> Bool { model.status != nil || !model.hints.isEmpty }
-    static func height(of model: SearchModel) -> CGFloat { max(header(of: model) + content(of: model) + (hasFooter(model) ? footer : 0), menuReach(of: model)) }
+    static func height(of model: SearchModel) -> CGFloat { max(input + content(of: model) + (hasFooter(model) ? footer : 0), menuReach(of: model)) }
     /// 「筛选」从输入行右侧的按钮下面展开（画板 SearchFilter）：离窗口上边、右边多远。
     static let menuTop: CGFloat = 52, menuTrailing: CGFloat = 20
     /// 整个放得下它，也不盖住底栏，窗口至少多高。
@@ -62,8 +62,6 @@ import SwiftUI
         let title: CGFloat = if case .submenu? = model.page?.content { action } else { 0 }, whole = min(title + actions(model.allActions) + actionsPadding * 2, maxLayer)
         return menuTop + max(layer(of: model), whole) + padding + (hasFooter(model) ? footer : 0)
     }
-    /// 输入行，连同下面的类别条。
-    static func header(of model: SearchModel) -> CGFloat { input + (model.showsCategories ? CategoryTabs<Int>.height : 0) }
     /// 列表的宽度，预览栏在时窄一些。
     static func list(of model: SearchModel) -> CGFloat { width - (model.selected?.item.preview == nil ? 0 : preview) }
 
@@ -154,13 +152,18 @@ struct SearchView: View {
         VStack(spacing: 0) {
             // 输入框始终在这一处：移出再放回会丢焦点，也会丢输入法正在组的词。交入的内容盖上来时也只是藏起来。
             InputRow {
-                Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
+                // 模式代替放大镜；进了文件夹或只有一个能用时仍是放大镜。
+                if model.showsModes {
+                    CategoryTabs(model.modes.map { ($0, $0.title) }, selection: model.mode, help: tr("Tab 换模式")) { model.choose($0) }.layoutValue(key: InputRow.Give.self, value: .modes)
+                } else {
+                    Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22).foregroundStyle(.quiet).accessibilityHidden(true)
+                }
                 if let place = model.place {
                     PathTag((place.trail ?? []).map(\.title) + [place.title], symbol: place.symbol) { model.climb(to: $0) } leave: { model.leave() }.layoutValue(key: InputRow.Give.self, value: .path)
                 }
                 ForEach(model.conditions, id: \.id) { token in ConditionTag(token.title, symbol: token.symbol) { model.remove(token) }.layoutValue(key: InputRow.Give.self, value: .tag) }
                 FieldHost(field: field).frame(maxWidth: .infinity).frame(height: 28).layoutValue(key: InputRow.Give.self, value: .field)
-                if model.isLoading || model.isSlow { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel(model.isLoading ? tr("正在查找") : tr("正在确认")) }
+                if model.isLoading || model.isSlow { ProgressView().controlSize(.small).frame(width: 18, height: 18).accessibilityLabel(model.isLoading ? tr("正在查找") : tr("正在确认")).layoutValue(key: InputRow.Give.self, value: .spinner) }
                 ForEach(model.controls, id: \.control.id) { source, control in
                     if control.menu == nil { ToggleTag(control.title, isOn: control.isOn) { model.toggle(control, of: source) } } else {
                         MenuTag(title: control.title, symbol: control.symbol, isOpen: model.openControl?.id == control.id) { model.toggleMenu(control.id) }
@@ -174,9 +177,6 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, 20).frame(height: SearchLayout.input)
-            if model.showsCategories {
-                CategoryTabs([(nil, tr("全部"))] + model.categories.map { ($0, $0.title) }, selection: model.category, help: tr("⌃Tab 换类别")) { model.choose($0) }
-            }
             content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { Divider() }
             if SearchLayout.hasFooter(model) { footer }
         }
@@ -192,8 +192,8 @@ struct SearchView: View {
     var hints: [KeyHint] {
         model.hints.map { hint in
             switch hint {
-            case .enter: KeyHint("Tab", tr("进入")) { if !isRepeatedClick { walk(model.enter) } }
-            case .up: KeyHint("⇧Tab", tr("上一级")) { if !isRepeatedClick { walk(model.leaveFolder) } }
+            case .enter: KeyHint("⌘↓", tr("进入")) { if !isRepeatedClick { walk(model.enter) } }
+            case .up: KeyHint("⌘↑", tr("上一级")) { if !isRepeatedClick { walk(model.leaveFolder) } }
             case .actions: KeyHint("⌘K", tr("更多动作")) { model.toggleActions() }
             }
         }
@@ -342,12 +342,14 @@ struct SearchView: View {
 }
 
 /// 输入行。总是正好这么宽：右侧的按钮贴着右边，不会被标签挤到窗口外面。
-/// 放不下时依次让：间隔，打字的地方，太长的标签与路径，最后条件只剩开头或「…」，所在的文件夹仍留着。
+/// 放不下时依次让：间隔，模式收成一个，打字的地方，太长的标签与路径，最后条件只剩开头或「…」，所在的文件夹仍留着。
 private struct InputRow: Layout {
-    enum Role { case fixed, path, tag, field }
+    enum Role { case fixed, modes, spinner, path, tag, field }
     struct Give: LayoutValueKey { static let defaultValue = Role.fixed }
     private static let gaps: ClosedRange<CGFloat> = 6...13, roomy: CGFloat = 160, least: CGFloat = 32
-    /// 打字的地方不到这么宽，就去挤标签；路径、条件至多挤到这么窄。
+    /// 转圈时有时无，算模式放不放得下时总给它留着，免得边打字模式边收起、展开。
+    private static let spinner: CGFloat = 18
+    /// 打字的地方不到这么宽，就去挤标签；路径、条件至多挤到这么窄。画着模式时先保住 `roomy`。
     private static let steps: [(field: CGFloat, path: CGFloat, tag: CGFloat)] = [(80, 96, 96), (40, 86, 0)]
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -356,9 +358,15 @@ private struct InputRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var widths = subviews.map { $0[Give.self] == .field ? 0 : $0.sizeThatFits(.unspecified).width }
         let tags = subviews.indices.filter { [.path, .tag].contains(subviews[$0][Give.self]) }, count = CGFloat(subviews.count - 1)
+        let modes = subviews.indices.first { subviews[$0][Give.self] == .modes }
+        if let modes {
+            let isSpinning = subviews.contains { $0[Give.self] == .spinner }
+            let taken = widths.reduce(0, +) - widths[modes] + Self.gaps.lowerBound * count + (isSpinning ? 0 : Self.spinner + Self.gaps.lowerBound)
+            widths[modes] = subviews[modes].sizeThatFits(ProposedViewSize(width: max(0, bounds.width - taken - Self.roomy), height: nil)).width
+        }
         let room = bounds.width - widths.reduce(0, +), gap = min(max(((room - Self.roomy) / count).rounded(.down), Self.gaps.lowerBound), Self.gaps.upperBound)
         var left = room - gap * count
-        for step in Self.steps where left < step.field {
+        for step in (modes == nil ? [] : [(Self.roomy, 96, 96)]) + Self.steps where left < step.field {
             // 窄的先分，用不完的留给宽的。
             var share = left + tags.map { widths[$0] }.reduce(0, +) - step.field
             for (offset, tag) in tags.sorted(by: { widths[$0] < widths[$1] }).enumerated() {
@@ -396,7 +404,7 @@ private struct SearchRow: View {
 
     var body: some View {
         let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.offered
-        let enterTitle = tr("进入「\(item.title)」Tab")
+        let enterTitle = tr("进入「\(item.title)」⌘↓")
         ResultRow(isSelected: isSelected, isDimmed: isDimmed, height: SearchLayout.row(row), select: select, run: run) {
             if row.isAnswer { Text(item.title).font(.system(size: 20, weight: .medium)).lineLimit(1).truncationMode(.middle) } else {
                 Group {

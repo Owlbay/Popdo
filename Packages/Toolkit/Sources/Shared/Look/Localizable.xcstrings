@@ -128,16 +128,16 @@
         }
       }
     },
-    "类别" : {
+    "模式" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categories"
+            "value" : "Mode"
           }
         }
       },
-      "comment" : "旁白：全部、应用、文件夹这一排"
+      "comment" : "旁白：面板输入行左侧的几个模式"
     },
     "进度" : {
       "localizations" : {

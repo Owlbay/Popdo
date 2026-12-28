@@ -1134,15 +1134,16 @@
         }
       }
     },
-    "⌃Tab 换类别" : {
+    "Tab 换模式" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⌃Tab to switch category"
+            "value" : "Tab to switch mode"
           }
         }
-      }
+      },
+      "comment" : "悬停提示，Tab 是按键"
     },
     "Esc 取消" : {
       "localizations" : {
@@ -1530,7 +1531,7 @@
           }
         }
       },
-      "comment" : "搜索面板底栏里 ⇧Tab 旁边的字：去上一级文件夹"
+      "comment" : "搜索面板底栏里 ⌘↑ 旁边的字：去上一级文件夹"
     },
     "上一组" : {
       "localizations" : {
@@ -1558,16 +1559,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "parent folder, up one level"
-          }
-        }
-      }
-    },
-    "下一类" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "next category"
           }
         }
       }
@@ -2065,12 +2056,42 @@
         }
       }
     },
+    "含文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes folders"
+          }
+        }
+      }
+    },
     "完成「%@」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finish “%@”"
+          }
+        }
+      }
+    },
+    "打开时先看它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown first"
+          }
+        }
+      }
+    },
+    "搜索模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Modes"
           }
         }
       }
@@ -3806,12 +3827,32 @@
         }
       }
     },
-    "换类别" : {
+    "换类别、上一类" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch Category"
+            "value" : "switch category, previous category"
+          }
+        }
+      }
+    },
+    "换类别、下一类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "switch category, next category"
+          }
+        }
+      }
+    },
+    "换模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Mode"
           }
         }
       }
@@ -3865,6 +3906,50 @@
           }
         }
       }
+    },
+    "搜索命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Commands"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「命令」"
+    },
+    "搜索文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Files"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「文件」"
+    },
+    "搜索文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Folders"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「文件夹」"
+    },
+    "搜索应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Apps"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「应用」"
     },
     "搜网页" : {
       "localizations" : {
@@ -4189,6 +4274,16 @@
       },
       "comment" : "旁白：勾选项的状态"
     },
+    "未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
     "未测试" : {
       "localizations" : {
         "en" : {
@@ -4286,6 +4381,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find Shortcuts"
+          }
+        }
+      }
+    },
+    "模式、类别、Tab、search mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modes, categories, Tab, search mode"
           }
         }
       }
@@ -6065,16 +6170,16 @@
         }
       }
     },
-    "进入「%@」Tab" : {
+    "进入「%@」⌘↓" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Go Into “%@” (Tab)"
+            "value" : "Go Into “%@” (⌘↓)"
           }
         }
       },
-      "comment" : "悬停提示，Tab 是按键"
+      "comment" : "悬停提示，⌘↓ 是按键"
     },
     "进入文件夹" : {
       "localizations" : {

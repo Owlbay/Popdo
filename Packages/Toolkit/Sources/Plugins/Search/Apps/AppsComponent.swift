@@ -68,7 +68,7 @@ public final class AppsComponent: SearchProviding {
 
     public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         latest = nil
-        guard request.tokens.isEmpty else { update(SearchBatch(items: [], isFinal: true)); return nil }
+        guard request.tokens.isEmpty, request.category != nil || request.scope?.contains(.apps) != false else { update(SearchBatch(items: [], isFinal: true)); return nil }
         latest = (request, update)
         // 刚打开时只列固定的（APP-03），也就不用读目录；「应用」类别里空输入列全部。
         if Self.isStart(request) { publish(isFinal: true); return nil }
@@ -89,7 +89,7 @@ public final class AppsComponent: SearchProviding {
         queries[id] = task
         return task
     }
-    private static func isStart(_ request: SearchRequest) -> Bool { request.category == nil && request.text.allSatisfy(\.isWhitespace) }
+    private static func isStart(_ request: SearchRequest) -> Bool { request.isAll && request.text.allSatisfy(\.isWhitespace) }
     /// 照目录与此刻谁在运行，给正显示着的那次查询一批结果。
     private func publish(isFinal: Bool, failure: ActionError? = nil) {
         guard let (request, update) = latest else { return }
@@ -99,7 +99,7 @@ public final class AppsComponent: SearchProviding {
                 row(AppCatalog.Match(app: InstalledApp(path: pin.path, real: pin.path, info: AppInfo(bundleID: pin.bundleID, name: pin.name), place: "", keys: []), level: 0), isRunning: false, pin: pin, isStart: true)
             }, isFinal: true))
         }
-        let isBlank = request.text.allSatisfy(\.isWhitespace), isApps = request.category == .apps
+        let isBlank = request.text.allSatisfy(\.isWhitespace), isApps = request.category == .apps || request.category == nil && request.scope?.contains(.apps) == true
         let found = (isBlank ? catalog?.all() : catalog?.matches(request.text, aliases: settings.aliases, pins: settings.pins, opens: settings.opens.ranks())) ?? []
         // 一个也没有才猜。条数不算它们：那不是找到的。
         let listed = found.isEmpty && !isBlank ? catalog?.guesses(request.text, opens: settings.opens.ranks()) ?? [] : found

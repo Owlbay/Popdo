@@ -322,6 +322,23 @@ import ToolkitTestSupport
         #expect(answer.batches.last?.counts == [.apps: SearchCount(value: 5, isExact: true)] && answer.batches.last?.emptyActions.isEmpty == true)
         #expect(try await bench.search("").isEmpty)
     }
+    /// 一次问几类（规格 search-modes 第 7 节）。
+    @Test func 要的几类里没有应用_当场答零条_不读应用文件夹() throws {
+        for text in ["", "流水"] {
+            var batches: [SearchBatch] = []
+            let task = try bench.component.search("apps", SearchRequest(session: UUID(), text: text, scope: [.folders, .files])) { batches.append($0) }
+            #expect(task == nil && batches.count == 1 && batches[0].isFinal && batches[0].items.isEmpty && batches[0].emptyActions.isEmpty && bench.disk.listed.isEmpty, "「\(text)」")
+        }
+    }
+    @Test func 要的几类里有应用_空输入列全部_没有结果时给添加应用文件夹() async throws {
+        func answer(_ text: String) async throws -> SearchBatch? {
+            let answer = AppsBench.Answer()
+            await (try bench.component.search("apps", SearchRequest(session: UUID(), text: text, scope: [.apps, .files])) { answer.batches.append($0) })?.value
+            return answer.batches.last
+        }
+        #expect(try await answer("")?.items.map(\.title) == ["量时照", "流水账", "流水账"])
+        #expect(try await answer("qqqqqq")?.emptyActions.map(\.id) == ["addAppFolder"])
+    }
     @Test func 超过20个也全给_面板才展得开() async throws {
         for index in 0..<25 { bench.disk.put("/Applications/设置\(index).app", id: "s\(index)") }
         for category in [nil, SearchCategory.apps] {

@@ -26,6 +26,8 @@ import Updates
     private let openWeb: (URL) -> Bool
     /// 打开网址与搜网页：搜索面板与搜索功能页用同一个。
     private(set) lazy var webSearch = WebSearch(preferences: vault.preferences("host.search", version: 1), open: openWeb)
+    /// 搜索面板有哪几个模式、什么次序。
+    private(set) lazy var searchModes = SearchModes(preferences: vault.preferences("host.search.modes", version: 1))
     /// 装进来的全部登记。设置区、开启前确认、维护从这里读。
     let registered: [Registration]
     let resumer: ResumeDriver
