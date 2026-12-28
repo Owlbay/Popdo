@@ -385,6 +385,17 @@
         }
       }
     },
+    "松开收起" : {
+      "comment" : "按住显示时，底栏只有这一句",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Release to close"
+          }
+        }
+      }
+    },
     "查快捷键" : {
       "localizations" : {
         "en" : {

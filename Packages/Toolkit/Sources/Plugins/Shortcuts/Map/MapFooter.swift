@@ -3,18 +3,18 @@ import Look
 import SwiftUI
 import Words
 
-/// 底栏：左边一次只写一样，右边是选中行的去处或右边还没看到的几组，最右是「按键查找」。
+/// 底栏：左边一次只写一样，右边是选中行的去处或右边还没看到的几组，最右是「按键查找」。按住显示时只有左边一句。
 struct MapFooter: View {
     let model: MapModel, field: NSTextField
 
     var body: some View {
         HStack(spacing: 10) {
             ZStack(alignment: .leading) {
-                finder
+                if !model.isHeld { finder }
                 status
             }.layoutPriority(1)
             Spacer(minLength: 0)
-            right.fixedSize()
+            if !model.isHeld { right.fixedSize() }
             if model.canListen { ListenButton(isOn: model.isListening) { if model.isListening { model.stopListening() } else { model.listen() } } }
         }
         .font(.system(size: 12)).foregroundStyle(.quiet).lineLimit(1)
@@ -46,6 +46,7 @@ struct MapFooter: View {
 
     @ViewBuilder private var status: some View {
         switch model.status {
+        case .held: Text(tr("松开收起"))
         case .finding: EmptyView()
         case .listening:
             HStack(spacing: 12) { Text(tr("按下组合键")).foregroundStyle(Color.primary); Text(tr("Esc 取消")) }

@@ -9,7 +9,7 @@ import Words
     /// 齐了才画整表。读得慢时先出一小块「正在读取」，只换这一次。
     enum Stage { case waiting, reading, sheet }
     /// 底栏左边，一次只写一样。
-    enum Status: Equatable { case listening, finding(String), reading(String), unfinished(String), reason(String), conflicts(Int), hint }
+    enum Status: Equatable { case held, listening, finding(String), reading(String), unfinished(String), reason(String), conflicts(Int), hint }
     /// `menu` 带的是读多久，不给用目录平常的上限。
     private enum Step: Equatable { case system, menu(Duration?) }
     typealias Sleep = @Sendable (Duration) async throws -> Void
@@ -40,6 +40,8 @@ import Words
     private(set) var drag: CGFloat = 0
     private(set) var snapshot: KeySnapshot?
     let front: FrontApp?
+    /// 按住显示的：不收键盘，只能看和滚动，松开就收起。
+    let isHeld: Bool
 
     @ObservationIgnored var onGo: (Destination) -> Void = { _ in }
     /// 有东西可以画了，只叫一次。
@@ -61,7 +63,8 @@ import Words
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var wait: Task<Void, Never>?
 
-    init(directory: any KeyDirectoryService, front: FrontApp?, gate: (any PermissionGate)?, shortcuts: (any Shortcuts)?, canReveal: Bool) {
+    init(directory: any KeyDirectoryService, front: FrontApp?, gate: (any PermissionGate)?, shortcuts: (any Shortcuts)?, canReveal: Bool, isHeld: Bool = false) {
+        self.isHeld = isHeld
         self.directory = directory; self.front = front; self.gate = gate; self.shortcuts = shortcuts; self.canReveal = canReveal
     }
 
@@ -163,7 +166,7 @@ import Words
         work()
     }
     var canRetry: Bool { if isReading { false } else { switch snapshot?.app { case .loaded(_, partial: true), .unreadable: true; default: false } } }
-    var canAllow: Bool { gate != nil }
+    var canAllow: Bool { gate != nil && !isHeld }
     func allow() { if canAllow { onGo(.allow) } }
 
     // MARK: 查找。次序、分栏、大小都不变，只改明暗。
@@ -211,10 +214,10 @@ import Words
 
     // MARK: 按键查找
 
-    var canListen: Bool { shortcuts != nil }
+    var canListen: Bool { shortcuts != nil && !isHeld }
     /// 撤下 Popdo 自己的全局键，等一个键。原来查的先留着，取消了还在。
     func listen() {
-        guard let shortcuts, !isListening, willListen() else { return }
+        guard canListen, let shortcuts, !isListening, willListen() else { return }
         pause = shortcuts.pauseGlobalKeys()
         isListening = true
     }
@@ -233,6 +236,7 @@ import Words
     // MARK: 底栏
 
     var status: Status {
+        if isHeld { return .held }
         if isListening { return .listening }
         if key != nil || !draft.isEmpty { return .finding(result) }
         if isReading, list?.notice == nil, let front { return .reading(front.name) }
@@ -266,7 +270,7 @@ import Words
         }
     }
     func go() { if let destination { onGo(destination) } }
-    func select(_ id: MapRow.ID) { if rows[id]?.isSelectable == true { selection = id } }
+    func select(_ id: MapRow.ID) { if !isHeld, rows[id]?.isSelectable == true { selection = id } }
     /// 底栏「没生效」点了：到第一条。
     func selectConflict() {
         guard let row = list?.front.first(where: { $0.kind == .conflict })?.rows.first else { return }

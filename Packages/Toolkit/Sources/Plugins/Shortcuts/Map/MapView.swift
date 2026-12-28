@@ -72,7 +72,7 @@ private struct NoticeView: View {
             case .unreadable(let app):
                 Text(tr("读不了「\(app)」的菜单")).font(.system(size: 13))
                 if model.isReading { ProgressView().controlSize(.small).accessibilityLabel(tr("正在读取「\(app)」的菜单")) }
-                else { Button(tr("重试")) { model.retry() }.controlSize(.large).help(MapComponent.retryKey.displayText) }
+                else { Button(tr("重试")) { model.retry() }.controlSize(.large).help(model.isHeld ? "" : MapComponent.retryKey.displayText) }
             case .noKeys(let app): Text(tr("「\(app)」的菜单里没有快捷键")).font(.system(size: 13))
             }
         }
@@ -98,7 +98,7 @@ private struct ColumnView: View {
     }
     private func group(_ id: String) -> MapGroup? { model.list?.front.first { $0.id == id } }
     private func rowView(_ row: MapRow) -> some View {
-        RowView(row: row, tier: tier, isSelected: row.id == model.selection, isHit: model.hits?.contains(row.id)) { model.select(row.id) } run: { model.select(row.id); model.go() }
+        RowView(row: row, tier: tier, isSelected: row.id == model.selection, isHit: model.hits?.contains(row.id), isHeld: model.isHeld) { model.select(row.id) } run: { model.select(row.id); model.go() }
     }
 }
 extension SheetLayout.Item { fileprivate var bottom: CGFloat { y + height } }
@@ -125,39 +125,46 @@ private struct RowView: View {
     let row: MapRow, tier: SheetLayout.Tier, isSelected: Bool
     /// 不在查找时为 nil。
     let isHit: Bool?
+    /// 按住显示的只能看，不能点。
+    let isHeld: Bool
     let select: () -> Void, run: () -> Void
 
     @ViewBuilder var body: some View {
-        if row.isSelectable {
-            HStack(alignment: row.isConflict ? .top : .center, spacing: 8) {
-                HStack(spacing: 0) {
-                    Text(row.modifiers).tracking(1).lineLimit(1).fixedSize().frame(width: tier.modifierWidth, alignment: .trailing)
-                    Text(row.key).fontWeight(.semibold).lineLimit(1).fixedSize().frame(minWidth: row.key.count > 1 ? 30 : 24)
-                }
-                .foregroundStyle(row.isDimmed || row.isKeyDimmed ? Color.quiet : .primary)
-                VStack(alignment: .leading, spacing: 1) {
-                    RowName(row: row)
-                    if row.isConflict, let reason = row.reason { Text(reason).font(.system(size: tier.rowFont - 2, weight: .medium)).foregroundStyle(.warning).lineLimit(1).minimumScaleFactor(0.85).help(row.hint) }
-                }
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: tier.rowFont))
-            .padding(.trailing, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(isSelected || isHit == true ? Color.control : .clear, in: .rect(cornerRadius: 6))
-            // 命中的都有底色，其中选中的另加一圈才认得出。
-            .overlay { if isSelected, isHit == true { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 1.5) } }
-            .opacity(isHit == false ? 0.22 : 1)
-            .contentShape(Rectangle())
-            // 单击选中，双击前往，与搜索面板相同。
-            .simultaneousGesture(TapGesture(count: 2).onEnded(run)).simultaneousGesture(TapGesture().onEnded(select))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(row.spoken)
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction(.default, run)
+        if row.isSelectable, isHeld {
+            line.accessibilityElement(children: .ignore).accessibilityLabel(row.spoken)
+        } else if row.isSelectable {
+            line
+                // 单击选中，双击前往，与搜索面板相同。
+                .simultaneousGesture(TapGesture(count: 2).onEnded(run)).simultaneousGesture(TapGesture().onEnded(select))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.spoken)
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction(.default, run)
         } else {
             Text(row.name).font(.system(size: tier.rowFont - 1)).foregroundStyle(.quiet).lineLimit(2).minimumScaleFactor(0.9)
                 .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).opacity(isHit == false ? 0.22 : 1)
         }
+    }
+    private var line: some View {
+        HStack(alignment: row.isConflict ? .top : .center, spacing: 8) {
+            HStack(spacing: 0) {
+                Text(row.modifiers).tracking(1).lineLimit(1).fixedSize().frame(width: tier.modifierWidth, alignment: .trailing)
+                Text(row.key).fontWeight(.semibold).lineLimit(1).fixedSize().frame(minWidth: row.key.count > 1 ? 30 : 24)
+            }
+            .foregroundStyle(row.isDimmed || row.isKeyDimmed ? Color.quiet : .primary)
+            VStack(alignment: .leading, spacing: 1) {
+                RowName(row: row)
+                if row.isConflict, let reason = row.reason { Text(reason).font(.system(size: tier.rowFont - 2, weight: .medium)).foregroundStyle(.warning).lineLimit(1).minimumScaleFactor(0.85).help(row.hint) }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: tier.rowFont))
+        .padding(.trailing, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(isSelected || isHit == true ? Color.control : .clear, in: .rect(cornerRadius: 6))
+        // 命中的都有底色，其中选中的另加一圈才认得出。
+        .overlay { if isSelected, isHit == true { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 1.5) } }
+        .opacity(isHit == false ? 0.22 : 1)
+        .contentShape(Rectangle())
     }
 }
 /// 名称。单独一个视图：行上的旁白把悬停说明盖住了，测试从这里看。

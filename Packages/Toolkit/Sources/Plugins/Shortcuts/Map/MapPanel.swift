@@ -20,7 +20,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         field.cell?.isScrollable = true
         field.setAccessibilityLabel(tr("动作或按键"))
         super.init(content: NSHostingView(rootView: MapView(model: model, field: field)),
-                   style: Style(takesKeyboard: true, hidesFromCapture: false, closesOnEscape: false, closesOnResign: true, radius: 16))
+                   style: Style(takesKeyboard: !model.isHeld, hidesFromCapture: false, closesOnEscape: false, closesOnResign: !model.isHeld, radius: 16))
         title = tr("全部快捷键")
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         field.delegate = self
@@ -64,7 +64,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
     private func present() {
         settle()
         show()
-        makeFirstResponder(field)
+        if !model.isHeld { makeFirstResponder(field) }   // 按住显示的没有输入框，键盘一直归原来的应用
     }
     @objc private func screensChanged() {
         guard model.stage != .waiting, model.snapshot != nil else { return }
@@ -89,6 +89,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
     /// 外壳没有标题栏，系统的「关闭」对它不起作用。
     override func performClose(_ sender: Any?) { close() }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if model.isHeld { return false }
         if hears(event) { return true }   // 带 ⌘ 的先到这里，不经 sendEvent
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" { close(); return true }

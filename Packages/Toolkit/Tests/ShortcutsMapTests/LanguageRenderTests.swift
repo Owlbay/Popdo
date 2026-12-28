@@ -176,6 +176,16 @@ private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Pack
         directory.menuGate!.open()
         #expect(await eventually { model.stage == .sheet })
     }
+    @Test func 按住显示() async throws {
+        for (name, outcome) in [("按住", nil), ("按住-没有权限", AppKeys.needsPermission), ("按住-读不了", .unreadable(name: Self.canvasApp))] {
+            let directory = FakeDirectory([own(Self.region, area)], system: Self.builtIn([32, 33]), menu: [menu(Self.new, Self.menuFile, on: KeyCombo(45, .command))])
+            directory.outcome = outcome
+            let desk = try Desk(directory, front: Self.front), shown = desk.component.showWhileHeld(), model = try desk.model
+            #expect(await eventually { model.stage == .sheet })
+            try draw(name, desk)
+            shown?.cancel()
+        }
+    }
     @Test func 按键查找() async throws {
         let desk = try Desk(FakeDirectory([own(Self.region, area)], system: Self.builtIn([32, 33])), front: nil), model = try await desk.open()
         model.listen()

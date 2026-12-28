@@ -1,3 +1,4 @@
+import ActivityLedger
 import AppKit
 import Contracts
 import ExternalRequests
@@ -24,6 +25,8 @@ import Testing
         handlers[combo] = handler
     }
     func unregister(_ combo: KeyCombo) { dropped.append(combo); handlers[combo] = nil }
+    func press(_ combo: KeyCombo) { handlers[combo]?(true) }
+    func release(_ combo: KeyCombo) { handlers[combo]?(false) }
 }
 @MainActor private final class Permissions: PermissionAccess {
     var granted: Set<Permission> = [], asked: Set<Permission> = []
@@ -220,6 +223,43 @@ private final class PretendPanel: MapPanel {
         model.type(query)
         #expect(model.hits?.compactMap { model.row(id: $0)?.destination } == [.edit("capture.shot.region")])
         try await app.runtime.disable(["shortcuts.map"])
+    }
+
+    // MARK: 按一下与按住
+
+    /// 菜单第一层与「正在运行」页各列了什么。
+    private func listed(_ app: Composition) -> (menu: [String], running: [String]) {
+        let menu = NSMenu()
+        MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime).menuNeedsUpdate(menu)
+        return (menu.items.map(\.title), ActivitySnapshot.rows(sessions: app.center.sessions, activities: app.center.activities, holdings: app.center.holdings, catalog: app.center.catalog) { "\($0)" }.map(\.title))
+    }
+    @Test func 以前绑的键仍是按一下_改成按住后按下出现松开收起() async throws {
+        let show: ActionID = "shortcuts.map.show", app = try launch([show: key(1)]), fake = directory(app, system: SystemKeyList())
+        app.capabilities.register(.keyDirectory) { _ in fake }
+        let map = try #require(try app.runtime.activate("shortcuts.map").0 as? MapComponent), before = listed(app)
+        map.makePanel = { PretendPanel(model: $0) }
+        map.front = { nil }
+        app.shortcuts.start(); defer { app.shortcuts.stop() }
+        #expect(app.hotkeys.bindings[show]?.hold == false && app.hotkeys.state(of: show) == .active && !app.hotkeys.startsHeld(show) && app.shortcuts.row(show)?.canChooseHold == true)
+
+        keys.press(key(1)); keys.release(key(1))
+        #expect(await eventually { map.panel?.model.stage == .sheet && app.center.sessions.isEmpty })
+        #expect(map.panel?.model.isHeld == false && map.panel?.isVisible == true && listed(app) == before && found("全部快捷键", app) != nil)   // 开着时菜单、搜索、「正在运行」都没有多出东西
+        keys.press(key(1)); keys.release(key(1))
+        #expect(await eventually { map.panel == nil && app.center.sessions.isEmpty })
+
+        app.shortcuts.setHold(show, true)
+        #expect(app.hotkeys.bindings[show]?.hold == true && keys.combos == [key(1)])
+        keys.press(key(1))
+        #expect(await eventually { map.panel?.model.stage == .sheet })
+        let panel = try #require(map.panel)
+        #expect(panel.model.isHeld && panel.isVisible && !panel.canBecomeKey && app.center.sessions.map(\.action.id) == [show])
+        keys.release(key(1))
+        #expect(map.panel == nil && !panel.isVisible)
+        #expect(await eventually { app.center.sessions.isEmpty })
+        #expect(listed(app) == before)
+        try await app.runtime.disable(["shortcuts.map"])
+        #expect(app.ledger.entries().isEmpty)
     }
 
     // MARK: 固定按键
