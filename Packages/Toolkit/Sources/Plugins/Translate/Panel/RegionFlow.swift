@@ -176,7 +176,7 @@ import TranslateCommon
                 try translation.begin()
             } catch {
                 if Task.isCancelled || !version.isCurrent { return }
-                // 识字没成：收起选区，由宿主说明原因。
+                // OCR 没成：收起选区，由宿主说明原因。
                 outcome = .failure(error)
                 session.close()
             }

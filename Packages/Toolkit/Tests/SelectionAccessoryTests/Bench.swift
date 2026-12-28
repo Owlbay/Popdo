@@ -7,11 +7,11 @@ import StillCapture
 import Testing
 import ToolkitTestSupport
 
-/// 扮演识字、翻译：结果留在选区里。另有一个普通的收图动作作对照。
+/// 扮演 OCR、翻译：结果留在选区里。另有一个普通的收图动作作对照。
 final class Reader: ScriptedComponent {
     static var script = Script()
-    nonisolated static let manifest = ComponentManifest(id: "test.reader", title: "识字", enabledByDefault: true, actions: [
-        ActionDescriptor(id: "reader.text", title: "识字", symbol: "text.viewfinder", accepts: [.image], followsSource: true, entries: [.selectionToolbar],
+    nonisolated static let manifest = ComponentManifest(id: "test.reader", title: "OCR", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "reader.text", title: "OCR", symbol: "text.viewfinder", accepts: [.image], followsSource: true, entries: [.selectionToolbar],
                          effects: [.sendsNetwork], placement: .init(.primary, 50), staysInSelection: true),
         ActionDescriptor(id: "reader.translate", title: "翻译", symbol: "character.bubble", accepts: [.image], followsSource: true, entries: [.selectionToolbar],
                          placement: .init(.primary, 60), staysInSelection: true),
@@ -117,7 +117,7 @@ final class Reader: ScriptedComponent {
     func button(_ id: String) -> ToolButton? { buttons.first { $0.identifier?.rawValue == id } }
     var lit: [String] { buttons.filter(\.isOn).compactMap { $0.identifier?.rawValue } }
     func click(_ id: String) { if let button = button(id) { _ = button.sendAction(button.action, to: button.target) } }
-    /// 点「识字」，等它的卡挂上、工具栏可用。
+    /// 点「OCR」，等它的卡挂上、工具栏可用。
     func show(_ id: String = "reader.text") async throws {
         click(id)
         try #require(await eventually { session?.accessory?.rawValue == id && isReady })

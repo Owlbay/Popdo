@@ -16,7 +16,7 @@ import ToolkitTestSupport
         try desk.bench.runtime.enable(["translate.model"])
         #expect(await eventually { button() != nil })
         _ = try await desk.add("视觉模型", "https://vision.example.invalid", purpose: .ocr, isTested: false)
-        #expect(button() != nil)   // 用于识字的不算
+        #expect(button() != nil)   // 用于 OCR 的不算
         _ = try await desk.add("本机模型", "http://127.0.0.1:11434", isTested: false)
         #expect(await eventually { button() == nil })
         #expect(desk.bench.instance(TranslateModelComponent.self) == nil && desk.transport.requests.isEmpty)

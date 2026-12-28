@@ -4,30 +4,30 @@ import OCRCommon
 import Selection
 import Words
 
-/// 识字。框选与截图工具栏的结果留在选区里，剪贴板图片和其他地方交来的图开校对窗口；另给「截图翻译」一个不带界面的识别。
+/// OCR。框选与截图工具栏的结果留在选区里，剪贴板图片和其他地方交来的图开校对窗口；另给「截图翻译」一个不带界面的识别。
 public final class OcrComponent: Component, OcrDesk {
     public nonisolated static let manifest = ComponentManifest(
-        id: OcrID.component, title: name("识字"), enabledByDefault: true,
+        id: OcrID.component, title: name("OCR"), enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: OcrID.region, title: name("截图识字"), aliases: synonyms("OCR、提取文字、识别文字"), symbol: "text.viewfinder",
+            ActionDescriptor(id: OcrID.region, title: name("截图 OCR"), aliases: synonyms("识字、提取文字、识别文字"), symbol: "text.viewfinder",
                              requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,
-                             effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 10), failureTitle: tr("没有识字")),
+                             effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 10), failureTitle: tr("没有识别")),
             ActionDescriptor(id: OcrID.quickCopy, title: name("框选取字并复制"), aliases: synonyms("取字、快速取字"), symbol: "doc.on.doc",
                              requires: [Capability.selection.id, Capability.clipboard.id, Capability.ocrQuickCopy.id], permissions: [.screenCapture], onRepeat: .reveal,
-                             effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 20), failureTitle: tr("没有识字")),
-            ActionDescriptor(id: OcrID.clipboard, title: name("识别剪贴板图片"), aliases: synonyms("剪贴板识字"), symbol: "clipboard",
-                             requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 30), failureTitle: tr("没有识字")),
-            ActionDescriptor(id: OcrID.recognize, title: name("识字"), symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
-                             entries: [.selectionToolbar, .editorToolbar, .pinMenu, .intake, .resultPanel], placement: .init(.primary, 50), failureTitle: tr("没有识字"), staysInSelection: true),
+                             effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 20), failureTitle: tr("没有识别")),
+            ActionDescriptor(id: OcrID.clipboard, title: name("识别剪贴板图片"), aliases: synonyms("剪贴板 OCR、剪贴板识字"), symbol: "clipboard",
+                             requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 30), failureTitle: tr("没有识别")),
+            ActionDescriptor(id: OcrID.recognize, title: name("OCR"), symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
+                             entries: [.selectionToolbar, .editorToolbar, .pinMenu, .intake, .resultPanel], placement: .init(.primary, 50), failureTitle: tr("没有识别"), staysInSelection: true),
             ActionDescriptor(id: OcrID.review, title: name("校对"), symbol: "text.viewfinder", accepts: [.lines], followsSource: true, entries: [.resultPanel]),
             ActionDescriptor(id: OcrID.lines, title: name("识别文字"), symbol: "text.viewfinder", accepts: [.image], produces: [.lines], followsSource: true, entries: [.pipeline]),
             // 只给「正在运行」页的那一行当按钮。
-            ActionDescriptor(id: OcrID.stop, title: name("取消识字"), symbol: "xmark", entries: [.settings], role: .whileLive, entryTitles: [.settings: tr("取消")]),
+            ActionDescriptor(id: OcrID.stop, title: name("取消 OCR"), symbol: "xmark", entries: [.settings], role: .whileLive, entryTitles: [.settings: tr("取消")]),
             .fixedKey("ocr.text.key.copy", tr("复制"), in: .ocrReview, KeyCombo(36, .command)),
         ],
         optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id, Capability.preferences.id, Capability.workload.id,
                    Capability.notices.id, Capability.prompts.id, Capability.reveal.id, Capability.ocrEngines.id, Capability.ocrQuickCopy.id, Capability.selectionAccessory.id],
-        provides: ["ocr.text"], permissions: [.screenCapture: tr("框选识字时才读取屏幕")], symbol: "text.viewfinder", scopeTitles: [.ocrReview: tr("识字校对")])
+        provides: ["ocr.text"], permissions: [.screenCapture: tr("框选 OCR 时才读取屏幕")], symbol: "text.viewfinder", scopeTitles: [.ocrReview: tr("OCR 校对")])
 
     private let owner: Owner, selection: (any SelectionService)?, files: (any ImageFiles)?, preferences: (any Preferences)?, handoff: (any ActionHandoff)?
     private let accessories: (any SelectionAccessories)?

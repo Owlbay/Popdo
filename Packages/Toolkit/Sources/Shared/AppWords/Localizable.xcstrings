@@ -896,7 +896,7 @@
       }
     },
     "%@首选服务" : {
-      "comment" : "菜单的旁白，空位是用途：识字、翻译、语音输入",
+      "comment" : "菜单的旁白，空位是用途：OCR、翻译、语音输入",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1130,6 +1130,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "OCR" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR"
           }
         }
       }
@@ -5778,16 +5788,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings can’t be read"
-          }
-        }
-      }
-    },
-    "识字" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text Recognition"
           }
         }
       }

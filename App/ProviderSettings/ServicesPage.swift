@@ -64,7 +64,7 @@ struct ServicesPage: View {
                 Button(tr("停止"), action: model.cancelTrial).controlSize(.large).fixedSize().layoutPriority(0.5)
             } else if let trouble = row.trouble { StatusMark(.failure, trouble).layoutPriority(0.5) }
             Shrinkable(least: isTesting ? 100 : 88) {
-                ChoiceMenu(tr("\(row.id.title)首选服务"), row.choices.map(item), selection: .some(row.selected)) { model.choose($0, for: row.id) }.controlSize(.large).disabled(isTesting)
+                ChoiceMenu(tr("\(row.id.title.spaced)首选服务"), row.choices.map(item), selection: .some(row.selected)) { model.choose($0, for: row.id) }.controlSize(.large).disabled(isTesting)
             }.layoutPriority(0.25).help(row.choices.first { $0.id == row.selected }?.title ?? "").accessibilityHint("")
         }
         .overlay { if model.revealed == row.id { RoundedRectangle(cornerRadius: 10).strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false) } }
@@ -83,7 +83,7 @@ struct ServicesPage: View {
         Button { model.edit(entry.id) } label: {
             SettingsRow(.component, entry.service.name, symbol: entry.symbol) {
                 Image(systemName: entry.service.purpose.symbol).font(.system(size: 12)).foregroundStyle(.quiet)
-                    .frame(width: max(24, 58 - (statusWidth - 76)), alignment: .leading).accessibilityLabel(tr("用于\(entry.service.purpose.title)"))
+                    .frame(width: max(24, 58 - (statusWidth - 76)), alignment: .leading).accessibilityLabel(tr("用于\(entry.service.purpose.title.spacedBefore)"))
                 ProviderStatus(connection: entry.connection, capability: entry.capability, hasAppSecret: entry.service.kind.hasAppSecret).frame(width: statusWidth, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.quiet).frame(width: 14, alignment: .trailing).accessibilityHidden(true)
             } detail: { HostText(host: entry.service.endpoint.host) }

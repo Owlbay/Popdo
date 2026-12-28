@@ -48,7 +48,7 @@ struct KindPickerSheet: View {
         .onTapGesture(count: 2) { sheet.kind = kind.id; model.proceed() }
         .simultaneousGesture(TapGesture().onEnded { sheet.kind = kind.id; isFocused = true })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tr("\(kind.title)，用于\(Words.list(kind.uses.map(\.title)))"))
+        .accessibilityLabel(tr("\(kind.title)，用于\(Words.list(kind.uses.map(\.title)).spacedBefore)"))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { sheet.kind = kind.id }
     }

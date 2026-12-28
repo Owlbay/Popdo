@@ -58,7 +58,7 @@ private struct Written: StillCapture {
     func close() { events.onClose() }
 }
 
-/// 正式的选区、截图、识字、翻译、服务配置与发送边界，识别也是真的。画面、授权、系统翻译、网络、确认框、钥匙串与剪贴板的名字是假的。
+/// 正式的选区、截图、OCR、翻译、服务配置与发送边界，识别也是真的。画面、授权、系统翻译、网络、确认框、钥匙串与剪贴板的名字是假的。
 @MainActor private final class Rig {
     let app: Composition, folder = temporaryFolder(), wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), local = Local()
     let board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))

@@ -12,7 +12,7 @@ private let scroll = "Packages/Toolkit/Sources/Plugins/Capture/Scroll"
 private let parts = [scroll, "Packages/Toolkit/Sources/Plugins/Capture/Common", "Packages/Toolkit/Sources/Shared/Look"]
 /// 别的组件交来的按钮，照它们各语言的样子造，好看出顶栏挤不挤。
 private let isEnglish = ProcessInfo.processInfo.environment["POPDO_LANGUAGE"] == "en"
-private let offers = isEnglish ? ["Edit", "Pin", "Text Recognition"] : ["编辑", "钉住", "识字"]
+private let offers = isEnglish ? ["Edit", "Pin", "OCR"] : ["编辑", "钉住", "OCR"]
 /// 测试造的字与系统给图标的默认名。
 private let made = offers + ["warning", "selected", "pause", "Down", "Fail", "PNG", "磁盘已满", "长截图的临时文件没有写成"]
 

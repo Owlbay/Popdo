@@ -15,7 +15,7 @@ private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Pack
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     /// 测试造的名称。英文界面里换成英文的，长短才像真的。
     private static func said(_ chinese: String, _ english: String) -> String { Words.language == .en ? english : chinese }
-    private static let canvasApp = said("画板", "Canvas"), translate = OwnKey.Feature(id: "translate", title: said("翻译", "Translate")), ocr = OwnKey.Feature(id: "ocr", title: said("识字", "Text Recognition"))
+    private static let canvasApp = said("画板", "Canvas"), translate = OwnKey.Feature(id: "translate", title: said("翻译", "Translate")), ocr = OwnKey.Feature(id: "ocr", title: said("OCR", "OCR"))
     private static let search = said("搜索", "Search"), region = said("区域截图", "Capture Area"), window = said("窗口截图", "Capture Window"), history = said("剪贴板历史", "Clipboard History")
     private static let clip = said("识别剪贴板图片", "Recognize Clipboard Image"), selected = said("翻译所选文字", "Translate Selected Text"), read = said("框选取字并复制", "Copy Text from Area")
     private static let thirds = said("左三分之二", "Left Two Thirds"), pause = said("暂停或继续记录", "Pause or Resume Clipboard History"), selection = said("截图选区", "Screenshot Selection")

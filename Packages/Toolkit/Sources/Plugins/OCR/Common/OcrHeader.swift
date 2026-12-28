@@ -1,6 +1,6 @@
 import Contracts
 
-/// 识字这个组件对外用到的编号。组件与清单在 OCRVision，框选取字与外接引擎各自登记一把可缺席的能力。
+/// OCR 这个组件对外用到的编号。组件与清单在 OCRVision，框选取字与外接引擎各自登记一把可缺席的能力。
 public enum OcrID {
     public static let component: ComponentID = "ocr.text"
     public static let region: ActionID = "ocr.text.region"

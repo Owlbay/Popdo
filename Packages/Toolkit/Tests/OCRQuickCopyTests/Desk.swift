@@ -7,12 +7,12 @@ import PluginRuntime
 import Selection
 import ToolkitTestSupport
 
-/// 代替识字组件：识别结果由替身引擎给，校对只记下来。
+/// 代替 OCR 组件：识别结果由替身引擎给，校对只记下来。
 @MainActor final class Reader: Component, OcrDesk {
-    nonisolated static let manifest = ComponentManifest(id: OcrID.component, title: "识字", enabledByDefault: true, actions: [
+    nonisolated static let manifest = ComponentManifest(id: OcrID.component, title: "OCR", enabledByDefault: true, actions: [
         ActionDescriptor(id: OcrID.quickCopy, title: "框选取字并复制", requires: [Capability.selection.id, Capability.clipboard.id, Capability.ocrQuickCopy.id],
                          permissions: [.screenCapture], onRepeat: .reveal),
-    ], optional: QuickCopy.needs, permissions: [.screenCapture: "框选识字时才读取屏幕"])
+    ], optional: QuickCopy.needs, permissions: [.screenCapture: "框选 OCR 时才读取屏幕"])
     static var engine = FakeOcrEngine()
     let owner: Owner, engine = Reader.engine, quick: any QuickCopying
     /// 转去校对的：来源与带过去的结果。
@@ -24,7 +24,7 @@ import ToolkitTestSupport
 
     func recognizeOnDevice(_ image: ImageRef, progress: @escaping (Int, Int) -> Void) async throws(ActionError) -> Recognition {
         let report: @MainActor @Sendable (Int, Int) -> Void = { progress($0, $1) }
-        let result = try await owner.run("识字", work: { [engine] in
+        let result = try await owner.run("OCR", work: { [engine] in
             do throws(OcrFailure) {
                 return Result<Recognition, OcrFailure>.success(try await engine.recognize(image, region: nil, following: ContentSource().current) { done, total in Task { @MainActor in report(done, total) } })
             } catch { return .failure(error) }
@@ -47,7 +47,7 @@ import ToolkitTestSupport
     init(_ result: Recognition = .of(["Permission denied (publickey)"]), without missing: Set<CapabilityID> = []) {
         engine = FakeOcrEngine(); engine.result = .success(result)
         Reader.engine = engine
-        bench = Bench([PluginManifest(id: "ocr", title: "识字", components: [Reader.manifest])], types: [Reader.self], grace: .seconds(3))
+        bench = Bench([PluginManifest(id: "ocr", title: "OCR", components: [Reader.manifest])], types: [Reader.self], grace: .seconds(3))
         fakes = bench.addHostServices(without: missing)
         selection = bench.addSelection()
         bench.capabilities.register(.clipboard) { [clipboard] in clipboard.owner = $0; return clipboard }

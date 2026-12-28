@@ -1,7 +1,7 @@
 import Contracts
 import Observation
 
-/// 菜单栏常用项的偏好。没定制过就是 nil，一直跟着默认表：之后开了识字，截图识字会自己出现在里面。
+/// 菜单栏常用项的偏好。没定制过就是 nil，一直跟着默认表：之后开了 OCR，截图 OCR 会自己出现在里面。
 struct Favorites: Codable, Equatable { var order: [ActionID]? }
 
 /// 菜单、搜索面板与通用页共用的一份常用项（QCK-03、QCK-04）。显示哪几项每次现算，不另存「谁被挤过」。

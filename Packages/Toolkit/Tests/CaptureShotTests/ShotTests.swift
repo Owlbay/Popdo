@@ -5,7 +5,7 @@ import Selection
 import Testing
 import ToolkitTestSupport
 
-/// 扮演贴图（收图）、录屏（只收位置、先预览）与要授权的识字。截图组件的测试不碰别的真实组件。
+/// 扮演贴图（收图）、录屏（只收位置、先预览）与要授权的 OCR。截图组件的测试不碰别的真实组件。
 final class Peer: ScriptedComponent {
     static var script = Script()
     nonisolated static let manifest = ComponentManifest(id: "test.peer", title: "对方", enabledByDefault: true, actions: [

@@ -351,7 +351,7 @@ import ToolkitTestSupport
         let again = Offscreen.host(OcrSettings(bench.settingsContext(for: "ocr.text")), width: 588)
         #expect(again.elements.contains { $0.value as? String == "合并段落" || $0.label == "合并段落" })
         #expect(bench.instance(OcrStandIn.self) == nil)   // 看设置不创建实例
-        #expect(screen.find("ocr.services") == nil)   // 没有外接识字就没有「服务」一行
+        #expect(screen.find("ocr.services") == nil)   // 没有外接 OCR 就没有「服务」一行
     }
     @Test func 服务一行写首选的名字_点了去服务页() throws {
         let cloud = FakeOcrEngine.external(), source = FakeEngineSource([cloud]), bench = Bench(plugin: "ocr", OcrStandIn.self)

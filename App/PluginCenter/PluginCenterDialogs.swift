@@ -47,7 +47,7 @@ import PluginRuntime
 
     static func erase(_ component: ComponentManifest, bytes: Int, isOn: Bool) -> NSAlert {
         let items = Words.list(component.erasable), size = Words.size(bytes)
-        let alert = make(tr("清除「\(component.title)」的数据？"), isOn ? tr("\(items)，共 \(size)。会先关闭\(component.title)。") : tr("\(items)，共 \(size)。"))
+        let alert = make(tr("清除「\(component.title)」的数据？"), isOn ? tr("\(items)，共 \(size)。会先关闭\(component.title.spacedBefore)。") : tr("\(items)，共 \(size)。"))
         addDestructive(tr("清除"), to: alert)
         addCancel(to: alert)
         return alert

@@ -200,10 +200,10 @@ extension KeySnapshot {
         case .unusable: return tr("组合键不可用")
         case .maybeSystem: return tr("系统可能在用")
         case .coveredBy(let id): return owner(id).map { $0.isSystem ? tr("被系统盖住") : tr("被「\($0.title)」盖住") }
-        case .featureOff(let id): return tr("\(features[id] ?? "")未开启")
+        case .featureOff(let id): return tr("\((features[id] ?? "").spaced)未开启")
         case .needs(let ids):
-            let names = ids.map { features[$0] ?? "" }.formatted(.list(type: .or).locale(Words.locale))
-            return ids.isEmpty ? tr("缺少它需要的功能") : tr("需要\(names)")
+            let names = Words.either(ids.map { features[$0] ?? "" })
+            return ids.isEmpty ? tr("缺少它需要的功能") : tr("需要\(names.spacedBefore)")
         case .idle, nil: return nil
         }
     }

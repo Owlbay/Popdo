@@ -148,7 +148,7 @@ private struct Local: SystemTranslator {
         MenuContent(center: app.center, shortcut: { _ in nil }, runtime: app.runtime).menuNeedsUpdate(menu)
         return menu
     }
-    /// 识字、听写的结果窗里看得到哪些去处。
+    /// OCR、听写的结果窗里看得到哪些去处。
     func offers(_ kind: Content.Kind) -> [ActionID] { app.center.handoff(for: app.ledger.host).actions(at: .resultPanel, for: kind, target: nil).map(\.id) }
 }
 extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { true } else { false } } }
@@ -188,7 +188,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, permissions: permissions,
                               focus: FakeDesk().focus, secrets: ProviderBench.Drawer()), menu = NSMenu()
         MenuContent(center: app.center, shortcut: { _ in nil }, runtime: app.runtime).menuNeedsUpdate(menu)
-        #expect(menu.items.prefix { !$0.isSeparatorItem }.map(\.title) == ["搜索", "区域截图", "截图识字", "文字翻译"])
+        #expect(menu.items.prefix { !$0.isSeparatorItem }.map(\.title) == ["搜索", "区域截图", "截图 OCR", "文字翻译"])
     }
     @Test func 开着窗时引擎全关_窗跟着关_再开就是新的一扇() async throws {
         let stage = try Stage(), model = try await stage.open()
@@ -200,7 +200,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(await eventually { fresh.shown == "本机again" } && stage.surfaces.count == 2)
     }
 
-    // MARK: 识字、贴图
+    // MARK: OCR、贴图
 
     @Test func 从识字交来的_图改过就清掉_在途的请求也停() async throws {
         let stage = try Stage(), image = ContentSource()

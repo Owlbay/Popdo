@@ -10,7 +10,7 @@ import Selection
 import Testing
 import ToolkitTestSupport
 
-/// 真的识字组件与真的框选取字拼在一起，只把窗口换成不显示的；给了替身引擎时才换掉系统识别。
+/// 真的 OCR 组件与真的框选取字拼在一起，只把窗口换成不显示的；给了替身引擎时才换掉系统识别。
 @MainActor final class WholeOcr: Component {
     nonisolated static var manifest: ComponentManifest { OcrComponent.manifest }
     static var engine: FakeOcrEngine?
@@ -58,12 +58,12 @@ import ToolkitTestSupport
     func close() { isOpen = false; stopWaiting() }
 }
 
-/// 装上的只有识字这一个组件：没有截图、没有剪贴板历史。外接服务配好了，还设成了首选，一次都不该用到。
+/// 装上的只有 OCR 这一个组件：没有截图、没有剪贴板历史。外接服务配好了，还设成了首选，一次都不该用到。
 @MainActor @Suite(.serialized) struct 框选取字全程 {
     private let cloud = FakeOcrEngine.external(), transport = FakeTransport(), reviewer = FakeReviewer(), clipboard = TextClipboard(), bench: Bench, fakes: HostFakes
 
     init() {
-        bench = Bench([PluginManifest(id: "ocr", title: "识字", components: [WholeOcr.manifest])], types: [WholeOcr.self], grace: .seconds(3))
+        bench = Bench([PluginManifest(id: "ocr", title: "OCR", components: [WholeOcr.manifest])], types: [WholeOcr.self], grace: .seconds(3))
         fakes = bench.addHostServices()
         _ = bench.addWorkload()
         bench.addExternal(FakeServices(), transport: transport, reviewer: reviewer)

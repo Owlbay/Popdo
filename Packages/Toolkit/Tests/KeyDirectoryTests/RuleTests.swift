@@ -17,7 +17,7 @@ import Testing
         #expect(snapshot.reason("窗口截图") == reason, sourceLocation: line)
         #expect(snapshot.conflicts == (conflict ? ["窗口截图"] : []), sourceLocation: line)
     }
-    private let translate = OwnKey.Feature(id: "translate", title: "翻译"), ocr = OwnKey.Feature(id: "ocr", title: "识字")
+    private let translate = OwnKey.Feature(id: "translate", title: "翻译"), ocr = OwnKey.Feature(id: "ocr", title: "OCR")
 
     @Test func 第1行_生效_与有名称的系统快捷键同键() async { await expect(.active, down, .usedBy("system:33"), "「应用程序窗口」在用", conflict: true) }
     @Test func 第2行_生效_与没有名称的保留键同键() async { await expect(.active, save, .maybeSystem, "系统可能在用", conflict: false) }
@@ -67,7 +67,7 @@ import Testing
     @Test func 第11行_功能没开启() async { await expect(.featureOff(translate), down, .featureOff("translate"), "翻译未开启", conflict: false) }
     @Test func 第12行_缺搭配_有功能能提供() async {
         await expect(.needs([translate]), down, .needs(["translate"]), "需要翻译", conflict: false)
-        await expect(.needs([translate, ocr]), down, .needs(["translate", "ocr"]), "需要翻译或识字", conflict: false)
+        await expect(.needs([translate, ocr]), down, .needs(["translate", "ocr"]), "需要翻译或 OCR", conflict: false)
     }
     @Test func 第13行_缺搭配_没有功能能提供() async { await expect(.needs([]), down, .needs([]), "缺少它需要的功能", conflict: false) }
     @Test func 表里没有的撤下原因照常列出() async {

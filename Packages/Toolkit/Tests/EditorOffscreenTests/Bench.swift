@@ -76,7 +76,7 @@ enum Key: UInt16 {
     /// 故意声明成 `.more`：顶栏不看分层，照样摆在外面。
     static let pin = ActionDescriptor(id: "test.pin", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.more, 70))
     /// 三个去处都在，与真实的清单同一次序。
-    static let all = [("识字", "text.viewfinder", 50), ("翻译", "translate", 60)].map { title, symbol, order in
+    static let all = [("OCR", "text.viewfinder", 50), ("翻译", "translate", 60)].map { title, symbol, order in
         ActionDescriptor(id: ActionID("test.\(symbol)"), title: title, symbol: symbol, accepts: [.image], followsSource: true, entries: [.editorToolbar], placement: .init(.primary, order))
     } + [pin]
     let changes = ChangeSignal(), images: [ActionDescriptor]

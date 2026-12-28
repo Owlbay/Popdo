@@ -63,7 +63,7 @@ private func picture(_ lines: [String], _ width: Int = 900, _ height: Int = 220)
     return context.makeImage()!
 }
 
-/// 正式的编辑、识字、翻译、贴图与截图接在一起。识别是真的系统识别；翻译引擎、网络、屏幕画面与剪贴板的名字是替身。一扇窗都不上屏。
+/// 正式的编辑、OCR、翻译、贴图与截图接在一起。识别是真的系统识别；翻译引擎、网络、屏幕画面与剪贴板的名字是替身。一扇窗都不上屏。
 @MainActor @Suite(.serialized) final class 几个功能接着用 {
     private let folder = temporaryFolder(), board = NSPasteboard(name: .init("PopdoTests-\(UUID().uuidString)"))
     private let wire = ProviderBench.Wire(), reviewer = ProviderBench.Reviewer(), app: Composition
