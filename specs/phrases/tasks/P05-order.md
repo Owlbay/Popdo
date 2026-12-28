@@ -6,8 +6,8 @@
 
 范围：
 
-- 要改：`Core/Contracts/SearchSource.swift`（`SearchSourceDescriptor.leadsFiles`）；`App/Shell/Search/SearchModel.swift` 的分组与先后；`PhrasesComponent.swift` 的清单写上 `leadsFiles: true`；`AppTests/{SearchTests,SearchSourceTests}.swift`；`ContractsTests` 补默认值。
-- 不许碰：`App/Shell/Search/{SearchView,SearchPanel}.swift`、别的来源、`Plugins/Search`。
+- 要改：`Core/Contracts/SearchSource.swift`（`SearchSourceDescriptor.leadsFiles`、`SearchResult` 第二行省略哪一头）；`App/Shell/Search/SearchView.swift` 只改第二行的省略；`App/Shell/Search/SearchModel.swift` 的分组与先后；`PhrasesComponent.swift` 的清单写上 `leadsFiles: true`、每行写上省略末尾；`PhraseSearch.swift` 的第二行不再截到 40 字，改成够占满一行的上限；`AppTests/{SearchTests,SearchSourceTests}.swift`；`ContractsTests` 补默认值。
+- 不许碰：`App/Shell/Search/SearchPanel.swift`、别的来源、`Plugins/Search`。
 - 参照：`SearchModel` 里 `isSite` 那一组怎样插在命令与应用后面。
 
 要点：
@@ -21,4 +21,5 @@
 
 - [ ] `cd Packages/Toolkit && swift test --filter '^(ContractsTests|PhrasesListTests)\.'` 通过
 - [ ] 应用测试 `-only-testing:AppTests/搜索规则 -only-testing:AppTests/搜索分组 -only-testing:AppTests/搜索面板的按键 -only-testing:AppTests/组件的搜索来源 -only-testing:AppTests/搜索模式 -only-testing:AppTests/常用短语装配` 通过
+- [ ] 离屏出图：中英文的长内容都从头显示、占满一行、末尾省略；文件的路径照旧省略开头
 - [ ] 各有测试：文件晚到时短语不挪；级别 0 的例外与它不成立的两种情况；首个模式有、别的模式没有；在文件夹里没有；`leadsFiles` 为假的来源次序与改之前一样
