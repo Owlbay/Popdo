@@ -33,17 +33,20 @@ import Observation
     /// 问过开启前确认、也答应了的。只是草稿，点「开始」才落实。
     private var agreed: [ComponentID: Consent] = [:]
     private var isAsking = false
-    private let catalog: Catalog, hotkeys: HotkeyCenter, keepsUnbound: Bool
+    /// 动过「自动检查更新」那一行。
+    private var updatesEdit: Bool?
+    private let catalog: Catalog, hotkeys: HotkeyCenter, keepsUnbound: Bool, isFirst: Bool, isAutomatic: (() -> Bool)?
     private let isEnabled: (ComponentID) -> Bool, confirm: (ComponentID) async -> Consent?
 
     /// - Parameter isFirst: 假：以前设置过，直接停在「自选」、带着现在的开关，不拿预设盖掉已有的设置。
     /// - Parameter hasSetKeys: 设过快捷键，清光了也算。误关过这扇窗、一个键都没设过的不算，开关仍跟着勾选默认开。
     /// - Parameter isEnabled: 组件现在开没开。
     /// - Parameter confirm: 勾选一个组件时问它的开启前确认，没答应返回 nil。
+    /// - Parameter isAutomatic: 现在自动检查更新没有。不给就没有那一行。
     init(center: any CommandCenter, hotkeys: HotkeyCenter, isFirst: Bool = true, hasSetKeys: Bool = false, isEnabled: @escaping (ComponentID) -> Bool = { _ in true },
-         confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }) {
+         confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }, isAutomatic: (() -> Bool)? = nil) {
         let catalog = center.catalog, features = PurposeFeature.all(in: catalog), presets = Purpose.presets(in: catalog)
-        self.catalog = catalog; self.hotkeys = hotkeys; keepsUnbound = !isFirst && hasSetKeys; self.isEnabled = isEnabled; self.confirm = confirm
+        self.catalog = catalog; self.hotkeys = hotkeys; keepsUnbound = !isFirst && hasSetKeys; self.isFirst = isFirst; self.isAutomatic = isAutomatic; self.isEnabled = isEnabled; self.confirm = confirm
         self.features = features; self.presets = presets
         // 开着的已经与默认不同，就是用户改过，也按他的来。
         let now = Set(features.flatMap(\.parts).map(\.id).filter(isEnabled))
@@ -89,13 +92,19 @@ import Observation
     /// 与现在不同的组件开关。
     var choice: FirstRunChoice {
         let changes = features.flatMap(\.parts).map(\.id).filter { isChosen($0) != isEnabled($0) }
-        return FirstRunChoice(components: Dictionary(uniqueKeysWithValues: changes.map { ($0, isChosen($0)) }), agreed: agreed.filter { isChosen($0.key) && changes.contains($0.key) })
+        return FirstRunChoice(components: Dictionary(uniqueKeysWithValues: changes.map { ($0, isChosen($0)) }), agreed: agreed.filter { isChosen($0.key) && changes.contains($0.key) }, checksUpdates: checksUpdates)
     }
     /// 公共部分跟着功能走。
     private func isOwnerChosen(_ id: ComponentID) -> Bool {
         guard catalog.component(id)?.isShared == true else { return isChosen(id) }
         return catalog.plugin(of: id).flatMap(catalog.plugin)?.components.contains { !$0.isShared && isChosen($0.id) } ?? false
     }
+
+    // MARK: 更新
+
+    /// 「自动检查更新」勾没勾，空就是没有这一行。第一次默认勾着；以前设置过的照现在的开关，不替他勾上。点「开始」才算数。
+    var checksUpdates: Bool? { isAutomatic.map { updatesEdit ?? (isFirst || $0()) } }
+    func setChecksUpdates(_ on: Bool) { updatesEdit = on }
 
     // MARK: 快捷键
 

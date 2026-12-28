@@ -4,9 +4,10 @@
 
 | 文档 | 内容 |
 |---|---|
-| [能力测试清单](status/device-tests.md) | 真机上要测的 111 项，逐项写做法与结果 |
+| [能力测试清单](status/device-tests.md) | 真机上要测的 124 项，逐项写做法与结果 |
 | [分阶段检查](../scripts/stage-reports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../scripts/stage-reports/T07.md) |
 | [多语言的检查与脚本](../scripts/languages/README.md) | 界面句子怎样取字、并表、出图对比 |
+| [发一版](../scripts/release/README.md) | 打包、签名、核对与发布的次序，更新签名钥匙的备份 |
 
 ## 设计
 
@@ -29,6 +30,7 @@
 | [翻译服务](../specs/free-translation/spec.md) | 谷歌、微软、小牛、LibreTranslate |
 | [查快捷键](../specs/shortcut-map/spec.md) | 列出全部快捷键与冲突 |
 | [鼠标](../specs/mouse-scroll/spec.md) | 反转方向与平滑滚动，[真机试验记录](../specs/mouse-scroll/trial.md) |
+| [关于页与升级](../specs/about-update/spec.md) | 检查、下载、核对、替换与退回 |
 | [改名](../specs/rename-popdo/spec.md) | 从旧名改到 Popdo，与旧数据的搬法 |
 
 ## 调研

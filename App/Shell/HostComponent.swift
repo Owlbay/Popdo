@@ -8,6 +8,8 @@ import Contracts
     func openSearch(in place: SearchToken)
     /// 打开设置并停在这一页；还没有这一页时只打开设置。
     func openSettings(at page: String)
+    /// 打开「关于」页并开始检查更新。
+    func checkForUpdates()
     func appearanceMode() -> AppearanceMode
     /// 当场换外观，也存偏好。
     func chooseAppearance(_ mode: AppearanceMode)
@@ -33,9 +35,14 @@ final class HostComponent: Component {
                          requires: [Capability.shell.id], placement: .init(.more, 902)),
         ActionDescriptor(id: "host.welcome", title: name("首次设置…"), aliases: synonyms("开始使用"), symbol: "sparkles",
                          entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 903)),
+        // 应用自己的动作，恢复模式也能用：坏版本要靠更新修好。
+        ActionDescriptor(id: "host.updates.check", title: name("检查更新"), aliases: synonyms("更新、升级、新版本"), symbol: "arrow.down.to.line",
+                         entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 908)),
+        ActionDescriptor(id: "host.about", title: name("关于 Popdo"), aliases: synonyms("版本、版本号"), symbol: "info.circle",
+                         entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 909)),
         // 与名称相同的别名不算：中文没有别的叫法，英文有。
         ActionDescriptor(id: "host.quit", title: name("退出"), aliases: synonyms("退出、"), symbol: "power",
-                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 908)),
+                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 910)),
     ] + appearanceActions + fixedKeys)
     /// 只进搜索。已经选着的那一种不列，所以「外观跟随系统」不能叫得出「深色」「浅色」：深色时它会排第一，回车反而变浅。
     private nonisolated static let appearanceActions: [ActionDescriptor] = {
@@ -105,6 +112,8 @@ final class HostComponent: Component {
         case "host.settings": shell.openSettings()
         case "host.plugins": shell.openPlugins()
         case "host.welcome": shell.openWelcome()
+        case "host.updates.check": shell.checkForUpdates()
+        case "host.about": shell.openSettings(at: "about")
         case "host.quit": shell.quit()
         case "host.appearance.theme": shell.openSettings(at: "general")   // 外观一组在通用页最上面
         default:

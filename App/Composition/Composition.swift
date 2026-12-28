@@ -9,6 +9,7 @@ import LoginItem
 import PluginRuntime
 import Providers
 import StillCapture
+import Updates
 
 /// 唯一的装配处：只创建对象、接线，不含业务判断。
 @MainActor final class Composition {
@@ -35,8 +36,13 @@ import StillCapture
     var liveOccupancy: @MainActor () -> ActionError? = { nil }
     /// 给没有实例的组件造设置上下文，由设置的登记在 `services` 里换上。没换时关着的组件不维护。
     var settingsContext: @MainActor (ComponentID) -> SettingsContext? = { _ in nil }
+    /// 到了维护的时机，也看看该不该自动检查更新。
+    private var checkUpdates: (@MainActor () -> Void)? {
+        guard let updates else { return nil }
+        return { [runtime] in updates.checkIfDue(isRecovering: runtime.recovering) }
+    }
     private(set) lazy var maintenance = Maintenance(registered.reduce(into: [:]) { $0.merge($1.maintenance) { first, _ in first } },
-                                                    runtime: runtime, data: data) { [weak self] in self?.settingsContext($0) }
+                                                    runtime: runtime, data: data, checkUpdates: checkUpdates) { [weak self] in self?.settingsContext($0) }
     private(set) lazy var appearance = AppearanceCenter(preferences: vault.preferences("host.appearance", version: 1))
     private(set) lazy var favorites = FavoritesStore(center: center, preferences: vault.preferences("host.favorites", version: 1), shortcut: shortcut)
     /// 登录时启动。没给登录项时没有这一行。
@@ -45,6 +51,9 @@ import StillCapture
     let language: LanguageCenter?
     /// 页头写的版本号。
     let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+    /// 关于页的检查与更新。没有就只显示版本和链接。
+    let updates: UpdateModel?
     private let actionFocus: ActionFocus, defaults: UserDefaults
     /// 现在按下就有用的全局键，供菜单、搜索与各设置页显示。没绑定、关闭或有冲突时为 nil。
     let shortcut: (ActionID) -> KeyCombo?
@@ -58,11 +67,11 @@ import StillCapture
     init(shell: any Shell, recovering: Bool = false, defaults: UserDefaults, dataFolder: URL,
          permissions: any PermissionAccess, focus: FocusKeeper, registrar: any HotkeyRegistrar, secrets: any SecretStore,
          pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: @escaping (Any) -> Void, openWeb: @escaping (URL) -> Bool,
-         loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil,
+         loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil, updates: UpdateModel? = nil,
          isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
-        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language
+        self.pasteboard = pasteboard; self.transport = transport; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language; self.updates = updates
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -160,13 +169,14 @@ import StillCapture
 
     /// 菜单栏图标与菜单。
     func makeStatusMenu(restart: @escaping () -> Void = {}) -> StatusMenu {
-        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, front: ScreenTargets.frontWindow, restart: restart)
+        let menu = StatusMenu(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, updates: updates, front: ScreenTargets.frontWindow,
+                              openAbout: { [weak shell] in shell?.openSettings(at: "about") }, restart: restart)
         pluginCenter.onHostReset = { [weak menu] in menu?.refreshIcon() }
         return menu
     }
 
     /// 侧栏上段的次序，按页面编号。各登记的页面要能插到固定的几页中间，所以集中定在这里；表里没有的排在最后。
-    private static let generalPages = ["features", "general", "hotkeys", "services", "permissions", "running"]
+    private static let generalPages = ["features", "general", "hotkeys", "services", "permissions", "running", "about"]
     private static func ordered(_ entries: [SidebarEntry]) -> [SidebarEntry] {
         // 只排上段：功能页的编号可能与上段的相同，次序由插件头定。
         generalPages.flatMap { id in entries.filter { $0.section == .general && $0.id == id } }
@@ -188,6 +198,8 @@ import StillCapture
                              searchNames: SearchNames(keys)) { ShortcutsPage(model: shortcuts) },
                 SidebarEntry("permissions", access.text, symbol: "lock", section: .general,
                              searchNames: SearchNames(access).adding(aliasesOf: [SearchNames(aliases: Permission.allCases.flatMap(\.searchNames) + Permission.settingsSearchNames)])) { PermissionsDataPage(model: data) },
+                AboutPage.entry(updates: updates, version: version, build: build, open: { [openWeb] in _ = openWeb($0) },
+                                reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }),
             ] + registered.flatMap { $0.pages(self) })
         }
         attachDialogs { [weak self, weak settings] in DialogHost.parent(among: [self?.firstRun.window, settings?.window]) }
@@ -206,9 +218,9 @@ import StillCapture
     private static let welcomed = "host.welcomed"
     private(set) lazy var firstRun = FirstRunWindow(center: center, hotkeys: hotkeys, focus: focus, isFirst: { [defaults] in !defaults.bool(forKey: Self.welcomed) },
                                                     hasSetKeys: { [vault] in vault.hasSaved("host.hotkeys") }, isEnabled: { [runtime] in runtime.isOn($0) },
-                                                    confirm: { [pluginCenter] in await pluginCenter.agrees(to: $0) }) { [weak self] in self?.finishFirstRun($0) }
+                                                    isAutomatic: updates.map { updates in { updates.isAutomatic } }, confirm: { [pluginCenter] in await pluginCenter.agrees(to: $0) }) { [weak self] in self?.finishFirstRun($0) }
 
-    /// 启动时自动打开的那扇窗：有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
+    /// 启动时自动打开的那扇窗：上次更新没装成就到「关于」页，有事要处理就到「功能」总页，否则第一次用时打开首次设置，平时什么都不开。
     /// - Parameter atLogin: 登录时由系统带起来的，只出现菜单栏图标，有事也只靠它提醒（QCK-02）。
     /// - Parameter reopened: 换了语言重新打开的。
     func openAtLaunch(_ settings: PopdoSettingsWindow, atLogin: Bool = false, reopened: Bool = false) {
@@ -216,6 +228,8 @@ import StillCapture
     }
     /// 启动时打开设置的哪一页，空就是不开设置。
     func pageAtLaunch(atLogin: Bool, reopened: Bool) -> String? {
+        // 刚启动就是失败，只会是上次更新没装成报进来的。点了更新，重新打开的却还是旧版，要当场看到为什么。
+        if !atLogin, case .failed = updates?.state { return "about" }
         // 平时启动什么窗都不开，这时不开，用户会以为没换成功。别的事留到下一次启动再提。
         if reopened { return "general" }
         return !atLogin && pluginCenter.showsOverview ? "features" : nil
@@ -223,6 +237,11 @@ import StillCapture
     func finishFirstRun(_ outcome: FirstRunOutcome) {
         defaults.set(true, forKey: Self.welcomed)
         guard case .started(let chosen, let choice) = outcome else { return }
+        // 用户到这里才同意联网；直接关窗的不改，仍是关着。
+        if let updates, let isOn = choice.checksUpdates {
+            updates.isAutomatic = isOn
+            updates.checkIfDue(isRecovering: runtime.recovering)
+        }
         // 点过「开始」就算设过键，一个都没留也算：下次打开不替他勾回来。
         if chosen.isEmpty, !vault.hasSaved("host.hotkeys") { hotkeys.persist(hotkeys.bindings) }
         let closing = Set(choice.components.filter { !$0.value }.keys).filter(runtime.isOn)

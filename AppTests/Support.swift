@@ -16,6 +16,7 @@ import Synchronization
 import SystemKeys
 import Testing
 @testable import WindowsLayout
+import Updates
 
 @MainActor final class RecordingShell: Shell {
     private(set) var calls: [String] = [] { didSet { onCall() } }
@@ -25,6 +26,7 @@ import Testing
     func openSearch(in place: SearchToken) { places.append(place); calls.append("search:\(place.title)") }
     func openSettings() { calls.append("settings") }
     func openSettings(at page: String) { calls.append("settings:\(page)") }
+    func checkForUpdates() { calls.append("updates") }
     func openPlugins() { calls.append("plugins") }
     func openWelcome() { calls.append("welcome") }
     /// 给了才真的换外观。
@@ -246,12 +248,12 @@ extension Composition {
                      dataFolder: URL = UserDefaults.testFolder.appending(path: "Data-\(UUID().uuidString)"),
                      permissions: any PermissionAccess = NoPermissions(), focus: FocusKeeper = FakeDesk().focus,
                      registrar: any HotkeyRegistrar = DeskKeys(), secrets: any SecretStore = DeskSecrets(),
-                     pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil,
+                     pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil, updates: UpdateModel? = nil,
                      openWeb: @escaping (URL) -> Bool = { _ in false },
                      isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
                      registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.init(shell: shell, recovering: recovering, defaults: defaults, dataFolder: dataFolder, permissions: permissions, focus: focus,
-                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, openWeb: openWeb, loginItem: loginItem, language: language,
+                  registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, serviceMenu: { _ in }, openWeb: openWeb, loginItem: loginItem, language: language, updates: updates,
                   isTargetCurrent: isTargetCurrent, registrations: registrations, plugins: plugins)
         // 正式登记里就是系统那一份：开着窗口布局会监听用户的鼠标，还能移动他的窗口。要看效果的用例再换上自己的。
         if capabilities.contains(Capability.layoutEnvironment.id) { capabilities.register(.layoutEnvironment) { _ in .none } }
