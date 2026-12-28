@@ -167,10 +167,17 @@ import SwiftUI
     /// 正看着交入的内容时再按一次热键是收起：那时面板可能没有键盘，Esc 送不到。
     func present() { if isOpen, intake?.isShowing == true { dismiss() } else { raise() } }
     /// 从外面交来一个文件夹。面板可能正开着，看着别的内容：一律换过去，Esc 回到原来的搜索。
-    func present(in place: SearchToken) {
-        if !isOpen { begin() }
+    func present(in place: SearchToken) { handOver { _ in model.rewrite("", [place]) } }
+    /// 从外面交来一个文件：只看它，动作列表直接展开。
+    func present(on file: SearchToken) { handOver { model.look(at: file, isNew: $0) } }
+    /// 同上，文件来源答不了时：照拖进来的样子看它，不经过搜索。
+    func present(taking file: FileRef) { handOver { _ in intake?.take(.file(file)) } }
+    /// - Parameter show: 换上交来的。参数：面板是这次才打开的，过后就看不出来了。
+    private func handOver(_ show: (Bool) -> Void) {
+        let isNew = !isOpen
+        if isNew { begin() }
         if let intake, intake.keepsPanel { intake.close(); intake.clear() }   // 正选着图的也不等了
-        model.rewrite("", [place])
+        show(isNew)
         raise()
     }
     private func raise() {
@@ -554,7 +561,7 @@ import SwiftUI
     /// 组词时输入法没用掉的 Esc 会一路传到窗口，默认做法是关窗。
     override func cancelOperation(_ sender: Any?) { if let intake, intake.isShowing { intake.clear() } else if !isComposing { escape() } }
     /// 正在改动磁盘的先取消它。其余一次退一步：预览、动作层、浏览的文件夹，最后收起。
-    private func escape() { if !model.cancelWork(), !model.back(), !model.leave() { dismiss() } }
+    private func escape() { if !model.cancelWork(), model.endsHere || !model.back() && !model.leave() { dismiss() } }
     /// 看着交入的内容、在动作层里确认时没有输入框，回车 Esc 都到这里。
     override func keyDown(with event: NSEvent) {
         guard let intake, intake.isShowing else {
@@ -575,6 +582,7 @@ import SwiftUI
         }
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        noticeKey(event)
         if event.type == .keyDown, !isComposing, intake?.isShowing != true {
             if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command {
                 switch event.charactersIgnoringModifiers?.lowercased() {
@@ -589,6 +597,7 @@ import SwiftUI
     }
     /// 不带 ⌘ 的键（空格、⌥↑、⌃Tab）系统不一定先问 `performKeyEquivalent`，会打进输入框或移走焦点，要在分发之前拦下。
     override func sendEvent(_ event: NSEvent) {
+        noticeKey(event)
         switch event.type {
         case .leftMouseDown: hold(event)
         case .leftMouseDragged: if pull(event) { return }
@@ -599,6 +608,8 @@ import SwiftUI
         if event.type == .keyDown, !isComposing, intake?.isShowing != true, !event.modifierFlags.contains(.command), press(event) || navigate(event) { return }
         super.sendEvent(event)
     }
+    /// 按住叫出面板的快捷键不放，接着来的重复不算用户又按了键。
+    private func noticeKey(_ event: NSEvent) { if event.type == .keyDown, !event.isARepeat { model.stopExpecting() } }
     private func press(_ event: NSEvent) -> Bool {
         let key = KeyCombo(event.keyCode, KeyCombo.Modifiers(event.modifierFlags))
         if event.isARepeat, key == spent { return true }

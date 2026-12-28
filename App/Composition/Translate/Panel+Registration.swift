@@ -14,10 +14,12 @@ extension Registration {
     }, settings: [
         SettingsSection(component: "translate.panel", slot: .page(order: 0)) { AnyView(TranslateDefaultsCard($0)) },
     ], launch: { app in
-        // 系统只认一个处理者，七项都在它上面。
+        // 系统只认一个处理者，八项都在它上面。
         app.serviceMenu(SelectedTextService(center: app.center, search: { [weak shell = app.shell, notices = app.capabilities.service(.notices, for: app.ledger.host)] place, isOnlyFirst in
             shell?.openSearch(in: place)
             if isOnlyFirst { notices?.show(Notice(title: tr("只在「\(place.title)」里搜索"), detail: tr("一次只能选一个文件夹")), onButton: nil) }
+        }, open: { [weak shell = app.shell] file, token in
+            if let token { shell?.openSearch(on: token) } else { shell?.openIntake(file) }
         }, files: .init(images: { [weak capabilities = app.capabilities, host = app.ledger.host] in capabilities?.service(.imageFiles, for: host) }, isQuitting: { [weak runtime = app.runtime] in
             // 运行时不说自己在退出，但只有那时开着的功能才会全都不让用。
             guard let runtime else { return true }

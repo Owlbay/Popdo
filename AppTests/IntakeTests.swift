@@ -492,6 +492,44 @@ private final class Gate: @unchecked Sendable {
         #expect(panel.model.leave() && panel.model.place == nil && panel.model.query == (way == "关着" ? "" : "报价") && panel.isOpen)
         panel.present(in: place); panel.present(); #expect(panel.isOpen && panel.model.place == place)   // 再按热键不会丢掉位置
     }
+    /// 「用 Popdo 处理…」来的，同样可能赶上这几种。
+    @Test(arguments: ["关着", "开着", "看着内容", "正在选图"]) func 带着文件打开(_ way: String) async throws {
+        let bench = Bench(FilesComponent.self, Edits.self), panel = filesPanel(bench); defer { panel.dismiss() }
+        let file = try #require(ExternalEntry.token(for: URL(filePath: "/没有这个/登录报错.png"), in: bench.center))
+        var isGiven = 0; panel.regain = { isGiven += 1 }
+        if way != "关着" { panel.begin(); panel.model.type("报价") }
+        switch way {
+        case "看着内容": bench.put(try bench.picture("一.png")); panel.paste(nil); _ = await bench.settled(); #expect(bench.model.isShowing)
+        case "正在选图": bench.desk.isHeld = true; Task { await bench.model.pick() }; #expect(await eventually { !bench.desk.log.isEmpty && bench.model.isPicking })
+        default: break
+        }
+        panel.present(on: file)
+        #expect(panel.isOpen && isGiven == 1 && panel.model.tokens == [file] && panel.model.query == "" && !bench.model.isShowing && panel.field.currentEditor() != nil)
+        // 读不到：留着这一行写原因，没有动作可展开。
+        #expect(await eventually { !panel.model.isLoading && !bench.model.isPicking } && panel.model.rows.map(\.item.title) == ["登录报错.png"] && panel.model.selected?.unavailable != nil && !panel.model.isActionsOpen && isGiven == 1)
+        let editor = try #require(panel.field.currentEditor() as? NSTextView)
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
+        #expect(way == "关着" ? !panel.isOpen : panel.isOpen && panel.model.query == "报价" && panel.model.tokens.isEmpty)
+    }
+    /// 文件来源关着时的退路：拖入用的那一层自己认，不靠搜索。
+    @Test(arguments: ["关着", "开着", "看着内容", "正在选图"]) func 文件来源关着_照拖入的样子看它_仍能编辑(_ way: String) async throws {
+        let bench = Bench(FilesComponent.self, Edits.self), panel = filesPanel(bench); defer { panel.dismiss() }
+        bench.host.off = ["search.files"]
+        let url = try bench.picture("登录报错.png"); #expect(ExternalEntry.token(for: url, in: bench.center) == nil)
+        if way != "关着" { panel.begin(); panel.model.type("报价") }
+        switch way {
+        case "看着内容": bench.put(try bench.picture("一.png")); panel.paste(nil); _ = await bench.settled(); #expect(bench.model.isShowing)
+        case "正在选图": bench.desk.isHeld = true; Task { await bench.model.pick() }; #expect(await eventually { !bench.desk.log.isEmpty && bench.model.isPicking })
+        default: break
+        }
+        panel.present(taking: FileRef(url, grant: .service))
+        #expect(panel.isOpen && bench.model.isShowing && panel.field.currentEditor() == nil)
+        #expect(await bench.settled()?.name == "登录报错.png" && bench.titles == ["编辑"] && !bench.model.isPicking && panel.model.tokens.isEmpty)
+        panel.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 36)!)
+        #expect(await eventually { !bench.log.calls.isEmpty })
+        guard case .file(let file)? = bench.log.calls.first?.input else { Issue.record("没有交出文件"); return }
+        #expect(file.url == url && file.grant == .service)
+    }
     @Test func 粘贴文字照常进输入框_末尾多出一行() throws {
         let editor = try #require(editor)
         bench.put(text: "incorrect password"); editor.paste(nil)
@@ -874,6 +912,29 @@ private struct Direct: Sendable, CustomTestStringConvertible {
         #expect(await eventually { calls.count == 1 })
         guard case .file(let file)? = calls.first?.input else { Issue.record("没有交出文件"); return }
         #expect(file.url.lastPathComponent == "秘密.png")
+    }
+
+    /// 从「用 Popdo 处理…」的方法一路走到面板：真的文件来源读真的文件，默认的两个模式，停在「应用」。
+    @Test(arguments: ["登录报错.png", "说明.txt", "助手.app"]) func 处理_面板只有这一行_动作列表展开着(_ name: String) async throws {
+        let url = bench.folder.appending(path: name)
+        switch name {
+        case "登录报错.png": try bench.picture(name, 64, 48)
+        case "助手.app": try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        default: try bench.file(name)
+        }
+        try bench.file("旁边的.txt")
+        let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .searchFiles, Registration(services: { $0.capabilities.register(.spotlight) { _ in NoSpotlight() } })], permissions = NoPermissions()
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: bench.folder.appending(path: "defaults").path)), dataFolder: bench.folder.appending(path: "Data"), permissions: permissions, focus: FakeDesk().focus,
+                              registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), modes: SearchModes(preferences: ProviderBench.Store()), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }), model = panel.model
+        panel.regain = {}; panel.say = { _ in }; panel.layoutIfNeeded(); defer { panel.dismiss() }
+        let service = SelectedTextService(center: app.center, open: { file, token in if let token { panel.present(on: token) } else { Issue.record("没有标签：\(file.url)") } }) { Issue.record("\($0) \($1)") }
+        bench.board.clearContents(); bench.board.writeObjects([url as NSURL])
+        var error: NSString = ""; service.handleFile(bench.board, userData: nil, error: &error)
+        #expect(await eventually { model.isActionsOpen } && model.rows.map(\.item.title) == [name] && model.rows.first?.total == nil && model.allActions.contains { $0.key == KeyCombo(8, [.option, .command]) }, "\(model.allActions.map(\.title))")
+        #expect(panel.firstResponder === panel.layerField.currentEditor() && model.summary == name && permissions.asked == 0)
+        #expect(panel.control(panel.layerField, textView: try #require(panel.layerField.currentEditor() as? NSTextView), doCommandBy: #selector(NSResponder.cancelOperation(_:))) && !panel.isOpen)
+        #expect(FilesSettings.load(app.vault.preferences("search.files", version: 1)).roots.isEmpty)   // 不替他添加
     }
 
     /// 正式登记交给系统的那个处理者，配正式的贴图与动图。全程拉着幕布，贴图不上屏幕；提示只记不弹。

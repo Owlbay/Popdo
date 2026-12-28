@@ -73,6 +73,24 @@
         }
       }
     },
+    "用 Popdo 处理…" : {
+      "comment" : "访达里选中一个文件时，右键「服务」菜单里的一项。键就是 App-Info.plist 里的 default，不能改",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Popdo…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Popdo 处理…"
+          }
+        }
+      }
+    },
     "用 Popdo 提取文字" : {
       "comment" : "访达里选中一个图片时，右键「服务」菜单里的一项。键就是 App-Info.plist 里的 default，不能改",
       "extractionState" : "manual",

@@ -212,6 +212,74 @@ import Testing
         }
     }
 
+    // MARK: 从外面交来的一个文件（规格 context-menu 第 5 节）
+
+    private let file = SearchToken(id: "f", source: "a", title: "登录报错.png", symbol: "doc", value: "only:/登录报错.png")
+    /// 面板关着时交来，那一行也到了。
+    private func hand(_ rows: SearchResult...) { panel.dismiss(); panel.present(on: file); source.update.last!(.finished(rows)) }
+    private func write(_ text: String) throws { try #require(panel.firstResponder as? NSTextView).insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+
+    @Test func 交来的那一行一到就展开动作_为它打开的面板按一次Esc就收起() {
+        panel.dismiss(); let raised = log.raised; panel.present(on: file)
+        #expect(panel.isOpen && log.raised == raised + 1 && model.tokens == [file] && !model.isActionsOpen && !model.showsModes && panel.firstResponder === panel.field.currentEditor())
+        source.update.last!(.partial([])); #expect(!model.isActionsOpen)   // 还没到
+        fill(row("1", act("打开"), act("提取文字")))
+        #expect(model.isActionsOpen && model.pending?.id == "打开" && panel.firstResponder === panel.layerField.currentEditor())
+        escape(); #expect(!panel.isOpen)
+    }
+    @Test func 原来就开着的_先收动作列表_再按回到原来的词_标签_模式_选中的行() {
+        let place = SearchToken(id: "p", source: "a", title: "合同", symbol: "folder", value: "at:/合同", trail: [])
+        fill(row("1"), row("2")); model.move(1); model.toggleActions()
+        panel.present(on: file); #expect(model.query == "" && panel.field.stringValue == "" && model.mode == .folders && !model.isActionsOpen)
+        fill(row("f")); #expect(model.isActionsOpen); escape(); #expect(panel.isOpen && !model.isActionsOpen && model.tokens == [file])
+        escape(); #expect(panel.isOpen && model.query == "报价" && panel.field.stringValue == "报价" && model.tokens.isEmpty && model.mode == .all)
+        fill(row("1"), row("2")); #expect(model.selection?.item == "2" && !model.isActionsOpen)
+        // 在文件夹里时交来两个：一次退回那个文件夹，再退才是进去之前。
+        model.rewrite("", [place]); fill(row("里面"))
+        panel.present(on: file); fill(row("f")); panel.present(on: SearchToken(id: "g", source: "a", title: "说明.txt", symbol: "doc", value: "only:/说明.txt")); fill(row("g")); #expect(model.isActionsOpen && model.tokens.map(\.title) == ["说明.txt"])
+        escape(); escape(); #expect(panel.isOpen && model.place == place)
+        escape(); #expect(panel.isOpen && model.place == nil && model.query == "报价"); escape(); #expect(!panel.isOpen)
+    }
+    @Test func 动作列表里打了字_在打开方式_改名里_正看着预览_Esc先退那一层() async throws {
+        let more = act("打开方式", as: .submenu { [self.act("阅卷")] }), rename = act("改名", as: .edit(SearchEdit(text: "旧") { _ in SearchOutcome(text: "") }))
+        hand(row("1", act("打开"), more, rename)); try write("打开"); #expect(model.isFiltering)
+        escape(); #expect(panel.isOpen && !model.isActionsOpen); escape(); #expect(!panel.isOpen)   // 没有原来的搜索可回
+
+        hand(row("1", act("打开"), more, rename)); model.selectAction("打开方式"); enter(); #expect(await eventually { model.page?.title == "打开方式" })
+        escape(); #expect(panel.isOpen && model.pending?.id == "打开方式")
+        model.selectAction("改名"); enter(); #expect(await eventually { model.page?.title == "改名" }); escape(); #expect(panel.isOpen && model.pending?.id == "改名")
+        #expect(model.togglePreview() && model.quickLook != nil); escape(); #expect(panel.isOpen && model.quickLook == nil && model.isActionsOpen)
+        escape(); #expect(!panel.isOpen)
+    }
+    @Test func 动作列表只自己展开一次_重查_复核_做完回来都不再弹() async {
+        hand(row("1", verified: true, act("钉住", staysOpen: true))); #expect(model.isActionsOpen)
+        model.toggleActions(); #expect(!model.isActionsOpen)
+        fill(row("1", act("钉住", staysOpen: true))); model.refresh(); #expect(!model.isActionsOpen)
+        fill(row("1", verified: true, act("钉住", staysOpen: true))); gate.isOpen = true
+        model.toggleActions(); enter(); #expect(await eventually { log.ran == ["钉住"] }); await rest(); fill(row("1")); #expect(panel.isOpen && !model.isActionsOpen)
+        // 又交来一次才再展开；整行不能用的没有动作可展开，之后好了也不弹。
+        panel.present(on: file); var lost = row("1"); lost.actions = []; lost.unavailable = "文件不在原处了"
+        fill(lost); #expect(!model.isActionsOpen && model.status == "文件不在原处了"); fill(row("1")); #expect(!model.isActionsOpen)
+        panel.present(on: file); fill(row("1")); #expect(model.isActionsOpen)
+    }
+    @Test(arguments: ["按键", "带⌘的键", "打字", "按着不放"]) func 那一行还没到用户就动了手_不再弹(_ way: String) throws {
+        panel.dismiss(); panel.present(on: file)
+        switch way {
+        case "按键": panel.sendEvent(key(126))
+        case "带⌘的键": _ = panel.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "2", charactersIgnoringModifiers: "2", isARepeat: false, keyCode: 19)!)
+        case "打字": try write("报")
+        default: panel.sendEvent(key(126, repeats: true))   // 叫出面板的快捷键还没松开
+        }
+        fill(row("1")); #expect(model.isActionsOpen == (way == "按着不放") && model.tokens.isEmpty == (way == "打字"))
+    }
+    @Test func 收起动作列表后打字_标签去掉_就是普通搜索() throws {
+        hand(row("1")); model.toggleActions(); #expect(panel.firstResponder === panel.field.currentEditor())
+        try write("合同"); #expect(model.tokens.isEmpty && model.query == "合同" && source.requests.last?.tokens.isEmpty == true && source.requests.last?.text == "合同" && panel.field.stringValue == "合同")
+        fill(row("1")); #expect(!model.isActionsOpen); escape(); #expect(!panel.isOpen)
+        // 写的是条件也一样；点标签上的 × 与清空相同。
+        hand(row("1")); model.toggleActions(); model.remove(file); #expect(model.tokens.isEmpty && panel.isOpen && !model.leave())
+    }
+
     // MARK: 层里的几页
 
     @Test func 打字筛选动作_搜索词不变_筛没了按回车不执行() throws {

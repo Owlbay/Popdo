@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// 传来的是系统专为这一次备好的粘贴板，通用剪贴板既不读也不写。
 @MainActor final class SelectedTextService: NSObject {
     private weak var center: (any CommandCenter)?
-    private let notice: (ActionID, ActionError) -> Void, search: (_ place: SearchToken, _ isOnlyFirst: Bool) -> Void, files: Files
+    private let notice: (ActionID, ActionError) -> Void, search: (_ place: SearchToken, _ isOnlyFirst: Bool) -> Void, open: (_ file: FileRef, _ token: SearchToken?) -> Void, files: Files
 
     /// 处理访达交来的文件要用的几样。测试各换各的。
     struct Files {
@@ -21,9 +21,11 @@ import UniformTypeIdentifiers
 
     /// `NSApp` 会一直留着处理者，所以这里和闭包里都不要强引用装配。
     /// - Parameter search: 打开搜索并停在这个文件夹里。选了几个只用第一个时 `isOnlyFirst` 为真，要告诉用户。
+    /// - Parameter open: 打开面板，只看这一个文件。没有来源能按标签答它时 `token` 是 nil。
     /// - Parameter notice: 提示为什么没做成。
-    init(center: any CommandCenter, search: @escaping (_ place: SearchToken, _ isOnlyFirst: Bool) -> Void = { _, _ in }, files: Files = Files(), notice: @escaping (ActionID, ActionError) -> Void) {
-        self.center = center; self.search = search; self.files = files; self.notice = notice
+    init(center: any CommandCenter, search: @escaping (_ place: SearchToken, _ isOnlyFirst: Bool) -> Void = { _, _ in }, open: @escaping (_ file: FileRef, _ token: SearchToken?) -> Void = { _, _ in },
+         files: Files = Files(), notice: @escaping (ActionID, ActionError) -> Void) {
+        self.center = center; self.search = search; self.open = open; self.files = files; self.notice = notice
     }
 
     @objc func translateSelection(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
@@ -44,6 +46,27 @@ import UniformTypeIdentifiers
         } catch { notice("host.search", error) }
     }
 
+    /// 访达里选中的一个文件：打开面板只看它。读不读得了、下载了没有，都由面板那一行写，这里不看。
+    @objc func handleFile(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let center else { return }
+        do throws(ActionError) {
+            guard let item = try onlyFile(in: pboard) else { return }
+            let file = try address(of: item)
+            open(file, ExternalEntry.token(for: file.url, in: center))
+        } catch { notice("host.search", error) }
+    }
+    /// 选中的那一个。没有文件的是 nil，文字里写的路径不算；选了几个的不做。
+    private func onlyFile(in pboard: NSPasteboard) throws(ActionError) -> NSPasteboardItem? {
+        let items = (pboard.pasteboardItems ?? []).filter { $0.types.contains(.fileURL) }
+        guard items.count <= 1 else { throw .failed(.file, tr("一次只能处理一个")) }
+        return items.first
+    }
+    /// 粘贴板只在这次调用里有效，地址要当场取完。可能是按编号写的，要换成路径；换不成就是文件已经不在。
+    private func address(of item: NSPasteboardItem) throws(ActionError) -> FileRef {
+        guard let address = item.string(forType: .fileURL).flatMap(NSURL.init(string:)), address.isFileURL, let path = address.filePathURL else { throw ServiceFile.unreadable(nil) }
+        return FileRef(path.standardizedFileURL, grant: .service)
+    }
+
     // MARK: 访达里选中的一个图片或视频，直接交给那个功能
 
     @objc func editImage(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) { hand(pboard, .image, to: "capture.editor.open") }
@@ -55,15 +78,13 @@ import UniformTypeIdentifiers
     /// - Parameter type: 菜单项在 Info.plist 里写的那一类。
     private func hand(_ pboard: NSPasteboard, _ type: UTType, to action: ActionID) {
         guard let center else { return }
-        let items = (pboard.pasteboardItems ?? []).filter { $0.types.contains(.fileURL) }
-        guard let item = items.first else { return }   // 没有文件。文字里写的路径不算
-        guard items.count == 1 else { return notice(action, .failed(.file, tr("一次只能处理一个"))) }
-        let kind = ExternalEntry.kind(isVideo: type == .movie, for: center.catalog.action(action))
-        if let error = center.availability(of: action, kind: kind, from: .service) { return notice(action, error) }
-        // 粘贴板只在这次调用里有效，地址要当场取完。可能是按编号写的，要换成路径；换不成就是文件已经不在。
-        guard let address = item.string(forType: .fileURL).flatMap(NSURL.init(string:)), address.isFileURL, let path = address.filePathURL else { return notice(action, ServiceFile.unreadable(nil)) }
-        let file = FileRef(path.standardizedFileURL, grant: .service)
-        Task { await deliver(file, type, as: kind, to: action, in: center) }
+        do throws(ActionError) {
+            guard let item = try onlyFile(in: pboard) else { return }
+            let kind = ExternalEntry.kind(isVideo: type == .movie, for: center.catalog.action(action))
+            if let error = center.availability(of: action, kind: kind, from: .service) { throw error }
+            let file = try address(of: item)
+            Task { await deliver(file, type, as: kind, to: action, in: center) }
+        } catch { notice(action, error) }
     }
     private func deliver(_ file: FileRef, _ type: UTType, as kind: Content.Kind, to action: ActionID, in center: any CommandCenter) async {
         var failure = await files.look(file.url, type), input = Content.empty

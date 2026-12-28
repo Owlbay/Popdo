@@ -37,6 +37,11 @@ enum ExternalEntry {
         return place
     }
 
+    /// 只看这一个文件的标签，由答得了的来源自己写。来源都关着时是 nil。
+    @MainActor static func token(for file: URL, in center: any CommandCenter) -> SearchToken? {
+        center.searchSources.lazy.map(\.source).filter(\.understandsTokens).compactMap { center.searchToken($0.id, for: file) }.first
+    }
+
     /// 用户交来的图片或影片，照哪一类交给这个动作：影片交影片；图片能收文件的交文件，文件名才跟得过去，只收图片的要先读出来。
     static func kind(isVideo: Bool, for action: ActionDescriptor?) -> Content.Kind { isVideo ? .video : action?.accepts.contains(.file) == true ? .file : .image }
     /// 照 `kind` 说的那一类拼出要交的输入。读出来的图片归调用方，交完、没交成都要放掉。
