@@ -15,6 +15,7 @@
     {"id": "record.video", "plugin": "record", "title": "录制 · 视频", "stage": "P2", "isOnByDefault": false, "modules": ["RecordVideo"]},
     {"id": "record.gif", "plugin": "record", "title": "录制 · 动图", "stage": "P2", "isOnByDefault": false, "modules": ["RecordGIF"]},
     {"id": "windows.layout", "plugin": "windows", "title": "窗口 · 窗口布局", "stage": "P0", "isOnByDefault": false, "modules": ["WindowsLayout"]},
+    {"id": "mouse.scroll", "plugin": "mouse", "title": "鼠标 · 滚动", "stage": "P0", "isOnByDefault": false, "modules": ["MouseScroll"]},
     {"id": "shortcuts.map", "plugin": "shortcuts", "title": "查快捷键", "stage": "P0", "isOnByDefault": true, "modules": ["ShortcutsMap"]}
   ],
   "shared": ["translate.panel", "record.controls"],
@@ -33,6 +34,7 @@
     {"id": "load.history", "title": "推荐加剪贴板历史", "enable": ["recommended", "clipboard.history"], "inputs": ["english"], "steps": ["先测一次空闲", "每 3 秒复制一项，交替用文字和 1080p 图片，持续 1 分钟", "停 120 秒后再测"]},
     {"id": "load.index", "title": "推荐加独立索引", "enable": ["recommended"], "needs": ["SearchIndex"], "inputs": ["files.10k", "files.100k", "files.1m"], "steps": ["依次把三个目录加进「搜索的目录」，记首次扫描耗时与占用空间", "改一个文件名，记多久能搜到", "退出重开，记恢复耗时", "关掉系统索引再测一遍 files.100k"]},
     {"id": "load.scroll", "title": "推荐加长截图", "enable": ["recommended", "capture.scroll"], "inputs": [], "steps": ["先测一次空闲", "拼接 10 屏，记峰值", "停止 120 秒后再测，连做五轮"]},
+    {"id": "load.mouse", "title": "推荐加鼠标滚动", "enable": ["recommended", "mouse.scroll"], "inputs": [], "steps": ["先测一次空闲", "打开鼠标滚动，反转方向与平滑都开，不滚，再测一次", "用滚轮连续滚 60 秒，记 CPU 与回调耗时的 P99、最长", "关掉鼠标滚动，停 120 秒后再测，核对活动归属、残留任务与本进程的拦截器数"]},
     {"id": "load.video", "title": "推荐加录视频", "enable": ["recommended", "record.video"], "inputs": ["video.source"], "steps": ["先测一次空闲", "全屏播放 video.source，录 60 秒，记峰值", "停止 120 秒后再测，连做五轮"]},
     {"id": "load.gif", "title": "推荐加录动图", "enable": ["recommended", "record.gif"], "inputs": ["video.source"], "steps": ["先测一次空闲", "全屏播放 video.source，录 10 秒，记峰值", "停止 120 秒后再测，连做五轮"]},
     {"id": "load.stress", "title": "压力测试", "enable": ["recommended", "record.video", "record.gif"], "needs": ["SearchIndex"], "inputs": ["files.100k", "video.source"], "steps": ["先测一次空闲", "把 files.100k 加进「搜索的目录」，首次扫描开始后马上把 video.source 转成动图", "再开始录屏，录制中唤起搜索，记唤起耗时与初扫的暂停原因", "停止录屏，记停止按钮到停止采集的耗时", "停止 120 秒后再测，核对任务、监听与临时文件，连做五轮"]}

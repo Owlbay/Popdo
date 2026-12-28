@@ -42,12 +42,12 @@ private struct Text: ExternalAdapter {
         app.capabilities.context(for: app.ledger.host, manifest: ComponentManifest(id: "test", title: "", enabledByDefault: true, actions: [], optional: [capability]))
     }
 
-    @Test func 九个功能的次序与类别() {
+    @Test func 十个功能的次序与类别() {
         let headers = Composition.pluginHeaders
-        #expect(headers.map(\.title) == ["搜索", "截图", "剪贴板", "识字", "翻译", "语音输入", "录制", "窗口", "查快捷键"])
-        #expect(headers.map(\.order) == [5, 10, 20, 40, 50, 60, 70, 80, 90])
+        #expect(headers.map(\.title) == ["搜索", "截图", "剪贴板", "识字", "翻译", "语音输入", "录制", "窗口", "鼠标", "查快捷键"])
+        #expect(headers.map(\.order) == [5, 10, 20, 40, 50, 60, 70, 80, 85, 90])
         #expect(headers.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil })
-        // 每个都归了类，快捷键页和菜单才有地方放它的动作。
+        // 除了鼠标都归了类，它用功能名自成一组，快捷键页和菜单照样有地方放它的动作。
         let catalog = Catalog(host: HostComponent.manifest, plugins: headers.map { header in
             var plugin = header
             plugin.components = [ComponentManifest(id: ComponentID(rawValue: "\(header.id.rawValue).x"), title: "", enabledByDefault: true,
@@ -55,7 +55,7 @@ private struct Text: ExternalAdapter {
             return plugin
         })
         #expect(headers.map { ActionCategory.of(ActionID(rawValue: "\($0.id.rawValue).go"), in: catalog) }
-            == [.find, .image, .find, .language, .language, .language, .record, .window, .find])
+            == [.find, .image, .find, .language, .language, .language, .record, .window, nil, .find])
     }
 
     @Test func 只有公共部分的功能不列出() {

@@ -6422,6 +6422,16 @@
         }
       }
     },
+    "鼠标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse"
+          }
+        }
+      }
+    },
     "打开图片…、选图片" : {
       "localizations" : {
         "en" : {

@@ -35,6 +35,7 @@ let package = Package(
             "ExternalRequests", "RequestReview",
             "Providers",
             "LiveCapture",
+            "ScrollEvents",
             "ActivityLedger", "LoginItem",
             "KeyDirectory",
             "SearchCommon", "SearchApps", "SearchFiles", "SearchIndex",
@@ -50,6 +51,7 @@ let package = Package(
             "SpeechCommon", "SpeechDictation", "SpeechInsert", "SpeechExternal",
             "RecordCommon", "RecordVideo", "RecordGIF",
             "WindowsLayout",
+            "MouseScroll",
             "ShortcutsMap",
         ]),
         .executable(name: "stagecheck", targets: ["StageCheckTool"]),
@@ -77,6 +79,7 @@ let package = Package(
         service("ResourcePressure"),
         service("Providers", ["ExternalRequests"]),
         service("LiveCapture", ["Look", "StillCapture", "MicrophoneAccess"]),
+        service("ScrollEvents"),
         core("ActivityLedger"),
         service("LoginItem"),
         service("KeyDirectory", ["SystemKeys", "MenuKeys"]),
@@ -114,6 +117,7 @@ let package = Package(
         component("RecordVideo", path: "Record/Video", services: ["RecordCommon", "LiveCapture", "Look"]),
         component("RecordGIF", path: "Record/GIF", services: ["RecordCommon", "LiveCapture", "Look"]),
         component("WindowsLayout", path: "Windows/Layout", services: ["Look"]),
+        component("MouseScroll", path: "Mouse/Scroll", services: ["ScrollEvents", "Look"]),
         component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "Look"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
@@ -125,6 +129,7 @@ let package = Package(
             "WorkBudget",
             "Providers",
             "LiveCapture",
+            "ScrollEvents",
             "LoginItem",
             "Look",
         ], path: "Sources/TestSupport"),
@@ -167,6 +172,8 @@ let package = Package(
         // 三个真实组件放在一起只有这一处。去掉任一组件时连同这一行删掉。
         tests("CaptureFlowTests", ["CaptureShot", "CaptureEditor", "CapturePin", "Hotkeys"]),
         tests("LiveCaptureTests", ["LiveCapture", "StillCapture", "MicrophoneAccess", "Look"]),
+        // 拦截器、授权答复、时刻全是替身，事件只在内存里造，不投递，随时能跑。
+        tests("ScrollEventsTests", ["ScrollEvents"]),
         tests("ActivityLedgerTests", ["ActivityLedger"]),
         tests("LoginItemTests", ["LoginItem", "Words"]),
         tests("KeyDirectoryTests", ["KeyDirectory", "SystemKeys", "MenuKeys"]),
@@ -215,6 +222,7 @@ let package = Package(
         // 同上：录屏与动图拼在一起的只有这一处。
         tests("RecordFlowTests", ["RecordVideo", "RecordGIF", "RecordCommon", "LiveCapture"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
+        tests("MouseScrollTests", ["MouseScroll", "ScrollEvents", "Look"]),
         tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "SystemKeys", "Look", "Words"]),
     ],
     swiftLanguageModes: [.v6]
