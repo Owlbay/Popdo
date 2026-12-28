@@ -9,7 +9,7 @@ public final class EditorComponent: Component {
         id: "capture.editor", title: name("编辑"), summary: tr("标注、遮挡与裁剪图片"), enabledByDefault: true,
         actions: toolActions + [
             ActionDescriptor(id: "capture.editor.open", title: name("编辑"), aliases: synonyms("标注、裁剪、打码"), symbol: "pencil",
-                             accepts: [.image, .file], entries: [.pinMenu, .resultPanel, .intake], placement: .init(.primary, 5)),
+                             accepts: [.image, .file], entries: [.pinMenu, .resultPanel, .intake], placement: .init(.primary, 5), entryTitles: [.pinMenu: tr("在窗口中编辑")]),
             ActionDescriptor(id: "capture.editor.inline", title: name("编辑"), symbol: "pencil", accepts: [.image], produces: [.image], entries: [.pinInline], placement: .init(.primary, 5)),
             ActionDescriptor(id: "capture.editor.openClipboard", title: name("编辑剪贴板图片"), aliases: synonyms("标注剪贴板、打码、遮挡、裁剪"), symbol: "pencil",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard]),

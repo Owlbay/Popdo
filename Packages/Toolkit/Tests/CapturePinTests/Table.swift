@@ -17,6 +17,33 @@ import ToolkitTestSupport
     func perform(_ call: Invocation) async throws(ActionError) -> Content { try await runner.perform(call) }
     func shutdown() async throws(ActionError) { try await runner.shutdown() }
 }
+/// 扮演能在贴图上直接画的编辑：盖一扇真的浮窗，等测试说完成。多数用例不需要它，用 `Table(drawing: true)` 才有。
+@MainActor final class Painter: ScriptedComponent {
+    static var script = Script()
+    nonisolated static let manifest = ComponentManifest(id: "test.painter", title: "直接编辑", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "painter.draw", title: "编辑", symbol: "pencil", accepts: [.image], produces: [.image], entries: [.pinInline]),
+    ])
+    let runner: ScriptRunner
+    init(context: ComponentContext) throws(ActionError) { runner = ScriptRunner(context, Self.script) }
+    func perform(_ call: Invocation) async throws(ActionError) -> Content { try await runner.perform(call) }
+    func shutdown() async throws(ActionError) { try await runner.shutdown() }
+}
+/// 盖在贴图上的画布，挂法与收法照编辑组件。
+final class Sheet: NSPanel {
+    let done = Gate()
+    /// 交回什么；nil 是没有标注。
+    var picture: CGImage?
+    init(over host: NSWindow) {
+        super.init(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        level = .floating; isReleasedWhenClosed = false; hidesOnDeactivate = false; animationBehavior = .none; backgroundColor = .white
+        host.addChildWindow(self, ordered: .above)
+        makeKey()
+    }
+    override var canBecomeKey: Bool { true }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    override func performClose(_ sender: Any?) { done.open() }
+    func remove() { parent?.removeChildWindow(self); orderOut(nil); close() }
+}
 /// 剪贴板替身：读到什么、什么时候读到都由测试决定。
 @MainActor final class Board: Clipboard {
     var content: (Owner) throws(ActionError) -> Content = { _ throws(ActionError) in throw .failed(.clipboard, "剪贴板里没有可用的图片或文字，请重新拷贝") }
@@ -49,17 +76,18 @@ final class Pinch: NSEvent {
 
 /// 真实的路由、运行时与浮窗，屏幕和指针是假的。窗口很小，只出现一瞬间。
 @MainActor final class Table {
-    let bench = Bench(plugin: "capture", PinComponent.self, Peer.self)
+    let bench: Bench
     let left = PinScreen(id: 1, scale: 2, frame: CGRect(x: 60, y: 60, width: 600, height: 400), visible: CGRect(x: 60, y: 80, width: 600, height: 360))
     let right = PinScreen(id: 2, scale: 1, frame: CGRect(x: 660, y: 60, width: 500, height: 300), visible: CGRect(x: 660, y: 60, width: 500, height: 280))
     var screens: [PinScreen], pointer = CGPoint(x: 100, y: 100), isPressed = false
     let component: PinComponent
 
-    init(clipboard: Board? = nil) throws {
+    init(clipboard: Board? = nil, drawing: Bool = false) throws {
+        bench = drawing ? Bench(plugin: "capture", PinComponent.self, Peer.self, Painter.self) : Bench(plugin: "capture", PinComponent.self, Peer.self)
         if let clipboard { bench.capabilities.register(.clipboard) { clipboard.owner = $0; return clipboard } }
         _ = NSApplication.shared
         NSApp.windows.filter { $0 is PinPanel || $0 is PinSidePanel }.forEach { $0.close() }   // 上一个用例留下的，正式运行时由停用关掉
-        Peer.script = Script()
+        Peer.script = Script(); Painter.script = Script()
         screens = [left, right]
         _ = try bench.runtime.activate("capture.pin")
         component = try #require(bench.instance(PinComponent.self))
