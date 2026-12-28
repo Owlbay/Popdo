@@ -116,10 +116,11 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         return (pins.last!, place)
     }
     /// 用当前工具从左上拖到右下，盖住红块。
-    private func cover(_ editor: EditorController) {
+    private func cover(_ editor: EditorController) { cover(editor.view, in: editor.window) }
+    private func cover(_ view: NSView, in window: NSWindow) {
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) {
-            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: editor.view.convert(CGPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: editor.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
         }
         let area = Secret.block.insetBy(dx: -10, dy: -10)
         mouse(.leftMouseDown, area.minX, area.minY); mouse(.leftMouseDragged, area.midX, area.midY); mouse(.leftMouseDragged, area.maxX, area.maxY); mouse(.leftMouseUp, area.maxX, area.maxY)
@@ -188,11 +189,11 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
     @Test func 截图_钉住_停用截图与编辑_贴图照常用_关掉最后一张归零() async throws {
         let (pin, place) = try await shootAndPin()
         #expect(pin.panel.isVisible && abs(pin.panel.frame.midX - place.midX) <= 1 && abs(pin.panel.frame.midY - place.midY) <= 1)   // 贴在原处
-        #expect(titles(pin).contains("编辑") && app.systemEvents.isListening && board.string(forType: .string) == "旧内容")
+        #expect(titles(pin).contains("在窗口中编辑") && app.systemEvents.isListening && board.string(forType: .string) == "旧内容")
 
         try await app.runtime.disable(["capture.shot", "capture.editor"])
         #expect(pin.panel.isVisible && pins.count == 1 && holders() == ["capture.pin"])
-        #expect(!titles(pin).contains("编辑") && titles(pin).contains("复制"))
+        #expect(!titles(pin).contains { $0.contains("编辑") } && titles(pin).contains("复制"))
         #expect(!menu.contains { $0.contains("截图") || $0.contains("编辑") } && menu.contains("隐藏全部贴图"))
 
         try await run("capture.pin.hideAll")
@@ -208,6 +209,38 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         #expect(await eventually { holders() == ["capture.pin"] && app.ledger.entries().count == 1 })                                 // 复制用的那份已放掉
         press(13, "w", .command, in: pin.panel)
         #expect(pins.isEmpty && app.ledger.entries().isEmpty && !app.systemEvents.isListening && !NSApp.windows.contains { $0 is PinPanel && $0.isVisible })
+        try await finish()
+    }
+
+    /// 不另开窗口：在贴图上遮挡，完成后还是那一张，在原处。
+    @Test func 截图_钉住_在贴图上直接遮挡_完成后仍是这一张() async throws {
+        let (pin, _) = try await shootAndPin(), frame = pin.panel.frame, front = NSWorkspace.shared.frontmostApplication
+        (pin.panel.contentView as? PinBoard)?.isHovered = true
+        let pencil = try #require(pinning?.tools(for: pin).flatMap(\.self).compactMap { $0 as? NSButton }.first { $0.cell?.accessibilityLabel() == "编辑" })
+        pencil.sendAction(pencil.action, to: pencil.target)
+        // 编辑组件第一次用到才建，点下去要过一会儿才有。
+        var inlines: [InlineEditor] { (app.runtime.liveInstance(of: "capture.editor") as? EditorComponent)?.inlines ?? [] }
+        try #require(await eventually { inlines.first?.panel.isKeyWindow == true })
+        let canvas = try #require(inlines.first)
+        #expect(canvas.panel.frame == frame)
+        #expect(canvas.panel.parent === pin.panel)
+        #expect(editors.isEmpty)
+        #expect(NSWorkspace.shared.frontmostApplication == front)
+        press(7, "x", in: canvas.panel)
+        #expect(canvas.canvas.tool == .redact)
+        cover(canvas.view, in: canvas.panel)
+        #expect(canvas.canvas.document.marks.map(\.title) == ["遮挡"])
+        canvas.done()
+        #expect(await eventually { !pin.panel.isEditing })
+        #expect(await eventually { canvas.isClosed })
+        guard case .image(let image) = pin.content else { Issue.record("应为图片"); return }
+        try check(image.cgImage(), block: black)
+        #expect(pins.count == 1 && pins.first === pin)
+        #expect(pin.panel.isVisible && pin.panel.frame == frame)
+        #expect(!pin.panel.isKeyWindow)
+        #expect(!pin.isSaved)
+        #expect(await eventually { holders() == ["capture.pin"] })
+        #expect(await eventually { app.ledger.entries().count == 1 })   // 旧图已放掉
         try await finish()
     }
 
@@ -261,7 +294,7 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         try check(pinned.cgImage(), block: black)
         #expect(editors.isEmpty && board.string(forType: .string) == "旧内容")
 
-        try choose("编辑", on: pins[0])
+        try choose("在窗口中编辑", on: pins[0])
         #expect(await eventually { editors.count == 1 && editors[0].window.isKeyWindow })
         let again = try #require(editors.last)
         #expect(again !== editor && again.canvas.document.marks.isEmpty && !again.canvas.canUndo && !again.canvas.isDirty)

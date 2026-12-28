@@ -374,6 +374,16 @@
         }
       }
     },
+    "在窗口中编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Up in Window"
+          }
+        }
+      }
+    },
     "复制" : {
       "localizations" : {
         "en" : {

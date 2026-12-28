@@ -358,25 +358,30 @@ import Testing
         #expect(peek.isBarVisible)
         #expect(await eventually { !bar.isVisible })                   // 菜单收起、指针也不在，工具条随后收起
     }
-    /// 真实的编辑组件，每次交接都会开一扇新窗。
-    @Test func 连点工具条的编辑只开一扇窗_之后再点仍有效() async throws {
+    /// 真实的编辑组件，在贴图上直接编辑，不另开窗口。
+    @Test func 连点工具条的编辑只盖一层画布_完成后再点仍有效() async throws {
         let app = Composition(shell: RecordingShell(), defaults: .fresh, dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
                               registrations: [.pin, .editor], plugins: Composition.plugins(from: Composition.pluginHeaders, [.pin, .editor]))
         app.capabilities.register(.clipboard) { [board] in SystemClipboard(owner: $0, pasteboard: board) }
         copy(Self.sample(), dpi: 144)
         _ = try await app.center.start(Invocation(action: "capture.pin.fromClipboard", source: .menu)).value.get()
         let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent), pin = try #require(component.pins.first)
-        var editors: [EditorController] { (app.runtime.liveInstance(of: "capture.editor") as? EditorComponent)?.editors ?? [] }
-        defer { editors.forEach { $0.close() }; component.close(pin); board.releaseGlobally() }
-        (pin.panel.contentView as? PinBoard)?.isHovered = true
-        try tap("编辑", in: component.bar)
-        try await Task.sleep(for: .milliseconds(150))
-        try tap("编辑", in: component.bar, count: 2)
-        #expect(await eventually { !editors.isEmpty })
+        var editor: EditorComponent? { app.runtime.liveInstance(of: "capture.editor") as? EditorComponent }
+        defer { component.close(pin); board.releaseGlobally() }
+        let pinBoard = try #require(pin.panel.contentView as? PinBoard)
+        pinBoard.isHovered = true
+        try tap("编辑", in: component.bar); try tap("编辑", in: component.bar, count: 2)
+        #expect(await eventually { editor?.inlines.first?.panel.isVisible == true })
         try await Task.sleep(for: .milliseconds(500))
-        #expect(editors.count == 1)
+        #expect(editor?.inlines.count == 1 && editor?.editors.isEmpty == true && !component.bar.isVisible)
+        let first = try #require(editor?.inlines.first)
+        first.done()
+        #expect(await eventually { first.isClosed && !pin.panel.isEditing })
+        pinBoard.isHovered = false; pinBoard.isHovered = true
         try tap("编辑", in: component.bar)
-        #expect(await eventually { editors.count == 2 })
+        #expect(await eventually { editor?.inlines.count == 1 && editor?.inlines.first !== first })
+        editor?.inlines.first?.done()
+        #expect(await eventually { !pin.panel.isEditing })
     }
     @Test func 操作失败时在贴图旁说明() async throws {
         defer { close() }
