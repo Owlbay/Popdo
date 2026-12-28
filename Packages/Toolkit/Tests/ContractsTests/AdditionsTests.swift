@@ -160,7 +160,7 @@ import ToolkitTestSupport
         #expect(catalog.plugins[0].components.first { $0.id == "bad" }?.surfaces == ["bad.own"])
         #expect(catalog.conflicts.map(\.id) == ["intake", "menu", "settings"] && catalog.conflicts.allSatisfy { $0.reason == .reservedID && $0.sources == ["p/冒名"] })
         #expect(catalog.action("bad.go") != nil && catalog.owner(of: "bad.go") == "bad")
-        // 十三个常量一个都写不进去。
+        // 十四个常量一个都写不进去。
         let all = Self.catalog(ComponentManifest(id: "all", title: "全写", enabledByDefault: true, actions: [], surfaces: Array(EntryID.reserved)))
         #expect(all.surfaces.isEmpty && all.conflicts.count == 14)
     }
