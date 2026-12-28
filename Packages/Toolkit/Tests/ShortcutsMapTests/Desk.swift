@@ -22,7 +22,7 @@ import ToolkitTestSupport
         await systemGate?.wait()
         return KeySnapshot(own: own, others: system, reserved: reserved, hasSystem: true, app: snapshot.app)
     }
-    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot {
+    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot, within budget: Duration) async -> KeySnapshot {
         log.append("菜单 \(pid) \(name)")
         await menuGate?.wait()
         let app = outcome ?? .loaded(name: name, partial: false)

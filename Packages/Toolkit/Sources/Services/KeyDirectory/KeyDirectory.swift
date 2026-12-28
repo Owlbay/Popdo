@@ -13,11 +13,19 @@ import Words
     func addingSystem(to snapshot: KeySnapshot) async -> KeySnapshot
     /// 第三步，「当前应用」展开着才有。再读一个应用的菜单，换掉上次读到的。可取消；超时只有已读到的部分。
     /// 应用是本应用自己时不读，原样返回。
-    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot
+    /// - Parameter budget: 读菜单的上限。
+    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot, within budget: Duration) async -> KeySnapshot
     /// 自己的绑定变了：重取自己的键，用快照里已有的系统数据重判。不读系统，不重新核对。
     func refreshingOwn(in snapshot: KeySnapshot) -> KeySnapshot
     /// 服务开「服务」，其余开「快捷键」。到不了具体那一项，系统不支持。
     func openSystemSettings(for entry: KeyEntry)
+}
+
+extension KeyDirectoryService {
+    /// 上限用平常的 1.5 秒。
+    public func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot {
+        await adding(app: pid, named: name, to: snapshot, within: .milliseconds(1500))
+    }
 }
 
 extension Capability where Service == any KeyDirectoryService {
@@ -27,7 +35,7 @@ extension Capability where Service == any KeyDirectoryService {
 /// 正式实现，全应用一份，由宿主登记。
 @MainActor public final class KeyDirectoryCenter: KeyDirectoryService {
     private let own: @MainActor () -> OwnKeys, recheck: @MainActor () -> Void
-    private let system: @Sendable () async -> SystemKeyList, menus: any MenuKeySource, budget: Duration
+    private let system: @Sendable () async -> SystemKeyList, menus: any MenuKeySource
     private let open: @MainActor (SystemKeySettings) -> Void
 
     /// - Parameters:
@@ -37,8 +45,8 @@ extension Capability where Service == any KeyDirectoryService {
         self.init(own: own, recheck: recheck, system: { await SystemKeyReader().read() })
     }
     init(own: @escaping @MainActor () -> OwnKeys, recheck: @escaping @MainActor () -> Void, system: @escaping @Sendable () async -> SystemKeyList,
-         menus: any MenuKeySource = SystemMenuKeys(), budget: Duration = .milliseconds(1500), open: @escaping @MainActor (SystemKeySettings) -> Void = { $0.open() }) {
-        self.own = own; self.recheck = recheck; self.system = system; self.menus = menus; self.budget = budget; self.open = open
+         menus: any MenuKeySource = SystemMenuKeys(), open: @escaping @MainActor (SystemKeySettings) -> Void = { $0.open() }) {
+        self.own = own; self.recheck = recheck; self.system = system; self.menus = menus; self.open = open
     }
 
     public func ownSnapshot() -> KeySnapshot { KeySnapshot(own: own()) }
@@ -50,7 +58,7 @@ extension Capability where Service == any KeyDirectoryService {
         return KeySnapshot(own: own(), others: KeyEntry.entries(from: list) + snapshot.entries.filter(\.isApp), reserved: list.reserved, hasSystem: true, app: snapshot.app)
     }
 
-    public func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot {
+    public func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot, within budget: Duration) async -> KeySnapshot {
         guard pid != getpid() else { return snapshot }
         switch await menus.read(app: pid, within: budget) {
         case .loaded(let keys, let partial): return snapshot.replacing(app: .loaded(name: name, partial: partial), with: KeyEntry.entries(from: keys))
@@ -81,14 +89,15 @@ extension KeyEntry {
             KeyEntry(id: "system:\($0.id)", title: $0.title, detail: $0.section, keys: [Keystroke($0.combo, globe: $0.usesGlobe)], source: .system(section: $0.section), searchNames: $0.searchNames)
         } + list.services.map { entry($0, "service", systemName("服务"), .service) } + list.appShortcuts.map { entry($0, "appShortcut", systemName("App 快捷键"), .appShortcut) }
     }
-    /// 菜单项没有编号，用菜单名、标题与键拼，重复的补序号：同一份菜单再读一遍，编号不变。
+    /// 菜单项没有编号，用沿途各层菜单名、标题与键拼，重复的补序号：同一份菜单再读一遍，编号不变。
     static func entries(from keys: [MenuKey]) -> [KeyEntry] {
         var seen: [String: Int] = [:]
         return keys.map { key in
-            let stroke = Keystroke(key.combo, globe: key.usesGlobe), id = "app:" + [key.menu, key.title, stroke.code].joined(separator: "\u{1F}")
+            let stroke = Keystroke(key.combo, globe: key.usesGlobe), id = "app:" + (key.path + [key.title, stroke.code]).joined(separator: "\u{1F}")
             let count = seen[id, default: 0]
             seen[id] = count + 1
-            return KeyEntry(id: count == 0 ? id : "\(id)\u{1F}\(count + 1)", title: key.title, detail: key.menu, keys: [stroke], source: .app(menu: key.menu))
+            return KeyEntry(id: count == 0 ? id : "\(id)\u{1F}\(count + 1)", title: key.title, detail: key.menu, keys: [stroke], source: .app(menu: key.menu),
+                            path: key.path, isEnabled: key.isEnabled)
         }
     }
 }

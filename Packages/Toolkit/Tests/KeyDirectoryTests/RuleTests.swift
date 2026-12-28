@@ -1,6 +1,7 @@
 import Contracts
 import Darwin
 @testable import KeyDirectory
+import MenuKeys
 import SystemKeys
 import Testing
 
@@ -89,6 +90,15 @@ import Testing
         let snapshot = await Desk([own("区域截图", more)], menu: [menu("全选同类", more)]).all()
         #expect(snapshot.trouble("全选同类") == .coveredBy("own:demo.区域截图") && snapshot.reason("全选同类") == "被「区域截图」盖住")
         #expect(snapshot.trouble("区域截图") == nil && snapshot.conflicts.isEmpty)
+    }
+    @Test func 能不能用与所在子菜单不影响判断() async {
+        func judge(_ path: [String], _ isEnabled: Bool) async -> KeySnapshot {
+            let items = [("全选同类", more), ("最小化", minimize)].map { MenuKey(title: $0.0, menu: "排列", path: path, combo: $0.1, isEnabled: isEnabled) }
+            return await Desk([own("区域截图", more)], shortcuts: [system("最小化", minimize)], menu: items).all()
+        }
+        for snapshot in [await judge(["排列"], true), await judge(["排列", "更多"], false)] {
+            #expect(snapshot.reason("全选同类") == "被「区域截图」盖住" && snapshot.entries.last?.trouble == nil && snapshot.conflicts.isEmpty)
+        }
     }
     @Test func 应用菜单键被系统盖住() async {
         let snapshot = await Desk(shortcuts: [system("应用程序窗口", down)], menu: [menu("下移一层", down)]).all()
