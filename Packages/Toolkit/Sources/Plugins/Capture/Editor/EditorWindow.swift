@@ -67,6 +67,8 @@ final class EditorWindow: NSWindow {
     private var isRefused = false
     private var saving: Task<Void, Never>?, closing: Task<Void, Never>?
     private var isSaving = false
+    /// 上一次通知「截图收场」时的内容。没再改就不重复通知：复制后又保存只算一次。
+    private var announced: Document?
     /// 正在选图片、读剪贴板或开新窗。
     private var opening: Task<Bool, Never>?
     /// 失败提示上的下一步，只对那一条提示有效。
@@ -220,6 +222,7 @@ final class EditorWindow: NSWindow {
                 let image = try await compose(document)
                 defer { image.release() }
                 try await clipboard.write(.image(image))
+                if !Task.isCancelled { announce(image, document) }
             } catch let failure { error = failure }
             // 已被后来的一次复制取代，界面归它管。
             if Task.isCancelled { return false }
@@ -258,12 +261,18 @@ final class EditorWindow: NSWindow {
         let crop = canvas.cropping, version = canvas.source.current, document = canvas.cropped, image = try await compose(document)
         defer { image.release() }
         savedURL = try await files.save(image, suggestedName: canvas.fileName).url
+        announce(image, document)
         if canvas.cropping == crop { canvas.applyCrop() }
         canvas.markSaved(document)
         // 面板开着时只动了裁剪框，版本不会自己变；不往前走一次，存好的这一份会被说成没有保存成功。
         if canvas.isDirty, version.isCurrent { canvas.source.advance() }
         report(nil, done: tr("已保存"), failed: "")
         update()
+    }
+    private func announce(_ image: ImageRef, _ document: Document) {
+        guard announced != document else { return }
+        announced = document
+        services.handoff?.announceCaptured(image, from: services.owner, target: canvas.target)
     }
     func handOff(_ action: ActionDescriptor) {
         guard !canvas.isCropping else { return }
