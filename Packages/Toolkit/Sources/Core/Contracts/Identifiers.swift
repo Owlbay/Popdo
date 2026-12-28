@@ -49,9 +49,11 @@ extension Identifier where Tag == EntryTag {
     public static var settings: Self { "settings" }
     /// 启动后、开启后的后台恢复。只有宿主能用。
     public static var resume: Self { "resume" }
+    /// 截图收场：复制或保存成功之后，问谁要这张图。没有界面问它，动作因此不出现在工具栏和菜单里。
+    public static var captured: Self { "captured" }
     /// 上面全部常量。清单 `surfaces` 只能写自己定义的入口，写了这里面的会在登记时被剔除（见 `Catalog`）。
     public static var reserved: Set<Self> {
-        [.menu, .search, .hotkey, .selectionToolbar, .editorToolbar, .pinMenu, .pinInline, .service, .intake, .resultPanel, .pipeline, .settings, .resume]
+        [.menu, .search, .hotkey, .selectionToolbar, .editorToolbar, .pinMenu, .pinInline, .service, .intake, .resultPanel, .pipeline, .settings, .resume, .captured]
     }
 }
 extension Identifier where Tag == ScopeTag {

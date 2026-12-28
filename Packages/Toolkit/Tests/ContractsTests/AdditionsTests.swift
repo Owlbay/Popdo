@@ -129,7 +129,7 @@ import ToolkitTestSupport
     @Test func 能力钥匙与入口常量() {
         #expect([Capability.prompts.id, Capability.notices.id, Capability.files.id, Capability.reveal.id, Capability.shortcuts.id, Capability.permissions.id, Capability.dataFolder.id, Capability.unsaved.id]
             == ["host.prompts", "host.notices", "host.files", "host.reveal", "host.shortcuts", "host.permissions", "host.dataFolder", "host.unsaved"])
-        #expect([EntryID.resultPanel, .pipeline, .settings, .resume] == ["resultPanel", "pipeline", "settings", "resume"] && EntryID.reserved.count == 13 && EntryID.pinInline == "pinInline")
+        #expect([EntryID.resultPanel, .pipeline, .settings, .resume] == ["resultPanel", "pipeline", "settings", "resume"] && EntryID.reserved.count == 14 && EntryID.pinInline == "pinInline" && EntryID.captured == "captured")
     }
 
     @Test func 组合键的显示文字() {
@@ -162,7 +162,7 @@ import ToolkitTestSupport
         #expect(catalog.action("bad.go") != nil && catalog.owner(of: "bad.go") == "bad")
         // 十三个常量一个都写不进去。
         let all = Self.catalog(ComponentManifest(id: "all", title: "全写", enabledByDefault: true, actions: [], surfaces: Array(EntryID.reserved)))
-        #expect(all.surfaces.isEmpty && all.conflicts.count == 13)
+        #expect(all.surfaces.isEmpty && all.conflicts.count == 14)
     }
 
     @Test func 几个组件写同一个保留入口_合成一条_与声明次序无关() {
