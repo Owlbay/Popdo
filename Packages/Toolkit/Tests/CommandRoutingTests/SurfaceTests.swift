@@ -35,7 +35,7 @@ private final class Peer: ScriptedComponent {
     var handoff: any ActionHandoff { get async throws { _ = try await bench.run("panel.take"); return try #require(bench.instance(Panel.self)).handoff } }
     func perform(_ action: ActionID, at entry: EntryID) async throws { try await handoff.perform(action, at: entry, input: .empty, version: nil, target: nil) }
 
-    @Test(arguments: [EntryID.resultPanel, .pipeline, "panel.card"]) func 以共用的或自己声明的入口交接(_ entry: EntryID) async throws {
+    @Test(arguments: [EntryID.resultPanel, .pipeline, .pinInline, "panel.card"]) func 以共用的或自己声明的入口交接(_ entry: EntryID) async throws {
         var sources: [EntryID] = []
         Peer.script.perform = { call, _ in sources.append(call.source); return .empty }
         #expect(try await handoff.actions(at: entry, for: .empty, target: nil).map(\.id) == ["peer.go"])

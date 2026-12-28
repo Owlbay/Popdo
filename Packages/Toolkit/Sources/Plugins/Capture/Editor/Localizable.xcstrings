@@ -414,6 +414,16 @@
         }
       }
     },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "实际大小" : {
       "localizations" : {
         "en" : {
@@ -808,6 +818,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "没有完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Finish"
           }
         }
       }

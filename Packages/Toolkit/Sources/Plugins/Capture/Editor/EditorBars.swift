@@ -87,8 +87,7 @@ final class TopBar: NSView {
         open = { [weak self] in self?.showMenu() }
         more.cell?.setAccessibilityRole(.menuButton)
         for tool in Tool.bar {
-            let button = FloatingBarButton(tool.title, symbol: tool.symbol, key: tool.key.name) { [unowned canvas] in canvas.select(tool) }
-            button.cell?.setAccessibilityHelp(tool.hint)
+            let button = tool.button(for: canvas)
             tools[tool] = button
             addSubview(button)
         }
@@ -237,7 +236,7 @@ private final class CopyButton: FloatingBarButton {
 }
 extension NSView {
     /// 一排控件里可用键盘停留的，从左到右。
-    fileprivate var rowStops: [NSControl] { keyStops.sorted { $0.convert(CGPoint.zero, to: self).x < $1.convert(CGPoint.zero, to: self).x } }
+    var rowStops: [NSControl] { keyStops.sorted { $0.convert(CGPoint.zero, to: self).x < $1.convert(CGPoint.zero, to: self).x } }
 }
 extension Tool {
     /// 图标说不清的用法，旁白会念。
@@ -248,6 +247,11 @@ extension Tool {
         case .crop: tr("拖出范围或拖动边框")
         default: nil
         }
+    }
+    @MainActor func button(for canvas: Canvas) -> FloatingBarButton {
+        let button = FloatingBarButton(title, symbol: symbol, key: key.name) { [unowned canvas] in canvas.select(self) }
+        button.cell?.setAccessibilityHelp(hint)
+        return button
     }
 }
 
@@ -547,6 +551,9 @@ final class ZoomBar: FloatingPlate {
 final class NoticeBar: FloatingPlate {
     private let text: NSTextField, row = NSStackView()
     private var fixed: CGFloat = 0
+    /// 单独一扇窗时由系统画阴影，自己就不画。
+    var isShadowless = false { didSet { needsDisplay = true } }
+    override func updateLayer() { super.updateLayer(); if isShadowless { layer?.shadowOpacity = 0 } }
     /// 整条最多多宽。
     var room: CGFloat = 0 { didSet { if room != oldValue { text.preferredMaxLayoutWidth = max(80, room - fixed) } } }
 
@@ -557,7 +564,7 @@ final class NoticeBar: FloatingPlate {
         return height(text.stringValue) > height("A\nA") + 1
     }
 
-    init(_ notice: Canvas.Notice, remedy: Remedy?, _ commands: any EditorCommands, dismiss: @escaping () -> Void) {
+    init(_ notice: Canvas.Notice, remedy: Remedy? = nil, _ commands: (any EditorCommands)? = nil, dismiss: @escaping () -> Void = {}) {
         text = NSTextField(wrappingLabelWithString: notice.text)
         let isPicking = remedy == .pickImage || remedy == .pickAnother
         super.init(radius: isPicking ? 12 : notice.isFailure ? 10 : 7, elevation: .canvas)
@@ -570,9 +577,9 @@ final class NoticeBar: FloatingPlate {
         icon.contentTintColor = !notice.isFailure ? .success : remedy == .pickImage ? .warning : .failure
         icon.setAccessibilityElement(false)
         var buttons: [NSView] = switch remedy {
-        case .saveAgain: [FloatingBarButton(tr("换个位置…"), isPrimary: false, height: 28) { [unowned commands] in commands.save() }, FloatingBarButton(tr("重试"), isPrimary: false, height: 28) { [unowned commands] in commands.save() }]
-        case .pickImage: [FloatingBarButton(tr("选图片…"), height: 28) { [unowned commands] in commands.pickImage() }]
-        case .pickAnother: [FloatingBarButton(tr("换一张…"), height: 28) { [unowned commands] in commands.pickImage() }]
+        case .saveAgain: [FloatingBarButton(tr("换个位置…"), isPrimary: false, height: 28) { [weak commands] in commands?.save() }, FloatingBarButton(tr("重试"), isPrimary: false, height: 28) { [weak commands] in commands?.save() }]
+        case .pickImage: [FloatingBarButton(tr("选图片…"), height: 28) { [weak commands] in commands?.pickImage() }]
+        case .pickAnother: [FloatingBarButton(tr("换一张…"), height: 28) { [weak commands] in commands?.pickImage() }]
         case nil: []
         }
         if isPicking { buttons.append(FloatingBarButton(tr("收起"), symbol: "xmark", run: dismiss)) }
