@@ -315,13 +315,35 @@ import UniformTypeIdentifiers
 
     @Test func 标签写出去读得回来_别的来源的不认() {
         let id = UUID()
-        for token: FileToken in [.folder("合同:旧"), .suffix("pdf"), .place(.init(root: id, path: "甲/乙")), .place(.init(root: id, path: "")), .place(.init(root: nil, path: "/a/b")), .choosing(text: "报价 -草稿")]
+        for token: FileToken in [.folder("合同:旧"), .suffix("pdf"), .place(.init(root: id, path: "甲/乙")), .place(.init(root: id, path: "")), .place(.init(root: nil, path: "/a/b")), .choosing(text: "报价 -草稿"),
+                                 .only(path: "/甲/合同: 旧 ext:pdf.png"), .only(path: "/甲/没有后缀")]
             + FileType.allCases.map(FileToken.type) + FilePeriod.allCases.map(FileToken.modified) + FileSize.Relation.allCases.map { .size(FileSize($0, 1_234_567)) } {
             #expect(FileToken(token.token) == token)
         }
         #expect(FileToken(SearchToken(id: "a", source: "apps", title: "", symbol: "", value: "ext:pdf")) == nil)
-        for value in ["pdf", "at:不是编号/甲", "x:甲", "kind:很好", "size:>1"] { #expect(FileToken(SearchToken(id: "a", source: "files", title: "", symbol: "", value: value)) == nil) }
+        for value in ["pdf", "at:不是编号/甲", "x:甲", "kind:很好", "size:>1", "only:", "only:报价.png"] { #expect(FileToken(SearchToken(id: "a", source: "files", title: "", symbol: "", value: value)) == nil) }
         #expect(FileToken.place(.init(root: id, path: "")).token(title: "工作目录").title == "工作目录")
+    }
+    @Test func 只看一个文件的标签_不是位置也不是筛选_逐字打不出来() throws {
+        let path = Self.home + "/Desktop/登录报错.png", token = FileToken.only(path: path).token
+        #expect(token.title == "登录报错.png" && token.trail == nil && !token.isFilter && token.value == "only:" + path)
+        func isOnly(_ token: SearchToken) -> Bool { if case .only? = FileToken(token) { true } else { false } }
+        // 照着路径打、照着标签里存的写法打，整段粘贴也一样。
+        let here = FileToken.place(.init(root: nil, path: Self.home + "/Desktop")).token
+        for text in [path, path + " ", path + "/", "\"\(path)\" ", "~/Desktop/登录报错.png", "only:" + path, "only:\(path) ", "only:/报价.png ", "ONLY:报价.png "] {
+            for place in [nil, here] {
+                for pieces in [[text], text.map(String.init)] {
+                    var place = place, rest = ""
+                    for piece in pieces {
+                        guard let lifted = FileQuery.lift(rest + piece, at: place) else { rest += piece; continue }
+                        #expect(!lifted.tokens.contains(where: isOnly), "\(text)")
+                        place = lifted.tokens.last { $0.trail != nil } ?? place; rest = lifted.rest
+                    }
+                }
+            }
+        }
+        // 当条件看时等于没有它。
+        #expect(FileQuery(SearchRequest(session: UUID(), text: "报价", tokens: [token])) == .parse("报价"))
     }
     @Test func 名称的级别取最差的一个词_后缀任一_排除不看拼音() {
         func level(_ text: String, _ name: String) -> Int? { FileMatcher(.parse(text)).level(Names.key(name)) }

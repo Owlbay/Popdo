@@ -216,7 +216,7 @@ extension FileQuery {
         case .modified(let period): periods.append(period)
         case .size(let size): sizes.append(size)
         case .place(let place): self.place = place
-        case .choosing: break
+        case .choosing, .only: break
         }
     }
 
@@ -360,6 +360,8 @@ public enum FileToken: Equatable, Sendable {
     case place(FileQuery.Place)
     /// 「换个目录…」之后等着选目录；带着原来的文字，选定后放回去。
     case choosing(text: String)
+    /// 只看用户点名的这一个，绝对路径。不是位置，也不是筛选；逐字打路径得不到它。
+    case only(path: String)
 
     public init?(_ token: SearchToken) {
         guard token.source == Self.source, let colon = token.value.firstIndex(of: ":") else { return nil }
@@ -368,6 +370,9 @@ public enum FileToken: Equatable, Sendable {
         case "dir": self = .folder(value)
         case "ext": self = .suffix(value)
         case "pick": self = .choosing(text: value)
+        case "only":
+            guard value.hasPrefix("/") else { return nil }
+            self = .only(path: value)
         case "at":
             if value.hasPrefix("/") { self = .place(FileQuery.Place(root: nil, path: value)); return }
             let parts = value.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
@@ -379,7 +384,7 @@ public enum FileToken: Equatable, Sendable {
         }
     }
     /// 后缀、种类、日期、大小：进了文件夹还留着的。
-    public var isFilter: Bool { switch self { case .suffix, .type, .modified, .size: true; case .folder, .place, .choosing: false } }
+    public var isFilter: Bool { switch self { case .suffix, .type, .modified, .size: true; case .folder, .place, .choosing, .only: false } }
     /// - Parameter title: 只有确切目录用得上，不给就写目录名。绝对路径的带着从最外层到上一级的各段。
     public func token(title: String? = nil) -> SearchToken {
         // 同一个名称可以出现两次（合同/合同/），所以编号另给。
@@ -393,6 +398,7 @@ public enum FileToken: Equatable, Sendable {
         case .modified(let period): return make(period.title, "dm:\(period.rawValue)")
         case .size(let size): return make(size.title, "size:\(size.relation.rawValue)\(size.bytes)b")
         case .choosing(let text): return make(tr("选目录"), "pick:\(text)", symbol: "folder")
+        case .only(let path): return make((path as NSString).lastPathComponent, "only:\(path)", symbol: "doc")
         case .place(let place):
             if let root = place.root { return make(title ?? (place.path as NSString).lastPathComponent, "at:\(root)/\(place.path)", symbol: "folder") }
             var steps = FolderNames.steps(place.path).map { make($0.title, "at:\($0.path)", symbol: "folder") }, last = steps.removeLast()
