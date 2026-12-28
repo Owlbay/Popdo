@@ -75,6 +75,8 @@ enum Key: UInt16 {
 @MainActor final class Offers: ActionHandoff {
     /// 故意声明成 `.more`：顶栏不看分层，照样摆在外面。
     static let pin = ActionDescriptor(id: "test.pin", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.more, 70))
+    /// 接手后来源收起，与真实的「钉住」同一声明。
+    static let replacing = ActionDescriptor(id: "test.replacing", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.more, 70), replacesSource: true)
     /// 三个去处都在，与真实的清单同一次序。
     static let all = [("识字", "text.viewfinder", 50), ("翻译", "translate", 60)].map { title, symbol, order in
         ActionDescriptor(id: ActionID("test.\(symbol)"), title: title, symbol: symbol, accepts: [.image], followsSource: true, entries: [.editorToolbar], placement: .init(.primary, order))
@@ -83,11 +85,14 @@ enum Key: UInt16 {
     init(_ images: [ActionDescriptor]) { self.images = images }
     private(set) var performed: [ActionID] = []
     var error: ActionError?
+    /// 设了就停在这里，直到测试放行。
+    var gate: Gate?
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] {
         kind == .image ? images : []
     }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
         performed.append(action)
+        await gate?.wait()
         if let error { throw error }
         return .empty
     }

@@ -256,13 +256,13 @@ private let red: [UInt8] = [255, 0, 0, 255], blue: [UInt8] = [0, 0, 255, 255], b
         cover(editor)
         let offer = try #require(editor.canvas.offers.first { $0.id == "capture.pin.pin" })
         editor.handOff(offer)
-        #expect(await eventually { pins.count == 1 && editor.canvas.delivering == nil && editor.canvas.notice == nil })
+        #expect(await eventually { pins.count == 1 && editor.isClosed })                // 只留贴图
         guard case .image(let pinned) = pins[0].content else { Issue.record("应为图片"); return }
         try check(pinned.cgImage(), block: black)
-        #expect(!editor.isClosed && editor.canvas.document.marks.count == 1 && board.string(forType: .string) == "旧内容")
+        #expect(editors.isEmpty && board.string(forType: .string) == "旧内容")
 
         try choose("编辑", on: pins[0])
-        #expect(await eventually { editors.count == 2 && editors[1].window.isKeyWindow })
+        #expect(await eventually { editors.count == 1 && editors[0].window.isKeyWindow })
         let again = try #require(editors.last)
         #expect(again !== editor && again.canvas.document.marks.isEmpty && !again.canvas.canUndo && !again.canvas.isDirty)
         try check(again.canvas.backdrop.base.cgImage(), block: black)

@@ -301,7 +301,16 @@ final class EditorWindow: NSWindow {
             canvas.delivering = nil
             isRefused = error != nil && error != .cancelled
             if let error, !Task.isCancelled { report(error, failed: tr("没有完成「\(action.title)」")) }   // 办成了对方自己有动静，这里不再提示
+            if error == nil, action.replacesSource, let document { giveWay(to: document) }
         }, accepted)
+    }
+    /// 接收方已在显示这张图，这扇窗收起。不问要不要保存：标注都合成在对方那张里。交接期间又改过，或有事没办完，就留着。
+    private func giveWay(to document: Document) {
+        guard closing == nil else { return }
+        closing = Task {
+            if await settleWork(), !Task.isCancelled, !canvas.isCropping, canvas.document == document { close() }
+            closing = nil
+        }
     }
     private func report(_ error: ActionError?, done: String = "", failed: String = "", remedy: Remedy? = nil) {
         guard error != .cancelled else { return }
