@@ -114,6 +114,7 @@ App/Composition/Search/{Apps,Files,Index}+Registration.swift
 | 新增 | 做什么 |
 |---|---|
 | `SearchSourceDescriptor.categories`、`SearchRequest.category`、`SearchResult.category` | 面板据此分组、定模式（由[搜索模式](../../search-modes/spec.md)改，原为画类别）；来源据此只查那一类 |
+| `SearchRequest.scope`、`isAll` | 一个模式含几类时，`category` 是 `nil`，`scope` 写是哪几类，如「文件」含文件夹时的 `[.folders, .files]`。两个都是 `nil` 才是「全部」，来源用 `isAll` 判断，不能只看 `category`。出自[搜索模式](../../search-modes/spec.md)第 7 节 |
 | `SearchToken.trail`、`isFilter` | 位置标签：走到了哪个文件夹；进入时只留筛选 |
 | `SearchResult.enter`、`isDeeper`、`verify`、`dragFile` | 能不能进去；在不在这一层；执行前复核；拖出 |
 | `SearchBatch.counts`、`emptyText`、`place` | 组末一行的数字；没有结果时写什么；换成真实路径后的位置 |
