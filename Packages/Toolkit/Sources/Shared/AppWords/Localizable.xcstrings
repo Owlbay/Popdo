@@ -203,6 +203,17 @@
         }
       }
     },
+    "「%@」还没下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” isn’t downloaded yet"
+          }
+        }
+      },
+      "comment" : "占位是文件名，文件还在云端"
+    },
     "「%@」在用" : {
       "localizations" : {
         "en" : {
@@ -1490,6 +1501,17 @@
           }
         }
       }
+    },
+    "一次只能处理一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One file at a time"
+          }
+        }
+      },
+      "comment" : "访达里选了几个文件，菜单项不做"
     },
     "一次只能放一个" : {
       "localizations" : {
