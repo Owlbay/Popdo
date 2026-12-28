@@ -9,7 +9,7 @@ INFOPLIST_KEY_CFBundleDisplayName = Popdo
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 INFOPLIST_KEY_NSHumanReadableCopyright =
 // 更新公钥，由 scripts/release/make-key 打印，写进 App-Info.plist 的 PopdoUpdateKey。空着就是没有公钥：只比版本号，不下载。
-UPDATE_PUBLIC_KEY =
+UPDATE_PUBLIC_KEY = GuNDDOT1s2QNIzzwJwMKdRv1GSGuPYIrre2dpVU++HM=
 INFOPLIST_KEY_NSMicrophoneUsageDescription = 听写和录屏时才收音。
 INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = 在这台电脑上把你说的话转成文字，不会上传。
 INFOPLIST_KEY_NSDesktopFolderUsageDescription = 列出你打开的文件夹里有什么，不上传。
