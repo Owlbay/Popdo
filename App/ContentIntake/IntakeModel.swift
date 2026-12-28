@@ -230,13 +230,12 @@ import SwiftUI
     private func perform(_ job: Row.Job, on item: IntakeItem, round mine: Int) async throws(ActionError) {
         switch job {
         case .start(let action):
-            let kind: Content.Kind = item.kind == .video ? .video : item.file != nil && action.accepts.contains(.file) ? .file : .image
+            let kind = item.file == nil ? .image : ExternalEntry.kind(isVideo: item.kind == .video, for: action)
             // 先问一遍：能当场知道的原因写在面板里，不让路由弹窗。
             if let reason = center.availability(of: action.id, kind: kind, from: .intake) { throw reason }
-            let input: Content = switch (kind, item.origin) {
-            case (.video, .file(let file)): .video(file)
-            case (.file, .file(let file)): .file(file)
-            case (_, let origin): .image(try await load(origin))
+            let input: Content = switch item.origin {
+            case .file(let file): try await ExternalEntry.input(file, as: kind, images: access.images)
+            case .data(let data): .image(try await owner.run(tr("读取图片"), work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 }))
             }
             defer { input.release() }   // 路由已给接收方另记了一份
             guard mine == round else { throw .cancelled }
@@ -246,15 +245,6 @@ import SwiftUI
         case .preview: try files().preview(url(item))
         case .reveal: try files().reveal([url(item)])
         case .search: break   // `run` 当场就做了
-        }
-    }
-    private func load(_ origin: IntakeItem.Origin) async throws(ActionError) -> ImageRef {
-        switch origin {
-        case .file(let file):
-            guard let images = access.images() else { throw .missing(Capability.imageFiles.id) }
-            return try await images.load(file)
-        case .data(let data):
-            return try await owner.run(tr("读取图片"), work: { [owner] in try ImageDecoding.decode(data, owner: owner) }, commit: { $0 })
         }
     }
     private func files() throws(ActionError) -> any FileAccess { if let files = access.files() { files } else { throw .missing(Capability.files.id) } }

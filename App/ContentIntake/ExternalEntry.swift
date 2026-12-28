@@ -36,4 +36,17 @@ enum ExternalEntry {
               let place = tokens.last(where: { $0.trail != nil }) else { throw .failed(.file, tr("路径里有不成对的引号，先改名")) }   // 引号没收尾，后面的斜杠都不算
         return place
     }
+
+    /// 用户交来的图片或影片，照哪一类交给这个动作：影片交影片；图片能收文件的交文件，文件名才跟得过去，只收图片的要先读出来。
+    static func kind(isVideo: Bool, for action: ActionDescriptor?) -> Content.Kind { isVideo ? .video : action?.accepts.contains(.file) == true ? .file : .image }
+    /// 照 `kind` 说的那一类拼出要交的输入。读出来的图片归调用方，交完、没交成都要放掉。
+    @MainActor static func input(_ file: FileRef, as kind: Content.Kind, images: () -> (any ImageFiles)?) async throws(ActionError) -> Content {
+        switch kind {
+        case .video: return .video(file)
+        case .file: return .file(file)
+        default:
+            guard let images = images() else { throw .missing(Capability.imageFiles.id) }
+            return .image(try await images.load(file))
+        }
+    }
 }
