@@ -53,6 +53,7 @@ let package = Package(
             "WindowsLayout",
             "MouseScroll",
             "ShortcutsMap",
+            "PhrasesList",
         ]),
         .executable(name: "stagecheck", targets: ["StageCheckTool"]),
         .executable(name: "releasetool", targets: ["ReleaseTool"]),
@@ -121,6 +122,7 @@ let package = Package(
         component("WindowsLayout", path: "Windows/Layout", services: ["Look"]),
         component("MouseScroll", path: "Mouse/Scroll", services: ["ScrollEvents", "Look"]),
         component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "Look"]),
+        component("PhrasesList", path: "Phrases/List", services: ["Look"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",
@@ -230,6 +232,7 @@ let package = Package(
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
         tests("MouseScrollTests", ["MouseScroll", "ScrollEvents", "Look"]),
         tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "SystemKeys", "Look", "Words"]),
+        tests("PhrasesListTests", ["PhrasesList"]),
     ],
     swiftLanguageModes: [.v6]
 )
