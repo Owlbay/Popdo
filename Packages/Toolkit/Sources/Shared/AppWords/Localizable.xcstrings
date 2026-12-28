@@ -1444,6 +1444,24 @@
         }
       }
     },
+    "update.openByHand" : {
+      "comment" : "「没有重新打开」下面的说明，更新没装成时用，关掉后应用退出",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "请手动打开。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popdo will quit. Open it again."
+          }
+        }
+      }
+    },
     "window.one" : {
       "comment" : "菜单栏的「窗口」菜单，或单独一扇窗",
       "extractionState" : "extracted_with_value",
@@ -5815,6 +5833,17 @@
         }
       },
       "comment" : "占位是文件名"
+    },
+    "请打开访达中选中的旧版本。" : {
+      "comment" : "「没有重新打开」下面的说明，更新后新版起不来、又换不回旧版时用，关掉后应用退出",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the old version selected in Finder."
+          }
+        }
+      }
     },
     "请手动打开。" : {
       "comment" : "「没有重新打开」下面的说明，关掉后应用退出",

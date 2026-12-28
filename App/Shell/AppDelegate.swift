@@ -6,6 +6,7 @@ import Hotkeys
 import LoginItem
 import os
 import Providers
+import Updates
 
 extension OSSignposter {
     /// 检查工具从应用外读的路标（T07）。应用自己不计时，也不记任何内容。
@@ -21,9 +22,20 @@ extension OSSignposter {
     private var searchPanel: SearchPanel?
     private var settings: PopdoSettingsWindow?
     private var relaunch: Relaunch?
+    private var replacer: UpdateReplacer?
+    /// 上一次更新没装成的原因，启动时取一次。
+    private(set) var updateNotice: UpdateNotice?
 
     static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.popdo.app/Data")
     static let lockFile = URL.applicationSupportDirectory.appending(path: "local.popdo.app/instance.lock")
+    /// 更新时新旧两版在这里交接，两边都要找得到，不能改。
+    static let handoverFolder = URL.applicationSupportDirectory.appending(path: "local.popdo.app/Update")
+    /// 下载更新用的是其中的 `Updates`。
+    static let caches = URL.cachesDirectory.appending(path: "local.popdo.app")
+    static let updatePlace = UpdatePlace(app: Bundle.main.bundleURL, downloads: caches.appending(path: "Updates"))
+    private static let handover = UpdateHandover(folder: handoverFolder)
+    /// 正在运行的是哪一版。对调以后再去包里读，读到的是另一版，所以启动时就取好。
+    private static let edition = { (info: [String: Any]) in UpdateHandover.edition(info["CFBundleShortVersionString"] as? String ?? "", info["CFBundleVersion"] as? String ?? "") }(Bundle.main.infoDictionary ?? [:])
     /// 系统设置里「为单个应用选语言」写的也是它。
     private static let languages = "AppleLanguages"
 
@@ -33,6 +45,10 @@ extension OSSignposter {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !isTesting else { return }
         let isAtLogin = Self.isAtLogin(NSAppleEventManager.shared().currentAppleEvent)   // 只有启动回调里读得到
+        // 更新后由旧版打开。它已经不等了，就是正要把自己换回来，这一份不能再起来。
+        let ticket = UpdateHandover.token(in: CommandLine.arguments).map { UpdateHandover.Ticket(token: $0, edition: Self.edition) }
+        let stage = ticket.map(Self.handover.stage)
+        if stage == .revoked { exit(0) }
         // 先于一切装配：第二份不创建任何监听，也不碰设置。
         guard let lock = InstanceLock(at: Self.lockFile) else { InstanceLock.activateOther(); exit(0) }
         self.lock = consume lock
@@ -51,12 +67,26 @@ extension OSSignposter {
         self.composition = composition
         relaunch = Relaunch(.init(
             quit: { [weak self] in self?.quit() }, prepare: composition.prepareToQuit, withdrawKeys: composition.hotkeys.pauseAll,
-            yieldLock: { [weak self] in self?.lock = nil }, open: Self.openAgain,
+            yieldLock: { [weak self] in self?.lock = nil }, open: { await Self.openAgain(Self.updatePlace.app, [Relaunch.argument]) != nil },
             tellFailure: { [focus] in _ = await Prompt.show(PluginCenterDialogs.failure(tr("没有重新打开"), tr("请手动打开。")), focus: focus) }))
+        replacer = UpdateReplacer(place: Self.updatePlace, edition: Self.edition, handover: Self.handover, steps: .init(
+            open: Self.openAgain, takeLock: { [weak self] in self?.takeLock() ?? false }, yieldLock: { [weak self] in self?.lock = nil },
+            prepare: { [focus] trouble in
+                let text = switch trouble {
+                case .notOpened: tr(key: .init("update.openByHand", defaultValue: "请手动打开。", comment: "「没有重新打开」下面的说明，更新没装成时用，关掉后应用退出"))
+                case .stranded: tr("请打开访达中选中的旧版本。")
+                }
+                let alert = PluginCenterDialogs.failure(tr("没有重新打开"), text)
+                return { _ = await Prompt.show(alert, focus: focus) }
+            },
+            reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }))
         statusMenu = composition.makeStatusMenu { [weak self] in self?.restart() }
         searchPanel = SearchPanel(center: composition.center, sources: composition.makeSearchSources(), notices: composition.capabilities.service(.notices, for: composition.ledger.host), ask: { [focus] in await Prompt.show($0, focus: focus) })
         let settings = composition.makeSettings(autosaveName: PopdoSettingsWindow.savedName) { [weak self] in self?.restart() }
         self.settings = settings
+        // 菜单栏图标已经有了，功能一个都还没启动。报到之后旧版就退出，再出错归恢复模式管。
+        if let ticket, stage == .awaited, !Self.handover.arrive(ticket) { exit(0) }
+        settleUpdate(ticket, hasJustArrived: stage == .awaited)
         composition.launch()
         composition.openAtLaunch(settings, atLogin: isAtLogin, reopened: CommandLine.arguments.contains(Relaunch.argument))
         RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
@@ -102,12 +132,40 @@ extension OSSignposter {
         }
     }
 
-    /// 开新的一份，这一份还在。
-    private static func openAgain() async -> Bool {
+    /// 开新的一份，这一份还在。返回它的进程号，没开成是空。
+    private static func openAgain(_ app: URL, _ arguments: [String]) async -> pid_t? {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.arguments = [Relaunch.argument]
-        return (try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)) != nil
+        configuration.arguments = arguments
+        return try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration).processIdentifier
+    }
+
+    // MARK: 更新
+
+    /// 换上下载好的新版并重新打开。交给 `UpdateModel` 当安装的那一步。
+    func installUpdate(_ staged: StagedUpdate) async -> UpdateOutcome {
+        guard let replacer, let relaunch else { return .postponed }
+        return await replacer.install(staged, through: relaunch)
+    }
+    private func takeLock() -> Bool {
+        if lock != nil { return true }
+        guard let lock = InstanceLock(at: Self.lockFile) else { return false }
+        self.lock = consume lock
+        return true
+    }
+    /// 上次更新剩下的收拾掉。没有更新过就什么都不做。
+    /// - Parameter hasJustArrived: 刚用 `ticket` 报到，换下来的旧包可以删了。
+    private func settleUpdate(_ ticket: UpdateHandover.Ticket?, hasJustArrived: Bool) {
+        let (hadUpdate, notice) = Self.handover.settle(as: Self.edition, keeping: ticket)
+        updateNotice = notice
+        let place = Self.updatePlace
+        guard hadUpdate, !place.isStray else { return }
+        // 先记下现在有哪些，随后新开始的下载不受影响。
+        let leftovers = UpdateDisk.leftovers(beside: place.app, downloads: hasJustArrived ? place.downloads : nil)
+        Task.detached(priority: .utility) {
+            if hasJustArrived { try? await Task.sleep(for: .seconds(2), clock: .suspending) }   // 旧版还在退出，等它用完自己的包
+            UpdateDisk.remove(leftovers)
+        }
     }
 
     // MARK: Shell
