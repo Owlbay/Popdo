@@ -328,7 +328,7 @@ extension 画布窗口 {
         // MARK: 顶栏与浮条
         /// 收起的次序、拉宽拉窄在 EditorOffscreenTests；这里走真实的装配，并真的显示一次。
         @Test func 刚打开时按钮全在外面_更多里只剩复制并关闭与换图片() async throws {
-            let editor = try await studio.open(), all = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "裁剪", "撤销", "重做", "收图", "识字", "保存", "更多", "复制"]
+            let editor = try await studio.open(), all = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "撤销", "重做", "收图", "识字", "保存", "更多", "复制"]
             #expect(editor.topButtons == all)
             #expect(editor.menu() == ["复制并关闭", "-", "选图片…", "打开剪贴板图片"])
             #expect(editor.window.contentMinSize.width == 600 && editor.window.title == "图片 1" && editor.window.titleVisibility == .hidden)
