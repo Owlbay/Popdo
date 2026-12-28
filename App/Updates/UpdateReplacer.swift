@@ -34,7 +34,7 @@ import Updates
         /// 应用的位置上是起不来的新版，旧版在访达中选中着。
         case stranded
     }
-    /// - Parameter current: 正在运行的这一版的代码哈希，读不出来就是空。
+    /// - Parameter current: 正在运行的这一版的代码哈希。读不出来（如自己构建、没有签好名的）就是空，这时换回去之前不核对，照样换回：旧包原本就读不出，总比留着起不来的新版好。
     private struct Job { var staged: StagedUpdate, package: URL, ticket: UpdateHandover.Ticket, current: Data? }
     /// 进程没了，系统还要几毫秒才放开它的锁。等这么久仍拿不到，才算另有一份在运行。
     private static let lockPatience = Duration.milliseconds(1500)

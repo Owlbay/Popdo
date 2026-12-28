@@ -26,6 +26,7 @@ import Updates
     func openSearch(in place: SearchToken) { places.append(place); calls.append("search:\(place.title)") }
     func openSettings() { calls.append("settings") }
     func openSettings(at page: String) { calls.append("settings:\(page)") }
+    func checkForUpdates() { calls.append("updates") }
     func openPlugins() { calls.append("plugins") }
     func openWelcome() { calls.append("welcome") }
     /// 给了才真的换外观。

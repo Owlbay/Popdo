@@ -812,7 +812,7 @@ struct Screen {
 
         // 首次打开：勾了缺搭档的、建议键被系统占着。
         if let search = app.hotkeys.suggested(for: "capture.shot.region") { registrar.reserved = [search.combo] }
-        let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: { _ in false })
+        let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: { _ in false }, isAutomatic: { false })
         first.pick(.custom)
         for feature in first.features { for part in feature.parts where part.id == "state.stuck" || part.id.rawValue.hasPrefix("capture.") { await first.choose(part.id, on: true) } }
         await stage.check("设置状态-首次打开") { let window = stage.window(FirstRunView(model: first) {}); window.backgroundColor = .page; return window }

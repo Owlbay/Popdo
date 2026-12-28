@@ -137,8 +137,9 @@ struct AboutPage: View {
                 case .failed(let failure):
                     switch failure.remedy {
                     case .retry: Button(tr("再试一次"), action: model.retry)
-                    case .openPage: Button(tr("打开下载页")) { open(model.page) }
-                    case .reveal: Button(tr("在访达中显示新版本")) { if let app = model.stagedApp { reveal(app) } }
+                    // 点的时候再看一次：页面开着时文件可能被清掉了。
+                    case .reveal where model.stagedApp != nil: Button(tr("在访达中显示新版本")) { if let app = model.stagedApp { reveal(app) } else { open(model.page) } }
+                    case .openPage, .reveal: Button(tr("打开下载页")) { open(model.page) }
                     case nil: EmptyView()
                     }
                 }

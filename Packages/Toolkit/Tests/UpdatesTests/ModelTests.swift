@@ -210,6 +210,45 @@ import Testing
         #expect(await other.failure() == .rolledBack(version))
         #expect(other.model.memory.rolledBack == [version] && other.model.menuVersion == nil)
     }
+    // MARK: 重新打开后报进来的
+
+    @Test func 被系统拒绝_留下的那份看得到_再更新时换新的() async throws {
+        let bench = try ModelBench(memory: UpdateMemory(isAutomatic: true)), folder = bench.release.scratch.url.appending(path: "Updates/旧的/package"), app = folder.appending(path: "Popdo.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        bench.model.didFail(.replaceDenied, leaving: app)
+        #expect(bench.model.state == .failed(.replaceDenied) && bench.model.stagedApp == app && bench.model.menuVersion == nil && bench.model.memory.rolledBack.isEmpty)
+        bench.model.clearLeftovers()   // 正给用户看的不清
+        #expect(await automatic(bench) == 1 && bench.model.state == .failed(.replaceDenied) && bench.model.menuVersion == version)   // 那句话不被自动检查冲掉
+        #expect(bench.model.stagedApp == app)
+        bench.model.proceed()
+        #expect(await waits { bench.installed.count == 1 && !FileManager.default.fileExists(atPath: app.path) })
+        #expect(bench.model.stagedApp == bench.installed.first?.app)   // 清旧的不碰新下载的
+    }
+    @Test func 核对不过也不被自动检查冲掉_手动检查照常() async throws {
+        let bench = try ModelBench(memory: UpdateMemory(isAutomatic: true)), gone = bench.release.scratch.url.appending(path: "没有")
+        bench.model.didFail(.rejected(version), leaving: gone)
+        #expect(await automatic(bench) == 1 && bench.model.state == .failed(.rejected(version)) && bench.model.stagedApp == nil)
+        _ = try await bench.found()
+        guard case .available = bench.model.state else { Issue.record("\(bench.model.state)"); return }
+    }
+    @Test func 菜单那一行_已下载好就直接装_没查到或正在做就不动() async throws {
+        let bench = try ModelBench()
+        bench.model.proceed()
+        #expect(bench.model.state == .idle)
+        let found = try await bench.found()
+        bench.outcomes = [.postponed, .replaced]
+        bench.model.proceed()
+        #expect(bench.model.state == .downloading(found, percent: 0))
+        bench.model.proceed()
+        #expect(await bench.until { $0 == .downloaded(self.version) })
+        let asked = bench.transport.asked.count
+        bench.model.proceed()
+        #expect(await waits { bench.installed.count == 2 } && bench.transport.asked.count == asked)
+        let blocked = try ModelBench(canReplace: false), other = try await blocked.found()
+        blocked.model.proceed()
+        #expect(blocked.model.state == .available(other) && blocked.transport.asked == [FakeRelease.list])
+    }
+
     @Test func 不能替换或没有公钥时不下载() async throws {
         for (hasKey, canReplace) in [(true, false), (false, true), (false, false)] {
             let bench = try ModelBench(hasKey: hasKey, canReplace: canReplace), found = try await bench.found()

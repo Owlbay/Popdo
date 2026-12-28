@@ -91,7 +91,7 @@ import Testing
 
     /// 只进搜索、不进菜单的，规格 B06 逐个写着。别的动作漏写菜单入口会在这里露出来。
     private static let searchOnly: Set<ActionID> = ["host.welcome", "search.apps.refresh", "search.apps.aliases", "search.files.addFolder", "search.files.pauseIndex", "search.files.resumeIndex", "record.video.recover",
-                                                  "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme"]
+                                                  "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme", "host.updates.check", "host.about"]
     @Test func 搜索里能直接执行的_菜单里也有_例外都写明() throws {
         let app = launch(), catalog = app.center.catalog
         try app.runtime.enable(Set(catalog.components.map(\.id)))

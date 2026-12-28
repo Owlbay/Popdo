@@ -45,7 +45,9 @@ private final class Listing: UpdateTransport {
     private func model(_ state: UpdateState = .idle, canReplace: Bool = true, memory: UpdateMemory = UpdateMemory(), transport: Listing = Listing(Data("[]".utf8)), now: Date = Date()) throws -> UpdateModel {
         let key = try #require(UpdateKey(UpdateKey.text(for: Curve25519.Signing.PrivateKey().publicKey)))
         let updater = Updater(current: try #require(AppVersion("0.2.0")), build: 2, key: key, system: try #require(SystemVersion("15.0")), caches: folder, transport: transport) { _ in nil }
-        return UpdateModel(updater: updater, memory: memory, canReplace: canReplace, now: { now }, save: { [ledger] in ledger.saved.append($0) }, starting: state) { _ in .postponed }
+        let model = UpdateModel(updater: updater, memory: memory, canReplace: canReplace, now: { now }, save: { [ledger] in ledger.saved.append($0) }, starting: state) { _ in .postponed }
+        if state == .failed(.replaceDenied) { model.didFail(.replaceDenied, leaving: folder) }   // 新版本还在，才有「在访达中显示」
+        return model
     }
     private func view(_ model: UpdateModel?, now: Date = Date()) -> AboutPage {
         AboutPage(model: model, version: "0.2.0", build: "2", open: { [ledger] in ledger.opened.append($0) }, reveal: { [ledger] in ledger.revealed.append($0) },
@@ -155,6 +157,26 @@ private final class Listing: UpdateTransport {
         let toggle = try #require(page.elements.first { $0.label == tr("自动检查更新") && [NSAccessibility.Role.checkBox.rawValue, "AXSwitch"].contains($0.role ?? "") })
         toggle.press()
         #expect(model.isAutomatic && ledger.saved.last?.isAutomatic == true)
+    }
+    @Test func 新版本还在就在访达中显示_不在了改成打开下载页() throws {
+        let app = folder.appending(path: "Popdo.app"), files = FileManager.default
+        try files.createDirectory(at: app, withIntermediateDirectories: true)
+        let model = try model()
+        model.didFail(.replaceDenied, leaving: app)
+        let page = stage(model)
+        button(tr("在访达中显示新版本"), page)?.press()
+        #expect(ledger.revealed == [app] && ledger.opened.isEmpty)
+        // 页面开着时被清掉了：按钮还是原来那个，点了去下载页。
+        try files.removeItem(at: app)
+        button(tr("在访达中显示新版本"), page)?.press()
+        #expect(ledger.revealed == [app] && ledger.opened == [UpdateRepository.popdo.releases])
+        for gone in [app, nil] {
+            model.didFail(.replaceDenied, leaving: gone)
+            let page = stage(model)
+            #expect(page.texts.contains(tr("系统不让 Popdo 替换自己")) && button(tr("在访达中显示新版本"), page) == nil)
+            button(tr("打开下载页"), page)?.press()
+        }
+        #expect(ledger.opened.count == 3 && ledger.revealed.count == 1)
     }
     @Test func 检查与再试一次走模型_旁白念状态变化() async throws {
         let transport = Listing(Data("[]".utf8)), model = try model(transport: transport), page = stage(model)

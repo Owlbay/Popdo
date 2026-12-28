@@ -5,6 +5,7 @@ import ExternalRequests
 import Hotkeys
 import LoginItem
 import os
+import PluginRuntime
 import Providers
 import Updates
 
@@ -23,8 +24,6 @@ extension OSSignposter {
     private var settings: PopdoSettingsWindow?
     private var relaunch: Relaunch?
     private var replacer: UpdateReplacer?
-    /// 上一次更新没装成的原因，启动时取一次。
-    private(set) var updateNotice: UpdateNotice?
 
     static let dataFolder = URL.applicationSupportDirectory.appending(path: "local.popdo.app/Data")
     static let lockFile = URL.applicationSupportDirectory.appending(path: "local.popdo.app/instance.lock")
@@ -55,6 +54,7 @@ extension OSSignposter {
         NSApp.mainMenu = MainMenu.make()
         // 只看启动这一刻：按住 Shift 即恢复启动，全部功能不运行，但仍可在「功能」总页关掉有问题的那个（PLG-05）。
         let isRecovering = NSEvent.modifierFlags.contains(.shift)
+        let updates = makeUpdates()
         let composition = Composition(
             shell: self, recovering: isRecovering, defaults: .standard, dataFolder: Self.dataFolder,
             permissions: SystemPermissions(system: .real, defaults: .standard, focus: focus, open: { NSWorkspace.shared.open($0) }), focus: focus,
@@ -63,7 +63,7 @@ extension OSSignposter {
             loginItem: SystemLoginItem(),
             language: LanguageCenter(declared: Bundle.main.localizations, load: {
                 CFPreferencesCopyValue(Self.languages as CFString, kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]
-            }, save: { UserDefaults.standard.set($0, forKey: Self.languages) }, reopen: { [weak self] in self?.relaunch?.request() }))
+            }, save: { UserDefaults.standard.set($0, forKey: Self.languages) }, reopen: { [weak self] in self?.relaunch?.request() }), updates: updates)
         self.composition = composition
         relaunch = Relaunch(.init(
             quit: { [weak self] in self?.quit() }, prepare: composition.prepareToQuit, withdrawKeys: composition.hotkeys.pauseAll,
@@ -86,7 +86,7 @@ extension OSSignposter {
         self.settings = settings
         // 菜单栏图标已经有了，功能一个都还没启动。报到之后旧版就退出，再出错归恢复模式管。
         if let ticket, stage == .awaited, !Self.handover.arrive(ticket) { exit(0) }
-        settleUpdate(ticket, hasJustArrived: stage == .awaited)
+        settleUpdate(ticket, hasJustArrived: stage == .awaited, updates)
         composition.launch()
         composition.openAtLaunch(settings, atLogin: isAtLogin, reopened: CommandLine.arguments.contains(Relaunch.argument))
         RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
@@ -142,6 +142,18 @@ extension OSSignposter {
 
     // MARK: 更新
 
+    /// 检查与更新。版本号写得不规矩就没有，关于页只剩版本和链接。
+    private func makeUpdates() -> UpdateModel? {
+        let info = Bundle.main.infoDictionary ?? [:]
+        guard let current = AppVersion(info["CFBundleShortVersionString"] as? String ?? ""), let build = Int(info["CFBundleVersion"] as? String ?? "") else { return nil }
+        let updater = Updater(current: current, build: build, key: UpdateKey(info["PopdoUpdateKey"] as? String ?? ""), system: SystemVersion(ProcessInfo.processInfo.operatingSystemVersion),
+                              caches: Self.caches, transport: GitHubTransport()) { folder in
+            let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+            return values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? Int($0) : nil } ?? values?.volumeAvailableCapacity
+        }
+        return UpdateModel(updater: updater, preferences: PreferenceVault(defaults: .standard).preferences(UpdateRecord.id, version: UpdateRecord.version),
+                           canReplace: Self.updatePlace.canReplace, now: { .now }) { [weak self] in await self?.installUpdate($0) ?? .postponed }
+    }
     /// 换上下载好的新版并重新打开。交给 `UpdateModel` 当安装的那一步。
     func installUpdate(_ staged: StagedUpdate) async -> UpdateOutcome {
         guard let replacer, let relaunch else { return .postponed }
@@ -153,12 +165,11 @@ extension OSSignposter {
         self.lock = consume lock
         return true
     }
-    /// 上次更新剩下的收拾掉。没有更新过就什么都不做。
+    /// 上次更新剩下的收拾掉，没装成的原因报进 `updates`。没有更新过就只清没下载完的。
     /// - Parameter hasJustArrived: 刚用 `ticket` 报到，换下来的旧包可以删了。
-    private func settleUpdate(_ ticket: UpdateHandover.Ticket?, hasJustArrived: Bool) {
-        let (hadUpdate, notice) = Self.handover.settle(as: Self.edition, keeping: ticket)
-        updateNotice = notice
-        let place = Self.updatePlace
+    private func settleUpdate(_ ticket: UpdateHandover.Ticket?, hasJustArrived: Bool, _ updates: UpdateModel?) {
+        let (hadUpdate, notice) = Self.handover.settle(as: Self.edition, keeping: ticket), place = Self.updatePlace
+        updates?.settle(hadUpdate: hadUpdate, notice: notice, hasJustArrived: hasJustArrived, isStray: place.isStray)
         guard hadUpdate, !place.isStray else { return }
         // 先记下现在有哪些，随后新开始的下载不受影响。
         let leftovers = UpdateDisk.leftovers(beside: place.app, downloads: hasJustArrived ? place.downloads : nil)
@@ -173,6 +184,7 @@ extension OSSignposter {
     func openSearch(in place: SearchToken) { searchPanel?.present(in: place) }
     func openSettings() { settings?.present() }
     func openSettings(at page: String) { settings?.present(page) }
+    func checkForUpdates() { openSettings(at: "about"); composition?.updates?.check() }
     func openPlugins() { settings?.present("features") }
     func openWelcome() { composition?.firstRun.present() }
     func appearanceMode() -> AppearanceMode { composition?.appearance.mode ?? .system }

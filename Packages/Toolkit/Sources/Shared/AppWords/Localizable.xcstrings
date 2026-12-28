@@ -6574,6 +6574,16 @@
         }
       }
     },
+    "关于 Popdo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About Popdo"
+          }
+        }
+      }
+    },
     "再试一次" : {
       "localizations" : {
         "en" : {
@@ -6644,12 +6654,33 @@
         }
       }
     },
+    "更新、升级、新版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "update, upgrade, new version"
+          }
+        }
+      }
+    },
     "更新内容" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "What’s New"
+          }
+        }
+      }
+    },
+    "更新到 %@" : {
+      "comment" : "菜单里的一行，空位是版本号，如 0.3.0",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update to %@"
           }
         }
       }
@@ -6740,6 +6771,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
+          }
+        }
+      }
+    },
+    "版本、版本号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "version, version number"
           }
         }
       }

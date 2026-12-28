@@ -57,6 +57,8 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var failedWhileChecking = false
     private var staged: StagedUpdate?
+    /// 上一次运行时下载好、没能换上的那一份，只用来在访达中显示。
+    private var left: URL?
 
     /// - Parameters:
     ///   - canReplace: 应用所在的位置能不能替换。没有公钥的，这里传什么都不能装。
@@ -76,8 +78,8 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     public var page: URL { release?.page ?? repository.releases }
     /// 菜单里那一行的版本，没有就不加。退回过的不再提。
     public var menuVersion: AppVersion? { release.map(\.version).flatMap { memory.rolledBack.contains($0) ? nil : $0 } }
-    /// 「在访达中显示新版本」。
-    public var stagedApp: URL? { staged?.app }
+    /// 「在访达中显示新版本」显示的那一份。每次现看磁盘，已经不在了就是空。
+    public var stagedApp: URL? { (staged?.app ?? left).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
     public var isAutomatic: Bool {
         get { memory.isAutomatic }
         set { memory.isAutomatic = newValue }
@@ -110,8 +112,7 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
                 guard model.round == round else { return }
                 model.memory.lastSuccess = model.now()
                 model.release = found
-                // 刚退回来的那句话用户可能还没看到，不能被自动检查冲掉。
-                if isAutomatic, case .failed(.rolledBack) = model.state { return }
+                if isAutomatic, model.isExplaining { return }
                 model.state = found.map { .available($0) } ?? .upToDate
             } catch {
                 guard model.round == round, !isAutomatic else { return }
@@ -121,13 +122,25 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
         }
     }
 
+    /// 正写着上次为什么没装成。用户可能还没看到，不能被自动检查冲掉。
+    private var isExplaining: Bool {
+        switch state {
+        case .failed(.rolledBack), .failed(.replaceDenied), .failed(.rejected): true
+        default: false
+        }
+    }
+
     // MARK: 更新
 
+    /// 菜单里那一行，等于点关于页上的主按钮。正在做、或不能替换时什么都不动。
+    public func proceed() {
+        if case .downloaded = state { install() } else { update() }
+    }
     /// 下载、核对，接着替换并重新打开。
     public func update() {
         guard canInstall, canCheck, let release, release.files != nil else { return }
-        if let staged { updater.discard(staged) }
-        staged = nil
+        if let staged { updater.discard(staged) } else if left != nil { updater.clearLeftovers() }
+        staged = nil; left = nil
         state = .downloading(release, percent: 0)
         begin { [updater] model, round in
             do {
@@ -188,11 +201,17 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
         memory.rolledBack.insert(version)
         fail(.rolledBack(version))
     }
+    /// 重新打开后报进来的：上次替换时没装成。退回来的用 `didRollBack(from:)`，它还要记住版本。
+    /// - Parameter app: 下载好的新版本还留在哪里，没有就不给。
+    public func didFail(_ failure: UpdateFailure, leaving app: URL? = nil) {
+        left = app
+        fail(failure)
+    }
     /// 清掉上次留下的下载。启动时调用，但刚换上的新版要先报到：没报到之前，换下来的旧包可能就在那里，退回要用。
     public func clearLeftovers() {
         switch state {
         case .downloading, .installing: break
-        default: if staged == nil { updater.clearLeftovers() }
+        default: if staged == nil, left == nil { updater.clearLeftovers() }
         }
     }
 
