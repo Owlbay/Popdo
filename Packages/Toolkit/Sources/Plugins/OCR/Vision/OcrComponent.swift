@@ -9,7 +9,7 @@ public final class OcrComponent: Component, OcrDesk {
     public nonisolated static let manifest = ComponentManifest(
         id: OcrID.component, title: name("OCR"), enabledByDefault: true,
         actions: [
-            ActionDescriptor(id: OcrID.region, title: name("截图 OCR"), aliases: synonyms("识字、提取文字、识别文字"), symbol: "text.viewfinder",
+            ActionDescriptor(id: OcrID.region, title: name("截图 OCR"), aliases: synonyms("识字、提取文字、识别文字、二维码、扫码"), symbol: "text.viewfinder",
                              requires: [Capability.selection.id, Capability.clipboard.id], permissions: [.screenCapture], onRepeat: .reveal,
                              effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 10), failureTitle: tr("没有识别")),
             ActionDescriptor(id: OcrID.quickCopy, title: name("框选取字并复制"), aliases: synonyms("取字、快速取字"), symbol: "doc.on.doc",
@@ -102,7 +102,9 @@ public final class OcrComponent: Component, OcrDesk {
         case OcrID.lines:
             guard case .image(let image) = call.input else { throw .notAccepted }
             defer { image.release() }
-            return try await recognize(image, following: call.version).content
+            var found = try await recognize(image, following: call.version)
+            found.lines.removeAll(where: \.isCode)   // 交给翻译的只要画面上的字
+            return found.content
         case OcrID.stop: runs.cancelLong()
         default: throw .notAccepted
         }

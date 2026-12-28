@@ -135,6 +135,16 @@ import ToolkitTestSupport
         try await bench.runtime.disable([OcrID.component])
         #expect(bench.ledger.entries().isEmpty)
     }
+    @Test(.timeLimit(.minutes(2))) func 框到二维码_直接复制内容() async throws {
+        WholeOcr.engine = nil
+        let context = CGContext(data: nil, width: 400, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(.white); context.fill(CGRect(x: 0, y: 0, width: 400, height: 400))
+        context.interpolationQuality = .none
+        context.draw(try #require(TextPicture.code("https://example.com/a?b=1")), in: CGRect(x: 60, y: 60, width: 280, height: 280))
+        select(try #require(context.makeImage()))
+        try await bench.run(OcrID.quickCopy)
+        #expect(clipboard.texts == ["https://example.com/a?b=1"] && isOffline && ocr?.windows.isEmpty == true)
+    }
     @Test func 取字框选时触发截图识字_不另开选区也不报忙() async throws {
         WholeOcr.engine = FakeOcrEngine()
         let selection = bench.addSelection(), task = try bench.router.start(Invocation(action: OcrID.quickCopy, source: .hotkey))

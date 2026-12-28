@@ -701,12 +701,12 @@
         }
       }
     },
-    "识字、提取文字、识别文字" : {
+    "识字、提取文字、识别文字、二维码、扫码" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "OCR, extract text, text recognition, live text, read text"
+            "state" : "needs_review",
+            "value" : "OCR, extract text, text recognition, live text, read text, QR code, scan code"
           }
         }
       }

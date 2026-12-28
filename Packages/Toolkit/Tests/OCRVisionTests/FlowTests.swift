@@ -121,6 +121,17 @@ import ToolkitTestSupport
         image.release()
     }
 
+    @Test func 交给翻译的行里没有二维码() async throws {
+        let desk = Desk()
+        try await desk.open()
+        var found = Recognition.of(["Scan me"]); found.lines.append(OcrLine(id: 1, "https://example.com", confidence: 1, isCode: true))
+        desk.engine.result = .success(found)
+        let image = try desk.image(), content = try await desk.stand!.perform(Invocation(action: OcrID.lines, source: .pipeline, input: .image(try image.transferred(to: desk.bench.ledger.host))))
+        guard case .lines(let lines) = content else { Issue.record("没有给出行"); return }
+        #expect(lines.map(\.text) == ["Scan me"])
+        image.release()
+    }
+
     // MARK: 给框选取字
 
     @Test func 取字拿到只用本机的识别与校对入口() async throws {

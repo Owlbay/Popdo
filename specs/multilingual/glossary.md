@@ -163,7 +163,7 @@
 | 中文 | 英文 | 用在哪 | 英文别名 | 宽 | 来源 | 备注 |
 |---|---|---|---|---|---|---|
 | OCR | OCR | 功能 `ocr`；组件 `ocr.text`；动作 `ocr.text.recognize` | — | 28 | main | 功能名与各处按钮共用，见第 3 节下面的说明 |
-| 截图 OCR | Recognize Text in Area | 动作 `ocr.text.region` | OCR, extract text, text recognition, live text, read text | 138 | main | — |
+| 截图 OCR | Recognize Text in Area | 动作 `ocr.text.region` | OCR, extract text, text recognition, live text, read text, QR code, scan code | 138 | main | — |
 | 框选取字并复制 | Copy Text from Area | 动作 `ocr.text.quickCopy` | grab text, quick OCR, OCR to clipboard | 124 | main | — |
 | 识别剪贴板图片 | Recognize Clipboard Image | 动作 `ocr.text.clipboard` | OCR clipboard, clipboard text | 166 | main | — |
 | 校对 | Review Text | 动作 `ocr.text.review` | — | 72 | main | 看着原图核对文字；不用 Proofread，那是改文章 |

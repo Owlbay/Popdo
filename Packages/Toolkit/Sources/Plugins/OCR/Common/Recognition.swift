@@ -9,8 +9,10 @@ public struct OcrLine: Sendable, Hashable, Identifiable {
     public var confidence: Double?
     /// 原图像素，左上原点；没有就是 nil。
     public var frame: CGRect?
-    public init(id: Int, _ text: String, confidence: Double? = nil, frame: CGRect? = nil) {
-        self.id = id; self.text = text; self.confidence = confidence; self.frame = frame
+    /// 二维码的内容，不是画面上的字。
+    public var isCode: Bool
+    public init(id: Int, _ text: String, confidence: Double? = nil, frame: CGRect? = nil, isCode: Bool = false) {
+        self.id = id; self.text = text; self.confidence = confidence; self.frame = frame; self.isCode = isCode
     }
     public var textLine: TextLine { TextLine(text, confidence: confidence, frame: frame) }
 }
