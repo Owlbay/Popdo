@@ -106,6 +106,7 @@ import ToolkitTestSupport
         #expect(DataClass.allCases.map(\.rawValue) == ["content", "cache", "recovery"])        // 就是目录名，不能改
         #expect(FilePick(kind: .file(["public.pdf"]), message: "选一个").message != FilePick(kind: .folder).message)
         #expect(RevealTarget.feature("p", anchor: "目录") != .feature("p") && RevealTarget.services() == .services(purpose: nil))
+        #expect(RevealTarget.addService(purpose: "translate") == .addService(purpose: "translate", kinds: []) && RevealTarget.addService(purpose: "translate") != .services(purpose: "translate"))
         let action = SearchResult.Action(id: "open", title: "打开", symbol: "arrow.up", key: KeyCombo(36), failureTitle: "没有打开", effect: .rewrite(text: "", tokens: [
             SearchToken(id: "t", source: "files", title: "合同", symbol: "folder", value: "dir:合同")]))
         let item = SearchResult(id: "1", title: "合同", icon: .symbol("doc"), subtitle: "文稿", origin: "文件", level: 0, shortcut: "⌘K",
