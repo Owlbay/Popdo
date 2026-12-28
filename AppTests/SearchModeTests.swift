@@ -190,4 +190,40 @@ import Testing
         // 临时看着时按 Tab：从「全部」往下换。
         #expect(model.pending == nil); model.open(.files); #expect(model.step(1) && model.mode == .apps && model.zoom == nil)
     }
+
+    // MARK: 设置里的那一组（第 6 节）
+
+    /// 从偏好里重新读一遍，看到的才是存下的。
+    private func saved(_ preferences: ProviderBench.Store) throws -> SearchModeChoice { try #require(try preferences.load(SearchModeChoice.self) { _, _ in throw ActionError.stale }) }
+    private func page(_ modes: SearchModes, off: Set<ComponentID> = []) -> Offstage {
+        Offstage(SearchModesSection(modes: modes) { !off.contains($0) }, width: 588)
+    }
+
+    @Test func 设置里开关与排序_马上存下() async throws {
+        let preferences = ProviderBench.Store(), modes = SearchModes(preferences: preferences), shown = page(modes)
+        #expect(Set(["搜索模式", "应用", "文件", "文件夹", "命令", "全部", "含文件夹", "打开时先看它", "拖动排序"]).isSubset(of: shown.texts) && !shown.texts.contains("未开启"))
+        shown.labeled("开启文件夹")?.press()
+        #expect(await eventually { !shown.texts.contains("含文件夹") })
+        #expect(try saved(preferences).enabled == [.apps, .files, .folders])
+        // 把「命令」挪到最前：旁白的「上移」与拖动、⌥↑ 走同一处。
+        for _ in 0..<3 {
+            let row = try #require(shown.elements.first { $0.label == "命令" && $0.actions.contains { $0.name == "上移" } })
+            let up = try #require(row.actions.first { $0.name == "上移" })
+            _ = up.handler?()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(try saved(preferences).modes == [.commands, .apps, .files, .folders, .all])
+        shown.labeled("开启命令")?.press()
+        #expect(await eventually { (try? saved(preferences).listed.first) == .commands })
+        #expect(model(SearchModes(preferences: preferences)).mode == .commands)   // 下次打开停在它
+    }
+    @Test func 只剩一个开着时它的开关不能关() async throws {
+        let preferences = ProviderBench.Store(), modes = SearchModes(preferences: preferences), shown = page(modes)
+        #expect(try #require(shown.labeled("开启应用")).isEnabled)
+        shown.labeled("开启文件")?.press()
+        #expect(await eventually { shown.labeled("开启应用")?.isEnabled == false })
+        #expect(try #require(shown.labeled("开启文件")).isEnabled)
+        modes.change { $0.turn(.apps, on: false) }
+        #expect(try saved(preferences).listed == [.apps])
+    }
 }

@@ -841,6 +841,21 @@ extension SearchModel {
 /// 真的面板：键盘、焦点与收起后的去处，只有真窗口才说得准。
 /// 首个模式要对同一个来源问两次。替身答得都规矩，这里用真的两个来源核对。
 extension 搜索模式 {
+    @Test func 两个组件都关着_设置里这一组还在_来源关着的行写未开启_查得到() async throws {
+        let bench = try SearchApp(), app = bench.app!
+        app.pluginCenter.start(); app.shortcuts.start(); defer { app.pluginCenter.stop(); app.shortcuts.stop() }
+        await app.pluginCenter.setComponent("search.apps", on: false); await app.pluginCenter.setComponent("search.files", on: false)
+        let page = Offstage(FeaturePage(model: app.pluginCenter, shortcuts: app.shortcuts, id: "search").shortcutControls(app.shortcuts), width: 636, height: 1400)
+        defer { page.window.contentView = nil }
+        #expect(await soon { page.texts.contains("搜索模式") })
+        #expect(page.texts.filter { $0 == "未开启" }.count == 3, "应用、文件、文件夹三行：\(page.texts)")
+        #expect(app.searchModes.choice.listed == [.apps, .files])
+        let sidebar = SidebarModel { app.pluginCenter.entries(shortcuts: app.shortcuts) {} }
+        for query in ["搜索模式", "模式", "类别", "Tab", "search mode"] {
+            sidebar.query = query
+            #expect(sidebar.rows.contains { $0.title == "搜索模式" }, "\(query)")
+        }
+    }
     @Test func 来源关掉后不列它_正停在上面就换到首个_一个也用不了退到全部_开回来还在() async throws {
         let bench = try SearchApp(); try bench.bundle("设置助手")
         let panel = bench.panel(bench.app.searchModes), model = panel.model; defer { model.close() }

@@ -2038,12 +2038,42 @@
         }
       }
     },
+    "含文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes folders"
+          }
+        }
+      }
+    },
     "完成「%@」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finish “%@”"
+          }
+        }
+      }
+    },
+    "打开时先看它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown first"
+          }
+        }
+      }
+    },
+    "搜索模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Modes"
           }
         }
       }
@@ -4226,6 +4256,16 @@
       },
       "comment" : "旁白：勾选项的状态"
     },
+    "未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
     "未测试" : {
       "localizations" : {
         "en" : {
@@ -4323,6 +4363,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find Shortcuts"
+          }
+        }
+      }
+    },
+    "模式、类别、Tab、search mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modes, categories, Tab, search mode"
           }
         }
       }
