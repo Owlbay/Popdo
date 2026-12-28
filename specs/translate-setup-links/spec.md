@@ -1,6 +1,6 @@
 # 翻译服务的配置跳转
 
-状态：已定稿（2026-12-28），开放问题按默认
+状态：已完成（2026-12-28），开放问题按默认。只剩登录后各家链接的落点没核对，步骤在[真机清单](../../docs/status/device-tests.md)的「服1」
 
 上级规格是 [native-toolkit](../native-toolkit/spec.md) 的 PLG-02、SVC-01 至 SVC-06，与 [free-translation](../free-translation/spec.md)。这里只写新增与改动，没写的照上级。
 
@@ -119,13 +119,13 @@ flowchart LR
 
 `pkgtest.sh`、`apptest.sh` 由主会话给，用法与「通过」怎么算见 [shortcut-map 的约定](../shortcut-map/tasks/README.md)。
 
-- [ ] 运行 `pkgtest.sh <目录> --filter '^(ContractsTests|ProvidersTests|TranslateAPITests|TranslateModelTests)\.'`，全部通过
-- [ ] 运行 `apptest.sh <目录> -only-testing:AppTests/服务页 -only-testing:AppTests/服务表单`，全部通过
-- [ ] 运行 `apptest.sh <目录> -only-testing:AppTests/设置定位`，全部通过；`.addService` 到 `services` 页，带着用途与类型
-- [ ] 测试：从「翻译接口」进来，列表正好是 6 家，没有模型接口、PaddleOCR、whisper.cpp
-- [ ] 测试：从「模型翻译」进来直接是模型接口的表单，「用于」是翻译
-- [ ] 测试：已有一张填了一半的表单时再跳转，填的内容都在
-- [ ] 测试：已配过一家时按钮仍在；关掉组件，按钮消失
-- [ ] 测试：上表每个链接点了才打开，网址与表一致；整个过程发出 0 个请求
-- [ ] 可观察：中文、英文各出一次谷歌的表单图，三个链接不重叠、不截断
+- [x] 运行 `pkgtest.sh <目录> --filter '^(ContractsTests|ProvidersTests|TranslateAPITests|TranslateModelTests)\.'`，全部通过
+- [x] 运行 `apptest.sh <目录> -only-testing:AppTests/服务页 -only-testing:AppTests/服务表单`，全部通过
+- [x] 运行 `apptest.sh <目录> -only-testing:AppTests/设置定位`，全部通过；`.addService` 到 `services` 页，带着用途与类型
+- [x] 测试：从「翻译接口」进来，列表正好是 6 家，没有模型接口、PaddleOCR、whisper.cpp
+- [x] 测试：从「模型翻译」进来直接是模型接口的表单，「用于」是翻译
+- [x] 测试：已有一张填了一半的表单时再跳转，填的内容都在
+- [x] 测试：已配过一家时按钮仍在；关掉组件，按钮消失
+- [x] 测试：上表每个链接点了才打开，网址与表一致；整个过程发出 0 个请求
+- [x] 可观察：中文、英文各出一次谷歌的表单图，三个链接不重叠、不截断
 - [ ] 用户点一遍：登录后，五家的链接都停在能申请或能看到密钥的那一页（需要真账号，自动测试做不到）
