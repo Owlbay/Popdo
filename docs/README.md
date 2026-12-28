@@ -28,6 +28,7 @@
 | [搜索](../specs/search-navigation/spec.md)、[搜索补充](../specs/search-extras/spec.md) | 分类、逐层浏览、筛选、固定 |
 | [剪贴板历史](../specs/clipboard-unlimited/spec.md) | 不限保留、占用与清理 |
 | [翻译服务](../specs/free-translation/spec.md) | 谷歌、微软、小牛、LibreTranslate |
+| [翻译服务的配置跳转](../specs/translate-setup-links/spec.md) | 直达添加表单，申请与查看密钥的链接 |
 | [查快捷键](../specs/shortcut-map/spec.md) | 列出全部快捷键与冲突 |
 | [鼠标](../specs/mouse-scroll/spec.md) | 反转方向与平滑滚动，[真机试验记录](../specs/mouse-scroll/trial.md) |
 | [关于页与升级](../specs/about-update/spec.md) | 检查、下载、核对、替换与退回 |
