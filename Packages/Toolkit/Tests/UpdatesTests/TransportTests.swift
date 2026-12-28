@@ -48,9 +48,9 @@ private final class Stub: URLProtocol, @unchecked Sendable {
 @Suite(.timeLimit(.minutes(1))) struct 更新的网络出口 {
     private let transport = GitHubTransport(protocols: [Stub.self]), mark = UUID().uuidString
     private final class Received: Sendable { let data = Mutex(Data()) }
-    private func get(_ path: String, limit: Int = 1000) async throws -> Data {
+    private func get(_ path: String, limit: Int = 1000, waitsForNetwork: Bool = false) async throws -> Data {
         let received = Received()
-        try await transport.get(URL(string: "https://github.com/\(path)?\(mark)")!, limit: limit) { data in received.data.withLock { $0 += data } }
+        try await transport.get(URL(string: "https://github.com/\(path)?\(mark)")!, limit: limit, waitsForNetwork: waitsForNetwork) { data in received.data.withLock { $0 += data } }
         return received.data.withLock { $0 }
     }
 
@@ -62,7 +62,7 @@ private final class Stub: URLProtocol, @unchecked Sendable {
     func 名单外的都不能去(address: String) { if let url = URL(string: address) { #expect(!GitHubTransport.allows(url)) } }
 
     @Test func 一开始就不对的地址零请求() async throws {
-        await #expect(throws: UpdateError.blockedAddress) { try await transport.get(URL(string: "https://evil.com/ok?\(mark)")!, limit: 10) { _ in } }
+        await #expect(throws: UpdateError.blockedAddress) { try await transport.get(URL(string: "https://evil.com/ok?\(mark)")!, limit: 10, waitsForNetwork: false) { _ in } }
         #expect(Stub.requests(mark).isEmpty)
     }
     @Test func 正文分段按次序交出() async throws { #expect(try await get("ok") == Data("一二三".utf8)) }
@@ -94,12 +94,12 @@ private final class Stub: URLProtocol, @unchecked Sendable {
     }
     @Test func 断线照系统的错误抛_写不进去就断开() async throws {
         await #expect(throws: URLError(.networkConnectionLost)) { do { _ = try await get("lost") } catch let error as URLError { throw URLError(error.code) } }
-        await #expect(throws: CocoaError(.fileWriteOutOfSpace)) { try await transport.get(URL(string: "https://github.com/endless?\(mark)")!, limit: 1_000_000) { _ in throw CocoaError(.fileWriteOutOfSpace) } }
+        await #expect(throws: CocoaError(.fileWriteOutOfSpace)) { try await transport.get(URL(string: "https://github.com/endless?\(mark)")!, limit: 1_000_000, waitsForNetwork: false) { _ in throw CocoaError(.fileWriteOutOfSpace) } }
         #expect(await waits { Stub.stopped.withLock { $0.contains(mark) } })
     }
     @Test(arguments: ["hang", "endless"]) func 取消就断开_此后不再收到(path: String) async throws {
         let received = Received(), url = URL(string: "https://github.com/\(path)?\(mark)")!
-        let task = Task { [transport] in try await transport.get(url, limit: .max) { data in received.data.withLock { $0 += data } } }
+        let task = Task { [transport] in try await transport.get(url, limit: .max, waitsForNetwork: false) { data in received.data.withLock { $0 += data } } }
         #expect(await waits { !Stub.requests(mark).isEmpty && (path == "hang" || received.data.withLock { !$0.isEmpty }) })
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
@@ -113,6 +113,45 @@ private final class Stub: URLProtocol, @unchecked Sendable {
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(Stub.requests(mark).isEmpty)
     }
+    // MARK: 等网络
+
+    @Test func 只有等的那种等_至多两分钟() async throws {
+        let waiting = GitHubTransport().configuration(waitsForNetwork: true), other = GitHubTransport().configuration(waitsForNetwork: false)
+        #expect(waiting.waitsForConnectivity && waiting.timeoutIntervalForResource == 120)
+        #expect(!other.waitsForConnectivity && other.timeoutIntervalForResource == 3600)
+        for one in [waiting, other] { #expect(one.urlCache == nil && one.httpCookieStorage == nil && one.urlCredentialStorage == nil && !one.httpShouldSetCookies) }
+        #expect(try await get("ok", waitsForNetwork: true) == Data("一二三".utf8))
+    }
+    /// 会话还在，就还拿着 `receive`，也就还拿着这一份。
+    private func isGone(_ received: () -> Received?) async -> Bool { for _ in 0..<5000 where received() != nil { try? await Task.sleep(for: .milliseconds(1)) }; return received() == nil }
+    @Test func 等到时限就算失败_不留会话() async throws {
+        let transport = GitHubTransport(protocols: [Stub.self], longestWait: 0.3), url = URL(string: "https://github.com/hang?\(mark)")!, start = ContinuousClock.now
+        weak var kept: Received?
+        do {
+            let received = Received()
+            kept = received
+            await #expect(throws: URLError.self) { try await transport.get(url, limit: 10, waitsForNetwork: true) { data in received.data.withLock { $0 += data } } }
+        }
+        let spent = ContinuousClock.now - start
+        #expect(spent >= .seconds(0.3) && spent < .seconds(20), "\(spent)")   // 不是请求自己的 30 秒
+        #expect(await waits { Stub.stopped.withLock { $0.contains(mark) } })
+        #expect(await isGone { kept })
+    }
+    @Test func 等的时候取消_马上断开_不留会话() async throws {
+        weak var kept: Received?
+        let start = ContinuousClock.now
+        do {
+            let received = Received(), url = URL(string: "https://github.com/hang?\(mark)")!
+            kept = received
+            let task = Task { [transport] in try await transport.get(url, limit: 10, waitsForNetwork: true) { data in received.data.withLock { $0 += data } } }
+            #expect(await waits { !Stub.requests(mark).isEmpty })
+            task.cancel()
+            await #expect(throws: CancellationError.self) { try await task.value }
+        }
+        #expect(await isGone { kept } && ContinuousClock.now - start < .seconds(20))
+        #expect(Stub.stopped.withLock { $0.contains(mark) })
+    }
+
     @Test func 请求不带版本_系统与语言() async throws {
         _ = try await get("hops/1")
         let requests = Stub.requests(mark)

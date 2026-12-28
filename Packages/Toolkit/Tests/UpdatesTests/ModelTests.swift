@@ -392,4 +392,59 @@ import Testing
         #expect(await bench.until { if case .available = $0 { true } else { false } })
         #expect(await waits { bench.transport.ended == 2 })
     }
+    @Test func 只有自动检查等网络_手动与下载都不等() async throws {
+        let bench = try ModelBench(memory: UpdateMemory(isAutomatic: true))
+        #expect(await automatic(bench) == 1 && bench.transport.waited == [true])
+        _ = try await bench.found()
+        #expect(bench.transport.waited == [true, false])
+        bench.model.update()
+        #expect(await waits { bench.installed.count == 1 } && bench.transport.waited == [true, false, false, false, false])
+    }
+    @Test func 等网络时不出声_不重复查_记的是开始的时间() async throws {
+        let bench = try ModelBench(memory: UpdateMemory(isAutomatic: true)), start = bench.now
+        bench.transport[FakeRelease.list] = .hang
+        bench.model.checkIfDue(isRecovering: false)
+        #expect(await waits { bench.lists == 1 } && bench.model.state == .idle && bench.model.memory.lastAttempt == start)
+        bench.now += 7200
+        bench.model.checkIfDue(isRecovering: false)
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(bench.lists == 1 && bench.model.memory.lastAttempt == start)
+        bench.model.isAutomatic = false
+    }
+    @Test func 等网络时点了检查_马上换成不等的() async throws {
+        let bench = try ModelBench(memory: UpdateMemory(isAutomatic: true))
+        bench.transport[FakeRelease.list] = .hang
+        bench.model.checkIfDue(isRecovering: false)
+        #expect(await waits { bench.lists == 1 })
+        bench.transport[FakeRelease.list] = .error(URLError(.notConnectedToInternet))
+        bench.model.check()
+        #expect(bench.model.state == .checking)
+        #expect(await bench.failure() == .offline && bench.transport.waited == [true, false])
+        #expect(await waits { bench.transport.ended == 2 })
+    }
+    @Test func 关掉自动检查_停掉正在等的_手动与下载不受影响() async throws {
+        let bench = try ModelBench(memory: UpdateMemory(isAutomatic: true))
+        let answer = bench.transport[FakeRelease.list]
+        bench.transport[FakeRelease.list] = .hang
+        bench.model.checkIfDue(isRecovering: false)
+        #expect(await waits { bench.lists == 1 })
+        bench.model.isAutomatic = false
+        #expect(await waits { bench.transport.ended == 1 } && bench.model.state == .idle && bench.model.memory.lastSuccess == nil)
+        // 手动的那次、下载中途关开关，都接着做。
+        bench.model.isAutomatic = true
+        bench.model.check()
+        #expect(await waits { bench.lists == 2 })
+        bench.model.isAutomatic = false
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(bench.transport.ended == 1 && bench.model.state == .checking)
+        let busy = try ModelBench(memory: UpdateMemory(isAutomatic: true)), found = try await busy.found()
+        busy.transport[busy.release.manifest] = .hang
+        busy.model.update()
+        #expect(await waits { busy.transport.asked.count == 2 })
+        busy.model.isAutomatic = false
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(busy.transport.ended == 1 && busy.model.state == .downloading(found, percent: 0))
+        busy.model.cancel()
+        bench.transport[FakeRelease.list] = answer
+    }
 }

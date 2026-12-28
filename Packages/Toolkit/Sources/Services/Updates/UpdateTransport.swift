@@ -5,16 +5,20 @@ import Synchronization
 public protocol UpdateTransport: Sendable {
     /// 读一个地址，正文分段交给 `receive`，次序不乱。`receive` 抛错就断开，并把那个错误抛出来。
     /// Task 取消时立刻断开。返回或抛出之后不再调用 `receive`。
-    /// - Parameter limit: 正文最多这么多字节，超过就断开。
-    func get(_ url: URL, limit: Int, receive: @escaping @Sendable (Data) throws -> Void) async throws
+    /// - Parameters:
+    ///   - limit: 正文最多这么多字节，超过就断开。
+    ///   - waitsForNetwork: 没有网络时先等着，连上了再读，等不到就抛错；不等的马上抛错。
+    func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws
 }
 
 public final class GitHubTransport: UpdateTransport {
     static let maximumRedirects = 5
-    private let protocols: [AnyClass]
+    private let protocols: [AnyClass], longestWait: TimeInterval
     public convenience init() { self.init(protocols: []) }
-    /// - Parameter protocols: 测试用来接管请求，此时不碰网络。
-    init(protocols: [AnyClass]) { self.protocols = protocols }
+    /// - Parameters:
+    ///   - protocols: 测试用来接管请求，此时不碰网络。
+    ///   - longestWait: 等网络的那种，从开始等到读完一共这么多秒（规格第 3 节）。
+    init(protocols: [AnyClass], longestWait: TimeInterval = 120) { self.protocols = protocols; self.longestWait = longestWait }
 
     /// 能不能去这个地址，跳转后的每一站也都要过。
     static func allows(_ url: URL) -> Bool {
@@ -33,19 +37,24 @@ public final class GitHubTransport: UpdateTransport {
         return request
     }
 
-    public func get(_ url: URL, limit: Int, receive: @escaping @Sendable (Data) throws -> Void) async throws {
-        try Task.checkCancellation()
-        guard Self.allows(url) else { throw UpdateError.blockedAddress }
+    func configuration(waitsForNetwork: Bool) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
-        configuration.waitsForConnectivity = false
-        configuration.timeoutIntervalForResource = 3600
+        // 等多久由 resource 那个超时管，它从一开始就计时；请求自己的 30 秒只管连上以后多久没有动静。
+        configuration.waitsForConnectivity = waitsForNetwork
+        configuration.timeoutIntervalForResource = waitsForNetwork ? longestWait : 3600
         if !protocols.isEmpty { configuration.protocolClasses = protocols }
+        return configuration
+    }
+
+    public func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws {
+        try Task.checkCancellation()
+        guard Self.allows(url) else { throw UpdateError.blockedAddress }
         // 每次一个会话，用完就拆：空闲时什么都不留。
-        let receiver = Receiver(limit: limit, receive: receive), session = URLSession(configuration: configuration, delegate: receiver, delegateQueue: nil)
+        let receiver = Receiver(limit: limit, receive: receive), session = URLSession(configuration: configuration(waitsForNetwork: waitsForNetwork), delegate: receiver, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let task = session.dataTask(with: Self.request(for: url))
         do { try await withTaskCancellationHandler { try await receiver.run(task) } onCancel: { task.cancel() } } catch {

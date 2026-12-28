@@ -55,7 +55,7 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     /// 能不能下载并替换。不能时「更新」改成「打开下载页」。
     public let canInstall: Bool
     private let updater: Updater, now: () -> Date, save: (UpdateMemory) -> Void, installer: UpdateInstaller
-    @ObservationIgnored private(set) var job: Task<Void, Never>?
+    @ObservationIgnored private(set) var job: (task: Task<Void, Never>, isAutomatic: Bool)?
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var failedWhileChecking = false
     private var staged: StagedUpdate?
@@ -84,18 +84,21 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     public var stagedApp: URL? { (staged?.app ?? left).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
     public var isAutomatic: Bool {
         get { memory.isAutomatic }
-        set { memory.isAutomatic = newValue }
+        set {
+            memory.isAutomatic = newValue
+            if !newValue, job?.isAutomatic == true { end() }   // 可能正等着网络，关了就不能再发
+        }
     }
 
     // MARK: 检查
 
-    /// 用户点的，不受间隔限制。下载好了等着装、正在装时不查。
+    /// 用户点的，不受间隔限制，也不等网络。自动的那次还在等时，由这一次接过来。下载好了等着装、正在装时不查。
     public func check() {
         guard canCheck else { return }
         state = .checking
         startChecking(isAutomatic: false)
     }
-    /// 启动完成、唤醒、日期变更时调用。没到时候就什么都不做；查的过程与失败都不显示。
+    /// 启动完成、唤醒、日期变更时调用。没到时候就什么都不做；没有网络先等着，查的过程与失败都不显示。
     public func checkIfDue(isRecovering: Bool) {
         guard memory.isAutomatic, !isRecovering, job == nil, canCheck, memory.isDue(at: now()) else { return }
         startChecking(isAutomatic: true)
@@ -108,9 +111,9 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
     }
     private func startChecking(isAutomatic: Bool) {
         memory.lastAttempt = now()
-        begin { [updater] model, round in
+        begin(isAutomatic: isAutomatic) { [updater] model, round in
             do {
-                let found = try await updater.newest()
+                let found = try await updater.newest(waitsForNetwork: isAutomatic)
                 guard model.round == round else { return }
                 var memory = model.memory
                 memory.lastSuccess = model.now(); memory.found = found
@@ -223,17 +226,17 @@ public typealias UpdateInstaller = @MainActor (StagedUpdate) async -> UpdateOutc
 
     // MARK: 一次只做一件
 
-    private func begin(_ work: @escaping @MainActor (UpdateModel, Int) async -> Void) {
+    private func begin(isAutomatic: Bool = false, _ work: @escaping @MainActor (UpdateModel, Int) async -> Void) {
         end()
         let round = round
-        job = Task {
+        job = (Task {
             await work(self, round)
             if self.round == round { job = nil }
-        }
+        }, isAutomatic)
     }
     /// 之前那件的结果从此不算数。
     private func end() {
-        job?.cancel()
+        job?.task.cancel()
         job = nil
         round += 1
     }

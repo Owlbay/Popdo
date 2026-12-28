@@ -28,8 +28,9 @@ public struct Updater: Sendable {
     }
 
     /// 比当前高的最新版本，没有就是空。只读一次发布列表。
-    @concurrent func newest() async throws -> UpdateRelease? {
-        try UpdateRelease.newest(in: await read(repository.list, limit: Self.listLimit), after: current, needsFiles: key != nil)
+    /// - Parameter waitsForNetwork: 没有网络时先等着。下载从来不等。
+    @concurrent func newest(waitsForNetwork: Bool = false) async throws -> UpdateRelease? {
+        try UpdateRelease.newest(in: await read(repository.list, limit: Self.listLimit, waitsForNetwork: waitsForNetwork), after: current, needsFiles: key != nil)
     }
 
     /// 以前查到、记下来的还能不能用：可能已经装上了。网页会交给浏览器打开，所以地址也要在名单里；附件的等下载时再看。
@@ -73,9 +74,9 @@ public struct Updater: Sendable {
 
     // MARK: 收
 
-    private func read(_ url: URL, limit: Int) async throws -> Data {
+    private func read(_ url: URL, limit: Int, waitsForNetwork: Bool = false) async throws -> Data {
         let box = Box(Data())
-        try await transport.get(url, limit: limit) { data in box.value.withLock { $0 += data } }
+        try await transport.get(url, limit: limit, waitsForNetwork: waitsForNetwork) { data in box.value.withLock { $0 += data } }
         return box.value.withLock { $0 }
     }
     private func fetch(_ url: URL, to place: URL, _ manifest: UpdateManifest, _ progress: @escaping @Sendable (Int) -> Void) async throws {
@@ -83,7 +84,7 @@ public struct Updater: Sendable {
         let file = try FileHandle(forWritingTo: place), size = manifest.size
         defer { try? file.close() }
         let tally = Box((hash: SHA256(), count: 0, percent: 0))
-        try await transport.get(url, limit: size) { data in
+        try await transport.get(url, limit: size, waitsForNetwork: false) { data in
             try file.write(contentsOf: data)
             let percent = tally.value.withLock { tally -> Int? in
                 tally.hash.update(data: data); tally.count += data.count

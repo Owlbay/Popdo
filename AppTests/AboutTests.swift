@@ -14,7 +14,7 @@ private final class Listing: UpdateTransport {
     private let body: Data, count = Mutex(0)
     var asked: Int { count.withLock { $0 } }
     init(_ body: Data) { self.body = body }
-    func get(_ url: URL, limit: Int, receive: @escaping @Sendable (Data) throws -> Void) async throws {
+    func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws {
         count.withLock { $0 += 1 }
         try receive(body)
     }

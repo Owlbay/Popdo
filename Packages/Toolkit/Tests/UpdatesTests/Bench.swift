@@ -49,16 +49,18 @@ enum FakeApp {
 /// 不联网的出口：地址对应一段字节或一个错误，记下问过哪些。
 final class FakeTransport: UpdateTransport {
     enum Answer: Sendable { case data(Data), error(any Error), hang }
-    private struct State { var answers: [URL: Answer] = [:], asked: [URL] = [], ended = 0 }
+    private struct State { var answers: [URL: Answer] = [:], asked: [URL] = [], waited: [Bool] = [], ended = 0 }
     private let state = Mutex(State())
     var asked: [URL] { state.withLock { $0.asked } }
+    /// 每一次请求等不等网络，次序同 `asked`。
+    var waited: [Bool] { state.withLock { $0.waited } }
     var ended: Int { state.withLock { $0.ended } }
     subscript(url: URL) -> Answer? {
         get { state.withLock { $0.answers[url] } }
         set { state.withLock { $0.answers[url] = newValue } }
     }
-    func get(_ url: URL, limit: Int, receive: @escaping @Sendable (Data) throws -> Void) async throws {
-        let answer = state.withLock { $0.asked.append(url); return $0.answers[url] }
+    func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws {
+        let answer = state.withLock { $0.asked.append(url); $0.waited.append(waitsForNetwork); return $0.answers[url] }
         defer { state.withLock { $0.ended += 1 } }
         switch answer {
         case .data(let data):

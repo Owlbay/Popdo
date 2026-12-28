@@ -12,12 +12,14 @@ import Updates
 
 /// 不联网的出口：发布列表由测试给，别的地址一直等着，记下问过哪些。
 private final class Answers: UpdateTransport {
-    private let state: Mutex<(list: Data, asked: [URL])>
-    init(_ list: String) { state = Mutex((Data(list.utf8), [])) }
+    private let state: Mutex<(list: Data, asked: [URL], waited: [Bool])>
+    init(_ list: String) { state = Mutex((Data(list.utf8), [], [])) }
     var list: String { get { state.withLock { String(decoding: $0.list, as: UTF8.self) } } set { state.withLock { $0.list = Data(newValue.utf8) } } }
     var asked: [URL] { state.withLock { $0.asked } }
-    func get(_ url: URL, limit: Int, receive: @escaping @Sendable (Data) throws -> Void) async throws {
-        let list = state.withLock { $0.asked.append(url); return $0.list }
+    /// 每一次请求等不等网络。
+    var waited: [Bool] { state.withLock { $0.waited } }
+    func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws {
+        let list = state.withLock { $0.asked.append(url); $0.waited.append(waitsForNetwork); return $0.list }
         guard url == UpdateRepository.popdo.list else { try await Task.sleep(for: .seconds(600)); return }
         try receive(list)
     }
@@ -38,6 +40,7 @@ private final class Answers: UpdateTransport {
     private lazy var events = SystemEventMonitor(workspace: workspace, distributed: NotificationCenter(), local: NotificationCenter())
     /// 读过几次发布列表。
     var asked: Int { transport.asked.count { $0 == UpdateRepository.popdo.list } }
+    var waited: [Bool] { transport.waited }
     /// 有没有开始下载。
     var isDownloading: Bool { transport.asked.contains { $0 != UpdateRepository.popdo.list } }
     var list: String { get { transport.list } set { transport.list = newValue } }
@@ -157,6 +160,8 @@ private final class Answers: UpdateTransport {
         desk.wake(); #expect(await eventually { desk.asked == 2 && desk.model.memory.lastSuccess == desk.now })
         desk.now += 24 * 3600
         desk.newDay(); #expect(await eventually { desk.asked == 3 })
+        #expect(await eventually { desk.model.memory.lastSuccess == desk.now })
+        desk.model.check(); #expect(await eventually { desk.asked == 4 } && desk.waited == [true, true, true, false])   // 只有自动的等网络
     }
     @Test func 失败后满一小时_等到下一个时机才再试() async {
         let desk = UpdateDesk(folder, payload: on, list: "不是列表")
