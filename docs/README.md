@@ -35,11 +35,11 @@
 
 | 文档 | 内容 |
 |---|---|
-| [调研总览](../analysis/README.md) | 同类产品比较、首版的取舍与优先级，2026-12-22 |
-| [HapiGo](../Hapigo.md)、[PixPin](../PixPin.md) | 两款重点参考产品的逐项分析 |
-| [搜索与剪贴板](../analysis/01-search-clipboard.md)、[文件索引实测](../analysis/07-file-index.md) | 索引范围、剪贴板双向处理 |
-| [截图与编辑](../analysis/02-capture-editor.md)、[录屏与动图](../analysis/04-recording.md) | 标注、长截图、系统音与编码 |
-| [识字与翻译](../analysis/03-ocr-translation.md)、[翻译 API](../analysis/08-translation-apis.md)、[语音输入](../analysis/09-voice-input.md)、[服务设置](../analysis/10-service-routing.md) | 本机与外接服务的选择 |
-| [插件开关](../analysis/05-plugins.md)、[性能与隐私的检验](../analysis/06-benchmarks.md) | 关掉后还能用什么，怎样算轻 |
-| [窗口管理](../analysis/11-window-management.md) | Rectangle 的功能与键位 |
-| [首版需求的阅读版](../PRD.html) | 2026-12-22 生成，已经过时，以功能需求为准 |
+| [调研总览](research/README.md) | 同类产品比较、首版的取舍与优先级，2026-12-22 |
+| [HapiGo](research/hapigo.md)、[PixPin](research/pixpin.md) | 两款重点参考产品的逐项分析 |
+| [搜索与剪贴板](research/01-search-clipboard.md)、[文件索引实测](research/07-file-index.md) | 索引范围、剪贴板双向处理 |
+| [截图与编辑](research/02-capture-editor.md)、[录屏与动图](research/04-recording.md) | 标注、长截图、系统音与编码 |
+| [识字与翻译](research/03-ocr-translation.md)、[翻译 API](research/08-translation-apis.md)、[语音输入](research/09-voice-input.md)、[服务设置](research/10-service-routing.md) | 本机与外接服务的选择 |
+| [插件开关](research/05-plugins.md)、[性能与隐私的检验](research/06-benchmarks.md) | 关掉后还能用什么，怎样算轻 |
+| [窗口管理](research/11-window-management.md) | Rectangle 的功能与键位 |
+| [首版需求的阅读版](history/prd.html) | 2026-12-22 生成，已经过时，以功能需求为准 |

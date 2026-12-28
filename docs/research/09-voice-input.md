@@ -2,7 +2,7 @@
 
 在备忘录里按住语音快捷键，说「周三下午三点和小陈对一下 API 文档」，松开后核对人名和时间，点击「复制」。如果选择外接模型，松开后先试听本次录音，确认目的地再发送。期间切换到聊天窗口，转写结果只留在面板，避免把笔记误发给别人。
 
-[返回总览](README.md) · [模型翻译](03-ocr-translation.md) · [录屏与麦克风](04-recording.md) · [插件管理](05-plugins.md) · [设计草案](../specs/native-toolkit/spec.md)
+[返回总览](README.md) · [模型翻译](03-ocr-translation.md) · [录屏与麦克风](04-recording.md) · [插件管理](05-plugins.md) · [设计草案](../../specs/native-toolkit/spec.md)
 
 ## 1. 从按键到文字
 

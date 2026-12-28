@@ -14,7 +14,7 @@
 
 ## 入口、索引与结果操作
 
-[文件索引专项](analysis/07-file-index.md)对照了本机 Cometixy。HapiGo 的[常规文件搜索与正文搜索](https://docs-cn.hapigo.com/baisc/searchdocs)有两种来源，常规名称独立索引，全文依赖 Spotlight。
+[文件索引专项](07-file-index.md)对照了本机 Cometixy。HapiGo 的[常规文件搜索与正文搜索](https://docs-cn.hapigo.com/baisc/searchdocs)有两种来源，常规名称独立索引，全文依赖 Spotlight。
 
 | 场景 | 官方资料确认的行为 | 本项目建议 |
 |---|---|---|

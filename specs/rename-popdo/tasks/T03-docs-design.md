@@ -12,9 +12,9 @@
   - `specs/interface/spec.md` 第 1 节的对照表与安装步骤，改为指向本规格。
   - `specs/interface/revisions.md` 新增一行，记录两条旧决定被本规格替代，不改写旧行。
   - 多语言规格与任务卡：若已合入，产品名 Tap 改 Popdo、`TAP_LANGUAGE` 改 `POPDO_LANGUAGE`。
-  - `PRD.html` 的标题与页头。
+  - `docs/history/prd.html` 的标题与页头。
   - `design/run.py`、`design/show.py` 的旧名检查保留「MacToolkit」，不用改。
-- 不许碰：产品代码；`design/copy-audit.json` 的 `now` 栏；`specs/*/reports/`；`analysis/07-file-index.md` 里的实测路径；已完成任务卡里对当时情况的叙述。
+- 不许碰：产品代码；`design/copy-audit.json` 的 `now` 栏；`specs/*/reports/`；`docs/research/07-file-index.md` 里的实测路径；已完成任务卡里对当时情况的叙述。
 
 完成标准：
 

@@ -8,7 +8,7 @@
 
 背景：拖动跟踪、边缘与四角优先级、吸附开关、修饰键模式及取消。
 
-范围：Plugins/Windows/Snapping 与预览，复用 T36 窗口动作及对应测试。不改其他插件或组件的内部实现及系统设置。参照[任务索引](README.md)与[窗口专项](../../../analysis/11-window-management.md)。
+范围：Plugins/Windows/Snapping 与预览，复用 T36 窗口动作及对应测试。不改其他插件或组件的内部实现及系统设置。参照[任务索引](README.md)与[窗口专项](../../../docs/research/11-window-management.md)。
 
 需求范围：CTL-04、WIN-09 至 WIN-11、WIN-14。以本卡职责为界。
 

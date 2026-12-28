@@ -80,4 +80,4 @@ swift run --package-path Packages/Toolkit stagecheck sample --stage P0 --combo l
 ## 不在这里的检查
 
 - 重复编号、没人提供的依赖、错误导入、裁剪后剩下半截的登记文件：包测试 `ReleaseMatrix`、`ContractsTests` 与应用测试「交付清单」，每次测试都跑。
-- 易用性任务与隐私回归要人参与，见[测试方案](../../analysis/06-benchmarks.md)。
+- 易用性任务与隐私回归要人参与，见[测试方案](../../docs/research/06-benchmarks.md)。
