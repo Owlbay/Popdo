@@ -74,6 +74,20 @@ final class FakePort: ScrollPort {
         CFRunLoopWakeUp(loop)
         return done
     }
+    /// 在滚动线程上连着送这么多格再回来，量大时不必每格跨一次线程。
+    func flood(_ count: Int, _ event: CGEvent) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        guard let loop = now.loop else { return false }
+        nonisolated(unsafe) let event = event
+        CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { [self] in
+            var swallowed = 0
+            for _ in 0..<count where autoreleasepool(invoking: { receive(.scrollWheel, event) }) { swallowed += 1 }
+            log.withLock { $0.swallowed += swallowed; $0.passed += count - swallowed }
+            done.signal()
+        }
+        CFRunLoopWakeUp(loop)
+        return done.wait(timeout: .now() + 60) == .success
+    }
     /// 送一条并等回调走完。
     func deliver(_ type: CGEventType, _ event: CGEvent? = nil) -> Bool { send(type, event).wait(timeout: .now() + 5) == .success }
     /// 滚一格并等回调走完。
