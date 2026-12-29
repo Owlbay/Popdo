@@ -1,14 +1,14 @@
 # Popdo 功能需求文档
 
-状态：已定稿
+状态：已完成（2026-12-29 按合并记录核对，代码都在 `main`）；没勾的验收项没有逐条回填，要真机操作的在[真机清单](../../docs/status/device-tests.md)，还没测。
 
 Mac 原生桌面效率工具 · 产品需求与验收基线
 
 **一次取材，多处使用。** 例如处理一张英文报错截图，用户可以先遮住账号，识别剩下的两行，修正型号，将译文钉在桌面，再回到同一张图画箭头并复制。只需框选一次，整个过程不用打开剪贴板历史。若选择在线翻译，用户能在发送前看到对方会收到的文字。
 
-[项目总览](../../README.md) · [开发任务卡](tasks/README.md) · [轻量与易用性测试方案](../../docs/research/06-benchmarks.md)
+[项目总览](../../README.md) · [轻量与易用性测试方案](../../docs/research/06-benchmarks.md)
 
-**阅读顺序**　先看交付范围与默认开关，再按场景查看第 1–7 节。第 8–9 节统一规定跨插件行为与资源限制。文末列出待定事项、验收标准和任务对应关系。本文是唯一需求依据，调研材料用于解释选择，任务卡用于划分实现工作。所有验收均待开发后执行。
+**阅读顺序**　先看交付范围与默认开关，再按场景查看第 1–7 节。第 8–9 节统一规定跨插件行为与资源限制。文末列出待定事项、验收标准和它们与需求的对应关系。本文是唯一需求依据，调研材料用于解释选择。
 
 **模块划分**　插件与组件见第 1 节，总开关规则见 PLG-06，代码边界见 MOD-06。
 
@@ -831,45 +831,45 @@ Mac 原生桌面效率工具 · 产品需求与验收基线
 - [ ] **A39** 对视觉、文本、转写和厂商接口替换模拟适配器。「只用系统自带」时连列表和测试均无请求；普通模式下改目的地、换内容或重放旧确认均被拒绝。一次合法业务确认恰好产生一次请求。核查各适配器无独立网络发送路径，诊断只含必要状态。
 - [ ] **A40** 只开截图插件里的贴图，关闭再打开总开关，恢复后仍只有贴图可用。首次打开录制插件须先勾选组件。编辑中有未保存内容时关闭截图插件并取消，四个组件均保持原状。关掉插件的最后一个组件后，其菜单、搜索与热键入口全部消失。
 
-## 需求与任务对应表
+## 需求与验收对应表
 
-例如，查「文件索引」先看 FIL-01 至 FIL-07，再核对 T20 的系统来源和 T21 的独立来源，最后执行 A03、A14、A31。表中列主责卡。跨模块验证由 T07、T38 与三张阶段验收卡 T39–T41 分工汇总。每条需求表格中的可观察结果和异常分支也必须逐行验证，不能只测正常路径。
+例如，查「文件索引」先看 FIL-01 至 FIL-07，再执行 A03、A14、A31。每条需求表格中的可观察结果和异常分支也必须逐行验证，不能只测正常路径。
 
-| 功能 | 需求编号 | 主责任务 | 主要验收 |
-|---|---|---|---|
-| 菜单栏、面板与服务入口 | HST-01 至 HST-07 | [T01](tasks/T01-base-host.md) | A01 A19 A24 |
-| 热键与快捷操作 | KEY-01 至 KEY-04 | [T04](tasks/T04-base-hotkeys.md) | A02 A19 A24 |
-| 插件、组件状态和生命周期 | PLG-01 至 PLG-06 | [T03](tasks/T03-base-plugins.md) | A01 A20 A40 |
-| 应用发现与启动 | APP-01 至 APP-04 | [T19](tasks/T19-search-apps.md) | A03 |
-| 文件名称、正文与索引 | FIL-01 至 FIL-07 | [T20](tasks/T20-search-files.md)、[T21](tasks/T21-search-index.md) | A03 A14 A31 |
-| 剪贴板与历史 | HIS-01 至 HIS-08 | [T22](tasks/T22-clipboard-history.md) | A04 A24 A31 |
-| 静态捕获和选区 | CAP-01 至 CAP-05 | [T10](tasks/T10-base-selection.md)、[T15](tasks/T15-capture-shot.md) | A05 |
-| 图像编辑与导出 | EDT-01 至 EDT-07 | [T16](tasks/T16-capture-editor.md) | A06 A24 |
-| 置顶与复用 | PIN-01 至 PIN-05 | [T17](tasks/T17-capture-pin.md)、PIN-05 归[界面规格 U17](../interface/tasks/U17-pin-passthrough.md) | A07 A24；PIN-05 见界面规格 B21 |
-| 截图拖放架 | SHF-01 至 SHF-05，细则见 [specs/capture-shelf/spec.md](../capture-shelf/spec.md) | 已完成，任务卡已删 | 该规格的「验收标准」 |
-| 滚动长图 | SCR-01 至 SCR-05 | [T18](tasks/T18-capture-scroll.md) | A10 |
-| 本机与外接识字 | OCR-01 至 OCR-04 | [T23](tasks/T23-ocr-vision.md)、[T24](tasks/T24-ocr-quickcopy.md)、[T25](tasks/T25-ocr-external.md) | A08 A16 A24 |
-| 双语面板与系统翻译 | TRN-01 至 TRN-03 | [T26](tasks/T26-translate-panel.md)、[T27](tasks/T27-translate-system.md)、[T29](tasks/T29-translate-api.md) | A08 A09 A24 |
-| 模型翻译 | LLM-01 至 LLM-02 | [T28](tasks/T28-translate-model.md) | A09 A15 A21 |
-| 专用翻译接口 | API-01 至 API-03 | [T29](tasks/T29-translate-api.md)、[T30](tasks/T30-translate-youdao.md) | A17 A21 |
-| 服务配置与许可 | SVC-01 至 SVC-06 | [T14](tasks/T14-base-providers.md)、[T25](tasks/T25-ocr-external.md)、[T28](tasks/T28-translate-model.md)、[T29](tasks/T29-translate-api.md)、[T33](tasks/T33-speech-external.md) | A15 A21 A32 |
-| 语音输入与转写 | MIC-01 至 MIC-06 | [T11](tasks/T11-base-microphone.md)、[T31](tasks/T31-speech-dictation.md)、[T32](tasks/T32-speech-insert.md)、[T33](tasks/T33-speech-external.md) | A18 A22 A32 |
-| 视频、音源与恢复 | VID-01 至 VID-07 | [T11](tasks/T11-base-microphone.md)、[T12](tasks/T12-base-livecapture.md)、[T34](tasks/T34-record-video.md) | A11 A22 |
-| 动图录制与转换 | GIF-01 至 GIF-04 | [T35](tasks/T35-record-gif.md) | A12 A22 |
-| 窗口布局、吸附与跨屏 | WIN-01 至 WIN-15 | [T36](tasks/T36-windows-layout.md)、[T37](tasks/T37-windows-snap.md)、[T38](tasks/T38-windows-displays.md)、WIN-15 归 [T48](tasks/T48-windows-panel.md) | A25 A26 A27 A33 |
-| 跨插件内容交接 | XFR-01 至 XFR-05 | [T01](tasks/T01-base-host.md)、[T15](tasks/T15-capture-shot.md)、[T16](tasks/T16-capture-editor.md)、[T17](tasks/T17-capture-pin.md)、[T23](tasks/T23-ocr-vision.md)、[T25](tasks/T25-ocr-external.md)、[T26](tasks/T26-translate-panel.md)、[T33](tasks/T33-speech-external.md)、[T35](tasks/T35-record-gif.md) | A16 A24 |
-| 活动会话与退出 | SES-01 至 SES-05 | [T03](tasks/T03-base-plugins.md)、[T10](tasks/T10-base-selection.md)、[T12](tasks/T12-base-livecapture.md)、[T18](tasks/T18-capture-scroll.md)、[T31](tasks/T31-speech-dictation.md)、[T34](tasks/T34-record-video.md) | A20 A22 |
-| 入口、键位、命令与会话 | CTL-01 至 CTL-05 | [T01](tasks/T01-base-host.md)、[T02](tasks/T02-base-routing.md)、[T04](tasks/T04-base-hotkeys.md) | A02 A36 A37 A38 |
-| 查快捷键与冲突（全部快捷键面板） | CTL-02、KEY-02，其余见 [specs/shortcut-map/spec.md](../shortcut-map/spec.md) | [K 卡](../shortcut-map/tasks/README.md) | 该规格的「验收标准」 |
-| 鼠标滚轮的方向与平滑 | CTL-01、CTL-06、LIT-02、SCR-01，其余见 [specs/mouse-scroll/spec.md](../mouse-scroll/spec.md) | [鼠标的任务卡](../mouse-scroll/tasks/README.md) | 该规格的「验收标准」 |
-| 按需共享能力 | CTL-06 | [T02](tasks/T02-base-routing.md)、[T06](tasks/T06-base-activity.md)、[T11](tasks/T11-base-microphone.md) | A30 A32 A38 |
-| 外接调用统一管理 | CTL-07 | [T13](tasks/T13-base-external.md)、[T14](tasks/T14-base-providers.md) | A21 A32 A39 |
-| 系统与外部入口 | CTL-08 | [T02](tasks/T02-base-routing.md)、[T09](tasks/T09-base-intake.md)、[T26](tasks/T26-translate-panel.md) | A29 A38 |
-| 用途选择与常用动作 | QCK-01 至 QCK-04 | [T08](tasks/T08-base-onboarding.md) | A19 A28 |
-| 主动拖入与快速取字 | QCK-05 至 QCK-06 | [T09](tasks/T09-base-intake.md)、[T24](tasks/T24-ocr-quickcopy.md) | A05 A08 A29 |
-| 组件隔离与共享资源 | MOD-01 至 MOD-06 | [T01](tasks/T01-base-host.md)、[T03](tasks/T03-base-plugins.md)、[T06](tasks/T06-base-activity.md)、[T11](tasks/T11-base-microphone.md)、[T26](tasks/T26-translate-panel.md) | A01 A20 A30 A32 A40 |
-| 活动与空间明细 | LIT-01 | [T06](tasks/T06-base-activity.md) | A30 A35 |
-| 重任务、缓存与压力 | LIT-02 至 LIT-04 | [T05](tasks/T05-base-workload.md) | A23 A33 A35 |
-| 轻量与可用性 | 第 9.2 节、LIT-05 | [T07](tasks/T07-base-checks.md)、[T39](tasks/T39-accept-p0.md)、[T40](tasks/T40-accept-p1.md)、[T41](tasks/T41-accept-p2.md) | A13 A23 A28 至 A35 |
+| 功能 | 需求编号 | 主要验收 |
+|---|---|---|
+| 菜单栏、面板与服务入口 | HST-01 至 HST-07 | A01 A19 A24 |
+| 热键与快捷操作 | KEY-01 至 KEY-04 | A02 A19 A24 |
+| 插件、组件状态和生命周期 | PLG-01 至 PLG-06 | A01 A20 A40 |
+| 应用发现与启动 | APP-01 至 APP-04 | A03 |
+| 文件名称、正文与索引 | FIL-01 至 FIL-07 | A03 A14 A31 |
+| 剪贴板与历史 | HIS-01 至 HIS-08 | A04 A24 A31 |
+| 静态捕获和选区 | CAP-01 至 CAP-05 | A05 |
+| 图像编辑与导出 | EDT-01 至 EDT-07 | A06 A24 |
+| 置顶与复用 | PIN-01 至 PIN-05 | A07 A24；PIN-05 见界面规格 B21 |
+| 截图拖放架 | SHF-01 至 SHF-05，细则见 [specs/capture-shelf/spec.md](../capture-shelf/spec.md) | 该规格的「验收标准」 |
+| 滚动长图 | SCR-01 至 SCR-05 | A10 |
+| 本机与外接识字 | OCR-01 至 OCR-04 | A08 A16 A24 |
+| 双语面板与系统翻译 | TRN-01 至 TRN-03 | A08 A09 A24 |
+| 模型翻译 | LLM-01 至 LLM-02 | A09 A15 A21 |
+| 专用翻译接口 | API-01 至 API-03 | A17 A21 |
+| 服务配置与许可 | SVC-01 至 SVC-06 | A15 A21 A32 |
+| 语音输入与转写 | MIC-01 至 MIC-06 | A18 A22 A32 |
+| 视频、音源与恢复 | VID-01 至 VID-07 | A11 A22 |
+| 动图录制与转换 | GIF-01 至 GIF-04 | A12 A22 |
+| 窗口布局、吸附与跨屏 | WIN-01 至 WIN-15 | A25 A26 A27 A33 |
+| 跨插件内容交接 | XFR-01 至 XFR-05 | A16 A24 |
+| 活动会话与退出 | SES-01 至 SES-05 | A20 A22 |
+| 入口、键位、命令与会话 | CTL-01 至 CTL-05 | A02 A36 A37 A38 |
+| 查快捷键与冲突（全部快捷键面板） | CTL-02、KEY-02，其余见 [specs/shortcut-map/spec.md](../shortcut-map/spec.md) | 该规格的「验收标准」 |
+| 鼠标滚轮的方向与平滑 | CTL-01、CTL-06、LIT-02、SCR-01，其余见 [specs/mouse-scroll/spec.md](../mouse-scroll/spec.md) | 该规格的「验收标准」 |
+| 按需共享能力 | CTL-06 | A30 A32 A38 |
+| 外接调用统一管理 | CTL-07 | A21 A32 A39 |
+| 系统与外部入口 | CTL-08 | A29 A38 |
+| 用途选择与常用动作 | QCK-01 至 QCK-04 | A19 A28 |
+| 主动拖入与快速取字 | QCK-05 至 QCK-06 | A05 A08 A29 |
+| 组件隔离与共享资源 | MOD-01 至 MOD-06 | A01 A20 A30 A32 A40 |
+| 活动与空间明细 | LIT-01 | A30 A35 |
+| 重任务、缓存与压力 | LIT-02 至 LIT-04 | A23 A33 A35 |
+| 轻量与可用性 | 第 9.2 节、LIT-05 | A13 A23 A28 至 A35 |
 
 验收记录须包含构建、设备与系统版本、开关和权限、输入样本、预期、实际结果与证据。外部服务分别标为「模拟通过」「真实联调通过」「未验证」。服务未配置、硬件不足或样本缺失不能填为通过。

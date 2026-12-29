@@ -575,7 +575,7 @@ open class FloatingPanel: NSPanel {
 | 类型化提供者 `providers(of:)` | 翻译 | `Catalog` 与 `ComponentHost` 已在契约里，引擎目录用它们就能落地 | 照 translate.md 3.3 |
 | 窗口与面板的呈现服务 | 识字 | 建窗是组件自己的事，编辑窗已是先例 | 自己建窗，包在本插件的协议后面；面板用 `FloatingPanel` |
 | 按用途找动作 | 剪贴板、听写 | 多一个要全体维护的概念，实际只为两个按钮 | E1 的说明 |
-| 向来源取当前内容 | 识字 | 只有一个使用者，要另建一套取图的往返 | 显示「图片改过了」，不给「重新识别」。变化通知已由 [F14](../tasks/F14-outdated-content.md) 补上：`ContentVersion.isOutdated` 与 `onOutdated(_:)` |
+| 向来源取当前内容 | 识字 | 只有一个使用者，要另建一套取图的往返 | 显示「图片改过了」，不给「重新识别」。变化通知已由 F14 补上：`ContentVersion.isOutdated` 与 `onOutdated(_:)` |
 | `Content.lines` 的「顺序不明」标记 | 识字、翻译 | 调用方已能用评分决定要不要给「校对」 | 不加 |
 | 声明式设置项 | 识字 | 与「登记视图」重复 | E7 |
 | 组件报数据摘要、让活实例放手 | 宿主、搜索 | 摘要属于各自的设置区；清除走现有停用流程更简单 | E5 |
@@ -735,22 +735,22 @@ open class FloatingPanel: NSPanel {
 
 | 卡 | 做什么 | 主要文件 | 依赖 |
 |---|---|---|---|
-| [F01](../tasks/F01-contracts.md) | 契约增补与宿主能力的替身 | `Core/Contracts/`、`TestSupport/` | T05 |
-| [F02](../tasks/F02-look.md) | 外观基础件与不上屏排版 | `Shared/Look/`、`TestSupport/Offscreen.swift` | 无 |
-| [F03](../tasks/F03-scaffold.md) | 目标、占位与登记骨架 | `Package.swift`、`App/Composition/`、`Config/` | F01；T05、T11、T13 |
-| [F04](../tasks/F04-routing.md) | 入口面、公共部分、后台恢复、活动与搜索的路由 | `CommandRouter.swift`、`PluginRuntime.swift`、`CapabilityRegistry.swift`、`App/Shell/ResumeDriver.swift` | F01、F03 |
-| [F05](../tasks/F05-data.md) | 数据目录、分类与关着时的维护 | `DataVault.swift`、`App/Shell/System/SystemDataFolder.swift` | F01、F03 |
-| [F06](../tasks/F06-settings.md) | 设置区、唯一的开启入口与开启前确认、设置定位、公共部分与可选权限在功能页的显示、键帽与按键方式的提供者 | `App/Settings/`、`App/PluginCenter/` | F01、F02、F03、F04、F05、F07、F08、F09 |
-| [F07](../tasks/F07-dialogs.md) | 询问、结果提示、文件面板 | `App/Shell/System/` 三个新文件 | F01、F02、F03 |
-| [F08](../tasks/F08-permissions.md) | 按需权限与语音识别分支 | `SystemPermissions.swift`、`PermissionGateway.swift` | F01、F03、T11 |
-| [F09](../tasks/F09-hotkeys.md) | 快捷键扩展与目标窗口 | `HotkeyCenter.swift`、`App/ShortcutSettings/`、`FrontWindow.swift` | F01、F02、F03 |
-| [F10](../tasks/F10-menu.md) | 菜单与失败提示按声明生成 | `StatusMenu.swift`、`FailureNotice.swift` | F01、F04、F09（菜单打开时取前台窗口） |
-| [F11](../tasks/F11-search.md) | 搜索来源落地与面板扩展 | `App/Shell/Search/`、`Look/SearchParts.swift` | F01、F04、F09（面板打开时取前台窗口） |
-| [F12](../tasks/F12-selection-accessory.md) | 选区附属卡 | `Services/Selection/`、`Plugins/Capture/Shot/`、`Selection+Registration.swift` | F01、F03 |
-| [F13](../tasks/F13-gaps.md) | 框架补缺：各团队做到一半提出的契约字段与接线 | 见卡；`Contracts` 只加字段 | F04、F06、F10、F11 |
-| [F14](../tasks/F14-outdated-content.md) | 来源改过再关也算改过，识字与译文随之作废 | `Contracts/Content.swift`；第二步 `Plugins/OCR/`、`Plugins/Translate/` | F01；第二步 T23、T26 |
-| [F16](../tasks/F16-gaps-2.md) | 框架补缺第二批：提示与询问的样子、提示按钮的焦点、选图带文件名、图片上限；只加字段，各组的收尾卡来用 | 见卡 | F13、F15、U21、T06、T42、T43 |
-| [F17](../tasks/F17-availability-by-entry.md) | 可用性按入口分开答；持续动作开始后不占提示按钮的焦点 | 见卡 | F16、T46、T48 |
+| F01 | 契约增补与宿主能力的替身 | `Core/Contracts/`、`TestSupport/` | T05 |
+| F02 | 外观基础件与不上屏排版 | `Shared/Look/`、`TestSupport/Offscreen.swift` | 无 |
+| F03 | 目标、占位与登记骨架 | `Package.swift`、`App/Composition/`、`Config/` | F01；T05、T11、T13 |
+| F04 | 入口面、公共部分、后台恢复、活动与搜索的路由 | `CommandRouter.swift`、`PluginRuntime.swift`、`CapabilityRegistry.swift`、`App/Shell/ResumeDriver.swift` | F01、F03 |
+| F05 | 数据目录、分类与关着时的维护 | `DataVault.swift`、`App/Shell/System/SystemDataFolder.swift` | F01、F03 |
+| F06 | 设置区、唯一的开启入口与开启前确认、设置定位、公共部分与可选权限在功能页的显示、键帽与按键方式的提供者 | `App/Settings/`、`App/PluginCenter/` | F01、F02、F03、F04、F05、F07、F08、F09 |
+| F07 | 询问、结果提示、文件面板 | `App/Shell/System/` 三个新文件 | F01、F02、F03 |
+| F08 | 按需权限与语音识别分支 | `SystemPermissions.swift`、`PermissionGateway.swift` | F01、F03、T11 |
+| F09 | 快捷键扩展与目标窗口 | `HotkeyCenter.swift`、`App/ShortcutSettings/`、`FrontWindow.swift` | F01、F02、F03 |
+| F10 | 菜单与失败提示按声明生成 | `StatusMenu.swift`、`FailureNotice.swift` | F01、F04、F09（菜单打开时取前台窗口） |
+| F11 | 搜索来源落地与面板扩展 | `App/Shell/Search/`、`Look/SearchParts.swift` | F01、F04、F09（面板打开时取前台窗口） |
+| F12 | 选区附属卡 | `Services/Selection/`、`Plugins/Capture/Shot/`、`Selection+Registration.swift` | F01、F03 |
+| F13 | 框架补缺：各团队做到一半提出的契约字段与接线 | 见卡；`Contracts` 只加字段 | F04、F06、F10、F11 |
+| F14 | 来源改过再关也算改过，识字与译文随之作废 | `Contracts/Content.swift`；第二步 `Plugins/OCR/`、`Plugins/Translate/` | F01；第二步 T23、T26 |
+| F16 | 框架补缺第二批：提示与询问的样子、提示按钮的焦点、选图带文件名、图片上限；只加字段，各组的收尾卡来用 | 见卡 | F13、F15、U21、T06、T42、T43 |
+| F17 | 可用性按入口分开答；持续动作开始后不占提示按钮的焦点 | 见卡 | F16、T46、T48 |
 
 ```mermaid
 flowchart LR
@@ -768,7 +768,7 @@ flowchart LR
 - 清除缓存后「按原来的开关重新开启」不存在了，改成只停实例（E5），归 F04 的 `stop(_:)` 与 F06 的清除流程。
 - `RevealTarget.permission` 的跳转整个算 F06；F08 只提供说明窗、请求与 `PermissionGate`。
 
-**批次**（同一批里的卡可以同时做；括号里是它等的框架卡）。各卡的依赖以这张表为准；[任务索引](../tasks/README.md)里指到这里，三十张插件卡卡头的「依赖」行只写了插件之间的次序，不再逐张补框架卡。
+**批次**（同一批里的卡可以同时做；括号里是它等的框架卡）。各卡的依赖以这张表为准。
 
 | 批 | 框架卡 | 这时可以开工的插件卡 |
 |---|---|---|

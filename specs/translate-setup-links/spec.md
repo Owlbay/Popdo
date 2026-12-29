@@ -117,7 +117,7 @@ flowchart LR
 
 ## 验收标准
 
-`pkgtest.sh`、`apptest.sh` 由主会话给，用法与「通过」怎么算见 [shortcut-map 的约定](../shortcut-map/tasks/README.md)。
+`pkgtest.sh`、`apptest.sh` 是当时主会话给的脚本，现在用 [AGENTS.md](../../AGENTS.md) 里的命令。
 
 - [x] 运行 `pkgtest.sh <目录> --filter '^(ContractsTests|ProvidersTests|TranslateAPITests|TranslateModelTests)\.'`，全部通过
 - [x] 运行 `apptest.sh <目录> -only-testing:AppTests/服务页 -only-testing:AppTests/服务表单`，全部通过

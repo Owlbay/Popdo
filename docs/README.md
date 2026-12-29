@@ -5,6 +5,7 @@
 | 文档 | 内容 |
 |---|---|
 | [能力测试清单](status/device-tests.md) | 真机上要测的 155 项，逐项写做法与结果 |
+| [待办](status/backlog.md) | 想做但没排期的 |
 | [分阶段检查](../scripts/stage-reports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../scripts/stage-reports/T07.md) |
 | [多语言的检查与脚本](../scripts/languages/README.md) | 界面句子怎样取字、并表、出图对比 |
 | [发一版](../scripts/release/README.md) | 打包、签名、核对与发布的次序，更新签名钥匙的备份 |
@@ -18,7 +19,7 @@
 
 ## 规格
 
-每份规格写目标、已拍板决策与验收标准，是那个功能的唯一依据；任务卡在各自的 `tasks/`。
+每份规格写目标、已拍板决策与验收标准，是那个功能的唯一依据。文中 T01、F05 这类编号是做完后删掉的任务卡，要看时用 `git show 28d62af:specs/<功能>/tasks/`。
 
 | 规格 | 管什么 |
 |---|---|
@@ -51,4 +52,3 @@
 | [识字与翻译](research/03-ocr-translation.md)、[翻译 API](research/08-translation-apis.md)、[语音输入](research/09-voice-input.md)、[服务设置](research/10-service-routing.md) | 本机与外接服务的选择 |
 | [插件开关](research/05-plugins.md)、[性能与隐私的检验](research/06-benchmarks.md) | 关掉后还能用什么，怎样算轻 |
 | [窗口管理](research/11-window-management.md) | Rectangle 的功能与键位 |
-| [首版需求的阅读版](history/prd.html) | 2026-12-22 生成，已经过时，以功能需求为准 |

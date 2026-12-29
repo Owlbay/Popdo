@@ -1,10 +1,10 @@
 # 多语言
 
-状态：已定稿（2026-12-25），用户「多语言按推荐定稿」
+状态：已完成（2026-12-29 按合并记录核对，代码都在 `main`）；没勾的验收项没有逐条回填，要真机操作的在[真机清单](../../docs/status/device-tests.md)，还没测。定稿时：已定稿（2026-12-25），用户「多语言按推荐定稿」。
 
 用户原话：「另外需要保证支持多主题（深浅色默认跟随系统） 国际化语言多语言（默认跟随系统）」。
 
-主题与深浅色已经做好（`App/Appearance/AppearanceCenter.swift:9`，默认 `system`），这里只在验收时和语言一起看。任务卡见 [tasks/README.md](tasks/README.md)。
+主题与深浅色已经做好（`App/Appearance/AppearanceCenter.swift:9`，默认 `system`），这里只在验收时和语言一起看。
 
 ## 目标
 
@@ -275,7 +275,7 @@ App 自己没有英文表时，应用一直是中文，不管包里译了多少�
 | `feat/search-navigation` | 搜索插件、搜索面板、宿主命令 | T16 验收后 |
 | `feat/mouse-scroll` | 还没有产品代码；T03 会碰权限文字的几个文件 | 底座先合入的话，它直接按新写法写，不用再搬 |
 
-底座（T01、T02）改动小，做完后不急着合：第一步（T01 至 T07）留在 `feat/multilingual`；等搜索、剪贴板、翻译与工程改名都进了 `main`（用户 2026-12-25 定一次合入，不等鼠标），本分支先合入 `main`，在本分支上跑一次改名脚本 `specs/rename-popdo/rename.py` 把新写的文件一起换掉，再开始第二步。2026-12-26 主线已合好并改名，本分支也已跟上，模块名写 Popdo。第二步要改约 220 个文件，和改名同时做会大面积冲突。
+底座（T01、T02）改动小，做完后不急着合：第一步（T01 至 T07）留在 `feat/multilingual`；等搜索、剪贴板、翻译与工程改名都进了 `main`（用户 2026-12-25 定一次合入，不等鼠标），本分支先合入 `main`，在本分支上跑一次改名脚本 `rename.py` 把新写的文件一起换掉，再开始第二步。2026-12-26 主线已合好并改名，本分支也已跟上，模块名写 Popdo。第二步要改约 220 个文件，和改名同时做会大面积冲突。
 
 分支里还有几个与我们共用的文件，动到时先 `git fetch` 看一眼：`free-translation` 改了 `AppTests/ThemeRenderTests.swift`（T08）；`search-navigation` 改了 `AppDelegate.swift` 一行（T22、T28）、`Look/SearchParts.swift` 和 `AppTests/Offstage.swift`；`clipboard-unlimited` 改了 `AppTests/OnboardingTests.swift`。
 
