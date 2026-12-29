@@ -120,15 +120,18 @@ enum ServiceFile {
         let name = url.lastPathComponent
         guard let info = facts(url.path) else { return unreadable(name) }
         // 要先问这个：再往下看一眼就会触发下载。
-        if info.st_flags & UInt32(SF_DATALESS) != 0 { return .failed(.file, tr("「\(name)」还没下载")) }
+        if isRemote(info) { return .failed(.file, tr("「\(name)」还没下载")) }
         guard access(url.path, R_OK) == 0, let found = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType, found.conforms(to: type) else { return unreadable(name) }
         // 影片的内容由动图自己打开时看：会联网的那套接口只许录制那边用。
         guard type != .image || CGImageSourceCreateWithURL(url as CFURL, nil).flatMap({ CGImageSourceCopyPropertiesAtIndex($0, 0, nil) }) != nil else { return unreadable(name) }
         return nil
     }
     static func look(_ url: URL, _ type: UTType) async -> ActionError? {
-        await look(url, type) { var info = stat(); return stat($0, &info) == 0 ? info : nil }
+        await look(url, type, facts: facts)
     }
+    @Sendable static func facts(_ path: String) -> stat? { var info = stat(); return stat(path, &info) == 0 ? info : nil }
+    /// 内容还在云端，没下载。
+    static func isRemote(_ info: stat) -> Bool { info.st_flags & UInt32(SF_DATALESS) != 0 }
     /// 不知道文件名时给 nil。
     static func unreadable(_ name: String?) -> ActionError { .failed(.file, IntakeFailure.unreadable(name).text) }
     /// 读图片时才发现的，与看一眼就知道的说法相同。

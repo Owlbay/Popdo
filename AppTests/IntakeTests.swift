@@ -530,6 +530,16 @@ private final class Gate: @unchecked Sendable {
         guard case .file(let file)? = bench.log.calls.first?.input else { Issue.record("没有交出文件"); return }
         #expect(file.url == url && file.grant == .service)
     }
+    /// 没下载的文件造不出来，只换掉取属性这一步。没读出尺寸，可见没有看过图片头；拖入的不归这条管，照旧。
+    @Test func 服务交来的还没下载_不看内容_只给打开与预览() async throws {
+        let bench = Bench(Edits.self) { await IntakeProbe.look($0) { path in ServiceFile.facts(path).map { var info = $0; info.st_flags |= UInt32(SF_DATALESS); return info } } }
+        let url = try bench.picture("登录报错.png")
+        bench.model.take(.file(FileRef(url, grant: .service)))
+        let item = try #require(await bench.settled())
+        #expect(item.kind == .other && item.thumbnail == nil && item.detail?.contains("×") == false && bench.titles == ["打开", "预览"])
+        bench.model.take(.file(FileRef(url, grant: .drop)))
+        #expect(await bench.settled()?.kind == .image && bench.titles == ["编辑"])
+    }
     @Test func 粘贴文字照常进输入框_末尾多出一行() throws {
         let editor = try #require(editor)
         bench.put(text: "incorrect password"); editor.paste(nil)
