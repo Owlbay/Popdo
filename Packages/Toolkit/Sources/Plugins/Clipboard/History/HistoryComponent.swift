@@ -29,7 +29,7 @@ import Words
             .fixedKey("clipboard.history.key.more", tr("更多动作"), in: scope, Keys.more, isListed: false),
         ],
         optional: [Capability.preferences.id, Capability.dataFolder.id, Capability.prompts.id, Capability.notices.id, Capability.reveal.id, Capability.files.id,
-                   Capability.imageFiles.id, Capability.handoff.id, Capability.systemEvents.id, Capability.historyEnvironment.id],
+                   Capability.imageFiles.id, Capability.handoff.id, Capability.systemEvents.id, Capability.historyEnvironment.id, Capability.clipboardBorrow.id],
         background: tr("记录复制的内容，暂停或锁屏时停止"), storedData: [tr("复制过的文本、网址、图片和文件引用")], settingsVersion: 2, symbol: "clipboard",
         resume: "clipboard.history.watch", data: [DataDeclaration(kind: .content, title: tr("剪贴板历史"), clear: "clipboard.history.clear")],
         scopeTitles: [scope: tr("剪贴板历史")])
@@ -49,6 +49,7 @@ import Words
 
     private let owner: Owner
     private let preferences: (any Preferences)?, environment: HistoryEnvironment?, dataFolder: (any DataFolder)?
+    private let borrow: (any ClipboardBorrow)?
     private let prompts: (any Prompts)?, notices: (any Notices)?, reveal: (any Revealing)?
     private let handoff: (any ActionHandoff)?, imageFiles: (any ImageFiles)?, systemEvents: (any SystemEvents)?
 
@@ -93,6 +94,7 @@ import Words
     public init(context: ComponentContext) throws(ActionError) {
         owner = context.owner
         preferences = try? context.service(.preferences); environment = try? context.service(.historyEnvironment)
+        borrow = try? context.service(.clipboardBorrow)
         dataFolder = try? context.service(.dataFolder); prompts = try? context.service(.prompts)
         notices = try? context.service(.notices); reveal = try? context.service(.reveal)
         handoff = try? context.service(.handoff); imageFiles = try? context.service(.imageFiles)
@@ -203,7 +205,7 @@ import Words
                 // 一开始停用就叫停，不等 `shutdown()`：运行时先等在途的调用结束，而清除可能正是其中一个。
                 revoked = owner.onRevoke { store.stopping.set() }
                 events = systemEvents?.observe { [weak self] in self?.hear($0) }
-                sampler = Sampler(environment, generation) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) ?? .settled }
+                sampler = Sampler(environment, generation, borrow) { [weak self] in self?.tick() } take: { [weak self] in await self?.take($0) ?? .settled }
             }
         }
         defer { refresh() }
