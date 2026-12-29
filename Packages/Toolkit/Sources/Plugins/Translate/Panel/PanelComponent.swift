@@ -38,6 +38,8 @@ public final class TranslatePanelComponent: Component {
     private let selection: (any SelectionService)?, accessories: (any SelectionAccessories)?
     private let selectedText: (any SelectedTextSource)?, permissions: (any PermissionGate)?
     private var watch: Subscription?
+    /// 正在取词。这期间再空手来的不算：否则先冒出一扇空窗，取到的那扇随后才开。
+    private var isFilling = false
     /// 自己开的选区。
     private(set) var region: RegionFlow?
     /// 挂在截图选区里的那张卡。同时只有一个选区，所以最多一张。
@@ -74,6 +76,7 @@ public final class TranslatePanelComponent: Component {
         case "translate.shot": try await pickRegion()
         case "translate.image": try await hang(call)
         default:
+            if isFilling, case .empty = call.input { return .empty }
             let (input, lacksAccess) = try await fill(call)
             // 空手来的回到刚才那扇；带着内容来的总是另开，不动别的窗里的字。
             if case .empty = input, let last = panels.last {
@@ -94,7 +97,9 @@ public final class TranslatePanelComponent: Component {
         let settings = PanelPreferences.load(preferences)
         guard case .empty = call.input, call.source == .hotkey || call.source == .menu, settings.fillsSelection ?? true, let selectedText else { return (call.input, false) }
         if permissions?.isGranted(.accessibility) == false { return (.empty, settings.hidesAccessHint != true) }
+        isFilling = true
         let text = await selectedText.read()
+        isFilling = false
         // 取词要等一会儿，这期间可能停用了，不能再开窗。
         if Task.isCancelled || !tools.owner.isActive { throw .cancelled }
         return (text.map(Content.text) ?? .empty, false)

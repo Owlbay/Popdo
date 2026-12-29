@@ -47,6 +47,23 @@ import TranslateTestSupport
         }
         #expect(desk.remote.runs.map(\.asks) == [[false], [], []])
     }
+    @Test("取词还没完又空手按一次：这一下不算，不多开窗也不再去取；带着内容来的照常另开") func pressedAgain() async throws {
+        let desk = try Desk(), gate = Gate(), bench = desk.bench
+        desk.selected.text = "rate limit"
+        desk.selected.gate = gate
+        let first = try bench.router.start(Invocation(action: "translate.text", source: .hotkey))
+        #expect(await eventually { gate.arrivals == 1 })
+        for entry in [.hotkey, .menu, .search] as [EntryID] { try await bench.run("translate.text", from: entry) }
+        #expect(desk.surfaces.isEmpty && desk.selected.reads == 1)
+        #expect(try await desk.open(.text("one"), from: .service).text == "one")
+        gate.open()
+        #expect(await first.value.failure == nil)
+        #expect(desk.surfaces.map(\.model.text) == ["one", "rate limit"] && desk.surfaces[0].fronted == 0)
+        // 取完之后恢复原样：空手来的回到刚才那扇。
+        desk.selected.text = nil
+        try await bench.run("translate.text", from: .hotkey)
+        #expect(desk.surfaces.map(\.fronted) == [0, 1] && desk.selected.reads == 2)
+    }
     @Test("取词期间停用了，不再开窗，也不报错") func disabledMeanwhile() async throws {
         let desk = try Desk(), gate = Gate(), bench = desk.bench
         desk.selected.text = "rate limit"

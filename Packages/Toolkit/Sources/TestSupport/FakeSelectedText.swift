@@ -6,8 +6,17 @@ import Contracts
     public private(set) var reads = 0
     /// 设了就停在「正在读」。
     public var gate: Gate?
+    private var isReading = false
     public init(_ text: String? = nil) { self.text = text }
-    public func read() async -> String? { reads += 1; await gate?.wait(); return text }
+    /// 与正式的一样：上一次没结束时再调，直接返回 nil。
+    public func read() async -> String? {
+        reads += 1
+        if isReading { return nil }
+        isReading = true
+        defer { isReading = false }
+        await gate?.wait()
+        return text
+    }
 }
 
 /// 剪贴板被借用的替身：何时借、何时还由测试决定。
