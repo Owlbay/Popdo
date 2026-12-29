@@ -76,7 +76,7 @@ import Testing
         #expect(await bench.until { $0 == .installing(self.version) })
         #expect(await waits { bench.installed.count == 1 })
         let staged = try #require(bench.installed.first)
-        try staged.verify()
+        try await staged.verify()
         #expect(bench.model.menuVersion == version)
         bench.model.update(); bench.model.cancel(); bench.model.check(); bench.model.install()   // 正在替换时什么都点不动
         #expect(bench.model.state == .installing(version) && bench.installed.count == 1)

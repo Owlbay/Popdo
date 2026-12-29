@@ -54,7 +54,7 @@ public struct Updater: Sendable {
                 throw UpdateError.badArchive
             }
             try FileManager.default.removeItem(at: archive)
-            let hash = try manifest.verifyPackage(at: app)
+            let hash = try await manifest.verifyPackage(at: app)
             try Task.checkCancellation()
             return StagedUpdate(app: app, manifest: manifest, codeHash: hash, folder: folder)
         } catch {
@@ -62,7 +62,7 @@ public struct Updater: Sendable {
             throw Self.isDiskFull(error) ? UpdateError.diskFull(needs: needs) : error
         }
     }
-    @concurrent func verify(_ staged: StagedUpdate) async throws { try staged.verify() }
+    @concurrent func verify(_ staged: StagedUpdate) async throws { try await staged.verify() }
 
     /// 压缩包加上解开后的应用，约是压缩包的三倍（0.2.0：9.6 MB，解开 19.2 MB），再留一倍余地。
     static func space(for manifest: UpdateManifest) -> Int { manifest.size.multipliedReportingOverflow(by: 4).overflow ? .max : manifest.size * 4 }

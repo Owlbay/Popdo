@@ -70,7 +70,7 @@ import Testing
         let app = try Self.make("0.2.0", 2, in: applications), fresh = try Self.make("0.3.0", 3, in: package.appending(path: "package"))
         old = Self.manifest("0.2.0", 2)
         let new = Self.manifest("0.3.0", 3)
-        staged = StagedUpdate(app: fresh, manifest: new, codeHash: try new.verifyPackage(at: fresh), folder: package)
+        staged = StagedUpdate(app: fresh, manifest: new, codeHash: try new.inspectPackage(at: fresh), folder: package)
         place = UpdatePlace(app: app, downloads: downloads); handover = UpdateHandover(folder: folder.appending(path: "Update"))
         lock = InstanceLock(at: lockFile)
         relaunch = Relaunch(.init(quit: { [unowned self] in quits += 1 }, prepare: { [unowned self] in refusal }, withdrawKeys: { [unowned self] in note("撤键"); return Subscription {} },
@@ -108,7 +108,7 @@ import Testing
     var lockFile: URL { folder.appending(path: "instance.lock") }
     var isLocked: Bool { isTaken(lockFile) }
     /// 那里是哪一版；签名、文件有一点不完整都是空。
-    func version(at app: URL) -> String? { [old, staged.manifest].first { (try? $0.verifyPackage(at: app)) != nil }?.version.description }
+    func version(at app: URL) -> String? { [old, staged.manifest].first { (try? $0.inspectPackage(at: app)) != nil }?.version.description }
     var installed: String { version(at: place.app) ?? "坏了" }
     /// 应用旁边的临时目录。
     var copies: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: place.app.deletingLastPathComponent().path)) ?? []).filter { $0 != "Popdo.app" } }
@@ -165,7 +165,7 @@ import Testing
         let swap = steps.swap, verify = steps.verify, failing = failingSwaps, counter = Counter(), file = lockFile
         var steps = steps!
         // 从核对到对调一直拿着锁，这时起来的一份占不到。
-        steps.verify = { #expect(isTaken(file)); try verify($0, $1) }
+        steps.verify = { #expect(isTaken(file)); try await verify($0, $1) }
         steps.swap = { a, b in #expect(isTaken(file)); if failing.contains(counter.next()) { throw POSIXError(.EPERM) }; try swap(a, b) }
         let replacer = UpdateReplacer(place: place, edition: "0.2.0-2", handover: handover, patience: patience ?? (mode == .arrives ? .seconds(20) : .milliseconds(400)), steps: steps)
         async let outcome = replacer.install(staged, through: relaunch)

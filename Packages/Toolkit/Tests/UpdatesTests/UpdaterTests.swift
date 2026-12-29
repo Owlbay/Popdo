@@ -28,10 +28,10 @@ import Testing
         let release = try FakeRelease(), updater = try release.updater(), staged = try await updater.download(#require(try await updater.newest())) { _ in }
         let copy = release.scratch.url.appending(path: "拷走的.app"), other = try Scratch()
         try FileManager.default.copyItem(at: staged.app, to: copy)
-        try staged.verify(at: copy)
+        try await staged.verify(at: copy)
         let fake = try FakeApp.make(in: other.url) { try Data("别的内容".utf8).write(to: $0.appending(path: "Contents/Resources/字.txt")) }
-        try staged.manifest.verifyPackage(at: fake)
-        #expect(throws: UpdateError.wrongPackage) { try staged.verify(at: fake) }
+        try await staged.manifest.verifyPackage(at: fake)
+        await #expect(throws: UpdateError.wrongPackage) { try await staged.verify(at: fake) }
         try FileManager.default.removeItem(at: staged.app)
         try FileManager.default.moveItem(at: fake, to: staged.app)
         await #expect(throws: UpdateError.wrongPackage) { try await updater.verify(staged) }
