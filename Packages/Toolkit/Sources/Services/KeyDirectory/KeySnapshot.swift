@@ -48,15 +48,20 @@ public struct KeyEntry: Identifiable, Sendable, Equatable {
     public var title: String, aliases: [String], symbol: String
     /// 所在菜单、所在界面或分类。Popdo 的全局键为空。
     public var detail: String
+    /// 从顶层菜单到所在子菜单的标题。来自当前应用菜单的才有，其余为空。
+    public var path: [String]
     /// 只有固定按键会有几个。
     public var keys: [Keystroke]
     public var source: Source
     public var trouble: Trouble?
+    /// 菜单项读的那一刻能不能用，其余总为真。只管显示，不参与判断。
+    public var isEnabled: Bool
     /// 其他语言的名称，不显示。系统快捷键还靠它认出应用菜单里的同一项。
     public var searchNames: SearchNames
-    public init(id: String, title: String, aliases: [String] = [], symbol: String = "", detail: String = "", keys: [Keystroke], source: Source, trouble: Trouble? = nil, searchNames: SearchNames = SearchNames()) {
+    public init(id: String, title: String, aliases: [String] = [], symbol: String = "", detail: String = "", keys: [Keystroke], source: Source, trouble: Trouble? = nil, searchNames: SearchNames = SearchNames(),
+                path: [String] = [], isEnabled: Bool = true) {
         self.id = id; self.title = title; self.aliases = aliases; self.symbol = symbol; self.detail = detail
-        self.keys = keys; self.source = source; self.trouble = trouble; self.searchNames = searchNames
+        self.keys = keys; self.source = source; self.trouble = trouble; self.searchNames = searchNames; self.path = path; self.isEnabled = isEnabled
     }
     /// Popdo 的这个键现在按了没用。
     public var isConflict: Bool {

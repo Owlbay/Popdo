@@ -1,4 +1,5 @@
 import AppKit
+import CommandHold
 import Contracts
 import KeyDirectory
 @testable import Look
@@ -22,8 +23,8 @@ import ToolkitTestSupport
         await systemGate?.wait()
         return KeySnapshot(own: own, others: system, reserved: reserved, hasSystem: true, app: snapshot.app)
     }
-    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot) async -> KeySnapshot {
-        log.append("菜单 \(pid) \(name)")
+    func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot, within budget: Duration) async -> KeySnapshot {
+        log.append("菜单 \(pid) \(name)" + (budget == .milliseconds(1500) ? "" : " \(budget.components.seconds) 秒"))
         await menuGate?.wait()
         let app = outcome ?? .loaded(name: name, partial: false)
         if case .loaded = app { return KeySnapshot(own: own, others: system + menu, reserved: reserved, hasSystem: true, app: app) }
@@ -42,7 +43,7 @@ import ToolkitTestSupport
     func wasAsked(_ permission: Permission) -> Bool { false }
     func request(_ permission: Permission) async throws(ActionError) -> Bool {
         asked += 1
-        try? await Task.sleep(for: .seconds(3))
+        try? await Task.sleep(for: .seconds(60))      // 只等取消。短了的话，机器忙时会在停用之前自己先结束
         wasCancelled = Task.isCancelled
         throw .cancelled
     }
@@ -58,7 +59,12 @@ final class PretendPanel: MapPanel {
     /// 查找框换用的编辑器，装作开着输入法。
     var editor: NSTextView?
     override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? { if let editor, object as? NSTextField === field { editor } else { super.fieldEditor(createFlag, for: object) } }
-    override func appear() { isShown = true }
+    /// 每次上屏时多大。
+    private(set) var appearances: [CGSize] = []
+    override func appear() { isShown = true; appearances.append(frame.size) }
+    /// 装作在这样一块屏幕上：1440 × 900，菜单栏高 30。
+    var room = CGRect(x: 0, y: 0, width: 1440, height: 870)
+    override func findRoom() -> CGRect { room }
     override func close() { isShown = false; super.close() }
 }
 
@@ -67,33 +73,58 @@ final class ComposingEditor: NSTextView {
     override func keyDown(with event: NSEvent) { setMarkedText("jie", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0)) }
 }
 
+/// 长按 ⌘ 的替身：按下与松开由测试说。与正式的一样，开始与结束成对，显示期间撤销会当场补一个结束。
+@MainActor final class FakeCommandHold: CommandHoldSource {
+    private var watchers: [(id: Int, body: @MainActor (CommandHold) -> Void, hasBegun: Bool)] = []
+    /// 来过几个订阅者。
+    private(set) var visits = 0
+    var count: Int { watchers.count }
+    func watch(_ body: @escaping @MainActor (CommandHold) -> Void) -> Subscription {
+        visits += 1
+        let id = visits
+        watchers.append((id, body, false))
+        return Subscription { [weak self] in
+            guard let self, let index = watchers.firstIndex(where: { $0.id == id }) else { return }
+            let gone = watchers.remove(at: index)
+            if gone.hasBegun { gone.body(.ended) }
+        }
+    }
+    func press() { for index in watchers.indices { watchers[index].hasBegun = true; watchers[index].body(.began) } }
+    func release() { for index in watchers.indices where watchers[index].hasBegun { watchers[index].hasBegun = false; watchers[index].body(.ended) } }
+}
+
 /// 真实的路由、运行时与组件，目录、前台应用、面板上屏是假的。
 @MainActor final class Desk {
     /// 收尾的时限放宽：各套件并行抢主线程，默认的 200 毫秒会误报。比 `StubbornGate` 的 3 秒短，没取消照样看得出来。
     let bench = Bench([PluginManifest(id: "shortcuts", title: "查快捷键", components: [MapComponent.manifest])], types: [MapComponent.self], grace: .seconds(2))
-    let directory: FakeDirectory, component: MapComponent
+    let directory: FakeDirectory, component: MapComponent, commandHold = FakeCommandHold()
     var hosts: HostFakes { bench.fakes }
-    /// - Parameter expanded: 没存过时展开哪些组。多数用例不关心菜单，先收着「当前应用」；传 nil 用正式的默认。
-    init(_ directory: FakeDirectory, front: FrontApp? = canvas, expanded: Set<MapGroup>? = [.own], without missing: Set<CapabilityID> = [], gate: (any PermissionGate)? = nil) throws {
+    /// 0.3 秒到了没有由测试说了算，不给就永远不到。
+    var clock: Gate?
+    init(_ directory: FakeDirectory, front: FrontApp? = canvas, without missing: Set<CapabilityID> = [], gate: (any PermissionGate)? = nil) throws {
         _ = NSApplication.shared
         self.directory = directory
         bench.addHostServices(without: gate == nil ? missing : missing.union([Capability.permissions.id]))
         if let gate { bench.capabilities.register(.permissions) { _ in gate } }
         bench.capabilities.register(.keyDirectory) { _ in directory }
+        if !missing.contains(Capability.commandHold.id) { bench.capabilities.register(.commandHold) { [commandHold] _ in commandHold } }
         _ = try bench.runtime.activate("shortcuts.map")
         component = try #require(bench.instance(MapComponent.self))
-        component.makePanel = { PretendPanel(model: $0) }
+        component.makePanel = { [weak self] model in
+            let clock = self?.clock
+            model.sleep = { _ in if let clock { await clock.wait() } else { try await Task.sleep(for: .seconds(3600)) } }
+            return PretendPanel(model: model)
+        }
         component.front = { front }
-        if let expanded { component.firstExpanded = expanded }
     }
-    /// 打开，并等系统那一步并进来。
+    /// 打开，并等整表出来。
     @discardableResult func open(waiting: Bool = true) async throws -> MapModel {
         try await bench.run("shortcuts.map.show")
         let model = try model
-        if waiting { #expect(await eventually { model.snapshot?.hasSystem == true && !model.isReading }) }
+        if waiting { #expect(await eventually { model.stage == .sheet && !model.isReading }) }
         return model
     }
-    var panel: MapPanel { get throws { try #require(component.panel) } }
+    var panel: PretendPanel { get throws { try #require(component.panel as? PretendPanel) } }
     var model: MapModel { get throws { try panel.model } }
 }
 
@@ -110,25 +141,26 @@ func system(_ title: String, _ combo: KeyCombo, _ section: String = "调度中�
     KeyEntry(id: "system:\(title)", title: title, detail: section, keys: [Keystroke(combo, globe: globe)], source: .system(section: section))
 }
 func service(_ title: String, _ combo: KeyCombo) -> KeyEntry { KeyEntry(id: "service:\(title)", title: title, detail: "服务", keys: [Keystroke(combo)], source: .service) }
-func menu(_ title: String, _ menu: String, _ combo: KeyCombo, globe: Bool = false) -> KeyEntry {
-    KeyEntry(id: "app:\(title)", title: title, detail: menu, keys: [Keystroke(combo, globe: globe)], source: .app(menu: menu))
+/// - Parameter deeper: 顶层菜单下面的各层子菜单。
+func menu(_ title: String, _ menu: String, _ deeper: String..., on combo: KeyCombo, globe: Bool = false, isEnabled: Bool = true) -> KeyEntry {
+    let path = [menu] + deeper
+    return KeyEntry(id: "app:\((path + [title]).joined(separator: "/"))", title: title, detail: menu, keys: [Keystroke(combo, globe: globe)], source: .app(menu: menu), path: path, isEnabled: isEnabled)
 }
 
 extension MapModel {
-    var rows: [MapRow] { items.compactMap(\.row) }
-    func row(_ title: String) -> MapRow? { rows.first { $0.title == title } }
-    /// 列表从上到下写了什么。组标题写成「› 系统 41」或「⌄ Popdo 5」。
-    var lines: [String] {
-        items.map { item in
-            switch item.body {
-            case .title(let name, let count, let isOpen, let isReading): ["\(isOpen ? "⌄" : "›") \(name)", count.map(String.init), isReading ? "…" : nil].compactMap(\.self).joined(separator: " ")
-            case .row(let row, _): row.title
-            case .tail: MapList.blind
-            }
-        }
+    var groups: [MapGroup] { (list?.front ?? []) + (list?.rest ?? []) }
+    /// 照组的次序，不管在不在查找。
+    var allRows: [MapRow] { groups.flatMap(\.rows) }
+    func row(_ name: String) -> MapRow? { allRows.first { $0.name == name } }
+    /// 组标题写成「# 系统」，下面是各行。
+    var lines: [String] { groups.flatMap { ($0.title.map { ["# \($0)"] } ?? []) + $0.rows.map(\.name) } }
+    /// 命中的，照组的次序。
+    var found: [String] { allRows.filter { hits?.contains($0.id) == true }.map(\.name) }
+    func pick(_ name: String) throws { select(try #require(row(name), "没有「\(name)」").id) }
+    var selectedName: String? { selected?.name }
+    /// 一行在第几栏，说明占的也算。
+    func column(of name: String) -> Int? {
+        let id = row(name)?.id
+        return layout.columns.firstIndex { $0.items.contains { $0.kind == .row(id ?? "") } }.map { $0 + layout.reserved }
     }
-    func pick(_ title: String) throws { select(try #require(row(title), "没有「\(title)」").id) }
-    var selectedTitle: String? { selected?.row?.title }
-    /// 选中那一格的上边在屏幕上的位置。
-    var selectedTop: CGFloat? { items.firstIndex { $0.id == selection }.map { items[..<$0].reduce(MapLayout.padding) { $0 + $1.height } - offset } }
 }

@@ -5,35 +5,80 @@ import Look
 import SwiftUI
 import Words
 
-/// 面板。外壳管显示、摆放与失焦收起，这里只补查找框和按键。
+/// 面板。外壳管显示与失焦收起，这里补摆在哪、收字的输入框、按键与滚动。
 class MapPanel: FloatingPanel, NSTextFieldDelegate {
     let model: MapModel
+    /// 一直在、一直有焦点，没有字时看不见。移出再放回会丢焦点、断组词。
     let field = NSTextField()
 
     init(model: MapModel) {
         self.model = model
         field.isBordered = false
         field.drawsBackground = false
-        field.focusRingType = .none   // 查找框是面板里唯一的焦点，光标就是标记
-        field.font = .systemFont(ofSize: 22)
+        field.focusRingType = .none   // 面板里唯一的焦点，光标就是标记
+        field.font = .systemFont(ofSize: MapView.fieldFont)
         field.cell?.isScrollable = true
         field.setAccessibilityLabel(tr("动作或按键"))
         super.init(content: NSHostingView(rootView: MapView(model: model, field: field)),
-                   style: Style(takesKeyboard: true, hidesFromCapture: false, closesOnEscape: false, closesOnResign: true, radius: 16))
+                   style: Style(takesKeyboard: !model.isHeld, hidesFromCapture: false, closesOnEscape: false, closesOnResign: !model.isHeld, radius: 16))
         title = tr("全部快捷键")
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         field.delegate = self
         model.willListen = { [weak self] in self?.prepareToListen() == true }
+        model.onReady = { [weak self] in self?.present() }
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(textMoved), name: NSTextView.didChangeSelectionNotification, object: nil)
     }
+    /// 开始读。读齐了，或等了一会儿还没齐，面板才出现。
     func open() {
-        placeAsPanel(tallest: MapLayout.tallest)
+        measure()
+        model.open(in: Self.table(in: room))
+    }
+
+    // MARK: 摆在哪：指针所在的屏幕，居中
+
+    /// 那块屏幕的可见区。
+    private var room = CGRect.zero
+    private var display: CGDirectDisplayID?
+
+    /// 还在的话是原来那块屏幕，不然是指针所在的。测试里换掉。
+    func findRoom() -> CGRect {
+        func number(_ screen: NSScreen) -> CGDirectDisplayID? { screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID }
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { display != nil && number($0) == display } ?? NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? .main
+        display = screen.flatMap(number)
+        return screen?.visibleFrame ?? room
+    }
+    private func measure() { room = findRoom() }
+    /// 表最大能放多大：可见区四边留空，再减去内边距与底栏。
+    static func table(in room: CGRect) -> CGSize {
+        CGSize(width: min(room.width - SheetLayout.margin * 2, SheetLayout.widest) - SheetLayout.padding * 2,
+               height: room.height - SheetLayout.margin * 2 - SheetLayout.padding * 2 - SheetLayout.footer)
+    }
+    private func settle() {
+        place { [weak self] size in
+            let room = self?.room ?? .zero
+            return CGRect(x: (room.midX - size.width / 2).rounded(), y: (room.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+        }
+    }
+    private func present() {
+        settle()
         show()
-        makeFirstResponder(field)
+        if !model.isHeld { makeFirstResponder(field) }   // 按住显示的没有输入框，键盘一直归原来的应用
+    }
+    @objc private func screensChanged() {
+        guard model.stage != .waiting, model.snapshot != nil else { return }
+        measure()
+        model.resize(to: Self.table(in: room))
+        settle()
     }
 
     // MARK: 按键。输入法组词期间一律先交给输入法。
 
     private var isComposing: Bool { (firstResponder as? NSTextView)?.hasMarkedText() == true }
+    /// 输入框里看得见的字告诉模型，没上屏的也算：组词时 `field.stringValue` 还是旧的，也没有 controlTextDidChange。
+    private func tellDraft() { model.compose((firstResponder as? NSTextView)?.string ?? field.stringValue) }
+    @objc private func textMoved(_ notification: Notification) { if let editor = notification.object as? NSTextView, editor === firstResponder { tellDraft() } }
     /// 先清空，再收起。
     private func escape() {
         if field.stringValue.isEmpty, model.key == nil { return close() }
@@ -44,6 +89,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
     /// 外壳没有标题栏，系统的「关闭」对它不起作用。
     override func performClose(_ sender: Any?) { close() }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if model.isHeld { return false }
         if hears(event) { return true }   // 带 ⌘ 的先到这里，不经 sendEvent
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" { close(); return true }
@@ -58,8 +104,8 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         case #selector(moveUp(_:)): model.move(-1); announce()
         case #selector(moveDown(_:)): model.move(1); announce()
         // 框里有字时左右键归光标。
-        case #selector(moveLeft(_:)) where field.stringValue.isEmpty: if model.fold(open: false) { announce() }
-        case #selector(moveRight(_:)) where field.stringValue.isEmpty: if model.fold(open: true) { announce() }
+        case #selector(moveLeft(_:)) where field.stringValue.isEmpty: model.moveAcross(-1); announce()
+        case #selector(moveRight(_:)) where field.stringValue.isEmpty: model.moveAcross(1); announce()
         case #selector(insertNewline(_:)): model.go()
         // 键块是整块的，⌥⌫、⌘⌫ 也一样清掉。
         case #selector(deleteBackward(_:)) where model.key != nil, #selector(deleteWordBackward(_:)) where model.key != nil, #selector(deleteToBeginningOfLine(_:)) where model.key != nil:
@@ -78,9 +124,12 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
     private var held: KeyCombo?
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel {
+            return roll(x: event.scrollingDeltaX, y: event.scrollingDeltaY, isPrecise: event.hasPreciseScrollingDeltas, phase: event.phase, momentum: event.momentumPhase, at: event.timestamp)
+        }
         if !hears(event) { super.sendEvent(event) }
         // 组词时没有 controlTextDidChange，不等字上屏就清键块。只动模型，查找框里没打完的字不受影响。
-        if model.key != nil, isComposing { model.type("") }
+        if model.key != nil, isComposing { model.type(""); tellDraft() }
     }
     /// 失去键盘就等不到按键，也等不到松手。
     override func resignKey() { stopHearing(); super.resignKey() }
@@ -121,7 +170,7 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
             if combo == KeyCombo(53) { model.stopListening(); return true }
             field.stringValue = ""
             model.hear(Keystroke(combo, globe: isGlobeDown && !Self.madeWithGlobe.contains(combo.keyCode)))
-            announce(after: model.key?.spokenText)
+            if let key = model.key { AccessibilityNotification.Announcement(MapList.spoken([key.spokenText, model.result])).post() }
             return true
         default: return false
         }
@@ -133,18 +182,30 @@ class MapPanel: FloatingPanel, NSTextFieldDelegate {
         return pairs.reduce(into: []) { if event.modifierFlags.contains($1.0) { $0.insert($1.1) } }
     }
 
-    /// 焦点一直在查找框里，旁白不会自己读出列表的变化。
-    /// - Parameter key: 刚收到的键，先念它。
-    private func announce(after key: String? = nil) {
-        guard let item = model.selected else {
-            if let key { AccessibilityNotification.Announcement(MapList.spoken([key, model.message?.title ?? ""])).post() }
-            return
-        }
-        let text = switch item.body {
-        case .title(let name, _, let isOpen, _): isOpen ? tr("\(name)，已展开") : tr("\(name)，已收起")
-        case .row(let row, _): MapList.spoken([row.spoken] + [row.detail, model.destination?.title ?? ""].filter { !$0.isEmpty })
-        case .tail: ""
-        }
-        AccessibilityNotification.Announcement(MapList.spoken([key, text].compactMap(\.self))).post()
+    /// 焦点一直在输入框里，旁白不会自己读出选中的变化。
+    private func announce() {
+        guard let row = model.selected else { return }
+        AccessibilityNotification.Announcement(MapList.spoken([row.spoken, model.destination?.title ?? ""].filter { !$0.isEmpty })).post()
+    }
+
+    // MARK: 滚动。滚轮与触控板，上下左右都算左右滚。
+
+    /// 触控板最近一下走了多少、在什么时候，松手时照它估还会滑多远。
+    private var speed: CGFloat = 0, moved: TimeInterval = 0
+    /// 没有手势信息的精细滚动攒着，够了走一栏。
+    private var saved: CGFloat = 0
+
+    func roll(x: CGFloat, y: CGFloat, isPrecise: Bool, phase: NSEvent.Phase, momentum: NSEvent.Phase, at time: TimeInterval) {
+        guard model.stage == .sheet, momentum.isEmpty else { return }   // 惯性在松手时已经算进去了
+        let distance = -(abs(x) > abs(y) ? x : y)
+        if !phase.isEmpty {
+            if phase.contains(.began) { speed = 0 }
+            if distance != 0 { model.pull(by: distance); speed = distance; moved = time }
+            // 停住了再松手，就停在手边。
+            if !phase.isDisjoint(with: [.ended, .cancelled]) { model.settle(carrying: time - moved > 0.1 ? 0 : speed * 10) }
+        } else if isPrecise {
+            saved += distance
+            if abs(saved) >= 40 { model.scroll(by: saved > 0 ? 1 : -1); saved = 0 }
+        } else if distance != 0 { model.scroll(by: distance > 0 ? 1 : -1) }
     }
 }

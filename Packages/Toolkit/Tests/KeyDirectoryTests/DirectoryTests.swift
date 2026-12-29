@@ -87,6 +87,27 @@ import Testing
         #expect(snapshot.app == .loaded(name: "画板", partial: true) && snapshot.reason("全选同类") == "被「区域截图」盖住")
         #expect(desk.reads.withLock { $0.map(\.pid) == [1] && $0.map(\.budget) == [.milliseconds(1500)] })
     }
+    @Test func 读菜单的上限可以由调用方给() async {
+        let desk = Desk(menu: [menu("全选同类", more)])
+        let snapshot = await desk.directory.adding(app: 1, named: "画板", to: desk.directory.ownSnapshot(), within: .seconds(5))
+        #expect(desk.reads.withLock { $0.map(\.budget) == [.seconds(5)] } && snapshot.entries.map(\.title) == ["全选同类"])
+    }
+    @Test func 所在子菜单与能不能用带到条目上_别的条目没有() async {
+        let find = MenuKey(title: "查找…", menu: "编辑", path: ["编辑", "查找"], combo: more, isEnabled: false)
+        let snapshot = await Desk([own("区域截图", save)], fixed: [fixed("往下", "搜索", KeyCombo(125))], shortcuts: [system("应用程序窗口", down)],
+                                  services: [item("新建备忘录", down)], appShortcuts: [item("导出", down)], menu: [find, menu("下移一层", minimize)]).all()
+        #expect(snapshot.entries.map(\.path) == [[], [], [], [], [], ["编辑", "查找"], ["排列"]])
+        #expect(snapshot.entries.map(\.isEnabled) == [true, true, true, true, true, false, true])
+        #expect(snapshot.entry("查找…")?.source == .app(menu: "编辑") && snapshot.entry("查找…")?.detail == "编辑")
+    }
+    @Test func 两个子菜单里同名同键的两项编号不同_再读一遍不变() async {
+        let keys = [["格式", "字体"], ["格式", "文本"], ["格式"]].map { MenuKey(title: "还原", menu: "格式", path: $0, combo: more) }
+        let desk = Desk(menu: keys), first = await desk.all()
+        #expect(Set(first.entries.map(\.id)).count == 3)
+        // 能不能用、排在第几都不影响编号。
+        desk.menus.withLock { $0 = .loaded(keys.reversed().map { var key = $0; key.isEnabled = false; return key }, partial: false) }
+        #expect(await desk.all().entries.map(\.id) == first.entries.map(\.id).reversed())
+    }
     @Test func 没有权限() async {
         let desk = Desk([own("区域截图", more)], shortcuts: [system("应用程序窗口", down)])
         desk.menus.withLock { $0 = .needsPermission }

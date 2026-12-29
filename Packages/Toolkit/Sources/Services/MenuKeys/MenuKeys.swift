@@ -1,16 +1,21 @@
 import Contracts
 import Darwin
 
-/// 某个应用菜单里一个带快捷键的项。只有这四样，不留对方的元素引用。
+/// 某个应用菜单里一个带快捷键的项。只有这几样，不留对方的元素引用。
 public struct MenuKey: Sendable, Hashable {
     public var title: String
     /// 所在的顶层菜单，如「文件」。子菜单里的项也写顶层的名字。
     public var menu: String
+    /// 从顶层菜单到所在子菜单的标题，如「编辑、查找」。
+    public var path: [String]
     public var combo: KeyCombo
     /// 带地球仪键。`KeyCombo` 表示不了它，拿 `combo` 去比较之前先看这一位。
     public var usesGlobe: Bool
-    public init(title: String, menu: String, combo: KeyCombo, usesGlobe: Bool = false) {
-        self.title = title; self.menu = menu; self.combo = combo; self.usesGlobe = usesGlobe
+    /// 读的那一刻能不能用。对方没说的算能用。
+    public var isEnabled: Bool
+    /// - Parameter path: 不给就是直接在顶层菜单里。
+    public init(title: String, menu: String, path: [String]? = nil, combo: KeyCombo, usesGlobe: Bool = false, isEnabled: Bool = true) {
+        self.title = title; self.menu = menu; self.path = path ?? [menu]; self.combo = combo; self.usesGlobe = usesGlobe; self.isEnabled = isEnabled
     }
 }
 

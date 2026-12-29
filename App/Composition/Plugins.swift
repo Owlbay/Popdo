@@ -16,6 +16,7 @@ extension Composition {
         .workload,
         .liveCapture,
         .scrollEvents,
+        .commandHold,
         .keyDirectory,
         .searchApps, .searchFiles, .searchIndex,
         .shot,

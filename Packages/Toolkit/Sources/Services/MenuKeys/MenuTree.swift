@@ -21,5 +21,7 @@ struct MenuNode<Element> {
     /// 菜单画在右侧的符号编号，见 Menus.h 的 `kMenu…Glyph`。
     var glyph: Int?
     var modifiers: Int?
+    /// 读的那一刻能不能用。
+    var isEnabled: Bool?
     var children: [Element] = []
 }

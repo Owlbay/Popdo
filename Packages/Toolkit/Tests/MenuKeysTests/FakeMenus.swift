@@ -5,7 +5,7 @@ import Synchronization
 
 /// 假的菜单里的一个元素。
 struct Item: Sendable {
-    var title: String?, character: String?, keyCode: Int?, glyph: Int?, modifiers: Int?
+    var title: String?, character: String?, keyCode: Int?, glyph: Int?, modifiers: Int?, isEnabled: Bool?
     var children: [Item] = []
     /// 对方要这么久才回应。等不及时按超时失败。
     var delay = Duration.zero
@@ -15,8 +15,8 @@ struct Item: Sendable {
         // 与真实的结构一样：标题下面隔一层没有标题的菜单，才是各项。
         Item(title: title, children: [Item(children: items)], delay: delay, fails: fails)
     }
-    static func key(_ title: String, _ character: String? = nil, code: Int? = nil, glyph: Int? = nil, bits: Int = 0) -> Item {
-        Item(title: title, character: character, keyCode: code, glyph: glyph, modifiers: bits)
+    static func key(_ title: String, _ character: String? = nil, code: Int? = nil, glyph: Int? = nil, bits: Int = 0, isEnabled: Bool? = nil) -> Item {
+        Item(title: title, character: character, keyCode: code, glyph: glyph, modifiers: bits, isEnabled: isEnabled)
     }
 }
 
@@ -45,7 +45,7 @@ final class FakeMenus: MenuTree {
         try wait(element.delay, timeout)
         if element.fails { throw MenuFailure() }
         return MenuNode(title: element.title, character: element.character, keyCode: element.keyCode, glyph: element.glyph,
-                        modifiers: element.modifiers, children: element.children)
+                        modifiers: element.modifiers, isEnabled: element.isEnabled, children: element.children)
     }
     private func wait(_ delay: Duration, _ timeout: Duration) throws(MenuFailure) {
         state.withLock {
