@@ -393,6 +393,34 @@ import Testing
         panel.sendEvent(mouse(.leftMouseDown, CGPoint(x: 10, y: panel.frame.height - 30))); #expect(panel.isMovableByWindowBackground); panel.sendEvent(mouse(.leftMouseUp, .zero))
     }
     @Test func 拖出只给复制() { #expect(unsafe panel.draggingSession(unsafeBitCast(NSObject(), to: NSDraggingSession.self), sourceOperationMaskFor: .outsideApplication) == .copy) }
+    /// 把第一行拖起来，还没离开面板。
+    private func carry() async {
+        panel.lift = { _, _ in }; fill(row(), row("2")); panel.layoutIfNeeded(); let at = middle(of: 0)
+        panel.sendEvent(mouse(.leftMouseDown, at)); await rest(); panel.sendEvent(mouse(.leftMouseDragged, CGPoint(x: at.x + 30, y: at.y)))
+    }
+    private func move(to point: CGPoint) { unsafe panel.draggingSession(unsafeBitCast(NSObject(), to: NSDraggingSession.self), movedTo: point) }
+    private func land(_ operation: NSDragOperation) { unsafe panel.draggingSession(unsafeBitCast(NSObject(), to: NSDraggingSession.self), endedAt: outside, operation: operation) }
+    private var inside: CGPoint { CGPoint(x: panel.frame.midX, y: panel.frame.midY) }
+    private var outside: CGPoint { CGPoint(x: panel.frame.maxX + 20, y: panel.frame.midY) }
+    private var isHidden: Bool { panel.isAside && panel.alphaValue == 0 && panel.ignoresMouseEvents }
+    private var isShown: Bool { !panel.isAside && panel.alphaValue == 1 && !panel.ignoresMouseEvents }
+    @Test func 拖出面板边缘才让开_经过原处不回来_放成了就收起() async {
+        await carry(); move(to: inside); #expect(isShown)
+        move(to: outside); #expect(isHidden && panel.isOpen); move(to: inside); #expect(isHidden)
+        land(.copy); #expect(!panel.isOpen && isShown)
+        panel.begin(); move(to: outside); land(.copy); #expect(panel.isOpen && isShown)   // 上一次拖动的尾巴，与这次打开无关
+    }
+    @Test func 没放成_面板回来_词和选中都在_之后照常收起() async {
+        await carry(); move(to: outside); panel.resignKey(); #expect(panel.isOpen && isHidden)   // 途中经过的应用到了前台
+        land([]); #expect(panel.isOpen && isShown && log.raised == 1)
+        #expect(model.query == "报价" && panel.field.stringValue == "报价" && model.selection?.item == "1" && panel.firstResponder === panel.field.currentEditor())
+        move(to: outside); #expect(isShown); panel.resignKey(); #expect(!panel.isOpen)
+    }
+    @Test func 拖到一半收起或又叫出来_面板都看得见() async {
+        await carry(); move(to: outside); panel.dismiss(); #expect(isShown); land([]); #expect(!panel.isOpen && log.raised == 0)
+        panel.begin(); model.type("报价"); await carry(); move(to: outside); #expect(isHidden)
+        panel.present(); #expect(isShown); move(to: outside); #expect(isShown); land(.copy); #expect(panel.isOpen)
+    }
     @Test func 自己拖出去的又经过面板时不收() {
         let board = NSPasteboard(name: .init("drag.\(UUID().uuidString)")), drag = FakeDrag(board); defer { board.releaseGlobally() }
         #expect(IntakeDrop.operation(drag, on: panel) == .copy); drag.draggingSource = panel; #expect(IntakeDrop.operation(drag, on: panel) == [])
