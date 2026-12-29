@@ -116,6 +116,17 @@ private final class Meter: Sendable {
         let found = try await recognize(TextPicture.draw(width: 600, height: 300, [], font: TextPicture.mono(20)))
         #expect(found.lines.isEmpty && !isTrusted(found))
     }
+    @Test(arguments: [false, true]) func 贴边小字只读选区且位置仍在原图(isDark: Bool) async throws {
+        let picture = TextPicture.draw(width: 400, height: 140, [.init("Outside", x: 10, y: 20), .init("错误代码 E401", x: 90, y: 60)],
+                                       font: TextPicture.system(12), ink: isDark ? .white : .black, paper: isDark ? .black : .white)
+        let image = try ImageRef(copying: picture, scale: 1, owner: Ledger().host)
+        let area = CGRect(x: 88, y: 61, width: 95, height: 14)
+        let found = try await VisionEngine(workload: nil).recognize(image, region: area, following: ContentSource().current) { _, _ in }
+        let line = try #require(found.lines.first)
+        #expect(found.lines.count == 1 && line.text.contains("E401") && line.text.contains("错误"))
+        let frame = try #require(line.frame)
+        #expect(area.contains(frame) && abs(frame.midY - area.midY) < 4 && frame.minX < 96)
+    }
     @Test func 两行英文都认出_评分顺序与位置都在() async throws {
         let texts = ["Login failed: incorrect password", "Permission denied (publickey)"], found = try await recognize(TextPicture.page(texts))
         #expect(found.lines.map(\.text) == texts && found.order == .certain && found.engine == .system && found.engineVersion == "vision.revision3" && found.isOnDevice)

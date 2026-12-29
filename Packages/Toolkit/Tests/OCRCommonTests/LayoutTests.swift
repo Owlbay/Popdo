@@ -36,9 +36,16 @@ private func grid(_ names: [String], rows: Range<Int>, step: CGFloat, drop: CGFl
     @Test func 栏间隔不够宽不算多栏() {
         #expect(Layout.arrange(lines(grid(["a", "b"], rows: 0..<3, step: 230))).order == .certain)
     }
-    @Test func 通栏标题下面的双栏也不说顺序可靠() {
-        let result = Layout.arrange(lines([("标题", 0, 0, 500)] + grid(["左", "右"], rows: 1..<4, step: 300)))
-        #expect(result.order == .uncertain(.columns) && result.lines.count == 7)
+    @Test func 通栏标题与页脚之间按栏读_仍要校对() {
+        let body = grid(["左", "右"], rows: 1..<4, step: 300, drop: 3)
+        let result = Layout.arrange(lines([("标题", 0, 0, 500)] + body + [("页脚", 0, 120, 500)]))
+        #expect(result.order == .uncertain(.columns))
+        #expect(result.lines.map(\.text) == ["标题", "左1", "左2", "左3", "右1", "右2", "右3", "页脚"])
+    }
+    @Test func 通栏分隔的两排键值仍然逐排读() {
+        let values = grid(["键", "值"], rows: 0..<3, step: 300)
+        let result = Layout.arrange(lines(Array(values.prefix(2)) + [("下一节", 0, 30, 500)] + Array(values.suffix(2))))
+        #expect(result.lines.map(\.text) == ["键0", "值0", "下一节", "键2", "值2"])
     }
     @Test func 有一行没有位置就保持原序() {
         var some = lines([("二", 0, 30, 100), ("一", 0, 0, 100)])

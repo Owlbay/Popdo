@@ -57,6 +57,16 @@ private func join(_ lines: [(text: String, x: CGFloat, y: CGFloat)], width: CGFl
             #expect(result.texts == ["only once"] && !result.isCut, "\(y)")
         }
     }
+    @Test func 重叠带里的整行只有相邻块认到时也要保留并提示校对() {
+        let tiles = Tile.grid(over: CGRect(x: 0, y: 0, width: 700, height: 1400), scale: 1)
+        let y = tiles[0].core.maxY + 20
+        let other = line("遗漏的一行", x: 20, y: y, in: tiles[0])!
+        let recovered = Stitcher.join([(tiles[0], [other]), (tiles[1], [])])
+        #expect(recovered.lines.map(\.text) == ["遗漏的一行"] && recovered.isCut)
+        let primary = line("完整的一行", x: 20, y: y, in: tiles[1])!
+        let normal = Stitcher.join([(tiles[0], [other]), (tiles[1], [primary])])
+        #expect(normal.lines.map(\.text) == ["完整的一行"] && !normal.isCut)
+    }
     @Test func 跨左右接缝的一行拼回一行() {
         let long = "the quick brown fox jumps over the lazy dog and keeps running until the end of this very long line of text"
         for x in stride(from: CGFloat(0), to: 60, by: 3) {

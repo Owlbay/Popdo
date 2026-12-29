@@ -13,10 +13,29 @@ public enum Layout {
         let heights = framed.map(\.frame.height).sorted(), width = heights[heights.count / 2] * gutter
         let columns = split(framed, width)
         if columns.count > 1 { return (columns.flatMap { rows($0).joined() }.map(\.line), .uncertain(.columns)) }
-        // 通栏的标题会把栏沟挡住。至少两排在同一处隔开时照排给出，但不说它可靠。
-        let rows = rows(framed), gaps = rows.flatMap { row in zip(row, row.dropFirst()).map { (left: $0.frame.maxX, right: $1.frame.minX) } }.filter { $0.right - $0.left >= width }
-        let isShared = gaps.indices.contains { i in gaps[..<i].contains { min($0.right, gaps[i].right) - max($0.left, gaps[i].left) >= width } }
-        return (rows.joined().map(\.line), isShared ? .uncertain(.columns) : .certain)
+        // 通栏标题或页脚会挡住栏沟。按跨过栏沟的行分段，每段仍须满足两侧各有两行并排的要求。
+        let rows = rows(framed)
+        let gaps = rows.flatMap { row in zip(row, row.dropFirst()).map { (left: $0.frame.maxX, right: $1.frame.minX) } }.filter { $0.right - $0.left >= width }
+        for i in gaps.indices {
+            let gap = gaps[i]
+            guard let other = gaps[..<i].first(where: { min($0.right, gap.right) - max($0.left, gap.left) >= width }) else { continue }
+            let middle = (max(gap.left, other.left) + min(gap.right, other.right)) / 2
+            var ordered: [Framed] = [], section: [Framed] = []
+            func flush() {
+                guard !section.isEmpty else { return }
+                for column in split(section, width) { ordered += Self.rows(column).joined() }
+                section.removeAll(keepingCapacity: true)
+            }
+            for row in rows {
+                if row.contains(where: { $0.frame.minX < middle && $0.frame.maxX > middle }) {
+                    flush()
+                    ordered += row
+                } else { section += row }
+            }
+            flush()
+            return (ordered.map(\.line), .uncertain(.columns))
+        }
+        return (rows.joined().map(\.line), .certain)
     }
 
     private typealias Framed = (line: OcrLine, frame: CGRect)
