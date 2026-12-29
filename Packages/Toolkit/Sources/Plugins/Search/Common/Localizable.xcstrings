@@ -288,6 +288,16 @@
         }
       }
     },
+    "整个个人文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entire Home Folder"
+          }
+        }
+      }
+    },
     "文稿" : {
       "localizations" : {
         "en" : {

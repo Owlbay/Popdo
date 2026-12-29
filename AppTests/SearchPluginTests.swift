@@ -464,7 +464,7 @@ extension SearchModel {
         #expect(results.allSatisfy { $0.query == "报价" && $0.rows == ["\(home)/\(folder)/报价单.txt"] && $0.place?.isSamePlace(as: expected) == true && $0.place?.title == expected.title && $0.place?.trail?.map(\.title) == expected.trail?.map(\.title) }, "\(results)")
     }
     @Test func 读受保护的文件夹时_系统的询问里写着用途() {
-        for folder in ["Desktop", "Documents", "Downloads"].map({ $0 + "Folder" }) + ["RemovableVolumes", "NetworkVolumes"] {
+        for folder in ["Desktop", "Documents", "Downloads"].map({ $0 + "Folder" }) + ["RemovableVolumes", "NetworkVolumes", "FileProviderDomain"] {
             #expect(Bundle.main.object(forInfoDictionaryKey: "NS\(folder)UsageDescription") as? String == "列出你打开的文件夹里有什么，不上传。", "\(folder)")
         }
     }

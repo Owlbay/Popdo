@@ -261,6 +261,7 @@ private func number(_ parts: [CGFloat]) -> UInt32 { parts.prefix(3).reduce(0) { 
             ("卡片组", nil, { NSHostingView(rootView: CardGroup { Color.clear.frame(width: 60, height: 40) }) }),
             ("键帽", .controlStrong, { NSHostingView(rootView: KeyCap("⌃⌘S")) }),
             ("加号按钮", nil, { NSHostingView(rootView: CardGroupAddButton("添加") {}) }),
+            ("恢复按钮", nil, { NSHostingView(rootView: CardGroupRestoreButton {}) }),
             ("次要按钮", nil, { FloatingBarButton("保存", isPrimary: false) {} }),
             ("浮条底板", nil, { Self.sized(FloatingPlate()) }),
         ]

@@ -227,4 +227,85 @@ import ToolkitTestSupport
         model.chooseTerminal(); await model.work?.value
         #expect(bench.settings.terminal == nil && model.terminal == nil && bench.index.applied.count == applied)
     }
+
+    // MARK: 恢复默认
+
+    @Test func 不查找与默认相同就没有恢复按钮_次序不算() async throws {
+        let context = bench.bench.settingsContext(for: "search.files")
+        bench.settings.excludes = ExcludeRule.defaults.reversed()
+        #expect(!FilesSettingsModel(context: context).isRestorable)
+        #expect(Offscreen.host(ExcludeSection(context: context), width: 588).labeled("恢复默认…") == nil)
+        let changes: [(String, (inout FilesSettings) -> Void)] = [
+            ("去掉「*.tmp」「vendor」。", { $0.excludes += [.suffix("tmp"), .name("vendor")] }),
+            ("加回「隐藏文件夹」。", { $0.excludes.removeAll { $0 == .hidden } }),
+            ("打开全部开发缓存规则。", { $0.offCacheGroups = [.go] }),
+            ("去掉「*.tmp」「vendor」，加回「隐藏文件夹」，打开全部开发缓存规则。", { $0.excludes = ExcludeRule.defaults.dropFirst() + [.suffix("tmp"), .name("vendor")]; $0.offCacheGroups = [.go, .web] }),
+            ("去掉「a」「b」「c」等 4 个，加回「隐藏文件夹」「.git」「node_modules」等 5 个。", { $0.excludes = ["a", "b", "c", "d"].map { .name($0) } }),
+        ]
+        for (detail, change) in changes {
+            var settings = FilesSettings(); change(&settings); bench.settings = settings
+            let model = FilesSettingsModel(context: context)
+            #expect(model.isRestorable)
+            model.restore(); await model.work?.value
+            #expect(bench.fakes.prompts.asked.last?.detail == detail && bench.settings == settings)   // 没答应就不改
+        }
+        #expect(Set(bench.fakes.prompts.asked.map(\.title)) == ["「不查找」恢复默认？"] && bench.fakes.prompts.asked[0].buttons.map(\.title) == ["取消", "恢复默认"])
+        let page = Offscreen.host(ExcludeSection(context: context), width: 588)
+        let restore = try #require(page.labeled("恢复默认…")), plus = try #require(page.labeled("添加排除项"))
+        #expect(restore.frame.maxX + 8 == plus.frame.minX && restore.frame.size == plus.frame.size)
+        let count = bench.fakes.prompts.asked.count
+        restore.press(); restore.press()
+        #expect(await eventually { bench.fakes.prompts.asked.count > count })
+        #expect(bench.fakes.prompts.asked.count == count + 1)
+    }
+    @Test func 不查找恢复默认_一次写完_别的偏好都不动_问的时候新加的留着() async throws {
+        try bench.addRoots()
+        _ = try await bench.component()
+        let place = SavedPlace(VolumeSpot(volume: "v", relative: "a"), path: "/资料/甲")
+        var settings = bench.settings
+        settings.excludes = [.name("vendor"), .packages]; settings.offCacheGroups = [.go, .web]; settings.searchesContent = true
+        settings.terminal = URL(filePath: "/应用/甲终端.app"); settings.aliases = [FolderAlias(place: place, alias: "jia")]
+        settings.pins = [PinnedFile(place: place, isFolder: true, pinnedAt: Date(timeIntervalSince1970: 1_790_000_000))]
+        settings.opens.isOn = false
+        bench.settings = settings
+        let context = bench.bench.settingsContext(for: "search.files"), model = FilesSettingsModel(context: context), applied = bench.index.applied.count, preferences = bench.preferences
+        model.start()
+        bench.fakes.prompts.answer = { _ in
+            _ = try? FilesSettings.edit(preferences) { $0.excludes.append(.suffix("log")) }
+            return Answer(button: "ok")
+        }
+        model.restore(); model.restore(); await model.work?.value
+        #expect(bench.fakes.prompts.asked.count == 1)
+        settings.excludes = ExcludeRule.defaults + [.suffix("log")]; settings.offCacheGroups = []
+        #expect(bench.settings == settings && model.settings == settings && bench.index.applied.count == applied + 1)
+        bench.fakes.prompts.answer = { _ in Answer(button: "ok") }
+        model.restore(); await model.work?.value
+        #expect(bench.settings.excludes == ExcludeRule.defaults && !model.isRestorable)
+        model.stop()
+    }
+    @Test func 不查找恢复默认存不下_什么都不改() async {
+        var settings = FilesSettings(); settings.excludes = [.name("vendor")]; settings.offCacheGroups = [.go]
+        let memory = MemoryPreferences(try? JSONEncoder().encode(settings)), context = bench.bench.settingsContext(for: "search.files")
+        memory.canSave = false
+        let model = FilesSettingsModel(context: context.replacing(preferences: memory, prompts: context.prompts, permissions: context.permissions, shortcuts: context.shortcuts))
+        bench.fakes.prompts.answer = { _ in Answer(button: "ok") }
+        model.restore(); await model.work?.value; await model.work?.value
+        #expect(bench.fakes.prompts.asked.map(\.title) == ["「不查找」恢复默认？", "没有保存"] && FilesSettings.load(memory) == settings && model.isRestorable)
+    }
+    @Test func 不查找恢复默认的询问_英文() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            await Task { @MainActor in
+                let bench = FilesBench()
+                bench.settings.excludes = ExcludeRule.defaults.dropFirst() + [.suffix("tmp"), .name("vendor")]; bench.settings.offCacheGroups = [.go]
+                let model = FilesSettingsModel(context: bench.bench.settingsContext(for: "search.files"))
+                model.restore(); await model.work?.value
+                bench.settings.excludes = ExcludeRule.defaults + ["a", "b", "c", "d"].map { .name($0) }; bench.settings.offCacheGroups = []
+                model.restore(); await model.work?.value
+                let asked = bench.fakes.prompts.asked
+                #expect(asked.map(\.title) == ["Restore Default Exclusions?", "Restore Default Exclusions?"] && asked[0].buttons.map(\.title) == ["Cancel", "Restore Default"])
+                #expect(asked.map(\.detail) == ["Removes “*.tmp” and “vendor”. Adds back “Hidden Folders”. Turns on all developer cache rules.", "Removes “a”, “b”, “c”, and others (4 in total)."])
+            }.value
+        }
+    }
 }

@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "，" : {
+      "comment" : "恢复默认的说明里两段之间，英文每段是一句",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : ". "
+          }
+        }
+      }
+    },
     "、" : {
       "comment" : "缓存规则：三个以上文件名，最后两个之前的几个之间",
       "localizations" : {
@@ -8,6 +19,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ", "
+          }
+        }
+      }
+    },
+    "。" : {
+      "comment" : "恢复默认的说明的末尾",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "."
+          }
+        }
+      }
+    },
+    "「不查找」恢复默认？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default Exclusions?"
           }
         }
       }
@@ -327,6 +359,45 @@
         }
       }
     },
+    "%@等 %lld 个" : {
+      "comment" : "前三条带引号的规则名，规则的总条数，至少 4",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, and others (%#@n@)"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg in total"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg in total"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@等 %2$lld 个"
+          }
+        }
+      }
+    },
     "%@读不了" : {
       "comment" : "占位是带引号的名称，可能有几个",
       "localizations" : {
@@ -629,6 +700,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The copy is no longer in “%@”"
+          }
+        }
+      }
+    },
+    "加回%@" : {
+      "comment" : "恢复默认的说明里的一段；占位是带引号的规则名，可能有几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Adds back %@"
+          }
+        }
+      }
+    },
+    "去掉%@" : {
+      "comment" : "恢复默认的说明里的一段；占位是带引号的规则名，可能有几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Removes %@"
           }
         }
       }
@@ -1062,12 +1155,33 @@
         }
       }
     },
+    "恢复默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default"
+          }
+        }
+      }
+    },
     "打开" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open"
+          }
+        }
+      }
+    },
+    "打开全部开发缓存规则" : {
+      "comment" : "恢复默认的说明里的一段",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Turns on all developer cache rules"
           }
         }
       }
@@ -1229,16 +1343,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t put it back. It’s still in the Trash."
-          }
-        }
-      }
-    },
-    "整个个人文件夹" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entire Home Folder"
           }
         }
       }

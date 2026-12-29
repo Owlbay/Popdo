@@ -73,6 +73,24 @@
         }
       }
     },
+    "NSFileProviderDomainUsageDescription" : {
+      "comment" : "系统授权窗里访问网盘的用途",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popdo lists what’s in the folders you open. Nothing is uploaded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出你打开的文件夹里有什么，不上传。"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "系统授权窗里麦克风的用途",
       "extractionState" : "manual",

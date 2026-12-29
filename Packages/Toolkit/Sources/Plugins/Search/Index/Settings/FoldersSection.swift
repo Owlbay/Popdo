@@ -16,6 +16,7 @@ public struct FoldersSection: View {
             if model.rows.isEmpty { SettingsRow(.item, tr("没有添加目录"), isDimmed: true) { EmptyView() } }
             ForEach(model.rows) { FolderRow(row: $0, model: model) }
         } accessory: {
+            if model.isRestorable { CardGroupRestoreButton { model.restore() } }
             CardGroupAddButton(tr("添加目录")) { model.add() }
         }
         .id(FilesReveal.anchor)   // 从搜索面板跳来时页面滚到这里
@@ -170,6 +171,17 @@ enum FolderText {
             case .failed: tr("\(place)：磁盘出错")
             }
         }.joined(separator: "\n")
+    }
+    /// 目录恢复默认前的说明。
+    /// - Parameter hasHome: 个人文件夹已经加过，留着原来的索引。
+    static func restoring(_ dropped: [String], hasHome: Bool) -> String {
+        hasHome ? tr("只留整个个人文件夹。\(few(dropped))的索引会删除，文件不受影响。") : tr("改为只查整个个人文件夹，会重新扫描。\(few(dropped))的索引会删除，文件不受影响。")
+    }
+    /// 至多列三个，其余写总数。
+    private static func few(_ names: [String]) -> String {
+        guard names.count > 3 else { return QuotedNames.text(names) }
+        let first = names.prefix(3).map { QuotedNames.text([$0]) }.joined(separator: Words.language == .zhHans ? "" : ", ")
+        return tr("\(first)等 \(names.count) 个")
     }
     /// 不到 1 MB 也写成「0.4 MB」，各行因此好比。
     static func size(_ bytes: Int64) -> String {

@@ -9,6 +9,7 @@ import ToolkitTestSupport
 @MainActor @Suite struct 选目录上手 {
     private let bench = FilesBench()
     private static let home = FilesBench.home, cloud = home + "/Library/Mobile Documents/com~apple~CloudDocs", drive = "/Volumes/归档盘"
+    private static let clouds = ReadyPlaces.cloudStorage, one = clouds + "/Dropbox", two = clouds + "/OneDrive-Personal"
     private static let guarded = ["Desktop", "Documents", "Downloads"].map { "\(home)/\($0)" }
     private var disk: FakeDisk { bench.disk }
 
@@ -34,7 +35,7 @@ import ToolkitTestSupport
         #expect(answer.batches.count == 2 && answer.isDone && answer.items.isEmpty && answer.last?.emptyText == nil && answer.last?.controls.isEmpty == true && answer.last?.status == nil)
         #expect(options(answer).map(\.title) == ["整个个人文件夹", "iCloud 云盘", "归档盘"] && options(answer).map(\.isOn) == [true, false, false])
         #expect(bench.spotlight.get(\.probes) == [Self.home] && bench.spotlight.get(\.searches).isEmpty)
-        #expect(disk.opened.isEmpty && disk.listed.isEmpty && disk.looked.isEmpty && bench.index.applied.isEmpty && bench.index.queries.isEmpty && bench.index.located.isEmpty)
+        #expect(disk.opened.isEmpty && disk.listed == [Self.clouds] && disk.looked.isEmpty && bench.index.applied.isEmpty && bench.index.queries.isEmpty && bench.index.located.isEmpty)
     }
     @Test func 以后先照上次的画_每次重问_先关后开就撤掉_再打开时没有() async throws {
         bench.spotlight.set { $0.missing = nil }; let sessions = (0..<4).map { _ in UUID() }
@@ -62,6 +63,31 @@ import ToolkitTestSupport
         bench.spotlight.set { $0.missing = nil }; disk.lead(Self.cloud); disk.mount(Self.drive); disk.stick("/Volumes"); defer { disk.unstick() }
         let answer = open(); #expect(await eventually { answer.isDone } && options(answer).map(\.title) == ["整个个人文件夹", "iCloud 云盘"])
         disk.unstick(); #expect(await eventually { options(answer).map(\.title) == ["整个个人文件夹", "iCloud 云盘", "归档盘"] })
+    }
+    @Test func 网盘排在云盘与外接盘之间_照名称排_默认不勾_点开始前一个也不碰() async throws {
+        bench.spotlight.set { $0.missing = nil }; disk.lead(Self.cloud); disk.mount(Self.drive)
+        for path in [Self.two, Self.one, Self.clouds + "/.DS_Store"] { disk.folder(path) }
+        disk.stick("→" + Self.one, "→" + Self.two); defer { disk.unstick() }   // 看它们指向哪里也算碰
+        let session = UUID(), answer = open(session: session); await answer.task?.value
+        #expect(options(answer).map(\.title) == ["整个个人文件夹", "iCloud 云盘", "Dropbox", "OneDrive-Personal", "归档盘"] && options(answer).map(\.isOn) == [true, false, false, false, false])
+        options(answer)[3].toggle(); let picked = open(session: session); await picked.task?.value
+        #expect(options(picked).map(\.isOn) == [true, false, false, true, false])
+        #expect(Set(disk.listed) == [Self.clouds] && disk.opened.isEmpty && disk.looked.isEmpty && disk.asked.isEmpty && disk.stuckCalls == 0 && bench.index.located.isEmpty)
+        // 点了才打开，只打开勾了的；全部答完一起加。
+        try await run(picked.last?.notices.first?.button)
+        #expect(disk.opened == Self.guarded + [Self.two] && bench.index.located == [Self.home, Self.two] && bench.settings.roots.map(\.title) == ["个人", "OneDrive-Personal"] && bench.settings.roots.map(\.path) == [Self.home, Self.two])
+        #expect(Set(disk.listed) == [Self.clouds] && !disk.looked.contains { $0.hasPrefix(Self.clouds) } && disk.stuckCalls == 0)
+    }
+    @Test(arguments: [FolderLook?.none, .missing, .denied, .offline]) func 网盘文件夹没有_只有点开头的_读不了_都与没装一样(_ look: FolderLook?) async throws {
+        bench.spotlight.set { $0.missing = nil }; disk.lead(Self.cloud); disk.mount(Self.drive)
+        if let look { disk.folder(Self.one); disk.open(Self.clouds, look) } else { disk.put(Self.clouds + "/.DS_Store") }
+        let answer = open(); await answer.task?.value
+        #expect(answer.isDone && answer.batches.count == 2 && answer.last?.notices.count == 1 && options(answer).map(\.title) == ["整个个人文件夹", "iCloud 云盘", "归档盘"])
+    }
+    @Test func 网盘那一层不答复时先画别的_答了再补() async throws {
+        bench.spotlight.set { $0.missing = nil }; disk.mount(Self.drive); disk.folder(Self.one); disk.stick(Self.clouds); defer { disk.unstick() }
+        let answer = open(); #expect(await eventually { answer.isDone } && options(answer).map(\.title) == ["整个个人文件夹", "归档盘"] && disk.stuckCalls == 1)
+        disk.unstick(); #expect(await eventually { options(answer).map(\.title) == ["整个个人文件夹", "Dropbox", "归档盘"] })
     }
     @Test func 取消整个个人文件夹_多出三处_收起后还记得() async throws {
         bench.spotlight.set { $0.missing = nil }; disk.lead(Self.cloud); let sessions = [UUID(), UUID()]

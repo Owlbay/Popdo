@@ -34,6 +34,8 @@ private let files = "Packages/Toolkit/Sources/Plugins/Search/Files", common = "P
             try draw("文件" + suffix) { Offscreen.host(FilesSection(context: context), width: width) }
             try draw("不查找" + suffix) { Offscreen.host(ExcludeSection(context: context).frame(width: width)) }
         }
+        bench.settings = FilesSettings()
+        for (suffix, width) in [("", CGFloat(588)), ("-最窄", 362)] { try draw("不查找-默认" + suffix) { Offscreen.host(ExcludeSection(context: context).frame(width: width)) } }
         try draw("添加排除项") { Offscreen.host(ExcludePopover(rules: .constant(ExcludeRule.defaults))) }
         context.close()
     }

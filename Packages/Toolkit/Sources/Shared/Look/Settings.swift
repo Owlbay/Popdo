@@ -79,9 +79,21 @@ public struct CardGroupAddButton: View {
     private let name: String, run: () -> Void
     public init(_ name: String, run: @escaping () -> Void) { self.name = name; self.run = run }
 
-    public var body: some View {
+    public var body: some View { CardGroupButton(symbol: "plus", name: name, run: run) }
+}
+/// 卡片组标题行右侧的「恢复默认…」，排在加号左边。与默认不同时才放上来，点了先问再改。
+public struct CardGroupRestoreButton: View {
+    private let run: () -> Void
+    public init(run: @escaping () -> Void) { self.run = run }
+
+    public var body: some View { CardGroupButton(symbol: "arrow.uturn.backward", name: tr("恢复默认…"), run: run) }
+}
+private struct CardGroupButton: View {
+    let symbol: String, name: String, run: () -> Void
+
+    var body: some View {
         Button(action: run) {
-            Image(systemName: "plus").font(.system(size: 12)).frame(width: 26, height: 22)
+            Image(systemName: symbol).font(.system(size: 12)).frame(width: 26, height: 22)
                 .background(.control, in: .rect(cornerRadius: 6)).outline(6).contentShape(.rect(cornerRadius: 6))
         }.buttonStyle(.plain).help(name).accessibilityLabel(name)
     }

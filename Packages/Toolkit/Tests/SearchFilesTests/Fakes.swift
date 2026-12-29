@@ -97,7 +97,12 @@ final class FakeDisk: FileDisk {
     var looked: [String] { state.withLock { $0.looked } }
     var listed: [String] { state.withLock { $0.listed } }
     func head(_ path: String, _ count: Int) -> Data? { state.withLock { Data(($0.texts[path] ?? "").utf8.prefix(count)) } }
-    func names(in folder: String) -> [String]? { state.withLock { $0.listed.append(folder); return $0.items.keys.filter { ($0 as NSString).deletingLastPathComponent == folder }.map { ($0 as NSString).lastPathComponent } } }
+    /// 用 `open` 写明打不开的读不了。
+    func names(in folder: String) -> [String]? {
+        wait(folder)
+        let isUnreadable = switch looks.withLock({ $0[folder] }) { case nil, .found: false; default: true }
+        return state.withLock { $0.listed.append(folder); return isUnreadable ? nil : $0.items.keys.filter { ($0 as NSString).deletingLastPathComponent == folder }.map { ($0 as NSString).lastPathComponent } }
+    }
     func look(_ path: String) -> FileLook { wait(path); return state.withLock { $0.looked.append(path); return $0.items[path] ?? .missing } }
 }
 

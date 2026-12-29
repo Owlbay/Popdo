@@ -46,8 +46,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     private var hasProgress = false, isFollowing = false
     /// 系统搜索上次问到开没开，nil 是没问过。只决定刚打开那一刻先画什么；查询用的是 `indexed`。
     private var isSystemOn: Bool?
-    /// 选目录卡上的位置：插着的盘、iCloud 云盘在不在（上次问到的），与「选其他…」加进来的。
-    private var volumes: [String] = [], hasCloud = false, others: [String] = []
+    /// 选目录卡上的位置：现成的（上次问到的），与「选其他…」加进来的。
+    private var ready = ReadyPlaces(), others: [String] = []
     /// 「固定」一组里已经找到、核对过的，动作照它做，凭行号认。面板先收起、动作后做，所以收起时不清，下次列出来时才清。
     private var located: [String: FileHit] = [:]
     /// 列着的时候改名、移动过的，行号不跟着变：现在的编号对行号。
@@ -318,13 +318,15 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             if run.pending.isEmpty { if isWanted(run), old != (run.needsFolders, picks) { publish(run) } } else { finish(run, .names) }
         }
     }
-    /// 有哪些盘、iCloud 云盘在不在：要画选目录卡、列去处、说哪里没查时才问。答得慢的先不写，答了再补。
+    /// 有哪些盘、iCloud 云盘在不在、有哪些网盘：要画选目录卡、列去处、说哪里没查时才问。答得慢的先不写，答了再补。
     /// - Returns: 还没答的。
     @discardableResult private func askPlaces(_ run: FileSearch) async -> [Task<Void, Never>] {
         guard let disk = try? context.service(.fileDisk) else { return [] }
-        async let drives = ask("volumes", run, { disk.volumes() }) { $0.volumes = $1; run.volumes = $1 }
-        async let cloud = ask("cloud", run, { disk.leadsToFolder(FolderNames.cloud) }) { $0.hasCloud = $1; run.hasCloud = $1 }
-        return await [drives, cloud].compactMap(\.self)
+        async let drives = ask("volumes", run, { disk.volumes() }) { $0.ready.volumes = $1; run.ready.volumes = $1 }
+        async let cloud = ask("cloud", run, { disk.leadsToFolder(FolderNames.cloud) }) { $0.ready.hasCloud = $1; run.ready.hasCloud = $1 }
+        // 去处里不列网盘，不必问，也不必等。
+        async let clouds = run.mode == .spots ? nil : ask("clouds", run, { disk.names(in: ReadyPlaces.cloudStorage) }) { $0.ready.setCloudDrives($1); run.ready.setCloudDrives($1) }
+        return await [drives, cloud, clouds].compactMap(\.self)
     }
     private func ask<T: Sendable>(_ key: String, _ run: FileSearch, _ work: @escaping @Sendable () -> T, _ take: @escaping @MainActor (FilesComponent, T) -> Void) async -> Task<Void, Never>? {
         if let found = await soon(key, work) { take(self, found); return nil }
@@ -339,7 +341,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 卡上列出的位置。勾着整个个人文件夹时，里面的三处不必再列。
     private var picks: [String] {
         var seen: Set<String> = []
-        return ([FilePlaces.home] + (isPicked(FilePlaces.home) ? [] : Self.guarded) + (hasCloud ? [FolderNames.cloud] : []) + volumes + others).filter { seen.insert($0).inserted }
+        return (ready.paths.flatMap { $0 == FilePlaces.home && !isPicked($0) ? [$0] + Self.guarded : [$0] } + others).filter { seen.insert($0).inserted }
     }
     private func isPicked(_ path: String) -> Bool { choices[path] ?? (path == FilePlaces.home || Self.guarded.contains(path)) }
 
@@ -353,7 +355,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         return SearchNotice(id: "setup", text: tr("选几个文件夹，就能按名称找文件\n只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。"), symbol: "folder",
                             button: act("start", tr("开始"), "checkmark", asksSystem: true) { this throws(ActionError) in try await this.addPicks() }, category: .files,
-                            options: picks.map { path in SearchControl(id: path, title: path == FilePlaces.home ? tr("整个个人文件夹") : FolderNames.title(of: path), isOn: isPicked(path)) { [weak self] in if let self { choices[path] = !isPicked(path) } } },
+                            options: picks.map { path in SearchControl(id: path, title: ReadyPlaces.title(of: path), isOn: isPicked(path)) { [weak self] in if let self { choices[path] = !isPicked(path) } } },
                             moreButtons: [act("decline", tr("不用"), "xmark") { this throws(ActionError) in try this.edit { $0.hasDeclinedFolders = true }; this.askAgain() },
                                           act("other", tr("选其他…"), "folder.badge.plus", opensWindow: true) { this throws(ActionError) in
                                               let path = try await this.pickFolder()

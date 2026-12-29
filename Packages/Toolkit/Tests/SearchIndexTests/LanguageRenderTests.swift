@@ -13,13 +13,16 @@ private let index = "Packages/Toolkit/Sources/Plugins/Search/Index", common = "P
     private let bench = IndexBench(), context: SettingsContext, model: FoldersModel
     private let home = URL.homeDirectory.path
 
+    private let places = FakePlaces()
+
     init() {
         context = bench.bench.settingsContext(for: "search.files")
-        model = FoldersModel(context: context, volumes: bench.world)
+        model = FoldersModel(context: context, volumes: bench.world, disk: places)
     }
     private func draw(_ name: String, made: [String] = [], _ make: () throws -> Offscreen) throws {
         #expect(try Gallery.draw("SearchIndexTests-\(name)", from: [index, common, look, "Packages/Toolkit/Sources/Core/Contracts"], made: [home + "/Documents/Contracts", "Contracts", ".git", "node_modules", ".build", "warning", "error"] + made, make) == [], "\(name)")
     }
+    private func with(_ settings: FilesSettings, _ change: (inout FilesSettings) -> Void) -> FilesSettings { var settings = settings; change(&settings); return settings }
     private func row(_ display: RootStatus.Display, _ change: (inout RootStatus) -> Void = { _ in }) -> RootStatus {
         var row = RootStatus(id: UUID(), title: "Contracts", path: "/Volumes/Contracts", display: display, count: 21_400)
         change(&row)
@@ -46,11 +49,35 @@ private let index = "Packages/Toolkit/Sources/Plugins/Search/Index", common = "P
         }
         try draw("没有目录") { Offscreen.host(FoldersSection(model), width: 588) }
     }
+    @Test func 恢复默认的按钮() async throws {
+        let relative = String(home.dropFirst())
+        for (name, others) in [("有", ["Contracts", "Archive"]), ("没有", [])] {
+            try context.preferences.save(with(FilesSettings()) { $0.roots = [RootRecord(title: "个人", path: home, volume: "主盘", relative: relative)] + others.map { RootRecord(title: $0, path: "/Volumes/\($0)", volume: $0, relative: "") } })
+            let model = FoldersModel(context: context, volumes: bench.world, disk: places)
+            for (suffix, width) in [("", CGFloat(588)), ("-最窄", 362)] { try draw("恢复按钮-\(name)\(suffix)", made: others) { Offscreen.host(FoldersSection(model).frame(width: width)) } }
+        }
+    }
     @Test func 添加目录() throws {
         model.add()
         try draw("添加目录") { Offscreen.host(AddFolderSheet(model: model)) }
         model.draft?.folder = RootRecord(title: "Contracts", path: home + "/Documents/Contracts", volume: "v", relative: "w")
         try draw("添加目录-选了") { Offscreen.host(AddFolderSheet(model: model)) }
+        model.draft = nil; context.close()
+    }
+    @Test func 添加目录的现成位置() async throws {
+        let long = "GoogleDrive-" + String(repeating: "someone.with.a.long.name", count: 3) + "@example.com"
+        let made = ["OneDrive-Personal", long]
+        for name in made { bench.world.make("\(ReadyPlaces.cloudStorage)/\(name)/Contracts") }
+        places.drives = made
+        model.add()
+        #expect(await eventually { model.choices.count == 3 })
+        for (name, suffix) in [("OneDrive-Personal", "网盘"), (long, "长名")] {
+            model.choose("\(ReadyPlaces.cloudStorage)/\(name)"); await model.work?.value
+            #expect(model.draft?.folder != nil)
+            try draw("添加目录-\(suffix)", made: made) { Offscreen.host(AddFolderSheet(model: model)) }
+        }
+        model.draft?.folder = RootRecord(title: "Contracts", path: home + "/Documents/Contracts/" + long + "/Contracts", volume: "v", relative: "w"); model.draft?.place = nil
+        try draw("添加目录-深目录", made: made) { Offscreen.host(AddFolderSheet(model: model)) }
         model.draft = nil; context.close()
     }
 }
