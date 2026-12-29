@@ -163,7 +163,7 @@ import SwiftUI
             let reveal = item.kind == .video ? [Row(id: "reveal", title: tr("在访达中显示"), symbol: "folder", job: .reveal)] : []
             return (actions.map { Row(id: $0.id.rawValue, title: $0.entryTitles[.intake] ?? $0.title, symbol: $0.symbol, job: .start($0)) } + reveal, nil)
         // 恢复模式下开了也不运行。
-        case .closed(let id) where !access.isRecovering(): return ([], Gap(text: tr("\(title(of: id))未开启"), component: id))
+        case .closed(let id) where !access.isRecovering(): return ([], Gap(text: tr("\(title(of: id).spaced)未开启"), component: id))
         case .closed, .none: return (plain, plain.isEmpty ? Gap(text: tr("没有能用的功能"), component: nil) : nil)
         }
     }

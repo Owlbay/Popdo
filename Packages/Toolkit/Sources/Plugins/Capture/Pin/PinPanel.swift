@@ -23,6 +23,8 @@ package final class PinPanel: NSPanel {
     /// 每次打开菜单或按下快捷键时重新列出，编辑器停用后「再次编辑」因此自然消失（PIN-03）。
     var fill: () -> [NSMenuItem] = { [] }
     var onClose: () -> Void = {}, onFocus: () -> Void = {}, onBlur: () -> Void = {}, onCycle: (_ forward: Bool) -> Void = { _ in }
+    /// 双击。没有别的可做就返回假，照常当作拖动。
+    var onOpen: () -> Bool = { false }
     /// 指针移入或离开；位置或大小变了；菜单开着或收起；点了「取消穿透」。
     var onHover: (Bool) -> Void = { _ in }, onMove: () -> Void = {}, onResize: () -> Void = {}, onMenu: (_ isOpen: Bool) -> Void = { _ in }, onExitThrough: () -> Void = {}
 
@@ -55,10 +57,12 @@ package final class PinPanel: NSPanel {
         actions.autoenablesItems = false
         delegate = self
     }
-    override package var canBecomeKey: Bool { !Self.isYielding }
-    private static var isYielding = false
+    override package var canBecomeKey: Bool { Self.yields == 0 && !isEditing }
+    private static var yields = 0
     /// 收起正拿着键盘的窗口时，系统会把键盘交给下一张贴图；这一刻都不接，键盘才回到原应用。
-    static func yielding(_ body: () -> Void) { isYielding = true; body(); isYielding = false }
+    static func yielding(_ body: () -> Void) { yields += 1; body(); yields -= 1 }
+    /// 同上，一直管到这一轮做完：收窗的那边接下来还会再收一次、再关一次，每一次系统都会重新挑人。
+    private static func yieldingThisTurn(_ body: () -> Void) { yields += 1; body(); Task { yields -= 1 } }
     override package var canBecomeMain: Bool { false }
     /// 系统默认会把窗口推离菜单栏，长图因此看不到顶。
     override package func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -117,6 +121,7 @@ package final class PinPanel: NSPanel {
         base = size.scaled(1 / zoom)
         apply(PinLayout.scaled(frame, to: size, around: anchor))
     }
+    func isReachable(share: CGFloat) -> Bool { PinLayout.rescued(frame, in: areas(), share: share) == frame }
     /// 够不着时收回来，见 `PinLayout.rescued`。
     func rescue(share: CGFloat = 0) {
         let safe = PinLayout.rescued(frame, in: areas(), share: share)
@@ -137,8 +142,22 @@ package final class PinPanel: NSPanel {
 
     /// 有询问或保存面板时排在它后面，否则到最前。只降层级不够：同一层里后显示的仍会压在上面。
     func show() { if let ceiling = ceiling() { order(.below, relativeTo: ceiling) } else { orderFrontRegardless() } }
-    func hide() { board.isHovered = false; orderOut(nil) }   // 藏起来的窗口收不到指针移出
-    package func focus() { makeKeyAndOrderFront(nil); show() }
+    func hide() {
+        board.isHovered = false   // 藏起来的窗口收不到指针移出
+        Self.yielding { orderOut(nil) }
+    }
+    /// 用键盘选中，画出选中框。
+    package func focus() { isKeyboardDriven = true; takeKey() }
+    /// 只接过键盘，选中框照旧。正在编辑时键盘归画布。
+    func takeKey() {
+        if isEditing { show(); cover?.makeKey() } else { makeKeyAndOrderFront(nil); show() }
+    }
+    /// 正在用键盘操作。选中框只在这时出现：它是另一扇窗，鼠标拖动时跟不紧贴图。
+    private var isKeyboardDriven = false { didSet { if isKeyboardDriven != oldValue { updateMarks() } } }
+    override package func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { isKeyboardDriven = false }   // 赶在系统接管拖动之前收起
+        super.sendEvent(event)
+    }
     /// 把键盘还给原应用。系统没有「放弃键盘」的调用，收起再显示即可，子窗口会跟着收起、跟着回来。
     private func yieldKey() {
         Self.yielding { orderOut(nil) }
@@ -154,13 +173,47 @@ package final class PinPanel: NSPanel {
         updateMarks()
     }
     /// 选中框与穿透的标记跟到现在的位置。
-    func updateMarks() { marks.update(on: self, isFocused: isKeyWindow, isThrough: isThrough, in: area) }
+    func updateMarks() { marks.update(on: self, isFocused: isKeyWindow && isKeyboardDriven && !isEditing, isThrough: isThrough && !isEditing, in: area) }
+
+    // MARK: 直接编辑
+
+    /// 编辑那边正在上面盖着画布。贴图自己的操作都停用，也不接键盘。
+    private(set) var isEditing = false
+    /// 盖着的画布。只当普通窗口用，不认得它的类型；贴图藏起时系统可能不留着父子关系，所以另记一份。
+    private(set) weak var cover: NSWindow?
+    private var opacity: CGFloat = 1
+    /// 编辑中按 100% 显示，做完恢复。
+    func beginEditing() {
+        isEditing = true
+        board.isHovered = false
+        opacity = alphaValue; alphaValue = 1
+        updateMarks()
+    }
+    /// 画布盖着时指针进出不一定收得到，期间工具条也可能去过别的贴图，所以记着的进出不算数，按现在指没指着重报一遍。
+    func endEditing(isPointed: Bool) {
+        isEditing = false; cover = nil
+        alphaValue = opacity
+        updateMarks()
+        board.isHovered = false; board.isHovered = isPointed
+    }
+    func show(_ image: ImageRef) { if case .image(let view) = board.body { view.show(image) } }
+    private func isOwn(_ child: NSWindow) -> Bool { child is PinSidePanel || child === toast.panel }
+    override package func addChildWindow(_ child: NSWindow, ordered place: NSWindow.OrderingMode) {
+        super.addChildWindow(child, ordered: place)
+        if isEditing, !isOwn(child) { cover = child }
+    }
+    /// 画布摘下来就是要收了。它正拿着键盘时在这里先藏好，键盘才回到原应用，不落到别的贴图上。
+    override package func removeChildWindow(_ child: NSWindow) {
+        super.removeChildWindow(child)
+        if !isOwn(child), child.isKeyWindow { Self.yieldingThisTurn { child.orderOut(nil) } }
+    }
     func dismiss() {
         fill = { [] }; onClose = {}; onFocus = {}; onBlur = {}; onCycle = { _ in }; areas = { [] }; ceiling = { nil }
-        onHover = { _ in }; onMove = {}; onResize = {}; onMenu = { _ in }; onExitThrough = {}
+        onOpen = { false }; onHover = { _ in }; onMove = {}; onResize = {}; onMenu = { _ in }; onExitThrough = {}
         toast.dismiss()
         board.clear()
         close()
+        isEditing = false; cover = nil   // 还在等画布完成的不用再等
         marks.remove()   // 放在最后：关闭时交出键盘还会更新一次标记
     }
     /// 贴图没有自己的工具栏，操作结果在旁边短暂显示，并读给旁白。
@@ -178,6 +231,7 @@ package final class PinPanel: NSPanel {
     /// 菜单里的快捷键就是贴图的快捷键，只写一处。
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
+        if isEditing { return false }
         if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "k" {
             openMenu(at: menuPoint, in: board)
             return true
@@ -186,6 +240,8 @@ package final class PinPanel: NSPanel {
         return actions.performKeyEquivalent(with: event)
     }
     override package func keyDown(with event: NSEvent) {
+        if isEditing { return }
+        isKeyboardDriven = true
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         switch event.keyCode {
         case 123: nudge(-step, 0)
@@ -237,7 +293,8 @@ final class PinMenuItem: NSMenuItem {
 /// 贴图下沿的一行提示，几秒后自己消失。作为子窗口跟着贴图移动和隐藏；再小的贴图也放得下。
 /// 贴图已经关掉时单独显示在原处。
 @MainActor final class PinToast {
-    private var panel: NSPanel?, timer: Task<Void, Never>?
+    private(set) var panel: NSPanel?
+    private var timer: Task<Void, Never>?
     private(set) var text: String?
 
     func show(_ text: String, over place: CGRect, in area: CGRect, on pin: NSPanel? = nil, isError: Bool) {
@@ -250,8 +307,8 @@ final class PinMenuItem: NSMenuItem {
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.ignoresMouseEvents = true
         panel.animationBehavior = .none
         panel.contentView = back
+        self.panel = panel   // 先记下：贴图靠它分清是自己的提示还是画布
         if let pin { pin.addChildWindow(panel, ordered: .above) } else { panel.level = .floating; panel.orderFrontRegardless() }
-        self.panel = panel
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         timer = Task { [weak self] in

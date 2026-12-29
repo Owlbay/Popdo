@@ -99,7 +99,7 @@ import Words
                 let rig = try Rig(), result = try await rig.finished()
                 let view = DoneView(result.picture, owner: rig.bench.ledger.host, note: "Too tall for one image. Save it in parts.")
                 view.buttons = [FloatingBarButton("Save in Parts…", key: "⌘S") {}]
-                view.toast = .init(.failure, "Couldn’t Finish “Text Recognition”: The area is too large. Select a smaller one.", buttons: [.init("Dismiss", symbol: "xmark") {}])
+                view.toast = .init(.failure, "Couldn’t Finish “Recognize Text in Area”: The area is too large. Select a smaller one.", buttons: [.init("Dismiss", symbol: "xmark") {}])
                 for size in [DoneView.size, CGSize(width: 640, height: 420)] {
                     _ = Offscreen.host(view, width: size.width, height: size.height)
                     view.needsLayout = true; view.layoutSubtreeIfNeeded()

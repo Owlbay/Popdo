@@ -80,26 +80,47 @@ public struct ToggleTag: View {
         .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
     }
 }
-/// 输入行下面的一排类别，选中的垫灰底。
+/// 输入行左侧的模式，选中的垫灰底，右边一道竖线隔开打字的地方。给的宽度放不下全部时只留选中的那一个，点它弹出全部。
 public struct CategoryTabs<ID: Hashable>: View {
-    public static var height: CGFloat { 36 }
     private let items: [(id: ID, title: String)], selection: ID, help: String, select: (ID) -> Void
-    /// - Parameter help: 停在哪一类上都写这句，如换类别的按键。
+    /// - Parameter help: 停在哪一个上都写这句，如换模式的按键。
     public init(_ items: [(id: ID, title: String)], selection: ID, help: String = "", select: @escaping (ID) -> Void) { self.items = items; self.selection = selection; self.help = help; self.select = select }
 
     public var body: some View {
-        HStack(spacing: 2) {
-            ForEach(items, id: \.id) { item in
-                let isSelected = item.id == selection
-                Button { select(item.id) } label: {
-                    Text(item.title).font(.system(size: 13, weight: isSelected ? .medium : .regular)).foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.quiet))
-                        .padding(.horizontal, 10).frame(height: 24).background(isSelected ? Color.controlStrong : .clear, in: .rect(cornerRadius: 6)).contentShape(Rectangle())
+        ViewThatFits(in: .horizontal) {
+            divided {
+                HStack(spacing: 2) {
+                    ForEach(items, id: \.id) { item in
+                        let isSelected = item.id == selection
+                        Button { select(item.id) } label: { tab(item.title, isSelected: isSelected) }
+                            .buttonStyle(.plain).help(help).accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
                 }
-                .buttonStyle(.plain).help(help).accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityElement(children: .contain).accessibilityLabel(tr("模式"))
             }
+            divided { menu }
         }
-        .padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height, alignment: .top)
-        .accessibilityElement(children: .contain).accessibilityLabel(tr("类别"))
+    }
+    private var menu: some View {
+        let title = items.first { $0.id == selection }?.title ?? ""
+        return Menu {
+            Picker(tr("模式"), selection: Binding(get: { selection }, set: { select($0) })) {
+                ForEach(items, id: \.id) { Text($0.title).tag($0.id) }
+            }.pickerStyle(.inline).labelsHidden()
+        } label: { tab(title, isSelected: true, opens: true) }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(help)
+        .accessibilityLabel(tr("模式")).accessibilityValue(title)
+    }
+    private func tab(_ title: String, isSelected: Bool, opens: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 13, weight: isSelected ? .medium : .regular))
+            if opens { Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).accessibilityHidden(true) }
+        }
+        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.quiet)).lineLimit(1).fixedSize()
+        .padding(.horizontal, 10).frame(height: 24).background(isSelected ? Color.controlStrong : .clear, in: .rect(cornerRadius: 6)).contentShape(Rectangle())
+    }
+    private func divided(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 10) { content(); Divider().frame(height: 20).accessibilityHidden(true) }.fixedSize()
     }
 }
 /// 列表里一组的名称。

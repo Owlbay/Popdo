@@ -37,6 +37,9 @@ import Words
     /// 拖动中的对象，松开才写进文档。
     @ObservationIgnored private(set) var draft: Mark?
 
+    /// 「显示水印」没有被关掉。没有文字时文档里存不下水印，所以另记。
+    private var wantsWatermark = true
+
     // 只供界面显示，由窗口控制器维护。
     var notice: Notice?
     var isCopying = false
@@ -53,6 +56,10 @@ import Words
     @ObservationIgnored var endTyping: () -> Void = {}
     @ObservationIgnored var restyleTyping: () -> Void = {}
     @ObservationIgnored var updateGhost: () -> Void = {}
+    /// 键盘交还画布。
+    @ObservationIgnored var takeFocus: () -> Void = {}
+    /// 接到水印的文字框：组到一半的字按原样上屏，不丢。
+    @ObservationIgnored var endLabel: () -> Void = {}
 
     init(title: String, fileName: String, backdrop: Backdrop, tool: Tool, target: ScreenTarget?, styles: StyleBook, owner: Owner) {
         self.title = title; self.fileName = fileName; self.backdrop = backdrop; self.target = target; self.styles = styles; self.owner = owner
@@ -94,7 +101,9 @@ import Words
         source.advance()
         notice = nil
         if let selection, new[selection] == nil { self.selection = nil }
-        if old.crop != new.crop { relayout() } else { new.changes(from: old).forEach { redraw($0.bounds) } }
+        if old.crop != new.crop { relayout() }
+        else if old.watermark != new.watermark { redraw(area) }   // 铺满全图，圈不出更小的范围
+        else { new.changes(from: old).forEach { redraw($0.bounds) } }
         refreshPixelations()
     }
     /// 到 `endGroup` 为止的修改合成一步。已在合并中时不重复开始。
@@ -124,6 +133,7 @@ import Words
     /// 只结束输入与合并中的修改，还没确认的裁剪框留着。
     func finishInput() {
         endTyping()
+        endLabel()
         endGroup()
     }
     func markSaved(_ document: Document) { saved = document }
@@ -135,6 +145,7 @@ import Words
         select(nil as Mark.ID?)
         self.tool = tool
         if tool == .crop { cropping = document.crop ?? full; relayout() }
+        if tool == .watermark, document.watermark == nil, wantsWatermark { isWatermarkOn = true }
         refreshPixelations()
     }
     func select(_ id: Mark.ID?) {
@@ -191,6 +202,32 @@ import Words
         get { let size = style.size; return tiers.firstIndex { abs($0.size - size) < 0.01 } }
         set { if let newValue { style.size = tiers[newValue].size } }
     }
+    /// 样式条上的水印，以单位计：图上有就是它，没有就是上次用的。打字与拖滑杆由界面合成一步，其余一改就是一步。
+    var watermark: Watermark {
+        get { document.watermark.map { $0.scaled(by: 1 / unit).checked } ?? styles.watermark }
+        set {
+            let old = watermark, isOn = isWatermarkOn
+            var next = newValue
+            if next.text == old.text, next.opacity == old.opacity {
+                finishInput()
+                next.text = watermark.text   // 组到一半的字刚上屏
+            }
+            styles.watermark = next
+            wantsWatermark = isOn
+            if isOn { change { $0.watermark = next.scaled(by: unit) } }
+        }
+    }
+    /// 这张图上显不显示。只管这张图，文字和样式仍记着。
+    var isWatermarkOn: Bool {
+        get { document.watermark != nil || wantsWatermark && styles.watermark.isBlank }
+        set {
+            finishInput()
+            let current = watermark
+            styles.watermark = current
+            wantsWatermark = newValue
+            change { $0.watermark = newValue ? current.scaled(by: unit) : nil }
+        }
+    }
     private var isBrushing: Bool {
         if case .mosaicBrush = styled?.shape { return true }
         return tool == .mosaic && styles[.mosaic].isBrush
@@ -211,7 +248,7 @@ import Words
         case .rectangle: .rectangle(rect)
         case .ellipse: .ellipse(rect)
         case .number: .number(document.nextNumber, at: last)
-        case .select, .text, .crop: nil
+        case .select, .text, .watermark, .crop: nil
         }
         return shape.map { Mark(shape: $0, ink: style.ink, size: style.size * unit) }
     }

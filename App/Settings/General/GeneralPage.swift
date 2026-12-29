@@ -9,11 +9,11 @@ struct GeneralPage: View {
     private enum Mark { case login, favorites }
     let appearance: AppearanceCenter
     /// 没有给的那几样不显示。
-    var login: LoginItemModel?, favorites: FavoritesStore?, language: LanguageCenter?, version: String?
+    var login: LoginItemModel?, favorites: FavoritesStore?, language: LanguageCenter?
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(tr("通用")) { if let version { Text(version).font(.system(size: 12)).foregroundStyle(.quiet).accessibilityLabel(tr("版本 \(version)")) } }
+            PageHeader(tr("通用"))
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: cardGroupSpacing) {
@@ -42,13 +42,13 @@ struct GeneralPage: View {
         return .init(title: FavoritesSection.title, aliases: other.words, searchNames: SearchNames(name("菜单栏常用项"), other), mark: Mark.favorites)
     }
 
-    static func entry(_ appearance: AppearanceCenter, login: LoginItemModel? = nil, favorites: FavoritesStore? = nil, language: LanguageCenter? = nil, version: String? = nil) -> SidebarEntry {
+    static func entry(_ appearance: AppearanceCenter, login: LoginItemModel? = nil, favorites: FavoritesStore? = nil, language: LanguageCenter? = nil) -> SidebarEntry {
         let items = AppearanceRows.searchItems(appearance, language: language)
             + (login?.isSupported == true ? [loginItem] : [])
             + (favorites == nil ? [] : [favoritesItem])
         let page = name("通用")
         return SidebarEntry("general", page.text, symbol: "gearshape", section: .general, searchNames: SearchNames(page), components: items) {
-            GeneralPage(appearance: appearance, login: login, favorites: favorites, language: language, version: version)
+            GeneralPage(appearance: appearance, login: login, favorites: favorites, language: language)
         }
     }
 }

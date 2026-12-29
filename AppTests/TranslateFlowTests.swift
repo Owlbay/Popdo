@@ -148,7 +148,7 @@ private struct Local: SystemTranslator {
         MenuContent(center: app.center, shortcut: { _ in nil }, runtime: app.runtime).menuNeedsUpdate(menu)
         return menu
     }
-    /// 识字、听写的结果窗里看得到哪些去处。
+    /// OCR、听写的结果窗里看得到哪些去处。
     func offers(_ kind: Content.Kind) -> [ActionID] { app.center.handoff(for: app.ledger.host).actions(at: .resultPanel, for: kind, target: nil).map(\.id) }
 }
 extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { true } else { false } } }
@@ -188,7 +188,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, permissions: permissions,
                               focus: FakeDesk().focus, secrets: ProviderBench.Drawer()), menu = NSMenu()
         MenuContent(center: app.center, shortcut: { _ in nil }, runtime: app.runtime).menuNeedsUpdate(menu)
-        #expect(menu.items.prefix { !$0.isSeparatorItem }.map(\.title) == ["搜索", "区域截图", "截图识字", "文字翻译"])
+        #expect(menu.items.prefix { !$0.isSeparatorItem }.map(\.title) == ["搜索", "区域截图", "截图 OCR", "文字翻译"])
     }
     @Test func 开着窗时引擎全关_窗跟着关_再开就是新的一扇() async throws {
         let stage = try Stage(), model = try await stage.open()
@@ -200,7 +200,7 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         #expect(await eventually { fresh.shown == "本机again" } && stage.surfaces.count == 2)
     }
 
-    // MARK: 识字、贴图
+    // MARK: OCR、贴图
 
     @Test func 从识字交来的_图改过就清掉_在途的请求也停() async throws {
         let stage = try Stage(), image = ContentSource()
@@ -502,13 +502,15 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         var landing: SettingsLanding?   // 页面一出现就会取走，在开窗那一刻记下
         stage.shell.onCall = { [unowned stage] in
             landing = app.pluginCenter.landing
+            // 「添加服务…」会弹出表单，挂上去就真的上屏了，所以不换页。怎么弹由「服务页」那一套测。
+            if landing?.adding != nil { app.pluginCenter.landing = nil; return }
             if let page = stage.shell.calls.last?.split(separator: ":").last { settings.open(String(page)) }
         }
         settings.open("translate")
 
         func names() -> [String] { elements(view).map(\.name) }
         #expect(await eventually { Set(names()).isSuperset(of: ["译成", "语言包", "管理语言包"]) }, "\(names())")
-        #expect(elements(view).contains { $0.role == "AXPopUpButton" && $0.name == "译成" }); #expect(elements(view).count { $0.name == "添加服务…" } == 2)   // 两种外接都开着，都还没有配置
+        #expect(elements(view).contains { $0.role == "AXPopUpButton" && $0.name == "译成" }); #expect(elements(view).count { $0.name == "添加服务…" } == 2)   // 两种外接都开着
         // 去了「服务」页，并停在「翻译」那一行：停下时会把去处取走。
         func arrives(_ press: () throws -> Void) async throws {
             let count = stage.shell.calls.count
@@ -519,14 +521,24 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
             settings.open("translate")
             #expect(await eventually { names().contains("语言包") })
         }
-        try await arrives { try press("添加服务…", in: view) }
+        // 两行各一个，各带自己的类型。
+        func adds() throws -> [[String]] {
+            try elements(view).filter { $0.name == "添加服务…" && $0.role == "AXButton" }.map { button in
+                press(button.node)
+                let place = try #require(landing)
+                #expect(stage.shell.calls.last == "settings:services" && place == SettingsLanding(page: "services", anchor: "translate", adding: place.adding))
+                return place.adding ?? []
+            }
+        }
+        #expect(try Set(adds()) == [["deepl", "youdao", "google", "azure", "niutrans", "libretranslate"], ["model"]])
         try await arrives { try press("服务", in: view) }
         // 面板里的两个出路。
         let model = try await stage.open()
         #expect(await eventually { model.notice?.buttons == [.changeService] || model.notice?.buttons == [.setUp] }, "\(model.phase)")
         try await arrives { model.press(.setUp) }
         try await stage.add(.deepL, preferred: true)
-        #expect(await eventually { names().count { $0 == "添加服务…" } == 1 })   // 接口那一行的收起了，模型的还在
+        for _ in 0..<50 { await Task.yield() }
+        #expect(names().count { $0 == "添加服务…" } == 2)   // 配过一家也还在
         let sending = try await stage.waiting()
         stage.wire.reply = .init(status: 403)
         sending.press(.send)
@@ -551,9 +563,12 @@ extension PanelModel { fileprivate var isDone: Bool { if case .done = phase { tr
         }
         return walk(view, 0)
     }
+    private static let pressing = Selector(("accessibilityPerformPress"))
     private func press(_ name: String, in view: NSView) throws {
-        let action = Selector(("accessibilityPerformPress"))
-        let node = try #require(elements(view).last { ($0.name == name || $0.name.hasPrefix(name + "、")) && $0.role == "AXButton" && $0.node.responds(to: action) }?.node, "\(elements(view).map { "\($0.role) \($0.name)" })")
+        press(try #require(elements(view).last { ($0.name == name || $0.name.hasPrefix(name + "、")) && $0.role == "AXButton" && $0.node.responds(to: Self.pressing) }?.node, "\(elements(view).map { "\($0.role) \($0.name)" })"))
+    }
+    private func press(_ node: NSObject) {
+        let action = Self.pressing
         _ = unsafeBitCast(node.method(for: action), to: (@convention(c) (NSObject, Selector) -> Bool).self)(node, action)
     }
 }

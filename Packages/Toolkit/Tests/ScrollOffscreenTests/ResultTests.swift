@@ -15,11 +15,11 @@ import ToolkitTestSupport
 
     @Test func 顶栏与正文的次序和位置() async throws {
         let rig = try Rig()
-        rig.handoff.offers = [ActionDescriptor(id: "ocr.text", title: "识字", accepts: [.image], entries: [.resultPanel]), ActionDescriptor(id: "capture.editor.open", title: "编辑", accepts: [.image], entries: [.resultPanel]),
+        rig.handoff.offers = [ActionDescriptor(id: "ocr.text", title: "OCR", accepts: [.image], entries: [.resultPanel]), ActionDescriptor(id: "capture.editor.open", title: "编辑", accepts: [.image], entries: [.resultPanel]),
                               ActionDescriptor(id: "capture.pin.pin", title: "钉住", accepts: [.image], entries: [.resultPanel]), ActionDescriptor(id: "record.x", title: "视频的", accepts: [.video], entries: [.resultPanel])]
         let result = try await rig.finished(), view = result.view!
         let screen = Offscreen.host(view, width: 900, height: 560)
-        #expect(view.names == ["编辑", "钉住", "识字", "保存", "复制"] && view.texts == ["360 × \(result.picture.height)"])
+        #expect(view.names == ["编辑", "钉住", "OCR", "保存", "复制"] && view.texts == ["360 × \(result.picture.height)"])
         #expect(view.overview.frame == CGRect(x: 0, y: 52, width: 150, height: 508) && view.page.image.width == 360)
         #expect(view.buttons[3].frame.size == CGSize(width: 36, height: 32) && view.buttons[4].frame.maxX == 888 && view.buttons[4].frame.minX - view.buttons[3].frame.maxX == 8)
         #expect(await soon { view.page.isLoaded && view.overview.thumbnail != nil })

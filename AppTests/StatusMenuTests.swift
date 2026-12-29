@@ -61,9 +61,9 @@ import Testing
     @Test func 首层只放常用项_其余按段进全部工具() throws {
         let app = launch(), content = MenuContent(center: app.center, shortcut: app.shortcut, runtime: app.runtime), menu = NSMenu()
         content.menuNeedsUpdate(menu)
-        #expect(menu.titles == ["搜索", "区域截图", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])
+        #expect(menu.titles == ["搜索", "区域截图", "截图 OCR", "文字翻译", "-", "全部工具", "设置…", "退出"])
         #expect(menu.tools?.titles == ["搜索", "全部快捷键", "-", "区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "-",
-                                       "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "框选取字并复制", "识别剪贴板图片", "文字翻译", "截图翻译", "-", "管理功能…"])
+                                       "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图 OCR", "框选取字并复制", "识别剪贴板图片", "文字翻译", "截图翻译", "-", "管理功能…"])
         menu.update(); menu.tools?.update()                               // 与菜单打开时一样，由系统判断每一项能不能点
         #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled && $0.image != nil } && menu.entries.allSatisfy(\.isEnabled))
         if #available(macOS 27, *) { #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.preferredImageVisibility == .visible }) }   // 否则系统会藏起图标
@@ -81,8 +81,8 @@ import Testing
         check()
         try await app.runtime.disable(["capture.shot"])
         check()
-        #expect(open(app).titles == ["搜索", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])
-        #expect(open(app).tools?.titles == ["搜索", "全部快捷键", "-", "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图识字", "框选取字并复制", "识别剪贴板图片", "文字翻译", "截图翻译", "-", "管理功能…"])
+        #expect(open(app).titles == ["搜索", "截图 OCR", "文字翻译", "-", "全部工具", "设置…", "退出"])
+        #expect(open(app).tools?.titles == ["搜索", "全部快捷键", "-", "编辑剪贴板图片", "打开图片编辑…", "从剪贴板钉住", "-", "截图 OCR", "框选取字并复制", "识别剪贴板图片", "文字翻译", "截图翻译", "-", "管理功能…"])
         // 翻译窗是公共部分，随最后一个开着的引擎一起停，不能单独关。
         try await app.runtime.disable(["capture.editor", "capture.pin", "shortcuts.map", "ocr.text", "translate.system"])
         check()
@@ -91,7 +91,7 @@ import Testing
 
     /// 只进搜索、不进菜单的，规格 B06 逐个写着。别的动作漏写菜单入口会在这里露出来。
     private static let searchOnly: Set<ActionID> = ["host.welcome", "search.apps.refresh", "search.apps.aliases", "search.files.addFolder", "search.files.pauseIndex", "search.files.resumeIndex", "record.video.recover",
-                                                  "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme"]
+                                                  "host.appearance.dark", "host.appearance.light", "host.appearance.system", "host.appearance.theme", "host.updates.check", "host.about"]
     @Test func 搜索里能直接执行的_菜单里也有_例外都写明() throws {
         let app = launch(), catalog = app.center.catalog
         try app.runtime.enable(Set(catalog.components.map(\.id)))
@@ -297,7 +297,7 @@ import Testing
         ActionDescriptor(id: "decl.open", title: "打开历史", placement: .init(.more, 1)),
         ActionDescriptor(id: "decl.pause", title: "暂停记录", symbol: "pause", placement: .init(.more, 2)),
         ActionDescriptor(id: "decl.clear", title: "清空…", symbol: "trash", placement: .init(.more, 3, section: 1)),
-        ActionDescriptor(id: "decl.fail", title: "失败", placement: .init(.more, 4), failureTitle: "没有识字"),
+        ActionDescriptor(id: "decl.fail", title: "失败", placement: .init(.more, 4), failureTitle: "没有识别"),
     ])
     init(context: ComponentContext) throws(ActionError) {}
     var holdings: [Holding] { Self.holdings }
@@ -338,7 +338,7 @@ import Testing
 @MainActor private final class Words: Component {
     static var refused: Set<ActionID> = []
     nonisolated static let manifest = ComponentManifest(id: "test.words", title: "文字", enabledByDefault: true, actions: [
-        ActionDescriptor(id: "translate.text", title: "文字翻译", placement: .init(.primary, 1)), ActionDescriptor(id: "ocr.text.region", title: "截图识字", placement: .init(.primary, 2)),
+        ActionDescriptor(id: "translate.text", title: "文字翻译", placement: .init(.primary, 1)), ActionDescriptor(id: "ocr.text.region", title: "截图 OCR", placement: .init(.primary, 2)),
         ActionDescriptor(id: "capture.shot.region", title: "区域截图", placement: .init(.primary, 3)),
     ])
     init(context: ComponentContext) throws(ActionError) {}
@@ -370,18 +370,18 @@ import Testing
     private func row(_ title: String, in menu: NSMenu?) throws -> NSMenuItem { try #require(menu?.items.first { $0.title == title }, "\(title)") }
 
     @Test func 首层四项次序固定_不可用的不列() async throws {
-        #expect(open().titles == ["搜索", "区域截图", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])   // 与组件自己排的次序无关
+        #expect(open().titles == ["搜索", "区域截图", "截图 OCR", "文字翻译", "-", "全部工具", "设置…", "退出"])   // 与组件自己排的次序无关
         try await wake("translate.text")
         Words.refused = ["ocr.text.region"]
         #expect(open().titles == ["搜索", "区域截图", "文字翻译", "-", "全部工具", "设置…", "退出"])
-        #expect(open().tools?.titles.contains("截图识字") == false)
+        #expect(open().tools?.titles.contains("截图 OCR") == false)
         try await app.runtime.disable(["test.words"])
         #expect(open().titles == ["搜索", "-", "全部工具", "设置…", "退出"])
     }
 
     @Test func 超过八个的收进子菜单_按section分段_不超过的照旧() async throws {
         let tools = open().tools
-        #expect(tools?.titles == ["搜索", "打开历史", "暂停记录", "清空…", "失败", "-", "文字翻译", "截图识字", "区域截图", "-", "窗口布局", "-", "管理功能…"])   // 没收起的不看 section
+        #expect(tools?.titles == ["搜索", "打开历史", "暂停记录", "清空…", "失败", "-", "文字翻译", "截图 OCR", "区域截图", "-", "窗口布局", "-", "管理功能…"])   // 没收起的不看 section
         let row = try row("窗口布局", in: tools)
         #expect(row.image != nil && row.badge == nil)
         // 次序号交错也只在换段处画线；`group` 不同不算换段。
@@ -494,7 +494,7 @@ import Testing
 
     @Test func 失败标题先读清单_再查旧表() {
         let catalog = app.center.catalog
-        #expect(FailureNotice.title(for: "decl.fail", in: catalog) == "没有识字" && FailureNotice.title(for: "decl.open", in: catalog) == "没有完成")
+        #expect(FailureNotice.title(for: "decl.fail", in: catalog) == "没有识别" && FailureNotice.title(for: "decl.open", in: catalog) == "没有完成")
         #expect(FailureNotice.title(for: "capture.shot.region", in: catalog) == "没截到图" && FailureNotice.title(for: "没有这个", in: catalog) == "没有完成")
     }
 

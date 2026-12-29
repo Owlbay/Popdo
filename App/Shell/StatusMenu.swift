@@ -3,6 +3,7 @@ import AppWords
 import Contracts
 import Look
 import PluginRuntime
+import Updates
 
 /// 菜单栏图标，菜单的内容见 `MenuContent`，图标该是什么样子见 `StatusIcon`。
 @MainActor final class StatusMenu: MenuContent {
@@ -12,9 +13,9 @@ import PluginRuntime
     private var shown: StatusIcon?
 
     /// - Parameter runtime: 与 `vault` 一起决定图标要不要提醒；不给就一直是待命。
-    override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil,
-         front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, front: front, restart: restart)
+    override init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil, updates: UpdateModel? = nil,
+         front: @escaping () -> ScreenTarget? = { nil }, openAbout: @escaping () -> Void = {}, restart: @escaping () -> Void = {}) {
+        super.init(center: center, shortcut: shortcut, runtime: runtime, vault: vault, favorites: favorites, updates: updates, front: front, openAbout: openAbout, restart: restart)
         item.button?.toolTip = "Popdo"
         let menu = NSMenu()
         menu.delegate = self
@@ -64,8 +65,8 @@ import PluginRuntime
     private let center: any CommandCenter
     /// 动作当前绑定的全局键，只用于显示。
     private let shortcut: (ActionID) -> KeyCombo?
-    private let runtime: PluginRuntime?, vault: PreferenceVault?, favorites: FavoritesStore?
-    private let front: () -> ScreenTarget?, restart: () -> Void
+    private let runtime: PluginRuntime?, vault: PreferenceVault?, favorites: FavoritesStore?, updates: UpdateModel?
+    private let front: () -> ScreenTarget?, openAbout: () -> Void, restart: () -> Void
     /// 这次打开时的前台窗口与后台活动。
     private var target: ScreenTarget?, activities: [(component: ComponentID, activity: Activity)] = []
     /// 开着的菜单里写着时长的行。
@@ -82,14 +83,15 @@ import PluginRuntime
     }
 
     /// - Parameter favorites: 首层的常用项；不给就是没定制过的那几项。
+    /// - Parameter updates: 有新版本时在「设置…」上面多一行，点它就更新，并用 `openAbout` 打开关于页看进度。
     /// - Parameter front: 菜单打开时取一次前台窗口，交给 `usesTarget` 的动作。
     /// - Parameter restart: 恢复模式里的「正常启动」。
-    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil,
-         front: @escaping () -> ScreenTarget? = { nil }, restart: @escaping () -> Void = {}) {
-        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.favorites = favorites; self.front = front; self.restart = restart
+    init(center: any CommandCenter, shortcut: @escaping (ActionID) -> KeyCombo?, runtime: PluginRuntime? = nil, vault: PreferenceVault? = nil, favorites: FavoritesStore? = nil, updates: UpdateModel? = nil,
+         front: @escaping () -> ScreenTarget? = { nil }, openAbout: @escaping () -> Void = {}, restart: @escaping () -> Void = {}) {
+        self.center = center; self.shortcut = shortcut; self.runtime = runtime; self.vault = vault; self.favorites = favorites; self.updates = updates; self.front = front; self.openAbout = openAbout; self.restart = restart
     }
 
-    /// 图标要不要提醒。缺权限不算：没用过的权限不该让图标一直亮着，它只在侧栏和功能页算「需要处理」。
+    /// 图标要不要提醒。有新版本不算，它只在菜单里加一行。缺权限也不算：没用过的权限不该让图标一直亮着，它只在侧栏和功能页算「需要处理」。
     var needsAttention: Bool {
         guard let runtime, let vault else { return false }
         return runtime.recovering
@@ -101,7 +103,7 @@ import PluginRuntime
         target = front(); activities = center.activities; clocks = []
         let actions = center.actions(for: .empty, target: nil, from: .menu)
         func entries(_ ids: [ActionID]) -> [NSMenuItem] { ids.compactMap { id in actions.first { $0.id == id } }.map(entry(for:)) }
-        let end = entries(["host.settings", "host.quit"])
+        let end = update + entries(["host.settings", "host.quit"])
         guard runtime?.recovering != true else {
             return fill(menu, [[line(tr("恢复模式"), symbol: "exclamationmark.triangle", run: nil)], [line(tr("正常启动"), symbol: "arrow.clockwise", run: restart)] + end])
         }
@@ -122,6 +124,11 @@ import PluginRuntime
         fill(list, ToolSection.split(listed, in: center.catalog).map(rows(for:)))
         tools.submenu = list
         fill(menu, active + [entries((favorites?.visible ?? FavoritesStore.usual).filter { !shown.contains($0) }), [tools] + end])
+    }
+    /// 「更新到 0.3.0」，没有新版本时没有这一行。
+    private var update: [NSMenuItem] {
+        guard let updates, let version = updates.menuVersion else { return [] }
+        return [line(tr("更新到 \(version.description)"), symbol: "arrow.down.to.line") { [openAbout] in openAbout(); updates.proceed() }]
     }
     func menuDidClose(_ menu: NSMenu) { clocks = [] }
     /// 菜单开着时，状态行的时长与图标一起走。
@@ -169,7 +176,7 @@ import PluginRuntime
         func row(_ status: String) -> NSMenuItem {
             line(tr("\(title) \(status)"), symbol: session.action.symbol, run: controls.contains(.reveal) || session.action.onRepeat == .reveal ? send(.reveal) : nil)
         }
-        let cancel = line(tr("取消\(title)"), symbol: "xmark") { [center] in center.cancel(id) }
+        let cancel = line(tr("取消\(title.spacedBefore)"), symbol: "xmark") { [center] in center.cancel(id) }
 
         // 没有报告过就是还在预览或等授权，此时没有可以「停止并保留」的内容，只能取消。
         guard let status = session.status else { return [row(tr("尚未开始")), cancel] }
@@ -180,9 +187,9 @@ import PluginRuntime
             Self.write(text, on: entries[0])
             clocks.append((entries[0], id))
         }
-        if status.paused, controls.contains(.resume) { entries.append(line(tr("继续\(title)"), symbol: "play.fill", run: send(.resume))) }
-        if !status.paused, controls.contains(.pause) { entries.append(line(tr("暂停\(title)"), symbol: "pause.fill", run: send(.pause))) }
-        entries.append(controls.contains(.finish) ? line(Self.finishVerbs[session.action.id] == nil ? tr("停止\(title)") : tr("完成\(title)"), symbol: "stop.fill", run: send(.finish)) : cancel)
+        if status.paused, controls.contains(.resume) { entries.append(line(tr("继续\(title.spacedBefore)"), symbol: "play.fill", run: send(.resume))) }
+        if !status.paused, controls.contains(.pause) { entries.append(line(tr("暂停\(title.spacedBefore)"), symbol: "pause.fill", run: send(.pause))) }
+        entries.append(controls.contains(.finish) ? line(Self.finishVerbs[session.action.id] == nil ? tr("停止\(title.spacedBefore)") : tr("完成\(title.spacedBefore)"), symbol: "stop.fill", run: send(.finish)) : cancel)
         return entries
     }
     private func row(for holding: Holding) -> NSMenuItem {

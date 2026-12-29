@@ -41,4 +41,6 @@ struct SettingsSection {
     /// 查找与 `.reveal(.shortcut)` 会停到这一块，并把动作编号当锚点送来（`revealAnchor`）；键帽那一处写 `.id(编号)` 就能滚到。
     var actions: [ActionID] = []
     var view: @MainActor (SettingsContext) -> AnyView
+    /// 这一块能在设置的查找里单独找到时给它；`mark` 与视图上 `searchMark(_:)` 用的是同一个值。
+    var find: SidebarEntry.Component? = nil
 }

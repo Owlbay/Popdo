@@ -4,7 +4,7 @@ import Selection
 import TranslateCommon
 import Words
 
-/// 文字翻译与截图翻译。前者每份内容一扇窗，窗口就绪即返回；后者的译文留在选区里。翻译由各引擎组件做，识字由识字组件做，这里一个都不认识。
+/// 文字翻译与截图翻译。前者每份内容一扇窗，窗口就绪即返回；后者的译文留在选区里。翻译由各引擎组件做，OCR 由 OCR 组件做，这里一个都不认识。
 public final class TranslatePanelComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
         id: "translate.panel", title: name("翻译"), enabledByDefault: true,
@@ -24,7 +24,7 @@ public final class TranslatePanelComponent: Component {
         ],
         optional: [Capability.handoff.id, Capability.clipboard.id, Capability.preferences.id, Capability.translationDirectory.id, Capability.routePreference.id, Capability.reveal.id],
         permissions: [.screenCapture: tr("截图翻译时才读取屏幕")], symbol: "translate", isShared: true)
-    /// 识字组件开着才有的记号。
+    /// OCR 组件开着才有的记号。
     private nonisolated static let reader: CapabilityID = "ocr.text"
 
     private struct Panel { let model: PanelModel, surface: any PanelSurface }

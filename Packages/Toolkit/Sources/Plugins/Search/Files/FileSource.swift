@@ -13,11 +13,11 @@ import Words
         case browsing
         /// 正在「换个目录…」；带着原来的文字。
         case choosing(String)
-        /// 什么都没写：「文件夹」列几个去处，「文件」列最近打开的。
+        /// 什么都没写：「文件夹」列几个去处，「文件」与两类都要的列最近打开的。
         case spots, blank
         /// 刚打开，「全部」里还没写字：只看要不要请用户选几个文件夹。
         case start
-        /// 问的是「应用」，又不在文件夹里：那是应用来源的事，答空。
+        /// 问的是「应用」，又不在文件夹里：那是应用来源的事，答空。要的几类里没有本来源的也是。
         case idle
     }
     /// `places`：别的都没找到，去问还有哪些地方没查。
@@ -81,15 +81,16 @@ import Words
 
         var query = FileQuery(request)
         let choosing = request.tokens.lazy.compactMap(FileToken.init).compactMap { if case .choosing(let text) = $0 { text } else { nil } }.first
-        if let choosing {
+        if Self.isElsewhere(request) { mode = .idle } else if let choosing {
             mode = .choosing(choosing)
             // 筛选是留给选好以后用的，不拿来挑文件夹。
             query.extensions = []; query.types = []; query.periods = []; query.sizes = []; query.place = nil
         } else if query.place != nil {
             mode = .browsing
             if request.category == .apps { query.category = .apps }   // 只有这里的应用归本来源
-        } else if Self.isStart(request) { mode = .start } else if request.category == .apps { mode = .idle }
-        else if request.tokens.isEmpty, request.text.allSatisfy(\.isWhitespace), let category = query.category { mode = category == .folders ? .spots : .blank }
+            // 两类都要的在这里不另筛，应用也列：进了文件夹看的是里面的全部东西。
+        } else if Self.isStart(request) { mode = .start } else if request.category == .apps || Self.isScope(of: request, outside: [.folders, .files]) { mode = .idle }
+        else if request.tokens.isEmpty, request.text.allSatisfy(\.isWhitespace), query.category != nil || request.scope != nil { mode = query.category == .folders ? .spots : .blank }
         else { mode = query.words.isEmpty && !query.hasFilters && !query.folders.isEmpty && query.category != .files ? .folders : .files }
         if mode == .folders || choosing != nil {
             query.onlyFolders = true
@@ -105,7 +106,10 @@ import Words
         }
     }
 
-    static func isStart(_ request: SearchRequest) -> Bool { request.category == nil && request.tokens.isEmpty && request.text.allSatisfy(\.isWhitespace) }
+    static func isStart(_ request: SearchRequest) -> Bool { request.isAll && request.tokens.isEmpty && request.text.allSatisfy(\.isWhitespace) }
+    /// 要的几类里没有一类是本来源的：当场答零条，索引也不必建。
+    static func isElsewhere(_ request: SearchRequest) -> Bool { isScope(of: request, outside: [.apps, .folders, .files]) }
+    private static func isScope(of request: SearchRequest, outside own: Set<SearchCategory>) -> Bool { request.category == nil && request.scope?.isDisjoint(with: own) == true }
 
     // MARK: 问哪几路
 
@@ -138,13 +142,17 @@ import Words
     /// 从没选过目录、系统搜索又没开，要请用户选几个。
     var needsFolders: Bool { mayNeedFolders && isSystemOff }
     /// 只差系统搜索开没开。看的都是偏好。
-    var mayNeedFolders: Bool { mode != .browsing && hasIndex && roots.isEmpty && settings.roots.isEmpty && (request.category != nil || !settings.hasDeclinedFolders) }
+    var mayNeedFolders: Bool { mode != .browsing && hasIndex && roots.isEmpty && settings.roots.isEmpty && (!request.isAll || !settings.hasDeclinedFolders) }
+    /// 要几类的、还没写字：一个最近打开过的也没有时，就请用户选目录。
+    var offersFolders: Bool { mode == .blank && request.scope != nil && mayNeedFolders }
+    /// 打开过的真的都看过了，不是等得太久先算答完。没看完就说不准有没有，不出卡，免得一闪又撤掉。
+    var hasSeenOpened = false
 
     func plan() -> Set<Step> {
         switch mode {
         case .idle: return []
         case .start: if mayNeedFolders, indexed == nil { pending = [.names] }; return pending
-        case .blank: break
+        case .blank: if offersFolders { pending = [.names] }   // 太短，只看系统搜索开没开，不真去查
         case .spots: pending = [.spots]
         case .browsing: if unreadable == nil { pending = goesDeeper ? [.level, .index, .names, .walk] : [.level] }
         case .files, .folders, .choosing:
@@ -204,6 +212,8 @@ import Words
         // 点开头的文件夹里面，系统搜索多半不收，却不会说。
         return indexed?.isEmpty != false || level.contents.path.contains("/.")
     }
+    /// 索引答得再肯定也不含应用。没有系统搜索时，要另外往下找一遍；筛选只要别的，就不必找。
+    var missesApps: Bool { query.category == nil && query.types.isEmpty && query.sizes.isEmpty && (query.extensions.isEmpty || query.extensions.contains { $0.lowercased() == "app" }) }
     /// 索引答得上来。这个文件夹本身被规则略过了的，它答的「没有」不算数，见 `FilesComponent.goDeeper`。
     var isAnswered: Bool { hasAnswer && (!answer.hits.isEmpty || !answer.counts.isEmpty && answer.counts.values.allSatisfy(\.isExact)) }
     /// 还没扫完，过一会儿再问能多出来。
@@ -358,6 +368,7 @@ import Words
     func publishControls(_ actions: Actions) { if showsFilter { update(SearchBatch(items: [], isFinal: false, controls: controls(actions))) } }
     func publish(_ actions: Actions) {
         let isDone = pending.isEmpty
+        if mode == .idle, request.scope != nil { return update(SearchBatch(items: [], isFinal: true)) }
         if mode == .start { return update(SearchBatch(items: pins.map(actions.pinned), isFinal: isDone, notices: needsFolders ? [actions.setup()] : [])) }
         if let unreadable { return update(SearchBatch(items: [], isFinal: true, emptyActions: emptyActions(unreadable, actions), emptyText: Self.text(unreadable), place: movedPlace)) }
         var items = rows(actions)
@@ -449,10 +460,15 @@ import Words
     }
     /// 更深处的应用索引里没有，系统搜索查过、或当场往下找过，才数得准。
     private var sawApps: Bool { !goesDeeper || hasWalked || indexed?.isEmpty == false && !isTooShort }
-    /// 只看一类时名额用满了，后面还有：没有组末的「200+」，要在底栏说。浏览时这一层另算，只有更深的占名额。
+    /// 不分组时名额用满了，后面还有：没有组末的「200+」，要在底栏说。浏览时这一层另算，只有更深的占名额。
     private func isFull(_ items: [SearchResult]) -> Bool {
-        guard let category = request.category, mode == .files || mode == .folders || mode == .browsing, items.count(where: { mode != .browsing || $0.isDeeper }) >= FileMerge.kept else { return false }
-        return found.paths.count > items.count || cut.contains(category) || answer.counts[category]?.isExact == false
+        guard mode == .files || mode == .folders || mode == .browsing else { return false }
+        func isFull(_ category: SearchCategory, _ items: [SearchResult], of count: @autoclosure () -> Int) -> Bool {
+            items.count(where: { mode != .browsing || $0.isDeeper }) >= FileMerge.kept && (count() > items.count || cut.contains(category) || answer.counts[category]?.isExact == false)
+        }
+        if let category = request.category { return isFull(category, items, of: found.paths.count) }
+        // 几类混着排，各有各的名额：有一类满了就算。
+        return request.scope?.contains { category in isFull(category, items.filter { $0.category == category }, of: found.paths.count { found[$0]?.category == category }) } ?? false
     }
     private func status(_ items: [SearchResult]) -> String? {
         let isFull = isFull(items)
@@ -478,7 +494,7 @@ import Words
     // MARK: 筛选
 
     /// 对命令和应用没有用（决策 8）。正在选目录时也没有：那些条件是留给选好以后的。
-    private var showsFilter: Bool { switch mode { case .browsing: true; case .files, .folders, .spots, .blank: request.category != nil; case .start, .idle, .choosing: false } }
+    private var showsFilter: Bool { switch mode { case .browsing: true; case .files, .folders, .spots, .blank: !request.isAll; case .start, .idle, .choosing: false } }
     private func filterMenu(_ actions: Actions) -> [SearchResult.Action] {
         func group(_ id: String, _ title: String, _ items: [SearchResult.Action]) -> SearchResult.Action { SearchResult.Action(id: id, title: title, symbol: "", effect: .submenu { items }) }
         // 照编号取：没有这一种写法时就不列它，不会列出一个对不上的。
@@ -514,6 +530,7 @@ import Words
     // MARK: 说明
 
     private func notices(_ actions: Actions, isEmpty: Bool) -> [SearchNotice] {
+        if mode == .blank, isEmpty, offersFolders, needsFolders, hasSeenOpened || known.isEmpty { return [actions.setup()] }
         if mode == .spots || mode == .blank || mode == .idle { return [] }
         var notices: [SearchNotice] = []
         func say(_ id: String, _ text: String, symbol: String = "exclamationmark.triangle", _ button: SearchResult.Action? = nil) { notices.append(SearchNotice(id: id, text: text, symbol: symbol, button: button, category: .files)) }
@@ -567,7 +584,7 @@ import Words
     }
     /// 别的来源有结果、这里一条也没有时的那行小字。一个目录都没加的不说：那时有选目录的卡，点过「不用」的只在「文件」「文件夹」里提示。
     private func missNotice(_ actions: Actions) -> SearchNotice? {
-        guard request.category == nil, mode == .files, !isTooShort, missesHome, hasIndex, !roots.isEmpty, failure == nil, answer.incomplete.isEmpty else { return nil }
+        guard request.isAll, mode == .files, !isTooShort, missesHome, hasIndex, !roots.isEmpty, failure == nil, answer.incomplete.isEmpty else { return nil }
         return SearchNotice(id: "miss", text: tr("没找到文件，个人文件夹没查"), symbol: "", button: actions.addFolder, category: .files)
     }
 

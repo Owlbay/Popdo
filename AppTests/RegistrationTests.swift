@@ -44,7 +44,7 @@ private struct Text: ExternalAdapter {
 
     @Test func 十个功能的次序与类别() {
         let headers = Composition.pluginHeaders
-        #expect(headers.map(\.title) == ["搜索", "截图", "剪贴板", "识字", "翻译", "语音输入", "录制", "窗口", "鼠标", "查快捷键"])
+        #expect(headers.map(\.title) == ["搜索", "截图", "剪贴板", "OCR", "翻译", "语音输入", "录制", "窗口", "鼠标", "查快捷键"])
         #expect(headers.map(\.order) == [5, 10, 20, 40, 50, 60, 70, 80, 85, 90])
         #expect(headers.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil })
         // 除了鼠标都归了类，它用功能名自成一组，快捷键页和菜单照样有地方放它的动作。
@@ -71,7 +71,7 @@ private struct Text: ExternalAdapter {
         let app = try launch(Composition.registrations + [extra]), model = app.makeSettings(autosaveName: "").model
         app.pluginCenter.start(); defer { app.pluginCenter.stop() }
         let features = Composition.plugins.map(\.id.rawValue)
-        let general = ["general", "hotkeys", "services", "permissions", "running"]
+        let general = ["general", "hotkeys", "services", "permissions", "running", "about"]
         #expect(!features.isEmpty && model.entries.map(\.id) == general + ["extra"] + features)
         app.liveOccupancy = { .cancelled }
         #expect(model.entries.map(\.id) == general + features)   // 每次现取，页面能随状态进出
@@ -86,7 +86,7 @@ private struct Text: ExternalAdapter {
         // 登记的先后故意与侧栏相反；下段放一页与「快捷键」同号的，它不该被提到前面。
         let extra = [page("other"), page("running"), page("z", .feature), page("hotkeys", .feature), page("services"), page("general")]
         let app = try launch(extra, plugins: []), model = app.makeSettings(autosaveName: "").model
-        let upper = ["general", "hotkeys", "services", "permissions", "running", "other"]
+        let upper = ["general", "hotkeys", "services", "permissions", "running", "about", "other"]
         #expect(model.entries.map(\.id) == upper + ["z", "hotkeys"])
         model.open("features"); defer { model.close() }   // 「功能」总页临时列出时在最前
         #expect(model.entries.map(\.id) == ["features"] + upper + ["z", "hotkeys"])

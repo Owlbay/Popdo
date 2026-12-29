@@ -36,7 +36,7 @@ let package = Package(
             "Providers",
             "LiveCapture",
             "ScrollEvents",
-            "ActivityLedger", "LoginItem",
+            "ActivityLedger", "LoginItem", "Updates",
             "KeyDirectory",
             "SearchCommon", "SearchApps", "SearchFiles", "SearchIndex",
             "CaptureCommon",
@@ -44,6 +44,7 @@ let package = Package(
             "CaptureEditor",
             "CapturePin",
             "CaptureScroll",
+            "CaptureShelf",
             "ClipboardHistory",
             "OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal",
             "TranslateCommon", "TranslatePanel", "TranslateSystem", "TranslateModel", "TranslateAPI", "TranslateDeepL", "TranslateYoudao",
@@ -55,6 +56,7 @@ let package = Package(
             "ShortcutsMap",
         ]),
         .executable(name: "stagecheck", targets: ["StageCheckTool"]),
+        .executable(name: "releasetool", targets: ["ReleaseTool"]),
     ],
     targets: [
         core("Contracts", []),
@@ -82,6 +84,7 @@ let package = Package(
         service("ScrollEvents"),
         core("ActivityLedger"),
         service("LoginItem"),
+        service("Updates"),
         service("KeyDirectory", ["SystemKeys", "MenuKeys"]),
         component("SearchCommon", path: "Search/Common", services: ["Look"]),
         component("SearchApps", path: "Search/Apps", services: ["SearchCommon", "Look"]),
@@ -92,6 +95,7 @@ let package = Package(
         component("CaptureEditor", path: "Capture/Editor", services: ["CaptureCommon", "Look"]),
         component("CapturePin", path: "Capture/Pin", services: ["Look"]),
         component("CaptureScroll", path: "Capture/Scroll", services: ["CaptureCommon", "LiveCapture", "Look"]),
+        component("CaptureShelf", path: "Capture/Shelf", services: ["Look"]),
         component("ClipboardHistory", path: "Clipboard/History", services: ["Look"]),
         component("OCRCommon", path: "OCR/Common"),
         component("OCRVision", path: "OCR/Vision", services: ["OCRCommon", "Selection", "Look"]),
@@ -176,6 +180,10 @@ let package = Package(
         tests("ScrollEventsTests", ["ScrollEvents"]),
         tests("ActivityLedgerTests", ["ActivityLedger"]),
         tests("LoginItemTests", ["LoginItem", "Words"]),
+        tests("UpdatesTests", ["Updates"]),
+        // 发版用的命令行工具（scripts/release），清单与验签跟应用用同一份。应用链接不到。
+        .executableTarget(name: "ReleaseTool", dependencies: ["Updates"], path: "Tests/ReleaseTool"),
+        tests("ReleaseToolTests", ["ReleaseTool", "Updates"]),
         tests("KeyDirectoryTests", ["KeyDirectory", "SystemKeys", "MenuKeys"]),
         tests("SearchCommonTests", ["SearchCommon", "Look"]),
         tests("SearchAppsTests", ["SearchApps", "SearchCommon", "Look"]),
@@ -187,6 +195,9 @@ let package = Package(
         tests("CaptureScrollTests", ["CaptureScroll", "CaptureCommon", "LiveCapture", "Look"]),
         // 长截图里不必显示窗口就能查的部分：拼接规则、分块、概览栏，随时能跑。
         tests("ScrollOffscreenTests", ["CaptureScroll", "CaptureCommon", "WorkBudget", "LiveCapture", "Look"]),
+        tests("CaptureShelfTests", ["CaptureShelf", "Look"]),
+        // 拖放架：窗口全用替身，随时能跑。
+        tests("ShelfOffscreenTests", ["CaptureShelf", "Look"]),
         // 规则与存储随时能跑；要建组件实例的另放。
         tests("ClipboardHistoryTests", ["ClipboardHistory"]),
         tests("ClipboardHistoryComponentTests", ["ClipboardHistory", "Look"]),

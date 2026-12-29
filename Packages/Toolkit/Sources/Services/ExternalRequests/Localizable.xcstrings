@@ -522,22 +522,22 @@
         }
       }
     },
+    "账户没开通 OCR" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR isn’t activated for this account"
+          }
+        }
+      }
+    },
     "账户没开通文本翻译" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text translation isn’t activated for this account"
-          }
-        }
-      }
-    },
-    "账户没开通识字" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text recognition isn’t activated for this account"
           }
         }
       }

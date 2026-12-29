@@ -20,6 +20,10 @@ import Testing
         #expect(Words.list(["录音", "分块", "字幕"], locale: japan) == "录音、分块、字幕" && Words.list(["录音"], locale: japan) == "录音" && Words.list([], locale: japan).isEmpty)
         #expect(Words.list(["Audio", "Chunks", "Captions"], locale: english) == "Audio, Chunks, and Captions" && Words.list(["Audio", "Chunks"], locale: english) == "Audio and Chunks")
     }
+    @Test func 名字拼进中文句子_与西文之间空一格() {
+        #expect(["OCR", "翻译", ""].map(\.spaced) == ["OCR ", "翻译", ""] && ["OCR", "截图 OCR"].map(\.spacedBefore) == [" OCR", "截图 OCR"] && "OCR".spacedInside == " OCR ")
+        #expect(Words.either(["翻译", "OCR"]) == "翻译或 OCR" && Words.either(["OCR", "翻译"]) == "OCR 或翻译" && Words.either(["OCR"]) == "OCR" && Words.either([]).isEmpty)
+    }
     @Test func 时长只到整秒_满一小时才写小时() {
         for locale in [japan, english] { #expect([0, 5.9, 134, 3599.99, 3600, 36_061].map { Words.clock(.seconds($0), locale: locale) } == ["00:00", "00:05", "02:14", "59:59", "1:00:00", "10:01:01"]) }
     }

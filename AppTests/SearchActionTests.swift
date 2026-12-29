@@ -90,9 +90,9 @@ import Testing
         model.type("报价单"); fill(row(verified: true)); #expect(model.selected?.unavailable == nil)
     }
     @Test func Esc_换词_移动_换类别_收起_都让等着的作废() async {
-        let ways: [(String, () -> Void)] = [("Esc", { self.escape() }), ("换词", { self.model.type("报价单") }), ("移动", { self.model.move(1) }), ("换类别", { self.model.choose(.files) }), ("动作层", { self.model.toggleActions(); self.model.toggleActions() }), ("收起", { self.panel.dismiss() })]
+        let ways: [(String, () -> Void)] = [("Esc", { self.escape() }), ("换词", { self.model.type("报价单") }), ("移动", { self.model.move(1) }), ("换模式", { self.model.choose(.files) }), ("动作层", { self.model.toggleActions(); self.model.toggleActions() }), ("收起", { self.panel.dismiss() })]
         for (index, way) in ways.enumerated() {
-            if model.category != nil { model.choose(nil) }
+            if model.mode != .all { model.choose(.all) }
             model.type("词\(index)"); fill(row(verified: true), row("2", verified: true)); enter()
             #expect(await eventually { gate.asked == index + 1 }, "\(way.0)"); way.1(); #expect(panel.isOpen == (way.0 != "收起"), "\(way.0)")
         }
@@ -377,7 +377,7 @@ import Testing
 
     private func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent { NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
     /// 第几行的中间，窗口坐标。
-    private func middle(of row: Int) -> CGPoint { CGPoint(x: 200, y: panel.frame.height - SearchLayout.header(of: model) - (model.blocks.first?.title == nil ? 0 : GroupHeight) - SearchLayout.padding - 44 * CGFloat(row) - 22) }
+    private func middle(of row: Int) -> CGPoint { CGPoint(x: 200, y: panel.frame.height - SearchLayout.input - (model.blocks.first?.title == nil ? 0 : GroupHeight) - SearchLayout.padding - 44 * CGFloat(row) - 22) }
     private let GroupHeight: CGFloat = 28
     @Test func 按下就复核_通过了才拖得起来_行上不拖窗口() async {
         var lifted: [NSDraggingItem] = []; panel.lift = { item, _ in lifted.append(item) }
@@ -453,7 +453,7 @@ import Testing
     @Test func 动作是旁白的自定操作_与动作层同一份() async throws {
         var folder = row("1", act("打开"), act("复制文件"), act("复制路径"), act("改名", "改名…", as: .edit(SearchEdit(text: "a") { _ in SearchOutcome(text: "") })))
         folder.enter = SearchToken(id: "1", source: "a", title: "标题1", symbol: "folder", value: "at:1", trail: []); fill(folder); let list = shown()
-        let actions = try #require(list.labeled("标题1")).actions; #expect(actions.map(\.name) == ["进入「标题1」Tab", "复制文件", "复制路径", "改名…"], "\(actions.map(\.name))")
+        let actions = try #require(list.labeled("标题1")).actions; #expect(actions.map(\.name) == ["进入「标题1」⌘↓", "复制文件", "复制路径", "改名…"], "\(actions.map(\.name))")
         _ = actions[3].handler?(); #expect(await eventually { model.page?.title == "改名" })
     }
     @Test func 底栏的更多动作能点() throws {

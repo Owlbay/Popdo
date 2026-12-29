@@ -106,6 +106,7 @@ import ToolkitTestSupport
         #expect(DataClass.allCases.map(\.rawValue) == ["content", "cache", "recovery"])        // 就是目录名，不能改
         #expect(FilePick(kind: .file(["public.pdf"]), message: "选一个").message != FilePick(kind: .folder).message)
         #expect(RevealTarget.feature("p", anchor: "目录") != .feature("p") && RevealTarget.services() == .services(purpose: nil))
+        #expect(RevealTarget.addService(purpose: "translate") == .addService(purpose: "translate", kinds: []) && RevealTarget.addService(purpose: "translate") != .services(purpose: "translate"))
         let action = SearchResult.Action(id: "open", title: "打开", symbol: "arrow.up", key: KeyCombo(36), failureTitle: "没有打开", effect: .rewrite(text: "", tokens: [
             SearchToken(id: "t", source: "files", title: "合同", symbol: "folder", value: "dir:合同")]))
         let item = SearchResult(id: "1", title: "合同", icon: .symbol("doc"), subtitle: "文稿", origin: "文件", level: 0, shortcut: "⌘K",
@@ -128,7 +129,7 @@ import ToolkitTestSupport
     @Test func 能力钥匙与入口常量() {
         #expect([Capability.prompts.id, Capability.notices.id, Capability.files.id, Capability.reveal.id, Capability.shortcuts.id, Capability.permissions.id, Capability.dataFolder.id, Capability.unsaved.id]
             == ["host.prompts", "host.notices", "host.files", "host.reveal", "host.shortcuts", "host.permissions", "host.dataFolder", "host.unsaved"])
-        #expect([EntryID.resultPanel, .pipeline, .settings, .resume] == ["resultPanel", "pipeline", "settings", "resume"] && EntryID.reserved.count == 12)
+        #expect([EntryID.resultPanel, .pipeline, .settings, .resume] == ["resultPanel", "pipeline", "settings", "resume"] && EntryID.reserved.count == 14 && EntryID.pinInline == "pinInline" && EntryID.captured == "captured")
     }
 
     @Test func 组合键的显示文字() {
@@ -159,9 +160,9 @@ import ToolkitTestSupport
         #expect(catalog.plugins[0].components.first { $0.id == "bad" }?.surfaces == ["bad.own"])
         #expect(catalog.conflicts.map(\.id) == ["intake", "menu", "settings"] && catalog.conflicts.allSatisfy { $0.reason == .reservedID && $0.sources == ["p/冒名"] })
         #expect(catalog.action("bad.go") != nil && catalog.owner(of: "bad.go") == "bad")
-        // 十二个常量一个都写不进去。
+        // 十四个常量一个都写不进去。
         let all = Self.catalog(ComponentManifest(id: "all", title: "全写", enabledByDefault: true, actions: [], surfaces: Array(EntryID.reserved)))
-        #expect(all.surfaces.isEmpty && all.conflicts.count == 12)
+        #expect(all.surfaces.isEmpty && all.conflicts.count == 14)
     }
 
     @Test func 几个组件写同一个保留入口_合成一条_与声明次序无关() {

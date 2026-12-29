@@ -21,39 +21,39 @@
 |---|---|---|
 | First | 首次打开 | 600 × 560 |
 | Menu | 菜单栏 | 440 × 400 |
-| Search | 搜索命令 | 760 × 549 |
-| SearchFile | 搜索文件 | 760 × 515 |
+| Search | 搜索命令 | 760 × 513 |
+| SearchFile | 搜索文件 | 760 × 479 |
 | SettingsShot | 设置 · 截图 | 900 × 640 |
 | SettingsKeys | 设置 · 快捷键 | 900 × 640 |
 | States | 各种状态 | 1100 × 620 |
 | Dialogs | 需要你决定时 | 876 × 460 |
 | NoPermission | 缺少权限 | 900 × 640 |
-| BaseSearchEmpty | 搜索 | 760 × 422 |
-| BaseSearchAll | 搜索 · 全部 | 760 × 583 |
-| BaseSearchFiles | 搜索 · 只看文件 | 760 × 583 |
-| BaseSearchNumbers | 搜索 · 按住 ⌘ | 760 × 573 |
-| BaseSearchApp | 搜索应用 | 760 × 487 |
-| BaseSearchBrowse | 搜索 · 浏览 | 760 × 583 |
-| BaseSearchBrowseFind | 搜索 · 在文件夹里找 | 760 × 545 |
-| BaseSearchSkipped | 搜索 · 略过的缓存文件夹 | 760 × 435 |
-| BaseSearchActions | 应用的更多动作 | 760 × 583 |
-| BaseSearchFileActions | 文件的更多动作 | 760 × 583 |
-| BaseSearchUndo | 搜索 · 做完后撤销 | 760 × 381 |
-| BaseSearchFirst | 搜索 · 首次选目录 | 760 × 497 |
+| BaseSearchEmpty | 搜索 | 760 × 533 |
+| BaseSearchAll | 搜索 · 全部 | 760 × 547 |
+| BaseSearchFiles | 搜索 · 只看文件 | 760 × 547 |
+| BaseSearchNumbers | 搜索 · 按住 ⌘ | 760 × 537 |
+| BaseSearchApp | 搜索应用 | 760 × 451 |
+| BaseSearchBrowse | 搜索 · 浏览 | 760 × 547 |
+| BaseSearchBrowseFind | 搜索 · 在文件夹里找 | 760 × 509 |
+| BaseSearchSkipped | 搜索 · 略过的缓存文件夹 | 760 × 399 |
+| BaseSearchActions | 应用的更多动作 | 760 × 547 |
+| BaseSearchFileActions | 文件的更多动作 | 760 × 547 |
+| BaseSearchUndo | 搜索 · 做完后撤销 | 760 × 345 |
+| BaseSearchFirst | 搜索 · 首次选目录 | 760 × 461 |
 | BaseSearchActionStates | 动作层的状态 | 1388 × 580 |
 | BaseDrop | 拖入图片 | 760 × 310 |
-| BaseSearchBody | 搜索正文 | 760 × 381 |
+| BaseSearchBody | 搜索正文 | 760 × 345 |
 | BaseServicesMenu | 选中文字的服务菜单 | 720 × 400 |
-| BaseSearchBusy | 搜索 · 正在查找 | 760 × 359 |
-| BaseSearchNone | 搜索 · 没有结果 | 760 × 352 |
-| BaseSearchFail | 搜索 · 一处来源失败 | 760 × 427 |
-| BaseSearchStates | 查找时的状态 | 1180 × 1581 |
+| BaseSearchBusy | 搜索 · 正在查找 | 760 × 323 |
+| BaseSearchNone | 搜索 · 没有结果 | 760 × 316 |
+| BaseSearchFail | 搜索 · 一处来源失败 | 760 × 391 |
+| BaseSearchStates | 查找时的状态 | 1180 × 1437 |
 | BaseDropStates | 搜索面板的状态 | 1180 × 988 |
-| BaseSettingsSearch | 设置 · 搜索 | 900 × 850 |
-| BaseFolderAdd | 添加目录 | 900 × 850 |
-| BaseAlias | 别名 | 900 × 850 |
-| BaseAppFolders | 应用文件夹 | 900 × 850 |
-| BaseSettingsCaches | 开发缓存与构建产物 | 900 × 850 |
+| BaseSettingsSearch | 设置 · 搜索 | 900 × 1110 |
+| BaseFolderAdd | 添加目录 | 900 × 1110 |
+| BaseAlias | 别名 | 900 × 1110 |
+| BaseAppFolders | 应用文件夹 | 900 × 1110 |
+| BaseSettingsCaches | 开发缓存与构建产物 | 900 × 1110 |
 | BaseFolderStates | 目录的状态 | 1180 × 586 |
 | BaseData | 设置 · 权限与数据 | 900 × 640 |
 | BaseRunning | 设置 · 正在运行 | 900 × 640 |
@@ -80,15 +80,15 @@
 | BaseQuit | 退出 | 876 × 216 |
 | BaseDialogs | 清除、重置与中断 | 876 × 561 |
 | BasePluginStates | 功能的状态 | 1180 × 470 |
-| BaseSearchEmptyDark | 深色 · 搜索 | 760 × 422 |
-| BaseSearchAllDark | 深色 · 搜索 · 全部 | 760 × 583 |
-| BaseSearchBrowseDark | 深色 · 搜索 · 浏览 | 760 × 583 |
-| BaseSearchBrowseFindDark | 深色 · 搜索 · 在文件夹里找 | 760 × 545 |
-| BaseSearchActionsDark | 深色 · 应用的更多动作 | 760 × 583 |
-| BaseSearchFileActionsDark | 深色 · 文件的更多动作 | 760 × 583 |
+| BaseSearchEmptyDark | 深色 · 搜索 | 760 × 533 |
+| BaseSearchAllDark | 深色 · 搜索 · 全部 | 760 × 547 |
+| BaseSearchBrowseDark | 深色 · 搜索 · 浏览 | 760 × 547 |
+| BaseSearchBrowseFindDark | 深色 · 搜索 · 在文件夹里找 | 760 × 509 |
+| BaseSearchActionsDark | 深色 · 应用的更多动作 | 760 × 547 |
+| BaseSearchFileActionsDark | 深色 · 文件的更多动作 | 760 × 547 |
 | BaseDropDark | 深色 · 拖入图片 | 760 × 310 |
 | BaseSearchActionStatesDark | 深色 · 动作层的状态 | 1388 × 580 |
-| BaseSettingsSearchDark | 深色 · 设置 · 搜索 | 900 × 850 |
+| BaseSettingsSearchDark | 深色 · 设置 · 搜索 | 900 × 1110 |
 | BaseDataDark | 深色 · 设置 · 权限与数据 | 900 × 640 |
 | BaseRunningDark | 深色 · 设置 · 正在运行 | 900 × 640 |
 | BaseFilterDark | 深色 · 只看需要处理的 | 900 × 730 |
@@ -97,21 +97,21 @@
 | BaseFirstCustomDark | 深色 · 首次打开 · 自选 | 600 × 730 |
 | BaseStopUnsavedDark | 深色 · 关闭功能前保存 | 900 × 640 |
 | BaseRecoveryDark | 深色 · 恢复模式 | 900 × 640 |
-| SearchSetup | 搜索 · 刚打开 · 还没选目录 | 760 × 559 |
-| SearchPinned | 搜索 · 固定的东西 | 760 × 563 |
-| SearchFilter | 搜索 · 筛选 | 760 × 531 |
-| SearchImage | 搜索 · 图片的更多动作 | 760 × 583 |
-| SearchExtraStates | 搜索补充的状态 | 1180 × 1907 |
-| SearchMaybe | 搜索 · 算数与网页 | 1180 × 369 |
-| SearchSetupDark | 深色 · 搜索 · 刚打开 · 还没选目录 | 760 × 559 |
-| SearchPinnedDark | 深色 · 搜索 · 固定的东西 | 760 × 563 |
-| SearchFilterDark | 深色 · 搜索 · 筛选 | 760 × 531 |
-| SearchImageDark | 深色 · 搜索 · 图片的更多动作 | 760 × 583 |
-| SearchExtraStatesDark | 深色 · 搜索补充的状态 | 1180 × 1907 |
-| SearchMaybeDark | 深色 · 搜索 · 算数与网页 | 1180 × 369 |
+| SearchSetup | 搜索 · 刚打开 · 还没选目录 | 760 × 547 |
+| SearchPinned | 搜索 · 固定的东西 | 760 × 547 |
+| SearchFilter | 搜索 · 筛选 | 760 × 495 |
+| SearchImage | 搜索 · 图片的更多动作 | 760 × 547 |
+| SearchExtraStates | 搜索补充的状态 | 1180 × 1743 |
+| SearchMaybe | 搜索 · 算数与网页 | 1180 × 333 |
+| SearchSetupDark | 深色 · 搜索 · 刚打开 · 还没选目录 | 760 × 547 |
+| SearchPinnedDark | 深色 · 搜索 · 固定的东西 | 760 × 547 |
+| SearchFilterDark | 深色 · 搜索 · 筛选 | 760 × 495 |
+| SearchImageDark | 深色 · 搜索 · 图片的更多动作 | 760 × 547 |
+| SearchExtraStatesDark | 深色 · 搜索补充的状态 | 1180 × 1743 |
+| SearchMaybeDark | 深色 · 搜索 · 算数与网页 | 1180 × 333 |
 | FirstDark | 深色 · 首次打开 | 600 × 560 |
 | MenuDark | 深色 · 菜单栏 | 440 × 400 |
-| SearchFileDark | 深色 · 搜索文件 | 760 × 515 |
+| SearchFileDark | 深色 · 搜索文件 | 760 × 479 |
 | DialogsDark | 深色 · 需要你决定时 | 876 × 460 |
 | SettingsShotDark | 深色 · 设置 · 截图 | 900 × 640 |
 | SettingsKeysDark | 深色 · 设置 · 快捷键 | 900 × 640 |
@@ -361,3 +361,19 @@
 | KeysConflictDark | 深色 · 全部快捷键 · 有冲突 | 760 × 662 |
 | KeysAppDark | 深色 · 当前应用一组 | 1200 × 720 |
 | KeysLookupDark | 深色 · 按键反查 | 760 × 332 |
+
+## 关于与更新
+
+| 名称 | 内容 | 尺寸 |
+|---|---|---|
+| AboutSet | 设置 · 关于 | 900 × 640 |
+| AboutSetEn | 设置 · 关于 · 英文 | 900 × 640 |
+| AboutStates | 关于页的状态 | 1288 × 656 |
+| AboutErrors | 检查与更新出错时 | 1288 × 656 |
+| AboutMenu | 菜单里的更新一行 | 440 × 340 |
+| AboutFirst | 首次打开 · 自动检查更新 | 600 × 574 |
+| AboutSetDark | 深色 · 设置 · 关于 | 900 × 640 |
+| AboutStatesDark | 深色 · 关于页的状态 | 1288 × 656 |
+| AboutErrorsDark | 深色 · 检查与更新出错时 | 1288 × 656 |
+| AboutMenuDark | 深色 · 菜单里的更新一行 | 440 × 340 |
+| AboutFirstDark | 深色 · 首次打开 · 自动检查更新 | 600 × 574 |

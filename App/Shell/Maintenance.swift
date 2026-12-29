@@ -3,11 +3,11 @@ import Foundation
 import PluginRuntime
 
 /// 组件关着、但留有数据时的维护，如清理到期的剪贴板历史（HIS-08、8.4 节）。
-/// 启动完成、系统唤醒、日期变更时各做一次，不设定时器，也不创建组件实例（MOD-01）。
+/// 启动完成、系统唤醒、日期变更时各做一次，不设定时器，也不创建组件实例（MOD-01）。自动检查更新借同样三个时机。
 @MainActor final class Maintenance {
     typealias Work = @MainActor (SettingsContext) async -> Void
     private let works: [ComponentID: Work], runtime: PluginRuntime, data: DataVault, patience: Duration
-    private let context: @MainActor (ComponentID) -> SettingsContext?
+    private let context: @MainActor (ComponentID) -> SettingsContext?, checkUpdates: (@MainActor () -> Void)?
     private var running: [ComponentID: Task<Void, Never>] = [:]
     /// 没有正在做的。只看不动；要让它停下用 `settle(_:)`。
     var isIdle: Bool { running.isEmpty }
@@ -16,15 +16,16 @@ import PluginRuntime
 
     /// - Parameters:
     ///   - patience: `settle(_:)` 最多等这么久。
+    ///   - checkUpdates: 到了时机就调用，该不该查由它自己判断。
     ///   - context: 给组件造一个设置上下文，用完由这里 `close()`；返回 nil 则这次不维护。
-    init(_ works: [ComponentID: Work], runtime: PluginRuntime, data: DataVault, patience: Duration = .seconds(5),
+    init(_ works: [ComponentID: Work], runtime: PluginRuntime, data: DataVault, patience: Duration = .seconds(5), checkUpdates: (@MainActor () -> Void)? = nil,
          context: @escaping @MainActor (ComponentID) -> SettingsContext?) {
-        self.works = works; self.runtime = runtime; self.data = data; self.patience = patience; self.context = context
+        self.works = works; self.runtime = runtime; self.data = data; self.patience = patience; self.checkUpdates = checkUpdates; self.context = context
     }
 
-    /// 启动完成时调用一次：先做一遍，再等唤醒与日期变更。恢复模式下全部功能都不运行，维护也不做（PLG-05）。
+    /// 启动完成时调用一次：先做一遍，再等唤醒与日期变更。恢复模式下全部功能都不运行，维护也不做（PLG-05），也不自动检查更新。
     func start(events: any SystemEvents, notifications: NotificationCenter = .default) {
-        guard !works.isEmpty, !runtime.recovering, subscriptions.isEmpty else { return }
+        guard !works.isEmpty || checkUpdates != nil, !runtime.recovering, subscriptions.isEmpty else { return }
         let token = notifications.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.run() }
         }
@@ -34,8 +35,9 @@ import PluginRuntime
         run()
     }
 
-    /// 只管关着的：开着时由实例自己清；开着却没有实例的，等它下次恢复。
+    /// 维护只管关着的：开着时由实例自己清；开着却没有实例的，等它下次恢复。
     private func run() {
+        checkUpdates?()
         for (id, work) in works where running[id] == nil && runtime.state(of: id) == .off && !holds.values.contains(where: { $0.contains(id) }) {
             guard DataClass.allCases.contains(where: { data.existingDirectory(for: id, kind: $0) != nil }), let context = context(id) else { continue }
             running[id] = Task { [weak self] in

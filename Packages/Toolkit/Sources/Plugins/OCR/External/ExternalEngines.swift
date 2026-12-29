@@ -3,7 +3,7 @@ import ExternalRequests
 import OCRCommon
 import Providers
 
-/// 「服务」页里用于识字的配置，每份是一个引擎。识字组件领到它，识别服务里才不只有「系统」。
+/// 「服务」页里用于 OCR 的配置，每份是一个引擎。OCR 组件领到它，识别服务里才不只有「系统」。
 @MainActor public final class ExternalEngines: OcrEngineSource {
     /// 用到的全部外界。登记时凭它造上下文。
     public nonisolated static let needs: Set<CapabilityID> = [Capability.external.id, Capability.providers.id]

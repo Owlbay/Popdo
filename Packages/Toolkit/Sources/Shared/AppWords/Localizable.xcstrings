@@ -896,7 +896,7 @@
       }
     },
     "%@首选服务" : {
-      "comment" : "菜单的旁白，空位是用途：识字、翻译、语音输入",
+      "comment" : "菜单的旁白，空位是用途：OCR、翻译、语音输入",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1134,15 +1134,26 @@
         }
       }
     },
-    "⌃Tab 换类别" : {
+    "OCR" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⌃Tab to switch category"
+            "value" : "OCR"
           }
         }
       }
+    },
+    "Tab 换模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab to switch mode"
+          }
+        }
+      },
+      "comment" : "悬停提示，Tab 是按键"
     },
     "Esc 取消" : {
       "localizations" : {
@@ -1444,6 +1455,24 @@
         }
       }
     },
+    "update.openByHand" : {
+      "comment" : "「没有重新打开」下面的说明，更新没装成时用，关掉后应用退出",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "请手动打开。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popdo will quit. Open it again."
+          }
+        }
+      }
+    },
     "window.one" : {
       "comment" : "菜单栏的「窗口」菜单，或单独一扇窗",
       "extractionState" : "extracted_with_value",
@@ -1512,7 +1541,7 @@
           }
         }
       },
-      "comment" : "搜索面板底栏里 ⇧Tab 旁边的字：去上一级文件夹"
+      "comment" : "搜索面板底栏里 ⌘↑ 旁边的字：去上一级文件夹"
     },
     "上一组" : {
       "localizations" : {
@@ -1540,16 +1569,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "parent folder, up one level"
-          }
-        }
-      }
-    },
-    "下一类" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "next category"
           }
         }
       }
@@ -2047,12 +2066,42 @@
         }
       }
     },
+    "含文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes folders"
+          }
+        }
+      }
+    },
     "完成「%@」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finish “%@”"
+          }
+        }
+      }
+    },
+    "打开时先看它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown first"
+          }
+        }
+      }
+    },
+    "搜索模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Modes"
           }
         }
       }
@@ -3788,12 +3837,32 @@
         }
       }
     },
-    "换类别" : {
+    "换类别、上一类" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch Category"
+            "value" : "switch category, previous category"
+          }
+        }
+      }
+    },
+    "换类别、下一类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "switch category, next category"
+          }
+        }
+      }
+    },
+    "换模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Mode"
           }
         }
       }
@@ -3847,6 +3916,50 @@
           }
         }
       }
+    },
+    "搜索命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Commands"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「命令」"
+    },
+    "搜索文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Files"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「文件」"
+    },
+    "搜索文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Folders"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「文件夹」"
+    },
+    "搜索应用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Apps"
+          }
+        }
+      },
+      "comment" : "搜索框的占位文字：停在「应用」"
     },
     "搜网页" : {
       "localizations" : {
@@ -4171,6 +4284,16 @@
       },
       "comment" : "旁白：勾选项的状态"
     },
+    "未开启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
     "未测试" : {
       "localizations" : {
         "en" : {
@@ -4268,6 +4391,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find Shortcuts"
+          }
+        }
+      }
+    },
+    "模式、类别、Tab、search mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modes, categories, Tab, search mode"
+          }
+        }
+      }
+    },
+    "查看密钥" : {
+      "comment" : "链接：去服务的网站查看已有的密钥",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "View API Key"
           }
         }
       }
@@ -5764,16 +5908,6 @@
         }
       }
     },
-    "识字" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text Recognition"
-          }
-        }
-      }
-    },
     "语言" : {
       "localizations" : {
         "en" : {
@@ -5815,6 +5949,17 @@
         }
       },
       "comment" : "占位是文件名"
+    },
+    "请打开访达中选中的旧版本。" : {
+      "comment" : "「没有重新打开」下面的说明，更新后新版起不来、又换不回旧版时用，关掉后应用退出",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the old version selected in Finder."
+          }
+        }
+      }
     },
     "请手动打开。" : {
       "comment" : "「没有重新打开」下面的说明，关掉后应用退出",
@@ -6025,16 +6170,16 @@
         }
       }
     },
-    "进入「%@」Tab" : {
+    "进入「%@」⌘↓" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Go Into “%@” (Tab)"
+            "value" : "Go Into “%@” (⌘↓)"
           }
         }
       },
-      "comment" : "悬停提示，Tab 是按键"
+      "comment" : "悬停提示，⌘↓ 是按键"
     },
     "进入文件夹" : {
       "localizations" : {
@@ -6449,6 +6594,359 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preferred"
+          }
+        }
+      }
+    },
+    "%@ 已下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ downloaded"
+          }
+        }
+      }
+    },
+    "%@ 打不开，已退回 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn’t open. Back to %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 打不开，已退回 %2$@"
+          }
+        }
+      }
+    },
+    "%@ 没有通过核对，没有安装" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ failed verification and wasn’t installed"
+          }
+        }
+      }
+    },
+    "%@ 需要 macOS %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ requires macOS %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ 需要 macOS %2$@"
+          }
+        }
+      }
+    },
+    "GitHub 限制了检查次数，1 小时后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub limited update checks. Try again in an hour."
+          }
+        }
+      }
+    },
+    "下载进度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download progress"
+          }
+        }
+      }
+    },
+    "今天 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today at %@"
+          }
+        }
+      }
+    },
+    "关于" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "关于 Popdo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About Popdo"
+          }
+        }
+      }
+    },
+    "再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "反馈问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report a Problem"
+          }
+        }
+      }
+    },
+    "在访达中显示新版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show New Version in Finder"
+          }
+        }
+      }
+    },
+    "已是最新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to date"
+          }
+        }
+      }
+    },
+    "打开下载页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Download Page"
+          }
+        }
+      }
+    },
+    "更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        }
+      }
+    },
+    "更新、检查更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "update, check for updates"
+          }
+        }
+      }
+    },
+    "更新、升级、新版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "update, upgrade, new version"
+          }
+        }
+      }
+    },
+    "更新内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s New"
+          }
+        }
+      }
+    },
+    "更新到 %@" : {
+      "comment" : "菜单里的一行，空位是版本号，如 0.3.0",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update to %@"
+          }
+        }
+      }
+    },
+    "更新后可能要重新允许权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You may need to grant permissions again after updating"
+          }
+        }
+      }
+    },
+    "更新记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release Notes"
+          }
+        }
+      }
+    },
+    "有新版本 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@ available"
+          }
+        }
+      }
+    },
+    "构建号 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build %@"
+          }
+        }
+      }
+    },
+    "检查更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates"
+          }
+        }
+      }
+    },
+    "正在更新…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating…"
+          }
+        }
+      }
+    },
+    "正在检查…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
+    "没有网络" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection"
+          }
+        }
+      }
+    },
+    "版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        }
+      }
+    },
+    "版本、版本号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "version, version number"
+          }
+        }
+      }
+    },
+    "磁盘空间不够，要留出 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough disk space. Free up %@."
+          }
+        }
+      }
+    },
+    "系统不让 Popdo 替换自己" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS didn’t let Popdo replace itself"
+          }
+        }
+      }
+    },
+    "自动检查更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for updates automatically"
+          }
+        }
+      }
+    },
+    "读不到版本信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read version information"
+          }
+        }
+      }
+    },
+    "重新打开并更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopen and Update"
           }
         }
       }

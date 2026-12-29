@@ -8,6 +8,8 @@ import Contracts
     func openSearch(in place: SearchToken)
     /// 打开设置并停在这一页；还没有这一页时只打开设置。
     func openSettings(at page: String)
+    /// 打开「关于」页并开始检查更新。
+    func checkForUpdates()
     func appearanceMode() -> AppearanceMode
     /// 当场换外观，也存偏好。
     func chooseAppearance(_ mode: AppearanceMode)
@@ -33,9 +35,14 @@ final class HostComponent: Component {
                          requires: [Capability.shell.id], placement: .init(.more, 902)),
         ActionDescriptor(id: "host.welcome", title: name("首次设置…"), aliases: synonyms("开始使用"), symbol: "sparkles",
                          entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 903)),
+        // 应用自己的动作，恢复模式也能用：坏版本要靠更新修好。
+        ActionDescriptor(id: "host.updates.check", title: name("检查更新"), aliases: synonyms("更新、升级、新版本"), symbol: "arrow.down.to.line",
+                         entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 908)),
+        ActionDescriptor(id: "host.about", title: name("关于 Popdo"), aliases: synonyms("版本、版本号"), symbol: "info.circle",
+                         entries: [.search], requires: [Capability.shell.id], placement: .init(.more, 909)),
         // 与名称相同的别名不算：中文没有别的叫法，英文有。
         ActionDescriptor(id: "host.quit", title: name("退出"), aliases: synonyms("退出、"), symbol: "power",
-                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 908)),
+                         entries: [.menu, .search], requires: [Capability.shell.id], placement: .init(.more, 910)),
     ] + appearanceActions + fixedKeys)
     /// 只进搜索。已经选着的那一种不列，所以「外观跟随系统」不能叫得出「深色」「浅色」：深色时它会排第一，回车反而变浅。
     private nonisolated static let appearanceActions: [ActionDescriptor] = {
@@ -66,14 +73,13 @@ final class HostComponent: Component {
         key("host.search.trash", name("移到废纸篓"), in: .searchPanel, KeyCombo(51, .command), isListed: false, synonyms("删除文件")),
         key("host.search.undo", name("撤销"), in: .searchPanel, KeyCombo(6, .command), isListed: false, synonyms("撤销、还原")),
         key("host.search.quitApp", name("退出"), in: .searchPanel, KeyCombo(12, [.shift, .command]), isListed: false, synonyms("退出应用")),
-        key("host.search.enter", name("进入"), in: .searchPanel, KeyCombo(48), synonyms("进入文件夹")),
-        key("host.search.enterDown", name("进入"), in: .searchPanel, KeyCombo(125, .command), isListed: false, synonyms("进入文件夹")),
-        key("host.search.parent", name("回上一级"), in: .searchPanel, KeyCombo(48, .shift), synonyms("上级文件夹")),
-        key("host.search.parentUp", name("回上一级"), in: .searchPanel, KeyCombo(126, .command), isListed: false, synonyms("上级文件夹")),
+        key("host.search.nextMode", name("换模式"), in: .searchPanel, KeyCombo(48), synonyms("换类别、下一类"), group: "mode"),
+        key("host.search.previousMode", name("换模式"), in: .searchPanel, KeyCombo(48, .shift), synonyms("换类别、上一类"), group: "mode"),
+        key("host.search.enter", name("进入"), in: .searchPanel, KeyCombo(125, .command), synonyms("进入文件夹")),
+        key("host.search.parent", name("回上一级"), in: .searchPanel, KeyCombo(126, .command), synonyms("上级文件夹")),
         // 不在浏览时 ⌘↑ 是这个。
         key("host.search.container", name("看所在的文件夹"), in: .searchPanel, KeyCombo(126, .command), isListed: false),
         key("host.search.parentDelete", name("回上一级"), in: .searchPanel, KeyCombo(51), isListed: false, synonyms("上级文件夹")),
-        key("host.search.category", name("换类别"), in: .searchPanel, KeyCombo(48, .control), synonyms("下一类")),
         key("host.search.filter", name("筛选"), in: .searchPanel, KeyCombo(3, .command), synonyms("种类、时间、大小、filter")),
         key("host.search.groupUp", name("换一组"), in: .searchPanel, KeyCombo(126, .option), isListed: false, synonyms("上一组")),
         key("host.search.groupDown", name("换一组"), in: .searchPanel, KeyCombo(125, .option), isListed: false, synonyms("下一组")),
@@ -105,6 +111,8 @@ final class HostComponent: Component {
         case "host.settings": shell.openSettings()
         case "host.plugins": shell.openPlugins()
         case "host.welcome": shell.openWelcome()
+        case "host.updates.check": shell.checkForUpdates()
+        case "host.about": shell.openSettings(at: "about")
         case "host.quit": shell.quit()
         case "host.appearance.theme": shell.openSettings(at: "general")   // 外观一组在通用页最上面
         default:

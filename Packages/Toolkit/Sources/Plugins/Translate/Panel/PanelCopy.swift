@@ -121,9 +121,3 @@ extension PanelNotice {
     /// 窗口里的同一句，没有按钮。
     fileprivate static var outdated: PanelNotice { PanelNotice(lead: .none, text: tr("图片改过了"), buttons: []) }
 }
-extension String {
-    /// 放在中文前的名字。中文与西文之间空一格：「DeepL 出错」「系统翻译出错」；别的语言由句子自己空。
-    fileprivate var spaced: String { Words.language == .zhHans && last?.isASCII == true ? self + " " : self }
-    /// 两边都是中文的。
-    fileprivate var spacedInside: String { (Words.language == .zhHans && first?.isASCII == true ? " " : "") + spaced }
-}

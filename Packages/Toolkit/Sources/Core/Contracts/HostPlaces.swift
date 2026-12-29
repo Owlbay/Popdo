@@ -65,6 +65,8 @@ public enum RevealTarget: Sendable, Equatable {
     case permission(Permission)
     /// 「服务」页；`purpose` 用 `ServicePurpose` 的原始值。
     case services(purpose: String? = nil)
+    /// 「服务」页，并直接开始添加一份给 `purpose` 用的服务。`kinds` 是可选的服务类型编号，空表示这个用途的全部类型。
+    case addService(purpose: String, kinds: [String] = [])
     case running, general
 }
 /// 能力 `.reveal`。

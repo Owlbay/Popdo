@@ -18,13 +18,13 @@ enum FirstRunOutcome: Equatable {
     private(set) var window: NSWindow?
     private(set) var model: FirstRunModel?
     private let center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper, isEnabled: (ComponentID) -> Bool
-    private let isFirst: () -> Bool, hasSetKeys: () -> Bool, confirm: (ComponentID) async -> Consent?
+    private let isFirst: () -> Bool, hasSetKeys: () -> Bool, confirm: (ComponentID) async -> Consent?, isAutomatic: (() -> Bool)?
     private let finish: (FirstRunOutcome) -> Void
     private var hold: FocusKeeper.Hold?
 
     init(center: any CommandCenter, hotkeys: HotkeyCenter, focus: FocusKeeper, isFirst: @escaping () -> Bool = { true }, hasSetKeys: @escaping () -> Bool = { false },
-         isEnabled: @escaping (ComponentID) -> Bool = { _ in true }, confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }, finish: @escaping (FirstRunOutcome) -> Void) {
-        self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.isFirst = isFirst; self.hasSetKeys = hasSetKeys; self.isEnabled = isEnabled; self.confirm = confirm; self.finish = finish
+         isEnabled: @escaping (ComponentID) -> Bool = { _ in true }, isAutomatic: (() -> Bool)? = nil, confirm: @escaping (ComponentID) async -> Consent? = { _ in Consent() }, finish: @escaping (FirstRunOutcome) -> Void) {
+        self.center = center; self.hotkeys = hotkeys; self.focus = focus; self.isFirst = isFirst; self.hasSetKeys = hasSetKeys; self.isEnabled = isEnabled; self.isAutomatic = isAutomatic; self.confirm = confirm; self.finish = finish
     }
 
     /// 已经开着时只带到前面，草稿不动。
@@ -35,7 +35,7 @@ enum FirstRunOutcome: Equatable {
         window.makeKeyAndOrderFront(nil)
     }
     private func make() -> NSWindow {
-        let model = FirstRunModel(center: center, hotkeys: hotkeys, isFirst: isFirst(), hasSetKeys: hasSetKeys(), isEnabled: isEnabled, confirm: confirm)
+        let model = FirstRunModel(center: center, hotkeys: hotkeys, isFirst: isFirst(), hasSetKeys: hasSetKeys(), isEnabled: isEnabled, confirm: confirm, isAutomatic: isAutomatic)
         let content = NSHostingController(rootView: FirstRunView(model: model) { [weak self] in self?.start() }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.fit($0) })
         content.safeAreaRegions = []
         content.sizingOptions = [.intrinsicContentSize]   // 高度由 `fit` 改，不让系统按内容改窗：它不保证顶边不动

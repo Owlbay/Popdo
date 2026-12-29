@@ -24,7 +24,7 @@ struct FeaturesPage: View {
                                     }
                                     ForEach(damaged) { item in
                                         WarningBar(item.damaged) {
-                                            Button(tr("重置…")) { Task { await model.resetHostPreference(item) } }.accessibilityLabel(tr("重置\(item.title)…"))
+                                            Button(tr("重置…")) { Task { await model.resetHostPreference(item) } }.accessibilityLabel(tr("重置\(item.title.spacedBefore)…"))
                                         }.bar(.damaged(item.id), cursor)
                                     }
                                     if !model.plugins.isEmpty { CardGroup { ForEach(model.plugins) { plugin($0, cursor) } } }
@@ -49,7 +49,7 @@ struct FeaturesPage: View {
         return SettingsRow(.component, plugin.title, symbol: plugin.symbol, isDimmed: !plugin.isOn && faulty == nil && !isStopping, minHeight: 42) {
             if isStopping { StoppingLabel() }
             if let faulty { FaultButton(fault: faulty.fault, isDisabled: faulty.row.isBusy) }
-            Toggle(tr("开启\(plugin.title)"), isOn: Binding(get: { plugin.isOn }, set: { _ in Task { await model.togglePlugin(plugin.id) } }))
+            Toggle(tr("开启\(plugin.title.spacedBefore)"), isOn: Binding(get: { plugin.isOn }, set: { _ in Task { await model.togglePlugin(plugin.id) } }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(!plugin.canSwitch)
         } detail: { if let faulty { FaultText(faulty.fault.text) } }
         .row(plugin.id, cursor)
@@ -123,7 +123,7 @@ extension PluginCenterModel {
                 SidebarEntry(plugin.id.rawValue, plugin.title, symbol: plugin.symbol, section: .feature, isDimmed: !plugin.isOn,
                              isRunning: plugin.all.contains(where: isActive), needsAttention: plugin.all.contains(where: needsAttention),
                              searchNames: catalog.plugin(plugin.id)?.searchNames ?? SearchNames(),
-                             components: plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
+                             components: sections(of: plugin.id).compactMap(\.find) + plugin.shared.map { findable($0, isListed: false) } + plugin.components.map { findable($0) }) { FeaturePage(model: self, shortcuts: shortcuts, id: plugin.id) }
             }
     }
     /// 页面上有行的动作才能单独命中；其余的（如「钉住」）把别名算在组件上。

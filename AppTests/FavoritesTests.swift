@@ -67,7 +67,7 @@ import Words
         try await app.runtime.disable(["ocr.text"])
         #expect(store.pin(window)); #expect(try saved(app) == [translate, search, shot, window])   // 有名额给此刻用得上的，挤掉关着的
         try app.runtime.enable(["ocr.text"])
-        #expect(store.visible == [translate, search, shot, window] && menu(app).tools?.titles.contains("截图识字") == true && menu(app).titles.prefix(4) == ["文字翻译", "搜索", "区域截图", "窗口截图"])
+        #expect(store.visible == [translate, search, shot, window] && menu(app).tools?.titles.contains("截图 OCR") == true && menu(app).titles.prefix(4) == ["文字翻译", "搜索", "区域截图", "窗口截图"])
     }
     @Test func 第五个不让加_先移走一个就能加() throws {
         let app = launch(), store = app.favorites
@@ -81,7 +81,7 @@ import Words
         try await app.runtime.disable(["ocr.text", "capture.shot"])
         #expect(store.visible == [translate, search])
         #expect(store.pin("host.search") && store.pin("capture.pin.fromClipboard"))
-        #expect(try saved(app) == [translate, search, shot, "capture.pin.fromClipboard"])   // 识字排在截图后面，先走
+        #expect(try saved(app) == [translate, search, shot, "capture.pin.fromClipboard"])   // OCR 排在截图后面，先走
     }
     @Test func 能固定的只有开始类动作_设置功能退出不占名额() {
         let app = launch(), store = app.favorites
@@ -101,7 +101,7 @@ import Words
     @Test func 上一版存下的原样读得出来() throws {
         defaults.set(stored(#"{"order":["capture.shot.window","host.search","ocr.text.region","translate.text"]}"#), forKey: "preferences.host.favorites")
         let app = launch()
-        #expect(app.favorites.visible == [window, search, ocr, translate] && menu(app).titles.prefix(4) == ["窗口截图", "搜索", "截图识字", "文字翻译"] && !app.vault.hasBackup("host.favorites"))
+        #expect(app.favorites.visible == [window, search, ocr, translate] && menu(app).titles.prefix(4) == ["窗口截图", "搜索", "截图 OCR", "文字翻译"] && !app.vault.hasBackup("host.favorites"))
         defaults.set(stored("{}"), forKey: "preferences.host.favorites"); #expect(launch().favorites.visible == [search, shot, ocr, translate])   // 没定制过
     }
     @Test func 读不出来就按没定制过_改了才存_原数据另存着() throws {
@@ -116,7 +116,7 @@ import Words
 
     @Test func 菜单首层照常用项_全取消也有全部工具设置退出() throws {
         let app = launch()
-        #expect(menu(app).titles == ["搜索", "区域截图", "截图识字", "文字翻译", "-", "全部工具", "设置…", "退出"])
+        #expect(menu(app).titles == ["搜索", "区域截图", "截图 OCR", "文字翻译", "-", "全部工具", "设置…", "退出"])
         app.favorites.visible.forEach(app.favorites.unpin)
         #expect(menu(app).titles == ["全部工具", "设置…", "退出"] && menu(app).tools?.titles.contains("区域截图") == true)
         #expect(app.favorites.visible.isEmpty)
@@ -141,7 +141,7 @@ import Words
     @Test func 空词时常用项排最前_行尾有图钉_有词时只看匹配() throws {
         let app = launch(), source = try source(app)
         #expect(source.rows("").prefix(4).map(\.id) == ["capture.shot.region", "ocr.text.region", "translate.text", source.rows("")[3].id])   // 搜索自己不在搜索里
-        #expect(source.rows("").filter { !$0.accessories.isEmpty }.map(\.title) == ["区域截图", "截图识字", "文字翻译"])
+        #expect(source.rows("").filter { !$0.accessories.isEmpty }.map(\.title) == ["区域截图", "截图 OCR", "文字翻译"])
         app.favorites.unpin(search); app.favorites.pin(window); app.favorites.move(window, to: 0)
         #expect(source.rows("").first?.title == "窗口截图")
         #expect(source.rows("区域").first?.title == "区域截图")
@@ -198,7 +198,7 @@ import Words
     @Test func 通用页_几行几个_添加的菜单按类别排_不可用的不列() async throws {
         let app = launch(), store = app.favorites
         store.start(); defer { store.stop() }
-        #expect(store.shown.map(\.title) == ["搜索", "区域截图", "截图识字", "文字翻译"])
+        #expect(store.shown.map(\.title) == ["搜索", "区域截图", "截图 OCR", "文字翻译"])
         try await app.runtime.disable(["ocr.text"])
         #expect(store.shown.count == 3 && store.candidates.allSatisfy { !$0.id.rawValue.hasPrefix("ocr.") })   // 跟着功能开关变
         let titles = store.candidates.map(\.title)
@@ -208,7 +208,7 @@ import Words
         try app.runtime.enable(["ocr.text"]); #expect(store.shown.count == old)                       // 页面不在就不跟
     }
     @Test func 拖过半行才换位_不出头尾() {
-        func place(_ from: Int, _ moved: CGFloat) -> Int { FavoritesSection.place(from, moved: moved, of: 4) }
+        func place(_ from: Int, _ moved: CGFloat) -> Int { RowDrag<ActionID>.place(from, moved: moved, of: 4) }
         #expect(place(2, -7) == 2 && place(2, -21) == 1 && place(1, 60) == 2 && place(0, -300) == 0 && place(3, 300) == 3)
     }
     @Test func 那一组的文字与按钮() async throws {

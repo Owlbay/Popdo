@@ -10,7 +10,7 @@ public final class PinComponent: Component {
         actions: [
             ActionDescriptor(id: "capture.pin.pin", title: name("钉住"), aliases: synonyms("贴图、图钉、钉图、置顶"), symbol: "pin",
                              accepts: [.image, .text, .lines],
-                             entries: [.selectionToolbar, .editorToolbar, .resultPanel, .intake, .service], placement: .init(.primary, 70)),
+                             entries: [.selectionToolbar, .editorToolbar, .resultPanel, .intake, .service], placement: .init(.primary, 70), replacesSource: true),
             ActionDescriptor(id: "capture.pin.fromClipboard", title: name("从剪贴板钉住"), aliases: synonyms("贴图、图钉、钉图、置顶、钉住剪贴板"), symbol: "pin",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 70)),
             ActionDescriptor(id: "capture.pin.hideAll", title: name("隐藏全部贴图"), aliases: synonyms("隐藏图钉"), symbol: "eye.slash", role: .whileLive, placement: .init(.more, 71)),
@@ -30,7 +30,9 @@ public final class PinComponent: Component {
         background: tr("有贴图时留意锁屏和显示器变化，关掉最后一张即停止"), symbol: "pin")
 
     @MainActor package final class Pin {
-        package let content: Content, panel: PinPanel
+        /// 直接编辑完会换成新图。
+        package fileprivate(set) var content: Content
+        package let panel: PinPanel
         /// 换贴图的顺序，不随前后叠放变化。
         let number: Int
         /// 停用前的询问、旁白与菜单都靠它分清是哪一张，所以带编号。
@@ -41,8 +43,22 @@ public final class PinComponent: Component {
         /// 最近一次存到了哪里。
         package fileprivate(set) var savedURL: URL?
         package var isSaved: Bool { savedURL != nil }
+        /// 画布盖着，用户可能已经画了东西。画布还没出来时不算。
+        var isCovered: Bool { panel.isEditing && panel.cover != nil }
+        /// 换上编辑好的图，旧图的引用当场放掉。窗口、编号、位置与倍数都不动。
+        fileprivate func replace(with image: ImageRef) {
+            panel.show(image)
+            content.release(); content = .image(image)
+            small = nil; savedURL = nil
+            source.advance()
+        }
         /// 逐项处理窗里的小图，用到时才画。另存一份小的，不占着原图。
-        fileprivate lazy var thumbnail: CGImage? = {
+        fileprivate var thumbnail: CGImage? {
+            if small == nil { small = makeThumbnail() }
+            return small
+        }
+        private var small: CGImage?
+        private func makeThumbnail() -> CGImage? {
             let limit = CGSize(width: 224, height: 144)
             guard case .image(let image) = content else { return panel.page?.thumbnail(within: limit) }
             let pixels = CGSize(width: image.width, height: image.height)
@@ -50,7 +66,7 @@ public final class PinComponent: Component {
             context.interpolationQuality = .high
             context.draw(picture, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
             return context.makeImage()
-        }()
+        }
         init(_ content: Content, panel: PinPanel, number: Int, title: String, fileName: String) {
             self.content = content; self.panel = panel; self.number = number; self.title = title; self.fileName = fileName
         }
@@ -63,7 +79,7 @@ public final class PinComponent: Component {
     private let clipboard: (any Clipboard)?, files: (any ImageFiles)?, handoff: (any ActionHandoff)?, gate: UnsavedGate?
     private let curtain: Curtain?, events: (any SystemEvents)?
     private var watches: [Subscription] = []
-    /// isAsking：还停在保存面板上，用户没有选定位置。
+    /// isAsking：还在等用户，如停在保存面板上没有选定位置，或正在贴图上编辑。关掉这张贴图就不用再等。
     private struct Job { let pin: Pin, task: Task<Void, Never>; var isAsking: Bool }
     private var jobs: [UUID: Job] = [:]
     /// 正挂着提示窗的窗口编号，以及正在进行的保存。它们在普通层级，这时贴图要让到同一层、排在后面，否则会盖住询问（PLG-03）。
@@ -110,6 +126,9 @@ public final class PinComponent: Component {
             pin.panel.focus()
         case "capture.pin.cancelThrough": for pin in pins where pin.panel.isThrough { setThrough(false, pin) }
         case "capture.pin.closeAll":
+            for pin in pins {
+                guard await settleEdit(of: pin) else { throw Self.unfinished }
+            }
             if pins.contains(where: { !$0.isSaved }) {
                 guard let gate else { throw .missing(Capability.unsaved.id) }
                 try await gate.settle()
@@ -152,7 +171,12 @@ public final class PinComponent: Component {
             count += 1
             let pin = Pin(content, panel: panel, number: count, title: title, fileName: nextFileName())
             panel.fill = { [weak self, weak pin] in if let self, let pin { menu(for: pin) } else { [] } }
-            panel.onClose = { [weak self, weak pin] in if let self, let pin { close(pin) } }
+            panel.onClose = { [weak self, weak pin] in if let self, let pin { leave(pin) } }
+            panel.onOpen = { [weak self, weak pin] in
+                guard let self, let pin, let offer = offer(for: pin), offer.entry == .pinInline else { return false }
+                edit(pin, with: offer.action.id)
+                return true
+            }
             panel.onFocus = { [weak self, weak pin] in if let self, let pin { bringForward(pin); updateBar() } }
             panel.onBlur = { [weak self] in self?.leaveBar() }
             panel.onCycle = { [weak self, weak pin] in if let self, let pin { cycle(from: pin, forward: $0) } }
@@ -261,7 +285,7 @@ public final class PinComponent: Component {
                 guard let self else { return }
                 switch event {
                 case .locked: pins.forEach { $0.hiddenByLock = true }; refresh(); announce()
-                case .displaysChanged: pins.forEach { $0.panel.rescue(share: 0.5) }
+                case .displaysChanged: pins.forEach(rescue)
                 case .unlocked, .willSleep, .didWake: break
                 }
             },
@@ -294,7 +318,7 @@ public final class PinComponent: Component {
     /// 此刻工具条该在哪张旁边。指针停在工具条上时不换；指着的排在键盘选中的前面。
     private var barTarget: Pin? {
         let pointed = bar.isVisible && bar.frame.contains(environment.pointer()) ? pins.first { $0.panel === bar.pin } : nil
-        return [pointed, hovered, pins.last { $0.panel.isKeyWindow }].lazy.compactMap(\.self).first(where: isVisible)
+        return [pointed, hovered, pins.last { $0.panel.isKeyWindow }].lazy.compactMap(\.self).first { isVisible($0) && !$0.panel.isEditing }
     }
     private func updateBar() {
         leaving?.cancel()
@@ -303,11 +327,17 @@ public final class PinComponent: Component {
         guard let pin = barTarget else { return bar.hide() }
         if isBarStale || bar.pin !== pin.panel { bar.show(tools(for: pin), on: pin.panel) }
     }
-    private func offer(for pin: Pin) -> ActionDescriptor? { handoff?.actions(at: .pinMenu, for: pin.content.kind, target: nil).first }
+    /// 能在贴图上直接编辑就用它，否则取菜单里排最前的。
+    private func offer(for pin: Pin) -> (action: ActionDescriptor, entry: EntryID)? {
+        for entry in [EntryID.pinInline, .pinMenu] {
+            if let action = handoff?.actions(at: entry, for: pin.content.kind, target: nil).first { return (action, entry) }
+        }
+        return nil
+    }
     /// 任何会话的开始、结束与每次进度都会通知到这里，按钮没变就不碰工具条：重排会丢掉悬停、提示、旁白的位置和正按着的那一下。
     private func refreshOffer() {
         guard let pin = pins.first(where: { $0.panel === bar.pin }) else { return }   // 没露面，出来时本来就会重排
-        isBarStale = offer(for: pin)?.id != shownOffer
+        isBarStale = offer(for: pin)?.action.id != shownOffer
         if isBarStale { updateBar() }
     }
     /// 从贴图到工具条要跨过一道空隙，所以不立即收起。
@@ -343,16 +373,21 @@ public final class PinComponent: Component {
             FloatingBarButton(name, symbol: symbol, key: key) { [weak self, weak pin] in if let self, let pin { body(self, pin) } }
         }
         let first = offer(for: pin)
-        shownOffer = first?.id
+        shownOffer = first?.action.id
         let more = FloatingBarButton(tr("更多"), symbol: "ellipsis", key: "⌘K") { [weak self, weak pin] in
             if let bar = self?.bar.contentView { pin?.panel.openMenu(at: CGPoint(x: 0, y: -4), in: bar) }
         }
         more.cell?.setAccessibilityRole(.menuButton)
         return [
             [button(tr("不透明度"), PinBar.opacitySymbol) { $0.tune($1) }],
-            [first.map { action in button(action.title, action.symbol) { if !$0.bar.isRepeatedClick { $0.hand($1, to: action.id) } } },
+            [first.map { action, entry in
+                button(action.entryTitles[entry] ?? action.title, action.symbol) {
+                    if $0.bar.isRepeatedClick { return }
+                    entry == .pinInline ? $0.edit($1, with: action.id) : $0.hand($1, to: action.id)
+                }
+             },
              clipboard == nil ? nil : button(tr("复制"), "square.on.square", "⌘C") { $0.copy($1) }, more].compactMap(\.self),
-            [button(tr("关闭"), "xmark", "⌘W") { $0.close($1) }],
+            [button(tr("关闭"), "xmark", "⌘W") { $0.leave($1) }],
         ]
     }
     private func tune(_ pin: Pin) {
@@ -363,7 +398,7 @@ public final class PinComponent: Component {
     private func endTuning(isDone: Bool) {
         let pin = bar.pin, goesBack = isDone && bar.cameFromPin
         bar.hide()
-        if goesBack { pin?.focus() }
+        if goesBack { pin?.takeKey() }
         updateBar()
     }
     private func setThrough(_ isOn: Bool, _ pin: Pin) {
@@ -393,7 +428,7 @@ public final class PinComponent: Component {
         }
         if let handoff {
             items += handoff.actions(at: .pinMenu, for: kind, target: nil).map { action in
-                PinMenuItem(action.title, symbol: action.symbol, run: act { $0.hand($1, to: action.id) })
+                PinMenuItem(action.entryTitles[.pinMenu] ?? action.title, symbol: action.symbol, run: act { $0.hand($1, to: action.id) })
             }
         }
         let opacity = PinMenuItem(tr("不透明度"), symbol: PinBar.opacitySymbol, run: act { $0.tune($1) })
@@ -406,7 +441,7 @@ public final class PinComponent: Component {
             PinMenuItem(tr("鼠标穿透"), symbol: PinMarks.throughSymbol, isOn: pin.panel.isThrough, run: act { $0.setThrough(!$1.panel.isThrough, $1) }),
             .separator(),
             PinMenuItem(tr("隐藏全部贴图"), symbol: "eye.slash", run: act { me, _ in me.hideAll() }),
-            PinMenuItem(tr("关闭"), symbol: "xmark", key: "w", run: act { me, pin in me.close(pin) }),
+            PinMenuItem(tr("关闭"), symbol: "xmark", key: "w", run: act { me, pin in me.leave(pin) }),
         ]
         return items
     }
@@ -425,9 +460,10 @@ public final class PinComponent: Component {
     private typealias Work = @MainActor (_ content: Content, _ onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> Void
     /// 菜单里的操作由贴图自己跑，失败也由它自己说明。停用时取消并等它们都结束。
     /// 开始时就另记一份引用：复制完顺手关掉贴图是常见动作，已经开始的要做完（见 `close`）。
-    private func run(_ pin: Pin, done: String? = nil, isAsking: Bool = false, _ work: @escaping Work) {
+    /// 返回是否已经开始。
+    @discardableResult private func run(_ pin: Pin, done: String? = nil, isAsking: Bool = false, _ work: @escaping Work) -> Bool {
         let id = UUID(), content: Content
-        do { content = try pin.content.transferred(to: owner) } catch { return report(error, of: pin) }
+        do { content = try pin.content.transferred(to: owner) } catch { report(error, of: pin); return false }
         jobs[id] = Job(pin: pin, task: Task { [weak self] in
             do throws(ActionError) {
                 try await work(content) { self?.jobs[id]?.isAsking = false }
@@ -436,6 +472,7 @@ public final class PinComponent: Component {
             content.release()
             self?.jobs[id] = nil
         }, isAsking: isAsking)
+        return true
     }
     private func report(_ error: ActionError, of pin: Pin) {
         guard error != .cancelled, owner.isActive, curtain?.isDrawn != true else { return }   // 正在截屏时不能多出一扇窗
@@ -453,6 +490,57 @@ public final class PinComponent: Component {
         }
     }
 
+    // MARK: 直接编辑
+
+    /// 编辑那边在贴图正上方盖一层画布，用户完成后交回合成图，原地换上。没有标注就是取消，贴图不变。
+    private func edit(_ pin: Pin, with action: ActionID) {
+        guard let handoff, !pin.panel.isEditing else { return }
+        let target = ScreenTarget.window(.init(number: CGWindowID(clamping: pin.panel.windowNumber), processID: ProcessInfo.processInfo.processIdentifier))
+        guard run(pin, isAsking: true, { [weak self, weak pin] content, _ async throws(ActionError) in
+            defer { if let pin { self?.endEditing(pin) } }
+            let made = try await handoff.perform(action, at: .pinInline, input: content, version: nil, target: target)
+            guard let self, let pin, pins.contains(where: { $0 === pin }) else { made.release(); throw .cancelled }
+            // 两边大小相同是说好的；不同就会拉伸变形，宁可不换。
+            guard case .image(let image) = made, image.pointSize == pin.panel.natural else { made.release(); throw .notAccepted }
+            pin.replace(with: image)
+            announce()
+        }) else { return }
+        if bar.pin === pin.panel { bar.hide() }
+        pin.panel.beginEditing()
+        // 画布只排在自己这张上面，先提到别的贴图前面。
+        bringForward(pin)
+        if isVisible(pin) { pin.panel.show() }
+    }
+    private func endEditing(_ pin: Pin) {
+        guard pins.contains(where: { $0 === pin }) else { return }
+        pin.panel.endEditing(isPointed: isVisible(pin) && !pin.panel.isThrough && pin.panel.frame.contains(environment.pointer()))
+        updateBar()
+    }
+    /// 等画布完成的上限，测试会改短。合成要不了这么久；没合成出来时画布留着、说明原因，这边收不到通知，只能等到时限。
+    var patience = Duration.seconds(5)
+    /// 正在编辑就先当作完成，等换好图。返回假：画布还在，后面的事不要做，标注才不会丢。
+    private func settleEdit(of pin: Pin) async -> Bool {
+        guard pin.isCovered else { return true }
+        pin.panel.cover?.performClose(nil)
+        let deadline = ContinuousClock.now + patience
+        while pin.panel.isEditing, .now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+        return !pin.panel.isEditing
+    }
+    private static var unfinished: ActionError { .failed(.image, text(for: .stale)) }
+    /// 用户要关这一张。
+    private func leave(_ pin: Pin) {
+        guard pin.isCovered else { return close(pin) }
+        Task { if await settleEdit(of: pin) { close(pin) } }
+    }
+    /// 屏幕变了，够不着的收回来。画布要盖准贴图，所以先完成再挪。
+    private func rescue(_ pin: Pin) {
+        guard pin.isCovered, !pin.panel.isReachable(share: 0.5) else { return pin.panel.rescue(share: 0.5) }
+        Task {
+            _ = await settleEdit(of: pin)
+            pin.panel.rescue(share: 0.5)
+        }
+    }
+
     // MARK: 保存与关闭
 
     /// 只标记，不关窗：同批后一张保存失败时，这一张也要留着（PLG-06）。
@@ -463,17 +551,23 @@ public final class PinComponent: Component {
         case .image(let ref): image = ref; isRendered = false
         default: image = try pin.panel.page!.image(owner: owner); isRendered = true
         }
+        let version = pin.source.current
         savers += 1; refresh()
         defer { savers -= 1; refresh(); if isRendered { image.release() } }
-        pin.savedURL = try await files.save(image, suggestedName: pin.fileName, onChosen: onChosen).url
+        let url = try await files.save(image, suggestedName: pin.fileName, onChosen: onChosen).url
+        if pin.source.current == version { pin.savedURL = url }   // 存的时候换过图，存下的就是旧的
     }
     public var unsaved: [UnsavedItem] {
-        pins.filter { !$0.isSaved }.sorted { $0.number < $1.number }.map { pin in
+        // 正在编辑的存过也列：画布里可能有标注，只关贴图时没有别人替它说。
+        pins.filter { !$0.isSaved || $0.isCovered }.sorted { $0.number < $1.number }.map { pin in
             UnsavedItem(id: pin.source.current, title: pin.title, save: { [self] () async throws(ActionError) in
+                let wasEditing = pin.isCovered
+                guard await settleEdit(of: pin) else { throw Self.unfinished }
+                if wasEditing, pin.isSaved { return }   // 什么也没画
                 let content = try pin.content.transferred(to: owner)
                 defer { content.release() }
                 try await save(pin, content)
-            }, detail: pin.hidden || pin.hiddenByLock ? tr("隐藏中") : tr("钉在最前"), thumbnail: pin.thumbnail, savedLocation: { pin.savedURL }, reveal: { [weak self, weak pin] in if let self, let pin { reveal(pin) } })
+            }, detail: pin.isCovered ? tr("编辑中") : pin.hidden || pin.hiddenByLock ? tr("隐藏中") : tr("钉在最前"), thumbnail: pin.thumbnail, savedLocation: { pin.savedURL }, reveal: { [weak self, weak pin] in if let self, let pin { reveal(pin) } })
         }
     }
 

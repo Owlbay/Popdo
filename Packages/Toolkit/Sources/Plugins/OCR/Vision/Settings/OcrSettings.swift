@@ -3,10 +3,10 @@ import Look
 import OCRCommon
 import SwiftUI
 
-/// 功能页上识字的设置。组件关着时也能改，写进偏好，下一次开窗、取字时生效。
+/// 功能页上 OCR 的设置。组件关着时也能改，写进偏好，下一次开窗、取字时生效。
 public struct OcrSettings: View {
     private let context: SettingsContext
-    /// 没有外接识字时为 nil，也就没有「服务」一行。
+    /// 没有外接 OCR 时为 nil，也就没有「服务」一行。
     private let source: (any OcrEngineSource)?
     @State private var preferences: OcrPreferences
     @State private var service: String

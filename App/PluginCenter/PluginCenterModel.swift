@@ -54,6 +54,8 @@ struct HostPreference: Identifiable {
 struct SettingsLanding: Equatable {
     let page: String
     var component: ComponentID?, anchor: String?, argument: String?
+    /// 「服务」页用：要添加的服务类型编号，空是 `anchor` 那个用途的全部类型；nil 是不添加。
+    var adding: [String]?
 }
 extension ComponentManifest {
     /// 离了就用不成的权限。同一项既必需又可选时算必需。
@@ -189,7 +191,7 @@ extension ComponentManifest {
         return component.declaredCapabilities.sorted().compactMap { id in
             let providers = catalog.components.filter { $0.provides.contains(id) && $0.id != component.id }
             guard !providers.isEmpty else { return nil }
-            return (id, FailureNotice.anyOf(providers.map(\.title)), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
+            return (id, Words.either(providers.map(\.title)), required.contains(id), providers.contains { runtime.admission(of: $0.id) == nil })
         }
     }
     func lastFailure(of id: ComponentID) -> (action: String, error: ActionError)? {
@@ -386,7 +388,7 @@ extension ComponentManifest {
         }
     }
     func resetHostPreference(_ item: HostPreference) async {
-        guard await ask(PluginCenterDialogs.reset(tr("重置\(item.title)？"), keeps: tr("原来那份读不出来的数据会删掉，现在显示的状态保留。"))) == .alertFirstButtonReturn else { return }
+        guard await ask(PluginCenterDialogs.reset(tr("重置\(item.title.spacedBefore)？"), keeps: tr("原来那份读不出来的数据会删掉，现在显示的状态保留。"))) == .alertFirstButtonReturn else { return }
         vault.reset(item.id)
         item.saveCurrent()
         readDamaged()

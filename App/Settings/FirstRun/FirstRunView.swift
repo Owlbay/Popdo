@@ -23,6 +23,9 @@ struct FirstRunView: View {
             if !model.features.isEmpty { PurposeView(model: model) }
             if !model.rows.isEmpty { keys }
             HStack {
+                if let isOn = model.checksUpdates {
+                    Toggle(tr("自动检查更新"), isOn: Binding(get: { isOn }, set: { model.setChecksUpdates($0) })).toggleStyle(.checkbox).font(.system(size: 13))
+                }
                 Spacer()
                 Button(action: start) { Text(tr("开始")).font(.system(size: 14, weight: .medium)).padding(.horizontal, 10) }
                     .buttonStyle(.borderedProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
@@ -77,7 +80,7 @@ struct FirstRunView: View {
             if model.isBlocked(row.id), model.recorder.recording != row.id, model.recorder.failure?.id != row.id { KeyMessage(tr("组合键不可用")) }
             KeyField(title: row.title, id: row.id, binding: draft, recorder: model.recorder,
                      menu: [[.record(row.id, row.title, isBound: draft != nil, in: model.recorder)]])
-            Toggle(tr("开启\(row.title)"), isOn: Binding(get: { model.isOn(row.id) }, set: { model.set(row.id, on: $0) }))
+            Toggle(tr("开启\(row.title.spacedBefore)"), isOn: Binding(get: { model.isOn(row.id) }, set: { model.set(row.id, on: $0) }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
     }

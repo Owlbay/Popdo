@@ -131,6 +131,7 @@ struct Screen {
             "设置-hotkeys": settings([shortcuts, "App/Shell", host] + capture + record + speech + plugin("Clipboard", "OCR", "Translate", "Shortcuts/Map", "Windows/Layout"), made: ["显示"]),
             "设置-permissions": settings([contracts, "App/Shell"] + capture + record + speech + plugin("OCR", "Translate", "Shortcuts/Map", "Windows/Layout")),
             "设置-running": settings(["App/ActivityInspector"]), "设置-services": settings(["App/ProviderSettings"] + engines, made: ["Mac"]),
+            "设置-about": settings(["App/Settings/About", "Packages/Toolkit/Sources/Services/Updates"], made: ["Popdo"]),
             "设置-capture": feature(capture), "设置-clipboard": feature(plugin("Clipboard")), "设置-ocr": feature([providers] + plugin("OCR")), "设置-translate": feature([providers] + plugin("Translate")),
             "设置-record": feature(["\(sources)/Services/LiveCapture"] + record), "设置-search": feature(panel + plugin("Search"), made: [".git", "node_modules", ".build"]),
             "设置-shortcuts": feature(plugin("Shortcuts/Map")), "设置-speech": feature(["\(sources)/Services/MicrophoneAccess", providers] + speech),
@@ -163,8 +164,8 @@ struct Screen {
             "搜索": Screen(panel, made: ["a", "b", "报价单.pdf", "~/文稿", "文件", "昨天", "正文", "标题2", "打开", "在访达中显示", "拷贝路径", "去开启", "磁盘没有连接", "没有这个词"] + ["Drive", "Ledger", "Meter", "Q4", "Q5", "Contracts", "Archive", "PDF", "pdf", "Report", "Open", "With", "Show", "Move", "Rename", "zzzz", "example.com", "Command"]),
             "搜索-命令": Screen(panel + ["App/FavoriteCommands", host, contracts] + capture, made: ["Popdo", "架子", "显示", "钉住"]),
             "常用项": Screen(["App/FavoriteCommands", look, host] + capture + record + plugin("Clipboard", "OCR", "Translate"), made: ["架子", "显示"]),
-            // 「Tab」是进入文件夹的键帽，「led」是打进去的字，「/ 应用」是测试的应用文件夹。
-            "搜索插件": found(), "搜索插件-动作-文件夹": found("Tab"), "搜索插件-应用": found("/ 应用"), "搜索插件-动作-应用": found("/ 应用", "led"),
+            // 「led」是打进去的字，「/ 应用」是测试的应用文件夹。
+            "搜索插件": found(), "搜索插件-动作-文件夹": found(), "搜索插件-应用": found("/ 应用"), "搜索插件-动作-应用": found("/ 应用", "led"),
             // 「警告」「简介」是系统给图标的名字。
             "提示": Screen(["App/Shell"], made: ["已在后台继续", "可以接着用别的", "报价单.pdf", "~/文稿", "警告", "简介"]),
             "提示窗-保存一项": alert([], made: ["登录报错.png"]), "提示窗-退出前保存": alert(["App/Settings"] + plugin("Capture/Pin")),
@@ -641,7 +642,7 @@ struct Screen {
         }
         let model: [ProviderField.ID: String] = [.name: "看图", .address: "https://vision.example.invalid/v1", .model: "demo-vision-7b"]
         try await bench.add(.model, .translate, model, tested: true); try await show("测试-翻译")
-        try await bench.add(.model, .ocr, model, tested: true); try await show("测试-识字")
+        try await bench.add(.model, .ocr, model, tested: true); try await show("测试-OCR")
         try await bench.add(.model, .transcribe, [.name: "云端转写", .address: "https://asr.example.invalid", .model: "transcribe-1"], tested: true); try await show("测试-转写")
         try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil, tested: true); try await show("测试-本机转写")
         let id = try await bench.add(.deepL, .translate)
@@ -796,7 +797,7 @@ struct Screen {
         await stage.check("设置状态-登录项") { stage.page(CardGroup { LoginRow(model: denied); LoginRow(model: failed) }.padding(24), CGSize(width: 636, height: 180)) }
 
         // 窗口缩到最小时的通用页：内容区最窄。
-        await stage.check("设置状态-最小宽通用") { stage.page(GeneralPage(appearance: app.appearance, login: denied, version: "0.1.0"), CGSize(width: 640 - SidebarView.width, height: 420)) }
+        await stage.check("设置状态-最小宽通用") { stage.page(GeneralPage(appearance: app.appearance, login: denied), CGSize(width: 640 - SidebarView.width, height: 420)) }
         // 语言一行：没选过，和选了别的、等重新打开。
         func language(_ chosen: Language?) -> LanguageCenter {
             var stored: [String]?   // 页面出现时会重读，要真的记住
@@ -805,13 +806,13 @@ struct Screen {
             return center
         }
         for (name, chosen, width) in [("语言", nil, 636), ("语言改了", Language.en, 636), ("最小宽语言", .en, 640 - SidebarView.width)] as [(String, Language?, CGFloat)] {
-            await stage.check("设置状态-\(name)") { stage.page(GeneralPage(appearance: app.appearance, login: denied, language: language(chosen), version: "0.1.0"), CGSize(width: width, height: 420)) }
+            await stage.check("设置状态-\(name)") { stage.page(GeneralPage(appearance: app.appearance, login: denied, language: language(chosen)), CGSize(width: width, height: 420)) }
         }
 
 
         // 首次打开：勾了缺搭档的、建议键被系统占着。
         if let search = app.hotkeys.suggested(for: "capture.shot.region") { registrar.reserved = [search.combo] }
-        let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: { _ in false })
+        let first = FirstRunModel(center: app.center, hotkeys: app.hotkeys, isEnabled: { _ in false }, isAutomatic: { false })
         first.pick(.custom)
         for feature in first.features { for part in feature.parts where part.id == "state.stuck" || part.id.rawValue.hasPrefix("capture.") { await first.choose(part.id, on: true) } }
         await stage.check("设置状态-首次打开") { let window = stage.window(FirstRunView(model: first) {}); window.backgroundColor = .page; return window }

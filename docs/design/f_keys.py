@@ -180,7 +180,7 @@ def menu(T,file,title):
     b=popm(T,[('search','搜索','⌃⌘J'),('clip','剪贴板历史','⌥⌘V'),('keysCmd','全部快捷键','','hot'),None,('shot','区域截图',AREA),('win','窗口截图','⇧⌘2'),('screen','全屏截图',''),None,('edit','编辑剪贴板图片',''),('pin','从剪贴板钉住','⌃⌘P'),None,('ocr','截图识字','⌃⌘O'),('trans','文字翻译',''),None,('base_tog','管理功能…','')],240,'position:absolute;right:334px;top:158px','全部工具')
     page(file,title,620,560,mbar(T)+a+b,MB(T))
 def search(T,file,title):
-    sp(T,file,title,qh(T,'查快捷键'),LB(ri(T,'keysCmd','全部快捷键','','⏎',True)+frow(T,'快捷键速查.md','工作目录 / 说明')),288)
+    sp(T,file,title,qh(T,'查快捷键',cat='全部'),LB(ri(T,'keysCmd','全部快捷键','','⏎',True)+frow(T,'快捷键速查.md','工作目录 / 说明')),288)
 ROWS=[
 [f(main,L,'KeysPanel','全部快捷键'),f(conflict,L,'KeysConflict','全部快捷键 · 有冲突'),f(find,L,'KeysFind','按名称查找'),f(lookup,L,'KeysLookup','按键反查')],
 [f(appscene,L,'KeysApp','当前应用一组'),f(noperm,L,'KeysNoPermission','当前应用 · 没有权限')],
