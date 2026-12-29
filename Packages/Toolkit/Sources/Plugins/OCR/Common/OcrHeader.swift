@@ -11,6 +11,7 @@ public enum OcrID {
     public static let review: ActionID = "ocr.text.review"
     public static let lines: ActionID = "ocr.text.lines"
     public static let stop: ActionID = "ocr.text.stop"
+    public static let stopFormula: ActionID = "ocr.text.formula.stop"
 }
 extension Identifier where Tag == ScopeTag {
     /// 校对窗口。
@@ -18,5 +19,5 @@ extension Identifier where Tag == ScopeTag {
 }
 extension Capability where Service == any OcrEngineSource { public static var ocrEngines: Self { Self("ocr.engines") } }
 extension Capability where Service == any QuickCopying { public static var ocrQuickCopy: Self { Self("ocr.quickCopy") } }
-/// 只认公式的引擎，给「框选公式转 LaTeX」用。没有登记时那个动作不出现。
-extension Capability where Service == any OcrEngine { public static var ocrFormula: Self { Self("ocr.formula") } }
+/// 只认公式的引擎与它的模型，给「框选公式转 LaTeX」用。没有登记时那个动作不出现。
+extension Capability where Service == any FormulaReading { public static var ocrFormula: Self { Self("ocr.formula") } }

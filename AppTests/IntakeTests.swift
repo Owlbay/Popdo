@@ -952,7 +952,7 @@ private struct Direct: Sendable, CustomTestStringConvertible {
         let shell = RecordingShell(), registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .translatePanel, .pin, .recordCommon, .recordGIF]
         var service: SelectedTextService?, asked: [(text: String, buttons: [String])] = []
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: bench.folder.appending(path: "defaults").path)), dataFolder: bench.folder.appending(path: "Data"), permissions: NoPermissions(), focus: FakeDesk().focus,
-                              registrar: DeskKeys(), secrets: DeskSecrets(), pasteboard: Composition.deskBoard, transport: NoNetwork(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+                              registrar: DeskKeys(), secrets: DeskSecrets(), pasteboard: Composition.deskBoard, transport: NoNetwork(), downloads: NoDownloads(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
         app.dialogs.present = { alert, _ in asked.append((alert.informativeText, alert.buttons.map(\.title))); return .cancel }
         let lift = app.curtain.draw(); defer { lift() }
         app.launch(); let handler = try #require(service)

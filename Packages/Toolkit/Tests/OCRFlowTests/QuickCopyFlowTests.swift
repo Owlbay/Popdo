@@ -34,11 +34,11 @@ import ToolkitTestSupport
 @MainActor final class PictureSelection: SelectionService, SelectionSession {
     let picture: CGImage, changes = ChangeSignal()
     var owner: Owner?
-    private(set) var isOpen = false
+    private(set) var isOpen = false, begun = 0
     private var isTaken = false, wake: CheckedContinuation<Void, Never>?
     init(_ picture: CGImage) { self.picture = picture }
     var target: ScreenTarget? { isOpen ? .region(CGRect(x: 0, y: 0, width: picture.width, height: picture.height), on: FakeSelection.display) : nil }
-    func begin(_ options: SelectionOptions) async throws(ActionError) -> any SelectionSession { isOpen = true; isTaken = false; return self }
+    func begin(_ options: SelectionOptions) async throws(ActionError) -> any SelectionSession { begun += 1; isOpen = true; isTaken = false; return self }
     private let source = ContentSource()
     var version: ContentVersion { source.current }
     var accessory: ActionID? { nil }
@@ -56,6 +56,35 @@ import ToolkitTestSupport
     func stepAside() -> @MainActor () -> Void { {} }
     func notify(_ text: String) -> Bool { false }
     func close() { isOpen = false; stopWaiting() }
+}
+
+/// 公式模型的替身：在不在、好不好、下载成不成都由测试决定。
+@MainActor private final class FakeFormula: FormulaReading {
+    let fake: FakeOcrEngine, changes = ChangeSignal(), downloadSize = 29_873_560
+    var model: FormulaModelState { didSet { changes.send() } }
+    var isGood = true, failure: FormulaModelFailure?
+    /// 设了就停在下载中，直到打开或被取消。
+    var gate: Gate?
+    private(set) var checks = 0, downloads = 0, finished = 0
+    var engine: any OcrEngine { fake }
+    init(_ engine: FakeOcrEngine, _ model: FormulaModelState) { fake = engine; self.model = model }
+    func check() async -> Bool {
+        checks += 1
+        if !isGood { model = .missing }
+        return isGood
+    }
+    func download() async throws(FormulaModelFailure) {
+        downloads += 1
+        model = .downloading(percent: 0)
+        defer { finished += 1 }
+        if let gate {
+            let (opened, open) = AsyncStream<Void>.makeStream()
+            Task { await gate.wait(); open.yield() }
+            for await _ in opened { break }
+        }
+        if let failure = Task.isCancelled ? .cancelled : failure { model = .missing; throw failure }
+        model = .ready
+    }
 }
 
 /// 装上的只有 OCR 这一个组件：没有截图、没有剪贴板历史。外接服务配好了，还设成了首选，一次都不该用到。
@@ -76,9 +105,10 @@ import ToolkitTestSupport
     }
     private var ocr: OcrComponent? { bench.instance(WholeOcr.self)?.real }
     private var isOffline: Bool { cloud.calls.isEmpty && transport.requests.isEmpty && reviewer.asked.isEmpty }
-    private func select(_ picture: CGImage) {
+    @discardableResult private func select(_ picture: CGImage) -> PictureSelection {
         let selection = PictureSelection(picture)
         bench.capabilities.register(.selection) { selection.owner = $0; return selection }
+        return selection
     }
 
     @Test(.timeLimit(.minutes(2))) func 系统识别认清的单栏_复制一次_不外发() async throws {
@@ -148,28 +178,119 @@ import ToolkitTestSupport
 
     // MARK: 公式
 
-    private func formula(_ latex: String, _ confidence: Double) -> FakeOcrEngine {
-        let engine = FakeOcrEngine(.init(id: .init("formula"), title: "公式", symbol: "function", isOnDevice: true, needsConfirmation: false, givesLines: true), .success(.of([latex], confidence: confidence)))
-        bench.capabilities.register(.ocrFormula) { _ in engine }
-        return engine
+    private func formula(_ latex: String = "x", _ confidence: Double = 0.97, model: FormulaModelState = .ready) -> FakeFormula {
+        let formula = FakeFormula(FakeOcrEngine(.init(id: .init("formula"), title: "公式", symbol: "function", isOnDevice: true, needsConfirmation: false, givesLines: true), .success(.of([latex], confidence: confidence))), model)
+        bench.capabilities.register(.ocrFormula) { _ in formula }
+        return formula
     }
-    @Test func 公式认得准_复制LaTeX_只用公式引擎() async throws {
-        let system = FakeOcrEngine(), engine = formula(#"\frac{a}{b}"#, 0.97)
+    private func agree() { fakes.prompts.answer = { _ in Answer(button: "download") } }
+    private var activities: [Activity] { bench.router.activities.map(\.activity) }
+    /// 停用之后什么也不剩。
+    private func close() async throws {
+        try await bench.runtime.disable([OcrID.component])
+        #expect(bench.ledger.entries().isEmpty && activities.isEmpty && fakes.notices.visible.isEmpty, "\(bench.ledger.entries().map(\.label))")
+    }
+
+    @Test func 公式认得准_复制LaTeX_只用公式引擎_不问也不下载() async throws {
+        let system = FakeOcrEngine(), formula = formula(#"\frac{a}{b}"#)
         WholeOcr.engine = system
         select(TestImage.make())
         try await bench.run(OcrID.formula, from: .hotkey)
-        #expect(clipboard.texts == [#"\frac{a}{b}"#] && engine.calls.count == 1 && system.calls.isEmpty && isOffline)
+        #expect(clipboard.texts == [#"\frac{a}{b}"#] && formula.fake.calls.count == 1 && system.calls.isEmpty && isOffline)
         #expect(fakes.notices.visible.map(\.title) == ["已复制"] && fakes.notices.visible.first?.detail == #"\frac{a}{b}"# && bench.ledger.entries().isEmpty)
+        // 只在启用后的第一次核对。
+        try await bench.run(OcrID.formula, from: .hotkey)
+        #expect(clipboard.texts.count == 2 && formula.checks == 1 && formula.downloads == 0 && fakes.prompts.asked.isEmpty)
+        try await close()
+        try bench.runtime.enable([OcrID.component])
+        try await bench.run(OcrID.formula, from: .hotkey)
+        #expect(formula.checks == 2)
     }
     @Test func 公式拿不准_带着原图去校对_不动剪贴板() async throws {
-        let engine = formula("x^{2}", 0.4)
+        let formula = formula("x^{2}", 0.4)
         WholeOcr.engine = FakeOcrEngine()
         select(TestImage.make())
         try await bench.run(OcrID.formula)
         let model = try #require(ocr?.windows.first?.model)
-        #expect(clipboard.texts.isEmpty && model.rows.map(\.text) == ["x^{2}"] && model.hasPicture && engine.calls.count == 1)
-        try await bench.runtime.disable([OcrID.component])
-        #expect(bench.ledger.entries().isEmpty)
+        #expect(clipboard.texts.isEmpty && model.rows.map(\.text) == ["x^{2}"] && model.hasPicture && formula.fake.calls.count == 1)
+        try await close()
+    }
+    @Test func 没有模型时先问_取消就什么也不做() async throws {
+        let formula = formula(model: .missing), selection = select(TestImage.make())
+        await #expect(throws: ActionError.cancelled) { try await bench.run(OcrID.formula) }
+        let question = try #require(fakes.prompts.asked.first)
+        #expect(question.title == "下载公式模型？" && question.detail == "29.9 MB，来自 GitHub，只需下载一次。框选的图片只在本机识别，不会上传。")
+        #expect(question.buttons.map(\.title) == ["取消", "下载"] && question.buttons.map(\.role) == [.cancel, .primary])
+        #expect(formula.downloads == 0 && selection.begun == 0 && clipboard.texts.isEmpty && fakes.notices.shown.isEmpty && bench.failures.isEmpty)
+        try await close()
+    }
+    @Test func 同意后下载_好了不自动框_点提示才框() async throws {
+        let formula = formula(model: .missing), selection = select(TestImage.make()), gate = Gate()
+        WholeOcr.engine = FakeOcrEngine()
+        formula.gate = gate
+        agree()
+        try await bench.run(OcrID.formula)   // 不等下载完
+        #expect(fakes.notices.visible.map(\.title) == ["正在下载公式模型"] && fakes.notices.visible.first?.stays == false)
+        #expect(await eventually { gate.arrivals == 1 })
+        gate.open()
+        #expect(await eventually { fakes.notices.visible.map(\.title) == ["公式模型已下载"] })
+        #expect(selection.begun == 0 && clipboard.texts.isEmpty && activities.isEmpty && bench.ledger.entries().isEmpty)
+        #expect(fakes.notices.press("框选公式"))
+        #expect(await eventually { clipboard.texts == ["x"] })
+        #expect(selection.begun == 1 && fakes.prompts.asked.count == 1 && formula.downloads == 1)
+        try await close()
+    }
+    @Test func 下载中再点只有一次下载_看得到进度_能取消_取字照常() async throws {
+        let formula = formula(model: .missing), selection = select(TestImage.make()), system = FakeOcrEngine()
+        system.result = .success(.of(["字"]))
+        WholeOcr.engine = system
+        formula.gate = Gate()
+        agree()
+        try await bench.run(OcrID.formula)
+        #expect(await eventually { formula.downloads == 1 })
+        formula.model = .downloading(percent: 42)
+        try await bench.run(OcrID.formula, from: .hotkey)
+        #expect(fakes.notices.visible.map(\.title) == ["正在下载公式模型"] && fakes.notices.visible.first?.detail == "42%")
+        #expect(formula.downloads == 1 && fakes.prompts.asked.count == 1 && selection.begun == 0)
+        #expect(activities == [Activity(id: "formula", title: "下载公式模型", symbol: "arrow.down.circle", detail: "42%", fraction: 0.42, state: .running, control: OcrID.stopFormula)])
+        try await bench.run(OcrID.quickCopy)
+        #expect(clipboard.texts == ["字"] && formula.model == .downloading(percent: 42))
+
+        try await bench.run(OcrID.stopFormula, from: .settings)
+        #expect(await eventually { activities.isEmpty })
+        #expect(formula.model == .missing && bench.ledger.entries().isEmpty && fakes.notices.visible.map(\.title) == ["已复制"])   // 取消的不再提示
+        try await close()
+    }
+    @Test func 下载中关闭OCR_等它停下才算关好() async throws {
+        let formula = formula(model: .missing)
+        select(TestImage.make())
+        formula.gate = Gate()
+        agree()
+        try await bench.run(OcrID.formula)
+        #expect(await eventually { formula.downloads == 1 })
+        #expect(!bench.ledger.entries().isEmpty)
+        try await close()
+        #expect(formula.model == .missing && formula.finished == 1 && fakes.notices.shown.map(\.title) == ["正在下载公式模型"])
+    }
+    @Test(arguments: [(FormulaModelFailure.offline, "没有网络"), (.noSpace("磁盘空间不足"), "磁盘空间不足"), (.rejected, "下载的文件没有通过核对，已删除"), (.unavailable, "现在下载不了，稍后再试")])
+    func 下载不成写明原因_再试一次不再问(failure: FormulaModelFailure, reason: String) async throws {
+        let formula = formula(model: .missing), selection = select(TestImage.make())
+        formula.failure = failure
+        agree()
+        try await bench.run(OcrID.formula)
+        #expect(await eventually { fakes.notices.visible.map(\.title) == ["公式模型没有下载"] })
+        #expect(fakes.notices.visible.first?.detail == reason && fakes.notices.visible.first?.isOneLine == false && activities.isEmpty)
+        formula.failure = nil
+        #expect(fakes.notices.press("再试一次"))
+        #expect(await eventually { fakes.notices.visible.map(\.title) == ["公式模型已下载"] })
+        #expect(formula.downloads == 2 && fakes.prompts.asked.count == 1 && selection.begun == 0)
+        try await close()
+    }
+    @Test func 磁盘上的模型坏了_照没有的来问() async throws {
+        let formula = formula(), selection = select(TestImage.make())
+        formula.isGood = false
+        await #expect(throws: ActionError.cancelled) { try await bench.run(OcrID.formula) }
+        #expect(fakes.prompts.asked.map(\.title) == ["下载公式模型？"] && selection.begun == 0 && formula.downloads == 0)
     }
     @Test func 没有公式引擎_那个动作用不了_取字照常() {
         select(TestImage.make())

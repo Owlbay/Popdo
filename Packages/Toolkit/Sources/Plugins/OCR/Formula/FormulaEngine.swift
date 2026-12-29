@@ -1,16 +1,21 @@
 import Contracts
 import CoreGraphics
+import Foundation
 import OCRCommon
 import Words
 
-/// 一张图当成一条公式，认成 LaTeX。模型在应用里，只在本机算。含中文的公式认不准，评分会很低。
-public struct FormulaEngine: OcrEngine {
-    public let info = OcrEngineInfo(id: .init("formula"), title: tr("公式"), symbol: "function", isOnDevice: true, needsConfirmation: false, givesLines: true)
-    private let workload: (any Workload)?, model = FormulaModel()
-    public init(workload: (any Workload)?) { self.workload = workload }
+/// 一张图当成一条公式，认成 LaTeX。只在本机算。含中文的公式认不准，评分会很低。
+struct FormulaEngine: OcrEngine {
+    let info = OcrEngineInfo(id: .init("formula"), title: tr("公式"), symbol: "function", isOnDevice: true, needsConfirmation: false, givesLines: true)
+    private let workload: (any Workload)?, model: FormulaModel
+    /// - Parameter folder: 模型在哪里，第一次用时才读。
+    init(workload: (any Workload)?, folder: URL) { self.workload = workload; model = FormulaModel(folder: folder) }
 
-    public func recognize(_ image: ImageRef, region: CGRect?, following version: ContentVersion,
-                          progress: @escaping @Sendable (Int, Int) -> Void) async throws(OcrFailure) -> Recognition {
+    /// 先把模型读进来，省得第一次认时等。读不进来就等真要认时再报。
+    func prepare() async { try? await model.prepare() }
+
+    func recognize(_ image: ImageRef, region: CGRect?, following version: ContentVersion,
+                   progress: @escaping @Sendable (Int, Int) -> Void) async throws(OcrFailure) -> Recognition {
         let full = CGRect(x: 0, y: 0, width: image.width, height: image.height), area = (region ?? full).integral.intersection(full)
         guard !area.isEmpty else { throw .failed }
         do {

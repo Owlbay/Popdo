@@ -24,7 +24,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let services = NSApp.servicesProvider as AnyObject?
         let app = Composition(defaults: defaults), other = Composition(defaults: defaults)
-        #expect(app.pasteboard.name != .general && app.transport is NoNetwork && app.permissions is NoPermissions)
+        #expect(app.pasteboard.name != .general && app.transport is NoNetwork && app.downloads is NoDownloads && app.permissions is NoPermissions)
         #expect(app.focus !== other.focus)
         let layout = try #require(app.center.catalog.component("windows.layout"))
         let desktop = try app.capabilities.context(for: app.ledger.host, manifest: layout).service(.layoutEnvironment)

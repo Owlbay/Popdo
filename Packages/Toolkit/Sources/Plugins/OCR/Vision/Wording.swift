@@ -16,6 +16,22 @@ enum Wording {
     static let service = tr(key: .init("service.one", defaultValue: "服务", comment: "OCR 用哪一家服务，右边写着它的名字"))
     static let selectAll = tr("全选"), copyStyle = tr("复制时"), original = tr("原图"), list = tr("识别出的文字"), progressName = tr("识别进度")
 
+    static let askDownload = tr("下载公式模型？"), modelDownload = tr("下载公式模型"), downloading = tr("正在下载公式模型")
+    static let downloaded = tr("公式模型已下载"), pickFormula = tr("框选公式"), notDownloaded = tr("公式模型没有下载"), tryAgain = tr("再试一次")
+    static let download = tr(key: .init("download.start", defaultValue: "下载", comment: "按钮：开始下载"))
+    static func aboutDownload(_ bytes: Int) -> String { tr("\(Words.size(bytes))，来自 GitHub，只需下载一次。框选的图片只在本机识别，不会上传。") }
+    static func percent(_ value: Int) -> String { "\(value)%" }
+    /// 用户自己取消的不说。
+    static func reason(for failure: FormulaModelFailure) -> String? {
+        switch failure {
+        case .offline: tr("没有网络")
+        case .noSpace(let text): text
+        case .rejected: tr("下载的文件没有通过核对，已删除")
+        case .unavailable: tr("现在下载不了，稍后再试")
+        case .busy, .cancelled: nil
+        }
+    }
+
     static func progress(_ done: Int, _ total: Int) -> String { "\(done) / \(total)" }
     /// 放进句子前先照地区写好，和同一句里当数量传的那个数写法一致（过千有分位）。
     private static func number(_ value: Int) -> String { value.formatted(.number.locale(Words.locale)) }

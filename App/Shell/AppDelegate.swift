@@ -54,11 +54,11 @@ extension OSSignposter {
         NSApp.mainMenu = MainMenu.make()
         // 只看启动这一刻：按住 Shift 即恢复启动，全部功能不运行，但仍可在「功能」总页关掉有问题的那个（PLG-05）。
         let isRecovering = NSEvent.modifierFlags.contains(.shift)
-        let updates = makeUpdates()
+        let downloads = GitHubTransport(), updates = makeUpdates(downloads)
         let composition = Composition(
             shell: self, recovering: isRecovering, defaults: .standard, dataFolder: Self.dataFolder,
             permissions: SystemPermissions(system: .real, defaults: .standard, focus: focus, open: { NSWorkspace.shared.open($0) }), focus: focus,
-            registrar: CarbonHotkeys(), secrets: KeychainStore(), pasteboard: .general, transport: SystemTransport(),
+            registrar: CarbonHotkeys(), secrets: KeychainStore(), pasteboard: .general, transport: SystemTransport(), downloads: downloads,
             serviceMenu: { NSApp.servicesProvider = $0 }, openWeb: { NSWorkspace.shared.open($0) },
             loginItem: SystemLoginItem(),
             language: LanguageCenter(declared: Bundle.main.localizations, load: {
@@ -143,11 +143,11 @@ extension OSSignposter {
     // MARK: 更新
 
     /// 检查与更新。版本号写得不规矩就没有，关于页只剩版本和链接。
-    private func makeUpdates() -> UpdateModel? {
+    private func makeUpdates(_ transport: any UpdateTransport) -> UpdateModel? {
         let info = Bundle.main.infoDictionary ?? [:]
         guard let current = AppVersion(info["CFBundleShortVersionString"] as? String ?? ""), let build = Int(info["CFBundleVersion"] as? String ?? "") else { return nil }
         let updater = Updater(current: current, build: build, key: UpdateKey(info["PopdoUpdateKey"] as? String ?? ""), system: SystemVersion(ProcessInfo.processInfo.operatingSystemVersion),
-                              caches: Self.caches, transport: GitHubTransport()) { folder in
+                              caches: Self.caches, transport: transport) { folder in
             let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
             return values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? Int($0) : nil } ?? values?.volumeAvailableCapacity
         }

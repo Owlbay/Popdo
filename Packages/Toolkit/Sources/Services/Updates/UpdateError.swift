@@ -21,7 +21,7 @@ public enum UpdateError: Error, Equatable, Sendable {
     case notNewer
     case systemTooOld(needs: SystemVersion)
 
-    /// 压缩包的大小或 SHA-256 与清单不同。
+    /// 下载的文件大小或 SHA-256 与写定的不同。
     case wrongArchive
     /// 压缩包读不懂，里面不只一个 `Popdo.app`，或有路径、符号链接指到外面。
     case badArchive

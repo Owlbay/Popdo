@@ -6,7 +6,8 @@
 |---|---|
 | `make-key` | 建更新签名的钥匙，整个项目只运行一次 |
 | `pack.sh` | 从零构建，做出三个附件 |
-| `check.sh <目录>` | 用应用包里的公钥核对三个附件，再看应用包的标识、版本、签名与架构 |
+| `check.sh <目录>` | 用应用包里的公钥核对三个附件，再看应用包的标识、版本、签名与架构，以及应用内的文件合计不超过 35 MiB |
+| `check-model.sh` | 从网上下载公式模型的两个权重，与仓库里的逐字节比对 |
 
 ## 第一次：建钥匙
 
@@ -22,7 +23,31 @@
 
 **私钥泄露了**：别人能签出 Popdo 会接受的更新。同样要换一把，并请每个人手动装一次。
 
+## 发布模型
+
+公式模型的两个权重不随应用附带，应用从 `model-formula-1` 这个发布里下载。地址、大小、SHA-256 写死在应用里，**附件不在或对不上，用户的公式就用不了**。只在第一次和换模型时做，且要在发应用之前。
+
+- 附件发布后不改、不删，发布也不删：已装的版本一直认这几个地址。换模型用新标签 `model-formula-2`，应用随新版本改认它。
+- 把标题、说明和附件给用户看，**用户批准后才能上传**。
+- 标签不是版本号，检查更新会跳过它。
+
+1. 上传时改名。`gh` 按文件名当附件名，所以先复制到一个空目录，命令在仓库根目录运行：
+
+   ```bash
+   dir=$(mktemp -d)
+   cp Packages/Toolkit/Tests/OCRFormulaTests/Weights/encoder.bin $dir/formula-encoder.bin
+   cp Packages/Toolkit/Tests/OCRFormulaTests/Weights/decoder.bin $dir/formula-decoder.bin
+   cp Packages/Toolkit/Sources/Plugins/OCR/Formula/Model/LICENSE $dir/LICENSE
+   gh release create model-formula-1 --draft --prerelease --target <已推送的提交> --title "公式模型 1" --notes-file <说明> \
+     $dir/formula-encoder.bin $dir/formula-decoder.bin $dir/LICENSE
+   ```
+
+2. 公开：`gh release edit model-formula-1 --draft=false`。草稿的附件不登录下载不到，要公开后才能核对。
+3. 运行 `scripts/release/check-model.sh`。通过之前不发应用。
+
 ## 每一版
+
+发应用前先运行 `scripts/release/check-model.sh`，确认模型附件还在、内容对得上。
 
 1. 改 `Config/Base.xcconfig`：`MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION` 都要变大。提交并推送。
 2. 运行 `scripts/release/pack.sh`。系统问能不能读钥匙串时，输入登录密码，点「始终允许」。工具重新编译过就会再问。

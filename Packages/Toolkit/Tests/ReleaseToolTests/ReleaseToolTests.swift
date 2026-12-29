@@ -44,7 +44,7 @@ private final class Sample {
         try Data("// UPDATE_PUBLIC_KEY = 旧的\nUPDATE_PUBLIC_KEY = \(key ?? publicKey)\n".utf8).write(to: root.appending(path: Repository.app))
         try git("add", "Config"); try git("commit", "--quiet", "--allow-empty", "-m", "\(version)")
     }
-    func app(version: String = "0.3.0", build: String = "3", key: String? = nil, identifier: String = "local.popdo.app", executable: String = "/usr/bin/true") throws -> AppBundle {
+    func app(version: String = "0.3.0", build: String = "3", key: String? = nil, identifier: String = "local.popdo.app", executable: String = "/usr/bin/true", filler: Int = 0) throws -> AppBundle {
         let app = folder.appending(path: "products/Popdo.app"), contents = app.appending(path: "Contents")
         try? FileManager.default.removeItem(at: app)
         try FileManager.default.createDirectory(at: contents.appending(path: "MacOS"), withIntermediateDirectories: true)
@@ -52,6 +52,10 @@ private final class Sample {
         let info = ["CFBundleIdentifier": identifier, "CFBundleExecutable": "Popdo", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version,
                     "CFBundleVersion": build, "LSMinimumSystemVersion": "15.0", "PopdoUpdateKey": key ?? publicKey]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: contents.appending(path: "Info.plist"))
+        if filler > 0 {
+            try FileManager.default.createDirectory(at: contents.appending(path: "Resources"), withIntermediateDirectories: true)
+            try Data(count: filler).write(to: contents.appending(path: "Resources/filler.bin"))
+        }
         try run("/usr/bin/codesign", ["--force", "--sign", "-", app.path])
         return try AppBundle(app)
     }
@@ -152,6 +156,14 @@ private func stops(_ words: String, _ work: () throws -> some Any, sourceLocatio
         try stops("不是一对") { [app = try sample.app(key: other)] in try sign(app) }
         try stops("没有更新签名的私钥") { [app = try sample.app()] in try sign(app, MemoryKeys()) }
         #expect(!FileManager.default.fileExists(atPath: sample.out.path))
+    }
+    @Test func 应用超过体积上限就失败() throws {
+        let sample = try Sample()
+        // 可执行文件、Info.plist 与签名另占不到 1 MiB。
+        try sample.forge(sample.app(filler: 34 << 20))
+        #expect(throws: Never.self) { try Checker.check(sample.out) }
+        try sample.forge(sample.app(filler: (35 << 20) + 1))
+        stops("超过 35 MiB") { try Checker.check(sample.out) }
     }
     /// 清单与签名逐个字节试；压缩包每次都要解开，只挑开头、中间、末尾和随机的几处。
     @Test func 任一附件改一个字节就失败() throws {
