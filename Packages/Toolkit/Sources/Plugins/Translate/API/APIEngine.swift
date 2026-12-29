@@ -26,7 +26,7 @@ import Words
                 }
             }
             return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state,
-                             credit: vendors.first { $0.kind == entry.service.kind.rawValue }?.credit, hasAppSecret: entry.service.kind.hasAppSecret)
+                             credit: vendors.first { $0.kind == entry.service.kind.rawValue }?.credit, hasAppSecret: entry.service.kind.hasAppSecret, skipsConfirm: providers.skipsReview(of: entry.id))
         }
     }
     private func find(_ route: TranslationRoute) -> (entry: ProviderEntry, vendor: any TranslationVendor)? {
@@ -82,7 +82,7 @@ extension ProviderDirectory {
     private(set) var task: Task<Void, Never>?
     private let out: AsyncStream<TranslationEvent>.Continuation
     private let request: TranslationRequest, external: ExternalClient, service: @MainActor () throws(TranslationFailure) -> Service
-    private var isOver = false, answer: CheckedContinuation<Void, Never>?
+    private var isOver = false, answer: CheckedContinuation<Bool, Never>?
 
     init(_ request: TranslationRequest, _ external: ExternalClient, service: @escaping @MainActor () throws(TranslationFailure) -> Service) {
         self.request = request; self.external = external; self.service = service
@@ -94,7 +94,8 @@ extension ProviderDirectory {
             whenDone()
         }
     }
-    func proceed() { answer?.resume(); answer = nil }
+    func proceed(mayAsk: Bool) { answer?.resume(returning: mayAsk); answer = nil }
+    func proceed() { proceed(mayAsk: true) }
     func cancel() { end(.failed(.cancelled)) }
     /// 只有第一个终态算数。取消任务即收起确认框、断开请求。
     func end(_ event: TranslationEvent) {
@@ -114,16 +115,21 @@ extension ProviderDirectory {
         if isSame { throw .sameLanguage(request.to) }
         while !isOver {
             send(.waiting(.confirm))
-            await withCheckedContinuation { answer = $0 }
+            let mayAsk = await withCheckedContinuation { answer = $0 }
             if isOver { break }
             // 等着的时候服务可能改过。每次都按现在的配置重新预检、重新确认，确认与发送用的是同一份。
             let (id, vendor) = try service()
             let adapter = VendorAdapter(vendor: vendor, request: request, detected: detected), call = ExternalCall(adapter, input: (), service: id)
             let approval: Approval
             do throws(ExternalError) {
-                let comeBack = stage.stepAside()
-                defer { comeBack() }
-                guard case .approved(let given) = try await external.confirm(call, on: stage.window) else { continue }
+                // 记住了确认的直接放行，选区不必让开；要问才让开、弹框。
+                var outcome = try await external.confirm(call, mayAsk: false)
+                if mayAsk, case .withheld = outcome {
+                    let comeBack = stage.stepAside()
+                    defer { comeBack() }
+                    outcome = try await external.confirm(call, on: stage.window)
+                }
+                guard case .approved(let given) = outcome else { continue }
                 approval = given
             } catch {
                 if error == .cancelled || error == .stale { continue }   // 没点发送，或看着确认框时服务改了：什么都没发，回到待发送

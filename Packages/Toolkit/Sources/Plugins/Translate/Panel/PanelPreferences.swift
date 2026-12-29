@@ -7,7 +7,9 @@ package struct PanelPreferences: Codable, Equatable {
     package var target: LanguageID?
     /// 窗口内容的宽、高。
     package var size: [Double]?
-    package init(target: LanguageID? = nil, size: [Double]? = nil) { self.target = target; self.size = size }
+    /// 停止输入后自动翻译；nil 是开。
+    package var autoTranslates: Bool?
+    package init(target: LanguageID? = nil, size: [Double]? = nil, autoTranslates: Bool? = nil) { self.target = target; self.size = size; self.autoTranslates = autoTranslates }
 
     @MainActor package static func load(_ store: (any Preferences)?) -> PanelPreferences {
         ((try? store?.load(PanelPreferences.self) { _, _ in throw ActionError.stale }) ?? nil) ?? PanelPreferences()

@@ -112,11 +112,12 @@ public final class LiveEngineDirectory: EngineDirectory {
         pump?.cancel(); revoked = nil
     }
     /// 确认框弹出来之前面板还停在待发送，连按两下不能变成两次确认（SVC-05）。
-    func proceed() {
+    func proceed(mayAsk: Bool) {
         guard !isOver, isWaiting else { return }
         isWaiting = false
-        run.proceed()
+        run.proceed(mayAsk: mayAsk)
     }
+    func proceed() { proceed(mayAsk: true) }
     /// 不等引擎：它卡住时界面也要当场回来。
     func cancel() { end(.cancelled) }
 }

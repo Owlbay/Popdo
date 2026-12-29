@@ -6,10 +6,14 @@ import Words
 
 /// 每份用于翻译的模型配置是一条路线。请求都经公共出口：这里不联网、不重发、不换目的地。
 @MainActor final class ModelEngine: TranslationEngine {
-    private let owner: Owner, external: ExternalClient, providers: any ProviderDirectory
+    /// 发给模型的指令。
+    static let template = "译成〈语言〉，保留代码和数字，只输出译文"   // 不译：发给模型
+    private let owner: Owner, external: ExternalClient, providers: any ProviderDirectory, template: String
     /// 还没停下的，停用时要逐个等。
     private var runs: [ObjectIdentifier: ModelRun] = [:]
-    init(owner: Owner, external: ExternalClient, providers: any ProviderDirectory) { self.owner = owner; self.external = external; self.providers = providers }
+    init(owner: Owner, external: ExternalClient, providers: any ProviderDirectory, template: String = ModelEngine.template) {
+        self.owner = owner; self.external = external; self.providers = providers; self.template = template
+    }
 
     var changes: ChangeSignal { providers.changes }
     var routes: [RouteInfo] {
@@ -22,7 +26,7 @@ import Words
                 case .blocked(let reason): .issue(reason)
                 }
             }
-            return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state)
+            return RouteInfo(id: TranslationRoute(engine: owner.component, service: entry.id.rawValue), title: entry.service.name, symbol: entry.symbol, isExternal: true, state: state, skipsConfirm: providers.skipsReview(of: entry.id, key: template))
         }
     }
     /// 模型会哪些语言问不出来，列固定的表。
@@ -31,7 +35,7 @@ import Words
         return (all, all)
     }
     func start(_ request: TranslationRequest, on stage: any TranslationStage) -> any TranslationRun {
-        let run = ModelRun(request, external) { [weak self] () throws(TranslationFailure) in
+        let run = ModelRun(request, external, template) { [weak self] () throws(TranslationFailure) in
             guard let self else { throw .engineClosed }
             return try usable(request.route)
         }
@@ -68,12 +72,12 @@ extension ProviderDirectory {
     let events: AsyncStream<TranslationEvent>
     private(set) var task: Task<Void, Never>?
     private let out: AsyncStream<TranslationEvent>.Continuation
-    private let segments: [String], from: LanguageID?, to: LanguageID, external: ExternalClient, service: Service
-    private var isOver = false, hasPartial = false, answer: CheckedContinuation<Void, Never>?
+    private let segments: [String], from: LanguageID?, to: LanguageID, external: ExternalClient, template: String, service: Service
+    private var isOver = false, hasPartial = false, answer: CheckedContinuation<Bool, Never>?
 
-    init(_ request: TranslationRequest, _ external: ExternalClient, service: @escaping Service) {
+    init(_ request: TranslationRequest, _ external: ExternalClient, _ template: String, service: @escaping Service) {
         segments = request.segments; from = request.from.map(Languages.normalized); to = Languages.normalized(request.to)
-        self.external = external; self.service = service
+        self.external = external; self.template = template; self.service = service
         (events, out) = AsyncStream.makeStream()
     }
     func begin(on stage: any TranslationStage, whenDone: @escaping @MainActor () -> Void) {
@@ -82,7 +86,8 @@ extension ProviderDirectory {
             whenDone()
         }
     }
-    func proceed() { answer?.resume(); answer = nil }
+    func proceed(mayAsk: Bool) { answer?.resume(returning: mayAsk); answer = nil }
+    func proceed() { proceed(mayAsk: true) }
     func cancel() { end(.failed(.cancelled)) }
     /// 只有第一个终态算数。取消任务即收起确认框、断开请求。
     func end(_ event: TranslationEvent) {
@@ -101,17 +106,23 @@ extension ProviderDirectory {
         if isSame { throw .sameLanguage(to) }
         while !isOver {
             send(.waiting(.confirm))
-            await withCheckedContinuation { answer = $0 }
+            let mayAsk = await withCheckedContinuation { answer = $0 }
             if isOver { break }
             // 等着的时候服务可能改过。每次都按现在的配置重新确认，确认与发送用的是同一份。
             let entry = try service()
-            let instruction = "译成\(Languages.promptName(to))，保留代码和数字，只输出译文"   // 不译：发给模型
-            let call = ExternalCall(ChatCompletions(), input: .init(instruction: instruction, content: .text(text), streams: entry.streams), service: entry.id)
+            let instruction = template.replacing("〈语言〉", with: Languages.promptName(to))   // 不译：发给模型
+            let call = ExternalCall(ChatCompletions(), input: .init(instruction: instruction, content: .text(text), streams: entry.streams), service: entry.id,
+                                    reviewKey: template)   // 记模板而不是整句：换目标语言不算改了指令
             let approval: Approval
             do throws(ExternalError) {
-                let comeBack = stage.stepAside()
-                defer { comeBack() }
-                guard case .approved(let given) = try await external.confirm(call, on: stage.window) else { continue }
+                // 记住了确认的直接放行，选区不必让开；要问才让开、弹框。
+                var outcome = try await external.confirm(call, mayAsk: false)
+                if mayAsk, case .withheld = outcome {
+                    let comeBack = stage.stepAside()
+                    defer { comeBack() }
+                    outcome = try await external.confirm(call, on: stage.window)
+                }
+                guard case .approved(let given) = outcome else { continue }
                 approval = given
             } catch {
                 if error == .cancelled || error == .stale { continue }   // 没点发送，或看着确认框时服务改了：什么都没发，回到待发送

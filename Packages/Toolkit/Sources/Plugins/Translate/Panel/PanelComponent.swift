@@ -28,7 +28,9 @@ public final class TranslatePanelComponent: Component {
     private nonisolated static let reader: CapabilityID = "ocr.text"
 
     private struct Panel { let model: PanelModel, surface: any PanelSurface }
-    private let tools: PanelModel.Tools, preferences: (any Preferences)?
+    /// 测试换掉其中的停顿。
+    var tools: PanelModel.Tools
+    private let preferences: (any Preferences)?
     /// 最近用过的在最后。
     private var panels: [Panel] = []
     private let selection: (any SelectionService)?, accessories: (any SelectionAccessories)?
@@ -54,7 +56,8 @@ public final class TranslatePanelComponent: Component {
         selection = try? context.service(.selection)
         accessories = try? context.service(.selectionAccessory)
         tools = .init(owner: context.owner, directory: try? context.service(.translationDirectory), preference: try? context.service(.routePreference),
-                      clipboard: try? context.service(.clipboard), handoff: try? context.service(.handoff), reveal: try? context.service(.reveal))
+                      clipboard: try? context.service(.clipboard), handoff: try? context.service(.handoff), reveal: try? context.service(.reveal),
+                      isAutomatic: { [preferences] in PanelPreferences.load(preferences).autoTranslates ?? true })
     }
 
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
@@ -64,15 +67,15 @@ public final class TranslatePanelComponent: Component {
         default:
             // 空手来的回到刚才那扇；带着内容来的总是另开，不动别的窗里的字。
             if case .empty = call.input, let last = panels.last { last.surface.bringForward(); return .empty }
-            let model = model(call.input, following: call.version)
+            let model = model(call.input, following: call.version, isFromOutside: call.source == .service || call.source == .intake)
             model.stage = show(model)
             model.begin()
         }
         return .empty
     }
     public func control(_ control: SessionControl, session: InvocationID) { if control == .reveal { region?.reveal() } }
-    private func model(_ input: Content, following version: ContentVersion?) -> PanelModel {
-        let model = PanelModel(input, following: version, target: PanelPreferences.load(preferences).target ?? Languages.system(), tools: tools)
+    private func model(_ input: Content, following version: ContentVersion?, isFromOutside: Bool = false) -> PanelModel {
+        let model = PanelModel(input, following: version, isFromOutside: isFromOutside, target: PanelPreferences.load(preferences).target ?? Languages.system(), tools: tools)
         model.openLink = openLink
         return model
     }
