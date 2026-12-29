@@ -104,7 +104,7 @@ let package = Package(
         component("OCRVision", path: "OCR/Vision", services: ["OCRCommon", "Selection", "Look"]),
         // 取字这一行不得出现 ExternalRequests：依赖检查凭它证明取字发不了网（QCK-06）。
         component("OCRQuickCopy", path: "OCR/QuickCopy", services: ["OCRCommon", "Selection", "Look"]),
-        // 公式模型 28 MB，编译好的原样拷进去；出处与转换办法见 specs/ocr-formula。
+        // 公式模型的结构与词表，编译好的原样拷进去；权重用到时才下载。出处与转换办法见 specs/ocr-formula。
         component("OCRFormula", path: "OCR/Formula", services: ["OCRCommon", "Updates"], resources: [.copy("Model")]),
         component("OCRExternal", path: "OCR/External", services: ["OCRCommon", "ExternalRequests", "Providers"]),
         component("TranslateCommon", path: "Translate/Common"),
@@ -212,7 +212,7 @@ let package = Package(
         tests("OCRCommonTests", ["OCRCommon", "OCRTestSupport"]),
         tests("OCRVisionTests", ["OCRVision", "OCRCommon", "OCRTestSupport", "Selection", "Look"]),
         tests("OCRQuickCopyTests", ["OCRQuickCopy", "OCRCommon", "OCRTestSupport", "Selection", "Look"]),
-        tests("OCRFormulaTests", ["OCRFormula", "OCRCommon"], resources: [.copy("Pictures")]),
+        tests("OCRFormulaTests", ["OCRFormula", "OCRCommon", "Updates"], resources: [.copy("Pictures"), .copy("Weights")]),
         tests("OCRExternalTests", ["OCRExternal", "OCRCommon", "OCRTestSupport", "ExternalRequests", "Providers"]),
         // 同上：拼在一起的只有这一处。
         tests("OCRFlowTests", ["OCRCommon", "OCRVision", "OCRQuickCopy", "OCRExternal", "OCRTestSupport", "Selection", "ExternalRequests", "Providers"]),

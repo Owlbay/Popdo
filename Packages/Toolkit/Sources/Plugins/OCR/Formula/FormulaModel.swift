@@ -9,17 +9,16 @@ actor FormulaModel {
     /// 词表里的「开始」与「结束」。
     private static let start = 1, end = 2
     private struct Parts { let encoder: MLModel, decoder: MLModel, words: [String] }
-    /// 随应用附带的那一份。
+    /// 随应用附带的结构与词表，没有权重。
     static let bundled = Bundle.module.url(forResource: "Model", withExtension: nil)
-    private let folder: URL?
+    private let folder: URL
     private var parts: Parts?
     /// - Parameter folder: 里面有 `encoder.mlmodelc`、`decoder.mlmodelc` 与 `vocabulary.json`。
-    init(folder: URL?) { self.folder = folder }
+    init(folder: URL) { self.folder = folder }
 
     func prepare() async throws { _ = try await load() }
     private func load() async throws -> Parts {
         if let parts { return parts }
-        guard let folder else { throw CocoaError(.fileNoSuchFile) }
         let options = MLModelConfiguration()
         options.computeUnits = .cpuAndGPU
         guard let list = FileManager.default.contents(atPath: folder.appending(path: "vocabulary.json").path) else { throw CocoaError(.fileNoSuchFile) }

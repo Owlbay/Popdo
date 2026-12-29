@@ -9,16 +9,17 @@ import ToolkitTestSupport
 import Updates
 
 /// 不联网的出口：一个地址对应一段字节，给到一半可以断开或停住。
-private final class FakeTransport: UpdateTransport {
+final class FakeTransport: UpdateTransport {
     enum End: Sendable { case done, error(any Error), hang }
     private let state = Mutex((answers: [URL: (Data, End)](), asked: [URL]()))
     var asked: [URL] { state.withLock { $0.asked } }
     func set(_ url: URL, _ data: Data, _ end: End = .done) { state.withLock { $0.answers[url] = (data, end) } }
     func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws {
         guard let (data, end) = state.withLock({ $0.asked.append(url); return $0.answers[url] }) else { throw UpdateError.status(404) }
-        for start in stride(from: 0, to: data.count, by: 100) {
-            guard min(start + 100, data.count) <= limit else { throw UpdateError.tooLarge }
-            try receive(data[start..<min(start + 100, data.count)])
+        let step = max(100, data.count / 100)
+        for start in stride(from: 0, to: data.count, by: step) {
+            guard min(start + step, data.count) <= limit else { throw UpdateError.tooLarge }
+            try receive(data[start..<min(start + step, data.count)])
         }
         switch end {
         case .done: break

@@ -145,7 +145,7 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .searchFiles, .translatePanel, Registration(services: { $0.capabilities.register(.notices) { _ in notices } })]
         var service: SelectedTextService?, asked: [(title: String, text: String, buttons: [String])] = [], error: NSString = ""
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
-                              registrar: DeskKeys(), secrets: ProviderBench.Drawer(), pasteboard: Composition.deskBoard, transport: NoNetwork(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+                              registrar: DeskKeys(), secrets: ProviderBench.Drawer(), pasteboard: Composition.deskBoard, transport: NoNetwork(), downloads: NoDownloads(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
         app.dialogs.present = { alert, _ in asked.append((alert.messageText, alert.informativeText, alert.buttons.map(\.title))); return NSApplication.ModalResponse(rawValue: alert.buttons[0].tag) }
         app.launch(); let handler = try #require(service)
         func hand(_ names: String...) throws {
@@ -179,7 +179,7 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .searchFiles, .translatePanel]
         var service: SelectedTextService?, asked: [String] = [], error: NSString = ""
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
-                              registrar: DeskKeys(), secrets: ProviderBench.Drawer(), pasteboard: Composition.deskBoard, transport: NoNetwork(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+                              registrar: DeskKeys(), secrets: ProviderBench.Drawer(), pasteboard: Composition.deskBoard, transport: NoNetwork(), downloads: NoDownloads(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
         app.dialogs.present = { alert, _ in asked.append(alert.informativeText); return .cancel }
         app.launch(); let handler = try #require(service)
         func hand(_ urls: URL...) { board.clearContents(); board.writeObjects(urls.map { $0 as NSURL }); handler.handleFile(board, userData: "host.quit", error: &error) }

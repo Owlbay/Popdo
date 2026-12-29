@@ -10,7 +10,9 @@ import PluginRuntime
 import Providers
 import Selection
 import SwiftUI
+import Synchronization
 import Testing
+import Updates
 
 /// 不显示的校对窗口。
 @MainActor private final class Unshown: ReviewPresenting {
@@ -93,6 +95,16 @@ import Testing
     func cache(_ label: String, in storage: CacheStorage, bytes: Int, drop: @escaping @Sendable () throws -> Void) throws(ActionError) -> any CacheItem { try real.cache(label, in: storage, bytes: bytes, drop: drop) }
     nonisolated func ensureSpace(_ bytes: Int64, at folder: URL) async throws(ActionError) {}
 }
+/// 下载的出口：记下要过哪些地址，要么没有网络，要么停住不给。
+private final class Depot: UpdateTransport {
+    private let state = Mutex((asked: [URL](), hangs: false))
+    var asked: [URL] { state.withLock { $0.asked } }
+    func hang() { state.withLock { $0.hangs = true } }
+    func get(_ url: URL, limit: Int, waitsForNetwork: Bool, receive: @escaping @Sendable (Data) throws -> Void) async throws {
+        if state.withLock({ $0.asked.append(url); return $0.hangs }) { try await Task.sleep(for: .seconds(600)) }
+        throw URLError(.notConnectedToInternet)
+    }
+}
 @MainActor private final class Keys: HotkeyRegistrar {
     let reserved: Set<KeyCombo> = []
     func register(_ combo: KeyCombo, handler: @escaping @MainActor (Bool) -> Void) throws(HotkeyRejection) {}
@@ -147,9 +159,9 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private func launch(_ registrations: [Registration] = Composition.registrations, plugins: [PluginManifest]? = nil, breaking: Bool = false) throws -> Composition {
+    private func launch(_ registrations: [Registration] = Composition.registrations, plugins: [PluginManifest]? = nil, breaking: Bool = false, downloads: any UpdateTransport = NoDownloads()) throws -> Composition {
         let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder.appending(path: "Data"),
-                              permissions: permissions, focus: desk.focus, registrar: Keys(), secrets: ProviderBench.Drawer(),
+                              permissions: permissions, focus: desk.focus, registrar: Keys(), secrets: ProviderBench.Drawer(), downloads: downloads,
                               registrations: registrations, plugins: plugins ?? Composition.plugins(from: Composition.pluginHeaders, registrations))
         let notices = SystemNotices(presenter: stage, focus: desk.focus) { _ in try await Task.sleep(for: .seconds(600)) }, center = ExternalCenter(directory: app.serviceRelay, transport: wire, reviewer: reviewer)
         board = Board(app.ledger); framer = Framer(two, app.ledger)
@@ -317,6 +329,60 @@ private func page(_ texts: [String], width: Int = 900, height: Int? = nil) -> CG
         #expect(await eventually { !app.ledger.entries().contains { $0.bytes == 0 } } && stage.history.isEmpty && model.picture != nil)
         ocr.windows.forEach { ($0.view as? Unshown)?.onClose() }
         #expect(await eventually { app.ledger.entries().isEmpty })
+    }
+
+    // MARK: 公式模型
+
+    @Test(.timeLimit(.minutes(3))) func 公式模型_同意了才联网_再试不占前台_在正在运行页取消() async throws {
+        let depot = Depot(), app = try launch(downloads: depot)
+        var asked: [String] = [], answer = 1   // 从左往右第几个按钮
+        app.dialogs.present = { alert, _ in asked.append(alert.messageText); return .init(rawValue: answer) }
+        try wake(app)
+        app.pluginCenter.start()
+        let running = RunningModel(center: app.center, runtime: app.runtime, ledger: app.ledger, features: app.pluginCenter)
+        running.start()
+        defer { running.stop(); app.pluginCenter.stop() }
+        try await run(app, OcrID.quickCopy)
+        await #expect(throws: ActionError.cancelled) { try await run(app, OcrID.formula) }
+        #expect(asked == ["下载公式模型？"] && depot.asked.isEmpty && framer.begun == 1)
+
+        answer = 2
+        try await run(app, OcrID.formula)
+        #expect(await eventually { stage.open.last?.title == "公式模型没有下载" } && stage.open.last?.detail == "没有网络", "\(stage.open)")
+        #expect(depot.asked.map(\.absoluteString) == ["https://github.com/Owlbay/Popdo/releases/download/model-formula-1/formula-encoder.bin"])
+
+        depot.hang()
+        stage.onButton?()
+        #expect(await eventually { depot.asked.count == 2 && !desk.focus.isListening } && asked.count == 2)
+        #expect(await eventually { running.rows.map(\.title) == ["下载公式模型"] })
+        let row = try #require(running.rows.first), cancel = try #require(row.buttons.first)
+        #expect(row.detail == "0%" && row.mark == .spinner && row.buttons.map(\.title) == ["取消"])
+        await running.press(cancel.button, in: row)
+        #expect(await eventually { running.rows.isEmpty && stage.open.map(\.title) == ["已复制"] }, "\(stage.open)")
+        #expect(await app.data.usage(of: OcrID.component)[.cache] == nil)
+        try await close(app)
+    }
+    @Test func 权限与数据列出公式模型_清除后回到没有() async throws {
+        let app = try launch()
+        var asked: [String] = []
+        app.dialogs.present = { alert, _ in asked.append(alert.messageText); return .init(rawValue: 1) }
+        let home = try app.data.directory(for: OcrID.component, kind: .cache).appending(path: "formula-model/model-formula-1")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data(count: 1000).write(to: home.appending(path: "vocabulary.json"))
+        try wake(app)
+        app.pluginCenter.start()
+        let storage = StorageModel(features: app.pluginCenter, center: app.center)
+        storage.start()
+        defer { storage.stop(); app.pluginCenter.stop() }
+        #expect(await eventually { storage.rows.contains { $0.title == "公式模型" } })
+        let row = try #require(storage.rows.first { $0.title == "公式模型" })
+        #expect(row.bytes == 1000 && row.label == "清除" && row.button == .clearCache(OcrID.component))
+        await storage.press(row)
+        #expect(await eventually { !storage.rows.contains { $0.title == "公式模型" } })
+        #expect(!FileManager.default.fileExists(atPath: home.path) && asked.isEmpty && app.runtime.isOn(OcrID.component))
+        await #expect(throws: ActionError.cancelled) { try await run(app, OcrID.formula) }
+        #expect(asked == ["下载公式模型？"] && framer.begun == 0)
+        try await close(app)
     }
 
     // MARK: 菜单、搜索、设置

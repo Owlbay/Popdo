@@ -33,11 +33,20 @@ import ToolkitTestSupport
         #expect(pixels.count { $0 < 128 } > side * side / 5)   // 40 见方的字，四边各留 16
     }
 }
-/// 真的跑模型。图是 KaTeX 排的。
-@MainActor @Suite(.serialized, .timeLimit(.minutes(2))) struct 公式识别 {
+/// 真的跑模型：仓库里的权重经假出口下载，核对、拼装、加载都与用户走同一条路。图是 KaTeX 排的。
+@MainActor @Suite(.serialized, .timeLimit(.minutes(2))) final class 公式识别 {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "FormulaWeights-\(UUID().uuidString)"), store: FormulaModelStore
+    init() async throws {
+        let transport = FakeTransport(), weights = try #require(Bundle.module.url(forResource: "Weights", withExtension: nil))
+        for (weight, name) in zip(FormulaSource.current.weights, ["encoder.bin", "decoder.bin"]) { transport.set(weight.file.url, try Data(contentsOf: weights.appending(path: name))) }
+        store = FormulaModelStore(cache: folder, transport: transport, workload: nil)
+        try await store.download()
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
     static func picture(_ file: URL) throws -> CGImage { try #require(NSBitmapImageRep(data: Data(contentsOf: file))?.cgImage) }
     private func recognize(_ picture: CGImage) async throws -> Recognition {
-        try await FormulaEngine(workload: nil).recognize(ImageRef(copying: picture, scale: 2, owner: Ledger().host), region: nil, following: ContentSource().current) { _, _ in }
+        try await store.engine.recognize(ImageRef(copying: picture, scale: 2, owner: Ledger().host), region: nil, following: ContentSource().current) { _, _ in }
     }
     @Test(arguments: [("quadratic", #"x=\frac{-b\pm\sqrt{b^{2}-4ac}}{2a}"#), ("integral-dark", #"\int_{0}^{\infty}e^{-x^{2}}dx=\frac{\sqrt{\pi}}{2}"#), ("cube-root-small", #"\sqrt[3]{x^{2}+1}"#),
                       ("matrix", #"A=\left(\begin{matrix}{a}&{b}\\{c}&{d}\end{matrix}\right)"#)])
@@ -59,7 +68,7 @@ import ToolkitTestSupport
     }
     /// 换模型、改预处理时重跑整套：POPDO_FORMULAS=<放 png 的目录>，结果写成 json 交给打分脚本。平常跳过。
     @Test(.enabled(if: ProcessInfo.processInfo.environment["POPDO_FORMULAS"] != nil)) func 整套题出结果() async throws {
-        let folder = URL(filePath: ProcessInfo.processInfo.environment["POPDO_FORMULAS"]!), engine = FormulaEngine(workload: nil), owner = Ledger().host
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["POPDO_FORMULAS"]!), engine = store.engine, owner = Ledger().host
         var rows: [[String: Any]] = [], times: [Double] = []
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter({ $0.pathExtension == "png" }).sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
             let parts = file.deletingPathExtension().lastPathComponent.split(separator: "-"), start = ContinuousClock.now

@@ -115,6 +115,35 @@
         }
       }
     },
+    "%@，来自 GitHub，只需下载一次。框选的图片只在本机识别，不会上传。" : {
+      "comment" : "询问下载公式模型：%@ 是大小",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ from GitHub. You only need to download it once. Images you select are recognized on this Mac and never uploaded."
+          }
+        }
+      }
+    },
+    "download.start" : {
+      "comment" : "按钮：开始下载",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Download"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "下载"
+          }
+        }
+      }
+    },
     "OCR" : {
       "localizations" : {
         "en" : {
@@ -164,6 +193,36 @@
         }
       }
     },
+    "下载公式模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Download Formula Model"
+          }
+        }
+      }
+    },
+    "下载公式模型？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Download Formula Model?"
+          }
+        }
+      }
+    },
+    "下载的文件没有通过核对，已删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The download failed verification and was deleted"
+          }
+        }
+      }
+    },
     "保留换行" : {
       "localizations" : {
         "en" : {
@@ -204,6 +263,36 @@
         }
       }
     },
+    "公式模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Formula Model"
+          }
+        }
+      }
+    },
+    "公式模型已下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Formula model downloaded"
+          }
+        }
+      }
+    },
+    "公式模型没有下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t Download Formula Model"
+          }
+        }
+      }
+    },
     "公式识别、数学公式" : {
       "localizations" : {
         "en" : {
@@ -220,6 +309,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
+          }
+        }
+      }
+    },
+    "再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Try Again"
           }
         }
       }
@@ -302,6 +401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel OCR"
+          }
+        }
+      }
+    },
+    "取消下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cancel Download"
           }
         }
       }
@@ -482,6 +591,16 @@
         }
       }
     },
+    "框选公式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select Formula"
+          }
+        }
+      }
+    },
     "框选公式转 LaTeX" : {
       "localizations" : {
         "en" : {
@@ -502,12 +621,32 @@
         }
       }
     },
+    "正在下载公式模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Downloading formula model…"
+          }
+        }
+      }
+    },
     "没有文字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No text"
+          }
+        }
+      }
+    },
+    "没有网络" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No internet connection"
           }
         }
       }
@@ -528,6 +667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Recognize Text"
+          }
+        }
+      }
+    },
+    "现在下载不了，稍后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Can’t download right now. Try again later."
           }
         }
       }
