@@ -1,6 +1,6 @@
 # 公式识别
 
-状态：已实现，待用户过目（2026-12-28）。用户当天说「LaTeX 识别以及二维码识别都要做」「100 兆以下，甚至尽量用系统自带的」，之后在选项里又选了「系统自带」（选项原文含「公式先不做」），所以这部分先留在分支上，等用户定要不要合入；下面标「默认」的由实现时选定，可改
+状态：已完成（2026-12-29），用户定合入 `main`。要真机操作的是[真机清单](../../docs/status/device-tests.md)的「译4」，还没测；下面标「默认」的由实现时选定，可改
 
 上级规格是 [native-toolkit](../native-toolkit/spec.md) 的 OCR-01、QCK-06；二维码用系统自带的识别，已单独做完（OCR-05）。这里只写新增，没写的照上级。
 
@@ -73,8 +73,8 @@ flowchart LR
 
 ## 验收标准
 
-- [ ] `swift test --package-path Packages/Toolkit --filter OCRFormulaTests` 通过：四张印刷公式逐字相同，空白图零行，能取消。
-- [ ] `--filter OCRFlowTests` 通过：公式认得准就复制，拿不准转校对且剪贴板不动；没有引擎时动作不可用。
-- [ ] `--filter ContractsTests`、`ReleaseMatrix` 通过；应用能编译。
+- [x] `swift test --package-path Packages/Toolkit --filter OCRFormulaTests` 通过：四张印刷公式逐字相同，空白图零行，能取消。
+- [x] `--filter OCRFlowTests` 通过：公式认得准就复制，拿不准转校对且剪贴板不动；没有引擎时动作不可用。
+- [x] `--filter ContractsTests` 与 `ReleaseMatrix` 里的「组合清单」「登记检查」「错误导入」通过；应用能编译。
 - [ ] 换模型或改预处理后重跑整套题：`POPDO_FORMULAS=<图目录> POPDO_FORMULAS_OUT=<结果.json>` 加上第一条的命令，正确率不低于现在。
 - [ ] 真机：[清单](../../docs/status/device-tests.md)的「译4」。
