@@ -63,6 +63,8 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         var isAnswer: Bool { id.source == MathSource.id }
         /// 「打开网址」那一行：排在应用与命令后面。
         var isSite: Bool { id.source == WebSource.id }
+        /// 来源说了要排在文件夹与文件前面的，自成一组，不写组名。
+        fileprivate(set) var leadsFiles = false
         /// 列表里有同名的，要写出归属才分得清。
         var isAmbiguous = false
         /// 图标和灰色都不会念，名称以外的都在这里。
@@ -159,7 +161,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     private struct Work { let id: Int, title: String, task: Task<Void, Never>; var isShown = false, isCancelled = false }
     /// 改动的结果，写在底栏，下次输入时撤下。
     private struct Outcome { let text: String; var row: RowID?, undo: (@MainActor @Sendable () async throws(ActionError) -> Void)? }
-    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false, isPinned = false, isGuess = false }
+    private struct Group { let category: SearchCategory?; var rows: [Row] = [], strips: [Strip] = [], total: SearchCount?, isLead = false, isPinned = false, isGuess = false, leadsFiles = false }
     /// 列表从上到下的每一块。面板按它算高度，视图照它画，两边因此一致。
     struct Block: Identifiable {
         enum Content { case row(Row), strip(Strip) }
@@ -829,7 +831,8 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         var seen: Set<RowID> = []
         var found = sources.flatMap { source in
             (batches[source.id]?.items ?? []).map {
-                Row(id: RowID(source: source.id, item: $0.id), item: $0, category: $0.category ?? (source.categories.count == 1 ? source.categories.first : nil), unavailable: $0.unavailable)
+                let category = $0.category ?? (source.categories.count == 1 ? source.categories.first : nil)
+                return Row(id: RowID(source: source.id, item: $0.id), item: $0, category: category, unavailable: $0.unavailable, leadsFiles: source.leadsFiles && category == nil)
             }
         }.filter { isListed($0) && seen.insert($0.id).inserted }
         // 固定的与它自己那几类里，同一个文件的行号可能不一样：「固定」一组里有的，下面不再列。
@@ -846,20 +849,24 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         let guesses = guessGroup(found.filter { $0.item.isGuess && (!isFound || visited.contains($0.id)) }, seen: seen)
         let answers = found.filter(\.isAnswer), sites = found.filter(\.isSite)
         found.removeAll { $0.item.isGuess || $0.isAnswer || $0.isSite }
+        // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
+        func ranked(_ rows: [Row]) -> [Row] {
+            rows.enumerated().sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
+        }
         // 刚打开时固定的自成一组，几个来源的混在一起照固定的先后排。
         let pinned = isStart ? pinnedGroup(found.filter { $0.item.pinnedAt != nil }, seen: seen) : nil
-        // 先这一层再更深处，然后按级别；同级按来源的次序，再按来源自己给的次序，两样都已经排在 `found` 里。
-        let listed = Dictionary(grouping: (pinned == nil ? found : found.filter { $0.item.pinnedAt == nil }).enumerated(), by: { group(of: $0.element.category) }).mapValues { rows in
-            rows.sorted { ($0.element.item.isDeeper ? 1 : 0, $0.element.item.level, $0.offset) < ($1.element.item.isDeeper ? 1 : 0, $1.element.item.level, $1.offset) }.map(\.element)
-        }
-        let lost = lost(from: groups.filter { !$0.isPinned && !$0.isGuess }, seen: seen)
+        if pinned != nil { found.removeAll { $0.item.pinnedAt != nil } }
+        let leading = kept(ranked(found.filter(\.leadsFiles)), in: \.leadsFiles, seen: seen)
+        found.removeAll(where: \.leadsFiles)
+        let listed = Dictionary(grouping: found, by: { group(of: $0.category) }).mapValues(ranked)
+        let lost = lost(from: groups.filter { !$0.isPinned && !$0.isGuess && !$0.leadsFiles }, seen: seen)
         // 刚打开时要先做选择的卡放在最上面，不算哪一组；选中的仍是下面第一条。
         let cards = isStart ? strips.filter(\.isCard) : []
         var strips = Dictionary(grouping: cards.isEmpty ? strips : strips.filter { !$0.isCard }) { strip in strip.category.map { lead ?? $0 } }
         // 选中的若是组末一行，它那一组就一直在。
         let present = Set(listed.keys).union(lost.keys).union(strips.keys).union(opening.map { [$0] } ?? [])
         // 「全部」与文件夹里照旧分组；别的模式只有一组，有固定的才要写组名分开。
-        isSplit = pinned != nil || scope == nil && (present.count { $0 != nil } > 1 || !isSettled || guesses != nil || !sites.isEmpty)
+        isSplit = pinned != nil || scope == nil && (present.count { $0 != nil } > 1 || !isSettled || guesses != nil || !sites.isEmpty || !leading.isEmpty)
 
         let built = present.map { category -> Group in
             let all = listed[category] ?? [], isCapped = isSplit && !isBrowsing && pinned == nil && category != nil   // 只因为有固定的才写组名的，命令照旧全列
@@ -887,10 +894,13 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
             case nil: (3, 0, 0)
             }
         }
-        // 打开网址排在命令与应用后面、文件夹与文件前面：它们晚到时，它不用挪。
-        let sorted = built.sorted { place($0) < place($1) }, named = sorted.prefix { $0.category == .commands || $0.category == .apps }
+        // `leadsFiles` 的与打开网址排在命令与应用后面、文件夹与文件前面：它们晚到时，这几行不用挪。
+        let sorted = built.sorted { place($0) < place($1) }, named = Array(sorted.prefix { $0.category == .commands || $0.category == .apps })
+        // 只有它与输入完全相同时放到最前，回车才可靠。
+        func isExact(_ rows: [Row]) -> Bool { rows.contains { $0.item.level == 0 } }
+        let leads = leading.isEmpty ? [] : [Group(category: nil, rows: leading, leadsFiles: true)], comesFirst = isExact(leading) && !isExact(named.flatMap(\.rows))
         groups = (cards.isEmpty ? [] : [Group(category: nil, strips: cards, isLead: true)]) + (answers.isEmpty ? [] : [Group(category: nil, rows: answers)]) + (pinned.map { [$0] } ?? [])
-            + named + (sites.isEmpty ? [] : [Group(category: nil, rows: sites)]) + sorted.dropFirst(named.count) + (guesses.map { [$0] } ?? [])
+            + (comesFirst ? leads + named : named + leads) + (sites.isEmpty ? [] : [Group(category: nil, rows: sites)]) + sorted.dropFirst(named.count) + (guesses.map { [$0] } ?? [])
         let titles = Dictionary(grouping: groups.flatMap(\.rows), by: \.item.title).mapValues(\.count)
         for group in groups.indices { for index in groups[group].rows.indices { groups[group].rows[index].isAmbiguous = titles[groups[group].rows[index].item.title]! > 1; mark(&groups[group].rows[index]) } }
         rows = groups.flatMap(\.rows)
@@ -904,7 +914,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         if selection == nil, stop == nil, let wanted, let row = rows.first(where: wanted.matches) { selection = row.id }
         if selection == nil, stop == nil, wanted.map({ $0.source.isEmpty ? !isLoading : phases[$0.source] != .loading }) ?? true {
             // 只看几类的模式里，不归类的那几行（打开图片）排在最后，也算垫底：应用清单晚到，不能先选中它们。
-            let isTail = { (row: Row) in row.item.level >= Self.lastLevel || row.item.isGuess || self.scope != nil && row.category == nil && row.item.pinnedAt == nil && row.total == nil && !row.isAnswer && !row.isSite }
+            let isTail = { (row: Row) in row.item.level >= Self.lastLevel || row.item.isGuess || self.scope != nil && row.category == nil && row.item.pinnedAt == nil && row.total == nil && !row.isAnswer && !row.isSite && !row.leadsFiles }
             selection = (rows.first { !isTail($0) } ?? ((scope == nil ? isLoading : phases.values.contains(.loading)) ? nil : rows.first))?.id
         }
         if selected?.canRun == true { couldRun = true }
@@ -919,9 +929,14 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     }
     private func group(of category: SearchCategory?) -> SearchCategory? { category.map { lead ?? $0 } }
     private func guessGroup(_ found: [Row], seen: Set<RowID>) -> Group? {
-        var rows = found
-        for (index, row) in lost(from: groups.filter(\.isGuess), seen: seen)[nil] ?? [] { rows.insert(row, at: min(index, rows.count)) }
+        let rows = kept(found, in: \.isGuess, seen: seen)
         return rows.isEmpty ? nil : Group(category: nil, rows: rows, isGuess: true)
+    }
+    /// 不归类、自成一组的：这次有的，加上没有了但要留在原位的。
+    private func kept(_ found: [Row], in kind: (Group) -> Bool, seen: Set<RowID>) -> [Row] {
+        var rows = found
+        for (index, row) in lost(from: groups.filter(kind), seen: seen)[nil] ?? [] { rows.insert(row, at: min(index, rows.count)) }
+        return rows
     }
     private func pinnedGroup(_ found: [Row], seen: Set<RowID>) -> Group? {
         let all = found.sorted { $0.item.pinnedAt! < $1.item.pinnedAt! }

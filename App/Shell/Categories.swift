@@ -9,7 +9,7 @@ enum ActionCategory: String, CaseIterable {
     }
 
     private static let plugins: [PluginID: Self] = [
-        "search": .find, "clipboard": .find, "shortcuts": .find, "capture": .image, "ocr": .language, "translate": .language, "speech": .language,
+        "search": .find, "phrases": .find, "clipboard": .find, "shortcuts": .find, "capture": .image, "ocr": .language, "translate": .language, "speech": .language,
         "record": .record, "windows": .window,
     ]
     /// 没有映射的功能返回 nil，由界面用功能名作组名。

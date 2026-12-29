@@ -896,6 +896,85 @@ extension 搜索规则 {
         }
     }
 
+    // MARK: 排在文件夹与文件前面的来源（规格 phrases 第 3 节「排在哪」）
+
+    /// 不归类、说了要排在文件前面的来源，如短语。
+    private final class Leader: SearchSource {
+        let descriptor: SearchSourceDescriptor
+        private(set) var requests: [SearchRequest] = [], update: [(SearchBatch) -> Void] = []
+        init(_ leadsFiles: Bool = true) { descriptor = SearchSourceDescriptor(id: "语", title: "语", order: 15, leadsFiles: leadsFiles) }
+        func search(_ request: SearchRequest, target: ScreenTarget?, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? { requests.append(request); self.update.append(update); return nil }
+        func answer(_ rows: SearchResult...) { update.last!(.finished(rows)) }
+    }
+    private func model(_ leader: Leader, _ modes: SearchModes = .everything, more: [any SearchSource] = []) -> SearchModel {
+        let model = SearchModel(center: CommandRouter.stub(), sources: [commands, apps, files, other, leader] + more, modes: modes, images: SearchImages(icon: { _ in nil }, preview: { _ in nil }))
+        model.open(); model.type("词")
+        return model
+    }
+    @Test func 短语排在命令与应用后面_文件晚到不挪它_不写组名() throws {
+        let folder = temporaryFolder(), board = NSPasteboard.withUniqueName(); defer { try? FileManager.default.removeItem(at: folder); board.releaseGlobally() }
+        let web = Composition(defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, registrations: [], plugins: []).webSearch
+        let leader = Leader(), model = model(leader, more: [WebSource(web)]); model.type("example.com")
+        leader.answer(row("语二", level: 3), row("语一", level: 1)); #expect(ids(model) == ["语一", "语二", "open"])
+        model.move(-1); #expect(model.selection?.item == "语二")
+        other.update.last!(.finished([row("交")])); #expect(ids(model) == ["语一", "语二", "open", "交"])   // 交入的仍垫底
+        files.update.last!(.finished([row("文", .files), row("夹", .folders)]))
+        #expect(ids(model) == ["语一", "语二", "open", "夹", "文", "交"] && model.blocks.map(\.heading) == [nil, nil, nil, "文件夹", "文件", nil] && model.selection?.item == "语二")
+        // 应用与命令晚到，排到它前面，不抢选中。
+        apps.update.last!(.finished([row("应", level: 4)])); commands.update.last!(.finished([row("命", level: 2)]))
+        #expect(ids(model) == ["命", "应", "语一", "语二", "open", "夹", "文", "交"] && titles(model) == [.commands, .apps, .folders, .files] && model.selection?.item == "语二" && !model.isLoading)
+    }
+    @Test func 与输入完全相同的短语排到最前_回车就是它_算式仍在它前面() {
+        let leader = Leader(), model = model(leader)
+        commands.update.last!(.finished([row("命", level: 1)])); model.move(1); #expect(model.selection?.item == "命")
+        leader.answer(row("语"), row("语二", level: 4)); apps.update.last!(.finished([row("应", level: 2)]))
+        #expect(ids(model) == ["语", "语二", "命", "应"] && model.blocks.map(\.heading) == [nil, nil, "命令", "应用"] && model.selection?.item == "命")   // 选中的不被晚到的抢走
+        // 一起答的，默认选中的就是它。
+        model.type("词二"); leader.update.last!(.partial([row("语")])); for source in [apps, commands] { source.update.last!(.finished([row("别的", level: 1)])) }
+        #expect(ids(model) == ["语", "别的", "别的"] && model.selection?.source == "语")
+        let second = Leader(), math = self.model(second, more: [MathSource { .withUniqueName() }]); math.type("1+1"); second.answer(row("语"))
+        #expect(math.rows.map(\.isAnswer) == [true, false] && math.rows.last?.id.source == "语")
+    }
+    @Test func 应用或命令也完全相同_或短语不是完全相同_就照常排在后面() {
+        for (rival, name) in [(apps, "应"), (commands, "命")] {
+            let leader = Leader(), model = model(leader)
+            leader.answer(row("语")); #expect(model.selection?.item == "语")
+            rival.update.last!(.finished([row("像", level: 3)])); #expect(ids(model) == ["语", "像"])
+            rival.update.last!(.finished([row("像", level: 3), row(name)]))   // 晚到的也完全相同：次序变，选中的不变
+            #expect(ids(model) == [name, "像", "语"] && model.selection?.item == "语")
+        }
+        let leader = Leader(), model = model(leader)
+        leader.answer(row("语", level: 1)); apps.update.last!(.finished([row("应", level: 4)])); #expect(ids(model) == ["应", "语"])
+        // 猜的应用不算命中；文件完全相同也不影响短语。
+        model.type("词二"); apps.update.last!(.finished([guess("猜")])); files.update.last!(.finished([row("文", .files)])); leader.answer(row("语", level: 0))
+        #expect(ids(model) == ["语", "文", "猜"])
+    }
+    @Test func 选中的短语没有了_留在原位变灰() {
+        let leader = Leader(), model = model(leader)
+        for source in [commands, apps, other] { source.update.last!(.finished([])) }
+        leader.answer(row("语一", level: 1), row("语二", level: 1)); files.update.last!(.finished([row("文", .files)]))
+        model.select(.init(source: "语", item: "语一")); leader.answer(row("语二", level: 1))
+        #expect(ids(model) == ["语一", "语二", "文"] && model.selected?.unavailable == "已失效，请重新选择" && model.pending == nil)
+    }
+    @Test func 没说要排在文件前面的_次序与以前一样() {
+        let leader = Leader(false), model = model(leader)
+        leader.answer(row("语")); apps.update.last!(.finished([row("应", level: 3)])); files.update.last!(.finished([row("文", .files, level: 4)])); commands.update.last!(.finished([])); other.update.last!(.finished([row("交", level: 1)]))
+        #expect(ids(model) == ["应", "文", "语", "交"] && titles(model) == [.apps, .files])
+        // 只看几类的模式里仍算垫底：应用没答完不先选中它。
+        let narrow = Leader(false), single = self.model(narrow, .of(["apps"])); narrow.answer(row("语")); #expect(ids(single) == ["语"] && single.selection == nil)
+    }
+    /// 开头相同、末尾不同的两段：省略末尾时画出来一样，省略开头时不一样。
+    @Test func 第二行省略哪一头_短语留开头_文件的路径留末尾() throws {
+        func image(_ tail: String, _ keepsStart: Bool) throws -> Data {
+            let leader = Leader(), model = model(leader); var long = row("语"); long.subtitle = String(repeating: "Sample Road 虚构市样例路 ", count: 9) + tail; long.subtitleKeepsStart = keepsStart
+            leader.answer(long); for source in [commands, apps, files, other] { source.update.last!(.finished([])) }
+            let shown = view(model), image = try #require(shown.view.bitmapImageRepForCachingDisplay(in: shown.view.bounds)); shown.view.cacheDisplay(in: shown.view.bounds, to: image)
+            return try #require(image.representation(using: .png, properties: [:]))
+        }
+        #expect(try image("甲乙丙", true) == image("子丑寅", true))
+        #expect(try image("甲乙丙", false) != image("子丑寅", false))
+    }
+
     func view(_ model: SearchModel, _ run: @escaping (SearchResult.Action) -> Void = { _ in }) -> Offstage {
         Offstage(SearchView(model: model, field: NSTextField()) {} run: { run($0) }, width: SearchLayout.width, height: SearchLayout.height(of: model))
     }

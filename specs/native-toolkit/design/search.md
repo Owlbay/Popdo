@@ -115,6 +115,7 @@ App/Composition/Search/{Apps,Files,Index}+Registration.swift
 |---|---|
 | `SearchSourceDescriptor.categories`、`SearchRequest.category`、`SearchResult.category` | 面板据此分组、定模式（由[搜索模式](../../search-modes/spec.md)改，原为画类别）；来源据此只查那一类 |
 | `SearchRequest.scope`、`isAll` | 一个模式含几类时，`category` 是 `nil`，`scope` 写是哪几类，如「文件」含文件夹时的 `[.folders, .files]`。两个都是 `nil` 才是「全部」，来源用 `isAll` 判断，不能只看 `category`。出自[搜索模式](../../search-modes/spec.md)第 7 节 |
+| `SearchSourceDescriptor.leadsFiles`、`SearchResult.subtitleKeepsStart` | 不归类的来源，整组排在命令与应用后面、「打开网址」与文件夹、文件前面；第二行放不下时省略末尾，不省略开头。都默认 `false`，面板不认来源的编号。出自[常用短语](../../phrases/spec.md)第 3 节 |
 | `SearchToken.trail`、`isFilter` | 位置标签：走到了哪个文件夹；进入时只留筛选 |
 | `SearchResult.enter`、`isDeeper`、`verify`、`dragFile` | 能不能进去；在不在这一层；执行前复核；拖出 |
 | `SearchBatch.counts`、`emptyText`、`place` | 组末一行的数字；没有结果时写什么；换成真实路径后的位置 |
@@ -290,7 +291,7 @@ extension Capability where Service == any FileIndex { public static var fileInde
 | 3 | 包含：名称、全拼、首字母任一 | `水账`、`shuizhang` |
 | 4 | 只有正文命中（仅文件，且开了正文） | — |
 
-- 多个词取交集，整条的级别取各词里最差的一个。面板先分组再排：命令、应用两组按各自最好的级别定先后，同级命令在前；文件夹、文件固定跟在后面。它们晚到，位置固定才不会把看见的行往下推。组内按级别，同级照来源自己给的次序：照原字对上的在前（搜「截图」时「截屏…」在后），再是固定的，再是最近常从 Popdo 打开的，文件再按名称短的在前、修改时间新的在前、路径。次序因此稳定。完全同名的（0 级）仍在常用的前缀命中之前。
+- 多个词取交集，整条的级别取各词里最差的一个。面板先分组再排：命令、应用两组按各自最好的级别定先后，同级命令在前；文件夹、文件固定跟在后面；写了 `leadsFiles` 的来源（现在只有短语）夹在两者之间，只有它有 0 级、命令与应用都没有时才整组提到最前。它们晚到，位置固定才不会把看见的行往下推。组内按级别，同级照来源自己给的次序：照原字对上的在前（搜「截图」时「截屏…」在后），再是固定的，再是最近常从 Popdo 打开的，文件再按名称短的在前、修改时间新的在前、路径。次序因此稳定。完全同名的（0 级）仍在常用的前缀命中之前。
 - 只写条件、不写词时，文件改按修改时间排，索引与系统搜索都照时间挑前 200 条；排除词与目录线索不算词。在文件夹里照旧，时间次序由「按时间」开关定。
 - 应用打错字（`SearchApps`，`isGuess`）：应用与命令都没有命中才列，至多 3 个，在最后「可能是」一组。只猜全由英文字母、数字写成的，规则见搜索补充第 5 节。
 - 文件夹别名：完全相同算 0 级，开头相同 1 级，中间含有 3 级；不受「不查找」限制，撤了权或没连接的不碰。

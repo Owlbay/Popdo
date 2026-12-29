@@ -202,7 +202,7 @@ import Words
         try await app.runtime.disable(["ocr.text"])
         #expect(store.shown.count == 3 && store.candidates.allSatisfy { !$0.id.rawValue.hasPrefix("ocr.") })   // 跟着功能开关变
         let titles = store.candidates.map(\.title)
-        #expect(titles.first == "全部快捷键" && titles.contains("窗口截图") && !titles.contains("管理功能…") && !titles.contains("搜索"))
+        #expect(titles.prefix(2) == ["新建短语…", "全部快捷键"] && titles.contains("窗口截图") && !titles.contains("管理功能…") && !titles.contains("搜索"))
         #expect(try #require(titles.firstIndex(of: "窗口截图")) < #require(titles.firstIndex(of: "从剪贴板钉住")))
         store.stop(); let old = store.shown.count
         try app.runtime.enable(["ocr.text"]); #expect(store.shown.count == old)                       // 页面不在就不跟

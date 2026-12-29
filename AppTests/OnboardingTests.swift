@@ -71,7 +71,7 @@ private final class Feed: PasteboardFeed {
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     private let j = KeyCombo(38, [.control, .command]), s = KeyCombo(1, [.control, .command])
-    private let usual: Set<ComponentID> = ["search.apps", "search.files", "capture.shot", "capture.editor", "capture.pin", "ocr.text", "translate.system", "shortcuts.map"]
+    private let usual: Set<ComponentID> = ["search.apps", "search.files", "capture.shot", "capture.editor", "capture.pin", "ocr.text", "translate.system", "shortcuts.map", "phrases.list"]
     private func launch() -> Composition {
         quiet(Composition(shell: shell, defaults: defaults, dataFolder: folder, permissions: permissions, focus: desk.focus, registrar: keys))
     }

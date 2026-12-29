@@ -48,6 +48,7 @@ private final class CountedFeed: PasteboardFeed {
         "capture.pin capture on CapturePin",
         "capture.shelf capture off CaptureShelf",
         "capture.scroll capture off CaptureScroll",
+        "phrases.list phrases on PhrasesList",
         "clipboard.history clipboard off ClipboardHistory",
         "ocr.text ocr on OCRVision",
         "translate.system translate on TranslateSystem",
