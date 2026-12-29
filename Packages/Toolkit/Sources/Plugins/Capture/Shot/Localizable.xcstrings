@@ -81,6 +81,26 @@
         }
       }
     },
+    "上移" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move Up"
+          }
+        }
+      }
+    },
+    "下移" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Move Down"
+          }
+        }
+      }
+    },
     "从中央开始" : {
       "localizations" : {
         "en" : {
@@ -231,12 +251,32 @@
         }
       }
     },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "延时截图、倒计时截图" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "delayed screenshot, timer, countdown"
+          }
+        }
+      }
+    },
+    "恢复默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default"
           }
         }
       }
@@ -301,12 +341,32 @@
         }
       }
     },
+    "截图工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Screenshot Toolbar"
+          }
+        }
+      }
+    },
     "截图时才读取屏幕" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reads the screen only when you take a screenshot"
+          }
+        }
+      }
+    },
+    "拖动调整顺序，取消勾选可收到「更多」。未开启的功能暂不显示。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Drag to reorder. Uncheck a tool to move it to More. Tools appear when their features are on."
           }
         }
       }
@@ -411,6 +471,16 @@
         }
       }
     },
+    "没有保存工具栏顺序，请重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t save the toolbar layout. Try again."
+          }
+        }
+      }
+    },
     "没有复制" : {
       "localizations" : {
         "en" : {
@@ -477,6 +547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permission needed. Allow it in %@."
+          }
+        }
+      }
+    },
+    "自定义…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Customize…"
           }
         }
       }

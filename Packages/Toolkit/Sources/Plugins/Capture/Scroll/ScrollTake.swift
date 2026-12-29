@@ -50,6 +50,8 @@ actor ScrollTake {
     /// 第一帧整帧进成图，之后各帧只接新出现的行。等分块编码时可能要一会儿才返回。
     func accept(_ frame: ScrollFrame) async throws(ActionError) -> Outcome {
         guard !isEnded else { throw .stale }
+        var frame = frame
+        frame.horizontal = format.horizontal
         held = frame
         guard !isWorking else { return .busy }
         isWorking = true
@@ -228,11 +230,25 @@ final class LongPicture: Sendable {
         guard let image = context.makeImage() else { throw .failed(.image, tr("图像合成失败")) }
         return image
     }
+    /// 内部总是逐行拼接。横向成图在输出时转置，PNG 仍按条带写，不分配整张位图。
+    func drawOutput(_ part: Range<Int>, lines: Range<Int>, in context: CGContext) throws(ActionError) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        if format.horizontal {
+            context.concatenate(CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: -CGFloat(lines.lowerBound)))
+            try draw(part, in: context, area: CGRect(x: 0, y: 0, width: width, height: part.count))
+        } else {
+            let start = part.lowerBound + lines.lowerBound
+            try draw(start..<start + lines.count, in: context, area: CGRect(x: 0, y: 0, width: width, height: lines.count))
+        }
+    }
+
     /// 其中一张，供复制、交接与保存。它是独立的副本，不依赖临时文件。
     func image(_ rows: Range<Int>, for owner: Owner) throws(ActionError) -> ImageRef {
-        try ImageRef(width: width, height: rows.count, scale: format.scale, wideGamut: format.isWideGamut, owner: owner) { context in
+        let size = format.dimensions(rows.count)
+        return try ImageRef(width: size.width, height: size.height, scale: format.scale, wideGamut: format.isWideGamut, owner: owner) { context in
             context.interpolationQuality = .none
-            try draw(rows, in: context, area: CGRect(x: 0, y: 0, width: width, height: rows.count))
+            try drawOutput(rows, lines: 0..<size.height, in: context)
         }
     }
     /// 可重复调用。

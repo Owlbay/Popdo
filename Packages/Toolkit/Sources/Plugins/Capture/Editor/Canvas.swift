@@ -45,7 +45,7 @@ import Words
     var isCopying = false
     /// 正在交接时的说明。与复制分开记：两件事可以同时进行，先完的不能抹掉另一件的进度。
     var delivering: String?
-    var busy: String? { delivering ?? (isCopying ? tr("正在复制…") : nil) }
+    var busy: String? { filtering != nil ? tr("正在处理选区…") : delivering ?? (isCopying ? tr("正在复制…") : nil) }
     var zoom: CGFloat = 1
     var offers: [ActionDescriptor] = []
     var liveOffers: [ActionDescriptor] = []
@@ -60,6 +60,7 @@ import Words
     @ObservationIgnored var takeFocus: () -> Void = {}
     /// 接到水印的文字框：组到一半的字按原样上屏，不丢。
     @ObservationIgnored var endLabel: () -> Void = {}
+    @ObservationIgnored var addToPhotos: () -> Void = {}
 
     init(title: String, fileName: String, backdrop: Backdrop, tool: Tool, target: ScreenTarget?, styles: StyleBook, owner: Owner) {
         self.title = title; self.fileName = fileName; self.backdrop = backdrop; self.target = target; self.styles = styles; self.owner = owner
@@ -76,6 +77,7 @@ import Words
     var shown: Document {
         guard let draft else { return document }
         var shown = document
+        if draft.tool == .spotlight { shown.marks.removeAll { $0.tool == .spotlight } }
         if shown[draft.id] == nil { shown.marks.append(draft) } else { shown.replace(draft) }
         return shown
     }
@@ -102,7 +104,7 @@ import Words
         notice = nil
         if let selection, new[selection] == nil { self.selection = nil }
         if old.crop != new.crop { relayout() }
-        else if old.watermark != new.watermark { redraw(area) }   // 铺满全图，圈不出更小的范围
+        else if old.watermark != new.watermark || old.patches != new.patches || new.changes(from: old).contains(where: { $0.tool == .spotlight }) { redraw(area) }   // 铺满全图，圈不出更小的范围
         else { new.changes(from: old).forEach { redraw($0.bounds) } }
         refreshPixelations()
     }
@@ -243,12 +245,15 @@ import Words
         case .highlight: .highlight(points)
         case .mosaic: style.isBrush ? .mosaicBrush(points, block: pixels(style.block)) : .mosaicBox(rect, block: pixels(style.block))
         case .redact: .redaction(rect)
+        case .measure: .measure(first, last, scale: backdrop.base.scale)
+        case .spotlight: .spotlight(rect)
+        case .blur, .cutout: .rectangle(rect)
         case .line: .line(first, last)
         case .arrow: .arrow(first, last)
         case .rectangle: .rectangle(rect)
         case .ellipse: .ellipse(rect)
         case .number: .number(document.nextNumber, at: last)
-        case .select, .text, .watermark, .crop: nil
+        case .select, .text, .watermark, .crop, .erase, .removeWatermark: nil
         }
         return shape.map { Mark(shape: $0, ink: style.ink, size: style.size * unit) }
     }
@@ -256,7 +261,8 @@ import Words
     func preview(_ mark: Mark?, dirty: CGRect? = nil) {
         let old = draft, mark = mark?.visible(within: area)
         draft = mark
-        if let dirty { redraw(dirty) } else { [old, mark, selected].compactMap(\.self).forEach { redraw($0.bounds) } }
+        if old?.tool == .spotlight || mark?.tool == .spotlight { redraw(area) }
+        else if let dirty { redraw(dirty) } else { [old, mark, selected].compactMap(\.self).forEach { redraw($0.bounds) } }
     }
     /// 松开鼠标：拖动中的对象写进文档，算一步。
     func commitDraft() {
@@ -264,7 +270,11 @@ import Words
         draft = nil
         redraw(mark.bounds)
         let isNew = document[mark.id] == nil
-        change { if isNew { $0.marks.append(mark) } else { $0.replace(mark) } }
+        if isNew, tool.isFilter { return filter(mark.frame) }
+        change { doc in
+            if mark.tool == .spotlight { doc.marks.removeAll { $0.tool == .spotlight } }
+            if isNew || mark.tool == .spotlight { doc.marks.append(mark) } else { doc.replace(mark) }
+        }
         // 画完仍选中、工具不变：接着改颜色、粗细就是改它，也能直接拖把手。
         if isNew { selection = mark.id }
     }
@@ -394,16 +404,39 @@ import Words
     /// 预览里的马赛克是否已是最终效果。
     var isPixelationCurrent: Bool { worker == nil && wantedPixelations.allSatisfy { pixelations[$0.block]?.key == $0 } }
 
+    private(set) var filtering: Task<Void, Never>?
+    func filter(_ rect: CGRect) {
+        let rect = rect.integral.intersection(area)
+        guard !rect.isEmpty, tool.isFilter, filtering == nil else { return }
+        settle()
+        notice = nil
+        let version = source.current
+        filtering = Task { [owner, tool, base = backdrop.base, document] in
+            defer { filtering = nil }
+            do throws(ActionError) {
+                try await owner.run(tool.title, following: version, work: {
+                    try ImagePatch.make(tool, in: rect, document: document, base: base, owner: owner)
+                }) { patch in
+                    change { $0.patches.append(patch) }
+                }
+            } catch {
+                if case .failed(_, let reason) = error { notice = Notice(text: reason, isFailure: true) }
+            }
+        }
+    }
+
     // MARK: 结束
     /// 释放底图、缩小图与撤销记录，之前发出的版本全部作废。可重复调用。
     func close() {
         isClosed = true
         worker?.cancel()
+        filtering?.cancel()
         source.close()
         for entry in pixelations.values { entry.image.release() }
         pixelations = [:]
         undoStack = []; redoStack = []; group = nil; draft = nil; typing = nil
+        document.patches = []; saved.patches = []
         backdrop.release()
     }
-    func finishWork() async { await worker?.value }
+    func finishWork() async { await worker?.value; await filtering?.value }
 }

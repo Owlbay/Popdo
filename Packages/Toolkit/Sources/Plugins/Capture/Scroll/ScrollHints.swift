@@ -5,11 +5,11 @@ import Words
 
 /// 拼接途中要告诉用户的话。没有就是一切顺利。
 enum ScrollHint: Equatable {
-    case begin, backward, busy, lost, repeated, moving, limit, reframed, finishing
+    case begin, backward, rightward, leftward, busy, lost, repeated, moving, limit, reframed, finishing
     /// 分块没存成，附原因。
     case stuck(String)
     /// 拼接停在这里，等用户做点什么。
-    var isPaused: Bool { switch self { case .begin, .busy, .finishing: false; default: true } }
+    var isPaused: Bool { switch self { case .begin, .rightward, .busy, .finishing: false; default: true } }
 }
 /// 预览面板与提示条上的按钮。
 enum ScrollCommand { case finish, undo, cancel, retry, shrink, reconfirm }
@@ -32,6 +32,8 @@ extension ScrollHint {
         func button(_ title: String, _ command: ScrollCommand, isPrimary: Bool = true) -> StatusStrip.Button { .init(title, isPrimary: isPrimary) { run(command) } }
         let cancel = StatusStrip.Button(tr("取消"), symbol: "xmark") { run(.cancel) }
         return switch self {
+        case .rightward: .init(.symbol("arrow.right", .labelColor), tr("向右滚动"), buttons: [cancel])
+        case .leftward: .init(.symbol("pause", .labelColor), tr("向右滚才会继续"), buttons: [button(tr("完成"), .finish, isPrimary: false), cancel])
         case .begin: .init(.symbol("arrow.down", .labelColor), tr("向下滚动"), buttons: [cancel])
         case .backward: .init(.symbol("pause", .labelColor), tr("向下滚才会继续"), buttons: [button(tr("完成"), .finish, isPrimary: false), cancel])
         case .busy: .init(.busy, tr("正在拼接，先别滚"), buttons: [cancel])

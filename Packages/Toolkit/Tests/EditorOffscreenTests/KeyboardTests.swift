@@ -6,10 +6,10 @@ import ToolkitTestSupport
 
 /// 只用键盘走到顶栏与浮条（HST-07、B27）。不论系统的「键盘导航」开没开都一样。
 @MainActor @Suite(.serialized) struct 编辑窗口的键盘焦点 {
-    private static let tools = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪"]
+    private static let tools = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "测量", "聚光", "高斯模糊", "用「照片」清理", "智能抠图", "移除水印"]
 
     @Test func Tab从画布走过顶栏_样式条_缩放条再回来_反向也行() async throws {
-        let desk = try Desk()
+        let desk = try Desk(width: 1280)
         let colors = ["红色", "橙色", "黄色", "绿色", "蓝色", "紫色", "黑色", "白色"]
         #expect(desk.tab(to: "画布") == Self.tools + ["钉住", "保存", "更多", "复制"] + colors + ["细", "中", "粗", "缩小", "缩放 100%", "放大", "画布"])   // 不可用的撤销、重做跳过
         #expect(desk.tab(to: "钉住", .shift).prefix(3) == ["放大", "缩放 100%", "缩小"])

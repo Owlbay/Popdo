@@ -34,6 +34,7 @@ struct Mark: Identifiable, Equatable, Sendable {
         case number(Int, at: CGPoint)
         case mosaicBox(CGRect, block: Int), mosaicBrush([CGPoint], block: Int)
         case redaction(CGRect)
+        case spotlight(CGRect), measure(CGPoint, CGPoint, scale: CGFloat)
     }
     var id = UUID()
     var shape: Shape
@@ -43,6 +44,7 @@ struct Mark: Identifiable, Equatable, Sendable {
 
     var title: String {
         switch shape {
+        case .measure: Tool.measure.title; case .spotlight: Tool.spotlight.title
         case .pen: Tool.pen.title; case .highlight: Tool.highlight.title
         case .line: Tool.line.title; case .arrow: Tool.arrow.title
         case .rectangle: Tool.rectangle.title; case .ellipse: Tool.ellipse.title
@@ -53,6 +55,7 @@ struct Mark: Identifiable, Equatable, Sendable {
     /// 画它的那个工具，决定样式栏给出哪些选项。
     var tool: Tool {
         switch shape {
+        case .measure: .measure; case .spotlight: .spotlight
         case .pen: .pen; case .highlight: .highlight; case .line: .line; case .arrow: .arrow
         case .rectangle: .rectangle; case .ellipse: .ellipse; case .text: .text; case .number: .number
         case .mosaicBox, .mosaicBrush: .mosaic; case .redaction: .redact
@@ -66,7 +69,7 @@ struct Mark: Identifiable, Equatable, Sendable {
     var block: Int? {
         switch shape { case .mosaicBox(_, let block), .mosaicBrush(_, let block): block; default: nil }
     }
-    var usesSize: Bool { switch shape { case .mosaicBox, .redaction: false; default: true } }
+    var usesSize: Bool { switch shape { case .mosaicBox, .redaction, .spotlight: false; default: true } }
 }
 
 struct TextBlock: Equatable, Sendable {
@@ -125,6 +128,7 @@ struct Watermark: Codable, Equatable, Sendable {
 /// 整个文档是一个值：撤销、重做、判断有没有未保存的修改都只是比较和存取这个值。
 struct Document: Equatable, Sendable {
     var marks: [Mark] = []
+    var patches: [ImagePatch] = []
     /// 已取整。nil 即整张图。
     var crop: CGRect?
     /// nil 即没有。空文字也存成 nil：画不出东西的水印不该占一步撤销，也不该算未保存。
@@ -152,9 +156,12 @@ struct Document: Equatable, Sendable {
 
 enum Tool: String, CaseIterable, Sendable {
     case select, pen, highlight, mosaic, redact, line, arrow, rectangle, ellipse, text, number, watermark, crop
+    case measure, spotlight, blur, erase, cutout, removeWatermark
 
     var title: String {
         switch self {
+        case .measure: tr("测量"); case .spotlight: tr("聚光"); case .blur: tr("高斯模糊")
+        case .erase: tr("用「照片」清理"); case .cutout: tr("智能抠图"); case .removeWatermark: tr("移除水印")
         case .select: tr("选择"); case .pen: tr("画笔"); case .highlight: tr("荧光笔"); case .mosaic: tr("马赛克"); case .redact: tr("遮挡")
         case .line: tr("直线"); case .arrow: tr("箭头"); case .rectangle: tr("矩形"); case .ellipse: tr("椭圆"); case .text: tr("文字")
         case .number: tr("编号"); case .watermark: tr("水印"); case .crop: tr("裁剪")
@@ -162,6 +169,8 @@ enum Tool: String, CaseIterable, Sendable {
     }
     var symbol: String {
         switch self {
+        case .measure: "ruler"; case .spotlight: "rectangle.inset.filled"; case .blur: "drop.halffull"
+        case .erase: "photo"; case .cutout: "person.crop.rectangle"; case .removeWatermark: "eraser"
         case .select: "cursorarrow"; case .pen: "scribble"; case .highlight: "highlighter"; case .mosaic: "checkerboard.rectangle"
         case .redact: "rectangle.fill"; case .line: "line.diagonal"; case .arrow: "arrow.up.right"; case .rectangle: "rectangle"
         case .ellipse: "oval"; case .text: "t.square"; case .number: "1.circle"; case .watermark: "drop"; case .crop: "crop"
@@ -170,13 +179,17 @@ enum Tool: String, CaseIterable, Sendable {
     /// 画布有键盘焦点时按一下即选用，这样不用鼠标也能换工具。`code` 是它在标准键盘上的键码，供快捷键设置列出。
     var key: (name: String, code: UInt16) {
         switch self {
+        case .measure: ("D", 2); case .spotlight: ("S", 1); case .blur: ("B", 11)
+        case .erase: ("E", 14); case .cutout: ("K", 40); case .removeWatermark: ("U", 32)
         case .select: ("V", 9); case .pen: ("P", 35); case .highlight: ("H", 4); case .mosaic: ("M", 46); case .redact: ("X", 7); case .line: ("L", 37)
         case .arrow: ("A", 0); case .rectangle: ("R", 15); case .ellipse: ("O", 31); case .text: ("T", 17); case .number: ("N", 45); case .watermark: ("W", 13); case .crop: ("C", 8)
         }
     }
     /// 截图选区上各动作的 `placement` 由这两份决定。
     static let primary: [Tool] = [.select, .pen, .highlight, .mosaic, .redact]
-    static let more: [Tool] = [.arrow, .line, .rectangle, .ellipse, .text, .number, .watermark, .crop]
+    static let extra: [Tool] = [.measure, .spotlight, .blur, .erase, .cutout, .removeWatermark]
+    static let more: [Tool] = [.arrow, .line, .rectangle, .ellipse, .text, .number, .watermark, .crop] + extra
+    var isFilter: Bool { self == .blur || self == .cutout }
     /// 编辑窗口顶栏从左到右，与截图选区同一次序。
     static let bar = primary + more
 }
@@ -204,7 +217,7 @@ struct Style: Equatable, Sendable {
     /// 粗细、字号或大小的三档，从小到大，默认是中间那档；空即这个工具没有尺寸。`title` 供旁白念。
     static func tiers(_ tool: Tool) -> [Tier] {
         let (titles, sizes): ([String], [CGFloat]) = switch tool {
-        case .select, .redact, .watermark, .crop: ([], [])   // 水印的在 `Watermark.sizes`
+        case .select, .redact, .watermark, .crop, .measure, .spotlight, .blur, .erase, .cutout, .removeWatermark: ([], [])   // 水印的在 `Watermark.sizes`
         case .highlight: ([tr("细"), tr("中"), tr("粗")], [10, 16, 28])
         case .mosaic: ([tr("小"), tr("中"), tr("大")], [16, 32, 56])
         case .text: ([tr("小字"), tr("中字"), tr("大字")], [16, 24, 36])

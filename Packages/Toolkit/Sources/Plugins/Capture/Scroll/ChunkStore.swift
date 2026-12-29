@@ -10,6 +10,10 @@ import Words
 struct PageFormat: Sendable {
     let width: Int, scale: CGFloat
     var isWideGamut = false
+    var horizontal = false
+    func dimensions(_ length: Int) -> (width: Int, height: Int) {
+        horizontal ? (length, width) : (width, length)
+    }
     static let bitmap = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
     var space: CGColorSpace { CGColorSpace(name: isWideGamut ? CGColorSpace.displayP3 : CGColorSpace.sRGB)! }
     func bytes(_ rows: Int) -> Int { rows * width * 4 }

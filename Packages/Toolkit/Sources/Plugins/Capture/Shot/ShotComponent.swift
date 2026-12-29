@@ -23,7 +23,7 @@ public final class ShotComponent: Component {
             .fixedKey("capture.shot.key.move.right", tr("移动 1 像素"), in: .selection, KeyCombo(124), group: "move"),
             .fixedKey("capture.shot.cancel", tr("取消"), in: .selection, KeyCombo(53)),
         ],
-        optional: [Capability.handoff.id, Capability.imageFiles.id],
+        optional: [Capability.preferences.id, Capability.handoff.id, Capability.imageFiles.id],
         permissions: [.screenCapture: tr("截图时才读取屏幕")], symbol: "dot.viewfinder")
 
     private nonisolated static func shot(_ id: ActionID, _ title: Name, _ aliases: Synonyms, symbol: String = "dot.viewfinder",
@@ -50,7 +50,7 @@ public final class ShotComponent: Component {
 
     public init(context: ComponentContext) throws(ActionError) {
         tools = Shot.Services(owner: context.owner, selection: try context.service(.selection), clipboard: try context.service(.clipboard),
-                              files: try? context.service(.imageFiles), handoff: try? context.service(.handoff))
+                              files: try? context.service(.imageFiles), handoff: try? context.service(.handoff), preferences: try? context.service(.preferences))
     }
 
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {

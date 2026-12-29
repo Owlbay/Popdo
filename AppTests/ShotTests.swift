@@ -309,13 +309,23 @@ private struct TwoTone: StillCapture {
         func find(_ view: NSView) -> [ToolButton] { view.isHidden ? [] : (view as? ToolButton).map { [$0] } ?? view.subviews.flatMap(find) }
         return overlay?.toolbar.map(find) ?? []
     }
-    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "OCR", "翻译", "钉住", "长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
+    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "测量", "聚光", "高斯模糊", "用「照片」清理", "智能抠图", "移除水印", "OCR", "翻译", "钉住", "长截图", "横向长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
 
-    @Test(arguments: [1024.0, 1280]) func 全部组件开着_都摆在外面_次序照规格_没有更多(_ width: Double) async throws {
+    @Test func 小屏幕收起部分工具仍能取消和复制() async throws {
+        width = 1024
+        let task = try await open(), bar = try #require(overlay?.toolbar)
+        #expect(bar.frame.width <= width - 20 && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame))
+        #expect(buttons.map(\.toolTip).suffix(2) == ["取消（Esc）", "复制（⏎）"])
+        #expect(buttons.contains { $0.identifier?.rawValue == "more" })
+        session?.close()
+        _ = await task.value
+    }
+
+    @Test(arguments: [1280.0, 1440]) func 全部组件开着_都摆在外面_次序照规格_没有更多(_ width: Double) async throws {
         self.width = width
         let task = try await open(), bar = try #require(overlay?.toolbar)
         #expect(buttons.map(\.toolTip) == Self.tools + ["取消（Esc）", "复制（⏎）"])
-        #expect(bar.frame.width <= 1004 && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
+        #expect(bar.frame.width <= width - 20 && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
         session?.close()
         _ = await task.value
     }

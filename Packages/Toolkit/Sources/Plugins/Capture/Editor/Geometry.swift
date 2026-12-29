@@ -57,8 +57,8 @@ extension Mark {
     var frame: CGRect {
         switch shape {
         case .pen(let points), .highlight(let points), .mosaicBrush(let points, _): points.box
-        case .line(let a, let b), .arrow(let a, let b): CGRect(from: a, to: b)
-        case .rectangle(let rect), .ellipse(let rect), .redaction(let rect), .mosaicBox(let rect, _): rect
+        case .line(let a, let b), .arrow(let a, let b), .measure(let a, let b, _): CGRect(from: a, to: b)
+        case .rectangle(let rect), .ellipse(let rect), .spotlight(let rect), .redaction(let rect), .mosaicBox(let rect, _): rect
         case .text(let block): CGRect(origin: block.origin, size: TextLayout(block, size: size, ink: ink).used)
         case .number(_, let center): CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)
         }
@@ -67,6 +67,8 @@ extension Mark {
     var bounds: CGRect {
         switch shape {
         case .pen, .highlight, .mosaicBrush, .line, .rectangle, .ellipse: frame.insetBy(dx: -size / 2 - 1, dy: -size / 2 - 1)
+        case .measure: frame.insetBy(dx: -60 * size, dy: -10 * size)
+        case .spotlight: frame.insetBy(dx: -1, dy: -1)
         case .arrow: frame.insetBy(dx: -size * 4 - 1, dy: -size * 4 - 1)
         case .text: frame.insetBy(dx: -size / 4, dy: -size / 4)   // 个别字形会伸出行框
         case .number: frame.insetBy(dx: -1, dy: -1)
@@ -79,10 +81,10 @@ extension Mark {
     func contains(_ point: CGPoint, tolerance: CGFloat) -> Bool {
         guard bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point) else { return false }
         switch shape {
-        case .text, .redaction, .mosaicBox: return true
+        case .text, .redaction, .mosaicBox, .spotlight: return true
         case .number(_, let center): return (point - center).length <= size / 2 + tolerance
         case .pen(let points), .highlight(let points), .mosaicBrush(let points, _): return Self.isNear(point, Self.smooth(points), size, tolerance)
-        case .line(let a, let b): return Self.isNear(point, Self.smooth([a, b]), size, tolerance)
+        case .line(let a, let b), .measure(let a, let b, _): return Self.isNear(point, Self.smooth([a, b]), size, tolerance)
         case .arrow(let a, let b):
             if Self.isNear(point, Self.smooth([a, b]), size, tolerance) { return true }
             guard let head = Self.arrowHead(from: a, to: b, size: size) else { return false }
@@ -119,7 +121,7 @@ extension Mark {
     // MARK: 调整
     var handles: [Handle] {
         switch shape {
-        case .line, .arrow: [.start, .end]
+        case .line, .arrow, .measure: [.start, .end]
         case .number: Handle.corners
         case .text: Handle.corners + [.left, .right]
         default: Handle.box
@@ -129,7 +131,7 @@ extension Mark {
     var quickHandles: [Handle] {
         switch shape {
         case .pen, .highlight, .number: []
-        case .line, .arrow, .text: handles
+        case .line, .arrow, .measure, .text: handles
         default: Handle.corners
         }
     }
@@ -137,8 +139,8 @@ extension Mark {
     var cover: CGRect { if case .mosaicBrush = shape { frame.insetBy(dx: -size / 2, dy: -size / 2) } else { frame } }
     func position(of handle: Handle) -> CGPoint {
         switch (shape, handle) {
-        case (.line(let a, _), .start), (.arrow(let a, _), .start): a
-        case (.line(_, let b), .end), (.arrow(_, let b), .end): b
+        case (.measure(let a, _, _), .start), (.line(let a, _), .start), (.arrow(let a, _), .start): a
+        case (.measure(_, let b, _), .end), (.line(_, let b), .end), (.arrow(_, let b), .end): b
         default: handle.position(in: frame)
         }
     }
@@ -151,6 +153,8 @@ extension Mark {
         case .mosaicBrush(let points, let block): mark.shape = .mosaicBrush(all(points), block: block)
         case .line(let a, let b): mark.shape = .line(a + offset, b + offset)
         case .arrow(let a, let b): mark.shape = .arrow(a + offset, b + offset)
+        case .spotlight(let rect): mark.shape = .spotlight(shift(rect))
+        case .measure(let a, let b, let scale): mark.shape = .measure(a + offset, b + offset, scale: scale)
         case .rectangle(let rect): mark.shape = .rectangle(shift(rect))
         case .ellipse(let rect): mark.shape = .ellipse(shift(rect))
         case .redaction(let rect): mark.shape = .redaction(shift(rect))
@@ -199,6 +203,8 @@ extension Mark {
         case .pen(let points): mark.shape = .pen(fit(points))
         case .highlight(let points): mark.shape = .highlight(fit(points))
         case .mosaicBrush(let points, let block): mark.shape = .mosaicBrush(fit(points), block: block)
+        case .spotlight: mark.shape = .spotlight(new)
+        case .measure(let a, let b, let scale): mark.shape = handle == .start ? .measure(point, b, scale: scale) : .measure(a, point, scale: scale)
         case .rectangle: mark.shape = .rectangle(new)
         case .ellipse: mark.shape = .ellipse(new)
         case .redaction: mark.shape = .redaction(new)

@@ -8,6 +8,7 @@ import Words
     struct Services {
         let owner: Owner, selection: any SelectionService, clipboard: any Clipboard
         let files: (any ImageFiles)?, handoff: (any ActionHandoff)?
+        var preferences: (any Preferences)?
     }
     private enum Outcome { case done(Content), retake(SelectionOptions.Delay) }
 
@@ -53,7 +54,7 @@ import Words
     // MARK: 一次选区
 
     private func use(_ session: any SelectionSession) async throws(ActionError) -> Outcome {
-        let toolbar = ShotToolbar(retakes: Self.retakes) { [weak self] in self?.choose($0) }
+        let toolbar = ShotToolbar(retakes: Self.retakes, layout: .load(services.preferences)) { [weak self] in self?.choose($0) }
         self.session = session; self.toolbar = toolbar; choice = .copy
         // 前者是组件开关，后者是选定位置：录屏这类只认位置的按钮要等选定才出现。
         let watches = [services.handoff?.changes, session.changes].compactMap { $0?.observe { [weak self] in self?.refresh() } }
@@ -228,7 +229,8 @@ import Words
 
     // MARK: 工具栏内容
 
-    private static let retakes = SelectionOptions.Delay.allCases.filter { $0 != .none }.map {
+    static let save = Tool(id: "save", title: tr("保存…"), symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)
+    static let retakes = SelectionOptions.Delay.allCases.filter { $0 != .none }.map {
         Tool(id: "retake\($0.rawValue)", title: tr("\($0.rawValue) 秒后重拍"), symbol: "timer", placement: .init(.more, 0), choice: .retake($0), caption: tr("\($0.rawValue) 秒"))
     }
     private func refresh() {
@@ -237,7 +239,7 @@ import Words
         if session.target == nil { choice = .copy; toolbar.status = nil }
 
         var tools: [Tool] = []
-        if services.files != nil { tools.append(Tool(id: "save", title: tr("保存…"), symbol: "square.and.arrow.down", placement: .init(.more, 10), choice: .save)) }
+        if services.files != nil { tools.append(Self.save) }
         let images = services.handoff?.actions(at: .selectionToolbar, for: .image, target: nil) ?? []
         // 留在选区里的，要弹窗时由对方经自己的卡让开；挂卡之前只有路由的授权说明会弹出来。
         tools += images.map { Tool($0, $0.staysInSelection ? .stay($0.id, asks: !$0.permissions.isEmpty) : .handoff($0.id, mayAsk: Self.mayAsk($0))) }
@@ -247,7 +249,7 @@ import Words
         }
         toolbar.lit = session.accessory?.rawValue
         // 编辑的两层次序号重叠，先看层。
-        toolbar.tools = tools.sorted { ($0.placement.tier.rawValue, $0.placement.order, $0.id) < ($1.placement.tier.rawValue, $1.placement.order, $1.id) }
+        toolbar.tools = tools.sorted(by: Tool.precedes)
     }
     /// 对方可能先要授权、确认内容或选保存位置，那些窗口会被选区层压住。
     private static func mayAsk(_ action: ActionDescriptor) -> Bool {

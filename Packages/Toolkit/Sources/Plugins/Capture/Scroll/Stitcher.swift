@@ -26,8 +26,10 @@ struct ScrollFrame: @unchecked Sendable {
     let buffer: CVPixelBuffer
     /// 会话时间，用来认出迟到的帧。
     let time: CMTime
-    var width: Int { CVPixelBufferGetWidth(buffer) }
-    var height: Int { CVPixelBufferGetHeight(buffer) }
+    /// 横向时按列读取，仍用同一套行匹配、固定栏判定和分块。
+    var horizontal = false
+    var width: Int { horizontal ? CVPixelBufferGetHeight(buffer) : CVPixelBufferGetWidth(buffer) }
+    var height: Int { horizontal ? CVPixelBufferGetWidth(buffer) : CVPixelBufferGetHeight(buffer) }
 
     /// 从上到下逐行给出像素。
     func readRows(_ rows: Range<Int>, _ body: (Int, UnsafeRawPointer) -> Void) throws(ActionError) {
@@ -36,7 +38,16 @@ struct ScrollFrame: @unchecked Sendable {
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { throw Missed.unreadable.error }
         let stride = CVPixelBufferGetBytesPerRow(buffer)
-        for row in rows { body(row, UnsafeRawPointer(base) + row * stride) }
+        if horizontal {
+            let pixels = base.assumingMemoryBound(to: UInt32.self)
+            var column = [UInt32](repeating: 0, count: width)
+            for x in rows {
+                for y in 0..<width { column[y] = pixels[y * (stride / 4) + x] }
+                column.withUnsafeBytes { body(x, $0.baseAddress!) }
+            }
+        } else {
+            for row in rows { body(row, UnsafeRawPointer(base) + row * stride) }
+        }
     }
 }
 

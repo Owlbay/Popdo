@@ -7,7 +7,7 @@ import Words
 /// 为什么停的，用在询问里。用户自己按完成的没有。
 struct Ended: Equatable {
     let title: String, detail: String
-    init?(_ reason: LiveEnding.Reason, failure: String?, height: Int) {
+    init?(_ reason: LiveEnding.Reason, failure: String?, height: Int, horizontal: Bool = false) {
         // 固定的几种原因各写整句。拼接自己出的错只有原因那一段，英文把它放在后面，免得补句号。
         if let failure { title = tr("\(failure)，长截图停了") } else {
             switch reason {
@@ -20,7 +20,7 @@ struct Ended: Equatable {
             default: title = tr("截图出错，长截图停了")
             }
         }
-        detail = tr("已拼的 \(String(height)) 像素高已保留。")
+        detail = horizontal ? tr("已拼的 \(String(height)) 像素宽已保留。") : tr("已拼的 \(String(height)) 像素高已保留。")
     }
 }
 
@@ -43,6 +43,8 @@ enum Missed: CaseIterable {
 
     let call: Invocation, session: any LiveSession, source = ContentSource(), startedAt = Date()
     private let owner: Owner, prompts: any Prompts, workload: any Workload, root: URL, isAgain: Bool
+    var horizontal: Bool { call.action == ScrollComponent.horizontal }
+    private var breadth: Int { horizontal ? session.geometry.height : session.geometry.width }
     private(set) var take: ScrollTake?
     private(set) var height = 0, seams: [Int] = [], canUndo = false
     private(set) var hint: ScrollHint? { didSet { if hint != oldValue { show() } } }
@@ -73,7 +75,7 @@ enum Missed: CaseIterable {
             if Task.isCancelled || isUnwanted { throw .cancelled }
             try await session.start(delivering: feed)
             // 首帧这时已经在 `feed` 里，照它的色域定下成图的。
-            take = try ScrollTake(format: PageFormat(width: session.geometry.width, scale: session.geometry.scale, isWideGamut: feed.isWideGamut), root: root, owner: owner, workload: workload, job: job)
+            take = try ScrollTake(format: PageFormat(width: breadth, scale: session.geometry.scale, isWideGamut: feed.isWideGamut, horizontal: horizontal), root: root, owner: owner, workload: workload, job: job)
         } catch {
             isStarting = false
             await session.stop()
@@ -84,9 +86,10 @@ enum Missed: CaseIterable {
         // 只在这里带一次：每次报尺寸都带，按过「完成」之后迟到的那一次又会把它放出来。首帧刚到就被叫停的不算重来。
         if isAgain, !isUnwanted { call.report(SessionStatus("\(session.geometry.width) × \(session.geometry.height)", isRestart: true)) }
         let side = SidePreview { [weak self] in self?.obey($0) }
+        side.picture.horizontal = horizontal
         self.side = side
         hints = Self.makeHints(session.target.place) { [weak self] in self?.obey($0) }
-        hint = .begin
+        hint = calm
         session.setFrame(.corners)
         watch = session.changes.observe { [weak self] in self?.stateChanged() }
         let working = Task { for await _ in feed.signals { await handle(feed) } }
@@ -119,7 +122,7 @@ enum Missed: CaseIterable {
         let (frame, isRestless) = feed.take()
         if let frame { await accept { take throws(ActionError) in try await take.accept(frame) } }
         // 到上限、盘满、改了分辨率时说的更要紧。
-        else if isRestless, hint?.isPaused != true || hint == .lost || hint == .backward { say(.moving) }
+        else if isRestless, hint?.isPaused != true || hint == .lost || hint == .backward || hint == .leftward { say(.moving) }
     }
     /// 换一句提示。分辨率变了而停着时只能是那一句：只有它带着继续的按钮，被冲掉就再也滚不动了。
     private func say(_ next: ScrollHint?) { hint = session.state == .paused(.framingChanged) ? .reframed : next }
@@ -142,7 +145,7 @@ enum Missed: CaseIterable {
         await refresh(take)
         switch outcome {
         case .grew, .unchanged: say(calm)
-        case .backward: say(.backward)
+        case .backward: say(horizontal ? .leftward : .backward)
         case .lost: say(.lost)
         case .repeated: say(.repeated)
         case .limit: say(.limit)
@@ -152,7 +155,7 @@ enum Missed: CaseIterable {
         show()
     }
     /// 没有问题时说什么：还没拼上就提醒往下滚，之后不打扰。
-    private var calm: ScrollHint? { seams.isEmpty ? .begin : nil }
+    private var calm: ScrollHint? { seams.isEmpty ? (horizontal ? .rightward : .begin) : nil }
     private static func text(_ error: ActionError) -> String { switch error { case .failed(.diskFull, _): tr("磁盘已满"); case .failed(_, let text): text; default: tr("临时文件没有写成") } }
     /// 跟上成图的尺寸与接缝，只重画变了的那一段。接上与撤回可能前后脚，排着队画，后到的才不会被先前的盖掉。
     private func refresh(_ take: ScrollTake) async {
@@ -164,17 +167,17 @@ enum Missed: CaseIterable {
         let progress = await take.progress, canUndo = await take.canUndo, old = seams
         guard progress.height != height || progress.seams != old else { return }
         let row = progress.seams.first { !old.contains($0) } ?? old.first { !progress.seams.contains($0) } ?? 0
-        let image = row < progress.height ? try? await take.thumbnail(row..<progress.height, width: min(Int(SidePreview.Shown.width) * 2, session.geometry.width)) : nil
+        let image = row < progress.height ? try? await take.thumbnail(row..<progress.height, width: min(Int(SidePreview.Shown.width) * 2, breadth)) : nil
         height = progress.height; seams = progress.seams; self.canUndo = canUndo
         side?.picture.replace(from: row, with: image, rows: height - row)
-        if isShown { call.report(SessionStatus("\(session.geometry.width) × \(height)")) }
+        if isShown { call.report(SessionStatus(horizontal ? "\(height) × \(breadth)" : "\(breadth) × \(height)")) }
         show()
     }
     private func show() {
         guard isShown else { return }
         hints?.show(isReconfirming ? nil : hint, canUndo: canUndo)
         session.setFrame(hint == .lost ? .dashed : .corners)
-        side?.show((session.geometry.width, height), viewport: session.geometry.height, seams: seams, canUndo: canUndo, isPaused: hint?.isPaused == true)
+        side?.show((breadth, height), viewport: horizontal ? session.geometry.width : session.geometry.height, seams: seams, canUndo: canUndo, isPaused: hint?.isPaused == true)
         // 有了首帧才贴上去，免得先露出一块空的。
         if let side, height > 0, side.window == nil, !isAttached { isAttached = true; session.attach(side, at: .trailing) }
     }
@@ -214,7 +217,7 @@ enum Missed: CaseIterable {
         asking = Task {
             var isSure = seams.isEmpty
             if !isSure {
-                let answer = await prompts.ask(Question(title: tr("放弃这张长截图？"), detail: tr("已拼 \(String(height)) 像素高，放弃后无法找回。"),
+                let answer = await prompts.ask(Question(title: tr("放弃这张长截图？"), detail: horizontal ? tr("已拼 \(String(height)) 像素宽，放弃后无法找回。") : tr("已拼 \(String(height)) 像素高，放弃后无法找回。"),
                                                         buttons: [.init(id: "discard", title: tr("放弃"), role: .destructive), .init(id: "keep", title: tr("继续截"), role: .primary, isEscape: true)]))
                 isSure = answer.button == "discard"
             }

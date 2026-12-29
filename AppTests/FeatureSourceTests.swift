@@ -110,7 +110,7 @@ import Testing
             plugin.title = "Capture"
             for index in plugin.components.indices { if let title = titles[plugin.components[index].id] { plugin.components[index].title = title } }
         }
-        #expect(rows(app, "capture").map(\.id) == ["action.capture.scroll.start", "plugin.capture"])
+        #expect(rows(app, "capture").map(\.id) == ["action.capture.scroll.start", "action.capture.scroll.horizontal", "plugin.capture"])
     }
     /// 「语音输入」与「听写」英文都是 Dictation；中文是两个词，各有一行。恢复模式里每个组件都按开着的列。
     @Test func 听写开着_译成同一个词只列功能_中文搜听写仍有组件那一行() throws {

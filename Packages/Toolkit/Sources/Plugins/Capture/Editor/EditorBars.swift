@@ -59,7 +59,7 @@ private final class ClosureItem: NSMenuItem {
 
 // MARK: 顶栏
 
-/// 与红绿灯同一行的工具栏。变窄时依次收进「更多」：保存、交接、撤销重做、工具（从末尾往前）；正在用的工具、更多、复制始终在。
+/// 与红绿灯同一行的工具栏。变窄时依次收进「更多」：附加工具、保存、交接、撤销重做、工具（从末尾往前）；正在用的工具、更多、复制始终在。
 final class TopBar: NSView {
     static let height: CGFloat = 52
     private static let gap: CGFloat = 2, margin: CGFloat = 12, beforeCopy: CGFloat = 8, spacer: CGFloat = 14
@@ -103,8 +103,8 @@ final class TopBar: NSView {
         for (tool, button) in tools where button.isOn != (canvas.tool == tool) { button.isOn = canvas.tool == tool }
         undo.isEnabled = canvas.canUndo
         redo.isEnabled = canvas.canRedo
-        copy.isEnabled = !canvas.isCropping
-        save.isEnabled = !canvas.isCropping
+        copy.isEnabled = !canvas.isCropping && canvas.filtering == nil
+        save.isEnabled = !canvas.isCropping && canvas.filtering == nil
         // 按钮不跟着变宽，免得每复制一次整排都挪一下。
         let caption = canvas.isCopying ? CopyButton.busy : tr("复制")
         if copy.title != caption { copy.attributedTitle = NSAttributedString(string: caption, attributes: copy.attributedTitle.attributes(at: 0, effectiveRange: nil)) }
@@ -119,7 +119,7 @@ final class TopBar: NSView {
         }
         needsLayout = true
     }
-    private var canHandOff: Bool { !canvas.isCropping && canvas.delivering == nil }
+    private var canHandOff: Bool { !canvas.isCropping && canvas.filtering == nil && canvas.delivering == nil }
 
     /// 工具从哪里开始排。
     private var left: CGFloat {
@@ -142,7 +142,8 @@ final class TopBar: NSView {
         var shown = Tool.bar, handoffs = offers, hasHistory = true, hasSave = true
         func right() -> [NSView] { trailing(hasHistory, handoffs.map(\.button), hasSave) }
         while needed(shown.map { tools[$0]! } + right()) > bounds.width {
-            if hasSave { hasSave = false }
+            if let last = shown.lastIndex(where: { Tool.extra.contains($0) && $0 != canvas.tool }) { shown.remove(at: last) }
+            else if hasSave { hasSave = false }
             // 结果还跟着原图的先收，交出去就独立的（钉住）留到最后。
             else if !handoffs.isEmpty { handoffs.remove(at: handoffs.lastIndex { $0.action.followsSource } ?? handoffs.count - 1) }
             else if hasHistory { hasHistory = false }
@@ -168,7 +169,7 @@ final class TopBar: NSView {
 
     // MARK: 更多
     func menu() -> NSMenu {
-        let menu = NSMenu(), canExport = !canvas.isCropping
+        let menu = NSMenu(), canExport = !canvas.isCropping && canvas.filtering == nil
         menu.autoenablesItems = false
         func add(_ items: [NSMenuItem]) {
             if menu.numberOfItems > 0, !items.isEmpty { menu.addItem(.separator()) }
@@ -383,6 +384,19 @@ struct StyleBar: View {
                     PlateButton(name: tr("取消"), isPrimary: false, key: "Esc") { [unowned canvas] in canvas.cancelCrop() }
                     PlateButton(name: tr("裁剪"), title: tr("裁剪 ⏎"), key: "⏎") { [unowned canvas] in canvas.applyCrop() }
                 }.padding(.trailing, -8)
+            } else if canvas.styledTool.isFilter {
+                Text(canvas.styledTool.filterHint).font(.system(size: 12))
+                if canvas.tool == .cutout {
+                    Button(tr("识别整张图")) { canvas.filter(canvas.area) }
+                }
+            } else if canvas.tool == .removeWatermark, canvas.document.watermark != nil {
+                Button(tr("移除添加的水印")) { canvas.isWatermarkOn = false }
+            } else if canvas.tool == .erase || canvas.tool == .removeWatermark {
+                Text(tr("在「照片」中手动清理，修改不会传回")).font(.system(size: 12))
+                Button(tr("添加到「照片」…")) { canvas.addToPhotos() }
+                    .disabled(canvas.filtering != nil || canvas.delivering != nil)
+            } else if canvas.styledTool == .spotlight {
+                Text(tr("框选要突出的位置，周围会变暗")).font(.system(size: 12))
             } else if canvas.styledTool == .mosaic { mosaic } else if canvas.styledTool == .watermark { watermark } else {
                 HStack(spacing: 9) { ForEach(Ink.allCases, id: \.self, content: swatch) }
                     .accessibilityElement(children: .contain).accessibilityLabel(tr("颜色"))

@@ -1,6 +1,7 @@
 import Contracts
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 import ToolkitTestSupport
 @testable import WorkBudget
@@ -10,13 +11,13 @@ import ToolkitTestSupport
 @MainActor private final class Desk {
     let ledger = Ledger(), pressure = FakePressure(), folders = FakeDataFolder(), owner: Owner, center: WorkCenter, job: any WorkJob, take: ScrollTake, root: URL
     /// 设了就在写每个分块前等它。
-    init(chunkRows: Int? = 256, maxHeight: Int = ScrollLimits.maxHeight, gate: Gate? = nil) throws {
+    init(chunkRows: Int? = 256, maxHeight: Int = ScrollLimits.maxHeight, gate: Gate? = nil, horizontal: Bool = false) throws {
         owner = Owner(component: "capture.scroll", ledger: ledger)
         center = WorkCenter(pressure: pressure)
         let work = center.service(for: owner)
         job = try work.begin("长截图", .longCapture)
         root = try folders.service(for: owner).url(.cache)
-        take = try ScrollTake(format: PageFormat(width: Page.width, scale: 1), root: root, owner: owner, workload: work, job: job, maxHeight: maxHeight, chunkRows: chunkRows) {
+        take = try ScrollTake(format: PageFormat(width: Page.width, scale: 1, horizontal: horizontal), root: root, owner: owner, workload: work, job: job, maxHeight: maxHeight, chunkRows: chunkRows) {
             await gate?.wait()
             try await ChunkStore.png($0, $1)
         }
@@ -42,6 +43,27 @@ import ToolkitTestSupport
 @MainActor @Suite struct 长图拼接与分块 {
     private let page = Page(content: Page.numbered(), header: Page.lines(["构建 318"], background: 0xFFE6_E6E6), footer: Page.lines(["状态栏"], background: 0xFFCC_CCCC))
     private static let failure = ActionError.failed(.diskFull, "磁盘空间不足")
+
+    @Test func 横向保留左右固定栏_复制与分段保存不翻转() async throws {
+        func transpose(_ rows: Page.Rows) -> Page.Rows {
+            rows[0].indices.map { x in rows.map { $0[x] } }
+        }
+        let desk = try Desk(horizontal: true)
+        for offset in [0, 127, 315] {
+            let frame = Page.frame(transpose(page.rows(at: offset)))
+            #expect(try await desk.take.accept(frame) == .grew)
+        }
+        let picture = try await desk.take.finish()
+        let whole = page.whole(to: 315)
+        #expect(try desk.pixels(picture) == transpose(whole))
+        let file = desk.root.appending(path: "part.png")
+        try LongPNG.write(picture, 120..<827, to: file)
+        let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(Page.read(image) == transpose(Array(whole[120..<827])))
+        try FileManager.default.removeItem(at: file)
+        await desk.close(picture)
+    }
 
     /// A10：固定页头下 001–200 行各出现一次。
     @Test(arguments: [true, false]) func 滚完200行_与原页面逐像素相等(_ hasBars: Bool) async throws {

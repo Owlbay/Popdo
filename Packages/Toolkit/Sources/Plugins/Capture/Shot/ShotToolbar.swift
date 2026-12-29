@@ -17,7 +17,7 @@ struct Tool: Equatable {
         case live(ActionID)
     }
     /// 从左到右的几段，中间画竖线：标注，其余收图的，只要屏幕位置的，自己的保存与重拍。
-    enum Section: CaseIterable { case markup, other, live, own }
+    enum Section: CaseIterable { case markup, other, live, own, finish }
     let id: String, title: String, symbol: String
     let placement: ActionDescriptor.Placement
     let choice: Choice
@@ -26,6 +26,7 @@ struct Tool: Equatable {
 
     var section: Section {
         switch choice {
+        case .copy, .cancel: .finish
         case .save, .retake: .own
         case .live where placement.group == .other: .live
         default: placement.group == .markup ? .markup : .other
@@ -33,6 +34,10 @@ struct Tool: Equatable {
     }
 }
 extension Tool {
+    static let finish = [
+        Tool(id: "cancel", title: tr("取消"), symbol: "xmark", placement: .init(.primary, 0), choice: .cancel),
+        Tool(id: "copy", title: tr("复制"), symbol: "doc.on.doc", placement: .init(.primary, 1), choice: .copy),
+    ]
     init(_ action: ActionDescriptor, _ choice: Choice) {
         self.init(id: action.id.rawValue, title: action.title, symbol: action.symbol, placement: action.placement, choice: choice)
     }
@@ -71,7 +76,9 @@ final class ShotToolbar: NSStackView {
     private var collapsed: [Tool] = []
     private weak var focused: ToolButton?
 
-    init(retakes: [Tool], choose: @escaping (Tool.Choice) -> Void) {
+    private let arrangement: ToolbarArrangement
+    init(retakes: [Tool], layout: ToolbarArrangement = .init(), choose: @escaping (Tool.Choice) -> Void) {
+        arrangement = layout
         self.retakes = retakes; self.choose = choose
         toolBar = FloatingBar(row); statusBar = FloatingBar(line)
         super.init(frame: .zero)
@@ -133,32 +140,43 @@ final class ShotToolbar: NSStackView {
                       dress(ToolButton(tr("复制图片"), isPrimary: false) { [choose] in choose(.copy) }, "copy", tr("复制到剪贴板并结束"))]
         let copy = copies[lit == nil ? 0 : 1]
 
-        let all = Tool.Section.allCases.flatMap { section in (tools + retakes).filter { $0.section == section } }
-        var shown = all.map { ($0, button($0)) }
+        let all = arrangement.sorted(Tool.grouped(tools + retakes) + Tool.finish)
+        var shown = all.filter { $0.section == .finish || !arrangement.hidden.contains($0.id) }.map { tool in
+            (tool, tool.choice == .cancel ? cancel : tool.choice == .copy ? copy : button(tool))
+        }
         func views() -> (tools: [NSView], end: [NSView]) {
+            // 只有排在末尾的收尾按钮才靠右。移到前面的按自定义位置留在原地。
+            let split = shown.lastIndex { $0.0.section != .finish }.map { $0 + 1 } ?? 0
             var row: [NSView] = []
-            for (index, (tool, button)) in shown.enumerated() {
+            for (index, (tool, button)) in shown.prefix(split).enumerated() {
                 if index > 0, shown[index - 1].0.section != tool.section { row.append(FloatingBarSeparator()) }
                 row.append(button)
             }
-            return (row + (shown.count < all.count ? [menu] : []), [FloatingBarSeparator(), cancel, copy])
+            if shown.count < all.count { row.append(menu) }
+            var end: [NSView] = shown.dropFirst(split).map { $0.1 }
+            if !end.isEmpty && !row.isEmpty { end.insert(FloatingBarSeparator(), at: 0) }
+            return (row, end)
         }
         /// 主按钮前多留一点。
         let gap: CGFloat = 6
         func total() -> CGFloat { (views().tools + views().end).reduce(gap - row.spacing) { $0 + $1.intrinsicContentSize.width + row.spacing } - row.spacing }
         // 挂上卡时「复制」会换成宽一点的，先按宽的算，免得挂上卡又多收起一个。
         let spare = copies.map(\.intrinsicContentSize.width).max()! - copy.intrinsicContentSize.width
-        while total() + spare > room, shown.popLast() != nil {}
+        while total() + spare > room, let last = shown.lastIndex(where: { $0.0.section != .finish }) {
+            shown.remove(at: last)
+        }
         let before = collapsed
-        collapsed = all.suffix(all.count - shown.count)
+        let visible = Set(shown.map { $0.0.id })
+        collapsed = all.filter { !visible.contains($0.id) }
+        let parts = views()
         rowWidth.constant = total()
         (lit == nil ? rowStretch : rowWidth).isActive = false
         (lit == nil ? rowWidth : rowStretch).isActive = true
         // 停着的那个收起来了就停在「更多」上，「更多」没了就停在从里面出来的那个上。
         keepingFocus(orOn: { [collapsed] id in id == "more" ? before.map(\.id) : collapsed.contains { $0.id == id } ? ["more"] : [] }) {
             // 与卡一起放宽时，空在两组之间。
-            row.setViews(lit == nil ? views().tools + views().end : views().tools, in: .leading)
-            row.setViews(lit == nil ? [] : views().end, in: .trailing)
+            row.setViews(lit == nil ? parts.tools + parts.end : parts.tools, in: .leading)
+            row.setViews(lit == nil ? [] : parts.end, in: .trailing)
             row.setCustomSpacing(gap, after: cancel)
         }
         fillMenu()
@@ -169,6 +187,11 @@ final class ShotToolbar: NSStackView {
 
     private func fillMenu() {
         more.removeAllItems()
+        if !arrangement.order.isEmpty {
+            collapsed.map(item).forEach(more.addItem)
+            if collapsed.isEmpty { more.cancelTracking() }
+            return
+        }
         for section in Tool.Section.allCases {
             let items = collapsed.filter { $0.section == section }.map(item)
             guard !items.isEmpty else { continue }
