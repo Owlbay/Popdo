@@ -43,7 +43,7 @@ import ToolkitTestSupport
     func wasAsked(_ permission: Permission) -> Bool { false }
     func request(_ permission: Permission) async throws(ActionError) -> Bool {
         asked += 1
-        try? await Task.sleep(for: .seconds(3))
+        try? await Task.sleep(for: .seconds(60))      // 只等取消。短了的话，机器忙时会在停用之前自己先结束
         wasCancelled = Task.isCancelled
         throw .cancelled
     }
