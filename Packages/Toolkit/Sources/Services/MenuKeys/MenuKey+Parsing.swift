@@ -3,7 +3,7 @@ import Contracts
 
 extension MenuKey {
     /// 没有快捷键、没有名称，或这个键在当前布局里按不出来时为 nil。
-    init?<Element>(_ node: MenuNode<Element>, menu: String, layout: KeyLayout) {
+    init?<Element>(_ node: MenuNode<Element>, menu: String, path: [String]? = nil, layout: KeyLayout) {
         guard let title = node.title, !title.isEmpty else { return nil }
         let character = node.character.flatMap { $0.isEmpty ? nil : $0 }
         // 键码 0 是 A，也可能只是没填。真是 A 的项一定有字符，交给反查。
@@ -18,7 +18,8 @@ extension MenuKey {
         if bits & 1 != 0 || key.shift { modifiers.insert(.shift) }
         if bits & 2 != 0 { modifiers.insert(.option) }
         if bits & 4 != 0 { modifiers.insert(.control) }
-        self.init(title: title, menu: menu, combo: KeyCombo(key.code, modifiers), usesGlobe: bits & 16 != 0)
+        // 说不清能不能用时算能用：宁可少灰，不能把能用的说成不能用。
+        self.init(title: title, menu: menu, path: path, combo: KeyCombo(key.code, modifiers), usesGlobe: bits & 16 != 0, isEnabled: node.isEnabled ?? true)
     }
 
     /// 菜单的符号编号，见 Menus.h。

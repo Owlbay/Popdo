@@ -9,7 +9,7 @@ import Words
 struct VisionEngine: OcrEngine {
     static let info = OcrEngineInfo(id: .system, title: Wording.system, symbol: "display", isOnDevice: true, needsConfirmation: false, givesLines: true)
     var info: OcrEngineInfo { Self.info }
-    /// 没有调度服务时照样最多两块。
+    /// 没有调度服务时照样按 `WorkLane.textRecognition` 的块数来。
     let workload: (any Workload)?
     /// 认一块，返回整张图的像素坐标。测试换成慢的，用来核对同时有几块。
     var read: @Sendable (CGImage, Tile) async throws -> [TileLine] = VisionEngine.read

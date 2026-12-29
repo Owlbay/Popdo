@@ -46,7 +46,7 @@ import ToolkitTestSupport
         #expect(model.isListening && model.key == nil)                                       // 只有修饰键，继续等
         try press(125, [.control, .function, .numericPad])
         #expect(!model.isListening && model.key == Keystroke(down) && model.query.isEmpty && panel.field.stringValue.isEmpty)
-        #expect(model.rows.map(\.title) == ["应用程序窗口", "窗口截图"] && model.selectedTitle == "应用程序窗口" && model.lines.last == MapList.blind)
+        #expect(Set(model.found) == ["应用程序窗口", "窗口截图"] && model.status == .finding("2 项，「应用程序窗口」先收到") && model.selection == nil)
         #expect(pauses == 1)                                                                 // 手还没离开，这时放回会触发那个动作
         try press(125, [.control, .function, .numericPad], repeats: true)
         #expect(pauses == 1)
@@ -56,7 +56,7 @@ import ToolkitTestSupport
     @Test func 带Command的收不到松开_修饰键松开也算() throws {
         model.listen()
         try press(38, [.control, .command])
-        #expect(model.key == Keystroke(jay) && model.rows.map(\.title) == ["搜索"] && pauses == 1)
+        #expect(model.key == Keystroke(jay) && model.found == ["搜索"] && pauses == 1)
         try modifiers(59, .command)
         #expect(pauses == 0)
         // 先松修饰键，主键还按着：它的重复不能收面板。
@@ -71,11 +71,11 @@ import ToolkitTestSupport
     }
     @Test func Esc取消_原来查的还在_按着不放也不收面板() throws {
         type("截图")
-        let lines = model.lines
+        let found = model.found
         model.listen()
-        #expect(model.query == "截图" && model.lines == lines)
+        #expect(model.query == "截图" && model.found == found)
         try press(53)
-        #expect(!model.isListening && pauses == 0 && model.key == nil && model.query == "截图" && panel.field.stringValue == "截图" && model.lines == lines)
+        #expect(!model.isListening && pauses == 0 && model.key == nil && model.query == "截图" && panel.field.stringValue == "截图" && model.found == found)
         try press(53, repeats: true)
         #expect(desk.component.panel === panel && model.query == "截图")
         try lift(53)
@@ -106,7 +106,7 @@ import ToolkitTestSupport
         #expect(pauses == 0 && desk.bench.ledger.entries().isEmpty)
     }
     @Test func 模型没了就恢复() throws {
-        var model: MapModel? = MapModel(directory: directory, front: nil, gate: nil, shortcuts: desk.hosts.shortcuts.service(for: desk.bench.ledger.hostLease().owner), canReveal: false, expanded: [])
+        var model: MapModel? = MapModel(directory: directory, front: nil, gate: nil, shortcuts: desk.hosts.shortcuts.service(for: desk.bench.ledger.hostLease().owner), canReveal: false)
         model?.listen()
         #expect(pauses == 1)
         model = nil
@@ -131,25 +131,25 @@ import ToolkitTestSupport
 
     @Test func 面板自己的键也收() throws {
         try look(13, .command)
-        #expect(model.key == Keystroke(KeyCombo(13, .command)) && model.rows.map(\.title) == ["关闭"] && desk.component.panel === panel)
+        #expect(model.key == Keystroke(KeyCombo(13, .command)) && model.found == ["关闭 · 贴图"] && desk.component.panel === panel)
         try look(36)
-        #expect(model.key == Keystroke(KeyCombo(36)) && model.rows.map(\.title) == ["复制"] && desk.component.panel === panel)
+        #expect(model.key == Keystroke(KeyCombo(36)) && model.found == ["复制 · 截图选区"] && desk.component.panel === panel)
         #expect(model.destination == nil)
         try look(53, .option)                                                                // 带了修饰键的 Esc 是组合键
-        #expect(model.key == Keystroke(KeyCombo(53, .option)) && model.message?.title == "没查到")
+        #expect(model.key == Keystroke(KeyCombo(53, .option)) && model.status == .finding("没查到，其他应用的全局快捷键查不到"))
     }
     @Test func 地球仪键看它自己按没按着() throws {
         try modifiers(63, .function); try modifiers(59, [.function, .control])
         try look(3, [.function, .control])
-        #expect(model.key?.displayText == "🌐⌃F" && model.rows.map(\.title) == ["全屏幕"])
+        #expect(model.key?.displayText == "🌐⌃F" && model.found == ["全屏幕"])
         try look(125, [.function, .numericPad, .control])
-        #expect(model.key == Keystroke(down, globe: true) && model.rows.map(\.title) == ["平铺下半部"])
+        #expect(model.key == Keystroke(down, globe: true) && model.found == ["平铺下半部"])
         // 翻页键、功能键本来就要按着它才打得出来。
-        try look(121, .function); #expect(model.key == Keystroke(KeyCombo(121)) && model.rows.map(\.title) == ["下一页"])
-        try look(96, .function); #expect(model.key == Keystroke(KeyCombo(96)) && model.rows.map(\.title) == ["刷新"])
+        try look(121, .function); #expect(model.key == Keystroke(KeyCombo(121)) && model.found == ["下一页 · 贴图"])
+        try look(96, .function); #expect(model.key == Keystroke(KeyCombo(96)) && model.found == ["刷新 · 贴图"])
         try modifiers(63, .control)
         try look(3, .control)
-        #expect(model.key?.displayText == "⌃F" && model.rows.map(\.title) == ["向前移动"])
+        #expect(model.key?.displayText == "⌃F" && model.found == ["向前移动"])
         // 按着方向键时别的修饰键变化也带这一位，不算按了地球仪键。
         try modifiers(56, [.shift, .function])
         try look(125, [.function, .numericPad, .control])
@@ -167,7 +167,7 @@ import ToolkitTestSupport
     @Test func 删除键把键块整块清掉_按着不放不多清() throws {
         for selector in [#selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteWordBackward(_:)), #selector(NSResponder.deleteToBeginningOfLine(_:))] {
             try look(38, [.control, .command])
-            #expect(command(selector) && model.key == nil && model.query.isEmpty && model.rows.contains { $0.title == "区域截图" })
+            #expect(command(selector) && model.key == nil && model.query.isEmpty && model.hits == nil)
             #expect(!command(selector))                                                      // 没有键块时归查找框自己
         }
         // 查的就是 ⌫：还按着时的重复不能把它清掉。
@@ -183,9 +183,9 @@ import ToolkitTestSupport
     @Test func 键块在时打字_先清掉它_打的组合键不变成键块() throws {
         try look(38, [.control, .command])
         type("截")
-        #expect(model.key == nil && model.query == "截" && panel.field.stringValue == "截" && model.row("区域截图") != nil && model.row("搜索") == nil)
+        #expect(model.key == nil && model.query == "截" && panel.field.stringValue == "截" && model.found.contains("区域截图") && !model.found.contains("搜索"))
         type("ctrl down")
-        #expect(model.key == nil && model.rows.map(\.title) == ["应用程序窗口", "窗口截图"])
+        #expect(model.key == nil && Set(model.found) == ["应用程序窗口", "窗口截图"])
     }
     @Test func 键块在时用输入法打字_一开始组词就清掉它_组词不断() async throws {
         let editor = ComposingEditor()
@@ -194,14 +194,15 @@ import ToolkitTestSupport
         panel.editor = editor
         #expect(panel.makeFirstResponder(panel.field) && panel.firstResponder === editor)
         try look(38, [.control, .command])
-        func placeholder() -> String? { panel.contentView?.layoutSubtreeIfNeeded(); return panel.field.placeholderAttributedString?.string }
-        #expect(await eventually { placeholder() == "" })                                    // 键块画出来了
+        #expect(model.draft.isEmpty && model.status == .finding("1 项"))
         try press(38)
-        #expect(model.key == nil && model.query.isEmpty && model.row("区域截图") != nil)
-        #expect(await eventually { placeholder() == "动作或按键" })                            // 键块撤走、查找框左移之后，没打完的字还在
+        #expect(model.key == nil && model.query.isEmpty && model.hits == nil)
+        #expect(model.draft == "jie")                                                        // 还没上屏，输入框已经看得见
+        try await Task.sleep(for: .milliseconds(50))                                         // 键块撤走、输入框左移之后，没打完的字还在
+        panel.contentView?.layoutSubtreeIfNeeded()
         #expect(editor.hasMarkedText() && editor.string == "jie" && panel.firstResponder === editor)
         editor.insertText("截", replacementRange: NSRange(location: NSNotFound, length: 0))
-        #expect(!editor.hasMarkedText() && model.key == nil && model.query == "截" && model.row("搜索") == nil)
+        #expect(!editor.hasMarkedText() && model.key == nil && model.query == "截" && model.draft == "截" && !model.found.contains("搜索"))
     }
     @Test func 正在组词时点按钮_先收住没打完的字() throws {
         let editor = try #require(panel.field.currentEditor() as? NSTextView)
@@ -211,41 +212,42 @@ import ToolkitTestSupport
         try press(38, [.control, .command])
         #expect(model.key == Keystroke(jay) && editor.string.isEmpty && panel.firstResponder === editor)
     }
-    @Test func 系统后到_键块的结果跟着补全() async throws {
+    @Test func 还没读完就有字_整表出来时已经查好() async throws {
         try panel.close()
         directory.systemGate = Gate()
         let model = try await desk.open(waiting: false), panel = try desk.panel
-        model.listen(); panel.sendEvent(try event(.keyDown, 125, .control)); panel.sendEvent(try event(.keyUp, 125, .control))
-        #expect(model.rows.map(\.title) == ["窗口截图"])
+        model.listen()
+        #expect(!model.isListening)                                                          // 还没上屏，拿不到键盘
+        panel.field.stringValue = "ctrl down"
+        panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.field))
         directory.systemGate!.open()
-        #expect(await eventually { model.rows.map(\.title) == ["应用程序窗口", "窗口截图"] })
-        #expect(model.key == Keystroke(down) && pauses == 0)
+        #expect(await eventually { model.stage == .sheet })
+        #expect(Set(model.found) == ["应用程序窗口", "窗口截图"] && model.status == .finding("2 项，「应用程序窗口」先收到"))
     }
 
     // MARK: 界面
 
-    @Test func 输入行的样子_按钮_叉() async throws {
+    @Test func 底栏的样子_按钮_叉() async throws {
         let page = Offscreen.host(MapView(model: model, field: panel.field))
         func find(_ label: String) -> Offscreen.Element? { page.layOut(); return page.elements.first { $0.label == label || $0.value as? String == label } }
-        #expect(find("按下组合键") == nil && find("Esc 取消") == nil && panel.field.placeholderAttributedString?.string == "动作或按键")
-        #expect(panel.field.placeholderAttributedString?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .quiet)
+        #expect(find("按下组合键") == nil && find("Esc 取消") == nil && find("2 个快捷键没生效") == nil && find("1 个快捷键没生效") != nil)
         try #require(find("按键查找")).press()
         #expect(model.isListening)
-        #expect(await eventually { find("按下组合键") != nil && find("Esc 取消") != nil })
+        #expect(await eventually { find("按下组合键") != nil && find("Esc 取消") != nil && find("1 个快捷键没生效") == nil })
         try #require(find("按键查找")).press()                                               // 再点一次也是取消
         #expect(!model.isListening && pauses == 0)
         try look(38, [.control, .command])
-        #expect(await eventually { find("Control Command J") != nil && find("按下组合键") == nil && panel.field.placeholderAttributedString?.string == "" })
+        #expect(await eventually { find("Control Command J") != nil && find("按下组合键") == nil && find("1 项") != nil })
         try #require(find("清除这个键")).press()
         #expect(model.key == nil && model.query.isEmpty)
-        #expect(await eventually { find("清除这个键") == nil && panel.field.placeholderAttributedString?.string == "动作或按键" })
+        #expect(await eventually { find("清除这个键") == nil && find("1 个快捷键没生效") != nil })
     }
     @Test func 没有这个能力就没有按钮_其余照常() async throws {
         let desk = try Desk(directory, without: [Capability.shortcuts.id]), model = try await desk.open(), page = Offscreen.host(MapView(model: model, field: NSTextField()))
-        #expect(!model.canListen && !page.elements.contains { $0.label == "按键查找" } && model.rows.count > 2)
+        #expect(!model.canListen && !page.elements.contains { $0.label == "按键查找" } && model.allRows.count > 2)
         model.listen()
         #expect(!model.isListening)
         model.type("ctrl down")
-        #expect(model.rows.map(\.title) == ["应用程序窗口", "窗口截图"])
+        #expect(Set(model.found) == ["应用程序窗口", "窗口截图"])
     }
 }

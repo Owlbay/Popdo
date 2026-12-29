@@ -310,7 +310,7 @@ Release 构建 → codesign --verify → 告知用户并得到同意
   - 没问过：不出警告条，不画三角，组件行照常。第一次截图时照第 6 节弹说明窗。
   「去允许」不调用 `PermissionAccess.request`，设置页不主动触发授权弹窗。
 - 可选权限：没有它、其余内容照常可用的权限。哪一态都不算需要处理：不出警告条，侧栏不画三角，组件行不加「去允许」。显示在哪由各功能的画板定：
-  - 查快捷键（KeysSettings）：单列「权限」一组，一行写权限名和用途，行尾照 7.4 的三态。「去允许」打开系统设置；第一次请求只从面板里发起。
+  - 查快捷键（SheetSettings）：单列「权限」一组，一行写权限名和用途，行尾照 7.4 的三态。「去允许」打开系统设置；第一次请求从面板里发起，打开「长按 ⌘ 显示」时也会请求（[快捷键整表](../shortcut-sheet/spec.md)第 8 节）。
   - 语音输入（MicSettingsPerm）：写在用到它的那一行，橙字「缺「辅助功能」权限」加「去允许」，没有「权限」一组。
 
 #### 7.3 「功能」总页（画板 BaseRecovery、BaseRecoveryDark、BasePluginStates）
@@ -430,12 +430,9 @@ flowchart TD
 - 可以被定位到某一行（从「全部快捷键」按「去修改」）：清掉查找词，退出「固定按键」，选中那一行并滚到看得见，键盘在这一行上。样子与点选相同，不另加样式，不进入录入。
 - 有橙字的行时，侧栏「快捷键」一行画三角，旁白念「需要处理」；都处理好就消失。功能关着、缺搭配不算。菜单栏图标不变（决策 18）。
 
-#### 8.1 全部快捷键面板（画板 KeysPanel、KeysConflict、KeysFind、KeysLookup、KeysApp、KeysNoPermission、KeysJump、KeysStates）
+#### 8.1 全部快捷键面板（画板 SheetPanel、SheetPanelDark、SheetFind、SheetConflict、SheetEnd、SheetStates）
 
-内容、分组、去处与文字见 [specs/shortcut-map/spec.md](../shortcut-map/spec.md)，这里只记与搜索面板不同的：
-
-- 列表行高 36，面板最高 620，超出滚动。宽 680、输入行高 60、底栏高 38 与搜索面板相同；行内的字号、图标与底栏内容照画板，不照第 9 节。
-- 行内没有按钮，单击选中、双击前往。
+铺满屏幕大部分的分栏整表，打字查找，没有常驻搜索框；尺寸、分组与文字见[快捷键整表](../shortcut-sheet/spec.md)。
 
 ### 9 搜索面板
 

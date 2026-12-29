@@ -1,4 +1,5 @@
 import AppKit
+import CommandHold
 import Contracts
 import KeyDirectory
 import Look
@@ -7,313 +8,271 @@ import SwiftUI
 import Testing
 import ToolkitTestSupport
 
-/// 分步读取、选中、滚动、权限、面板的按键与收起。都不显示窗口。
+/// 打开、读取、权限、键盘与鼠标、底栏、收起。都不显示窗口。
 @MainActor @Suite struct 面板 {
     /// 自己的 `count` 个键，最后一个与系统的一项同键。
-    static func many(_ count: Int = 6, menu: [KeyEntry] = [menu("新建", "文件", KeyCombo(45, .command))]) -> FakeDirectory {
+    static func many(_ count: Int = 6, menu: [KeyEntry] = [menu("新建", "文件", on: KeyCombo(45, .command))]) -> FakeDirectory {
         FakeDirectory((1..<count).map { own("动作 \($0)", KeyCombo(UInt16($0), [.control, .option])) } + [own("窗口截图", down)], system: [system("应用程序窗口", down), system("调度中心", KeyCombo(126, .control))], menu: menu)
     }
+    private static let names = Array("子丑寅卯辰巳午未申酉戌亥")
+    /// 几个菜单，每个 `count` 项，在 1440 宽的屏幕上放不完。
+    static func wide(_ menus: Int = 12, _ count: Int = 20) -> [KeyEntry] {
+        (0..<menus).flatMap { group in (0..<count).map { menu("\(Self.names[group])\($0)", "菜单 \(group)", on: KeyCombo(UInt16($0), group.isMultiple(of: 2) ? .command : .option)) } }
+    }
     private func press(_ key: Selector, in panel: MapPanel) { _ = panel.control(panel.field, textView: NSTextView(), doCommandBy: key) }
+    private func type(_ text: String, in panel: MapPanel) { panel.field.stringValue = text; panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.field)) }
 
-    // MARK: 分步读取
+    // MARK: 打开
 
-    @Test func 自己的先显示_系统后到_没动过时选中冲突组第一行() async throws {
+    @Test func 及时读完_只画一次_一上屏就是整表的大小_居中() async throws {
         let directory = Self.many()
-        directory.systemGate = Gate()
-        let desk = try Desk(directory), model = try await desk.open(waiting: false)
-        #expect(model.lines.prefix(2) == ["› 画板", "⌄ Popdo 6"] && model.lines.contains("› 系统") && model.selectedTitle == "动作 1")
+        directory.systemGate = Gate(); directory.menuGate = Gate()
+        let desk = try Desk(directory)
+        desk.clock = Gate()
+        let model = try await desk.open(waiting: false), panel = try desk.panel
         #expect(await eventually { directory.systemGate!.arrivals == 1 })
+        #expect(model.stage == .waiting && !panel.isVisible && directory.reads == 0)          // 几步不同时进行
         directory.systemGate!.open()
-        #expect(await eventually { model.snapshot?.hasSystem == true })
-        #expect(model.lines.first == "⌄ 冲突 1" && model.selectedTitle == "窗口截图" && model.offset == 0 && model.lines.contains("› 系统 1"))
-        #expect(directory.log == ["自己的", "系统的"])
-    }
-    @Test func 动过以后_系统后到_选中不变_屏幕上的位置不变() async throws {
-        for (title, dodge) in [("动作 3", 0), ("动作 5", 0), ("动作 20", 1)] {
-            let directory = Self.many(title == "动作 20" ? 30 : 6)
-            directory.systemGate = Gate()
-            let desk = try Desk(directory), model = try await desk.open(waiting: false)
-            try model.pick(title)
-            if dodge > 0 { model.scrolled(to: 300) }
-            let top = try #require(model.selectedTop)
-            directory.systemGate!.open()
-            #expect(await eventually { model.snapshot?.hasSystem == true })
-            #expect(model.lines.first == "⌄ 冲突 1" && model.selectedTitle == title && model.selectedTop == top, "\(title)")
-            #expect(model.scroll.y == model.offset && model.offset + model.listHeight <= model.contentHeight)
-            // 自己滚回顶端看得到冲突组；再动别处就恢复正常高度。
-            model.type("动"); model.type("")
-            #expect(model.offset == 0 && model.listHeight == min(model.contentHeight, 522))
-        }
-    }
-    @Test func 选中的那一行自己成了冲突_跟着它走() async throws {
-        let directory = Self.many()
-        directory.systemGate = Gate()
-        let desk = try Desk(directory), model = try await desk.open(waiting: false)
-        try model.pick("窗口截图")
-        directory.systemGate!.open()
-        #expect(await eventually { model.snapshot?.hasSystem == true })
-        #expect(model.selectedTitle == "窗口截图" && model.offset == 0 && model.row("窗口截图")?.isConflict == true)
-    }
-    @Test func 选中的标题没有了_回到有行的地方_不乱滚() async throws {
-        // 唯一的键后来成了冲突，Popdo 一组随之没有了。
-        let directory = FakeDirectory([own("窗口截图", down)], fixed: [fixed("复制", "截图选区", KeyCombo(36))], system: [system("应用程序窗口", down)])
-        directory.systemGate = Gate()
-        let desk = try Desk(directory), model = try await desk.open(waiting: false)
-        model.toggle(.own)
-        #expect(model.selection == "title:own")
-        directory.systemGate!.open()
-        #expect(await eventually { model.snapshot?.hasSystem == true })
-        #expect(model.selectedTitle == "窗口截图" && model.offset == 0 && model.lines.prefix(3) == ["⌄ 冲突 1", "窗口截图", "应用程序窗口"])
-    }
-    @Test func 用户滚过也算动过() async throws {
-        let directory = Self.many(30)
-        directory.systemGate = Gate()
-        let model = try await Desk(directory).open(waiting: false)
-        model.scrolled(to: 0); #expect(!model.isTouched)
-        model.scrolled(to: 40); #expect(model.isTouched)
-        directory.systemGate!.open()
-        #expect(await eventually { model.snapshot?.hasSystem == true })
-        #expect(model.selectedTitle == "动作 1" && model.offset > 40)
-    }
-
-    // MARK: 当前应用
-
-    @Test func 默认展开_打开就读_排在自己的前面_选中它第一行() async throws {
-        let directory = FakeDirectory([own("搜索", jay)], system: [system("调度中心", KeyCombo(126, .control))], menu: [menu("新建", "文件", KeyCombo(45, .command)), menu("下移一层", "排列", down)])
-        directory.menuGate = Gate()
-        let desk = try Desk(directory, expanded: nil), model = try await desk.open(waiting: false)
         #expect(await eventually { directory.menuGate!.arrivals == 1 })
-        #expect(model.lines == ["⌄ 画板 …", "⌄ Popdo 1", "搜索", "› 系统 1", MapList.blind] && model.selectedTitle == "搜索")
+        #expect(model.stage == .waiting && panel.appearances.isEmpty)
         directory.menuGate!.open()
-        #expect(await eventually { !model.isReading })
-        #expect(model.lines == ["⌄ 画板 2", "新建", "下移一层", "⌄ Popdo 1", "搜索", "› 系统 1", MapList.blind])
-        #expect(model.selectedTitle == "新建" && model.offset == 0 && directory.reads == 1)
-        // 收起是用户的选择，记住。
-        model.toggle(.app)
-        try desk.panel.close()
-        #expect(try await desk.open().lines.first == "› 画板" && directory.reads == 1)
+        #expect(await eventually { model.stage == .sheet })
+        #expect(directory.log == ["自己的", "系统的", "菜单 4242 画板"])
+        desk.clock!.open()   // 0.3 秒这时才到，不管了
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(model.stage == .sheet && panel.appearances == [model.size] && panel.isVisible)
+        #expect(abs(panel.frame.midX - panel.room.midX) <= 1 && abs(panel.frame.midY - panel.room.midY) <= 1)
+        #expect(model.selection == nil && panel.firstResponder === panel.field.currentEditor())
     }
-    @Test func 菜单后到_动过的选中与位置不变() async throws {
-        let directory = Self.long()
-        directory.menuGate = Gate()
-        let desk = try Desk(directory, expanded: nil), model = try await desk.open(waiting: false)
-        #expect(await eventually { directory.menuGate!.arrivals == 1 })
-        try model.pick("动作 2")
-        let top = try #require(model.selectedTop)
-        directory.menuGate!.open()
-        #expect(await eventually { !model.isReading })
-        #expect(model.row("菜单项 29") != nil && model.selectedTitle == "动作 2" && model.selectedTop == top)
-    }
-    @Test func 默认展开_没有权限只写一行_不读也不问() async throws {
-        let desk = try Desk(Self.many(), expanded: nil)
-        desk.hosts.permissions.access.granted = []
-        let model = try await desk.open()
-        #expect(model.row("需要「\(Permission.accessibility.shortName)」权限") != nil && desk.directory.reads == 0 && desk.hosts.permissions.access.asked.isEmpty)
-    }
-    @Test func 以前存的没有当前应用_升级后展开一次_再收起就记住() async throws {
-        struct Old: Encodable { var expanded = ["own", "system"] }
-        let desk = try Desk(Self.many(), expanded: nil)
-        try desk.hosts.vault.preferences("shortcuts.map", version: 1).save(Old())
-        let model = try await desk.open()
-        #expect(await eventually { model.row("新建") != nil })
-        #expect(model.lines.contains("⌄ 系统 1"))
-        model.toggle(.app)
-        try desk.panel.close()
-        #expect(try await desk.open().lines.contains("› 画板"))
-    }
-    @Test func 收起时不读菜单_展开才读_读过不重复读_记住展开() async throws {
+    @Test func 等过了头_先一小块_读完换成整表_只换一次() async throws {
         let directory = Self.many()
         directory.menuGate = Gate()
-        let desk = try Desk(directory), model = try await desk.open()
-        #expect(directory.reads == 0)
-        model.toggle(.app)
-        #expect(model.isReading && model.lines.contains("⌄ 画板 …") && model.selected?.id == "title:app")
-        #expect(await eventually { directory.reads == 1 })
+        let desk = try Desk(directory)
+        desk.clock = Gate()
+        let model = try await desk.open(waiting: false), panel = try desk.panel
+        #expect(await eventually { directory.menuGate!.arrivals == 1 })
+        desk.clock!.open()
+        #expect(await eventually { model.stage == .reading })
+        #expect(panel.appearances == [CGSize(width: 420, height: 150)] && panel.firstResponder === panel.field.currentEditor())
+        let editor = panel.firstResponder
         directory.menuGate!.open()
-        #expect(await eventually { !model.isReading })
-        #expect(model.lines.contains("⌄ 画板 1") && model.selectedTitle == "新建" && directory.log.last == "菜单 4242 画板")
-        model.toggle(.app); model.toggle(.app)
-        #expect(directory.reads == 1 && model.row("新建") != nil)
-
-        try desk.panel.close()
-        let again = try await desk.open()   // 上次是展开的，这次打开就读
-        #expect(await eventually { again.row("新建") != nil })
-        #expect(directory.reads == 2)
-        again.toggle(.app)
-        try desk.panel.close()
-        _ = try await desk.open()
-        #expect(directory.reads == 2)
+        #expect(await eventually { model.stage == .sheet && panel.frame.size == model.size })
+        #expect(panel.appearances.count == 1 && panel.firstResponder === editor)              // 不再上一次屏，焦点没动过
+        #expect(abs(panel.frame.midX - panel.room.midX) <= 1 && abs(panel.frame.midY - panel.room.midY) <= 1)
     }
-    @Test func 没有权限时只有一行_去允许恰好请求一次_收起不取消_停用才取消() async throws {
+    @Test func 读完之前收起_不显示() async throws {
+        let directory = Self.many()
+        directory.menuGate = Gate()
+        let desk = try Desk(directory)
+        desk.clock = Gate()
+        let model = try await desk.open(waiting: false), panel = try desk.panel
+        #expect(await eventually { directory.menuGate!.arrivals == 1 })
+        try await desk.bench.run("shortcuts.map.show")
+        directory.menuGate!.open(); desk.clock!.open()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(desk.component.panel == nil && panel.appearances.isEmpty && model.stage == .waiting && model.snapshot == nil)
+    }
+    @Test func 换了分辨率_重新分栏_查找与选中还在() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide(8, 14))), model = try await desk.open(), panel = try desk.panel, before = model.layout
+        model.type("寅"); model.move(1)
+        panel.room = CGRect(x: 0, y: 0, width: 1920, height: 1050)
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        #expect(model.layout != before && model.layout.tier.rowHeight > before.tier.rowHeight && model.selectedName == "寅0" && model.found.count == 14)
+        #expect(await eventually { panel.frame.size == model.size && abs(panel.frame.midX - 960) <= 1 })
+        #expect(desk.directory.reads == 1)                                                    // 只重排，不再读
+    }
+    @Test func 可用区_四边缩二十四_最宽两千() {
+        #expect(MapPanel.table(in: CGRect(x: 0, y: 0, width: 1440, height: 870)) == CGSize(width: 1360, height: 750))
+        #expect(MapPanel.table(in: CGRect(x: 0, y: 0, width: 3000, height: 1600)).width == 1968)
+    }
+
+    // MARK: 当前应用读不到
+
+    @Test func 没有权限_左边占两栏说明_不读也不问_去允许恰好请求一次_收起不取消() async throws {
         let desk = try Desk(Self.many()), gate = Gate(), access = desk.hosts.permissions.access
         access.granted = []
         access.onRequest = { _ in await gate.wait(); return true }
         let model = try await desk.open()
-        model.toggle(.app)
-        let index = try #require(model.lines.firstIndex(of: "⌄ 画板"))
-        #expect(model.lines[index + 1] == "需要「\(Permission.accessibility.shortName)」权限" && model.lines[index + 2].hasPrefix("⌄ Popdo") && model.destination == .allow)
-        #expect(desk.directory.reads == 0 && access.asked.isEmpty)
-        model.go()
+        #expect(model.list?.notice == .needsPermission(app: "画板") && model.layout.reserved == 2 && model.lines.prefix(3) == ["# 冲突", "窗口截图", "# Popdo"])
+        #expect(desk.directory.reads == 0 && access.asked.isEmpty && model.column(of: "窗口截图") == 2)
+        model.allow()
         #expect(desk.component.panel == nil)
         #expect(await eventually { gate.arrivals == 1 })
         #expect(access.asked == [.accessibility] && desk.hosts.permissions.reasons == ["列出当前应用的快捷键"])
         gate.open()
         #expect(await eventually { access.granted == [.accessibility] })   // 收起没有把它取消
-        // 这次有权限了，上次是展开的，打开就读。
-        #expect(await { let model = try? await desk.open(); return await eventually { model?.row("新建") != nil } }())
+        #expect(try await desk.open().row("新建") != nil && desk.directory.reads == 1)
         #expect(access.asked == [.accessibility] && desk.hosts.reveal.targets.isEmpty)
+    }
+    @Test func 开着时刚允许了权限_自己读一遍再重排_收起后不再听() async throws {
+        let desk = try Desk(Self.many()), permissions = desk.hosts.permissions
+        permissions.access.granted = []
+        let model = try await desk.open()
+        permissions.changes.send()
+        #expect(!model.isReading)                                                             // 别的变化不管
+        permissions.access.granted = [.accessibility]
+        permissions.changes.send()
+        #expect(model.isReading && model.list?.notice != nil)
+        #expect(await eventually { model.row("新建") != nil && model.list?.notice == nil && model.layout.reserved == 0 })
+        #expect(desk.directory.log.last == "菜单 4242 画板")
+        try desk.panel.close()
+        permissions.changes.send()
+        #expect(desk.directory.reads == 1)
     }
     @Test func 停用取消还没答的请求_账上为零() async throws {
         // 正式的和通用替身在租约撤销时也会自己结束，看不出组件取没取消，所以换一个只认取消的。
         let gate = StubbornGate(), desk = try Desk(Self.many(), gate: gate), model = try await desk.open()
-        model.toggle(.app)
-        model.go()
+        model.allow()
         #expect(await eventually { gate.asked == 1 })
         try await desk.bench.runtime.disable(["shortcuts.map"])
         #expect(gate.wasCancelled && desk.bench.ledger.entries().isEmpty && desk.bench.instance(MapComponent.self) == nil)
     }
-    @Test func 没读完写在底栏_重试再读一次() async throws {
+    @Test func 没读完写在底栏_重试给五秒_读完重排() async throws {
         let directory = Self.many()
         directory.outcome = .loaded(name: "画板", partial: true)
-        let desk = try Desk(directory), model = try await desk.open()
-        #expect(model.unfinished == nil)
-        model.toggle(.app)
-        #expect(await eventually { model.unfinished == "画板" })
-        directory.outcome = nil
-        model.retry()
-        #expect(model.unfinished == nil && model.isReading)
-        #expect(await eventually { !model.isReading })
-        #expect(directory.reads == 2 && model.unfinished == nil && model.selectedTitle == "新建")
-    }
-    /// 三十项的菜单没读完，停在下面。
-    private func deep(_ directory: FakeDirectory, _ desk: Desk) async throws -> MapModel {
-        directory.outcome = .loaded(name: "画板", partial: true)
-        let model = try await desk.open()
-        model.toggle(.app)
-        #expect(await eventually { model.unfinished == "画板" })
-        return model
-    }
-    private static func long() -> FakeDirectory { many(menu: (0..<30).map { menu("菜单项 \($0)", "文件", KeyCombo(UInt16($0), [.option, .command])) }) }
-    @Test func 滚到下面重试_行变少了_面板不缩没_选中回到同组() async throws {
-        for (title, isPicked) in [("读不了「画板」的菜单", true), ("读不了「画板」的菜单", false), ("需要「\(Permission.accessibility.shortName)」权限", true), ("需要「\(Permission.accessibility.shortName)」权限", false)] {
-            for isGate in title.hasPrefix("需要") ? [false, true] : [false] {   // 权限没了：目录说的，或去读之前就知道
-                let directory = Self.long(), desk = try Desk(directory), model = try await deep(directory, desk), panel = try desk.panel
-                if isPicked { for _ in 0..<28 { model.move(1) } } else { try model.pick("动作 1"); model.scrolled(to: 700) }
-                #expect(model.offset > 600 && model.listHeight == 522)
-                directory.outcome = title.hasPrefix("需要") ? .needsPermission : .unreadable(name: "画板")
-                if isGate { desk.hosts.permissions.access.granted = [] }
-                model.retry()
-                #expect(await eventually { !model.isReading })
-                #expect(directory.reads == (isGate ? 1 : 2) && model.row(title) != nil)
-                #expect(model.listHeight == min(model.contentHeight, 522) && model.offset == 0, "\(title) \(isPicked) \(isGate)")
-                #expect(model.selectedTitle == (isPicked ? title : "动作 1"))
-                #expect(await eventually { panel.frame.height == model.height && model.height > 400 })
-            }
-        }
-    }
-    @Test func 重试后菜单短了一半_仍是满高_选中回到这一组() async throws {
-        let directory = Self.long(), model = try await deep(directory, Desk(directory))
-        for _ in 0..<25 { model.move(1) }
-        directory.menu.removeLast(15)
-        model.retry()
-        #expect(await eventually { !model.isReading })
-        #expect(model.listHeight == 522 && model.offset <= model.contentHeight - 522 && model.selectedTitle == "菜单项 0")
-        #expect(try #require(model.selectedTop) >= 0)
-    }
-    @Test func 选中的滚出去了_下面的行大半进了冲突组_面板不变矮() async throws {
-        let keys = (1...30).map { own("动作 \($0)", KeyCombo(UInt16($0), [.control, .option])) }
-        let directory = FakeDirectory(keys, system: (8...30).map { system("系统项 \($0)", KeyCombo(UInt16($0), [.control, .option])) })
-        directory.systemGate = Gate()
-        let model = try await Desk(directory).open(waiting: false)
-        model.scrolled(to: 600)
-        directory.systemGate!.open()
-        #expect(await eventually { model.snapshot?.hasSystem == true })
-        #expect(model.lines.first == "⌄ 冲突 23" && model.selectedTitle == "动作 1" && model.listHeight == 522)
-    }
-    @Test func 读不了写一行_底栏能重试_面板不收起() async throws {
-        let directory = Self.many()
-        directory.outcome = .unreadable(name: "画板")
-        let desk = try Desk(directory), model = try await desk.open()
-        model.toggle(.app)
-        #expect(await eventually { !model.isReading })
-        #expect(model.lines.contains("⌄ 画板") && model.selectedTitle == "读不了「画板」的菜单" && model.destination == .retry && model.destination?.title == "重试" && model.selected?.row?.isDimmed == true)
-        directory.outcome = nil
-        #expect(model.canRetry)
-        model.go()
-        #expect(model.isReading && !model.canRetry && desk.component.panel != nil)
-        #expect(await eventually { !model.isReading })
-        #expect(directory.reads == 2 && model.row("新建") != nil && !model.canRetry && desk.hosts.reveal.targets.isEmpty)
-    }
-    @Test func 读不了时重试键也管用() async throws {
-        let directory = Self.many()
-        directory.outcome = .unreadable(name: "画板")
         let desk = try Desk(directory), model = try await desk.open(), panel = try desk.panel
-        model.toggle(.app)
+        #expect(model.status == .unfinished("画板") && model.row("新建") != nil)
+        directory.outcome = nil; directory.menu.append(menu("打开…", "文件", on: KeyCombo(31, .command)))
+        model.retry()
+        #expect(model.status == .reading("画板") && model.row("打开…") == nil && model.stage == .sheet)
         #expect(await eventually { !model.isReading })
-        #expect(try panel.performKeyEquivalent(with: command("r", MapComponent.retryKey.keyCode)) && model.isReading)
-        #expect(await eventually { !model.isReading } && directory.reads == 2)
+        #expect(directory.log.suffix(2) == ["菜单 4242 画板", "菜单 4242 画板 5 秒"] && model.row("打开…") != nil && model.status == .conflicts(1) && panel.appearances.count == 1)
+    }
+    @Test func 一项都没读到又没读完_不说它没有快捷键() async throws {
+        let directory = Self.many(menu: [])
+        directory.outcome = .loaded(name: "画板", partial: true)
+        let model = try await Desk(directory).open()
+        #expect(model.list?.notice == nil && model.status == .unfinished("画板"))
+    }
+    @Test func 菜单里没有快捷键_说明里没有按钮() async throws {
+        let model = try await Desk(Self.many(menu: [])).open(), page = Offscreen.host(MapView(model: model, field: NSTextField()))
+        #expect(model.list?.notice == .noKeys(app: "画板") && !model.canRetry)
+        #expect(page.elements.contains { $0.value as? String == "「画板」的菜单里没有快捷键" } && page.labeled("重试") == nil && page.labeled("去允许") == nil)
+    }
+    @Test func 读不了_说明里能重试_面板不收起() async throws {
+        let directory = Self.many()
+        directory.outcome = .unreadable(name: "画板")
+        let desk = try Desk(directory), model = try await desk.open(), page = Offscreen.host(MapView(model: model, field: NSTextField()))
+        #expect(model.list?.notice == .unreadable(app: "画板") && model.canRetry && model.status == .conflicts(1))
+        directory.outcome = nil
+        try #require(page.labeled("重试")).press()
+        #expect(model.isReading && !model.canRetry && desk.component.panel != nil && model.status == .conflicts(1))   // 正在读写在说明里，底栏不重复
+        #expect(await eventually { !model.isReading })
+        #expect(directory.reads == 2 && model.row("新建") != nil && model.list?.notice == nil && desk.hosts.reveal.targets.isEmpty)
+    }
+    @Test func 重试前权限被收回_不读_换成说明() async throws {
+        let directory = Self.many()
+        directory.outcome = .loaded(name: "画板", partial: true)
+        let desk = try Desk(directory), model = try await desk.open()
+        try model.pick("新建")
+        desk.hosts.permissions.access.granted = []
+        model.retry()
+        #expect(directory.reads == 1 && model.list?.notice == .needsPermission(app: "画板") && model.row("新建") == nil && model.selection == nil)
     }
 
-    // MARK: 键盘
+    // MARK: 键盘与鼠标
 
-    @Test func 上下走行与收着的组_左右收展_停在两头() async throws {
-        let desk = try Desk(Self.many(3)), model = try await desk.open(), panel = try desk.panel
-        #expect(model.selectedTitle == "窗口截图")
+    @Test func 打开时不选中_上下到头接相邻的一栏_停在两头() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide(3, 12))), model = try await desk.open(), panel = try desk.panel
+        let order = model.layout.columns.flatMap(\.items).compactMap { item in if case .row(let id) = item.kind { model.row(id: id) } else { nil } }.filter(\.isSelectable).map(\.name)
+        #expect(model.selection == nil && order.count == 36 + 6 + 2)
+        for name in order { press(#selector(NSResponder.moveDown(_:)), in: panel); #expect(model.selectedName == name) }
+        press(#selector(NSResponder.moveDown(_:)), in: panel)
+        #expect(model.selectedName == order.last)
+        for name in order.dropLast().reversed() { press(#selector(NSResponder.moveUp(_:)), in: panel); #expect(model.selectedName == name) }
         press(#selector(NSResponder.moveUp(_:)), in: panel)
-        #expect(model.selectedTitle == "窗口截图")
-        for _ in 0..<2 { press(#selector(NSResponder.moveDown(_:)), in: panel) }
-        #expect(model.selection == "title:app")   // 收着的组停得住，不然只用键盘展不开
-        for _ in 0..<4 { press(#selector(NSResponder.moveDown(_:)), in: panel) }
-        #expect(model.selection == "title:system")
-        press(#selector(NSResponder.moveRight(_:)), in: panel)
-        #expect(model.lines.contains("⌄ 系统 1") && model.selectedTitle == "调度中心")
-        press(#selector(NSResponder.moveLeft(_:)), in: panel)
-        #expect(model.selection == "title:system" && model.lines.contains("› 系统 1") && model.destination == nil)
-        // 框里有字时左右键归光标。
-        panel.field.stringValue = "截"; model.type("截")
-        #expect(!panel.control(panel.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveLeft(_:))))
-        #expect(model.lines.contains("⌄ 冲突 1"))
+        #expect(model.selectedName == order.first)
     }
-    @Test func 选中的行滚进来_第一行连标题_末行连末尾那句() async throws {
-        let model = try await Desk(FakeDirectory((1...30).map { own("动作 \($0)", KeyCombo(UInt16($0), [.control, .option])) }), front: nil).open()
-        #expect(model.height == 620 && model.listHeight == 522 && model.offset == 0)
-        for _ in 0..<40 { model.move(1) }
-        #expect(model.offset == model.contentHeight - model.listHeight)
-        for _ in 0..<40 { model.move(-1) }
-        #expect(model.offset == 0 && model.selectedTitle == "动作 1")
+    @Test func 左右去旁边一栏同样高的地方_框里有字时归光标() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide(4, 15))), model = try await desk.open(), panel = try desk.panel
+        let items = model.layout.columns.map(\.items)
+        func place() throws -> (column: Int, y: CGFloat) {
+            let id = try #require(model.selection), column = try #require(items.firstIndex { $0.contains { $0.kind == .row(id) } }), item = try #require(items[column].first { $0.kind == .row(id) })
+            return (column, item.y + item.height / 2)
+        }
+        try model.pick("子7")
+        let start = try place()
+        press(#selector(NSResponder.moveRight(_:)), in: panel)
+        let next = try place()
+        #expect(next.column == start.column + 1 && abs(next.y - start.y) <= model.layout.tier.rowHeight / 2 + 1)
+        press(#selector(NSResponder.moveLeft(_:)), in: panel)
+        #expect(try abs(place().y - next.y) <= model.layout.tier.rowHeight / 2 + 1 && place().column == start.column)
+        press(#selector(NSResponder.moveLeft(_:)), in: panel)
+        #expect(try place().column == start.column)
+        for _ in 0..<9 { press(#selector(NSResponder.moveRight(_:)), in: panel) }
+        #expect(try place().column == items.count - 1)
+        type("子", in: panel)
+        #expect(!panel.control(panel.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveLeft(_:))))
+    }
+    @Test func 查找时上下只走命中的_不在眼前就滚过去() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide())), model = try await desk.open(), panel = try desk.panel
+        #expect(model.layout.scrolls && model.first == 0)
+        type("亥1", in: panel)
+        let names = ["亥1"] + (10...19).map { "亥\($0)" }, target = try #require(model.column(of: names[0])), shown = model.layout.visibleColumns
+        #expect(model.found == names && model.first == target - shown + 1 && model.selection == nil)
+        for name in names { press(#selector(NSResponder.moveDown(_:)), in: panel); #expect(model.selectedName == name) }
+        press(#selector(NSResponder.moveDown(_:)), in: panel)
+        #expect(model.selectedName == names.last)
+        // 眼前已经有命中的就不动。
+        let first = model.first
+        type("亥", in: panel)
+        #expect(model.first == first && model.found.count > names.count)
+    }
+    @Test func 滚动_滚轮一格一栏_触控板跟手_松手停在整栏() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide())), model = try await desk.open(), panel = try desk.panel, wide = model.layout.tier.columnWidth, last = model.layout.columns.count - model.layout.visibleColumns
+        func wheel(_ x: CGFloat, _ y: CGFloat) { panel.roll(x: x, y: y, isPrecise: false, phase: [], momentum: [], at: 0) }
+        wheel(0, -1); #expect(model.first == 1 && model.offset == wide)
+        wheel(-3, 0); #expect(model.first == 2)
+        wheel(0, 2); wheel(0, 1); wheel(0, 1); #expect(model.first == 0)
+        func finger(_ y: CGFloat, _ phase: NSEvent.Phase, _ time: TimeInterval) { panel.roll(x: 0, y: y, isPrecise: true, phase: phase, momentum: [], at: time) }
+        finger(-20, .began, 0); finger(-30, .changed, 0.01)
+        #expect(model.offset == 50 && model.first == 0)
+        finger(0, .ended, 0.5)                                                                // 停住了再松手，回到最近的整栏
+        #expect(model.offset == 0)
+        finger(-20, .began, 1); finger(-10, .changed, 1.01); finger(0, .ended, 1.02)           // 甩一下，走一栏
+        #expect(model.first == 1 && model.drag == 0)
+        panel.roll(x: 0, y: -50, isPrecise: true, phase: [], momentum: .changed, at: 1.03)      // 之后的惯性不再算
+        #expect(model.offset == wide)
+        finger(-5000, .began, 2); #expect(model.offset == CGFloat(last) * wide)
+        finger(0, .ended, 2.01); #expect(model.first == last)
+        panel.roll(x: 0, y: 25, isPrecise: true, phase: [], momentum: [], at: 3); #expect(model.first == last)   // 有的鼠标没有手势信息，攒够了走一栏
+        panel.roll(x: 0, y: 25, isPrecise: true, phase: [], momentum: [], at: 3); #expect(model.first == last - 1)
     }
     @Test func 回车前往() async throws {
         let desk = try Desk(Self.many()), model = try await desk.open(), panel = try desk.panel
+        press(#selector(NSResponder.insertNewline(_:)), in: panel)
+        #expect(desk.component.panel === panel)                                               // 什么都没选中
         try model.pick("动作 2")
         press(#selector(NSResponder.insertNewline(_:)), in: panel)
         #expect(desk.hosts.reveal.targets == [.shortcut("demo.动作 2")] && desk.component.panel == nil)
     }
     @Test func Esc先清空再收起() async throws {
         let desk = try Desk(Self.many()), model = try await desk.open(), panel = try desk.panel
-        panel.field.stringValue = "截"; model.type("截")
+        type("截", in: panel)
+        #expect(model.hits != nil)
         press(#selector(NSResponder.cancelOperation(_:)), in: panel)
-        #expect(panel.field.stringValue.isEmpty && model.query.isEmpty && desk.component.panel === panel)
+        #expect(panel.field.stringValue.isEmpty && model.query.isEmpty && model.draft.isEmpty && model.hits == nil && desk.component.panel === panel)
         panel.cancelOperation(nil)
         #expect(desk.component.panel == nil && !panel.isVisible)
     }
-    @Test func 正在组词时按键先归输入法() async throws {
-        let desk = try Desk(Self.many()), panel = try await { _ = try await desk.open(); return try desk.panel }()
+    @Test func 正在组词时按键先归输入法_不丢字() async throws {
+        let desk = try Desk(Self.many()), panel = try await { _ = try await desk.open(); return try desk.panel }(), model = panel.model
         let editor = NSTextView()
         editor.setMarkedText("jie", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         #expect(!panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
         #expect(!panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
         #expect(desk.component.panel === panel)
         // 输入法没用掉的 Esc 会一路传到面板。
-        panel.field.stringValue = "截"; panel.model.type("截")
+        type("截", in: panel)
         let real = try #require(panel.field.currentEditor() as? NSTextView)
         real.setMarkedText("jie", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
-        let text = real.string, query = panel.model.query
-        #expect(real.hasMarkedText() && text.contains("jie"))
+        let text = real.string, query = model.query
+        #expect(real.hasMarkedText() && text.contains("jie") && model.draft == text)           // 没上屏的也看得见，还没拿去查
         panel.cancelOperation(nil)
-        #expect(desk.component.panel === panel && real.string == text && !query.isEmpty && panel.model.query == query)
+        #expect(desk.component.panel === panel && real.string == text && !query.isEmpty && model.query == query)
         real.unmarkText()
         panel.cancelOperation(nil)
-        #expect(desk.component.panel === panel && panel.field.stringValue.isEmpty && panel.model.query.isEmpty)
+        #expect(desk.component.panel === panel && panel.field.stringValue.isEmpty && model.query.isEmpty)
     }
     private func command(_ letter: String, _ code: UInt16, _ more: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: more.union(.command), timestamp: 0, windowNumber: 0, context: nil, characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code))
@@ -323,28 +282,69 @@ import ToolkitTestSupport
         try await desk.open()
         #expect(try desk.panel.performKeyEquivalent(with: command("w", 13)) && desk.component.panel == nil)
     }
-    @Test func CommandR重试_只在没读完时管用() async throws {
-        let directory = Self.many()
-        directory.outcome = .loaded(name: "画板", partial: true)
-        let desk = try Desk(directory), model = try await desk.open(), panel = try desk.panel
-        #expect(try !panel.performKeyEquivalent(with: command("r", 15)) && directory.reads == 0)
-        model.toggle(.app)
-        #expect(await eventually { model.unfinished == "画板" })
-        #expect(try !panel.performKeyEquivalent(with: command("r", 15, .shift)) && !model.isReading)
-        #expect(try panel.performKeyEquivalent(with: command("r", 15)) && model.isReading)
-        #expect(try !panel.performKeyEquivalent(with: command("r", 15)))                                 // 正在读，不重复读
-        #expect(await eventually { !model.isReading } && directory.reads == 2)
+    @Test func CommandR重试_只在没读完或读不了时管用() async throws {
+        for outcome in [AppKeys.loaded(name: "画板", partial: true), .unreadable(name: "画板")] {
+            let directory = Self.many(), desk = try Desk(directory)
+            try await desk.open()
+            #expect(try !desk.panel.performKeyEquivalent(with: command("r", 15)) && directory.reads == 1)
+            try desk.panel.close()
+            directory.outcome = outcome
+            let model = try await desk.open(), panel = try desk.panel
+            #expect(try !panel.performKeyEquivalent(with: command("r", 15, .shift)) && !model.isReading)
+            #expect(try panel.performKeyEquivalent(with: command("r", 15)) && model.isReading)
+            #expect(try !panel.performKeyEquivalent(with: command("r", 15)))                             // 正在读，不重复读
+            #expect(await eventually { !model.isReading } && directory.reads == 3)
+        }
     }
     /// 登记、提示与收键是同一个键码。
     @Test func 重试键按键码认_别的键盘布局上也管用() async throws {
         let directory = Self.many()
         directory.outcome = .loaded(name: "画板", partial: true)
         let desk = try Desk(directory), model = try await desk.open(), panel = try desk.panel
-        model.toggle(.app)
-        #expect(await eventually { model.unfinished == "画板" })
         #expect(try !panel.performKeyEquivalent(with: command("r", 31)) && !model.isReading)            // 打得出 r，却不是登记的那个键
         #expect(try panel.performKeyEquivalent(with: command("p", MapComponent.retryKey.keyCode)) && model.isReading)
         #expect(await eventually { !model.isReading })
+    }
+
+    // MARK: 底栏
+
+    @Test func 左边一次只写一样_照次序() async throws {
+        let directory = Self.many(menu: [menu("全选同类", "编辑", on: KeyCombo(1, [.control, .option]))])
+        let desk = try Desk(directory), model = try await desk.open()
+        #expect(model.status == .conflicts(1))
+        try model.pick("全选同类"); #expect(model.status == .reason("被「动作 1」盖住"))
+        try model.pick("动作 1"); #expect(model.status == .conflicts(1))                        // 没有原因的不占位置
+        try model.pick("全选同类")
+        directory.outcome = .loaded(name: "画板", partial: true)
+        try desk.panel.close()
+        let again = try await desk.open()
+        try again.pick("全选同类"); #expect(again.status == .unfinished("画板"))
+        again.type("动作 1"); #expect(again.status == .finding("1 项"))
+        again.listen(); #expect(again.status == .listening)
+        again.stopListening(); again.type("")
+        #expect(again.status == .unfinished("画板"))
+        #expect(try await Desk(FakeDirectory([own("搜索", jay)])).open().status == .hint)
+    }
+    @Test func 点没生效_选中第一条并滚到() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide())), model = try await desk.open(), column = try #require(model.column(of: "窗口截图"))
+        #expect(column >= model.layout.visibleColumns)
+        model.selectConflict()
+        #expect(model.selectedName == "窗口截图" && model.first <= column && column < model.first + model.layout.visibleColumns)
+        #expect(model.status == .reason("「应用程序窗口」在用") && model.destination == .edit("demo.窗口截图"))
+    }
+    @Test func 右边写还没看到的组_点了滚一屏_看全了就不写() async throws {
+        let desk = try Desk(Self.many(menu: Self.wide())), model = try await desk.open()
+        let hidden = { model.layout.columns.dropFirst(model.first + model.layout.visibleColumns).flatMap(\.items).compactMap { if case .title(let id, _) = $0.kind { id } else { nil } } }
+        let count = Set(hidden()).count
+        #expect(count > 2 && model.more?.hasSuffix("等 \(count) 组") == true)
+        model.showMore()
+        #expect(model.first == min(model.layout.visibleColumns, model.layout.columns.count - model.layout.visibleColumns))
+        for _ in 0..<5 { model.showMore() }
+        #expect(model.more == nil && hidden().isEmpty)
+        // 只剩两组时写全，用短名。
+        let few = try await Desk(FakeDirectory([own("搜索", jay)], fixed: (0..<40).map { fixed("固定 \($0)", "贴图", KeyCombo(UInt16($0))) }, system: (0..<60).map { system("系统 \($0)", KeyCombo(UInt16($0), .control)) })).open()
+        few.scroll(by: -99)
+        #expect(few.layout.scrolls && few.more == "固定按键、系统")
     }
 
     // MARK: 面板与收起
@@ -356,24 +356,23 @@ import ToolkitTestSupport
         #expect(style.takesKeyboard && !style.hidesFromCapture && !style.closesOnEscape && style.closesOnResign && style.radius == 16)
         #expect(panel.canBecomeKey && !panel.canBecomeMain && panel.styleMask.contains(.nonactivatingPanel) && panel.sharingType == .readOnly)
         #expect(panel.collectionBehavior == [.moveToActiveSpace, .fullScreenAuxiliary, .transient] && panel.title == "全部快捷键")
-        let model = panel.model
-        #expect(await eventually { panel.frame.size == CGSize(width: 680, height: model.height) })
-        #expect(panel.firstResponder === panel.field.currentEditor())
     }
     @Test func 再触发一次收起_失去键盘也收起_什么都不留() async throws {
         let directory = Self.many()
+        directory.outcome = .loaded(name: "画板", partial: true)
         let desk = try Desk(directory)
         for close in [{ _ = try await desk.bench.run("shortcuts.map.show") }, { try desk.panel.resignKey() }] as [() async throws -> Void] {
+            directory.menuGate = nil
+            let model = try await desk.open()
             directory.menuGate = Gate()
-            let model = try await desk.open(waiting: false)
-            #expect(await eventually { model.snapshot?.hasSystem == true })
-            if !model.lines.contains(where: { $0.hasPrefix("⌄ 画板") }) { model.toggle(.app) }
+            model.type("截"); model.retry()
             #expect(await eventually { directory.menuGate!.arrivals == 1 })
             try await close()
-            #expect(desk.component.panel == nil && model.snapshot == nil && model.items.isEmpty && !model.isReading)
+            func isEmpty() -> Bool { model.snapshot == nil && model.list == nil && model.layout.columns.isEmpty && model.query.isEmpty && model.draft.isEmpty && model.hits == nil && !model.isReading }
+            #expect(desk.component.panel == nil && isEmpty())
             directory.menuGate!.open()   // 迟到的菜单没人收
             try? await Task.sleep(for: .milliseconds(20))
-            #expect(model.snapshot == nil && model.items.isEmpty)
+            #expect(isEmpty())
         }
     }
     @Test func 收起后面板与模型都放掉() async throws {
@@ -384,27 +383,33 @@ import ToolkitTestSupport
         try desk.panel.close()
         #expect(await eventually { model == nil && panel == nil })
     }
-    @Test func 存下来的只有各组展开与否() async throws {
-        let desk = try Desk(Self.many()), model = try await desk.open()
-        model.toggle(.system); model.type("截"); model.toggle(.own)
+    @Test func 开合都不存东西_以前存的各组展开与否不影响() async throws {
+        struct Old: Codable, Equatable { var expanded = ["own", "system"] }
+        let desk = try Desk(Self.many()), preferences = desk.hosts.vault.preferences("shortcuts.map", version: 1)
+        try preferences.save(Old())
+        let model = try await desk.open()
+        #expect(model.row("新建") != nil && desk.directory.reads == 1)
+        model.type("截")
         try desk.panel.close()
-        #expect(try await desk.open().lines.filter { $0.hasPrefix("⌄") }.count == 3)   // 冲突、Popdo、系统
-        struct Saved: Decodable { var expanded: Set<String> }
-        let saved = try desk.hosts.vault.preferences("shortcuts.map", version: 1).load(Saved.self) { _, _ in throw ActionError.stale }
-        #expect(saved?.expanded == ["own", "system"])
+        #expect(try preferences.load(Old.self) { _, _ in throw ActionError.stale } == Old())
     }
 
     // MARK: 清单
 
     @Test func 清单() throws {
         let manifest = MapComponent.manifest, action = try #require(manifest.actions.first)
-        #expect(manifest.actions.filter { $0.scope == .global }.count == 1 && action.id == "shortcuts.map.show" && action.title == "全部快捷键" && action.suggestedKey == nil)
+        #expect(manifest.actions.filter { $0.scope == .global }.count == 2 && action.id == "shortcuts.map.show" && action.title == "全部快捷键" && action.suggestedKey == nil)
         #expect(action.entries == [.menu, .search, .hotkey] && action.requires == [Capability.keyDirectory.id] && action.permissions.isEmpty)
-        #expect(manifest.optional == [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id])
+        // 新绑的键默认「按一下」；「结束」是给松开用的。
+        #expect(action.triggers == [.press, .hold] && action.controls == [.finish] && !action.prefersHold)
+        #expect(manifest.optional == [Capability.reveal.id, Capability.permissions.id, Capability.preferences.id, Capability.shortcuts.id, Capability.commandHold.id])
         #expect(manifest.permissions == [.accessibility: "列出当前应用的快捷键"] && manifest.optionalPermissions == [.accessibility])
         let retry = try #require(manifest.actions.last)
-        #expect(manifest.actions.count == 2 && retry.suggestedKey == KeyCombo(15, .command) && !retry.isListed && manifest.scopeTitles[retry.scope] == "全部快捷键")
-        #expect(manifest.background == nil && manifest.storedData == ["各组是否展开"] && manifest.enabledByDefault)
+        #expect(manifest.actions.count == 3 && retry.suggestedKey == KeyCombo(15, .command) && !retry.isListed && manifest.scopeTitles[retry.scope] == "全部快捷键")
+        // 对齐开关的那个动作不出现在菜单、搜索与快捷键里。
+        let sync = try #require(manifest.actions.first { $0.id == manifest.resume })
+        #expect(sync.id == "shortcuts.map.sync" && sync.entries == [.resume, .settings] && sync.permissions.isEmpty && sync.controls.isEmpty)
+        #expect(manifest.background == "开着「长按 ⌘ 显示」时，留意 ⌘ 键的按下和松开，不看别的键。" && manifest.storedData == ["长按 ⌘ 的开关"] && manifest.enabledByDefault)
     }
 }
 

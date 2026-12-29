@@ -31,37 +31,37 @@ private final class Meter: Sendable {
         }
         return engine
     }
-    @Test func 同时最多两块_合计不超过64MiB() async throws {
+    @Test func 同时最多四块_合计不超过64MiB() async throws {
         let bench = Bench(plugin: "ocr", OcrStandIn.self), (center, _) = bench.addWorkload(), meter = Meter()
         let engine = engine(meter, center.service(for: bench.ledger.host))
         let first = try image(3000, 5000, scale: 2), second = try image(1200, 6000)
         let steps = Mutex<[Int]>([])
-        // 两扇窗口同时识别，合起来也只占两个位置。
+        // 两扇窗口同时识别，合起来也只占四个位置。
         async let one = engine.recognize(first, region: nil, following: ContentSource().current) { done, total in steps.withLock { $0.append(done); #expect(total == 15) } }
         async let two = engine.recognize(second, region: nil, following: ContentSource().current) { _, _ in }
         let (a, b) = try await (one, two)
-        #expect(meter.most == 2 && meter.mostBytes <= 64 << 20 && meter.total == a.lines.count + b.lines.count && a.lines.count == 15)
+        #expect(meter.most == 4 && meter.mostBytes <= 64 << 20 && meter.total == a.lines.count + b.lines.count && a.lines.count == 15)
         #expect(steps.withLock { $0.sorted() } == Array(0...15))
         #expect(bench.ledger.entries().isEmpty)
     }
-    @Test func 没有调度服务时一次识别也最多两块() async throws {
+    @Test func 没有调度服务时一次识别也最多四块() async throws {
         let meter = Meter()
         _ = try await engine(meter, nil).recognize(try image(3000, 3000), region: nil, following: ContentSource().current) { _, _ in }
-        #expect(meter.most == 2 && meter.now == 0)
+        #expect(meter.most == 4 && meter.now == 0)
     }
     @Test func 取消后不再开新的块_处理位全部交还() async throws {
         let bench = Bench(plugin: "ocr", OcrStandIn.self), (center, _) = bench.addWorkload(), meter = Meter()
         let engine = engine(meter, center.service(for: bench.ledger.host), pause: .seconds(30)), picture = try image(3000, 5000)
         let task = Task { try await engine.recognize(picture, region: nil, following: ContentSource().current) { _, _ in } }
-        #expect(await eventually { meter.now == 2 })
+        #expect(await eventually { meter.now == 4 })
         task.cancel()
         await #expect(throws: OcrFailure.cancelled) { try await task.value }
-        #expect(meter.total == 2 && meter.now == 0 && bench.ledger.entries().isEmpty)
+        #expect(meter.total == 4 && meter.now == 0 && bench.ledger.entries().isEmpty)
     }
     @Test func 图中途释放就停下_不给半份结果() async throws {
         let picture = try image(3000, 5000), meter = Meter(), isReleased = Mutex(false)
         var engine = engine(meter, nil)
-        // 图释放以后这两块才做完：靠碰巧看到「正在识别」的话，机器忙时会先全部做完。
+        // 图释放以后这四块才做完：靠碰巧看到「正在识别」的话，机器忙时会先全部做完。
         engine.read = { _, _ in
             meter.enter(0)
             defer { meter.leave(0) }
@@ -69,10 +69,10 @@ private final class Meter: Sendable {
             return []
         }
         let task = Task { [engine] in try await engine.recognize(picture, region: nil, following: ContentSource().current) { _, _ in } }
-        #expect(await eventually { meter.now == 2 })
+        #expect(await eventually { meter.now == 4 })
         picture.release(); isReleased.withLock { $0 = true }
         await #expect(throws: OcrFailure.stale) { try await task.value }
-        #expect(meter.total == 2 && meter.now == 0)
+        #expect(meter.total == 4 && meter.now == 0)
     }
     @Test func 只识别一块时_位置仍是整张图的() async throws {
         let meter = Meter(), region = CGRect(x: 100, y: 50, width: 300, height: 200)

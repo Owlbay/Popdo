@@ -31,14 +31,17 @@ public struct SystemMenuKeys: MenuKeySource {
         guard let menus = try? tree.read(bar, timeout: second).children.dropFirst(), !menus.isEmpty else { return .unreadable }
 
         var found: [MenuKey] = [], partial = false
-        // 还没读的元素，最后一个最先读。menu 为 nil 的是顶层菜单本身。
-        var pending = menus.reversed().map { (element: $0, menu: String?.none) }
+        // 还没读的元素，最后一个最先读。menu 为 nil 的是顶层菜单本身。path 是沿途有标题的各层。
+        var pending = menus.reversed().map { (element: $0, menu: String?.none, path: [String]()) }
         while let next = pending.popLast() {
             guard let timeout = allowance() else { return .loaded(found, partial: true) }
             guard let node = try? tree.read(next.element, timeout: timeout) else { partial = true; continue }
-            if let menu = next.menu, let key = MenuKey(node, menu: menu, layout: layout) { found.append(key) }
+            if let menu = next.menu, let key = MenuKey(node, menu: menu, path: next.path, layout: layout) { found.append(key) }
             let menu = next.menu ?? node.title ?? ""
-            pending += node.children.reversed().map { ($0, menu) }
+            // 标题与各项之间隔着一层没有标题的菜单，不算；它若写着与上级相同的标题，也只算一次。
+            var path = next.path
+            if let title = node.title, !title.isEmpty, title != path.last { path.append(title) }
+            pending += node.children.reversed().map { ($0, menu, path) }
         }
         return .loaded(found, partial: partial)
     }

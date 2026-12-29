@@ -13,9 +13,31 @@ import Testing
         #expect(await tree.read() == .loaded([
             MenuKey(title: "设置…", menu: "画板", combo: KeyCombo(3, .command)),
             MenuKey(title: "新建", menu: "文件", combo: KeyCombo(0, .command)),
-            MenuKey(title: "导出图片", menu: "文件", combo: KeyCombo(1, [.command, .shift])),
+            MenuKey(title: "导出图片", menu: "文件", path: ["文件", "导出"], combo: KeyCombo(1, [.command, .shift])),
             MenuKey(title: "存储", menu: "文件", combo: KeyCombo(1, .command)),
         ], partial: false))
+    }
+    @Test func 路径记下沿途每层子菜单_没有标题的那层不算() async {
+        let tree = FakeMenus([.menu("编辑", [
+            .key("撤销", "Z"), .menu("查找", [.key("查找…", "F"), .menu("更多", [.key("查找所选", "S")]), .key("查找下一个", "A")]), .key("全选", "A", bits: 1),
+        ])])
+        guard case .loaded(let keys, false) = await tree.read() else { Issue.record("没读出来"); return }
+        #expect(keys.map(\.title) == ["撤销", "查找…", "查找所选", "查找下一个", "全选"])
+        #expect(keys.map(\.path) == [["编辑"], ["编辑", "查找"], ["编辑", "查找", "更多"], ["编辑", "查找"], ["编辑"]])
+        #expect(keys.allSatisfy { $0.menu == "编辑" })
+        #expect(tree.reads == ["编辑", "撤销", "查找", "查找…", "更多", "查找所选", "查找下一个", "全选"])
+    }
+    @Test func 下级与上级标题相同只算一次() async {
+        // 中间那层菜单自己也写着标题；子菜单再与上级同名。
+        let find = Item(title: "查找", children: [Item(title: "查找", children: [.key("查找…", "F"), .menu("查找", [.key("查找所选", "S")])])])
+        let tree = FakeMenus([Item(title: "编辑", children: [Item(title: "编辑", children: [.key("撤销", "Z"), find])])])
+        guard case .loaded(let keys, false) = await tree.read() else { Issue.record("没读出来"); return }
+        #expect(keys.map(\.path) == [["编辑"], ["编辑", "查找"], ["编辑", "查找"]])
+    }
+    @Test func 现在不能用的读成假_没给的算能用() async {
+        let tree = FakeMenus([.menu("编辑", [.key("撤销", "Z", isEnabled: false), .key("全选", "A", isEnabled: true), .key("查找", "F")])])
+        guard case .loaded(let keys, false) = await tree.read() else { Issue.record("没读出来"); return }
+        #expect(keys.map(\.isEnabled) == [false, true, true])
     }
     @Test func 苹果菜单不读_没有键的项和分隔线不出现() async {
         let tree = FakeMenus([.menu("文件", [.key("打开最近使用"), Item(), .key("空字符", ""), .key("键码填零", code: 0), .key("存储", "S")])])

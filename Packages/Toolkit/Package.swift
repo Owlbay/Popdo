@@ -36,6 +36,7 @@ let package = Package(
             "Providers",
             "LiveCapture",
             "ScrollEvents",
+            "CommandHold",
             "ActivityLedger", "LoginItem", "Updates",
             "KeyDirectory",
             "SearchCommon", "SearchApps", "SearchFiles", "SearchIndex",
@@ -83,6 +84,7 @@ let package = Package(
         service("Providers", ["ExternalRequests"]),
         service("LiveCapture", ["Look", "StillCapture", "MicrophoneAccess"]),
         service("ScrollEvents"),
+        service("CommandHold"),
         core("ActivityLedger"),
         service("LoginItem"),
         service("Updates"),
@@ -123,7 +125,7 @@ let package = Package(
         component("RecordGIF", path: "Record/GIF", services: ["RecordCommon", "LiveCapture", "Look"]),
         component("WindowsLayout", path: "Windows/Layout", services: ["Look"]),
         component("MouseScroll", path: "Mouse/Scroll", services: ["ScrollEvents", "Look"]),
-        component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "Look"]),
+        component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "CommandHold", "Look"]),
         component("PhrasesList", path: "Phrases/List", services: ["Look"]),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
@@ -180,6 +182,8 @@ let package = Package(
         tests("LiveCaptureTests", ["LiveCapture", "StillCapture", "MicrophoneAccess", "Look"]),
         // 拦截器、授权答复、时刻全是替身，事件只在内存里造，不投递，随时能跑。
         tests("ScrollEventsTests", ["ScrollEvents"]),
+        // 修饰键、上次输入、时钟、定时器全是替身，不装真的监听，随时能跑。
+        tests("CommandHoldTests", ["CommandHold"]),
         tests("ActivityLedgerTests", ["ActivityLedger"]),
         tests("LoginItemTests", ["LoginItem", "Words"]),
         tests("UpdatesTests", ["Updates"]),
@@ -236,7 +240,7 @@ let package = Package(
         tests("RecordFlowTests", ["RecordVideo", "RecordGIF", "RecordCommon", "LiveCapture"]),
         tests("WindowsLayoutTests", ["WindowsLayout", "Look", "Hotkeys"]),
         tests("MouseScrollTests", ["MouseScroll", "ScrollEvents", "Look"]),
-        tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "SystemKeys", "Look", "Words"]),
+        tests("ShortcutsMapTests", ["ShortcutsMap", "KeyDirectory", "CommandHold", "SystemKeys", "Look", "Words"]),
         tests("PhrasesListTests", ["PhrasesList"]),
     ],
     swiftLanguageModes: [.v6]
