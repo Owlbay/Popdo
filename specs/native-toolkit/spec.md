@@ -844,7 +844,7 @@ Mac 原生桌面效率工具 · 产品需求与验收基线
 | 静态捕获和选区 | CAP-01 至 CAP-05 | [T10](tasks/T10-base-selection.md)、[T15](tasks/T15-capture-shot.md) | A05 |
 | 图像编辑与导出 | EDT-01 至 EDT-07 | [T16](tasks/T16-capture-editor.md) | A06 A24 |
 | 置顶与复用 | PIN-01 至 PIN-05 | [T17](tasks/T17-capture-pin.md)、PIN-05 归[界面规格 U17](../interface/tasks/U17-pin-passthrough.md) | A07 A24；PIN-05 见界面规格 B21 |
-| 截图拖放架 | SHF-01 至 SHF-05，细则见 [specs/capture-shelf/spec.md](../capture-shelf/spec.md) | [T01](../capture-shelf/tasks/T01-captured-entry.md) 至 [T06](../capture-shelf/tasks/T06-clothesline.md) | 该规格的「验收标准」 |
+| 截图拖放架 | SHF-01 至 SHF-05，细则见 [specs/capture-shelf/spec.md](../capture-shelf/spec.md) | 已完成，任务卡已删 | 该规格的「验收标准」 |
 | 滚动长图 | SCR-01 至 SCR-05 | [T18](tasks/T18-capture-scroll.md) | A10 |
 | 本机与外接识字 | OCR-01 至 OCR-04 | [T23](tasks/T23-ocr-vision.md)、[T24](tasks/T24-ocr-quickcopy.md)、[T25](tasks/T25-ocr-external.md) | A08 A16 A24 |
 | 双语面板与系统翻译 | TRN-01 至 TRN-03 | [T26](tasks/T26-translate-panel.md)、[T27](tasks/T27-translate-system.md)、[T29](tasks/T29-translate-api.md) | A08 A09 A24 |

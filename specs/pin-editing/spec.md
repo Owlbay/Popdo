@@ -1,6 +1,6 @@
 # 贴图上直接编辑
 
-状态：已定稿
+状态：已完成（2026-12-29），开放问题按默认。要真机操作的在[真机清单](../../docs/status/device-tests.md)的「截8」，还没测
 
 ## 目标
 
@@ -117,12 +117,12 @@ sequenceDiagram
 
 ## 验收标准
 
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter '^(ContractsTests|CommandRoutingTests|EditorOffscreenTests|PinOffscreenTests)\.'`，期望全部通过，其中包含下列新用例：
-  - [ ] 画布的范围与传入的贴图范围逐点相同，不含标题栏、灰底。
-  - [ ] 画一笔后完成，返回的图与原图同尺寸，且等于编辑窗口对同一份标注的合成结果。
-  - [ ] 没画就完成，贴图内容仍是同一份引用，未保存状态不变。
-  - [ ] 完成后贴图的位置、缩放、不透明度不变，内容是新图，列入未保存项。
-  - [ ] 「状态」表每一行各有一个用例。
-  - [ ] 关掉编辑组件，工具条没有铅笔，其余按钮都在。
-- [ ] 用户离开电脑时运行 `swift test --package-path Packages/Toolkit --filter '^(CapturePinTests|CaptureEditorTests)\.'`，期望全部通过。
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter '^(ContractsTests|CommandRoutingTests|EditorOffscreenTests|PinOffscreenTests)\.'`，期望全部通过，其中包含下列新用例：
+  - [x] 画布的范围与传入的贴图范围逐点相同，不含标题栏、灰底。
+  - [x] 画一笔后完成，返回的图与原图同尺寸，且等于编辑窗口对同一份标注的合成结果。
+  - [x] 没画就完成，贴图内容仍是同一份引用，未保存状态不变。
+  - [x] 完成后贴图的位置、缩放、不透明度不变，内容是新图，列入未保存项。
+  - [x] 「状态」表每一行各有一个用例。
+  - [x] 关掉编辑组件，工具条没有铅笔，其余按钮都在。
+- [x] 用户离开电脑时运行 `swift test --package-path Packages/Toolkit --filter '^(CapturePinTests|CaptureEditorTests)\.'`，期望全部通过。
 - [ ] 真机（记入 `docs/status/device-tests.md`）：钉住一张图，点铅笔画箭头、写中文、点「完成」。屏幕上始终只有一张图，开始和结束都不闪，原应用仍在前台。
