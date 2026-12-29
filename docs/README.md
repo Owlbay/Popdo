@@ -4,7 +4,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [能力测试清单](status/device-tests.md) | 真机上要测的 148 项，逐项写做法与结果 |
+| [能力测试清单](status/device-tests.md) | 真机上要测的 155 项，逐项写做法与结果 |
 | [待办](status/backlog.md) | 想做但没排期的 |
 | [分阶段检查](../scripts/stage-reports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../scripts/stage-reports/T07.md) |
 | [多语言的检查与脚本](../scripts/languages/README.md) | 界面句子怎样取字、并表、出图对比 |
@@ -33,6 +33,7 @@
 | [剪贴板历史](../specs/clipboard-unlimited/spec.md) | 不限保留、占用与清理 |
 | [翻译服务](../specs/free-translation/spec.md) | 谷歌、微软、小牛、LibreTranslate |
 | [翻译服务的配置跳转](../specs/translate-setup-links/spec.md) | 直达添加表单，申请与查看密钥的链接 |
+| [翻译自动化](../specs/translate-auto/spec.md) | 快捷键带上选中的文字，停顿后自动翻译，外接服务记住确认 |
 | [查快捷键](../specs/shortcut-map/spec.md)、[快捷键整表](../specs/shortcut-sheet/spec.md) | 列出全部快捷键与冲突；分栏整表、按住显示、长按 ⌘ |
 | [公式转 LaTeX](../specs/ocr-formula/spec.md) | 框选公式转 LaTeX，模型的来历与准确率 |
 | [公式模型用到时才下载](../specs/formula-model-download/spec.md) | 询问、下载、核对与存放 |

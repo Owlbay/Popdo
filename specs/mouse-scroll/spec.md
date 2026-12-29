@@ -59,7 +59,7 @@ Services/ScrollEvents（模块 ScrollEvents）
    拦截器 · 改写 · 屏幕时钟 · 投递 · 直通 · 拆除 · 看护
 ```
 
-- 会碰系统事件的代码只在 `Services/ScrollEvents`，一条文本检查守着：`tapCreate`、`tapEnable`、`CFMachPort` 只许出现在这个目录；`postToPid` 只许出现在这里和现有的听写插入。
+- 会碰系统事件的代码只在 `Services/ScrollEvents`，一条文本检查守着：`tapCreate`、`tapEnable`、`CFMachPort` 只许出现在这个目录；`postToPid` 只许出现在这里、现有的听写插入和翻译取词（`App/Shell/System/SelectionProbe.swift`）。
 - 拦截器装在「系统已定好这条滚动给谁」之后的那一层（annotated session），排在同层最后，可改写，只收滚轮。装在这里，事件里才读得到目标进程。HID 层要 root，不用。
 - 服务同时只服务一个会话。第二个请求报「正在使用」。
 - 两份登记分开：去掉鼠标组件时，服务的登记文件不受影响。
@@ -682,7 +682,7 @@ public protocol ScrollSession: AnyObject, Sendable {
 **界面与共存**
 
 - [ ] `pkgtest.sh <目录> --filter '^MouseScrollTests\.'`：第 9 节活动表每一行的文字、按钮指向的动作与菜单打不打勾一字不差；第 10 节页顶的几种情形各有一行；设置页在浅色、深色与全部主题下没有主题错误
-- [ ] `pkgtest.sh <目录> --filter '^ContractsTests\.'`：用词、依赖方向、「系统事件只许出现在滚动事件服务里」都通过
+- [ ] `pkgtest.sh <目录> --filter '^ContractsTests\.'`：用词、依赖方向、「系统事件只许出现在滚动事件服务与列出的文件里」都通过
 - [ ] `pkgtest.sh <目录> --filter '^MouseScrollTests\.'`：授权变化时答「没授权」，1、3、6 秒后各看一次，第几次给了就在第几次开始，三次后不再看；中途暂停、关掉就不再看；全程没有请求授权
 - [ ] `apptest.sh <目录> -only-testing:AppTests/鼠标滚动接入`：没有正常退出一次后启动，直接恢复；连续两次后启动，没有调用 `begin`，活动是「连续两次没有正常退出，先不调整滚动」，点「继续」后开始
 - [ ] 同上：宿主的 `isGranted` 为真而状态是 `refused` 时（建不成，或只放行了部分应用），活动与页顶都有第 9 节的文字和按钮，点「打开系统设置」真的调用了 `openSettings`
