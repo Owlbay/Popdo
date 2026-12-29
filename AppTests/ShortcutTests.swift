@@ -1,13 +1,17 @@
 import AppKit
+import AppWords
 import Carbon.HIToolbox
 import CapabilityAccess
 import CommandRouting
 import Contracts
 import Hotkeys
+@testable import KeyDirectory
 @testable import Popdo
 import Observation
 import PluginRuntime
 import SwiftUI
+import Synchronization
+import SystemKeys
 import Testing
 
 /// 内存里的系统注册表。`occupied` 当作别的应用已占用。
@@ -671,7 +675,13 @@ import Testing
         clip.scroll(to: CGPoint(x: 0, y: bottom)); list.reflectScrolledClipView(clip)
         try await Task.sleep(for: .milliseconds(200))
         #expect(model.selection == nil && clip.bounds.minY == bottom)
-        try await post(clickAt: CGPoint(x: clip.bounds.width - 24 - 14 - 17, y: 24 + 19), held: .milliseconds(80), in: window)   // 最后一行「管理功能…」的「+」
+        // 「管理功能…」的「+」按名字找：它底下还有别的组，按离底多远点会点到「系统设置…」。
+        let content = try #require(window.contentView), elements = Offstage(window).elements
+        let plus = try #require(elements.first { $0.label == "「管理功能…」的快捷键" })
+        let covering = elements.filter { $0.role == NSAccessibility.Role.button.rawValue && $0.frame.contains(CGPoint(x: plus.frame.midX, y: plus.frame.midY)) }
+        let place = CGPoint(x: plus.frame.midX, y: content.bounds.height - plus.frame.midY)
+        try #require(content.bounds.contains(place) && covering.map(\.label) == [plus.label])   // 看得见，落点上只有它这一个按钮
+        try await post(clickAt: place, held: .milliseconds(80), in: window)
         #expect(await eventually { model.recording == "host.plugins" })
         try await Task.sleep(for: .milliseconds(200))
         #expect(clip.bounds.minY == bottom && model.selection == "host.plugins")
@@ -985,5 +995,89 @@ import Testing
     @Test func 查找时命中的列在结果里() {
         model.query = "⌘Z"
         #expect(model.visibleGroups.isEmpty && model.visibleFixed.map(\.title).contains("编辑"))
+    }
+}
+
+/// 快捷键页最下面的「访达右键菜单」。系统的键是虚构的，不读这台电脑的；窗口不上屏幕。
+@MainActor @Suite final class 访达右键菜单的键 {
+    private let model: ShortcutModel
+    private let combo = KeyCombo(35, [.control, .option])
+    init() {
+        let center = CommandRouter.stub(Reader.self)
+        model = ShortcutModel(hotkeys: HotkeyCenter(center: center, registrar: FakeKeys(), bindings: [:]), center: center, isRecovering: false) { false }
+    }
+    /// 应用编号默认是运行中的这一个。
+    private func service(_ bundle: String? = Bundle.main.bundleIdentifier, title: String = "用 Popdo 处理…", message: String = "handleFile") -> SystemKeyList.MenuKey {
+        SystemKeyList.MenuKey(id: "\(bundle ?? "(null)") - \(title) - \(message)", title: "看到的标题", combo: combo, usesGlobe: false)
+    }
+    private func read(_ system: @escaping @Sendable () async -> SystemKeyList) {
+        model.directory = KeyDirectoryCenter(own: { OwnKeys() }, recheck: {}, system: system, open: { _ in })
+    }
+
+    @Test func 读到以前是读取中_读到后写出键() async {
+        let gate = AsyncStream<Void>.makeStream(), list = SystemKeyList(services: [service()])
+        #expect(model.finderKey == .reading)
+        read { for await _ in gate.stream { break }; return list }
+        model.check()
+        #expect(model.finderKey == .reading)
+        gate.continuation.yield()
+        #expect(await eventually { model.finderKey == .set(Keystroke(combo)) })
+    }
+
+    @Test func 没设就是未设置_别的应用编号与别的服务不认() async {
+        let others = [service("com.example.popdo"), service(title: "在 Popdo 里搜索", message: "searchFolder"), service(message: "editImage"),
+                      service(title: "Use Popdo…")]
+        read { SystemKeyList(services: others) }
+        model.check()
+        #expect(await eventually { model.finderKey == .unset })
+    }
+
+    @Test func 从系统设置回来时重读() async {
+        let box = Mutex(SystemKeyList())
+        read { box.withLock { $0 } }
+        let window = UnseenWindow(NSHostingView(rootView: ShortcutsPage(model: model)), size: CGSize(width: 636, height: 560)); defer { window.contentView = nil }
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(await eventually { model.finderKey == .unset })
+        let list = SystemKeyList(services: [service()])
+        box.withLock { $0 = list }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        #expect(await eventually { model.finderKey == .set(Keystroke(combo)) })
+    }
+
+    @Test(arguments: ["", "访达", "服务", "处理"]) func 页内查找找得到(query: String) {
+        model.query = query
+        #expect(model.showsFinderMenu)
+    }
+
+    @Test func 查别的词不列出_按设好的键能查到() async {
+        model.query = "没有这个词"
+        #expect(!model.showsFinderMenu)
+        let list = SystemKeyList(services: [service()])
+        read { list }
+        model.check()
+        #expect(await eventually { model.finderKey != .reading })
+        model.query = combo.displayText
+        #expect(model.showsFinderMenu)
+    }
+
+    /// 英文那一遍要在命令前面加 `TEST_RUNNER_POPDO_LANGUAGE=en`。
+    @Test func 标题跟界面语言() {
+        #expect(FinderMenuKey.title == (Words.language == .en ? "Use Popdo…" : "用 Popdo 处理…"))
+        #expect(FinderMenuKey.group == (Words.language == .en ? "Finder Context Menu" : "访达右键菜单"))
+    }
+
+    /// 三种样子都画得出来。设了 `TEST_RUNNER_POPDO_FINDER_SHOTS=<目录>` 时把图存到那里。
+    @Test func 三种样子都能画出来() throws {
+        for (file, key) in [("reading", FinderMenuKey.reading), ("unset", .unset), ("set", .set(Keystroke(combo)))] {
+            let view = NSHostingView(rootView: FinderMenuCard(key: key).padding(24).frame(width: 636).background(.page))
+            let window = UnseenWindow(view, size: view.fittingSize); defer { window.contentView = nil }
+            view.layoutSubtreeIfNeeded()
+            let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            #expect(view.bounds.height > 40)
+            if let folder = ProcessInfo.processInfo.environment["POPDO_FINDER_SHOTS"] {
+                try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(file)-\(Words.language.rawValue).png"))
+            }
+        }
     }
 }

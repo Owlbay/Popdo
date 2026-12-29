@@ -13,6 +13,8 @@ import Words
         case browsing
         /// 正在「换个目录…」；带着原来的文字。
         case choosing(String)
+        /// 只看用户点名的这一个：不问索引与系统搜索，不看它所在的文件夹，「不查找」与内置规则都不套。
+        case only(String)
         /// 什么都没写：「文件夹」列几个去处，「文件」与两类都要的列最近打开的。
         case spots, blank
         /// 刚打开，「全部」里还没写字：只看要不要请用户选几个文件夹。
@@ -21,7 +23,7 @@ import Words
         case idle
     }
     /// `places`：别的都没找到，去问还有哪些地方没查。
-    enum Step { case index, names, contents, level, walk, skipped, spots, opened, aliases, places }
+    enum Step { case index, names, contents, level, walk, skipped, spots, opened, aliases, places, only }
 
     let request: SearchRequest, query: FileQuery, mode: Mode
     let settings: FilesSettings
@@ -72,6 +74,8 @@ import Words
     /// 插着的盘；有没有 iCloud 云盘。去处与没有结果时才问，没问到以前是空的。
     var volumes: [String] = [], hasCloud = false
     private(set) var failure: ActionError?
+    /// 点名的那一个哪里不对。没看到它的，整行不能用；看到了却读不了的，只写在行尾，动作照列。
+    var trouble: String?
 
     init(_ request: SearchRequest, settings: FilesSettings, roots: [RootStatus]?, update: @escaping @MainActor (SearchBatch) -> Void) {
         self.request = request; self.settings = settings; self.update = update
@@ -81,7 +85,9 @@ import Words
 
         var query = FileQuery(request)
         let choosing = request.tokens.lazy.compactMap(FileToken.init).compactMap { if case .choosing(let text) = $0 { text } else { nil } }.first
-        if Self.isElsewhere(request) { mode = .idle } else if let choosing {
+        if let path = Self.only(request) {
+            mode = .only(path); query = FileQuery()   // 问的是哪一类都答它
+        } else if Self.isElsewhere(request) { mode = .idle } else if let choosing {
             mode = .choosing(choosing)
             // 筛选是留给选好以后用的，不拿来挑文件夹。
             query.extensions = []; query.types = []; query.periods = []; query.sizes = []; query.place = nil
@@ -106,6 +112,14 @@ import Words
         }
     }
 
+    /// 只看哪一个；先过一遍 `settled`。
+    static func only(_ request: SearchRequest) -> String? { request.tokens.lazy.compactMap(FileToken.init).compactMap { if case .only(let path) = $0 { path } else { nil } }.first }
+    /// 只看一个文件时又写了字、又有别的条件：当作没有那个标签，就是一次普通搜索。
+    static func settled(_ request: SearchRequest) -> SearchRequest {
+        let others = request.tokens.filter { if case .only? = FileToken($0) { false } else { true } }
+        if others.count == request.tokens.count || others.isEmpty && request.text.allSatisfy(\.isWhitespace) { return request }
+        return SearchRequest(session: request.session, text: request.text, tokens: others, category: request.category, scope: request.scope)
+    }
     static func isStart(_ request: SearchRequest) -> Bool { request.isAll && request.tokens.isEmpty && request.text.allSatisfy(\.isWhitespace) }
     /// 要的几类里没有一类是本来源的：当场答零条，索引也不必建。
     static func isElsewhere(_ request: SearchRequest) -> Bool { isScope(of: request, outside: [.apps, .folders, .files]) }
@@ -151,6 +165,7 @@ import Words
     func plan() -> Set<Step> {
         switch mode {
         case .idle: return []
+        case .only: pending = [.only]; return pending
         case .start: if mayNeedFolders, indexed == nil { pending = [.names] }; return pending
         case .blank: if offersFolders { pending = [.names] }   // 太短，只看系统搜索开没开，不真去查
         case .spots: pending = [.spots]
@@ -253,7 +268,7 @@ import Words
 
     /// - Parameter leading: 其中指向文件夹的链接，绝对路径。晚一步才知道时再来一次。
     func add(_ hits: [FileHit], cut: Set<SearchCategory> = [], leading: Set<String> = []) {
-        found.add(hits.filter { !places.isHidden($0.path) && fits($0) }.map { hit in
+        found.add(hits.filter { isNamed || !places.isHidden($0.path) && fits($0) }.map { hit in
             var hit = hit
             hit.leadsToFolder = hit.leadsToFolder || leading.contains(hit.path)
             return hit
@@ -263,7 +278,9 @@ import Words
         if !strays.isEmpty { found.remove(strays.contains) }
     }
     /// 不在文件夹里时，应用归应用来源。
-    private func isWanted(_ category: SearchCategory) -> Bool { query.category.map { $0 == category } ?? (category != .apps || mode == .browsing) }
+    private func isWanted(_ category: SearchCategory) -> Bool { query.category.map { $0 == category } ?? (category != .apps || mode == .browsing || isNamed) }
+    /// 只看用户点名的那一个，应用也归这里答。
+    var isNamed: Bool { if case .only = mode { true } else { false } }
     /// 就在这一层的，以现读到的为准：索引、系统搜索可能还记着已经删掉的。
     private func fits(_ hit: FileHit) -> Bool {
         guard let level, (hit.path as NSString).deletingLastPathComponent == level.contents.path else { return true }
@@ -390,6 +407,11 @@ import Words
         }
         switch mode {
         case .idle, .start: return []
+        case .only(let path):
+            guard let hit = found[path] else { return trouble.map { [Self.lost(path, $0, in: places)] } ?? [] }
+            var row = row(hit)
+            if let trouble { row.accessories.append(.text(trouble)) }
+            return [row]
         case .blank: return opens.recent.compactMap { found[$0.path] }.map(row)
         case .spots: return spots.map { FileRows.spot($0.path, $0.title, $0.symbol, actions: actions.row(FileHit(path: $0.path, kind: .folder, level: 3)), container: container(of: $0.path), verify: actions.verify(FileHit(path: $0.path, kind: .folder, level: 3))) }
         case .files, .folders: return found.sorted().map(row)
@@ -403,6 +425,12 @@ import Words
             let first = hasNoText ? own + found.sorted { isHere($0) && !mine.contains($0.path) } : found.sorted(limit: FolderLevel.limit, where: isHere)
             return (first + found.sorted { !isHere($0) }).map(row)
         }
+    }
+    /// 点名的那一个看不到：留着这一行说为什么。图标、预览、拖出都要向磁盘要，不给。
+    private static func lost(_ path: String, _ reason: String, in places: FilePlaces) -> SearchResult {
+        var row = FileRows.row(FileHit(path: path, kind: .file, level: 0), in: places, actions: [])
+        row.icon = .symbol("doc"); row.preview = nil; row.quickLook = nil; row.dragFile = nil; row.unavailable = reason
+        return row
     }
     /// 换成了真实路径，面板要跟着换。
     private var movedPlace: SearchToken? {
@@ -448,6 +476,7 @@ import Words
     }
     private func counts(_ items: [SearchResult]) -> [SearchCategory: SearchCount] {
         if mode == .idle { return [.apps: SearchCount(value: 0, isExact: true)] }
+        if isNamed { return [:] }   // 就这一行，面板自己数
         var listed: [SearchCategory?: Int] = [:]
         for index in items.indices { listed[items[index].category, default: 0] += 1 }
         let isListedOnly = mode == .spots || mode == .browsing, all = isListedOnly ? [:] : Dictionary(grouping: found.paths) { path in found[path]?.category }.mapValues(\.count)
@@ -494,7 +523,7 @@ import Words
     // MARK: 筛选
 
     /// 对命令和应用没有用（决策 8）。正在选目录时也没有：那些条件是留给选好以后的。
-    private var showsFilter: Bool { switch mode { case .browsing: true; case .files, .folders, .spots, .blank: !request.isAll; case .start, .idle, .choosing: false } }
+    private var showsFilter: Bool { switch mode { case .browsing: true; case .files, .folders, .spots, .blank: !request.isAll; case .start, .idle, .choosing, .only: false } }
     private func filterMenu(_ actions: Actions) -> [SearchResult.Action] {
         func group(_ id: String, _ title: String, _ items: [SearchResult.Action]) -> SearchResult.Action { SearchResult.Action(id: id, title: title, symbol: "", effect: .submenu { items }) }
         // 照编号取：没有这一种写法时就不列它，不会列出一个对不上的。
@@ -531,7 +560,7 @@ import Words
 
     private func notices(_ actions: Actions, isEmpty: Bool) -> [SearchNotice] {
         if mode == .blank, isEmpty, offersFolders, needsFolders, hasSeenOpened || known.isEmpty { return [actions.setup()] }
-        if mode == .spots || mode == .blank || mode == .idle { return [] }
+        if mode == .spots || mode == .blank || mode == .idle || isNamed { return [] }
         var notices: [SearchNotice] = []
         func say(_ id: String, _ text: String, symbol: String = "exclamationmark.triangle", _ button: SearchResult.Action? = nil) { notices.append(SearchNotice(id: id, text: text, symbol: symbol, button: button, category: .files)) }
         if needsFolders, !isChoosing { notices.append(actions.setup()) }
@@ -592,7 +621,7 @@ import Words
     private var emptyText: String? {
         switch mode {
         case .blank: return tr("输入文件名")
-        case .choosing, .spots, .idle, .start: return nil
+        case .choosing, .spots, .idle, .start, .only: return nil
         case .browsing where hasNoText && !query.hasFilters:
             if level?.contents.items.contains(where: { !$0.name.hasPrefix(".") && !$0.facts.isHidden }) != true { return tr("文件夹是空的") }
         case .browsing, .files, .folders: break

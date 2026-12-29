@@ -2,6 +2,8 @@ import AppKit
 @testable import ClipboardHistory
 import Contracts
 import Foundation
+@_spi(Appearance) import Look
+import SwiftUI
 import Testing
 import ToolkitTestSupport
 
@@ -36,6 +38,106 @@ import ToolkitTestSupport
         return true
     }
     private var written: [[PasteboardWrite]] { rig.feed.board.withLock { $0.written } }
+
+    private func views(_ view: NSView) -> [RowMenuView] { (view as? RowMenuView).map { [$0] } ?? view.subviews.flatMap(views) }
+    /// 各行盖着的那层，从上到下。只排版，不上屏。
+    private func rowViews() async -> [RowMenuView] {
+        let root = panel.contentView!
+        func sorted() -> [RowMenuView] { root.layoutSubtreeIfNeeded(); return views(root).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY } }
+        #expect(await eventually { sorted().count == model.rows.count })
+        return sorted()
+    }
+    private func mouse(_ type: NSEvent.EventType, _ modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    /// 只要菜单，不弹出来。
+    private func menu(on view: RowMenuView) throws -> NSMenu? { view.menu(for: try mouse(.rightMouseDown)) }
+    private func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.filter { !$0.isSeparatorItem } }
+
+    @Test func 右键与Control点按落在行上的那层_别的点按穿过去() async throws {
+        _ = try await open()
+        let view = await rowViews()[1], root = panel.contentView!
+        let point = root.superview?.convert(view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil), from: nil) ?? view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        let events: [(NSEvent?, Bool)] = [(try mouse(.rightMouseDown), true), (try mouse(.leftMouseDown, .control), true), (try mouse(.leftMouseDown), false), (nil, false)]
+        for (event, hits) in events {
+            view.event = { event }
+            #expect((root.hitTest(point) === view) == hits)
+        }
+    }
+    @Test func 右键菜单与动作逐项相同_先选中那一行() async throws {
+        rig.handoff.offered = [ActionDescriptor(id: "capture.editor.open", title: "编辑", symbol: "pencil"), ActionDescriptor(id: "capture.pin.pin", title: "钉住", symbol: "pin")]
+        _ = try await open()
+        let rows = await rowViews()
+        // 文字、图片各一行；图片的动作是展开时现取的。
+        for (index, view) in rows.enumerated() {
+            let menu = try #require(try menu(on: view)), actions = model.actions
+            #expect(model.selection == model.rows[index].id)
+            #expect(items(menu).map(\.title) == actions.map(\.title))
+            #expect(menu.items.firstIndex { $0.isSeparatorItem } == actions.firstIndex { $0.isApart } && menu.items.count(where: \.isSeparatorItem) == 1)
+            #expect(items(menu).map { $0.keyEquivalent.isEmpty ? nil : "\($0.keyEquivalentModifierMask.rawValue) \($0.keyEquivalent)" }
+                    == actions.map { $0.key.map { key in "\(flags(key).rawValue) \([36: "\r", 14: "e", 2: "d", 51: "\u{8}"][key.keyCode]!)" } })
+            #expect(items(menu).map { $0.attributedTitle?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .failure } == actions.map(\.isDestructive))
+        }
+        rig.handoff.offered = []
+        #expect(try items(#require(try menu(on: rows[1]))).map(\.title) == ["复制", "收藏", "删除"])
+        await rig.settle()
+    }
+    private func flags(_ key: KeyCombo) -> NSEvent.ModifierFlags {
+        var flags = NSEvent.ModifierFlags()
+        if key.modifiers.contains(.command) { flags.insert(.command) }
+        if key.modifiers.contains(.shift) { flags.insert(.shift) }
+        return flags
+    }
+    @Test func 右键另一行后动作对着那一行_浮层收起() async throws {
+        let (history, _) = try await open()
+        #expect(try press(40, "k", .command) && model.actionIndex == 0)
+        let menu = try #require(try menu(on: await rowViews()[2]))
+        #expect(model.actionIndex == nil && model.selected?.title == "第一条")
+        menu.performActionForItem(at: menu.items.count - 1); await rig.settle()
+        #expect(try await rig.titles(history) == ["第二条", "40 × 20"])
+    }
+    /// 菜单开着时那一行没了，选中挪到别处：这时点「删除」不能删掉别的。
+    @Test func 菜单开着时换了选中_点了不算() async throws {
+        let (history, _) = try await open()
+        let menu = try #require(try menu(on: await rowViews()[2]))
+        model.select(model.rows[0].id)
+        menu.performActionForItem(at: menu.items.count - 1); await rig.settle()
+        #expect(try await rig.titles(history).count == 3)
+    }
+    /// 照真键盘造事件（只造不发）：删除键给的字符与菜单项里写的不是同一个，手填字符对不出来。
+    private func typed(_ code: UInt16, _ flags: CGEventFlags) throws -> NSEvent {
+        let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+        event.flags = flags
+        return try #require(NSEvent(cgEvent: event))
+    }
+    @Test func 菜单开着时按写出来的键_等于点那一项() async throws {
+        let (history, _) = try await open()
+        let rows = await rowViews()
+        #expect(try #require(try menu(on: rows[2])).performKeyEquivalent(with: try typed(51, .maskCommand))); await rig.settle()
+        #expect(try await rig.titles(history) == ["第二条", "40 × 20"])
+    }
+    @Test func 菜单里ShiftReturn是纯文本那一项() async throws {
+        _ = try await open()
+        let menu = try #require(try menu(on: await rowViews()[2]))
+        #expect(menu.performKeyEquivalent(with: try typed(36, .maskShift))); await rig.settle()
+        #expect(written == [[PasteboardWrite(["public.utf8-plain-text": Data("第一条".utf8)])]])
+    }
+    @Test func 菜单关着时按一次CmdDelete只删一条() async throws {
+        let (history, _) = try await open()
+        let rows = await rowViews()
+        for view in rows { _ = try #require(try menu(on: view)) }   // 菜单生成过了，它的键也不能就此生效
+        model.select(model.rows[1].id); await rig.settle()
+        #expect(rows.allSatisfy { $0.menu == nil })
+        #expect(try press(51, "\u{7F}", .command)); await rig.settle()
+        #expect(try await rig.titles(history) == ["第二条", "第一条"])
+    }
+    @Test func 正在查找时没有菜单() async throws {
+        _ = try await open()
+        let rows = await rowViews(), selection = model.selection
+        model.type("第一")
+        #expect(try menu(on: rows[2]) == nil && model.selection == selection)
+        await rig.settle()
+    }
 
     @Test func 回车复制并收起_带格式() async throws {
         _ = try await open()

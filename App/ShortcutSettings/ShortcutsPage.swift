@@ -24,6 +24,8 @@ struct ShortcutsPage: View {
             }
         }
         .onAppear { model.check() }
+        // 「访达右键菜单」的键在系统设置里改，回来时重读。
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.check() }
         .onDisappear { model.batch = nil; model.isShowingFixed = false }   // 换页时模型不停；留着的话，回到这一页面板会自己弹出来
     }
 
@@ -31,7 +33,7 @@ struct ShortcutsPage: View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 header
-                if model.visibleGroups.isEmpty && model.visibleFixed.isEmpty {
+                if model.visibleGroups.isEmpty && model.visibleFixed.isEmpty && !model.showsFinderMenu {
                     Text(tr("没有结果")).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView { list.padding(EdgeInsets(top: 4, leading: 24, bottom: 24, trailing: 24)).id(Self.top) }
@@ -92,6 +94,7 @@ struct ShortcutsPage: View {
             } else {
                 ForEach(model.visibleFixed) { FixedKeyCard(group: $0, title: tr("固定按键 · \($0.title)")) }
             }
+            if model.showsFinderMenu { FinderMenuCard(key: model.finderKey) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(.rect)

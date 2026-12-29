@@ -199,6 +199,12 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     private enum Press { case running, done }
     /// 进文件夹、换上「选目录」这类标签之前的搜索。往里走几层都不变；在文件夹里「换个目录…」时才有两处。
     @ObservationIgnored private var origins: [Origin] = []
+    /// 从外面交来、只看它一个的标签，收起才清。来源自己写的，这里只比是不是同一个。
+    private var named: [SearchToken] = []
+    /// 面板是为交来的文件才打开的，没有原来的搜索可回。打开那一刻记下。
+    @ObservationIgnored private var isBrief = false
+    /// 那一行一到就展开动作列表。展开过，或用户先动了手，就不再等。
+    @ObservationIgnored private var isExpecting = false
     /// 等它的来源答完还没有这一行，才照常选第一项。
     @ObservationIgnored private var wanted: Wanted?
     /// 现在这个位置换成真实路径以前的标签。来源在那之前给的动作带的还是它们。
@@ -357,16 +363,19 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         guard source.categories.contains(category), tokens.isEmpty || source.understandsTokens else { return false }
         return category != .apps || !source.understandsTokens || tokens.contains { $0.trail != nil }
     }
-    /// 只有一个能用时没有可换的，在文件夹里也不能换，不画。
-    var showsModes: Bool { !isBrowsing && modes.count > 1 }
-    /// 现在列哪几类；nil 是四类都列：「全部」里，或进了文件夹。正挑目录时列的是文件夹，「文件」没并进文件夹也要列出来。
+    /// 只有一个能用时没有可换的，在文件夹里、只看一个文件时也不能换，不画。
+    var showsModes: Bool { !isBrowsing && !isNamed && modes.count > 1 }
+    /// 现在列哪几类；nil 是四类都列：「全部」里，进了文件夹，或只看一个文件。正挑目录时列的是文件夹，「文件」没并进文件夹也要列出来。
     private var scope: Set<SearchCategory>? {
-        if isBrowsing { return nil }
+        if isBrowsing || isNamed { return nil }
         if let zoom { return [zoom.category] }
         return isChoosing && mode == .files ? [.folders, .files] : choice.categories(of: mode)
     }
     /// 换上了「选目录」这样的标签。
     private var isChoosing: Bool { origins.last?.tag.map { tag in tokens.contains(where: tag.isSamePlace) } ?? false }
+    /// 正只看着从外面交来的一个文件。
+    private var isNamed: Bool { tokens.contains(where: isNamed) }
+    private func isNamed(_ token: SearchToken) -> Bool { named.contains(where: token.isSamePlace) }
     /// 不分组时那一组记在哪一类名下：文件夹并进「文件」的都算文件。
     private var lead: SearchCategory? { scope.flatMap { $0.count == 1 ? $0.first : .files } }
     private var isBlank: Bool { tokens.isEmpty && query.allSatisfy(\.isWhitespace) }
@@ -470,6 +479,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     /// 结果到齐后旁白念的：「应用 2 项，文件夹 3 项，文件 200 多项」。
     var summary: String {
         if isStart { return "" }   // 还没找什么
+        if isNamed, let row = rows.first { return spoken([row.item.title, row.unavailable].compactMap(\.self)) }   // 就它一个，不念有几条
         if isEmptyResult { return emptyText.split(separator: "\n").first.map(String.init) ?? "" }
         return spoken(groups.compactMap { group in group.rows.first.map { $0.isAnswer || $0.isSite } == true ? group.rows[0].item.title : group.isGuess ? tr("可能是 \(group.rows.count) 项") : group.category.flatMap { category in group.total.map { tr("\(category.title) \(Self.count($0))") } } })
     }
@@ -485,6 +495,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     }
     /// - Parameter isComposing: 输入法还在组词。组着的字照常查，但不从里面提条件。
     func type(_ text: String, isComposing: Bool = false) {
+        if isNamed, text != query { tokens.removeAll(where: isNamed) }   // 只看一个文件时又打字，就是一次普通搜索
         // 整串是算式的，斜杠是除号；正在浏览时仍是往下走。
         if !isComposing, place != nil || !WholeInput.isWhole(text), let lifted = lift(text) {
             let tokens = joined(lifted.tokens)
@@ -567,6 +578,30 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         stopWaiting(); pages = []
         ask(sources)
     }
+    /// 从外面交来一个文件：只看它，那一行一到就展开动作列表。原来的搜索连同模式记下，Esc 回到那里；换到哪个模式与 `rewrite` 相同。
+    /// - Parameter isNew: 面板是为它打开的，没有原来的可回。
+    func look(at file: SearchToken, isNew: Bool) {
+        if !isNamed {
+            isBrief = isNew
+            if !isNew { origins.append(Origin(query: query, tokens: tokens, mode: mode, zoom: zoom, selection: selection, tag: file)) }
+        } else if !origins.isEmpty { origins[origins.count - 1].tag = file }   // 又交来一个：要回的还是看上一个之前
+        named.append(file); zoom = nil; mode = fileMode(with: [file])
+        search("", [file])
+        isExpecting = true
+        expandArrived()
+    }
+    /// 用户先动了手，动作列表就不自己展开了。
+    func stopExpecting() { isExpecting = false }
+    private func expandArrived() {
+        guard isExpecting, isNamed, let row = selected else { return }
+        isExpecting = false
+        if let first = row.offered.first { push(Page(first: first)) }   // 整行不能用的没有动作，只看原因
+    }
+    /// 为交来的文件才打开的面板，动作列表开着、没打字，也没有别的要先退：Esc 直接收起。
+    var endsHere: Bool {
+        guard isBrief, isNamed, waiting == nil, previewed == nil, pages.count == 1, let page, case .actions = page.content else { return false }
+        return page.text.isEmpty
+    }
     /// 可用动作或来源变了：宿主的来源原词重查，已选中的对象不换。组件的来源只管多了少了，不因为别处的变化重问。
     func refresh() {
         guard !isAsking else { isOutdated = true; return }
@@ -598,6 +633,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         marks = [:]; outcome = nil; work = nil   // 正在做的照常做完，结果由 `tell` 说
         showsAllPinned = false
         origins = []; wanted = nil; aliases = []; hasListed = false
+        named = []; isBrief = false; isExpecting = false
         app = nil; target = nil
         images.clear()
         if let session { center.searchEnded(session) }
@@ -661,7 +697,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     private func search(_ text: String, _ tokens: [SearchToken], selecting wanted: Wanted? = nil) {
         let old = place
         stopWaiting(); round += 1
-        if text != query || tokens != self.tokens { marks = [:]; outcome = nil }
+        if text != query || tokens != self.tokens { marks = [:]; outcome = nil; isExpecting = false }
         query = text; self.tokens = tokens
         if isBrowsing { zoom = nil } else {
             // 写出来的标签让现在的模式没有来源答得了，或者来源关掉了。
@@ -873,6 +909,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
         }
         if selected?.canRun == true { couldRun = true }
         if isNumbering { number(true) }   // 按着 ⌘ 粘贴、换模式：给新的列表编号
+        expandArrived()
     }
     /// 现在的模式里该不该有这一行。
     private func isListed(_ row: Row) -> Bool {
@@ -1109,6 +1146,7 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     private func look() { confirm(isPreview: true) { [weak self] in self?.previewed = self?.selected?.item.quickLook; self?.onChange() } }
     /// 返回上一层：先作废在等的，再收 Quick Look，再一页页收动作层。已在最外层时返回 false，由面板收起。
     func back() -> Bool {
+        isExpecting = false
         let wasWaiting = stopWaiting()
         if previewed != nil { previewed = nil; onChange(); return true }
         if wasWaiting { return true }
@@ -1255,10 +1293,20 @@ func spoken(_ parts: [String], locale: Locale = Words.locale) -> String {
     /// 选中的条目上，这个按键对应的动作（规格第 4 节「按键在哪里有效」）。不带 ⌘⌥⌃ 的键平时是在打字，只有动作层展开、还没打字时才算。
     func action(for key: KeyCombo) -> SearchResult.Action? {
         guard !Self.ownKeys.contains(key), let selected, selected.unavailable == nil else { return nil }
-        let isTyping = key.modifiers.isDisjoint(with: [.command, .option, .control]) || key == Self.deleteLine
-        guard let page else { return isTyping || key == Self.enterKey ? nil : selected.item.actions.first { $0.key == key && !$0.needsLayer } }
-        return isTyping && isFiltering ? nil : allActions.first { $0.key == key }
+        guard isActionsOpen else { return key == Self.enterKey ? nil : Self.listed(key, on: selected) }
+        return Self.isTyping(key) && isFiltering ? nil : allActions.first { $0.key == key }
     }
+    /// 右键菜单里这个动作后面写的键：动作层收着时，在这一行上按它真的会做这件事才有。
+    func menuKey(of action: SearchResult.Action, on row: Row) -> KeyCombo? {
+        guard let key = action.key, Self.listed(key, on: row)?.id == action.id, key != Self.enterKey || entrance(of: row) != nil else { return nil }
+        return key
+    }
+    /// 动作层收着时，这个键归这一行的哪个动作。
+    private static func listed(_ key: KeyCombo, on row: Row) -> SearchResult.Action? {
+        guard !ownKeys.contains(key), !isTyping(key), row.unavailable == nil else { return nil }
+        return row.item.actions.first { $0.key == key && !$0.needsLayer }
+    }
+    private static func isTyping(_ key: KeyCombo) -> Bool { key.modifiers.isDisjoint(with: [.command, .option, .control]) || key == deleteLine }
     /// ⌘⌫ 在输入框里是删到行首。
     private static let deleteLine = KeyCombo(51, .command)
     /// 动作层收着时进文件夹由面板自己做：会念去了哪里，按住不放接着往里走。

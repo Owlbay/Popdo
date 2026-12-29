@@ -1,6 +1,7 @@
 import AppKit
 import CapabilityAccess
 @testable import CaptureEditor
+@testable import CapturePin
 import CommandRouting
 import Contracts
 import ImageIO
@@ -8,6 +9,7 @@ import ImageIO
 import SearchCommon
 import SearchFiles
 import SwiftUI
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
@@ -490,6 +492,54 @@ private final class Gate: @unchecked Sendable {
         #expect(panel.model.leave() && panel.model.place == nil && panel.model.query == (way == "关着" ? "" : "报价") && panel.isOpen)
         panel.present(in: place); panel.present(); #expect(panel.isOpen && panel.model.place == place)   // 再按热键不会丢掉位置
     }
+    /// 「用 Popdo 处理…」来的，同样可能赶上这几种。
+    @Test(arguments: ["关着", "开着", "看着内容", "正在选图"]) func 带着文件打开(_ way: String) async throws {
+        let bench = Bench(FilesComponent.self, Edits.self), panel = filesPanel(bench); defer { panel.dismiss() }
+        let file = try #require(ExternalEntry.token(for: URL(filePath: "/没有这个/登录报错.png"), in: bench.center))
+        var isGiven = 0; panel.regain = { isGiven += 1 }
+        if way != "关着" { panel.begin(); panel.model.type("报价") }
+        switch way {
+        case "看着内容": bench.put(try bench.picture("一.png")); panel.paste(nil); _ = await bench.settled(); #expect(bench.model.isShowing)
+        case "正在选图": bench.desk.isHeld = true; Task { await bench.model.pick() }; #expect(await eventually { !bench.desk.log.isEmpty && bench.model.isPicking })
+        default: break
+        }
+        panel.present(on: file)
+        #expect(panel.isOpen && isGiven == 1 && panel.model.tokens == [file] && panel.model.query == "" && !bench.model.isShowing && panel.field.currentEditor() != nil)
+        // 读不到：留着这一行写原因，没有动作可展开。
+        #expect(await eventually { !panel.model.isLoading && !bench.model.isPicking } && panel.model.rows.map(\.item.title) == ["登录报错.png"] && panel.model.selected?.unavailable != nil && !panel.model.isActionsOpen && isGiven == 1)
+        let editor = try #require(panel.field.currentEditor() as? NSTextView)
+        #expect(panel.control(panel.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
+        #expect(way == "关着" ? !panel.isOpen : panel.isOpen && panel.model.query == "报价" && panel.model.tokens.isEmpty)
+    }
+    /// 文件来源关着时的退路：拖入用的那一层自己认，不靠搜索。
+    @Test(arguments: ["关着", "开着", "看着内容", "正在选图"]) func 文件来源关着_照拖入的样子看它_仍能编辑(_ way: String) async throws {
+        let bench = Bench(FilesComponent.self, Edits.self), panel = filesPanel(bench); defer { panel.dismiss() }
+        bench.host.off = ["search.files"]
+        let url = try bench.picture("登录报错.png"); #expect(ExternalEntry.token(for: url, in: bench.center) == nil)
+        if way != "关着" { panel.begin(); panel.model.type("报价") }
+        switch way {
+        case "看着内容": bench.put(try bench.picture("一.png")); panel.paste(nil); _ = await bench.settled(); #expect(bench.model.isShowing)
+        case "正在选图": bench.desk.isHeld = true; Task { await bench.model.pick() }; #expect(await eventually { !bench.desk.log.isEmpty && bench.model.isPicking })
+        default: break
+        }
+        panel.present(taking: FileRef(url, grant: .service))
+        #expect(panel.isOpen && bench.model.isShowing && panel.field.currentEditor() == nil)
+        #expect(await bench.settled()?.name == "登录报错.png" && bench.titles == ["编辑"] && !bench.model.isPicking && panel.model.tokens.isEmpty)
+        panel.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 36)!)
+        #expect(await eventually { !bench.log.calls.isEmpty })
+        guard case .file(let file)? = bench.log.calls.first?.input else { Issue.record("没有交出文件"); return }
+        #expect(file.url == url && file.grant == .service)
+    }
+    /// 没下载的文件造不出来，只换掉取属性这一步。没读出尺寸，可见没有看过图片头；拖入的不归这条管，照旧。
+    @Test func 服务交来的还没下载_不看内容_只给打开与预览() async throws {
+        let bench = Bench(Edits.self) { await IntakeProbe.look($0) { path in ServiceFile.facts(path).map { var info = $0; info.st_flags |= UInt32(SF_DATALESS); return info } } }
+        let url = try bench.picture("登录报错.png")
+        bench.model.take(.file(FileRef(url, grant: .service)))
+        let item = try #require(await bench.settled())
+        #expect(item.kind == .other && item.thumbnail == nil && item.detail?.contains("×") == false && bench.titles == ["打开", "预览"])
+        bench.model.take(.file(FileRef(url, grant: .drop)))
+        #expect(await bench.settled()?.kind == .image && bench.titles == ["编辑"])
+    }
     @Test func 粘贴文字照常进输入框_末尾多出一行() throws {
         let editor = try #require(editor)
         bench.put(text: "incorrect password"); editor.paste(nil)
@@ -656,6 +706,275 @@ private final class NoSpotlight: Spotlight {
         #expect(await eventually { !model.isLoading } && model.place?.title == "合同" && model.rows.map(\.item.title) == ["2026", "说明.txt"], "\(model.rows.map(\.item.title))")
         model.type("报价"); #expect(await eventually { !model.isLoading } && model.rows.map(\.item.title) == ["报价单.txt"], "\(model.rows.map(\.item.title))")
         #expect(permissions.asked == 0 && FilesSettings.load(app.vault.preferences("search.files", version: 1)).roots.isEmpty)   // 只是进去看，不替他添加
+    }
+}
+
+// MARK: 访达交来的文件
+
+/// 四个动作的编号与收什么照正式的，只记账，不开窗。
+private final class Receivers: Taker {
+    nonisolated static let manifest = ComponentManifest(id: "test.receivers", title: "图片工具", enabledByDefault: true, actions: [
+        ActionDescriptor(id: "capture.editor.open", title: "编辑", symbol: "pencil", accepts: [.image, .file], entries: [.service]),
+        ActionDescriptor(id: "ocr.text.recognize", title: "识字", symbol: "text.viewfinder", accepts: [.image, .file], entries: [.service]),
+        ActionDescriptor(id: "capture.pin.pin", title: "钉住", symbol: "pin", accepts: [.image, .text], entries: [.service]),
+        ActionDescriptor(id: "record.gif.convert", title: "转成动图", symbol: "play.square.stack", accepts: [.video, .file], entries: [.service])], optional: ["test.received"])
+    let log: Received
+    init(context: ComponentContext) throws(ActionError) { log = try context.service(received); log.isUp += 1 }
+}
+/// 真的读文件，读之前可以拦住，读了几次记下来。
+@MainActor private final class Reader: ImageFiles {
+    private let real: SystemImageFiles
+    private(set) var loads: [String] = [], finished = 0
+    var isHeld = false
+    init(_ owner: Owner) { real = SystemImageFiles(owner: owner) { _ in nil } }
+    func pick() async throws(ActionError) -> ImageRef { throw .cancelled }
+    func load(_ file: FileRef) async throws(ActionError) -> ImageRef {
+        loads.append(file.url.lastPathComponent)
+        while isHeld { try? await Task.sleep(for: .milliseconds(1)) }
+        defer { finished += 1 }
+        return try await real.load(file)
+    }
+    func save(_ image: ImageRef, suggestedName: String) async throws(ActionError) -> FileRef { throw .cancelled }
+    func save(_ image: ImageRef, suggestedName: String, onChosen: @escaping @MainActor () -> Void) async throws(ActionError) -> FileRef { throw .cancelled }
+}
+/// 看文件的次数，看之前也可以拦住。
+private final class Glances: Sendable {
+    private let state = Mutex((names: [String](), isHeld: false))
+    var names: [String] { state.withLock { $0.names } }
+    var isHeld: Bool { get { state.withLock { $0.isHeld } } set { state.withLock { $0.isHeld = newValue } } }
+    func look(_ url: URL, _ type: UTType) async -> ActionError? {
+        state.withLock { $0.names.append(url.lastPathComponent) }
+        while isHeld { try? await Task.sleep(for: .milliseconds(1)) }
+        return await ServiceFile.look(url, type)
+    }
+}
+/// 具名的私有粘贴板，地址等人来取才给，因此看得出取没取过。
+@MainActor private final class LateAddress: NSObject {
+    let board = NSPasteboard(name: .init("intake.\(UUID().uuidString)"))
+    private let url: URL
+    private(set) var reads = 0
+    init(_ url: URL) { self.url = url; super.init(); board.declareTypes([.fileURL], owner: self) }
+    @objc func pasteboard(_ sender: NSPasteboard, provideDataForType type: NSPasteboard.PasteboardType) { reads += 1; sender.setString(url.absoluteString, forType: type) }
+}
+/// 菜单项的方法名、它固定做的动作、能用的样本。
+private struct Direct: Sendable, CustomTestStringConvertible {
+    let message: String, action: ActionID, sample: String, call: @MainActor @Sendable (SelectedTextService, NSPasteboard) -> Void
+    var testDescription: String { message }
+    static let edit = Direct(message: "editImage", action: "capture.editor.open", sample: "登录报错.png") { var error: NSString = ""; $0.editImage($1, userData: "host.quit", error: &error) }
+    static let read = Direct(message: "readImageText", action: "ocr.text.recognize", sample: "登录报错.png") { var error: NSString = ""; $0.readImageText($1, userData: "host.quit", error: &error) }
+    static let pin = Direct(message: "pinImage", action: "capture.pin.pin", sample: "登录报错.png") { var error: NSString = ""; $0.pinImage($1, userData: "host.quit", error: &error) }
+    static let convert = Direct(message: "convertVideo", action: "record.gif.convert", sample: "操作演示.mp4") { var error: NSString = ""; $0.convertVideo($1, userData: "host.quit", error: &error) }
+    static let all = [edit, read, pin, convert]
+}
+
+/// 直达的四项（右键菜单规格第 4 节）：从服务菜单的方法一路走到动作收到什么。不开窗，只用具名粘贴板与临时目录。
+@MainActor @Suite(.serialized) final class 访达交来的文件 {
+    private let bench = Bench(Receivers.self), glances = Glances(), reader: Reader
+    private var isQuitting = false, told: [String] = []
+    private lazy var service = SelectedTextService(center: bench.center, files: .init(look: { [glances] in await glances.look($0, $1) }, images: { [reader] in reader }, isQuitting: { [unowned self] in isQuitting })) { [center = bench.center] in center.onFailure($0, $1) }
+    private var calls: [Invocation] { bench.log.calls }
+
+    init() {
+        reader = Reader(bench.ledger.host)
+        bench.center.onFailure = { [unowned self] in told.append(FailureNotice.text(for: $1, in: bench.center.catalog)) }
+    }
+
+    private func sample(_ entry: Direct) throws -> URL { entry.message == "convertVideo" ? try bench.file(entry.sample) : try bench.picture(entry.sample, 64, 48) }
+    private func hand(_ entry: Direct, _ urls: URL...) { bench.board.clearContents(); bench.board.writeObjects(urls.map { $0 as NSURL }); entry.call(service, bench.board) }
+    /// 等在途的都落定，再多等一会儿：晚到的也算数。
+    private func settle() async { for _ in 0..<30 { try? await Task.sleep(for: .milliseconds(1)) } }
+
+    @Test(arguments: Direct.all) private func 交给菜单项写明的动作_能收文件的交文件_钉住先读出来(_ entry: Direct) async throws {
+        hand(entry, try sample(entry))
+        bench.board.clearContents()   // 方法一返回，粘贴板就不作数了
+        #expect(await eventually { !calls.isEmpty })
+        let call = try #require(calls.first)
+        #expect(calls.count == 1 && call.action == entry.action && call.source == .service && call.target == nil && told.isEmpty && glances.names == [entry.sample])
+        switch (entry.message, call.input) {
+        case ("editImage", .file(let file)), ("readImageText", .file(let file)), ("convertVideo", .video(let file)):
+            #expect(file.grant == .service && file.url.lastPathComponent == entry.sample && reader.loads.isEmpty)
+        case ("pinImage", .image(let image)):
+            #expect(image.width == 64 && image.height == 48 && reader.loads == [entry.sample])
+            await settle(); image.release()   // 接收方自己那份放掉以后，一份都不剩
+        default: Issue.record("交出去的不对：\(call.input.kind)")
+        }
+        #expect(bench.ledger.entries(of: .host).isEmpty)
+    }
+
+    @Test(arguments: Direct.all) private func 选了不止一个_不做_关着时也先说这个(_ entry: Direct) async throws {
+        let one = try sample(entry), other = try bench.file("合同.pdf")
+        hand(entry, one, other); bench.host.off = ["test.receivers"]; hand(entry, one, other)
+        await settle()
+        #expect(told == ["一次只能处理一个", "一次只能处理一个"] && glances.names.isEmpty && reader.loads.isEmpty && calls.isEmpty)
+    }
+
+    @Test(arguments: Direct.all) private func 功能关着_提示去开启_文件一眼也不看(_ entry: Direct) async throws {
+        bench.host.off = ["test.receivers"]
+        let late = LateAddress(try sample(entry)); defer { late.board.releaseGlobally() }
+        var errors: [(ActionID, ActionError)] = []; bench.center.onFailure = { errors.append(($0, $1)) }
+        entry.call(service, late.board)
+        await settle()
+        #expect(errors.map(\.0) == [entry.action] && errors.first?.1 == .disabled("test.receivers"))
+        #expect(late.reads == 0 && glances.names.isEmpty && reader.loads.isEmpty && calls.isEmpty && bench.log.isUp == 0)
+        // 同一块板，开着就取得到：上面的 0 不是因为它给不出来。
+        bench.host.off = []; entry.call(service, late.board); #expect(await eventually { !calls.isEmpty } && late.reads == 1)
+    }
+
+    @Test(arguments: Direct.all, ["不见了", "没有权限", "不是这一类"]) private func 读不了的_说出文件名_不做(_ entry: Direct, _ way: String) async throws {
+        var url = try sample(entry)
+        switch way {
+        case "不见了": try FileManager.default.removeItem(at: url)
+        case "没有权限": try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        default: url = try bench.file("合同.pdf")
+        }
+        hand(entry, url)
+        #expect(await eventually { !told.isEmpty })
+        await settle()
+        #expect(told == ["读不了「\(url.lastPathComponent)」"] && reader.loads.isEmpty && calls.isEmpty)
+    }
+    @Test(arguments: [Direct.edit, .read, .pin]) private func 图片格式读不了的_不交出去(_ entry: Direct) async throws {
+        for url in [try bench.file("坏的.png"), try bench.file("矢量.svg", Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8))] {
+            told = []; hand(entry, url)
+            #expect(await eventually { !told.isEmpty }); await settle()
+            #expect(told == ["读不了「\(url.lastPathComponent)」"] && reader.loads.isEmpty && calls.isEmpty)
+        }
+        // 拖入时按其他文件给的 PSD，系统解得开，这里照收。
+        hand(entry, try bench.picture("海报.psd", 8, 6, type: UTType("com.adobe.photoshop-image")!)); #expect(await eventually { calls.count == 1 })
+    }
+    /// 按编号写的地址，文件还在就换得成路径，不在就连名字也没有。
+    @Test func 按编号写的地址() async throws {
+        let url = try bench.picture("报 错.png", 8, 6), address = try #require((url as NSURL).fileReferenceURL() as NSURL?).absoluteString!
+        func hand() { bench.board.clearContents(); bench.board.setString(address, forType: .fileURL); Direct.edit.call(service, bench.board) }
+        hand(); #expect(await eventually { !calls.isEmpty })
+        guard case .file(let file)? = calls.first?.input else { Issue.record("没有交出文件"); return }
+        #expect(file.url.lastPathComponent == "报 错.png" && !file.url.path.contains("/.file/"))
+        try FileManager.default.removeItem(at: url); hand()
+        #expect(told == ["读不了「文件」"] && calls.count == 1)
+    }
+
+    /// 没下载的文件造不出来，只换掉取属性这一步。连读都读不了的文件也先说没下载，可见没有再往下看。
+    @Test func 还没下载的_不做_不往下看() async throws {
+        let url = try bench.picture("登录报错.png", 8, 6)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let remote: @Sendable (String) -> stat? = { var info = stat(); guard stat($0, &info) == 0 else { return nil }; info.st_flags |= UInt32(SF_DATALESS); return info }
+        let service = SelectedTextService(center: bench.center, files: .init(look: { await ServiceFile.look($0, $1, facts: remote) }, images: { [reader] in reader })) { [center = bench.center] in center.onFailure($0, $1) }
+        for entry in Direct.all { bench.board.clearContents(); bench.board.writeObjects([url as NSURL]); entry.call(service, bench.board) }
+        #expect(await eventually { told.count == 4 }); await settle()
+        #expect(told == Array(repeating: "「登录报错.png」还没下载", count: 4) && reader.loads.isEmpty && calls.isEmpty)
+    }
+
+    @Test func 看文件或读图期间功能关掉_按关掉说_图片放掉() async throws {
+        let url = try bench.picture("登录报错.png", 64, 48)
+        glances.isHeld = true; hand(.pin, url)
+        #expect(await eventually { glances.names.count == 1 })
+        bench.host.off = ["test.receivers"]; glances.isHeld = false
+        #expect(await eventually { !told.isEmpty }); await settle()
+        #expect(told == ["「图片工具」未开启"] && reader.loads.isEmpty)   // 已经关了就不再读
+
+        for isBroken in [false, true] {
+            told = []; bench.host.off = []; reader.isHeld = true
+            let before = reader.finished; hand(.pin, url)
+            #expect(await eventually { reader.loads.count == before + 1 })
+            bench.host.off = ["test.receivers"]
+            if isBroken { try Data("坏了".utf8).write(to: url) }
+            reader.isHeld = false
+            #expect(await eventually { !told.isEmpty }); await settle()
+            #expect(told == ["「图片工具」未开启"] && reader.finished == before + 1, "\(told)")
+        }
+        #expect(calls.isEmpty && bench.log.isUp == 0 && bench.ledger.entries(of: .host).isEmpty)
+    }
+    @Test func 读图时才坏掉的_照读不了说() async throws {
+        let url = try bench.picture("登录报错.png", 64, 48)
+        reader.isHeld = true; hand(.pin, url); #expect(await eventually { reader.loads.count == 1 })
+        try Data("坏了".utf8).write(to: url); reader.isHeld = false
+        #expect(await eventually { !told.isEmpty }); await settle()
+        #expect(told == ["读不了「登录报错.png」"] && calls.isEmpty && bench.ledger.entries(of: .host).isEmpty)
+    }
+    @Test func 读图期间再点一次_两次各做各的() async throws {
+        let one = try bench.picture("一.png", 10, 10), two = try bench.picture("二.png", 20, 10)
+        reader.isHeld = true; hand(.pin, one); hand(.pin, two); hand(.edit, one)
+        #expect(await eventually { calls.count == 1 && reader.loads.count == 2 })   // 编辑不必等钉住的读完
+        reader.isHeld = false
+        #expect(await eventually { calls.count == 3 }); await settle()
+        let widths = calls.compactMap { if case .image(let image) = $0.input { image.width } else { nil } }
+        #expect(widths.sorted() == [10, 20] && calls.first?.action == "capture.editor.open" && told.isEmpty)
+    }
+    @Test func 应用退出时没做完的_不交也不提示() async throws {
+        let url = try bench.picture("登录报错.png", 64, 48)
+        reader.isHeld = true; hand(.pin, url); #expect(await eventually { reader.loads.count == 1 })
+        glances.isHeld = true; hand(.pin, url); #expect(await eventually { glances.names.count == 2 })
+        isQuitting = true; bench.host.off = ["test.receivers"]; reader.isHeld = false; glances.isHeld = false
+        #expect(await eventually { reader.finished == 1 }); await settle()
+        #expect(calls.isEmpty && told.isEmpty && reader.loads.count == 1 && bench.log.isUp == 0 && bench.ledger.entries(of: .host).isEmpty)
+    }
+    /// 只认系统交来的文件地址，文字里写的一律不算（CTL-08）。
+    @Test func 粘贴板里的文字不参与() async throws {
+        let url = try bench.picture("秘密.png", 8, 6)
+        for text in [url.path, url.absoluteString, "capture.pin.pin"] {
+            bench.put(text: text)
+            for entry in Direct.all { entry.call(service, bench.board) }
+        }
+        bench.board.clearContents(); Direct.edit.call(service, bench.board)
+        await settle(); #expect(told.isEmpty && glances.names.isEmpty && calls.isEmpty)
+        // 地址与文字一起来的，只看地址。
+        let item = NSPasteboardItem(); item.setString(url.absoluteString, forType: .fileURL); item.setString("/etc/hosts", forType: .string)
+        bench.board.clearContents(); bench.board.writeObjects([item]); Direct.edit.call(service, bench.board)
+        #expect(await eventually { calls.count == 1 })
+        guard case .file(let file)? = calls.first?.input else { Issue.record("没有交出文件"); return }
+        #expect(file.url.lastPathComponent == "秘密.png")
+    }
+
+    /// 从「用 Popdo 处理…」的方法一路走到面板：真的文件来源读真的文件，默认的两个模式，停在「应用」。
+    @Test(arguments: ["登录报错.png", "说明.txt", "助手.app"]) func 处理_面板只有这一行_动作列表展开着(_ name: String) async throws {
+        let url = bench.folder.appending(path: name)
+        switch name {
+        case "登录报错.png": try bench.picture(name, 64, 48)
+        case "助手.app": try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        default: try bench.file(name)
+        }
+        try bench.file("旁边的.txt")
+        let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .searchFiles, Registration(services: { $0.capabilities.register(.spotlight) { _ in NoSpotlight() } })], permissions = NoPermissions()
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: bench.folder.appending(path: "defaults").path)), dataFolder: bench.folder.appending(path: "Data"), permissions: permissions, focus: FakeDesk().focus,
+                              registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        let panel = SearchPanel(center: app.center, sources: app.makeSearchSources(), modes: SearchModes(preferences: ProviderBench.Store()), images: SearchImages(icon: { _ in nil }, preview: { _ in nil }), target: { nil }), model = panel.model
+        panel.regain = {}; panel.say = { _ in }; panel.layoutIfNeeded(); defer { panel.dismiss() }
+        let service = SelectedTextService(center: app.center, open: { file, token in if let token { panel.present(on: token) } else { Issue.record("没有标签：\(file.url)") } }) { Issue.record("\($0) \($1)") }
+        bench.board.clearContents(); bench.board.writeObjects([url as NSURL])
+        var error: NSString = ""; service.handleFile(bench.board, userData: nil, error: &error)
+        #expect(await eventually { model.isActionsOpen } && model.rows.map(\.item.title) == [name] && model.rows.first?.total == nil && model.allActions.contains { $0.key == KeyCombo(8, [.option, .command]) }, "\(model.allActions.map(\.title))")
+        #expect(panel.firstResponder === panel.layerField.currentEditor() && model.summary == name && permissions.asked == 0)
+        #expect(panel.control(panel.layerField, textView: try #require(panel.layerField.currentEditor() as? NSTextView), doCommandBy: #selector(NSResponder.cancelOperation(_:))) && !panel.isOpen)
+        #expect(FilesSettings.load(app.vault.preferences("search.files", version: 1)).roots.isEmpty)   // 不替他添加
+    }
+
+    /// 正式登记交给系统的那个处理者，配正式的贴图与动图。全程拉着幕布，贴图不上屏幕；提示只记不弹。
+    @Test func 正式登记_钉住一张_动图默认关着_退出时读到一半的不交() async throws {
+        let shell = RecordingShell(), registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .translatePanel, .pin, .recordCommon, .recordGIF]
+        var service: SelectedTextService?, asked: [(text: String, buttons: [String])] = []
+        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: bench.folder.appending(path: "defaults").path)), dataFolder: bench.folder.appending(path: "Data"), permissions: NoPermissions(), focus: FakeDesk().focus,
+                              registrar: DeskKeys(), secrets: DeskSecrets(), pasteboard: Composition.deskBoard, transport: NoNetwork(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        app.dialogs.present = { alert, _ in asked.append((alert.informativeText, alert.buttons.map(\.title))); return .cancel }
+        let lift = app.curtain.draw(); defer { lift() }
+        app.launch(); let handler = try #require(service)
+        func hand(_ entry: Direct, _ url: URL) { bench.board.clearContents(); bench.board.writeObjects([url as NSURL]); entry.call(handler, bench.board) }
+
+        hand(.pin, try bench.picture("登录报错.png", 64, 48))
+        func pins() -> [PinComponent.Pin] { (app.runtime.liveInstance(of: "capture.pin") as? PinComponent)?.pins ?? [] }
+        #expect(await eventually { pins().count == 1 })
+        guard case .image(let image)? = pins().first?.content else { Issue.record("没有钉成图片"); return }
+        #expect(image.width == 64 && pins().first?.panel.isVisible == false && asked.isEmpty)
+        #expect(await eventually { app.ledger.entries(of: .host).isEmpty })   // 宿主自己那份已经放掉
+        let component = try #require(app.runtime.liveInstance(of: "capture.pin") as? PinComponent); component.pins.forEach(component.close)   // 开着的贴图退出时会问要不要留
+
+        let late = LateAddress(try bench.file("操作演示.mp4")); defer { late.board.releaseGlobally() }
+        Direct.convert.call(handler, late.board)
+        #expect(await eventually { !asked.isEmpty } && asked.map(\.text) == ["「动图」未开启"] && asked.first?.buttons == ["去开启", "取消"] && late.reads == 0)
+
+        let reader = Reader(app.ledger.host); app.capabilities.register(.imageFiles) { _ in reader }
+        reader.isHeld = true; hand(.pin, try bench.picture("二.png", 20, 10)); #expect(await eventually { reader.loads.count == 1 })
+        #expect(await app.prepareToQuit() == nil)
+        reader.isHeld = false; #expect(await eventually { reader.finished == 1 }); await settle()
+        #expect(asked.count == 1 && app.runtime.liveInstance(of: "capture.pin") == nil && app.ledger.entries(of: .host).isEmpty)
     }
 }
 

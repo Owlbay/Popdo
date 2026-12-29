@@ -13,17 +13,19 @@ enum IntakeProbe {
     /// 画板 BaseDrop：84×48 点，按两倍取。
     private static let box = CGSize(width: 168, height: 96)
 
-    @concurrent static func look(_ parcel: IntakeParcel) async -> Result<IntakeItem, IntakeFailure> {
+    static func look(_ parcel: IntakeParcel) async -> Result<IntakeItem, IntakeFailure> { await look(parcel, facts: ServiceFile.facts) }
+    /// - Parameter facts: 取文件属性，取不到是 nil。没下载的文件造不出来，测试换掉这一步。
+    @concurrent static func look(_ parcel: IntakeParcel, facts: @Sendable (String) -> stat?) async -> Result<IntakeItem, IntakeFailure> {
         switch parcel {
         case .failure(let failure): return .failure(failure)
         case .text: return .failure(.noImage)
         case .image(let data, let name):
             guard let picture = CGImageSourceCreateWithData(data as CFData, nil).flatMap(picture) else { return .failure(.unreadable(name)) }
             return .success(IntakeItem(kind: .image, name: name, detail: picture.size, origin: .data(data), thumbnail: picture.thumbnail))
-        case .file(let file): return look(file)
+        case .file(let file): return look(file, facts)
         }
     }
-    private static func look(_ file: FileRef) -> Result<IntakeItem, IntakeFailure> {
+    private static func look(_ file: FileRef, _ facts: (String) -> stat?) -> Result<IntakeItem, IntakeFailure> {
         let name = file.url.lastPathComponent
         guard FileManager.default.isReadableFile(atPath: file.url.path),
               let values = try? file.url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey, .isDirectoryKey]) else { return .failure(.unreadable(name)) }
@@ -31,6 +33,8 @@ enum IntakeProbe {
             .success(IntakeItem(kind: kind, name: name, detail: detail, origin: .file(file), thumbnail: thumbnail))
         }
         if values.isDirectory == true { return item(values.contentType?.conforms(to: .folder) == true ? .folder : .other, nil) }   // 算大小要走遍里面，不算
+        // 服务菜单交来的还在云端：看一眼图片头就会触发下载。照搜索的规则，只给打开与预览。
+        if file.grant == .service, let info = facts(file.url.path), ServiceFile.isRemote(info) { return item(.other, values.fileSize.map { Words.size($0) }) }
         let type = values.contentType
         if type?.conforms(to: .movie) == true { return item(.video, duration(of: file.url)) }
         if type?.conforms(to: .image) == true, type?.conforms(to: photoshop) != true,

@@ -76,6 +76,13 @@ import SwiftUI
         init(_ file: URL, _ event: NSEvent) { self.file = file; self.event = event }
     }
     private var grip: Grip?
+    /// 正拖着一行出去：是第几次打开时拖起来的。收起又打开以后，那次拖动就与面板无关了。
+    private var carried: Int?
+    private var isCarrying: Bool { isOpen && carried == visit }
+    /// 给拖出去的让开：看不见，也不挡下面的窗口。不撤下窗口，否则会失去键盘，回来时光标和选中就变了。
+    private(set) var isAside = false {
+        didSet { for window in [self, quickLook].compactMap(\.self) { window.alphaValue = isAside ? 0 : 1; window.ignoresMouseEvents = isAside } }
+    }
     /// 结果到齐后停多久才念。
     var pause = Duration.milliseconds(500)
     private var summed = 0, summing: Task<Void, Never>?, saidGroup: SearchCategory?, saidStrip: String?
@@ -160,15 +167,23 @@ import SwiftUI
     /// 正看着交入的内容时再按一次热键是收起：那时面板可能没有键盘，Esc 送不到。
     func present() { if isOpen, intake?.isShowing == true { dismiss() } else { raise() } }
     /// 从外面交来一个文件夹。面板可能正开着，看着别的内容：一律换过去，Esc 回到原来的搜索。
-    func present(in place: SearchToken) {
-        if !isOpen { begin() }
+    func present(in place: SearchToken) { handOver { _ in model.rewrite("", [place]) } }
+    /// 从外面交来一个文件：只看它，动作列表直接展开。
+    func present(on file: SearchToken) { handOver { model.look(at: file, isNew: $0) } }
+    /// 同上，文件来源答不了时：照拖进来的样子看它，不经过搜索。
+    func present(taking file: FileRef) { handOver { _ in intake?.take(.file(file)) } }
+    /// - Parameter show: 换上交来的。参数：面板是这次才打开的，过后就看不出来了。
+    private func handOver(_ show: (Bool) -> Void) {
+        let isNew = !isOpen
+        if isNew { begin() }
         if let intake, intake.keepsPanel { intake.close(); intake.clear() }   // 正选着图的也不等了
-        model.rewrite("", [place])
+        show(isNew)
         raise()
     }
     private func raise() {
         let wake = isOpen ? nil : OSSignposter.stage.beginInterval("wake")
         if !isOpen { begin() }
+        carried = nil; isAside = false   // 拖到一半又叫出来的，就留着
         layoutIfNeeded()   // 首次打开时 SwiftUI 还没把输入框放进窗口，不先布局就聚焦不了
         regain()
         if !model.isActionsOpen { makeFirstResponder(intake?.isShowing == true ? nil : field) }
@@ -193,11 +208,12 @@ import SwiftUI
     func dismiss() {
         guard isOpen else { return }
         subscription = nil
-        dismissal = PanelDismissal(); release = nil; isAway = false; errands = []; consents = []; grip = nil; summing?.cancel()
+        dismissal = PanelDismissal(); release = nil; isAway = false; errands = []; consents = []; grip = nil; carried = nil; summing?.cancel()
         intake?.close()
         model.close()
         quickLook?.finish(); quickLook = nil
         orderOut(nil)
+        isAside = false   // 撤下以后才恢复，免得闪一下
     }
 
     // MARK: 跟着模型变
@@ -373,7 +389,7 @@ import SwiftUI
     /// 返回 true 即拖起来了，这个事件不再往下传。
     private func pull(_ event: NSEvent) -> Bool {
         guard let grip, grip.isReady, hypot(event.locationInWindow.x - grip.event.locationInWindow.x, event.locationInWindow.y - grip.event.locationInWindow.y) > 4 else { return false }
-        self.grip = nil
+        self.grip = nil; carried = visit
         let item = NSDraggingItem(pasteboardWriter: grip.file as NSURL), at = contentView?.convert(event.locationInWindow, from: nil) ?? .zero
         item.setDraggingFrame(CGRect(x: at.x - 16, y: at.y - 16, width: 32, height: 32), contents: model.images.icons[grip.file] ?? NSWorkspace.shared.icon(for: .item))
         lift(item, grip.event)
@@ -390,6 +406,18 @@ import SwiftUI
     }
     /// 默认就是复制；不给移动，原件不会因为拖一下就没了。
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+    /// 拖出面板边缘就让开，要放的地方可能正被它盖着。之后经过原处也不回来，到松手为止。
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        if isCarrying, !isAside, !frame.contains(screenPoint) { isAside = true }
+    }
+    /// 放成了就收起；没放成，面板照原样回来。
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        guard isCarrying else { return }
+        carried = nil
+        guard operation == [] else { return dismiss() }
+        isAside = false
+        if !isKeyWindow { takeKeyboard() }   // 途中经过的应用可能到了前台
+    }
 
     // MARK: 执行
 
@@ -522,7 +550,7 @@ import SwiftUI
         model.number(false)   // 之后松开 ⌘ 就听不到了
         // 没有交入这一层就没有拖入可等；点的是自己的窗口（设置、编辑、贴图）也不等，那里的松手听不到。
         isAway = isOpen && model.isListing; hasLetGo = true
-        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: intake?.keepsPanel == true || model.isListing || !errands.isEmpty || !consents.isEmpty && !mouse.isDown)) }
+        if closesOnResignKey { receive(.resigned(isMouseDown: intake != nil && mouse.isDown && !mouse.isOverOwnWindow, keeps: isCarrying || intake?.keepsPanel == true || model.isListing || !errands.isEmpty || !consents.isEmpty && !mouse.isDown)) }
     }
     override func becomeKey() {
         super.becomeKey(); isAway = false; receive(.becameKey)
@@ -533,7 +561,7 @@ import SwiftUI
     /// 组词时输入法没用掉的 Esc 会一路传到窗口，默认做法是关窗。
     override func cancelOperation(_ sender: Any?) { if let intake, intake.isShowing { intake.clear() } else if !isComposing { escape() } }
     /// 正在改动磁盘的先取消它。其余一次退一步：预览、动作层、浏览的文件夹，最后收起。
-    private func escape() { if !model.cancelWork(), !model.back(), !model.leave() { dismiss() } }
+    private func escape() { if !model.cancelWork(), model.endsHere || !model.back() && !model.leave() { dismiss() } }
     /// 看着交入的内容、在动作层里确认时没有输入框，回车 Esc 都到这里。
     override func keyDown(with event: NSEvent) {
         guard let intake, intake.isShowing else {
@@ -554,6 +582,7 @@ import SwiftUI
         }
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        noticeKey(event)
         if event.type == .keyDown, !isComposing, intake?.isShowing != true {
             if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command {
                 switch event.charactersIgnoringModifiers?.lowercased() {
@@ -568,6 +597,7 @@ import SwiftUI
     }
     /// 不带 ⌘ 的键（空格、⌥↑、⌃Tab）系统不一定先问 `performKeyEquivalent`，会打进输入框或移走焦点，要在分发之前拦下。
     override func sendEvent(_ event: NSEvent) {
+        noticeKey(event)
         switch event.type {
         case .leftMouseDown: hold(event)
         case .leftMouseDragged: if pull(event) { return }
@@ -578,6 +608,8 @@ import SwiftUI
         if event.type == .keyDown, !isComposing, intake?.isShowing != true, !event.modifierFlags.contains(.command), press(event) || navigate(event) { return }
         super.sendEvent(event)
     }
+    /// 按住叫出面板的快捷键不放，接着来的重复不算用户又按了键。
+    private func noticeKey(_ event: NSEvent) { if event.type == .keyDown, !event.isARepeat { model.stopExpecting() } }
     private func press(_ event: NSEvent) -> Bool {
         let key = KeyCombo(event.keyCode, KeyCombo.Modifiers(event.modifierFlags))
         if event.isARepeat, key == spent { return true }

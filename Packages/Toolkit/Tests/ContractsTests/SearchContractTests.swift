@@ -111,6 +111,12 @@ import ToolkitTestSupport
         #expect(center.liftSearch("files", "合同/", at: Self.place("at:/个人"))?.rest == "files:合同/")
     }
 
+    @Test func 旧来源与旧的命令中心答不了一个文件() {
+        let file = URL(filePath: "/dev/null/登录报错.png"), center: any CommandCenter = PlainCenter()
+        #expect(Plain.token("files", for: file) == nil && center.searchToken("files", for: file) == nil)
+        #expect(FileRef(file, grant: .service).grant == .service && FileRef(file, grant: .service) != FileRef(file, grant: .drop))
+    }
+
     @Test func 新字段别的模块都写得进去() async throws {
         #expect(SearchCategory.allCases.map(\.rawValue) == ["commands", "apps", "folders", "files"])
         let place = Self.place("at:/个人"), more = SearchResult.Action(id: "no", title: "不用", symbol: "xmark", effect: .run {})

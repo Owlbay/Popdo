@@ -169,6 +169,17 @@ import Testing
         files.update.last!(.finished([row("工作", .folders)])); #expect(ids(model) == ["工作"])
         #expect(model.leave() && model.mode == .apps && model.query == "报价" && model.tokens.isEmpty)
     }
+    /// 来源只答一行，它归哪一类都要列得出来（规格 context-menu 第 5 节）。
+    @Test(arguments: [["apps", "files"], ["files", "apps"], ["folders", "apps"], ["apps", "commands"], ["all"], ["folders", "files"]]) func 只看交来的一个文件_哪些模式开着都列得出(_ on: [String]) {
+        let one = SearchToken(id: "o", source: "文件", title: "登录报错.png", symbol: "doc", value: "only:/登录报错.png")
+        for category in [SearchCategory.files, .apps, .folders] {
+            let model = model(.of(on)), home = model.mode; model.type("报价"); model.look(at: one, isNew: false)
+            #expect(model.mode == ([SearchMode.files, .folders].filter { on.contains($0.rawValue) }.min { on.firstIndex(of: $0.rawValue)! < on.firstIndex(of: $1.rawValue)! } ?? .all) && !model.showsModes && !model.step(1))
+            #expect(files.requests.last?.tokens == [one] && files.requests.last?.isAll == true && commands.requests.allSatisfy(\.tokens.isEmpty))
+            files.update.last!(.finished([row("它", category)])); #expect(ids(model) == ["它"] && headings(model).isEmpty && model.isActionsOpen && model.summary == "标题它")
+            model.closeActions(); #expect(model.leave() && model.mode == home && model.query == "报价" && model.tokens.isEmpty && !model.leave()); model.close()
+        }
+    }
     @Test func 全部文件_开着对应的模式就换过去_没开就临时只看这一类_Esc回来还选着它() {
         func fill() {
             answer(commands, row("命")); answer(apps); answer(other)

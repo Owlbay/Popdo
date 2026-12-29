@@ -16,10 +16,25 @@ import ToolkitTestSupport
         #expect(!manifest.enabledByDefault && manifest.background == nil && manifest.title == "动图" && manifest.summary == "无声，最长 30 秒" && rig.bench.router.catalog.conflicts.isEmpty)
         #expect(start.title == "录动图" && start.permissions == [.screenCapture] && start.usesTarget && start.onRepeat == .reveal && start.controls == [.reveal, .pause, .resume, .finish])
         #expect(start.effects == [.capturesScreen, .startsLiveCapture, .writesFile])   // 没有收音
-        #expect(convert.title == "转成动图" && convert.accepts == [.video, .file] && convert.effects.isEmpty && convert.permissions.isEmpty && convert.entries == [.resultPanel, .intake])
+        #expect(convert.title == "转成动图" && convert.accepts == [.video, .file] && convert.effects.isEmpty && convert.permissions.isEmpty && convert.entries == [.resultPanel, .intake, .service])
         #expect(openFile.title == "视频转成动图…" && openFile.permissions.isEmpty && openFile.entries == [.menu, .search, .hotkey, .livePrep] && openFile.entryTitles[.livePrep] == "打开视频…")
         for action in [convert, openFile] { #expect(!action.requires.contains(Capability.liveCapture.id) && action.onRepeat == .startAnother) }
         #expect(rig.bench.runtime.liveInstance(of: rig.id) == nil)   // 没用过就没有实例
+    }
+    /// 系统服务只放这一个进来；交来的是用户自己的文件，照拖进来的一样开窗，不改动它。
+    @Test func 系统服务交来视频_开窗转换_别的动作进不来() async throws {
+        for action in RecordGIF.manifest.actions {
+            let kinds = Content.Kind.allCases.filter { rig.bench.router.availability(of: action.id, kind: $0, from: .service) == nil }
+            #expect(Set(kinds) == (action.id == RecordGIF.convert ? [.video, .file] : []), "\(action.id)")
+        }
+        let url = try await rig.movie(), before = try Data(contentsOf: url), file = FileRef(url, grant: .service)
+        for (index, input) in [Content.video(file), .file(file)].enumerated() {
+            #expect(try await rig.bench.router.start(Invocation(action: RecordGIF.convert, source: .service, input: input)).value.isSuccess)
+            #expect(rig.results.count == index + 1)
+        }
+        #expect(try Data(contentsOf: url) == before && rig.clips.isEmpty)
+        try await rig.bench.runtime.disable([rig.id])
+        #expect(rig.bench.runtime.admission(of: rig.id) != nil && rig.bench.router.availability(of: RecordGIF.convert, kind: .video, from: .service) == .disabled(rig.id))
     }
     /// 没有录屏组件时：没有「视频｜动图」，仍能打开视频；不要声音。
     @Test func 准备条要什么() async throws {

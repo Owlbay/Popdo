@@ -5,7 +5,7 @@ import Testing
 import ToolkitTestSupport
 
 private final class Files: Component, SearchProviding {
-    static var created = 0, lifted: [String] = [], error: ActionError?
+    static var created = 0, lifted: [String] = [], tokened: [String] = [], error: ActionError?
     nonisolated static let manifest = ComponentManifest(id: "test.files", title: "文件", enabledByDefault: true,
         actions: [ActionDescriptor(id: "files.sync", title: "同步")],
         sources: [SearchSourceDescriptor(id: "files", title: "文件", order: 20), SearchSourceDescriptor(id: "folders", title: "目录", order: 30)])
@@ -25,6 +25,10 @@ private final class Files: Component, SearchProviding {
     nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? {
         place.map { ([$0], "\(source):\(text)") } ?? lift(source, text)
     }
+    nonisolated static func token(_ source: String, for file: URL) -> SearchToken? {
+        MainActor.assumeIsolated { tokened.append("\(source):\(file.path)") }
+        return source == "files" ? SearchToken(id: "1", source: source, title: file.lastPathComponent, symbol: "doc", value: "only:\(file.path)") : nil
+    }
     func searchEnded(_ session: UUID) { ended.append(session) }
     func shutdown() async throws(ActionError) {}
 }
@@ -40,7 +44,7 @@ private final class Clock: Component {
 
 @MainActor @Suite(.serialized) struct 活动与搜索的路由 {
     let bench: RouterBench, session = UUID()
-    init() { Files.created = 0; Files.lifted = []; Files.error = nil; Clock.created = 0; bench = RouterBench(Clock.self, Files.self) }
+    init() { Files.created = 0; Files.lifted = []; Files.tokened = []; Files.error = nil; Clock.created = 0; bench = RouterBench(Clock.self, Files.self) }
     var request: SearchRequest { SearchRequest(session: session, text: "合同") }
 
     @Test func 活动只问已存在的实例_按目录次序() async throws {
@@ -88,6 +92,18 @@ private final class Clock: Component {
         #expect(bench.router.liftSearch("files", "合同/", at: nil)?.rest == "剩下的" && bench.router.liftSearch("没有", "x", at: place) == nil)
         bench.host.disable("test.files")
         #expect(bench.router.liftSearch("files", "合同/", at: place) == nil && Files.created == 0)
+    }
+
+    @Test func 要一个文件的标签_不创建实例_来源关着连地址都不给() {
+        let file = URL(filePath: "/dev/null/登录报错.png")
+        let token = bench.router.searchToken("files", for: file)
+        #expect(token?.title == "登录报错.png" && token?.source == "files" && token?.value == "only:/dev/null/登录报错.png")
+        #expect(bench.router.searchToken("folders", for: file) == nil && bench.router.searchToken("没有", for: file) == nil)
+        #expect(Files.tokened == ["files:/dev/null/登录报错.png", "folders:/dev/null/登录报错.png"])
+        bench.host.disable("test.files")
+        #expect(bench.router.searchToken("files", for: file) == nil && Files.tokened.count == 2 && Files.created == 0)
+        bench.host.enable("test.files")
+        #expect(bench.router.searchToken("files", for: file) != nil && Files.created == 0)
     }
 
     @Test func 实例建不起来时给一批带原因的终态() {

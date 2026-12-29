@@ -182,6 +182,8 @@ extension OSSignposter {
     // MARK: Shell
     func openSearch() { searchPanel?.present() }
     func openSearch(in place: SearchToken) { searchPanel?.present(in: place) }
+    func openSearch(on file: SearchToken) { searchPanel?.present(on: file) }
+    func openIntake(_ file: FileRef) { searchPanel?.present(taking: file) }
     func openSettings() { settings?.present() }
     func openSettings(at page: String) { settings?.present(page) }
     func checkForUpdates() { openSettings(at: "about"); composition?.updates?.check() }

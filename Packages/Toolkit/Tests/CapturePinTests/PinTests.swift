@@ -579,3 +579,13 @@ import ToolkitTestSupport
         #expect(picture.menu?.delegate === image.panel && image.panel.accessibilityTitle() == "贴图 1（200 × 100）")
     }
 }
+
+/// 只问路由，不建实例，不开窗口。
+@MainActor @Suite struct 贴图的外部入口 {
+    @Test func 系统服务交来图片与文字能钉_文件要先读成图片() {
+        let bench = RouterBench(PinComponent.self), kinds = { (action: ActionID) in Set(Content.Kind.allCases.filter { bench.router.availability(of: action, kind: $0, from: .service) == nil }) }
+        #expect(kinds("capture.pin.pin") == [.image, .text])
+        for action in PinComponent.manifest.actions where action.id != "capture.pin.pin" { #expect(kinds(action.id).isEmpty, "\(action.id)") }
+        #expect(bench.instance(PinComponent.self) == nil)
+    }
+}

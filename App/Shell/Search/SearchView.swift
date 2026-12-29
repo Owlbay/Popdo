@@ -282,11 +282,25 @@ struct SearchView: View {
         if let total = row.total {
             TotalRow(row: row, total: total, isSelected: isSelected, leading: 24 + iconWidth, select: select, run: run)
         } else {
-            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run, enter: enter) { action in
-                model.select(row.id)
-                if model.selection == row.id { perform(action) }
-            }
+            SearchRow(row: row, isSelected: isSelected, number: model.number(of: row.id), iconWidth: iconWidth, hidesTexts: model.selected?.item.preview != nil, images: model.images, select: select, run: run, enter: enter,
+                      menu: { menu(of: row.id) }) { perform($0, on: row.id) }
         }
+    }
+    private func perform(_ action: SearchResult.Action, on row: SearchModel.RowID) {
+        model.select(row)
+        if model.selection == row { perform(action) }
+    }
+    /// 一行的右键菜单，与 ⌘K 是同一份；要确认、改名、选应用的，选了以后在动作层里接着做。先选中那一行，菜单里写的键才总是对着它。
+    private func menu(of id: SearchModel.RowID) -> NSMenu? {
+        model.select(id)
+        guard model.selection == id, let row = model.selected, !row.offered.isEmpty else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for (offset, action) in row.offered.enumerated() {
+            if offset > 0, action.startsGroup { menu.addItem(.separator()) }
+            menu.addItem(RowMenuItem(action, key: model.menuKey(of: action, on: row)) { perform(action, on: id) })
+        }
+        return menu
     }
     private func strip(_ strip: SearchModel.Strip) -> some View {
         HStack(spacing: 10) {
@@ -400,7 +414,7 @@ private struct SearchRow: View {
     /// 预览栏在时列表变窄，日期、版本这类短字收起来（画板 SearchFile）。
     let hidesTexts: Bool
     let images: SearchImages
-    let select: () -> Void, run: () -> Void, enter: () -> Void, perform: (SearchResult.Action) -> Void
+    let select: () -> Void, run: () -> Void, enter: () -> Void, menu: @MainActor () -> NSMenu?, perform: (SearchResult.Action) -> Void
 
     var body: some View {
         let item = row.item, canEnter = item.enter != nil && row.unavailable == nil, isDimmed = item.isDimmed || row.unavailable != nil && !row.isDone, actions = row.offered
@@ -445,14 +459,8 @@ private struct SearchRow: View {
             }
         }
         .background { RowSurface(row: row.id) }
+        .overlay { RowMenuHost(menu: menu) }
         .help(row.file?.path(percentEncoded: false) ?? "")
-        // 与 ⌘K 是同一份；要确认、改名、选应用的，选了以后在动作层里接着做。
-        .contextMenu {
-            ForEach(Array(actions.enumerated()), id: \.element.id) { offset, action in
-                if offset > 0, action.startsGroup { Divider() }
-                Button(action.title, systemImage: action.symbol, role: action.isDestructive ? .destructive : nil) { perform(action) }
-            }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
         .accessibilityValue(row.spokenDetail)
@@ -642,6 +650,61 @@ struct RowSurface: NSViewRepresentable {
     }
     func makeNSView(context: Context) -> Surface { Surface() }
     func updateNSView(_ view: Surface, context: Context) { view.row = row }
+}
+/// 盖在行上只接右键与 ⌃ 点按，其余的点按、拖动、滚动、悬停照样落到下面的行。
+/// 不用 SwiftUI 的 `.contextMenu`：它展开前不通知，没法先选中再取动作；写上键以后，菜单关着时会不会也生效，离屏证不了。
+private struct RowMenuHost: NSViewRepresentable {
+    let menu: @MainActor () -> NSMenu?
+    func makeNSView(context: Context) -> RowMenuView { RowMenuView() }
+    func updateNSView(_ view: RowMenuView, context: Context) { view.make = menu }
+}
+final class RowMenuView: NSView {
+    var make: @MainActor () -> NSMenu? = { nil }
+    /// 正在分发的事件。测试换掉。
+    var event: () -> NSEvent? = { NSApp.currentEvent }
+    /// 弹出来，选完或取消才返回。测试换掉。
+    var pop: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let event = event(), event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control) else { return nil }
+        return super.hitTest(point)
+    }
+    override func rightMouseDown(with event: NSEvent) { open(event) }
+    override func mouseDown(with event: NSEvent) { open(event) }
+    /// 选中一行会让面板变高变矮，窗口坐标的原点跟着动：换算一次，菜单仍出在点的那一处。
+    private func open(_ event: NSEvent) {
+        guard let window else { return }
+        let point = window.convertPoint(toScreen: event.locationInWindow)
+        guard let menu = make() else { return }
+        let moved = NSEvent.mouseEvent(with: event.type, location: window.convertPoint(fromScreen: point), modifierFlags: event.modifierFlags, timestamp: event.timestamp, windowNumber: event.windowNumber,
+                                       context: nil, eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure)
+        pop(menu, moved ?? event, self)
+    }
+}
+/// 键只在菜单开着时有效：菜单不挂在主菜单或任何视图的 `menu` 上。
+private final class RowMenuItem: NSMenuItem {
+    private let run: @MainActor () -> Void
+    @MainActor init(_ action: SearchResult.Action, key: KeyCombo?, run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(title: action.title, action: #selector(choose), keyEquivalent: key.flatMap(Self.characters) ?? "")
+        target = self
+        let flags: [(KeyCombo.Modifiers, NSEvent.ModifierFlags)] = [(.command, .command), (.option, .option), (.control, .control), (.shift, .shift)]
+        keyEquivalentModifierMask = flags.reduce(into: []) { if key?.modifiers.contains($1.0) == true { $0.insert($1.1) } }
+        image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
+        if #available(macOS 27, *) { preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
+        if action.isDestructive { attributedTitle = NSAttributedString(string: action.title, attributes: [.foregroundColor: NSColor.failure, .font: NSFont.menuFont(ofSize: 0)]) }
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+    /// 菜单认的字符。字母照现在的键盘布局，与 ⌘K 里写的相同。
+    @MainActor private static func characters(_ key: KeyCombo) -> String? {
+        switch key.keyCode {
+        case 36: "\r"
+        case 125: "\u{F701}"
+        case 126: "\u{F700}"
+        default: key.isNamedKey || key.keyText.count != 1 ? nil : key.keyText.lowercased()
+        }
+    }
+    @MainActor @objc private func choose() { run() }
 }
 /// 选中文件的缩略图。取到之前先空着，明细不因此上下跳。
 private struct Thumbnail: View {

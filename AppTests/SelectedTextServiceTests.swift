@@ -74,14 +74,16 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         #expect(desk.started.count == 1 && call.action == entry.action && call.source == .service && sent == text && call.target == nil && handed.reads == 1)
         #expect(desk.asked.count == 1 && desk.asked[0].0 == entry.action && desk.asked[0].1 == .text && desk.asked[0].2 == .service)
     }
-    @Test func 服务菜单两项只收纯文字_一项只收文件夹_菜单项与处理的方法一一对应() throws {
+    @Test func 服务菜单八项收什么_菜单项与处理的方法一一对应() throws {
         let items = try #require(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
-        #expect(items.map { ($0["NSMenuItem"] as? [String: String])?["default"] } == ["翻译所选文字", "钉住所选文字", "在 Popdo 里搜索"])
-        #expect(items.map { $0["NSMessage"] as? String } == Entry.all.map(\.message) + ["searchFolder"])
+        #expect(items.map { ($0["NSMenuItem"] as? [String: String])?["default"] } == ["翻译所选文字", "钉住所选文字", "在 Popdo 里搜索", "用 Popdo 处理…", "用 Popdo 编辑", "用 Popdo 提取文字", "用 Popdo 钉住", "用 Popdo 转成动图"])
+        #expect(items.map { $0["NSMessage"] as? String } == Entry.all.map(\.message) + ["searchFolder", "handleFile", "editImage", "readImageText", "pinImage", "convertVideo"])
+        let files = ["searchFolder": ["public.folder"], "handleFile": ["public.data", "com.apple.package"], "editImage": ["public.image"], "readImageText": ["public.image"], "pinImage": ["public.image"], "convertVideo": ["public.movie"]]
         for item in items {
             #expect(item["NSPortName"] as? String == Bundle.main.executableURL?.lastPathComponent)
-            let isFolder = item["NSMessage"] as? String == "searchFolder"
-            #expect(item["NSSendTypes"] as? [String] == (isFolder ? nil : ["public.utf8-plain-text", "NSStringPboardType"]) && item["NSSendFileTypes"] as? [String] == (isFolder ? ["public.folder"] : nil) && item["NSReturnTypes"] == nil)
+            let file = files[try #require(item["NSMessage"] as? String)]
+            #expect(item["NSSendTypes"] as? [String] == (file == nil ? ["public.utf8-plain-text", "NSStringPboardType"] : nil) && item["NSSendFileTypes"] as? [String] == file && item["NSReturnTypes"] == nil)
+            #expect(item["NSKeyEquivalent"] == nil)   // 键由用户在系统设置里定
         }
         // 系统按「方法名:userData:error:」找处理者，两边从实物里各取一份来比，哪边多一个都算漏。
         var count: UInt32 = 0
@@ -96,7 +98,8 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         let items = try #require(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]]).compactMap { ($0["NSMenuItem"] as? [String: String])?["default"] }
         let zh = try #require(systemText("ServicesMenu", "zh-Hans")), en = try #require(systemText("ServicesMenu", "en"))
         #expect(items.filter { zh[$0] != $0 || en[$0] == nil }.isEmpty)
-        #expect(en == ["翻译所选文字": "Translate Selected Text", "钉住所选文字": "Pin Selected Text", "在 Popdo 里搜索": "Search in Popdo"])
+        #expect(en == ["翻译所选文字": "Translate Selected Text", "钉住所选文字": "Pin Selected Text", "在 Popdo 里搜索": "Search in Popdo",
+                       "用 Popdo 处理…": "Use Popdo…", "用 Popdo 编辑": "Edit with Popdo", "用 Popdo 提取文字": "Extract Text with Popdo", "用 Popdo 钉住": "Pin with Popdo", "用 Popdo 转成动图": "Convert to GIF with Popdo"])
     }
 
     /// 真的贴图、路由、设置定位与失败提示。全程拉着幕布，贴图不上屏幕；剪贴板是具名的，提示只记不弹。
@@ -168,6 +171,38 @@ private struct Entry: Sendable, CustomTestStringConvertible {
         try await app.runtime.disable(["search.files"])
         try hand("合同"); #expect(await eventually { app.pluginCenter.landing?.component == "search.files" })
         #expect(shell.places.count == 4 && asked.map(\.text) == ["「文件」未开启"] && asked.first?.buttons == ["去开启", "取消"])
+    }
+
+    /// 「用 Popdo 处理…」走正式登记：文件来源开着交标签，关着退到拖入用的那一层。文件一眼也不看。
+    @Test func 处理一个文件_来源开着交标签_关着交给拖入那一层_说不清的不打开() async throws {
+        let shell = RecordingShell(), board = NSPasteboard(name: NSPasteboard.Name("SelectedTextServiceTests.\(UUID().uuidString)")); defer { board.releaseGlobally() }
+        let registrations: [Registration] = [.hostData, .hostSettings, .hostDialogs, .hostPermissions, .hostShortcuts, .hostServices, .searchFiles, .translatePanel]
+        var service: SelectedTextService?, asked: [String] = [], error: NSString = ""
+        let app = Composition(shell: shell, defaults: try #require(UserDefaults(suiteName: folder.appending(path: UUID().uuidString).path)), dataFolder: folder, permissions: NoPermissions(), focus: FakeDesk().focus,
+                              registrar: DeskKeys(), secrets: ProviderBench.Drawer(), pasteboard: Composition.deskBoard, transport: NoNetwork(), serviceMenu: { service = $0 as? SelectedTextService }, openWeb: { _ in false }, registrations: registrations, plugins: Composition.plugins(from: Composition.pluginHeaders, registrations))
+        app.dialogs.present = { alert, _ in asked.append(alert.informativeText); return .cancel }
+        app.launch(); let handler = try #require(service)
+        func hand(_ urls: URL...) { board.clearContents(); board.writeObjects(urls.map { $0 as NSURL }); handler.handleFile(board, userData: "host.quit", error: &error) }
+        let picture = folder.appending(path: "登录 报错.png"), package = folder.appending(path: "助手.app", directoryHint: .isDirectory), gone = folder.appending(path: "不见了.pdf")
+        try Data("x".utf8).write(to: picture); try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+
+        // 不见了的照样打开面板，原因由那一行写。
+        for url in [picture, package, gone] { hand(url) }
+        #expect(shell.calls == ["file:登录 报错.png", "file:助手.app", "file:不见了.pdf"] && asked.isEmpty)
+        #expect(shell.files.map(FileToken.init) == [picture, package, gone].map { .only(path: $0.standardizedFileURL.path) })
+        // 按编号写的地址换成路径；文件已经不在的连名字也没有，打不开。
+        board.clearContents(); board.setString((try #require((picture as NSURL).fileReferenceURL()) as NSURL).absoluteString!, forType: .fileURL)
+        handler.handleFile(board, userData: nil, error: &error); #expect(shell.files.last?.title == "登录 报错.png" && shell.files.count == 4)
+        board.clearContents(); board.setString("file:///.file/id=1.18446744073709551614", forType: .fileURL)   // 哪个文件都不是
+        handler.handleFile(board, userData: nil, error: &error); #expect(await eventually { asked == ["读不了「文件」"] } && shell.calls.count == 4, "\(asked) \(shell.calls)")
+        // 选了两个；只有文字、什么都没有。
+        hand(package, gone); #expect(await eventually { asked.last == "一次只能处理一个" })
+        for text in [package.path, nil] { board.clearContents(); if let text { board.setString(text, forType: .string) }; handler.handleFile(board, userData: nil, error: &error) }
+        #expect(shell.calls.count == 4 && asked.count == 2 && app.runtime.liveInstance(of: "search.files") == nil)
+
+        try await app.runtime.disable(["search.files"]); hand(package)
+        #expect(shell.calls.last == "intake:助手.app" && shell.intakes.map(\.grant) == [.service] && shell.files.count == 4 && asked.count == 2)
+        hand(package, gone); #expect(await eventually { asked.count == 3 } && asked.last == "一次只能处理一个" && shell.intakes.count == 1)
     }
 
     @Test func 装配好以后_有引擎才可用_首选取自服务页() async throws {
