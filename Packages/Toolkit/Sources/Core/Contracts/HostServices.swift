@@ -81,6 +81,20 @@ public enum SystemEvent: Sendable, Equatable { case locked, unlocked, willSleep,
     func observe(_ body: @escaping @MainActor (SystemEvent) -> Void) -> Subscription
 }
 
+/// 别的应用里选中的文字。
+@MainActor public protocol SelectedTextSource: AnyObject {
+    /// 读前台应用里选中的文字一次，去掉首尾空白。没选中、读不到、没权限、安全输入开着、超时、前台就是本应用：都返回 nil。
+    /// 同时只跑一次，上一次没结束时再调直接返回 nil。
+    func read() async -> String?
+}
+/// 取词借用通用剪贴板的起止。记录剪贴板的组件据此跳过这一段。
+@MainActor public protocol ClipboardBorrow: AnyObject {
+    /// 从模拟复制之前到还原完成（或放弃还原）为真。
+    var isBorrowed: Bool { get }
+    /// 借用结束时调用，此时 `isBorrowed` 已为假。`restored` 是还原后的计数；没还原（中途别人又写了剪贴板）为 nil。
+    func observe(_ body: @escaping @MainActor (_ restored: Int?) -> Void) -> Subscription
+}
+
 /// 截屏期间的临时隐藏。浮窗的实际可见性 = 用户想显示 且 未因锁屏隐藏 且 幕布未拉上。
 /// 收场时没有「恢复」动作，也就不会覆盖用户期间的隐藏、关闭或锁屏（CAP-01、PIN-04）。
 @MainActor public final class Curtain {
@@ -100,4 +114,6 @@ extension Capability where Service == any Clipboard { public static var clipboar
 extension Capability where Service == any ImageFiles { public static var imageFiles: Self { Self("host.imageFiles") } }
 extension Capability where Service == any Preferences { public static var preferences: Self { Self("host.preferences") } }
 extension Capability where Service == any SystemEvents { public static var systemEvents: Self { Self("host.systemEvents") } }
+extension Capability where Service == any SelectedTextSource { public static var selectedText: Self { Self("host.selectedText") } }
+extension Capability where Service == any ClipboardBorrow { public static var clipboardBorrow: Self { Self("host.clipboardBorrow") } }
 extension Capability where Service == Curtain { public static var curtain: Self { Self("host.curtain") } }
