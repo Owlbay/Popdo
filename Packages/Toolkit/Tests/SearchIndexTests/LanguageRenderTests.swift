@@ -13,9 +13,11 @@ private let index = "Packages/Toolkit/Sources/Plugins/Search/Index", common = "P
     private let bench = IndexBench(), context: SettingsContext, model: FoldersModel
     private let home = URL.homeDirectory.path
 
+    private let places = FakePlaces()
+
     init() {
         context = bench.bench.settingsContext(for: "search.files")
-        model = FoldersModel(context: context, volumes: bench.world)
+        model = FoldersModel(context: context, volumes: bench.world, disk: places)
     }
     private func draw(_ name: String, made: [String] = [], _ make: () throws -> Offscreen) throws {
         #expect(try Gallery.draw("SearchIndexTests-\(name)", from: [index, common, look, "Packages/Toolkit/Sources/Core/Contracts"], made: [home + "/Documents/Contracts", "Contracts", ".git", "node_modules", ".build", "warning", "error"] + made, make) == [], "\(name)")
@@ -51,6 +53,22 @@ private let index = "Packages/Toolkit/Sources/Plugins/Search/Index", common = "P
         try draw("添加目录") { Offscreen.host(AddFolderSheet(model: model)) }
         model.draft?.folder = RootRecord(title: "Contracts", path: home + "/Documents/Contracts", volume: "v", relative: "w")
         try draw("添加目录-选了") { Offscreen.host(AddFolderSheet(model: model)) }
+        model.draft = nil; context.close()
+    }
+    @Test func 添加目录的现成位置() async throws {
+        let long = "GoogleDrive-" + String(repeating: "someone.with.a.long.name", count: 3) + "@example.com"
+        let made = ["OneDrive-Personal", long]
+        for name in made { bench.world.make("\(ReadyPlaces.cloudStorage)/\(name)/Contracts") }
+        places.drives = made
+        model.add()
+        #expect(await eventually { model.choices.count == 3 })
+        for (name, suffix) in [("OneDrive-Personal", "网盘"), (long, "长名")] {
+            model.choose("\(ReadyPlaces.cloudStorage)/\(name)"); await model.work?.value
+            #expect(model.draft?.folder != nil)
+            try draw("添加目录-\(suffix)", made: made) { Offscreen.host(AddFolderSheet(model: model)) }
+        }
+        model.draft?.folder = RootRecord(title: "Contracts", path: home + "/Documents/Contracts/" + long + "/Contracts", volume: "v", relative: "w"); model.draft?.place = nil
+        try draw("添加目录-深目录", made: made) { Offscreen.host(AddFolderSheet(model: model)) }
         model.draft = nil; context.close()
     }
 }

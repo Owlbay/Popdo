@@ -34,10 +34,43 @@ import ToolkitTestSupport
     func shutdown() async {}
 }
 
+/// 现成的位置照测试给的答，不碰本机的磁盘。`hold` 过的那一问停住，`release` 才答。
+final class FakePlaces: PlacesDisk, @unchecked Sendable {
+    var hasCloud = false, drives: [String]?, disks: [String] = []
+    private(set) var asked: [String] = []
+    private let lock = NSLock(), gate = DispatchSemaphore(value: 0)
+    private var held: Set<String> = []
+    func hold(_ question: String) { held.insert(question) }
+    func release() { gate.signal() }
+    private func note(_ question: String) {
+        lock.withLock { asked.append(question) }
+        if held.contains(question) { gate.wait() }
+    }
+    func leadsToFolder(_ path: String) -> Bool { note("cloud"); return hasCloud && path == FolderNames.cloud }
+    func names(in folder: String) -> [String]? { note("drives"); return folder == ReadyPlaces.cloudStorage ? drives : nil }
+    func volumes() -> [String] { note("volumes"); return disks }
+}
+
+/// 认目录照测试盘来认；`slow` 里的路径停住，`release` 才答，`broken` 里的认不出。
+final class SlowVolumes: Volumes, @unchecked Sendable {
+    let world: World
+    var slow: Set<String> = [], broken: Set<String> = []
+    private let gate = DispatchSemaphore(value: 0)
+    init(_ world: World) { self.world = world }
+    func release() { gate.signal() }
+    func find(_ key: String) -> Volume? { world.find(key) }
+    func locate(_ path: String) -> (volume: Volume, relative: String)? {
+        if slow.contains(path) { gate.wait() }
+        return broken.contains(path) ? nil : world.locate(path)
+    }
+    @MainActor func observe(_ body: @escaping @MainActor () -> Void) -> Subscription { world.observe(body) }
+}
+
 /// 设置页的「目录」一组。界面用不显示的窗口排版。
 @MainActor @Suite struct 目录设置区 {
     private let bench = IndexBench(), center: Center, context: SettingsContext, model: FoldersModel
     private var world: World { bench.world }
+    private let places = FakePlaces(), disks: SlowVolumes
     private var fakes: HostFakes { bench.bench.fakes }
     private let calendar = Calendar(identifier: .gregorian)
 
@@ -48,7 +81,8 @@ import ToolkitTestSupport
         context = SettingsContext(component: "search.files", preferences: fakes.vault.preferences("search.files", version: 1), prompts: fakes.prompts.service(for: owner), reveal: fakes.reveal.service(for: owner),
                                   permissions: fakes.permissions.service(for: owner, component: "search.files"), shortcuts: fakes.shortcuts.service(for: owner, component: "search.files"),
                                   center: center, host: runtime, folder: { fakes.folders.existing($0, of: "search.files") }, services: bench.bench.capabilities.context(for: owner, manifest: Holder.manifest), onClose: end)
-        model = FoldersModel(context: context, volumes: bench.world)
+        disks = SlowVolumes(bench.world)
+        model = FoldersModel(context: context, volumes: disks, disk: places)
         world.make("/资料/工作/合同/甲.txt"); world.make("/资料/设计/图.png")
     }
     private var saved: FilesSettings { .load(context.preferences) }
@@ -91,9 +125,9 @@ import ToolkitTestSupport
         #expect(model.skipsCaches)
         var settings = saved
         settings.offCacheGroups = [.web]; try context.preferences.save(settings)
-        #expect(FoldersModel(context: context, volumes: world).skipsCaches)
+        #expect(FoldersModel(context: context, volumes: world, disk: places).skipsCaches)
         settings.offCacheGroups = Set(CacheRule.Group.allCases); try context.preferences.save(settings)
-        #expect(!FoldersModel(context: context, volumes: world).skipsCaches)
+        #expect(!FoldersModel(context: context, volumes: world, disk: places).skipsCaches)
     }
     @Test func 移除与重建先问_说清数量与留下的() async {
         model.start()
@@ -266,7 +300,7 @@ import ToolkitTestSupport
         let page = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
         for (opens, expected) in [(true, [page + "?Privacy_FilesAndFolders"]), (false, [page + "?Privacy_FilesAndFolders", page])] {
             var asked: [String] = []
-            let model = FoldersModel(context: context, volumes: world) { asked.append($0.absoluteString); return opens }
+            let model = FoldersModel(context: context, volumes: world, disk: places) { asked.append($0.absoluteString); return opens }
             Offscreen.host(FolderRow(row: row(.unreadable) { $0.unreadable = .init(count: 1, folders: [.init(path: "/资料/工作/合同", reason: .unauthorized)]) }, model: model), width: 588).labeled("去允许")?.press()
             #expect(asked == expected)
         }
@@ -306,9 +340,164 @@ import ToolkitTestSupport
         #expect(sheet.elements.contains { ($0.value as? String ?? $0.label)?.hasSuffix("不记正文。\n开发缓存会自动略过。") == true })
         #expect(sheet.elements.first { $0.label == "添加并扫描" }?.isEnabled == false)
         fakes.files.onPick = { _ in URL(filePath: "/资料/工作") }
-        sheet.elements.first { $0.label == "目录" && $0.role == .button }?.press()
+        let button = popUp(sheet)
+        #expect(button?.titleOfSelectedItem == "选择…")
+        pick(button, "其他…")
         await done()
         #expect(model.draft?.folder?.path == "/资料/工作")
         #expect(await eventually { sheet.elements.first { $0.label == "添加并扫描" }?.isEnabled == true })
+    }
+
+    // MARK: 现成的位置
+
+    private let home = URL.homeDirectory.path
+    private var drive: String { ReadyPlaces.cloudStorage + "/OneDrive-Personal" }
+    private func popUp(_ sheet: Offscreen) -> NSPopUpButton? {
+        func find(_ view: NSView) -> NSPopUpButton? { view as? NSPopUpButton ?? view.subviews.lazy.compactMap(find).first }
+        return find(sheet.view)
+    }
+    /// 菜单里看得见的几项，分隔线写成「—」。
+    private func titles(_ button: NSPopUpButton?) -> [String] { button?.itemArray.filter { !$0.isHidden }.map { $0.isSeparatorItem ? "—" : $0.title } ?? [] }
+    private func pick(_ button: NSPopUpButton?, _ title: String) {
+        guard let button, let item = button.itemArray.first(where: { !$0.isHidden && $0.title == title }) else { Issue.record("菜单里没有 \(title)"); return }
+        button.select(item)
+        button.sendAction(button.action, to: button.target)
+    }
+    private func makePlaces() {
+        world.make(home + "/甲.txt"); world.make(FolderNames.cloud + "/乙.txt"); world.make(drive + "/丙.txt")
+        world.make(ReadyPlaces.cloudStorage + "/Dropbox/丁.txt")
+        world.addDisk("归档", at: "/Volumes/归档盘")
+        places.hasCloud = true; places.drives = ["OneDrive-Personal", ".隐藏", "Dropbox"]; places.disks = ["/Volumes/归档盘"]
+    }
+
+    @Test func 菜单里现成的位置与次序照卡上_打开面板才问() async {
+        makePlaces()
+        model.start()
+        #expect(places.asked.isEmpty)
+        model.add()
+        #expect(await eventually { model.choices.count == 5 })
+        #expect(model.choices == [home, FolderNames.cloud, ReadyPlaces.cloudStorage + "/Dropbox", drive, "/Volumes/归档盘"])
+        let sheet = Offscreen.host(AddFolderSheet(model: model))
+        #expect(titles(popUp(sheet)) == ["整个个人文件夹", "iCloud 云盘", "Dropbox", "OneDrive-Personal", "归档盘", "—", "其他…"])
+        #expect(sheet.size.width == 460 && abs(sheet.size.height - 338) <= 6, "\(sheet.size)")
+    }
+    @Test func 从菜单选了再取消什么都不留_添加并扫描才写下() async {
+        makePlaces()
+        model.start(); model.add()
+        #expect(await eventually { model.choices.count == 5 })
+        let sheet = Offscreen.host(AddFolderSheet(model: model))
+        pick(popUp(sheet), "OneDrive-Personal"); await done()
+        #expect(model.draft?.folder?.path == drive && model.draft?.place == drive)
+        #expect(await eventually { popUp(sheet)?.titleOfSelectedItem == "OneDrive-Personal" })
+        #expect(await eventually { sheet.elements.first { $0.label == "添加并扫描" }?.isEnabled == true })
+        model.draft = nil
+        #expect(saved.roots.isEmpty && center.started.isEmpty)
+        model.add()
+        #expect(model.draft?.folder == nil)
+        model.choose(drive); await done(); model.commit(); await done()
+        #expect(saved.roots.map(\.title) == ["OneDrive-Personal"] && saved.roots[0].path == drive)
+    }
+    @Test func 存下的名称与卡上一样_个人文件夹不写用户名_盘照盘名() async {
+        makePlaces()
+        model.start()
+        for place in [home, FolderNames.cloud, "/Volumes/归档盘"] {
+            model.add(); model.choose(place); await done(); model.commit(); await done()
+        }
+        // 盘不在个人文件夹里，名称照认目录时读到的盘名（测试里的盘没有盘名，退到挂载处），与卡上走的是同一处。
+        let disk = await RootRecord.locate("/Volumes/归档盘", world)
+        #expect(saved.roots.map(\.title) == ["个人", "iCloud 云盘", disk?.title ?? ""] && saved.roots[0].title != (home as NSString).lastPathComponent)
+    }
+    @Test func 加过的不列_一项都没有时点了直接开窗口() async {
+        makePlaces()
+        model.start()
+        await add(home); await add(drive)
+        model.add()
+        #expect(await eventually { model.choices.count == 3 })
+        #expect(model.choices == [FolderNames.cloud, ReadyPlaces.cloudStorage + "/Dropbox", "/Volumes/归档盘"])
+        model.draft = nil
+        for place in model.choices + [FolderNames.cloud, ReadyPlaces.cloudStorage + "/Dropbox", "/Volumes/归档盘"] { await add(place) }
+        model.add()
+        #expect(await eventually { places.asked.count >= 6 })
+        #expect(model.choices.isEmpty)
+        let sheet = Offscreen.host(AddFolderSheet(model: model))
+        #expect(popUp(sheet) == nil)
+        fakes.files.onPick = { _ in URL(filePath: "/资料/工作") }
+        sheet.elements.first { $0.label == "目录" && $0.role == .button }?.press()
+        await done()
+        #expect(model.draft?.folder?.path == "/资料/工作")
+    }
+    @Test func 不答复的那一处不挡别的_答了再补_不另开一问() async {
+        makePlaces()
+        places.hold("drives")
+        model.start(); model.add()
+        #expect(await eventually { model.choices == [home, FolderNames.cloud, "/Volumes/归档盘"] })
+        let sheet = Offscreen.host(AddFolderSheet(model: model))
+        #expect(titles(popUp(sheet)).suffix(2) == ["—", "其他…"])
+        fakes.files.onPick = { _ in URL(filePath: "/资料/工作") }
+        pick(popUp(sheet), "其他…"); await done()
+        #expect(model.draft?.folder?.path == "/资料/工作" && model.draft?.place == nil)
+        model.draft = nil; model.add()
+        #expect(await eventually { model.choices.count == 3 })
+        #expect(places.asked.filter { $0 == "drives" }.count == 1)
+        places.release()
+        #expect(await eventually { model.choices.count == 5 })
+    }
+    @Test func 只认最后一次选的_慢的晚到不盖掉_等着时不能添加() async {
+        makePlaces(); disks.slow = [drive]
+        model.start(); model.add()
+        #expect(await eventually { model.choices.count == 5 })
+        let sheet = Offscreen.host(AddFolderSheet(model: model))
+        func canAdd() -> Bool { sheet.elements.first { $0.label == "添加并扫描" }?.isEnabled == true }
+        model.choose(home); await done()
+        // 等着的时候显示的是后选的这个，写不下先前那个。
+        model.choose(drive)
+        let first = model.work
+        #expect(model.draft?.place == drive && model.draft?.folder == nil)
+        #expect(await eventually { popUp(sheet)?.titleOfSelectedItem == "OneDrive-Personal" && !canAdd() })
+        model.commit()
+        #expect(saved.roots.isEmpty && model.draft != nil)
+        model.choose(FolderNames.cloud); await done()
+        disks.release(); await first?.value
+        #expect(model.draft?.folder?.path == FolderNames.cloud && model.draft?.place == FolderNames.cloud)
+        // 从窗口选的也算后选的。
+        model.choose(drive)
+        let second = model.work
+        fakes.files.onPick = { _ in URL(filePath: "/资料/工作") }
+        model.choose(); await done()
+        disks.release(); await second?.value
+        #expect(model.draft?.folder?.path == "/资料/工作" && model.draft?.place == nil)
+        // 窗口选的答得慢、之后从菜单另选：一样丢掉。
+        disks.slow = ["/资料/设计"]
+        fakes.files.onPick = { _ in URL(filePath: "/资料/设计") }
+        model.choose()
+        let third = model.work
+        #expect(await eventually { model.draft?.folder == nil })
+        #expect(!canAdd())
+        model.choose(home); await done()
+        disks.release(); await third?.value
+        #expect(model.draft?.folder?.path == home && model.draft?.place == home)
+    }
+    @Test func 面板关了以后晚到的丢掉_读不了也不弹() async {
+        makePlaces(); disks.slow = [drive]
+        for broken in [false, true] {
+            disks.broken = broken ? [drive] : []
+            model.add()
+            model.choose(drive)
+            let slow = model.work
+            model.draft = nil; model.add()
+            disks.release(); await slow?.value; await done()
+            #expect(model.draft?.folder == nil && model.draft?.place == nil && fakes.prompts.asked.isEmpty)
+            model.choose(drive)
+            let closed = model.work
+            model.draft = nil
+            disks.release(); await closed?.value; await done()
+            #expect(model.draft == nil && fakes.prompts.asked.isEmpty)
+        }
+    }
+    @Test func 菜单里选的读不了就说() async {
+        model.start(); model.add()
+        model.choose("/Volumes/没有的盘"); world.mount("主盘", false)
+        await done(); await done()
+        #expect(fakes.prompts.asked.map(\.title) == ["这个目录读不了"] && model.draft?.folder == nil && model.draft?.place == nil)
     }
 }

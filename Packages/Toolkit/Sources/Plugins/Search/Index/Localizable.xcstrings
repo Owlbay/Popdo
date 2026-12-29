@@ -275,6 +275,17 @@
         }
       }
     },
+    "其他…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Other…"
+          }
+        }
+      },
+      "comment" : "菜单末尾：打开选文件夹的窗口"
+    },
     "删除它的索引，文件不受影响。" : {
       "localizations" : {
         "en" : {
