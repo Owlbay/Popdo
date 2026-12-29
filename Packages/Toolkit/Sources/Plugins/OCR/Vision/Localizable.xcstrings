@@ -204,6 +204,16 @@
         }
       }
     },
+    "公式识别、数学公式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "formula recognition, math formula"
+          }
+        }
+      }
+    },
     "关闭" : {
       "localizations" : {
         "en" : {
@@ -468,6 +478,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reads the screen only when you recognize text in an area"
+          }
+        }
+      }
+    },
+    "框选公式转 LaTeX" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy Formula as LaTeX"
           }
         }
       }

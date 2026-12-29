@@ -15,6 +15,9 @@ public final class OcrComponent: Component, OcrDesk {
             ActionDescriptor(id: OcrID.quickCopy, title: name("框选取字并复制"), aliases: synonyms("取字、快速取字"), symbol: "doc.on.doc",
                              requires: [Capability.selection.id, Capability.clipboard.id, Capability.ocrQuickCopy.id], permissions: [.screenCapture], onRepeat: .reveal,
                              effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 20), failureTitle: tr("没有识别")),
+            ActionDescriptor(id: OcrID.formula, title: name("框选公式转 LaTeX"), aliases: synonyms("公式识别、数学公式"), symbol: "function",
+                             requires: [Capability.selection.id, Capability.clipboard.id, Capability.ocrQuickCopy.id, Capability.ocrFormula.id], permissions: [.screenCapture], onRepeat: .reveal,
+                             effects: [.capturesScreen, .writesClipboard], placement: .init(.more, 25), failureTitle: tr("没有识别")),
             ActionDescriptor(id: OcrID.clipboard, title: name("识别剪贴板图片"), aliases: synonyms("剪贴板 OCR、剪贴板识字"), symbol: "clipboard",
                              requires: [Capability.clipboard.id], effects: [.readsClipboard], placement: .init(.more, 30), failureTitle: tr("没有识别")),
             ActionDescriptor(id: OcrID.recognize, title: name("OCR"), symbol: "text.viewfinder", accepts: [.image, .file], followsSource: true,
@@ -26,13 +29,15 @@ public final class OcrComponent: Component, OcrDesk {
             .fixedKey("ocr.text.key.copy", tr("复制"), in: .ocrReview, KeyCombo(36, .command)),
         ],
         optional: [Capability.clipboard.id, Capability.imageFiles.id, Capability.handoff.id, Capability.preferences.id, Capability.workload.id,
-                   Capability.notices.id, Capability.prompts.id, Capability.reveal.id, Capability.ocrEngines.id, Capability.ocrQuickCopy.id, Capability.selectionAccessory.id],
+                   Capability.notices.id, Capability.prompts.id, Capability.reveal.id, Capability.ocrEngines.id, Capability.ocrQuickCopy.id, Capability.ocrFormula.id, Capability.selectionAccessory.id],
         provides: ["ocr.text"], permissions: [.screenCapture: tr("框选 OCR 时才读取屏幕")], symbol: "text.viewfinder", scopeTitles: [.ocrReview: tr("OCR 校对")])
 
     private let owner: Owner, selection: (any SelectionService)?, files: (any ImageFiles)?, preferences: (any Preferences)?, handoff: (any ActionHandoff)?
     private let accessories: (any SelectionAccessories)?
     private let quick: (any QuickCopying)?, clipboardFlow: ClipboardFlow?, services: ReviewModel.Services
     private let runs: OcrRuns
+    /// 公式也走取字那条路，只换引擎。取字从提示上重来时还要找它，所以留着。
+    private var formulas: FormulaDesk?
     /// 正在框选。第二次触发不另开一个。
     private var isPicking = false
     private(set) var region: RegionFlow?
@@ -60,9 +65,10 @@ public final class OcrComponent: Component, OcrDesk {
         runs = OcrRuns(owner: context.owner)
         let clipboard = try? context.service(.clipboard)
         services = .init(owner: context.owner, runs: runs, system: system, clipboard: clipboard, handoff: handoff, reveal: try? context.service(.reveal), source: try? context.service(.ocrEngines))
-        let notices = try? context.service(.notices)
+        let formula = try? context.service(.ocrFormula), notices = try? context.service(.notices)
         clipboardFlow = clipboard.map { [files] in ClipboardFlow(clipboard: $0, files: files, notices: notices) }
         runs.onChange = { [weak handoff] in handoff?.changes.send() }
+        formulas = formula.map { FormulaDesk(self, $0) }
         clipboardFlow?.open = { [weak self] image, origin in if let self { show(image, origin: origin) } else { image.release() } }
     }
 
@@ -77,12 +83,14 @@ public final class OcrComponent: Component, OcrDesk {
             self.region = region
             defer { isPicking = false; self.region = nil }
             try await region.run()
-        case OcrID.quickCopy:
+        case OcrID.quickCopy, OcrID.formula:
             guard let quick else { throw .missing(Capability.ocrQuickCopy.id) }
+            let desk: any OcrDesk
+            if call.action == OcrID.quickCopy { desk = self } else if let formulas { desk = formulas } else { throw .missing(Capability.ocrFormula.id) }
             if isPicking { throw .cancelled }
             isPicking = true
             defer { isPicking = false }
-            return try await quick.run(call, desk: self)
+            return try await quick.run(call, desk: desk)
         case OcrID.clipboard:
             guard let clipboardFlow else { throw .missing(Capability.clipboard.id) }
             try await clipboardFlow.run()
@@ -167,8 +175,8 @@ public final class OcrComponent: Component, OcrDesk {
     public func recognizeOnDevice(_ image: ImageRef, progress: @escaping (_ done: Int, _ total: Int) -> Void) async throws(ActionError) -> Recognition {
         try await recognize(image, following: nil, progress: progress)
     }
-    private func recognize(_ image: ImageRef, following version: ContentVersion?, progress: @escaping (_ done: Int, _ total: Int) -> Void = { _, _ in }) async throws(ActionError) -> Recognition {
-        let result = await runs.recognize(image, with: services.system, following: version ?? ContentSource().current, progress: progress)
+    fileprivate func recognize(_ image: ImageRef, with engine: (any OcrEngine)? = nil, following version: ContentVersion?, progress: @escaping (_ done: Int, _ total: Int) -> Void = { _, _ in }) async throws(ActionError) -> Recognition {
+        let result = await runs.recognize(image, with: engine ?? services.system, following: version ?? ContentSource().current, progress: progress)
         switch result {
         case .success(let found): return found
         case .failure(.cancelled): throw .cancelled
@@ -190,5 +198,19 @@ public final class OcrComponent: Component, OcrDesk {
             for window in windows { window.view.close(); retire(window.model) }
             for work in leaving.values { await work.value }
         } while !windows.isEmpty
+    }
+}
+/// 认公式。拿不准的照样转去校对窗口，对着原图改。
+@MainActor private final class FormulaDesk: OcrDesk {
+    private weak var component: OcrComponent?
+    private let engine: any OcrEngine
+    init(_ component: OcrComponent, _ engine: any OcrEngine) { self.component = component; self.engine = engine }
+    func recognizeOnDevice(_ image: ImageRef, progress: @escaping (_ done: Int, _ total: Int) -> Void) async throws(ActionError) -> Recognition {
+        guard let component else { throw .cancelled }
+        return try await component.recognize(image, with: engine, following: nil, progress: progress)
+    }
+    func openReview(_ image: ImageRef, origin: OcrOrigin, result: Recognition?) throws(ActionError) {
+        guard let component else { image.release(); throw .cancelled }
+        try component.openReview(image, origin: origin, result: result)
     }
 }

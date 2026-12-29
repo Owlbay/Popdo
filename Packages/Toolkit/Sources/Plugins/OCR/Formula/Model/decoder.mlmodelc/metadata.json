@@ -1,0 +1,169 @@
+[
+  {
+    "metadataOutputVersion" : "3.0",
+    "storagePrecision" : "Mixed (Float16, Int8)",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Int32",
+        "formattedType" : "MultiArray (Int32 1)",
+        "shortDescription" : "",
+        "shape" : "[1]",
+        "name" : "next",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 1)",
+        "shortDescription" : "",
+        "shape" : "[1]",
+        "name" : "probability",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 6 × 8 × 1 × 32)",
+        "shortDescription" : "",
+        "shape" : "[6, 8, 1, 32]",
+        "name" : "new_k",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 6 × 8 × 1 × 32)",
+        "shortDescription" : "",
+        "shape" : "[6, 8, 1, 32]",
+        "name" : "new_v",
+        "type" : "MultiArray"
+      }
+    ],
+    "modelParameters" : [
+
+    ],
+    "specificationVersion" : 9,
+    "mlProgramOperationTypeHistogram" : {
+      "Ios18.linear" : 49,
+      "Ios18.expandDims" : 1,
+      "Select" : 2,
+      "Ios18.matmul" : 24,
+      "Ios18.relu" : 6,
+      "Ios18.gather" : 2,
+      "Ios18.concat" : 14,
+      "Ios18.add" : 27,
+      "Ios18.reduceArgmax" : 1,
+      "Ios18.softmax" : 13,
+      "Ios18.sliceByIndex" : 26,
+      "Ios18.layerNorm" : 19,
+      "Ios18.cast" : 5,
+      "Ios18.transpose" : 36,
+      "Ios16.reduceMax" : 1,
+      "Ios18.constexprBlockwiseShiftScale" : 51,
+      "Ios18.reshape" : 38,
+      "Ios18.greaterEqual" : 2,
+      "Ios18.mul" : 13
+    },
+    "computePrecision" : "Mixed (Float16, Int16, Int32, UInt16)",
+    "isUpdatable" : "0",
+    "stateSchema" : [
+
+    ],
+    "availability" : {
+      "macOS" : "15.0",
+      "tvOS" : "18.0",
+      "visionOS" : "2.0",
+      "watchOS" : "11.0",
+      "iOS" : "18.0",
+      "macCatalyst" : "18.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-12-28",
+      "com.github.apple.coremltools.source" : "torch==2.7.0",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchScript"
+    },
+    "inputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Int32",
+        "formattedType" : "MultiArray (Int32 1 × 1)",
+        "shortDescription" : "",
+        "shape" : "[1, 1]",
+        "name" : "token",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Int32",
+        "formattedType" : "MultiArray (Int32 1)",
+        "shortDescription" : "",
+        "shape" : "[1]",
+        "name" : "position",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 6 × 8 × 512 × 32)",
+        "shortDescription" : "",
+        "shape" : "[6, 8, 512, 32]",
+        "name" : "past_k",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 6 × 8 × 512 × 32)",
+        "shortDescription" : "",
+        "shape" : "[6, 8, 512, 32]",
+        "name" : "past_v",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 6 × 8 × 578 × 32)",
+        "shortDescription" : "",
+        "shape" : "[6, 8, 578, 32]",
+        "name" : "cross_k",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 6 × 8 × 578 × 32)",
+        "shortDescription" : "",
+        "shape" : "[6, 8, 578, 32]",
+        "name" : "cross_v",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float16",
+        "formattedType" : "MultiArray (Float16 1 × 1 × 1 × 513)",
+        "shortDescription" : "",
+        "shape" : "[1, 1, 1, 513]",
+        "name" : "mask",
+        "type" : "MultiArray"
+      }
+    ],
+    "generatedClassName" : "decoder_q8",
+    "method" : "predict"
+  }
+]
