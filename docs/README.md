@@ -36,7 +36,7 @@
 | [翻译服务的配置跳转](../specs/translate-setup-links/spec.md) | 直达添加表单，申请与查看密钥的链接 |
 | [查快捷键](../specs/shortcut-map/spec.md)、[快捷键整表](../specs/shortcut-sheet/spec.md) | 列出全部快捷键与冲突；分栏整表、按住显示、长按 ⌘ |
 | [公式转 LaTeX](../specs/ocr-formula/spec.md) | 框选公式转 LaTeX，模型的来历与准确率 |
-| [公式模型用到时才下载](../specs/formula-model-download/spec.md)（实现中） | 询问、下载、核对与存放 |
+| [公式模型用到时才下载](../specs/formula-model-download/spec.md) | 询问、下载、核对与存放 |
 | [鼠标](../specs/mouse-scroll/spec.md) | 反转方向与平滑滚动，[真机试验记录](../specs/mouse-scroll/trial.md) |
 | [常用短语](../specs/phrases/spec.md) | 存下常打的文字，在搜索面板里找到就复制 |
 | [关于页与升级](../specs/about-update/spec.md) | 检查、下载、核对、替换与退回 |

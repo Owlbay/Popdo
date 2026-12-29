@@ -15,7 +15,7 @@
 - 不认含中文的公式：现有的小模型都不行，见「准确率」。
 - 不从整页里自动找公式，一次只认框住的一条。
 - 不显示排好的公式：要另带一套排版程序。拿不准时给原图对照。
-- 不下载模型，不联网。
+- 识别不联网。模型权重要联网下载一次，见[公式模型用到时才下载](../formula-model-download/spec.md)。
 
 ## 设计
 
@@ -42,9 +42,12 @@ flowchart LR
 | 编码器权重取自 | [strangelab 的 fp16 版](https://huggingface.co/strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage)，MIT，版本 `928261a3` |
 | 解码器权重取自 | 原模型，版本 `1cef9f0b` |
 | 转换 | [convert.py](convert.py)：ONNX 权重 → CoreML，权重压成 8 位；再用 `xcrun coremlcompiler` 编译 |
-| 大小 | 28 MB（编码器 22，解码器 6.5），许可原文在 `Model/LICENSE` |
+| 大小 | 28 MB（编码器 22，解码器 6.5） |
+| 存放 | 结构、词表和许可原文在 [`Model/`](../../Packages/Toolkit/Sources/Plugins/OCR/Formula/Model/)，随应用附带；两个权重在 [`Weights/`](../../Packages/Toolkit/Tests/OCRFormulaTests/Weights/)，只作测试资源，用户用时才下载 |
 
-重做：`python convert.py <encoder_model.onnx> <decoder_model.onnx> <输出目录>`，用到 torch 2.7、coremltools 9.0、onnx；取 `encoder-q8`、`decoder-q8` 编译后放进 `Sources/Plugins/OCR/Formula/Model/`。
+重做：`python convert.py <encoder_model.onnx> <decoder_model.onnx> <输出目录>`，用到 torch 2.7、coremltools 9.0、onnx；取 `encoder-q8`、`decoder-q8` 编译，把各自的 `weights/weight.bin` 移到 `Weights/`，改名 `encoder.bin`、`decoder.bin`，其余放进 `Model/`。`Model/` 里留着权重，下载会失败。
+
+权重变了要用新标签（`model-formula-2`，已发布的附件不改不删），并改 [`FormulaSource.swift`](../../Packages/Toolkit/Sources/Plugins/OCR/Formula/FormulaSource.swift) 里的标签、大小和 SHA-256。
 
 ### 准确率
 
@@ -68,7 +71,7 @@ flowchart LR
 | 1 | 做公式识别 | — | 用户 |
 | 2 | 模型 100 MB 以下，能用系统的就用系统的 | — | 用户 |
 | 3 | 公式单独一个动作 | 系统分不出框住的是字还是公式，自动判断会把普通文字交给公式模型 | 默认，可改 |
-| 4 | 模型随应用附带 | 上级规格不做应用内下载 | 默认，可改 |
+| 4 | 模型权重用到公式时才下载 | 见[公式模型用到时才下载](../formula-model-download/spec.md) | 用户，2026-12-29 |
 | 5 | 拿不准就转校对，不直接复制 | 与取字一致；错的公式不容易看出来 | 默认，可改 |
 
 ## 验收标准
