@@ -2,7 +2,7 @@ import AppKit
 import Contracts
 import Selection
 
-/// 截图识字：框选，松手就认，结果卡留在选区下方。重新框选就认新的那一块，直到复制、转去校对或取消。
+/// 截图 OCR：框选，松手就认，结果卡留在选区下方。重新框选就认新的那一块，直到复制、转去校对或取消。
 @MainActor final class RegionFlow {
     private let selection: any SelectionService, make: (ImageRef, ContentVersion, InlineFlow.Door) -> InlineFlow
     private var session: (any SelectionSession)?

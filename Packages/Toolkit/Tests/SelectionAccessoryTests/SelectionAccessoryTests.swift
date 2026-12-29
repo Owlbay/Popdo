@@ -78,7 +78,7 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         #expect(got != nil && got?.version == nil && table.isClean)
     }
 
-    /// 识字的 `perform` 可能一直等到用户复制完才返回。
+    /// OCR 的 `perform` 可能一直等到用户复制完才返回。
     @Test func 对方的调用还没返回_卡挂上后工具栏就可用() async throws {
         let gate = Gate()
         Reader.script.perform = { [holder] call, _ throws(ActionError) in try holder.attach(for: call); await gate.wait(); return .empty }
@@ -96,7 +96,7 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         let task = try await table.open()
         Reader.script.perform = { call, _ throws(ActionError) in call.input.release(); throw .needsSetup("还没有选择服务") }
         table.click("reader.text")
-        #expect(await eventually { table.bar?.status == .failed("没有完成「识字」：还没有选择服务", again: .stay("reader.text", asks: false)) })
+        #expect(await eventually { table.bar?.status == .failed("没有完成「OCR」：还没有选择服务", again: .stay("reader.text", asks: false)) })
         Reader.script.perform = { [holder] call, _ throws(ActionError) in try holder.attach(for: call); return .empty }
         table.click("again")
         #expect(await eventually { session.accessory == "reader.text" && table.isReady } && table.bar?.status == nil)
@@ -169,7 +169,7 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
         await table.finish(task)
     }
 
-    /// 选区识字靠它等松手：移动、改大小都不发 `changes`，只能现读。
+    /// 选区 OCR 靠它等松手：移动、改大小都不发 `changes`，只能现读。
     @Test func 拖动期间说正在拖_松手后目标已是新的() async throws {
         let task = try await table.open(), overlay = try #require(table.overlay), target = session.target
         #expect(!session.isDragging && target != nil)

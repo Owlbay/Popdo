@@ -5,7 +5,7 @@ import Testing
 import ToolkitTestSupport
 
 @MainActor @Suite(.serialized) struct 编辑窗口顶栏 {
-    private static let tools = Tool.bar.map(\.title), all = tools + ["撤销", "重做", "识字", "翻译", "钉住", "保存", "更多", "复制"], own = ["复制并关闭", "-", "选图片…", "打开剪贴板图片"]
+    private static let tools = Tool.bar.map(\.title), all = tools + ["撤销", "重做", "OCR", "翻译", "钉住", "保存", "更多", "复制"], own = ["复制并关闭", "-", "选图片…", "打开剪贴板图片"]
     /// 按打开时的样子摆好，只是不放上屏幕。
     private func opened(_ tool: Tool = .pen, image: (Int, Int) = (300, 200)) throws -> Desk {
         let desk = try Desk(tool, image: image, offers: Offers.all)
@@ -19,7 +19,7 @@ import ToolkitTestSupport
     private func menu(_ desk: Desk) -> [String] { desk.bar.menu().items.map { $0.isSeparatorItem ? "-" : $0.title } }
 
     @Test(arguments: [(300, 200), (680, 5264)]) func 刚打开时全部摆在外面_互不相碰(_ image: (Int, Int)) async throws {
-        #expect(Tool.bar == [.select, .pen, .highlight, .mosaic, .redact, .arrow, .line, .rectangle, .ellipse, .text, .number, .crop])
+        #expect(Tool.bar == [.select, .pen, .highlight, .mosaic, .redact, .arrow, .line, .rectangle, .ellipse, .text, .number, .watermark, .crop])
         let desk = try opened(image: image), frames = buttons(desk).map(\.frame)
         #expect(names(desk) == Self.all && menu(desk) == Self.own)
         #expect(desk.bar.bounds.width >= desk.bar.fullWidth && zip(frames, frames.dropFirst()).allSatisfy { $0.maxX < $1.minX } && desk.bar.bounds.contains(frames.last!))
@@ -40,7 +40,7 @@ import ToolkitTestSupport
         await desk.close(); await few.close()
     }
     @Test func 变窄依次收起保存_翻译_识字_钉住_撤销重做_工具_拉宽再原样回来() async throws {
-        let desk = try opened(.select), order = [["保存"], ["翻译"], ["识字"], ["钉住"], ["撤销", "重做"]] + Self.tools.dropFirst().reversed().map { [$0] }
+        let desk = try opened(.select), order = [["保存"], ["翻译"], ["OCR"], ["钉住"], ["撤销", "重做"]] + Self.tools.dropFirst().reversed().map { [$0] }
         desk.window.contentMinSize = .zero
         var folded: [String] = [], narrowing: [CGFloat: [String]] = [:]
         let widths = Array(stride(from: desk.bar.fullWidth, through: 400, by: -4))
@@ -51,7 +51,7 @@ import ToolkitTestSupport
             #expect(outside == Self.all.filter { !gone.contains($0) } && folded.allSatisfy(gone.contains))   // 次序不变，收起的不会先回来
             folded += gone.filter { !folded.contains($0) }
             // 菜单里一项不少，次序与外面一致。
-            let groups = [Self.tools, ["撤销", "重做"], ["识字", "翻译", "钉住", "保存"]].map { $0.filter(gone.contains).map { $0 == "保存" ? "保存…" : $0 } }
+            let groups = [Self.tools, ["撤销", "重做"], ["OCR", "翻译", "钉住", "保存"]].map { $0.filter(gone.contains).map { $0 == "保存" ? "保存…" : $0 } }
             let sections = groups.prefix(2).filter { !$0.isEmpty } + [groups[2] + ["复制并关闭"], ["选图片…", "打开剪贴板图片"]]
             #expect(menu(desk) == Array(sections.joined(separator: ["-"])))
         }

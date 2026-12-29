@@ -93,15 +93,16 @@ import Testing
         #expect(Self.inputCalls(in: "event.post(tap: .cghidEventTap)", isScrollService: false, isInsertion: false).isEmpty)
     }
 
-    /// 能装全局监听的就这三处（快捷键整表规格第 8 节）。多一处，就多一个能看到用户在别的应用里做什么的地方。
+    /// 能装全局监听的就这四处（快捷键整表规格第 8 节）。多一处，就多一个能看到用户在别的应用里做什么的地方。
     static let monitorHome = "Packages/Toolkit/Sources/Services/CommandHold/ModifierMonitor.swift"
-    static let monitorFiles: Set = [monitorHome, "Packages/Toolkit/Sources/Plugins/Windows/Layout/System/PointerEvents.swift", "App/ContentIntake/PanelDismissal.swift"]
+    static let monitorFiles: Set = [monitorHome, "Packages/Toolkit/Sources/Plugins/Windows/Layout/System/PointerEvents.swift", "App/ContentIntake/PanelDismissal.swift",
+                                    "Packages/Toolkit/Sources/Plugins/Capture/Shelf/ShelfEnvironment.swift"]
     /// 长按 ⌘ 的那个监听不合规矩的地方：掩码只有修饰键变化，不收按键，不用拦截器（KEY-04）。
     static func monitorFaults(in text: String) -> [String] {
         let calls = text.ranges(of: "addGlobalMonitorForEvents").count, narrow = text.ranges(of: "addGlobalMonitorForEvents(matching: .flagsChanged)").count
         return ["keyDown", "keyUp", "tapCreate"].filter { text.localizedCaseInsensitiveContains($0) } + (calls == 1 && narrow == 1 ? [] : ["掩码"])
     }
-    @Test func 全局监听只许出现在三个文件里() throws {
+    @Test func 全局监听只许出现在列出的文件里() throws {
         let root = Self.app.deletingLastPathComponent(), prefix = root.standardizedFileURL.path + "/"
         var found: Set<String> = [], seen = 0
         for directory in [Self.sources, Self.app] {
@@ -113,7 +114,7 @@ import Testing
                 found.insert(path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path)
             }
         }
-        #expect(seen > 100 && found == Self.monitorFiles)       // 三处都要找得到，目录写错时不至于空跑
+        #expect(seen > 100 && found == Self.monitorFiles)       // 每处都要找得到，目录写错时不至于空跑
         #expect(Self.monitorFaults(in: try String(contentsOf: root.appending(path: Self.monitorHome), encoding: .utf8)) == [])
     }
     @Test func 长按的监听多收一样都查得出() {

@@ -15,11 +15,13 @@ import Words
     private let startedAt: Date, services: Services, onClose: (LongResult) -> Void
     private(set) var view: DoneView?, window: (any DonePresenting)?
     private var saving: Task<Result<Void, ActionError>, Never>?, copying: Task<Void, Never>?, handing: Task<Void, Never>?, drawing: Task<Void, Never>?
+    /// 「截图收场」每个结果只通知一次。
+    private var isAnnounced = false, announcing: Task<Void, Never>?
     /// 正开着的询问；同时只有一个。
     private var asking: Task<Void, Never>?, fading: Task<Void, Never>?, closing: Task<Void, Never>?, watch: Subscription?
     var isClosed: Bool { closing != nil }
     var isUnsaved: Bool { savedURL == nil && !isCopied && !isClosed }
-    /// 只有一张时才能复制、编辑、钉住、识字：那几处都按单张图处理，单张上限是规格定的。
+    /// 只有一张时才能复制、编辑、钉住、OCR：那几处都按单张图处理，单张上限是规格定的。
     private var isSingle: Bool { picture.parts.count == 1 }
 
     init(_ picture: LongPicture, _ source: ContentSource, startedAt: Date, _ services: Services, onClose: @escaping (LongResult) -> Void) {
@@ -46,7 +48,7 @@ import Words
     }
     private var offered: [ActionID]?
     private func arrange() {
-        // 截图自己的排在前面，照画板的次序：编辑、钉住、识字。
+        // 截图自己的排在前面，照画板的次序：编辑、钉住、OCR。
         let found = isSingle ? services.handoff?.actions(at: .resultPanel, for: .image, target: nil) ?? [] : [], others = found.filter(Self.isOwn) + found.filter { !Self.isOwn($0) }
         guard others.map(\.id) != offered else { return }   // 不相干的变化不重建，免得丢了键盘焦点
         offered = others.map(\.id)
@@ -75,9 +77,23 @@ import Words
                 defer { image.release() }
                 try await services.clipboard.write(.image(image))
                 isCopied = true
+                announce(image)
                 say(.init(.done, tr("已复制")), fades: true)
             } catch { fail(tr("没有复制"), error) }
             copying = nil
+        }
+    }
+    private func announce(_ image: ImageRef) {
+        guard !isAnnounced else { return }
+        isAnnounced = true
+        services.handoff?.announceCaptured(image, from: services.owner)
+    }
+    /// 保存是分条写盘的，手里没有整张。有人要才另外合成一张，保存不等它。
+    private func announceSaved() {
+        guard !isAnnounced, announcing == nil, services.handoff?.actions(at: .captured, for: .image, target: nil).isEmpty == false else { return }
+        announcing = Task {
+            if let image = try? await compose() { announce(image); image.release() }
+            announcing = nil
         }
     }
     private func handOff(_ action: ActionDescriptor) {
@@ -139,6 +155,7 @@ import Words
                 let saved = isSingle ? [try await saveOne(folder)] : try await saveParts(parts, folder)
                 savedURL = saved[0]
                 say(.init(.done, tr("已保存"), buttons: [.init(tr("在访达中显示"), isPrimary: false) { [files = services.files] in files.reveal(saved) }]))
+                if isSingle { announceSaved() }
                 return .success(())
             } catch {
                 say(nil)
@@ -249,7 +266,7 @@ import Words
             closing = Task {
                 _ = await saving?.value
                 await copying?.value; await drawing?.value
-                await handing?.value
+                await handing?.value; await announcing?.value   // 存完就关的，等合成好交出去再删分块
                 await page?.close()
                 picture.release()
                 onClose(self)
@@ -260,7 +277,7 @@ import Words
             window = nil; view = nil
             source.close()
         }
-        if !services.owner.isActive { handing?.cancel() }   // 停用时不等对方做完
+        if !services.owner.isActive { handing?.cancel(); announcing?.cancel() }   // 停用时不等对方做完
         await closing?.value
     }
 }

@@ -60,7 +60,7 @@ private struct NoSecrets: SecretStore {
         let change = board.changeCount
         _ = try await app.center.start(Invocation(action: "ocr.text.clipboard", source: .menu)).value.get()
         let controller = try #require(windows.first), window = controller.window, model = controller.model
-        #expect(window.isVisible && window.frame.size == CGSize(width: 900, height: 440) && window.title == "识字 剪贴板")
+        #expect(window.isVisible && window.frame.size == CGSize(width: 900, height: 440) && window.title == "OCR 剪贴板")
         #expect(await eventually { window.isKeyWindow })
         // 第一次识别可能要十几秒。
         for _ in 0..<40 where model.phase != .ready { _ = await eventually { model.phase == .ready } }

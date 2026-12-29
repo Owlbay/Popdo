@@ -217,13 +217,13 @@ import ToolkitTestSupport
     @Test func 每一类行的去处() async throws {
         let covering = system("聚焦", KeyCombo(40, .command), "聚焦")
         let model = try await Desk(FakeDirectory(
-            [own("区域截图", area), own("截图翻译", jay, .featureOff(.init(id: "translate.panel", title: "翻译"))), own("截图识字", save, .needs([.init(id: "ocr.vision", title: "识字")])),
+            [own("区域截图", area), own("截图翻译", jay, .featureOff(.init(id: "translate.panel", title: "翻译"))), own("截图 OCR", save, .needs([.init(id: "ocr.vision", title: "OCR")])),
              own("朗读", KeyCombo(15, [.control, .command]), .needs([]))],
             fixed: [fixed("复制", "截图选区", KeyCombo(36)), fixed("更多动作", "搜索", KeyCombo(40, .command))],
             system: [covering, service("新建备忘录", KeyCombo(45, [.control, .command])), service("加入清单", area)],
             menu: [menu("新建", "文件", on: KeyCombo(45, .command)), menu("全选同类", "编辑", on: area), menu("成组", "排列", on: KeyCombo(40, .command))])).open()
         let expected: [(String, Destination?)] = [
-            ("区域截图", .edit("demo.区域截图")), ("截图翻译", .enable("translate.panel")), ("截图识字", .enable("ocr.vision")), ("朗读", .edit("demo.朗读")),
+            ("区域截图", .edit("demo.区域截图")), ("截图翻译", .enable("translate.panel")), ("截图 OCR", .enable("ocr.vision")), ("朗读", .edit("demo.朗读")),
             ("复制 · 截图选区", nil), ("更多动作 · 搜索", .systemSettings(covering)), ("聚焦", .systemSettings(covering)),
             ("新建", nil), ("全选同类", .edit("demo.区域截图")), ("成组", .systemSettings(covering)), ("加入清单", .edit("demo.区域截图")),
         ]
@@ -233,7 +233,7 @@ import ToolkitTestSupport
         }
         try model.pick("新建备忘录")
         #expect(model.destination?.title == "打开系统设置")
-        #expect(model.row("朗读")?.reason == "缺少它需要的功能" && model.row("截图识字")?.reason == "需要识字" && model.row("更多动作 · 搜索")?.reason == "被系统盖住" && model.row("加入清单")?.reason == "被「区域截图」盖住")
+        #expect(model.row("朗读")?.reason == "缺少它需要的功能" && model.row("截图 OCR")?.reason == "需要 OCR" && model.row("更多动作 · 搜索")?.reason == "被系统盖住" && model.row("加入清单")?.reason == "被「区域截图」盖住")
     }
     @Test func 前往各走各的入口_然后收起() async throws {
         for (title, target) in [("区域截图", RevealTarget.shortcut("demo.区域截图")), ("截图翻译", .component("translate.panel"))] {

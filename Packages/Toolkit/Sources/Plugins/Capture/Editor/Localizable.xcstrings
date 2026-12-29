@@ -122,6 +122,16 @@
         }
       }
     },
+    "不透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opacity"
+          }
+        }
+      }
+    },
     "中" : {
       "localizations" : {
         "en" : {
@@ -252,6 +262,17 @@
         }
       }
     },
+    "单条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Single"
+          }
+        }
+      },
+      "comment" : "水印的排法：居中一条"
+    },
     "原来的屏幕位置已经不在" : {
       "localizations" : {
         "en" : {
@@ -353,6 +374,16 @@
         }
       }
     },
+    "在窗口中编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Up in Window"
+          }
+        }
+      }
+    },
     "复制" : {
       "localizations" : {
         "en" : {
@@ -414,6 +445,16 @@
         }
       }
     },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "实际大小" : {
       "localizations" : {
         "en" : {
@@ -423,6 +464,17 @@
           }
         }
       }
+    },
+    "密" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tight"
+          }
+        }
+      },
+      "comment" : "水印平铺时的间隔，旁白念的"
     },
     "小" : {
       "localizations" : {
@@ -463,6 +515,17 @@
           }
         }
       }
+    },
+    "平铺" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiled"
+          }
+        }
+      },
+      "comment" : "水印的排法：铺满整张图"
     },
     "当前工具：%@，%lld 个标注" : {
       "localizations" : {
@@ -600,6 +663,27 @@
         }
       }
     },
+    "排法" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrangement"
+          }
+        }
+      }
+    },
+    "描边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outline"
+          }
+        }
+      },
+      "comment" : "水印的字外加一圈反差色"
+    },
     "撤销" : {
       "localizations" : {
         "en" : {
@@ -650,6 +734,16 @@
         }
       },
       "comment" : "马赛克是框选还是涂抹"
+    },
+    "显示水印" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Watermark"
+          }
+        }
+      }
     },
     "更多" : {
       "localizations" : {
@@ -792,6 +886,26 @@
         }
       }
     },
+    "水印" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watermark"
+          }
+        }
+      }
+    },
+    "水印文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watermark Text"
+          }
+        }
+      }
+    },
     "没有保存" : {
       "localizations" : {
         "en" : {
@@ -808,6 +922,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t Copy"
+          }
+        }
+      }
+    },
+    "没有完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Finish"
           }
         }
       }
@@ -889,6 +1013,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pen"
+          }
+        }
+      }
+    },
+    "疏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wide"
+          }
+        }
+      },
+      "comment" : "水印平铺时的间隔，旁白念的"
+    },
+    "疏密" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spacing"
           }
         }
       }
@@ -1160,6 +1305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move Lower-Right Crop Corner Left"
+          }
+        }
+      }
+    },
+    "输入水印文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
           }
         }
       }

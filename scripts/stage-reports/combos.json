@@ -5,6 +5,7 @@
     {"id": "capture.shot", "plugin": "capture", "title": "截图 · 截图", "stage": "P0", "isOnByDefault": true, "modules": ["CaptureShot"]},
     {"id": "capture.editor", "plugin": "capture", "title": "截图 · 编辑", "stage": "P0", "isOnByDefault": true, "modules": ["CaptureEditor"]},
     {"id": "capture.pin", "plugin": "capture", "title": "截图 · 贴图", "stage": "P0", "isOnByDefault": true, "modules": ["CapturePin"]},
+    {"id": "capture.shelf", "plugin": "capture", "title": "截图 · 拖放架", "stage": "P2", "isOnByDefault": false, "modules": ["CaptureShelf"]},
     {"id": "capture.scroll", "plugin": "capture", "title": "截图 · 长截图", "stage": "P2", "isOnByDefault": false, "modules": ["CaptureScroll"]},
     {"id": "clipboard.history", "plugin": "clipboard", "title": "剪贴板 · 历史", "stage": "P0", "isOnByDefault": false, "modules": ["ClipboardHistory"]},
     {"id": "ocr.text", "plugin": "ocr", "title": "识字 · 识字", "stage": "P0", "isOnByDefault": true, "modules": ["OCRVision", "OCRQuickCopy", "OCRExternal"]},

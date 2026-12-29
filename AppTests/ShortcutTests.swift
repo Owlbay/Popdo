@@ -25,7 +25,7 @@ import Testing
 
 /// 像 OCR：一个要识别能力的组合动作，识别能力由另一个组件提供。
 @MainActor private final class Reader: Component {
-    nonisolated static let manifest = ComponentManifest(id: "demo.reader", title: "识字", enabledByDefault: true, actions: [
+    nonisolated static let manifest = ComponentManifest(id: "demo.reader", title: "OCR", enabledByDefault: true, actions: [
         ActionDescriptor(id: "demo.read", title: "取字", suggestedKey: KeyCombo(15, [.control, .command])),
     ], provides: ["demo.text"])
     init(context: ComponentContext) throws(ActionError) {}
@@ -224,8 +224,8 @@ import Testing
         let app = try launch(["demo.shot": t, "demo.words": free]), model = app.shortcuts
         try await app.runtime.disable(["demo.reader"])
         #expect(keys.combos == [free] && badges(app) == ["文字翻译": "⌃⌥⌘G"] && app.shortcut("demo.shot") == nil)
-        #expect(model.row("demo.shot")?.status == .paused("需要识字", enable: "demo.reader") && model.row("demo.shot")?.binding?.combo == t)
-        #expect(model.row("demo.read")?.status == .paused("识字未开启", enable: "demo.reader"))      // 与「没有绑定」分得开
+        #expect(model.row("demo.shot")?.status == .paused("需要 OCR", enable: "demo.reader") && model.row("demo.shot")?.binding?.combo == t)
+        #expect(model.row("demo.read")?.status == .paused("OCR 未开启", enable: "demo.reader"))      // 与「没有绑定」分得开
         keys.press(free); #expect(await eventually { Translator.performed == ["demo.words"] })
 
         keys.occupied = [t]                                                                             // 停用期间被别的应用拿走
@@ -477,7 +477,7 @@ import Testing
     @Test func 按名称_功能_组合键查找() throws {
         let app = try launch(["host.search": j, "demo.read": free]), model = app.shortcuts
         func found(_ query: String) -> [ActionID] { model.query = query; return model.visibleGroups.flatMap(\.rows).map(\.id) + model.visibleFixed.flatMap(\.rows).map(\.id) }
-        #expect(found("取字") == ["demo.read"] && found("识字") == ["demo.read"] && found("文字").count >= 4)
+        #expect(found("取字") == ["demo.read"] && found("OCR") == ["demo.read"] && found("文字").count >= 4)
         for query in ["⌃⌘J", "ctrl+cmd+j", "control command J", "cmd-ctrl-j"] { #expect(found(query) == ["host.search"], "\(query)") }
         #expect(found("⌃⌥") == ["demo.read"] && found("⌘K") == ["host.search.actions"] && found("⌃⌘K").isEmpty)
         #expect(!found("j").contains("host.search") && found("j").contains("demo.shot"))                // 单个字母按名称找：jie tu fan yi
@@ -838,12 +838,12 @@ import Testing
 
     @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() {
         let app = launch(Composition.registrations(only: "capture", "clipboard")), model = app.shortcuts
-        #expect(model.groups.map(\.title) == ["Popdo", "截图", "剪贴板"] && bindable(app).count == 19)
+        #expect(model.groups.map(\.title) == ["Popdo", "截图", "剪贴板"] && bindable(app).count == 22)
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         #expect(model.categories.map(\.title) == ["查找", "图片", "其他"])
         #expect(model.categories.map { $0.rows.map(\.title) } == [
             ["搜索", "剪贴板历史", "暂停或继续记录"],
-            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "长截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
+            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "长截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "显示或隐藏拖放架", "用键盘操作拖放架", "清空拖放架", "编辑剪贴板图片", "打开图片编辑…"],
             ["设置…", "管理功能…"],
         ])
         model.query = "截图"
@@ -856,7 +856,7 @@ import Testing
         #expect(titles == ["查找", "图片", "语言", "录制", "窗口", "鼠标", "其他"].filter(titles.contains))      // 「鼠标」是没有映射的功能，用自己的名字作组名
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         for group in model.groups where group.id != "host" {
-            model.query = group.title                                                                    // 名称里恰好有这个词的别家动作也会在，如「截图识字」
+            model.query = group.title                                                                    // 名称里恰好有这个词的别家动作也会在，如「截图 OCR」
             #expect(Set(model.visibleGroups.flatMap(\.rows).map(\.id)).isSuperset(of: group.rows.map(\.id)), "\(group.title)")
         }
     }
@@ -959,9 +959,9 @@ import Testing
         #expect(rows?.map(\.id) == ["k.left", "k.close", "k.shut"] && rows?.map(\.combos.count) == [2, 2, 1])
     }
     @Test func 两列与画板一致() {
-        // 画板上只有搜索与截图的键，没有画后来的长截图。
+        // 画板上只有搜索与截图的键，没有画后来的长截图与拖放架。
         let app = Self.launch(folder, Composition.registrations(only: "capture"))
-        #expect(FixedKeysPage.columns(app.shortcuts.fixed.filter { $0.id != "scrollResult" }).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
+        #expect(FixedKeysPage.columns(app.shortcuts.fixed.filter { $0.id != "scrollResult" && $0.id != "shelf" }).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
         #expect(FixedKeysPage.columns([]) == [[], []])
     }
     @Test func 界面再多也依次排进两列_一个不少() {

@@ -8,7 +8,7 @@ import Testing
 import ToolkitTestSupport
 
 @MainActor @Suite(.serialized) struct 流程 {
-    // MARK: 截图识字
+    // MARK: 截图 OCR
 
     @Test func 按Esc_断屏都不留东西() async throws {
         for leave in [{ (selection: FakeSelection) in selection.pressEscape() }, { $0.loseDisplay() }] {
@@ -66,7 +66,7 @@ import ToolkitTestSupport
         #expect(await eventually { desk.model.phase == .ready })
         let controller = ReviewController(desk.model, cascade: 0) {}
         controller.announce = { _ in }
-        #expect(controller.window.title == "识字 收据.png")
+        #expect(controller.window.title == "OCR 收据.png")
     }
 
     // MARK: 别处交来的
@@ -121,6 +121,17 @@ import ToolkitTestSupport
         image.release()
     }
 
+    @Test func 交给翻译的行里没有二维码() async throws {
+        let desk = Desk()
+        try await desk.open()
+        var found = Recognition.of(["Scan me"]); found.lines.append(OcrLine(id: 1, "https://example.com", confidence: 1, isCode: true))
+        desk.engine.result = .success(found)
+        let image = try desk.image(), content = try await desk.stand!.perform(Invocation(action: OcrID.lines, source: .pipeline, input: .image(try image.transferred(to: desk.bench.ledger.host))))
+        guard case .lines(let lines) = content else { Issue.record("没有给出行"); return }
+        #expect(lines.map(\.text) == ["Scan me"])
+        image.release()
+    }
+
     // MARK: 给框选取字
 
     @Test func 取字拿到只用本机的识别与校对入口() async throws {
@@ -139,7 +150,7 @@ import ToolkitTestSupport
     @Test func 清单与设计一致() {
         let manifest = OcrComponent.manifest
         #expect(manifest.id == "ocr.text" && manifest.enabledByDefault && manifest.provides == ["ocr.text"] && manifest.background == nil && manifest.storedData.isEmpty)
-        #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图识字", "框选取字并复制", "识别剪贴板图片"])
+        #expect(manifest.actions.filter { $0.entries.contains(.menu) }.sorted { $0.placement.order < $1.placement.order }.map(\.title) == ["截图 OCR", "框选取字并复制", "识别剪贴板图片"])
         #expect(manifest.actions.filter { $0.entries.contains(.search) }.map(\.id) == [OcrID.region, OcrID.quickCopy, OcrID.clipboard])
         #expect(manifest.actions.filter { !$0.permissions.isEmpty }.map(\.id) == [OcrID.region, OcrID.quickCopy])
         let collect = manifest.actions.first { $0.id == OcrID.recognize }

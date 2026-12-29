@@ -442,7 +442,7 @@ extension Registration {
 - 有贴图才订阅 `SystemEvents`，最后一张关闭即取消；测试断言停用后 `observerCount` 为 0。
 - 保存只标记 `saved`，**不关窗**，关窗只在用户关闭或 `shutdown()`。样例已有「第二张保存失败，两张都还在」的测试。
 - 断屏时把窗口收回仍在线的屏幕。复制给出原分辨率合成图，不带透明度。
-- 「再次编辑」来自 `handoff.actions(at: .pinMenu, …)`，编辑器停用时自然消失。
+- 贴图工具条的铅笔取 `handoff.actions(at: .pinInline, …)` 的第一项（没有时照旧取 `.pinMenu` 的第一项），菜单里的「在窗口中编辑」取自 `.pinMenu`；编辑器停用时都自然消失。
 - 从剪贴板钉住是单独一个动作（`requires: [.clipboard]`，`effects: [.readsClipboard]`），样例里没有，需要补上。
 
 ## 9. 测试约定

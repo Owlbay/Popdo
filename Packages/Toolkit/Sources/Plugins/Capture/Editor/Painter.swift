@@ -18,6 +18,8 @@ struct Painter {
         context.interpolationQuality = interpolation
         context.drawTopLeft(image, in: CGRect(origin: .zero, size: size))
         for layer in Mark.Layer.allCases {
+            // 遮挡必须最后画，水印也不能压在它上面。
+            if layer == .redaction, let watermark = document.watermark { draw(watermark, over: document.crop ?? CGRect(origin: .zero, size: size), in: context) }
             for mark in document.marks where mark.layer == layer && mark.id != omitting && mark.bounds.intersects(clip) {
                 context.saveGState()
                 draw(mark, in: context)
@@ -67,6 +69,56 @@ struct Painter {
             // 边缘取整并关掉抗锯齿：任何一个被碰到的像素都完全盖住，不留半透明的边。
             context.setShouldAntialias(false)
             context.fill(rect.integral)
+        }
+    }
+    /// 每条的位置只由 `area` 决定，与这次重画哪一块无关，分块重画才拼得起来。
+    /// - Parameter area: 裁剪后的范围。正在重新裁剪时画面比它大，外面也接着铺。
+    private func draw(_ watermark: Watermark, over area: CGRect, in context: CGContext) {
+        let clip = context.boundingBoxOfClipPath.intersection(CGRect(origin: .zero, size: size))
+        guard !clip.isEmpty else { return }
+        func layout(_ ink: Ink) -> TextLayout {
+            let layout = TextLayout(TextBlock(origin: .zero, string: watermark.text, wrap: 1e6), size: watermark.size, ink: ink)
+            _ = layout.used
+            // 收到正好一行宽：从右往左写的文字靠右排，不收就落在很远的地方。
+            layout.container.size.width = ceil(layout.manager.usedRect(for: layout.container).width) + 1
+            return layout
+        }
+        var layers = [layout(watermark.ink)]
+        if watermark.isOutlined {
+            // 描边跨在笔画边上，先画它再盖上字，只露出外面那一半。
+            let outline = layout(watermark.ink.isLight ? .black : .white)
+            outline.storage.addAttribute(.strokeWidth, value: 14, range: NSRange(location: 0, length: outline.storage.length))
+            layers.insert(outline, at: 0)
+        }
+        let box = layers[0].used, reach = watermark.size / 2   // 描边和个别字形会伸出排版框
+        func draw(_ origin: CGPoint, _ turn: CGAffineTransform) {
+            let bounds = CGRect(origin: origin, size: box).insetBy(dx: -reach, dy: -reach)
+            guard bounds.applying(turn).intersects(clip) else { return }
+            context.beginTransparencyLayer(in: bounds, auxiliaryInfo: nil)   // 描边和字合在一起变淡，不互相透出来
+            layers.forEach { $0.draw(at: origin, in: context) }
+            context.endTransparencyLayer()
+        }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setAlpha(watermark.opacity)
+        context.setLineJoin(.round)
+        switch watermark.arrangement {
+        case .single:
+            let turn = CGAffineTransform(translationX: area.midX, y: area.midY).rotated(by: Watermark.angle)
+            context.concatenate(turn)
+            draw(CGPoint(x: -box.width / 2, y: -box.height / 2), turn)
+        case .tiled:
+            // 第一条的左下角转过去会伸到左边外面，往右让出这一截，它就完整地贴着左上角。
+            let turn = CGAffineTransform(translationX: area.minX + box.height * sin(Watermark.angle), y: area.minY).rotated(by: Watermark.angle)
+            context.concatenate(turn)
+            let step = CGSize(width: box.width + watermark.gap, height: box.height + watermark.gap)
+            let reached = clip.applying(turn.inverted()).insetBy(dx: -reach, dy: -reach)
+            for row in Int(floor((reached.minY - box.height) / step.height))...Int(ceil(reached.maxY / step.height)) {
+                let shift = row.isMultiple(of: 2) ? 0 : step.width / 2
+                for column in Int(floor((reached.minX - box.width - shift) / step.width))...Int(ceil((reached.maxX - shift) / step.width)) {
+                    draw(CGPoint(x: CGFloat(column) * step.width + shift, y: CGFloat(row) * step.height), turn)
+                }
+            }
         }
     }
     private func mosaic(_ block: Int, in context: CGContext) {

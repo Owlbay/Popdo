@@ -152,7 +152,7 @@ public struct ActionDescriptor: Sendable, Identifiable {
     /// true：屏幕位置是输入的一部分（实时采集、排窗），执行前由路由复核目标。
     /// false：带来的位置只是摆放提示，失效也不影响执行。
     public var usesTarget: Bool
-    /// true：结果跟随源内容，源版本一变就作废（识字、译文）。false：交接完成即独立（贴图、编辑）。
+    /// true：结果跟随源内容，源版本一变就作废（OCR、译文）。false：交接完成即独立（贴图、编辑）。
     public var followsSource: Bool
     public var entries: Set<EntryID>
     public var scope: ScopeID
@@ -182,6 +182,8 @@ public struct ActionDescriptor: Sendable, Identifiable {
     public var prefersHold: Bool
     /// 从选区工具栏交接给它之后选区不收场，结果以附属卡留在选区里。这样的动作须 `followsSource: true`。
     public var staysInSelection: Bool
+    /// 接手后由它显示这张图，来源随即收起，屏幕上不留两张一样的（钉住）。只用于交接完成即独立的动作，即 `followsSource: false`。
+    public var replacesSource: Bool
     /// 开关类动作：它等于本组件某条 `Activity.control` 时，菜单里这一行打勾。暂停、取消这类不要写。
     public var isToggle: Bool
     /// 其他界面语言里的名称与别名，只供搜索。不能放进 `aliases`：那里的字会写成、念成「也叫…」。
@@ -198,7 +200,7 @@ public struct ActionDescriptor: Sendable, Identifiable {
                 effects: Set<Effect> = [], placement: Placement = .init(.more, 100),
                 suggestedKey: KeyCombo? = nil,
                 failureTitle: String? = nil, entryTitles: [EntryID: String] = [:],
-                prefersHold: Bool = false, staysInSelection: Bool = false, isToggle: Bool = false) {
+                prefersHold: Bool = false, staysInSelection: Bool = false, replacesSource: Bool = false, isToggle: Bool = false) {
         self.id = id; self.version = version; self.formerIDs = formerIDs
         self.title = title; self.aliases = aliases; self.symbol = symbol
         self.accepts = accepts; self.produces = produces
@@ -208,7 +210,7 @@ public struct ActionDescriptor: Sendable, Identifiable {
         self.onRepeat = onRepeat; self.controls = controls
         self.effects = effects; self.placement = placement; self.suggestedKey = suggestedKey
         self.failureTitle = failureTitle; self.entryTitles = entryTitles
-        self.prefersHold = prefersHold; self.staysInSelection = staysInSelection; self.isToggle = isToggle
+        self.prefersHold = prefersHold; self.staysInSelection = staysInSelection; self.replacesSource = replacesSource; self.isToggle = isToggle
     }
     /// - Parameter aliases: 与名称相同的不算。几个动作的中文别名一样、英文不一样时，把名称也写在里面，翻译表里就各有一条。
     public init(id: ActionID, version: Int = 1, formerIDs: [ActionID] = [], title: Name,
@@ -222,12 +224,12 @@ public struct ActionDescriptor: Sendable, Identifiable {
                 effects: Set<Effect> = [], placement: Placement = .init(.more, 100),
                 suggestedKey: KeyCombo? = nil,
                 failureTitle: String? = nil, entryTitles: [EntryID: String] = [:],
-                prefersHold: Bool = false, staysInSelection: Bool = false, isToggle: Bool = false) {
+                prefersHold: Bool = false, staysInSelection: Bool = false, replacesSource: Bool = false, isToggle: Bool = false) {
         self.init(id: id, version: version, formerIDs: formerIDs, title: title.text, aliases: aliases?.words.filter { $0 != title.text } ?? [], symbol: symbol,
                   accepts: accepts, produces: produces, usesTarget: usesTarget, followsSource: followsSource,
                   entries: entries, scope: scope, role: role, triggers: triggers, requires: requires, permissions: permissions,
                   onRepeat: onRepeat, controls: controls, effects: effects, placement: placement, suggestedKey: suggestedKey,
-                  failureTitle: failureTitle, entryTitles: entryTitles, prefersHold: prefersHold, staysInSelection: staysInSelection, isToggle: isToggle)
+                  failureTitle: failureTitle, entryTitles: entryTitles, prefersHold: prefersHold, staysInSelection: staysInSelection, replacesSource: replacesSource, isToggle: isToggle)
         searchNames = SearchNames(title, aliases)
     }
 

@@ -268,7 +268,7 @@ private struct TwoTone: StillCapture {
     }
 }
 
-/// 正式登记的截图、识字、翻译与录制全开着时工具条摆成什么样。窗口不上屏，也不真的截、不真的录。
+/// 正式登记的截图、OCR、翻译与录制全开着时工具条摆成什么样。窗口不上屏，也不真的截、不真的录。
 @MainActor @Suite(.serialized) final class 截图工具条 {
     private let folder = temporaryFolder(), app: Composition
     private var session: ActiveSelection?, width: CGFloat = 1024
@@ -309,13 +309,26 @@ private struct TwoTone: StillCapture {
         func find(_ view: NSView) -> [ToolButton] { view.isHidden ? [] : (view as? ToolButton).map { [$0] } ?? view.subviews.flatMap(find) }
         return overlay?.toolbar.map(find) ?? []
     }
-    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "裁剪", "识字", "翻译", "钉住", "长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
+    private static let tools = ["画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "OCR", "翻译", "钉住", "长截图", "录屏", "录动图", "保存…", "3 秒后重拍", "5 秒后重拍"]
 
     @Test(arguments: [1024.0, 1280]) func 全部组件开着_都摆在外面_次序照规格_没有更多(_ width: Double) async throws {
         self.width = width
+        try await app.runtime.disable(["capture.shelf"])   // 画板上没有拖放架，它另查
         let task = try await open(), bar = try #require(overlay?.toolbar)
         #expect(buttons.map(\.toolTip) == Self.tools + ["取消（Esc）", "复制（⏎）"])
         #expect(bar.frame.width <= 1004 && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
+        session?.close()
+        _ = await task.value
+    }
+    /// 默认关的拖放架开了，多一个按钮，排在「钉住」后面：1024 宽放不下，两个延时重拍收进「更多」；1280 宽都还在外面。
+    @Test(arguments: [(1024.0, 1004.0), (1280, 1015)]) func 拖放架也开着_排在钉住后面_窄屏重拍收进更多(_ width: Double, _ most: Double) async throws {
+        self.width = width
+        var tools = Self.tools
+        tools.insert("放上拖放架", at: try #require(tools.firstIndex(of: "钉住")) + 1)
+        if width == 1024 { tools = tools.dropLast(2) + ["更多"] }
+        let task = try await open(), bar = try #require(overlay?.toolbar)
+        #expect(buttons.map(\.toolTip) == tools + ["取消（Esc）", "复制（⏎）"])
+        #expect(bar.frame.width <= most && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
         session?.close()
         _ = await task.value
     }

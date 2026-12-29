@@ -20,6 +20,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
     let canvas: Canvas
     /// Esc 没有别的可退时，请求关闭窗口。
     var onEscape: () -> Void = {}
+    /// 单字母键选得到的工具。
+    var tools = Tool.allCases
     private var gesture = Gesture.none
     private var typing: (view: NSTextView, layout: TextLayout, undo: UndoManager)?
     /// 指针停在哪里，只用来放编号的预影；离开画布或按下后为空。
@@ -37,6 +39,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         canvas.endTyping = { [weak self] in self?.endTyping() }
         canvas.restyleTyping = { [weak self] in self?.restyleTyping() }
         canvas.updateGhost = { [weak self] in self?.updateGhost() }
+        canvas.takeFocus = { [weak self] in if let self { window?.makeFirstResponder(self) } }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(tr("画布"))
@@ -307,6 +310,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         switch canvas.tool {
         case .select: return canvas.mark(at: location, tolerance: tolerance) == nil ? .arrow : .openHand
         case .text: return .iBeam
+        case .watermark: return .arrow   // 在图上拖不出东西
         default: return .crosshair
         }
     }
@@ -340,7 +344,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
                     : Self.shifted(rect, by: offset, within: canvas.full))
             } else if canvas.selection != nil, isPlain { canvas.nudge(offset) } else { super.keyDown(with: event) }
         default:
-            if isPlain, let key = event.charactersIgnoringModifiers?.uppercased(), let tool = Tool.allCases.first(where: { $0.key.name == key }) { canvas.select(tool) }
+            if isPlain, let key = event.charactersIgnoringModifiers?.uppercased(), let tool = tools.first(where: { $0.key.name == key }) { canvas.select(tool) }
             else { super.keyDown(with: event) }
         }
         window?.invalidateCursorRects(for: self)
@@ -461,21 +465,25 @@ final class CanvasScrollView: NSScrollView {
     private let scale: CGFloat
     /// 图像四周的留白：上面放得下样式条，下面放得下缩放条与提示。换工具时不变，图像不会跳。
     static let margins = NSEdgeInsets(top: 70, left: 20, bottom: 60, right: 20)
+    fileprivate let margins: NSEdgeInsets
+    /// 固定的放大率。盖在贴图上时用：图像从左上角起与贴图重合，不留白、不滚动、不缩放。
+    private let fixed: CGFloat?
     var canvasView: CanvasView { content }
 
-    init(_ content: CanvasView) {
-        self.content = content
+    init(_ content: CanvasView, fixed: CGFloat? = nil) {
+        self.content = content; self.fixed = fixed
         scale = content.canvas.backdrop.base.scale
+        margins = fixed == nil ? Self.margins : NSEdgeInsets()
         super.init(frame: .zero)
-        contentView = CenteringClipView()
+        contentView = fixed == nil ? CenteringClipView() : NSClipView()
         drawsBackground = false   // 底色与图像的阴影在它后面，不跟着缩放
-        hasVerticalScroller = true; hasHorizontalScroller = true; autohidesScrollers = true
+        hasVerticalScroller = fixed == nil; hasHorizontalScroller = fixed == nil; autohidesScrollers = true
         automaticallyAdjustsContentInsets = false
-        contentInsets = Self.margins
-        scrollerInsets = NSEdgeInsets(top: -Self.margins.top, left: -Self.margins.left, bottom: -Self.margins.bottom, right: -Self.margins.right)   // 滚动条仍贴着窗口边
-        allowsMagnification = true
-        maxMagnification = 16 / scale
-        minMagnification = 0.02 / scale
+        contentInsets = margins
+        scrollerInsets = NSEdgeInsets(top: -margins.top, left: -margins.left, bottom: -margins.bottom, right: -margins.right)   // 滚动条仍贴着窗口边
+        allowsMagnification = fixed == nil
+        maxMagnification = max(16 / scale, fixed ?? 0)
+        minMagnification = min(0.02 / scale, fixed ?? .infinity)
         documentView = content
         content.onLayout = { [weak self] in self?.contentDidResize() }
         for name in [NSScrollView.willStartLiveMagnifyNotification, NSScrollView.didEndLiveMagnifyNotification] {
@@ -485,6 +493,9 @@ final class CanvasScrollView: NSScrollView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     @objc private func magnified() { isFitting = false; report() }
     private func report() { onZoom(magnification * scale); content.needsDisplay = true }
+    override func scrollWheel(with event: NSEvent) { if fixed == nil { super.scrollWheel(with: event) } }
+    override func magnify(with event: NSEvent) { if fixed == nil { super.magnify(with: event) } }
+    override func smartMagnify(with event: NSEvent) { if fixed == nil { super.smartMagnify(with: event) } }
 
     /// 四周留白（contentInsets）那一圈系统不当成内容，放大后露在那里的图像会点不到，这里补上。
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -496,19 +507,20 @@ final class CanvasScrollView: NSScrollView {
     var fitsWidth = false { didSet { if isFitting, fitsWidth != oldValue { refit() } } }
     /// 刚好放下整张图，最多到实际大小。
     private var fitted: CGFloat {
-        let room = CGSize(width: frame.width - Self.margins.left - Self.margins.right, height: frame.height - Self.margins.top - Self.margins.bottom), size = content.frame.size
+        if let fixed { return fixed }
+        let room = CGSize(width: frame.width - margins.left - margins.right, height: frame.height - margins.top - margins.bottom), size = content.frame.size
         return max(minMagnification, min(1 / scale, room.width / size.width, fitsWidth ? .infinity : room.height / size.height))
     }
     /// 样式条与缩放条之间看得见的行，从画出来的那一块的顶端数起。
     var visibleRows: Range<CGFloat> {
         let point = 1 / max(magnification, 0.001), seen = contentView.bounds, end = content.frame.height
-        let top = max(0, min(seen.minY + Self.margins.top * point, end))
-        return top..<max(top, min(seen.maxY - Self.margins.bottom * point, end))
+        let top = max(0, min(seen.minY + margins.top * point, end))
+        return top..<max(top, min(seen.maxY - margins.bottom * point, end))
     }
     /// 让这一行到可见范围的顶端。
     func scroll(toRow row: CGFloat) {
         var bounds = contentView.bounds
-        bounds.origin.y = row - Self.margins.top / max(magnification, 0.001)
+        bounds.origin.y = row - margins.top / max(magnification, 0.001)
         contentView.scroll(to: contentView.constrainBoundsRect(bounds).origin)
         reflectScrolledClipView(contentView)
     }
@@ -535,9 +547,9 @@ final class CanvasScrollView: NSScrollView {
 private final class CenteringClipView: NSClipView {
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var rect = super.constrainBoundsRect(proposed)
-        guard let content = documentView?.frame, frame.width > 0 else { return rect }
+        guard let content = documentView?.frame, let margins = (superview as? CanvasScrollView)?.margins, frame.width > 0 else { return rect }
         // 居中的是去掉留白之后的那一块，上下留白不一样宽。
-        let point = rect.width / frame.width, margins = CanvasScrollView.margins
+        let point = rect.width / frame.width
         if rect.width - (margins.left + margins.right) * point >= content.width { rect.origin.x = content.midX - (rect.width + (margins.left - margins.right) * point) / 2 }
         if rect.height - (margins.top + margins.bottom) * point >= content.height { rect.origin.y = content.midY - (rect.height + (margins.top - margins.bottom) * point) / 2 }
         return rect

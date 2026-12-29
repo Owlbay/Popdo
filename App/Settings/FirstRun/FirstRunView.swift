@@ -80,7 +80,7 @@ struct FirstRunView: View {
             if model.isBlocked(row.id), model.recorder.recording != row.id, model.recorder.failure?.id != row.id { KeyMessage(tr("组合键不可用")) }
             KeyField(title: row.title, id: row.id, binding: draft, recorder: model.recorder,
                      menu: [[.record(row.id, row.title, isBound: draft != nil, in: model.recorder)]])
-            Toggle(tr("开启\(row.title)"), isOn: Binding(get: { model.isOn(row.id) }, set: { model.set(row.id, on: $0) }))
+            Toggle(tr("开启\(row.title.spacedBefore)"), isOn: Binding(get: { model.isOn(row.id) }, set: { model.set(row.id, on: $0) }))
                 .labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
     }

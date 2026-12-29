@@ -15,7 +15,7 @@ private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Pack
 @MainActor @Suite(.serialized, .enabled(if: Gallery.canDraw, "用 shots.sh 出图时才跑，拉长版还要传还没搬的目录")) struct 各语言出图 {
     /// 测试造的名称。英文界面里换成英文的，长短才像真的。
     private static func said(_ chinese: String, _ english: String) -> String { Words.language == .en ? english : chinese }
-    private static let canvasApp = said("画板", "Canvas"), translate = OwnKey.Feature(id: "translate", title: said("翻译", "Translate")), ocr = OwnKey.Feature(id: "ocr", title: said("识字", "Text Recognition"))
+    private static let canvasApp = said("画板", "Canvas"), translate = OwnKey.Feature(id: "translate", title: said("翻译", "Translate")), ocr = OwnKey.Feature(id: "ocr", title: said("OCR", "OCR"))
     private static let search = said("搜索", "Search"), region = said("区域截图", "Capture Area"), window = said("窗口截图", "Capture Window"), history = said("剪贴板历史", "Clipboard History")
     private static let clip = said("识别剪贴板图片", "Recognize Clipboard Image"), selected = said("翻译所选文字", "Translate Selected Text"), read = said("框选取字并复制", "Copy Text from Area")
     private static let thirds = said("左三分之二", "Left Two Thirds"), pause = said("暂停或继续记录", "Pause or Resume Clipboard History"), selection = said("截图选区", "Screenshot Selection")
@@ -76,7 +76,7 @@ private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Pack
         }
     }
     private static func canvasDesk(hasConflict: Bool) throws -> Desk {
-        let pin = said("从剪贴板钉住", "Pin from Clipboard"), text = said("截图识字", "Capture Text"), icon = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { place in
+        let pin = said("从剪贴板钉住", "Pin from Clipboard"), text = said("截图 OCR", "Recognize Text in Area"), icon = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { place in
             NSColor.systemIndigo.setFill(); NSBezierPath(roundedRect: place.insetBy(dx: 2, dy: 2), xRadius: 7, yRadius: 7).fill(); return true
         }
         let own = [own(search, jay), own(history, hasConflict ? KeyCombo(9, [.control, .command]) : KeyCombo(9, [.option, .command]), hasConflict ? .occupied : .active), own(region, KeyCombo(2, [.control, .command])),
@@ -84,7 +84,7 @@ private let map = "Packages/Toolkit/Sources/Plugins/Shortcuts/Map", keys = "Pack
         let fixed = [fixed(copy, selection, KeyCombo(36)), fixed(said("保存", "Save"), selection, KeyCombo(1, .command)), fixed(said("更多动作", "More Actions"), search, KeyCombo(40, .command))]
         return try Desk(FakeDirectory(own, fixed: fixed, system: builtIn([32, 33, 79, 81, 28, 30, 184, 64]), menu: sampleMenu), front: FrontApp(pid: 4242, name: canvasApp, icon: icon))
     }
-    private static let sampleNames = sampleMenu.flatMap { [$0.title] + $0.path } + [said("从剪贴板钉住", "Pin from Clipboard"), said("截图识字", "Capture Text"), said("保存", "Save"), said("更多动作", "More Actions")]
+    private static let sampleNames = sampleMenu.flatMap { [$0.title] + $0.path } + [said("从剪贴板钉住", "Pin from Clipboard"), said("截图 OCR", "Recognize Text in Area"), said("保存", "Save"), said("更多动作", "More Actions")]
 
     @Test func 整表() async throws {
         let desk = try Self.canvasDesk(hasConflict: false), model = try await desk.open(), names = Self.sampleNames

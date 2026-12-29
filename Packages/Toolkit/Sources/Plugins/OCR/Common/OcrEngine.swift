@@ -42,7 +42,7 @@ public protocol OcrEngine: Sendable {
 @MainActor public protocol OcrEngineSource: AnyObject {
     /// 「只用系统自带」打开时为空。
     var engines: [any OcrEngine] { get }
-    /// 「服务」页里识字的首选；nil 即系统。
+    /// 「服务」页里 OCR 的首选；nil 即系统。
     var preferred: OcrEngineID? { get }
     var changes: ChangeSignal { get }
 }
