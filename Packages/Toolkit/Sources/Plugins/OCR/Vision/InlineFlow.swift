@@ -4,7 +4,7 @@ import Look
 import Observation
 import OCRCommon
 
-/// 选区里的一次识字：从识别到复制、转去校对或撤掉。自己开的选区与截图的选区共用，两边的不同都在 `Door` 里。
+/// 选区里的一次 OCR：从识别到复制、转去校对或撤掉。自己开的选区与截图的选区共用，两边的不同都在 `Door` 里。
 @MainActor final class InlineFlow {
     struct Door {
         /// 弹确认框之前让选区让开，返回恢复用的闭包。

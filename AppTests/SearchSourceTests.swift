@@ -903,6 +903,74 @@ private final class Lifter: Component, SearchProviding {
         for place in [Place.list, .layer, .filter] { let ran = Ran(); panel.model.open(); try at(place, ran); #expect(strike(36, "\r", .command)); #expect(await settled(ran, ["在访达中显示"]), "\(place)") }
         let ran = Ran(); panel.model.open(); try at(.naming, ran); #expect(!strike(36, "\r", .command) && !strike(16, "y", .command) && panel.model.quickLook == nil); try await nothing(ran)
     }
+    // MARK: 右键菜单里写的键（规格 context-menu 第 2 节那张表）
+
+    /// 各动作后面写的键，没写的为空。照菜单项本身读，不是照动作读。
+    private func written(_ menu: NSMenu) -> [String: String] {
+        let marks: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")], names = ["\r": "⏎", "\u{F701}": "↓", "\u{F700}": "↑"]
+        return Dictionary(uniqueKeysWithValues: menu.items.filter { !$0.isSeparatorItem }.map { item in
+            (item.title, item.keyEquivalent.isEmpty ? "" : marks.filter { item.keyEquivalentModifierMask.contains($0.0) }.map(\.1).joined() + (names[item.keyEquivalent] ?? item.keyEquivalent.uppercased()))
+        })
+    }
+    /// 右键第几行得到的菜单，不弹出来。
+    private func menu(_ row: Int) async throws -> NSMenu {
+        let view = await panel.rowMenuViews(count: panel.model.rows.count)[row]
+        var menu: NSMenu?; view.pop = { found, _, _ in menu = found }
+        view.rightMouseDown(with: NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        return try #require(menu)
+    }
+    /// 表里的每一行，键照文件来源与应用来源写的。
+    private func fullRow(_ ran: Ran, _ id: String = "1") -> SearchResult {
+        func action(_ title: String, _ key: KeyCombo? = nil, needsLayer: Bool = false) -> SearchResult.Action {
+            .init(id: title, title: title, symbol: "doc", key: key, needsLayer: needsLayer, effect: .change { ran.ids.append(id + title); return SearchOutcome(text: "已做") })
+        }
+        var row = file(action("打开"), .init(id: "进入文件夹", title: "进入文件夹", symbol: "", key: KeyCombo(125, .command), effect: .rewrite(text: "", tokens: [SearchToken(id: "夹", source: "a", title: "合同", symbol: "", value: "dir:夹")])),
+                       .init(id: "预览", title: "预览", symbol: "eye", key: KeyCombo(49)) { Issue.record("面板自己看") }, action("打开方式", KeyCombo(31, .command)), action("在访达中显示", KeyCombo(36, .command)),
+                       action("看所在的文件夹", KeyCombo(126, .command)), action("在终端打开", KeyCombo(17, [.option, .command])), action("复制文件", KeyCombo(8, .command)), action("复制路径", KeyCombo(8, [.option, .command])),
+                       action("移到废纸篓", KeyCombo(51, .command), needsLayer: true), action("退出", KeyCombo(12, [.shift, .command]), needsLayer: true))
+        row.id = id; row.enter = SearchToken(id: "夹", source: "a", title: "合同", symbol: "folder", value: "dir:夹", trail: [])
+        return row
+    }
+    @Test func 菜单只写列表里按得动的键() async throws {
+        let ran = Ran(); panel.model.type("报价"); source.update.last!(.finished([fullRow(ran), item("2")]))
+        #expect(written(try await menu(0)) == ["打开": "", "进入文件夹": "⌘↓", "预览": "", "打开方式": "⌘O", "在访达中显示": "⌘⏎", "看所在的文件夹": "⌘↑", "在终端打开": "⌥⌘T", "复制文件": "⌘C", "复制路径": "⌥⌘C", "移到废纸篓": "", "退出": ""])
+        // 写了的按下去真的做那一件，没写的什么也不做。
+        for action in fullRow(ran).actions {
+            guard let key = action.key, action.id != "进入文件夹" else { continue }
+            #expect(panel.model.action(for: key)?.id == (panel.model.menuKey(of: action, on: panel.model.selected!) == nil ? nil : action.id), "\(action.id)")
+        }
+        #expect(strike(125, "\u{F701}", .command) && panel.model.place?.title == "合同")
+    }
+    @Test func 进不去的不写进入的键_两个动作抢一个键只写按得到的() async throws {
+        let ran = Ran(); var row = fullRow(ran); row.enter = nil; row.actions.append(.init(id: "后来的", title: "后来的", symbol: "", key: KeyCombo(8, .command)) {})
+        panel.model.type("报价"); source.update.last!(.finished([row]))
+        let keys = written(try await menu(0)); #expect(keys["进入文件夹"] == "" && keys["复制文件"] == "⌘C" && keys["后来的"] == "")
+    }
+    @Test func 菜单关着时按一次只执行一次_对着右键选中的那一行() async throws {
+        let ran = Ran(); panel.model.type("报价"); source.update.last!(.finished([fullRow(ran), fullRow(ran, "2"), fullRow(ran, "3")]))
+        for row in [0, 2, 1] { _ = try await menu(row) }                                          // 三份菜单都造过了，键也不能多生效
+        #expect(!strike(51, "\u{7F}", .command) && !strike(12, "q", [.shift, .command])); try await nothing(ran)   // 菜单里没写的
+        #expect(strike(8, "c", [.option, .command])); #expect(await settled(ran, ["2复制路径"])); try await Task.sleep(for: .milliseconds(20)); #expect(ran.ids == ["2复制路径"])
+    }
+    @Test func 右键过以后_输入框选中字时CmdC仍复制字_CmdZ仍撤销打字() async throws {
+        let ran = Ran(); try at(.list, ran); _ = try await menu(0)
+        panel.field.currentEditor()?.selectedRange = NSRange(location: 0, length: 1); #expect(!strike(8, "c", .command) && !strike(6, "z", .command)); try await nothing(ran)
+        panel.field.currentEditor()?.selectedRange = NSRange(location: 1, length: 0); #expect(strike(8, "c", .command)); #expect(await settled(ran, ["复制文件"]))
+    }
+    /// 照真键盘造事件，只造不发。
+    @Test func 菜单开着时按写出来的键_等于点那一项() async throws {
+        func typed(_ code: UInt16, _ flags: CGEventFlags) throws -> NSEvent {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)); event.flags = flags
+            return try #require(NSEvent(cgEvent: event))
+        }
+        for (code, flags, title) in [(8, [.maskAlternate, .maskCommand], "复制路径"), (8, .maskCommand, "复制文件"), (36, .maskCommand, "在访达中显示"), (126, [.maskCommand, .maskSecondaryFn, .maskNumericPad], "看所在的文件夹")] as [(UInt16, CGEventFlags, String)] {
+            let ran = Ran(); panel.model.open(); panel.model.type("报价"); source.update.last!(.finished([item("1"), fullRow(ran, "2")]))
+            #expect(try await menu(1).performKeyEquivalent(with: typed(code, flags)), "\(title)"); #expect(await settled(ran, ["2\(title)"]), "\(title) \(ran.ids)")
+        }
+        let ran = Ran(); panel.model.open(); panel.model.type("报价"); source.update.last!(.finished([item("1"), fullRow(ran, "2")]))
+        #expect(try await !menu(1).performKeyEquivalent(with: typed(51, .maskCommand))); try await nothing(ran)
+    }
+
     /// 列表里有效的那一格在上面各条。
     @Test func 数字_换组_Tab_控制Tab_在层里与改名时都不起作用_也不打进去() async throws {
         for place in [Place.layer, .filter, .naming] {

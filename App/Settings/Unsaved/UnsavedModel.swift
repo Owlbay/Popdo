@@ -12,12 +12,12 @@ enum UnsavedOccasion: Equatable {
 
     func title(remaining: Int) -> String {
         switch self {
-        case .closing(let name): remaining == 0 ? tr("可以关闭\(name)了") : tr("关闭\(name)前，处理 \(remaining) 项未保存内容")
+        case .closing(let name): remaining == 0 ? tr("可以关闭\(name.spacedInside)了") : tr("关闭\(name.spacedInside)前，处理 \(remaining) 项未保存内容")
         case .quitting: remaining == 0 ? tr("可以退出了") : tr("退出前，处理 \(remaining) 项未保存内容")
         }
     }
     /// 主按钮的字。
-    var action: String { switch self { case .closing(let name): tr("关闭\(name)"); case .quitting: tr("退出") } }
+    var action: String { switch self { case .closing(let name): tr("关闭\(name.spacedBefore)"); case .quitting: tr("退出") } }
 }
 
 /// 逐项处理未保存内容（PLG-03）。「放弃」在这里只是标记，真正丢弃由运行时在全部处理完之后做，因此取消能回到原状。

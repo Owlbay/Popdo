@@ -124,6 +124,7 @@ struct HistoryPanelView: View {
             LazyVStack(spacing: HistoryLayout.gap) {
                 ForEach(model.rows) { row in
                     HistoryRowView(row: row, isSelected: row.id == model.selection, isBroken: model.broken.contains(row.id), thumbnail: model.thumbnails[row.id], words: model.words, now: model.now) { model.select(row.id) } run: { model.run(row: row.id) }
+                        .overlay { RowMenuHost { rowMenu(model, row: row.id) } }
                         .onAppear { if row.kind == .image { model.needThumbnail(of: row.id) } }
                 }
             }
@@ -217,6 +218,55 @@ private struct HistoryActionRow: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
     }
+}
+
+/// 盖在行上只接右键与 ⌃ 点按，其余的点按、滚动、悬停照样落到下面的行。
+/// 不用 SwiftUI 的 `.contextMenu` 加 `.keyboardShortcut`：菜单没开着时那些键会不会生效，离屏证不了，而删除撤不回。
+private struct RowMenuHost: NSViewRepresentable {
+    let menu: @MainActor () -> NSMenu?
+    func makeNSView(context: Context) -> RowMenuView { RowMenuView() }
+    func updateNSView(_ view: RowMenuView, context: Context) { view.make = menu }
+}
+final class RowMenuView: NSView {
+    var make: @MainActor () -> NSMenu? = { nil }
+    /// 正在分发的事件。测试换掉。
+    var event: () -> NSEvent? = { NSApp.currentEvent }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let event = event(), event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control) else { return nil }
+        return super.hitTest(point)
+    }
+    override func menu(for event: NSEvent) -> NSMenu? { make() }
+}
+
+/// 一行的右键菜单，从 `actions` 生成。键只在菜单开着时有效：它不挂在主菜单或任何视图的 `menu` 上。
+@MainActor private func rowMenu(_ model: HistoryPanelModel, row: Int64) -> NSMenu? {
+    guard let actions = model.menuActions(for: row) else { return nil }
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    for (offset, action) in actions.enumerated() {
+        if offset > 0, action.isApart, !actions[offset - 1].isApart { menu.addItem(.separator()) }
+        menu.addItem(RowMenuItem(action) { [weak model] in model?.run(action, on: row) })
+    }
+    return menu
+}
+private final class RowMenuItem: NSMenuItem {
+    /// 固定按键里用到的几个键码。
+    private static let characters: [UInt16: String] = [HistoryComponent.Keys.copy.keyCode: "\r", HistoryComponent.Keys.edit.keyCode: "e",
+                                                       HistoryComponent.Keys.favorite.keyCode: "d", HistoryComponent.Keys.delete.keyCode: "\u{8}"]
+    private let run: @MainActor () -> Void
+    init(_ action: HistoryPanelModel.Action, run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(title: action.title, action: #selector(choose), keyEquivalent: action.key.flatMap { Self.characters[$0.keyCode] } ?? "")
+        target = self
+        var modifiers: NSEvent.ModifierFlags = []
+        for (modifier, flag) in [(KeyCombo.Modifiers.command, NSEvent.ModifierFlags.command), (.option, .option), (.control, .control), (.shift, .shift)] where action.key?.modifiers.contains(modifier) == true { modifiers.insert(flag) }
+        keyEquivalentModifierMask = modifiers
+        image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
+        if #available(macOS 27, *) { preferredImageVisibility = .visible }   // 不写的话系统默认藏起菜单图标
+        if action.isDestructive { attributedTitle = NSAttributedString(string: action.title, attributes: [.foregroundColor: NSColor.failure, .font: NSFont.menuFont(ofSize: 0)]) }
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+    @MainActor @objc private func choose() { run() }
 }
 
 /// 右侧预览栏。

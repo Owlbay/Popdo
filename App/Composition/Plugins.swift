@@ -2,7 +2,7 @@ import AppWords
 import Contracts
 
 /// 统一注册表。每个名字一个登记文件，各组以后只改自己的那个文件。同插件的组件按这里的次序列出。
-/// 应用目标里不能有两个同名文件，所以识字、语音的外接登记，文件名带上插件名。
+/// 应用目标里不能有两个同名文件，所以 OCR、语音的外接登记，文件名带上插件名。
 extension Composition {
 #if STAGE_EMPTY_HOST   // 检查用的空宿主构建，见 Config/EmptyHost.xcconfig
     static let registrations: [Registration] = []
@@ -21,6 +21,7 @@ extension Composition {
         .shot,
         .editor,
         .pin,
+        .shelf,
         .scroll,
         .phrasesList,
         .clipboardHistory,
@@ -39,7 +40,7 @@ extension Composition {
         PluginManifest(id: "capture", title: name("截图"), symbol: "dot.viewfinder", order: 10, components: []),
         PluginManifest(id: "phrases", title: name("常用短语"), symbol: "text.quote", order: 15, components: []),
         PluginManifest(id: "clipboard", title: name("剪贴板"), symbol: "clipboard", order: 20, components: []),
-        PluginManifest(id: "ocr", title: name("识字"), symbol: "text.viewfinder", order: 40, components: []),
+        PluginManifest(id: "ocr", title: name("OCR"), symbol: "text.viewfinder", order: 40, components: []),
         PluginManifest(id: "translate", title: name("翻译"), symbol: "translate", order: 50, components: []),
         PluginManifest(id: "speech", title: name("语音输入"), symbol: "mic", order: 60, components: []),
         PluginManifest(id: "record", title: name("录制"), symbol: "record.circle", order: 70, components: []),

@@ -188,7 +188,7 @@ final class LongPicture: Sendable {
     /// 各接缝的行号，由上到下。
     let seams: [Int]
     var width: Int { format.width }
-    /// 保存时分成的几张。只有一张时才能编辑、钉住、识字、复制。
+    /// 保存时分成的几张。只有一张时才能编辑、钉住、OCR、复制。
     var parts: [Range<Int>] { ScrollLimits.parts(of: height) }
 
     private struct Block { let rows: Range<Int>; let chunk: Chunk? }

@@ -115,18 +115,39 @@
         }
       }
     },
-    "OCR、提取文字、识别文字" : {
+    "OCR" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OCR, extract text, text recognition, live text, read text"
+            "value" : "OCR"
+          }
+        }
+      }
+    },
+    "OCR 服务用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR is unavailable"
+          }
+        }
+      }
+    },
+    "OCR 校对" : {
+      "comment" : "固定按键页的界面名：校对窗口",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Review"
           }
         }
       }
     },
     "service.one" : {
-      "comment" : "识字用哪一家服务，右边写着它的名字",
+      "comment" : "OCR 用哪一家服务，右边写着它的名字",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
@@ -204,7 +225,7 @@
         }
       }
     },
-    "剪贴板识字" : {
+    "剪贴板 OCR、剪贴板识字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -265,12 +286,12 @@
         }
       }
     },
-    "取消识字" : {
+    "取消 OCR" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancel Text Recognition"
+            "value" : "Cancel OCR"
           }
         }
       }
@@ -401,7 +422,7 @@
         }
       }
     },
-    "截图识字" : {
+    "截图 OCR" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -441,22 +462,22 @@
         }
       }
     },
+    "框选 OCR 时才读取屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the screen only when you recognize text in an area"
+          }
+        }
+      }
+    },
     "框选取字并复制" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Text from Area"
-          }
-        }
-      }
-    },
-    "框选识字时才读取屏幕" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reads the screen only when you recognize text in an area"
           }
         }
       }
@@ -481,7 +502,7 @@
         }
       }
     },
-    "没有识字" : {
+    "没有识别" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -680,33 +701,12 @@
         }
       }
     },
-    "识字" : {
+    "识字、提取文字、识别文字、二维码、扫码" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text Recognition"
-          }
-        }
-      }
-    },
-    "识字服务用不了" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text recognition is unavailable"
-          }
-        }
-      }
-    },
-    "识字校对" : {
-      "comment" : "固定按键页的界面名：校对窗口",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text Review"
+            "state" : "needs_review",
+            "value" : "OCR, extract text, text recognition, live text, read text, QR code, scan code"
           }
         }
       }

@@ -1,13 +1,17 @@
 import AppKit
+import AppWords
 import Carbon.HIToolbox
 import CapabilityAccess
 import CommandRouting
 import Contracts
 import Hotkeys
+@testable import KeyDirectory
 @testable import Popdo
 import Observation
 import PluginRuntime
 import SwiftUI
+import Synchronization
+import SystemKeys
 import Testing
 
 /// 内存里的系统注册表。`occupied` 当作别的应用已占用。
@@ -25,7 +29,7 @@ import Testing
 
 /// 像 OCR：一个要识别能力的组合动作，识别能力由另一个组件提供。
 @MainActor private final class Reader: Component {
-    nonisolated static let manifest = ComponentManifest(id: "demo.reader", title: "识字", enabledByDefault: true, actions: [
+    nonisolated static let manifest = ComponentManifest(id: "demo.reader", title: "OCR", enabledByDefault: true, actions: [
         ActionDescriptor(id: "demo.read", title: "取字", suggestedKey: KeyCombo(15, [.control, .command])),
     ], provides: ["demo.text"])
     init(context: ComponentContext) throws(ActionError) {}
@@ -224,8 +228,8 @@ import Testing
         let app = try launch(["demo.shot": t, "demo.words": free]), model = app.shortcuts
         try await app.runtime.disable(["demo.reader"])
         #expect(keys.combos == [free] && badges(app) == ["文字翻译": "⌃⌥⌘G"] && app.shortcut("demo.shot") == nil)
-        #expect(model.row("demo.shot")?.status == .paused("需要识字", enable: "demo.reader") && model.row("demo.shot")?.binding?.combo == t)
-        #expect(model.row("demo.read")?.status == .paused("识字未开启", enable: "demo.reader"))      // 与「没有绑定」分得开
+        #expect(model.row("demo.shot")?.status == .paused("需要 OCR", enable: "demo.reader") && model.row("demo.shot")?.binding?.combo == t)
+        #expect(model.row("demo.read")?.status == .paused("OCR 未开启", enable: "demo.reader"))      // 与「没有绑定」分得开
         keys.press(free); #expect(await eventually { Translator.performed == ["demo.words"] })
 
         keys.occupied = [t]                                                                             // 停用期间被别的应用拿走
@@ -477,7 +481,7 @@ import Testing
     @Test func 按名称_功能_组合键查找() throws {
         let app = try launch(["host.search": j, "demo.read": free]), model = app.shortcuts
         func found(_ query: String) -> [ActionID] { model.query = query; return model.visibleGroups.flatMap(\.rows).map(\.id) + model.visibleFixed.flatMap(\.rows).map(\.id) }
-        #expect(found("取字") == ["demo.read"] && found("识字") == ["demo.read"] && found("文字").count >= 4)
+        #expect(found("取字") == ["demo.read"] && found("OCR") == ["demo.read"] && found("文字").count >= 4)
         for query in ["⌃⌘J", "ctrl+cmd+j", "control command J", "cmd-ctrl-j"] { #expect(found(query) == ["host.search"], "\(query)") }
         #expect(found("⌃⌥") == ["demo.read"] && found("⌘K") == ["host.search.actions"] && found("⌃⌘K").isEmpty)
         #expect(!found("j").contains("host.search") && found("j").contains("demo.shot"))                // 单个字母按名称找：jie tu fan yi
@@ -671,7 +675,13 @@ import Testing
         clip.scroll(to: CGPoint(x: 0, y: bottom)); list.reflectScrolledClipView(clip)
         try await Task.sleep(for: .milliseconds(200))
         #expect(model.selection == nil && clip.bounds.minY == bottom)
-        try await post(clickAt: CGPoint(x: clip.bounds.width - 24 - 14 - 17, y: 24 + 19), held: .milliseconds(80), in: window)   // 最后一行「管理功能…」的「+」
+        // 「管理功能…」的「+」按名字找：它底下还有别的组，按离底多远点会点到「系统设置…」。
+        let content = try #require(window.contentView), elements = Offstage(window).elements
+        let plus = try #require(elements.first { $0.label == "「管理功能…」的快捷键" })
+        let covering = elements.filter { $0.role == NSAccessibility.Role.button.rawValue && $0.frame.contains(CGPoint(x: plus.frame.midX, y: plus.frame.midY)) }
+        let place = CGPoint(x: plus.frame.midX, y: content.bounds.height - plus.frame.midY)
+        try #require(content.bounds.contains(place) && covering.map(\.label) == [plus.label])   // 看得见，落点上只有它这一个按钮
+        try await post(clickAt: place, held: .milliseconds(80), in: window)
         #expect(await eventually { model.recording == "host.plugins" })
         try await Task.sleep(for: .milliseconds(200))
         #expect(clip.bounds.minY == bottom && model.selection == "host.plugins")
@@ -838,12 +848,12 @@ import Testing
 
     @Test func 按类别分组_恢复按功能_可改绑的动作一个不少() {
         let app = launch(Composition.registrations(only: "capture", "clipboard")), model = app.shortcuts
-        #expect(model.groups.map(\.title) == ["Popdo", "截图", "剪贴板"] && bindable(app).count == 19)
+        #expect(model.groups.map(\.title) == ["Popdo", "截图", "剪贴板"] && bindable(app).count == 22)
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         #expect(model.categories.map(\.title) == ["查找", "图片", "其他"])
         #expect(model.categories.map { $0.rows.map(\.title) } == [
             ["搜索", "剪贴板历史", "暂停或继续记录"],
-            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "长截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "编辑剪贴板图片", "打开图片编辑…"],
+            ["区域截图", "窗口截图", "全屏截图", "3 秒后区域截图", "5 秒后区域截图", "长截图", "从剪贴板钉住", "隐藏全部贴图", "显示隐藏的贴图", "用键盘操作贴图", "取消鼠标穿透", "关闭全部贴图…", "显示或隐藏拖放架", "用键盘操作拖放架", "清空拖放架", "编辑剪贴板图片", "打开图片编辑…"],
             ["设置…", "管理功能…"],
         ])
         model.query = "截图"
@@ -856,7 +866,7 @@ import Testing
         #expect(titles == ["查找", "图片", "语言", "录制", "窗口", "鼠标", "其他"].filter(titles.contains))      // 「鼠标」是没有映射的功能，用自己的名字作组名
         for groups in [model.categories, model.groups] { #expect(groups.flatMap(\.rows).map(\.id).sorted() == bindable(app)) }
         for group in model.groups where group.id != "host" {
-            model.query = group.title                                                                    // 名称里恰好有这个词的别家动作也会在，如「截图识字」
+            model.query = group.title                                                                    // 名称里恰好有这个词的别家动作也会在，如「截图 OCR」
             #expect(Set(model.visibleGroups.flatMap(\.rows).map(\.id)).isSuperset(of: group.rows.map(\.id)), "\(group.title)")
         }
     }
@@ -959,9 +969,9 @@ import Testing
         #expect(rows?.map(\.id) == ["k.left", "k.close", "k.shut"] && rows?.map(\.combos.count) == [2, 2, 1])
     }
     @Test func 两列与画板一致() {
-        // 画板上只有搜索与截图的键，没有画后来的长截图。
+        // 画板上只有搜索与截图的键，没有画后来的长截图与拖放架。
         let app = Self.launch(folder, Composition.registrations(only: "capture"))
-        #expect(FixedKeysPage.columns(app.shortcuts.fixed.filter { $0.id != "scrollResult" }).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
+        #expect(FixedKeysPage.columns(app.shortcuts.fixed.filter { $0.id != "scrollResult" && $0.id != "shelf" }).map { $0.map(\.title) } == [["搜索", "贴图"], ["截图选区", "编辑"]])
         #expect(FixedKeysPage.columns([]) == [[], []])
     }
     @Test func 界面再多也依次排进两列_一个不少() {
@@ -985,5 +995,89 @@ import Testing
     @Test func 查找时命中的列在结果里() {
         model.query = "⌘Z"
         #expect(model.visibleGroups.isEmpty && model.visibleFixed.map(\.title).contains("编辑"))
+    }
+}
+
+/// 快捷键页最下面的「访达右键菜单」。系统的键是虚构的，不读这台电脑的；窗口不上屏幕。
+@MainActor @Suite final class 访达右键菜单的键 {
+    private let model: ShortcutModel
+    private let combo = KeyCombo(35, [.control, .option])
+    init() {
+        let center = CommandRouter.stub(Reader.self)
+        model = ShortcutModel(hotkeys: HotkeyCenter(center: center, registrar: FakeKeys(), bindings: [:]), center: center, isRecovering: false) { false }
+    }
+    /// 应用编号默认是运行中的这一个。
+    private func service(_ bundle: String? = Bundle.main.bundleIdentifier, title: String = "用 Popdo 处理…", message: String = "handleFile") -> SystemKeyList.MenuKey {
+        SystemKeyList.MenuKey(id: "\(bundle ?? "(null)") - \(title) - \(message)", title: "看到的标题", combo: combo, usesGlobe: false)
+    }
+    private func read(_ system: @escaping @Sendable () async -> SystemKeyList) {
+        model.directory = KeyDirectoryCenter(own: { OwnKeys() }, recheck: {}, system: system, open: { _ in })
+    }
+
+    @Test func 读到以前是读取中_读到后写出键() async {
+        let gate = AsyncStream<Void>.makeStream(), list = SystemKeyList(services: [service()])
+        #expect(model.finderKey == .reading)
+        read { for await _ in gate.stream { break }; return list }
+        model.check()
+        #expect(model.finderKey == .reading)
+        gate.continuation.yield()
+        #expect(await eventually { model.finderKey == .set(Keystroke(combo)) })
+    }
+
+    @Test func 没设就是未设置_别的应用编号与别的服务不认() async {
+        let others = [service("com.example.popdo"), service(title: "在 Popdo 里搜索", message: "searchFolder"), service(message: "editImage"),
+                      service(title: "Use Popdo…")]
+        read { SystemKeyList(services: others) }
+        model.check()
+        #expect(await eventually { model.finderKey == .unset })
+    }
+
+    @Test func 从系统设置回来时重读() async {
+        let box = Mutex(SystemKeyList())
+        read { box.withLock { $0 } }
+        let window = UnseenWindow(NSHostingView(rootView: ShortcutsPage(model: model)), size: CGSize(width: 636, height: 560)); defer { window.contentView = nil }
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(await eventually { model.finderKey == .unset })
+        let list = SystemKeyList(services: [service()])
+        box.withLock { $0 = list }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        #expect(await eventually { model.finderKey == .set(Keystroke(combo)) })
+    }
+
+    @Test(arguments: ["", "访达", "服务", "处理"]) func 页内查找找得到(query: String) {
+        model.query = query
+        #expect(model.showsFinderMenu)
+    }
+
+    @Test func 查别的词不列出_按设好的键能查到() async {
+        model.query = "没有这个词"
+        #expect(!model.showsFinderMenu)
+        let list = SystemKeyList(services: [service()])
+        read { list }
+        model.check()
+        #expect(await eventually { model.finderKey != .reading })
+        model.query = combo.displayText
+        #expect(model.showsFinderMenu)
+    }
+
+    /// 英文那一遍要在命令前面加 `TEST_RUNNER_POPDO_LANGUAGE=en`。
+    @Test func 标题跟界面语言() {
+        #expect(FinderMenuKey.title == (Words.language == .en ? "Use Popdo…" : "用 Popdo 处理…"))
+        #expect(FinderMenuKey.group == (Words.language == .en ? "Finder Context Menu" : "访达右键菜单"))
+    }
+
+    /// 三种样子都画得出来。设了 `TEST_RUNNER_POPDO_FINDER_SHOTS=<目录>` 时把图存到那里。
+    @Test func 三种样子都能画出来() throws {
+        for (file, key) in [("reading", FinderMenuKey.reading), ("unset", .unset), ("set", .set(Keystroke(combo)))] {
+            let view = NSHostingView(rootView: FinderMenuCard(key: key).padding(24).frame(width: 636).background(.page))
+            let window = UnseenWindow(view, size: view.fittingSize); defer { window.contentView = nil }
+            view.layoutSubtreeIfNeeded()
+            let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            #expect(view.bounds.height > 40)
+            if let folder = ProcessInfo.processInfo.environment["POPDO_FINDER_SHOTS"] {
+                try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(file)-\(Words.language.rawValue).png"))
+            }
+        }
     }
 }

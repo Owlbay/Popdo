@@ -140,6 +140,7 @@ extension Identifier where Tag == EntryTag {
 - `.settings`、`.resume` 进来的调用失败时路由不调 `onFailure`，改调新增的 `onUnattendedFailure`（装配处接到功能页的记录，不弹窗）。理由：设置区自己显示原因，启动恢复不该弹窗。
 - `.resume` 入口没有人在场，路由对它另守两条（F04）：动作缺权限时不请求，直接按 `.needsPermission` 失败（记到功能页）；动作的 `effects` 里有采屏、录音、实时采集、联网或控制其他应用的，一律 `.notAccepted`。`readsClipboard` 不在此列，剪贴板监听就靠它。
 - F04 顺手给截图的「编辑」「钉住」在 `entries` 里加 `.resultPanel`（两处各一个词，不加也不影响它们现有行为）；「钉住」另加 `.service`，系统服务菜单的「钉住所选文字」（T26）要用。翻译组不改截图的文件。
+- 后来访达服务菜单能交文件（[右键菜单](../../context-menu/spec.md)第 7 节）：路由里 `.service` 能带的内容由只有文字放宽到文字、图片、文件、视频，副作用的禁令不变；`capture.editor.open`、`ocr.text.recognize`、`record.gif.convert` 的 `entries` 因此加了 `.service`。来源另有静态方法 `SearchProviding.token(_:for:)`，经 `CommandCenter.searchToken(_:for:)` 要「只看这一个文件」的标签。
 
 ### E2 插件公共部分
 
@@ -492,6 +493,7 @@ public func pauseAll() -> Subscription                 // 与 isRecording 同一
 - 「该不该向系统注册」只在一处判断，三个条件都不成立才注册：正在录入、`pauseAll()` 的占用数大于零、所属组件被暂停。任何一个变化都走同一个重算，不各自注册或注销——否则录入结束会把暂停组件的键注册回去。
 - 「按住 / 按一下」的选择由 `Look.TriggerPicker(action:)` 提供（E12），宿主一侧用现成的 `ShortcutModel.setHold(_:_:)`。听写设置里的「按键方式」就是它，不另造接口。
 - 快捷键页：界面名读 `scopeTitles`；出现时调 `recheck()`；认 `RevealTarget.shortcut`；提供 `.keyPreset` 的批量预检面板；录到 ⌘N 这类常用组合时给一句提醒。
+- 快捷键页最下面另有一组「访达右键菜单」（后加，[右键菜单](../../context-menu/spec.md)第 6 节）：只显示系统里「用 Popdo 处理…」的键，不录入，按钮打开系统设置的「服务」，应用回到前台时重读。读系统键的那一处只找 `/Applications`、`/System`、`/Library/Services` 里的服务，应用放在别处时这一行一直写「未设置」。
 - 「首次打开不列默认关闭的组件的建议键」归 T08（host.md 5.5：快捷键卡片只列选中组件的动作），不在这张卡。
 
 ### E10 搜索来源

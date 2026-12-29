@@ -67,6 +67,8 @@ final class EditorWindow: NSWindow {
     private var isRefused = false
     private var saving: Task<Void, Never>?, closing: Task<Void, Never>?
     private var isSaving = false
+    /// 上一次通知「截图收场」时的内容。没再改就不重复通知：复制后又保存只算一次。
+    private var announced: Document?
     /// 正在选图片、读剪贴板或开新窗。
     private var opening: Task<Bool, Never>?
     /// 失败提示上的下一步，只对那一条提示有效。
@@ -74,7 +76,7 @@ final class EditorWindow: NSWindow {
     private var fading: Task<Void, Never>?
     /// 上一次存到了哪里。
     private(set) var savedURL: URL?
-    private var preview: (document: Document, image: CGImage)?
+    private let thumbnail = Thumbnail()
     private lazy var topBar = TopBar(canvas: canvas, commands: self)
     private lazy var stage = Stage(scroll, canvas: canvas, commands: self)
     private lazy var overview = OverviewColumn(scroll, canvas: canvas)
@@ -178,9 +180,7 @@ final class EditorWindow: NSWindow {
             window.makeFirstResponder(stops[(at + (event.modifierFlags.contains(.shift) ? -1 : 1) + stops.count) % stops.count])
         case 49, 36, 76:
             guard let focused, !(focused is NSSlider) else { return false }
-            if event.isARepeat { return true }
-            if let segments = focused as? NSSegmentedControl { segments.selectedSegment = (segments.selectedSegment + 1) % segments.segmentCount }
-            focused.sendAction(focused.action, to: focused.target)
+            if !event.isARepeat { focused.pressByKey() }
         case 53 where focused != nil: escape(isRepeat: event.isARepeat)
         default: return false
         }
@@ -201,11 +201,7 @@ final class EditorWindow: NSWindow {
 
     // MARK: 导出
     /// 复制、保存、交接的唯一出口。文档在调用这一刻定下，之后继续画不影响这一份，也不会让它作废。
-    private func compose(_ document: Document) async throws(ActionError) -> ImageRef {
-        try await services.owner.run(tr("合成标注"), work: { [owner = services.owner, base = canvas.backdrop.base] in
-            try Composer.make(document, base: base, owner: owner)
-        }, commit: { $0 })
-    }
+    private func compose(_ document: Document) async throws(ActionError) -> ImageRef { try await services.compose(document, on: canvas) }
     /// 复制并继续：窗口与撤销记录都留着。
     func copyImage() { if !canvas.isCropping { _ = startCopy() } }
     private func startCopy() -> Task<Bool, Never> {
@@ -226,6 +222,7 @@ final class EditorWindow: NSWindow {
                 let image = try await compose(document)
                 defer { image.release() }
                 try await clipboard.write(.image(image))
+                if !Task.isCancelled { announce(image, document) }
             } catch let failure { error = failure }
             // 已被后来的一次复制取代，界面归它管。
             if Task.isCancelled { return false }
@@ -264,12 +261,18 @@ final class EditorWindow: NSWindow {
         let crop = canvas.cropping, version = canvas.source.current, document = canvas.cropped, image = try await compose(document)
         defer { image.release() }
         savedURL = try await files.save(image, suggestedName: canvas.fileName).url
+        announce(image, document)
         if canvas.cropping == crop { canvas.applyCrop() }
         canvas.markSaved(document)
         // 面板开着时只动了裁剪框，版本不会自己变；不往前走一次，存好的这一份会被说成没有保存成功。
         if canvas.isDirty, version.isCurrent { canvas.source.advance() }
         report(nil, done: tr("已保存"), failed: "")
         update()
+    }
+    private func announce(_ image: ImageRef, _ document: Document) {
+        guard announced != document else { return }
+        announced = document
+        services.handoff?.announceCaptured(image, from: services.owner, target: canvas.target)
     }
     func handOff(_ action: ActionDescriptor) {
         guard !canvas.isCropping else { return }
@@ -301,13 +304,22 @@ final class EditorWindow: NSWindow {
             canvas.delivering = nil
             isRefused = error != nil && error != .cancelled
             if let error, !Task.isCancelled { report(error, failed: tr("没有完成「\(action.title)」")) }   // 办成了对方自己有动静，这里不再提示
+            if error == nil, action.replacesSource, let document { giveWay(to: document) }
         }, accepted)
+    }
+    /// 接收方已在显示这张图，这扇窗收起。不问要不要保存：标注都合成在对方那张里。交接期间又改过，或有事没办完，就留着。
+    private func giveWay(to document: Document) {
+        guard closing == nil else { return }
+        closing = Task {
+            if await settleWork(), !Task.isCancelled, !canvas.isCropping, canvas.document == document { close() }
+            closing = nil
+        }
     }
     private func report(_ error: ActionError?, done: String = "", failed: String = "", remedy: Remedy? = nil) {
         guard error != .cancelled else { return }
         show(.init(text: error.map { tr("\(failed)：\(Self.text(for: $0))") } ?? done, isFailure: error != nil), remedy)
     }
-    private static let panelOpen = Canvas.Notice(text: tr("保存面板还开着"), isFailure: true)
+    static let panelOpen = Canvas.Notice(text: tr("保存面板还开着"), isFailure: true)
     private func reportSaving(_ error: ActionError) {
         // 换个地方存或再试一次能解决的才给按钮。
         let isFixable = if case .failed(let code, _) = error { code == .diskFull || code == .file } else { false }
@@ -315,17 +327,11 @@ final class EditorWindow: NSWindow {
     }
     private func show(_ notice: Canvas.Notice, _ remedy: Remedy? = nil) {
         self.remedy = remedy.map { (notice, $0) }
-        canvas.notice = notice
-        // 提示在画布底部，旁白用户看不到变化，主动念一遍。
-        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: notice.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         fading?.cancel()
-        fading = notice.isFailure ? nil : Task { [weak canvas] in
-            try? await Task.sleep(for: .seconds(1.5))
-            if !Task.isCancelled, canvas?.notice == notice { canvas?.notice = nil }
-        }
+        fading = canvas.show(notice, in: window)
     }
     func remedy(for notice: Canvas.Notice) -> Remedy? { remedy?.notice == notice ? remedy?.value : nil }
-    private static func text(for error: ActionError) -> String {
+    static func text(for error: ActionError) -> String {
         switch error {
         case .failed(.diskFull, _): tr("磁盘已满")
         case .failed(_, let text), .needsSetup(let text): text
@@ -395,16 +401,8 @@ final class EditorWindow: NSWindow {
     var unsaved: UnsavedItem? {
         guard canvas.isDirty else { return nil }
         return UnsavedItem(id: canvas.source.current, title: canvas.title, save: { [self] () async throws(ActionError) in try await saveImage() },
-                           detail: tr("编辑中"), thumbnail: thumbnail(), savedLocation: { [self] in canvas.isDirty ? nil : savedURL },
+                           detail: tr("编辑中"), thumbnail: thumbnail.image(of: canvas), savedLocation: { [self] in canvas.isDirty ? nil : savedURL },
                            reveal: { [weak self] in if let self, !isClosed { bringForward() } })
-    }
-    /// 当前画面的缩略图，盖住的内容在这里也是盖住的。清单每半秒取一次，所以缩好存着；它自带像素，不借用底图。
-    private func thumbnail() -> CGImage? {
-        let document = canvas.document, area = document.crop ?? canvas.full
-        if let preview, preview.document == document { return preview.image }
-        guard let small = canvas.miniature(document, area, CGSize(width: 112, height: 72), fills: true) else { return nil }
-        if canvas.isPixelationCurrent { preview = (document, small) }   // 马赛克还没算好时先不存
-        return small
     }
 
     // MARK: 关闭
@@ -493,6 +491,43 @@ final class EditorWindow: NSWindow {
         await canvas.finishWork()
     }
 }
+@MainActor extension EditorController.Services {
+    func compose(_ document: Document, on canvas: Canvas) async throws(ActionError) -> ImageRef {
+        try await owner.run(tr("合成标注"), work: { [owner, base = canvas.backdrop.base] in
+            try Composer.make(document, base: base, owner: owner)
+        }, commit: { $0 })
+    }
+}
+extension Canvas {
+    /// 换上这条提示。返回的任务到时把它撤下；失败的留着，没有任务。
+    func show(_ notice: Notice, in window: NSWindow) -> Task<Void, Never>? {
+        self.notice = notice
+        // 提示在画布底部，旁白用户看不到变化，主动念一遍。
+        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: notice.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        return notice.isFailure ? nil : Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled, self?.notice == notice { self?.notice = nil }
+        }
+    }
+}
+extension NSControl {
+    /// 键盘停在上面时按空格或回车。
+    func pressByKey() {
+        if let segments = self as? NSSegmentedControl { segments.selectedSegment = (segments.selectedSegment + 1) % segments.segmentCount }
+        sendAction(action, to: target)
+    }
+}
+/// 未保存清单上的缩略图，盖住的内容在这里也是盖住的。清单每半秒取一次，所以缩好存着；它自带像素，不借用底图。
+@MainActor final class Thumbnail {
+    private var made: (document: Document, image: CGImage)?
+    func image(of canvas: Canvas) -> CGImage? {
+        let document = canvas.document, area = document.crop ?? canvas.full
+        if let made, made.document == document { return made.image }
+        guard let small = canvas.miniature(document, area, CGSize(width: 112, height: 72), fills: true) else { return nil }
+        if canvas.isPixelationCurrent { made = (document, small) }   // 马赛克还没算好时先不存
+        return small
+    }
+}
 /// 窗口放在哪里。从选区来的，图像中心对准原来的位置；放不下就缩小，始终留在一块屏幕的可用范围里。
 @MainActor enum Placement {
     static let minimum = CGSize(width: 600, height: 360)
@@ -533,6 +568,14 @@ final class EditorWindow: NSWindow {
                   let bounds = info[kCGWindowBounds] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds), let main = NSScreen.screens.first else { return nil }
             return CGRect(x: rect.minX, y: main.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
         }
+    }
+    /// 本应用自己的一扇窗口，以及它所在屏幕的可见区域。窗口已关、屏幕已断就是 nil；藏着的窗口仍算在。
+    static func host(_ target: ScreenTarget) -> (window: NSWindow, area: CGRect)? {
+        guard case .window(let wanted) = target, wanted.processID == ProcessInfo.processInfo.processIdentifier, let window = NSApp.window(withWindowNumber: Int(wanted.number)) else { return nil }
+        func overlap(_ screen: NSScreen) -> CGFloat { let shared = screen.frame.intersection(window.frame); return shared.width * shared.height }
+        // 藏起来的窗口问不出 `screen`，按位置找。
+        guard let screen = NSScreen.screens.max(by: { overlap($0) < overlap($1) }), overlap(screen) > 0 else { return nil }
+        return (window, screen.visibleFrame)
     }
     /// 裁剪之后，图像对应的屏幕位置也跟着缩小。
     static func cropped(_ target: ScreenTarget?, to crop: CGRect?) -> ScreenTarget? {

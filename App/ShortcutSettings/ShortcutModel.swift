@@ -96,6 +96,8 @@ struct ShortcutBatch: Identifiable {
     var revealed: ActionID?
     /// 「全部快捷键」面板现在能不能打开：功能关着或没登记时不能。
     private(set) var canOpenMap = false
+    /// 「访达右键菜单」那一行写的键，随 `check()` 读到的系统键变。
+    private(set) var finderKey = FinderMenuKey.reading
     /// 快捷键目录，由它的登记接上。没接上时只写快捷键中心说得出的原因。
     @ObservationIgnored var directory: (any KeyDirectoryService)?
     /// 去某个组件所在的功能页。和下面一项都由设置窗口接上。
@@ -141,7 +143,7 @@ struct ShortcutBatch: Identifiable {
     func stop() {
         recorder.cancel()
         subscriptions = []
-        checking?.cancel(); checking = nil; snapshot = nil; conflicts = [:]
+        checking?.cancel(); checking = nil; snapshot = nil; conflicts = [:]; finderKey = .reading
         notice = nil; batch = nil; revealed = nil; checked = nil; refused = [:]
     }
     private func refresh() {
@@ -153,6 +155,8 @@ struct ShortcutBatch: Identifiable {
                 if case .own(let id) = $1.source, $1.isConflict { $0[id] = fresh.reason(for: $1) }
             }
         }
+        let finderKey = FinderMenuKey(snapshot)
+        if finderKey != self.finderKey { self.finderKey = finderKey }
         let canOpenMap = center.availability(of: Self.map, kind: .empty, from: .menu) == nil   // 与菜单里有没有这一项同一个判断
         if canOpenMap != self.canOpenMap { self.canOpenMap = canOpenMap }
         let bindable = bindable
@@ -242,11 +246,11 @@ struct ShortcutBatch: Identifiable {
         switch center.availability(of: id, kind: nil, from: .hotkey) {
         case .disabled(let component):
             let title = catalog.component(component)?.title ?? component.rawValue
-            return isRecovering ? .paused(nil, enable: nil) : .paused(tr("\(title)未开启"), enable: component)
+            return isRecovering ? .paused(nil, enable: nil) : .paused(tr("\(title.spaced)未开启"), enable: component)
         case .missing(let capability):
             let providers = catalog.components.filter { $0.provides.contains(capability) }
-            let names = providers.map(\.title).formatted(.list(type: .or).locale(Words.locale))
-            return providers.isEmpty ? .paused(tr("缺少它需要的功能"), enable: nil) : .paused(tr("需要\(names)"), enable: providers[0].id)
+            let names = Words.either(providers.map(\.title))
+            return providers.isEmpty ? .paused(tr("缺少它需要的功能"), enable: nil) : .paused(tr("需要\(names.spacedBefore)"), enable: providers[0].id)
         default: return .unbound
         }
     }

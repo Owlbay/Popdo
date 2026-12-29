@@ -7,17 +7,17 @@ import ToolkitTestSupport
 
 /// 一扇从不显示的编辑窗口：界面、焦点与按键分发是真的，剪贴板与文件是替身。
 @MainActor final class Desk {
-    let ledger = Ledger(), files = FakeImageFiles(), handoff: Offers, editor: EditorController
+    let ledger = Ledger(), files = FakeImageFiles(), clipboard = FakeClipboard(), handoff: Offers, editor: EditorController
     var canvas: Canvas { editor.canvas }
     var window: EditorWindow { editor.window }
 
-    init(_ tool: Tool = .pen, width: CGFloat = 900, image size: (width: Int, height: Int) = (400, 300), offers: [ActionDescriptor] = [Offers.pin]) throws {
+    init(_ tool: Tool = .pen, width: CGFloat = 900, image size: (width: Int, height: Int) = (400, 300), offers: [ActionDescriptor] = [Offers.pin], target: ScreenTarget? = nil) throws {
         handoff = Offers(offers)
         _ = NSApplication.shared
-        let owner = Owner(component: "capture.editor", ledger: ledger), clipboard = FakeClipboard()
+        let owner = Owner(component: "capture.editor", ledger: ledger)
         files.owner = owner; clipboard.owner = owner
         let image = try ImageRef(copying: TestImage.make(width: size.width, height: size.height), scale: 1, owner: owner)
-        let canvas = try Canvas(title: "图片 1", fileName: "截图", backdrop: Backdrop(image, owner: owner), tool: tool, target: nil, styles: StyleBook(), owner: owner)
+        let canvas = try Canvas(title: "图片 1", fileName: "截图", backdrop: Backdrop(image, owner: owner), tool: tool, target: target, styles: StyleBook(), owner: owner)
         editor = EditorController(canvas, services: .init(owner: owner, clipboard: clipboard, files: files, handoff: handoff))
         window.setContentSize(CGSize(width: width, height: 500))
         layOut()
@@ -75,19 +75,28 @@ enum Key: UInt16 {
 @MainActor final class Offers: ActionHandoff {
     /// 故意声明成 `.more`：顶栏不看分层，照样摆在外面。
     static let pin = ActionDescriptor(id: "test.pin", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.more, 70))
+    /// 接手后来源收起，与真实的「钉住」同一声明。
+    static let replacing = ActionDescriptor(id: "test.replacing", title: "钉住", symbol: "pin", accepts: [.image], entries: [.editorToolbar], placement: .init(.more, 70), replacesSource: true)
     /// 三个去处都在，与真实的清单同一次序。
-    static let all = [("识字", "text.viewfinder", 50), ("翻译", "translate", 60)].map { title, symbol, order in
+    static let all = [("OCR", "text.viewfinder", 50), ("翻译", "translate", 60)].map { title, symbol, order in
         ActionDescriptor(id: ActionID("test.\(symbol)"), title: title, symbol: symbol, accepts: [.image], followsSource: true, entries: [.editorToolbar], placement: .init(.primary, order))
     } + [pin]
+    /// 接「截图收场」的，不出现在顶栏上。
+    static let shelf = ActionDescriptor(id: "test.shelf", title: "收着", accepts: [.image], entries: [.captured])
     let changes = ChangeSignal(), images: [ActionDescriptor]
     init(_ images: [ActionDescriptor]) { self.images = images }
     private(set) var performed: [ActionID] = []
+    /// 「截图收场」入口上收到的图，不计入 `performed`。
+    private(set) var captured: [(width: Int, target: ScreenTarget?)] = []
     var error: ActionError?
+    /// 设了就停在这里，直到测试放行。
+    var gate: Gate?
     func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] {
-        kind == .image ? images : []
+        kind == .image ? images.filter { $0.entries.contains(entry) } : []
     }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
-        performed.append(action)
+        if entry == .captured, case .image(let image) = input { captured.append((image.width, target)) } else { performed.append(action) }
+        await gate?.wait()
         if let error { throw error }
         return .empty
     }

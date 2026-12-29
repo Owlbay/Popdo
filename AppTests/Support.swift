@@ -24,6 +24,9 @@ import Updates
     func openSearch() { calls.append("search") }
     private(set) var places: [SearchToken] = []
     func openSearch(in place: SearchToken) { places.append(place); calls.append("search:\(place.title)") }
+    private(set) var files: [SearchToken] = [], intakes: [FileRef] = []
+    func openSearch(on file: SearchToken) { files.append(file); calls.append("file:\(file.title)") }
+    func openIntake(_ file: FileRef) { intakes.append(file); calls.append("intake:\(file.url.lastPathComponent)") }
     func openSettings() { calls.append("settings") }
     func openSettings(at page: String) { calls.append("settings:\(page)") }
     func checkForUpdates() { calls.append("updates") }

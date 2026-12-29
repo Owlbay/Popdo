@@ -200,7 +200,7 @@ private final class Scan: Sendable {
     }
 
     @Test func 分块最多两个且合计不超字节_慢处理时等着_放手一块就补一块() async throws {
-        let job = try desk.work.begin("识字", .foreground), running = Mutex((now: 0, peak: 0, bytes: 0, peakBytes: 0))
+        let job = try desk.work.begin("OCR", .foreground), running = Mutex((now: 0, peak: 0, bytes: 0, peakBytes: 0))
         let sizes = [30, 30, 40, 10, 64, 20, 20, 5].map { $0 * mib }
         await withTaskGroup(of: Void.self) { group in
             for size in sizes {
@@ -229,7 +229,7 @@ private final class Scan: Sendable {
 
     @Test func 等位置时实时采集在前_用户在等的其次_同类先来后到_大块不被小块插队() async throws {
         let lane = WorkLane("test", maxItems: 2, maxBytes: 10), order = Mutex<[String]>([])
-        let user = try desk.work.begin("识字", .foreground), capture = try desk.work.begin("长截图", .longCapture)
+        let user = try desk.work.begin("OCR", .foreground), capture = try desk.work.begin("长截图", .longCapture)
         let first = try await user.take(lane, bytes: 1)
         var tasks: [Task<Void, Never>] = []
         for (name, job, bytes) in [("用户大", user, 10), ("用户小", user, 1), ("采集", capture, 10)] {
@@ -244,7 +244,7 @@ private final class Scan: Sendable {
     }
 
     @Test func 后台工作等到位置也要先看能不能做() async throws {
-        let scan = try desk.work.begin("缩略图", .background), user = try desk.work.begin("识字", .foreground)
+        let scan = try desk.work.begin("缩略图", .background), user = try desk.work.begin("OCR", .foreground)
         let got = Mutex(false)
         let task = Task { let hold = try? await scan.take(.textRecognition, bytes: 1); got.withLock { $0 = true }; hold?.release() }
         try await Task.sleep(for: .milliseconds(10))
@@ -258,15 +258,15 @@ private final class Scan: Sendable {
     }
 
     @Test func 暂停和结束时处理中的照常做完并交还_不再派发新的() async throws {
-        let job = try desk.work.begin("识字", .foreground), held = try await job.take(.textRecognition, bytes: 10)
+        let job = try desk.work.begin("OCR", .foreground), held = try await job.take(.textRecognition, bytes: 10)
         job.pause()
         #expect(try job.offer(.textRecognition, bytes: 1) == nil)
         held.release()
-        #expect(desk.ledger.entries().map(\.label) == ["识字"])
+        #expect(desk.ledger.entries().map(\.label) == ["OCR"])
         job.resume()
         let last = try await job.take(.textRecognition, bytes: 64 * mib)
         job.finish()
-        let next = try desk.work.begin("识字", .foreground)
+        let next = try desk.work.begin("OCR", .foreground)
         #expect(try next.offer(.textRecognition, bytes: 1) == nil)        // 内存还没放掉，就还算着
         last.release()
         #expect(try next.offer(.textRecognition, bytes: 1) != nil)

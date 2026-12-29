@@ -488,7 +488,8 @@ sequenceDiagram
 
 - 方法名到动作编号的对应写死在代码里；`userData` 与文字内容都不参与选动作，文字只作为 `.text` 交出去（CTL-08、A38）。
 - 这是系统交来的专用粘贴板，不是通用剪贴板；不读、不写通用剪贴板。
-- `Config/App-Info.plist` 的 `NSServices` 两项：「翻译所选文字」→ `translateSelection`，「钉住所选文字」→ `pinSelection`；`NSPortName` 是 `Popdo`（可执行文件名），`NSSendTypes` 只收纯文字，没有 `NSReturnTypes`。第二项用的是贴图的「钉住」，它的 `entries` 含 `.service`。
+- `Config/App-Info.plist` 的 `NSServices` 里收文字的两项：「翻译所选文字」→ `translateSelection`，「钉住所选文字」→ `pinSelection`；`NSPortName` 是 `Popdo`（可执行文件名），`NSSendTypes` 只收纯文字，没有 `NSReturnTypes`。第二项用的是贴图的「钉住」，它的 `entries` 含 `.service`。
+- 同一张表、同一个处理者后来又加了收文件地址（`NSSendFileTypes`）的六项：`searchFolder` 见[搜索规格](../../search-navigation/spec.md)第 8 节；`handleFile`、`editImage`、`readImageText`、`pinImage`、`convertVideo` 见[右键菜单](../../context-menu/spec.md)第 4 节。
 - 启动完成时登记处理者：`Translate/Panel+Registration.swift` 的 `launch` 闭包把它交给 `app.serviceMenu`。`NSApp.servicesProvider` 由 `AppDelegate` 传给装配，测试因此不碰系统的服务菜单。
 - 菜单项不能随开关隐藏（见验证状态），所以规格写的是「无处理者时只展示开启提示」，本设计照做。
 

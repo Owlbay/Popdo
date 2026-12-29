@@ -6,7 +6,7 @@ import ToolkitTestSupport
 
 /// 只用键盘走到顶栏与浮条（HST-07、B27）。不论系统的「键盘导航」开没开都一样。
 @MainActor @Suite(.serialized) struct 编辑窗口的键盘焦点 {
-    private static let tools = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "裁剪"]
+    private static let tools = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪"]
 
     @Test func Tab从画布走过顶栏_样式条_缩放条再回来_反向也行() async throws {
         let desk = try Desk()

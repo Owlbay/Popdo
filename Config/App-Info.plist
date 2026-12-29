@@ -61,6 +61,82 @@
 				<string>public.folder</string>
 			</array>
 		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>用 Popdo 处理…</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>handleFile</string>
+			<key>NSPortName</key>
+			<string>Popdo</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.data</string>
+				<string>com.apple.package</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>用 Popdo 编辑</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>editImage</string>
+			<key>NSPortName</key>
+			<string>Popdo</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.image</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>用 Popdo 提取文字</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>readImageText</string>
+			<key>NSPortName</key>
+			<string>Popdo</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.image</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>用 Popdo 钉住</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>pinImage</string>
+			<key>NSPortName</key>
+			<string>Popdo</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.image</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>用 Popdo 转成动图</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>convertVideo</string>
+			<key>NSPortName</key>
+			<string>Popdo</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.movie</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

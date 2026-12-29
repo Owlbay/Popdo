@@ -37,7 +37,7 @@ import Foundation
     private let ownEntries: Set<EntryID>
     private static let hostEntries: Set<EntryID> = [.menu, .search, .hotkey, .settings, .resume]
     /// 任何组件都能以它们的名义交接。
-    private static let handoffEntries: Set<EntryID> = [.selectionToolbar, .editorToolbar, .pinMenu, .resultPanel, .pipeline]
+    private static let handoffEntries: Set<EntryID> = [.selectionToolbar, .editorToolbar, .pinMenu, .pinInline, .resultPanel, .pipeline, .captured]
     private static let unattended: Set<EntryID> = [.settings, .resume]
     /// 后台恢复时没有人在场，不能采集、外发或控制别的应用。监听剪贴板要靠它恢复，所以读剪贴板不在内。
     private static let forbiddenOnResume: Set<ActionDescriptor.Effect> =
@@ -45,9 +45,9 @@ import Foundation
     /// 外部入口只能带着内容进来，也不能触发这些副作用。`writesFile` 分不出有没有保存面板，一并拒绝。
     private static let forbiddenExternally: Set<ActionDescriptor.Effect> =
         [.readsClipboard, .capturesScreen, .recordsAudio, .controlsOtherApp, .startsLiveCapture, .sendsNetwork, .writesFile]
-    /// 系统选词只能进入文字处理。
+    /// 系统服务菜单交来的只有两样：选中的文字，和访达里选中的那一个文件（图片可以先读出来再交）。
     private static func externalKinds(_ entry: EntryID) -> Set<Content.Kind> {
-        entry == .service ? [.text] : Set(Content.Kind.allCases).subtracting([.empty])
+        entry == .service ? [.text, .image, .file, .video] : Set(Content.Kind.allCases).subtracting([.empty])
     }
 
     /// - Parameter isTargetCurrent: 目标是否仍是原来那个（显示器、窗口身份），由采集服务提供。
@@ -137,6 +137,9 @@ import Foundation
     }
     public func liftSearch(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? {
         provider(of: source).flatMap { host.type(of: $0) as? any SearchProviding.Type }?.lift(source, text, at: place)
+    }
+    public func searchToken(_ source: String, for file: URL) -> SearchToken? {
+        provider(of: source).flatMap { host.type(of: $0) as? any SearchProviding.Type }?.token(source, for: file)
     }
     public func searchEnded(_ session: UUID) {
         for component in catalog.components where !component.sources.isEmpty {

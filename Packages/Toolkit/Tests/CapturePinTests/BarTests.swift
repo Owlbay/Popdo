@@ -47,6 +47,21 @@ extension 贴图 {
         pin.press(53, "\u{1b}")
         #expect(await eventually { table.sides.isEmpty })
     }
+    /// 选中框是另一扇窗，鼠标拖动时跟不紧贴图，所以只在用键盘时出现。
+    @Test func 用鼠标点或拖都没有选中框_按键后才有() async throws {
+        let pin = try await table.image()
+        func framed() -> Bool { pin.panel.childWindows?.contains { $0 !== bar } ?? false }
+        pin.panel.makeKeyAndOrderFront(nil)                           // 点一下贴图，系统就把键盘给它
+        #expect(pin.panel.isKeyWindow && !framed())
+        pin.press(124)
+        #expect(framed())
+        pin.mouse(.leftMouseDown, 98, 2)                              // 按在角上，不进系统的拖动
+        #expect(pin.panel.isKeyWindow && !framed())
+        pin.mouse(.leftMouseUp, 98, 2)
+        #expect(!framed())
+        try await bench.run("capture.pin.focus")
+        #expect(framed())
+    }
     @Test func 拖动和缩放时收起_停下再出现_子窗口跟着移动() async throws {
         let pin = try await table.image()
         pin.board.isHovered = true

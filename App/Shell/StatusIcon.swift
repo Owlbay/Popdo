@@ -17,7 +17,7 @@ struct StatusIcon: Equatable {
             let isPaused = session.status?.paused == true, title = session.noun
             mark = isPaused ? .paused : .recording
             time = ClockText.text(elapsed)
-            label = isPaused ? tr("\(title)已暂停，\(Self.spoken(elapsed))") : tr("正在\(title)，\(Self.spoken(elapsed))")
+            label = isPaused ? tr("\(title.spaced)已暂停，\(Self.spoken(elapsed))") : tr("正在\(title.spacedBefore)，\(Self.spoken(elapsed))")
         } else if needsAttention { mark = .attention }
         if needsAttention { label = tr("\(label)，需要处理") }
     }

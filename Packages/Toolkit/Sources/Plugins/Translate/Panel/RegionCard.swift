@@ -151,7 +151,7 @@ private final class CardButton: FloatingBarButton {
     override var intrinsicContentSize: NSSize { NSSize(width: 32, height: 32) }
 }
 
-/// 自己开的选区里，还没有译文卡时的一条：在识字、没有文字、框挪过了。
+/// 自己开的选区里，还没有译文卡时的一条：在 OCR、没有文字、框挪过了。
 final class RegionBar: FloatingPlate {
     let notice: NoticeView
     init(_ notice: PanelNotice, press: @escaping @MainActor (PanelNotice.Button) -> Void) {

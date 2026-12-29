@@ -195,12 +195,13 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
 
     public nonisolated static func lift(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? { lift(source, text, at: nil) }
     public nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? { FileQuery.lift(text, at: place) }
+    public nonisolated static func token(_ source: String, for file: URL) -> SearchToken? { source == FileToken.source && file.isFileURL ? FileToken.only(path: file.standardized.path).token : nil }
 
     public func search(_ source: String, _ request: SearchRequest, update: @escaping @MainActor (SearchBatch) -> Void) -> Task<Void, Never>? {
         // 换了词，上一次就没有人要了。
         queries.values.forEach { $0.cancel() }
-        let isStart = FileSearch.isStart(request)
-        if !isStart, !FileSearch.isElsewhere(request) { _ = try? openIndex() }   // 刚打开时只看偏好
+        let request = FileSearch.settled(request), isStart = FileSearch.isStart(request)
+        if !isStart, FileSearch.only(request) == nil, !FileSearch.isElsewhere(request) { _ = try? openIndex() }   // 刚打开时只看偏好
         let run = FileSearch(request, settings: settings, roots: isStart ? fileIndex.map { _ in [] } : fileIndex?.roots, update: update)
         let isAgain = latest?.mode == .start && latest?.request.session == request.session
         if run.mode == .browsing, let latest, let folder = run.place { run.keeping = latest.names(in: folder) }
@@ -218,6 +219,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             switch run.mode {
             case .browsing: await self?.browse(run)
             case .spots: await self?.askSpots(run)
+            case .only(let path): await self?.look(at: path, run)
             case .files, .folders, .choosing, .blank, .idle, .start:
                 async let index: Void? = self?.askIndex(run)
                 async let system: Void? = self?.askSystem(run)
@@ -264,7 +266,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                 let id = self.rowID(pin)
                 return FileRows.pinned(pin, id: id, isSure: self.located[id] != nil, in: run.places, actions: self.actions(for: pin, in: run, at: site), container: run.container(of: pin.place.path)) { [weak self] in if let self { await verify(id) } else { FileRows.lost } }
             },
-            verify: { hit in { [weak self] in if let self { await verify(hit) } else { FileRows.gone } } },
+            verify: { hit in { [weak self, isNamed = run.isNamed] in if let self { await verify(hit, isNamed: isNamed) } else { FileRows.gone } } },
             isSystemOn: { [weak self] in
                 guard let self else { return nil }
                 start { [weak self] in
@@ -542,14 +544,17 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
                     return filter.skips(path, (path as NSString).lastPathComponent)
                 } ?? true
             }
-            if isNeeded, isWanted(run) { await walk(run, disk) }
+            if isWanted(run), isNeeded || run.missesApps { await walk(run, disk, onlyApps: !isNeeded) }
         }
         finish(run, .walk)
         _ = await (opened, aliases)
     }
-    private func walk(_ run: FileSearch, _ disk: any FileDisk) async {
+    /// - Parameter onlyApps: 别的索引已经答全了，只补它不收的应用。
+    private func walk(_ run: FileSearch, _ disk: any FileDisk, onlyApps: Bool) async {
         guard let level = run.level?.contents else { return }
-        let walk = FolderWalk(), filter = FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: level.path, inContents: false)
+        var query = run.query
+        if onlyApps { query.category = .apps }
+        let walk = FolderWalk(), filter = FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: level.path, inContents: false)
         lane.start { walk.run(from: level, filter, disk) }
         // 停在某个文件夹里不出来时，它自己到不了点。
         let bell = Task { try await Task.sleep(for: FolderWalk.longest + .milliseconds(300)); walk.stop() }
@@ -560,6 +565,21 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         }
         bell.cancel()
         run.finishWalk(isComplete: walk.isComplete)
+    }
+    /// 只看用户点名的这一个。看不到也留着那一行，写明原因。
+    private func look(at path: String, _ run: FileSearch) async {
+        if let reason = blocked(path) { run.trouble = reason } else {
+            let look = await files.look(path)
+            guard isWanted(run) else { return }
+            switch look {
+            case .found(let facts):
+                if !facts.isReadable, facts.kind != .link { run.trouble = FileRows.denied }   // 链接读不了多半是断了
+                await add([FileHit(path: path, kind: facts.kind, level: 0, modified: facts.modified, size: facts.size, inode: facts.inode, device: facts.device, isRemote: facts.isPlaceholder)], to: run)
+            case .unknown: run.trouble = FileRows.denied
+            case .missing, nil: run.trouble = FileRows.gone
+            }
+        }
+        finish(run, .only)
     }
     private func askSpots(_ run: FileSearch) async {
         let late = await askPlaces(run)
@@ -834,7 +854,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         if let failure { throw failure }
         if let run, latest === run, run.mode == .start { askAgain() } else if let run, latest === run {
             run.cached.remove(path); run.added.append(path)
-            if run.mode == .browsing { run.mark((run.level?.skipped ?? []).subtracting([(path as NSString).lastPathComponent])) } else if run.mode != .spots { await query(run) }   // 边扫边出
+            if run.mode == .browsing { run.mark((run.level?.skipped ?? []).subtracting([(path as NSString).lastPathComponent])) } else if run.mode != .spots, !run.isNamed { await query(run) }   // 边扫边出
             if latest === run { publish(run) }
         }
         var done = SearchOutcome(text: tr("已添加到搜索目录"), keepsRow: true)
@@ -845,9 +865,11 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         return done
     }
     /// 执行、预览、拖出之前再看一眼：所在的目录仍可查，还在原处、还是列出时的那一个。不对就停，绝不换成同名的另一个（FIL-05、FIL-06）。
-    private func verify(_ hit: FileHit) async -> String? {
+    /// - Parameter isNamed: 用户点名的那一个。它所在的搜索目录只是自己不见了的，不拦，与列出时一样。
+    private func verify(_ hit: FileHit, isNamed: Bool) async -> String? {
         // 列出以后目录可能撤了权、断了盘。几路的命中都要看，而且不再去碰它（FIL-02）。
-        if !FilePlaces(settings, fileIndex?.roots).isHidden(hit.path) {
+        if isNamed, let reason = blocked(hit.path) { return reason }
+        if isNamed || !FilePlaces(settings, fileIndex?.roots).isHidden(hit.path) {
             switch await files.look(hit.path) {
             case .unknown: return hit.root == nil || fileIndex?.isCurrent(hit) == true ? nil : FileRows.gone
             case .found(let facts) where facts.kind == hit.kind:
@@ -857,6 +879,15 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             }
         }
         return FileRows.gone
+    }
+
+    /// 盖住它的搜索目录撤了权、不在线，为什么读不了：里面的一个也不碰（FIL-02）。
+    private func blocked(_ path: String) -> String? {
+        switch FilePlaces(settings, fileIndex?.roots).blocker(of: path) {
+        case .offline: FileRows.offline
+        case .denied: FileRows.denied
+        default: nil
+        }
     }
 
     // MARK: 别名
@@ -964,13 +995,6 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     /// 「固定」一组里的，执行之前：先照位置找到现在的路径，再看还在不在、种类对不对。不比文件号：很多应用存盘会换掉原文件。
     private func verify(_ id: String) async -> String? {
         guard let pin = settings.pins.first(where: { rowID($0) == id }) else { return FileRows.lost }
-        func blocked(_ path: String) -> String? {
-            switch FilePlaces(settings, fileIndex?.roots).blocker(of: path) {
-            case .offline: FileRows.offline
-            case .denied: FileRows.denied
-            default: nil
-            }
-        }
         if let reason = blocked(pin.place.path) { return reason }
         guard let path = await locate(pin.place) else { return FileRows.offline }
         if path != pin.place.path, let reason = blocked(path) { return reason }
