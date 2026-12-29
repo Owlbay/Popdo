@@ -44,6 +44,8 @@ struct SystemPlacesDisk: PlacesDisk {
     private(set) var rows: [RootStatus] = []
     /// 组件在运行，刷新、重建这些才有用。
     private(set) var isLive = false
+    /// 有个人文件夹以外的目录，能恢复默认。
+    private(set) var isRestorable = false
     var draft: Draft?
     /// 现成的位置。打开「添加目录」时才问，没答的先空着。
     private var places = ReadyPlaces()
@@ -57,6 +59,11 @@ struct SystemPlacesDisk: PlacesDisk {
     /// 没有实例时的数量，开着页面只读一次。
     @ObservationIgnored private var summary: [UUID: RootFacts]?
     @ObservationIgnored private(set) var work: Task<Void, Never>?
+    /// 个人文件夹认出来的样子。还没认、认不出时是 nil，先照路径比。
+    @ObservationIgnored private var home: RootRecord?
+    /// 手上那次「恢复默认」走到哪。没走完不另开一次。
+    private enum Restoring: Equatable { case looking(UUID), asking }
+    @ObservationIgnored private var restoring: Restoring?
 
     init(context: SettingsContext, volumes: any Volumes = SystemVolumes(), disk: any PlacesDisk = SystemPlacesDisk(), openSettings: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
         self.context = context; self.volumes = volumes; self.disk = disk; self.openSettings = openSettings
@@ -69,12 +76,21 @@ struct SystemPlacesDisk: PlacesDisk {
         load()
         open()
         review()
+        Task { [weak self, volumes] in
+            guard let home = await RootRecord.locate(ReadyPlaces.home, volumes), let self else { return }
+            self.home = home
+            judge()
+        }
     }
     /// 移走又移回、权限给回来，都没有通知，接上磁盘的通知也可能漏掉：打开页面、从别的应用回来时再看一次。
     func review() {
         if watching != nil, isLive, rows.contains(where: { $0.display.hidesResults || $0.display == .unreadable }) { perform("search.files.sync") }
     }
-    func stop() { watching = nil; following = nil; summary = nil }
+    /// 还在认个人文件夹的那次「恢复默认」作废。已经问出来的照答的做。
+    func stop() {
+        watching = nil; following = nil; summary = nil
+        if case .looking = restoring { restoring = nil }
+    }
     /// 从搜索面板的「添加目录…」跳过来的。
     private func open() { if context.takeArgument() == FilesReveal.add { add() } }
 
@@ -92,6 +108,7 @@ struct SystemPlacesDisk: PlacesDisk {
         }
         if rows != self.rows { self.rows = rows }
         if isLive != (index != nil) { isLive = index != nil }
+        judge()
     }
 
     // MARK: 添加
@@ -211,6 +228,43 @@ struct SystemPlacesDisk: PlacesDisk {
     func allow() {
         let page = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
         for address in [page + "?Privacy_FilesAndFolders", page] where openSettings(URL(string: address)!) { return }
+    }
+
+    // MARK: 恢复默认
+
+    private func judge() {
+        let isRestorable = settings.roots.contains { !isHome($0) }
+        if isRestorable != self.isRestorable { self.isRestorable = isRestorable }
+    }
+    private func isHome(_ root: RootRecord) -> Bool { home.map { isSame(root, $0) } ?? (root.path == ReadyPlaces.home) }
+    /// 只留整个个人文件夹。先认出它，再问，答应了一次写完。
+    func restore() {
+        guard restoring == nil else { return }
+        let token = UUID()
+        restoring = .looking(token)
+        work = Task { [volumes] in
+            let found = await RootRecord.locate(ReadyPlaces.home, volumes)
+            // 等的时候页面关了，就当没点过。
+            guard restoring == .looking(token) else { return }
+            guard var home = found else { restoring = nil; return tell(tr("这个目录读不了")) }
+            home.title = FolderNames.savedTitle(of: ReadyPlaces.home)
+            self.home = home
+            load()
+            let others = settings.roots.filter { !isHome($0) }
+            guard !others.isEmpty else { restoring = nil; return }
+            restoring = .asking
+            let detail = FolderText.restoring(others.map(\.shownTitle), hasHome: others.count < settings.roots.count)
+            let answer = await context.prompts.ask(Question(title: tr("目录恢复默认？"), detail: detail, buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "ok", title: tr("恢复默认"), role: .destructive)]))
+            restoring = nil
+            if answer.button == "ok" { keepOnly(home, dropping: others) }
+        }
+    }
+    /// - Parameter others: 问的时候说过要去掉的。之后才加的、改到别处的没说过，留着。
+    private func keepOnly(_ home: RootRecord, dropping others: [RootRecord]) {
+        change { settings in
+            settings.roots.removeAll { root in others.contains { $0.id == root.id && $0.volume == root.volume && $0.relative == root.relative } }
+            if let index = settings.roots.firstIndex(where: { self.isSame($0, home) }) { settings.roots[index].isPaused = false } else { settings.roots.append(home) }
+        }
     }
 
     // MARK: 写与问

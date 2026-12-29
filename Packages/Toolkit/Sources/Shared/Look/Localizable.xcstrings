@@ -77,6 +77,17 @@
         }
       }
     },
+    "恢复默认…" : {
+      "comment" : "旁白与悬停提示：卡片组标题右侧的按钮，点了先问",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default…"
+          }
+        }
+      }
+    },
     "所在文件夹" : {
       "localizations" : {
         "en" : {

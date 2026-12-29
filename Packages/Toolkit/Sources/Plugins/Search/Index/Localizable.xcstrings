@@ -92,6 +92,45 @@
       },
       "comment" : "占位是文件夹位置"
     },
+    "%@等 %lld 个" : {
+      "comment" : "前三个带引号的目录名，目录的总个数，至少 4",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, and others (%#@n@)"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg in total"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg in total"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@等 %2$lld 个"
+          }
+        }
+      }
+    },
     "%@读不了" : {
       "localizations" : {
         "en" : {
@@ -347,6 +386,17 @@
         }
       }
     },
+    "只留整个个人文件夹。%@的索引会删除，文件不受影响。" : {
+      "comment" : "占位是带引号的目录名，可能有几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Only your entire home folder will be kept. The index will be deleted for %@. Your files aren’t affected."
+          }
+        }
+      }
+    },
     "在访达中显示" : {
       "localizations" : {
         "en" : {
@@ -357,12 +407,33 @@
         }
       }
     },
+    "恢复默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default"
+          }
+        }
+      }
+    },
     "扫描目录" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan Folder"
+          }
+        }
+      }
+    },
+    "改为只查整个个人文件夹，会重新扫描。%@的索引会删除，文件不受影响。" : {
+      "comment" : "占位是带引号的目录名，可能有几个",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Only your entire home folder will be searched, and it will be rescanned. The index will be deleted for %@. Your files aren’t affected."
           }
         }
       }
@@ -554,6 +625,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Folder missing"
+          }
+        }
+      }
+    },
+    "目录恢复默认？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Restore Default Folders?"
           }
         }
       }

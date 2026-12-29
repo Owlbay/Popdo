@@ -35,6 +35,8 @@ import Words
     @ObservationIgnored private var watching: Subscription?
     @ObservationIgnored private var following: (index: any FileIndex, token: Subscription)?
     @ObservationIgnored private(set) var work: Task<Void, Never>?
+    /// 「恢复默认」问着的时候不另问一次。
+    @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private let lane = DiskLane()
     @ObservationIgnored private var looking: Task<Void, Never>?
     init(context: SettingsContext) { self.context = context; settings = .load(context.preferences); lookForTerminal() }
@@ -78,6 +80,29 @@ import Words
         // 没有实例时不为改一条规则去建：下次用到会照新的来。有目录却没有实例只会是组件关着。
         let live = context.liveInstance() as? FilesComponent
         if reconciles { live?.reload() } else { live?.reloadOpens() }
+    }
+
+    // MARK: 恢复默认
+
+    /// 「不查找」与默认的不同，次序不算。
+    var isRestorable: Bool { Set(excludes) != Set(ExcludeRule.defaults) || !settings.offCacheGroups.isEmpty }
+    /// 「不查找」回到默认：先问，答应了一次写完。别的偏好不动。
+    func restore() {
+        load()
+        guard !isRestoring, isRestorable else { return }
+        isRestoring = true
+        let own = excludes.filter { !ExcludeRule.defaults.contains($0) }, lost = ExcludeRule.defaults.filter { !excludes.contains($0) }
+        let detail = ExcludeText.restoring(removing: own.map(\.title), adding: lost.map(\.title), opensCaches: !settings.offCacheGroups.isEmpty)
+        work = Task {
+            let answer = await context.prompts.ask(Question(title: tr("「不查找」恢复默认？"), detail: detail, buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "ok", title: tr("恢复默认"), role: .destructive)]))
+            isRestoring = false
+            guard answer.button == "ok" else { return }
+            change { settings in
+                // 问的时候别处新加的没说过，留着。
+                settings.excludes = ExcludeRule.defaults + settings.excludes.filter { !ExcludeRule.defaults.contains($0) && !own.contains($0) }
+                settings.offCacheGroups = []
+            }
+        }
     }
 
     // MARK: 开发缓存

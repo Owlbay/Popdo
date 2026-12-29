@@ -30,6 +30,13 @@ import ToolkitTestSupport
         add.press(); #expect(added == 1)
         #expect(Offscreen.host(CardGroup("目录") { row }, width: 588).size.height < page.size.height)
     }
+    @Test func 恢复按钮与加号一样大_排在它左边() throws {
+        var restored = 0
+        let page = Offscreen.host(CardGroup("目录") { SettingsRow(.item, "合同") { EmptyView() } } accessory: { CardGroupRestoreButton { restored += 1 }; CardGroupAddButton("添加目录") {} }, width: 588)
+        let restore = try #require(page.labeled("恢复默认…"))
+        #expect(restore.role == .button && restore.frame == CGRect(x: 588 - 2 - 26 - 8 - 26, y: 0, width: 26, height: 22))
+        restore.press(); #expect(restored == 1)
+    }
     @Test func 状态标记的旁白与颜色() {
         for (kind, text, spoken) in [(StatusMark.Kind.normal, "今天 9:20", "今天 9:20"), (.warning, "磁盘未连接", "磁盘未连接"), (.failure, "有文件夹读不了", "有文件夹读不了"), (.busy, "", "进行中"), (.busy, "正在核对改动", "正在核对改动")] {
             #expect(Offscreen.host(StatusMark(kind, text)).elements.contains { $0.label == spoken }, "\(kind)")

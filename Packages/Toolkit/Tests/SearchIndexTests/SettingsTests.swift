@@ -500,4 +500,124 @@ final class SlowVolumes: Volumes, @unchecked Sendable {
         await done(); await done()
         #expect(fakes.prompts.asked.map(\.title) == ["这个目录读不了"] && model.draft?.folder == nil && model.draft?.place == nil)
     }
+
+    // MARK: 恢复默认
+
+    private static let restore = "恢复默认…"
+    private func agree(then change: @escaping () -> Void = {}) { fakes.prompts.answer = { _ in change(); return Answer(button: "ok") } }
+    private func edit(_ change: (inout FilesSettings) -> Void) { _ = try? FilesSettings.edit(context.preferences, change); context.changes.send() }
+
+    @Test func 恢复默认的按钮只在有别的目录时出现_排在加号左边() async throws {
+        model.start()
+        let page = Offscreen.host(FoldersSection(model), width: 588)
+        #expect(!model.isRestorable && page.labeled(Self.restore) == nil)
+        await add(home)
+        model.setPaused(saved.roots[0].id, true); await done()
+        #expect(!model.isRestorable)
+        await add("/资料/工作")
+        #expect(model.isRestorable)
+        #expect(await eventually { page.labeled(Self.restore) != nil })
+        let restore = try #require(page.labeled(Self.restore)), plus = try #require(page.labeled("添加目录"))
+        #expect(restore.frame.size == plus.frame.size && restore.frame.minY == plus.frame.minY && restore.frame.maxX + 8 == plus.frame.minX)
+        // 认位置，不认存下的名称与路径。
+        edit { $0.roots.removeLast(); $0.roots[0].title = "随便"; $0.roots[0].path = "/旧写法" }
+        #expect(await eventually { !model.isRestorable })
+        #expect(await eventually { page.labeled(Self.restore) == nil })
+    }
+    @Test func 恢复默认先问_取消不改_连点只问一次() async throws {
+        model.start()
+        await add(home); await add("/资料/工作"); await add("/资料/设计")
+        let before = saved, gate = Gate()
+        center.started = []; fakes.prompts.window = gate
+        model.restore(); model.restore()
+        #expect(await eventually { fakes.prompts.asked.count == 1 })
+        model.restore()
+        gate.open(); await done()
+        fakes.prompts.window = nil
+        #expect(fakes.prompts.asked.map(\.title) == ["目录恢复默认？"] && fakes.prompts.asked[0].detail == "只留整个个人文件夹。「工作」「设计」的索引会删除，文件不受影响。")
+        #expect(fakes.prompts.asked[0].buttons.map(\.title) == ["取消", "恢复默认"])
+        #expect(saved == before && center.started.isEmpty)
+        for name in ["甲", "乙"] { world.make("/资料/\(name)/a.txt"); await add("/资料/\(name)") }
+        model.restore(); await done()
+        #expect(fakes.prompts.asked.last?.detail == "只留整个个人文件夹。「工作」「设计」「甲」等 4 个的索引会删除，文件不受影响。")
+    }
+    @Test func 恢复默认只剩个人文件夹_编号不变_暂停取消_别的偏好不动() async {
+        model.start()
+        await add("/资料/工作"); await add(home); await add("/资料/设计")
+        let id = saved.roots[1].id
+        model.setPaused(id, true); await done()
+        edit { $0.excludes = [.name("旧")]; $0.offCacheGroups = [.go] }
+        center.started = []; agree()
+        model.restore(); await done(); await done()
+        #expect(saved.roots.map(\.id) == [id] && saved.roots[0].isPaused == false && saved.excludes == [.name("旧")] && saved.offCacheGroups == [.go])
+        #expect(center.started.map(\.action) == ["search.files.sync"] && !model.isRestorable && model.rows.map(\.id) == [id])
+    }
+    @Test func 恢复默认时没加过个人文件夹的加上() async {
+        model.start()
+        await add("/资料/工作"); agree()
+        model.restore(); await done(); await done()
+        #expect(fakes.prompts.asked.last?.detail == "改为只查整个个人文件夹，会重新扫描。「工作」的索引会删除，文件不受影响。")
+        #expect(saved.roots.map(\.title) == ["个人"] && saved.roots[0].path == home && !saved.roots[0].isPaused)
+    }
+    @Test func 恢复默认时个人文件夹读不了_存不下_都不改() async {
+        model.start()
+        await add("/资料/工作"); agree()
+        let before = saved
+        disks.broken = [home]
+        model.restore(); await done(); await done()
+        #expect(fakes.prompts.asked.map(\.title) == ["这个目录读不了"] && saved == before && model.isRestorable)
+        disks.broken = []
+        let memory = MemoryPreferences(try? JSONEncoder().encode(before))
+        memory.canSave = false
+        let sealed = FoldersModel(context: context.replacing(preferences: memory, prompts: context.prompts, permissions: context.permissions, shortcuts: context.shortcuts), volumes: disks, disk: places)
+        center.started = []
+        sealed.restore(); await sealed.work?.value; await sealed.work?.value
+        #expect(fakes.prompts.asked.map(\.title) == ["这个目录读不了", "目录恢复默认？", "没有保存"])
+        #expect(FilesSettings.load(memory) == before && sealed.rows.count == 1 && sealed.isRestorable && center.started.isEmpty)
+    }
+    @Test func 问的时候别处改了目录_照最新的算_没说过的留着() async {
+        model.start()
+        await add("/资料/工作"); await add("/资料/设计")
+        let moved = saved.roots[1].id
+        // 新加一个，换掉一个的位置，再把个人文件夹也加上。
+        let own = await RootRecord.locate(home, world)!
+        agree { edit { $0.roots.append(RootRecord(title: "合同", path: "/资料/工作/合同", volume: "主盘", relative: "资料/工作/合同")); $0.roots[1].relative = "资料/别处"; $0.roots.append(own) } }
+        model.restore(); await done(); await done()
+        #expect(saved.roots.map(\.title) == ["设计", "合同", own.title] && saved.roots[0].id == moved && saved.roots[2].id == own.id && model.isRestorable)
+    }
+    @Test func 认个人文件夹时页面关了_就当没点过_再开还能点() async {
+        model.start()
+        await add("/资料/工作"); agree()
+        disks.slow = [home]
+        model.restore()
+        let slow = model.work
+        model.stop()
+        disks.release(); await slow?.value
+        #expect(fakes.prompts.asked.isEmpty && saved.roots.map(\.title) == ["工作"])
+        disks.slow = []
+        model.start(); model.restore(); await done(); await done()
+        #expect(fakes.prompts.asked.count == 1 && saved.roots.map(\.title) == ["个人"])
+    }
+    @Test func 恢复默认的询问_英文() async {
+        await #expect(processExitsWith: .success) {
+            setenv("POPDO_LANGUAGE", "en", 1)
+            await Task { @MainActor in
+                let page = 目录设置区()
+                page.model.start()
+                await page.add("/资料/工作")
+                page.model.restore(); await page.done()
+                await page.add(page.home)
+                page.model.restore(); await page.done()
+                for name in ["A", "B", "C"] { page.world.make("/资料/\(name)/a.txt"); await page.add("/资料/\(name)") }
+                page.model.restore(); await page.done()
+                let asked = page.fakes.prompts.asked
+                #expect(Set(asked.map(\.title)) == ["Restore Default Folders?"] && asked[0].buttons.map(\.title) == ["Cancel", "Restore Default"])
+                #expect(asked.map(\.detail) == [
+                    "Only your entire home folder will be searched, and it will be rescanned. The index will be deleted for “工作”. Your files aren’t affected.",
+                    "Only your entire home folder will be kept. The index will be deleted for “工作”. Your files aren’t affected.",
+                    "Only your entire home folder will be kept. The index will be deleted for “工作”, “A”, “B”, and others (4 in total). Your files aren’t affected.",
+                ])
+            }.value
+        }
+    }
 }

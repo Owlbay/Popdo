@@ -18,6 +18,7 @@ public struct ExcludeSection: View {
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
             CachesRow(model: model) { showsCaches = true }
         } accessory: {
+            if model.isRestorable { CardGroupRestoreButton { model.restore() } }
             CardGroupAddButton(tr("添加排除项")) { isEditing = true }
                 .popover(isPresented: $isEditing, arrowEdge: .bottom) { ExcludePopover(rules: $model.excludes) }
         }
@@ -25,6 +26,20 @@ public struct ExcludeSection: View {
         .id(FilesReveal.rulesAnchor)   // 从搜索面板跳来时页面滚到这里
         .onAppear { model.start() }
         .onDisappear { model.stop() }
+    }
+}
+
+enum ExcludeText {
+    /// 「不查找」恢复默认前的说明，只写真的会变的。
+    static func restoring(removing own: [String], adding lost: [String], opensCaches: Bool) -> String {
+        let parts = (own.isEmpty ? [] : [tr("去掉\(few(own))")]) + (lost.isEmpty ? [] : [tr("加回\(few(lost))")]) + (opensCaches ? [tr("打开全部开发缓存规则")] : [])
+        return parts.joined(separator: tr("，")) + tr("。")
+    }
+    /// 至多列三个，其余写总数。
+    private static func few(_ names: [String]) -> String {
+        guard names.count > 3 else { return QuotedNames.text(names) }
+        let first = names.prefix(3).map { QuotedNames.text([$0]) }.joined(separator: Words.language == .zhHans ? "" : ", ")
+        return tr("\(first)等 \(names.count) 个")
     }
 }
 
