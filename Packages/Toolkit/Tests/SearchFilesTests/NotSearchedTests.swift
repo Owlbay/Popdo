@@ -9,6 +9,7 @@ import ToolkitTestSupport
 @MainActor @Suite struct 没查的地方 {
     private let bench = FilesBench()
     private static let home = FilesBench.home, cloud = FolderNames.cloud, drive = "/Volumes/归档盘"
+    private static let clouds = ReadyPlaces.cloudStorage, one = clouds + "/Dropbox", two = clouds + "/OneDrive-Personal"
     private var disk: FakeDisk { bench.disk }
     private func lines(_ answer: FilesBench.Answer) -> [String] { answer.last?.emptyText?.split(separator: "\n").map(String.init) ?? [] }
     private func buttons(_ answer: FilesBench.Answer) -> [String] { answer.last?.emptyActions.map(\.title) ?? [] }
@@ -42,6 +43,28 @@ import ToolkitTestSupport
         #expect(try await lines(bench.search("报价单")).last == "没查：归档盘、隐藏文件夹、开发缓存")
         add(Self.drive, "归档盘"); let all = try await bench.search("报价单")
         #expect(lines(all).last == "没查：隐藏文件夹、开发缓存" && buttons(all) == ["换个目录…", "看不查找的规则"])
+    }
+    @Test func 没加的网盘排在云盘后面_加了就不写() async throws {
+        disk.folder(Self.two); disk.folder(Self.one); disk.mount(Self.drive)
+        #expect(try await lines(bench.search("报价单")).last == "没查：Dropbox、OneDrive-Personal、归档盘等")
+        disk.lead(Self.cloud); #expect(try await lines(bench.search("报价单")).last == "没查：iCloud 云盘、Dropbox、OneDrive-Personal等")
+        add(Self.cloud, "iCloud 云盘"); add(Self.one, "Dropbox"); add(Self.two + "/项目", "项目")   // 只加了里面的一个文件夹还算没查
+        #expect(try await lines(bench.search("报价单")).last == "没查：OneDrive-Personal、归档盘、隐藏文件夹等")
+        add(Self.two, "OneDrive-Personal"); #expect(try await lines(bench.search("报价单")).last == "没查：归档盘、隐藏文件夹、开发缓存")
+        #expect(Set(disk.listed) == [Self.clouds] && disk.opened.isEmpty)
+    }
+    @Test func 不略过隐藏文件夹时_网盘跟着个人文件夹一起查_没加个人文件夹照样写() async throws {
+        try turnOff(); disk.folder(Self.one); bench.settings.excludes.removeAll { $0 == .hidden }
+        #expect(try await lines(bench.search("报价单")).last == "没查：个人、Dropbox、开发缓存")
+        add(Self.home, "个人"); #expect(try await lines(bench.search("报价单")).last == "没查：开发缓存")
+        bench.settings.excludes = ExcludeRule.defaults; #expect(try await lines(bench.search("报价单")).last == "没查：Dropbox、隐藏文件夹、开发缓存")
+    }
+    @Test func 网盘那一层不答复先不写_答了再补_去处里不列也不去读() async throws {
+        disk.folder(Self.one); disk.stick(Self.clouds); defer { disk.unstick() }
+        let spots = try await bench.search("", only: .folders); #expect(spots.isDone && spots.titles == ["个人", "桌面", "文稿", "下载"] && disk.stuckCalls == 0)
+        let answer = try await bench.search("报价单"); #expect(answer.isDone && lines(answer).last == "没查：隐藏文件夹、开发缓存" && disk.stuckCalls == 1)
+        disk.unstick(); #expect(await eventually { lines(answer).last == "没查：Dropbox、隐藏文件夹、开发缓存" })
+        #expect(try await bench.search("", only: .folders).titles == spots.titles)
     }
     @Test func 没有索引时加不了目录_给的是规则() async throws {
         let bare = FilesBench(hasIndex: false); bare.disk.mount(Self.drive); let answer = try await bare.search("报价单")

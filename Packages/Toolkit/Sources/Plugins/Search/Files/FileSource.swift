@@ -71,8 +71,10 @@ import Words
     var added: [String] = []
     /// 点过「列出来」。
     private var listsSkipped = false
-    /// 插着的盘；有没有 iCloud 云盘。去处与没有结果时才问，没问到以前是空的。
-    var volumes: [String] = [], hasCloud = false
+    /// 插着的盘、iCloud 云盘、网盘。去处与没有结果时才问，没问到以前是空的。
+    var ready = ReadyPlaces()
+    private var volumes: [String] { ready.volumes }
+    private var hasCloud: Bool { ready.hasCloud }
     private(set) var failure: ActionError?
     /// 点名的那一个哪里不对。没看到它的，整行不能用；看到了却读不了的，只写在行尾，动作照列。
     var trouble: String?
@@ -602,9 +604,12 @@ import Words
         let known = Set(settings.roots.map(\.path) + roots.compactMap(\.path)), home = FilePlaces.home, library = home + "/Library"
         // 要有一个目录是从 `area` 里面加起的：个人文件夹带不上资源库，磁盘根带不上别的盘。
         func isAdded(_ path: String, in area: String) -> Bool { known.contains { FilePlaces.contains($0, in: area) && FilePlaces.contains(path, in: $0) } }
-        // 关掉了「隐藏文件夹」这条规则，资源库就跟着个人文件夹一起查。
-        let hasCloud = hasCloud && !isAdded(FolderNames.cloud, in: library) && (missesHome || settings.excludes.contains(.hidden))
-        return (missesHome ? [home] : []) + (hasCloud ? [FolderNames.cloud] : []) + volumes.filter { !isAdded($0, in: "/Volumes") }
+        return ready.paths.filter { path in
+            if path == home { return missesHome }
+            // iCloud 云盘与网盘都在资源库里。关掉了「隐藏文件夹」这条规则，资源库就跟着个人文件夹一起查。
+            if FilePlaces.contains(path, in: library) { return !isAdded(path, in: library) && (missesHome || settings.excludes.contains(.hidden)) }
+            return !isAdded(path, in: "/Volumes")
+        }
     }
     /// 写的全是英文字母，个人文件夹却只有系统搜索在查，它不认拼音。
     private var missesPinyin: Bool {
