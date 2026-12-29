@@ -458,6 +458,77 @@ private func silent(_ kind: ProviderKind, _ purpose: ServicePurpose) -> Provider
     }
 }
 
+@MainActor @Suite(.timeLimit(.minutes(1))) struct 不再询问 {
+    /// 存好、测过，并在确认框里勾了「不再询问」。
+    private func remembered(_ desk: Desk) async throws -> ServiceID {
+        let id = try await desk.verified()
+        desk.reviewer.choice = .confirmAndRemember
+        _ = try await desk.approve(desk.call(id))
+        desk.reviewer.choice = .cancel
+        return id
+    }
+    private func asks(_ desk: Desk, _ id: ServiceID) async -> Bool { await failure { try await desk.approve(desk.call(id)) } == .cancelled }
+
+    @Test func 勾了就存下_重启仍在_删掉服务一起没了() async throws {
+        let desk = Desk(), id = try await remembered(desk), again = desk.relaunched()
+        #expect(try desk.entry(id).skipsReview && again.entry(id).skipsReview && again.providers.skipsReview(of: id))
+        again.reviewer.choice = .cancel
+        #expect(await !asks(again, id) && again.reviewer.asked.isEmpty)
+        let kept = try #require(again.providers.reviewConsent(of: id))
+        try await again.providers.remove(id)
+        #expect(again.providers.reviewConsent(of: id) == nil && !again.isSaved("consent"))
+        again.providers.source.setReviewConsent(kept, of: id)   // 迟到的也写不回来
+        #expect(!again.isSaved("consent"))
+    }
+    @Test func 收回后重新询问_存不下也当场算数() async throws {
+        for canSave in [true, false] {
+            let desk = Desk(), id = try await remembered(desk)
+            desk.preferences.canSave = canSave
+            desk.providers.setReviewConsent(nil, of: id)
+            #expect(try !desk.entry(id).skipsReview)
+            #expect(await asks(desk, id))
+        }
+    }
+    @Test func 组件与设置拿到的目录只能收回_不能记住() async throws {
+        let desk = Desk(), id = try await remembered(desk), kept = try #require(desk.providers.reviewConsent(of: id))
+        desk.providers.setReviewConsent(nil, of: id)
+        desk.providers.setReviewConsent(kept, of: id)
+        #expect(try !desk.entry(id).skipsReview)
+        #expect(await asks(desk, id))
+    }
+    enum Change: CaseIterable { case address, key, model, purpose, name }
+    @Test(arguments: Change.allCases) func 改了配置就清掉_改回来也不复活_只改名留着(change: Change) async throws {
+        let desk = Desk(), id = try await remembered(desk), before = try #require(desk.providers.draft(of: id))
+        var draft = before
+        switch change {
+        case .address: draft.values[.address] = "https://api.example.invalid/v2"
+        case .key: draft.secret = Secret("别的")
+        case .model: draft.values[.model] = "m-2"
+        case .purpose: draft.purpose = .ocr
+        case .name: draft.values[.name] = "新名字"
+        }
+        try await desk.providers.save(draft)
+        #expect(try desk.entry(id).skipsReview == (change == .name))
+        try await desk.providers.save(before)
+        #expect(try desk.entry(id).skipsReview == (change == .name))
+        #expect(await asks(desk, id) == (change != .name))
+    }
+    /// 重启后图片上限与默认名才重新填上，不能因此当成改过。
+    @Test func 重启后原样再存一次_照旧不问() async throws {
+        let desk = Desk(), id = try await remembered(desk), again = desk.relaunched()
+        try await again.providers.save(try #require(again.providers.draft(of: id)))
+        #expect(try again.entry(id).skipsReview && again.providers.skipsReview(of: id))
+    }
+    @Test func 记着的那一项读不出来_只是重新询问() async throws {
+        let desk = Desk(), id = try await remembered(desk), text = String(decoding: try #require(desk.preferences.data), as: UTF8.self)
+        let broken = text.replacing(/"consent":\{[^}]*\}/, with: "\"consent\":1")
+        #expect(broken != text)
+        let again = Desk(preferences: MemoryPreferences(Data(broken.utf8)), secrets: desk.secrets)
+        #expect(!again.providers.isSystemOnly)
+        #expect(try !again.entry(id).skipsReview && again.entry(id).capability == .verified)
+    }
+}
+
 @MainActor @Suite(.timeLimit(.minutes(1))) struct 只用系统自带与删除 {
     @Test(arguments: [ServicePurpose.ocr, .translate, .transcribe], ["https://api.example.invalid/v1", "http://127.0.0.1:11434"])
     func 打开后业务_列表_测试都是零请求(purpose: ServicePurpose, address: String) async throws {

@@ -1,4 +1,5 @@
 import Contracts
+import CryptoKit
 import Foundation
 
 public enum ServiceTag {}
@@ -106,6 +107,19 @@ public struct ServiceConfiguration: Hashable, Sendable, Identifiable {
     }
 }
 
+/// 用户勾过的「以后发给它不再询问」。只有发送边界造得出；里面是当时那份配置与 `ExternalCall.reviewKey` 的摘要，对不上就要重新询问。
+public struct ReviewConsent: Hashable, Codable, Sendable {
+    private let digest: String
+    /// 名称不算；图片上限随种类走，也不算。
+    init(_ service: ServiceConfiguration, key: String) {
+        let credential = service.credential
+        let parts = [service.kind.rawValue, service.purpose.rawValue, service.endpoint.url.absoluteString, service.region, service.account,
+                     credential?.id, credential.map { String($0.version) }, credential?.origin, service.model, key]
+        // 先编成 JSON：直接拼起来，相邻两项的字挪个位置也会相同。
+        digest = SHA256.hash(data: try! JSONEncoder().encode(parts)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
 /// 服务配置、密钥与「只用系统自带」的唯一出处（T14）。发送边界每一步都向它重新核对，不信调用方带来的副本。
 @MainActor public protocol ServiceDirectory: AnyObject {
     /// 只用系统自带：业务、列表、测试全部不许发，本机地址也不行。
@@ -114,6 +128,18 @@ public struct ServiceConfiguration: Hashable, Sendable, Identifiable {
     func configuration(of id: ServiceID) -> ServiceConfiguration?
     /// 只读本机钥匙串。取不到抛 `.unauthorized`。
     func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret
+    /// 用户对这个服务勾过的「不再询问」。
+    func reviewConsent(of id: ServiceID) -> ReviewConsent?
+    /// 记住，或收回（nil）。只有发送边界能记住；配置除名称外一变、服务一删，目录自己清掉。
+    func setReviewConsent(_ consent: ReviewConsent?, of id: ServiceID)
     /// 上面任何一项变化时**当场**发出，不要合并或延后：开了又关「只用系统自带」，旧确认也必须作废。
     var changes: ChangeSignal { get }
+}
+extension ServiceDirectory {
+    /// 发给它的短文字此刻会不会不问就放行，供界面预告。真正放不放行以 `ExternalClient.confirm` 为准。
+    /// - Parameter key: 与 `ExternalCall.reviewKey` 填同一份。
+    public func skipsReview(of id: ServiceID, key: String = "") -> Bool {
+        guard !isSystemOnly, let service = configuration(of: id), service.purpose == .translate else { return false }
+        return reviewConsent(of: id) == ReviewConsent(service, key: key)
+    }
 }

@@ -9,6 +9,7 @@ import Words
 struct RequestReviewView: View {
     let summary: RequestSummary
     let answer: (ReviewChoice) -> Void
+    @State private var remembers = false
     /// 内容和每一行再长都只在自己的位置里滚动，底部的按钮始终按得到，费用也不会被挤走。高度正好露出半行字，看得出下面还有。
     static let contentLimit: CGFloat = 250, rowLimit: CGFloat = 72
 
@@ -25,11 +26,12 @@ struct RequestReviewView: View {
             }
             content
             rows
+            if let remember = summary.remember { Toggle(remember, isOn: $remembers).toggleStyle(.checkbox).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).frame(minHeight: 17) }
             HStack(spacing: 8) {
                 if let alternative = summary.alternative { Button(alternative) { answer(.alternative) } }
                 Spacer(minLength: 0)
                 Button(tr("取消")) { answer(.cancel) }.keyboardShortcut(.cancelAction)
-                Button(summary.confirm) { answer(.confirm) }.keyboardShortcut(.defaultAction)
+                Button(summary.confirm) { answer(remembers ? .confirmAndRemember : .confirm) }.keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
         }

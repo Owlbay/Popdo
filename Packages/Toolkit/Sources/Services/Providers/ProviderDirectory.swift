@@ -30,6 +30,8 @@ public struct ProviderEntry: Identifiable, Equatable, Sendable {
     public var models: [ModelOption]
     /// 上次成功取到列表的时间；没取过为 nil。
     public var modelsUpdated: Date?
+    /// 用户在确认框里勾过「不再询问」。
+    public var skipsReview: Bool
     public var id: ServiceID { service.id }
 }
 /// 首选菜单与「仅这次」菜单里的一项。
@@ -78,6 +80,7 @@ public struct ModelList: Sendable {
 
 /// 服务配置、首选、列表与测试（CTL-07、SVC-01 至 SVC-06）。请求都经 T13 的出口，这里不联网。
 /// 给组件与设置页的这一份取不到密钥，`secret(for:)` 一律抛错；取得到的只交给发送边界。
+/// 同样，这一份的 `setReviewConsent` 只能收回，不能记住：记住必须发生在看过确认框之后。
 @MainActor public protocol ProviderDirectory: ServiceDirectory {
     /// 只含已交付的类型与用途，按显示次序。为空就没有可添加的服务。
     var kinds: [ProviderKind] { get }

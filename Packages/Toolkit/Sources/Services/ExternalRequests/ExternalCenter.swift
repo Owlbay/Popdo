@@ -28,7 +28,7 @@ extension Capability where Service == ExternalClient {
 
     /// 限制或配置一变就当场了结，不等下一段数据：之后再改回来，旧确认和旧请求也不会复活。
     private func recheck() {
-        for approval in approvals.compactMap({ $0() }) where reason(against: approval.prepared, sent: false) != nil { approval.revoke() }
+        for approval in approvals.compactMap({ $0() }) where reason(against: approval.prepared, sent: false) != nil || !stands(approval) { approval.revoke() }
         approvals.removeAll { $0() == nil }
         for operation in operations.values {
             if let reason = reason(against: operation.prepared, sent: operation.isRequest) { operation.stop(reason) }
@@ -39,6 +39,11 @@ extension Capability where Service == ExternalClient {
         if directory.isSystemOnly { return .systemOnly }
         guard let current = directory.configuration(of: prepared.stored.id) else { return .noService }
         return (sent ? current.isSame(as: prepared.stored) : current == prepared.stored) ? nil : .stale
+    }
+    /// 没问就放行的那次，用户收回「不再询问」之后不再算数。
+    private func stands(_ approval: Approval) -> Bool {
+        guard let consent = approval.consent, let id = approval.prepared?.stored.id else { return true }
+        return directory.reviewConsent(of: id) == consent
     }
     /// 不只靠变化通知：每次要往前走一步都重新核对。
     private func check(_ prepared: Prepared, _ owner: Owner, sent: Bool) throws(ExternalError) {
@@ -73,22 +78,34 @@ extension Capability where Service == ExternalClient {
 
     // MARK: 确认
 
-    fileprivate func confirm<A>(_ call: ExternalCall<A>, on window: NSWindow?, _ owner: Owner) async throws(ExternalError) -> ReviewOutcome {
+    fileprivate func confirm<A>(_ call: ExternalCall<A>, on window: NSWindow?, mayAsk: Bool, _ owner: Owner) async throws(ExternalError) -> ReviewOutcome {
         let kind: ExternalRecord.Kind = call.kind == .test ? .test : .business
-        let prepared = try prepare(call, kind, owner)
-        let summary = RequestSummary(prepared.draft, service: prepared.service, isTest: kind == .test, alternative: call.alternative)
+        let prepared = try prepare(call, kind, owner), id = prepared.stored.id
+        var offered = prepared.canSkipReview ? ReviewConsent(prepared.stored, key: call.reviewKey) : nil
+        if let consent = offered, let given = directory.reviewConsent(of: id) {
+            if given == consent {
+                if prepared.isShort { return .approved(approve(prepared, owner, unasked: consent)) }
+                offered = nil   // 已经记着，只是这次太长
+            } else { directory.setReviewConsent(nil, of: id) }   // 配置或指令变过。清掉，改回原样也不复活
+        }
+        guard mayAsk else { return .withheld }
+        let summary = RequestSummary(prepared.draft, service: prepared.service, isTest: kind == .test, alternative: call.alternative, canRemember: offered != nil)
         let operation = Operation<ReviewChoice>(prepared, isRequest: false)
         let choice = try await run(operation, owner) { [reviewer] _ in await reviewer.ask(summary, on: window) }
         switch choice {
         case .cancel: throw .cancelled
         case .alternative: return .alternative
-        case .confirm:
+        case .confirm, .confirmAndRemember:
             try check(prepared, owner, sent: false)
-            let approval = Approval(prepared, owner)
-            approvals.removeAll { $0() == nil }
-            approvals.append { [weak approval] in approval }
-            return .approved(approval)
+            if choice == .confirmAndRemember, let offered { directory.setReviewConsent(offered, of: id) }
+            return .approved(approve(prepared, owner))
         }
+    }
+    private func approve(_ prepared: Prepared, _ owner: Owner, unasked consent: ReviewConsent? = nil) -> Approval {
+        let approval = Approval(prepared, owner, consent)
+        approvals.removeAll { $0() == nil }
+        approvals.append { [weak approval] in approval }
+        return approval
     }
 
     // MARK: 发送
@@ -96,16 +113,16 @@ extension Capability where Service == ExternalClient {
     fileprivate func send<A>(_ call: ExternalCall<A>, _ approval: Approval, _ owner: Owner,
                              partial: @escaping @MainActor (A.Reader.Output) -> Void) async throws(ExternalError) -> A.Reader.Output {
         // 先作废再核对：对不上的那次也算用掉，不能换回原内容再试。
-        let approved = approval.take()
+        let stands = stands(approval), approved = approval.take()
         let prepared = try prepare(call, call.kind == .test ? .test : .business, owner)
-        guard approval.owner === owner, approved == prepared else { throw .stale }
-        return try await transmit(prepared, call.adapter, owner, partial: partial)
+        guard stands, approval.owner === owner, approved == prepared else { throw .stale }
+        return try await transmit(prepared, call.adapter, owner, isUnasked: approval.consent != nil, partial: partial)
     }
     fileprivate func list<A>(_ call: ExternalCall<A>, _ owner: Owner) async throws(ExternalError) -> A.Reader.Output {
         try await transmit(try prepare(call, .list, owner), call.adapter, owner) { _ in }
     }
 
-    private func transmit<A: ExternalAdapter>(_ prepared: Prepared, _ adapter: A, _ owner: Owner,
+    private func transmit<A: ExternalAdapter>(_ prepared: Prepared, _ adapter: A, _ owner: Owner, isUnasked: Bool = false,
                                               partial: @escaping @MainActor (A.Reader.Output) -> Void) async throws(ExternalError) -> A.Reader.Output {
         let operation = Operation<A.Reader.Output>(prepared, isRequest: true)
         let start = ContinuousClock.now, size = Mutex(0), mayCharge = prepared.draft.fee.mayCharge
@@ -139,7 +156,7 @@ extension Capability where Service == ExternalClient {
 
         func finish(_ outcome: Result<A.Reader.Output, ExternalError>) throws(ExternalError) -> A.Reader.Output {
             let code = if case .failure(let error) = outcome { error.code } else { "ok" }
-            log(ExternalRecord(kind: prepared.kind, component: owner.component, isSent: isSent, outcome: code,
+            log(ExternalRecord(kind: prepared.kind, component: owner.component, isUnasked: isUnasked, isSent: isSent, outcome: code,
                                milliseconds: Int((ContinuousClock.now - start) / .milliseconds(1)), sentBytes: sentBytes, receivedBytes: size.withLock { $0 }))
             return try outcome.get()
         }
@@ -226,9 +243,11 @@ extension Capability where Service == ExternalClient {
     fileprivate init(center: ExternalCenter, owner: Owner) { self.center = center; self.owner = owner }
 
     /// 校验后弹出确认框，等用户决定。用户取消抛 `.cancelled`；等待期间切到「只用系统自带」或服务变了，框会自己收起并抛出原因。
+    /// 用户对这个服务勾过「不再询问」、这次又符合条件时，不弹框直接放行；符不符合由出口判定。
     /// 选区开着时先 `stepAside()`。
-    public func confirm<A>(_ call: ExternalCall<A>, on window: NSWindow? = nil) async throws(ExternalError) -> ReviewOutcome {
-        try await center.confirm(call, on: window, owner)
+    /// - Parameter mayAsk: 为假时绝不弹框：不能直接放行就返回 `.withheld`。
+    public func confirm<A>(_ call: ExternalCall<A>, on window: NSWindow? = nil, mayAsk: Bool = true) async throws(ExternalError) -> ReviewOutcome {
+        try await center.confirm(call, on: window, mayAsk: mayAsk, owner)
     }
     /// 用一次确认发一次。无论成败这次确认都已用掉，重试要重新 `confirm`。
     /// - Parameter partial: 流式服务给出的「到此为止」的结果，主线程、按先后。函数返回或抛出之后不会再来；抛出时已收到的要标「未完成」。
@@ -244,15 +263,19 @@ public enum ReviewOutcome: Sendable {
     case approved(Approval)
     /// 用户选了确认框左下角的另一条路，没有发送。
     case alternative
+    /// 要问用户，但这次不许问。没有弹框，也没有发送。
+    case withheld
 }
 
-/// 用户的一次确认。只能由确认框产生，只能用一次，只对当时看到的那份请求有效。
+/// 用户的一次确认。只能由出口产生：确认框里点了发送，或用户早先勾过「不再询问」。只能用一次，只对当时看到的那份请求有效。
 @MainActor public final class Approval {
     fileprivate let owner: Owner
     fileprivate private(set) var prepared: Prepared?
+    /// 没问就放行时，凭的是哪一次「不再询问」。
+    fileprivate let consent: ReviewConsent?
     /// 用过、或服务与限制变过，都不再有效。
     public var isValid: Bool { prepared != nil && owner.isActive && prepared?.version?.isCurrent != false }
-    fileprivate init(_ prepared: Prepared, _ owner: Owner) { self.prepared = prepared; self.owner = owner }
+    fileprivate init(_ prepared: Prepared, _ owner: Owner, _ consent: ReviewConsent?) { self.prepared = prepared; self.owner = owner; self.consent = consent }
     fileprivate func take() -> Prepared? { defer { prepared = nil }; return prepared }
     fileprivate func revoke() { prepared = nil }
 }
@@ -265,6 +288,14 @@ private struct Prepared: Equatable {
     var draft: RequestDraft
     var url: URL
     var version: ContentVersion?
+
+    /// 可以记住「不再询问」的：翻译用途的文字，发往配置里的那个模型。图片、录音、测试和临时换的模型每次都问。
+    var canSkipReview: Bool {
+        guard kind == .business, stored.purpose == .translate, service == stored, case .text = draft.content else { return false }
+        return true
+    }
+    /// 超过就算记住了也问一次，免得误贴一大段。
+    var isShort: Bool { if case .text(let text) = draft.content { text.count <= 5000 } else { false } }
 }
 
 @MainActor private protocol Operating: AnyObject {

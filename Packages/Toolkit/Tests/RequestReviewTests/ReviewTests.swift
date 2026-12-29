@@ -66,15 +66,15 @@ private let words = "Login failed: incorrect password\nPermission denied (public
         await #expect(throws: ExternalError.malformed) { try await picture(Data("不是图片".utf8)) }
     }
     @Test func 尺寸与画板一致() async throws {
-        #expect(size(try await deepL) == CGSize(width: 400, height: 295))      // 画板 295.5
-        #expect(size(try await local) == CGSize(width: 400, height: 321))
+        #expect(size(try await deepL) == CGSize(width: 400, height: 326))      // 画板 295.5，加勾选框一行
+        #expect(size(try await local) == CGSize(width: 400, height: 352))
         #expect(size(try await test).height == 246)                            // 画板 247.5
         #expect(size(try await picture(png)).width == 400)
         #expect(size(try await recording("云端转写", "https://asr.example.invalid", "transcribe-1", .metered)) == CGSize(width: 380, height: 313))   // 画板 315
     }
     @Test func 再长的内容按钮也在屏幕里_一字不少() async throws {
         let text = String(repeating: words + "\n", count: 200), summary = try await summary("DeepL", "https://api-free.deepl.com", RequestDraft(content: .text(text)))
-        #expect(summary.content == .text(text) && size(summary).height < 480)
+        #expect(summary.content == .text(text) && size(summary).height < 510)
         let tall = NSBitmapImageRep(cgImage: TestImage.make(width: 400, height: 4000)).representation(using: .png, properties: [:])!
         #expect(size(try await picture(tall)).height < 580)
         // 指令、模型名也可能很长，各自限高，不把别的行和按钮挤走。
@@ -85,15 +85,32 @@ private let words = "Login failed: incorrect password\nPermission denied (public
         }
         let worst = try await self.summary("本机模型", "http://127.0.0.1:11434", model: String(repeating: "demo-", count: 200),
                                            RequestDraft(content: .text(text), details: [ReviewRow("语言", long), ReviewRow("指令", long)]))
-        #expect(worst.rows[3].value == long && size(worst).height < 700)
+        #expect(worst.rows[3].value == long && size(worst).height < 740)
     }
     @Test func 窗口按内容定大小() async throws {
         let summary = try await deepL, window = RequestReviewSheet.makeWindow(summary) { _ in }
         #expect(window.title == "发送给 DeepL？" && window.contentView?.frame.size == size(summary) && !window.styleMask.contains(.closable) && !window.isVisible)
     }
     /// 点了哪个按钮经系统的返回码传回来。「重录」不能变成「发送」。
-    @Test(arguments: [ReviewChoice.confirm, .alternative, .cancel]) func 点了什么就回什么(choice: ReviewChoice) {
+    @Test(arguments: [ReviewChoice.confirm, .confirmAndRemember, .alternative, .cancel]) func 点了什么就回什么(choice: ReviewChoice) {
         #expect(RequestReviewSheet.choice(for: RequestReviewSheet.response(for: choice)) == choice)
+    }
+    /// 文字、翻译用途才有勾选框；默认不勾，勾了又去掉也算没勾。
+    @Test func 勾着点发送才记住() async throws {
+        let summary = try await deepL, remember = "以后发给 DeepL 不再询问"
+        for (presses, expected) in [(0, ReviewChoice.confirm), (1, .confirmAndRemember), (2, .confirm)] {
+            var answers: [ReviewChoice] = []
+            let host = Offscreen.host(RequestReviewView(summary: summary) { answers.append($0) })
+            for count in 0..<presses {
+                try #require(host.labeled(remember)).press()
+                #expect(await eventually { (host.labeled(remember)?.value as? Int) == (count + 1) % 2 })
+            }
+            try #require(host.labeled("发送")).press()
+            #expect(await eventually { answers == [expected] })
+        }
+        for other in [try await picture(png), try await test, try await recording("云端转写", "https://asr.example.invalid", "transcribe-1", .metered)] {
+            #expect(!Offscreen.host(RequestReviewView(summary: other) { _ in }).labels.contains { $0.contains("不再询问") })
+        }
     }
     /// 先按默认主题建好、画过再换到暖色，与直接按暖色建的逐像素相同（主题规格 C11）。
     @Test func 换主题跟得上() async throws {

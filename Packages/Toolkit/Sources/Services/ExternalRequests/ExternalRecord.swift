@@ -6,6 +6,8 @@ public struct ExternalRecord: Sendable, Equatable {
     public enum Kind: String, Sendable { case business, test, list }
     public var kind: Kind
     public var component: ComponentID
+    /// 用户勾过「不再询问」，这次没有弹确认框。
+    public var isUnasked = false
     /// 为 false 时请求还没有发出去。
     public var isSent: Bool
     /// "ok" 或错误类别。
@@ -17,7 +19,7 @@ public struct ExternalRecord: Sendable, Equatable {
     public static func write(_ record: ExternalRecord) {
         logger.info("""
             \(record.kind.rawValue, privacy: .public) \(record.component.rawValue, privacy: .public) \(record.outcome, privacy: .public) \
-            sent=\(record.isSent) \(record.milliseconds)ms out=\(record.sentBytes) in=\(record.receivedBytes)
+            unasked=\(record.isUnasked) sent=\(record.isSent) \(record.milliseconds)ms out=\(record.sentBytes) in=\(record.receivedBytes)
             """)
     }
 }

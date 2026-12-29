@@ -54,6 +54,14 @@ import Words
         return service
     }
     public func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret { throw .unauthorized }
+    public func reviewConsent(of id: ServiceID) -> ReviewConsent? { record(id)?.consent }
+    public func setReviewConsent(_ consent: ReviewConsent?, of id: ServiceID) { if consent == nil { keep(nil, of: id) } }
+    private func keep(_ consent: ReviewConsent?, of id: ServiceID) {
+        guard let index = state.records.firstIndex(where: { $0.service.id == id }), state.records[index].consent != consent else { return }
+        state.records[index].consent = consent
+        persist()   // 存不下也要当场收回
+        changes.send()
+    }
 
     public var kinds: [ProviderKind] {
         let groups = Dictionary(grouping: supports) { $0.kind.id }
@@ -71,7 +79,7 @@ import Words
         state.records.map { record in
             let service = current(record.service), verdict = record.health.verdict(service.model, service.purpose)
             return ProviderEntry(service: service, symbol: kind(service.kind)?.entrySymbol ?? "server.rack", connection: record.health.connection, capability: verdict.state, streams: verdict.streams,
-                                 models: record.health.options(service.model, service.purpose), modelsUpdated: record.health.updated)
+                                 models: record.health.options(service.model, service.purpose), modelsUpdated: record.health.updated, skipsReview: record.consent != nil)
         }
     }
 
@@ -214,8 +222,12 @@ import Words
         let health = health(of: draft, service, target.connection)
         if let reference { service.credential = reference }
         var new = state
-        let record = Record(service: service, health: health)
+        var record = Record(service: service, health: health)
         if let index {
+            // 除名称外一项没动，「不再询问」才接着算数。
+            var before = current(new.records[index].service)
+            before.name = service.name
+            if before == service { record.consent = new.records[index].consent }
             if let old = new.records[index].service.credential, old != service.credential { new.trash.append(old.id) }
             new.records[index] = record
         } else { new.records.append(record) }
@@ -313,6 +325,8 @@ import Words
             guard center.state.records.contains(where: { $0.service.credential == credential }) else { throw .unauthorized }
             return try await center.secrets.read(credential.id)
         }
+        func reviewConsent(of id: ServiceID) -> ReviewConsent? { center?.reviewConsent(of: id) }
+        func setReviewConsent(_ consent: ReviewConsent?, of id: ServiceID) { center?.keep(consent, of: id) }
     }
 }
 
@@ -369,7 +383,9 @@ struct Health: Codable, Sendable {
 
 private struct Record: Codable {
     var service: ServiceConfiguration, health: Health
-    private enum Key: CodingKey { case id, name, kind, purpose, address, region, account, credential, model, health }
+    /// 用户勾过的「不再询问」。
+    var consent: ReviewConsent?
+    private enum Key: CodingKey { case id, name, kind, purpose, address, region, account, credential, model, health, consent }
     init(service: ServiceConfiguration, health: Health) { self.service = service; self.health = health }
     init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: Key.self)
@@ -379,6 +395,7 @@ private struct Record: Codable {
                                        region: try box.decodeIfPresent(String.self, forKey: .region), account: try box.decodeIfPresent(String.self, forKey: .account),
                                        credential: try box.decodeIfPresent(CredentialReference.self, forKey: .credential), model: try box.decodeIfPresent(String.self, forKey: .model))
         health = try box.decode(Health.self, forKey: .health)
+        consent = try? box.decodeIfPresent(ReviewConsent.self, forKey: .consent)   // 读不出就重新询问，不连累整份配置
     }
     func encode(to encoder: any Encoder) throws {
         var box = encoder.container(keyedBy: Key.self)
@@ -387,6 +404,7 @@ private struct Record: Codable {
         try box.encodeIfPresent(service.region, forKey: .region); try box.encodeIfPresent(service.account, forKey: .account)
         try box.encodeIfPresent(service.credential, forKey: .credential); try box.encodeIfPresent(service.model, forKey: .model)
         try box.encode(health, forKey: .health)
+        try box.encodeIfPresent(consent, forKey: .consent)
     }
 }
 private struct Saved: Codable {

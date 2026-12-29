@@ -12,12 +12,12 @@ import Words
     public init(hold: @escaping () -> () -> Void) { self.hold = hold }
 
     /// 不能用 1：那是系统的 `.OK`，会被当成「发送」。
-    private static let alternative = NSApplication.ModalResponse(rawValue: 2)
+    private static let alternative = NSApplication.ModalResponse(rawValue: 2), confirmAndRemember = NSApplication.ModalResponse(rawValue: 3)
     static func response(for choice: ReviewChoice) -> NSApplication.ModalResponse {
-        switch choice { case .confirm: .OK; case .alternative: alternative; case .cancel: .cancel }
+        switch choice { case .confirm: .OK; case .confirmAndRemember: confirmAndRemember; case .alternative: alternative; case .cancel: .cancel }
     }
     static func choice(for response: NSApplication.ModalResponse) -> ReviewChoice {
-        switch response { case .OK: .confirm; case alternative: .alternative; default: .cancel }
+        switch response { case .OK: .confirm; case confirmAndRemember: .confirmAndRemember; case alternative: .alternative; default: .cancel }
     }
     public func ask(_ summary: RequestSummary, on window: NSWindow?) async -> ReviewChoice {
         let end = hold()

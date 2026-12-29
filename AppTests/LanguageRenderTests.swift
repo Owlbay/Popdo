@@ -544,6 +544,7 @@ struct Screen {
         let gone = try await bench.add(.whisper, .transcribe, [.address: "http://127.0.0.1:8080"], key: nil, tested: true)
         try bench.providers.setPreferred(gone, for: .transcribe); try await bench.providers.remove(gone)
         let deepL = try await bench.add(.deepL, .translate, tested: true)
+        try await bench.remember(deepL)
         let azure = try await bench.add(.azure, .translate, tested: true)
         var moved = try #require(bench.providers.draft(of: azure)); moved.values[.region] = "eastasia"; try await bench.providers.save(moved)
         bench.wire.reply.status = 401
