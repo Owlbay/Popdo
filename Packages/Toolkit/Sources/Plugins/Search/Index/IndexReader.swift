@@ -12,7 +12,7 @@ struct Found: Sendable {
     var lost: [UUID: RootStatus.Display] = [:]
 }
 
-/// 索引库的只读连接，搜索面板开着时才有。名称顺序扫一遍：十万项约几十毫秒，不必另建全文索引。
+/// 索引库的只读连接，搜索面板开着时才有。名称先用三字索引挑候选，再按原规则核对。
 actor IndexReader {
     private let folder: URL, disk: any FileTree
     private var opened: Database?
@@ -134,8 +134,8 @@ private struct Scan {
     private struct Board { var best: [Candidate] = [], isCut = false }
     /// 文件夹、文件各一份，互不占名额；末一份是只要文件夹时的链接，见 `IndexAnswer.links`。
     private var boards = [Board(), Board(), Board()]
-    /// 只写条件时，文件的名额满了以后：改得比这还早的一定列不上，也已经记下「没列全」。
-    private var floor = Int64.min
+    /// 文件已经记下「没列全」后留一份末位分数。后来入榜的只会更好。
+    private var floor: Rank?
     /// 还要接着找「有命中但被隐藏」的根目录。
     private var unseen: Set<UUID>
     private(set) var hidden: Set<UUID> = [], stale: Set<UUID> = []
@@ -209,25 +209,41 @@ private struct Scan {
         let reworded = originals.isEmpty ? "0" : "not (\(originals.joined(separator: " and ")))"
         // 看起来像一个文件的文件夹归文件，名称里都有点。
         tests.append(isSkipped ? "kind = 3 and id in (select entry from skipped)" : query.category == .folders ? "kind in (1, 2)" : query.category == .files ? "(kind in (0, 2) or kind = 1 and instr(fold, '.'))" : "kind <> 3")
-        // `id > 0` 按编号走整张表；不写的话优化器会去用 `tree` 上的索引，反而更慢。
-        try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named), \(reworded) from entry where id > 0 and tree > 0 and \(tests.joined(separator: " and "))", values) { row in
-            // 只写条件时几乎行行都对得上：比留着的最后一条还旧的文件，别的不必再读。
-            if row.int(4) < floor, row.int(5) == Schema.Kind.file { return true }
-            let rank: Rank = (row.int(2), row.int(10), row.int(3), row.int(4))
-            let isFolder = isSkipped || row.int(5) == Schema.Kind.folder && !Packages.contains(row.text(8)), isLink = query.category == .folders && row.int(5) == Schema.Kind.link, board = isFolder ? 0 : isLink ? 2 : 1
+        // 先读候选编号，按原来的编号顺序裁掉同分项。没有合适的词或旧库尚未补齐时仍按编号扫。
+        let source: String, order: String
+        if !isSkipped, let pattern = NameIndex.pattern(query), try NameIndex.ready(database) {
+            source = "(select rowid as hit from name_grams where name_grams match \(bind(.text(pattern)))) cross join entry on entry.id = hit"
+            order = " order by hit"
+        } else {
+            source = "entry"
+            order = ""
+        }
+        try database.each("select id, parent, \(level), length(name), mtime, kind, size, inode, name, \(named), \(reworded) from \(source) where id > 0 and tree > 0 and \(tests.joined(separator: " and "))\(order)", values) { row in
+            let kind = row.int(5), modified = row.int(4)
+            // 命中很多时，排不到末位的普通文件不再取名、分类或访问榜单。同一时间改的仍要比名称。
+            if kind == Schema.Kind.file, isByTime, let floor, modified < floor.modified { return true }
+            let rank: Rank = (row.int(2), row.int(10), row.int(3), modified)
+            if kind == Schema.Kind.file, !isByTime, let floor, !Self.ranksBefore(rank, floor) { return true }
+            let isFolder = isSkipped || kind == Schema.Kind.folder && !Packages.contains(row.text(8)), isLink = query.category == .folders && kind == Schema.Kind.link, board = isFolder ? 0 : isLink ? 2 : 1
             if let category = query.category, (category == .folders) != isFolder, !isLink { return true }
             let isGood = boards[board].best.count < limit || isBetter(rank, row.text(8), than: boards[board].best[limit - 1])
             if !isGood {
                 boards[board].isCut = true
-                if isByTime, board == 1, unseen.isEmpty { floor = boards[1].best[limit - 1].rank.modified }
+                if board == 1, unseen.isEmpty { floor = boards[1].best[limit - 1].rank }
             }
             if isGood || !unseen.isEmpty { try consider(row, rank, isGood: isGood, board) }
             return true
         }
     }
     private static func date(_ modified: Int64) -> Date { Date(timeIntervalSince1970: Double(modified) / 1_000_000) }
+    private static func ranksBefore(_ new: Rank, _ old: Rank) -> Bool {
+        if new.level != old.level { return new.level < old.level }
+        if new.reworded != old.reworded { return new.reworded < old.reworded }
+        if new.length != old.length { return new.length < old.length }
+        return new.modified > old.modified
+    }
     private func isBetter(_ new: Rank, _ name: @autoclosure () -> String, than old: Candidate) -> Bool {
-        if !isByTime { return (new.level, new.reworded, new.length, -new.modified) < (old.rank.level, old.rank.reworded, old.rank.length, -old.rank.modified) }
+        if !isByTime { return Self.ranksBefore(new, old.rank) }
         // 十几万行都要比：先比存着的整数，同时改的才换成日期。
         if new.modified != old.rank.modified { return new.modified > old.rank.modified }
         let same = Self.date(new.modified)

@@ -437,7 +437,10 @@ actor IndexStore {
                 guard let (task, spot) = try next(database) else { isDry = true; break }
                 rows += try reconcile(task, spot, database)
             }
-            let isMore = try isDry && tidy(database)
+            var isMore = try isDry && tidy(database)
+            if isDry, !isMore, plans.values.contains(where: \.isWorkable) {
+                isMore = try NameIndex.backfill(database)
+            }
             return try report(database, isFull: isDry && !isMore || reported.map { clock.now - $0 > .milliseconds(500) } ?? true)
         }
         if !report.hasWork { settle() }
@@ -727,6 +730,7 @@ actor IndexStore {
         }
         let hasWork = try next(database) != nil || database.first("select 1 from entry where tree < 0 limit 1", read: { $0.int(0) }) != nil
             || roots.values.contains { root in (root.mode != Schema.Mode.normal || touched.contains(root.id)) && plans[root.key]?.isWorkable == true }
+            || (plans.values.contains(where: \.isWorkable) && NameIndex.needsBackfill(database))
         stamp += 1
         defer { lost = [] }
         return StoreReport(stamp: stamp, hasWork: hasWork, roots: facts, skipped: skipped, lost: lost)
