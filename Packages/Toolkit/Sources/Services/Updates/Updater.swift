@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Synchronization
 
@@ -48,7 +47,7 @@ public struct Updater: Sendable {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             if let free = freeSpace(folder), free < needs { throw UpdateError.diskFull(needs: needs) }
             let archive = folder.appending(path: manifest.archive)
-            try await fetch(files.archive, to: archive, manifest, progress)
+            try await CheckedDownload(url: files.archive, size: manifest.size, sha256: manifest.sha256).fetch(to: archive, over: transport, progress: progress)
             let app: URL
             do { app = try UpdateArchive.unpack(archive, into: folder.appending(path: "package")) } catch {
                 if error is CancellationError || Self.isDiskFull(error) { throw error }
@@ -78,24 +77,6 @@ public struct Updater: Sendable {
         let box = Box(Data())
         try await transport.get(url, limit: limit, waitsForNetwork: waitsForNetwork) { data in box.value.withLock { $0 += data } }
         return box.value.withLock { $0 }
-    }
-    private func fetch(_ url: URL, to place: URL, _ manifest: UpdateManifest, _ progress: @escaping @Sendable (Int) -> Void) async throws {
-        try Data().write(to: place, options: .withoutOverwriting)
-        let file = try FileHandle(forWritingTo: place), size = manifest.size
-        defer { try? file.close() }
-        let tally = Box((hash: SHA256(), count: 0, percent: 0))
-        try await transport.get(url, limit: size, waitsForNetwork: false) { data in
-            try file.write(contentsOf: data)
-            let percent = tally.value.withLock { tally -> Int? in
-                tally.hash.update(data: data); tally.count += data.count
-                let percent = Int(Double(tally.count) / Double(size) * 100)
-                guard percent > tally.percent else { return nil }
-                tally.percent = percent
-                return percent
-            }
-            if let percent { progress(percent) }
-        }
-        guard tally.value.withLock({ $0.count == size && Data($0.hash.finalize()) == manifest.sha256 }) else { throw UpdateError.wrongArchive }
     }
     private final class Box<Value>: Sendable {
         let value: Mutex<Value>
