@@ -59,8 +59,9 @@ struct SidebarView: View {
     }
 
     private func list(_ rows: [SidebarRow]) -> some View {
-        List(selection: Binding(get: { model.selection }, set: { if let id = $0 { model.select(id) } })) {
-            let selection = model.selection, general = rows.filter { $0.entry.section == .general }
+        let selection = model.selection(in: rows)
+        return List(selection: Binding(get: { model.selection(in: rows) }, set: { if let id = $0 { model.selectFromList(id) } })) {
+            let general = rows.filter { $0.entry.section == .general }
             ForEach(general) { SidebarRowView(row: $0, isSelected: selection == $0.id) }
             if !model.isSearching, !general.isEmpty, general.count < rows.count {
                 Divider().frame(height: 17).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 5)).selectionDisabled().accessibilityHidden(true)

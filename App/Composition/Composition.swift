@@ -19,6 +19,7 @@ import Updates
     let hotkeys: HotkeyCenter, shortcuts: ShortcutModel, providers: ProviderCenter
     /// 供登记闭包取用：打开设置与搜索、让出与交还前台、弹提示窗。
     private(set) weak var shell: (any Shell)?
+    private(set) weak var settingsWindow: PopdoSettingsWindow?
     let focus: FocusKeeper, dialogs: DialogHost
     /// 读别的应用里选中的文字，需要时借用 `pasteboard`。
     private let selectedText: SystemSelectedText
@@ -211,6 +212,7 @@ import Updates
                                 reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }),
             ] + registered.flatMap { $0.pages(self) })
         }
+        settingsWindow = settings
         attachDialogs { [weak self, weak settings] in DialogHost.parent(among: [self?.firstRun.window, settings?.window]) }
         shortcuts.openFeature = { [weak settings, catalog = center.catalog] component in
             if let plugin = catalog.plugin(of: component) { settings?.present(plugin.rawValue) }

@@ -214,3 +214,28 @@ private struct Still: StillCapture {
         #expect(overlays.isEmpty && ledger.entries().isEmpty)
     }
 }
+
+@MainActor @Suite struct 本机窗口选区 {
+    @Test func 点按侧栏直接选中_移出后恢复窗口范围() async throws {
+        let display = ScreenTarget.Display(id: 1, uuid: "屏幕", pixelWidth: 1600, pixelHeight: 1000, scale: 2)
+        let screen = SelectionScreen(display: display, frame: CGRect(x: 0, y: 0, width: 800, height: 500))
+        let frame = CGRect(x: 100, y: 60, width: 1300, height: 800), sidebar = CGRect(x: 100, y: 60, width: 368, height: 800)
+        let window = WindowCandidate(window: .init(number: 123, processID: getpid()), frame: frame, regions: [sidebar])
+        let environment = SelectionEnvironment(screens: { [screen] }, pointer: { CGPoint(x: 150, y: 250) },
+                                               isCurrent: { _ in true }, sleep: { _ in }, windowCheck: .seconds(1), isUnseen: true)
+        let center = SelectionCenter(capture: Still(windows: [window]), curtain: Curtain(), events: SystemEventMonitor(), environment: environment)
+        let ledger = Ledger()
+        let session = try #require(try await center.service(for: ledger.host).begin(SelectionOptions(mode: .region)) as? ActiveSelection)
+        defer { session.close() }
+        let view = session.stages[0].view, point = CGPoint(x: 205, y: 230)
+        view.send(.moved(point))
+        #expect(view.scene.outline == sidebar)
+        view.send(.moved(CGPoint(x: 670, y: 230)))
+        #expect(view.scene.outline == frame)
+        view.send(.moved(point)); view.send(.down(point)); view.send(.up)
+        #expect(session.target == .region(sidebar, on: display))
+        let image = try await session.image()
+        defer { image.release() }
+        #expect(image.width == 368 && image.height == 800)
+    }
+}

@@ -391,3 +391,46 @@ extension View {
         }
     }
 }
+
+@MainActor @Suite struct 侧栏页面复用 {
+    @Test func 连点先高亮_只装最后一页_关窗和外部定位不被旧请求覆盖() async {
+        let pages = Pages(), model = SidebarModel { pages.entries }
+        model.open("截图")
+        model.selectFromList(.page("快捷键"))
+        model.selectFromList(.page("OCR"))
+        #expect(model.selection == .page("OCR") && model.current?.id == "截图")
+        #expect(await eventually { model.current?.id == "OCR" })
+        model.selectFromList(.page("截图"))
+        model.open("权限与数据")
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        #expect(model.current?.id == "权限与数据")
+        model.selectFromList(.page("截图"))
+        model.close()
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        #expect(model.current?.id == "权限与数据")
+    }
+
+    @Test func 换页不重建目录_开关和提醒仍同步() {
+        let pages = Pages()
+        var reads = 0
+        let model = SidebarModel { reads += 1; return pages.entries }
+        model.open("截图")
+        let opened = reads
+        for id in ["剪贴板", "OCR", "截图"] {
+            model.select(.page(id))
+            #expect(model.current?.id == id && model.selection == .page(id))
+        }
+        #expect(reads == opened)
+        pages.off.insert("截图")
+        #expect(model.current?.isDimmed == true)
+        pages.attention.insert("截图")
+        #expect(model.current?.needsAttention == true)
+        model.query = "框选"
+        #expect(model.rows.contains { $0.title == "区域截图" })
+        model.close()
+        pages.off.remove("截图")
+        model.open(nil)
+        #expect(model.current?.isDimmed == false)
+        model.close()
+    }
+}

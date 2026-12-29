@@ -313,10 +313,11 @@ import Words
     private func reach() {
         let (stage, point) = spot
         guard choice == nil, drag == nil, let window = stage.candidates.first(where: { $0.frame.contains(point) }) else { caught = nil; return }
-        if let caught, caught.stage === stage, caught.window == window {
-            if caught.isPinned, caught.rect.contains(point) { return }
-            // 同一扇窗口里先留着旧框，等问到了再换，否则每动一下都要闪一次整扇窗口。
-        } else { caught = levels([], in: window) }
+        let same = caught?.stage === stage && caught?.window == window
+        if same, let caught, caught.isPinned, caught.rect.contains(point) { return }
+        if !window.regions.isEmpty { caught = levels(window.regions, in: window); return }
+        // 同一扇窗口里先留着旧框，等问到了再换，否则每动一下都要闪一次整扇窗口。
+        if !same { caught = levels([], in: window) }
         ask()
     }
     private func levels(_ elements: [CGRect], in window: WindowCandidate) -> Catch? {

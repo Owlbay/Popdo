@@ -78,6 +78,25 @@ struct 真机采集 {
         }
     }
 
+    @Test func 只放行指定窗口_不拍进其他浮窗() async throws {
+        let screen = try #require(screens.first)
+        let allowed = try await CheckWindow.shown(on: screen, at: CGPoint(x: 110, y: 130))
+        defer { allowed.close() }
+        let hidden = try await CheckWindow.shown(on: screen, at: CGPoint(x: 250, y: 130), level: .floating)
+        defer { hidden.close() }
+        let service = SystemStillCapture { (allowed.identity.number, [CGRect(x: 0, y: 0, width: 20, height: 60)]) }
+        let candidates = try await service.windows(on: screen.display)
+        let hit = try #require(candidates.first { $0.window == allowed.identity })
+        #expect(hit.regions.first?.width == 20 * screen.display.scale)
+        #expect(!candidates.contains { $0.window == hidden.identity })
+        let image = try await service.capture(.display(screen.display)).image
+        func visible(_ window: CheckWindow) -> Bool {
+            let area = window.pixels(on: screen)
+            return CheckWindow.isPattern(pixel(image, Int(area.midX), Int(area.midY)))
+        }
+        #expect(visible(allowed) && !visible(hidden))
+    }
+
     @Test func 窗口关闭后采集报失效() async throws {
         let window = try await CheckWindow.shown(on: try #require(screens.first), at: CGPoint(x: 120, y: 130)), identity = window.identity
         window.close()

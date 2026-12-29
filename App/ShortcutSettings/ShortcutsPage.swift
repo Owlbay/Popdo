@@ -45,7 +45,13 @@ struct ShortcutsPage: View {
                 guard let id = model.revealed else { return }
                 model.revealed = nil
                 guard model.selection == id else { return proxy.scrollTo(Self.top, anchor: .top) }
-                proxy.scrollTo(id, anchor: .center)
+                // 远处的行尚未创建，先滚到它所在的分组，再把行放在中间。
+                if let group = model.visibleGroups.first(where: { $0.rows.contains { $0.id == id } }) {
+                    proxy.scrollTo(group.id, anchor: .top)
+                    DispatchQueue.main.async {
+                        if model.selection == id { proxy.scrollTo(id, anchor: .center) }
+                    }
+                }
                 isListFocused = true
             }
         }
@@ -79,7 +85,7 @@ struct ShortcutsPage: View {
     }
 
     private var list: some View {
-        VStack(alignment: .leading, spacing: cardGroupSpacing) {
+        LazyVStack(alignment: .leading, spacing: cardGroupSpacing) {
             if model.isRecovering { WarningBar(tr("恢复模式，功能都没有运行")) {} }
             if model.isDamaged {
                 WarningBar(tr("快捷键设置读不出来")) { Button(tr("去处理")) { model.resetDamaged() } }.help(tr("现在从空白开始，原来的设置还留着。"))
