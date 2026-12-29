@@ -270,7 +270,7 @@ private final class Contested: BorrowedClipboard, @unchecked Sendable {
     @Test func 正式装配登记了两个能力_是同一份() throws {
         let folder = temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder)
+        let app = Composition(shell: RecordingShell(), defaults: try #require(UserDefaults(suiteName: folder.appending(path: "defaults").path)), dataFolder: folder, replacesSelectedText: false)
         let source = try #require(app.capabilities.service(.selectedText, for: app.ledger.host)), borrow = try #require(app.capabilities.service(.clipboardBorrow, for: app.ledger.host))
         #expect(source is SystemSelectedText && source === borrow)
     }
