@@ -36,7 +36,7 @@ public struct WorkLane: Hashable, Sendable {
     public static let videoFrames = WorkLane("videoFrames", maxItems: 3, maxBytes: 96 << 20)
     public static let gifExport = WorkLane("gifExport", maxItems: 1)
     public static let longImage = WorkLane("longImage", maxItems: 2, maxBytes: 64 << 20)
-    public static let textRecognition = WorkLane("textRecognition", maxItems: 2, maxBytes: 64 << 20)
+    public static let textRecognition = WorkLane("textRecognition", maxItems: 4, maxBytes: 64 << 20)
 
     /// 单块能否进来。不能就先切小，再不行请用户缩小范围，不得自行降低分辨率。
     public func fits(_ bytes: Int) -> Bool { bytes <= maxBytes }

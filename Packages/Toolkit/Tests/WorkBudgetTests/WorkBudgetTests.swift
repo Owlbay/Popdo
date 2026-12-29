@@ -199,7 +199,7 @@ private final class Scan: Sendable {
         #expect(try job.offer(.videoFrames, bytes: 96 * mib) != nil)                              // 拒收之后照常能用
     }
 
-    @Test func 分块最多两个且合计不超字节_慢处理时等着_放手一块就补一块() async throws {
+    @Test func 分块最多四个且合计不超字节_慢处理时等着_放手一块就补一块() async throws {
         let job = try desk.work.begin("OCR", .foreground), running = Mutex((now: 0, peak: 0, bytes: 0, peakBytes: 0))
         let sizes = [30, 30, 40, 10, 64, 20, 20, 5].map { $0 * mib }
         await withTaskGroup(of: Void.self) { group in
@@ -214,7 +214,11 @@ private final class Scan: Sendable {
             }
         }
         let peak = running.withLock { $0 }
-        #expect(peak.peak == 2 && peak.peakBytes <= 64 * mib && peak.now == 0)
+        #expect(peak.peak > 1 && peak.peak <= 4 && peak.peakBytes <= 64 * mib && peak.now == 0)
+        // 字节还有富余时由块数拦下：第五块要等。
+        let small = try (0..<4).map { _ in try job.offer(.textRecognition, bytes: 10 * mib) }
+        #expect(try small.allSatisfy { $0 != nil } && job.offer(.textRecognition, bytes: 1) == nil)
+        small.forEach { $0?.release() }
         await #expect(throws: ActionError.failed(.image, "画面太大，请缩小范围")) { try await job.take(.textRecognition, bytes: 64 * mib + 1) }
         job.finish()
         #expect(desk.ledger.entries().isEmpty)
@@ -277,7 +281,7 @@ private final class Scan: Sendable {
         #expect(!lane.fits(row * rows))
         let blocks = try #require(lane.split(rows: rows, bytesPerRow: row, overlap: 200))
         #expect(blocks.first?.lowerBound == 0 && blocks.last?.upperBound == rows)
-        #expect(blocks.allSatisfy { $0.count * row <= lane.maxBytes / 2 })                        // 两块能同时处理
+        #expect(blocks.allSatisfy { $0.count * row <= lane.maxBytes / 4 })                        // 四块能同时处理
         #expect(zip(blocks, blocks.dropFirst()).allSatisfy { $0.upperBound - $1.lowerBound == 200 })
         #expect(lane.split(rows: 100, bytesPerRow: row, overlap: 200) == [0..<100])               // 放得下就不切
         #expect(lane.split(rows: 10, bytesPerRow: 40 * mib)?.count == 10)                         // 一行就过半，一次一块

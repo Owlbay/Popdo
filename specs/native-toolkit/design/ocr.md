@@ -15,6 +15,7 @@
 | 取消 | Task 取消后 61 毫秒抛出 `VisionError.requestCancelled`，不必改用旧接口的 `cancel()` |
 | 逐字位置 `RecognizedText.boundingBox(for:)` | 英文按词给框，中文按字给框，可用来在接缝处切分 |
 | 速度 | 1024 × 1024 密排一块约 270 毫秒；两块并行总时长约为串行的 0.4 至 0.6 倍 |
+| 同时几块（M5 Max，正式引擎轮流测，电脑较忙，只看相对快慢） | 由 2 块改成 4 块：全屏 3024 × 1964（6 块）2.5 秒降到 1.8 秒，长图 1600 × 6000（10 块）3.7 秒降到 2.3 秒；切成 1 块、2 块的图不变。认出的文字逐行相同，内存峰值多约 25 至 35 MB。**核数少的机器未测** |
 | 内存（`phys_footprint`） | 识别过一次后进程多约 70 MB 且空闲时不降；连续识别时约 200 至 300 MB |
 | 第一次用某种配置 | **13 至 15 秒**（三次遇到：中英、仅英文、仅 CPU 各一次）；同一配置之后每个新进程首次约 200 毫秒。推断是系统按配置编译模型并缓存，**缓存何时失效未测** |
 | 真实屏幕文字、8 GB 的 M1、1x 外接屏上的 11 像素字、VoiceOver | **未测**，由 T23 用样本集补 |
@@ -37,7 +38,7 @@ sequenceDiagram
     X-->>V: confirmed() 返回
     V->>X: image() → ImageRef，记在识字名下
     V->>X: attach(结果卡：识别中)
-    V->>E: owner.run("识字")，切块、两路并行
+    V->>E: owner.run("识字")，切块、四路并行
     E-->>V: commit：行、评分、位置、顺序是否可信
     V->>X: 结果卡换成两行文字 +「复制文字」
     U->>V: 回车
@@ -431,7 +432,7 @@ sequenceDiagram
 
 - 模型与界面全部 `@MainActor`。只有三样在后台：Vision 调用、PNG 编码、适配器的构造与解析，都在 `owner.run` 的 `work` 里。
 - 一次识别是一个 `Task`，存在 `ReviewModel.run` 里。同一个模型同时只有一个；开新的之前先取消旧的并等它结束。
-- 块的调度：`withThrowingTaskGroup` 里同时最多 2 块，每块先向这次识别的 `WorkJob` 领一个处理位（`try await job.take(.textRecognition, bytes: 宽 × 高 × 4)`，得到 `Hold`），`defer` 归还；`WorkJob` 来自能力 `.workload` 的 `begin("识别文字", .foreground)`，识别结束或取消时 `finish()`。车道属于整个组件，几扇窗口同时识别合计也是 2 块、64 MiB（LIT-03）。一块最多约 9 MiB，不会单块超限。
+- 块的调度：`withThrowingTaskGroup` 里同时最多 4 块，每块先向这次识别的 `WorkJob` 领一个处理位（`try await job.take(.textRecognition, bytes: 宽 × 高 × 4)`，得到 `Hold`），`defer` 归还；`WorkJob` 来自能力 `.workload` 的 `begin("识别文字", .foreground)`，识别结束或取消时 `finish()`。车道属于整个组件，几扇窗口同时识别合计也是 4 块、64 MiB（LIT-03）。一块最多约 9 MiB，四块约 36 MiB，不会超限。
 - 识别是 `.foreground` 的工作，不会被系统压力或录制暂缓；处理位占满时 `take` 挂起，轮到了自己继续，不轮询（LIT-02）。
 - 取消的四个来源走同一条路（取消 `run` 并等它）：点 ✕ 或「停止」、关窗、重新框选、`shutdown()`。Vision 在约 60 毫秒内抛出；块之间另查 `Task.isCancelled`。已识别完的块在取消时一并丢弃，不显示半份结果。
 - 迟到结果：`owner.run` 在 `commit` 前依次检查 Owner、取消、`inputs` 版本，三者任一不满足就到不了界面。外接的迟到响应由公共出口丢弃。
@@ -507,7 +508,7 @@ sequenceDiagram
 | 启动、从未用过 | 没有实例，不加载 Vision，不预热模型 |
 | 开关设置页 | 不创建实例 |
 | 框选等待中 | 一个挂起的 `confirmed()`，没有计时器 |
-| 识别中 | 最多 2 块并行；进度每块回报一次 |
+| 识别中 | 最多 4 块并行；进度每块回报一次 |
 | 窗口开着、没在识别 | 零活动。没有计时器、没有轮询；来源变化靠通知（需求 9） |
 | 最后一扇窗口关闭 | 账上为零，订阅全撤。Vision 留下的约 70 MB 不在本组件控制之内，见第 15 节 |
 
@@ -580,7 +581,7 @@ sequenceDiagram
 | 5 | `Look` 给 `FloatingPanel`、`StatusStrip`；任务窗口顶栏、带高亮框的预览先写在 `OCRVision`，结果卡底板用 `Look` 的 `FloatingPlate`，有第二个使用者时由框架卡上移 | F02 |
 | 6 | 不做声明式设置项。「复制时」「服务」两行写成本插件的设置区视图（`OCRVision/Settings/`），经 `Registration.settings` 登记；「服务」行用 `.reveal` 跳到 `.services(purpose: "ocr")` | F06 |
 | 7 | `Component.activities`：长图识别报一条 `Activity`（`detail` 写「3 / 8 段」，`control` 是 `ocr.text.stop`）。同时认几张长图时并成一条、段数相加：`control` 带不了是哪一次，一行一个「取消」就会停错 | F01、F04 |
-| 8 | 用 T05 的真实接口：能力 `.workload`，`begin` 得到 `WorkJob`，`take(.textRecognition, bytes:)` 领处理位（最多 2 项、64 MiB 是这条车道的预设） | T05 |
+| 8 | 用 T05 的真实接口：能力 `.workload`，`begin` 得到 `WorkJob`，`take(.textRecognition, bytes:)` 领处理位（最多 4 项、64 MiB 是这条车道的预设） | T05 |
 | 9 | `ContentVersion.isClosed` 与 `sharesSource(with:)` 归 F01；`isOutdated`、`onOutdated(_:)` 归 F14：来源改过就当场作废，不论后来关没关。不做「向来源取当前内容」，只显示「图片改过了」，不给「重新识别」 | F01、F14 |
 | 10 | 用 T13 的真实接口：能力 `.external`，适配器遵守 `ExternalAdapter`，`ExternalClient.confirm(_:on:)` 后 `send(_:approval:)`；服务列表、首选、「只用系统自带」来自 T14 的 `.providers`（`ProviderDirectory`，用途 `ServicePurpose.ocr`） | T13、T14 |
 | 11 | 短标题写在动作的 `failureTitle`。替代动作不做，留给任务索引里的「失败提示的就地重试」 | F01、F10 |
@@ -599,7 +600,7 @@ sequenceDiagram
 | 5 | `Look` 里的共用件：任务窗口顶栏（标题、副题、控件区）、状态条（转圈或进度条、警告图标、一句话、按钮）、结果卡底板、带高亮框的图片预览 | 校对窗口、结果卡、选区上的条 | 先写在 `OCRVision` 里，翻译面板要用时再上移 |
 | 6 | 功能页设置区：组件声明简单设置项（单选、开关、跳到另一页的行），框架画并写入该组件的偏好 | 「复制时」「服务」两行 | 在 `App/Settings/Features` 里为识字写一小块视图，由主会话集成 |
 | 7 | 进行中的工作上报：标题、「3 / 8 段」、暂缓原因、取消入口，供功能页组件行与「正在运行」页显示（T06） | 长图识别 | 只在自己的界面显示进度 |
-| 8 | 处理上限与退让（T05）：按组件开一条车道（最多 2 项、64 MiB），领许可、系统暂缓时挂起并给出原因 | 切块调度 | 本卡依赖 T05，没有退路；T05 的接口不同就适配 |
+| 8 | 处理上限与退让（T05）：按组件开一条车道（最多 4 项、64 MiB），领许可、系统暂缓时挂起并给出原因 | 切块调度 | 本卡依赖 T05，没有退路；T05 的接口不同就适配 |
 | 9 | 内容版本补三样：变化时通知；区分「改过」与「来源关了」；判断两个版本是否同源；另加「向来源取当前内容」 | 「图片改过了 / 重新识别」、复用同源窗口 | 不通知：窗口成为主窗口时和每次输出前查 `isCurrent`。分不出关与改：一律按改过处理。取不到新图：只显示「图片改过了」，不给按钮 |
 | 10 | 外接请求出口与确认框（T13）、服务配置（T14）：按用途列出识字服务、首选、是否「只用系统自带」、各服务的图片上限；草稿可带图片预览与内容版本 | External 部分 | 本卡依赖 T13、T14，没有退路 |
 | 11 | 失败提示可登记：按动作登记短标题；按「动作 + 错误」登记一个替代动作（缺录屏权限时给「用剪贴板图片」） | 两个框选动作 | 标题用「没有完成」，没有替代按钮 |
