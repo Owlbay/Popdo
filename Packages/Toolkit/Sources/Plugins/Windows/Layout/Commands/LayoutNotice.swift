@@ -2,11 +2,11 @@ import Contracts
 import CoreGraphics
 import Words
 
-/// 结果提示。成功不提示；没做成的都在这里说清楚，宿主不再弹窗。
+/// 结果提示。成功不提示，应用有最小尺寸、没完全照做也不提示；没做成的都在这里说清楚，宿主不再弹窗。
 struct LayoutNotice: Equatable {
     enum Remedy {
-        case exclude, restore, retry
-        var title: String { switch self { case .exclude: tr("排除"); case .restore: tr("还原"); case .retry: tr("重试") } }
+        case exclude, retry
+        var title: String { switch self { case .exclude: tr("排除"); case .retry: tr("重试") } }
     }
     var title: String, isWarning = true, remedy: Remedy?
     /// 窗口已经改了，只是没完全照做：调用仍算成功。
@@ -17,11 +17,9 @@ struct LayoutNotice: Equatable {
     static var displayGoneTitle: String { tr(key: .init("display.gone", defaultValue: "原来的屏幕已断开", comment: "询问窗的标题，英文每个实词大写")) }
     static let noWindow = Self(title: tr("没有可移动的窗口"), isWarning: false)
 
-    /// - Parameter canRestore: 有没有还原记录。
-    init?(_ ending: LayoutReport.Ending, app: AppIdentity?, canRestore: Bool) {
+    init?(_ ending: LayoutReport.Ending, app: AppIdentity?) {
         switch ending {
         case .done, .unchanged: return nil
-        case .limited: self.init(title: tr("已达到窗口尺寸限制"), remedy: canRestore ? .restore : nil, isFailure: false)
         case .partlyRestored(let positionIsBack): self.init(title: positionIsBack ? tr("只还原了位置") : tr("没有完全还原"), remedy: .retry, isFailure: false)
         case .nothingToRestore: self.init(title: tr("没有可还原的布局"), isWarning: false)
         case .displayGone: self.init(title: Self.displayGone)

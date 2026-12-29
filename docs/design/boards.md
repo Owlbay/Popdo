@@ -330,7 +330,6 @@
 | WinPanelStates | 窗口布局 · 状态 | 1200 × 880 |
 | WinZones | 拖动吸附 · 角和边 | 1200 × 820 |
 | WinSeam | 两屏接缝 | 1200 × 440 |
-| WinLimit | 达到窗口尺寸限制 | 1200 × 720 |
 | WinDialogs | 窗口 · 提示 | 876 × 510 |
 | WinStates | 窗口 · 状态 | 1200 × 460 |
 | WinPanelDark | 深色 · 窗口布局 | 1200 × 720 |

@@ -48,13 +48,12 @@ import ToolkitTestSupport
         #expect(await desk.failure(.restore) == told("没有可还原的布局"))
         #expect(desk.frame() == CGRect(x: 300, y: 200, width: 700, height: 500) && desk.component.engine.book[Desk.writing] == nil)
     }
-    @Test func 应用有最小尺寸_提示并能还原_只写一次() async throws {
+    @Test func 应用有最小尺寸_不提示_能还原_只写一次() async throws {
         let desk = try await Desk()
         desk.windows[Desk.writing].least = CGSize(width: 780, height: 400)
         try await desk.run(.firstThird)
         #expect(desk.frame() == CGRect(x: 0, y: 30, width: 780, height: 870) && desk.windows.writes.count == 1)
-        let notice = try #require(desk.fakes.notices.visible.first)
-        #expect(notice.title == "已达到窗口尺寸限制" && notice.button == "还原" && notice.tone == .warning && notice.near == desk.frame() && desk.bench.failures.isEmpty)
+        #expect(desk.fakes.notices.visible.isEmpty && desk.bench.failures.isEmpty)
         try await desk.run(.restore)
         #expect(desk.frame() == Desk.home && desk.fakes.notices.visible.isEmpty)
     }
@@ -64,7 +63,7 @@ import ToolkitTestSupport
         desk.windows[Desk.writing].least = CGSize(width: 1500, height: 1000); desk.windows[Desk.writing].growsUpLeft = true
         try await desk.run(.rightHalf)
         #expect(desk.windows.writes.map(\.resize) == [true, false])
-        #expect(desk.frame() == CGRect(x: 0, y: 30, width: 1500, height: 1000) && desk.fakes.notices.visible.map(\.title) == ["已达到窗口尺寸限制"])
+        #expect(desk.frame() == CGRect(x: 0, y: 30, width: 1500, height: 1000) && desk.fakes.notices.visible.isEmpty)
         #expect(desk.component.engine.book[Desk.writing] == .init(home: desk.displays.displays[0], before: Desk.home, after: desk.frame(), place: desk.displays.displays[0]))
     }
     @Test func 补了位置也没用_不再写第三次() async throws {
@@ -72,15 +71,15 @@ import ToolkitTestSupport
         desk.windows[Desk.writing].traits.frame.origin.y = -50; desk.windows[Desk.writing].ignoresPosition = true
         try await desk.run(.rightHalf)
         #expect(desk.windows.writes.map(\.resize) == [true, false] && desk.frame() == CGRect(x: 100, y: -50, width: 720, height: 870))
-        #expect(desk.fakes.notices.visible.map(\.title) == ["已达到窗口尺寸限制"])
+        #expect(desk.fakes.notices.visible.isEmpty)
     }
-    /// 只接受移动的应用：留下原矩形，提示，可以还原。
+    /// 只接受移动的应用：留下原矩形，不提示，可以还原。
     @Test func 应用只接受移动() async throws {
         let desk = try await Desk()
         desk.windows[Desk.writing].ignoresSize = true
         try await desk.run(.bottomRight)
         #expect(desk.frame() == CGRect(x: 720, y: 465, width: 800, height: 600))
-        #expect(desk.component.engine.book[Desk.writing]?.before == Desk.home && desk.fakes.notices.visible.first?.button == "还原")
+        #expect(desk.component.engine.book[Desk.writing]?.before == Desk.home && desk.fakes.notices.visible.isEmpty)
         try await desk.run(.restore)
         #expect(desk.frame() == Desk.home)
     }
@@ -146,10 +145,10 @@ import ToolkitTestSupport
         try await desk.run(.leftHalf)
         #expect(desk.frame() == left && desk.fakes.notices.shown.isEmpty && desk.windows.writes.count == 1)
         #expect(desk.component.engine.book[Desk.writing] == .init(home: desk.displays.displays[0], before: Desk.home, after: left, place: desk.displays.displays[0]))
-        // 只照做了一部分：不说「不能移动」，给还原。
+        // 只照做了一部分：不提示，仍能还原。
         desk.windows[Desk.writing].ignoresSize = true
         try await desk.run(.bottomRight)
-        #expect(desk.frame() == CGRect(x: 720, y: 465, width: 720, height: 870) && desk.fakes.notices.visible.first?.button == "还原")
+        #expect(desk.frame() == CGRect(x: 720, y: 465, width: 720, height: 870) && desk.fakes.notices.shown.isEmpty)
         desk.windows[Desk.writing].silence = nil; desk.windows[Desk.writing].ignoresSize = false
         try await desk.run(.restore)
         #expect(desk.frame() == left && desk.component.engine.book[Desk.writing] == nil)

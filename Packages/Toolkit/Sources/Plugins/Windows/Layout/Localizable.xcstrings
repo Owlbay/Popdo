@@ -765,16 +765,6 @@
         }
       }
     },
-    "已达到窗口尺寸限制" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reached the window’s size limit"
-          }
-        }
-      }
-    },
     "布局" : {
       "localizations" : {
         "en" : {

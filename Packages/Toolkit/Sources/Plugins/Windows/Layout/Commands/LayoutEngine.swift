@@ -11,11 +11,10 @@ struct PendingDrop: Equatable, Sendable {
 /// 一次布局的结果。`frame` 是窗口此刻的位置，提示贴着它。
 struct LayoutReport: Equatable, Sendable {
     enum Ending: Equatable, Sendable {
+        /// 改了。应用有最小尺寸等、没完全照做，或只差大小没做到，也算。
         case done
         /// 本来就在那里。
         case unchanged
-        /// 改了，但应用没有完全照做；或只差大小没做到。
-        case limited
         case partlyRestored(positionIsBack: Bool)
         case nothingToRestore
         /// 操作前的那块屏已经断开；窗口没有动，记录还在，等用户决定。
@@ -179,7 +178,7 @@ private struct Job: Sendable {
             }
             // 位置已经在那里、或写进去过又被补位挪回来，都是只差大小；一点没动才是不让动。
             let onlySizeRefused = isSure && (!landed.isClose(to: current) || current.origin.isClose(to: target.origin))
-            report.ending = report.frame.isClose(to: target) ? .done : hasChanged || onlySizeRefused ? .limited : .immovable
+            report.ending = report.frame.isClose(to: target) || hasChanged || onlySizeRefused ? .done : .immovable
             if !isSure { return }   // 不知道最后停在哪里，连按从头来
         }
         // 吸附不算连按的第一下，也断开之前的。

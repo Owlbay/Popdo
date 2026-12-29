@@ -106,7 +106,7 @@ private final class NoticeWork: Sendable {
         return content
     }
 
-    /// 贴在目标外侧下缘、左边对齐；放不下就落在目标里面的下缘、左右居中（画板 LangQuick、WinLimit）。
+    /// 贴在目标外侧下缘、左边对齐；放不下就落在目标里面的下缘、左右居中（画板 LangQuick）。
     /// - Parameters:
     ///   - place: `near` 的矩形是 CG 全局坐标：主屏左上角为原点，向下增。
     ///   - pointer: AppKit 全局坐标：主屏左下角为原点，向上增。返回值与 `screens` 也是。

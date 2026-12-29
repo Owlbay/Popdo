@@ -84,7 +84,7 @@ public final class LayoutComponent: Component {
         defer { panel?.refresh() }   // 面板开着时按了别的键：还原可不可用跟着变
         var report = try await engine.apply(action, to: window, drop: drop) { self.settings }
         if report.ending == .displayGone, let prompts { report = try await restoreHere(window, of: app, asking: prompts) }
-        guard let notice = LayoutNotice(report.ending, app: app, canRestore: engine.book[window] != nil) else {
+        guard let notice = LayoutNotice(report.ending, app: app) else {
             notices?.dismiss(key: LayoutNotice.key)   // 上一次的「不能移动」不该留在做成了的这一次旁边
             return .empty
         }
@@ -121,7 +121,7 @@ public final class LayoutComponent: Component {
             settings = LayoutSettings.update(in: preferences) { $0.exclude(app) }
             watchFront()
             handoff?.changes.send()   // 设置页开着时跟着多出这一行
-        case .restore, .retry: start(.restore, on: window)
+        case .retry: start(.restore, on: window)
         case nil: break
         }
     }

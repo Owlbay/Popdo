@@ -198,11 +198,6 @@ def setapps(T,file):
     r=lambda a,n:line(appic(*a,26),t(n),SP,tool(T,'minus','移除「'+n+'」',s=15,w=30))
     setpage(T,file,'设置：排除的应用','排除的应用',group(T,r(DRAW,'画板'),r(MEET,'会议'),r(('screen','#2F6DA8'),'远程桌面'),line(f'<button style="border:0;padding:0;background:none;display:flex;align-items:center;gap:11px;color:{T["tx"]};font-family:{FONT}">{ic("plus",15)}{t("添加应用")}</button>')))
 # ---- 提示
-def limit(T,file):
-    w,h=1200,720; W=round(1200/3)
-    b=awin(T,640,110,480,400,'方案.md',False)+awin(T,0,30,560,622,'画板')+at('h1').replace('rgba(255,181,31,.18)','transparent')
-    toast=f'<div style="position:absolute;left:{W/2-170}px;top:560px;width:340px;display:flex;justify-content:center">{note(T,"已达到窗口尺寸限制",btn("还原",T))}</div>'
-    page(file,'达到窗口尺寸限制',w,h,desktop(T,b+toast),WALL(T))
 def note(T,x,b='',i='warn',c=None): return f'<div role="status" style="align-self:flex-start;display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 {6 if b else 14}px 0 12px;box-sizing:border-box;border-radius:10px;background:{T["glass"]};box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;color:{T["tx"]};white-space:nowrap">{ic(i,17,c or T["warn"])}{x}{b}</div>'
 def windialogs(T,file):
     demo=f'<div role="img" aria-label="在系统设置里打开 {NAME} 的开关" style="border-radius:10px;background:{T["ctl"]};height:52px;padding:0 14px;display:flex;align-items:center;gap:11px">{APPICON(28,T)}{t(NAME,13,"",500)}{SP}{sw(1,T,"示意",small=True)}</div>'
@@ -219,8 +214,7 @@ def winstates(T,file):
     r=lambda *a:f'<div style="background:{T["win"]};border-radius:10px;height:48px;padding:0 14px;display:flex;align-items:center;gap:10px;color:{T["tx"]};white-space:nowrap">{"".join(a)}</div>'
     S=lambda k:scr(T,k,30,20)
     rec=f'<span style="flex:none;height:26px;padding:0 10px;border-radius:7px;border:2px solid {T["acc"]};display:inline-flex;align-items:center;gap:10px;font-size:12px;box-sizing:border-box">按下组合键 <span style="color:{T["t2"]}">Esc 取消</span></span>'
-    c=[cell('达到窗口尺寸限制',note(T,'已达到窗口尺寸限制',btn('还原',T))),
-       cell('应用不支持',note(T,'「画板」的窗口不能移动',btn('排除',T))),
+    c=[cell('应用不支持',note(T,'「画板」的窗口不能移动',btn('排除',T))),
        cell('没有可用窗口',note(T,'没有可移动的窗口','','win',T['t2'])),
        cell('没有完全还原',note(T,'只还原了位置',btn('重试',T))),
        cell('快捷键被占用',r(S('m'),t('最大化'),SP,ic('warn',16,T['warn']),t('已被占用',12,T['warn'],500),cap('⌃⌥⏎',T))),
@@ -239,7 +233,7 @@ ROWS=[
  [lambda:setlayout(L,'WinSetLayout'),lambda:setsnap(L,'WinSetSnap'),lambda:setapps(L,'WinSetApps'),lambda:submenu(L,'WinMenu'),lambda:search(L,'WinSearch')],
  [lambda:setdefault(L,'WinSetDefault'),lambda:preset(L,'WinSetPreset'),lambda:setsnap(L,'WinSetSnapPick','h2','设置：改一条边的布局'),lambda:setnoperm(L,'WinSetNoPerm')],
  [lambda:panelstates(L,'WinPanelStates'),lambda:zones(L,'WinZones'),lambda:seam(L,'WinSeam')],
- [lambda:limit(L,'WinLimit'),lambda:windialogs(L,'WinDialogs'),lambda:winstates(L,'WinStates')],
+ [lambda:windialogs(L,'WinDialogs'),lambda:winstates(L,'WinStates')],
  [lambda:panelscene(D,'WinPanelDark'),lambda:snap(D,'WinSnapDark'),lambda:screens(D,'WinScreensDark'),lambda:setlayout(D,'WinSetLayoutDark'),lambda:setsnap(D,'WinSetSnapDark'),lambda:submenu(D,'WinMenuDark')],
  [lambda:preset(D,'WinSetPresetDark'),lambda:windialogs(D,'WinDialogsDark'),lambda:winstates(D,'WinStatesDark')],
 ]

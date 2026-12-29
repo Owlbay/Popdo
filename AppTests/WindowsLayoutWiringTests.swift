@@ -578,16 +578,15 @@ private struct NoSecrets: SecretStore {
         try await finish(app)
     }
     /// 按钮按下去时前台已经是别的窗口：作用的仍是那条提示说的那一扇。
-    @Test func 提示上的还原_重试_排除按得动() async throws {
+    @Test func 提示上的重试_排除按得动() async throws {
         let app = try launch()
         try await enable(app)
-        windows.change { $0.least = CGSize(width: 780, height: 100) }
-        choose(try row("左三分之一", app))
-        #expect(await eventually { self.board.titles == ["已达到窗口尺寸限制"] })
-        front = .window(drawing); windows.change { $0.least = .zero; $0.keepsSize = true }
-        try board.press("还原")
+        choose(try row("右半屏", app))
+        #expect(await eventually { self.windows[self.writing] != Self.home && app.center.sessions.isEmpty })
+        windows.change { $0.keepsSize = true }
+        choose(try row("还原", app))
         #expect(await eventually { self.board.titles == ["只还原了位置"] })
-        windows.change { $0.keepsSize = false }
+        front = .window(drawing); windows.change { $0.keepsSize = false }
         try board.press("重试")
         #expect(await eventually { self.windows[self.writing] == Self.home } && board.titles.isEmpty)
 

@@ -164,30 +164,27 @@ import ToolkitTestSupport
         #expect(desk.component.availability(of: "windows.leftHalf") == .notAccepted)
         #expect(await desk.failure(.leftHalf) == .notAccepted)
     }
-    /// 「还原」「重试」发出的是对同一扇窗的还原，不看现在前台是谁。
-    @Test func 提示上的还原与重试() async throws {
+    /// 「重试」发出的是对同一扇窗的还原，不看现在前台是谁。
+    @Test func 提示上的重试() async throws {
         let handoff = FakeHandoff(), desk = try await Desk(handoff: handoff)
-        func press(_ button: String, count: Int) async {
-            desk.apps.switchTo(502)
-            #expect(desk.fakes.notices.press(button))
-            #expect(await eventually { handoff.calls.count == count })
-            #expect(handoff.calls.last.map { $0.action == "windows.restore" && $0.entry == .windowPanel && $0.target == .window(Desk.writing) } == true)
-        }
-        desk.windows[Desk.writing].least = CGSize(width: 780, height: 400)
-        try await desk.run(.firstThird)
+        try await desk.run(.leftHalf)
         desk.windows[Desk.writing].ignoresSize = true
-        await press("还原", count: 1)
-        #expect(await eventually { desk.fakes.notices.visible.map(\.title) == ["只还原了位置"] })
+        try await desk.run(.restore)
+        #expect(desk.fakes.notices.visible.map(\.title) == ["只还原了位置"])
         desk.windows[Desk.writing].ignoresSize = false
-        await press("重试", count: 2)
+        desk.apps.switchTo(502)
+        #expect(desk.fakes.notices.press("重试"))
+        #expect(await eventually { handoff.calls.count == 1 })
+        #expect(handoff.calls.last.map { $0.action == "windows.restore" && $0.entry == .windowPanel && $0.target == .window(Desk.writing) } == true)
         #expect(await eventually { desk.frame() == Desk.home } && desk.fakes.notices.visible.isEmpty && desk.frame(Desk.drawing) == Desk.home)
     }
-    @Test func 按下还原时窗口已经没了() async throws {
+    @Test func 按下重试时窗口已经没了() async throws {
         let handoff = FakeHandoff(), desk = try await Desk(handoff: handoff)
         handoff.answer = { () throws(ActionError) in throw .stale }
-        desk.windows[Desk.writing].least = CGSize(width: 780, height: 400)
-        try await desk.run(.firstThird)
-        #expect(desk.fakes.notices.press("还原"))
+        try await desk.run(.leftHalf)
+        desk.windows[Desk.writing].ignoresSize = true
+        try await desk.run(.restore)
+        #expect(desk.fakes.notices.press("重试"))
         #expect(await eventually { desk.fakes.notices.visible.map(\.title) == ["没有可移动的窗口"] })
     }
     @Test func 没有打包的程序不给排除按钮() async throws {

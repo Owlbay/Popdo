@@ -73,13 +73,13 @@ import ToolkitTestSupport
 
     // MARK: 受限（A33）
 
-    /// 最小尺寸放不进竖屏：左上角仍在可用区里，提示并能还原。
+    /// 最小尺寸放不进竖屏：左上角仍在可用区里，不提示，能还原。
     @Test func 换过去撑大了_标题栏够得着_能还原() async throws {
         let desk = try await desk()
         desk.windows[Desk.writing].least = CGSize(width: 1200, height: 700); desk.windows[Desk.writing].traits.frame = left
         try await desk.run(.nextDisplay)
         #expect(desk.frame() == CGRect(x: 1440, y: -170, width: 1200, height: 1890) && !Geometry.isOutOfReach(desk.frame(), in: Desk.tall.visible))
-        #expect(desk.fakes.notices.visible.map(\.title) == ["已达到窗口尺寸限制"] && desk.fakes.notices.visible.first?.button == "还原")
+        #expect(desk.fakes.notices.visible.isEmpty)
         #expect(desk.component.engine.book[Desk.writing] == .init(home: desk.main, before: left, after: desk.frame(), place: Desk.tall))
     }
     /// 撑大后两头都伸出竖屏：补一次位置，补在竖屏上。
@@ -97,7 +97,7 @@ import ToolkitTestSupport
         desk.windows[Desk.writing].traits.frame = frame
         desk.windows[Desk.writing].least = CGSize(width: least, height: 0); desk.windows[Desk.writing].growsUpLeft = upLeft
         try await desk.run(action)
-        #expect(desk.windows.writes.count == 1 && desk.fakes.notices.visible.map(\.title) == ["已达到窗口尺寸限制"])
+        #expect(desk.windows.writes.count == 1 && desk.fakes.notices.visible.isEmpty)
         return desk
     }
     @Test func 撑大后探进隔壁屏_不送过去() async throws {
@@ -130,7 +130,7 @@ import ToolkitTestSupport
         desk.windows[Desk.writing].traits.frame = CGRect(x: 0, y: 30, width: 480, height: 870); desk.windows[Desk.writing].ignoresPosition = true
         try await desk.run(.nextDisplay)
         #expect(desk.frame() == CGRect(x: 0, y: 30, width: 1080, height: 630) && desk.windows.writes.count == 1)
-        #expect(desk.fakes.notices.visible.first?.button == "还原")
+        #expect(desk.fakes.notices.visible.isEmpty)
         desk.windows[Desk.writing].ignoresPosition = false
         try await desk.run(.restore)
         #expect(desk.frame() == CGRect(x: 0, y: 30, width: 480, height: 870) && desk.component.engine.book[Desk.writing] == nil)

@@ -307,7 +307,7 @@ private let broke = Question(title: "窗口关闭，录制停了", detail: "前 
             return (strip.subviews.compactMap { ($0 as? FloatingBarButton)?.cell?.accessibilityLabel() }, strip.fittingSize)
         }
         #expect(strip(Notice(title: "已复制", tone: .done)).names.isEmpty && strip(Notice(title: "已复制", tone: .done)).size.height == 48)
-        #expect(strip(Notice(title: "已达到窗口尺寸限制", tone: .warning, button: "还原")).names == ["还原"])
+        #expect(strip(Notice(title: "只还原了位置", tone: .warning, button: "重试")).names == ["重试"])
         let full = strip(Notice(title: "已复制，但没有存进历史", detail: "收藏占满了 200 MB", tone: .warning, button: "管理收藏", stays: true))
         #expect(full.names == ["管理收藏", "关闭"] && full.size.height == 60)
         #expect(NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil) != nil)
