@@ -1,9 +1,8 @@
 # 快捷键整表
 
-状态：已定稿（2026-12-28）。开放问题都按各自的默认做
+状态：已完成（2026-12-29），开放问题按默认。要真机操作的在[真机清单](../../docs/status/device-tests.md)的「键1」至「键10」，还没测
 
 画板：`docs/design/f_sheet.py`，运行 `python3 docs/design/show.py f_sheet`，图在 `build/design/png/f_sheet/`。文中「画板 SheetXxx」指其中一张。
-任务卡：[tasks/](tasks/)，T01–T08。
 
 本文改的是[全部快捷键](../shortcut-map/spec.md)的面板样子与呼出方式。两份有出入时以本文为准，逐条对照见第 9 节；没提到的照旧，尤其是「冲突」「盖住」的判断。应用名、快捷键都是虚构例子。
 
@@ -151,8 +150,9 @@ func adding(app pid: pid_t, named name: String, to snapshot: KeySnapshot, within
 struct SheetLayout: Equatable {
     var tier: Tier, height: CGFloat, columns: [Column]   // 每栏是标题、行的次序
     var visibleColumns: Int                               // 一屏看得到几栏
+    var reserved = 0                                      // 左边留给说明的栏数，没有权限等情形是 2
     /// front：首屏内容；rest：固定按键、系统、末尾一句。area：可用区减去内边距与底栏。
-    static func plan(front: [SheetGroup], rest: [SheetGroup], in area: CGSize) -> SheetLayout
+    static func plan(front: [SheetGroup], rest: [SheetGroup], in area: CGSize, reserved: Int = 0) -> SheetLayout
 }
 ```
 
@@ -285,30 +285,45 @@ stateDiagram-v2
 |---|---|---|
 | 1 | 参考图最右一栏（菜单里没有的快捷键）要不要做。KeyClu 的扩展仓库是 MIT，文件是 JSON，写着应用编号、分组、名称、修饰键、键码 | 本期不做；第二期做「导入文件」，不内置别人的数据 |
 | 2 | 固定按键和系统的六十来条要不要一直列在右边 | 列。你说的是全部展示 |
-| 3 | 读菜单的 1.5 秒够不够：项目里还没有对真实应用测过 | 先用 1.5 秒，T08 在你指定的时间测三个大小不同的应用再定 |
+| 3 | 读菜单的 1.5 秒够不够：项目里还没有对真实应用测过 | 先用 1.5 秒，真机测过三个大小不同的应用再定（键10） |
+
+## 实现时定的
+
+原先没写，按现状做了，都可改：
+
+- 没有选中行时按 ⏎ 不触发「去允许」，要点它或用旁白；「重试」有 ⌘R。
+- 按住显示时读不了菜单，仍有「重试」；没读完则不提示。
+- 按住显示时又从别处打开「全部快捷键」，是收起，不换成收键盘的那张。
+- 按住自设快捷键期间，菜单里会多出这次会话的两项，松开就没了。
+- 「正在运行」页那一行的「关闭」关的是整个「查快捷键」，不是只关长按 ⌘。开关开着但没有权限时也有这一行。
+- 打开开关时没有权限，不管以前问没问过都出说明窗。窗里的用途仍是「列出当前应用的快捷键」，没提长按 ⌘。
+- 子菜单本身不可用、里面的项却报可用时，照项自己报的算可用。
+
+画板与实际有三处不同，以实际为准：SheetPanel 画的是「大」五栏，实际选「特大」四栏；SheetFind 底栏右边画了「Esc 清除」，实际没有；SheetSettings 两行画了图标，实际没有。
 
 ## 没有验证的事
 
 - 真实应用的菜单读多久、灰的准不准（取决于对方有没有及时刷新），都没有测过。
 - 子菜单在辅助功能里的层次是照测试替身和文档写的，没有逐个应用核对。
-- `secondsSinceLastEventType` 要不要另外的权限、密码框里准不准，头文件没写。T08 要核对；不行时退回只看时长，不改用按键监听，并报告。
+- `secondsSinceLastEventType` 要不要另外的权限、密码框里准不准，头文件没写。真机要核对（键8）；不行时退回只看时长，不改用按键监听，并报告。
 - 第 4 节的表是按规则模拟的，不是真机结果。
+- 长按 ⌘ 只问「距上次输入多久」，推断有两种情形会判断错：触控板滚动后还有惯性时接着长按，可能不出；先按住鼠标拖着，再按 ⌘ 满 0.8 秒，可能误出。
 
 ## 验收标准
 
 「通过」指退出码为 0，并且输出里有 `Test run with N tests … passed`，N 不是 0。下面的包测试都不显示窗口，随时能跑。应用测试按项目约定由主会话在用户离开电脑时跑。
 
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter MenuKeysTests`，期望通过，包含：子菜单里的项 `path` 是「编辑、查找」而 `menu` 仍是「编辑」；没有标题的那层不算；不可用的读成假、没给的算真；每个元素仍只读一次。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter KeyDirectoryTests`，期望通过，包含：`path` 与 `isEnabled` 带到条目上；两个子菜单里同名同键的两项编号不同；原有的冲突与盖住用例一条不少。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter CommandHoldTests`，期望通过，包含：第 8 节状态图每条线各一例；开始与结束成对；没有订阅时不装监听、没有定时器；没有权限时不装，授权后自动装上。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter ShortcutsMapTests`，期望通过，包含：
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter MenuKeysTests`，期望通过，包含：子菜单里的项 `path` 是「编辑、查找」而 `menu` 仍是「编辑」；没有标题的那层不算；不可用的读成假、没给的算真；每个元素仍只读一次。
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter KeyDirectoryTests`，期望通过，包含：`path` 与 `isEnabled` 带到条目上；两个子菜单里同名同键的两项编号不同；原有的冲突与盖住用例一条不少。
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter CommandHoldTests`，期望通过，包含：第 8 节状态图每条线各一例；开始与结束成对；没有订阅时不装监听、没有定时器；没有权限时不装，授权后自动装上。
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter ShortcutsMapTests`，期望通过，包含：
   - 分栏：第 4 节估算表 20 格的档位与要不要滚逐格相同；不拆组优先；拆组时标题后至少两行、下一栏重复标题；一组比一栏还高时不死循环；首屏占不满时高度算上固定按键与系统，占满时不算；
   - 打开：0.3 秒内读完只画一次；超过时先小块再整表；松开早于读完时不显示；重试用 5 秒；
   - 查找：打字后每一行的位置不变，只有明暗变；中文组词期间不丢字；组合键的归属与先后与 `owners(of:)` 一致；
   - 按住显示：面板不能成为键盘窗口；松开收起；命令中心里没有留下会话；
   - 开关默认关，关着时 `wantsResume` 为假；读旧的存储（只有各组展开与否）得到关；
   - 收起后不持有快照、订阅与定时器。
-- [ ] 运行 `swift test --package-path Packages/Toolkit --filter ContractsTests`，期望通过，包含新加的一条：`addGlobalMonitorForEvents` 只出现在列出的四个文件里（第四处是截图拖放架，只听指针移动），`CommandHold` 那一处的掩码只有 `.flagsChanged`。
-- [ ] 运行 `python3 docs/design/show.py f_sheet`，期望七张都是「正常」。
-- [ ] 运行 `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' build`，期望 `BUILD SUCCEEDED`；`-only-testing:AppTests/全部快捷键接入` 通过，包含：长按开关关着启动后没有实例；打开后有实例且「正在运行」页有一行；关掉后监听撤掉。
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter ContractsTests`，期望通过，包含新加的一条：`addGlobalMonitorForEvents` 只出现在列出的四个文件里（第四处是截图拖放架，只听指针移动），`CommandHold` 那一处的掩码只有 `.flagsChanged`。
+- [x] 运行 `python3 docs/design/show.py f_sheet`，期望七张都是「正常」。
+- [x] 运行 `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' build`，期望 `BUILD SUCCEEDED`；`-only-testing:AppTests/全部快捷键接入` 通过，包含：长按开关关着启动后没有实例；打开后有实例且「正在运行」页有一行；关掉后监听撤掉。
 - [ ] 人工（在用户指定的时间）：参考图那种规模的应用一屏放完；长按 ⌘ 出现，直接按 S 能存盘，松开收起；平常的 ⌘C、⌘Tab、⌘ 加点按不误弹；从别的应用打开再按 Esc，接着能打字。
