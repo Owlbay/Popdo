@@ -1,6 +1,6 @@
 # 公式模型用到时才下载
 
-状态：已定稿（2026-12-29）。开放问题按默认定
+状态：已完成（2026-12-29），开放问题按默认。要真机操作的是[真机清单](../../docs/status/device-tests.md)的「译4」，还没测
 
 改的是[公式识别](../ocr-formula/spec.md)的模型从哪里来；怎么认、准不准、认完怎样都照那一份。
 
@@ -8,7 +8,7 @@
 
 - 不用公式的人，不必为它多下载、多占约 28 MiB。
 - 要用的人第一次点「框选公式转 LaTeX」时，同意后下载一次，之后离线也能用。
-- 应用回到 35 MiB 以内：现在 48.6 MiB，权重占 28.5 MiB，拿掉后按减法约 20 MiB。
+- 应用回到 35 MiB 以内：原来 48.6 MiB，权重占 28.5 MiB，拿掉后实测 19.98 MiB。
 
 例：第一次点「框选公式转 LaTeX」，弹出「下载公式模型？」。点「下载」，好了以后提示「公式模型已下载」，点提示上的「框选公式」就能框。第二次起直接框。
 
@@ -23,7 +23,7 @@
 
 ## 约束
 
-- **发下一版之前要做完**：安装体积上限 35 MiB 是[功能需求](../native-toolkit/spec.md)第 9.2 节定的，现在的 `main` 超了。
+- 安装体积上限 35 MiB，是[功能需求](../native-toolkit/spec.md)第 9.2 节定的。
 - 首次启动不联网；下载由用户决定（功能需求的「约束」、第 8.2 节）。
 - 取字发不了网（QCK-06）：`OCRQuickCopy` 不得依赖任何能联网的服务，`Package.swift` 那一行与依赖检查不动。
 - 正式的网络出口只在 `AppDelegate.swift` 造，别处由参数收下（`ContractsTests/FormalValuesTests.swift` 守着）。
@@ -80,11 +80,13 @@ stateDiagram-v2
 | 大小或 SHA-256 不对 | 下载的文件没有通过核对，已删除 |
 | 其余（连不上 GitHub、附件不在、写不进去） | 现在下载不了，稍后再试 |
 
+超时看进度：已收到至少 1% 算中途断了，否则算连不上 GitHub。写到一半磁盘满了，也算磁盘不够。
+
 ### 2. 下载什么
 
 只下载两个权重文件。模型结构、词表和许可原文仍随应用附带，所以下载来的只有数字，没有决定怎么算的内容，也不需要解压。
 
-放在本仓库一个单独的发布里，标签 `model-formula-1`，标为预发布：
+放在本仓库一个单独的发布里，标签 [`model-formula-1`](https://github.com/Owlbay/Popdo/releases/tag/model-formula-1)，标为预发布，2026-12-29 已公开：
 
 | 附件 | 字节 | SHA-256 |
 |---|---|---|
@@ -173,9 +175,9 @@ public enum FormulaModelFailure: Error, Equatable, Sendable { case offline, noSp
 
 发版核对加一条：`Popdo.app` 超过 35 MiB 就不通过，这次的超限以后不会再漏掉。
 
-### 8. 定稿后要同时改的旧条款
+### 8. 同时改掉的旧条款
 
-| 文档 | 现在 | 改成 |
+| 文档 | 原来 | 改成 |
 |---|---|---|
 | [公式识别](../ocr-formula/spec.md)的非目标、决策 4 | 不下载模型，不联网；模型随应用附带 | 指向本文 |
 | 功能需求「约束」 | 首次启动不下载；只有检查更新能联网 | 加上：公式模型在用户同意后下载 |
@@ -208,21 +210,21 @@ public enum FormulaModelFailure: Error, Equatable, Sendable { case offline, noSp
 
 ## 验收标准
 
-- [ ] A1 `make build` 后，`Popdo.app` 内文件的字节合计不超过 35 MiB，包里没有 `weight.bin`
-- [ ] A2 `make test T=UpdatesTests` 通过：提出 `CheckedDownload` 后，更新原有的测试一条不改
-- [ ] A3 `make test T=OCRFormulaTests` 通过：
+- [x] A1 `make build` 后，`Popdo.app` 内文件的字节合计不超过 35 MiB，包里没有 `weight.bin`
+- [x] A2 `make test T=UpdatesTests` 通过：提出 `CheckedDownload` 后，更新原有的测试一条不改
+- [x] A3 `make test T=OCRFormulaTests` 通过：
   - 经假网络下载真的权重后，四张印刷公式逐字相同
   - 权重差一个字节、多一个字节、少一个字节、中途断开、中途取消，都抛对应的错，且 `formula-model/` 里什么也不剩
   - 空间不够时不发请求
   - 放好的权重被改坏后，`check()` 返回否并删掉它
   - 固定清单的大小与 SHA-256 和仓库里的权重一致
-- [ ] A4 `make test T=OCRFlowTests` 通过：
+- [x] A4 `make test T=OCRFlowTests` 通过：
   - 没有模型时先问；点「取消」则零请求、不框选、剪贴板不动
   - 点「下载」后零次框选，成功后提示带「框选公式」，点了才框
   - 下载中再点只有一次下载；「取消下载」与关闭 OCR 都会停下，账上没有余项
   - 有模型时不问，直接框；第 1 节四种失败各写对应的一句
-- [ ] A5 `make check` 通过：依赖方向、正式值只在 `AppDelegate`、多语言齐全
-- [ ] A6 应用测试：「权限与数据」列出「公式模型」，清除后回到「没有」；没点过公式时请求数为零
-- [ ] A7 `scripts/release/check.sh <目录>` 对超过 35 MiB 的应用不通过
-- [ ] A8 发布附件后，`scripts/release/check-model.sh` 从网上下载两个权重，与仓库里的逐字节相同
+- [x] A5 `make check` 通过：依赖方向、正式值只在 `AppDelegate`、多语言齐全
+- [x] A6 应用测试：「权限与数据」列出「公式模型」，清除后回到「没有」；没点过公式时请求数为零
+- [x] A7 `scripts/release/check.sh <目录>` 对超过 35 MiB 的应用不通过（用假应用测的，见 `ReleaseToolTests`）
+- [x] A8 发布附件后，`scripts/release/check-model.sh` 从网上下载两个权重，与仓库里的逐字节相同
 - [ ] A9 真机：译4 改写后的步骤走一遍，记下从点「下载」到能框选用了多久，写回「没有查证的」
