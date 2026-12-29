@@ -8,7 +8,7 @@
 
 - 规格第 8 节的表逐行改：`specs/ocr-formula/spec.md`、`specs/native-toolkit/spec.md`、`README.md`、`docs/status/device-tests.md`。
 - `specs/ocr-formula/spec.md` 的「模型」一节同时改：文件现在放哪、重做后放到哪、要用新标签。
-- `docs/README.md` 的索引去掉「草稿」。
+- `docs/README.md` 的索引去掉「实现中」。
 - 只写事实，不重复本规格的内容，用链接。
 - 不许碰：代码、脚本。
 
