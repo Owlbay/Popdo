@@ -343,6 +343,78 @@ import TranslateTestSupport
         #expect(await log.reaches(.waiting(.confirm), .working(.sending), .partial("登录"), .failed(.engineClosed)))
     }
 
+    // MARK: 记住确认
+
+    @Test("勾了「不再询问」之后路线写明不用确认；改名不影响，换密钥、恢复询问就没了") func skipsConfirm() async throws {
+        let desk = try await ModelDesk(address: "https://llm.example.invalid", key: ModelDesk.key)
+        #expect(desk.routes.map(\.skipsConfirm) == [false])
+        try await remember(desk)
+        #expect(desk.routes.map(\.skipsConfirm) == [true])
+        try await desk.edit { $0.values[.name] = "改了名" }
+        #expect(desk.routes.map(\.skipsConfirm) == [true])
+        desk.providers.setReviewConsent(nil, of: desk.id)
+        #expect(desk.routes.map(\.skipsConfirm) == [false])
+        try await remember(desk)
+        try await desk.edit { $0.secret = Secret("another") }
+        #expect(desk.routes.map(\.skipsConfirm) == [false])
+    }
+    /// 勾着「不再询问」发过一次。之后再弹框就算取消。
+    private func remember(_ desk: ModelDesk) async throws {
+        desk.reviewer.choice = .confirmAndRemember
+        let log = try desk.start()
+        #expect(await eventually { log.events.last == .waiting(.confirm) })
+        log.run.proceed()
+        #expect(await eventually { log.isOver })
+        desk.reviewer.choice = .cancel
+        desk.begin()
+    }
+    @Test("不许问又没记住：不弹框、不让开、不发，回到待发送；之后许问才弹") func withheld() async throws {
+        let desk = try await ModelDesk(address: "https://llm.example.invalid", key: ModelDesk.key), log = try desk.start()
+        #expect(await log.reaches(.detected("en"), .waiting(.confirm)))
+        log.run.proceed(mayAsk: false)
+        #expect(await log.reaches(.detected("en"), .waiting(.confirm), .waiting(.confirm)))
+        await desk.settle()
+        #expect(desk.asked.isEmpty && desk.sent.isEmpty && desk.stage.asides == 0)
+        log.run.proceed()
+        #expect(await eventually { log.isOver })
+        #expect(desk.asked.count == 1 && desk.sent.count == 1 && desk.stage.asides == 1 && desk.stage.returns == 1)
+    }
+    @Test("记住了：许不许问都不弹框、选区不让开，每次恰好发一次") func remembered() async throws {
+        let desk = try await ModelDesk(address: "https://llm.example.invalid", key: ModelDesk.key)
+        try await remember(desk)
+        let asides = desk.stage.asides
+        for (times, mayAsk) in [(1, false), (2, true)] {
+            let log = try desk.start()
+            #expect(await eventually { log.events.last == .waiting(.confirm) })
+            log.run.proceed(mayAsk: mayAsk)
+            #expect(await eventually { log.isOver })
+            #expect(desk.sent.count == times && desk.asked.isEmpty && desk.stage.asides == asides)
+        }
+    }
+    @Test("指令改了就重新询问；只换目标语言不算") func instruction() async throws {
+        let desk = try await ModelDesk()
+        try await remember(desk)
+        let other = try desk.start(to: "ja")
+        #expect(await eventually { other.events.last == .waiting(.confirm) })
+        other.run.proceed(mayAsk: false)
+        #expect(await eventually { other.isOver } && desk.sent.count == 1 && desk.asked.isEmpty)
+
+        let owner = Owner(component: "translate.model", ledger: desk.bench.ledger)
+        let changed = ModelEngine(owner: owner, external: desk.center.client(for: owner), providers: desk.providers, template: "翻成〈语言〉")
+        #expect(changed.routes.map(\.skipsConfirm) == [false])
+        let log = RunLog(changed.start(TranslationRequest(segments: ["denied"], from: "en", to: "zh-Hans", route: desk.route), on: desk.stage))
+        #expect(await log.reaches(.waiting(.confirm)))
+        log.run.proceed(mayAsk: false)
+        #expect(await log.reaches(.waiting(.confirm), .waiting(.confirm)))
+        #expect(desk.sent.count == 1 && desk.asked.isEmpty)
+        log.run.proceed()
+        #expect(await eventually { desk.asked.count == 1 })
+        #expect(desk.asked[0].rows.contains(ReviewRow("指令", "翻成简体中文")))
+        #expect(await log.reaches(.waiting(.confirm), .waiting(.confirm), .waiting(.confirm)))
+        log.run.cancel()
+        await changed.stop()
+    }
+
     // MARK: 路线
 
     @Test("路线就是用于翻译的模型配置：OCR 的、别家的不算；增删改名当场看得到") func routes() async throws {

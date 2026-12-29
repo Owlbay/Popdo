@@ -17,7 +17,7 @@ import TranslateTestSupport
     static let key = "sk-secret", text = "Login failed: incorrect password\nPermission denied (publickey)"
     static let instruction = "译成简体中文，保留代码和数字，只输出译文"
     let kit = TranslateBench(engines: [TranslateModelComponent.self, FakeRemoteEngine.self])
-    let transport = FakeTransport(), reviewer = FakeReviewer(), secrets = MemorySecrets(), keychain: AskingKeychain, stage = AsideStage(), providers: ProviderCenter
+    let transport = FakeTransport(), reviewer = FakeReviewer(), secrets = MemorySecrets(), keychain: AskingKeychain, stage = AsideStage(), providers: ProviderCenter, center: ExternalCenter
     /// 添加并测试通过的一份；`empty` 时没有。
     private(set) var id: ServiceID = "none"
     private var setUp = (requests: 0, asked: 0)
@@ -32,7 +32,7 @@ import TranslateTestSupport
         [ProviderSupport.chatTranslation, .chatVision].forEach(providers.add)
         kit.bench.capabilities.register(.external) { center.client(for: $0) }
         kit.bench.capabilities.register(.providers) { _ in providers }
-        self.providers = providers
+        self.providers = providers; self.center = center
         try kit.bench.runtime.enable(["translate.model"])
         if empty { return }
         id = try await add("本机模型", address, key: key, streams: streams)

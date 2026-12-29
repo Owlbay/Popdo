@@ -40,9 +40,11 @@ public struct RequestSummary: Sendable, Equatable {
     public let content: ReviewContent
     public let rows: [ReviewRow]
     public let alternative: String?
+    /// 勾选框「以后发给〈服务名〉不再询问」；nil 就没有这个框。
+    public let remember: String?
     public var confirm: String { isTest ? tr("测试") : tr("发送") }
 
-    init(_ draft: RequestDraft, service: ServiceConfiguration, isTest: Bool, alternative: String?) {
+    init(_ draft: RequestDraft, service: ServiceConfiguration, isTest: Bool, alternative: String?, canRemember: Bool) {
         self.isTest = isTest; self.alternative = alternative
         content = draft.content
         hasModel = service.model != nil
@@ -51,6 +53,8 @@ public struct RequestSummary: Sendable, Equatable {
         title = if isTest { tr("测试\(name)？") } else {
             switch draft.content { case .text: tr("发送给\(name)？"); case .image: tr("发送图片给\(name)？"); case .audio: tr("发送录音给\(name)？") }
         }
+
+        remember = canRemember ? tr("以后发给\(service.name.spacedInside)不再询问") : nil
 
         let host = service.endpoint.host
         var rows = [ReviewRow(tr("地址"), service.endpoint.isLoopback ? tr("\(host)，可能再转发到别处") : host)]
@@ -74,7 +78,11 @@ public struct RequestSummary: Sendable, Equatable {
     }
 }
 
-public enum ReviewChoice: Sendable { case confirm, cancel, alternative }
+public enum ReviewChoice: Sendable {
+    case confirm, cancel, alternative
+    /// 勾着「以后…不再询问」点了发送。
+    case confirmAndRemember
+}
 /// 显示确认框并等用户。Task 取消时收起并返回 `.cancel`。
 @MainActor public protocol RequestReviewer: AnyObject {
     /// - Parameter window: 贴在它上面；nil 就单独居中。

@@ -263,6 +263,34 @@ import Testing
         for _ in 0..<50 { await Task.yield() }
         #expect(bench.sent == sent && bench.asked.isEmpty && bench.model.testing == nil && bench.model.sheet == nil && bench.providers.preferred(for: .translate) == id && menu.titleOfSelectedItem == "有道")
     }
+    @Test func 记着不再询问的服务多一行_点了恢复询问就没了() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets), id = try await bench.add(.deepL, .translate, tested: true)
+        func page() -> Offstage { Offstage(ServicesPage(bench.model, center: app.pluginCenter), width: 636, height: 700) }
+        #expect(page().labeled("恢复询问") == nil)   // 只能在确认框里打开，这里没有打开它的东西
+        try await bench.remember(id)
+        let page = page()
+        #expect(page.texts.contains("发送前不再询问"))
+        try #require(page.labeled("恢复询问")).press()
+        #expect(await eventually { !bench.entry(id).skipsReview })
+        #expect(await eventually { page.labeled("恢复询问") == nil })
+        _ = try await bench.center.client(for: bench.ledger.host).confirm(ExternalCall(ProviderBench.Sample(), input: (), service: id))
+        #expect(bench.reviewer.asked.count == 3)   // 测试、勾选的那次、恢复以后
+    }
+    /// 正式装配里出口与服务配置之间隔着一层中转。
+    @Test func 装配之后记得住也收得回() async throws {
+        let bench = ProviderBench(), app = app(bench.secrets, [.hostServices])
+        app.providers.add(ProviderBench.plain(.deepL, .translate))
+        app.serviceDirectory = app.providers.source
+        var draft = ProviderDraft(.deepL, for: .translate)
+        draft.secret = Secret(ProviderBench.key)
+        let id = try await app.providers.save(draft), center = ExternalCenter(directory: app.serviceRelay, transport: bench.wire, reviewer: bench.reviewer, log: { _ in })
+        try await bench.remember(id, through: center)
+        #expect(app.providers.entries.first?.skipsReview == true && app.serviceRelay.skipsReview(of: id))
+        try await bench.remember(id, through: center)
+        #expect(bench.reviewer.asked.count == 1)
+        app.serviceRelay.setReviewConsent(nil, of: id)
+        #expect(app.providers.entries.first?.skipsReview == false)
+    }
     /// 名称长得放不下时收的是菜单，状态与「停止」要完整。英文界面用的就是这一条，中文里拿长名字代替。
     @Test func 首选一行放不下时_先收菜单() async throws {
         let bench = ProviderBench(), app = app(bench.secrets)

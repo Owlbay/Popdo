@@ -2088,6 +2088,16 @@
         }
       }
     },
+    "发送前不再询问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sends without asking first"
+          }
+        }
+      }
+    },
     "含文件夹" : {
       "localizations" : {
         "en" : {
@@ -3563,6 +3573,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recovery mode: No features are running"
+          }
+        }
+      }
+    },
+    "恢复询问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ask Again"
           }
         }
       }

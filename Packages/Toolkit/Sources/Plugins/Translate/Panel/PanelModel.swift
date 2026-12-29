@@ -10,6 +10,18 @@ import Words
         let owner: Owner
         let directory: (any EngineDirectory)?, preference: (any RoutePreference)?
         let clipboard: (any Clipboard)?, handoff: (any ActionHandoff)?, reveal: (any Revealing)?
+        /// 停止输入后自动翻译。到点时才问，设置里一改就算数。
+        var isAutomatic: @MainActor () -> Bool = { true }
+        var wait: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    }
+    /// 引擎停在待发送时怎么办。
+    private enum Consent {
+        /// 用户自己点的：往前走，要问就弹确认框。
+        case ask
+        /// 自动开始的：记住了确认才往前走，绝不弹框。
+        case remembered
+        /// 停在那里等用户。
+        case hold
     }
     package enum MainButton { case translate, stop, copy }
     /// 双语贴图。按编号认：别的动作也收识别行，次序还可能在它前面。
@@ -42,6 +54,8 @@ import Words
     package private(set) var hasCopied = false
     /// 复制、钉住没做成的原因，到下一次操作为止。
     package private(set) var trouble: String?
+    /// 这次打开本来要带上选中的文字，没有辅助功能权限就没取：原文框下写一行。由组件定。
+    package var lacksAccess = false
 
     /// 引擎弹窗、挂视图的地方。显示之前必须给。
     @ObservationIgnored package var stage: (any TranslationStage)?
@@ -51,6 +65,10 @@ import Words
     @ObservationIgnored package var eraseSource: () -> Void = {}
     /// 在浏览器里打开出处。
     @ObservationIgnored package var openLink: (URL) -> Void = { _ in }
+    /// 那一行上的「开启…」。
+    @ObservationIgnored package var requestAccess: () -> Void = {}
+    /// 那一行上的「不再提示」。
+    @ObservationIgnored package var hideAccessHint: () -> Void = {}
 
     @ObservationIgnored private let tools: Tools
     /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。
@@ -63,8 +81,14 @@ import Words
     @ObservationIgnored private var request: TranslationRequest?
     @ObservationIgnored private var hold: Hold?
     @ObservationIgnored private var task: Task<Void, Never>?
-    /// 用户已经点过「翻译」，引擎停在待发送时直接弹确认框。
-    @ObservationIgnored private var asksAtOnce = false
+    /// 只管这一次开始后的第一次待发送，用过即回到 `hold`。
+    @ObservationIgnored private var consent = Consent.hold
+    /// 等着停顿到点。
+    @ObservationIgnored private var pause: Task<Void, Never>?
+    /// 上一份译好或译到一半停下的，对应 `request`。改回原样时直接拿它，不重发。
+    @ObservationIgnored private var kept: (phase: PanelPhase, detected: LanguageID?)?
+    /// 原文是别的应用经系统服务或拖入带来的，用户还没改过。它在外接路线上不自动发送（CTL-08）。
+    @ObservationIgnored private var isFromOutside: Bool
     /// 用户在这扇窗里自己选过路线。
     @ObservationIgnored private var isPicked = false
     @ObservationIgnored private var watches: [Subscription] = []
@@ -73,9 +97,10 @@ import Words
 
     /// - Parameters:
     ///   - version: OCR 这类跟着来源走的内容才有。
+    ///   - isFromOutside: 别的应用带来的，外接路线一律等用户点「发送…」。
     ///   - target: 「译成」。
-    package init(_ input: Content, following version: ContentVersion? = nil, target: LanguageID, tools: Tools) {
-        self.tools = tools
+    package init(_ input: Content, following version: ContentVersion? = nil, isFromOutside: Bool = false, target: LanguageID, tools: Tools) {
+        self.tools = tools; self.isFromOutside = isFromOutside
         to = target
         switch input {
         case .text(let text): self.text = text
@@ -101,7 +126,7 @@ import Words
         origin = nil   // 只作废这一次，之后用户自己输入的与那张图无关
         eraseSource()
         invalidate()
-        request = nil
+        request = nil; kept = nil
         text = ""; recognized = nil; lines = []; selection = nil; detected = nil
         phase = .outdated
     }
@@ -173,13 +198,30 @@ import Words
 
     package func edit(_ new: String) {
         guard new != text else { return }
+        switch phase { case .done, .unfinished: kept = (phase, detected); default: break }
         text = new
         recognized = nil; detected = nil
+        isFromOutside = false
         let old = shown, wasOutdated = phase == .outdated
         invalidate()
         if case .blocked = phase { return }
         phase = old.flatMap { hasInput ? .stale($0) : nil } ?? .idle
         if wasOutdated { settle() }   // 这段时间引擎可能关了，一直没有写出来
+        startAfterPause()
+    }
+    /// 停下来才开始。再改字、或用户自己先动了手，`stopRun` 会作废这一次。
+    private func startAfterPause() {
+        guard isRestartable, hasInput else { return }
+        pause = Task { [weak self, wait = tools.wait, length = route.isExternal ? Duration.seconds(1) : .milliseconds(500)] in
+            await wait(length)
+            if !Task.isCancelled { self?.pauseEnded() }
+        }
+    }
+    private var isRestartable: Bool { switch phase { case .idle, .stale: true; default: false } }
+    private func pauseEnded() {
+        pause = nil
+        guard checkOrigin(), isRestartable, hasInput, block == nil, tools.isAutomatic() else { return }
+        if let kept, request == makeRequest() { (phase, detected) = kept } else { start(.remembered) }
     }
     /// 译文框里正显示着的字。
     package var shown: String? {
@@ -214,46 +256,51 @@ import Words
             if case .done(let output) = phase { text = output.text; recognized = nil; selection = nil }
         }
     }
-    /// 翻过或正在翻就按新的重来；外接的停在待发送。
+    /// 翻过或正在翻就按新的重来；外接又没记住确认的停在待发送。
     private func reconfigure(_ change: () -> Void) {
-        let wasIdle = phase == .idle || phase == .outdated
+        let wasIdle = phase == .idle || phase == .outdated, wasPausing = pause != nil
         change()
         invalidate()
-        if wasIdle { settle() } else { start(asksAtOnce: false) }
+        if !wasIdle { return start(automatic) }
+        settle()
+        if wasPausing { startAfterPause() }   // 刚打的字还没译，不能因为换了语言就不译了
     }
     private func invalidate() { stopRun(); trouble = nil; hasCopied = false }
 
     // MARK: 翻译
 
-    /// 窗口就绪后调一次：带着原文来的当场开始，外接的停在待发送。
-    package func begin() { if hasInput { start(asksAtOnce: false) } }
+    /// 不是用户点出来的那些开始。
+    private var automatic: Consent { isFromOutside ? .hold : .remembered }
+    /// 窗口就绪后调一次：带着原文来的当场开始，外接又没记住确认的停在待发送。
+    package func begin() { if hasInput { start(automatic) } }
     /// 按钮「翻译」「重试…」与 ⌘⏎。外接的直接弹确认框，旧确认不复用（SVC-05）。
     package func translate() {
         if case .running = phase { return }
-        if case .waiting(.confirm) = phase { proceed() } else { start(asksAtOnce: true) }
+        if case .waiting(.confirm) = phase { proceed() } else { start(.ask) }
     }
     /// 「发送…」「下载…」。等着的这段时间里用户可能又选了别的一段，要发的始终是眼前选着的。
     package func proceed() {
         guard checkOrigin(), case .waiting(let waiting) = phase, let run, let request else { return }
-        if waiting == .confirm, Segments.split(input) != request.segments { start(asksAtOnce: true) } else { run.proceed() }
+        if waiting == .confirm, Segments.split(input) != request.segments { start(.ask) } else { run.proceed() }
     }
     /// 「停止」「取消」。收到的字留下；还一个字都没有时，外接的回到待发送。
     package func stop() {
         guard case .running(_, let partial) = phase else { return }
         invalidate()
-        if let partial { phase = .unfinished(partial) } else if route.isExternal { start(asksAtOnce: false) } else { phase = .idle }
+        if let partial { phase = .unfinished(partial) } else if route.isExternal { start(.hold) } else { phase = .idle }
     }
 
-    private func start(asksAtOnce: Bool) {
+    private func makeRequest() -> TranslationRequest { TranslationRequest(segments: Segments.split(input), from: from, to: to, route: route.id) }
+    private func start(_ consent: Consent) {
         guard checkOrigin(), phase != .outdated else { return }
         invalidate()
-        phase = .idle
+        phase = .idle; kept = nil
         settle()
         guard phase == .idle, let stage, hasInput, let directory = tools.directory else { return }
         let engine: any TranslationEngine
         do throws(ActionError) { engine = try directory.engine(for: route.id) } catch { phase = .failed(.engineClosed); return }
-        self.asksAtOnce = asksAtOnce
-        let request = TranslationRequest(segments: Segments.split(input), from: from, to: to, route: route.id), version = source.current
+        self.consent = consent
+        let request = makeRequest(), version = source.current
         phase = .running(nil, partial: nil)
         author = route.credit
         let run = engine.start(request, on: stage)
@@ -270,7 +317,8 @@ import Words
         let partial = if case .running(_, let partial) = phase { partial } else { String?.none }
         switch event {
         case .detected(let language): detected = language
-        case .waiting(.confirm) where asksAtOnce: asksAtOnce = false; run?.proceed()
+        case .waiting(.confirm) where consent == .ask: consent = .hold; run?.proceed()
+        case .waiting(.confirm) where consent == .remembered && route.skipsConfirm: consent = .hold; run?.proceed(mayAsk: false)   // 放不行会再停一次
         case .waiting(let waiting): phase = .waiting(waiting)
         case .working(let working): phase = .running(working, partial: partial)
         case .partial(let text): phase = .running(.receiving, partial: text)
@@ -288,6 +336,7 @@ import Words
     }
     private func stopRun() {
         source.advance()
+        pause?.cancel(); pause = nil
         task?.cancel()
         run?.cancel(); run = nil
         hold?.release(); hold = nil

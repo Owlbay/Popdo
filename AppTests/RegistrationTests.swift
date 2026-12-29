@@ -23,6 +23,8 @@ import Testing
     var isSystemOnly = false
     func configuration(of id: ServiceID) -> ServiceConfiguration? { nil }
     func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret { throw .unauthorized }
+    func reviewConsent(of id: ServiceID) -> ReviewConsent? { nil }
+    func setReviewConsent(_ consent: ReviewConsent?, of id: ServiceID) {}
 }
 private struct Text: ExternalAdapter {
     func draft(_ input: String, for service: ServiceConfiguration) throws(ExternalError) -> RequestDraft { RequestDraft(content: .text(input)) }

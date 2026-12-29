@@ -15,10 +15,14 @@ import Synchronization
     /// 按引用编号存。
     public var secrets: [String: String] = [:]
     public private(set) var secretReads = 0
+    /// 记着的「不再询问」。这里只管存，配置变了也不清：对不对得上归发送边界判定。
+    public var consents: [ServiceID: ReviewConsent] = [:] { didSet { notify() } }
     /// 设了就停在「正在读钥匙串」。
     public var keychain: Gate?
     public init(_ services: ServiceConfiguration...) { for service in services { all[service.id] = service } }
     public func configuration(of id: ServiceID) -> ServiceConfiguration? { all[id] }
+    public func reviewConsent(of id: ServiceID) -> ReviewConsent? { consents[id] }
+    public func setReviewConsent(_ consent: ReviewConsent?, of id: ServiceID) { consents[id] = consent }
     public func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret {
         secretReads += 1
         if let keychain { await keychain.wait() }

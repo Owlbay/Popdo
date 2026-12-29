@@ -27,8 +27,11 @@ public struct RouteInfo: Sendable, Identifiable, Equatable {
     public var credit: VendorCredit?
     /// 密钥那一格叫 App Secret：说它不对时照这个叫。中文都叫密钥。
     public var hasAppSecret: Bool
-    public init(id: TranslationRoute, title: String, symbol: String, isExternal: Bool, state: State = .ready, credit: VendorCredit? = nil, hasAppSecret: Bool = false) {
+    /// 用户对这个服务记住了确认，自动开始时可以往前走。只供预告：放不放行由发送边界决定。
+    public var skipsConfirm: Bool
+    public init(id: TranslationRoute, title: String, symbol: String, isExternal: Bool, state: State = .ready, credit: VendorCredit? = nil, hasAppSecret: Bool = false, skipsConfirm: Bool = false) {
         self.id = id; self.title = title; self.symbol = symbol; self.isExternal = isExternal; self.state = state; self.credit = credit; self.hasAppSecret = hasAppSecret
+        self.skipsConfirm = skipsConfirm
     }
 }
 public struct LanguageOption: Sendable, Hashable {

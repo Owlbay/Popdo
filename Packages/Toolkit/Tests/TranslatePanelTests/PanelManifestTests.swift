@@ -30,12 +30,20 @@ import TranslateTestSupport
         #expect(action.followsSource)   // 没有它，路由会把来源的版本去掉，图改了也不知道
         #expect(TranslatePanelComponent.manifest.isShared && TranslatePanelComponent.manifest.background == nil)
     }
+    @Test("取词的权限写了用途，只算可选：不给也不算需要处理，动作照样能用") func access() {
+        let manifest = TranslatePanelComponent.manifest
+        #expect(manifest.permissions[.accessibility] == "按快捷键翻译时读取选中的文字" && manifest.optionalPermissions == [.accessibility])
+        #expect(manifest.optional.isSuperset(of: [Capability.selectedText.id, Capability.permissions.id]))
+        #expect(manifest.actions.allSatisfy { !$0.permissions.contains(.accessibility) })
+    }
     @Test("改一项偏好不冲掉另一项") func preferences() {
         let store = TranslateBench().bench.fakes.vault.preferences("translate.panel", version: 1)
         #expect(PanelPreferences.load(store) == PanelPreferences())
         PanelPreferences.update(store) { $0.size = [700, 500] }
         PanelPreferences.update(store) { $0.target = "ja" }
-        #expect(PanelPreferences.load(store) == PanelPreferences(target: "ja", size: [700, 500]))
+        PanelPreferences.update(store) { $0.fillsSelection = false }
+        PanelPreferences.update(store) { $0.hidesAccessHint = true }
+        #expect(PanelPreferences.load(store) == PanelPreferences(target: "ja", size: [700, 500], fillsSelection: false, hidesAccessHint: true))
     }
 }
 

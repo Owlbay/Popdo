@@ -14,14 +14,19 @@ import TranslateTestSupport
     var remote: FakeTranslationEngine { kit.remote }
     private var models: [PanelModel] = []
     private let stage = FakeStage()
+    /// 停顿照它走，不等真实时间。
+    let clock = ManualClock()
+    /// 「停止输入后自动翻译」。
+    var isAutomatic = true
 
     init(_ kit: TranslateBench = TranslateBench()) {
         self.kit = kit
         owner = Owner(component: "translate.panel", ledger: kit.bench.ledger)
     }
-    @discardableResult func open(_ input: Content = .empty, following version: ContentVersion? = nil) -> PanelModel {
-        let model = PanelModel(input, following: version, target: "zh-Hans", tools: .init(owner: owner, directory: kit.directory, preference: kit.preference, clipboard: kit.clipboard, handoff: kit.handoff,
-                                                                    reveal: bench.fakes.reveal.service(for: owner)))
+    @discardableResult func open(_ input: Content = .empty, following version: ContentVersion? = nil, isFromOutside: Bool = false) -> PanelModel {
+        let model = PanelModel(input, following: version, isFromOutside: isFromOutside, target: "zh-Hans", tools: .init(owner: owner, directory: kit.directory, preference: kit.preference, clipboard: kit.clipboard, handoff: kit.handoff,
+                                                                    reveal: bench.fakes.reveal.service(for: owner),
+                                                                    isAutomatic: { [unowned self] in isAutomatic }, wait: { [clock] in await clock.wait($0) }))
         model.stage = stage
         models.append(model)
         model.begin()
@@ -32,6 +37,13 @@ import TranslateTestSupport
         let model = open(input, following: version)
         #expect(await eventually { model.isDone })
         return model
+    }
+    /// 首选换成记住了确认的 DeepL。
+    func preferRemembered() {
+        var route = TranslateBench.deepL
+        route.skipsConfirm = true
+        remote.routes = [route, TranslateBench.youdao]
+        kit.prefer(route)
     }
     /// 外接，已确认，正停在发送中。
     func sending(_ text: String = "a") async throws -> (PanelModel, FakeRun) {

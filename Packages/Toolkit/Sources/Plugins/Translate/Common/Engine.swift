@@ -57,8 +57,14 @@ public enum TranslationFailure: Error, Sendable, Equatable {
     /// 回答 `waiting`：开始下载，或弹出确认框。
     /// 经目录拿到的引擎，一次 `waiting` 只会收到一次；连按的、没在等的都挡在外面。
     func proceed()
+    /// 同上，但 `mayAsk` 为假时绝不弹框：不能直接往前走，就再发一次同样的 `waiting`。
+    /// 给出过 `RouteInfo.skipsConfirm` 的引擎必须自己实现；默认实现在不许问时什么也不做。
+    func proceed(mayAsk: Bool)
     /// 随时可调；以 `.failed(.cancelled)` 结束。
     func cancel()
+}
+extension TranslationRun {
+    public func proceed(mayAsk: Bool) { if mayAsk { proceed() } }
 }
 @MainActor public protocol TranslationEngine: AnyObject {
     /// 立即返回，不探测网络。

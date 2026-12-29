@@ -20,6 +20,8 @@ import Updates
     /// 供登记闭包取用：打开设置与搜索、让出与交还前台、弹提示窗。
     private(set) weak var shell: (any Shell)?
     let focus: FocusKeeper, dialogs: DialogHost
+    /// 读别的应用里选中的文字，需要时借用 `pasteboard`。
+    private let selectedText: SystemSelectedText
     /// 用户的剪贴板、网络与系统「服务」菜单，供登记取用。登记里不自己去拿系统的那一份。
     let pasteboard: NSPasteboard, transport: any ExternalTransport, serviceMenu: (Any) -> Void
     /// 从 GitHub 下载文件的出口，与检查更新用同一个。
@@ -76,6 +78,7 @@ import Updates
          registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.permissions = permissions; self.shell = shell; self.focus = focus; self.defaults = defaults
         self.pasteboard = pasteboard; self.transport = transport; self.downloads = downloads; self.serviceMenu = serviceMenu; self.openWeb = openWeb; registered = registrations; login = loginItem.map(LoginItemModel.init); self.language = language; self.updates = updates
+        selectedText = SystemSelectedText(permissions: permissions, probe: SystemSelectionProbe(), board: BorrowedClipboard(pasteboard))
         let vault = PreferenceVault(defaults: defaults), catalog = Catalog(host: HostComponent.manifest, plugins: plugins)
         self.vault = vault
         data = DataVault(root: dataFolder)
@@ -139,6 +142,8 @@ import Updates
         capabilities.register(.curtain) { [curtain] _ in curtain }
         capabilities.register(.systemEvents) { [systemEvents] _ in systemEvents }
         capabilities.register(.clipboard) { [pasteboard] in SystemClipboard(owner: $0, pasteboard: pasteboard) }
+        capabilities.register(.selectedText) { [selectedText] _ in selectedText }
+        capabilities.register(.clipboardBorrow) { [selectedText] _ in selectedText }
         capabilities.register(.imageFiles) { [focus] in SystemImageFiles(owner: $0, focus: focus) }
         capabilities.register(.handoff) { [unowned center] in center.handoff(for: $0) }
         capabilities.register(.preferences) { [vault] in

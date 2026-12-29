@@ -14,6 +14,8 @@ import Testing
         (try? ServiceEndpoint("https://asr.example.invalid")).map { ServiceConfiguration(id: id, name: "云端转写", kind: "echo", purpose: .transcribe, endpoint: $0, model: "transcribe-1") }
     }
     func secret(for credential: CredentialReference) async throws(ExternalError) -> Secret { throw .unauthorized }
+    func reviewConsent(of id: ServiceID) -> ReviewConsent? { nil }
+    func setReviewConsent(_ consent: ReviewConsent?, of id: ServiceID) {}
 }
 /// 不联网，只回一句话。
 private struct Echo: ExternalTransport {

@@ -73,8 +73,8 @@ struct Models: ExternalAdapter {
         transport.script = .init(text: "data: 拒绝\n\ndata: 访问\n\ndata: [DONE]\n\n")
     }
     func call(_ text: String = Desk.text, target: String = "简体中文", model: String? = nil, following version: ContentVersion? = nil,
-              kind: ExternalCall<Chat>.Kind = .business, alternative: String? = nil) -> ExternalCall<Chat> {
-        ExternalCall(Chat(), input: .init(text: text, target: target), service: "s", model: model, following: version, kind: kind, alternative: alternative)
+              kind: ExternalCall<Chat>.Kind = .business, alternative: String? = nil, key: String = "") -> ExternalCall<Chat> {
+        ExternalCall(Chat(), input: .init(text: text, target: target), service: "s", model: model, following: version, kind: kind, alternative: alternative, reviewKey: key)
     }
     func approve<A>(_ call: ExternalCall<A>) async throws -> Approval {
         guard case .approved(let approval) = try await client.confirm(call) else { throw ExternalError.cancelled }

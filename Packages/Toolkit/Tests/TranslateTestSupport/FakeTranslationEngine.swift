@@ -41,12 +41,15 @@ import TranslateCommon
     public private(set) weak var stage: (any TranslationStage)?
     public var onProceed: () -> Void = {}
     public private(set) var proceeds = 0, cancels = 0
+    /// 放行里许不许弹确认框，按先后。
+    public private(set) var asks: [Bool] = []
     private let out: AsyncStream<TranslationEvent>.Continuation
     init(_ request: TranslationRequest, _ stage: any TranslationStage) {
         self.request = request; self.stage = stage
         (events, out) = AsyncStream.makeStream()
     }
-    public func proceed() { proceeds += 1; onProceed() }
+    public func proceed(mayAsk: Bool) { proceeds += 1; asks.append(mayAsk); onProceed() }
+    public func proceed() { proceed(mayAsk: true) }
     public func cancel() { cancels += 1 }
     public func send(_ events: TranslationEvent...) { events.forEach { out.yield($0) } }
     /// 流自己断了，没有终态。

@@ -139,9 +139,11 @@ public struct ExternalCall<Adapter: ExternalAdapter>: Sendable {
     public var kind: Kind
     /// 确认框左下角的另一条路，如「重录」。
     public var alternative: String?
+    /// 除服务配置外，还有什么变了就要重新询问，如模型翻译的指令。只存摘要，用来比对勾「不再询问」时的那一份；不要放随每次内容变化的东西。
+    public var reviewKey: String
     public init(_ adapter: Adapter, input: Adapter.Input, service: ServiceID, model: String? = nil, following version: ContentVersion? = nil,
-                kind: Kind = .business, alternative: String? = nil) {
+                kind: Kind = .business, alternative: String? = nil, reviewKey: String = "") {
         self.adapter = adapter; self.input = input; self.service = service; self.model = model
-        self.version = version; self.kind = kind; self.alternative = alternative
+        self.version = version; self.kind = kind; self.alternative = alternative; self.reviewKey = reviewKey
     }
 }

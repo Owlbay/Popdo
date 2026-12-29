@@ -61,23 +61,25 @@ import Testing
         }
     }
 
-    /// 改得动全系统输入的写法只许出现在一处（鼠标滚动规格第 1 节）：写错一处，用户的滚轮就可能滚不动。
+    /// 改得动全系统输入的写法只许出现在滚动事件服务里（鼠标滚动规格第 1 节）：写错一处，用户的滚轮就可能滚不动。
+    /// 向别的应用发按键另外只放行这两个文件：听写插入，与取词的那一次 ⌘C（翻译自动化规格第 1 节）。
+    static let insertion = sources.appending(path: "Plugins/Speech/Insert/TextTargetProbe.swift"), copying = app.appending(path: "Shell/System/SelectionProbe.swift")
     /// - Returns: 不该出现却出现了的写法。注释也算，免得有人先写在注释里再打开。
-    static func inputCalls(in text: String, isScrollService: Bool, isInsertion: Bool) -> [String] {
+    static func inputCalls(in text: String, isScrollService: Bool, postsKeys: Bool) -> [String] {
         if isScrollService { return [] }
-        return (["tapCreate", "tapEnable", "CFMachPort"] + (isInsertion ? [] : ["postToPid"])).filter { text.localizedCaseInsensitiveContains($0) }
+        return (["tapCreate", "tapEnable", "CFMachPort"] + (postsKeys ? [] : ["postToPid"])).filter { text.localizedCaseInsensitiveContains($0) }
     }
-    @Test func 系统事件只许出现在滚动事件服务里() throws {
-        let home = Self.sources.appending(path: "Services/ScrollEvents"), insertion = "Plugins/Speech/Insert/TextTargetProbe.swift"
+    @Test func 系统事件只许出现在滚动事件服务与列出的文件里() throws {
+        let home = Self.sources.appending(path: "Services/ScrollEvents"), posters = [Self.insertion, Self.copying]
         #expect(Self.swiftFiles(in: home).contains { $0.text.contains("tapCreate(") })   // 目录写错时不至于空跑
-        #expect(try String(contentsOf: Self.sources.appending(path: insertion), encoding: .utf8).contains("postToPid("))
+        for file in posters { #expect(try String(contentsOf: file, encoding: .utf8).contains("postToPid("), "\(file.lastPathComponent)") }
         var seen = 0
         for root in [Self.sources, Self.app] {
             let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
             for file in files where file.pathExtension == "swift" {
                 seen += 1
-                let bad = Self.inputCalls(in: try String(contentsOf: file, encoding: .utf8), isScrollService: file.path.hasPrefix(home.path + "/"), isInsertion: file.path.hasSuffix(insertion))
-                #expect(bad.isEmpty, "\(file.lastPathComponent)：\(bad) 只许出现在 Services/ScrollEvents")
+                let bad = Self.inputCalls(in: try String(contentsOf: file, encoding: .utf8), isScrollService: file.path.hasPrefix(home.path + "/"), postsKeys: posters.contains { $0.standardizedFileURL == file.standardizedFileURL })
+                #expect(bad.isEmpty, "\(file.lastPathComponent)：\(bad) 只许出现在 Services/ScrollEvents，postToPid 另可出现在 \(posters.map(\.lastPathComponent))")
             }
         }
         #expect(seen > 100)
@@ -85,12 +87,13 @@ import Testing
     @Test func 系统事件的几种写法都查得出() {
         for (text, call) in [("CGEvent.tapCreate(tap: .cgSessionEventTap", "tapCreate"), ("CGEvent.tapCreateForPid(", "tapCreate"), ("CGEvent.tapEnable(tap: port, enable: true)", "tapEnable"),
                              ("var port: CFMachPort?", "CFMachPort"), ("event.postToPid(pid)", "postToPid")] {
-            #expect(Self.inputCalls(in: text, isScrollService: false, isInsertion: false) == [call], "\(text)")
-            #expect(Self.inputCalls(in: text, isScrollService: true, isInsertion: false).isEmpty)
+            #expect(Self.inputCalls(in: text, isScrollService: false, postsKeys: false) == [call], "\(text)")
+            #expect(Self.inputCalls(in: text, isScrollService: true, postsKeys: false).isEmpty)
         }
-        #expect(Self.inputCalls(in: "event.postToPid(pid)", isScrollService: false, isInsertion: true).isEmpty)
-        #expect(Self.inputCalls(in: "CGEvent.tapCreate(", isScrollService: false, isInsertion: true) == ["tapCreate"])
-        #expect(Self.inputCalls(in: "event.post(tap: .cghidEventTap)", isScrollService: false, isInsertion: false).isEmpty)
+        #expect(Self.inputCalls(in: "event.postToPid(pid)", isScrollService: false, postsKeys: true).isEmpty)
+        // 放行的文件也只放行发按键这一样。
+        for call in ["tapCreate", "tapEnable", "CFMachPort"] { #expect(Self.inputCalls(in: "event.postToPid(pid); \(call)(", isScrollService: false, postsKeys: true) == [call]) }
+        #expect(Self.inputCalls(in: "event.post(tap: .cghidEventTap)", isScrollService: false, postsKeys: false).isEmpty)
     }
 
     /// 能装全局监听的就这三处（快捷键整表规格第 8 节）。多一处，就多一个能看到用户在别的应用里做什么的地方。

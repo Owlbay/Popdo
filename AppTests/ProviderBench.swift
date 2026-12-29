@@ -46,6 +46,13 @@ import Synchronization
         if tested { draft.test = await providers.test(draft, on: nil) }
         return try await providers.save(draft)
     }
+    /// 走一遍确认框，勾着「不再询问」点发送。
+    func remember(_ id: ServiceID, through center: ExternalCenter? = nil) async throws {
+        let choice = reviewer.choice
+        defer { reviewer.choice = choice }
+        reviewer.choice = .confirmAndRemember
+        _ = try await (center ?? self.center).client(for: ledger.host).confirm(ExternalCall(Sample(), input: (), service: id))
+    }
     func entry(_ id: ServiceID) -> ProviderEntry { providers.entries.first { $0.id == id }! }
     /// 打开添加表单，填好地址、密钥与模型。
     func form(_ kind: ProviderKind = .model, _ values: [ProviderField.ID: String] = [.name: "视觉模型", .address: "https://vision.example.invalid/v1", .secret: ProviderBench.key, .model: "demo-vision-7b"]) -> ProviderFormModel {

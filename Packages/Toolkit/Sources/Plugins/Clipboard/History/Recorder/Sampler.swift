@@ -9,6 +9,8 @@ import Foundation
     nonisolated static let relooks = 3
 
     private let environment: HistoryEnvironment, generation: Generation
+    /// 取词借用剪贴板的起止。没领到是 nil，照常采样。
+    private let borrow: (any ClipboardBorrow)?
     /// 每次检查顺带叫一次，比一次到期时刻。
     private let onTick: () -> Void
     /// 处理一次变化。同一时间只有一次在进行。
@@ -22,7 +24,7 @@ import Foundation
     struct Recorded: Equatable { var id: Int64, at: Date }
     enum Outcome: Equatable { case settled, unfinished, recorded(Recorded) }
 
-    private var timer: Subscription?, front: Subscription?
+    private var timer: Subscription?, front: Subscription?, borrowed: Subscription?
     private var baseline = 0
     /// 上次检查以来当过前台的应用。
     private var seen: Set<String> = []
@@ -33,8 +35,8 @@ import Foundation
     private var waiting: Change?
     private var isHeld = false
 
-    init(_ environment: HistoryEnvironment, _ generation: Generation, onTick: @escaping () -> Void, take: @escaping (Change) async -> Outcome) {
-        self.environment = environment; self.generation = generation; self.onTick = onTick; self.take = take
+    init(_ environment: HistoryEnvironment, _ generation: Generation, _ borrow: (any ClipboardBorrow)?, onTick: @escaping () -> Void, take: @escaping (Change) async -> Outcome) {
+        self.environment = environment; self.generation = generation; self.borrow = borrow; self.onTick = onTick; self.take = take
     }
     var isRunning: Bool { timer != nil }
 
@@ -47,13 +49,17 @@ import Foundation
             guard let self else { return }
             check(now: app)
         }
+        // 还原后的计数当作看过了，借用那一段就不会记下；没还原的是别人刚写的，照常看。
+        borrowed = borrow?.observe { [weak self] restored in
+            if let restored { self?.baseline = restored }
+        }
         timer = environment.every(Self.interval, Self.tolerance) { [weak self] in
             guard let self else { return }
             onTick()
             check(now: environment.frontApps.current, isTimed: true)
         }
     }
-    func stop() { timer = nil; front = nil; pending = nil; waiting = nil; seen = [] }
+    func stop() { timer = nil; front = nil; borrowed = nil; pending = nil; waiting = nil; seen = [] }
     /// 等在途的那次做完。
     func finish() async { stop(); await working?.value }
 
@@ -71,7 +77,7 @@ import Foundation
     private func check(now app: String?, isTimed: Bool = false) {
         guard isRunning else { return }
         if let app { seen.insert(app) }
-        guard !isHeld else { return }
+        guard !isHeld, borrow?.isBorrowed != true else { return }
         let count = environment.feed.changeCount, sources = seen
         seen = Set([app].compactMap(\.self))
         let change: Change

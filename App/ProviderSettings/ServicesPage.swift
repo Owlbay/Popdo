@@ -32,7 +32,12 @@ struct ServicesPage: View {
                     if !model.preferences.isEmpty { CardGroup(tr("首选")) { ForEach(model.preferences) { preference($0) } } }
                     if !model.entries.isEmpty {
                         KeyboardRows(name: tr("已添加"), ids: model.entries.map(\.id), selection: $selection, act: act) { cursor in
-                            CardGroup(tr("已添加")) { ForEach(model.entries) { entry($0, cursor) } }
+                            CardGroup(tr("已添加")) { ForEach(model.entries) { item in
+                                VStack(spacing: 0) {
+                                    entry(item, cursor)
+                                    if item.skipsReview { unasked(item) }
+                                }
+                            } }
                         }
                     }
                 }
@@ -95,6 +100,12 @@ struct ServicesPage: View {
         .buttonStyle(.plain)
         .help("\(entry.service.name)\n\(entry.service.endpoint.host)")   // 窗口窄时两样都可能截断
         .accessibilityElement(children: .combine).accessibilityHint("")   // 悬停的字旁白已经念过
+    }
+    /// 只能收回，打开要在确认框里勾。
+    private func unasked(_ entry: ProviderEntry) -> some View {
+        SettingsRow(.action, tr("发送前不再询问")) { Button(tr("恢复询问")) { model.askAgain(entry.id) }.fixedSize() }
+            .padding(.bottom, 5)
+            .accessibilityElement(children: .contain).accessibilityLabel(entry.service.name)
     }
     private func act(_ press: KeyPress, _ id: AnyHashable) -> Bool {
         guard press.key == .return || press.key == .space, let id = id.base as? ServiceID else { return false }

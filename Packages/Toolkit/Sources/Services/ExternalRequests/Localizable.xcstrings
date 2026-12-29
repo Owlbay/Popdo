@@ -220,6 +220,17 @@
         }
       }
     },
+    "以后发给%@不再询问" : {
+      "comment" : "空位是服务名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Don’t ask again before sending to %@"
+          }
+        }
+      }
+    },
     "内容或服务变了" : {
       "localizations" : {
         "en" : {

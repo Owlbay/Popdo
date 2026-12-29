@@ -65,7 +65,7 @@ final class PanelView: NSView {
             let a = a.convert(CGPoint.zero, to: self), b = b.convert(CGPoint.zero, to: self)
             return abs(a.y - b.y) > 24 ? a.y < b.y : a.x < b.x
         }
-        return [source.text] + target.stops + head
+        return source.stops + target.stops + head
     }
 }
 
@@ -274,6 +274,8 @@ final class SourceTextView: NSTextView {
 final class SourcePane: NSView, NSTextViewDelegate {
     private let model: PanelModel, scroll = makeScroll(.page)
     let text = makeText(SourceTextView.self)
+    /// 没带上选中的文字时，底下那一行。
+    private var hint: NoticeView?
     var size = PaneSize.wide { didSet { if size != oldValue { restyle() } } }
 
     init(_ model: PanelModel) {
@@ -295,8 +297,14 @@ final class SourcePane: NSView, NSTextViewDelegate {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override func layout() {
         super.layout()
-        scroll.frame = bounds
-        text.minSize = CGSize(width: 0, height: bounds.height)
+        var room = bounds.height
+        if let hint {
+            let width = bounds.width - 2 * size.inset.width, height = hint.height(width: width)
+            hint.frame = CGRect(x: size.inset.width, y: size.inset.height, width: width, height: height)
+            room = max(room - height - size.inset.height, 0)
+        }
+        scroll.frame = CGRect(x: 0, y: bounds.height - room, width: bounds.width, height: room)
+        text.minSize = CGSize(width: 0, height: room)
         if text.frame.width != bounds.width { text.frame.size.width = bounds.width }
         text.sizeToFit()
     }
@@ -307,8 +315,29 @@ final class SourcePane: NSView, NSTextViewDelegate {
         text.textStorage?.setAttributes(attributes, range: NSRange(location: 0, length: (text.string as NSString).length))
         needsLayout = true
     }
+    override func draw(_ dirtyRect: NSRect) { NSColor.page.setFill(); bounds.fill() }   // 那一行的底
+    var stops: [NSView] { [text] + (hint?.keyStops ?? []) }
+    /// 权限名跟系统走，不写死。
+    private func showHint() {
+        guard model.lacksAccess != (hint != nil) else { return }
+        hint?.removeFromSuperview()
+        hint = nil
+        if model.lacksAccess {
+            let words = PanelNotice(lead: .none, text: tr("要带上选中的文字，需要「\(Permission.accessibility.shortName)」权限"), buttons: [])
+            let view = NoticeView(words, .row, buttons: [
+                PanelButton(.init(title: tr("开启…"))) { [unowned model] _ in model.requestAccess() },
+                PanelButton(.init(title: tr("不再提示"))) { [unowned model] _ in model.hideAccessHint() },
+            ])
+            view.leastText = 100
+            addSubview(view)
+            view.announce()
+            hint = view
+        }
+        needsLayout = true
+    }
     /// 对调后译文成了原文。走输入的路子写进去，⌘Z 能撤回来。
     private func refresh() {
+        showHint()
         let new = model.text
         guard text.string != new, !text.hasMarkedText() else { return }
         let all = NSRange(location: 0, length: (text.string as NSString).length)
@@ -400,8 +429,7 @@ final class TargetPane: NSView {
         slot = value.map { value in
             let view = NoticeView(value, style) { [unowned self] in press($0, $1) }
             page.addSubview(view)
-            // 变化不在键盘焦点上，旁白用户看不到，主动念一遍。
-            if let window { NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: value.text, .priority: NSAccessibilityPriorityLevel.medium.rawValue]) }
+            view.announce()
             return view
         }
     }
@@ -511,8 +539,16 @@ final class NoticeView: NSView {
     let notice: PanelNotice, style: Style
     private let lead: NSView?, label: NSTextField, buttons: [PanelButton]
 
-    init(_ notice: PanelNotice, _ style: Style, press: @escaping (PanelNotice.Button, NSView) -> Void) {
-        self.notice = notice; self.style = style
+    convenience init(_ notice: PanelNotice, _ style: Style, press: @escaping (PanelNotice.Button, NSView) -> Void) {
+        // 一句话只突出最后那个按钮。
+        let last = notice.buttons.last
+        self.init(notice, style, buttons: notice.buttons.map { button in
+            PanelButton(.init(title: button.title, style: button.isPopup ? .popup : button.isPrimary && button == last ? .primary : .plain)) { press(button, $0) }
+        })
+    }
+    /// 按钮不是译文那几种时自己给。
+    init(_ notice: PanelNotice, _ style: Style, buttons: [PanelButton]) {
+        self.notice = notice; self.style = style; self.buttons = buttons
         lead = switch notice.lead {
         case .none: nil
         case .busy: Self.spinner()
@@ -523,11 +559,6 @@ final class NoticeView: NSView {
         label.isSelectable = false
         label.font = .systemFont(ofSize: style == .page ? 14 : style == .row ? 12 : 13, weight: notice.isAlarming ? .medium : .regular)
         label.textColor = notice.isAlarming ? .failure : style == .row ? .quiet : .labelColor
-        // 一句话只突出最后那个按钮。
-        let last = notice.buttons.last
-        buttons = notice.buttons.map { button in
-            PanelButton(.init(title: button.title, style: button.isPopup ? .popup : button.isPrimary && button == last ? .primary : .plain)) { press(button, $0) }
-        }
         super.init(frame: .zero)
         ([lead, label] as [NSView?]).compactMap(\.self).forEach(addSubview)
         buttons.forEach(addSubview)
@@ -535,6 +566,11 @@ final class NoticeView: NSView {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
+    /// 变化不在键盘焦点上，旁白用户看不到，主动念一遍。
+    func announce() {
+        guard let window else { return }
+        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: notice.text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
     /// 强调色的那个，回车也是它。
     var main: PanelButton? { buttons.last { $0.face.style == .primary } }
     private static func spinner() -> NSView {
@@ -547,8 +583,10 @@ final class NoticeView: NSView {
     private var textX: CGFloat { lead == nil ? 0 : 26 }
     private var buttonsWidth: CGFloat { buttons.reduce(-8) { $0 + $1.intrinsicContentSize.width + 8 } }
     private func textRoom(_ width: CGFloat) -> CGFloat { width - textX - (buttons.isEmpty ? 0 : buttonsWidth + 12) }
+    /// 排成一行时至少给字留多宽。
+    var leastText: CGFloat = 60
     /// 按钮占得太多，留给字的不够了，就照没有译文时那样放到下面。
-    private func isRow(_ width: CGFloat) -> Bool { style != .page && textRoom(width) >= 60 }
+    private func isRow(_ width: CGFloat) -> Bool { style != .page && textRoom(width) >= leastText }
     private func textSize(_ width: CGFloat) -> CGSize {
         let room = isRow(width) ? textRoom(width) : width - textX
         let size = label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: room, height: .greatestFiniteMagnitude))

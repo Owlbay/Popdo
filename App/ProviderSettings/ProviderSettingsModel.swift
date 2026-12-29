@@ -104,6 +104,9 @@ import Providers
         }
     }
 
+    /// 收回确认框里勾过的「不再询问」。
+    func askAgain(_ id: ServiceID) { directory.setReviewConsent(nil, of: id) }
+
     // MARK: 表单
 
     func add() { sheet = Sheet(kinds: kinds) }

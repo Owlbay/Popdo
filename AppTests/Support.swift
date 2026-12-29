@@ -246,6 +246,13 @@ extension LayoutEnvironment {
     }
     func discard(_ ticket: InsertionTicket) {}
 }
+/// 不去读别的应用里选中的文字。要读的用例自己传替身，走到这里就是漏了。
+@MainActor final class NoSelectedText: SelectedTextSource {
+    func read() async -> String? {
+        Issue.record("用例没有传取词替身，却要读别的应用里选中的文字")
+        return nil
+    }
+}
 extension Composition {
     /// 没人听的外壳。装配只弱引用它，所以由这里留着。
     static let deafShell = RecordingShell()
@@ -260,7 +267,7 @@ extension Composition {
                      registrar: any HotkeyRegistrar = DeskKeys(), secrets: any SecretStore = DeskSecrets(),
                      pasteboard: NSPasteboard = Composition.deskBoard, transport: any ExternalTransport = NoNetwork(), downloads: any UpdateTransport = NoDownloads(), loginItem: (any LoginItem)? = nil, language: LanguageCenter? = nil, updates: UpdateModel? = nil,
                      openWeb: @escaping (URL) -> Bool = { _ in false },
-                     isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent,
+                     isTargetCurrent: @escaping (ScreenTarget) -> Bool = ScreenTargets.isCurrent, replacesSelectedText: Bool = true,
                      registrations: [Registration] = Composition.registrations, plugins: [PluginManifest] = Composition.plugins) {
         self.init(shell: shell, recovering: recovering, defaults: defaults, dataFolder: dataFolder, permissions: permissions, focus: focus,
                   registrar: registrar, secrets: secrets, pasteboard: pasteboard, transport: transport, downloads: downloads, serviceMenu: { _ in }, openWeb: openWeb, loginItem: loginItem, language: language, updates: updates,
@@ -271,6 +278,8 @@ extension Composition {
         if capabilities.service(.scrollEvents, for: ledger.host) is ScrollCenter { capabilities.register(.scrollEvents) { _ in NoScroll() } }
         // 同理：开着「插入到其他应用」就会去读用户正在用的那个输入框。用例在登记里已经换过的不动。
         if capabilities.service(.textInsertion, for: ledger.host) is SystemTextInsertion { capabilities.register(.textInsertion) { _ in NoInsertion() } }
+        // 同理：从快捷键、菜单打开翻译会去读用户的前台应用，读不到时还向它发 ⌘C。
+        if replacesSelectedText { capabilities.register(.selectedText) { _ in NoSelectedText() } }
     }
     /// 正式的登记表，插件只留这几个；服务与宿主自己的页面都在。要核对清单的用例用它，以后登记别的插件不必跟着改。
     static func registrations(only plugins: PluginID...) -> [Registration] { registrations.filter { $0.plugin.map(plugins.contains) ?? true } }

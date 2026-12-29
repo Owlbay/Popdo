@@ -84,6 +84,55 @@ import TranslateTestSupport
         #expect(throws: expected) { try test.result.get() }
     }
 
+    // MARK: 记住确认
+
+    @Test("勾了「不再询问」之后路线写明不用确认；改名不影响，换密钥、恢复询问就没了") func skipsConfirm() async throws {
+        let desk = try await APIDesk()
+        #expect(desk.routes.map(\.skipsConfirm) == [false])
+        try await remember(desk)
+        #expect(desk.routes.map(\.skipsConfirm) == [true])
+        try await desk.edit { $0.values[.name] = "改了名" }
+        #expect(desk.routes.map(\.skipsConfirm) == [true])
+        desk.providers.setReviewConsent(nil, of: desk.id)
+        #expect(desk.routes.map(\.skipsConfirm) == [false])
+        try await remember(desk)
+        try await desk.edit { $0.secret = Secret("another") }
+        #expect(desk.routes.map(\.skipsConfirm) == [false])
+    }
+    /// 勾着「不再询问」发过一次。之后再弹框就算取消。
+    private func remember(_ desk: APIDesk) async throws {
+        desk.reviewer.choice = .confirmAndRemember
+        let log = try desk.start()
+        #expect(await eventually { log.events.last == .waiting(.confirm) })
+        log.run.proceed()
+        #expect(await eventually { log.isOver })
+        desk.reviewer.choice = .cancel
+        desk.begin()
+    }
+    @Test("不许问又没记住：不弹框、不让开、不发，回到待发送；之后许问才弹") func withheld() async throws {
+        let desk = try await APIDesk(), log = try desk.start()
+        #expect(await log.reaches(.detected("en"), .waiting(.confirm)))
+        log.run.proceed(mayAsk: false)
+        #expect(await log.reaches(.detected("en"), .waiting(.confirm), .waiting(.confirm)))
+        await desk.settle()
+        #expect(desk.asked.isEmpty && desk.sent.isEmpty && desk.stage.asides == 0)
+        log.run.proceed()
+        #expect(await eventually { log.isOver })
+        #expect(desk.asked.count == 1 && desk.sent.count == 1 && desk.stage.asides == 1 && desk.stage.returns == 1)
+    }
+    @Test("记住了：许不许问都不弹框、选区不让开，每次恰好发一次") func remembered() async throws {
+        let desk = try await APIDesk()
+        try await remember(desk)
+        let asides = desk.stage.asides
+        for (times, mayAsk) in [(1, false), (2, true)] {
+            let log = try desk.start()
+            #expect(await eventually { log.events.last == .waiting(.confirm) })
+            log.run.proceed(mayAsk: mayAsk)
+            #expect(await eventually { log.isOver })
+            #expect(desk.sent.count == times && desk.asked.isEmpty && desk.stage.asides == asides)
+        }
+    }
+
     // MARK: 两家各用各的
 
     @Test("签名在正文里的厂商：账号、随机串、时间都由适配器补上，不进确认框；换一家重新确认，密钥不混用") func signed() async throws {
