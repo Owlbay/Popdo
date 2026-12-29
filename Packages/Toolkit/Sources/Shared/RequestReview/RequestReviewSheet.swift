@@ -11,16 +11,20 @@ import Words
     /// - Parameter hold: 占用前台，返回结束占用的闭包；收起后焦点交还原应用。
     public init(hold: @escaping () -> () -> Void) { self.hold = hold }
 
-    private static let alternative = NSApplication.ModalResponse(rawValue: 1)
+    /// 不能用 1：那是系统的 `.OK`，会被当成「发送」。
+    private static let alternative = NSApplication.ModalResponse(rawValue: 2)
+    static func response(for choice: ReviewChoice) -> NSApplication.ModalResponse {
+        switch choice { case .confirm: .OK; case .alternative: alternative; case .cancel: .cancel }
+    }
+    static func choice(for response: NSApplication.ModalResponse) -> ReviewChoice {
+        switch response { case .OK: .confirm; case alternative: .alternative; default: .cancel }
+    }
     public func ask(_ summary: RequestSummary, on window: NSWindow?) async -> ReviewChoice {
         let end = hold()
         defer { end() }   // 先登记的后执行，此时借用的窗口已关掉
         let owner = window.flatMap { $0.isVisible && $0.attachedSheet == nil ? $0 : nil }
         var close: (NSApplication.ModalResponse) -> Void = { _ in }
-        let sheet = Self.makeWindow(summary) { choice in
-            let response: NSApplication.ModalResponse = switch choice { case .confirm: .OK; case .alternative: Self.alternative; case .cancel: .cancel }
-            close(response)
-        }
+        let sheet = Self.makeWindow(summary) { close(Self.response(for: $0)) }
         let parent = owner ?? Self.makeAnchor(sheet.frame.size)
         // AppKit 会一直留着挂过的窗口，内容要自己拆掉，否则图片和录音放不掉。
         defer { sheet.contentViewController = nil; if owner == nil { parent.close() } }
@@ -36,7 +40,7 @@ import Words
                 if let parent, let sheet, sheet.sheetParent === parent { parent.endSheet(sheet, returnCode: .cancel) }
             }
         }
-        return switch response { case .OK: .confirm; case Self.alternative: .alternative; default: .cancel }
+        return Self.choice(for: response)
     }
     static func makeWindow(_ summary: RequestSummary, answer: @escaping (ReviewChoice) -> Void) -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: RequestReviewView(summary: summary, answer: answer)))

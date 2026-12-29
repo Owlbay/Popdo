@@ -91,6 +91,10 @@ private let words = "Login failed: incorrect password\nPermission denied (public
         let summary = try await deepL, window = RequestReviewSheet.makeWindow(summary) { _ in }
         #expect(window.title == "发送给 DeepL？" && window.contentView?.frame.size == size(summary) && !window.styleMask.contains(.closable) && !window.isVisible)
     }
+    /// 点了哪个按钮经系统的返回码传回来。「重录」不能变成「发送」。
+    @Test(arguments: [ReviewChoice.confirm, .alternative, .cancel]) func 点了什么就回什么(choice: ReviewChoice) {
+        #expect(RequestReviewSheet.choice(for: RequestReviewSheet.response(for: choice)) == choice)
+    }
     /// 先按默认主题建好、画过再换到暖色，与直接按暖色建的逐像素相同（主题规格 C11）。
     @Test func 换主题跟得上() async throws {
         for summary in [try await deepL, try await picture(png), try await recording("云端转写", "https://asr.example.invalid", "transcribe-1", .metered)] {
