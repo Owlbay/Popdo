@@ -54,6 +54,8 @@ import Words
     package private(set) var hasCopied = false
     /// 复制、钉住没做成的原因，到下一次操作为止。
     package private(set) var trouble: String?
+    /// 这次打开本来要带上选中的文字，没有辅助功能权限就没取：原文框下写一行。由组件定。
+    package var lacksAccess = false
 
     /// 引擎弹窗、挂视图的地方。显示之前必须给。
     @ObservationIgnored package var stage: (any TranslationStage)?
@@ -63,6 +65,10 @@ import Words
     @ObservationIgnored package var eraseSource: () -> Void = {}
     /// 在浏览器里打开出处。
     @ObservationIgnored package var openLink: (URL) -> Void = { _ in }
+    /// 那一行上的「开启…」。
+    @ObservationIgnored package var requestAccess: () -> Void = {}
+    /// 那一行上的「不再提示」。
+    @ObservationIgnored package var hideAccessHint: () -> Void = {}
 
     @ObservationIgnored private let tools: Tools
     /// 改字、换语言、换路线都推进一版，旧的事件从此写不进来（XFR-05）。

@@ -401,6 +401,17 @@
         }
       }
     },
+    "不再提示" : {
+      "comment" : "按钮：以后不再写这一行",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Show Again"
+          }
+        }
+      }
+    },
     "仅这次" : {
       "localizations" : {
         "en" : {
@@ -427,6 +438,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop"
+          }
+        }
+      }
+    },
+    "停止输入后自动翻译" : {
+      "comment" : "设置里的一项开关",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate When You Stop Typing"
           }
         }
       }
@@ -574,6 +596,28 @@
         }
       }
     },
+    "开启…" : {
+      "comment" : "按钮：请求权限",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On…"
+          }
+        }
+      }
+    },
+    "开启「%@」" : {
+      "comment" : "旁白念的按钮名；空位是权限名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On “%@”"
+          }
+        }
+      }
+    },
     "截图翻译" : {
       "localizations" : {
         "en" : {
@@ -590,6 +634,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reads the screen only when you translate text in an area"
+          }
+        }
+      }
+    },
+    "打开时带上选中的文字" : {
+      "comment" : "设置里的一项开关，指「文字翻译」的窗口",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill In Selected Text on Open"
+          }
+        }
+      }
+    },
+    "按快捷键翻译时读取选中的文字" : {
+      "comment" : "辅助功能权限的用途",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the selected text when you translate with a shortcut"
           }
         }
       }
@@ -620,6 +686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translate Text"
+          }
+        }
+      }
+    },
+    "有些应用要模拟一次复制才读得到，读完还原剪贴板。第三方剪贴板工具可能会记下这段文字。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In some apps, Popdo copies the text, then restores your clipboard. Other clipboard tools may record the text."
           }
         }
       }
@@ -869,6 +945,17 @@
         }
       }
     },
+    "要带上选中的文字，需要「%@」权限" : {
+      "comment" : "原文框下面的一行；空位是权限名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filling in selected text needs “%@” permission"
+          }
+        }
+      }
+    },
     "认不出语言" : {
       "localizations" : {
         "en" : {
@@ -1009,6 +1096,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pin Translation"
+          }
+        }
+      }
+    },
+    "需要「%@」权限" : {
+      "comment" : "空位是权限名",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” permission is needed"
           }
         }
       }

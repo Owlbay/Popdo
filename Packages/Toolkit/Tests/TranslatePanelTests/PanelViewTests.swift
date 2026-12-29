@@ -276,6 +276,32 @@ import TranslateTestSupport
         #expect(button.isHidden)
     }
 
+    @Test("没带上选中的文字：原文框下写一行，两个按钮点得到、Tab 走得到，撤走后原文框占满", arguments: [PanelLayout.standard, CGSize(width: 360, height: 360)]) func accessHint(_ size: CGSize) async throws {
+        let desk = Desk(), model = desk.open(), screen = Screen(desk, model, size), pane = screen.view.source
+        func names() -> [String] { screen.controls(pane).compactMap { ($0 as? PanelButton)?.face.title } }
+        let scroll = try #require(pane.text.enclosingScrollView)
+        #expect(names().isEmpty && scroll.frame == pane.bounds)
+        var presses: [String] = []
+        model.requestAccess = { presses.append("开启") }
+        model.hideAccessHint = { presses.append("不再提示"); model.lacksAccess = false }
+        model.lacksAccess = true
+        #expect(await eventually { names() == ["开启…", "不再提示"] })
+        screen.layOut()
+        #expect(screen.words.contains("要带上选中的文字，需要「\(Permission.accessibility.shortName)」权限"))
+        let hint = try #require(pane.subviews.compactMap { $0 as? NoticeView }.first)
+        #expect(!hint.frame.intersects(scroll.frame) && pane.bounds.contains(hint.frame) && scroll.frame.minY == hint.frame.maxY && scroll.frame.height >= 40, "\(hint.frame) \(scroll.frame)")
+        screen.press(48, "\t")
+        #expect(screen.focus == "开启…")
+        screen.press(49, " ")
+        screen.press(48, "\t")
+        #expect(screen.focus == "不再提示")
+        screen.press(36, "\r")
+        #expect(presses == ["开启", "不再提示"])
+        #expect(await eventually { names().isEmpty })
+        screen.layOut()
+        #expect(scroll.frame == pane.bounds)
+    }
+
     @Test("关窗只收一次，引擎借来的视图也撤走") func closing() async throws {
         let desk = Desk(), model = await desk.done()
         var closes = 0
@@ -333,5 +359,31 @@ import TranslateTestSupport
         screen.elements.last { $0.role == .button && ($0.label ?? "").contains("服务") }?.press()
         #expect(kit.bench.fakes.reveal.targets == [.services(purpose: "translate")])
         #expect(kit.bench.instance(TranslatePanelComponent.self) == nil && kit.bench.instance(FakeLocalEngine.self) == nil)
+    }
+    @Test("两个开关默认都开，各改各的一项") func switches() async throws {
+        let kit = TranslateBench([TranslatePanelComponent.self]), context = kit.bench.settingsContext(for: "translate.panel"), screen = Offscreen.host(TranslateDefaultsCard(context), width: 520)
+        func isOn(_ name: String) -> Bool? { (screen.labeled(name)?.value as? NSNumber)?.boolValue }
+        #expect(await eventually { isOn("打开时带上选中的文字") == true && isOn("停止输入后自动翻译") == true })
+        screen.labeled("打开时带上选中的文字")?.press()
+        #expect(await eventually { PanelPreferences.load(context.preferences) == PanelPreferences(fillsSelection: false) })
+        screen.labeled("停止输入后自动翻译")?.press()
+        #expect(await eventually { PanelPreferences.load(context.preferences) == PanelPreferences(autoTranslates: false, fillsSelection: false) })
+        #expect(isOn("打开时带上选中的文字") == false && isOn("停止输入后自动翻译") == false)
+    }
+    @Test("缺权限时写在开关旁边，点「开启…」去请求，给了就收起；关掉开关也不写") func access() async throws {
+        let kit = TranslateBench([TranslatePanelComponent.self]), context = kit.bench.settingsContext(for: "translate.panel"), name = Permission.accessibility.shortName
+        kit.bench.permissions.granted = []
+        kit.bench.permissions.onRequest = { _ in true }
+        let screen = Offscreen.host(TranslateDefaultsCard(context), width: 520)
+        func isShown() -> Bool { screen.labeled("需要「\(name)」权限") != nil && screen.labeled("开启「\(name)」") != nil }
+        #expect(await eventually { isShown() })
+        screen.labeled("打开时带上选中的文字")?.press()
+        #expect(await eventually { !isShown() })
+        screen.labeled("打开时带上选中的文字")?.press()
+        #expect(await eventually { isShown() })
+        #expect(kit.bench.permissions.asked.isEmpty)
+        screen.labeled("开启「\(name)」")?.press()
+        #expect(await eventually { !isShown() })
+        #expect(kit.bench.permissions.asked == [.accessibility])
     }
 }

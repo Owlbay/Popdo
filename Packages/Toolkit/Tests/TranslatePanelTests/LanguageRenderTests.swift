@@ -54,6 +54,9 @@ private final class Board: NSView {
     @Test func 窗口() async throws {
         let desk = desk()
         try window("还没有原文", desk.open())
+        let missed = desk.open()
+        missed.lacksAccess = true
+        try window("没有权限", missed)
         RegionCardTests.translate(desk)
         try window("译好了", await desk.done(.lines(RegionCardTests.lines())))
         let copied = await desk.done(.text(english))
@@ -147,6 +150,8 @@ private final class Board: NSView {
         kit.preference.title = system.title
         defer { context.close() }
         try draw("设置区") { Offscreen.host(TranslateDefaultsCard(context), width: 588) }
+        kit.bench.permissions.granted = []
+        try draw("设置区-没有权限") { Offscreen.host(TranslateDefaultsCard(context), width: 588) }
     }
     /// 菜单由系统画，离屏出不来：把每一项的字和旁白照次序列出来。
     @Test func 菜单里的字() async throws {

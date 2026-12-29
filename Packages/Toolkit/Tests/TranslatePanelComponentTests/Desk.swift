@@ -22,6 +22,8 @@ import TranslateTestSupport
 /// 因此不会有窗口出现，随时能跑。
 @MainActor final class Desk {
     let kit: TranslateBench, panel: TranslatePanelComponent
+    /// 前台应用里选中的文字，默认没有选中。
+    let selected = FakeSelectedText()
     private(set) var surfaces: [FakeSurface] = []
     var bench: Bench { kit.bench }
     var local: FakeTranslationEngine { kit.local }
@@ -29,6 +31,7 @@ import TranslateTestSupport
 
     init(_ kit: TranslateBench = TranslateBench([TranslatePanelComponent.self])) throws {
         self.kit = kit
+        kit.bench.capabilities.register(.selectedText) { [selected] _ in selected }
         PanelPreferences.update(kit.bench.fakes.vault.preferences("translate.panel", version: 1)) { $0.target = "zh-Hans" }   // 不随这台电脑的语言变
         panel = try #require(kit.bench.runtime.activate("translate.panel").0 as? TranslatePanelComponent)
         panel.present = { [unowned self] model, size, _, events in
@@ -41,6 +44,7 @@ import TranslateTestSupport
         try await bench.run("translate.text", from: entry, input: input, version: version)
         return try #require(surfaces.last?.model)
     }
+    var store: any Preferences { bench.fakes.vault.preferences("translate.panel", version: 1) }
     /// 打开并等到译好。
     func done(_ input: Content = .text("a")) async throws -> PanelModel {
         let model = try await open(input)

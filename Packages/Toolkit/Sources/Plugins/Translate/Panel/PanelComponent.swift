@@ -9,7 +9,8 @@ public final class TranslatePanelComponent: Component {
     public nonisolated static let manifest = ComponentManifest(
         id: "translate.panel", title: name("翻译"), enabledByDefault: true,
         actions: [
-            // `effects` 为空是有意的：它只开窗，外发要等用户在窗里点「发送…」。系统选词、拖入这两个外部入口因此才进得来。
+            // `effects` 为空是有意的，系统选词、拖入这两个外部入口因此才进得来：从那里来的只开窗，外接的要等用户在窗里点「发送…」或改过字才发。
+            // 会借剪贴板、发 ⌘C 的取词只在空手从快捷键、菜单来时做，外部入口必须带着内容来，走不到那一步。
             ActionDescriptor(id: "translate.text", title: name("文字翻译"), aliases: synonyms("翻译、翻译所选文字、作为原文翻译"), symbol: "translate",
                              accepts: [.empty, .text, .lines], followsSource: true, entries: [.menu, .search, .hotkey, .service, .intake, .resultPanel],
                              requires: [.translateEngine], failureTitle: tr("没有翻译"),
@@ -22,8 +23,9 @@ public final class TranslatePanelComponent: Component {
                              failureTitle: tr("没有翻译"), staysInSelection: true),
             .fixedKey("translate.key.run", tr("翻译"), in: .translatePanel, KeyCombo(36, .command)),
         ],
-        optional: [Capability.handoff.id, Capability.clipboard.id, Capability.preferences.id, Capability.translationDirectory.id, Capability.routePreference.id, Capability.reveal.id],
-        permissions: [.screenCapture: tr("截图翻译时才读取屏幕")], symbol: "translate", isShared: true)
+        optional: [Capability.handoff.id, Capability.clipboard.id, Capability.preferences.id, Capability.translationDirectory.id, Capability.routePreference.id, Capability.reveal.id,
+                   Capability.selectedText.id, Capability.permissions.id],
+        permissions: [.screenCapture: tr("截图翻译时才读取屏幕"), .accessibility: tr("按快捷键翻译时读取选中的文字")], symbol: "translate", isShared: true, optionalPermissions: [.accessibility])
     /// OCR 组件开着才有的记号。
     private nonisolated static let reader: CapabilityID = "ocr.text"
 
@@ -34,6 +36,8 @@ public final class TranslatePanelComponent: Component {
     /// 最近用过的在最后。
     private var panels: [Panel] = []
     private let selection: (any SelectionService)?, accessories: (any SelectionAccessories)?
+    private let selectedText: (any SelectedTextSource)?, permissions: (any PermissionGate)?
+    private var watch: Subscription?
     /// 自己开的选区。
     private(set) var region: RegionFlow?
     /// 挂在截图选区里的那张卡。同时只有一个选区，所以最多一张。
@@ -55,9 +59,14 @@ public final class TranslatePanelComponent: Component {
         preferences = try? context.service(.preferences)
         selection = try? context.service(.selection)
         accessories = try? context.service(.selectionAccessory)
+        selectedText = try? context.service(.selectedText)
+        permissions = try? context.service(.permissions)
         tools = .init(owner: context.owner, directory: try? context.service(.translationDirectory), preference: try? context.service(.routePreference),
                       clipboard: try? context.service(.clipboard), handoff: try? context.service(.handoff), reveal: try? context.service(.reveal),
                       isAutomatic: { [preferences] in PanelPreferences.load(preferences).autoTranslates ?? true })
+        watch = permissions?.changes.observe { [weak self] in
+            if let self, permissions?.isGranted(.accessibility) == true { clearAccessHint() }
+        }
     }
 
     public func perform(_ call: Invocation) async throws(ActionError) -> Content {
@@ -65,13 +74,30 @@ public final class TranslatePanelComponent: Component {
         case "translate.shot": try await pickRegion()
         case "translate.image": try await hang(call)
         default:
+            let (input, lacksAccess) = try await fill(call)
             // 空手来的回到刚才那扇；带着内容来的总是另开，不动别的窗里的字。
-            if case .empty = call.input, let last = panels.last { last.surface.bringForward(); return .empty }
-            let model = model(call.input, following: call.version, isFromOutside: call.source == .service || call.source == .intake)
+            if case .empty = input, let last = panels.last {
+                last.model.lacksAccess = lacksAccess
+                last.surface.bringForward()
+                return .empty
+            }
+            let model = model(input, following: call.version, isFromOutside: call.source == .service || call.source == .intake)
+            model.lacksAccess = lacksAccess
             model.stage = show(model)
             model.begin()
         }
         return .empty
+    }
+    /// 从快捷键、菜单空手来的，带上前台应用里选中的文字；没取到照旧是空的。搜索面板来的不取：键盘在它那里，⌘C 会落到自己头上。
+    /// - Returns: `lacksAccess` 是因为没有权限没取，要在窗里写一行。
+    private func fill(_ call: Invocation) async throws(ActionError) -> (input: Content, lacksAccess: Bool) {
+        let settings = PanelPreferences.load(preferences)
+        guard case .empty = call.input, call.source == .hotkey || call.source == .menu, settings.fillsSelection ?? true, let selectedText else { return (call.input, false) }
+        if permissions?.isGranted(.accessibility) == false { return (.empty, settings.hidesAccessHint != true) }
+        let text = await selectedText.read()
+        // 取词要等一会儿，这期间可能停用了，不能再开窗。
+        if Task.isCancelled || !tools.owner.isActive { throw .cancelled }
+        return (text.map(Content.text) ?? .empty, false)
     }
     public func control(_ control: SessionControl, session: InvocationID) { if control == .reveal { region?.reveal() } }
     private func model(_ input: Content, following version: ContentVersion?, isFromOutside: Bool = false) -> PanelModel {
@@ -116,6 +142,12 @@ public final class TranslatePanelComponent: Component {
 
     private func show(_ model: PanelModel) -> any PanelSurface {
         let id = ObjectIdentifier(model)
+        // 用户答完就算，给没给由 `changes` 说。
+        model.requestAccess = { [permissions] in Task { _ = try? await permissions?.request(.accessibility) } }
+        model.hideAccessHint = { [weak self] in
+            PanelPreferences.update(self?.preferences) { $0.hidesAccessHint = true }
+            self?.clearAccessHint()
+        }
         let surface = present(model, PanelPreferences.load(preferences).windowSize, panels.count, PanelEvents(
             onFront: { [weak self] in self?.bringLast(id) },
             onResize: { [weak self] size in PanelPreferences.update(self?.preferences) { $0.size = [size.width, size.height] } },
@@ -123,6 +155,7 @@ public final class TranslatePanelComponent: Component {
         panels.append(Panel(model: model, surface: surface))
         return surface
     }
+    private func clearAccessHint() { for panel in panels where panel.model.lacksAccess { panel.model.lacksAccess = false } }
     private func bringLast(_ id: ObjectIdentifier) {
         guard let at = panels.firstIndex(where: { ObjectIdentifier($0.model) == id }) else { return }
         panels.append(panels.remove(at: at))
