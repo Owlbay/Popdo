@@ -11,6 +11,16 @@
         }
       }
     },
+    "磁盘空间不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Not enough disk space"
+          }
+        }
+      }
+    },
     "识别公式" : {
       "localizations" : {
         "en" : {
