@@ -1,6 +1,6 @@
 # 多语言的检查与脚本
 
-规格见 `specs/multilingual/spec.md` 第 12 节，每张卡怎样搬见 `specs/multilingual/tasks/README.md`。
+规格见 `specs/multilingual/spec.md` 第 12 节。
 
 | 文件 | 做什么 |
 |---|---|

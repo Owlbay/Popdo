@@ -4,7 +4,7 @@
 
 用户原话：「记得底座做 深浅色以及 多主题适配 还有 主题切换动效类似这种」。参考图是五帧：在设置里点「深色」，新外观从点中的那一格以圆形铺开，圆边是硬边，约 0.37 秒铺满；圆内是新外观的真实界面，圆外还是旧的。
 
-本文是[界面规格](spec.md)的补充，只管颜色、外观设置和切换动效。任务卡 U21–U26 见 [tasks/README.md](tasks/README.md)，验收项编号 C01 起。没有另外说明的路径，`Look/` 指 `Packages/Toolkit/Sources/Shared/Look/`，`S/` 指 `Packages/Toolkit/Sources/`。
+本文是[界面规格](spec.md)的补充，只管颜色、外观设置和切换动效。验收项编号 C01 起。没有另外说明的路径，`Look/` 指 `Packages/Toolkit/Sources/Shared/Look/`，`S/` 指 `Packages/Toolkit/Sources/`。
 
 名词：
 

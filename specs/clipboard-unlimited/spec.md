@@ -1,9 +1,8 @@
 # 剪贴板历史：不限保留、占用与定制清理
 
-状态：已定稿（2026-12-25）
+状态：已完成（2026-12-29 按合并记录核对，代码都在 `main`）；没勾的验收项没有逐条回填，要真机操作的在[真机清单](../../docs/status/device-tests.md)，还没测。定稿时：已定稿（2026-12-25）。
 
 画板：`docs/design/f_clip.py`，用 `python3 docs/design/show.py f_clip` 渲染到 `build/design/png/f_clip/`。新画 ClipSettingsUnlimited、ClipSettingsByKind、ClipCleanup、ClipCleanupStates、ClipFirstForever、ClipFirstAgain，改了 ClipSettings、ClipSettingsOff、ClipDialogs、ClipStates。
-任务卡：[tasks/README.md](tasks/README.md)。
 
 用户原话（2026-12-25）：「剪贴板 需要支持 无限 时间条数容量 以及 占用以及支持定制化清理」。
 

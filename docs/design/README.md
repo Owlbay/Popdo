@@ -21,7 +21,6 @@ python3 docs/design/run.py
 | `f_phrases.py` | 常用短语：搜索结果、设置页、新建与编辑表单、各处的状态（[规格](../../specs/phrases/spec.md)） |
 | `f_mouse.py` | 鼠标滚动：设置页、出错的样子、首次打开、菜单 |
 | `f_about.py` | 关于页与升级：设置页（含一张英文）、各种状态与出错、菜单里的更新一行、首次打开（[规格](../../specs/about-update/spec.md)） |
-| `copy-audit.json` | 改版前 635 条界面文字的盘点：留、缩、删，以及改后写法 |
 | `run.py`、`show.py`、`tools.py`、`snap.swift`、`sheet.swift` | 生成与渲染 |
 
 画板里的人名、文件名、网址和账号都是虚构的。

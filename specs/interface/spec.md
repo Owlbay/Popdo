@@ -1,8 +1,8 @@
 # 界面改版：Popdo
 
-状态：已定稿（2026-12-24）
+状态：已完成（2026-12-29 按合并记录核对，代码都在 `main`）；没勾的验收项没有逐条回填，要真机操作的在[真机清单](../../docs/status/device-tests.md)，还没测。定稿时：已定稿（2026-12-24）。
 
-设计稿在 [docs/design/](../../docs/design/README.md)，画板清单见 [docs/design/boards.md](../../docs/design/boards.md)，图在 `build/design/png/all/<画板名>.png`（先跑 `python3 docs/design/run.py`）。功能需求仍以 [native-toolkit 规格](../native-toolkit/spec.md) 为准，本文只管界面。要改它的地方列在附件 [revisions.md](revisions.md)（规格修订表）；后续卡各照哪些画板列在附件 [later-cards.md](later-cards.md)。任务卡见 [tasks/README.md](tasks/README.md)。
+设计稿在 [docs/design/](../../docs/design/README.md)，画板清单见 [docs/design/boards.md](../../docs/design/boards.md)，图在 `build/design/png/all/<画板名>.png`（先跑 `python3 docs/design/run.py`）。功能需求仍以 [native-toolkit 规格](../native-toolkit/spec.md) 为准，本文只管界面。要改它的地方列在附件 [revisions.md](revisions.md)（规格修订表）。
 
 编号说明：U01–U20 是本文的任务卡；T01–T41 是 native-toolkit 的任务卡；B01 起是本文的验收项；A01–A40 是 native-toolkit 的验收项；HST-01 这类是 native-toolkit 的需求编号；P0、P1、P2 是它的交付批次，P0 最先。
 
@@ -625,7 +625,7 @@ flowchart TD
 | 逐项处理窗 | U09、U12（缩略图与位置由 U16、U17 填） | BaseStopUnsaved、BaseStopUnsavedDark、BaseQuit | 「全部保存」一次选好文件夹 | 开放问题 4 |
 | 权限与数据 | U10、U12 | BaseData、BaseDataDark | 辅助功能、麦克风、语音识别三行；占用空间的分类 | T36、T31；T06 |
 | 快捷键页 | U11 | BaseKeysConflict、BaseKeysConflictDark、BaseKeysMore、BaseKeysReset、BaseKeysFixed、BaseKeysStates、SettingsKeys、SettingsKeysDark | 剪贴板历史行；语言、录制、窗口三组；「按一下 / 按住」 | T22；T23–T26、T34–T36；T31 |
-| 全部快捷键 | [K09–K12](../shortcut-map/tasks/README.md) | Keys*（17 张，`docs/design/f_keys.py`） | — | — |
+| 全部快捷键 | K09–K12 | Keys*（17 张，`docs/design/f_keys.py`） | — | — |
 | 首次打开 | U20、U12 | First、FirstDark | 用途四格与功能方格；确认剪贴板历史 | T08；T22 |
 | 选区与倒计时 | U13 | CaptureStart、Capture、CaptureDark、LongShotWindow、LongShotScreen、LongStates（截图几格）、States（倒计时） | LongStates 里的显示器断开浮条 | 不做，用提示窗代替 |
 | 截图工具栏 | U14 | Capture、CaptureDark、LongShotMore、LongShotMoreDark、States、LongStates | 识字、翻译按钮与选区内结果卡；长截图；录屏、录动图 | 新卡「选区内识字与翻译结果」随 T23、T26；T18；T34、T35 |
@@ -683,7 +683,7 @@ LogoB、LogoC、NameBite、NameNear、NameDoor 是落选的名称与图标方案
 
 ### 16 后续卡各照哪些画板
 
-表在附件 [later-cards.md](later-cards.md)：33 张未完成的卡（T05–T09、T11–T14、T18–T41）和 3 张新卡各照哪些画板，画板与规格不同时以谁为准。U18 把它抄进各卡。
+这些卡都已做完，对照表已删；画板与规格不同时以规格为准。
 
 ## 已拍板决策
 
@@ -780,7 +780,7 @@ LogoB、LogoC、NameBite、NameNear、NameDoor 是落选的名称与图标方案
 - [ ] **B19** 包测试 `CaptureShotTests` 通过：按钮次序照第 10 节，放得下时没有更多；缺编辑或贴图时没有多余分隔线；每个按钮有旁白名和悬停提示；⌘S 在菜单关着时能保存、未选定时不起作用；失败时工具栏还在，窗口采集失败时主按钮是「重新选」；「更多」菜单的次序是 图标排｜保存…｜重拍；重复触发显示「先完成这次截图」且不是失败样式。包测试 `CaptureFlowTests` 里选区首层仍是 画笔、荧光笔、马赛克、遮挡。
 - [ ] **B20** 包测试 `CaptureEditorTests` 通过：画完的对象保持选中；按在把手 9 点以外照常画新的（从刚画完那块的角上也能接着画），9 点以内是调整；改颜色和粗细作用于刚画的对象；粗细、字号默认是中档，用把手拉过后不在档上时不高亮任何一档；编辑窗口默认宽时 12 个工具、撤销重做、交接、保存都在外面，更多里只有复制并关闭、选图片…、打开剪贴板图片；变窄按第 11 节的次序收起，600 宽时复制和更多仍在；裁剪中 ⌘C、⌘S、⌘⏎ 与交接都不生效；「改用遮挡」后导出的像素全被盖住，一次撤销还原；编号预影不进文档与导出；保存失败后点「换个位置…」再存成功；关闭询问点「取消」不丢标注；浮条以外的画布仍能点到。
 - [ ] **B21** 包测试 `CapturePinTests` 与应用测试「贴图接入」通过：穿透后贴图窗口 `ignoresMouseEvents` 为真、按钮窗口为假；点按钮只恢复这一张；命令恢复全部，没有穿透贴图时命令不可用；菜单栏的「取消穿透」恢复全部，徽章张数正确；进入穿透前后不透明度不变；隐藏再显示后仍穿透，锁屏再解锁后仍穿透；穿透的贴图仍能用键盘选中并 ⌘K 取消；关闭贴图后子窗口都关、弱引用为空；滑杆范围 20–100 且复制的仍是原图像素；菜单里没有可见的放大缩小时 ⌘+ ⌘- ⌘= 仍有效；双语上下排列。
-- [ ] **B22** 运行 `grep "图钉\|插件中心\|MacToolkit 功能需求" specs/native-toolkit/spec.md | grep -vc "旧称"`，期望 0（提到旧叫法的句子都带「旧称」二字，如搜索别名的例子）；规格里有 PIN-05、WIN-15 和一句指向本文第 2 节用词对照表的链接，不抄表；`specs/native-toolkit/tasks/` 里 33 张未完成的卡各有「照哪些画板」一行，任务卡总览里有 3 张新卡和 4 张待办卡的条目。
+- [ ] **B22** 运行 `grep "图钉\|插件中心\|MacToolkit 功能需求" specs/native-toolkit/spec.md | grep -vc "旧称"`，期望 0（提到旧叫法的句子都带「旧称」二字，如搜索别名的例子）；规格里有 PIN-05、WIN-15 和一句指向本文第 2 节用词对照表的链接，不抄表。
 - [ ] **B23** 运行 `codesign --verify --deep --strict /Applications/Popdo.app`，期望无输出；`/Applications/一下.app`、`/Applications/MacToolkit.app` 都不存在；`defaults read /Applications/Popdo.app/Contents/Info CFBundleDisplayName` 输出 Popdo。
 - [ ] **B24** 可观察：打开 `/Applications/Popdo.app`，访达、活动监视器、系统设置的录屏列表里显示的都是 Popdo 和新图标（Popdo 只在菜单栏，不出现在强制退出窗里）；菜单栏图标在浅色、深色、点开高亮时都看得清。
 - [ ] **B25** 可观察：原来设好的快捷键、功能开关在新版里都还在。
