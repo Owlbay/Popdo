@@ -267,8 +267,10 @@ def sub(T,a,k,h=34): return f'<div style="min-height:{h}px;padding:0 14px 0 41px
 END='<div style="height:6px"></div>'
 def cmp_(T,i,n,on): return line(ic(i,17,T['tx'] if on else T['t3']),t(n,13,T['tx'] if on else T['t2'],500),SP,sw(on,T,n,small=True))
 def dirr(T,n,subt,*r,ico='folder'): return line(ic(ico,17,T['t2']),two(n,subt,T),SP,*r,ib(T,'more',f'「{n}」更多',16),h=50)
-def add_label(T,x,aria): return row(t(x,12,T['t2'],500),SP,f'<button aria-label="{aria}" style="flex:none;width:26px;height:22px;border:0;border-radius:6px;background:{T["ctl"]};color:{T["tx"]};display:flex;align-items:center;justify-content:center;padding:0">{ic("plus",14)}</button>',s='padding:0 2px')
-def lgroup(T,x,aria,*rows): return col(add_label(T,x,aria),group(T,*rows),gap=6)
+def add_label(T,x,aria,restore=False): # restore：与默认不同时，加号左边多一个「恢复默认…」
+    b=lambda n,i:f'<button aria-label="{n}" style="flex:none;width:26px;height:22px;border:0;border-radius:6px;background:{T["ctl"]};color:{T["tx"]};display:flex;align-items:center;justify-content:center;padding:0">{ic(i,14)}</button>'
+    return row(t(x,12,T['t2'],500),SP,b('恢复默认…','undo') if restore else '',b(aria,'plus'),s='padding:0 2px')
+def lgroup(T,x,aria,*rows,restore=False): return col(add_label(T,x,aria,restore),group(T,*rows),gap=6)
 EXC=lambda T,xs:f'<div style="padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px">{"".join(chip(T,"",x) for x in xs)}</div>'
 def often(T): return sub(T,'常用的在前',row(btn('清除',T),sw(1,T,'常用的在前',small=True),gap=10),36)
 def set_modes(T): # 在组件卡之后、「目录」之前
@@ -277,8 +279,8 @@ def set_modes(T): # 在组件卡之后、「目录」之前
 def set_search(T,file,title,ov=''):
     apps=cmp_(T,'base_app','应用',1)+sub(T,'应用文件夹',row(t('4 个',13,T['t2']),btn('管理…',T),gap=10),36)+sub(T,'别名',row(t('4 个',13,T['t2']),btn('管理…',T),gap=10),36)+often(T)+END
     files=cmp_(T,'doc','文件',1)+sub(T,'同时查正文',sw(0,T,'同时查正文',small=True),36)+often(T)+sub(T,'终端应用',pop(T,'终端',aria='终端应用'),36)+END
-    dirs=lgroup(T,'目录','添加目录',dirr(T,'工作目录','21,400 / 36,900 项',prog(T,58,100,'正在重建'),ib(T,'base_pause','暂停重建')),dirr(T,'合同','1,286 项，0.4 MB',t('今天 9:20',12,T['t2'])),dirr(T,'归档盘','48,210 项，12 MB',wm(T,'磁盘未连接'),ico='base_disk'))
-    exc=lgroup(T,'不查找','添加排除项',EXC(T,['隐藏文件夹','.git','node_modules','.build','*.tmp','vendor']),line(two('开发缓存与构建产物','略过了 312 个文件夹',T),SP,btn('管理…',T),h=50))
+    dirs=lgroup(T,'目录','添加目录',dirr(T,'工作目录','21,400 / 36,900 项',prog(T,58,100,'正在重建'),ib(T,'base_pause','暂停重建')),dirr(T,'合同','1,286 项，0.4 MB',t('今天 9:20',12,T['t2'])),dirr(T,'归档盘','48,210 项，12 MB',wm(T,'磁盘未连接'),ico='base_disk'),restore=True)
+    exc=lgroup(T,'不查找','添加排除项',EXC(T,['隐藏文件夹','.git','node_modules','.build','*.tmp','vendor']),line(two('开发缓存与构建产物','略过了 312 个文件夹',T),SP,btn('管理…',T),h=50),restore=True)
     setw(T,file,title,'搜索',h1('搜索')+SP+sw(1,T,'开启搜索'),group(T,apps,files)+set_modes(T)+dirs+exc,ov,h=1030,badge=('搜索',))
 def caches(T,file,title):
     def r(n,k,on=1,sub_='',open_=''):
@@ -287,12 +289,16 @@ def caches(T,file,title):
     ru=t('target：旁边有 Cargo.toml，或里面有 .rustc_info.json',12,T['t2'])+t('~/.cargo/registry、~/.cargo/git、~/.rustup/toolchains',12,T['t2'])
     b=group(T,r('网页前端','148 个'),r('Python','36 个'),r('Rust','12 个',open_=ru),r('Go','',0,'你自己的规则也在挡它'),r('Java 与安卓','9 个'),r('苹果平台','71 个'),r('C 与 C++','6 个'),r('Flutter','8 个'),r('游戏引擎','2 个'),r('其他工具','20 个'))
     set_search(T,file,title,over(T,sheet_(T,'开发缓存与构建产物',b,[SP,btn('完成',T,'p')],460)))
-def diradd(T,file,title):
+def diradd(T,file,title,menu=False): # menu：「目录」那个菜单展开着。加过的目录不列
     c=lambda on,x:row(chk(T,on,x),t(x),gap=8,s='height:26px')
     lb=lambda x:t(x,13,T['t2'],400,'width:52px;flex:none')
     body=row(lb('目录'),pop(T,'工作目录 / 设计',356),gap=12)+row(lb('不查找'),col(c(1,'隐藏文件夹'),c(1,'.git、node_modules、.build'),c(1,'应用包内部'),row(fld(T,'目录名或 *.后缀',230,ghost=True,aria='排除项'),ib(T,'plus','添加排除项')),gap=2),gap=12,al='flex-start').replace('width:52px;flex:none','width:52px;flex:none;padding-top:4px')+t('「不查找」对所有目录生效。<br>会收录 Spotlight 里排除的位置。只记文件名，不记正文。<br>开发缓存会自动略过。',12,T['t2'])
     s=sheet_(T,'添加目录',col(body,gap=14),[SP,btn('取消',T),btn('添加并扫描',T,'p')],460)
+    if menu: # 菜单盖在表单上，左缘与「目录」的弹出按钮对齐
+        m=popm(T,[('',n,'') for n in('整个个人文件夹','iCloud 云盘','Dropbox','OneDrive-Personal','备份盘')]+[None,('','其他…','')],356,'position:absolute;left:84px;top:80px','目录')
+        s=f'<div style="position:relative">{s}{m}</div>'
     set_search(T,file,title,over(T,s))
+def diraddmenu(T,file,title): diradd(T,file,title,True)
 def dirstates(T,file,title):
     d=lambda n,s_,*r,ico='folder':rr(T,ic(ico,17,T['t2']),two(n,s_,T),SP,*r,h=54)
     m=ib(T,'more','更多')
@@ -310,7 +316,9 @@ def dirstates(T,file,title):
      ('刚开关过一组缓存规则',rr(T,two('开发缓存与构建产物','正在核对',T),SP,spin(T),btn('管理…',T),h=54)),
      ('更多',mn),
      ('移除',alert(T,APPICON(44,T),'移除「工作目录」？','删除它的索引，文件不受影响。「合同」单独添加过，继续保留。',[btn('取消',T),btn('移除',T,'bad')],w=345)),
-    ],3,1180,586)
+     ('目录恢复默认',alert(T,APPICON(44,T),'目录恢复默认？','改为只查整个个人文件夹，会重新扫描。「工作目录」「合同」「归档盘」的索引会删除，文件不受影响。',[btn('取消',T),btn('恢复默认',T,'bad')],w=345)),
+     ('「不查找」恢复默认',alert(T,APPICON(44,T),'「不查找」恢复默认？','去掉「*.tmp」「vendor」，加回「应用包内部」，打开全部开发缓存规则。',[btn('取消',T),btn('恢复默认',T,'bad')],w=345)),
+    ],3,1180,800)
 def alias(T,file,title):
     r=lambda ic_,n,s_,a,*e,foc=False:line(ic_,two(n,s_,T),SP,*e,fld(T,a,96,foc=foc,aria=n+'的别名'),ib(T,'x',f'清除「{n}」的别名',14),h=50)
     body=group(T,r(app(T,'流','#2F6F5E'),'流水账','应用程序','lsz'),r(app(T,'量','#6B4FA0'),'量时照','应用程序','sj',foc=True),r(app(T,'时','#8A4B2A'),'时间簿','应用程序','sj'),r(app(T,'纸','#7B8087'),'纸上谈','应用已移走','zst',btn('重新关联…',T)))
@@ -496,7 +504,7 @@ ROWS=[
 [f(s_busy,L,'BaseSearchBusy','搜索 · 正在查找'),f(s_none,L,'BaseSearchNone','搜索 · 没有结果'),f(s_fail,L,'BaseSearchFail','搜索 · 一处来源失败')],
 [f(s_states,L,'BaseSearchStates','查找时的状态')],
 [f(s_dropst,L,'BaseDropStates','搜索面板的状态')],
-[f(set_search,L,'BaseSettingsSearch','设置 · 搜索'),f(diradd,L,'BaseFolderAdd','添加目录'),f(alias,L,'BaseAlias','别名'),f(appdirs,L,'BaseAppFolders','应用文件夹'),f(caches,L,'BaseSettingsCaches','开发缓存与构建产物')],
+[f(set_search,L,'BaseSettingsSearch','设置 · 搜索'),f(diradd,L,'BaseFolderAdd','添加目录'),f(diraddmenu,L,'BaseFolderAddMenu','添加目录 · 菜单展开'),f(alias,L,'BaseAlias','别名'),f(appdirs,L,'BaseAppFolders','应用文件夹'),f(caches,L,'BaseSettingsCaches','开发缓存与构建产物')],
 [f(dirstates,L,'BaseFolderStates','目录的状态')],
 [f(data,L,'BaseData','设置 · 权限与数据'),f(running,L,'BaseRunning','设置 · 正在运行'),f(running,L,'BaseRunningEmpty','正在运行 · 空',True)],
 [f(gen2,L,'BaseGeneral','设置 · 通用'),f(genadd,L,'BaseGeneralAdd','添加菜单栏常用项'),f(gen2,L,'BaseGeneralBlocked','登录时启动被拦下',True)],

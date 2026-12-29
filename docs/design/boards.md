@@ -51,10 +51,11 @@
 | BaseDropStates | 搜索面板的状态 | 1180 × 988 |
 | BaseSettingsSearch | 设置 · 搜索 | 900 × 1110 |
 | BaseFolderAdd | 添加目录 | 900 × 1110 |
+| BaseFolderAddMenu | 添加目录 · 菜单展开 | 900 × 1110 |
 | BaseAlias | 别名 | 900 × 1110 |
 | BaseAppFolders | 应用文件夹 | 900 × 1110 |
 | BaseSettingsCaches | 开发缓存与构建产物 | 900 × 1110 |
-| BaseFolderStates | 目录的状态 | 1180 × 586 |
+| BaseFolderStates | 目录的状态 | 1180 × 800 |
 | BaseData | 设置 · 权限与数据 | 900 × 640 |
 | BaseRunning | 设置 · 正在运行 | 900 × 640 |
 | BaseRunningEmpty | 正在运行 · 空 | 900 × 640 |

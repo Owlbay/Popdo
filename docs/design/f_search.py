@@ -10,7 +10,7 @@ def chips(T,*x): return row(*[chip(T,'',i) for i in x],gap=6,s='flex:none')
 def pick(T,home=1,h=152): # 选目录卡
     c=lambda on,x:row(chk(T,on,x),t(x),gap=8)
     a=[c(1,'整个个人文件夹')] if home else [c(0,'整个个人文件夹'),c(1,'桌面'),c(1,'文稿'),c(1,'下载')]
-    x=f'<div role="group" aria-label="选文件夹" style="height:{h-4}px;box-sizing:border-box;margin:0 0 4px;padding:14px;border-radius:9px;border:1px solid {T["sep"]};background:{T["win"]};display:flex;flex-direction:column;gap:10px">{t("选几个文件夹，就能按名称找文件",14,"",500)}<div style="display:flex;flex-wrap:wrap;gap:8px 22px">{"".join(a)}{c(0,"iCloud 云盘")}{c(0,"归档盘")}</div>{t("只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。",12,T["t2"],400,"white-space:normal")}{SP}{row(btn("选其他…",T),SP,btn("不用",T),btn("开始",T,"p"))}</div>'
+    x=f'<div role="group" aria-label="选文件夹" style="height:{h-4}px;box-sizing:border-box;margin:0 0 4px;padding:14px;border-radius:9px;border:1px solid {T["sep"]};background:{T["win"]};display:flex;flex-direction:column;gap:10px">{t("选几个文件夹，就能按名称找文件",14,"",500)}<div style="display:flex;flex-wrap:wrap;gap:8px 22px">{"".join(a)}{c(0,"iCloud 云盘")}{c(0,"Dropbox")}{c(0,"OneDrive-Personal")}{c(0,"归档盘")}</div>{t("只记文件名，不记正文。开发缓存会自动略过。会收录 Spotlight 里排除的位置。",12,T["t2"],400,"white-space:normal")}{SP}{row(btn("选其他…",T),SP,btn("不用",T),btn("开始",T,"p"))}</div>'
     return x,h
 def PK(T,k,hot=0): return row(t(k,13,'#fff' if hot else T['t2'],400,'letter-spacing:1px') if k else '',pinned(T,hot),gap=12)
 def pinned(T,hot=0): return f'<span role="img" aria-label="已固定" style="display:flex">{ic("base_pinned",14,"#fff" if hot else T["t2"])}</span>'
@@ -42,14 +42,14 @@ def e_states(T,file,title):
     top=lambda x,back=1:f'<div style="height:28px;padding:0 {4 if back else 10}px;display:flex;align-items:center;gap:5px">'+(f'<button aria-label="返回" style="flex:none;width:20px;height:24px;border:0;padding:0;background:transparent;color:{T["t2"]};display:flex;align-items:center;justify-content:center">{ic("base_left",13)}</button>' if back else '')+f'{t(x,12,T["t2"],500)}</div>'
     side=lambda *a:row(*a,gap=16,al='flex-start'); quiet=lambda x,b='':(f'<div role="status" style="height:44px;box-sizing:border-box;padding:0 8px 0 14px;display:flex;align-items:center;gap:10px;color:{T["t2"]}">{t(x)}{SP}{b}</div>',44)
     cells(T,file,title,[
-     ('不要整个个人文件夹',P(Q('报价'),body(T,pick(T,0,200)))),
+     ('不要整个个人文件夹',P(Q('报价'),body(T,pick(T,0,236)))),
      ('开始以后',P(Q('报价'),body(T,fo(T,'报价单.md','文稿 / 合同',True,'12月20日'),nt(T,'folder','已收录 12,400 项，还没扫完','')),ft(K_))),
      ('选中文件夹、进入以后',P(Q('合同'),body(T,fo(T,'合同','工作',True,'12月20日',into=1)),ft(IN,K_),qh(T,'',path(T,'个人','工作','合同'),fbtn(T),cat='文件'),body(T,fo(T,'报价单.md','',True,'12月20日')),ft(UP,K_))),
      ('筛选',layer(T,acts(T,hot_(FILT(T),'种类')),aria='筛选')),
      ('筛选 · 种类',layer(T,top('种类')+acts(T,[('check' if n=='图片' else '',n,'') for n in('图片','影片','音频','文稿','压缩包','代码')]),aria='种类')),
      ('筛选 · 大小',layer(T,top('大小')+acts(T,[('','大于 10 MB',''),('','大于 100 MB','','hot'),('','大于 1 GB','')]),aria='大小')),
      ('没查个人文件夹',P(Q('流水','全部',one=True),body(T,gh_(T,'应用'),fo(T,'流水账','应用程序',True,ico=A1(T)),gh_(T,'文件'),quiet('没找到文件，个人文件夹没查',btn('添加目录…',T))),ft(K_))),
-     ('没有结果',P(Q('报价单','文件',r=fbtn(T)),no(['查了：工作目录','没查：个人、iCloud 云盘、归档盘等'],btn('换个目录…',T,'p'),btn('添加目录…',T)))),
+     ('没有结果',P(Q('报价单','文件',r=fbtn(T)),no(['查了：工作目录','没查：个人、iCloud 云盘、Dropbox等'],btn('换个目录…',T,'p'),btn('添加目录…',T)))),
      ('用拼音找，目录没添加',P(Q('bjd','文件',r=fbtn(T)),no(['查了：个人','拼音只能在添加过的目录里用'],btn('添加目录…',T,'p'),btn('换个目录…',T)))),
      ('打错了',P(Q('ledegr','应用'),body(T,gh_(T,'可能是'),fo(T,'Ledger','应用程序',True,ico=app(T,'L','#3E8E57'))),ft(K_))),
      ('固定多于 4 个',P(qh(T,'搜索应用',ghost=True,cat='应用'),body(T,gh_(T,'固定'),fp(T,'流水账',ico=A1(T),hot=True),fp(T,'合同','工作',into=1),fp(T,'Ledger',ico=app(T,'L','#3E8E57')),fp(T,'付款方式.md','工作目录 / 说明'),allof(T,'全部固定','9'),gh_(T,'应用'),APPS(T)[0]),ft(K_))),
