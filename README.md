@@ -58,16 +58,12 @@
 用 Xcode 27.3 打开 `Popdo.xcodeproj`，选 `Popdo` 运行；默认用本机临时签名，不需要开发者账号。命令行：
 
 ```bash
-xcodebuild -scheme Popdo -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath build/release build
+make build                      # 应用在 build/release/Build/Products/Release/Popdo.app
+make check                      # 依赖方向、用词、多语言、组件清单
+make test T=ContractsTests      # 按功能跑包测试
 ```
 
-应用在 `build/release/Build/Products/Release/Popdo.app`。测试按功能跑，`--filter` 后写测试目标：
-
-```bash
-swift test --package-path Packages/Toolkit --filter '^ContractsTests\.'
-```
-
-截图、选区、快捷键等目标会弹窗、抢键盘，跑的时候不要用电脑。
+截图、选区、快捷键等测试会弹窗、抢键盘，跑的时候不要用电脑。其余约定见 [AGENTS.md](AGENTS.md)。
 
 | 目录 | 内容 |
 |---|---|
@@ -75,7 +71,7 @@ swift test --package-path Packages/Toolkit --filter '^ContractsTests\.'
 | `Packages/Toolkit/` | 契约、服务、共用外观和全部插件，以及它们的测试 |
 | `AppTests/` | 装配后的应用测试 |
 | `Config/` | 版本号、签名与构建设置 |
-| `specs/` | 每个功能的规格与任务卡 |
+| `specs/` | 每个功能的规格 |
 | `docs/` | [文档入口](docs/README.md) |
 
 ## 翻译服务的出处
