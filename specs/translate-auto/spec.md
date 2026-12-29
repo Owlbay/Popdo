@@ -1,6 +1,6 @@
 # 翻译自动化：带上选中的文字、停顿后自动翻译、外接服务记住确认
 
-状态：草稿
+状态：已定稿（2026-12-29），开放问题按默认
 
 接在[功能需求](../native-toolkit/spec.md)、[翻译设计](../native-toolkit/design/translate.md)与[翻译服务](../free-translation/spec.md)后面。没有列进「对现有条款的修订」的，照旧有效。
 
