@@ -209,7 +209,8 @@ public enum BindFailure: Error, Sendable, Equatable {
             for (id, binding) in changes where failed[id] == nil { table[id] = binding }
             let clash = changes.keys.sorted().lazy.filter { failed[$0] == nil }.compactMap { id -> (ActionID, ActionID)? in
                 guard let combo = table[id]?.combo else { return nil }
-                return table.keys.sorted().first { $0 != id && table[$0]?.combo == combo }.map { (id, $0) }
+                // 功能已经删掉的不算：它不会注册，也没有哪一行能清除。
+                return table.keys.sorted().first { $0 != id && table[$0]?.combo == combo && self.center.catalog.action($0) != nil }.map { (id, $0) }
             }.first
             guard let (id, other) = clash else { return (table, failed) }
             failed[id] = .usedBy(other)

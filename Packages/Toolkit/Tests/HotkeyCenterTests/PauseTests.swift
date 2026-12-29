@@ -71,6 +71,15 @@ private final class Talk: ScriptedComponent {
         #expect(await eventually { calls.count == 4 } && calls[3].trigger == .press)
     }
 
+    /// 功能删掉以后，存着的键没有哪一行能清除，不能再占着组合。
+    @Test func 存着已删功能的键_不注册_也不占着组合() throws {
+        let hotkeys = bench.startHotkeys(registrar, bindings: ["gone.toggle": HotkeyBinding(other), "layout.left": HotkeyBinding(left)])
+        #expect(keys == [left])
+        try hotkeys.bind("layout.right", to: HotkeyBinding(other))
+        #expect(keys == [left, other])
+        #expect(throws: BindFailure.usedBy("layout.left")) { try hotkeys.bind("layout.right", to: HotkeyBinding(left)) }
+    }
+
     @Test func 最前面的普通窗口_本应用_浮层与占位窗口不算() {
         let size = CGSize(width: 400, height: 300)
         let rows: [(number: CGWindowID, process: pid_t, layer: Int, size: CGSize)] = [
