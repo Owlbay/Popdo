@@ -149,7 +149,7 @@ private final class Stub: URLProtocol, @unchecked Sendable {
             await #expect(throws: CancellationError.self) { try await task.value }
         }
         #expect(await isGone { kept } && ContinuousClock.now - start < .seconds(20))
-        #expect(Stub.stopped.withLock { $0.contains(mark) })
+        #expect(await waits { Stub.stopped.withLock { $0.contains(mark) } })   // 系统报完取消才在别的线程上断开
     }
 
     @Test func 请求不带版本_系统与语言() async throws {

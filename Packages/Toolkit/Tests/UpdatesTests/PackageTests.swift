@@ -89,29 +89,39 @@ import Testing
         UpdateManifest(version: try #require(AppVersion(version)), build: build, minimumSystem: try #require(SystemVersion("15.0")), size: 1, sha256: SHA256.hash(data: Data()))
     }
 
-    @Test func 对得上的通过_改了名也认() throws {
+    @Test func 对得上的通过_改了名也认() async throws {
         let app = try FakeApp.make(in: scratch.url), moved = scratch.url.appending(path: ".Popdo-new")
-        try manifest().verifyPackage(at: app)
+        try await manifest().verifyPackage(at: app)
         try FileManager.default.moveItem(at: app, to: moved)
-        try manifest().verifyPackage(at: moved)
+        try await manifest().verifyPackage(at: moved)
     }
-    @Test func 标识_版本_构建号_架构不对的拒绝() throws {
+    /// 占着协作线程验签，个数一到核数就全部卡死，那时 `Task.sleep` 和测试的时限也不会再醒。所以用一条系统线程看着，卡住就让进程报错退出。
+    @Test func 同时验的比核数多也都验得完() async throws {
+        let app = try FakeApp.make(in: scratch.url), manifest = try manifest(), finished = DispatchSemaphore(value: 0)
+        Thread.detachNewThread { if finished.wait(timeout: .now() + 20) == .timedOut { fatalError("验签占满了协作线程，全部卡死") } }
+        defer { finished.signal() }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<ProcessInfo.processInfo.activeProcessorCount * 2 { group.addTask { try await manifest.verifyPackage(at: app) } }
+            try await group.waitForAll()
+        }
+    }
+    @Test func 标识_版本_构建号_架构不对的拒绝() async throws {
         let app = try FakeApp.make(in: scratch.url)
-        #expect(throws: UpdateError.wrongPackage) { try manifest("0.3.1").verifyPackage(at: app) }
-        #expect(throws: UpdateError.wrongPackage) { try manifest(build: 4).verifyPackage(at: app) }
+        await #expect(throws: UpdateError.wrongPackage) { try await manifest("0.3.1").verifyPackage(at: app) }
+        await #expect(throws: UpdateError.wrongPackage) { try await manifest(build: 4).verifyPackage(at: app) }
         let other = try Scratch(), intel = try Scratch()
-        #expect(throws: UpdateError.wrongPackage) { try manifest().verifyPackage(at: FakeApp.make(in: other.url, identifier: "local.popdo.other")) }
+        await #expect(throws: UpdateError.wrongPackage) { try await manifest().verifyPackage(at: FakeApp.make(in: other.url, identifier: "local.popdo.other")) }
         let thin = try FakeApp.make(in: intel.url) { app in
             let program = app.path + "/Contents/MacOS/Popdo"
             try #require(try tool("/usr/bin/lipo", program, "-thin", "x86_64", "-output", program) == 0)
         }
-        #expect(throws: UpdateError.wrongPackage) { try manifest().verifyPackage(at: thin) }
-        #expect(throws: UpdateError.wrongPackage) { try manifest().verifyPackage(at: scratch.url.appending(path: "没有")) }
+        await #expect(throws: UpdateError.wrongPackage) { try await manifest().verifyPackage(at: thin) }
+        await #expect(throws: UpdateError.wrongPackage) { try await manifest().verifyPackage(at: scratch.url.appending(path: "没有")) }
         let link = scratch.url.appending(path: "链接.app")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: app)
-        #expect(throws: UpdateError.wrongPackage) { try manifest().verifyPackage(at: link) }
+        await #expect(throws: UpdateError.wrongPackage) { try await manifest().verifyPackage(at: link) }
     }
-    @Test func 签名不完整的拒绝() throws {
+    @Test func 签名不完整的拒绝() async throws {
         let changes: [(String, (URL) throws -> Void)] = [
             ("改资源", { try Data("改了".utf8).write(to: $0.appending(path: "Contents/Resources/字.txt")) }),
             ("多一个", { try Data().write(to: $0.appending(path: "Contents/Resources/多.txt")) }),
@@ -128,11 +138,11 @@ import Testing
         ]
         for (name, change) in changes {
             let place = try Scratch(), app = try FakeApp.make(in: place.url)
-            try manifest().verifyPackage(at: app)
+            try await manifest().verifyPackage(at: app)
             try change(app)
-            #expect(throws: UpdateError.brokenCode, "\(name)") { try manifest().verifyPackage(at: app) }
+            await #expect(throws: UpdateError.brokenCode, "\(name)") { try await manifest().verifyPackage(at: app) }
         }
         let bare = try Scratch()
-        #expect(throws: UpdateError.brokenCode) { try manifest().verifyPackage(at: FakeApp.make(in: bare.url, signs: false)) }
+        await #expect(throws: UpdateError.brokenCode) { try await manifest().verifyPackage(at: FakeApp.make(in: bare.url, signs: false)) }
     }
 }

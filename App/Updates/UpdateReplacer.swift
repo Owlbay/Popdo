@@ -9,7 +9,7 @@ import Updates
         var isSameVolume: @Sendable (URL, URL) -> Bool = UpdateDisk.isSameVolume
         var copy: @Sendable (URL, URL) throws -> URL = { try UpdateDisk.copy($0, beside: $1) }
         var flush: @Sendable (URL) throws -> Void = UpdateDisk.flush
-        var verify: @Sendable (StagedUpdate, URL) throws -> Void = { try $0.verify(at: $1) }
+        var verify: @Sendable (StagedUpdate, URL) async throws -> Void = { try await $0.verify(at: $1) }
         var swap: @Sendable (URL, URL) throws -> Void = UpdateDisk.swap
         var codeHash: @Sendable (URL) -> Data? = UpdateDisk.codeHash
 
@@ -68,7 +68,7 @@ import Updates
         do {
             if !steps.isSameVolume(package, place.app) {
                 package = try steps.copy(package, place.app)
-                try steps.verify(staged, package)
+                try await steps.verify(staged, package)
             }
             try steps.flush(package)
             return Job(staged: staged, package: package, ticket: ticket, current: steps.codeHash(place.app))
@@ -126,7 +126,7 @@ import Updates
         return true
     }
     @concurrent private func codeHash(_ package: URL) async -> Data? { steps.codeHash(package) }
-    @concurrent private func verify(_ job: Job) async throws { try steps.verify(job.staged, job.package) }
+    @concurrent private func verify(_ job: Job) async throws { try await steps.verify(job.staged, job.package) }
     /// 系统可能会停下来问用户，不能占着主线程。
     @concurrent private func swap(_ job: Job) async throws { try steps.swap(place.app, job.package) }
 

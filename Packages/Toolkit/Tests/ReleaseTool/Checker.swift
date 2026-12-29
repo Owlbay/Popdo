@@ -39,7 +39,7 @@ enum Checker {
         guard manifest.archive == name else { throw Stop("清单写的压缩包是 \(manifest.archive)，目录里是 \(name)") }
         guard manifest.size == packed.count, manifest.sha256 == Data(SHA256.hash(data: packed)) else { throw Stop("\(name) 的大小或 SHA-256 与清单不符") }
 
-        do { try manifest.verifyPackage(at: app.url) } catch {
+        do { try manifest.inspectPackage(at: app.url) } catch {
             throw Stop(error == .brokenCode ? "应用的代码签名不完整。解开压缩包，用 codesign --verify --deep --strict -vv 看是哪个文件"
                 : "应用包的标识、版本或构建号不对，或不含 arm64：包里是 \(app.identifier) \(app.version)（\(app.build)），清单是 local.popdo.app \(manifest.version)（\(manifest.build)）")
         }
