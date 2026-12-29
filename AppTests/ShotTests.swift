@@ -313,22 +313,9 @@ private struct TwoTone: StillCapture {
 
     @Test(arguments: [1024.0, 1280]) func 全部组件开着_都摆在外面_次序照规格_没有更多(_ width: Double) async throws {
         self.width = width
-        try await app.runtime.disable(["capture.shelf"])   // 画板上没有拖放架，它另查
         let task = try await open(), bar = try #require(overlay?.toolbar)
         #expect(buttons.map(\.toolTip) == Self.tools + ["取消（Esc）", "复制（⏎）"])
         #expect(bar.frame.width <= 1004 && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
-        session?.close()
-        _ = await task.value
-    }
-    /// 默认关的拖放架开了，多一个按钮，排在「钉住」后面：1024 宽放不下，两个延时重拍收进「更多」；1280 宽都还在外面。
-    @Test(arguments: [(1024.0, 1004.0), (1280, 1015)]) func 拖放架也开着_排在钉住后面_窄屏重拍收进更多(_ width: Double, _ most: Double) async throws {
-        self.width = width
-        var tools = Self.tools
-        tools.insert("放上拖放架", at: try #require(tools.firstIndex(of: "钉住")) + 1)
-        if width == 1024 { tools = tools.dropLast(2) + ["更多"] }
-        let task = try await open(), bar = try #require(overlay?.toolbar)
-        #expect(buttons.map(\.toolTip) == tools + ["取消（Esc）", "复制（⏎）"])
-        #expect(bar.frame.width <= most && overlay!.bounds.insetBy(dx: 10, dy: 10).contains(bar.frame), "\(bar.frame)")
         session?.close()
         _ = await task.value
     }

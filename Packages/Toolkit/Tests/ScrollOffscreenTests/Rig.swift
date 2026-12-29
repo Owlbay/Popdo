@@ -32,14 +32,11 @@ import WorkBudget
     var offers: [ActionDescriptor] = []
     /// 设了就停在交出去的那一刻。
     var gate: Gate?
-    /// 对方没办成。
-    var error: ActionError?
     private(set) var calls: [(action: ActionID, entry: EntryID, height: Int)] = []
-    func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] { offers.filter { $0.entries.contains(entry) && $0.accepts.contains(kind) } }
+    func actions(at entry: EntryID, for kind: Content.Kind, target: ScreenTarget?) -> [ActionDescriptor] { entry == .resultPanel ? offers.filter { $0.accepts.contains(kind) } : [] }
     func perform(_ action: ActionID, at entry: EntryID, input: Content, version: ContentVersion?, target: ScreenTarget?) async throws(ActionError) -> Content {
         if case .image(let image) = input { calls.append((action, entry, image.height)) }
         await gate?.wait()
-        if let error { throw error }
         return .empty
     }
 }

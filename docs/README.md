@@ -4,7 +4,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [能力测试清单](status/device-tests.md) | 真机上要测的 155 项，逐项写做法与结果 |
+| [能力测试清单](status/device-tests.md) | 真机上要测的 148 项，逐项写做法与结果 |
 | [待办](status/backlog.md) | 想做但没排期的 |
 | [分阶段检查](../scripts/stage-reports/README.md) | 体积、内存、CPU 与唤起耗时怎么测，附 [T07 报告](../scripts/stage-reports/T07.md) |
 | [多语言的检查与脚本](../scripts/languages/README.md) | 界面句子怎样取字、并表、出图对比 |
@@ -27,7 +27,6 @@
 | [界面改版](../specs/interface/spec.md) | 名称、图标、界面与用词 |
 | [水印](../specs/watermark/spec.md) | 在图上铺一层自己的文字 |
 | [贴图上直接编辑](../specs/pin-editing/spec.md) | 不另开窗口，在贴图上标注 |
-| [截图拖放架](../specs/capture-shelf/spec.md) | 缩略图留在屏幕边上，拖到别处 |
 | [多语言](../specs/multilingual/spec.md) | 中文与英文，[译名表](../specs/multilingual/glossary.md) |
 | [搜索](../specs/search-navigation/spec.md)、[搜索补充](../specs/search-extras/spec.md) | 分类、逐层浏览、筛选、固定 |
 | [搜索模式](../specs/search-modes/spec.md) | 应用、文件等模式，Tab 切换，设置里选用与排序 |

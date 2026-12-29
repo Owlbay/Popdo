@@ -93,10 +93,9 @@ import Testing
         #expect(Self.inputCalls(in: "event.post(tap: .cghidEventTap)", isScrollService: false, isInsertion: false).isEmpty)
     }
 
-    /// 能装全局监听的就这四处（快捷键整表规格第 8 节）。多一处，就多一个能看到用户在别的应用里做什么的地方。
+    /// 能装全局监听的就这三处（快捷键整表规格第 8 节）。多一处，就多一个能看到用户在别的应用里做什么的地方。
     static let monitorHome = "Packages/Toolkit/Sources/Services/CommandHold/ModifierMonitor.swift"
-    static let monitorFiles: Set = [monitorHome, "Packages/Toolkit/Sources/Plugins/Windows/Layout/System/PointerEvents.swift", "App/ContentIntake/PanelDismissal.swift",
-                                    "Packages/Toolkit/Sources/Plugins/Capture/Shelf/ShelfEnvironment.swift"]
+    static let monitorFiles: Set = [monitorHome, "Packages/Toolkit/Sources/Plugins/Windows/Layout/System/PointerEvents.swift", "App/ContentIntake/PanelDismissal.swift"]
     /// 长按 ⌘ 的那个监听不合规矩的地方：掩码只有修饰键变化，不收按键，不用拦截器（KEY-04）。
     static func monitorFaults(in text: String) -> [String] {
         let calls = text.ranges(of: "addGlobalMonitorForEvents").count, narrow = text.ranges(of: "addGlobalMonitorForEvents(matching: .flagsChanged)").count

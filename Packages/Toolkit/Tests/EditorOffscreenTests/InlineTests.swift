@@ -40,13 +40,13 @@ final class PinHost: NSWindow {
     var area = PinSpot.area
     private(set) var shown = 0
 
-    init(_ frame: CGRect = CGRect(x: 300, y: 300, width: 200, height: 150), handoff: Offers? = nil) throws {
+    init(_ frame: CGRect = CGRect(x: 300, y: 300, width: 200, height: 150)) throws {
         _ = NSApplication.shared
         host = PinHost(frame)
         let owner = Owner(component: "capture.editor", ledger: ledger), files = files, clipboard = clipboard
         self.owner = owner; files.owner = owner; clipboard.owner = owner
         component = try EditorComponent(context: ComponentContext(owner: owner) { id in
-            switch id { case Capability.clipboard.id: clipboard as any Clipboard; case Capability.imageFiles.id: files as any ImageFiles; case Capability.handoff.id: handoff; default: nil }
+            switch id { case Capability.clipboard.id: clipboard as any Clipboard; case Capability.imageFiles.id: files as any ImageFiles; default: nil }
         })
         component.locate = { [weak self] target in self.flatMap { spot in spot.isConnected ? spot.hosts[target].map { ($0, spot.area) } : nil } }
         // 正式的写法再加上拿键盘；贴图是替身，挂上去也不会显示。

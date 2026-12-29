@@ -37,7 +37,7 @@ import Foundation
     private let ownEntries: Set<EntryID>
     private static let hostEntries: Set<EntryID> = [.menu, .search, .hotkey, .settings, .resume]
     /// 任何组件都能以它们的名义交接。
-    private static let handoffEntries: Set<EntryID> = [.selectionToolbar, .editorToolbar, .pinMenu, .pinInline, .resultPanel, .pipeline, .captured]
+    private static let handoffEntries: Set<EntryID> = [.selectionToolbar, .editorToolbar, .pinMenu, .pinInline, .resultPanel, .pipeline]
     private static let unattended: Set<EntryID> = [.settings, .resume]
     /// 后台恢复时没有人在场，不能采集、外发或控制别的应用。监听剪贴板要靠它恢复，所以读剪贴板不在内。
     private static let forbiddenOnResume: Set<ActionDescriptor.Effect> =

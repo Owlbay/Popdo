@@ -46,7 +46,6 @@ private final class CountedFeed: PasteboardFeed {
         "capture.shot capture on CaptureShot",
         "capture.editor capture on CaptureEditor",
         "capture.pin capture on CapturePin",
-        "capture.shelf capture off CaptureShelf",
         "capture.scroll capture off CaptureScroll",
         "phrases.list phrases on PhrasesList",
         "clipboard.history clipboard off ClipboardHistory",

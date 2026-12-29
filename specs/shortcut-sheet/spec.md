@@ -323,7 +323,7 @@ stateDiagram-v2
   - 按住显示：面板不能成为键盘窗口；松开收起；命令中心里没有留下会话；
   - 开关默认关，关着时 `wantsResume` 为假；读旧的存储（只有各组展开与否）得到关；
   - 收起后不持有快照、订阅与定时器。
-- [x] 运行 `swift test --package-path Packages/Toolkit --filter ContractsTests`，期望通过，包含新加的一条：`addGlobalMonitorForEvents` 只出现在列出的四个文件里（第四处是截图拖放架，只听指针移动），`CommandHold` 那一处的掩码只有 `.flagsChanged`。
+- [x] 运行 `swift test --package-path Packages/Toolkit --filter ContractsTests`，期望通过，包含新加的一条：`addGlobalMonitorForEvents` 只出现在列出的三个文件里，`CommandHold` 那一处的掩码只有 `.flagsChanged`。
 - [x] 运行 `python3 docs/design/show.py f_sheet`，期望七张都是「正常」。
 - [x] 运行 `xcodebuild -scheme Popdo -destination 'platform=macOS,arch=arm64' build`，期望 `BUILD SUCCEEDED`；`-only-testing:AppTests/全部快捷键接入` 通过，包含：长按开关关着启动后没有实例；打开后有实例且「正在运行」页有一行；关掉后监听撤掉。
 - [ ] 人工（在用户指定的时间）：参考图那种规模的应用一屏放完；长按 ⌘ 出现，直接按 S 能存盘，松开收起；平常的 ⌘C、⌘Tab、⌘ 加点按不误弹；从别的应用打开再按 Esc，接着能打字。

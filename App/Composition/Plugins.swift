@@ -22,7 +22,6 @@ extension Composition {
         .shot,
         .editor,
         .pin,
-        .shelf,
         .scroll,
         .phrasesList,
         .clipboardHistory,
