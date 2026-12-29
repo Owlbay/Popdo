@@ -694,6 +694,11 @@ T29 只照抄这张表。中文是 `Config/App.xcconfig` 与 `Config/App-Info.pl
 | 翻译所选文字 | Translate Selected Text | 系统「服务」菜单 | `App-Info.plist` 的 `NSServices`，`translateSelection` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
 | 钉住所选文字 | Pin Selected Text | 系统「服务」菜单 | `App-Info.plist` 的 `NSServices`，`pinSelection` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
 | 在 Popdo 里搜索 | Search in Popdo | 访达里选中文件夹时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`searchFolder` | `ServicesMenu.xcstrings` | 搜索合进来后加的，T29 补 |
+| 用 Popdo 处理… | Use Popdo… | 访达里选中一个文件时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`handleFile` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
+| 用 Popdo 编辑 | Edit with Popdo | 访达里选中一个图片时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`editImage` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
+| 用 Popdo 提取文字 | Extract Text with Popdo | 访达里选中一个图片时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`readImageText` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
+| 用 Popdo 钉住 | Pin with Popdo | 访达里选中一个图片时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`pinImage` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
+| 用 Popdo 转成动图 | Convert to GIF with Popdo | 访达里选中一个视频时的「服务」菜单 | `App-Info.plist` 的 `NSServices`，`convertVideo` | `ServicesMenu.xcstrings` | 键就是中文原文，`default` 不改 |
 | 列出你打开的文件夹里有什么，不上传。 | Popdo lists what’s in the folders you open. Nothing is uploaded. | 授权窗里访问桌面、文稿、下载、外置磁盘、网络磁盘的用途 | `INFOPLIST_KEY_NS…UsageDescription` 五条 | `InfoPlist.xcstrings` 的五个同名键 | 同上，五处同一句 |
 
 ## 5 与规格草案不同的地方

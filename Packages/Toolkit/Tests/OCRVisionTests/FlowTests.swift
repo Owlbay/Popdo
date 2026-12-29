@@ -85,6 +85,18 @@ import ToolkitTestSupport
         desk.model.copy()
         #expect(await eventually { desk.clipboard.texts == ["别人的\n第二行"] } && desk.engine.calls.count == calls)
     }
+    @Test func 系统服务交来图片与文件_照样开窗识别_别的动作进不来() async throws {
+        let desk = Desk(), image = try desk.image()
+        try await desk.bench.run(OcrID.recognize, from: .service, input: .file(FileRef(URL(filePath: "/dev/null/报错.png"), grant: .service)))
+        #expect(desk.model.origin == .file("报错.png"))
+        try await desk.bench.run(OcrID.recognize, from: .service, input: .image(image))
+        image.release()
+        #expect(desk.model.origin == .other && desk.windows.count == 2)
+        for action in OcrComponent.manifest.actions {
+            let kinds = Content.Kind.allCases.filter { desk.bench.router.availability(of: action.id, kind: $0, from: .service) == nil }
+            #expect(Set(kinds) == (action.id == OcrID.recognize ? [.image, .file] : []), "\(action.id)")
+        }
+    }
     @Test func 同一个来源再交来_用原来那扇窗_没改过就不重认() async throws {
         let desk = Desk(), source = ContentSource(), model = try await desk.review(version: source.current)
         model.setText("改过", of: 0)

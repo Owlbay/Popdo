@@ -309,11 +309,14 @@ public struct SearchBatch: Sendable {
     /// 同上，多知道现在的位置标签，逐字打路径时才接得下去。默认当作没有位置，调用上面那个。
     /// 答复里有位置标签就替换 `place`；只吃掉文字、位置不变的（单独一个 `/`），把 `place` 原样放回 `tokens`，`tokens` 是空的等于没有可提的。
     nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)?
+    /// 只看这一个文件的标签。不收文件的来源用默认实现，返回 nil。只由地址拼出标签，不看磁盘，所以同样是静态的，不创建实例。
+    nonisolated static func token(_ source: String, for file: URL) -> SearchToken?
     /// 面板收起：丢掉缓存、关只读连接。
     func searchEnded(_ session: UUID)
 }
 extension SearchProviding {
     public nonisolated static func lift(_ source: String, _ text: String) -> (tokens: [SearchToken], rest: String)? { nil }
     public nonisolated static func lift(_ source: String, _ text: String, at place: SearchToken?) -> (tokens: [SearchToken], rest: String)? { lift(source, text) }
+    public nonisolated static func token(_ source: String, for file: URL) -> SearchToken? { nil }
     public func searchEnded(_ session: UUID) {}
 }

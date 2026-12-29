@@ -6,6 +6,10 @@ import Contracts
     func openSearch(); func openSettings(); func openPlugins(); func openWelcome(); func quit()
     /// 打开搜索并停在这个文件夹里。
     func openSearch(in place: SearchToken)
+    /// 打开搜索，只看这一个文件，动作列表直接展开。
+    func openSearch(on file: SearchToken)
+    /// 没有来源答得了时：打开面板，照拖进来的样子看这个文件。
+    func openIntake(_ file: FileRef)
     /// 打开设置并停在这一页；还没有这一页时只打开设置。
     func openSettings(at page: String)
     /// 打开「关于」页并开始检查更新。

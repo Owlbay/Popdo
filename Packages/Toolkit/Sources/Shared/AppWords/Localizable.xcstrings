@@ -203,6 +203,17 @@
         }
       }
     },
+    "「%@」还没下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” isn’t downloaded yet"
+          }
+        }
+      },
+      "comment" : "占位是文件名，文件还在云端"
+    },
     "「%@」在用" : {
       "localizations" : {
         "en" : {
@@ -1490,6 +1501,17 @@
           }
         }
       }
+    },
+    "一次只能处理一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One file at a time"
+          }
+        }
+      },
+      "comment" : "访达里选了几个文件，菜单项不做"
     },
     "一次只能放一个" : {
       "localizations" : {
@@ -5193,6 +5215,16 @@
         }
       }
     },
+    "用 Popdo 处理…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Popdo…"
+          }
+        }
+      }
+    },
     "用其他应用打开" : {
       "localizations" : {
         "en" : {
@@ -5570,6 +5602,16 @@
         }
       }
     },
+    "系统设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Settings…"
+          }
+        }
+      }
+    },
     "组合键不可用" : {
       "localizations" : {
         "en" : {
@@ -5904,6 +5946,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings can’t be read"
+          }
+        }
+      }
+    },
+    "访达右键菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder Context Menu"
           }
         }
       }
