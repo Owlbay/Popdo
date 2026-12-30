@@ -28,6 +28,8 @@ import SwiftUI
     var beep: () -> Void = { NSSound.beep() }
     /// 拿回键盘。会把面板放上屏幕，测试里换掉。
     lazy var regain: () -> Void = { [weak self] in self?.makeKeyAndOrderFront(nil) }
+    /// 面板正摆在屏幕上。测试里不真的上屏，换掉。
+    lazy var isOnScreen: () -> Bool = { [weak self] in self?.isVisible == true }
     /// 把一行拖出去。会真的开始拖动，测试里换掉。
     lazy var lift: (NSDraggingItem, NSEvent) -> Void = { [weak self] item, event in
         guard let self else { return }
@@ -164,8 +166,9 @@ import SwiftUI
     }
     override var canBecomeKey: Bool { true }
 
-    /// 正看着交入的内容时再按一次热键是收起：那时面板可能没有键盘，Esc 送不到。
-    func present() { if isOpen, intake?.isShowing == true { dismiss() } else { raise() } }
+    /// 看得见时再按一次热键是收起（用户 2026-12-30 定），有没有键盘都一样：没有键盘时 Esc 送不到。
+    /// 看不见的照旧叫出来：给拖出去的让开着，或等文件面板时撤下了。正看着交入的内容时一律收起。
+    func present() { if isOpen, intake?.isShowing == true || isOnScreen() && !isAside { dismiss() } else { raise() } }
     /// 从外面交来一个文件夹。面板可能正开着，看着别的内容：一律换过去，Esc 回到原来的搜索。
     func present(in place: SearchToken) { handOver { _ in model.rewrite("", [place]) } }
     /// 从外面交来一个文件：只看它，动作列表直接展开。
