@@ -1,0 +1,66 @@
+# 每个 PR 和 main 的每次推送都跑。两个任务各编一遍、互不等待：
+# 包那边用 SwiftPM，应用那边用 xcodebuild，两套构建产物不通用。
+# 不跑会占屏幕的应用测试，也不跑没改到的包测试。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # 手动补跑：Actions 页面选 CI › Run workflow，或 gh workflow run ci.yml -f ref=<提交>
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 要检查的提交或分支，留空就是所选分支
+        required: false
+
+# 同一个 PR 或分支有新提交时，旧的那次不再跑完。
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # 与本机开发用的 Xcode 一致；xcode-27 默认的是 27.1。
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  package:
+    name: 包检查与改到的测试
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          # 要拿本次改动和它之前的提交比，浅克隆里没有那个提交。
+          fetch-depth: 0
+      - name: 依赖方向、用词、多语言、组件清单
+        run: make check
+      - name: 改到的测试目标
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          # PR 检出的是合并提交，合并进 main 的也是：第一个父提交就是改动之前。
+          # 直接推到 main 的可能一次带几个提交，用推送前的位置。
+          base='HEAD^1'
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base=$BEFORE; fi
+          targets=$(git diff --name-only "$base" HEAD -- Packages/Toolkit/Tests | cut -d/ -f4 | sort -u | paste -sd'|' -)
+          echo "改到的测试目标：${targets:-无}"
+          if [ -n "$targets" ]; then make test T="$targets"; fi
+
+  app:
+    name: 应用与应用测试能编译
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      # 参数与 Makefile 的 XCB 一致；只编不跑，应用测试多数要占屏幕和系统权限。
+      - name: 编译应用和应用测试
+        run: >
+          xcodebuild -quiet -scheme Popdo -destination 'platform=macOS,arch=arm64' ARCHS=arm64
+          -derivedDataPath build/DerivedData build-for-testing
