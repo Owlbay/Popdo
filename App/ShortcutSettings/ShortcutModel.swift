@@ -66,6 +66,7 @@ struct ShortcutBatch: Identifiable {
 
     /// 按功能分组，恢复默认以它为单位。
     private(set) var groups: [ShortcutGroup] = []
+    private var rowsByID: [ActionID: ShortcutRow] = [:]
     /// 同样的行按类别分组，页面照它显示。
     private(set) var categories: [ShortcutGroup] = []
     /// 固定按键与可改绑动作的次序，由清单定，不会变。不等 `refresh`：快捷键目录也用这两份，那时设置窗口可能一次都没开过。
@@ -162,7 +163,11 @@ struct ShortcutBatch: Identifiable {
         let bindable = bindable
         checkSuggestions(bindable.map(\.id))
         let fresh = features(bindable)
-        if fresh != groups { groups = fresh; categories = categorized(fresh) }
+        if fresh != groups {
+            rowsByID = Dictionary(fresh.flatMap(\.rows).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            groups = fresh
+            categories = categorized(fresh)
+        }
 
         let known = Set(bindable.map(\.id))
         let lost = hotkeys.bindings.filter { !known.contains($0.key) }.sorted { $0.key < $1.key }.map { OrphanShortcut(id: $0.key, combo: $0.value.combo) }
@@ -257,12 +262,13 @@ struct ShortcutBatch: Identifiable {
 
     // MARK: 读取
 
-    func row(_ id: ActionID) -> ShortcutRow? { groups.lazy.flatMap(\.rows).first { $0.id == id } }
+    func row(_ id: ActionID) -> ShortcutRow? { rowsByID[id] }
     /// 有没有保存过的键按了没用，侧栏据此画三角。与各行写的是同一个判断。
     var hasConflict: Bool { groups.contains { $0.rows.contains { if case .conflicted = $0.status { true } else { false } } } }
     /// 按动作名、别名、功能名或组合键查找。
     var visibleGroups: [ShortcutGroup] {
-        categories.compactMap { group in
+        if query.isEmpty { return categories }
+        return categories.compactMap { group in
             var group = group
             group.rows.removeAll { row in
                 let origins = [catalog.plugin(of: row.component).flatMap(catalog.plugin)?.title, catalog.component(row.component)?.title].compactMap(\.self)
@@ -272,7 +278,8 @@ struct ShortcutBatch: Identifiable {
         }
     }
     var visibleFixed: [FixedKeyGroup] {
-        fixed.compactMap { group in
+        if query.isEmpty { return fixed }
+        return fixed.compactMap { group in
             var group = group
             group.rows.removeAll { !matches(catalog.action($0.id), origins: [group.title], combos: $0.combos) }
             return group.rows.isEmpty ? nil : group

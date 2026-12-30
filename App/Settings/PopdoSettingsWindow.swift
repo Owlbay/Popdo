@@ -92,21 +92,22 @@ struct PopdoSettingsView: View {
     /// 不用 `navigationTitle`：它会把藏起来的标题栏文字又显示出来。
     let setTitle: (String) -> Void
     var body: some View {
+        let current = model.current, mark = model.mark
         HStack(spacing: 0) {
             SidebarView(model: model)
             ScrollViewReader { scroll in
                 Group {
-                    if model.isPresented, let page = model.current { page.content().id(page.id) }
+                    if model.isPresented, let page = current { page.content().id(page.id) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .task(id: model.mark) { if let mark = model.mark { scroll.scrollTo(mark) } }   // 换页时等新页摆好再滚
+                .task(id: mark) { if let mark { scroll.scrollTo(mark) } }   // 换页时等新页摆好再滚
             }
-            .environment(\.searchMark, model.mark)
+            .environment(\.searchMark, mark)
             .background(.page)
         }
-        .background { if let title = model.current?.title { TitleSetter(title: title, set: setTitle) } }
+        .background { if let title = current?.title { TitleSetter(title: title, set: setTitle) } }
         // 与系统各应用一致的查找键。
-        .background { if model.current?.hasFind != true { Button(tr("查找")) { model.find() }.keyboardShortcut("f").hidden() } }
+        .background { if current?.hasFind != true { Button(tr("查找")) { model.find() }.keyboardShortcut("f").hidden() } }
     }
 }
 

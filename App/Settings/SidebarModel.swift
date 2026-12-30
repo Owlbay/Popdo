@@ -1,4 +1,5 @@
 import AppWords
+import Dispatch
 import Contracts
 import Observation
 
@@ -18,8 +19,8 @@ struct SidebarRow: Identifiable {
         }
     }
 
-    var query = "" { didSet { dropMissingHit() } }
-    var filter = Filter.all { didSet { dropMissingHit() } }
+    var query = "" { didSet { pending = nil; dropMissingHit() } }
+    var filter = Filter.all { didSet { pending = nil; dropMissingHit() } }
     /// 窗口关掉后只是藏起来，页面要自己拆掉：否则它会一直跟着状态变化刷新、读占用（A30）。
     private(set) var isPresented = false
     /// 变大一次，查找框就取得焦点。
@@ -27,6 +28,7 @@ struct SidebarRow: Identifiable {
     /// 同上，列表取得焦点。
     private(set) var listRequests = 0
     private var page: String?
+    private var pending: SidebarRow.ID?
     /// 在查找结果里选中的组件或动作。
     private var hit: AnyHashable?
     /// 这次开窗后看过的页：不再常驻了也留到关窗，免得正看着的「功能」总页在恢复正常的那一刻消失。
@@ -35,9 +37,25 @@ struct SidebarRow: Identifiable {
 
     init(entries: @escaping () -> [SidebarEntry]) { source = entries }
 
+    /// 换页只改选中项，不重建每个插件的动作与搜索别名。开关、权限等实际依赖改变时失效。
+    @ObservationIgnored private var cachedPages: [SidebarEntry]?
+    private var pages: [SidebarEntry] {
+        guard isPresented else { return source() }
+        access(keyPath: \.pages)
+        if let cachedPages { return cachedPages }
+        let result = withObservationTracking { source() } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.withMutation(keyPath: \.pages) { self.cachedPages = nil }
+            }
+        }
+        cachedPages = result
+        return result
+    }
+
     /// 上段在前，下段在后，各段内按给的次序。
     var entries: [SidebarEntry] {
-        let shown = source().filter { $0.isListed || visited.contains($0.id) }
+        let shown = pages.filter { $0.isListed || visited.contains($0.id) }
         return shown.filter { $0.section == .general } + shown.filter { $0.section == .feature }
     }
     /// 正显示的页。它可以不在侧栏里，例如筛选把它藏起来了。
@@ -70,12 +88,24 @@ struct SidebarRow: Identifiable {
     /// 筛选项旁边的数，按功能计。
     func count(_ filter: Filter) -> Int { entries.count { $0.section == .feature && filter.matches($0) } }
 
-    var selection: SidebarRow.ID? {
+    var selection: SidebarRow.ID? { selection(in: rows) }
+    func selection(in rows: [SidebarRow]) -> SidebarRow.ID? {
+        if let pending, rows.contains(where: { $0.id == pending }) { return pending }
         guard let current else { return nil }
-        let id = hit.map { .hit(page: current.id, mark: $0) } ?? SidebarRow.ID.page(current.id)
-        return rows.contains { $0.id == id } ? id : nil
+        let selected = hit.map { .hit(page: current.id, mark: $0) } ?? SidebarRow.ID.page(current.id)
+        return rows.contains { $0.id == selected } ? selected : nil
+    }
+    /// 列表的鼠标事件只更新高亮。等事件返回再装右页，连按方向键时只装最后选中的页。
+    func selectFromList(_ id: SidebarRow.ID) {
+        guard pending != id else { return }
+        pending = id
+        DispatchQueue.main.async { [weak self] in
+            guard let self, pending == id else { return }
+            select(id)
+        }
     }
     func select(_ id: SidebarRow.ID) {
+        pending = nil
         switch id {
         case .page(let page): go(to: page); hit = nil
         case .hit(let page, let mark): go(to: page); hit = mark
@@ -83,7 +113,7 @@ struct SidebarRow: Identifiable {
     }
     private func go(to page: String) {
         self.page = page
-        if isPresented { visited.insert(page) }
+        if isPresented, !visited.contains(page) { visited.insert(page) }
     }
     /// 要在当前页里标出的那一块。只因组件或动作命中才列出来的页，选中页本身时标第一个命中的（画板 BaseFilterFind）。
     var mark: AnyHashable? {
@@ -106,11 +136,12 @@ struct SidebarRow: Identifiable {
 
     /// - Parameter page: nil 保持上次停留的页。
     func open(_ page: String?) {
+        pending = nil
         isPresented = true
         if let current { go(to: current.id) }   // 没选过页时停在第一页；记下来，开着的时候前面多出一页也不会跳走
-        guard let page, source().contains(where: { $0.id == page }) else { return }
+        guard let page, pages.contains(where: { $0.id == page }) else { return }
         clear()   // 免得要去的那一页被筛掉，侧栏里看不见
         select(.page(page))
     }
-    func close() { isPresented = false; visited = []; clear() }
+    func close() { isPresented = false; cachedPages = nil; visited = []; clear() }
 }
