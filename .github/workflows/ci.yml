@@ -1,12 +1,20 @@
-# 每个 PR 和 main 的每次推送都跑。两个任务各编一遍、互不等待：
+# 每个 PR 和 main 的每次推送都跑，只改文档的不跑。两个任务各编一遍、互不等待：
 # 包那边用 SwiftPM，应用那边用 xcodebuild，两套构建产物不通用。
 # 不跑会占屏幕的应用测试，也不跑没改到的包测试。
 name: CI
 
 on:
+  # 两处的 paths 要一样。make check 会读用词表，所以它不算文档。
   pull_request:
+    paths: &code
+      - '**'
+      - '!docs/**'
+      - '!specs/**'
+      - '!**.md'
+      - 'specs/multilingual/glossary.md'
   push:
     branches: [main]
+    paths: *code
   # 手动补跑：Actions 页面选 CI › Run workflow，或 gh workflow run ci.yml -f ref=<提交>
   workflow_dispatch:
     inputs:
@@ -25,6 +33,15 @@ permissions:
 env:
   # 与本机开发用的 Xcode 一致；xcode-27 默认的是 27.1。
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  # 构建只认修改时间，刚检出的文件时间都是新的，存下的产物会整个作废。
+  # 把每个文件的时间定成由内容算出的固定值：内容不变就不重编，内容变了一定重编。
+  PIN_MTIME: |
+    import os, sys
+    for entry in sys.stdin.buffer.read().split(b"\0"):
+        if entry:
+            meta, path = entry.split(b"\t", 1)
+            stamp = 1_000_000_000 + int(meta.split()[1][:7], 16)
+            os.utime(path, (stamp, stamp), follow_symlinks=False)
 
 jobs:
   package:
@@ -37,6 +54,14 @@ jobs:
           ref: ${{ inputs.ref }}
           # 要拿本次改动和它之前的提交比，浅克隆里没有那个提交。
           fetch-depth: 0
+      - name: 固定文件修改时间
+        run: git ls-files -s -z | python3 -c "$PIN_MTIME"
+      # 每次运行存一份，下次从最近的一份接着编。workflow 改了就从零开始。
+      - uses: actions/cache@v6
+        with:
+          path: Packages/Toolkit/.build
+          key: package-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: package-${{ hashFiles('.github/workflows/ci.yml') }}-
       - name: 依赖方向、用词、多语言、组件清单
         run: make check
       - name: 改到的测试目标
@@ -59,6 +84,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
+      - name: 固定文件修改时间
+        run: git ls-files -s -z | python3 -c "$PIN_MTIME"
+      - uses: actions/cache@v6
+        with:
+          path: build/DerivedData
+          key: app-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: app-${{ hashFiles('.github/workflows/ci.yml') }}-
       # 参数与 Makefile 的 XCB 一致；只编不跑，应用测试多数要占屏幕和系统权限。
       - name: 编译应用和应用测试
         run: >
