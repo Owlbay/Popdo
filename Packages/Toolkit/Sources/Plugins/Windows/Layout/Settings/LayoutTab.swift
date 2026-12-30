@@ -6,9 +6,9 @@ import Words
 /// 「布局」：每个动作的示意图与键帽，下面是循环与间距。
 struct LayoutTab: View {
     let model: LayoutSettingsModel
+    var reduceMotion = false
     /// 格子里的名称。测试换成别的语言来量。
     var title: (LayoutAction) -> String = { $0.title() }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var gridWidth: CGFloat = 0
     /// 有过三角的格子，和那时键的状况。正在录入或没录成时不报冲突，键却没有变：照样留着三角的宽，免得一点录入整张网格就重排。
     @State private var marked: [LayoutAction: LayoutSettingsModel.KeyState] = [:]
