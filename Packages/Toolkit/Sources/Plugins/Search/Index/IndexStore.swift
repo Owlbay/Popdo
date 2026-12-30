@@ -153,14 +153,37 @@ actor IndexStore {
             for id in added { if let root = roots[id], isInCache(root), let entry = try find(root, database)?.entry { try put(entry, deep: true, database) } }
             // 规则可能是在组件关着时改的，所以记在库里比。
             let rules = String(decoding: (try? JSONEncoder().encode(excludes)) ?? Data(), as: UTF8.self)
-            if try database.first("select value from meta where key = 'excludes'", read: { $0.text(0) }) != rules {
-                for root in roots.values where root.entry != 0 { try put(root.entry, deep: true, database) }
+            let previous = try database.first("select value from meta where key = 'excludes'") { $0.text(0) }
+            if previous != rules {
+                try reviewExcludes(previous, excludes, database)
                 try database.run("insert into meta values('excludes', ?) on conflict(key) do update set value = excluded.value", .text(rules))
             }
             try reviewRules(off: off, database)
             try retryUnreadable(database)
             let starts = try start(feeds, database)
             return (try report(database, isFull: true), starts)
+        }
+    }
+    /// 只增删绝对路径时，核对它的父目录即可。目录消失会连带移出整棵子树，恢复则照新目录扫描。
+    /// 旧规则读不出、卷离线或上级拼写对不上时，仍对相应的树做完整核对。
+    private func reviewExcludes(_ previous: String?, _ rules: [ExcludeRule], _ database: Database) throws {
+        let old = previous.flatMap { try? JSONDecoder().decode([ExcludeRule].self, from: Data($0.utf8)) }
+        let changes = Set(old ?? []).symmetricDifference(rules)
+        let paths = changes.compactMap { if case .path(let path) = $0 { path } else { nil } }
+        for root in roots.values where root.entry != 0 {
+            guard old != nil, changes.count == paths.count, let path = plans[root.key]?.path else {
+                try put(root.entry, deep: true, database)
+                continue
+            }
+            let base = path == "/" ? "" : path
+            for target in paths where target.lowercased().hasPrefix(base.lowercased() + "/") {
+                guard let parts = Relative.parts(target, below: base),
+                      let parent = try database.walk(from: root.entry, Array(parts.dropLast())) else {
+                    try put(root.entry, deep: true, database)
+                    break
+                }
+                try put(parent, deep: false, database)
+            }
         }
     }
     /// 位置只差大小写：还是那个目录，行都留着，换个写法再核对一遍。

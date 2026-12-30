@@ -156,6 +156,26 @@ import ToolkitTestSupport
         #expect(await bench.until { bench.status(id).display != .current })
         #expect(try await counts(.folders, 10).counts[.folders]?.isExact == false)
     }
+    @Test func 增删排除路径只核对相应父目录_同名目录仍可搜索() async throws {
+        let parent = work + "/文稿", target = parent + "/草稿", other = "/资料/备份"
+        for folder in [target, parent + "/草稿箱", other + "/草稿"] { world.make(folder + "/笔记.txt") }
+        bench.add(work); bench.add(other)
+        #expect(await bench.settled())
+        world.forget()
+        bench.settings.excludes.append(.path(target))
+        bench.index.apply(bench.settings)
+        #expect(await bench.settled())
+        #expect(world.listed == [parent])
+        #expect(Set(try await bench.paths("笔记")) == [parent + "/草稿箱/笔记.txt", other + "/草稿/笔记.txt"])
+        world.forget()
+        bench.settings.excludes.removeLast()
+        bench.index.apply(bench.settings)
+        #expect(await bench.settled())
+        #expect(Set(world.listed) == [parent, target])
+        #expect(try await bench.paths("笔记").count == 3)
+        await bench.index.shutdown()
+    }
+
     @Test func 不查找的都不收_改了规则跟着变_隐藏标志也认() async throws {
         for path in [".git/config", "node_modules/a.js", "源码/主.swift", "工具.app/Contents/Info.plist", "藏着/里面.txt", "临时.tmp", "云端/没下载.mov", "挂着的盘/别人的.txt"] { world.make(work + "/" + path) }
         world.change(work + "/藏着") { $0.isHidden = true }

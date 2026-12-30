@@ -17,6 +17,7 @@ extension OSSignposter {
 /// 正式的偏好、数据目录、权限、全局键、钥匙串、剪贴板与网络只在这一个文件里出现，别处都由参数收下（包测试「正式值」逐个文件核对）。
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, Shell {
     private var lock: InstanceLock?
+    private var folderCommands: Subscription?
     private(set) var composition: Composition?
     private let focus = FocusKeeper()
     private var statusMenu: StatusMenu?
@@ -88,6 +89,7 @@ extension OSSignposter {
         if let ticket, stage == .awaited, !Self.handover.arrive(ticket) { exit(0) }
         settleUpdate(ticket, hasJustArrived: stage == .awaited, updates)
         composition.launch()
+        folderCommands = composition.listenForFolderCommands(in: Self.dataFolder.deletingLastPathComponent())
         composition.openAtLaunch(settings, atLogin: isAtLogin, reopened: CommandLine.arguments.contains(Relaunch.argument))
         RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
     }

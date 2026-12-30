@@ -90,6 +90,36 @@ final class SlowVolumes: Volumes, @unchecked Sendable {
     private func done() async { await model.work?.value; await Task.yield() }
     private func add(_ path: String) async { model.add(); fakes.files.onPick = { _ in URL(filePath: path) }; model.choose(); await done(); model.commit(); await done() }
 
+    @Test func 工具只改命中的目录且不覆盖较新的偏好() async throws {
+        await add("/资料/工作")
+        await add("/资料/设计")
+        let roots = saved.roots
+        try FilesSettings.edit(context.preferences) { $0.searchesContent = true }
+        let pause = FolderCommand(.pause, path: "/资料/工作")
+        let result = await pause.apply(to: context)
+        #expect(result.changed == true && result.id == roots.first?.id)
+        #expect(saved.searchesContent && saved.roots.map(\.isPaused) == [true, false])
+        let again = await pause.apply(to: context)
+        #expect(again.changed == false)
+        let wrong = await FolderCommand(.remove, path: "/资料", confirm: true).apply(to: context)
+        let missing = await FolderCommand(.remove, path: "/资料/工作").apply(to: context)
+        #expect(wrong.error == "root_not_found" && missing.error == "confirmation_required")
+        #expect(saved.roots.map(\.id) == roots.map(\.id))
+        let removed = await FolderCommand(.remove, path: "/资料/工作", confirm: true).apply(to: context)
+        #expect(removed.changed == true && saved.roots == Array(roots.suffix(1)))
+    }
+
+    @Test func 工具经本机端口发请求并等应用回执() async throws {
+        await add("/资料/工作")
+        let key = bench.folder.appending(path: "port")
+        try UUID().uuidString.write(to: key, atomically: true, encoding: .utf8)
+        let service = FolderControl.listen(key: key) { [context] in context }
+        let listening = try #require(service)
+        defer { listening.cancel() }
+        let reply = try await FolderCommand(.pause, path: "/资料/工作").send(key: key)
+        #expect(reply?.changed == true && saved.roots.first?.isPaused == true)
+    }
+
     @Test func 点添加并扫描才写下_取消不留_同一个目录不重复加() async {
         model.start()
         model.add()

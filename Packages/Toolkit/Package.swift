@@ -56,6 +56,7 @@ let package = Package(
             "ShortcutsMap",
             "PhrasesList",
         ]),
+        .executable(name: "popdo-mcp", targets: ["PopdoMCP"]),
         .executable(name: "stagecheck", targets: ["StageCheckTool"]),
         .executable(name: "releasetool", targets: ["ReleaseTool"]),
     ],
@@ -127,6 +128,9 @@ let package = Package(
         component("MouseScroll", path: "Mouse/Scroll", services: ["ScrollEvents", "Look"]),
         component("ShortcutsMap", path: "Shortcuts/Map", services: ["KeyDirectory", "CommandHold", "Look"]),
         component("PhrasesList", path: "Phrases/List", services: ["Look"]),
+        .executableTarget(name: "PopdoMCP",
+                          dependencies: ["Contracts", "PluginRuntime", "SearchCommon", "SearchFiles", "SearchIndex", "OCRCommon", "OCRVision"],
+                          path: "Tools/PopdoMCP"),
         // 测试替身。不列入 products，App 链接不到。
         .target(name: "ToolkitTestSupport", dependencies: [
             "Contracts", "CapabilityAccess", "CommandRouting", "PluginRuntime",

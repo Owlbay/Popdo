@@ -135,3 +135,8 @@ struct VisionEngine: OcrEngine {
         }
     }
 }
+
+/// 本机工具直接使用同一套系统取字与排版，不经过剪贴板、选区面板或外接引擎。
+package func recognizeLocalImage(_ image: ImageRef) async throws -> Recognition {
+    try await VisionEngine(workload: nil).recognize(image, region: nil, following: ContentSource().current) { _, _ in }
+}

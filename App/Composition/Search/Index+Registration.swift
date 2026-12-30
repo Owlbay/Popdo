@@ -15,3 +15,12 @@ extension Registration {
                   folder: { [data = app.data] in data.existingDirectory(for: id, kind: .cache) }, isOff: { [weak runtime = app.runtime] in runtime?.state(of: id) == .off }).follow(app.center.changes)
     })
 }
+
+extension Composition {
+    func listenForFolderCommands(in folder: URL) -> Subscription? {
+        guard !runtime.recovering else { return nil }
+        return FolderControl.listen(key: folder.appending(path: "Agent/folders")) { [weak self] in
+            self?.settingsContext(FilesComponent.manifest.id)
+        }
+    }
+}

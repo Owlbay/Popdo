@@ -246,3 +246,8 @@ struct FileMerge: Sendable {
         return all.filter { counts[$0.category, default: 0] += 1; return counts[$0.category]! <= limit }.map(\.hit)
     }
 }
+
+/// 只查独立索引时也沿用面板的名称排序，不把打开记录另作候选。
+package func rankedIndexHits(_ hits: [FileHit], query: FileQuery, settings: FilesSettings) -> [FileHit] {
+    FileMerge(hits, pinned: Set(settings.pins.map(\.place.path)), opens: settings.opens.ranks(), isByTime: query.isByTime).sorted()
+}

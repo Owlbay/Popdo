@@ -345,3 +345,75 @@ enum IndexSummary {
         }, uniquingKeysWith: { first, _ in first })
     }
 }
+
+/// 供同一包内的本机工具使用。只读现有库，不启动目录扫描、监听或 Spotlight。
+package struct ReadOnlyIndex: Sendable {
+    private let folder: URL
+    package let roots: [RootStatus]
+
+    private let excluded: [String]
+    package init(folder: URL, records: [RootRecord], excluding paths: [String]) throws {
+        self.folder = folder
+        excluded = paths.map { $0.lowercased() }
+        let volumes = SystemVolumes(), disk = SystemFileTree()
+        let facts = IndexSummary.read(in: folder)
+        if !records.isEmpty, facts.isEmpty { throw CocoaError(.fileReadUnknown) }
+        roots = records.map { record in
+            let fact = facts[record.id], volume = volumes.find(record.volume)
+            let path = volume?.path(of: record.relative)
+            let status: RootStatus.Display
+            if volume?.isLocal != true || path == nil { status = .offline }
+            else if let path, case .missing = disk.look(path) { status = .missing }
+            else if let path, !disk.canEnter(path) { status = .denied }
+            else if record.isPaused { status = .paused }
+            else if fact?.mode == Schema.Mode.rebuilding { status = .rebuilding }
+            else if fact?.mode != Schema.Mode.normal { status = .scanning }
+            else { status = .current }
+            return RootStatus(id: record.id, title: record.title, path: path, display: status, count: fact?.count ?? 0,
+                              bytes: fact?.bytes ?? 0, checkedAt: fact?.checkedAt)
+        }
+    }
+
+    private var views: [RootView] {
+        roots.compactMap { root in
+            guard !root.display.hidesResults, let path = root.path else { return nil }
+            return RootView(id: root.id, title: root.title, path: path, display: root.display, isPaused: root.display == .paused, isLocal: true)
+        }
+    }
+
+    package func search(_ query: FileQuery, limit: Int) async throws -> (hits: [FileHit], truncated: Bool) {
+        let reader = IndexReader(folder: folder, disk: SystemFileTree()), flag = StopFlag()
+        let found = try await withTaskCancellationHandler {
+            try await reader.find(query, limit: limit, in: views, by: flag)
+        } onCancel: { flag.raise() }
+        return (found.hits.filter { allows($0.path) }, found.counts.values.contains { !$0.isExact })
+    }
+
+    /// 暂停或仍在核对的目录里可能还有旧行，排除路径对工具查询和读图立即生效。
+    private func allows(_ path: String) -> Bool {
+        guard !excluded.isEmpty else { return true }
+        let name = path.lowercased()
+        return !excluded.contains { name == $0 || name.hasPrefix($0 + "/") }
+    }
+
+    /// 逐级核对库里的实际名称。文件号在读取时与已经打开的文件描述符比对，不跟随链接。
+    package func fileID(at path: String) throws -> UInt64? {
+        guard allows(path) else { return nil }
+        let roots = views
+        guard let db = try IndexReader.open(in: folder) else { return nil }
+        return try db.snapshot {
+            let tops = try RootRow.tops(of: roots, RootRow.all(in: db), in: db)
+            for (index, entry) in tops {
+                guard let base = roots[index].path else { continue }
+                let prefix = base == "/" ? "/" : base + "/"
+                guard path.hasPrefix(prefix) else { continue }
+                let parts = path.dropFirst(prefix.count).split(separator: "/").map(String.init)
+                guard let id = try db.walk(from: entry, parts) else { continue }
+                return try db.first("select inode from entry where id = ? and kind = ? and tree > 0", .int(id), .int(Schema.Kind.file)) {
+                    UInt64(bitPattern: $0.int(0))
+                }
+            }
+            return nil
+        }
+    }
+}
