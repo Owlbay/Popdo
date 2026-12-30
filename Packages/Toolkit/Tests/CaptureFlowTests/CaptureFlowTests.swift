@@ -25,8 +25,8 @@ import ToolkitTestSupport
         registrar.press(key); registrar.release(key)
         #expect(await eventually { selection.toolbar != nil })
         selection.select()
-        // 全摆在外面：编辑的十二个工具、钉住、保存与重拍、取消、复制。
-        let tools = ["pen", "highlight", "mosaic", "redact", "arrow", "line", "rectangle", "ellipse", "text", "number", "watermark", "crop"].map { "capture.editor.\($0)" }
+        // 全摆在外面：编辑工具、钉住、保存与重拍、取消、复制。
+        let tools = ["pen", "highlight", "mosaic", "redact", "arrow", "line", "rectangle", "ellipse", "text", "number", "watermark", "crop", "measure", "spotlight", "blur", "erase", "cutout", "removeWatermark"].map { "capture.editor.\($0)" }
         #expect(selection.buttons == tools + ["capture.pin.pin", "save", "retake3", "retake5", "cancel", "copy"])
         selection.click("capture.pin.pin")
         #expect(await eventually { bench.router.sessions.isEmpty })

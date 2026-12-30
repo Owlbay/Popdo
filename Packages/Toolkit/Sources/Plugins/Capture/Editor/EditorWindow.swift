@@ -67,6 +67,8 @@ final class EditorWindow: NSWindow {
     private var isRefused = false
     private var saving: Task<Void, Never>?, closing: Task<Void, Never>?
     private var isSaving = false
+    private var preparingPhoto: Task<Void, Never>?
+    private var photoService: NSSharingService?
     /// 正在选图片、读剪贴板或开新窗。
     private var opening: Task<Bool, Never>?
     /// 失败提示上的下一步，只对那一条提示有效。
@@ -88,6 +90,7 @@ final class EditorWindow: NSWindow {
         view = CanvasView(canvas); scroll = CanvasScrollView(view)
         window = EditorWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         super.init()
+        canvas.addToPhotos = { [weak self] in self?.addToPhotos() }
         window.controller = self
         window.delegate = self
         window.isReleasedWhenClosed = false
@@ -461,6 +464,9 @@ final class EditorWindow: NSWindow {
         isClosed = true
         offerChanges = nil
         [closing, saving, delivering?.task].forEach { $0?.cancel() }   // 已受理的交接由对方自己做完，这里只是不再等
+        preparingPhoto?.cancel()
+        photoService?.delegate = nil
+        photoService = nil
         copying?.task.cancel()
         opening?.cancel()
         fading?.cancel()
@@ -474,6 +480,7 @@ final class EditorWindow: NSWindow {
     }
     /// 关窗之后调用。全部结束，账本上才会归零。
     func finishWork() async {
+        await preparingPhoto?.value
         await closing?.value
         await saving?.value
         await delivering?.task.value
@@ -482,9 +489,51 @@ final class EditorWindow: NSWindow {
         await canvas.finishWork()
     }
 }
+extension EditorController: NSSharingServiceDelegate {
+    /// 只交出当下用户确认的合成图，不读取照片图库，也不覆盖原稿。
+    private func addToPhotos() {
+        guard preparingPhoto == nil, photoService == nil, window.attachedSheet == nil,
+              !canvas.isCropping, canvas.filtering == nil else { return }
+        canvas.settle()
+        let version = canvas.source.current, document = canvas.document
+        let alert = NSAlert()
+        alert.messageText = tr("将当前图片添加到「照片」？")
+        alert.informativeText = tr("这会在图库中保存一份副本，可能同步到 iCloud。请在「照片」中打开副本，点「编辑」后手动清理。可用工具取决于系统和地区。")
+        alert.addButton(withTitle: tr("取消"))
+        alert.addButton(withTitle: tr("添加副本"))
+        preparingPhoto = Task {
+            defer { preparingPhoto = nil }
+            guard await ask(alert) == .alertSecondButtonReturn, !isClosed, version.isCurrent else { return }
+            do throws(ActionError) {
+                let image = try await compose(document)
+                defer { image.release() }
+                guard !isClosed, version.isCurrent, !Task.isCancelled else { return }
+                let item = NSImage(cgImage: try image.cgImage(), size: image.pointSize)
+                guard let service = NSSharingService(named: .addToIPhoto), service.canPerform(withItems: [item]) else {
+                    throw .failed(.image, tr("「照片」不可用，请先保存图片再手动导入"))
+                }
+                photoService = service
+                service.delegate = self
+                service.perform(withItems: [item])
+            } catch { report(error, failed: tr("没有添加到「照片」")) }
+        }
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        photoService = nil
+        if !isClosed { show(.init(text: tr("已添加，请在「照片」中编辑副本"))) }
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: any Error) {
+        photoService = nil
+        if !isClosed { show(.init(text: tr("没有添加到「照片」"), isFailure: true)) }
+    }
+}
+
 @MainActor extension EditorController.Services {
     func compose(_ document: Document, on canvas: Canvas) async throws(ActionError) -> ImageRef {
-        try await owner.run(tr("合成标注"), work: { [owner, base = canvas.backdrop.base] in
+        guard canvas.filtering == nil else { throw .busy(nil, nil) }
+        return try await owner.run(tr("合成标注"), work: { [owner, base = canvas.backdrop.base] in
             try Composer.make(document, base: base, owner: owner)
         }, commit: { $0 })
     }

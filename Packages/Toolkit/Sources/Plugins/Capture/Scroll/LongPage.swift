@@ -28,15 +28,16 @@ final class LongPage: NSView {
     func fit(_ width: CGFloat) {
         let wide = min(width, CGFloat(picture.width) / picture.format.scale), tall = (CGFloat(picture.height) * wide / CGFloat(picture.width)).rounded()
         image = CGRect(x: ((width - wide) / 2).rounded(), y: 0, width: wide, height: tall)
-        setFrameSize(CGSize(width: width, height: tall))
+        let size = picture.format.horizontal ? CGSize(width: tall, height: width) : CGSize(width: width, height: tall)
+        if frame.size != size { setFrameSize(size) }
         needsDisplay = true
         scrolled()
     }
     private var visible: Range<CGFloat> {
         let seen = visibleRect, end = CGFloat(picture.height)
         guard scale > 0, !seen.isEmpty else { return 0..<0 }
-        let top = max(0, min(seen.minY / scale, end))
-        return top..<max(top, min(seen.maxY / scale, end))
+        let top = max(0, min((picture.format.horizontal ? seen.minX : seen.minY) / scale, end))
+        return top..<max(top, min((picture.format.horizontal ? seen.maxX : seen.maxY) / scale, end))
     }
     func scrolled() { onScroll(visible); load() }
     /// 让 `row` 到可见范围的顶端。
@@ -46,6 +47,18 @@ final class LongPage: NSView {
     override func keyDown(with event: NSEvent) {
         let view = visibleRect, page = max(40, view.height - 40)   // 翻页留一点重叠，好接着看
         let top: CGFloat
+        if picture.format.horizontal, event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+            let amount = max(40, view.width - 40)
+            switch event.keyCode {
+            case 123: top = view.minX - 40
+            case 124: top = view.minX + 40
+            case 49: top = view.minX + (event.modifierFlags.contains(.shift) ? -amount : amount)
+            case 115: top = 0
+            case 119: top = bounds.width
+            default: return super.keyDown(with: event)
+            }
+            return scroll(CGPoint(x: max(0, min(top, bounds.width - view.width)), y: 0))
+        }
         switch event.keyCode {
         case _ where !event.modifierFlags.isDisjoint(with: [.command, .option, .control]): return super.keyDown(with: event)
         case 49: top = view.minY + (event.modifierFlags.contains(.shift) ? -page : page)
@@ -80,7 +93,7 @@ final class LongPage: NSView {
                 do throws(ActionError) {
                     try await owner.run(tr("读取长截图"), work: { try picture.thumbnail(rows, width: picture.width) }) { image in
                         if self.wanted.contains(next) { tiles[next] = image }
-                        setNeedsDisplay(rect(rows))
+                        setNeedsDisplay(oriented(rect(rows)))
                     }
                 } catch { broken.insert(next) }
             }
@@ -94,11 +107,15 @@ final class LongPage: NSView {
         let top = (CGFloat(rows.lowerBound) * scale).rounded(), bottom = (CGFloat(rows.upperBound) * scale).rounded()
         return CGRect(x: image.minX, y: top, width: image.width, height: bottom - top)
     }
+    private func oriented(_ rect: CGRect) -> CGRect {
+        picture.format.horizontal ? CGRect(x: rect.minY, y: rect.minX, width: rect.height, height: rect.width) : rect
+    }
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        if picture.format.horizontal { context.concatenate(CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)) }
         NSColor.white.setFill(); image.fill()
         if let thumbnail, !isLoaded { context.interpolationQuality = .low; context.drawTopLeft(thumbnail, in: image) }
         context.interpolationQuality = .high
-        for (tile, part) in tiles where rect(rows(tile)).intersects(dirtyRect) { context.drawTopLeft(part, in: rect(rows(tile))) }
+        for (tile, part) in tiles where rect(rows(tile)).intersects(oriented(dirtyRect)) { context.drawTopLeft(part, in: rect(rows(tile))) }
     }
 }

@@ -43,6 +43,10 @@ import Foundation
 
     /// 现在能不能用：开关开着，且不在停止、释放失败或恢复模式里。
     public var isEnabled: Bool { host.admission(of: component) == nil }
+    /// 排序时也保留暂时关闭的组件。只读清单，实际可用性仍由路由判断。
+    public func actions(at entry: EntryID) -> [ActionDescriptor] {
+        center.catalog.actions.filter { $0.entries.contains(entry) }
+    }
     /// 只取已有的，不创建。
     public func liveInstance() -> (any Component)? { host.liveInstance(of: component) }
     /// 不存在返回 nil，不创建。

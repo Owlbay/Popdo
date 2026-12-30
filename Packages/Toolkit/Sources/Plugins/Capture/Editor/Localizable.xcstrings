@@ -112,6 +112,16 @@
         }
       }
     },
+    "「照片」不可用，请先保存图片再手动导入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Photos is unavailable. Save the image and import it manually."
+          }
+        }
+      }
+    },
     "不保存" : {
       "localizations" : {
         "en" : {
@@ -354,12 +364,32 @@
         }
       }
     },
+    "图像合成失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t build the image"
+          }
+        }
+      }
+    },
     "图片 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image %@"
+          }
+        }
+      }
+    },
+    "在「照片」中手动清理，修改不会传回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Edit the copy in Photos. Changes stay there."
           }
         }
       }
@@ -476,6 +506,16 @@
       },
       "comment" : "水印平铺时的间隔，旁白念的"
     },
+    "将当前图片添加到「照片」？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add the current image to Photos?"
+          }
+        }
+      }
+    },
     "小" : {
       "localizations" : {
         "en" : {
@@ -512,6 +552,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied"
+          }
+        }
+      }
+    },
+    "已添加，请在「照片」中编辑副本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Added. Edit the copy in Photos."
           }
         }
       }
@@ -745,6 +795,16 @@
         }
       }
     },
+    "智能抠图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Isolate Subject"
+          }
+        }
+      }
+    },
     "更多" : {
       "localizations" : {
         "en" : {
@@ -836,6 +896,36 @@
       },
       "comment" : "马赛克的方式：拖出一块"
     },
+    "框选主体，移除框内背景" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select a subject to clear the background inside the box."
+          }
+        }
+      }
+    },
+    "框选要模糊的区域，敏感信息请用遮挡" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select an area to blur. Use Redact for sensitive details."
+          }
+        }
+      }
+    },
+    "框选要突出的位置，周围会变暗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Select an area to highlight. Everything else will dim."
+          }
+        }
+      }
+    },
     "椭圆" : {
       "localizations" : {
         "en" : {
@@ -862,6 +952,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sending to “%@”…"
+          }
+        }
+      }
+    },
+    "正在处理选区…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Processing selection…"
           }
         }
       }
@@ -956,6 +1056,36 @@
         }
       }
     },
+    "没有找到主体，请重新框选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No subject found. Try another selection."
+          }
+        }
+      }
+    },
+    "没有添加到「照片」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Couldn’t add to Photos"
+          }
+        }
+      }
+    },
+    "测量" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Measure"
+          }
+        }
+      }
+    },
     "涂抹" : {
       "localizations" : {
         "en" : {
@@ -966,6 +1096,26 @@
         }
       },
       "comment" : "马赛克的方式：像笔刷一样抹"
+    },
+    "添加到「照片」…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add to Photos…"
+          }
+        }
+      }
+    },
+    "添加副本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Add Copy"
+          }
+        }
+      }
     },
     "点一下对象即可选中：拖动移动，拖把手调整大小，双击文字修改，⌫ 删除" : {
       "localizations" : {
@@ -993,6 +1143,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pixelating"
+          }
+        }
+      }
+    },
+    "用「照片」清理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clean Up in Photos"
           }
         }
       }
@@ -1084,6 +1244,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The disk is full"
+          }
+        }
+      }
+    },
+    "移除水印" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Remove Watermark"
+          }
+        }
+      }
+    },
+    "移除添加的水印" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clear Added Watermark"
           }
         }
       }
@@ -1229,6 +1409,16 @@
         }
       }
     },
+    "聚光" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spotlight"
+          }
+        }
+      }
+    },
     "荧光笔" : {
       "localizations" : {
         "en" : {
@@ -1309,12 +1499,32 @@
         }
       }
     },
+    "识别整张图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Use Entire Image"
+          }
+        }
+      }
+    },
     "输入水印文字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text"
+          }
+        }
+      }
+    },
+    "这会在图库中保存一份副本，可能同步到 iCloud。请在「照片」中打开副本，点「编辑」后手动清理。可用工具取决于系统和地区。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "This saves a copy in your library, which may sync to iCloud. Open the copy in Photos and click Edit to clean it up manually. Available tools vary by system and region."
           }
         }
       }
@@ -1435,6 +1645,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pixelate"
+          }
+        }
+      }
+    },
+    "高斯模糊" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gaussian Blur"
           }
         }
       }

@@ -17,6 +17,23 @@ struct Painter {
         context.saveGState()
         context.interpolationQuality = interpolation
         context.drawTopLeft(image, in: CGRect(origin: .zero, size: size))
+        for patch in document.patches where patch.rect.intersects(clip) {
+            if let pixels = try? patch.image.cgImage() {
+                context.saveGState()
+                context.setBlendMode(.copy)
+                context.drawTopLeft(pixels, in: patch.rect)
+                context.restoreGState()
+            }
+        }
+        let spots = document.marks.filter { $0.tool == .spotlight && $0.id != omitting }
+        if !spots.isEmpty {
+            context.saveGState()
+            context.addRect(CGRect(origin: .zero, size: size))
+            for spot in spots { context.addRect(spot.frame) }
+            context.setFillColor(gray: 0, alpha: 0.5)
+            context.fillPath(using: .evenOdd)
+            context.restoreGState()
+        }
         for layer in Mark.Layer.allCases {
             // 遮挡必须最后画，水印也不能压在它上面。
             if layer == .redaction, let watermark = document.watermark { draw(watermark, over: document.crop ?? CGRect(origin: .zero, size: size), in: context) }
@@ -42,6 +59,18 @@ struct Painter {
             // 整笔合成一条路径只描一次，来回涂也不会越来越深。
             context.setAlpha(0.4)
             context.addPath(Mark.smooth(points)); context.strokePath()
+        case .spotlight: break
+        case .measure(let a, let b, let scale):
+            context.move(to: a); context.addLine(to: b); context.strokePath()
+            let delta = b - a, length = delta.length
+            let angle = atan2(-delta.dy, delta.dx) * 180 / .pi
+            let value = String(format: "%.1f px · %.1f pt · %.1f°", length, length / scale, angle)
+            let text = TextLayout(TextBlock(origin: .zero, string: value, wrap: 120 * mark.size), size: 4 * mark.size, ink: .white)
+            let mid = a.middle(to: b), box = text.used
+            let origin = CGPoint(x: max(0, min(mid.x - box.width / 2, size.width - box.width)), y: max(0, min(mid.y - box.height / 2, size.height - box.height)))
+            context.setFillColor(gray: 0, alpha: 0.85)
+            context.fill(CGRect(origin: origin, size: box).insetBy(dx: -mark.size, dy: -mark.size))
+            text.draw(at: origin, in: context)
         case .line(let a, let b):
             context.addPath(Mark.smooth([a, b])); context.strokePath()
         case .arrow(let a, let b):

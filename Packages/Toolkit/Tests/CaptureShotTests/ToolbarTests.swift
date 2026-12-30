@@ -427,3 +427,40 @@ extension NSView {
     }
 
 }
+
+@MainActor @Test func 自定义截图工具栏保留关闭项和新增项() throws {
+    let preferences = MemoryPreferences()
+    let saved = ToolbarArrangement(order: ["retake5", "missing", "save", "retake5"], hidden: ["retake3"])
+    try preferences.save(saved)
+    let layout = ToolbarArrangement.load(preferences)
+    #expect(layout.sorted([Shot.save] + Shot.retakes).map(\.id) == ["retake5", "save", "retake3"])
+    #expect(layout.sorted(Shot.retakes).map(\.id) == ["retake5", "retake3"])
+    #expect(layout.hidden == ["retake3"])
+    preferences.data = Data()
+    #expect(ToolbarArrangement.load(preferences) == ToolbarArrangement())
+}
+
+@MainActor @Test func 自定义截图工具栏在窄屏仍可取消和复制() throws {
+    _ = NSApplication.shared
+    let layout = ToolbarArrangement(order: ["copy", "retake5", "cancel", "save", "retake3"], hidden: ["save", "copy"])
+    let bar = ShotToolbar(retakes: Shot.retakes, layout: layout) { _ in }
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 400), styleMask: .borderless, backing: .buffered, defer: true)
+    window.contentView?.addSubview(bar)
+    func buttons(_ view: NSView) -> [ToolButton] {
+        if let button = view as? ToolButton { return [button] }
+        return view.subviews.flatMap(buttons)
+    }
+    func row() throws -> [String] {
+        let button = try #require(buttons(bar).first { $0.identifier?.rawValue == "copy" })
+        let stack = try #require(button.enclosingRow)
+        return stack.views.compactMap { $0.identifier?.rawValue }
+    }
+    bar.tools = [Shot.save]
+    #expect(try row() == ["copy", "retake5", "cancel", "retake3", "more"])
+    window.setContentSize(CGSize(width: 200, height: 400))
+    bar.lit = "test"
+    let names = try row()
+    #expect(names.contains("copy") && names.contains("cancel") && !names.contains("save"))
+    let more = try #require(buttons(bar).first { $0.identifier?.rawValue == "more" })
+    #expect(more.menu?.items.contains { $0.identifier?.rawValue == "save" } == true)
+}

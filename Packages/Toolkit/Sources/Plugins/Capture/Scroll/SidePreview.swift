@@ -29,7 +29,7 @@ final class SidePreview: FloatingPlate {
     ///   - viewport: 选区的像素高，也就是黄框有多高。
     func show(_ size: (width: Int, height: Int), viewport: Int, seams: [Int], canUndo: Bool, isPaused: Bool) {
         picture.size = size; picture.viewport = viewport; picture.seams = seams; picture.isPaused = isPaused
-        self.size.stringValue = "\(size.width) × \(size.height)"
+        self.size.stringValue = picture.horizontal ? "\(size.height) × \(size.width)" : "\(size.width) × \(size.height)"
         undo.isEnabled = canUndo
         update()
     }
@@ -57,9 +57,10 @@ final class SidePreview: FloatingPlate {
         /// 每段是从某一行画起的一条，后来的盖住先前的：接缝以上的行不会再变，不必每次整张重画。
         private var pieces: [(start: Int, rows: Int, image: CGImage)] = []
         var size: (width: Int, height: Int) = (1, 0) { didSet { needsDisplay = true } }
+        var horizontal = false
         var viewport = 0, seams: [Int] = [], isPaused = false
         private var scale: CGFloat { Self.width / CGFloat(max(1, size.width)) }
-        var tall: CGFloat { min(Self.tallest, max(1, (CGFloat(size.height) * scale).rounded())) }
+        var tall: CGFloat { horizontal ? Self.width : min(Self.tallest, max(1, (CGFloat(size.height) * scale).rounded())) }
         override var isFlipped: Bool { true }
         init() {
             super.init(frame: .zero)
@@ -77,6 +78,7 @@ final class SidePreview: FloatingPlate {
         }
         override func draw(_ dirtyRect: NSRect) {
             guard let context = NSGraphicsContext.current?.cgContext, size.height > 0 else { return }
+            if horizontal { context.concatenate(CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)) }
             let scale = scale, top = bounds.height - CGFloat(size.height) * scale
             context.interpolationQuality = .high
             for piece in pieces { context.drawTopLeft(piece.image, in: CGRect(x: 0, y: top + CGFloat(piece.start) * scale, width: bounds.width, height: CGFloat(piece.rows) * scale)) }

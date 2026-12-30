@@ -8,28 +8,28 @@ import Words
 /// 像素逐个照原样，只另写色彩空间与像素密度，与 `ImageRef.pngData()` 一致。
 enum LongPNG {
     static func write(_ picture: LongPicture, _ rows: Range<Int>, to url: URL) throws {
-        let width = picture.width, format = picture.format
+        let format = picture.format, (width, height) = format.dimensions(rows.count)
         try Data().write(to: url, options: .withoutOverwriting)
         let file = try Output(url)
         defer { try? file.handle.close() }
         try file.write(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
-        try file.chunk("IHDR", big(width) + big(rows.count) + Data([8, 2, 0, 0, 0]))   // 每通道 8 位，红绿蓝
+        try file.chunk("IHDR", big(width) + big(height) + Data([8, 2, 0, 0, 0]))   // 每通道 8 位，红绿蓝
         if format.isWideGamut, let profile = format.space.copyICCData() as Data? { try file.chunk("iCCP", Data("Display P3".utf8) + Data([0, 0]) + deflated(profile)) } else { try file.chunk("sRGB", Data([0])) }
         let density = Int((72 * format.scale / 0.0254).rounded())
         try file.chunk("pHYs", big(density) + big(density) + Data([1]))
 
         // 与分块一样高，每个分块至多读两遍。
-        let step = min(rows.count, ScrollLimits.chunkRows(width: width)), line = width * 3
+        let step = min(height, ScrollLimits.chunkRows(width: width)), line = width * 3
         guard let strip = CGContext(data: nil, width: width, height: step, bitsPerComponent: 8, bytesPerRow: width * 4, space: format.space, bitmapInfo: PageFormat.bitmap), let pixels = strip.data
         else { throw ActionError.failed(.image, tr("内存不足")) }
         strip.translateBy(x: 0, y: CGFloat(step)); strip.scaleBy(x: 1, y: -1)
         strip.interpolationQuality = .none
         let packer = try Packer(file)
         var above = [UInt8](repeating: 0, count: line), row = above, left = [UInt8](repeating: 0, count: line + 1), up = left
-        for start in stride(from: rows.lowerBound, to: rows.upperBound, by: step) {
+        for start in stride(from: 0, to: height, by: step) {
             try Task.checkCancellation()
-            let part = start..<min(start + step, rows.upperBound)
-            try picture.draw(part, in: strip, area: CGRect(x: 0, y: 0, width: width, height: part.count))
+            let part = start..<min(start + step, height)
+            try picture.drawOutput(rows, lines: part, in: strip)
             for index in 0..<part.count {
                 let source = pixels.advanced(by: index * strip.bytesPerRow).assumingMemoryBound(to: UInt8.self)
                 for x in 0..<width { row[x * 3] = source[x * 4 + 2]; row[x * 3 + 1] = source[x * 4 + 1]; row[x * 3 + 2] = source[x * 4] }

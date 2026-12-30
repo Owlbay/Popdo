@@ -30,7 +30,8 @@ final class DoneView: NSView {
     /// - Parameter note: 写在尺寸旁边的一句，如「超过单张上限，只能分段保存」。
     init(_ picture: LongPicture, owner: Owner, note: String?) {
         page = LongPage(picture, owner: owner)
-        size = Self.label("\(picture.width) × \(picture.height)"); self.note = note.map(Self.label)
+        let dimensions = picture.format.dimensions(picture.height)
+        size = Self.label("\(dimensions.width) × \(dimensions.height)"); self.note = note.map(Self.label)
         super.init(frame: CGRect(origin: .zero, size: Self.size))
         head.setAccessibilityElement(true); head.setAccessibilityRole(.toolbar); head.setAccessibilityLabel(tr("长截图"))
         ([Fill(.topBar), size] + [self.note].compactMap(\.self) + [headLine]).forEach(head.addSubview)
@@ -38,7 +39,9 @@ final class DoneView: NSView {
         overview.imageSize = CGSize(width: picture.width, height: picture.height); overview.seams = picture.seams
         overview.onMove = { [weak self] in self?.page.scroll(toRow: $0) }
         page.onScroll = { [weak self] in self?.overview.visible = $0 }
-        scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
+        overview.isHidden = picture.format.horizontal
+        scroll.hasHorizontalScroller = picture.format.horizontal
+        scroll.hasVerticalScroller = !picture.format.horizontal; scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false   // 系统按标题栏的高度多留一截，顶栏已经让过了
         scroll.backgroundColor = .stage
         scroll.documentView = page
@@ -79,13 +82,14 @@ final class DoneView: NSView {
 
     override func layout() {
         super.layout()
-        let top = Self.headHeight, side = LongOverview.width
+        let top = Self.headHeight, side = overview.isHidden ? 0 : LongOverview.width
         head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top)
         head.subviews[0].frame = head.bounds
         headLine.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 1)
         overview.frame = CGRect(x: 0, y: top, width: side, height: bounds.height - top)
         scroll.frame = CGRect(x: side, y: top, width: bounds.width - side, height: bounds.height - top)
-        if page.frame.width != scroll.contentSize.width { page.fit(scroll.contentSize.width) } else { page.scrolled() }
+        if overview.isHidden { page.fit(scroll.contentSize.height) }
+        else if page.frame.width != scroll.contentSize.width { page.fit(scroll.contentSize.width) } else { page.scrolled() }
 
         var right = bounds.width - 12
         for button in buttons.reversed() {

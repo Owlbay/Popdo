@@ -6,7 +6,7 @@ import Words
 /// 贴图旁的工具条。从贴图往外依次是工具、样式、结果提示，各占自己那一块，其余地方是透明的。
 final class InlineBar: NSView {
     /// 裁剪会改变大小，下面的贴图会露出来，所以不提供。
-    static let offered = Tool.bar.filter { $0 != .crop }
+    static let offered = Tool.bar.filter { $0 != .crop && !Tool.extra.contains($0) }
 
     private let canvas: Canvas
     private let main: FloatingPlate, style = StylePlate(), styleBar: NSHostingView<StyleBar>

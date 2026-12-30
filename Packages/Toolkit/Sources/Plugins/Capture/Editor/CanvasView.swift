@@ -214,6 +214,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
             if event.clickCount == 2, let hit, case .text = hit.shape { return startTyping(hit) }
             canvas.select(hit?.id)
             gesture = hit.map { .move($0, from: at, isDragged: false) } ?? .ignored
+        case .erase, .removeWatermark: gesture = .ignored
         case .text:
             if let hit, case .text = hit.shape { startTyping(hit) } else { startTyping(canvas.newText(at: inside)) }
         case .number:
@@ -310,7 +311,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         switch canvas.tool {
         case .select: return canvas.mark(at: location, tolerance: tolerance) == nil ? .arrow : .openHand
         case .text: return .iBeam
-        case .watermark: return .arrow   // 在图上拖不出东西
+        case .watermark, .erase, .removeWatermark: return .arrow   // 在图上拖不出东西
         default: return .crosshair
         }
     }

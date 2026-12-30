@@ -129,7 +129,7 @@ import Words
     private func write() async -> Result<Void, ActionError> {
         let parts = picture.parts
         if !isSingle {
-            let answer = await services.prompts.ask(Question(title: tr("分成 \(parts.count) 张保存？"), detail: tr("高 \(String(picture.height)) 像素，单张最高 \(String(ScrollLimits.maxPart))。"),
+            let answer = await services.prompts.ask(Question(title: tr("分成 \(parts.count) 张保存？"), detail: picture.format.horizontal ? tr("宽 \(String(picture.height)) 像素，单张最宽 \(String(ScrollLimits.maxPart))。") : tr("高 \(String(picture.height)) 像素，单张最高 \(String(ScrollLimits.maxPart))。"),
                                                              buttons: [.init(id: "cancel", title: tr("取消"), role: .cancel), .init(id: "save", title: tr("分段保存…"), role: .primary)]))
             guard answer.button == "save" else { return .failure(.cancelled) }
         }

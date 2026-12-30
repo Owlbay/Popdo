@@ -23,6 +23,16 @@
         }
       }
     },
+    "%@ 像素宽，未保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ px wide, unsaved"
+          }
+        }
+      }
+    },
     "%@ 像素高，未保存" : {
       "comment" : "%@ 是长图的像素高",
       "localizations" : {
@@ -333,6 +343,16 @@
         }
       }
     },
+    "向下或向右滚动，拼成一张长图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scroll down or right to stitch a long screenshot"
+          }
+        }
+      }
+    },
     "向下滚动" : {
       "localizations" : {
         "en" : {
@@ -343,22 +363,32 @@
         }
       }
     },
-    "向下滚动，拼成一张长图" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scroll down to build one long image"
-          }
-        }
-      }
-    },
     "向下滚才会继续" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scroll down to continue"
+          }
+        }
+      }
+    },
+    "向右滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scroll right"
+          }
+        }
+      }
+    },
+    "向右滚才会继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scroll right to continue"
           }
         }
       }
@@ -403,6 +433,16 @@
         }
       }
     },
+    "宽 %@ 像素，单张最宽 %@。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The capture is %1$@ px wide. Each image can be up to %2$@ px wide."
+          }
+        }
+      }
+    },
     "屏幕已锁定，长截图停了" : {
       "localizations" : {
         "en" : {
@@ -433,6 +473,16 @@
         }
       }
     },
+    "已拼 %@ 像素宽，放弃后无法找回。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "The capture is %@ px wide. Discarding it can’t be undone."
+          }
+        }
+      }
+    },
     "已拼 %@ 像素高，放弃后无法找回。" : {
       "comment" : "%@ 是像素高",
       "localizations" : {
@@ -440,6 +490,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ pixels tall so far. You can’t get it back after discarding."
+          }
+        }
+      }
+    },
+    "已拼的 %@ 像素宽已保留。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kept the %@ px stitched so far."
           }
         }
       }
@@ -491,6 +551,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scrolling Capture Failed"
+          }
+        }
+      }
+    },
+    "拼接中，已拼 %@ 像素宽" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stitching, %@ px wide so far"
           }
         }
       }
@@ -633,6 +703,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "View"
+          }
+        }
+      }
+    },
+    "横向长截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Horizontal Scrolling Capture"
           }
         }
       }
