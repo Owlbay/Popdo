@@ -27,6 +27,7 @@ final class FakeWindows: WindowSystem {
         var windows: [ScreenTarget.Window: FakeWindow] = [:], order: [ScreenTarget.Window] = []
         /// 每一次写入的目标。
         var writes: [(window: ScreenTarget.Window, rect: CGRect, resize: Bool)] = []
+        var animatedFrom: CGRect?
         var isTrusted = true
         /// 写之前停住，由测试放行；数的是停过几次。
         var hold: DispatchSemaphore?, held = 0
@@ -60,7 +61,8 @@ final class FakeWindows: WindowSystem {
         if let fault = found.fault { throw fault }
         return found.traits
     }
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect {
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect {
+        state.withLock { $0.animatedFrom = motion?.start }
         if let hold = state.withLock({ if $0.hold != nil { $0.held += 1 }; return $0.hold }) {
             while hold.wait(timeout: .now() + .milliseconds(1)) == .timedOut { if stop() { state.withLock { $0.isStopped = true } } }
         }

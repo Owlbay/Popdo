@@ -35,7 +35,7 @@ struct AXWindowSystem: WindowSystem {
         let element = try element(of: window, timeout: timeout), values = try values(Self.attributes, of: element)
         guard let origin = Self.point(values[5]), let size = Self.size(values[6]) else { throw .notFound }
         return WindowTraits(role: values[0] as? String, subrole: values[1] as? String, isModal: values[2] as? Bool ?? false, isMinimized: values[3] as? Bool ?? false,
-                            isFullScreen: values[4] as? Bool, canMove: isSettable(kAXPositionAttribute, of: element), canResize: isSettable(kAXSizeAttribute, of: element),
+                            isFullScreen: values[4] as? Bool, canMove: try isSettable(kAXPositionAttribute, of: element), canResize: try isSettable(kAXSizeAttribute, of: element),
                             frame: CGRect(origin: origin, size: size))
     }
     private func frame(of element: AXUIElement) throws(WindowFault) -> CGRect {
@@ -49,22 +49,49 @@ struct AXWindowSystem: WindowSystem {
         guard let values = raw as? [AnyObject], values.count == names.count else { throw .notFound }
         return values
     }
-    private func isSettable(_ name: String, of element: AXUIElement) -> Bool {
+    private func isSettable(_ name: String, of element: AXUIElement) throws(WindowFault) -> Bool {
         var answer = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, name as CFString, &answer) == .success && answer.boolValue
+        let result = AXUIElementIsAttributeSettable(element, name as CFString, &answer)
+        // 接口超时或权限已撤销，不能据此将窗口判为固定大小。
+        if result == .attributeUnsupported { return false }
+        try Self.check(result)
+        return answer.boolValue
     }
 
     // MARK: 写
 
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect {
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) async throws(WindowFault) -> CGRect {
         let element = try element(of: window, timeout: 1)
+        var wrote = false, fault = WindowFault.refused
+        func write(_ name: String, _ value: AXValue?) throws(WindowFault) {
+            guard !stop(), let value else { return }
+            try Self.check(AXUIElementSetAttributeValue(element, name as CFString, value))
+            wrote = true
+        }
+        func readBack() throws(WindowFault) -> CGRect {
+            do throws(WindowFault) { return try frame(of: element) } catch { throw wrote ? .unconfirmed : error }
+        }
+        // 整段过渡复用同一个元素。平移不写尺寸，缩小时先腾地方，放大时先移入可用区。
+        if let motion {
+            do throws(WindowFault) {
+                try await motion.play(to: rect, stop: stop) { (previous, next) throws(WindowFault) in
+                    let changesSize = resize && previous.size != next.size
+                    let growing = next.width > previous.width || next.height > previous.height
+                    if changesSize && !growing { try write(kAXSizeAttribute, Self.value(next.size)) }
+                    if previous.origin != next.origin { try write(kAXPositionAttribute, Self.value(next.origin)) }
+                    if changesSize && growing { try write(kAXSizeAttribute, Self.value(next.size)) }
+                }
+            } catch {
+                if error == .unresponsive { wrote = true; return try readBack() }
+                if error == .untrusted { throw error }
+                // 对方不接受中间尺寸，仍给它一次按原规则落位的机会。
+            }
+        }
         // 先缩小才放得进新位置；挪过去以后，原来被屏幕边界挡住的尺寸才写得进去。
         var steps: [(String, AXValue?)] = [(kAXPositionAttribute, Self.value(rect.origin))]
-        if resize { let size = (kAXSizeAttribute, Self.value(rect.size)); steps = [size, steps[0], size] }
-        var wrote = false, fault = WindowFault.refused
+        if resize && motion?.start.size != rect.size { let size = (kAXSizeAttribute, Self.value(rect.size)); steps = [size, steps[0], size] }
         for (name, value) in steps where !stop() {
-            guard let value else { continue }
-            do throws(WindowFault) { try Self.check(AXUIElementSetAttributeValue(element, name as CFString, value)); wrote = true } catch {
+            do throws(WindowFault) { try write(name, value) } catch {
                 fault = error == .notFound ? .refused : error
                 // 没等到回应时对方可能已经照做了，读回来才知道；再写只会接着等。
                 if error == .unresponsive { wrote = true; break }
@@ -72,7 +99,7 @@ struct AXWindowSystem: WindowSystem {
             }
         }
         if !wrote, !stop() { throw fault }
-        do throws(WindowFault) { return try frame(of: element) } catch { throw wrote ? .unconfirmed : error }
+        return try readBack()
     }
 
     // MARK: 按窗口编号找元素

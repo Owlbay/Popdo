@@ -200,7 +200,7 @@ struct NoWindows: WindowSystem {
     func info(_ window: ScreenTarget.Window) -> WindowInfo? { nil }
     func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window> { [] }
     func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits { throw .untrusted }
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect { throw .untrusted }
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect { throw .untrusted }
 }
 /// 屏幕、别的应用、鼠标、落点与面板都是空的：不监听，也不显示。
 @MainActor final class NoDesktop: DisplayProvider, AppDirectory, PointerEvents, PreviewPresenting, PanelSurface {

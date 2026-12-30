@@ -148,7 +148,7 @@ import Words
         drag.last = event
         if side != nil, !drag.hasDwelt { hit = nil }
         if let action = hit?.action, !accepts(action) || !drag.canResize && action.needsResizing { hit = nil }
-        let landing = hit.flatMap { Geometry.target(for: $0.action, current: current, on: $0.display, settings: settings) }
+        let landing = hit.flatMap { Geometry.target(for: $0.action, current: current, on: $0.display, settings: settings, canResize: drag.canResize) }
         drag.hit = landing == nil ? nil : hit
         if landing != drag.shown {
             if let landing { environment().preview.show(landing, below: drag.window) } else { environment().preview.hide() }
@@ -184,9 +184,9 @@ import Words
             case .untrusted: cancel(); onUntrusted()
             case .sizeFixed:
                 drag.canResize = false
-                // 已经画出来的收掉，下一次移动按新的规则再判。
-                if let action = drag.hit?.action, action.needsResizing { environment.preview.hide(); drag.hit = nil; drag.shown = nil }
+                // 询问前可能已经画出半屏大小，立刻按真实尺寸重算预览。
                 phase = .dragging(drag)
+                if let last = drag.last { judge(last) }
             }
         }
     }

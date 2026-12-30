@@ -187,12 +187,14 @@ import ToolkitTestSupport
         press(model, Key.left, Key.left, Key.left, Key.left, Key.left, Key.left); #expect(model.chosen == .maxHeight)
         #expect(!model.handle(0x00))
     }
-    @Test func 大小固定时三格都走得到() async throws {
+    @Test func 大小固定时贴边与换屏都走得到() async throws {
         let desk = try await Desk()
         desk.displays.displays.append(Desk.tall); desk.windows[Desk.writing].traits.canResize = false
         let (model, _) = try await open(desk)
-        #expect(await eventually { model.state == .sizeFixed } && model.enabled == [.center, .previousDisplay, .nextDisplay])
-        press(model, Key.down); #expect(model.chosen == .center)
+        #expect(await eventually { model.state == .sizeFixed } && model.enabled == [.leftHalf, .rightHalf, .center, .previousDisplay, .nextDisplay])
+        press(model, Key.down); #expect(model.chosen == .leftHalf)
+        press(model, Key.right); #expect(model.chosen == .rightHalf)
+        press(model, Key.right); #expect(model.chosen == .center)
         press(model, Key.down); #expect(model.chosen == .previousDisplay)
         press(model, Key.right); #expect(model.chosen == .nextDisplay)
         press(model, Key.up); #expect(model.chosen == .center)
@@ -429,7 +431,7 @@ import ToolkitTestSupport
             let (page, _) = try await page(desk, on: state == .noWindow ? nil : Desk.writing, wait: state)
             #expect(page.size == CGSize(width: 540, height: 216) && words.allSatisfy(texts(page).contains), "\(state) \(texts(page))")
             #expect(page.find("windows.panel.button")?.label == button, "\(state)")
-            #expect(LayoutAction.allCases.filter { page.find("windows.panel.\($0.rawValue)")?.isEnabled == true } == (state == .sizeFixed ? [.center] : []), "\(state)")
+            #expect(LayoutAction.allCases.filter { page.find("windows.panel.\($0.rawValue)")?.isEnabled == true } == (state == .sizeFixed ? [.leftHalf, .rightHalf, .center] : []), "\(state)")
         }
     }
     @Test func 竖屏上换成竖屏的叫法() async throws {

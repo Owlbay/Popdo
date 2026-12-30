@@ -8,6 +8,7 @@ struct LayoutTab: View {
     let model: LayoutSettingsModel
     /// 格子里的名称。测试换成别的语言来量。
     var title: (LayoutAction) -> String = { $0.title() }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var gridWidth: CGFloat = 0
     /// 有过三角的格子，和那时键的状况。正在录入或没录成时不报冲突，键却没有变：照样留着三角的宽，免得一点录入整张网格就重排。
     @State private var marked: [LayoutAction: LayoutSettingsModel.KeyState] = [:]
@@ -39,6 +40,10 @@ struct LayoutTab: View {
                 if model.isKeysOn { SettingsRow(.item, tr("布局面板")) { ShortcutCap(action: LayoutComponent.panel.rawValue) }.placed(LayoutComponent.panel, anchor) }
             }
             CardGroup {
+                SettingsRow(.item, tr("平滑移动窗口")) {
+                    Toggle(tr("平滑移动窗口"), isOn: Binding { !reduceMotion && model.settings.smoothMovement } set: { isOn in model.update { $0.smoothMovement = isOn } })
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(reduceMotion).accessibilityIdentifier("windows.smooth")
+                }
                 SettingsRow(.item, tr("连按切换大小")) {
                     Toggle(tr("连按切换大小"), isOn: Binding { model.settings.cycleSizes } set: { isOn in model.update { $0.cycleSizes = isOn } })
                         .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("windows.cycle")

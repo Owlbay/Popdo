@@ -17,6 +17,52 @@ extension 附属卡 { @MainActor @Suite struct 选区层 {
     /// 选区层看得见吗：让开或收场之后写不出字。
     private var isShown: Bool { session.notify("在吗") }
 
+    @Test func 尚未框选_面板收不到键时Esc也能取消() async throws {
+        let keys = FakeRegistrar(), escape = KeyCombo(53)
+        table.reserveEscape = table.bench.startHotkeys(keys).reserveSelectionEscape
+        let task = try table.bench.router.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        try #require(await eventually { table.container != nil })
+        let back = session.stepAside()
+        #expect(keys.handlers[escape] == nil)
+        back()
+        try #require(keys.handlers[escape] != nil)
+        keys.release(escape)
+        #expect(table.overlay != nil)
+        keys.press(escape)
+        #expect(await table.finish(task) == .failure(.cancelled) && table.isClean)
+        #expect(keys.handlers[escape] == nil && table.bench.clipboard.writes.isEmpty)
+    }
+
+    @Test func 截图采集未完成就按Esc_不等画面_也不留快捷键() async throws {
+        let keys = FakeRegistrar(), escape = KeyCombo(53), gate = Gate()
+        table.reserveEscape = table.bench.startHotkeys(keys).reserveSelectionEscape
+        table.capture.set { $0.gate = gate }
+        defer { gate.open() }
+        let task = try table.bench.router.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        try #require(await eventually { gate.arrivals == 1 })
+        try #require(keys.handlers[escape] != nil)
+        keys.press(escape)
+        #expect(await table.finish(task) == .failure(.cancelled))
+        #expect(keys.handlers[escape] == nil && table.session == nil && table.bench.clipboard.writes.isEmpty)
+    }
+
+    @Test func 框选完成交还Esc_其他应用占用时不抢键() async throws {
+        let keys = FakeRegistrar(), escape = KeyCombo(53)
+        table.reserveEscape = table.bench.startHotkeys(keys).reserveSelectionEscape
+        let first = try await table.open()
+        #expect(keys.handlers[escape] == nil)
+        table.escape()
+        #expect(await table.finish(first) == .failure(.cancelled))
+        var count = 0
+        try keys.register(escape) { if $0 { count += 1 } }
+        let second = try table.bench.router.start(Invocation(action: "capture.shot.region", source: .hotkey))
+        try #require(await eventually { table.container != nil })
+        table.escape()
+        #expect(await table.finish(second) == .failure(.cancelled))
+        keys.press(escape)
+        #expect(count == 1)
+    }
+
     // MARK: 内容版本
 
     @Test func 改选后版本过期_收场后关闭_每次选区一个来源() async throws {

@@ -127,6 +127,13 @@ import ToolkitTestSupport
         func makeNSView(context: Context) -> NSView { let view = NSView(); view.identifier = .init(id); return view }
         func updateNSView(_ view: NSView, context: Context) {}
     }
+    @Test func 平滑移动默认打开_关掉后保存() async throws {
+        let desk = try await Desk(isReady: false), page = page(desk)
+        #expect(desk.saved.smoothMovement)
+        try #require(page.find("windows.smooth")).press()
+        #expect(await eventually { !desk.saved.smoothMovement })
+    }
+
     @Test func 加减间距与循环开关() async throws {
         let desk = try await Desk(isReady: false), page = page(desk)
         try #require(page.find("windows.cycle")).press()

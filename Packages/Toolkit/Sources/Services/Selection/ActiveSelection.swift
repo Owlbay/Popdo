@@ -90,6 +90,7 @@ import Words
     /// 已确认、还没被 `confirmed()` 取走。
     private var isConfirmed = false
     private var asides: Set<UUID> = []
+    private var escape: Subscription?
     private var watch: Subscription?
     private var shot: WindowShot?
     private var windowWatch: Task<Void, Never>?
@@ -178,6 +179,7 @@ import Words
         guard phase == .open else { return {} }
         let id = UUID()
         asides.insert(id)
+        releaseEscape()
         for stage in stages { stage.panel.orderOut(nil) }
         return { [weak self] in
             guard let self, asides.remove(id) != nil, asides.isEmpty, phase == .open else { return }
@@ -225,6 +227,7 @@ import Words
     private func end(_ phase: Phase) {
         let hadTarget = target != nil
         self.phase = phase
+        releaseEscape()
         watch?.cancel(); watch = nil
         dropShot(); windowWatch?.cancel(); windowWatch = nil
         dropNotice()
@@ -534,6 +537,7 @@ import Words
     private func update(_ new: Choice?, on stage: Stage) {
         let isNotable = (choice == nil) != (new == nil) || (active !== stage && active != nil && new != nil)
         choice = new
+        if isNotable { updateEscape() }
         isConfirmed = false   // 先前的确认是对旧目标说的
         active = new == nil ? nil : stage
         if new != nil { hovered = nil; caught = nil; dropNotice() }
@@ -544,7 +548,21 @@ import Words
 
     // MARK: 呈现
 
+    /// 只在尚未框选时兜底。已有选区时，Esc 仍按原来的顺序退出编辑、关闭卡片或取消截图。
+    private func updateEscape() {
+        guard options.mode == .region, phase == .open, choice == nil, asides.isEmpty else { return releaseEscape() }
+        guard escape == nil else { return }
+        escape = environment.reserveEscape { [weak self] in
+            guard let self, phase == .open, choice == nil, asides.isEmpty else { return }
+            end(.cancelled)
+        }
+    }
+    private func releaseEscape() {
+        escape?.cancel()
+        escape = nil
+    }
     private func show() {
+        updateEscape()
         for stage in stages { stage.panel.orderFrontRegardless() }
         (active ?? spot.stage).panel.makeKeyAndOrderFront(nil)
     }

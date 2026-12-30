@@ -113,7 +113,7 @@ import Words
         if let window, let frame, state == .ready || state == .sizeFixed {
             enabled = Set(LayoutAction.allCases.filter {
                 if $0.displayStep != nil { return hasNeighbor }
-                if $0 == .restore { return state == .ready && engine.canRestore(window, at: frame) }
+                if $0 == .restore { return engine.canRestore(window, at: frame) }
                 return state == .ready || !$0.needsResizing
             })
         }

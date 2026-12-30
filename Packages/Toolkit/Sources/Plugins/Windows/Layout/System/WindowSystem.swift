@@ -40,7 +40,7 @@ protocol WindowSystem: Sendable {
     func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window>
     /// - Parameter timeout: 等对方回应的秒数。
     func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits
-    /// 写入并读回一次，不重试（WIN-13）。写过之后才出的错一律是 `.unconfirmed`，别的错都表示没有写进去。
+    /// motion 非空时先平滑过渡，最后落位只读回一次，不反复强改（WIN-13）。写过之后才出的错一律是 `.unconfirmed`，别的错都表示没有写进去。
     /// - Parameter stop: 每写一步之前问一次；为真就不再写，已写的不回滚，照常读回。
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) async throws(WindowFault) -> CGRect
 }
