@@ -132,7 +132,7 @@ private struct Job: Sendable {
         var report = LayoutReport(ending: .noWindow, frame: listed.frame)
         if !known.isEmpty { report.alive = system.existing(known) }
         do throws(WindowFault) {
-            let traits = try system.inspect(window, timeout: 1)
+            let traits = try await system.inspect(window, timeout: 1)
             report.frame = traits.frame
             switch Targeting.inspect(traits, displays: displays) {
             case .notAWindow: return report

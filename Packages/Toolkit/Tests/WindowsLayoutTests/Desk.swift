@@ -30,13 +30,13 @@ final class FakeWindows: WindowSystem {
         var animatedFrom: CGRect?
         var isTrusted = true
         /// 写之前停住，由测试放行；数的是停过几次。
-        var hold: DispatchSemaphore?, held = 0
+        var hold = false, held = 0
         /// 停着的那次已被叫停。
         var isStopped = false
         var unlisted: Set<ScreenTarget.Window> = []
         var reads = 0
         /// 下一次查询停在这里，等测试放行；只停这一次。
-        var stall: DispatchSemaphore?
+        var stall: Gate?
         /// 取全部窗口的次数，按编号问一扇的次数。
         var lists = 0, lookups = 0
     }
@@ -54,17 +54,20 @@ final class FakeWindows: WindowSystem {
     func onScreen() -> [WindowInfo] { state.withLock { state in state.lists += 1; return state.order.map { WindowInfo(window: $0, frame: state.windows[$0]!.traits.frame, layer: state.windows[$0]!.layer) } } }
     func info(_ window: ScreenTarget.Window) -> WindowInfo? { state.withLock { $0.lookups += 1; return $0.unlisted.contains(window) ? nil : $0.windows[window].map { WindowInfo(window: window, frame: $0.traits.frame, layer: $0.layer) } } }
     func existing(_ windows: Set<ScreenTarget.Window>) -> Set<ScreenTarget.Window> { state.withLock { windows.intersection($0.windows.keys) } }
-    func inspect(_ window: ScreenTarget.Window, timeout: Double) throws(WindowFault) -> WindowTraits {
-        state.withLock { defer { $0.stall = nil }; return $0.stall }?.wait()
+    func inspect(_ window: ScreenTarget.Window, timeout: Double) async throws(WindowFault) -> WindowTraits {
+        let stall = state.withLock { defer { $0.stall = nil }; return $0.stall }
+        await stall?.wait()
         guard isTrusted else { throw .untrusted }
         guard let found = state.withLock({ $0.reads += 1; return $0.windows[window] }) else { throw .notFound }
         if let fault = found.fault { throw fault }
         return found.traits
     }
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect {
-        state.withLock { $0.animatedFrom = motion?.start }
-        if let hold = state.withLock({ if $0.hold != nil { $0.held += 1 }; return $0.hold }) {
-            while hold.wait(timeout: .now() + .milliseconds(1)) == .timedOut { if stop() { state.withLock { $0.isStopped = true } } }
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) async throws(WindowFault) -> CGRect {
+        // 模拟慢应用时让出协作线程，否则负责放行的任务可能永远排不上。
+        state.withLock { $0.animatedFrom = motion?.start; if $0.hold { $0.held += 1 } }
+        while state.withLock({ $0.hold }) {
+            if stop() { state.withLock { $0.isStopped = true } }
+            try? await Task.sleep(for: .milliseconds(1))
         }
         guard isTrusted else { throw .untrusted }
         guard var found = state.withLock({ $0.windows[window] }) else { throw .notFound }

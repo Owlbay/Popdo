@@ -176,7 +176,7 @@ import Words
         let environment = environment(), system = environment.windows, mine = serial, owner = owner, earlier = probe
         probe = Task { [weak self] in
             await earlier?.value
-            let found = try? await owner.run(tr("查看窗口"), work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
+            let found = try? await owner.run(tr("查看窗口"), work: { await Targeting.ask(system, window, displays: displays) }, commit: { $0 })
             guard let self, let found, serial == mine, case .dragging(var drag) = phase else { return }
             switch found {
             case .movable: break

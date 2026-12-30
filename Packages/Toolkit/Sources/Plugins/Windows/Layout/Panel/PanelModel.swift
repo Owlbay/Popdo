@@ -130,7 +130,7 @@ import Words
         let system = environment.windows, displays = environment.displays.layout(), owner = owner, earlier = probe
         probe = Task { [weak self] in
             await earlier?.value
-            let found = try? await owner.run(tr("查看窗口"), work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
+            let found = try? await owner.run(tr("查看窗口"), work: { await Targeting.ask(system, window, displays: displays) }, commit: { $0 })
             guard let self, let found else { return }
             verdict = found
             refresh()

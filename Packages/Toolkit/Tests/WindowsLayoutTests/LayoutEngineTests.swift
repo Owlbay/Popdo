@@ -284,17 +284,16 @@ import ToolkitTestSupport
     }
 
     @Test func 平滑移动中途转向_从实际位置接手_还原不会停在中间帧() async throws {
-        let desk = try await Desk(), hold = DispatchSemaphore(value: 0)
+        let desk = try await Desk()
         desk.component.engine.environment.allowsMotion = { true }
-        desk.windows.state.withLock { $0.hold = hold }
+        desk.windows.state.withLock { $0.hold = true }
         async let first = desk.failure(.leftHalf)
         #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
         let halfway = CGRect(x: 33, y: 53, width: 746, height: 780)
         desk.windows[Desk.writing].traits.frame = halfway
         async let second = desk.failure(.rightHalf)
         #expect(await eventually { desk.windows.state.withLock { $0.isStopped } })
-        desk.windows.state.withLock { $0.hold = nil }
-        hold.signal()
+        desk.windows.state.withLock { $0.hold = false }
         let results = await [first, second]
         #expect(results == [.cancelled, nil])
         #expect(desk.windows.state.withLock { $0.animatedFrom } == halfway)
@@ -317,16 +316,15 @@ import ToolkitTestSupport
 
     /// 正在写的做完，等着的只留最后一个，中间的不真做。
     @Test func 快速连按时顶掉中间那步() async throws {
-        let desk = try await Desk(), hold = DispatchSemaphore(value: 0)
-        desk.windows.state.withLock { $0.hold = hold }
+        let desk = try await Desk()
+        desk.windows.state.withLock { $0.hold = true }
         async let first = desk.failure(.leftHalf)
         #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
         async let second = desk.failure(.topHalf)
         for _ in 0..<20 { await Task.yield() }
         async let third = desk.failure(.rightHalf)
         for _ in 0..<20 { await Task.yield() }
-        desk.windows.state.withLock { $0.hold = nil }
-        hold.signal()
+        desk.windows.state.withLock { $0.hold = false }
         let results = await [first, second, third]
         #expect(results == [nil, .cancelled, nil])
         #expect(desk.windows.writes.map(\.rect.minX) == [0, 720] && desk.frame() == CGRect(x: 720, y: 30, width: 720, height: 870))
@@ -353,14 +351,13 @@ import ToolkitTestSupport
         await #expect(processExitsWith: .success) { do { try await 执行布局().stopsHalfway() } catch { Issue.record("\(error)") } }
     }
     private func stopsHalfway() async throws {
-        let desk = try await Desk(), hold = DispatchSemaphore(value: 0)
-        desk.windows.state.withLock { $0.hold = hold }
+        let desk = try await Desk()
+        desk.windows.state.withLock { $0.hold = true }
         async let running = desk.failure(.leftHalf)
         #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
         async let off: Void = desk.bench.runtime.disable(["windows.layout"])
         #expect(await eventually { desk.windows.state.withLock { $0.isStopped } })   // 停用已经叫停了这一次，再放行
-        desk.windows.state.withLock { $0.hold = nil }
-        hold.signal()
+        desk.windows.state.withLock { $0.hold = false }
         let result = await running
         try await off
         #expect(result == .disabled("windows.layout") || result == .cancelled)

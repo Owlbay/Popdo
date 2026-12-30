@@ -73,7 +73,7 @@ import ToolkitTestSupport
     /// 对方应用反应慢，第一扇的查询还没回来就又开了几扇：关掉组件时照样等到它。
     @Test(arguments: [[11], [0], [11, 0, 22]]) func 查询没回来就再打开_关掉组件也不残留(_ later: [Int]) async throws {
         let known = [11: Desk.writing, 22: Desk.drawing]
-        let desk = try await Desk(grace: .seconds(30)), stall = DispatchSemaphore(value: 0)
+        let desk = try await Desk(grace: .seconds(30)), stall = Gate()
         desk.windows.state.withLock { $0.stall = stall }
         try await desk.bench.run(LayoutComponent.panel, target: .window(Desk.writing))
         #expect(await eventually { desk.windows.state.withLock { $0.stall == nil } })
@@ -86,7 +86,7 @@ import ToolkitTestSupport
         var isOff = false
         let off = Task { defer { isOff = true }; try await desk.bench.runtime.disable(["windows.layout"]) }
         #expect(await eventually { isOff } == false, "没等它就关完了")
-        stall.signal()
+        stall.open()
         try await off.value
         #expect(desk.bench.ledger.entries().isEmpty && desk.windows.writes.isEmpty)
     }
