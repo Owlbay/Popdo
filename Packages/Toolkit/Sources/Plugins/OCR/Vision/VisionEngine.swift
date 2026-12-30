@@ -94,18 +94,42 @@ struct VisionEngine: OcrEngine {
         request.usesLanguageCorrection = true
         return request
     }
+    // 给紧贴上下边缘的单行选区补背景。只用选区内的像素，不扩大实际截图范围。
+    private static func input(_ image: CGImage) -> (image: CGImage, inset: Int) {
+        guard image.height <= 64 else { return (image, 0) }
+        let inset = 10, width = image.width + inset * 2, height = image.height + inset * 2
+        guard let sample = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let pixel = sample.data,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (image, 0) }
+        sample.interpolationQuality = .high
+        sample.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.setFillColor(gray: pixel.load(as: UInt8.self) < 128 ? 0 : 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: inset, y: inset, width: image.width, height: image.height))
+        guard let padded = context.makeImage() else { return (image, 0) }
+        return (padded, inset)
+    }
     private static func read(_ image: CGImage, _ tile: Tile) async throws -> [TileLine] {
-        let size = CGSize(width: image.width, height: image.height)
-        func place(_ box: NormalizedRect) -> CGRect { box.toImageCoordinates(size, origin: .upperLeft).offsetBy(dx: tile.frame.minX, dy: tile.frame.minY) }
-        return try await request.perform(on: image).compactMap { observation in
+        let input = input(image), size = CGSize(width: input.image.width, height: input.image.height)
+        func place(_ box: NormalizedRect) -> CGRect {
+            box.toImageCoordinates(size, origin: .upperLeft)
+                .offsetBy(dx: tile.frame.minX - CGFloat(input.inset), dy: tile.frame.minY - CGFloat(input.inset))
+                .intersection(tile.frame)
+        }
+        return try await request.perform(on: input.image).compactMap { observation in
             guard let found = observation.topCandidates(1).first else { return nil }
-            let frame = place(observation.boundingBox), whole = TileLine([.init(found.string, frame: frame)], confidence: Double(found.confidence))
+            let frame = place(observation.boundingBox)
+            guard !frame.isEmpty else { return nil }
+            let whole = TileLine([.init(found.string, frame: frame)], confidence: Double(found.confidence))
             // 只有可能跨边界的行才要逐词的位置，取一次不便宜。
             if frame.minX - frame.height > tile.core.minX || tile.core.minX == tile.frame.minX, frame.maxX + frame.height < tile.core.maxX || tile.core.maxX == tile.frame.maxX { return whole }
             var parts: [TileLine.Part] = []
             for word in TileLine.words(of: found.string) {
                 guard let box = found.boundingBox(for: word.range) else { return whole }
-                parts.append(.init(String(found.string[word.range]), space: word.space, frame: place(box.boundingBox)))
+                let part = place(box.boundingBox)
+                guard !part.isEmpty else { return whole }
+                parts.append(.init(String(found.string[word.range]), space: word.space, frame: part))
             }
             return parts.isEmpty ? nil : TileLine(parts, confidence: Double(found.confidence))
         }

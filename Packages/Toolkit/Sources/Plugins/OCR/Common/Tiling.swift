@@ -63,7 +63,15 @@ public struct TileLine: Sendable, Equatable {
 public enum Stitcher {
     /// - Returns: 按各块的次序，还没有排阅读顺序；`isCut` 即有一行跨着接缝却没拼上。
     public static func join(_ results: [(tile: Tile, lines: [TileLine])]) -> (lines: [OcrLine], isCut: Bool) {
-        var pieces = results.flatMap { result in result.lines.compactMap { Piece($0, in: result.tile) } }, isCut = false
+        var pieces: [Piece] = [], spare: [Piece] = [], isCut = false
+        for (tile, lines) in results {
+            for line in lines {
+                if let piece = Piece(line, in: tile) { pieces.append(piece); continue }
+                // 只在重叠带里看到的整行先留作备用，不收紧贴裁剪边缘的残字。
+                let full = Tile(column: tile.column, row: tile.row, frame: tile.frame, core: tile.frame)
+                if let extra = Piece(line, in: full), tile.frame.insetBy(dx: 2, dy: 2).contains(extra.frame) { spare.append(extra) }
+            }
+        }
         // 从左往右接：接上的那一行右端移到后一列，还能再往右接。
         for column in 0..<(results.map(\.tile.column).max() ?? 0) {
             var rights = pieces.filter { $0.first == column + 1 }
@@ -93,7 +101,12 @@ public enum Stitcher {
                 else { isCut = true }
             }
         }
-        let kept = zip(pieces, isDropped).filter { !$1 }.map(\.0)
+        var kept = zip(pieces, isDropped).filter { !$1 }.map(\.0)
+        // 负责这行的块完全没认出来才补。已有文字时沿用原结果，不把两个不同读法都塞进正文。
+        for extra in spare where !kept.contains(where: { $0.frame.intersects(extra.frame) }) {
+            kept.append(extra)
+            isCut = true
+        }
         isCut = isCut || kept.contains(where: \.isOpen)
         return (kept.enumerated().map { OcrLine(id: $0, $1.text, confidence: $1.confidence, frame: $1.frame) }, isCut)
     }
