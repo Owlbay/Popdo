@@ -21,6 +21,8 @@ struct FilePlaces: Sendable {
 
     static func contains(_ path: String, in folder: String) -> Bool { path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/") }
     func root(of path: String) -> Root? { roots.first { Self.contains(path, in: $0.path) } }
+    /// 严格范围也约束从历史、固定项或别名找回的路径。
+    func includes(_ path: String) -> Bool { root(of: path) != nil && !isHidden(path) }
     func root(_ id: UUID) -> Root? { roots.first { $0.id == id } }
     func isHidden(_ path: String) -> Bool {
         guard let cover = hidden.lazy.filter({ Self.contains(path, in: $0.path) }).map(\.path.count).max() else { return false }
@@ -195,18 +197,52 @@ extension FileHit {
     var openID: String { Self.category(of: name, kind) == .folders ? "folder" : "file" }
 }
 
+/// 已经匹配的名称再细分。只在按名称找文件时用，不改变进入文件夹后的顺序。
+struct FileRelevance: Sendable {
+    let word: FileWord?
+    private let places: FilePlaces
+    private static let library = FilePlaces.home + "/Library/"
+    private static let cloud = [library + "CloudStorage/", library + "Mobile Documents/"]
+
+    init?(_ query: FileQuery, in places: FilePlaces) {
+        guard query.place == nil, !query.words.isEmpty else { return nil }
+        self.places = places
+        word = FileWord(query)
+    }
+
+    /// 用户指定的文件夹优先。资源库里的网盘文件和普通文件同等对待。
+    func location(_ path: String) -> Int {
+        if places.root(of: path) != nil { return 0 }
+        if path.hasPrefix(Self.library), !Self.cloud.contains(where: path.hasPrefix) { return 2 }
+        return 1
+    }
+}
+
 /// 几路结果按路径合并（FIL-04），不同目录的同名文件各算一项。
 struct FileMerge: Sendable {
     /// 每一路至多留多少，最后至多列多少；各类有各类的名额。
     static let kept = 200
     private var hits: [String: FileHit] = [:]
-    private let opens: OpenRanks, isByTime: Bool
+    private let opens: OpenRanks, isByTime: Bool, relevance: FileRelevance?
     /// 固定的各在哪里：同一级别里排在常打开的前面。
     var pinned: Set<String>
     /// - Parameters:
     ///   - opens: 同一级别里常打开的在前。
     ///   - isByTime: 照 `FileQuery.isByTime` 排，别的都不看。
-    init(_ found: [FileHit] = [], pinned: Set<String> = [], opens: OpenRanks = OpenRanks(), isByTime: Bool = false) { self.pinned = pinned; self.opens = opens; self.isByTime = isByTime; add(found) }
+    init(_ found: [FileHit] = [], pinned: Set<String> = [], opens: OpenRanks = OpenRanks(), isByTime: Bool = false, relevance: FileRelevance? = nil) {
+        self.pinned = pinned; self.opens = opens; self.isByTime = isByTime; self.relevance = relevance
+        add(found)
+    }
+    var hasFolders: Bool { hits.values.contains { $0.category == .folders } }
+    func isFragment(_ hit: FileHit) -> Bool {
+        hit.level == 3 && relevance?.word?.short == true && !pinned.contains(hit.path) && opens.score(hit.path, id: hit.openID) == 0
+            && relevance?.word?.match(hit.name, level: 3) == .fragment
+    }
+    /// 面板显示时才收起，保留完整候选供用户展开。只有词中命中时仍全部显示。
+    func fragments(in visible: [FileHit]) -> Set<String> {
+        guard relevance?.word?.short == true, visible.contains(where: { $0.level <= 2 }) else { return [] }
+        return Set(visible.compactMap { isFragment($0) ? $0.path : nil })
+    }
     var paths: Set<String> { Set(hits.keys) }
     var count: Int { hits.count }
     subscript(path: String) -> FileHit? { hits[path] }
@@ -229,20 +265,34 @@ struct FileMerge: Sendable {
     }
     /// 名额已经用满的那几类，多半还有没给出来的。
     static func cut(_ hits: [FileHit]) -> Set<SearchCategory> { Set(Dictionary(grouping: hits, by: \.category).filter { $0.value.count >= kept }.keys) }
-    /// 级别好的在前，再是照原字对上的、固定的、常打开的、名称短的、改得晚的、路径。次序与到达先后无关。
+    /// 先看匹配级别。固定、常用优先，同等条件下再看词界和目录，最后用路径打破平局。
     /// - Parameter limit: 每一类各至多这么多条。
-    func sorted(limit: Int = kept, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
-        let all = hits.values.filter(isIncluded).map { hit in let name = hit.name; return (hit: hit, name: name, isPinned: pinned.contains(hit.path), score: opens.score(hit.path, id: hit.openID), length: name.count, category: FileHit.category(of: name, hit.kind, leadsToFolder: hit.leadsToFolder)) }.sorted { a, b in
+    func sorted(limit: Int = kept, forDisplay: Bool = false, where isIncluded: (FileHit) -> Bool = { _ in true }) -> [FileHit] {
+        let all = hits.values.filter(isIncluded).map { hit in
+            let name = hit.name
+            let match = hit.isReworded ? .ordinary : relevance?.word?.match(name, level: hit.level) ?? .ordinary
+            let level = match.level(hit.level)
+            let depth = relevance != nil && level == 0 ? hit.path.utf8.count { $0 == UInt8(ascii: "/") } : 0
+            return (hit: hit, level: level, name: name, isPinned: pinned.contains(hit.path), score: opens.score(hit.path, id: hit.openID),
+                    match: match, location: relevance?.location(hit.path) ?? 0, length: name.count, depth: depth, category: hit.category)
+        }.sorted { a, b in
             if isByTime { return FileQuery.isNewer(a.hit.modified, than: b.hit.modified, names: (a.name, b.name)) ?? (a.hit.path < b.hit.path) }
-            if a.hit.level != b.hit.level { return a.hit.level < b.hit.level }
+            if a.level != b.level { return a.level < b.level }
             if a.hit.isReworded != b.hit.isReworded { return b.hit.isReworded }
             if a.isPinned != b.isPinned { return a.isPinned }
             if a.score != b.score { return a.score > b.score }
+            if a.match != b.match { return a.match.rawValue < b.match.rawValue }
+            if a.location != b.location { return a.location < b.location }
             if a.length != b.length { return a.length < b.length }
+            if a.depth != b.depth { return a.depth < b.depth }
             let (s, t) = (a.hit.modified ?? .distantPast, b.hit.modified ?? .distantPast)
             return s != t ? s > t : a.hit.path < b.hit.path
         }
         var counts: [SearchCategory: Int] = [:]
-        return all.filter { counts[$0.category, default: 0] += 1; return counts[$0.category]! <= limit }.map(\.hit)
+        return all.filter { counts[$0.category, default: 0] += 1; return counts[$0.category]! <= limit }.map { entry in
+            var hit = entry.hit
+            if forDisplay { hit.level = entry.level }
+            return hit
+        }
     }
 }

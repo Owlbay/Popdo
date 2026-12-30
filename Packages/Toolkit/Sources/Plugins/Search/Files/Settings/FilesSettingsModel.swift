@@ -61,8 +61,16 @@ import Words
         if showsAliases, new.aliases != old.aliases { followAliases(from: old.aliases) }
     }
 
+    var source: FilesSettings.Source {
+        get { settings.source }
+        set { change(reconciles: false) { $0.source = newValue } }
+    }
+    var hidesGenerated: Bool {
+        get { settings.hidesGenerated }
+        set { change(reconciles: false) { $0.hidesGenerated = newValue } }
+    }
     var searchesContent: Bool {
-        get { settings.searchesContent }
+        get { settings.source != .indexOnly && settings.searchesContent }
         set { change { $0.searchesContent = newValue } }
     }
     var excludes: [ExcludeRule] {
@@ -79,7 +87,7 @@ import Words
         }
         // 没有实例时不为改一条规则去建：下次用到会照新的来。有目录却没有实例只会是组件关着。
         let live = context.liveInstance() as? FilesComponent
-        if reconciles { live?.reload() } else { live?.reloadOpens() }
+        if reconciles { live?.reload() } else { live?.reloadSearchSettings() }
     }
 
     // MARK: 恢复默认

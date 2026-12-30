@@ -43,6 +43,18 @@ public struct FileQuery: Sendable, Equatable {
         self.phrases = phrases; self.types = types; self.periods = periods; self.sizes = sizes; self.literals = literals
         self.category = onlyFolders ? .folders : category
     }
+    /// 只影响按名称搜索。两路都在截取前 200 项以前应用，不从索引删除，明确指定后缀时仍能找到。
+    fileprivate var omitted: Set<String> = []
+    public mutating func hideGeneratedFiles() {
+        guard !words.isEmpty, !onlyFolders, folders.isEmpty, extensions.isEmpty, types.isEmpty, place == nil else { return }
+        omitted = ["log", "tmp", "temp", "part", "crdownload", "swp", "o", "pcm", "swiftmodule", "swiftdoc", "swiftsourceinfo", "swiftdeps", "pyc", "class"]
+        for word in words {
+            let text = needle(word)
+            if let dot = text.lastIndex(of: ".") { omitted.remove(String(text[text.index(after: dot)...])) }
+            else { omitted.remove(text) }
+        }
+    }
+
     /// 有没有后缀、种类、日期、大小。
     public var hasFilters: Bool { !extensions.isEmpty || !types.isEmpty || !periods.isEmpty || !sizes.isEmpty }
     /// 有没有能拿去找的条件。只写了排除词不算：那等于列出全部文件。
@@ -452,6 +464,7 @@ public struct FileMatcher: Sendable {
     public func named(_ name: String) -> Int? { query.literals.firstIndex(of: name) }
     /// 只看种类、日期、大小。不知道日期、大小的算不符合。
     public func passes(_ name: String, _ kind: FileHit.Kind, modified: Date?, size: Int64?) -> Bool {
+        if !query.omitted.isEmpty, kind == .file, let dot = name.lastIndex(of: "."), query.omitted.contains(name[name.index(after: dot)...].lowercased()) { return false }
         if !query.types.isEmpty { guard let type = FileType.of(name, kind), query.types.contains(type) else { return false } }
         if !periods.isEmpty { guard let modified, periods.contains(where: { $0.contains(modified) }) else { return false } }
         if !query.sizes.isEmpty { guard kind == .file, let size, query.sizes.allSatisfy({ $0.accepts(size) }) else { return false } }
