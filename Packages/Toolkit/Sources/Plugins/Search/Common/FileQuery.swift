@@ -431,6 +431,15 @@ public struct FileMatcher: Sendable {
         periods = query.periods.map { $0.range(now, calendar) }
         best = query.literals.contains { [$0.trimmingCharacters(in: .whitespaces)] != query.words } ? query.literals.count : 0
     }
+    /// 只供这次查询使用。原文前缀的级别比拼音更好，短语只比原文，纯筛选不比名称。
+    public func keyForCandidate(_ name: String) -> NameKey {
+        let folded = Names.fold(name)
+        if words.allSatisfy({ $0.isPhrase || folded.hasPrefix($0.needle) }) {
+            return NameKey(fold: folded, py: "", ini: "")
+        }
+        return Names.key(folded: folded)
+    }
+
     /// 一项合不合全部条件（上级另看），合的话是第几级；4 是只有正文命中。
     /// - Parameter isHere: 就在限定的那个文件夹这一层。
     public func level(_ name: String, _ key: NameKey, _ kind: FileHit.Kind, modified: Date?, size: Int64?, isHere: Bool, inContents: Bool = false) -> Int? {

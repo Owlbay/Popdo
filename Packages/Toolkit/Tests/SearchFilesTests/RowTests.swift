@@ -8,6 +8,19 @@ import Testing
     private let home = FilePlaces.home, id = UUID()
     private var places: FilePlaces { FilePlaces(roots: [.init(id: UUID(), title: "工作目录", path: "\(home)/Work"), .init(id: id, title: "合同", path: "\(home)/Work/Contracts"), .init(id: UUID(), title: "归档盘", path: "/Volumes/A")]) }
 
+    @Test func 候选省去转写后仍按同一规则打分() {
+        for (name, text) in [("项目周报.pdf", "项目周报"), ("项目周报-1.pdf", "项目"), ("合同草稿.md", "ext:md"),
+                             ("截屏-3.png", "截图-3"), ("项目周报.txt", "xmzb"), ("项目周报.txt", "项目 zhoubao"),
+                             ("项目周报.txt", "\"周报\""), ("项目周报.txt", "\"周报\" xm"), ("老项目周报.txt", "项目")] {
+            let matcher = FileMatcher(.parse(text))
+            let full = Names.key(name), candidate = matcher.keyForCandidate(name)
+            let level = matcher.level(full)
+            #expect(level != nil)
+            #expect(matcher.level(candidate) == level)
+            if let level { #expect(matcher.isReworded(candidate, level: level) == matcher.isReworded(full, level: level)) }
+        }
+    }
+
     @Test func 副标题从最里层的已添加目录写起_不在里面的从个人目录写起() {
         let table = [("\(home)/Work/说明/a.md", "工作目录 / 说明"), ("\(home)/Work/a.md", "工作目录"), ("\(home)/Work/Contracts/2026/a.pdf", "合同 / 2026"), ("\(home)/Work/Contracts", "个人 / Work"),
                      ("\(home)/Documents/甲/a.md", "个人 / 文稿 / 甲"), ("\(home)/a.md", "个人"), ("\(home)/甲/Documents/a.md", "个人 / 甲 / Documents"),

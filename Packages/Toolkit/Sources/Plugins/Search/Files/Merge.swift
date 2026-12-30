@@ -113,7 +113,7 @@ struct FileFilter {
         let name = (path as NSString).lastPathComponent, isHere = place == (path as NSString).deletingLastPathComponent
         func isWanted(_ category: SearchCategory) -> Bool { query.category.map { $0 == category } ?? (category != .apps || place != nil) }   // 别处的应用归应用来源
         guard isWanted(FileHit.category(of: name, file.kind)) || file.kind == .link && isWanted(FileHit.category(of: name, .link, leadsToFolder: true)) else { return nil }
-        let key = Names.key(name)
+        let key = matcher.keyForCandidate(name)
         guard let level = matcher.level(name, key, file.kind, modified: file.modified, size: file.size, isHere: isHere, inContents: inContents), !places.isHidden(path) else { return nil }
         if let place, path == place || !FilePlaces.contains(path, in: place) { return nil }
         let verdict = verdict(path, name, isFolder: file.kind == .folder, facts), isListed = verdict?.isListed == true || verdict?.reason == .app

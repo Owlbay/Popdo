@@ -42,7 +42,11 @@ enum Schema {
         let database = try Database(place)
         let found = try database.first("pragma user_version") { $0.int(0) } ?? 0
         if found > version { throw StoreFailure.newer }
-        if found == version { return try prepared(database) }
+        if found == version {
+            _ = try prepared(database)
+            try NameIndex.install(database)
+            return database
+        }
         if found > 0 { try erase(in: folder); return try open(in: folder) }
         try database.run("pragma auto_vacuum = incremental")
         _ = try prepared(database)
@@ -50,6 +54,7 @@ enum Schema {
             for table in tables { try database.run(table) }
             try database.run("pragma user_version = \(version)")
         }
+        try NameIndex.install(database)
         return database
     }
     private static func prepared(_ database: Database) throws(StoreFailure) -> Database {

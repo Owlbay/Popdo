@@ -14,7 +14,9 @@ public struct NameKey: Sendable, Hashable {
 /// 应用与文件共用的名称规则（APP-02、APP-03）。命令的四级排序在 `Contracts.CommandSearch`，级别数字与这里一致。
 public enum Names {
     public static func key(_ name: String) -> NameKey {
-        let fold = fold(name)
+        key(folded: fold(name))
+    }
+    static func key(folded fold: String) -> NameKey {
         // 十万个名称里大半是纯 ASCII，转写比这个判断慢三个数量级。
         guard fold.unicodeScalars.contains(where: isHan) else { return NameKey(fold: fold, py: "", ini: "") }
         var py = "", ini = "", run = ""
