@@ -15,7 +15,7 @@ public struct UpdateRelease: Equatable, Sendable {
     /// 把记下的拼回来。查到的都由 `newest` 给。
     public init(version: AppVersion, page: URL, files: Files?) { self.version = version; self.page = page; self.files = files }
 
-    /// 比当前高的里面取最高的，没有就是 `nil`。预发布也算：没有公证，所有版本都标着预发布。
+    /// 比当前高的里面取最高的，没有就是 `nil`。预发布也算：0.4.0 及更早的都标着预发布。
     /// - Parameters:
     ///   - list: GitHub `releases` 接口的正文。
     ///   - needsFiles: 有公钥时传 `true`，跳过附件没齐的。没有公钥的只比版本号，不下载。
