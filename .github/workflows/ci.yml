@@ -56,12 +56,15 @@ jobs:
           fetch-depth: 0
       - name: 固定文件修改时间
         run: git ls-files -s -z | python3 -c "$PIN_MTIME"
-      # 每次运行存一份，下次从最近的一份接着编。workflow 改了就从零开始。
+      # 每次运行存一份，下次从最近的一份接着编。换 Xcode 就从零开始。
+      # 第二个目录是 SwiftPM 解析包清单的结果。
       - uses: actions/cache@v6
         with:
-          path: Packages/Toolkit/.build
-          key: package-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
-          restore-keys: package-${{ hashFiles('.github/workflows/ci.yml') }}-
+          path: |
+            Packages/Toolkit/.build
+            ~/Library/Caches/org.swift.swiftpm
+          key: package-${{ env.DEVELOPER_DIR }}-${{ github.sha }}
+          restore-keys: package-${{ env.DEVELOPER_DIR }}-
       - name: 依赖方向、用词、多语言、组件清单
         run: make check
       - name: 改到的测试目标
@@ -89,8 +92,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: build/DerivedData
-          key: app-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
-          restore-keys: app-${{ hashFiles('.github/workflows/ci.yml') }}-
+          key: app-${{ env.DEVELOPER_DIR }}-${{ github.sha }}
+          restore-keys: app-${{ env.DEVELOPER_DIR }}-
       # 参数与 Makefile 的 XCB 一致；只编不跑，应用测试多数要占屏幕和系统权限。
       - name: 编译应用和应用测试
         run: >
