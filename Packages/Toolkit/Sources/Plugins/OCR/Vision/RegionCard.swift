@@ -64,22 +64,27 @@ final class RegionCard: NSView {
 }
 extension ReviewModel {
     var hasText: Bool { phase == .ready && !rows.isEmpty }
-    /// 有低于门槛或没有评分的行，或顺序不明：该看一眼原图。
-    var needsReview: Bool { order != .certain || rows.contains { $0.isDoubtful || $0.confidence == nil } }
+    /// 有低于门槛或没有评分的行，或顺序不明：该看一眼原图。用户自己打的行不算。
+    var needsReview: Bool { order != .certain || rows.contains { $0.isDoubtful || $0.confidence == nil && !$0.isAdded } }
 }
 
 /// 上面是认出的字，或一句话说明现在怎样；下面左边选服务，右边是下一步。
 private final class ResultSheet: FloatingPlate {
     private static let tallest = 8
     private let model: ReviewModel, act: (ReviewStrip.Act) -> Void, copy: () -> Void, review: () -> Void
-    private let note: InsetStripView, line: ReviewStripView, words = ResultText(), scroll = NSScrollView(), foot = NSStackView(), engine = EnginePop()
+    private let note: InsetStripView, line: ReviewStripView, words = ResultText(width: RegionCard.width - 28), scroll = NSScrollView(), foot = NSStackView(), engine = EnginePop()
     private var batch = -1, shown: [String] = []
+    private weak var copyAll: NSButton?
 
     init(_ model: ReviewModel, act: @escaping (ReviewStrip.Act) -> Void, copy: @escaping () -> Void, review: @escaping () -> Void) {
         self.model = model; self.act = act; self.copy = copy; self.review = review
         note = InsetStripView(isQuiet: true, run: act); line = ReviewStripView(.bar, run: act)
         super.init()
         scroll.documentView = words
+        // 结果刚换、文字框还没跟上时，框里仍是旧字，不能写回去。
+        words.onEdit = { [weak self] in if self?.batch == model.batch, !model.isClosed { model.plainText = $0 } }
+        words.onCopy = { if let part = $0 { model.copy(only: part) } else { copy() } }
+        words.onResize = { [weak self] in self?.invalidateIntrinsicContentSize(); self?.needsLayout = true }
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -101,6 +106,7 @@ private final class ResultSheet: FloatingPlate {
         line.frame = CGRect(x: 4, y: top, width: bounds.width - 8, height: FloatingBar.height)
         scroll.frame = CGRect(x: 18, y: top, width: bounds.width - 28, height: body)
         foot.frame = CGRect(x: 10, y: bounds.height - 42, width: bounds.width - 20, height: 32)
+        words.reveal()
     }
 
     /// 照模型重画。返回主按钮要做的事。
@@ -111,10 +117,11 @@ private final class ResultSheet: FloatingPlate {
         if hasText { if let state { note.show(state) } } else if var state { state.acts = []; line.show(state) }
         if batch != model.batch {
             batch = model.batch
-            words.show(model.rows.map(\.text), width: RegionCard.width - 28)
+            words.show(model.plainText)
         }
         let acts = hasText ? [] : state?.acts.filter { !$0.isCross } ?? []
         fillFoot(acts)
+        copyAll?.isEnabled = model.canSend
         invalidateIntrinsicContentSize()
         needsLayout = true
         if hasText { return copy }
@@ -133,7 +140,9 @@ private final class ResultSheet: FloatingPlate {
         var views: [NSView] = model.engines.count > 1 || model.isEngineMissing || !model.engine.info.isOnDevice ? [engine, room] : [room]
         if model.hasText {
             let open = model.needsReview ? LabelButton(Wording.review, isPrimary: false) { [review] in review() } : FloatingBarButton(Wording.reviewInWindow, symbol: "arrow.up.right.square") { [review] in review() }
-            views += [open, LabelButton(Wording.copyText, isPrimary: true) { [copy] in copy() }]
+            let all = LabelButton(Wording.copyText, isPrimary: true) { [copy] in copy() }
+            copyAll = all
+            views += [open, all]
         } else {
             views += acts.map { one in LabelButton(one.title, isPrimary: one == acts.last) { [act] in act(one) } }
         }
@@ -143,24 +152,127 @@ private final class ResultSheet: FloatingPlate {
     @objc private func chosen() { if let id = engine.chosenEngine { model.choose(id) } }
 }
 
-/// 认出的字，一行一段。只看不改，太长的行折下去。
-private final class ResultText: NSView {
-    private static let line: CGFloat = 21, gap: CGFloat = 9, font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+/// 认出的字，一行一段，太长的行折下去。点进来就能选、改、复制；这时按键归它，Esc 交还选区，⌘⏎ 复制全部。
+private final class ResultText: NSTextView {
+    private static let line: CGFloat = 21, gap: CGFloat = 9
     static func height(of lines: Int) -> CGFloat { CGFloat(lines) * (line + gap) - gap }
-    private var words = NSAttributedString()
-    override var isFlipped: Bool { true }
-    func show(_ lines: [String], width: CGFloat) {
+    private static var look: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = Self.line; paragraph.maximumLineHeight = Self.line
-        paragraph.paragraphSpacing = Self.gap
-        words = NSAttributedString(string: lines.joined(separator: "\n"), attributes: [.font: Self.font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph,
-                                                                                      .baselineOffset: 3])   // 行高比字高，字放在正中
-        let height = words.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height
-        frame = CGRect(x: 0, y: 0, width: width, height: ceil(height))
-        needsDisplay = true
-        setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(Wording.list); setAccessibilityValue(words.string)
+        paragraph.minimumLineHeight = line; paragraph.maximumLineHeight = line
+        paragraph.paragraphSpacing = gap
+        return [.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph, .baselineOffset: 3]   // 行高比字高，字放在正中
     }
-    override func draw(_ dirtyRect: NSRect) { words.draw(with: bounds, options: [.usesLineFragmentOrigin]) }
+    var onEdit: (String) -> Void = { _ in }, onResize: () -> Void = {}
+    /// 选中的一段；nil 即全部。
+    var onCopy: (String?) -> Void = { _ in }
+    /// 选区里别处也有撤销，各记各的。
+    private let history = UndoManager()
+    /// 刚改过字，排好之后让光标露出来。
+    private var isMoved = false
+
+    convenience init(width: CGFloat) {
+        self.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.line))
+        _ = layoutManager   // 用旧的排版：高度当场量得准
+        textContainer?.lineFragmentPadding = 0
+        textContainerInset = .zero
+        isVerticallyResizable = false
+        isRichText = false
+        importsGraphics = false
+        drawsBackground = false
+        allowsUndo = true
+        // 认出什么就是什么，不许输入时被改写。
+        isAutomaticQuoteSubstitutionEnabled = false; isAutomaticDashSubstitutionEnabled = false; isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false; isAutomaticLinkDetectionEnabled = false; isAutomaticDataDetectionEnabled = false
+        isContinuousSpellCheckingEnabled = false
+        inlinePredictionType = .no
+        setAccessibilityLabel(Wording.list)
+    }
+    override var undoManager: UndoManager? { history }
+
+    /// 换了一份结果。撤销记录一起换掉，否则 ⌘Z 会把旧字叫回来。
+    func show(_ text: String) {
+        textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.look))
+        typingAttributes = Self.look
+        setSelectedRange(NSRange(location: 0, length: 0))
+        history.removeAllActions()
+        fit()
+    }
+    private func fit() {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(for: textContainer)
+        setFrameSize(CGSize(width: frame.width, height: max(Self.line, ceil(layoutManager.usedRect(for: textContainer).height))))
+    }
+    override func didChangeText() { super.didChangeText(); changed() }
+    private func changed() {
+        fit()
+        isMoved = true
+        onResize()
+        if !hasMarkedText() { onEdit(string) }   // 组字中的拼音不算内容
+    }
+    func reveal() {
+        guard isMoved else { return }
+        isMoved = false
+        scrollRangeToVisible(selectedRange())
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        onEdit(string)   // 组到一半的字按原样留下
+        setSelectedRange(NSRange(location: selectedRange().upperBound, length: 0))
+        return true
+    }
+
+    // MARK: 复制与撤销。走应用自己的剪贴板，写不进去时卡上会说明
+
+    override func copy(_ sender: Any?) {
+        let range = selectedRange()
+        onCopy(range.length > 0 ? (string as NSString).substring(with: range) : nil)
+    }
+    override func cut(_ sender: Any?) {
+        guard selectedRange().length > 0 else { return }
+        copy(sender)
+        delete(sender)
+    }
+    /// 撤销与重做不走 `didChangeText`；不跟上，复制出去的就不是看到的字。
+    private func undo(isRedo: Bool) {
+        guard isRedo ? history.canRedo : history.canUndo else { return }
+        if isRedo { history.redo() } else { history.undo() }
+        changed()
+    }
+
+    // MARK: 按键
+
+    override func keyDown(with event: NSEvent) {
+        guard !hasMarkedText(), event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return super.keyDown(with: event) }
+        switch event.keyCode {
+        case 53: window?.makeFirstResponder(nil)   // 窗口会把后面的键交还给选区
+        case 48: nextResponder?.keyDown(with: event)   // 由选区轮转到下一个控件
+        default: super.keyDown(with: event)
+        }
+    }
+    /// 选区出现时本应用不在前台，主菜单收不到按键，编辑文字的几个自己认。
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift]), key = event.charactersIgnoringModifiers?.lowercased()
+        guard !isHiddenOrHasHiddenAncestor, !hasMarkedText(), modifiers == .command || modifiers == [.command, .shift] && key == "z" else { return super.performKeyEquivalent(with: event) }
+        let isEditing = window?.firstResponder === self
+        switch key {
+        case _ where event.keyCode == 36 || event.keyCode == 76: onCopy(nil)
+        case "c": copy(nil)
+        case "x" where isEditing: cut(nil)
+        case "v" where isEditing: pasteAsPlainText(nil)
+        case "a" where isEditing: selectAll(nil)
+        case "z" where isEditing: undo(isRedo: modifiers.contains(.shift))
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+    /// 右键菜单只留剪切、复制、粘贴：查询、服务那些另开的窗口会被选区盖住。
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let menu = super.menu(for: event) else { return nil }
+        window?.makeFirstResponder(self)
+        menu.allowsContextMenuPlugIns = false
+        menu.items = menu.items.filter { [#selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:))].contains($0.action) }
+        return menu
+    }
 }
 
 /// 选识别服务：高 28，左边图标，右边上下箭头。菜单与键盘都是系统的。

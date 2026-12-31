@@ -489,6 +489,20 @@ enum Place: CaseIterable, CustomTestStringConvertible {
             return task
         }
         func layOut() { overlay?.layoutSubtreeIfNeeded() }
+        /// 组合键。返回有没有人理。
+        @discardableResult func command(_ text: String, code: UInt16 = 0, _ modifiers: NSEvent.ModifierFlags = .command) -> Bool {
+            guard let panel = session?.stages.first?.panel else { return false }
+            return panel.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                                                     characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+        var focus: NSResponder? { session?.stages.first?.panel.firstResponder }
+        /// 卡上的文字框，点进去。
+        func edit() throws -> NSTextView {
+            func find(_ view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(find).first }
+            let text = try #require(session?.toolbar.flatMap(find))
+            try #require(text.window?.makeFirstResponder(text) == true)
+            return text
+        }
     }
     @Test func 卡贴在选区下方_挪框就重认_回车复制并收起() async throws {
         let table = Table(), task = try await table.start(), container = try #require(table.session?.toolbar)
@@ -517,8 +531,102 @@ enum Place: CaseIterable, CustomTestStringConvertible {
         table.press(53, "\u{1b}")
         #expect(await task.value == .failure(.cancelled) && said.count == 2)
     }
-    @Test func Tab走到卡里的按钮_空格按下_Esc取消() async throws {
+    @Test func 改过的字_复制的就是它_改字时回车是换行() async throws {
+        let table = Table(), task = try await table.start(), text = try table.edit()
+        #expect(text.string == "one\ntwo")
+        text.insertText("1", replacementRange: NSRange(location: 0, length: 3))
+        text.setSelectedRange(NSRange(location: 5, length: 0))
+        table.press(36, "\r")
+        text.insertText("three", replacementRange: text.selectedRange())
+        #expect(text.string == "1\ntwo\nthree" && table.desk.clipboard.texts.isEmpty && table.session?.stages.isEmpty == false)
+        #expect(await eventually { table.layOut(); return table.session?.toolbar?.frame.height == 153 })   // 多一行，卡跟着高
+        #expect(table.command("\r", code: 36))
+        #expect(await task.value.map(\.kind) == .success(.empty) && table.desk.clipboard.texts == ["1\ntwo\nthree"])
+    }
+    @Test func 只复制选中的一段_卡留着_没选中就是全部() async throws {
+        let table = Table(), task = try await table.start(), text = try table.edit(), clipboard = table.desk.clipboard
+        text.setSelectedRange(NSRange(location: 1, length: 4))
+        #expect(table.command("c"))
+        #expect(await eventually { clipboard.texts == ["ne\nt"] } && table.session?.stages.isEmpty == false)
+        #expect(table.command("x"))
+        #expect(await eventually { clipboard.texts == ["ne\nt", "ne\nt"] } && text.string == "owo" && table.flow?.model.plainText == "owo")
+        #expect(table.command("a") && text.selectedRange() == NSRange(location: 0, length: 3))
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(table.command("c"))
+        #expect(await task.value.map(\.kind) == .success(.empty) && clipboard.texts.last == "owo" && clipboard.texts.count == 3)
+    }
+    @Test func 撤销与重做_复制的就是看到的字_换了一份就撤不回旧字() async throws {
+        let table = Table(), task = try await table.start(), text = try table.edit(), model = try #require(table.flow?.model)
+        text.insertText("X", replacementRange: NSRange(location: 0, length: 3))
+        #expect(model.plainText == "X\ntwo")
+        table.command("z")
+        #expect(text.string == "one\ntwo" && model.plainText == "one\ntwo")
+        table.command("z", [.command, .shift])
+        #expect(text.string == "X\ntwo" && model.plainText == "X\ntwo")
+        table.desk.engine.result = .success(.of(["new"]))
+        model.recognize()
+        #expect(await eventually { text.string == "new" })
+        _ = try table.edit()
+        table.command("z")
+        #expect(text.string == "new" && model.plainText == "new")
+        table.press(53, "\u{1b}"); table.press(53, "\u{1b}")
+        _ = await task.value
+    }
+    /// 结果已经清空、卡晚一拍才跟上，这时框里还是旧字，不能写回来：图里可能有刚被遮住的内容。
+    @Test func 刚重认就打字_旧字不回来() async throws {
+        let table = Table(), task = try await table.start(), text = try table.edit(), model = try #require(table.flow?.model)
+        table.desk.engine.gate = Gate()
+        model.recognize()
+        text.insertText("X", replacementRange: NSRange(location: 0, length: 0))
+        #expect(model.rows.isEmpty)
+        #expect(await eventually { !(table.focus is NSTextView) } && model.rows.isEmpty)
+        table.press(53, "\u{1b}")
+        _ = await task.value
+    }
+    @Test func 全删了就没有可复制的() async throws {
+        let table = Table(), task = try await table.start(), text = try table.edit()
+        text.insertText("", replacementRange: NSRange(location: 0, length: 7))
+        #expect(await eventually { table.flow?.model.canSend == false })
+        table.command("\r", code: 36)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(table.desk.clipboard.texts.isEmpty && table.session?.stages.isEmpty == false)
+        table.press(53, "\u{1b}"); table.press(53, "\u{1b}")
+        _ = await task.value
+    }
+    @Test func 改字时方向键不挪框_第一下Esc只退出改字_字留着_回车复制() async throws {
+        let table = Table(), task = try await table.start(), text = try table.edit()
+        text.setSelectedRange(NSRange(location: 7, length: 0))
+        text.insertText("!", replacementRange: text.selectedRange())
+        table.press(123, "\u{F702}")
+        #expect(table.flow?.model.plainText == "one\ntwo!" && text.selectedRange().location == 7)
+        table.press(53, "\u{1b}")
+        #expect(table.focus !== text && table.session?.stages.isEmpty == false)
+        table.press(36, "\r")
+        #expect(await task.value.map(\.kind) == .success(.empty) && table.desk.clipboard.texts == ["one\ntwo!"])
+    }
+    /// 改一个字就把整段重念一遍，没法用。
+    @Test func 旁白_改字不重念_复制一段只说已复制() async throws {
+        let table = Table()
+        var said: [String] = []
+        try table.desk.bench.runtime.activate("ocr.text")
+        table.desk.stand?.real.voice = .init(isSeen: { $0.window != nil }, announce: { said.append($0) })
+        let task = try await table.start(), text = try table.edit()
+        text.insertText("X", replacementRange: NSRange(location: 0, length: 3))
+        for _ in 0..<20 { await Task.yield() }
+        #expect(said == ["识别中", "one\ntwo"])
+        text.setSelectedRange(NSRange(location: 0, length: 1))
+        table.command("c")
+        #expect(await eventually { said.last == "已复制" })
+        #expect(await eventually { table.flow?.model.isCopied == false })
+        for _ in 0..<20 { await Task.yield() }
+        #expect(said == ["识别中", "one\ntwo", "已复制"])
+        table.press(53, "\u{1b}"); table.press(53, "\u{1b}")
+        _ = await task.value
+    }
+    @Test func Tab先到文字再到按钮_空格按下_Esc取消() async throws {
         let table = Table(.of(["one"], confidence: 0.3)), task = try await table.start()
+        table.press(48, "\t")
+        #expect(table.focus is NSTextView)
         table.press(48, "\t")
         let panel = try #require(table.session?.stages.first?.panel)
         #expect((panel.firstResponder as? NSButton)?.cell?.accessibilityLabel() == "校对")

@@ -30,7 +30,8 @@ final class OverlayPanel: NSPanel {
     override func makeKeyAndOrderFront(_ sender: Any?) { if !isUnseen { super.makeKeyAndOrderFront(sender) } }
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let isAccepted = super.makeFirstResponder(responder)
-        if let toolbar = overlay.toolbar { toolbar.focused = (firstResponder as? NSView).flatMap { $0.isDescendant(of: toolbar) ? $0 : nil } }
+        // 文字框有光标，不另画焦点框。
+        if let toolbar = overlay.toolbar { toolbar.focused = (firstResponder as? NSView).flatMap { $0.isDescendant(of: toolbar) && !($0 is NSTextView) ? $0 : nil } }
         return isAccepted
     }
     /// 使用方重排工具栏时，有焦点的按钮可能被撤走，焦点落到窗口上，按键就没人理了。
