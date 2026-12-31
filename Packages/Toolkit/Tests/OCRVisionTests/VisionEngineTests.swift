@@ -1,5 +1,6 @@
 import Contracts
 import CoreGraphics
+import Foundation
 import OCRCommon
 import OCRTestSupport
 @testable import OCRVision
@@ -107,7 +108,8 @@ private final class Meter: Sendable {
 }
 
 /// 真的系统识别，输入是自己画的字。第一次用可能要十几秒。
-@MainActor @Suite(.serialized, .timeLimit(.minutes(2))) struct 系统识别 {
+/// GitHub 的机器上 Vision 每次都报错，连空白图也一样，所以只在本机跑。
+@MainActor @Suite(.serialized, .timeLimit(.minutes(2)), .disabled(if: ProcessInfo.processInfo.environment["CI"] != nil, "CI 上系统识别不可用")) struct 系统识别 {
     private func recognize(_ picture: CGImage, scale: CGFloat = 1) async throws -> Recognition {
         let image = try ImageRef(copying: picture, scale: scale, owner: Ledger().host)
         return try await VisionEngine(workload: nil).recognize(image, region: nil, following: ContentSource().current) { _, _ in }
