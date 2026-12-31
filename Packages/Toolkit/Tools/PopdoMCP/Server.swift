@@ -31,7 +31,14 @@ import Foundation
         }
         let server = Server()
         do {
-            for try await line in FileHandle.standardInput.bytes.lines { server.receive(line) }
+            // 不用 `lines`：它把 U+2028、U+0085 也当换行，名称里有这些字的请求会被切断，永远等不到回复。
+            var line = Data()
+            for try await byte in FileHandle.standardInput.bytes {
+                if byte != 10 { line.append(byte); continue }
+                server.receive(line)
+                line.removeAll(keepingCapacity: true)
+            }
+            server.receive(line)
             await server.tail?.value
         } catch { exit(1) }
     }
@@ -57,7 +64,9 @@ import Foundation
         return nil
     }
 
-    func receive(_ line: String) {
+    func receive(_ line: Data) {
+        let line = String(decoding: line, as: UTF8.self)
+        if line.allSatisfy(\.isWhitespace) { return }
         guard let message = Self.parse(line) else { return Self.error(NSNull(), -32700, "Parse error") }
         guard message["jsonrpc"] as? String == "2.0", let method = message["method"] as? String else {
             return Self.error(NSNull(), -32600, "Invalid Request")

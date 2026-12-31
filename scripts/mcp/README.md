@@ -35,7 +35,7 @@ printf '%s\n' "$HOME/.local/share/popdo-mcp/popdo-mcp"
 | `relink_index_folder` | 将目录记录指向 `newPath`，保留原 ID 和暂停状态。需要 `confirm: true`。不会移动文件。 |
 | `remove_index_folder` | 移除指定目录的索引，保留文件和单独添加的子目录。需要 `confirm: true`。 |
 
-每个目录工具一次操作一个 `path`。修改已有根目录时使用 `index_status` 返回的精确路径。新增、排除和取消排除支持绝对路径及以波浪线开头的个人文件夹路径。排除目录不能是或包含单独添加的根目录。移除、改绑、重建之前应向用户核实具体路径和操作。`changed` 表示偏好是否改变，`queued` 表示已安排后台任务。用 `index_status` 查看进度。若请求超时，请先检查现状。
+每个目录工具一次操作一个 `path`。修改已有根目录时使用 `index_status` 返回的精确路径。新增、排除和取消排除支持绝对路径及以波浪线开头的个人文件夹路径。排除目录不能是或包含单独添加的根目录。移除、改绑、重建之前应向用户核实具体路径和操作。`changed` 表示偏好是否改变，`queued` 表示已安排后台任务。用 `index_status` 查看进度。请求超时或取消时，改动可能已经生效，先用 `index_status` 和 `get_search_settings` 看现状再重试。
 
 应用运行时通过本机消息端口接收限定的目录命令，读取最新偏好后只改请求涉及的条目，再通知后台索引。工具进程不直接写数据库、偏好、常用记录或剪贴板。修改本地索引范围也会改变可供 Agent 搜索和识别的范围。仅向可信客户端开放管理权限。在 Finder 中删除个人目录下的 `Library/Application Support/local.popdo.app/Agent/folders` 文件并重新启动 Popdo，可以关闭目录管理。
 

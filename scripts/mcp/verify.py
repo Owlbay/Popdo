@@ -23,6 +23,7 @@ def check(modern):
         ("tools/call", {"name": "search_files", "arguments": {"query": "x", "limit": -1}}),
         ("tools/call", {"name": "search_files", "arguments": {"query": "x", "limit": True}}),
         ("tools/call", {"name": "search_files", "arguments": {"query": "  "}}),
+        ("tools/call", {"name": "search_files", "arguments": {"query": "x\u2028y\u0085z", "limit": 0}}),
         ("tools/call", {"name": "index_status", "arguments": {"unexpected": True}}),
         ("tools/call", {"name": "not_a_tool", "arguments": {}}),
         ("tools/call", {"name": "remove_index_folder", "arguments": {"path": "invalid"}}),
@@ -37,9 +38,9 @@ def check(modern):
             if modern:
                 params["_meta"] = meta
             request.update(id=str(len(messages)), params=params)
-        messages.append(json.dumps(request))
-    result = subprocess.run([binary], input="\n".join(messages) + "\n", text=True, stdout=subprocess.PIPE, cwd="/", timeout=12, check=True)
-    responses = [json.loads(line) for line in result.stdout.splitlines()]
+        messages.append(json.dumps(request, ensure_ascii=False))
+    result = subprocess.run([binary], input="\n".join(messages) + "\n", encoding="utf-8", stdout=subprocess.PIPE, cwd="/", timeout=12, check=True)
+    responses = [json.loads(line) for line in result.stdout.strip().split("\n")]
     assert len(responses) == len(messages) - (0 if modern else 1)
     assert all(r["jsonrpc"] == "2.0" for r in responses)
     assert [r["id"] for r in responses] == [str(i) for i in range(len(messages)) if modern or i != 1]
