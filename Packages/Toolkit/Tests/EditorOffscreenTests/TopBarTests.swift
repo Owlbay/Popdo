@@ -10,6 +10,8 @@ import ToolkitTestSupport
     private func opened(_ tool: Tool = .pen, image: (Int, Int) = (300, 200)) throws -> Desk {
         let desk = try Desk(tool, image: image, offers: Offers.all)
         desk.editor.bringForward = {}
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        desk.editor.screens = { [(screen, screen)] }
         desk.editor.show(cascade: 0)
         desk.layOut()
         return desk

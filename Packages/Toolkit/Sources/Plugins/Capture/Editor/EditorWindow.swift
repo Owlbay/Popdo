@@ -137,11 +137,13 @@ final class EditorWindow: NSWindow {
         topBar.hasLights = !isOn
     }
 
+    /// 有哪些屏幕。测试换成固定大小的，默认宽才不随运行的机器变。
+    var screens: () -> [(frame: CGRect, visible: CGRect)] = { NSScreen.screens.map { ($0.frame, $0.visibleFrame) } }
     func show(cascade: Int) {
         var image = CGSize(width: canvas.area.width / canvas.backdrop.base.scale, height: canvas.area.height / canvas.backdrop.base.scale)
         func place() {
             window.setFrame(Placement.frame(image: image, bar: topBar.fullWidth, target: canvas.target.flatMap(Placement.locate), cascade: cascade,
-                                            screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) { [window] in window.frameRect(forContentRect: $0) }, display: false)
+                                            screens: screens()) { [window] in window.frameRect(forContentRect: $0) }, display: false)
             window.contentView?.layoutSubtreeIfNeeded()
         }
         place()
