@@ -1,11 +1,13 @@
 # 发一版
 
-给发布的人用。脚本只打包、签名、核对，不推送、不发布。
+给发布的人用。应用在 GitHub 上构建，在本机签名：更新签名的私钥只在你的钥匙串里，不放上 GitHub。脚本只打包、签名、核对，不推送、不发布。
 
 | 脚本 | 做什么 |
 |---|---|
 | `make-key` | 建更新签名的钥匙，整个项目只运行一次 |
-| `pack.sh` | 从零构建，做出三个附件 |
+| `build.sh <目录>` | 从零构建应用，不签名。GitHub 上的「打包」和 `pack.sh` 都用它 |
+| `pack.sh --run <编号>` | 取 GitHub 上那次构建的应用，签名，做出三个附件 |
+| `pack.sh` | GitHub 用不了时：在本机从零构建，再签名，做出三个附件 |
 | `check.sh <目录>` | 用应用包里的公钥核对三个附件，再看应用包的标识、版本、签名与架构，以及应用内的文件合计不超过 35 MiB |
 | `check-model.sh` | 从网上下载公式模型的两个权重，与仓库里的逐字节比对 |
 
@@ -50,24 +52,32 @@
 发应用前先运行 `scripts/release/check-model.sh`，确认模型附件还在、内容对得上。
 
 1. 改 `Config/Base.xcconfig`：`MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION` 都要变大。提交并推送。
-2. 运行 `scripts/release/pack.sh`。系统问能不能读钥匙串时，输入登录密码，点「始终允许」。工具重新编译过就会再问。
-3. 写发布说明，附上 `pack.sh` 打印的 SHA-256。把标题、说明、附件和提交给用户看，**用户批准后才能往下做**。
-4. 建草稿 Release，三个附件一起传：
+2. 在 GitHub 上构建，记下打印的编号，等它通过：
+
+   ```bash
+   gh workflow run package.yml --ref main
+   gh run list --workflow package.yml --event workflow_dispatch --limit 1
+   gh run watch <编号> --exit-status
+   ```
+
+3. 本机停在构建的那个提交上，运行 `scripts/release/pack.sh --run <编号>`。不是从 `main` 手动运行的、没通过的、提交对不上的，它都不收。系统问能不能读钥匙串时，输入登录密码，点「始终允许」。工具重新编译过就会再问。
+4. 写发布说明，附上 `pack.sh` 打印的 SHA-256。把标题、说明、附件和提交给用户看，**用户批准后才能往下做**。
+5. 建草稿 Release，三个附件一起传：
 
    ```bash
    cd build/release-0.3.0
-   gh release create v0.3.0 --draft --prerelease --target "$(cat commit.txt)" --title "Popdo 0.3.0" --notes-file notes.md \
+   gh release create v0.3.0 --draft --target "$(cat commit.txt)" --title "Popdo 0.3.0" --notes-file notes.md \
      Popdo-0.3.0-arm64.zip update.json update.json.sig
    ```
 
-5. 把传上去的下载到一个空目录，再核对一遍：
+6. 把传上去的下载到一个空目录，再核对一遍：
 
    ```bash
    gh release download v0.3.0 --dir <空目录>
    scripts/release/check.sh <空目录>
    ```
 
-6. 通过后公开：`gh release edit v0.3.0 --draft=false`。没齐就公开，正好在查的人会读到半个版本。
+7. 通过后公开：`gh release edit v0.3.0 --draft=false`。没齐就公开，正好在查的人会读到半个版本。
 
 `build/release-<版本>` 里的 `Popdo.app.dSYM` 和 `commit.txt` 一直留着，崩溃记录靠它们还原。
 

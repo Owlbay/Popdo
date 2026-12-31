@@ -1,0 +1,43 @@
+# 从零构建发版用的应用，存成附件，由 scripts/release/pack.sh --run 取回本机签名。
+# 这里没有更新签名的私钥，不签名也不发布。
+name: 打包
+
+on:
+  # 发版时手动运行：gh workflow run package.yml --ref main
+  workflow_dispatch:
+  # 改到打包本身时试一遍。这样打出的包 pack.sh 不收。
+  pull_request:
+    paths:
+      - .github/workflows/package.yml
+      - scripts/release/build.sh
+
+concurrency:
+  group: package-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # 与 ci.yml 和本机开发用的 Xcode 一致。
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  app:
+    name: 构建发版用的应用
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # 不用 CI 的构建缓存：增量构建可能带上旧的翻译表。
+      - name: 从零构建
+        run: scripts/release/build.sh build/package
+      # 附件不保留可执行权限和链接，先压成一个包。
+      - name: 压成一个包
+        run: ditto -c -k --norsrc --noextattr build/package app.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: app.zip
+          if-no-files-found: error
+          retention-days: 14
