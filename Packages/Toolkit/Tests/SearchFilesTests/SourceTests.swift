@@ -129,4 +129,20 @@ import ToolkitTestSupport
         #expect(next.items.count == 3 && bench.spotlight.get(\.searches).count == 1)
         #expect(bench.settings.source == .indexFirst)
     }
+
+    @Test func 在文件夹里命中够了_也能临时补查系统() async throws {
+        try prepare(.indexFirst, 0)
+        bench.disk.folder(work)
+        let hits = (0..<3).map { FileHit(path: "\(work)/里面/plan-\($0).md", kind: .file, level: 1, root: bench.workID) }
+        bench.index.answer = { _ in IndexAnswer(hits: hits) }
+        bench.spotlight.set { $0.names = [[file("\(work)/里面/Plan.app", kind: .folder)]] }
+        let session = UUID(), here = FileToken.place(.init(root: nil, path: work)).token
+        let local = try await bench.start("plan", [here], session: session)
+        await local.task?.value
+        #expect(local.isDone && local.items.count == 3 && bench.spotlight.get(\.searches).isEmpty)
+        try #require(local.last?.controls.first { $0.id == "systemNames" }).toggle()
+        let all = try await bench.start("plan", [here], session: session)
+        await all.task?.value
+        #expect(all.isDone && all.titles.contains("Plan.app") && all.items.count == 4)
+    }
 }

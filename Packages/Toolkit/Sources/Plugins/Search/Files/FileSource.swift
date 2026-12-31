@@ -244,7 +244,7 @@ import Words
     var asksIndexNow: Bool { pending.contains(.index) && asksIndex }
     /// 系统搜索里没有这个文件夹，可以当场往下找。
     var canWalk: Bool {
-        guard pending.contains(.walk), !hasEnoughLocalNames, !isTooShort, let level else { return false }
+        guard pending.contains(.walk), expandsScope || !hasEnoughLocalNames, !isTooShort, let level else { return false }
         // 点开头的文件夹里面，系统搜索多半不收，却不会说。
         return indexed?.isEmpty != false || level.contents.path.contains("/.")
     }
@@ -542,7 +542,7 @@ import Words
             if hasNoText, case let isOn = settings.sortsByTime(folder) { controls.append(SearchControl(id: "time", title: tr("按时间"), isOn: isOn) { actions.edit { $0.sort(folder, byTime: !isOn) } }) }
             if !query.words.isEmpty || query.hasFilters, case let isOn = settings.staysOnLevel { controls.append(SearchControl(id: "level", title: tr("只看这一层"), isOn: isOn) { actions.edit { $0.staysOnLevel = !isOn } }) }
         }
-        if hasEnoughLocalNames, mode == .files || mode == .folders {
+        if hasEnoughLocalNames {
             controls.append(SearchControl(id: "systemNames", title: tr("也查 Spotlight"), isOn: expandsScope) { [weak self] in self?.expandsScope.toggle() })
         }
         if !fragments.isEmpty {
