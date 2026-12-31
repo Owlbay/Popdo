@@ -12,11 +12,18 @@ package struct FolderCommand: Codable, Sendable {
         case refresh = "refresh_index_folder", rebuild = "rebuild_index_folder"
 
         package var needsConfirmation: Bool { self == .remove || self == .relink || self == .rebuild }
+        /// 会让工具看得到更多的，每次都由用户在应用里答应。
+        package var asksUser: Bool { self == .add || self == .relink || self == .unexclude }
+        /// 从发出到答复最多等几秒。要问用户的久一些，但要短于客户端常见的 60 秒。
+        package var limit: TimeInterval { asksUser ? 45 : 6 }
     }
     let action: Action, path: String?, newPath: String?, confirm: Bool
+    /// 过了它工具就不等了。排在别的请求后面、轮到时已经过期的不再做，也不再弹窗问。
+    let deadline: Date
 
-    package init(_ action: Action, path: String? = nil, newPath: String? = nil, confirm: Bool = false) {
+    package init(_ action: Action, path: String? = nil, newPath: String? = nil, confirm: Bool = false, within limit: TimeInterval? = nil) {
         self.action = action; self.path = path; self.newPath = newPath; self.confirm = confirm
+        deadline = Date(timeIntervalSinceNow: limit ?? action.limit)
     }
 
     package struct Reply: Codable, Sendable {
@@ -42,7 +49,7 @@ package struct FolderCommand: Codable, Sendable {
         let data = try JSONEncoder().encode(self)
         try Task.checkCancellation()
         var result: Unmanaged<CFData>?
-        let code = CFMessagePortSendRequest(port, 1, data as CFData, 1, 7, CFRunLoopMode.defaultMode.rawValue, &result)
+        let code = CFMessagePortSendRequest(port, 1, data as CFData, 1, max(deadline.timeIntervalSinceNow, 0) + 2, CFRunLoopMode.defaultMode.rawValue, &result)
         guard code == kCFMessagePortSuccess, let reply = result?.takeRetainedValue() else { return Reply(error: "request_timeout") }
         return try JSONDecoder().decode(Reply.self, from: reply as Data)
     }
@@ -71,13 +78,19 @@ public final class FolderControl: Sendable {
                 guard id == 1, let pointer, let bytes, CFDataGetLength(bytes) <= 65_536,
                       let request = try? JSONDecoder().decode(FolderCommand.self, from: bytes as Data) else { return nil }
                 let service = Unmanaged<FolderControl>.fromOpaque(pointer).takeUnretainedValue()
+                let remaining = min(request.deadline.timeIntervalSinceNow, request.action.limit)
+                guard remaining > 0 else { return (try? JSONEncoder().encode(FolderCommand.Reply(error: "expired"))).map { Unmanaged.passRetained($0 as CFData) } }
                 let result = Mutex<FolderCommand.Reply?>(nil), done = DispatchSemaphore(value: 0)
                 let task = Task { @MainActor in
                     let reply = await service.run(request)
                     result.withLock { $0 = reply }
                     done.signal()
                 }
-                if done.wait(timeout: .now() + 6) != .success { task.cancel() }
+                if done.wait(timeout: .now() + remaining) != .success {
+                    task.cancel()
+                    // 收起询问窗后很快就有准话：没有更改。
+                    _ = done.wait(timeout: .now() + 1)
+                }
                 let reply = result.withLock { $0 } ?? FolderCommand.Reply(error: "request_timeout")
                 guard let data = try? JSONEncoder().encode(reply) else { return nil }
                 return Unmanaged.passRetained(data as CFData)

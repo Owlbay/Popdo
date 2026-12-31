@@ -17,14 +17,14 @@ import SearchIndex
             "layout": ["type": "string", "enum": ["lines", "paragraphs"], "default": "lines"]
         ], required: ["path"])
     ] + [
-        folder(.add, "Add a user-requested local folder to Popdo and start indexing names. This expands search and OCR scope. Existing folders are unchanged."),
+        folder(.add, "Add a user-requested local folder to Popdo and start indexing names. This expands search and OCR scope, so Popdo asks the user to allow it. Existing folders are unchanged."),
         folder(.exclude, "Exclude exactly this subfolder and its descendants from Popdo file search. Does not affect same-named folders elsewhere or delete files."),
-        folder(.unexclude, "Remove one path exclusion chosen by the user. Use excludedFolders from get_search_settings. Other exclusion rules remain active."),
+        folder(.unexclude, "Remove one path exclusion chosen by the user. Popdo asks the user to allow it. Use excludedFolders from get_search_settings. Other exclusion rules remain active."),
         folder(.pause, "Pause indexing one exact folder. Its previous results remain searchable and may become stale."),
         folder(.resume, "Resume indexing a paused folder and catch up on changes."),
         folder(.refresh, "Queue an incremental refresh of one active folder after file changes. Poll index_status for progress."),
         folder(.rebuild, "Rebuild the index for one active folder only. Results may be incomplete while scanning. Never deletes files."),
-        folder(.relink, "Reassign a moved folder to newPath, retaining its ID and pause state. Does not move or rename files."),
+        folder(.relink, "Reassign a moved folder to newPath, retaining its ID and pause state. Does not move or rename files. Popdo asks the user to allow it."),
         folder(.remove, "Remove one exact folder from Popdo and discard only its index. Files and separately added subfolders are untouched.")
     ]
 

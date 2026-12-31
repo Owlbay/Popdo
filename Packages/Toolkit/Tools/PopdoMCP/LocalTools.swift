@@ -74,7 +74,7 @@ struct ToolFailure: Error {
         let command = FolderCommand(action, path: args["path"] as? String, newPath: args["newPath"] as? String, confirm: args["confirm"] as? Bool ?? false)
         let live = try await command.send(key: controlKey)
         let reply: FolderCommand.Reply
-        if action == .status, live == nil || live?.error == "index_idle" {
+        if action == .status, live == nil || live?.error == "index_idle" || live?.error == "request_timeout" || live?.error == "expired" {
             let rows = (try? index().roots) ?? []
             reply = .status(settings.roots, rows: rows, live: live != nil)
         } else if let live {
@@ -95,6 +95,10 @@ struct ToolFailure: Error {
             case "already_indexed": "The destination is already indexed. Both existing entries were kept."
             case "root_unavailable", "index_idle": "Check index_status. The index must be active, accessible, unpaused and compatible."
             case "saved_sync_failed": "Preferences were saved but Popdo could not apply them. Check index_status and restart Popdo."
+            case "user_declined": "The user declined this in Popdo. No changes were made. Do not retry unless the user asks."
+            case "approval_timeout": "The user did not answer Popdo's prompt in time. No changes were made. Ask the user before retrying."
+            case "changed_while_asking": "The folder or settings changed while Popdo was asking. No changes were made. Check index_status before retrying."
+            case "expired": "Popdo was busy, possibly waiting for the user to answer another prompt. No changes were made. Retry later."
             case "request_timeout": "Popdo did not reply in time. The change may already have been applied, or may still be applied. Check index_status and get_search_settings before retrying."
             default: "Popdo could not apply this operation. Check folder settings and file search availability."
             }

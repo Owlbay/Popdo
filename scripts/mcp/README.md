@@ -26,16 +26,16 @@ printf '%s\n' "$HOME/.local/share/popdo-mcp/popdo-mcp"
 | `get_search_settings` | 无参数。查看排除路径（`excludedFolders`）、首选模式、过滤和正文开关。不返回打开历史和别名。 |
 | `search_files` | `query` 必填，可用文件名、拼音、相对路径线索和 `ext:pdf`。可选 `root` 为上面列出的任一完整根目录路径。`kind` 取 `any`、`file` 或 `folder`。`limit` 默认 20，范围 1 至 50。 |
 | `ocr_image` | `path` 必须是已收录的本地普通图片的绝对路径。Apple Vision 识别首帧文字，`layout` 可选 `lines` 或 `paragraphs`。不返回二维码载荷。 |
-| `add_index_folder` | 添加一个本地目录并在后台扫描。重复添加不会新建副本。整个卷或整个个人文件夹请用设置页添加。 |
+| `add_index_folder` | 添加一个本地目录并在后台扫描。每次由用户在 Popdo 弹出的询问里允许。重复添加不会新建副本。整个卷或整个个人文件夹请用设置页添加。 |
 | `exclude_index_folder` | 在「不查找」中添加一条完整路径。排除这个子目录及其内容，其他位置的同名目录保留。 |
-| `unexclude_index_folder` | 撤销一条路径规则。其他规则仍然生效。 |
+| `unexclude_index_folder` | 撤销一条路径规则，每次由用户在 Popdo 里允许。其他规则仍然生效。 |
 | `pause_index_folder`、`resume_index_folder` | 暂停或恢复指定目录的索引更新。暂停时已有结果仍可查找，可能已经过期。 |
 | `refresh_index_folder` | 核对一个活动目录的改动。 |
 | `rebuild_index_folder` | 重新扫描一个活动目录。需要 `confirm: true`，遇到只能重建整库的情况会拒绝。 |
-| `relink_index_folder` | 将目录记录指向 `newPath`，保留原 ID 和暂停状态。需要 `confirm: true`。不会移动文件。 |
+| `relink_index_folder` | 将目录记录指向 `newPath`，保留原 ID 和暂停状态。需要 `confirm: true`，并由用户在 Popdo 里允许。不会移动文件。 |
 | `remove_index_folder` | 移除指定目录的索引，保留文件和单独添加的子目录。需要 `confirm: true`。 |
 
-每个目录工具一次操作一个 `path`。修改已有根目录时使用 `index_status` 返回的精确路径。新增、排除和取消排除支持绝对路径及以波浪线开头的个人文件夹路径。排除目录不能是或包含单独添加的根目录。移除、改绑、重建之前应向用户核实具体路径和操作。`changed` 表示偏好是否改变，`queued` 表示已安排后台任务。用 `index_status` 查看进度。请求超时或取消时，改动可能已经生效，先用 `index_status` 和 `get_search_settings` 看现状再重试。
+每个目录工具一次操作一个 `path`。修改已有根目录时使用 `index_status` 返回的精确路径。新增、排除和取消排除支持绝对路径及以波浪线开头的个人文件夹路径。排除目录不能是或包含单独添加的根目录。移除、改绑、重建之前应向用户核实具体路径和操作。`changed` 表示偏好是否改变，`queued` 表示已安排后台任务。用 `index_status` 查看进度。需要用户允许的操作最多等 45 秒，客户端的工具超时要比它长。返回 `user_declined` 或 `approval_timeout` 时没有任何改动，不要自动重试。其余请求超时或取消时，改动可能已经生效，先用 `index_status` 和 `get_search_settings` 看现状再重试。
 
 应用运行时通过本机消息端口接收限定的目录命令，读取最新偏好后只改请求涉及的条目，再通知后台索引。工具进程不直接写数据库、偏好、常用记录或剪贴板。修改本地索引范围也会改变可供 Agent 搜索和识别的范围。仅向可信客户端开放管理权限。在 Finder 中删除个人目录下的 `Library/Application Support/local.popdo.app/Agent/folders` 文件并重新启动 Popdo，可以关闭目录管理。
 

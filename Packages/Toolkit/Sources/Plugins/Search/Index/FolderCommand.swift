@@ -1,8 +1,33 @@
 import Contracts
 import Foundation
 import SearchCommon
+import Words
 
 extension FolderCommand {
+    /// 要用户在应用里答应的一件事。答应的只是这几个路径，之后认出来的不一样就不算数。
+    private struct Request: Equatable {
+        let action: Action, path: String, newPath: String?
+
+        var question: Question {
+            let limit = Int(action.limit)
+            let (title, detail) = switch action {
+            case .relink: (tr("更改搜索目录的位置？"), tr("外部工具请求把\n\(Self.plain(path))\n改到\n\(Self.plain(newPath ?? ""))"))
+            case .unexclude: (tr("不再排除这个文件夹？"), tr("外部工具请求恢复查找\n\(Self.plain(path))"))
+            default: (tr("添加搜索目录？"), tr("外部工具请求添加\n\(Self.plain(path))"))
+            }
+            let effect = tr("允许后，它能查到里面的文件名，也能识别里面图片的文字。\(limit) 秒内没有选择就不更改。")
+            return Question(title: title, detail: detail + "\n\n" + effect,
+                            // 可能在打字时弹出来，「允许」不接回车。
+                            buttons: [.init(id: "cancel", title: tr("不允许"), role: .cancel), .init(id: "ok", title: tr("允许"))])
+        }
+        /// 文件夹名里可以有换行和看不见的方向符，照原样显示能冒充提示窗自己的话。
+        private static func plain(_ path: String) -> String {
+            String(String.UnicodeScalarView(path.unicodeScalars.map {
+                switch $0.properties.generalCategory { case .control, .format, .lineSeparator, .paragraphSeparator: "\u{FFFD}"; default: $0 }
+            }))
+        }
+    }
+
     private static func absolute(_ value: String?) -> String? {
         guard var value, value.utf8.count <= 16_384, !value.utf8.contains(0) else { return nil }
         if value.hasPrefix("~/") { value = URL.homeDirectory.path + value.dropFirst() }
@@ -20,7 +45,10 @@ extension FolderCommand {
         return folder
     }
 
-    @MainActor func apply(to context: SettingsContext) async -> Reply {
+    @MainActor func apply(to context: SettingsContext) async -> Reply { await apply(to: context, approved: nil) }
+
+    /// - Parameter approved: 用户刚答应的那件事。答应后整个重来一遍：等人的时候偏好和磁盘都可能变了。
+    @MainActor private func apply(to context: SettingsContext, approved: Request?) async -> Reply {
         guard context.isEnabled else { return Reply(error: "files_off") }
         guard !action.needsConfirmation || confirm else { return Reply(error: "confirmation_required") }
         let path = Self.absolute(path)
@@ -33,7 +61,7 @@ extension FolderCommand {
         } else { destination = nil }
 
         // 识别磁盘位置可能耗时。回到主线程后才读最新偏好，读不出来绝不拿默认值覆盖。
-        guard !Task.isCancelled, context.isEnabled else { return Reply(error: "cancelled") }
+        guard !Task.isCancelled, context.isEnabled else { return Reply(error: action.asksUser && context.isEnabled ? "approval_timeout" : "cancelled") }
         let old: FilesSettings
         do { old = try context.preferences.load(FilesSettings.self) { _, _ in throw ActionError.stale } ?? FilesSettings() }
         catch { return Reply(error: "settings_unavailable") }
@@ -92,6 +120,19 @@ extension FolderCommand {
                 if action == .refresh { index.refresh(root.id) } else { index.rebuild(root.id) }
                 return Reply(path: path, id: root.id, queued: true)
             case .add, .status, .exclude, .unexclude: return Reply(error: "invalid_arguments")
+            }
+        }
+        if settings != old, action.asksUser {
+            let rule = old.excludedFolders.first { $0.lowercased() == path?.lowercased() }
+            let request = action == .relink ? Request(action: action, path: path ?? "", newPath: destination?.path)
+                : Request(action: action, path: destination?.path ?? rule ?? path ?? "", newPath: nil)
+            if request != approved {
+                guard approved == nil else { return Reply(error: "changed_while_asking") }
+                let answer = await context.prompts.ask(request.question)
+                guard context.isEnabled else { return Reply(error: "files_off") }
+                guard !Task.isCancelled else { return Reply(error: "approval_timeout") }
+                guard answer.button == "ok" else { return Reply(error: "user_declined") }
+                return await apply(to: context, approved: request)
             }
         }
         if settings != old {

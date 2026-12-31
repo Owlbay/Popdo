@@ -109,6 +109,79 @@ final class SlowVolumes: Volumes, @unchecked Sendable {
         #expect(removed.changed == true && saved.roots == Array(roots.suffix(1)))
     }
 
+    @Test func 工具添加和改指目录每次都要用户允许() async throws {
+        let base = URL.temporaryDirectory.appending(path: UUID().uuidString), one = base.appending(path: "甲\n乙"), two = base.appending(path: "丙")
+        defer { try? FileManager.default.removeItem(at: base) }
+        for folder in [one, two] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let add = FolderCommand(.add, path: one.path)
+        let refused = await add.apply(to: context)
+        #expect(refused.error == "user_declined" && saved.roots.isEmpty && center.started.isEmpty)
+        // 换行不照原样显示，「允许」不接回车。
+        let question = try #require(fakes.prompts.asked.first)
+        #expect(question.detail?.contains("甲\u{FFFD}乙") == true && !question.buttons.contains { $0.role == .primary })
+
+        fakes.prompts.answer = { _ in Answer(button: "ok") }
+        let added = await add.apply(to: context), root = try #require(saved.roots.first)
+        #expect(added.changed == true && fakes.prompts.asked.count == 2)
+        let again = await add.apply(to: context)
+        #expect(again.changed == false && fakes.prompts.asked.count == 2)   // 已经有了，不问
+
+        let relink = FolderCommand(.relink, path: root.path, newPath: two.path, confirm: true)
+        fakes.prompts.answer = { _ in nil }
+        let kept = await relink.apply(to: context)
+        #expect(kept.error == "user_declined" && saved.roots == [root])
+        fakes.prompts.answer = { _ in Answer(button: "ok") }
+        let moved = await relink.apply(to: context)
+        #expect(moved.changed == true && saved.roots.map(\.id) == [root.id] && saved.roots[0].path.hasSuffix("/丙"))
+        #expect(fakes.prompts.asked.last?.detail?.contains("/丙") == true)
+    }
+
+    @Test func 工具撤销排除要允许_等的时候改了别的设置不丢() async throws {
+        await add("/资料/工作")
+        try FilesSettings.edit(context.preferences) { $0.excludes.append(.path("/资料/工作/合同")) }
+        let undo = FolderCommand(.unexclude, path: "/资料/工作/合同")
+        let refused = await undo.apply(to: context)
+        #expect(refused.error == "user_declined" && saved.excludedFolders == ["/资料/工作/合同"])
+        fakes.prompts.answer = { [context] _ in
+            try? FilesSettings.edit(context.preferences) { $0.searchesContent = true }
+            return Answer(button: "ok")
+        }
+        let done = await undo.apply(to: context)
+        #expect(done.changed == true && saved.excludedFolders.isEmpty && saved.searchesContent)
+        let asked = fakes.prompts.asked.count, again = await undo.apply(to: context)
+        #expect(again.changed == false && fakes.prompts.asked.count == asked)
+    }
+
+    @Test func 问的时候目录换了地方_答应了也不做() async throws {
+        let base = URL.temporaryDirectory.appending(path: UUID().uuidString), link = base.appending(path: "入口"), files = FileManager.default
+        defer { try? files.removeItem(at: base) }
+        for name in ["甲", "乙"] { try files.createDirectory(at: base.appending(path: name), withIntermediateDirectories: true) }
+        try files.createSymbolicLink(at: link, withDestinationURL: base.appending(path: "甲"))
+        fakes.prompts.answer = { _ in
+            try? FileManager.default.removeItem(at: link)
+            try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: base.appending(path: "乙"))
+            return Answer(button: "ok")
+        }
+        let reply = await FolderCommand(.add, path: link.path).apply(to: context)
+        #expect(reply.error == "changed_while_asking" && saved.roots.isEmpty)
+    }
+
+    @Test func 没人回答就收起不改_过期的请求不再问() async throws {
+        await add("/资料/工作")
+        try FilesSettings.edit(context.preferences) { $0.excludes.append(.path("/资料/工作/合同")) }
+        let key = bench.folder.appending(path: "port")
+        try UUID().uuidString.write(to: key, atomically: true, encoding: .utf8)
+        let service = FolderControl.listen(key: key) { [context] in context }
+        let listening = try #require(service)
+        defer { listening.cancel() }
+        fakes.prompts.answer = { _ in Answer(button: "ok") }
+        let late = try await FolderCommand(.unexclude, path: "/资料/工作/合同", within: -1).send(key: key)
+        #expect(late?.error == "expired" && fakes.prompts.asked.isEmpty)
+        fakes.prompts.window = Gate()
+        let silent = try await FolderCommand(.unexclude, path: "/资料/工作/合同", within: 1).send(key: key)
+        #expect(silent?.error == "approval_timeout" && saved.excludedFolders == ["/资料/工作/合同"])
+    }
+
     @Test func 工具经本机端口发请求并等应用回执() async throws {
         await add("/资料/工作")
         let key = bench.folder.appending(path: "port")
