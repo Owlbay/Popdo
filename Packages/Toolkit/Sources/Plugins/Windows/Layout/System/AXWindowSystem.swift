@@ -51,11 +51,12 @@ struct AXWindowSystem: WindowSystem {
     }
     private func isSettable(_ name: String, of element: AXUIElement) throws(WindowFault) -> Bool {
         var answer = DarwinBoolean(false)
-        let result = AXUIElementIsAttributeSettable(element, name as CFString, &answer)
-        // 接口超时或权限已撤销，不能据此将窗口判为固定大小。
-        if result == .attributeUnsupported { return false }
-        try Self.check(result)
-        return answer.boolValue
+        return try Self.isSettable(AXUIElementIsAttributeSettable(element, name as CFString, &answer), answer.boolValue)
+    }
+    /// 超时或权限已撤销，不能据此将窗口判为固定大小；其余的错都是对方没有实现，当作不可写。
+    static func isSettable(_ result: AXError, _ answer: Bool) throws(WindowFault) -> Bool {
+        if result == .cannotComplete || result == .apiDisabled { try check(result) }
+        return result == .success && answer
     }
 
     // MARK: 写
