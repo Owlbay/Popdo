@@ -1094,3 +1094,47 @@ private final class ClosureButton: NSButton {
 extension NSView {
     func descendants<T: NSView>(_ type: T.Type) -> [T] { subviews.flatMap { ($0 as? T).map { [$0] } ?? $0.descendants(type) } }
 }
+
+/// 选区用合成画面，不上屏，不依赖本机程序坞的位置与大小。
+@MainActor @Suite(.serialized) struct 程序坞命中 {
+    let desk = Desk([Desk.screen(width: 1200, height: 800)], isUnseen: true)
+
+    @Test func 指针进程序坞不穿透到背后窗口_可从底边自由拖框() async throws {
+        // 双倍屏，前窗停在程序坞上沿，后窗往下多伸了 44 点。屏幕原点不在主屏。
+        let frame = desk.screens[0].frame
+        desk.screens[0].visibleFrame = CGRect(x: frame.minX, y: frame.minY + 72, width: 600, height: 295)
+        let front = Desk.window(21, rect(0, 66, 1200, 590)), back = Desk.window(22, rect(300, 100, 1000, 644))
+        desk.capture.set { $0.windows = [front, back] }
+        let session = try await desk.begin(), stage = session.stage
+        defer { session.close() }
+        stage.hover(600, 655)
+        #expect(stage.view.scene.outline == front.frame)
+        stage.hover(600, 656)
+        #expect(stage.view.scene.outline == nil && stage.view.scene.label == nil)
+        stage.wheel(-1)
+        stage.view.send(.down(CGPoint(x: 600, y: 710))); stage.view.send(.up)
+        #expect(session.target == nil)
+        stage.hover(600, 600)
+        #expect(stage.view.scene.outline == front.frame)
+        stage.view.send(.down(CGPoint(x: 240, y: 790)))
+        stage.view.send(.dragged(CGPoint(x: 520, y: 600)))
+        stage.view.send(.up)
+        #expect(session.region == rect(240, 600, 280, 190))
+    }
+
+    @Test func 侧边程序坞和顶部菜单栏不透选_不影响正常窗口命中() async throws {
+        let frame = desk.screens[0].frame, window = Desk.window(23, desk.screens[0].limit)
+        desk.capture.set { $0.windows = [window] }
+        desk.screens[0].visibleFrame = CGRect(x: frame.minX + 60, y: frame.minY, width: 540, height: 370)
+        let session = try await desk.begin(.window), stage = session.stage
+        defer { session.close() }
+        stage.hover(119, 300)
+        #expect(stage.view.scene.outline == nil)
+        stage.hover(120, 300)
+        #expect(stage.view.scene.outline == window.frame)
+        stage.hover(700, 59)
+        #expect(stage.view.scene.outline == nil)
+        stage.hover(700, 60)
+        #expect(stage.view.scene.outline == window.frame)
+    }
+}

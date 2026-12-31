@@ -27,7 +27,7 @@ import ToolkitTestSupport
     private(set) var center: SelectionCenter!
 
     /// 默认一块 2 倍屏，200×100 像素，画面就是 `TestImage`。
-    init(_ screens: [SelectionScreen]? = nil, noticeTime: Duration = .seconds(60)) {
+    init(_ screens: [SelectionScreen]? = nil, noticeTime: Duration = .seconds(60), isUnseen: Bool = false) {
         _ = NSApplication.shared
         owner = Owner(component: "test.shot", ledger: ledger)
         self.screens = screens ?? [Desk.screen()]
@@ -44,7 +44,7 @@ import ToolkitTestSupport
                 }
             },
             sleep: { [unowned self] in let gate = Gate(); ticks.append(($0, gate)); await gate.wait() },
-            windowCheck: .milliseconds(5), noticeTime: noticeTime, announce: { [unowned self] in said.append($0) },
+            windowCheck: .milliseconds(5), noticeTime: noticeTime, isUnseen: isUnseen, announce: { [unowned self] in said.append($0) },
             elements: { [unowned self] _, window, _ in await look(into: window) }))
     }
     private func look(into window: ScreenTarget.Window) async -> [CGRect] {

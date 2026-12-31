@@ -6,6 +6,15 @@ import StillCapture
 struct SelectionScreen: Equatable {
     var display: ScreenTarget.Display
     var frame: CGRect
+    /// 冻结时系统给出的可用区域，采用 AppKit 全局坐标。未指定时使用整屏。
+    var visibleFrame: CGRect?
+    /// 仅用于窗口命中。AppKit 左下原点的点换成选区左上原点的像素。
+    var windowArea: CGRect {
+        guard let visibleFrame else { return limit }
+        let local = CGRect(x: visibleFrame.minX - frame.minX, y: frame.maxY - visibleFrame.maxY,
+                           width: visibleFrame.width, height: visibleFrame.height)
+        return local.applying(CGAffineTransform(scaleX: display.scale, y: display.scale)).intersection(limit)
+    }
     /// 该屏像素范围，选区不得超出。
     var limit: CGRect { CGRect(x: 0, y: 0, width: display.pixelWidth, height: display.pixelHeight) }
 }
@@ -38,7 +47,7 @@ struct SelectionScreen: Equatable {
             let displays = ScreenTargets.displays(), key = NSDeviceDescriptionKey("NSScreenNumber")
             return NSScreen.screens.compactMap { screen in
                 let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value
-                return displays.first { $0.id == id }.map { SelectionScreen(display: $0, frame: screen.frame) }
+                return displays.first { $0.id == id }.map { SelectionScreen(display: $0, frame: screen.frame, visibleFrame: screen.visibleFrame) }
             }
         },
         pointer: { NSEvent.mouseLocation },
