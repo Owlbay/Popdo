@@ -120,8 +120,12 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         // 设置页开着时要跟着变。
         try? context.service(.handoff).changes.send()
     }
-    /// 打开次数变了：重读，索引用不着对账。
-    func reloadOpens() { settings = readSettings() }
+    /// 只影响查询的偏好，无须重建索引。收窄范围时也要取消还在路上的旧结果。
+    func reloadSearchSettings() {
+        let old = settings
+        settings = readSettings()
+        if old.source != settings.source || old.hidesGenerated != settings.hidesGenerated { askAgain() }
+    }
     private func changeOpens(_ change: (inout OpenCounts) -> Void) {
         let wasEmpty = settings.opens.isEmpty
         guard let new = (try? context.service(.preferences))?.editOpens(of: FilesSettings.self, change) else { return }
@@ -205,6 +209,11 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let run = FileSearch(request, settings: settings, roots: isStart ? fileIndex.map { _ in [] } : fileIndex?.roots, update: update)
         let isAgain = latest?.mode == .start && latest?.request.session == request.session
         if run.mode == .browsing, let latest, let folder = run.place { run.keeping = latest.names(in: folder) }
+        // 输入行的两项临时选择只跟随本次查询，换词或重开面板即恢复。
+        if let latest, latest.request.session == request.session, latest.query == run.query, latest.settings.source == settings.source {
+            run.showsFragments = latest.showsFragments
+            run.expandsScope = latest.expandsScope
+        }
         run.placed = placed
         // 只有正文对得上的，名称认不出来：原来列着它的还是这几个字，就照样要。
         if let latest, latest.request.text == request.text, run.searchesContents { run.placedByText = placed.filter { latest.found[$0]?.level == 4 } }
@@ -221,11 +230,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
             case .spots: await self?.askSpots(run)
             case .only(let path): await self?.look(at: path, run)
             case .files, .folders, .choosing, .blank, .idle, .start:
-                async let index: Void? = self?.askIndex(run)
-                async let system: Void? = self?.askSystem(run)
                 async let opened: Void? = self?.askOpened(run)
                 async let aliases: Void? = self?.askAliases(run)
-                _ = await (index, system)
+                await self?.askSources(run)
                 await self?.askSkipped(run)
                 await self?.askMissed(run)
                 _ = await (opened, aliases)   // 可能停在一块不答复的盘上，别的不等它们
@@ -531,11 +538,9 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
     }
     private func goDeeper(_ run: FileSearch, _ disk: any FileDisk) async {
         if run.pending.isEmpty { return }
-        async let index: Void = askIndex(run)
-        async let system: Void = askSystem(run)
         async let opened: Void = askOpened(run)
         async let aliases: Void = askAliases(run)
-        _ = await (index, system)
+        await askSources(run)
         if isWanted(run), run.canWalk {
             var isNeeded = !run.isAnswered
             // 索引不收略过的文件夹里面，`dist` 也只收第一层，答得再肯定也不全。看不出来时宁可多找一遍。
@@ -598,6 +603,19 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
 
     // MARK: 问索引与系统搜索
 
+    private func askSources(_ run: FileSearch) async {
+        if run.settings.source == .mixed {
+            async let index: Void = askIndex(run)
+            await askSystem(run)
+            await index
+        } else {
+            await askIndex(run)
+            guard isWanted(run), run.usesSystem else { return }
+            // 即使名称已经够了，用户主动打开的正文搜索仍照常进行。
+            if run.hasEnoughLocalNames, !run.expandsScope { finish(run, .names) }
+            await askSystem(run)
+        }
+    }
     private func askIndex(_ run: FileSearch) async {
         if run.asksIndexNow { await query(run) }
         finish(run, .index)
@@ -657,7 +675,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let matcher = FileMatcher(run.query), place = run.level?.contents.path, known = run.known.filter { item in place.map { FilePlaces.contains(item.path, in: $0) } ?? true }, mounts = files.mounts().map(\.path), byText = run.placedByText
         let named = await lane.run(nil) { [keys] in known.filter { byText.contains($0.path) || matcher.level(keys.key(($0.path as NSString).lastPathComponent)) != nil } } ?? []
         guard isWanted(run) else { return }
-        func filter(inContents: Bool) -> FileFilter { FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: place, inContents: inContents) }
+        let query = run.query.showingGenerated
+        func filter(inContents: Bool) -> FileFilter { FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: place, inContents: inContents) }
         let filters = (name: filter(inContents: false), text: filter(inContents: true))
         let disks = Dictionary(grouping: reachable(named)) { item in mounts.filter { FilePlaces.contains(item.path, in: $0) }.max { $0.count < $1.count } ?? "/" }
         // 只是补上名额以外的，盘不答复时不能让这次查询一直答不完：等一小会儿就先算答完，答了再补。
@@ -719,7 +738,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         finish(run, .aliases)
     }
     private func askSystem(_ run: FileSearch) async {
-        guard run.pending.contains(.names) else { return }
+        guard run.pending.contains(.names) || run.pending.contains(.contents) else { return }
         let known = indexed.flatMap { $0.session == run.request.session ? $0.folders : nil } ?? [], scopes = run.scopes
         guard let spotlight = try? context.service(.spotlight) else {
             run.indexed = []
@@ -732,7 +751,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         run.indexed = ready
         if run.needsFolders { await askPlaces(run) }
         if ready.isEmpty || run.isTooShort { return finish(run, .names, .contents) }
-        async let names: Void = find(.names, in: ready, spotlight, run)
+        async let names: Void = run.pending.contains(.names) ? find(.names, in: ready, spotlight, run) : ()
         async let contents: Void = run.pending.contains(.contents) ? find(.contents, in: ready, spotlight, run) : ()
         _ = await (names, contents)
     }
@@ -771,7 +790,7 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         private var links = FileMerge(isByTime: true), waiting: Set<String> = [], cut: Set<SearchCategory> = [], isFresh = false
         /// 名额满了的，留着的最后一条是什么时候改的。链接记在 nil 名下。
         private var last: [SearchCategory?: Date] = [:]
-        init(_ filter: FileFilter, _ pinned: Set<String>, _ opens: OpenRanks) { self.filter = filter; best = FileMerge(pinned: pinned, opens: opens, isByTime: filter.query.isByTime) }
+        init(_ filter: FileFilter, _ pinned: Set<String>, _ opens: OpenRanks) { self.filter = filter; best = FileMerge(pinned: pinned, opens: opens, isByTime: filter.query.isByTime, relevance: FileRelevance(filter.query, in: filter.places)) }
         func take(_ files: [SpotlightFile]) -> Part {
             let hits = files.compactMap { filter.hit($0) }, links = hits.filter { $0.kind == .link }
             // 链接归哪一类还不知道，不占名额，只给一次。

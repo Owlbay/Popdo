@@ -71,6 +71,8 @@ import Words
     var added: [String] = []
     /// 点过「列出来」。
     private var listsSkipped = false
+    var showsFragments = false, expandsScope = false
+    private var fragments: Set<String> = []
     /// 插着的盘、iCloud 云盘、网盘。去处与没有结果时才问，没问到以前是空的。
     var ready = ReadyPlaces()
     private var volumes: [String] { ready.volumes }
@@ -81,7 +83,7 @@ import Words
 
     init(_ request: SearchRequest, settings: FilesSettings, roots: [RootStatus]?, update: @escaping @MainActor (SearchBatch) -> Void) {
         self.request = request; self.settings = settings; self.update = update
-        opens = settings.opens.ranks(); pins = settings.pins
+        opens = settings.opens.ranks()
         hasIndex = roots != nil; self.roots = roots ?? []
         places = FilePlaces(settings, Self.isStart(request) ? nil : roots)   // 刚打开时没问过索引，照设置里记的位置
 
@@ -104,9 +106,14 @@ import Words
             query.onlyFolders = true
             if query.words.isEmpty, let last = query.folders.popLast() { query.words = [last] }
         }
+        if settings.hidesGenerated, mode == .files, query.place == nil { query.hideGeneratedFiles() }
         self.query = query
-        named = Self.named(settings.aliases, query)
-        found = FileMerge(pinned: Set(pins.map(\.place.path)), opens: opens, isByTime: query.isByTime)
+        let scoped = settings.source == .indexOnly && mode != .browsing
+        let locations = places
+        func allowed(_ path: String) -> Bool { !scoped || locations.includes(path) }
+        pins = settings.pins.filter { allowed($0.place.path) }
+        named = Self.named(settings.aliases.filter { allowed($0.place.path) }, query)
+        found = FileMerge(pinned: Set(pins.map(\.place.path)), opens: opens, isByTime: query.isByTime, relevance: FileRelevance(query, in: places))
         guard let wanted = query.place else { return }
         guard let id = wanted.root else { place = wanted.path; return }
         if let root = places.root(id) { place = wanted.path.isEmpty ? root.path : (root.path as NSString).appendingPathComponent(wanted.path) } else {
@@ -152,13 +159,19 @@ import Words
     private var isSystemOff: Bool { indexed?.isEmpty == true }
     /// 没有限定目录，个人目录却哪一路都没查到：没有系统索引，也不在已添加的目录里。
     private var missesHome: Bool { mode != .browsing && indexed?.contains(FilePlaces.home) == false && places.root(of: FilePlaces.home) == nil }
-    var searchesContents: Bool { settings.searchesContent && (mode == .files || mode == .browsing) && mayHaveContents && !query.words.isEmpty }
+    var usesSystem: Bool { settings.source != .indexOnly }
+    /// 只看已经通过排除规则、权限和类别检查的独立索引命中，最近使用记录不算。
+    var hasEnoughLocalNames: Bool {
+        guard settings.source == .indexFirst else { return false }
+        return answer.hits.lazy.filter { self.found[$0.path] != nil && !self.found.isFragment($0) }.prefix(3).count == 3
+    }
+    var searchesContents: Bool { usesSystem && settings.searchesContent && (mode == .files || mode == .browsing) && mayHaveContents && !query.words.isEmpty }
     /// 文件夹与应用没有正文可查。
     private var mayHaveContents: Bool { query.category == nil || query.category == .files }
     /// 从没选过目录、系统搜索又没开，要请用户选几个。
     var needsFolders: Bool { mayNeedFolders && isSystemOff }
     /// 只差系统搜索开没开。看的都是偏好。
-    var mayNeedFolders: Bool { mode != .browsing && hasIndex && roots.isEmpty && settings.roots.isEmpty && (!request.isAll || !settings.hasDeclinedFolders) }
+    var mayNeedFolders: Bool { usesSystem && mode != .browsing && hasIndex && roots.isEmpty && settings.roots.isEmpty && (!request.isAll || !settings.hasDeclinedFolders) }
     /// 要几类的、还没写字：一个最近打开过的也没有时，就请用户选目录。
     var offersFolders: Bool { mode == .blank && request.scope != nil && mayNeedFolders }
     /// 打开过的真的都看过了，不是等得太久先算答完。没看完就说不准有没有，不出卡，免得一闪又撤掉。
@@ -170,7 +183,7 @@ import Words
         case .only: pending = [.only]; return pending
         case .start: if mayNeedFolders, indexed == nil { pending = [.names] }; return pending
         case .blank: if offersFolders { pending = [.names] }   // 太短，只看系统搜索开没开，不真去查
-        case .spots: pending = [.spots]
+        case .spots: if usesSystem { pending = [.spots] }
         case .browsing: if unreadable == nil { pending = goesDeeper ? [.level, .index, .names, .walk] : [.level] }
         case .files, .folders, .choosing:
             guard query.isSearchable else { return [] }
@@ -178,8 +191,9 @@ import Words
             // 太短的不查，但一个目录都没有时仍要知道系统搜索开没开。
             if !isTooShort || roots.isEmpty { pending.insert(.names) }
             if asksSkipped { pending.insert(.skipped) }
-            if !isChoosing, !isTooShort { pending.insert(.places) }
+            if usesSystem, !isChoosing, !isTooShort { pending.insert(.places) }
         }
+        if !usesSystem { pending.remove(.names); pending.remove(.walk) }
         if !known.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.opened) }
         if pending.contains(.names), !isTooShort, searchesContents { pending.insert(.contents) }
         if !named.isEmpty, mode != .browsing || goesDeeper && unreadable == nil { pending.insert(.aliases) }
@@ -202,7 +216,7 @@ import Words
     /// - Returns: 列不列它。
     func add(_ hit: FileHit, alias: String) -> Bool {
         let path = hit.path, folder = level?.contents.path, matcher = FileMatcher(query)
-        guard hit.category == .folders, !places.isHidden(path), folder.map({ path != $0 && FilePlaces.contains(path, in: $0) }) ?? true,
+        guard hit.category == .folders, allowsSuggestion(path), folder.map({ path != $0 && FilePlaces.contains(path, in: $0) }) ?? true,
               matcher.passes(hit.name, hit.kind, modified: hit.modified, size: hit.size), query.folders.isEmpty || matcher.accepts(ancestors: places.ancestors(of: path, from: folder).map { $0.map(Names.key) }) else { return false }
         aliases[path] = alias
         found.add([hit])
@@ -212,20 +226,25 @@ import Words
     func forgetAlias(of path: String) { aliases[path] = nil }
     /// 刚在这里放回、改名、移动到的位置，索引与系统搜索可能还不知道。`placedByText` 是其中原来只有正文对得上的。
     var placed: Set<String> = [], placedByText: Set<String> = []
+    private func allowsSuggestion(_ path: String) -> Bool {
+        if usesSystem || mode == .browsing { return !places.isHidden(path) }
+        return places.includes(path)
+    }
     /// 自己去看一眼的：打开过的、固定的与刚放好的。`id` 见 `FileHit.openID`，nil 是只认位置。
     var known: [(path: String, id: String?)] {
         if mode == .spots { return [] }
-        let recent = opens.recent.map { (path: $0.path, id: $0.id ?? "") }
+        let recent = opens.recent.filter { allowsSuggestion($0.path) }.map { (path: $0.path, id: $0.id ?? "") }
         if mode == .blank { return recent }
         // 只写条件时不看打开过的与固定的。
-        let own = query.words.isEmpty ? placed : placed.union(pins.map(\.place.path))
+        let moved = placed.filter { allowsSuggestion($0) }
+        let own = query.words.isEmpty ? moved : moved.union(pins.map(\.place.path))
         return own.map { (path: $0, id: nil) } + (query.words.isEmpty ? [] : recent.filter { !own.contains($0.path) })
     }
     /// 读到了这一层以后，哪几路还问得成。
     var asksIndexNow: Bool { pending.contains(.index) && asksIndex }
     /// 系统搜索里没有这个文件夹，可以当场往下找。
     var canWalk: Bool {
-        guard pending.contains(.walk), !isTooShort, let level else { return false }
+        guard pending.contains(.walk), expandsScope || !hasEnoughLocalNames, !isTooShort, let level else { return false }
         // 点开头的文件夹里面，系统搜索多半不收，却不会说。
         return indexed?.isEmpty != false || level.contents.path.contains("/.")
     }
@@ -270,7 +289,7 @@ import Words
 
     /// - Parameter leading: 其中指向文件夹的链接，绝对路径。晚一步才知道时再来一次。
     func add(_ hits: [FileHit], cut: Set<SearchCategory> = [], leading: Set<String> = []) {
-        found.add(hits.filter { isNamed || !places.isHidden($0.path) && fits($0) }.map { hit in
+        found.add(hits.filter { isNamed || allowsSuggestion($0.path) && fits($0) }.map { hit in
             var hit = hit
             hit.leadsToFolder = hit.leadsToFolder || leading.contains(hit.path)
             return hit
@@ -315,7 +334,7 @@ import Words
     /// 略过的里面名称正是这个的。
     func skip(_ hits: [FileHit]) { skipped = FileMerge(hits.filter { $0.level == 0 && !places.isHidden($0.path) }).sorted() }
     func listSkipped() { listsSkipped = true }
-    var hasFolders: Bool { found.sorted(limit: 1).contains { $0.category == .folders } }
+    var hasFolders: Bool { found.hasFolders }
     /// 要找的正是写在「不查找」里的名称，也没有别的文件夹：说有几个。
     private var tellsBlocked: Bool { asksSkipped && !blocked.isEmpty && !pending.contains(.skipped) && !hasFolders }
     /// 系统搜索不是每处都查了、没看完，或本来就不收（点开头的），只能说「以上」。
@@ -416,7 +435,10 @@ import Words
             return [row]
         case .blank: return opens.recent.compactMap { found[$0.path] }.map(row)
         case .spots: return spots.map { FileRows.spot($0.path, $0.title, $0.symbol, actions: actions.row(FileHit(path: $0.path, kind: .folder, level: 3)), container: container(of: $0.path), verify: actions.verify(FileHit(path: $0.path, kind: .folder, level: 3))) }
-        case .files, .folders: return found.sorted().map(row)
+        case .files, .folders:
+            let matches = found.sorted(forDisplay: true)
+            fragments = found.fragments(in: matches)
+            return matches.filter { showsFragments || !fragments.contains($0.path) }.map(row)
         case .choosing: return chosenRoots(actions) + found.sorted().map(row).filter { !places.isRoot($0.id) }
         case .browsing:
             let own = here.compactMap { found[$0] }, folder = level?.contents.path
@@ -455,6 +477,7 @@ import Words
     private var lastToken: (path: String, token: SearchToken)?
 
     private var spots: [(path: String, title: String, symbol: String)] {
+        if !usesSystem { return roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title, root.symbol) } } }
         let home = FilePlaces.home, own = ["Desktop", "Documents", "Downloads"].map { (path: "\(home)/\($0)", title: FolderNames.home[$0]!, symbol: "folder") }
         var seen: Set<String> = []
         return ([(home, FolderNames.title(of: home), "person")] + own + (hasCloud ? [(FolderNames.cloud, FolderNames.title(of: FolderNames.cloud), "cloud")] : []) + volumes.map { ($0, ($0 as NSString).lastPathComponent, "externaldrive") } + roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, root.title, root.symbol) } })
@@ -481,7 +504,8 @@ import Words
         if isNamed { return [:] }   // 就这一行，面板自己数
         var listed: [SearchCategory?: Int] = [:]
         for index in items.indices { listed[items[index].category, default: 0] += 1 }
-        let isListedOnly = mode == .spots || mode == .browsing, all = isListedOnly ? [:] : Dictionary(grouping: found.paths) { path in found[path]?.category }.mapValues(\.count)
+        let isListedOnly = mode == .spots || mode == .browsing
+        let all = isListedOnly ? [:] : Dictionary(grouping: showsFragments ? found.paths : found.paths.subtracting(fragments)) { path in found[path]?.category }.mapValues(\.count)
         let isWhole = pending.isEmpty && failure == nil && !isPartial && !isCut && level?.contents.isCut != true
         return Dictionary(uniqueKeysWithValues: ([SearchCategory.folders, .files] + (mode == .browsing ? [.apps] : [])).filter { query.category == nil || query.category == $0 }.map { category in
             let shown = listed[category] ?? 0, isExact = isWhole && !cut.contains(category) && answer.counts[category]?.isExact != false && (category != .apps || sawApps)
@@ -513,10 +537,16 @@ import Words
     private func controls(_ actions: Actions) -> [SearchControl] {
         var controls: [SearchControl] = []
         // 开着才留，一眼看得出多查了正文；要打开从「筛选」里开。
-        if settings.searchesContent, mayHaveContents, showsFilter || !query.words.isEmpty { controls.append(SearchControl(id: "contents", title: tr("正文"), isOn: true) { actions.edit { $0.searchesContent = false } }) }
+        if usesSystem, settings.searchesContent, mayHaveContents, showsFilter || !query.words.isEmpty { controls.append(SearchControl(id: "contents", title: tr("正文"), isOn: true) { actions.edit { $0.searchesContent = false } }) }
         if let folder = level?.contents.path, !wantsHidden {
             if hasNoText, case let isOn = settings.sortsByTime(folder) { controls.append(SearchControl(id: "time", title: tr("按时间"), isOn: isOn) { actions.edit { $0.sort(folder, byTime: !isOn) } }) }
             if !query.words.isEmpty || query.hasFilters, case let isOn = settings.staysOnLevel { controls.append(SearchControl(id: "level", title: tr("只看这一层"), isOn: isOn) { actions.edit { $0.staysOnLevel = !isOn } }) }
+        }
+        if hasEnoughLocalNames {
+            controls.append(SearchControl(id: "systemNames", title: tr("也查 Spotlight"), isOn: expandsScope) { [weak self] in self?.expandsScope.toggle() })
+        }
+        if !fragments.isEmpty {
+            controls.append(SearchControl(id: "fragments", title: tr("词中匹配"), isOn: showsFragments) { [weak self] in self?.showsFragments.toggle() })
         }
         if showsFilter { controls.append(SearchControl(id: "filter", title: tr("筛选"), isOn: false, toggle: {}, symbol: "line.3.horizontal.decrease") { self.filterMenu(actions) }) }
         return controls
@@ -535,7 +565,7 @@ import Words
         guard mayHaveContents else { return [time] }
         let sizes: [Int64] = [10_000_000, 100_000_000, 1_000_000_000]
         var menu = [group("kind", tr("种类"), FileType.allCases.map { choice(.type($0)) }), time, group("size", tr("大小"), sizes.map { choice(.size(FileSize(.more, $0)), tr("大于 \(Words.size($0))")) })]
-        if indexed.map({ !$0.isEmpty }) ?? actions.isSystemOn() ?? false {
+        if usesSystem, indexed.map({ !$0.isEmpty }) ?? actions.isSystemOn() ?? false {
             let isOn = settings.searchesContent
             menu.append(SearchResult.Action(id: "contents", title: tr("正文"), symbol: "", startsGroup: true, staysOpen: true, effect: .run { actions.edit { $0.searchesContent = !isOn } }, isOn: isOn))
         }
@@ -600,7 +630,7 @@ import Words
 
     /// 没查、又能添加成搜索目录的位置。
     private var unsearched: [String] {
-        if mode == .browsing { return [] }
+        if !usesSystem || mode == .browsing { return [] }
         let known = Set(settings.roots.map(\.path) + roots.compactMap(\.path)), home = FilePlaces.home, library = home + "/Library"
         // 要有一个目录是从 `area` 里面加起的：个人文件夹带不上资源库，磁盘根带不上别的盘。
         func isAdded(_ path: String, in area: String) -> Bool { known.contains { FilePlaces.contains($0, in: area) && FilePlaces.contains(path, in: $0) } }
@@ -623,7 +653,9 @@ import Words
     }
 
     /// 没有结果时写什么。第一行是标题，后面是小字。
+    private var needsIndex: Bool { !usesSystem && mode != .browsing && mode != .idle && !isNamed && (settings.roots.isEmpty || !hasIndex) }
     private var emptyText: String? {
+        if needsIndex { return hasIndex ? tr("仅搜索独立索引，请先添加目录") : tr("独立索引不可用") }
         switch mode {
         case .blank: return tr("输入文件名")
         case .choosing, .spots, .idle, .start, .only: return nil
@@ -638,7 +670,7 @@ import Words
         if mode == .browsing { asked = place.map { [FolderNames.title(of: $0)] } ?? [] } else {
             if asksIndex { asked = roots.filter { !$0.display.hidesResults }.map(\.title) }
             // 目录在查个人文件夹时，上面已经写了它。
-            if !missesHome, !asksIndex || places.root(of: FilePlaces.home) == nil { asked.append(FolderNames.title(of: FilePlaces.home)) }
+            if usesSystem, !missesHome, !asksIndex || places.root(of: FilePlaces.home) == nil { asked.append(FolderNames.title(of: FilePlaces.home)) }
         }
         if mode != .browsing || goesDeeper {
             if settings.excludes.contains(.hidden) { missed.append(tr("隐藏文件夹")) }
@@ -651,6 +683,7 @@ import Words
             + (missesPinyin ? [tr("拼音只能在添加过的目录里用")] : [])).joined(separator: "\n")
     }
     private func emptyActions(_ actions: Actions) -> [SearchResult.Action] {
+        if needsIndex { return hasIndex ? [actions.addFolder] : [actions.openFolders] }
         if isChoosing { return roots.isEmpty && hasIndex ? [actions.addFolder] : [] }
         if mode == .blank || mode == .spots || mode == .idle { return [] }
         let written = FileQuery(request), isBare = mode == .browsing && hasNoText && !query.hasFilters

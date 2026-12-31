@@ -571,6 +571,36 @@
         }
       }
     },
+    "也查 Spotlight" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include Spotlight"
+          }
+        }
+      }
+    },
+    "仅搜索独立索引，请先添加目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a folder to use the folder index"
+          }
+        }
+      }
+    },
+    "仅独立索引" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder Index Only"
+          }
+        }
+      }
+    },
     "任意名称" : {
       "comment" : "缓存规则：文件夹叫什么都算",
       "localizations" : {
@@ -796,12 +826,32 @@
         }
       }
     },
+    "只查已添加的目录，不使用 Spotlight。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search only the folders you add, without Spotlight."
+          }
+        }
+      }
+    },
     "只看这一层" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This Folder Only"
+          }
+        }
+      }
+    },
+    "同时查已添加的目录和 Spotlight。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search added folders and Spotlight together."
           }
         }
       }
@@ -1085,6 +1135,16 @@
         }
       }
     },
+    "已添加的目录命中不足 3 项时，再查 Spotlight。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also search Spotlight when added folders return fewer than 3 matches."
+          }
+        }
+      }
+    },
     "已清除别名" : {
       "localizations" : {
         "en" : {
@@ -1212,6 +1272,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find files by name, folder, or contents"
+          }
+        }
+      }
+    },
+    "按名称搜索时略过这些文件。输入完整后缀或进入文件夹仍可查找。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip these files in name searches. Type the extension or browse a folder to find them."
           }
         }
       }
@@ -1407,6 +1477,16 @@
         }
       }
     },
+    "文件搜索来源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Search Source"
+          }
+        }
+      }
+    },
     "旁边有 %@" : {
       "comment" : "缓存规则的条件，接在冒号后：同一层有这个文件",
       "localizations" : {
@@ -1476,6 +1556,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Some folders unreadable"
+          }
+        }
+      }
+    },
+    "未添加目录时仅使用 Spotlight。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until you add a folder, only Spotlight is used."
           }
         }
       }
@@ -1804,6 +1894,16 @@
         }
       }
     },
+    "混合搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combined"
+          }
+        }
+      }
+    },
     "添加到搜索目录" : {
       "localizations" : {
         "en" : {
@@ -1921,6 +2021,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear Filters"
+          }
+        }
+      }
+    },
+    "独立索引不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder index unavailable"
+          }
+        }
+      }
+    },
+    "独立索引优先" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder Index First"
           }
         }
       }
@@ -2305,6 +2425,26 @@
         }
       }
     },
+    "词中匹配" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inside Words"
+          }
+        }
+      }
+    },
+    "请先在下方添加目录。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a folder below to start searching."
+          }
+        }
+      }
+    },
     "输入文件名" : {
       "localizations" : {
         "en" : {
@@ -2411,6 +2551,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "隐藏临时文件、日志和编译产物" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Logs, Temp and Build Files"
           }
         }
       }

@@ -45,7 +45,7 @@ struct 文件名查询基准 {
         print("BENCH rows=\(count) seed=\(load) bytes=\(Schema.bytes(in: folder))")
         let reader = IndexReader(folder: folder, disk: World())
         let root = RootView(id: id, title: "bench", path: "/bench", display: .current, isPaused: false, isLocal: false)
-        let queries = ["module_987", "草稿-123", "zhoubao42", "htcg71", "截图-56", "report 234", "missing-987", "合同", "report", "module"]
+        let queries = ["module_987", "草稿-123", "zhoubao42", "htcg71", "截图-56", "report 234", "missing-987", "合同", "report", "module", "mo", "od"]
         for text in queries {
             let query = FileQuery.parse(text)
             let warm = try await reader.find(query, limit: 200, in: [root], by: StopFlag())
