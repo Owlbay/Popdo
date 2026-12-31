@@ -489,6 +489,16 @@ import Testing
         panel.begin(); model.type("报价"); await carry(); move(to: outside); #expect(isHidden)
         panel.present(); #expect(isShown); move(to: outside); #expect(isShown); land(.copy); #expect(panel.isOpen)
     }
+    @Test func 看得见时再按一次热键就收起_没有键盘也收_让开着的叫回来() async {
+        var isOnScreen = false; panel.isOnScreen = { isOnScreen }
+        panel.dismiss(); panel.present(); #expect(panel.isOpen && log.raised == 1)
+        isOnScreen = true; panel.present(); #expect(!panel.isOpen && log.raised == 1)
+        panel.present(); #expect(panel.isOpen && log.raised == 2)
+        panel.closesOnResignKey = false; panel.resignKey(); #expect(panel.isOpen)
+        panel.present(); #expect(!panel.isOpen && log.raised == 2)
+        panel.begin(); model.type("报价"); await carry(); move(to: outside); #expect(isHidden)
+        panel.present(); #expect(panel.isOpen && isShown && log.raised == 3)
+    }
     @Test func 自己拖出去的又经过面板时不收() {
         let board = NSPasteboard(name: .init("drag.\(UUID().uuidString)")), drag = FakeDrag(board); defer { board.releaseGlobally() }
         #expect(IntakeDrop.operation(drag, on: panel) == .copy); drag.draggingSource = panel; #expect(IntakeDrop.operation(drag, on: panel) == [])

@@ -255,10 +255,12 @@ final class SlowVolumes: Volumes, @unchecked Sendable {
             #expect(names == buttons, "\(row.display)")
         }
         let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 15))!
-        func time(_ month: Int, _ day: Int, _ hour: Int, year: Int = 2026) -> String {
-            FolderText.time(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: 5))!, now: now, calendar: calendar)
+        // 地区与小时制写明，不跟跑测试的这台机器。
+        func time(_ month: Int, _ day: Int, _ hour: Int, year: Int = 2026, in locale: String = "zh_CN") -> String {
+            FolderText.time(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: 5))!, now: now, calendar: calendar, locale: Locale(identifier: locale))
         }
         #expect([time(12, 24, 9), time(12, 23, 21), time(12, 20, 1), time(3, 1, 8, year: 2025)] == ["今天 9:05", "昨天 21:05", "12月20日", "2025年3月1日"])
+        #expect([time(12, 24, 9, in: "zh-Hans_US"), time(12, 23, 21, in: "zh-Hans_US")] == ["今天 上午9:05", "昨天 晚上9:05"])
     }
     /// 英文最窄 362：放不下时状态挪到名称下面，仍放得下的不变高；不许挪时（中文）一向 50。
     @Test func 放不下时状态挪到第二行_按钮不出界() throws {

@@ -490,7 +490,7 @@ private final class Gate: @unchecked Sendable {
         #expect(panel.isOpen && isGiven == 1 && panel.model.place == place && panel.model.query == "" && !bench.model.isShowing && !panel.model.isActionsOpen && panel.field.currentEditor() != nil)
         #expect(await eventually { !bench.model.isPicking } && isGiven == 1 && panel.model.place == place)
         #expect(panel.model.leave() && panel.model.place == nil && panel.model.query == (way == "关着" ? "" : "报价") && panel.isOpen)
-        panel.present(in: place); panel.present(); #expect(panel.isOpen && panel.model.place == place)   // 再按热键不会丢掉位置
+        panel.present(in: place); panel.present(); #expect(panel.isOpen && panel.model.place == place)   // 没上屏时再按热键是叫回来，位置还在
     }
     /// 「用 Popdo 处理…」来的，同样可能赶上这几种。
     @Test(arguments: ["关着", "开着", "看着内容", "正在选图"]) func 带着文件打开(_ way: String) async throws {
