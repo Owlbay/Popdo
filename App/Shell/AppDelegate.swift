@@ -67,7 +67,9 @@ extension OSSignposter {
             }, save: { UserDefaults.standard.set($0, forKey: Self.languages) }, reopen: { [weak self] in self?.relaunch?.request() }), updates: updates)
         self.composition = composition
         relaunch = Relaunch(.init(
-            quit: { [weak self] in self?.quit() }, prepare: composition.prepareToQuit, withdrawKeys: composition.hotkeys.pauseAll,
+            quit: { [weak self] in self?.quit() }, prepare: composition.prepareToQuit,
+            // 目录命令的端口也是独占的：旧的占着，新的一份就听不到，要等下次重开。
+            withdrawKeys: { [weak self] in self?.folderCommands = nil; return composition.hotkeys.pauseAll() },
             yieldLock: { [weak self] in self?.lock = nil }, open: { await Self.openAgain(Self.updatePlace.app, [Relaunch.argument]) != nil },
             tellFailure: { [focus] in _ = await Prompt.show(PluginCenterDialogs.failure(tr("没有重新打开"), tr("请手动打开。")), focus: focus) }))
         replacer = UpdateReplacer(place: Self.updatePlace, edition: Self.edition, handover: Self.handover, steps: .init(
